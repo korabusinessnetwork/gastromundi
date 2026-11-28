@@ -25,7 +25,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "melhoria", texto: "Os Relatórios passaram a mostrar os valores no formato brasileiro, com vírgula, como o resto do sistema." },
       { tipo: "melhoria", texto: "Quando o banco de dados ainda não recebeu uma atualização, o Delivery avisa em linguagem simples para chamar o responsável pelo sistema." },
-      { tipo: "interno", texto: "Preparação da atualização do banco de dados para as novidades de combos, delivery e feedback, com um ajuste de segurança: só gerente e administrador alteram as opções de escolha dos produtos." },
+      { tipo: "interno", texto: "Preparação da atualização do banco de dados para as novidades de combos, delivery e feedback, com um ajuste de segurança: só gerente e administrador alteram as opções de escolha dos produtos." A atualização ficou num arquivo único, pronto para aplicar." },
     ],
   },
   {
