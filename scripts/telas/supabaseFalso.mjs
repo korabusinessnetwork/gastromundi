@@ -48,7 +48,7 @@ const produtos = [
 
 const CRIADO_EM = "2026-11-20T14:30:00.000Z";
 
-const tabelas = {
+export const tabelas = {
   users: usuarios,
   products: produtos,
   // Fase 5: saldos que desenham as quatro situações do Estoque. Água zerada,
@@ -347,7 +347,7 @@ export function sessaoNoNavegador(perfil) {
   return { chave, valor: JSON.stringify(valor) };
 }
 
-function filtrar(linhas, params) {
+export function filtrar(linhas, params) {
   let resultado = linhas;
   for (const [coluna, expressao] of params) {
     if (["select", "order", "limit", "offset", "on_conflict", "columns"].includes(coluna)) continue;

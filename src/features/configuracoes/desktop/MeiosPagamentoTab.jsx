@@ -2,9 +2,11 @@ import { useState } from "react";
 import { useSessao, useConfig } from "@/context/AppContext";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
-import { LuPlus, LuTrash2, LuWallet, LuTriangleAlert } from "react-icons/lu";
+import { LuPlus, LuWallet, LuTriangleAlert } from "react-icons/lu";
 import { METODOS_TEF_PADRAO, podeUsarTef } from "@/features/pdv/regras/tef";
 import ToggleChip from "./ToggleChip";
+import MetodoPagamentoCard from "./MetodoPagamentoCard";
+import { validarNomeMetodo } from "@/features/pdv/regras/nomeMetodo";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 
 export default function MeiosPagamentoTab({ sz }) {
@@ -18,6 +20,7 @@ export default function MeiosPagamentoTab({ sz }) {
   const [showForm,     setShowForm]    = useState(false);
   const [novoNome,     setNovoNome]    = useState("");
   const [adicionando,  setAdicionando] = useState(false);
+  const [erroNovo,     setErroNovo]    = useState("");
 
   const isAdmin = currentUser?.role === "admin";
 
@@ -36,8 +39,9 @@ export default function MeiosPagamentoTab({ sz }) {
   };
 
   const adicionarCustom = async () => {
-    const nome = novoNome.trim();
-    if (!nome || adicionando) return;
+    if (adicionando) return;
+    const { nome, erro } = validarNomeMetodo(novoNome, todosMetodos);
+    if (erro) { setErroNovo(erro); return; }
     setAdicionando(true);
     const id = `custom_${nome.toLowerCase().replace(/\s+/g, "_")}_${Date.now()}`;
     const novo = { id, label: nome };
@@ -50,6 +54,16 @@ export default function MeiosPagamentoTab({ sz }) {
     setShowForm(false);
     setAdicionando(false);
     setOkMsg(false);
+  };
+
+  // Renomear mantém o id: as vendas antigas guardam o id, e passam a mostrar o
+  // nome novo no relatório.
+  const renomearCustom = async (id, bruto) => {
+    const { nome, erro } = validarNomeMetodo(bruto, todosMetodos, id);
+    if (erro) return { erro };
+    await setMetodosCustom((metodosCustom ?? []).map(m => (m.id === id ? { ...m, label: nome } : m)));
+    setOkMsg(false);
+    return { erro: null };
   };
 
   const removerCustom = async (id) => {
@@ -90,7 +104,7 @@ export default function MeiosPagamentoTab({ sz }) {
             <input
               autoFocus
               value={novoNome}
-              onChange={e => setNovoNome(e.target.value)}
+              onChange={e => { setNovoNome(e.target.value); setErroNovo(""); }}
               onKeyDown={e => { if (e.key === "Enter") adicionarCustom(); if (e.key === "Escape") setShowForm(false); }}
               placeholder="Nome da forma de pagamento..."
               maxLength={40}
@@ -111,36 +125,22 @@ export default function MeiosPagamentoTab({ sz }) {
             </button>
           </div>
         )}
+        {showForm && isAdmin && erroNovo && (
+          <div className="meios-pagamento-tab__erro-novo" role="alert">{erroNovo}</div>
+        )}
 
         <div className="meios-pagamento-tab__grid">
-          {todosMetodos.map(m => {
-            const ativo = ativos.includes(m.id);
-            return (
-              <div key={m.id} className="meios-pagamento-tab__metodo">
-                <button
-                  onClick={() => toggle(m.id)}
-                  disabled={!isAdmin}
-                  className={`meios-pagamento-tab__metodo-card${ativo ? " meios-pagamento-tab__metodo-card--ativo" : ""}`}
-                >
-                  <m.Icon size={26} />
-                  <div className="meios-pagamento-tab__metodo-nome">{m.label}</div>
-                  <div className="meios-pagamento-tab__metodo-desc">{m.desc}</div>
-                  <div className="meios-pagamento-tab__status-tag">
-                    {ativo ? "Ativo" : "Desabilitado"}
-                  </div>
-                </button>
-                {m.custom && isAdmin && (
-                  <button
-                    onClick={() => removerCustom(m.id)}
-                    title="Remover"
-                    className="meios-pagamento-tab__btn-remover-custom"
-                  >
-                    <LuTrash2 size={13} />
-                  </button>
-                )}
-              </div>
-            );
-          })}
+          {todosMetodos.map(m => (
+            <MetodoPagamentoCard
+              key={m.id}
+              metodo={m}
+              ativo={ativos.includes(m.id)}
+              podeEditar={isAdmin}
+              onAlternar={toggle}
+              onRenomear={renomearCustom}
+              onExcluir={removerCustom}
+            />
+          ))}
         </div>
 
         {ativos.length === 0 && (

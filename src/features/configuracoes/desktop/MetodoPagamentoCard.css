@@ -1,0 +1,123 @@
+/* Cartão de forma de pagamento, com as ações embaixo (Configurações). */
+.metodo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 14px;
+  border: 2px solid var(--gm-border);
+  background: var(--gm-surface);
+  padding: 0 0 10px;
+}
+.metodo-card--ativo {
+  border-color: var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 6%, transparent);
+}
+
+.metodo-card__corpo {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: var(--meios-pad, 20px) var(--meios-pad-sm, 12px) 4px;
+  background: none;
+  border: none;
+  color: var(--gm-muted);
+  font-family: inherit;
+  cursor: pointer;
+}
+.metodo-card--ativo .metodo-card__corpo { color: var(--gm-accent); }
+.metodo-card__corpo:disabled { cursor: default; }
+
+.metodo-card__nome {
+  font-weight: 800;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.metodo-card__desc {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  text-align: center;
+}
+.metodo-card__status {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  background: var(--gm-chip);
+  color: var(--gm-muted);
+}
+.metodo-card--ativo .metodo-card__status {
+  background: color-mix(in srgb, var(--gm-green) 12%, transparent);
+  color: var(--gm-green);
+}
+
+.metodo-card__acoes {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 10px;
+}
+.metodo-card__acao {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  cursor: pointer;
+}
+.metodo-card__acao:hover { border-color: var(--gm-muted); }
+.metodo-card__acao:disabled { opacity: 0.6; cursor: not-allowed; }
+.metodo-card__acao--perigo { color: var(--gm-red); }
+.metodo-card__acao--excluir {
+  background: var(--gm-red);
+  border-color: var(--gm-red);
+  color: #fff;   /* literal: sem token para texto sobre a marca */
+}
+.metodo-card__acao--salvar {
+  background: var(--gm-accent);
+  border-color: var(--gm-accent);
+  color: #fff;   /* literal: sem token para texto sobre a marca */
+}
+
+.metodo-card__edicao,
+.metodo-card__confirmacao {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px;
+}
+.metodo-card__input {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-input-bg, var(--gm-card));
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  box-sizing: border-box;
+}
+.metodo-card__input:focus { outline: none; border-color: var(--gm-accent); }
+.metodo-card__erro,
+.metodo-card__confirmacao-texto {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  text-align: center;
+}
+.metodo-card__erro { color: var(--gm-red); }
+.metodo-card__confirmacao-texto { color: var(--gm-text); }

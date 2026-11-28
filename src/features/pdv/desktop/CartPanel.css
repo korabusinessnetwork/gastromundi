@@ -947,3 +947,38 @@
 }
 
 .cart-panel__header-acoes--via { margin-top: 10px; }
+
+/* Carrinho estreito (monitor de 1024 px): o nome do item é cortado sozinho,
+   a quantidade fica sempre à vista. Antes o corte levava junto o "× 2". */
+.cart-panel__item-nome-texto--com-qtd {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.cart-panel__item-nome-corte {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cart-panel__item-nome-texto--com-qtd .cart-panel__item-qty-mult {
+  flex-shrink: 0;
+}
+.cart-panel__secao-cancelados {
+  white-space: nowrap;
+}
+
+/* Tela baixa: o botão flutuante do Jarvas fica no canto inferior direito,
+   em cima do botão de finalizar. O botão abre espaço para ele, e o total
+   continua legível. */
+@media (max-height: 820px) {
+  .cart-panel__btn-finalizar {
+    width: calc(100% - 56px);
+  }
+  /* O valor já está no "Total da comanda", logo acima: no botão estreito
+     ele só empurrava o texto para duas linhas. */
+  .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
+    display: none;
+  }
+}
+
+.cart-panel__valor-inteiro { white-space: nowrap; }

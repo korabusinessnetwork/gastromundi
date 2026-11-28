@@ -611,3 +611,18 @@
 .comanda-card__rodape-total--vazio {
   color: var(--gm-faint);
 }
+
+/* Monitor de 1024 px: o cartão fica com ~140 px. O que não cabe na linha
+   desce inteiro para a de baixo, em vez de quebrar "R$ 36,00" em duas
+   linhas ou empurrar a etiqueta de tempo para fora do cartão. */
+.comanda-card__topo {
+  flex-wrap: wrap;
+}
+.comanda-card__rodape {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.comanda-card__rodape-tag,
+.comanda-card__rodape-total {
+  white-space: nowrap;
+}

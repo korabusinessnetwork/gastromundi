@@ -23,6 +23,11 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-11-28",
     titulo: "Valores em reais também nos Relatórios",
     itens: [
+      { tipo: "novo", texto: "No cadastro de produto, a categoria virou uma lista com campo de pesquisa: digite duas letras e a lista encolhe. Se a categoria não existe, a própria lista oferece criar. Enter escolhe a primeira." },
+      { tipo: "novo", texto: "Em Configurações, Meios de Pagamento, as formas criadas pelo estabelecimento ganharam os botões Editar e Excluir. Excluir pede confirmação, e as vendas antigas continuam no relatório. Dinheiro, Crédito, Débito e Pix ganharam o botão Desativar, porque são do sistema." },
+      { tipo: "corrigido", texto: "Em telas de 1024x768, o menu lateral escondia Clientes, Cadastro Produtos, Estoque e Delivery atrás do rodapé. Agora todas as telas aparecem, e o menu rola quando falta altura." },
+      { tipo: "corrigido", texto: "Na grade de comandas em telas menores, o valor da comanda quebrava no meio e o tempo saía pela borda do cartão. Comanda aberta há mais de um dia mostra o tempo em dias (\"85 dias\") em vez de horas (\"2045h\")." },
+      { tipo: "corrigido", texto: "No carrinho em telas menores, o nome comprido de um item escondia a quantidade. Agora a quantidade fica sempre à vista, e o botão do assistente não cobre mais o botão de finalizar." },
       { tipo: "melhoria", texto: "Os Relatórios passaram a mostrar os valores no formato brasileiro, com vírgula, como o resto do sistema." },
       { tipo: "melhoria", texto: "Quando o banco de dados ainda não recebeu uma atualização, o Delivery avisa em linguagem simples para chamar o responsável pelo sistema." },
       { tipo: "corrigido", texto: "O painel do Delivery dizia \"items no cardápio online\". Agora diz \"itens\"." },

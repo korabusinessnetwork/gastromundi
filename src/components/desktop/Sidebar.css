@@ -626,3 +626,36 @@
   border-top: 1px solid var(--gm-border);
   flex-shrink: 0;
 }
+
+/* Tela baixa (monitor de 1024x768 com a barra do navegador): o rodapé do menu
+   (caixa, Reportar algo, Área Admin, Configurações) comia quase metade da
+   altura, e a lista de telas ficava com dois itens visíveis. Aqui a barra
+   inteira rola como uma coluna só, e os espaços encolhem, para nenhuma tela
+   ficar escondida atrás do rodapé. */
+@media (max-height: 820px) {
+  .sidebar {
+    overflow-y: auto;
+  }
+  .sidebar__nav {
+    flex: 0 0 auto;
+    overflow: visible;
+    padding: 4px 0;
+  }
+  .sidebar__nav-item {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .sidebar__rodape-nav {
+    margin-top: auto;
+    padding: 4px 0;
+  }
+  .sidebar__rodape-feedback {
+    padding: 6px 12px;
+  }
+  .sidebar__caixa {
+    padding: 8px 16px;
+  }
+  .sidebar__caixa-btn {
+    padding: 8px 0;
+  }
+}

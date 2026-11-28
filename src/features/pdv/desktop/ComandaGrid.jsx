@@ -6,23 +6,11 @@ import { totalItensAtivos, comandaEsquecida, HORAS_COMANDA_ESQUECIDA, itensNaoCa
 import "./ComandaGrid.css";
 import { formatarReais } from "@/lib/dinheiro";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { tempoDaComanda } from "@/features/comandas/regras/tempoDaComanda";
 
 const TOTAL = 1000;
 const PAGE  = 50;
-// Há quanto tempo a comanda está aberta, e o tom da etiqueta: "agora" (verde),
-// "normal" (apagado), "alerta" (âmbar, de 30 a 59 min) e "atraso" (vermelho,
-// uma hora ou mais). As cores moram em ComandaGrid.css, por modificador.
-function getElapsed(dateStr) {
-  if (!dateStr) return { label: "", tom: "normal" };
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const m    = Math.floor(diff / 60000);
-  if (m < 1)  return { label: "agora",  tom: "agora"  };
-  if (m < 30) return { label: `${m}min`, tom: "normal" };
-  if (m < 60) return { label: `${m}min`, tom: "alerta" };
-  const h = Math.floor(m / 60);
-  const r = m % 60;
-  return { label: `${h}h${r > 0 ? `${r}min` : ""}`, tom: "atraso" };
-}
+const getElapsed = (dataIso) => tempoDaComanda(dataIso);
 
 // Estado de destaque da comanda, na ordem em que um vence o outro.
 function estadoDaComanda({ isSelected, isVisitada, hasItems }) {

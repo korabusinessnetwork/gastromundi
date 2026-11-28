@@ -140,7 +140,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           {itensAcumulados.length > 0 && (
             <>
               <div className="cart-panel__secao-titulo">
-                Lançados ({itensAtivos.reduce((s, i) => s + (i.qty ?? 1), 0)})
+                <span className="cart-panel__valor-inteiro">Lançados ({itensAtivos.reduce((s, i) => s + (i.qty ?? 1), 0)})</span>
                 {itensAcumulados.some(i => i.cancelado) && (
                   <span className="cart-panel__secao-cancelados">
                     · {itensAcumulados.filter(i => i.cancelado).reduce((s, i) => s + (i.qty ?? 1), 0)} cancelado(s)
@@ -155,9 +155,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   <div key={item.uid ?? idx} className={`cart-panel__item cart-panel__item--transicao cart-panel__item--lancado${cancelado ? " cart-panel__item--cancelado" : ""}`}>
                     <div className="cart-panel__item-linha">
                       <div className="cart-panel__item-corpo">
-                        <div className="cart-panel__item-nome-texto">
-                          {item.name}
-                          <span className="cart-panel__item-qty-mult"> × {qty}</span>
+                        <div className="cart-panel__item-nome-texto cart-panel__item-nome-texto--com-qtd">
+                          <span className="cart-panel__item-nome-corte">{item.name}</span>
+                          <span className="cart-panel__item-qty-mult">× {qty}</span>
                         </div>
                         {resumoCombo(item) && (
                           <div className="cart-panel__combo-resumo">
@@ -331,7 +331,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           className={`cart-panel__btn-finalizar${temItens ? " cart-panel__btn-finalizar--pode" : ""}`}
         >
           <LuWallet size={15} className="cart-panel__icone-botao" />
-          Finalizar Comanda{totalGeral > 0 ? ` · ${formatarReais(totalGeral)}` : ""}
+          Finalizar Comanda{totalGeral > 0 && <span className="cart-panel__valor-inteiro">{` · ${formatarReais(totalGeral)}`}</span>}
         </button>
       </div>
 

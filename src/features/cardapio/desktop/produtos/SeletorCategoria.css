@@ -1,0 +1,99 @@
+/* Categoria do produto: busca e lista, uma por linha (cadastro de produto). */
+.seletor-categoria {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.seletor-categoria__escolhida {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gm-green);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+.seletor-categoria__escolhida strong { color: var(--gm-text); }
+.seletor-categoria__escolhida--vazia { color: var(--gm-muted); }
+
+.seletor-categoria__busca {
+  position: relative;
+}
+.seletor-categoria__lupa {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--gm-muted);
+  pointer-events: none;
+}
+.seletor-categoria__input {
+  width: 100%;
+  padding: 11px 12px 11px 36px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-input-bg, var(--gm-surface));
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  box-sizing: border-box;
+}
+.seletor-categoria__input:focus {
+  outline: none;
+  border-color: var(--gm-accent);
+}
+
+/* Altura limitada: com trinta categorias, a lista rola dentro do campo e a
+   janela continua mostrando o resto do cadastro. */
+.seletor-categoria__lista {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--gm-border);
+  border-radius: 10px;
+  background: var(--gm-surface);
+}
+
+.seletor-categoria__item {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--gm-border);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  text-align: left;
+  cursor: pointer;
+}
+.seletor-categoria__item:last-child { border-bottom: none; }
+.seletor-categoria__item:hover { background: color-mix(in srgb, var(--gm-accent) 6%, transparent); }
+.seletor-categoria__item--ativa {
+  background: color-mix(in srgb, var(--gm-accent) 10%, transparent);
+  color: var(--gm-accent);
+  font-weight: 700;
+}
+.seletor-categoria__item--criar {
+  justify-content: flex-start;
+  color: var(--gm-accent);
+  font-weight: 700;
+}
+.seletor-categoria__nome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seletor-categoria__vazio {
+  padding: 12px 14px;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}

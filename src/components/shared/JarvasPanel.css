@@ -372,3 +372,14 @@
   padding: 6px 8px;
   cursor: pointer;
 }
+
+/* Tela baixa (1024x768): o sino encolhe e encosta no canto, para cobrir
+   menos do que está embaixo dele. */
+@media (max-height: 820px) {
+  .jarvas-bell {
+    width: 44px;
+    height: 44px;
+    right: 12px;
+    bottom: 12px;
+  }
+}

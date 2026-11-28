@@ -189,3 +189,5 @@
   line-height: var(--lh-sm);
   font-weight: 700;
 }
+
+.produto-card__valor-inteiro { white-space: nowrap; }

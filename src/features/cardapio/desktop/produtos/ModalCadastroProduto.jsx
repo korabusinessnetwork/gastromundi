@@ -6,6 +6,7 @@ import EditorGruposEscolha from "../EditorGruposEscolha";
 import { FEATURE_BARCODE_SCANNER } from "@/constants/features";
 import Label from "./Label";
 import Input from "./Input";
+import SeletorCategoria from "./SeletorCategoria";
 
 // Janela de cadastro e edição do produto, do insumo e do item de produção.
 export default function ModalCadastroProduto({ tela }) {
@@ -48,14 +49,11 @@ export default function ModalCadastroProduto({ tela }) {
             {!isInsumo && !isProducao && (
               <div>
                 <Label>Categoria *</Label>
-                <div className="produtos-view__categorias-form">
-                  {categoriasProduto.map(cat => (
-                    <button key={cat} onClick={() => setField("category", cat)} className={`produtos-view__categoria-chip${form.category === cat ? " produtos-view__categoria-chip--ativa" : ""}`}>
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-                <Input value={form.category} onChange={v => setField("category", v)} placeholder="Ou digite uma nova categoria" maxLength={40} />
+                <SeletorCategoria
+                  categorias={categoriasProduto}
+                  valor={form.category}
+                  onChange={(cat) => setField("category", cat)}
+                />
                 {/* Prevenção de erro > mensagem de erro: se o usuário digitar
                     "insumo"/"produção" à mão, o aviso já aparece enquanto ele
                     digita e diz qual botão usar — não espera o Salvar falhar. */}

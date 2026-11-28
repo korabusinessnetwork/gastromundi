@@ -22,7 +22,7 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { PNG } from "pngjs";
-import { URL_FALSA, instalarSupabaseFalso, sessaoNoNavegador } from "./telas/supabaseFalso.mjs";
+import { URL_FALSA, instalarSupabaseFalso, sessaoNoNavegador, tabelas as tabelasFalsas, filtrar as filtrarFalso } from "./telas/supabaseFalso.mjs";
 
 const RAIZ = resolve(import.meta.dirname, "..");
 const AGORA = new Date("2026-11-20T15:00:00-03:00");
@@ -515,7 +515,8 @@ function roteiro(largura) {
   telas.push({ nome: "app-produtos-erro", perfil: "dono", caminho: "/app/produtos",
     passo: async (page) => {
       await page.getByRole("button", { name: "+ Novo Produto" }).click({ timeout: 3000 });
-      await page.getByPlaceholder("Ou digite uma nova categoria").fill("Insumo", { timeout: 3000 });
+      await page.getByPlaceholder("Buscar ou criar categoria").fill("Insumo", { timeout: 3000 });
+      await page.getByPlaceholder("Buscar ou criar categoria").press("Enter", { timeout: 3000 });
       await page.getByRole("button", { name: "Cadastrar Produto" }).click({ timeout: 3000 });
     } });
   telas.push({ nome: "app-produtos-editar", perfil: "dono", caminho: "/app/produtos",
@@ -911,7 +912,7 @@ function roteiro(largura) {
   telas.push({ nome: "app-configuracoes-meios-nenhum", perfil: "dono", caminho: "/app/configuracoes",
     passo: naAba("Meios de Pagamento", async (page) => {
       for (const nome of ["Dinheiro", "Crédito", "Débito", "Pix"]) {
-        await page.locator(".meios-pagamento-tab__metodo-card", { hasText: nome }).first().click({ timeout: 3000 });
+        await page.locator(".metodo-card__corpo", { hasText: nome }).first().click({ timeout: 3000 });
       }
     }) });
   telas.push({ nome: "app-configuracoes-geral-alterado", perfil: "dono", caminho: "/app/configuracoes",
@@ -1004,6 +1005,45 @@ function roteiro(largura) {
       passo: (page) => page.getByRole("button", { name: aba, exact: true }).first().click({ timeout: 3000 }),
     });
   }
+  // Resolução 1024x768 (monitor do balcão). Com a comanda aberta há meses,
+  // o selo de tempo fica com quatro dígitos de hora: é o caso mais largo.
+  const comComandaAntiga = async (contexto) => {
+    const antiga = { id: "demo-comanda-1", comanda: "1", status: "open", note: null,
+      items: [{ uid: "c1-1", id: 1, name: "Café expresso", price: 6, qty: 6, category: "Bebidas" }],
+      total: 36, garcom: "Bruno Demo", created_by: "Bruno Demo", mesa: 1, apelido: null,
+      created_at: "2026-08-27T13:00:00.000Z", updated_at: "2026-08-27T13:00:00.000Z" };
+    await contexto.route(/\/rest\/v1\/pending(\?|$)/, (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const url = new URL(route.request().url());
+      const linhas = filtrarFalso([...tabelasFalsas.pending, antiga], url.searchParams);
+      return route.fulfill({ status: 200, contentType: "application/json",
+        headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(linhas) });
+    });
+  };
+  const em1024 = { width: 1024, height: 768 };
+  telas.push({ nome: "app-pdv-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024, preparar: comComandaAntiga });
+  telas.push({ nome: "app-pdv-comanda-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024,
+    passo: (page) => page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 }) });
+  telas.push({ nome: "app-pdv-finalizar-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024,
+    passo: async (page) => {
+      await page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /Finalizar Comanda/ }).first().click({ timeout: 3000 });
+    } });
+  // Pedidos do dono em 28/11: categoria por lista com busca, e editar ou
+  // excluir a forma de pagamento criada pelo estabelecimento.
+  telas.push({ nome: "app-produtos-categoria-busca", perfil: "dono", caminho: "/app/produtos",
+    passo: async (page) => {
+      await page.locator(".produtos-view__tr", { hasText: "Café expresso" }).getByRole("button", { name: "Editar" }).click({ timeout: 3000 });
+      await page.getByPlaceholder("Buscar ou criar categoria").fill("be", { timeout: 3000 });
+    } });
+  telas.push({ nome: "app-configuracoes-meios-editar", perfil: "dono", caminho: "/app/configuracoes",
+    passo: async (page) => {
+      await page.getByRole("button", { name: "Meios de Pagamento", exact: true }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /Adicionar/ }).first().click({ timeout: 3000 });
+      await page.getByPlaceholder("Nome da forma de pagamento...").fill("Vale refeição", { timeout: 3000 });
+      await page.getByRole("button", { name: "Confirmar" }).click({ timeout: 3000 });
+      await page.locator(".metodo-card", { hasText: "Vale refeição" }).getByRole("button", { name: /Editar/ }).click({ timeout: 3000 });
+    } });
   // Integração do PR #32: as telas que ele trouxe.
   const clicarAba = (rotulo) => (page) => page.getByRole("button", { name: rotulo, exact: true }).first().click({ timeout: 3000 });
   telas.push({ nome: "app-feedbacks", perfil: "dono", caminho: "/app/feedbacks" });

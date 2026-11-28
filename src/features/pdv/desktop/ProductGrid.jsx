@@ -203,7 +203,7 @@ function ProdutoCard({ product, temEscolhas, onSelecionar }) {
       </div>
       {temEscolhas ? (
         <div className="produto-card__preco produto-card__preco--apartir">
-          a partir de {formatarReais(Number(product.price))}
+          a partir de <span className="produto-card__valor-inteiro">{formatarReais(Number(product.price))}</span>
         </div>
       ) : (
         <div className="produto-card__preco">

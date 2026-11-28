@@ -1894,3 +1894,5 @@
   color: var(--gm-muted);
   cursor: not-allowed;
 }
+
+.meios-pagamento-tab__erro-novo { margin-top: 6px; color: var(--gm-red); font-size: var(--fs-sm); line-height: var(--lh-sm); }
