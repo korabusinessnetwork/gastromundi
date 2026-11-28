@@ -1,0 +1,126 @@
+/* Menu de categorias da comanda (PDV). */
+.categorias-menu {
+  flex-shrink: 0;
+}
+
+.categorias-menu__botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.categorias-menu__botao:hover,
+.categorias-menu__botao--aberto {
+  border-color: var(--gm-accent);
+  color: var(--gm-accent);
+}
+
+/* Painel por cima da grade de produtos, na largura da área de produtos (a
+   barra é a referência): assim ele nunca passa por baixo do carrinho. */
+.categorias-menu__painel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: var(--pg-pad, 16px);
+  right: var(--pg-pad, 16px);
+  z-index: 50;
+  max-height: min(420px, 70vh);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.categorias-menu__topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.categorias-menu__busca {
+  position: relative;
+  flex: 1;
+}
+.categorias-menu__lupa {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--gm-muted);
+  pointer-events: none;
+}
+.categorias-menu__input {
+  width: 100%;
+  padding: 10px 12px 10px 36px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-input-bg, var(--gm-surface));
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  box-sizing: border-box;
+}
+.categorias-menu__input:focus { outline: none; border-color: var(--gm-accent); }
+.categorias-menu__fechar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: none;
+  color: var(--gm-muted);
+  cursor: pointer;
+}
+
+/* Grade de botões grandes, bons para o toque no balcão. */
+.categorias-menu__grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+}
+.categorias-menu__item {
+  min-height: 46px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.categorias-menu__item:hover { border-color: var(--gm-accent); }
+.categorias-menu__item--ativa {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: #fff;   /* literal: sem token para texto sobre a marca */
+}
+.categorias-menu__vazio {
+  grid-column: 1 / -1;
+  padding: 8px 4px;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}

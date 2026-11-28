@@ -1021,9 +1021,36 @@ function roteiro(largura) {
     });
   };
   const em1024 = { width: 1024, height: 768 };
+  // Cardápio grande, como o da Casa Coffee Colab: 25 categorias, uma fileira
+  // que não cabe na tela. É o caso do menu de categorias da comanda.
+  const NOMES_CATEGORIAS = ["Adega", "Adicionais", "Adicionais Bebidas", "Base Salad", "Cafés", "Carbo Salad",
+    "Cerveja", "Confeitaria", "Cozinha", "Cozinha Quente", "Diversos", "Drinks", "Embalagens", "Especiais",
+    "Fica Mais um Pouco", "Juices & Sodas", "Matchas", "Molho Salad", "Protein Salad", "Saiu do Nosso Forno",
+    "Smoothies", "Sunset Menu", "Toasts", "Topping Salad", "Sobremesas"];
+  const comMuitasCategorias = async (contexto) => {
+    const extras = NOMES_CATEGORIAS.map((cat, i) => ({ ...tabelasFalsas.products[0], id: 100 + i, name: `Item de ${cat}`, category: cat, price: 10 + i }));
+    await contexto.route(/\/rest\/v1\/products(\?|$)/, (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const url = new URL(route.request().url());
+      const linhas = filtrarFalso([...tabelasFalsas.products, ...extras], url.searchParams);
+      return route.fulfill({ status: 200, contentType: "application/json",
+        headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(linhas) });
+    });
+  };
+  telas.push({ nome: "app-pdv-categorias-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024, preparar: comMuitasCategorias,
+    passo: async (page) => {
+      await page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /^Categorias$/ }).click({ timeout: 3000 });
+    } });
   telas.push({ nome: "app-pdv-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024, preparar: comComandaAntiga });
   telas.push({ nome: "app-pdv-comanda-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024,
     passo: (page) => page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 }) });
+  telas.push({ nome: "app-pdv-checkout-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024,
+    passo: async (page) => {
+      await page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /Finalizar Comanda/ }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /Sim, finalizar/ }).click({ timeout: 3000 });
+    } });
   telas.push({ nome: "app-pdv-finalizar-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024,
     passo: async (page) => {
       await page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });

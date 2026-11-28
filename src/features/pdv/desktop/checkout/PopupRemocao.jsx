@@ -1,6 +1,7 @@
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { LuX, LuMinus, LuPlus, LuLock, LuEye, LuEyeOff } from "react-icons/lu";
 import { createPortal } from "react-dom";
+import { formatarReais } from "@/lib/dinheiro";
 // TD015: no split, cada entrada de pagamento é adicionada e removida do meio da
 // lista, e cada uma carrega estado próprio de tela (o método selecionado, o campo de
 // valor com foco). A chave não pode ser a posição. O `uid` vive só no state daqui:
@@ -25,7 +26,7 @@ export default function PopupRemocao({ tela }) {
               <div>
                 <div className="checkout-view__modal-titulo remocao__titulo">Remover produto</div>
                 <div className="checkout-view__modal-subtitulo pag-janela__subtitulo">
-                  {remocao.item.name} · R$ {Number(remocao.item.price).toFixed(2)}
+                  {remocao.item.name} · {formatarReais(Number(remocao.item.price))}
                 </div>
               </div>
               <button onClick={() => { if (!removendo) setRemocao(null); }} className="checkout-view__modal-fechar pag-janela__fechar">

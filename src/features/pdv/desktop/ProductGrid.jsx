@@ -4,6 +4,7 @@ import { getSizes } from "@/constants/sizes";
 import { montarItemCombo, montarItemProdutoEscolhas, itensQueVemNoCombo } from "@/features/cardapio/regras/combos";
 import { formatarReais } from "@/lib/dinheiro";
 import SeletorEscolhas from "./SeletorEscolhas";
+import CategoriasMenu from "./CategoriasMenu";
 import "./ProductGrid.css";
 
 const CAT_COMBOS = "Combos";
@@ -117,6 +118,8 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
           Sem produto nenhum a barra teria só o chip "Todos", que não filtra
           nada: some para não competir com a orientação de cadastro. */}
       {!catalogoVazio && (
+      <div className="produto-grid__barra">
+      <CategoriasMenu categorias={categorias} ativa={catAtiva} onEscolher={setCatAtiva} />
       <div
         ref={filtroRef}
         className="produto-grid__filtro"
@@ -134,6 +137,7 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
             {cat}
           </button>
         ))}
+      </div>
       </div>
       )}
 

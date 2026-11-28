@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-11-28",
     titulo: "Valores em reais também nos Relatórios",
     itens: [
+      { tipo: "novo", texto: "Menu de categorias dentro da comanda: o botão Categorias, no começo da fileira, abre todas as categorias de uma vez, em botões grandes, com campo de pesquisa. Com cardápio grande não é mais preciso arrastar a fileira para achar a categoria." },
+      { tipo: "corrigido", texto: "Na tela de pagamento em monitores de 1024x768, o título \"Forma de pagamento\" e o botão \"Dividir pagamento\" se espremiam e o texto de apoio virava uma coluna estreita. Agora o botão desce quando falta espaço, e os valores da tela de pagamento saem com vírgula, como no resto do sistema." },
       { tipo: "novo", texto: "No cadastro de produto, a categoria virou uma lista com campo de pesquisa: digite duas letras e a lista encolhe. Se a categoria não existe, a própria lista oferece criar. Enter escolhe a primeira." },
       { tipo: "novo", texto: "Em Configurações, Meios de Pagamento, as formas criadas pelo estabelecimento ganharam os botões Editar e Excluir. Excluir pede confirmação, e as vendas antigas continuam no relatório. Dinheiro, Crédito, Débito e Pix ganharam o botão Desativar, porque são do sistema." },
       { tipo: "corrigido", texto: "Em telas de 1024x768, o menu lateral escondia Clientes, Cadastro Produtos, Estoque e Delivery atrás do rodapé. Agora todas as telas aparecem, e o menu rola quando falta altura." },

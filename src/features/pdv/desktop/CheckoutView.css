@@ -1560,3 +1560,31 @@
 .checkout-view__body--coluna {
   flex-direction: column;
 }
+
+/* Painel de pagamento estreito (monitor de 1024 px, ~260 px de largura): o
+   título divide a linha só com o botão, e o texto de apoio vem embaixo, na
+   largura toda. Antes os três brigavam pela mesma linha e o apoio virava uma
+   coluna de quatro linhas. */
+.checkout-view__pagamento-topo {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.checkout-view__pagamento-titulo {
+  white-space: nowrap;
+}
+.checkout-view__btn-divisor,
+.checkout-view__btn-pagamento-unico {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.checkout-view__pagamento-subtitulo {
+  margin-top: 4px;
+}
+
+/* Tela baixa: o botão do assistente fica no canto inferior direito, em cima do
+   "Confirmar Pagamento". O rodapé abre espaço embaixo do botão para ele. */
+@media (max-height: 820px) {
+  .checkout-view__rodape-confirmar {
+    padding-bottom: 60px;
+  }
+}

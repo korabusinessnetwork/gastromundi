@@ -6,6 +6,7 @@ import ClienteFiadoSelector from "../ClienteFiadoSelector";
 // `buildPayloadPagamentos` e `buildPrintPagamentos` montam campo a campo, então ele
 // não chega à venda nem ao cupom.
 import { valorRecebido } from "./apoio";
+import { formatarReais } from "@/lib/dinheiro";
 
 // Painel de pagamento: métodos, valores, troco, divisão e o botão de confirmar.
 export default function PainelPagamento({ tela }) {
@@ -17,13 +18,8 @@ export default function PainelPagamento({ tela }) {
       {/* Header da sidebar */}
       <div className="checkout-view__pagamento-header">
         <div className="checkout-view__pagamento-topo">
-          <div>
-            <div className="checkout-view__pagamento-titulo">
-              Forma de Pagamento
-            </div>
-            <div className="checkout-view__pagamento-subtitulo">
-              {isSplit ? `${pagamentos.length} pagamentos · R$ ${total.toFixed(2)} total` : "Selecione como o cliente vai pagar"}
-            </div>
+          <div className="checkout-view__pagamento-titulo">
+            Forma de Pagamento
           </div>
           {isSplit ? (
             <button
@@ -40,6 +36,9 @@ export default function PainelPagamento({ tela }) {
               <LuUsers size={14} /> Dividir pagamento
             </button>
           )}
+        </div>
+        <div className="checkout-view__pagamento-subtitulo">
+          {isSplit ? `${pagamentos.length} pagamentos · ${formatarReais(total)} total` : "Selecione como o cliente vai pagar"}
         </div>
 
         {/* Stepper inline */}
@@ -59,7 +58,7 @@ export default function PainelPagamento({ tela }) {
             </div>
             <span className="checkout-view__stepper-unidade">pessoas</span>
             <span className="checkout-view__stepper-estimativa">
-              ≈ R$ {(total / nPessoas).toFixed(2)} cada
+              ≈ {formatarReais((total / nPessoas))} cada
             </span>
             <button
               onClick={() => dividirPagamento(nPessoas)}
@@ -130,7 +129,7 @@ export default function PainelPagamento({ tela }) {
                     </div>
                     {(p.recebido || 0) > 0 && (
                       <span className={`checkout-view__split-troco checkout-view__split-troco--${trocoP >= 0 ? "troco" : "falta"}`}>
-                        {trocoP >= 0 ? "Troco" : "Falta"}: R$ {Math.abs(trocoP).toFixed(2)}
+                        {trocoP >= 0 ? "Troco" : "Falta"}: {formatarReais(Math.abs(trocoP))}
                       </span>
                     )}
                   </div>
@@ -146,7 +145,7 @@ export default function PainelPagamento({ tela }) {
                 {faltaAlocar > 0 ? "Falta alocar" : "Valor excede o total"}
               </span>
               <span className="checkout-view__falta-valor">
-                R$ {Math.abs(faltaAlocar).toFixed(2)}
+                {formatarReais(Math.abs(faltaAlocar))}
               </span>
             </div>
           )}
@@ -217,7 +216,7 @@ export default function PainelPagamento({ tela }) {
                     {singleTroco >= 0 ? "Troco" : "Falta"}
                   </span>
                   <span className="checkout-view__troco-resultado-valor">
-                    R$ {Math.abs(singleTroco).toFixed(2)}
+                    {formatarReais(Math.abs(singleTroco))}
                   </span>
                 </div>
               )}
@@ -253,10 +252,10 @@ export default function PainelPagamento({ tela }) {
               : usaFiado && !clienteFiado
               ? "Busque ou cadastre o cliente do fiado acima"
               : dinheiroInsuficiente
-              ? `Faltam R$ ${faltaEmDinheiro.toFixed(2)} em dinheiro, corrija o valor recebido ou divida o pagamento`
+              ? `Faltam ${formatarReais(faltaEmDinheiro)} em dinheiro, corrija o valor recebido ou divida o pagamento`
               : isSplit
               ? Math.abs(faltaAlocar) >= 0.015
-                ? `Distribua os R$ ${Math.abs(faltaAlocar).toFixed(2)} restantes`
+                ? `Distribua os ${formatarReais(Math.abs(faltaAlocar))} restantes`
                 : "Selecione a forma de cada pagamento"
               : "Selecione a forma de pagamento acima"}
           </div>

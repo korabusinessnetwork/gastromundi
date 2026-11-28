@@ -191,3 +191,21 @@
 }
 
 .produto-card__valor-inteiro { white-space: nowrap; }
+
+/* Barra de categorias: o botão do menu fica parado à esquerda, e a fileira de
+   categorias rola ao lado dele. A borda de baixo passa da fileira para a barra. */
+.produto-grid__barra {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: var(--pg-pad);
+  border-bottom: 1px solid var(--gm-border);
+  flex-shrink: 0;
+}
+.produto-grid__barra .produto-grid__filtro {
+  flex: 1;
+  min-width: 0;
+  border-bottom: none;
+  padding-left: 0;
+}

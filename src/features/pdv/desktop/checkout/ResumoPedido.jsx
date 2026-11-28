@@ -5,6 +5,7 @@ import { LuTrash2, LuNotebookPen } from "react-icons/lu";
 // `buildPayloadPagamentos` e `buildPrintPagamentos` montam campo a campo, então ele
 // não chega à venda nem ao cupom.
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { formatarReais } from "@/lib/dinheiro";
 
 // Resumo do pedido: os itens da comanda e os totais.
 export default function ResumoPedido({ tela }) {
@@ -33,7 +34,7 @@ export default function ResumoPedido({ tela }) {
                 {item.name}
               </div>
               <div className="checkout-view__item-preco-unit">
-                {qty}× R$ {Number(item.price).toFixed(2)}
+                {qty}× {formatarReais(Number(item.price))}
               </div>
               {obsArr.map((obs, j) => (
                 <div key={j} className="checkout-view__item-obs">
@@ -43,7 +44,7 @@ export default function ResumoPedido({ tela }) {
             </div>
 
             <div className="checkout-view__item-total">
-              R$ {(item.price * qty).toFixed(2)}
+              {formatarReais((item.price * qty))}
             </div>
 
             {modoRemocao && (
@@ -99,7 +100,7 @@ export default function ResumoPedido({ tela }) {
             </button>
           </div>
           <span className={`checkout-view__taxa-valor${aplicarTaxa ? "" : " checkout-view__taxa-valor--fora"}`}>
-            R$ {(subtotal * 0.10).toFixed(2)}
+            {formatarReais((subtotal * 0.10))}
           </span>
         </div>
       )}
@@ -110,7 +111,7 @@ export default function ResumoPedido({ tela }) {
           <div className="checkout-view__linha-ajuste-grupo">
             <span className={`checkout-view__ajuste-aplicado-label checkout-view__ajuste-tom--${ajusteAplicado.tipo === "desconto" ? "desconto" : "acrescimo"}`}>
               {ajusteAplicado.tipo === "desconto" ? "Desconto" : "Acréscimo"}
-              {" "}({ajusteAplicado.mode === "percentual" ? `${ajusteAplicado.valor}%` : `R$ ${parseFloat(ajusteAplicado.valor).toFixed(2)}`})
+              {" "}({ajusteAplicado.mode === "percentual" ? `${ajusteAplicado.valor}%` : formatarReais(parseFloat(ajusteAplicado.valor))})
             </span>
             <button
               onClick={() => setAjusteAplicado(null)}
@@ -120,7 +121,7 @@ export default function ResumoPedido({ tela }) {
             </button>
           </div>
           <span className={`checkout-view__ajuste-aplicado-valor checkout-view__ajuste-tom--${ajusteAplicado.tipo === "desconto" ? "desconto" : "acrescimo"}`}>
-            {valorAjuste < 0 ? "-" : "+"}R$ {Math.abs(valorAjuste).toFixed(2)}
+            {valorAjuste < 0 ? "-" : "+"}{formatarReais(Math.abs(valorAjuste))}
           </span>
         </div>
       )}
@@ -129,7 +130,7 @@ export default function ResumoPedido({ tela }) {
       <div className="checkout-view__total-linha">
         <span className="checkout-view__total-label">Total</span>
         <span className="checkout-view__total-valor">
-          R$ {total.toFixed(2)}
+          {formatarReais(total)}
         </span>
       </div>
 

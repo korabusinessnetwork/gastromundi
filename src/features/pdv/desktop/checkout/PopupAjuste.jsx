@@ -2,6 +2,7 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { LuX, LuLock, LuEye, LuEyeOff } from "react-icons/lu";
 import { createPortal } from "react-dom";
 import { AJUSTE_PERCENTUAL_MAX } from "@/features/caixa/regras/vendas";
+import { formatarReais } from "@/lib/dinheiro";
 // TD015: no split, cada entrada de pagamento é adicionada e removida do meio da
 // lista, e cada uma carrega estado próprio de tela (o método selecionado, o campo de
 // valor com foco). A chave não pode ser a posição. O `uid` vive só no state daqui:
@@ -25,7 +26,7 @@ export default function PopupAjuste({ tela }) {
             <div className="checkout-view__modal-header pag-janela__topo">
               <div>
                 <div className="checkout-view__modal-titulo ajuste__titulo">Desconto / Acréscimo</div>
-                <div className="checkout-view__modal-subtitulo pag-janela__subtitulo">Total atual: R$ {baseComTaxa.toFixed(2)}</div>
+                <div className="checkout-view__modal-subtitulo pag-janela__subtitulo">Total atual: {formatarReais(baseComTaxa)}</div>
               </div>
               <button onClick={() => { if (!aplicandoAjuste) fecharAjuste(); }} className="checkout-view__modal-fechar pag-janela__fechar">
                 <LuX size={sz.fontLg} />
@@ -96,15 +97,15 @@ export default function PopupAjuste({ tela }) {
                   <div className={`checkout-view__preview ajuste__previa ajuste--${ajusteTipo}`}>
                     <div className="checkout-view__preview-linha ajuste__previa-linha">
                       <span className="checkout-view__preview-label pag-janela__apagado">Total atual</span>
-                      <span className="checkout-view__preview-valor ajuste__previa-valor pag-janela__apagado">R$ {baseComTaxa.toFixed(2)}</span>
+                      <span className="checkout-view__preview-valor ajuste__previa-valor pag-janela__apagado">{formatarReais(baseComTaxa)}</span>
                     </div>
                     <div className="checkout-view__preview-linha ajuste__previa-linha">
                       <span className="checkout-view__preview-label ajuste__previa-ajuste">{ajusteTipo === "desconto" ? "− Desconto" : "+ Acréscimo"}</span>
-                      <span className="checkout-view__preview-valor ajuste__previa-valor ajuste__tom">{ajusteTipo === "desconto" ? "−" : "+"}R$ {val.toFixed(2)}</span>
+                      <span className="checkout-view__preview-valor ajuste__previa-valor ajuste__tom">{ajusteTipo === "desconto" ? "−" : "+"}{formatarReais(val)}</span>
                     </div>
                     <div className="checkout-view__preview-linha ajuste__previa-total">
                       <span className="checkout-view__preview-total-label ajuste__previa-total-rotulo">Novo Total</span>
-                      <span className="checkout-view__preview-total-valor ajuste__previa-total-valor">R$ {novoTotal.toFixed(2)}</span>
+                      <span className="checkout-view__preview-total-valor ajuste__previa-total-valor">{formatarReais(novoTotal)}</span>
                     </div>
                   </div>
                 );
