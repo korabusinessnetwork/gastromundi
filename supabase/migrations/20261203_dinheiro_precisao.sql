@@ -201,6 +201,33 @@ BEGIN
 END $ajuste$;
 
 -- ══════════════════════════════════════════════════════════════════
+-- ALÍQUOTAS COM QUATRO CASAS (acrescentado na integração do PR #32,
+-- 2026-11-28). Em produção as alíquotas de itens_fiscal estavam
+-- numeric(5,2), um tipo que nenhuma migration do repositório criou, e a
+-- conferência abaixo, que exige ao menos quatro casas para alíquota,
+-- recusava a migration inteira. Alargar para numeric(7,4) não perde dado:
+-- todo valor de duas casas cabe em quatro. Só mexe na coluna que estiver
+-- com menos de quatro casas; numeric livre fica como está.
+-- ══════════════════════════════════════════════════════════════════
+DO $aliq$
+DECLARE
+  v_col text;
+BEGIN
+  FOR v_col IN
+    SELECT c.column_name
+      FROM information_schema.columns c
+     WHERE c.table_schema = 'public'
+       AND c.table_name = 'itens_fiscal'
+       AND c.data_type = 'numeric'
+       AND c.numeric_scale IS NOT NULL
+       AND c.numeric_scale < 4
+       AND (c.column_name LIKE 'aliquota%' OR c.column_name = 'reducao_base_icms')
+  LOOP
+    EXECUTE format('ALTER TABLE public.itens_fiscal ALTER COLUMN %I TYPE numeric(7,4)', v_col);
+  END LOOP;
+END $aliq$;
+
+-- ══════════════════════════════════════════════════════════════════
 -- Autoteste (sem escrita) — falha alto se a migração não pegou.
 --
 -- Em vez de reconferir a mesma lista de cima (que só provaria que a

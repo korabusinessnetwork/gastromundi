@@ -55,5 +55,5 @@ Rodada com migration não é mesclada sem o dono (regra 5 do plano).
 | [x] T34 | #32, vitrine, checkout, retirada e acompanhamento do pedido | idem | integracao | T30 |
 | [x] T35 | #32, aceite automático, WhatsApp e venda do delivery | idem | integracao | T30 |
 | [x] T36 | #32, feedback, clientes e relatórios | idem | integracao | T30 |
-| [~] T37 | #32, impressão e o resto | idem; e a decisão do dono sobre as migrations antes de mesclar na main | integracao | T30 |
+| [x] T37 | #32, impressão e o resto | idem; e a decisão do dono sobre as migrations antes de mesclar na main | integracao | T30 |
 

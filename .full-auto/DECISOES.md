@@ -206,3 +206,14 @@ sem erro). Sem a aplicação, a integração não vai para a main: cada push na 
 
 O `supabase/APLICAR_MIGRACOES_PENDENTES.sql` que veio do #32 saiu: trazia as migrations com os nomes
 e conteúdos antigos (inclusive as políticas abertas), e rodá-lo por engano desfaria a correção.
+
+## 2026-11-28, migrations aplicadas em produção
+
+Pedido do dono: "Tu tem a API do supabase faz você". Aplicado `supabase/APLICAR_INTEGRACAO_32.sql`
+pela API, depois de um ensaio no próprio banco de produção dentro de transação com ROLLBACK. O
+primeiro ensaio falhou na conferência final da 20261203: as alíquotas de `itens_fiscal` estavam
+numeric(5,2) em produção (tipo que nenhuma migration do repositório criou), e a conferência exige ao
+menos quatro casas para alíquota. A 20261203 passou a alargá-las para numeric(7,4) antes da
+conferência, sem perda de dado. Segundo ensaio limpo, confirmado que o ROLLBACK não deixou nada, e
+então a aplicação com COMMIT. Conferência por leitura: as 25 deixaram a marca esperada, alíquota com
+escala 4, nenhuma política allow_all nos grupos.
