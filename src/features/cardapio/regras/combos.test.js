@@ -85,14 +85,13 @@ describe("montarItemCombo", () => {
 });
 
 describe("montarItemProdutoEscolhas", () => {
-  const produto = { id: 20, name: "Refrigerante", price: 5, emoji: "🥤", category: "Bebidas" };
+  const produto = { id: 20, name: "Refrigerante", price: 5, category: "Bebidas" };
 
   it("usa o id do produto e soma acréscimos das escolhas ao preço", () => {
     const item = montarItemProdutoEscolhas(produto, [{ produtoId: 30, nome: "Suco", qtd: 1, preco: 2 }]);
     expect(item.id).toBe(20);
     expect(item.name).toBe("Refrigerante");
     expect(item.price).toBe(7);
-    expect(item.emoji).toBe("🥤");
     expect(item.category).toBe("Bebidas");
     expect(item.combo.comboId).toBeUndefined();
     expect(item.combo.escolhas).toEqual([{ produtoId: 30, nome: "Suco", qtd: 1, preco: 2, grupoId: null, regra: "soma" }]);

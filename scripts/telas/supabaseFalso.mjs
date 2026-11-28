@@ -243,6 +243,32 @@ const tabelas = {
     products: { id: 2, name: "Suco de laranja", price: 9.5, emoji: "🍊", category: "Bebidas" } }],
   // Fase 5: mesas, uma em cada situação do mapa (número é texto, como no banco). A 4 fica "aberta" porque a
   // comanda 15 está nela; sem posição, o mapa as desenha em grade.
+  // Integração do PR #32: um produto com opção de escolha (o Misto quente
+  // pede a bebida), dois entregadores (um desligado) e três feedbacks.
+  grupos_escolha: [
+    { id: "ge-1", produto_id: 5, combo_id: null, nome: "Bebida para acompanhar", minimo: 1, maximo: 1,
+      origem: "lista", categoria: null, regra_preco: "soma", ordem: 0,
+      grupo_escolha_itens: [
+        { id: "gi-1", produto_id: 2, preco_customizado: 0, ordem: 0, ativo: true },
+        { id: "gi-2", produto_id: 3, preco_customizado: 0, ordem: 1, ativo: true },
+        { id: "gi-3", produto_id: 1, preco_customizado: 2, ordem: 2, ativo: true },
+      ] },
+  ],
+  grupo_escolha_itens: [],
+  delivery_entregadores: [
+    { id: "ent-1", nome: "Diego Entregas", telefone: "11999990001", ativo: true, valor_por_entrega: 7,
+      created_at: "2026-11-10T12:00:00.000Z", updated_at: "2026-11-10T12:00:00.000Z" },
+    { id: "ent-2", nome: "Paula Moto", telefone: "11999990002", ativo: false, valor_por_entrega: 6.5,
+      created_at: "2026-11-12T12:00:00.000Z", updated_at: "2026-11-15T12:00:00.000Z" },
+  ],
+  feedbacks: [
+    { id: "fb-1", origem: "equipe", texto: "A impressora da cozinha travou duas vezes no almoço.", nota: null,
+      tela: "Frente de Caixa", autor: "bruno", pedido_id: null, resolvido: false, created_at: "2026-11-20T13:10:00.000Z" },
+    { id: "fb-2", origem: "cliente", texto: "Chegou quentinho e bem embalado.", nota: 5,
+      tela: null, autor: null, pedido_id: "ped-1", resolvido: false, created_at: "2026-11-20T20:40:00.000Z" },
+    { id: "fb-3", origem: "cliente", texto: "Demorou um pouco mais que o previsto.", nota: 3,
+      tela: null, autor: null, pedido_id: "ped-2", resolvido: true, created_at: "2026-11-19T21:05:00.000Z" },
+  ],
   mesas: [
     { numero: "1", capacidade: 4, posicao_x: null, posicao_y: null, status_manual: null },
     { numero: "2", capacidade: 2, posicao_x: null, posicao_y: null, status_manual: null },

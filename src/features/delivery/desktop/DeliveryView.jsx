@@ -243,7 +243,7 @@ export default function DeliveryView({ notify } = {}) {
             <LuBike size={20} color={varColor(C.accent)} /> Delivery
           </div>
           <div className="delivery-view__sub">
-            {itensCardapio.length} item{itensCardapio.length !== 1 ? "s" : ""} no cardápio online
+            {itensCardapio.length} {itensCardapio.length === 1 ? "item" : "itens"} no cardápio online
           </div>
         </div>
         <div className="delivery-view__header-acoes">

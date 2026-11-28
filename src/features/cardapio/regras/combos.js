@@ -174,7 +174,6 @@ export function montarItemProdutoEscolhas(produto, escolhas = []) {
     id: produto.id,
     name: produto.name ?? produto.nome ?? "Produto",
     price: (Number(produto.price ?? 0) || 0) + precoDasEscolhas(escs),
-    emoji: produto.emoji,
     category: produto.category,
     combo: { escolhas: escs },
   };

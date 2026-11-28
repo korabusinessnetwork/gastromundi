@@ -25,7 +25,9 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "melhoria", texto: "Os Relatórios passaram a mostrar os valores no formato brasileiro, com vírgula, como o resto do sistema." },
       { tipo: "melhoria", texto: "Quando o banco de dados ainda não recebeu uma atualização, o Delivery avisa em linguagem simples para chamar o responsável pelo sistema." },
+      { tipo: "corrigido", texto: "O painel do Delivery dizia \"items no cardápio online\". Agora diz \"itens\"." },
       { tipo: "interno", texto: "Preparação da atualização do banco de dados para as novidades de combos, delivery e feedback, com um ajuste de segurança: só gerente e administrador alteram as opções de escolha dos produtos. A atualização foi aplicada no banco de dados, e as alíquotas de imposto dos produtos passaram a guardar quatro casas decimais, como a legislação usa. Com isso, as novidades de combos, delivery e feedback do dia 27 já estão no ar." },
+      { tipo: "interno", texto: "Conferência visual automática das telas novas (opções de escolha no PDV e no cadastro, entregadores, fechamento do delivery, Feedbacks e a aba Delivery dos Relatórios). O comando de preparar o Git de cada máquina voltou a funcionar e passou a ligar a cobrança das notas de atualização. O sistema deixou de carregar o emoji antigo dos produtos." },
     ],
   },
   {

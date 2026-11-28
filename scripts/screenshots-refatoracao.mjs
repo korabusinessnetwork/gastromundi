@@ -1004,6 +1004,23 @@ function roteiro(largura) {
       passo: (page) => page.getByRole("button", { name: aba, exact: true }).first().click({ timeout: 3000 }),
     });
   }
+  // Integração do PR #32: as telas que ele trouxe.
+  const clicarAba = (rotulo) => (page) => page.getByRole("button", { name: rotulo, exact: true }).first().click({ timeout: 3000 });
+  telas.push({ nome: "app-feedbacks", perfil: "dono", caminho: "/app/feedbacks" });
+  telas.push({ nome: "app-delivery-entregadores", perfil: "dono", caminho: "/app/delivery", passo: clicarAba("Entregadores") });
+  telas.push({ nome: "app-delivery-fechamento", perfil: "dono", caminho: "/app/delivery", passo: clicarAba("Fechamento") });
+  telas.push({ nome: "app-relatorio-delivery", perfil: "dono", caminho: "/app/relatorio", passo: clicarAba("Delivery") });
+  telas.push({ nome: "app-pdv-seletor-escolhas", perfil: "dono", caminho: "/app/pdv",
+    passo: async (page) => {
+      await page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /Misto quente/ }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /Água sem gás/ }).last().click({ timeout: 3000 });
+    } });
+  telas.push({ nome: "app-produtos-editar-escolhas", perfil: "dono", caminho: "/app/produtos",
+    passo: async (page) => {
+      await page.locator(".produtos-view__tr", { hasText: "Misto quente" }).getByRole("button", { name: "Editar" }).click({ timeout: 3000 });
+      await page.getByText("Opções de escolha").first().scrollIntoViewIfNeeded({ timeout: 3000 });
+    } });
   return telas;
 }
 

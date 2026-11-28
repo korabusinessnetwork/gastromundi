@@ -275,7 +275,6 @@ export function resolverOpcoes(grupo, products = []) {
         produtoId: p.id,
         nome: p.name ?? "",
         preco: precoDaOpcao(regra, null, p),
-        emoji: p.emoji,
       }));
   }
   const porId = new Map((products ?? []).map((p) => [String(p.id), p]));
@@ -289,7 +288,6 @@ export function resolverOpcoes(grupo, products = []) {
         produtoId: it.produtoId,
         nome: p?.name ?? "",
         preco: precoDaOpcao(regra, it.preco, p),
-        emoji: p?.emoji,
       };
     })
     .filter((o) => o.nome); // descarta opção cujo produto sumiu do catálogo

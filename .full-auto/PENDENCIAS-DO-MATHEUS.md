@@ -198,17 +198,18 @@ tela diria que está tudo bem justamente no caso mais grave.
 - **O que:** a data da compra (Área Admin) e o vencimento do fiado (detalhe do cliente) aparecem um dia antes, porque `new Date("AAAA-MM-DD")` é lido como UTC. Registrado nas specs 5.19 e 5.20.
 - **Como:** iniciar a tarefa sugerida "Corrigir data da compra um dia antes" e pedir para incluir o vencimento em `ClienteDetalhe.jsx`, ou pedir a correção numa rodada da fase F.
 
-### P2-03. Coluna `emoji` da tabela `products`, sem uso
+### P2-03. Coluna `emoji` da tabela `products`, sem uso (atualizada em 2026-11-28)
 - **O que:** desde as rodadas 5.32 e 5.33 (decisão 037) nada lê nem grava o emoji do produto. A coluna continua no banco com os valores antigos.
 - **Como:** se quiser limpar, uma migration `alter table products drop column emoji;` (e conferir `supabase/schema.sql`). Não é urgente: a coluna parada não afeta nada.
 - **Confirmar:** a suíte continua verde e o PDV abre normalmente depois de aplicar.
+- **Atualização de 2026-11-28:** o código do app não usa mais o campo (o #32 ainda o carregava em três lugares, limpos). Faltam duas coisas antes de apagar a coluna, e por isso ela ficou: (1) publicar de novo a função de borda `importar-dados`, cuja versão no ar pede `emoji` na consulta de produtos (a do repositório já não pede); (2) uma migration que redefina `cardapio_publico` sem o campo `'emoji'`, que ela ainda devolve. Depois das duas, `ALTER TABLE products DROP COLUMN emoji;` é seguro.
 
-### P2-04. Ativar o gancho das notas de atualização na sua máquina
+### P2-04. Ativar o gancho das notas de atualização na sua máquina (simplificada em 2026-11-28: basta `npm run setup:git`)
 - **O que:** o `.githooks/pre-push` recusa push sem atualização das notas (`kora.codes/patchnotes`). Ele só vale numa máquina onde a pasta `.githooks/` está ativada.
 - **Como:** na pasta do projeto, rode uma vez `git config core.hooksPath .githooks`. Se você já fez isso para o `post-commit` do Obsidian, não precisa de nada.
 - **Confirmar:** um push sem mexer em `src/features/apex/regras/notasDeAtualizacao.js` mostra "Push recusado".
 
-### P2-05. Script `setup:git` do package.json aponta para arquivo que não existe
+### P2-05. Script `setup:git` do package.json aponta para arquivo que não existe (RESOLVIDA em 2026-11-28: o script do #32 virou `scripts/setup-git.mjs` e também liga os ganchos)
 - **O que:** `npm run setup:git` chama `scripts/setup-git.mjs`, que só existe no commit `601c49af` ("Guarda de branch por dev"), nunca mesclado na main. O script configuraria o `core.hooksPath` e uma guarda de branch por pessoa.
 - **Como:** decidir entre (a) mesclar aquele trabalho, (b) tirar o script do `package.json`, ou (c) trocar por um script que só faça `git config core.hooksPath .githooks`. Sem isso, `npm run setup:git` dá erro.
 

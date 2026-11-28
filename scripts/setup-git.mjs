@@ -1,5 +1,5 @@
 /**
- * SETUP GIT — assina seus commits neste projeto
+ * SETUP GIT, prepara o Git desta máquina para este projeto
  *
  * Problema que resolve:
  *   Somos mais de uma pessoa mexendo no mesmo repositório. Se o Git da
@@ -9,9 +9,13 @@
  *   revisar com segurança.
  *
  * O que faz:
- *   Configura `user.name` e `user.email` SÓ NESTE repositório
- *   (`git config --local`). Não encosta na configuração global da sua
- *   máquina, então seus outros projetos seguem como estão.
+ *   1. Configura `user.name` e `user.email` SÓ NESTE repositório
+ *      (`git config --local`). Não encosta na configuração global da sua
+ *      máquina, então seus outros projetos seguem como estão.
+ *   2. Liga os ganchos versionados em `.githooks/` (`core.hooksPath`): o
+ *      `pre-push` recusa push sem atualização das notas de atualização, e o
+ *      `post-commit` cuida do registro no Obsidian. Sem isso, os dois só
+ *      existem no papel.
  *
  * Como rodar (uma vez por máquina, depois do npm install):
  *   npm run setup:git
@@ -21,7 +25,7 @@
  *     → direto, sem perguntar
  *
  * O que ele NÃO faz: criar branch e mexer no que entra na main. Quem
- * decide o que vira main é a regra de proteção do GitHub — todo mundo
+ * decide o que vira main é a regra de proteção do GitHub: todo mundo
  * abre Pull Request, e só o admin aprova.
  */
 
@@ -49,7 +53,7 @@ function gitTentar(args) {
 }
 
 function abortar(mensagem, dica) {
-  console.error(`\n❌ ${mensagem}`);
+  console.error(`\nErro: ${mensagem}`);
   if (dica) console.error(`   ${dica}`);
   console.error("");
   process.exit(1);
@@ -141,7 +145,7 @@ if (argNome || argEmail) {
         break;
       }
       const r = validarNome(resposta);
-      if (r.erro) console.log(`  ⚠️  ${r.erro}\n`);
+      if (r.erro) console.log(`  Atenção: ${r.erro}\n`);
       else nome = r.valor;
     }
 
@@ -152,7 +156,7 @@ if (argNome || argEmail) {
         break;
       }
       const r = validarEmail(resposta);
-      if (r.erro) console.log(`  ⚠️  ${r.erro}\n`);
+      if (r.erro) console.log(`  Atenção: ${r.erro}\n`);
       else email = r.valor;
     }
   } finally {
@@ -160,13 +164,15 @@ if (argNome || argEmail) {
   }
 }
 
-// ── Aplica — apenas neste repositório ───────────────────────────────
+// ── Aplica, apenas neste repositório ────────────────────────────────
 git(["config", "--local", "user.name", nome]);
 git(["config", "--local", "user.email", email]);
+git(["config", "--local", "core.hooksPath", ".githooks"]);
 
-console.log(`\n✅ Pronto. Seus commits neste projeto vão assinados como:\n`);
+console.log(`\nPronto. Seus commits neste projeto vão assinados como:\n`);
 console.log(`     ${nome} <${email}>\n`);
-console.log(`   Vale só nesta pasta — seus outros projetos não mudaram.`);
+console.log(`   Vale só nesta pasta, seus outros projetos não mudaram.`);
+console.log(`   Ganchos ligados: push sem nota de atualização passa a ser recusado.`);
 
 // ── Lembrete sobre a main ───────────────────────────────────────────
 const branch = gitTentar(["rev-parse", "--abbrev-ref", "HEAD"]).saida;
@@ -174,7 +180,7 @@ const padrao = gitTentar(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]
 
 if (branch === padrao) {
   console.log(
-    `\n⚠️  Você está na "${padrao}". Crie uma branch antes de trabalhar:\n` +
+    `\nAtenção: você está na "${padrao}". Crie uma branch antes de trabalhar:\n` +
       `     git checkout -b fix/nome-da-tarefa\n` +
       `   O que entra na "${padrao}" entra por Pull Request, aprovado pelo admin.\n`
   );

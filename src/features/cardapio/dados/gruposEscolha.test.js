@@ -390,10 +390,10 @@ describe("salvarGrupos", () => {
 
 describe("resolverOpcoes", () => {
   const produtos = [
-    { id: 1, name: "X-Burger", price: 20, emoji: "🍔", category: "Comidas", active: true },
-    { id: 2, name: "X-Salada", price: 22, emoji: "🥗", category: "Comidas" },
+    { id: 1, name: "X-Burger", price: 20, category: "Comidas", active: true },
+    { id: 2, name: "X-Salada", price: 22, category: "Comidas" },
     { id: 3, name: "Fora do cardápio", price: 5, category: "Comidas", active: false },
-    { id: 4, name: "Coca", price: 8, emoji: "🥤", category: "Drinks" },
+    { id: 4, name: "Coca", price: 8, category: "Drinks" },
   ];
 
   it("sem grupo, sem opções", () => {
@@ -420,8 +420,8 @@ describe("resolverOpcoes", () => {
   it("origem categoria devolve os produtos ativos daquela categoria, sem acréscimo", () => {
     const opcoes = resolverOpcoes({ origem: "categoria", categoria: "Comidas" }, produtos);
     expect(opcoes).toEqual([
-      { produtoId: 1, nome: "X-Burger", preco: 0, emoji: "🍔" },
-      { produtoId: 2, nome: "X-Salada", preco: 0, emoji: "🥗" },
+      { produtoId: 1, nome: "X-Burger", preco: 0 },
+      { produtoId: 2, nome: "X-Salada", preco: 0 },
     ]);
   });
 
@@ -438,8 +438,8 @@ describe("resolverOpcoes", () => {
       ],
     };
     expect(resolverOpcoes(grupo, produtos)).toEqual([
-      { produtoId: 1, nome: "X-Burger", preco: 0, emoji: "🍔" },
-      { produtoId: "4", nome: "Coca", preco: 2.5, emoji: "🥤" },
+      { produtoId: 1, nome: "X-Burger", preco: 0 },
+      { produtoId: "4", nome: "Coca", preco: 2.5 },
     ]);
   });
 

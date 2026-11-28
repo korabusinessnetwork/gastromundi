@@ -160,7 +160,7 @@ Deno.serve(async (req) => {
       const v = validarPlanilhaProdutos(csv);
       const { data: existentes, error: eBusca } = await supabaseAdmin
         .from("products")
-        .select("id, name, price, category, emoji, active, unidade_estoque")
+        .select("id, name, price, category, active, unidade_estoque")
         .eq("tenant_id", tenantAlvo);
       if (eBusca) return json({ error: "Falha ao ler os produtos atuais do tenant." }, 500);
 
