@@ -113,3 +113,16 @@ A lista completa está em `.full-auto/DECISOES.md`.
   - Os dois são os mais visíveis para quem usa.
 - As janelas de abrir e fechar o caixa não têm `role="dialog"`, então o leitor de tela não as anuncia
   como janela. Vi isso ao escrever os fluxos. É pequeno, e vale uma rodada de acessibilidade.
+
+## Integração do PR #32 (T30 a T37), 2026-11-26 a 2026-11-28
+
+- O PR #32, parado desde setembro, foi trazido por assunto para a organização atual e mesclado na
+  main pelo PR #125. Suíte 316 arquivos e 5250 testes verdes, lint 0, build limpo, fotos das 225
+  telas comparadas com a main.
+- Banco: as 24 migrations do #32 renomeadas para 20261128 a 20261221, mais a 20261127. Aplicadas em
+  produção em 2026-11-28 pela API, depois de ensaio com ROLLBACK no próprio banco, e conferidas por
+  leitura. Correções feitas antes de aplicar: política aberta nos grupos de escolha, alíquotas
+  fiscais para quatro casas.
+- Decisão: os itens fixos de combo do #32 saíram (colidiam com a lista de outros produtos do combo
+  da main, na mesma tabela).
+- Sem pendência do dono nesta integração.
