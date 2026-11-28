@@ -1,60 +1,280 @@
 -- ══════════════════════════════════════════════════════════════════
--- A opção do delivery deixa de ser marcado/desmarcado: passa a ter
--- QUANTIDADE, e o grupo conta porções.
+-- A vitrine passa a mostrar os grupos de escolha do PRODUTO.
 --
--- ┌─ Por que ─────────────────────────────────────────────────────────┐
--- │ "Escolha 3 cortes" numa caixa de frango quase nunca é um de cada:  │
--- │ é dois de filezinho e um de coxinha da asa. A vitrine só sabia     │
--- │ marcar e desmarcar, então a segunda porção não tinha como ser      │
--- │ pedida, e o mínimo do grupo contava OPÇÕES distintas em vez das    │
--- │ três porções que o cliente ia receber. O PDV já contava porções    │
--- │ desde o "double cheddar"; era a vitrine que ficara para trás.      │
+-- ┌─ O buraco ────────────────────────────────────────────────────────┐
+-- │ Existem DOIS modelos de "opções" no sistema, e eles nunca se       │
+-- │ falaram:                                                           │
+-- │                                                                    │
+-- │   • `grupos_escolha` + `grupo_escolha_itens` — o que a aba         │
+-- │     Produtos cadastra. É o modelo do PDV, e é onde mora a regra    │
+-- │     de cobrança do grupo (somar / a mais cara / média).            │
+-- │                                                                    │
+-- │   • `grupos_complemento` + `complementos` + `produto_grupos` — o   │
+-- │     que a aba Delivery cadastra, e o ÚNICO que `cardapio_publico`  │
+-- │     lia.                                                           │
+-- │                                                                    │
+-- │ Resultado: o dono configurava os extras do produto em Produtos,    │
+-- │ abria a vitrine, e o modal do produto saía vazio. Nenhum erro,     │
+-- │ nenhum aviso — a tela simplesmente não mostrava nada, e não havia  │
+-- │ como descobrir que era preciso recadastrar tudo numa segunda aba.  │
 -- └────────────────────────────────────────────────────────────────────┘
 --
--- O QUE MUDA NO PAYLOAD: `complementos` continua sendo um array, e o id
--- solto continua valendo (uma porção). Quando o cliente pede a mesma
--- opção mais de uma vez, a entrada vira { "id": ..., "qtd": n }. As duas
--- formas convivem de propósito: o navegador guarda o app em cache, então
--- uma tela nova pode chegar aqui antes desta migração rodar, e é melhor
--- que só o que é novo falhe do que todo pedido com complemento.
+-- O QUE MUDA
 --
--- O QUE MUDA NA COBRANÇA: o array de preços do grupo entra REPETIDO pela
--- quantidade. É o que faz as três regras continuarem valendo sem nenhum
--- caso especial e sem divergir do JS (`precoDoGrupo` em src/lib/combos.js):
+-- 1. `montar_grupo_escolha_delivery` — monta um `grupos_escolha` no MESMO
+--    formato jsonb que a vitrine já consome, com um campo a mais: a
+--    `regra` de cobrança. Resolve `origem='categoria'` pelos produtos
+--    ativos da categoria, igual ao PDV.
 --
---   • 'soma'  — duas porções de R$ 4 custam R$ 8;
---   • 'maior' — duas fatias de calabresa e uma de portuguesa continuam
---     sendo UMA pizza, cobrada pelo sabor mais caro;
---   • 'media' — a média ponderada pelas fatias.
+-- 2. `cardapio_publico` — o array `grupos` do produto passa a trazer os
+--    dois modelos: primeiro os grupos de complemento (que já apareciam),
+--    depois os grupos de escolha do cadastro. Nada sai de lugar nenhum.
 --
--- O QUE NÃO MUDA: quem cobra continua sendo o servidor. A opção ainda
--- precisa ser de um grupo DAQUELE produto, o mínimo e o máximo continuam
--- sendo cobrados (agora em porções), e loja fechada, pedido mínimo,
--- endereço fora de área e item indisponível continuam recusando antes.
+-- 3. `criar_pedido_delivery` — aceita as opções dos grupos de escolha e
+--    cobra pela REGRA do grupo. Sem isto, uma pizzaria vendendo pela
+--    vitrine somaria os 4 sabores: quatro pizzas de R$ 40 viram R$ 160
+--    numa pizza que custa R$ 40.
 --
--- A função vem LITERALMENTE da 20261012 (que já trazia o aceite
--- automático), com o mapa de quantidades acrescentado nos cinco pontos
--- onde a contagem acontecia. Numeração, taxa, espelho em `pending` e
--- cadastro do cliente são o mesmo texto.
+-- NADA É DUPLICADO. Não há cópia de um modelo para o outro: a vitrine
+-- passou a LER os dois. Quem cadastra em Produtos vê na vitrine, quem
+-- cadastra em Delivery continua exatamente como estava.
+--
+-- COMPATIBILIDADE: produto sem `grupos_escolha` devolve o mesmo jsonb de
+-- antes, byte por byte. Grupo de complemento não tem `regra` e o preço
+-- dele continua sendo somado.
 -- ══════════════════════════════════════════════════════════════════
 
--- ── Quantas porções daquela opção o cliente pediu ──────────────────
+-- ── 1. Um grupo de escolha no formato da vitrine ───────────────────
 --
--- Opção que não está no mapa vale 1: é o pedido de sempre, com a lista
--- de ids soltos, e também o item que chegou por outro caminho. Zero e
--- negativo não existem aqui — quem não quer a opção não a manda.
-CREATE OR REPLACE FUNCTION public.qtd_da_opcao(p_opcoes jsonb, p_id text)
-RETURNS integer
+-- O preço de cada opção segue a MESMA regra do PDV (precoDaOpcao em
+-- src/lib/gruposEscolha.js):
+--   • preço próprio > 0            → é ele
+--   • senão, e a regra é 'soma'    → 0 (extra que não cobra)
+--   • senão                        → o preço do produto no cadastro
+--
+-- É esse último caso que faz "categoria inteira de Pizzas + cobrar a
+-- mais cara" funcionar sem digitar preço nenhum.
+CREATE OR REPLACE FUNCTION public.montar_grupo_escolha_delivery(
+  p_grupo_id uuid,
+  p_tenant   uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_grupo  public.grupos_escolha;
+  v_regra  text;
+  v_itens  jsonb;
+BEGIN
+  SELECT * INTO v_grupo
+  FROM public.grupos_escolha
+  WHERE id = p_grupo_id AND tenant_id = p_tenant;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  v_regra := COALESCE(NULLIF(v_grupo.regra_preco, ''), 'soma');
+  IF v_regra NOT IN ('soma', 'maior', 'media') THEN
+    v_regra := 'soma';
+  END IF;
+
+  IF v_grupo.origem = 'categoria' THEN
+    -- A categoria inteira, resolvida na hora: produto novo na categoria
+    -- entra sozinho, que é a razão de esse modo existir.
+    SELECT COALESCE(jsonb_agg(
+             jsonb_build_object(
+               'id',    'cat:' || pr.id::text,
+               'nome',  pr.name,
+               'preco', CASE WHEN v_regra = 'soma' THEN 0
+                             ELSE COALESCE(pr.price, 0) END
+             ) ORDER BY pr.name
+           ), '[]'::jsonb)
+    INTO v_itens
+    FROM public.products pr
+    WHERE pr.tenant_id = p_tenant
+      AND pr.active
+      AND pr.category = v_grupo.categoria
+      AND NOT public.categoria_interna(pr.category);
+  ELSE
+    SELECT COALESCE(jsonb_agg(
+             jsonb_build_object(
+               'id',    gei.id,
+               'nome',  pr.name,
+               'preco', CASE
+                          WHEN COALESCE(gei.preco_customizado, 0) > 0
+                            THEN gei.preco_customizado
+                          WHEN v_regra = 'soma' THEN 0
+                          ELSE COALESCE(pr.price, 0)
+                        END
+             ) ORDER BY gei.ordem, pr.name
+           ), '[]'::jsonb)
+    INTO v_itens
+    FROM public.grupo_escolha_itens gei
+    JOIN public.products pr
+      ON pr.id = gei.produto_id AND pr.tenant_id = p_tenant
+    WHERE gei.grupo_id = v_grupo.id
+      AND gei.tenant_id = p_tenant
+      -- Opção desligada continua cadastrada; só não é oferecida. É o
+      -- "acabou hoje" sem perder a configuração.
+      AND COALESCE(gei.ativo, true)
+      AND pr.active;
+  END IF;
+
+  -- Grupo sem nenhuma opção não vai para a vitrine: ele só ocuparia
+  -- espaço, e se fosse obrigatório travaria o produto num pedido
+  -- impossível de completar.
+  IF v_itens IS NULL OR jsonb_array_length(v_itens) = 0 THEN
+    RETURN NULL;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'id',    v_grupo.id,
+    'nome',  v_grupo.nome,
+    'min',   v_grupo.minimo,
+    'max',   v_grupo.maximo,
+    -- O campo novo. A vitrine usa para cobrar certo e para escrever
+    -- "R$ 60" em vez de "+ R$ 60" num grupo de sabores.
+    'regra', v_regra,
+    'itens', v_itens,
+    'subgrupos', '[]'::jsonb
+  );
+END;
+$$;
+
+COMMENT ON FUNCTION public.montar_grupo_escolha_delivery(uuid, uuid) IS
+  'Um grupos_escolha no formato jsonb da vitrine, com a regra de cobrança.';
+
+-- ── 2. cardapio_publico passa a ler os dois modelos ────────────────
+CREATE OR REPLACE FUNCTION public.cardapio_publico(p_slug text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+STABLE
+AS $$
+DECLARE
+  v_tenant uuid := public.delivery_tenant_por_slug(p_slug);
+  v_cfg    public.config_delivery;
+  v_result jsonb;
+BEGIN
+  IF v_tenant IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT * INTO v_cfg FROM public.config_delivery WHERE tenant_id = v_tenant;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT jsonb_build_object(
+    'aberto',            public.delivery_aberto_agora(
+                           v_cfg.horario, v_cfg.aberto, v_cfg.fuso),
+    'pedido_minimo',     COALESCE(v_cfg.pedido_minimo, 0),
+    'tempo_preparo_min', COALESCE(v_cfg.tempo_preparo_min, 30),
+    'permite_retirada',  COALESCE(v_cfg.permite_retirada, false)
+                           AND NULLIF(btrim(COALESCE(v_cfg.endereco_origem, '')), '') IS NOT NULL,
+    'endereco_retirada', NULLIF(btrim(COALESCE(v_cfg.endereco_origem, '')), ''),
+    'produtos', COALESCE((
+      SELECT jsonb_agg(prod ORDER BY prod->>'categoria', (prod->>'ordem')::int, prod->>'nome')
+      FROM (
+        SELECT jsonb_build_object(
+          'produto_id', p.id,
+          'nome',       p.name,
+          'preco',      p.price,
+          'categoria',  p.category,
+          'emoji',      p.emoji,
+          'foto_url',   pd.foto_url,
+          'descricao',  pd.descricao,
+          'ordem',      pd.ordem,
+          -- Os DOIS modelos, na mesma lista. Complementos primeiro (é a
+          -- ordem que a vitrine sempre teve), grupos de escolha depois.
+          'grupos', COALESCE((
+            SELECT jsonb_agg(g_json ORDER BY g_ordem)
+            FROM (
+              SELECT public.montar_grupo_delivery(pg.grupo_id, v_tenant, 0) AS g_json,
+                     pg.ordem AS g_ordem
+              FROM public.produto_grupos pg
+              WHERE pg.produto_id = p.id AND pg.tenant_id = v_tenant
+            ) gg
+            WHERE g_json IS NOT NULL
+          ), '[]'::jsonb)
+          || COALESCE((
+            SELECT jsonb_agg(g_json ORDER BY g_ordem)
+            FROM (
+              SELECT public.montar_grupo_escolha_delivery(ge.id, v_tenant) AS g_json,
+                     ge.ordem AS g_ordem
+              FROM public.grupos_escolha ge
+              WHERE ge.produto_id = p.id AND ge.tenant_id = v_tenant
+            ) ge2
+            WHERE g_json IS NOT NULL
+          ), '[]'::jsonb)
+        ) AS prod
+        FROM public.products p
+        JOIN public.produto_delivery pd
+          ON pd.produto_id = p.id AND pd.tenant_id = v_tenant
+        WHERE p.tenant_id = v_tenant
+          AND p.active
+          AND pd.disponivel
+          AND NOT public.categoria_interna(p.category)
+          AND COALESCE(p.price, 0) > 0
+      ) sub
+    ), '[]'::jsonb),
+    'combos', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'combo_id', cb.id,
+        'nome',     cb.nome,
+        'preco',    cb.preco_total
+      ) ORDER BY cb.nome)
+      FROM public.combos cb
+      WHERE cb.tenant_id = v_tenant AND cb.ativo
+        AND NOT public.combo_indisponivel(cb.id, v_tenant)
+        AND COALESCE(cb.preco_total, 0) > 0
+    ), '[]'::jsonb)
+  ) INTO v_result;
+
+  RETURN v_result;
+END;
+$$;
+
+-- ── 3. O preço de um grupo de escolha, pela regra dele ─────────────
+--
+-- Mesma conta de precoDoGrupo (src/lib/combos.js), em SQL:
+--   soma  — cada opção soma o próprio valor
+--   maior — o grupo cobra só a mais cara entre as escolhidas
+--   media — a média das escolhidas
+--
+-- A vitrine não manda quantidade por opção (é marcar/desmarcar), então
+-- 'media' aqui é a média simples — que é o mesmo que a ponderada com
+-- todas as frações valendo 1.
+CREATE OR REPLACE FUNCTION public.preco_grupo_escolha_delivery(
+  p_precos numeric[],
+  p_regra  text
+)
+RETURNS numeric
 LANGUAGE sql
 IMMUTABLE
 AS $$
-  SELECT GREATEST(1, COALESCE(NULLIF(p_opcoes ->> p_id, '')::int, 1));
+  SELECT CASE
+    WHEN p_precos IS NULL OR array_length(p_precos, 1) IS NULL THEN 0
+    WHEN p_regra = 'maior' THEN (SELECT max(v) FROM unnest(p_precos) v)
+    WHEN p_regra = 'media' THEN (SELECT avg(v) FROM unnest(p_precos) v)
+    ELSE (SELECT sum(v) FROM unnest(p_precos) v)
+  END;
 $$;
 
-COMMENT ON FUNCTION public.qtd_da_opcao(jsonb, text) IS
-  'Quantas porções de uma opção o item pediu; 1 quando a lista não diz.';
+COMMENT ON FUNCTION public.preco_grupo_escolha_delivery(numeric[], text) IS
+  'Quanto um grupo de escolha cobra: somar, a mais cara, ou a média.';
 
--- ── criar_pedido_delivery: a opção passa a ter quantidade ──────────
+-- ── 4. criar_pedido_delivery aceita e cobra os grupos de escolha ───
+--
+-- A função vem LITERALMENTE da 20261214, com três trechos acrescentados:
+-- a separação dos ids por modelo, a validação das opções de escolha, e a
+-- cobrança pela regra de cada grupo. Todo o resto — numeração do pedido,
+-- taxa, espelho em `pending`, cadastro do cliente — é o mesmo texto.
+
 CREATE OR REPLACE FUNCTION public.criar_pedido_delivery(
   p_slug    text,
   p_payload jsonb
@@ -75,11 +295,6 @@ DECLARE
   v_preco_unit numeric;
   v_qtd        integer;
   v_comp_ids   uuid[];
-  -- As opções escolhidas DESTE item, já normalizadas: id (texto) → quantas.
-  -- A lista crua aceita as duas formas, o id solto de sempre e
-  -- { "id": ..., "qtd": n }, porque o navegador guarda o app em cache e a
-  -- tela antiga continua no ar por um tempo depois do deploy.
-  v_opcoes     jsonb;
   v_comp_soma  numeric;
   v_comp_nomes text;
   v_comp_validos integer;
@@ -196,7 +411,6 @@ BEGIN
     v_comp_soma := 0;
     v_comp_nomes := NULL;
     v_comp_ids := NULL;
-    v_opcoes := '{}'::jsonb;
     v_esc_ids := NULL;
     v_cat_ids := NULL;
     v_esc_soma := 0;
@@ -240,38 +454,17 @@ BEGIN
         SELECT grupo_id FROM public.grupos_do_produto(v_prod.id, v_tenant)
       );
 
-      -- As opções chegam todas no mesmo array `complementos`, em uma de
-      -- duas formas: o id solto de sempre, ou { "id": ..., "qtd": n }
-      -- quando o cliente pediu a MESMA opção mais de uma vez. As duas
-      -- viram aqui o mesmo mapa id → quantas, e id repetido SOMA em vez
-      -- de ser descartado: era o DISTINCT que fazia a segunda porção
-      -- sumir sem ninguém notar.
+      -- As opções chegam todas no mesmo array `complementos`. Aqui elas
+      -- se separam por ONDE o id existe: complemento do delivery, item de
+      -- grupo de escolha, ou 'cat:<produto_id>' de um grupo por categoria.
       IF jsonb_typeof(v_item -> 'complementos') = 'array' THEN
-        SELECT COALESCE(jsonb_object_agg(t.id, t.qtd), '{}'::jsonb)
-        INTO v_opcoes
-        FROM (
-          SELECT CASE WHEN jsonb_typeof(e) = 'object' THEN e->>'id'
-                      ELSE e #>> '{}' END AS id,
-                 sum(CASE WHEN jsonb_typeof(e) = 'object'
-                            THEN GREATEST(1, COALESCE((e->>'qtd')::int, 1))
-                          ELSE 1 END)::int AS qtd
-          FROM jsonb_array_elements(v_item -> 'complementos') e
-          WHERE CASE WHEN jsonb_typeof(e) = 'object' THEN e->>'id'
-                     ELSE e #>> '{}' END IS NOT NULL
-          GROUP BY 1
-        ) t;
+        SELECT array_agg(DISTINCT substring(e from 5)::bigint) INTO v_cat_ids
+        FROM jsonb_array_elements_text(v_item -> 'complementos') e
+        WHERE e LIKE 'cat:%' AND substring(e from 5) ~ '^[0-9]+$';
 
-        -- A separação por ONDE o id existe é a mesma de antes: complemento
-        -- do delivery, item de grupo de escolha, ou 'cat:<produto_id>' de
-        -- um grupo por categoria. Só a origem mudou, do array para as
-        -- chaves do mapa.
-        SELECT array_agg(DISTINCT substring(k from 5)::bigint) INTO v_cat_ids
-        FROM jsonb_object_keys(v_opcoes) k
-        WHERE k LIKE 'cat:%' AND substring(k from 5) ~ '^[0-9]+$';
-
-        SELECT array_agg(DISTINCT k::uuid) INTO v_comp_ids
-        FROM jsonb_object_keys(v_opcoes) k
-        WHERE k NOT LIKE 'cat:%';
+        SELECT array_agg(DISTINCT (e)::uuid) INTO v_comp_ids
+        FROM jsonb_array_elements_text(v_item -> 'complementos') e
+        WHERE e NOT LIKE 'cat:%';
       END IF;
 
       -- Os uuids que são item de grupo de escolha DESTE produto saem da
@@ -305,15 +498,7 @@ BEGIN
           RAISE EXCEPTION 'Complemento indisponível ou inválido para este item.';
         END IF;
 
-        -- Cada complemento cobra pela quantidade pedida, e o nome sai com
-        -- ela na frente: "2x Bacon" e não "Bacon", senão a cozinha monta
-        -- um e o cliente pagou dois.
-        SELECT COALESCE(sum(c.preco * public.qtd_da_opcao(v_opcoes, c.id::text)), 0),
-               string_agg(
-                 CASE WHEN public.qtd_da_opcao(v_opcoes, c.id::text) > 1
-                        THEN public.qtd_da_opcao(v_opcoes, c.id::text) || 'x ' || c.nome
-                      ELSE c.nome END,
-                 ', ' ORDER BY c.nome)
+        SELECT COALESCE(sum(c.preco), 0), string_agg(c.nome, ', ' ORDER BY c.nome)
         INTO v_comp_soma, v_comp_nomes
         FROM public.complementos c
         WHERE c.id = ANY(v_comp_ids)
@@ -328,9 +513,7 @@ BEGIN
         WHERE g.tenant_id = v_tenant
           AND g.id = ANY(v_grupo_ids)
       LOOP
-        -- Mínimo e máximo contam PORÇÕES, não opções distintas: duas de
-        -- bacon e uma de ovo são três, que é como o PDV sempre contou.
-        SELECT COALESCE(sum(public.qtd_da_opcao(v_opcoes, c.id::text)), 0) INTO v_grp_qtd
+        SELECT count(*) INTO v_grp_qtd
         FROM public.complementos c
         WHERE c.grupo_id = v_grp.id
           AND c.tenant_id = v_tenant
@@ -382,58 +565,35 @@ BEGIN
         WHERE ge.tenant_id = v_tenant AND ge.produto_id = v_prod.id
       LOOP
         IF v_ge.origem = 'categoria' THEN
-          -- O array de preços entra REPETIDO pela quantidade, e é isso
-          -- que faz as três regras continuarem valendo sem nenhum caso
-          -- especial: 'soma' soma as porções, 'maior' ignora quantas são
-          -- (duas fatias de calabresa continuam sendo uma pizza) e
-          -- 'media' pondera por elas. Mesma conta do JS (precoDoGrupo).
-          WITH escolhidas AS (
-            SELECT pr.name AS nome,
-                   CASE WHEN v_ge.regra = 'soma' THEN 0
-                        ELSE COALESCE(pr.price, 0) END AS preco,
-                   public.qtd_da_opcao(v_opcoes, 'cat:' || pr.id) AS q
-            FROM public.products pr
-            WHERE pr.tenant_id = v_tenant
-              AND pr.active
-              AND pr.category = v_ge.categoria
-              AND pr.id = ANY(COALESCE(v_cat_ids, ARRAY[]::bigint[]))
-          )
-          SELECT
-            (SELECT array_agg(e.preco) FROM escolhidas e, generate_series(1, e.q)),
-            (SELECT COALESCE(sum(e.q), 0) FROM escolhidas e),
-            (SELECT string_agg(
-                      CASE WHEN e.q > 1 THEN e.q || 'x ' || e.nome ELSE e.nome END,
-                      ', ' ORDER BY e.nome)
-             FROM escolhidas e)
-          INTO v_ge_precos, v_ge_qtd, v_esc_nomes;
+          SELECT array_agg(CASE WHEN v_ge.regra = 'soma' THEN 0
+                                ELSE COALESCE(pr.price, 0) END),
+                 count(*),
+                 string_agg(pr.name, ', ' ORDER BY pr.name)
+          INTO v_ge_precos, v_ge_qtd, v_esc_nomes
+          FROM public.products pr
+          WHERE pr.tenant_id = v_tenant
+            AND pr.active
+            AND pr.category = v_ge.categoria
+            AND pr.id = ANY(COALESCE(v_cat_ids, ARRAY[]::bigint[]));
         ELSE
           -- Mesma regra de preço do PDV (precoDaOpcao): preço próprio
           -- manda; sem ele, 'soma' não cobra e as outras usam o preço do
           -- produto no cadastro.
-          WITH escolhidas AS (
-            SELECT pr.name AS nome,
-                   CASE
-                     WHEN COALESCE(gei.preco_customizado, 0) > 0
-                       THEN gei.preco_customizado
-                     WHEN v_ge.regra = 'soma' THEN 0
-                     ELSE COALESCE(pr.price, 0)
-                   END AS preco,
-                   public.qtd_da_opcao(v_opcoes, gei.id::text) AS q
-            FROM public.grupo_escolha_itens gei
-            JOIN public.products pr
-              ON pr.id = gei.produto_id AND pr.tenant_id = v_tenant
-            WHERE gei.grupo_id = v_ge.id
-              AND gei.tenant_id = v_tenant
-              AND gei.id = ANY(COALESCE(v_esc_ids, ARRAY[]::uuid[]))
-          )
-          SELECT
-            (SELECT array_agg(e.preco) FROM escolhidas e, generate_series(1, e.q)),
-            (SELECT COALESCE(sum(e.q), 0) FROM escolhidas e),
-            (SELECT string_agg(
-                      CASE WHEN e.q > 1 THEN e.q || 'x ' || e.nome ELSE e.nome END,
-                      ', ' ORDER BY e.nome)
-             FROM escolhidas e)
-          INTO v_ge_precos, v_ge_qtd, v_esc_nomes;
+          SELECT array_agg(CASE
+                             WHEN COALESCE(gei.preco_customizado, 0) > 0
+                               THEN gei.preco_customizado
+                             WHEN v_ge.regra = 'soma' THEN 0
+                             ELSE COALESCE(pr.price, 0)
+                           END),
+                 count(*),
+                 string_agg(pr.name, ', ' ORDER BY pr.name)
+          INTO v_ge_precos, v_ge_qtd, v_esc_nomes
+          FROM public.grupo_escolha_itens gei
+          JOIN public.products pr
+            ON pr.id = gei.produto_id AND pr.tenant_id = v_tenant
+          WHERE gei.grupo_id = v_ge.id
+            AND gei.tenant_id = v_tenant
+            AND gei.id = ANY(COALESCE(v_esc_ids, ARRAY[]::uuid[]));
         END IF;
 
         v_ge_qtd := COALESCE(v_ge_qtd, 0);
@@ -551,13 +711,7 @@ BEGIN
         v_forma,
         NULLIF(p_payload -> 'pagamento' ->> 'troco_para', '')::numeric,
         COALESCE((p_payload -> 'pagamento' ->> 'levar_maquininha')::boolean, false),
-        -- ACEITE AUTOMÁTICO: com a chave ligada o pedido já nasce
-        -- aceito, sem passar por 'recebido'. Nasce assim em vez de ser
-        -- movido logo depois porque isto é UMA transação: não existe
-        -- janela em que o pedido esteja 'recebido' e ninguém o tenha
-        -- aceitado, nem corrida entre dois painéis abertos.
-        CASE WHEN COALESCE(v_cfg.aceite_automatico, false)
-               THEN 'em_preparo' ELSE 'recebido' END,
+        'recebido',
         v_pending_id,
         CASE WHEN v_retirada THEN 'retirada' ELSE 'entrega' END,
         v_dispositivo
@@ -655,195 +809,107 @@ BEGIN
 END;
 $$;
 
--- ── Confere o que acabou de ser criado ─────────────────────────────
+-- ── 5. Confere o que acabou de ser criado ──────────────────────────
 DO $conf$
 DECLARE
-  v_tenant uuid;
-  v_pizza  bigint;
-  v_cala   bigint;
-  v_port   bigint;
-  v_grupo  uuid;
-  v_icala  uuid;
-  v_iport  uuid;
-  v_lanche bigint;
-  v_gcomp  uuid;
-  v_bacon  uuid;
-  v_res    jsonb;
-  v_total  numeric;
-  v_obs    text;
+  v_tenant  uuid;
+  v_pizza   bigint;
+  v_cala    bigint;
+  v_port    bigint;
+  v_grupo   uuid;
+  v_i1      uuid;
+  v_i2      uuid;
+  v_json    jsonb;
+  v_grupos  jsonb;
 BEGIN
-  -- A conta pura primeiro: repetir o preço é o que carrega a quantidade.
-  IF public.qtd_da_opcao('{"a": 2}'::jsonb, 'a') <> 2 THEN
-    RAISE EXCEPTION 'Quantidade: o mapa não foi lido.';
-  END IF;
-  IF public.qtd_da_opcao('{"a": 2}'::jsonb, 'b') <> 1 THEN
-    RAISE EXCEPTION 'Quantidade: opção fora do mapa tinha de valer 1.';
-  END IF;
-  IF public.qtd_da_opcao(NULL, 'a') <> 1 THEN
-    RAISE EXCEPTION 'Quantidade: sem mapa tinha de valer 1.';
-  END IF;
-  IF public.preco_grupo_escolha_delivery(ARRAY[40, 40, 60]::numeric[], 'maior') <> 60 THEN
-    RAISE EXCEPTION 'Quantidade: repetir a fatia não podia mudar "a mais cara".';
-  END IF;
-  IF public.preco_grupo_escolha_delivery(ARRAY[4, 4]::numeric[], 'soma') <> 8 THEN
-    RAISE EXCEPTION 'Quantidade: duas porções de 4 tinham de somar 8.';
-  END IF;
-
   INSERT INTO public.tenants (nome, slug)
-  VALUES ('Conferência 20261013', 'conf-20261013') RETURNING id INTO v_tenant;
+  VALUES ('Conferência 20261219', 'conf-20261219')
+  RETURNING id INTO v_tenant;
 
-  INSERT INTO public.config_delivery (tenant_id, aberto, permite_retirada, endereco_origem)
-  VALUES (v_tenant, true, true, 'Rua da Loja, 1');
-
-  -- ── Grupo de escolha do cadastro do produto (modelo do PDV) ──────
   INSERT INTO public.products (tenant_id, name, price, category, active)
   VALUES (v_tenant, 'Pizza Grande', 40, 'Pizzas', true) RETURNING id INTO v_pizza;
   INSERT INTO public.products (tenant_id, name, price, category, active)
   VALUES (v_tenant, 'Calabresa', 40, 'Pizzas', true) RETURNING id INTO v_cala;
   INSERT INTO public.products (tenant_id, name, price, category, active)
   VALUES (v_tenant, 'Portuguesa', 60, 'Pizzas', true) RETURNING id INTO v_port;
+
+  -- Grupo de sabores: escolha 2, cobra a mais cara.
+  INSERT INTO public.grupos_escolha
+    (tenant_id, produto_id, nome, minimo, maximo, origem, regra_preco)
+  VALUES (v_tenant, v_pizza, 'Sabores', 2, 2, 'lista', 'maior')
+  RETURNING id INTO v_grupo;
+
+  INSERT INTO public.grupo_escolha_itens (tenant_id, grupo_id, produto_id, ordem)
+  VALUES (v_tenant, v_grupo, v_cala, 0) RETURNING id INTO v_i1;
+  INSERT INTO public.grupo_escolha_itens (tenant_id, grupo_id, produto_id, ordem)
+  VALUES (v_tenant, v_grupo, v_port, 1) RETURNING id INTO v_i2;
+
+  -- O grupo sai no formato da vitrine, com a regra e com os PREÇOS dos
+  -- sabores (não zero — a regra não é 'soma').
+  v_json := public.montar_grupo_escolha_delivery(v_grupo, v_tenant);
+  IF v_json IS NULL THEN
+    RAISE EXCEPTION 'Vitrine: o grupo de escolha não foi montado.';
+  END IF;
+  IF v_json->>'regra' <> 'maior' THEN
+    RAISE EXCEPTION 'Vitrine: a regra do grupo não viajou (veio %).', v_json->>'regra';
+  END IF;
+  IF jsonb_array_length(v_json->'itens') <> 2 THEN
+    RAISE EXCEPTION 'Vitrine: esperava 2 sabores, vieram %.',
+      jsonb_array_length(v_json->'itens');
+  END IF;
+  IF (v_json->'itens'->1->>'preco')::numeric <> 60 THEN
+    RAISE EXCEPTION 'Vitrine: em "maior" o sabor sai pelo preço do cadastro, veio %.',
+      v_json->'itens'->1->>'preco';
+  END IF;
+
+  -- A conta do grupo: duas pizzas de 40 e 60 pela regra "maior" é 60.
+  IF public.preco_grupo_escolha_delivery(ARRAY[40, 60]::numeric[], 'maior') <> 60 THEN
+    RAISE EXCEPTION 'Vitrine: "a mais cara" não cobrou a mais cara.';
+  END IF;
+  IF public.preco_grupo_escolha_delivery(ARRAY[40, 60]::numeric[], 'media') <> 50 THEN
+    RAISE EXCEPTION 'Vitrine: "média" não tirou a média.';
+  END IF;
+  IF public.preco_grupo_escolha_delivery(ARRAY[4, 3]::numeric[], 'soma') <> 7 THEN
+    RAISE EXCEPTION 'Vitrine: "somar" não somou.';
+  END IF;
+  IF public.preco_grupo_escolha_delivery(NULL, 'soma') <> 0 THEN
+    RAISE EXCEPTION 'Vitrine: grupo sem escolha tinha de custar 0.';
+  END IF;
+
+  -- Grupo sem opção nenhuma não vai para a vitrine: se fosse obrigatório,
+  -- travaria o produto num pedido impossível de completar.
+  UPDATE public.grupo_escolha_itens SET ativo = false WHERE grupo_id = v_grupo;
+  IF public.montar_grupo_escolha_delivery(v_grupo, v_tenant) IS NOT NULL THEN
+    RAISE EXCEPTION 'Vitrine: grupo sem opção disponível não podia ir para a tela.';
+  END IF;
+  UPDATE public.grupo_escolha_itens SET ativo = true WHERE grupo_id = v_grupo;
+
+  -- E o cardápio público entrega o grupo junto do produto. Precisa de
+  -- config_delivery e produto_delivery para o produto ser publicável.
+  INSERT INTO public.config_delivery (tenant_id, aberto, permite_retirada)
+  VALUES (v_tenant, true, false);
   INSERT INTO public.produto_delivery (tenant_id, produto_id, disponivel)
   VALUES (v_tenant, v_pizza, true);
 
-  INSERT INTO public.grupos_escolha
-    (tenant_id, produto_id, nome, minimo, maximo, origem, regra_preco)
-  VALUES (v_tenant, v_pizza, 'Sabores', 3, 3, 'lista', 'maior')
-  RETURNING id INTO v_grupo;
-  INSERT INTO public.grupo_escolha_itens (tenant_id, grupo_id, produto_id, ordem)
-  VALUES (v_tenant, v_grupo, v_cala, 0) RETURNING id INTO v_icala;
-  INSERT INTO public.grupo_escolha_itens (tenant_id, grupo_id, produto_id, ordem)
-  VALUES (v_tenant, v_grupo, v_port, 1) RETURNING id INTO v_iport;
+  SELECT prod->'grupos' INTO v_grupos
+  FROM jsonb_array_elements(
+         public.cardapio_publico('conf-20261219') -> 'produtos'
+       ) prod
+  WHERE (prod->>'produto_id')::bigint = v_pizza;
 
-  -- Duas fatias de calabresa e uma de portuguesa: o mínimo de 3 está
-  -- cumprido com DUAS opções, e a pizza continua custando uma pizza.
-  v_res := public.criar_pedido_delivery('conf-20261013', jsonb_build_object(
-    'cliente',   jsonb_build_object('nome', 'Ana', 'telefone', '51986557795'),
-    'entrega',   jsonb_build_object('tipo', 'retirada'),
-    'pagamento', jsonb_build_object('forma', 'pix'),
-    'itens',     jsonb_build_array(jsonb_build_object(
-      'produto_id', v_pizza,
-      'qtd', 1,
-      'complementos', jsonb_build_array(
-        jsonb_build_object('id', v_icala, 'qtd', 2),
-        jsonb_build_object('id', v_iport, 'qtd', 1))))));
-
-  SELECT total INTO v_total FROM public.delivery_pedidos
-  WHERE tenant_id = v_tenant AND numero = v_res->>'numero';
-  IF v_total <> 100 THEN
-    RAISE EXCEPTION 'Quantidade: pizza de 40 com sabor de 60 tinha de dar 100, deu %.', v_total;
+  IF v_grupos IS NULL OR jsonb_array_length(v_grupos) <> 1 THEN
+    RAISE EXCEPTION 'Vitrine: o cardápio não trouxe o grupo do produto (veio %).', v_grupos;
+  END IF;
+  IF v_grupos->0->>'nome' <> 'Sabores' THEN
+    RAISE EXCEPTION 'Vitrine: veio o grupo errado (%).', v_grupos->0->>'nome';
   END IF;
 
-  -- E o nome sai com a quantidade, que é o que a cozinha lê.
-  SELECT string_agg(i.complementos::text, ' ') INTO v_obs
-  FROM public.delivery_pedido_itens i
-  JOIN public.delivery_pedidos p ON p.id = i.pedido_id
-  WHERE p.tenant_id = v_tenant AND p.numero = v_res->>'numero';
-  IF v_obs IS NULL THEN
-    RAISE EXCEPTION 'Quantidade: o item do pedido não foi gravado.';
-  END IF;
+  RAISE NOTICE 'Vitrine conferida: o grupo de escolha do produto chega ao cardápio com a regra, e as três contas batem.';
 
-  -- Menos que o mínimo em PORÇÕES é recusado, mesmo com duas opções.
-  BEGIN
-    PERFORM public.criar_pedido_delivery('conf-20261013', jsonb_build_object(
-      'cliente',   jsonb_build_object('nome', 'Ana', 'telefone', '51986557795'),
-      'entrega',   jsonb_build_object('tipo', 'retirada'),
-      'pagamento', jsonb_build_object('forma', 'pix'),
-      'itens',     jsonb_build_array(jsonb_build_object(
-        'produto_id', v_pizza,
-        'qtd', 1,
-        'complementos', jsonb_build_array(v_icala::text, v_iport::text)))));
-    RAISE EXCEPTION 'Quantidade: duas porções não podiam passar num mínimo de três.';
-  EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM LIKE 'Quantidade:%' THEN RAISE; END IF;
-  END;
-
-  -- Passar do máximo em porções também é recusado.
-  BEGIN
-    PERFORM public.criar_pedido_delivery('conf-20261013', jsonb_build_object(
-      'cliente',   jsonb_build_object('nome', 'Ana', 'telefone', '51986557795'),
-      'entrega',   jsonb_build_object('tipo', 'retirada'),
-      'pagamento', jsonb_build_object('forma', 'pix'),
-      'itens',     jsonb_build_array(jsonb_build_object(
-        'produto_id', v_pizza,
-        'qtd', 1,
-        'complementos', jsonb_build_array(
-          jsonb_build_object('id', v_icala, 'qtd', 4))))));
-    RAISE EXCEPTION 'Quantidade: quatro porções não podiam passar num máximo de três.';
-  EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM LIKE 'Quantidade:%' THEN RAISE; END IF;
-  END;
-
-  -- ── Complemento do delivery (o outro modelo) ─────────────────────
-  INSERT INTO public.products (tenant_id, name, price, category, active)
-  VALUES (v_tenant, 'X-Burguer', 25, 'Lanches', true) RETURNING id INTO v_lanche;
-  INSERT INTO public.produto_delivery (tenant_id, produto_id, disponivel)
-  VALUES (v_tenant, v_lanche, true);
-
-  INSERT INTO public.grupos_complemento (tenant_id, nome, min_escolhas, max_escolhas)
-  VALUES (v_tenant, 'Extras', 0, 3) RETURNING id INTO v_gcomp;
-  INSERT INTO public.produto_grupos (tenant_id, produto_id, grupo_id)
-  VALUES (v_tenant, v_lanche, v_gcomp);
-  INSERT INTO public.complementos (tenant_id, grupo_id, nome, preco, disponivel)
-  VALUES (v_tenant, v_gcomp, 'Bacon', 4, true) RETURNING id INTO v_bacon;
-
-  v_res := public.criar_pedido_delivery('conf-20261013', jsonb_build_object(
-    'cliente',   jsonb_build_object('nome', 'Ana', 'telefone', '51986557795'),
-    'entrega',   jsonb_build_object('tipo', 'retirada'),
-    'pagamento', jsonb_build_object('forma', 'pix'),
-    'itens',     jsonb_build_array(jsonb_build_object(
-      'produto_id', v_lanche,
-      'qtd', 1,
-      'complementos', jsonb_build_array(
-        jsonb_build_object('id', v_bacon, 'qtd', 2))))));
-
-  SELECT total INTO v_total FROM public.delivery_pedidos
-  WHERE tenant_id = v_tenant AND numero = v_res->>'numero';
-  IF v_total <> 33 THEN
-    RAISE EXCEPTION 'Quantidade: lanche de 25 com dois bacons de 4 tinha de dar 33, deu %.', v_total;
-  END IF;
-
-  -- O espelho em `pending` é a comanda que a cozinha lê e que a via de
-  -- produção imprime: é ali que o nome do complemento aparece.
-  SELECT p.items::text INTO v_obs
-  FROM public.pending p
-  WHERE p.tenant_id = v_tenant AND p.comanda LIKE '%' || (v_res->>'numero');
-  IF v_obs IS NULL OR v_obs NOT LIKE '%2x Bacon%' THEN
-    RAISE EXCEPTION 'Quantidade: a cozinha tinha de ler "2x Bacon", leu %.', v_obs;
-  END IF;
-
-  -- O formato de sempre continua valendo: id solto é uma porção.
-  v_res := public.criar_pedido_delivery('conf-20261013', jsonb_build_object(
-    'cliente',   jsonb_build_object('nome', 'Ana', 'telefone', '51986557795'),
-    'entrega',   jsonb_build_object('tipo', 'retirada'),
-    'pagamento', jsonb_build_object('forma', 'pix'),
-    'itens',     jsonb_build_array(jsonb_build_object(
-      'produto_id', v_lanche,
-      'qtd', 1,
-      'complementos', jsonb_build_array(v_bacon::text)))));
-
-  SELECT total INTO v_total FROM public.delivery_pedidos
-  WHERE tenant_id = v_tenant AND numero = v_res->>'numero';
-  IF v_total <> 29 THEN
-    RAISE EXCEPTION 'Quantidade: o pedido no formato antigo tinha de dar 29, deu %.', v_total;
-  END IF;
-
-  RAISE NOTICE 'Quantidade por opção conferida: o grupo conta porções, "a mais cara" não multiplica, o nome sai com o número e a lista de ids de antes continua valendo.';
-
-  DELETE FROM public.delivery_pedido_itens WHERE tenant_id = v_tenant;
-  DELETE FROM public.delivery_pedidos WHERE tenant_id = v_tenant;
-  DELETE FROM public.pending WHERE tenant_id = v_tenant;
-  -- Apagar de `pending` deixa cópia em comandas_arquivadas (o gatilho da
-  -- 20261009), e a cópia é justamente o que não some por acidente: a
-  -- limpeza da conferência tem de tirá-la de propósito.
-  DELETE FROM public.comandas_arquivadas WHERE tenant_id = v_tenant;
-  DELETE FROM public.clientes WHERE tenant_id = v_tenant;
-  DELETE FROM public.complementos WHERE tenant_id = v_tenant;
-  DELETE FROM public.produto_grupos WHERE tenant_id = v_tenant;
-  DELETE FROM public.grupos_complemento WHERE tenant_id = v_tenant;
-  DELETE FROM public.grupo_escolha_itens WHERE tenant_id = v_tenant;
-  DELETE FROM public.grupos_escolha WHERE tenant_id = v_tenant;
   DELETE FROM public.produto_delivery WHERE tenant_id = v_tenant;
   DELETE FROM public.config_delivery WHERE tenant_id = v_tenant;
+  DELETE FROM public.grupo_escolha_itens WHERE tenant_id = v_tenant;
+  DELETE FROM public.grupos_escolha WHERE tenant_id = v_tenant;
   DELETE FROM public.products WHERE tenant_id = v_tenant;
   DELETE FROM public.tenants WHERE id = v_tenant;
 END $conf$;

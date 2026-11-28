@@ -1,58 +1,65 @@
 -- ══════════════════════════════════════════════════════════════════
--- Data de nascimento no primeiro pedido, e o cadastro do cliente
--- nascendo junto.
+-- Telefone obrigatório no pedido do delivery.
 --
--- O delivery já sabia o nome e o telefone de quem pede, e jogava tudo
--- fora: cada pedido era uma ilha em `delivery_pedidos`, e a mesma
--- pessoa pedindo pela décima vez continuava desconhecida. O PDV tem uma
--- tabela de clientes desde sempre (`clientes`), e o delivery nunca
--- escreveu nela.
+-- ┌─ Por que ─────────────────────────────────────────────────────────┐
+-- │ O telefone era opcional na vitrine e é o ÚNICO caminho do         │
+-- │ estabelecimento até o cliente depois que o pedido entra: o        │
+-- │ entregador não acha o endereço, um item acabou, a campainha não   │
+-- │ toca, o cliente não desce. Sem ele o pedido vira um bilhete sem   │
+-- │ remetente — e o botão de WhatsApp no painel de quem despacha      │
+-- │ (DeliveryView) fica inerte, porque não há número para abrir.      │
+-- └───────────────────────────────────────────────────────────────────┘
 --
--- Agora o primeiro pedido de um telefone cria o cadastro, e a data de
--- nascimento — pedida uma vez, na tela, opcional — entra junto.
+-- Regra que só existe na tela não é regra: o payload é do cliente, e
+-- quem monta a chamada na mão passaria sem telefone como sempre passou.
+-- Por isso a guarda entra na RPC, antes de qualquer INSERT.
 --
--- POR QUE NO SERVIDOR: a vitrine roda como `anon` e a RLS de `clientes`
--- não deixa (nem deve deixar) o anônimo escrever lá. Esta função é
--- SECURITY DEFINER, então o `tenant_id` vai EXPLÍCITO no INSERT — o
--- DEFAULT `tenant_atual_id()` é NULL para quem não está logado, e sem
--- isso o cadastro nasceria órfão ou o INSERT falharia no NOT NULL.
+-- A validação é a MESMA de `src/lib/telefone.js` (DDD 11..99 + 8 dígitos
+-- de fixo, que não começa em 0 ou 1, ou 9 dígitos de celular começando em
+-- 9), agora escrita em SQL para o servidor não ter uma régua mais frouxa
+-- que a tela. Duas contas para a mesma coisa é como o front e o banco
+-- passam a discordar sem ninguém perceber.
 --
--- O QUE O CADASTRO NÃO FAZ: sobrescrever o que já existe. Casa pelo
--- telefone; achando, mantém nome e endereço como estão — o que o dono
--- ajustou no PDV vale mais do que o digitado às pressas num pedido. A
--- data de nascimento só entra quando ainda está vazia, que é o mesmo
--- "pergunta uma vez" da tela, garantido também aqui.
+-- A coluna NÃO vira NOT NULL: os pedidos que já existem foram feitos
+-- quando o campo era opcional, e uma migração que falha por causa do
+-- passado não entra no ar. A regra vale para pedido NOVO, que é onde ela
+-- muda alguma coisa.
 --
--- A DATA É TOLERANTE. Rabisco, data no futuro ou idade impossível viram
--- NULL em vez de derrubar o pedido. Ninguém perde a janta porque errou
--- o ano de nascimento — o campo é opcional e serve para o futuro
--- (aniversário do cliente), não para barrar a compra de hoje.
+-- O telefone passa a ser gravado só com os dígitos, como o cadastro de
+-- clientes já faz: a mesma pessoa digitando com e sem máscara viraria
+-- dois contatos diferentes.
 --
--- RLS: nenhuma tabela nova. `clientes` já tem RLS por tenant e continua
--- fechada para o anon — quem escreve é a função, não o navegador.
+-- RLS: nada muda. Nenhuma tabela nova, nenhuma policy nova.
 -- ══════════════════════════════════════════════════════════════════
 
--- ── 1. A coluna ────────────────────────────────────────────────────
-ALTER TABLE public.clientes
-  ADD COLUMN IF NOT EXISTS data_nascimento date;
+-- ── 1. A régua, igual à do front ───────────────────────────────────
+CREATE OR REPLACE FUNCTION public.telefone_br_valido(p_tel text)
+RETURNS boolean
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = public
+AS $$
+DECLARE
+  d text := regexp_replace(COALESCE(p_tel, ''), '\D', '', 'g');
+BEGIN
+  IF length(d) NOT IN (10, 11) THEN RETURN false; END IF;
+  IF substring(d, 1, 2)::int < 11 THEN RETURN false; END IF;
+  -- Celular tem 9 dígitos e o primeiro é sempre 9.
+  IF length(d) = 11 AND substring(d, 3, 1) <> '9' THEN RETURN false; END IF;
+  -- Fixo nunca começa em 0 ou 1.
+  IF length(d) = 10 AND substring(d, 3, 1) IN ('0', '1') THEN RETURN false; END IF;
+  RETURN true;
+END;
+$$;
 
-COMMENT ON COLUMN public.clientes.data_nascimento IS
-  'Data de nascimento do cliente. Preenchida no primeiro pedido do delivery (opcional) ou pelo PDV. Uso previsto: aniversário.';
+COMMENT ON FUNCTION public.telefone_br_valido(text) IS
+  'Telefone brasileiro válido? Espelha src/lib/telefone.js — a tela e o servidor precisam usar a MESMA régua. Helper interno das RPCs; não exposto ao anon.';
 
--- Buscar "quem faz aniversário hoje/este mês" varre a tabela inteira sem
--- índice. Só as linhas que TÊM data entram — o índice parcial não paga
--- pelo cadastro que nunca informou.
-CREATE INDEX IF NOT EXISTS clientes_nascimento_idx
-  ON public.clientes (tenant_id, data_nascimento)
-  WHERE data_nascimento IS NOT NULL;
+REVOKE EXECUTE ON FUNCTION public.telefone_br_valido(text) FROM PUBLIC;
 
--- Casar o cliente pelo telefone é o que a RPC faz a cada pedido, e sem
--- índice isso é varredura na tabela de clientes a cada venda do delivery.
-CREATE INDEX IF NOT EXISTS clientes_tenant_telefone_idx
-  ON public.clientes (tenant_id, telefone);
-
--- ── 2. criar_pedido_delivery ───────────────────────────────────────
--- Cópia de 20261004, com a leitura da data e o cadastro do cliente.
+-- ── 2. criar_pedido_delivery: a guarda antes de qualquer INSERT ────
+-- Cópia literal de 20261207, com a guarda do telefone e a gravação só
+-- dos dígitos. Nada mais do corpo mudou.
 CREATE OR REPLACE FUNCTION public.criar_pedido_delivery(
   p_slug    text,
   p_payload jsonb
@@ -90,8 +97,6 @@ DECLARE
   v_retirada   boolean;
   v_dispositivo uuid;
   v_telefone   text;
-  v_nascimento date;
-  v_agora      timestamptz := now();
   v_pending_items jsonb := '[]'::jsonb;
   v_pedido     public.delivery_pedidos;
   v_numero     text;
@@ -133,20 +138,6 @@ BEGIN
   -- item acabou, a campainha não toca. Sem ele o pedido vira um bilhete
   -- sem remetente e o botão de WhatsApp do painel fica inerte.
   v_telefone := regexp_replace(COALESCE(p_payload -> 'cliente' ->> 'telefone', ''), '\D', '', 'g');
-  -- Data de nascimento: OPCIONAL e tolerante. Rabisco, data no futuro ou
-  -- idade impossível viram NULL em vez de derrubar o pedido — ninguém
-  -- perde a janta porque errou o ano de nascimento. Quem valida de
-  -- verdade é a tela; aqui é a última linha de defesa contra lixo.
-  BEGIN
-    v_nascimento := NULLIF(btrim(COALESCE(p_payload -> 'cliente' ->> 'data_nascimento', '')), '')::date;
-  EXCEPTION WHEN others THEN
-    v_nascimento := NULL;
-  END;
-  IF v_nascimento IS NOT NULL
-     AND (v_nascimento > CURRENT_DATE OR v_nascimento < CURRENT_DATE - INTERVAL '120 years') THEN
-    v_nascimento := NULL;
-  END IF;
-
   IF NOT public.telefone_br_valido(v_telefone) THEN
     RAISE EXCEPTION 'Informe um telefone válido com DDD para o estabelecimento falar com você.';
   END IF;
@@ -261,12 +252,7 @@ BEGIN
           RAISE EXCEPTION 'Escolha ao menos % opção(ões) em "%".',
             v_grp.min_escolhas, v_grp.nome;
         END IF;
-        -- max_escolhas = 0 é "sem limite": o grupo aceita quantas o
-        -- cliente quiser. Sem o `> 0` esta linha recusaria QUALQUER
-        -- escolha nesses grupos (qtd 1 já é > 0), que é o oposto do que
-        -- zerar o máximo quer dizer na tela.
-        IF v_grp.max_escolhas IS NOT NULL AND v_grp.max_escolhas > 0
-           AND v_grp_qtd > v_grp.max_escolhas THEN
+        IF v_grp.max_escolhas IS NOT NULL AND v_grp_qtd > v_grp.max_escolhas THEN
           RAISE EXCEPTION 'No máximo % opção(ões) em "%".',
             v_grp.max_escolhas, v_grp.nome;
         END IF;
@@ -283,15 +269,7 @@ BEGIN
       'name',  v_nome,
       'price', v_preco_unit,
       'qty',   v_qtd,
-      'obs',   CASE WHEN v_obs_txt IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(v_obs_txt) END,
-      -- O CARIMBO QUE FALTAVA. Sem ele o pedido de delivery não rende
-      -- lançamento nenhum (lancamentosDoPedido pula item sem launched_at),
-      -- e o vigia que imprime sozinho no computador do caixa nunca via o
-      -- pedido chegar. O papel só saía se alguém estivesse olhando a tela
-      -- da Cozinha e clicasse. Todos os itens do pedido levam o MESMO
-      -- instante: é um lançamento só, e é isso que faz o eco do realtime
-      -- render um papel, não três.
-      'launched_at', v_agora
+      'obs',   CASE WHEN v_obs_txt IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(v_obs_txt) END
     );
   END LOOP;
 
@@ -374,43 +352,6 @@ BEGIN
         CASE WHEN v_retirada THEN 'retirada' ELSE 'entrega' END,
         v_dispositivo
       ) RETURNING * INTO v_pedido;
-
-      -- ── Cadastro do cliente ───────────────────────────────────────
-      -- Nasce aqui, e não no navegador: a vitrine é anônima e a RLS de
-      -- `clientes` não deixa (nem deve deixar) o anon escrever. Como esta
-      -- função é SECURITY DEFINER, o tenant_id vai EXPLÍCITO — o DEFAULT
-      -- tenant_atual_id() é NULL para quem não está logado.
-      --
-      -- Casa pelo TELEFONE, que é o que identifica a pessoa no delivery.
-      -- Já existindo, o cadastro NÃO é sobrescrito: nome e endereço que o
-      -- dono ajustou no PDV valem mais do que o que foi digitado às pressas
-      -- num pedido. A data de nascimento só entra quando ainda está vazia —
-      -- é o "pergunta uma vez" da tela, garantido também no servidor.
-      IF v_telefone IS NOT NULL AND v_telefone <> '' THEN
-        UPDATE public.clientes
-           SET data_nascimento = v_nascimento,
-               updated_at = now()
-         WHERE tenant_id = v_tenant
-           AND telefone = v_telefone
-           AND data_nascimento IS NULL
-           AND v_nascimento IS NOT NULL;
-
-        IF NOT EXISTS (
-          SELECT 1 FROM public.clientes
-           WHERE tenant_id = v_tenant AND telefone = v_telefone
-        ) THEN
-          INSERT INTO public.clientes (tenant_id, nome, telefone, data_nascimento, endereco, criado_por)
-          VALUES (
-            v_tenant,
-            COALESCE(NULLIF(btrim(p_payload -> 'cliente' ->> 'nome'), ''), 'Cliente'),
-            v_telefone,
-            v_nascimento,
-            CASE WHEN v_retirada THEN NULL ELSE v_endereco END,
-            'delivery'
-          );
-        END IF;
-      END IF;
-
       EXIT;
     EXCEPTION WHEN unique_violation THEN
       IF v_try >= 8 THEN
@@ -468,51 +409,54 @@ END;
 $$;
 
 -- ══════════════════════════════════════════════════════════════════
--- Conferência ao vivo — EXECUTA o cadastro contra casos conhecidos e
--- aborta se algum divergir. Limpa o que criou.
+-- 3. Conferência ao vivo — a régua é EXECUTADA contra casos conhecidos
+--    e a migração aborta se algum divergir. Não escreve dado nenhum.
 -- ══════════════════════════════════════════════════════════════════
 DO $conf$
 DECLARE
-  v_def   text;
-  v_tem   boolean;
+  v_def text;
 BEGIN
+  -- ── A régua existe, é interna e responde o que se espera ─────────
   IF NOT EXISTS (
-    SELECT 1 FROM information_schema.columns
-     WHERE table_schema = 'public' AND table_name = 'clientes'
-       AND column_name = 'data_nascimento'
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'telefone_br_valido'
   ) THEN
-    RAISE EXCEPTION 'Nascimento: a coluna não entrou em clientes.';
+    RAISE EXCEPTION 'Telefone: public.telefone_br_valido não foi criada.';
+  END IF;
+  IF has_function_privilege('public', 'public.telefone_br_valido(text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Telefone: telefone_br_valido não devia ter EXECUTE para PUBLIC — ela roda dentro das RPCs.';
   END IF;
 
+  -- Os casos são os mesmos de src/lib/telefone.js. Se alguém afrouxar um
+  -- lado, é aqui que os dois deixam de bater.
+  IF NOT (public.telefone_br_valido('11912345678')          -- celular
+          AND public.telefone_br_valido('(11) 91234-5678')  -- com máscara
+          AND public.telefone_br_valido('1132145678')) THEN -- fixo
+    RAISE EXCEPTION 'Telefone: a régua está recusando número válido — o cliente não conseguiria pedir.';
+  END IF;
+
+  IF public.telefone_br_valido('')                    -- vazio
+     OR public.telefone_br_valido(NULL)
+     OR public.telefone_br_valido('123')              -- curto demais
+     OR public.telefone_br_valido('0912345678')       -- DDD inexistente
+     OR public.telefone_br_valido('11812345678')      -- celular sem o 9
+     OR public.telefone_br_valido('1102145678') THEN  -- fixo começando em 0
+    RAISE EXCEPTION 'Telefone: a régua está aceitando número quebrado — é ele que ninguém consegue ligar depois.';
+  END IF;
+
+  -- ── E a RPC realmente usa a régua, antes de gravar ───────────────
   SELECT pg_get_functiondef(p.oid) INTO v_def
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
    WHERE n.nspname = 'public' AND p.proname = 'criar_pedido_delivery';
-  IF v_def IS NULL THEN
-    RAISE EXCEPTION 'Nascimento: criar_pedido_delivery não existe.';
+  IF v_def IS NULL OR position('telefone_br_valido' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Telefone: criar_pedido_delivery sem a guarda — payload montado na mão passaria sem telefone.';
+  END IF;
+  -- A guarda tem que vir ANTES do INSERT, senão o pedido é gravado e só
+  -- depois recusado (a transação desfaz, mas o número do dia é queimado).
+  IF position('telefone_br_valido' in v_def) > position('INSERT INTO public.delivery_pedidos' in v_def) THEN
+    RAISE EXCEPTION 'Telefone: a guarda está depois do INSERT.';
   END IF;
 
-  -- O tenant_id EXPLÍCITO no INSERT é o que impede o cadastro de nascer
-  -- órfão: o DEFAULT tenant_atual_id() é NULL para o anon da vitrine.
-  IF position('INSERT INTO public.clientes (tenant_id' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Nascimento: o cadastro do cliente não grava o tenant explicitamente.';
-  END IF;
-  -- Sem esta condição, um pedido novo apagaria a data que já existia.
-  IF position('AND data_nascimento IS NULL' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Nascimento: a data já cadastrada pode ser sobrescrita por um pedido novo.';
-  END IF;
-
-  -- As guardas conquistadas antes continuam de pé nesta cópia: é a ÚLTIMA
-  -- definição que vale, e uma cópia que esqueça uma delas a apaga do banco.
-  FOR v_tem IN
-    SELECT position(g in v_def) > 0
-      FROM unnest(ARRAY['launched_at','telefone_br_valido','v_retirada',
-                        'dispositivo_id','v_grp.max_escolhas > 0']) AS g
-  LOOP
-    IF NOT v_tem THEN
-      RAISE EXCEPTION 'Nascimento: esta cópia da RPC perdeu uma guarda conquistada antes.';
-    END IF;
-  END LOOP;
-
-  RAISE NOTICE 'Cadastro do cliente no primeiro pedido: pronto (data de nascimento opcional).';
+  RAISE NOTICE 'Telefone obrigatório no pedido do delivery: no ar.';
 END;
 $conf$;

@@ -20,7 +20,7 @@ import { join } from "path";
 
 const RAIZ = join(import.meta.dirname, "..", "..");
 const MIGRATION = readFileSync(
-  join(RAIZ, "supabase", "migrations", "20260922_gravar_itens_comanda.sql"),
+  join(RAIZ, "supabase", "migrations", "20261202_gravar_itens_comanda.sql"),
   "utf8",
 );
 // Desde a refatoração, a chamada mora na camada de dados das comandas e a
@@ -33,7 +33,7 @@ const SQL = MIGRATION.split("\n")
   .filter((linha) => !linha.trim().startsWith("--"))
   .join("\n");
 
-describe("migration 20260922 — gravar_itens_comanda", () => {
+describe("migration 20261202 — gravar_itens_comanda", () => {
   it("cria a função de forma idempotente (ela chega à produção rodada à mão no SQL Editor)", () => {
     expect(SQL).toMatch(/CREATE OR REPLACE FUNCTION public\.gravar_itens_comanda\s*\(/);
     expect(SQL).not.toMatch(/CREATE FUNCTION\s/);

@@ -332,7 +332,7 @@ export function calcularSaldoDevedor(lancamentosFiado) {
 
 /**
  * De onde veio o cadastro. O delivery grava `criado_por = 'delivery'`
- * quando cria o cliente no primeiro pedido (migração 20261006); tudo o
+ * quando cria o cliente no primeiro pedido (migração 20261214); tudo o
  * mais nasceu de alguém logado no PDV, e ali `criado_por` é o usuário.
  *
  * Não é uma coluna nova de propósito: a informação já existia, só não

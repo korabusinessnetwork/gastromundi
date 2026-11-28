@@ -7,7 +7,7 @@ import { esperadoEmCaixa, diferencaCaixa } from "@/features/caixa/regras/caixa";
  * Guard das colunas geradas de `fechamentos` (A6).
  *
  * O fechamento de caixa era um `data jsonb` inteiro: o app lia e mostrava na
- * tela, mas o banco não enxergava nada dentro. A migration 20260924 projeta
+ * tela, mas o banco não enxergava nada dentro. A migration 20261204 projeta
  * os valores em colunas GENERATED ALWAYS AS ... STORED, para o fechamento
  * virar consultável sem criar um segundo caminho de escrita.
  *
@@ -21,7 +21,7 @@ import { esperadoEmCaixa, diferencaCaixa } from "@/features/caixa/regras/caixa";
 
 const RAIZ = join(import.meta.dirname, "..", "..");
 const MIGRATION = readFileSync(
-  join(RAIZ, "supabase", "migrations", "20260924_fechamentos_colunas.sql"),
+  join(RAIZ, "supabase", "migrations", "20261204_fechamentos_colunas.sql"),
   "utf8",
 );
 const SCHEMA = readFileSync(join(RAIZ, "supabase", "schema.sql"), "utf8");
@@ -63,7 +63,7 @@ const COLUNAS = [
   "observacao",
 ];
 
-describe("migration 20260924 — fechamento de caixa consultável", () => {
+describe("migration 20261204 — fechamento de caixa consultável", () => {
   it("cria as colunas que respondem as perguntas de conferência", () => {
     for (const coluna of COLUNAS) {
       expect(

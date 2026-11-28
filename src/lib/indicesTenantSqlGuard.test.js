@@ -141,7 +141,7 @@ describe("índices de tenant_id (decisão 002)", () => {
       semIndice,
       `Sem índice de tenant_id: ${semIndice.join(", ")}. ` +
         "Com RLS ligada, consultar estas tabelas lê a tabela inteira e joga fora as linhas " +
-        "dos outros estabelecimentos. Crie o índice numa migration (veja 20260921_indices_tenant_id.sql).",
+        "dos outros estabelecimentos. Crie o índice numa migration (veja 20261201_indices_tenant_id.sql).",
     ).toEqual([]);
   });
 
@@ -157,7 +157,7 @@ describe("índices de tenant_id (decisão 002)", () => {
   it("a migration de índices é idempotente — ela chega à produção rodada à mão no SQL Editor", () => {
     // Só o SQL que roda — comentário `--` explicando a regra é permitido, e
     // este cabeçalho cita `CREATE INDEX` mais de uma vez em prosa.
-    const migration = readFileSync(join(MIGRATIONS_DIR, "20260921_indices_tenant_id.sql"), "utf8")
+    const migration = readFileSync(join(MIGRATIONS_DIR, "20261201_indices_tenant_id.sql"), "utf8")
       .split("\n")
       .filter((linha) => !linha.trim().startsWith("--"))
       .join("\n");

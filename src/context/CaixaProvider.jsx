@@ -116,7 +116,7 @@ export function CaixaProvider({ children }) {
 
   // Leva 15.3 — cancela uma venda já fechada (comanda fechada).
   //
-  // Cancelar é MARCAR, nunca apagar (TD009 etapa 3 + migração 20261009).
+  // Cancelar é MARCAR, nunca apagar (TD009 etapa 3 + migração 20261217).
   // Antes esta função apagava venda_pagamentos, venda_itens, vendas e o
   // lançamento financeiro: o blob em `sales` guardava a auditoria, e apagar
   // as linhas tirava a venda dos relatórios sem precisar de migration. Sem
@@ -124,7 +124,7 @@ export function CaixaProvider({ children }) {
   //
   // Hoje as quatro colunas de `vendas` (20260920) guardam o estado, e itens
   // e pagamentos ficam de pé como trilha. O LANÇAMENTO também deixou de ser
-  // apagado (20261009): um fiado desfeito precisa continuar aparecendo no
+  // apagado (20261217): um fiado desfeito precisa continuar aparecendo no
   // Financeiro como desfeito, senão o histórico do cliente fica com um
   // buraco sem nome. Uma venda que existiu e foi cancelada é informação,
   // quanto, de quem, por quem e por quê, não sujeira a limpar.

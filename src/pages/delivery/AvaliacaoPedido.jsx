@@ -14,7 +14,7 @@ import "./AvaliacaoPedido.css";
  * comida chegar é o jeito mais rápido de não receber avaliação nenhuma: a
  * nota sozinha já é informação.
  *
- * Escreve anônimo, por RPC (migração 20261010) — a vitrine não tem sessão.
+ * Escreve anônimo, por RPC (migração 20261218) — a vitrine não tem sessão.
  *
  * LIMITAÇÃO CONHECIDA: a avaliação não fica ligada ao PEDIDO, porque
  * `criar_pedido_delivery` devolve só o número, não o id. A coluna

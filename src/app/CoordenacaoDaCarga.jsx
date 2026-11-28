@@ -128,7 +128,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       let { data: vendasData, error: eVendas } = await lerVendas(
         `${COLUNAS_BASE},origem,cancelada,motivo_cancelamento,cancelada_por,cancelada_em`
       );
-      // Migration 20260920 (cancelamento) ou 20261002 (origem da venda) ainda
+      // Migration 20260920 (cancelamento) ou 20261210 (origem da venda) ainda
       // não aplicada: relê sem essas colunas em vez de cair no fallback de `sales`, que hoje só tem
       // o histórico antigo — sem isso, um banco desatualizado sumiria com as
       // vendas do dia na tela do caixa.

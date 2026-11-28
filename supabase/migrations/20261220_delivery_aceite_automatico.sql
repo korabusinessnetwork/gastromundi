@@ -41,7 +41,7 @@ COMMENT ON COLUMN public.config_delivery.aceite_automatico IS
 
 -- ── criar_pedido_delivery: o pedido nasce aceito quando a chave está on
 --
--- A função vem LITERALMENTE da 20261011, com UMA mudança: o literal
+-- A função vem LITERALMENTE da 20261219, com UMA mudança: o literal
 -- 'recebido' do INSERT virou um CASE sobre a chave. Todo o resto — regra
 -- de preço dos grupos, numeração, taxa, espelho em `pending`, cadastro do
 -- cliente — é o mesmo texto.
@@ -595,7 +595,7 @@ DECLARE
   v_status text;
 BEGIN
   INSERT INTO public.tenants (nome, slug)
-  VALUES ('Conferência 20261012', 'conf-20261012') RETURNING id INTO v_tenant;
+  VALUES ('Conferência 20261220', 'conf-20261220') RETURNING id INTO v_tenant;
 
   INSERT INTO public.products (tenant_id, name, price, category, active)
   VALUES (v_tenant, 'Marmita', 25, 'Pratos', true) RETURNING id INTO v_prod;
@@ -611,7 +611,7 @@ BEGIN
   END IF;
 
   -- Desligada, o pedido nasce em 'recebido', como sempre.
-  v_res := public.criar_pedido_delivery('conf-20261012', jsonb_build_object(
+  v_res := public.criar_pedido_delivery('conf-20261220', jsonb_build_object(
     'cliente',   jsonb_build_object('nome', 'Ana', 'telefone', '51986557795'),
     'entrega',   jsonb_build_object('tipo', 'retirada'),
     'pagamento', jsonb_build_object('forma', 'pix'),
@@ -625,7 +625,7 @@ BEGIN
 
   -- Ligada, nasce já aceito.
   UPDATE public.config_delivery SET aceite_automatico = true WHERE tenant_id = v_tenant;
-  v_res := public.criar_pedido_delivery('conf-20261012', jsonb_build_object(
+  v_res := public.criar_pedido_delivery('conf-20261220', jsonb_build_object(
     'cliente',   jsonb_build_object('nome', 'Ana', 'telefone', '51986557795'),
     'entrega',   jsonb_build_object('tipo', 'retirada'),
     'pagamento', jsonb_build_object('forma', 'pix'),
@@ -646,7 +646,7 @@ BEGIN
   UPDATE public.config_delivery SET aberto = false, horario = '{}'::jsonb
   WHERE tenant_id = v_tenant;
   BEGIN
-    PERFORM public.criar_pedido_delivery('conf-20261012', jsonb_build_object(
+    PERFORM public.criar_pedido_delivery('conf-20261220', jsonb_build_object(
       'cliente',   jsonb_build_object('nome', 'Ana', 'telefone', '51986557795'),
       'entrega',   jsonb_build_object('tipo', 'retirada'),
       'pagamento', jsonb_build_object('forma', 'pix'),
@@ -662,7 +662,7 @@ BEGIN
   DELETE FROM public.delivery_pedidos WHERE tenant_id = v_tenant;
   DELETE FROM public.pending WHERE tenant_id = v_tenant;
   -- Apagar de `pending` deixa cópia em comandas_arquivadas (o gatilho da
-  -- 20261009). A cópia é justamente o que não se apaga por acidente, então
+  -- 20261217). A cópia é justamente o que não se apaga por acidente, então
   -- a limpeza da conferência tem de tirá-la de propósito, e antes do tenant.
   DELETE FROM public.comandas_arquivadas WHERE tenant_id = v_tenant;
   DELETE FROM public.clientes WHERE tenant_id = v_tenant;

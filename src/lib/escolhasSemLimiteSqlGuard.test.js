@@ -6,7 +6,7 @@ import { instrucaoGrupo } from "@/features/cardapio/dados/gruposEscolha";
 import { grupoSatisfeito, rotuloRegraGrupo } from "@/features/delivery/delivery";
 
 /**
- * Guard de 20261004_escolhas_sem_limite.sql.
+ * Guard de 20261212_escolhas_sem_limite.sql.
  *
  * "Escolha quantos sabores de pizza quiser" não tinha como ser cadastrado:
  * os dois editores travavam o máximo em 1 no piso, e do lado do PDV o
@@ -18,7 +18,7 @@ import { grupoSatisfeito, rotuloRegraGrupo } from "@/features/delivery/delivery"
  * envio com "No máximo 0 opção(ões)" — regra na tela e não no servidor.
  * Por isso o que se prova aqui é o SERVIDOR concordando com o JS.
  */
-const MIGRACAO = "20261004_escolhas_sem_limite.sql";
+const MIGRACAO = "20261212_escolhas_sem_limite.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 
 describe("o banco do PDV aceita máximo 0", () => {

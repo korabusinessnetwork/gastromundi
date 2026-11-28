@@ -5,7 +5,7 @@ import { MIGRATIONS_DIR, ultimaDefinicaoDe } from "@/test/migracoes";
 import { montarPayloadPedido } from "@/features/delivery/delivery";
 
 /**
- * Guard da retirada no local (20260928_delivery_retirada_no_local.sql).
+ * Guard da retirada no local (20261206_delivery_retirada_no_local.sql).
  *
  * Duas correções na mesma migração, e as duas só existem de verdade no
  * banco:
@@ -38,7 +38,7 @@ import { montarPayloadPedido } from "@/features/delivery/delivery";
  *       (`entrega.tipo`), porque um payload com outro nome de campo
  *       passaria calado como pedido de entrega comum.
  */
-const MIGRACAO = "20260928_delivery_retirada_no_local.sql";
+const MIGRACAO = "20261206_delivery_retirada_no_local.sql";
 
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 

@@ -307,7 +307,7 @@ CREATE TABLE public.pending (
   tenant_id  uuid NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
 );
 
--- ── feedbacks — 20261010_feedbacks.sql ────────────────────────
+-- ── feedbacks — 20261218_feedbacks.sql ────────────────────────
 -- Dois canais, uma tabela: o relato da EQUIPE (origem='equipe': o que
 -- quebrou e em que tela) e a avaliação do CLIENTE do delivery
 -- (origem='cliente': nota de 1 a 5 e comentário). O ciclo de vida é o
@@ -336,7 +336,7 @@ CREATE INDEX feedbacks_tenant_idx  ON public.feedbacks (tenant_id);
 CREATE INDEX feedbacks_data_idx    ON public.feedbacks (created_at DESC);
 CREATE INDEX feedbacks_abertos_idx ON public.feedbacks (tenant_id) WHERE NOT resolvido;
 
--- ── comandas_arquivadas — 20261009_integridade_do_historico.sql ──
+-- ── comandas_arquivadas — 20261217_integridade_do_historico.sql ──
 -- O que o cliente pediu não se apaga. Toda comanda que sai de `pending`
 -- (finalizada OU cancelada) é copiada para cá por um gatilho BEFORE
 -- DELETE (public.arquivar_comanda), então o registro não depende de a
@@ -388,9 +388,9 @@ CREATE TABLE public.vendas (
   cliente_id   uuid        REFERENCES public.clientes(id) ON DELETE SET NULL, -- F010, 20260713_clientes.sql
   at           timestamptz NOT NULL DEFAULT now(),
   tenant_id    uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
-  origem       text        NOT NULL DEFAULT 'pdv',  -- 20261002 — 'pdv' | 'delivery' (CHECK na migração)
-  delivery_pedido_id uuid  REFERENCES public.delivery_pedidos(id) ON DELETE SET NULL,  -- 20261002 — UNIQUE parcial
-  -- 20261009 — cancelar é MARCAR, nunca apagar: a venda existiu e precisa
+  origem       text        NOT NULL DEFAULT 'pdv',  -- 20261210 — 'pdv' | 'delivery' (CHECK na migração)
+  delivery_pedido_id uuid  REFERENCES public.delivery_pedidos(id) ON DELETE SET NULL,  -- 20261210 — UNIQUE parcial
+  -- 20261217 — cancelar é MARCAR, nunca apagar: a venda existiu e precisa
   -- continuar dizendo quanto foi, por quem foi desfeita e por quê.
   cancelada            boolean     NOT NULL DEFAULT false,
   motivo_cancelamento  text,
@@ -436,7 +436,7 @@ CREATE TABLE public.lancamentos (
   valor       numeric(12,2)     NOT NULL CHECK (valor > 0),
   competencia date        NOT NULL,
   vencimento  date,
-  -- 'cancelado' entrou em 20261009: conta desfeita fica como desfeita, em
+  -- 'cancelado' entrou em 20261217: conta desfeita fica como desfeita, em
   -- vez de sumir do Financeiro.
   status      text        NOT NULL DEFAULT 'previsto' CHECK (status IN ('previsto', 'pago', 'recebido', 'vencido', 'cancelado')),
   origem      text        NOT NULL DEFAULT 'manual' CHECK (origem IN ('venda', 'manual', 'estoque')),
@@ -446,9 +446,9 @@ CREATE TABLE public.lancamentos (
   criado_por  text,
   baixado_por text,
   baixado_em  timestamptz,
-  cancelado_por       text,        -- 20261009
-  cancelado_em        timestamptz, -- 20261009
-  motivo_cancelamento text,        -- 20261009
+  cancelado_por       text,        -- 20261217
+  cancelado_em        timestamptz, -- 20261217
+  motivo_cancelamento text,        -- 20261217
   created_at  timestamptz NOT NULL DEFAULT now(),
   tenant_id   uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
 );
@@ -471,7 +471,7 @@ CREATE TABLE public.clientes (
   documento      text,
   documento_tipo text        CHECK (documento_tipo IS NULL OR documento_tipo IN ('cpf','cnpj')),
   -- Preenchida no primeiro pedido do delivery (opcional) ou pelo PDV.
-  -- Uso previsto: aniversário do cliente. 20261006
+  -- Uso previsto: aniversário do cliente. 20261214
   data_nascimento date,
   endereco       text,
   observacoes    text,
@@ -487,7 +487,7 @@ CREATE INDEX clientes_documento_idx ON public.clientes (documento);
 
 -- ── fechamentos ───────────────────────────────────────────────
 -- `data` é o registro do fechamento, gravado pelo app. As colunas abaixo
--- são projeção dele, calculadas pelo próprio banco (20260924): existem para
+-- são projeção dele, calculadas pelo próprio banco (20261204): existem para
 -- o fechamento ser consultável — "quais caixas fecharam com falta este mês",
 -- "diferença por operador" — sem que ninguém tenha de gravar o mesmo número
 -- duas vezes. `total_esperado` e `diferenca` repetem a regra de
@@ -499,7 +499,7 @@ CREATE TABLE public.fechamentos (
   created_at timestamptz NOT NULL DEFAULT now(),
   tenant_id  uuid   NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
 
-  -- 20260924 — colunas geradas (GENERATED ALWAYS AS ... STORED)
+  -- 20261204 — colunas geradas (GENERATED ALWAYS AS ... STORED)
   usuario_nome         text          GENERATED ALWAYS AS (data ->> 'user') STORED,
   usuario_papel        text          GENERATED ALWAYS AS (data ->> 'role') STORED,
   fundo                numeric(12,2) GENERATED ALWAYS AS (
@@ -544,7 +544,7 @@ CREATE TABLE public.fechamentos (
   ) STORED,
   observacao           text          GENERATED ALWAYS AS (data ->> 'observacao') STORED
 );
-CREATE INDEX fechamentos_tenant_diferenca_idx  -- 20260924
+CREATE INDEX fechamentos_tenant_diferenca_idx  -- 20261204
   ON public.fechamentos (tenant_id, created_at DESC)
   WHERE diferenca <> 0;
 
@@ -695,7 +695,7 @@ CREATE TABLE public.subprodutos (
 CREATE TABLE public.combos (
   id                uuid    PRIMARY KEY DEFAULT gen_random_uuid(),
   nome              text    NOT NULL,
-  item_principal_id bigint  REFERENCES public.products(id) ON DELETE CASCADE, -- nullable desde 20260918 (combo flexível não tem principal)
+  item_principal_id bigint  REFERENCES public.products(id) ON DELETE CASCADE, -- nullable desde 20261128 (combo flexível não tem principal)
   modo              text    NOT NULL DEFAULT 'combo',
   preco_total       numeric(12,2),
   ativo             boolean NOT NULL DEFAULT true,
@@ -731,7 +731,7 @@ CREATE TABLE public.combo_produtos (
 CREATE INDEX idx_combo_produtos_combo   ON public.combo_produtos (combo_id);
 CREATE INDEX idx_combo_produtos_produto ON public.combo_produtos (produto_id);
 
--- ── grupos_escolha / grupo_escolha_itens — 20260918_grupos_escolha.sql ──
+-- ── grupos_escolha / grupo_escolha_itens — 20261128_grupos_escolha.sql ──
 -- Abstração única para "produto com seleção" (produto_id) e "combo
 -- flexível" (combo_id): um grupo com N opções, mínimo e máximo de
 -- seleção. Dono exclusivo (OU produto OU combo). origem='lista' usa os
@@ -975,10 +975,10 @@ CREATE TABLE public.config_delivery (
   endereco_origem           text,     -- 20260811
   endereco_origem_bloqueado boolean NOT NULL DEFAULT false,                    -- 20260827
   fuso                      text    NOT NULL DEFAULT 'America/Sao_Paulo',      -- 20260903
-  permite_retirada          boolean NOT NULL DEFAULT false,                    -- 20260928 — aceita retirada no balcão
-  whatsapp_no_aceite        boolean NOT NULL DEFAULT false,                    -- 20261003 — confirma no WhatsApp ao aceitar
-  espelhar_desabilitado     boolean NOT NULL DEFAULT false,                    -- 20261005 — desabilitar no PDV tira do cardápio online
-  sincronizar_automatico    boolean NOT NULL DEFAULT false                     -- 20261007 — produto novo do PDV entra sozinho
+  permite_retirada          boolean NOT NULL DEFAULT false,                    -- 20261206 — aceita retirada no balcão
+  whatsapp_no_aceite        boolean NOT NULL DEFAULT false,                    -- 20261211 — confirma no WhatsApp ao aceitar
+  espelhar_desabilitado     boolean NOT NULL DEFAULT false,                    -- 20261213 — desabilitar no PDV tira do cardápio online
+  sincronizar_automatico    boolean NOT NULL DEFAULT false                     -- 20261215 — produto novo do PDV entra sozinho
 );
 
 CREATE TABLE public.delivery_entregadores (
@@ -1014,12 +1014,12 @@ CREATE TABLE public.delivery_pedidos (
   updated_at           timestamptz NOT NULL DEFAULT now(),
   entrega_lat          numeric,  -- 20260810
   entrega_lng          numeric,  -- 20260810
-  entregador_id        uuid REFERENCES public.delivery_entregadores(id) ON DELETE SET NULL,  -- 20260919
-  valor_entregador     numeric(12,2),  -- 20260919
-  entregador_pago_em   timestamptz,  -- 20260920 — carimbo do pagamento (sangria); NULL = a pagar
-  tipo_entrega         text NOT NULL DEFAULT 'entrega',  -- 20260928 — 'entrega' | 'retirada' (CHECK na migração)
-  cidade               text,  -- 20260929 — quem não sabe o CEP informa cidade + bairro
-  dispositivo_id       uuid   -- 20260929 — identidade anônima do navegador (histórico sem conta)
+  entregador_id        uuid REFERENCES public.delivery_entregadores(id) ON DELETE SET NULL,  -- 20261129
+  valor_entregador     numeric(12,2),  -- 20261129
+  entregador_pago_em   timestamptz,  -- 20261130 — carimbo do pagamento (sangria); NULL = a pagar
+  tipo_entrega         text NOT NULL DEFAULT 'entrega',  -- 20261206 — 'entrega' | 'retirada' (CHECK na migração)
+  cidade               text,  -- 20261207 — quem não sabe o CEP informa cidade + bairro
+  dispositivo_id       uuid   -- 20261207 — identidade anônima do navegador (histórico sem conta)
 );
 
 CREATE TABLE public.delivery_pedido_itens (

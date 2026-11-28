@@ -219,8 +219,8 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
           </div>
           {/column .* does not exist/i.test(erro?.message ?? "") && (
             <div className="delivery-view__vazio-desc">
-              O banco está atrás do sistema: falta rodar as migrações pendentes
-              (supabase/APLICAR_MIGRACOES_PENDENTES.sql) no SQL Editor do Supabase.
+              O sistema foi atualizado, mas o banco de dados ainda não. Avise o
+              responsável pelo sistema para concluir a atualização.
             </div>
           )}
         </div>

@@ -13,7 +13,7 @@ import "./FeedbacksView.css";
 
 /**
  * Feedbacks — onde o dono lê o que a equipe relatou e o que o cliente
- * achou (migração 20261010, tabela `feedbacks`).
+ * achou (migração 20261218, tabela `feedbacks`).
  *
  * Os dois canais já gravavam e não havia tela nenhuma para ler: a feature
  * estava pela metade, e a metade que faltava era justamente a que serve

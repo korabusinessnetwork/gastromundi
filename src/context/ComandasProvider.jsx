@@ -100,7 +100,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // vence" fazia itens sumirem da conta).
   // TD013, quando a mudança é só de itens (com ou sem total), quem lê,
   // mescla e grava é o próprio Postgres, numa transação só e com a linha
-  // travada (função `gravar_itens_comanda`, migration 20260922).
+  // travada (função `gravar_itens_comanda`, migration 20261202).
   // Fica true quando a função ainda não existe no banco: aí o app volta ao
   // caminho antigo (ler, mesclar, gravar) pelo resto da sessão.
   const rpcItensIndisponivelRef = useRef(false);

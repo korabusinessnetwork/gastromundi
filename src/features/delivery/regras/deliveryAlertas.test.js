@@ -26,7 +26,7 @@ const norm = (s) => s.replace(/\s/g, " ");
 // ── Puras ───────────────────────────────────────────────────────────
 
 // O filtro era `status === 'recebido'`. Passou a ser "status de CHEGADA"
-// (recebido ou em_preparo) quando o aceite automático nasceu (20261012):
+// (recebido ou em_preparo) quando o aceite automático nasceu (20261220):
 // com a chave ligada o pedido nunca passa por 'recebido', e a regra antiga
 // silenciava justamente a cozinha que ligou a chave para não ficar olhando
 // a tela. Quem impede o alerta repetido é o id conhecido, não o status —
@@ -200,7 +200,7 @@ describe("com Notification stub no window", () => {
 });
 
 // ══════════════════════════════════════════════════════════════════
-// O aviso sonoro × o aceite automático (20261012).
+// O aviso sonoro × o aceite automático (20261220).
 //
 // Com a chave ligada o pedido NASCE 'em_preparo' e nunca passa por
 // 'recebido'. O filtro antigo era `status === 'recebido'`, então ligar o

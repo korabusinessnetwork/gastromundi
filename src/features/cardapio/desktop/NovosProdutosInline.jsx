@@ -53,7 +53,7 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
 
   const preenchidas = linhas.filter((l) => l.nome.trim());
   // Produto de cardápio sem preço é produto que ninguém consegue vender —
-  // e o cardápio público nem publica (migration 20260918). Melhor exigir
+  // e o cardápio público nem publica (migration 20261128). Melhor exigir
   // aqui do que deixar cadastrar e quebrar depois. Insumo não tem preço de
   // venda, então a exigência não vale para ele.
   const semPreco = vendeAvulso && preenchidas.some((l) => !(Number(l.preco) > 0));

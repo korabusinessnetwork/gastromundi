@@ -1,3 +1,4 @@
+import { formatarReais } from "@/lib/dinheiro";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
@@ -27,7 +28,7 @@ export function tipoLog(actionType) {
   return ACTION_TYPE_META[prefix] ?? { label: actionType ?? "—", color: varColor(C.muted) };
 }
 
-export const fmtR = (v) => "R$ " + Number(v ?? 0).toFixed(2);
+export const fmtR = (v) => formatarReais(Number(v ?? 0));
 
 // ── Componentes auxiliares ────────────────────────────────────────
 

@@ -16,7 +16,7 @@
 // Puras (validação, sanitização, fechamento — dinheiro/regra) nascem com
 // teste: entregadores.test.js. Nunca faz select * (CLAUDE.md): campos
 // explícitos. Admin lê/escreve direto; a RLS RESTRICTIVE isola o tenant.
-// tenant_id tem DEFAULT public.tenant_atual_id() (migration 20260919) —
+// tenant_id tem DEFAULT public.tenant_atual_id() (migration 20261129) —
 // os inserts não precisam passá-lo.
 // ──────────────────────────────────────────────────────────────────
 import { supabase } from "@/lib/supabase";

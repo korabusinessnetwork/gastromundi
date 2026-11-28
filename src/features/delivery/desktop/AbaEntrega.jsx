@@ -231,8 +231,8 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
         {erroConfig && <div className="delivery-view__hint">{erroConfig}</div>}
         {faltaColuna && (
           <div className="delivery-view__hint">
-            O banco está atrás do sistema: falta rodar as migrações pendentes
-            (supabase/APLICAR_MIGRACOES_PENDENTES.sql) no SQL Editor do Supabase.
+            O sistema foi atualizado, mas o banco de dados ainda não. Avise o
+            responsável pelo sistema para concluir a atualização.
           </div>
         )}
         <button

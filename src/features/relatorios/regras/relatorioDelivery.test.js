@@ -16,7 +16,7 @@ describe("origemDaVenda", () => {
   });
 
   it("venda antiga, sem a coluna, conta como frente de caixa", () => {
-    // A coluna nasceu na migração 20261002: tudo o que veio antes é balcão.
+    // A coluna nasceu na migração 20261210: tudo o que veio antes é balcão.
     expect(origemDaVenda({})).toBe("pdv");
     expect(origemDaVenda({ origem: null })).toBe("pdv");
     expect(origemDaVenda(null)).toBe("pdv");

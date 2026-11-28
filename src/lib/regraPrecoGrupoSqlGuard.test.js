@@ -6,7 +6,7 @@ import { REGRAS_PRECO, regraValida } from "@/features/cardapio/dados/gruposEscol
 import { precoDasEscolhas } from "@/features/cardapio/regras/combos";
 
 /**
- * Guard de 20261008_regra_preco_grupo.sql.
+ * Guard de 20261216_regra_preco_grupo.sql.
  *
  * O preço de um item com escolhas era sempre a SOMA das opções. Para
  * extras está certo; para sabores de pizza, não: quatro sabores de R$ 40
@@ -17,7 +17,7 @@ import { precoDasEscolhas } from "@/features/cardapio/regras/combos";
  * uma regra que a conta não conhece, o preço cai calado em "soma" e o
  * dono descobre pelo caixa no fim do dia.
  */
-const MIGRACAO = "20261008_regra_preco_grupo.sql";
+const MIGRACAO = "20261216_regra_preco_grupo.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 
 describe("a coluna existe e nasce somando", () => {

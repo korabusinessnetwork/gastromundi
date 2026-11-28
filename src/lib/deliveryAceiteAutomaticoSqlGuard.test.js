@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MIGRATIONS_DIR } from "@/test/migracoes";
 
-const MIGRACAO = "20261012_delivery_aceite_automatico.sql";
+const MIGRACAO = "20261220_delivery_aceite_automatico.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 
 /** Sem os comentários de linha, para não casar com a prosa que os explica. */
@@ -91,7 +91,7 @@ describe("aceite automático — o que ele NÃO pode pular", () => {
 describe("aceite automático — a migração se confere sozinha", () => {
   it("tem bloco DO que EXECUTA o que criou", () => {
     expect(sql).toMatch(/DO \$conf\$/);
-    expect(sql).toMatch(/criar_pedido_delivery\('conf-20261012'/);
+    expect(sql).toMatch(/criar_pedido_delivery\('conf-20261220'/);
   });
 
   it("confere os dois sentidos da chave, não só o ligado", () => {
@@ -107,7 +107,7 @@ describe("aceite automático — a migração se confere sozinha", () => {
   });
 
   it("limpa o que criou, inclusive a cópia arquivada da comanda", () => {
-    // Apagar de `pending` deixa cópia em comandas_arquivadas (20261009), e
+    // Apagar de `pending` deixa cópia em comandas_arquivadas (20261217), e
     // sem tirá-la o DELETE do tenant bate na chave estrangeira.
     expect(sql).toMatch(/DELETE FROM public\.comandas_arquivadas WHERE tenant_id = v_tenant/);
     expect(sql).toMatch(/DELETE FROM public\.tenants WHERE id = v_tenant/);

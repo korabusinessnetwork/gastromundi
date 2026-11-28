@@ -21,7 +21,7 @@ import "./DeliveryReport.css";
  * (bairro, taxa, forma de pagamento, tempo) vem depois.
  *
  * O faturamento de cada lado sai de `vendas.origem` (marcado na origem
- * desde a migração 20261002 — sem contagem dupla e sem adivinhação); a
+ * desde a migração 20261210 — sem contagem dupla e sem adivinhação); a
  * operação da entrega sai de `delivery_pedidos`, o histórico próprio do
  * delivery. As duas listas são recortadas pelo MESMO período escolhido
  * no topo da tela.

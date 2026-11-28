@@ -183,7 +183,7 @@ describe("mediaDasNotas", () => {
 // ══════════════════════════════════════════════════════════════════
 // A leitura dos feedbacks.
 //
-// Os dois canais gravavam desde a migração 20261010 e não havia tela
+// Os dois canais gravavam desde a migração 20261218 e não havia tela
 // para ler: a feature estava pela metade, e a metade que faltava era a
 // que serve ao dono.
 // ══════════════════════════════════════════════════════════════════

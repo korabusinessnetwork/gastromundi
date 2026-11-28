@@ -4,7 +4,7 @@ import { join } from "path";
 import { MIGRATIONS_DIR } from "@/test/migracoes";
 
 /**
- * Guard de 20261009_integridade_do_historico.sql, e da regra maior que ela
+ * Guard de 20261217_integridade_do_historico.sql, e da regra maior que ela
  * criou: o que foi pedido e o que foi vendido não se apaga.
  *
  * Havia três caminhos de exclusão de histórico. Dois no código (cancelar
@@ -17,7 +17,7 @@ import { MIGRATIONS_DIR } from "@/test/migracoes";
  * uma varredura que falha se ALGUÉM voltar a escrever um DELETE de
  * histórico no app, inclusive em código que ainda não existe.
  */
-const MIGRACAO = "20261009_integridade_do_historico.sql";
+const MIGRACAO = "20261217_integridade_do_historico.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 
 /** Tabelas que guardam o que aconteceu. O app lê e marca; nunca apaga. */

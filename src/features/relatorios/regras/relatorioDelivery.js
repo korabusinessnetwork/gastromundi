@@ -3,7 +3,7 @@
 // que sai pela frente de caixa, e o detalhe do delivery.
 //
 // A separação é honesta porque a venda de delivery JÁ nasce marcada:
-// desde a migração 20261002 `registrarVendaDelivery` grava
+// desde a migração 20261210 `registrarVendaDelivery` grava
 // `vendas.origem = 'delivery'` e o vínculo com o pedido, e a RPC é
 // idempotente por pedido (UNIQUE em vendas.delivery_pedido_id). Não há
 // contagem dupla para desfazer aqui — só somar cada lado.

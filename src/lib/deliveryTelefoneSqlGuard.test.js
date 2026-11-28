@@ -12,7 +12,7 @@ vi.mock("./supabase", async () => {
 const { montarPayloadPedido } = await import("@/features/delivery/delivery");
 
 /**
- * Guard de 20260930_delivery_telefone_obrigatorio.sql.
+ * Guard de 20261208_delivery_telefone_obrigatorio.sql.
  *
  * O telefone era opcional na vitrine e é o ÚNICO caminho do
  * estabelecimento até o cliente depois que o pedido entra. Regra que só
@@ -32,7 +32,7 @@ const { montarPayloadPedido } = await import("@/features/delivery/delivery");
  *       formulário sem alguém perceber — duas contas para a mesma coisa é
  *       como o front e o banco passam a discordar em silêncio.
  */
-const MIGRACAO = "20260930_delivery_telefone_obrigatorio.sql";
+const MIGRACAO = "20261208_delivery_telefone_obrigatorio.sql";
 
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 

@@ -5,7 +5,7 @@ import { MIGRATIONS_DIR } from "@/test/migracoes";
 import { produtoPublicavelNoDelivery, sanitizarConfig } from "@/features/delivery/deliveryAdmin";
 
 /**
- * Guard de 20261007_delivery_sincroniza_produto_novo.sql.
+ * Guard de 20261215_delivery_sincroniza_produto_novo.sql.
  *
  * Só existia o caminho manual: cadastra no PDV, vai na aba Delivery,
  * importa. Esquecer o segundo passo é o normal, não a exceção — e o
@@ -18,7 +18,7 @@ import { produtoPublicavelNoDelivery, sanitizarConfig } from "@/features/deliver
  *  · publicar o que NUNCA pode ir para a vitrine — insumo, produto sem
  *    preço, produto que nasceu desativado.
  */
-const MIGRACAO = "20261007_delivery_sincroniza_produto_novo.sql";
+const MIGRACAO = "20261215_delivery_sincroniza_produto_novo.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 
 describe("nasce desligado", () => {

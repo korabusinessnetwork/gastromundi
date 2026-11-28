@@ -186,3 +186,23 @@ mostrar, alimentado pelo principal, outros produtos e subprodutos do combo.
 Também: o produto principal do combo passou a ser opcional (a migration 20260918 do #32 tira o NOT
 NULL), exigido só no modo "substituir"; e entrou um "Preço fixo do combo" opcional que substitui o
 total calculado, obrigatório no combo só de grupos de escolha.
+
+## 2026-11-28, migrations do #32 renomeadas e corrigidas antes de aplicar
+
+Pedido do dono: "Faça tudo isso" (renomear, aplicar, mesclar). Conferido em 2026-11-27 que nenhuma das
+24 migrations do #32 rodou em produção, então elas foram renomeadas para 20261128 a 20261221, na
+ordem original, e o guarda de nomes voltou à lista de repetições de antes da integração.
+
+Ao renomear, o guarda de segurança `hardeningSegurancaSqlGuard` passou a enxergar a migration de
+grupos de escolha (antes datada de 20260918, antes do corte que ele vigia) e achou políticas
+`allow_all` nas duas tabelas novas: qualquer papel logado, garçom incluído, podia apagar grupos.
+Corrigida na própria migration, que ainda não tinha rodado, no padrão da 20260923: leitura para
+logado, escrita para gerente e admin, isolamento por tenant mantido.
+
+Aplicar em produção ficou com o dono: o classificador de permissões da sessão recusou executar SQL de
+escrita no banco de produção (inclusive o ensaio com ROLLBACK). Entregue `supabase/APLICAR_INTEGRACAO_32.sql`,
+as 25 migrations numa transação só, ensaiado no Postgres local (aplica sem erro, e aplica de novo
+sem erro). Sem a aplicação, a integração não vai para a main: cada push na main sobe produção.
+
+O `supabase/APLICAR_MIGRACOES_PENDENTES.sql` que veio do #32 saiu: trazia as migrations com os nomes
+e conteúdos antigos (inclusive as políticas abertas), e rodá-lo por engano desfaria a correção.

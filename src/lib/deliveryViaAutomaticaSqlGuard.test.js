@@ -6,7 +6,7 @@ import { lancamentosDoPedido } from "@/features/impressao/regras/lancamentos";
 import { montarViaProducao } from "@/features/impressao/dados/impressao";
 
 /**
- * Guard de 20261001_delivery_via_sai_sozinha.sql.
+ * Guard de 20261209_delivery_via_sai_sozinha.sql.
  *
  * O buraco: existe um vigia que imprime a via de produção sozinho quando
  * um pedido novo chega (`useImpressaoLancamentos`) — é assim que o
@@ -26,7 +26,7 @@ import { montarViaProducao } from "@/features/impressao/dados/impressao";
  * o primeiro teste quebra; se `lancamentosDoPedido` mudar de regra, os
  * outros quebram junto.
  */
-const MIGRACAO = "20261001_delivery_via_sai_sozinha.sql";
+const MIGRACAO = "20261209_delivery_via_sai_sozinha.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 
 /**

@@ -203,7 +203,7 @@ describe("montarVendaLegada (ida e volta com mapearVendaParaLinhas)", () => {
   // de `sales` os lê depois de finalizada a venda, então os objetos
   // originais aqui só incluem os campos que de fato persistem.
   //
-  // `origem` (20261002) entra na volta e não na ida: quem grava por este
+  // `origem` (20261210) entra na volta e não na ida: quem grava por este
   // caminho é a frente de caixa, e o valor vem do DEFAULT da coluna. A
   // venda de delivery nasce por outro caminho (a RPC
   // registrar_venda_delivery), que marca 'delivery' no servidor.
@@ -288,7 +288,7 @@ describe("montarVendaLegada (ida e volta com mapearVendaParaLinhas)", () => {
   });
 
   it("venda de delivery lida do banco volta marcada como delivery", () => {
-    // Quem grava esta linha é a RPC registrar_venda_delivery (20261002);
+    // Quem grava esta linha é a RPC registrar_venda_delivery (20261210);
     // aqui só garantimos que a leitura não a transforma em venda de balcão,
     // que faria o relatório somar tudo do lado errado.
     const venda = { id: "vd1", total: 40, cashier: null, at: "2026-07-04T12:00:00.000Z", origem: "delivery" };

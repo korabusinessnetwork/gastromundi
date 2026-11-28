@@ -100,19 +100,19 @@ describe("RelatorioView, fechamentos com método sem conferência (Run 1)", () =
 
     const [, usuario, fundo, vendas, conferido, diferenca] = celulas();
     expect(usuario).toBe("Ana");
-    expect(fundo).toBe("R$ 0.00");
-    expect(vendas).toBe("R$ 70.00");
-    expect(conferido).toBe("R$ 50.00");
-    expect(diferenca).toBe("R$ 0.00"); // antes: "R$ -20.00"
+    expect(fundo).toBe("R$ 0,00");
+    expect(vendas).toBe("R$ 70,00");
+    expect(conferido).toBe("R$ 50,00");
+    expect(diferenca).toBe("R$ 0,00"); // antes: "R$ -20.00"
   });
 
   it("o detalhe do fechamento concorda com a tela de fechar o caixa", () => {
     montar([COM_FIADO]);
     fireEvent.click(document.querySelector("tbody tr"));
 
-    expect(resumo("Total de Vendas (sistema)")).toContain("R$ 70.00");
-    expect(resumo("Total Esperado em Caixa")).toContain("R$ 50.00");
-    expect(resumo("Total Conferido")).toContain("R$ 50.00");
+    expect(resumo("Total de Vendas (sistema)")).toContain("R$ 70,00");
+    expect(resumo("Total Esperado em Caixa")).toContain("R$ 50,00");
+    expect(resumo("Total Conferido")).toContain("R$ 50,00");
     expect(screen.getByText("Caixa Conferido")).toBeInTheDocument();
     expect(screen.queryByText("Falta no Caixa")).not.toBeInTheDocument();
   });
@@ -184,10 +184,10 @@ describe("RelatorioView, fechamento gravado antes desta versão (Run 1)", () => 
     // é o contrapeso do anterior — impede "corrigir" tudo para zero.
     montar([ANTIGO]);
 
-    expect(celulas()[5]).toBe("R$ -20.00");
+    expect(celulas()[5]).toBe("-R$ 20,00");
 
     fireEvent.click(document.querySelector("tbody tr"));
-    expect(resumo("Total Esperado em Caixa")).toContain("R$ 70.00");
+    expect(resumo("Total Esperado em Caixa")).toContain("R$ 70,00");
     expect(screen.getByText("Falta no Caixa")).toBeInTheDocument();
   });
 });

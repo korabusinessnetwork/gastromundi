@@ -5,7 +5,7 @@
 // mesma pizza pedida pelo delivery não podem custar diferente:
 //
 //   • JS  — `precoDoGrupo` em src/lib/combos.js, usada pelo PDV e, desde
-//           a migração 20261011, também pela vitrine (precoDosComplementos).
+//           a migração 20261219, também pela vitrine (precoDosComplementos).
 //   • SQL — `preco_grupo_escolha_delivery`, que é quem cobra de verdade
 //           no servidor. O front só mostra; o servidor recalcula.
 //
@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { MIGRATIONS_DIR } from "@/test/migracoes";
 import { precoDoGrupo } from "@/features/cardapio/regras/combos";
 
-const MIGRACAO = "20261011_vitrine_mostra_grupos_do_produto.sql";
+const MIGRACAO = "20261219_vitrine_mostra_grupos_do_produto.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 
 /** O texto sem os comentários de linha, para não casar com a prosa. */

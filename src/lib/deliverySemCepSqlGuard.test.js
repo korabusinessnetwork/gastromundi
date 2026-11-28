@@ -5,7 +5,7 @@ import { MIGRATIONS_DIR, ultimaDefinicaoDe } from "@/test/migracoes";
 import { montarPayloadPedido } from "@/features/delivery/delivery";
 
 /**
- * Guard de 20260929_delivery_sem_cep_e_meus_pedidos.sql.
+ * Guard de 20261207_delivery_sem_cep_e_meus_pedidos.sql.
  *
  * Duas coisas que só existem de verdade no banco:
  *
@@ -27,7 +27,7 @@ import { montarPayloadPedido } from "@/features/delivery/delivery";
  * aqui se confere que essas guardas estão escritas, e que o front fala a
  * mesma língua que o servidor lê.
  */
-const MIGRACAO = "20260929_delivery_sem_cep_e_meus_pedidos.sql";
+const MIGRACAO = "20261207_delivery_sem_cep_e_meus_pedidos.sql";
 
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 

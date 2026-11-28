@@ -4,7 +4,7 @@ import { join } from "path";
 import { MIGRATIONS_DIR } from "@/test/migracoes";
 
 /**
- * Guard de 20261002_venda_do_delivery.sql.
+ * Guard de 20261210_venda_do_delivery.sql.
  *
  * Antes, quem registrava a venda do delivery era o PDV: o espelho em
  * `pending` aparecia na lista de comandas e o caixa o fechava como se
@@ -19,7 +19,7 @@ import { MIGRATIONS_DIR } from "@/test/migracoes";
  * atomicidade, idempotência e a impossibilidade de um pedido cancelado
  * virar receita.
  */
-const MIGRACAO = "20261002_venda_do_delivery.sql";
+const MIGRACAO = "20261210_venda_do_delivery.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 
 describe("a venda do delivery tem registro próprio", () => {

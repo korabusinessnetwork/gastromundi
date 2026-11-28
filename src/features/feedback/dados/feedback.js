@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase";
 
 /**
- * Feedback — dois canais, uma tabela (migração 20261010).
+ * Feedback — dois canais, uma tabela (migração 20261218).
  *
  *  • EQUIPE   — quem opera relata o que quebrou, de dentro do sistema,
  *    com a tela em que estava. Escreve autenticado.
@@ -88,7 +88,7 @@ export async function enviarFeedbackEquipe({ texto, tela, autor }) {
 
 /**
  * Registra a avaliação do cliente na vitrine. Passa pela RPC porque a
- * página é anônima — ver o comentário da migração 20261010.
+ * página é anônima — ver o comentário da migração 20261218.
  *
  * @param {{slug: string, nota: number, texto?: string, pedidoId?: string}} dados
  * @returns {Promise<{data: string|null, error: object|null}>}

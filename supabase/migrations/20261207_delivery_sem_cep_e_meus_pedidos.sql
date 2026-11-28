@@ -1,41 +1,69 @@
 -- ══════════════════════════════════════════════════════════════════
--- A via do pedido de delivery nunca saía sozinha na impressora.
+-- Pedir sem saber o CEP, e acompanhar o pedido sem criar conta.
 --
--- ┌─ O buraco ────────────────────────────────────────────────────────┐
--- │ Existe um vigia que imprime a via de produção sozinho quando um   │
--- │ pedido novo chega (`useImpressaoLancamentos`, decisão do dono     │
--- │ 2026-07-29): é assim que o lançamento do Palm sai na bancada sem  │
--- │ ninguém apertar nada. Ele acha o que é novo por LANÇAMENTO, e um  │
--- │ lançamento é identificado pelo par (id da comanda, `launched_at`  │
--- │ do item) — ver `lancamentosDoPedido` em lib/impressao/            │
--- │ lancamentos.js, que PULA todo item sem esse carimbo.              │
--- │                                                                    │
--- │ O espelho que `criar_pedido_delivery` grava em `pending` nunca    │
--- │ carimbou `launched_at`. Resultado: o pedido de delivery entra no  │
--- │ painel, aparece na Cozinha, aparece na aba Delivery — e não sai   │
--- │ UM papel. Ele só era impresso se alguém estivesse com a tela da   │
--- │ Cozinha aberta e clicasse em "Via de produção", pedido a pedido.  │
--- │ Num restaurante em movimento é o pedido que passa despercebido.   │
--- └────────────────────────────────────────────────────────────────────┘
+-- ┌─ 1. O CEP era obrigatório e não devia ser ──────────────────────┐
+-- │ A vitrine só liberava o avanço com 8 dígitos de CEP, e a taxa   │
+-- │ só era calculada depois deles. Só que a faixa por BAIRRO — que  │
+-- │ é a que a maioria dos estabelecimentos cadastra — nunca precisou│
+-- │ de CEP nenhum: `calcular_taxa_entrega` já casava pelo nome do   │
+-- │ bairro. Quem não sabia o próprio CEP (e é muita gente) não      │
+-- │ conseguia pedir, mesmo com o bairro atendido.                    │
+-- │                                                                   │
+-- │ Agora o CEP é opcional dos dois lados. A cidade passa a ser dado │
+-- │ do pedido: sem ela, "Centro" na comanda não diz de qual cidade. │
+-- └──────────────────────────────────────────────────────────────────┘
 --
--- A correção é o carimbo. Todos os itens do pedido levam o MESMO
--- instante, de propósito: um pedido de delivery é um lançamento só, e é
--- isso que faz o eco do realtime (o caixa e o Palm reagindo à mesma
--- gravação) render um papel, e não um por item.
+-- ┌─ 2. Acompanhar o pedido sem conta ──────────────────────────────┐
+-- │ Depois de "Pedido enviado!" o cliente não tinha mais nada: nem  │
+-- │ status, nem histórico, nem o número do pedido se fechasse a aba.│
+-- │ Criar conta para isso é barreira — e conta por SMS custa por    │
+-- │ mensagem, o que não cabe na fase de bootstrap.                   │
+-- │                                                                   │
+-- │ Solução sem custo: o navegador guarda uma identidade anônima    │
+-- │ (`dispositivo_id`, um UUID que nunca sai do aparelho a não ser  │
+-- │ junto do pedido). O pedido carimba essa identidade e a RPC      │
+-- │ `meus_pedidos_delivery` devolve os pedidos DAQUELE aparelho.    │
+-- │ Sem cadastro, sem senha, sem custo.                              │
+-- │                                                                   │
+-- │ O que isso é, para não haver ilusão: um portador de segredo.    │
+-- │ Quem tiver o UUID vê aqueles pedidos. Por isso ele é gerado com │
+-- │ `crypto.randomUUID` (122 bits de aleatoriedade — não se adivinha│
+-- │ e não se enumera), a RPC exige o formato de UUID, devolve no    │
+-- │ máximo os 20 últimos pedidos e NÃO devolve telefone nem         │
+-- │ complemento do endereço. É o que basta para acompanhar o pedido,│
+-- │ e nada além disso. Quando existir conta de verdade, os pedidos  │
+-- │ do aparelho podem ser reivindicados por ela sem migração nova.  │
+-- └──────────────────────────────────────────────────────────────────┘
 --
--- `now()` e não `timezone(fuso, now())`: `launched_at` é instante, não
--- data de calendário — quem precisa do dia do estabelecimento é o número
--- do pedido, que já tem o seu próprio tratamento de fuso logo abaixo.
---
--- Pedidos que já existem não ganham o carimbo, e é o certo: reimprimir
--- sozinho a via de tudo que está aberto assim que a migração subir
--- encheria a bancada de papel velho.
---
--- RLS: nada muda. Nenhuma tabela nova, nenhuma policy nova.
+-- RLS: nenhuma tabela nova. A RPC nova é SECURITY DEFINER e filtra por
+-- tenant + dispositivo — mesmo padrão das outras RPCs públicas, que são
+-- a única porta do anon.
 -- ══════════════════════════════════════════════════════════════════
 
--- Cópia literal de 20260930, com o carimbo `launched_at` no espelho.
--- Nada mais do corpo mudou.
+-- ── 1. Colunas ─────────────────────────────────────────────────────
+ALTER TABLE public.delivery_pedidos
+  ADD COLUMN IF NOT EXISTS cidade text;
+
+COMMENT ON COLUMN public.delivery_pedidos.cidade IS
+  'Cidade da entrega. Vem do ViaCEP ou digitada quando o cliente não sabe o CEP — sem ela, um bairro de nome comum não diz de qual cidade é.';
+
+ALTER TABLE public.delivery_pedidos
+  ADD COLUMN IF NOT EXISTS dispositivo_id uuid;
+
+COMMENT ON COLUMN public.delivery_pedidos.dispositivo_id IS
+  'Identidade anônima do navegador que fez o pedido (UUID gerado no aparelho). É o que deixa a pessoa acompanhar o pedido e ver o histórico sem criar conta. Portador de segredo: quem tem o UUID vê os pedidos dele.';
+
+-- Índice do caminho que a RPC percorre: os pedidos de UM aparelho, do
+-- mais novo para o mais velho. Sem ele a consulta varre a tabela inteira
+-- do tenant a cada vez que alguém abre "Meus pedidos".
+CREATE INDEX IF NOT EXISTS delivery_pedidos_dispositivo_idx
+  ON public.delivery_pedidos (tenant_id, dispositivo_id, created_at DESC)
+  WHERE dispositivo_id IS NOT NULL;
+
+-- ── 2. criar_pedido_delivery: CEP opcional, cidade e dispositivo ───
+-- Cópia literal de 20261206, com três mudanças: a cidade e o dispositivo
+-- entram na gravação, e o endereço passa a poder ser resolvido só por
+-- bairro. Nada mais do corpo mudou.
 CREATE OR REPLACE FUNCTION public.criar_pedido_delivery(
   p_slug    text,
   p_payload jsonb
@@ -72,8 +100,6 @@ DECLARE
   v_endereco   text;
   v_retirada   boolean;
   v_dispositivo uuid;
-  v_telefone   text;
-  v_agora      timestamptz := now();
   v_pending_items jsonb := '[]'::jsonb;
   v_pedido     public.delivery_pedidos;
   v_numero     text;
@@ -109,15 +135,6 @@ BEGIN
   EXCEPTION WHEN invalid_text_representation THEN
     v_dispositivo := NULL;
   END;
-
-  -- Telefone obrigatório. É o único caminho do estabelecimento até o
-  -- cliente quando o pedido trava: o entregador não acha o endereço, um
-  -- item acabou, a campainha não toca. Sem ele o pedido vira um bilhete
-  -- sem remetente e o botão de WhatsApp do painel fica inerte.
-  v_telefone := regexp_replace(COALESCE(p_payload -> 'cliente' ->> 'telefone', ''), '\D', '', 'g');
-  IF NOT public.telefone_br_valido(v_telefone) THEN
-    RAISE EXCEPTION 'Informe um telefone válido com DDD para o estabelecimento falar com você.';
-  END IF;
 
   v_retirada := COALESCE(p_payload -> 'entrega' ->> 'tipo', 'entrega') = 'retirada';
 
@@ -246,15 +263,7 @@ BEGIN
       'name',  v_nome,
       'price', v_preco_unit,
       'qty',   v_qtd,
-      'obs',   CASE WHEN v_obs_txt IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(v_obs_txt) END,
-      -- O CARIMBO QUE FALTAVA. Sem ele o pedido de delivery não rende
-      -- lançamento nenhum (lancamentosDoPedido pula item sem launched_at),
-      -- e o vigia que imprime sozinho no computador do caixa nunca via o
-      -- pedido chegar. O papel só saía se alguém estivesse olhando a tela
-      -- da Cozinha e clicasse. Todos os itens do pedido levam o MESMO
-      -- instante: é um lançamento só, e é isso que faz o eco do realtime
-      -- render um papel, não três.
-      'launched_at', v_agora
+      'obs',   CASE WHEN v_obs_txt IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(v_obs_txt) END
     );
   END LOOP;
 
@@ -322,7 +331,7 @@ BEGIN
         v_tenant,
         v_numero,
         COALESCE(NULLIF(btrim(p_payload -> 'cliente' ->> 'nome'), ''), 'Cliente'),
-        v_telefone,
+        p_payload -> 'cliente' ->> 'telefone',
         CASE WHEN v_retirada THEN NULL ELSE NULLIF(btrim(COALESCE(p_payload -> 'entrega' ->> 'cep', '')), '') END,
         CASE WHEN v_retirada THEN NULL ELSE p_payload -> 'entrega' ->> 'bairro' END,
         CASE WHEN v_retirada THEN NULL ELSE NULLIF(btrim(COALESCE(p_payload -> 'entrega' ->> 'cidade', '')), '') END,
@@ -393,36 +402,129 @@ BEGIN
 END;
 $$;
 
+-- ── 3. meus_pedidos_delivery — acompanhar sem conta ────────────────
+CREATE OR REPLACE FUNCTION public.meus_pedidos_delivery(
+  p_slug        text,
+  p_dispositivo uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+STABLE
+AS $$
+DECLARE
+  v_tenant uuid := public.delivery_tenant_por_slug(p_slug);
+  v_result jsonb;
+BEGIN
+  -- Sem tenant ou sem identidade: lista vazia, não erro. Quem abre a
+  -- vitrine pela primeira vez cai exatamente aqui, e não tem nada de
+  -- errado com isso.
+  IF v_tenant IS NULL OR p_dispositivo IS NULL THEN
+    RETURN '[]'::jsonb;
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(p ORDER BY p->>'created_at' DESC), '[]'::jsonb)
+    INTO v_result
+  FROM (
+    SELECT jsonb_build_object(
+      'numero',       d.numero,
+      'status',       d.status,
+      'total',        d.total,
+      'taxa_entrega', d.taxa_entrega,
+      'tipo_entrega', d.tipo_entrega,
+      -- O endereço da ENTREGA (ou o balcão da retirada) é o que a pessoa
+      -- confere. Telefone e complemento ficam de fora de propósito: quem
+      -- acompanha o pedido não precisa deles, e o que não sai daqui não
+      -- vaza se o UUID do aparelho vazar.
+      'endereco',     d.endereco,
+      'created_at',   d.created_at,
+      'itens', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('nome', i.nome, 'qtd', i.qtd) ORDER BY i.nome)
+        FROM public.delivery_pedido_itens i
+        WHERE i.pedido_id = d.id AND i.tenant_id = v_tenant
+      ), '[]'::jsonb)
+    ) AS p
+    FROM public.delivery_pedidos d
+    WHERE d.tenant_id = v_tenant
+      AND d.dispositivo_id = p_dispositivo
+    ORDER BY d.created_at DESC
+    -- Teto: histórico é para acompanhar e repetir o último pedido, não
+    -- para baixar a vida inteira do cliente numa chamada.
+    LIMIT 20
+  ) sub;
+
+  RETURN v_result;
+END;
+$$;
+
+COMMENT ON FUNCTION public.meus_pedidos_delivery(text, uuid) IS
+  'Pedidos de UM aparelho na vitrine pública (acompanhamento sem conta). O dispositivo_id é portador de segredo: quem tem o UUID vê estes pedidos. Devolve no máximo 20, sem telefone e sem complemento do endereço.';
+
+GRANT EXECUTE ON FUNCTION public.meus_pedidos_delivery(text, uuid) TO anon, authenticated;
+
 -- ══════════════════════════════════════════════════════════════════
--- Conferência ao vivo — aborta a transação se o carimbo não estiver lá.
--- Não escreve dado nenhum.
+-- 4. Conferência ao vivo — aborta a transação se faltar ponta.
 -- ══════════════════════════════════════════════════════════════════
 DO $conf$
 DECLARE
   v_def text;
+  n     integer;
 BEGIN
+  SELECT count(*) INTO n
+    FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'delivery_pedidos'
+     AND column_name IN ('cidade', 'dispositivo_id');
+  IF n <> 2 THEN
+    RAISE EXCEPTION 'Sem CEP / meus pedidos: faltam colunas em delivery_pedidos (cidade, dispositivo_id).';
+  END IF;
+
+  -- O CEP não pode ter virado obrigatório por acidente: é justamente o
+  -- que esta migração está tirando do caminho.
+  SELECT count(*) INTO n
+    FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'delivery_pedidos'
+     AND column_name = 'cep' AND is_nullable = 'YES';
+  IF n <> 1 THEN
+    RAISE EXCEPTION 'Sem CEP: delivery_pedidos.cep precisa aceitar NULL — quem não sabe o CEP tem que conseguir pedir.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = 'public' AND indexname = 'delivery_pedidos_dispositivo_idx'
+  ) THEN
+    RAISE EXCEPTION 'Meus pedidos: falta o índice por dispositivo — a consulta varreria a tabela inteira a cada abertura.';
+  END IF;
+
   SELECT pg_get_functiondef(p.oid) INTO v_def
-    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-   WHERE n.nspname = 'public' AND p.proname = 'criar_pedido_delivery';
-
+    FROM pg_proc p JOIN pg_namespace n2 ON n2.oid = p.pronamespace
+   WHERE n2.nspname = 'public' AND p.proname = 'meus_pedidos_delivery';
   IF v_def IS NULL THEN
-    RAISE EXCEPTION 'Via automática: criar_pedido_delivery não existe.';
+    RAISE EXCEPTION 'Meus pedidos: a RPC não foi criada.';
   END IF;
-  IF position('launched_at' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Via automática: o espelho em pending não carimba launched_at — a via do delivery continuaria só saindo no clique manual da Cozinha.';
+  -- Telefone no retorno seria dado a mais no caminho de um segredo que
+  -- mora no navegador de alguém.
+  IF position('cliente_telefone' in v_def) > 0 THEN
+    RAISE EXCEPTION 'Meus pedidos: a RPC não deve devolver telefone do cliente.';
   END IF;
-  -- As guardas conquistadas antes continuam de pé nesta cópia: é a ÚLTIMA
-  -- definição que vale, e uma cópia que esqueça uma delas a apaga do banco.
-  IF position('telefone_br_valido' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Via automática: esta cópia perdeu a guarda do telefone.';
-  END IF;
-  IF position('v_retirada' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Via automática: esta cópia perdeu a retirada no local.';
-  END IF;
-  IF position('dispositivo_id' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Via automática: esta cópia perdeu o carimbo do aparelho (histórico sem conta).';
+  IF position('LIMIT 20' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Meus pedidos: a RPC precisa do teto de 20 pedidos.';
   END IF;
 
-  RAISE NOTICE 'Via de produção do delivery: sai sozinha a partir de agora.';
+  IF NOT has_function_privilege('anon', 'public.meus_pedidos_delivery(text, uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Meus pedidos: o anon precisa executar a RPC — a vitrine não tem login.';
+  END IF;
+
+  SELECT pg_get_functiondef(p.oid) INTO v_def
+    FROM pg_proc p JOIN pg_namespace n2 ON n2.oid = p.pronamespace
+   WHERE n2.nspname = 'public' AND p.proname = 'criar_pedido_delivery';
+  IF v_def IS NULL OR position('dispositivo_id' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Meus pedidos: criar_pedido_delivery não carimba o aparelho — o histórico nasceria sempre vazio.';
+  END IF;
+  IF position('invalid_text_representation' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Meus pedidos: sem a guarda de cast, um dispositivo_id inválido derrubaria o pedido inteiro.';
+  END IF;
+
+  RAISE NOTICE 'CEP opcional, cidade no pedido e histórico por aparelho: no ar.';
 END;
 $conf$;

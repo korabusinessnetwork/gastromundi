@@ -5,7 +5,7 @@ import { MIGRATIONS_DIR, ultimaDefinicaoDe } from "@/test/migracoes";
 import { dataNascimentoUtil, montarPayloadPedido } from "@/features/delivery/delivery";
 
 /**
- * Guard de 20261006_cliente_do_delivery.sql.
+ * Guard de 20261214_cliente_do_delivery.sql.
  *
  * O delivery sabia o nome e o telefone de quem pede e jogava fora: cada
  * pedido era uma ilha, e a mesma pessoa na décima compra continuava
@@ -17,7 +17,7 @@ import { dataNascimentoUtil, montarPayloadPedido } from "@/features/delivery/del
  *    é NULL e o DEFAULT do tenant_id não serve;
  *  · um pedido novo PASSAR POR CIMA do cadastro que o dono ajustou no PDV.
  */
-const MIGRACAO = "20261006_cliente_do_delivery.sql";
+const MIGRACAO = "20261214_cliente_do_delivery.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 const rpc = ultimaDefinicaoDe("criar_pedido_delivery");
 

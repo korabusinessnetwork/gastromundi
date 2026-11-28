@@ -28,7 +28,7 @@ export function excluirComanda(id) {
 
 /**
  * TD013, gravação atômica dos itens: o Postgres lê, mescla e grava numa
- * transação só, com a linha travada (migration 20260922). `baseUids` são os
+ * transação só, com a linha travada (migration 20261202). `baseUids` são os
  * uids do snapshot de onde a tela derivou `items`.
  */
 export function gravarItensComanda({ id, items, baseUids, total }) {

@@ -5,7 +5,7 @@ import { MIGRATIONS_DIR } from "@/test/migracoes";
 import { sanitizarConfig } from "@/features/delivery/deliveryAdmin";
 
 /**
- * Guard de 20261005_desabilitar_produto_espelho.sql.
+ * Guard de 20261213_desabilitar_produto_espelho.sql.
  *
  * São duas chaves diferentes, em duas tabelas diferentes: `products.active`
  * (vende no PDV) e `produto_delivery.disponivel` (está no cardápio online).
@@ -19,7 +19,7 @@ import { sanitizarConfig } from "@/features/delivery/deliveryAdmin";
  * espelho tem de morar num gatilho — senão o Palm pausa o produto e o
  * cardápio online continua vendendo.
  */
-const MIGRACAO = "20261005_desabilitar_produto_espelho.sql";
+const MIGRACAO = "20261213_desabilitar_produto_espelho.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 
 describe("a opção nasce desligada", () => {

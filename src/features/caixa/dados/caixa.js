@@ -24,7 +24,7 @@ export function registrarMovimento(linha) {
 
 /**
  * Lançamentos financeiros gerados por uma venda cancelada viram cancelados em
- * vez de sumir (migration 20261009): um fiado desfeito continua aparecendo no
+ * vez de sumir (migration 20261217): um fiado desfeito continua aparecendo no
  * Financeiro como desfeito, sem buraco sem nome no histórico do cliente.
  */
 export function cancelarLancamentosDaVenda(vendaId, { canceladoPor, canceladoEm, motivo }) {

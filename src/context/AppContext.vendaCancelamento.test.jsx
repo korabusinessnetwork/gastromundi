@@ -157,7 +157,7 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     expect(apagadas).not.toContain("venda_itens");
     expect(apagadas).not.toContain("venda_pagamentos");
     expect(apagadas).not.toContain("vendas");
-    // O lançamento TAMBÉM deixou de ser apagado (migração 20261009). Duas
+    // O lançamento TAMBÉM deixou de ser apagado (migração 20261217). Duas
     // razões, e a segunda é a que decide:
     //
     //   1. Um fiado desfeito precisa continuar aparecendo no Financeiro

@@ -184,7 +184,7 @@ END;
 $$;
 
 -- ── 3. cardapio_publico: a vitrine precisa saber que há retirada ───
--- Cópia literal de 20260918, com duas chaves a mais no objeto.
+-- Cópia literal de 20261128, com duas chaves a mais no objeto.
 CREATE OR REPLACE FUNCTION public.cardapio_publico(p_slug text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -274,7 +274,7 @@ END;
 $$;
 
 -- ── 4. criar_pedido_delivery: aceita retirada ──────────────────────
--- Cópia literal de 20260918, com o ramo de retirada nas guardas de
+-- Cópia literal de 20261128, com o ramo de retirada nas guardas de
 -- endereço/taxa e as duas colunas novas na gravação.
 CREATE OR REPLACE FUNCTION public.criar_pedido_delivery(
   p_slug    text,

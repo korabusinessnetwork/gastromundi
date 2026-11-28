@@ -130,7 +130,7 @@ gateway/TEF é necessário.
   carne", "Adicionais": +bacon R$4), com `min`/`max` de escolha por grupo.
 - `grupos_escolha` + `grupo_escolha_itens` — o **outro** modelo de opções, o
   que a aba Produtos cadastra (ver `PDV.md`, "Grupos de escolha"). Desde
-  `20261011` a vitrine lê **os dois**: `cardapio_publico` concatena os grupos
+  `20261219` a vitrine lê **os dois**: `cardapio_publico` concatena os grupos
   de complemento com os grupos de escolha do produto, e o modal do produto
   mostra tudo junto. Antes disso, quem configurava os extras em Produtos
   abria a vitrine e via o modal **vazio**, sem aviso nenhum.
@@ -146,7 +146,7 @@ gateway/TEF é necessário.
   - A conta é a **mesma do PDV** — `precoDoGrupo` (`src/lib/combos.js`) é
     importada pela vitrine, e `vitrineGruposEscolhaSqlGuard.test.js` prende o
     SQL e o JS um ao outro.
-### Aceite automático (20261012)
+### Aceite automático (20261220)
 
 `config_delivery.aceite_automatico` (nasce **false**). Ligada, o pedido
 **nasce** `em_preparo` em vez de `recebido` — dentro da mesma transação que
@@ -237,7 +237,7 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   operação no Supabase.
 
 ## Onde a venda do delivery é registrada
-- **Mudou em 20261002.** Antes o espelho em `pending` aparecia na lista de
+- **Mudou em 20261210.** Antes o espelho em `pending` aparecia na lista de
   comandas do PDV e era ELE que o caixa fechava para registrar a venda. Isso
   poluía a tela de quem atende no salão (ninguém vai servir aquela comanda) e
   fazia a venda de delivery nascer indistinguível de uma venda de balcão.
@@ -267,7 +267,7 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   abrindo `wa.me`, sem API paga.
 - Por que no aceite: o cliente já viu "Pedido enviado!" na tela dele; o que ele
   ainda não sabe é se a loja **viu** e vai fazer.
-- Sem telefone utilizável, nada abre (o pedido exige telefone desde 20260930).
+- Sem telefone utilizável, nada abre (o pedido exige telefone desde 20261208).
 
 ## Impressão da via de produção
 - O pedido de delivery espelha em `pending` **com `launched_at` carimbado** — é
@@ -277,7 +277,7 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   estivesse com a tela da Cozinha aberta e clicasse, pedido a pedido.
 - Todos os itens levam o MESMO instante: um pedido de delivery é **um**
   lançamento, e é isso que faz o eco do realtime render um papel, não um por item.
-- Reimpressão manual existe na **Cozinha** e, desde 20261002, em cada pedido da
+- Reimpressão manual existe na **Cozinha** e, desde 20261210, em cada pedido da
   aba **Delivery** — a via sai sozinha, mas a impressora fica sem papel e a
   bancada precisa de outra cópia.
 

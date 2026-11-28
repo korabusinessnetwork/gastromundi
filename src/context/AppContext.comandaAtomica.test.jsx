@@ -9,7 +9,7 @@
 // sobrescrito — a cerveja sumia da conta no horário de pico.
 //
 // Agora quem lê, mescla e grava é o Postgres, numa transação só e com a
-// linha travada (função `gravar_itens_comanda`, migration 20260922). O que
+// linha travada (função `gravar_itens_comanda`, migration 20261202). O que
 // estes testes prendem é o lado JavaScript do contrato: que a chamada saia
 // com o snapshot certo, que a tela mostre o que o banco mesclou, e que o app
 // continue funcionando enquanto a migration não é rodada à mão em produção.

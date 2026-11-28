@@ -86,20 +86,36 @@ CREATE INDEX IF NOT EXISTS idx_grupo_escolha_itens_produto ON grupo_escolha_iten
 ALTER TABLE grupos_escolha      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE grupo_escolha_itens ENABLE ROW LEVEL SECURITY;
 
--- Policies permissivas base (mesmo padrão de combo_produtos). O
--- isolamento REAL por tenant é a RESTRICTIVE do bloco condicional abaixo.
-DO $$ BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE tablename = 'grupos_escolha' AND policyname = 'allow_all_grupos_escolha'
-  ) THEN
-    CREATE POLICY "allow_all_grupos_escolha" ON grupos_escolha FOR ALL USING (true) WITH CHECK (true);
-  END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE tablename = 'grupo_escolha_itens' AND policyname = 'allow_all_grupo_escolha_itens'
-  ) THEN
-    CREATE POLICY "allow_all_grupo_escolha_itens" ON grupo_escolha_itens FOR ALL USING (true) WITH CHECK (true);
-  END IF;
-END $$;
+-- Policies base no padrão que a 20260923 deu a combo_produtos: qualquer
+-- usuário logado lê (o PDV monta o seletor com isto), e só gerente e admin
+-- escrevem (é cadastro de cardápio). A vitrine pública não lê estas tabelas
+-- direto: vai pelas funções SECURITY DEFINER do delivery. O isolamento REAL
+-- por tenant é a RESTRICTIVE do bloco condicional abaixo.
+--
+-- Integração do PR #32 (2026-11-28): o original criava "allow_all_*"
+-- (FOR ALL USING true), que deixava qualquer papel, garçom incluído, apagar
+-- grupos. Corrigido aqui porque esta migration ainda não tinha rodado.
+DROP POLICY IF EXISTS "allow_all_grupos_escolha" ON grupos_escolha;
+DROP POLICY IF EXISTS "grupos_escolha_select_auth" ON grupos_escolha;
+CREATE POLICY "grupos_escolha_select_auth" ON grupos_escolha
+  FOR SELECT
+  USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "grupos_escolha_write_gerente_admin" ON grupos_escolha;
+CREATE POLICY "grupos_escolha_write_gerente_admin" ON grupos_escolha
+  FOR ALL
+  USING  ((auth.jwt() -> 'app_metadata' ->> 'gastro_role') IN ('gerente', 'admin'))
+  WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'gastro_role') IN ('gerente', 'admin'));
+
+DROP POLICY IF EXISTS "allow_all_grupo_escolha_itens" ON grupo_escolha_itens;
+DROP POLICY IF EXISTS "grupo_escolha_itens_select_auth" ON grupo_escolha_itens;
+CREATE POLICY "grupo_escolha_itens_select_auth" ON grupo_escolha_itens
+  FOR SELECT
+  USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "grupo_escolha_itens_write_gerente_admin" ON grupo_escolha_itens;
+CREATE POLICY "grupo_escolha_itens_write_gerente_admin" ON grupo_escolha_itens
+  FOR ALL
+  USING  ((auth.jwt() -> 'app_metadata' ->> 'gastro_role') IN ('gerente', 'admin'))
+  WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'gastro_role') IN ('gerente', 'admin'));
 
 -- ── 4. Isolamento multi-tenant (condicional à Leva 1/2 já aplicada) ─
 -- Replica para as duas tabelas exatamente o que 20260726 fez em

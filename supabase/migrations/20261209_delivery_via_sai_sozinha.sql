@@ -1,65 +1,41 @@
 -- ══════════════════════════════════════════════════════════════════
--- Telefone obrigatório no pedido do delivery.
+-- A via do pedido de delivery nunca saía sozinha na impressora.
 --
--- ┌─ Por que ─────────────────────────────────────────────────────────┐
--- │ O telefone era opcional na vitrine e é o ÚNICO caminho do         │
--- │ estabelecimento até o cliente depois que o pedido entra: o        │
--- │ entregador não acha o endereço, um item acabou, a campainha não   │
--- │ toca, o cliente não desce. Sem ele o pedido vira um bilhete sem   │
--- │ remetente — e o botão de WhatsApp no painel de quem despacha      │
--- │ (DeliveryView) fica inerte, porque não há número para abrir.      │
--- └───────────────────────────────────────────────────────────────────┘
+-- ┌─ O buraco ────────────────────────────────────────────────────────┐
+-- │ Existe um vigia que imprime a via de produção sozinho quando um   │
+-- │ pedido novo chega (`useImpressaoLancamentos`, decisão do dono     │
+-- │ 2026-07-29): é assim que o lançamento do Palm sai na bancada sem  │
+-- │ ninguém apertar nada. Ele acha o que é novo por LANÇAMENTO, e um  │
+-- │ lançamento é identificado pelo par (id da comanda, `launched_at`  │
+-- │ do item) — ver `lancamentosDoPedido` em lib/impressao/            │
+-- │ lancamentos.js, que PULA todo item sem esse carimbo.              │
+-- │                                                                    │
+-- │ O espelho que `criar_pedido_delivery` grava em `pending` nunca    │
+-- │ carimbou `launched_at`. Resultado: o pedido de delivery entra no  │
+-- │ painel, aparece na Cozinha, aparece na aba Delivery — e não sai   │
+-- │ UM papel. Ele só era impresso se alguém estivesse com a tela da   │
+-- │ Cozinha aberta e clicasse em "Via de produção", pedido a pedido.  │
+-- │ Num restaurante em movimento é o pedido que passa despercebido.   │
+-- └────────────────────────────────────────────────────────────────────┘
 --
--- Regra que só existe na tela não é regra: o payload é do cliente, e
--- quem monta a chamada na mão passaria sem telefone como sempre passou.
--- Por isso a guarda entra na RPC, antes de qualquer INSERT.
+-- A correção é o carimbo. Todos os itens do pedido levam o MESMO
+-- instante, de propósito: um pedido de delivery é um lançamento só, e é
+-- isso que faz o eco do realtime (o caixa e o Palm reagindo à mesma
+-- gravação) render um papel, e não um por item.
 --
--- A validação é a MESMA de `src/lib/telefone.js` (DDD 11..99 + 8 dígitos
--- de fixo, que não começa em 0 ou 1, ou 9 dígitos de celular começando em
--- 9), agora escrita em SQL para o servidor não ter uma régua mais frouxa
--- que a tela. Duas contas para a mesma coisa é como o front e o banco
--- passam a discordar sem ninguém perceber.
+-- `now()` e não `timezone(fuso, now())`: `launched_at` é instante, não
+-- data de calendário — quem precisa do dia do estabelecimento é o número
+-- do pedido, que já tem o seu próprio tratamento de fuso logo abaixo.
 --
--- A coluna NÃO vira NOT NULL: os pedidos que já existem foram feitos
--- quando o campo era opcional, e uma migração que falha por causa do
--- passado não entra no ar. A regra vale para pedido NOVO, que é onde ela
--- muda alguma coisa.
---
--- O telefone passa a ser gravado só com os dígitos, como o cadastro de
--- clientes já faz: a mesma pessoa digitando com e sem máscara viraria
--- dois contatos diferentes.
+-- Pedidos que já existem não ganham o carimbo, e é o certo: reimprimir
+-- sozinho a via de tudo que está aberto assim que a migração subir
+-- encheria a bancada de papel velho.
 --
 -- RLS: nada muda. Nenhuma tabela nova, nenhuma policy nova.
 -- ══════════════════════════════════════════════════════════════════
 
--- ── 1. A régua, igual à do front ───────────────────────────────────
-CREATE OR REPLACE FUNCTION public.telefone_br_valido(p_tel text)
-RETURNS boolean
-LANGUAGE plpgsql
-IMMUTABLE
-SET search_path = public
-AS $$
-DECLARE
-  d text := regexp_replace(COALESCE(p_tel, ''), '\D', '', 'g');
-BEGIN
-  IF length(d) NOT IN (10, 11) THEN RETURN false; END IF;
-  IF substring(d, 1, 2)::int < 11 THEN RETURN false; END IF;
-  -- Celular tem 9 dígitos e o primeiro é sempre 9.
-  IF length(d) = 11 AND substring(d, 3, 1) <> '9' THEN RETURN false; END IF;
-  -- Fixo nunca começa em 0 ou 1.
-  IF length(d) = 10 AND substring(d, 3, 1) IN ('0', '1') THEN RETURN false; END IF;
-  RETURN true;
-END;
-$$;
-
-COMMENT ON FUNCTION public.telefone_br_valido(text) IS
-  'Telefone brasileiro válido? Espelha src/lib/telefone.js — a tela e o servidor precisam usar a MESMA régua. Helper interno das RPCs; não exposto ao anon.';
-
-REVOKE EXECUTE ON FUNCTION public.telefone_br_valido(text) FROM PUBLIC;
-
--- ── 2. criar_pedido_delivery: a guarda antes de qualquer INSERT ────
--- Cópia literal de 20260929, com a guarda do telefone e a gravação só
--- dos dígitos. Nada mais do corpo mudou.
+-- Cópia literal de 20261208, com o carimbo `launched_at` no espelho.
+-- Nada mais do corpo mudou.
 CREATE OR REPLACE FUNCTION public.criar_pedido_delivery(
   p_slug    text,
   p_payload jsonb
@@ -97,6 +73,7 @@ DECLARE
   v_retirada   boolean;
   v_dispositivo uuid;
   v_telefone   text;
+  v_agora      timestamptz := now();
   v_pending_items jsonb := '[]'::jsonb;
   v_pedido     public.delivery_pedidos;
   v_numero     text;
@@ -269,7 +246,15 @@ BEGIN
       'name',  v_nome,
       'price', v_preco_unit,
       'qty',   v_qtd,
-      'obs',   CASE WHEN v_obs_txt IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(v_obs_txt) END
+      'obs',   CASE WHEN v_obs_txt IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(v_obs_txt) END,
+      -- O CARIMBO QUE FALTAVA. Sem ele o pedido de delivery não rende
+      -- lançamento nenhum (lancamentosDoPedido pula item sem launched_at),
+      -- e o vigia que imprime sozinho no computador do caixa nunca via o
+      -- pedido chegar. O papel só saía se alguém estivesse olhando a tela
+      -- da Cozinha e clicasse. Todos os itens do pedido levam o MESMO
+      -- instante: é um lançamento só, e é isso que faz o eco do realtime
+      -- render um papel, não três.
+      'launched_at', v_agora
     );
   END LOOP;
 
@@ -409,54 +394,35 @@ END;
 $$;
 
 -- ══════════════════════════════════════════════════════════════════
--- 3. Conferência ao vivo — a régua é EXECUTADA contra casos conhecidos
---    e a migração aborta se algum divergir. Não escreve dado nenhum.
+-- Conferência ao vivo — aborta a transação se o carimbo não estiver lá.
+-- Não escreve dado nenhum.
 -- ══════════════════════════════════════════════════════════════════
 DO $conf$
 DECLARE
   v_def text;
 BEGIN
-  -- ── A régua existe, é interna e responde o que se espera ─────────
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-     WHERE n.nspname = 'public' AND p.proname = 'telefone_br_valido'
-  ) THEN
-    RAISE EXCEPTION 'Telefone: public.telefone_br_valido não foi criada.';
-  END IF;
-  IF has_function_privilege('public', 'public.telefone_br_valido(text)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'Telefone: telefone_br_valido não devia ter EXECUTE para PUBLIC — ela roda dentro das RPCs.';
-  END IF;
-
-  -- Os casos são os mesmos de src/lib/telefone.js. Se alguém afrouxar um
-  -- lado, é aqui que os dois deixam de bater.
-  IF NOT (public.telefone_br_valido('11912345678')          -- celular
-          AND public.telefone_br_valido('(11) 91234-5678')  -- com máscara
-          AND public.telefone_br_valido('1132145678')) THEN -- fixo
-    RAISE EXCEPTION 'Telefone: a régua está recusando número válido — o cliente não conseguiria pedir.';
-  END IF;
-
-  IF public.telefone_br_valido('')                    -- vazio
-     OR public.telefone_br_valido(NULL)
-     OR public.telefone_br_valido('123')              -- curto demais
-     OR public.telefone_br_valido('0912345678')       -- DDD inexistente
-     OR public.telefone_br_valido('11812345678')      -- celular sem o 9
-     OR public.telefone_br_valido('1102145678') THEN  -- fixo começando em 0
-    RAISE EXCEPTION 'Telefone: a régua está aceitando número quebrado — é ele que ninguém consegue ligar depois.';
-  END IF;
-
-  -- ── E a RPC realmente usa a régua, antes de gravar ───────────────
   SELECT pg_get_functiondef(p.oid) INTO v_def
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
    WHERE n.nspname = 'public' AND p.proname = 'criar_pedido_delivery';
-  IF v_def IS NULL OR position('telefone_br_valido' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Telefone: criar_pedido_delivery sem a guarda — payload montado na mão passaria sem telefone.';
+
+  IF v_def IS NULL THEN
+    RAISE EXCEPTION 'Via automática: criar_pedido_delivery não existe.';
   END IF;
-  -- A guarda tem que vir ANTES do INSERT, senão o pedido é gravado e só
-  -- depois recusado (a transação desfaz, mas o número do dia é queimado).
-  IF position('telefone_br_valido' in v_def) > position('INSERT INTO public.delivery_pedidos' in v_def) THEN
-    RAISE EXCEPTION 'Telefone: a guarda está depois do INSERT.';
+  IF position('launched_at' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Via automática: o espelho em pending não carimba launched_at — a via do delivery continuaria só saindo no clique manual da Cozinha.';
+  END IF;
+  -- As guardas conquistadas antes continuam de pé nesta cópia: é a ÚLTIMA
+  -- definição que vale, e uma cópia que esqueça uma delas a apaga do banco.
+  IF position('telefone_br_valido' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Via automática: esta cópia perdeu a guarda do telefone.';
+  END IF;
+  IF position('v_retirada' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Via automática: esta cópia perdeu a retirada no local.';
+  END IF;
+  IF position('dispositivo_id' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Via automática: esta cópia perdeu o carimbo do aparelho (histórico sem conta).';
   END IF;
 
-  RAISE NOTICE 'Telefone obrigatório no pedido do delivery: no ar.';
+  RAISE NOTICE 'Via de produção do delivery: sai sozinha a partir de agora.';
 END;
 $conf$;

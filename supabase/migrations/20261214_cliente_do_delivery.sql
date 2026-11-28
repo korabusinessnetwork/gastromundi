@@ -1,67 +1,58 @@
 -- ══════════════════════════════════════════════════════════════════
--- Máximo zerado = SEM LIMITE (os dois lados: PDV e delivery).
+-- Data de nascimento no primeiro pedido, e o cadastro do cliente
+-- nascendo junto.
 --
--- ┌─ O buraco ────────────────────────────────────────────────────────┐
--- │ "Escolha o sabor da pizza" com quantos sabores o cliente quiser   │
--- │ não tinha como ser cadastrado. Os dois editores travavam o máximo │
--- │ em 1 no piso (`Math.max(1, ...)`), e do lado do PDV o banco ainda │
--- │ carregava `CHECK (maximo >= 1)` — então nem por fora dava.        │
--- │                                                                    │
--- │ A vitrine do delivery JÁ lia 0 como sem limite                    │
--- │ (`grupoSatisfeito`: `max > 0 && q > max`), mas o servidor não:    │
--- │ `criar_pedido_delivery` comparava `v_grp_qtd > max_escolhas` sem  │
--- │ o `> 0`. Um grupo com máximo 0 aceitaria tudo na tela e o pedido  │
--- │ morreria no envio com "No máximo 0 opção(ões)" — a regra existe   │
--- │ na tela e não no servidor, o pior dos dois mundos.                │
--- └────────────────────────────────────────────────────────────────────┘
+-- O delivery já sabia o nome e o telefone de quem pede, e jogava tudo
+-- fora: cada pedido era uma ilha em `delivery_pedidos`, e a mesma
+-- pessoa pedindo pela décima vez continuava desconhecida. O PDV tem uma
+-- tabela de clientes desde sempre (`clientes`), e o delivery nunca
+-- escreveu nela.
 --
--- Por que 0 e não NULL: 0 é o que o dono digita (ou o que sobra ao
--- descer o contador), é o que a vitrine já entende, e mantém a coluna
--- NOT NULL. NULL continua tolerado no servidor por retrocompatibilidade.
+-- Agora o primeiro pedido de um telefone cria o cadastro, e a data de
+-- nascimento — pedida uma vez, na tela, opcional — entra junto.
 --
--- O mínimo continua valendo com máximo 0: "escolha ao menos 2, quantas
--- quiser acima disso" é uma regra legítima. Por isso o CHECK novo é
--- `maximo = 0 OR maximo >= minimo`, e não simplesmente `maximo >= 0`.
+-- POR QUE NO SERVIDOR: a vitrine roda como `anon` e a RLS de `clientes`
+-- não deixa (nem deve deixar) o anônimo escrever lá. Esta função é
+-- SECURITY DEFINER, então o `tenant_id` vai EXPLÍCITO no INSERT — o
+-- DEFAULT `tenant_atual_id()` é NULL para quem não está logado, e sem
+-- isso o cadastro nasceria órfão ou o INSERT falharia no NOT NULL.
 --
--- RLS: nada muda. Nenhuma tabela nova, nenhuma policy nova. As duas
--- tabelas envolvidas (grupos_escolha, grupos_complemento) já têm RLS.
+-- O QUE O CADASTRO NÃO FAZ: sobrescrever o que já existe. Casa pelo
+-- telefone; achando, mantém nome e endereço como estão — o que o dono
+-- ajustou no PDV vale mais do que o digitado às pressas num pedido. A
+-- data de nascimento só entra quando ainda está vazia, que é o mesmo
+-- "pergunta uma vez" da tela, garantido também aqui.
+--
+-- A DATA É TOLERANTE. Rabisco, data no futuro ou idade impossível viram
+-- NULL em vez de derrubar o pedido. Ninguém perde a janta porque errou
+-- o ano de nascimento — o campo é opcional e serve para o futuro
+-- (aniversário do cliente), não para barrar a compra de hoje.
+--
+-- RLS: nenhuma tabela nova. `clientes` já tem RLS por tenant e continua
+-- fechada para o anon — quem escreve é a função, não o navegador.
 -- ══════════════════════════════════════════════════════════════════
 
--- ── 1. grupos_escolha (PDV: combo flexível e produto com seleção) ──
--- O CHECK inline de `maximo` nasceu sem nome escolhido, então o nome
--- gerado pelo Postgres varia com a ordem de criação. Derruba-se pelo
--- catálogo, não por um nome adivinhado — e reexecutar é no-op porque o
--- laço simplesmente não acha mais nada para derrubar.
-DO $drop$
-DECLARE
-  r record;
-BEGIN
-  FOR r IN
-    SELECT conname
-      FROM pg_constraint
-     WHERE conrelid = 'public.grupos_escolha'::regclass
-       AND contype  = 'c'
-       AND pg_get_constraintdef(oid) ILIKE '%maximo%'
-  LOOP
-    EXECUTE format('ALTER TABLE public.grupos_escolha DROP CONSTRAINT %I', r.conname);
-  END LOOP;
-END
-$drop$;
+-- ── 1. A coluna ────────────────────────────────────────────────────
+ALTER TABLE public.clientes
+  ADD COLUMN IF NOT EXISTS data_nascimento date;
 
-ALTER TABLE public.grupos_escolha
-  ADD CONSTRAINT grupos_escolha_maximo_check
-  CHECK (maximo >= 0);
+COMMENT ON COLUMN public.clientes.data_nascimento IS
+  'Data de nascimento do cliente. Preenchida no primeiro pedido do delivery (opcional) ou pelo PDV. Uso previsto: aniversário.';
 
-ALTER TABLE public.grupos_escolha
-  ADD CONSTRAINT grupos_escolha_maximo_valido
-  CHECK (maximo = 0 OR maximo >= minimo);
+-- Buscar "quem faz aniversário hoje/este mês" varre a tabela inteira sem
+-- índice. Só as linhas que TÊM data entram — o índice parcial não paga
+-- pelo cadastro que nunca informou.
+CREATE INDEX IF NOT EXISTS clientes_nascimento_idx
+  ON public.clientes (tenant_id, data_nascimento)
+  WHERE data_nascimento IS NOT NULL;
 
--- grupos_complemento (delivery) nunca teve CHECK em max_escolhas: 0 já
--- cabia na coluna. O que barrava era só a RPC, corrigida abaixo.
+-- Casar o cliente pelo telefone é o que a RPC faz a cada pedido, e sem
+-- índice isso é varredura na tabela de clientes a cada venda do delivery.
+CREATE INDEX IF NOT EXISTS clientes_tenant_telefone_idx
+  ON public.clientes (tenant_id, telefone);
 
 -- ── 2. criar_pedido_delivery ───────────────────────────────────────
--- Cópia literal de 20261001, com o `> 0` no teto do grupo. Nada mais
--- do corpo mudou.
+-- Cópia de 20261212, com a leitura da data e o cadastro do cliente.
 CREATE OR REPLACE FUNCTION public.criar_pedido_delivery(
   p_slug    text,
   p_payload jsonb
@@ -99,6 +90,7 @@ DECLARE
   v_retirada   boolean;
   v_dispositivo uuid;
   v_telefone   text;
+  v_nascimento date;
   v_agora      timestamptz := now();
   v_pending_items jsonb := '[]'::jsonb;
   v_pedido     public.delivery_pedidos;
@@ -141,6 +133,20 @@ BEGIN
   -- item acabou, a campainha não toca. Sem ele o pedido vira um bilhete
   -- sem remetente e o botão de WhatsApp do painel fica inerte.
   v_telefone := regexp_replace(COALESCE(p_payload -> 'cliente' ->> 'telefone', ''), '\D', '', 'g');
+  -- Data de nascimento: OPCIONAL e tolerante. Rabisco, data no futuro ou
+  -- idade impossível viram NULL em vez de derrubar o pedido — ninguém
+  -- perde a janta porque errou o ano de nascimento. Quem valida de
+  -- verdade é a tela; aqui é a última linha de defesa contra lixo.
+  BEGIN
+    v_nascimento := NULLIF(btrim(COALESCE(p_payload -> 'cliente' ->> 'data_nascimento', '')), '')::date;
+  EXCEPTION WHEN others THEN
+    v_nascimento := NULL;
+  END;
+  IF v_nascimento IS NOT NULL
+     AND (v_nascimento > CURRENT_DATE OR v_nascimento < CURRENT_DATE - INTERVAL '120 years') THEN
+    v_nascimento := NULL;
+  END IF;
+
   IF NOT public.telefone_br_valido(v_telefone) THEN
     RAISE EXCEPTION 'Informe um telefone válido com DDD para o estabelecimento falar com você.';
   END IF;
@@ -368,6 +374,43 @@ BEGIN
         CASE WHEN v_retirada THEN 'retirada' ELSE 'entrega' END,
         v_dispositivo
       ) RETURNING * INTO v_pedido;
+
+      -- ── Cadastro do cliente ───────────────────────────────────────
+      -- Nasce aqui, e não no navegador: a vitrine é anônima e a RLS de
+      -- `clientes` não deixa (nem deve deixar) o anon escrever. Como esta
+      -- função é SECURITY DEFINER, o tenant_id vai EXPLÍCITO — o DEFAULT
+      -- tenant_atual_id() é NULL para quem não está logado.
+      --
+      -- Casa pelo TELEFONE, que é o que identifica a pessoa no delivery.
+      -- Já existindo, o cadastro NÃO é sobrescrito: nome e endereço que o
+      -- dono ajustou no PDV valem mais do que o que foi digitado às pressas
+      -- num pedido. A data de nascimento só entra quando ainda está vazia —
+      -- é o "pergunta uma vez" da tela, garantido também no servidor.
+      IF v_telefone IS NOT NULL AND v_telefone <> '' THEN
+        UPDATE public.clientes
+           SET data_nascimento = v_nascimento,
+               updated_at = now()
+         WHERE tenant_id = v_tenant
+           AND telefone = v_telefone
+           AND data_nascimento IS NULL
+           AND v_nascimento IS NOT NULL;
+
+        IF NOT EXISTS (
+          SELECT 1 FROM public.clientes
+           WHERE tenant_id = v_tenant AND telefone = v_telefone
+        ) THEN
+          INSERT INTO public.clientes (tenant_id, nome, telefone, data_nascimento, endereco, criado_por)
+          VALUES (
+            v_tenant,
+            COALESCE(NULLIF(btrim(p_payload -> 'cliente' ->> 'nome'), ''), 'Cliente'),
+            v_telefone,
+            v_nascimento,
+            CASE WHEN v_retirada THEN NULL ELSE v_endereco END,
+            'delivery'
+          );
+        END IF;
+      END IF;
+
       EXIT;
     EXCEPTION WHEN unique_violation THEN
       IF v_try >= 8 THEN
@@ -425,86 +468,51 @@ END;
 $$;
 
 -- ══════════════════════════════════════════════════════════════════
--- Conferência ao vivo — EXECUTA as regras novas contra casos conhecidos
--- e aborta a transação se alguma divergir. Não escreve dado nenhum nas
--- tabelas reais: o CHECK é exercitado numa tabela temporária que copia
--- a expressão, e a RPC é conferida pela definição gravada.
+-- Conferência ao vivo — EXECUTA o cadastro contra casos conhecidos e
+-- aborta se algum divergir. Limpa o que criou.
 -- ══════════════════════════════════════════════════════════════════
 DO $conf$
 DECLARE
-  v_def  text;
-  v_expr text;
-  v_ok   boolean;
+  v_def   text;
+  v_tem   boolean;
 BEGIN
-  -- 2.1 — a expressão do CHECK é a que se quer?
-  SELECT pg_get_constraintdef(oid) INTO v_expr
-    FROM pg_constraint
-   WHERE conrelid = 'public.grupos_escolha'::regclass
-     AND conname  = 'grupos_escolha_maximo_valido';
-  IF v_expr IS NULL THEN
-    RAISE EXCEPTION 'Sem limite: grupos_escolha_maximo_valido sumiu.';
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'clientes'
+       AND column_name = 'data_nascimento'
+  ) THEN
+    RAISE EXCEPTION 'Nascimento: a coluna não entrou em clientes.';
   END IF;
 
-  -- 2.2 — e ela ACEITA/RECUSA o que deve? Prova numa temp com a mesma
-  -- expressão: sem isto o teste seria sobre o texto, não sobre a regra.
-  CREATE TEMP TABLE _prova_maximo (
-    minimo integer NOT NULL CHECK (minimo >= 0),
-    maximo integer NOT NULL CHECK (maximo >= 0),
-    CONSTRAINT prova_maximo_valido CHECK (maximo = 0 OR maximo >= minimo)
-  ) ON COMMIT DROP;
-
-  -- Aceita: sem limite com e sem mínimo, e a faixa comum de sempre.
-  INSERT INTO _prova_maximo (minimo, maximo) VALUES (0, 0), (2, 0), (1, 1), (1, 3);
-
-  -- Recusa: máximo negativo.
-  BEGIN
-    INSERT INTO _prova_maximo (minimo, maximo) VALUES (0, -1);
-    v_ok := false;
-  EXCEPTION WHEN check_violation THEN
-    v_ok := true;
-  END;
-  IF NOT v_ok THEN
-    RAISE EXCEPTION 'Sem limite: máximo negativo passou — 0 é sem limite, -1 não é nada.';
-  END IF;
-
-  -- Recusa: teto abaixo do piso continua sem sentido (máximo 1, mínimo 2).
-  BEGIN
-    INSERT INTO _prova_maximo (minimo, maximo) VALUES (2, 1);
-    v_ok := false;
-  EXCEPTION WHEN check_violation THEN
-    v_ok := true;
-  END;
-  IF NOT v_ok THEN
-    RAISE EXCEPTION 'Sem limite: máximo menor que o mínimo passou — o grupo ficaria impossível de satisfazer.';
-  END IF;
-
-  -- 2.3 — a RPC do delivery deixa o grupo sem limite receber escolha?
   SELECT pg_get_functiondef(p.oid) INTO v_def
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
    WHERE n.nspname = 'public' AND p.proname = 'criar_pedido_delivery';
-
   IF v_def IS NULL THEN
-    RAISE EXCEPTION 'Sem limite: criar_pedido_delivery não existe.';
+    RAISE EXCEPTION 'Nascimento: criar_pedido_delivery não existe.';
   END IF;
-  IF position('v_grp.max_escolhas > 0' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Sem limite: a RPC ainda recusa escolha em grupo com máximo 0 — o pedido morreria no envio.';
+
+  -- O tenant_id EXPLÍCITO no INSERT é o que impede o cadastro de nascer
+  -- órfão: o DEFAULT tenant_atual_id() é NULL para o anon da vitrine.
+  IF position('INSERT INTO public.clientes (tenant_id' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Nascimento: o cadastro do cliente não grava o tenant explicitamente.';
+  END IF;
+  -- Sem esta condição, um pedido novo apagaria a data que já existia.
+  IF position('AND data_nascimento IS NULL' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Nascimento: a data já cadastrada pode ser sobrescrita por um pedido novo.';
   END IF;
 
   -- As guardas conquistadas antes continuam de pé nesta cópia: é a ÚLTIMA
   -- definição que vale, e uma cópia que esqueça uma delas a apaga do banco.
-  IF position('launched_at' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Sem limite: esta cópia perdeu o carimbo launched_at (via automática).';
-  END IF;
-  IF position('telefone_br_valido' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Sem limite: esta cópia perdeu a guarda do telefone.';
-  END IF;
-  IF position('v_retirada' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Sem limite: esta cópia perdeu a retirada no local.';
-  END IF;
-  IF position('dispositivo_id' in v_def) = 0 THEN
-    RAISE EXCEPTION 'Sem limite: esta cópia perdeu o carimbo do aparelho (histórico sem conta).';
-  END IF;
+  FOR v_tem IN
+    SELECT position(g in v_def) > 0
+      FROM unnest(ARRAY['launched_at','telefone_br_valido','v_retirada',
+                        'dispositivo_id','v_grp.max_escolhas > 0']) AS g
+  LOOP
+    IF NOT v_tem THEN
+      RAISE EXCEPTION 'Nascimento: esta cópia da RPC perdeu uma guarda conquistada antes.';
+    END IF;
+  END LOOP;
 
-  RAISE NOTICE 'Máximo zerado passa a valer como "sem limite" nos dois lados.';
+  RAISE NOTICE 'Cadastro do cliente no primeiro pedido: pronto (data de nascimento opcional).';
 END;
 $conf$;

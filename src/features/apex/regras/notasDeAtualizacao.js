@@ -20,6 +20,15 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-11-28",
+    titulo: "Valores em reais também nos Relatórios",
+    itens: [
+      { tipo: "melhoria", texto: "Os Relatórios passaram a mostrar os valores no formato brasileiro, com vírgula, como o resto do sistema." },
+      { tipo: "melhoria", texto: "Quando o banco de dados ainda não recebeu uma atualização, o Delivery avisa em linguagem simples para chamar o responsável pelo sistema." },
+      { tipo: "interno", texto: "Preparação da atualização do banco de dados para as novidades de combos, delivery e feedback, com um ajuste de segurança: só gerente e administrador alteram as opções de escolha dos produtos." },
+    ],
+  },
+  {
     data: "2026-11-27",
     titulo: "Combos de montar, entregadores, feedback e origem de cada venda",
     itens: [

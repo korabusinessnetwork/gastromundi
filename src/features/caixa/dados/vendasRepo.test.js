@@ -85,9 +85,9 @@ describe("buscarVendaCompleta", () => {
       total: 105,
       cashier: "Ana",
       clienteId: null,
-      // 20261002 — a venda lida diz de onde veio; sem a marca, é balcão.
+      // 20261210 — a venda lida diz de onde veio; sem a marca, é balcão.
       origem: "pdv",
-      // 20261009 — a venda lida diz se foi cancelada; a linha não some mais.
+      // 20261217 — a venda lida diz se foi cancelada; a linha não some mais.
       at: "2026-08-23T18:00:00.000Z",
       items: [
         { id: 7, name: "X-Burger", price: 20, qty: 2, cancelado: false, motivoCancelamento: null, canceladoPor: null },

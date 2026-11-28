@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // A tela que faltava. Os dois canais de feedback gravavam desde a
-// migração 20261010 e não havia lugar nenhum para ler: o dono tinha os
+// migração 20261218 e não havia lugar nenhum para ler: o dono tinha os
 // dados e nenhuma forma de olhar para eles.
 //
 // O que esta suíte prende é o comportamento que faz a tela servir:

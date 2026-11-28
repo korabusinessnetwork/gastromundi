@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { MIGRATIONS_DIR } from "@/test/migracoes";
 import { precoDoGrupo } from "@/features/cardapio/regras/combos";
 
-const MIGRACAO = "20261013_opcao_com_quantidade.sql";
+const MIGRACAO = "20261221_opcao_com_quantidade.sql";
 const sql = readFileSync(join(MIGRATIONS_DIR, MIGRACAO), "utf8");
 
 /** O texto sem os comentários de linha, para não casar com a prosa. */

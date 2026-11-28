@@ -14,7 +14,7 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
  *
  * A GRAVAÇÃO ANTES DE REMOVER é o que torna o cancelamento rastreável:
  * o motivo e o responsável entram na comanda primeiro, e o gatilho
- * `pending_arquiva_antes_de_sair` (migração 20261009) copia a linha para
+ * `pending_arquiva_antes_de_sair` (migração 20261217) copia a linha para
  * `comandas_arquivadas` no instante em que ela sai.
  */
 export function useCancelarComanda() {

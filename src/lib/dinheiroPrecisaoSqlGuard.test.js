@@ -7,7 +7,7 @@ import { join } from "path";
  *
  * `numeric` sem precisão aceita qualquer número de casas decimais, então um
  * cálculo que devolva 10.004999 é gravado inteiro e o relatório soma o número
- * comprido enquanto a tela mostra R$ 10,00. A migration 20260923 declara
+ * comprido enquanto a tela mostra R$ 10,00. A migration 20261203 declara
  * `numeric(12,2)` nas colunas de valor — e é justamente por ser uma mudança
  * de TIPO que ela precisa de guard: aplicá-la na coluna errada não dá erro,
  * apenas arredonda em silêncio. Meio quilo de queijo vira zero e uma
@@ -20,7 +20,7 @@ import { join } from "path";
 
 const RAIZ = join(import.meta.dirname, "..", "..");
 const MIGRATION = readFileSync(
-  join(RAIZ, "supabase", "migrations", "20260923_dinheiro_precisao.sql"),
+  join(RAIZ, "supabase", "migrations", "20261203_dinheiro_precisao.sql"),
   "utf8",
 );
 const SCHEMA = readFileSync(join(RAIZ, "supabase", "schema.sql"), "utf8");
@@ -64,7 +64,7 @@ function blocoDaTabela(nome) {
   return SCHEMA_SQL.slice(abre, i);
 }
 
-describe("migration 20260923 — dinheiro com precisão declarada", () => {
+describe("migration 20261203 — dinheiro com precisão declarada", () => {
   it("cobre todas as colunas de valor do sistema", () => {
     const emReais = ALVOS.filter((a) => a.precisao === 12 && a.escala === 2).map(
       (a) => `${a.tabela}.${a.coluna}`,

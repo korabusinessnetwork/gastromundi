@@ -1,6 +1,6 @@
 -- ══════════════════════════════════════════════════════════════════
 -- Opção de grupo de escolha pode ser DESLIGADA sem ser apagada
--- 20260927
+-- 20261205
 --
 -- ┌─ POR QUE ESTA MIGRATION EXISTE ─────────────────────────────────┐
 -- │ Acabou a cerveja da casa. Hoje o dono só tem uma saída: apagar  │
@@ -42,7 +42,7 @@ BEGIN
      AND c.column_name = 'ativo';
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'FALHA: a coluna public.grupo_escolha_itens.ativo não foi criada. A tabela existe? Rode a 20260918_grupos_escolha.sql antes desta.';
+    RAISE EXCEPTION 'FALHA: a coluna public.grupo_escolha_itens.ativo não foi criada. A tabela existe? Rode a 20261128_grupos_escolha.sql antes desta.';
   END IF;
 
   IF v_tipo <> 'boolean' THEN

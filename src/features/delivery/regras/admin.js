@@ -240,21 +240,21 @@ export function sanitizarConfig(config) {
     // Pedido novo já nasce aceito, sem o clique de "Aceitar". Desligado
     // por padrão: aceitar é uma decisão, e ligá-la sozinha para todo mundo
     // tiraria de quem confere pedido a pedido a única chance de recusar.
-    // Quem aplica é o servidor (20261012) — o pedido NASCE em_preparo, em
+    // Quem aplica é o servidor (20261220) — o pedido NASCE em_preparo, em
     // vez de ser movido depois, para não existir janela nem corrida.
     aceite_automatico: !!config?.aceite_automatico,
     // Desabilitar o produto no cadastro do PDV também o tira do cardápio
     // online. Desligado por padrão: "acabou para entrega mas tem no balcão"
     // é situação de todo dia, e ligar isso sozinho mudaria o comportamento
     // de quem usa as duas chaves de propósito. Quem aplica é um gatilho no
-    // banco (20261005) — a regra vale para toda escrita em products, não só
+    // banco (20261213) — a regra vale para toda escrita em products, não só
     // para a tela que a originou.
     espelhar_desabilitado: !!config?.espelhar_desabilitado,
     // Produto novo do PDV entra sozinho no cardápio online. Desligado por
     // padrão: ligar sozinho publicaria na internet tudo o que fosse
     // cadastrado a partir de agora, e há quem mantenha de propósito o
     // cardápio online menor que o do salão. Quem aplica é um gatilho no
-    // banco (20261007) — produto nasce de mais de um lugar.
+    // banco (20261215) — produto nasce de mais de um lugar.
     sincronizar_automatico: !!config?.sincronizar_automatico,
   };
 }
