@@ -45,6 +45,24 @@ export function medirLayout() {
     return false;
   };
 
+  // Janela aberta por cima da tela (modal, gaveta): uma camada posicionada que
+  // ocupa boa parte da tela. Cobrir o fundo é o trabalho dela.
+  const areaTela = vw * vh;
+  const camadaModal = (el) => {
+    for (let p = el; p && p !== document.body; p = p.parentElement) {
+      const pos = getComputedStyle(p).position;
+      if (pos === "fixed" || pos === "absolute") {
+        const r = p.getBoundingClientRect();
+        if (r.width * r.height >= areaTela * 0.5) return p;
+      }
+    }
+    return null;
+  };
+  const coberturaDeJanela = (dono, escondido) => {
+    const camada = camadaModal(dono);
+    return camada != null && !camada.contains(escondido);
+  };
+
   // 1. página rolando para o lado
   const larguraDoc = document.documentElement.scrollWidth;
   if (larguraDoc > vw + 1) {
@@ -102,6 +120,7 @@ export function medirLayout() {
       if (!dono) continue; // nenhum dos dois está por cima: um modal cobre os dois, por exemplo
       const escondido = dono === a.el ? b.el : a.el;
       if (fixo(dono) && !fixo(escondido)) continue; // conferido no fim da rolagem, abaixo
+      if (coberturaDeJanela(dono, escondido)) continue;
       problemas.push({ tipo: "sobreposicao", detalhe: `${descrever(dono)} cobre ${descrever(escondido)} (${Math.round(w)}x${Math.round(h)}px)` });
     }
   }
@@ -127,10 +146,28 @@ export function medirLayout() {
       if (cx < 0 || cy < 0 || cx > vw || cy > vh) continue;
       const topo = document.elementFromPoint(cx, cy);
       if (!topo || !f.contains(topo)) continue;
+      if (coberturaDeJanela(f, c)) continue;
       const chave = descrever(c);
       if (vistos.has(chave)) continue;
       vistos.add(chave);
       problemas.push({ tipo: "coberto-no-fim", detalhe: `${descrever(f)} cobre ${chave} mesmo com tudo rolado até o fim` });
+    }
+  }
+
+  // 5. controle cortado por um contêiner que esconde o que transborda (o
+  // "Cancelar Comanda" cortado pela metade no cabeçalho de 768 px). Só no eixo
+  // x: contêiner que rola na vertical corta de propósito.
+  for (const el of controles) {
+    const r = el.getBoundingClientRect();
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const ox = getComputedStyle(p).overflowX;
+      if (ox === "auto" || ox === "scroll") break; // dá para rolar até ele
+      if (ox !== "hidden" && ox !== "clip") continue;
+      const rp = p.getBoundingClientRect();
+      if (r.right > rp.right + 2 || r.left < rp.left - 2) {
+        problemas.push({ tipo: "controle-cortado", detalhe: `${descrever(el)} cortado por ${descrever(p).slice(0, 60)}` });
+      }
+      break;
     }
   }
 

@@ -2358,3 +2358,26 @@
 /* Decisão 037: os círculos de ícone das janelas recebem ícone, na cor do círculo. */
 .pdv__confirm-emoji { color: var(--gm-red); }
 .pdv__mesa-emoji { color: var(--gm-accent); }
+
+/* Tablet e tela estreita: produtos e carrinho viram abas, uma embaixo da barra
+   de abas. Sem isto a barra entrava na mesma linha, como uma coluna estreita
+   à esquerda dos produtos (768 px). */
+.pdv__body--abas {
+  flex-direction: column;
+}
+
+/* Tela estreita (tablet em pé, 768 a 900 px): a grade de três colunas do
+   cabeçalho não encolhe, e "Cancelar Comanda" saía pela borda. Aqui o
+   cabeçalho vira duas linhas: título em cima, ações embaixo, quebrando quando
+   precisa. */
+@media (max-width: 900px) {
+  .pdv__header:not(.pdv__header--celular) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .pdv__header:not(.pdv__header--celular) .pdv__header-acoes {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+}

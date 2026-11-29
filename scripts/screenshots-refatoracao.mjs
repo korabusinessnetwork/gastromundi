@@ -1303,10 +1303,13 @@ async function auditar(pasta) {
   const filtro = process.env.SO_TELAS ? new RegExp(process.env.SO_TELAS) : null;
   const so = process.env.RESOLUCOES ? process.env.RESOLUCOES.split(",") : null;
   const tarefas = [];
+  // REFAZER=<relatorio.json>: só as combinações que acusaram algo da última vez.
+  const refazer = process.env.REFAZER ? new Set(JSON.parse(readFileSync(resolve(process.env.REFAZER), "utf8")).map((r) => `${r.res}|${r.tela}`)) : null;
   for (const [res, conf] of Object.entries(RESOLUCOES_AUDITORIA)) {
     if (so && !so.includes(res)) continue;
     // Tela com tamanho próprio (as de 1024x768) já é a conferência daquele tamanho.
     for (const tela of roteiro(conf.largura).filter((t) => !t.viewport && (!filtro || filtro.test(t.nome)))) {
+      if (refazer && !refazer.has(`${res}|${tela.nome}`)) continue;
       tarefas.push({ res, conf, tela });
     }
   }
