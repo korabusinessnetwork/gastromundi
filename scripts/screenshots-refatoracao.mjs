@@ -133,14 +133,27 @@ function roteiro(largura) {
     telas.push({ nome: `app-${modulo}`, perfil: "dono", caminho: `/app/${modulo}` });
   }
   // Fase 5: o carrinho e a finalização só aparecem com uma comanda aberta.
-  const abrirComanda15 = (page) =>
-    page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });
+  // No tablet em pé (até 900 px) a comanda aberta mostra Produtos e Carrinho em
+  // abas, e só uma aparece por vez. Estas funções tocam na aba quando ela
+  // existe, e não fazem nada no computador, onde as duas colunas aparecem juntas.
+  const naAbaDaComanda = (rotulo) => async (page) => {
+    const aba = page.locator(".pdv__mobile-tab-btn", { hasText: rotulo });
+    if (await aba.count()) await aba.first().click({ timeout: 3000 });
+  };
+  const nosProdutos = naAbaDaComanda("Produtos");
+  const noCarrinho = naAbaDaComanda("Carrinho");
+  const abrirComanda15 = async (page) => {
+    await page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });
+    await noCarrinho(page);
+  };
 
   telas.push({
     nome: "app-pdv-comanda", perfil: "dono", caminho: "/app/pdv",
     passo: async (page) => {
       await abrirComanda15(page);
+      await nosProdutos(page);
       await page.getByRole("button", { name: /Brigadeiro/ }).first().click({ timeout: 3000 });
+      await noCarrinho(page);
       await page.getByTitle("Adicionar observação").first().click({ timeout: 3000 });
     },
   });
@@ -181,6 +194,12 @@ function roteiro(largura) {
     passo: (page) => escolherDinheiro(page, "50") });
   telas.push({ nome: "app-pdv-pagar-falta", perfil: "dono", caminho: "/app/pdv",
     passo: (page) => escolherDinheiro(page, "20") });
+  // Forma escolhida recolhe a grade; Trocar reabre com a escolha marcada.
+  telas.push({ nome: "app-pdv-pagar-trocar", perfil: "dono", caminho: "/app/pdv",
+    passo: async (page) => {
+      await escolherDinheiro(page, "50");
+      await page.getByRole("button", { name: "Trocar" }).click({ timeout: 3000 });
+    } });
   telas.push({ nome: "app-pdv-pagar-divisor", perfil: "dono", caminho: "/app/pdv",
     passo: async (page) => {
       await irParaPagamento(page);
@@ -246,7 +265,9 @@ function roteiro(largura) {
   telas.push({ nome: "app-pdv-lancada", perfil: "dono", caminho: "/app/pdv",
     passo: async (page) => {
       await abrirComanda15(page);
+      await nosProdutos(page);
       await page.getByRole("button", { name: /Brigadeiro/ }).first().click({ timeout: 3000 });
+      await noCarrinho(page);
       await page.getByRole("button", { name: /Lançar Pedido/ }).click({ timeout: 3000 });
     } });
   // Fase 5: relatório de Desempenho (com dados, comparação aberta, período).
@@ -451,6 +472,11 @@ function roteiro(largura) {
     }
   };
   telas.push({ nome: "app-pdv-fiado", perfil: "dono", caminho: "/app/pdv", preparar: comFiado, passo: naBuscaDoFiado(null) });
+  telas.push({ nome: "app-pdv-fiado-trocar", perfil: "dono", caminho: "/app/pdv", preparar: comFiado,
+    passo: async (page) => {
+      await naBuscaDoFiado(null)(page);
+      await page.getByRole("button", { name: "Trocar" }).click({ timeout: 3000 });
+    } });
   telas.push({ nome: "app-pdv-fiado-busca", perfil: "dono", caminho: "/app/pdv", preparar: comFiado, passo: naBuscaDoFiado("Mar") });
   telas.push({ nome: "app-pdv-fiado-novo", perfil: "dono", caminho: "/app/pdv", preparar: comFiado, passo: naBuscaDoFiado("Zeca") });
   telas.push({ nome: "app-pdv-fiado-telefone", perfil: "dono", caminho: "/app/pdv", preparar: comFiado,

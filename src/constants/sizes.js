@@ -70,7 +70,7 @@ export function getSizes(width) {
   // sm: 1024–1279
   if (width >= 1024) return {
     sidebarWidth:   200, comandaCardMin: 136, productCardMin: 130,
-    cartWidth:      320, checkoutResumo: 560,
+    cartWidth:      320, checkoutResumo: 460,
     fontBase:        16, fontSm:  14, fontLg:  19, fontXl:  24,
     pad:             20, padSm:   14, gap:     12,
     gridCols: "1fr 1fr", isMini: false,

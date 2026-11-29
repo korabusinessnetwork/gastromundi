@@ -1,4 +1,5 @@
-import { LuX, LuUsers } from "react-icons/lu";
+import { useState } from "react";
+import { LuX, LuUsers, LuRepeat } from "react-icons/lu";
 import ClienteFiadoSelector from "../ClienteFiadoSelector";
 // TD015: no split, cada entrada de pagamento é adicionada e removida do meio da
 // lista, e cada uma carrega estado próprio de tela (o método selecionado, o campo de
@@ -13,6 +14,13 @@ export default function PainelPagamento({ tela }) {
   const {
     pagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando, erroConfirmar, clienteFiado, setClienteFiado, currentUser, METODOS, itensVisiveis, total, isSplit, singleMetodo, singleRecebido, singleTroco, faltaAlocar, usaFiado, metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico, handleConfirm,
   } = tela;
+  // Depois da escolha, a grade recolhe numa linha com a forma escolhida e o
+  // botão Trocar: sobra espaço para o troco, o cliente do fiado e o confirmar,
+  // e a escolha fica sempre à vista com o nome. Sem internet com a maquininha
+  // escolhida, a grade fica aberta, porque a próxima ação é trocar.
+  const [trocando, setTrocando] = useState(false);
+  const escolhido = METODOS.find(m => m.id === singleMetodo);
+  const gradeAberta = !escolhido || trocando || tefOffline;
   return (
     <div className="checkout-view__pagamento">
       {/* Header da sidebar */}
@@ -163,6 +171,7 @@ export default function PainelPagamento({ tela }) {
       ) : (
         /* ── Modo single: grid original ── */
         <div className="checkout-view__single">
+          {gradeAberta ? (
           <div className="checkout-view__metodos-grid" style={{
             "--metodos-colunas": METODOS.length === 1 ? "1fr" : "1fr 1fr",
             "--metodos-linhas": Math.ceil(METODOS.length / 2),
@@ -173,7 +182,7 @@ export default function PainelPagamento({ tela }) {
               return (
                 <button
                   key={m.id}
-                  onClick={() => updatePagamento(0, { metodo: m.id, recebido: 0 })}
+                  onClick={() => { updatePagamento(0, { metodo: m.id, recebido: 0 }); setTrocando(false); }}
                   disabled={indisponivel}
                   className={`checkout-view__metodo-card${ativo ? " checkout-view__metodo-card--ativo" : ""}`}
                   title={indisponivel ? "Maquininha (TEF) indisponível sem internet" : undefined}
@@ -188,6 +197,21 @@ export default function PainelPagamento({ tela }) {
               );
             })}
           </div>
+          ) : (
+            <div className="checkout-view__metodo-escolhido">
+              <div className="checkout-view__metodo-icone">
+                <escolhido.Icon size={22} />
+              </div>
+              <span className="checkout-view__metodo-escolhido-nome">{escolhido.label}</span>
+              <button
+                type="button"
+                onClick={() => setTrocando(true)}
+                className="checkout-view__btn-trocar-metodo"
+              >
+                <LuRepeat size={16} /> Trocar
+              </button>
+            </div>
+          )}
 
           {singleMetodo === "dinheiro" && (
             <div className="checkout-view__troco">
