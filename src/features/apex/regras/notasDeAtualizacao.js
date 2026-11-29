@@ -31,6 +31,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Na busca de cliente do fiado, o campo passava da borda da janela em telas estreitas. Corrigido." },
       { tipo: "melhoria", texto: "Na hora de pagar, depois de escolher a forma de pagamento, os outros cartões saem da frente e fica só a escolhida, com o botão Trocar ao lado. Sobra espaço para o troco, o cliente do fiado e o Confirmar Pagamento." },
       { tipo: "melhoria", texto: "Em monitores de 1024 px, a coluna de pagamento ficou mais larga, e em telas mais baixas os cartões das formas de pagamento mostram o ícone ao lado do nome, para caberem todas sem cortar." },
+      { tipo: "melhoria", texto: "Na hora de pagar, a forma de pagamento não ocupa mais metade da tela. Lado a lado, o resumo da comanda fica com uns 70% e o pagamento com uns 30%. No tablet, com o resumo em cima, os cartões das formas ficam baixos e em até três por linha, e o resumo ganha o resto da tela." },
       { tipo: "interno", texto: "A conferência automática passou a usar as abas Produtos e Carrinho no tablet em pé, e agora testa a Frente de Caixa inteira também nesse tamanho." },
       { tipo: "interno", texto: "Conferência automática de todas as telas em nove tamanhos, de celular pequeno a monitor grande, procurando página que rola para o lado, partes que saem da tela, botões cobrindo outros e texto cortado." },
     ],

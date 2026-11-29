@@ -10,10 +10,10 @@ import { formatarReais } from "@/lib/dinheiro";
 // Resumo do pedido: os itens da comanda e os totais.
 export default function ResumoPedido({ tela }) {
   const {
-    aplicarTaxa, setAplicarTaxa, taxaServico, ajusteAplicado, setAjusteAplicado, modoRemocao, setModoRemocao, sz, itensVisiveis, subtotal, valorAjuste, total, abrirRemocao, isMob, comanda, onRemoverItem,
+    aplicarTaxa, setAplicarTaxa, taxaServico, ajusteAplicado, setAjusteAplicado, modoRemocao, setModoRemocao, itensVisiveis, subtotal, valorAjuste, total, abrirRemocao, isMob, comanda, onRemoverItem,
   } = tela;
   return (
-    <div className={`checkout-view__resumo${isMob ? " checkout-view__resumo--mob" : ""}`} style={{ "--resumo-largura": `${sz.checkoutResumo}px` }}>
+    <div className={`checkout-view__resumo${isMob ? " checkout-view__resumo--mob" : ""}`}>
       {/* Área scrollável — itens */}
       <div className="checkout-view__resumo-lista">
       <div className="checkout-view__resumo-titulo">
