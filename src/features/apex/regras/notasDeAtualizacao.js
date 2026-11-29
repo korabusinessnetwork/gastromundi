@@ -20,6 +20,13 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-11-29",
+    titulo: "Conferência das telas em vários tamanhos",
+    itens: [
+      { tipo: "interno", texto: "Conferência automática de todas as telas em nove tamanhos, de celular pequeno a monitor grande, procurando página que rola para o lado, partes que saem da tela, botões cobrindo outros e texto cortado." },
+    ],
+  },
+  {
     data: "2026-11-28",
     titulo: "Valores em reais também nos Relatórios",
     itens: [
