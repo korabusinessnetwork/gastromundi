@@ -24,7 +24,13 @@ export function medirLayout() {
     const st = getComputedStyle(el);
     if (st.visibility === "hidden" || st.display === "none" || Number(st.opacity) === 0) return false;
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
+    if (r.width <= 0 || r.height <= 0) return false;
+    // Dentro de um recorte de largura zero (menu lateral recolhido): some.
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const ox = getComputedStyle(p).overflowX;
+      if ((ox === "hidden" || ox === "clip") && p.getBoundingClientRect().width <= 1) return false;
+    }
+    return true;
   };
   // Algum ancestral recorta ou rola no eixo x? Então sair da tela é rolagem, não defeito.
   const contidoNoX = (el) => {

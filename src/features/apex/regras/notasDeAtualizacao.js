@@ -25,6 +25,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "corrigido", texto: "Em Cadastro Produtos, em monitores de 1024x768, as categorias de cima passavam por cima do campo de busca. Agora elas encolhem e mostram reticências quando falta espaço." },
       { tipo: "corrigido", texto: "Os Relatórios, em monitores de 1024x768, deixavam a página inteira rolar para o lado. Corrigido." },
+      { tipo: "corrigido", texto: "No tablet em pé, a comanda aberta mostrava as abas Produtos e Carrinho como uma coluna estreita ao lado dos produtos, e o botão Cancelar Comanda ficava cortado. Agora as abas ficam no topo e os botões da comanda descem para uma segunda linha." },
       { tipo: "interno", texto: "Conferência automática de todas as telas em nove tamanhos, de celular pequeno a monitor grande, procurando página que rola para o lado, partes que saem da tela, botões cobrindo outros e texto cortado." },
     ],
   },
