@@ -147,6 +147,9 @@
   background: var(--gm-surface);
   border-radius: 12px;
   padding: 14px;
+  /* Na coluna cheia (1024x768) o cartão encolhia abaixo do conteúdo e o
+     seguinte cobria o "Iniciar Preparo". Fica do tamanho dele; a coluna rola. */
+  flex-shrink: 0;
   /* alvo de toque generoso (princípio nº 1 — tela de operação/toque) */
   min-height: 96px;
 }

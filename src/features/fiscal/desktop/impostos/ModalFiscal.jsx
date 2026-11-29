@@ -162,7 +162,7 @@ export default function ModalFiscal({ item, dadosSalvos, onClose, onSaved }) {
               <div>
                 <FLabel>Observação fiscal</FLabel>
                 <textarea
-                  value={form.observacao_fiscal}
+                  value={form.observacao_fiscal ?? ""}
                   onChange={e => set("observacao_fiscal", e.target.value)}
                   placeholder="Observações adicionais para NF-e..."
                   rows={3}

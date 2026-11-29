@@ -59,7 +59,7 @@ export function medirLayout() {
       const pos = getComputedStyle(p).position;
       if (pos === "fixed" || pos === "absolute") {
         const r = p.getBoundingClientRect();
-        if (r.width * r.height >= areaTela * 0.5) return p;
+        if (r.width * r.height >= areaTela * 0.5 || (pos === "fixed" && ehGaveta(p))) return p;
       }
     }
     return null;
@@ -67,6 +67,24 @@ export function medirLayout() {
   const coberturaDeJanela = (dono, escondido) => {
     const camada = camadaModal(dono);
     return camada != null && !camada.contains(escondido);
+  };
+
+  // Parte visível de um elemento: o retângulo dele recortado por toda área
+  // que rola ou esconde o transbordo. O que a rolagem tirou de vista não está
+  // "coberto", está fora da lista.
+  const pontoVisivel = (el, x, y) => {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const st = getComputedStyle(p);
+      if (st.overflowX === "visible" && st.overflowY === "visible") continue;
+      const r = p.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
+    }
+    return true;
+  };
+  // Gaveta lateral (o painel do assistente): fixa e de altura inteira.
+  const ehGaveta = (p) => {
+    const r = p.getBoundingClientRect();
+    return r.height >= vh * 0.9 && r.width >= 240;
   };
 
   // 1. página rolando para o lado
@@ -125,6 +143,7 @@ export function medirLayout() {
       const dono = topo && (a.el.contains(topo) ? a.el : b.el.contains(topo) ? b.el : null);
       if (!dono) continue; // nenhum dos dois está por cima: um modal cobre os dois, por exemplo
       const escondido = dono === a.el ? b.el : a.el;
+      if (!pontoVisivel(escondido, cx, cy)) continue;
       if (fixo(dono) && !fixo(escondido)) continue; // conferido no fim da rolagem, abaixo
       if (coberturaDeJanela(dono, escondido)) continue;
       problemas.push({ tipo: "sobreposicao", detalhe: `${descrever(dono)} cobre ${descrever(escondido)} (${Math.round(w)}x${Math.round(h)}px)` });
@@ -138,7 +157,13 @@ export function medirLayout() {
     return (oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight + 2;
   })];
   for (const r of rolaveis) if (r) r.scrollTop = r.scrollHeight;
-  const fixos = controles.filter(fixo);
+  // Só o fixo de verdade (barra de baixo do celular): cabeçalho grudado no topo
+  // cobre o que já rolou para cima, e isso é a rolagem funcionando.
+  const fixoDeVerdade = (el) => {
+    for (let p = el; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).position === "fixed") return true;
+    return false;
+  };
+  const fixos = controles.filter(fixoDeVerdade);
   const soltos = controles.filter((el) => !fixo(el));
   const vistos = new Set();
   for (const f of fixos) {
@@ -153,6 +178,7 @@ export function medirLayout() {
       const topo = document.elementFromPoint(cx, cy);
       if (!topo || !f.contains(topo)) continue;
       if (coberturaDeJanela(f, c)) continue;
+      if (!pontoVisivel(c, cx, cy)) continue;
       const chave = descrever(c);
       if (vistos.has(chave)) continue;
       vistos.add(chave);
@@ -170,7 +196,8 @@ export function medirLayout() {
       if (ox === "auto" || ox === "scroll") break; // dá para rolar até ele
       if (ox !== "hidden" && ox !== "clip") continue;
       const rp = p.getBoundingClientRect();
-      if (r.right > rp.right + 2 || r.left < rp.left - 2) {
+      const atravessa = (r.right > rp.right + 2 && r.left < rp.right - 2) || (r.left < rp.left - 2 && r.right > rp.left + 2);
+      if (atravessa) {
         problemas.push({ tipo: "controle-cortado", detalhe: `${descrever(el)} cortado por ${descrever(p).slice(0, 60)}` });
       }
       break;

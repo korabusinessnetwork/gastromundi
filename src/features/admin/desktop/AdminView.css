@@ -284,7 +284,9 @@
   background: var(--gm-card);
   border: 1px solid var(--gm-border);
   border-radius: 16px;
-  overflow: hidden;
+  /* A tabela rola dentro da moldura no tablet; com hidden, os botões da
+     última coluna eram cortados. */
+  overflow-x: auto;
 }
 
 .admin__tabela {

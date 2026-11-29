@@ -21,6 +21,9 @@
 /* Campo de busca — input de busca por nome/telefone */
 .cliente-fiado-busca__input {
   flex: 1;
+  /* Campo tem largura mínima natural: sem isto ele passava da borda do painel
+     de pagamento estreito (1024 px). */
+  min-width: 0;
   border: none;
   background: none;
   outline: none;

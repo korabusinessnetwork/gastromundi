@@ -1336,10 +1336,11 @@ async function auditar(pasta) {
       } catch (erro) { passoFalhou = erro.message.split("\n")[0]; }
       const problemas = await page.evaluate(medirLayout).catch((e) => [{ tipo: "erro-medicao", detalhe: e.message }]);
       if (passoFalhou) problemas.unshift({ tipo: "passo-falhou", detalhe: passoFalhou });
-      if (problemas.length) {
+      // FOTOS=todas: fotografa também o que passou, para conferir a correção.
+      if (problemas.length || process.env.FOTOS === "todas") {
         const arquivo = `${res}--${largura}--${tela.nome}.png`;
         await page.screenshot({ path: join(pasta, arquivo), animations: "disabled", caret: "hide" }).catch(() => {});
-        relatorio.push({ res, tela: tela.nome, arquivo, problemas });
+        if (problemas.length) relatorio.push({ res, tela: tela.nome, arquivo, problemas });
       }
     } finally {
       await contexto.close();

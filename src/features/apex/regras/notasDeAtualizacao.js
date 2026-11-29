@@ -23,9 +23,12 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-11-29",
     titulo: "Conferência das telas em vários tamanhos",
     itens: [
-      { tipo: "corrigido", texto: "Em Cadastro Produtos, em monitores de 1024x768, as categorias de cima passavam por cima do campo de busca. Agora elas encolhem e mostram reticências quando falta espaço." },
+      { tipo: "corrigido", texto: "Em Cadastro Produtos, em monitores de 1024x768, as categorias de cima passavam por cima do campo de busca. Agora elas descem para uma segunda linha quando falta espaço, e o preço da tabela não quebra mais em duas linhas." },
       { tipo: "corrigido", texto: "Os Relatórios, em monitores de 1024x768, deixavam a página inteira rolar para o lado. Corrigido." },
       { tipo: "corrigido", texto: "No tablet em pé, a comanda aberta mostrava as abas Produtos e Carrinho como uma coluna estreita ao lado dos produtos, e o botão Cancelar Comanda ficava cortado. Agora as abas ficam no topo e os botões da comanda descem para uma segunda linha." },
+      { tipo: "corrigido", texto: "Em Subprodutos e nas tabelas da Área Admin, telas estreitas cortavam as colunas da direita. Agora a tabela rola para o lado dentro do próprio quadro." },
+      { tipo: "corrigido", texto: "Na Cozinha, com muitos pedidos na fila, os cartões eram espremidos até o texto se sobrepor. Agora cada cartão mantém o tamanho e a fila rola." },
+      { tipo: "corrigido", texto: "Na busca de cliente do fiado, o campo passava da borda da janela em telas estreitas. Corrigido." },
       { tipo: "interno", texto: "Conferência automática de todas as telas em nove tamanhos, de celular pequeno a monitor grande, procurando página que rola para o lado, partes que saem da tela, botões cobrindo outros e texto cortado." },
     ],
   },

@@ -63,8 +63,12 @@
   display: flex;
   gap: 6px;
   flex: 1;
+  min-width: 0;
   flex-wrap: nowrap;
-  overflow: hidden;
+  /* Rola na horizontal quando não cabe (1024 e 768 px), em vez de cortar o
+     último botão pela metade. */
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .subprodutos-view__categoria-btn {
@@ -127,7 +131,9 @@
   background: var(--gm-card);
   border: 1px solid var(--gm-border);
   border-radius: 16px;
-  overflow: hidden;
+  /* A tabela rola dentro da moldura quando a tela aperta; com hidden, os
+     botões Editar e Excluir da última coluna eram cortados. */
+  overflow-x: auto;
 }
 
 .subprodutos-view__tabela {

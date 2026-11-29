@@ -116,6 +116,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  /* Tablet (768 px): a busca desce para a linha de baixo em vez de cobrir as
+     categorias. */
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--gm-border);
   flex-shrink: 0;
 }
@@ -130,9 +133,12 @@
 .categorias-busca__lista {
   display: flex;
   gap: 8px;
-  flex: 1;
+  /* Base de 420 px: abaixo disso a busca desce para a linha de baixo. Os
+     botões que não cabem passam para a linha seguinte, inteiros (antes eles
+     passavam por cima da busca em 1024 px). */
+  flex: 1 1 420px;
   min-width: 0;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 /* Os chips que não cabem são escondidos pela própria lógica do "+ N mais"
@@ -141,10 +147,6 @@
 .categorias-busca__lista > .categorias-busca__cat {
   overflow: hidden;
   text-overflow: ellipsis;
-  /* Encolhe com reticências quando a tela aperta (1024 px). Sem isto o chip
-     ficava do tamanho do nome e passava por cima da busca. */
-  flex-shrink: 1;
-  min-width: 56px;
 }
 
 .categorias-busca__cat {
@@ -1417,3 +1419,6 @@
 .produtos-view__td--situacao {
   white-space: nowrap;
 }
+
+/* O preço não quebra entre "R$" e o valor na tabela estreita (tablet). */
+.produtos-view__preco { white-space: nowrap; }

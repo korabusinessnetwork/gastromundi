@@ -442,7 +442,7 @@ export default function ModalProduto({
         </div>
         <div className="delivery-view__campo">
           <label className="delivery-view__label">Descrição</label>
-          <textarea className="delivery-view__textarea" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex: Pão, hambúrguer, queijo, alface e tomate." maxLength={280} />
+          <textarea className="delivery-view__textarea" value={descricao ?? ""} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex: Pão, hambúrguer, queijo, alface e tomate." maxLength={280} />
         </div>
         {erro && (
           <div className="delivery-view__aviso delivery-view__aviso--erro">
