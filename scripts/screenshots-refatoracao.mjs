@@ -16,12 +16,13 @@
 //
 // Requer o pacote `playwright` com Chromium disponível na máquina.
 
-import { mkdirSync, readdirSync, readFileSync, existsSync, symlinkSync, rmSync, mkdtempSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync, symlinkSync, rmSync, mkdtempSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { PNG } from "pngjs";
+import { medirLayout } from "./telas/auditoriaLayout.mjs";
 import { URL_FALSA, instalarSupabaseFalso, sessaoNoNavegador, tabelas as tabelasFalsas, filtrar as filtrarFalso } from "./telas/supabaseFalso.mjs";
 
 const RAIZ = resolve(import.meta.dirname, "..");
@@ -1277,12 +1278,94 @@ function provaTema(pasta, minimo = 30) {
   process.exitCode = comResto ? 1 : 0;
 }
 
+// ── Auditoria de layout em várias resoluções ───────────────────────────
+// `auditar <pasta>`: cada tela do roteiro em cada resolução abaixo, quatro de
+// cada vez. Mede (telas/auditoriaLayout.mjs), grava relatorio.json e só
+// fotografa o que acusou problema. SO_TELAS filtra pelo nome, RESOLUCOES pela
+// chave ("1024x768,390x844").
+const RESOLUCOES_AUDITORIA = {
+  "1024x768": { largura: "computador", viewport: { width: 1024, height: 768 } },
+  "1280x720": { largura: "computador", viewport: { width: 1280, height: 720 } },
+  "1366x768": { largura: "computador", viewport: { width: 1366, height: 768 } },
+  "1440x900": { largura: "computador", viewport: { width: 1440, height: 900 } },
+  "1920x1080": { largura: "computador", viewport: { width: 1920, height: 1080 } },
+  "768x1024": { largura: "computador", viewport: { width: 768, height: 1024 }, hasTouch: true },
+  "360x640": { largura: "celular", viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true },
+  "390x844": { largura: "celular", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  "412x915": { largura: "celular", viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true },
+};
+
+async function auditar(pasta) {
+  const { chromium } = createRequire(import.meta.url)("playwright");
+  const { servidor, origem } = await subirApp(RAIZ);
+  const navegador = await chromium.launch({ args: ["--host-resolver-rules=MAP *.localhost 127.0.0.1"] });
+  mkdirSync(pasta, { recursive: true });
+  const filtro = process.env.SO_TELAS ? new RegExp(process.env.SO_TELAS) : null;
+  const so = process.env.RESOLUCOES ? process.env.RESOLUCOES.split(",") : null;
+  const tarefas = [];
+  for (const [res, conf] of Object.entries(RESOLUCOES_AUDITORIA)) {
+    if (so && !so.includes(res)) continue;
+    // Tela com tamanho próprio (as de 1024x768) já é a conferência daquele tamanho.
+    for (const tela of roteiro(conf.largura).filter((t) => !t.viewport && (!filtro || filtro.test(t.nome)))) {
+      tarefas.push({ res, conf, tela });
+    }
+  }
+  const relatorio = [];
+  let feitas = 0;
+  const rodar = async ({ res, conf, tela }) => {
+    const { largura, ...opcoes } = conf;
+    const contexto = await navegador.newContext({ ...opcoes, deviceScaleFactor: 1, locale: "pt-BR", timezoneId: "America/Sao_Paulo", reducedMotion: "reduce" });
+    try {
+      await contexto.clock.setFixedTime(AGORA);
+      await instalarSupabaseFalso(contexto, origem);
+      if (tela.preparar) await tela.preparar(contexto);
+      if (tela.perfil) {
+        const { chave, valor } = sessaoNoNavegador(tela.perfil);
+        await contexto.addInitScript(([k, v]) => { globalThis.localStorage.setItem(k, v); }, [chave, valor]);
+      }
+      const page = await contexto.newPage();
+      const base = tela.host ? origem.replace("127.0.0.1", tela.host) : origem;
+      let passoFalhou = null;
+      try {
+        await page.goto(base + tela.caminho, { waitUntil: "networkidle", timeout: 30000 });
+        await page.waitForTimeout(500);
+        if (tela.passo) { await tela.passo(page); await page.waitForLoadState("networkidle"); await page.waitForTimeout(300); }
+      } catch (erro) { passoFalhou = erro.message.split("\n")[0]; }
+      const problemas = await page.evaluate(medirLayout).catch((e) => [{ tipo: "erro-medicao", detalhe: e.message }]);
+      if (passoFalhou) problemas.unshift({ tipo: "passo-falhou", detalhe: passoFalhou });
+      if (problemas.length) {
+        const arquivo = `${res}--${largura}--${tela.nome}.png`;
+        await page.screenshot({ path: join(pasta, arquivo), animations: "disabled", caret: "hide" }).catch(() => {});
+        relatorio.push({ res, tela: tela.nome, arquivo, problemas });
+      }
+    } finally {
+      await contexto.close();
+      feitas++;
+      if (feitas % 50 === 0) console.log(`${feitas}/${tarefas.length}`);
+    }
+  };
+  try {
+    const fila = [...tarefas];
+    const trabalhador = async () => { while (fila.length) await rodar(fila.shift()); };
+    await Promise.all(Array.from({ length: Number(process.env.PARALELO ?? 4) }, trabalhador));
+  } finally {
+    await navegador.close();
+    await servidor.close();
+  }
+  writeFileSync(join(pasta, "relatorio.json"), JSON.stringify(relatorio, null, 2));
+  const porTipo = {};
+  for (const r of relatorio) for (const p of r.problemas) porTipo[p.tipo] = (porTipo[p.tipo] ?? 0) + 1;
+  console.log(`${tarefas.length} telas medidas, ${relatorio.length} com problema.`, porTipo);
+}
+
 const [comando, ...resto] = process.argv.slice(2);
 if (comando === "capturar" && resto[0]) {
   const i = resto.indexOf("--ref");
   await capturar(resolve(resto[0]), i >= 0 ? resto[i + 1] : null);
 } else if (comando === "comparar" && resto[0] && resto[1]) {
   comparar(resolve(resto[0]), resolve(resto[1]));
+} else if (comando === "auditar" && resto[0]) {
+  await auditar(resolve(resto[0]));
 } else if (comando === "prova-tema" && resto[0]) {
   provaTema(resolve(resto[0]));
 } else {
