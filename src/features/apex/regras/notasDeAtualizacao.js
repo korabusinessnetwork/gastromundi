@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-11-29",
     titulo: "Conferência das telas em vários tamanhos",
     itens: [
+      { tipo: "corrigido", texto: "Em Cadastro Produtos, em monitores de 1024x768, as categorias de cima passavam por cima do campo de busca. Agora elas encolhem e mostram reticências quando falta espaço." },
+      { tipo: "corrigido", texto: "Os Relatórios, em monitores de 1024x768, deixavam a página inteira rolar para o lado. Corrigido." },
       { tipo: "interno", texto: "Conferência automática de todas as telas em nove tamanhos, de celular pequeno a monitor grande, procurando página que rola para o lado, partes que saem da tela, botões cobrindo outros e texto cortado." },
     ],
   },

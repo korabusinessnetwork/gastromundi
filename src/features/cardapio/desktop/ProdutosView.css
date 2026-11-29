@@ -141,6 +141,10 @@
 .categorias-busca__lista > .categorias-busca__cat {
   overflow: hidden;
   text-overflow: ellipsis;
+  /* Encolhe com reticências quando a tela aperta (1024 px). Sem isto o chip
+     ficava do tamanho do nome e passava por cima da busca. */
+  flex-shrink: 1;
+  min-width: 56px;
 }
 
 .categorias-busca__cat {

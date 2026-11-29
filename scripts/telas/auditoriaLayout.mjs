@@ -35,9 +35,28 @@ export function medirLayout() {
     return false;
   };
 
+  // Fixo na tela (barra de baixo do celular, cabeçalho grudado): cobre o que
+  // rola por trás dele, e isso é normal. Defeito é cobrir o fim do conteúdo.
+  const fixo = (el) => {
+    for (let p = el; p && p !== document.body; p = p.parentElement) {
+      const pos = getComputedStyle(p).position;
+      if (pos === "fixed" || pos === "sticky") return true;
+    }
+    return false;
+  };
+
   // 1. página rolando para o lado
   const larguraDoc = document.documentElement.scrollWidth;
-  if (larguraDoc > vw + 1) problemas.push({ tipo: "rolagem-lateral", detalhe: `a página tem ${larguraDoc}px numa tela de ${vw}px` });
+  if (larguraDoc > vw + 1) {
+    // Quem empurra: os mais externos que passam da borda direita.
+    // Sem ancestral que recorte: esses alargam a página, mesmo invisíveis
+    // (painel escondido além da borda ainda conta na largura).
+    const culpados = [...document.body.querySelectorAll("*")]
+      .filter((el) => el.getBoundingClientRect().right > vw + 1 && el.getBoundingClientRect().width > 0 && !contidoNoX(el))
+      .filter((el, _i, lista) => !lista.some((o) => o !== el && o.contains(el) && o.getBoundingClientRect().right > vw + 1))
+      .slice(0, 3).map(descrever).join("; ");
+    problemas.push({ tipo: "rolagem-lateral", detalhe: `a página tem ${larguraDoc}px numa tela de ${vw}px: ${culpados}` });
+  }
 
   const todos = [...document.body.querySelectorAll("*")].filter((el) => el.closest("svg") == null || el.tagName === "svg");
 
@@ -66,6 +85,10 @@ export function medirLayout() {
     for (let j = i + 1; j < rects.length; j++) {
       const a = rects[i], b = rects[j];
       if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      // Um inteiro dentro do outro é desenho, não acidente: o olho de mostrar
+      // a senha dentro do campo, a lupa ou o "x" de limpar dentro da busca.
+      const dentro = (x, y) => x.left >= y.left - 1 && x.right <= y.right + 1 && x.top >= y.top - 1 && x.bottom <= y.bottom + 1;
+      if (dentro(a.r, b.r) || dentro(b.r, a.r)) continue;
       const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
       const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
       if (w <= 4 || h <= 4) continue;
@@ -78,13 +101,44 @@ export function medirLayout() {
       const dono = topo && (a.el.contains(topo) ? a.el : b.el.contains(topo) ? b.el : null);
       if (!dono) continue; // nenhum dos dois está por cima: um modal cobre os dois, por exemplo
       const escondido = dono === a.el ? b.el : a.el;
+      if (fixo(dono) && !fixo(escondido)) continue; // conferido no fim da rolagem, abaixo
       problemas.push({ tipo: "sobreposicao", detalhe: `${descrever(dono)} cobre ${descrever(escondido)} (${Math.round(w)}x${Math.round(h)}px)` });
+    }
+  }
+
+  // 3b. o fim do conteúdo escondido atrás de algo fixo: rola tudo até o fim e
+  // vê se um controle fixo ainda cobre um controle que não é fixo.
+  const rolaveis = [document.scrollingElement, ...todos.filter((el) => {
+    const oy = getComputedStyle(el).overflowY;
+    return (oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight + 2;
+  })];
+  for (const r of rolaveis) if (r) r.scrollTop = r.scrollHeight;
+  const fixos = controles.filter(fixo);
+  const soltos = controles.filter((el) => !fixo(el));
+  const vistos = new Set();
+  for (const f of fixos) {
+    const rf = f.getBoundingClientRect();
+    for (const c of soltos) {
+      const rc = c.getBoundingClientRect();
+      const w = Math.min(rf.right, rc.right) - Math.max(rf.left, rc.left);
+      const h = Math.min(rf.bottom, rc.bottom) - Math.max(rf.top, rc.top);
+      if (w <= 4 || h <= 4) continue;
+      const cx = Math.max(rf.left, rc.left) + w / 2, cy = Math.max(rf.top, rc.top) + h / 2;
+      if (cx < 0 || cy < 0 || cx > vw || cy > vh) continue;
+      const topo = document.elementFromPoint(cx, cy);
+      if (!topo || !f.contains(topo)) continue;
+      const chave = descrever(c);
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+      problemas.push({ tipo: "coberto-no-fim", detalhe: `${descrever(f)} cobre ${chave} mesmo com tudo rolado até o fim` });
     }
   }
 
   // 4. texto cortado sem reticências
   for (const el of todos) {
     if (!visivel(el)) continue;
+    const rt = el.getBoundingClientRect();
+    if (rt.width <= 2 || rt.height <= 2) continue; // texto só para leitor de tela
     const temTexto = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
     if (!temTexto) continue;
     const st = getComputedStyle(el);

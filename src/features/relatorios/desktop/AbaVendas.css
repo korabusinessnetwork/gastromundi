@@ -279,12 +279,19 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+/* Só para leitor de tela. `left`/`top` em 0 de propósito: sem ancestral
+   posicionado, o absoluto ficava na posição natural, no fim da tabela larga,
+   escapava do recorte dela e alargava a página inteira em 1024 px. */
 .aba-vendas__oculto {
   position: absolute;
+  left: 0;
+  top: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .aba-vendas__rodape-comanda {
   display: flex;
