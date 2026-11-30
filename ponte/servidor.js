@@ -43,6 +43,9 @@ import { validarVinculo, aplicarVinculo, resumoVinculo } from "./lib/vinculo.js"
 import { configurarLog, caminhoLog, logar, logarErro } from "./lib/log.js";
 import { lerJson, gravarJson } from "./lib/persistencia.js";
 import { lerCorpoJson, MAX_CORPO } from "./lib/corpo.js";
+import dgram from "node:dgram";
+import { garantirIdPublico, montarAnuncio, enderecosDeBroadcast, PORTA_ANUNCIO, INTERVALO_ANUNCIO_MS } from "./lib/anuncio.js";
+import { gerarCodigo, conferirCodigo, nomeDoAparelho } from "./lib/pareamento.js";
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 // Como .exe, a pasta ao lado do programa é somente leitura (e ele pode estar
@@ -151,6 +154,20 @@ if (!config?.token) {
     logar("ATENÇÃO: não consegui guardar o token do estabelecimento no disco. A ponte funciona agora, mas ao ser reaberta o link/QR do Palm vai mudar e a equipe precisará pegar o novo no painel.");
   }
 }
+
+// Identificador público da instalação, o que o anúncio na rede leva (nunca o
+// token). Nasce uma vez e fica: o celular pareado reconhece este computador
+// por ele mesmo quando o IP muda.
+{
+  const r = garantirIdPublico(config);
+  if (r.mudou) {
+    config = r.config;
+    try { gravarJson(ARQ_CONFIG, config); } catch { /* fica na memória até a próxima gravação */ }
+  }
+}
+
+// Código de pareamento do celular do garçom, em memória: some ao reiniciar.
+let pareamento = null;
 
 let filaPedidos = podarConfirmados(lerJson(ARQ_PEDIDOS, [], {
   oQuePerde: "Os pedidos que o caixa ainda não tinha puxado se perderam — confira com os garçons o que estava em aberto.",
@@ -530,6 +547,24 @@ async function tratarRequisicao(req, res) {
     }
   }
 
+  // ── Pareamento do celular (público na rede, protegido pelo código) ───
+  // O celular do garçom ainda não tem o token: ele manda o código de 6
+  // dígitos que o Kora Printer mostrou e recebe o token. Cinco erros anulam o
+  // código (lib/pareamento.js).
+  if (rota === "POST /parear") {
+    const { dados, erro } = await lerCorpo(req, res);
+    if (erro) return responderJson(res, 400, { erro: recadoDeCorpo(erro, "o pareamento") });
+    const r = conferirCodigo(pareamento, dados?.codigo);
+    pareamento = r.estado;
+    if (r.status !== 200) return responderJson(res, r.status, { erro: r.erro });
+    const v = resumoVinculo(config);
+    logar(`celular do garçom pareado: ${nomeDoAparelho(dados?.aparelho)}`);
+    return responderJson(res, 200, {
+      token: config.token, id: config.idPublico, nome: v.vinculado ? v.nome : null,
+      origem: config.origemPermitida ?? null, porta: PORTA,
+    });
+  }
+
   // ── Protegido por token (Palm na rede local) ─────────────────────────
   if (rota === "GET /catalogo") {
     if (!comToken) return responderJson(res, 401, { erro: "Acesso negado — abra pelo QR/atalho do estabelecimento." });
@@ -746,6 +781,13 @@ async function tratarRequisicao(req, res) {
     }
     logar(anterior ? `endereço do app liberado (era ${anterior})` : "endereço do app já estava livre");
     return responderJson(res, 200, { ok: true, origemPermitida: null });
+  }
+
+  // ── Código para parear o celular do garçom (só o PC do caixa) ────────
+  if (rota === "POST /pareamento/codigo") {
+    pareamento = gerarCodigo();
+    const v = resumoVinculo(config);
+    return responderJson(res, 200, { codigo: pareamento.codigo, expiraEm: new Date(pareamento.expiraEm).toISOString(), nome: v.vinculado ? v.nome : null });
   }
 
   // ── Painel e instalação (só o PC do caixa) ───────────────────────────
@@ -988,6 +1030,30 @@ async function tratarRequisicao(req, res) {
   return responderJson(res, 404, { erro: "rota desconhecida" });
 }
 
+// Anúncio na rede (contrato do app do garçom): "o Kora Printer está aqui". A
+// cada 2 segundos, para o broadcast geral e o de cada rede do computador. Erro
+// de rede (cabo fora, Wi-Fi caindo) não derruba nada: o próximo envio tenta de novo.
+function ligarAnuncio() {
+  try {
+    const sock = dgram.createSocket({ type: "udp4", reuseAddr: true });
+    sock.on("error", (e) => logarErro("anúncio na rede", e));
+    sock.bind(0, () => {
+      try { sock.setBroadcast(true); } catch { /* sem broadcast, nada a fazer */ }
+      const enviar = () => {
+        const v = resumoVinculo(config);
+        const pacote = montarAnuncio({ idPublico: config.idPublico, nome: v.vinculado ? v.nome : null, porta: PORTA });
+        for (const destino of enderecosDeBroadcast(os.networkInterfaces())) {
+          sock.send(pacote, PORTA_ANUNCIO, destino, () => {});
+        }
+      };
+      enviar();
+      setInterval(enviar, INTERVALO_ANUNCIO_MS);
+    });
+  } catch (e) {
+    logarErro("não consegui ligar o anúncio na rede", e);
+  }
+}
+
 servidor.listen(PORTA, "0.0.0.0", () => {
   const ips = enderecosLan(os.networkInterfaces());
   const vinculo = resumoVinculo(config);
@@ -1007,6 +1073,7 @@ servidor.listen(PORTA, "0.0.0.0", () => {
   }
   logar("para parar, use o botão \"Parar a ponte\" no painel.");
 
+  ligarAnuncio();
   abrirPainelNoNavegador();
 });
 
