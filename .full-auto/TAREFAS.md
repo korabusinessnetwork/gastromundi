@@ -20,14 +20,14 @@ Formato: `- [ ] ID título | trilha: <nome> | depende: <IDs ou nenhum> | pronto 
 ## Fase 3: APK do garçom que acha o Kora Printer (item 3)
 - [x] T07 Anúncio na rede (beacon UDP) a partir do Kora Printer | trilha: apk-ponte | depende: T01 | pronto quando: teste recebe o beacon
 - [x] T08 Pareamento por código de 6 dígitos (Kora Printer mostra, celular digita) | trilha: apk-ponte | depende: T01 | pronto quando: testes de pareamento passam
-- [~] T09 App Android (WebView) que descobre, pareia e alterna entre o Palm online e o da Ponte | trilha: apk-android | depende: T01 | pronto quando: projeto Gradle completo
-- [~] T10 GitHub Actions gera o APK | trilha: apk-android | depende: T09 | pronto quando: check-run verde e APK nos artefatos
+- [x] T09 App Android (WebView) que descobre, pareia e alterna entre o Palm online e o da Ponte | trilha: apk-android | depende: T01 | pronto quando: projeto Gradle completo
+- [x] T10 GitHub Actions gera o APK | trilha: apk-android | depende: T09 | pronto quando: check-run verde e APK nos artefatos
 - [x] T11 Kora Printer: botão "Ligar celular do garçom" com o código | trilha: apk-ponte | depende: T08 | pronto quando: foto da janela
 
 ## Fase 4: Novo kora.codes com venda direta (item 2)
-- [ ] T12 Página de venda do sistema web com pacote único | trilha: site | depende: T01 | pronto quando: foto em 3 resoluções
-- [ ] T13 Cadastro sozinho: conta, pacote, pagamento por adaptador (provedor de teste), estabelecimento criado sozinho | trilha: site | depende: T12 | pronto quando: fluxo completo com o provedor de teste passa nos testes
-- [ ] T14 Comparar gateways de pagamento (custo) para a decisão do dono | trilha: site | depende: nenhum | pronto quando: comparativo em PENDENCIAS
+- [x] T12 Página de venda do sistema web com pacote único | trilha: site | depende: T01 | pronto quando: foto em 3 resoluções
+- [x] T13 Cadastro sozinho: conta, pacote, pagamento por adaptador (provedor de teste), estabelecimento criado sozinho | trilha: site | depende: T12 | pronto quando: fluxo completo com o provedor de teste passa nos testes
+- [x] T14 Comparar gateways de pagamento (custo) para a decisão do dono | trilha: site | depende: nenhum | pronto quando: comparativo em PENDENCIAS
 
 ## Fase 5: Fechamento
-- [ ] T15 Notas de atualização, docs, suíte, PR e merge (migrations com autorização do dono) | trilha: base | depende: todas | pronto quando: main atualizada ou pendência registrada
+- [x] T15 Notas de atualização, docs, suíte, PR e merge (migrations com autorização do dono) | trilha: base | depende: todas | pronto quando: main atualizada ou pendência registrada
