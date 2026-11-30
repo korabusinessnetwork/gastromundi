@@ -78,6 +78,19 @@ describe("gruposDaComanda / radar", () => {
     expect([...g].sort()).toEqual(["bebida", "comida"]);
   });
 
+  it("a categoria ATUAL do produto vale mais que a gravada no item quando foi lançado", () => {
+    // O suco foi lançado quando estava em "Sem Categoria"; depois o dono o
+    // moveu para "Refrigerantes". O Radar tem de reconhecer a bebida já.
+    const comanda = { items: [{ id: 7, category: "Lanches" }, { id: 4, category: "Sem Categoria" }] };
+    const produtos = { 7: { id: 7, category: "Lanches" }, 4: { id: 4, category: "Refrigerantes" } };
+    expect([...gruposDaComanda(comanda, categoriaGrupo, produtos)].sort()).toEqual(["bebida", "comida"]);
+  });
+
+  it("produto que não existe mais no catálogo usa a categoria gravada no item", () => {
+    const comanda = { items: [{ id: 99, category: "Refrigerantes" }] };
+    expect([...gruposDaComanda(comanda, categoriaGrupo, {})]).toEqual(["bebida"]);
+  });
+
   it("comida sozinha gera UM card juntando as duas lacunas", () => {
     const comanda = { id: 1, comanda: "5", mesa: "3", items: [{ category: "Lanches" }] };
     const cards = oportunidadesDaComanda(comanda, categoriaGrupo);
@@ -124,8 +137,31 @@ describe("gruposDaComanda / radar", () => {
 
   it("usa lookup por produto quando o item não traz category", () => {
     const comanda = { id: 1, comanda: "7", items: [{ id: 42 }, { id: 43 }] };
-    const products = [{ id: 42, category: "Lanches" }, { id: 43, category: "Refrigerantes" }];
+    // o cardápio tem sobremesa (produto 44), então a lacuna de sobremesa vale
+    const products = [{ id: 42, category: "Lanches" }, { id: 43, category: "Refrigerantes" }, { id: 44, category: "Doces" }];
     const cards = radarOportunidades([comanda], categoriaGrupo, products);
     expect(cards.map((c) => c.regraId)).toEqual(["comida-sem-sobremesa"]);
   });
 });
+
+describe("radarOportunidades, só sugere o que o cardápio oferece", () => {
+  const categoriaGrupo = { Comidas: "comida", Drinks: "bebida", Doces: "sobremesa" };
+  const comanda = { id: 1, comanda: "13", items: [{ id: 1 }] };
+
+  it("sem nenhum produto de sobremesa no cardápio, o card fala só da bebida", () => {
+    const produtos = [{ id: 1, category: "Comidas" }, { id: 2, category: "Drinks" }];
+    const cards = radarOportunidades([comanda], categoriaGrupo, produtos);
+    expect(cards.map((c) => c.rotulo)).toEqual(["pediu comida e não pediu bebida"]);
+  });
+
+  it("categoria de sobremesa ligada mas vazia também não conta como oferta", () => {
+    const produtos = [{ id: 1, category: "Comidas" }];
+    expect(radarOportunidades([comanda], { ...categoriaGrupo }, produtos)).toEqual([]);
+  });
+
+  it("com sobremesa e bebida no cardápio, sugere as duas", () => {
+    const produtos = [{ id: 1, category: "Comidas" }, { id: 2, category: "Drinks" }, { id: 3, category: "Doces" }];
+    expect(radarOportunidades([comanda], categoriaGrupo, produtos)[0].rotulo).toBe("pediu comida e não pediu bebida e sobremesa");
+  });
+});
+

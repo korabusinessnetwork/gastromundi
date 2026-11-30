@@ -87,8 +87,8 @@ function juntarEmLista(itens) {
 
 /**
  * Grupos presentes numa comanda, a partir da categoria de cada item e do
- * mapa categoria→grupo. Lê item.category direto (o item carrega a categoria
- * do produto); cai para o lookup por id em `produtosPorId` quando ausente.
+ * mapa categoria→grupo. Usa a categoria atual do produto (`produtosPorId`) e
+ * cai para a categoria gravada no item quando o produto não está no catálogo.
  *
  * @param {object} comanda
  * @param {Record<string,string>} categoriaGrupo - { [categoria]: grupo }
@@ -99,7 +99,11 @@ export function gruposDaComanda(comanda, categoriaGrupo = {}, produtosPorId = {}
   const grupos = new Set();
   for (const it of Array.isArray(comanda?.items) ? comanda.items : []) {
     if (it?.cancelado) continue;
-    const categoria = it?.category ?? produtosPorId[it?.id]?.category;
+    // A categoria atual do produto vem primeiro: o item guarda a categoria do
+    // momento em que foi lançado, e se o dono corrigiu o cadastro depois (o
+    // suco que estava em "Sem Categoria"), o Radar tem de enxergar a correção.
+    // A cópia do item só vale quando o produto saiu do catálogo.
+    const categoria = produtosPorId[it?.id]?.category ?? it?.category;
     const grupo = categoria != null ? categoriaGrupo[categoria] : null;
     if (grupo) grupos.add(grupo);
   }
@@ -116,7 +120,7 @@ export function gruposDaComanda(comanda, categoriaGrupo = {}, produtosPorId = {}
  *
  * @returns {Array<{comandaId, comanda, mesa, regraId, faltas, rotulo}>}
  */
-export function oportunidadesDaComanda(comanda, categoriaGrupo = {}, produtosPorId = {}, regras = REGRAS_OPORTUNIDADE) {
+export function oportunidadesDaComanda(comanda, categoriaGrupo = {}, produtosPorId = {}, regras = REGRAS_OPORTUNIDADE, gruposOferecidos = null) {
   const grupos = gruposDaComanda(comanda, categoriaGrupo, produtosPorId);
   if (grupos.size === 0) return [];
 
@@ -126,6 +130,9 @@ export function oportunidadesDaComanda(comanda, categoriaGrupo = {}, produtosPor
     const temTodos = regra.seTem.every((g) => grupos.has(g));
     const faltamTodos = regra.seFaltamTodos.every((g) => !grupos.has(g));
     if (!temTodos || !faltamTodos) continue;
+    // Não sugere o que o cardápio não tem: sem nenhum produto de sobremesa à
+    // venda, "não pediu sobremesa" seria só ruído no radar do garçom.
+    if (gruposOferecidos && !regra.seFaltamTodos.some((g) => gruposOferecidos.has(g))) continue;
     const tem = regra.tem ?? regra.seTem.join(" e ");
     if (!porTem.has(tem)) porTem.set(tem, { ids: [], faltas: [] });
     const acc = porTem.get(tem);
@@ -156,11 +163,22 @@ export function oportunidadesDaComanda(comanda, categoriaGrupo = {}, produtosPor
 export function radarOportunidades(comandas, categoriaGrupo = {}, products = []) {
   const produtosPorId = {};
   for (const p of Array.isArray(products) ? products : []) produtosPorId[p.id] = p;
+  // Grupos que o cardápio oferece de fato: algum produto à venda numa categoria
+  // ligada ao grupo. Sem a lista de produtos, não filtra (comportamento antigo).
+  let gruposOferecidos = null;
+  if (Array.isArray(products) && products.length > 0) {
+    gruposOferecidos = new Set();
+    for (const p of products) {
+      if (p?.active === false) continue;
+      const g = categoriaGrupo[p?.category];
+      if (g) gruposOferecidos.add(g);
+    }
+  }
   const cards = [];
   for (const c of Array.isArray(comandas) ? comandas : []) {
     const temItens = Array.isArray(c?.items) && c.items.some((it) => !it?.cancelado);
     if (!temItens) continue;
-    cards.push(...oportunidadesDaComanda(c, categoriaGrupo, produtosPorId));
+    cards.push(...oportunidadesDaComanda(c, categoriaGrupo, produtosPorId, REGRAS_OPORTUNIDADE, gruposOferecidos));
   }
   return cards;
 }
