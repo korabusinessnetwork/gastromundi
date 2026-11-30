@@ -69,7 +69,7 @@ export default [
   // Kora Printer: o processo principal e as regras rodam no Node do Electron;
   // a janela roda no navegador dele.
   {
-    files: ["printer/main.js", "printer/lib/**/*.js", "printer/preload.cjs"],
+    files: ["printer/main.js", "printer/lib/**/*.js", "printer/preload.cjs", "printer/scripts/**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
   {
