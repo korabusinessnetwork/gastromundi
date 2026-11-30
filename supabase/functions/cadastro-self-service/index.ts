@@ -153,7 +153,7 @@ Deno.serve(async (req) => {
 
     const validacao = validarDadosEstabelecimento(body);
     if (!validacao.dados) return json({ erro: "dados_invalidos", campo: validacao.campo, mensagem: validacao.erro }, 400);
-    const { responsavel, estabelecimento, slug } = validacao.dados;
+    const { responsavel, estabelecimento, slug, documento } = validacao.dados;
 
     let cadastro = await carregar();
     if (cadastro && cadastro.situacao !== "aguardando_pagamento") {
@@ -176,6 +176,7 @@ Deno.serve(async (req) => {
         responsavel_nome: responsavel,
         estabelecimento_nome: estabelecimento,
         slug_desejado: slug,
+        documento,
         plano_codigo: PACOTE_KORA.planoCodigo,
         valor_mensal: PACOTE_KORA.precoMensal,
       }).select(COLUNAS).single();
@@ -183,7 +184,7 @@ Deno.serve(async (req) => {
       cadastro = data as Cadastro;
     } else {
       const { data, error } = await admin.from("cadastros_self_service").update({
-        responsavel_nome: responsavel, estabelecimento_nome: estabelecimento, slug_desejado: slug, updated_at: agora,
+        responsavel_nome: responsavel, estabelecimento_nome: estabelecimento, slug_desejado: slug, documento, updated_at: agora,
       }).eq("id", cadastro.id).eq("situacao", "aguardando_pagamento").select(COLUNAS).single();
       if (error) throw new Error(error.message);
       cadastro = data as Cadastro;
@@ -198,6 +199,8 @@ Deno.serve(async (req) => {
         valor: PACOTE_KORA.precoMensal,
         descricao: `${PACOTE_KORA.nome}, primeira mensalidade`,
         email: String(user.email ?? ""),
+        nome: responsavel,
+        cpfCnpj: documento,
       });
       urlPagamento = cobranca.urlPagamento;
       const { data, error } = await admin.from("cadastros_self_service")

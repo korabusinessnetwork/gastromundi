@@ -143,7 +143,7 @@ export function normalizarFiltroSituacao(bruto) {
 }
 
 /** Seções do Console, na ordem em que aparecem. A primeira é a padrão. */
-export const ABAS_CONSOLE = ["estabelecimentos", "solicitacoes", "planos", "uso", "saude"];
+export const ABAS_CONSOLE = ["estabelecimentos", "solicitacoes", "planos", "uso", "saude", "bugs"];
 
 /**
  * Função PURA — traduz o que veio da URL (`?aba=...`) para uma aba válida.
@@ -154,7 +154,7 @@ export const ABAS_CONSOLE = ["estabelecimentos", "solicitacoes", "planos", "uso"
  * Não lê `window` nem o roteador — quem faz isso é a tela.
  *
  * @param {string|string[]|null|undefined} bruto
- * @returns {"estabelecimentos"|"solicitacoes"|"planos"|"uso"|"saude"}
+ * @returns {"estabelecimentos"|"solicitacoes"|"planos"|"uso"|"saude"|"bugs"}
  */
 export function normalizarAba(bruto) {
   if (typeof bruto !== "string") return ABAS_CONSOLE[0];

@@ -124,9 +124,10 @@ export function useCadastro({ vendaOnline }) {
       aplicarSituacao(resposta);
       return;
     }
-    if (resposta.campo === "endereco") {
-      // O endereço foi ocupado entre a etapa 2 e o pagamento: volta lá, com a sugestão.
-      setErroEndereco({ mensagem: resposta.erro, sugestao: resposta.sugestao });
+    if (resposta.campo === "endereco" || resposta.campo === "documento") {
+      // O endereço foi ocupado entre a etapa 2 e o pagamento, ou o servidor
+      // recusou o documento: volta lá, com o recado no campo certo.
+      setErroEndereco({ campo: resposta.campo, mensagem: resposta.erro, sugestao: resposta.sugestao });
       setEtapa("estabelecimento");
       return;
     }

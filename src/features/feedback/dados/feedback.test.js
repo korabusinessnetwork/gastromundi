@@ -6,6 +6,7 @@ vi.mock("@/lib/supabase", async () => {
 });
 
 import {
+  situacaoDaCorrecao,
   validarFeedbackEquipe,
   validarAvaliacaoCliente,
   enviarFeedbackEquipe,
@@ -281,5 +282,28 @@ describe("rotuloDaNota", () => {
     expect(rotuloDaNota(0)).toBe("");
     expect(rotuloDaNota(9)).toBe("");
     expect(rotuloDaNota(null)).toBe("");
+  });
+});
+
+describe("situacaoDaCorrecao", () => {
+  it("diz em português em que pé está, com a resposta quando ela existe", () => {
+    expect(situacaoDaCorrecao({ triagem: "corrigido", triagem_nota: " Botão voltou a salvar. " })).toEqual({
+      texto: "Corrigido", tom: "ok", nota: "Botão voltou a salvar.",
+    });
+    expect(situacaoDaCorrecao({ triagem: "nao_e_bug", triagem_nota: "Funciona assim." }).nota).toBe("Funciona assim.");
+  });
+
+  it("enquanto corrige, não mostra nota interna nem fala em decisão", () => {
+    for (const triagem of ["aguardando_aprovacao", "aprovado", "corrigindo", "precisa_dono"]) {
+      const s = situacaoDaCorrecao({ triagem, triagem_nota: "plano interno" });
+      expect(s.nota).toBe("");
+      expect(s.texto).not.toMatch(/decis|Claude/);
+    }
+  });
+
+  it("relato ainda não lido ou situação desconhecida não mostra nada", () => {
+    expect(situacaoDaCorrecao({ triagem: null })).toBeNull();
+    expect(situacaoDaCorrecao({ triagem: "outra" })).toBeNull();
+    expect(situacaoDaCorrecao(null)).toBeNull();
   });
 });

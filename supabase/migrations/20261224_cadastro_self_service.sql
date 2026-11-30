@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS public.cadastros_self_service (
   responsavel_nome     text          NOT NULL CHECK (length(btrim(responsavel_nome)) BETWEEN 2 AND 80),
   estabelecimento_nome text          NOT NULL CHECK (length(btrim(estabelecimento_nome)) BETWEEN 2 AND 80),
   slug_desejado        text          NOT NULL CHECK (slug_desejado ~ '^[a-z0-9]{2,40}$'),
+  -- CPF ou CNPJ de quem paga, só dígitos (o Asaas exige para criar o cliente).
+  documento            text          CHECK (documento IS NULL OR documento ~ '^([0-9]{11}|[0-9]{14})$'),
   plano_codigo         text          NOT NULL REFERENCES public.planos(codigo),
   valor_mensal         numeric(10,2) NOT NULL CHECK (valor_mensal >= 0),
   provedor             text,

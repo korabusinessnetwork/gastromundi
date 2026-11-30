@@ -117,7 +117,7 @@ export async function enviarAvaliacaoCliente({ slug, nota, texto, pedidoId }) {
 export async function listarFeedbacks({ origem, apenasAbertos = false, limite = 200 } = {}) {
   let q = supabase
     .from("feedbacks")
-    .select("id, origem, texto, nota, tela, autor, pedido_id, resolvido, created_at")
+    .select("id, origem, texto, nota, tela, autor, pedido_id, resolvido, created_at, triagem, triagem_nota")
     .order("created_at", { ascending: false })
     .limit(limite);
   if (origem) q = q.eq("origem", origem);
@@ -140,6 +140,36 @@ export async function marcarResolvido(id, resolvido = true) {
 }
 
 // ── Leitura: filtrar, contar e datar (tudo puro) ───────────────────
+
+// O que o estabelecimento lê sobre o relato que mandou. O plano e a decisão
+// ficam no Console da plataforma; aqui só a situação, sem nome de quem
+// corrige (white-label, decisão 017).
+const EM_CORRECAO = { texto: "Em correção", tom: "andamento" };
+const TRIAGENS = {
+  aguardando_aprovacao: EM_CORRECAO,
+  aprovado: EM_CORRECAO,
+  corrigindo: EM_CORRECAO,
+  precisa_dono: { texto: "Em análise", tom: "andamento" },
+  corrigido: { texto: "Corrigido", tom: "ok" },
+  nao_e_bug: { texto: "Analisado, não é defeito", tom: "neutro" },
+  recusado: { texto: "Analisado, sem mudança por enquanto", tom: "neutro" },
+};
+
+/**
+ * Em que pé está a correção do relato, para a tela do estabelecimento.
+ * Relato ainda não lido pela rotina (ou situação desconhecida) não mostra
+ * nada: a tela não inventa estado.
+ *
+ * @param {{triagem?: string|null, triagem_nota?: string|null}} feedback
+ * @returns {{texto: string, tom: string, nota: string}|null}
+ */
+export function situacaoDaCorrecao(feedback) {
+  const t = TRIAGENS[feedback?.triagem];
+  if (!t) return null;
+  // A nota só sai quando já há resposta; durante a correção ela é de uso interno.
+  const nota = t.tom === "andamento" ? "" : String(feedback.triagem_nota ?? "").trim();
+  return { ...t, nota };
+}
 
 /**
  * Os feedbacks que casam com o filtro escolhido na tela.

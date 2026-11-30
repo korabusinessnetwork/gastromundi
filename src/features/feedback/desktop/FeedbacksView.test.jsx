@@ -36,6 +36,7 @@ const FEEDBACKS = [
     id: "1", origem: "equipe", texto: "A comanda não salva a observação.",
     nota: null, tela: "Frente de Caixa", autor: "caixa1",
     pedido_id: null, resolvido: false, created_at: hoje,
+    triagem: "corrigido", triagem_nota: "A observação volta a ser salva na comanda.",
   },
   {
     id: "2", origem: "equipe", texto: "A impressora repete a via.",
@@ -125,6 +126,17 @@ describe("FeedbacksView, o que a tela mostra ao abrir", () => {
     // e o que mais ajuda a consertar.
     expect(within(relato).getByText("Frente de Caixa")).toBeInTheDocument();
     expect(within(relato).getByText("caixa1")).toBeInTheDocument();
+  });
+
+  it("o relato mostra em que pé está a correção", async () => {
+    abrir();
+
+    await waitFor(() => expect(cartoes()).toHaveLength(3));
+    const relato = cartoes().find((c) => c.textContent.includes("não salva a observação"));
+    expect(within(relato).getByText("Corrigido")).toBeInTheDocument();
+    expect(within(relato).getByText("A observação volta a ser salva na comanda.")).toBeInTheDocument();
+    const outro = cartoes().find((c) => c.textContent.includes("Veio frio"));
+    expect(within(outro).queryByText("Corrigido")).toBeNull();
   });
 });
 

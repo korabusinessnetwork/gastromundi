@@ -299,6 +299,17 @@ export const tabelas = {
 };
 
 // Fase 5: resposta da RPC relatorio_vendas para o relatório de Desempenho.
+// Aba Bugs do Console: um plano esperando o dono e um já corrigido.
+const RELATOS_BUG = [
+  { id: "rb1", estabelecimento: "Casa Coffee Colab", tela: "Frente de Caixa", autor: "caixa1",
+    texto: "Quando o cliente paga metade no Pix e metade em dinheiro, o troco sai errado.",
+    created_at: "2026-11-29T22:10:00Z", triagem: "aguardando_aprovacao",
+    plano: "O troco está sendo calculado sobre o total da venda, e não sobre a parte paga em dinheiro.\nVou corrigir a conta para usar só o dinheiro entregue e colocar um teste com Pix e dinheiro juntos.\nNão muda nada no banco." },
+  { id: "rb2", estabelecimento: "GastroMundi", tela: "Cozinha", autor: "chef",
+    texto: "A tela da cozinha pisca toda vez que chega pedido.", created_at: "2026-11-27T19:00:00Z",
+    triagem: "corrigido", triagem_nota: "A tela da cozinha não pisca mais quando chega pedido novo." },
+];
+
 const RELATORIO_ATUAL = {
   faturamento: 485.5, numero_vendas: 24,
   por_dia: [
@@ -416,6 +427,7 @@ async function responder(route) {
       const { p_fim: fim } = JSON.parse(req.postData() || "{}");
       return json(route, 200, fim >= "2026-11-20" ? RELATORIO_ATUAL : RELATORIO_ANTERIOR);
     }
+    if (funcao === "relatos_bug_plataforma") return json(route, 200, RELATOS_BUG);
     // Senha de gerente da demonstração: "1234".
     if (funcao === "verificar_senha_admin") {
       const { p_password: senha } = JSON.parse(req.postData() || "{}");

@@ -1,5 +1,5 @@
 import {
-  LuStore, LuLogOut, LuTriangleAlert, LuCircleCheck, LuLoaderCircle, LuBuilding2, LuChartColumn, LuActivity, LuWifiOff, LuInbox, LuStethoscope
+  LuStore, LuLogOut, LuTriangleAlert, LuCircleCheck, LuLoaderCircle, LuBuilding2, LuChartColumn, LuActivity, LuWifiOff, LuInbox, LuStethoscope, LuBug
 } from "react-icons/lu";
 import NovoEstabelecimentoModal from "@/features/console/desktop/NovoEstabelecimentoModal";
 import AlterarPlanoModal from "@/features/console/desktop/AlterarPlanoModal";
@@ -9,6 +9,7 @@ import PlanosDashboard from "@/features/console/desktop/PlanosDashboard";
 import SolicitacoesFila from "@/features/console/desktop/SolicitacoesFila";
 import AnalyticsDashboard from "@/features/console/desktop/AnalyticsDashboard";
 import SaudeDashboard from "@/features/console/desktop/SaudeDashboard";
+import RelatosBug from "@/features/console/desktop/RelatosBug";
 import ConfirmarRenovacaoModal from "@/features/console/desktop/ConfirmarRenovacaoModal";
 import HistoricoPagamentosModal from "@/features/console/desktop/HistoricoPagamentosModal";
 import DefinirMensalidadeModal from "@/features/console/desktop/DefinirMensalidadeModal";
@@ -152,6 +153,14 @@ export default function ConsolePage() {
           >
             <LuStethoscope size={16} aria-hidden /> Saúde da operação
           </button>
+          <button
+            type="button"
+            className={`console__aba${aba === "bugs" ? " console__aba--ativa" : ""}`}
+            aria-current={aba === "bugs" ? "page" : undefined}
+            onClick={() => escolherAba("bugs")}
+          >
+            <LuBug size={16} aria-hidden /> Bugs
+          </button>
         </nav>
 
         {carregando ? (
@@ -196,6 +205,10 @@ export default function ConsolePage() {
             dias={dias}
             aoTrocarPeriodo={escolherPeriodo}
           />
+        ) : aba === "bugs" ? (
+          // Leitura da própria aba (RPC `relatos_bug_plataforma`, 20261225):
+          // a correção de bug só anda com a aprovação do dono, dada aqui.
+          <RelatosBug />
         ) : aba === "saude" ? (
           // Mesma razão da aba de uso: a leitura é da própria aba (RPC
           // `saude_plataforma`), então uma base sem a 20260928 aplicada

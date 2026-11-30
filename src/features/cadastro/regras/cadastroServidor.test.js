@@ -3,7 +3,7 @@ import {
   validarDadosEstabelecimento, usuarioDoResponsavel, emailDeAcesso,
   decidirPasso, decidirAposConsulta, avancarCadastro,
 } from "../../../../supabase/functions/_shared/cadastroSelfService.ts";
-import { escolherProvedor, provedorDeTeste } from "../../../../supabase/functions/_shared/pagamento.ts";
+import { escolherProvedor, provedorDeTeste, criarProvedorAsaas, urlDoAsaas, situacaoDoAsaas, hojeEmBrasilia } from "../../../../supabase/functions/_shared/pagamento.ts";
 
 /**
  * Regras do lado do servidor do cadastro sozinho (Edge Function
@@ -90,8 +90,11 @@ describe("provedorDeTeste", () => {
 
 describe("validarDadosEstabelecimento", () => {
   it("normaliza o endereço como o banco", () => {
-    const r = validarDadosEstabelecimento({ responsavel: " Maria ", estabelecimento: "Bar do Zé", endereco: "Bar do Zé!" });
-    expect(r.dados).toEqual({ responsavel: "Maria", estabelecimento: "Bar do Zé", slug: "bardoze" });
+    const r = validarDadosEstabelecimento({ responsavel: " Maria ", estabelecimento: "Bar do Zé", endereco: "Bar do Zé!", documento: "529.982.247-25" });
+    expect(r.dados).toEqual({ responsavel: "Maria", estabelecimento: "Bar do Zé", slug: "bardoze", documento: "52998224725" });
+    expect(validarDadosEstabelecimento({ responsavel: "Maria", estabelecimento: "Bar", endereco: "bar", documento: "11.222.333/0001-81" }).dados.documento).toBe("11222333000181");
+    expect(validarDadosEstabelecimento({ responsavel: "Maria", estabelecimento: "Bar", endereco: "bar", documento: "111.111.111-11" }).campo).toBe("documento");
+    expect(validarDadosEstabelecimento({ responsavel: "Maria", estabelecimento: "Bar", endereco: "bar" }).campo).toBe("documento");
   });
   it("diz qual campo está errado", () => {
     expect(validarDadosEstabelecimento({ responsavel: "Maria", estabelecimento: "Bar", endereco: "!" }).campo).toBe("endereco");
@@ -238,5 +241,76 @@ describe("avancarCadastro, o fluxo completo com o provedor de teste", () => {
     const r = await avancarCadastro(cadastro, { provedor: provedorDeTeste, banco, auth });
     expect(r.usuario).toBe("mariasouza");
     expect(auth.moverCredencial).not.toHaveBeenCalled();
+  });
+});
+
+describe("provedor Asaas", () => {
+  const CHAVE = "$aact_hmlg_000abc";
+  const TOKEN = "t".repeat(40);
+
+  function asaasFalso(respostas) {
+    const chamadas = [];
+    const buscar = async (url, init) => {
+      chamadas.push({ url, metodo: init?.method, corpo: init?.body ? JSON.parse(init.body) : null, cabecalhos: init?.headers });
+      const caminho = url.replace(/^https:\/\/[^/]+\/v3/, "");
+      const r = respostas.shift();
+      if (!r) throw new Error(`sem resposta para ${caminho}`);
+      return { ok: r.status ? r.status < 300 : true, status: r.status ?? 200, json: async () => r.corpo };
+    };
+    return { buscar, chamadas };
+  }
+
+  it("só liga com chave de prefixo conhecido e token de 32 ou mais", () => {
+    expect(criarProvedorAsaas({ chave: "qualquer", tokenAviso: TOKEN })).toBeNull();
+    expect(criarProvedorAsaas({ chave: CHAVE, tokenAviso: "curto" })).toBeNull();
+    expect(urlDoAsaas(CHAVE)).toBe("https://api-sandbox.asaas.com/v3");
+    expect(urlDoAsaas("$aact_prod_x")).toBe("https://api.asaas.com/v3");
+    expect(escolherProvedor(ambiente({ PAGAMENTO_PROVEDOR: "asaas", ASAAS_API_KEY: CHAVE, ASAAS_WEBHOOK_TOKEN: TOKEN })).nome).toBe("asaas");
+  });
+
+  it("cria cliente e assinatura mensal e devolve a primeira cobrança com a página de pagamento", async () => {
+    const { buscar, chamadas } = asaasFalso([
+      { corpo: { id: "cus_1" } },
+      { corpo: { id: "sub_1" } },
+      { corpo: { data: [] } },
+      { corpo: { data: [{ id: "pay_1", status: "PENDING", invoiceUrl: "https://www.asaas.com/i/pay_1" }] } },
+    ]);
+    const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar, esperar: async () => {} });
+    const c = await p.criarCobranca({ referencia: "cad-1", valor: 89.9, descricao: "KORA", email: "a@b.c", nome: "Maria", cpfCnpj: "529.982.247-25" });
+    expect(c).toEqual({ id: "pay_1", situacao: "pendente", urlPagamento: "https://www.asaas.com/i/pay_1" });
+    expect(chamadas[0].corpo).toMatchObject({ name: "Maria", cpfCnpj: "52998224725", externalReference: "cad-1" });
+    expect(chamadas[0].cabecalhos.access_token).toBe(CHAVE);
+    expect(chamadas[1].corpo).toMatchObject({ customer: "cus_1", billingType: "UNDEFINED", value: 89.9, cycle: "MONTHLY", externalReference: "cad-1" });
+    expect(chamadas[1].corpo.nextDueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("recusa cobrança sem CPF ou CNPJ e repassa o motivo do Asaas", async () => {
+    const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar: asaasFalso([]).buscar });
+    await expect(p.criarCobranca({ referencia: "cad-1", valor: 1, descricao: "x", email: "" })).rejects.toThrow(/CPF ou CNPJ/);
+    const falso = asaasFalso([{ status: 400, corpo: { errors: [{ description: "CPF inválido." }] } }]);
+    const p2 = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar: falso.buscar });
+    await expect(p2.criarCobranca({ referencia: "c", valor: 1, descricao: "x", email: "", cpfCnpj: "52998224725" })).rejects.toThrow(/CPF inválido/);
+  });
+
+  it("consulta a situação na cobrança e traduz o status", async () => {
+    const { buscar } = asaasFalso([{ corpo: { status: "RECEIVED" } }, { corpo: { status: "OVERDUE" } }, { corpo: { status: "REFUNDED" } }]);
+    const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar });
+    expect(await p.consultarSituacao("pay_1")).toBe("paga");
+    expect(await p.consultarSituacao("pay_1")).toBe("pendente");
+    expect(await p.consultarSituacao("pay_1")).toBe("cancelada");
+    expect(situacaoDoAsaas("CONFIRMED")).toBe("paga");
+  });
+
+  it("aviso só vale com o token certo, e só diz qual cobrança mudou", async () => {
+    const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar: asaasFalso([]).buscar });
+    const corpo = JSON.stringify({ event: "PAYMENT_RECEIVED", payment: { id: "pay_1", status: "RECEIVED" } });
+    expect(await p.lerAviso({ cabecalhos: { "asaas-access-token": TOKEN }, corpo })).toEqual({ cobrancaId: "pay_1" });
+    expect(await p.lerAviso({ cabecalhos: { "asaas-access-token": "x".repeat(40) }, corpo })).toBeNull();
+    expect(await p.lerAviso({ cabecalhos: {}, corpo })).toBeNull();
+    expect(await p.lerAviso({ cabecalhos: { "asaas-access-token": TOKEN }, corpo: "não é json" })).toBeNull();
+  });
+
+  it("hoje em Brasília, não em UTC", () => {
+    expect(hojeEmBrasilia(new Date("2026-12-01T02:00:00Z"))).toBe("2026-11-30");
   });
 });

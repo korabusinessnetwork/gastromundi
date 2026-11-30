@@ -61,16 +61,42 @@ export interface DadosEstabelecimento {
   responsavel: string;
   estabelecimento: string;
   slug: string;
+  /** CPF ou CNPJ de quem paga, só dígitos. O gateway exige. */
+  documento: string;
 }
 
 export interface ResultadoValidacao {
   erro: string | null;
-  campo: "responsavel" | "estabelecimento" | "endereco" | null;
+  campo: "responsavel" | "estabelecimento" | "endereco" | "documento" | null;
   dados: DadosEstabelecimento | null;
 }
 
 function texto(valor: unknown): string {
   return typeof valor === "string" ? valor.trim() : "";
+}
+
+function digitoVerificador(base: string, pesos: number[]): number {
+  const soma = base.split("").reduce((acc, d, i) => acc + Number(d) * pesos[i], 0);
+  const resto = soma % 11;
+  return resto < 2 ? 0 : 11 - resto;
+}
+
+/** CPF (11) ou CNPJ (14) pelos dígitos verificadores, igual a src/lib/documento.js. */
+export function documentoValido(valor: unknown): boolean {
+  const d = String(valor ?? "").replace(/\D/g, "");
+  if (d.length === 11) {
+    if (/^(\d)\1+$/.test(d)) return false;
+    const p1 = digitoVerificador(d.slice(0, 9), [10, 9, 8, 7, 6, 5, 4, 3, 2]);
+    const p2 = digitoVerificador(d.slice(0, 10), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+    return p1 === Number(d[9]) && p2 === Number(d[10]);
+  }
+  if (d.length === 14) {
+    if (/^(\d)\1+$/.test(d)) return false;
+    const p1 = digitoVerificador(d.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+    const p2 = digitoVerificador(d.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+    return p1 === Number(d[12]) && p2 === Number(d[13]);
+  }
+  return false;
 }
 
 function recusa(campo: ResultadoValidacao["campo"], erro: string): ResultadoValidacao {
@@ -103,7 +129,10 @@ export function validarDadosEstabelecimento(body: unknown): ResultadoValidacao {
     return recusa("endereco", "Escolha um endereço com pelo menos 2 letras ou números.");
   }
 
-  return { erro: null, campo: null, dados: { responsavel, estabelecimento, slug } };
+  const documento = texto(corpo.documento).replace(/\D/g, "");
+  if (!documentoValido(documento)) return recusa("documento", "Confira o CPF ou CNPJ, ele não está certo.");
+
+  return { erro: null, campo: null, dados: { responsavel, estabelecimento, slug, documento } };
 }
 
 /**

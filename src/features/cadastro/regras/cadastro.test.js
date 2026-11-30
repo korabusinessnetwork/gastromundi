@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  validarSenha, validarConta, validarEndereco, validarEstabelecimento,
+  validarSenha, validarConta, validarEndereco, validarEstabelecimento, validarDocumentoDoPagador, mascararDocumentoDoPagador,
   ETAPAS, etapaInicial, proximaEtapa, etapaAnterior, indiceDaEtapa, MIN_SENHA,
 } from "./cadastro";
 import { PACOTE_KORA, formatarPrecoPacote } from "./pacote";
@@ -52,8 +52,17 @@ describe("validarEstabelecimento", () => {
     expect(erros.estabelecimento).toBeTruthy();
     expect(erros.endereco).toBeUndefined();
   });
-  it("aceita nome e endereço válidos", () => {
-    expect(validarEstabelecimento({ estabelecimento: "Bar do Zé", endereco: "bardoze" }).valido).toBe(true);
+  it("aceita nome, endereço e documento válidos", () => {
+    expect(validarEstabelecimento({ estabelecimento: "Bar do Zé", endereco: "bardoze", documento: "529.982.247-25" }).valido).toBe(true);
+  });
+
+  it("pede CPF ou CNPJ certo de quem paga", () => {
+    expect(validarEstabelecimento({ estabelecimento: "Bar do Zé", endereco: "bardoze" }).erros.documento).toMatch(/Informe o CPF/);
+    expect(validarDocumentoDoPagador("529.982.247-24")).toMatch(/CPF não está certo/);
+    expect(validarDocumentoDoPagador("11.222.333/0001-81")).toBeNull();
+    expect(validarDocumentoDoPagador("1234")).toMatch(/11 números/);
+    expect(mascararDocumentoDoPagador("11222333000181")).toBe("11.222.333/0001-81");
+    expect(mascararDocumentoDoPagador("5299822")).toBe("529.982.2");
   });
 });
 

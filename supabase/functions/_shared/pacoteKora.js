@@ -8,19 +8,17 @@
  * função de borda importa daqui (`../_shared/pacoteKora.js`) e o front importa
  * por `src/features/cadastro/regras/pacote.js`.
  *
- * VALOR PROVISÓRIO: R$ 299 foi escolhido pela frente do site (2026-11-30) só
- * para a vitrine ter um número. O preço do pacote é decisão do dono; a tabela
- * antiga, por plano, está na decisão 029 de `memory/decisions.md`.
+ * Preço decidido pelo dono em 2026-11-30: R$ 89,90 por mês, sem o Jarvas.
  *
  * `planoCodigo` é o plano do catálogo `public.planos` com que o
- * estabelecimento nasce. O pacote é "o sistema todo", então é o plano que
- * libera todos os módulos.
+ * estabelecimento nasce: `completo` (migration 20261226) libera todos os
+ * módulos menos o Jarvas, que gera custo de IA por cliente e fica à parte.
  */
 export const PACOTE_KORA = Object.freeze({
   codigo: "kora-completo",
   nome: "KORA completo",
-  precoMensal: 299,
-  planoCodigo: "avancado",
+  precoMensal: 89.9,
+  planoCodigo: "completo",
   itens: Object.freeze([
     "PDV de balcão e caixa",
     "Mesas e comandas",

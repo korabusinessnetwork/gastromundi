@@ -1,3 +1,4 @@
+import { LuInfo } from "react-icons/lu";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import ApexPortaShell from "../ApexPortaShell";
@@ -11,6 +12,7 @@ import { useCadastro } from "@/features/cadastro/hooks/useCadastro";
 import "./ComecarPage.css";
 
 const VENDA_ONLINE = !!(import.meta.env.VITE_PAGAMENTO_PROVEDOR || "").trim();
+const CONTATO_URL = import.meta.env.VITE_CONTATO_URL || "";
 
 const TITULOS = {
   conta: { titulo: "Crie sua conta", subtitulo: "Leva dois minutos. Depois você escolhe o endereço do seu sistema e já começa a vender." },
@@ -26,7 +28,7 @@ const TITULOS = {
  *
  * Por que é intuitivo (Princípio nº 1): uma pergunta por tela e o caminho
  * sempre à vista no indicador de passos; cada etapa tem um botão principal só,
- * com o que vai acontecer escrito nele ("Pagar R$ 299 e criar meu sistema");
+ * com o que vai acontecer escrito nele ("Pagar R$ 89,90 e criar meu sistema");
  * o endereço confere sozinho se está livre e oferece o próximo livre; quem
  * fecha a aba volta no passo em que parou; e o "Pronto" entrega o endereço, o
  * usuário e a origem da senha, sem nada para adivinhar.
@@ -42,6 +44,26 @@ export default function ComecarPage() {
     return (
       <ApexPortaShell titulo="Começar agora">
         <p className="apex-porta__ajuda" role="status">Carregando…</p>
+      </ApexPortaShell>
+    );
+  }
+
+  // Venda online fechada (gateway ainda não ligado): avisa ANTES de criar a
+  // conta. Deixar criar a conta e travar só no pagamento deixaria conta solta,
+  // sem estabelecimento, e a pessoa descobriria depois de preencher tudo.
+  if (!VENDA_ONLINE && c.etapa === "conta") {
+    return (
+      <ApexPortaShell titulo="Começar agora">
+        <div className="comecar-aviso" role="status">
+          <LuInfo aria-hidden="true" />
+          <p>
+            A contratação pelo site abre em breve. Fale com a Kora que a gente cria o
+            seu sistema hoje mesmo, pelo mesmo preço.
+          </p>
+        </div>
+        <a href={CONTATO_URL || "/criar-conta"} className="apex-botao apex-botao--primario apex-porta__enviar">
+          Falar com a Kora
+        </a>
       </ApexPortaShell>
     );
   }

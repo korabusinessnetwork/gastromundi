@@ -284,6 +284,7 @@ CREATE TABLE public.cadastros_self_service (
   responsavel_nome     text          NOT NULL,
   estabelecimento_nome text          NOT NULL,
   slug_desejado        text          NOT NULL,
+  documento            text,
   plano_codigo         text          NOT NULL REFERENCES public.planos(codigo),
   valor_mensal         numeric(10,2) NOT NULL,
   provedor             text,
@@ -379,14 +380,31 @@ CREATE TABLE public.feedbacks (
   pedido_id  uuid        REFERENCES public.delivery_pedidos(id) ON DELETE SET NULL,
   resolvido  boolean     NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
+  -- 20261225: correção de bugs com plano e aprovação do dono no Console.
+  triagem      text,
+  triagem_nota text,
+  triagem_em   timestamptz,
+  plano        text,
+  decisao_obs  text,
+  decidido_em  timestamptz,
+  decidido_por text,
   CONSTRAINT feedbacks_campos_da_origem CHECK (
     (origem = 'cliente' AND autor IS NULL AND tela IS NULL)
     OR (origem = 'equipe' AND nota IS NULL AND pedido_id IS NULL)
+  ),
+  CONSTRAINT feedbacks_triagem_valida CHECK (
+    (triagem IS NULL OR (origem = 'equipe' AND triagem IN (
+      'aguardando_aprovacao', 'aprovado', 'recusado', 'corrigindo', 'corrigido', 'nao_e_bug', 'precisa_dono')))
+    AND (triagem_nota IS NULL OR char_length(triagem_nota) <= 600)
+    AND (plano IS NULL OR char_length(plano) <= 4000)
+    AND (decisao_obs IS NULL OR char_length(decisao_obs) <= 600)
   )
 );
 CREATE INDEX feedbacks_tenant_idx  ON public.feedbacks (tenant_id);
 CREATE INDEX feedbacks_data_idx    ON public.feedbacks (created_at DESC);
 CREATE INDEX feedbacks_abertos_idx ON public.feedbacks (tenant_id) WHERE NOT resolvido;
+CREATE INDEX feedbacks_bugs_idx ON public.feedbacks (created_at) WHERE origem = 'equipe' AND NOT resolvido;
+-- RPCs do Console (20261225): relatos_bug_plataforma(int), decidir_plano_relato(uuid, boolean, text).
 
 -- ── comandas_arquivadas — 20261217_integridade_do_historico.sql ──
 -- O que o cliente pediu não se apaga. Toda comanda que sai de `pending`

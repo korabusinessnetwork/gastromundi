@@ -3,11 +3,11 @@ import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import {
   LuMessageSquare, LuStore, LuBike, LuCircleAlert, LuCheck, LuRotateCcw,
-  LuMonitor, LuUser, LuInbox, LuRefreshCw,
+  LuMonitor, LuUser, LuInbox, LuRefreshCw, LuWrench,
 } from "react-icons/lu";
 import {
   listarFeedbacks, marcarResolvido, mediaDasNotas,
-  filtrarFeedbacks, contarFeedbacks, quandoChegou, rotuloDaNota,
+  filtrarFeedbacks, contarFeedbacks, quandoChegou, rotuloDaNota, situacaoDaCorrecao,
 } from "@/features/feedback/dados/feedback";
 import "./FeedbacksView.css";
 
@@ -296,6 +296,17 @@ export default function FeedbacksView() {
                     </div>
 
                     <p className="feedbacks-view__texto">{f.texto}</p>
+
+                    {/* Em que pé está a correção do relato
+                        (docs/05_FLUXOS/CORRECAO_DE_BUGS.md). */}
+                    {situacaoDaCorrecao(f) && (
+                      <div className={`feedbacks-view__correcao feedbacks-view__correcao--${situacaoDaCorrecao(f).tom}`}>
+                        <span className="feedbacks-view__correcao-titulo">
+                          <LuWrench size={13} /> {situacaoDaCorrecao(f).texto}
+                        </span>
+                        {situacaoDaCorrecao(f).nota && <span>{situacaoDaCorrecao(f).nota}</span>}
+                      </div>
+                    )}
 
                     <div className="feedbacks-view__item-rodape">
                       <div className="feedbacks-view__meta">

@@ -1,0 +1,62 @@
+/**
+ * Aba Bugs do Console. CSS separado do JSX (decisão 018), tokens --gm-* (ADR-007).
+ * Mesmos raios e cartões das abas vizinhas.
+ */
+.rbug { display: flex; flex-direction: column; gap: 16px; }
+.rbug__topo { display: flex; gap: 12px; align-items: flex-start; color: var(--gm-text); }
+.rbug__titulo { margin: 0; font-size: 18px; }
+.rbug__sub { margin: 4px 0 0; font-size: 13px; color: var(--gm-muted); }
+.rbug__aviso { margin: 0; padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.rbug__aviso--ok { color: var(--gm-green); background: color-mix(in srgb, var(--gm-green) 10%, transparent); }
+.rbug__aviso--erro { color: var(--gm-red); background: color-mix(in srgb, var(--gm-red) 10%, transparent); }
+.rbug__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.rbug__item {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--gm-border);
+  border-left: 4px solid var(--gm-border);
+  background: var(--gm-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rbug__item--atencao { border-left-color: var(--gm-warn); }
+.rbug__item--andamento { border-left-color: var(--gm-blue); }
+.rbug__item--ok { border-left-color: var(--gm-green); }
+.rbug__cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rbug__selo { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--gm-muted) 14%, transparent); color: var(--gm-text); }
+.rbug__selo--atencao { background: color-mix(in srgb, var(--gm-warn) 16%, transparent); color: var(--gm-warn); }
+.rbug__selo--andamento { background: color-mix(in srgb, var(--gm-blue) 14%, transparent); color: var(--gm-blue); }
+.rbug__selo--ok { background: color-mix(in srgb, var(--gm-green) 14%, transparent); color: var(--gm-green); }
+.rbug__quando { font-size: 12px; color: var(--gm-muted); }
+.rbug__meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--gm-muted); }
+.rbug__meta span { display: inline-flex; align-items: center; gap: 4px; }
+.rbug__texto { margin: 0; font-size: 15px; line-height: 1.5; color: var(--gm-text); }
+.rbug__bloco { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--gm-muted) 8%, transparent); }
+.rbug__rotulo { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--gm-muted); margin-bottom: 4px; }
+.rbug__plano { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; color: var(--gm-text); }
+.rbug__decisao { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.rbug__obs {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font: inherit;
+  resize: vertical;
+}
+.rbug__botoes { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.rbug__btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rbug__btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.rbug__btn--pri { background: var(--gm-accent); border-color: var(--gm-accent); color: #fff; }

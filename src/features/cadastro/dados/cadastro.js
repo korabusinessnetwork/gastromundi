@@ -177,12 +177,13 @@ export async function situacaoDoCadastro() {
  * Paga o pacote: grava o negócio e o endereço, cria a cobrança e já tenta
  * concluir.
  */
-export async function pagarPacote({ responsavel, estabelecimento, endereco }) {
+export async function pagarPacote({ responsavel, estabelecimento, endereco, documento }) {
   return traduzir(await chamar({
     acao: "pagar",
     responsavel: String(responsavel ?? "").trim(),
     estabelecimento: String(estabelecimento ?? "").trim(),
     endereco: normalizarSlug(endereco),
+    documento: String(documento ?? "").replace(/\D/g, ""),
   }));
 }
 

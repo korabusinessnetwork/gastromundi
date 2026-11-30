@@ -2,9 +2,16 @@
 
 (Preenchido ao longo da execução, em ordem de prioridade.)
 
-## Site novo do kora.codes (venda direta), está pronto na branch, fora da main
-1. **Gateway de pagamento (custo).** Comparativo em `docs/09_BACKLOG/gateway_pagamento.md`. Recomendação: Asaas, sem mensalidade; o cartão sai por cerca de R$ 9,43 numa mensalidade de R$ 299, o Pix por taxa fixa de R$ 0,79 a R$ 1,99, e o dinheiro do cartão cai em 32 dias. Até decidir, a página mostra que a venda online ainda não abriu e oferece Falar com a Kora.
-2. **Preço e plano do pacote.** Ficou provisório: R$ 299 por mês, plano avançado, que inclui o Jarvas e gera custo de IA por cliente. Troca num lugar só: `supabase/functions/_shared/pacoteKora.js`.
-3. **Migration `20261224_cadastro_self_service.sql`** e publicação da função `cadastro-self-service`. Só com a sua autorização.
-4. **Supabase Auth:** o cadastro público (signup) precisa estar ligado.
-5. **`/criar-conta`** ainda mostra os planos antigos. Decidir se vira pacote único.
+## Site novo do kora.codes (decidido em 2026-11-30: Asaas, R$ 89,90, plano completo sem o Jarvas)
+Feito: migrations 20261224 e 20261226 aplicadas em produção; o provedor Asaas está no código.
+
+Falta, nesta ordem:
+1. **Autorizar a publicação da função `cadastro-self-service`** e a gravação do segredo `PAGAMENTO_PROVEDOR=asaas`. A proteção do modo automático barrou as duas por não estarem na autorização das migrations.
+2. **Conta no Asaas** (gratuita): asaas.com, criar conta da Kora, mandar os documentos.
+3. **Chave da API:** no Asaas, Integrações, Chave de API. No Supabase, Edge Functions, Secrets: `ASAAS_API_KEY` com a chave (começa com `$aact_prod_`).
+4. **Aviso de pagamento:** invente um token de 32 letras ou mais. No Supabase, segredo `ASAAS_WEBHOOK_TOKEN` com ele. No Asaas, Integrações, Webhooks, novo webhook de cobranças: URL `https://jgdvylwiuqgjtavffguc.supabase.co/functions/v1/cadastro-self-service/aviso`, token de autenticação igual, eventos de cobrança.
+5. **Ligar a tela:** na Vercel, variável `VITE_PAGAMENTO_PROVEDOR=asaas` e novo deploy. Antes disso, `/comecar` avisa que a contratação pelo site abre em breve.
+6. **Supabase Auth:** cadastro público (signup) ligado.
+7. **`/criar-conta`** ainda mostra os planos antigos. Decidir se vira pacote único.
+
+Teste antes de abrir: use uma chave do sandbox (`$aact_hmlg_`) no lugar da de produção, faça um cadastro inteiro, e troque pela de produção.

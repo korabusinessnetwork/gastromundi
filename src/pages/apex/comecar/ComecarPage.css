@@ -257,3 +257,5 @@
 
 .comecar-voltar:hover { color: var(--kora-roxo); }
 .comecar-voltar:disabled { opacity: 0.5; cursor: default; }
+
+.comecar-aviso + .apex-botao { margin-top: 16px; }

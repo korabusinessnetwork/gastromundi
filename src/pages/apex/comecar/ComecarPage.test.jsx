@@ -67,6 +67,8 @@ describe("ComecarPage", () => {
 
     await user.type(screen.getByLabelText("Nome do estabelecimento"), "Bar do Zé");
     expect(screen.getByLabelText(/^Endereço do seu sistema/)).toHaveValue("bardoze");
+    await user.type(screen.getByLabelText(/^CPF ou CNPJ de quem vai pagar/), "52998224725");
+    expect(screen.getByLabelText(/^CPF ou CNPJ de quem vai pagar/)).toHaveValue("529.982.247-25");
     expect(await screen.findByText(/Endereço livre/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Continuar" }));
 
@@ -75,10 +77,10 @@ describe("ComecarPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Pagamento" })).toBeInTheDocument();
     expect(screen.getByText(/Ambiente de teste/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^Pagar R\$ 299 e criar meu sistema$/ }));
+    await user.click(screen.getByRole("button", { name: /^Pagar R\$ 89,90 e criar meu sistema$/ }));
 
     expect(await screen.findByRole("heading", { name: "Tudo pronto, Maria!" })).toBeInTheDocument();
-    expect(dados.pagarPacote).toHaveBeenCalledWith({ responsavel: "Maria Souza", estabelecimento: "Bar do Zé", endereco: "bardoze" });
+    expect(dados.pagarPacote).toHaveBeenCalledWith({ responsavel: "Maria Souza", estabelecimento: "Bar do Zé", endereco: "bardoze", documento: "52998224725" });
     expect(screen.getByText("maria")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar no meu sistema" })).toBeInTheDocument();
   });
@@ -111,10 +113,18 @@ describe("ComecarPage", () => {
     await carregarPagina();
 
     await user.type(await screen.findByLabelText("Nome do estabelecimento"), "Bar do Zé");
+    await user.type(screen.getByLabelText(/^CPF ou CNPJ de quem vai pagar/), "52998224725");
     const usar = await screen.findByRole("button", { name: "Usar bardoze2" });
     await user.click(usar);
     expect(screen.getByLabelText(/^Endereço do seu sistema/)).toHaveValue("bardoze2");
     expect(await screen.findByText(/Endereço livre/)).toBeInTheDocument();
+  });
+
+  it("com a venda online fechada, avisa logo no começo e não deixa criar conta", async () => {
+    await carregarPagina({ VITE_PAGAMENTO_PROVEDOR: "" });
+    expect(await screen.findByText(/A contratação pelo site abre em breve/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Falar com a Kora" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Seu nome")).not.toBeInTheDocument();
   });
 
   it("com a venda online fechada não há botão de pagar, há falar com a Kora", async () => {
@@ -123,6 +133,7 @@ describe("ComecarPage", () => {
     await carregarPagina({ VITE_PAGAMENTO_PROVEDOR: "" });
 
     await user.type(await screen.findByLabelText("Nome do estabelecimento"), "Bar do Zé");
+    await user.type(screen.getByLabelText(/^CPF ou CNPJ de quem vai pagar/), "52998224725");
     await screen.findByText(/Endereço livre/);
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(await screen.findByRole("button", { name: "Quero este pacote" }));
@@ -139,6 +150,7 @@ describe("ComecarPage", () => {
     await carregarPagina();
 
     await user.type(await screen.findByLabelText("Nome do estabelecimento"), "Bar do Zé");
+    await user.type(screen.getByLabelText(/^CPF ou CNPJ de quem vai pagar/), "52998224725");
     await screen.findByText(/Endereço livre/);
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(await screen.findByRole("button", { name: "Quero este pacote" }));

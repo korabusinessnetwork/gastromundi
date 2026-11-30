@@ -1,3 +1,4 @@
+import { apenasDigitos, validarCpf, validarCnpj, formatarDocumento } from "@/lib/documento";
 import { normalizarSlug, SLUGS_RESERVADOS, MAX_SLUG } from "@/lib/slugEstabelecimento";
 
 /**
@@ -71,7 +72,7 @@ export function validarEndereco(endereco) {
 /**
  * Etapa 2, o estabelecimento.
  *
- * @param {{ estabelecimento?: string, endereco?: string }} dados
+ * @param {{ estabelecimento?: string, endereco?: string, documento?: string }} dados
  * @returns {{ valido: boolean, erros: Record<string, string> }}
  */
 export function validarEstabelecimento(dados) {
@@ -85,7 +86,30 @@ export function validarEstabelecimento(dados) {
     const erroEndereco = validarEndereco(dados?.endereco);
     if (erroEndereco) erros.endereco = erroEndereco;
   }
+  const erroDocumento = validarDocumentoDoPagador(dados?.documento);
+  if (erroDocumento) erros.documento = erroDocumento;
   return { valido: Object.keys(erros).length === 0, erros };
+}
+
+/**
+ * CPF ou CNPJ de quem paga a mensalidade (o gateway exige). O tipo sai da
+ * quantidade de dígitos: 11 é CPF, 14 é CNPJ.
+ *
+ * @param {string} valor
+ * @returns {string|null} o erro, ou null quando está certo
+ */
+export function validarDocumentoDoPagador(valor) {
+  const d = apenasDigitos(valor);
+  if (!d) return "Informe o CPF ou o CNPJ de quem vai pagar.";
+  if (d.length === 11) return validarCpf(d) ? null : "Este CPF não está certo. Confira os números.";
+  if (d.length === 14) return validarCnpj(d) ? null : "Este CNPJ não está certo. Confira os números.";
+  return "O CPF tem 11 números e o CNPJ tem 14.";
+}
+
+/** Máscara do CPF ou CNPJ enquanto a pessoa digita. */
+export function mascararDocumentoDoPagador(valor) {
+  const d = apenasDigitos(valor).slice(0, 14);
+  return d.length > 11 ? formatarDocumento(d, "cnpj") : formatarDocumento(d, "cpf");
 }
 
 // ── Máquina de etapas ──────────────────────────────────────────────

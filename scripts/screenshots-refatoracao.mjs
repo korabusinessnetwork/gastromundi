@@ -71,7 +71,10 @@ function comContaDeCadastro(situacao) {
     await contexto.route(/\/rest\/v1\/rpc\/endereco_disponivel/, responder({ disponivel: true, endereco: "bardoze", sugestao: null }));
   };
 }
-const preencherNegocio = (page) => page.getByPlaceholder("Bar do Zé").fill("Bar do Zé", { timeout: 3000 });
+const preencherNegocio = async (page) => {
+  await page.getByPlaceholder("Bar do Zé").fill("Bar do Zé", { timeout: 3000 });
+  await page.getByPlaceholder("000.000.000-00").fill("52998224725", { timeout: 3000 });
+};
 
 // Cada item: nome do arquivo, perfil logado (null = sem sessão), caminho, e
 // opcionalmente um passo depois de carregar.
@@ -152,6 +155,8 @@ function roteiro(largura) {
     // o estabelecimento de demonstração não tem delivery configurado.)
     { nome: "console-planos", perfil: "plataforma", caminho: "/console",
       passo: (page) => page.getByRole("button", { name: /Planos/ }).first().click({ timeout: 3000 }) },
+    { nome: "console-bugs", perfil: "plataforma", caminho: "/console",
+      passo: (page) => page.getByRole("button", { name: /Bugs/ }).first().click({ timeout: 3000 }) },
   ];
   for (const aba of ["Pedido", "Comandas", "Painel", "Mais"]) {
     telas.push({ nome: `palm-${paraArquivo(aba)}`, perfil: "dono", caminho: "/palm", passo: abaDoPalm(aba) });
