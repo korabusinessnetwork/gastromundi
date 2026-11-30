@@ -17,6 +17,7 @@ import AdminPage from "@/pages/desktop/AdminPage";
 import ClientesPage from "@/pages/desktop/ClientesPage";
 import HistoricoNfcePage from "@/pages/desktop/HistoricoNfcePage";
 import PainelFiscalPage from "@/pages/desktop/PainelFiscalPage";
+import DashboardPage from "@/pages/desktop/DashboardPage";
 import MODULOS from "@/constants/modulos";
 
 /**
@@ -61,6 +62,7 @@ export const rotasEstabelecimento = [
     ),
     children: [
       { index: true, element: <InicioApp /> },
+      telaDoApp("dashboard", DashboardPage, "relatorio", MODULOS.RELATORIOS, "Dashboard"),
       telaDoApp("pdv", PDVPage, "pdv"),
       telaDoApp("produtos", ProdutosPage, "produtos", MODULOS.CARDAPIO, "Cadastro de Produtos"),
       telaDoApp("delivery", DeliveryPage, "produtos", MODULOS.DELIVERY, "Delivery"),

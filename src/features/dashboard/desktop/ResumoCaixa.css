@@ -1,0 +1,6 @@
+.resumo-caixa { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.resumo-caixa__bloco { background: var(--gm-surface); border-radius: 9px; padding: 9px 10px; min-width: 0; }
+.resumo-caixa__bloco b { display: block; font-size: var(--fs-lg); line-height: var(--lh-lg); font-variant-numeric: tabular-nums; color: var(--gm-text); }
+.resumo-caixa__bloco span { color: var(--gm-muted); font-size: var(--fs-xs); }
+.resumo-caixa__aberto { color: var(--gm-green) !important; }
+.resumo-caixa__fechado { color: var(--gm-muted) !important; }

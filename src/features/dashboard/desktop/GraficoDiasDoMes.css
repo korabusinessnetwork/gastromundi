@@ -1,0 +1,6 @@
+.dash-dias { width: 100%; height: auto; display: block; }
+.dash-dias__grade { stroke: var(--gm-border); stroke-width: 1; }
+.dash-dias__alvo { fill: transparent; }
+.dash-dias__barra { fill: color-mix(in srgb, var(--gm-accent) 70%, var(--gm-card)); pointer-events: none; }
+.dash-dias__barra--hoje { fill: var(--gm-accent); }
+.dash-dias__eixo { fill: var(--gm-muted); font-size: 10px; }

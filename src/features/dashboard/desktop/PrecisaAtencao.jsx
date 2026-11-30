@@ -1,0 +1,52 @@
+import { LuPackageX, LuCircleX, LuShieldAlert, LuCircleCheck, LuPercent, LuChevronRight } from "react-icons/lu";
+import { formatarReais } from "@/lib/dinheiro";
+import "./PrecisaAtencao.css";
+
+// O que o dono deveria olhar hoje. Cada aviso vem com ícone e texto, nunca só
+// com cor. Sem nada para olhar, diz isso.
+export default function PrecisaAtencao({ estoqueBaixo, cancelamentos, diasCertificado, cmv, onAbrirCmv }) {
+  const avisos = [];
+  if (cmv?.acima?.length > 0) {
+    const n = cmv.acima.length;
+    avisos.push({ id: "cmv", tom: "alerta", Icone: LuPercent, titulo: `${n} ${n === 1 ? "produto" : "produtos"} com CMV acima de ${String(cmv.limite).replace(".", ",")}%`, texto: "Toque para ver a lista com custo, CMV e markup.", onClick: onAbrirCmv });
+  }
+  if (estoqueBaixo.length > 0) {
+    const nomes = estoqueBaixo.slice(0, 3).join(", ") + (estoqueBaixo.length > 3 ? ` e mais ${estoqueBaixo.length - 3}` : "");
+    avisos.push({ id: "estoque", tom: "alerta", Icone: LuPackageX, titulo: `${estoqueBaixo.length} ${estoqueBaixo.length === 1 ? "produto" : "produtos"} com estoque baixo`, texto: nomes });
+  }
+  if (cancelamentos.itens > 0 || cancelamentos.vendasCanceladas > 0) {
+    const partes = [];
+    if (cancelamentos.itens > 0) partes.push(`${cancelamentos.itens} ${cancelamentos.itens === 1 ? "item cancelado" : "itens cancelados"}, ${formatarReais(cancelamentos.valor)}`);
+    if (cancelamentos.vendasCanceladas > 0) partes.push(`${cancelamentos.vendasCanceladas} ${cancelamentos.vendasCanceladas === 1 ? "venda cancelada" : "vendas canceladas"}, ${formatarReais(cancelamentos.valorVendasCanceladas)}`);
+    const quem = cancelamentos.pessoas.slice(0, 3).map((p) => `${p.qtd} por ${p.nome}`).join(", ");
+    avisos.push({ id: "cancel", tom: "grave", Icone: LuCircleX, titulo: `Hoje: ${partes.join(" e ")}`, texto: quem || "Veja os detalhes em Relatório, Cancelamentos." });
+  }
+  if (diasCertificado != null && diasCertificado <= 30) {
+    avisos.push(diasCertificado < 0
+      ? { id: "cert", tom: "grave", Icone: LuShieldAlert, titulo: "Certificado digital vencido", texto: "A emissão de nota está parada. Envie o certificado novo na Configuração fiscal." }
+      : { id: "cert", tom: "alerta", Icone: LuShieldAlert, titulo: `Certificado digital vence em ${diasCertificado} ${diasCertificado === 1 ? "dia" : "dias"}`, texto: "Renove com a certificadora para não parar a emissão de nota." });
+  }
+  if (avisos.length === 0) {
+    return <p className="precisa-atencao__ok"><LuCircleCheck size={16} aria-hidden="true" /> Nada pedindo atenção agora.</p>;
+  }
+  return (
+    <ul className="precisa-atencao">
+      {avisos.map(({ id, tom, Icone, titulo, texto, onClick }) => (
+        <li key={id} className={`precisa-atencao__item precisa-atencao__item--${tom}`}>
+          {onClick ? (
+            <button type="button" className="precisa-atencao__botao" onClick={onClick}>
+              <Icone size={16} aria-hidden="true" className="precisa-atencao__icone" />
+              <div><b>{titulo}</b><span>{texto}</span></div>
+              <LuChevronRight size={16} aria-hidden="true" className="precisa-atencao__seta" />
+            </button>
+          ) : (
+            <>
+              <Icone size={16} aria-hidden="true" className="precisa-atencao__icone" />
+              <div><b>{titulo}</b><span>{texto}</span></div>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

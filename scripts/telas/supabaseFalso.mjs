@@ -117,6 +117,10 @@ export const tabelas = {
     // Fase 5: uma ficha técnica para a tela de Fichas Técnicas e o editor dela
     // (um ingrediente ligado a produto e um digitado à mão).
     { key: "fichas_tecnicas", value: [{
+      id: "ficha-suco", produtoId: 2, nome: "", categoria: "Bebidas", rendimento: "1",
+      preparo: "Espremer as laranjas na hora.",
+      ingredientes: [{ produtoId: null, nome: "Laranja", emoji: "", qtd: "4", unidade: "un", custoUnit: "1.10" }],
+    }, {
       id: "ficha-misto", produtoId: 5, nome: "", categoria: "Lanches", rendimento: "1",
       preparo: "Montar o pão com presunto e queijo e tostar na chapa.",
       ingredientes: [
@@ -307,6 +311,13 @@ const RELATORIO_ATUAL = {
     { metodo: "pix", total: 210 }, { metodo: "credito", total: 145.5 },
     { metodo: "dinheiro", total: 80 }, { metodo: "debito", total: 50 },
   ],
+  por_hora: [
+    { hora: 7, total: 18, quantidade: 2 }, { hora: 8, total: 42, quantidade: 3 }, { hora: 9, total: 55, quantidade: 3 },
+    { hora: 10, total: 31, quantidade: 2 }, { hora: 11, total: 48, quantidade: 2 }, { hora: 12, total: 96, quantidade: 4 },
+    { hora: 13, total: 88.5, quantidade: 3 }, { hora: 14, total: 40, quantidade: 2 }, { hora: 15, total: 27, quantidade: 1 },
+    { hora: 18, total: 40, quantidade: 2 },
+  ],
+  por_origem: [{ origem: "pdv", quantidade: 21, total: 430 }, { origem: "delivery", quantidade: 3, total: 55.5 }],
   top_produtos: [
     { produto_id: 5, nome: "Misto quente", unidades: 14, receita: 196 },
     { produto_id: 2, nome: "Suco de laranja", unidades: 12, receita: 114 },

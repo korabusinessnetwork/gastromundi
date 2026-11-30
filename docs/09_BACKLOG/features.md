@@ -86,3 +86,42 @@ Features são novas capacidades do produto. Toda feature deve ter suas regras de
 ## Features em Avaliação
 
 > _Features ainda sendo avaliadas quanto a valor, viabilidade e prioridade._
+
+## Fila do dono (pedidos de 2026-11-30)
+
+1. **Dashboard do proprietário.** Uma tela só com o que acontece no estabelecimento:
+   - faturamento de hoje e do mês, com meta;
+   - ticket médio, comandas abertas e pedidos do dia;
+   - vendas por hora, faturamento de cada dia do mês e formas de pagamento;
+   - mais vendidos, comandas abertas há mais tempo;
+   - alertas: estoque baixo, cancelamentos, certificado vencendo;
+   - situação do caixa.
+
+   Esboço aprovado pelo dono em 2026-11-30; construir sobre os dados que o
+   Relatório já usa.
+2. **Novo kora.codes com venda direta.** O foco deixa de ser o pacote de vários
+   itens e passa a ser o sistema web completo (PDV e retaguarda) em um pacote só.
+   O cliente faz tudo sozinho:
+   - entra no site, cria a conta e escolhe o pacote;
+   - paga;
+   - o estabelecimento é criado sozinho (provisionamento automático).
+
+   **Depende de decisão de custo:** o gateway de pagamento cobra por transação.
+   Apresentar opções, custo e recomendação ao dono antes de construir.
+3. **App Android do garçom que acha o Kora Printer sozinho (no lugar do IP fixo).**
+   O celular do garçom não pode depender de um IP que muda: hoje o QR do `/palm`
+   leva o IP do computador. Decisão do dono: um APK do garçom.
+   - O Kora Printer anuncia na rede local onde está.
+   - O app escuta e conecta, qualquer que seja o IP.
+   - O app é o Palm empacotado (Capacitor) com a descoberta nativa por dentro.
+   - O APK sai do GitHub Actions, de graça, e é distribuído por link.
+   - Play Store custa US$ 25 uma vez: decisão do dono, depois.
+4. **Impressora e layout configurados no Kora Printer.** A configuração sai do
+   navegador e vai para o programa de impressão, incluindo:
+   - impressora de cada área;
+   - largura do papel;
+   - layout da comanda e do cupom.
+
+   Decisão do dono: **tudo no Kora Printer, inclusive quais produtos vão para
+   cada área**. O sistema passa a mandar o pedido em si (comanda, itens), e o
+   Kora Printer decide a área, a impressora e o papel.

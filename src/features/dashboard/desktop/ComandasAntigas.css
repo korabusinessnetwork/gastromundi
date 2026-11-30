@@ -1,0 +1,9 @@
+.comandas-antigas { list-style: none; margin: 0; padding: 0; }
+.comandas-antigas__item { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--gm-border); }
+.comandas-antigas__item:first-child { border-top: none; }
+.comandas-antigas__nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comandas-antigas__valor { color: var(--gm-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.comandas-antigas__tempo { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 64px; text-align: right; }
+.comandas-antigas__tempo--alerta { color: var(--gm-warn); }
+.comandas-antigas__tempo--atraso { color: var(--gm-orange, var(--gm-warn)); }
+.comandas-antigas__vazio { margin: 0; color: var(--gm-muted); font-size: var(--fs-sm); }

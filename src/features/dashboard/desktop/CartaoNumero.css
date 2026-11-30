@@ -1,0 +1,13 @@
+.cartao-numero {
+  background: var(--gm-card);
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.cartao-numero__rotulo { color: var(--gm-muted); font-size: var(--fs-sm); line-height: var(--lh-sm); font-weight: 600; }
+.cartao-numero__valor { font-size: var(--fs-2xl); line-height: var(--lh-2xl); font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; color: var(--gm-text); overflow-wrap: anywhere; }
+.cartao-numero__apoio { font-size: var(--fs-xs); line-height: var(--lh-xs); color: var(--gm-muted); margin-top: 4px; }
+.cartao-numero__var { font-weight: 700; }
+.cartao-numero__var--mais { color: var(--gm-green); }
+.cartao-numero__var--menos { color: var(--gm-red); }

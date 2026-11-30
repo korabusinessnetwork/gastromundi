@@ -1,0 +1,12 @@
+.dash-horas { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.dash-horas svg { width: 100%; height: auto; display: block; }
+.dash-horas__grade { stroke: var(--gm-border); stroke-width: 1; }
+.dash-horas__alvo { fill: transparent; }
+.dash-horas__alvo:hover + .dash-horas__barra { opacity: 0.8; }
+.dash-horas__barra { fill: color-mix(in srgb, var(--gm-accent) 70%, var(--gm-card)); }
+.dash-horas__barra--agora { fill: var(--gm-accent); }
+.dash-horas__media { fill: none; stroke: color-mix(in srgb, var(--gm-accent) 45%, var(--gm-text)); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
+.dash-horas__eixo { fill: var(--gm-muted); font-size: 10px; }
+.dash-horas__legenda { display: flex; flex-wrap: wrap; gap: 16px; color: var(--gm-muted); font-size: var(--fs-xs); }
+.dash-horas__chave { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--gm-accent); margin-right: 6px; vertical-align: -1px; }
+.dash-horas__chave--media { background: none; width: 14px; height: 0; border-radius: 0; border-top: 2px dashed color-mix(in srgb, var(--gm-accent) 45%, var(--gm-text)); vertical-align: 3px; }

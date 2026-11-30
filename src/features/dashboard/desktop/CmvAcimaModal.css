@@ -1,0 +1,19 @@
+.cmv-modal__fundo { font-family: var(--gm-font-texto, Inter, system-ui, sans-serif); font-size: var(--fs-base); position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.55); }
+.cmv-modal { width: min(720px, 100%); max-height: min(640px, 90vh); display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 14px; background: var(--gm-card); border: 1px solid var(--gm-border); color: var(--gm-text); }
+.cmv-modal__topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cmv-modal__titulo { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-lg); }
+.cmv-modal__ajuda { margin: 4px 0 0; color: var(--gm-muted); font-size: var(--fs-sm); }
+.cmv-modal__fechar { flex-shrink: 0; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--gm-border); background: var(--gm-surface); color: var(--gm-text); cursor: pointer; }
+.cmv-modal__tabela-moldura { overflow: auto; min-height: 0; border: 1px solid var(--gm-border); border-radius: 10px; }
+.cmv-modal__tabela { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.cmv-modal__tabela th { position: sticky; top: 0; background: var(--gm-surface); text-align: right; font-size: var(--fs-xs); color: var(--gm-muted); font-weight: 700; padding: 9px 12px; white-space: nowrap; }
+.cmv-modal__tabela td { text-align: right; padding: 9px 12px; border-top: 1px solid var(--gm-border); white-space: nowrap; }
+.cmv-modal__tabela th:first-child, .cmv-modal__nome { text-align: left !important; white-space: normal !important; }
+.cmv-modal__cmv { color: var(--gm-red); font-weight: 700; }
+.cmv-modal__vazio { margin: 0; color: var(--gm-muted); }
+.cmv-modal__rodape { display: flex; flex-direction: column; gap: 10px; font-size: var(--fs-sm); color: var(--gm-muted); }
+.cmv-modal__limite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--gm-text); }
+.cmv-modal__campo { font: inherit; width: 90px; min-height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--gm-input-border); background: var(--gm-input-bg); color: var(--gm-text); }
+.cmv-modal__btn { font-family: inherit; align-self: flex-start; min-height: 38px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--gm-border); background: var(--gm-surface); color: var(--gm-text); font-weight: 600; cursor: pointer; }
+.cmv-modal__btn--pri { background: var(--gm-accent); border-color: var(--gm-accent); color: #fff; }
+.cmv-modal__erro { color: var(--gm-red); }

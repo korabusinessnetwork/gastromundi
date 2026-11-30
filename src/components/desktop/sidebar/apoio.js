@@ -1,5 +1,5 @@
 import {
-  LuReceipt, LuPackage, LuChartBar, LuArchive, LuSettings, LuBriefcase, LuWallet, LuChefHat, LuUsers, LuFileText, LuFileCheck, LuBike
+  LuReceipt, LuPackage, LuChartBar, LuLayoutDashboard, LuArchive, LuSettings, LuBriefcase, LuWallet, LuChefHat, LuUsers, LuFileText, LuFileCheck, LuBike
 } from "react-icons/lu";
 
 // Cargos e ícones da navegação, usados pela barra lateral e pelo gancho dela.
@@ -9,6 +9,7 @@ import {
 export const CARGOS_MOVIMENTO_CAIXA = ["admin", "gerente", "caixa"];
 
 export const NAV_ICONS = {
+  "/app/dashboard":     LuLayoutDashboard,
   "/app/pdv":           LuReceipt,
   "/app/produtos":      LuPackage,
   "/app/delivery":      LuBike,

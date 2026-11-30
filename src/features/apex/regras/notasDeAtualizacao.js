@@ -23,6 +23,9 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-11-30",
     titulo: "Radar de oportunidades mais certeiro",
     itens: [
+      { tipo: "novo", texto: "Dashboard: o estabelecimento inteiro numa tela só, primeiro item do menu. Faturamento do dia e do mês com meta, ticket médio, comandas abertas, vendas por hora comparadas com a média do mesmo dia da semana, faturamento de cada dia do mês, formas de pagamento, mais vendidos, comandas abertas há mais tempo e a situação do caixa. Atualiza sozinho a cada venda." },
+      { tipo: "novo", texto: "No Dashboard, o quadro Precisa da sua atenção avisa estoque baixo, cancelamentos do dia, certificado digital perto de vencer e produtos com CMV acima do esperado. O aviso de CMV abre a lista com preço, custo, CMV e markup de cada produto, e o dono escolhe o CMV máximo ali mesmo." },
+      { tipo: "corrigido", texto: "O relatório de Desempenho deixou de somar as vendas canceladas no faturamento, no número de vendas, nas formas de pagamento e nos mais vendidos." },
       { tipo: "novo", texto: "Kora Printer, o novo programa do computador do caixa. Imprime as comandas e os cupons e recebe os pedidos do celular quando a internet cai, igual à Ponte, mas fica perto do relógio do Windows, com uma janela que mostra se está tudo certo, as últimas impressões com botão de reimprimir e o teste de impressão. Nunca abre a janela preta." },
       { tipo: "novo", texto: "Ao ser instalado, o Kora Printer toma o lugar da KORA Ponte sozinho, sem precisar ligar o estabelecimento de novo, e tira a tela preta que aparecia ao ligar o computador." },
       { tipo: "melhoria", texto: "Quando a impressora para de responder, o ícone do Kora Printer fica vermelho, o Windows avisa e a janela diz o que conferir, com o botão Tentar de novo." },

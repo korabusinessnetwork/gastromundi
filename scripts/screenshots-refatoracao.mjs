@@ -567,6 +567,11 @@ function roteiro(largura) {
       await page.getByPlaceholder("Ex: Bebidas, Lanches...").fill("Drinks", { timeout: 3000 });
       await page.getByRole("radio", { name: "Bebida" }).click({ timeout: 3000 });
     } });
+  telas.push({ nome: "app-dashboard", perfil: "dono", caminho: "/app/dashboard" });
+  telas.push({ nome: "app-dashboard-cmv", perfil: "dono", caminho: "/app/dashboard",
+    passo: (page) => page.getByRole("button", { name: /com CMV acima de/ }).click({ timeout: 5000 }) });
+  telas.push({ nome: "app-dashboard-mes", perfil: "dono", caminho: "/app/dashboard",
+    passo: (page) => page.getByRole("button", { name: "Este mês" }).click({ timeout: 3000 }) });
   telas.push({ nome: "app-produtos-categoria-editar", perfil: "dono", caminho: "/app/produtos",
     passo: async (page) => {
       await abrirCategorias(page);

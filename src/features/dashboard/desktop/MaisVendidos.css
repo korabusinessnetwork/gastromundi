@@ -1,0 +1,8 @@
+.mais-vendidos { list-style: none; margin: 0; padding: 0; }
+.mais-vendidos__item { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--gm-border); }
+.mais-vendidos__item:first-child { border-top: none; }
+.mais-vendidos__pos { width: 22px; height: 22px; border-radius: 6px; background: var(--gm-surface); display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 700; color: var(--gm-muted); flex-shrink: 0; }
+.mais-vendidos__nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mais-vendidos__qtd { color: var(--gm-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mais-vendidos__valor { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 84px; text-align: right; }
+.mais-vendidos__vazio { margin: 0; color: var(--gm-muted); font-size: var(--fs-sm); }

@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+
+let estado;
+vi.mock("@/features/dashboard/hooks/useDashboard", () => ({ useDashboard: () => estado }));
+
+import DashboardView from "./DashboardView";
+
+const aoVivo = {
+  abertas: { quantidade: 2, total: 84.5 },
+  antigas: [{ id: 1, rotulo: "Comanda 13, Mesa 13", total: 80, tempo: { label: "2h10min", tom: "atraso" } }],
+  cancelamentos: { itens: 0, valor: 0, vendasCanceladas: 0, valorVendasCanceladas: 0, pessoas: [] },
+  estoqueBaixo: [],
+  caixa: { aberto: true, abertoEm: null, dinheiro: 120 },
+};
+
+function base(extra = {}) {
+  return {
+    periodo: "hoje", setPeriodo: vi.fn(), erro: "", atualizadoEm: new Date(), meta: null, definirMeta: vi.fn(async () => ({ ok: true })),
+    certificado: null, rotulosMetodo: {}, aoVivo, podeDefinirMeta: true,
+    cmv: { acima: [], semFicha: 0, limite: 35 }, definirCmvMaximo: vi.fn(async () => ({ ok: true })),
+    vendas: {
+      tipo: "hoje", rotuloComparacao: "que a última segunda", mediaHoras: null,
+      atual: { faturamento: 1120, numero_vendas: 20, por_hora: [{ hora: 12, total: 1120 }], por_origem: [{ origem: "pdv", quantidade: 18 }, { origem: "delivery", quantidade: 2 }], por_metodo: [{ metodo: "pix", total: 1120 }], top_produtos: [{ produto_id: 1, nome: "Latte gelado", unidades: 10, receita: 170 }] },
+      comparacao: { faturamento: 1000, numero_vendas: 20 },
+      mes: { faturamento: 8000, por_dia: [] },
+    },
+    ...extra,
+  };
+}
+
+beforeEach(() => { estado = base(); });
+
+describe("DashboardView", () => {
+  it("mostra faturamento, comparação em palavras, vendas por origem e comandas abertas", () => {
+    render(<DashboardView />);
+    expect(screen.getAllByText("R$ 1.120,00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("12% a mais").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("que a última segunda").length).toBeGreaterThan(0);
+    expect(screen.getByText("18 no salão, 2 no delivery")).toBeTruthy();
+    expect(screen.getByText("Comanda 13, Mesa 13")).toBeTruthy();
+    expect(screen.getByText("Latte gelado")).toBeTruthy();
+    expect(screen.getByText("Nada pedindo atenção agora.")).toBeTruthy();
+  });
+
+  it("trocar o período chama o hook", () => {
+    render(<DashboardView />);
+    fireEvent.click(screen.getByRole("button", { name: "Este mês" }));
+    expect(estado.setPeriodo).toHaveBeenCalledWith("mes");
+  });
+
+  it("dono sem meta define a meta ali mesmo", async () => {
+    render(<DashboardView />);
+    fireEvent.click(screen.getByRole("button", { name: "Definir meta do mês" }));
+    fireEvent.change(screen.getByLabelText("Meta de faturamento do mês"), { target: { value: "140000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await Promise.resolve();
+    expect(estado.definirMeta).toHaveBeenCalledWith(140000);
+  });
+
+  it("quem não é dono não vê o botão de meta", () => {
+    estado = base({ podeDefinirMeta: false });
+    render(<DashboardView />);
+    expect(screen.queryByRole("button", { name: "Definir meta do mês" })).toBeNull();
+  });
+
+  it("enquanto carrega, não mostra número inventado", () => {
+    estado = base({ vendas: null, atualizadoEm: null });
+    render(<DashboardView />);
+    expect(screen.getByText("Carregando os números...")).toBeTruthy();
+    expect(screen.queryByText("R$ 1.120,00")).toBeNull();
+  });
+
+  it("estoque baixo e certificado vencendo aparecem em Precisa da sua atenção", () => {
+    estado = base({ aoVivo: { ...aoVivo, estoqueBaixo: ["Leite", "Abacate"] }, certificado: { valido_ate: new Date(Date.now() + 10 * 86400000 + 3600000).toISOString() } });
+    render(<DashboardView />);
+    expect(screen.getByText("2 produtos com estoque baixo")).toBeTruthy();
+    expect(screen.getByText("Certificado digital vence em 10 dias")).toBeTruthy();
+  });
+
+  it("CMV acima do esperado é um aviso só, e a lista abre numa janela", () => {
+    estado = base({ cmv: { acima: [{ id: 1, nome: "Latte gelado", preco: 12, custo: 6, cmv: 50, markup: 2 }], semFicha: 3, limite: 35 } });
+    render(<DashboardView />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /1 produto com CMV acima de 35%/ }));
+    const janela = screen.getByRole("dialog");
+    expect(janela.textContent).toContain("Latte gelado");
+    expect(janela.textContent).toContain("50%");
+    expect(janela.textContent).toContain("2,00x");
+    expect(janela.textContent).toContain("3 produtos à venda estão sem ficha técnica");
+    fireEvent.click(screen.getByRole("button", { name: "Mudar o CMV máximo" }));
+    fireEvent.change(screen.getByLabelText("CMV máximo (%)"), { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(estado.definirCmvMaximo).toHaveBeenCalledWith(40);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

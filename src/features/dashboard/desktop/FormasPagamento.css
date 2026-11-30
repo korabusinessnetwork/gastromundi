@@ -1,0 +1,8 @@
+.formas-pagamento { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.formas-pagamento__item { display: grid; grid-template-columns: minmax(64px, 110px) 1fr auto; align-items: center; gap: 10px; padding: 5px 0; }
+.formas-pagamento__nome { font-weight: 600; color: var(--gm-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.formas-pagamento__trilho { height: 8px; background: var(--gm-surface); border-radius: 4px; overflow: hidden; }
+.formas-pagamento__trilho i { display: block; height: 100%; width: var(--fatia); background: var(--gm-accent); border-radius: 4px; }
+.formas-pagamento__valor { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.formas-pagamento__valor small { color: var(--gm-muted); }
+.formas-pagamento__vazio { margin: 0; color: var(--gm-muted); font-size: var(--fs-sm); }
