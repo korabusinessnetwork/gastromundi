@@ -8,6 +8,7 @@ import "@/styles/tema.css";
 import { registerSW } from "virtual:pwa-register";
 import { initObservabilidade } from "@/lib/observabilidade";
 import { instalarRecuperacaoDeploy } from "@/lib/recuperacaoDeploy";
+import { instalarChecagemDeVersao } from "@/lib/checagemDeVersao";
 import { pautasAtivo, ehPautasHost } from "@/features/pautas/regras/pautasHost";
 import TelaDeErro from "@/app/TelaDeErro";
 
@@ -21,7 +22,7 @@ const noHostDasPautas = pautasAtivo() && ehPautasHost();
 // offline. `immediate` atualiza a versão em segundo plano sem prompt.
 // Fora do host das pautas: o manifest instalável é o do PDV, e cachear o
 // app inteiro em um subdomínio que só mostra uma lista não serve a ninguém.
-if (!noHostDasPautas) registerSW({ immediate: true });
+if (!noHostDasPautas) registerSW({ immediate: true, onRegisteredSW: (_url, registro) => instalarChecagemDeVersao(registro) });
 
 // Deploy novo com a aba já aberta: os pedaços antigos do app somem do servidor
 // e a tela quebraria em branco. Antes de qualquer render, deixamos armada a

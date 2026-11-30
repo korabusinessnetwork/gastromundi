@@ -25,6 +25,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "novo", texto: "Ao criar uma categoria de produtos, você escolhe o tipo dela: Comida, Bebida, Café, Sobremesa ou Outro. É isso que faz o Radar de oportunidades sugerir a bebida ou a sobremesa certa ao garçom." },
       { tipo: "novo", texto: "Na janela Categorias, cada categoria mostra o tipo ao lado, e dá para trocar ali mesmo. No cadastro do produto, se a categoria ainda não tem tipo, a pergunta aparece logo abaixo dela." },
+      { tipo: "melhoria", texto: "Atualizações do sistema chegam sem precisar fechar o app. Quem deixa a aba aberta o dia todo, como no celular do garçom, recebe a versão nova quando volta para o app." },
       { tipo: "corrigido", texto: "O Radar de oportunidades passou a olhar a categoria atual de cada produto. Antes, um item lançado quando o produto estava sem categoria continuava sem tipo na comanda, mesmo depois de o cadastro ser corrigido." },
       { tipo: "melhoria", texto: "O Radar só sugere o que o cardápio tem à venda. Sem nenhuma sobremesa cadastrada, ele não fica mais dizendo que a mesa não pediu sobremesa." },
       { tipo: "corrigido", texto: "Renomear ou excluir uma categoria de produtos agora leva junto o grupo dela no Radar de oportunidades (comida, bebida, café, sobremesa). Antes o grupo ficava para trás, e o Radar podia dizer que uma comanda com suco não tinha bebida." },
