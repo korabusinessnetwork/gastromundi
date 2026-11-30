@@ -18,7 +18,7 @@ import { ehGerencia } from "@/constants/roles";
 // produto e as categorias personalizadas.
 export function useProdutos() {
   const { currentUser, loading } = useSessao();
-  const { products, addProduct, updateProduct, removeProduct } = useCatalogo();
+  const { products, addProduct, updateProduct, removeProduct, categoriaGrupos, setCategoriaGrupo } = useCatalogo();
   const { width } = useResponsive();
   const sz = getSizes(width);
 
@@ -96,6 +96,9 @@ export function useProdutos() {
     setCatNova("");
   };
 
+  const grupoDaCategoria = (nome) =>
+    (Array.isArray(categoriaGrupos) ? categoriaGrupos : []).find(r => r.category === nome)?.grupo_id ?? null;
+
   const renomearCategoria = async () => {
     if (!catEditando || catOpLoading || !catExtraCarregado) return;
     const novoNome   = catEditando.input.trim();
@@ -112,6 +115,14 @@ export function useProdutos() {
     const resultados = await Promise.all(products.filter(p => p.category === nomeAntigo).map(p => updateProduct(p.id, { category: novoNome })));
     const falhas = resultados.filter(r => r?.error).length;
     if (falhas > 0) setCatErro(`A categoria virou "${novoNome}", mas ${falhas} produto${falhas === 1 ? "" : "s"} continuou em "${nomeAntigo}". Abra o produto e corrija a categoria.`);
+    // A ligação com o grupo do Radar (comida, bebida...) acompanha o nome novo.
+    // Sem isso o Radar deixava de reconhecer os produtos da categoria.
+    const grupoId = grupoDaCategoria(nomeAntigo);
+    if (grupoId != null) {
+      const novo = await setCategoriaGrupo(novoNome, grupoId);
+      const velho = novo?.error ? null : await setCategoriaGrupo(nomeAntigo, null);
+      if (novo?.error || velho?.error) setCatErro(`A categoria virou "${novoNome}", mas o grupo dela no Radar não foi atualizado. Confira em Configurações, Radar de oportunidades.`);
+    }
     if (catFiltro === nomeAntigo) setCatFiltro(novoNome);
     setCatEditando(null);
     setCatOpLoading(false);
@@ -136,6 +147,8 @@ export function useProdutos() {
     const resultados = await Promise.all(afetados.map(p => updateProduct(p.id, { category: CAT_SEM_CATEGORIA })));
     const falhas = resultados.filter(r => r?.error).length;
     if (falhas > 0) setCatErro(`${falhas} produto${falhas === 1 ? " continuou" : "s continuaram"} em "${nome}", então a categoria segue na lista. Tente de novo.`);
+    // Categoria que saiu não fica ligada a grupo do Radar apontando para o vazio.
+    else if (grupoDaCategoria(nome) != null) await setCategoriaGrupo(nome, null);
     if (catFiltro === nome) setCatFiltro(afetados.length > 0 ? CAT_SEM_CATEGORIA : "Todos");
     setCatOpLoading(false);
   };

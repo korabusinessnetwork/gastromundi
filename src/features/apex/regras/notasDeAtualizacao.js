@@ -20,6 +20,13 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-11-30",
+    titulo: "Radar de oportunidades mais certeiro",
+    itens: [
+      { tipo: "corrigido", texto: "Renomear ou excluir uma categoria de produtos agora leva junto o grupo dela no Radar de oportunidades (comida, bebida, café, sobremesa). Antes o grupo ficava para trás, e o Radar podia dizer que uma comanda com suco não tinha bebida." },
+    ],
+  },
+  {
     data: "2026-11-29",
     titulo: "Conferência das telas em vários tamanhos",
     itens: [
