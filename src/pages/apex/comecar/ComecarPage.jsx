@@ -1,0 +1,104 @@
+import { useEffect } from "react";
+import { Link } from "react-router-dom";
+import ApexPortaShell from "../ApexPortaShell";
+import IndicadorEtapas from "./IndicadorEtapas";
+import EtapaConta from "./EtapaConta";
+import EtapaEstabelecimento from "./EtapaEstabelecimento";
+import EtapaPacote from "./EtapaPacote";
+import EtapaPagamento from "./EtapaPagamento";
+import EtapaPronto from "./EtapaPronto";
+import { useCadastro } from "@/features/cadastro/hooks/useCadastro";
+import "./ComecarPage.css";
+
+const VENDA_ONLINE = !!(import.meta.env.VITE_PAGAMENTO_PROVEDOR || "").trim();
+
+const TITULOS = {
+  conta: { titulo: "Crie sua conta", subtitulo: "Leva dois minutos. Depois você escolhe o endereço do seu sistema e já começa a vender." },
+  estabelecimento: { titulo: "Seu negócio", subtitulo: "Como ele se chama e por qual endereço sua equipe vai entrar." },
+  pacote: { titulo: "Seu pacote", subtitulo: "O sistema inteiro, do caixa à nota fiscal, num preço só." },
+  pagamento: { titulo: "Pagamento", subtitulo: "Confira o resumo. Com o pagamento aprovado, seu sistema é criado na hora." },
+};
+
+/**
+ * `kora.codes/comecar`, o cadastro sozinho: conta, negócio, pacote,
+ * pagamento e pronto, uma etapa por vez no mesmo cartão das outras portas
+ * do site.
+ *
+ * Por que é intuitivo (Princípio nº 1): uma pergunta por tela e o caminho
+ * sempre à vista no indicador de passos; cada etapa tem um botão principal só,
+ * com o que vai acontecer escrito nele ("Pagar R$ 299 e criar meu sistema");
+ * o endereço confere sozinho se está livre e oferece o próximo livre; quem
+ * fecha a aba volta no passo em que parou; e o "Pronto" entrega o endereço, o
+ * usuário e a origem da senha, sem nada para adivinhar.
+ */
+export default function ComecarPage() {
+  const c = useCadastro({ vendaOnline: VENDA_ONLINE });
+
+  useEffect(() => {
+    document.title = "Começar · Kora";
+  }, []);
+
+  if (c.carregando) {
+    return (
+      <ApexPortaShell titulo="Começar agora">
+        <p className="apex-porta__ajuda" role="status">Carregando…</p>
+      </ApexPortaShell>
+    );
+  }
+
+  if (c.etapa === "pronto" && c.pronto) {
+    const primeiroNome = (c.responsavel || "").trim().split(" ")[0];
+    return (
+      <ApexPortaShell titulo={primeiroNome ? `Tudo pronto, ${primeiroNome}!` : "Tudo pronto!"}>
+        <IndicadorEtapas etapa="pronto" />
+        <EtapaPronto pronto={c.pronto} estabelecimento={c.negocio.estabelecimento} />
+      </ApexPortaShell>
+    );
+  }
+
+  const { titulo, subtitulo } = TITULOS[c.etapa] ?? TITULOS.conta;
+
+  return (
+    <ApexPortaShell
+      titulo={titulo}
+      subtitulo={subtitulo}
+      rodape={c.etapa === "conta" ? (
+        <p className="apex-porta__rodape">
+          Já tem um sistema KORA? <Link to="/entrar">Entrar no seu estabelecimento</Link>
+        </p>
+      ) : null}
+    >
+      <IndicadorEtapas etapa={c.etapa} />
+
+      {c.etapa === "conta" && (
+        <EtapaConta
+          enviando={c.enviando}
+          erroGeral={c.erro}
+          confirmarEmail={c.confirmarEmail}
+          aoCriarConta={c.aoCriarConta}
+          aoJaConfirmei={c.aoJaConfirmei}
+        />
+      )}
+      {c.etapa === "estabelecimento" && (
+        <EtapaEstabelecimento
+          inicial={c.negocio}
+          erroDoServidor={c.erroEndereco}
+          aoContinuar={c.aoDefinirNegocio}
+        />
+      )}
+      {c.etapa === "pacote" && <EtapaPacote aoEscolher={c.avancar} aoVoltar={c.voltar} />}
+      {c.etapa === "pagamento" && (
+        <EtapaPagamento
+          negocio={c.negocio}
+          enviando={c.enviando}
+          erro={c.erro}
+          vendaFechada={c.vendaFechada}
+          aguardandoPagamento={c.aguardandoPagamento}
+          aoPagar={c.aoPagar}
+          aoConferirPagamento={c.aoConferirPagamento}
+          aoVoltar={c.voltar}
+        />
+      )}
+    </ApexPortaShell>
+  );
+}

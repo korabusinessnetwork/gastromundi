@@ -1,0 +1,124 @@
+/* Seção "#preco": o pacote único (ApexPacote.jsx). */
+.apex-pacote {
+  background: #fff;
+  border-top: 1px solid var(--kora-linha);
+  border-bottom: 1px solid var(--kora-linha);
+  padding: 96px 0;
+}
+
+.apex-pacote__conteudo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+}
+
+.apex-pacote__cabecalho {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  max-width: 640px;
+}
+
+.apex-pacote__titulo {
+  font-family: var(--kora-font-titulo);
+  font-weight: 800;
+  font-size: 36px;
+  line-height: 1.2;
+  color: var(--kora-tinta);
+  margin: 0;
+  text-wrap: balance;
+}
+
+.apex-pacote__subtitulo {
+  font-size: 16px;
+  color: var(--kora-nevoa);
+  margin: 0;
+}
+
+.apex-pacote__cartao {
+  width: 100%;
+  max-width: 480px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 32px;
+  border: 2px solid var(--kora-roxo);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(71, 60, 168, 0.12);
+}
+
+.apex-pacote__topo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.apex-pacote__nome {
+  font-family: var(--kora-font-titulo);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--kora-tinta);
+}
+
+.apex-pacote__preco {
+  font-family: var(--kora-font-titulo);
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--kora-roxo);
+}
+
+.apex-pacote__periodo {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--kora-nevoa);
+  margin-left: 4px;
+}
+
+.apex-pacote__itens {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.apex-pacote__itens li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  color: var(--kora-grafite);
+}
+
+.apex-pacote__visto {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--kora-badge-verde-bg);
+  color: var(--kora-badge-verde-texto);
+}
+
+.apex-pacote__cta { width: 100%; }
+
+.apex-pacote__nota {
+  font-size: 13px;
+  color: var(--kora-nevoa);
+  text-align: center;
+}
+
+@media (max-width: 767px) {
+  .apex-pacote { padding: 64px 0; }
+  .apex-pacote__titulo { font-size: 28px; }
+  .apex-pacote__cartao { padding: 24px 20px; }
+  .apex-pacote__preco { font-size: 40px; }
+}
