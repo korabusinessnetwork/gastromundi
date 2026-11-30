@@ -1422,3 +1422,20 @@
 
 /* O preço não quebra entre "R$" e o valor na tabela estreita (tablet). */
 .produtos-view__preco { white-space: nowrap; }
+
+/* Tipo da categoria no Radar (Comida, Bebida...), na linha de cada categoria e
+   na criação. O seletor fica com largura própria para não espremer o nome. */
+.produtos-view__cat-tipo {
+  flex-shrink: 0;
+  min-height: 36px;
+  max-width: 130px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+}
+.produtos-view__cat-nova-tipo {
+  margin-top: 12px;
+}

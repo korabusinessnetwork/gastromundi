@@ -3,21 +3,28 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { CATS_FIXAS } from "@/features/cardapio/regras/categoriasProduto";
 import { LuTag, LuPencil, LuTrash2, LuCheck, LuX as LuXIcon, LuTriangleAlert } from "react-icons/lu";
 import { CAT_SEM_CATEGORIA } from "./apoio";
+import { precisaTipoRadar, TIPO_OUTRO } from "@/features/cardapio/regras/tipoRadar";
+import EscolhaTipoRadar from "./EscolhaTipoRadar";
 
 // Janela de gerenciar as categorias personalizadas.
 export default function ModalCategorias({ tela }) {
   const {
     products, setShowCatModal, catEditando, setCatEditando, catNova, setCatNova, catOpLoading, setCatConfirmDelete, catErro, catExtraCarregado, criarCategoria, renomearCategoria, categorias,
+    catNovaTipo, setCatNovaTipo, opcoesTipo, tipoDaCategoria, definirTipoCategoria,
   } = tela;
+  const fechar = () => { setShowCatModal(false); setCatEditando(null); setCatNova(""); setCatNovaTipo(""); };
+  const nomeNovo = catNova.trim();
+  const jaExiste = !!nomeNovo && categorias.includes(nomeNovo);
+  const podeAdicionar = !!nomeNovo && !!catNovaTipo && !jaExiste && !catOpLoading && catExtraCarregado;
   return createPortal(
-        <div {...fecharAoClicarFora(() => { setShowCatModal(false); setCatEditando(null); setCatNova(""); })} className="produtos-view__confirm-overlay produtos-view__confirm-overlay--claro">
+        <div {...fecharAoClicarFora(fechar)} className="produtos-view__confirm-overlay produtos-view__confirm-overlay--claro">
           <div className="produtos-view__cat-modal">
             <div className="produtos-view__cat-modal-topo">
               <div>
                 <div className="produtos-view__cat-modal-titulo"><LuTag size={18} className="produtos-view__secao-icone" /> Categorias</div>
                 <div className="produtos-view__cat-modal-subtitulo">{categorias.length} categoria{categorias.length !== 1 ? "s" : ""}</div>
               </div>
-              <button onClick={() => { setShowCatModal(false); setCatEditando(null); setCatNova(""); }} className="produtos-view__cat-fechar"><LuXIcon size={20} /></button>
+              <button onClick={fechar} aria-label="Fechar" className="produtos-view__cat-fechar"><LuXIcon size={20} /></button>
             </div>
             {catErro && (
               <div className="produtos-view__cat-erro" role="alert"><LuTriangleAlert size={14} className="gm-icone-texto" aria-hidden="true" /> {catErro}</div>
@@ -47,6 +54,17 @@ export default function ModalCategorias({ tela }) {
                         {eCatFixa && <span className="produtos-view__cat-badge-padrao">padrão</span>}
                         {eSemCategoria && <span className="produtos-view__cat-badge-padrao produtos-view__cat-badge-padrao--automatica">automática</span>}
                         <span className="produtos-view__cat-badge-qtd">{qtdProdutos} {qtdProdutos === 1 ? "produto" : "produtos"}</span>
+                        {precisaTipoRadar(cat) && (
+                          <select
+                            value={tipoDaCategoria(cat) ?? TIPO_OUTRO}
+                            onChange={e => definirTipoCategoria(cat, e.target.value)}
+                            aria-label={`Tipo de ${cat}`}
+                            title="Tipo da categoria, usado pelo Radar de oportunidades"
+                            className="produtos-view__cat-tipo"
+                          >
+                            {opcoesTipo.map(o => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
+                          </select>
+                        )}
                         {!eProtegida && <button onClick={() => setCatEditando({ name: cat, input: cat })} disabled={!catExtraCarregado || catOpLoading} className={`produtos-view__cat-btn-editar${catExtraCarregado ? "" : " produtos-view__cat-btn--indisponivel"}`}><LuPencil size={14} /></button>}
                         <button onClick={() => podeExcluir && setCatConfirmDelete(cat)} disabled={!podeExcluir || catOpLoading} className={`produtos-view__cat-btn-excluir${podeExcluir ? " produtos-view__cat-btn-excluir--pode" : " produtos-view__cat-btn--indisponivel"}`}><LuTrash2 size={14} /></button>
                       </>
@@ -58,12 +76,17 @@ export default function ModalCategorias({ tela }) {
             <div className="produtos-view__cat-nova-secao">
               <div className="produtos-view__cat-nova-titulo">Nova Categoria</div>
               <div className="produtos-view__cat-nova-linha">
-                <input value={catNova} onChange={e => setCatNova(e.target.value)} onKeyDown={e => e.key === "Enter" && criarCategoria()} placeholder="Ex: Bebidas, Lanches..." maxLength={40} className={`produtos-view__cat-nova-input${catNova.trim() ? " produtos-view__cat-nova-input--preenchida" : ""}`} />
-                <button onClick={criarCategoria} disabled={!catNova.trim() || catOpLoading || !catExtraCarregado || categorias.includes(catNova.trim())} className={`produtos-view__cat-nova-btn${catNova.trim() && !categorias.includes(catNova.trim()) ? " produtos-view__cat-nova-btn--pode" : ""}`}>
+                <input value={catNova} onChange={e => setCatNova(e.target.value)} onKeyDown={e => e.key === "Enter" && podeAdicionar && criarCategoria()} placeholder="Ex: Bebidas, Lanches..." maxLength={40} aria-label="Nome da nova categoria" className={`produtos-view__cat-nova-input${nomeNovo ? " produtos-view__cat-nova-input--preenchida" : ""}`} />
+                <button onClick={criarCategoria} disabled={!podeAdicionar} className={`produtos-view__cat-nova-btn${podeAdicionar ? " produtos-view__cat-nova-btn--pode" : ""}`}>
                   {catOpLoading ? "..." : "Adicionar"}
                 </button>
               </div>
-              {catNova.trim() && categorias.includes(catNova.trim()) && <div className="produtos-view__cat-aviso-existe">Esta categoria já existe.</div>}
+              {jaExiste && <div className="produtos-view__cat-aviso-existe">Esta categoria já existe.</div>}
+              {nomeNovo && !jaExiste && (
+                <div className="produtos-view__cat-nova-tipo">
+                  <EscolhaTipoRadar opcoes={opcoesTipo} valor={catNovaTipo || null} onEscolher={setCatNovaTipo} titulo={`"${nomeNovo}" é de que tipo?`} />
+                </div>
+              )}
             </div>
           </div>
         </div>,

@@ -7,6 +7,7 @@ import { logAction } from "@/features/auditoria/dados/logger";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { CATS_FIXAS, chaveCategoria, ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
+import { opcoesTipoRadar, TIPO_OUTRO } from "@/features/cardapio/regras/tipoRadar";
 import { FEATURE_BARCODE_SCANNER } from "@/constants/features";
 import { novoUid } from "@/lib/uidLista";
 import { EMPTY_COMPRA, EMPTY_FORM, CAT_SEM_CATEGORIA } from "@/features/cardapio/regras/produto";
@@ -18,7 +19,7 @@ import { ehGerencia } from "@/constants/roles";
 // produto e as categorias personalizadas.
 export function useProdutos() {
   const { currentUser, loading } = useSessao();
-  const { products, addProduct, updateProduct, removeProduct, categoriaGrupos, setCategoriaGrupo } = useCatalogo();
+  const { products, addProduct, updateProduct, removeProduct, categoriaGrupos, setCategoriaGrupo, gruposCategoria } = useCatalogo();
   const { width } = useResponsive();
   const sz = getSizes(width);
 
@@ -46,7 +47,7 @@ export function useProdutos() {
 
 
   const {
-    showCatModal, setShowCatModal, catExtra, setCatExtra, catEditando, setCatEditando, catNova, setCatNova, catOpLoading, setCatOpLoading, catConfirmDelete, setCatConfirmDelete, catErro, setCatErro, catExtraCarregado, setCatExtraCarregado,
+    showCatModal, setShowCatModal, catExtra, setCatExtra, catEditando, setCatEditando, catNova, setCatNova, catNovaTipo, setCatNovaTipo, catOpLoading, setCatOpLoading, catConfirmDelete, setCatConfirmDelete, catErro, setCatErro, catExtraCarregado, setCatExtraCarregado,
   } = useEstadoCategorias();
 
   useEffect(() => {
@@ -84,20 +85,38 @@ export function useProdutos() {
 
   const criarCategoria = async () => {
     const nome = catNova.trim();
-    if (!nome || catOpLoading || !catExtraCarregado || categorias.includes(nome)) return;
+    // O tipo no Radar é escolhido junto com o nome: categoria nova já nasce
+    // reconhecida (ou marcada como Outro), sem configuração à parte depois.
+    if (!nome || !catNovaTipo || catOpLoading || !catExtraCarregado || categorias.includes(nome)) return;
     setCatOpLoading(true);
     setCatErro("");
     const { error } = await salvarCatExtra([...catExtra, nome]);
-    setCatOpLoading(false);
     if (error) {
+      setCatOpLoading(false);
       setCatErro(`Não deu para criar a categoria "${nome}". Tente de novo.`);
       return;
     }
+    if (catNovaTipo !== TIPO_OUTRO) {
+      const r = await setCategoriaGrupo(nome, Number(catNovaTipo));
+      if (r?.error) setCatErro(`A categoria "${nome}" foi criada, mas o tipo dela não foi salvo. Escolha o tipo de novo na lista.`);
+    }
+    setCatOpLoading(false);
     setCatNova("");
+    setCatNovaTipo("");
   };
 
   const grupoDaCategoria = (nome) =>
     (Array.isArray(categoriaGrupos) ? categoriaGrupos : []).find(r => r.category === nome)?.grupo_id ?? null;
+
+  const opcoesTipo = useMemo(() => opcoesTipoRadar(gruposCategoria), [gruposCategoria]);
+  /** Tipo atual da categoria no Radar: id do grupo em texto, ou null sem tipo. */
+  const tipoDaCategoria = (nome) => { const g = grupoDaCategoria(nome); return g == null ? null : String(g); };
+  /** Grava o tipo escolhido ("outro" tira do Radar). Devolve `{ error }`. */
+  const definirTipoCategoria = async (nome, valor) => {
+    const r = await setCategoriaGrupo(nome, valor === TIPO_OUTRO ? null : Number(valor));
+    if (r?.error) setCatErro(`Não deu para salvar o tipo de "${nome}". Tente de novo.`);
+    return r ?? { error: null };
+  };
 
   const renomearCategoria = async () => {
     if (!catEditando || catOpLoading || !catExtraCarregado) return;
@@ -426,6 +445,11 @@ export function useProdutos() {
     setCatEditando,
     catNova,
     setCatNova,
+    catNovaTipo,
+    setCatNovaTipo,
+    opcoesTipo,
+    tipoDaCategoria,
+    definirTipoCategoria,
     catOpLoading,
     setCatOpLoading,
     catConfirmDelete,

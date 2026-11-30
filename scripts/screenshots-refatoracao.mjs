@@ -560,6 +560,13 @@ function roteiro(largura) {
       await abrirCategorias(page);
       await page.getByPlaceholder("Ex: Bebidas, Lanches...").fill("Lanches", { timeout: 3000 });
     } });
+  // Categoria nova: o tipo (Comida, Bebida...) é escolhido junto com o nome.
+  telas.push({ nome: "app-produtos-categoria-nova", perfil: "dono", caminho: "/app/produtos",
+    passo: async (page) => {
+      await abrirCategorias(page);
+      await page.getByPlaceholder("Ex: Bebidas, Lanches...").fill("Drinks", { timeout: 3000 });
+      await page.getByRole("radio", { name: "Bebida" }).click({ timeout: 3000 });
+    } });
   telas.push({ nome: "app-produtos-categoria-editar", perfil: "dono", caminho: "/app/produtos",
     passo: async (page) => {
       await abrirCategorias(page);
@@ -1089,6 +1096,12 @@ function roteiro(largura) {
     passo: async (page) => {
       await page.locator(".produtos-view__tr", { hasText: "Café expresso" }).getByRole("button", { name: "Editar" }).click({ timeout: 3000 });
       await page.getByPlaceholder("Buscar ou criar categoria").fill("be", { timeout: 3000 });
+    } });
+  telas.push({ nome: "app-produtos-categoria-criada-no-produto", perfil: "dono", caminho: "/app/produtos",
+    passo: async (page) => {
+      await page.locator(".produtos-view__tr", { hasText: "Café expresso" }).getByRole("button", { name: "Editar" }).click({ timeout: 3000 });
+      await page.getByPlaceholder("Buscar ou criar categoria").fill("Drinks", { timeout: 3000 });
+      await page.getByRole("button", { name: /Criar categoria "Drinks"/ }).click({ timeout: 3000 });
     } });
   telas.push({ nome: "app-configuracoes-meios-editar", perfil: "dono", caminho: "/app/configuracoes",
     passo: async (page) => {

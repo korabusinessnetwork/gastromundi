@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-11-30",
     titulo: "Radar de oportunidades mais certeiro",
     itens: [
+      { tipo: "novo", texto: "Ao criar uma categoria de produtos, você escolhe o tipo dela: Comida, Bebida, Café, Sobremesa ou Outro. É isso que faz o Radar de oportunidades sugerir a bebida ou a sobremesa certa ao garçom." },
+      { tipo: "novo", texto: "Na janela Categorias, cada categoria mostra o tipo ao lado, e dá para trocar ali mesmo. No cadastro do produto, se a categoria ainda não tem tipo, a pergunta aparece logo abaixo dela." },
       { tipo: "corrigido", texto: "Renomear ou excluir uma categoria de produtos agora leva junto o grupo dela no Radar de oportunidades (comida, bebida, café, sobremesa). Antes o grupo ficava para trás, e o Radar podia dizer que uma comanda com suco não tinha bebida." },
     ],
   },

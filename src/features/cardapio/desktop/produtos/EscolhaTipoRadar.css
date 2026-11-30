@@ -1,0 +1,45 @@
+.escolha-tipo-radar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.escolha-tipo-radar__titulo {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  color: var(--gm-text);
+}
+.escolha-tipo-radar__opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.escolha-tipo-radar__opcao {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.escolha-tipo-radar__opcao:hover:not(:disabled) {
+  border-color: var(--gm-accent);
+}
+.escolha-tipo-radar__opcao--ativa {
+  border-color: var(--gm-accent);
+  background: var(--gm-alow);
+  color: var(--gm-accent);
+}
+.escolha-tipo-radar__opcao:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.escolha-tipo-radar__ajuda {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--gm-muted);
+}

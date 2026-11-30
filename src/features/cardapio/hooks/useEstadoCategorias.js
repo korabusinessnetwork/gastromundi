@@ -7,6 +7,8 @@ export function useEstadoCategorias() {
   const [catExtra,        setCatExtra]        = useState([]);
   const [catEditando,     setCatEditando]     = useState(null);
   const [catNova,         setCatNova]         = useState("");
+  // Tipo da categoria nova no Radar (id do grupo ou "outro"); vazio até escolher.
+  const [catNovaTipo,     setCatNovaTipo]     = useState("");
   const [catOpLoading,    setCatOpLoading]    = useState(false);
   const [catConfirmDelete, setCatConfirmDelete] = useState(null); // nome da categoria a excluir
   const [catErro,         setCatErro]         = useState("");
@@ -21,6 +23,8 @@ export function useEstadoCategorias() {
     setCatEditando,
     catNova,
     setCatNova,
+    catNovaTipo,
+    setCatNovaTipo,
     catOpLoading,
     setCatOpLoading,
     catConfirmDelete,

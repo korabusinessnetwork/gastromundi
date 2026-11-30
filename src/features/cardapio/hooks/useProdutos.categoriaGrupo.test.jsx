@@ -19,6 +19,7 @@ vi.mock("@/context/AppContext", () => ({
     ],
     addProduct: vi.fn(), updateProduct, removeProduct: vi.fn(),
     categoriaGrupos, setCategoriaGrupo,
+    gruposCategoria: [{ id: 1, nome: "comida" }, { id: 2, nome: "bebida" }],
   }),
 }));
 vi.mock("@/features/cardapio/dados/categorias", () => ({
@@ -62,5 +63,37 @@ describe("useProdutos, ligação da categoria com o grupo do Radar", () => {
     const { result } = await montar();
     await act(() => result.current.excluirCategoria("Comidas"));
     expect(setCategoriaGrupo).not.toHaveBeenCalled();
+  });
+
+  it("criar categoria exige o tipo e grava o grupo escolhido", async () => {
+    const { result } = await montar();
+    act(() => result.current.setCatNova("Drinks"));
+    await act(() => result.current.criarCategoria());
+    expect(setCategoriaGrupo).not.toHaveBeenCalled();
+    expect(result.current.catNova).toBe("Drinks");
+    act(() => result.current.setCatNovaTipo("2"));
+    await act(() => result.current.criarCategoria());
+    expect(setCategoriaGrupo).toHaveBeenCalledWith("Drinks", 2);
+    expect(result.current.catNova).toBe("");
+    expect(result.current.catNovaTipo).toBe("");
+  });
+
+  it("criar categoria do tipo Outro não liga a grupo nenhum", async () => {
+    const { result } = await montar();
+    act(() => { result.current.setCatNova("Adicionais"); result.current.setCatNovaTipo("outro"); });
+    await act(() => result.current.criarCategoria());
+    expect(setCategoriaGrupo).not.toHaveBeenCalled();
+    expect(result.current.catNova).toBe("");
+  });
+
+  it("tipo da categoria: id do grupo, ou null sem ligação; trocar grava", async () => {
+    const { result } = await montar();
+    expect(result.current.tipoDaCategoria("Bebidas")).toBe("2");
+    expect(result.current.tipoDaCategoria("Comidas")).toBeNull();
+    expect(result.current.opcoesTipo.map(o => o.rotulo)).toEqual(["Comida", "Bebida", "Outro"]);
+    await act(() => result.current.definirTipoCategoria("Comidas", "1"));
+    expect(setCategoriaGrupo).toHaveBeenCalledWith("Comidas", 1);
+    await act(() => result.current.definirTipoCategoria("Bebidas", "outro"));
+    expect(setCategoriaGrupo).toHaveBeenCalledWith("Bebidas", null);
   });
 });

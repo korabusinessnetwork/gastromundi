@@ -7,11 +7,12 @@ import { FEATURE_BARCODE_SCANNER } from "@/constants/features";
 import Label from "./Label";
 import Input from "./Input";
 import SeletorCategoria from "./SeletorCategoria";
+import TipoDaCategoriaNoProduto from "./TipoDaCategoriaNoProduto";
 
 // Janela de cadastro e edição do produto, do insumo e do item de produção.
 export default function ModalCadastroProduto({ tela }) {
   const {
-    modal, form, salvando, erro, editingCompra, setEditingCompra, isInsumo, isProducao, categoriasProduto, fecharModal, setField, addCompra, setCompra, removeCompra, salvar, unidadesEstoque, unidadesCompra, unidadesConsumo, grupos, setGrupos, products,
+    modal, form, salvando, erro, editingCompra, setEditingCompra, isInsumo, isProducao, categoriasProduto, fecharModal, setField, addCompra, setCompra, removeCompra, salvar, unidadesEstoque, unidadesCompra, unidadesConsumo, grupos, setGrupos, products, opcoesTipo, tipoDaCategoria, definirTipoCategoria,
   } = tela;
   return (
         <div {...fecharAoClicarFora(fecharModal)} className="produtos-view__modal-overlay">
@@ -54,6 +55,7 @@ export default function ModalCadastroProduto({ tela }) {
                   valor={form.category}
                   onChange={(cat) => setField("category", cat)}
                 />
+                <TipoDaCategoriaNoProduto categoria={form.category} opcoesTipo={opcoesTipo} tipoDaCategoria={tipoDaCategoria} definirTipoCategoria={definirTipoCategoria} />
                 {/* Prevenção de erro > mensagem de erro: se o usuário digitar
                     "insumo"/"produção" à mão, o aviso já aparece enquanto ele
                     digita e diz qual botão usar — não espera o Salvar falhar. */}

@@ -72,6 +72,9 @@ describe("ProdutosView, categorias com leitura falha", () => {
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await user.type(screen.getByPlaceholderText(/ex: bebidas/i), "Sobremesas");
+    // o tipo é obrigatório: sem ele, Adicionar segue travado
+    expect(screen.getByRole("button", { name: "Adicionar" })).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: "Outro" }));
     expect(screen.getByRole("button", { name: "Adicionar" })).toBeEnabled();
   });
 });
@@ -84,6 +87,7 @@ describe("ProdutosView, criar categoria", () => {
     await abrirCategorias(user);
 
     await user.type(screen.getByPlaceholderText(/ex: bebidas/i), "Sobremesas");
+    await user.click(screen.getByRole("radio", { name: "Outro" }));
     await user.click(screen.getByRole("button", { name: "Adicionar" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/não deu para criar a categoria "sobremesas"/i);
@@ -97,6 +101,7 @@ describe("ProdutosView, criar categoria", () => {
     await abrirCategorias(user);
 
     await user.type(screen.getByPlaceholderText(/ex: bebidas/i), "Sobremesas");
+    await user.click(screen.getByRole("radio", { name: "Outro" }));
     await user.click(screen.getByRole("button", { name: "Adicionar" }));
 
     const lista = document.querySelector(".produtos-view__cat-lista");
