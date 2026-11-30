@@ -267,38 +267,6 @@ CREATE TABLE public.solicitacoes_conta (
   decidido_por    uuid
 );
 
--- ── cadastros_self_service (cadastro sozinho, /comecar) — 20261224_cadastro_self_service.sql
--- Andamento do cadastro de quem cria a conta, paga o pacote e ganha o
--- estabelecimento sem passar pelo Console. Uma linha por conta do Auth.
--- Como em solicitacoes_conta, `tenant_id` é o vínculo com o tenant que NASCE
--- do cadastro, não chave de isolamento (nullable, sem policy RESTRICTIVE).
--- RLS: a conta só lê a própria linha (a plataforma lê todas); quem escreve é
--- a Edge Function cadastro-self-service, com o service role, e o
--- estabelecimento nasce pelas RPCs criar_estabelecimento_do_cadastro e
--- concluir_cadastro_self_service, executáveis só pelo service role.
--- Situação: aguardando_pagamento → pago → pronto.
-CREATE TABLE public.cadastros_self_service (
-  id                   uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
-  auth_id              uuid          NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
-  email                text          NOT NULL,
-  responsavel_nome     text          NOT NULL,
-  estabelecimento_nome text          NOT NULL,
-  slug_desejado        text          NOT NULL,
-  plano_codigo         text          NOT NULL REFERENCES public.planos(codigo),
-  valor_mensal         numeric(10,2) NOT NULL,
-  provedor             text,
-  cobranca_id          text,
-  situacao             text          NOT NULL DEFAULT 'aguardando_pagamento'
-                                     CHECK (situacao IN ('aguardando_pagamento', 'pago', 'pronto')),
-  tenant_id            uuid          UNIQUE REFERENCES public.tenants(id),
-  endereco_final       text,
-  admin_username       text,
-  created_at           timestamptz   NOT NULL DEFAULT now(),
-  updated_at           timestamptz   NOT NULL DEFAULT now(),
-  concluido_em         timestamptz,
-  UNIQUE (provedor, cobranca_id)
-);
-
 -- =============================================================
 -- NÚCLEO OPERACIONAL
 -- Todas as tabelas desta seção são isoladas por tenant_id

@@ -3,7 +3,7 @@ import "./ApexFaq.css";
 /**
  * Seção "#faq" — tira as 4 objeções mais comuns antes da oferta final,
  * na ordem em que elas surgem na cabeça de quem está decidindo:
- * equipamento → risco operacional (internet) → como começar → compromisso.
+ * equipamento → risco operacional (internet) → prazo → compromisso.
  */
 const PERGUNTAS = [
   {
@@ -17,9 +17,9 @@ const PERGUNTAS = [
       "O caixa continua vendendo offline e sincroniza tudo quando a conexão volta. As notas ficam em contingência e são emitidas depois.",
   },
   {
-    pergunta: "Preciso falar com alguém para começar?",
+    pergunta: '"Personalizado" não vai demorar mais pra implantar?',
     resposta:
-      "Não. Você cria a conta, escolhe o endereço e paga pelo próprio site, e o sistema fica pronto na hora. Se quiser ajuda para cadastrar o cardápio, a gente atende.",
+      "Não, é o contrário. Como a gente configura as telas pro seu fluxo na ativação, sua equipe não precisa aprender o que não usa. É isso que faz dar pra vender no mesmo dia.",
   },
   {
     pergunta: "Tem fidelidade ou multa de cancelamento?",

@@ -48,7 +48,7 @@ export default function DemoShell({ telaAtiva, aoTrocarTela, children }) {
         </nav>
 
         <div className="demo-shell__rodape">
-          <a href="/comecar" className="demo-shell__cta">Quero o KORA no meu negócio</a>
+          <a href="/#planos" className="demo-shell__cta">Quero o KORA no meu negócio</a>
           <a href="/" className="demo-shell__sair">Sair da demo</a>
         </div>
       </aside>

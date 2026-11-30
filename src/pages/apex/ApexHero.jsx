@@ -1,10 +1,8 @@
-import { PACOTE_KORA, formatarPrecoPacote } from "@/features/cadastro/regras/pacote";
 import "./ApexHero.css";
 
 /**
  * Hero do site institucional (bg tinta). H1 único da página com o
- * resultado concreto (não "potencial"), a chamada principal "Começar agora"
- * (leva ao cadastro sozinho, /comecar) e, abaixo,
+ * resultado concreto (não "potencial"), CTAs de conversão e — abaixo
  * — o mock do produto de verdade, usando os tokens --gm-* do PRODUTO
  * (tema.css) em vez dos --kora-* do site: é a vitrine real do KORA,
  * não uma peça de marketing genérica. Decorativo (aria-hidden), sem
@@ -17,32 +15,32 @@ export default function ApexHero() {
           curta (cabe numa linha do pill); o CSS mostra uma por vez. */}
       <span className="apex-hero__badge">
         <span className="apex-hero__badge-longo">
-          Sistema web para restaurantes, bares, cafés, padarias e mercados
+          PDV para restaurantes, bares, cafés, padarias e mercados
         </span>
         <span className="apex-hero__badge-curto">
-          Sistema web para restaurantes e bares
+          PDV para restaurantes, bares e cafés
         </span>
       </span>
       <h1 className="apex-hero__titulo">
-        PDV, comandas, estoque e nota fiscal num sistema só, pronto para vender hoje
+        Seu negócio vendendo pelo KORA no mesmo dia, caixa, comanda, Pix e nota fiscal
       </h1>
       <p className="apex-hero__paragrafo">
-        Você cria a conta, escolhe o endereço do seu sistema e começa a vender em
-        poucos minutos. Funciona no navegador do computador, do tablet e do celular,
-        sem instalar nada.
+        Sem semanas de implantação, sem treinamento de manual grosso. A gente monta
+        seu cardápio na demonstração, sua equipe aprende no primeiro turno e o
+        sistema fica com a cara da sua operação.
       </p>
       <div className="apex-hero__ctas">
-        {/* Chamada principal: o cadastro sozinho. O protótipo navegável
-            (/demo) fica como segunda opção, para quem quer ver antes. */}
-        <a href="/comecar" className="apex-botao apex-botao--primario-claro">
-          Começar agora
-        </a>
-        <a href="/demo" className="apex-botao apex-botao--outline-escuro">
+        {/* CTA primário abre o protótipo navegável (/demo): o visitante vê o
+            produto rodando na hora, sem esperar a demonstração agendada. */}
+        <a href="/demo" className="apex-botao apex-botao--primario-claro">
           Ver o KORA rodando
+        </a>
+        <a href="#planos" className="apex-botao apex-botao--outline-escuro">
+          Ver planos
         </a>
       </div>
       <span className="apex-hero__microcopy">
-        {formatarPrecoPacote(PACOTE_KORA.precoMensal)} por mês, tudo incluído, sem fidelidade
+        Demonstração ao vivo de 30 min · Sem fidelidade · 30 dias de garantia
       </span>
 
       <span className="apex-hero__mock-label">O KORA do jeito que ele é de verdade</span>

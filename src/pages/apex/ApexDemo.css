@@ -34,11 +34,7 @@
   text-wrap: pretty;
 }
 
-.apex-demo__ctas {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
+.apex-demo__cta {
   margin-top: 8px;
 }
 
@@ -64,11 +60,6 @@
 
   .apex-demo__titulo {
     font-size: 22px;
-  }
-
-  .apex-demo__ctas {
-    flex-direction: column;
-    width: 100%;
   }
 
   .apex-demo__cta {

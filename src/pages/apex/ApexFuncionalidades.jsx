@@ -1,18 +1,18 @@
 import "./ApexFuncionalidades.css";
 
 /**
- * Seção "#funcionalidades", grid de 8 cards com o que vem no pacote
- * único (o sistema web inteiro: PDV, comandas e a retaguarda), mais o
- * banner "com a sua marca", que leva ao cadastro. Números grandes e cor alternando por card ajudam
+ * Seção "#funcionalidades" — grid de 8 cards mostrando o que a
+ * operação usa no dia a dia, mais o banner de fechamento "sistema
+ * com a sua cara". Números grandes e cor alternando por card ajudam
  * o olho a escanear os 8 itens sem esforço (intuitivo por repetição
  * de padrão visual, sem precisar ler número por número).
  */
 const FUNCIONALIDADES = [
   {
     numero: "01",
-    titulo: "PDV de balcão e caixa",
+    titulo: "Frente de caixa",
     descricao:
-      "Venda rápida com busca e atalhos, abertura e fechamento de caixa com conferência.",
+      "Venda rápida no balcão com atalhos, busca e teclado, o caixa novo aprende no primeiro turno.",
     cor: "roxo",
   },
   {
@@ -24,56 +24,56 @@ const FUNCIONALIDADES = [
   },
   {
     numero: "03",
-    titulo: "Cadastro de produtos",
+    titulo: "Pix e cartão integrados",
     descricao:
-      "Produtos, categorias, adicionais e opções de escolha, com o cardápio sempre igual em todo lugar.",
+      "QR de Pix na tela e maquininha conectada: o valor vai certo, sem digitar de novo.",
     cor: "verde",
   },
   {
     numero: "04",
-    titulo: "Estoque e insumos",
+    titulo: "NFC-e sem dor de cabeça",
     descricao:
-      "Baixa automática por ficha técnica e alerta antes de acabar o que mais vende.",
+      "Nota fiscal emitida em um toque, com contingência automática quando a SEFAZ cai.",
     cor: "roxo",
   },
   {
     numero: "05",
-    titulo: "Delivery",
+    titulo: "Estoque e insumos",
     descricao:
-      "Cardápio online com o seu endereço, pedidos entrando direto no sistema e taxa por bairro ou distância.",
+      "Baixa automática por ficha técnica e alerta antes de acabar o que mais vende.",
     cor: "azul",
   },
   {
     numero: "06",
-    titulo: "Nota fiscal",
+    titulo: "Cardápio digital",
     descricao:
-      "NFC-e emitida em um toque na hora de receber, com o certificado do seu estabelecimento.",
+      "QR code na mesa com cardápio sempre atualizado, mudou o preço no PDV, mudou pra todo mundo.",
     cor: "verde",
   },
   {
     numero: "07",
-    titulo: "Relatórios",
+    titulo: "Relatórios que fazem sentido",
     descricao:
-      "Vendas por hora, por produto e por funcionário, para decidir com número e não com palpite.",
+      "Vendas por hora, produto e funcionário num dashboard que você olha do celular.",
     cor: "roxo",
   },
   {
     numero: "08",
-    titulo: "Painel do dono",
+    titulo: "Multi-loja",
     descricao:
-      "O dia do negócio numa tela só: faturamento, ticket médio e alerta de custo da mercadoria.",
+      "Do food truck à rede de padarias: todas as unidades num painel só, com preços por loja.",
     cor: "azul",
   },
 ];
 
-export default function ApexFuncionalidades() {
+export default function ApexFuncionalidades({ contatoUrl }) {
   return (
     <section id="funcionalidades" className="apex-func">
       <div className="apex-container apex-func__container">
         <div className="apex-func__intro">
           <span className="apex-kicker">Funcionalidades</span>
           <h2 className="apex-func__titulo">
-            Do caixa à retaguarda, tudo no mesmo sistema
+            Tudo que a operação precisa, sem tela que ninguém entende
           </h2>
         </div>
 
@@ -103,21 +103,22 @@ export default function ApexFuncionalidades() {
         <div className="apex-func__banner">
           <div className="apex-func__bannerTexto">
             <span className="apex-kicker apex-kicker--verde">
-              Com a sua marca
+              Do nosso jeito? Não, do seu.
             </span>
             <span className="apex-func__bannerTitulo">
-              O sistema fica com a cara do seu negócio
+              A gente faz o sistema ficar com a sua cara
             </span>
             <span className="apex-func__bannerParagrafo">
-              Seu nome, seu logo e suas cores na tela da equipe e no cardápio
-              online. Tudo isso já vem no pacote, sem módulo extra.
+              Telas, atalhos, impressões e fluxos personalizados para a sua
+              operação, do balcão da padaria ao salão do restaurante. Você
+              não se adapta ao KORA; o KORA se adapta a você.
             </span>
           </div>
           <a
-            href="/comecar"
+            href={contatoUrl || "#demo"}
             className="apex-botao apex-botao--branco apex-func__bannerCta"
           >
-            Começar agora
+            Quero do meu jeito
           </a>
         </div>
       </div>

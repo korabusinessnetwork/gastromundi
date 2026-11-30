@@ -54,25 +54,6 @@ function paraArquivo(texto) {
 const abaDoPalm = (rotulo) => (page) =>
   page.getByRole("tab", { name: new RegExp(`${rotulo}$`) }).last().click({ timeout: 3000 });
 
-// Cadastro sozinho do site (/comecar) com uma conta de cadastro já aberta. A
-// sessão fica na chave própria do cadastro (`kora-cadastro-auth`, ver
-// src/features/cadastro/dados/cadastro.js); a função responde a `situacao`
-// pedida e o endereço sempre está livre.
-function comContaDeCadastro(situacao) {
-  return async (contexto) => {
-    const { valor } = sessaoNoNavegador("dono");
-    const sessao = JSON.parse(valor);
-    sessao.user = { ...sessao.user, user_metadata: { name: "Maria Souza" } };
-    await contexto.addInitScript(([k, v]) => { globalThis.localStorage.setItem(k, v); }, ["kora-cadastro-auth", JSON.stringify(sessao)]);
-    const responder = (corpo) => (route) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, body: JSON.stringify(corpo) });
-    await contexto.route(/\/functions\/v1\/cadastro-self-service/, (route) => (route.request().method() === "OPTIONS"
-      ? route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "POST,OPTIONS" } })
-      : responder(situacao)(route)));
-    await contexto.route(/\/rest\/v1\/rpc\/endereco_disponivel/, responder({ disponivel: true, endereco: "bardoze", sugestao: null }));
-  };
-}
-const preencherNegocio = (page) => page.getByPlaceholder("Bar do Zé").fill("Bar do Zé", { timeout: 3000 });
-
 // Cada item: nome do arquivo, perfil logado (null = sem sessão), caminho, e
 // opcionalmente um passo depois de carregar.
 // Um sócio logado nas pautas, com três pautas, uma em cada situação. A sessão é a
@@ -118,29 +99,6 @@ function roteiro(largura) {
     { nome: "apex-vitrine", perfil: null, caminho: "/", host: "localhost" },
     { nome: "apex-entrar", perfil: null, caminho: "/entrar", host: "localhost" },
     { nome: "apex-criar-conta", perfil: null, caminho: "/criar-conta", host: "localhost" },
-    { nome: "apex-comecar", perfil: null, caminho: "/comecar", host: "localhost" },
-    { nome: "apex-comecar-negocio", perfil: null, caminho: "/comecar", host: "localhost",
-      preparar: comContaDeCadastro({ situacao: "sem_cadastro" }),
-      passo: async (page) => { await preencherNegocio(page); await page.waitForTimeout(700); } },
-    { nome: "apex-comecar-pacote", perfil: null, caminho: "/comecar", host: "localhost",
-      preparar: comContaDeCadastro({ situacao: "sem_cadastro" }),
-      passo: async (page) => {
-        await preencherNegocio(page);
-        await page.getByText("Endereço livre").waitFor({ timeout: 3000 });
-        await page.getByRole("button", { name: "Continuar" }).click({ timeout: 3000 });
-      } },
-    // Sem VITE_PAGAMENTO_PROVEDOR no roteiro: é a etapa como ela fica em
-    // produção enquanto nenhum gateway estiver contratado.
-    { nome: "apex-comecar-pagamento", perfil: null, caminho: "/comecar", host: "localhost",
-      preparar: comContaDeCadastro({ situacao: "sem_cadastro" }),
-      passo: async (page) => {
-        await preencherNegocio(page);
-        await page.getByText("Endereço livre").waitFor({ timeout: 3000 });
-        await page.getByRole("button", { name: "Continuar" }).click({ timeout: 3000 });
-        await page.getByRole("button", { name: "Quero este pacote" }).click({ timeout: 3000 });
-      } },
-    { nome: "apex-comecar-pronto", perfil: null, caminho: "/comecar", host: "localhost",
-      preparar: comContaDeCadastro({ situacao: "pronto", endereco: "bardoze", usuario: "maria", estabelecimento: "Bar do Zé" }) },
     { nome: "apex-novidades", perfil: null, caminho: "/patchnotes", host: "localhost" },
     { nome: "apex-demo", perfil: null, caminho: "/demo", host: "localhost" },
     { nome: "pautas-login", perfil: null, caminho: "/", host: "pautas.localhost" },
