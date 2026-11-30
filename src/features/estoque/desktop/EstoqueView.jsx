@@ -8,6 +8,8 @@ import { LuPackage, LuTriangleAlert, LuCircleAlert, LuMinus, LuPlus, LuShoppingC
 import { MINIMO_FALLBACK, COLUNAS } from "./apoio";
 import { useEstoque } from "@/features/estoque/hooks/useEstoque";
 import PopupAutorizacaoEstoque from "./PopupAutorizacaoEstoque";
+import CategoriasMenu from "@/features/cardapio/desktop/CategoriasMenu";
+import { useEffect, useRef } from "react";
 // O teste da tela lê estes dois daqui desde antes da refatoração 3.
 export { lerQuantidade } from "./apoio";
 export { controlaEstoque } from "@/features/estoque/regras/estoqueSituacao";
@@ -18,6 +20,14 @@ export default function EstoqueView() {
   const {
     busca, setBusca, categoria, setCategoria, salvando, sortKey, sortDir, rascunhoSaldo, setRascunhoSaldo, rascunhoMinimo, setRascunhoMinimo, erro, setErro, estoque, estoqueMinimos, width, autorizado, showAuth, carregando, sz, categorias, lista, toggleSort, totalSaldo, semEstoque, estoqueBaixo, getModo, setModo, getQtd, setQtd, handleDireto, confirmarSaldo, confirmarMinimo, handleAdicionar, abrirAuth, bloquear,
   } = tela;
+
+  // Escolher no menu uma categoria que está fora da linha (ela rola para o
+  // lado) traz o botão dela para a vista: a escolha fica sempre visível.
+  const linhaCategoriasRef = useRef(null);
+  useEffect(() => {
+    linhaCategoriasRef.current?.querySelector(".estoque-view__categoria--ativa")
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [categoria]);
 
   return (
     <div className="estoque-view" style={{
@@ -80,12 +90,18 @@ export default function EstoqueView() {
       {/* Busca + categorias */}
       <div className="estoque-view__filtros">
         <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar produto..." className="estoque-view__busca" />
-        <div className="estoque-view__categorias">
-          {categorias.map(cat => (
-            <button key={cat} onClick={() => setCategoria(cat)} className={`estoque-view__categoria${categoria === cat ? " estoque-view__categoria--ativa" : ""}`}>
-              {cat}
-            </button>
-          ))}
+        {/* Com dezenas de categorias, os botões viravam várias linhas e
+            empurravam a tabela para baixo. Agora ficam numa linha só, que rola
+            para o lado, e o menu Categorias mostra todas com busca. */}
+        <div className="estoque-view__barra-categorias">
+          <CategoriasMenu categorias={categorias} ativa={categoria} onEscolher={setCategoria} />
+          <div ref={linhaCategoriasRef} className="estoque-view__categorias">
+            {categorias.map(cat => (
+              <button key={cat} onClick={() => setCategoria(cat)} className={`estoque-view__categoria${categoria === cat ? " estoque-view__categoria--ativa" : ""}`}>
+                {cat}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

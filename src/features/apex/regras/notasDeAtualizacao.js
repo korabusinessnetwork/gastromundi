@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-11-30",
     titulo: "Radar de oportunidades mais certeiro",
     itens: [
+      { tipo: "melhoria", texto: "No Estoque, as categorias ficam numa linha só, que rola para o lado, e o botão Categorias abre todas de uma vez, com busca. Antes eram várias linhas de botões em cima da tabela." },
       { tipo: "novo", texto: "Área Certificado digital na Configuração fiscal: o dono envia o certificado A1 (.pfx) com a senha e a senha do CSC. A tela mostra de quem é o certificado, o CNPJ, até quando vale, e avisa 30 dias antes de vencer." },
       { tipo: "novo", texto: "Cada estabelecimento emite nota só com o próprio certificado. O sistema confere se o CNPJ de dentro do certificado é o mesmo do estabelecimento, ao guardar e antes de cada nota. Certificado de outro CNPJ, vencido ou com senha errada é recusado com o motivo na tela." },
       { tipo: "corrigido", texto: "Na Configuração fiscal, o quadro de inutilizar numeração ficava preso no pé da tela e espremia o formulário, e no tema escuro os nomes dos campos dele sumiam. O aviso de inutilizar também aparecia quebrado em colunas. Corrigido." },

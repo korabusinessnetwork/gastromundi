@@ -1076,6 +1076,9 @@ function roteiro(largura) {
       await page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });
       await page.getByRole("button", { name: /^Categorias$/ }).click({ timeout: 3000 });
     } });
+  telas.push({ nome: "app-estoque-muitas-categorias", perfil: "dono", caminho: "/app/estoque", preparar: comMuitasCategorias });
+  telas.push({ nome: "app-estoque-menu-categorias", perfil: "dono", caminho: "/app/estoque", preparar: comMuitasCategorias,
+    passo: (page) => page.getByRole("button", { name: /^Categorias$/ }).click({ timeout: 3000 }) });
   telas.push({ nome: "app-pdv-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024, preparar: comComandaAntiga });
   telas.push({ nome: "app-pdv-comanda-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024,
     passo: (page) => page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 }) });

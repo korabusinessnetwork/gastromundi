@@ -121,7 +121,10 @@ export function medirLayout() {
   // barra lateral, e o botão flutuante do assistente fica por cima de tudo no
   // canto (o conteúdo é que precisa poder rolar acima dele).
   const DE_PROPOSITO = ".desktop-layout__recolher, .jarvas-bell";
-  const controles = todos.filter((el) => el.matches("button, a[href], input:not([type=hidden]), select, textarea, [role=button]") && !el.matches(DE_PROPOSITO) && visivel(el));
+  // Menu suspenso aberto cobre o que está embaixo por definição (o de
+  // categorias do PDV e do Estoque).
+  const MENU_SUSPENSO = ".categorias-menu__painel";
+  const controles = todos.filter((el) => el.matches("button, a[href], input:not([type=hidden]), select, textarea, [role=button]") && !el.matches(DE_PROPOSITO) && !el.closest(MENU_SUSPENSO) && visivel(el));
   const rects = controles.map((el) => ({ el, r: el.getBoundingClientRect() }));
   for (let i = 0; i < rects.length; i++) {
     for (let j = i + 1; j < rects.length; j++) {

@@ -4,7 +4,7 @@ import { filtrarCategorias } from "@/features/cardapio/regras/buscaCategoria";
 import "./CategoriasMenu.css";
 
 /**
- * Menu de categorias da comanda. Com dezenas de categorias, a fileira de
+ * Menu de categorias (comanda do PDV e Estoque). Com dezenas de categorias, a fileira de
  * botões só mostra as primeiras e o resto exige arrastar. Este botão abre todas
  * de uma vez, em grade, com busca: duas letras e a lista encolhe. Escolher
  * fecha o menu; Esc ou clique fora também.

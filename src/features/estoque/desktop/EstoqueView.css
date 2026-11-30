@@ -801,3 +801,28 @@
   background: var(--gm-faint);
   cursor: not-allowed;
 }
+
+/* Menu Categorias + uma linha só de categorias, que rola para o lado. Antes
+   eram cinco linhas de botões em cima da tabela. */
+.estoque-view__barra-categorias {
+  /* referência do painel do menu, que abre logo abaixo desta barra */
+  position: relative;
+  --pg-pad: 0px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.estoque-view__barra-categorias .estoque-view__categorias {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 2px;
+}
+.estoque-view__barra-categorias .estoque-view__categoria {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

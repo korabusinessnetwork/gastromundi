@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 /**
@@ -536,5 +536,19 @@ describe("EstoqueView, portão de senha da entrada", () => {
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Entrada de Café")).toBeInTheDocument();
+  });
+});
+
+describe("EstoqueView, menu de categorias", () => {
+  it("o menu Categorias mostra todas, busca e filtra a lista ao escolher", async () => {
+    const SUCO = { ...CAFE, id: 2, name: "Suco de laranja", category: "Juices & Sodas" };
+    montar({ products: [CAFE, SUCO], estoque: { 1: 8, 2: 3 }, estoqueMinimos: { 1: 5, 2: 1 } });
+    fireEvent.click(screen.getByRole("button", { name: /^Categorias$/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar categoria" }), { target: { value: "juic" } });
+    const painel = screen.getByRole("dialog", { name: "Escolher categoria" });
+    fireEvent.click(within(painel).getByRole("button", { name: "Juices & Sodas" }));
+    expect(screen.queryByRole("dialog", { name: "Escolher categoria" })).toBeNull();
+    expect(screen.getByText("Suco de laranja")).toBeTruthy();
+    expect(screen.queryByText(CAFE.name)).toBeNull();
   });
 });

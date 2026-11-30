@@ -4,7 +4,7 @@ import { getSizes } from "@/constants/sizes";
 import { montarItemCombo, montarItemProdutoEscolhas, itensQueVemNoCombo } from "@/features/cardapio/regras/combos";
 import { formatarReais } from "@/lib/dinheiro";
 import SeletorEscolhas from "./SeletorEscolhas";
-import CategoriasMenu from "./CategoriasMenu";
+import CategoriasMenu from "@/features/cardapio/desktop/CategoriasMenu";
 import "./ProductGrid.css";
 
 const CAT_COMBOS = "Combos";
