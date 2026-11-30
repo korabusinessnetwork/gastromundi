@@ -12,7 +12,13 @@
 // Só http(s) passa: endereço vazio ou escrito errado no build não pode virar
 // um botão que leva a lugar nenhum (nem a um `javascript:`) — sem endereço
 // válido o botão simplesmente não existe e a tela segue como era antes.
+//
+// Desde o Kora Printer (2026-11-30) o arquivo é o instalador dele, publicado
+// no Google Drive, e a variável é outra: VITE_KORA_PRINTER_DOWNLOAD_URL. A
+// antiga (VITE_PONTE_DOWNLOAD_URL) apontava para o KoraPonte.zip, e as telas
+// agora mandam abrir o instalador: ler a antiga faria o botão baixar o zip
+// errado. Sem a nova, o botão some e a tela pede o instalador ao suporte.
 export const ENDERECO_DOWNLOAD_PONTE =
-  /^https?:\/\//i.test(import.meta.env.VITE_PONTE_DOWNLOAD_URL ?? "")
-    ? import.meta.env.VITE_PONTE_DOWNLOAD_URL
+  /^https?:\/\//i.test(import.meta.env.VITE_KORA_PRINTER_DOWNLOAD_URL ?? "")
+    ? import.meta.env.VITE_KORA_PRINTER_DOWNLOAD_URL
     : "";

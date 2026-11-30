@@ -209,7 +209,7 @@ const ENDERECO = "https://exemplo.invalid/KoraPonte.zip";
 /** Abre a tela sem a ponte instalada, como se o build tivesse este endereço. */
 const abrirComEndereco = async (endereco) => {
   vi.resetModules();
-  vi.stubEnv("VITE_PONTE_DOWNLOAD_URL", endereco);
+  vi.stubEnv("VITE_KORA_PRINTER_DOWNLOAD_URL", endereco);
   mockUseApp.mockReturnValue({
     ponteLocalAtiva: true, setPonteLocalAtiva, loading: false,
     recarregarDadosDoEstabelecimento,

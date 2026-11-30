@@ -72,7 +72,7 @@ const ENDERECO = "https://exemplo.invalid/KoraPonte.zip";
 /** Abre a tela como se o build tivesse recebido este endereço de download. */
 const abrirComEndereco = async (endereco) => {
   vi.resetModules();
-  vi.stubEnv("VITE_PONTE_DOWNLOAD_URL", endereco);
+  vi.stubEnv("VITE_KORA_PRINTER_DOWNLOAD_URL", endereco);
   const { default: Tela } = await import("./PerfilImpressora");
   await act(async () => { render(<Tela />); });
 };

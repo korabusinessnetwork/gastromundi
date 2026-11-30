@@ -48,7 +48,7 @@ desenvolvimento não funciona. Para testar a janela no Linux:
    O site publica o arquivo em `https://kora.codes/kora-printer/versao.json`, e
    todo Kora Printer aberto mostra "Versão nova disponível" com o botão Baixar
    (confere ao abrir e a cada 6 horas).
-4. Na Vercel, `VITE_PONTE_DOWNLOAD_URL` com o mesmo link do Drive: é para onde
+4. Na Vercel, `VITE_KORA_PRINTER_DOWNLOAD_URL` com o mesmo link do Drive: é para onde
    apontam os botões "Baixar o Kora Printer" do sistema.
 
 ## Aviso do Windows na instalação
