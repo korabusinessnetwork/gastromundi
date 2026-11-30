@@ -9,7 +9,11 @@
 
 import { montarViaProducao } from "./viaProducao";
 import { normalizarPontos, agruparItensPorPonto, pontoDoItem } from "./pontos";
-import { formatarViaProducaoEscpos } from "./escposFormatador";
+import { formatarViaProducaoEscpos, formatarComprovanteEscpos, formatarComprovanteCaixaEscpos } from "./escposFormatador";
+import { layoutComandaDeConfig, normalizarLayoutComanda, LAYOUT_COMANDA_PADRAO, TIPOS_BLOCO } from "./layoutComanda";
+
+// O Kora Printer usa estes para a tela de layout.
+export { normalizarLayoutComanda, LAYOUT_COMANDA_PADRAO, TIPOS_BLOCO };
 import { colunasEscpos } from "./largura";
 
 // Id de cada impressão: a ação (o lançamento) somada ao ponto de destino.
@@ -74,4 +78,38 @@ export function impressoraDaArea(config, area) {
     ? pontos.find((p) => p.padrao) ?? pontos[0]
     : pontos.find((p) => p.id.toLowerCase() === alvo || String(p.nome ?? "").trim().toLowerCase() === alvo);
   return ponto?.impressora ?? null;
+}
+
+/**
+ * A configuração do banco no formato que o Kora Printer aceita (a mesma, só
+ * com o que ele usa e a largura em 58 ou 80 mm). Sem impressora nenhuma, null:
+ * não há o que entregar.
+ */
+export function configParaKoraPrinter(config) {
+  if (!config) return null;
+  const perfil = config.perfilImpressora ?? {};
+  const pontos = Array.isArray(config.pontosImpressao) ? config.pontosImpressao : [];
+  const temImpressora = pontos.some((p) => p?.impressora) || Boolean(perfil.impressora);
+  if (!temImpressora) return null;
+  const largura = Number(perfil.larguraMm) >= 80 ? 80 : 58;
+  const copias = Math.min(5, Math.max(1, Number(perfil.copias) || 1));
+  return {
+    perfilImpressora: { larguraMm: largura, copias, cortaPapel: perfil.cortaPapel !== false, impressora: perfil.impressora ?? null },
+    pontosImpressao: normalizarPontos(pontos, perfil).map(({ id, nome, impressora, padrao }) => ({ id, nome, impressora: impressora ?? null, padrao: Boolean(padrao) })),
+    roteamento: config.roteamento ?? {},
+    layoutComanda: layoutComandaDeConfig(config),
+  };
+}
+
+/**
+ * Linhas de um papel que não é de produção (cupom, pré-nota, comprovante de
+ * pagamento, comprovante de caixa), com o layout da configuração do Kora
+ * Printer. O `documento` é o que o sistema já monta (montarComprovantePagamento,
+ * montarCupomPreNota...); o layout que vier nele é trocado pelo do Kora Printer.
+ */
+export function linhasDoPapel(documento, config) {
+  const colunas = colunasEscpos(config?.perfilImpressora?.larguraMm);
+  if (documento?.tipo === "via_producao") return formatarViaProducaoEscpos(documento, colunas);
+  if (documento?.tipo === "comprovante_caixa") return formatarComprovanteCaixaEscpos(documento, colunas);
+  return formatarComprovanteEscpos({ ...documento, layout: layoutComandaDeConfig(config) }, colunas);
 }

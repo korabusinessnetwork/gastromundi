@@ -1,0 +1,16 @@
+.impressao-kora { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 12px; border: 1px solid var(--gm-border); background: var(--gm-card); max-width: 760px; }
+.impressao-kora__topo { display: flex; gap: 12px; align-items: flex-start; }
+.impressao-kora__icone { color: var(--gm-accent); flex-shrink: 0; margin-top: 2px; }
+.impressao-kora__titulo { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-lg); color: var(--gm-text); }
+.impressao-kora__ajuda { margin: 4px 0 0; color: var(--gm-muted); font-size: var(--fs-sm); line-height: var(--lh-sm); }
+.impressao-kora__bloco { display: flex; flex-direction: column; gap: 8px; }
+.impressao-kora__estado { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--gm-text); }
+.impressao-kora__estado--ok { color: var(--gm-green); }
+.impressao-kora__estado--alerta { color: var(--gm-warn); }
+.impressao-kora__acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.impressao-kora__btn { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--gm-border); background: var(--gm-surface); color: var(--gm-text); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+.impressao-kora__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.impressao-kora__btn--pri { background: var(--gm-accent); border-color: var(--gm-accent); color: #fff; }
+.impressao-kora__erro { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--gm-red) 10%, transparent); color: var(--gm-red); font-size: var(--fs-sm); }
+@keyframes impressao-kora-gira { to { transform: rotate(360deg); } }
+.impressao-kora__gira { animation: impressao-kora-gira 1s linear infinite; }

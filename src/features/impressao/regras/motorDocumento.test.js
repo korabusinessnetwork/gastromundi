@@ -68,3 +68,22 @@ describe("motorDocumento", () => {
     expect(impressoraDaArea(CONFIG, "nao-existe")).toBeNull();
   });
 });
+
+import { linhasDoPapel, configParaKoraPrinter } from "./motorDocumento";
+
+describe("papéis com o layout do Kora Printer", () => {
+  const documento = { tipo: "comprovante", identidade: { nome: "Casa Coffee Colab" }, comanda: "13", itens: [{ nome: "Latte", qty: 1, preco: 12, total: 12 }], subtotal: 12, total: 12, pagamentos: [{ metodo: "pix", valor: 12 }] };
+  it("usa o layout da configuração (bloco escondido não sai)", () => {
+    const com = linhasDoPapel(documento, { perfilImpressora: { larguraMm: 80 } }).join("\n");
+    expect(com).toContain("Casa Coffee Colab");
+    const semNome = linhasDoPapel(documento, { layoutComanda: [{ id: "nome", tipo: "nome", visivel: false }, { id: "itens", tipo: "itens", visivel: true }] }).join("\n");
+    expect(semNome).not.toContain("Casa Coffee Colab");
+    expect(semNome).toContain("Latte");
+  });
+  it("a importação leva o layout e limpa a largura", () => {
+    const c = configParaKoraPrinter({ perfilImpressora: { larguraMm: 76, impressora: { tipo: "windows", nome: "X" } }, rodapePersonalizado: "Volte sempre" });
+    expect(c.perfilImpressora.larguraMm).toBe(58);
+    expect(c.layoutComanda.find((b) => b.tipo === "rodape").texto).toBe("Volte sempre");
+    expect(configParaKoraPrinter({ perfilImpressora: {} })).toBeNull();
+  });
+});

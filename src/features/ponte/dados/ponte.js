@@ -242,3 +242,50 @@ export function montarEnderecoPalm(info) {
   if (!ip || !info?.token) return null;
   return `http://${ip}:${info.porta ?? PORTA_PADRAO}/palm?t=${info.token}`;
 }
+
+// --- Kora Printer: configuração de impressão e documento (2026-11-30) ------
+// A configuração de impressão (impressoras, áreas, o que vai para cada área,
+// largura) passou a morar no Kora Printer. O sistema pergunta se ele está
+// pronto, entrega a configuração antiga uma vez e manda o pedido em si.
+
+let prontoEmCache = { valor: null, em: 0 };
+const CACHE_PRONTO_MS = 10 * 1000;
+
+/** Configuração de impressão do Kora Printer. (GET /config-impressao) */
+export async function lerConfigImpressaoPonte() {
+  return chamarPonte("/config-impressao");
+}
+
+/** Entrega ao Kora Printer a configuração que estava no banco, uma vez. */
+export async function importarConfigImpressaoPonte(config) {
+  prontoEmCache = { valor: null, em: 0 };
+  return chamarPonte("/config-impressao/importar", { metodo: "POST", corpo: { config } });
+}
+
+/** Manda o pedido; o Kora Printer separa por área e monta o papel. (POST /documento) */
+export async function enviarDocumentoPonte({ id, tipo, pedido, documento, area }) {
+  const corpo = {
+    tipo, ...(pedido ? { pedido } : {}), ...(documento ? { documento } : {}), ...(area ? { area } : {}),
+    ...(typeof id === "string" && id.length >= ID_MINIMO_CARACTERES ? { id } : {}),
+  };
+  const { data, error } = await chamarPonte("/documento", { metodo: "POST", corpo });
+  return { data, error: erroAmigavelPonte(error) };
+}
+
+/**
+ * O Kora Printer deste computador está aberto E configurado? Guarda a
+ * resposta por 10 segundos para não perguntar a cada papel. Versão antiga
+ * da Ponte (sem a rota) ou Ponte fechada respondem false.
+ */
+export async function koraPrinterPronto() {
+  if (prontoEmCache.valor !== null && Date.now() - prontoEmCache.em < CACHE_PRONTO_MS) return prontoEmCache.valor;
+  const { data, error } = await lerConfigImpressaoPonte();
+  const valor = !error && Boolean(data?.pronto);
+  prontoEmCache = { valor, em: Date.now() };
+  return valor;
+}
+
+/** Esquece a resposta guardada (depois de importar, ou nos testes). */
+export function esquecerProntoKoraPrinter() {
+  prontoEmCache = { valor: null, em: 0 };
+}

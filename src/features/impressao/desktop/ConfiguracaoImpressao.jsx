@@ -1,8 +1,6 @@
 import { useState } from "react";
-import PerfilImpressora from "./PerfilImpressora";
-import LayoutComanda from "./LayoutComanda";
-import PontosImpressao from "./PontosImpressao";
 import PonteLocalConfig from "./PonteLocalConfig";
+import ImpressaoNoKoraPrinter from "./ImpressaoNoKoraPrinter";
 import "./ConfiguracaoImpressao.css";
 
 // Leva "Impressão do zero, sem QZ Tray" (2026-07): o QZ Tray morreu, e com
@@ -28,10 +26,15 @@ import "./ConfiguracaoImpressao.css";
 // Duas telas com o mesmo nome quebram o Princípio nº1 antes mesmo de o
 // dono clicar. Ordem proposital: primeiro a impressora (sem ela não sai
 // papel nenhum), depois o que vai escrito nele.
+//
+// Kora Printer (2026-11-30): a impressora, o layout e "onde cada item
+// imprime" passaram a ser configurados no próprio Kora Printer, a pedido do
+// dono. As três abas viraram uma, que mostra a situação dele neste computador.
+// Os componentes antigos (PerfilImpressora, LayoutComanda, PontosImpressao)
+// seguem no repositório para a configuração que já existe no banco ser lida
+// e entregue ao Kora Printer.
 const ABAS = [
-  { id: "impressora", label: "Impressora e papel" },
-  { id: "layout",     label: "Layout da comanda" },
-  { id: "pontos",     label: "Onde cada item imprime" },
+  { id: "impressora", label: "Impressoras" },
   { id: "ponte",      label: "Pedidos sem Internet" },
 ];
 
@@ -52,9 +55,7 @@ export default function ConfiguracaoImpressao({ sz }) {
         ))}
       </div>
 
-      {aba === "impressora" && <PerfilImpressora sz={sz} />}
-      {aba === "layout"     && <LayoutComanda />}
-      {aba === "pontos"     && <PontosImpressao sz={sz} />}
+      {aba === "impressora" && <ImpressaoNoKoraPrinter />}
       {aba === "ponte"      && <PonteLocalConfig sz={sz} />}
     </div>
   );

@@ -1,0 +1,93 @@
+import { useEffect, useState } from "react";
+import { LuPrinter, LuCircleCheck, LuTriangleAlert, LuDownload, LuLoaderCircle } from "react-icons/lu";
+import { lerConfigImpressaoPonte, importarConfigImpressaoPonte, esquecerProntoKoraPrinter } from "@/features/ponte/dados/ponte";
+import { buscarConfigImpressao } from "@/features/impressao/dados/impressao";
+import { configParaKoraPrinter } from "@/features/impressao/regras/motorDocumento";
+import { ENDERECO_DOWNLOAD_PONTE } from "@/features/ponte/regras/ponteDownload";
+import "./ImpressaoNoKoraPrinter.css";
+
+// Desde 2026-11-30 as impressoras, as áreas (cozinha, bar...), o que vai para
+// cada área e o layout do papel são configurados no Kora Printer, o programa
+// do computador do caixa. Esta tela diz em que pé ele está neste computador e
+// a próxima ação: instalar, levar a configuração que já existia, ou abrir o
+// Kora Printer para mudar.
+export default function ImpressaoNoKoraPrinter() {
+  const [estado, setEstado] = useState("procurando"); // procurando | pronto | sem_config | ausente
+  const [levando, setLevando] = useState(false);
+  const [erro, setErro] = useState("");
+
+  const conferir = async () => {
+    setEstado("procurando");
+    const { data, error } = await lerConfigImpressaoPonte();
+    setEstado(error || !data ? "ausente" : data.pronto ? "pronto" : "sem_config");
+  };
+  useEffect(() => { conferir(); }, []);
+
+  const levarConfiguracao = async () => {
+    setLevando(true); setErro("");
+    const { data } = await buscarConfigImpressao();
+    const config = configParaKoraPrinter(data);
+    if (!config) {
+      setLevando(false);
+      setErro("Este sistema não tinha impressora configurada. Escolha as impressoras direto no Kora Printer.");
+      return;
+    }
+    const r = await importarConfigImpressaoPonte(config);
+    esquecerProntoKoraPrinter();
+    setLevando(false);
+    if (r.error) { setErro(r.error.message || "Não deu para levar a configuração. Tente de novo."); return; }
+    conferir();
+  };
+
+  return (
+    <section className="impressao-kora" aria-live="polite">
+      <div className="impressao-kora__topo">
+        <LuPrinter size={22} aria-hidden="true" className="impressao-kora__icone" />
+        <div>
+          <h2 className="impressao-kora__titulo">As impressoras agora ficam no Kora Printer</h2>
+          <p className="impressao-kora__ajuda">
+            Impressoras, áreas (caixa, cozinha, bar), o que sai em cada área e o layout do papel são escolhidos no
+            Kora Printer, o programa do computador do caixa. Abra pelo ícone perto do relógio do Windows.
+          </p>
+        </div>
+      </div>
+
+      {estado === "procurando" && (
+        <p className="impressao-kora__estado"><LuLoaderCircle size={16} className="impressao-kora__gira" aria-hidden="true" /> Procurando o Kora Printer neste computador...</p>
+      )}
+
+      {estado === "pronto" && (
+        <p className="impressao-kora__estado impressao-kora__estado--ok"><LuCircleCheck size={16} aria-hidden="true" /> O Kora Printer deste computador está configurado e imprimindo.</p>
+      )}
+
+      {estado === "sem_config" && (
+        <div className="impressao-kora__bloco">
+          <p className="impressao-kora__estado impressao-kora__estado--alerta"><LuTriangleAlert size={16} aria-hidden="true" /> O Kora Printer está aberto, mas ainda sem impressoras.</p>
+          <p className="impressao-kora__ajuda">Se este sistema já tinha as impressoras configuradas, leve tudo para o Kora Printer com um toque. Ele também faz isso sozinho na primeira impressão.</p>
+          <div className="impressao-kora__acoes">
+            <button type="button" className="impressao-kora__btn impressao-kora__btn--pri" onClick={levarConfiguracao} disabled={levando}>
+              {levando ? "Levando..." : "Levar a configuração para o Kora Printer"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {estado === "ausente" && (
+        <div className="impressao-kora__bloco">
+          <p className="impressao-kora__estado impressao-kora__estado--alerta"><LuTriangleAlert size={16} aria-hidden="true" /> O Kora Printer não está aberto neste computador.</p>
+          <p className="impressao-kora__ajuda">Sem ele, os papéis saem pela janela de impressão do navegador. Com ele, saem direto na impressora térmica, cada um na sua área.</p>
+          <div className="impressao-kora__acoes">
+            {ENDERECO_DOWNLOAD_PONTE && (
+              <a href={ENDERECO_DOWNLOAD_PONTE} target="_blank" rel="noreferrer" className="impressao-kora__btn impressao-kora__btn--pri">
+                <LuDownload size={16} aria-hidden="true" /> Baixar o Kora Printer
+              </a>
+            )}
+            <button type="button" className="impressao-kora__btn" onClick={conferir}>Procurar de novo</button>
+          </div>
+        </div>
+      )}
+
+      {erro && <div className="impressao-kora__erro" role="alert">{erro}</div>}
+    </section>
+  );
+}

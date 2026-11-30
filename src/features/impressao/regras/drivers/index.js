@@ -1,5 +1,6 @@
 import * as browserRaster from "./browserRaster";
 import * as escposPonte from "./escposPonte";
+import { koraPrinterPronto, enviarDocumentoPonte } from "@/features/ponte/dados/ponte";
 
 /**
  * F020 — registro de drivers de impressão (decisão 025). Cada driver
@@ -53,6 +54,14 @@ export function selecionarDriver(perfil) {
  * @returns {Promise<{error: object|null}>}
  */
 export async function imprimirDocumento(documento, perfil) {
+  // Com o Kora Printer aberto e configurado neste computador, todo papel sai
+  // por ele, na área padrão (ou na área pedida): é lá que a impressora é
+  // escolhida desde 2026-11-30, não mais no navegador.
+  // Ele monta o papel com o layout dele, por isso vai o documento, não as linhas.
+  if (await koraPrinterPronto()) {
+    const r = await enviarDocumentoPonte({ tipo: "papel", documento, area: perfil?.areaKora ?? "padrao", id: perfil?.idImpressao });
+    return { error: r.error ? { message: r.error.message } : null };
+  }
   const driver = selecionarDriver(perfil);
   return driver.imprimir(documento, perfil);
 }

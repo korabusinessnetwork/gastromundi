@@ -2,7 +2,32 @@ import { buscarConfigImpressao, montarViaProducao } from "../dados/impressao";
 import { agruparItensPorPonto, normalizarPontos, pontoDoItem } from "./pontos";
 import { lancamentosDoPedido } from "./lancamentos";
 import { imprimirDocumento } from "./drivers";
-import { idDaImpressao } from "./motorDocumento";
+import { idDaImpressao, configParaKoraPrinter } from "./motorDocumento";
+import { lerConfigImpressaoPonte, importarConfigImpressaoPonte, enviarDocumentoPonte, esquecerProntoKoraPrinter } from "@/features/ponte/dados/ponte";
+
+/**
+ * Kora Printer (2026-11-30): a configuração de impressão mora nele. Se ele
+ * está aberto neste computador, o sistema manda o PEDIDO e ele separa por
+ * área e monta o papel. Na primeira vez em que ele aparece sem configuração,
+ * recebe a que estava no banco, para ninguém precisar refazer nada.
+ * Devolve null quando não há Kora Printer (o caminho antigo continua).
+ */
+async function imprimirPeloKoraPrinter(order, configDoBanco, chaveDaAcao) {
+  const { data, error } = await lerConfigImpressaoPonte();
+  if (error || !data) return null; // sem Kora Printer, ou Ponte antiga sem a rota
+  if (!data.pronto) {
+    const config = configParaKoraPrinter(configDoBanco);
+    if (!config) return null;
+    const importado = await importarConfigImpressaoPonte(config);
+    esquecerProntoKoraPrinter();
+    if (importado.error || !importado.data?.pronto) return null;
+  }
+  // A chave da ação vai como id: o Kora Printer calcula os MESMOS ids de
+  // impressão do caminho antigo, e um papel nunca sai duas vezes por ter
+  // ido por um caminho na primeira tentativa e pelo outro na segunda.
+  const r = await enviarDocumentoPonte({ id: chaveDaAcao, tipo: "comanda", pedido: order });
+  return { error: r.error ? { message: r.error.message } : null };
+}
 
 /**
  * Ponto único que os fluxos de UI (Cozinha, Ponte/Palm) chamam pra
@@ -87,6 +112,8 @@ function consolidarErros(falhas, totalDestinos) {
  */
 export async function enviarViaProducao(order, configPreLida, chaveDaAcao) {
   const configImpressao = configPreLida ?? (await buscarConfigImpressao()).data;
+  const peloKoraPrinter = await imprimirPeloKoraPrinter(order, configImpressao, chaveDaAcao);
+  if (peloKoraPrinter) return peloKoraPrinter;
   const documento = montarViaProducao({ pedido: order });
 
   // Normaliza uma vez só (é idempotente — a config lida já vem normalizada)

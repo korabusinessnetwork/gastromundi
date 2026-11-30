@@ -37,6 +37,9 @@ export function validarConfigImpressao(config) {
   if (perfil.larguraMm !== undefined && !LARGURAS.includes(Number(perfil.larguraMm))) return { ok: false, erro: "A largura do papel tem de ser 58 mm ou 80 mm." };
   if (perfil.copias !== undefined && !(Number.isInteger(Number(perfil.copias)) && Number(perfil.copias) >= 1 && Number(perfil.copias) <= 5)) return { ok: false, erro: "Use de 1 a 5 cópias." };
   if (!impressoraValida(perfil.impressora)) return { ok: false, erro: "A impressora principal está incompleta." };
+  if (config.layoutComanda !== undefined && !(Array.isArray(config.layoutComanda) && config.layoutComanda.length <= 40)) {
+    return { ok: false, erro: "O layout do papel veio num formato inválido." };
+  }
   const rot = config.roteamento ?? {};
   if (typeof rot !== "object" || Array.isArray(rot)) return { ok: false, erro: "O roteamento veio num formato inválido." };
   for (const mapa of [rot.categorias, rot.produtos]) {

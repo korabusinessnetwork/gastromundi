@@ -37,6 +37,7 @@ function destinoValido(impressora) {
   if (!impressora || typeof impressora !== "object") return false;
   if (impressora.tipo === "windows") return Boolean(impressora.nome);
   if (impressora.tipo === "rede") return Boolean(impressora.host);
+  if (impressora.tipo === "area") return true; // o Kora Printer resolve a impressora da área
   return false;
 }
 

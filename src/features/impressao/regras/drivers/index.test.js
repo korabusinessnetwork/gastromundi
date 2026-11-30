@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 
+let pronto = false;
 vi.mock("@/features/ponte/dados/ponte", () => ({
   enviarImpressaoPonte: vi.fn(async () => ({ data: { id: "abc", estado: "na_fila" }, error: null })),
+  koraPrinterPronto: vi.fn(async () => pronto),
+  enviarDocumentoPonte: vi.fn(async () => ({ data: { ok: true }, error: null })),
 }));
 
 const { selecionarDriver, imprimirDocumento, DRIVER_PADRAO, OPCOES_DRIVER } = await import("./index");
@@ -54,5 +57,15 @@ describe("imprimirDocumento", () => {
     expect(spy).toHaveBeenCalledWith(documento, perfil);
     expect(resultado).toEqual({ error: null });
     spy.mockRestore();
+  });
+
+  it("com o Kora Printer pronto, todo papel vai para ele montar, na área padrão", async () => {
+    pronto = true;
+    const { enviarDocumentoPonte } = await import("@/features/ponte/dados/ponte");
+    const documento = { tipo: "comprovante" };
+    const r = await imprimirDocumento(documento, { driver: "browser-raster" });
+    expect(enviarDocumentoPonte).toHaveBeenCalledWith({ tipo: "papel", documento, area: "padrao", id: undefined });
+    expect(r).toEqual({ error: null });
+    pronto = false;
   });
 });

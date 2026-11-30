@@ -1026,10 +1026,26 @@ async function tratarRequisicao(req, res) {
     if (!estaConfigurado(configImpressao)) {
       return responderJson(res, 409, { erro: "O Kora Printer ainda não foi configurado. Abra o Kora Printer e escolha as impressoras." });
     }
-    if (dados?.tipo !== "comanda" || !dados?.pedido || typeof dados.pedido !== "object") {
-      return responderJson(res, 400, { erro: "Documento inválido: mande o tipo \"comanda\" e o pedido." });
+    const id = typeof dados?.id === "string" && dados.id.length >= ID_IMPRESSAO_MINIMO ? dados.id : null;
+    // Cupom, pré-nota, comprovante: um papel só, montado com o layout do
+    // Kora Printer, na área pedida (ou na padrão).
+    if (dados?.tipo === "papel" && dados.documento && typeof dados.documento === "object") {
+      const impressora = motor.impressoraDaArea(configImpressao.config, dados.area ?? "padrao");
+      if (!impressora) return responderJson(res, 409, { erro: "Essa área ainda não tem impressora no Kora Printer. Abra o Kora Printer e escolha a impressora." });
+      let linhas;
+      try {
+        linhas = motor.linhasDoPapel(dados.documento, configImpressao.config);
+      } catch (e) {
+        logarErro("não consegui montar o papel", e);
+        return responderJson(res, 400, { erro: "Não consegui montar este papel." });
+      }
+      const perfil = configImpressao.config.perfilImpressora ?? {};
+      const r = colocarNaFila({ destino: impressora, linhas, cortaPapel: perfil.cortaPapel !== false, copias: Number(perfil.copias) || 1 }, id ? id.slice(0, 64) : "");
+      return responderJson(res, r.status, r.corpo);
     }
-    const id = typeof dados.id === "string" && dados.id.length >= ID_IMPRESSAO_MINIMO ? dados.id : null;
+    if (dados?.tipo !== "comanda" || !dados?.pedido || typeof dados.pedido !== "object") {
+      return responderJson(res, 400, { erro: "Documento inválido: mande o tipo \"comanda\" com o pedido, ou \"papel\" com o documento." });
+    }
     let papeis;
     try {
       papeis = motor.papeisDaComanda(dados.pedido, configImpressao.config, id);
