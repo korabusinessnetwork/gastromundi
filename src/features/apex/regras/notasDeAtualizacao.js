@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-11-30",
     titulo: "Radar de oportunidades mais certeiro",
     itens: [
+      { tipo: "novo", texto: "Site novo do kora.codes: um pacote só, com o sistema inteiro, e o botão Começar agora. O dono do negócio cria a conta, cadastra o estabelecimento, escolhe o endereço, paga e entra no sistema dele já pronto, sem falar com ninguém. O pagamento online abre quando a forma de cobrança for escolhida; até lá, a página oferece falar com a Kora." },
       { tipo: "novo", texto: "As impressoras agora são escolhidas no Kora Printer, e não mais no navegador. Na janela dele, em Escolher impressoras e áreas, o dono cria as áreas (caixa, cozinha, bar), escolhe a impressora de cada uma e diz para onde vai cada categoria do cardápio, com exceção por produto." },
       { tipo: "novo", texto: "O que aparece no cupom e na comanda (logo, endereço, CNPJ, rodapé, total, troco e o resto) também é escolhido no Kora Printer, junto com a largura do papel, as vias e o corte." },
       { tipo: "melhoria", texto: "O sistema manda o pedido inteiro ao Kora Printer, e ele separa o papel da cozinha e o do bar sozinho. Na primeira vez, o Kora Printer recebe a configuração que já estava no sistema, para ninguém começar do zero." },
