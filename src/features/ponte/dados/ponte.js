@@ -70,7 +70,7 @@ export async function confirmarPedidosPonte(ids) {
 // restaurante no meio do serviço — precisa saber o que fazer, não o
 // nome do erro de rede. Erro HTTP da própria Ponte (que já vem em
 // português) passa direto.
-const AVISO_PONTE_FORA = "A Ponte KORA não está rodando neste computador. Abra a Ponte e tente imprimir de novo.";
+const AVISO_PONTE_FORA = "O Kora Printer não está aberto neste computador. Abra o Kora Printer e tente imprimir de novo.";
 
 function erroAmigavelPonte(error) {
   if (!error) return null;

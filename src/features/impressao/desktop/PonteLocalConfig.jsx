@@ -270,26 +270,25 @@ export default function PonteLocalConfig() {
             {ENDERECO_DOWNLOAD_PONTE && (
               <a
                 href={ENDERECO_DOWNLOAD_PONTE}
-                download
+                target="_blank"
                 rel="noreferrer"
                 className="ponte-config__baixar"
               >
-                <LuDownload size={16} /> Baixar o programa da ponte
+                <LuDownload size={16} /> Baixar o Kora Printer
               </a>
             )}
             <p><strong>Para ligar:</strong></p>
             <ol className="ponte-config__passos">
               <li>
                 {ENDERECO_DOWNLOAD_PONTE
-                  ? <>Descompacte o <code>KoraPonte.zip</code> que você acabou de baixar, clique nele com o botão direito e escolha <strong>Extrair tudo</strong>, e dê dois cliques no <code>KoraPonte.exe</code> que aparecer.</>
-                  : <>Copie o arquivo <code>KoraPonte.exe</code> para este computador e dê dois cliques nele.</>}
+                  ? <>Abra o <code>KoraPrinter-Setup</code> que você acabou de baixar e espere terminar. O Kora Printer abre sozinho e fica perto do relógio do Windows.</>
+                  : <>Instale o Kora Printer neste computador. Peça o instalador ao suporte da Kora.</>}
               </li>
-              <li>No painel que abrir, clique em <strong>Instalar neste computador</strong>, ela passa a abrir sozinha junto com o Windows.</li>
+              <li>Ele passa a abrir sozinho junto com o Windows. Se este computador tinha a KORA Ponte, o Kora Printer toma o lugar dela sozinho.</li>
               <li>Volte aqui e ligue a chave <strong>Receber pedidos do celular do garçom neste computador</strong>.</li>
             </ol>
             <p className="ponte-config__muted">
-              Não precisa instalar mais nada, nem digitar código ou endereço. O passo a passo
-              completo está no arquivo <code>ponte/INSTALACAO.md</code>.
+              Não precisa instalar mais nada, nem digitar código ou endereço.
             </p>
           </div>
         </div>

@@ -1,0 +1,57 @@
+[hidden] { display: none !important; }
+:root {
+  --bg: #0b0d14; --card: #141824; --surface: #1b2030; --border: #2a3042;
+  --text: #f2f4f8; --muted: #9aa8c4; --accent: #7c3aed; --green: #10b981; --red: #ef4444; --warn: #f59e0b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: "Segoe UI", Inter, system-ui, sans-serif; font-size: 14px; }
+.kp { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+
+.kp-selo { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; }
+.kp-selo__titulo { font-weight: 700; font-size: 17px; }
+.kp-selo__detalhe { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.kp-selo--ok { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
+.kp-selo--problema { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+.kp-selo--atencao, .kp-selo--iniciando { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.kp-ponto { width: 12px; height: 12px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 25%, transparent); flex-shrink: 0; }
+
+.kp-aviso { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.kp-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.kp-card--problema { background: color-mix(in srgb, var(--red) 8%, var(--card)); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+.kp-rot { font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+.kp-nome { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.kp-sub { font-size: 12.5px; color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+.kp-passos { margin: 0; padding-left: 18px; line-height: 1.6; }
+
+.kp-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.kp-btn { min-height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.kp-btn:hover:not(:disabled) { border-color: var(--accent); }
+.kp-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.kp-btn--pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+.kp-btn--mini { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+.kp-select { min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; }
+.kp-msg { font-size: 12.5px; min-height: 0; }
+.kp-msg--ok { color: var(--green); }
+.kp-msg--erro { color: var(--red); }
+
+.kp-lista { display: flex; flex-direction: column; }
+.kp-item { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.kp-item:first-child { border-top: none; }
+.kp-item__hora { color: var(--muted); width: 42px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.kp-item__rotulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-item__sit { font-weight: 700; white-space: nowrap; }
+.kp-item__sit--ok { color: var(--green); }
+.kp-item__sit--erro { color: var(--red); }
+.kp-item__sit--andamento { color: var(--warn); }
+.kp-vazio { font-size: 13px; color: var(--muted); }
+
+.kp-rodape { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
+.kp-chave { display: inline-flex; align-items: center; gap: 8px; color: var(--text); cursor: pointer; }
+.kp-chave input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.kp-chave span { width: 34px; height: 20px; border-radius: 10px; background: var(--border); position: relative; transition: background 0.15s; }
+.kp-chave span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.kp-chave input:checked + span { background: var(--green); }
+.kp-chave input:checked + span::after { left: 17px; }
+.kp-chave input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }

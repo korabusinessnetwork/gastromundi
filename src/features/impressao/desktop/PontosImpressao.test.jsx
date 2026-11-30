@@ -113,7 +113,7 @@ describe("PontosImpressao, aviso de ponto ainda não salvo", () => {
 });
 
 describe("PontosImpressao, Ponte fechada x Ponte com erro", () => {
-  it("Ponte fechada mostra a orientação de abrir o KoraPonte.exe", async () => {
+  it("Ponte fechada mostra a orientação de abrir o Kora Printer", async () => {
     // `erroAmigavelPonte` (src/features/ponte/dados/ponte.js) já traduziu o erro de rede para
     // português e marcou `foraDoAr`. A tela tem que ramificar por essa marca:
     // farejar "failed to fetch" na mensagem nunca acertaria.
@@ -124,7 +124,7 @@ describe("PontosImpressao, Ponte fechada x Ponte com erro", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /procurar impressoras/i }));
 
-    await waitFor(() => expect(screen.getByText(/Dê dois cliques no KoraPonte\.exe/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Abra pelo ícone Kora Printer/i)).toBeInTheDocument());
   });
 
   it("erro da própria Ponte mostra a mensagem dela, não a orientação", async () => {
@@ -134,6 +134,6 @@ describe("PontosImpressao, Ponte fechada x Ponte com erro", () => {
     await userEvent.click(screen.getByRole("button", { name: /procurar impressoras/i }));
 
     await waitFor(() => expect(screen.getByText(/spooler do Windows não respondeu/i)).toBeInTheDocument());
-    expect(screen.queryByText(/Dê dois cliques no KoraPonte\.exe/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Abra pelo ícone Kora Printer/i)).not.toBeInTheDocument();
   });
 });

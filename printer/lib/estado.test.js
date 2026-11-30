@@ -1,0 +1,70 @@
+import { describe, it, expect } from "vitest";
+import { rotuloDoTrabalho, situacaoDoTrabalho, ultimasImpressoes, resumirEstado, temVersaoNova, trabalhosParaTentarDeNovo } from "./estado.js";
+
+const vinculado = { estabelecimento: { vinculado: true, nome: "Casa Coffee Colab" } };
+
+describe("rotuloDoTrabalho", () => {
+  it("prefere a linha que fala de comanda, mesa ou venda", () => {
+    expect(rotuloDoTrabalho({ linhas: ["CASA COFFEE COLAB", "--------", "COMANDA 13   Mesa 4", "1x Cafe"] })).toBe("COMANDA 13 Mesa 4");
+  });
+  it("sem palavra conhecida, usa a primeira linha com texto", () => {
+    expect(rotuloDoTrabalho({ linhas: ["", "=====", "TESTE DE IMPRESSAO"] })).toBe("TESTE DE IMPRESSAO");
+  });
+  it("linha comprida é encurtada, e sem linhas vira Impressão", () => {
+    expect(rotuloDoTrabalho({ linhas: ["x".repeat(60)] })).toHaveLength(40);
+    expect(rotuloDoTrabalho({})).toBe("Impressão");
+  });
+});
+
+describe("situacaoDoTrabalho", () => {
+  it("traduz os estados da fila", () => {
+    expect(situacaoDoTrabalho({ estado: "concluido" })).toEqual({ tipo: "ok", texto: "impresso" });
+    expect(situacaoDoTrabalho({ estado: "falhou" }).tipo).toBe("erro");
+    expect(situacaoDoTrabalho({ estado: "na_fila", tentativas: 0 }).tipo).toBe("andamento");
+    expect(situacaoDoTrabalho({ estado: "na_fila", tentativas: 2 }).tipo).toBe("erro");
+  });
+});
+
+describe("ultimasImpressoes", () => {
+  it("mais recentes primeiro, limitado", () => {
+    const t = [1, 2, 3].map((n) => ({ id: `i${n}`, criadoEm: `2026-11-30T1${n}:00:00Z`, estado: "concluido", linhas: [`COMANDA ${n}`] }));
+    expect(ultimasImpressoes(t, 2).map((x) => x.id)).toEqual(["i3", "i2"]);
+  });
+});
+
+describe("resumirEstado", () => {
+  it("tudo impresso e ligado ao estabelecimento: tudo certo", () => {
+    expect(resumirEstado({ ponteNoAr: true, painel: vinculado, trabalhos: [{ estado: "concluido" }] }))
+      .toMatchObject({ tipo: "ok", detalhe: "Ligado a Casa Coffee Colab" });
+  });
+  it("impressão falhando: problema, contando o que espera, com o que fazer", () => {
+    const r = resumirEstado({ ponteNoAr: true, painel: vinculado, trabalhos: [
+      { estado: "na_fila", tentativas: 1 }, { estado: "na_fila", tentativas: 0 }, { estado: "falhou" }, { estado: "concluido" },
+    ] });
+    expect(r.tipo).toBe("problema");
+    expect(r.detalhe).toBe("3 impressões esperando na fila");
+    expect(r.passos).toHaveLength(3);
+  });
+  it("sem vínculo: pede para abrir o sistema", () => {
+    expect(resumirEstado({ ponteNoAr: true, painel: { estabelecimento: { vinculado: false } } }).tipo).toBe("atencao");
+  });
+  it("motor fora do ar: iniciando no começo, problema depois", () => {
+    expect(resumirEstado({ ponteNoAr: false, iniciando: true }).tipo).toBe("iniciando");
+    expect(resumirEstado({ ponteNoAr: false }).tipo).toBe("problema");
+  });
+});
+
+describe("temVersaoNova", () => {
+  it("compara número por número", () => {
+    expect(temVersaoNova("1.2.9", "1.2.10")).toBe(true);
+    expect(temVersaoNova("1.2.10", "1.2.9")).toBe(false);
+    expect(temVersaoNova("1.0.0", "1.0.0")).toBe(false);
+    expect(temVersaoNova("1.0.0", "")).toBe(false);
+  });
+});
+
+describe("trabalhosParaTentarDeNovo", () => {
+  it("só os que desistiram", () => {
+    expect(trabalhosParaTentarDeNovo([{ id: "a", estado: "falhou" }, { id: "b", estado: "na_fila" }]).map((t) => t.id)).toEqual(["a"]);
+  });
+});

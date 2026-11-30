@@ -1,0 +1,59 @@
+# Kora Printer
+
+Programa do computador do caixa. Imprime as comandas e cupons do sistema KORA e
+recebe os pedidos do celular quando a internet cai. Fica perto do relógio do
+Windows, sem janela preta, e substitui a KORA Ponte.
+
+Por dentro ele roda o mesmo servidor da Ponte (`../ponte/servidor.js`), com o
+Node do próprio Electron e a janela escondida. O motor, a fila de impressão e o
+vínculo com o estabelecimento são os mesmos, e os dados ficam na mesma pasta da
+Ponte (`%LOCALAPPDATA%\KORA\Ponte\dados`): quem migra não liga nada de novo.
+
+## O que acontece ao abrir pela primeira vez
+
+1. Se a KORA Ponte antiga estiver ligada, o Kora Printer pede a ela para
+   desligar a abertura com o Windows e sair. Depois apaga a tarefa agendada
+   "KORA Ponte" e os atalhos "KORA Ponte" que tenham sobrado. É isso que tira a
+   tela preta que aparecia ao ligar o computador.
+2. Liga a abertura junto com o Windows, já escondido perto do relógio. O dono
+   pode desligar no rodapé da janela.
+3. Liga a Ponte por dentro e passa a mostrar o estado.
+
+## Gerar o instalador
+
+O instalador sai de uma máquina Windows de verdade, no GitHub Actions
+(`.github/workflows/kora-printer.yml`). Ele roda sozinho a cada push que mexe
+em `printer/` ou `ponte/`, e também pode ser disparado à mão na aba Actions.
+A execução:
+
+- gera `KoraPrinter-Setup-<versão>.exe`;
+- instala sem perguntar nada e abre o programa;
+- confere que a Ponte de dentro responde na porta 8123, que nenhum CMD foi
+  aberto e que o executável é de janela (sem console);
+- tira uma foto da janela.
+
+Instalador, foto e conferência ficam em **Actions, Kora Printer, a execução,
+Artifacts, kora-printer-windows**.
+
+No Linux o gerador do instalador precisa do Wine, e o Wine do ambiente de
+desenvolvimento não funciona. Para testar a janela no Linux:
+`npm install` e `npx electron . --no-sandbox` (com `xvfb-run` se não houver tela).
+
+## Publicar uma versão
+
+1. Suba o número em `printer/package.json` (`version`).
+2. Baixe o instalador dos artefatos do Actions e suba no Google Drive, com
+   "qualquer pessoa com o link pode ver".
+3. Em `public/kora-printer/versao.json`, coloque a versão nova e o link do Drive.
+   O site publica o arquivo em `https://kora.codes/kora-printer/versao.json`, e
+   todo Kora Printer aberto mostra "Versão nova disponível" com o botão Baixar
+   (confere ao abrir e a cada 6 horas).
+4. Na Vercel, `VITE_PONTE_DOWNLOAD_URL` com o mesmo link do Drive: é para onde
+   apontam os botões "Baixar o Kora Printer" do sistema.
+
+## Aviso do Windows na instalação
+
+Sem certificado de assinatura digital, o Windows mostra "O Windows protegeu o
+seu computador" na primeira vez. Clique em **Mais informações** e depois em
+**Executar assim mesmo**. O certificado custa de R$ 400 a R$ 2.000 por ano;
+fica para depois (Restrições de Custo).

@@ -22,6 +22,7 @@ export default [
     ignores: [
       "dist/**", "dev-dist/**", "node_modules/**", "public/**", "coverage/**",
       "ponte/**", "bot/**", "tools/**", "supabase/**", "executavel/**",
+      "printer/dist/**", "printer/node_modules/**",
       // Hooks do agente: scripts Node do ambiente de desenvolvimento, não do app.
       ".claude/**",
     ],
@@ -64,6 +65,20 @@ export default [
   {
     files: ["scripts/**/*.{js,mjs}", "*.config.js"],
     languageOptions: { globals: globals.node },
+  },
+  // Kora Printer: o processo principal e as regras rodam no Node do Electron;
+  // a janela roda no navegador dele.
+  {
+    files: ["printer/main.js", "printer/lib/**/*.js", "printer/preload.cjs"],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["printer/preload.cjs"],
+    languageOptions: { sourceType: "commonjs" },
+  },
+  {
+    files: ["printer/janela/**/*.js"],
+    languageOptions: { globals: globals.browser, sourceType: "script" },
   },
   // As três fronteiras abaixo usam a mesma regra (`no-restricted-imports`). No
   // flat config, o bloco que vem depois substitui a regra inteira para os

@@ -95,8 +95,7 @@ export default function CardPonto({ ponto, somenteUm, confirmando, onAtualizar, 
 
         {statusPonte === "ausente" && (
           <div className="pontos-impressao__status pontos-impressao__status--atencao">
-            <LuCircleAlert size={13} color={varColor(C.warn)} /> A Ponte não está rodando neste computador. Dê dois
-            cliques no KoraPonte.exe, ele trabalha em segundo plano, sem abrir janela, e procure de novo.
+            <LuCircleAlert size={13} color={varColor(C.warn)} /> O Kora Printer não está aberto neste computador. Abra pelo ícone Kora Printer na Área de Trabalho e procure de novo.
           </div>
         )}
         {statusPonte === "erro" && (

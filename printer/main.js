@@ -1,0 +1,332 @@
+// Kora Printer, processo principal (Electron).
+//
+// O que ele faz:
+// - roda por dentro o MESMO servidor da Ponte (ponte/servidor.js), escondido,
+//   com o Node do próprio Electron: nada de janela preta;
+// - fica com um ícone perto do relógio, verde, amarelo ou vermelho;
+// - mostra a janela do Kora Printer ao clicar no ícone; fechar a janela só
+//   esconde, o programa continua imprimindo;
+// - abre junto com o Windows, já escondido;
+// - na primeira vez, aposenta a Ponte antiga (que abria o CMD ao ligar o PC):
+//   pede a ela para desligar a abertura automática e sair, e limpa tarefa
+//   agendada e atalhos que tenham sobrado;
+// - avisa quando há versão nova (link do Google Drive, lido de kora.codes).
+
+import { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, Notification, shell } from "electron";
+import { spawn, execFile } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { resumirEstado, ultimasImpressoes, temVersaoNova, trabalhosParaTentarDeNovo } from "./lib/estado.js";
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
+const RAIZ_PONTE = app.isPackaged ? path.join(process.resourcesPath, "ponte") : path.join(AQUI, "..", "ponte");
+const PORTA = Number(process.env.KORA_PONTE_PORTA) || 8123;
+const BASE = `http://127.0.0.1:${PORTA}`;
+const URL_VERSAO = process.env.KORA_PRINTER_URL_VERSAO || "https://kora.codes/kora-printer/versao.json";
+const ARG_OCULTO = "--oculto";
+const NO_WINDOWS = process.platform === "win32";
+// Só no roteiro de fotos (Linux): grava a janela e sai.
+const FOTO = process.env.KORA_PRINTER_FOTO || "";
+
+let janela = null;
+let tray = null;
+let ponte = null;
+let saindo = false;
+let ultimoTipo = null;
+let ultimoEstado = null;
+let impressoras = [];
+let versaoNova = null;
+let ponteJaRespondeu = false;
+const ligadoDesde = Date.now();
+
+// ── Uma instância só ──────────────────────────────────────────────────
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => mostrarJanela());
+}
+
+// ── Falar com a Ponte (do próprio PC, sem Origin: cliente de confiança) ─
+async function pedir(metodo, rota, corpo) {
+  const ctrl = new AbortController();
+  const tempo = setTimeout(() => ctrl.abort(), 5000);
+  try {
+    const res = await fetch(`${BASE}${rota}`, {
+      method: metodo,
+      headers: corpo ? { "Content-Type": "application/json" } : {},
+      body: corpo ? JSON.stringify(corpo) : undefined,
+      signal: ctrl.signal,
+    });
+    const json = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, json };
+  } finally {
+    clearTimeout(tempo);
+  }
+}
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const rodar = (cmd, args) => new Promise((resolve) => {
+  execFile(cmd, args, { windowsHide: true, timeout: 15000 }, (erro) => resolve(!erro));
+});
+
+// ── Pasta de dados: a mesma da Ponte instalada (vínculo e fila migram) ──
+async function pastaDeDados() {
+  if (!NO_WINDOWS) return path.join(app.getPath("userData"), "dados");
+  const { dirInstalacao } = await import(pathToFileURL(path.join(RAIZ_PONTE, "lib", "instalacao.js")).href);
+  return path.join(dirInstalacao(), "dados");
+}
+
+// ── Aposentar a Ponte antiga ──────────────────────────────────────────
+async function aposentarPonteAntiga() {
+  const saude = await pedir("GET", "/saude").catch(() => null);
+  if (saude?.json?.nome === "KORA Ponte") {
+    // Ela mesma desliga a abertura com o Windows e sai, do jeito que sabe.
+    await pedir("POST", "/autostart/desligar").catch(() => null);
+    await pedir("POST", "/parar").catch(() => null);
+    for (let i = 0; i < 20; i++) {
+      await esperar(500);
+      const ainda = await pedir("GET", "/saude").catch(() => null);
+      if (!ainda) break;
+    }
+  }
+  if (!NO_WINDOWS) return;
+  // Sobras de versões antigas que não tinham esses comandos.
+  await rodar("taskkill", ["/IM", "KoraPonte.exe", "/F"]);
+  await rodar("schtasks", ["/Delete", "/TN", "KORA Ponte", "/F"]);
+  try {
+    const { resolverCaminhosAtalhos } = await import(pathToFileURL(path.join(RAIZ_PONTE, "lib", "instalacao.js")).href);
+    const { startup, areaTrabalho } = resolverCaminhosAtalhos();
+    for (const atalho of [startup, areaTrabalho]) fs.rmSync(atalho, { force: true });
+  } catch {
+    // Sem atalho para apagar é o melhor caso.
+  }
+}
+
+// ── A Ponte por dentro, escondida, religando sozinha se cair ──────────
+async function ligarPonte() {
+  const dados = await pastaDeDados();
+  fs.mkdirSync(dados, { recursive: true });
+  ponte = spawn(process.execPath, [path.join(RAIZ_PONTE, "servidor.js"), "--autostart"], {
+    cwd: RAIZ_PONTE,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", KORA_DADOS_DIR: dados },
+    windowsHide: true,
+    stdio: "ignore",
+  });
+  ponte.on("exit", () => {
+    ponte = null;
+    if (!saindo) setTimeout(() => { ligarPonte().catch(() => {}); }, 3000);
+  });
+}
+
+// ── Ícone perto do relógio ────────────────────────────────────────────
+function icone(tipo) {
+  const nome = tipo === "ok" ? "icone-ok" : tipo === "problema" ? "icone-problema" : "icone-atencao";
+  return nativeImage.createFromPath(path.join(AQUI, "icones", `${nome}.png`));
+}
+
+function montarTray() {
+  tray = new Tray(icone("atencao"));
+  tray.setToolTip("Kora Printer");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "Abrir Kora Printer", click: () => mostrarJanela() },
+    { label: "Imprimir teste", click: () => { mostrarJanela(); janela?.webContents.send("pedir-teste"); } },
+    { type: "separator" },
+    { label: "Sair do Kora Printer", click: () => sair() },
+  ]));
+  tray.on("click", () => mostrarJanela());
+}
+
+// ── Janela ────────────────────────────────────────────────────────────
+function criarJanela(visivel) {
+  janela = new BrowserWindow({
+    width: 480,
+    height: 820,
+    minWidth: 420,
+    minHeight: 560,
+    show: visivel,
+    title: "Kora Printer",
+    backgroundColor: "#0b0d14",
+    autoHideMenuBar: true,
+    icon: path.join(AQUI, "icones", "app.png"),
+    webPreferences: {
+      preload: path.join(AQUI, "preload.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  janela.removeMenu();
+  janela.loadFile(path.join(AQUI, "janela", "index.html"));
+  // Link nunca abre dentro do programa.
+  janela.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  janela.webContents.on("will-navigate", (e) => e.preventDefault());
+  let avisouQueContinua = false;
+  janela.on("close", (e) => {
+    if (saindo) return;
+    e.preventDefault();
+    janela.hide();
+    if (!avisouQueContinua && Notification.isSupported()) {
+      avisouQueContinua = true;
+      new Notification({ title: "Kora Printer continua ligado", body: "Ele segue imprimindo. Para abrir de novo, clique no ícone perto do relógio." }).show();
+    }
+  });
+}
+
+function mostrarJanela() {
+  if (!janela) return;
+  if (janela.isMinimized()) janela.restore();
+  janela.show();
+  janela.focus();
+}
+
+function sair() {
+  saindo = true;
+  pedir("POST", "/parar").catch(() => null).finally(() => {
+    setTimeout(() => { try { ponte?.kill(); } catch { /* já saiu */ } app.quit(); }, 300);
+  });
+}
+
+// ── Estado: de 2 em 2 segundos ────────────────────────────────────────
+async function lerEstado() {
+  let painel = null;
+  let trabalhos = [];
+  let ponteNoAr = false;
+  try {
+    const [p, i] = await Promise.all([pedir("GET", "/painel/estado"), pedir("GET", "/impressao")]);
+    ponteNoAr = p.ok;
+    painel = p.ok ? p.json : null;
+    trabalhos = i.ok ? i.json?.trabalhos ?? [] : [];
+  } catch {
+    ponteNoAr = false;
+  }
+  if (ponteNoAr) ponteJaRespondeu = true;
+  const resumo = resumirEstado({ ponteNoAr, painel, trabalhos, iniciando: !ponteJaRespondeu && Date.now() - ligadoDesde < 20000 });
+  ultimoEstado = {
+    resumo,
+    estabelecimento: painel?.estabelecimento ?? null,
+    pedidosCelular: { pendentes: painel?.pendentes ?? 0, endereco: painel?.enderecoPalm ?? null },
+    ultimas: ultimasImpressoes(trabalhos),
+    trabalhos,
+    impressoras,
+    versao: app.getVersion(),
+    versaoNova,
+    abrirComWindows: app.getLoginItemSettings().openAtLogin,
+    ligadoDesde,
+  };
+  janela?.webContents.send("estado", { ...ultimoEstado, trabalhos: undefined });
+  if (tray) {
+    tray.setImage(icone(resumo.tipo));
+    tray.setToolTip(`Kora Printer, ${resumo.titulo}`);
+  }
+  if (resumo.tipo === "problema" && ultimoTipo && ultimoTipo !== "problema" && Notification.isSupported()) {
+    const aviso = new Notification({ title: resumo.titulo, body: resumo.detalhe });
+    aviso.on("click", () => mostrarJanela());
+    aviso.show();
+  }
+  ultimoTipo = resumo.tipo;
+}
+
+async function lerImpressoras() {
+  const r = await pedir("GET", "/impressoras").catch(() => null);
+  if (r?.ok) {
+    impressoras = (r.json?.impressoras ?? [])
+      .map((i) => (typeof i === "string" ? { nome: i, padrao: false } : { nome: i?.nome, padrao: Boolean(i?.padrao) }))
+      .filter((i) => i.nome);
+  }
+}
+
+async function conferirVersao() {
+  try {
+    const res = await fetch(URL_VERSAO, { cache: "no-store" });
+    if (!res.ok) return;
+    const dados = await res.json();
+    const link = String(dados?.link ?? "");
+    versaoNova = temVersaoNova(app.getVersion(), dados?.versao) && /^https:\/\//.test(link)
+      ? { versao: String(dados.versao), link }
+      : null;
+  } catch {
+    // Sem internet: tenta de novo mais tarde.
+  }
+}
+
+// ── O que a janela pode pedir ─────────────────────────────────────────
+const idNovo = (prefixo) => `${prefixo}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+
+ipcMain.handle("imprimir-teste", async (_e, nome) => {
+  const impressora = String(nome ?? "").trim();
+  if (!impressora) return { ok: false, erro: "Escolha a impressora." };
+  const agora = new Date().toLocaleString("pt-BR");
+  const r = await pedir("POST", "/imprimir", {
+    id: idNovo("teste"),
+    destino: { tipo: "windows", nome: impressora },
+    linhas: ["KORA PRINTER", "TESTE DE IMPRESSAO", "", `Impressora: ${impressora}`, `Data: ${agora}`, "", "Se voce esta lendo isto,", "a impressora esta pronta."],
+    cortaPapel: true,
+    copias: 1,
+  }).catch(() => null);
+  return r?.ok ? { ok: true } : { ok: false, erro: r?.json?.erro ?? "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
+});
+
+ipcMain.handle("reimprimir", async (_e, id) => {
+  const t = (ultimoEstado?.trabalhos ?? []).find((x) => x.id === id);
+  if (!t) return { ok: false, erro: "Essa impressão não está mais na lista." };
+  const r = await pedir("POST", "/imprimir", { id: idNovo("reimp"), destino: t.destino, linhas: t.linhas, cortaPapel: t.cortaPapel, copias: t.copias }).catch(() => null);
+  return r?.ok ? { ok: true } : { ok: false, erro: r?.json?.erro ?? "Não deu para reimprimir agora." };
+});
+
+ipcMain.handle("tentar-de-novo", async () => {
+  const lista = trabalhosParaTentarDeNovo(ultimoEstado?.trabalhos ?? []);
+  for (const t of lista) {
+    await pedir("POST", "/imprimir", { id: t.id, destino: t.destino, linhas: t.linhas, cortaPapel: t.cortaPapel, copias: t.copias }).catch(() => null);
+  }
+  await lerImpressoras();
+  await lerEstado();
+  return { ok: true, reenviadas: lista.length };
+});
+
+ipcMain.handle("abrir-com-windows", (_e, ligar) => {
+  app.setLoginItemSettings({ openAtLogin: Boolean(ligar), args: [ARG_OCULTO] });
+  return app.getLoginItemSettings().openAtLogin;
+});
+
+ipcMain.handle("baixar-versao", async () => {
+  if (versaoNova?.link) await shell.openExternal(versaoNova.link);
+});
+
+ipcMain.handle("estado-agora", () => (ultimoEstado ? { ...ultimoEstado, trabalhos: undefined } : null));
+
+// ── Início ────────────────────────────────────────────────────────────
+app.whenReady().then(async () => {
+  if (NO_WINDOWS) app.setAppUserModelId("codes.kora.printer");
+  const oculto = process.argv.includes(ARG_OCULTO);
+  // Primeira execução: abre junto com o Windows (o dono pode desligar).
+  const marca = path.join(app.getPath("userData"), "primeira-vez.json");
+  if (!fs.existsSync(marca)) {
+    app.setLoginItemSettings({ openAtLogin: true, args: [ARG_OCULTO] });
+    try { fs.mkdirSync(path.dirname(marca), { recursive: true }); fs.writeFileSync(marca, JSON.stringify({ em: new Date().toISOString() })); } catch { /* segue */ }
+  }
+  montarTray();
+  criarJanela(!oculto || Boolean(FOTO));
+  await aposentarPonteAntiga().catch(() => {});
+  await ligarPonte().catch(() => {});
+  setInterval(() => { lerEstado().catch(() => {}); }, 2000);
+  setInterval(() => { lerImpressoras().catch(() => {}); }, 30000);
+  setTimeout(() => { lerImpressoras().catch(() => {}); }, 3000);
+  conferirVersao();
+  setInterval(conferirVersao, 6 * 60 * 60 * 1000);
+
+  if (FOTO) {
+    setTimeout(async () => {
+      try {
+        const img = await janela.webContents.capturePage();
+        fs.writeFileSync(FOTO, img.toPNG());
+      } finally {
+        sair();
+      }
+    }, Number(process.env.KORA_PRINTER_FOTO_ESPERA) || 9000);
+  }
+});
+
+app.on("window-all-closed", (e) => e.preventDefault());
+app.on("before-quit", () => { saindo = true; });

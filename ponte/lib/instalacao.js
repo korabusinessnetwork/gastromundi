@@ -215,6 +215,11 @@ export function resolverDirInstalacao({ env = process.env, homedir = os.homedir(
  * @returns {string}
  */
 export function resolverDirDados({ empacotado, raizDev, env = process.env, homedir = os.homedir() }) {
+  // O Kora Printer roda este mesmo servidor por dentro e aponta a pasta de
+  // dados por aqui: a mesma %LOCALAPPDATA%\KORA\Ponte\dados da Ponte instalada,
+  // para quem migra não perder o vínculo nem a fila.
+  const forcada = texto(env?.KORA_DADOS_DIR);
+  if (forcada) return forcada;
   // Em dev, `dados/` continua ao lado do servidor.js, exatamente como sempre
   // foi — quem clona o repositório não perde token nem fila ao atualizar.
   if (!empacotado) return path.join(raizDev ?? ".", "dados");

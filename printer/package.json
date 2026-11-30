@@ -1,0 +1,53 @@
+{
+  "name": "kora-printer",
+  "productName": "Kora Printer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Kora Printer: imprime as comandas e cupons do sistema KORA e recebe os pedidos do celular quando a internet cai, em segundo plano, perto do relógio.",
+  "author": "Kora",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "codes.kora.printer",
+    "productName": "Kora Printer",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": [
+      "main.js",
+      "preload.cjs",
+      "package.json",
+      "lib/**/*.js",
+      "!lib/**/*.test.js",
+      "janela/**",
+      "icones/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../ponte",
+        "to": "ponte",
+        "filter": ["servidor.js", "package.json", "palm.html", "painel.html", "lib/*.js", "!lib/*.test.js"]
+      }
+    ],
+    "win": {
+      "target": ["nsis"],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Kora Printer",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "KoraPrinter-Setup-${version}.exe"
+    }
+  }
+}

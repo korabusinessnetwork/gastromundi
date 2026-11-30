@@ -80,6 +80,17 @@ afterAll(() => {
 const HOME_FALSO = path.join("C:\\", "Users", "caixa");
 
 describe("resolverDirDados", () => {
+  it("KORA_DADOS_DIR manda em tudo: é como o Kora Printer aponta a pasta de dados da Ponte", () => {
+    const pasta = path.join("C:\\", "Users", "caixa", "AppData", "Local", "KORA", "Ponte", "dados");
+    expect(resolverDirDados({ empacotado: false, raizDev: "/qualquer", env: { KORA_DADOS_DIR: pasta } })).toBe(pasta);
+    expect(resolverDirDados({ empacotado: true, env: { KORA_DADOS_DIR: pasta, LOCALAPPDATA: "X:\\outro" } })).toBe(pasta);
+  });
+
+  it("KORA_DADOS_DIR vazio é ignorado", () => {
+    const raiz = path.join("C:\\", "repo", "ponte");
+    expect(resolverDirDados({ empacotado: false, raizDev: raiz, env: { KORA_DADOS_DIR: "  " } })).toBe(path.join(raiz, "dados"));
+  });
+
   it("em dev, usa a raiz passada — dados/ fica ao lado do servidor.js", () => {
     const raiz = path.join("C:\\", "repo", "ponte");
     expect(resolverDirDados({ empacotado: false, raizDev: raiz })).toBe(path.join(raiz, "dados"));

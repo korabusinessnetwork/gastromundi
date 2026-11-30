@@ -267,25 +267,22 @@ export default function PerfilImpressora() {
                   {ENDERECO_DOWNLOAD_PONTE && (
                     <a
                       href={ENDERECO_DOWNLOAD_PONTE}
-                      download
+                      target="_blank"
                       rel="noreferrer"
                       className="perfil-impressora__btn-baixar"
                     >
-                      <LuDownload size={14} /> Baixar o programa da impressora
+                      <LuDownload size={14} /> Baixar o Kora Printer
                     </a>
                   )}
                 </div>
 
-                {/* O download vem compactado porque o executável sozinho não
-                    cabe no limite de upload do plano gratuito. A instrução mora
-                    aqui, colada no botão, e não só na mensagem de "não está
-                    rodando": quem baixa em qualquer outro estado da tela também
-                    precisa saber que tem de descompactar antes — senão dá dois
-                    cliques no .zip e nada acontece. */}
+                {/* A instrução mora colada no botão, e não só na mensagem de
+                    "não está aberto": quem baixa em qualquer estado da tela
+                    precisa saber o que fazer com o instalador. */}
                 {ENDERECO_DOWNLOAD_PONTE && (
                   <p className="perfil-impressora__dica-baixar">
-                    Vem compactado: descompacte o arquivo e dê dois cliques no <code>KoraPonte.exe</code> que aparecer.
-                    Ele trabalha em segundo plano, sem abrir janela.
+                    Abra o instalador que você baixou. O Kora Printer fica perto do relógio do Windows e
+                    trabalha em segundo plano, sem abrir janela preta.
                   </p>
                 )}
 
@@ -293,8 +290,8 @@ export default function PerfilImpressora() {
                   <div className="perfil-impressora__status perfil-impressora__status--atencao">
                     <LuCircleAlert size={13} color={varColor(C.warn)} />{" "}
                     {ENDERECO_DOWNLOAD_PONTE
-                      ? "A Ponte não está rodando neste computador. Baixe e abra o programa no botão acima e procure de novo."
-                      : "A Ponte não está rodando neste computador. Dê dois cliques no KoraPonte.exe, ele trabalha em segundo plano, sem abrir janela, e procure de novo."}
+                      ? "O Kora Printer não está aberto neste computador. Baixe e instale pelo botão acima e procure de novo."
+                      : "O Kora Printer não está aberto neste computador. Abra pelo ícone Kora Printer na Área de Trabalho e procure de novo."}
                   </div>
                 )}
                 {statusPonte === "erro" && (

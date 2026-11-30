@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>Kora Printer</title>
+  <link rel="stylesheet" href="janela.css">
+</head>
+<body>
+  <main class="kp">
+    <section id="selo" class="kp-selo kp-selo--iniciando" role="status" aria-live="polite">
+      <span class="kp-ponto" aria-hidden="true"></span>
+      <div><div id="selo-titulo" class="kp-selo__titulo">Ligando o Kora Printer</div><div id="selo-detalhe" class="kp-selo__detalhe">Só um instante.</div></div>
+    </section>
+
+    <section id="versao-nova" class="kp-aviso" hidden>
+      <span id="versao-nova-texto">Versão nova disponível</span>
+      <button id="versao-nova-baixar" class="kp-btn kp-btn--pri kp-btn--mini" type="button">Baixar</button>
+    </section>
+
+    <section id="problema" class="kp-card kp-card--problema" hidden>
+      <div class="kp-rot">O que fazer</div>
+      <ol id="problema-passos" class="kp-passos"></ol>
+      <div class="kp-acoes"><button id="tentar" class="kp-btn kp-btn--pri" type="button">Tentar de novo</button></div>
+      <div id="tentar-msg" class="kp-msg" role="status"></div>
+    </section>
+
+    <section class="kp-card">
+      <div class="kp-rot">Estabelecimento</div>
+      <div id="estab-nome" class="kp-nome">Ainda não ligado</div>
+      <div id="estab-sub" class="kp-sub">Abra o sistema KORA neste computador e entre com o seu login.</div>
+    </section>
+
+    <section class="kp-card">
+      <div class="kp-rot">Impressora</div>
+      <label class="kp-sub" for="impressora">Impressora para o teste</label>
+      <select id="impressora" class="kp-select"></select>
+      <div class="kp-acoes">
+        <button id="teste" class="kp-btn kp-btn--pri" type="button">Imprimir teste</button>
+      </div>
+      <div id="teste-msg" class="kp-msg" role="status"></div>
+      <p class="kp-sub">A impressora de cada área (caixa, cozinha, bar) é escolhida no sistema, em Configurações, Impressão.</p>
+    </section>
+
+    <section class="kp-card">
+      <div class="kp-rot">Pedidos pelo celular sem internet</div>
+      <div id="palm-nome" class="kp-nome">Pronto para receber</div>
+      <div id="palm-sub" class="kp-sub"></div>
+    </section>
+
+    <section class="kp-card">
+      <div class="kp-rot">Últimas impressões</div>
+      <div id="ultimas" class="kp-lista"></div>
+    </section>
+  </main>
+  <footer class="kp-rodape">
+    <label class="kp-chave"><input id="abrir-windows" type="checkbox" role="switch"><span aria-hidden="true"></span>Abrir junto com o Windows</label>
+    <span id="versao">Versão</span>
+  </footer>
+  <script src="janela.js"></script>
+</body>
+</html>

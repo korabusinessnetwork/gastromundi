@@ -136,7 +136,7 @@ describe("impressão pela Ponte", () => {
     const { data, error } = await enviarImpressaoPonte({ destino: {}, linhas: [] });
 
     expect(data).toBeNull();
-    expect(error.message).toContain("Ponte KORA não está rodando");
+    expect(error.message).toContain("Kora Printer não está aberto");
     expect(error.message).not.toMatch(/fetch|TypeError/i);
     // A tela ramifica por esta marca, não pela mensagem: a mensagem daqui é
     // em português e nenhum farejo de "failed to fetch" acertaria nela.
@@ -150,7 +150,7 @@ describe("impressão pela Ponte", () => {
 
     const { error } = await listarImpressorasPonte();
 
-    expect(error.message).toContain("Ponte KORA não está rodando");
+    expect(error.message).toContain("Kora Printer não está aberto");
     expect(error.foraDoAr).toBe(true);
   });
 

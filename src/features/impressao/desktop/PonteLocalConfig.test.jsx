@@ -230,7 +230,7 @@ describe("PonteLocalConfig, baixar o programa da ponte", () => {
     const botao = botaoBaixar();
     expect(botao).not.toBeNull();
     expect(botao.getAttribute("href")).toBe(ENDERECO);
-    expect(botao.textContent).toContain("Baixar o programa da ponte");
+    expect(botao.textContent).toContain("Baixar o Kora Printer");
   });
 
   it("com o botão, o passo 1 fala do arquivo baixado em vez de pedir cópia por fora", async () => {
@@ -239,23 +239,20 @@ describe("PonteLocalConfig, baixar o programa da ponte", () => {
     expect(passo1()).toContain("acabou de baixar");
   });
 
-  // O programa é publicado compactado (o plano gratuito do Storage recusa o
-  // .exe cru). Um passo 1 que mandasse dar dois cliques direto no arquivo
-  // baixado pararia o dono no .zip, sem nada acontecendo.
-  it("com o botão, o passo 1 manda descompactar antes do duplo clique", async () => {
+  // O Kora Printer vem como instalador: o passo 1 manda abrir o instalador,
+  // não descompactar zip nem procurar o KoraPonte.exe.
+  it("com o botão, o passo 1 manda abrir o instalador do Kora Printer", async () => {
     await abrirComEndereco(ENDERECO);
 
-    expect(passo1()).toContain("Descompacte");
-    expect(passo1()).toContain("KoraPonte.exe");
+    expect(passo1()).toContain("KoraPrinter-Setup");
+    expect(passo1()).not.toContain("Descompacte");
   });
 
   it("sem endereço configurado, não existe botão e o passo a passo segue como era", async () => {
     await abrirComEndereco("");
 
     expect(botaoBaixar()).toBeNull();
-    expect(passo1()).toContain("Copie o arquivo");
-    // Quem recebeu o arquivo por fora já tem o .exe na mão: mandar
-    // descompactar aqui seria pedir um zip que ele não tem.
+    expect(passo1()).toContain("Peça o instalador ao suporte");
     expect(passo1()).not.toContain("Descompacte");
   });
 
@@ -263,6 +260,6 @@ describe("PonteLocalConfig, baixar o programa da ponte", () => {
     await abrirComEndereco("peça-o-ao-suporte");
 
     expect(botaoBaixar()).toBeNull();
-    expect(passo1()).toContain("Copie o arquivo");
+    expect(passo1()).toContain("Peça o instalador ao suporte");
   });
 });

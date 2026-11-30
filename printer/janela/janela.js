@@ -1,0 +1,146 @@
+// Janela do Kora Printer. Recebe o estado do processo principal e desenha.
+// Todo texto que vem de fora entra por textContent, nunca como HTML.
+const api = window.koraPrinter;
+const $ = (id) => document.getElementById(id);
+
+let impressoraEscolhida = null;
+
+function tempoLigado(desde) {
+  const min = Math.max(0, Math.floor((Date.now() - desde) / 60000));
+  if (min < 1) return "acabou de ligar";
+  if (min < 60) return `ligado há ${min} min`;
+  const h = Math.floor(min / 60);
+  return `ligado há ${h} h ${min % 60} min`;
+}
+
+function hora(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function mensagem(el, texto, tipo) {
+  el.textContent = texto ?? "";
+  el.className = `kp-msg${tipo ? ` kp-msg--${tipo}` : ""}`;
+}
+
+function desenhar(e) {
+
+  const r = e.resumo;
+  $("selo").className = `kp-selo kp-selo--${r.tipo}`;
+  $("selo-titulo").textContent = r.titulo;
+  $("selo-detalhe").textContent = r.tipo === "ok" && e.estabelecimento?.vinculado
+    ? `${e.estabelecimento.nome}, ${tempoLigado(e.ligadoDesde)}`
+    : r.detalhe;
+
+  $("versao-nova").hidden = !e.versaoNova;
+  if (e.versaoNova) $("versao-nova-texto").textContent = `Versão nova disponível (${e.versaoNova.versao})`;
+
+  $("problema").hidden = !r.passos;
+  if (r.passos) {
+    const ol = $("problema-passos");
+    ol.replaceChildren(...r.passos.map((p) => { const li = document.createElement("li"); li.textContent = p; return li; }));
+  }
+
+  const estab = e.estabelecimento;
+  $("estab-nome").textContent = estab?.vinculado ? estab.nome : "Ainda não ligado";
+  $("estab-sub").textContent = estab?.vinculado
+    ? "Ligado sozinho quando o caixa entrou no sistema neste computador."
+    : "Abra o sistema KORA neste computador e entre com o seu login.";
+
+  desenharImpressoras(e.impressoras ?? []);
+
+  const palm = e.pedidosCelular ?? {};
+  $("palm-nome").textContent = palm.pendentes > 0
+    ? `${palm.pendentes} ${palm.pendentes === 1 ? "pedido esperando" : "pedidos esperando"} o caixa`
+    : "Pronto para receber";
+  $("palm-sub").textContent = palm.endereco ? `Endereço para o celular: ${palm.endereco}` : "O celular usa este computador quando a internet cai.";
+
+  desenharUltimas(e.ultimas ?? []);
+
+  $("abrir-windows").checked = Boolean(e.abrirComWindows);
+  $("versao").textContent = `Versão ${e.versao}`;
+}
+
+function desenharImpressoras(lista) {
+  const sel = $("impressora");
+  const nomes = lista.map((i) => i.nome).join("|");
+  if (sel.dataset.nomes === nomes) return;
+  sel.dataset.nomes = nomes;
+  if (lista.length === 0) {
+    const op = document.createElement("option");
+    op.textContent = "Nenhuma impressora encontrada no Windows";
+    op.value = "";
+    sel.replaceChildren(op);
+    sel.disabled = true;
+    $("teste").disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  $("teste").disabled = false;
+  const padrao = lista.find((i) => i.padrao)?.nome ?? lista[0].nome;
+  sel.replaceChildren(...lista.map((i) => {
+    const op = document.createElement("option");
+    op.value = i.nome;
+    op.textContent = i.padrao ? `${i.nome} (padrão do Windows)` : i.nome;
+    return op;
+  }));
+  sel.value = lista.some((i) => i.nome === impressoraEscolhida) ? impressoraEscolhida : padrao;
+}
+
+function desenharUltimas(lista) {
+  const caixa = $("ultimas");
+  if (lista.length === 0) {
+    const vazio = document.createElement("div");
+    vazio.className = "kp-vazio";
+    vazio.textContent = "Nada impresso ainda hoje.";
+    caixa.replaceChildren(vazio);
+    return;
+  }
+  caixa.replaceChildren(...lista.map((t) => {
+    const item = document.createElement("div");
+    item.className = "kp-item";
+    const h = document.createElement("span"); h.className = "kp-item__hora"; h.textContent = hora(t.criadoEm);
+    const o = document.createElement("span"); o.className = "kp-item__rotulo"; o.textContent = t.rotulo; o.title = t.rotulo;
+    const s = document.createElement("span"); s.className = `kp-item__sit kp-item__sit--${t.situacao.tipo}`;
+    s.textContent = t.situacao.tipo === "ok" ? `✓ ${t.situacao.texto}` : t.situacao.texto;
+    item.append(h, o, s);
+    if (t.situacao.tipo !== "andamento") {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "kp-btn kp-btn--mini"; b.textContent = "Reimprimir";
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        const r = await api.reimprimir(t.id);
+        b.textContent = r.ok ? "Enviado" : "Tentar de novo";
+        b.disabled = false;
+      });
+      item.append(b);
+    }
+    return item;
+  }));
+}
+
+async function imprimirTeste() {
+  const nome = $("impressora").value;
+  const msg = $("teste-msg");
+  if (!nome) return mensagem(msg, "Nenhuma impressora encontrada no Windows.", "erro");
+  $("teste").disabled = true;
+  mensagem(msg, "Mandando o teste para a impressora...");
+  const r = await api.imprimirTeste(nome);
+  $("teste").disabled = false;
+  mensagem(msg, r.ok ? `Teste enviado para ${nome}. Confira se o papel saiu.` : r.erro, r.ok ? "ok" : "erro");
+}
+
+$("impressora").addEventListener("change", (e) => { impressoraEscolhida = e.target.value; });
+$("teste").addEventListener("click", imprimirTeste);
+$("tentar").addEventListener("click", async () => {
+  $("tentar").disabled = true;
+  const r = await api.tentarDeNovo();
+  $("tentar").disabled = false;
+  mensagem($("tentar-msg"), r.reenviadas > 0 ? `${r.reenviadas} ${r.reenviadas === 1 ? "impressão voltou" : "impressões voltaram"} para a fila.` : "A fila tenta de novo sozinha a cada poucos segundos.", "ok");
+});
+$("versao-nova-baixar").addEventListener("click", () => api.baixarVersao());
+$("abrir-windows").addEventListener("change", async (e) => { e.target.checked = await api.abrirComWindows(e.target.checked); });
+
+api.aoMudarEstado(desenhar);
+api.aoPedirTeste(() => { $("teste").focus(); imprimirTeste(); });
+api.estadoAgora().then((e) => { if (e) desenhar(e); });

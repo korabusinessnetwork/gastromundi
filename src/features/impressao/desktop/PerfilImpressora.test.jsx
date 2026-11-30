@@ -96,7 +96,7 @@ describe("PerfilImpressora, baixar o programa da impressora", () => {
     const botao = botaoBaixar();
     expect(botao).not.toBeNull();
     expect(botao.getAttribute("href")).toBe(ENDERECO);
-    expect(botao.textContent).toContain("Baixar o programa da impressora");
+    expect(botao.textContent).toContain("Baixar o Kora Printer");
   });
 
   // O programa é publicado compactado (o plano gratuito do Storage recusa o
@@ -104,13 +104,13 @@ describe("PerfilImpressora, baixar o programa da impressora", () => {
   // .zip, não acontece nada, e ele conclui que o programa está quebrado. A
   // dica fica colada no botão — e não só na mensagem de "a Ponte não está
   // rodando" — porque o botão aparece em qualquer estado da tela.
-  it("avisa que o arquivo vem compactado, junto do botão", async () => {
+  it("diz o que fazer com o instalador, junto do botão", async () => {
     await abrirComEndereco(ENDERECO);
 
     const dica = dicaBaixar();
     expect(dica).not.toBeNull();
-    expect(dica.textContent).toContain("descompacte");
-    expect(dica.textContent).toContain("KoraPonte.exe");
+    expect(dica.textContent).toContain("Abra o instalador");
+    expect(dica.textContent).toContain("Kora Printer");
   });
 
   it("sem endereço configurado, não existe botão nenhum", async () => {

@@ -1,0 +1,88 @@
+// Kora Printer, regras puras: o que a janela e o ícone mostram, a partir do
+// que a Ponte (o motor que roda por dentro) responde. Nada aqui toca em
+// Electron, rede ou disco, por isso tudo tem teste.
+
+const PALAVRAS_DO_ROTULO = /\b(comanda|mesa|pedido|venda|cupom|delivery|balc[aã]o|senha)\b/i;
+
+/** Rótulo curto de uma impressão, tirado das primeiras linhas do papel. */
+export function rotuloDoTrabalho(trabalho) {
+  const linhas = (Array.isArray(trabalho?.linhas) ? trabalho.linhas : [])
+    .map((l) => String(l ?? "").replace(/\s+/g, " ").trim())
+    .filter((l) => l && !/^[-=*_.\s]+$/.test(l));
+  const escolhida = linhas.slice(0, 8).find((l) => PALAVRAS_DO_ROTULO.test(l)) ?? linhas[0] ?? "Impressão";
+  return escolhida.length > 40 ? `${escolhida.slice(0, 39)}…` : escolhida;
+}
+
+/** Situação de uma impressão em palavras do balcão. */
+export function situacaoDoTrabalho(trabalho) {
+  switch (trabalho?.estado) {
+    case "concluido": return { tipo: "ok", texto: "impresso" };
+    case "imprimindo": return { tipo: "andamento", texto: "imprimindo" };
+    case "falhou": return { tipo: "erro", texto: "não saiu" };
+    default: return (Number(trabalho?.tentativas) || 0) > 0
+      ? { tipo: "erro", texto: "na fila" }
+      : { tipo: "andamento", texto: "na fila" };
+  }
+}
+
+/** As impressões mais recentes primeiro. */
+export function ultimasImpressoes(trabalhos, quantas = 8) {
+  return [...(Array.isArray(trabalhos) ? trabalhos : [])]
+    .sort((a, b) => String(b?.criadoEm ?? "").localeCompare(String(a?.criadoEm ?? "")))
+    .slice(0, quantas)
+    .map((t) => ({ id: t.id, criadoEm: t.criadoEm, rotulo: rotuloDoTrabalho(t), situacao: situacaoDoTrabalho(t) }));
+}
+
+/**
+ * Estado geral, para o selo do topo, a cor do ícone e o aviso do Windows.
+ *
+ * @param {{ ponteNoAr: boolean, painel?: object|null, trabalhos?: object[] }} p
+ * @returns {{ tipo: "ok"|"problema"|"atencao"|"iniciando", titulo: string, detalhe: string, passos?: string[] }}
+ */
+export function resumirEstado({ ponteNoAr, painel = null, trabalhos = [], iniciando = false }) {
+  if (!ponteNoAr) {
+    return iniciando
+      ? { tipo: "iniciando", titulo: "Ligando o Kora Printer", detalhe: "Só um instante." }
+      : { tipo: "problema", titulo: "O serviço de impressão parou", detalhe: "Ligando de novo sozinho. Se não voltar em um minuto, feche e abra o Kora Printer." };
+  }
+  const lista = Array.isArray(trabalhos) ? trabalhos : [];
+  const comFalha = lista.filter((t) => t?.estado === "falhou" || (t?.estado === "na_fila" && (Number(t?.tentativas) || 0) > 0));
+  if (comFalha.length > 0) {
+    const esperando = lista.filter((t) => t?.estado === "na_fila" || t?.estado === "falhou").length;
+    return {
+      tipo: "problema",
+      titulo: "A impressora não responde",
+      detalhe: `${esperando} ${esperando === 1 ? "impressão esperando" : "impressões esperando"} na fila`,
+      passos: [
+        "Confira se a impressora está ligada e com papel.",
+        "Confira o cabo da impressora.",
+        "Toque em Tentar de novo. O que estava na fila sai na ordem.",
+      ],
+    };
+  }
+  const estab = painel?.estabelecimento;
+  if (!estab?.vinculado) {
+    return {
+      tipo: "atencao",
+      titulo: "Falta ligar ao estabelecimento",
+      detalhe: "Abra o sistema KORA neste computador e entre com o seu login. A ligação é automática.",
+    };
+  }
+  return { tipo: "ok", titulo: "Tudo certo, imprimindo", detalhe: `Ligado a ${estab.nome}` };
+}
+
+/** `remota` é mais nova que `atual`? Compara "1.2.10" com "1.2.9" do jeito certo. */
+export function temVersaoNova(atual, remota) {
+  const partes = (v) => String(v ?? "").split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const a = partes(atual);
+  const b = partes(remota);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((b[i] ?? 0) !== (a[i] ?? 0)) return (b[i] ?? 0) > (a[i] ?? 0);
+  }
+  return false;
+}
+
+/** Trabalhos que "Tentar de novo" manda outra vez (o mesmo id pede reimpressão). */
+export function trabalhosParaTentarDeNovo(trabalhos) {
+  return (Array.isArray(trabalhos) ? trabalhos : []).filter((t) => t?.estado === "falhou");
+}

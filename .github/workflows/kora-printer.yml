@@ -1,0 +1,107 @@
+# Kora Printer: gera o instalador do Windows numa máquina Windows de verdade,
+# instala, abre e confere que funciona. O instalador e a foto da janela ficam
+# nos artefatos desta execução para baixar e subir no Google Drive.
+#
+# Roda no Windows porque o gerador do instalador (NSIS) precisa do Windows; no
+# Linux ele depende do Wine. Repositório público: GitHub Actions é gratuito.
+name: Kora Printer
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "printer/**"
+      - "ponte/**"
+      - ".github/workflows/kora-printer.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: kora-printer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: printer/package-lock.json
+
+      - name: Dependências
+        working-directory: printer
+        run: npm ci --no-audit --no-fund
+
+      - name: Gerar o instalador
+        working-directory: printer
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Instalar sem perguntar nada
+        working-directory: printer
+        run: |
+          $instalador = Get-ChildItem dist -Filter "KoraPrinter-Setup-*.exe" | Select-Object -First 1
+          if (-not $instalador) { throw "Instalador não foi gerado." }
+          "Instalador: $($instalador.Name) ($([math]::Round($instalador.Length / 1MB, 1)) MB)" | Tee-Object -FilePath dist/conferencia.txt
+          Start-Process -FilePath $instalador.FullName -ArgumentList "/S" -Wait
+
+      - name: Abrir e conferir
+        working-directory: printer
+        run: |
+          # O instalador abre o programa no fim; fechamos para abrir com a foto.
+          Get-Process "Kora Printer" -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 2
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "Kora Printer.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Kora Printer.exe não foi instalado em LOCALAPPDATA\Programs." }
+          "Instalado em: $($exe.FullName)" | Tee-Object -FilePath dist/conferencia.txt -Append
+
+          # O .exe precisa ser de janela (subsistema 2), nunca de console (3).
+          $bytes = [System.IO.File]::ReadAllBytes($exe.FullName)
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          $subsistema = [BitConverter]::ToUInt16($bytes, $pe + 24 + 68)
+          "Subsistema do exe: $subsistema (2 = sem console)" | Tee-Object -FilePath dist/conferencia.txt -Append
+          if ($subsistema -ne 2) { throw "O executável é de console e abriria a tela preta." }
+
+          $env:KORA_PRINTER_FOTO = (Join-Path (Get-Location) "dist\janela-windows.png")
+          $env:KORA_PRINTER_FOTO_ESPERA = "20000"
+          $proc = Start-Process -FilePath $exe.FullName -PassThru
+
+          # A Ponte de dentro tem de responder na porta 8123.
+          $saude = $null
+          for ($i = 0; $i -lt 40 -and -not $saude; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $saude = Invoke-RestMethod -Uri "http://127.0.0.1:8123/saude" -TimeoutSec 2 } catch { }
+          }
+          if (-not $saude) { throw "A Ponte de dentro do Kora Printer não respondeu na porta 8123." }
+          "Ponte respondeu: $($saude.nome) $($saude.versao)" | Tee-Object -FilePath dist/conferencia.txt -Append
+
+          # Nenhum CMD ou console pendurado no programa.
+          $filhos = Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $proc.Id }
+          "Processos filhos: $(($filhos | ForEach-Object { $_.Name }) -join ', ')" | Tee-Object -FilePath dist/conferencia.txt -Append
+          if ($filhos | Where-Object { $_.Name -match '^(cmd|conhost|powershell)\.exe$' }) { throw "O Kora Printer abriu uma janela de console." }
+
+          # Espera a foto e o programa sair sozinho.
+          $proc.WaitForExit(60000) | Out-Null
+          if (-not (Test-Path $env:KORA_PRINTER_FOTO)) { throw "A foto da janela não foi gravada." }
+          "Foto da janela gravada." | Tee-Object -FilePath dist/conferencia.txt -Append
+
+      - name: Guardar instalador e conferência
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kora-printer-windows
+          path: |
+            printer/dist/KoraPrinter-Setup-*.exe
+            printer/dist/janela-windows.png
+            printer/dist/conferencia.txt
+          if-no-files-found: warn
+          retention-days: 30
