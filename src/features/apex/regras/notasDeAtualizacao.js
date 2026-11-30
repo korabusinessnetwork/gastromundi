@@ -23,6 +23,11 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-11-30",
     titulo: "Radar de oportunidades mais certeiro",
     itens: [
+      { tipo: "novo", texto: "As impressoras agora são escolhidas no Kora Printer, e não mais no navegador. Na janela dele, em Escolher impressoras e áreas, o dono cria as áreas (caixa, cozinha, bar), escolhe a impressora de cada uma e diz para onde vai cada categoria do cardápio, com exceção por produto." },
+      { tipo: "novo", texto: "O que aparece no cupom e na comanda (logo, endereço, CNPJ, rodapé, total, troco e o resto) também é escolhido no Kora Printer, junto com a largura do papel, as vias e o corte." },
+      { tipo: "melhoria", texto: "O sistema manda o pedido inteiro ao Kora Printer, e ele separa o papel da cozinha e o do bar sozinho. Na primeira vez, o Kora Printer recebe a configuração que já estava no sistema, para ninguém começar do zero." },
+      { tipo: "melhoria", texto: "Em Configurações, Impressão, a tela mostra se o Kora Printer está ligado e pronto, com o botão de baixar quando ele não está neste computador." },
+      { tipo: "novo", texto: "App Kora Garçom para Android: o celular do garçom acha o Kora Printer sozinho no Wi-Fi, sem digitar endereço de computador. Liga uma vez com o código de 6 dígitos que aparece no Kora Printer, em Ligar celular do garçom, e continua tirando pedido quando a internet cai." },
       { tipo: "novo", texto: "Dashboard: o estabelecimento inteiro numa tela só, primeiro item do menu. Faturamento do dia e do mês com meta, ticket médio, comandas abertas, vendas por hora comparadas com a média do mesmo dia da semana, faturamento de cada dia do mês, formas de pagamento, mais vendidos, comandas abertas há mais tempo e a situação do caixa. Atualiza sozinho a cada venda." },
       { tipo: "novo", texto: "No Dashboard, o quadro Precisa da sua atenção avisa estoque baixo, cancelamentos do dia, certificado digital perto de vencer e produtos com CMV acima do esperado. O aviso de CMV abre a lista com preço, custo, CMV e markup de cada produto, e o dono escolhe o CMV máximo ali mesmo." },
       { tipo: "corrigido", texto: "O relatório de Desempenho deixou de somar as vendas canceladas no faturamento, no número de vendas, nas formas de pagamento e nos mais vendidos." },
