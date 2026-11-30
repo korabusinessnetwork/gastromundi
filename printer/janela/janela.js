@@ -48,6 +48,7 @@ function desenhar(e) {
     : "Abra o sistema KORA neste computador e entre com o seu login.";
 
   desenharImpressoras(e.impressoras ?? []);
+  desenharAreas(e.areas);
 
   const palm = e.pedidosCelular ?? {};
   $("palm-nome").textContent = palm.pendentes > 0
@@ -59,6 +60,28 @@ function desenhar(e) {
 
   $("abrir-windows").checked = Boolean(e.abrirComWindows);
   $("versao").textContent = `Versão ${e.versao}`;
+}
+
+function desenharAreas(areas) {
+  const lista = $("areas-lista");
+  if (!areas || areas.length === 0) {
+    $("areas-nome").textContent = "Impressoras ainda não escolhidas";
+    $("configurar").textContent = "Escolher impressoras e áreas";
+    lista.replaceChildren();
+    return;
+  }
+  $("areas-nome").textContent = areas.length === 1 ? "1 área de impressão" : `${areas.length} áreas de impressão`;
+  $("configurar").textContent = "Mudar impressoras e áreas";
+  lista.replaceChildren(...areas.map((a) => {
+    const item = document.createElement("div");
+    item.className = "kp-lista-areas__item";
+    const nome = document.createElement("b");
+    nome.textContent = a.padrao ? `${a.nome} (principal)` : a.nome;
+    const imp = document.createElement("span");
+    imp.textContent = a.impressora ?? "sem impressora";
+    item.append(nome, imp);
+    return item;
+  }));
 }
 
 function desenharImpressoras(lista) {

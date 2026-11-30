@@ -46,6 +46,7 @@ import { lerCorpoJson, MAX_CORPO } from "./lib/corpo.js";
 import dgram from "node:dgram";
 import { garantirIdPublico, montarAnuncio, enderecosDeBroadcast, PORTA_ANUNCIO, INTERVALO_ANUNCIO_MS } from "./lib/anuncio.js";
 import { gerarCodigo, conferirCodigo, nomeDoAparelho } from "./lib/pareamento.js";
+import { catalogoParaEditor, blocosParaEditor } from "./lib/catalogoImpressao.js";
 import { validarConfigImpressao, registroDeConfig, estaConfigurado } from "./lib/configImpressao.js";
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
@@ -803,6 +804,16 @@ async function tratarRequisicao(req, res) {
     pareamento = gerarCodigo();
     const v = resumoVinculo(config);
     return responderJson(res, 200, { codigo: pareamento.codigo, expiraEm: new Date(pareamento.expiraEm).toISOString(), nome: v.vinculado ? v.nome : null });
+  }
+
+  // ── Editor da impressão na janela do Kora Printer (só o PC do caixa) ──
+  if (rota === "GET /config-impressao/editor") {
+    return responderJson(res, 200, {
+      registro: configImpressao ?? null,
+      catalogo: catalogoParaEditor(snapshot),
+      blocos: motor ? blocosParaEditor(motor.TIPOS_BLOCO) : {},
+      layoutPadrao: motor ? motor.LAYOUT_COMANDA_PADRAO : [],
+    });
   }
 
   // ── Painel e instalação (só o PC do caixa) ───────────────────────────

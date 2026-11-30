@@ -80,6 +80,10 @@ export default [
     files: ["printer/janela/**/*.js"],
     languageOptions: { globals: globals.browser, sourceType: "script" },
   },
+  {
+    files: ["printer/janela/config.js"],
+    languageOptions: { globals: globals.browser, sourceType: "module" },
+  },
   // As três fronteiras abaixo usam a mesma regra (`no-restricted-imports`). No
   // flat config, o bloco que vem depois substitui a regra inteira para os
   // arquivos em comum, então cada bloco repete a fronteira do Supabase junto

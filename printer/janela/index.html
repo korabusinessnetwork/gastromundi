@@ -32,14 +32,17 @@
     </section>
 
     <section class="kp-card">
-      <div class="kp-rot">Impressora</div>
-      <label class="kp-sub" for="impressora">Impressora para o teste</label>
-      <select id="impressora" class="kp-select"></select>
-      <div class="kp-acoes">
-        <button id="teste" class="kp-btn kp-btn--pri" type="button">Imprimir teste</button>
-      </div>
-      <div id="teste-msg" class="kp-msg" role="status"></div>
-      <p class="kp-sub">A impressora de cada área (caixa, cozinha, bar) é escolhida no sistema, em Configurações, Impressão.</p>
+      <div class="kp-rot">Impressão</div>
+      <div id="areas-nome" class="kp-nome">Impressoras ainda não escolhidas</div>
+      <div id="areas-lista" class="kp-lista-areas"></div>
+      <div class="kp-acoes"><button id="configurar" class="kp-btn kp-btn--pri" type="button">Escolher impressoras e áreas</button></div>
+      <details class="kp-teste">
+        <summary>Imprimir uma folha de teste</summary>
+        <label class="kp-sub" for="impressora">Impressora para o teste</label>
+        <select id="impressora" class="kp-select"></select>
+        <div class="kp-acoes"><button id="teste" class="kp-btn" type="button">Imprimir teste</button></div>
+        <div id="teste-msg" class="kp-msg" role="status"></div>
+      </details>
     </section>
 
     <section class="kp-card">
@@ -59,10 +62,63 @@
       <div id="ultimas" class="kp-lista"></div>
     </section>
   </main>
+  <section id="tela-config" class="kp kp-config" hidden aria-labelledby="config-titulo">
+    <div class="kp-config__topo">
+      <button id="config-voltar" class="kp-btn kp-btn--mini" type="button">Voltar</button>
+      <h1 id="config-titulo" class="kp-config__titulo">Impressoras e áreas</h1>
+    </div>
+    <div id="config-carregando" class="kp-sub">Carregando a configuração...</div>
+    <div id="config-corpo" hidden>
+      <section class="kp-card">
+        <div class="kp-rot">Áreas</div>
+        <p class="kp-sub">Cada área é um lugar que recebe papel: caixa, cozinha, bar. A principal recebe os cupons do caixa e tudo que não tiver área escolhida.</p>
+        <div id="config-areas" class="kp-areas"></div>
+        <div class="kp-acoes"><button id="config-nova-area" class="kp-btn" type="button">Adicionar área</button></div>
+      </section>
+
+      <section class="kp-card">
+        <div class="kp-rot">O que sai em cada área</div>
+        <p id="config-cat-ajuda" class="kp-sub">Escolha para onde vai o papel de cada categoria do cardápio.</p>
+        <div id="config-categorias" class="kp-rotas"></div>
+        <details id="config-excecoes" class="kp-teste">
+          <summary>Um produto vai para outra área</summary>
+          <p class="kp-sub">Use quando um produto não segue a categoria dele, por exemplo um suco que é feito na cozinha.</p>
+          <input id="config-busca" class="kp-input" type="search" placeholder="Procurar produto pelo nome" autocomplete="off">
+          <div id="config-produtos" class="kp-rotas"></div>
+        </details>
+      </section>
+
+      <section class="kp-card">
+        <div class="kp-rot">Papel</div>
+        <div class="kp-linha">
+          <span class="kp-linha__rot">Largura do papel</span>
+          <div class="kp-escolha" role="radiogroup" aria-label="Largura do papel">
+            <button type="button" class="kp-escolha__op" data-largura="58" role="radio">58 mm</button>
+            <button type="button" class="kp-escolha__op" data-largura="80" role="radio">80 mm</button>
+          </div>
+        </div>
+        <label class="kp-linha"><span class="kp-linha__rot">Vias de cada papel</span>
+          <select id="config-copias" class="kp-select kp-select--curto"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+        </label>
+        <label class="kp-linha kp-linha--check"><input id="config-corte" type="checkbox"> <span>Cortar o papel no fim</span></label>
+      </section>
+
+      <section class="kp-card">
+        <div class="kp-rot">O que aparece no papel</div>
+        <p class="kp-sub">Marque o que sai impresso no cupom e na comanda. Os textos você escreve aqui.</p>
+        <div id="config-layout" class="kp-blocos"></div>
+      </section>
+    </div>
+    <div class="kp-config__rodape">
+      <div id="config-msg" class="kp-msg" role="status"></div>
+      <button id="config-salvar" class="kp-btn kp-btn--pri" type="button">Salvar</button>
+    </div>
+  </section>
   <footer class="kp-rodape">
     <label class="kp-chave"><input id="abrir-windows" type="checkbox" role="switch"><span aria-hidden="true"></span>Abrir junto com o Windows</label>
     <span id="versao">Versão</span>
   </footer>
   <script src="janela.js"></script>
+  <script type="module" src="config.js"></script>
 </body>
 </html>

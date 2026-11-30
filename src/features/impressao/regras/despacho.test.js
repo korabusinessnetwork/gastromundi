@@ -1,9 +1,22 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockSupabase, imprimirDocumento } = vi.hoisted(() => ({
+const { mockSupabase, imprimirDocumento, ponte } = vi.hoisted(() => ({
   mockSupabase: { current: null },
   imprimirDocumento: vi.fn(async () => ({ error: null })),
+  ponte: {
+    lerConfigImpressaoPonte: vi.fn(),
+    importarConfigImpressaoPonte: vi.fn(),
+    enviarDocumentoPonte: vi.fn(),
+  },
+}));
+
+// Nunca fala com a rede: sem isto, um Kora Printer ligado na máquina de quem
+// roda o teste (porta 8123) responderia e mudaria o caminho da impressão.
+vi.mock("@/features/ponte/dados/ponte", async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...ponte,
+  esquecerProntoKoraPrinter: vi.fn(),
 }));
 vi.mock("@/lib/supabase", async () => {
   const { createMockSupabase } = await import("@/test/mockSupabase");
@@ -43,6 +56,34 @@ beforeEach(() => {
   mockSupabase.current.reset();
   localStorage.clear();
   imprimirDocumento.mockResolvedValue({ error: null });
+  ponte.lerConfigImpressaoPonte.mockResolvedValue({ data: null, error: { message: "sem Kora Printer" } });
+  ponte.importarConfigImpressaoPonte.mockResolvedValue({ data: { pronto: true }, error: null });
+  ponte.enviarDocumentoPonte.mockResolvedValue({ data: { ok: true }, error: null });
+});
+
+describe("enviarViaProducao com o Kora Printer ligado", () => {
+  it("manda o pedido inteiro ao Kora Printer e não imprime pelo caminho antigo", async () => {
+    configurarConfig({ perfilImpressora: PERFIL_TERMICA });
+    ponte.lerConfigImpressaoPonte.mockResolvedValue({ data: { pronto: true }, error: null });
+
+    const { error } = await enviarViaProducao(pedido);
+
+    expect(error).toBeNull();
+    expect(ponte.importarConfigImpressaoPonte).not.toHaveBeenCalled();
+    expect(ponte.enviarDocumentoPonte).toHaveBeenCalledWith(expect.objectContaining({ tipo: "comanda", pedido: expect.objectContaining({ comanda: "12" }) }));
+    expect(imprimirDocumento).not.toHaveBeenCalled();
+  });
+
+  it("sem configuração própria, entrega a do banco uma vez antes de mandar", async () => {
+    configurarConfig({ perfilImpressora: PERFIL_TERMICA });
+    ponte.lerConfigImpressaoPonte.mockResolvedValue({ data: { configurado: false, pronto: false }, error: null });
+
+    await enviarViaProducao(pedido);
+
+    expect(ponte.importarConfigImpressaoPonte).toHaveBeenCalledTimes(1);
+    expect(ponte.importarConfigImpressaoPonte.mock.calls[0][0].perfilImpressora.impressora).toEqual(PERFIL_TERMICA.impressora);
+    expect(ponte.enviarDocumentoPonte).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("enviarViaProducao", () => {

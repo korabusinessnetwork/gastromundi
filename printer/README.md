@@ -19,6 +19,33 @@ Ponte (`%LOCALAPPDATA%\KORA\Ponte\dados`): quem migra não liga nada de novo.
    pode desligar no rodapé da janela.
 3. Liga a Ponte por dentro e passa a mostrar o estado.
 
+## Impressoras, áreas e o papel
+
+Tudo é escolhido na janela do Kora Printer, em **Escolher impressoras e áreas**,
+e não mais no navegador:
+
+- **Áreas**: caixa, cozinha, bar, cada uma com a sua impressora do Windows. A
+  principal recebe os cupons do caixa e tudo que não tiver área escolhida.
+- **O que sai em cada área**: a área de cada categoria do cardápio, e a exceção
+  de um produto que não segue a categoria dele.
+- **Papel**: largura (58 ou 80 mm), vias e corte.
+- **O que aparece no papel**: os blocos do cupom e da comanda, ligados ou
+  desligados, e os textos (endereço, CNPJ, rodapé).
+
+O sistema manda o pedido inteiro (`POST /documento`) e o Kora Printer separa por
+área e monta o papel com o motor do sistema (`ponte/gerado/motorImpressao.js`,
+gerado por `npm run gerar-motor`). Na primeira vez, o sistema entrega a
+configuração que estava no banco, para ninguém começar do zero.
+
+O cardápio que aparece na tela é o mesmo que o caixa já manda para a Ponte; se
+ainda não chegou, basta abrir o sistema neste computador com internet.
+
+## Celular do garçom
+
+Em **Ligar celular do garçom** sai um código de 6 dígitos, válido por 5
+minutos. O app Kora Garçom (pasta `android-garcom/`) acha o Kora Printer sozinho
+no Wi-Fi e pede esse código uma vez só.
+
 ## Gerar o instalador
 
 O instalador sai de uma máquina Windows de verdade, no GitHub Actions

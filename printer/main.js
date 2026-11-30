@@ -192,12 +192,14 @@ function sair() {
 async function lerEstado() {
   let painel = null;
   let trabalhos = [];
+  let configImpressao = null;
   let ponteNoAr = false;
   try {
-    const [p, i] = await Promise.all([pedir("GET", "/painel/estado"), pedir("GET", "/impressao")]);
+    const [p, i, c] = await Promise.all([pedir("GET", "/painel/estado"), pedir("GET", "/impressao"), pedir("GET", "/config-impressao")]);
     ponteNoAr = p.ok;
     painel = p.ok ? p.json : null;
     trabalhos = i.ok ? i.json?.trabalhos ?? [] : [];
+    configImpressao = c.ok ? c.json : null;
   } catch {
     ponteNoAr = false;
   }
@@ -210,6 +212,9 @@ async function lerEstado() {
     ultimas: ultimasImpressoes(trabalhos),
     trabalhos,
     impressoras,
+    areas: configImpressao?.pronto
+      ? (configImpressao.config?.pontosImpressao ?? []).map((a) => ({ nome: a.nome, impressora: a.impressora?.nome ?? a.impressora?.host ?? null, padrao: Boolean(a.padrao) }))
+      : null,
     versao: app.getVersion(),
     versaoNova,
     abrirComWindows: app.getLoginItemSettings().openAtLogin,
@@ -299,6 +304,18 @@ ipcMain.handle("codigo-pareamento", async () => {
   return r?.ok ? { ok: true, ...r.json } : { ok: false, erro: "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
 });
 
+ipcMain.handle("editor-impressao", async () => {
+  await lerImpressoras().catch(() => {});
+  const r = await pedir("GET", "/config-impressao/editor").catch(() => null);
+  return r?.ok ? { ok: true, ...r.json, impressoras } : { ok: false, erro: "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
+});
+
+ipcMain.handle("salvar-impressao", async (_e, config) => {
+  const r = await pedir("POST", "/config-impressao", { config }).catch(() => null);
+  if (r?.ok) { await lerEstado().catch(() => {}); return { ok: true }; }
+  return { ok: false, erro: r?.json?.erro ?? "Não consegui salvar agora. Tente de novo em alguns segundos." };
+});
+
 ipcMain.handle("estado-agora", () => (ultimoEstado ? { ...ultimoEstado, trabalhos: undefined } : null));
 
 // ── Início ────────────────────────────────────────────────────────────
@@ -324,6 +341,13 @@ app.whenReady().then(async () => {
   if (FOTO) {
     setTimeout(async () => {
       try {
+        if (process.env.KORA_PRINTER_FOTO_CONFIG) {
+          await janela.webContents.executeJavaScript("document.getElementById('configurar').click()");
+          await new Promise((r) => setTimeout(r, 2000));
+          const rolar = Number(process.env.KORA_PRINTER_FOTO_CONFIG) || 0;
+          if (rolar) await janela.webContents.executeJavaScript(`document.getElementById('tela-config').scrollTop = ${rolar}`);
+          await new Promise((r) => setTimeout(r, 400));
+        }
         if (process.env.KORA_PRINTER_FOTO_PAREAR) {
           await janela.webContents.executeJavaScript("document.getElementById('parear').click(); setTimeout(() => document.getElementById('pareamento').scrollIntoView({block:'center'}), 600);");
           await new Promise((r) => setTimeout(r, 1500));
