@@ -34,7 +34,8 @@ export default function CategoriasGrupoTab({ sz }) {
         <div className="geral-tab__ajuda">
           Defina o que é comida, bebida e sobremesa: associe cada categoria a um grupo.
           O Palm usa isso no Painel do garçom para avisar a venda que falta (ex.:
-          "pediu comida e não pediu bebida e sobremesa"). Categoria sem grupo é
+          "pediu comida e não pediu bebida e sobremesa", ou "pediu bebida e não pediu
+          comida"). Categoria sem grupo é
           ignorada pelo radar.
         </div>
       </div>

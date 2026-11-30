@@ -59,7 +59,8 @@ export function totalLancamentosGarcom(comandas, { nome, username, desde } = {})
 
 /**
  * Regras declarativas de lacuna de categoria. Uma regra dispara quando a
- * comanda tem TODOS os grupos de `seTem` e NÃO tem NENHUM de `seFaltamTodos`.
+ * comanda tem TODOS os grupos de `seTem` (ou ALGUM de `seTemAlgum`) e NÃO tem
+ * NENHUM de `seFaltamTodos`.
  * Adicionar uma regra nova é só acrescentar um objeto aqui.
  */
 export const REGRAS_OPORTUNIDADE = [
@@ -76,6 +77,14 @@ export const REGRAS_OPORTUNIDADE = [
     seFaltamTodos: ["sobremesa"],
     tem: "comida",
     falta: "sobremesa",
+  },
+  {
+    // Mesa que só bebeu (bebida ou café): o garçom oferece uma porção.
+    id: "bebida-sem-comida",
+    seTemAlgum: ["bebida", "cafe"],
+    seFaltamTodos: ["comida"],
+    tem: "bebida",
+    falta: "comida",
   },
 ];
 
@@ -127,13 +136,15 @@ export function oportunidadesDaComanda(comanda, categoriaGrupo = {}, produtosPor
   // agrupa as regras que dispararam pelo que a comanda JÁ tem
   const porTem = new Map();
   for (const regra of regras) {
-    const temTodos = regra.seTem.every((g) => grupos.has(g));
+    const temTodos = regra.seTemAlgum
+      ? regra.seTemAlgum.some((g) => grupos.has(g))
+      : regra.seTem.every((g) => grupos.has(g));
     const faltamTodos = regra.seFaltamTodos.every((g) => !grupos.has(g));
     if (!temTodos || !faltamTodos) continue;
     // Não sugere o que o cardápio não tem: sem nenhum produto de sobremesa à
     // venda, "não pediu sobremesa" seria só ruído no radar do garçom.
     if (gruposOferecidos && !regra.seFaltamTodos.some((g) => gruposOferecidos.has(g))) continue;
-    const tem = regra.tem ?? regra.seTem.join(" e ");
+    const tem = regra.tem ?? (regra.seTem ?? regra.seTemAlgum).join(" e ");
     if (!porTem.has(tem)) porTem.set(tem, { ids: [], faltas: [] });
     const acc = porTem.get(tem);
     acc.ids.push(regra.id);

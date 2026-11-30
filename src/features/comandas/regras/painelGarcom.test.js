@@ -165,3 +165,29 @@ describe("radarOportunidades, só sugere o que o cardápio oferece", () => {
   });
 });
 
+describe("radar, bebida sem comida", () => {
+  const categoriaGrupo = { Comidas: "comida", Drinks: "bebida", Cafes: "cafe" };
+  const produtos = [{ id: 1, category: "Comidas" }, { id: 2, category: "Drinks" }, { id: 3, category: "Cafes" }];
+
+  it("comanda só com bebida sugere comida", () => {
+    const cards = radarOportunidades([{ id: 5, comanda: "5", items: [{ id: 2 }] }], categoriaGrupo, produtos);
+    expect(cards.map((c) => c.rotulo)).toEqual(["pediu bebida e não pediu comida"]);
+    expect(cards[0].regraId).toBe("bebida-sem-comida");
+  });
+
+  it("só café também conta como bebida", () => {
+    const cards = radarOportunidades([{ id: 6, comanda: "6", items: [{ id: 3 }] }], categoriaGrupo, produtos);
+    expect(cards.map((c) => c.rotulo)).toEqual(["pediu bebida e não pediu comida"]);
+  });
+
+  it("bebida com comida não sugere comida", () => {
+    const cards = radarOportunidades([{ id: 7, comanda: "7", items: [{ id: 1 }, { id: 2 }] }], categoriaGrupo, produtos);
+    expect(cards).toEqual([]);
+  });
+
+  it("cardápio sem comida à venda não sugere comida", () => {
+    const cards = radarOportunidades([{ id: 8, comanda: "8", items: [{ id: 2 }] }], categoriaGrupo, [{ id: 2, category: "Drinks" }]);
+    expect(cards).toEqual([]);
+  });
+});
+
