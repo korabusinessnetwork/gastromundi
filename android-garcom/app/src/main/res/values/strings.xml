@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kora Garçom</string>
+    <string name="atalho_trocar_curto">Trocar estabelecimento</string>
+    <string name="atalho_trocar_longo">Trocar de estabelecimento</string>
+</resources>

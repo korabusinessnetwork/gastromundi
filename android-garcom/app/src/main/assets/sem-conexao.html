@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kora Garçom</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main>
+  <p class="marca"><b>KORA</b> Garçom</p>
+
+  <h1>Sem conexão agora</h1>
+  <p id="explicacao">O celular não está achando a internet nem o Kora Printer do caixa.</p>
+
+  <div class="cartao">
+    <p style="margin:0 0 6px"><strong>O que conferir</strong></p>
+    <ol class="passos">
+      <li>O celular está no Wi-Fi do estabelecimento?</li>
+      <li>O Kora Printer está aberto no computador do caixa?</li>
+      <li>O computador do caixa está ligado e no mesmo Wi-Fi?</li>
+    </ol>
+  </div>
+
+  <div class="procurando" aria-live="polite">
+    <span class="giro" aria-hidden="true"></span>
+    <span id="status">Tentando de novo sozinho a cada poucos segundos...</span>
+  </div>
+
+  <button id="tentar" class="botao" type="button">Tentar agora</button>
+  <button id="trocar" class="botao secundario" type="button">Trocar de estabelecimento</button>
+</main>
+
+<script>
+(function () {
+  var ponte = window.KoraGarcom;
+  var status = document.getElementById("status");
+  var tentar = document.getElementById("tentar");
+  var nome = ponte ? ponte.estabelecimento() : "";
+
+  if (nome) {
+    document.getElementById("explicacao").textContent =
+      "O celular não está achando a internet nem o Kora Printer de " + nome + ".";
+  }
+
+  tentar.addEventListener("click", function () {
+    if (!ponte) return;
+    tentar.disabled = true;
+    status.textContent = "Tentando agora...";
+    ponte.tentarAgora();
+    setTimeout(function () {
+      tentar.disabled = false;
+      status.textContent = "Ainda sem conexão. Tentando de novo sozinho a cada poucos segundos...";
+    }, 5000);
+  });
+
+  document.getElementById("trocar").addEventListener("click", function () {
+    if (ponte) ponte.trocarEstabelecimento();
+  });
+
+  window.koraVoltar = function () { return false; };
+})();
+</script>
+</body>
+</html>

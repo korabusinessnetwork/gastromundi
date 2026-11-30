@@ -1,0 +1,19 @@
+// Kora Garçom: app Android do garçom. Acha o Kora Printer na rede local e abre o Palm.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "KoraGarcom"
+include ":app"

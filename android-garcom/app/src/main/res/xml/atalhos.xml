@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Atalho ao segurar o ícone do app: trocar de estabelecimento (desparear). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="trocar"
+        android:shortcutLongLabel="@string/atalho_trocar_longo"
+        android:shortcutShortLabel="@string/atalho_trocar_curto">
+        <intent
+            android:action="codes.kora.garcom.TROCAR"
+            android:targetClass="codes.kora.garcom.MainActivity"
+            android:targetPackage="codes.kora.garcom" />
+    </shortcut>
+</shortcuts>

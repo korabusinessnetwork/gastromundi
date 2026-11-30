@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kora Garçom</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main>
+  <p class="marca"><b>KORA</b> Garçom</p>
+
+  <!-- Passo 1: achar o Kora Printer -->
+  <section id="passo-lista">
+    <h1 id="titulo-lista">Procurando o Kora Printer na rede do estabelecimento...</h1>
+    <p class="suave" id="ajuda-lista">Deixe o celular no Wi-Fi do estabelecimento. Leva só alguns segundos.</p>
+
+    <ul class="lista" id="lista" aria-live="polite"></ul>
+
+    <div class="cartao" id="vazio" hidden>
+      <p><strong>Nenhum Kora Printer achado.</strong></p>
+      <p class="suave">Confira se o celular está no mesmo Wi-Fi do caixa e se o Kora Printer está aberto no computador do caixa.</p>
+    </div>
+
+    <div class="procurando"><span class="giro" aria-hidden="true"></span><span id="texto-procurando">Procurando...</span></div>
+  </section>
+
+  <!-- Passo 2: digitar o código -->
+  <section id="passo-codigo" hidden>
+    <h1>Digite o código</h1>
+    <p>Abra o Kora Printer no computador do caixa e toque em <strong>Ligar celular do garçom</strong>. Ele mostra um código de 6 números.</p>
+    <div class="cartao">
+      <p class="suave" style="margin:0">Ligando este celular a</p>
+      <p style="margin:0;font-size:20px;font-weight:700" id="nome-escolhido"></p>
+    </div>
+
+    <form id="form-codigo" autocomplete="off">
+      <label for="codigo" class="suave">Código de 6 números</label>
+      <input id="codigo" class="codigo" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" aria-describedby="mensagem">
+      <button id="botao-ligar" class="botao" type="submit" disabled>Ligar este celular</button>
+      <button id="botao-voltar" class="botao secundario" type="button">Escolher outro</button>
+    </form>
+
+    <div class="procurando" id="carregando" hidden style="margin-top:16px">
+      <span class="giro" aria-hidden="true"></span><span>Ligando ao Kora Printer...</span>
+    </div>
+    <div id="mensagem" class="aviso" role="alert" hidden></div>
+  </section>
+
+  <!-- Passo 3: pronto -->
+  <section id="passo-pronto" hidden>
+    <h1>Pronto, celular ligado</h1>
+    <p id="texto-pronto"></p>
+    <div class="procurando"><span class="giro" aria-hidden="true"></span><span>Abrindo a tela do garçom...</span></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var ponte = window.KoraGarcom;
+  var SEM_NOME = "Kora Printer ainda sem estabelecimento";
+  var TEMPO_PARA_VAZIO_MS = 8000;
+  var inicio = Date.now();
+  var escolhido = null;
+  var ligando = false;
+
+  var el = function (id) { return document.getElementById(id); };
+  var lista = el("lista");
+  var codigo = el("codigo");
+  var botaoLigar = el("botao-ligar");
+  var mensagem = el("mensagem");
+
+  function mostrarPasso(nome) {
+    el("passo-lista").hidden = nome !== "lista";
+    el("passo-codigo").hidden = nome !== "codigo";
+    el("passo-pronto").hidden = nome !== "pronto";
+  }
+
+  function lerAchados() {
+    try { return JSON.parse(ponte ? ponte.achados() : "[]") || []; } catch (e) { return []; }
+  }
+
+  // Os nomes vêm da rede: sempre por textContent, nunca como HTML.
+  function desenharLista() {
+    var achados = lerAchados();
+    var vazioHaTempo = Date.now() - inicio > TEMPO_PARA_VAZIO_MS;
+    lista.textContent = "";
+    achados.forEach(function (p) {
+      var li = document.createElement("li");
+      var botao = document.createElement("button");
+      botao.type = "button";
+      botao.className = "opcao";
+      var nome = document.createElement("span");
+      nome.textContent = p.nome || SEM_NOME;
+      var dica = document.createElement("small");
+      dica.textContent = "Toque para ligar este celular";
+      botao.appendChild(nome);
+      botao.appendChild(dica);
+      botao.addEventListener("click", function () { escolher(p); });
+      li.appendChild(botao);
+      lista.appendChild(li);
+    });
+    if (achados.length > 0) {
+      el("titulo-lista").textContent = "Escolha o seu estabelecimento";
+      el("ajuda-lista").textContent = "Toque no nome para ligar este celular ao Kora Printer do caixa.";
+      el("texto-procurando").textContent = "Procurando mais...";
+    } else {
+      el("titulo-lista").textContent = "Procurando o Kora Printer na rede do estabelecimento...";
+      el("ajuda-lista").textContent = "Deixe o celular no Wi-Fi do estabelecimento. Leva só alguns segundos.";
+      el("texto-procurando").textContent = vazioHaTempo ? "Continuamos procurando sozinhos..." : "Procurando...";
+    }
+    el("vazio").hidden = achados.length > 0 || !vazioHaTempo;
+  }
+
+  function escolher(p) {
+    escolhido = p;
+    el("nome-escolhido").textContent = p.nome || SEM_NOME;
+    codigo.value = "";
+    esconderMensagem();
+    atualizarBotao();
+    mostrarPasso("codigo");
+    setTimeout(function () { codigo.focus(); }, 50);
+  }
+
+  function voltarParaLista() {
+    escolhido = null;
+    ligando = false;
+    el("carregando").hidden = true;
+    mostrarPasso("lista");
+    desenharLista();
+  }
+
+  function atualizarBotao() {
+    botaoLigar.disabled = ligando || codigo.value.length !== 6;
+    el("botao-voltar").disabled = ligando;
+    codigo.disabled = ligando;
+  }
+
+  function mostrarMensagem(texto, tipo) {
+    mensagem.textContent = texto;
+    mensagem.className = "aviso " + tipo;
+    mensagem.hidden = false;
+  }
+
+  function esconderMensagem() { mensagem.hidden = true; }
+
+  codigo.addEventListener("input", function () {
+    var limpo = codigo.value.replace(/\D/g, "").slice(0, 6);
+    if (limpo !== codigo.value) codigo.value = limpo;
+    esconderMensagem();
+    atualizarBotao();
+  });
+
+  el("form-codigo").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!escolhido || ligando || codigo.value.length !== 6) return;
+    if (!ponte) { mostrarMensagem("Abra pelo app Kora Garçom para ligar o celular.", "erro"); return; }
+    ligando = true;
+    esconderMensagem();
+    el("carregando").hidden = false;
+    atualizarBotao();
+    ponte.parear(escolhido.id, codigo.value);
+  });
+
+  el("botao-voltar").addEventListener("click", voltarParaLista);
+
+  // Resposta do Java ao pareamento.
+  window.aoParear = function (r) {
+    ligando = false;
+    el("carregando").hidden = true;
+    if (r && r.ok) {
+      el("texto-pronto").textContent = "Este celular agora abre a tela do garçom de " + (r.nome || "seu estabelecimento") + ".";
+      mostrarPasso("pronto");
+      return;
+    }
+    mostrarMensagem((r && r.mensagem) || "Não deu certo. Tente de novo.", "erro");
+    codigo.value = "";
+    atualizarBotao();
+    codigo.focus();
+  };
+
+  // Botão voltar do Android: do código volta para a lista; da lista sai do app.
+  window.koraVoltar = function () {
+    if (!el("passo-codigo").hidden && !ligando) { voltarParaLista(); return true; }
+    return ligando;
+  };
+
+  desenharLista();
+  setInterval(function () { if (!el("passo-lista").hidden) desenharLista(); }, 1000);
+})();
+</script>
+</body>
+</html>
