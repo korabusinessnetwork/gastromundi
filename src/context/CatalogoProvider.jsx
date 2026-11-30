@@ -8,7 +8,8 @@ import {
   entradaEstoqueNoBanco, baixarEstoqueSubprodutoNoBanco, assinarSaldos,
 } from "@/features/estoque/dados/saldos";
 import { listarProdutos, criarProduto, atualizarProduto, excluirProduto } from "@/features/cardapio/dados/produtos";
-import { removerGrupoDaCategoria, definirGrupoDaCategoria } from "@/features/cardapio/dados/gruposCategoria";
+import { removerGrupoDaCategoria, definirGrupoDaCategoria, listarGruposCategoria, listarCategoriaGrupos } from "@/features/cardapio/dados/gruposCategoria";
+import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { processarBaixaEstoque, gerarAlertaBaixaFalhou, isRpcAusente } from "@/features/estoque/regras/estoque";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -404,6 +405,24 @@ export function CatalogoProvider({ children }) {
     }
     return { error: null };
   };
+
+  // ── Produtos e tipos das categorias ao voltar para o app ──
+  // Não chegam em tempo real: uma categoria corrigida no computador só chegava
+  // ao celular do garçom quando ele recarregasse o app, e o Radar de
+  // oportunidades seguia usando o tipo antigo. Aqui, ao voltar para o app (no
+  // máximo uma vez por minuto), o catálogo é lido de novo. Resposta vazia não
+  // apaga o que está na tela: sessão vencida ou falha também voltam vazias.
+  useEffect(() => {
+    if (!currentUser) return undefined;
+    return aoVoltarParaOApp(async () => {
+      const [prod, grupos, catGrupos] = await Promise.all([listarProdutos(), listarGruposCategoria(), listarCategoriaGrupos()]);
+      if (!prod?.error && Array.isArray(prod?.data) && prod.data.length > 0) setProductsLocal(prod.data);
+      if (!grupos?.error && Array.isArray(grupos?.data) && grupos.data.length > 0) setGruposCategoriaLocal(grupos.data);
+      // categoria_grupo pode ficar vazia de verdade (tudo como Outro), mas só
+      // aplica se os grupos também vieram, sinal de que a leitura funcionou.
+      if (!catGrupos?.error && Array.isArray(catGrupos?.data) && !grupos?.error && grupos?.data?.length > 0) setCategoriaGruposLocal(catGrupos.data);
+    });
+  }, [currentUser]);
 
   // ── Realtime: estoque (sincroniza saldo/mínimo entre dispositivos) ──
   // Requer Realtime habilitado na tabela `estoque` (Database → Replication).
