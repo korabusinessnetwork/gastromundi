@@ -14,14 +14,14 @@ Formato: `- [ ] ID título | trilha: <nome> | depende: <IDs ou nenhum> | pronto 
 - [x] T02 Motor de impressão empacotado no Kora Printer (regras do sistema via esbuild) | trilha: impressao | depende: T01 | pronto quando: a mesma comanda gera as mesmas linhas no sistema e no motor (teste)
 - [x] T03 Configuração local de impressão no Kora Printer (áreas com impressora, categorias e produtos; layout; largura), com importação da configuração atual do sistema | trilha: impressao | depende: T02 | pronto quando: testes da config e do import passam
 - [x] T04 POST /documento na Ponte: recebe o pedido, aplica a configuração local e enfileira por área, sem duplicar pela chave | trilha: impressao | depende: T03 | pronto quando: testes de rota passam
-- [ ] T05 Sistema manda o pedido ao Kora Printer e entrega a configuração atual na primeira vez; Configurações, Impressão aponta para o Kora Printer | trilha: impressao | depende: T04 | pronto quando: testes do despacho e das telas passam
-- [ ] T06 Telas do Kora Printer para impressoras e áreas, e para o layout | trilha: impressao | depende: T03 | pronto quando: janela abre no xvfb e salva a config (foto)
+- [x] T05 Sistema manda o pedido ao Kora Printer e entrega a configuração atual na primeira vez; Configurações, Impressão aponta para o Kora Printer | trilha: impressao | depende: T04 | pronto quando: testes do despacho e das telas passam
+- [x] T06 Telas do Kora Printer para impressoras e áreas, e para o layout | trilha: impressao | depende: T03 | pronto quando: janela abre no xvfb e salva a config (foto)
 
 ## Fase 3: APK do garçom que acha o Kora Printer (item 3)
 - [x] T07 Anúncio na rede (beacon UDP) a partir do Kora Printer | trilha: apk-ponte | depende: T01 | pronto quando: teste recebe o beacon
 - [x] T08 Pareamento por código de 6 dígitos (Kora Printer mostra, celular digita) | trilha: apk-ponte | depende: T01 | pronto quando: testes de pareamento passam
-- [ ] T09 App Android (WebView) que descobre, pareia e alterna entre o Palm online e o da Ponte | trilha: apk-android | depende: T01 | pronto quando: projeto Gradle completo
-- [ ] T10 GitHub Actions gera o APK | trilha: apk-android | depende: T09 | pronto quando: check-run verde e APK nos artefatos
+- [~] T09 App Android (WebView) que descobre, pareia e alterna entre o Palm online e o da Ponte | trilha: apk-android | depende: T01 | pronto quando: projeto Gradle completo
+- [~] T10 GitHub Actions gera o APK | trilha: apk-android | depende: T09 | pronto quando: check-run verde e APK nos artefatos
 - [x] T11 Kora Printer: botão "Ligar celular do garçom" com o código | trilha: apk-ponte | depende: T08 | pronto quando: foto da janela
 
 ## Fase 4: Novo kora.codes com venda direta (item 2)
