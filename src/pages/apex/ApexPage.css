@@ -35,6 +35,8 @@
   /* Derivadas de uso */
   --kora-badge-verde-bg: #E2F5EF;
   --kora-badge-verde-texto: #1E7A66;
+  --kora-badge-alerta-bg: #FDF4E4;
+  --kora-badge-alerta-texto: #6B4A12;
 
   /* Tipografia do site (handoff): títulos/CTAs Sora, corpo Space Grotesk */
   --kora-font-titulo: "Sora", system-ui, sans-serif;

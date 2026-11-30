@@ -3,7 +3,7 @@
  * planos prontos, com os preços de referência da decisão 029.
  *
  * Mora fora do componente porque duas telas dependem dos MESMOS números:
- * o construtor de plano (`ApexPlanos`) e o cadastro de conta
+ * o antigo construtor de plano e o cadastro de conta
  * (`ApexCriarContaPage`), onde a pessoa escolhe com que plano quer
  * começar. Dois catálogos iam divergir no primeiro reajuste — e o preço
  * que o cliente escolheu é o assunto da conversa comercial que vem

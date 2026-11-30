@@ -11,6 +11,9 @@ const DemoPage = lazy(() => import("@/pages/apex/demo/DemoPage"));
 // login DELE; "Criar conta" registra o pedido na fila do Console.
 const ApexEntrarPage = lazy(() => import("@/pages/apex/ApexEntrarPage"));
 const ApexCriarContaPage = lazy(() => import("@/pages/apex/ApexCriarContaPage"));
+// Cadastro sozinho: conta, negócio, pacote, pagamento e o estabelecimento
+// criado na hora (Edge Function `cadastro-self-service`).
+const ComecarPage = lazy(() => import("@/pages/apex/comecar/ComecarPage"));
 // Novidades do sistema (kora.codes/patchnotes): o que mudou em cada atualização.
 const ApexNotasPage = lazy(() => import("@/pages/apex/ApexNotasPage"));
 
@@ -23,7 +26,9 @@ const paraOLogin = <Navigate to="/login" replace />;
  * comportamento de sempre, direto ao login. A raiz no site mostra a vitrine;
  * `/entrar` existe para a porta da PLATAFORMA não abrir o login de um cliente
  * só (decisão 017); `/criar-conta` não provisiona nada, entra na fila do
- * Console (decisão 027).
+ * Console (decisão 027); `/comecar` é o cadastro sozinho, em que o próprio
+ * cliente paga e o estabelecimento nasce pela Edge Function, que confere o
+ * pagamento no servidor.
  *
  * @param {boolean} noApex - o endereço atual é o do site da Kora
  */
@@ -33,6 +38,7 @@ export function rotasApex(noApex) {
     { path: "/demo", element: noApex ? noSite(DemoPage) : paraOLogin },
     { path: "/entrar", element: noApex ? noSite(ApexEntrarPage) : paraOLogin },
     { path: "/criar-conta", element: noApex ? noSite(ApexCriarContaPage) : paraOLogin },
+    { path: "/comecar", element: noApex ? noSite(ComecarPage) : paraOLogin },
     { path: "/patchnotes", element: noApex ? noSite(ApexNotasPage) : paraOLogin },
   ];
 }

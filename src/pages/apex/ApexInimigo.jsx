@@ -10,7 +10,7 @@ import "./ApexInimigo.css";
 const COMPARATIVOS = [
   {
     genericoTexto: "Semanas de implantação e treinamento",
-    koraTexto: "Vendendo no mesmo dia da demonstração",
+    koraTexto: "Vendendo no mesmo dia do cadastro",
   },
   {
     genericoTexto: "Você se adapta às telas do sistema",

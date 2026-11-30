@@ -1,8 +1,8 @@
 import "./ApexComoFunciona.css";
 
 /**
- * "Como funciona" — 3 passos que constroem confiança antes da oferta
- * de planos. Numeração grande e cor progressiva (roxo → azul → verde)
+ * "Como começar", os 3 passos do cadastro sozinho (/comecar), antes
+ * da oferta do pacote. Numeração grande e cor progressiva (roxo → azul → verde)
  * reforça a ideia de caminho/sequência sem precisar de setas ou texto
  * extra explicando a ordem.
  */
@@ -10,23 +10,23 @@ const PASSOS = [
   {
     numero: "1",
     cor: "roxo",
-    titulo: "Demonstração com o SEU cardápio",
+    titulo: "Crie sua conta",
     texto:
-      "30 minutos ao vivo. A gente já monta seus produtos e simula um dia de movimento do seu negócio, não um demo genérico.",
+      "Nome, e-mail e uma senha. É com essa senha que você vai entrar no seu sistema.",
   },
   {
     numero: "2",
     cor: "azul",
-    titulo: "Personalização e ativação no mesmo dia",
+    titulo: "Escolha o endereço do seu sistema",
     texto:
-      "Fechou? A gente ajusta telas, atalhos e impressões pro seu fluxo, conecta maquininha e certificado fiscal. Pronto pra vender.",
+      "O nome do seu negócio vira o endereço por onde você e sua equipe entram, e a gente confere na hora se está livre.",
   },
   {
     numero: "3",
     cor: "verde",
-    titulo: "30 dias pra provar que vale",
+    titulo: "Pague e comece a vender",
     texto:
-      "Acompanhamos sua primeira semana de perto. Se em 30 dias o KORA não facilitou sua operação, devolvemos a mensalidade.",
+      "Com o pagamento aprovado, o sistema é criado na hora e você já entra como dono, pronto para cadastrar o cardápio.",
   },
 ];
 
@@ -35,9 +35,9 @@ export default function ApexComoFunciona() {
     <section id="como-funciona" className="apex-passos">
       <div className="apex-container apex-passos__container">
         <div className="apex-passos__intro">
-          <span className="apex-kicker">Como funciona</span>
+          <span className="apex-kicker">Como começar</span>
           <h2 className="apex-passos__titulo">
-            Da demonstração à primeira venda em 3 passos
+            Do cadastro à primeira venda em 3 passos
           </h2>
         </div>
 

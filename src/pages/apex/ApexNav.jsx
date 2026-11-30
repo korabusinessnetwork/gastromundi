@@ -5,7 +5,7 @@ import "./ApexNav.css";
 /**
  * Nav do site institucional (sticky, branca). Monograma + wordmark à
  * esquerda; links âncora para as seções de prova/oferta à direita,
- * terminando no CTA "Ver o KORA rodando". "Entrar" é uma adição nossa
+ * terminando no CTA "Começar agora" (cadastro sozinho, /comecar). "Entrar" é uma adição nossa
  * ao handoff: quem cai aqui já sendo cliente (ou por engano) precisa
  * de uma saída óbvia para a porta dele, sem competir visualmente com o
  * CTA de conversão — por isso 14px, cor névoa, sem peso de botão.
@@ -29,9 +29,9 @@ export default function ApexNav() {
 
   const links = [
     { href: "#inimigo", texto: "Por que o KORA" },
-    { href: "#funcionalidades", texto: "Funcionalidades" },
-    { href: "#como-funciona", texto: "Como funciona" },
-    { href: "#planos", texto: "Planos" },
+    { href: "#funcionalidades", texto: "O sistema" },
+    { href: "#como-funciona", texto: "Como começar" },
+    { href: "#preco", texto: "Preço" },
     { href: "#faq", texto: "Dúvidas" },
   ];
 
@@ -59,8 +59,8 @@ export default function ApexNav() {
             </a>
           ))}
           <a href="/entrar" className="apex-nav__entrar">Entrar</a>
-          <a href="/demo" className="apex-botao apex-botao--primario apex-nav__cta">
-            Ver o KORA rodando
+          <a href="/comecar" className="apex-botao apex-botao--primario apex-nav__cta">
+            Começar agora
           </a>
         </div>
 
@@ -106,11 +106,11 @@ export default function ApexNav() {
           Entrar
         </a>
         <a
-          href="/demo"
+          href="/comecar"
           className="apex-botao apex-botao--primario apex-nav__drawer-cta"
           onClick={fecharMenu}
         >
-          Ver o KORA rodando
+          Começar agora
         </a>
       </div>
     </nav>
