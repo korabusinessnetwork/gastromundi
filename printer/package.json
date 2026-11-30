@@ -8,17 +8,22 @@
   "author": "Kora",
   "main": "main.js",
   "scripts": {
-    "start": "electron .",
-    "build:win": "electron-builder --win nsis --x64"
+    "gerar-motor": "node scripts/gerarMotor.mjs",
+    "start": "node scripts/gerarMotor.mjs && electron .",
+    "build:win": "node scripts/gerarMotor.mjs && electron-builder --win nsis --x64"
   },
   "devDependencies": {
     "electron": "33.2.1",
-    "electron-builder": "26.0.12"
+    "electron-builder": "26.0.12",
+    "esbuild": "0.24.2"
   },
   "build": {
     "appId": "codes.kora.printer",
     "productName": "Kora Printer",
-    "directories": { "output": "dist", "buildResources": "build" },
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
     "files": [
       "main.js",
       "preload.cjs",
@@ -32,11 +37,21 @@
       {
         "from": "../ponte",
         "to": "ponte",
-        "filter": ["servidor.js", "package.json", "palm.html", "painel.html", "lib/*.js", "!lib/*.test.js"]
+        "filter": [
+          "servidor.js",
+          "package.json",
+          "palm.html",
+          "painel.html",
+          "lib/*.js",
+          "!lib/*.test.js",
+          "gerado/*.js"
+        ]
       }
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "icon": "build/icon.png"
     },
     "nsis": {

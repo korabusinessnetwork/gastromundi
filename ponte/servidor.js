@@ -21,7 +21,7 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   validarPedido, adicionarPedido, pedidosPendentes, confirmarPedidos, podarConfirmados,
 } from "./lib/pedidos.js";
@@ -46,6 +46,7 @@ import { lerCorpoJson, MAX_CORPO } from "./lib/corpo.js";
 import dgram from "node:dgram";
 import { garantirIdPublico, montarAnuncio, enderecosDeBroadcast, PORTA_ANUNCIO, INTERVALO_ANUNCIO_MS } from "./lib/anuncio.js";
 import { gerarCodigo, conferirCodigo, nomeDoAparelho } from "./lib/pareamento.js";
+import { validarConfigImpressao, registroDeConfig, estaConfigurado } from "./lib/configImpressao.js";
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 // Como .exe, a pasta ao lado do programa é somente leitura (e ele pode estar
@@ -168,6 +169,20 @@ if (!config?.token) {
 
 // Código de pareamento do celular do garçom, em memória: some ao reiniciar.
 let pareamento = null;
+
+// Configuração de impressão do Kora Printer (áreas, impressoras, o que vai
+// para cada área, largura). Mesmo formato do config_impressao do sistema.
+const ARQ_CONFIG_IMPRESSAO = path.join(DIR_DADOS, "impressao-config.json");
+let configImpressao = lerJson(ARQ_CONFIG_IMPRESSAO, null, {
+  oQuePerde: "A configuração das impressoras se perdeu: abra o Kora Printer e escolha as impressoras de novo.",
+});
+
+// Motor de documentos do sistema, empacotado no build (printer/scripts/gerarMotor.mjs).
+// Sem ele, /documento responde 503 e o sistema volta a mandar o papel pronto.
+let motor = null;
+import(pathToFileURL(path.join(RAIZ, "gerado", "motorImpressao.js")).href)
+  .then((m) => { motor = m; })
+  .catch(() => logar("motor de impressão ausente: a Ponte imprime só o papel que chega pronto (/imprimir)."));
 
 let filaPedidos = podarConfirmados(lerJson(ARQ_PEDIDOS, [], {
   oQuePerde: "Os pedidos que o caixa ainda não tinha puxado se perderam — confira com os garçons o que estava em aberto.",
@@ -966,42 +981,73 @@ async function tratarRequisicao(req, res) {
     // DESISTIU é outra história — aquele papel nunca saiu, e responder
     // "duplicado" ali deixava a tela dizendo sucesso enquanto a cozinha
     // continuava sem a comanda. Esse caso é reimpressão e entra na fila.
-    let reimpressaoDeFalha = false;
-    if (idDoCaixa) {
-      const jaEstava = filaImpressao.find((t) => t?.id === idDoCaixa);
-      if (jaEstava && jaEstava.estado !== IMPRESSAO_DESISTIU) {
-        logar(`impressão repetida (ignorada) — esta comanda ${COMO_ESTA_A_COMANDA[jaEstava.estado] ?? "já foi pedida antes"}`);
-        return responderJson(res, 200, { ok: true, id: idDoCaixa, duplicado: true });
-      }
-      if (jaEstava) reimpressaoDeFalha = true;
+    // Destino "área do Kora Printer": a impressora é a que está configurada nele.
+    if (dados?.destino?.tipo === "area") {
+      const impressora = motor && estaConfigurado(configImpressao) ? motor.impressoraDaArea(configImpressao.config, dados.destino.area) : null;
+      if (!impressora) return responderJson(res, 409, { erro: "Essa área ainda não tem impressora no Kora Printer. Abra o Kora Printer e escolha a impressora." });
+      dados.destino = impressora;
     }
+    const r = colocarNaFila(dados, idDoCaixa);
+    return responderJson(res, r.status, r.corpo);
+  }
 
-    const validacao = criarTrabalho(dados, { id: idDoCaixa || crypto.randomUUID() });
-    if (!validacao.ok) return responderJson(res, 400, { erro: validacao.erro });
+  // ── Configuração de impressão do Kora Printer (só o PC do caixa) ─────
+  if (rota === "GET /config-impressao") {
+    return responderJson(res, 200, estaConfigurado(configImpressao) || configImpressao?.configurado
+      ? { ...configImpressao, pronto: estaConfigurado(configImpressao) }
+      : { configurado: false, pronto: false });
+  }
 
-    const filaAntes = filaImpressao;
-    // O registro que desistiu SAI antes de o novo entrar. Dois registros com o
-    // mesmo id na fila corromperiam o andamento: `marcarImprimindo` e
-    // `marcarConcluido` (lib/filaImpressao.js) mexem em TODOS os registros
-    // daquele id, então a tentativa velha ressuscitaria como "imprimindo" e
-    // entraria de novo na conta de comandas pendentes do caixa.
-    const semATentativaQueDesistiu = reimpressaoDeFalha
-      ? filaImpressao.filter((t) => t?.id !== idDoCaixa)
-      : filaImpressao;
-    filaImpressao = podarFila([...semATentativaQueDesistiu, validacao.trabalho]);
+  if (rota === "POST /config-impressao" || rota === "POST /config-impressao/importar") {
+    const importar = rota.endsWith("/importar");
+    const { dados, erro } = await lerCorpo(req, res);
+    if (erro) return responderJson(res, 400, { erro: recadoDeCorpo(erro, "a configuração de impressão") });
+    // O sistema entrega a configuração antiga UMA vez: depois que o dono
+    // mexeu no Kora Printer, a dele vale e a do banco não passa por cima.
+    if (importar && configImpressao?.configurado) return responderJson(res, 200, { ok: true, ignorado: true });
+    const v = validarConfigImpressao(dados?.config ?? dados);
+    if (!v.ok) return responderJson(res, 422, { erro: v.erro });
+    const novo = registroDeConfig(v.config, importar ? "importado" : "kora-printer");
     try {
-      salvarImpressao();
+      gravarJson(ARQ_CONFIG_IMPRESSAO, novo);
     } catch {
-      // Aqui a comanda ainda NÃO foi mandada para a impressora — então tirar
-      // o trabalho da fila é o certo: o caixa manda de novo e a comanda sai
-      // uma vez só. Deixar na fila e responder erro faria sair duas.
-      filaImpressao = filaAntes;
-      return responderJson(res, 503, { erro: "Não consegui registrar a impressão, tente de novo." });
+      return responderJson(res, 503, { erro: "Não consegui salvar a configuração neste computador, tente de novo." });
     }
-    agendarImpressao(); // não espera a impressora para responder
+    configImpressao = novo;
+    logar(importar ? "configuração de impressão trazida do sistema" : "configuração de impressão salva no Kora Printer");
+    return responderJson(res, 200, { ok: true, pronto: estaConfigurado(novo) });
+  }
 
-    logar(`${reimpressaoDeFalha ? "reimpressão na fila (a tentativa anterior tinha desistido)" : "impressão na fila"} — ${validacao.trabalho.linhas.length} linha(s), destino ${validacao.trabalho.destino.tipo}`);
-    return responderJson(res, 202, { ok: true, id: validacao.trabalho.id, estado: validacao.trabalho.estado });
+  // ── Documento: o sistema manda o pedido, o Kora Printer monta o papel ─
+  if (rota === "POST /documento") {
+    const { dados, erro } = await lerCorpo(req, res);
+    if (erro) return responderJson(res, 400, { erro: recadoDeCorpo(erro, "o documento") });
+    if (!motor) return responderJson(res, 503, { erro: "Esta versão do Kora Printer não monta o papel sozinha. Atualize o Kora Printer." });
+    if (!estaConfigurado(configImpressao)) {
+      return responderJson(res, 409, { erro: "O Kora Printer ainda não foi configurado. Abra o Kora Printer e escolha as impressoras." });
+    }
+    if (dados?.tipo !== "comanda" || !dados?.pedido || typeof dados.pedido !== "object") {
+      return responderJson(res, 400, { erro: "Documento inválido: mande o tipo \"comanda\" e o pedido." });
+    }
+    const id = typeof dados.id === "string" && dados.id.length >= ID_IMPRESSAO_MINIMO ? dados.id : null;
+    let papeis;
+    try {
+      papeis = motor.papeisDaComanda(dados.pedido, configImpressao.config, id);
+    } catch (e) {
+      logarErro("não consegui montar o papel da comanda", e);
+      return responderJson(res, 400, { erro: "Não consegui montar o papel desta comanda." });
+    }
+    const trabalhos = [];
+    for (const papel of papeis) {
+      if (!papel.impressora) {
+        trabalhos.push({ area: papel.pontoNome, erro: "Área sem impressora no Kora Printer." });
+        continue;
+      }
+      const r = colocarNaFila({ destino: papel.impressora, linhas: papel.linhas, cortaPapel: papel.cortaPapel, copias: papel.copias }, papel.id ? papel.id.slice(0, 64) : "");
+      trabalhos.push({ area: papel.pontoNome, status: r.status, ...r.corpo });
+    }
+    const falhou = trabalhos.filter((x) => x.erro);
+    return responderJson(res, falhou.length === trabalhos.length ? 409 : 202, { ok: falhou.length === 0, trabalhos });
   }
 
   if (rota === "GET /impressao") {
@@ -1052,6 +1098,48 @@ function ligarAnuncio() {
   } catch (e) {
     logarErro("não consegui ligar o anúncio na rede", e);
   }
+}
+
+// Coloca um trabalho na fila de impressão. Usado por /imprimir (papel pronto)
+// e por /documento (papel montado aqui). Mesmo id que ainda vai sair, está
+// saindo ou já saiu é clique repetido; mesmo id que desistiu é reimpressão.
+function colocarNaFila(dados, idDoCaixa) {
+    let reimpressaoDeFalha = false;
+    if (idDoCaixa) {
+      const jaEstava = filaImpressao.find((t) => t?.id === idDoCaixa);
+      if (jaEstava && jaEstava.estado !== IMPRESSAO_DESISTIU) {
+        logar(`impressão repetida (ignorada) — esta comanda ${COMO_ESTA_A_COMANDA[jaEstava.estado] ?? "já foi pedida antes"}`);
+        return { status: 200, corpo: { ok: true, id: idDoCaixa, duplicado: true } };
+      }
+      if (jaEstava) reimpressaoDeFalha = true;
+    }
+
+    const validacao = criarTrabalho(dados, { id: idDoCaixa || crypto.randomUUID() });
+    if (!validacao.ok) return { status: 400, corpo: { erro: validacao.erro } };
+
+    const filaAntes = filaImpressao;
+    // O registro que desistiu SAI antes de o novo entrar. Dois registros com o
+    // mesmo id na fila corromperiam o andamento: `marcarImprimindo` e
+    // `marcarConcluido` (lib/filaImpressao.js) mexem em TODOS os registros
+    // daquele id, então a tentativa velha ressuscitaria como "imprimindo" e
+    // entraria de novo na conta de comandas pendentes do caixa.
+    const semATentativaQueDesistiu = reimpressaoDeFalha
+      ? filaImpressao.filter((t) => t?.id !== idDoCaixa)
+      : filaImpressao;
+    filaImpressao = podarFila([...semATentativaQueDesistiu, validacao.trabalho]);
+    try {
+      salvarImpressao();
+    } catch {
+      // Aqui a comanda ainda NÃO foi mandada para a impressora — então tirar
+      // o trabalho da fila é o certo: o caixa manda de novo e a comanda sai
+      // uma vez só. Deixar na fila e responder erro faria sair duas.
+      filaImpressao = filaAntes;
+      return { status: 503, corpo: { erro: "Não consegui registrar a impressão, tente de novo." } };
+    }
+    agendarImpressao(); // não espera a impressora para responder
+
+    logar(`${reimpressaoDeFalha ? "reimpressão na fila (a tentativa anterior tinha desistido)" : "impressão na fila"} — ${validacao.trabalho.linhas.length} linha(s), destino ${validacao.trabalho.destino.tipo}`);
+    return { status: 202, corpo: { ok: true, id: validacao.trabalho.id, estado: validacao.trabalho.estado } };
 }
 
 servidor.listen(PORTA, "0.0.0.0", () => {

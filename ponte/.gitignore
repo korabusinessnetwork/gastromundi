@@ -8,3 +8,4 @@ dados/
 # binário só incha o repositório.
 dist/
 node_modules/
+gerado/

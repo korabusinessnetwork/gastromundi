@@ -44,7 +44,7 @@ jobs:
 
       - name: Gerar o instalador
         working-directory: printer
-        run: npx electron-builder --win nsis --x64 --publish never
+        run: npm run build:win -- --publish never
 
       - name: Instalar sem perguntar nada
         working-directory: printer

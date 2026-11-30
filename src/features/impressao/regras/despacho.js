@@ -2,6 +2,7 @@ import { buscarConfigImpressao, montarViaProducao } from "../dados/impressao";
 import { agruparItensPorPonto, normalizarPontos, pontoDoItem } from "./pontos";
 import { lancamentosDoPedido } from "./lancamentos";
 import { imprimirDocumento } from "./drivers";
+import { idDaImpressao } from "./motorDocumento";
 
 /**
  * Ponto único que os fluxos de UI (Cozinha, Ponte/Palm) chamam pra
@@ -73,22 +74,6 @@ function consolidarErros(falhas, totalDestinos) {
 // faria dois pontos diferentes virarem o mesmo id — o segundo papel
 // voltaria como "duplicado" e nunca sairia naquela impressora. Resumir a
 // chave em tamanho fixo mantém as três partes pesando no id inteiro.
-function resumirChave(chave) {
-  let fnv = 0x811c9dc5;
-  let djb = 5381;
-  for (let i = 0; i < chave.length; i += 1) {
-    const c = chave.charCodeAt(i);
-    fnv = Math.imul(fnv ^ c, 0x01000193) >>> 0;
-    djb = (Math.imul(djb, 33) + c) >>> 0;
-  }
-  return fnv.toString(36).padStart(7, "0") + djb.toString(36).padStart(7, "0");
-}
-
-// "imp-" + 14 caracteres = 18: acima do mínimo que a Ponte honra
-// (ID_MINIMO_CARACTERES = 8, em src/features/ponte/dados/ponte.js) e longe do corte de 64.
-function idDaImpressao(chaveDaAcao, pontoId) {
-  return `imp-${resumirChave(`${chaveDaAcao}|${pontoId}`)}`;
-}
 
 /**
  * @param {object} order - shape do pedido/`pending` (comanda, mesa, garçom, items[])
