@@ -27,6 +27,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "novo", texto: "Ao ser instalado, o Kora Printer toma o lugar da KORA Ponte sozinho, sem precisar ligar o estabelecimento de novo, e tira a tela preta que aparecia ao ligar o computador." },
       { tipo: "melhoria", texto: "Quando a impressora para de responder, o ícone do Kora Printer fica vermelho, o Windows avisa e a janela diz o que conferir, com o botão Tentar de novo." },
       { tipo: "melhoria", texto: "As telas de Impressão e de Pedidos sem internet agora falam do Kora Printer: o botão de baixar e o passo a passo mandam abrir o instalador." },
+      { tipo: "interno", texto: "O botão de baixar o Kora Printer usa um endereço novo, separado do arquivo antigo da Ponte, e só aparece quando o link do instalador estiver configurado." },
       { tipo: "melhoria", texto: "No Estoque, as categorias ficam numa linha só, que rola para o lado, e o botão Categorias abre todas de uma vez, com busca. Antes eram várias linhas de botões em cima da tabela." },
       { tipo: "novo", texto: "Área Certificado digital na Configuração fiscal: o dono envia o certificado A1 (.pfx) com a senha e a senha do CSC. A tela mostra de quem é o certificado, o CNPJ, até quando vale, e avisa 30 dias antes de vencer." },
       { tipo: "novo", texto: "Cada estabelecimento emite nota só com o próprio certificado. O sistema confere se o CNPJ de dentro do certificado é o mesmo do estabelecimento, ao guardar e antes de cada nota. Certificado de outro CNPJ, vencido ou com senha errada é recusado com o motivo na tela." },
