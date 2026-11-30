@@ -10,4 +10,5 @@ contextBridge.exposeInMainWorld("koraPrinter", {
   tentarDeNovo: () => ipcRenderer.invoke("tentar-de-novo"),
   abrirComWindows: (ligar) => ipcRenderer.invoke("abrir-com-windows", ligar),
   baixarVersao: () => ipcRenderer.invoke("baixar-versao"),
+  codigoPareamento: () => ipcRenderer.invoke("codigo-pareamento"),
 });

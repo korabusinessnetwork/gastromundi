@@ -53,7 +53,7 @@ function desenhar(e) {
   $("palm-nome").textContent = palm.pendentes > 0
     ? `${palm.pendentes} ${palm.pendentes === 1 ? "pedido esperando" : "pedidos esperando"} o caixa`
     : "Pronto para receber";
-  $("palm-sub").textContent = palm.endereco ? `Endereço para o celular: ${palm.endereco}` : "O celular usa este computador quando a internet cai.";
+  $("palm-sub").textContent = "O app Kora Garçom acha este computador sozinho no Wi-Fi e continua tirando pedido quando a internet cai.";
 
   desenharUltimas(e.ultimas ?? []);
 
@@ -139,6 +139,31 @@ $("tentar").addEventListener("click", async () => {
   mensagem($("tentar-msg"), r.reenviadas > 0 ? `${r.reenviadas} ${r.reenviadas === 1 ? "impressão voltou" : "impressões voltaram"} para a fila.` : "A fila tenta de novo sozinha a cada poucos segundos.", "ok");
 });
 $("versao-nova-baixar").addEventListener("click", () => api.baixarVersao());
+
+// Código para ligar o celular do garçom: 6 dígitos, vale 5 minutos.
+let relogioPareamento = null;
+$("parear").addEventListener("click", async () => {
+  const r = await api.codigoPareamento();
+  if (!r?.ok) { mensagem($("palm-sub"), r?.erro ?? "O Kora Printer ainda está ligando. Tente de novo em alguns segundos.", "erro"); return; }
+  $("pareamento").hidden = false;
+  $("pareamento-codigo").textContent = `${r.codigo.slice(0, 3)} ${r.codigo.slice(3)}`;
+  $("pareamento-nome").textContent = r.nome || "este estabelecimento";
+  $("parear").textContent = "Gerar outro código";
+  clearInterval(relogioPareamento);
+  const fim = new Date(r.expiraEm).getTime();
+  const tique = () => {
+    const s = Math.max(0, Math.round((fim - Date.now()) / 1000));
+    if (s === 0) {
+      $("pareamento-codigo").textContent = "";
+      $("pareamento-tempo").textContent = "O código venceu. Toque em Gerar outro código.";
+      clearInterval(relogioPareamento);
+      return;
+    }
+    $("pareamento-tempo").textContent = `Vale por mais ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}. Serve para um celular.`;
+  };
+  tique();
+  relogioPareamento = setInterval(tique, 1000);
+});
 $("abrir-windows").addEventListener("change", async (e) => { e.target.checked = await api.abrirComWindows(e.target.checked); });
 
 api.aoMudarEstado(desenhar);

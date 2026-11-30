@@ -294,6 +294,11 @@ ipcMain.handle("baixar-versao", async () => {
   if (versaoNova?.link) await shell.openExternal(versaoNova.link);
 });
 
+ipcMain.handle("codigo-pareamento", async () => {
+  const r = await pedir("POST", "/pareamento/codigo").catch(() => null);
+  return r?.ok ? { ok: true, ...r.json } : { ok: false, erro: "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
+});
+
 ipcMain.handle("estado-agora", () => (ultimoEstado ? { ...ultimoEstado, trabalhos: undefined } : null));
 
 // ── Início ────────────────────────────────────────────────────────────
@@ -319,6 +324,10 @@ app.whenReady().then(async () => {
   if (FOTO) {
     setTimeout(async () => {
       try {
+        if (process.env.KORA_PRINTER_FOTO_PAREAR) {
+          await janela.webContents.executeJavaScript("document.getElementById('parear').click(); setTimeout(() => document.getElementById('pareamento').scrollIntoView({block:'center'}), 600);");
+          await new Promise((r) => setTimeout(r, 1500));
+        }
         const img = await janela.webContents.capturePage();
         fs.writeFileSync(FOTO, img.toPNG());
       } finally {
