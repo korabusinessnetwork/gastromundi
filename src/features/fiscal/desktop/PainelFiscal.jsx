@@ -2,12 +2,14 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  LuShieldCheck, LuLockKeyhole, LuLoaderCircle, LuTriangleAlert,
+  LuShieldCheck, LuLoaderCircle, LuTriangleAlert,
   LuRotateCw, LuCircleCheck, LuSave,
 } from "react-icons/lu";
 import { buscarConfigFiscal, salvarConfigFiscal } from "@/features/fiscal/dados/fiscalConfigRepo";
 import { validarConfigFiscal } from "@/features/fiscal/regras/validarConfigFiscal";
 import InutilizarNumeracao from "./InutilizarNumeracao";
+import CertificadoDigital from "./CertificadoDigital";
+import { useSessao } from "@/context/AppContext";
 import "./PainelFiscal.css";
 
 /**
@@ -22,13 +24,14 @@ import "./PainelFiscal.css";
  * desabilitado enquanto houver erro; ligar Produção — a ação que passa a
  * emitir nota REAL — pede confirmação explícita. TODOS os estados ficam
  * visíveis: carregando, salvando, sucesso (✓) e erro (com "tentar de novo").
- * Um aviso fixo explica que o certificado A1 e o VALOR do CSC são
- * configurados à parte, por segurança — o gestor não procura onde colar o
- * certificado nem tenta algo inseguro.
+ * No topo, a área Certificado digital (CertificadoDigital.jsx) recebe o A1 e
+ * a senha do CSC: eles vão direto para a Edge Function, que confere o CNPJ e
+ * guarda no cofre do estabelecimento.
  *
- * FRONTEIRA DE SEGREDO: só toca dado NÃO-secreto (via fiscalConfigRepo, que
- * tem allow-list). Não há — e não pode haver — campo de certificado ou de
- * valor de CSC. O `csc_id` aqui é só o identificador (vai em claro no QR).
+ * FRONTEIRA DE SEGREDO: este formulário só toca dado NÃO-secreto (via
+ * fiscalConfigRepo, que tem allow-list). O certificado e o valor do CSC nunca
+ * passam por ele nem voltam para o navegador. O `csc_id` aqui é só o
+ * identificador (vai em claro no QR).
  */
 
 const CAMPOS_IDENTIDADE = [
@@ -70,6 +73,7 @@ const REGIMES = [
 const PADRAO = { ambiente: 2, serie: 1, ativo: false, crt: "" };
 
 export default function PainelFiscal() {
+  const { currentUser } = useSessao();
   const [campos, setCampos] = useState(PADRAO);
   const [carregando, setCarregando] = useState(true);
   const [erroCarga, setErroCarga]   = useState(false);
@@ -154,7 +158,9 @@ export default function PainelFiscal() {
   }
 
   return (
-    <>
+    // Uma área de rolagem só para o formulário e o quadro de inutilizar: com o
+    // quadro fora dela, ele ficava preso no pé da tela e espremia o formulário.
+    <div className="painel-fiscal__rolagem">
     <form className="painel-fiscal" onSubmit={handleSalvar} noValidate>
       <header className="painel-fiscal__cabecalho">
         <h1 className="painel-fiscal__titulo">
@@ -184,20 +190,9 @@ export default function PainelFiscal() {
         </div>
       )}
 
-      {/* Aviso de segurança permanente: o certificado e o VALOR do CSC ficam
-          à parte. Evita que o gestor procure onde colar o certificado. */}
-      <div className="painel-fiscal__aviso" role="note">
-        <LuLockKeyhole size={20} className="painel-fiscal__aviso-icone" />
-        <div>
-          <strong>Certificado digital e senha do CSC ficam à parte, por segurança.</strong>
-          <span>
-            O certificado A1 (arquivo .pfx) e o <em>valor</em> do CSC não são
-            preenchidos aqui, eles são guardados em cofre seguro, fora do
-            aplicativo. Nesta tela você configura só a identidade fiscal e o
-            <em> ID</em> do CSC (o identificador que aparece no QR Code, e não é secreto).
-          </span>
-        </div>
-      </div>
+      {/* Certificado A1 e senha do CSC do estabelecimento (cofre por tenant).
+          Só o dono envia; o servidor confere o CNPJ antes de guardar. */}
+      <CertificadoDigital podeEditar={currentUser?.role === "admin"} />
 
       {/* ── Identidade ── */}
       <fieldset className="painel-fiscal__secao">
@@ -356,7 +351,7 @@ export default function PainelFiscal() {
         aviso: é sobre números NÃO emitidos, não pertence ao histórico de notas
         nem ao fluxo do caixa. */}
     <InutilizarNumeracao serieAtual={campos.serie} />
-    </>
+    </div>
   );
 }
 

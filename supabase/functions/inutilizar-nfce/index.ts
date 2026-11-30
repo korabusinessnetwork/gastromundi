@@ -23,6 +23,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { assinarInutDSig, transmitirInutSefazRS } from "../_shared/nfceTransmissao.ts";
+import { carregarCredenciaisDoEmitente } from "../_shared/credenciaisFiscais.ts";
 import { decidirAcesso, mensagemRecusa, PAPEIS_ADMIN, registrarFalhaInterna } from "../_shared/guardaEntrada.ts";
 import {
   montarXmlInutilizacao,
@@ -126,15 +127,21 @@ Deno.serve(async (req: Request) => {
     }
 
     // ── 4. Segredos (só do Vault/env — nunca do app) ──────────────────
-    const certBase64 = Deno.env.get("NFCE_CERT_A1_BASE64"); // ⟵ PLUG A CHAVE
-    const certSenha = Deno.env.get("NFCE_CERT_A1_SENHA"); //   ⟵ PLUG A CHAVE
+    // Certificado DO ESTABELECIMENTO de quem chamou (cofre por tenant), aberto
+    // e conferido: o CNPJ de dentro dele tem de ser o do emitente. Nunca o
+    // certificado de outro estabelecimento, nunca um certificado global.
+    const credenciais = await carregarCredenciaisDoEmitente(config);
+    if (credenciais.ok === false && credenciais.motivo === "recusado") {
+      return json({ error: credenciais.mensagem }, 412);
+    }
+    const certBase64 = credenciais.ok ? credenciais.certBase64 : undefined;
+    const certSenha = credenciais.ok ? credenciais.certSenha : undefined;
     if (!certBase64 || !certSenha) {
       // Sem certificado não há como assinar/transmitir. Validamos tudo acima
       // e avisamos — NÃO fingimos inutilizar.
       return json({
         status: "sem_chave",
-        detalhe: "Faltam os segredos (certificado A1) para assinar e transmitir a inutilização. " +
-          "Injete-os via secret e teste em homologação.",
+        detalhe: "Este estabelecimento ainda não tem certificado digital. Envie o certificado A1 em Configuração fiscal, Certificado digital.",
       }, 200);
     }
     if (!config.url_inutilizacao) {

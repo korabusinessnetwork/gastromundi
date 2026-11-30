@@ -21,6 +21,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { assinarEventoDSig, transmitirEventoSefazRS } from "../_shared/nfceTransmissao.ts";
+import { carregarCredenciaisDoEmitente } from "../_shared/credenciaisFiscais.ts";
 import { decidirAcesso, mensagemRecusa, PAPEIS_GERENCIA, registrarFalhaInterna } from "../_shared/guardaEntrada.ts";
 import {
   montarXmlEventoCancelamento,
@@ -129,15 +130,21 @@ Deno.serve(async (req: Request) => {
     const tpAmb = Number(nota.tp_amb) === 1 ? 1 : 2;
 
     // ── 6. Segredos (só do Vault/env — nunca do app) ──────────────────
-    const certBase64 = Deno.env.get("NFCE_CERT_A1_BASE64"); // ⟵ PLUG A CHAVE
-    const certSenha = Deno.env.get("NFCE_CERT_A1_SENHA"); //   ⟵ PLUG A CHAVE
+    // Certificado DO ESTABELECIMENTO de quem chamou (cofre por tenant), aberto
+    // e conferido: o CNPJ de dentro dele tem de ser o do emitente. Nunca o
+    // certificado de outro estabelecimento, nunca um certificado global.
+    const credenciais = await carregarCredenciaisDoEmitente(config);
+    if (credenciais.ok === false && credenciais.motivo === "recusado") {
+      return json({ error: credenciais.mensagem }, 412);
+    }
+    const certBase64 = credenciais.ok ? credenciais.certBase64 : undefined;
+    const certSenha = credenciais.ok ? credenciais.certSenha : undefined;
     if (!certBase64 || !certSenha) {
       // Sem certificado não há como assinar/transmitir o evento. Validamos
       // tudo acima e avisamos — NÃO fingimos cancelar.
       return json({
         status: "sem_chave",
-        detalhe: "Faltam os segredos (certificado A1) para assinar e transmitir o cancelamento. " +
-          "Injete-os via secret e teste em homologação.",
+        detalhe: "Este estabelecimento ainda não tem certificado digital. Envie o certificado A1 em Configuração fiscal, Certificado digital.",
       }, 200);
     }
     if (!config.url_recepcao_evento) {

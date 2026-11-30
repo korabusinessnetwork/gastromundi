@@ -28,6 +28,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { transmitirSefazRS } from "../_shared/nfceTransmissao.ts";
+import { carregarCredenciaisDoEmitente } from "../_shared/credenciaisFiscais.ts";
 import {
   decidirAcesso,
   mensagemRecusa,
@@ -109,15 +110,22 @@ Deno.serve(async (req: Request) => {
     // ── 2. Config fiscal do tenant (NÃO-secreta) — precisa da URL SEFAZ ──
     const { data: config, error: cfgError } = await supabase
       .from("tenant_fiscal_config")
-      .select("tenant_id, ativo, url_autorizacao")
+      .select("tenant_id, ativo, cnpj, url_autorizacao")
       .single();
     if (cfgError || !config) {
       return json({ error: "Estabelecimento sem configuração fiscal." }, 412);
     }
 
     // ── 3. Segredos do tenant (só do Vault/env — nunca do app) ────────
-    const certBase64 = Deno.env.get("NFCE_CERT_A1_BASE64"); // ⟵ PLUG A CHAVE
-    const certSenha = Deno.env.get("NFCE_CERT_A1_SENHA"); //   ⟵ PLUG A CHAVE
+    // Certificado DO ESTABELECIMENTO de quem chamou (cofre por tenant), aberto
+    // e conferido: o CNPJ de dentro dele tem de ser o do emitente. Nunca o
+    // certificado de outro estabelecimento, nunca um certificado global.
+    const credenciais = await carregarCredenciaisDoEmitente(config);
+    if (credenciais.ok === false && credenciais.motivo === "recusado") {
+      return json({ error: credenciais.mensagem }, 412);
+    }
+    const certBase64 = credenciais.ok ? credenciais.certBase64 : undefined;
+    const certSenha = credenciais.ok ? credenciais.certSenha : undefined;
     const segredosProntos = Boolean(certBase64 && certSenha);
 
     // ── 4. Lê a FILA de pendentes do tenant (sem select *) ────────────

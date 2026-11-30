@@ -191,6 +191,26 @@ CREATE TABLE public.tenant_fiscal_config (
   CONSTRAINT tenant_fiscal_numero_positivo CHECK (proximo_numero >= 1)
 );
 
+-- ── tenant_certificado_fiscal — 20261222_certificado_fiscal_por_estabelecimento.sql ───
+-- Certificado digital A1, senha e CSC POR ESTABELECIMENTO. O arquivo, a senha
+-- e o CSC ficam no Vault (só os ids aqui, que nenhum usuário lê); a tabela
+-- guarda a ficha pública. Um CNPJ só em um estabelecimento. Gravação e leitura
+-- dos segredos só pelas funções fiscal_* (service_role, Edge Functions).
+CREATE TABLE public.tenant_certificado_fiscal (
+  tenant_id        uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  titular          text        NOT NULL,
+  cnpj             text        NOT NULL CHECK (cnpj ~ '^[0-9]{14}$'),
+  valido_de        timestamptz NOT NULL,
+  valido_ate       timestamptz NOT NULL,
+  cert_secret_id   uuid        NOT NULL,
+  senha_secret_id  uuid        NOT NULL,
+  csc_secret_id    uuid,
+  tem_csc          boolean     GENERATED ALWAYS AS (csc_secret_id IS NOT NULL) STORED,
+  atualizado_em    timestamptz NOT NULL DEFAULT now(),
+  atualizado_por   uuid
+);
+CREATE UNIQUE INDEX tenant_certificado_fiscal_cnpj_unico ON public.tenant_certificado_fiscal (cnpj);
+
 -- ── ia_uso (rate limit do Jarvas) — 20260817_ia_uso_rate_limit.sql ──
 -- Uma linha por tenant/dia. Existe porque chamada de IA custa dinheiro.
 CREATE TABLE public.ia_uso (
@@ -1315,6 +1335,7 @@ CREATE TABLE public.pautas (
 -- assinaturas           → leitura do próprio tenant (S1-3 "Minha assinatura") ; escrita só por RPC
 -- assinaturas_pagamentos → idem: leitura do próprio tenant, escrita só por RPC
 -- tenant_fiscal_config  → leitura/escrita do próprio tenant, papel admin (PainelFiscal)
+-- tenant_certificado_fiscal → leitura da ficha pela gerência do próprio tenant ; escrita e segredos só pelas funções fiscal_* (service_role)
 -- nfce_emitidas / nfce_inutilizacoes → leitura gerência do próprio tenant ; escrita pela Edge fiscal
 --
 -- ── Delivery (20260804 e sucessoras) ─────────────────────────

@@ -29,11 +29,11 @@
  * e um do Regime Normal usam esta MESMA função — o CRT decide o grupo de
  * ICMS lá no montador do XML (Leva 2).
  *
- * Deploy (quando a chave chegar):
+ * Deploy:
  *   supabase functions deploy emitir-nfce --no-verify-jwt
- *   supabase secrets set NFCE_CERT_A1_BASE64=... NFCE_CERT_A1_SENHA=... \
- *                        NFCE_CSC_VALOR=... NFCE_CSC_ID=...
- *   (segredos por-tenant: ver "Resolução de segredos" abaixo)
+ *   O certificado A1, a senha e o CSC de CADA estabelecimento são enviados
+ *   pelo dono na Configuração fiscal (função certificado-fiscal) e ficam no
+ *   Vault, por tenant. Não existe certificado global no servidor.
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -60,6 +60,7 @@ import {
 // Transmissão à SEFAZ (assina + TLS mútuo com o A1) — compartilhada com o
 // worker de reenvio (reenviar-nfce). As ÚNICAS funções que tocam no segredo.
 import { assinarXmlDSig, transmitirSefazRS } from "../_shared/nfceTransmissao.ts";
+import { carregarCredenciaisDoEmitente } from "../_shared/credenciaisFiscais.ts";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 
@@ -162,12 +163,17 @@ Deno.serve(async (req: Request) => {
     }
 
     // ── 4. Resolve os SEGREDOS do tenant (certificado A1 + CSC) ───────
-    // "Pronto pra por a chave": hoje lê do env global; quando houver mais
-    // de um tenant emitindo, troca-se por lookup por tenant no Vault
-    // (ex.: NFCE_CERT_A1_BASE64__<tenantId>). O app JAMAIS recebe isto.
-    const certBase64 = Deno.env.get("NFCE_CERT_A1_BASE64"); // ⟵ PLUG A CHAVE
-    const certSenha = Deno.env.get("NFCE_CERT_A1_SENHA"); //   ⟵ PLUG A CHAVE
-    const cscValor = Deno.env.get("NFCE_CSC_VALOR"); //        ⟵ PLUG A CHAVE (só o VALOR é segredo)
+    // O app JAMAIS recebe isto.
+    // Certificado DO ESTABELECIMENTO de quem chamou (cofre por tenant), aberto
+    // e conferido: o CNPJ de dentro dele tem de ser o do emitente. Nunca o
+    // certificado de outro estabelecimento, nunca um certificado global.
+    const credenciais = await carregarCredenciaisDoEmitente(config);
+    if (credenciais.ok === false && credenciais.motivo === "recusado") {
+      return json({ error: credenciais.mensagem }, 412);
+    }
+    const certBase64 = credenciais.ok ? credenciais.certBase64 : undefined;
+    const certSenha = credenciais.ok ? credenciais.certSenha : undefined;
+    const cscValor = credenciais.ok ? credenciais.cscValor ?? undefined : undefined; // só o VALOR é segredo
     const cscId = config.csc_id; // idCSC NÃO é segredo — vem da config do tenant.
     const segredosProntos = Boolean(certBase64 && certSenha && cscValor && cscId);
 
@@ -223,8 +229,11 @@ Deno.serve(async (req: Request) => {
         {
           status: "sem_chave",
           detalhe:
-            "Faltam os segredos (certificado A1 + CSC) para assinar, gerar o QR e " +
-            "transmitir. Injete-os via secret e teste em homologação." +
+            (!certBase64
+              ? "Este estabelecimento ainda não tem certificado digital. Envie o certificado A1 em Configuração fiscal, Certificado digital."
+              : !cscValor
+              ? "Falta a senha do CSC do estabelecimento. Informe em Configuração fiscal, Certificado digital."
+              : "Falta o ID do CSC na Configuração fiscal.") +
             (faltando.length ? ` Cadastro fiscal pendente: ${descreverFaltando(faltando)}.` : "") +
             (detalheItens ? ` (dados fiscais do item pendentes: ${detalheItens})` : ""),
           tpEmis,

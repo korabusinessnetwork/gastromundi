@@ -8,9 +8,9 @@
   max-width: 760px;
   margin: 20px auto 0;
   padding: 16px 18px;
-  border: 1.5px solid var(--gm-amber, #b8860b);
+  border: 1.5px solid color-mix(in srgb, var(--gm-warn) 60%, transparent);
   border-radius: 12px;
-  background: var(--gm-amber-soft, #fdf7e8);
+  background: color-mix(in srgb, var(--gm-warn) 7%, var(--gm-card));
   font-family: inherit;
 }
 
@@ -35,7 +35,7 @@
   align-items: flex-start;
   gap: 6px;
   margin: 0;
-  color: var(--gm-amber-dark, #8a6608);
+  color: var(--gm-warn);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
@@ -185,3 +185,7 @@
 @keyframes inutilizar-numeracao-girar {
   to { transform: rotate(360deg); }
 }
+
+/* O texto do aviso vai num elemento só, ao lado do ícone: sem isso cada
+   trecho em negrito virava uma coluna separada do flex. */
+.inutilizar-numeracao__aviso-icone { flex-shrink: 0; margin-top: 2px; }

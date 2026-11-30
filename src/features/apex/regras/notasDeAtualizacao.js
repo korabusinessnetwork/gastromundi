@@ -23,6 +23,9 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-11-30",
     titulo: "Radar de oportunidades mais certeiro",
     itens: [
+      { tipo: "novo", texto: "Área Certificado digital na Configuração fiscal: o dono envia o certificado A1 (.pfx) com a senha e a senha do CSC. A tela mostra de quem é o certificado, o CNPJ, até quando vale, e avisa 30 dias antes de vencer." },
+      { tipo: "novo", texto: "Cada estabelecimento emite nota só com o próprio certificado. O sistema confere se o CNPJ de dentro do certificado é o mesmo do estabelecimento, ao guardar e antes de cada nota. Certificado de outro CNPJ, vencido ou com senha errada é recusado com o motivo na tela." },
+      { tipo: "corrigido", texto: "Na Configuração fiscal, o quadro de inutilizar numeração ficava preso no pé da tela e espremia o formulário, e no tema escuro os nomes dos campos dele sumiam. O aviso de inutilizar também aparecia quebrado em colunas. Corrigido." },
       { tipo: "novo", texto: "Ao criar uma categoria de produtos, você escolhe o tipo dela: Comida, Bebida, Café, Sobremesa ou Outro. É isso que faz o Radar de oportunidades sugerir a bebida ou a sobremesa certa ao garçom." },
       { tipo: "novo", texto: "Na janela Categorias, cada categoria mostra o tipo ao lado, e dá para trocar ali mesmo. No cadastro do produto, se a categoria ainda não tem tipo, a pergunta aparece logo abaixo dela." },
       { tipo: "novo", texto: "O Radar de oportunidades ganhou uma sugestão nova: mesa que só pediu bebida ou café aparece como \"pediu bebida e não pediu comida\", para o garçom oferecer uma porção. Só aparece se o cardápio tem comida à venda." },

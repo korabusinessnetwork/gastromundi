@@ -1,0 +1,112 @@
+/* Certificado digital A1 e senha do CSC na Configuração fiscal. */
+.certificado-digital {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+}
+.certificado-digital__topo { display: flex; align-items: center; gap: 10px; }
+.certificado-digital__icone { color: var(--gm-accent); flex-shrink: 0; }
+.certificado-digital__titulo { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-lg); font-weight: 700; color: var(--gm-text); }
+.certificado-digital__ajuda { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-sm); color: var(--gm-muted); }
+
+.certificado-digital__ficha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1.5px solid var(--gm-border);
+  background: var(--gm-surface);
+}
+.certificado-digital__ficha--valido { border-color: color-mix(in srgb, var(--gm-green) 45%, transparent); }
+.certificado-digital__ficha--vence_logo { border-color: color-mix(in srgb, var(--gm-warn) 60%, transparent); }
+.certificado-digital__ficha--vencido { border-color: color-mix(in srgb, var(--gm-red) 60%, transparent); }
+.certificado-digital__ficha-dados { flex: 1 1 240px; min-width: 0; }
+.certificado-digital__titular { font-weight: 700; color: var(--gm-text); overflow-wrap: anywhere; }
+.certificado-digital__linha { font-size: var(--fs-sm); line-height: var(--lh-sm); color: var(--gm-muted); }
+
+.certificado-digital__selo {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.certificado-digital__selo--valido { background: color-mix(in srgb, var(--gm-green) 14%, transparent); color: var(--gm-green); }
+.certificado-digital__selo--vence_logo { background: color-mix(in srgb, var(--gm-warn) 18%, transparent); color: var(--gm-warn); }
+.certificado-digital__selo--vencido { background: color-mix(in srgb, var(--gm-red) 14%, transparent); color: var(--gm-red); }
+
+.certificado-digital__acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.certificado-digital__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.certificado-digital__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.certificado-digital__btn--principal { background: var(--gm-accent); border-color: var(--gm-accent); color: #fff; }
+.certificado-digital__btn--perigo { color: var(--gm-red); border-color: color-mix(in srgb, var(--gm-red) 45%, transparent); }
+
+.certificado-digital__formulario { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+.certificado-digital__rotulo { font-size: var(--fs-sm); line-height: var(--lh-sm); font-weight: 600; color: var(--gm-text); }
+.certificado-digital__escolha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.certificado-digital__arquivo-nome { font-size: var(--fs-sm); color: var(--gm-muted); overflow-wrap: anywhere; }
+/* O campo nativo fica escondido e acessível; quem aparece é o botão. */
+.certificado-digital__arquivo {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.certificado-digital__escolha:focus-within .certificado-digital__btn { outline: 2px solid var(--gm-accent); outline-offset: 2px; }
+.certificado-digital__campo {
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-input-border);
+  background: var(--gm-input-bg);
+  color: var(--gm-text);
+  min-width: 0;
+}
+
+.certificado-digital__erro,
+.certificado-digital__sucesso,
+.certificado-digital__confirmar {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+.certificado-digital__erro { background: color-mix(in srgb, var(--gm-red) 10%, transparent); color: var(--gm-red); }
+.certificado-digital__sucesso { background: color-mix(in srgb, var(--gm-green) 10%, transparent); color: var(--gm-green); }
+.certificado-digital__confirmar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--gm-red) 40%, transparent);
+  color: var(--gm-text);
+}
+.certificado-digital__confirmar > span { flex: 1 1 220px; }
+
+.certificado-digital__dica { font-size: var(--fs-sm); line-height: var(--lh-sm); color: var(--gm-muted); }
+.certificado-digital__dica summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--gm-accent); font-weight: 600; }
+.certificado-digital__dica ol { margin: 8px 0; padding-left: 20px; }
+
+.certificado-digital__csc { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--gm-border); }
+.certificado-digital__csc-topo { display: flex; align-items: center; gap: 8px; color: var(--gm-text); }
+.certificado-digital__linha-csc { display: flex; gap: 8px; max-width: 520px; }
+.certificado-digital__linha-csc .certificado-digital__campo { flex: 1; }

@@ -16,6 +16,12 @@ vi.mock("@/features/fiscal/dados/fiscal", () => ({
   inutilizarNumeracao: vi.fn().mockResolvedValue({ status: "inutilizada" }),
 }));
 
+// A área do certificado tem teste próprio (CertificadoDigital.test.jsx). Aqui
+// ela vira um marcador, e a fronteira de segredo abaixo vale para o
+// formulário da configuração fiscal, que continua sem campo de certificado.
+vi.mock("./CertificadoDigital", () => ({ default: ({ podeEditar }) => <div data-testid="certificado-digital">{podeEditar ? "editavel" : "leitura"}</div> }));
+vi.mock("@/context/AppContext", () => ({ useSessao: () => ({ currentUser: { role: "admin" } }) }));
+
 import PainelFiscal from "./PainelFiscal";
 
 // Preenche todos os campos obrigatórios com valores válidos (ativo=false, então
@@ -60,6 +66,11 @@ describe("<PainelFiscal>, configuração fiscal do tenant (Leva 13)", () => {
     expect(screen.queryByLabelText(/valor do csc/i)).toBeNull();
     // Só o IDENTIFICADOR do CSC (não secreto) aparece.
     expect(screen.getByLabelText(/ID do CSC/i)).toBeTruthy();
+  });
+
+  it("mostra a área do certificado no topo, editável só para o dono", async () => {
+    render(<PainelFiscal />);
+    expect((await screen.findByTestId("certificado-digital")).textContent).toBe("editavel");
   });
 
   it("erro de validação mantém o botão Salvar desabilitado", async () => {

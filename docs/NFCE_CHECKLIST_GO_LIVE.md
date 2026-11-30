@@ -46,29 +46,27 @@ Rodar **na ordem**, uma por vez, no SQL Editor do projeto. São idempotentes.
 
 ---
 
-## 2. Injetar os segredos (Supabase → Edge Function Secrets)
+## 2. Certificado digital e senha do CSC (por estabelecimento)
 
-> **NUNCA** coloque estes valores em `VITE_*`, no front, numa tabela ou no git.
-> São lidos **só** pelas Edge Functions via `Deno.env.get(...)`.
+Cada estabelecimento tem o próprio certificado. **Não existe certificado global
+no servidor**: as variáveis `NFCE_CERT_A1_BASE64`, `NFCE_CERT_A1_SENHA` e
+`NFCE_CSC_VALOR` saíram das Edge Functions (migration
+`20261222_certificado_fiscal_por_estabelecimento.sql`).
 
-Converter o `.pfx` para base64 (local, terminal):
-```bash
-base64 -w0 certificado.pfx > cert.b64   # Linux
-# base64 -i certificado.pfx | tr -d '\n' > cert.b64   # macOS
-```
+- [ ] Migration `20261222_certificado_fiscal_por_estabelecimento.sql` aplicada.
+- [ ] Edge Function `certificado-fiscal` publicada, e `emitir-nfce`, `cancelar-nfce`,
+      `inutilizar-nfce` e `reenviar-nfce` republicadas (elas passaram a ler o cofre).
+- [ ] Preencher e **salvar** a configuração fiscal com o CNPJ (passo 3) **antes** do
+      certificado: ele só é aceito se o CNPJ de dentro dele for o mesmo.
+- [ ] Logado como **admin**, em `/app/fiscal`, área **Certificado digital**: escolher o
+      `.pfx`, digitar a senha e enviar. Depois, informar a **senha do CSC** (o valor
+      secreto, não o `idToken`).
 
-Setar os secrets (CLI do Supabase ou painel → Edge Functions → Secrets):
-- [ ] `NFCE_CERT_A1_BASE64` = conteúdo do `cert.b64`
-- [ ] `NFCE_CERT_A1_SENHA` = senha do `.pfx`
-- [ ] `NFCE_CSC_VALOR` = **valor** do CSC (o secreto — **não** o `idToken`)
-
-```bash
-supabase secrets set NFCE_CERT_A1_BASE64="$(cat cert.b64)" \
-  NFCE_CERT_A1_SENHA="<senha-do-pfx>" \
-  NFCE_CSC_VALOR="<valor-do-csc>"
-```
-
-- [ ] Apagar o `cert.b64` local depois de setar (`rm cert.b64`) — não deixar segredo no disco.
+Como funciona a trava: a função `certificado-fiscal` abre o `.pfx`, tira o CNPJ do
+certificado (campo 2.16.76.1.3.3 da ICP-Brasil, ou o CN "RAZAO:CNPJ") e só guarda
+se for o CNPJ do estabelecimento de quem está logado. As funções de nota conferem
+de novo antes de cada assinatura. Um CNPJ só pode estar em um estabelecimento.
+O arquivo, a senha e o CSC ficam no Vault e só o `service_role` lê.
 
 ---
 

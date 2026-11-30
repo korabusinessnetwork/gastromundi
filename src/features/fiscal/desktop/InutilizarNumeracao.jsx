@@ -89,9 +89,11 @@ export default function InutilizarNumeracao({ serieAtual = 1, className = "" }) 
           <LuFileX size={20} /> Inutilizar faixa de numeração
         </h2>
         <p className="inutilizar-numeracao__aviso">
-          <LuTriangleAlert size={15} /> Use só quando uma faixa de números pulou e
-          <strong> nunca virou nota</strong>. Inutilizar é <strong>definitivo</strong>:
-          esses números não poderão mais ser usados.
+          <LuTriangleAlert size={15} className="inutilizar-numeracao__aviso-icone" aria-hidden="true" />
+          <span>
+            Use só quando uma faixa de números pulou e <strong>nunca virou nota</strong>.
+            Inutilizar é <strong>definitivo</strong>: esses números não poderão mais ser usados.
+          </span>
         </p>
       </header>
 

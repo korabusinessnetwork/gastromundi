@@ -291,3 +291,16 @@
   font-weight: 800;
   cursor: pointer;
 }
+
+/* Formulário e quadro de inutilizar rolam juntos (antes o quadro ficava fora
+   da rolagem, preso no pé da tela, e espremia o formulário). */
+.painel-fiscal__rolagem {
+  height: 100%;
+  overflow-y: auto;
+  padding-bottom: 24px;
+  background: var(--gm-bg, #f6f7f9);
+}
+.painel-fiscal__rolagem > .painel-fiscal {
+  height: auto;
+  overflow: visible;
+}

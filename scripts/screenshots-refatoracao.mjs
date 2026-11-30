@@ -1103,6 +1103,18 @@ function roteiro(largura) {
       await page.getByPlaceholder("Buscar ou criar categoria").fill("Drinks", { timeout: 3000 });
       await page.getByRole("button", { name: /Criar categoria "Drinks"/ }).click({ timeout: 3000 });
     } });
+  // Configuração fiscal: área do certificado digital, sem e com certificado.
+  const comCertificado = (validoAte) => async (contexto) => {
+    await contexto.route(/\/rest\/v1\/tenant_certificado_fiscal/, (route) => route.fulfill({
+      status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify([{ titular: "CASA COFFEE COLAB LTDA", cnpj: "11222333000181", valido_de: "2026-01-10T00:00:00Z", valido_ate: validoAte, tem_csc: false, atualizado_em: "2026-11-30T12:00:00Z" }]),
+    }));
+  };
+  telas.push({ nome: "app-fiscal-sem-certificado", perfil: "dono", caminho: "/app/fiscal" });
+  telas.push({ nome: "app-fiscal-sem-certificado-ajuda", perfil: "dono", caminho: "/app/fiscal",
+    passo: (page) => page.getByText("Só tem o certificado instalado no computador?").click({ timeout: 3000 }) });
+  telas.push({ nome: "app-fiscal-com-certificado", perfil: "dono", caminho: "/app/fiscal", preparar: comCertificado("2027-01-10T00:00:00Z") });
+  telas.push({ nome: "app-fiscal-certificado-vencendo", perfil: "dono", caminho: "/app/fiscal", preparar: comCertificado("2026-12-12T00:00:00Z") });
   telas.push({ nome: "app-configuracoes-meios-editar", perfil: "dono", caminho: "/app/configuracoes",
     passo: async (page) => {
       await page.getByRole("button", { name: "Meios de Pagamento", exact: true }).first().click({ timeout: 3000 });
