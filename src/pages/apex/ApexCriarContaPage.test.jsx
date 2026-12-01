@@ -73,12 +73,11 @@ describe("ApexCriarContaPage", () => {
     expect(screen.getByLabelText(/endereço do seu kora/i)).toHaveValue("zebar");
   });
 
-  it("manda o pedido com o que a pessoa preencheu e o plano escolhido", async () => {
+  it("manda o pedido com o que a pessoa preencheu e o pacote único", async () => {
     const user = userEvent.setup();
     renderizar();
 
     await preencher(user);
-    await user.click(screen.getByRole("radio", { name: /restaurante/i }));
     await user.click(enviar());
 
     await waitFor(() => expect(mockRegistrar).toHaveBeenCalled());
@@ -89,24 +88,13 @@ describe("ApexCriarContaPage", () => {
       estabelecimento: "Bar do Zé",
       endereco: "bardoze",
     });
-    expect(enviado.plano).toMatchObject({ codigo: "restaurante", nome: "Restaurante" });
-    expect(enviado.plano.total).toBeGreaterThan(0);
+    expect(enviado.plano).toMatchObject({ codigo: "completo", total: 89.9 });
   });
 
-  it("aceita quem ainda não sabe o plano, decidir depois é uma resposta", async () => {
-    const user = userEvent.setup();
+  it("mostra o pacote único, sem escolha de plano", () => {
     renderizar();
-
-    await preencher(user);
-    await user.click(enviar());
-
-    await waitFor(() => expect(mockRegistrar).toHaveBeenCalled());
-    expect(mockRegistrar.mock.calls[0][0].plano).toBeNull();
-  });
-
-  it("plano pedido pela URL já vem marcado", () => {
-    renderizar("/criar-conta?plano=balcao");
-    expect(screen.getByRole("radio", { name: /balcão/i })).toBeChecked();
+    expect(screen.getByText("R$ 89,90")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
 
   it("campo errado avisa embaixo dele e não gasta ida ao banco", async () => {

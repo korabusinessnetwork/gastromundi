@@ -20,6 +20,13 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-01",
+    titulo: "Um pacote só também no pedido de conta",
+    itens: [
+      { tipo: "melhoria", texto: "A página Criar minha conta do site deixou de mostrar os planos antigos e mostra o pacote único, KORA completo, por R$ 89,90 por mês, igual ao resto do site." },
+    ],
+  },
+  {
     data: "2026-11-30",
     titulo: "Radar de oportunidades mais certeiro",
     itens: [

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import ApexPortaShell from "./ApexPortaShell";
-import { PLANOS_PRONTOS, totalDoPreset, itensDoPreset } from "./catalogoDoSite";
+import { PACOTE_KORA, formatarPrecoPacote } from "@/features/cadastro/regras/pacote";
 import { normalizarSlug } from "@/lib/slugEstabelecimento";
 import { mascararTelefone } from "@/lib/telefone";
 import { validarSolicitacao, registrarSolicitacaoConta } from "@/features/apex/dados/solicitacoes";
@@ -9,7 +9,8 @@ import { LuCircleCheck } from "react-icons/lu";
 
 /**
  * `/criar-conta` — o visitante pede a conta dele: os dados do responsável,
- * o nome do negócio, o endereço que quer e com que plano começar.
+ * o nome do negócio e o endereço que quer. O plano é o pacote único do site
+ * (decisão 040), por isso não há escolha de plano aqui.
  *
  * Não cria estabelecimento na hora, e isso é de propósito: provisionar é
  * ato da plataforma (decisão 027 — a Edge Function exige super-admin). O
@@ -19,7 +20,7 @@ import { LuCircleCheck } from "react-icons/lu";
  * Nenhuma senha é digitada nem guardada aqui.
  *
  * Por que é intuitivo (Princípio nº1): um caminho só, de cima para baixo —
- * quem é você, qual é o negócio, onde ele vai morar, com que plano começar.
+ * quem é você, qual é o negócio e onde ele vai morar.
  * O endereço se escreve sozinho a partir do nome do negócio (e continua
  * editável), aparece completo embaixo do campo, e endereço já ocupado volta
  * do servidor com o próximo livre a um clique. A tela de sucesso diz o que
@@ -29,11 +30,8 @@ import { LuCircleCheck } from "react-icons/lu";
 
 const ROOT_DOMAIN = (import.meta.env.VITE_ROOT_DOMAIN || "").toLowerCase();
 
-const formatarPreco = (valor) =>
-  valor.toLocaleString("pt-BR", { minimumFractionDigits: 0 });
 
 export default function ApexCriarContaPage() {
-  const [searchParams] = useSearchParams();
 
   const [nome, setNome] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -44,12 +42,6 @@ export default function ApexCriarContaPage() {
   // de editado, para de seguir — senão a tela apagaria a escolha da pessoa a
   // cada letra corrigida no nome. Mesmo padrão do Console.
   const [enderecoTocado, setEnderecoTocado] = useState(false);
-  const [planoCodigo, setPlanoCodigo] = useState(
-    () => {
-      const pedido = searchParams.get("plano");
-      return PLANOS_PRONTOS.some((p) => p.codigo === pedido) ? pedido : "";
-    }
-  );
 
   const [erros, setErros] = useState({});
   const [erroEnvio, setErroEnvio] = useState("");
@@ -67,10 +59,6 @@ export default function ApexCriarContaPage() {
   const enderecoEfetivo = enderecoTocado ? normalizarSlug(endereco) : normalizarSlug(estabelecimento);
   const enderecoCompleto = ROOT_DOMAIN && enderecoEfetivo ? `${enderecoEfetivo}.${ROOT_DOMAIN}` : "";
 
-  const plano = useMemo(
-    () => PLANOS_PRONTOS.find((p) => p.codigo === planoCodigo) ?? null,
-    [planoCodigo]
-  );
 
   const limparErro = (campo) =>
     setErros((prev) => (prev[campo] ? { ...prev, [campo]: undefined } : prev));
@@ -97,14 +85,12 @@ export default function ApexCriarContaPage() {
     setEnviando(true);
     const resposta = await registrarSolicitacaoConta({
       ...dados,
-      plano: plano
-        ? {
-            codigo: plano.codigo,
-            nome: plano.nome,
-            total: totalDoPreset(plano),
-            itens: itensDoPreset(plano),
-          }
-        : null,
+      plano: {
+        codigo: PACOTE_KORA.planoCodigo,
+        nome: PACOTE_KORA.nome,
+        total: PACOTE_KORA.precoMensal,
+        itens: [...PACOTE_KORA.itens],
+      },
     });
     setEnviando(false);
 
@@ -260,51 +246,15 @@ export default function ApexCriarContaPage() {
           )}
         </label>
 
-        <fieldset className="apex-porta__planos">
-          <legend>Com qual plano você quer começar?</legend>
-          {PLANOS_PRONTOS.map((p) => (
-            <label
-              key={p.codigo}
-              className={`apex-porta__plano${planoCodigo === p.codigo ? " apex-porta__plano--ativo" : ""}`}
-            >
-              <input
-                type="radio"
-                name="plano"
-                value={p.codigo}
-                checked={planoCodigo === p.codigo}
-                onChange={() => setPlanoCodigo(p.codigo)}
-                disabled={enviando}
-              />
-              <span className="apex-porta__plano-texto">
-                <strong>{p.nome}</strong>
-                <span>{p.resumo}</span>
-              </span>
-              <span className="apex-porta__plano-preco">
-                R$ {formatarPreco(totalDoPreset(p))}<span>/mês</span>
-              </span>
-            </label>
-          ))}
-          <label
-            className={`apex-porta__plano${planoCodigo === "" ? " apex-porta__plano--ativo" : ""}`}
-          >
-            <input
-              type="radio"
-              name="plano"
-              value=""
-              checked={planoCodigo === ""}
-              onChange={() => setPlanoCodigo("")}
-              disabled={enviando}
-            />
-            <span className="apex-porta__plano-texto">
-              <strong>Ainda não sei</strong>
-              <span>A gente monta junto na conversa, sem compromisso</span>
-            </span>
-          </label>
-          <span className="apex-porta__ajuda">
-            Valores de referência, nada é cobrado agora, e o plano pode mudar
-            antes de começar.
+        <div className="apex-porta__pacote" aria-label="Pacote">
+          <span className="apex-porta__plano-texto">
+            <strong>{PACOTE_KORA.nome}</strong>
+            <span>O sistema inteiro, do caixa à nota fiscal, num preço só.</span>
           </span>
-        </fieldset>
+          <span className="apex-porta__plano-preco">
+            {formatarPrecoPacote(PACOTE_KORA.precoMensal)}<span>/mês</span>
+          </span>
+        </div>
 
         {erroEnvio && (
           <span className="apex-porta__erro-envio" role="alert">

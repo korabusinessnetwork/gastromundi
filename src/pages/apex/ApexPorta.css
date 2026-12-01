@@ -251,6 +251,17 @@
 
 .apex-porta__plano:hover { border-color: #C9C5E8; }
 
+/* Pacote único (decisão 040): um cartão só, sem escolha. */
+.apex-porta__pacote {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1.5px solid var(--kora-roxo);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--kora-roxo) 4%, #fff);
+}
+
 .apex-porta__plano--ativo {
   border-color: var(--kora-roxo);
   background: color-mix(in srgb, var(--kora-roxo) 4%, #fff);
