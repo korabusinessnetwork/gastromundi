@@ -1,0 +1,59 @@
+# CodeQL: análise de segurança do código, gratuita para repositório público.
+# Roda a cada push e PR na main e uma vez por semana, e aponta as falhas na
+# aba Security do GitHub e nos PRs.
+#
+# javascript-typescript cobre o sistema (src/), a Ponte, o Kora Printer e as
+# funções do Supabase (TypeScript). java-kotlin cobre o app Kora Garçom, sem
+# compilar (build-mode none). actions confere os próprios workflows.
+name: CodeQL
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analisar:
+    name: Analisar (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript
+            build-mode: none
+          - language: java-kotlin
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+          config: |
+            paths-ignore:
+              - node_modules
+              - dist
+              - "**/*.test.js"
+              - "**/*.test.jsx"
+              - tools/ciclo-lab
+
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"

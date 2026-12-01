@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-01",
     titulo: "Um pacote só também no pedido de conta",
     itens: [
+      { tipo: "interno", texto: "Conferência de segurança automática no código e nas bibliotecas a cada mudança." },
       { tipo: "interno", texto: "Biblioteca de ferramenta de desenvolvimento atualizada para fechar uma falha de segurança publicada hoje." },
       { tipo: "melhoria", texto: "A página Criar minha conta do site deixou de mostrar os planos antigos e mostra o pacote único, KORA completo, por R$ 89,90 por mês, igual ao resto do site." },
     ],

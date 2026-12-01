@@ -1,0 +1,57 @@
+# Dependabot: avisa e abre PR quando sai falha de segurança numa biblioteca do
+# projeto, e uma vez por semana propõe as atualizações comuns, agrupadas para
+# não encher a fila. Gratuito para repositório público.
+#
+# PR do Dependabot segue a regra do CLAUDE.md como qualquer outro: só entra na
+# main com testes, lint e build verdes, e com a nota de atualização (tipo
+# "interno") acrescentada antes do merge.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      dependencias-de-desenvolvimento:
+        dependency-type: development
+        update-types: ["minor", "patch"]
+      dependencias-do-sistema:
+        dependency-type: production
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: npm
+    directory: "/printer"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      kora-printer:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: npm
+    directory: "/ponte"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: npm
+    directory: "/bot/importador-cardapio"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: gradle
+    directory: "/android-garcom"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
