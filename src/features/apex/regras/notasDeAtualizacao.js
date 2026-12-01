@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-01",
     titulo: "Um pacote só também no pedido de conta",
     itens: [
+      { tipo: "interno", texto: "Correção de segurança numa biblioteca da Ponte, a parte do Kora Printer que recebe os pedidos do celular." },
       { tipo: "interno", texto: "Bibliotecas do sistema, do Kora Printer e da Ponte atualizadas para as versões de correção mais recentes." },
       { tipo: "interno", texto: "Regra de proteção de dados das empresas escrita para todo código novo: cada estabelecimento só vê o que é dele, e senha, certificado e chave ficam no cofre criptografado." },
       { tipo: "interno", texto: "Conferência de segurança automática no código e nas bibliotecas a cada mudança." },
