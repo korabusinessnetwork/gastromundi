@@ -5,6 +5,11 @@
 # PR do Dependabot segue a regra do CLAUDE.md como qualquer outro: só entra na
 # main com testes, lint e build verdes, e com a nota de atualização (tipo
 # "interno") acrescentada antes do merge.
+#
+# Versão grande (major) fica fora da rotina semanal (decisão do dono,
+# 2026-12-01): ela muda como a biblioteca funciona e ganha rodada própria, com
+# teste completo. Os alertas de segurança continuam aparecendo na aba Security
+# para qualquer versão.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -12,6 +17,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5
     groups:
       dependencias-de-desenvolvimento:
@@ -26,6 +34,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 3
     groups:
       kora-printer:
@@ -36,22 +47,34 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 3
 
   - package-ecosystem: npm
     directory: "/bot/importador-cardapio"
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 2
 
   - package-ecosystem: gradle
     directory: "/android-garcom"
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 2
 
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 2
