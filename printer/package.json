@@ -13,7 +13,7 @@
     "build:win": "node scripts/gerarMotor.mjs && electron-builder --win nsis --x64"
   },
   "devDependencies": {
-    "electron": "33.2.1",
+    "electron": "45.5.0",
     "electron-builder": "26.0.12",
     "esbuild": "0.24.2"
   },
