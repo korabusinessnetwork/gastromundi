@@ -106,6 +106,20 @@ recomendação de investir **agora** ou **mais pra frente** — o dono decide. D
 
 ## Segurança (obrigatório em todo código novo)
 
+**Vazamento de dado é inaceitável (pedido do dono, 2026-12-01).** O sistema guarda arquivos,
+credenciais (certificado digital, senhas, CSC, chaves de gateway) e informações de várias
+empresas. Um estabelecimento nunca pode ver nada de outro, e nada sensível sai do banco
+sem precisar. Na prática:
+
+- Tabela nova com `tenant_id` nasce com RLS por `tenant_atual_id()` e com a policy
+  RESTRICTIVE de isolamento; tabela que só o servidor usa nasce com RLS e sem policy.
+- Credencial e arquivo sensível vão para o Vault (`vault.secrets`), nunca em coluna comum,
+  bucket público, log, `console.log`, mensagem de erro ou commit.
+- Bucket público só para o que é público por natureza (logo, foto do cardápio).
+- Guarda de super-admin é `IS NOT TRUE`, nunca `IF NOT` (o `superAdminGuard` cobra).
+- Mudança que mexe em RLS, Vault, autenticação, pagamento ou dado de outra empresa passa por
+  revisão de segurança antes do merge (skill `security-review`) e conferência no banco real.
+
 - **Nunca** hardcodar chaves, URLs de API, secrets ou senhas no código. Sempre usar `import.meta.env.VITE_*`
 - **Nunca** fazer `select *` em tabelas sensíveis (usuarios, caixa, pedidos, logs). Sempre especificar os campos necessários
 - **Sempre** validar inputs do usuário antes de qualquer operação no Supabase
