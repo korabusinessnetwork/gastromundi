@@ -125,3 +125,24 @@ Features são novas capacidades do produto. Toda feature deve ter suas regras de
    Decisão do dono: **tudo no Kora Printer, inclusive quais produtos vão para
    cada área**. O sistema passa a mandar o pedido em si (comanda, itens), e o
    Kora Printer decide a área, a impressora e o papel.
+
+## Fila do dono (pedidos de 2026-12-03)
+
+1. **Produto sem tributação configurada nunca vira nota fiscal.** Pedido do dono:
+   "se os itens vendáveis não tiverem a alíquota configurada, ele não pode emitir
+   nota fiscal nunca".
+
+   O que já existe: a função `emitir-nfce` não emite quando algum item da venda está
+   sem NCM, CFOP ou CSOSN/CST (`montarItemFiscal`, `enriquecerItensFiscais`), e devolve
+   quais produtos faltam cadastrar. A nota não sai errada.
+
+   O que falta, para o problema aparecer antes do caixa e não na hora da venda:
+   - no quadro "Situação da nota fiscal", um passo **Tributação dos produtos**, com
+     quantos produtos à venda estão sem tributação e um atalho para cada um;
+   - não deixar **ligar a emissão** enquanto houver produto à venda sem tributação;
+   - no Cadastro de Produtos, um selo "Sem tributação" no produto e um filtro para
+     achar todos de uma vez;
+   - ao cadastrar ou editar um produto com a emissão ligada, pedir a tributação antes
+     de salvar (ou herdar a da categoria, se houver);
+   - no caixa, se mesmo assim sair venda com item sem tributação, dizer na hora qual
+     produto travou a nota, com o caminho para corrigir, em vez de só "nota pendente".
