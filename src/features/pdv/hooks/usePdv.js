@@ -453,8 +453,11 @@ export function usePdv({ notify }) {
       await finalizarPagamento(selected, cartItems, payload, {
         // A modal abre já em 'emitindo' e se atualiza sozinha ao concluir —
         // nunca bloqueia a venda nem a volta à grade de comandas.
+        // "desligada": o estabelecimento não emite nota, o aviso não fica aberto.
         onNfce: ({ estado, resultado, venda }) =>
-          setCupomNfce({ aberta: true, estado, resultado, venda }),
+          setCupomNfce(estado === "desligada"
+            ? { aberta: false, estado: "emitindo", resultado: null, venda: null }
+            : { aberta: true, estado, resultado, venda }),
       });
       // Não volta sozinho: o checkout mostra a venda concluída, com o botão
       // de imprimir o comprovante, e só sai quando o operador toca Concluir.

@@ -29,7 +29,11 @@ const criarLancamentoMock = vi.fn(() => Promise.resolve({ data: { id: "lanc-1" }
 vi.mock("@/features/financeiro/dados/financeiro", () => ({ criarLancamento: (...args) => criarLancamentoMock(...args) }));
 
 const emitirDocumentoFiscalMock = vi.fn(() => Promise.resolve({ status: "stub", vendaId: "v1" }));
-vi.mock("@/features/fiscal/dados/fiscal", () => ({ emitirDocumentoFiscal: (...args) => emitirDocumentoFiscalMock(...args) }));
+const emissaoFiscalLigadaMock = vi.fn(() => Promise.resolve(true));
+vi.mock("@/features/fiscal/dados/fiscal", () => ({
+  emitirDocumentoFiscal: (...args) => emitirDocumentoFiscalMock(...args),
+  emissaoFiscalLigada: (...args) => emissaoFiscalLigadaMock(...args),
+}));
 
 const processarPagamentoTefMock = vi.fn(() => Promise.resolve({ status: "stub", metodo: "credito" }));
 vi.mock("@/features/pdv/regras/tef", async () => {
@@ -315,6 +319,19 @@ describe("useFinalizarPagamento, add-ons pagos (Fase 3, decisão 019)", () => {
     await waitFor(() => expect(criarLancamentoMock).toHaveBeenCalled());
     expect(emitirDocumentoFiscalMock).not.toHaveBeenCalled();
     expect(processarPagamentoTefMock).not.toHaveBeenCalled();
+  });
+
+  it("com o add-on mas a emissão desligada (sem certificado), a venda sai sem nota: não emite nem abre aviso", async () => {
+    emissaoFiscalLigadaMock.mockResolvedValueOnce(false);
+    const onNfce = vi.fn();
+    const { finalizarPagamento } = setup({ addonHabilitado: (a) => a === "nfe" });
+
+    await finalizarPagamento(selectedComanda, [], payload, { onNfce });
+
+    await waitFor(() => expect(emissaoFiscalLigadaMock).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(emitirDocumentoFiscalMock).not.toHaveBeenCalled();
+    expect(onNfce).not.toHaveBeenCalled();
   });
 
   it("com o add-on 'nfe' habilitado, emite o documento fiscal (stub) para a venda", async () => {

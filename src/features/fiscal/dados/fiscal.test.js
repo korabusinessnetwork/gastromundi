@@ -9,14 +9,18 @@ vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: (...args) => em
 const getSessionMock = vi.fn(() =>
   Promise.resolve({ data: { session: { access_token: "tok-123" } } }),
 );
+const configFiscalMock = vi.fn(() => Promise.resolve({ data: { ativo: true }, error: null }));
 vi.mock("@/lib/supabase", () => ({
-  supabase: { auth: { getSession: (...a) => getSessionMock(...a) } },
+  supabase: {
+    auth: { getSession: (...a) => getSessionMock(...a) },
+    from: () => ({ select: () => ({ maybeSingle: () => configFiscalMock() }) }),
+  },
 }));
 
 // import.meta.env para a EDGE_URL/apikey.
 vi.stubGlobal("importMetaEnvSet", true);
 
-import { emitirDocumentoFiscal } from "./fiscal";
+import { emitirDocumentoFiscal, emissaoFiscalLigada, esquecerEmissaoFiscal } from "./fiscal";
 
 const VENDA = {
   id: "v1",
@@ -61,10 +65,16 @@ describe("emitirDocumentoFiscal, fluxo NFC-e (Edge Function)", () => {
   });
 
   it("status desconhecido ou HTTP de erro vira 'erro' (fail-safe)", async () => {
-    vi.stubGlobal("fetch", mockFetch(412, { error: "Estabelecimento sem configuração fiscal." }));
+    vi.stubGlobal("fetch", mockFetch(500, { error: "Falha interna." }));
     const r = await emitirDocumentoFiscal(VENDA);
     expect(r.status).toBe("erro");
-    expect(r.detalhe).toContain("configuração fiscal");
+    expect(r.detalhe).toContain("Falha interna");
+  });
+
+  it("estabelecimento que não emite (412: sem configuração ou emissão desligada) vira 'desligada', não erro", async () => {
+    vi.stubGlobal("fetch", mockFetch(412, { error: "Emissão fiscal não está ativa para este estabelecimento." }));
+    const r = await emitirDocumentoFiscal(VENDA);
+    expect(r.status).toBe("desligada");
   });
 
   it("envia o tpEmis de contingência (9) no corpo", async () => {
@@ -158,5 +168,28 @@ describe("emitirDocumentoFiscal, fluxo NFC-e (Edge Function)", () => {
       expect.objectContaining({ venda_id: "v1", status: "autorizada", comanda: "12" }),
       "maria",
     );
+  });
+});
+
+describe("emissaoFiscalLigada", () => {
+  beforeEach(() => esquecerEmissaoFiscal());
+
+  it("lê se a emissão está ligada e guarda a resposta por um minuto", async () => {
+    configFiscalMock.mockResolvedValueOnce({ data: { ativo: false }, error: null });
+    expect(await emissaoFiscalLigada({ agora: () => 1000 })).toBe(false);
+    expect(await emissaoFiscalLigada({ agora: () => 30000 })).toBe(false);
+    expect(configFiscalMock).toHaveBeenCalledTimes(1);
+    configFiscalMock.mockResolvedValueOnce({ data: { ativo: true }, error: null });
+    expect(await emissaoFiscalLigada({ agora: () => 70000 })).toBe(true);
+  });
+
+  it("sem configuração fiscal, não emite", async () => {
+    configFiscalMock.mockResolvedValueOnce({ data: null, error: null });
+    expect(await emissaoFiscalLigada()).toBe(false);
+  });
+
+  it("sem resposta e sem nada guardado, vale ligada (a nota não se perde)", async () => {
+    configFiscalMock.mockResolvedValueOnce({ data: null, error: { message: "Failed to fetch" } });
+    expect(await emissaoFiscalLigada()).toBe(true);
   });
 });

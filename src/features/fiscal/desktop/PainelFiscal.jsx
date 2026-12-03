@@ -6,6 +6,7 @@ import {
   LuRotateCw, LuCircleCheck, LuSave, LuListChecks, LuCircle,
 } from "react-icons/lu";
 import { buscarConfigFiscal, salvarConfigFiscal } from "@/features/fiscal/dados/fiscalConfigRepo";
+import { esquecerEmissaoFiscal } from "@/features/fiscal/dados/fiscal";
 import { validarConfigFiscal } from "@/features/fiscal/regras/validarConfigFiscal";
 import { oQueFaltaParaEmitir, passosDaEmissao } from "@/features/fiscal/regras/preenchimentoFiscal";
 import { enderecosAoTrocarAmbiente } from "@/features/fiscal/regras/enderecosSefaz";
@@ -178,6 +179,7 @@ export default function PainelFiscal() {
     setSalvando(false);
     if (error) { setErroSalvar("Não foi possível salvar. Verifique a conexão e tente de novo."); return; }
     setSalvos(campos);
+    esquecerEmissaoFiscal(); // o caixa deste computador vê a emissão nova na hora
     setSucesso(true);
   };
 

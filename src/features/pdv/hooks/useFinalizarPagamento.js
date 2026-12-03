@@ -2,7 +2,7 @@ import { limparReservaMesa } from "@/features/mesas/dados/mesas";
 import { useSessao, useOffline, useConfig, useCatalogo, useComandas, useCaixa } from "@/context/AppContext";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { criarLancamento } from "@/features/financeiro/dados/financeiro";
-import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
+import { emitirDocumentoFiscal, emissaoFiscalLigada } from "@/features/fiscal/dados/fiscal";
 import { destDoCliente } from "@/features/fiscal/regras/nfceVenda";
 import { processarPagamentoTef, metodoUsaTef } from "@/features/pdv/regras/tef";
 import { consumoParaEstoque } from "@/utils/conversaoUnidades";
@@ -145,7 +145,10 @@ export function useFinalizarPagamento() {
     // Add-ons pagos (Fase 3, decisão 019): fire-and-forget — nunca bloqueiam
     // nem quebram a venda. Só disparam quando o tenant tem o add-on ativo;
     // sem o add-on, o pagamento segue idêntico a hoje (nenhum código extra roda).
-    if (addonHabilitado?.("nfe")) {
+    if (addonHabilitado?.("nfe")) void (async () => {
+      // Sem certificado ou com a emissão desligada, a venda sai sem nota:
+      // nada de aviso nem de fila (regra do dono, 2026-12-03).
+      if (!(await emissaoFiscalLigada())) return;
       // Leva 7: a modal do cupom abre JÁ em 'emitindo' (logo aqui, antes do
       // round-trip) e se atualiza para 'concluido' quando a promise resolve —
       // sem NUNCA dar await (a venda não pode esperar a SEFAZ). Sem callback
@@ -159,6 +162,7 @@ export function useFinalizarPagamento() {
         enfileirarOffline({ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: currentUser?.username });
       emitirDocumentoFiscal(sale, { usuario: currentUser?.username })
         .then((resultado) => {
+          if (resultado?.status === "desligada") { onNfce?.({ estado: "desligada", resultado, venda: sale }); return; }
           const naFila = resultado?.status === "erro";
           if (naFila) enfileirarNota();
           onNfce?.({ estado: "concluido", resultado: { ...resultado, naFila }, venda: sale });
@@ -174,7 +178,7 @@ export function useFinalizarPagamento() {
             venda: sale,
           });
         });
-    }
+    })();
     if (addonHabilitado?.("tef")) {
       for (const p of pagamentos ?? []) {
         if (!metodoUsaTef(p?.metodo, metodosTef)) continue;

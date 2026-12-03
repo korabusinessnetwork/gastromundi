@@ -40,6 +40,33 @@ const EDGE_URL_INUTILIZAR = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/i
  *   emit?: object|null, tpAmb?: number|null, tpEmis?: number|null,
  *   dhEmi?: string|null, urlQrCode?: string|null}>}
  */
+// ── A emissão está ligada? ───────────────────────────────────────────
+// Regra do dono (2026-12-03): sem certificado ou com a emissão desligada, as
+// vendas saem sem nota, sem aviso e sem fila. O caixa pergunta isto antes de
+// abrir o aviso da nota. A resposta vale um minuto, para não consultar a cada
+// venda. Sem resposta (sem internet) e sem nada guardado, vale "ligada": quem
+// emite de verdade não pode perder a nota, ela vai para a fila como sempre.
+const VALIDADE_EMISSAO_MS = 60 * 1000;
+let emissaoGuardada = null; // { ligada: boolean, em: number }
+
+export async function emissaoFiscalLigada({ agora = Date.now } = {}) {
+  const t = agora();
+  if (emissaoGuardada && t - emissaoGuardada.em < VALIDADE_EMISSAO_MS) return emissaoGuardada.ligada;
+  try {
+    const { data, error } = await supabase.from("tenant_fiscal_config").select("ativo").maybeSingle();
+    if (error) return emissaoGuardada?.ligada ?? true;
+    emissaoGuardada = { ligada: Boolean(data?.ativo), em: t };
+    return emissaoGuardada.ligada;
+  } catch {
+    return emissaoGuardada?.ligada ?? true;
+  }
+}
+
+/** Só para teste e para quando a Configuração fiscal muda. */
+export function esquecerEmissaoFiscal() {
+  emissaoGuardada = null;
+}
+
 export async function emitirDocumentoFiscal(venda, { usuario, tpEmis = 1 } = {}) {
   const vendaId = venda?.id ?? null;
 
@@ -69,6 +96,12 @@ export async function emitirDocumentoFiscal(venda, { usuario, tpEmis = 1 } = {})
     // A Edge Function devolve status "sem_chave" | "autorizada" | "rejeitada".
     // Erros HTTP (config ausente, sessão inválida) viram status "erro" — nunca
     // exceção. O status desconhecido também cai em "erro" (fail-safe).
+    // 412 = o estabelecimento não emite (sem configuração ou emissão
+    // desligada): a venda sai sem nota, não é erro nem pendência.
+    if (res.status === 412) {
+      emissaoGuardada = { ligada: false, em: Date.now() };
+      return finalizar({ status: "desligada", vendaId, detalhe: json?.error ?? null }, venda, usuario);
+    }
     const status = res.ok && json?.status ? json.status : "erro";
     const resultado = {
       // "pendente" = emitida em contingência (cupom válido, transmite depois,

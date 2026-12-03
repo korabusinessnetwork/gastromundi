@@ -14,6 +14,7 @@ vi.mock("@/features/fiscal/dados/fiscalConfigRepo", () => ({
 // Mockamos para a suíte seguir hermética (sem .env.local).
 vi.mock("@/features/fiscal/dados/fiscal", () => ({
   inutilizarNumeracao: vi.fn().mockResolvedValue({ status: "inutilizada" }),
+  esquecerEmissaoFiscal: vi.fn(),
 }));
 
 // A área do certificado tem teste próprio (CertificadoDigital.test.jsx). Aqui

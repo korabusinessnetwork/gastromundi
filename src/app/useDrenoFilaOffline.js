@@ -65,6 +65,9 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     // Desfecho conclusivo (autorizada, rejeitada, ou pendente em contingência):
     // a nota tem destino e agora existe em nfce_emitidas — sai da fila.
     if (["autorizada", "rejeitada", "pendente"].includes(resultado?.status)) return { error: null };
+    // O estabelecimento não emite nota (sem configuração ou emissão
+    // desligada): a venda é sem nota, então a nota sai da fila.
+    if (resultado?.status === "desligada") return { error: null };
     // "erro" (rede/servidor) e "sem_chave" (config fiscal incompleta): a nota
     // FICA na fila. Devolve um erro que `isErroDeRede` reconhece para o dreno
     // parar aqui em vez de descartar a nota como falha definitiva — insistir a
