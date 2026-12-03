@@ -20,6 +20,15 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-03",
+    titulo: "Configuração fiscal quase sozinha",
+    itens: [
+      { tipo: "melhoria", texto: "Na Configuração fiscal, basta enviar o certificado digital com a senha: o sistema preenche sozinho o CNPJ, a razão social, o endereço, o regime tributário e os endereços da Sefaz. Antes era preciso preencher tudo à mão, e o certificado só era aceito depois." },
+      { tipo: "melhoria", texto: "Um quadro novo, logo abaixo do certificado, mostra só o que ainda falta para emitir nota, normalmente a Inscrição Estadual e o CSC, com os campos ali mesmo. Os dados preenchidos pelo sistema ficam recolhidos, para conferir quando quiser." },
+      { tipo: "melhoria", texto: "Ao trocar o ambiente entre teste e produção, os endereços da Sefaz mudam sozinhos." },
+    ],
+  },
+  {
     data: "2026-12-01",
     titulo: "Um pacote só também no pedido de conta",
     itens: [

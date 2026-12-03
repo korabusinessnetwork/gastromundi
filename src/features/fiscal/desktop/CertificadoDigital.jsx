@@ -12,7 +12,7 @@ const dataBr = (iso) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { timeZ
 // senhas vão para o servidor, que confere se o CNPJ do certificado é o do
 // estabelecimento antes de guardar; a tela só recebe de volta a ficha pública.
 // Só o dono (podeEditar) envia, troca e remove; a gerência vê a ficha.
-export default function CertificadoDigital({ podeEditar }) {
+export default function CertificadoDigital({ podeEditar, aoMudar, aoSalvar }) {
   const [ficha, setFicha] = useState(undefined); // undefined = carregando
   const [erroLeitura, setErroLeitura] = useState("");
   const [trocando, setTrocando] = useState(false);
@@ -24,12 +24,17 @@ export default function CertificadoDigital({ podeEditar }) {
   const [aviso, setAviso] = useState("");
   const [confirmarRemover, setConfirmarRemover] = useState(false);
   const campoArquivo = useRef(null);
+  // A tela de cima quer saber da ficha; a referência evita recarregar de novo
+  // a cada desenho só porque a função mudou de identidade.
+  const aoMudarRef = useRef(aoMudar);
+  aoMudarRef.current = aoMudar;
 
   const recarregar = async () => {
     const { data, error } = await lerFichaCertificado();
     if (error) { setErroLeitura("Não deu para carregar o certificado. Recarregue a página."); setFicha(null); return; }
     setErroLeitura("");
     setFicha(data ?? null);
+    aoMudarRef.current?.(data ?? null);
   };
   useEffect(() => { recarregar(); }, []);
 
@@ -48,8 +53,10 @@ export default function CertificadoDigital({ podeEditar }) {
     if (!r.ok) { setErro(r.erro); return; }
     limparFormulario();
     setTrocando(false);
-    setAviso(`Certificado de ${r.titular} guardado. Vale até ${dataBr(r.validoAte)}.`);
+    const preencheu = (r.preenchidos ?? []).length > 0;
+    setAviso(`Certificado de ${r.titular} guardado. Vale até ${dataBr(r.validoAte)}.${preencheu ? " Os dados da empresa foram preenchidos sozinhos." : ""}`);
     recarregar();
+    aoSalvar?.(r);
   };
 
   const salvarCsc = async () => {
@@ -87,8 +94,8 @@ export default function CertificadoDigital({ podeEditar }) {
         <h2 id="certificado-digital-titulo" className="certificado-digital__titulo">Certificado digital</h2>
       </div>
       <p className="certificado-digital__ajuda">
-        O certificado A1 do CNPJ deste estabelecimento. Ele só é aceito se o CNPJ de dentro dele for o mesmo
-        da Configuração fiscal, e fica guardado em cofre seguro, separado dos outros estabelecimentos.
+        O certificado A1 da empresa. Com ele, o sistema preenche sozinho o CNPJ, a razão social e o endereço.
+        Ele fica guardado em cofre seguro, separado dos outros estabelecimentos.
       </p>
 
       {erroLeitura && <div className="certificado-digital__erro" role="alert">{erroLeitura}</div>}

@@ -19,7 +19,16 @@ vi.mock("@/features/fiscal/dados/fiscal", () => ({
 // A área do certificado tem teste próprio (CertificadoDigital.test.jsx). Aqui
 // ela vira um marcador, e a fronteira de segredo abaixo vale para o
 // formulário da configuração fiscal, que continua sem campo de certificado.
-vi.mock("./CertificadoDigital", () => ({ default: ({ podeEditar }) => <div data-testid="certificado-digital">{podeEditar ? "editavel" : "leitura"}</div> }));
+const { fichaCert } = vi.hoisted(() => ({ fichaCert: { atual: null } }));
+vi.mock("./CertificadoDigital", async () => {
+  const { useEffect } = await import("react");
+  return {
+    default: function CertificadoFalso({ podeEditar, aoMudar }) {
+      useEffect(() => { aoMudar?.(fichaCert.atual); }, [aoMudar]);
+      return <div data-testid="certificado-digital">{podeEditar ? "editavel" : "leitura"}</div>;
+    },
+  };
+});
 vi.mock("@/context/AppContext", () => ({ useSessao: () => ({ currentUser: { role: "admin" } }) }));
 
 import PainelFiscal from "./PainelFiscal";
@@ -45,6 +54,7 @@ async function preencherValido() {
 beforeEach(() => {
   vi.clearAllMocks();
   buscarConfigFiscal.mockResolvedValue({ data: null, error: null });
+  fichaCert.atual = null;
   salvarConfigFiscal.mockResolvedValue({ data: {}, error: null });
 });
 
@@ -131,5 +141,27 @@ describe("<PainelFiscal>, configuração fiscal do tenant (Leva 13)", () => {
     buscarConfigFiscal.mockResolvedValue({ data: null, error: new Error("sem rede") });
     render(<PainelFiscal />);
     expect(await screen.findByText(/Não foi possível carregar/i)).toBeTruthy();
+  });
+
+  it("sem certificado, o quadro pede o certificado primeiro", async () => {
+    render(<PainelFiscal />);
+    expect(await screen.findByText("Falta só isso para emitir nota")).toBeInTheDocument();
+    expect(screen.getByText("Enviar o certificado digital A1 com a senha.")).toBeInTheDocument();
+  });
+
+  it("com certificado e dados preenchidos pelo sistema, pede só a IE e o CSC, e o resto fica recolhido", async () => {
+    fichaCert.atual = { titular: "BAR DO ZE LTDA", cnpj: "11222333000181", valido_ate: "2027-12-01", tem_csc: false };
+    buscarConfigFiscal.mockResolvedValue({ data: {
+      cnpj: "11222333000181", razao_social: "BAR DO ZE LTDA", uf: "RS", codigo_municipio: "4314902", municipio: "PORTO ALEGRE",
+      logradouro: "RUA A", numero_end: "1", bairro: "CENTRO", cep: "90020000", crt: 1, ambiente: 2, serie: 1, ativo: false,
+      url_autorizacao: "https://x", url_qrcode: "https://y",
+    }, error: null });
+    render(<PainelFiscal />);
+    expect(await screen.findByText("Informar a Inscrição Estadual.")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Inscrição Estadual/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^ID do CSC/)).toBeInTheDocument();
+    expect(screen.getByText("Conferir os dados preenchidos").closest("details").open).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "A empresa é isenta de IE" }));
+    expect(screen.getByLabelText(/^Inscrição Estadual/)).toHaveValue("ISENTO");
   });
 });

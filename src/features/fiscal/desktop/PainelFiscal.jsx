@@ -3,10 +3,12 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   LuShieldCheck, LuLoaderCircle, LuTriangleAlert,
-  LuRotateCw, LuCircleCheck, LuSave,
+  LuRotateCw, LuCircleCheck, LuSave, LuListChecks,
 } from "react-icons/lu";
 import { buscarConfigFiscal, salvarConfigFiscal } from "@/features/fiscal/dados/fiscalConfigRepo";
 import { validarConfigFiscal } from "@/features/fiscal/regras/validarConfigFiscal";
+import { oQueFaltaParaEmitir } from "@/features/fiscal/regras/preenchimentoFiscal";
+import { enderecosAoTrocarAmbiente } from "@/features/fiscal/regras/enderecosSefaz";
 import InutilizarNumeracao from "./InutilizarNumeracao";
 import CertificadoDigital from "./CertificadoDigital";
 import { useSessao } from "@/context/AppContext";
@@ -27,6 +29,14 @@ import "./PainelFiscal.css";
  * No topo, a área Certificado digital (CertificadoDigital.jsx) recebe o A1 e
  * a senha do CSC: eles vão direto para a Edge Function, que confere o CNPJ e
  * guarda no cofre do estabelecimento.
+ *
+ * O DONO NÃO PREENCHE O FORMULÁRIO (pedido do dono, 2026-12-03: "o
+ * proprietário do estabelecimento nunca vai preencher tudo isso"). Ao receber
+ * o certificado, o servidor preenche CNPJ, razão social, endereço, regime e os
+ * endereços da Sefaz (preenchimentoFiscal.js, enderecosSefaz.js). A tela mostra
+ * logo abaixo do certificado o quadro "Falta só isso", que pede só a
+ * Inscrição Estadual e o CSC. O resto fica recolhido em "Conferir os dados
+ * preenchidos", e os endereços da Sefaz dentro dele, em "Avançado".
  *
  * FRONTEIRA DE SEGREDO: este formulário só toca dado NÃO-secreto (via
  * fiscalConfigRepo, que tem allow-list). O certificado e o valor do CSC nunca
@@ -83,6 +93,11 @@ export default function PainelFiscal() {
   const [tocado, setTocado]         = useState({});
   const [tentouSalvar, setTentouSalvar] = useState(false);
   const [confirmarProd, setConfirmarProd] = useState(false);
+  const [ficha, setFicha] = useState(undefined);
+  const [verDados, setVerDados] = useState(false);
+  // O quadro "Falta só isso" olha o que está SALVO, não o que está sendo
+  // digitado: senão o campo some do quadro na primeira letra.
+  const [salvos, setSalvos] = useState(PADRAO);
 
   useEffect(() => {
     let ativo = true;
@@ -92,11 +107,33 @@ export default function PainelFiscal() {
       const { data, error } = await buscarConfigFiscal();
       if (!ativo) return;
       if (error) { setErroCarga(true); setCarregando(false); return; }
-      if (data) setCampos((prev) => ({ ...prev, ...semNulos(data) }));
+      if (data) {
+        setCampos((prev) => ({ ...prev, ...semNulos(data) }));
+        setSalvos((prev) => ({ ...prev, ...semNulos(data) }));
+      }
       setCarregando(false);
     })();
     return () => { ativo = false; };
   }, []);
+
+  // Depois do certificado, o servidor preencheu a configuração: relê só os
+  // campos que estavam vazios, sem apagar o que a pessoa está digitando.
+  const aoSalvarCertificado = async () => {
+    const { data } = await buscarConfigFiscal();
+    if (!data) return;
+    const novos = semNulos(data);
+    setSalvos((prev) => ({ ...prev, ...novos }));
+    setCampos((prev) => {
+      const juntos = { ...prev };
+      for (const [k, v] of Object.entries(novos)) {
+        if (prev[k] === undefined || prev[k] === "" || prev[k] === null) juntos[k] = v;
+      }
+      return juntos;
+    });
+  };
+
+  const falta = ficha === undefined ? [] : oQueFaltaParaEmitir(salvos, ficha ? { tem_certificado: true, tem_csc: !!ficha.tem_csc } : null);
+  const faltaChaves = new Set(falta.map((f) => f.chave));
 
   const { ok, erros } = validarConfigFiscal(campos);
 
@@ -115,20 +152,30 @@ export default function PainelFiscal() {
   const mudarAmbiente = (valor) => {
     const novo = Number(valor);
     if (novo === 1 && Number(campos.ambiente) === 2) { setConfirmarProd(true); return; }
-    alterar("ambiente", novo);
+    aplicarAmbiente(novo);
   };
-  const confirmarProducao = () => { alterar("ambiente", 1); setConfirmarProd(false); };
+  // Os endereços da Sefaz acompanham o ambiente (teste e produção usam
+  // endereços diferentes), menos os que alguém digitou à mão.
+  const aplicarAmbiente = (novo) => {
+    const enderecos = enderecosAoTrocarAmbiente(campos, novo);
+    setSucesso(false);
+    setCampos((c) => ({ ...c, ambiente: novo, ...enderecos }));
+    setTocado((t) => ({ ...t, ambiente: true }));
+  };
+  const confirmarProducao = () => { aplicarAmbiente(1); setConfirmarProd(false); };
 
   const handleSalvar = async (e) => {
     e.preventDefault();
     setTentouSalvar(true);
-    if (!ok || salvando) return;
+    if (!ok) { setVerDados(true); return; }
+    if (salvando) return;
     setSalvando(true);
     setErroSalvar("");
     setSucesso(false);
     const { error } = await salvarConfigFiscal(montarPayload(campos));
     setSalvando(false);
     if (error) { setErroSalvar("Não foi possível salvar. Verifique a conexão e tente de novo."); return; }
+    setSalvos(campos);
     setSucesso(true);
   };
 
@@ -167,8 +214,8 @@ export default function PainelFiscal() {
           <LuShieldCheck size={22} /> Configuração fiscal
         </h1>
         <p className="painel-fiscal__subtitulo">
-          Os dados fiscais do seu estabelecimento para emitir a NFC-e. Preencha
-          com atenção, é com isto que a nota sai no CNPJ certo.
+          Envie o certificado digital e o sistema preenche os dados da empresa
+          sozinho. Você só informa a Inscrição Estadual e o CSC.
         </p>
       </header>
 
@@ -192,13 +239,128 @@ export default function PainelFiscal() {
 
       {/* Certificado A1 e senha do CSC do estabelecimento (cofre por tenant).
           Só o dono envia; o servidor confere o CNPJ antes de guardar. */}
-      <CertificadoDigital podeEditar={currentUser?.role === "admin"} />
+      <CertificadoDigital
+        podeEditar={currentUser?.role === "admin"}
+        aoMudar={setFicha}
+        aoSalvar={aoSalvarCertificado}
+      />
+
+      {/* ── O que falta: só o que nenhuma fonte pública traz ── */}
+      {ficha !== undefined && (
+        <section className="painel-fiscal__falta" aria-labelledby="pf-falta-titulo">
+          <h2 id="pf-falta-titulo" className="painel-fiscal__falta-titulo">
+            <LuListChecks size={18} aria-hidden="true" />
+            {falta.length === 0 ? "Tudo pronto para emitir" : "Falta só isso para emitir nota"}
+          </h2>
+          {falta.length === 0 ? (
+            <p className="painel-fiscal__falta-texto">
+              {campos.ativo
+                ? "A emissão está ligada. As vendas saem com NFC-e."
+                : "Faça uma venda de teste em Homologação e, dando certo, ligue a emissão em Emissão, logo abaixo."}
+            </p>
+          ) : (
+            <ul className="painel-fiscal__falta-lista">
+              {falta.map((f) => <li key={f.chave}>{f.texto}</li>)}
+            </ul>
+          )}
+          {ficha && (faltaChaves.has("ie") || faltaChaves.has("csc")) && (
+            <div className="painel-fiscal__grade">
+              {faltaChaves.has("ie") && (
+                <div className="painel-fiscal__falta-ie">
+                  <Campo
+                    campo={{ chave: "ie", label: "Inscrição Estadual (IE)", inputMode: "numeric",
+                      hint: "Está no cartão de inscrição estadual da empresa, ou pergunte ao contador." }}
+                    valor={campos.ie} erro={mostrar("ie")}
+                    onChange={(v) => alterar("ie", v)}
+                  />
+                  <button type="button" className="painel-fiscal__link" onClick={() => alterar("ie", "ISENTO")}>
+                    A empresa é isenta de IE
+                  </button>
+                </div>
+              )}
+              {faltaChaves.has("csc") && (
+                <Campo
+                  campo={{ chave: "csc_id", label: "ID do CSC", inputMode: "numeric", estreito: true,
+                    hint: "O número curto do CSC, que a Sefaz mostra junto com a senha. A senha do CSC vai no quadro do certificado, acima." }}
+                  valor={campos.csc_id} erro={mostrar("csc_id")}
+                  onChange={(v) => alterar("csc_id", v)}
+                />
+              )}
+            </div>
+          )}
+          {ficha && (faltaChaves.has("ie") || faltaChaves.has("csc")) && (
+            <div className="painel-fiscal__falta-acoes">
+              {sucesso && <span className="painel-fiscal__sucesso" role="status"><LuCircleCheck size={17} /> Salvo</span>}
+              <button type="submit" className="painel-fiscal__salvar" disabled={salvando}>
+                {salvando ? "Salvando…" : "Salvar"}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ── Emissão ── */}
+      <fieldset className="painel-fiscal__secao">
+        <legend className="painel-fiscal__legenda">Emissão</legend>
+        <div className="painel-fiscal__grade">
+          <div className="painel-fiscal__campo painel-fiscal__campo--estreito">
+            <label htmlFor="pf-ambiente" className="painel-fiscal__label">Ambiente de emissão</label>
+            <select
+              id="pf-ambiente" className="painel-fiscal__input"
+              value={Number(campos.ambiente)}
+              onChange={(e) => mudarAmbiente(e.target.value)}
+            >
+              <option value={2}>Homologação (teste)</option>
+              <option value={1}>Produção</option>
+            </select>
+            <span className="painel-fiscal__hint">
+              Comece em Homologação. Só passe para Produção quando for emitir de verdade.
+            </span>
+          </div>
+
+          <Campo
+            campo={{ chave: "serie", label: "Série da NFC-e", inputMode: "numeric", estreito: true }}
+            valor={campos.serie} erro={mostrar("serie")}
+            onChange={(v) => alterar("serie", v)}
+          />
+
+          {!(ficha && faltaChaves.has("csc")) && <Campo
+            campo={{ chave: "csc_id", label: "ID do CSC (idToken)", inputMode: "numeric", estreito: true,
+              hint: "Identificador de até 6 dígitos, aparece no QR Code. NÃO é o valor secreto do CSC.", opcional: true }}
+            valor={campos.csc_id} erro={mostrar("csc_id")}
+            onChange={(v) => alterar("csc_id", v)}
+          />}
+
+          <div className="painel-fiscal__campo painel-fiscal__campo--switch">
+            <label className="painel-fiscal__switch">
+              <input
+                type="checkbox"
+                checked={!!campos.ativo}
+                onChange={(e) => alterar("ativo", e.target.checked)}
+              />
+              <span>Emissão fiscal ativa</span>
+            </label>
+            <span className="painel-fiscal__hint">
+              Ligue só quando tudo estiver configurado, a partir daí as vendas emitem NFC-e.
+            </span>
+          </div>
+        </div>
+      </fieldset>
+
+      {ficha !== undefined && <details
+        className="painel-fiscal__conferir"
+        open={verDados || faltaChaves.has("dados") || !ficha}
+        onToggle={(e) => setVerDados(e.currentTarget.open)}
+      >
+        <summary className="painel-fiscal__conferir-resumo">
+          {ficha ? "Conferir os dados preenchidos" : "Preencher os dados à mão"}
+        </summary>
 
       {/* ── Identidade ── */}
       <fieldset className="painel-fiscal__secao">
         <legend className="painel-fiscal__legenda">Identidade</legend>
         <div className="painel-fiscal__grade">
-          {CAMPOS_IDENTIDADE.map((f) => (
+          {CAMPOS_IDENTIDADE.filter((f) => !(f.chave === "ie" && ficha && faltaChaves.has("ie"))).map((f) => (
             <Campo
               key={f.chave} campo={f} valor={campos[f.chave]}
               erro={mostrar(f.chave)}
@@ -233,60 +395,15 @@ export default function PainelFiscal() {
         </div>
       </fieldset>
 
-      {/* ── Emissão ── */}
+
+      {/* ── Endpoints: técnicos, preenchidos pelo sistema ── */}
+      <details className="painel-fiscal__avancado">
+        <summary className="painel-fiscal__conferir-resumo">Avançado: endereços da Sefaz</summary>
       <fieldset className="painel-fiscal__secao">
-        <legend className="painel-fiscal__legenda">Emissão</legend>
-        <div className="painel-fiscal__grade">
-          <div className="painel-fiscal__campo painel-fiscal__campo--estreito">
-            <label htmlFor="pf-ambiente" className="painel-fiscal__label">Ambiente de emissão</label>
-            <select
-              id="pf-ambiente" className="painel-fiscal__input"
-              value={Number(campos.ambiente)}
-              onChange={(e) => mudarAmbiente(e.target.value)}
-            >
-              <option value={2}>Homologação (teste)</option>
-              <option value={1}>Produção</option>
-            </select>
-            <span className="painel-fiscal__hint">
-              Comece em Homologação. Só passe para Produção quando for emitir de verdade.
-            </span>
-          </div>
-
-          <Campo
-            campo={{ chave: "serie", label: "Série da NFC-e", inputMode: "numeric", estreito: true }}
-            valor={campos.serie} erro={mostrar("serie")}
-            onChange={(v) => alterar("serie", v)}
-          />
-
-          <Campo
-            campo={{ chave: "csc_id", label: "ID do CSC (idToken)", inputMode: "numeric", estreito: true,
-              hint: "Identificador de até 6 dígitos, aparece no QR Code. NÃO é o valor secreto do CSC.", opcional: true }}
-            valor={campos.csc_id} erro={mostrar("csc_id")}
-            onChange={(v) => alterar("csc_id", v)}
-          />
-
-          <div className="painel-fiscal__campo painel-fiscal__campo--switch">
-            <label className="painel-fiscal__switch">
-              <input
-                type="checkbox"
-                checked={!!campos.ativo}
-                onChange={(e) => alterar("ativo", e.target.checked)}
-              />
-              <span>Emissão fiscal ativa</span>
-            </label>
-            <span className="painel-fiscal__hint">
-              Ligue só quando tudo estiver configurado, a partir daí as vendas emitem NFC-e.
-            </span>
-          </div>
-        </div>
-      </fieldset>
-
-      {/* ── Endpoints ── */}
-      <fieldset className="painel-fiscal__secao">
-        <legend className="painel-fiscal__legenda">Endpoints da SEFAZ</legend>
+        <legend className="painel-fiscal__legenda">Endereços da Sefaz</legend>
         <p className="painel-fiscal__ajuda-secao">
-          URLs dos webservices, fornecidas pela SEFAZ do seu estado (SEFAZ-RS).
-          São públicas, não são segredo.
+          O sistema preenche estes endereços sozinho, conforme o estado e o
+          ambiente. Só mexa aqui se o suporte da Kora pedir.
         </p>
         <div className="painel-fiscal__grade painel-fiscal__grade--largo">
           {CAMPOS_ENDPOINTS.map((f) => (
@@ -298,6 +415,8 @@ export default function PainelFiscal() {
           ))}
         </div>
       </fieldset>
+      </details>
+      </details>}
 
       {/* ── Rodapé: feedback + salvar ── */}
       <footer className="painel-fiscal__rodape">

@@ -1,0 +1,111 @@
+/**
+ * Preenchimento automático da Configuração fiscal (pedido do dono, 2026-12-03:
+ * "o proprietário do estabelecimento nunca vai preencher tudo isso").
+ *
+ * O dono envia o certificado A1 e a senha. Daí sai, sem ele digitar:
+ *   - do certificado: CNPJ e razão social;
+ *   - da consulta pública do CNPJ (BrasilAPI, dados da Receita): nome
+ *     fantasia, endereço completo, código IBGE do município, telefone e se a
+ *     empresa é do Simples;
+ *   - da tabela de endereços da Sefaz (enderecosSefaz.js): os endereços de
+ *     emissão da UF, no ambiente escolhido.
+ * Sobra para ele só o que nenhuma fonte pública traz: a Inscrição Estadual e o
+ * CSC (ID e senha), que vêm da Sefaz.
+ *
+ * Funções PURAS: o servidor (função certificado-fiscal) e a tela usam as
+ * mesmas. Nada aqui sobrescreve o que o dono já digitou.
+ */
+
+function texto(v, max = 120) {
+  if (v === null || v === undefined) return "";
+  return String(v).replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function digitos(v) {
+  return String(v ?? "").replace(/\D/g, "");
+}
+
+/**
+ * Campos da Configuração fiscal a partir da resposta da BrasilAPI
+ * (`GET https://brasilapi.com.br/api/cnpj/v1/{cnpj}`). Campo ausente ou num
+ * formato inesperado fica de fora, nunca vira texto quebrado.
+ *
+ * @param {object|null} r
+ * @returns {Record<string, string|number>}
+ */
+export function camposDaConsultaCnpj(r) {
+  if (!r || typeof r !== "object") return {};
+  const campos = {};
+  const por = (chave, valor) => { if (valor !== "" && valor !== null && valor !== undefined) campos[chave] = valor; };
+
+  por("razao_social", texto(r.razao_social, 60));
+  por("nome_fantasia", texto(r.nome_fantasia, 60));
+  const uf = texto(r.uf, 2).toUpperCase();
+  if (/^[A-Z]{2}$/.test(uf)) campos.uf = uf;
+  const ibge = digitos(r.codigo_municipio_ibge);
+  if (ibge.length === 7) campos.codigo_municipio = ibge;
+  por("municipio", texto(r.municipio, 60));
+  const tipo = texto(r.descricao_tipo_de_logradouro, 20);
+  const logradouro = texto(r.logradouro, 60);
+  if (logradouro) {
+    campos.logradouro = tipo && !logradouro.toUpperCase().startsWith(tipo.toUpperCase())
+      ? `${tipo} ${logradouro}`.slice(0, 60)
+      : logradouro;
+  }
+  por("numero_end", texto(r.numero, 60) || (logradouro ? "S/N" : ""));
+  por("complemento", texto(r.complemento, 60));
+  por("bairro", texto(r.bairro, 60));
+  const cep = digitos(r.cep);
+  if (cep.length === 8) campos.cep = cep;
+  const fone = digitos(r.ddd_telefone_1);
+  if (fone.length >= 10 && fone.length <= 11) campos.fone = fone;
+  // CRT: 1 = Simples Nacional (inclui MEI), 3 = Regime Normal. Só decide
+  // quando a Receita disse sim ou não; sem a informação, fica para o dono.
+  if (r.opcao_pelo_simples === true || r.opcao_pelo_mei === true) campos.crt = 1;
+  else if (r.opcao_pelo_simples === false) campos.crt = 3;
+  return campos;
+}
+
+function vazio(v) {
+  return v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+}
+
+/**
+ * Junta o que foi descoberto com o que já está salvo, sem passar por cima do
+ * que o dono digitou. Devolve só os campos que mudam.
+ *
+ * @param {Record<string, unknown>} atual
+ * @param {Record<string, unknown>} descobertos
+ * @returns {Record<string, unknown>}
+ */
+export function camposParaPreencher(atual, descobertos) {
+  const saida = {};
+  for (const [chave, valor] of Object.entries(descobertos ?? {})) {
+    if (vazio(valor)) continue;
+    if (vazio(atual?.[chave])) saida[chave] = valor;
+  }
+  return saida;
+}
+
+/**
+ * O que ainda falta para emitir, em português do caixa, na ordem em que o dono
+ * deve fazer. Lista vazia: pronto para emitir.
+ *
+ * @param {object|null} config  linha de tenant_fiscal_config
+ * @param {{tem_certificado?: boolean, tem_csc?: boolean}|null} certificado
+ * @returns {Array<{chave: string, texto: string}>}
+ */
+export function oQueFaltaParaEmitir(config, certificado) {
+  const falta = [];
+  if (!certificado?.tem_certificado) falta.push({ chave: "certificado", texto: "Enviar o certificado digital A1 com a senha." });
+  if (vazio(config?.ie)) falta.push({ chave: "ie", texto: "Informar a Inscrição Estadual." });
+  if (vazio(config?.csc_id) || !certificado?.tem_csc) falta.push({ chave: "csc", texto: "Informar o CSC (o ID e a senha), que você gera no site da Sefaz." });
+  const essenciais = ["cnpj", "razao_social", "codigo_municipio", "municipio", "logradouro", "bairro", "cep"];
+  if (certificado?.tem_certificado && essenciais.some((c) => vazio(config?.[c]))) {
+    falta.push({ chave: "dados", texto: "Conferir os dados da empresa: algum campo do endereço não veio da Receita." });
+  }
+  if (vazio(config?.url_autorizacao) || vazio(config?.url_qrcode)) {
+    falta.push({ chave: "sefaz", texto: "Os endereços da Sefaz do seu estado ainda não estão no sistema. Fale com o suporte da Kora." });
+  }
+  return falta;
+}
