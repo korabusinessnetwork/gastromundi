@@ -26,6 +26,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Na Configuração fiscal, basta enviar o certificado digital com a senha: o sistema preenche sozinho o CNPJ, a razão social, o endereço, o regime tributário e os endereços da Sefaz. Antes era preciso preencher tudo à mão, e o certificado só era aceito depois." },
       { tipo: "melhoria", texto: "Um quadro novo, logo abaixo do certificado, mostra só o que ainda falta para emitir nota, normalmente a Inscrição Estadual e o CSC, com os campos ali mesmo. Os dados preenchidos pelo sistema ficam recolhidos, para conferir quando quiser." },
       { tipo: "melhoria", texto: "Ao trocar o ambiente entre teste e produção, os endereços da Sefaz mudam sozinhos." },
+      { tipo: "corrigido", texto: "Enviar o certificado digital dava \"Falha ao guardar o certificado\". Corrigido: o certificado e a senha do CSC voltam a ser guardados." },
     ],
   },
   {

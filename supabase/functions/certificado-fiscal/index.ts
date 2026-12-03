@@ -143,7 +143,7 @@ Deno.serve(async (req: Request) => {
         p_cnpj: dados.cnpj,
         p_valido_de: dados.validoDe,
         p_valido_ate: dados.validoAte,
-        p_usuario: perfil?.id ?? null,
+        p_usuario: user.id,
       });
       if (error) {
         if (/tenant_certificado_fiscal_cnpj_unico|duplicate key/i.test(error.message ?? "")) {
@@ -185,7 +185,7 @@ Deno.serve(async (req: Request) => {
       if (csc.length < 16 || csc.length > 36) {
         return json({ error: "A senha do CSC tem entre 16 e 36 caracteres. Confira no portal da Sefaz." }, 400);
       }
-      const { error } = await admin.rpc("fiscal_gravar_csc", { p_tenant: tenantId, p_csc: csc, p_usuario: perfil?.id ?? null });
+      const { error } = await admin.rpc("fiscal_gravar_csc", { p_tenant: tenantId, p_csc: csc, p_usuario: user.id });
       if (error) {
         if (/sem certificado/i.test(error.message ?? "")) return json({ error: "Envie o certificado digital antes da senha do CSC." }, 412);
         throw new Error(`gravar csc: ${error.message}`);
