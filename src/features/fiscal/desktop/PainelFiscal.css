@@ -350,3 +350,12 @@
 .painel-fiscal__conferir > fieldset,
 .painel-fiscal__avancado > fieldset { margin-top: 12px; }
 .painel-fiscal__falta-acoes { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+
+/* ── Situação da nota fiscal, passo a passo ── */
+.painel-fiscal__passos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.painel-fiscal__passo { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.45; }
+.painel-fiscal__passo-icone { flex-shrink: 0; margin-top: 1px; color: var(--gm-muted, #6b7280); }
+.painel-fiscal__passo--feito .painel-fiscal__passo-icone { color: var(--gm-green, #16a34a); }
+.painel-fiscal__passo-situacao { font-weight: 700; color: var(--gm-orange, #d97706); }
+.painel-fiscal__passo--feito .painel-fiscal__passo-situacao { color: var(--gm-green, #16a34a); }
+.painel-fiscal__passo-detalhe { display: block; color: var(--gm-muted, #6b7280); font-size: 13px; }

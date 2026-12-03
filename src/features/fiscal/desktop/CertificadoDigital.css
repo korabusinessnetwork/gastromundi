@@ -110,3 +110,19 @@
 .certificado-digital__csc-topo { display: flex; align-items: center; gap: 8px; color: var(--gm-text); }
 .certificado-digital__linha-csc { display: flex; gap: 8px; max-width: 520px; }
 .certificado-digital__linha-csc .certificado-digital__campo { flex: 1; }
+
+.certificado-digital__vazio {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--gm-orange, #d97706);
+  background: color-mix(in srgb, var(--gm-orange, #d97706) 8%, transparent);
+  font-weight: 600;
+  font-size: 14px;
+}
+.certificado-digital__rotulo-ficha {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--gm-green, #16a34a);
+}

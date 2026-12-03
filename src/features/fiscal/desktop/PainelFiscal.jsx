@@ -3,11 +3,11 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   LuShieldCheck, LuLoaderCircle, LuTriangleAlert,
-  LuRotateCw, LuCircleCheck, LuSave, LuListChecks,
+  LuRotateCw, LuCircleCheck, LuSave, LuListChecks, LuCircle,
 } from "react-icons/lu";
 import { buscarConfigFiscal, salvarConfigFiscal } from "@/features/fiscal/dados/fiscalConfigRepo";
 import { validarConfigFiscal } from "@/features/fiscal/regras/validarConfigFiscal";
-import { oQueFaltaParaEmitir } from "@/features/fiscal/regras/preenchimentoFiscal";
+import { oQueFaltaParaEmitir, passosDaEmissao } from "@/features/fiscal/regras/preenchimentoFiscal";
 import { enderecosAoTrocarAmbiente } from "@/features/fiscal/regras/enderecosSefaz";
 import InutilizarNumeracao from "./InutilizarNumeracao";
 import CertificadoDigital from "./CertificadoDigital";
@@ -34,7 +34,7 @@ import "./PainelFiscal.css";
  * proprietário do estabelecimento nunca vai preencher tudo isso"). Ao receber
  * o certificado, o servidor preenche CNPJ, razão social, endereço, regime e os
  * endereços da Sefaz (preenchimentoFiscal.js, enderecosSefaz.js). A tela mostra
- * logo abaixo do certificado o quadro "Falta só isso", que pede só a
+ * no topo o quadro "Situação da nota fiscal", que pede só a
  * Inscrição Estadual e o CSC. O resto fica recolhido em "Conferir os dados
  * preenchidos", e os endereços da Sefaz dentro dele, em "Avançado".
  *
@@ -134,6 +134,7 @@ export default function PainelFiscal() {
 
   const falta = ficha === undefined ? [] : oQueFaltaParaEmitir(salvos, ficha ? { tem_certificado: true, tem_csc: !!ficha.tem_csc } : null);
   const faltaChaves = new Set(falta.map((f) => f.chave));
+  const passos = ficha === undefined ? [] : passosDaEmissao(salvos, ficha);
 
   const { ok, erros } = validarConfigFiscal(campos);
 
@@ -239,30 +240,29 @@ export default function PainelFiscal() {
 
       {/* Certificado A1 e senha do CSC do estabelecimento (cofre por tenant).
           Só o dono envia; o servidor confere o CNPJ antes de guardar. */}
-      <CertificadoDigital
-        podeEditar={currentUser?.role === "admin"}
-        aoMudar={setFicha}
-        aoSalvar={aoSalvarCertificado}
-      />
-
-      {/* ── O que falta: só o que nenhuma fonte pública traz ── */}
+      {/* ── Situação da nota fiscal: cada passo, feito ou faltando ── */}
       {ficha !== undefined && (
         <section className="painel-fiscal__falta" aria-labelledby="pf-falta-titulo">
           <h2 id="pf-falta-titulo" className="painel-fiscal__falta-titulo">
             <LuListChecks size={18} aria-hidden="true" />
-            {falta.length === 0 ? "Tudo pronto para emitir" : "Falta só isso para emitir nota"}
+            {falta.length === 0
+              ? (salvos.ativo ? "Nota fiscal ligada" : "Tudo pronto para emitir")
+              : "Situação da nota fiscal"}
           </h2>
-          {falta.length === 0 ? (
-            <p className="painel-fiscal__falta-texto">
-              {campos.ativo
-                ? "A emissão está ligada. As vendas saem com NFC-e."
-                : "Faça uma venda de teste em Homologação e, dando certo, ligue a emissão em Emissão, logo abaixo."}
-            </p>
-          ) : (
-            <ul className="painel-fiscal__falta-lista">
-              {falta.map((f) => <li key={f.chave}>{f.texto}</li>)}
-            </ul>
-          )}
+          <ul className="painel-fiscal__passos">
+            {passos.map((p) => (
+              <li key={p.chave} className={`painel-fiscal__passo${p.feito ? " painel-fiscal__passo--feito" : ""}`}>
+                {p.feito
+                  ? <LuCircleCheck size={18} className="painel-fiscal__passo-icone" aria-hidden="true" />
+                  : <LuCircle size={18} className="painel-fiscal__passo-icone" aria-hidden="true" />}
+                <span>
+                  <strong>{p.rotulo}</strong>
+                  <span className="painel-fiscal__passo-situacao">{p.feito ? " Feito." : " Falta."}</span>
+                  <span className="painel-fiscal__passo-detalhe">{p.detalhe}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
           {ficha && (faltaChaves.has("ie") || faltaChaves.has("csc")) && (
             <div className="painel-fiscal__grade">
               {faltaChaves.has("ie") && (
@@ -281,7 +281,7 @@ export default function PainelFiscal() {
               {faltaChaves.has("csc") && (
                 <Campo
                   campo={{ chave: "csc_id", label: "ID do CSC", inputMode: "numeric", estreito: true,
-                    hint: "O número curto do CSC, que a Sefaz mostra junto com a senha. A senha do CSC vai no quadro do certificado, acima." }}
+                    hint: "O número curto do CSC, que a Sefaz mostra junto com a senha. A senha do CSC vai no quadro do certificado, logo abaixo." }}
                   valor={campos.csc_id} erro={mostrar("csc_id")}
                   onChange={(v) => alterar("csc_id", v)}
                 />
@@ -298,6 +298,13 @@ export default function PainelFiscal() {
           )}
         </section>
       )}
+
+      <CertificadoDigital
+        podeEditar={currentUser?.role === "admin"}
+        aoMudar={setFicha}
+        aoSalvar={aoSalvarCertificado}
+      />
+
 
       {/* ── Emissão ── */}
       <fieldset className="painel-fiscal__secao">

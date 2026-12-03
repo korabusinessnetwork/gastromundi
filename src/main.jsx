@@ -11,6 +11,8 @@ import { instalarRecuperacaoDeploy } from "@/lib/recuperacaoDeploy";
 import { instalarChecagemDeVersao } from "@/lib/checagemDeVersao";
 import { pautasAtivo, ehPautasHost } from "@/features/pautas/regras/pautasHost";
 import TelaDeErro from "@/app/TelaDeErro";
+import AvisoVersaoNova from "@/app/AvisoVersaoNova";
+import { versaoNovaPronta } from "@/lib/atualizacaoDoApp";
 
 // Host das Pautas (ex.: pautas.kora.codes): superfície interna dos sócios da
 // Kora, sem PDV, sem tenant e sem rotas. Inerte por design — sem
@@ -19,10 +21,18 @@ import TelaDeErro from "@/app/TelaDeErro";
 const noHostDasPautas = pautasAtivo() && ehPautasHost();
 
 // PWA (Leva 11): registra o service worker que deixa o app disponível
-// offline. `immediate` atualiza a versão em segundo plano sem prompt.
+// offline. Versão nova nunca recarrega a página com a pessoa usando: com a
+// aba escondida entra sozinha, com a aba na frente vira o aviso Atualizar
+// (src/lib/atualizacaoDoApp.js).
 // Fora do host das pautas: o manifest instalável é o do PDV, e cachear o
 // app inteiro em um subdomínio que só mostra uma lista não serve a ninguém.
-if (!noHostDasPautas) registerSW({ immediate: true, onRegisteredSW: (_url, registro) => instalarChecagemDeVersao(registro) });
+if (!noHostDasPautas) {
+  const updateSW = registerSW({
+    immediate: true,
+    onRegisteredSW: (_url, registro) => instalarChecagemDeVersao(registro),
+    onNeedRefresh: () => versaoNovaPronta(updateSW),
+  });
+}
 
 // Deploy novo com a aba já aberta: os pedaços antigos do app somem do servidor
 // e a tela quebraria em branco. Antes de qualquer render, deixamos armada a
@@ -55,6 +65,7 @@ if (noHostDasPautas) {
         <AppProvider>
           <RouterProvider router={router} future={{ v7_startTransition: true }} />
         </AppProvider>
+        <AvisoVersaoNova />
       </Sentry.ErrorBoundary>
     </StrictMode>
   );

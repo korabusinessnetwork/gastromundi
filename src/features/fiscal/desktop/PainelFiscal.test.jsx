@@ -143,10 +143,10 @@ describe("<PainelFiscal>, configuração fiscal do tenant (Leva 13)", () => {
     expect(await screen.findByText(/Não foi possível carregar/i)).toBeTruthy();
   });
 
-  it("sem certificado, o quadro pede o certificado primeiro", async () => {
+  it("sem certificado, a situação diz com todas as letras que não há certificado guardado", async () => {
     render(<PainelFiscal />);
-    expect(await screen.findByText("Falta só isso para emitir nota")).toBeInTheDocument();
-    expect(screen.getByText("Enviar o certificado digital A1 com a senha.")).toBeInTheDocument();
+    expect(await screen.findByText("Situação da nota fiscal")).toBeInTheDocument();
+    expect(screen.getByText(/^Nenhum certificado guardado\. Envie o arquivo/)).toBeInTheDocument();
   });
 
   it("com certificado e dados preenchidos pelo sistema, pede só a IE e o CSC, e o resto fica recolhido", async () => {
@@ -157,7 +157,8 @@ describe("<PainelFiscal>, configuração fiscal do tenant (Leva 13)", () => {
       url_autorizacao: "https://x", url_qrcode: "https://y",
     }, error: null });
     render(<PainelFiscal />);
-    expect(await screen.findByText("Informar a Inscrição Estadual.")).toBeInTheDocument();
+    expect(await screen.findByText(/^A1 \(arquivo\) de BAR DO ZE LTDA, CNPJ 11\.222\.333\/0001-81/)).toBeInTheDocument();
+    expect(screen.getAllByText("Falta informar.").length).toBe(1);
     expect(screen.getByLabelText(/^Inscrição Estadual/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^ID do CSC/)).toBeInTheDocument();
     expect(screen.getByText("Conferir os dados preenchidos").closest("details").open).toBe(false);

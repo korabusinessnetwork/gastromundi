@@ -22,7 +22,9 @@ export default defineConfig(({ mode }) => {
       // no dispositivo. Sem internet, o PDV abre normalmente e os pedidos
       // entram na fila local do AppContext até a conexão voltar.
       VitePWA({
-        registerType: "autoUpdate",
+        // "prompt": versão nova não recarrega sozinha com a pessoa usando
+        // (src/lib/atualizacaoDoApp.js decide quando aplicar).
+        registerType: "prompt",
         manifest: {
           // Nome da PLATAFORMA, não do tenant (white-label, decisão 017) —
           // o manifest é estático por build; a marca do tenant vem do banco.

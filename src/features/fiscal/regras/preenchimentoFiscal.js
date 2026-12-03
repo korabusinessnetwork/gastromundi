@@ -109,3 +109,57 @@ export function oQueFaltaParaEmitir(config, certificado) {
   }
   return falta;
 }
+
+function dataBr(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+}
+
+/**
+ * A situação da nota fiscal passo a passo, para o quadro do topo da tela:
+ * cada passo diz se está feito e, em português do caixa, o que tem ou o que
+ * falta. É o que responde "o certificado está no sistema?" sem ninguém
+ * precisar adivinhar.
+ *
+ * @param {object|null} config  linha de tenant_fiscal_config (o que está SALVO)
+ * @param {{titular?: string, cnpj?: string, valido_ate?: string, tem_csc?: boolean}|null} ficha
+ * @returns {Array<{chave: string, rotulo: string, feito: boolean, detalhe: string}>}
+ */
+export function passosDaEmissao(config, ficha) {
+  const falta = new Set(oQueFaltaParaEmitir(config, ficha ? { tem_certificado: true, tem_csc: !!ficha.tem_csc } : null).map((f) => f.chave));
+  const cnpj = String(ficha?.cnpj ?? "").replace(/\D/g, "");
+  const cnpjBr = cnpj.length === 14 ? `${cnpj.slice(0, 2)}.${cnpj.slice(2, 5)}.${cnpj.slice(5, 8)}/${cnpj.slice(8, 12)}-${cnpj.slice(12)}` : cnpj;
+  return [
+    {
+      chave: "certificado", rotulo: "Certificado digital", feito: !!ficha,
+      detalhe: ficha
+        ? `A1 (arquivo) de ${ficha.titular ?? "empresa"}, CNPJ ${cnpjBr}, vale até ${dataBr(ficha.valido_ate)}.`
+        : "Nenhum certificado guardado. Envie o arquivo .pfx com a senha no quadro abaixo.",
+    },
+    {
+      chave: "dados", rotulo: "Dados da empresa", feito: !!ficha && !falta.has("dados"),
+      detalhe: !ficha ? "Preenchidos sozinhos quando o certificado for enviado."
+        : falta.has("dados") ? "Algum dado do endereço não veio da Receita. Confira em \"Conferir os dados preenchidos\"."
+        : `${config?.razao_social ?? ""}${config?.municipio ? `, ${config.municipio}` : ""}`.trim() || "Preenchidos.",
+    },
+    {
+      chave: "ie", rotulo: "Inscrição Estadual", feito: !falta.has("ie"),
+      detalhe: falta.has("ie") ? "Falta informar." : String(config?.ie ?? ""),
+    },
+    {
+      chave: "csc", rotulo: "CSC (código da Sefaz para o QR Code)", feito: !falta.has("csc"),
+      detalhe: !falta.has("csc") ? `ID ${config?.csc_id} e senha guardados.`
+        : !vazio(config?.csc_id) ? "Falta a senha do CSC, no quadro do certificado."
+        : ficha?.tem_csc ? "Falta o ID do CSC." : "Falta o ID e a senha, que você gera no site da Sefaz.",
+    },
+    {
+      chave: "sefaz", rotulo: "Endereços da Sefaz", feito: !falta.has("sefaz"),
+      detalhe: falta.has("sefaz") ? (ficha ? "O sistema ainda não tem os endereços do seu estado. Fale com o suporte da Kora." : "Preenchidos sozinhos quando o certificado for enviado.")
+        : `${config?.uf ?? ""}, ${Number(config?.ambiente) === 1 ? "produção" : "homologação (teste)"}.`,
+    },
+    {
+      chave: "ativo", rotulo: "Emissão ligada", feito: !!config?.ativo,
+      detalhe: config?.ativo ? "As vendas saem com NFC-e." : "Desligada. Ligue em Emissão quando o resto estiver pronto e uma nota de teste tiver dado certo.",
+    },
+  ];
+}

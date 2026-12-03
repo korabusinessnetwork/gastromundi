@@ -31,10 +31,11 @@ export default function CertificadoDigital({ podeEditar, aoMudar, aoSalvar }) {
 
   const recarregar = async () => {
     const { data, error } = await lerFichaCertificado();
-    if (error) { setErroLeitura("Não deu para carregar o certificado. Recarregue a página."); setFicha(null); return; }
+    if (error) { setErroLeitura("Não deu para carregar o certificado. Recarregue a página."); setFicha(null); return null; }
     setErroLeitura("");
     setFicha(data ?? null);
     aoMudarRef.current?.(data ?? null);
+    return data ?? null;
   };
   useEffect(() => { recarregar(); }, []);
 
@@ -53,9 +54,15 @@ export default function CertificadoDigital({ podeEditar, aoMudar, aoSalvar }) {
     if (!r.ok) { setErro(r.erro); return; }
     limparFormulario();
     setTrocando(false);
+    // Confere de verdade: só diz que guardou se o certificado aparece
+    // gravado. Sem isso, um envio que não terminou passaria calado.
+    const gravado = await recarregar();
+    if (!gravado) {
+      setErro("O certificado não aparece gravado. Tente enviar de novo e, se continuar, fale com o suporte da Kora.");
+      return;
+    }
     const preencheu = (r.preenchidos ?? []).length > 0;
-    setAviso(`Certificado de ${r.titular} guardado. Vale até ${dataBr(r.validoAte)}.${preencheu ? " Os dados da empresa foram preenchidos sozinhos." : ""}`);
-    recarregar();
+    setAviso(`Certificado guardado: A1 de ${gravado.titular}, vale até ${dataBr(gravado.valido_ate)}.${preencheu ? " Os dados da empresa foram preenchidos sozinhos." : ""}`);
     aoSalvar?.(r);
   };
 
@@ -104,6 +111,7 @@ export default function CertificadoDigital({ podeEditar, aoMudar, aoSalvar }) {
       {ficha && (
         <div className={`certificado-digital__ficha certificado-digital__ficha--${situacao.tipo}`}>
           <div className="certificado-digital__ficha-dados">
+            <div className="certificado-digital__rotulo-ficha">Certificado guardado, tipo A1 (arquivo)</div>
             <div className="certificado-digital__titular">{ficha.titular}</div>
             <div className="certificado-digital__linha">CNPJ {formatarCnpj(ficha.cnpj)}</div>
             <div className="certificado-digital__linha">Vale até {dataBr(ficha.valido_ate)}</div>
@@ -135,8 +143,10 @@ export default function CertificadoDigital({ podeEditar, aoMudar, aoSalvar }) {
         </div>
       )}
 
-      {!ficha && !podeEditar && !erroLeitura && (
-        <p className="certificado-digital__ajuda">Nenhum certificado enviado ainda. Só o dono do estabelecimento pode enviar.</p>
+      {!ficha && !erroLeitura && (
+        <div className="certificado-digital__vazio" role="status">
+          Nenhum certificado guardado.{podeEditar ? " Envie o arquivo .pfx com a senha logo abaixo." : " Só o dono do estabelecimento pode enviar."}
+        </div>
       )}
 
       {mostrarFormulario && (

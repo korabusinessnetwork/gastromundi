@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { camposDaConsultaCnpj, camposParaPreencher, oQueFaltaParaEmitir } from "./preenchimentoFiscal";
+import { camposDaConsultaCnpj, camposParaPreencher, oQueFaltaParaEmitir, passosDaEmissao } from "./preenchimentoFiscal";
 import { enderecosDaSefaz, enderecosAoTrocarAmbiente } from "./enderecosSefaz";
 
 const RECEITA = {
@@ -66,5 +66,22 @@ describe("enderecos da Sefaz", () => {
     expect(m.url_autorizacao).toBe(enderecosDaSefaz("RS", 1).url_autorizacao);
     expect(m.url_qrcode).toBeUndefined();
     expect(enderecosAoTrocarAmbiente({ uf: "ZZ", ambiente: 2 }, 1)).toEqual({});
+  });
+});
+
+describe("passosDaEmissao", () => {
+  it("sem certificado, o primeiro passo diz que não há certificado guardado", () => {
+    const p = passosDaEmissao({ uf: "RS", ambiente: 2 }, null);
+    expect(p[0]).toMatchObject({ chave: "certificado", feito: false });
+    expect(p[0].detalhe).toMatch(/Nenhum certificado guardado/);
+    expect(p.find((x) => x.chave === "ativo").feito).toBe(false);
+  });
+
+  it("com certificado, mostra o tipo, o titular, o CNPJ e a validade", () => {
+    const p = passosDaEmissao({ uf: "RS", ambiente: 2, razao_social: "BAR DO ZE LTDA", municipio: "PORTO ALEGRE" },
+      { titular: "BAR DO ZE LTDA", cnpj: "11222333000181", valido_ate: "2027-12-01T12:00:00Z", tem_csc: false });
+    expect(p[0]).toMatchObject({ feito: true });
+    expect(p[0].detalhe).toBe("A1 (arquivo) de BAR DO ZE LTDA, CNPJ 11.222.333/0001-81, vale até 01/12/2027.");
+    expect(p.find((x) => x.chave === "csc").detalhe).toMatch(/ID e a senha/);
   });
 });
