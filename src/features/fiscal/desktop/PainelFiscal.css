@@ -359,3 +359,4 @@
 .painel-fiscal__passo-situacao { font-weight: 700; color: var(--gm-orange, #d97706); }
 .painel-fiscal__passo--feito .painel-fiscal__passo-situacao { color: var(--gm-green, #16a34a); }
 .painel-fiscal__passo-detalhe { display: block; color: var(--gm-muted, #6b7280); font-size: 13px; }
+.painel-fiscal__tutoriais { display: flex; flex-direction: column; gap: 4px; }

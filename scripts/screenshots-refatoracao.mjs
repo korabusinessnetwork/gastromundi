@@ -1169,6 +1169,11 @@ function roteiro(largura) {
   telas.push({ nome: "app-fiscal-sem-certificado-ajuda", perfil: "dono", caminho: "/app/fiscal",
     passo: (page) => page.getByText("Só tem o certificado instalado no computador?").click({ timeout: 3000 }) });
   telas.push({ nome: "app-fiscal-com-certificado", perfil: "dono", caminho: "/app/fiscal", preparar: comCertificado("2027-01-10T00:00:00Z") });
+  telas.push({ nome: "app-fiscal-tutorial-csc", perfil: "dono", caminho: "/app/fiscal", preparar: comCertificado("2027-01-10T00:00:00Z"),
+    passo: async (page) => {
+      await page.getByText("Não sei como gerar o CSC").click({ timeout: 3000 });
+      await page.getByText("Não sei como gerar o CSC").scrollIntoViewIfNeeded();
+    } });
   telas.push({ nome: "app-fiscal-certificado-vencendo", perfil: "dono", caminho: "/app/fiscal", preparar: comCertificado("2026-12-12T00:00:00Z") });
   telas.push({ nome: "app-configuracoes-meios-editar", perfil: "dono", caminho: "/app/configuracoes",
     passo: async (page) => {

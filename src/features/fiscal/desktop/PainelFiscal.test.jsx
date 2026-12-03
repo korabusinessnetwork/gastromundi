@@ -162,6 +162,9 @@ describe("<PainelFiscal>, configuração fiscal do tenant (Leva 13)", () => {
     expect(screen.getByLabelText(/^Inscrição Estadual/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^ID do CSC/)).toBeInTheDocument();
     expect(screen.getByText("Conferir os dados preenchidos").closest("details").open).toBe(false);
+    expect(screen.getByText("Não sei onde achar a Inscrição Estadual")).toBeInTheDocument();
+    expect(screen.getByText("Não sei como gerar o CSC")).toBeInTheDocument();
+    expect(screen.getByText(/Gere um CSC para homologação/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "A empresa é isenta de IE" }));
     expect(screen.getByLabelText(/^Inscrição Estadual/)).toHaveValue("ISENTO");
   });

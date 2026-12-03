@@ -1,0 +1,21 @@
+.tutorial-fiscal { margin-top: 4px; font-size: 13px; }
+.tutorial-fiscal__titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  cursor: pointer;
+  color: var(--gm-accent, #2f6fed);
+  font-weight: 600;
+  list-style: none;
+}
+.tutorial-fiscal__titulo::-webkit-details-marker { display: none; }
+.tutorial-fiscal[open] {
+  padding: 4px 12px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gm-accent, #2f6fed) 6%, var(--gm-card, #fff));
+  border: 1px solid var(--gm-border, #d0d3d9);
+}
+.tutorial-fiscal__passos { margin: 6px 0 8px; padding-left: 20px; line-height: 1.55; color: var(--gm-text, #1a1a1a); }
+.tutorial-fiscal__passos li + li { margin-top: 4px; }
+.tutorial-fiscal__dica { margin: 0; color: var(--gm-muted, #6b7280); line-height: 1.5; }

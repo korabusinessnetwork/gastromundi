@@ -11,6 +11,7 @@ import { oQueFaltaParaEmitir, passosDaEmissao } from "@/features/fiscal/regras/p
 import { enderecosAoTrocarAmbiente } from "@/features/fiscal/regras/enderecosSefaz";
 import InutilizarNumeracao from "./InutilizarNumeracao";
 import CertificadoDigital from "./CertificadoDigital";
+import TutorialFiscal from "./TutorialFiscal";
 import { useSessao } from "@/context/AppContext";
 import "./PainelFiscal.css";
 
@@ -286,6 +287,12 @@ export default function PainelFiscal() {
                   onChange={(v) => alterar("csc_id", v)}
                 />
               )}
+            </div>
+          )}
+          {ficha && (faltaChaves.has("ie") || faltaChaves.has("csc")) && (
+            <div className="painel-fiscal__tutoriais">
+              {faltaChaves.has("ie") && <TutorialFiscal assunto="ie" uf={salvos.uf} />}
+              {faltaChaves.has("csc") && <TutorialFiscal assunto="csc" uf={salvos.uf} />}
             </div>
           )}
           {ficha && (faltaChaves.has("ie") || faltaChaves.has("csc")) && (
