@@ -97,6 +97,19 @@ export function mudarBloco(r, id, campos) {
   return { ...r, layout: r.layout.map((b) => (b.id === id ? { ...b, ...campos } : b)) };
 }
 
+/**
+ * Sobe (-1) ou desce (+1) um bloco do papel, trocando com o vizinho. No topo
+ * não sobe, no fim não desce, e id desconhecido devolve o mesmo rascunho.
+ */
+export function moverBloco(r, id, direcao) {
+  const i = r.layout.findIndex((b) => b.id === id);
+  const j = i + (direcao < 0 ? -1 : 1);
+  if (i < 0 || j < 0 || j >= r.layout.length) return r;
+  const layout = [...r.layout];
+  [layout[i], layout[j]] = [layout[j], layout[i]];
+  return { ...r, layout };
+}
+
 /** O que impede salvar, em português do caixa; null quando pode salvar. */
 export function oQueFalta(r) {
   const semNome = r.areas.find((a) => !a.nome.trim());

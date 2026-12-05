@@ -30,7 +30,8 @@ e não mais no navegador:
   de um produto que não segue a categoria dele.
 - **Papel**: largura (58 ou 80 mm), vias e corte.
 - **O que aparece no papel**: os blocos do cupom e da comanda, ligados ou
-  desligados, e os textos (endereço, CNPJ, rodapé).
+  desligados, na ordem escolhida com ↑ e ↓ (a lista segue a ordem do papel, com as
+  linhas divisórias), e os textos (endereço, CNPJ, rodapé).
 
 O sistema manda o pedido inteiro (`POST /documento`) e o Kora Printer separa por
 área e monta o papel com o motor do sistema (`ponte/gerado/motorImpressao.js`,

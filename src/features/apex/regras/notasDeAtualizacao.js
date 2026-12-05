@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "novo", texto: "No Kora Printer, em O que aparece no papel, dá para mudar a ordem dos blocos do cupom e da comanda com as setas para cima e para baixo. A lista mostra também as linhas divisórias, na mesma ordem em que saem no papel." },
       { tipo: "interno", texto: "Console: a aba Bugs virou Feedbacks, para defeitos e pedidos de melhoria da equipe. Aprovar abre uma janela para dizer como quer que fique, e dá para pedir ajuste no plano antes de aprovar." },
       { tipo: "interno", texto: "Cada versão nova do Kora Printer é publicada sozinha depois de passar na conferência no Windows." },
       { tipo: "corrigido", texto: "O botão Reportar algo voltou a funcionar: o relato era recusado e aparecia \"Não deu para enviar agora\". Agora chega ao dono e à correção de bugs." },

@@ -80,6 +80,19 @@ describe("papéis com o layout do Kora Printer", () => {
     expect(semNome).not.toContain("Casa Coffee Colab");
     expect(semNome).toContain("Latte");
   });
+  it("imprime os blocos na ordem do layout salvo (ordem escolhida no Kora Printer)", () => {
+    const rodapePrimeiro = [
+      { id: "rodape", tipo: "rodape", visivel: true, texto: "Volte sempre" },
+      { id: "itens", tipo: "itens", visivel: true },
+    ];
+    const linhas = linhasDoPapel(documento, { layoutComanda: rodapePrimeiro });
+    const iRodape = linhas.findIndex((l) => l.includes("Volte sempre"));
+    const iItem = linhas.findIndex((l) => l.includes("Latte"));
+    expect(iRodape).toBeGreaterThanOrEqual(0);
+    expect(iRodape).toBeLessThan(iItem);
+    const itensPrimeiro = linhasDoPapel(documento, { layoutComanda: [...rodapePrimeiro].reverse() });
+    expect(itensPrimeiro.findIndex((l) => l.includes("Latte"))).toBeLessThan(itensPrimeiro.findIndex((l) => l.includes("Volte sempre")));
+  });
   it("a importação leva o layout e limpa a largura", () => {
     const c = configParaKoraPrinter({ perfilImpressora: { larguraMm: 76, impressora: { tipo: "windows", nome: "X" } }, rodapePersonalizado: "Volte sempre" });
     expect(c.perfilImpressora.larguraMm).toBe(58);

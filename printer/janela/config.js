@@ -4,7 +4,7 @@
 // gravado ao tocar em Salvar. Texto de fora entra por textContent.
 import {
   rascunhoDe, adicionarArea, removerArea, mudarArea, tornarPrincipal, rotearCategoria, rotearProduto,
-  areaDaCategoria, mudarBloco, oQueFalta, paraSalvar, nomeDaImpressora,
+  areaDaCategoria, mudarBloco, moverBloco, oQueFalta, paraSalvar, nomeDaImpressora,
 } from "../lib/rascunhoImpressao.js";
 
 const api = window.koraPrinter;
@@ -146,21 +146,34 @@ function desenharPapel() {
   $("config-corte").checked = rascunho.cortaPapel;
 }
 
+// A lista mostra TODOS os blocos, linhas divisórias incluídas, na ordem em que
+// saem no papel. Subir e Descer trocam o bloco com o vizinho.
 function desenharLayout() {
-  $("config-layout").replaceChildren(...rascunho.layout.filter((b) => dados.blocos[b.tipo] && b.tipo !== "separador").map((b) => {
+  const blocos = rascunho.layout.filter((b) => dados.blocos[b.tipo]);
+  $("config-layout").replaceChildren(...blocos.map((b, i) => {
     const def = dados.blocos[b.tipo];
-    const marca = el("input", { type: "checkbox" });
+    const marca = el("input", { type: "checkbox", "aria-label": `Mostrar ${def.rotulo}` });
     marca.checked = b.visivel !== false;
     marca.addEventListener("change", () => mudar(mudarBloco(rascunho, b.id, { visivel: marca.checked })));
-    const filhos = [el("label", {}, [marca, el("span", { texto: def.rotulo })])];
+    const mover = (direcao) => {
+      mudar(moverBloco(rascunho, b.id, direcao));
+      // O foco segue o bloco, para dar vários toques seguidos sem procurar o botão.
+      const botao = document.querySelector(`[data-bloco="${b.id}"] [data-mover="${direcao}"]`);
+      (botao && !botao.disabled ? botao : document.querySelector(`[data-bloco="${b.id}"] [data-mover]:not([disabled])`))?.focus();
+    };
+    const ordem = el("div", { classe: "kp-bloco__ordem" }, [
+      el("button", { type: "button", classe: "kp-btn kp-btn--mini", "data-mover": "-1", "aria-label": `Subir ${def.rotulo}`, title: "Subir", disabled: i === 0, onclick: () => mover(-1), texto: "↑" }),
+      el("button", { type: "button", classe: "kp-btn kp-btn--mini", "data-mover": "1", "aria-label": `Descer ${def.rotulo}`, title: "Descer", disabled: i === blocos.length - 1, onclick: () => mover(1), texto: "↓" }),
+    ]);
+    const filhos = [el("div", { classe: "kp-bloco__linha" }, [el("label", {}, [marca, el("span", { texto: def.rotulo })]), ordem])];
     if (def.temTexto && b.visivel !== false) {
       const campo = el("input", { classe: "kp-input", value: b.texto ?? "", maxlength: "200", placeholder: def.placeholder || "Escreva o texto", "aria-label": `Texto de ${def.rotulo}` });
       campo.addEventListener("input", () => mudar(mudarBloco(rascunho, b.id, { texto: campo.value }), false));
       filhos.push(campo);
-    } else if (def.ajuda) {
+    } else if (def.ajuda && b.tipo !== "separador") {
       filhos.push(el("small", { texto: def.ajuda }));
     }
-    return el("div", { classe: "kp-bloco" }, filhos);
+    return el("div", { classe: `kp-bloco${b.tipo === "separador" ? " kp-bloco--separador" : ""}`, "data-bloco": b.id }, filhos);
   }));
 }
 

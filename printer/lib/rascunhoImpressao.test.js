@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   rascunhoDe, adicionarArea, removerArea, mudarArea, tornarPrincipal, rotearCategoria, rotearProduto,
-  areaDaCategoria, mudarBloco, oQueFalta, paraSalvar, nomeDaImpressora,
+  areaDaCategoria, mudarBloco, moverBloco, oQueFalta, paraSalvar, nomeDaImpressora,
 } from "./rascunhoImpressao.js";
 import { validarConfigImpressao } from "../../ponte/lib/configImpressao.js";
 
@@ -82,6 +82,37 @@ describe("paraSalvar", () => {
     expect(c.pontosImpressao.map((p) => p.padrao)).toEqual([false, true]);
     expect(c.layoutComanda[0].texto).toBe("Volte sempre");
     expect(LAYOUT[0].texto).toBe("");
+    expect(validarConfigImpressao(c).ok).toBe(true);
+  });
+});
+
+describe("ordem dos blocos", () => {
+  const L = [
+    { id: "nome", tipo: "nome", visivel: true },
+    { id: "itens", tipo: "itens", visivel: true },
+    { id: "rodape", tipo: "rodape", visivel: true, texto: "" },
+  ];
+
+  it("sobe e desce trocando com o vizinho, sem mexer no original", () => {
+    const r = rascunhoDe(null, L);
+    const desceu = moverBloco(r, "nome", 1);
+    expect(desceu.layout.map((b) => b.id)).toEqual(["itens", "nome", "rodape"]);
+    expect(r.layout.map((b) => b.id)).toEqual(["nome", "itens", "rodape"]);
+    expect(moverBloco(desceu, "rodape", -1).layout.map((b) => b.id)).toEqual(["itens", "rodape", "nome"]);
+  });
+
+  it("no topo não sobe, no fim não desce, id desconhecido não muda", () => {
+    const r = rascunhoDe(null, L);
+    expect(moverBloco(r, "nome", -1)).toBe(r);
+    expect(moverBloco(r, "rodape", 1)).toBe(r);
+    expect(moverBloco(r, "nao-existe", 1)).toBe(r);
+  });
+
+  it("a ordem nova é a que vai para o layout salvo, e a Ponte aceita", () => {
+    let r = mudarArea(rascunhoDe(null, L), "caixa", { impressora: win("EPSON") });
+    r = moverBloco(r, "rodape", -1);
+    const c = paraSalvar(r);
+    expect(c.layoutComanda.map((b) => b.id)).toEqual(["nome", "rodape", "itens"]);
     expect(validarConfigImpressao(c).ok).toBe(true);
   });
 });
