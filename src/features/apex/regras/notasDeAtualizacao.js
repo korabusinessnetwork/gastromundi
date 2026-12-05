@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "interno", texto: "Atualizada a ferramenta que simula o navegador nos testes automáticos. Nada muda para quem usa." },
       { tipo: "interno", texto: "Console: aba nova Dashboard, com a receita da Kora (receita mensal, previsão no ano, recebido no mês e por mês), os clientes em dia e em atraso, as vendas dos clientes e o que precisa do dono, cada item levando à aba que resolve." },
       { tipo: "interno", texto: "Console no celular: todas as abas aparecem de uma vez, e as tabelas de assinaturas, uso e saúde viram cartões, sem coluna escondida para o lado. No computador as abas quebram de linha em vez de sumir." },
       { tipo: "interno", texto: "O monitor de erros foi atualizado e passou a ser configurado para nunca coletar dado de cliente ou de estabelecimento, como usuário, cookies e conteúdo das telas." },
