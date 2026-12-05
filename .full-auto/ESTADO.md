@@ -1,13 +1,13 @@
 # Estado do Full Automático
 
-status: EXECUTANDO
+status: CONCLUIDO
 
 - **Projeto:** GastroMundi (KORA)
 - **Plano de origem:** pedido do dono em 2026-12-05: (1) ordem dos blocos no layout do papel do Kora Printer; (2) atualizações de versão grande, cada uma em rodada própria.
 - **Branch:** ccr-d707a34f-yu3pv6 (regra do ambiente); cada rodada fechada vira PR e é mesclada na main (CLAUDE.md).
 - **Início:** 2026-12-05
-- **Tarefa atual:** T06 plugin do Android 9
-- **Próximo passo:** com.android.application 9 e Gradle 9 em android-garcom, APK no CI.
-- **Progresso:** 5 de 8
+- **Tarefa atual:** nenhuma, plano concluído
+- **Próximo passo:** nenhum.
+- **Progresso:** 8 de 8
 
 ## Motivo da parada (só se AGUARDANDO_MATHEUS ou PAUSADO)
