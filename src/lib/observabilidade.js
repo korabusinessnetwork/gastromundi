@@ -176,6 +176,21 @@ export function initObservabilidade() {
       tracesSampleRate: 0, // sem tracing na Fase 1 (cota à parte)
       replaysSessionSampleRate: 0,
       replaysOnErrorSampleRate: 0,
+      // O Sentry 11 coleta usuário, cookies, cabeçalhos, corpos e parâmetros
+      // de URL por padrão. Aqui tudo desligado: o servidor de erros nunca vê
+      // dado de cliente nem de estabelecimento (o scrubLGPD fica de reforço).
+      dataCollection: {
+        userInfo: false,
+        cookies: false,
+        httpHeaders: false,
+        httpBodies: [],
+        urlQueryParams: false,
+        stackFrameVariables: false,
+        databaseQueryData: false,
+        graphQL: { document: false, variables: false },
+        genAI: { inputs: false, outputs: false },
+        mcp: { inputs: false, outputs: false },
+      },
       beforeSend(evento, hint) {
         // Defesa em profundidade: erro de rede/offline nunca sobe, mesmo
         // que algum ponto esqueça de filtrar antes de chamar reportarFalha.

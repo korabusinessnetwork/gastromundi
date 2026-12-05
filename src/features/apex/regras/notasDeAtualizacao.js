@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "interno", texto: "O monitor de erros foi atualizado e passou a ser configurado para nunca coletar dado de cliente ou de estabelecimento, como usuário, cookies e conteúdo das telas." },
       { tipo: "melhoria", texto: "Saiu o Kora Printer 1.1.0, com a mudança da ordem dos blocos no papel e uma base mais nova e segura por dentro. Quem já tem o programa vê o aviso de versão nova na janela dele." },
       { tipo: "interno", texto: "O sistema passou para a versão 19 do React, a base das telas. Nada muda para quem usa." },
       { tipo: "melhoria", texto: "Na contratação pelo kora.codes, a pessoa escolhe como quer pagar, Pix, cartão de crédito ou boleto, antes de a cobrança ser criada. Antes saía um boleto sem perguntar. Quem já tem uma cobrança em aberto pode trocar a forma." },
