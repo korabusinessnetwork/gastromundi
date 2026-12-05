@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "interno", texto: "As conferências automáticas que rodam a cada mudança (testes, instalador do Kora Printer, app Android e análise de segurança) foram atualizadas para as versões novas." },
       { tipo: "interno", texto: "O app Kora Garçom para Android passou a ser montado com as ferramentas novas do Android. Nada muda no uso." },
       { tipo: "interno", texto: "Atualizada a ferramenta que simula o navegador nos testes automáticos. Nada muda para quem usa." },
       { tipo: "interno", texto: "Console: aba nova Dashboard, com a receita da Kora (receita mensal, previsão no ano, recebido no mês e por mês), os clientes em dia e em atraso, as vendas dos clientes e o que precisa do dono, cada item levando à aba que resolve." },
