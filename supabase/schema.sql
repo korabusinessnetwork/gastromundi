@@ -371,7 +371,7 @@ CREATE TABLE public.pending (
 -- INSERT direto ao anon abriria a tabela.
 CREATE TABLE public.feedbacks (
   id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id  uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  tenant_id  uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) ON DELETE CASCADE,
   origem     text        NOT NULL CHECK (origem IN ('equipe', 'cliente')),
   texto      text        NOT NULL CHECK (btrim(texto) <> ''),
   nota       integer     CHECK (nota IS NULL OR nota BETWEEN 1 AND 5),
