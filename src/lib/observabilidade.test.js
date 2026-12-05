@@ -8,12 +8,13 @@ const setTag = vi.fn();
 const setContext = vi.fn();
 const setLevel = vi.fn();
 const withScope = vi.fn((cb) => cb({ setTag, setContext, setLevel }));
+const init = vi.fn();
 
 vi.mock("@sentry/react", () => ({
   captureException: (...a) => captureException(...a),
   captureMessage: (...a) => captureMessage(...a),
   withScope: (...a) => withScope(...a),
-  init: vi.fn(),
+  init: (...a) => init(...a),
 }));
 
 import {
@@ -26,6 +27,7 @@ import {
   setTenantObservabilidade,
   tenantAtualObservabilidade,
   resumoErro,
+  initObservabilidade,
 } from "./observabilidade";
 
 beforeEach(() => {
@@ -307,5 +309,28 @@ describe("resumoErro", () => {
   it("mascara e-mail e sequência longa de dígitos em texto solto", () => {
     expect(resumoErro("falhou para ana@loja.com.br")).toContain("[email]");
     expect(resumoErro("cartão 4111111111111111 recusado")).toContain("[num]");
+  });
+});
+
+describe("initObservabilidade", () => {
+  it("liga o Sentry sem coletar dado pessoal: usuário, cookies, cabeçalhos, corpo e parâmetros de URL desligados", () => {
+    vi.stubEnv("VITE_SENTRY_DSN", "https://chave@exemplo.ingest.sentry.io/1");
+    vi.stubEnv("MODE", "production");
+    try {
+      initObservabilidade();
+      expect(init).toHaveBeenCalledTimes(1);
+      const { dataCollection, beforeSend } = init.mock.calls[0][0];
+      expect(dataCollection).toEqual(expect.objectContaining({
+        userInfo: false,
+        cookies: false,
+        httpHeaders: false,
+        httpBodies: [],
+        urlQueryParams: false,
+        stackFrameVariables: false,
+      }));
+      expect(typeof beforeSend).toBe("function");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
