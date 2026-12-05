@@ -142,6 +142,7 @@ function roteiro(largura) {
         await page.getByRole("button", { name: "Continuar" }).click({ timeout: 3000 });
         await page.getByRole("button", { name: "Quero este pacote" }).click({ timeout: 3000 });
       } },
+    { nome: "apex-comecar-entrar", perfil: null, caminho: "/comecar?confirmado=1", host: "localhost" },
     { nome: "apex-comecar-pronto", perfil: null, caminho: "/comecar", host: "localhost",
       preparar: comContaDeCadastro({ situacao: "pronto", endereco: "bardoze", usuario: "maria", estabelecimento: "Bar do Zé" }) },
     { nome: "apex-novidades", perfil: null, caminho: "/patchnotes", host: "localhost" },

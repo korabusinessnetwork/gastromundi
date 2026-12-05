@@ -36,6 +36,14 @@
 
 export type SituacaoCobranca = "pendente" | "paga" | "recusada" | "cancelada";
 
+/** Como a pessoa escolheu pagar. Débito não existe em assinatura no Asaas. */
+export type FormaPagamento = "pix" | "cartao" | "boleto";
+export const FORMAS_PAGAMENTO: FormaPagamento[] = ["pix", "cartao", "boleto"];
+
+export function formaValida(v: unknown): FormaPagamento | null {
+  return FORMAS_PAGAMENTO.includes(v as FormaPagamento) ? (v as FormaPagamento) : null;
+}
+
 export interface PedidoCobranca {
   /** Identificador nosso (o id do cadastro), para o gateway devolver no aviso. */
   referencia: string;
@@ -46,6 +54,14 @@ export interface PedidoCobranca {
   /** Quem paga: nome e CPF ou CNPJ (só dígitos). O Asaas exige os dois. */
   nome?: string;
   cpfCnpj?: string;
+  /** A forma que a pessoa escolheu na tela. */
+  forma?: FormaPagamento;
+}
+
+export interface DetalheCobranca {
+  situacao: SituacaoCobranca;
+  forma: FormaPagamento | null;
+  urlPagamento: string | null;
 }
 
 export interface Cobranca {
@@ -71,6 +87,10 @@ export interface ProvedorPagamento {
    * `consultarSituacao`, então um aviso forjado no máximo provoca uma consulta.
    */
   lerAviso(aviso: AvisoRecebido): Promise<{ cobrancaId: string } | null>;
+  /** Situação, forma e página de pagamento de uma cobrança já criada. */
+  detalharCobranca(cobrancaId: string): Promise<DetalheCobranca>;
+  /** Cancela uma cobrança ainda não paga (e a assinatura dela, quando houver). */
+  cancelarCobranca(cobrancaId: string): Promise<void>;
 }
 
 const PREFIXO_TESTE = "teste_";
@@ -93,6 +113,12 @@ export const provedorDeTeste: ProvedorPagamento = {
   lerAviso() {
     return Promise.resolve(null);
   },
+  detalharCobranca(cobrancaId) {
+    return Promise.resolve({ situacao: String(cobrancaId ?? "").startsWith(PREFIXO_TESTE) ? "paga" : "pendente", forma: null, urlPagamento: null });
+  },
+  cancelarCobranca() {
+    return Promise.resolve();
+  },
 };
 
 // ── Asaas ──────────────────────────────────────────────────────────
@@ -107,6 +133,14 @@ export function urlDoAsaas(chave: string): string | null {
   if (chave.startsWith("$aact_prod_")) return URL_ASAAS_PRODUCAO;
   if (chave.startsWith("$aact_hmlg_")) return URL_ASAAS_SANDBOX;
   return null;
+}
+
+const BILLING_DA_FORMA: Record<FormaPagamento, string> = { pix: "PIX", cartao: "CREDIT_CARD", boleto: "BOLETO" };
+const FORMA_DO_BILLING: Record<string, FormaPagamento> = { PIX: "pix", CREDIT_CARD: "cartao", BOLETO: "boleto" };
+
+/** A forma de uma cobrança do Asaas; UNDEFINED (a escolher) vira null. */
+export function formaDoAsaas(billingType: unknown): FormaPagamento | null {
+  return FORMA_DO_BILLING[String(billingType ?? "")] ?? null;
 }
 
 /** Situação de uma cobrança do Asaas, no vocabulário do cadastro. */
@@ -189,7 +223,9 @@ export function criarProvedorAsaas({ chave, tokenAviso, buscar = fetch, esperar 
       });
       const assinatura = await pedir("POST", "/subscriptions", {
         customer: cliente.id,
-        billingType: "UNDEFINED",
+        // A forma que a pessoa escolheu na tela. Sem escolha, o Asaas mostra as
+        // que a conta tiver liberadas.
+        billingType: pedido.forma ? BILLING_DA_FORMA[pedido.forma] : "UNDEFINED",
         value: pedido.valor,
         nextDueDate: hojeEmBrasilia(),
         cycle: "MONTHLY",
@@ -212,6 +248,23 @@ export function criarProvedorAsaas({ chave, tokenAviso, buscar = fetch, esperar 
       if (!id) return "pendente";
       const cobranca = await pedir("GET", `/payments/${encodeURIComponent(id)}`);
       return situacaoDoAsaas(cobranca.status);
+    },
+    async detalharCobranca(cobrancaId) {
+      const id = String(cobrancaId ?? "").trim();
+      if (!id) return { situacao: "pendente", forma: null, urlPagamento: null };
+      const c = await pedir("GET", `/payments/${encodeURIComponent(id)}`);
+      return { situacao: situacaoDoAsaas(c.status), forma: formaDoAsaas(c.billingType), urlPagamento: (c.invoiceUrl as string) ?? null };
+    },
+    async cancelarCobranca(cobrancaId) {
+      const id = String(cobrancaId ?? "").trim();
+      if (!id) return;
+      const c = await pedir("GET", `/payments/${encodeURIComponent(id)}`);
+      // Assinatura: apagar a assinatura remove as cobranças ainda não pagas dela.
+      if (typeof c.subscription === "string" && c.subscription) {
+        await pedir("DELETE", `/subscriptions/${encodeURIComponent(c.subscription)}`);
+      } else {
+        await pedir("DELETE", `/payments/${encodeURIComponent(id)}`);
+      }
     },
     lerAviso({ cabecalhos, corpo }) {
       const recebido = String(cabecalhos["asaas-access-token"] ?? "");

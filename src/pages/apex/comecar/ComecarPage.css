@@ -259,3 +259,16 @@
 .comecar-voltar:disabled { opacity: 0.5; cursor: default; }
 
 .comecar-aviso + .apex-botao { margin-top: 16px; }
+
+/* Escolha da forma de pagamento */
+.comecar-formas { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.comecar-formas legend { font-weight: 600; font-size: 14px; padding: 0 0 8px; color: var(--kora-grafite); }
+.comecar-forma {
+  display: flex; align-items: center; gap: 12px; padding: 14px; min-height: 56px;
+  border: 1.5px solid var(--kora-linha); border-radius: 12px; background: #fff; cursor: pointer;
+}
+.comecar-forma input { width: 20px; height: 20px; accent-color: var(--kora-roxo); flex: none; }
+.comecar-forma--ativa { border-color: var(--kora-roxo); background: color-mix(in srgb, var(--kora-roxo) 4%, #fff); }
+.comecar-forma__icone { width: 22px; height: 22px; color: var(--kora-roxo); flex: none; }
+.comecar-forma__texto { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--kora-nevoa); }
+.comecar-forma__texto strong { font-size: 15px; color: var(--kora-grafite); }

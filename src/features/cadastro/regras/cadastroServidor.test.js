@@ -3,7 +3,7 @@ import {
   validarDadosEstabelecimento, usuarioDoResponsavel, emailDeAcesso,
   decidirPasso, decidirAposConsulta, avancarCadastro,
 } from "../../../../supabase/functions/_shared/cadastroSelfService.ts";
-import { escolherProvedor, provedorDeTeste, criarProvedorAsaas, urlDoAsaas, situacaoDoAsaas, hojeEmBrasilia } from "../../../../supabase/functions/_shared/pagamento.ts";
+import { escolherProvedor, provedorDeTeste, criarProvedorAsaas, urlDoAsaas, situacaoDoAsaas, hojeEmBrasilia, formaValida } from "../../../../supabase/functions/_shared/pagamento.ts";
 
 /**
  * Regras do lado do servidor do cadastro sozinho (Edge Function
@@ -290,6 +290,31 @@ describe("provedor Asaas", () => {
     const falso = asaasFalso([{ status: 400, corpo: { errors: [{ description: "CPF inválido." }] } }]);
     const p2 = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar: falso.buscar });
     await expect(p2.criarCobranca({ referencia: "c", valor: 1, descricao: "x", email: "", cpfCnpj: "52998224725" })).rejects.toThrow(/CPF inválido/);
+  });
+
+  it("cria a cobrança na forma escolhida", async () => {
+    const { buscar, chamadas } = asaasFalso([
+      { corpo: { id: "cus_1" } }, { corpo: { id: "sub_1" } },
+      { corpo: { data: [{ id: "pay_1", status: "PENDING", invoiceUrl: "u" }] } },
+    ]);
+    const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar, esperar: async () => {} });
+    await p.criarCobranca({ referencia: "c", valor: 89.9, descricao: "x", email: "", cpfCnpj: "52998224725", forma: "cartao" });
+    expect(chamadas[1].corpo.billingType).toBe("CREDIT_CARD");
+  });
+
+  it("detalha a cobrança e cancela a assinatura dela", async () => {
+    const { buscar, chamadas } = asaasFalso([
+      { corpo: { status: "PENDING", billingType: "BOLETO", invoiceUrl: "https://i" } },
+      { corpo: { id: "pay_1", subscription: "sub_9" } },
+      { corpo: { deleted: true } },
+    ]);
+    const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar });
+    expect(await p.detalharCobranca("pay_1")).toEqual({ situacao: "pendente", forma: "boleto", urlPagamento: "https://i" });
+    await p.cancelarCobranca("pay_1");
+    expect(chamadas[2]).toMatchObject({ metodo: "DELETE" });
+    expect(chamadas[2].url).toMatch(/\/subscriptions\/sub_9$/);
+    expect(formaValida("debito")).toBeNull();
+    expect(formaValida("pix")).toBe("pix");
   });
 
   it("consulta a situação na cobrança e traduz o status", async () => {

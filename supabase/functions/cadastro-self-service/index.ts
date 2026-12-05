@@ -36,7 +36,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
-import { escolherProvedor } from "../_shared/pagamento.ts";
+import { escolherProvedor, formaValida } from "../_shared/pagamento.ts";
 import { PACOTE_KORA } from "../_shared/pacoteKora.js";
 import {
   avancarCadastro,
@@ -48,7 +48,7 @@ import {
 
 const ORIGENS_PERMITIDAS = lerOrigensPermitidas(Deno.env.get("ORIGENS_PERMITIDAS"));
 
-const COLUNAS = "id, auth_id, responsavel_nome, email, estabelecimento_nome, slug_desejado, situacao, provedor, cobranca_id, tenant_id, endereco_final, admin_username";
+const COLUNAS = "id, auth_id, responsavel_nome, email, estabelecimento_nome, slug_desejado, documento, situacao, provedor, cobranca_id, tenant_id, endereco_final, admin_username";
 
 const ERRO_INTERNO = "Não conseguimos terminar agora. Tente de novo em instantes, o que você já fez está guardado.";
 
@@ -140,8 +140,20 @@ Deno.serve(async (req) => {
     if (acao === "situacao" || acao === "confirmar") {
       const cadastro = await carregar();
       const resultado = await avancar(cadastro);
+      // Quem voltou ao cadastro com a cobrança em aberto recebe de novo o link
+      // e a forma escolhida, para pagar ou trocar a forma.
+      let cobranca: { urlPagamento: string | null; forma: string | null } = { urlPagamento: null, forma: null };
+      if (provedor && cadastro?.cobranca_id && cadastro.provedor === provedor.nome && (resultado as { situacao?: string }).situacao === "aguardando_pagamento") {
+        try {
+          const d = await provedor.detalharCobranca(cadastro.cobranca_id);
+          cobranca = { urlPagamento: d.urlPagamento, forma: d.forma };
+        } catch (e) {
+          console.error("cadastro-self-service detalhar:", e);
+        }
+      }
       return json({
         ...resultado,
+        ...cobranca,
         vendaAberta,
         estabelecimento: cadastro?.estabelecimento_nome ?? null,
         enderecoDesejado: cadastro?.slug_desejado ?? null,
@@ -151,11 +163,23 @@ Deno.serve(async (req) => {
     if (acao !== "pagar") return json({ erro: "acao" }, 400);
     if (!vendaAberta || !provedor) return json({ erro: "venda_fechada" }, 409);
 
-    const validacao = validarDadosEstabelecimento(body);
+    // Quem voltou ao cadastro direto no pagamento (entrou de novo, outra aba)
+    // não tem mais o negócio e o CPF na tela: completa com o que está guardado.
+    const jaGuardado = await carregar();
+    const corpo = { ...(body ?? {}) } as Record<string, unknown>;
+    if (jaGuardado) {
+      corpo.responsavel ||= jaGuardado.responsavel_nome;
+      corpo.estabelecimento ||= jaGuardado.estabelecimento_nome;
+      corpo.endereco ||= jaGuardado.slug_desejado;
+      corpo.documento ||= (jaGuardado as Cadastro & { documento?: string }).documento ?? "";
+    }
+    const validacao = validarDadosEstabelecimento(corpo);
     if (!validacao.dados) return json({ erro: "dados_invalidos", campo: validacao.campo, mensagem: validacao.erro }, 400);
     const { responsavel, estabelecimento, slug, documento } = validacao.dados;
+    const forma = formaValida(body?.forma);
+    if (!forma) return json({ erro: "dados_invalidos", campo: "forma", mensagem: "Escolha como quer pagar: Pix, cartão de crédito ou boleto." }, 400);
 
-    let cadastro = await carregar();
+    let cadastro = jaGuardado;
     if (cadastro && cadastro.situacao !== "aguardando_pagamento") {
       // Já pagou: não cobra de novo, só continua.
       return json({ ...(await avancar(cadastro)), vendaAberta });
@@ -191,17 +215,36 @@ Deno.serve(async (req) => {
     }
 
     // Uma cobrança por cadastro: quem voltou à tela e clicou de novo continua
-    // a mesma cobrança, não abre outra.
+    // a mesma cobrança. Se escolheu OUTRA forma de pagamento, a cobrança
+    // anterior (ainda não paga) é cancelada e outra nasce na forma nova.
     let urlPagamento: string | null = null;
-    if (!cadastro.cobranca_id || cadastro.provedor !== provedor.nome) {
-      const cobranca = await provedor.criarCobranca({
-        referencia: cadastro.id,
-        valor: PACOTE_KORA.precoMensal,
-        descricao: `${PACOTE_KORA.nome}, primeira mensalidade`,
-        email: String(user.email ?? ""),
-        nome: responsavel,
-        cpfCnpj: documento,
-      });
+    let precisaCriar = !cadastro.cobranca_id || cadastro.provedor !== provedor.nome;
+    if (!precisaCriar) {
+      const atual = await provedor.detalharCobranca(cadastro.cobranca_id!);
+      if (atual.situacao === "paga") return json({ ...(await avancar(cadastro)), vendaAberta });
+      if (atual.forma === forma && atual.situacao === "pendente") {
+        urlPagamento = atual.urlPagamento;
+      } else {
+        await provedor.cancelarCobranca(cadastro.cobranca_id!);
+        precisaCriar = true;
+      }
+    }
+    if (precisaCriar) {
+      let cobranca;
+      try {
+        cobranca = await provedor.criarCobranca({
+          referencia: cadastro.id,
+          valor: PACOTE_KORA.precoMensal,
+          descricao: `${PACOTE_KORA.nome}, primeira mensalidade`,
+          email: String(user.email ?? ""),
+          nome: responsavel,
+          cpfCnpj: documento,
+          forma,
+        });
+      } catch (e) {
+        console.error("cadastro-self-service cobranca:", e);
+        return json({ erro: "forma_indisponivel", mensagem: "Essa forma de pagamento não está disponível agora. Escolha outra." }, 409);
+      }
       urlPagamento = cobranca.urlPagamento;
       const { data, error } = await admin.from("cadastros_self_service")
         .update({ provedor: provedor.nome, cobranca_id: cobranca.id, updated_at: agora })

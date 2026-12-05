@@ -6,7 +6,7 @@ import { validarConta, MIN_SENHA } from "@/features/cadastro/regras/cadastro";
  * com que ela vai entrar no sistema dela depois; por isso a regra aparece
  * embaixo do campo antes de qualquer erro.
  */
-export default function EtapaConta({ enviando, erroGeral, confirmarEmail, aoCriarConta, aoJaConfirmei }) {
+export default function EtapaConta({ enviando, erroGeral, confirmarEmail, aoCriarConta, aoJaConfirmei, aoQuererEntrar }) {
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -19,7 +19,8 @@ export default function EtapaConta({ enviando, erroGeral, confirmarEmail, aoCria
       <div className="apex-porta__form">
         <p className="apex-porta__sucesso-texto">
           Mandamos um link para <strong>{confirmarEmail.email}</strong>. Abra o seu
-          e-mail, toque no link e volte aqui para continuar.
+          e-mail e toque no link: ele traz você de volta aqui para entrar e
+          continuar de onde parou. Se confirmou neste aparelho, pode tocar abaixo.
         </p>
         {erroGeral && <span className="apex-porta__erro-envio" role="alert">{erroGeral}</span>}
         <button
@@ -124,6 +125,11 @@ export default function EtapaConta({ enviando, erroGeral, confirmarEmail, aoCria
       >
         {enviando ? "Criando sua conta…" : "Criar conta e continuar"}
       </button>
+      {aoQuererEntrar && (
+        <button type="button" className="comecar-voltar" onClick={aoQuererEntrar} disabled={enviando}>
+          Já criei minha conta, entrar
+        </button>
+      )}
     </form>
   );
 }

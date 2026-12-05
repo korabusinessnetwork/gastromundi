@@ -34,6 +34,11 @@ export function useCadastro({ vendaOnline }) {
   const [aguardandoPagamento, setAguardandoPagamento] = useState(null);
   const [vendaFechada, setVendaFechada] = useState(!vendaOnline);
   const [pronto, setPronto] = useState(null);
+  // Veio do link de confirmação do e-mail (?confirmado=1) sem estar logado:
+  // a etapa 1 mostra "Entrar" em vez de "Crie sua conta".
+  const [modoEntrar, setModoEntrar] = useState(
+    () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("confirmado"),
+  );
 
   const aplicarSituacao = useCallback((resposta) => {
     if (resposta.estabelecimento) {
@@ -45,7 +50,7 @@ export function useCadastro({ vendaOnline }) {
       return;
     }
     if (resposta.situacao === "aguardando_pagamento") {
-      setAguardandoPagamento({ urlPagamento: resposta.urlPagamento ?? null });
+      setAguardandoPagamento({ urlPagamento: resposta.urlPagamento ?? null, forma: resposta.forma ?? null });
     }
     if (resposta.situacao === "pagamento_recusado") {
       setErro("O pagamento não foi aprovado. Confira os dados e tente de novo.");
@@ -103,6 +108,22 @@ export function useCadastro({ vendaOnline }) {
     await carregar();
   }, [carregar, confirmarEmail]);
 
+  // Entrar numa conta já criada (depois de confirmar o e-mail, ou de volta
+  // outro dia): segue de onde parou, pela situação do cadastro no servidor.
+  const aoEntrar = useCallback(async ({ email, senha }) => {
+    setEnviando(true);
+    setErro("");
+    const resposta = await entrar({ email, senha });
+    setEnviando(false);
+    if (!resposta.ok) {
+      setErro(resposta.erro);
+      return;
+    }
+    setModoEntrar(false);
+    setConfirmarEmail(null);
+    await carregar();
+  }, [carregar]);
+
   const aoDefinirNegocio = useCallback((dados) => {
     setNegocio(dados);
     setErroEndereco(null);
@@ -138,10 +159,10 @@ export function useCadastro({ vendaOnline }) {
     setErro(resposta.erro);
   }, [aplicarSituacao]);
 
-  const aoPagar = useCallback(async () => {
+  const aoPagar = useCallback(async (forma) => {
     setEnviando(true);
     setErro("");
-    const resposta = await pagarPacote({ responsavel, ...negocio });
+    const resposta = await pagarPacote({ responsavel, ...negocio, forma });
     setEnviando(false);
     tratarRespostaDoPagamento(resposta);
   }, [negocio, responsavel, tratarRespostaDoPagamento]);
@@ -154,9 +175,17 @@ export function useCadastro({ vendaOnline }) {
     tratarRespostaDoPagamento(resposta);
   }, [tratarRespostaDoPagamento]);
 
+  // Trocar a forma de pagamento: volta à escolha; o servidor cancela a
+  // cobrança anterior quando a forma nova for outra.
+  const aoTrocarForma = useCallback(() => {
+    setErro("");
+    setAguardandoPagamento(null);
+  }, []);
+
   return {
     carregando, etapa, responsavel, negocio, enviando, erro, erroEndereco,
-    confirmarEmail, aguardandoPagamento, vendaFechada, pronto,
-    aoCriarConta, aoJaConfirmei, aoDefinirNegocio, avancar, voltar, aoPagar, aoConferirPagamento,
+    confirmarEmail, aguardandoPagamento, vendaFechada, pronto, modoEntrar,
+    aoCriarConta, aoJaConfirmei, aoEntrar, setModoEntrar, aoDefinirNegocio, avancar, voltar,
+    aoPagar, aoConferirPagamento, aoTrocarForma,
   };
 }

@@ -60,7 +60,9 @@ export async function criarConta({ nome, email, senha }) {
       ...credenciais,
       options: {
         data: { name: String(nome).trim() },
-        emailRedirectTo: typeof window !== "undefined" ? `${window.location.origin}/comecar` : undefined,
+        // Volta ao cadastro avisando que veio da confirmação: a tela abre o
+        // "Entrar" em vez de "Crie sua conta", e segue de onde parou.
+        emailRedirectTo: typeof window !== "undefined" ? `${window.location.origin}/comecar?confirmado=1` : undefined,
       },
     });
     if (!error && data?.session) return { ok: true };
@@ -177,9 +179,10 @@ export async function situacaoDoCadastro() {
  * Paga o pacote: grava o negócio e o endereço, cria a cobrança e já tenta
  * concluir.
  */
-export async function pagarPacote({ responsavel, estabelecimento, endereco, documento }) {
+export async function pagarPacote({ responsavel, estabelecimento, endereco, documento, forma }) {
   return traduzir(await chamar({
     acao: "pagar",
+    forma,
     responsavel: String(responsavel ?? "").trim(),
     estabelecimento: String(estabelecimento ?? "").trim(),
     endereco: normalizarSlug(endereco),

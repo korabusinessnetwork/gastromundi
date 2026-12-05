@@ -23,6 +23,9 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "melhoria", texto: "Na contratação pelo kora.codes, a pessoa escolhe como quer pagar, Pix, cartão de crédito ou boleto, antes de a cobrança ser criada. Antes saía um boleto sem perguntar. Quem já tem uma cobrança em aberto pode trocar a forma." },
+      { tipo: "melhoria", texto: "Depois de confirmar o e-mail, o link leva para a tela de entrar, e a pessoa continua de onde parou no cadastro, em vez de começar tudo de novo." },
+      { tipo: "corrigido", texto: "O aviso de versão nova ficava estourado no celular, com letra diferente e cobrindo os botões. Agora cabe na tela, e tem o botão Depois para fechar." },
       { tipo: "novo", texto: "No Kora Printer, em O que aparece no papel, dá para mudar a ordem dos blocos do cupom e da comanda com as setas para cima e para baixo. A lista mostra também as linhas divisórias, na mesma ordem em que saem no papel." },
       { tipo: "interno", texto: "Console: a aba Bugs virou Feedbacks, para defeitos e pedidos de melhoria da equipe. Aprovar abre uma janela para dizer como quer que fique, e dá para pedir ajuste no plano antes de aprovar." },
       { tipo: "interno", texto: "Cada versão nova do Kora Printer é publicada sozinha depois de passar na conferência no Windows." },

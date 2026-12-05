@@ -77,10 +77,12 @@ describe("ComecarPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Pagamento" })).toBeInTheDocument();
     expect(screen.getByText(/Ambiente de teste/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^Pagar R\$ 89,90 e criar meu sistema$/ }));
+    expect(screen.getByRole("button", { name: "Escolha como quer pagar" })).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: /Pix/ }));
+    await user.click(screen.getByRole("button", { name: /^Pagar R\$ 89,90 com Pix$/ }));
 
     expect(await screen.findByRole("heading", { name: "Tudo pronto, Maria!" })).toBeInTheDocument();
-    expect(dados.pagarPacote).toHaveBeenCalledWith({ responsavel: "Maria Souza", estabelecimento: "Bar do Zé", endereco: "bardoze", documento: "52998224725" });
+    expect(dados.pagarPacote).toHaveBeenCalledWith({ responsavel: "Maria Souza", estabelecimento: "Bar do Zé", endereco: "bardoze", documento: "52998224725", forma: "pix" });
     expect(screen.getByText("maria")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar no meu sistema" })).toBeInTheDocument();
   });
@@ -154,9 +156,47 @@ describe("ComecarPage", () => {
     await screen.findByText(/Endereço livre/);
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(await screen.findByRole("button", { name: "Quero este pacote" }));
+    await user.click(await screen.findByRole("radio", { name: /Boleto/ }));
     await user.click(await screen.findByRole("button", { name: /^Pagar/ }));
 
     await waitFor(() => expect(screen.getByText(/A venda online ainda não abriu/)).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /^Pagar/ })).not.toBeInTheDocument();
+  });
+
+  it("voltando do link de confirmação, pede para entrar e segue de onde parou", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/comecar?confirmado=1");
+    dados.entrar.mockImplementation(async () => {
+      dados.sessaoDoCadastro.mockResolvedValue(SESSAO);
+      return { ok: true };
+    });
+    await carregarPagina();
+
+    expect(await screen.findByText(/E-mail confirmado/)).toBeInTheDocument();
+    expect(screen.queryByText("Crie uma senha")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("E-mail"), "maria@bar.com.br");
+    await user.type(screen.getByLabelText("Senha"), "cafe2026");
+    await user.click(screen.getByRole("button", { name: "Entrar e continuar" }));
+
+    await waitFor(() => expect(dados.entrar).toHaveBeenCalledWith({ email: "maria@bar.com.br", senha: "cafe2026" }));
+    expect(await screen.findByLabelText("Nome do estabelecimento")).toBeInTheDocument();
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("quem já tem cobrança em aberto pode trocar a forma de pagamento", async () => {
+    const user = userEvent.setup();
+    dados.sessaoDoCadastro.mockResolvedValue(SESSAO);
+    dados.situacaoDoCadastro.mockResolvedValue({
+      ok: true, situacao: "aguardando_pagamento", estabelecimento: "Bar do Zé", enderecoDesejado: "bardoze",
+      urlPagamento: "https://www.asaas.com/i/x", forma: "boleto",
+    });
+    await carregarPagina();
+
+    expect(await screen.findByText(/Forma escolhida: boleto/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Trocar a forma de pagamento" }));
+    await user.click(await screen.findByRole("radio", { name: /Cartão de crédito/ }));
+    dados.pagarPacote.mockResolvedValue({ ok: true, situacao: "aguardando_pagamento", urlPagamento: "https://www.asaas.com/i/y", forma: "cartao" });
+    await user.click(screen.getByRole("button", { name: /com cartão de crédito$/ }));
+    await waitFor(() => expect(dados.pagarPacote).toHaveBeenCalledWith(expect.objectContaining({ forma: "cartao" })));
   });
 });

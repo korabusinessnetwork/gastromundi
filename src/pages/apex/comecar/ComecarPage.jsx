@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import ApexPortaShell from "../ApexPortaShell";
 import IndicadorEtapas from "./IndicadorEtapas";
 import EtapaConta from "./EtapaConta";
+import EtapaEntrar from "./EtapaEntrar";
 import EtapaEstabelecimento from "./EtapaEstabelecimento";
 import EtapaPacote from "./EtapaPacote";
 import EtapaPagamento from "./EtapaPagamento";
@@ -78,7 +79,9 @@ export default function ComecarPage() {
     );
   }
 
-  const { titulo, subtitulo } = TITULOS[c.etapa] ?? TITULOS.conta;
+  const { titulo, subtitulo } = c.etapa === "conta" && c.modoEntrar
+    ? { titulo: "Entre na sua conta", subtitulo: "Use o e-mail e a senha que você criou. Você continua de onde parou." }
+    : TITULOS[c.etapa] ?? TITULOS.conta;
 
   return (
     <ApexPortaShell
@@ -92,13 +95,23 @@ export default function ComecarPage() {
     >
       <IndicadorEtapas etapa={c.etapa} />
 
-      {c.etapa === "conta" && (
+      {c.etapa === "conta" && c.modoEntrar && (
+        <EtapaEntrar
+          confirmado={new URLSearchParams(window.location.search).has("confirmado")}
+          enviando={c.enviando}
+          erroGeral={c.erro}
+          aoEntrar={c.aoEntrar}
+          aoCriarConta={() => c.setModoEntrar(false)}
+        />
+      )}
+      {c.etapa === "conta" && !c.modoEntrar && (
         <EtapaConta
           enviando={c.enviando}
           erroGeral={c.erro}
           confirmarEmail={c.confirmarEmail}
           aoCriarConta={c.aoCriarConta}
           aoJaConfirmei={c.aoJaConfirmei}
+          aoQuererEntrar={() => c.setModoEntrar(true)}
         />
       )}
       {c.etapa === "estabelecimento" && (
@@ -118,6 +131,7 @@ export default function ComecarPage() {
           aguardandoPagamento={c.aguardandoPagamento}
           aoPagar={c.aoPagar}
           aoConferirPagamento={c.aoConferirPagamento}
+          aoTrocarForma={c.aoTrocarForma}
           aoVoltar={c.voltar}
         />
       )}
