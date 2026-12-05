@@ -1,6 +1,7 @@
 import { LuArmchair, LuArrowLeft, LuArrowLeftRight, LuPlus, LuX, LuChartBar, LuPencil, LuScanBarcode, LuUser } from "react-icons/lu";
 import { FEATURE_BARCODE_SCANNER } from "@/constants/features";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import AvisoFaltaConfigurar from "@/features/configuracoes/desktop/AvisoFaltaConfigurar";
 
 // Cabeçalho da Frente de Caixa: título, saldo do dia, nova comanda, alertas e abas.
 export default function CabecalhoPdv({ tela }) {
@@ -45,6 +46,8 @@ export default function CabecalhoPdv({ tela }) {
                   <LuChartBar size={15} /> Saldo do Dia
                 </button>
               )}
+              {/* Dono e gerente veem o que falta configurar sem sair do caixa. */}
+              {emPainel && <AvisoFaltaConfigurar />}
             </div>
           </div>
 

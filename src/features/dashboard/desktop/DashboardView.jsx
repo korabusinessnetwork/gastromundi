@@ -14,6 +14,8 @@ import ComandasAntigas from "./ComandasAntigas";
 import PrecisaAtencao from "./PrecisaAtencao";
 import ResumoCaixa from "./ResumoCaixa";
 import CmvAcimaModal from "./CmvAcimaModal";
+import FaltaConfigurar from "@/features/configuracoes/desktop/FaltaConfigurar";
+import { usePendenciasDeConfiguracao } from "@/features/configuracoes/hooks/usePendenciasDeConfiguracao";
 import "./DashboardView.css";
 
 const DO_PERIODO = { hoje: "de hoje", ontem: "de ontem", semana: "desta semana", mes: "deste mês" };
@@ -26,6 +28,7 @@ const DO_PERIODO = { hoje: "de hoje", ontem: "de ontem", semana: "desta semana",
 export default function DashboardView() {
   const { periodo, setPeriodo, vendas, erro, atualizadoEm, meta, definirMeta, certificado, rotulosMetodo, aoVivo, podeDefinirMeta, cmv, definirCmvMaximo } = useDashboard();
   const [verCmv, setVerCmv] = useState(false);
+  const { pendencias } = usePendenciasDeConfiguracao();
   const agora = new Date();
   const doPeriodo = DO_PERIODO[periodo];
   const atual = vendas?.tipo === periodo ? vendas.atual : null;
@@ -58,6 +61,9 @@ export default function DashboardView() {
       </header>
 
       {erro && <div className="dashboard__erro" role="alert"><LuTriangleAlert size={16} aria-hidden="true" /> {erro}</div>}
+
+      {/* O que falta configurar, para dono e gerente (pedido do dono, 2026-12-05). */}
+      <FaltaConfigurar pendencias={pendencias} />
 
       <section className="dashboard__numeros" aria-label="Números principais">
         <CartaoNumero rotulo={`Faturamento ${doPeriodo}`} valor={carregando ? "..." : formatarReais(fatAtual)}

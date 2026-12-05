@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 
 let estado;
 vi.mock("@/features/dashboard/hooks/useDashboard", () => ({ useDashboard: () => estado }));
+let pendencias = [];
+vi.mock("@/features/configuracoes/hooks/usePendenciasDeConfiguracao", () => ({
+  usePendenciasDeConfiguracao: () => ({ ve: true, pendencias }),
+}));
 
 import DashboardView from "./DashboardView";
 
@@ -95,5 +100,27 @@ describe("DashboardView", () => {
     expect(estado.definirCmvMaximo).toHaveBeenCalledWith(40);
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("DashboardView, falta configurar", () => {
+  beforeEach(() => { estado = base(); });
+
+  it("sem pendência, o quadro não aparece", () => {
+    pendencias = [];
+    render(<DashboardView />);
+    expect(screen.queryByText("Falta configurar")).not.toBeInTheDocument();
+  });
+
+  it("com pendência, mostra cada item com o assunto e o que fazer", () => {
+    pendencias = [
+      { chave: "fiscal-certificado", assunto: "Nota fiscal", titulo: "Enviar o certificado digital", texto: "Enviar o certificado digital A1 com a senha.", destino: "/app/fiscal" },
+      { chave: "radar", assunto: "Radar de oportunidades", titulo: "Dizer o que é comida no cardápio", texto: "Ligue cada categoria.", destino: "/app/configuracoes?aba=categorias" },
+    ];
+    render(<MemoryRouter><DashboardView /></MemoryRouter>);
+    expect(screen.getByText("Falta configurar")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Enviar o certificado digital/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Dizer o que é comida no cardápio/ })).toBeInTheDocument();
+    pendencias = [];
   });
 });

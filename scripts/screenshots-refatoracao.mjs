@@ -1253,6 +1253,15 @@ function roteiro(largura) {
   telas.push({ nome: "app-delivery-entregadores", perfil: "dono", caminho: "/app/delivery", passo: clicarAba("Entregadores") });
   telas.push({ nome: "app-delivery-fechamento", perfil: "dono", caminho: "/app/delivery", passo: clicarAba("Fechamento") });
   telas.push({ nome: "app-relatorio-delivery", perfil: "dono", caminho: "/app/relatorio", passo: clicarAba("Delivery") });
+  // Quadro "Falta configurar" (2026-12-05): o Radar sem categoria ligada.
+  const semRadar = async (contexto) => {
+    await contexto.route(/\/rest\/v1\/categoria_grupo(\?|$)/, (route) => (route.request().method() === "GET"
+      ? route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "[]" })
+      : route.fallback()));
+  };
+  telas.push({ nome: "app-dashboard-falta-configurar", perfil: "dono", caminho: "/app/dashboard", preparar: semRadar });
+  telas.push({ nome: "app-pdv-falta-configurar", perfil: "dono", caminho: "/app/pdv", preparar: semRadar,
+    passo: (page) => page.getByRole("button", { name: /configuraç(ão|ões) pendente/ }).first().click({ timeout: 3000 }) });
   telas.push({ nome: "app-pdv-seletor-escolhas", perfil: "dono", caminho: "/app/pdv",
     passo: async (page) => {
       await page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });

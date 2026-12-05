@@ -25,9 +25,14 @@ export default function ConfiguracoesView() {
   const { currentUser } = useSessao();
   const isAdmin = currentUser?.role === "admin";
   const isGerente = isAdmin || currentUser?.role === "gerente";
-  const [aba, setAba] = useState("geral");
-
   const abasVisiveis = ABAS_CONFIG.filter(a => (!a.adminOnly || isAdmin) && (!a.gerenteOnly || isGerente));
+  // Abre na aba que o endereço pede (`?aba=categorias`): é assim que o quadro
+  // "Falta configurar" leva direto à tela que resolve. Aba desconhecida, ou
+  // que o papel não vê, abre em Geral.
+  const [aba, setAba] = useState(() => {
+    const pedida = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("aba") : null;
+    return abasVisiveis.some((x) => x.id === pedida) ? pedida : "geral";
+  });
 
   return (
     <div className="configuracoes-view" style={{ "--cfg-pad": `${sz.pad}px`, "--cfg-pad-sm": `${sz.padSm}px` }}>
