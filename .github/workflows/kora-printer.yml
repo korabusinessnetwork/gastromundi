@@ -2,10 +2,11 @@
 # instala, abre e confere que funciona. O instalador e a foto da janela ficam
 # nos artefatos desta execução.
 #
-# Publicar uma versão: enviar a tag `kora-printer-v<versão>` (a mesma de
-# printer/package.json). Com a tag, o job `publicar` cria a Release no GitHub
-# com o instalador como `KoraPrinter-Setup.exe`, só depois de o instalador ter
-# sido instalado, aberto e conferido acima. Link fixo da última versão:
+# Publicar uma versão é automático (decisão do dono, 2026-12-05): quando entra
+# na main uma versão de printer/package.json que ainda não tem Release, o job
+# `publicar` cria a Release `kora-printer-v<versão>` com o instalador como
+# `KoraPrinter-Setup.exe`, só depois de o instalador ter sido instalado, aberto
+# e conferido acima. Para publicar uma versão nova, basta subir o número. Link fixo da última versão:
 # https://github.com/korabusinessnetwork/gastromundi/releases/latest/download/KoraPrinter-Setup.exe
 # (Release de outra coisa neste repositório tem de sair com --latest=false,
 # senão o "latest" deixa de ser o Kora Printer.)
@@ -16,7 +17,6 @@ name: Kora Printer
 
 on:
   push:
-    tags: ["kora-printer-v*"]
     branches: ["**"]
     paths:
       - "printer/**"
@@ -116,8 +116,8 @@ jobs:
           retention-days: 30
 
   publicar:
-    # Só com a tag de versão, e só se o instalador passou na conferência.
-    if: startsWith(github.ref, 'refs/tags/kora-printer-v')
+    # Só na main, e só se o instalador passou na conferência.
+    if: github.ref == 'refs/heads/main'
     needs: instalador
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -131,20 +131,21 @@ jobs:
           name: kora-printer-windows
           path: baixado
 
-      - name: Criar a Release com o instalador
+      - name: Criar a Release da versão nova
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
           versao=$(node -p "require('./printer/package.json').version")
-          if [ "$TAG" != "kora-printer-v$versao" ]; then
-            echo "A tag $TAG não bate com a versão $versao de printer/package.json." >&2
-            exit 1
+          tag="kora-printer-v$versao"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "A versão $versao já está publicada. Nada a fazer."
+            exit 0
           fi
           exe=$(ls baixado/KoraPrinter-Setup-*.exe | head -1)
           [ -n "$exe" ] || { echo "Instalador não encontrado." >&2; exit 1; }
           cp "$exe" KoraPrinter-Setup.exe
-          gh release create "$TAG" KoraPrinter-Setup.exe \
+          gh release create "$tag" KoraPrinter-Setup.exe \
+            --target "$GITHUB_SHA" \
             --title "Kora Printer $versao" \
             --notes "Instalador do Kora Printer para Windows, versão $versao. Instalado, aberto e conferido numa máquina Windows antes de publicar." \
             --latest

@@ -72,16 +72,15 @@ O instalador sai das Releases do GitHub (repositório público, download direto 
 gratuito, sem a página de "não deu para verificar vírus" que o Google Drive mostra
 para arquivo grande).
 
-1. Suba o número em `printer/package.json` (`version`) e mescle na main.
-2. Envie a tag da versão: `git tag kora-printer-v<versão> origin/main` e
-   `git push origin kora-printer-v<versão>`. O Actions gera o instalador, instala,
-   abre, confere e só então cria a Release com `KoraPrinter-Setup.exe`.
-3. Em `public/kora-printer/versao.json`, coloque a versão nova e o link
+1. Suba o número em `printer/package.json` (`version`) e mescle na main. É só
+   isso: o Actions gera o instalador, instala, abre, confere e, se essa versão
+   ainda não tem Release, cria a `kora-printer-v<versão>` com `KoraPrinter-Setup.exe`.
+2. Em `public/kora-printer/versao.json`, coloque a versão nova e o link
    `https://github.com/korabusinessnetwork/gastromundi/releases/download/kora-printer-v<versão>/KoraPrinter-Setup.exe`.
    O site publica o arquivo em `https://kora.codes/kora-printer/versao.json`, e
    todo Kora Printer aberto mostra "Versão nova disponível" com o botão Baixar
    (confere ao abrir e a cada 6 horas).
-4. Os botões "Baixar o Kora Printer" do sistema usam `VITE_KORA_PRINTER_DOWNLOAD_URL`
+3. Os botões "Baixar o Kora Printer" do sistema usam `VITE_KORA_PRINTER_DOWNLOAD_URL`
    (Vercel), que aponta para o link fixo da última versão:
    `https://github.com/korabusinessnetwork/gastromundi/releases/latest/download/KoraPrinter-Setup.exe`.
    Não precisa mudar a cada versão.
