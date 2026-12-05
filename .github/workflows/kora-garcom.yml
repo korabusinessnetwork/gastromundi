@@ -3,7 +3,7 @@
 # baixar e instalar no celular.
 #
 # Roda no Ubuntu, que já vem com o SDK do Android. O projeto não traz o gradle
-# wrapper (binário), então o Gradle 8.13 (o mínimo do plugin do Android 8.13) é instalado aqui pela action.
+# wrapper (binário), então o Gradle 9.9.3 (o plugin do Android 9 pede Gradle 9) é instalado aqui pela action.
 # Repositório público: GitHub Actions é gratuito.
 name: Kora Garçom
 
@@ -36,7 +36,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.9.3"
 
       - name: Gerar o APK
         run: gradle -p android-garcom assembleDebug --no-daemon
