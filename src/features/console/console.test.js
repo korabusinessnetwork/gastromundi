@@ -2255,3 +2255,10 @@ describe("resumirSaude", () => {
     expect(saude).toEqual([]);
   });
 });
+
+describe("aba Feedbacks", () => {
+  it("o endereço antigo ?aba=bugs abre a aba Feedbacks", () => {
+    expect(normalizarAba("bugs")).toBe("feedbacks");
+    expect(normalizarAba("feedbacks")).toBe("feedbacks");
+  });
+});

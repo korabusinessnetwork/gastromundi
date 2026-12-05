@@ -1,4 +1,4 @@
-// Regras puras da aba Bugs do Console: em que pé está cada relato e em que
+// Regras puras da aba Feedbacks do Console: em que pé está cada relato e em que
 // ordem aparecem. O que espera o dono vem primeiro, porque é a única coisa da
 // tela que trava sem ele.
 
@@ -6,9 +6,10 @@ export const SITUACOES_RELATO = {
   aguardando_aprovacao: { texto: "Plano esperando sua aprovação", tom: "atencao", grupo: "esperando" },
   precisa_dono: { texto: "Precisa de você", tom: "atencao", grupo: "esperando" },
   novo: { texto: "Ainda não analisado", tom: "neutro", grupo: "andamento" },
-  aprovado: { texto: "Aprovado, corrige na próxima rodada", tom: "andamento", grupo: "andamento" },
-  corrigindo: { texto: "Sendo corrigido", tom: "andamento", grupo: "andamento" },
-  corrigido: { texto: "Corrigido e no ar", tom: "ok", grupo: "concluido" },
+  aprovado: { texto: "Aprovado, o Claude faz na próxima rodada", tom: "andamento", grupo: "andamento" },
+  ajustar: { texto: "Ajuste pedido, o Claude reescreve o plano", tom: "andamento", grupo: "andamento" },
+  corrigindo: { texto: "Sendo feito", tom: "andamento", grupo: "andamento" },
+  corrigido: { texto: "Feito e no ar", tom: "ok", grupo: "concluido" },
   nao_e_bug: { texto: "Não é defeito", tom: "neutro", grupo: "concluido" },
   recusado: { texto: "Plano recusado", tom: "neutro", grupo: "concluido" },
 };

@@ -155,8 +155,13 @@ function roteiro(largura) {
     // o estabelecimento de demonstração não tem delivery configurado.)
     { nome: "console-planos", perfil: "plataforma", caminho: "/console",
       passo: (page) => page.getByRole("button", { name: /Planos/ }).first().click({ timeout: 3000 }) },
-    { nome: "console-bugs", perfil: "plataforma", caminho: "/console",
-      passo: (page) => page.getByRole("button", { name: /Bugs/ }).first().click({ timeout: 3000 }) },
+    { nome: "console-feedbacks", perfil: "plataforma", caminho: "/console",
+      passo: (page) => page.getByRole("button", { name: /Feedbacks/ }).first().click({ timeout: 3000 }) },
+    { nome: "console-feedbacks-aprovar", perfil: "plataforma", caminho: "/console",
+      passo: async (page) => {
+        await page.getByRole("button", { name: /Feedbacks/ }).first().click({ timeout: 3000 });
+        await page.getByRole("button", { name: "Aprovar e fazer" }).first().click({ timeout: 3000 });
+      } },
   ];
   for (const aba of ["Pedido", "Comandas", "Painel", "Mais"]) {
     telas.push({ nome: `palm-${paraArquivo(aba)}`, perfil: "dono", caminho: "/palm", passo: abaDoPalm(aba) });

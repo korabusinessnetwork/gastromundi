@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "interno", texto: "Console: a aba Bugs virou Feedbacks, para defeitos e pedidos de melhoria da equipe. Aprovar abre uma janela para dizer como quer que fique, e dá para pedir ajuste no plano antes de aprovar." },
       { tipo: "interno", texto: "Cada versão nova do Kora Printer é publicada sozinha depois de passar na conferência no Windows." },
       { tipo: "corrigido", texto: "O botão Reportar algo voltou a funcionar: o relato era recusado e aparecia \"Não deu para enviar agora\". Agora chega ao dono e à correção de bugs." },
       { tipo: "novo", texto: "O Kora Printer está disponível para baixar: o botão Baixar o Kora Printer, em Configurações, Impressão, leva direto ao instalador para Windows." },

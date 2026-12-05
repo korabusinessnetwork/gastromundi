@@ -13,9 +13,10 @@ correções "apontando lá no console.kora.codes".
    3h17 (horário de Brasília)**, que segue o roteiro abaixo:
    - corrige o que o dono **já aprovou**;
    - investiga os relatos **novos** e escreve um plano para cada um.
-3. O dono lê os planos no **Console** (`console.kora.codes`, aba **Bugs**) e toca em
-   **Aprovar e corrigir** ou **Recusar**, podendo acrescentar uma observação. Nada é
-   corrigido sem essa aprovação.
+3. O dono lê os planos no **Console** (`console.kora.codes`, aba **Feedbacks**) e toca
+   em **Aprovar e fazer**, **Pedir ajuste** (escrevendo o que mudar) ou **Recusar**.
+   Nada é feito sem essa aprovação. O feedback pode ser defeito ou pedido de
+   melhoria: o fluxo é o mesmo.
 4. O estabelecimento vê, na tela de feedbacks dele, só a situação ("Em correção",
    "Corrigido"), sem plano e sem nome de quem corrige (white-label).
 
@@ -25,6 +26,7 @@ correções "apontando lá no console.kora.codes".
 | `aguardando_aprovacao` | Plano esperando sua aprovação | sessão |
 | `aprovado` | Aprovado, corrige na próxima rodada | dono, no Console |
 | `recusado` | Plano recusado | dono, no Console |
+| `ajustar` | Ajuste pedido, o Claude reescreve o plano | dono, no Console |
 | `corrigindo` | Sendo corrigido | sessão |
 | `corrigido` | Corrigido e no ar | sessão |
 | `nao_e_bug` | Não é defeito | sessão |
@@ -89,15 +91,20 @@ Depois, uma rodada só para todas as correções, seguindo o CLAUDE.md:
 Se a suíte, o lint ou o build não passarem e não der para resolver, nada vai para a
 main: deixe o PR aberto e marque `precisa_dono` explicando.
 
-### 2. Planejar os relatos novos
+### 2. Planejar os relatos novos e reescrever os que pediram ajuste
 
 ```sql
-select f.id, t.nome as estabelecimento, f.texto, f.tela, f.created_at
+select f.id, t.nome as estabelecimento, f.texto, f.tela, f.created_at, f.triagem, f.plano, f.decisao_obs
   from public.feedbacks f join public.tenants t on t.id = f.tenant_id
- where f.origem = 'equipe' and f.triagem is null and not f.resolvido
+ where f.origem = 'equipe' and not f.resolvido
+   and (f.triagem is null or f.triagem = 'ajustar')
  order by f.created_at
  limit 10;
 ```
+
+Em `ajustar`, o dono leu o plano anterior (`plano`) e escreveu o que mudar
+(`decisao_obs`): reescreva o plano seguindo a observação dele e volte para
+`aguardando_aprovacao`.
 
 Para cada um, investigue sem mudar código de produção: ache a tela citada, reproduza
 (teste ou o roteiro de fotos `scripts/screenshots-refatoracao.mjs`), encontre a causa.

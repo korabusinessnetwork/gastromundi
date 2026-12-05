@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { LuBug, LuLoaderCircle, LuTriangleAlert, LuCircleCheck, LuMonitor, LuUser, LuStore } from "react-icons/lu";
-import { listarRelatosBug, decidirPlanoRelato } from "@/features/console/dados/relatosBug";
+import { LuMessageSquare, LuLoaderCircle, LuTriangleAlert, LuCircleCheck, LuMonitor, LuUser, LuStore } from "react-icons/lu";
+import { listarRelatosBug, decidirPlanoRelato, pedirAjustePlano } from "@/features/console/dados/relatosBug";
 import { situacaoDoRelato, ordenarRelatos, contarEsperandoDono, podeDecidir } from "@/features/console/regras/relatosBug";
+import DecisaoFeedbackModal from "./DecisaoFeedbackModal";
 import "./RelatosBug.css";
 
 function quando(iso) {
@@ -11,19 +12,22 @@ function quando(iso) {
 }
 
 /**
- * Aba Bugs do Console: o que a equipe dos estabelecimentos relatou de defeito
- * e o plano de correção que o Claude escreveu para cada um. Nada é corrigido
- * sem o dono tocar em "Aprovar e corrigir" (docs/05_FLUXOS/CORRECAO_DE_BUGS.md).
+ * Aba Feedbacks do Console: o que a equipe dos estabelecimentos mandou pelo
+ * "Reportar algo" (defeito ou pedido de melhoria) e o plano que o Claude
+ * escreveu para cada um. Nada é feito sem o dono aprovar
+ * (docs/05_FLUXOS/CORRECAO_DE_BUGS.md).
  *
  * Por que é intuitivo: o que espera o dono vem primeiro, com o número no topo;
- * cada relato mostra o problema nas palavras de quem relatou, o plano em
- * português do dia a dia, e só dois botões. Recusar pede confirmação.
+ * cada feedback mostra o pedido nas palavras de quem mandou, o plano em
+ * português do dia a dia, e três botões: Aprovar e fazer, Pedir ajuste (com o
+ * que mudar escrito ali mesmo) e Recusar, que pede confirmação.
  */
 export default function RelatosBug() {
   const [relatos, setRelatos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(false);
-  const [obs, setObs] = useState({});
+  // Janela de decisão aberta: { modo: "aprovar" | "ajustar", feedback }.
+  const [janela, setJanela] = useState(null);
   const [decidindo, setDecidindo] = useState(null);
   const [aviso, setAviso] = useState(null);
 
@@ -37,17 +41,41 @@ export default function RelatosBug() {
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  async function decidir(relato, aprovar) {
-    if (!aprovar && !window.confirm("Recusar este plano? O relato fica registrado e nada é mudado no sistema.")) return;
+  async function recusar(relato) {
+    if (!window.confirm("Recusar este plano? O feedback fica registrado e nada é mudado no sistema.")) return;
     setDecidindo(relato.id);
     setAviso(null);
-    const { error } = await decidirPlanoRelato(relato.id, aprovar, obs[relato.id]);
+    const { error } = await decidirPlanoRelato(relato.id, false, "");
     setDecidindo(null);
     if (error) {
       setAviso({ tipo: "erro", texto: error.message || "Não deu para gravar a decisão. Tente de novo." });
       return;
     }
-    setAviso({ tipo: "ok", texto: aprovar ? "Aprovado. A correção sai na próxima rodada, de madrugada." : "Plano recusado." });
+    setAviso({ tipo: "ok", texto: "Plano recusado." });
+    carregar();
+  }
+
+  // Confirmação da janela: aprovar (com o jeito que o dono quer) ou pedir ajuste.
+  async function confirmarJanela(texto) {
+    const { modo, feedback } = janela;
+    setDecidindo(feedback.id);
+    setAviso(null);
+    const { error } = modo === "ajustar"
+      ? await pedirAjustePlano(feedback.id, texto)
+      : await decidirPlanoRelato(feedback.id, true, texto);
+    setDecidindo(null);
+    if (error) {
+      setAviso({ tipo: "erro", texto: error.message || "Não deu para gravar a decisão. Tente de novo." });
+      setJanela(null);
+      return;
+    }
+    setJanela(null);
+    setAviso({
+      tipo: "ok",
+      texto: modo === "ajustar"
+        ? "Ajuste pedido. O Claude reescreve o plano na próxima rodada e ele volta para você aprovar."
+        : "Aprovado. O Claude faz na próxima rodada, de madrugada, do jeito que você escreveu.",
+    });
     carregar();
   }
 
@@ -64,7 +92,7 @@ export default function RelatosBug() {
     return (
       <div className="console__estado console__estado--erro">
         <LuTriangleAlert size={26} aria-hidden />
-        <p>Não foi possível carregar os relatos de bug.</p>
+        <p>Não foi possível carregar os feedbacks.</p>
         <button type="button" className="console__novo" onClick={carregar}>Tentar de novo</button>
       </div>
     );
@@ -73,15 +101,15 @@ export default function RelatosBug() {
   const esperando = contarEsperandoDono(relatos);
 
   return (
-    <section className="rbug" aria-label="Relatos de bug">
+    <section className="rbug" aria-label="Feedbacks da equipe">
       <header className="rbug__topo">
-        <LuBug size={20} aria-hidden />
+        <LuMessageSquare size={20} aria-hidden />
         <div>
           <h2 className="rbug__titulo">
-            {esperando === 0 ? "Nada esperando você" : esperando === 1 ? "1 relato esperando você" : `${esperando} relatos esperando você`}
+            {esperando === 0 ? "Nada esperando você" : esperando === 1 ? "1 feedback esperando você" : `${esperando} feedbacks esperando você`}
           </h2>
           <p className="rbug__sub">
-            Toda madrugada o Claude lê os relatos novos e escreve um plano. Ele só corrige o que você aprovar aqui.
+            O que a equipe manda pelo Reportar algo, defeito ou pedido de melhoria. Toda madrugada o Claude escreve um plano para cada um, e só faz o que você aprovar aqui.
           </p>
         </div>
       </header>
@@ -91,7 +119,7 @@ export default function RelatosBug() {
       {relatos.length === 0 ? (
         <div className="console__estado">
           <LuCircleCheck size={26} aria-hidden />
-          <p>Nenhum relato de bug até agora.</p>
+          <p>Nenhum feedback da equipe até agora.</p>
         </div>
       ) : (
         <ul className="rbug__lista">
@@ -112,7 +140,7 @@ export default function RelatosBug() {
 
                 {r.plano && (
                   <div className="rbug__bloco">
-                    <span className="rbug__rotulo">Plano de correção</span>
+                    <span className="rbug__rotulo">Plano do Claude</span>
                     <p className="rbug__plano">{r.plano}</p>
                   </div>
                 )}
@@ -130,30 +158,31 @@ export default function RelatosBug() {
                 )}
 
                 {podeDecidir(r) && (
-                  <div className="rbug__decisao">
-                    <label className="rbug__rotulo" htmlFor={`obs-${r.id}`}>Quer acrescentar algo ao plano? (opcional)</label>
-                    <textarea
-                      id={`obs-${r.id}`}
-                      className="rbug__obs"
-                      rows={2}
-                      maxLength={600}
-                      value={obs[r.id] ?? ""}
-                      onChange={(e) => setObs((o) => ({ ...o, [r.id]: e.target.value }))}
-                    />
-                    <div className="rbug__botoes">
-                      <button type="button" className="rbug__btn" disabled={decidindo === r.id} onClick={() => decidir(r, false)}>
-                        Recusar
-                      </button>
-                      <button type="button" className="rbug__btn rbug__btn--pri" disabled={decidindo === r.id} onClick={() => decidir(r, true)}>
-                        {decidindo === r.id ? "Gravando…" : "Aprovar e corrigir"}
-                      </button>
-                    </div>
+                  <div className="rbug__botoes">
+                    <button type="button" className="rbug__btn" disabled={decidindo === r.id} onClick={() => recusar(r)}>
+                      Recusar
+                    </button>
+                    <button type="button" className="rbug__btn" disabled={decidindo === r.id} onClick={() => setJanela({ modo: "ajustar", feedback: r })}>
+                      Pedir ajuste
+                    </button>
+                    <button type="button" className="rbug__btn rbug__btn--pri" disabled={decidindo === r.id} onClick={() => setJanela({ modo: "aprovar", feedback: r })}>
+                      Aprovar e fazer
+                    </button>
                   </div>
                 )}
               </li>
             );
           })}
         </ul>
+      )}
+      {janela && (
+        <DecisaoFeedbackModal
+          modo={janela.modo}
+          feedback={janela.feedback}
+          enviando={decidindo === janela.feedback.id}
+          onConfirmar={confirmarJanela}
+          onFechar={() => setJanela(null)}
+        />
       )}
     </section>
   );

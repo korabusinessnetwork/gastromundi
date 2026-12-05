@@ -1,0 +1,9 @@
+/* Janela de decisão de feedback do Console. Base visual: NovoEstabelecimentoModal.css. */
+/* O modal vai para o body (portal) e não herda a fonte do Console. */
+.dfb-modal { max-width: 560px; font-family: var(--gm-font-texto, Inter, system-ui, sans-serif); }
+.dfb-modal button, .dfb-modal textarea { font-family: inherit; }
+.dfb-bloco { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--gm-muted) 8%, transparent); }
+.dfb-rotulo { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--gm-muted); margin-bottom: 4px; }
+.dfb-texto { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; color: var(--gm-text); }
+.dfb-opcional { font-weight: 400; color: var(--gm-muted); }
+.dfb-campo { min-height: 96px; resize: vertical; font: inherit; }

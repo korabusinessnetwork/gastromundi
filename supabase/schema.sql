@@ -394,7 +394,7 @@ CREATE TABLE public.feedbacks (
   ),
   CONSTRAINT feedbacks_triagem_valida CHECK (
     (triagem IS NULL OR (origem = 'equipe' AND triagem IN (
-      'aguardando_aprovacao', 'aprovado', 'recusado', 'corrigindo', 'corrigido', 'nao_e_bug', 'precisa_dono')))
+      'aguardando_aprovacao', 'aprovado', 'recusado', 'ajustar', 'corrigindo', 'corrigido', 'nao_e_bug', 'precisa_dono')))
     AND (triagem_nota IS NULL OR char_length(triagem_nota) <= 600)
     AND (plano IS NULL OR char_length(plano) <= 4000)
     AND (decisao_obs IS NULL OR char_length(decisao_obs) <= 600)
@@ -404,7 +404,7 @@ CREATE INDEX feedbacks_tenant_idx  ON public.feedbacks (tenant_id);
 CREATE INDEX feedbacks_data_idx    ON public.feedbacks (created_at DESC);
 CREATE INDEX feedbacks_abertos_idx ON public.feedbacks (tenant_id) WHERE NOT resolvido;
 CREATE INDEX feedbacks_bugs_idx ON public.feedbacks (created_at) WHERE origem = 'equipe' AND NOT resolvido;
--- RPCs do Console (20261225): relatos_bug_plataforma(int), decidir_plano_relato(uuid, boolean, text).
+-- RPCs do Console (20261225, 20261228): relatos_bug_plataforma(int), decidir_plano_relato(uuid, boolean, text), pedir_ajuste_plano_relato(uuid, text).
 
 -- ── comandas_arquivadas — 20261217_integridade_do_historico.sql ──
 -- O que o cliente pediu não se apaga. Toda comanda que sai de `pending`

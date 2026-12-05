@@ -147,6 +147,7 @@ export async function marcarResolvido(id, resolvido = true) {
 const EM_CORRECAO = { texto: "Em correção", tom: "andamento" };
 const TRIAGENS = {
   aguardando_aprovacao: EM_CORRECAO,
+  ajustar: EM_CORRECAO,
   aprovado: EM_CORRECAO,
   corrigindo: EM_CORRECAO,
   precisa_dono: { texto: "Em análise", tom: "andamento" },

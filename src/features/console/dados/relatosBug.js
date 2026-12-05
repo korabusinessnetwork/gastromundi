@@ -38,3 +38,23 @@ export async function decidirPlanoRelato(id, aprovar, obs = "") {
     return { error: { message: err?.message ?? "Não deu para gravar a decisão." } };
   }
 }
+
+/**
+ * O dono pede ajuste no plano: o Claude reescreve com o que ele escreveu e o
+ * feedback volta para aprovação (migration 20261228).
+ *
+ * @param {string} id
+ * @param {string} obs o que mudar no plano (obrigatório)
+ * @returns {Promise<{error: object|null}>}
+ */
+export async function pedirAjustePlano(id, obs) {
+  const texto = String(obs ?? "").trim().slice(0, 600);
+  if (!id) return { error: { message: "Feedback inválido." } };
+  if (!texto) return { error: { message: "Escreva o que mudar no plano." } };
+  try {
+    const { error } = await supabase.rpc("pedir_ajuste_plano_relato", { p_id: id, p_obs: texto });
+    return { error: error ?? null };
+  } catch (err) {
+    return { error: { message: err?.message ?? "Não deu para pedir o ajuste." } };
+  }
+}

@@ -1,5 +1,5 @@
 import {
-  LuStore, LuLogOut, LuTriangleAlert, LuCircleCheck, LuLoaderCircle, LuBuilding2, LuChartColumn, LuActivity, LuWifiOff, LuInbox, LuStethoscope, LuBug
+  LuStore, LuLogOut, LuTriangleAlert, LuCircleCheck, LuLoaderCircle, LuBuilding2, LuChartColumn, LuActivity, LuWifiOff, LuInbox, LuStethoscope, LuMessageSquare
 } from "react-icons/lu";
 import NovoEstabelecimentoModal from "@/features/console/desktop/NovoEstabelecimentoModal";
 import AlterarPlanoModal from "@/features/console/desktop/AlterarPlanoModal";
@@ -155,11 +155,11 @@ export default function ConsolePage() {
           </button>
           <button
             type="button"
-            className={`console__aba${aba === "bugs" ? " console__aba--ativa" : ""}`}
-            aria-current={aba === "bugs" ? "page" : undefined}
-            onClick={() => escolherAba("bugs")}
+            className={`console__aba${aba === "feedbacks" ? " console__aba--ativa" : ""}`}
+            aria-current={aba === "feedbacks" ? "page" : undefined}
+            onClick={() => escolherAba("feedbacks")}
           >
-            <LuBug size={16} aria-hidden /> Bugs
+            <LuMessageSquare size={16} aria-hidden /> Feedbacks
           </button>
         </nav>
 
@@ -205,9 +205,9 @@ export default function ConsolePage() {
             dias={dias}
             aoTrocarPeriodo={escolherPeriodo}
           />
-        ) : aba === "bugs" ? (
+        ) : aba === "feedbacks" ? (
           // Leitura da própria aba (RPC `relatos_bug_plataforma`, 20261225):
-          // a correção de bug só anda com a aprovação do dono, dada aqui.
+          // nada do que a equipe pede é feito sem a aprovação do dono, dada aqui.
           <RelatosBug />
         ) : aba === "saude" ? (
           // Mesma razão da aba de uso: a leitura é da própria aba (RPC
