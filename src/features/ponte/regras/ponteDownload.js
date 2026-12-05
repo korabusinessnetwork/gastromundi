@@ -14,7 +14,7 @@
 // válido o botão simplesmente não existe e a tela segue como era antes.
 //
 // Desde o Kora Printer (2026-11-30) o arquivo é o instalador dele, publicado
-// no Google Drive, e a variável é outra: VITE_KORA_PRINTER_DOWNLOAD_URL. A
+// nas Releases do GitHub (printer/README.md), e a variável é outra: VITE_KORA_PRINTER_DOWNLOAD_URL. A
 // antiga (VITE_PONTE_DOWNLOAD_URL) apontava para o KoraPonte.zip, e as telas
 // agora mandam abrir o instalador: ler a antiga faria o botão baixar o zip
 // errado. Sem a nova, o botão some e a tela pede o instalador ao suporte.

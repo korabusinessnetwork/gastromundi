@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "novo", texto: "O Kora Printer está disponível para baixar: o botão Baixar o Kora Printer, em Configurações, Impressão, leva direto ao instalador para Windows." },
       { tipo: "melhoria", texto: "O layout de cores creme de dia e marrom-café à noite passa a se chamar Café (dia e noite automático). Quem já usa continua com ele, sem mudar nada." },
       { tipo: "interno", texto: "Venda online do kora.codes ligada ao Asaas, e o e-mail de confirmação da conta nova volta para o cadastro em kora.codes." },
     ],

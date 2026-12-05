@@ -1,6 +1,14 @@
 # Kora Printer: gera o instalador do Windows numa máquina Windows de verdade,
 # instala, abre e confere que funciona. O instalador e a foto da janela ficam
-# nos artefatos desta execução para baixar e subir no Google Drive.
+# nos artefatos desta execução.
+#
+# Publicar uma versão: enviar a tag `kora-printer-v<versão>` (a mesma de
+# printer/package.json). Com a tag, o job `publicar` cria a Release no GitHub
+# com o instalador como `KoraPrinter-Setup.exe`, só depois de o instalador ter
+# sido instalado, aberto e conferido acima. Link fixo da última versão:
+# https://github.com/korabusinessnetwork/gastromundi/releases/latest/download/KoraPrinter-Setup.exe
+# (Release de outra coisa neste repositório tem de sair com --latest=false,
+# senão o "latest" deixa de ser o Kora Printer.)
 #
 # Roda no Windows porque o gerador do instalador (NSIS) precisa do Windows; no
 # Linux ele depende do Wine. Repositório público: GitHub Actions é gratuito.
@@ -8,6 +16,7 @@ name: Kora Printer
 
 on:
   push:
+    tags: ["kora-printer-v*"]
     branches: ["**"]
     paths:
       - "printer/**"
@@ -105,3 +114,37 @@ jobs:
             printer/dist/conferencia.txt
           if-no-files-found: warn
           retention-days: 30
+
+  publicar:
+    # Só com a tag de versão, e só se o instalador passou na conferência.
+    if: startsWith(github.ref, 'refs/tags/kora-printer-v')
+    needs: instalador
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kora-printer-windows
+          path: baixado
+
+      - name: Criar a Release com o instalador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          versao=$(node -p "require('./printer/package.json').version")
+          if [ "$TAG" != "kora-printer-v$versao" ]; then
+            echo "A tag $TAG não bate com a versão $versao de printer/package.json." >&2
+            exit 1
+          fi
+          exe=$(ls baixado/KoraPrinter-Setup-*.exe | head -1)
+          [ -n "$exe" ] || { echo "Instalador não encontrado." >&2; exit 1; }
+          cp "$exe" KoraPrinter-Setup.exe
+          gh release create "$TAG" KoraPrinter-Setup.exe \
+            --title "Kora Printer $versao" \
+            --notes "Instalador do Kora Printer para Windows, versão $versao. Instalado, aberto e conferido numa máquina Windows antes de publicar." \
+            --latest
