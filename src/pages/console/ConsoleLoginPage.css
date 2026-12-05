@@ -7,9 +7,12 @@
  */
 
 .console-login {
-  min-height: 100dvh;
+  /* Contêiner de rolagem próprio: o documento não rola no sistema, e com o
+     teclado do celular aberto o formulário precisa poder subir. */
+  height: 100dvh;
+  overflow-y: auto;
   display: flex;
-  align-items: center;
+  align-items: safe center;
   justify-content: center;
   padding: 24px 16px;
   box-sizing: border-box;

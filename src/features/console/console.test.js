@@ -1413,15 +1413,8 @@ describe("filtrarPorSituacao", () => {
     expect(ids(filtrarPorSituacao(BASE, "atencao", pendentes))).toEqual(["a", "c"]);
   });
 
-  it("'em_dia' devolve exatamente o complemento", () => {
-    expect(ids(filtrarPorSituacao(BASE, "em_dia", pendentes))).toEqual(["b"]);
-  });
-
-  it("os dois recortes somam a base, sem sobra nem repetição", () => {
-    const atencao = filtrarPorSituacao(BASE, "atencao", pendentes);
-    const emDia = filtrarPorSituacao(BASE, "em_dia", pendentes);
-    expect(atencao.length + emDia.length).toBe(BASE.length);
-    expect(new Set([...ids(atencao), ...ids(emDia)]).size).toBe(BASE.length);
+  it("'em_dia' saiu (pedido do dono, 2026-12-05) e não esconde ninguém", () => {
+    expect(ids(filtrarPorSituacao(BASE, "em_dia", pendentes))).toEqual(["a", "b", "c"]);
   });
 
   it("'todos' devolve a lista inteira, na ordem recebida", () => {
@@ -1434,14 +1427,12 @@ describe("filtrarPorSituacao", () => {
     expect(ids(filtrarPorSituacao(BASE))).toEqual(["a", "b", "c"]);
   });
 
-  it("conjunto vazio: 'atencao' fica vazio e 'em_dia' fica com todos", () => {
+  it("conjunto vazio: 'atencao' fica vazio", () => {
     expect(filtrarPorSituacao(BASE, "atencao", new Set())).toEqual([]);
-    expect(ids(filtrarPorSituacao(BASE, "em_dia", new Set()))).toEqual(["a", "b", "c"]);
   });
 
   it("conjunto ausente não quebra, trata como ninguém pendente", () => {
     expect(filtrarPorSituacao(BASE, "atencao", undefined)).toEqual([]);
-    expect(ids(filtrarPorSituacao(BASE, "em_dia", undefined))).toEqual(["a", "b", "c"]);
   });
 
   it("é pura: não mexe no array recebido", () => {
@@ -1454,7 +1445,7 @@ describe("filtrarPorSituacao", () => {
   it("lista vazia e argumentos ausentes devolvem vazio", () => {
     expect(filtrarPorSituacao([], "atencao", pendentes)).toEqual([]);
     expect(filtrarPorSituacao()).toEqual([]);
-    expect(filtrarPorSituacao(null, "em_dia", pendentes)).toEqual([]);
+    expect(filtrarPorSituacao(null, "atencao", pendentes)).toEqual([]);
   });
 
   it("preserva a ordem por urgência que veio da rodada 2", () => {
@@ -1464,10 +1455,13 @@ describe("filtrarPorSituacao", () => {
 });
 
 describe("normalizarFiltroSituacao", () => {
-  it("devolve os três recortes válidos como estão", () => {
+  it("devolve os dois recortes válidos como estão", () => {
     expect(normalizarFiltroSituacao("todos")).toBe("todos");
     expect(normalizarFiltroSituacao("atencao")).toBe("atencao");
-    expect(normalizarFiltroSituacao("em_dia")).toBe("em_dia");
+  });
+
+  it("link antigo com 'em_dia' cai em 'todos', o recorte saiu", () => {
+    expect(normalizarFiltroSituacao("em_dia")).toBe("todos");
   });
 
   it("valor desconhecido vira 'todos', URL editada à mão não esconde ninguém", () => {
@@ -1514,25 +1508,25 @@ describe("normalizarAba", () => {
   });
 
   it("valor desconhecido cai na primeira aba, Console nunca abre vazio", () => {
-    expect(normalizarAba("xpto")).toBe("estabelecimentos");
-    expect(normalizarAba("assinaturas")).toBe("estabelecimentos");
+    expect(normalizarAba("xpto")).toBe("dashboard");
+    expect(normalizarAba("assinaturas")).toBe("dashboard");
   });
 
   it("caixa diferente não passa: a URL é comparada como está escrita", () => {
-    expect(normalizarAba("PLANOS")).toBe("estabelecimentos");
-    expect(normalizarAba("Uso")).toBe("estabelecimentos");
+    expect(normalizarAba("PLANOS")).toBe("dashboard");
+    expect(normalizarAba("Uso")).toBe("dashboard");
   });
 
   it("ausente, vazio ou nulo cai na primeira aba", () => {
-    expect(normalizarAba(null)).toBe("estabelecimentos");
-    expect(normalizarAba(undefined)).toBe("estabelecimentos");
-    expect(normalizarAba("")).toBe("estabelecimentos");
-    expect(normalizarAba()).toBe("estabelecimentos");
+    expect(normalizarAba(null)).toBe("dashboard");
+    expect(normalizarAba(undefined)).toBe("dashboard");
+    expect(normalizarAba("")).toBe("dashboard");
+    expect(normalizarAba()).toBe("dashboard");
   });
 
   it("parâmetro repetido (array) cai na primeira aba", () => {
-    expect(normalizarAba(["planos", "uso"])).toBe("estabelecimentos");
-    expect(normalizarAba(["planos"])).toBe("estabelecimentos");
+    expect(normalizarAba(["planos", "uso"])).toBe("dashboard");
+    expect(normalizarAba(["planos"])).toBe("dashboard");
   });
 
   it("o que ela devolve é sempre uma aba conhecida", () => {

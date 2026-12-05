@@ -140,7 +140,7 @@ describe("ConsolePage, leituras secundárias que falham", () => {
 
   it("mostra o dashboard normalmente quando as três leituras dão certo", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await abrirAbaPlanos(user);
 
     expect(screen.getByText("R$ 399,80")).toBeInTheDocument(); // 149,90 + 249,90
@@ -151,7 +151,7 @@ describe("ConsolePage, leituras secundárias que falham", () => {
   it("não mostra receita R$ 0,00 quando a leitura da cobrança falha, diz que não sabe", async () => {
     mockListarAssinaturas.mockResolvedValue(falhou());
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await abrirAbaPlanos(user);
 
     expect(screen.getByText(/não foi possível carregar a cobrança/i)).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe("ConsolePage, leituras secundárias que falham", () => {
   it("o 'Tentar de novo' da cobrança relê e mostra o dashboard", async () => {
     mockListarAssinaturas.mockResolvedValueOnce(falhou()).mockResolvedValue(ok(ASSINATURAS));
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await abrirAbaPlanos(user);
 
     await user.click(screen.getByRole("button", { name: /Tentar de novo/i }));
@@ -175,7 +175,7 @@ describe("ConsolePage, leituras secundárias que falham", () => {
 
   it("a aba de estabelecimentos continua funcionando com a cobrança fora do ar", async () => {
     mockListarAssinaturas.mockResolvedValue(falhou());
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Novo estabelecimento/i })).toBeEnabled();
@@ -183,7 +183,7 @@ describe("ConsolePage, leituras secundárias que falham", () => {
 
   it("com a leitura dos planos falhando, avisa e não deixa abrir o cadastro", async () => {
     mockListarPlanos.mockResolvedValue(falhou());
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     expect(await screen.findByText(/não foi possível carregar a lista de planos/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Novo estabelecimento/i })).toBeDisabled();
@@ -192,7 +192,7 @@ describe("ConsolePage, leituras secundárias que falham", () => {
 
   it("catálogo de planos vazio SEM erro dá o aviso do catálogo, não o de falha de leitura", async () => {
     mockListarPlanos.mockResolvedValue(ok([]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     expect(await screen.findByText(/nenhum plano disponível no catálogo/i)).toBeInTheDocument();
     expect(screen.queryByText(/não foi possível carregar a lista de planos/i)).not.toBeInTheDocument();
@@ -202,7 +202,7 @@ describe("ConsolePage, leituras secundárias que falham", () => {
   });
 
   it("com os planos carregados, o cadastro está liberado e sem aviso", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Novo estabelecimento/i })).toBeEnabled();
@@ -213,7 +213,7 @@ describe("ConsolePage, leituras secundárias que falham", () => {
   it("o 'Tentar de novo' dos planos relê e libera o cadastro", async () => {
     mockListarPlanos.mockResolvedValueOnce(falhou()).mockResolvedValue(ok(PLANOS));
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     await user.click(await screen.findByRole("button", { name: /Tentar de novo/i }));
     await waitFor(() =>
@@ -224,7 +224,7 @@ describe("ConsolePage, leituras secundárias que falham", () => {
 
   it("falha na leitura dos estabelecimentos continua sendo erro de tela cheia", async () => {
     mockListarEstabelecimentos.mockResolvedValue(falhou());
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     expect(await screen.findByText(/não foi possível carregar os estabelecimentos/i)).toBeInTheDocument();
     expect(screen.queryByText("Bar do Zé")).not.toBeInTheDocument();
@@ -246,7 +246,7 @@ describe("ConsolePage, o alerta de validade chega à tela", () => {
     mockListarEstabelecimentos.mockResolvedValue(ok(TENANTS));
     mockListarAssinaturas.mockResolvedValue(ok([ASSINATURAS[0]])); // t2 sem assinatura
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await abrirAbaPlanos(user);
 
     const alerta = screen.getByRole("status", { name: /precisam de atenção|assinaturas que precisam/i });
@@ -259,7 +259,7 @@ describe("ConsolePage, o alerta de validade chega à tela", () => {
     mockListarEstabelecimentos.mockResolvedValue(ok(TENANTS));
     mockListarAssinaturas.mockResolvedValue(ok(ASSINATURAS));
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await abrirAbaPlanos(user);
 
     expect(screen.queryByText(/precisa de atenção|precisam de atenção/i)).not.toBeInTheDocument();
@@ -290,7 +290,7 @@ describe("ConsolePage, add-ons no card do estabelecimento", () => {
       { tenant_id: "t1", addon_codigo: "nfe", ativo: true, ativado_em: null },
       { tenant_id: "t1", addon_codigo: "tef", ativo: true, ativado_em: null },
     ];
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
     await waitFor(() =>
@@ -302,7 +302,7 @@ describe("ConsolePage, add-ons no card do estabelecimento", () => {
 
   it("add-on contratado e depois desligado não conta como ligado", async () => {
     banco.addons = [{ tenant_id: "t1", addon_codigo: "nfe", ativo: false, ativado_em: null }];
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
     await waitFor(() =>
@@ -315,7 +315,7 @@ describe("ConsolePage, add-ons no card do estabelecimento", () => {
   // está com módulo pago ligado. A tela precisa dizer que não sabe.
   it("com a leitura dos add-ons falhando, o card diz que não sabe, não 'Sem add-ons'", async () => {
     banco.erroAddons = { message: "network" };
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
     await waitFor(() =>
@@ -327,7 +327,7 @@ describe("ConsolePage, add-ons no card do estabelecimento", () => {
 
   it("clicar no botão abre os add-ons daquele estabelecimento, não a troca de plano", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.click(within(cardDe("Bar do Zé")).getByRole("button", { name: "Sem add-ons" }));
@@ -368,7 +368,7 @@ describe("ConsolePage, situação da cobrança no card", () => {
   });
 
   it("assinatura em dia mostra 'Ativo' e a data de vencimento no próprio card", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     const card = cardDe("Bar do Zé");
@@ -382,7 +382,7 @@ describe("ConsolePage, situação da cobrança no card", () => {
       { tenant_id: "t1", valor_mensal: 149.9, data_vencimento: emDias(3), carencia_dias: 3, status: "ativo" },
       ...ASSINATURAS.filter((a) => a.tenant_id !== "t1"),
     ]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await waitFor(() =>
@@ -394,7 +394,7 @@ describe("ConsolePage, situação da cobrança no card", () => {
 
   it("estabelecimento sem linha de assinatura diz 'Sem assinatura', não fica em branco", async () => {
     mockListarAssinaturas.mockResolvedValue(ok(ASSINATURAS.filter((a) => a.tenant_id !== "t2")));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
     await waitFor(() =>
@@ -407,7 +407,7 @@ describe("ConsolePage, situação da cobrança no card", () => {
     // distinção o dono leria "Sem assinatura" em toda a base e poderia sair
     // cobrando quem está em dia.
     mockListarAssinaturas.mockResolvedValue(falhou());
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await waitFor(() =>
@@ -447,7 +447,7 @@ describe("ConsolePage, ordem da lista por urgência", () => {
       ASSINATURAS[0],
       { tenant_id: "t2", valor_mensal: 249.9, data_vencimento: emDias(-30), carencia_dias: 3, status: "ativo" },
     ]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(nomesNaOrdem()).toEqual(["Café Central", "Bar do Zé"]);
@@ -458,7 +458,7 @@ describe("ConsolePage, ordem da lista por urgência", () => {
       ASSINATURAS[0],
       { tenant_id: "t2", valor_mensal: 249.9, data_vencimento: emDias(-30), carencia_dias: 3, status: "ativo" },
     ]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(
@@ -471,7 +471,7 @@ describe("ConsolePage, ordem da lista por urgência", () => {
       { tenant_id: "t1", valor_mensal: 149.9, data_vencimento: emDias(2), carencia_dias: 3, status: "ativo" },
       { tenant_id: "t2", valor_mensal: 249.9, data_vencimento: emDias(-30), carencia_dias: 3, status: "ativo" },
     ]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(
@@ -482,7 +482,7 @@ describe("ConsolePage, ordem da lista por urgência", () => {
   });
 
   it("base toda em dia: mantém a ordem do banco e não mostra legenda", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(nomesNaOrdem()).toEqual(["Bar do Zé", "Café Central"]);
@@ -491,7 +491,7 @@ describe("ConsolePage, ordem da lista por urgência", () => {
 
   it("com a leitura das assinaturas quebrada, não reordena nem afirma nada", async () => {
     mockListarAssinaturas.mockResolvedValue(falhou("RLS negou"));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(nomesNaOrdem()).toEqual(["Bar do Zé", "Café Central"]);
@@ -523,7 +523,7 @@ describe("ConsolePage, busca por nome", () => {
 
   it("filtra a lista enquanto digita, sem ligar para acento nem caixa", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.type(campo(), "cafe");
@@ -532,7 +532,7 @@ describe("ConsolePage, busca por nome", () => {
 
   it("casa com um trecho do meio do nome", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.type(campo(), "central");
@@ -541,7 +541,7 @@ describe("ConsolePage, busca por nome", () => {
 
   it("limpar o campo traz a lista inteira de volta", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.type(campo(), "cafe");
@@ -552,7 +552,7 @@ describe("ConsolePage, busca por nome", () => {
 
   it("sem resultado, mostra o vazio de busca com o termo e o botão de limpar", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.type(campo(), "pizzaria");
@@ -572,7 +572,7 @@ describe("ConsolePage, busca por nome", () => {
       { tenant_id: "t2", valor_mensal: 249.9, data_vencimento: emDias(-30), carencia_dias: 3, status: "ativo" },
     ]));
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
     expect(
       screen.getByText("2 estabelecimentos precisam de atenção e aparecem primeiro.")
@@ -590,7 +590,7 @@ describe("ConsolePage, busca por nome", () => {
 
   it("base vazia mostra o vazio de cadastro, não o campo de busca", async () => {
     mockListarEstabelecimentos.mockResolvedValue(ok([]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Nenhum estabelecimento ainda")).toBeInTheDocument();
 
     expect(screen.queryByLabelText("Buscar estabelecimento pelo nome ou endereço")).not.toBeInTheDocument();
@@ -600,7 +600,7 @@ describe("ConsolePage, busca por nome", () => {
   it("busca funciona mesmo com a leitura das assinaturas quebrada", async () => {
     mockListarAssinaturas.mockResolvedValue(falhou());
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.type(campo(), "bar");
@@ -637,7 +637,7 @@ describe("ConsolePage, registrar pagamento pelo card", () => {
 
   it("mostra o botão só em quem precisa de ação", async () => {
     mockListarAssinaturas.mockResolvedValue(ok(COM_ATRASO));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(botaoCobrar("Café Central")).toBeInTheDocument(); // bloqueado
@@ -646,7 +646,7 @@ describe("ConsolePage, registrar pagamento pelo card", () => {
 
   it("não mostra o botão em quem está sem assinatura (a RPC recusaria)", async () => {
     mockListarAssinaturas.mockResolvedValue(ok([ASSINATURAS[0]])); // t2 sem linha
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
     expect(botaoCobrar("Café Central")).not.toBeInTheDocument();
@@ -657,7 +657,7 @@ describe("ConsolePage, registrar pagamento pelo card", () => {
       ASSINATURAS[0],
       { tenant_id: "t2", valor_mensal: 249.9, data_vencimento: emDias(-30), carencia_dias: 3, status: "cancelado" },
     ]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
     expect(botaoCobrar("Café Central")).not.toBeInTheDocument();
@@ -665,7 +665,7 @@ describe("ConsolePage, registrar pagamento pelo card", () => {
 
   it("com a leitura das assinaturas quebrada, nenhum card oferece cobrar", async () => {
     mockListarAssinaturas.mockResolvedValue(falhou());
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(botaoCobrar("Bar do Zé")).not.toBeInTheDocument();
@@ -675,7 +675,7 @@ describe("ConsolePage, registrar pagamento pelo card", () => {
   it("abre o modal de renovação já preenchido com o estabelecimento", async () => {
     mockListarAssinaturas.mockResolvedValue(ok(COM_ATRASO));
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.click(botaoCobrar("Café Central"));
@@ -688,7 +688,7 @@ describe("ConsolePage, registrar pagamento pelo card", () => {
     mockListarAssinaturas.mockResolvedValue(ok(COM_ATRASO));
     mockConfirmarRenovacao.mockResolvedValue(ok({ data_vencimento: "2026-09-15", status: "ativo" }));
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
     const leiturasAntes = mockListarEstabelecimentos.mock.calls.length;
 
@@ -710,7 +710,7 @@ describe("ConsolePage, registrar pagamento pelo card", () => {
   it("cancelar não grava, não anuncia sucesso e não recarrega", async () => {
     mockListarAssinaturas.mockResolvedValue(ok(COM_ATRASO));
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
     const leiturasAntes = mockListarEstabelecimentos.mock.calls.length;
 
@@ -727,7 +727,7 @@ describe("ConsolePage, registrar pagamento pelo card", () => {
     mockListarAssinaturas.mockResolvedValue(ok(COM_ATRASO));
     mockConfirmarRenovacao.mockResolvedValue(ok({ data_vencimento: "2026-09-15", status: "ativo" }));
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     const campo = screen.getByLabelText("Buscar estabelecimento pelo nome ou endereço");
@@ -780,7 +780,7 @@ describe("ConsolePage, ver pagamentos pelo card", () => {
   });
 
   it("oferece o histórico em quem tem assinatura, mesmo estando em dia", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(botaoPagamentos("Bar do Zé")).toBeInTheDocument();
@@ -789,7 +789,7 @@ describe("ConsolePage, ver pagamentos pelo card", () => {
 
   it("não oferece o histórico em quem está sem assinatura", async () => {
     mockListarAssinaturas.mockResolvedValue(ok([ASSINATURAS[0]])); // t2 sem linha
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
     expect(botaoPagamentos("Café Central")).not.toBeInTheDocument();
@@ -801,7 +801,7 @@ describe("ConsolePage, ver pagamentos pelo card", () => {
       ASSINATURAS[0],
       { tenant_id: "t2", valor_mensal: 249.9, data_vencimento: "2026-05-10", carencia_dias: 3, status: "cancelado" },
     ]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
     expect(botaoPagamentos("Café Central")).toBeInTheDocument();
@@ -809,7 +809,7 @@ describe("ConsolePage, ver pagamentos pelo card", () => {
 
   it("com a leitura das assinaturas quebrada, nenhum card oferece o histórico", async () => {
     mockListarAssinaturas.mockResolvedValue(falhou());
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(botaoPagamentos("Bar do Zé")).not.toBeInTheDocument();
@@ -818,7 +818,7 @@ describe("ConsolePage, ver pagamentos pelo card", () => {
 
   it("abre o histórico do estabelecimento clicado", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
     await user.click(botaoPagamentos("Café Central"));
@@ -832,7 +832,7 @@ describe("ConsolePage, ver pagamentos pelo card", () => {
 
   it("fechar o histórico não deixa faixa de sucesso nem recarrega a lista", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
     await user.click(botaoPagamentos("Café Central"));
@@ -853,7 +853,7 @@ describe("ConsolePage, ver pagamentos pelo card", () => {
 
   it("cancelar um pagamento recarrega a lista e mantém o histórico aberto", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
     await user.click(botaoPagamentos("Café Central"));
@@ -876,7 +876,7 @@ describe("ConsolePage, ver pagamentos pelo card", () => {
 
   it("abrir o histórico durante uma busca preserva o termo buscado", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
     const campo = screen.getByLabelText("Buscar estabelecimento pelo nome ou endereço");
@@ -922,25 +922,23 @@ describe("ConsolePage, filtro por situação", () => {
     setAppMock({ currentUser: { name: "Plataforma" }, logout: vi.fn() });
   });
 
-  it("mostra os três atalhos com contagens que somam a base", async () => {
-    renderWithProviders(<ConsolePage />);
+  it("mostra só os atalhos 'Todos' e 'Precisam de atenção', com as contagens", async () => {
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(atalho("Todos")).toHaveTextContent("2");
     expect(atalho("Precisam de atenção")).toHaveTextContent("1");
-    expect(atalho("Em dia")).toHaveTextContent("1");
+    // O "Em dia" saiu a pedido do dono (2026-12-05).
+    expect(screen.queryByRole("button", { name: /^Em dia/ })).not.toBeInTheDocument();
   });
 
   it("recorta a lista pelo atalho escolhido e volta com 'Todos'", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.click(atalho("Precisam de atenção"));
     expect(nomesNaOrdem()).toEqual(["Bar do Zé"]);
-
-    await user.click(atalho("Em dia"));
-    expect(nomesNaOrdem()).toEqual(["Café Central"]);
 
     await user.click(atalho("Todos"));
     expect(nomesNaOrdem()).toEqual(["Bar do Zé", "Café Central"]);
@@ -948,39 +946,41 @@ describe("ConsolePage, filtro por situação", () => {
 
   it("marca o atalho ativo com aria-pressed, sem depender de cor", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(atalho("Todos")).toHaveAttribute("aria-pressed", "true");
-    expect(atalho("Em dia")).toHaveAttribute("aria-pressed", "false");
+    expect(atalho("Precisam de atenção")).toHaveAttribute("aria-pressed", "false");
 
-    await user.click(atalho("Em dia"));
-    expect(atalho("Em dia")).toHaveAttribute("aria-pressed", "true");
+    await user.click(atalho("Precisam de atenção"));
+    expect(atalho("Precisam de atenção")).toHaveAttribute("aria-pressed", "true");
     expect(atalho("Todos")).toHaveAttribute("aria-pressed", "false");
   });
 
   it("filtro e busca se combinam, e trocar de filtro não apaga o termo digitado", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
-    await user.type(campo(), "bar");
-    await user.click(atalho("Precisam de atenção"));
-    expect(nomesNaOrdem()).toEqual(["Bar do Zé"]);
-    expect(campo()).toHaveValue("bar");
+    await user.type(campo(), "café");
+    expect(nomesNaOrdem()).toEqual(["Café Central"]);
 
-    // "Bar do Zé" não está em dia: o cruzamento fica vazio, e o termo continua lá.
-    await user.click(atalho("Em dia"));
+    // "Café Central" está em dia: o cruzamento fica vazio, e o termo continua lá.
+    await user.click(atalho("Precisam de atenção"));
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
-    expect(campo()).toHaveValue("bar");
-    expect(screen.getByText(/Nenhum estabelecimento com “bar” em “Em dia”/)).toBeInTheDocument();
+    expect(campo()).toHaveValue("café");
+    expect(screen.getByText(/Nenhum estabelecimento com “café” em “Precisam de atenção”/)).toBeInTheDocument();
+
+    await user.click(atalho("Todos"));
+    expect(nomesNaOrdem()).toEqual(["Café Central"]);
+    expect(campo()).toHaveValue("café");
   });
 
   it("recorte vazio diz o que está filtrando e oferece voltar para 'Todos'", async () => {
     // ninguém precisa de atenção
     mockListarAssinaturas.mockResolvedValue(ok(ASSINATURAS));
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(atalho("Precisam de atenção")).toHaveTextContent("0");
@@ -998,13 +998,13 @@ describe("ConsolePage, filtro por situação", () => {
 
   it("a legenda de urgência continua contando só o que está na tela", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
     expect(
       screen.getByText("1 estabelecimento precisa de atenção e aparece primeiro.")
     ).toBeInTheDocument();
 
-    await user.click(atalho("Em dia"));
+    await user.type(campo(), "café");
     expect(
       screen.queryByText(/estabelecimentos? precisam? de atenção e aparece/)
     ).not.toBeInTheDocument();
@@ -1012,7 +1012,7 @@ describe("ConsolePage, filtro por situação", () => {
 
   it("com a leitura das assinaturas quebrada, os atalhos não aparecem", async () => {
     mockListarAssinaturas.mockResolvedValue(falhou());
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(atalhos()).not.toBeInTheDocument();
@@ -1021,7 +1021,7 @@ describe("ConsolePage, filtro por situação", () => {
 
   it("base vazia não mostra atalhos, o vazio de cadastro já resolve", async () => {
     mockListarEstabelecimentos.mockResolvedValue(ok([]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Nenhum estabelecimento ainda")).toBeInTheDocument();
 
     expect(atalhos()).not.toBeInTheDocument();
@@ -1045,7 +1045,7 @@ describe("ConsolePage, o recorte escolhido fica na URL", () => {
     );
   };
   const url = () => screen.getByTestId("url").textContent;
-  const renderComEspiao = (route = "/console", anteriores = []) =>
+  const renderComEspiao = (route = "/console?aba=estabelecimentos", anteriores = []) =>
     render(
       <MemoryRouter initialEntries={[...anteriores, route]} initialIndex={anteriores.length}>
         <ConsolePage />
@@ -1094,12 +1094,12 @@ describe("ConsolePage, o recorte escolhido fica na URL", () => {
     expect(atalho("Todos")).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("abrir com ?situacao=em_dia mostra o complemento", async () => {
+  it("link antigo com ?situacao=em_dia abre a lista inteira, o recorte saiu", async () => {
     renderWithProviders(<ConsolePage />, { route: "/console?situacao=em_dia" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
-    expect(nomesNaOrdem()).toEqual(["Café Central"]);
-    expect(atalho("Em dia")).toHaveAttribute("aria-pressed", "true");
+    expect(nomesNaOrdem()).toEqual(["Bar do Zé", "Café Central"]);
+    expect(atalho("Todos")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("valor inventado na URL cai em 'Todos' e não esconde ninguém", async () => {
@@ -1116,30 +1116,29 @@ describe("ConsolePage, o recorte escolhido fica na URL", () => {
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.click(atalho("Precisam de atenção"));
-    expect(url()).toBe("/console?situacao=atencao");
+    expect(url()).toBe("/console?aba=estabelecimentos&situacao=atencao");
 
-    // endereço limpo é o que se copia sem pensar
+    // "Todos" apaga o recorte e a lista continua aberta
     await user.click(atalho("Todos"));
-    expect(url()).toBe("/console");
+    expect(url()).toBe("/console?aba=estabelecimentos");
   });
 
   it("outros parâmetros da URL sobrevivem à escrita do recorte", async () => {
     const user = userEvent.setup();
-    renderComEspiao("/console?origem=email");
+    renderComEspiao("/console?aba=estabelecimentos&origem=email");
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
-    await user.click(atalho("Em dia"));
+    await user.click(atalho("Precisam de atenção"));
     expect(url()).toContain("origem=email");
-    expect(url()).toContain("situacao=em_dia");
+    expect(url()).toContain("situacao=atencao");
   });
 
   it("trocar de recorte não empilha histórico: 'voltar' sai do Console", async () => {
     const user = userEvent.setup();
-    renderComEspiao("/console", ["/inicio"]);
+    renderComEspiao("/console?aba=estabelecimentos", ["/inicio"]);
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.click(atalho("Precisam de atenção"));
-    await user.click(atalho("Em dia"));
     await user.click(atalho("Todos"));
     await user.click(atalho("Precisam de atenção"));
 
@@ -1153,11 +1152,11 @@ describe("ConsolePage, o recorte escolhido fica na URL", () => {
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.type(campo(), "bar");
-    expect(url()).toBe("/console");
+    expect(url()).toBe("/console?aba=estabelecimentos");
 
     await user.click(atalho("Precisam de atenção"));
     expect(campo()).toHaveValue("bar");
-    expect(url()).toBe("/console?situacao=atencao");
+    expect(url()).toBe("/console?aba=estabelecimentos&situacao=atencao");
   });
 
   it("com a leitura das assinaturas quebrada, o parâmetro da URL é ignorado", async () => {
@@ -1193,14 +1192,18 @@ describe("ConsolePage, a aba aberta fica na URL", () => {
     );
   };
   const url = () => screen.getByTestId("url").textContent;
-  const renderComEspiao = (route = "/console", anteriores = []) =>
+  const renderComEspiao = (route = "/console?aba=estabelecimentos", anteriores = []) =>
     render(
       <MemoryRouter initialEntries={[...anteriores, route]} initialIndex={anteriores.length}>
         <ConsolePage />
         <EspiaoURL />
       </MemoryRouter>
     );
-  const abaBotao = (nome) => screen.getByRole("button", { name: new RegExp(nome, "i") });
+  // Dentro da barra de abas: o Dashboard tem botões de pendência com
+  // "estabelecimentos" no nome, que casariam com a busca solta.
+  const abaBotao = (nome) =>
+    within(screen.getByRole("navigation", { name: "Seções do console" }))
+      .getByRole("button", { name: new RegExp(nome, "i") });
 
   beforeEach(() => {
     mockListarEstabelecimentos.mockReset();
@@ -1252,14 +1255,21 @@ describe("ConsolePage, a aba aberta fica na URL", () => {
     expect(abaBotao("Saúde da operação")).not.toHaveAttribute("aria-current");
   });
 
-  it("aba inventada na URL cai em Estabelecimentos, o Console nunca abre vazio", async () => {
+  it("aba inventada na URL cai no Dashboard, o Console nunca abre vazio", async () => {
     renderComEspiao("/console?aba=PLANOS");
 
-    expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
-    expect(abaBotao("Estabelecimentos")).toHaveClass("console__aba--ativa");
+    expect(await screen.findByText("O que precisa de você")).toBeInTheDocument();
+    expect(abaBotao("Dashboard")).toHaveClass("console__aba--ativa");
   });
 
-  it("clicar numa aba escreve o parâmetro; voltar para Estabelecimentos o remove", async () => {
+  it("sem aba no endereço o Console abre no Dashboard", async () => {
+    renderComEspiao("/console");
+
+    expect(await screen.findByText("Receita da Kora")).toBeInTheDocument();
+    expect(abaBotao("Dashboard")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("clicar numa aba escreve o parâmetro; voltar para o Dashboard o remove", async () => {
     const user = userEvent.setup();
     renderComEspiao();
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
@@ -1267,13 +1277,16 @@ describe("ConsolePage, a aba aberta fica na URL", () => {
     await user.click(abaBotao("Planos e assinaturas"));
     expect(url()).toBe("/console?aba=planos");
 
-    await user.click(abaBotao("Estabelecimentos"));
+    await user.click(abaBotao("Dashboard"));
     expect(url()).toBe("/console");
+
+    await user.click(abaBotao("Estabelecimentos"));
+    expect(url()).toBe("/console?aba=estabelecimentos");
   });
 
   it("trocar de aba não empilha histórico: 'voltar' sai do Console", async () => {
     const user = userEvent.setup();
-    renderComEspiao("/console", ["/inicio"]);
+    renderComEspiao("/console?aba=estabelecimentos", ["/inicio"]);
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.click(abaBotao("Planos e assinaturas"));
@@ -1286,15 +1299,15 @@ describe("ConsolePage, a aba aberta fica na URL", () => {
 
   it("aba e recorte de situação convivem: um não apaga o outro", async () => {
     const user = userEvent.setup();
-    renderComEspiao("/console?situacao=em_dia");
-    expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
+    renderComEspiao("/console?aba=estabelecimentos&situacao=atencao");
+    expect(await screen.findByRole("button", { name: /Precisam de atenção/ })).toBeInTheDocument();
 
     await user.click(abaBotao("Planos e assinaturas"));
-    expect(url()).toContain("situacao=em_dia");
+    expect(url()).toContain("situacao=atencao");
     expect(url()).toContain("aba=planos");
 
     await user.click(abaBotao("Estabelecimentos"));
-    expect(url()).toBe("/console?situacao=em_dia");
+    expect(url()).toBe("/console?aba=estabelecimentos&situacao=atencao");
   });
 });
 
@@ -1312,7 +1325,7 @@ describe("ConsolePage, o período do uso fica na URL", () => {
     );
   };
   const url = () => screen.getByTestId("url").textContent;
-  const renderComEspiao = (route = "/console", anteriores = []) =>
+  const renderComEspiao = (route = "/console?aba=estabelecimentos", anteriores = []) =>
     render(
       <MemoryRouter initialEntries={[...anteriores, route]} initialIndex={anteriores.length}>
         <ConsolePage />
@@ -1377,22 +1390,22 @@ describe("ConsolePage, o período do uso fica na URL", () => {
 
   it("período, aba e recorte convivem: nenhuma escrita apaga a outra", async () => {
     const user = userEvent.setup();
-    renderComEspiao("/console?aba=uso&situacao=em_dia");
+    renderComEspiao("/console?aba=uso&situacao=atencao");
     await esperarUso();
 
     await user.click(periodoBotao("90 dias"));
     expect(url()).toContain("aba=uso");
-    expect(url()).toContain("situacao=em_dia");
+    expect(url()).toContain("situacao=atencao");
     expect(url()).toContain("dias=90");
 
     // Sair da aba de uso mantém o período guardado para quando ela voltar.
     await user.click(screen.getByRole("button", { name: /Estabelecimentos/i }));
-    expect(url()).toBe("/console?situacao=em_dia&dias=90");
+    expect(url()).toBe("/console?aba=estabelecimentos&situacao=atencao&dias=90");
   });
 
   it("o período fica na URL mesmo com outra aba aberta, e volta a valer no uso", async () => {
     const user = userEvent.setup();
-    renderComEspiao("/console?dias=90");
+    renderComEspiao("/console?aba=estabelecimentos&dias=90");
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Uso e faturamento/i }));
@@ -1417,7 +1430,7 @@ describe("ConsolePage, o recorte por plano", () => {
     );
   };
   const url = () => screen.getByTestId("url").textContent;
-  const renderComEspiao = (route = "/console", anteriores = []) =>
+  const renderComEspiao = (route = "/console?aba=estabelecimentos", anteriores = []) =>
     render(
       <MemoryRouter initialEntries={[...anteriores, route]} initialIndex={anteriores.length}>
         <ConsolePage />
@@ -1515,10 +1528,10 @@ describe("ConsolePage, o recorte por plano", () => {
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.click(atalhoPlano("Avançado"));
-    expect(url()).toBe("/console?plano=avancado");
+    expect(url()).toBe("/console?aba=estabelecimentos&plano=avancado");
 
     await user.click(atalhoPlano("Todos os planos"));
-    expect(url()).toBe("/console");
+    expect(url()).toBe("/console?aba=estabelecimentos");
   });
 
   it("plano inventado na URL não esconde ninguém", async () => {
@@ -1531,7 +1544,7 @@ describe("ConsolePage, o recorte por plano", () => {
 
   it("trocar de plano não empilha histórico: 'voltar' sai do Console", async () => {
     const user = userEvent.setup();
-    renderComEspiao("/console", ["/inicio"]);
+    renderComEspiao("/console?aba=estabelecimentos", ["/inicio"]);
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await user.click(atalhoPlano("Básico"));
@@ -1544,15 +1557,16 @@ describe("ConsolePage, o recorte por plano", () => {
 
   it("plano, situação, aba e período convivem no mesmo endereço", async () => {
     const user = userEvent.setup();
-    renderComEspiao("/console?situacao=em_dia&dias=90");
-    expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
+    renderComEspiao("/console?situacao=atencao&dias=90");
+    expect(await screen.findByRole("button", { name: /Todos os planos/ })).toBeInTheDocument();
 
+    // Endereço com recorte e sem aba abre a lista; mexer no recorte escreve a aba.
     await user.click(atalhoPlano("Básico"));
-    expect(url()).toBe("/console?situacao=em_dia&dias=90&plano=basico");
+    expect(url()).toBe("/console?situacao=atencao&dias=90&plano=basico&aba=estabelecimentos");
 
     // Trocar de aba não apaga nenhum dos recortes da lista.
     await user.click(screen.getByRole("button", { name: /Planos e assinaturas/i }));
-    expect(url()).toBe("/console?situacao=em_dia&dias=90&plano=basico&aba=planos");
+    expect(url()).toBe("/console?situacao=atencao&dias=90&plano=basico&aba=planos");
   });
 
   it("os três cortes se combinam: situação, depois plano, depois busca", async () => {
@@ -1568,16 +1582,16 @@ describe("ConsolePage, o recorte por plano", () => {
     renderComEspiao();
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
-    await user.click(atalhoSituacao("Em dia"));
-    expect(nomes()).toEqual(["Café Central", "Padaria São João"]);
-
-    await user.click(atalhoPlano("Avançado"));
-    expect(nomes()).toEqual(["Café Central"]);
+    await user.click(atalhoSituacao("Precisam de atenção"));
+    expect(nomes()).toEqual(["Bar do Zé"]);
 
     await user.type(screen.getByLabelText("Buscar estabelecimento pelo nome ou endereço"), "zé");
+    expect(nomes()).toEqual(["Bar do Zé"]);
+
+    await user.click(atalhoPlano("Avançado"));
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
     expect(
-      screen.getByText(/Nenhum estabelecimento com “zé” em “Em dia e Avançado”/)
+      screen.getByText(/Nenhum estabelecimento com “zé” em “Precisam de atenção e Avançado”/)
     ).toBeInTheDocument();
   });
 
@@ -1592,19 +1606,19 @@ describe("ConsolePage, o recorte por plano", () => {
 
     await user.click(screen.getByRole("button", { name: "Ver todos" }));
     expect(nomes()).toEqual(["Bar do Zé", "Café Central", "Padaria São João"]);
-    expect(url()).toBe("/console");
+    expect(url()).toBe("/console?aba=estabelecimentos");
   });
 
   it("o 'Ver todos' do vazio limpa situação e plano de uma vez", async () => {
     const user = userEvent.setup();
-    renderComEspiao("/console?situacao=em_dia&plano=premium");
+    renderComEspiao("/console?situacao=atencao&plano=premium");
     await waitFor(() =>
       expect(screen.getByText(/A lista está filtrada por/)).toBeInTheDocument()
     );
 
-    expect(screen.getByText("Nenhum estabelecimento em “Em dia e Premium”")).toBeInTheDocument();
+    expect(screen.getByText("Nenhum estabelecimento em “Precisam de atenção e Premium”")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Ver todos" }));
-    expect(url()).toBe("/console");
+    expect(url()).toBe("/console?aba=estabelecimentos");
   });
 
   it("com um plano só no catálogo a linha não aparece, não haveria o que recortar", async () => {
@@ -1667,7 +1681,7 @@ describe("ConsolePage, o cartão de primeiro acesso", () => {
       value: { writeText: escrever },
       configurable: true,
     });
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     return { user, escrever };
   };
 
@@ -1849,7 +1863,7 @@ describe("ConsolePage, a mensalidade no cartão de primeiro acesso", () => {
       value: { writeText: escrever },
       configurable: true,
     });
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     return { user, escrever };
   };
 
@@ -1959,7 +1973,7 @@ describe("ConsolePage, quem está sem mensalidade na lista", () => {
   });
 
   it("card de quem cobra sem preço diz 'Sem mensalidade', quem tem preço não ganha marca", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await waitFor(() =>
@@ -1975,7 +1989,7 @@ describe("ConsolePage, quem está sem mensalidade na lista", () => {
     ontem.setDate(ontem.getDate() - 1);
     const dia = `${ontem.getFullYear()}-${String(ontem.getMonth() + 1).padStart(2, "0")}-${String(ontem.getDate()).padStart(2, "0")}`;
     mockListarAssinaturas.mockResolvedValue(ok([semPreco({ data_vencimento: dia }), ASSINATURAS[1]]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await waitFor(() =>
@@ -1985,7 +1999,7 @@ describe("ConsolePage, quem está sem mensalidade na lista", () => {
 
   it("cancelado e sem assinatura não ganham a marca, não é dinheiro esquecido", async () => {
     mockListarAssinaturas.mockResolvedValue(ok([semPreco({ status: "cancelado" })]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Café Central")).toBeInTheDocument();
 
     await waitFor(() =>
@@ -1997,7 +2011,7 @@ describe("ConsolePage, quem está sem mensalidade na lista", () => {
 
   it("com a leitura da cobrança quebrada, a tela não afirma que falta preço", async () => {
     mockListarAssinaturas.mockResolvedValue(falhou());
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     await waitFor(() =>
@@ -2009,7 +2023,7 @@ describe("ConsolePage, quem está sem mensalidade na lista", () => {
 
   it("o botão do card abre o modal do estabelecimento certo, grava e confirma na tela", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     const botao = await screen.findByRole("button", { name: "Definir mensalidade de Bar do Zé" });
@@ -2079,7 +2093,7 @@ describe("ConsolePage, lista de estabelecimentos por partes", () => {
   });
 
   it("mostra o primeiro bloco e diz quantos existem no total", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Estabelecimento 01")).toBeInTheDocument();
 
     await waitFor(() => expect(cards()).toHaveLength(20));
@@ -2090,7 +2104,7 @@ describe("ConsolePage, lista de estabelecimentos por partes", () => {
 
   it("o botão revela o resto e some quando não sobra ninguém", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Estabelecimento 01")).toBeInTheDocument();
 
     await user.click(await screen.findByRole("button", { name: "Ver mais 5 estabelecimentos" }));
@@ -2108,7 +2122,7 @@ describe("ConsolePage, lista de estabelecimentos por partes", () => {
   it("com poucos estabelecimentos a tela fica como sempre foi", async () => {
     mockListarEstabelecimentos.mockResolvedValue(ok(TENANTS));
     mockListarAssinaturas.mockResolvedValue(ok(ASSINATURAS));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Bar do Zé")).toBeInTheDocument();
 
     expect(screen.queryByRole("button", { name: /Ver mais/i })).not.toBeInTheDocument();
@@ -2117,7 +2131,7 @@ describe("ConsolePage, lista de estabelecimentos por partes", () => {
 
   it("buscar volta ao primeiro bloco, a lista nova não herda o que foi revelado", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Estabelecimento 01")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Ver mais 5 estabelecimentos" }));
     await waitFor(() => expect(cards()).toHaveLength(25));
@@ -2132,7 +2146,7 @@ describe("ConsolePage, lista de estabelecimentos por partes", () => {
 
   it("recortar por plano corta a conta junto, o rodapé fala do recorte, não da base", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Estabelecimento 01")).toBeInTheDocument();
 
     // 13 no Básico (índices pares de 25): um bloco cheio e mais nada a revelar
@@ -2151,7 +2165,7 @@ describe("ConsolePage, lista de estabelecimentos por partes", () => {
       a.tenant_id === "m25" ? { ...a, data_vencimento: "2026-01-05" } : a
     );
     mockListarAssinaturas.mockResolvedValue(ok(bloqueadas));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     expect(await screen.findByText("Estabelecimento 01")).toBeInTheDocument();
 
     await waitFor(() => expect(cards()).toHaveLength(20));
@@ -2183,7 +2197,7 @@ describe("ConsolePage, atalho para o cardápio do estabelecimento", () => {
   });
 
   it("o card com slug ganha um link para a vitrine pública daquele estabelecimento", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     const link = await screen.findByRole("link", { name: /Ver cardápio de Bar do Zé/i });
     expect(link).toHaveAttribute("href", "/cardapio?loja=bar-do-ze");
@@ -2191,7 +2205,7 @@ describe("ConsolePage, atalho para o cardápio do estabelecimento", () => {
   });
 
   it("abre em aba nova, sem entregar a aba do Console à página aberta", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     const link = await screen.findByRole("link", { name: /Ver cardápio de Bar do Zé/i });
     expect(link).toHaveAttribute("target", "_blank");
@@ -2201,7 +2215,7 @@ describe("ConsolePage, atalho para o cardápio do estabelecimento", () => {
   // Prevenção de erro > mensagem de erro: sem slug não há endereço, então o
   // atalho não existe — melhor do que um link que abre a loja de outro.
   it("card sem slug não mostra o atalho", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Café Central");
 
     expect(screen.queryByRole("link", { name: /Ver cardápio de Café Central/i })).not.toBeInTheDocument();
@@ -2210,7 +2224,7 @@ describe("ConsolePage, atalho para o cardápio do estabelecimento", () => {
 
   it("slug fora do formato de endereço também não vira link", async () => {
     mockListarEstabelecimentos.mockResolvedValue(ok([{ ...TENANTS[0], slug: "bar do zé" }]));
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
 
     expect(screen.queryByRole("link", { name: /Ver cardápio/i })).not.toBeInTheDocument();
@@ -2219,7 +2233,7 @@ describe("ConsolePage, atalho para o cardápio do estabelecimento", () => {
   // O link é IRMÃO do card, não filho: âncora dentro de <button> é HTML
   // inválido, e clicar nele trocaria o plano junto de abrir a loja.
   it("o link não fica dentro do botão que troca o plano", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     const link = await screen.findByRole("link", { name: /Ver cardápio de Bar do Zé/i });
 
     expect(link.closest("button")).toBeNull();
@@ -2227,7 +2241,7 @@ describe("ConsolePage, atalho para o cardápio do estabelecimento", () => {
   });
 
   it("o atalho não atrapalha os outros do mesmo card", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
     const card = screen.getByRole("link", { name: /Ver cardápio de Bar do Zé/i }).closest("li");
 
@@ -2251,7 +2265,7 @@ describe("ConsolePage, copiar o acesso de quem já existe", () => {
       value: { writeText: escrever },
       configurable: true,
     });
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     return { user, escrever };
   };
 
@@ -2373,7 +2387,7 @@ describe("ConsolePage, endereço do estabelecimento no card e na busca", () => {
   });
 
   it("mostra o endereço no card de quem tem, e nada no card de quem não tem", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Café Central");
 
     const linha = screen.getByText("Endereço: bar-do-ze");
@@ -2385,7 +2399,7 @@ describe("ConsolePage, endereço do estabelecimento no card e na busca", () => {
 
   // É informação do card, não atalho novo: nada de botão ou link aninhado.
   it("o endereço fica dentro do card, sem virar botão ou link", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     const linha = await screen.findByText("Endereço: bar-do-ze");
 
     expect(linha.tagName).toBe("SPAN");
@@ -2395,7 +2409,7 @@ describe("ConsolePage, endereço do estabelecimento no card e na busca", () => {
 
   it("digitar o endereço acha o estabelecimento", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Café Central");
 
     await user.type(
@@ -2408,7 +2422,7 @@ describe("ConsolePage, endereço do estabelecimento no card e na busca", () => {
   });
 
   it("o campo de busca avisa que dá para buscar por endereço", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
 
     expect(screen.getByPlaceholderText("Buscar pelo nome ou endereço")).toBeInTheDocument();
@@ -2416,7 +2430,7 @@ describe("ConsolePage, endereço do estabelecimento no card e na busca", () => {
 
   it("quando nada casa, o texto manda conferir o nome ou o endereço", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
 
     await user.type(
@@ -2456,7 +2470,7 @@ describe("ConsolePage, sem conexão com a internet", () => {
 
   it("mostra a faixa no topo e continua deixando ler a lista", async () => {
     ficarOffline();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
 
     expect(await screen.findByText("Sem conexão com a internet.")).toBeInTheDocument();
     expect(screen.getByText(/para criar ou alterar, reconecte/i)).toBeInTheDocument();
@@ -2467,7 +2481,7 @@ describe("ConsolePage, sem conexão com a internet", () => {
 
   it("trava o botão de criar estabelecimento e diz por quê", async () => {
     ficarOffline();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
 
     const botao = screen.getByRole("button", { name: /Novo estabelecimento/i });
@@ -2478,7 +2492,7 @@ describe("ConsolePage, sem conexão com a internet", () => {
 
   it("trava também os botões de escrita de cada card", async () => {
     ficarOffline();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
 
     for (const botao of screen.getAllByTitle(/sem conex/i)) {
@@ -2489,7 +2503,7 @@ describe("ConsolePage, sem conexão com a internet", () => {
   });
 
   it("com internet, nada disso aparece, a faixa é só para quando cai", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
 
     expect(screen.queryByText("Sem conexão com a internet.")).not.toBeInTheDocument();
@@ -2498,7 +2512,7 @@ describe("ConsolePage, sem conexão com a internet", () => {
 
   it("quando a conexão volta, a faixa some e os botões destravam sozinhos", async () => {
     ficarOffline();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Sem conexão com a internet.");
 
     voltarOnline();
@@ -2541,7 +2555,7 @@ describe("ConsolePage, quando a conexão volta", () => {
   // Critério 2: abrir o Console já online é UMA carga. Sem isso, a recarga da
   // volta viraria uma segunda chamada na montagem para todo mundo.
   it("abrir o Console já online lê uma vez só", async () => {
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
 
     expect(mockListarEstabelecimentos).toHaveBeenCalledTimes(1);
@@ -2552,7 +2566,7 @@ describe("ConsolePage, quando a conexão volta", () => {
   // aparece na tela sem o dono recarregar a página.
   it("traz os dados novos sem recarregar a página", async () => {
     ficarOffline();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
     expect(screen.queryByText("Padaria Nova")).not.toBeInTheDocument();
 
@@ -2572,7 +2586,7 @@ describe("ConsolePage, quando a conexão volta", () => {
   // o mock resolvendo na hora, os dois estados cairiam no mesmo commit.
   it("diz que está atualizando, depois que atualizou, e some sozinha", async () => {
     ficarOffline();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
 
     let liberar;
@@ -2598,7 +2612,7 @@ describe("ConsolePage, quando a conexão volta", () => {
   // por uma atualização que o dono não pediu.
   it("recarga que falha mantém a faixa com Tentar de novo e não apaga a tela", async () => {
     ficarOffline();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
 
     mockListarEstabelecimentos.mockResolvedValue(falhou());
@@ -2623,7 +2637,7 @@ describe("ConsolePage, quando a conexão volta", () => {
   // Duas recargas sobrepostas escreveriam a lista duas vezes, fora de ordem.
   it("dois eventos de volta seguidos não disparam duas recargas", async () => {
     ficarOffline();
-    renderWithProviders(<ConsolePage />);
+    renderWithProviders(<ConsolePage />, { route: "/console?aba=estabelecimentos" });
     await screen.findByText("Bar do Zé");
     const antes = mockListarEstabelecimentos.mock.calls.length;
 

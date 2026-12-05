@@ -25,7 +25,6 @@ import { LAYOUTS, layoutDoTema } from "@/layouts";
 export const ROTULOS_FILTRO = {
   todos: "Todos",
   atencao: "Precisam de atenção",
-  em_dia: "Em dia",
 };
 
 /**

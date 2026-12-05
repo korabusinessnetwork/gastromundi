@@ -3,8 +3,15 @@
  * CSS separado do JSX (decisão 018) · tokens --gm-* (ADR-007).
  */
 
+/* O documento não rola no sistema (html com overflow hidden, em tema.css):
+   cada tela rola num contêiner próprio. O Console rolava pelo documento e,
+   no celular, a tela ficava presa no topo (relato do dono, 2026-12-05).
+   Agora ele é o próprio contêiner de rolagem, e a barra de cima continua
+   grudada porque o sticky passa a valer dentro dele. */
 .console {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   background: var(--gm-bg);
   color: var(--gm-text);
   font-family: "Inter", system-ui, sans-serif;

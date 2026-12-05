@@ -36,7 +36,7 @@ export function useConsole() {
     acessoFalhouId, setAcessoFalhouId, busca, setBusca,
   } = useEstadoCadastroConsole();
 
-  // Recorte da lista por situação de cobrança: todos | atencao | em_dia.
+  // Recorte da lista por situação de cobrança: todos | atencao.
   //
   // Mora na URL, não em estado local: recarregar a página, favoritar o
   // endereço ou abrir o Console em outra aba devolve a mesma lista — o dono
@@ -56,12 +56,20 @@ export function useConsole() {
   // estado natural da tela, e endereço limpo é o que se copia sem pensar.
   // `replace` porque trocar de recorte não é navegar — sem isso, o "voltar"
   // do navegador desfaria filtro por filtro em vez de sair do Console.
+  // O recorte só existe na lista: ao mexer nele, a aba vai escrita no
+  // endereço, senão "Todos" apagaria o último recorte e a tela pularia para
+  // o Dashboard, que é a aba de quando o endereço não diz nenhuma.
+  const fixarAbaDaLista = (proximo) => {
+    if (!proximo.has("aba") && ABAS_CONSOLE[0] !== "estabelecimentos") proximo.set("aba", "estabelecimentos");
+  };
+
   const escolherFiltro = (f) => {
     setSearchParams(
       (atual) => {
         const proximo = new URLSearchParams(atual);
         if (f === "todos") proximo.delete("situacao");
         else proximo.set("situacao", f);
+        fixarAbaDaLista(proximo);
         return proximo;
       },
       { replace: true }
@@ -72,7 +80,14 @@ export function useConsole() {
   // mesmo motivo, e escreve do mesmo jeito: a primeira aba apaga o parâmetro,
   // as outras o escrevem, e nunca se empilha histórico. Aba e recorte
   // convivem no mesmo endereço — cada escrita mexe só na própria chave.
-  const aba = normalizarAba(searchParams.get("aba"));
+  // Sem `aba` no endereço o Console abre no Dashboard, a primeira aba. A
+  // exceção é endereço com recorte da lista (`situacao` ou `plano`), que só
+  // existe em Estabelecimentos: link antigo com recorte continua abrindo a
+  // lista recortada, e não um Dashboard que ignora o recorte.
+  const enderecoComRecorte = searchParams.has("situacao") || searchParams.has("plano");
+  const aba = !searchParams.has("aba") && enderecoComRecorte
+    ? "estabelecimentos"
+    : normalizarAba(searchParams.get("aba"));
   const escolherAba = (a) => {
     setSearchParams(
       (atual) => {
@@ -116,6 +131,7 @@ export function useConsole() {
         const proximo = new URLSearchParams(atual);
         if (codigo === "todos") proximo.delete("plano");
         else proximo.set("plano", codigo);
+        fixarAbaDaLista(proximo);
         return proximo;
       },
       { replace: true }
@@ -473,7 +489,7 @@ export function useConsole() {
   // naquele recorte, senão clicar nele mostraria mais do que o botão prometia.
   const contagens = useMemo(() => {
     const atencao = tenantsOrdenados.filter((t) => idsPrecisamAtencao.has(t.id)).length;
-    return { todos: tenantsOrdenados.length, atencao, em_dia: tenantsOrdenados.length - atencao };
+    return { todos: tenantsOrdenados.length, atencao };
   }, [tenantsOrdenados, idsPrecisamAtencao]);
 
   // Contagem por plano, pela mesma régua: sobre a base inteira, não sobre o
@@ -558,6 +574,7 @@ export function useConsole() {
         const proximo = new URLSearchParams(atual);
         proximo.delete("situacao");
         proximo.delete("plano");
+        fixarAbaDaLista(proximo);
         return proximo;
       },
       { replace: true }

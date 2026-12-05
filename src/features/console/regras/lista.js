@@ -95,8 +95,11 @@ export function filtrarEstabelecimentos(itens = [], termo = "") {
   );
 }
 
-/** Recortes possíveis da lista. Só estes três — o resto é "todos". */
-export const FILTROS_SITUACAO = ["todos", "atencao", "em_dia"];
+/** Recortes possíveis da lista. Só estes dois, o resto é "todos". O "Em dia"
+ *  saiu a pedido do dono (2026-12-05): a lista já mostra quem está em dia, e o
+ *  recorte que importa é quem precisa de atenção. Link antigo com
+ *  `situacao=em_dia` cai em "todos". */
+export const FILTROS_SITUACAO = ["todos", "atencao"];
 
 /**
  * Função PURA — recorta a lista por situação de cobrança. Não define quem
@@ -110,7 +113,7 @@ export const FILTROS_SITUACAO = ["todos", "atencao", "em_dia"];
  * Não faz I/O e não muda o array recebido.
  *
  * @param {Array<{id?:string}>} itens
- * @param {string} filtro  "todos" | "atencao" | "em_dia"
+ * @param {string} filtro  "todos" | "atencao"
  * @param {Set<string>} idsAtencao
  * @returns {Array<object>}
  */
@@ -118,7 +121,6 @@ export function filtrarPorSituacao(itens = [], filtro = "todos", idsAtencao = ne
   const lista = itens ?? [];
   const pendentes = idsAtencao ?? new Set();
   if (filtro === "atencao") return lista.filter((t) => pendentes.has(t?.id));
-  if (filtro === "em_dia") return lista.filter((t) => !pendentes.has(t?.id));
   return [...lista];
 }
 
@@ -135,7 +137,7 @@ export function filtrarPorSituacao(itens = [], filtro = "todos", idsAtencao = ne
  * Não lê `window` nem o roteador — quem faz isso é a tela.
  *
  * @param {string|string[]|null|undefined} bruto
- * @returns {"todos"|"atencao"|"em_dia"}
+ * @returns {"todos"|"atencao"}
  */
 export function normalizarFiltroSituacao(bruto) {
   if (typeof bruto !== "string") return "todos";
@@ -143,7 +145,7 @@ export function normalizarFiltroSituacao(bruto) {
 }
 
 /** Seções do Console, na ordem em que aparecem. A primeira é a padrão. */
-export const ABAS_CONSOLE = ["estabelecimentos", "dashboard", "solicitacoes", "planos", "uso", "saude", "feedbacks"];
+export const ABAS_CONSOLE = ["dashboard", "estabelecimentos", "solicitacoes", "planos", "uso", "saude", "feedbacks"];
 
 /**
  * Função PURA — traduz o que veio da URL (`?aba=...`) para uma aba válida.

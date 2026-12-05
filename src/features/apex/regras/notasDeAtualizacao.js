@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "interno", texto: "Console no celular: a tela voltou a rolar. Antes ficava presa no topo, e o que estava mais embaixo, como os feedbacks novos, não dava para ver." },
+      { tipo: "interno", texto: "Console: o Dashboard virou a aba que abre primeiro, e o filtro da lista de estabelecimentos ficou só com Todos e Precisam de atenção." },
       { tipo: "interno", texto: "Fechada a rodada de atualizações grandes da base do sistema: telas, Kora Printer, monitor de erros, testes, app Android, conferências automáticas e importador de cardápio, cada uma conferida antes de entrar." },
       { tipo: "interno", texto: "O importador de cardápio por planilha foi atualizado e agora pede o Node 22.22 ou mais novo no computador onde roda." },
       { tipo: "interno", texto: "As conferências automáticas que rodam a cada mudança (testes, instalador do Kora Printer, app Android e análise de segurança) foram atualizadas para as versões novas." },

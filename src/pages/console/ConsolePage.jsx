@@ -107,16 +107,8 @@ export default function ConsolePage() {
             período) já anunciam o escolhido por `aria-pressed`; a navegação
             principal era a única muda. */}
         <nav className="console__abas" aria-label="Seções do console">
-          <button
-            type="button"
-            className={`console__aba${aba === "estabelecimentos" ? " console__aba--ativa" : ""}`}
-            aria-current={aba === "estabelecimentos" ? "page" : undefined}
-            onClick={() => escolherAba("estabelecimentos")}
-          >
-            <LuBuilding2 size={16} aria-hidden /> Estabelecimentos
-          </button>
           {/* Dashboard (pedido do dono, 2026-12-05): o faturamento e o que
-              precisa de atenção numa tela só. */}
+              precisa de atenção numa tela só. É a aba que abre primeiro. */}
           <button
             type="button"
             className={`console__aba${aba === "dashboard" ? " console__aba--ativa" : ""}`}
@@ -124,6 +116,14 @@ export default function ConsolePage() {
             onClick={() => escolherAba("dashboard")}
           >
             <LuLayoutDashboard size={16} aria-hidden /> Dashboard
+          </button>
+          <button
+            type="button"
+            className={`console__aba${aba === "estabelecimentos" ? " console__aba--ativa" : ""}`}
+            aria-current={aba === "estabelecimentos" ? "page" : undefined}
+            onClick={() => escolherAba("estabelecimentos")}
+          >
+            <LuBuilding2 size={16} aria-hidden /> Estabelecimentos
           </button>
           {/* O número de quem está esperando fica NO nome da aba: pedido de
               conta parado é cliente novo sem resposta, e isso não pode
