@@ -5,6 +5,7 @@ import {
   gruposDaComanda,
   oportunidadesDaComanda,
   radarOportunidades,
+  radarConfigurado,
 } from "./painelGarcom";
 
 describe("pertenceAoGarcom", () => {
@@ -191,3 +192,31 @@ describe("radar, bebida sem comida", () => {
   });
 });
 
+
+describe("radarConfigurado, o radar sabe o que é comida e o que é bebida", () => {
+  const produtos = [
+    { id: 1, category: "Cafés" }, { id: 2, category: "Cozinha" }, { id: 3, category: "Drinks" },
+  ];
+
+  it("só com café ligado falta dizer o que é comida", () => {
+    expect(radarConfigurado({ "Cafés": "cafe" }, produtos)).toEqual({ pronto: false, falta: ["comida"] });
+  });
+
+  it("sem nenhuma categoria ligada falta comida e bebida", () => {
+    expect(radarConfigurado({}, produtos)).toEqual({ pronto: false, falta: ["comida", "bebida"] });
+  });
+
+  it("com comida e bebida (ou café) à venda, está pronto", () => {
+    expect(radarConfigurado({ "Cozinha": "comida", "Drinks": "bebida" }, produtos)).toEqual({ pronto: true, falta: [] });
+    expect(radarConfigurado({ "Cozinha": "comida", "Cafés": "cafe" }, produtos)).toEqual({ pronto: true, falta: [] });
+  });
+
+  it("categoria ligada sem produto ativo não conta", () => {
+    const so = [{ id: 1, category: "Cozinha", active: false }, { id: 2, category: "Drinks" }];
+    expect(radarConfigurado({ "Cozinha": "comida", "Drinks": "bebida" }, so).falta).toEqual(["comida"]);
+  });
+
+  it("sem lista de produtos olha só o mapa", () => {
+    expect(radarConfigurado({ "Cozinha": "comida", "Drinks": "bebida" }).pronto).toBe(true);
+  });
+});

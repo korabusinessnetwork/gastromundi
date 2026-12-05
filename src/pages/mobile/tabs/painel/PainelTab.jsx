@@ -9,7 +9,7 @@ import "./PainelTab.css";
  * (nenhuma leitura de contexto/Supabase aqui) e devolve cliques via
  * `oportunidade.onClick`. Fiel à tela 1f do redesign mobile.
  */
-export default function PainelTab({ meu, ticketMedio, oportunidades }) {
+export default function PainelTab({ meu, ticketMedio, oportunidades, radar }) {
   const lista = oportunidades ?? [];
 
   return (
@@ -45,7 +45,15 @@ export default function PainelTab({ meu, ticketMedio, oportunidades }) {
           <h2 className="painelTab__radarTexto">Radar de oportunidades</h2>
         </div>
 
-        {lista.length === 0 ? (
+        {lista.length === 0 && radar && !radar.pronto ? (
+          // Sem saber o que é comida e bebida, o radar nunca sugere nada:
+          // dizer "nenhuma oportunidade" faria parecer que está quebrado.
+          <div className="painelTab__radarVazio painelTab__radarVazio--configurar" role="status">
+            O radar ainda não sabe o que é {radar.falta.join(" e o que é ")} no seu cardápio.
+            O gerente define isso em Configurações, Radar de Oportunidades, ligando cada
+            categoria a comida, bebida, café ou sobremesa.
+          </div>
+        ) : lista.length === 0 ? (
           <div className="painelTab__radarVazio">Nenhuma oportunidade no radar agora.</div>
         ) : (
           <ul className="painelTab__lista">

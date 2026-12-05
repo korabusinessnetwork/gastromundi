@@ -55,7 +55,7 @@ export default function CategoriasGrupoTab({ sz }) {
                 disabled={salvandoCat === cat}
                 className={`categorias-grupo-tab__select-grupo${grupoPorCategoria[cat] ? " categorias-grupo-tab__select-grupo--com-grupo" : ""}`}
               >
-                <option value="">, sem grupo, </option>
+                <option value="">Sem tipo</option>
                 {gruposCategoria.map(g => (
                   <option key={g.id} value={g.id}>{g.nome}</option>
                 ))}

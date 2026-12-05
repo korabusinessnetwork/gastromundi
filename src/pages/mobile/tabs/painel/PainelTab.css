@@ -129,6 +129,15 @@
   line-height: var(--lh-base);
 }
 
+/* Radar sem configurar: é recado para agir, não estado vazio. */
+.painelTab__radarVazio--configurar {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--gm-warn) 45%, var(--gm-border));
+  background: color-mix(in srgb, var(--gm-warn) 10%, var(--gm-card));
+  color: var(--gm-text);
+  text-align: left;
+}
+
 .painelTab__lista {
   list-style: none;
   margin: 0;

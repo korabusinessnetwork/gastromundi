@@ -193,3 +193,31 @@ export function radarOportunidades(comandas, categoriaGrupo = {}, products = [])
   }
   return cards;
 }
+
+/**
+ * O radar sabe o bastante do cardápio para sugerir algo? Precisa de alguma
+ * categoria à venda ligada a comida e alguma a bebida ou café: todas as
+ * regras partem de um desses lados para sugerir o outro. Sem isso o painel
+ * diria "nenhuma oportunidade" para sempre, e quem olha acha que o radar
+ * está quebrado (relato do dono, 2026-12-05).
+ *
+ * @param {Record<string,string>} categoriaGrupo - { [categoria]: grupo }
+ * @param {Array<object>} [products] - sem a lista, olha só o mapa
+ * @returns {{pronto: boolean, falta: Array<"comida"|"bebida">}}
+ */
+export function radarConfigurado(categoriaGrupo = {}, products = null) {
+  const grupos = new Set();
+  if (Array.isArray(products) && products.length > 0) {
+    for (const p of products) {
+      if (p?.active === false) continue;
+      const g = categoriaGrupo?.[p?.category];
+      if (g) grupos.add(g);
+    }
+  } else {
+    for (const g of Object.values(categoriaGrupo ?? {})) if (g) grupos.add(g);
+  }
+  const falta = [];
+  if (!grupos.has("comida")) falta.push("comida");
+  if (!grupos.has("bebida") && !grupos.has("cafe")) falta.push("bebida");
+  return { pronto: falta.length === 0, falta };
+}

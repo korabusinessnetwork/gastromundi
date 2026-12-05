@@ -19,7 +19,7 @@ import { logAction } from "@/features/auditoria/dados/logger";
 import { marcaDoCabecalho } from "@/lib/tema";
 import { lerBrandingCache } from "@/lib/brandingCache";
 import {
-  totalLancamentosGarcom, radarOportunidades
+  totalLancamentosGarcom, radarOportunidades, radarConfigurado
 } from "@/features/comandas/regras/painelGarcom";
 import {
   removerEspera, totalEspera, resumoEsperas
@@ -131,6 +131,7 @@ export default function MobilePage() {
     desde: sessaoAbertaEm,
   });
   const ticketMedioDoGarcom = ticketMedio(meu.total, meu.comandas);
+  const radar = radarConfigurado(categoriaGrupoMap, products);
   const oportunidades = radarOportunidades(
     abertas,
     categoriaGrupoMap,
@@ -277,6 +278,7 @@ export default function MobilePage() {
             meu={meu}
             ticketMedio={ticketMedioDoGarcom}
             oportunidades={oportunidades}
+            radar={radar}
           />
         )}
 

@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "melhoria", texto: "Radar de oportunidades no Palm: quando o cardápio ainda não diz o que é comida e o que é bebida, o painel avisa e mostra onde o gerente define isso, em vez de só dizer que não há oportunidade. Na configuração do Radar, a opção vazia agora se chama Sem tipo." },
       { tipo: "interno", texto: "Console no celular: a tela voltou a rolar. Antes ficava presa no topo, e o que estava mais embaixo, como os feedbacks novos, não dava para ver." },
       { tipo: "interno", texto: "Console: o Dashboard virou a aba que abre primeiro, e o filtro da lista de estabelecimentos ficou só com Todos e Precisam de atenção." },
       { tipo: "interno", texto: "Fechada a rodada de atualizações grandes da base do sistema: telas, Kora Printer, monitor de erros, testes, app Android, conferências automáticas e importador de cardápio, cada uma conferida antes de entrar." },

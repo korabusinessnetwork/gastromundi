@@ -112,7 +112,7 @@ export default function SecaoRadar() {
                   disabled={salvandoCat === cat}
                   aria-label={`Grupo da categoria ${cat}`}
                 >
-                  <option value="">, sem grupo, </option>
+                  <option value="">Sem tipo</option>
                   {(gruposCategoria ?? []).map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.nome}
