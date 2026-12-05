@@ -22,7 +22,7 @@ duplica". Ele só troca o transporte — lê do disco e grava com o próprio log
 
 ## Instalação
 
-Pré-requisito: Node.js 18+ instalado. Dentro desta pasta:
+Pré-requisito: Node.js 22.22 ou mais novo instalado (o vigia de pasta pede essa versão). Dentro desta pasta:
 
 ```bash
 npm install

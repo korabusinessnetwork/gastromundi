@@ -8,5 +8,5 @@ Cada tarefa é uma rodada própria: PR, CI verde e merge na main com nota de atu
 - [x] T04 @sentry/react 11 | pronto quando: suíte, lint, build verdes, inicialização do Sentry sem erro
 - [x] T05 jsdom 31 | pronto quando: suíte verde
 - [x] T06 Plugin do Android 9 (com.android.application) | pronto quando: APK compilado no CI
-- [~] T07 Ações do GitHub nas versões novas (checkout, setup-node, upload-artifact, download-artifact, codeql-action) | pronto quando: todos os workflows verdes
-- [ ] T08 dotenv 18 e chokidar 6 no bot de cardápio | pronto quando: bot inicia e testes do bot verdes
+- [x] T07 Ações do GitHub nas versões novas (checkout, setup-node, upload-artifact, download-artifact, codeql-action) | pronto quando: todos os workflows verdes
+- [x] T08 dotenv 18 e chokidar 6 no bot de cardápio | pronto quando: bot inicia e testes do bot verdes

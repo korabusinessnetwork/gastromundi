@@ -11,12 +11,12 @@
     "start": "node src/index.js",
     "once": "node src/index.js --once",
     "test": "node --test",
-    "build:exe": "pkg . --targets node18-win-x64 --output dist/importador-cardapio.exe"
+    "build:exe": "pkg . --targets node22-win-x64 --output dist/importador-cardapio.exe"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.108.2",
-    "chokidar": "^4.0.3",
-    "dotenv": "^16.4.7",
+    "chokidar": "^6.0.0",
+    "dotenv": "^18.0.10",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

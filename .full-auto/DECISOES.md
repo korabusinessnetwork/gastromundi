@@ -9,3 +9,4 @@
 - Interrupção do dono: Console quebrando no celular e aba Dashboard nova. Vira rodada própria logo depois do T04, antes do T05.
 - Console (pedido do dono): Dashboard entrou como segunda aba, não como a que abre. Tornar a primeira muda o endereço padrão do Console e 28 testes de URL; o pedido foi "uma aba dashboard também". Trocar depois é uma linha em ABAS_CONSOLE.
 - Console no celular: o banco foi conferido com o token real da plataforma (hook de token) e entrega tudo; o "faltando coisa" era a fila de abas rolando para o lado e as tabelas com as colunas escondidas.
+- T08: chokidar 6 exige Node 22.22; o alvo do .exe do bot passou de node18 para node22 e o README diz a versão nova. O bot não tem lockfile, como antes.
