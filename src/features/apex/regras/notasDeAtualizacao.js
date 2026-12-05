@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "novo", texto: "Em Configurações, Minha assinatura: a contagem de dias de uso que faltam e a compra de mais dias, por 1 mês, 3 meses com 10% de desconto, 6 meses com 20% ou 1 ano com 40%, no Pix, no cartão de crédito ou no débito. Um mês no cartão renova sozinho todo mês, até você cancelar ali mesmo. Os dias entram assim que o pagamento é aprovado." },
+      { tipo: "corrigido", texto: "Quem contratou pelo kora.codes passa a ter os meses seguintes somados ao vencimento quando a mensalidade é paga. Antes só o primeiro pagamento contava." },
       { tipo: "novo", texto: "Quadro Falta configurar: dono e gerente veem no topo do Dashboard o que o estabelecimento ainda precisa preencher, como o certificado digital, a Inscrição Estadual e o CSC da nota fiscal e o Radar de oportunidades. Na Frente de Caixa aparece um botão com a contagem. Cada item leva direto à tela que resolve." },
       { tipo: "melhoria", texto: "Radar de oportunidades no Palm: quando o cardápio ainda não diz o que é comida e o que é bebida, o painel avisa e mostra onde o gerente define isso, em vez de só dizer que não há oportunidade. Na configuração do Radar, a opção vazia agora se chama Sem tipo." },
       { tipo: "interno", texto: "Console no celular: a tela voltou a rolar. Antes ficava presa no topo, e o que estava mais embaixo, como os feedbacks novos, não dava para ver." },

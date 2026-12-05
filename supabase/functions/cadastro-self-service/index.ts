@@ -38,6 +38,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import { escolherProvedor, formaValida } from "../_shared/pagamento.ts";
 import { PACOTE_KORA } from "../_shared/pacoteKora.js";
+import { creditarPagamento } from "../_shared/creditoRecarga.ts";
 import {
   avancarCadastro,
   validarDadosEstabelecimento,
@@ -115,6 +116,12 @@ Deno.serve(async (req) => {
       const { data: cadastro } = await admin.from("cadastros_self_service").select(COLUNAS)
         .eq("provedor", provedor.nome).eq("cobranca_id", aviso.cobrancaId).maybeSingle();
       if (cadastro) await avancar(cadastro as Cadastro);
+      // Recarga de Minha assinatura e os meses seguintes da assinatura do
+      // cadastro: o pagamento confirmado soma os dias. O primeiro pagamento
+      // do cadastro não entra, ele já criou o estabelecimento com 30 dias.
+      await creditarPagamento(admin, provedor, aviso.cobrancaId).catch((e) => {
+        console.error("[aviso] crédito da assinatura falhou:", e instanceof Error ? e.message : "erro");
+      });
       return json({ ok: true });
     }
 

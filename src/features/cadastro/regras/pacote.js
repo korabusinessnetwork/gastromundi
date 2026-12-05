@@ -6,7 +6,7 @@
  * cadastro e a cobrança nunca mostram valores diferentes. Para trocar o
  * preço, mude aquele arquivo.
  */
-export { PACOTE_KORA } from "../../../../supabase/functions/_shared/pacoteKora.js";
+export { PACOTE_KORA, PERIODOS_ASSINATURA, periodoDaAssinatura, precoDoPeriodoCentavos } from "../../../../supabase/functions/_shared/pacoteKora.js";
 
 /**
  * Preço em reais para a tela: "R$ 299" quando é inteiro, "R$ 299,90" quando

@@ -29,3 +29,36 @@ export const PACOTE_KORA = Object.freeze({
     "Relatórios e painel do dono",
   ]),
 });
+
+/**
+ * Períodos de assinatura e o desconto de cada um (decisão do dono,
+ * 2026-12-05): 3 meses com 10%, 6 meses com 20%, 1 ano com 40%. O desconto
+ * vale no Pix e no cartão, pago à vista. Um mês no cartão é a assinatura
+ * recorrente, cobrada todo mês até a pessoa cancelar.
+ */
+export const PERIODOS_ASSINATURA = Object.freeze([
+  Object.freeze({ meses: 1, desconto: 0, rotulo: "1 mês" }),
+  Object.freeze({ meses: 3, desconto: 0.1, rotulo: "3 meses" }),
+  Object.freeze({ meses: 6, desconto: 0.2, rotulo: "6 meses" }),
+  Object.freeze({ meses: 12, desconto: 0.4, rotulo: "1 ano" }),
+]);
+
+/** O período válido com esses meses, ou null. */
+export function periodoDaAssinatura(meses) {
+  return PERIODOS_ASSINATURA.find((p) => p.meses === Number(meses)) ?? null;
+}
+
+/**
+ * Preço do período em CENTAVOS inteiros: mensalidade vezes meses, menos o
+ * desconto, arredondado ao centavo. Período inválido devolve null.
+ *
+ * @param {number|string} meses
+ * @param {number} [precoMensal]
+ * @returns {number|null}
+ */
+export function precoDoPeriodoCentavos(meses, precoMensal = PACOTE_KORA.precoMensal) {
+  const periodo = periodoDaAssinatura(meses);
+  if (!periodo) return null;
+  const mensalCentavos = Math.round(Number(precoMensal) * 100);
+  return Math.round(mensalCentavos * periodo.meses * (1 - periodo.desconto));
+}
