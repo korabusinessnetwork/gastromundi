@@ -2,8 +2,8 @@
 
 Cada tarefa é uma rodada própria: PR, CI verde e merge na main com nota de atualização.
 
-- [~] T01 Ordem dos blocos no papel do Kora Printer | pronto quando: subir e descer bloco funciona na janela (teste do rascunho + foto no xvfb), instalador conferido no CI
-- [ ] T02 React 19 (react e react-dom) | pronto quando: suíte, lint, build verdes e telas principais fotografadas sem erro
+- [x] T01 Ordem dos blocos no papel do Kora Printer | pronto quando: subir e descer bloco funciona na janela (teste do rascunho + foto no xvfb), instalador conferido no CI
+- [x] T02 React 19 (react e react-dom) | pronto quando: suíte, lint, build verdes e telas principais fotografadas sem erro
 - [ ] T03 Electron 45 no Kora Printer | pronto quando: instalador gerado, instalado, aberto e conferido no CI, janela abre no xvfb
 - [ ] T04 @sentry/react 11 | pronto quando: suíte, lint, build verdes, inicialização do Sentry sem erro
 - [ ] T05 jsdom 31 | pronto quando: suíte verde

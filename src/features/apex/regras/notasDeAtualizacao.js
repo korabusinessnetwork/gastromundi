@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [
+      { tipo: "interno", texto: "O sistema passou para a versão 19 do React, a base das telas. Nada muda para quem usa." },
       { tipo: "melhoria", texto: "Na contratação pelo kora.codes, a pessoa escolhe como quer pagar, Pix, cartão de crédito ou boleto, antes de a cobrança ser criada. Antes saía um boleto sem perguntar. Quem já tem uma cobrança em aberto pode trocar a forma." },
       { tipo: "melhoria", texto: "Depois de confirmar o e-mail, o link leva para a tela de entrar, e a pessoa continua de onde parou no cadastro, em vez de começar tudo de novo." },
       { tipo: "corrigido", texto: "O aviso de versão nova ficava estourado no celular, com letra diferente e cobrindo os botões. Agora cabe na tela, e tem o botão Depois para fechar." },
