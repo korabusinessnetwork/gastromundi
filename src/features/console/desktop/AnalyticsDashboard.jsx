@@ -194,12 +194,12 @@ export default function AnalyticsDashboard({ tenants, assinaturas, dias, aoTroca
                   {linhas.map((l) => (
                     <tr key={l.tenantId} className={l.pedidos === 0 ? "auso__linha--parada" : undefined}>
                       <th scope="row" className="auso__nome">{l.nome}</th>
-                      <td className="auso__num">{emReais(l.faturamentoCentavos)}</td>
-                      <td className="auso__num">{l.pedidos}</td>
-                      <td className="auso__num">
+                      <td className="auso__num" data-rotulo="Faturamento">{emReais(l.faturamentoCentavos)}</td>
+                      <td className="auso__num" data-rotulo="Pedidos">{l.pedidos}</td>
+                      <td className="auso__num" data-rotulo="Ticket médio">
                         {l.ticketMedioCentavos == null ? "—" : emReais(l.ticketMedioCentavos)}
                       </td>
-                      <td>{rotularUltimaVenda(l.diasSemVender)}</td>
+                      <td data-rotulo="Última venda">{rotularUltimaVenda(l.diasSemVender)}</td>
                     </tr>
                   ))}
                 </tbody>

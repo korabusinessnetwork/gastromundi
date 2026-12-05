@@ -143,7 +143,7 @@ export function normalizarFiltroSituacao(bruto) {
 }
 
 /** Seções do Console, na ordem em que aparecem. A primeira é a padrão. */
-export const ABAS_CONSOLE = ["estabelecimentos", "solicitacoes", "planos", "uso", "saude", "feedbacks"];
+export const ABAS_CONSOLE = ["estabelecimentos", "dashboard", "solicitacoes", "planos", "uso", "saude", "feedbacks"];
 
 /**
  * Função PURA — traduz o que veio da URL (`?aba=...`) para uma aba válida.

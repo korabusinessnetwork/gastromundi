@@ -206,11 +206,11 @@ export default function SaudeDashboard({ tenants, dias, aoTrocarPeriodo }) {
                   {linhas.map((l) => (
                     <tr key={l.tenantId} className={l.paradas > 0 ? "asau__linha--quebrada" : undefined}>
                       <th scope="row" className="asau__nome">{l.nome}</th>
-                      <td className="asau__num">{l.fiscaisParadas}</td>
-                      <td className="asau__num">{l.fiscaisRecusadas}</td>
-                      <td className="asau__num">{l.impressoesParadas}</td>
-                      <td className="asau__num">{l.impressoesComErro}</td>
-                      <td>{rotularParadoDesde(l.diasParado)}</td>
+                      <td className="asau__num" data-rotulo="Notas paradas">{l.fiscaisParadas}</td>
+                      <td className="asau__num" data-rotulo="Notas recusadas">{l.fiscaisRecusadas}</td>
+                      <td className="asau__num" data-rotulo="Impressões paradas">{l.impressoesParadas}</td>
+                      <td className="asau__num" data-rotulo="Impressões com erro">{l.impressoesComErro}</td>
+                      <td data-rotulo="Parado desde">{rotularParadoDesde(l.diasParado)}</td>
                     </tr>
                   ))}
                 </tbody>

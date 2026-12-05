@@ -1,5 +1,5 @@
 import {
-  LuStore, LuLogOut, LuTriangleAlert, LuCircleCheck, LuLoaderCircle, LuBuilding2, LuChartColumn, LuActivity, LuWifiOff, LuInbox, LuStethoscope, LuMessageSquare
+  LuStore, LuLogOut, LuTriangleAlert, LuCircleCheck, LuLoaderCircle, LuBuilding2, LuChartColumn, LuActivity, LuWifiOff, LuInbox, LuStethoscope, LuMessageSquare, LuLayoutDashboard
 } from "react-icons/lu";
 import NovoEstabelecimentoModal from "@/features/console/desktop/NovoEstabelecimentoModal";
 import AlterarPlanoModal from "@/features/console/desktop/AlterarPlanoModal";
@@ -10,6 +10,7 @@ import SolicitacoesFila from "@/features/console/desktop/SolicitacoesFila";
 import AnalyticsDashboard from "@/features/console/desktop/AnalyticsDashboard";
 import SaudeDashboard from "@/features/console/desktop/SaudeDashboard";
 import RelatosBug from "@/features/console/desktop/RelatosBug";
+import DashboardConsole from "@/features/console/desktop/DashboardConsole";
 import ConfirmarRenovacaoModal from "@/features/console/desktop/ConfirmarRenovacaoModal";
 import HistoricoPagamentosModal from "@/features/console/desktop/HistoricoPagamentosModal";
 import DefinirMensalidadeModal from "@/features/console/desktop/DefinirMensalidadeModal";
@@ -114,6 +115,16 @@ export default function ConsolePage() {
           >
             <LuBuilding2 size={16} aria-hidden /> Estabelecimentos
           </button>
+          {/* Dashboard (pedido do dono, 2026-12-05): o faturamento e o que
+              precisa de atenção numa tela só. */}
+          <button
+            type="button"
+            className={`console__aba${aba === "dashboard" ? " console__aba--ativa" : ""}`}
+            aria-current={aba === "dashboard" ? "page" : undefined}
+            onClick={() => escolherAba("dashboard")}
+          >
+            <LuLayoutDashboard size={16} aria-hidden /> Dashboard
+          </button>
           {/* O número de quem está esperando fica NO nome da aba: pedido de
               conta parado é cliente novo sem resposta, e isso não pode
               depender de o dono lembrar de abrir a aba (Princípio nº1 —
@@ -179,7 +190,7 @@ export default function ConsolePage() {
                 "carregando…" que ele está esperando ver. */}
             <button className="console__novo" onClick={() => carregar()}>Tentar de novo</button>
           </div>
-        ) : (aba === "planos" || aba === "uso") && erroAssinaturas ? (
+        ) : (aba === "planos" || aba === "uso" || aba === "dashboard") && erroAssinaturas ? (
           // Preferimos não mostrar nada a mostrar número errado: sem a
           // leitura da cobrança, o dashboard diria "receita R$ 0" e
           // "ninguém precisa de atenção" para uma base que pode estar
@@ -194,6 +205,16 @@ export default function ConsolePage() {
             </p>
             <button className="console__novo" onClick={() => carregar()}>Tentar de novo</button>
           </div>
+        ) : aba === "dashboard" ? (
+          <DashboardConsole
+            tenants={tenants}
+            planos={planos}
+            assinaturas={assinaturas}
+            pendentesDeConta={pendentesDeConta}
+            dias={dias}
+            aoTrocarPeriodo={escolherPeriodo}
+            aoIrPara={escolherAba}
+          />
         ) : aba === "uso" ? (
           // A leitura do uso é da própria aba (RPC `analytics_plataforma`):
           // nada é pedido ao banco enquanto ninguém abrir "Uso e

@@ -375,3 +375,31 @@ export function resumirSaude(tenants = [], saude = [], hoje = new Date()) {
     quebrados,
   };
 }
+
+/**
+ * Mensalidades recebidas pela Kora nos últimos doze meses, de todos os
+ * estabelecimentos, para a aba Dashboard. A policy de
+ * `assinaturas_pagamentos` tem o ramo `is_super_admin()`: o dono da
+ * plataforma lê todas, o estabelecimento só as dele. Só as colunas que a
+ * conta precisa, nunca quem confirmou nem o motivo de estorno.
+ *
+ * Nunca lança: falha volta como { data: [], error }, e a tela diz que não
+ * sabe em vez de mostrar R$ 0,00.
+ *
+ * @param {Date} [hoje]
+ * @returns {Promise<{data: Array<{tenant_id:string, valor:number, confirmado_em:string, estornado_em:string|null}>, error: object|null}>}
+ */
+export async function listarRecebimentos(hoje = new Date()) {
+  const desde = new Date(hoje);
+  desde.setMonth(desde.getMonth() - 12);
+  try {
+    const { data, error } = await supabase
+      .from("assinaturas_pagamentos")
+      .select("tenant_id, valor, confirmado_em, estornado_em")
+      .gte("confirmado_em", desde.toISOString());
+    if (error) return { data: [], error };
+    return { data: data ?? [], error: null };
+  } catch (err) {
+    return { data: [], error: { message: err?.message ?? "Falha ao carregar o que foi recebido." } };
+  }
+}

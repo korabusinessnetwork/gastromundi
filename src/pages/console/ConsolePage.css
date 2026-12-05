@@ -164,12 +164,12 @@
   gap: 4px;
   margin-bottom: 24px;
   border-bottom: 1px solid var(--gm-border);
-  /* Com cinco abas a fila passa da largura do celular e de tablet estreito.
-     Rolar na horizontal é melhor que espremer o rótulo (fica ilegível) ou
-     quebrar a linha (a borda de baixo se duplica e a aba ativa some do
-     lugar). No desktop não rola mais: a fila cabe em 839px, com o selo de
-     pendentes contado, e sobram 113px. */
-  overflow-x: auto;
+  /* Com sete abas a fila não cabe mais nem no computador: rolando para o
+     lado, as últimas ficavam escondidas e pareciam não existir (2026-12-05).
+     Agora a fila quebra para a linha de baixo e toda aba fica à vista; no
+     celular vira a grade de duas colunas lá embaixo. */
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 .console__aba {
   flex: 0 0 auto;
@@ -887,4 +887,38 @@
 .console__mais-botao:focus-visible {
   outline: 2px solid var(--gm-accent);
   outline-offset: 2px;
+}
+
+/* ── Celular: todas as abas à vista (pedido do dono, 2026-12-05) ──── */
+/* A fila rolava para o lado e só duas das sete abas cabiam na tela: o resto
+   parecia não existir. Abaixo de 640px as abas viram uma grade de duas
+   colunas, todas visíveis, com a ativa marcada pelo fundo e pela borda. */
+@media (max-width: 640px) {
+  .console__abas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    overflow: visible;
+    border-bottom: none;
+  }
+  .console__aba {
+    justify-content: flex-start;
+    min-height: 44px;
+    padding: 10px 12px;
+    margin-bottom: 0;
+    border: 1px solid var(--gm-border);
+    border-radius: 10px;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.2;
+  }
+  .console__aba--ativa {
+    border-color: var(--gm-accent);
+    background: color-mix(in srgb, var(--gm-accent) 14%, transparent);
+  }
+  .console__aba > svg { flex-shrink: 0; }
+  .console__aba-selo { margin-left: auto; }
+  /* O nome de quem entrou some no celular: é o texto menos necessário da
+     barra e era ele que encostava em "Console da Plataforma". */
+  .console__usuario-nome { display: none; }
 }

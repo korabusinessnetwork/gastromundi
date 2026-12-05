@@ -167,8 +167,8 @@ export default function PlanosDashboard({ tenants, planos, assinaturas, confirma
               {linhas.map((l) => (
                 <tr key={l.tenantId}>
                   <td className="pdash__td-nome">{l.nome}</td>
-                  <td>{l.planoNome ?? "—"}</td>
-                  <td className="pdash__col-num">
+                  <td data-rotulo="Plano">{l.planoNome ?? "—"}</td>
+                  <td className="pdash__col-num" data-rotulo="Mensalidade">
                     {/* Sem linha de assinatura não há mensalidade para definir
                         (a RPC recusaria com "não tem assinatura"), então a
                         célula não é clicável — a coluna Situação da mesma linha
@@ -186,9 +186,9 @@ export default function PlanosDashboard({ tenants, planos, assinaturas, confirma
                       </button>
                     )}
                   </td>
-                  <td>{formatarData(l.dataVencimento)}</td>
-                  <td><SeloStatus status={l.status} dias={l.diasParaVencer} /></td>
-                  <td>
+                  <td data-rotulo="Vencimento">{formatarData(l.dataVencimento)}</td>
+                  <td data-rotulo="Situação"><SeloStatus status={l.status} dias={l.diasParaVencer} /></td>
+                  <td data-rotulo="Pagamento">
                     {/* Sem linha de assinatura não há nem o que renovar (a RPC
                         recusaria com "Assinatura não encontrada") nem histórico
                         possível — pagamento só existe via renovação. Célula

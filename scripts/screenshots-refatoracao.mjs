@@ -81,6 +81,56 @@ const preencherNegocio = async (page) => {
 // Um sócio logado nas pautas, com três pautas, uma em cada situação. A sessão é a
 // do supabase-js no navegador, com o e-mail `<sócio>@pautas.local` que as pautas
 // reconhecem; as listas respondem pela rota da própria tela.
+// O Console com a base cheia, parecida com a de produção: dois
+// estabelecimentos de nome comprido, assinaturas, um adicional ligado, dois
+// pedidos de conta, uso e saúde. Sem isto as abas só mostravam o estado vazio
+// e a quebra no celular com dado de verdade não aparecia na foto.
+async function comConsoleCheio(contexto) {
+  const T1 = "70a98f27-fd2d-4b0b-b6ab-b8d848e511be";
+  const T2 = "d96e3643-938a-4687-8414-f29633f7cb8b";
+  const get = (corpo) => (route) => (route.request().method() === "GET" && !(route.request().headers().accept ?? "").includes("vnd.pgrst.object")
+    ? route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*", "content-range": `0-${corpo.length - 1}/${corpo.length}` }, body: JSON.stringify(corpo) })
+    : route.fallback());
+  const rpc = (corpo) => (route) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(corpo) });
+  await contexto.route(/\/rest\/v1\/tenants(\?|$)/, get([
+    { id: T1, nome: "Casa Coffee Colab Cafeteria e Padaria Artesanal", plano_codigo: "completo", tema: null, slug: "casacoffeecolab", created_at: "2026-08-01T12:00:00Z" },
+    { id: T2, nome: "GastroMundi", plano_codigo: "completo", tema: null, slug: "gastromundi", created_at: "2026-07-01T12:00:00Z" },
+  ]));
+  await contexto.route(/\/rest\/v1\/planos(\?|$)/, get([
+    { codigo: "basico", nome: "Básico", ordem: 1 }, { codigo: "completo", nome: "Completo", ordem: 6 },
+  ]));
+  await contexto.route(/\/rest\/v1\/assinaturas(\?|$)/, get([
+    { tenant_id: T1, valor_mensal: 89.9, data_vencimento: "2026-12-10", carencia_dias: 5, status: "ativo" },
+    { tenant_id: T2, valor_mensal: 89.9, data_vencimento: "2026-11-15", carencia_dias: 5, status: "carencia" },
+  ]));
+  await contexto.route(/\/rest\/v1\/addons(\?|$)/, get([
+    { codigo: "nfe", nome: "Emissão de Nota Fiscal", descricao: "NFC-e na venda" },
+    { codigo: "tef", nome: "Pagamento por TEF", descricao: "Maquininha integrada" },
+  ]));
+  await contexto.route(/\/rest\/v1\/tenant_addons(\?|$)/, get([
+    { tenant_id: T1, addon_codigo: "nfe", ativo: true, ativado_em: "2026-11-01T12:00:00Z" },
+  ]));
+  await contexto.route(/\/rest\/v1\/solicitacoes_conta(\?|$)/, get([
+    { id: "s1", nome: "Maria Souza", whatsapp: "51999990000", email: "maria@bar.com.br", estabelecimento: "Bar do Zé da Esquina", slug_desejado: "bardoze", plano_codigo: "completo", plano_nome: "Completo", plano_itens: [], plano_total: 89.9, status: "pendente", tenant_id: null, observacao: null, criado_em: "2026-11-19T18:00:00Z", decidido_em: null },
+  ]));
+  await contexto.route(/\/rest\/v1\/assinaturas_pagamentos(\?|$)/, get([
+    { tenant_id: T1, valor: 89.9, confirmado_em: "2026-11-10T13:00:00Z", estornado_em: null },
+    { tenant_id: T2, valor: 89.9, confirmado_em: "2026-11-15T13:00:00Z", estornado_em: null },
+    { tenant_id: T1, valor: 89.9, confirmado_em: "2026-10-10T13:00:00Z", estornado_em: null },
+    { tenant_id: T2, valor: 89.9, confirmado_em: "2026-10-15T13:00:00Z", estornado_em: null },
+    { tenant_id: T1, valor: 89.9, confirmado_em: "2026-09-10T13:00:00Z", estornado_em: null },
+    { tenant_id: T1, valor: 89.9, confirmado_em: "2026-08-10T13:00:00Z", estornado_em: null },
+  ]));
+  await contexto.route(/\/rest\/v1\/rpc\/analytics_plataforma/, rpc([
+    { tenant_id: T1, faturamento_centavos: 1834550, pedidos: 412, ultima_venda: "2026-11-20T13:00:00Z" },
+    { tenant_id: T2, faturamento_centavos: 0, pedidos: 0, ultima_venda: "2026-08-10T15:12:03Z" },
+  ]));
+  await contexto.route(/\/rest\/v1\/rpc\/saude_plataforma/, rpc([
+    { tenant_id: T1, fiscais_recusadas: 2, fiscais_paradas: 1, fiscal_parada_desde: "2026-11-20T10:00:00Z", impressoes_com_erro: 3, impressoes_paradas: 0, impressao_parada_desde: null },
+    { tenant_id: T2, fiscais_recusadas: 0, fiscais_paradas: 0, fiscal_parada_desde: null, impressoes_com_erro: 0, impressoes_paradas: 0, impressao_parada_desde: null },
+  ]));
+}
+
 async function comSocioDasPautas(contexto) {
   const { chave, valor } = sessaoNoNavegador("dono");
   const sessao = JSON.parse(valor);
@@ -151,14 +201,22 @@ function roteiro(largura) {
     { nome: "pautas-quadro", perfil: null, caminho: "/", host: "pautas.localhost", preparar: comSocioDasPautas },
     { nome: "pautas-nova", perfil: null, caminho: "/", host: "pautas.localhost", preparar: comSocioDasPautas,
       passo: (page) => page.getByRole("button", { name: /Nova pauta/ }).first().click({ timeout: 3000 }) },
-    { nome: "console", perfil: "plataforma", caminho: "/console" },
+    { nome: "console", perfil: "plataforma", caminho: "/console", preparar: comConsoleCheio },
     // Fase 5: aba de planos do Console. (A sacola do cardápio público não entra:
     // o estabelecimento de demonstração não tem delivery configurado.)
-    { nome: "console-planos", perfil: "plataforma", caminho: "/console",
+    { nome: "console-planos", perfil: "plataforma", caminho: "/console", preparar: comConsoleCheio,
       passo: (page) => page.getByRole("button", { name: /Planos/ }).first().click({ timeout: 3000 }) },
-    { nome: "console-feedbacks", perfil: "plataforma", caminho: "/console",
+    { nome: "console-dashboard", perfil: "plataforma", caminho: "/console", preparar: comConsoleCheio,
+      passo: (page) => page.getByRole("button", { name: /Dashboard/ }).first().click({ timeout: 3000 }) },
+    { nome: "console-pedidos", perfil: "plataforma", caminho: "/console", preparar: comConsoleCheio,
+      passo: (page) => page.getByRole("button", { name: /Pedidos de conta/ }).first().click({ timeout: 3000 }) },
+    { nome: "console-uso", perfil: "plataforma", caminho: "/console", preparar: comConsoleCheio,
+      passo: (page) => page.getByRole("button", { name: /Uso e faturamento/ }).first().click({ timeout: 3000 }) },
+    { nome: "console-saude", perfil: "plataforma", caminho: "/console", preparar: comConsoleCheio,
+      passo: (page) => page.getByRole("button", { name: /Saúde da operação/ }).first().click({ timeout: 3000 }) },
+    { nome: "console-feedbacks", perfil: "plataforma", caminho: "/console", preparar: comConsoleCheio,
       passo: (page) => page.getByRole("button", { name: /Feedbacks/ }).first().click({ timeout: 3000 }) },
-    { nome: "console-feedbacks-aprovar", perfil: "plataforma", caminho: "/console",
+    { nome: "console-feedbacks-aprovar", perfil: "plataforma", caminho: "/console", preparar: comConsoleCheio,
       passo: async (page) => {
         await page.getByRole("button", { name: /Feedbacks/ }).first().click({ timeout: 3000 });
         await page.getByRole("button", { name: "Aprovar e fazer" }).first().click({ timeout: 3000 });

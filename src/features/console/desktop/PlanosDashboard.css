@@ -382,3 +382,28 @@
 
 /* Fase 5: a largura vem da proporção por variável. */
 .pdash__barra-fill { width: var(--barra); }
+
+/* ── Celular: cada linha vira um cartão (pedido do dono, 2026-12-05) ── */
+/* A tabela rolava para o lado e no celular só o nome aparecia; o resto da
+   linha ficava escondido. Abaixo de 640px a linha empilha, e cada valor vem
+   com o nome da coluna ao lado, tirado de data-rotulo. */
+@media (max-width: 640px) {
+  .pdash__tabela thead { display: none; }
+  .pdash__tabela, .pdash__tabela tbody, .pdash__tabela tr { display: block; width: 100%; }
+  .pdash__tabela tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--gm-border);
+  }
+  .pdash__tabela tbody tr:last-child { border-bottom: none; }
+  .pdash__tabela td, .pdash__tabela th[scope="row"] {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 4px 0; border-bottom: none; text-align: right; white-space: normal;
+  }
+  .pdash__tabela td:first-child, .pdash__tabela th[scope="row"] { font-weight: 700; text-align: left; }
+  .pdash__tabela td[data-rotulo]::before {
+    content: attr(data-rotulo);
+    color: var(--gm-muted);
+    font-weight: 500;
+    text-align: left;
+  }
+}

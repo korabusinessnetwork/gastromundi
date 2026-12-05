@@ -301,3 +301,28 @@
   .auso__periodo-btn,
   .auso__tentar { min-height: 44px; }
 }
+
+/* ── Celular: cada linha vira um cartão (pedido do dono, 2026-12-05) ── */
+/* A tabela rolava para o lado e no celular só o nome aparecia; o resto da
+   linha ficava escondido. Abaixo de 640px a linha empilha, e cada valor vem
+   com o nome da coluna ao lado, tirado de data-rotulo. */
+@media (max-width: 640px) {
+  .auso__tabela thead { display: none; }
+  .auso__tabela, .auso__tabela tbody, .auso__tabela tr { display: block; width: 100%; }
+  .auso__tabela tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--gm-border);
+  }
+  .auso__tabela tbody tr:last-child { border-bottom: none; }
+  .auso__tabela td, .auso__tabela th[scope="row"] {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 4px 0; border-bottom: none; text-align: right; white-space: normal;
+  }
+  .auso__tabela td:first-child, .auso__tabela th[scope="row"] { font-weight: 700; text-align: left; }
+  .auso__tabela td[data-rotulo]::before {
+    content: attr(data-rotulo);
+    color: var(--gm-muted);
+    font-weight: 500;
+    text-align: left;
+  }
+}

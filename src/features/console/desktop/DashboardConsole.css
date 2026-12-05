@@ -1,0 +1,214 @@
+/**
+ * Aba Dashboard do Console. CSS separado do JSX (decisão 018), tokens
+ * --gm-* (ADR-007). Mesmos cartões, raios e botões de período das abas de
+ * Planos e de Uso, para quem troca de aba não sentir que mudou de sistema.
+ */
+
+.cdash {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.cdash__bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cdash__titulo {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--gm-text);
+}
+
+/* ── O que precisa de você ────────────────────────────────────────── */
+.cdash__pendencias {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cdash__pendencia {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--gm-warn) 45%, var(--gm-border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-warn) 10%, var(--gm-card));
+  color: var(--gm-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.cdash__pendencia > svg:first-child { color: var(--gm-warn); flex-shrink: 0; }
+.cdash__pendencia > span { flex: 1; }
+.cdash__seta { color: var(--gm-muted); flex-shrink: 0; }
+.cdash__pendencia:hover { border-color: var(--gm-warn); }
+.cdash__pendencia:focus-visible { outline: 2px solid var(--gm-accent); outline-offset: 2px; }
+
+.cdash__tudo-certo,
+.cdash__estado {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+  background: var(--gm-card);
+  color: var(--gm-muted);
+  font-size: 14px;
+}
+.cdash__tudo-certo { color: var(--gm-text); }
+.cdash__tudo-certo > svg { color: var(--gm-green); flex-shrink: 0; }
+.cdash__estado--erro > svg { color: var(--gm-warn); }
+
+.cdash__spin { animation: cdash-giro 0.9s linear infinite; }
+@keyframes cdash-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cdash__spin { animation: none; }
+}
+
+/* ── Cartões de número ────────────────────────────────────────────── */
+.cdash__kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.cdash__kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--gm-border);
+  border-radius: 14px;
+  background: var(--gm-card);
+  min-width: 0;
+}
+.cdash__kpi--destaque {
+  border-color: color-mix(in srgb, var(--gm-accent) 50%, var(--gm-border));
+  background: var(--gm-alow);
+}
+.cdash__kpi-icone { color: var(--gm-accent); display: inline-flex; }
+.cdash__kpi-rotulo { font-size: 13px; color: var(--gm-muted); font-weight: 600; }
+.cdash__kpi-valor {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--gm-text);
+  overflow-wrap: anywhere;
+}
+.cdash__kpi--destaque .cdash__kpi-valor { color: var(--gm-accent); }
+.cdash__kpi-ajuda { font-size: 12px; color: var(--gm-muted); line-height: 1.35; }
+
+/* ── Recebido por mês ─────────────────────────────────────────────── */
+.cdash__grafico {
+  padding: 16px;
+  border: 1px solid var(--gm-border);
+  border-radius: 14px;
+  background: var(--gm-card);
+}
+.cdash__grafico-titulo {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gm-text);
+}
+.cdash__barras {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.cdash__barra-coluna {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cdash__barra-valor {
+  min-height: 16px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gm-muted);
+  white-space: nowrap;
+}
+.cdash__barra-trilho {
+  width: 100%;
+  max-width: 48px;
+  height: 120px;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gm-border) 45%, transparent);
+}
+.cdash__barra {
+  width: 100%;
+  height: var(--altura, 0%);
+  min-height: 2px;
+  border-radius: 8px;
+  background: var(--gm-accent);
+}
+.cdash__barra-mes { font-size: 12px; color: var(--gm-muted); font-weight: 600; }
+
+/* ── Período ──────────────────────────────────────────────────────── */
+.cdash__periodo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cdash__periodo-rotulo { font-size: 13px; color: var(--gm-muted); font-weight: 600; }
+.cdash__periodo-btn {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--gm-border);
+  border-radius: 999px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cdash__periodo-btn:hover { border-color: var(--gm-accent); color: var(--gm-accent); }
+.cdash__periodo-btn:focus-visible { outline: 2px solid var(--gm-accent); outline-offset: 1px; }
+.cdash__periodo-btn--ativo {
+  background: var(--gm-alow);
+  border-color: var(--gm-accent);
+  color: var(--gm-accent);
+  font-weight: 800;
+}
+
+.cdash__ver-mais {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 4px;
+  border: none;
+  background: none;
+  color: var(--gm-accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cdash__ver-mais:focus-visible { outline: 2px solid var(--gm-accent); outline-offset: 2px; }
+
+/* ── Celular ──────────────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .cdash__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cdash__kpi-valor { font-size: 19px; }
+  .cdash__barras { gap: 6px; }
+  .cdash__barra-valor { font-size: 10px; }
+}
