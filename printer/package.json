@@ -1,7 +1,7 @@
 {
   "name": "kora-printer",
   "productName": "Kora Printer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Kora Printer: imprime as comandas e cupons do sistema KORA e recebe os pedidos do celular quando a internet cai, em segundo plano, perto do relógio.",
@@ -13,7 +13,7 @@
     "build:win": "node scripts/gerarMotor.mjs && electron-builder --win nsis --x64"
   },
   "devDependencies": {
-    "electron": "33.2.1",
+    "electron": "45.6.1",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2"
   },
