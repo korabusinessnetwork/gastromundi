@@ -165,9 +165,12 @@ export const LAYOUTS = {
   },
   casa: {
     codigo: "casa",
-    nome: "Casa Coffee (dia/noite automático)",
+    // O código "casa" fica: é o que está gravado no banco de quem já usa.
+    // Na tela, nome neutro (white-label, decisão 017): nenhum estabelecimento
+    // vê o nome de outro cliente.
+    nome: "Café (dia e noite automático)",
     descricao:
-      "Paleta Casa Coffee Colab, creme de dia, marrom-café à noite (troca às 19h/6h).",
+      "Creme de dia, marrom-café à noite (troca às 19h e às 6h).",
     variantes: { diurno: CASA_DIURNO, noturno: CASA_NOTURNO },
   },
 };

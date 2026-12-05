@@ -20,6 +20,14 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-05",
+    titulo: "Venda online aberta",
+    itens: [
+      { tipo: "melhoria", texto: "O layout de cores creme de dia e marrom-café à noite passa a se chamar Café (dia e noite automático). Quem já usa continua com ele, sem mudar nada." },
+      { tipo: "interno", texto: "Venda online do kora.codes ligada ao Asaas, e o e-mail de confirmação da conta nova volta para o cadastro em kora.codes." },
+    ],
+  },
+  {
     data: "2026-12-03",
     titulo: "Configuração fiscal quase sozinha",
     itens: [
