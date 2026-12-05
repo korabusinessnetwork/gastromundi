@@ -36,6 +36,7 @@ GastroMundi utiliza Supabase como backend gerenciado, eliminando a necessidade d
 - Definir estratégia de backup do banco de dados
 - Avaliar uso de Supabase CLI para migrações automatizadas
 - Planejar monitoramento e alertas (Sentry, Uptime Robot ou similar)
+- O que assinar e quando, por número de clientes: ver `capacidade-e-custos.md`
 
 ## Casos de Uso
 - Onboarding de novo desenvolvedor (setup de ambiente local)
