@@ -297,6 +297,9 @@ CREATE TABLE public.cadastros_self_service (
   created_at           timestamptz   NOT NULL DEFAULT now(),
   updated_at           timestamptz   NOT NULL DEFAULT now(),
   concluido_em         timestamptz,
+  -- 20261230: período escolhido no cadastro (1, 3, 6 ou 12 meses) e o valor cobrado.
+  meses                integer       NOT NULL DEFAULT 1 CHECK (meses IN (1, 3, 6, 12)),
+  valor_cobrado        numeric(10,2) CHECK (valor_cobrado IS NULL OR valor_cobrado > 0),
   UNIQUE (provedor, cobranca_id)
 );
 

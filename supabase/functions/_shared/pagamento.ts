@@ -56,6 +56,8 @@ export interface PedidoCobranca {
   cpfCnpj?: string;
   /** A forma que a pessoa escolheu na tela. */
   forma?: FormaPagamento;
+  /** Cobrança única (período pago adiantado), em vez da mensalidade que renova. */
+  avulsa?: boolean;
 }
 
 export interface DetalheCobranca {
@@ -279,6 +281,18 @@ export function criarProvedorAsaas({ chave, tokenAviso, buscar = fetch, esperar 
         email: pedido.email || undefined,
         externalReference: referencia,
       });
+      // Período pago adiantado (3, 6 ou 12 meses): uma cobrança só, sem renovar.
+      if (pedido.avulsa) {
+        const unica = await pedir("POST", "/payments", {
+          customer: cliente.id,
+          billingType: pedido.forma ? BILLING_DA_FORMA[pedido.forma] : "UNDEFINED",
+          value: pedido.valor,
+          dueDate: hojeEmBrasilia(),
+          description: pedido.descricao,
+          externalReference: referencia,
+        });
+        return { id: String(unica.id), situacao: situacaoDoAsaas(unica.status), urlPagamento: (unica.invoiceUrl as string) ?? null };
+      }
       const assinatura = await pedir("POST", "/subscriptions", {
         customer: cliente.id,
         // A forma que a pessoa escolheu na tela. Sem escolha, o Asaas mostra as
