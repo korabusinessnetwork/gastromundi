@@ -42,6 +42,8 @@ export default function RecargaAssinatura() {
   const [documento, setDocumento] = useState("");
   const [trocando, setTrocando] = useState(false);
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
+  const [confirmarCancelamento, setConfirmarCancelamento] = useState(false);
+  const [resultadoCancelamento, setResultadoCancelamento] = useState(null);
 
   if (r.carregando) {
     return (
@@ -184,6 +186,47 @@ export default function RecargaAssinatura() {
               <button type="button" className="recarga__link" onClick={() => setTrocando(false)} disabled={r.enviando}>Voltar</button>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Cancelar (pedido do dono, 2026-12-06): até 7 dias úteis depois do
+          pagamento devolve o dinheiro; depois, só desliga a renovação. A frase
+          diz qual dos dois vale ANTES do clique. Só o dono vê. */}
+      {s.vendaAberta && s.cancelamento?.podeCancelar && (
+        <div className="recarga__cancelar">
+          <h3 className="recarga__cancelar-titulo">Cancelar a assinatura</h3>
+          {resultadoCancelamento ? (
+            <p className="recarga__nota" role="status">{resultadoCancelamento}</p>
+          ) : (
+            <>
+              <p className="recarga__nota">
+                {s.cancelamento.devolve
+                  ? `Você pagou há menos de 7 dias úteis. Ao cancelar, devolvemos ${formatarReais(s.cancelamento.valorDevolvido)} e os dias desse pagamento saem da assinatura. Dá para devolver até ${new Date(`${s.cancelamento.prazoDevolucao}T12:00:00`).toLocaleDateString("pt-BR")}.`
+                  : `Ao cancelar, nenhuma cobrança nova é feita. O sistema continua funcionando até ${s.vencimento ? new Date(`${s.vencimento}T12:00:00`).toLocaleDateString("pt-BR") : "o fim do período pago"}, que já está pago. A devolução só existe até 7 dias úteis depois do pagamento.`}
+              </p>
+              {confirmarCancelamento ? (
+                <span className="recarga__confirmar">
+                  <button type="button" className="recarga__botao-secundario" onClick={() => setConfirmarCancelamento(false)} disabled={r.enviando}>Manter a assinatura</button>
+                  <button type="button" className="recarga__botao-perigo" disabled={r.enviando} aria-busy={r.enviando}
+                    onClick={async () => {
+                      const res = await r.cancelarAssinatura();
+                      setConfirmarCancelamento(false);
+                      if (res.ok) {
+                        setResultadoCancelamento(res.devolvido > 0
+                          ? `Assinatura cancelada. Devolvemos ${formatarReais(res.devolvido)}; o dinheiro volta pela mesma forma de pagamento.`
+                          : "Assinatura cancelada. Nenhuma cobrança nova será feita, e o sistema funciona até o fim do período já pago.");
+                      }
+                    }}>
+                    {r.enviando ? "Cancelando…" : s.cancelamento.devolve ? "Sim, cancelar e devolver" : "Sim, cancelar"}
+                  </button>
+                </span>
+              ) : (
+                <button type="button" className="recarga__link recarga__link--perigo" onClick={() => setConfirmarCancelamento(true)}>
+                  Cancelar a assinatura
+                </button>
+              )}
+            </>
+          )}
         </div>
       )}
     </section>

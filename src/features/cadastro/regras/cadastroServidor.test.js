@@ -302,6 +302,14 @@ describe("provedor Asaas", () => {
     expect(chamadas[1].corpo.billingType).toBe("CREDIT_CARD");
   });
 
+  it("estorno devolve o pagamento inteiro pelo Asaas", async () => {
+    const { buscar, chamadas } = asaasFalso([{ corpo: { status: "REFUNDED" } }]);
+    const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar });
+    await p.estornarPagamento("pay_7");
+    expect(chamadas[0]).toMatchObject({ metodo: "POST" });
+    expect(chamadas[0].url).toMatch(/\/payments\/pay_7\/refund$/);
+  });
+
   it("período pago de uma vez vira cobrança única, sem assinatura", async () => {
     const { buscar, chamadas } = asaasFalso([
       { corpo: { id: "cus_1" } },

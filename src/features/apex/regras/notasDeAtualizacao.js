@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-06",
     titulo: "Kora Printer que se atualiza sozinho",
     itens: [
+      { tipo: "novo", texto: "Minha assinatura: o dono pode cancelar a assinatura ali mesmo. Até 7 dias úteis depois do pagamento, o dinheiro é devolvido. Depois disso, cancelar só para as próximas cobranças, e o sistema funciona até o fim do período já pago. A tela diz qual dos dois vale antes do clique." },
       { tipo: "melhoria", texto: "Assinatura: se um pagamento for estornado ou contestado no cartão, os dias que ele deu saem do vencimento e o pagamento aparece como estornado no histórico. Se a contestação for resolvida a favor, os dias voltam sozinhos." },
       { tipo: "interno", texto: "Atualizadas seis peças internas do sistema e do Kora Printer, o que fechou três alertas de segurança de ferramentas de terceiros. Nada muda no uso." },
       { tipo: "novo", texto: "Na contratação pelo kora.codes, a pessoa escolhe por quanto tempo: 1 mês, que renova todo mês, ou 3 meses com 10% de desconto, 6 meses com 20% e 1 ano com 40%, pagos de uma vez. O resumo diz quantos meses de mensalidade o pagamento cobre, e o sistema já nasce com esses meses de uso." },

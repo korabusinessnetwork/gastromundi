@@ -43,3 +43,8 @@ export function conferirRecarga() {
 export function cancelarRenovacao() {
   return chamar({ acao: "cancelar_renovacao" });
 }
+
+/** Cancela a assinatura: devolve se estiver nos 7 dias úteis, senão só desliga a renovação. */
+export function cancelarAssinatura() {
+  return chamar({ acao: "cancelar" });
+}

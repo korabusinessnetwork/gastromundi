@@ -103,6 +103,8 @@ export interface ProvedorPagamento {
   detalharPagamento(pagamentoId: string): Promise<PagamentoDetalhado>;
   /** Encerra a assinatura recorrente: as próximas cobranças deixam de existir. */
   cancelarAssinatura(assinaturaId: string): Promise<void>;
+  /** Devolve o valor inteiro de um pagamento já recebido. */
+  estornarPagamento(pagamentoId: string): Promise<void>;
 }
 
 /** Forma da recarga. Débito vai pela página do gateway, onde a pessoa escolhe. */
@@ -177,6 +179,9 @@ export const provedorDeTeste: ProvedorPagamento = {
     return Promise.resolve({ id, situacao: pago ? "paga" : "pendente", valor: 0, referencia: pago ? id.slice(PREFIXO_TESTE.length) : null, assinaturaId: null, billingType: null });
   },
   cancelarAssinatura() {
+    return Promise.resolve();
+  },
+  estornarPagamento() {
     return Promise.resolve();
   },
 };
@@ -401,6 +406,11 @@ export function criarProvedorAsaas({ chave, tokenAviso, buscar = fetch, esperar 
       const id = String(assinaturaId ?? "").trim();
       if (!id) return;
       await pedir("DELETE", `/subscriptions/${encodeURIComponent(id)}`);
+    },
+    async estornarPagamento(pagamentoId) {
+      const id = String(pagamentoId ?? "").trim();
+      if (!id) throw new Error("Pagamento sem identificação.");
+      await pedir("POST", `/payments/${encodeURIComponent(id)}/refund`, {});
     },
     lerAviso({ cabecalhos, corpo }) {
       const recebido = String(cabecalhos["asaas-access-token"] ?? "");
