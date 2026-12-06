@@ -64,8 +64,10 @@ export function usePedidosDelivery() {
   useEffect(() => {
     return assinarMudancas(
       "delivery-pending-espelho",
-      { event: "INSERT", table: "pending", filter: "created_by=eq.delivery" },
-      () => { recarregar(); },
+      // O Realtime aceita um filtro só, e ele já é o do estabelecimento: a
+      // origem do pedido é conferida aqui.
+      { event: "INSERT", table: "pending" },
+      (payload) => { if (payload.new?.created_by === "delivery") recarregar(); },
     );
   }, [recarregar]);
 

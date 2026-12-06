@@ -1,0 +1,132 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const mock = vi.hoisted(() => ({ atual: null }));
+
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  mock.atual = createMockSupabase();
+  return { supabase: mock.atual };
+});
+
+import {
+  assinarMudancas, estabelecimentoDoToken, ligacoesDoCanal, eventoDeOutroEstabelecimento,
+} from "./tempoReal";
+
+const supa = () => mock.atual;
+const LOJA_A = "11111111-1111-1111-1111-111111111111";
+const LOJA_B = "22222222-2222-2222-2222-222222222222";
+
+/** Token no formato do Supabase (base64url), com o tenant em app_metadata. */
+function token(tenantId) {
+  const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `${b64url({ alg: "HS256" })}.${b64url({ sub: "u1", app_metadata: { tenant_id: tenantId, nome: "Café São João" } })}.assinatura`;
+}
+
+const sessao = (tenantId) => ({ data: { session: { access_token: token(tenantId) } } });
+const esperar = () => new Promise((r) => setTimeout(r, 0));
+
+/** Ligações `.on(...)` feitas no canal de nome `nome`, na ordem. */
+function ligacoesDe(nome) {
+  const i = supa().channel.mock.calls.findIndex(([n]) => n === nome);
+  if (i < 0) return null;
+  return supa().channel.mock.results[i].value.on.mock.calls.map(([, opcoes]) => opcoes);
+}
+
+beforeEach(() => {
+  supa().reset();
+  supa().channel.mockClear();
+  supa().removeChannel.mockClear();
+  supa().auth.getSession.mockImplementation(() => Promise.resolve({ data: { session: null } }));
+  supa().auth.onAuthStateChange.mockImplementation(() => ({ data: { subscription: { unsubscribe: vi.fn() } } }));
+});
+
+describe("estabelecimentoDoToken", () => {
+  it("lê o tenant do token, o mesmo valor que a RLS usa", () => {
+    expect(estabelecimentoDoToken(token(LOJA_A))).toBe(LOJA_A);
+  });
+  it("devolve null para super-admin, sem token ou token ilegível", () => {
+    expect(estabelecimentoDoToken(token(null))).toBeNull();
+    expect(estabelecimentoDoToken(undefined)).toBeNull();
+    expect(estabelecimentoDoToken("abc")).toBeNull();
+    expect(estabelecimentoDoToken("a.%%%.c")).toBeNull();
+  });
+});
+
+describe("ligacoesDoCanal", () => {
+  it("com estabelecimento, filtra INSERT e UPDATE e deixa DELETE sem filtro", () => {
+    expect(ligacoesDoCanal({ table: "mesas" }, LOJA_A)).toEqual([
+      { event: "INSERT", schema: "public", table: "mesas", filter: `tenant_id=eq.${LOJA_A}` },
+      { event: "UPDATE", schema: "public", table: "mesas", filter: `tenant_id=eq.${LOJA_A}` },
+      { event: "DELETE", schema: "public", table: "mesas" },
+    ]);
+    expect(ligacoesDoCanal({ event: "INSERT", table: "pending" }, LOJA_A)).toEqual([
+      { event: "INSERT", schema: "public", table: "pending", filter: `tenant_id=eq.${LOJA_A}` },
+    ]);
+  });
+  it("sem estabelecimento (super-admin), assina como sempre: uma ligação sem filtro", () => {
+    expect(ligacoesDoCanal({ table: "mesas" }, null)).toEqual([{ event: "*", schema: "public", table: "mesas" }]);
+  });
+});
+
+describe("eventoDeOutroEstabelecimento", () => {
+  it("descarta o DELETE de outro estabelecimento e deixa passar o próprio", () => {
+    expect(eventoDeOutroEstabelecimento({ eventType: "DELETE", old: { tenant_id: LOJA_B, numero: "5" } }, LOJA_A)).toBe(true);
+    expect(eventoDeOutroEstabelecimento({ eventType: "DELETE", old: { tenant_id: LOJA_A, numero: "5" } }, LOJA_A)).toBe(false);
+    expect(eventoDeOutroEstabelecimento({ eventType: "DELETE", old: { id: "p1" } }, LOJA_A)).toBe(false);
+    expect(eventoDeOutroEstabelecimento({ eventType: "DELETE", old: { tenant_id: LOJA_B } }, null)).toBe(false);
+  });
+});
+
+describe("assinarMudancas", () => {
+  it("abre o canal do estabelecimento com o filtro, depois de ler a sessão", async () => {
+    supa().auth.getSession.mockResolvedValue(sessao(LOJA_A));
+    assinarMudancas("mesas-realtime", { table: "mesas" }, vi.fn());
+    expect(supa().channel).not.toHaveBeenCalled();
+    await esperar();
+    expect(ligacoesDe(`mesas-realtime:${LOJA_A}`)).toEqual(ligacoesDoCanal({ table: "mesas" }, LOJA_A));
+  });
+
+  it("entrega o evento do próprio estabelecimento e descarta o DELETE de outro", async () => {
+    supa().auth.getSession.mockResolvedValue(sessao(LOJA_A));
+    const aoMudar = vi.fn();
+    assinarMudancas("mesas-realtime", { table: "mesas" }, aoMudar);
+    await esperar();
+    // O mock entrega a todas as ligações do canal; o que importa é quem chega à tela.
+    supa().emitRealtime(`mesas-realtime:${LOJA_A}`, { eventType: "DELETE", old: { tenant_id: LOJA_B, numero: "5" } });
+    expect(aoMudar).not.toHaveBeenCalled();
+    supa().emitRealtime(`mesas-realtime:${LOJA_A}`, { eventType: "DELETE", old: { tenant_id: LOJA_A, numero: "5" } });
+    expect(aoMudar).toHaveBeenCalled();
+    expect(aoMudar.mock.calls.every(([p]) => p.old.tenant_id === LOJA_A)).toBe(true);
+  });
+
+  it("refaz o canal quando outro login troca o estabelecimento, e não refaz no mesmo", async () => {
+    let avisar;
+    supa().auth.onAuthStateChange.mockImplementation((cb) => { avisar = cb; return { data: { subscription: { unsubscribe: vi.fn() } } }; });
+    supa().auth.getSession.mockResolvedValue(sessao(LOJA_A));
+    assinarMudancas("sales-realtime", { table: "sales" }, vi.fn());
+    await esperar();
+    avisar("TOKEN_REFRESHED", { access_token: token(LOJA_A) });
+    expect(supa().channel).toHaveBeenCalledTimes(1);
+
+    avisar("SIGNED_IN", { access_token: token(LOJA_B) });
+    expect(supa().removeChannel).toHaveBeenCalledTimes(1);
+    expect(ligacoesDe(`sales-realtime:${LOJA_B}`)[0].filter).toBe(`tenant_id=eq.${LOJA_B}`);
+  });
+
+  it("cancelar antes de a sessão chegar não deixa canal aberto nem escuta de login", async () => {
+    const unsubscribe = vi.fn();
+    supa().auth.onAuthStateChange.mockImplementation(() => ({ data: { subscription: { unsubscribe } } }));
+    supa().auth.getSession.mockResolvedValue(sessao(LOJA_A));
+    const cancelar = assinarMudancas("estoque-realtime", { table: "estoque" }, vi.fn());
+    cancelar();
+    await esperar();
+    expect(supa().channel).not.toHaveBeenCalled();
+    expect(unsubscribe).toHaveBeenCalled();
+  });
+
+  it("sem estabelecimento na sessão, assina com o nome e o formato de antes", async () => {
+    assinarMudancas("pending-realtime", { table: "pending" }, vi.fn());
+    await esperar();
+    expect(ligacoesDe("pending-realtime")).toEqual([{ event: "*", schema: "public", table: "pending" }]);
+  });
+});
