@@ -28,6 +28,8 @@
 --                                               assinaturas_pagamentos)
 --   20260914_identidade_tenant.sql             (só funções)
 --   20260915_alternar_addon_tenant.sql         (só funções)
+--   20261230_jarvas_limite_diario.sql          (coluna planos.jarvas_perguntas_dia,
+--                                               tabela jarvas_uso_diario e a RPC)
 --
 -- ── Convenções de RLS ─────────────────────────────────────────
 -- (20240107_rls_por_role.sql; claim corrigido em
@@ -86,7 +88,8 @@ CREATE TABLE public.planos (
   codigo text    PRIMARY KEY,
   nome   text    NOT NULL,
   ordem  integer NOT NULL UNIQUE,
-  ativo  boolean NOT NULL DEFAULT true
+  ativo  boolean NOT NULL DEFAULT true,
+  jarvas_perguntas_dia integer NOT NULL DEFAULT 30 CHECK (jarvas_perguntas_dia >= 0) -- 20261230
 );
 
 CREATE TABLE public.planos_modulos (
@@ -298,6 +301,16 @@ CREATE TABLE public.cadastros_self_service (
   updated_at           timestamptz   NOT NULL DEFAULT now(),
   concluido_em         timestamptz,
   UNIQUE (provedor, cobranca_id)
+);
+
+-- ── Limite diário do Jarvas — 20261230_jarvas_limite_diario.sql
+-- Tabela só do servidor: RLS ligada e nenhuma policy. Quem conta e confere é a
+-- RPC jarvas_consumir_pergunta(), com o tenant de tenant_atual_id().
+CREATE TABLE public.jarvas_uso_diario (
+  tenant_id uuid    NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  dia       date    NOT NULL,
+  perguntas integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, dia)
 );
 
 -- ── Recarga da assinatura (Minha assinatura) — 20261229_assinatura_recarga.sql
