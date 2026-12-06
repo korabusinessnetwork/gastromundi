@@ -23,3 +23,22 @@ export function estabelecimentoDoToken(accessToken) {
     return null;
   }
 }
+
+/**
+ * O papel no estabelecimento gravado no token (`app_metadata.gastro_role`), o
+ * mesmo que a RLS lê. Serve para a tela não pedir o que a RLS vai negar.
+ *
+ * @param {string | null | undefined} accessToken
+ * @returns {string | null} "admin", "gerente", "caixa", "garcom", "plataforma" ou null
+ */
+export function papelDoToken(accessToken) {
+  if (typeof accessToken !== "string") return null;
+  const carga = accessToken.split(".")[1];
+  if (!carga) return null;
+  try {
+    const papel = JSON.parse(atob(carga.replace(/-/g, "+").replace(/_/g, "/")))?.app_metadata?.gastro_role;
+    return typeof papel === "string" && papel ? papel : null;
+  } catch {
+    return null;
+  }
+}

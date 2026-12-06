@@ -16,12 +16,12 @@ const LOJA_A = "11111111-1111-1111-1111-111111111111";
 const LOJA_B = "22222222-2222-2222-2222-222222222222";
 
 /** Token no formato do Supabase (base64url), com o tenant em app_metadata. */
-function token(tenantId) {
+function token(tenantId, papel = "garcom") {
   const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return `${b64url({ alg: "HS256" })}.${b64url({ sub: "u1", app_metadata: { tenant_id: tenantId, nome: "Café São João" } })}.assinatura`;
+  return `${b64url({ alg: "HS256" })}.${b64url({ sub: "u1", app_metadata: { tenant_id: tenantId, gastro_role: papel, nome: "Café São João" } })}.assinatura`;
 }
 
-const sessao = (tenantId) => ({ data: { session: { access_token: token(tenantId) } } });
+const sessao = (tenantId, papel) => ({ data: { session: { access_token: token(tenantId, papel) } } });
 const esperar = () => new Promise((r) => setTimeout(r, 0));
 
 /** Ligações `.on(...)` feitas no canal de nome `nome`, na ordem. */
@@ -164,6 +164,30 @@ describe("Broadcast privado (VITE_TEMPO_REAL_BROADCAST=1)", () => {
     expect(supa().removeChannel).not.toHaveBeenCalled();
     sairCozinha();
     expect(supa().removeChannel).toHaveBeenCalledTimes(1);
+  });
+
+  it("cada tabela vai para o canal do nível de leitura que a RLS dela tem", async () => {
+    const { topicosDaTabela } = await import("./tempoReal");
+    expect(topicosDaTabela("mesas", LOJA_A, "garcom")).toEqual([`gm:${LOJA_A}`]);
+    expect(topicosDaTabela("sales", LOJA_A, "garcom")).toEqual([]);
+    expect(topicosDaTabela("delivery_pedidos", LOJA_A, "garcom")).toEqual([]);
+    expect(topicosDaTabela("sales", LOJA_A, "caixa")).toEqual([`gm:${LOJA_A}:caixa`]);
+    expect(topicosDaTabela("jarvas_insights", LOJA_A, "caixa")).toEqual([`gm:${LOJA_A}`]);
+    expect(topicosDaTabela("jarvas_insights", LOJA_A, "gerente")).toEqual([`gm:${LOJA_A}`, `gm:${LOJA_A}:gestao`]);
+  });
+
+  it("garçom não entra no canal das vendas; gerente entra e recebe", async () => {
+    supa().auth.getSession.mockResolvedValue(sessao(LOJA_A, "garcom"));
+    assinarMudancas("sales-realtime", { table: "sales" }, vi.fn());
+    await esperar();
+    expect(supa().channel.mock.calls.some(([n]) => String(n).endsWith(":caixa"))).toBe(false);
+
+    supa().auth.getSession.mockResolvedValue(sessao(LOJA_B, "gerente"));
+    const vendas = vi.fn();
+    assinarMudancas("sales-realtime", { table: "sales" }, vendas);
+    await esperar();
+    supa().emitRealtime(`gm:${LOJA_B}:caixa`, { event: "sales.INSERT", payload: { record: { tenant_id: LOJA_B, id: "v1" } } });
+    expect(vendas).toHaveBeenCalledTimes(1);
   });
 
   it("sem estabelecimento no token (super-admin), fica no modo antigo", async () => {

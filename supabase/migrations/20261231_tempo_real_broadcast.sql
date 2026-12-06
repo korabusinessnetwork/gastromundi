@@ -7,10 +7,19 @@
 -- mudança é conferida contra todos os aparelhos, o que não escala.
 --
 -- Como fica: um gatilho em cada tabela que atualiza ao vivo publica a mudança
--- no canal privado do próprio estabelecimento, `gm:<tenant_id>`, com o evento
--- `<tabela>.<OPERAÇÃO>` (ex.: `mesas.DELETE`). A policy em realtime.messages só
--- deixa ler o canal cujo tenant é o do token de quem ouve. Ninguém escreve nesses
--- canais pelo navegador: não há policy de INSERT.
+-- no canal privado do próprio estabelecimento, com o evento `<tabela>.<OPERAÇÃO>`
+-- (ex.: `mesas.DELETE`). O Broadcast não passa pela RLS das tabelas, então o
+-- canal repete as regras de leitura por papel que elas têm hoje:
+--   gm:<tenant>          mesas, pending, estoque e insights operacionais:
+--                        qualquer usuário do estabelecimento (como a RLS delas)
+--   gm:<tenant>:caixa    sales e delivery_pedidos: caixa, gerente e admin
+--                        (sales_all_caixa_up e delivery_pedidos_select_caixa_up)
+--   gm:<tenant>:gestao   insights estratégicos do Jarvas: gerente e admin
+--                        (jarvas_insights_select_estrategico)
+-- A policy em realtime.messages confere o tenant do token e, nos canais
+-- restritos, o papel. Ninguém escreve nesses canais pelo navegador: não há
+-- policy de INSERT. Tabela nova neste gatilho exige conferir a RLS dela e pôr no
+-- canal do mesmo nível.
 --
 -- Compatível com o modo antigo: aplicar esta migration não muda nada na tela.
 -- A tela só passa a ouvir o Broadcast quando VITE_TEMPO_REAL_BROADCAST=1 na
@@ -26,10 +35,21 @@ SET search_path = ''
 AS $$
 DECLARE
   v_tenant uuid := COALESCE(NEW.tenant_id, OLD.tenant_id);
+  v_nivel  text := '';
 BEGIN
+  IF TG_TABLE_NAME IN ('sales', 'delivery_pedidos') THEN
+    v_nivel := ':caixa';
+  ELSIF TG_TABLE_NAME = 'jarvas_insights' THEN
+    -- Estratégico antes ou depois da mudança vai para a gestão: um insight que
+    -- deixa de ser estratégico não vaza o conteúdo antigo no canal geral.
+    IF COALESCE(NEW.visibilidade, '') = 'estrategico' OR COALESCE(OLD.visibilidade, '') = 'estrategico' THEN
+      v_nivel := ':gestao';
+    END IF;
+  END IF;
+
   IF v_tenant IS NOT NULL THEN
     PERFORM realtime.broadcast_changes(
-      'gm:' || v_tenant::text,             -- canal do estabelecimento
+      'gm:' || v_tenant::text || v_nivel,  -- canal do estabelecimento, no nível de leitura
       TG_TABLE_NAME || '.' || TG_OP,       -- evento: tabela e operação
       TG_OP,
       TG_TABLE_NAME,
@@ -68,12 +88,23 @@ DROP TRIGGER IF EXISTS gm_transmitir ON public.jarvas_insights;
 CREATE TRIGGER gm_transmitir AFTER INSERT OR UPDATE OR DELETE ON public.jarvas_insights
   FOR EACH ROW EXECUTE FUNCTION public.gm_transmitir_mudanca();
 
--- Quem ouve: só o canal do próprio estabelecimento, e só mensagem de Broadcast.
--- Sem tenant no token (super-admin), a comparação dá nulo e nada é lido.
+-- Quem ouve: só os canais do próprio estabelecimento, nos níveis que o papel do
+-- token permite, e só mensagem de Broadcast. Sem tenant no token (super-admin),
+-- a comparação dá nulo e nada é lido.
 DROP POLICY IF EXISTS gm_ler_canal_do_estabelecimento ON realtime.messages;
 CREATE POLICY gm_ler_canal_do_estabelecimento ON realtime.messages
   FOR SELECT TO authenticated
   USING (
     realtime.messages.extension = 'broadcast'
-    AND (SELECT realtime.topic()) = 'gm:' || (SELECT public.tenant_atual_id())::text
+    AND (
+      (SELECT realtime.topic()) = 'gm:' || (SELECT public.tenant_atual_id())::text
+      OR (
+        (SELECT realtime.topic()) = 'gm:' || (SELECT public.tenant_atual_id())::text || ':caixa'
+        AND (auth.jwt() -> 'app_metadata' ->> 'gastro_role') IN ('caixa', 'gerente', 'admin')
+      )
+      OR (
+        (SELECT realtime.topic()) = 'gm:' || (SELECT public.tenant_atual_id())::text || ':gestao'
+        AND (auth.jwt() -> 'app_metadata' ->> 'gastro_role') IN ('gerente', 'admin')
+      )
+    )
   );

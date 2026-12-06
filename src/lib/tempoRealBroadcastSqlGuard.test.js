@@ -32,7 +32,17 @@ describe("migration do tempo real por Broadcast", () => {
   it("só lê o canal quem tem o mesmo estabelecimento no token, e só Broadcast", () => {
     expect(SQL).toMatch(/ON realtime\.messages\s+FOR SELECT TO authenticated/);
     expect(SQL).toMatch(/realtime\.messages\.extension = 'broadcast'/);
-    expect(SQL).toMatch(/\(SELECT realtime\.topic\(\)\) = 'gm:' \|\| \(SELECT public\.tenant_atual_id\(\)\)::text/);
+    expect(SQL).toMatch(/\(SELECT realtime\.topic\(\)\) = 'gm:' \|\| \(SELECT public\.tenant_atual_id\(\)\)::text\s/);
+  });
+
+  it("vendas e delivery só no canal de caixa, lido por caixa, gerente e admin (a RLS delas)", () => {
+    expect(SQL).toMatch(/IF TG_TABLE_NAME IN \('sales', 'delivery_pedidos'\) THEN\s+v_nivel := ':caixa';/);
+    expect(SQL).toMatch(/::text \|\| ':caixa'\s+AND \(auth\.jwt\(\) -> 'app_metadata' ->> 'gastro_role'\) IN \('caixa', 'gerente', 'admin'\)/);
+  });
+
+  it("insight estratégico, antes ou depois da mudança, só no canal de gestão (gerente e admin)", () => {
+    expect(SQL).toMatch(/COALESCE\(NEW\.visibilidade, ''\) = 'estrategico' OR COALESCE\(OLD\.visibilidade, ''\) = 'estrategico'/);
+    expect(SQL).toMatch(/::text \|\| ':gestao'\s+AND \(auth\.jwt\(\) -> 'app_metadata' ->> 'gastro_role'\) IN \('gerente', 'admin'\)/);
   });
 
   it("ninguém escreve nos canais pelo navegador: não há policy de INSERT", () => {

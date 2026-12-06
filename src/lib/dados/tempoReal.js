@@ -11,7 +11,7 @@
 // quem garante o isolamento; o filtro só poupa o banco de trabalho inútil.
 
 import { supabase } from "@/lib/supabase";
-import { estabelecimentoDoToken } from "@/lib/tokenSessao";
+import { estabelecimentoDoToken, papelDoToken } from "@/lib/tokenSessao";
 
 const EVENTOS = ["INSERT", "UPDATE", "DELETE"];
 
@@ -64,17 +64,22 @@ export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
   let desmontar = null;
   let tenantDoCanal = null;
 
-  const montar = (tenantId) => {
-    if (!ativo || (desmontar && tenantId === tenantDoCanal)) return;
+  const montar = (token) => {
+    const tenantId = estabelecimentoDoToken(token);
+    const papel = papelDoToken(token);
+    const chave = `${tenantId}|${papel}`;
+    if (!ativo || (desmontar && chave === tenantDoCanal)) return;
     if (desmontar) desmontar();
-    tenantDoCanal = tenantId;
+    tenantDoCanal = chave;
 
     if (tenantId && transmissaoLigada()) {
-      desmontar = entrarNaTransmissao(tenantId, ({ tabela, payload }) => {
+      const ouvinte = ({ tabela, payload }) => {
         if (tabela !== table) return;
         if (event !== "*" && payload.eventType !== event) return;
         if (!eventoDeOutroEstabelecimento(payload, tenantId)) aoMudar(payload);
-      });
+      };
+      const saidas = topicosDaTabela(table, tenantId, papel).map((topico) => entrarNaTransmissao(topico, ouvinte));
+      desmontar = () => saidas.forEach((sair) => sair());
       return;
     }
 
@@ -91,10 +96,10 @@ export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
   };
 
   const escuta = supabase.auth.onAuthStateChange?.((_evento, session) => {
-    montar(estabelecimentoDoToken(session?.access_token));
+    montar(session?.access_token);
   });
   Promise.resolve(supabase.auth.getSession?.())
-    .then((r) => montar(estabelecimentoDoToken(r?.data?.session?.access_token)))
+    .then((r) => montar(r?.data?.session?.access_token))
     .catch(() => montar(null));
 
   return () => {
@@ -106,10 +111,30 @@ export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
 
 // ── Broadcast privado (migration 20261231_tempo_real_broadcast.sql) ──────────
 // Ligado por VITE_TEMPO_REAL_BROADCAST=1, só depois de a migration estar no
-// banco. Um canal privado por estabelecimento, `gm:<tenant_id>`, que a policy
-// em realtime.messages só deixa ler a quem tem esse tenant no token. O evento
-// é `<tabela>.<OPERAÇÃO>`. A biblioteca reaproveita o canal de mesmo nome, então
-// as telas dividem um canal só, com contagem de quem ouve: o último a sair fecha.
+// banco. Canais privados por estabelecimento e por nível de leitura, que a
+// policy em realtime.messages só deixa ler a quem tem esse tenant e o papel
+// certo no token. O evento é `<tabela>.<OPERAÇÃO>`. A biblioteca reaproveita o
+// canal de mesmo nome, então as telas dividem cada canal, com contagem de quem
+// ouve: o último a sair fecha.
+
+const PAPEIS_CAIXA = ["caixa", "gerente", "admin"];
+const PAPEIS_GESTAO = ["gerente", "admin"];
+
+/**
+ * Os canais em que a mudança de `table` chega, para o papel do token. Espelha
+ * o gatilho da migration e as regras de leitura de cada tabela: canal que o
+ * papel não pode ler nem é pedido.
+ */
+export function topicosDaTabela(table, tenantId, papel) {
+  const geral = `gm:${tenantId}`;
+  if (table === "sales" || table === "delivery_pedidos") {
+    return PAPEIS_CAIXA.includes(papel) ? [`${geral}:caixa`] : [];
+  }
+  if (table === "jarvas_insights") {
+    return PAPEIS_GESTAO.includes(papel) ? [geral, `${geral}:gestao`] : [geral];
+  }
+  return [geral];
+}
 
 /** A tela ouve o Broadcast em vez do modo antigo (postgres_changes)? */
 export function transmissaoLigada() {
@@ -132,8 +157,7 @@ export function paraMudanca(mensagem) {
 
 const transmissoes = new Map();
 
-function entrarNaTransmissao(tenantId, ouvinte) {
-  const topico = `gm:${tenantId}`;
+function entrarNaTransmissao(topico, ouvinte) {
   let t = transmissoes.get(topico);
   if (!t) {
     const channel = supabase.channel(topico, { config: { private: true } });
