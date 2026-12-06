@@ -23,6 +23,31 @@ function mensagem(el, texto, tipo) {
   el.className = `kp-msg${tipo ? ` kp-msg--${tipo}` : ""}`;
 }
 
+// Aviso de versão nova: o botão instala sozinho; enquanto baixa, mostra o
+// andamento; ao instalar, o programa fecha e abre de novo já atualizado.
+function desenharAtualizacao(versaoNova, atualizacao) {
+  $("versao-nova").hidden = !versaoNova;
+  if (!versaoNova) return;
+  const fase = atualizacao?.fase;
+  const botao = $("versao-nova-baixar");
+  const barra = $("versao-nova-barra");
+  botao.hidden = fase === "baixando" || fase === "instalando";
+  barra.hidden = fase !== "baixando";
+  if (fase === "baixando") {
+    const pct = atualizacao.progresso;
+    $("versao-nova-texto").textContent = pct == null ? "Baixando a versão nova…" : `Baixando a versão nova… ${pct}%`;
+    barra.style.setProperty("--progresso", `${pct ?? 30}%`);
+  } else if (fase === "instalando") {
+    $("versao-nova-texto").textContent = "Instalando. O Kora Printer fecha e abre de novo sozinho em instantes.";
+  } else if (fase === "erro") {
+    $("versao-nova-texto").textContent = atualizacao.erro;
+    botao.textContent = "Tentar de novo";
+  } else {
+    $("versao-nova-texto").textContent = `Versão nova disponível (${versaoNova.versao})`;
+    botao.textContent = "Atualizar agora";
+  }
+}
+
 function desenhar(e) {
 
   const r = e.resumo;
@@ -32,8 +57,7 @@ function desenhar(e) {
     ? `${e.estabelecimento.nome}, ${tempoLigado(e.ligadoDesde)}`
     : r.detalhe;
 
-  $("versao-nova").hidden = !e.versaoNova;
-  if (e.versaoNova) $("versao-nova-texto").textContent = `Versão nova disponível (${e.versaoNova.versao})`;
+  desenharAtualizacao(e.versaoNova, e.atualizacao);
 
   $("problema").hidden = !r.passos;
   if (r.passos) {
@@ -161,7 +185,21 @@ $("tentar").addEventListener("click", async () => {
   $("tentar").disabled = false;
   mensagem($("tentar-msg"), r.reenviadas > 0 ? `${r.reenviadas} ${r.reenviadas === 1 ? "impressão voltou" : "impressões voltaram"} para a fila.` : "A fila tenta de novo sozinha a cada poucos segundos.", "ok");
 });
-$("versao-nova-baixar").addEventListener("click", () => api.baixarVersao());
+$("versao-nova-baixar").addEventListener("click", async () => {
+  const r = await api.baixarVersao();
+  if (r && !r.ok) $("versao-nova-texto").textContent = r.erro;
+});
+
+$("procurar-versao").addEventListener("click", async () => {
+  const botao = $("procurar-versao");
+  botao.disabled = true;
+  mensagem($("procurar-msg"), "Procurando…");
+  const r = await api.procurarVersao();
+  botao.disabled = false;
+  if (!r?.ok) mensagem($("procurar-msg"), r?.erro ?? "Não deu para procurar agora.", "erro");
+  else if (r.versaoNova) mensagem($("procurar-msg"), `Versão ${r.versaoNova.versao} disponível, veja o aviso no topo.`, "ok");
+  else mensagem($("procurar-msg"), "Você já está na versão mais nova.", "ok");
+});
 
 // Código para ligar o celular do garçom: 6 dígitos, vale 5 minutos.
 let relogioPareamento = null;

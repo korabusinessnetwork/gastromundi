@@ -10,7 +10,9 @@
 // - na primeira vez, aposenta a Ponte antiga (que abria o CMD ao ligar o PC):
 //   pede a ela para desligar a abertura automática e sair, e limpa tarefa
 //   agendada e atalhos que tenham sobrado;
-// - avisa quando há versão nova (link do Google Drive, lido de kora.codes).
+// - avisa quando há versão nova (lida de kora.codes) e se atualiza sozinho
+//   com um toque em "Atualizar agora": baixa o instalador dos Releases do
+//   GitHub, instala sem perguntar nada e abre de novo.
 
 import { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, Notification, shell } from "electron";
 import { spawn, execFile } from "node:child_process";
@@ -18,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { resumirEstado, ultimasImpressoes, temVersaoNova, trabalhosParaTentarDeNovo } from "./lib/estado.js";
+import { resumirEstado, ultimasImpressoes, temVersaoNova, trabalhosParaTentarDeNovo, linkDeAtualizacaoConfiavel, porcentagemBaixada, versaoValida, digitalDoInstalador } from "./lib/estado.js";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ_PONTE = app.isPackaged ? path.join(process.resourcesPath, "ponte") : path.join(AQUI, "..", "ponte");
@@ -38,6 +40,8 @@ let ultimoTipo = null;
 let ultimoEstado = null;
 let impressoras = [];
 let versaoNova = null;
+// Atualização em andamento: { fase: "baixando" | "instalando" | "erro", progresso, erro }.
+let atualizacao = null;
 let ponteJaRespondeu = false;
 const ligadoDesde = Date.now();
 
@@ -217,6 +221,7 @@ async function lerEstado() {
       : null,
     versao: app.getVersion(),
     versaoNova,
+    atualizacao,
     abrirComWindows: app.getLoginItemSettings().openAtLogin,
     ligadoDesde,
   };
@@ -242,17 +247,78 @@ async function lerImpressoras() {
   }
 }
 
+/** Confere em kora.codes se há versão nova. Devolve false quando não deu para perguntar. */
 async function conferirVersao() {
   try {
     const res = await fetch(URL_VERSAO, { cache: "no-store" });
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const dados = await res.json();
     const link = String(dados?.link ?? "");
-    versaoNova = temVersaoNova(app.getVersion(), dados?.versao) && /^https:\/\//.test(link)
+    versaoNova = versaoValida(dados?.versao) && temVersaoNova(app.getVersion(), dados?.versao) && linkDeAtualizacaoConfiavel(link)
       ? { versao: String(dados.versao), link }
       : null;
+    return true;
   } catch {
     // Sem internet: tenta de novo mais tarde.
+    return false;
+  }
+}
+
+function avisarAtualizacao(estado) {
+  atualizacao = estado;
+  if (ultimoEstado) ultimoEstado.atualizacao = estado;
+  janela?.webContents.send("estado", ultimoEstado ? { ...ultimoEstado, trabalhos: undefined } : null);
+}
+
+// Onde o GitHub publica a digital (SHA-256) de cada instalador.
+const API_RELEASE = "https://api.github.com/repos/korabusinessnetwork/gastromundi/releases/tags/kora-printer-v";
+// Nome fixo: nada que vem da internet entra no caminho do que é executado.
+const ARQUIVO_INSTALADOR = "KoraPrinter-Setup-atualizacao.exe";
+
+/**
+ * Baixa o instalador da versão nova, instala sem perguntar nada (/S) e o
+ * instalador abre o programa de novo (--force-run). Só baixa de https dos
+ * Releases do GitHub, conferindo também o endereço final depois dos
+ * redirecionamentos, e só instala se a digital SHA-256 do arquivo baixado
+ * for a que o GitHub publicou para aquele instalador.
+ */
+async function atualizarAgora() {
+  if (!versaoNova?.link || !linkDeAtualizacaoConfiavel(versaoNova.link)) return { ok: false, erro: "Não há versão nova para instalar." };
+  if (atualizacao?.fase === "baixando" || atualizacao?.fase === "instalando") return { ok: true };
+  if (!NO_WINDOWS) { await shell.openExternal(versaoNova.link); return { ok: true }; }
+  try {
+    avisarAtualizacao({ fase: "baixando", progresso: 0 });
+    if (!versaoValida(versaoNova.versao)) throw new Error("versao");
+    const rel = await fetch(`${API_RELEASE}${versaoNova.versao}`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "kora-printer" } });
+    const esperada = rel.ok ? digitalDoInstalador(await rel.json(), versaoNova.link) : null;
+    if (!esperada) throw new Error("digital");
+    const res = await fetch(versaoNova.link, { redirect: "follow" });
+    if (!res.ok || !res.body || !linkDeAtualizacaoConfiavel(res.url)) throw new Error("download");
+    const total = Number(res.headers.get("content-length")) || 0;
+    const destino = path.join(app.getPath("temp"), ARQUIVO_INSTALADOR);
+    const arquivo = fs.createWriteStream(destino);
+    const hash = crypto.createHash("sha256");
+    let recebidos = 0;
+    let ultimaPorcentagem = -1;
+    for await (const pedaco of res.body) {
+      recebidos += pedaco.length;
+      hash.update(pedaco);
+      if (!arquivo.write(pedaco)) await new Promise((r) => arquivo.once("drain", r));
+      const pct = porcentagemBaixada(recebidos, total);
+      if (pct !== ultimaPorcentagem) { ultimaPorcentagem = pct; avisarAtualizacao({ fase: "baixando", progresso: pct }); }
+    }
+    await new Promise((r, rej) => arquivo.end((e) => (e ? rej(e) : r())));
+    if (hash.digest("hex") !== esperada) {
+      fs.rmSync(destino, { force: true });
+      throw new Error("digital diferente");
+    }
+    avisarAtualizacao({ fase: "instalando", progresso: 100 });
+    spawn(destino, ["/S", "--force-run"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+    setTimeout(sair, 1500);
+    return { ok: true };
+  } catch {
+    avisarAtualizacao({ fase: "erro", erro: "Não deu para baixar a versão nova. Confira a internet e tente de novo." });
+    return { ok: false, erro: "Não deu para baixar a versão nova. Confira a internet e tente de novo." };
   }
 }
 
@@ -295,8 +361,13 @@ ipcMain.handle("abrir-com-windows", (_e, ligar) => {
   return app.getLoginItemSettings().openAtLogin;
 });
 
-ipcMain.handle("baixar-versao", async () => {
-  if (versaoNova?.link) await shell.openExternal(versaoNova.link);
+ipcMain.handle("baixar-versao", () => atualizarAgora());
+
+ipcMain.handle("procurar-versao", async () => {
+  const perguntou = await conferirVersao();
+  await lerEstado().catch(() => {});
+  if (!perguntou) return { ok: false, erro: "Sem internet agora. Tente de novo daqui a pouco." };
+  return { ok: true, versaoNova };
 });
 
 ipcMain.handle("codigo-pareamento", async () => {

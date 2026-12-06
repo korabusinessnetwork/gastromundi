@@ -1,7 +1,7 @@
 {
   "name": "kora-printer",
   "productName": "Kora Printer",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Kora Printer: imprime as comandas e cupons do sistema KORA e recebe os pedidos do celular quando a internet cai, em segundo plano, perto do relógio.",

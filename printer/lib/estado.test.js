@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rotuloDoTrabalho, situacaoDoTrabalho, ultimasImpressoes, resumirEstado, temVersaoNova, trabalhosParaTentarDeNovo } from "./estado.js";
+import { rotuloDoTrabalho, situacaoDoTrabalho, ultimasImpressoes, resumirEstado, temVersaoNova, trabalhosParaTentarDeNovo, linkDeAtualizacaoConfiavel, porcentagemBaixada, versaoValida, digitalDoInstalador } from "./estado.js";
 
 const vinculado = { estabelecimento: { vinculado: true, nome: "Casa Coffee Colab" } };
 
@@ -66,5 +66,58 @@ describe("temVersaoNova", () => {
 describe("trabalhosParaTentarDeNovo", () => {
   it("só os que desistiram", () => {
     expect(trabalhosParaTentarDeNovo([{ id: "a", estado: "falhou" }, { id: "b", estado: "na_fila" }]).map((t) => t.id)).toEqual(["a"]);
+  });
+});
+
+describe("linkDeAtualizacaoConfiavel", () => {
+  it("aceita o instalador dos Releases do GitHub e o endereço para onde ele redireciona", () => {
+    expect(linkDeAtualizacaoConfiavel("https://github.com/korabusinessnetwork/gastromundi/releases/download/kora-printer-v1.1.0/KoraPrinter-Setup.exe")).toBe(true);
+    expect(linkDeAtualizacaoConfiavel("https://objects.githubusercontent.com/github-production-release-asset/x")).toBe(true);
+    expect(linkDeAtualizacaoConfiavel("https://release-assets.githubusercontent.com/github-production-release-asset/x")).toBe(true);
+  });
+
+  it("recusa outro site, http e lixo", () => {
+    expect(linkDeAtualizacaoConfiavel("https://exemplo.com/KoraPrinter-Setup.exe")).toBe(false);
+    expect(linkDeAtualizacaoConfiavel("https://github.com.exemplo.com/x.exe")).toBe(false);
+    expect(linkDeAtualizacaoConfiavel("http://github.com/x.exe")).toBe(false);
+    expect(linkDeAtualizacaoConfiavel("file:///C:/x.exe")).toBe(false);
+    expect(linkDeAtualizacaoConfiavel("")).toBe(false);
+    expect(linkDeAtualizacaoConfiavel(null)).toBe(false);
+  });
+});
+
+describe("porcentagemBaixada", () => {
+  it("calcula e limita entre 0 e 100", () => {
+    expect(porcentagemBaixada(50, 200)).toBe(25);
+    expect(porcentagemBaixada(300, 200)).toBe(100);
+  });
+  it("sem tamanho conhecido não inventa número", () => {
+    expect(porcentagemBaixada(50, 0)).toBeNull();
+    expect(porcentagemBaixada(50, undefined)).toBeNull();
+  });
+});
+
+describe("versaoValida", () => {
+  it("só número.número.número", () => {
+    expect(versaoValida("1.2.0")).toBe(true);
+    expect(versaoValida("1.2")).toBe(false);
+    expect(versaoValida("1.2.0/../x")).toBe(false);
+    expect(versaoValida(null)).toBe(false);
+  });
+});
+
+describe("digitalDoInstalador", () => {
+  const link = "https://github.com/korabusinessnetwork/gastromundi/releases/download/kora-printer-v1.2.0/KoraPrinter-Setup.exe";
+  const hex = "5e9c58d99e84138329a36652c758a0549f4fe9133ce5e7c225b9ef31c48b837e";
+
+  it("lê a digital do arquivo do link", () => {
+    expect(digitalDoInstalador({ assets: [{ browser_download_url: link, digest: `sha256:${hex}` }] }, link)).toBe(hex);
+  });
+
+  it("sem o arquivo, sem digital ou digital estranha: null", () => {
+    expect(digitalDoInstalador({ assets: [{ browser_download_url: "https://github.com/outro.exe", digest: `sha256:${hex}` }] }, link)).toBeNull();
+    expect(digitalDoInstalador({ assets: [{ browser_download_url: link }] }, link)).toBeNull();
+    expect(digitalDoInstalador({ assets: [{ browser_download_url: link, digest: "md5:abc" }] }, link)).toBeNull();
+    expect(digitalDoInstalador(null, link)).toBeNull();
   });
 });

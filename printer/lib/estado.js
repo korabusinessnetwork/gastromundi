@@ -86,3 +86,42 @@ export function temVersaoNova(atual, remota) {
 export function trabalhosParaTentarDeNovo(trabalhos) {
   return (Array.isArray(trabalhos) ? trabalhos : []).filter((t) => t?.estado === "falhou");
 }
+
+// Onde a versão nova pode ser baixada: só os Releases do GitHub, por https.
+// O link vem de kora.codes, mas o Kora Printer não baixa nem roda instalador
+// de nenhum outro lugar, nem se o arquivo de versão vier trocado.
+const HOSTS_DA_ATUALIZACAO = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
+
+/** O link (ou o endereço final, depois dos redirecionamentos) é de confiança? */
+export function linkDeAtualizacaoConfiavel(link) {
+  try {
+    const u = new URL(String(link ?? ""));
+    return u.protocol === "https:" && HOSTS_DA_ATUALIZACAO.includes(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Porcentagem do download, de 0 a 100; sem tamanho conhecido, null. */
+export function porcentagemBaixada(recebidos, total) {
+  const t = Number(total);
+  if (!Number.isFinite(t) || t <= 0) return null;
+  return Math.max(0, Math.min(100, Math.floor((Number(recebidos) / t) * 100)));
+}
+
+/** "1.2.0" e nada mais: o número da versão vira parte de um endereço. */
+export function versaoValida(v) {
+  return /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(String(v ?? ""));
+}
+
+/**
+ * A impressão digital (SHA-256, em hexadecimal) que o GitHub publica para o
+ * instalador do link, lida da resposta da API do Release. Sem o arquivo ou
+ * sem a digital, null: aí o Kora Printer não instala.
+ */
+export function digitalDoInstalador(release, link) {
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const asset = assets.find((a) => a?.browser_download_url === link);
+  const m = /^sha256:([0-9a-f]{64})$/i.exec(String(asset?.digest ?? ""));
+  return m ? m[1].toLowerCase() : null;
+}

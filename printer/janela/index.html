@@ -15,7 +15,8 @@
 
     <section id="versao-nova" class="kp-aviso" hidden>
       <span id="versao-nova-texto">Versão nova disponível</span>
-      <button id="versao-nova-baixar" class="kp-btn kp-btn--pri kp-btn--mini" type="button">Baixar</button>
+      <button id="versao-nova-baixar" class="kp-btn kp-btn--pri kp-btn--mini" type="button">Atualizar agora</button>
+      <div id="versao-nova-barra" class="kp-barra" hidden><span id="versao-nova-progresso"></span></div>
     </section>
 
     <section id="problema" class="kp-card kp-card--problema" hidden>
@@ -116,7 +117,11 @@
   </section>
   <footer class="kp-rodape">
     <label class="kp-chave"><input id="abrir-windows" type="checkbox" role="switch"><span aria-hidden="true"></span>Abrir junto com o Windows</label>
-    <span id="versao">Versão</span>
+    <span class="kp-rodape__versao">
+      <span id="versao">Versão</span>
+      <button id="procurar-versao" class="kp-link" type="button">Procurar atualização</button>
+      <span id="procurar-msg" class="kp-msg" role="status"></span>
+    </span>
   </footer>
   <script src="janela.js"></script>
   <script type="module" src="config.js"></script>
