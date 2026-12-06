@@ -32,6 +32,8 @@
 --                                               tabela jarvas_uso_diario e a RPC)
 --   20261231_tempo_real_broadcast.sql          (gatilhos gm_transmitir nas 6 tabelas ao
 --                                               vivo e a policy em realtime.messages)
+--   20270101_operator_logs_arquivo.sql         (índice, tabela operator_logs_arquivo
+--                                               e a RPC arquivar_operator_logs)
 --
 -- ── Convenções de RLS ─────────────────────────────────────────
 -- (20240107_rls_por_role.sql; claim corrigido em
@@ -717,6 +719,21 @@ CREATE TABLE public.operator_logs (
 CREATE INDEX operator_logs_operator_id_idx ON public.operator_logs (operator_id);
 CREATE INDEX operator_logs_action_type_idx ON public.operator_logs (action_type);
 CREATE INDEX operator_logs_created_at_idx  ON public.operator_logs (created_at DESC);
+CREATE INDEX operator_logs_tenant_created_idx ON public.operator_logs (tenant_id, created_at DESC); -- 20270101
+
+-- ── operator_logs_arquivo — 20270101_operator_logs_arquivo.sql
+-- Linhas com mais de 180 dias saem de operator_logs para cá, pela RPC
+-- arquivar_operator_logs (só service role), agendada por pg_cron. Tabela só do
+-- servidor: RLS ligada e nenhuma policy.
+CREATE TABLE public.operator_logs_arquivo (
+  id           bigint      PRIMARY KEY,
+  operator_id  text        NOT NULL,
+  action_type  text        NOT NULL,
+  payload      jsonb,
+  created_at   timestamptz NOT NULL,
+  tenant_id    uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  arquivado_em timestamptz NOT NULL DEFAULT now()
+);
 
 -- ── unidades_medida ───────────────────────────────────────────
 -- Isolada por tenant só em 20260813 (ficou de fora das 24 da 20260724).

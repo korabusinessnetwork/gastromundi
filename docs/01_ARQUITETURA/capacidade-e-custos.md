@@ -117,7 +117,9 @@ mais capacidade. Só vale quando um cliente grande, como uma rede, exigir isso e
 
 ## Custos que crescem com o uso, fora da infraestrutura
 
-- **Jarvas (IA da Anthropic):** cobra por pergunta. Com o modelo Haiku, cada conversa custa
+- **Jarvas (IA da Anthropic):** cobra por pergunta. Desde 2026-12-06 há limite diário por plano,
+  30 perguntas por estabelecimento (`planos.jarvas_perguntas_dia`, migration
+  `20261230_jarvas_limite_diario.sql`). Com o modelo Haiku, cada conversa custa
   perto de US$ 0,005. Se cada cliente fizer 10 perguntas por dia, são cerca de US$ 300 por mês
   com 200 clientes e US$ 750 com 500, mais que toda a infraestrutura. Recomendação: limitar
   perguntas por dia conforme o plano do cliente antes de vender em escala, e conferir o preço
@@ -143,12 +145,20 @@ Isso não é assinatura, mas define se as assinaturas acima bastam.
    travar o sistema com volume, e nenhum servidor maior resolve de forma barata. Correção curta:
    acrescentar o filtro do estabelecimento em cada assinatura (`tenant_id=eq.<id>`). Correção de
    longo prazo: trocar para o modo de transmissão do banco (Broadcast), que o Supabase recomenda
-   para escala.
+   para escala. **Broadcast pronto em código em 2026-12-06**, atrás da chave
+   `VITE_TEMPO_REAL_BROADCAST`: migration `20261231_tempo_real_broadcast.sql` e a etapa 2 em
+   `supabase/ops/TEMPO_REAL_BROADCAST_ETAPA2.sql`. Só vale depois de aplicar os dois e ligar a chave.
 2. **Teste de carga** simulando 200 estabelecimentos em pico antes de chegar lá, para confirmar
-   o tamanho do servidor com número medido e não estimado.
+   o tamanho do servidor com número medido e não estimado. **Roteiro pronto** em
+   `scripts/teste-de-carga/` (2026-12-06); ainda não rodado, porque exige um projeto Supabase de
+   teste com estabelecimentos de teste.
 3. **Índice por estabelecimento** conferido nas tabelas grandes (pedidos, itens, vendas,
    registro de atividade), e uma rotina para arquivar o registro de atividade antigo, que é a
-   tabela que mais cresce.
+   tabela que mais cresce. **Índices:** já cobertos pelo `src/lib/indicesTenantSqlGuard.test.js`,
+   que reprova a suíte se uma tabela consultada pelo app não tiver índice começando por
+   `tenant_id`. **Arquivamento:** migration `20270101_operator_logs_arquivo.sql` (move para
+   `operator_logs_arquivo` o que tem mais de 180 dias, sem apagar) e o agendamento semanal em
+   `supabase/ops/OPERATOR_LOGS_AGENDAR_ARQUIVO.sql`.
 
 ## Gatilhos, o que observar no painel para saber a hora de assinar
 
