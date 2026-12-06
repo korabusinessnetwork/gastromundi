@@ -25,6 +25,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "novo", texto: "Kora Printer 1.2.0: o aviso de versão nova ganhou o botão Atualizar agora, que baixa e instala a versão nova sozinho e abre o programa de novo, já atualizado. Antes de instalar, ele confere se o arquivo é exatamente o publicado pela Kora. No rodapé da janela, Procurar atualização confere na hora se há versão nova." },
       { tipo: "interno", texto: "As telas que se atualizam sozinhas, como mesas, cozinha, delivery, caixa, comandas, estoque e alertas do Jarvas, passaram a pedir ao servidor só as mudanças do próprio estabelecimento. Nada muda no uso, e o servidor aguenta muito mais clientes ao mesmo tempo." },
+      { tipo: "interno", texto: "Console: a aba Feedbacks lista do mais recente para o mais antigo e tem os botões Todos, Não aprovados, Aprovados e Em produção, cada um com a contagem, para trocar o que aparece." },
       { tipo: "interno", texto: "Console: o Dashboard ganhou o bloco Infraestrutura, com a fase do plano de capacidade pelo número de clientes pagantes, o que assinar nela e os sinais que dizem a hora de cada assinatura, com botão para o painel certo." },
     ],
   },

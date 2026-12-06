@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { LuMessageSquare, LuLoaderCircle, LuTriangleAlert, LuCircleCheck, LuMonitor, LuUser, LuStore } from "react-icons/lu";
 import { listarRelatosBug, decidirPlanoRelato, pedirAjustePlano } from "@/features/console/dados/relatosBug";
-import { situacaoDoRelato, ordenarRelatos, contarEsperandoDono, podeDecidir } from "@/features/console/regras/relatosBug";
+import {
+  situacaoDoRelato, ordenarRelatos, contarEsperandoDono, podeDecidir, FILTROS_RELATO, filtrarRelatos, contarPorFiltro,
+} from "@/features/console/regras/relatosBug";
 import DecisaoFeedbackModal from "./DecisaoFeedbackModal";
 import "./RelatosBug.css";
 
@@ -17,8 +19,10 @@ function quando(iso) {
  * escreveu para cada um. Nada é feito sem o dono aprovar
  * (docs/05_FLUXOS/CORRECAO_DE_BUGS.md).
  *
- * Por que é intuitivo: o que espera o dono vem primeiro, com o número no topo;
- * cada feedback mostra o pedido nas palavras de quem mandou, o plano em
+ * Por que é intuitivo: o número do que espera o dono fica no topo; a lista
+ * vem do mais recente para o mais antigo, e os botões Todos, Não aprovados,
+ * Aprovados e Em produção, cada um com a contagem, trocam o que aparece com um
+ * toque, sem sair da aba; cada feedback mostra o pedido nas palavras de quem mandou, o plano em
  * português do dia a dia, e três botões: Aprovar e fazer, Pedir ajuste (com o
  * que mudar escrito ali mesmo) e Recusar, que pede confirmação.
  */
@@ -30,6 +34,7 @@ export default function RelatosBug() {
   const [janela, setJanela] = useState(null);
   const [decidindo, setDecidindo] = useState(null);
   const [aviso, setAviso] = useState(null);
+  const [filtro, setFiltro] = useState("todos");
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -99,6 +104,8 @@ export default function RelatosBug() {
   }
 
   const esperando = contarEsperandoDono(relatos);
+  const contagem = contarPorFiltro(relatos);
+  const visiveis = filtrarRelatos(relatos, filtro);
 
   return (
     <section className="rbug" aria-label="Feedbacks da equipe">
@@ -116,14 +123,32 @@ export default function RelatosBug() {
 
       {aviso && <p className={`rbug__aviso rbug__aviso--${aviso.tipo}`} role="status">{aviso.texto}</p>}
 
+      {relatos.length > 0 && (
+        <div className="rbug__filtros" role="group" aria-label="Mostrar feedbacks">
+          {FILTROS_RELATO.map((f) => (
+            <button key={f.chave} type="button"
+                    className={`rbug__filtro${f.chave === filtro ? " rbug__filtro--ativo" : ""}`}
+                    aria-pressed={f.chave === filtro} onClick={() => setFiltro(f.chave)}>
+              {f.rotulo} <span className="rbug__filtro-num">{contagem[f.chave]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {relatos.length === 0 ? (
         <div className="console__estado">
           <LuCircleCheck size={26} aria-hidden />
           <p>Nenhum feedback da equipe até agora.</p>
         </div>
+      ) : visiveis.length === 0 ? (
+        <div className="console__estado">
+          <LuCircleCheck size={26} aria-hidden />
+          <p>Nenhum feedback neste filtro.</p>
+          <button type="button" className="console__novo" onClick={() => setFiltro("todos")}>Ver todos</button>
+        </div>
       ) : (
         <ul className="rbug__lista">
-          {relatos.map((r) => {
+          {visiveis.map((r) => {
             const s = situacaoDoRelato(r);
             return (
               <li key={r.id} className={`rbug__item rbug__item--${s.tom}`}>
