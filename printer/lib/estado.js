@@ -108,3 +108,20 @@ export function porcentagemBaixada(recebidos, total) {
   if (!Number.isFinite(t) || t <= 0) return null;
   return Math.max(0, Math.min(100, Math.floor((Number(recebidos) / t) * 100)));
 }
+
+/** "1.2.0" e nada mais: o número da versão vira parte de um endereço. */
+export function versaoValida(v) {
+  return /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(String(v ?? ""));
+}
+
+/**
+ * A impressão digital (SHA-256, em hexadecimal) que o GitHub publica para o
+ * instalador do link, lida da resposta da API do Release. Sem o arquivo ou
+ * sem a digital, null: aí o Kora Printer não instala.
+ */
+export function digitalDoInstalador(release, link) {
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const asset = assets.find((a) => a?.browser_download_url === link);
+  const m = /^sha256:([0-9a-f]{64})$/i.exec(String(asset?.digest ?? ""));
+  return m ? m[1].toLowerCase() : null;
+}

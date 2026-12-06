@@ -20,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { resumirEstado, ultimasImpressoes, temVersaoNova, trabalhosParaTentarDeNovo, linkDeAtualizacaoConfiavel, porcentagemBaixada } from "./lib/estado.js";
+import { resumirEstado, ultimasImpressoes, temVersaoNova, trabalhosParaTentarDeNovo, linkDeAtualizacaoConfiavel, porcentagemBaixada, versaoValida, digitalDoInstalador } from "./lib/estado.js";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ_PONTE = app.isPackaged ? path.join(process.resourcesPath, "ponte") : path.join(AQUI, "..", "ponte");
@@ -254,7 +254,7 @@ async function conferirVersao() {
     if (!res.ok) return false;
     const dados = await res.json();
     const link = String(dados?.link ?? "");
-    versaoNova = temVersaoNova(app.getVersion(), dados?.versao) && linkDeAtualizacaoConfiavel(link)
+    versaoNova = versaoValida(dados?.versao) && temVersaoNova(app.getVersion(), dados?.versao) && linkDeAtualizacaoConfiavel(link)
       ? { versao: String(dados.versao), link }
       : null;
     return true;
@@ -270,11 +270,17 @@ function avisarAtualizacao(estado) {
   janela?.webContents.send("estado", ultimoEstado ? { ...ultimoEstado, trabalhos: undefined } : null);
 }
 
+// Onde o GitHub publica a digital (SHA-256) de cada instalador.
+const API_RELEASE = "https://api.github.com/repos/korabusinessnetwork/gastromundi/releases/tags/kora-printer-v";
+// Nome fixo: nada que vem da internet entra no caminho do que é executado.
+const ARQUIVO_INSTALADOR = "KoraPrinter-Setup-atualizacao.exe";
+
 /**
  * Baixa o instalador da versão nova, instala sem perguntar nada (/S) e o
  * instalador abre o programa de novo (--force-run). Só baixa de https dos
  * Releases do GitHub, conferindo também o endereço final depois dos
- * redirecionamentos.
+ * redirecionamentos, e só instala se a digital SHA-256 do arquivo baixado
+ * for a que o GitHub publicou para aquele instalador.
  */
 async function atualizarAgora() {
   if (!versaoNova?.link || !linkDeAtualizacaoConfiavel(versaoNova.link)) return { ok: false, erro: "Não há versão nova para instalar." };
@@ -282,21 +288,30 @@ async function atualizarAgora() {
   if (!NO_WINDOWS) { await shell.openExternal(versaoNova.link); return { ok: true }; }
   try {
     avisarAtualizacao({ fase: "baixando", progresso: 0 });
+    if (!versaoValida(versaoNova.versao)) throw new Error("versao");
+    const rel = await fetch(`${API_RELEASE}${versaoNova.versao}`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "kora-printer" } });
+    const esperada = rel.ok ? digitalDoInstalador(await rel.json(), versaoNova.link) : null;
+    if (!esperada) throw new Error("digital");
     const res = await fetch(versaoNova.link, { redirect: "follow" });
     if (!res.ok || !res.body || !linkDeAtualizacaoConfiavel(res.url)) throw new Error("download");
     const total = Number(res.headers.get("content-length")) || 0;
-    const destino = path.join(app.getPath("temp"), `KoraPrinter-Setup-${versaoNova.versao.replace(/[^0-9.]/g, "")}.exe`);
+    const destino = path.join(app.getPath("temp"), ARQUIVO_INSTALADOR);
     const arquivo = fs.createWriteStream(destino);
+    const hash = crypto.createHash("sha256");
     let recebidos = 0;
     let ultimaPorcentagem = -1;
     for await (const pedaco of res.body) {
       recebidos += pedaco.length;
+      hash.update(pedaco);
       if (!arquivo.write(pedaco)) await new Promise((r) => arquivo.once("drain", r));
       const pct = porcentagemBaixada(recebidos, total);
       if (pct !== ultimaPorcentagem) { ultimaPorcentagem = pct; avisarAtualizacao({ fase: "baixando", progresso: pct }); }
     }
     await new Promise((r, rej) => arquivo.end((e) => (e ? rej(e) : r())));
-    if (recebidos < 1024 * 1024) throw new Error("arquivo pequeno demais");
+    if (hash.digest("hex") !== esperada) {
+      fs.rmSync(destino, { force: true });
+      throw new Error("digital diferente");
+    }
     avisarAtualizacao({ fase: "instalando", progresso: 100 });
     spawn(destino, ["/S", "--force-run"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
     setTimeout(sair, 1500);

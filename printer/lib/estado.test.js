@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rotuloDoTrabalho, situacaoDoTrabalho, ultimasImpressoes, resumirEstado, temVersaoNova, trabalhosParaTentarDeNovo, linkDeAtualizacaoConfiavel, porcentagemBaixada } from "./estado.js";
+import { rotuloDoTrabalho, situacaoDoTrabalho, ultimasImpressoes, resumirEstado, temVersaoNova, trabalhosParaTentarDeNovo, linkDeAtualizacaoConfiavel, porcentagemBaixada, versaoValida, digitalDoInstalador } from "./estado.js";
 
 const vinculado = { estabelecimento: { vinculado: true, nome: "Casa Coffee Colab" } };
 
@@ -94,5 +94,30 @@ describe("porcentagemBaixada", () => {
   it("sem tamanho conhecido não inventa número", () => {
     expect(porcentagemBaixada(50, 0)).toBeNull();
     expect(porcentagemBaixada(50, undefined)).toBeNull();
+  });
+});
+
+describe("versaoValida", () => {
+  it("só número.número.número", () => {
+    expect(versaoValida("1.2.0")).toBe(true);
+    expect(versaoValida("1.2")).toBe(false);
+    expect(versaoValida("1.2.0/../x")).toBe(false);
+    expect(versaoValida(null)).toBe(false);
+  });
+});
+
+describe("digitalDoInstalador", () => {
+  const link = "https://github.com/korabusinessnetwork/gastromundi/releases/download/kora-printer-v1.2.0/KoraPrinter-Setup.exe";
+  const hex = "5e9c58d99e84138329a36652c758a0549f4fe9133ce5e7c225b9ef31c48b837e";
+
+  it("lê a digital do arquivo do link", () => {
+    expect(digitalDoInstalador({ assets: [{ browser_download_url: link, digest: `sha256:${hex}` }] }, link)).toBe(hex);
+  });
+
+  it("sem o arquivo, sem digital ou digital estranha: null", () => {
+    expect(digitalDoInstalador({ assets: [{ browser_download_url: "https://github.com/outro.exe", digest: `sha256:${hex}` }] }, link)).toBeNull();
+    expect(digitalDoInstalador({ assets: [{ browser_download_url: link }] }, link)).toBeNull();
+    expect(digitalDoInstalador({ assets: [{ browser_download_url: link, digest: "md5:abc" }] }, link)).toBeNull();
+    expect(digitalDoInstalador(null, link)).toBeNull();
   });
 });
