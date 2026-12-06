@@ -164,6 +164,7 @@ Deno.serve(async (req) => {
         vendaAberta,
         estabelecimento: cadastro?.estabelecimento_nome ?? null,
         enderecoDesejado: cadastro?.slug_desejado ?? null,
+        meses: (cadastro as Cadastro & { meses?: number } | null)?.meses ?? 1,
       });
     }
 
@@ -272,7 +273,7 @@ Deno.serve(async (req) => {
       cadastro = data as Cadastro;
     }
 
-    return json({ ...(await avancar(cadastro)), urlPagamento, vendaAberta });
+    return json({ ...(await avancar(cadastro)), urlPagamento, forma, meses: periodo.meses, vendaAberta });
   } catch (e) {
     // O detalhe (nome de tabela, constraint) fica no log da função, não vai à tela.
     console.error("cadastro-self-service error:", e);

@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-06",
     titulo: "Kora Printer que se atualiza sozinho",
     itens: [
+      { tipo: "novo", texto: "Na contratação pelo kora.codes, a pessoa escolhe por quanto tempo: 1 mês, que renova todo mês, ou 3 meses com 10% de desconto, 6 meses com 20% e 1 ano com 40%, pagos de uma vez. O resumo diz quantos meses de mensalidade o pagamento cobre, e o sistema já nasce com esses meses de uso." },
       { tipo: "novo", texto: "Kora Printer 1.2.0: o aviso de versão nova ganhou o botão Atualizar agora, que baixa e instala a versão nova sozinho e abre o programa de novo, já atualizado. Antes de instalar, ele confere se o arquivo é exatamente o publicado pela Kora. No rodapé da janela, Procurar atualização confere na hora se há versão nova." },
       { tipo: "interno", texto: "As telas que se atualizam sozinhas, como mesas, cozinha, delivery, caixa, comandas, estoque e alertas do Jarvas, passaram a pedir ao servidor só as mudanças do próprio estabelecimento. Nada muda no uso, e o servidor aguenta muito mais clientes ao mesmo tempo." },
       { tipo: "novo", texto: "O Jarvas passa a ter um limite de perguntas por dia, conforme o plano. Quando o estabelecimento chega no limite, o Jarvas avisa quantas o plano inclui e que libera de novo no dia seguinte." },

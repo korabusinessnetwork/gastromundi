@@ -82,7 +82,7 @@ describe("ComecarPage", () => {
     await user.click(screen.getByRole("button", { name: /^Pagar R\$ 89,90 com Pix$/ }));
 
     expect(await screen.findByRole("heading", { name: "Tudo pronto, Maria!" })).toBeInTheDocument();
-    expect(dados.pagarPacote).toHaveBeenCalledWith({ responsavel: "Maria Souza", estabelecimento: "Bar do Zé", endereco: "bardoze", documento: "52998224725", forma: "pix" });
+    expect(dados.pagarPacote).toHaveBeenCalledWith({ responsavel: "Maria Souza", estabelecimento: "Bar do Zé", endereco: "bardoze", documento: "52998224725", forma: "pix", meses: 1 });
     expect(screen.getByText("maria")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar no meu sistema" })).toBeInTheDocument();
   });
@@ -198,5 +198,29 @@ describe("ComecarPage", () => {
     dados.pagarPacote.mockResolvedValue({ ok: true, situacao: "aguardando_pagamento", urlPagamento: "https://www.asaas.com/i/y", forma: "cartao" });
     await user.click(screen.getByRole("button", { name: /com cartão de crédito$/ }));
     await waitFor(() => expect(dados.pagarPacote).toHaveBeenCalledWith(expect.objectContaining({ forma: "cartao" })));
+  });
+
+  it("escolhe 1 ano: o resumo diz quantos meses de mensalidade cobre e o botão leva o valor com desconto", async () => {
+    const user = userEvent.setup();
+    dados.sessaoDoCadastro.mockResolvedValue(SESSAO);
+    dados.pagarPacote.mockResolvedValue({ ok: true, situacao: "aguardando_pagamento", urlPagamento: "https://www.asaas.com/i/z", forma: "pix", meses: 12 });
+    await carregarPagina();
+
+    await user.type(await screen.findByLabelText("Nome do estabelecimento"), "Bar do Zé");
+    await user.type(screen.getByLabelText(/^CPF ou CNPJ de quem vai pagar/), "52998224725");
+    await screen.findByText(/Endereço livre/);
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await user.click(await screen.findByRole("button", { name: "Quero este pacote" }));
+
+    expect(await screen.findByText("1 mês de mensalidade")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /^1 ano/ }));
+    expect(screen.getByText("12 meses de mensalidade")).toBeInTheDocument();
+    expect(screen.getByText(/40% de desconto/)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /^Pix/ }));
+    await user.click(screen.getByRole("button", { name: /^Pagar R\$ 647,28 com Pix$/ }));
+
+    await waitFor(() => expect(dados.pagarPacote).toHaveBeenCalledWith(expect.objectContaining({ forma: "pix", meses: 12 })));
+    expect(await screen.findByText(/Forma escolhida: Pix/)).toBeInTheDocument();
+    expect(screen.getByText("12 meses de mensalidade")).toBeInTheDocument();
   });
 });
