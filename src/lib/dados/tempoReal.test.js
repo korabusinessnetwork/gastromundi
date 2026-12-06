@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mock = vi.hoisted(() => ({ atual: null }));
 
@@ -124,6 +124,49 @@ describe("assinarMudancas", () => {
   });
 
   it("sem estabelecimento na sessão, assina com o nome e o formato de antes", async () => {
+    assinarMudancas("pending-realtime", { table: "pending" }, vi.fn());
+    await esperar();
+    expect(ligacoesDe("pending-realtime")).toEqual([{ event: "*", schema: "public", table: "pending" }]);
+  });
+});
+
+describe("Broadcast privado (VITE_TEMPO_REAL_BROADCAST=1)", () => {
+  beforeEach(() => { vi.stubEnv("VITE_TEMPO_REAL_BROADCAST", "1"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("converte a mensagem no formato que as telas já tratam", async () => {
+    const { paraMudanca } = await import("./tempoReal");
+    expect(paraMudanca({ event: "mesas.DELETE", payload: { old_record: { tenant_id: LOJA_A, numero: "5" }, record: null } }))
+      .toEqual({ tabela: "mesas", payload: { eventType: "DELETE", new: {}, old: { tenant_id: LOJA_A, numero: "5" } } });
+    expect(paraMudanca({ event: "pending.INSERT", payload: { new: { id: "c1" } } }).payload.new).toEqual({ id: "c1" });
+  });
+
+  it("as telas do estabelecimento dividem um canal privado, cada uma recebe só a sua tabela", async () => {
+    supa().auth.getSession.mockResolvedValue(sessao(LOJA_A));
+    const mesas = vi.fn();
+    const cozinha = vi.fn();
+    const sairMesas = assinarMudancas("mesas-realtime", { table: "mesas" }, mesas);
+    const sairCozinha = assinarMudancas("cozinha-pedidos-realtime", { table: "pending", event: "INSERT" }, cozinha);
+    await esperar();
+
+    const topico = `gm:${LOJA_A}`;
+    const criacoes = supa().channel.mock.calls.filter(([n]) => n === topico);
+    expect(criacoes).toHaveLength(1);
+    expect(criacoes[0][1]).toEqual({ config: { private: true } });
+
+    supa().emitRealtime(topico, { event: "mesas.UPDATE", payload: { record: { tenant_id: LOJA_A, numero: "3" } } });
+    supa().emitRealtime(topico, { event: "pending.UPDATE", payload: { record: { tenant_id: LOJA_A, id: "c1" } } });
+    supa().emitRealtime(topico, { event: "pending.INSERT", payload: { record: { tenant_id: LOJA_A, id: "c2" } } });
+    expect(mesas.mock.calls.map(([p]) => p.new.numero)).toEqual(["3"]);
+    expect(cozinha.mock.calls.map(([p]) => p.new.id)).toEqual(["c2"]);
+
+    sairMesas();
+    expect(supa().removeChannel).not.toHaveBeenCalled();
+    sairCozinha();
+    expect(supa().removeChannel).toHaveBeenCalledTimes(1);
+  });
+
+  it("sem estabelecimento no token (super-admin), fica no modo antigo", async () => {
     assinarMudancas("pending-realtime", { table: "pending" }, vi.fn());
     await esperar();
     expect(ligacoesDe("pending-realtime")).toEqual([{ event: "*", schema: "public", table: "pending" }]);

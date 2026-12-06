@@ -61,13 +61,23 @@ export function eventoDeOutroEstabelecimento(payload, tenantId) {
  */
 export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
   let ativo = true;
-  let channel = null;
+  let desmontar = null;
   let tenantDoCanal = null;
 
   const montar = (tenantId) => {
-    if (!ativo || (channel && tenantId === tenantDoCanal)) return;
-    if (channel) supabase.removeChannel(channel);
+    if (!ativo || (desmontar && tenantId === tenantDoCanal)) return;
+    if (desmontar) desmontar();
     tenantDoCanal = tenantId;
+
+    if (tenantId && transmissaoLigada()) {
+      desmontar = entrarNaTransmissao(tenantId, ({ tabela, payload }) => {
+        if (tabela !== table) return;
+        if (event !== "*" && payload.eventType !== event) return;
+        if (!eventoDeOutroEstabelecimento(payload, tenantId)) aoMudar(payload);
+      });
+      return;
+    }
+
     // Nome diferente por estabelecimento: o canal antigo pode ainda estar
     // saindo quando o novo é criado.
     let novo = supabase.channel(tenantId ? `${canal}:${tenantId}` : canal);
@@ -76,7 +86,8 @@ export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
         if (!eventoDeOutroEstabelecimento(payload, tenantId)) aoMudar(payload);
       });
     }
-    channel = novo.subscribe();
+    const channel = novo.subscribe();
+    desmontar = () => supabase.removeChannel(channel);
   };
 
   const escuta = supabase.auth.onAuthStateChange?.((_evento, session) => {
@@ -89,6 +100,61 @@ export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
   return () => {
     ativo = false;
     escuta?.data?.subscription?.unsubscribe?.();
-    if (channel) supabase.removeChannel(channel);
+    if (desmontar) desmontar();
+  };
+}
+
+// ── Broadcast privado (migration 20261231_tempo_real_broadcast.sql) ──────────
+// Ligado por VITE_TEMPO_REAL_BROADCAST=1, só depois de a migration estar no
+// banco. Um canal privado por estabelecimento, `gm:<tenant_id>`, que a policy
+// em realtime.messages só deixa ler a quem tem esse tenant no token. O evento
+// é `<tabela>.<OPERAÇÃO>`. A biblioteca reaproveita o canal de mesmo nome, então
+// as telas dividem um canal só, com contagem de quem ouve: o último a sair fecha.
+
+/** A tela ouve o Broadcast em vez do modo antigo (postgres_changes)? */
+export function transmissaoLigada() {
+  return import.meta.env.VITE_TEMPO_REAL_BROADCAST === "1";
+}
+
+/**
+ * Converte a mensagem do Broadcast no formato que as telas já tratam, o do
+ * postgres_changes: `{ eventType, new, old }`. Aceita os dois nomes de campo do
+ * registro (`record`/`old_record` e `new`/`old`).
+ */
+export function paraMudanca(mensagem) {
+  const [tabela = "", operacao = ""] = String(mensagem?.event ?? "").split(".");
+  const p = mensagem?.payload ?? {};
+  return {
+    tabela,
+    payload: { eventType: operacao, new: p.record ?? p.new ?? {}, old: p.old_record ?? p.old ?? {} },
+  };
+}
+
+const transmissoes = new Map();
+
+function entrarNaTransmissao(tenantId, ouvinte) {
+  const topico = `gm:${tenantId}`;
+  let t = transmissoes.get(topico);
+  if (!t) {
+    const channel = supabase.channel(topico, { config: { private: true } });
+    const novo = { channel, ouvintes: new Set() };
+    channel.on("broadcast", { event: "*" }, (mensagem) => {
+      const mudanca = paraMudanca(mensagem);
+      for (const o of novo.ouvintes) o(mudanca);
+    });
+    transmissoes.set(topico, novo);
+    // Canal privado precisa do token no Realtime antes de entrar.
+    Promise.resolve(supabase.realtime?.setAuth?.())
+      .catch(() => {})
+      .then(() => { if (transmissoes.get(topico) === novo) channel.subscribe(); });
+    t = novo;
+  }
+  t.ouvintes.add(ouvinte);
+  return () => {
+    t.ouvintes.delete(ouvinte);
+    if (t.ouvintes.size === 0 && transmissoes.get(topico) === t) {
+      transmissoes.delete(topico);
+      supabase.removeChannel(t.channel);
+    }
   };
 }

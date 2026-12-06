@@ -30,6 +30,8 @@
 --   20260915_alternar_addon_tenant.sql         (só funções)
 --   20261230_jarvas_limite_diario.sql          (coluna planos.jarvas_perguntas_dia,
 --                                               tabela jarvas_uso_diario e a RPC)
+--   20261231_tempo_real_broadcast.sql          (gatilhos gm_transmitir nas 6 tabelas ao
+--                                               vivo e a policy em realtime.messages)
 --
 -- ── Convenções de RLS ─────────────────────────────────────────
 -- (20240107_rls_por_role.sql; claim corrigido em
