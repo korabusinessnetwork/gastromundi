@@ -74,6 +74,18 @@ describe("DashboardConsole", () => {
     expect(screen.getByText("Em atraso").nextElementSibling).toHaveTextContent("1");
   });
 
+  it("mostra a fase de infraestrutura pelos clientes pagantes e os sinais, com onde olhar", async () => {
+    montar();
+    expect(await screen.findByText("Fase 1: Primeiros clientes pagantes")).toBeInTheDocument();
+    expect(screen.getByText(/2 clientes pagantes/)).toBeInTheDocument();
+    expect(screen.getByText(/com mais 49 clientes/)).toBeInTheDocument();
+    expect(screen.getByText("Vai cobrar o primeiro cliente").closest("li")).toHaveTextContent("Hora de assinar");
+    expect(screen.getByText("Mais de 50 clientes pagantes").closest("li")).toHaveTextContent("Ao chegar em 51 clientes pagantes");
+    const processador = screen.getByText(/Processador do banco acima de 70%/).closest("li");
+    expect(processador).toHaveTextContent("Conferir no painel");
+    expect(processador.querySelector("a")).toHaveAttribute("href", expect.stringContaining("supabase.com/dashboard"));
+  });
+
   it("cada pendência é um botão que leva à aba que resolve", async () => {
     const user = userEvent.setup();
     const { aoIrPara } = montar();

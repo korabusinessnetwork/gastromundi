@@ -10,6 +10,7 @@ import {
 import { listarRelatosBug } from "@/features/console/dados/relatosBug";
 import { contarEsperandoDono } from "@/features/console/regras/relatosBug";
 import { formatarReais } from "@/features/delivery/dados/deliveryPedidos";
+import InfraestruturaConsole from "./InfraestruturaConsole";
 import "./DashboardConsole.css";
 
 /**
@@ -187,6 +188,9 @@ export default function DashboardConsole({ tenants, planos, assinaturas, pendent
           Ver por estabelecimento <LuChevronRight size={16} aria-hidden />
         </button>
       </section>
+
+      {/* ── Infraestrutura: fase do plano de capacidade e sinais ───────── */}
+      <InfraestruturaConsole kpis={kpis} urlSupabase={import.meta.env.VITE_SUPABASE_URL} />
     </div>
   );
 }
