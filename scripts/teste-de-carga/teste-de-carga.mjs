@@ -4,8 +4,10 @@
 // ouvindo as comandas ao vivo, e um deles lançando comandas. Mede quanto tempo
 // cada comanda leva para aparecer nos outros aparelhos e quantas se perdem.
 //
-// Roda SÓ num projeto Supabase de teste, nunca no de produção: ele grava e
-// apaga comandas de verdade. Como rodar está em scripts/teste-de-carga/README.md.
+// Feito para um projeto Supabase de teste: ele grava e apaga comandas de
+// verdade. Na produção, só no modo CARGA_CONFIRMO_PRODUCAO=1, que aceita um
+// estabelecimento só, dura no máximo 5 minutos e lança comandas sem itens (a
+// cozinha não mostra comanda vazia). Como rodar: scripts/teste-de-carga/README.md.
 
 import { createClient } from "@supabase/supabase-js";
 import { readFileSync, existsSync } from "node:fs";
@@ -16,8 +18,9 @@ const env = process.env;
 const URL = env.CARGA_SUPABASE_URL;
 const CHAVE = env.CARGA_SUPABASE_ANON_KEY;
 const CONTAS = env.CARGA_CONTAS;
-const APARELHOS = Number(env.CARGA_APARELHOS ?? 5);
-const MINUTOS = Number(env.CARGA_MINUTOS ?? 5);
+const PRODUCAO = env.CARGA_CONFIRMO_PRODUCAO === "1";
+const APARELHOS = PRODUCAO ? Math.min(Number(env.CARGA_APARELHOS ?? 5), 5) : Number(env.CARGA_APARELHOS ?? 5);
+const MINUTOS = PRODUCAO ? Math.min(Number(env.CARGA_MINUTOS ?? 5), 5) : Number(env.CARGA_MINUTOS ?? 5);
 const POR_MINUTO = Number(env.CARGA_PEDIDOS_POR_MINUTO ?? 2);
 const BROADCAST = env.CARGA_BROADCAST === "1";
 
@@ -29,11 +32,11 @@ function parar(mensagem) {
 if (!URL || !CHAVE || !CONTAS) {
   parar("Faltam CARGA_SUPABASE_URL, CARGA_SUPABASE_ANON_KEY e CARGA_CONTAS. Veja scripts/teste-de-carga/README.md.");
 }
-if (env.CARGA_CONFIRMO_PROJETO_DE_TESTE !== "1") {
-  parar("Este teste grava e apaga comandas. Confirme que o projeto é de teste com CARGA_CONFIRMO_PROJETO_DE_TESTE=1.");
+if (env.CARGA_CONFIRMO_PROJETO_DE_TESTE !== "1" && !PRODUCAO) {
+  parar("Este teste grava e apaga comandas. Confirme que o projeto é de teste com CARGA_CONFIRMO_PROJETO_DE_TESTE=1, ou use CARGA_CONFIRMO_PRODUCAO=1 para um estabelecimento real.");
 }
-// Trava contra o projeto de produção configurado nesta máquina.
-for (const arquivo of [".env.local", ".env.production", ".env"]) {
+// Trava contra o projeto de produção configurado nesta máquina (fora do modo produção).
+for (const arquivo of PRODUCAO ? [] : [".env.local", ".env.production", ".env"]) {
   if (!existsSync(arquivo)) continue;
   const producao = /^VITE_SUPABASE_URL=(.+)$/m.exec(readFileSync(arquivo, "utf8"))?.[1]?.trim();
   if (producao && producao.replace(/\/$/, "") === URL.replace(/\/$/, "")) {
@@ -50,6 +53,9 @@ function percentil(valores, p) {
 }
 
 const contas = JSON.parse(readFileSync(CONTAS, "utf8"));
+if (PRODUCAO && contas.length !== 1) {
+  parar("Na produção o teste roda em um estabelecimento só. Deixe uma conta no arquivo de contas.");
+}
 const latencias = [];
 const enviadas = new Map(); // id -> instante do envio
 let esperadas = 0;
@@ -94,9 +100,9 @@ async function lancarComanda(caixa) {
   const id = `carga-${randomUUID()}`;
   enviadas.set(id, Date.now());
   esperadas += APARELHOS - 1;
-  const { error } = await caixa.from("pending").insert({
-    id, comanda: "carga", items: [{ name: "Teste de carga", qty: 1, price: 1 }], total: 1, created_by: "carga",
-  });
+  const { error } = await caixa.from("pending").insert(PRODUCAO
+    ? { id, comanda: "TESTE", apelido: "Teste de carga", items: [], total: 0, created_by: "carga" }
+    : { id, comanda: "carga", items: [{ name: "Teste de carga", qty: 1, price: 1 }], total: 1, created_by: "carga" });
   if (error) { errosDeEnvio += 1; esperadas -= APARELHOS - 1; return; }
   lancadas.push({ caixa, id });
 }

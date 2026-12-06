@@ -45,6 +45,21 @@ Opções, todas por variável:
 | `CARGA_PEDIDOS_POR_MINUTO` | 2 | comandas lançadas por minuto em cada estabelecimento |
 | `CARGA_BROADCAST` | desligado | `1` mede o modo novo (Broadcast privado); exige a migration `20261231_tempo_real_broadcast.sql` |
 
+## No estabelecimento real (produção)
+
+Para medir o tempo real num estabelecimento de verdade, como o GastroMundi, use
+`CARGA_CONFIRMO_PRODUCAO=1` no lugar de `CARGA_CONFIRMO_PROJETO_DE_TESTE=1`, com uma
+conta só no arquivo de contas (dono ou gerente do estabelecimento) e a URL e a chave anon
+do projeto de produção. Nesse modo o teste:
+
+- aceita um estabelecimento só, dura no máximo 5 minutos e abre no máximo 5 aparelhos;
+- lança comandas sem itens, chamadas TESTE, que a cozinha não mostra; a lista de comandas
+  do caixa pode mostrar a comanda TESTE enquanto o teste roda;
+- apaga todas as comandas do teste no fim.
+
+Rode fora do horário de atendimento. Com um estabelecimento só, o resultado mostra o tempo
+de entrega do tempo real hoje, não a capacidade para 200 clientes.
+
 ## Como ler o resultado
 
 - **Entregas perdidas** acima de 0,5%: o tempo real não está aguentando.
