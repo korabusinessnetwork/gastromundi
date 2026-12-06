@@ -9,6 +9,7 @@ import {
 import { buscarPlanoDoTenant } from "@/features/tenant/dados/tenant";
 import { formatarReais } from "@/features/delivery/dados/deliveryPedidos";
 import { ROTULOS_MODULO } from "@/constants/modulos";
+import RecargaAssinatura from "./RecargaAssinatura";
 import "./MinhaAssinaturaTab.css";
 
 /** `date` do Postgres ("2026-08-01") → "agosto/2026", pela string. */
@@ -35,7 +36,9 @@ function dataHora(iso) {
  * nenhum do sistema, como responder "que plano eu tenho, o que ele inclui,
  * quando vence e o que eu já paguei".
  *
- * SOMENTE LEITURA, de propósito (decisão 027): registrar e cancelar pagamento
+ * Comprar dias (2026-12-05) é a exceção: vai pelo gateway, e os dias só entram
+ * quando o gateway confirma (RecargaAssinatura, função assinatura-recarga).
+ * O resto continua SOMENTE LEITURA, de propósito (decisão 027): registrar e cancelar pagamento
  * são RPCs `SECURITY DEFINER` guardadas por `is_super_admin()` — quem paga não
  * dá baixa na própria mensalidade. Botão que existisse aqui só levaria a um
  * 42501; melhor não existir (prevenção de erro > mensagem de erro).
@@ -128,6 +131,9 @@ export default function MinhaAssinaturaTab() {
           </div>
         </section>
       )}
+
+      {/* Dias que restam e a compra de mais dias (pedido do dono, 2026-12-05). */}
+      <RecargaAssinatura />
 
       <section className="massin__card">
         <div className="massin__card-topo">

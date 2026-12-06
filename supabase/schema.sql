@@ -300,6 +300,46 @@ CREATE TABLE public.cadastros_self_service (
   UNIQUE (provedor, cobranca_id)
 );
 
+-- ── Recarga da assinatura (Minha assinatura) — 20261229_assinatura_recarga.sql
+-- Tabelas só do servidor: RLS ligada e nenhuma policy. A tela lê e paga pela
+-- Edge Function assinatura-recarga, que confere o papel; os dias entram pela
+-- RPC creditar_assinatura, executável só pelo service role, quando o gateway
+-- confirma o pagamento. `tenant_id` é de quem paga e vem do servidor, nunca
+-- do navegador.
+CREATE TABLE public.assinatura_clientes (
+  tenant_id  uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  provedor   text NOT NULL,
+  cliente_id text NOT NULL,
+  criado_em  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.assinatura_cobrancas (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id      uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  provedor       text NOT NULL,
+  cobranca_id    text,
+  assinatura_id  text,
+  meses          integer NOT NULL CHECK (meses IN (1, 3, 6, 12)),
+  forma          text NOT NULL CHECK (forma IN ('pix', 'cartao', 'debito')),
+  recorrente     boolean NOT NULL DEFAULT false,
+  valor          numeric(10,2) NOT NULL CHECK (valor > 0),
+  situacao       text NOT NULL DEFAULT 'pendente' CHECK (situacao IN ('pendente', 'paga', 'cancelada')),
+  url_pagamento  text,
+  criado_por     uuid,
+  criado_em      timestamptz NOT NULL DEFAULT now(),
+  atualizado_em  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.assinatura_creditos (
+  provedor      text NOT NULL,
+  pagamento_id  text NOT NULL,
+  tenant_id     uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  meses         integer NOT NULL CHECK (meses > 0),
+  valor         numeric(10,2) NOT NULL CHECK (valor > 0),
+  creditado_em  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provedor, pagamento_id)
+);
+
 -- =============================================================
 -- NÚCLEO OPERACIONAL
 -- Todas as tabelas desta seção são isoladas por tenant_id

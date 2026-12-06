@@ -91,6 +91,49 @@ export interface ProvedorPagamento {
   detalharCobranca(cobrancaId: string): Promise<DetalheCobranca>;
   /** Cancela uma cobrança ainda não paga (e a assinatura dela, quando houver). */
   cancelarCobranca(cobrancaId: string): Promise<void>;
+
+  // ── Recarga da assinatura (Minha assinatura) ──
+  /** Cria o cliente no gateway e devolve o id dele. */
+  criarCliente(cliente: { nome: string; cpfCnpj: string; email?: string; referencia: string }): Promise<string>;
+  /** Cria a cobrança da recarga: avulsa, ou a assinatura mensal no cartão. */
+  criarRecarga(pedido: PedidoRecarga): Promise<RecargaCriada>;
+  /** O pagamento como o gateway o vê: situação, valor e a quem pertence. */
+  detalharPagamento(pagamentoId: string): Promise<PagamentoDetalhado>;
+  /** Encerra a assinatura recorrente: as próximas cobranças deixam de existir. */
+  cancelarAssinatura(assinaturaId: string): Promise<void>;
+}
+
+/** Forma da recarga. Débito vai pela página do gateway, onde a pessoa escolhe. */
+export type FormaRecarga = "pix" | "cartao" | "debito";
+export const FORMAS_RECARGA: FormaRecarga[] = ["pix", "cartao", "debito"];
+
+export interface PedidoRecarga {
+  clienteId: string;
+  /** Nossa referência ("recarga:<uuid>"), que o gateway devolve em cada pagamento. */
+  referencia: string;
+  /** Valor em reais. */
+  valor: number;
+  descricao: string;
+  forma: FormaRecarga;
+  /** Assinatura mensal no cartão, cobrada todo mês até cancelar. */
+  recorrente: boolean;
+}
+
+export interface RecargaCriada {
+  cobrancaId: string;
+  assinaturaId: string | null;
+  situacao: SituacaoCobranca;
+  urlPagamento: string | null;
+}
+
+export interface PagamentoDetalhado {
+  id: string;
+  situacao: SituacaoCobranca;
+  /** Valor em reais. */
+  valor: number;
+  referencia: string | null;
+  assinaturaId: string | null;
+  billingType: string | null;
 }
 
 const PREFIXO_TESTE = "teste_";
@@ -117,6 +160,21 @@ export const provedorDeTeste: ProvedorPagamento = {
     return Promise.resolve({ situacao: String(cobrancaId ?? "").startsWith(PREFIXO_TESTE) ? "paga" : "pendente", forma: null, urlPagamento: null });
   },
   cancelarCobranca() {
+    return Promise.resolve();
+  },
+  criarCliente({ referencia }) {
+    return Promise.resolve(`${PREFIXO_TESTE}cliente_${referencia}`);
+  },
+  criarRecarga(pedido) {
+    const id = `${PREFIXO_TESTE}${pedido.referencia}`;
+    return Promise.resolve({ cobrancaId: id, assinaturaId: pedido.recorrente ? `${PREFIXO_TESTE}sub_${pedido.referencia}` : null, situacao: "paga", urlPagamento: null });
+  },
+  detalharPagamento(pagamentoId) {
+    const id = String(pagamentoId ?? "");
+    const pago = id.startsWith(PREFIXO_TESTE);
+    return Promise.resolve({ id, situacao: pago ? "paga" : "pendente", valor: 0, referencia: pago ? id.slice(PREFIXO_TESTE.length) : null, assinaturaId: null, billingType: null });
+  },
+  cancelarAssinatura() {
     return Promise.resolve();
   },
 };
@@ -265,6 +323,70 @@ export function criarProvedorAsaas({ chave, tokenAviso, buscar = fetch, esperar 
       } else {
         await pedir("DELETE", `/payments/${encodeURIComponent(id)}`);
       }
+    },
+    async criarCliente({ nome, cpfCnpj, email, referencia }) {
+      const doc = String(cpfCnpj ?? "").replace(/\D/g, "");
+      if (doc.length !== 11 && doc.length !== 14) throw new Error("Cliente sem CPF ou CNPJ.");
+      const cliente = await pedir("POST", "/customers", {
+        name: String(nome ?? "").trim() || "Cliente KORA",
+        cpfCnpj: doc,
+        email: email || undefined,
+        externalReference: referencia,
+      });
+      return String(cliente.id);
+    },
+    async criarRecarga(pedido) {
+      if (!pedido?.clienteId || !pedido?.referencia) throw new Error("Recarga sem cliente ou sem referência.");
+      // Débito: cobrança "a escolher", e a pessoa paga no débito pela página
+      // do Asaas, quando a conta tiver o débito liberado.
+      const billingType = pedido.forma === "pix" ? "PIX" : pedido.forma === "cartao" ? "CREDIT_CARD" : "UNDEFINED";
+      if (pedido.recorrente) {
+        const assinatura = await pedir("POST", "/subscriptions", {
+          customer: pedido.clienteId,
+          billingType: "CREDIT_CARD",
+          value: pedido.valor,
+          nextDueDate: hojeEmBrasilia(),
+          cycle: "MONTHLY",
+          description: pedido.descricao,
+          externalReference: pedido.referencia,
+        });
+        for (let tentativa = 0; tentativa < 4; tentativa++) {
+          const lista = await pedir("GET", `/subscriptions/${encodeURIComponent(String(assinatura.id))}/payments`);
+          const primeira = Array.isArray(lista.data) ? (lista.data as Array<Record<string, unknown>>)[0] : null;
+          if (primeira?.id) {
+            return { cobrancaId: String(primeira.id), assinaturaId: String(assinatura.id), situacao: situacaoDoAsaas(primeira.status), urlPagamento: (primeira.invoiceUrl as string) ?? null };
+          }
+          await dormir(1500);
+        }
+        throw new Error("O Asaas ainda não gerou a cobrança da assinatura. Tente de novo em alguns segundos.");
+      }
+      const cobranca = await pedir("POST", "/payments", {
+        customer: pedido.clienteId,
+        billingType,
+        value: pedido.valor,
+        dueDate: hojeEmBrasilia(),
+        description: pedido.descricao,
+        externalReference: pedido.referencia,
+      });
+      return { cobrancaId: String(cobranca.id), assinaturaId: null, situacao: situacaoDoAsaas(cobranca.status), urlPagamento: (cobranca.invoiceUrl as string) ?? null };
+    },
+    async detalharPagamento(pagamentoId) {
+      const id = String(pagamentoId ?? "").trim();
+      if (!id) throw new Error("Pagamento sem identificação.");
+      const c = await pedir("GET", `/payments/${encodeURIComponent(id)}`);
+      return {
+        id,
+        situacao: situacaoDoAsaas(c.status),
+        valor: Number(c.value) || 0,
+        referencia: typeof c.externalReference === "string" && c.externalReference ? c.externalReference : null,
+        assinaturaId: typeof c.subscription === "string" && c.subscription ? c.subscription : null,
+        billingType: typeof c.billingType === "string" ? c.billingType : null,
+      };
+    },
+    async cancelarAssinatura(assinaturaId) {
+      const id = String(assinaturaId ?? "").trim();
+      if (!id) return;
+      await pedir("DELETE", `/subscriptions/${encodeURIComponent(id)}`);
     },
     lerAviso({ cabecalhos, corpo }) {
       const recebido = String(cabecalhos["asaas-access-token"] ?? "");

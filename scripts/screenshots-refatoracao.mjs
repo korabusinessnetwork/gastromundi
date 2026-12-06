@@ -1148,6 +1148,29 @@ function roteiro(largura) {
       await page.getByRole("button", { name: "Criar Usuário" }).click({ timeout: 3000 });
       await page.locator(".usuarios-tab__modal").evaluate((el) => { el.scrollTop = el.scrollHeight; });
     }) });
+  // Minha assinatura com a compra de dias ligada (2026-12-05): a função de
+  // borda responde como em produção, com 15 dias e venda aberta.
+  const comRecarga = (extra = {}) => async (contexto) => {
+    await comTenant({ modulos: TODOS_OS_MODULOS, assinatura: { data_vencimento: "2026-12-05", carencia_dias: 5, valor_mensal: 89.9, status: "ativo" } })(contexto);
+    await contexto.route(/\/rest\/v1\/assinaturas_pagamentos/, (route) => route.fulfill({
+      status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify([{ id: "p1", competencia: "2026-11-01", valor: 89.9, metodo: "online:pix", confirmado_por: "assinatura-recarga", confirmado_em: "2026-11-05T13:00:00Z", estornado_em: null }]),
+    }));
+    await contexto.route(/\/functions\/v1\/assinatura-recarga/, (route) => route.fulfill({
+      status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+      body: JSON.stringify({ vendaAberta: true, vencimento: "2026-12-05", diasRestantes: 15, pendente: null, renovacaoAutomatica: false, temCliente: false, ...extra }),
+    }));
+  };
+  const abrirAssinatura = (page) => page.getByRole("button", { name: "Minha assinatura", exact: true }).first().click({ timeout: 3000 });
+  telas.push({ nome: "app-configuracoes-assinatura-recarga", perfil: "dono", caminho: "/app/configuracoes", preparar: comRecarga(),
+    passo: async (page) => {
+      await abrirAssinatura(page);
+      await page.locator("label.recarga__periodo", { hasText: "1 ano" }).click({ timeout: 5000 });
+      await page.locator("label.recarga__forma", { hasText: "Pix" }).click({ timeout: 3000 });
+    } });
+  telas.push({ nome: "app-configuracoes-assinatura-pendente", perfil: "dono", caminho: "/app/configuracoes",
+    preparar: comRecarga({ temCliente: true, renovacaoAutomatica: true, pendente: { meses: 12, forma: "pix", valor: 647.28, urlPagamento: "https://www.asaas.com/i/x", recorrente: false } }),
+    passo: abrirAssinatura });
   for (const aba of ABAS_CONFIGURACOES) {
     telas.push({
       nome: `app-configuracoes-${paraArquivo(aba)}`,

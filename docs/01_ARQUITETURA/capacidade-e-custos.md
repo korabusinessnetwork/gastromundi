@@ -134,7 +134,9 @@ mais capacidade. Só vale quando um cliente grande, como uma rede, exigir isso e
 
 Isso não é assinatura, mas define se as assinaturas acima bastam.
 
-1. **Filtrar o tempo real por estabelecimento.** Hoje as telas de mesas, cozinha e delivery
+1. **Filtrar o tempo real por estabelecimento.** Feito em 2026-12-06
+   (`src/lib/dados/tempoReal.js`, spec `specs/tempo-real-e-sinais-de-infraestrutura.md`); o
+   texto abaixo fica como registro do motivo. Hoje as telas de mesas, cozinha e delivery
    assinam a tabela inteira e deixam a RLS separar o que cada um vê. No Supabase, isso faz cada
    pedido de qualquer cliente ser conferido contra todos os aparelhos conectados de todos os
    clientes: com 2.500 aparelhos, um pedido vira 2.500 checagens no banco. É o primeiro ponto a
@@ -149,6 +151,10 @@ Isso não é assinatura, mas define se as assinaturas acima bastam.
    tabela que mais cresce.
 
 ## Gatilhos, o que observar no painel para saber a hora de assinar
+
+Esta tabela também aparece no Dashboard do Console, no bloco Infraestrutura, com a fase
+calculada pelos clientes pagantes (`src/features/console/regras/infraestrutura.js`). Mudou o
+plano, mude os dois juntos.
 
 | Sinal no painel do Supabase ou da Vercel | Ação |
 |------------------------------------------|------|
