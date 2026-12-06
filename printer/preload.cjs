@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("koraPrinter", {
   tentarDeNovo: () => ipcRenderer.invoke("tentar-de-novo"),
   abrirComWindows: (ligar) => ipcRenderer.invoke("abrir-com-windows", ligar),
   baixarVersao: () => ipcRenderer.invoke("baixar-versao"),
+  procurarVersao: () => ipcRenderer.invoke("procurar-versao"),
   codigoPareamento: () => ipcRenderer.invoke("codigo-pareamento"),
   editorImpressao: () => ipcRenderer.invoke("editor-impressao"),
   salvarImpressao: (config) => ipcRenderer.invoke("salvar-impressao", config),

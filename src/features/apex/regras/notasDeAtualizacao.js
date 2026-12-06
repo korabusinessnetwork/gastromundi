@@ -20,6 +20,13 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-06",
+    titulo: "Kora Printer que se atualiza sozinho",
+    itens: [
+      { tipo: "novo", texto: "Kora Printer 1.2.0: o aviso de versão nova ganhou o botão Atualizar agora, que baixa e instala a versão nova sozinho e abre o programa de novo, já atualizado. No rodapé da janela, Procurar atualização confere na hora se há versão nova." },
+    ],
+  },
+  {
     data: "2026-12-05",
     titulo: "Venda online aberta",
     itens: [

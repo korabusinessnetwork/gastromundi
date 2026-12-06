@@ -86,3 +86,25 @@ export function temVersaoNova(atual, remota) {
 export function trabalhosParaTentarDeNovo(trabalhos) {
   return (Array.isArray(trabalhos) ? trabalhos : []).filter((t) => t?.estado === "falhou");
 }
+
+// Onde a versão nova pode ser baixada: só os Releases do GitHub, por https.
+// O link vem de kora.codes, mas o Kora Printer não baixa nem roda instalador
+// de nenhum outro lugar, nem se o arquivo de versão vier trocado.
+const HOSTS_DA_ATUALIZACAO = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
+
+/** O link (ou o endereço final, depois dos redirecionamentos) é de confiança? */
+export function linkDeAtualizacaoConfiavel(link) {
+  try {
+    const u = new URL(String(link ?? ""));
+    return u.protocol === "https:" && HOSTS_DA_ATUALIZACAO.includes(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Porcentagem do download, de 0 a 100; sem tamanho conhecido, null. */
+export function porcentagemBaixada(recebidos, total) {
+  const t = Number(total);
+  if (!Number.isFinite(t) || t <= 0) return null;
+  return Math.max(0, Math.min(100, Math.floor((Number(recebidos) / t) * 100)));
+}
