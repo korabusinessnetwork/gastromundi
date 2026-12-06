@@ -28,6 +28,12 @@
 --                                               assinaturas_pagamentos)
 --   20260914_identidade_tenant.sql             (só funções)
 --   20260915_alternar_addon_tenant.sql         (só funções)
+--   20261230_jarvas_limite_diario.sql          (coluna planos.jarvas_perguntas_dia,
+--                                               tabela jarvas_uso_diario e a RPC)
+--   20261231_tempo_real_broadcast.sql          (gatilhos gm_transmitir nas 6 tabelas ao
+--                                               vivo e a policy em realtime.messages)
+--   20270101_operator_logs_arquivo.sql         (índice, tabela operator_logs_arquivo
+--                                               e a RPC arquivar_operator_logs)
 --
 -- ── Convenções de RLS ─────────────────────────────────────────
 -- (20240107_rls_por_role.sql; claim corrigido em
@@ -86,7 +92,8 @@ CREATE TABLE public.planos (
   codigo text    PRIMARY KEY,
   nome   text    NOT NULL,
   ordem  integer NOT NULL UNIQUE,
-  ativo  boolean NOT NULL DEFAULT true
+  ativo  boolean NOT NULL DEFAULT true,
+  jarvas_perguntas_dia integer NOT NULL DEFAULT 30 CHECK (jarvas_perguntas_dia >= 0) -- 20261230
 );
 
 CREATE TABLE public.planos_modulos (
@@ -301,6 +308,16 @@ CREATE TABLE public.cadastros_self_service (
   meses                integer       NOT NULL DEFAULT 1 CHECK (meses IN (1, 3, 6, 12)),
   valor_cobrado        numeric(10,2) CHECK (valor_cobrado IS NULL OR valor_cobrado > 0),
   UNIQUE (provedor, cobranca_id)
+);
+
+-- ── Limite diário do Jarvas — 20261230_jarvas_limite_diario.sql
+-- Tabela só do servidor: RLS ligada e nenhuma policy. Quem conta e confere é a
+-- RPC jarvas_consumir_pergunta(), com o tenant de tenant_atual_id().
+CREATE TABLE public.jarvas_uso_diario (
+  tenant_id uuid    NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  dia       date    NOT NULL,
+  perguntas integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, dia)
 );
 
 -- ── Recarga da assinatura (Minha assinatura) — 20261229_assinatura_recarga.sql
@@ -705,6 +722,21 @@ CREATE TABLE public.operator_logs (
 CREATE INDEX operator_logs_operator_id_idx ON public.operator_logs (operator_id);
 CREATE INDEX operator_logs_action_type_idx ON public.operator_logs (action_type);
 CREATE INDEX operator_logs_created_at_idx  ON public.operator_logs (created_at DESC);
+CREATE INDEX operator_logs_tenant_created_idx ON public.operator_logs (tenant_id, created_at DESC); -- 20270101
+
+-- ── operator_logs_arquivo — 20270101_operator_logs_arquivo.sql
+-- Linhas com mais de 180 dias saem de operator_logs para cá, pela RPC
+-- arquivar_operator_logs (só service role), agendada por pg_cron. Tabela só do
+-- servidor: RLS ligada e nenhuma policy.
+CREATE TABLE public.operator_logs_arquivo (
+  id           bigint      PRIMARY KEY,
+  operator_id  text        NOT NULL,
+  action_type  text        NOT NULL,
+  payload      jsonb,
+  created_at   timestamptz NOT NULL,
+  tenant_id    uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  arquivado_em timestamptz NOT NULL DEFAULT now()
+);
 
 -- ── unidades_medida ───────────────────────────────────────────
 -- Isolada por tenant só em 20260813 (ficou de fora das 24 da 20260724).

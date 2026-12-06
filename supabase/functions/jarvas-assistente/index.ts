@@ -28,6 +28,7 @@ import {
 } from "../_shared/guardaEntrada.ts";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
+import { decidirCotaJarvas } from "../_shared/limiteJarvas.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
@@ -75,6 +76,11 @@ Deno.serve(async (req) => {
     if (!pergunta || typeof pergunta !== "string" || pergunta.length > 1000) {
       return json({ error: "Pergunta inválida." }, 400);
     }
+
+    // ── 1b. Limite diário do plano, antes de gastar com a IA ───────
+    const { data: cota, error: erroCota } = await supabaseClient.rpc("jarvas_consumir_pergunta");
+    const decisaoCota = decidirCotaJarvas(cota, erroCota);
+    if (!decisaoCota.segue) return json({ error: decisaoCota.mensagem }, decisaoCota.status);
 
     // ── 2. Agrega contexto do negócio (server-side, campos mínimos) ─
     const corte30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();

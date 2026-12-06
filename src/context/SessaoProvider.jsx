@@ -8,6 +8,7 @@ import {
 } from "@/features/sessao/dados/usuarios";
 import { moduloHabilitado, addonHabilitado } from "@/features/tenant/dados/tenant";
 import { emailDoLogin } from "@/lib/tenantSlug";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { consultarBloqueio, registrarFalha, registrarSucesso } from "@/features/sessao/dados/loginTentativas";
 import { ehConsoleHost } from "@/features/console/regras/consoleHost";
 import { gerarVariaveisTema, aplicarVariaveisTema, limparVariaveisTema, aplicarTituloDocumento, nomeExibicaoTenant, logoUrlTenant } from "@/lib/tema";
@@ -113,7 +114,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         return;
       }
       if (session) {
-        tenantIdRef.current = session.user?.app_metadata?.tenant_id ?? null;
+        // O tenant vive só no token (custom_access_token_hook), não em session.user.
+        tenantIdRef.current = estabelecimentoDoToken(session.access_token);
         const { usuario: userData, erro: erroPerfil } = await buscarDadosUsuario(session.user.id);
         if (userData) {
           setCurrentUser(userData);
@@ -371,7 +373,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     }
 
     clearAttempts(clean);
-    tenantIdRef.current = authData.user?.app_metadata?.tenant_id ?? null;
+    tenantIdRef.current = estabelecimentoDoToken(authData.session?.access_token);
     setCurrentUser(userData);
     saveSession(userData);
     logAction(userData.username, "auth:login", { msg: `Login realizado · ${userData.role}`, name: userData.name, role: userData.role });

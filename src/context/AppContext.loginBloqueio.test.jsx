@@ -213,6 +213,43 @@ describe("AppContext, o bloqueio de login vem do servidor (TD008)", () => {
     expect(chamadas("login_tentativas_sucesso")[0]).toHaveLength(1);
   });
 
+  it("o estabelecimento sai do token, e a fila offline fica marcada com ele", async () => {
+    // O tenant_id vive só no token (custom_access_token_hook); o `user` que o
+    // Auth devolve não o traz. Lido do lugar errado, a fila offline perdia a
+    // marca e a trava que impede mandar a venda de um estabelecimento na
+    // sessão de outro ficava desligada.
+    const TENANT = "33333333-3333-3333-3333-333333333333";
+    const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const token = `${b64url({ alg: "HS256" })}.${b64url({ sub: "auth-1", app_metadata: { tenant_id: TENANT } })}.x`;
+    mockSupabase.auth.signInWithPassword.mockResolvedValue({
+      data: { user: { id: "auth-1", app_metadata: {} }, session: { access_token: token } },
+      error: null,
+    });
+    const builderPadrao = mockSupabase.from.getMockImplementation();
+    mockSupabase.from.mockImplementation((tabela) => {
+      const api = builderPadrao(tabela);
+      if (tabela !== "users") return api;
+      const selectOriginal = api.select;
+      api.select = vi.fn((...a) => {
+        const b = selectOriginal(...a);
+        const perfil = { id: 1, name: "Ana", username: "admin", role: "admin", auth_id: "auth-1", permissions: null };
+        b.single = vi.fn(() => Promise.resolve({ data: perfil, error: null }));
+        b.maybeSingle = vi.fn(() => Promise.resolve({ data: perfil, error: null }));
+        return b;
+      });
+      return api;
+    });
+    const { filaOffline } = await import("@/lib/offline/filaApp");
+    const app = await montar();
+
+    let r;
+    await act(async () => { r = await app.current.login("admin", "SenhaCerta#123"); });
+    expect(r).toEqual({ ok: true });
+
+    act(() => { app.current.enfileirarOffline({ tipo: "teste-tenant-do-token" }); });
+    expect(filaOffline.listar().find((op) => op.tipo === "teste-tenant-do-token").__tenant).toBe(TENANT);
+  });
+
   it("a consulta ao servidor vem ANTES do signInWithPassword", async () => {
     const ordem = [];
     mockSupabase.rpc.mockImplementation((nome) => {

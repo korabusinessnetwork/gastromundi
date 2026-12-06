@@ -4,6 +4,7 @@
 // idempotentes (`opId`), nunca por conta feita no navegador.
 
 import { supabase } from "@/lib/supabase";
+import { assinarMudancas } from "@/lib/dados/tempoReal";
 
 export function listarSaldos() {
   return supabase.from("estoque").select("produto_id,quantidade,minimo");
@@ -47,9 +48,5 @@ export function baixarEstoqueSubprodutoNoBanco(subprodutoId, qtd, opId) {
  * Requer Realtime habilitado na tabela `estoque` (Database, Replication).
  */
 export function assinarSaldos(aoMudar) {
-  const canal = supabase
-    .channel("estoque-realtime")
-    .on("postgres_changes", { event: "*", schema: "public", table: "estoque" }, aoMudar)
-    .subscribe();
-  return () => { supabase.removeChannel(canal); };
+  return assinarMudancas("estoque-realtime", { table: "estoque" }, aoMudar);
 }

@@ -4,6 +4,7 @@
 // ausente (migration não aplicada) ou recusa.
 
 import { supabase } from "@/lib/supabase";
+import { assinarMudancas } from "@/lib/dados/tempoReal";
 
 export function listarComandas(colunas) {
   return supabase.from("pending").select(colunas).order("created_at", { ascending: false });
@@ -77,9 +78,5 @@ export function liberarTravaDaComanda(id, usuario) {
  * do postgres_changes. Devolve a função que cancela a assinatura.
  */
 export function assinarComandas(aoMudar) {
-  const canal = supabase
-    .channel("pending-realtime")
-    .on("postgres_changes", { event: "*", schema: "public", table: "pending" }, aoMudar)
-    .subscribe();
-  return () => { supabase.removeChannel(canal); };
+  return assinarMudancas("pending-realtime", { table: "pending" }, aoMudar);
 }

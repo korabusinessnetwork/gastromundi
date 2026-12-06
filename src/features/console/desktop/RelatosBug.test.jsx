@@ -33,6 +33,39 @@ describe("RelatosBug", () => {
     expect(screen.getAllByRole("button", { name: "Aprovar e fazer" })).toHaveLength(1);
   });
 
+  it("lista do mais recente para o mais antigo, e o filtro troca o que aparece", async () => {
+    dados.listarRelatosBug.mockResolvedValue({ data: [
+      ...RELATOS,
+      { id: "c", estabelecimento: "Bar do Zé", texto: "Pedido de botão novo.", created_at: "2026-11-30T10:00:00Z", triagem: "aprovado", plano: "Pôr o botão." },
+    ], error: null });
+    render(<RelatosBug />);
+    await screen.findByText("Pedido de botão novo.");
+    const textos = () => [...document.querySelectorAll(".rbug__texto")].map((p) => p.textContent);
+    expect(textos()).toEqual(["Pedido de botão novo.", "O troco sai errado no Pix.", "A tela piscou."]);
+
+    const filtro = (nome) => screen.getByRole("button", { name: new RegExp(`^${nome} \\d+$`) });
+    expect(filtro("Todos")).toHaveAttribute("aria-pressed", "true");
+    expect(filtro("Não aprovados")).toHaveTextContent("1");
+
+    fireEvent.click(filtro("Aprovados"));
+    expect(textos()).toEqual(["Pedido de botão novo."]);
+    fireEvent.click(filtro("Em produção"));
+    expect(textos()).toEqual(["A tela piscou."]);
+    fireEvent.click(filtro("Não aprovados"));
+    expect(textos()).toEqual(["O troco sai errado no Pix."]);
+    expect(filtro("Não aprovados")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("filtro sem nenhum feedback diz isso e oferece ver todos", async () => {
+    dados.listarRelatosBug.mockResolvedValue({ data: [RELATOS[0]], error: null });
+    render(<RelatosBug />);
+    await screen.findByText("O troco sai errado no Pix.");
+    fireEvent.click(screen.getByRole("button", { name: /^Em produção 0$/ }));
+    expect(screen.getByText("Nenhum feedback neste filtro.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todos" }));
+    expect(screen.getByText("O troco sai errado no Pix.")).toBeInTheDocument();
+  });
+
   it("aprovar abre a janela com a pergunta, e manda o jeito que o dono quer junto", async () => {
     render(<RelatosBug />);
     await screen.findByText("1 feedback esperando você");

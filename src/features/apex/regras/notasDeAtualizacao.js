@@ -24,6 +24,14 @@ export const NOTAS_DE_ATUALIZACAO = [
     titulo: "Kora Printer que se atualiza sozinho",
     itens: [
       { tipo: "novo", texto: "Kora Printer 1.2.0: o aviso de versão nova ganhou o botão Atualizar agora, que baixa e instala a versão nova sozinho e abre o programa de novo, já atualizado. Antes de instalar, ele confere se o arquivo é exatamente o publicado pela Kora. No rodapé da janela, Procurar atualização confere na hora se há versão nova." },
+      { tipo: "interno", texto: "As telas que se atualizam sozinhas, como mesas, cozinha, delivery, caixa, comandas, estoque e alertas do Jarvas, passaram a pedir ao servidor só as mudanças do próprio estabelecimento. Nada muda no uso, e o servidor aguenta muito mais clientes ao mesmo tempo." },
+      { tipo: "novo", texto: "O Jarvas passa a ter um limite de perguntas por dia, conforme o plano. Quando o estabelecimento chega no limite, o Jarvas avisa quantas o plano inclui e que libera de novo no dia seguinte." },
+      { tipo: "interno", texto: "Preparado o modo novo das telas que se atualizam sozinhas, em que cada estabelecimento tem um canal próprio e nada de um chega a outro. Fica desligado até a ligação no servidor." },
+      { tipo: "interno", texto: "O teste de carga ganhou um modo para rodar num estabelecimento real por até 5 minutos, com comandas de teste que não aparecem na cozinha e são apagadas no fim." },
+      { tipo: "interno", texto: "Preparados o arquivamento do registro de ações com mais de 6 meses, sem apagar nada, e um teste de carga para medir o sistema com centenas de estabelecimentos." },
+      { tipo: "corrigido", texto: "Venda feita sem internet volta a ficar marcada com o estabelecimento que vendeu. Num aparelho usado por mais de um estabelecimento, ela só é enviada quando o dono dela entra de novo, e os dados guardados para usar sem internet não passam de um estabelecimento para outro." },
+      { tipo: "interno", texto: "Console: a aba Feedbacks lista do mais recente para o mais antigo e tem os botões Todos, Não aprovados, Aprovados e Em produção, cada um com a contagem, para trocar o que aparece." },
+      { tipo: "interno", texto: "Console: o Dashboard ganhou o bloco Infraestrutura, com a fase do plano de capacidade pelo número de clientes pagantes, o que assinar nela e os sinais que dizem a hora de cada assinatura, com botão para o painel certo." },
     ],
   },
   {
@@ -32,6 +40,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "novo", texto: "Em Configurações, Minha assinatura: a contagem de dias de uso que faltam e a compra de mais dias, por 1 mês, 3 meses com 10% de desconto, 6 meses com 20% ou 1 ano com 40%, no Pix, no cartão de crédito ou no débito. Um mês no cartão renova sozinho todo mês, até você cancelar ali mesmo. Os dias entram assim que o pagamento é aprovado." },
       { tipo: "corrigido", texto: "Quem contratou pelo kora.codes passa a ter os meses seguintes somados ao vencimento quando a mensalidade é paga. Antes só o primeiro pagamento contava." },
+      { tipo: "interno", texto: "Plano de infraestrutura para 200 e 500 clientes: o que assinar em cada fase, quanto custa e o sinal que indica a hora de cada assinatura." },
       { tipo: "novo", texto: "Quadro Falta configurar: dono e gerente veem no topo do Dashboard o que o estabelecimento ainda precisa preencher, como o certificado digital, a Inscrição Estadual e o CSC da nota fiscal e o Radar de oportunidades. Na Frente de Caixa aparece um botão com a contagem. Cada item leva direto à tela que resolve." },
       { tipo: "melhoria", texto: "Radar de oportunidades no Palm: quando o cardápio ainda não diz o que é comida e o que é bebida, o painel avisa e mostra onde o gerente define isso, em vez de só dizer que não há oportunidade. Na configuração do Radar, a opção vazia agora se chama Sem tipo." },
       { tipo: "interno", texto: "Console no celular: a tela voltou a rolar. Antes ficava presa no topo, e o que estava mais embaixo, como os feedbacks novos, não dava para ver." },

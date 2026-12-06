@@ -9,6 +9,18 @@
 .rbug__aviso { margin: 0; padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; }
 .rbug__aviso--ok { color: var(--gm-green); background: color-mix(in srgb, var(--gm-green) 10%, transparent); }
 .rbug__aviso--erro { color: var(--gm-red); background: color-mix(in srgb, var(--gm-red) 10%, transparent); }
+.rbug__filtros { display: flex; flex-wrap: wrap; gap: 8px; }
+.rbug__filtro {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
+  border: 1px solid var(--gm-border); border-radius: 999px; background: var(--gm-card);
+  color: var(--gm-text); font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.rbug__filtro:hover { background: var(--gm-alow); }
+.rbug__filtro--ativo { border-color: var(--gm-accent); background: var(--gm-alow); color: var(--gm-accent); }
+.rbug__filtro-num {
+  min-width: 22px; padding: 1px 7px; border-radius: 999px; text-align: center;
+  font-size: 12px; background: color-mix(in srgb, var(--gm-muted) 14%, transparent); color: inherit;
+}
 .rbug__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .rbug__item {
   padding: 16px;

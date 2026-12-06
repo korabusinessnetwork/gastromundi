@@ -2,6 +2,7 @@
 // Devolvem o `{ data, error }` do Supabase sem interpretar.
 
 import { supabase } from "@/lib/supabase";
+import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { persistirVendaNormalizada } from "@/features/caixa/regras/vendas";
 
 /** Cabeçalho das vendas desde `desdeIso`, mais recentes primeiro. */
@@ -44,9 +45,5 @@ export function marcarVendaCancelada(vendaId, { motivo, canceladaPor, canceladaE
  * Devolve a função que cancela a assinatura.
  */
 export function assinarVendas(aoMudar) {
-  const canal = supabase
-    .channel("sales-realtime")
-    .on("postgres_changes", { event: "*", schema: "public", table: "sales" }, aoMudar)
-    .subscribe();
-  return () => { supabase.removeChannel(canal); };
+  return assinarMudancas("sales-realtime", { table: "sales" }, aoMudar);
 }

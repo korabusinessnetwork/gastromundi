@@ -1,0 +1,114 @@
+/**
+ * Bloco Infraestrutura do Dashboard do Console. CSS separado do JSX
+ * (decisão 018), tokens --gm-* (ADR-007). Mesmos cartões e raios do resto do
+ * Dashboard (DashboardConsole.css).
+ */
+
+.cinfra {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cinfra__titulo {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--gm-text);
+}
+.cinfra__subtitulo {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gm-muted);
+}
+
+.cinfra__fase {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--gm-accent) 50%, var(--gm-border));
+  border-radius: 14px;
+  background: var(--gm-alow);
+}
+.cinfra__fase-icone { color: var(--gm-accent); display: inline-flex; padding-top: 2px; }
+.cinfra__fase-texto { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cinfra__fase-nome { font-size: 18px; font-weight: 800; color: var(--gm-text); }
+.cinfra__fase-detalhe { font-size: 14px; color: var(--gm-text); }
+
+.cinfra__assinar {
+  padding: 16px;
+  border: 1px solid var(--gm-border);
+  border-radius: 14px;
+  background: var(--gm-card);
+}
+.cinfra__assinar .cinfra__subtitulo { margin: 0 0 8px; }
+.cinfra__lista {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--gm-text);
+}
+
+.cinfra__sinais {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cinfra__sinal {
+  display: grid;
+  grid-template-columns: 190px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 1px solid var(--gm-border);
+  border-radius: 14px;
+  background: var(--gm-card);
+}
+.cinfra__sinal--agora { border-color: color-mix(in srgb, var(--gm-warn) 60%, var(--gm-border)); }
+.cinfra__sinal--depois { opacity: 0.75; }
+.cinfra__sinal-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; color: var(--gm-text); }
+.cinfra__sinal-texto strong { font-weight: 700; }
+.cinfra__onde { color: var(--gm-muted); font-size: 13px; }
+
+.cinfra__selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.cinfra__selo--agora { color: var(--gm-warn); background: color-mix(in srgb, var(--gm-warn) 14%, transparent); }
+.cinfra__selo--painel { color: var(--gm-accent); background: var(--gm-alow); }
+.cinfra__selo--depois { color: var(--gm-muted); background: color-mix(in srgb, var(--gm-muted) 12%, transparent); }
+
+.cinfra__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--gm-border);
+  border-radius: 10px;
+  color: var(--gm-accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.cinfra__link:hover { background: var(--gm-alow); }
+
+@media (max-width: 720px) {
+  .cinfra__sinal { grid-template-columns: 1fr; gap: 8px; }
+  .cinfra__link { justify-self: start; }
+}
