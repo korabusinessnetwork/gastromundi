@@ -1,5 +1,6 @@
 /**
- * Dá os dias de um pagamento confirmado no gateway. Chamado pelo aviso do
+ * Dá os dias de um pagamento confirmado no gateway, e os tira quando o
+ * gateway diz que ele foi estornado ou contestado. Chamado pelo aviso do
  * gateway (`cadastro-self-service/aviso`) e pelo "Já paguei" da tela de
  * Minha assinatura (`assinatura-recarga`).
  *
@@ -19,6 +20,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function creditarPagamento(admin: Cliente, provedor: ProvedorPagamento, pagamentoId: string): Promise<{ creditado: boolean; tenantId: string | null }> {
   const pagamento = await provedor.detalharPagamento(pagamentoId);
+  // Estornado ou em contestação no gateway: tira os dias que esse pagamento
+  // deu (se deu algum). Se a contestação for vencida e voltar a pago, o
+  // crédito abaixo devolve os dias.
+  if (pagamento.situacao === "cancelada") {
+    const { error } = await admin.rpc("estornar_credito_assinatura", {
+      p_provedor: provedor.nome,
+      p_pagamento_id: pagamento.id,
+      p_motivo: "Pagamento estornado ou contestado no gateway",
+    });
+    if (error) throw new Error(error.message);
+    return { creditado: false, tenantId: null };
+  }
   if (pagamento.situacao !== "paga") return { creditado: false, tenantId: null };
 
   let cobranca: CobrancaRecarga | null = null;

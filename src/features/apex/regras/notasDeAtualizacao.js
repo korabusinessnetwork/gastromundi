@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-06",
     titulo: "Kora Printer que se atualiza sozinho",
     itens: [
+      { tipo: "melhoria", texto: "Assinatura: se um pagamento for estornado ou contestado no cartão, os dias que ele deu saem do vencimento e o pagamento aparece como estornado no histórico. Se a contestação for resolvida a favor, os dias voltam sozinhos." },
       { tipo: "interno", texto: "Atualizadas seis peças internas do sistema e do Kora Printer, o que fechou três alertas de segurança de ferramentas de terceiros. Nada muda no uso." },
       { tipo: "novo", texto: "Na contratação pelo kora.codes, a pessoa escolhe por quanto tempo: 1 mês, que renova todo mês, ou 3 meses com 10% de desconto, 6 meses com 20% e 1 ano com 40%, pagos de uma vez. O resumo diz quantos meses de mensalidade o pagamento cobre, e o sistema já nasce com esses meses de uso." },
       { tipo: "novo", texto: "Kora Printer 1.2.0: o aviso de versão nova ganhou o botão Atualizar agora, que baixa e instala a versão nova sozinho e abre o programa de novo, já atualizado. Antes de instalar, ele confere se o arquivo é exatamente o publicado pela Kora. No rodapé da janela, Procurar atualização confere na hora se há versão nova." },
