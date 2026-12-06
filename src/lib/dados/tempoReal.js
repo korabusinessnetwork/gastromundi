@@ -11,30 +11,9 @@
 // quem garante o isolamento; o filtro só poupa o banco de trabalho inútil.
 
 import { supabase } from "@/lib/supabase";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 
 const EVENTOS = ["INSERT", "UPDATE", "DELETE"];
-
-/**
- * O estabelecimento gravado no token de acesso (`app_metadata.tenant_id`), o
- * mesmo valor que `public.tenant_atual_id()` lê na RLS. O `session.user` não
- * serve: o `custom_access_token_hook` injeta o `tenant_id` só no token.
- * Não confere assinatura do token; quem confere é o servidor.
- *
- * @param {string | null | undefined} accessToken
- * @returns {string | null} id do estabelecimento, ou null (super-admin, sem sessão, token ilegível)
- */
-export function estabelecimentoDoToken(accessToken) {
-  if (typeof accessToken !== "string") return null;
-  const carga = accessToken.split(".")[1];
-  if (!carga) return null;
-  try {
-    const claims = JSON.parse(atob(carga.replace(/-/g, "+").replace(/_/g, "/")));
-    const id = claims?.app_metadata?.tenant_id;
-    return typeof id === "string" && id ? id : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * As ligações `postgres_changes` de um canal. Com estabelecimento, INSERT e

@@ -8,9 +8,8 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mock.atual };
 });
 
-import {
-  assinarMudancas, estabelecimentoDoToken, ligacoesDoCanal, eventoDeOutroEstabelecimento,
-} from "./tempoReal";
+import { assinarMudancas, ligacoesDoCanal, eventoDeOutroEstabelecimento } from "./tempoReal";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 
 const supa = () => mock.atual;
 const LOJA_A = "11111111-1111-1111-1111-111111111111";

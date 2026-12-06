@@ -68,7 +68,10 @@ import PonteLocalConfig from "@/features/impressao/desktop/PonteLocalConfig";
 import { saveSession } from "@/utils/session";
 import { salvarSnapshot, lerSnapshot } from "@/lib/offline/snapshot";
 
-const SESSAO_AUTH = { data: { session: { user: { id: "AUTH1", app_metadata: { tenant_id: "t1" } } } } };
+// O tenant vive só no token de acesso (custom_access_token_hook), como no Auth real.
+const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const TOKEN_T1 = `${b64url({ alg: "HS256" })}.${b64url({ sub: "AUTH1", app_metadata: { tenant_id: "t1" } })}.x`;
+const SESSAO_AUTH = { data: { session: { access_token: TOKEN_T1, user: { id: "AUTH1", app_metadata: {} } } } };
 
 const LINHA_USUARIO = {
   id: 7, name: "Gerente Teste", username: "gerente1",
@@ -417,7 +420,7 @@ describe("AppContext, a chave da Ponte do estabelecimento", () => {
     });
     mockBootstrapTenant.mockResolvedValue({ data: TENANT_COMPLETO, error: null });
     mockSupabase.auth.signInWithPassword.mockResolvedValue({
-      data: { user: { id: "AUTH1", app_metadata: { tenant_id: "t1" } } },
+      data: { user: { id: "AUTH1", app_metadata: {} }, session: { access_token: TOKEN_T1 } },
       error: null,
     });
 
