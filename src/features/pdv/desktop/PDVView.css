@@ -26,7 +26,7 @@
   justify-content: center;
   height: 100vh;
   background: var(--gm-bg);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
   font-size: var(--fs-base);   /* role: corpo (era inline sem token) */
   line-height: var(--lh-base);
   font-weight: 600;
@@ -42,7 +42,7 @@
   gap: 16px;
   height: 100vh;
   background: var(--gm-bg);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
   color: var(--gm-text);
   user-select: none;
 }
@@ -1019,7 +1019,7 @@
   justify-content: center;
   padding: 24px;
   background: rgba(0, 0, 0, 0.7);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
 }
 
 .pdv__transfer-card {
@@ -1393,7 +1393,7 @@
   justify-content: center;
   padding: 24px;
   background: rgba(0, 0, 0, 0.7);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
 }
 
 .pdv__confirm-card {
@@ -1514,7 +1514,7 @@
   justify-content: center;
   padding: 24px;
   background: rgba(0, 0, 0, 0.7);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
 }
 
 .pdv__mesa-card {
@@ -1650,7 +1650,7 @@
   /* rgba literal: é véu de escurecimento sobre o conteúdo, não cor de marca —
      não vem do tema de propósito (mesmo caso da sombra do card abaixo). */
   background: rgba(0, 0, 0, 0.75);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
 }
 
 .pdv__saldo-modal {
