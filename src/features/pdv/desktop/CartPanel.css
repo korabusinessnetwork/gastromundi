@@ -1007,3 +1007,37 @@
 .cart-panel__senha-olho {
   right: 2px;
 }
+
+/* ── Botão em destaque conforme o atendimento (avaliação, passo 2) ─────
+ * Salão: Lançar pedido continua o principal, e Finalizar deixa de ser um
+ * verde quase apagado (era o botão que cobra e parecia desligado).
+ * Balcão: Finalizar é o principal, verde cheio e alto; Lançar fica em
+ * contorno, para quando precisa mandar algo para a cozinha. */
+.cart-panel__btn-lancar,
+.cart-panel__btn-finalizar {
+  min-height: 48px;
+}
+
+.cart-panel__btn-finalizar--pode {
+  border: 1.5px solid var(--gm-green);
+  background: color-mix(in srgb, var(--gm-green) 12%, transparent);
+  color: var(--gm-green);
+}
+
+.cart-panel--balcao .cart-panel__btn-finalizar {
+  min-height: 56px;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+}
+
+.cart-panel--balcao .cart-panel__btn-finalizar--pode {
+  border-color: var(--gm-green);
+  background: var(--gm-green);
+  color: #fff;   /* literal: texto sobre a cor de ação, como no Confirmar do pagamento */
+}
+
+.cart-panel--balcao .cart-panel__btn-lancar--pode {
+  border: 1.5px solid var(--gm-accent);
+  background: transparent;
+  color: var(--gm-accent);
+}

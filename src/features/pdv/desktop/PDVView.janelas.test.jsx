@@ -216,3 +216,55 @@ describe("PDV, atalhos de teclado", () => {
     expect(screen.getByText("Finalizar comanda?")).toBeInTheDocument();
   });
 });
+
+describe("PDV, atendimento de balcão (escolhido nas Configurações)", () => {
+  function montarBalcao(extra = {}) {
+    setAppMock({
+      caixaAberto: true, pending: [comanda("ORDEM3", "3", [], 0)], modoPdv: "balcao",
+      products: [{ id: 1, name: "Pão de Queijo", price: 5, category: "Salgados", active: true }],
+      currentUser: { id: 1, name: "Caixa", username: "caixa1", role: "caixa", permissions: { pdv: true } },
+      updatePending, removePending,
+      addPending: vi.fn(() => Promise.resolve({ error: null })),
+      ...extra,
+    });
+    render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+  }
+
+  it("comanda vazia abre direto, sem pedir mesa", async () => {
+    montarBalcao();
+    await abrirComanda("3");
+    expect(screen.queryByText("Informe a mesa antes de continuar")).toBeNull();
+    expect(screen.getByRole("searchbox", { name: /Buscar produto/ })).toBeInTheDocument();
+  });
+
+  it("Finalizar comanda vira o botão principal", async () => {
+    montarBalcao();
+    await abrirComanda("3");
+    expect(document.querySelector(".cart-panel--balcao")).not.toBeNull();
+  });
+});
+
+describe("PDV, alertas por cargo", () => {
+  const vencendo = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  const PRODUTOS = [{ id: 1, name: "Iogurte", price: 6, category: "Frios", active: true, proxima_validade: vencendo }];
+
+  function montarComCargo(role) {
+    setAppMock({
+      caixaAberto: true, pending: [], products: PRODUTOS, diasAlertaValidade: 7,
+      currentUser: { id: 1, name: "Pessoa", username: "p1", role, permissions: { pdv: true } },
+      updatePending, removePending,
+      addPending: vi.fn(() => Promise.resolve({ error: null })),
+    });
+    render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+  }
+
+  it("caixa não vê o alerta de validade", () => {
+    montarComCargo("caixa");
+    expect(document.querySelector(".pdv__alerta--critico")).toBeNull();
+  });
+
+  it("gerente vê o alerta de validade", () => {
+    montarComCargo("gerente");
+    expect(document.querySelector(".pdv__alerta--critico")).not.toBeNull();
+  });
+});

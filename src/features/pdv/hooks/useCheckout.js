@@ -16,6 +16,7 @@ import { imprimirDocumento } from "@/features/impressao/regras/drivers";
 import { novoUid } from "@/lib/uidLista";
 import { METODOS_PADRAO, metodoBloqueadoSemRede, trocoEmDinheiro } from "@/features/pdv/regras/pagamento";
 import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
+import { percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 import { useEstadoAjusteCheckout } from "./useEstadoAjusteCheckout";
 import { useEstadoRemocaoCheckout } from "./useEstadoRemocaoCheckout";
@@ -28,7 +29,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   const sz = getSizes(width);
   const { currentUser, addonHabilitado, tenant } = useSessao();
   const { redeOnline } = useOffline();
-  const { meiosPagamento, metodosCustom, taxaServico, metodosTef } = useConfig();
+  const { meiosPagamento, metodosCustom, taxaServico, metodosTef, percentualTaxa } = useConfig();
   const catalogCompleto = [
     ...METODOS_CATALOG,
     ...(metodosCustom ?? []).map(m => ({ ...m, Icon: LuWallet })),
@@ -101,7 +102,8 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   // jeitos na mesma tela é como nasce a diferença de um centavo no fechamento.
 
   const subtotal      = round2(itensVisiveis.reduce((s, i) => s + i.price * i.qty, 0));
-  const valorTaxa     = aplicarTaxa ? round2(subtotal * 0.10) : 0;
+  // Percentual do estabelecimento (padrão 10%), não mais cravado no código.
+  const valorTaxa     = aplicarTaxa ? round2(subtotal * (percentualTaxaValido(percentualTaxa) / 100)) : 0;
   const baseComTaxa   = round2(subtotal + valorTaxa);
 
   const calcAjuste = (base, aj) => {
@@ -407,7 +409,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     pagamentos, setPagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando,
     setConfirmando, erroConfirmar, setErroConfirmar, aplicarTaxa, setAplicarTaxa, clienteFiado,
     setClienteFiado, cpfNotaAberto, setCpfNotaAberto, width, currentUser, addonHabilitado,
-    redeOnline, meiosPagamento, metodosCustom, taxaServico, metodosTef, showAjuste,
+    redeOnline, meiosPagamento, metodosCustom, taxaServico, percentualTaxa, metodosTef, showAjuste,
     setShowAjuste, ajusteTipo, setAjusteTipo, ajusteMode, setAjusteMode, ajusteValor,
     setAjusteValor, ajusteAplicado, setAjusteAplicado, ajusteSenha, setAjusteSenha,
     ajusteSenhaErro, setAjusteSenhaErro, ajusteSenhaVis, setAjusteSenhaVis, aplicandoAjuste,

@@ -6,11 +6,12 @@ import { LuTrash2, LuNotebookPen } from "react-icons/lu";
 // não chega à venda nem ao cupom.
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
+import { rotuloPercentual, percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 
 // Resumo do pedido: os itens da comanda e os totais.
 export default function ResumoPedido({ tela }) {
   const {
-    aplicarTaxa, setAplicarTaxa, taxaServico, ajusteAplicado, setAjusteAplicado, modoRemocao, setModoRemocao, itensVisiveis, subtotal, valorAjuste, total, abrirRemocao, isMob, comanda, onRemoverItem,
+    aplicarTaxa, setAplicarTaxa, taxaServico, percentualTaxa, ajusteAplicado, setAjusteAplicado, modoRemocao, setModoRemocao, itensVisiveis, subtotal, valorAjuste, total, abrirRemocao, isMob, comanda, onRemoverItem,
   } = tela;
   return (
     <div className={`checkout-view__resumo${isMob ? " checkout-view__resumo--mob" : ""}`}>
@@ -91,7 +92,7 @@ export default function ResumoPedido({ tela }) {
       {taxaServico && (
         <div className="checkout-view__linha-ajuste">
           <div className="checkout-view__linha-ajuste-grupo">
-            <span className="checkout-view__taxa-label">Taxa de serviço (10%)</span>
+            <span className="checkout-view__taxa-label">Taxa de serviço ({rotuloPercentual(percentualTaxa)})</span>
             <button
               onClick={() => setAplicarTaxa(v => !v)}
               className={`checkout-view__btn-toggle-taxa checkout-view__btn-toggle-taxa--${aplicarTaxa ? "remover" : "aplicar"}`}
@@ -100,7 +101,7 @@ export default function ResumoPedido({ tela }) {
             </button>
           </div>
           <span className={`checkout-view__taxa-valor${aplicarTaxa ? "" : " checkout-view__taxa-valor--fora"}`}>
-            {formatarReais((subtotal * 0.10))}
+            {formatarReais(Math.round(subtotal * percentualTaxaValido(percentualTaxa)) / 100)}
           </span>
         </div>
       )}

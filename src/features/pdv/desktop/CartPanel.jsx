@@ -14,7 +14,9 @@ import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import { formatarReais } from "@/lib/dinheiro";
 
 
-export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, onLancar, onFinalizar, salvando, onRemoveAcumulado }) {
+// `balcao`: o estabelecimento cobra na hora (Configurações, Como é o atendimento).
+// Muda só o peso dos botões: no balcão Finalizar é o principal, no salão é Lançar.
+export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, onLancar, onFinalizar, salvando, onRemoveAcumulado, balcao = false }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
 
@@ -106,7 +108,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
 
   return (
     <div
-      className={`cart-panel${isMob ? " cart-panel--mob" : ""}`}
+      className={`cart-panel${isMob ? " cart-panel--mob" : ""}${balcao ? " cart-panel--balcao" : ""}`}
       style={{
         "--cart-largura": isMob ? "100%" : `${sz.cartWidth}px`,
         "--cart-pad": `${sz.pad}px`,
@@ -509,6 +511,11 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   {qtdGeral} {qtdGeral === 1 ? "item" : "itens"} consumidos
                 </div>
                 <div className="cart-panel__resumo-linha-sub">Vai para a tela de pagamento</div>
+                {temItensNovos && (
+                  <div className="cart-panel__resumo-linha-sub">
+                    Os itens ainda não lançados vão direto para a conta, sem sair na cozinha.
+                  </div>
+                )}
               </div>
               <div className="cart-panel__resumo-total">
                 <div className="cart-panel__resumo-total-label">Total</div>

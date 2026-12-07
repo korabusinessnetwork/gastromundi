@@ -267,3 +267,23 @@ describe("CheckoutView, troco gravado em centavos exatos", () => {
     expect(venda.pagamentos).toEqual([expect.objectContaining({ metodo: "dinheiro", recebido: 10, troco: 3.9 })]);
   });
 });
+
+describe("PDV, taxa de serviço com o percentual do estabelecimento", () => {
+  it("cobra o percentual configurado, não 10% fixo", async () => {
+    setAppMock({
+      caixaAberto: true, pending: [comanda("ORDEM7", "7", [{ uid: "t1", id: 9, name: "Prato", price: 100, qty: 1 }], 100)],
+      products: [], taxaServico: true, percentualTaxa: 12,
+      updatePending,
+      addPending: vi.fn(() => Promise.resolve({ error: null })),
+      removePending: vi.fn(() => Promise.resolve({ error: null })),
+    });
+    render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+    fireEvent.change(screen.getByPlaceholderText("Buscar comanda..."), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: /Comanda 7/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
+    await clicar("Sim, finalizar");
+
+    expect(screen.getByText("Taxa de serviço (12%)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^✓ Receber R\$\s?112,00/ })).toBeInTheDocument();
+  });
+});

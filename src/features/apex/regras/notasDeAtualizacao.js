@@ -23,6 +23,12 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-07",
     titulo: "Revisão da cobrança",
     itens: [
+      { tipo: "novo", texto: "Configurações, aba Geral: escolha como é o atendimento. No balcão a comanda abre direto, sem pedir mesa, e Finalizar comanda vira o botão principal. No salão continua pedindo a mesa, com Lançar pedido em destaque. A taxa de serviço passa a ter o percentual do estabelecimento, em vez de 10% fixo." },
+      { tipo: "novo", texto: "Frente de Caixa: busca de produto pelo nome ou pelo código de barras, sem ligar para acento. O leitor de código de barras adiciona o produto direto, e o cartão do produto mostra quantos já estão no pedido." },
+      { tipo: "novo", texto: "Pagamento em dinheiro: botões de valor exato e das próximas notas redondas, e teclado numérico grande em tela de toque, sem abrir o teclado do aparelho por cima. No computador, F2 vai para a busca de produto e F9 finaliza ou confirma o pagamento." },
+      { tipo: "melhoria", texto: "Frente de Caixa: cancelar a comanda pede motivo e senha na mesma tela, do mesmo jeito que cancelar um item. O botão de cancelar fica afastado de Transferir, e no pagamento sobrou um botão só de remover item." },
+      { tipo: "melhoria", texto: "Frente de Caixa: botões maiores para o dedo, contorno visível ao navegar pelo teclado, mapa de mesas que funciona pelo teclado e leitor de tela, e a fonte escolhida pelo estabelecimento passa a valer no caixa também." },
+      { tipo: "melhoria", texto: "Frente de Caixa: o botão de pagar diz quanto e como vai receber, antes do pagamento sai só a conta do cliente, e textos como TEF e Falta alocar deram lugar a frases do dia a dia. O caixa vê no alerta só o que acabou; estoque baixo e validade ficam para gerente e administrador." },
       { tipo: "corrigido", texto: "Frente de Caixa: tocar em Voltar com itens ainda não lançados pergunta antes de apagar, com as opções Lançar e sair, Sair sem lançar e Continuar no pedido. Antes um toque apagava o pedido inteiro sem aviso." },
       { tipo: "melhoria", texto: "Frente de Caixa: a tela de pagamento confirmado mostra o troco em letra grande, para conferir enquanto conta as notas." },
       { tipo: "corrigido", texto: "Frente de Caixa: tocar fora da janela da mesa agora cancela, como nas outras janelas, em vez de entrar na comanda. O aviso de mesa obrigatória só aparece depois de tentar entrar." },

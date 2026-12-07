@@ -1896,3 +1896,55 @@
 }
 
 .meios-pagamento-tab__erro-novo { margin-top: 6px; color: var(--gm-red); font-size: var(--fs-sm); line-height: var(--lh-sm); }
+
+/* ── Como é o atendimento (salão ou balcão) ─────────────────────────── */
+.geral-tab__card--coluna {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.geral-tab__modos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.geral-tab__modo {
+  min-height: 48px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1.5px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.geral-tab__modo--ativo {
+  border-color: var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 8%, var(--gm-card));
+}
+
+.geral-tab__modo:disabled {
+  cursor: wait;
+}
+
+.geral-tab__modo-nome {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+}
+
+.geral-tab__modo-ajuda {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.geral-tab__linha--abaixo {
+  margin-top: 10px;
+}

@@ -31,7 +31,10 @@ import { useEstadoMesaCliente } from "./useEstadoMesaCliente";
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify }) {
   const { currentUser, users, loading: bootstrapLoading } = useSessao();
-  const { metodosCustom, diasAlertaValidade } = useConfig();
+  const { metodosCustom, diasAlertaValidade, modoPdv } = useConfig();
+  // Balcão: a mesa é opcional, a comanda abre direto (decisão do dono, por
+  // estabelecimento). Salão: a comanda vazia pede a mesa antes de entrar.
+  const pedeMesa = modoPdv !== "balcao";
   const { products, estoque, estoqueMinimos } = useCatalogo();
   const { pending, addPending, updatePending, removePending, lancadas, addLancada } = useComandas();
   const { caixaAberto, sales } = useCaixa();
@@ -202,7 +205,7 @@ export function usePdv({ notify }) {
       return;
     }
     const temItens = Array.isArray(order.items) && order.items.length > 0;
-    if (order.mesa || temItens) {
+    if (order.mesa || temItens || !pedeMesa) {
       // Tem mesa definida OU já tem itens (ex: lançado pelo Palm sem mesa) — entra direto
       setSelected(order);
       setCartItems([]);
@@ -540,6 +543,14 @@ export function usePdv({ notify }) {
       _virtual:   true, // não persistida ainda
     };
     setBuscaComanda("");
+    if (!pedeMesa) {
+      // Balcão: entra direto; a mesa do mapa, se veio, já vai junto.
+      setSelected({ ...order, mesa: mesa ?? "" });
+      setCartItems([]);
+      setAbaAtiva("produtos");
+      setMode("pedido");
+      return;
+    }
     setMesaInput(mesa ?? "");
     setApelidoInput("");
     setMesaPendingOrder(order);
@@ -589,6 +600,13 @@ export function usePdv({ notify }) {
     setShowNova(false);
     setCriando(false);
     setBuscaComanda("");
+    if (!pedeMesa) {
+      setSelected(order);
+      setCartItems([]);
+      setAbaAtiva("produtos");
+      setMode("pedido");
+      return;
+    }
     setMesaInput("");
     setApelidoInput("");
     setMesaPendingOrder(order);
@@ -627,6 +645,6 @@ export function usePdv({ notify }) {
     pedirVoltar, confirmVoltar, setConfirmVoltar,
     handleAddProduct, handleBarcodeScan, handleChangeQty, handleChangeObs, handleLancar,
     handleFinalizar, handleConfirmPayment, handleRemoverItemCheckout, handleOpenEmpty,
-    persistirVirtual, handleNovaComanda, notify,
+    persistirVirtual, handleNovaComanda, notify, modoPdv,
   };
 }

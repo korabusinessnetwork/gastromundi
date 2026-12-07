@@ -8,7 +8,7 @@ export default function AreaPedido({ tela }) {
   const {
     selected, setSelected, cartItems, salvando, abaAtiva, setAbaAtiva, combos, gruposPorProduto, currentUser,
     products, updatePending, isMob, handleAddProduct, handleChangeQty, handleChangeObs,
-    handleLancar, handleFinalizar, notify,
+    handleLancar, handleFinalizar, notify, modoPdv,
   } = tela;
   // Quantas unidades de cada produto avulso já estão no pedido (combo é
   // outra linha de venda e não conta no cartão do produto).
@@ -54,6 +54,7 @@ export default function AreaPedido({ tela }) {
                 onLancar={handleLancar}
                 onFinalizar={handleFinalizar}
                 salvando={salvando}
+                balcao={modoPdv === "balcao"}
                 onRemoveAcumulado={async (idx, qty, motivo) => {
                   const novos = selected.items.map((it, i) => {
                     if (i !== idx) return it;

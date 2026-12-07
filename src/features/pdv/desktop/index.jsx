@@ -23,9 +23,11 @@ import ConfirmarVoltar from "./pdv/ConfirmarVoltar";
 import { useAtalhosDeTecla } from "@/features/pdv/hooks/useAtalhosDeTecla";
 import ModalEscolherMesa from "./pdv/ModalEscolherMesa";
 import "./PDVView.css";
+import { ehGerencia } from "@/constants/roles";
 
 export default function PDVView({ notify }) {
   const tela = usePdv({ notify });
+  const ehGestao = ehGerencia(tela.currentUser);
   useAtalhosDeTecla();
   const {
     mode, setMode, selected, cartItems, toast, alertaAberto, setAlertaAberto, cupomNfce, setCupomNfce, alertaValidadeAberto, setAlertaValidadeAberto, buscaComanda, setBuscaComanda, currentUser, users, bootstrapLoading, metodosCustom, diasAlertaValidade, products, estoque, estoqueMinimos, pending, lancadas, caixaAberto, sales, mesas, mesasLoading, atualizarStatusMesa, showNova, confirmCancelar, showTransferir, showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro, setSaldoSenhaErro, saldoAutorizado, setSaldoAutorizado, saldoSenhaVis, setSaldoSenhaVis, showCancelarComanda, showMesa, mesaPendingOrder, showCliente, setShowCliente, clientePendingOrder, setClientePendingOrder, clienteSel, setClienteSel, salvandoCliente, sz, emPainel, painelEnxuto, abertas, emUsoPorOutro, handleSelectComanda, handleConfirmarClienteComanda, handleConfirmPayment, handleRemoverItemCheckout, handleBack, isMob, handleOpenEmpty,
@@ -71,7 +73,10 @@ export default function PDVView({ notify }) {
         // PDV somava por conta própria — tratava prato sem controle de estoque
         // como zerado e ignorava o mínimo cadastrado — e as duas telas exibiam
         // números diferentes no mesmo instante.
-        const { semEstoque: criticos, baixos } = classificarEstoque(products, estoque, estoqueMinimos);
+        const { semEstoque: criticos, baixos: baixosTodos } = classificarEstoque(products, estoque, estoqueMinimos);
+        // Caixa vê só o que acabou (não dá para vender); estoque baixo e
+        // validade são assunto de quem repõe, gerente e administrador.
+        const baixos = ehGestao ? baixosTodos : [];
         const total = criticos.length + baixos.length;
         if (total === 0) return null;
         return (
@@ -85,7 +90,7 @@ export default function PDVView({ notify }) {
               <span className="pdv__alerta-label">
                 {criticos.length > 0 && `${criticos.length} produto${criticos.length !== 1 ? "s" : ""} sem estoque`}
                 {criticos.length > 0 && baixos.length > 0 && " · "}
-                {baixos.length > 0 && `${baixos.length} produtos com estoque baixo`}
+                {baixos.length > 0 && `${baixos.length} ${baixos.length === 1 ? "produto" : "produtos"} com estoque baixo`}
               </span>
               <span className="pdv__alerta-toggle">
                 {alertaAberto ? <><LuChevronUp size={14} /> Ocultar</> : <><LuChevronDown size={14} /> Ver</>}
@@ -112,7 +117,7 @@ export default function PDVView({ notify }) {
       })()}
 
       {/* ── Alerta de validade (C1) — mesmo padrão do alerta de estoque ── */}
-      {emPainel && !painelEnxuto && (() => {
+      {emPainel && !painelEnxuto && ehGestao && (() => {
         const vencendo = produtosVencendo(products, diasAlertaValidade ?? 7);
         if (vencendo.length === 0) return null;
         const vencidos = vencendo.filter(v => v.vencido);
