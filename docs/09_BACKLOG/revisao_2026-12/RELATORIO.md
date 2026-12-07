@@ -156,6 +156,19 @@ Os 70 menores estão nos relatórios das frentes. Os que entram no plano estão 
   permissiva filtra o estabelecimento. Ficam como menor, na Onda 2, com guarda na suíte.
 - **B-17** (filhas sem FK composta): zero linhas divergentes em produção. Fica anotado.
 
+## Contexto informado pelo dono depois da revisão
+
+Em 2026-12-07 o dono informou que os estabelecimentos de hoje são fictícios: o sistema está em
+teste, sem cliente real. Isso muda a urgência, não a lista:
+
+- Nenhum dado real vazou nem pode vazar agora. Os achados de isolamento e de senha continuam
+  críticos, porque o primeiro cliente real chega com eles abertos se não forem corrigidos antes.
+- Backup, plano pago do Supabase, plano da Vercel e e-mail próprio saem da Onda 0 e viram
+  condição para o primeiro cliente real (ver "Antes do primeiro cliente real"). Pela regra de custo,
+  nada pago antes disso.
+- Migration e publicação em produção têm risco menor enquanto os dados são de teste, então a Onda 0
+  pode andar mais rápido, ainda com a autorização do dono a cada passo.
+
 ## Plano de execução proposto
 
 Cada rodada é um PR com CI verde e merge, na ordem. Onde há migration ou publicação de função,
@@ -170,7 +183,17 @@ paro e peço sua autorização antes de mexer em produção.
 | 0.3 Venda inteira ou nada | Venda nunca fica pela metade; fechamento vê as vendas de todos os aparelhos | D-01, D-02, R-02, B-10, D-10, R-04 | RPC única com teste de queda no meio; fechamento relê a sessão do banco; tempo real em `vendas` | migration em produção |
 | 0.4 Fila sem internet segura | Comanda lançada em dois aparelhos não perde item; duas abas não duplicam | D-05, D-04, D-06, D-07 | testes de componente para cada caso, inclusive duas abas | nada além do merge |
 | 0.5 Kora Printer e Garçom na rede | Só o Kora Printer pareado de verdade fala com o celular; token trocável | P-01, P-02, P-04, P-03 | teste de anúncio falso recusado; Kora Printer e APK novos compilados no CI | publicar versão nova do Printer e do APK |
-| 0.6 Backup | Banco recuperável | I-01, I-12 | backup restaurado num banco de teste | **sua decisão:** plano Pro do Supabase (cerca de US$ 25 por mês, backup diário de 7 dias) ou backup gratuito por GitHub Actions (cópia diária criptografada, sem custo, restauração manual) |
+
+### Antes do primeiro cliente real (condição, não data)
+
+Movido da Onda 0 porque hoje os dados são de teste.
+
+- **Backup** (I-01): plano Pro do Supabase (cerca de US$ 25 por mês, backup diário de 7 dias) ou
+  cópia diária gratuita por GitHub Actions, com uma restauração testada.
+- **Planos** (I-12): Vercel Pro, porque o Hobby proíbe uso comercial, e o plano do Supabase.
+- **E-mail próprio** (I-09): o servidor de teste manda 2 e-mails por hora; há opção gratuita com
+  limite maior.
+- **Captcha no cadastro** (I-10), alerta do Sentry e monitor de queda conferidos (I-07).
 
 ### Onda 1, esta semana
 
