@@ -214,13 +214,15 @@ export function situacaoDoAsaas(status: unknown): SituacaoCobranca {
     case "RECEIVED":
     case "CONFIRMED":
     case "RECEIVED_IN_CASH":
+    // Contestação vencida pelo estabelecimento, aguardando o repasse: o
+    // dinheiro volta para a conta, então os dias voltam também.
+    case "AWAITING_CHARGEBACK_REVERSAL":
       return "paga";
     case "REFUNDED":
     case "REFUND_REQUESTED":
     case "REFUND_IN_PROGRESS":
     case "CHARGEBACK_REQUESTED":
     case "CHARGEBACK_DISPUTE":
-    case "AWAITING_CHARGEBACK_REVERSAL":
       return "cancelada";
     default:
       // PENDING, OVERDUE, AWAITING_RISK_ANALYSIS e o que vier de novo: ainda não pagou.

@@ -20,6 +20,16 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-07",
+    titulo: "Revisão da cobrança",
+    itens: [
+      { tipo: "corrigido", texto: "Cancelar a assinatura também anula o Pix ou boleto que estava em aberto, para ele não ser pago depois e dar dias de volta." },
+      { tipo: "corrigido", texto: "Contestação no cartão vencida pelo estabelecimento devolve os dias na hora; antes eles só voltavam quando o dinheiro caía na conta." },
+      { tipo: "melhoria", texto: "Se o meio de pagamento recusar uma devolução no cancelamento, a tela diz o valor que não voltou, em vez de uma mensagem de erro genérica. O quadro de cancelar só aparece quando há algo para cancelar." },
+      { tipo: "corrigido", texto: "Desligar a renovação automática da assinatura passou a ser só do dono, como cancelar. O gerente continua vendo a situação." },
+    ],
+  },
+  {
     data: "2026-12-06",
     titulo: "Kora Printer que se atualiza sozinho",
     itens: [

@@ -90,7 +90,9 @@ export default function RecargaAssinatura() {
               </button>
             </span>
           ) : (
-            <button type="button" className="recarga__botao-secundario" onClick={() => setConfirmarCancelar(true)}>Cancelar a renovação automática</button>
+            s.cancelamento?.podeCancelar && (
+              <button type="button" className="recarga__botao-secundario" onClick={() => setConfirmarCancelar(true)}>Cancelar a renovação automática</button>
+            )
           )}
         </div>
       )}
@@ -192,7 +194,7 @@ export default function RecargaAssinatura() {
       {/* Cancelar (pedido do dono, 2026-12-06): até 7 dias úteis depois do
           pagamento devolve o dinheiro; depois, só desliga a renovação. A frase
           diz qual dos dois vale ANTES do clique. Só o dono vê. */}
-      {s.vendaAberta && s.cancelamento?.podeCancelar && (
+      {(s.vendaAberta || resultadoCancelamento) && s.cancelamento?.podeCancelar && (s.cancelamento.temAlgo !== false || resultadoCancelamento) && (
         <div className="recarga__cancelar">
           <h3 className="recarga__cancelar-titulo">Cancelar a assinatura</h3>
           {resultadoCancelamento ? (
@@ -212,9 +214,13 @@ export default function RecargaAssinatura() {
                       const res = await r.cancelarAssinatura();
                       setConfirmarCancelamento(false);
                       if (res.ok) {
-                        setResultadoCancelamento(res.devolvido > 0
+                        const partes = [res.devolvido > 0
                           ? `Assinatura cancelada. Devolvemos ${formatarReais(res.devolvido)}; o dinheiro volta pela mesma forma de pagamento.`
-                          : "Assinatura cancelada. Nenhuma cobrança nova será feita, e o sistema funciona até o fim do período já pago.");
+                          : "Assinatura cancelada. Nenhuma cobrança nova será feita, e o sistema funciona até o fim do período já pago."];
+                        if (res.naoDevolvido > 0) {
+                          partes.push(`A devolução de ${formatarReais(res.naoDevolvido)} não foi aceita pelo meio de pagamento agora. Nada foi cobrado de novo; fale com a Kora para receber esse valor.`);
+                        }
+                        setResultadoCancelamento(partes.join(" "));
                       }
                     }}>
                     {r.enviando ? "Cancelando…" : s.cancelamento.devolve ? "Sim, cancelar e devolver" : "Sim, cancelar"}

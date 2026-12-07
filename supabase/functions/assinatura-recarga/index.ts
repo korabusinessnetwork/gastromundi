@@ -105,12 +105,13 @@ Deno.serve(async (req) => {
       creditos.filter((c) => provedor && c.provedor === provedor.nome && podeDevolver(c.creditado_em));
 
     const situacao = async () => {
-      const [{ data: assinatura }, pendente, recorrente, { data: cliente }, creditos] = await Promise.all([
+      const [{ data: assinatura }, pendente, recorrente, { data: cliente }, creditos, { data: cadastroMensal }] = await Promise.all([
         admin.from("assinaturas").select("data_vencimento, valor_mensal").eq("tenant_id", tenantId).maybeSingle(),
         pendenteMaisRecente(),
         recorrenteAtiva(),
         admin.from("assinatura_clientes").select("tenant_id").eq("tenant_id", tenantId).maybeSingle(),
         creditosAtivos(),
+        admin.from("cadastros_self_service").select("id").eq("tenant_id", tenantId).eq("meses", 1).eq("situacao", "pronto").maybeSingle(),
       ]);
       const aDevolver = devolviveis(creditos);
       return {
@@ -124,6 +125,9 @@ Deno.serve(async (req) => {
         temCliente: !!cliente,
         cancelamento: {
           podeCancelar: perfil.role === "admin",
+          // Só há o que cancelar com pagamento online, renovação ligada,
+          // cobrança em aberto ou mensalidade do cadastro pelo site.
+          temAlgo: aDevolver.length > 0 || !!recorrente || !!pendente || !!cadastroMensal,
           devolve: aDevolver.length > 0,
           valorDevolvido: aDevolver.reduce((s, c) => s + Number(c.valor || 0), 0),
           prazoDevolucao: aDevolver.length ? prazoDeDevolucao(aDevolver[aDevolver.length - 1].creditado_em) : null,
@@ -158,21 +162,43 @@ Deno.serve(async (req) => {
         if (pg?.assinaturaId) await provedor.cancelarAssinatura(pg.assinaturaId).catch(() => {});
       }
 
-      // 2. Dentro de 7 dias úteis: devolve o dinheiro e tira os dias.
+      // 2. Cobranças em aberto (Pix ou boleto ainda não pagos) deixam de valer:
+      //    pagas depois do cancelamento, dariam os dias de volta.
+      const { data: abertas } = await admin.from("assinatura_cobrancas")
+        .select("id, cobranca_id").eq("tenant_id", tenantId).eq("situacao", "pendente");
+      for (const a of abertas ?? []) {
+        if (a.cobranca_id) await provedor.cancelarCobranca(a.cobranca_id).catch(() => {});
+        await admin.from("assinatura_cobrancas").update({ situacao: "cancelada", atualizado_em: new Date().toISOString() })
+          .eq("id", a.id).eq("situacao", "pendente");
+      }
+
+      // 3. Dentro de 7 dias úteis: devolve o dinheiro e tira os dias. Uma
+      //    devolução recusada pelo gateway não trava as outras, e a tela diz
+      //    exatamente o que não foi devolvido.
       const aDevolver = devolviveis(await creditosAtivos());
       let devolvido = 0;
+      let naoDevolvido = 0;
       for (const c of aDevolver) {
-        await provedor.estornarPagamento(c.pagamento_id);
+        try {
+          await provedor.estornarPagamento(c.pagamento_id);
+        } catch (e) {
+          console.error("[assinatura-recarga] devolução recusada:", e instanceof Error ? e.message : "erro");
+          naoDevolvido += Number(c.valor || 0);
+          continue;
+        }
         const { error } = await admin.rpc("estornar_credito_assinatura", {
           p_provedor: c.provedor, p_pagamento_id: c.pagamento_id, p_motivo: "Cancelado pelo dono dentro de 7 dias úteis",
         });
-        if (error) throw new Error(error.message);
+        // Se falhar aqui, o aviso de estorno do gateway tira os dias depois.
+        if (error) console.error("[assinatura-recarga] estorno do crédito:", error.message);
         devolvido += Number(c.valor || 0);
       }
-      return json({ ok: true, cancelado: true, devolvido, ...(await situacao()) });
+      return json({ ok: true, cancelado: true, devolvido, naoDevolvido, ...(await situacao()) });
     }
 
     if (acao === "cancelar_renovacao") {
+      // Desligar a renovação faz a assinatura do dono vencer: só o dono decide.
+      if (perfil.role !== "admin") return json({ erro: "permissao", mensagem: "Só o dono pode desligar a renovação automática." }, 403);
       if (!provedor) return json({ erro: "venda_fechada", mensagem: "A cobrança online ainda não está ligada." }, 409);
       const recorrente = await recorrenteAtiva();
       if (!recorrente?.assinatura_id) return json({ ok: true, ...(await situacao()) });

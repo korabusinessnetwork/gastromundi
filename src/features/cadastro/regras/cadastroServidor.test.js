@@ -302,6 +302,13 @@ describe("provedor Asaas", () => {
     expect(chamadas[1].corpo.billingType).toBe("CREDIT_CARD");
   });
 
+  it("contestação vencida (aguardando repasse) conta como paga; em disputa, não", async () => {
+    const { buscar } = asaasFalso([{ corpo: { status: "AWAITING_CHARGEBACK_REVERSAL" } }, { corpo: { status: "CHARGEBACK_DISPUTE" } }]);
+    const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar });
+    expect(await p.consultarSituacao("pay_1")).toBe("paga");
+    expect(await p.consultarSituacao("pay_1")).toBe("cancelada");
+  });
+
   it("estorno devolve o pagamento inteiro pelo Asaas", async () => {
     const { buscar, chamadas } = asaasFalso([{ corpo: { status: "REFUNDED" } }]);
     const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar });

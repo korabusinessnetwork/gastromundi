@@ -82,7 +82,7 @@ describe("RecargaAssinatura", () => {
 
   it("renovação automática ligada pode ser cancelada, com confirmação", async () => {
     const user = userEvent.setup();
-    dados.situacaoDaRecarga.mockResolvedValue({ ...BASE, renovacaoAutomatica: true });
+    dados.situacaoDaRecarga.mockResolvedValue({ ...BASE, renovacaoAutomatica: true, cancelamento: { podeCancelar: true, temAlgo: true, devolve: false } });
     dados.cancelarRenovacao.mockResolvedValue({ ...BASE, renovacaoAutomatica: false });
     render(<RecargaAssinatura />);
     await user.click(await screen.findByRole("button", { name: "Cancelar a renovação automática" }));
@@ -128,5 +128,29 @@ describe("RecargaAssinatura", () => {
     render(<RecargaAssinatura />);
     await screen.findByText("Faltam 15 dias");
     expect(screen.queryByRole("button", { name: "Cancelar a assinatura" })).not.toBeInTheDocument();
+  });
+
+  it("sem pagamento online, renovação nem cobrança em aberto, não mostra o cancelar", async () => {
+    dados.situacaoDaRecarga.mockResolvedValue({ ...BASE, cancelamento: { podeCancelar: true, temAlgo: false, devolve: false, valorDevolvido: 0, prazoDevolucao: null } });
+    render(<RecargaAssinatura />);
+    await screen.findByText("Faltam 15 dias");
+    expect(screen.queryByText("Cancelar a assinatura", { selector: "h3" })).not.toBeInTheDocument();
+  });
+
+  it("devolução recusada pelo meio de pagamento: diz o valor que não voltou", async () => {
+    const user = userEvent.setup();
+    dados.situacaoDaRecarga.mockResolvedValue({ ...BASE, cancelamento: { podeCancelar: true, temAlgo: true, devolve: true, valorDevolvido: 89.9, prazoDevolucao: "2026-12-16" } });
+    dados.cancelarAssinatura.mockResolvedValue({ ...BASE, cancelado: true, devolvido: 0, naoDevolvido: 89.9, cancelamento: { podeCancelar: true, temAlgo: false, devolve: false, valorDevolvido: 0, prazoDevolucao: null } });
+    render(<RecargaAssinatura />);
+    await user.click(await screen.findByRole("button", { name: "Cancelar a assinatura" }));
+    await user.click(screen.getByRole("button", { name: "Sim, cancelar e devolver" }));
+    expect(await screen.findByText(/A devolução de R\$\s?89,90 não foi aceita/)).toBeInTheDocument();
+  });
+
+  it("gerente vê que a renovação está ligada, mas não o botão de desligar", async () => {
+    dados.situacaoDaRecarga.mockResolvedValue({ ...BASE, renovacaoAutomatica: true, cancelamento: { podeCancelar: false, temAlgo: true, devolve: false } });
+    render(<RecargaAssinatura />);
+    expect(await screen.findByText(/Renovação automática ligada/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancelar a renovação automática" })).not.toBeInTheDocument();
   });
 });
