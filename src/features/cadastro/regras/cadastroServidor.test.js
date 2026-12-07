@@ -302,6 +302,27 @@ describe("provedor Asaas", () => {
     expect(chamadas[1].corpo.billingType).toBe("CREDIT_CARD");
   });
 
+  it("estorno devolve o pagamento inteiro pelo Asaas", async () => {
+    const { buscar, chamadas } = asaasFalso([{ corpo: { status: "REFUNDED" } }]);
+    const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar });
+    await p.estornarPagamento("pay_7");
+    expect(chamadas[0]).toMatchObject({ metodo: "POST" });
+    expect(chamadas[0].url).toMatch(/\/payments\/pay_7\/refund$/);
+  });
+
+  it("período pago de uma vez vira cobrança única, sem assinatura", async () => {
+    const { buscar, chamadas } = asaasFalso([
+      { corpo: { id: "cus_1" } },
+      { corpo: { id: "pay_9", status: "PENDING", invoiceUrl: "https://www.asaas.com/i/9" } },
+    ]);
+    const p = criarProvedorAsaas({ chave: CHAVE, tokenAviso: TOKEN, buscar, esperar: async () => {} });
+    const c = await p.criarCobranca({ referencia: "c", valor: 647.28, descricao: "x", email: "", cpfCnpj: "52998224725", forma: "pix", avulsa: true });
+    expect(chamadas[1].url).toMatch(/\/payments$/);
+    expect(chamadas[1].corpo).toMatchObject({ billingType: "PIX", value: 647.28, externalReference: "c" });
+    expect(chamadas.some((ch) => /\/subscriptions/.test(ch.url))).toBe(false);
+    expect(c).toEqual({ id: "pay_9", situacao: "pendente", urlPagamento: "https://www.asaas.com/i/9" });
+  });
+
   it("detalha a cobrança e cancela a assinatura dela", async () => {
     const { buscar, chamadas } = asaasFalso([
       { corpo: { status: "PENDING", billingType: "BOLETO", invoiceUrl: "https://i" } },

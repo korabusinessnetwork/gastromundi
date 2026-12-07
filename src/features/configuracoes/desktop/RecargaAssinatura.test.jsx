@@ -14,6 +14,7 @@ const dados = vi.hoisted(() => ({
   pagarRecarga: vi.fn(),
   conferirRecarga: vi.fn(),
   cancelarRenovacao: vi.fn(),
+  cancelarAssinatura: vi.fn(),
 }));
 vi.mock("@/features/assinatura/dados/recarga", () => dados);
 
@@ -96,5 +97,36 @@ describe("RecargaAssinatura", () => {
     render(<RecargaAssinatura />);
     expect(await screen.findByText(/ainda não está ligada/)).toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("dentro de 7 dias úteis: cancelar diz o valor devolvido e o prazo, e devolve", async () => {
+    const user = userEvent.setup();
+    dados.situacaoDaRecarga.mockResolvedValue({ ...BASE, cancelamento: { podeCancelar: true, devolve: true, valorDevolvido: 242.73, prazoDevolucao: "2026-12-16" } });
+    dados.cancelarAssinatura.mockResolvedValue({ ...BASE, cancelado: true, devolvido: 242.73, cancelamento: { podeCancelar: true, devolve: false, valorDevolvido: 0, prazoDevolucao: null } });
+    render(<RecargaAssinatura />);
+    expect(await screen.findByText(/devolvemos R\$\s?242,73/)).toBeInTheDocument();
+    expect(screen.getByText(/até 16\/12\/2026/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancelar a assinatura" }));
+    await user.click(screen.getByRole("button", { name: "Sim, cancelar e devolver" }));
+    expect(dados.cancelarAssinatura).toHaveBeenCalled();
+    expect(await screen.findByText(/Assinatura cancelada. Devolvemos R\$\s?242,73/)).toBeInTheDocument();
+  });
+
+  it("depois de 7 dias úteis: cancelar não devolve, e o sistema funciona até o fim do pago", async () => {
+    const user = userEvent.setup();
+    dados.situacaoDaRecarga.mockResolvedValue({ ...BASE, cancelamento: { podeCancelar: true, devolve: false, valorDevolvido: 0, prazoDevolucao: null } });
+    dados.cancelarAssinatura.mockResolvedValue({ ...BASE, cancelado: true, devolvido: 0, cancelamento: { podeCancelar: true, devolve: false, valorDevolvido: 0, prazoDevolucao: null } });
+    render(<RecargaAssinatura />);
+    expect(await screen.findByText(/continua funcionando até 20\/12\/2026/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancelar a assinatura" }));
+    await user.click(screen.getByRole("button", { name: "Sim, cancelar" }));
+    expect(await screen.findByText(/Nenhuma cobrança nova será feita/)).toBeInTheDocument();
+  });
+
+  it("quem não é o dono não vê o cancelar", async () => {
+    dados.situacaoDaRecarga.mockResolvedValue({ ...BASE, cancelamento: { podeCancelar: false, devolve: true, valorDevolvido: 89.9, prazoDevolucao: "2026-12-16" } });
+    render(<RecargaAssinatura />);
+    await screen.findByText("Faltam 15 dias");
+    expect(screen.queryByRole("button", { name: "Cancelar a assinatura" })).not.toBeInTheDocument();
   });
 });

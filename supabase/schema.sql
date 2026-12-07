@@ -147,7 +147,8 @@ CREATE TABLE public.assinaturas_pagamentos (
   confirmado_em  timestamptz NOT NULL DEFAULT now(),
   estornado_em   timestamptz,  -- 20260913
   estornado_por  text,         -- 20260913
-  estorno_motivo text          -- 20260913
+  estorno_motivo text,         -- 20260913
+  pagamento_gateway text       -- 20270103: pagamento do gateway que gerou a linha
 );
 
 -- ── tenant_fiscal_config — 20260731_tenant_fiscal_config.sql ───
@@ -304,6 +305,9 @@ CREATE TABLE public.cadastros_self_service (
   created_at           timestamptz   NOT NULL DEFAULT now(),
   updated_at           timestamptz   NOT NULL DEFAULT now(),
   concluido_em         timestamptz,
+  -- 20270102: período escolhido no cadastro (1, 3, 6 ou 12 meses) e o valor cobrado.
+  meses                integer       NOT NULL DEFAULT 1 CHECK (meses IN (1, 3, 6, 12)),
+  valor_cobrado        numeric(10,2) CHECK (valor_cobrado IS NULL OR valor_cobrado > 0),
   UNIQUE (provedor, cobranca_id)
 );
 
@@ -354,6 +358,9 @@ CREATE TABLE public.assinatura_creditos (
   meses         integer NOT NULL CHECK (meses > 0),
   valor         numeric(10,2) NOT NULL CHECK (valor > 0),
   creditado_em  timestamptz NOT NULL DEFAULT now(),
+  -- 20270103: dias que o crédito deu e quando o gateway estornou.
+  dias          integer CHECK (dias IS NULL OR dias > 0),
+  estornado_em  timestamptz,
   PRIMARY KEY (provedor, pagamento_id)
 );
 

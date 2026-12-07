@@ -50,7 +50,7 @@ export function useCadastro({ vendaOnline }) {
       return;
     }
     if (resposta.situacao === "aguardando_pagamento") {
-      setAguardandoPagamento({ urlPagamento: resposta.urlPagamento ?? null, forma: resposta.forma ?? null });
+      setAguardandoPagamento({ urlPagamento: resposta.urlPagamento ?? null, forma: resposta.forma ?? null, meses: resposta.meses ?? 1 });
     }
     if (resposta.situacao === "pagamento_recusado") {
       setErro("O pagamento não foi aprovado. Confira os dados e tente de novo.");
@@ -159,10 +159,10 @@ export function useCadastro({ vendaOnline }) {
     setErro(resposta.erro);
   }, [aplicarSituacao]);
 
-  const aoPagar = useCallback(async (forma) => {
+  const aoPagar = useCallback(async (forma, meses = 1) => {
     setEnviando(true);
     setErro("");
-    const resposta = await pagarPacote({ responsavel, ...negocio, forma });
+    const resposta = await pagarPacote({ responsavel, ...negocio, forma, meses });
     setEnviando(false);
     tratarRespostaDoPagamento(resposta);
   }, [negocio, responsavel, tratarRespostaDoPagamento]);

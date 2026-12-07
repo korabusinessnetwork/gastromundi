@@ -13,7 +13,10 @@
  *   - `pagar` `{ meses, forma, documento? }`: cria (ou reaproveita) a cobrança
  *     e devolve a página de pagamento;
  *   - `confirmar`: confere no gateway a cobrança em aberto e dá os dias se pagou;
- *   - `cancelar_renovacao`: desliga a assinatura recorrente no cartão.
+ *   - `cancelar_renovacao`: desliga a assinatura recorrente no cartão;
+ *   - `cancelar` (só o dono): até 7 dias úteis depois do pagamento, devolve o
+ *     dinheiro pelo gateway, tira os dias e desliga a renovação; depois disso,
+ *     só desliga a renovação e o sistema funciona até o fim do que foi pago.
  *
  * Segurança:
  *   - só administrador e gerente do PRÓPRIO estabelecimento; o estabelecimento
@@ -29,7 +32,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import { escolherProvedor } from "../_shared/pagamento.ts";
-import { planejarRecarga, PREFIXO_RECARGA } from "../_shared/assinaturaRecarga.ts";
+import { planejarRecarga, PREFIXO_RECARGA, podeDevolver, prazoDeDevolucao } from "../_shared/assinaturaRecarga.ts";
 import { creditarPagamento } from "../_shared/creditoRecarga.ts";
 import { documentoValido } from "../_shared/cadastroSelfService.ts";
 
@@ -89,13 +92,27 @@ Deno.serve(async (req) => {
         .order("criado_em", { ascending: false }).limit(1).maybeSingle();
       return data ?? null;
     };
+    // Pagamentos creditados e ainda não estornados, do mais novo para o mais velho.
+    const creditosAtivos = async () => {
+      const { data } = await admin.from("assinatura_creditos")
+        .select("provedor, pagamento_id, valor, creditado_em")
+        .eq("tenant_id", tenantId).is("estornado_em", null)
+        .order("creditado_em", { ascending: false }).limit(20);
+      return (data ?? []) as Array<{ provedor: string; pagamento_id: string; valor: number | string; creditado_em: string }>;
+    };
+    type Credito = { provedor: string; pagamento_id: string; valor: number | string; creditado_em: string };
+    const devolviveis = (creditos: Credito[]) =>
+      creditos.filter((c) => provedor && c.provedor === provedor.nome && podeDevolver(c.creditado_em));
+
     const situacao = async () => {
-      const [{ data: assinatura }, pendente, recorrente, { data: cliente }] = await Promise.all([
+      const [{ data: assinatura }, pendente, recorrente, { data: cliente }, creditos] = await Promise.all([
         admin.from("assinaturas").select("data_vencimento, valor_mensal").eq("tenant_id", tenantId).maybeSingle(),
         pendenteMaisRecente(),
         recorrenteAtiva(),
         admin.from("assinatura_clientes").select("tenant_id").eq("tenant_id", tenantId).maybeSingle(),
+        creditosAtivos(),
       ]);
+      const aDevolver = devolviveis(creditos);
       return {
         vendaAberta: !!provedor,
         vencimento: assinatura?.data_vencimento ?? null,
@@ -105,6 +122,12 @@ Deno.serve(async (req) => {
           : null,
         renovacaoAutomatica: !!recorrente,
         temCliente: !!cliente,
+        cancelamento: {
+          podeCancelar: perfil.role === "admin",
+          devolve: aDevolver.length > 0,
+          valorDevolvido: aDevolver.reduce((s, c) => s + Number(c.valor || 0), 0),
+          prazoDevolucao: aDevolver.length ? prazoDeDevolucao(aDevolver[aDevolver.length - 1].creditado_em) : null,
+        },
       };
     };
 
@@ -114,6 +137,39 @@ Deno.serve(async (req) => {
       const pendente = await pendenteMaisRecente();
       if (provedor && pendente?.cobranca_id) await creditarPagamento(admin, provedor, pendente.cobranca_id);
       return json({ ok: true, ...(await situacao()) });
+    }
+
+    if (acao === "cancelar") {
+      if (perfil.role !== "admin") return json({ erro: "permissao", mensagem: "Só o dono pode cancelar a assinatura." }, 403);
+      if (!provedor) return json({ erro: "venda_fechada", mensagem: "A cobrança online ainda não está ligada. Fale com a Kora." }, 409);
+
+      // 1. Desliga toda renovação automática: a do cartão feita aqui e a
+      //    mensalidade do cadastro pelo site, quando houver.
+      const { data: recorrentes } = await admin.from("assinatura_cobrancas")
+        .select("id, assinatura_id").eq("tenant_id", tenantId).eq("recorrente", true).neq("situacao", "cancelada");
+      for (const r of recorrentes ?? []) {
+        if (r.assinatura_id) await provedor.cancelarAssinatura(r.assinatura_id).catch(() => {});
+        await admin.from("assinatura_cobrancas").update({ situacao: "cancelada", atualizado_em: new Date().toISOString() }).eq("id", r.id);
+      }
+      const { data: cadastro } = await admin.from("cadastros_self_service")
+        .select("cobranca_id, provedor, meses").eq("tenant_id", tenantId).maybeSingle();
+      if (cadastro?.cobranca_id && cadastro.provedor === provedor.nome && Number(cadastro.meses ?? 1) === 1) {
+        const pg = await provedor.detalharPagamento(cadastro.cobranca_id).catch(() => null);
+        if (pg?.assinaturaId) await provedor.cancelarAssinatura(pg.assinaturaId).catch(() => {});
+      }
+
+      // 2. Dentro de 7 dias úteis: devolve o dinheiro e tira os dias.
+      const aDevolver = devolviveis(await creditosAtivos());
+      let devolvido = 0;
+      for (const c of aDevolver) {
+        await provedor.estornarPagamento(c.pagamento_id);
+        const { error } = await admin.rpc("estornar_credito_assinatura", {
+          p_provedor: c.provedor, p_pagamento_id: c.pagamento_id, p_motivo: "Cancelado pelo dono dentro de 7 dias úteis",
+        });
+        if (error) throw new Error(error.message);
+        devolvido += Number(c.valor || 0);
+      }
+      return json({ ok: true, cancelado: true, devolvido, ...(await situacao()) });
     }
 
     if (acao === "cancelar_renovacao") {

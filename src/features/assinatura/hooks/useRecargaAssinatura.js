@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { situacaoDaRecarga, pagarRecarga, conferirRecarga, cancelarRenovacao } from "@/features/assinatura/dados/recarga";
+import { situacaoDaRecarga, pagarRecarga, conferirRecarga, cancelarRenovacao, cancelarAssinatura } from "@/features/assinatura/dados/recarga";
 
 /**
  * Estado da recarga da assinatura: o que o servidor diz (dias que restam,
@@ -48,6 +48,7 @@ export function useRecargaAssinatura() {
     pagar: (escolha) => executar(() => pagarRecarga(escolha)),
     conferir: () => executar(conferirRecarga),
     cancelarRenovacao: () => executar(cancelarRenovacao),
+    cancelarAssinatura: () => executar(cancelarAssinatura),
     limparErro: () => { setErro(""); setCampoErro(null); },
   };
 }

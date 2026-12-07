@@ -37,7 +37,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import { escolherProvedor, formaValida } from "../_shared/pagamento.ts";
-import { PACOTE_KORA } from "../_shared/pacoteKora.js";
+import { PACOTE_KORA, periodoDaAssinatura, precoDoPeriodoCentavos } from "../_shared/pacoteKora.js";
 import { creditarPagamento } from "../_shared/creditoRecarga.ts";
 import {
   avancarCadastro,
@@ -49,7 +49,7 @@ import {
 
 const ORIGENS_PERMITIDAS = lerOrigensPermitidas(Deno.env.get("ORIGENS_PERMITIDAS"));
 
-const COLUNAS = "id, auth_id, responsavel_nome, email, estabelecimento_nome, slug_desejado, documento, situacao, provedor, cobranca_id, tenant_id, endereco_final, admin_username";
+const COLUNAS = "id, auth_id, responsavel_nome, email, estabelecimento_nome, slug_desejado, documento, situacao, provedor, cobranca_id, tenant_id, endereco_final, admin_username, meses, valor_cobrado";
 
 const ERRO_INTERNO = "Não conseguimos terminar agora. Tente de novo em instantes, o que você já fez está guardado.";
 
@@ -164,6 +164,7 @@ Deno.serve(async (req) => {
         vendaAberta,
         estabelecimento: cadastro?.estabelecimento_nome ?? null,
         enderecoDesejado: cadastro?.slug_desejado ?? null,
+        meses: (cadastro as Cadastro & { meses?: number } | null)?.meses ?? 1,
       });
     }
 
@@ -185,6 +186,11 @@ Deno.serve(async (req) => {
     const { responsavel, estabelecimento, slug, documento } = validacao.dados;
     const forma = formaValida(body?.forma);
     if (!forma) return json({ erro: "dados_invalidos", campo: "forma", mensagem: "Escolha como quer pagar: Pix, cartão de crédito ou boleto." }, 400);
+    // Período: 1 mês (mensalidade que renova) ou 3, 6 e 12 meses pagos de uma vez,
+    // com desconto. Sem período no pedido (tela antiga), vale 1 mês.
+    const periodo = periodoDaAssinatura(body?.meses ?? 1);
+    if (!periodo) return json({ erro: "dados_invalidos", campo: "meses", mensagem: "Escolha por quanto tempo: 1 mês, 3 meses, 6 meses ou 1 ano." }, 400);
+    const valorCobrado = (precoDoPeriodoCentavos(periodo.meses) as number) / 100;
 
     let cadastro = jaGuardado;
     if (cadastro && cadastro.situacao !== "aguardando_pagamento") {
@@ -210,12 +216,15 @@ Deno.serve(async (req) => {
         documento,
         plano_codigo: PACOTE_KORA.planoCodigo,
         valor_mensal: PACOTE_KORA.precoMensal,
+        meses: periodo.meses,
+        valor_cobrado: valorCobrado,
       }).select(COLUNAS).single();
       if (error) throw new Error(error.message);
       cadastro = data as Cadastro;
     } else {
       const { data, error } = await admin.from("cadastros_self_service").update({
         responsavel_nome: responsavel, estabelecimento_nome: estabelecimento, slug_desejado: slug, documento, updated_at: agora,
+        meses: periodo.meses, valor_cobrado: valorCobrado,
       }).eq("id", cadastro.id).eq("situacao", "aguardando_pagamento").select(COLUNAS).single();
       if (error) throw new Error(error.message);
       cadastro = data as Cadastro;
@@ -225,11 +234,12 @@ Deno.serve(async (req) => {
     // a mesma cobrança. Se escolheu OUTRA forma de pagamento, a cobrança
     // anterior (ainda não paga) é cancelada e outra nasce na forma nova.
     let urlPagamento: string | null = null;
+    const periodoAnterior = Number((jaGuardado as Cadastro & { meses?: number } | null)?.meses ?? 1);
     let precisaCriar = !cadastro.cobranca_id || cadastro.provedor !== provedor.nome;
     if (!precisaCriar) {
       const atual = await provedor.detalharCobranca(cadastro.cobranca_id!);
       if (atual.situacao === "paga") return json({ ...(await avancar(cadastro)), vendaAberta });
-      if (atual.forma === forma && atual.situacao === "pendente") {
+      if (atual.forma === forma && atual.situacao === "pendente" && periodoAnterior === periodo.meses) {
         urlPagamento = atual.urlPagamento;
       } else {
         await provedor.cancelarCobranca(cadastro.cobranca_id!);
@@ -241,8 +251,11 @@ Deno.serve(async (req) => {
       try {
         cobranca = await provedor.criarCobranca({
           referencia: cadastro.id,
-          valor: PACOTE_KORA.precoMensal,
-          descricao: `${PACOTE_KORA.nome}, primeira mensalidade`,
+          valor: valorCobrado,
+          descricao: periodo.meses === 1
+            ? `${PACOTE_KORA.nome}, primeira mensalidade`
+            : `${PACOTE_KORA.nome}, ${periodo.rotulo} de mensalidade com ${Math.round(periodo.desconto * 100)}% de desconto`,
+          avulsa: periodo.meses > 1,
           email: String(user.email ?? ""),
           nome: responsavel,
           cpfCnpj: documento,
@@ -260,7 +273,7 @@ Deno.serve(async (req) => {
       cadastro = data as Cadastro;
     }
 
-    return json({ ...(await avancar(cadastro)), urlPagamento, vendaAberta });
+    return json({ ...(await avancar(cadastro)), urlPagamento, forma, meses: periodo.meses, vendaAberta });
   } catch (e) {
     // O detalhe (nome de tabela, constraint) fica no log da função, não vai à tela.
     console.error("cadastro-self-service error:", e);

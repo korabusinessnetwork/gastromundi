@@ -97,3 +97,35 @@ export function decidirCredito(
 
   return null;
 }
+
+// ── Cancelamento (pedido do dono, 2026-12-06) ─────────────────────────
+// Até 7 dias úteis depois do pagamento, cancelar devolve o dinheiro e tira os
+// dias. Depois disso, cancelar só desliga a renovação: o sistema funciona até
+// o fim do que já foi pago, sem devolução. Dia útil é segunda a sexta, no
+// calendário de Brasília; feriado ainda conta como dia útil.
+
+export const DIAS_UTEIS_PARA_DEVOLVER = 7;
+
+function diaEmBrasilia(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+}
+
+/** O último dia (AAAA-MM-DD, Brasília) em que ainda dá para pedir a devolução. */
+export function prazoDeDevolucao(pagoEm: string | Date): string | null {
+  const inicio = new Date(pagoEm);
+  if (Number.isNaN(inicio.getTime())) return null;
+  const dia = new Date(`${diaEmBrasilia(inicio)}T12:00:00Z`);
+  let uteis = 0;
+  while (uteis < DIAS_UTEIS_PARA_DEVOLVER) {
+    dia.setUTCDate(dia.getUTCDate() + 1);
+    const semana = dia.getUTCDay();
+    if (semana !== 0 && semana !== 6) uteis += 1;
+  }
+  return dia.toISOString().slice(0, 10);
+}
+
+/** Ainda está dentro dos 7 dias úteis para devolver? */
+export function podeDevolver(pagoEm: string | Date, agora: Date = new Date()): boolean {
+  const prazo = prazoDeDevolucao(pagoEm);
+  return !!prazo && diaEmBrasilia(agora) <= prazo;
+}

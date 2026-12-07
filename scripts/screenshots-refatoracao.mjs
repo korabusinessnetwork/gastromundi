@@ -1169,8 +1169,11 @@ function roteiro(largura) {
       await page.locator("label.recarga__forma", { hasText: "Pix" }).click({ timeout: 3000 });
     } });
   telas.push({ nome: "app-configuracoes-assinatura-pendente", perfil: "dono", caminho: "/app/configuracoes",
-    preparar: comRecarga({ temCliente: true, renovacaoAutomatica: true, pendente: { meses: 12, forma: "pix", valor: 647.28, urlPagamento: "https://www.asaas.com/i/x", recorrente: false } }),
-    passo: abrirAssinatura });
+    preparar: comRecarga({ temCliente: true, renovacaoAutomatica: true, cancelamento: { podeCancelar: true, devolve: true, valorDevolvido: 647.28, prazoDevolucao: "2026-12-16" }, pendente: { meses: 12, forma: "pix", valor: 647.28, urlPagamento: "https://www.asaas.com/i/x", recorrente: false } }),
+    passo: async (page) => {
+      await abrirAssinatura(page);
+      await page.locator(".recarga__cancelar").scrollIntoViewIfNeeded({ timeout: 5000 });
+    } });
   for (const aba of ABAS_CONFIGURACOES) {
     telas.push({
       nome: `app-configuracoes-${paraArquivo(aba)}`,

@@ -126,3 +126,8 @@
   .recarga__periodos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recarga__formas { grid-template-columns: 1fr; }
 }
+
+/* Cancelar: no fim do cartão, discreto, com confirmação. */
+.recarga__cancelar { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--gm-border); }
+.recarga__cancelar-titulo { margin: 0; font-size: 15px; font-weight: 700; }
+.recarga__link--perigo { align-self: flex-start; color: var(--gm-red); }
