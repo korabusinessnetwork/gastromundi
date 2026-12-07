@@ -72,9 +72,18 @@ final class Pareamento {
     static String limparOrigem(String origem) {
         if (origem == null) return null;
         String o = origem.trim();
-        if (!o.startsWith("https://") && !o.startsWith("http://")) return null;
+        // Rodada 0.5 da revisão (P-04): um Kora Printer falso podia mandar o app
+        // abrir qualquer site como se fosse o sistema. A origem só vale em https
+        // e no domínio do sistema.
+        if (!o.startsWith("https://")) return null;
         while (o.endsWith("/")) o = o.substring(0, o.length() - 1);
-        return o.length() > "https://".length() ? o : null;
+        String host = o.substring("https://".length()).toLowerCase(java.util.Locale.ROOT);
+        int fimHost = host.indexOf('/');
+        if (fimHost >= 0) host = host.substring(0, fimHost);
+        int porta = host.indexOf(':');
+        if (porta >= 0) host = host.substring(0, porta);
+        if (!host.equals("kora.codes") && !host.endsWith(".kora.codes")) return null;
+        return o;
     }
 
     private static String codificar(String valor) {

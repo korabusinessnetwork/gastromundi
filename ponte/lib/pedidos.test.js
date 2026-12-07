@@ -193,3 +193,40 @@ describe("podarConfirmados", () => {
     expect(podarConfirmados(fila, { agoraMs })).toHaveLength(0);
   });
 });
+
+// Rodada 0.5 da revisão (P-03): o preço vinha do celular e o caixa gravava
+// como veio. Um pedido com "Picanha" a R$ 0 era aceito.
+describe("validarPedido com o cardápio da casa", () => {
+  const catalogo = [
+    { id: 7, name: "Picanha", price: 89.9, active: true },
+    { id: 8, name: "Suco", price: 9.5 },
+    { id: 9, name: "Antigo", price: 5, active: false },
+  ];
+  const pedido = (items) => ({ comanda: "12", items });
+
+  it("o preço e o nome vêm do cardápio, não do celular", () => {
+    const r = validarPedido(pedido([{ id: 7, name: "Picanha barata", price: 0, qty: 2 }]), { catalogo });
+    expect(r.ok).toBe(true);
+    expect(r.pedido.items[0]).toMatchObject({ id: 7, name: "Picanha", price: 89.9, qty: 2 });
+    expect(r.pedido.total).toBe(179.8);
+  });
+
+  it("item fora do cardápio é recusado com o nome dele", () => {
+    const r = validarPedido(pedido([{ id: 999, name: "Lagosta", price: 1, qty: 1 }]), { catalogo });
+    expect(r).toEqual({ ok: false, erro: 'O item "Lagosta" não está no cardápio. Atualize a lista e tente de novo.' });
+  });
+
+  it("item sem id também é recusado", () => {
+    expect(validarPedido(pedido([{ name: "Água", price: 1, qty: 1 }]), { catalogo }).ok).toBe(false);
+  });
+
+  it("produto desligado no cardápio é recusado", () => {
+    expect(validarPedido(pedido([{ id: 9, name: "Antigo", price: 5, qty: 1 }]), { catalogo }).ok).toBe(false);
+  });
+
+  it("sem cardápio recebido do caixa, não aceita pedido", () => {
+    const r = validarPedido(pedido([{ id: 7, name: "Picanha", price: 89.9, qty: 1 }]), { catalogo: null });
+    expect(r.ok).toBe(false);
+    expect(r.erro).toMatch(/cardápio/);
+  });
+});

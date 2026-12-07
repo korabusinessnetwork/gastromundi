@@ -375,6 +375,15 @@ ipcMain.handle("codigo-pareamento", async () => {
   return r?.ok ? { ok: true, ...r.json } : { ok: false, erro: "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
 });
 
+ipcMain.handle("trocar-chave", async () => {
+  try {
+    const r = await pedir("POST", "/chave/trocar");
+    return r.ok ? { ok: true } : { ok: false, erro: r.json?.erro ?? "Não deu para trocar a chave agora." };
+  } catch {
+    return { ok: false, erro: "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
+  }
+});
+
 ipcMain.handle("editor-impressao", async () => {
   await lerImpressoras().catch(() => {});
   const r = await pedir("GET", "/config-impressao/editor").catch(() => null);

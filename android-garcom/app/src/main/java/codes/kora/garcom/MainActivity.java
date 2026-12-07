@@ -60,6 +60,7 @@ public class MainActivity extends Activity implements Descoberta.Ouvinte {
 
     private final Handler principal = new Handler(Looper.getMainLooper());
     private final ExecutorService fundo = Executors.newCachedThreadPool();
+    private final AtomicBoolean conferindoEndereco = new AtomicBoolean(false);
     private final AtomicBoolean verificando = new AtomicBoolean(false);
 
     private WebView web;
@@ -260,15 +261,38 @@ public class MainActivity extends Activity implements Descoberta.Ouvinte {
         Pareamento p = pareamento;
         if (p == null || !p.id.equals(printer.id)) return;
         boolean mudou = !printer.ip.equals(p.ip) || printer.porta != p.porta;
-        if (mudou) {
-            p.ip = printer.ip;
-            p.porta = printer.porta;
-            p.salvar(this);
+        if (!mudou) {
+            // O anúncio prova que a Ponte está viva: sem conexão, abre o Palm da Ponte.
+            if (tela == Tela.SEM_CONEXAO) abrirPonte();
+            return;
         }
-        // O anúncio prova que a Ponte está viva: sem conexão, ou com IP novo, abre o Palm da Ponte.
-        if (tela == Tela.SEM_CONEXAO || (tela == Tela.PONTE && mudou)) {
-            abrirPonte();
-        }
+        // Rodada 0.5 da revisão (P-01): qualquer aparelho do Wi-Fi pode anunciar
+        // o mesmo id. O endereço novo só vale depois de provar que conhece a
+        // chave da casa; sem isso, o anúncio é ignorado e nada sai do celular.
+        if (!conferindoEndereco.compareAndSet(false, true)) return;
+        final String base = "http://" + printer.ip + ":" + printer.porta;
+        fundo.execute(() -> {
+            boolean legitimo = Rede.provaDaPonte(base, p.token, redeWifi(), 3000);
+            principal.post(() -> {
+                conferindoEndereco.set(false);
+                if (!legitimo || pareamento != p) return;
+                p.ip = printer.ip;
+                p.porta = printer.porta;
+                p.salvar(this);
+                if (tela == Tela.SEM_CONEXAO || tela == Tela.PONTE) abrirPonte();
+            });
+        });
+    }
+
+    private boolean enderecoDoSistema(Uri uri) {
+        Pareamento p = pareamento;
+        if (p == null) return false;
+        String host = uri.getHost();
+        if (host == null) return false;
+        if ("http".equals(uri.getScheme()) && host.equals(p.ip) && uri.getPort() == p.porta) return true;
+        if (p.origem == null) return false;
+        Uri origem = Uri.parse(p.origem);
+        return "https".equals(uri.getScheme()) && host.equalsIgnoreCase(origem.getHost());
     }
 
     String achadosEmJson() {
@@ -529,7 +553,18 @@ public class MainActivity extends Activity implements Descoberta.Ouvinte {
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest pedido) {
             Uri uri = pedido.getUrl();
             String esquema = uri.getScheme();
-            if ("http".equals(esquema) || "https".equals(esquema)) return false;
+            // Rodada 0.5 da revisão (P-04): dentro do app, só o Kora Printer
+            // pareado e a origem do sistema. Qualquer outro endereço abre no
+            // navegador do celular, onde fica claro que não é o sistema.
+            if ("http".equals(esquema) || "https".equals(esquema)) {
+                if (enderecoDoSistema(uri)) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (ActivityNotFoundException e) {
+                    // Nenhum navegador: ignora.
+                }
+                return true;
+            }
             if ("file".equals(esquema)) return !uri.toString().startsWith(PREFIXO_LOCAL);
             // Telefone, WhatsApp e afins abrem no app certo do celular.
             try {

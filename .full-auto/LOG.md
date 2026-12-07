@@ -8,3 +8,5 @@
 - 0.3: migration 20270107 aplicada; como caixa da Casa Coffee (transação desfeita): primeira gravada, repetida ja_existia, 1 item e 1 pagamento, estabelecimento do token, item inválido desfaz a venda inteira, garçom recusado; vendas na publicação do Realtime e com o gatilho de transmissão. Suíte 369 arquivos, 5688 testes, lint limpo.
 - 0.3: revisão de segurança sem achado; PR #222 mesclado.
 - 0.4: abas sincronizadas pelo BroadcastChannel (teste com duas abas), trava entre abas no reenvio (Web Locks), reenvio a cada minuto com pendência, id do lançamento gerado no app e duplicado conta como sucesso, itens de comanda reenviados pela gravar_itens_comanda com a base, comanda nova reenviada sem regravar por cima. Suíte 371 arquivos, 5702 testes; lint e build limpos.
+- 0.4: PR #223 mesclado.
+- 0.5: Ponte numa cópia de rascunho: prova do desafio confere com a chave; pedido com preço 0 gravado a 89,90 pelo cardápio (total 179,80); item fora do cardápio recusado (422); chave trocada no disco e a antiga recusada (401). Testes da Ponte e do Kora Printer: 27 arquivos, 479 testes. App Android: só compila no CI.
