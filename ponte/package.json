@@ -19,5 +19,8 @@
   },
   "devDependencies": {
     "@yao-pkg/pkg": "^6.26.1"
+  },
+  "overrides": {
+    "tar": "^8.1.4"
   }
 }
