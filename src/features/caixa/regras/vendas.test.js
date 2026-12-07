@@ -366,25 +366,20 @@ describe("montarVendaLegada (ida e volta com mapearVendaParaLinhas)", () => {
   });
 });
 
-describe("persistirVendaNormalizada (dual-write, detecção de falha)", () => {
-  // Fake client: registra cada insert e devolve o `{ error }` configurado
-  // por tabela (ou null). Espelha o supabase-js: NÃO lança em erro de
-  // RLS/constraint — resolve com { error }. Um valor-função permite
-  // simular o client lançando de fato (rede caindo).
-  const fakeClient = (byTable = {}) => {
+describe("persistirVendaNormalizada (venda inteira ou nada, rodada 0.3)", () => {
+  // Fake client: registra cada chamada de RPC e devolve o { data, error }
+  // configurado. Espelha o supabase-js: NÃO lança em erro de RLS/constraint,
+  // resolve com { error }. Um valor-função simula o client lançando (rede).
+  const fakeClient = (resposta = { data: "gravada", error: null }) => {
     const calls = [];
     return {
       calls,
-      from(table) {
-        return {
-          insert(rows) {
-            calls.push({ table, rows });
-            const resp = byTable[table];
-            if (typeof resp === "function") return resp(rows);
-            return Promise.resolve(resp ?? { error: null });
-          },
-        };
+      rpc(nome, args) {
+        calls.push({ nome, args });
+        if (typeof resposta === "function") return resposta(args);
+        return Promise.resolve(resposta);
       },
+      from() { throw new Error("a venda não pode mais ser gravada em inserts soltos"); },
     };
   };
 
@@ -396,7 +391,7 @@ describe("persistirVendaNormalizada (dual-write, detecção de falha)", () => {
     pagamentos: [{ metodo: "pix", valor: 30 }],
   };
 
-  it("sucesso: grava as 3 tabelas, ok=true e não aciona onFalha", async () => {
+  it("sucesso: uma chamada só, com cabeçalho, itens e pagamentos juntos", async () => {
     const client = fakeClient();
     const onFalha = vi.fn();
 
@@ -404,59 +399,43 @@ describe("persistirVendaNormalizada (dual-write, detecção de falha)", () => {
 
     expect(res).toEqual({ ok: true, jaExistia: false, cabecalhoGravado: true, falhas: [] });
     expect(onFalha).not.toHaveBeenCalled();
-    expect(client.calls.map((c) => c.table)).toEqual(["vendas", "venda_itens", "venda_pagamentos"]);
+    expect(client.calls).toHaveLength(1);
+    const { nome, args } = client.calls[0];
+    expect(nome).toBe("registrar_venda_completa");
+    expect(args.p_venda).toMatchObject({ id: "vp1", comanda: "5", total: 30 });
+    expect(args.p_itens).toEqual([expect.objectContaining({ product_id: 1, nome: "Café", preco: 15, qtd: 2 })]);
+    expect(args.p_pagamentos).toEqual([expect.objectContaining({ metodo: "pix", valor: 30 })]);
   });
 
-  it("erro de RLS no header: registra a falha, NÃO insere as filhas e NÃO lança", async () => {
-    const erro = { code: "42501", message: "RLS: new row violates policy" };
-    const client = fakeClient({ vendas: { error: erro } });
+  it("venda que já existe é idempotente: ok, sem alarme", async () => {
+    // reenvio da fila, StrictMode, clique duplo, resposta perdida
+    const client = fakeClient({ data: "ja_existia", error: null });
     const onFalha = vi.fn();
 
     const res = await persistirVendaNormalizada(client, saleBase, { onFalha });
 
-    // (a) o erro é detectado/registrado — fim do furo silencioso
+    // jaExistia impede o reenvio offline de reemitir venda.finalizada (ADR-013)
+    expect(res).toEqual({ ok: true, jaExistia: true, cabecalhoGravado: true, falhas: [] });
+    expect(onFalha).not.toHaveBeenCalled();
+  });
+
+  it("qualquer erro do banco: nada foi gravado, então cabecalhoGravado é false", async () => {
+    // A transação desfaz tudo, inclusive o cabeçalho. É isso que deixa o
+    // addSale desfazer o otimista ou mandar para a fila sem medo de duplicar.
+    const erro = { code: "42501", message: "RLS: new row violates policy" };
+    const client = fakeClient({ data: null, error: erro });
+    const onFalha = vi.fn();
+
+    const res = await persistirVendaNormalizada(client, saleBase, { onFalha });
+
     expect(res.ok).toBe(false);
-    // TD009 etapa 3: sem cabeçalho a venda não existe, e é isso que manda o
-    // addSale desfazer o otimista em vez de dar a venda por gravada.
     expect(res.cabecalhoGravado).toBe(false);
     expect(res.falhas).toEqual([{ etapa: "vendas", error: erro }]);
     expect(onFalha).toHaveBeenCalledWith({ etapa: "vendas", error: erro, venda_id: "vp1" });
-    // filhas não são tentadas quando o header falha
-    expect(client.calls.map((c) => c.table)).toEqual(["vendas"]);
   });
 
-  it("violação de unicidade no header é idempotente: ok=true, sem alarme, sem reinserir filhas", async () => {
-    // dual-write repetido (StrictMode/resync/clique duplo): venda já existe.
-    const client = fakeClient({ vendas: { error: { code: "23505", message: "duplicate key" } } });
-    const onFalha = vi.fn();
-
-    const res = await persistirVendaNormalizada(client, saleBase, { onFalha });
-
-    // TD009 etapa 3: `jaExistia` é o que impede o reenvio offline de reemitir
-    // `venda.finalizada` a cada passada do dreno (pendência 6 do ADR-013).
-    expect(res).toEqual({ ok: true, jaExistia: true, cabecalhoGravado: true, falhas: [] });
-    expect(onFalha).not.toHaveBeenCalled();
-    // não reinsere itens/pagamentos (evita duplicar linhas sem chave natural)
-    expect(client.calls.map((c) => c.table)).toEqual(["vendas"]);
-  });
-
-  it("erro só nos itens: registra a etapa certa e segue tentando pagamentos", async () => {
-    const erro = { code: "42501", message: "RLS itens" };
-    const client = fakeClient({ venda_itens: { error: erro } });
-    const onFalha = vi.fn();
-
-    const res = await persistirVendaNormalizada(client, saleBase, { onFalha });
-
-    expect(res.ok).toBe(false);
-    // a venda EXISTE e ficou incompleta: quem chama registra a inconsistência
-    // e NÃO desfaz, senão o operador refaria uma venda que já foi cobrada.
-    expect(res.cabecalhoGravado).toBe(true);
-    expect(res.falhas).toEqual([{ etapa: "venda_itens", error: erro }]);
-    expect(client.calls.map((c) => c.table)).toEqual(["vendas", "venda_itens", "venda_pagamentos"]);
-  });
-
-  it("client lançando de fato (rede) vira falha 'excecao' e NUNCA propaga", async () => {
-    const client = fakeClient({ vendas: () => Promise.reject(new Error("network down")) });
+  it("client lançando de fato (rede) vira falha excecao, sem cabeçalho, e NUNCA propaga", async () => {
+    const client = fakeClient(() => Promise.reject(new Error("network down")));
     const onFalha = vi.fn();
 
     let lancou = false;
@@ -467,15 +446,15 @@ describe("persistirVendaNormalizada (dual-write, detecção de falha)", () => {
       lancou = true;
     }
 
-    // (b) persistirVendaNormalizada nunca lança: quem chama decide pelo retorno
     expect(lancou).toBe(false);
     expect(res.ok).toBe(false);
+    expect(res.cabecalhoGravado).toBe(false);
     expect(res.falhas[0].etapa).toBe("excecao");
     expect(onFalha).toHaveBeenCalled();
   });
 
   it("onFalha que lança não quebra a persistência (trilha é isolada)", async () => {
-    const client = fakeClient({ vendas: { error: { code: "42501" } } });
+    const client = fakeClient({ data: null, error: { code: "42501" } });
 
     const res = await persistirVendaNormalizada(client, saleBase, {
       onFalha: () => { throw new Error("trilha quebrou"); },
@@ -485,22 +464,14 @@ describe("persistirVendaNormalizada (dual-write, detecção de falha)", () => {
     expect(res.falhas).toHaveLength(1);
   });
 
-  it("sem onFalha e sem opts: ainda detecta e não lança", async () => {
-    const client = fakeClient({ vendas: { error: { code: "42501" } } });
-
-    const res = await persistirVendaNormalizada(client, saleBase);
-
-    expect(res.ok).toBe(false);
-    expect(res.falhas[0].etapa).toBe("vendas");
-  });
-
-  it("venda sem itens nem pagamentos só grava o header", async () => {
+  it("venda sem itens nem pagamentos vai com listas vazias", async () => {
     const client = fakeClient();
 
     const res = await persistirVendaNormalizada(client, { id: "vp9", total: 0, items: [], pagamentos: [] });
 
     expect(res.ok).toBe(true);
-    expect(client.calls.map((c) => c.table)).toEqual(["vendas"]);
+    expect(client.calls[0].args.p_itens).toEqual([]);
+    expect(client.calls[0].args.p_pagamentos).toEqual([]);
   });
 });
 

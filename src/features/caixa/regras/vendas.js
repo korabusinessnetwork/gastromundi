@@ -221,9 +221,6 @@ export function montarVendaLegada({ venda, itens, pagamentos }) {
   };
 }
 
-// Código Postgres de violação de unicidade (chave/PK duplicada).
-const PG_UNIQUE_VIOLATION = "23505";
-
 /**
  * TD009 (etapa 1) — persiste uma venda nas tabelas relacionais
  * (dual-write). Extraído de AppContext.addSale para ser testável sem
@@ -241,18 +238,15 @@ const PG_UNIQUE_VIOLATION = "23505";
  *
  *   - `ok: true, jaExistia: false` — gravou agora.
  *   - `ok: true, jaExistia: true`  — já estava gravada (idempotente).
- *   - `ok: false` + `falhas` — com `cabecalhoGravado` dizendo se a venda
- *     existe. Falha no cabeçalho = venda inexistente (desfazer/enfileirar).
- *     Falha só em filha = venda existe e está incompleta: desfazer aí
- *     mandaria o operador refazer uma venda que já cobrou.
+ *   - `ok: false` + `falhas` — nada foi gravado (`cabecalhoGravado` false):
+ *     desfazer o otimista ou enfileirar.
  *
- * Idempotência sem chave natural nas filhas: se o cabeçalho `vendas`
- * bate em violação de unicidade, a venda já existe (replay da fila
- * offline, StrictMode, resync, clique duplo). Isso é sucesso idempotente,
- * não falha, e as filhas NÃO são reinseridas — venda_itens/venda_pagamentos
- * não têm chave natural, então reinserir duplicaria linhas. `jaExistia`
- * expõe esse caso para quem chama não reemitir o evento da venda no
- * replay (pendência 6 do ADR-013).
+ * Rodada 0.3 da revisão de 2026-12: a gravação é uma transação só no banco
+ * (`registrar_venda_completa`, migration 20270107). Antes eram três inserts
+ * soltos, e a rede caindo no meio deixava venda sem itens ou sem pagamento.
+ * Venda que já existe (replay da fila offline, StrictMode, clique duplo)
+ * volta `ja_existia` sem tocar em nada; `jaExistia` expõe esse caso para
+ * quem chama não reemitir o evento da venda (pendência 6 do ADR-013).
  *
  * @param {object} client - client supabase (injetado p/ testabilidade)
  * @param {object} sale   - venda no shape de sales.data
@@ -272,27 +266,20 @@ export async function persistirVendaNormalizada(client, sale, { onFalha } = {}) 
   try {
     const { venda, itens, pagamentos } = mapearVendaParaLinhas(sale);
 
-    const { error: eVenda } = await client.from("vendas").insert(venda);
-    if (eVenda) {
-      // Unicidade = venda já gravada (idempotente): não é falha e não
-      // reinsere as filhas, para não duplicá-las.
-      if (eVenda.code === PG_UNIQUE_VIOLATION) {
-        jaExistia = true;
-        cabecalhoGravado = true;
-      } else {
-        registrar("vendas", eVenda);
-      }
-      return { ok: falhas.length === 0, jaExistia, cabecalhoGravado, falhas };
-    }
-    cabecalhoGravado = true;
-
-    if (itens.length > 0) {
-      const { error: eItens } = await client.from("venda_itens").insert(itens);
-      if (eItens) registrar("venda_itens", eItens);
-    }
-    if (pagamentos.length > 0) {
-      const { error: ePags } = await client.from("venda_pagamentos").insert(pagamentos);
-      if (ePags) registrar("venda_pagamentos", ePags);
+    // Rodada 0.3 da revisão: as três tabelas numa transação só, no banco
+    // (registrar_venda_completa). Ou entra tudo, ou nada: não existe mais
+    // venda com cabeçalho e sem itens ou pagamento. Venda que já existe volta
+    // "ja_existia" sem tocar em nada, o que torna o reenvio seguro.
+    const { data, error } = await client.rpc("registrar_venda_completa", {
+      p_venda: venda,
+      p_itens: itens,
+      p_pagamentos: pagamentos,
+    });
+    if (error) {
+      registrar("vendas", error);
+    } else {
+      cabecalhoGravado = true;
+      jaExistia = data === "ja_existia";
     }
   } catch (err) {
     // client lançou de fato (rede, etc.) — nunca propaga: registra e segue.

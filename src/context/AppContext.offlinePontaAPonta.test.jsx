@@ -74,6 +74,14 @@ const mockSupabase = vi.hoisted(() => {
     rpc: (nome, args) => {
       const b = { then: (ok, falha) => Promise.resolve().then(() => {
         if (!banco.online) { banco.escritasNegadasPorRede += 1; return { data: null, error: ERRO_DE_REDE }; }
+        // Rodada 0.3: a venda inteira numa transação só, como o banco real.
+        if (nome === "registrar_venda_completa") {
+          if (banco.vendas.has(args.p_venda.id)) return { data: "ja_existia", error: null };
+          banco.vendas.set(args.p_venda.id, args.p_venda);
+          banco.vendaItens.push(...args.p_itens);
+          banco.vendaPagamentos.push(...args.p_pagamentos);
+          return { data: "gravada", error: null };
+        }
         if (nome === "baixar_estoque") {
           if (!banco.opsAplicadas.has(args.p_op_id)) {
             banco.opsAplicadas.add(args.p_op_id);

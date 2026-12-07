@@ -5,3 +5,6 @@
 - **0.1, pautas:** além de reservar o endereço, eh_socio_pautas passou a exigir conta sem estabelecimento, que é como os sócios entram.
 - **0.1, senha de gerente:** voltou a versão da 20260802, com 5 falhas por minuto. A forma sem usuário (compara com todos os gerentes) continua, porque a tela usa.
 - **0.1, índice de nota por venda:** restrito às notas autorizadas (20270106), porque a emitir-nfce grava uma linha pendente de reserva com falha e a tentativa seguinte da mesma venda precisa gravar a sua. O que importa é nunca haver duas notas válidas.
+- **0.2, prévias da Vercel:** ficam fora de ORIGENS_PERMITIDAS. Liberar *.vercel.app abriria para qualquer site hospedado na Vercel, o que anula a proteção. Quem testa prévia usa o sistema publicado ou o localhost.
+- **0.3, fechamento relendo do banco:** com o tempo real na tabela certa e a carga paginada, o fechamento já vê as vendas dos outros aparelhos. Reler a sessão do banco ao abrir o fechamento ficou para a rodada de caixa da Onda 1 (junto com R-05 e R-14), para não mexer no fechamento duas vezes.
+- **0.3, vendas antigas incompletas:** as 9 vendas de 2026-06-26 sem itens e com total 0 continuam como estão; a função nova impede que surjam outras.

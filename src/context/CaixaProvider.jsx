@@ -4,7 +4,7 @@ import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { gravarConfig } from "./gravarConfig";
-import { gravarVendaNormalizada, marcarVendaCancelada, assinarVendas } from "@/features/caixa/dados/vendas";
+import { gravarVendaNormalizada, marcarVendaCancelada, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
 import { gravarFechamento, registrarMovimento, cancelarLancamentosDaVenda } from "@/features/caixa/dados/caixa";
 import { lerValor, validarMovimento } from "@/features/caixa/regras/caixaMovimentos";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
@@ -95,10 +95,8 @@ export function CaixaProvider({ children }) {
       throw error;
     }
 
-    // Cabeçalho gravou e uma filha falhou: a venda EXISTE e está incompleta.
-    // Não se desfaz nem se lança — mandar o operador refazer duplicaria a
-    // receita. A inconsistência já foi registrada no onFalha acima, e o
-    // retorno diz a verdade sobre o dinheiro: a venda aconteceu.
+    // Venda gravada inteira (desde a rodada 0.3 não existe gravação pela
+    // metade: é uma transação só no banco).
     // `jaExistia` cobre o clique duplo em finalizar: venda já gravada não
     // vira um segundo `venda.finalizada` para o Jarvas.
     if (!resultado.jaExistia) {
@@ -276,25 +274,30 @@ export function CaixaProvider({ children }) {
   };
 
   // ── Realtime: vendas fechadas (saldo do dia entre dispositivos) ──
-  // Leva 15.4 — sem isso, cada caixa só enxergava as próprias vendas e o
-  // Saldo do Dia / fechamento divergiam entre dispositivos (bug A4/TD010).
-  // Requer Realtime habilitado na tabela `sales` (Database → Replication).
+  // Leva 15.4: sem isso, cada caixa só enxergava as próprias vendas e o
+  // Saldo do Dia e o fechamento divergiam entre dispositivos (bug A4/TD010).
+  // Rodada 0.3 da revisão: escuta `vendas`, onde a venda é gravada de verdade
+  // (antes escutava `sales`, que não recebe mais escrita, e o fechamento num
+  // aparelho não via a venda feita no outro). O aviso traz só o cabeçalho,
+  // então a venda inteira (itens e pagamentos) é buscada e entra no lugar.
   useEffect(() => {
-    return assinarVendas((payload) => {
-        if (payload.eventType === "INSERT") {
-          const venda = payload.new?.data;
-          if (!venda?.id) return;
-          setSalesLocal(prev => prev.find(s => s && s.id === venda.id) ? prev : [venda, ...prev]);
-        } else if (payload.eventType === "UPDATE") {
-          // Cancelamento (15.3) e outras edições do blob propagam na hora.
-          const venda = payload.new?.data;
-          if (!venda?.id) return;
-          setSalesLocal(prev => prev.map(s => (s && s.id === venda.id ? venda : s)));
-        } else if (payload.eventType === "DELETE") {
-          const id = payload.old?.id;
-          if (id) setSalesLocal(prev => prev.filter(s => !s || s.id !== id));
-        }
+    let ativo = true;
+    const desligar = assinarVendas((payload) => {
+      if (payload.eventType === "DELETE") {
+        const id = payload.old?.id;
+        if (id) setSalesLocal(prev => prev.filter(s => !s || s.id !== id));
+        return;
+      }
+      const id = payload.new?.id;
+      if (!id) return;
+      buscarVendaCompleta(id).then(({ data: venda }) => {
+        if (!ativo || !venda) return;
+        setSalesLocal(prev => (prev.some(s => s && s.id === id)
+          ? prev.map(s => (s && s.id === id ? venda : s))
+          : [venda, ...prev]));
+      });
     });
+    return () => { ativo = false; desligar?.(); };
   }, []);
 
 

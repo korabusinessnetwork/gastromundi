@@ -23,6 +23,9 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-07",
     titulo: "Revisão da cobrança",
     itens: [
+      { tipo: "corrigido", texto: "A venda nunca mais fica pela metade: se a internet cai no meio, ou entra a venda inteira, com itens e pagamento, ou ela vai para a fila e sobe depois." },
+      { tipo: "corrigido", texto: "A venda feita num aparelho aparece na hora no caixa do outro, e o fechamento passa a contar as vendas de todos os aparelhos." },
+      { tipo: "interno", texto: "As funções do servidor só respondem para as páginas do próprio sistema, e quatro delas foram atualizadas." },
       { tipo: "melhoria", texto: "Funcionário desativado perde o acesso ao sistema na próxima renovação da sessão, mesmo com o aparelho já aberto." },
       { tipo: "melhoria", texto: "A senha de gerente e o login voltam a travar depois de várias tentativas erradas, também no servidor." },
       { tipo: "interno", texto: "Isolamento entre estabelecimentos reforçado no histórico de comandas e nas notas fiscais, e a mesma venda não ganha mais duas notas válidas." },
