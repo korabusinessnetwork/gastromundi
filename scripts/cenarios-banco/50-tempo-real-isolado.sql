@@ -1,5 +1,5 @@
 -- Cenários do tempo real isolado por estabelecimento
--- (20261232_tempo_real_regra_nao_quebra.sql).
+-- (20270104_tempo_real_regra_nao_quebra.sql).
 --
 -- O tempo real do Supabase confere a regra de leitura de cada aparelho
 -- conectado antes de entregar uma linha nova, todos de uma vez. Se a regra der

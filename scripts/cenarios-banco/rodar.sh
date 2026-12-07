@@ -31,7 +31,7 @@ for f in "$DIR"/[1-9]0-*.sql; do
   $CONEXAO -d "$BANCO" -q -At -f "$f" >"$SAIDA.parte" 2>&1 || true
   cat "$SAIDA.parte" >>"$SAIDA"
 done
-for m in 20261123_salvar_combo_atomico 20261124_importar_nota_fiscal_atomica 20261125_excluir_unidade_medida_atomica 20261126_salvar_subproduto_atomico 20270102_tempo_real_regra_nao_quebra; do
+for m in 20261123_salvar_combo_atomico 20261124_importar_nota_fiscal_atomica 20261125_excluir_unidade_medida_atomica 20261126_salvar_subproduto_atomico 20270104_tempo_real_regra_nao_quebra; do
   if $CONEXAO -d "$BANCO" -q -v ON_ERROR_STOP=1 -f "$RAIZ/supabase/migrations/$m.sql" >/dev/null 2>&1; then
     echo "NOTICE:  ok: a migration $m aplica de novo sem erro" >>"$SAIDA"
   else
