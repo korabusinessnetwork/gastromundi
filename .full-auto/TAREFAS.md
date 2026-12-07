@@ -1,12 +1,10 @@
-# Tarefas
+# Tarefas, alertas do Dependabot (2026-12-07)
 
-Cada tarefa é uma rodada própria: PR, CI verde e merge na main com nota de atualização.
+Critério comum: `npm audit` sem alerta na pasta, e a verificação da pasta verde.
 
-- [x] T01 Ordem dos blocos no papel do Kora Printer | pronto quando: subir e descer bloco funciona na janela (teste do rascunho + foto no xvfb), instalador conferido no CI
-- [x] T02 React 19 (react e react-dom) | pronto quando: suíte, lint, build verdes e telas principais fotografadas sem erro
-- [x] T03 Electron 45 no Kora Printer | pronto quando: instalador gerado, instalado, aberto e conferido no CI, janela abre no xvfb
-- [x] T04 @sentry/react 11 | pronto quando: suíte, lint, build verdes, inicialização do Sentry sem erro
-- [x] T05 jsdom 31 | pronto quando: suíte verde
-- [x] T06 Plugin do Android 9 (com.android.application) | pronto quando: APK compilado no CI
-- [x] T07 Ações do GitHub nas versões novas (checkout, setup-node, upload-artifact, download-artifact, codeql-action) | pronto quando: todos os workflows verdes
-- [x] T08 dotenv 18 e chokidar 6 no bot de cardápio | pronto quando: bot inicia e testes do bot verdes
+- [x] T1 tools/ciclo-lab/seed: vitest, @vitest/ui, vite e react-router-dom sem alerta; molde com build e testes verdes numa cópia de rascunho. trilha: seed
+- [ ] T2 raiz: cadeia vite-plugin-pwa, workbox-build, glob e minimatch sem alerta; suíte, lint e build verdes, sw.js gerado. trilha: raiz
+- [ ] T3 ponte: tar corrigido; testes da ponte verdes. trilha: ponte
+- [ ] T4 printer: tar, rimraf, temp, electron-winstaller e cadeia do electron-builder sem alerta; testes do printer verdes; instalador compilado no CI. trilha: printer
+- [ ] T5 bot/importador-cardapio: tar corrigido, xlsx sem alerta, lockfile versionado, testes do bot verdes. trilha: bot
+- [ ] T6 nota de atualização, PR, CI verde e merge na main. depende: T1..T5
