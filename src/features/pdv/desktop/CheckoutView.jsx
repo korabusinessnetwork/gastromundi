@@ -1,4 +1,4 @@
-import { LuArrowLeft, LuPercent, LuTrash2 } from "react-icons/lu";
+import { LuArrowLeft, LuPercent } from "react-icons/lu";
 import ImpressaoAcoes from "./ImpressaoAcoes";
 import ModalCpfNota from "./ModalCpfNota";
 // TD015: no split, cada entrada de pagamento é adicionada e removida do meio da
@@ -18,7 +18,7 @@ import "./CheckoutView.css";
 export default function CheckoutView({ comanda, items, onConfirm, onBack, onConcluir, onRemoverItem }) {
   const tela = useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onRemoverItem });
   const {
-    confirmando, clienteFiado, cpfNotaAberto, setCpfNotaAberto, showAjuste, ajusteAplicado, modoRemocao, setModoRemocao, remocao, itensVisiveis, total, abrirAjuste, confirmarCpfNota, montarVendaParaImpressao, isMob,
+    confirmando, clienteFiado, cpfNotaAberto, setCpfNotaAberto, showAjuste, ajusteAplicado, remocao, itensVisiveis, total, abrirAjuste, confirmarCpfNota, montarVendaParaImpressao, isMob,
     vendaConcluida, statusImpressao, erroImpressao, imprimirComprovanteConcluido, concluir,
   } = tela;
 
@@ -62,16 +62,6 @@ export default function CheckoutView({ comanda, items, onConfirm, onBack, onConc
           >
             <LuPercent size={16} /> {ajusteAplicado ? (ajusteAplicado.tipo === "desconto" ? "Desconto" : "Acréscimo") : "Desconto / Acréscimo"}
           </button>
-
-          {/* Leva 15.1 — remover produto na finalização */}
-          {onRemoverItem && itensVisiveis.length > 0 && (
-            <button
-              onClick={() => setModoRemocao(v => !v)}
-              className={`checkout-view__btn-remover-item${modoRemocao ? " checkout-view__btn-remover-item--ativo" : ""}`}
-            >
-              <LuTrash2 size={16} /> {modoRemocao ? "Concluir remoção" : "Remover item"}
-            </button>
-          )}
 
           {/* F015 — imprimir comprovante ou pré-nota */}
           <ImpressaoAcoes montarVenda={montarVendaParaImpressao} />

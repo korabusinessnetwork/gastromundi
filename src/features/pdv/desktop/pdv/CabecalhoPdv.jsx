@@ -155,17 +155,17 @@ export default function CabecalhoPdv({ tela }) {
                   </button>
                   <button
                     onClick={() => { setShowCancelarComanda(true); setCancelarSenha(""); setCancelarSenhaErro(""); setCancelarAutorizado(false); setCancelarMotivo(""); }}
-                    className="pdv__acao-btn pdv__acao-btn--cancelar-comanda"
+                    className="pdv__acao-btn pdv__acao-btn--cancelar"
                   >
-                    <LuX size={sz.fontBase - 1} /> Cancelar Comanda
+                    <LuX size={sz.fontBase - 1} /> Cancelar comanda
                   </button>
                   </>
                 ) : (
                   <button
                     onClick={() => { setConfirmCancelar(true); setConfirmCancelarMotivo(""); }}
-                    className="pdv__acao-btn pdv__acao-btn--cancelar-pedido"
+                    className="pdv__acao-btn pdv__acao-btn--cancelar"
                   >
-                    Cancelar Pedido
+                    <LuX size={sz.fontBase - 1} /> Cancelar comanda
                   </button>
                 )}
               </div>

@@ -333,22 +333,19 @@
   color: var(--gm-accent);
 }
 
-.pdv__acao-btn--cancelar-comanda,
-.pdv__acao-btn--cancelar-pedido {
+/* Cancelar fica afastado das ações do dia a dia (Mesa, Cliente, Transferir):
+   um toque errado na correria não pode cair nele. O mesmo rótulo vale com ou
+   sem item lançado; só a janela que abre muda. */
+.pdv__acao-btn--cancelar {
+  margin-left: 20px;
   border: 1px solid color-mix(in srgb, var(--gm-red) 33%, transparent);
   background: color-mix(in srgb, var(--gm-red) 6%, transparent);
   color: var(--gm-red);
   transition: background 0.15s;
 }
 
-/* Os dois hovers têm intensidades diferentes no código de origem (13% e 12%).
-   Mantidas separadas: unificar mudaria a aparência, ainda que de pouco. */
-.pdv__acao-btn--cancelar-comanda:hover {
+.pdv__acao-btn--cancelar:hover {
   background: color-mix(in srgb, var(--gm-red) 13%, transparent);
-}
-
-.pdv__acao-btn--cancelar-pedido:hover {
-  background: color-mix(in srgb, var(--gm-red) 12%, transparent);
 }
 
 /* ── Faixas de alerta (estoque baixo e validade) ─────────────────────
@@ -963,6 +960,12 @@
   padding: 24px 28px;
 }
 
+.pdv__cancelar-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .pdv__cancelar-senha-wrap {
   position: relative;
 }
@@ -984,20 +987,6 @@
   padding: 4px;
 }
 
-.pdv__cancelar-btn-verificar {
-  padding: 13px;
-  border-radius: 10px;
-  background: var(--gm-accent);
-  font-family: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.pdv__cancelar-btn-verificar:disabled {
-  background: var(--gm-faint);
-  cursor: not-allowed;
-}
-
 .pdv__cancelar-motivo-input {
   padding: 13px 16px;
   border: 1.5px solid var(--gm-input-border);
@@ -1017,27 +1006,8 @@
   font-weight: 600;
 }
 
-.pdv__cancelar-btn-confirmar {
-  padding: 13px;
-  border-radius: 10px;
-  background: var(--gm-red);
-  box-shadow: none;
-  font-family: inherit;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.pdv__cancelar-btn-confirmar:disabled {
-  background: var(--gm-faint);
-  cursor: not-allowed;
-}
-
 /* A sombra nunca acompanhou o `disabled`: ela depende só do motivo estar
    preenchido, e continua acesa enquanto o cancelamento é gravado. */
-.pdv__cancelar-btn-confirmar--preenchido {
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--gm-red) 27%, transparent);
-}
-
 /* ── Modal Transferir Itens ──────────────────────────────────────── */
 
 .pdv__transfer-overlay {

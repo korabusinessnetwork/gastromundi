@@ -78,7 +78,7 @@ export default function ResumoPedido({ tela }) {
             onClick={() => setModoRemocao(v => !v)}
             className={`checkout-view__btn-remover-lista${modoRemocao ? " checkout-view__btn-remover-lista--ativo" : ""}`}
           >
-            <LuTrash2 size={15} /> {modoRemocao ? "Concluir remoção" : "Remover produto"}
+            <LuTrash2 size={15} /> {modoRemocao ? "Concluir remoção" : "Remover item"}
           </button>
         </div>
       )}

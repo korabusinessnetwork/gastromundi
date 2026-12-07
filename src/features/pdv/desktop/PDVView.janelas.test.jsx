@@ -82,28 +82,35 @@ describe("PDV, mesa pedida ao abrir comanda vazia", () => {
 describe("PDV, cancelar a comanda inteira", () => {
   const CAFE = { uid: "i1", id: 1, name: "Café", price: 6, qty: 2 };
 
-  async function cancelarComSenha() {
+  async function cancelarComMotivoESenha() {
     montar([comanda("ORDEM7", "7", [CAFE], 12, "2")]);
     await abrirComanda("7");
-    await clicar(screen.getByRole("button", { name: /Cancelar Comanda/ }));
+    await clicar(screen.getByRole("button", { name: /Cancelar comanda/ }));
+    fireEvent.change(screen.getByPlaceholderText("Ex: cliente desistiu, erro no pedido..."), { target: { value: "cliente desistiu" } });
     fireEvent.change(screen.getByPlaceholderText("Senha de admin ou gerente"), { target: { value: "1234" } });
-    await clicar(screen.getByRole("button", { name: /Verificar Senha/ }));
+    await clicar(screen.getByRole("button", { name: "Sim, cancelar" }));
   }
 
-  it("com senha e motivo, a comanda sai da lista", async () => {
-    await cancelarComSenha();
-    fireEvent.change(screen.getByPlaceholderText("Ex: cliente desistiu, erro no pedido..."), { target: { value: "cliente desistiu" } });
-    await clicar(screen.getByRole("button", { name: /Confirmar Cancelamento/ }));
-
+  it("motivo e senha na mesma tela, um toque cancela e a comanda sai da lista", async () => {
+    await cancelarComMotivoESenha();
+    expect(verificarSenhaAdmin).toHaveBeenCalledWith("1234");
     expect(removePending).toHaveBeenCalledWith("ORDEM7");
   });
 
-  it("senha recusada não libera o cancelamento", async () => {
+  it("senha recusada não cancela e mostra o aviso", async () => {
     verificarSenhaAdmin.mockResolvedValueOnce({ ok: false, erro: null });
-    await cancelarComSenha();
+    await cancelarComMotivoESenha();
 
-    expect(screen.queryByPlaceholderText("Ex: cliente desistiu, erro no pedido...")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Senha incorreta/);
     expect(removePending).not.toHaveBeenCalled();
+  });
+
+  it("sem motivo o botão de cancelar fica desligado", async () => {
+    montar([comanda("ORDEM7", "7", [CAFE], 12, "2")]);
+    await abrirComanda("7");
+    await clicar(screen.getByRole("button", { name: /Cancelar comanda/ }));
+    fireEvent.change(screen.getByPlaceholderText("Senha de admin ou gerente"), { target: { value: "1234" } });
+    expect(screen.getByRole("button", { name: "Sim, cancelar" })).toBeDisabled();
   });
 });
 

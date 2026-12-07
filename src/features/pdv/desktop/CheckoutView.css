@@ -795,19 +795,6 @@
 
 /* ── Leva 15.1 — remover produto na finalização ── */
 
-.checkout-view__btn-remover-item {
-  border-radius: 10px;
-  cursor: pointer;
-  padding: 10px 18px;
-  font-weight: 700;
-  font-size: var(--fs-base);   /* role: botão (era 17px) */
-  line-height: var(--lh-base);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: inherit;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
 
 .checkout-view__item-remover {
   width: 44px;
@@ -1568,11 +1555,6 @@
 }
 .checkout-view__btn-voltar,
 .checkout-view__btn-ajuste,
-.checkout-view__btn-remover-item {
-  background: var(--gm-surface);
-  border: 1.5px solid var(--gm-border);
-  color: var(--gm-text);
-}
 .checkout-view__btn-voltar {
   cursor: pointer;
 }
@@ -1587,11 +1569,6 @@
 }
 /* Desconto ou acréscimo aplicado: o botão ganha a cor do ajuste. */
 .checkout-view__btn-ajuste--desconto,
-.checkout-view__btn-remover-item--ativo {
-  background: color-mix(in srgb, var(--gm-red) 9%, transparent);
-  border-color: color-mix(in srgb, var(--gm-red) 40%, transparent);
-  color: var(--gm-red);
-}
 .checkout-view__btn-ajuste--acrescimo {
   background: color-mix(in srgb, var(--gm-green) 9%, transparent);
   border-color: color-mix(in srgb, var(--gm-green) 40%, transparent);
