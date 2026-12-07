@@ -18,7 +18,7 @@
   "dependencies": {
     "@sentry/react": "^11.23.0",
     "@sentry/vite-plugin": "^11.23.0",
-    "@supabase/supabase-js": "^2.119.2",
+    "@supabase/supabase-js": "^2.120.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "leaflet": "^1.9.4",
