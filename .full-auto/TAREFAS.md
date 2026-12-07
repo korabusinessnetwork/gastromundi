@@ -3,7 +3,7 @@
 Critério comum: `npm audit` sem alerta na pasta, e a verificação da pasta verde.
 
 - [x] T1 tools/ciclo-lab/seed: vitest, @vitest/ui, vite e react-router-dom sem alerta; molde com build e testes verdes numa cópia de rascunho. trilha: seed
-- [ ] T2 raiz: cadeia vite-plugin-pwa, workbox-build, glob e minimatch sem alerta; suíte, lint e build verdes, sw.js gerado. trilha: raiz
+- [x] T2 raiz: cadeia vite-plugin-pwa, workbox-build, glob e minimatch sem alerta; suíte, lint e build verdes, sw.js gerado. trilha: raiz
 - [ ] T3 ponte: tar corrigido; testes da ponte verdes. trilha: ponte
 - [ ] T4 printer: tar, rimraf, temp, electron-winstaller e cadeia do electron-builder sem alerta; testes do printer verdes; instalador compilado no CI. trilha: printer
 - [ ] T5 bot/importador-cardapio: tar corrigido, xlsx sem alerta, lockfile versionado, testes do bot verdes. trilha: bot
