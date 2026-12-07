@@ -81,11 +81,11 @@ async function irParaOCheckout(items, total) {
   montar([comanda("ORDEM7", "7", items, total)]);
   fireEvent.change(screen.getByPlaceholderText("Buscar comanda..."), { target: { value: "7" } });
   fireEvent.click(screen.getByRole("button", { name: /Comanda 7/ }));
-  fireEvent.click(screen.getByRole("button", { name: /Finalizar Comanda/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
   await clicar("Sim, finalizar");
 }
 
-const botaoConfirmar = () => screen.getByRole("button", { name: /Confirmar Pagamento/ });
+const botaoConfirmar = () => screen.getByRole("button", { name: /^✓ Receber/ });
 const campoRecebido  = () => document.querySelector(".checkout-view__troco-input");
 
 describe("CheckoutView, dinheiro abaixo do total no pagamento único", () => {
@@ -135,13 +135,13 @@ describe("CheckoutView, confirmação pós-venda (espelha o Palm)", () => {
     await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
 
     await clicar("Pix");
-    await clicar(/Confirmar Pagamento/);
+    await clicar(/^✓ Receber/);
 
     // Não volta sozinho pra grade: a venda foi confirmada e a tela mostra a
     // confirmação com o comprovante em mãos (princípio nº 1, próxima ação visível).
     expect(await screen.findByText("Pagamento confirmado!")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Imprimir comprovante/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Confirmar Pagamento/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^✓ Receber/ })).toBeNull();
 
     // Só o "Concluir" sai do checkout e volta para a grade de comandas.
     await clicar("Concluir");
@@ -255,12 +255,12 @@ describe("CheckoutView, troco gravado em centavos exatos", () => {
     render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
     fireEvent.change(screen.getByPlaceholderText("Buscar comanda..."), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: /Comanda 5/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Finalizar Comanda/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
     await clicar("Sim, finalizar");
 
     await clicar("Dinheiro");
     fireEvent.change(campoRecebido(), { target: { value: "10" } });
-    await clicar(/Confirmar Pagamento/);
+    await clicar(/^✓ Receber/);
 
     expect(addSale).toHaveBeenCalledTimes(1);
     const [venda] = addSale.mock.calls[0];

@@ -1720,3 +1720,10 @@
   border-color: var(--gm-green);
   background: color-mix(in srgb, var(--gm-green) 10%, var(--gm-card));
 }
+
+/* Uma linha de ajuda no ponto em que a dúvida aparece (divisão do pagamento). */
+.checkout-view__ajuda {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}

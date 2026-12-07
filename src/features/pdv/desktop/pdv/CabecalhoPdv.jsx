@@ -8,6 +8,7 @@ export default function CabecalhoPdv({ tela }) {
   const {
     mode, selected, cartItems, toast, barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback, setBarcodeFeedback, caixaAberto, setShowNova, setNomeComanda, setConfirmCancelar, setConfirmCancelarMotivo, setShowSaldo, setSaldoSenha, setSaldoSenhaErro, setSaldoAutorizado, setSaldoSenhaVis, setShowCancelarComanda, setCancelarSenha, setCancelarSenhaErro, setCancelarAutorizado, setCancelarMotivo, abrirTransferir, sz, isCel, emPainel, abertas, abrirEditarMesa, abrirClienteComanda, pedirVoltar, handleBarcodeScan,
   } = tela;
+  const qtdALancar = cartItems.reduce((soma, item) => soma + (Number(item.qty) || 0), 0);
   return (
         // Faixa de topo compacta: header + alerta + abas + busca empilhados
         // comiam ~240px antes do primeiro card. Cada bloco perdeu altura sem
@@ -32,7 +33,7 @@ export default function CabecalhoPdv({ tela }) {
                   {mode === "pedido"
                     ? <>
                         {selected?.mesa && <span className="pdv__subtitulo-mesa"><LuArmchair size={13} aria-hidden="true" className="pdv__subtitulo-mesa-icone" /> Mesa {selected.mesa}{selected?.apelido ? ` · ${selected.apelido}` : ""} ·</span>}
-                        {cartItems.length} {cartItems.length === 1 ? "tipo de item" : "tipos de item"} no carrinho
+                        {qtdALancar === 0 ? "Nenhum item a lançar" : `${qtdALancar} ${qtdALancar === 1 ? "item" : "itens"} a lançar`}
                       </>
                     : `${abertas.length} comanda${abertas.length !== 1 ? "s" : ""} em aberto`}
                 </div>
@@ -43,7 +44,7 @@ export default function CabecalhoPdv({ tela }) {
                   title="Saldo do dia"
                   className="pdv__saldo-btn"
                 >
-                  <LuChartBar size={15} /> Saldo do Dia
+                  <LuChartBar size={15} /> Saldo do dia
                 </button>
               )}
               {/* Dono e gerente veem o que falta configurar sem sair do caixa. */}
@@ -68,7 +69,7 @@ export default function CabecalhoPdv({ tela }) {
               disabled={!caixaAberto}
               className="pdv__nova-comanda-btn"
             >
-              <LuPlus size={sz.fontBase} /> Nova Comanda
+              <LuPlus size={sz.fontBase} /> Nova comanda
             </button>
           )}
 

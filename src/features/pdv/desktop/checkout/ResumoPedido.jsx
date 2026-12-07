@@ -91,7 +91,7 @@ export default function ResumoPedido({ tela }) {
       {taxaServico && (
         <div className="checkout-view__linha-ajuste">
           <div className="checkout-view__linha-ajuste-grupo">
-            <span className="checkout-view__taxa-label">Taxa de Serviço (10%)</span>
+            <span className="checkout-view__taxa-label">Taxa de serviço (10%)</span>
             <button
               onClick={() => setAplicarTaxa(v => !v)}
               className={`checkout-view__btn-toggle-taxa checkout-view__btn-toggle-taxa--${aplicarTaxa ? "remover" : "aplicar"}`}

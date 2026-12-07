@@ -135,7 +135,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
       <div className="cart-panel__lista">
         {!temItens ? (
           <div className="cart-panel__vazio">
-            Clique nos produtos para adicionar
+            Toque nos produtos para adicionar
           </div>
         ) : (
           <>
@@ -328,7 +328,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           disabled={!temItensNovos || salvando}
           className={`cart-panel__btn-lancar${temItensNovos ? " cart-panel__btn-lancar--pode" : ""}`}
         >
-          {salvando ? "Salvando..." : <><LuCheck size={15} className="cart-panel__icone-botao" />Lançar Pedido</>}
+          {salvando ? "Salvando..." : <><LuCheck size={15} className="cart-panel__icone-botao" />Lançar pedido</>}
         </button>
 
         <button
@@ -339,7 +339,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           className={`cart-panel__btn-finalizar${temItens ? " cart-panel__btn-finalizar--pode" : ""}`}
         >
           <LuWallet size={15} className="cart-panel__icone-botao" />
-          Finalizar Comanda{totalGeral > 0 && <span className="cart-panel__valor-inteiro">{` · ${formatarReais(totalGeral)}`}</span>}
+          Finalizar comanda{totalGeral > 0 && <span className="cart-panel__valor-inteiro">{` · ${formatarReais(totalGeral)}`}</span>}
           <kbd className="gm-atalho" aria-hidden="true">F9</kbd>
         </button>
       </div>
@@ -500,7 +500,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           className="cart-panel__overlay"
         >
           <div className="cart-panel__modal cart-panel__modal--finalizar">
-            <div className="cart-panel__modal-titulo">Finalizar Comanda?</div>
+            <div className="cart-panel__modal-titulo">Finalizar comanda?</div>
             <div className="cart-panel__modal-subtexto">{fmtComanda(comanda?.comanda)}</div>
 
             <div className="cart-panel__resumo-finalizar">

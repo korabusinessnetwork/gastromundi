@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { LuPrinter, LuReceipt, LuCircleCheck, LuCircleAlert } from "react-icons/lu";
+import { LuReceipt, LuCircleCheck, LuCircleAlert } from "react-icons/lu";
 import { useSessao } from "@/context/AppContext";
-import { montarComprovantePagamento, montarCupomPreNota, buscarConfigImpressao } from "@/features/impressao/dados/impressao";
+import { montarCupomPreNota, buscarConfigImpressao } from "@/features/impressao/dados/impressao";
 import { imprimirDocumento } from "@/features/impressao/regras/drivers";
 import "./ImpressaoAcoes.css";
 import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
 
 /**
- * Ações de impressão do checkout — F015. Dois templates lado a lado,
- * sempre visíveis (nada escondido em menu — princípio nº 1):
- * "Comprovante" (recibo de pagamento) e "Pré-nota" (cupom não fiscal,
- * base para o futuro add-on fiscal, F019). Estados de carregando/erro/
- * sucesso ficam visíveis ao lado dos botões, sem travar o checkout.
+ * Ação de impressão do checkout (F015): "Imprimir conta", a conta que o
+ * cliente pede antes de pagar (cupom não fiscal, base do add-on fiscal,
+ * F019). O comprovante de pagamento saiu daqui: antes de pagar não há o que
+ * comprovar, e ele fica na tela de venda concluída. Carregando, erro e
+ * sucesso aparecem ao lado do botão, sem travar o checkout.
  *
  * `montarVenda()` é fornecido pelo `CheckoutView` — ele já sabe montar
  * o formato de venda a partir do estado local do carrinho/pagamento;
@@ -24,15 +24,13 @@ export default function ImpressaoAcoes({ montarVenda }) {
   const [mensagemErro, setMensagemErro] = useState("");
   const contaAutomaticaRef = useRef(false);
 
-  const imprimir = async (tipo) => {
+  const imprimir = async () => {
     if (status === "imprimindo") return;
     setStatus("imprimindo");
     try {
       const { data: configImpressao } = await buscarConfigImpressao();
       const venda = montarVenda();
-      const dados = tipo === "cupom"
-        ? montarCupomPreNota({ venda, tenant, configImpressao })
-        : montarComprovantePagamento({ venda, tenant, configImpressao });
+      const dados = montarCupomPreNota({ venda, tenant, configImpressao });
       const { error } = await imprimirDocumento(dados, configImpressao?.perfilImpressora);
       if (error) {
         setMensagemErro(mensagemDeFalha(error, "Não foi possível imprimir agora. Confira se a impressora está ligada."));
@@ -60,7 +58,7 @@ export default function ImpressaoAcoes({ montarVenda }) {
       // Se o operador voltou do fechamento antes da config chegar, não sai
       // papel de uma conta que ele desistiu de fechar.
       if (!vivo || !configImpressao?.imprimirContaNoCheckout) return;
-      imprimir("cupom");
+      imprimir();
     })();
     return () => { vivo = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -70,18 +68,10 @@ export default function ImpressaoAcoes({ montarVenda }) {
       <button
         type="button"
         className="impressao-acoes__botao"
-        onClick={() => imprimir("comprovante")}
+        onClick={imprimir}
         disabled={status === "imprimindo"}
       >
-        <LuPrinter size={16} /> {status === "imprimindo" ? "Imprimindo…" : "Comprovante"}
-      </button>
-      <button
-        type="button"
-        className="impressao-acoes__botao"
-        onClick={() => imprimir("cupom")}
-        disabled={status === "imprimindo"}
-      >
-        <LuReceipt size={16} /> Pré-nota
+        <LuReceipt size={16} /> {status === "imprimindo" ? "Imprimindo…" : "Imprimir conta"}
       </button>
       {status === "erro" && (
         <span className="impressao-acoes__status impressao-acoes__status--erro">

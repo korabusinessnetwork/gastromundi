@@ -46,9 +46,9 @@ export default function PDVView({ notify }) {
           <div className="pdv__lock-icone">
             <LuLock size={36} color={varColor(C.accent)} />
           </div>
-          <div className="pdv__lock-titulo">Caixa Fechado</div>
+          <div className="pdv__lock-titulo">Caixa fechado</div>
           <div className="pdv__lock-desc">
-            O caixa está fechado. Para realizar operações na frente de caixa, solicite ao responsável que abra o caixa.
+            Para vender, o caixa precisa estar aberto. Quem pode abrir encontra o botão Abrir caixa no fim do menu ao lado; se não for você, chame o responsável.
           </div>
         </div>
       </div>
@@ -118,8 +118,8 @@ export default function PDVView({ notify }) {
         const vencidos = vencendo.filter(v => v.vencido);
         const proximos = vencendo.filter(v => !v.vencido);
         const rotuloDias = (dias) => dias < 0
-          ? `vencido há ${Math.abs(dias)}d`
-          : dias === 0 ? "vence hoje" : `${dias}d`;
+          ? `venceu há ${Math.abs(dias)} ${Math.abs(dias) === 1 ? "dia" : "dias"}`
+          : dias === 0 ? "vence hoje" : dias === 1 ? "vence amanhã" : `vence em ${dias} dias`;
         return (
           <div className="pdv__alerta pdv__alerta--critico">
             <button

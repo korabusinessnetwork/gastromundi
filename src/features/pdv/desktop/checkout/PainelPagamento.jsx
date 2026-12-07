@@ -19,6 +19,13 @@ export default function PainelPagamento({ tela }) {
   } = tela;
   // Tela de toque: teclado próprio do caixa, sem abrir o do aparelho por cima.
   const toque = ehTelaDeToque();
+  // O botão diz o que vai acontecer no momento do compromisso: quanto e como.
+  const metodoEscolhido = METODOS.find((m) => m.id === singleMetodo);
+  const rotuloConfirmar = isSplit
+    ? `Receber ${formatarReais(total)} em ${pagamentos.length} pagamentos`
+    : metodoEscolhido
+    ? `Receber ${formatarReais(total)} · ${metodoEscolhido.label}`
+    : `Receber ${formatarReais(total)}`;
   // Depois da escolha, a grade recolhe numa linha com a forma escolhida e o
   // botão Trocar: sobra espaço para o troco, o cliente do fiado e o confirmar,
   // e a escolha fica sempre à vista com o nome. Sem internet com a maquininha
@@ -87,6 +94,9 @@ export default function PainelPagamento({ tela }) {
       {isSplit ? (
         /* ── Modo split: lista de entradas ── */
         <div className="checkout-view__split-lista">
+          <div className="checkout-view__ajuda">
+            Escolha a forma e o valor de cada parte. A soma das partes tem que fechar o total.
+          </div>
           {pagamentos.map((p, idx) => {
             const trocoP = p.metodo === "dinheiro" ? (p.recebido || 0) - p.valor : 0;
             return (
@@ -102,7 +112,7 @@ export default function PainelPagamento({ tela }) {
                           onClick={() => updatePagamento(idx, { metodo: m.id })}
                           disabled={indisponivel}
                           className={`checkout-view__chip-metodo${p.metodo === m.id ? " checkout-view__chip-metodo--ativo" : ""}`}
-                          title={indisponivel ? "Maquininha (TEF) indisponível sem internet" : undefined}
+                          title={indisponivel ? "A maquininha de cartão não funciona sem internet" : undefined}
                         >
                           {m.label}{indisponivel ? " · sem internet" : ""}
                         </button>
@@ -151,11 +161,11 @@ export default function PainelPagamento({ tela }) {
             );
           })}
 
-          {/* Falta alocar */}
+          {/* Quanto falta dividir, ou quanto passou */}
           {Math.abs(faltaAlocar) >= 0.005 && (
             <div className={`checkout-view__falta-alocar checkout-view__falta-alocar--${faltaAlocar > 0 ? "falta" : "excede"}`}>
               <span className="checkout-view__falta-label">
-                {faltaAlocar > 0 ? "Falta alocar" : "Valor excede o total"}
+                {faltaAlocar > 0 ? "Ainda falta dividir" : "Passou do total em"}
               </span>
               <span className="checkout-view__falta-valor">
                 {formatarReais(Math.abs(faltaAlocar))}
@@ -190,7 +200,7 @@ export default function PainelPagamento({ tela }) {
                   onClick={() => { updatePagamento(0, { metodo: m.id, recebido: 0 }); setTrocando(false); }}
                   disabled={indisponivel}
                   className={`checkout-view__metodo-card${ativo ? " checkout-view__metodo-card--ativo" : ""}`}
-                  title={indisponivel ? "Maquininha (TEF) indisponível sem internet" : undefined}
+                  title={indisponivel ? "A maquininha de cartão não funciona sem internet" : undefined}
                 >
                   <div className="checkout-view__metodo-icone">
                     <m.Icon size={24} />
@@ -298,7 +308,7 @@ export default function PainelPagamento({ tela }) {
             {itensVisiveis.length === 0
               ? "Todos os itens foram removidos, volte para a comanda"
               : tefOffline
-              ? "Sem internet: a maquininha (TEF) não funciona. Troque para dinheiro, Pix ou outro método, a venda fica guardada e sobe quando a conexão voltar."
+              ? "Sem internet: a maquininha de cartão não funciona. Troque para dinheiro, Pix ou outro método, a venda fica guardada e sobe quando a conexão voltar."
               : usaFiado && !clienteFiado
               ? "Busque ou cadastre o cliente do fiado acima"
               : dinheiroInsuficiente
@@ -322,7 +332,7 @@ export default function PainelPagamento({ tela }) {
                 <LuLoaderCircle size={20} aria-hidden="true" className="checkout-view__girando" />
                 Registrando o pagamento, não feche a tela
               </span>
-            : <>✓ Confirmar Pagamento <kbd className="gm-atalho" aria-hidden="true">F9</kbd></>}
+            : <>✓ {rotuloConfirmar} <kbd className="gm-atalho" aria-hidden="true">F9</kbd></>}
         </button>
       </div>
     </div>

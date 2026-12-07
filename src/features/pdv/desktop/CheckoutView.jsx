@@ -49,7 +49,7 @@ export default function CheckoutView({ comanda, items, onConfirm, onBack, onConc
           </button>
 
           <div className="checkout-view__header-info">
-            <div className="checkout-view__titulo">Finalizar Comanda</div>
+            <div className="checkout-view__titulo">Finalizar comanda</div>
             <div className="checkout-view__subtitulo">
               {fmtComanda(comanda?.comanda)} · {itensVisiveis.reduce((s, i) => s + i.qty, 0)} {itensVisiveis.reduce((s, i) => s + i.qty, 0) === 1 ? "item" : "itens"}
             </div>

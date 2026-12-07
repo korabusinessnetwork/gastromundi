@@ -30,34 +30,22 @@ beforeEach(() => {
 });
 
 describe("ImpressaoAcoes, F015 (1 clique, estados visíveis)", () => {
-  it("mostra os dois templates sempre visíveis (nada escondido)", () => {
+  it("antes do pagamento oferece só a conta do cliente, não o comprovante", () => {
     render(<ImpressaoAcoes montarVenda={() => ({})} />);
-
-    expect(screen.getByRole("button", { name: /comprovante/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /pré-nota/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /comprovante/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Imprimir conta" })).toBeInTheDocument();
   });
 
-  it("clicar em 'Comprovante' monta e abre a janela de impressão, mostrando sucesso", async () => {
-    const user = userEvent.setup();
-    const montarVenda = vi.fn(() => ({ total: 30 }));
-
-    render(<ImpressaoAcoes montarVenda={montarVenda} />);
-    await user.click(screen.getByRole("button", { name: /comprovante/i }));
-
-    await waitFor(() => expect(abrirJanelaImpressaoMock).toHaveBeenCalledTimes(1));
-    expect(montarVenda).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/enviado para impressão/i)).toBeInTheDocument();
-  });
-
-  it("clicar em 'Pré-nota' usa o template de cupom, não o comprovante", async () => {
+  it("Imprimir conta usa o template de cupom, não o comprovante, e mostra sucesso", async () => {
     const user = userEvent.setup();
     const { montarCupomPreNota, montarComprovantePagamento } = await import("@/features/impressao/dados/impressao");
 
     render(<ImpressaoAcoes montarVenda={() => ({})} />);
-    await user.click(screen.getByRole("button", { name: /pré-nota/i }));
+    await user.click(screen.getByRole("button", { name: "Imprimir conta" }));
 
     await waitFor(() => expect(montarCupomPreNota).toHaveBeenCalledTimes(1));
     expect(montarComprovantePagamento).not.toHaveBeenCalled();
+    expect(screen.getByText(/enviado para impressão/i)).toBeInTheDocument();
   });
 
   it("mostra o erro quando a janela de impressão não pode ser aberta (ex.: pop-up bloqueado)", async () => {
@@ -65,7 +53,7 @@ describe("ImpressaoAcoes, F015 (1 clique, estados visíveis)", () => {
     abrirJanelaImpressaoMock.mockReturnValueOnce({ error: { message: "Pop-up bloqueado pelo navegador." } });
 
     render(<ImpressaoAcoes montarVenda={() => ({})} />);
-    await user.click(screen.getByRole("button", { name: /comprovante/i }));
+    await user.click(screen.getByRole("button", { name: "Imprimir conta" }));
 
     await waitFor(() => expect(screen.getByText(/pop-up bloqueado/i)).toBeInTheDocument());
   });

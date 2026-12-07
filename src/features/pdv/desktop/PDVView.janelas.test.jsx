@@ -209,10 +209,10 @@ describe("PDV, atalhos de teclado", () => {
     montarComProduto();
     await abrirComanda("4");
     await act(async () => { fireEvent.keyDown(window, { key: "F9" }); });
-    expect(screen.queryByText("Finalizar Comanda?")).toBeNull();
+    expect(screen.queryByText("Finalizar comanda?")).toBeNull();
 
     await clicar(screen.getAllByText("Hambúrguer")[0]);
     await act(async () => { fireEvent.keyDown(window, { key: "F9" }); });
-    expect(screen.getByText("Finalizar Comanda?")).toBeInTheDocument();
+    expect(screen.getByText("Finalizar comanda?")).toBeInTheDocument();
   });
 });

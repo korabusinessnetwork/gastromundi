@@ -11,7 +11,7 @@ export default function ModalNovaComanda({ tela }) {
           className="pdv__nova-overlay"
         >
           <div className="pdv__nova-card">
-            <div className="pdv__modal-titulo pdv__nova-titulo">Nova Comanda</div>
+            <div className="pdv__modal-titulo pdv__nova-titulo">Nova comanda</div>
             <div className="pdv__modal-desc pdv__nova-desc">
               Informe o nome ou número da mesa
             </div>
