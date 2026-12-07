@@ -7,6 +7,9 @@ import ClienteFiadoSelector from "../ClienteFiadoSelector";
 // `buildPayloadPagamentos` e `buildPrintPagamentos` montam campo a campo, então ele
 // não chega à venda nem ao cupom.
 import { valorRecebido } from "./apoio";
+import TecladoNumerico from "./TecladoNumerico";
+import { sugestoesDeNotas } from "@/features/pdv/regras/dinheiroRapido";
+import { ehTelaDeToque } from "@/lib/telaDeToque";
 import { formatarReais } from "@/lib/dinheiro";
 
 // Painel de pagamento: métodos, valores, troco, divisão e o botão de confirmar.
@@ -14,6 +17,8 @@ export default function PainelPagamento({ tela }) {
   const {
     pagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando, erroConfirmar, clienteFiado, setClienteFiado, currentUser, METODOS, itensVisiveis, total, isSplit, singleMetodo, singleRecebido, singleTroco, faltaAlocar, usaFiado, metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico, handleConfirm,
   } = tela;
+  // Tela de toque: teclado próprio do caixa, sem abrir o do aparelho por cima.
+  const toque = ehTelaDeToque();
   // Depois da escolha, a grade recolhe numa linha com a forma escolhida e o
   // botão Trocar: sobra espaço para o troco, o cliente do fiado e o confirmar,
   // e a escolha fica sempre à vista com o nome. Sem internet com a maquininha
@@ -215,15 +220,33 @@ export default function PainelPagamento({ tela }) {
 
           {singleMetodo === "dinheiro" && (
             <div className="checkout-view__troco">
-              <label className="checkout-view__troco-label">
-                Calcular Troco <span className="checkout-view__troco-opcional">(opcional)</span>
+              <label className="checkout-view__troco-label" htmlFor="checkout-valor-recebido">
+                Valor recebido <span className="checkout-view__troco-opcional">(para calcular o troco)</span>
               </label>
+              {/* Notas que o cliente costuma entregar: um toque resolve a
+                  maioria das vendas em dinheiro, sem digitar nada. */}
+              <div className="checkout-view__notas" role="group" aria-label="Valores rápidos">
+                {sugestoesDeNotas(total).map((valor, i) => (
+                  <button
+                    key={valor}
+                    type="button"
+                    onClick={() => updatePagamento(0, { recebido: valor })}
+                    aria-pressed={singleRecebido === valor}
+                    className={`checkout-view__nota${singleRecebido === valor ? " checkout-view__nota--ativa" : ""}`}
+                  >
+                    {i === 0 ? "Valor exato" : formatarReais(valor)}
+                  </button>
+                ))}
+              </div>
               <div className="checkout-view__troco-input-wrap">
                 <span className="checkout-view__troco-prefixo">
                   R$
                 </span>
                 <input
-                  autoFocus
+                  id="checkout-valor-recebido"
+                  autoFocus={!toque}
+                  readOnly={toque}
+                  inputMode={toque ? "none" : "decimal"}
                   type="number"
                   min="0"
                   step="0.01"
@@ -233,6 +256,9 @@ export default function PainelPagamento({ tela }) {
                   className="checkout-view__troco-input"
                 />
               </div>
+              {toque && (
+                <TecladoNumerico valor={singleRecebido} onMudar={(v) => updatePagamento(0, { recebido: v })} />
+              )}
 
               {singleRecebido > 0 && (
                 <div className={`checkout-view__troco-resultado checkout-view__troco-resultado--${singleTroco >= 0 ? "troco" : "falta"}`}>
@@ -287,6 +313,8 @@ export default function PainelPagamento({ tela }) {
         <button
           onClick={handleConfirm}
           disabled={!podeConfirmar || confirmando}
+          data-atalho="F9"
+          aria-keyshortcuts="F9"
           className={`checkout-view__btn-confirmar${podeConfirmar ? " checkout-view__btn-confirmar--pode" : ""}`}
         >
           {confirmando
@@ -294,7 +322,7 @@ export default function PainelPagamento({ tela }) {
                 <LuLoaderCircle size={20} aria-hidden="true" className="checkout-view__girando" />
                 Registrando o pagamento, não feche a tela
               </span>
-            : "✓ Confirmar Pagamento"}
+            : <>✓ Confirmar Pagamento <kbd className="gm-atalho" aria-hidden="true">F9</kbd></>}
         </button>
       </div>
     </div>

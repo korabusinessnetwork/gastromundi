@@ -185,3 +185,34 @@ describe("PDV, Voltar com itens não lançados", () => {
     expect(screen.getByText("Frente de Caixa")).toBeInTheDocument();
   });
 });
+
+describe("PDV, atalhos de teclado", () => {
+  function montarComProduto() {
+    setAppMock({
+      caixaAberto: true, pending: [comanda("ORDEM4", "4", [], 0, "2")],
+      products: [{ id: 1, name: "Hambúrguer", price: 30, category: "Lanches", active: true }],
+      currentUser: { id: 1, name: "Gerente", username: "gerente1", role: "gerente", permissions: { pdv: true } },
+      updatePending, removePending,
+      addPending: vi.fn(() => Promise.resolve({ error: null })),
+    });
+    render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+  }
+
+  it("F2 leva para a busca de produto", async () => {
+    montarComProduto();
+    await abrirComanda("4");
+    await act(async () => { fireEvent.keyDown(window, { key: "F2" }); });
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: /Buscar produto/ }));
+  });
+
+  it("F9 só age quando o botão Finalizar está ligado", async () => {
+    montarComProduto();
+    await abrirComanda("4");
+    await act(async () => { fireEvent.keyDown(window, { key: "F9" }); });
+    expect(screen.queryByText("Finalizar Comanda?")).toBeNull();
+
+    await clicar(screen.getAllByText("Hambúrguer")[0]);
+    await act(async () => { fireEvent.keyDown(window, { key: "F9" }); });
+    expect(screen.getByText("Finalizar Comanda?")).toBeInTheDocument();
+  });
+});

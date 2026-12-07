@@ -219,7 +219,7 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
             onClick={() => setLimite(l => Math.min(l + PAGE, TOTAL))}
             className="comanda-grid__ver-mais"
           >
-            Ver mais · {limite}/{TOTAL}
+            Ver mais comandas
           </button>
         </div>
       )}

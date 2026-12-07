@@ -209,3 +209,92 @@
   border-bottom: none;
   padding-left: 0;
 }
+
+/* ── Busca de produto (avaliação de design, passo 5) ──────────────────
+ * Fica acima das categorias: com cardápio grande, digitar é mais rápido que
+ * rolar. Enquanto há busca, as categorias somem (não filtram nada). */
+.produto-grid__busca {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: var(--pg-pad-sm) var(--pg-pad) 0;
+  flex-shrink: 0;
+}
+
+.produto-grid__busca-icone {
+  position: absolute;
+  left: calc(var(--pg-pad) + 14px);
+  color: var(--gm-muted);
+  pointer-events: none;
+}
+
+.produto-grid__busca-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 48px 0 44px;
+  border-radius: 12px;
+  border: 1.5px solid var(--gm-input-border);
+  background: var(--gm-input-bg);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  box-sizing: border-box;
+}
+
+.produto-grid__busca-input:focus {
+  border-color: var(--gm-accent);
+}
+
+.produto-grid__busca-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.produto-grid__busca-limpar {
+  position: absolute;
+  right: calc(var(--pg-pad) + 2px);
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  color: var(--gm-muted);
+  cursor: pointer;
+}
+
+/* Quantas unidades deste produto já estão no pedido: o toque deixa rastro
+ * na grade, e no celular, com o carrinho em outra aba, é o único sinal. */
+.produto-card {
+  position: relative;
+}
+
+.produto-card__no-pedido {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--gm-accent);
+  color: #fff;   /* literal: sem token para texto sobre a marca, como no resto do PDV */
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.produto-card__no-pedido ~ .produto-card__nome {
+  padding-right: 32px;
+}
+
+.produto-grid__busca-atalho {
+  position: absolute;
+  right: calc(var(--pg-pad) + 14px);
+  color: var(--gm-muted);
+  pointer-events: none;
+}

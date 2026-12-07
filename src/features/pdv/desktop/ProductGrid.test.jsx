@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import ProductGrid from "./ProductGrid";
 
 /**
@@ -78,5 +78,38 @@ describe("ProductGrid, produto desabilitado no cadastro", () => {
   it("produto sem o campo `active` continua à venda (cadastro antigo)", () => {
     render(<ProductGrid products={[PRODUTO]} onAdd={vi.fn()} />);
     expect(screen.getByText("Café")).toBeInTheDocument();
+  });
+});
+
+describe("ProductGrid, busca e quantidade no pedido", () => {
+  const COCA = { id: 10, name: "Coca-Cola Lata", price: 7, category: "Bebidas", active: true, codigo_barras: "7894900011517" };
+  const PAO  = { id: 11, name: "Pão de Queijo", price: 5, category: "Salgados", active: true };
+
+  it("a busca acha em qualquer categoria, sem acento", () => {
+    render(<ProductGrid products={[COCA, PAO]} onAdd={vi.fn()} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: /Buscar produto/ }), { target: { value: "pao" } });
+    expect(screen.getByText("Pão de Queijo")).toBeInTheDocument();
+    expect(screen.queryByText("Coca-Cola Lata")).toBeNull();
+  });
+
+  it("Enter com o código de barras adiciona o produto e limpa a busca", () => {
+    const onAdd = vi.fn();
+    render(<ProductGrid products={[COCA, PAO]} onAdd={onAdd} />);
+    const campo = screen.getByRole("searchbox", { name: /Buscar produto/ });
+    fireEvent.change(campo, { target: { value: "7894900011517" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    expect(onAdd).toHaveBeenCalledWith(COCA);
+    expect(campo).toHaveValue("");
+  });
+
+  it("busca sem resultado diz o que fazer", () => {
+    render(<ProductGrid products={[COCA, PAO]} onAdd={vi.fn()} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: /Buscar produto/ }), { target: { value: "pizza" } });
+    expect(screen.getByText(/Nenhum produto com/)).toBeInTheDocument();
+  });
+
+  it("o cartão mostra quantas unidades já estão no pedido", () => {
+    render(<ProductGrid products={[COCA, PAO]} onAdd={vi.fn()} noCarrinho={{ 10: 3 }} />);
+    expect(screen.getByRole("button", { name: "Coca-Cola Lata, 3 no pedido" })).toBeInTheDocument();
   });
 });

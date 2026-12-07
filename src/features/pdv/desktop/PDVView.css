@@ -2413,3 +2413,21 @@
   outline: 2px solid var(--gm-accent);
   outline-offset: 2px;
 }
+
+/* Dica do atalho de teclado dentro do botão (F2, F9). Some em tela de toque,
+ * onde não há teclado físico e a dica só ocuparia espaço. */
+.gm-atalho {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid currentColor;
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+@media (pointer: coarse) {
+  .gm-atalho { display: none; }
+}

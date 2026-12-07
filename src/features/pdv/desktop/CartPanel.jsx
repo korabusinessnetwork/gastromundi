@@ -334,10 +334,13 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
         <button
           onClick={() => setConfirmando(true)}
           disabled={!temItens}
+          data-atalho="F9"
+          aria-keyshortcuts="F9"
           className={`cart-panel__btn-finalizar${temItens ? " cart-panel__btn-finalizar--pode" : ""}`}
         >
           <LuWallet size={15} className="cart-panel__icone-botao" />
           Finalizar Comanda{totalGeral > 0 && <span className="cart-panel__valor-inteiro">{` · ${formatarReais(totalGeral)}`}</span>}
+          <kbd className="gm-atalho" aria-hidden="true">F9</kbd>
         </button>
       </div>
 

@@ -20,11 +20,13 @@ import ModalCancelarComanda from "./pdv/ModalCancelarComanda";
 import ModalTransferirItens from "./pdv/ModalTransferirItens";
 import ConfirmarCancelarPedido from "./pdv/ConfirmarCancelarPedido";
 import ConfirmarVoltar from "./pdv/ConfirmarVoltar";
+import { useAtalhosDeTecla } from "@/features/pdv/hooks/useAtalhosDeTecla";
 import ModalEscolherMesa from "./pdv/ModalEscolherMesa";
 import "./PDVView.css";
 
 export default function PDVView({ notify }) {
   const tela = usePdv({ notify });
+  useAtalhosDeTecla();
   const {
     mode, setMode, selected, cartItems, toast, alertaAberto, setAlertaAberto, cupomNfce, setCupomNfce, alertaValidadeAberto, setAlertaValidadeAberto, buscaComanda, setBuscaComanda, currentUser, users, bootstrapLoading, metodosCustom, diasAlertaValidade, products, estoque, estoqueMinimos, pending, lancadas, caixaAberto, sales, mesas, mesasLoading, atualizarStatusMesa, showNova, confirmCancelar, showTransferir, showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro, setSaldoSenhaErro, saldoAutorizado, setSaldoAutorizado, saldoSenhaVis, setSaldoSenhaVis, showCancelarComanda, showMesa, mesaPendingOrder, showCliente, setShowCliente, clientePendingOrder, setClientePendingOrder, clienteSel, setClienteSel, salvandoCliente, sz, emPainel, painelEnxuto, abertas, emUsoPorOutro, handleSelectComanda, handleConfirmarClienteComanda, handleConfirmPayment, handleRemoverItemCheckout, handleBack, isMob, handleOpenEmpty,
   } = tela;

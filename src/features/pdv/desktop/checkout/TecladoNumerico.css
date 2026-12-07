@@ -1,0 +1,34 @@
+/* Teclado numérico de toque (NumericKeypad do design system): teclas de 64px,
+   número grande, legível do outro lado do balcão. */
+.teclado-numerico {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.teclado-numerico__tecla {
+  min-height: 64px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-3xl);
+  line-height: var(--lh-3xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.1s;
+}
+
+.teclado-numerico__tecla:active {
+  background: color-mix(in srgb, var(--gm-accent) 14%, var(--gm-card));
+}
+
+.teclado-numerico__tecla--apagar {
+  color: var(--gm-muted);
+}

@@ -1692,3 +1692,31 @@
   font-size: var(--fs-lg);
   line-height: var(--lh-lg);
 }
+
+/* ── Dinheiro rápido (avaliação de design, passo 5) ───────────────────
+ * Valor exato e as próximas notas redondas: um toque em vez de digitar. */
+.checkout-view__notas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.checkout-view__nota {
+  min-height: 52px;
+  border-radius: 12px;
+  border: 1.5px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.checkout-view__nota--ativa {
+  border-color: var(--gm-green);
+  background: color-mix(in srgb, var(--gm-green) 10%, var(--gm-card));
+}

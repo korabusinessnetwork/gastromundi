@@ -10,6 +10,13 @@ export default function AreaPedido({ tela }) {
     products, updatePending, isMob, handleAddProduct, handleChangeQty, handleChangeObs,
     handleLancar, handleFinalizar, notify,
   } = tela;
+  // Quantas unidades de cada produto avulso já estão no pedido (combo é
+  // outra linha de venda e não conta no cartão do produto).
+  const noCarrinho = {};
+  for (const item of cartItems) {
+    if (item.combo != null) continue;
+    noCarrinho[item.id] = (noCarrinho[item.id] ?? 0) + (Number(item.qty) || 0);
+  }
   return (
           <>
             {/* Tab bar — só no mobile */}
@@ -33,7 +40,7 @@ export default function AreaPedido({ tela }) {
             {/* Produtos */}
             {(!isMob || abaAtiva === "produtos") && (
               <div className="pdv__produtos-area">
-                <ProductGrid products={products} combos={combos} gruposPorProduto={gruposPorProduto} onAdd={handleAddProduct} />
+                <ProductGrid products={products} combos={combos} gruposPorProduto={gruposPorProduto} onAdd={handleAddProduct} noCarrinho={noCarrinho} />
               </div>
             )}
 
