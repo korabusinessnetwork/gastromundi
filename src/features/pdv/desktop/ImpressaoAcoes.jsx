@@ -4,6 +4,7 @@ import { useSessao } from "@/context/AppContext";
 import { montarComprovantePagamento, montarCupomPreNota, buscarConfigImpressao } from "@/features/impressao/dados/impressao";
 import { imprimirDocumento } from "@/features/impressao/regras/drivers";
 import "./ImpressaoAcoes.css";
+import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
 
 /**
  * Ações de impressão do checkout — F015. Dois templates lado a lado,
@@ -34,14 +35,14 @@ export default function ImpressaoAcoes({ montarVenda }) {
         : montarComprovantePagamento({ venda, tenant, configImpressao });
       const { error } = await imprimirDocumento(dados, configImpressao?.perfilImpressora);
       if (error) {
-        setMensagemErro(error.message);
+        setMensagemErro(mensagemDeFalha(error, "Não foi possível imprimir agora. Confira se a impressora está ligada."));
         setStatus("erro");
         return;
       }
       setStatus("sucesso");
       setTimeout(() => setStatus((s) => (s === "sucesso" ? null : s)), 2500);
     } catch (err) {
-      setMensagemErro(err?.message ?? "Não foi possível imprimir agora.");
+      setMensagemErro(mensagemDeFalha(err, "Não foi possível imprimir agora. Confira se a impressora está ligada."));
       setStatus("erro");
     }
   };

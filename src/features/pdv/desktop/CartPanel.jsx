@@ -73,6 +73,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
 
   const abrirExcluir = (tipo, idx, item) => {
     const qtyMax = item.qty ?? 1;
+    // Item ainda não lançado, com uma unidade só: a lixeira tira direto, igual
+    // ao botão de menos. A janela só abre quando há quantidade para escolher.
+    if (tipo === "carrinho" && qtyMax <= 1) { onChangeQty(idx, 0); return; }
     setConfirmExcluir({ tipo, idx, qtyMax, qtySel: 1, motivo: "", item });
     setQtyInputStr("1");
     setItemSenha(""); setItemSenhaErro(""); setItemSenhaVis(false); setItemSenhaOk(false);

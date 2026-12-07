@@ -106,3 +106,75 @@ describe("PDV, cancelar a comanda inteira", () => {
     expect(removePending).not.toHaveBeenCalled();
   });
 });
+
+describe("PDV, janela da mesa sem confirmar por engano", () => {
+  it("tocar fora da janela cancela e não grava a mesa", async () => {
+    montar([comanda("ORDEM7", "7", [], 0)]);
+    await abrirComanda("7");
+
+    fireEvent.change(screen.getByPlaceholderText("Ex: 5, Varanda, Salão 2..."), { target: { value: "5" } });
+    const fundo = document.querySelector(".pdv__mesa-overlay");
+    fireEvent.mouseDown(fundo);
+    await clicar(fundo);
+
+    expect(updatePending).not.toHaveBeenCalled();
+    expect(screen.queryByText("Informe a mesa antes de continuar")).toBeNull();
+  });
+
+  it("o aviso de mesa obrigatória só aparece depois de tentar entrar", async () => {
+    montar([comanda("ORDEM6", "6", [], 0)]);
+    await abrirComanda("6");
+
+    expect(screen.queryByText("Informe a mesa para entrar na comanda.")).toBeNull();
+    await clicar(screen.getByRole("button", { name: /Entrar na comanda/ }));
+    expect(screen.getByText("Informe a mesa para entrar na comanda.")).toBeInTheDocument();
+    expect(updatePending).not.toHaveBeenCalled();
+  });
+});
+
+describe("PDV, Voltar com itens não lançados", () => {
+  function montarComProduto() {
+    setAppMock({
+      caixaAberto: true, pending: [comanda("ORDEM5", "5", [], 0, "2")],
+      products: [{ id: 1, name: "Hambúrguer", price: 30, category: "Lanches", active: true }],
+      currentUser: { id: 1, name: "Gerente", username: "gerente1", role: "gerente", permissions: { pdv: true } },
+      updatePending, removePending,
+      addPending: vi.fn(() => Promise.resolve({ error: null })),
+    });
+    render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+  }
+
+  async function entrarEAdicionar() {
+    await abrirComanda("5");
+    await clicar(screen.getAllByText("Hambúrguer")[0]);
+    await clicar(screen.getByRole("button", { name: /Voltar/ }));
+  }
+
+  it("pergunta antes de apagar, e Continuar no pedido mantém o item", async () => {
+    montarComProduto();
+    await entrarEAdicionar();
+
+    expect(screen.getByText("1 item ainda não foi lançado")).toBeInTheDocument();
+    await clicar(screen.getByRole("button", { name: "Continuar no pedido" }));
+    expect(screen.queryByText("1 item ainda não foi lançado")).toBeNull();
+    expect(screen.getByText(/Adicionando \(1\)/)).toBeInTheDocument();
+  });
+
+  it("Sair sem lançar volta para a lista sem gravar nada", async () => {
+    montarComProduto();
+    await entrarEAdicionar();
+
+    await clicar(screen.getByRole("button", { name: "Sair sem lançar" }));
+    expect(screen.getByText("Frente de Caixa")).toBeInTheDocument();
+    expect(updatePending).not.toHaveBeenCalled();
+  });
+
+  it("Lançar e sair grava os itens antes de voltar", async () => {
+    montarComProduto();
+    await entrarEAdicionar();
+
+    await clicar(screen.getByRole("button", { name: "Lançar e sair" }));
+    expect(updatePending).toHaveBeenCalledWith("ORDEM5", expect.objectContaining({ total: 30 }), expect.anything());
+    expect(screen.getByText("Frente de Caixa")).toBeInTheDocument();
+  });
+});

@@ -19,6 +19,7 @@ import ModalNovaComanda from "./pdv/ModalNovaComanda";
 import ModalCancelarComanda from "./pdv/ModalCancelarComanda";
 import ModalTransferirItens from "./pdv/ModalTransferirItens";
 import ConfirmarCancelarPedido from "./pdv/ConfirmarCancelarPedido";
+import ConfirmarVoltar from "./pdv/ConfirmarVoltar";
 import ModalEscolherMesa from "./pdv/ModalEscolherMesa";
 import "./PDVView.css";
 
@@ -294,6 +295,7 @@ export default function PDVView({ notify }) {
 
       {/* ── Popup: Confirmar cancelamento ───────────────────────── */}
       {confirmCancelar && <ConfirmarCancelarPedido tela={tela} />}
+      {tela.confirmVoltar && <ConfirmarVoltar tela={tela} />}
 
       {/* ── Popup: Mesa ──────────────────────────────────────────── */}
       {showMesa && mesaPendingOrder && <ModalEscolherMesa tela={tela} />}

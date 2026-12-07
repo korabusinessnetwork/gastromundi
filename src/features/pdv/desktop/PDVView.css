@@ -1507,6 +1507,32 @@
   cursor: not-allowed;
 }
 
+/* Sair da comanda com itens não lançados: três saídas empilhadas, a que
+   salva o trabalho em cima e no destaque. */
+.pdv__confirm-acoes--empilhadas {
+  flex-direction: column;
+}
+
+.pdv__confirm-acoes--empilhadas .pdv__confirm-btn {
+  min-height: 52px;
+}
+
+.pdv__confirm-btn-lancar {
+  background: var(--gm-accent);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pdv__confirm-btn-lancar:disabled {
+  background: var(--gm-faint);
+  cursor: not-allowed;
+}
+
+.pdv__confirm-btn-descartar {
+  color: var(--gm-red);
+  border-color: color-mix(in srgb, var(--gm-red) 35%, var(--gm-border));
+}
+
 /* ── Modal Mesa ──────────────────────────────────────────────────── */
 
 .pdv__mesa-overlay {

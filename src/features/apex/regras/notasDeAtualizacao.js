@@ -23,6 +23,10 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-07",
     titulo: "Revisão da cobrança",
     itens: [
+      { tipo: "corrigido", texto: "Frente de Caixa: tocar em Voltar com itens ainda não lançados pergunta antes de apagar, com as opções Lançar e sair, Sair sem lançar e Continuar no pedido. Antes um toque apagava o pedido inteiro sem aviso." },
+      { tipo: "melhoria", texto: "Frente de Caixa: a tela de pagamento confirmado mostra o troco em letra grande, para conferir enquanto conta as notas." },
+      { tipo: "corrigido", texto: "Frente de Caixa: tocar fora da janela da mesa agora cancela, como nas outras janelas, em vez de entrar na comanda. O aviso de mesa obrigatória só aparece depois de tentar entrar." },
+      { tipo: "melhoria", texto: "Frente de Caixa: enquanto o pagamento é registrado, o botão mostra um indicador girando e pede para não fechar a tela. Mensagens técnicas de erro deram lugar a frases que dizem o que fazer, e a lixeira de um item com uma unidade só tira direto, igual ao botão de menos." },
       { tipo: "corrigido", texto: "Cancelar a assinatura também anula o Pix ou boleto que estava em aberto, para ele não ser pago depois e dar dias de volta." },
       { tipo: "corrigido", texto: "Contestação no cartão vencida pelo estabelecimento devolve os dias na hora; antes eles só voltavam quando o dinheiro caía na conta." },
       { tipo: "melhoria", texto: "Se o meio de pagamento recusar uma devolução no cancelamento, a tela diz o valor que não voltou, em vez de uma mensagem de erro genérica. O quadro de cancelar só aparece quando há algo para cancelar." },

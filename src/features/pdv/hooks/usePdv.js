@@ -90,6 +90,7 @@ export function usePdv({ notify }) {
     setConfirmCancelar, confirmCancelarMotivo, setConfirmCancelarMotivo, showTransferir,
     setShowTransferir, showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro,
     setSaldoSenhaErro, saldoAutorizado, setSaldoAutorizado, saldoSenhaVis, setSaldoSenhaVis,
+    confirmVoltar, setConfirmVoltar,
   } = useEstadoJanelasPdv();
 
   // Transferência de itens: estado aqui, ações mais abaixo.
@@ -325,6 +326,14 @@ export function usePdv({ notify }) {
     setMode("grid");
     setSelected(null);
     setCartItems([]);
+  };
+
+  // Botão Voltar do cabeçalho. O handleBack continua descartando calado,
+  // porque é ele que fecha a tela depois de lançar ou cancelar; só o toque
+  // do operador, com itens ainda não lançados, pergunta antes de apagar.
+  const pedirVoltar = () => {
+    if (cartItems.length > 0) { setConfirmVoltar(true); return; }
+    handleBack();
   };
 
   // ── Adicionar produto ao carrinho ──────────────────────────────
@@ -615,6 +624,7 @@ export function usePdv({ notify }) {
     bloqueio, abrirTransferir, handleTransferir, sz, isMob, isCel, location, emPainel,
     painelEnxuto, abertas, travaAtiva, emUsoPorOutro, handleSelectComanda, abrirEditarMesa,
     handleConfirmarMesa, abrirClienteComanda, handleConfirmarClienteComanda, handleBack,
+    pedirVoltar, confirmVoltar, setConfirmVoltar,
     handleAddProduct, handleBarcodeScan, handleChangeQty, handleChangeObs, handleLancar,
     handleFinalizar, handleConfirmPayment, handleRemoverItemCheckout, handleOpenEmpty,
     persistirVirtual, handleNovaComanda, notify,

@@ -15,6 +15,7 @@ import { imprimirDocumento } from "@/features/impressao/regras/drivers";
 // não chega à venda nem ao cupom.
 import { novoUid } from "@/lib/uidLista";
 import { METODOS_PADRAO, metodoBloqueadoSemRede, trocoEmDinheiro } from "@/features/pdv/regras/pagamento";
+import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 import { useEstadoAjusteCheckout } from "./useEstadoAjusteCheckout";
 import { useEstadoRemocaoCheckout } from "./useEstadoRemocaoCheckout";
@@ -319,12 +320,12 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
       // ficam nulos e a nota sai anônima, como antes.
       const resultado = await onConfirm({ pagamentos: payloadPagamentos, total, taxaServico: aplicarTaxa, valorTaxa, ajuste: ajusteAplicado, valorAjuste, clienteId: clienteFiado?.id ?? null, cliente: clienteFiado ?? null, dest });
       if (resultado?.error) {
-        setErroConfirmar(resultado.error?.message || "Não foi possível registrar o pagamento. Tente novamente.");
+        setErroConfirmar(mensagemDeFalha(resultado.error, "Não foi possível registrar o pagamento. Tente novamente."));
       } else {
         setVendaConcluida(vendaCongelada);
       }
     } catch (err) {
-      setErroConfirmar(err?.message || "Não foi possível registrar o pagamento. Tente novamente.");
+      setErroConfirmar(mensagemDeFalha(err, "Não foi possível registrar o pagamento. Tente novamente."));
     } finally {
       // Sucesso navega para fora do checkout (setState pós-desmonte é no-op
       // no React 18); em falha o botão volta a ficar clicável em vez de
@@ -386,14 +387,14 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
       const dados = montarComprovantePagamento({ venda: vendaConcluida, tenant, configImpressao });
       const { error } = await imprimirDocumento(dados, configImpressao?.perfilImpressora);
       if (error) {
-        setErroImpressao(error.message);
+        setErroImpressao(mensagemDeFalha(error, "Não foi possível imprimir agora. Confira se a impressora está ligada."));
         setStatusImpressao("erro");
         return;
       }
       setStatusImpressao("sucesso");
       setTimeout(() => setStatusImpressao((s) => (s === "sucesso" ? null : s)), 2500);
     } catch (err) {
-      setErroImpressao(err?.message ?? "Não foi possível imprimir agora.");
+      setErroImpressao(mensagemDeFalha(err, "Não foi possível imprimir agora. Confira se a impressora está ligada."));
       setStatusImpressao("erro");
     }
   };

@@ -4,6 +4,7 @@ import { LuX, LuEye, LuEyeOff, LuTriangleAlert } from "react-icons/lu";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
 
 // Janela de cancelar a comanda inteira, com motivo e senha de gerente.
 export default function ModalCancelarComanda({ tela }) {
@@ -100,7 +101,7 @@ export default function ModalCancelarComanda({ tela }) {
                         setSelected(null);
                         setMode("grid");
                       } catch (err) {
-                        notify?.(err?.message || "Não foi possível cancelar a comanda. Tente novamente.", "err");
+                        notify?.(mensagemDeFalha(err, "Não foi possível cancelar a comanda. Tente novamente."), "err");
                       } finally {
                         setCancelandoComanda(false);
                       }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { LuArmchair } from "react-icons/lu";
 import { createPortal } from "react-dom";
@@ -8,9 +9,17 @@ export default function ModalEscolherMesa({ tela }) {
   const {
     setShowMesa, mesaInput, setMesaInput, apelidoInput, setApelidoInput, mesaPendingOrder, setMesaPendingOrder, salvandoMesa, handleConfirmarMesa,
   } = tela;
+  // O aviso de campo obrigatório só aparece depois de uma tentativa de
+  // entrar, não em vermelho antes de a pessoa digitar qualquer coisa.
+  const [tentou, setTentou] = useState(false);
+  const cancelar = () => { setShowMesa(false); setMesaPendingOrder(null); };
+  const confirmar = () => {
+    if (!mesaInput.trim()) { setTentou(true); return; }
+    handleConfirmarMesa();
+  };
   return createPortal(
         <div
-          {...fecharAoClicarFora(() => { handleConfirmarMesa(); })}
+          {...fecharAoClicarFora(cancelar)}
           className="pdv__mesa-overlay"
         >
           <div className="pdv__mesa-card">
@@ -42,14 +51,14 @@ export default function ModalEscolherMesa({ tela }) {
                   type="text"
                   value={mesaInput}
                   onChange={e => setMesaInput(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && handleConfirmarMesa()}
+                  onKeyDown={e => e.key === "Enter" && confirmar()}
                   placeholder="Ex: 5, Varanda, Salão 2..."
                   maxLength={40}
-                  aria-invalid={!mesaInput.trim()}
+                  aria-invalid={tentou && !mesaInput.trim()}
                   className="pdv__modal-input pdv__mesa-input"
                 />
-                {!mesaInput.trim() && (
-                  <div className="pdv__modal-erro">Campo obrigatório.</div>
+                {tentou && !mesaInput.trim() && (
+                  <div className="pdv__modal-erro">Informe a mesa para entrar na comanda.</div>
                 )}
               </div>
 
@@ -62,7 +71,7 @@ export default function ModalEscolherMesa({ tela }) {
                   type="text"
                   value={apelidoInput}
                   onChange={e => setApelidoInput(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && handleConfirmarMesa()}
+                  onKeyDown={e => e.key === "Enter" && confirmar()}
                   placeholder="Ex: João, Família Silva..."
                   maxLength={40}
                   className="pdv__modal-input pdv__mesa-input"
@@ -70,19 +79,19 @@ export default function ModalEscolherMesa({ tela }) {
               </div>
 
               <div className="pdv__mesa-hint">
-                Apelido é opcional. Pressione Enter ou clique em Entrar para continuar.
+                Apelido é opcional. Toque em Entrar na comanda ou aperte Enter para continuar.
               </div>
 
               <div className="pdv__mesa-acoes">
                 <button
-                  onClick={() => { setShowMesa(false); setMesaPendingOrder(null); }}
+                  onClick={cancelar}
                   className="pdv__modal-btn pdv__modal-btn--secundario pdv__mesa-btn-cancelar"
                 >
                   Cancelar
                 </button>
                 <button
-                  onClick={handleConfirmarMesa}
-                  disabled={salvandoMesa || !mesaInput.trim()}
+                  onClick={confirmar}
+                  disabled={salvandoMesa}
                   className={`pdv__modal-btn pdv__modal-btn--primario pdv__mesa-btn-entrar${mesaInput.trim() ? " pdv__mesa-btn-entrar--ativo" : ""}${salvandoMesa ? " pdv__mesa-btn-entrar--salvando" : ""}`}
                 >
                   {salvandoMesa ? "Entrando..." : "Entrar na comanda →"}

@@ -6,7 +6,7 @@ import AvisoFaltaConfigurar from "@/features/configuracoes/desktop/AvisoFaltaCon
 // Cabeçalho da Frente de Caixa: título, saldo do dia, nova comanda, alertas e abas.
 export default function CabecalhoPdv({ tela }) {
   const {
-    mode, selected, cartItems, toast, barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback, setBarcodeFeedback, caixaAberto, setShowNova, setNomeComanda, setConfirmCancelar, setConfirmCancelarMotivo, setShowSaldo, setSaldoSenha, setSaldoSenhaErro, setSaldoAutorizado, setSaldoSenhaVis, setShowCancelarComanda, setCancelarSenha, setCancelarSenhaErro, setCancelarAutorizado, setCancelarMotivo, abrirTransferir, sz, isCel, emPainel, abertas, abrirEditarMesa, abrirClienteComanda, handleBack, handleBarcodeScan,
+    mode, selected, cartItems, toast, barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback, setBarcodeFeedback, caixaAberto, setShowNova, setNomeComanda, setConfirmCancelar, setConfirmCancelarMotivo, setShowSaldo, setSaldoSenha, setSaldoSenhaErro, setSaldoAutorizado, setSaldoSenhaVis, setShowCancelarComanda, setCancelarSenha, setCancelarSenhaErro, setCancelarAutorizado, setCancelarMotivo, abrirTransferir, sz, isCel, emPainel, abertas, abrirEditarMesa, abrirClienteComanda, pedirVoltar, handleBarcodeScan,
   } = tela;
   return (
         // Faixa de topo compacta: header + alerta + abas + busca empilhados
@@ -17,7 +17,7 @@ export default function CabecalhoPdv({ tela }) {
           <div className="pdv__header-esq">
             {mode === "pedido" && (
               <button
-                onClick={handleBack}
+                onClick={pedirVoltar}
                 className="pdv__voltar-btn"
               >
                 <LuArrowLeft size={16} /> Voltar

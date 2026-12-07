@@ -1182,6 +1182,26 @@
   cursor: not-allowed;
   box-shadow: none;
 }
+/* Enquanto grava: ícone girando e uma frase de calma no momento de maior
+   ansiedade da venda. O botão fica desativado, então o fundo é o apagado. */
+.checkout-view__btn-confirmar-processando {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--gm-text);
+}
+
+.checkout-view__girando {
+  animation: checkout-view-girar 0.9s linear infinite;
+}
+
+@keyframes checkout-view-girar { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .checkout-view__girando { animation: none; }
+}
+
 .checkout-view__btn-confirmar--pode {
   background: var(--gm-green);
   cursor: pointer;

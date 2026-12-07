@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LuX, LuUsers, LuRepeat } from "react-icons/lu";
+import { LuX, LuUsers, LuRepeat, LuLoaderCircle } from "react-icons/lu";
 import ClienteFiadoSelector from "../ClienteFiadoSelector";
 // TD015: no split, cada entrada de pagamento é adicionada e removida do meio da
 // lista, e cada uma carrega estado próprio de tela (o método selecionado, o campo de
@@ -289,7 +289,12 @@ export default function PainelPagamento({ tela }) {
           disabled={!podeConfirmar || confirmando}
           className={`checkout-view__btn-confirmar${podeConfirmar ? " checkout-view__btn-confirmar--pode" : ""}`}
         >
-          {confirmando ? "Processando..." : "✓ Confirmar Pagamento"}
+          {confirmando
+            ? <span className="checkout-view__btn-confirmar-processando">
+                <LuLoaderCircle size={20} aria-hidden="true" className="checkout-view__girando" />
+                Registrando o pagamento, não feche a tela
+              </span>
+            : "✓ Confirmar Pagamento"}
         </button>
       </div>
     </div>
