@@ -1683,3 +1683,12 @@
   height: 40px;
   flex-shrink: 0;
 }
+
+/* ── Toque (avaliação de design, passo 4) ─────────────────────────────
+ * Valor de cada parte do pagamento dividido: era um campo de 35px com
+ * dinheiro em 13px. É valor que se digita com o dedo e se confere de longe. */
+.checkout-view__split-input {
+  min-height: var(--tap-min);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+}

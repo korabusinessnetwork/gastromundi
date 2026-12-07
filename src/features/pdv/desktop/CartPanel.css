@@ -982,3 +982,28 @@
 }
 
 .cart-panel__valor-inteiro { white-space: nowrap; }
+
+/* ── Toque (avaliação de design, passo 4) ─────────────────────────────
+ * Observação, tirar observação e mostrar senha eram alvos de 16 a 22px.
+ * O botão de observação ganha o texto "Obs.", porque o title de antes nunca
+ * aparece numa tela de toque. */
+.cart-panel__btn-obs,
+.cart-panel__obs-remover,
+.cart-panel__senha-olho {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  align-items: center;
+  justify-content: center;
+}
+
+.cart-panel__btn-obs {
+  gap: 4px;
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--gm-muted);
+}
+
+.cart-panel__senha-olho {
+  right: 2px;
+}

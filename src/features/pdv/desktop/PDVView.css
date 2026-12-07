@@ -2377,3 +2377,39 @@
     justify-content: flex-start;
   }
 }
+
+/* ── Toque e foco (avaliação de design, passo 4) ──────────────────────
+ * Fica no fim do arquivo de propósito, para valer por cima dos espaçamentos
+ * de `sz` acima. O design system pede `lg` (48px) ou mais no PDV; botão de
+ * ícone sozinho fica no piso de toque, `--tap-min`.
+ */
+.pdv__voltar-btn,
+.pdv__saldo-btn,
+.pdv__nova-comanda-btn,
+.pdv__scanner-btn,
+.pdv__acao-btn,
+.pdv__tab-btn {
+  min-height: 48px;
+}
+
+.pdv__busca-limpar,
+.pdv__cancelar-olho-btn,
+.pdv__modal-icone-btn {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  justify-content: center;
+  align-items: center;
+}
+
+/* Contorno de foco em tudo que se toca ou digita no PDV, inclusive nas
+ * janelas que abrem por cima (portais no body). Vários campos zeram o
+ * `outline` para desenhar a própria borda; este contorno só aparece na
+ * navegação por teclado e usa a cor do estabelecimento. */
+:is(.pdv__raiz, .checkout-view, .cart-panel, .pdv__nova-overlay, .pdv__confirm-overlay,
+    .pdv__transfer-overlay, .pdv__mesa-overlay, .pdv__cancelar-overlay, .pdv__saldo-overlay,
+    .cart-panel__overlay, .checkout-view__overlay, .cliente-comanda__overlay,
+    .modal-cpf-nota__overlay, .seletor-escolhas__overlay)
+  :is(button, input, textarea, select, a, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--gm-accent);
+  outline-offset: 2px;
+}

@@ -182,8 +182,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                         </div>
                         {onRemoveAcumulado && !cancelado && (
                           <button
+                            type="button"
                             onClick={() => abrirExcluir("lancado", idx, item)}
-                            title="Cancelar item"
+                            aria-label={`Cancelar ${item.name}`}
                             className="cart-panel__btn-remover"
                           >
                             <LuTrash2 size={15} />
@@ -221,11 +222,12 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                       {item.name}
                     </div>
                     <button
+                      type="button"
                       onClick={() => addObsDraft(i)}
-                      title="Adicionar observação"
+                      aria-label={`Adicionar observação em ${item.name}`}
                       className={`cart-panel__btn-obs${hasObs ? " cart-panel__btn-obs--ativo" : ""}`}
                     >
-                      <LuFileText size={16} />
+                      <LuFileText size={16} aria-hidden="true" /> Obs.
                     </button>
                   </div>
                   <div className="cart-panel__qty-controles">
@@ -235,8 +237,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                     </span>
                     <QtyBtn onClick={() => onChangeQty(i, item.qty + 1)} label="+" />
                     <button
+                      type="button"
                       onClick={() => abrirExcluir("carrinho", i, item)}
-                      title="Remover item"
+                      aria-label={`Tirar ${item.name}`}
                       className="cart-panel__btn-remover"
                     >
                       <LuTrash2 size={15} />
@@ -266,7 +269,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                     <span className="cart-panel__obs-chip-texto">
                       {obs}
                     </span>
-                    <button onClick={() => removeObs(i, j)} className="cart-panel__obs-remover">
+                    <button type="button" onClick={() => removeObs(i, j)} aria-label={`Tirar observação ${obs}`} className="cart-panel__obs-remover">
                       <LuX size={12} />
                     </button>
                   </div>
@@ -450,7 +453,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                     className={`cart-panel__senha-input${itemSenhaOk ? " cart-panel__senha-input--ok" : ""}`}
                     aria-invalid={!!itemSenhaErro}
                   />
-                  <button onClick={() => setItemSenhaVis(v => !v)} className="cart-panel__senha-olho">
+                  <button type="button" onClick={() => setItemSenhaVis(v => !v)} aria-label={itemSenhaVis ? "Esconder senha" : "Mostrar senha"} className="cart-panel__senha-olho">
                     {itemSenhaVis ? <LuEyeOff size={16} /> : <LuEye size={16} />}
                   </button>
                 </div>
@@ -535,7 +538,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
 function QtyBtn({ onClick, label }) {
   return (
     <button
+      type="button"
       onClick={onClick}
+      aria-label={label === "−" ? "Diminuir quantidade" : "Aumentar quantidade"}
       className="cart-panel__qty-btn"
     >
       {label === "−" ? <LuMinus size={15} /> : <LuPlus size={15} />}

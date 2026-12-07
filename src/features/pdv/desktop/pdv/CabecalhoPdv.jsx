@@ -58,8 +58,8 @@ export default function CabecalhoPdv({ tela }) {
           <div className="pdv__header-acoes">
           {/* Toast inline — visível no mapa/lista após lançar */}
           {emPainel && (
-            <div className={`pdv__toast${toast ? " pdv__toast--visivel" : ""}`}>
-              ✓ Pedido lançado!
+            <div role="status" aria-live="polite" className={`pdv__toast${toast ? " pdv__toast--visivel" : ""}`}>
+              {toast && "✓ Pedido lançado!"}
             </div>
           )}
           {emPainel && (

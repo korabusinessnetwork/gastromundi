@@ -171,8 +171,8 @@ export default function PDVView({ notify }) {
              O toast normal mora no cabeçalho, que some no celular. Sem esta
              versão flutuante, lançar pedido no celular não daria retorno. */}
       {painelEnxuto && (
-        <div className={`pdv__toast pdv__toast--flutuante${toast ? " pdv__toast--visivel" : ""}`}>
-          ✓ Pedido lançado!
+        <div role="status" aria-live="polite" className={`pdv__toast pdv__toast--flutuante${toast ? " pdv__toast--visivel" : ""}`}>
+          {toast && "✓ Pedido lançado!"}
         </div>
       )}
 
@@ -188,12 +188,15 @@ export default function PDVView({ notify }) {
               value={buscaComanda}
               onChange={e => { if (e.target.value === "" || /^\d+$/.test(e.target.value)) setBuscaComanda(e.target.value); }}
               placeholder="Buscar comanda..."
+              aria-label="Buscar comanda pelo número"
               inputMode="numeric"
               className={`pdv__busca-input${buscaComanda ? " pdv__busca-input--preenchido" : ""}`}
             />
             {buscaComanda && (
               <button
+                type="button"
                 onClick={() => setBuscaComanda("")}
+                aria-label="Limpar busca"
                 className="pdv__busca-limpar"
               >
                 <LuX size={16} />

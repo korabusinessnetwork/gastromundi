@@ -180,22 +180,26 @@ function CardMesa({ mesa, abertas, onClick }) {
   const total  = totalItensAtivos(pedido?.items);
 
   return (
-    <div
+    // Botão de verdade: chega pelo teclado e pelo leitor de tela. Mesa em
+    // manutenção sem conta aberta fica desligada, em vez de não fazer nada.
+    <button
+      type="button"
       className={`card-mesa mesa-tom--${st}`}
       onClick={() => onClick(mesa)}
-      title={`Mesa ${mesa.numero}, ${s.label}${pedido?.garcom ? ` · ${pedido.garcom}` : ""}`}
+      disabled={st === "manutencao" && !pedido}
+      aria-label={`Mesa ${mesa.numero}, ${s.label}${total > 0 ? `, ${formatarReais(total)}` : ""}${pedido?.garcom ? `, ${pedido.garcom}` : ""}`}
     >
-      <div className="card-mesa__numero">{mesa.numero}</div>
-      <div className="card-mesa__status">{s.label}</div>
+      <span className="card-mesa__numero">{mesa.numero}</span>
+      <span className="card-mesa__status">{s.label}</span>
       {total > 0 && (
-        <div className="card-mesa__valor">{formatarReais(total)}</div>
+        <span className="card-mesa__valor">{formatarReais(total)}</span>
       )}
       {pedido?.garcom && (
-        <div className="card-mesa__garcom">{pedido.garcom}</div>
+        <span className="card-mesa__garcom">{pedido.garcom}</span>
       )}
       {st === "livre" && mesa.capacidade != null && (
-        <div className="card-mesa__capacidade">{mesa.capacidade}p</div>
+        <span className="card-mesa__capacidade">{mesa.capacidade} {Number(mesa.capacidade) === 1 ? "lugar" : "lugares"}</span>
       )}
-    </div>
+    </button>
   );
 }

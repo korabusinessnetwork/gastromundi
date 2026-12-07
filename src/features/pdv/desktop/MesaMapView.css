@@ -156,7 +156,16 @@
   padding: 6px 4px;
   user-select: none;
   cursor: pointer;
+  font: inherit;
+  text-align: center;
   transition: transform 0.1s, box-shadow 0.1s;
+}
+.card-mesa:disabled {
+  cursor: not-allowed;
+}
+.card-mesa:focus-visible {
+  outline: 2px solid var(--gm-accent);
+  outline-offset: 3px;
 }
 .card-mesa:hover:not(.mesa-tom--manutencao) {
   transform: translateY(-2px);

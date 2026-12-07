@@ -160,8 +160,8 @@ describe("PDVView, total gravado em cada caminho", () => {
     montar([comanda("ORDEM7", "7", [CERVEJA_3, BATATA], 68.3)]);
 
     entrarNaComandaSete();
-    // O segundo botão de lixeira é o da Batata (a lista não é reindexada).
-    fireEvent.click(screen.getAllByRole("button", { name: "Cancelar item" })[1]);
+    // Cada lixeira diz o nome do item que cancela.
+    fireEvent.click(screen.getByRole("button", { name: `Cancelar ${BATATA.name}` }));
     fireEvent.change(screen.getByPlaceholderText("Ex: cliente desistiu, pedido errado..."), {
       target: { value: "cliente desistiu" },
     });
