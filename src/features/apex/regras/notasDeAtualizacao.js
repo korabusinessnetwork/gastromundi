@@ -25,7 +25,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "melhoria", texto: "Funcionário desativado perde o acesso ao sistema na próxima renovação da sessão, mesmo com o aparelho já aberto." },
       { tipo: "melhoria", texto: "A senha de gerente e o login voltam a travar depois de várias tentativas erradas, também no servidor." },
-      { tipo: "interno", texto: "Isolamento entre estabelecimentos reforçado no histórico de comandas e nas notas fiscais, e a mesma venda não ganha mais duas notas." },
+      { tipo: "interno", texto: "Isolamento entre estabelecimentos reforçado no histórico de comandas e nas notas fiscais, e a mesma venda não ganha mais duas notas válidas." },
       { tipo: "interno", texto: "Plano de revisão do sistema inteiro, camada por camada, para montar o próximo plano de trabalho." },
       { tipo: "interno", texto: "Revisão do sistema inteiro concluída, com o relatório e o plano de correção em ondas. Nada muda no uso ainda." },
       { tipo: "interno", texto: "Método novo de revisão de segurança, usado a partir de agora em toda revisão." },
