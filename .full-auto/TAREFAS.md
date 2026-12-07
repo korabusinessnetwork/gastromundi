@@ -1,10 +1,7 @@
-# Tarefas, alertas do Dependabot (2026-12-07)
+# Onda 0 da revisão (2026-12-07)
 
-Critério comum: `npm audit` sem alerta na pasta, e a verificação da pasta verde.
-
-- [x] T1 tools/ciclo-lab/seed: vitest, @vitest/ui, vite e react-router-dom sem alerta; molde com build e testes verdes numa cópia de rascunho. trilha: seed
-- [x] T2 raiz: cadeia vite-plugin-pwa, workbox-build, glob e minimatch sem alerta; suíte, lint e build verdes, sw.js gerado. trilha: raiz
-- [x] T3 ponte: tar corrigido; testes da ponte verdes. trilha: ponte
-- [x] T4 printer: tar, rimraf, temp, electron-winstaller e cadeia do electron-builder sem alerta; testes do printer verdes; instalador compilado no CI. trilha: printer
-- [x] T5 bot/importador-cardapio: tar corrigido, xlsx sem alerta, lockfile versionado, testes do bot verdes. trilha: bot
-- [x] T6 nota de atualização, PR, CI verde e merge na main. depende: T1..T5
+- [~] 0.1 Trancar o banco: B-01, B-02, B-03, B-05, B-06, B-07, X-04, B-13, B-09. Pronto: guarda de SQL, migration aplicada e conferida em produção, simulação de outro estabelecimento.
+- [ ] 0.2 Funções de servidor em dia: publicar manage-user, provisionar-estabelecimento, importar-dados e ler-cardapio-ia; criar ORIGENS_PERMITIDAS. Pronto: data de publicação de hoje e CORS recusando origem de fora.
+- [ ] 0.3 Venda inteira ou nada: D-01, D-02, B-10, D-10. Pronto: RPC única com teste, tempo real em vendas, fechamento relendo do banco.
+- [ ] 0.4 Fila sem internet segura: D-05, D-04, D-06, D-07. Pronto: testes de cada caso.
+- [ ] 0.5 Kora Printer e Garçom na rede: P-01, P-02, P-04, P-03. Pronto: anúncio falso recusado em teste, Kora Printer e APK compilados no CI.

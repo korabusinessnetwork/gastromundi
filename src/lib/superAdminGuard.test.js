@@ -67,6 +67,21 @@ describe("Segurança, guarda de super-admin (is_super_admin NULL bypass)", () =>
     expect(infratores).toEqual([]);
   });
 
+  // Forma composta: `IF NOT (p_tenant_id = tenant_atual_id() OR is_super_admin())`.
+  // Para conta sem estabelecimento, a comparação dá NULL e o OR com false dá
+  // NULL de novo, então o IF não dispara (B-07 da revisão de 2026-12). A
+  // 20260732 já foi aplicada e foi corrigida pela 20270105.
+  it("nenhuma migration usa `IF NOT (... OR is_super_admin())` em SQL ativo", () => {
+    const composta = /IF\s+NOT\s*\([^;]*\bOR\b[^;]*is_super_admin\(\)/i;
+    const historicos = [...HISTORICOS_SUPERSEDED, "20260732_proximo_numero_nfce.sql"];
+    const infratores = [];
+    for (const n of arquivos) {
+      if (historicos.includes(n)) continue;
+      if (linhasAtivas(todo[n]).some((l) => composta.test(l))) infratores.push(n);
+    }
+    expect(infratores).toEqual([]);
+  });
+
   it("toda RPC de escrita guardada por super-admin tem REVOKE ... FROM PUBLIC", () => {
     for (const rpc of RPCS_ESCRITA) {
       // Encontra o(s) arquivo(s) que criam a RPC e checa que EXISTE um
