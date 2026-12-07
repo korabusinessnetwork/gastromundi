@@ -9,17 +9,31 @@ describe("prova do desafio", () => {
   const TOKEN = "a".repeat(32);
   const DESAFIO = "0123456789abcdef0123456789abcdef";
 
-  it("é o HMAC-SHA256 da chave sobre o desafio, em hexadecimal", () => {
-    const esperado = createHmac("sha256", TOKEN).update(`kora-prova:${DESAFIO}`).digest("hex");
-    expect(provaDoDesafio(TOKEN, DESAFIO)).toBe(esperado);
+  const ENDERECO = "192.168.0.10:8123";
+
+  it("é o HMAC-SHA256 da chave sobre o desafio e o endereço que respondeu", () => {
+    const esperado = createHmac("sha256", TOKEN).update(`kora-prova:${DESAFIO}:${ENDERECO}`).digest("hex");
+    expect(provaDoDesafio(TOKEN, DESAFIO, ENDERECO)).toBe(esperado);
+  });
+
+  it("a prova pedida em outro endereço não serve: repassar o desafio não engana o celular", () => {
+    // Aparelho intruso em .66 repassa o desafio ao Kora Printer de verdade em
+    // .10 e devolve a resposta. O celular espera a prova com o endereço .66.
+    expect(provaDoDesafio(TOKEN, DESAFIO, "192.168.0.10:8123")).not.toBe(provaDoDesafio(TOKEN, DESAFIO, "192.168.0.66:8123"));
   });
 
   it("chave diferente dá prova diferente", () => {
-    expect(provaDoDesafio("b".repeat(32), DESAFIO)).not.toBe(provaDoDesafio(TOKEN, DESAFIO));
+    expect(provaDoDesafio("b".repeat(32), DESAFIO, ENDERECO)).not.toBe(provaDoDesafio(TOKEN, DESAFIO, ENDERECO));
   });
 
   it("não devolve a chave nem pedaço dela", () => {
-    expect(provaDoDesafio(TOKEN, DESAFIO)).not.toContain(TOKEN.slice(0, 8));
+    expect(provaDoDesafio(TOKEN, DESAFIO, ENDERECO)).not.toContain(TOKEN.slice(0, 8));
+  });
+
+  it("endereço IPv4 que o Node entrega no formato IPv6 vira o IPv4 de sempre", async () => {
+    const { enderecoQueRespondeu } = await import("./prova.js");
+    expect(enderecoQueRespondeu("::ffff:192.168.0.10", 8123)).toBe("192.168.0.10:8123");
+    expect(enderecoQueRespondeu("192.168.0.10", 8123)).toBe("192.168.0.10:8123");
   });
 
   it("só aceita desafio hexadecimal de 32 a 128 caracteres", () => {

@@ -15,12 +15,29 @@ export function desafioValido(desafio) {
 }
 
 /**
+ * A prova leva o endereço por onde o pedido chegou. Sem isso, um aparelho
+ * intruso repassava o desafio ao Kora Printer de verdade e devolvia a
+ * resposta. Com o endereço junto, a prova repassada fala do endereço do
+ * Kora Printer de verdade, e o celular, que chamou o intruso, recusa.
+ *
  * @param {string} token chave da casa
  * @param {string} desafio já validado por desafioValido
+ * @param {string} endereco "ip:porta" por onde o pedido chegou
  * @returns {string} HMAC-SHA256 em hexadecimal
  */
-export function provaDoDesafio(token, desafio) {
-  return createHmac("sha256", token).update(`kora-prova:${desafio}`).digest("hex");
+export function provaDoDesafio(token, desafio, endereco) {
+  return createHmac("sha256", token).update(`kora-prova:${desafio}:${endereco}`).digest("hex");
+}
+
+/**
+ * "ip:porta" do lado do Kora Printer na conexão. O Node entrega IPv4 no
+ * formato IPv6 ("::ffff:192.168.0.10"); o celular conhece o IPv4.
+ * @param {string|undefined} localAddress
+ * @param {number} porta
+ */
+export function enderecoQueRespondeu(localAddress, porta) {
+  const ip = String(localAddress ?? "").replace(/^::ffff:/i, "");
+  return `${ip}:${porta}`;
 }
 
 /**

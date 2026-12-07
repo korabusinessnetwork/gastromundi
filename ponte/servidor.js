@@ -47,7 +47,7 @@ import dgram from "node:dgram";
 import { garantirIdPublico, montarAnuncio, enderecosDeBroadcast, PORTA_ANUNCIO, INTERVALO_ANUNCIO_MS } from "./lib/anuncio.js";
 import { gerarCodigo, conferirCodigo, nomeDoAparelho } from "./lib/pareamento.js";
 import { catalogoParaEditor, blocosParaEditor } from "./lib/catalogoImpressao.js";
-import { provaDoDesafio, desafioValido, configComChaveNova } from "./lib/prova.js";
+import { provaDoDesafio, desafioValido, configComChaveNova, enderecoQueRespondeu } from "./lib/prova.js";
 import { validarConfigImpressao, registroDeConfig, estaConfigurado } from "./lib/configImpressao.js";
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
@@ -534,7 +534,9 @@ async function tratarRequisicao(req, res) {
     // P-01: o celular confere, antes de trocar de endereço, que este Kora
     // Printer conhece a chave. Só a assinatura do desafio sai daqui.
     const desafio = url.searchParams.get("desafio");
-    if (desafioValido(desafio)) saude.prova = provaDoDesafio(config.token, desafio);
+    if (desafioValido(desafio)) {
+      saude.prova = provaDoDesafio(config.token, desafio, enderecoQueRespondeu(req.socket.localAddress, req.socket.localPort));
+    }
     if (origemConhecida && (local || comToken)) {
       saude.pendentes = pedidosPendentes(filaPedidos).length;
       saude.impressoesPendentes = contarPendentes(filaImpressao);

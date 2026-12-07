@@ -94,9 +94,13 @@ final class Rede {
      * Rodada 0.5 da revisão (P-01): antes de trocar o endereço do Kora Printer
      * por causa de um anúncio na rede, confere que quem está lá conhece a
      * chave. Manda um desafio aleatório e compara a assinatura que volta
-     * (HMAC-SHA256 da chave sobre "kora-prova:" + desafio). A chave não viaja.
+     * (HMAC-SHA256 da chave sobre "kora-prova:" + desafio + ":" + ip:porta). A
+     * chave não viaja. O ip:porta é o que este celular chamou: um intruso que
+     * repassa o desafio ao Kora Printer de verdade recebe uma prova com o
+     * endereço de lá, e ela não confere.
      */
-    static boolean provaDaPonte(String base, String token, Network rede, int tempoMs) {
+    static boolean provaDaPonte(String ip, int porta, String token, Network rede, int tempoMs) {
+        String base = "http://" + ip + ":" + porta;
         HttpURLConnection c = null;
         try {
             byte[] aleatorio = new byte[16];
@@ -108,7 +112,7 @@ final class Rede {
             String prova = new JSONObject(ler(c.getInputStream())).optString("prova", "");
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(token.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            String esperada = hex(mac.doFinal(("kora-prova:" + desafio).getBytes(StandardCharsets.UTF_8)));
+            String esperada = hex(mac.doFinal(("kora-prova:" + desafio + ":" + ip + ":" + porta).getBytes(StandardCharsets.UTF_8)));
             return MessageDigest.isEqual(esperada.getBytes(StandardCharsets.UTF_8), prova.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | JSONException | GeneralSecurityException e) {
             return false;

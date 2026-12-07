@@ -270,9 +270,8 @@ public class MainActivity extends Activity implements Descoberta.Ouvinte {
         // o mesmo id. O endereço novo só vale depois de provar que conhece a
         // chave da casa; sem isso, o anúncio é ignorado e nada sai do celular.
         if (!conferindoEndereco.compareAndSet(false, true)) return;
-        final String base = "http://" + printer.ip + ":" + printer.porta;
         fundo.execute(() -> {
-            boolean legitimo = Rede.provaDaPonte(base, p.token, redeWifi(), 3000);
+            boolean legitimo = Rede.provaDaPonte(printer.ip, printer.porta, p.token, redeWifi(), 3000);
             principal.post(() -> {
                 conferindoEndereco.set(false);
                 if (!legitimo || pareamento != p) return;

@@ -25,7 +25,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "novo", texto: "Kora Printer 1.3.0: botão para desligar todos os celulares dos garçons de uma vez, para celular perdido ou garçom que saiu." },
       { tipo: "corrigido", texto: "O preço do pedido feito no celular do garçom agora sai sempre do cardápio, e item que não está no cardápio é recusado." },
-      { tipo: "melhoria", texto: "O app do garçom só se conecta a um Kora Printer que prova ser o da casa, e só abre páginas do próprio sistema." },
+      { tipo: "melhoria", texto: "O app do garçom só se conecta a um Kora Printer que prova ser o da casa, no endereço certo, e só abre páginas do próprio sistema." },
       { tipo: "corrigido", texto: "Item lançado sem internet não apaga mais o que outro aparelho lançou na mesma comanda enquanto isso." },
       { tipo: "corrigido", texto: "O que ficou guardado sem internet sobe sozinho quando a conexão volta, mesmo sem recarregar a página, e duas abas abertas não duplicam nem perdem nada." },
       { tipo: "corrigido", texto: "A receita da venda e o fiado não entram mais em dobro no Financeiro quando a internet oscila." },
