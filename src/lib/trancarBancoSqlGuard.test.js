@@ -76,8 +76,12 @@ describe("Trancar o banco (rodada 0.1)", () => {
     expect(MIG).toMatch(/nfce_emitidas_tenant_isolation[\s\S]{0,120}AS RESTRICTIVE FOR ALL/);
   });
 
-  it("uma nota viva por venda e um número por série", () => {
-    expect(MIG).toMatch(/UNIQUE INDEX IF NOT EXISTS nfce_emitidas_venda_unica[\s\S]{0,120}WHERE status IN \('pendente', 'autorizada'\)/);
+  it("uma nota autorizada por venda e um número por série", () => {
+    // A 20270106 trocou o índice da 20270105: a reserva com falha grava uma
+    // linha pendente, e a nova tentativa da mesma venda precisa gravar a sua.
+    const ajuste = semComentario(conteudo["20270106_nota_unica_autorizada.sql"] ?? "");
+    expect(ajuste).toMatch(/DROP INDEX IF EXISTS public\.nfce_emitidas_venda_unica/);
+    expect(ajuste).toMatch(/UNIQUE INDEX IF NOT EXISTS nfce_emitidas_venda_autorizada_unica[\s\S]{0,120}WHERE status = 'autorizada'/);
     expect(MIG).toMatch(/UNIQUE INDEX IF NOT EXISTS nfce_emitidas_numero_unico[\s\S]{0,80}\(tenant_id, tp_amb, serie, numero\)/);
   });
 });
