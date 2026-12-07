@@ -33,6 +33,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-06",
     titulo: "Kora Printer que se atualiza sozinho",
     itens: [
+      { tipo: "corrigido", texto: "Comanda nova volta a aparecer na hora nos outros aparelhos do estabelecimento, como caixa, cozinha e delivery. Uma tela aberta em outro lugar, como uma página sem login ou com a sessão vencida, podia travar a atualização ao vivo de todos. Agora o que está aberto fora do seu estabelecimento não interfere nele. Vale assim que o servidor for atualizado." },
       { tipo: "novo", texto: "Minha assinatura: o dono pode cancelar a assinatura ali mesmo. Até 7 dias úteis depois do pagamento, o dinheiro é devolvido. Depois disso, cancelar só para as próximas cobranças, e o sistema funciona até o fim do período já pago. A tela diz qual dos dois vale antes do clique." },
       { tipo: "melhoria", texto: "Assinatura: se um pagamento for estornado ou contestado no cartão, os dias que ele deu saem do vencimento e o pagamento aparece como estornado no histórico. Se a contestação for resolvida a favor, os dias voltam sozinhos." },
       { tipo: "interno", texto: "Atualizadas seis peças internas do sistema e do Kora Printer, o que fechou três alertas de segurança de ferramentas de terceiros. Nada muda no uso." },

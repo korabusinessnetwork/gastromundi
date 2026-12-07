@@ -81,6 +81,16 @@ revisão item a item com o dono antes de merge.
   o SELECT de conferência no fim do arquivo diz se o `anon` ficou de fora da tabela.
   **RLS**: a migration já habilita e cria a policy de leitura do super-admin —
   nada a configurar no painel além de rodar o arquivo.
+- ✅ Migration **20270104** (`tempo_real_regra_nao_quebra`), **aplicada em produção pelo
+  dono em 2026-12-06**, junto com a `mesas` ligada na publicação. Teste de carga depois: 40 de 40
+  entregas, mediana 237 ms, 95% em 736 ms. Achado de 2026-12-06 pelo teste de carga e pelos logs do Realtime: uma aba do
+  Console (estabelecimento chega como o texto "null") ou uma aba sem login fazia a regra de
+  leitura dar ERRO dentro do tempo real, e aí a comanda nova não chegava a nenhum aparelho de
+  nenhum estabelecimento (a exclusão chegava). A migration só torna `tenant_atual_id()` tolerante
+  a texto inválido e deixa `anon` executar `assinatura_atual_ativa()`; nenhuma policy muda.
+  Cenários: `scripts/cenarios-banco/50-tempo-real-isolado.sql`. Para medir de novo, rodar
+  o teste de carga (`scripts/teste-de-carga/`) para medir o tempo de entrega. Na mesma data a
+  tabela `mesas` estava fora da publicação `supabase_realtime`; o dono ligou no painel.
 
 ## Leva 15 — pedidos do dono (2026-07-18)
 

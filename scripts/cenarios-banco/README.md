@@ -25,7 +25,10 @@ banco sobe com o usuário `postgres` numa pasta dele (`/var/lib/postgresql/gm-ce
 5. `10-` a `40-`: os cenários de cada função. Cada um troca para o papel `authenticated` com o JWT
    de quem age, então a RLS vale como em produção. Os números seguem a tabela de critérios da spec
    da rodada (1.1, 1.2, 1.3 e 1.6).
-6. No fim, as quatro migrations são aplicadas de novo, para provar que aplicam duas vezes.
+   `50-tempo-real-isolado.sql` lê as seis tabelas ao vivo como o tempo real faria, com
+   visitantes de fora (sem login, Console da plataforma, token com lixo): a regra pode negar,
+   nunca dar erro, porque um erro derruba a entrega para todos os estabelecimentos.
+6. No fim, as migrations das funções e a do tempo real são aplicadas de novo, para provar que aplicam duas vezes.
 
 ## Aviso conhecido da montagem
 

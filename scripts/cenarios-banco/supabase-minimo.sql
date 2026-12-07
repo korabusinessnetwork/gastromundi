@@ -51,6 +51,24 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- Esqueleto do Realtime: só o que a migration do Broadcast referencia
+-- (20261231_tempo_real_broadcast.sql). Aqui o envio não faz nada; os cenários
+-- conferem regras de leitura, não a entrega.
+CREATE SCHEMA IF NOT EXISTS realtime;
+GRANT USAGE ON SCHEMA realtime TO anon, authenticated, service_role;
+CREATE TABLE IF NOT EXISTS realtime.messages (
+  id bigserial PRIMARY KEY, topic text, extension text, payload jsonb, event text,
+  private boolean DEFAULT false, inserted_at timestamptz DEFAULT now()
+);
+ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+CREATE OR REPLACE FUNCTION realtime.topic() RETURNS text LANGUAGE sql STABLE AS $$
+  SELECT nullif(current_setting('realtime.topic', true), '');
+$$;
+CREATE OR REPLACE FUNCTION realtime.broadcast_changes(
+  topic_name text, event_name text, operation text, table_name text, table_schema text,
+  new record, old record, level text DEFAULT 'ROW'
+) RETURNS void LANGUAGE plpgsql AS $$ BEGIN END $$;
+
 -- Esqueleto do Storage: só o que as migrations de bucket referenciam.
 CREATE SCHEMA IF NOT EXISTS storage;
 CREATE TABLE IF NOT EXISTS storage.buckets (
