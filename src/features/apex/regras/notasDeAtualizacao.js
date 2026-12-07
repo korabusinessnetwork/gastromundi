@@ -23,6 +23,9 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-07",
     titulo: "Revisão da cobrança",
     itens: [
+      { tipo: "corrigido", texto: "Item lançado sem internet não apaga mais o que outro aparelho lançou na mesma comanda enquanto isso." },
+      { tipo: "corrigido", texto: "O que ficou guardado sem internet sobe sozinho quando a conexão volta, mesmo sem recarregar a página, e duas abas abertas não duplicam nem perdem nada." },
+      { tipo: "corrigido", texto: "A receita da venda e o fiado não entram mais em dobro no Financeiro quando a internet oscila." },
       { tipo: "corrigido", texto: "A venda nunca mais fica pela metade: se a internet cai no meio, ou entra a venda inteira, com itens e pagamento, ou ela vai para a fila e sobe depois." },
       { tipo: "corrigido", texto: "A venda feita num aparelho aparece na hora no caixa do outro, e o fechamento passa a contar as vendas de todos os aparelhos." },
       { tipo: "interno", texto: "As funções do servidor só respondem para as páginas do próprio sistema, e quatro delas foram atualizadas." },

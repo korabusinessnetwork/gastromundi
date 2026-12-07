@@ -8,3 +8,5 @@
 - **0.2, prévias da Vercel:** ficam fora de ORIGENS_PERMITIDAS. Liberar *.vercel.app abriria para qualquer site hospedado na Vercel, o que anula a proteção. Quem testa prévia usa o sistema publicado ou o localhost.
 - **0.3, fechamento relendo do banco:** com o tempo real na tabela certa e a carga paginada, o fechamento já vê as vendas dos outros aparelhos. Reler a sessão do banco ao abrir o fechamento ficou para a rodada de caixa da Onda 1 (junto com R-05 e R-14), para não mexer no fechamento duas vezes.
 - **0.3, vendas antigas incompletas:** as 9 vendas de 2026-06-26 sem itens e com total 0 continuam como estão; a função nova impede que surjam outras.
+- **0.4, duas abas:** em vez de mudar a fila para um registro por operação no IndexedDB (troca grande no formato guardado), as abas passam a avisar umas às outras a cada gravação, e só uma drena por vez. Resolve o caso real (venda de uma aba sumir pela gravação da outra) sem migrar a fila de quem já usa.
+- **0.4, D-03 (nota fiscal travando a fila):** fica na rodada de "antes de ligar a NFC-e", junto com o resto do fiscal; hoje a emissão está desligada e a nota não entra na fila.

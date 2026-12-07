@@ -3,7 +3,7 @@ import { baixarEstoqueNoBanco, baixarEstoqueSubprodutoNoBanco } from "@/features
 import {
   gravarVendaNormalizada
 } from "@/features/caixa/dados/vendas";
-import { regravarComanda, atualizarComanda, excluirComanda } from "@/features/comandas/dados/comandas";
+import { regravarComanda, atualizarComanda, excluirComanda, gravarItensComanda } from "@/features/comandas/dados/comandas";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { criarLancamento } from "@/features/financeiro/dados/financeiro";
 import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
@@ -13,6 +13,12 @@ import { reportarFalha } from "@/lib/observabilidade";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { drenarFila } from "@/lib/offline/fila";
 import { filaOffline } from "@/lib/offline/filaApp";
+import { comTravaEntreAbas } from "@/lib/offline/travaEntreAbas";
+
+// Rodada 0.4 da revisão (D-07): com o link do provedor caído e o roteador
+// ligado, o navegador segue "online" e o reenvio não tinha gatilho para
+// recomeçar. Enquanto houver pendência, tenta de novo a cada minuto.
+const REENVIO_PERIODICO_MS = 60_000;
 
 // Reenvio da fila offline: quando a rede volta (e a carga terminou), reenvia
 // cada operação guardada exatamente uma vez. Saiu da coordenação da carga na
@@ -33,6 +39,7 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
       const { campos } = separarCampos(op.changes, COLUNAS_REPLAY_PENDING);
       return atualizarComanda(op.id, campos);
     }
+    if (op.tipo === "update_itens") return reenviarItensComanda(op);
     if (op.tipo === "delete") return excluirComanda(op.id);
     // Cobrança offline (não-TEF): venda fechada sem internet. Upsert por id
     // — se a primeira tentativa gravou mas a resposta se perdeu, reenviar
@@ -60,6 +67,22 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   // servidor. Seguro repetir: a emissão é IDEMPOTENTE por vendaId no servidor
   // (ver nfceIdempotencia) — venda com nota já autorizada recebe a mesma nota
   // de volta, nunca sai uma segunda.
+  // Rodada 0.4 da revisão (D-05): itens lançados sem internet sobem pela
+  // mesma função que mescla no banco, com os itens que a tela conhecia como
+  // base. Assim o que outro aparelho lançou nesse meio tempo fica na conta.
+  const reenviarItensComanda = async (op) => {
+    const res = await gravarItensComanda({ id: op.id, items: op.items, baseUids: op.baseUids ?? [], total: op.total ?? null });
+    let error = res?.error ?? null;
+    // Banco sem a função (migration 20261202 não aplicada): grava como antes.
+    if (error?.code === "PGRST202" || error?.code === "42883") {
+      ({ error } = await atualizarComanda(op.id, { items: op.items, ...(op.total == null ? {} : { total: op.total }) }));
+    }
+    if (error) return { error };
+    const { campos } = separarCampos(op.resto ?? {}, COLUNAS_REPLAY_PENDING);
+    if (Object.keys(campos).length === 0) return { error: null };
+    return atualizarComanda(op.id, { ...campos, updated_at: new Date().toISOString() });
+  };
+
   const reemitirNfceOffline = async (op) => {
     const resultado = await emitirDocumentoFiscal(op.venda, { usuario: op.usuario });
     // Desfecho conclusivo (autorizada, rejeitada, ou pendente em contingência):
@@ -127,6 +150,17 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     if (drenandoRef.current || filaOffline.tamanho() === 0) return;
     drenandoRef.current = true;
     try {
+      // D-04: uma aba por vez. Se outra aba do sistema já está drenando, esta
+      // pula a vez e tenta na próxima rodada.
+      await comTravaEntreAbas("dreno-fila", drenarUmaVez);
+    } finally {
+      drenandoRef.current = false;
+      cargaOffline.definirPendencias(filaOffline.tamanho());
+    }
+  };
+
+  const drenarUmaVez = async () => {
+    {
       const { falhas } = await drenarFila({ fila: filaOffline, executar: executarOpOffline, isErroDeRede, tenantAtual: tenantIdRef.current });
       // Um drain que descarta várias baixas de uma vez é a cara da falha
       // sistêmica: o lote junta tudo num alerta só em vez de encher o painel
@@ -159,9 +193,6 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
       } finally {
         void fecharLoteDeBaixas(currentUser?.username);
       }
-    } finally {
-      drenandoRef.current = false;
-      cargaOffline.definirPendencias(filaOffline.tamanho());
     }
   };
 
@@ -169,4 +200,13 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     if (redeOnline && !loading) drenarPendenciasOffline();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [redeOnline, loading, pendenciasOffline]);
+
+  useEffect(() => {
+    if (!redeOnline || loading) return undefined;
+    const id = setInterval(() => {
+      if (filaOffline.tamanho() > 0) drenarPendenciasOffline();
+    }, REENVIO_PERIODICO_MS);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [redeOnline, loading]);
 }

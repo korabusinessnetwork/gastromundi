@@ -116,8 +116,12 @@ export function useFinalizarPagamento() {
           const valorPagamento = Number(p?.valor) || 0;
           if (!p?.metodo || valorPagamento <= 0) continue;
 
+          // D-06: id gerado aqui, para o reenvio pela fila não criar uma
+          // segunda receita quando a primeira gravou e a resposta se perdeu.
+          const id = crypto.randomUUID();
           const dados = isFiado(p.metodo)
             ? {
+                id,
                 tipo: "receita", categoria: "vendas",
                 descricao: `Fiado, comanda ${selected.comanda}`,
                 valor: valorPagamento, competencia: hoje,
@@ -126,6 +130,7 @@ export function useFinalizarPagamento() {
                 origem: "venda", venda_id: sale.id, cliente_id: clienteId ?? null,
               }
             : {
+                id,
                 tipo: "receita", categoria: "vendas",
                 descricao: `Venda, comanda ${selected.comanda}`,
                 valor: valorPagamento, competencia: hoje, status: "recebido",

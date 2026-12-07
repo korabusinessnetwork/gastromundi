@@ -187,6 +187,22 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
     if (error) {
       if (isErroDeRede(error)) {
+        // Rodada 0.4 da revisão (D-05): mudança de itens vai para a fila com
+        // os itens que a tela conhecia. No reenvio, o banco mescla com o que
+        // outro aparelho lançou nesse meio tempo, em vez de a lista antiga
+        // apagar o que foi lançado lá.
+        if (podeMesclar) {
+          const { items, total, ...resto } = changes;
+          enfileirarOffline({
+            tipo: "update_itens",
+            id,
+            items,
+            baseUids: baseItems.map(item => item?.uid).filter(Boolean),
+            total: Number.isFinite(total) ? total : null,
+            resto,
+          });
+          return { error: null, offline: true };
+        }
         enfileirarOffline({ tipo: "update", id, changes: { ...changes, updated_at: new Date().toISOString() } });
         return { error: null, offline: true };
       }

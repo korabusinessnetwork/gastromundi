@@ -84,6 +84,11 @@ export function mesclarPorUid(persistido, local) {
  *   storage antigo (o `localStorage`) de onde migrar na primeira subida
  * @param {(erro: unknown, contexto: object) => void} [opcoes.aoFalhar]
  */
+/** Canal do navegador entre abas da mesma origem; null onde não existe. */
+function abrirCanalEntreAbas(banco) {
+  return typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(`kora-fila:${banco}`) : null;
+}
+
 export function criarStorageIdb({
   banco = NOME_BANCO,
   store = NOME_STORE,
@@ -91,6 +96,7 @@ export function criarStorageIdb({
   mesclar,
   legado = null,
   aoFalhar = () => {},
+  canal = abrirCanalEntreAbas,
 } = {}) {
   const espelho = new Map();
   const assinantes = new Set();
@@ -264,6 +270,33 @@ export function criarStorageIdb({
     return { idb: true };
   };
 
+  // Rodada 0.4 da revisão (D-04): cada aba guarda a fila numa cópia em
+  // memória e grava a cópia inteira. Com duas abas abertas, a segunda
+  // apagava a operação que só a primeira tinha. Agora toda gravação avisa as
+  // outras abas, que trocam a cópia delas pela nova antes da próxima gravação.
+  let entreAbas = null;
+  try {
+    entreAbas = canal(banco);
+  } catch {
+    entreAbas = null;
+  }
+  if (entreAbas) {
+    entreAbas.onmessage = (evento) => {
+      const msg = evento?.data;
+      if (!msg || !chaves.includes(msg.chave)) return;
+      if (msg.valor == null) espelho.delete(msg.chave);
+      else espelho.set(msg.chave, msg.valor);
+      avisar();
+    };
+  }
+  const contarParaAsOutras = (chave, valor) => {
+    try {
+      entreAbas?.postMessage({ chave, valor });
+    } catch {
+      /* canal fechado: a aba segue sozinha */
+    }
+  };
+
   const pronto = hidratar().catch((erro) => {
     aoFalhar(erro, { acao: "hidratar" });
     return { idb: false };
@@ -275,11 +308,13 @@ export function criarStorageIdb({
     setItem: (chave, valor) => {
       const texto = String(valor);
       espelho.set(chave, texto);
+      contarParaAsOutras(chave, texto);
       void gravar(chave, texto);
     },
 
     removeItem: (chave) => {
       espelho.delete(chave);
+      contarParaAsOutras(chave, null);
       void gravar(chave, null);
     },
 
