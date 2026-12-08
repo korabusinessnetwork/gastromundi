@@ -63,7 +63,10 @@ describe("DesktopLayout, abrir e fechar caixa", () => {
     renderWithProviders(<DesktopLayout />);
 
     await user.click(screen.getByRole("button", { name: /fechar caixa/i }));
-    // Sem digitar nada, o campo "conferido" já vem pré-preenchido com o valor do sistema (dinheiro: 100 venda + 50 fundo = 150)
+    // Rodada 1.3 (R-05): o operador conta cada forma; dinheiro: 100 de venda + 50 de fundo = 150.
+    const campos = document.querySelectorAll(".fechamento-modal__input-conferido");
+    await user.type(campos[0], "150");
+    for (const campo of [...campos].slice(1)) await user.type(campo, "0");
     await user.click(screen.getByRole("button", { name: /confirmar fechamento/i }));
 
     expect(appMock.addFechamento).toHaveBeenCalledWith(
