@@ -119,6 +119,12 @@ sem precisar. Na prática:
 - Guarda de super-admin é `IS NOT TRUE`, nunca `IF NOT` (o `superAdminGuard` cobra).
 - Mudança que mexe em RLS, Vault, autenticação, pagamento ou dado de outra empresa passa por
   revisão de segurança antes do merge (skill `security-review`) e conferência no banco real.
+- **Toda revisão de segurança usa também a skill `security-audit`** (`.claude/skills/security-audit/`,
+  da Cloudflare, licença MIT, instalada em 2026-12-07). O hook `.claude/hooks/revisao-seguranca.cjs`
+  lembra disso sozinho quando o pedido fala em revisão, auditoria ou varredura de segurança. Pedido
+  pontual roda no modo guia dela; revisão do sistema inteiro roda o fluxo de seis fases, com a saída em
+  `docs/09_BACKLOG/`. As regras deste arquivo valem por cima: produção só em leitura, sem teste contra
+  produção.
 
 - **Nunca** hardcodar chaves, URLs de API, secrets ou senhas no código. Sempre usar `import.meta.env.VITE_*`
 - **Nunca** fazer `select *` em tabelas sensíveis (usuarios, caixa, pedidos, logs). Sempre especificar os campos necessários

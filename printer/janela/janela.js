@@ -225,6 +225,16 @@ $("parear").addEventListener("click", async () => {
   tique();
   relogioPareamento = setInterval(tique, 1000);
 });
+// P-02 da revisão: trocar a chave desliga todos os celulares de uma vez.
+$("trocar-chave").addEventListener("click", async () => {
+  if (!confirm("Desligar todos os celulares dos garçons? Cada um vai precisar de um código novo para voltar a mandar pedidos.")) return;
+  const botao = $("trocar-chave");
+  botao.disabled = true;
+  const r = await api.trocarChave();
+  botao.disabled = false;
+  if (r?.ok) mensagem($("trocar-chave-msg"), "Pronto. Todos os celulares foram desligados. Use Ligar celular do garçom para religar cada um.", "ok");
+  else mensagem($("trocar-chave-msg"), r?.erro ?? "Não deu para desligar agora.", "erro");
+});
 $("abrir-windows").addEventListener("change", async (e) => { e.target.checked = await api.abrirComWindows(e.target.checked); });
 
 api.aoMudarEstado(desenhar);

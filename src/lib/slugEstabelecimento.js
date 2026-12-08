@@ -28,7 +28,7 @@ export const MAX_SLUG = 40;
  * em vez de deixar o dono descobrir depois que virou 'console2'.
  */
 export const SLUGS_RESERVADOS = [
-  "console",
+  "console", "pautas",
   "www", "app", "api",
   "admin", "painel", "plataforma", "sistema", "kora",
   "auth", "login", "static", "assets", "cdn", "mail", "smtp",

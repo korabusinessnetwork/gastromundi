@@ -17,9 +17,12 @@
     "@supabase/supabase-js": "^2.108.2",
     "chokidar": "^6.0.0",
     "dotenv": "^18.0.10",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@yao-pkg/pkg": "^6.3.0"
+  },
+  "overrides": {
+    "tar": "^8.1.4"
   }
 }

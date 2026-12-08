@@ -47,6 +47,7 @@ import dgram from "node:dgram";
 import { garantirIdPublico, montarAnuncio, enderecosDeBroadcast, PORTA_ANUNCIO, INTERVALO_ANUNCIO_MS } from "./lib/anuncio.js";
 import { gerarCodigo, conferirCodigo, nomeDoAparelho } from "./lib/pareamento.js";
 import { catalogoParaEditor, blocosParaEditor } from "./lib/catalogoImpressao.js";
+import { provaDoDesafio, desafioValido, configComChaveNova, enderecoQueRespondeu } from "./lib/prova.js";
 import { validarConfigImpressao, registroDeConfig, estaConfigurado } from "./lib/configImpressao.js";
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
@@ -530,6 +531,12 @@ async function tratarRequisicao(req, res) {
   // trazer o token) E vir de um endereço conhecido.
   if (rota === "GET /saude") {
     const saude = { ok: true, nome: "KORA Ponte", versao: VERSAO };
+    // P-01: o celular confere, antes de trocar de endereço, que este Kora
+    // Printer conhece a chave. Só a assinatura do desafio sai daqui.
+    const desafio = url.searchParams.get("desafio");
+    if (desafioValido(desafio)) {
+      saude.prova = provaDoDesafio(config.token, desafio, enderecoQueRespondeu(req.socket.localAddress, req.socket.localPort));
+    }
     if (origemConhecida && (local || comToken)) {
       saude.pendentes = pedidosPendentes(filaPedidos).length;
       saude.impressoesPendentes = contarPendentes(filaImpressao);
@@ -592,7 +599,8 @@ async function tratarRequisicao(req, res) {
     if (!comToken) return responderJson(res, 401, { erro: "Acesso negado — abra pelo QR/atalho do estabelecimento." });
     const { dados, erro } = await lerCorpo(req, res);
     if (erro) return responderJson(res, 400, { erro: recadoDeCorpo(erro, "o pedido") });
-    const validacao = validarPedido(dados);
+    // P-03: preço e nome pelo cardápio que o caixa mandou, nunca pelo celular.
+    const validacao = validarPedido(dados, { catalogo: Array.isArray(snapshot?.products) ? snapshot.products : null });
     if (!validacao.ok) return responderJson(res, 422, { erro: validacao.erro });
     const resultado = adicionarPedido(filaPedidos, validacao.pedido, { gerarId: () => crypto.randomUUID() });
     const filaAntes = filaPedidos;
@@ -804,6 +812,23 @@ async function tratarRequisicao(req, res) {
     pareamento = gerarCodigo();
     const v = resumoVinculo(config);
     return responderJson(res, 200, { codigo: pareamento.codigo, expiraEm: new Date(pareamento.expiraEm).toISOString(), nome: v.vinculado ? v.nome : null });
+  }
+
+  // ── Trocar a chave da casa (só o PC do caixa) ───────────────────────
+  // P-02 da revisão: celular perdido ou garçom que saiu ficava com acesso
+  // para sempre. Trocar a chave desliga todos os celulares de uma vez; cada um
+  // volta com um código novo. A janela confirma com o dono antes de chegar aqui.
+  if (rota === "POST /chave/trocar") {
+    const nova = configComChaveNova(config);
+    try {
+      gravarJson(ARQ_CONFIG, nova);
+    } catch {
+      return responderJson(res, 503, { erro: "Não consegui guardar a chave nova neste computador. Nada mudou, tente de novo." });
+    }
+    config = nova;
+    pareamento = null;
+    logar("chave da casa trocada pela janela do Kora Printer: todos os celulares precisam ser ligados de novo.");
+    return responderJson(res, 200, { ok: true });
   }
 
   // ── Editor da impressão na janela do Kora Printer (só o PC do caixa) ──

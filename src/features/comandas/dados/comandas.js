@@ -14,9 +14,13 @@ export function inserirComanda(linha) {
   return supabase.from("pending").insert(linha);
 }
 
-/** Reenvio da fila offline: upsert por id, para reenviar não duplicar. */
+/**
+ * Reenvio da fila offline: por id, para reenviar não duplicar. Comanda que já
+ * chegou ao banco fica como está (rodada 0.4, D-05): regravar por cima apagaria
+ * o que outro aparelho lançou nela depois.
+ */
 export function regravarComanda(linha) {
-  return supabase.from("pending").upsert(linha, { onConflict: "id" });
+  return supabase.from("pending").upsert(linha, { onConflict: "id", ignoreDuplicates: true });
 }
 
 export function atualizarComanda(id, campos) {

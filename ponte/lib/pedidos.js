@@ -22,12 +22,26 @@ function textoLimpo(valor, max = MAX_TEXTO) {
 
 /**
  * Valida e normaliza um pedido vindo do Palm (POST /pedido).
- * Nunca confia no total do cliente — recalcula de qty × price.
+ * Nunca confia no total do cliente: recalcula de qty × price.
+ *
+ * Rodada 0.5 da revisão (P-03): com `catalogo` (os produtos do snapshot que
+ * o caixa mandou), o preço e o nome de cada item vêm do cardápio pelo id, e
+ * item que não está no cardápio é recusado. `catalogo: null` quer dizer que
+ * o caixa ainda não mandou o cardápio, e aí nenhum pedido entra. Sem a opção,
+ * vale o comportamento antigo (só os testes antigos chamam assim).
  *
  * @param {object} corpo - JSON recebido
+ * @param {{catalogo?: Array<{id: unknown, name?: string, price?: number, active?: boolean}>|null}} [opcoes]
  * @returns {{ok: true, pedido: object} | {ok: false, erro: string}}
  */
-export function validarPedido(corpo) {
+export function validarPedido(corpo, opcoes = {}) {
+  const conferirCardapio = "catalogo" in opcoes;
+  if (conferirCardapio && !Array.isArray(opcoes.catalogo)) {
+    return { ok: false, erro: "O cardápio ainda não chegou do caixa. Abra o sistema no caixa com internet e tente de novo." };
+  }
+  const porId = new Map((conferirCardapio ? opcoes.catalogo : [])
+    .filter((p) => p && p.id != null && p.active !== false)
+    .map((p) => [String(p.id), p]));
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) {
     return { ok: false, erro: "Pedido inválido." };
   }
@@ -46,12 +60,20 @@ export function validarPedido(corpo) {
     if (!nome) return { ok: false, erro: "Item sem nome no pedido." };
     if (!Number.isFinite(qty) || qty <= 0 || qty > 999) return { ok: false, erro: `Quantidade inválida em "${nome}".` };
     if (!Number.isFinite(price) || price < 0) return { ok: false, erro: `Preço inválido em "${nome}".` };
+    const doCardapio = conferirCardapio ? porId.get(String(bruto?.id ?? "")) : null;
+    if (conferirCardapio && !doCardapio) {
+      return { ok: false, erro: `O item "${nome}" não está no cardápio. Atualize a lista e tente de novo.` };
+    }
+    const precoDoCardapio = Number(doCardapio?.price);
+    if (doCardapio && !(Number.isFinite(precoDoCardapio) && precoDoCardapio >= 0)) {
+      return { ok: false, erro: `O item "${nome}" está sem preço no cardápio.` };
+    }
     items.push({
       // id do produto no catálogo (quando veio do snapshot); pode faltar.
       id: bruto?.id ?? null,
-      name: nome,
+      name: doCardapio ? textoLimpo(doCardapio.name, 120) || nome : nome,
       qty: Math.round(qty),
-      price: round2(price),
+      price: round2(doCardapio ? precoDoCardapio : price),
       emoji: textoLimpo(bruto?.emoji, 8),
       category: textoLimpo(bruto?.category, 60),
       obs: textoLimpo(bruto?.obs, MAX_TEXTO),

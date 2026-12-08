@@ -1,12 +1,7 @@
-# Tarefas
+# Onda 0 da revisão (2026-12-07)
 
-Cada tarefa é uma rodada própria: PR, CI verde e merge na main com nota de atualização.
-
-- [x] T01 Ordem dos blocos no papel do Kora Printer | pronto quando: subir e descer bloco funciona na janela (teste do rascunho + foto no xvfb), instalador conferido no CI
-- [x] T02 React 19 (react e react-dom) | pronto quando: suíte, lint, build verdes e telas principais fotografadas sem erro
-- [x] T03 Electron 45 no Kora Printer | pronto quando: instalador gerado, instalado, aberto e conferido no CI, janela abre no xvfb
-- [x] T04 @sentry/react 11 | pronto quando: suíte, lint, build verdes, inicialização do Sentry sem erro
-- [x] T05 jsdom 31 | pronto quando: suíte verde
-- [x] T06 Plugin do Android 9 (com.android.application) | pronto quando: APK compilado no CI
-- [x] T07 Ações do GitHub nas versões novas (checkout, setup-node, upload-artifact, download-artifact, codeql-action) | pronto quando: todos os workflows verdes
-- [x] T08 dotenv 18 e chokidar 6 no bot de cardápio | pronto quando: bot inicia e testes do bot verdes
+- [x] 0.1 Trancar o banco: B-01, B-02, B-03, B-05, B-06, B-07, X-04, B-13, B-09. Pronto: guarda de SQL, migration aplicada e conferida em produção, simulação de outro estabelecimento.
+- [x] 0.2 Funções de servidor em dia: publicar manage-user, provisionar-estabelecimento, importar-dados e ler-cardapio-ia; criar ORIGENS_PERMITIDAS. Pronto: data de publicação de hoje e CORS recusando origem de fora.
+- [x] 0.3 Venda inteira ou nada: D-01, D-02, B-10, D-10. Pronto: RPC única com teste, tempo real em vendas, fechamento relendo do banco.
+- [x] 0.4 Fila sem internet segura: D-05, D-04, D-06, D-07. Pronto: testes de cada caso.
+- [x] 0.5 Kora Printer e Garçom na rede: P-01, P-02, P-04, P-03. Pronto: anúncio falso recusado em teste, Kora Printer e APK compilados no CI.

@@ -1,12 +1,15 @@
-# Decisões
+# Decisões, Onda 0
 
-- T02: o roteiro inteiro de telas leva mais de uma hora; a comparação React 18 contra 19 foi feita nas 72 telas fotografadas nas duas versões (site, PDV, pagamento, relatórios, Console, login, Palm, pautas, cardápio), todas idênticas. Suficiente para o critério "telas principais sem erro".
-- Lockfile: o npm desta máquina reescreve campos libc e dev; o lock commitado leva só as entradas que mudaram de versão.
-- T07: versões novas conferidas por git ls-remote: checkout v7, download-artifact v8, setup-node v7, upload-artifact v7, codeql-action v4, setup-java v6, gradle/actions v6. Entram todas na mesma rodada.
-- T05: jsdom 31 já testado numa cópia separada, suíte 5531 verde. Exige Node 22.22.2 ou mais novo; o CI usa Node 22 atual.
-- T03: Electron 45.6.1 (a mais nova da linha 45). O Kora Printer sobe para 1.1.0 junto, para a publicação automática entregar o Electron novo e a ordem dos blocos do T01, que ainda não estava no instalador 1.0.0. O versao.json do site aponta para o 1.1.0; entre o deploy do site e o fim do workflow do Windows (uns 10 minutos), o link do aviso pode dar 404.
-- T04: o Sentry 11 coleta por padrão usuário, cookies, cabeçalhos, corpos e parâmetros de URL (opção nova dataCollection). Tudo desligado de forma explícita, com teste, pela regra de vazamento zero. O @sentry/vite-plugin subiu junto para 11.23.0 (mesmo monorepo), senão ficavam cinco cópias do @sentry/core no pacote.
-- Interrupção do dono: Console quebrando no celular e aba Dashboard nova. Vira rodada própria logo depois do T04, antes do T05.
-- Console (pedido do dono): Dashboard entrou como segunda aba, não como a que abre. Tornar a primeira muda o endereço padrão do Console e 28 testes de URL; o pedido foi "uma aba dashboard também". Trocar depois é uma linha em ABAS_CONSOLE.
-- Console no celular: o banco foi conferido com o token real da plataforma (hook de token) e entrega tudo; o "faltando coisa" era a fila de abas rolando para o lado e as tabelas com as colunas escondidas.
-- T08: chokidar 6 exige Node 22.22; o alvo do .exe do bot passou de node18 para node22 e o README diz a versão nova. O bot não tem lockfile, como antes.
+- **0.1, escrita em nfce_emitidas:** as funções de nota gravam com o login de quem chama (chave anon com o token do usuário), então tirar a escrita do usuário quebraria a emissão. A policy passou a exigir caixa, gerente ou admin, que é o mesmo papel que as funções já exigem.
+- **0.1, funcionário desativado:** o hook deixa de entregar papel e estabelecimento a quem está inativo. O token que já está na mão vale até a próxima renovação (até 1 hora). Bloquear a conta no Auth na hora (ban) fica para a rodada de segurança fina da Onda 1, junto com o X-05.
+- **0.1, pautas:** além de reservar o endereço, eh_socio_pautas passou a exigir conta sem estabelecimento, que é como os sócios entram.
+- **0.1, senha de gerente:** voltou a versão da 20260802, com 5 falhas por minuto. A forma sem usuário (compara com todos os gerentes) continua, porque a tela usa.
+- **0.1, índice de nota por venda:** restrito às notas autorizadas (20270106), porque a emitir-nfce grava uma linha pendente de reserva com falha e a tentativa seguinte da mesma venda precisa gravar a sua. O que importa é nunca haver duas notas válidas.
+- **0.2, prévias da Vercel:** ficam fora de ORIGENS_PERMITIDAS. Liberar *.vercel.app abriria para qualquer site hospedado na Vercel, o que anula a proteção. Quem testa prévia usa o sistema publicado ou o localhost.
+- **0.3, fechamento relendo do banco:** com o tempo real na tabela certa e a carga paginada, o fechamento já vê as vendas dos outros aparelhos. Reler a sessão do banco ao abrir o fechamento ficou para a rodada de caixa da Onda 1 (junto com R-05 e R-14), para não mexer no fechamento duas vezes.
+- **0.3, vendas antigas incompletas:** as 9 vendas de 2026-06-26 sem itens e com total 0 continuam como estão; a função nova impede que surjam outras.
+- **0.4, duas abas:** em vez de mudar a fila para um registro por operação no IndexedDB (troca grande no formato guardado), as abas passam a avisar umas às outras a cada gravação, e só uma drena por vez. Resolve o caso real (venda de uma aba sumir pela gravação da outra) sem migrar a fila de quem já usa.
+- **0.4, D-03 (nota fiscal travando a fila):** fica na rodada de "antes de ligar a NFC-e", junto com o resto do fiscal; hoje a emissão está desligada e a nota não entra na fila.
+- **0.5, token por aparelho (resto do P-02):** ficou para a Onda 1. Agora há o botão "Desligar todos os celulares", que troca a chave e corta todo mundo de uma vez, o que já resolve celular perdido e garçom que saiu. Token por aparelho, com lista e desligar um só, e a chave fora da URL do Palm, pedem mudar o pareamento e o Palm inteiros.
+- **0.5, origem do Palm online:** só https em kora.codes e subdomínios. Se um dia houver domínio próprio de estabelecimento, essa lista precisa crescer.
+- **0.5, compatibilidade:** o app novo só troca de endereço com um Kora Printer 1.3.0 ou mais novo, que responde ao desafio. Com um Kora Printer antigo, o celular continua no endereço que já tinha. Por isso o Kora Printer sobe junto, na 1.3.0, e se atualiza sozinho.

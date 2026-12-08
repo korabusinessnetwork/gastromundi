@@ -3,11 +3,8 @@
 status: CONCLUIDO
 
 - **Projeto:** GastroMundi (KORA)
-- **Plano de origem:** pedido do dono em 2026-12-05: (1) ordem dos blocos no layout do papel do Kora Printer; (2) atualizações de versão grande, cada uma em rodada própria.
-- **Branch:** ccr-d707a34f-yu3pv6 (regra do ambiente); cada rodada fechada vira PR e é mesclada na main (CLAUDE.md).
-- **Início:** 2026-12-05
-- **Tarefa atual:** nenhuma, plano concluído
-- **Próximo passo:** nenhum.
-- **Progresso:** 8 de 8
-
-## Motivo da parada (só se AGUARDANDO_MATHEUS ou PAUSADO)
+- **Plano de origem:** Onda 0 de docs/09_BACKLOG/revisao_2026-12/RELATORIO.md, aprovada pelo dono em 2026-12-07 ("Pode fazer em Full automático"), com migration e publicação em produção autorizadas. Dados de hoje são de teste.
+- **Branch:** ccr-d707a34f-yu3pv6; cada rodada vira PR e merge na main.
+- **Tarefa atual:** nenhuma, Onda 0 concluída
+- **Próximo passo:** o dono aprova a Onda 1.
+- **Progresso:** 5 de 5

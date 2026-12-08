@@ -2,6 +2,7 @@ package codes.kora.garcom;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
@@ -72,9 +73,22 @@ final class Pareamento {
     static String limparOrigem(String origem) {
         if (origem == null) return null;
         String o = origem.trim();
-        if (!o.startsWith("https://") && !o.startsWith("http://")) return null;
+        // Rodada 0.5 da revisão (P-04): um Kora Printer falso podia mandar o app
+        // abrir qualquer site como se fosse o sistema. A origem só vale em https,
+        // no domínio do sistema, e só com esquema, domínio e porta: endereço com
+        // usuário, caminho, parâmetro ou fragmento é recusado. O domínio é lido
+        // pelo mesmo leitor que o WebView usa, nunca cortando o texto à mão.
+        if (o.indexOf('\\') >= 0) return null;
         while (o.endsWith("/")) o = o.substring(0, o.length() - 1);
-        return o.length() > "https://".length() ? o : null;
+        Uri uri = Uri.parse(o);
+        String host = uri.getHost();
+        if (!"https".equals(uri.getScheme()) || host == null) return null;
+        if (uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) return null;
+        String caminho = uri.getPath();
+        if (caminho != null && !caminho.isEmpty()) return null;
+        host = host.toLowerCase(java.util.Locale.ROOT);
+        if (!host.equals("kora.codes") && !host.endsWith(".kora.codes")) return null;
+        return "https://" + host + (uri.getPort() > 0 ? ":" + uri.getPort() : "");
     }
 
     private static String codificar(String valor) {

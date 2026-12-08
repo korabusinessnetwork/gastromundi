@@ -466,3 +466,59 @@ describe("mesclarPorUid", () => {
     expect(uids(mesclarPorUid(JSON.stringify({ nao: "lista" }), lista("b")))).toEqual(["b"]);
   });
 });
+
+// Rodada 0.4 da revisão (D-04): duas abas no mesmo computador. Cada uma
+// gravava a sua cópia inteira da fila por cima da outra, e a operação que só
+// a primeira tinha sumia.
+describe("criarStorageIdb, duas abas abertas", () => {
+  function canalEntreAbas() {
+    const abertos = new Set();
+    return () => {
+      const canal = {
+        onmessage: null,
+        postMessage(msg) {
+          for (const outro of abertos) if (outro !== canal) outro.onmessage?.({ data: msg });
+        },
+        close() { abertos.delete(canal); },
+      };
+      abertos.add(canal);
+      return canal;
+    };
+  }
+
+  it("o que uma aba grava aparece na outra, e a gravação seguinte não apaga", () => {
+    const canal = canalEntreAbas();
+    const abaA = criarStorageIdb({ banco: "duas-abas", chaves: ["k"], canal });
+    const abaB = criarStorageIdb({ banco: "duas-abas", chaves: ["k"], canal });
+    const filaA = criarFila({ storage: abaA, chave: "k" });
+    const filaB = criarFila({ storage: abaB, chave: "k" });
+
+    filaA.enfileirar({ tipo: "insert_venda", payload: { id: "da-aba-a" } });
+    filaB.enfileirar({ tipo: "insert_venda", payload: { id: "da-aba-b" } });
+
+    const ids = (fila) => fila.listar().map((op) => op.payload.id);
+    expect(ids(filaB)).toEqual(["da-aba-a", "da-aba-b"]);
+    expect(ids(filaA)).toEqual(["da-aba-a", "da-aba-b"]);
+  });
+
+  it("o que uma aba já reenviou some da outra", () => {
+    const canal = canalEntreAbas();
+    const abaA = criarStorageIdb({ banco: "duas-abas-2", chaves: ["k"], canal });
+    const abaB = criarStorageIdb({ banco: "duas-abas-2", chaves: ["k"], canal });
+    const filaA = criarFila({ storage: abaA, chave: "k" });
+    const filaB = criarFila({ storage: abaB, chave: "k" });
+
+    filaA.enfileirar({ tipo: "x" });
+    const [op] = filaB.listar();
+    filaA.removerPorUid(new Set([op.uid]));
+
+    expect(filaB.tamanho()).toBe(0);
+  });
+
+  it("sem canal disponível (navegador antigo, teste) segue funcionando sozinha", () => {
+    const aba = criarStorageIdb({ banco: "sem-canal", chaves: ["k"], canal: () => null });
+    const fila = criarFila({ storage: aba, chave: "k" });
+    fila.enfileirar({ tipo: "x" });
+    expect(fila.tamanho()).toBe(1);
+  });
+});

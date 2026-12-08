@@ -56,6 +56,10 @@ export async function criarLancamento(dados, usuario) {
   }
 
   const payload = {
+    // Rodada 0.4 da revisão (D-06): o lançamento da venda nasce com o id
+    // gerado no app e vai assim para a fila offline. No reenvio, o mesmo id
+    // já gravado vira "duplicado" e conta como sucesso, sem segunda receita.
+    ...(dados.id ? { id: dados.id } : {}),
     tipo: dados.tipo,
     categoria: dados.categoria,
     descricao: dados.descricao ?? null,
@@ -71,6 +75,7 @@ export async function criarLancamento(dados, usuario) {
   };
 
   const { data, error } = await supabase.from("lancamentos").insert(payload).select().single();
+  if (error?.code === "23505" && dados.id) return { data: { id: dados.id }, error: null };
   if (!error) {
     emitirEvento("financeiro.lancamento.criado", "financeiro", {
       lancamento_id: data?.id,

@@ -127,7 +127,7 @@ const PAPEIS_GESTAO = ["gerente", "admin"];
  */
 export function topicosDaTabela(table, tenantId, papel) {
   const geral = `gm:${tenantId}`;
-  if (table === "sales" || table === "delivery_pedidos") {
+  if (table === "sales" || table === "vendas" || table === "delivery_pedidos") {
     return PAPEIS_CAIXA.includes(papel) ? [`${geral}:caixa`] : [];
   }
   if (table === "jarvas_insights") {

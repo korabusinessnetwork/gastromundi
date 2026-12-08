@@ -1,7 +1,7 @@
 {
   "name": "kora-printer",
   "productName": "Kora Printer",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "Kora Printer: imprime as comandas e cupons do sistema KORA e recebe os pedidos do celular quando a internet cai, em segundo plano, perto do relógio.",
@@ -63,6 +63,17 @@
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "artifactName": "KoraPrinter-Setup-${version}.exe"
+    }
+  },
+  "overrides": {
+    "@electron/asar": "^4.3.4",
+    "@electron/universal": "^3.0.6",
+    "tar": "^8.1.4",
+    "rimraf": {
+      "glob": "^14.0.8"
+    },
+    "app-builder-lib": {
+      "minimatch": "^11.0.10"
     }
   }
 }

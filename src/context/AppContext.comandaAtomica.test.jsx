@@ -285,7 +285,12 @@ describe("AppContext — gravação atômica dos itens da comanda (TD013)", () =
     });
 
     expect(retorno).toMatchObject({ error: null, offline: true });
-    expect(filaGravada().at(-1)).toMatchObject({ tipo: "update", id: "c1" });
+    // Rodada 0.4 (D-05): a fila guarda os itens que a tela conhecia, para o
+    // reenvio mesclar com o que outro aparelho lançou em vez de gravar por cima.
+    expect(filaGravada().at(-1)).toMatchObject({
+      tipo: "update_itens", id: "c1", items: [CERVEJA, PORCAO], total: 40,
+      baseUids: [CERVEJA.uid],
+    });
     // A tela segue mostrando o que o garçom lançou.
     expect(comandaNaTela(app).items).toEqual([CERVEJA, PORCAO]);
   });

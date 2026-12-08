@@ -172,6 +172,9 @@ describe("Broadcast privado (VITE_TEMPO_REAL_BROADCAST=1)", () => {
     expect(topicosDaTabela("sales", LOJA_A, "garcom")).toEqual([]);
     expect(topicosDaTabela("delivery_pedidos", LOJA_A, "garcom")).toEqual([]);
     expect(topicosDaTabela("sales", LOJA_A, "caixa")).toEqual([`gm:${LOJA_A}:caixa`]);
+    // Rodada 0.3: a venda nova chega por `vendas`, no mesmo nível da `sales`.
+    expect(topicosDaTabela("vendas", LOJA_A, "garcom")).toEqual([]);
+    expect(topicosDaTabela("vendas", LOJA_A, "caixa")).toEqual([`gm:${LOJA_A}:caixa`]);
     expect(topicosDaTabela("jarvas_insights", LOJA_A, "caixa")).toEqual([`gm:${LOJA_A}`]);
     expect(topicosDaTabela("jarvas_insights", LOJA_A, "gerente")).toEqual([`gm:${LOJA_A}`, `gm:${LOJA_A}:gestao`]);
   });

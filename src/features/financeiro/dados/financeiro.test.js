@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
-vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+const sb = vi.hoisted(() => ({}));
+vi.mock("@/lib/supabase", () => ({ supabase: sb }));
 vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
 
 import { calcularFluxoCaixa, marcarVencidos, contaEmAberto, criarLancamento, resumirContasEmAberto } from "./financeiro";
@@ -263,5 +264,35 @@ describe("resumirContasEmAberto", () => {
   it("conta paga não entra em nada", () => {
     const { vencidas, proximas } = resumirContasEmAberto(contas, HOJE);
     expect([...vencidas, ...proximas].some((l) => l.id === "e")).toBe(false);
+  });
+});
+
+// Rodada 0.4 da revisão (D-06): a receita da venda entrava em dobro quando o
+// insert gravava e a resposta se perdia, e o reenvio da fila gravava de novo.
+describe("criarLancamento, reenvio sem duplicar", () => {
+  const DADOS = { id: "11111111-1111-4111-8111-111111111111", tipo: "receita", categoria: "vendas", valor: 30, competencia: "2026-12-07", status: "recebido", origem: "venda", venda_id: "v1" };
+  const responder = (resposta) => {
+    const inseridos = [];
+    sb.from = () => ({ insert: (linha) => { inseridos.push(linha); return { select: () => ({ single: () => Promise.resolve(resposta) }) }; } });
+    return inseridos;
+  };
+
+  it("o id gerado no app vai junto para o banco", async () => {
+    const inseridos = responder({ data: { id: DADOS.id }, error: null });
+    await criarLancamento(DADOS, "caixa");
+    expect(inseridos[0].id).toBe(DADOS.id);
+  });
+
+  it("o mesmo id já gravado conta como sucesso, sem segundo lançamento", async () => {
+    responder({ data: null, error: { code: "23505", message: "duplicate key value violates unique constraint" } });
+    const r = await criarLancamento(DADOS, "caixa");
+    expect(r.error).toBeNull();
+  });
+
+  it("sem id, o banco gera, como antes", async () => {
+    const inseridos = responder({ data: { id: "x" }, error: null });
+    const { id: _ignorado, ...semId } = DADOS;
+    await criarLancamento(semId, "caixa");
+    expect("id" in inseridos[0]).toBe(false);
   });
 });

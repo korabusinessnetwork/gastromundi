@@ -74,6 +74,15 @@ const mockSupabase = vi.hoisted(() => {
     rpc: (nome, args) => {
       const b = { then: (ok, falha) => Promise.resolve().then(() => {
         if (!banco.online) { banco.escritasNegadasPorRede += 1; return { data: null, error: ERRO_DE_REDE }; }
+        banco.rpcs?.push({ nome, args });
+        // Rodada 0.3: a venda inteira numa transação só, como o banco real.
+        if (nome === "registrar_venda_completa") {
+          if (banco.vendas.has(args.p_venda.id)) return { data: "ja_existia", error: null };
+          banco.vendas.set(args.p_venda.id, args.p_venda);
+          banco.vendaItens.push(...args.p_itens);
+          banco.vendaPagamentos.push(...args.p_pagamentos);
+          return { data: "gravada", error: null };
+        }
         if (nome === "baixar_estoque") {
           if (!banco.opsAplicadas.has(args.p_op_id)) {
             banco.opsAplicadas.add(args.p_op_id);
@@ -164,7 +173,7 @@ beforeEach(() => {
   Object.assign(banco, {
     online: true, vendas: new Map(), vendaItens: [], vendaPagamentos: [], comandasApagadas: [],
     saldo: new Map([[1, 50], [4, 40]]), opsAplicadas: new Set(), escritasNegadasPorRede: 0,
-    perderRespostaDaProximaBaixa: false,
+    perderRespostaDaProximaBaixa: false, rpcs: [],
   });
   onLineOriginal = Object.getOwnPropertyDescriptor(window.navigator, "onLine");
   Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => banco.online });
@@ -176,6 +185,25 @@ afterEach(() => {
 });
 
 describe("fila offline de ponta a ponta (tarefa 2.9)", () => {
+  it("item lançado sem internet sobe mesclando com o banco, sem gravar a lista por cima (rodada 0.4, D-05)", async () => {
+    const app = montar();
+    await act(async () => {});
+    const CAFE = { uid: "u-cafe", name: "Café", price: 6, qty: 1 };
+    const PAO = { uid: "u-pao", name: "Pão", price: 8, qty: 1 };
+
+    await rede(false);
+    await act(async () => {
+      await app.current.updatePending("comanda-12", { items: [CAFE, PAO], total: 14 }, { baseItems: [CAFE] });
+    });
+    expect(app.current.pendenciasOffline).toBe(1);
+
+    await rede(true);
+
+    const mescla = banco.rpcs.filter((c) => c.nome === "gravar_itens_comanda");
+    expect(mescla.at(-1).args).toMatchObject({ p_id: "comanda-12", p_items: [CAFE, PAO], p_base_uids: ["u-cafe"], p_total: 14 });
+    expect(app.current.pendenciasOffline).toBe(0);
+  });
+
   it("fechar a comanda sem internet grava tudo uma vez só quando a rede volta", async () => {
     const app = montar();
     await act(async () => {});

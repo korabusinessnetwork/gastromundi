@@ -10,6 +10,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Locale;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
@@ -81,6 +88,43 @@ final class Rede {
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    /**
+     * Rodada 0.5 da revisão (P-01): antes de trocar o endereço do Kora Printer
+     * por causa de um anúncio na rede, confere que quem está lá conhece a
+     * chave. Manda um desafio aleatório e compara a assinatura que volta
+     * (HMAC-SHA256 da chave sobre "kora-prova:" + desafio + ":" + ip:porta). A
+     * chave não viaja. O ip:porta é o que este celular chamou: um intruso que
+     * repassa o desafio ao Kora Printer de verdade recebe uma prova com o
+     * endereço de lá, e ela não confere.
+     */
+    static boolean provaDaPonte(String ip, int porta, String token, Network rede, int tempoMs) {
+        String base = "http://" + ip + ":" + porta;
+        HttpURLConnection c = null;
+        try {
+            byte[] aleatorio = new byte[16];
+            new SecureRandom().nextBytes(aleatorio);
+            String desafio = hex(aleatorio);
+            c = abrir(base + "/saude?desafio=" + desafio, rede, tempoMs);
+            c.setRequestMethod("GET");
+            if (c.getResponseCode() != 200) return false;
+            String prova = new JSONObject(ler(c.getInputStream())).optString("prova", "");
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(token.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            String esperada = hex(mac.doFinal(("kora-prova:" + desafio + ":" + ip + ":" + porta).getBytes(StandardCharsets.UTF_8)));
+            return MessageDigest.isEqual(esperada.getBytes(StandardCharsets.UTF_8), prova.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException | JSONException | GeneralSecurityException e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder s = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) s.append(String.format(Locale.ROOT, "%02x", b));
+        return s.toString();
     }
 
     private static HttpURLConnection abrir(String endereco, Network rede, int tempoMs) throws IOException {

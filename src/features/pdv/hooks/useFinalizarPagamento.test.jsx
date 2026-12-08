@@ -557,6 +557,18 @@ describe("useFinalizarPagamento, Leva 12 (offline-first no checkout)", () => {
     });
   });
 
+  it("a receita nasce com id próprio, o mesmo que vai para a fila (D-06, sem duplicar no reenvio)", async () => {
+    criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { message: "TypeError: Failed to fetch" } });
+    const { appMock, finalizarPagamento } = setup();
+
+    await finalizarPagamento(selectedComanda, [], payload);
+
+    await waitFor(() => expect(appMock.enfileirarOffline).toHaveBeenCalledTimes(1));
+    const enviado = criarLancamentoMock.mock.calls[0][0];
+    expect(enviado.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(appMock.enfileirarOffline.mock.calls[0][0].dados.id).toBe(enviado.id);
+  });
+
   it("erro DEFINITIVO do lançamento (não-rede) segue fire-and-forget, sem enfileirar", async () => {
     criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { message: "violates row-level security policy" } });
     const { appMock, finalizarPagamento } = setup();
