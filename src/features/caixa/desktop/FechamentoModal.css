@@ -448,3 +448,14 @@
   font-weight: 700;
   font-family: inherit;
 }
+
+/* Rodada 1.3 da revisão (R-05): diz o que falta para fechar, logo acima do botão. */
+.fechamento-modal__aviso {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border-left: 4px solid var(--gm-warn);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}

@@ -13,6 +13,7 @@ import { METODOS_POR_ID } from "@/constants/metodosPagamento";
 
 
 import { formatarReais } from "@/lib/dinheiro";
+import { conferirFechamento, LIMITE_SEM_JUSTIFICATIVA } from "@/features/caixa/regras/conferenciaFechamento";
 function fmtR(v) { return formatarReais(v ?? 0); }
 function parsVal(s) { return Math.max(0, parseFloat(String(s ?? "").replace(",", ".")) || 0); }
 
@@ -91,13 +92,11 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
 
   const totalVendas = round2(hoje.reduce((s, v) => s + (v.total ?? 0), 0));
 
-  // Método ainda não digitado mostra o valor do sistema. Derivado na hora, e
-  // não congelado num `useState`, para acompanhar meio de pagamento que só
-  // apareceu depois de o modal abrir (config chega por realtime): com o
-  // retrato antigo a linha nova ficava vazia e o total conferido acusava uma
-  // falta que não existia. String vazia é escolha do operador e vale zero.
+  // Rodada 1.3 da revisão (R-05): cada forma começa vazia e precisa ser
+  // contada, como manda o CAIXA.md. Antes vinha preenchida com o valor do
+  // sistema, e quem confirmava sem contar fechava sempre como conferido.
   const [conf, setConf] = useState({});
-  const confDe = (k) => conf[k] ?? (sistema[k] ?? 0).toFixed(2);
+  const confDe = (k) => conf[k] ?? "";
 
   const setMetodo = (k, v) => setConf(prev => ({ ...prev, [k]: v }));
 
@@ -114,8 +113,10 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
   const situacao       = situacaoCaixa(diferencaTotal);
   const totalNaoMapeado = round2(Object.values(naoMapeados).reduce((s, v) => s + v, 0));
 
+  const conferencia = conferirFechamento({ meios, conferido: conf, diferenca: diferencaTotal, observacao });
+
   const handleConfirm = async () => {
-    if (salvando) return;
+    if (salvando || !conferencia.podeFechar) return;
     setSalvando(true);
     const conferidoPorMetodo = {};
     meios.forEach(k => { conferidoPorMetodo[k] = parsVal(confDe(k)); });
@@ -329,7 +330,9 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
         {/* Observação */}
         <div className="fechamento-modal__obs">
           <div className="fechamento-modal__obs-label">
-            Observação (opcional)
+            {conferencia.precisaJustificar || (Math.abs(diferencaTotal) > LIMITE_SEM_JUSTIFICATIVA + 0.005)
+              ? "Justificativa da diferença (obrigatória)"
+              : "Observação (opcional)"}
           </div>
           <textarea
             value={observacao}
@@ -346,6 +349,14 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
           )}
         </div>
 
+        {!conferencia.podeFechar && (
+          <div className="fechamento-modal__aviso" role="status">
+            {conferencia.faltamContar.length > 0
+              ? `Conte e digite o valor de ${conferencia.faltamContar.map(m => METODOS_POR_ID[m]?.label ?? rotuloMetodo(m, customLabels)).join(", ")}. Se não tem nada, digite 0.`
+              : `A diferença passou de ${fmtR(LIMITE_SEM_JUSTIFICATIVA)}. Escreva o motivo na justificativa para fechar.`}
+          </div>
+        )}
+
         {/* Botões */}
         <div className="fechamento-modal__botoes">
           <button
@@ -356,7 +367,7 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
           </button>
           <button
             onClick={handleConfirm}
-            disabled={salvando}
+            disabled={salvando || !conferencia.podeFechar}
             className="fechamento-modal__btn-confirmar"
           >
             {salvando ? "Fechando..." : <><LuLock size={14} />Confirmar Fechamento</>}

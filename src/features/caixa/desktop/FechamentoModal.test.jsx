@@ -44,6 +44,11 @@ const linha = (label) => screen.getByText(label).parentElement.textContent;
 const inputConferido = (i = 0) =>
   document.querySelectorAll(".fechamento-modal__input-conferido")[i];
 
+/** O operador conta e digita cada forma, na ordem da tela (rodada 1.3, R-05). */
+function contar(...valores) {
+  valores.forEach((v, i) => fireEvent.change(inputConferido(i), { target: { value: String(v) } }));
+}
+
 function montar(props = {}) {
   return render(
     <FechamentoModal
@@ -66,6 +71,7 @@ describe("FechamentoModal, método não configurado (Run 1)", () => {
   it("valor em método sem linha de conferência fica FORA do esperado em caixa", () => {
     // R$ 50 em dinheiro (confere) + R$ 20 em fiado (não é meio configurado).
     montar({ sales: [venda(1, [{ metodo: "dinheiro", valor: 50 }, { metodo: "fiado", valor: 20 }])] });
+    contar(50, 0, 0, 0);
 
     // O fiado aparece no aviso, e o aviso explica que está fora da conta.
     expect(screen.getByText(/R\$ 20,00 em métodos não configurados/)).toBeInTheDocument();
@@ -85,6 +91,7 @@ describe("FechamentoModal, método não configurado (Run 1)", () => {
   it("o valor não conferível também não é gravado como falta no fechamento", async () => {
     const onConfirm = vi.fn(() => Promise.resolve());
     montar({ sales: [venda(1, [{ metodo: "dinheiro", valor: 50 }, { metodo: "fiado", valor: 20 }])], onConfirm });
+    contar(50, 0, 0, 0);
 
     await act(async () => { fireEvent.click(screen.getByText("Confirmar Fechamento")); });
 
@@ -112,6 +119,7 @@ describe("FechamentoModal, deriva de centavos (Run 1)", () => {
         venda(3, [{ metodo: "dinheiro", valor: 16.1 }]),
       ],
     });
+    contar("48.30");
 
     expect(linha("Total Esperado em Caixa")).toContain("R$ 48,30");
     expect(linha("Caixa Conferido")).toContain("R$ 0,00");
@@ -165,10 +173,10 @@ describe("FechamentoModal, janela da sessão (Run 1)", () => {
 });
 
 describe("FechamentoModal, meio de pagamento que chega depois (Run 1)", () => {
-  it("linha nova nasce com o valor do sistema, não em branco", () => {
+  it("linha nova aparece para contar, e o caixa contado certo fecha conferido", () => {
     // A config chega por realtime: o modal pode abrir antes de o Pix existir
-    // na lista de meios. Com o retrato congelado em useState, a linha nova
-    // ficava vazia e o caixa certo acusava falta do valor inteiro do Pix.
+    // na lista de meios. A linha nova aparece vazia, como as outras, à espera
+    // da contagem (rodada 1.3, R-05).
     setAppMock({ meiosPagamento: ["dinheiro"] });
     const sales = [venda(1, [{ metodo: "dinheiro", valor: 50 }, { metodo: "pix", valor: 30 }])];
     const { rerender } = montar({ sales });
@@ -181,6 +189,7 @@ describe("FechamentoModal, meio de pagamento que chega depois (Run 1)", () => {
     );
 
     expect(linha("Total Esperado em Caixa")).toContain("R$ 80,00");
+    contar(50, 30);
     expect(linha("Total Conferido")).toContain("R$ 80,00");
     expect(screen.getByText("Caixa Conferido")).toBeInTheDocument();
     expect(screen.queryByText("Falta no Caixa")).not.toBeInTheDocument();
@@ -196,6 +205,7 @@ describe("FechamentoModal, botão depois de uma falha (Run 1)", () => {
     // Com erro, o modal fica no formulário — não avança para o comprovante.
     const onConfirm = vi.fn(() => Promise.resolve({ error: { message: "Sem permissão." } }));
     montar({ sales: [venda(1, [{ metodo: "dinheiro", valor: 50 }])], onConfirm });
+    contar(50, 0, 0, 0);
 
     const botao = screen.getByText("Confirmar Fechamento").closest("button");
     await act(async () => { fireEvent.click(botao); });
@@ -213,6 +223,7 @@ describe("FechamentoModal, botão depois de uma falha (Run 1)", () => {
     let liberar;
     const onConfirm = vi.fn(() => new Promise((resolve) => { liberar = resolve; }));
     montar({ sales: [venda(1, [{ metodo: "dinheiro", valor: 50 }])], onConfirm });
+    contar(50, 0, 0, 0);
 
     const botao = screen.getByText("Confirmar Fechamento").closest("button");
     fireEvent.click(botao);
@@ -227,6 +238,7 @@ describe("FechamentoModal, botão depois de uma falha (Run 1)", () => {
   it("fechamento gravado vira o comprovante com botão de imprimir", async () => {
     const onConfirm = vi.fn(() => Promise.resolve({ error: null }));
     montar({ sales: [venda(1, [{ metodo: "dinheiro", valor: 50 }])], onConfirm });
+    contar(50, 0, 0, 0);
 
     const botao = screen.getByText("Confirmar Fechamento").closest("button");
     await act(async () => { fireEvent.click(botao); });
@@ -236,5 +248,26 @@ describe("FechamentoModal, botão depois de uma falha (Run 1)", () => {
     expect(screen.queryByText("Confirmar Fechamento")).not.toBeInTheDocument();
     expect(screen.getByText("Imprimir comprovante")).toBeInTheDocument();
     expect(screen.getByText("Concluir")).toBeInTheDocument();
+  });
+});
+
+describe("FechamentoModal, contagem e justificativa (rodada 1.3, R-05)", () => {
+  it("abre com os campos vazios e o botão travado, dizendo o que falta contar", () => {
+    setAppMock({ meiosPagamento: ["dinheiro", "pix"] });
+    montar({ sales: [venda(1, [{ metodo: "dinheiro", valor: 50 }])] });
+    expect(inputConferido(0).value).toBe("");
+    expect(screen.getByText("Confirmar Fechamento").closest("button")).toBeDisabled();
+    expect(screen.getByText(/Conte e digite o valor de Dinheiro, Pix/)).toBeInTheDocument();
+  });
+
+  it("diferença acima de R$ 1,00 pede justificativa antes de fechar", () => {
+    setAppMock({ meiosPagamento: ["dinheiro"] });
+    montar({ sales: [venda(1, [{ metodo: "dinheiro", valor: 50 }])] });
+    contar(40);
+    const botao = screen.getByText("Confirmar Fechamento").closest("button");
+    expect(botao).toBeDisabled();
+    expect(screen.getByText("Justificativa da diferença (obrigatória)")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Ex: sobra/), { target: { value: "troco dado a mais" } });
+    expect(botao).not.toBeDisabled();
   });
 });
