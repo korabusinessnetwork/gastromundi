@@ -5,11 +5,15 @@ import { montarItemCombo, montarItemProdutoEscolhas, itensQueVemNoCombo } from "
 import { formatarReais } from "@/lib/dinheiro";
 import SeletorEscolhas from "./SeletorEscolhas";
 import CategoriasMenu from "@/features/cardapio/desktop/CategoriasMenu";
+import { LuSearch, LuX } from "react-icons/lu";
+import { filtrarPorBusca, normalizarBusca, produtoDoEnter } from "@/features/pdv/regras/buscaProduto";
 import "./ProductGrid.css";
 
 const CAT_COMBOS = "Combos";
 
-export default function ProductGrid({ products, combos = [], gruposPorProduto = {}, onAdd }) {
+// `noCarrinho`: { [idProduto]: quantidade } do que já está no pedido, para o
+// cartão mostrar quantos foram. O toque rápido não deixava rastro na grade.
+export default function ProductGrid({ products, combos = [], gruposPorProduto = {}, onAdd, noCarrinho = {} }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
   // Produto desabilitado no cadastro não é oferecido aqui. O catálogo traz os
@@ -21,6 +25,8 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
   const avulsos = combos.filter(c => c.item_principal_id == null);
   const categorias = ["Todos", ...new Set(vendaveis.map(p => p.category)), ...(avulsos.length ? [CAT_COMBOS] : [])];
   const [catAtiva, setCatAtiva] = useState("Todos");
+  const [busca, setBusca] = useState("");
+  const buscando = normalizarBusca(busca) !== "";
 
   // Item com grupos de escolha (combo flexível ou produto com seleção) abre
   // o seletor antes de ir ao carrinho; sem grupos, vai direto.
@@ -86,17 +92,31 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
   const fimArrasto = () => { arrasto.current.ativo = false; };
   const selecionarCat = (cat) => { if (!arrasto.current.moveu) setCatAtiva(cat); };
 
-  const filtrados = catAtiva === "Todos"
+  const filtrados = buscando
+    ? filtrarPorBusca(vendaveis, busca)
+    : catAtiva === "Todos"
     ? vendaveis
     : vendaveis.filter(p => p.category === catAtiva);
+
+  // Enter na busca: o leitor de código de barras digita o código e aperta
+  // Enter sozinho; digitando o nome, entra o único resultado.
+  const enterNaBusca = () => {
+    const produto = produtoDoEnter(vendaveis, busca);
+    if (!produto) return;
+    clicarProduto(produto);
+    setBusca("");
+  };
 
   // B4 — combos entram na grade junto do produto principal, na mesma
   // categoria (o operador acha o combo onde procuraria o produto):
   // modo "combo" vira um card extra ao lado; modo "substituir" toma o
   // lugar do card do principal enquanto o combo estiver ativo.
   const cards = [];
-  if (catAtiva === "Todos" || catAtiva === CAT_COMBOS) for (const combo of avulsos) cards.push({ tipo: "combo", combo });
-  if (catAtiva !== CAT_COMBOS) for (const produto of filtrados) {
+  const avulsosVisiveis = buscando
+    ? avulsos.filter(c => filtrarPorBusca([{ name: c.nome }], busca).length > 0)
+    : avulsos;
+  if (buscando || catAtiva === "Todos" || catAtiva === CAT_COMBOS) for (const combo of avulsosVisiveis) cards.push({ tipo: "combo", combo });
+  if (buscando || catAtiva !== CAT_COMBOS) for (const produto of filtrados) {
     const doProduto = combos.filter(c => String(c.item_principal_id) === String(produto.id));
     const substituto = doProduto.find(c => c.modo === "substituir");
     if (!substituto) cards.push({ tipo: "produto", produto });
@@ -118,6 +138,29 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
           Sem produto nenhum a barra teria só o chip "Todos", que não filtra
           nada: some para não competir com a orientação de cadastro. */}
       {!catalogoVazio && (
+      <div className="produto-grid__busca">
+        <LuSearch size={18} aria-hidden="true" className="produto-grid__busca-icone" />
+        <input
+          type="search"
+          value={busca}
+          onChange={e => setBusca(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") enterNaBusca(); if (e.key === "Escape") setBusca(""); }}
+          placeholder="Buscar produto pelo nome ou código"
+          data-atalho="F2"
+          aria-keyshortcuts="F2"
+          aria-label="Buscar produto pelo nome ou código"
+          className="produto-grid__busca-input"
+        />
+        {!busca && <kbd className="gm-atalho produto-grid__busca-atalho" aria-hidden="true">F2</kbd>}
+        {busca && (
+          <button type="button" onClick={() => setBusca("")} aria-label="Limpar busca de produto" className="produto-grid__busca-limpar">
+            <LuX size={16} />
+          </button>
+        )}
+      </div>
+      )}
+
+      {!catalogoVazio && !buscando && (
       <div className="produto-grid__barra">
       <CategoriasMenu categorias={categorias} ativa={catAtiva} onEscolher={setCatAtiva} />
       <div
@@ -150,6 +193,7 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
             key={card.produto.id}
             product={card.produto}
             temEscolhas={(gruposPorProduto[card.produto.id]?.length ?? 0) > 0}
+            qtdNoPedido={noCarrinho[card.produto.id] ?? 0}
             onSelecionar={clicarProduto}
           />
         ) : (
@@ -164,6 +208,11 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
                   Cadastre os itens em <strong>Cadastro Produtos</strong>, no menu ao lado.
                   Eles aparecem aqui na hora, prontos para vender.
                 </p>
+              </>
+            ) : buscando ? (
+              <>
+                <p className="produto-grid__vazio-titulo">Nenhum produto com “{busca.trim()}”</p>
+                <p className="produto-grid__vazio-dica">Confira o nome ou limpe a busca para ver tudo.</p>
               </>
             ) : (
               "Nenhum produto nesta categoria"
@@ -188,7 +237,7 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
   );
 }
 
-function ProdutoCard({ product, temEscolhas, onSelecionar }) {
+function ProdutoCard({ product, temEscolhas, qtdNoPedido, onSelecionar }) {
   const [pressed, setPressed] = useState(false);
 
   const handleClick = () => {
@@ -201,7 +250,11 @@ function ProdutoCard({ product, temEscolhas, onSelecionar }) {
     <button
       onClick={handleClick}
       className={`produto-card${pressed ? " produto-card--pressed" : ""}`}
+      aria-label={qtdNoPedido > 0 ? `${product.name}, ${qtdNoPedido} no pedido` : undefined}
     >
+      {qtdNoPedido > 0 && (
+        <span className="produto-card__no-pedido" aria-hidden="true">{qtdNoPedido}</span>
+      )}
       <div className="produto-card__nome">
         {product.name}
       </div>

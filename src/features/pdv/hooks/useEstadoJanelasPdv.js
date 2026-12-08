@@ -8,6 +8,8 @@ export function useEstadoJanelasPdv() {
   const [criando,           setCriando]           = useState(false);
   const [confirmCancelar,        setConfirmCancelar]        = useState(false);
   const [confirmCancelarMotivo,  setConfirmCancelarMotivo]  = useState("");
+  // Voltar com itens não lançados pergunta antes de descartar o carrinho.
+  const [confirmVoltar,     setConfirmVoltar]     = useState(false);
   const [showTransferir,    setShowTransferir]    = useState(false);
   const [showSaldo,         setShowSaldo]         = useState(false);
   const [saldoSenha,        setSaldoSenha]        = useState("");
@@ -21,5 +23,6 @@ export function useEstadoJanelasPdv() {
     setConfirmCancelar, confirmCancelarMotivo, setConfirmCancelarMotivo, showTransferir,
     setShowTransferir, showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro,
     setSaldoSenhaErro, saldoAutorizado, setSaldoAutorizado, saldoSenhaVis, setSaldoSenhaVis,
+    confirmVoltar, setConfirmVoltar,
   };
 }

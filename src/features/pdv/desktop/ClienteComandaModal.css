@@ -11,7 +11,7 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
 }
 
 .cliente-comanda__modal {

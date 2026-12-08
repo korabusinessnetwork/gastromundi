@@ -85,7 +85,7 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
               <LuChartBar size={18} />
             </div>
             <div>
-              <div className="pdv__saldo-titulo">Saldo do Dia</div>
+              <div className="pdv__saldo-titulo">Saldo do dia</div>
               <div className="pdv__saldo-subtitulo">
                 {new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })}
               </div>
@@ -152,8 +152,8 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
             {/* KPIs */}
             <div className="pdv__saldo-kpis">
               {[
-                { label: "Vendas Finalizadas",    value: `${formatarReais(totalVendas)}`, sub: `${qtdVendas} comanda${qtdVendas !== 1 ? "s" : ""}`, tom: "vendas" },
-                { label: "Em Aberto (estimado)",  value: `${formatarReais(totalAberto)}`, sub: `${abertas.length} comanda${abertas.length !== 1 ? "s" : ""} ativa${abertas.length !== 1 ? "s" : ""}`, tom: "aberto" },
+                { label: "Vendas finalizadas",    value: formatarReais(totalVendas), sub: `${qtdVendas} comanda${qtdVendas !== 1 ? "s" : ""}`, tom: "vendas" },
+                { label: "Em Aberto (estimado)",  value: formatarReais(totalAberto), sub: `${abertas.length} comanda${abertas.length !== 1 ? "s" : ""} ativa${abertas.length !== 1 ? "s" : ""}`, tom: "aberto" },
               ].map(k => (
                 <div key={k.label} className="pdv__saldo-kpi">
                   <div className="pdv__saldo-kpi-label">{k.label}</div>
@@ -200,7 +200,7 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
             {/* Total geral */}
             <div className="pdv__saldo-total">
               <div className="pdv__saldo-total-info">
-                <div className="pdv__saldo-total-titulo">Total do Dia (projetado)</div>
+                <div className="pdv__saldo-total-titulo">Total do dia (projetado)</div>
                 <div className="pdv__saldo-kpi-sub">Fechadas + em aberto · cancelamentos não incluídos</div>
               </div>
               <div className="pdv__saldo-total-valor">

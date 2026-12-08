@@ -795,19 +795,6 @@
 
 /* ── Leva 15.1 — remover produto na finalização ── */
 
-.checkout-view__btn-remover-item {
-  border-radius: 10px;
-  cursor: pointer;
-  padding: 10px 18px;
-  font-weight: 700;
-  font-size: var(--fs-base);   /* role: botão (era 17px) */
-  line-height: var(--lh-base);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: inherit;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
 
 .checkout-view__item-remover {
   width: 44px;
@@ -1182,6 +1169,26 @@
   cursor: not-allowed;
   box-shadow: none;
 }
+/* Enquanto grava: ícone girando e uma frase de calma no momento de maior
+   ansiedade da venda. O botão fica desativado, então o fundo é o apagado. */
+.checkout-view__btn-confirmar-processando {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--gm-text);
+}
+
+.checkout-view__girando {
+  animation: checkout-view-girar 0.9s linear infinite;
+}
+
+@keyframes checkout-view-girar { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .checkout-view__girando { animation: none; }
+}
+
 .checkout-view__btn-confirmar--pode {
   background: var(--gm-green);
   cursor: pointer;
@@ -1548,11 +1555,6 @@
 }
 .checkout-view__btn-voltar,
 .checkout-view__btn-ajuste,
-.checkout-view__btn-remover-item {
-  background: var(--gm-surface);
-  border: 1.5px solid var(--gm-border);
-  color: var(--gm-text);
-}
 .checkout-view__btn-voltar {
   cursor: pointer;
 }
@@ -1567,11 +1569,6 @@
 }
 /* Desconto ou acréscimo aplicado: o botão ganha a cor do ajuste. */
 .checkout-view__btn-ajuste--desconto,
-.checkout-view__btn-remover-item--ativo {
-  background: color-mix(in srgb, var(--gm-red) 9%, transparent);
-  border-color: color-mix(in srgb, var(--gm-red) 40%, transparent);
-  color: var(--gm-red);
-}
 .checkout-view__btn-ajuste--acrescimo {
   background: color-mix(in srgb, var(--gm-green) 9%, transparent);
   border-color: color-mix(in srgb, var(--gm-green) 40%, transparent);
@@ -1685,4 +1682,48 @@
   width: 40px;
   height: 40px;
   flex-shrink: 0;
+}
+
+/* ── Toque (avaliação de design, passo 4) ─────────────────────────────
+ * Valor de cada parte do pagamento dividido: era um campo de 35px com
+ * dinheiro em 13px. É valor que se digita com o dedo e se confere de longe. */
+.checkout-view__split-input {
+  min-height: var(--tap-min);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+}
+
+/* ── Dinheiro rápido (avaliação de design, passo 5) ───────────────────
+ * Valor exato e as próximas notas redondas: um toque em vez de digitar. */
+.checkout-view__notas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.checkout-view__nota {
+  min-height: 52px;
+  border-radius: 12px;
+  border: 1.5px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.checkout-view__nota--ativa {
+  border-color: var(--gm-green);
+  background: color-mix(in srgb, var(--gm-green) 10%, var(--gm-card));
+}
+
+/* Uma linha de ajuda no ponto em que a dúvida aparece (divisão do pagamento). */
+.checkout-view__ajuda {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
 }

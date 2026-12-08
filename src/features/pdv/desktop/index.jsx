@@ -19,11 +19,16 @@ import ModalNovaComanda from "./pdv/ModalNovaComanda";
 import ModalCancelarComanda from "./pdv/ModalCancelarComanda";
 import ModalTransferirItens from "./pdv/ModalTransferirItens";
 import ConfirmarCancelarPedido from "./pdv/ConfirmarCancelarPedido";
+import ConfirmarVoltar from "./pdv/ConfirmarVoltar";
+import { useAtalhosDeTecla } from "@/features/pdv/hooks/useAtalhosDeTecla";
 import ModalEscolherMesa from "./pdv/ModalEscolherMesa";
 import "./PDVView.css";
+import { ehGerencia } from "@/constants/roles";
 
 export default function PDVView({ notify }) {
   const tela = usePdv({ notify });
+  const ehGestao = ehGerencia(tela.currentUser);
+  useAtalhosDeTecla();
   const {
     mode, setMode, selected, cartItems, toast, alertaAberto, setAlertaAberto, cupomNfce, setCupomNfce, alertaValidadeAberto, setAlertaValidadeAberto, buscaComanda, setBuscaComanda, currentUser, users, bootstrapLoading, metodosCustom, diasAlertaValidade, products, estoque, estoqueMinimos, pending, lancadas, caixaAberto, sales, mesas, mesasLoading, atualizarStatusMesa, showNova, confirmCancelar, showTransferir, showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro, setSaldoSenhaErro, saldoAutorizado, setSaldoAutorizado, saldoSenhaVis, setSaldoSenhaVis, showCancelarComanda, showMesa, mesaPendingOrder, showCliente, setShowCliente, clientePendingOrder, setClientePendingOrder, clienteSel, setClienteSel, salvandoCliente, sz, emPainel, painelEnxuto, abertas, emUsoPorOutro, handleSelectComanda, handleConfirmarClienteComanda, handleConfirmPayment, handleRemoverItemCheckout, handleBack, isMob, handleOpenEmpty,
   } = tela;
@@ -43,9 +48,9 @@ export default function PDVView({ notify }) {
           <div className="pdv__lock-icone">
             <LuLock size={36} color={varColor(C.accent)} />
           </div>
-          <div className="pdv__lock-titulo">Caixa Fechado</div>
+          <div className="pdv__lock-titulo">Caixa fechado</div>
           <div className="pdv__lock-desc">
-            O caixa está fechado. Para realizar operações na frente de caixa, solicite ao responsável que abra o caixa.
+            Para vender, o caixa precisa estar aberto. Quem pode abrir encontra o botão Abrir caixa no fim do menu ao lado; se não for você, chame o responsável.
           </div>
         </div>
       </div>
@@ -68,7 +73,10 @@ export default function PDVView({ notify }) {
         // PDV somava por conta própria — tratava prato sem controle de estoque
         // como zerado e ignorava o mínimo cadastrado — e as duas telas exibiam
         // números diferentes no mesmo instante.
-        const { semEstoque: criticos, baixos } = classificarEstoque(products, estoque, estoqueMinimos);
+        const { semEstoque: criticos, baixos: baixosTodos } = classificarEstoque(products, estoque, estoqueMinimos);
+        // Caixa vê só o que acabou (não dá para vender); estoque baixo e
+        // validade são assunto de quem repõe, gerente e administrador.
+        const baixos = ehGestao ? baixosTodos : [];
         const total = criticos.length + baixos.length;
         if (total === 0) return null;
         return (
@@ -82,7 +90,7 @@ export default function PDVView({ notify }) {
               <span className="pdv__alerta-label">
                 {criticos.length > 0 && `${criticos.length} produto${criticos.length !== 1 ? "s" : ""} sem estoque`}
                 {criticos.length > 0 && baixos.length > 0 && " · "}
-                {baixos.length > 0 && `${baixos.length} produtos com estoque baixo`}
+                {baixos.length > 0 && `${baixos.length} ${baixos.length === 1 ? "produto" : "produtos"} com estoque baixo`}
               </span>
               <span className="pdv__alerta-toggle">
                 {alertaAberto ? <><LuChevronUp size={14} /> Ocultar</> : <><LuChevronDown size={14} /> Ver</>}
@@ -109,14 +117,14 @@ export default function PDVView({ notify }) {
       })()}
 
       {/* ── Alerta de validade (C1) — mesmo padrão do alerta de estoque ── */}
-      {emPainel && !painelEnxuto && (() => {
+      {emPainel && !painelEnxuto && ehGestao && (() => {
         const vencendo = produtosVencendo(products, diasAlertaValidade ?? 7);
         if (vencendo.length === 0) return null;
         const vencidos = vencendo.filter(v => v.vencido);
         const proximos = vencendo.filter(v => !v.vencido);
         const rotuloDias = (dias) => dias < 0
-          ? `vencido há ${Math.abs(dias)}d`
-          : dias === 0 ? "vence hoje" : `${dias}d`;
+          ? `venceu há ${Math.abs(dias)} ${Math.abs(dias) === 1 ? "dia" : "dias"}`
+          : dias === 0 ? "vence hoje" : dias === 1 ? "vence amanhã" : `vence em ${dias} dias`;
         return (
           <div className="pdv__alerta pdv__alerta--critico">
             <button
@@ -170,8 +178,8 @@ export default function PDVView({ notify }) {
              O toast normal mora no cabeçalho, que some no celular. Sem esta
              versão flutuante, lançar pedido no celular não daria retorno. */}
       {painelEnxuto && (
-        <div className={`pdv__toast pdv__toast--flutuante${toast ? " pdv__toast--visivel" : ""}`}>
-          ✓ Pedido lançado!
+        <div role="status" aria-live="polite" className={`pdv__toast pdv__toast--flutuante${toast ? " pdv__toast--visivel" : ""}`}>
+          {toast && "✓ Pedido lançado!"}
         </div>
       )}
 
@@ -187,12 +195,15 @@ export default function PDVView({ notify }) {
               value={buscaComanda}
               onChange={e => { if (e.target.value === "" || /^\d+$/.test(e.target.value)) setBuscaComanda(e.target.value); }}
               placeholder="Buscar comanda..."
+              aria-label="Buscar comanda pelo número"
               inputMode="numeric"
               className={`pdv__busca-input${buscaComanda ? " pdv__busca-input--preenchido" : ""}`}
             />
             {buscaComanda && (
               <button
+                type="button"
                 onClick={() => setBuscaComanda("")}
+                aria-label="Limpar busca"
                 className="pdv__busca-limpar"
               >
                 <LuX size={16} />
@@ -294,6 +305,7 @@ export default function PDVView({ notify }) {
 
       {/* ── Popup: Confirmar cancelamento ───────────────────────── */}
       {confirmCancelar && <ConfirmarCancelarPedido tela={tela} />}
+      {tela.confirmVoltar && <ConfirmarVoltar tela={tela} />}
 
       {/* ── Popup: Mesa ──────────────────────────────────────────── */}
       {showMesa && mesaPendingOrder && <ModalEscolherMesa tela={tela} />}

@@ -22,22 +22,23 @@ export default function ConfirmarCancelarPedido({ tela }) {
                 <LuTrash2 size={22} aria-hidden="true" />
               </div>
               <div>
-                <div className="pdv__modal-titulo pdv__confirm-titulo">Cancelar pedido?</div>
+                <div className="pdv__modal-titulo pdv__confirm-titulo">Cancelar comanda?</div>
                 <div className="pdv__modal-subtitulo pdv__confirm-subtitulo">
-                  {/^\d+$/.test(String(selected?.comanda ?? "").trim()) ? `Comanda ${selected?.comanda}` : selected?.comanda}
+                  {fmtComanda(selected?.comanda)}
                 </div>
               </div>
             </div>
 
             <div className="pdv__modal-aviso pdv__confirm-aviso">
-              A comanda será <strong className="pdv__modal-vermelho">removida permanentemente</strong>. Esta ação não pode ser desfeita.
+              Nada foi lançado ainda, então não precisa de senha. A comanda some da lista e isso não pode ser desfeito.
             </div>
 
             <div className="pdv__confirm-campo">
-              <div className="pdv__modal-label">
+              <label className="pdv__modal-label" htmlFor="pdv-cancelar-pedido-motivo">
                 Motivo do cancelamento <span className="pdv__modal-vermelho">*</span>
-              </div>
+              </label>
               <input
+                id="pdv-cancelar-pedido-motivo"
                 autoFocus
                 type="text"
                 value={confirmCancelarMotivo}

@@ -43,11 +43,11 @@ describe("PDVView (smoke)", () => {
     expect(screen.getByText(/0 comandas em aberto|0 comanda em aberto/)).toBeInTheDocument();
   });
 
-  it("mostra a tela de 'Caixa Fechado' quando o caixa está fechado", () => {
+  it("mostra a tela de 'Caixa fechado' quando o caixa está fechado", () => {
     setAppMock({ caixaAberto: false });
 
     renderWithProviders(<PDVView />);
 
-    expect(screen.getByText("Caixa Fechado")).toBeInTheDocument();
+    expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
   });
 });

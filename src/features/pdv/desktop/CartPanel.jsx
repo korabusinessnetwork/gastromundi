@@ -14,7 +14,9 @@ import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import { formatarReais } from "@/lib/dinheiro";
 
 
-export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, onLancar, onFinalizar, salvando, onRemoveAcumulado }) {
+// `balcao`: o estabelecimento cobra na hora (Configurações, Como é o atendimento).
+// Muda só o peso dos botões: no balcão Finalizar é o principal, no salão é Lançar.
+export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, onLancar, onFinalizar, salvando, onRemoveAcumulado, balcao = false }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
 
@@ -73,6 +75,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
 
   const abrirExcluir = (tipo, idx, item) => {
     const qtyMax = item.qty ?? 1;
+    // Item ainda não lançado, com uma unidade só: a lixeira tira direto, igual
+    // ao botão de menos. A janela só abre quando há quantidade para escolher.
+    if (tipo === "carrinho" && qtyMax <= 1) { onChangeQty(idx, 0); return; }
     setConfirmExcluir({ tipo, idx, qtyMax, qtySel: 1, motivo: "", item });
     setQtyInputStr("1");
     setItemSenha(""); setItemSenhaErro(""); setItemSenhaVis(false); setItemSenhaOk(false);
@@ -103,7 +108,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
 
   return (
     <div
-      className={`cart-panel${isMob ? " cart-panel--mob" : ""}`}
+      className={`cart-panel${isMob ? " cart-panel--mob" : ""}${balcao ? " cart-panel--balcao" : ""}`}
       style={{
         "--cart-largura": isMob ? "100%" : `${sz.cartWidth}px`,
         "--cart-pad": `${sz.pad}px`,
@@ -132,7 +137,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
       <div className="cart-panel__lista">
         {!temItens ? (
           <div className="cart-panel__vazio">
-            Clique nos produtos para adicionar
+            Toque nos produtos para adicionar
           </div>
         ) : (
           <>
@@ -179,8 +184,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                         </div>
                         {onRemoveAcumulado && !cancelado && (
                           <button
+                            type="button"
                             onClick={() => abrirExcluir("lancado", idx, item)}
-                            title="Cancelar item"
+                            aria-label={`Cancelar ${item.name}`}
                             className="cart-panel__btn-remover"
                           >
                             <LuTrash2 size={15} />
@@ -218,11 +224,12 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                       {item.name}
                     </div>
                     <button
+                      type="button"
                       onClick={() => addObsDraft(i)}
-                      title="Adicionar observação"
+                      aria-label={`Adicionar observação em ${item.name}`}
                       className={`cart-panel__btn-obs${hasObs ? " cart-panel__btn-obs--ativo" : ""}`}
                     >
-                      <LuFileText size={16} />
+                      <LuFileText size={16} aria-hidden="true" /> Obs.
                     </button>
                   </div>
                   <div className="cart-panel__qty-controles">
@@ -232,8 +239,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                     </span>
                     <QtyBtn onClick={() => onChangeQty(i, item.qty + 1)} label="+" />
                     <button
+                      type="button"
                       onClick={() => abrirExcluir("carrinho", i, item)}
-                      title="Remover item"
+                      aria-label={`Tirar ${item.name}`}
                       className="cart-panel__btn-remover"
                     >
                       <LuTrash2 size={15} />
@@ -263,7 +271,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                     <span className="cart-panel__obs-chip-texto">
                       {obs}
                     </span>
-                    <button onClick={() => removeObs(i, j)} className="cart-panel__obs-remover">
+                    <button type="button" onClick={() => removeObs(i, j)} aria-label={`Tirar observação ${obs}`} className="cart-panel__obs-remover">
                       <LuX size={12} />
                     </button>
                   </div>
@@ -322,16 +330,19 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           disabled={!temItensNovos || salvando}
           className={`cart-panel__btn-lancar${temItensNovos ? " cart-panel__btn-lancar--pode" : ""}`}
         >
-          {salvando ? "Salvando..." : <><LuCheck size={15} className="cart-panel__icone-botao" />Lançar Pedido</>}
+          {salvando ? "Salvando..." : <><LuCheck size={15} className="cart-panel__icone-botao" />Lançar pedido</>}
         </button>
 
         <button
           onClick={() => setConfirmando(true)}
           disabled={!temItens}
+          data-atalho="F9"
+          aria-keyshortcuts="F9"
           className={`cart-panel__btn-finalizar${temItens ? " cart-panel__btn-finalizar--pode" : ""}`}
         >
           <LuWallet size={15} className="cart-panel__icone-botao" />
-          Finalizar Comanda{totalGeral > 0 && <span className="cart-panel__valor-inteiro">{` · ${formatarReais(totalGeral)}`}</span>}
+          Finalizar comanda{totalGeral > 0 && <span className="cart-panel__valor-inteiro">{` · ${formatarReais(totalGeral)}`}</span>}
+          <kbd className="gm-atalho" aria-hidden="true">F9</kbd>
         </button>
       </div>
 
@@ -447,7 +458,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                     className={`cart-panel__senha-input${itemSenhaOk ? " cart-panel__senha-input--ok" : ""}`}
                     aria-invalid={!!itemSenhaErro}
                   />
-                  <button onClick={() => setItemSenhaVis(v => !v)} className="cart-panel__senha-olho">
+                  <button type="button" onClick={() => setItemSenhaVis(v => !v)} aria-label={itemSenhaVis ? "Esconder senha" : "Mostrar senha"} className="cart-panel__senha-olho">
                     {itemSenhaVis ? <LuEyeOff size={16} /> : <LuEye size={16} />}
                   </button>
                 </div>
@@ -491,7 +502,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
           className="cart-panel__overlay"
         >
           <div className="cart-panel__modal cart-panel__modal--finalizar">
-            <div className="cart-panel__modal-titulo">Finalizar Comanda?</div>
+            <div className="cart-panel__modal-titulo">Finalizar comanda?</div>
             <div className="cart-panel__modal-subtexto">{fmtComanda(comanda?.comanda)}</div>
 
             <div className="cart-panel__resumo-finalizar">
@@ -500,6 +511,11 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   {qtdGeral} {qtdGeral === 1 ? "item" : "itens"} consumidos
                 </div>
                 <div className="cart-panel__resumo-linha-sub">Vai para a tela de pagamento</div>
+                {temItensNovos && (
+                  <div className="cart-panel__resumo-linha-sub">
+                    Os itens ainda não lançados vão direto para a conta, sem sair na cozinha.
+                  </div>
+                )}
               </div>
               <div className="cart-panel__resumo-total">
                 <div className="cart-panel__resumo-total-label">Total</div>
@@ -532,7 +548,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
 function QtyBtn({ onClick, label }) {
   return (
     <button
+      type="button"
       onClick={onClick}
+      aria-label={label === "−" ? "Diminuir quantidade" : "Aumentar quantidade"}
       className="cart-panel__qty-btn"
     >
       {label === "−" ? <LuMinus size={15} /> : <LuPlus size={15} />}

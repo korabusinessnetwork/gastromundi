@@ -11,6 +11,9 @@ import "./VendaConcluida.css";
  */
 export default function VendaConcluida({ venda, statusImpressao, erroImpressao, onImprimir, onConcluir }) {
   const imprimindo = statusImpressao === "imprimindo";
+  // O troco é o número que o caixa precisa agora, contando as notas: antes
+  // ele ficava só na tela anterior e sumia ao confirmar.
+  const troco = (venda.pagamentos ?? []).reduce((soma, p) => soma + (Number(p.troco) || 0), 0);
   return (
     <div className="checkout-view checkout-view--concluido">
       <div className="venda-concluida">
@@ -21,6 +24,13 @@ export default function VendaConcluida({ venda, statusImpressao, erroImpressao, 
         <div className="venda-concluida__sub">
           {fmtComanda(venda.comanda)} · {formatarReais(Number(venda.total ?? 0))}
         </div>
+
+        {troco >= 0.005 && (
+          <div className="venda-concluida__troco" role="status">
+            <span className="venda-concluida__troco-rotulo">Troco</span>
+            <span className="venda-concluida__troco-valor">{formatarReais(troco)}</span>
+          </div>
+        )}
 
         <div className="venda-concluida__acoes">
           <button

@@ -4,6 +4,7 @@ import { gravarConfig } from "./gravarConfig";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { METODOS_TEF_PADRAO } from "@/features/pdv/regras/tef";
 import { LIMITE_SANGRIA_PADRAO, limiteSangriaValido } from "@/features/caixa/regras/caixaMovimentos";
+import { MODO_PDV_PADRAO, modoPdvValido, PERCENTUAL_TAXA_PADRAO, percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 import { salvarSnapshot, lerSnapshot } from "@/lib/offline/snapshot";
 import { METODOS_PADRAO } from "@/features/pdv/regras/pagamento";
 
@@ -31,6 +32,10 @@ export function ConfigProvider({ tenantIdRef, children }) {
   const [taxaServico,        setTaxaServicoLocal]        = useState(false);
   const [diasAlertaValidade, setDiasAlertaValidadeLocal] = useState(7); // C1, janela de alerta de validade
   const [limiteSangria,      setLimiteSangriaLocal]      = useState(LIMITE_SANGRIA_PADRAO);
+  // Balcão ou salão, e o percentual da taxa de serviço: por estabelecimento
+  // (decisão 017), em chaves da tabela `config`, sem coluna nova.
+  const [modoPdv,            setModoPdvLocal]            = useState(MODO_PDV_PADRAO);
+  const [percentualTaxa,     setPercentualTaxaLocal]     = useState(PERCENTUAL_TAXA_PADRAO);
   // Leva 13: endereço da página do Palm servida pela Ponte KORA
   // (http://IP:porta/palm?t=token). Persistido em config para o Palm
   // saber para onde ir quando a internet cair.
@@ -121,6 +126,20 @@ export function ConfigProvider({ tenantIdRef, children }) {
     return gravarConfig("limite_sangria", n, () => setLimiteSangriaLocal(anterior));
   };
 
+  const setModoPdv = async (val) => {
+    const anterior = modoPdv;
+    const modo = modoPdvValido(val);
+    setModoPdvLocal(modo);
+    return gravarConfig("modo_pdv", modo, () => setModoPdvLocal(anterior));
+  };
+
+  const setPercentualTaxa = async (val) => {
+    const anterior = percentualTaxa;
+    const n = percentualTaxaValido(val);
+    setPercentualTaxaLocal(n);
+    return gravarConfig("taxa_servico_percentual", n, () => setPercentualTaxaLocal(anterior));
+  };
+
   // ── Carga (só o AppProvider chama) ──────────────────────────────
   /** Linhas `{ key, value }` de `config`, como vêm da abertura. */
   const hidratarDaCarga = (configData) => {
@@ -140,6 +159,10 @@ export function ConfigProvider({ tenantIdRef, children }) {
     // (decisão 017). Valor torto cai no padrão dentro de limiteSangriaValido.
     const limite = configData.find(c => c.key === "limite_sangria");
     if (limite?.value != null) setLimiteSangriaLocal(limiteSangriaValido(limite.value));
+    const modo = configData.find(c => c.key === "modo_pdv");
+    if (modo?.value != null) setModoPdvLocal(modoPdvValido(modo.value));
+    const percentual = configData.find(c => c.key === "taxa_servico_percentual");
+    if (percentual?.value != null) setPercentualTaxaLocal(percentualTaxaValido(percentual.value));
     // Leva 13: endereço do Palm na ponte local (salvo pela bridge)
     const ponte = configData.find(c => c.key === "ponte_endereco");
     if (typeof ponte?.value === "string" && ponte.value) setPonteEnderecoLocal(ponte.value);
@@ -157,6 +180,10 @@ export function ConfigProvider({ tenantIdRef, children }) {
     if (Array.isArray(config.metodosCustom)) setMetodosCustomLocal(config.metodosCustom);
     if (Array.isArray(config.metodosTef))    setMetodosTefLocal(config.metodosTef);
     if (config.taxaServico !== undefined) setTaxaServicoLocal(!!config.taxaServico);
+    // Sem internet a venda continua: o percentual cobrado e o jeito do caixa
+    // têm de ser os do estabelecimento, não o padrão.
+    if (config.modoPdv !== undefined) setModoPdvLocal(modoPdvValido(config.modoPdv));
+    if (config.percentualTaxa !== undefined) setPercentualTaxaLocal(percentualTaxaValido(config.percentualTaxa));
     if (typeof config.ponteEndereco === "string" && config.ponteEndereco) setPonteEnderecoLocal(config.ponteEndereco);
     // Sem internet a Ponte é justamente o que segura o serviço, então a
     // chave de liga/desliga vem do snapshot como qualquer outro ajuste.
@@ -176,12 +203,16 @@ export function ConfigProvider({ tenantIdRef, children }) {
   const setPonteLocalAtivaEstavel    = useFuncaoEstavel(setPonteLocalAtiva);
   const setDiasAlertaValidadeEstavel = useFuncaoEstavel(setDiasAlertaValidade);
   const setLimiteSangriaEstavel      = useFuncaoEstavel(setLimiteSangria);
+  const setModoPdvEstavel            = useFuncaoEstavel(setModoPdv);
+  const setPercentualTaxaEstavel     = useFuncaoEstavel(setPercentualTaxa);
   const hidratarDaCargaEstavel       = useFuncaoEstavel(hidratarDaCarga);
   const hidratarDoSnapshotEstavel    = useFuncaoEstavel(hidratarDoSnapshot);
 
   const valorConfig = useMemo(() => ({
     meiosPagamento, metodosCustom, metodosTef, taxaServico,
-    ponteEndereco, ponteLocalAtiva, diasAlertaValidade, limiteSangria,
+    ponteEndereco, ponteLocalAtiva, diasAlertaValidade, limiteSangria, modoPdv, percentualTaxa,
+    setModoPdv: setModoPdvEstavel,
+    setPercentualTaxa: setPercentualTaxaEstavel,
     setMeiosPagamento: setMeiosPagamentoEstavel,
     setMetodosCustom: setMetodosCustomEstavel,
     setMetodosTef: setMetodosTefEstavel,
@@ -193,7 +224,8 @@ export function ConfigProvider({ tenantIdRef, children }) {
   }), [meiosPagamento, metodosCustom, metodosTef, taxaServico, ponteEndereco, ponteLocalAtiva,
     diasAlertaValidade, limiteSangria, setMeiosPagamentoEstavel, setMetodosCustomEstavel,
     setMetodosTefEstavel, setTaxaServicoEstavel, setPonteEnderecoEstavel, setPonteLocalAtivaEstavel,
-    setDiasAlertaValidadeEstavel, setLimiteSangriaEstavel]);
+    setDiasAlertaValidadeEstavel, setLimiteSangriaEstavel, modoPdv, percentualTaxa,
+    setModoPdvEstavel, setPercentualTaxaEstavel]);
 
   const valorCarga = useMemo(() => ({
     hidratarDaCarga: hidratarDaCargaEstavel,

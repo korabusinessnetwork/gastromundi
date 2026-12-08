@@ -110,7 +110,7 @@ describe("PDVView, total gravado em cada caminho", () => {
 
     entrarNaComandaSete();
     adicionarCerveja(3);
-    await clicar("Lançar Pedido");
+    await clicar("Lançar pedido");
 
     const [id, mudancas] = updatePending.mock.calls[0];
     expect(id).toBe("ORDEM7");
@@ -124,7 +124,7 @@ describe("PDVView, total gravado em cada caminho", () => {
 
     entrarNaComandaSete();
     adicionarCerveja(3);
-    fireEvent.click(screen.getByRole("button", { name: /Finalizar Comanda/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
     await clicar("Sim, finalizar");
 
     const [id, mudancas] = updatePending.mock.calls[0];
@@ -137,7 +137,7 @@ describe("PDVView, total gravado em cada caminho", () => {
 
     entrarNaComandaSete();
     // Carrinho vazio: finalizar vai direto para o checkout, sem gravar nada.
-    fireEvent.click(screen.getByRole("button", { name: /Finalizar Comanda/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
     await clicar("Sim, finalizar");
     expect(updatePending).not.toHaveBeenCalled();
 
@@ -160,8 +160,8 @@ describe("PDVView, total gravado em cada caminho", () => {
     montar([comanda("ORDEM7", "7", [CERVEJA_3, BATATA], 68.3)]);
 
     entrarNaComandaSete();
-    // O segundo botão de lixeira é o da Batata (a lista não é reindexada).
-    fireEvent.click(screen.getAllByRole("button", { name: "Cancelar item" })[1]);
+    // Cada lixeira diz o nome do item que cancela.
+    fireEvent.click(screen.getByRole("button", { name: `Cancelar ${BATATA.name}` }));
     fireEvent.change(screen.getByPlaceholderText("Ex: cliente desistiu, pedido errado..."), {
       target: { value: "cliente desistiu" },
     });

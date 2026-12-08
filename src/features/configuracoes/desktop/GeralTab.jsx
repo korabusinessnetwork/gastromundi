@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { useConfig } from "@/context/AppContext";
 import { LIMITE_SANGRIA_PADRAO } from "@/features/caixa/regras/caixaMovimentos";
+import { PERCENTUAL_TAXA_MAXIMO, rotuloPercentual } from "@/features/pdv/regras/modoPdv";
 
 export default function GeralTab({ sz }) {
-  const { taxaServico, setTaxaServico, diasAlertaValidade, setDiasAlertaValidade, limiteSangria, setLimiteSangria } = useConfig();
+  const { taxaServico, setTaxaServico, diasAlertaValidade, setDiasAlertaValidade, limiteSangria, setLimiteSangria, modoPdv, setModoPdv, percentualTaxa, setPercentualTaxa } = useConfig();
   const [saving, setSaving] = useState(false);
   const [dias, setDias] = useState(String(diasAlertaValidade ?? 7));
   const [savingDias, setSavingDias] = useState(false);
@@ -11,6 +12,11 @@ export default function GeralTab({ sz }) {
   const [limite, setLimite] = useState(String(limiteSangria ?? LIMITE_SANGRIA_PADRAO));
   const [savingLimite, setSavingLimite] = useState(false);
 
+  const [percentual, setPercentual] = useState(String(percentualTaxa ?? 10));
+  const [savingPercentual, setSavingPercentual] = useState(false);
+  const [savingModo, setSavingModo] = useState(false);
+
+  useEffect(() => { setPercentual(String(percentualTaxa ?? 10)); }, [percentualTaxa]);
   useEffect(() => { setDias(String(diasAlertaValidade ?? 7)); }, [diasAlertaValidade]);
   useEffect(() => { setLimite(String(limiteSangria ?? LIMITE_SANGRIA_PADRAO)); }, [limiteSangria]);
 
@@ -18,6 +24,19 @@ export default function GeralTab({ sz }) {
     setSaving(true);
     await setTaxaServico(!taxaServico);
     setSaving(false);
+  };
+
+  const escolherModo = async (modo) => {
+    if (modo === modoPdv || savingModo) return;
+    setSavingModo(true);
+    await setModoPdv(modo);
+    setSavingModo(false);
+  };
+
+  const handleSalvarPercentual = async () => {
+    setSavingPercentual(true);
+    await setPercentualTaxa(percentual);
+    setSavingPercentual(false);
   };
 
   const handleSalvarDias = async () => {
@@ -32,6 +51,10 @@ export default function GeralTab({ sz }) {
     setSavingLimite(false);
   };
 
+  const percentualNum = Number(String(percentual).replace(",", "."));
+  const percentualValido = Number.isFinite(percentualNum) && percentualNum > 0 && percentualNum <= PERCENTUAL_TAXA_MAXIMO;
+  const percentualAlterado = String(percentualTaxa ?? 10) !== String(percentual).trim();
+
   const diasNum = Number(dias);
   const diasValido = Number.isFinite(diasNum) && diasNum >= 1 && diasNum <= 365;
   const diasAlterado = String(diasAlertaValidade ?? 7) !== String(dias).trim();
@@ -43,16 +66,72 @@ export default function GeralTab({ sz }) {
 
   return (
     <div className="geral-tab" style={{ "--geral-pad": `${sz.pad}px` }}>
+      {/* Como a Frente de Caixa trabalha: muda o botão em destaque e se a
+          comanda pede mesa. Cada estabelecimento escolhe o seu (decisão 017). */}
+      <div className="geral-tab__card geral-tab__card--coluna">
+        <div className="geral-tab__texto">
+          <div className="geral-tab__titulo" id="geral-modo-pdv">Como é o atendimento</div>
+          <div className="geral-tab__ajuda">
+            Muda o botão em destaque na Frente de Caixa e se a comanda pede mesa
+          </div>
+        </div>
+        <div className="geral-tab__modos" role="radiogroup" aria-labelledby="geral-modo-pdv">
+          {[
+            { id: "salao",  nome: "Salão, com mesa",       ajuda: "Pede a mesa ao abrir a comanda. Em destaque: Lançar pedido, que manda para a cozinha." },
+            { id: "balcao", nome: "Balcão, sem mesa",      ajuda: "A mesa é opcional. Em destaque: Finalizar comanda, que cobra na hora." },
+          ].map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={modoPdv === m.id}
+              disabled={savingModo}
+              onClick={() => escolherModo(m.id)}
+              className={`geral-tab__modo${modoPdv === m.id ? " geral-tab__modo--ativo" : ""}`}
+            >
+              <span className="geral-tab__modo-nome">{m.nome}</span>
+              <span className="geral-tab__modo-ajuda">{m.ajuda}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="geral-tab__card">
         <div className="geral-tab__texto">
-          <div className="geral-tab__titulo">Taxa de Serviço</div>
+          <div className="geral-tab__titulo">Taxa de serviço</div>
           <div className="geral-tab__ajuda">
-            Cobra automaticamente 10% de taxa de serviço no fechamento
+            Cobra automaticamente {rotuloPercentual(percentualTaxa)} de taxa de serviço no fechamento
           </div>
+          {taxaServico && (
+            <div className="geral-tab__linha geral-tab__linha--abaixo">
+              <input
+                type="number"
+                min="0.5"
+                max={PERCENTUAL_TAXA_MAXIMO}
+                step="0.5"
+                value={percentual}
+                onChange={e => setPercentual(e.target.value)}
+                aria-label="Percentual da taxa de serviço"
+                aria-invalid={percentualValido ? undefined : true}
+                className="geral-tab__input-dias geral-tab__campo"
+              />
+              <span className="geral-tab__label-dias">%</span>
+              <button
+                onClick={handleSalvarPercentual}
+                disabled={savingPercentual || !percentualValido || !percentualAlterado}
+                className="geral-tab__btn-salvar-dias"
+              >
+                {savingPercentual ? "Salvando…" : "Salvar"}
+              </button>
+            </div>
+          )}
         </div>
         <button
           onClick={handleToggle}
           disabled={saving}
+          role="switch"
+          aria-checked={!!taxaServico}
+          aria-label="Cobrar taxa de serviço"
           className={`geral-tab__toggle${taxaServico ? " geral-tab__toggle--ligada" : ""}`}
         >
           <span className="geral-tab__toggle-bolinha" />

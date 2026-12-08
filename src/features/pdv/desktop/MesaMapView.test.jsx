@@ -94,7 +94,7 @@ describe("MesaMapView (mapa)", () => {
     const pedido = comanda({ items: [] });
     renderMapa([{ numero: "5" }], [pedido]);
 
-    fireEvent.click(screen.getByTitle(/^Mesa 5/));
+    fireEvent.click(screen.getByRole("button", { name: /^Mesa 5/ }));
 
     expect(onSelectComanda).toHaveBeenCalledWith(pedido);
     expect(onOpenEmpty).not.toHaveBeenCalled();
@@ -104,7 +104,7 @@ describe("MesaMapView (mapa)", () => {
     const pedido = comanda();
     renderMapa([{ numero: "5", status_manual: "manutencao" }], [pedido]);
 
-    fireEvent.click(screen.getByTitle(/^Mesa 5/));
+    fireEvent.click(screen.getByRole("button", { name: /^Mesa 5/ }));
 
     expect(onSelectComanda).toHaveBeenCalledWith(pedido);
   });
@@ -112,7 +112,7 @@ describe("MesaMapView (mapa)", () => {
   it("clicar em mesa em manutenção sem conta não abre comanda nenhuma", () => {
     renderMapa([{ numero: "5", status_manual: "manutencao" }], []);
 
-    fireEvent.click(screen.getByTitle(/^Mesa 5/));
+    fireEvent.click(screen.getByRole("button", { name: /^Mesa 5/ }));
 
     expect(onSelectComanda).not.toHaveBeenCalled();
     expect(onOpenEmpty).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ describe("MesaMapView (mapa)", () => {
   it("clicar em mesa livre abre comanda nova nessa mesa", () => {
     renderMapa([{ numero: "7" }], []);
 
-    fireEvent.click(screen.getByTitle(/^Mesa 7/));
+    fireEvent.click(screen.getByRole("button", { name: /^Mesa 7/ }));
 
     expect(onOpenEmpty).toHaveBeenCalledWith("7", { mesa: "7" });
     expect(onSelectComanda).not.toHaveBeenCalled();
@@ -156,16 +156,16 @@ describe("MesaMapView (mapa)", () => {
     expect(screen.getByText(/Sem posição no mapa/)).toBeInTheDocument();
 
     const faixa = document.querySelector(".mesa-map__sem-posicao-grid");
-    expect(faixa.contains(screen.getByTitle(/^Mesa 9/))).toBe(true);
-    expect(faixa.contains(screen.getByTitle(/^Mesa 10/))).toBe(true);
-    expect(faixa.contains(screen.getByTitle(/^Mesa 1,/))).toBe(false);
-    expect(faixa.contains(screen.getByTitle(/^Mesa 2,/))).toBe(false);
+    expect(faixa.contains(screen.getByRole("button", { name: /^Mesa 9/ }))).toBe(true);
+    expect(faixa.contains(screen.getByRole("button", { name: /^Mesa 10/ }))).toBe(true);
+    expect(faixa.contains(screen.getByRole("button", { name: /^Mesa 1,/ }))).toBe(false);
+    expect(faixa.contains(screen.getByRole("button", { name: /^Mesa 2,/ }))).toBe(false);
   });
 
   it("mesa da faixa sem posição continua clicável", () => {
     renderMapa([{ numero: "1", posicao_x: 1, posicao_y: 1 }, { numero: "9" }], []);
 
-    fireEvent.click(screen.getByTitle(/^Mesa 9/));
+    fireEvent.click(screen.getByRole("button", { name: /^Mesa 9/ }));
 
     expect(onOpenEmpty).toHaveBeenCalledWith("9", { mesa: "9" });
   });

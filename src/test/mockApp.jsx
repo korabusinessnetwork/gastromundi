@@ -117,6 +117,10 @@ export function createAppMockValue(overrides = {}) {
     setMinimoEstoque: vi.fn(() => Promise.resolve({ error: null })),
     taxaServico: false,
     setTaxaServico: vi.fn(() => Promise.resolve({ error: null })),
+    modoPdv: "salao",
+    setModoPdv: vi.fn(() => Promise.resolve({ error: null })),
+    percentualTaxa: 10,
+    setPercentualTaxa: vi.fn(() => Promise.resolve({ error: null })),
     metodosCustom: [],
     // Devolve { error } como o AppContext real (gravarConfig) — quem chama
     // desestrutura o retorno, então um vi.fn() "pelado" estouraria.

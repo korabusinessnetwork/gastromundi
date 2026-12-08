@@ -15,6 +15,8 @@ import { imprimirDocumento } from "@/features/impressao/regras/drivers";
 // não chega à venda nem ao cupom.
 import { novoUid } from "@/lib/uidLista";
 import { METODOS_PADRAO, metodoBloqueadoSemRede, trocoEmDinheiro } from "@/features/pdv/regras/pagamento";
+import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
+import { percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 import { useEstadoAjusteCheckout } from "./useEstadoAjusteCheckout";
 import { useEstadoRemocaoCheckout } from "./useEstadoRemocaoCheckout";
@@ -27,7 +29,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   const sz = getSizes(width);
   const { currentUser, addonHabilitado, tenant } = useSessao();
   const { redeOnline } = useOffline();
-  const { meiosPagamento, metodosCustom, taxaServico, metodosTef } = useConfig();
+  const { meiosPagamento, metodosCustom, taxaServico, metodosTef, percentualTaxa } = useConfig();
   const catalogCompleto = [
     ...METODOS_CATALOG,
     ...(metodosCustom ?? []).map(m => ({ ...m, Icon: LuWallet })),
@@ -100,7 +102,8 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   // jeitos na mesma tela é como nasce a diferença de um centavo no fechamento.
 
   const subtotal      = round2(itensVisiveis.reduce((s, i) => s + i.price * i.qty, 0));
-  const valorTaxa     = aplicarTaxa ? round2(subtotal * 0.10) : 0;
+  // Percentual do estabelecimento (padrão 10%), não mais cravado no código.
+  const valorTaxa     = aplicarTaxa ? round2(subtotal * (percentualTaxaValido(percentualTaxa) / 100)) : 0;
   const baseComTaxa   = round2(subtotal + valorTaxa);
 
   const calcAjuste = (base, aj) => {
@@ -324,12 +327,12 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
       // ficam nulos e a nota sai anônima, como antes.
       const resultado = await onConfirm({ pagamentos: payloadPagamentos, total, taxaServico: aplicarTaxa, valorTaxa, ajuste: ajusteAplicado, valorAjuste, clienteId: clienteFiado?.id ?? null, cliente: clienteFiado ?? null, dest });
       if (resultado?.error) {
-        setErroConfirmar(resultado.error?.message || "Não foi possível registrar o pagamento. Tente novamente.");
+        setErroConfirmar(mensagemDeFalha(resultado.error, "Não foi possível registrar o pagamento. Tente novamente."));
       } else {
         setVendaConcluida(vendaCongelada);
       }
     } catch (err) {
-      setErroConfirmar(err?.message || "Não foi possível registrar o pagamento. Tente novamente.");
+      setErroConfirmar(mensagemDeFalha(err, "Não foi possível registrar o pagamento. Tente novamente."));
     } finally {
       // Sucesso navega para fora do checkout (setState pós-desmonte é no-op
       // no React 18); em falha o botão volta a ficar clicável em vez de
@@ -391,14 +394,14 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
       const dados = montarComprovantePagamento({ venda: vendaConcluida, tenant, configImpressao });
       const { error } = await imprimirDocumento(dados, configImpressao?.perfilImpressora);
       if (error) {
-        setErroImpressao(error.message);
+        setErroImpressao(mensagemDeFalha(error, "Não foi possível imprimir agora. Confira se a impressora está ligada."));
         setStatusImpressao("erro");
         return;
       }
       setStatusImpressao("sucesso");
       setTimeout(() => setStatusImpressao((s) => (s === "sucesso" ? null : s)), 2500);
     } catch (err) {
-      setErroImpressao(err?.message ?? "Não foi possível imprimir agora.");
+      setErroImpressao(mensagemDeFalha(err, "Não foi possível imprimir agora. Confira se a impressora está ligada."));
       setStatusImpressao("erro");
     }
   };
@@ -411,7 +414,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     pagamentos, setPagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando,
     setConfirmando, erroConfirmar, setErroConfirmar, aplicarTaxa, setAplicarTaxa, clienteFiado,
     setClienteFiado, cpfNotaAberto, setCpfNotaAberto, width, currentUser, addonHabilitado,
-    redeOnline, meiosPagamento, metodosCustom, taxaServico, metodosTef, showAjuste,
+    redeOnline, meiosPagamento, metodosCustom, taxaServico, percentualTaxa, metodosTef, showAjuste,
     setShowAjuste, ajusteTipo, setAjusteTipo, ajusteMode, setAjusteMode, ajusteValor,
     setAjusteValor, ajusteAplicado, setAjusteAplicado, ajusteSenha, setAjusteSenha,
     ajusteSenhaErro, setAjusteSenhaErro, ajusteSenhaVis, setAjusteSenhaVis, aplicandoAjuste,

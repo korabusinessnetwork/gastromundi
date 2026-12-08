@@ -16,16 +16,17 @@ const METODOS = [
 // Monta o painel com o mínimo do hook de checkout: só o método único muda.
 function Painel({ inicial = null, tefOffline = false, ajusteAplicadoErro = null }) {
   const [metodo, setMetodo] = useState(inicial);
+  const [recebido, setRecebido] = useState(0);
   const tela = {
     pagamentos: [{ metodo, valor: 30, recebido: 0, uid: "u1" }],
     showDivisor: false, setShowDivisor: () => {}, nPessoas: 2, setNPessoas: () => {},
     confirmando: false, erroConfirmar: "", clienteFiado: null, setClienteFiado: () => {},
     currentUser: { username: "ana" }, METODOS, itensVisiveis: [{}], total: 30,
-    isSplit: false, singleMetodo: metodo, singleRecebido: 0, singleTroco: 0, faltaAlocar: 0,
+    isSplit: false, singleMetodo: metodo, singleRecebido: recebido, singleTroco: 0, faltaAlocar: 0,
     usaFiado: metodo === "fiado", metodoIndisponivelOffline: () => false, tefOffline,
     dinheiroInsuficiente: false, faltaEmDinheiro: 0, podeConfirmar: !!metodo && !ajusteAplicadoErro,
     ajusteAplicadoErro,
-    updatePagamento: (_i, p) => { if ("metodo" in p) setMetodo(p.metodo); },
+    updatePagamento: (_i, p) => { if ("metodo" in p) setMetodo(p.metodo); if ("recebido" in p) setRecebido(p.recebido); },
     removePagamento: () => {}, addPagamento: () => {}, dividirPagamento: () => {},
     voltarParaUnico: () => {}, handleConfirm: () => {},
   };
@@ -93,5 +94,35 @@ describe("PainelPagamento, valor de cada parte do pagamento dividido", () => {
     const campo = container.querySelector(".checkout-view__split-input");
     fireEvent.change(campo, { target: { value: "33.333" } });
     expect(updatePagamento).toHaveBeenLastCalledWith(0, { valor: 33.33 });
+  });
+});
+
+describe("PainelPagamento, dinheiro rápido", () => {
+  it("oferece o valor exato e as próximas notas, e um toque preenche o recebido", () => {
+    render(<Painel inicial="dinheiro" />);
+    expect(screen.getByRole("button", { name: "Valor exato" })).toBeTruthy();
+    const cinquenta = screen.getByRole("button", { name: /50,00/ });
+    fireEvent.click(cinquenta);
+    expect(cinquenta.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText(/Valor recebido/)).toHaveValue(50);
+  });
+
+  it("no computador o campo continua digitável e o teclado de toque não aparece", () => {
+    render(<Painel inicial="dinheiro" />);
+    expect(screen.queryByRole("group", { name: /Teclado numérico/ })).toBeNull();
+    expect(screen.getByLabelText(/Valor recebido/).readOnly).toBe(false);
+  });
+
+  it("em tela de toque aparece o teclado do caixa e o campo não abre o do aparelho", () => {
+    const original = window.matchMedia;
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    try {
+      render(<Painel inicial="dinheiro" />);
+      expect(screen.getByRole("group", { name: /Teclado numérico/ })).toBeTruthy();
+      for (const t of ["4", "5", "0", "0"]) fireEvent.click(screen.getByRole("button", { name: t }));
+      expect(screen.getByLabelText(/Valor recebido/)).toHaveValue(45);
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

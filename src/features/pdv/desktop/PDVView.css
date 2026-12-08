@@ -26,7 +26,7 @@
   justify-content: center;
   height: 100vh;
   background: var(--gm-bg);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
   font-size: var(--fs-base);   /* role: corpo (era inline sem token) */
   line-height: var(--lh-base);
   font-weight: 600;
@@ -42,7 +42,7 @@
   gap: 16px;
   height: 100vh;
   background: var(--gm-bg);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
   color: var(--gm-text);
   user-select: none;
 }
@@ -333,22 +333,19 @@
   color: var(--gm-accent);
 }
 
-.pdv__acao-btn--cancelar-comanda,
-.pdv__acao-btn--cancelar-pedido {
+/* Cancelar fica afastado das ações do dia a dia (Mesa, Cliente, Transferir):
+   um toque errado na correria não pode cair nele. O mesmo rótulo vale com ou
+   sem item lançado; só a janela que abre muda. */
+.pdv__acao-btn--cancelar {
+  margin-left: 20px;
   border: 1px solid color-mix(in srgb, var(--gm-red) 33%, transparent);
   background: color-mix(in srgb, var(--gm-red) 6%, transparent);
   color: var(--gm-red);
   transition: background 0.15s;
 }
 
-/* Os dois hovers têm intensidades diferentes no código de origem (13% e 12%).
-   Mantidas separadas: unificar mudaria a aparência, ainda que de pouco. */
-.pdv__acao-btn--cancelar-comanda:hover {
+.pdv__acao-btn--cancelar:hover {
   background: color-mix(in srgb, var(--gm-red) 13%, transparent);
-}
-
-.pdv__acao-btn--cancelar-pedido:hover {
-  background: color-mix(in srgb, var(--gm-red) 12%, transparent);
 }
 
 /* ── Faixas de alerta (estoque baixo e validade) ─────────────────────
@@ -963,6 +960,12 @@
   padding: 24px 28px;
 }
 
+.pdv__cancelar-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .pdv__cancelar-senha-wrap {
   position: relative;
 }
@@ -984,20 +987,6 @@
   padding: 4px;
 }
 
-.pdv__cancelar-btn-verificar {
-  padding: 13px;
-  border-radius: 10px;
-  background: var(--gm-accent);
-  font-family: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.pdv__cancelar-btn-verificar:disabled {
-  background: var(--gm-faint);
-  cursor: not-allowed;
-}
-
 .pdv__cancelar-motivo-input {
   padding: 13px 16px;
   border: 1.5px solid var(--gm-input-border);
@@ -1017,27 +1006,8 @@
   font-weight: 600;
 }
 
-.pdv__cancelar-btn-confirmar {
-  padding: 13px;
-  border-radius: 10px;
-  background: var(--gm-red);
-  box-shadow: none;
-  font-family: inherit;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.pdv__cancelar-btn-confirmar:disabled {
-  background: var(--gm-faint);
-  cursor: not-allowed;
-}
-
 /* A sombra nunca acompanhou o `disabled`: ela depende só do motivo estar
    preenchido, e continua acesa enquanto o cancelamento é gravado. */
-.pdv__cancelar-btn-confirmar--preenchido {
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--gm-red) 27%, transparent);
-}
-
 /* ── Modal Transferir Itens ──────────────────────────────────────── */
 
 .pdv__transfer-overlay {
@@ -1049,7 +1019,7 @@
   justify-content: center;
   padding: 24px;
   background: rgba(0, 0, 0, 0.7);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
 }
 
 .pdv__transfer-card {
@@ -1423,7 +1393,7 @@
   justify-content: center;
   padding: 24px;
   background: rgba(0, 0, 0, 0.7);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
 }
 
 .pdv__confirm-card {
@@ -1507,6 +1477,32 @@
   cursor: not-allowed;
 }
 
+/* Sair da comanda com itens não lançados: três saídas empilhadas, a que
+   salva o trabalho em cima e no destaque. */
+.pdv__confirm-acoes--empilhadas {
+  flex-direction: column;
+}
+
+.pdv__confirm-acoes--empilhadas .pdv__confirm-btn {
+  min-height: 52px;
+}
+
+.pdv__confirm-btn-lancar {
+  background: var(--gm-accent);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pdv__confirm-btn-lancar:disabled {
+  background: var(--gm-faint);
+  cursor: not-allowed;
+}
+
+.pdv__confirm-btn-descartar {
+  color: var(--gm-red);
+  border-color: color-mix(in srgb, var(--gm-red) 35%, var(--gm-border));
+}
+
 /* ── Modal Mesa ──────────────────────────────────────────────────── */
 
 .pdv__mesa-overlay {
@@ -1518,7 +1514,7 @@
   justify-content: center;
   padding: 24px;
   background: rgba(0, 0, 0, 0.7);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
 }
 
 .pdv__mesa-card {
@@ -1654,7 +1650,7 @@
   /* rgba literal: é véu de escurecimento sobre o conteúdo, não cor de marca —
      não vem do tema de propósito (mesmo caso da sombra do card abaixo). */
   background: rgba(0, 0, 0, 0.75);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--gm-font-texto);   /* fonte do estabelecimento (white-label) */
 }
 
 .pdv__saldo-modal {
@@ -2380,4 +2376,58 @@
     flex: 1 1 100%;
     justify-content: flex-start;
   }
+}
+
+/* ── Toque e foco (avaliação de design, passo 4) ──────────────────────
+ * Fica no fim do arquivo de propósito, para valer por cima dos espaçamentos
+ * de `sz` acima. O design system pede `lg` (48px) ou mais no PDV; botão de
+ * ícone sozinho fica no piso de toque, `--tap-min`.
+ */
+.pdv__voltar-btn,
+.pdv__saldo-btn,
+.pdv__nova-comanda-btn,
+.pdv__scanner-btn,
+.pdv__acao-btn,
+.pdv__tab-btn {
+  min-height: 48px;
+}
+
+.pdv__busca-limpar,
+.pdv__cancelar-olho-btn,
+.pdv__modal-icone-btn {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  justify-content: center;
+  align-items: center;
+}
+
+/* Contorno de foco em tudo que se toca ou digita no PDV, inclusive nas
+ * janelas que abrem por cima (portais no body). Vários campos zeram o
+ * `outline` para desenhar a própria borda; este contorno só aparece na
+ * navegação por teclado e usa a cor do estabelecimento. */
+:is(.pdv__raiz, .checkout-view, .cart-panel, .pdv__nova-overlay, .pdv__confirm-overlay,
+    .pdv__transfer-overlay, .pdv__mesa-overlay, .pdv__cancelar-overlay, .pdv__saldo-overlay,
+    .cart-panel__overlay, .checkout-view__overlay, .cliente-comanda__overlay,
+    .modal-cpf-nota__overlay, .seletor-escolhas__overlay)
+  :is(button, input, textarea, select, a, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--gm-accent);
+  outline-offset: 2px;
+}
+
+/* Dica do atalho de teclado dentro do botão (F2, F9). Some em tela de toque,
+ * onde não há teclado físico e a dica só ocuparia espaço. */
+.gm-atalho {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid currentColor;
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+@media (pointer: coarse) {
+  .gm-atalho { display: none; }
 }

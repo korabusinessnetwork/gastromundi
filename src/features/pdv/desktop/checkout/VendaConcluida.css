@@ -46,6 +46,35 @@
   color: var(--gm-muted);
 }
 
+/* Troco em destaque: é lido de relance enquanto o caixa conta as notas. */
+.venda-concluida__troco {
+  width: 100%;
+  margin-top: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: color-mix(in srgb, var(--gm-green) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gm-green) 30%, transparent);
+}
+
+.venda-concluida__troco-rotulo {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  color: var(--gm-text);
+}
+
+.venda-concluida__troco-valor {
+  font-size: var(--fs-5xl);
+  line-height: var(--lh-5xl);
+  font-weight: 800;
+  color: var(--gm-text);
+  font-variant-numeric: tabular-nums;
+}
+
 .venda-concluida__acoes {
   width: 100%;
   display: flex;

@@ -28,7 +28,7 @@ export default function PopupAjuste({ tela }) {
                 <div className="checkout-view__modal-titulo ajuste__titulo">Desconto / Acréscimo</div>
                 <div className="checkout-view__modal-subtitulo pag-janela__subtitulo">Total atual: {formatarReais(baseComTaxa)}</div>
               </div>
-              <button onClick={() => { if (!aplicandoAjuste) fecharAjuste(); }} className="checkout-view__modal-fechar pag-janela__fechar">
+              <button type="button" aria-label="Fechar" onClick={() => { if (!aplicandoAjuste) fecharAjuste(); }} className="checkout-view__modal-fechar pag-janela__fechar">
                 <LuX size={sz.fontLg} />
               </button>
             </div>
@@ -104,7 +104,7 @@ export default function PopupAjuste({ tela }) {
                       <span className="checkout-view__preview-valor ajuste__previa-valor ajuste__tom">{ajusteTipo === "desconto" ? "−" : "+"}{formatarReais(val)}</span>
                     </div>
                     <div className="checkout-view__preview-linha ajuste__previa-total">
-                      <span className="checkout-view__preview-total-label ajuste__previa-total-rotulo">Novo Total</span>
+                      <span className="checkout-view__preview-total-label ajuste__previa-total-rotulo">Novo total</span>
                       <span className="checkout-view__preview-total-valor ajuste__previa-total-valor">{formatarReais(novoTotal)}</span>
                     </div>
                   </div>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LuX, LuUsers, LuRepeat } from "react-icons/lu";
+import { LuX, LuUsers, LuRepeat, LuLoaderCircle } from "react-icons/lu";
 import ClienteFiadoSelector from "../ClienteFiadoSelector";
 // TD015: no split, cada entrada de pagamento é adicionada e removida do meio da
 // lista, e cada uma carrega estado próprio de tela (o método selecionado, o campo de
@@ -7,6 +7,9 @@ import ClienteFiadoSelector from "../ClienteFiadoSelector";
 // `buildPayloadPagamentos` e `buildPrintPagamentos` montam campo a campo, então ele
 // não chega à venda nem ao cupom.
 import { valorRecebido } from "./apoio";
+import TecladoNumerico from "./TecladoNumerico";
+import { sugestoesDeNotas } from "@/features/pdv/regras/dinheiroRapido";
+import { ehTelaDeToque } from "@/lib/telaDeToque";
 import { formatarReais } from "@/lib/dinheiro";
 
 // Painel de pagamento: métodos, valores, troco, divisão e o botão de confirmar.
@@ -14,6 +17,15 @@ export default function PainelPagamento({ tela }) {
   const {
     pagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando, erroConfirmar, clienteFiado, setClienteFiado, currentUser, METODOS, itensVisiveis, total, isSplit, singleMetodo, singleRecebido, singleTroco, faltaAlocar, usaFiado, metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro, updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico, handleConfirm,
   } = tela;
+  // Tela de toque: teclado próprio do caixa, sem abrir o do aparelho por cima.
+  const toque = ehTelaDeToque();
+  // O botão diz o que vai acontecer no momento do compromisso: quanto e como.
+  const metodoEscolhido = METODOS.find((m) => m.id === singleMetodo);
+  const rotuloConfirmar = isSplit
+    ? `Receber ${formatarReais(total)} em ${pagamentos.length} pagamentos`
+    : metodoEscolhido
+    ? `Receber ${formatarReais(total)} · ${metodoEscolhido.label}`
+    : `Receber ${formatarReais(total)}`;
   // Depois da escolha, a grade recolhe numa linha com a forma escolhida e o
   // botão Trocar: sobra espaço para o troco, o cliente do fiado e o confirmar,
   // e a escolha fica sempre à vista com o nome. Sem internet com a maquininha
@@ -82,6 +94,9 @@ export default function PainelPagamento({ tela }) {
       {isSplit ? (
         /* ── Modo split: lista de entradas ── */
         <div className="checkout-view__split-lista">
+          <div className="checkout-view__ajuda">
+            Escolha a forma e o valor de cada parte. A soma das partes tem que fechar o total.
+          </div>
           {pagamentos.map((p, idx) => {
             const trocoP = p.metodo === "dinheiro" ? (p.recebido || 0) - p.valor : 0;
             return (
@@ -97,7 +112,7 @@ export default function PainelPagamento({ tela }) {
                           onClick={() => updatePagamento(idx, { metodo: m.id })}
                           disabled={indisponivel}
                           className={`checkout-view__chip-metodo${p.metodo === m.id ? " checkout-view__chip-metodo--ativo" : ""}`}
-                          title={indisponivel ? "Maquininha (TEF) indisponível sem internet" : undefined}
+                          title={indisponivel ? "A maquininha de cartão não funciona sem internet" : undefined}
                         >
                           {m.label}{indisponivel ? " · sem internet" : ""}
                         </button>
@@ -146,11 +161,11 @@ export default function PainelPagamento({ tela }) {
             );
           })}
 
-          {/* Falta alocar */}
+          {/* Quanto falta dividir, ou quanto passou */}
           {Math.abs(faltaAlocar) >= 0.005 && (
             <div className={`checkout-view__falta-alocar checkout-view__falta-alocar--${faltaAlocar > 0 ? "falta" : "excede"}`}>
               <span className="checkout-view__falta-label">
-                {faltaAlocar > 0 ? "Falta alocar" : "Valor excede o total"}
+                {faltaAlocar > 0 ? "Ainda falta dividir" : "Passou do total em"}
               </span>
               <span className="checkout-view__falta-valor">
                 {formatarReais(Math.abs(faltaAlocar))}
@@ -185,7 +200,7 @@ export default function PainelPagamento({ tela }) {
                   onClick={() => { updatePagamento(0, { metodo: m.id, recebido: 0 }); setTrocando(false); }}
                   disabled={indisponivel}
                   className={`checkout-view__metodo-card${ativo ? " checkout-view__metodo-card--ativo" : ""}`}
-                  title={indisponivel ? "Maquininha (TEF) indisponível sem internet" : undefined}
+                  title={indisponivel ? "A maquininha de cartão não funciona sem internet" : undefined}
                 >
                   <div className="checkout-view__metodo-icone">
                     <m.Icon size={24} />
@@ -215,15 +230,33 @@ export default function PainelPagamento({ tela }) {
 
           {singleMetodo === "dinheiro" && (
             <div className="checkout-view__troco">
-              <label className="checkout-view__troco-label">
-                Calcular Troco <span className="checkout-view__troco-opcional">(opcional)</span>
+              <label className="checkout-view__troco-label" htmlFor="checkout-valor-recebido">
+                Valor recebido <span className="checkout-view__troco-opcional">(para calcular o troco)</span>
               </label>
+              {/* Notas que o cliente costuma entregar: um toque resolve a
+                  maioria das vendas em dinheiro, sem digitar nada. */}
+              <div className="checkout-view__notas" role="group" aria-label="Valores rápidos">
+                {sugestoesDeNotas(total).map((valor, i) => (
+                  <button
+                    key={valor}
+                    type="button"
+                    onClick={() => updatePagamento(0, { recebido: valor })}
+                    aria-pressed={singleRecebido === valor}
+                    className={`checkout-view__nota${singleRecebido === valor ? " checkout-view__nota--ativa" : ""}`}
+                  >
+                    {i === 0 ? "Valor exato" : formatarReais(valor)}
+                  </button>
+                ))}
+              </div>
               <div className="checkout-view__troco-input-wrap">
                 <span className="checkout-view__troco-prefixo">
                   R$
                 </span>
                 <input
-                  autoFocus
+                  id="checkout-valor-recebido"
+                  autoFocus={!toque}
+                  readOnly={toque}
+                  inputMode={toque ? "none" : "decimal"}
                   type="number"
                   min="0"
                   step="0.01"
@@ -233,6 +266,9 @@ export default function PainelPagamento({ tela }) {
                   className="checkout-view__troco-input"
                 />
               </div>
+              {toque && (
+                <TecladoNumerico valor={singleRecebido} onMudar={(v) => updatePagamento(0, { recebido: v })} />
+              )}
 
               {singleRecebido > 0 && (
                 <div className={`checkout-view__troco-resultado checkout-view__troco-resultado--${singleTroco >= 0 ? "troco" : "falta"}`}>
@@ -274,7 +310,7 @@ export default function PainelPagamento({ tela }) {
               : ajusteAplicadoErro
               ? `${ajusteAplicadoErro} Volte e ajuste o desconto.`
               : tefOffline
-              ? "Sem internet: a maquininha (TEF) não funciona. Troque para dinheiro, Pix ou outro método, a venda fica guardada e sobe quando a conexão voltar."
+              ? "Sem internet: a maquininha de cartão não funciona. Troque para dinheiro, Pix ou outro método, a venda fica guardada e sobe quando a conexão voltar."
               : usaFiado && !clienteFiado
               ? "Busque ou cadastre o cliente do fiado acima"
               : dinheiroInsuficiente
@@ -289,9 +325,16 @@ export default function PainelPagamento({ tela }) {
         <button
           onClick={handleConfirm}
           disabled={!podeConfirmar || confirmando}
+          data-atalho="F9"
+          aria-keyshortcuts="F9"
           className={`checkout-view__btn-confirmar${podeConfirmar ? " checkout-view__btn-confirmar--pode" : ""}`}
         >
-          {confirmando ? "Processando..." : "✓ Confirmar Pagamento"}
+          {confirmando
+            ? <span className="checkout-view__btn-confirmar-processando">
+                <LuLoaderCircle size={20} aria-hidden="true" className="checkout-view__girando" />
+                Registrando o pagamento, não feche a tela
+              </span>
+            : <>✓ {rotuloConfirmar} <kbd className="gm-atalho" aria-hidden="true">F9</kbd></>}
         </button>
       </div>
     </div>

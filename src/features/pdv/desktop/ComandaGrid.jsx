@@ -101,7 +101,7 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
                 <div className="comanda-grid__slot-icone">+</div>
                 <div>
                   <div className="comanda-grid__slot-titulo">Abrir Comanda {slotDisponivel}</div>
-                  <div className="comanda-grid__slot-subtexto">Disponível · clique para abrir</div>
+                  <div className="comanda-grid__slot-subtexto">Disponível · toque para abrir</div>
                 </div>
               </button>
             )}
@@ -219,7 +219,7 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
             onClick={() => setLimite(l => Math.min(l + PAGE, TOTAL))}
             className="comanda-grid__ver-mais"
           >
-            Ver mais · {limite}/{TOTAL}
+            Ver mais comandas
           </button>
         </div>
       )}
@@ -250,7 +250,7 @@ function ComandaCard({ num, order, isSelected, isVisitada, emUso = null, esqueci
 
         {/* Mesa/garçom placeholder — ocupa mesmo espaço */}
         <div className="comanda-card__mensagem">
-          {hovered ? "Clique para abrir" : "Disponível"}
+          {hovered ? "Toque para abrir" : "Disponível"}
         </div>
 
         {/* Rodapé placeholder */}

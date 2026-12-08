@@ -6,8 +6,9 @@ import AvisoFaltaConfigurar from "@/features/configuracoes/desktop/AvisoFaltaCon
 // Cabeçalho da Frente de Caixa: título, saldo do dia, nova comanda, alertas e abas.
 export default function CabecalhoPdv({ tela }) {
   const {
-    mode, selected, cartItems, toast, barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback, setBarcodeFeedback, caixaAberto, setShowNova, setNomeComanda, setConfirmCancelar, setConfirmCancelarMotivo, setShowSaldo, setSaldoSenha, setSaldoSenhaErro, setSaldoAutorizado, setSaldoSenhaVis, setShowCancelarComanda, setCancelarSenha, setCancelarSenhaErro, setCancelarAutorizado, setCancelarMotivo, abrirTransferir, sz, isCel, emPainel, abertas, abrirEditarMesa, abrirClienteComanda, handleBack, handleBarcodeScan,
+    mode, selected, cartItems, toast, barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback, setBarcodeFeedback, caixaAberto, setShowNova, setNomeComanda, setConfirmCancelar, setConfirmCancelarMotivo, setShowSaldo, setSaldoSenha, setSaldoSenhaErro, setSaldoAutorizado, setSaldoSenhaVis, setShowCancelarComanda, setCancelarSenha, setCancelarSenhaErro, setCancelarAutorizado, setCancelarMotivo, abrirTransferir, sz, isCel, emPainel, abertas, abrirEditarMesa, abrirClienteComanda, pedirVoltar, handleBarcodeScan,
   } = tela;
+  const qtdALancar = cartItems.reduce((soma, item) => soma + (Number(item.qty) || 0), 0);
   return (
         // Faixa de topo compacta: header + alerta + abas + busca empilhados
         // comiam ~240px antes do primeiro card. Cada bloco perdeu altura sem
@@ -17,7 +18,7 @@ export default function CabecalhoPdv({ tela }) {
           <div className="pdv__header-esq">
             {mode === "pedido" && (
               <button
-                onClick={handleBack}
+                onClick={pedirVoltar}
                 className="pdv__voltar-btn"
               >
                 <LuArrowLeft size={16} /> Voltar
@@ -32,7 +33,7 @@ export default function CabecalhoPdv({ tela }) {
                   {mode === "pedido"
                     ? <>
                         {selected?.mesa && <span className="pdv__subtitulo-mesa"><LuArmchair size={13} aria-hidden="true" className="pdv__subtitulo-mesa-icone" /> Mesa {selected.mesa}{selected?.apelido ? ` · ${selected.apelido}` : ""} ·</span>}
-                        {cartItems.length} {cartItems.length === 1 ? "tipo de item" : "tipos de item"} no carrinho
+                        {qtdALancar === 0 ? "Nenhum item a lançar" : `${qtdALancar} ${qtdALancar === 1 ? "item" : "itens"} a lançar`}
                       </>
                     : `${abertas.length} comanda${abertas.length !== 1 ? "s" : ""} em aberto`}
                 </div>
@@ -43,7 +44,7 @@ export default function CabecalhoPdv({ tela }) {
                   title="Saldo do dia"
                   className="pdv__saldo-btn"
                 >
-                  <LuChartBar size={15} /> Saldo do Dia
+                  <LuChartBar size={15} /> Saldo do dia
                 </button>
               )}
               {/* Dono e gerente veem o que falta configurar sem sair do caixa. */}
@@ -58,8 +59,8 @@ export default function CabecalhoPdv({ tela }) {
           <div className="pdv__header-acoes">
           {/* Toast inline — visível no mapa/lista após lançar */}
           {emPainel && (
-            <div className={`pdv__toast${toast ? " pdv__toast--visivel" : ""}`}>
-              ✓ Pedido lançado!
+            <div role="status" aria-live="polite" className={`pdv__toast${toast ? " pdv__toast--visivel" : ""}`}>
+              {toast && "✓ Pedido lançado!"}
             </div>
           )}
           {emPainel && (
@@ -68,7 +69,7 @@ export default function CabecalhoPdv({ tela }) {
               disabled={!caixaAberto}
               className="pdv__nova-comanda-btn"
             >
-              <LuPlus size={sz.fontBase} /> Nova Comanda
+              <LuPlus size={sz.fontBase} /> Nova comanda
             </button>
           )}
 
@@ -155,17 +156,17 @@ export default function CabecalhoPdv({ tela }) {
                   </button>
                   <button
                     onClick={() => { setShowCancelarComanda(true); setCancelarSenha(""); setCancelarSenhaErro(""); setCancelarAutorizado(false); setCancelarMotivo(""); }}
-                    className="pdv__acao-btn pdv__acao-btn--cancelar-comanda"
+                    className="pdv__acao-btn pdv__acao-btn--cancelar"
                   >
-                    <LuX size={sz.fontBase - 1} /> Cancelar Comanda
+                    <LuX size={sz.fontBase - 1} /> Cancelar comanda
                   </button>
                   </>
                 ) : (
                   <button
                     onClick={() => { setConfirmCancelar(true); setConfirmCancelarMotivo(""); }}
-                    className="pdv__acao-btn pdv__acao-btn--cancelar-pedido"
+                    className="pdv__acao-btn pdv__acao-btn--cancelar"
                   >
-                    Cancelar Pedido
+                    <LuX size={sz.fontBase - 1} /> Cancelar comanda
                   </button>
                 )}
               </div>
