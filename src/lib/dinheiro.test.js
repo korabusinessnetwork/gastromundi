@@ -55,3 +55,13 @@ describe("formatarValor", () => {
     expect(formatarValor(0)).toBe("0,00");
   });
 });
+
+// Rodada 1.3 da revisão: lucro zerado por conta (receita menos custo) dava
+// -0 ou -0,001 e a tela mostrava "-R$ 0,00" em vermelho.
+describe("formatarReais, zero negativo", () => {
+  it("-0 e frações negativas abaixo de meio centavo saem como R$ 0,00", () => {
+    expect(formatarReais(-0)).toBe("R$ 0,00");
+    expect(formatarReais(-0.001)).toBe("R$ 0,00");
+    expect(formatarReais(-0.01)).toBe("-R$ 0,01");
+  });
+});

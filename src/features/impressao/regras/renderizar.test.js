@@ -61,7 +61,7 @@ describe("renderizarRecibo", () => {
     const html = renderizarRecibo(dadosBase);
 
     expect(html).toContain("X-Burguer");
-    expect(html).toContain("R$ 60.00");
+    expect(html).toContain("R$ 60,00");
   });
 
   it("inclui o aviso de não-fiscal só quando naoFiscal é true (cupom/pré-nota)", () => {

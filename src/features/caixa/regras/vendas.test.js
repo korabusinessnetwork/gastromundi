@@ -24,7 +24,7 @@ describe("validarAjuste, desconto que zerava a conta calado", () => {
   it("barra desconto fixo maior que a conta e diz de quanto ela é", () => {
     const r = validarAjuste({ tipo: "desconto", mode: "fixo", valor: "300" }, CONTA);
     expect(r.valido).toBe(false);
-    expect(r.erro).toContain("R$ 262.50");
+    expect(r.erro).toContain("R$ 262,50");
   });
 
   it("aceita desconto fixo igual à conta, e acréscimo fixo sem teto", () => {

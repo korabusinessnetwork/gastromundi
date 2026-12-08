@@ -9,7 +9,8 @@ import { montarComprovanteMovimento } from "@/features/impressao/dados/impressao
 import ImprimirComprovanteCaixa from "./ImprimirComprovanteCaixa";
 import "./MovimentoCaixaModal.css";
 
-const fmtR = (v) => `R$ ${Number(v || 0).toFixed(2).replace(".", ",")}`;
+import { formatarReais } from "@/lib/dinheiro";
+const fmtR = (v) => formatarReais(v || 0);
 
 /**
  * Sangria e suprimento (F005) — a única tela onde dinheiro sai da gaveta no

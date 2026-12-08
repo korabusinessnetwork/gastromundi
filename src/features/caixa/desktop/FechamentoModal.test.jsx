@@ -68,16 +68,16 @@ describe("FechamentoModal, método não configurado (Run 1)", () => {
     montar({ sales: [venda(1, [{ metodo: "dinheiro", valor: 50 }, { metodo: "fiado", valor: 20 }])] });
 
     // O fiado aparece no aviso, e o aviso explica que está fora da conta.
-    expect(screen.getByText(/R\$ 20\.00 em métodos não configurados/)).toBeInTheDocument();
+    expect(screen.getByText(/R\$ 20,00 em métodos não configurados/)).toBeInTheDocument();
     expect(screen.getByText(/Fica fora da conferência do caixa/)).toBeInTheDocument();
 
     // Total de vendas segue sendo os R$ 70 vendidos, mas o esperado NA GAVETA
     // é só o que pode ser conferido: R$ 50.
-    expect(linha("Total de Vendas (sistema)")).toContain("R$ 70.00");
-    expect(linha("Total Esperado em Caixa")).toContain("R$ 50.00");
-    expect(linha("Total Conferido")).toContain("R$ 50.00");
+    expect(linha("Total de Vendas (sistema)")).toContain("R$ 70,00");
+    expect(linha("Total Esperado em Caixa")).toContain("R$ 50,00");
+    expect(linha("Total Conferido")).toContain("R$ 50,00");
 
-    // E o caixa está certo — antes acusava "Falta no Caixa" de R$ 20.00.
+    // E o caixa está certo — antes acusava "Falta no Caixa" de R$ 20,00.
     expect(screen.getByText("Caixa Conferido")).toBeInTheDocument();
     expect(screen.queryByText("Falta no Caixa")).not.toBeInTheDocument();
   });
@@ -113,8 +113,8 @@ describe("FechamentoModal, deriva de centavos (Run 1)", () => {
       ],
     });
 
-    expect(linha("Total Esperado em Caixa")).toContain("R$ 48.30");
-    expect(linha("Caixa Conferido")).toContain("R$ 0.00");
+    expect(linha("Total Esperado em Caixa")).toContain("R$ 48,30");
+    expect(linha("Caixa Conferido")).toContain("R$ 0,00");
     expect(screen.queryByText("Falta no Caixa")).not.toBeInTheDocument();
   });
 
@@ -125,7 +125,7 @@ describe("FechamentoModal, deriva de centavos (Run 1)", () => {
 
     fireEvent.change(inputConferido(), { target: { value: "40" } });
 
-    expect(linha("Falta no Caixa")).toContain("R$ -10.00");
+    expect(linha("Falta no Caixa")).toContain("-R$ 10,00");
   });
 
   it("campo esvaziado vale zero (o operador disse que não tem nada ali)", () => {
@@ -134,8 +134,8 @@ describe("FechamentoModal, deriva de centavos (Run 1)", () => {
 
     fireEvent.change(inputConferido(), { target: { value: "" } });
 
-    expect(linha("Total Conferido")).toContain("R$ 0.00");
-    expect(linha("Falta no Caixa")).toContain("R$ -50.00");
+    expect(linha("Total Conferido")).toContain("R$ 0,00");
+    expect(linha("Falta no Caixa")).toContain("-R$ 50,00");
   });
 });
 
@@ -149,7 +149,7 @@ describe("FechamentoModal, janela da sessão (Run 1)", () => {
     });
 
     expect(screen.getByText(/1 venda hoje/)).toBeInTheDocument();
-    expect(linha("Total de Vendas (sistema)")).toContain("R$ 50.00");
+    expect(linha("Total de Vendas (sistema)")).toContain("R$ 50,00");
   });
 
   it("inicioSessao: abertura válida manda; ilegível ou ausente cai no início do dia local", () => {
@@ -173,15 +173,15 @@ describe("FechamentoModal, meio de pagamento que chega depois (Run 1)", () => {
     const sales = [venda(1, [{ metodo: "dinheiro", valor: 50 }, { metodo: "pix", valor: 30 }])];
     const { rerender } = montar({ sales });
 
-    expect(screen.getByText(/R\$ 30\.00 em métodos não configurados/)).toBeInTheDocument();
+    expect(screen.getByText(/R\$ 30,00 em métodos não configurados/)).toBeInTheDocument();
 
     setAppMock({ meiosPagamento: ["dinheiro", "pix"] });
     rerender(
       <FechamentoModal sales={sales} fundoAtual={0} sessaoAbertaEm={null} onConfirm={vi.fn()} onClose={vi.fn()} />,
     );
 
-    expect(linha("Total Esperado em Caixa")).toContain("R$ 80.00");
-    expect(linha("Total Conferido")).toContain("R$ 80.00");
+    expect(linha("Total Esperado em Caixa")).toContain("R$ 80,00");
+    expect(linha("Total Conferido")).toContain("R$ 80,00");
     expect(screen.getByText("Caixa Conferido")).toBeInTheDocument();
     expect(screen.queryByText("Falta no Caixa")).not.toBeInTheDocument();
   });

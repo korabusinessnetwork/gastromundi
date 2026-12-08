@@ -12,7 +12,7 @@ import { formatarReais } from "@/lib/dinheiro";
 // Painel de pagamento: métodos, valores, troco, divisão e o botão de confirmar.
 export default function PainelPagamento({ tela }) {
   const {
-    pagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando, erroConfirmar, clienteFiado, setClienteFiado, currentUser, METODOS, itensVisiveis, total, isSplit, singleMetodo, singleRecebido, singleTroco, faltaAlocar, usaFiado, metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico, handleConfirm,
+    pagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando, erroConfirmar, clienteFiado, setClienteFiado, currentUser, METODOS, itensVisiveis, total, isSplit, singleMetodo, singleRecebido, singleTroco, faltaAlocar, usaFiado, metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro, updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico, handleConfirm,
   } = tela;
   // Depois da escolha, a grade recolhe numa linha com a forma escolhida e o
   // botão Trocar: sobra espaço para o troco, o cliente do fiado e o confirmar,
@@ -109,7 +109,7 @@ export default function PainelPagamento({ tela }) {
                     <input
                       type="number" min="0" step="0.01"
                       value={p.valor === 0 ? "" : p.valor}
-                      onChange={e => updatePagamento(idx, { valor: parseFloat(e.target.value) || 0 })}
+                      onChange={e => updatePagamento(idx, { valor: Math.round((parseFloat(e.target.value) || 0) * 100) / 100 })}
                       className="checkout-view__split-input"
                     />
                   </div>
@@ -271,6 +271,8 @@ export default function PainelPagamento({ tela }) {
           <div className="checkout-view__aviso-confirmar">
             {itensVisiveis.length === 0
               ? "Todos os itens foram removidos, volte para a comanda"
+              : ajusteAplicadoErro
+              ? `${ajusteAplicadoErro} Volte e ajuste o desconto.`
               : tefOffline
               ? "Sem internet: a maquininha (TEF) não funciona. Troque para dinheiro, Pix ou outro método, a venda fica guardada e sobe quando a conexão voltar."
               : usaFiado && !clienteFiado

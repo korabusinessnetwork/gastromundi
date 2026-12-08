@@ -639,7 +639,7 @@ describe("useFinalizarPagamento, Leva D (total arredondado e baixas que falharam
     expect(logActionMock).toHaveBeenCalledWith(
       "maria",
       "comanda:finalizar",
-      expect.objectContaining({ total: 48.6, msg: expect.stringContaining("R$ 48.60") }),
+      expect.objectContaining({ total: 48.6, msg: expect.stringContaining("R$ 48,60") }),
     );
   });
 

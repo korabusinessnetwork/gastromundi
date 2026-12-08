@@ -29,18 +29,18 @@ describe("fmtComanda", () => {
 });
 
 describe("fmtDinheiro", () => {
-  it("formata com prefixo R$ e duas casas (ponto)", () => {
-    expect(fmtDinheiro(12.5)).toBe("R$ 12.50");
-    expect(fmtDinheiro(0)).toBe("R$ 0.00");
-    expect(fmtDinheiro(1234.567)).toBe("R$ 1234.57");
+  it("formata com prefixo R$ e duas casas, com vírgula", () => {
+    expect(fmtDinheiro(12.5)).toBe("R$ 12,50");
+    expect(fmtDinheiro(0)).toBe("R$ 0,00");
+    expect(fmtDinheiro(1234.567)).toBe("R$ 1.234,57");
   });
 
   it("trata null/undefined como zero", () => {
-    expect(fmtDinheiro(null)).toBe("R$ 0.00");
-    expect(fmtDinheiro(undefined)).toBe("R$ 0.00");
+    expect(fmtDinheiro(null)).toBe("R$ 0,00");
+    expect(fmtDinheiro(undefined)).toBe("R$ 0,00");
   });
 
   it("converte string numérica", () => {
-    expect(fmtDinheiro("9.9")).toBe("R$ 9.90");
+    expect(fmtDinheiro("9.9")).toBe("R$ 9,90");
   });
 });

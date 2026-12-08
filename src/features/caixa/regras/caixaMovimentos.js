@@ -1,5 +1,6 @@
 import { round2 } from "./vendas";
 
+import { formatarReais } from "@/lib/dinheiro";
 /**
  * Sangria e suprimento — as duas parcelas do meio da fórmula do CAIXA.md:
  *
@@ -154,7 +155,7 @@ export function validarMovimento({ tipo, valor, motivo, disponivel } = {}) {
       return { ok: false, erro: "Não há dinheiro na gaveta para retirar." };
     }
     if (v > emCaixa) {
-      return { ok: false, erro: `A gaveta tem R$ ${emCaixa.toFixed(2).replace(".", ",")}, não dá para retirar mais que isso.` };
+      return { ok: false, erro: `A gaveta tem ${formatarReais(emCaixa)}, não dá para retirar mais que isso.` };
     }
   }
 

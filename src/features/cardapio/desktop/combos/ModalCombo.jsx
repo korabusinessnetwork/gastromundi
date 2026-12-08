@@ -11,6 +11,7 @@ import Toggle from "./Toggle";
 import { CATS_NAO_VENDAVEIS, fmtBRL } from "./apoio";
 import { nomeBateComBusca } from "@/lib/busca";
 
+import { formatarReais } from "@/lib/dinheiro";
 export default function ModalCombo({ combo, products, subprodutos, onClose, onSalvo }) {
   const isEdit = !!combo;
 
@@ -247,7 +248,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
               <span className="combos-view__principal-emoji"><LuPackage aria-hidden="true" /></span>
               <div className="combos-view__cresce">
                 <div className="combos-view__principal-nome">{principal.name}</div>
-                <div className="combos-view__principal-preco">R$ {Number(principal.price).toFixed(2)}</div>
+                <div className="combos-view__principal-preco">{formatarReais(Number(principal.price))}</div>
               </div>
               <button onClick={() => setPrincipal(null)} className="combos-view__principal-remover"><LuX size={16} /></button>
             </div>
@@ -274,7 +275,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
                       <span className="combos-view__dropdown-item-emoji"><LuPackage aria-hidden="true" /></span>
                       <div className="combos-view__cresce">
                         <div className="combos-view__dropdown-item-nome">{p.name}</div>
-                        <div className="combos-view__dropdown-item-preco">R$ {Number(p.price).toFixed(2)}</div>
+                        <div className="combos-view__dropdown-item-preco">{formatarReais(Number(p.price))}</div>
                       </div>
                     </button>
                   ))}
@@ -353,7 +354,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
                     <span className="combos-view__dropdown-item-emoji"><LuPackage aria-hidden="true" /></span>
                     <div className="combos-view__cresce">
                       <div className="combos-view__dropdown-item-nome">{p.name}</div>
-                      <div className="combos-view__dropdown-item-preco">R$ {Number(p.price).toFixed(2)}</div>
+                      <div className="combos-view__dropdown-item-preco">{formatarReais(Number(p.price))}</div>
                     </div>
                     <LuPlus size={14} className="combos-view__icone-mais" />
                   </button>

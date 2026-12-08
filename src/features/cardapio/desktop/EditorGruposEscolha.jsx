@@ -4,6 +4,7 @@ import { instrucaoGrupo, REGRAS_PRECO, MODELOS_GRUPO, modeloDoGrupo, textoRegra,
 import NovosProdutosInline from "./NovosProdutosInline";
 import "./EditorGruposEscolha.css";
 
+import { formatarReais } from "@/lib/dinheiro";
 /**
  * Editor de GRUPOS DE ESCOLHA — a mesma peça serve duas telas:
  * produto com seleção (dono = produto) e combo flexível (dono = combo).
@@ -43,7 +44,7 @@ function keyDe(g) {
 }
 
 function fmtBRL(v) {
-  return `R$ ${Number(v || 0).toFixed(2)}`;
+  return `${formatarReais(Number(v || 0))}`;
 }
 
 // ── Cartão de um grupo ─────────────────────────────────────────────

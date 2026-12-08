@@ -1,6 +1,7 @@
 import { rotuloMetodo } from "@/utils/pagamentos";
 import { fmtComanda as fmtComandaBase } from "@/features/comandas/regras/rotuloComanda";
 
+import { formatarReais } from "@/lib/dinheiro";
 /**
  * F020 — LAYOUT EDITÁVEL DA COMANDA (Leva 16).
  *
@@ -527,7 +528,7 @@ export function blocoNovo(tipo, existentes = []) {
 // diferente do que a térmica imprime.
 
 export function fmtR(v) {
-  return "R$ " + Number(v ?? 0).toFixed(2);
+  return formatarReais(v ?? 0);
 }
 
 /**

@@ -176,7 +176,12 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
 
   // Tolerância de meio centavo (só ruído de float): com round2 em tudo,
   // 1 centavo não alocado é diferença real e deve bloquear a confirmação.
-  const podeConfirmar = itensVisiveis.length > 0 && (isSplit
+  // Rodada 1.3 da revisão (R-06): o desconto já aplicado é conferido de novo
+  // contra a conta de agora. Desconto fixo de R$ 50 numa conta que caiu para
+  // R$ 30 (item removido depois) zerava o total e a venda saía de graça.
+  const ajusteAplicadoErro = ajusteAplicado ? validarAjuste(ajusteAplicado, baseComTaxa).erro : null;
+
+  const podeConfirmar = !ajusteAplicadoErro && itensVisiveis.length > 0 && (isSplit
     ? pagamentos.every(p => !!p.metodo) && Math.abs(faltaAlocar) < 0.005
     : !!singleMetodo) && !dinheiroInsuficiente && (!usaFiado || !!clienteFiado) && !tefOffline;
 
@@ -416,7 +421,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     subtotal, valorTaxa, baseComTaxa, calcAjuste, valorAjuste, total, ajusteValidacao,
     podeAplicarAjuste, ajusteErroVisivel, ajusteExigeAutorizacao, podeConfirmarAjuste, isSplit,
     singleMetodo, singleRecebido, singleTroco, somaValores, faltaAlocar, usaFiado,
-    metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar,
+    metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro,
     updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico,
     abrirAjuste, fecharAjuste, aplicarAjuste, abrirRemocao, confirmarRemocao,
     buildPayloadPagamentos, finalizar, handleConfirm, confirmarCpfNota, buildPrintPagamentos,

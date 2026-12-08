@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { LuArrowLeftRight } from "react-icons/lu";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 
+import { formatarReais } from "@/lib/dinheiro";
 // Janela de transferir itens para outra comanda.
 export default function ModalTransferirItens({ tela }) {
   const {
@@ -137,7 +138,7 @@ export default function ModalTransferirItens({ tela }) {
                             </div>
                             {o.total > 0 && (
                               <div className="pdv__transfer-card-valor pdv__transfer-lista-valor">
-                                R$ {Number(o.total).toFixed(2)}
+                                {formatarReais(Number(o.total))}
                               </div>
                             )}
                           </button>
@@ -183,7 +184,7 @@ export default function ModalTransferirItens({ tela }) {
                           </div>
                           {encontrada.total > 0 && (
                             <div className="pdv__transfer-card-valor pdv__transfer-preview-valor">
-                              R$ {Number(encontrada.total).toFixed(2)}
+                              {formatarReais(Number(encontrada.total))}
                             </div>
                           )}
                         </div>

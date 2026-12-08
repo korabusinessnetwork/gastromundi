@@ -44,7 +44,7 @@ describe("formatarComprovanteEscpos", () => {
     const colunas = colunasPorLargura(80, 13);
     const linhas = formatarComprovanteEscpos(comprovante(), colunas).join("\n");
     expect(linhas).toContain("TOTAL");
-    expect(linhas).toContain("R$ 78.10");
+    expect(linhas).toContain("R$ 78,10");
     expect(linhas).toContain("Pix");
   });
 
@@ -119,7 +119,7 @@ describe("comanda no papel de 80mm usa as 48 colunas reais da impressora", () =>
     const linhas = formatarComprovanteEscpos(pedido, colunasEscpos(80));
     const linhaTotal = linhas.find((l) => l.startsWith("TOTAL"));
     expect(linhaTotal).toHaveLength(48);
-    expect(linhaTotal.endsWith("R$ 48.90")).toBe(true);
+    expect(linhaTotal.endsWith("R$ 48,90")).toBe(true);
   });
 });
 

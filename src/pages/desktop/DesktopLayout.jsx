@@ -20,6 +20,7 @@ import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import "./DesktopLayout.css";
 import { ehGerencia } from "@/constants/roles";
 
+import { formatarReais } from "@/lib/dinheiro";
 export default function DesktopLayout() {
   const { currentUser, logout, tenant, users } = useSessao();
   const { limiteSangria } = useConfig();
@@ -168,7 +169,7 @@ export default function DesktopLayout() {
               notify("Não foi possível registrar o fechamento, verifique sua permissão e tente novamente.", "err");
               return { error };
             }
-            logAction(currentUser.username, "caixa:fechar", { msg: `Caixa fechado · vendas R$ ${data.totalVendas.toFixed(2)} · conferido R$ ${data.totalConferido.toFixed(2)}`, name: currentUser.name, role: currentUser.role, conferido: data.totalConferido, totalVendas: data.totalVendas });
+            logAction(currentUser.username, "caixa:fechar", { msg: `Caixa fechado · vendas ${formatarReais(data.totalVendas)} · conferido ${formatarReais(data.totalConferido)}`, name: currentUser.name, role: currentUser.role, conferido: data.totalConferido, totalVendas: data.totalVendas });
             const fechou = await setCaixaAberto(false);
             if (fechou?.error) notify("Fechamento registrado, mas o status do caixa não mudou, tente fechar de novo.", "err");
             // O fechamento FOI gravado: o modal avança para o comprovante e
@@ -195,7 +196,7 @@ export default function DesktopLayout() {
               notify("Não foi possível abrir o caixa, verifique sua permissão e tente novamente.", "err");
               return;
             }
-            logAction(currentUser.username, "caixa:abrir", { msg: `Caixa aberto · fundo R$ ${fundo.toFixed(2)}`, name: currentUser.name, role: currentUser.role, fundo });
+            logAction(currentUser.username, "caixa:abrir", { msg: `Caixa aberto · fundo ${formatarReais(fundo)}`, name: currentUser.name, role: currentUser.role, fundo });
             setShowAbertura(false);
           }}
           onClose={() => setShowAbertura(false)}
@@ -213,7 +214,7 @@ export default function DesktopLayout() {
             // O modal fica aberto no erro e mostra a mensagem — aqui só
             // avisamos o sucesso, que some da tela junto com o modal.
             if (!resultado?.error) {
-              notify(`Registrado: ${ROTULO_TIPO[dados.tipo]} de R$ ${Number(dados.valor).toFixed(2)}.`, "ok");
+              notify(`Registrado: ${ROTULO_TIPO[dados.tipo]} de ${formatarReais(Number(dados.valor))}.`, "ok");
             }
             return resultado;
           }}

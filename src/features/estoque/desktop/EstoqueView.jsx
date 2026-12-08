@@ -15,6 +15,7 @@ export { lerQuantidade } from "./apoio";
 export { controlaEstoque } from "@/features/estoque/regras/estoqueSituacao";
 import "./EstoqueView.css";
 
+import { formatarReais } from "@/lib/dinheiro";
 export default function EstoqueView() {
   const tela = useEstoque();
   const {
@@ -201,7 +202,7 @@ export default function EstoqueView() {
 
                       {/* Preço */}
                       <td className="estoque-view__td estoque-view__preco-cel">
-                        R$ {Number(p.price).toFixed(2)}
+                        {formatarReais(Number(p.price))}
                       </td>
 
                       {/* Saldo atual */}

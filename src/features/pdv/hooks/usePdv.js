@@ -27,6 +27,7 @@ import { useEstadoJanelasPdv } from "./useEstadoJanelasPdv";
 import { useEstadoCancelamentoComanda } from "./useEstadoCancelamentoComanda";
 import { useEstadoMesaCliente } from "./useEstadoMesaCliente";
 
+import { formatarReais } from "@/lib/dinheiro";
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify }) {
@@ -403,7 +404,7 @@ export function usePdv({ notify }) {
           if (erroImpressao) notify?.(`Pedido lançado, mas não saiu na produção: ${erroImpressao.message}`, "err");
         })
         .catch(() => {});
-      logAction(currentUser?.username, "itens:lancar", { msg: `Itens lançados na ${fmtComanda(ordem.comanda)} · ${novos.length} tipo(s) · R$ ${total.toFixed(2)}`, name: currentUser?.name, role: currentUser?.role, comanda: ordem.comanda, tipos: novos.length, total });
+      logAction(currentUser?.username, "itens:lancar", { msg: `Itens lançados na ${fmtComanda(ordem.comanda)} · ${novos.length} tipo(s) · ${formatarReais(total)}`, name: currentUser?.name, role: currentUser?.role, comanda: ordem.comanda, tipos: novos.length, total });
       setToast(true);
       setTimeout(() => setToast(false), 6000);
       handleBack();

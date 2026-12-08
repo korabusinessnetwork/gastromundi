@@ -221,7 +221,7 @@ export function useRelatorios() {
       ]);
       const totalGeral = vendasPorDia.reduce((s, d) => s + d.total, 0);
       const comandasGeral = vendasPorDia.reduce((s, d) => s + d.comandas, 0);
-      const totais = `Total: R$ ${totalGeral.toFixed(2)} · ${comandasGeral} venda(s) · ${vendasPorDia.length} dia(s)`;
+      const totais = `Total: ${formatarReais(totalGeral)} · ${comandasGeral} venda(s) · ${vendasPorDia.length} dia(s)`;
       if (fmt === "pdf") exportToPDF("Vendas por Dia", headers, rows, periodo, { totais });
       else               exportToXLSX("Vendas por Dia", headers, rows, periodo);
       return;
@@ -233,7 +233,7 @@ export function useRelatorios() {
         normalizarPagamentos(v).map(p => rotuloMetodo(p.metodo, customLabels)).join(" + "),
         Number(v.total ?? 0).toFixed(2), fmtData(v.at),
       ]);
-      const totais = `Total: R$ ${kpis.total.toFixed(2)} · ${kpis.count} venda(s)`;
+      const totais = `Total: ${formatarReais(kpis.total)} · ${kpis.count} venda(s)`;
       if (fmt === "pdf") exportToPDF("Vendas Resumido", headers, rows, periodo, { totais });
       else               exportToXLSX("Vendas Resumido", headers, rows, periodo);
     } else {
@@ -316,7 +316,7 @@ export function useRelatorios() {
       c.origem,
       fmtData(c.at),
     ]);
-    const totais = `Total: ${kpisCancelamentos.qtd} item(ns) cancelado(s) · Valor: R$ ${kpisCancelamentos.valor.toFixed(2)}`;
+    const totais = `Total: ${kpisCancelamentos.qtd} item(ns) cancelado(s) · Valor: ${formatarReais(kpisCancelamentos.valor)}`;
     if (fmt === "pdf") exportToPDF("Relatório de Cancelamentos", headers, rows, periodo, { totais });
     else               exportToXLSX("Cancelamentos", headers, rows, periodo);
   };
@@ -341,7 +341,7 @@ export function useRelatorios() {
       Number(o.ticket ?? 0).toFixed(2),
       Number(o.participacao ?? 0).toFixed(1),
     ]);
-    const totais = `Faturamento: R$ ${adminConsolidado.totalAtual.toFixed(2)} · ${adminConsolidado.count} venda(s)`
+    const totais = `Faturamento: ${formatarReais(adminConsolidado.totalAtual)} · ${adminConsolidado.count} venda(s)`
       + (adminConsolidado.variacao != null ? ` · ${adminConsolidado.variacao >= 0 ? "+" : ""}${adminConsolidado.variacao.toFixed(1)}% vs período anterior` : "");
     if (fmt === "pdf") exportToPDF("Relatório Admin, Faturamento por Operador", headers, rows, periodo, { totais });
     else               exportToXLSX("Relatorio Admin", headers, rows, periodo);

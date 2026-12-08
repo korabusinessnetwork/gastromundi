@@ -6,6 +6,7 @@ import {
 } from "react-icons/lu";
 import "./ModalComandasFechadas.css";
 
+import { formatarReais } from "@/lib/dinheiro";
 // Janela das comandas fechadas do caixa atual.
 export default function ModalComandasFechadas({ tela }) {
   const {
@@ -68,7 +69,7 @@ export default function ModalComandasFechadas({ tela }) {
                     ) : null)}
                     {totalTroco(fechadaDetalhe) > 0 && (
                       <div className="sidebar__cashier-info fechadas-modal__info-texto">
-                        Troco: <strong className="fechadas-modal__destaque">R$ {Number(totalTroco(fechadaDetalhe)).toFixed(2)}</strong>
+                        Troco: <strong className="fechadas-modal__destaque">{formatarReais(Number(totalTroco(fechadaDetalhe)))}</strong>
                       </div>
                     )}
                   </div>
@@ -90,7 +91,7 @@ export default function ModalComandasFechadas({ tela }) {
                                 {it.qty > 1 && <span className="fechadas-modal__item-qtd"> × {it.qty}</span>}
                               </span>
                               <span className="sidebar__item-preco fechadas-modal__item-preco">
-                                R$ {(it.price * (it.qty ?? 1)).toFixed(2)}
+                                {formatarReais((it.price * (it.qty ?? 1)))}
                               </span>
                             </div>
                             {obsArr.map((obs, j) => (
@@ -104,7 +105,7 @@ export default function ModalComandasFechadas({ tela }) {
 
                   <div className="fechadas-modal__total">
                     <span className="sidebar__total-label fechadas-modal__total-rotulo">Total</span>
-                    <span className="sidebar__total-valor fechadas-modal__total-valor">R$ {Number(fechadaDetalhe.total ?? 0).toFixed(2)}</span>
+                    <span className="sidebar__total-valor fechadas-modal__total-valor">{formatarReais(Number(fechadaDetalhe.total ?? 0))}</span>
                   </div>
 
                   {/* Leva 15.3 — cancelar venda fechada (ação destrutiva: motivo + senha) */}
@@ -138,7 +139,7 @@ export default function ModalComandasFechadas({ tela }) {
                           </div>
                         </div>
                         <div className="sidebar__fechada-valor fechadas-modal__venda-valor">
-                          R$ {Number(o.total ?? 0).toFixed(2)}
+                          {formatarReais(Number(o.total ?? 0))}
                         </div>
                       </button>
                     );

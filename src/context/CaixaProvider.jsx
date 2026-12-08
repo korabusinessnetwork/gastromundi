@@ -13,6 +13,7 @@ import { isErroDeRede } from "@/lib/offline/rede";
 import { reportarFalha, reportarInconsistencia } from "@/lib/observabilidade";
 import { sanitizeInput } from "@/utils/crypto";
 
+import { formatarReais } from "@/lib/dinheiro";
 // Postgres: coluna inexistente (migration ainda não aplicada). A carga, no
 // AppContext, usa o mesmo código para o mesmo caso.
 const PG_COLUNA_INEXISTENTE = "42703";
@@ -176,7 +177,7 @@ export function CaixaProvider({ children }) {
     setSalesLocal(prev => prev.map(s => (s && s.id === vendaId ? cancelada : s)));
 
     logAction(currentUser?.username, "venda:cancelar", {
-      msg: `Venda cancelada · ${alvo.comanda ?? vendaId} · R$ ${Number(alvo.total ?? 0).toFixed(2)} · motivo: ${motivo}`,
+      msg: `Venda cancelada · ${alvo.comanda ?? vendaId} · ${formatarReais(Number(alvo.total ?? 0))} · motivo: ${motivo}`,
       name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo,
     });
     emitirEvento("venda.cancelada", "pdv", {
@@ -244,7 +245,7 @@ export function CaixaProvider({ children }) {
       autorizado: !!data.autorizado_por,
     }, currentUser?.username);
     logAction(currentUser?.username, `caixa:${tipo}`, {
-      msg: `${tipo === "sangria" ? "Sangria" : "Suprimento"} de R$ ${Number(data.valor).toFixed(2)} · ${data.motivo}`,
+      msg: `${tipo === "sangria" ? "Sangria" : "Suprimento"} de ${formatarReais(Number(data.valor))} · ${data.motivo}`,
       name: currentUser?.name,
       role: currentUser?.role,
       autorizado_por: data.autorizado_por,

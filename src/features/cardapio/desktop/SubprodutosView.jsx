@@ -9,6 +9,7 @@ import {
 } from "react-icons/lu";
 import "./SubprodutosView.css";
 
+import { formatarReais } from "@/lib/dinheiro";
 const CATEGORIAS = ["Acompanhamentos", "Bebidas", "Molhos", "Adicionais", "Sobremesas"];
 const UNIDADES   = ["Unidade", "Porção", "Copo", "Dose"];
 
@@ -361,7 +362,7 @@ export default function SubprodutosView({ sz }) {
                       <span className="subprodutos-view__tag-categoria">{s.categoria}</span>
                     </td>
                     <td className="subprodutos-view__td subprodutos-view__unidade">{s.unidade_medida}</td>
-                    <td className="subprodutos-view__td subprodutos-view__td--centro subprodutos-view__preco">R$ {Number(s.preco).toFixed(2)}</td>
+                    <td className="subprodutos-view__td subprodutos-view__td--centro subprodutos-view__preco">{formatarReais(Number(s.preco))}</td>
                     <td className="subprodutos-view__td subprodutos-view__td--centro">
                       {s.controla_estoque ? (() => {
                         const est    = estoqueDe(s);

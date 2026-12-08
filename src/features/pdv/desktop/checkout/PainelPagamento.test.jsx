@@ -14,7 +14,7 @@ const METODOS = [
 ];
 
 // Monta o painel com o mínimo do hook de checkout: só o método único muda.
-function Painel({ inicial = null, tefOffline = false }) {
+function Painel({ inicial = null, tefOffline = false, ajusteAplicadoErro = null }) {
   const [metodo, setMetodo] = useState(inicial);
   const tela = {
     pagamentos: [{ metodo, valor: 30, recebido: 0, uid: "u1" }],
@@ -23,7 +23,8 @@ function Painel({ inicial = null, tefOffline = false }) {
     currentUser: { username: "ana" }, METODOS, itensVisiveis: [{}], total: 30,
     isSplit: false, singleMetodo: metodo, singleRecebido: 0, singleTroco: 0, faltaAlocar: 0,
     usaFiado: metodo === "fiado", metodoIndisponivelOffline: () => false, tefOffline,
-    dinheiroInsuficiente: false, faltaEmDinheiro: 0, podeConfirmar: !!metodo,
+    dinheiroInsuficiente: false, faltaEmDinheiro: 0, podeConfirmar: !!metodo && !ajusteAplicadoErro,
+    ajusteAplicadoErro,
     updatePagamento: (_i, p) => { if ("metodo" in p) setMetodo(p.metodo); },
     removePagamento: () => {}, addPagamento: () => {}, dividirPagamento: () => {},
     voltarParaUnico: () => {}, handleConfirm: () => {},
@@ -59,5 +60,38 @@ describe("PainelPagamento, grade de formas de pagamento", () => {
   it("sem internet com a maquininha escolhida, a grade fica aberta para trocar", () => {
     render(<Painel inicial="pix" tefOffline />);
     expect(screen.getByRole("button", { name: "Dinheiro" })).toBeTruthy();
+  });
+});
+
+// Rodada 1.3 da revisão (R-06): desconto em reais aplicado e depois um item
+// removido zerava a conta sem aviso, e a venda saía de graça.
+describe("PainelPagamento, desconto que ficou maior que a conta", () => {
+  it("trava a confirmação e diz o motivo", () => {
+    render(<Painel inicial="pix" ajusteAplicadoErro="O desconto não pode ser maior que a conta (R$ 30,00)." />);
+    expect(screen.getByText(/O desconto não pode ser maior que a conta/)).toBeTruthy();
+    expect(screen.getByText(/ajuste o desconto/i)).toBeTruthy();
+  });
+});
+
+// Rodada 1.3 da revisão (R-11): 33,333 + 33,333 + 33,334 somava 100 na tela,
+// mas o banco guarda centavos e ficava 99,99 contra uma venda de 100.
+describe("PainelPagamento, valor de cada parte do pagamento dividido", () => {
+  it("o valor digitado vai arredondado a centavos", () => {
+    const updatePagamento = vi.fn();
+    const tela = {
+      pagamentos: [{ metodo: "pix", valor: 50, recebido: 0, uid: "a" }, { metodo: "pix", valor: 50, recebido: 0, uid: "b" }],
+      showDivisor: false, setShowDivisor: () => {}, nPessoas: 2, setNPessoas: () => {},
+      confirmando: false, erroConfirmar: "", clienteFiado: null, setClienteFiado: () => {},
+      currentUser: { username: "ana" }, METODOS, itensVisiveis: [{}], total: 100,
+      isSplit: true, singleMetodo: null, singleRecebido: 0, singleTroco: 0, faltaAlocar: 0,
+      usaFiado: false, metodoIndisponivelOffline: () => false, tefOffline: false,
+      dinheiroInsuficiente: false, faltaEmDinheiro: 0, podeConfirmar: true, ajusteAplicadoErro: null,
+      updatePagamento, removePagamento: () => {}, addPagamento: () => {}, dividirPagamento: () => {},
+      voltarParaUnico: () => {}, handleConfirm: () => {},
+    };
+    const { container } = render(<PainelPagamento tela={tela} />);
+    const campo = container.querySelector(".checkout-view__split-input");
+    fireEvent.change(campo, { target: { value: "33.333" } });
+    expect(updatePagamento).toHaveBeenLastCalledWith(0, { valor: 33.33 });
   });
 });

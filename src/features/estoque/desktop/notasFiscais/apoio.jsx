@@ -1,6 +1,7 @@
+import { formatarReais } from "@/lib/dinheiro";
 export const fmtDt  = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString("pt-BR") : "—";
 
-export const fmtR   = (v) => "R$ " + Number(v ?? 0).toFixed(2);
+export const fmtR   = (v) => formatarReais(v ?? 0);
 
 export const fmtCnpj = (v) => {
   if (!v) return "—";

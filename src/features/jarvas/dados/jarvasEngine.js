@@ -7,6 +7,7 @@ import { hojeLocalISO } from "@/utils/datas";
 import { esperadoEmCaixa, diferencaCaixa } from "@/features/caixa/regras/caixa";
 import { ehGerencia } from "@/constants/roles";
 
+import { formatarReais } from "@/lib/dinheiro";
 /**
  * Jarvas — motor de regras (fase 3).
  * Spec: docs/03_REGRAS_DE_NEGOCIO/JARVAS.md.
@@ -132,8 +133,8 @@ export async function regraDivergenciaCaixa({ fechamentos, jaExiste }) {
     severidade: Math.abs(diff) > 50 ? "danger" : "warning",
     visibilidade: "estrategico",
     modulo: "caixa",
-    titulo: `Divergência de caixa: R$ ${diff.toFixed(2)}`,
-    descricao: `Último fechamento: esperado R$ ${esperado.toFixed(2)} em caixa vs conferido R$ ${d.totalConferido.toFixed(2)} (${diff > 0 ? "sobra" : "falta"}).`,
+    titulo: `Divergência de caixa: ${formatarReais(diff)}`,
+    descricao: `Último fechamento: esperado ${formatarReais(esperado)} em caixa vs conferido ${formatarReais(d.totalConferido)} (${diff > 0 ? "sobra" : "falta"}).`,
     acao: { label: "Revisar fechamento", tipo: "abrir_fechamentos", params: {} },
     origem: { chave, dados: { fechamento_id: ultimo.id ?? null, totalVendas: d.totalVendas, totalEsperado: esperado, totalConferido: d.totalConferido, fundo: d.fundo ?? 0 } },
   });
@@ -263,8 +264,8 @@ export async function regraPrevisaoFaturamento({ sales, jaExiste }) {
     severidade: "info",
     visibilidade: "estrategico",
     modulo: "financeiro",
-    titulo: `Faturamento previsto para a semana: R$ ${media.toFixed(2)}`,
-    descricao: `Estimativa pela média das últimas ${semanasComVenda} semana(s) com venda. Semana passada: R$ ${ultima.toFixed(2)} (${tendencia >= 0 ? "+" : ""}${tendencia.toFixed(0)}% vs média).`,
+    titulo: `Faturamento previsto para a semana: ${formatarReais(media)}`,
+    descricao: `Estimativa pela média das últimas ${semanasComVenda} semana(s) com venda. Semana passada: ${formatarReais(ultima)} (${tendencia >= 0 ? "+" : ""}${tendencia.toFixed(0)}% vs média).`,
     acao: { label: "Ver relatório de vendas", tipo: "abrir_relatorio", params: {} },
     origem: { chave, dados: { metodo: "média móvel 4 semanas (sem a corrente)", somaSemana, media: +media.toFixed(2) } },
   });
@@ -289,8 +290,8 @@ export async function regraContasVencidas({ jaExiste }) {
     severidade: "warning",
     visibilidade: "estrategico",
     modulo: "financeiro",
-    titulo: `${vencidas.length} conta(s) vencida(s) somando R$ ${total.toFixed(2)}`,
-    descricao: `Há ${vencidas.length} lançamento(s) vencido(s) no financeiro, totalizando R$ ${total.toFixed(2)}. Regularize para manter o fluxo de caixa em dia.`,
+    titulo: `${vencidas.length} conta(s) vencida(s) somando ${formatarReais(total)}`,
+    descricao: `Há ${vencidas.length} lançamento(s) vencido(s) no financeiro, totalizando ${formatarReais(total)}. Regularize para manter o fluxo de caixa em dia.`,
     acao: { label: "Ver financeiro", tipo: "abrir_financeiro", params: {} },
     origem: { chave, dados: { quantidade: vencidas.length, total: +total.toFixed(2), lancamento_ids: vencidas.map((l) => l.id) } },
   });

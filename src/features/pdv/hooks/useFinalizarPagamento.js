@@ -14,6 +14,7 @@ import { iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regr
 import { hojeLocalISO, diaLocalDaqui } from "@/utils/datas";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 
+import { formatarReais } from "@/lib/dinheiro";
 // Normalizado por nome: "fiado" ainda não existe como meio de pagamento
 // cadastrado hoje, mas a checagem já fica pronta para quando existir
 // (via meiosPagamento/metodosCustom em ConfiguracoesView).
@@ -268,7 +269,7 @@ export function useFinalizarPagamento() {
     }
 
     const metodoResumo = (pagamentos ?? []).map(p => p?.metodo).filter(Boolean).join(" + ") || "—";
-    logAction(currentUser?.username, "comanda:finalizar", { msg: `Comanda ${selected.comanda} finalizada · R$ ${totalVenda.toFixed(2)} · ${metodoResumo}`, name: currentUser?.name, role: currentUser?.role, comanda: selected.comanda, total: totalVenda, metodo: metodoResumo });
+    logAction(currentUser?.username, "comanda:finalizar", { msg: `Comanda ${selected.comanda} finalizada · ${formatarReais(totalVenda)} · ${metodoResumo}`, name: currentUser?.name, role: currentUser?.role, comanda: selected.comanda, total: totalVenda, metodo: metodoResumo });
 
     // As baixas de estoque nunca bloqueiam a venda (decisão antiga), mas até
     // aqui o retorno delas era jogado fora: a venda saía como sucesso total

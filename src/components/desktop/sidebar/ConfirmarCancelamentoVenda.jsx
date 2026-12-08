@@ -2,6 +2,7 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { createPortal } from "react-dom";
 import { LuLock, LuTrash2 } from "react-icons/lu";
 
+import { formatarReais } from "@/lib/dinheiro";
 // Confirmação do cancelamento de uma venda fechada, com motivo e senha.
 export default function ConfirmarCancelamentoVenda({ tela }) {
   const {
@@ -19,7 +20,7 @@ export default function ConfirmarCancelamentoVenda({ tela }) {
               </div>
               <div className="sidebar__modal-subtitulo sidebar-janela__subtitulo sidebar-janela__subtitulo--afastado">
                 {(/^\d+$/.test(String(cancelVenda.comanda ?? "").trim()) ? `Comanda ${cancelVenda.comanda}` : cancelVenda.comanda) || `#${String(cancelVenda.id).slice(-6).toUpperCase()}`}
-                {" · "}R$ {Number(cancelVenda.total ?? 0).toFixed(2)}
+                {" · "}{formatarReais(Number(cancelVenda.total ?? 0))}
               </div>
               <div className="sidebar__aviso-irreversivel sidebar-janela__aviso">
                 A venda sai do saldo do dia, dos relatórios e do financeiro. Essa ação não pode ser desfeita.

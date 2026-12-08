@@ -38,10 +38,14 @@ const PT_BR_BRL = new Intl.NumberFormat("pt-BR", {
  * @returns {string}
  */
 export function formatarReais(valor) {
-  const n = Number(valor);
+  const bruto = Number(valor);
+  // Rodada 1.3 da revisão: o valor vai a centavos antes de formatar, e o zero
+  // fica sem sinal. Lucro zerado por conta (-0 ou -0,001) aparecia "-R$ 0,00".
+  const centavos = Number.isFinite(bruto) ? Math.round(bruto * 100) : 0;
+  const n = centavos === 0 ? 0 : centavos / 100;
   // O \u00A0 vai escapado de propósito: literal, ele é um caractere
   // invisível no meio do código, e o linter o recusa com razão.
-  return PT_BR_BRL.format(Number.isFinite(n) ? n : 0).replace(/\u00A0/g, " ");
+  return PT_BR_BRL.format(n).replace(/\u00A0/g, " ");
 }
 
 /**

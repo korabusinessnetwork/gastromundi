@@ -11,6 +11,7 @@ import { rotuloDiaBR } from "@/utils/datas";
 import { rotuloAniversario } from "@/features/clientes/dados/clientes";
 import SeloOrigem from "./SeloOrigem";
 
+import { formatarReais } from "@/lib/dinheiro";
 export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerDocumento, onClose, onEditar, onExcluido }) {
   const [vendas, setVendas] = useState([]);
   const [lancamentosFiado, setLancamentosFiado] = useState([]);
@@ -127,7 +128,7 @@ export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerD
               </div>
               <div className="cliente-detalhe__confirmar-texto">
                 {exclusaoBloqueadaPorFiado
-                  ? `Este cliente ainda deve R$ ${saldoDevedor.toFixed(2)} de fiado. Registre o pagamento das contas em aberto antes de excluir.`
+                  ? `Este cliente ainda deve ${formatarReais(saldoDevedor)} de fiado. Registre o pagamento das contas em aberto antes de excluir.`
                   : "Os dados pessoais (telefone, documento, endereço e observações) são apagados e o cliente sai das listas. As vendas e os lançamentos já registrados continuam no sistema, sem identificação. Não dá para desfazer."}
               </div>
               {erroExclusao && (
@@ -172,7 +173,7 @@ export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerD
                 <div>
                   <div className="cliente-detalhe__saldo-rotulo">Saldo de fiado</div>
                   <div className="cliente-detalhe__saldo-valor">
-                    {saldoDevedor > 0 ? `${cliente.nome} deve R$ ${saldoDevedor.toFixed(2)}` : "Sem pendências"}
+                    {saldoDevedor > 0 ? `${cliente.nome} deve ${formatarReais(saldoDevedor)}` : "Sem pendências"}
                   </div>
                 </div>
                 {saldoDevedor === 0 && <LuBadgeCheck size={26} className="cliente-detalhe__saldo-icone" />}
@@ -193,7 +194,7 @@ export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerD
                           </div>
                         </div>
                         <div className="cliente-detalhe__conta-acoes">
-                          <div className="cliente-detalhe__conta-valor">R$ {Number(l.valor).toFixed(2)}</div>
+                          <div className="cliente-detalhe__conta-valor">{formatarReais(Number(l.valor))}</div>
                           {confirmandoId === l.id ? (
                             <div className="cliente-detalhe__confirmar-pagamento">
                               <button onClick={() => setConfirmandoId(null)} className="cliente-detalhe__btn-pequeno">
@@ -227,7 +228,7 @@ export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerD
                         <div className="cliente-detalhe__venda-data">
                           {v.comanda ? `Comanda ${v.comanda}` : "Venda"} · {new Date(v.at).toLocaleDateString("pt-BR")}
                         </div>
-                        <div className="cliente-detalhe__venda-valor">R$ {Number(v.total).toFixed(2)}</div>
+                        <div className="cliente-detalhe__venda-valor">{formatarReais(Number(v.total))}</div>
                       </div>
                     ))}
                   </div>

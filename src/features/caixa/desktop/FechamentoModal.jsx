@@ -12,7 +12,8 @@ import "./FechamentoModal.css";
 import { METODOS_POR_ID } from "@/constants/metodosPagamento";
 
 
-function fmtR(v) { return "R$ " + Number(v ?? 0).toFixed(2); }
+import { formatarReais } from "@/lib/dinheiro";
+function fmtR(v) { return formatarReais(v ?? 0); }
 function parsVal(s) { return Math.max(0, parseFloat(String(s ?? "").replace(",", ".")) || 0); }
 
 /**
@@ -281,10 +282,10 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
             <LuTriangleAlert size={16} className="fechamento-modal__banner-icone" />
             <div className="fechamento-modal__banner-texto">
               <strong>
-                R$ {totalNaoMapeado.toFixed(2)} em métodos não configurados:
+                {formatarReais(totalNaoMapeado)} em métodos não configurados:
               </strong>{" "}
               {Object.entries(naoMapeados).map(([metodo, valor], i, arr) =>
-                `${rotuloMetodo(metodo, customLabels)} (R$ ${valor.toFixed(2)})${i < arr.length - 1 ? ", " : ""}`
+                `${rotuloMetodo(metodo, customLabels)} (${formatarReais(valor)})${i < arr.length - 1 ? ", " : ""}`
               ).join("")}
               {/* Sem esta frase o operador via o aviso e não entendia por que a
                   diferença não fechava — agora fica claro que o valor está

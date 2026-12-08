@@ -2,9 +2,10 @@ import {
   LuClipboardList, LuTruck, LuShoppingCart, LuPercent, LuFileText, LuWallet, LuReceipt, LuFileCheck, LuMessageSquare,
 } from "react-icons/lu";
 
+import { formatarReais } from "@/lib/dinheiro";
 export const uid   = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 
-export const fmtR  = (v) => "R$ " + Number(v ?? 0).toFixed(2);
+export const fmtR  = (v) => formatarReais(v ?? 0);
 
 // A data da compra é gravada como "AAAA-MM-DD". `new Date()` leria isso como
 // meia-noite UTC, que no Brasil ainda é o dia anterior: a compra do dia 20

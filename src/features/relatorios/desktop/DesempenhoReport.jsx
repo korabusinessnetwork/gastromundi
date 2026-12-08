@@ -11,6 +11,7 @@ import {
 import { ticketMedio } from "@/features/caixa/regras/vendas";
 import "./DesempenhoReport.css";
 
+import { formatarReais } from "@/lib/dinheiro";
 const PERIODOS = [
   { id: "dia",       label: "Hoje"    },
   { id: "semana",    label: "7 dias"  },
@@ -28,7 +29,7 @@ const COMPARACOES = [
 ];
 
 
-const fmtR = (v) => "R$ " + Number(v ?? 0).toFixed(2);
+const fmtR = (v) => formatarReais(v ?? 0);
 
 function KpiCard({ label, value, color, Icon, variacao, rotuloVs }) {
   return (

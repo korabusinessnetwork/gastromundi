@@ -126,7 +126,7 @@ describe("regraDivergenciaCaixa", () => {
     expect(registrarInsight).toHaveBeenCalledWith(
       expect.objectContaining({
         tipo: "alerta",
-        titulo: expect.stringContaining("-10.00"),
+        titulo: expect.stringContaining("-R$ 10,00"),
         origem: expect.objectContaining({ dados: expect.objectContaining({ totalEsperado: 50 }) }),
       }),
     );
@@ -315,7 +315,7 @@ describe("regraContasVencidas (Financeiro fase 1)", () => {
         acao: expect.objectContaining({ label: "Ver financeiro", tipo: "abrir_financeiro" }),
       }),
     );
-    expect(registrarInsight.mock.calls[0][0].titulo).toContain("150.50");
+    expect(registrarInsight.mock.calls[0][0].titulo).toContain("R$ 150,50");
   });
 
   it("nenhuma conta vencida não gera insight", async () => {

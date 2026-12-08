@@ -1,5 +1,6 @@
 import { normalizarPagamentos } from "@/utils/pagamentos";
 
+import { formatarReais } from "@/lib/dinheiro";
 /**
  * Ticket médio: quanto entra, em média, por venda. Sem venda no período, zero
  * (e não "NaN" na tela). Refatoração 4.7: a conta estava escrita seis vezes, nos
@@ -73,7 +74,7 @@ export function validarAjuste(ajuste, base) {
   if (ajuste?.tipo === "desconto" && round2(v) > conta) {
     return {
       valido: false,
-      erro: `O desconto não pode ser maior que a conta (R$ ${conta.toFixed(2)}).`,
+      erro: `O desconto não pode ser maior que a conta (${formatarReais(conta)}).`,
     };
   }
 

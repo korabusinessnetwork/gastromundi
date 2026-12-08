@@ -230,7 +230,7 @@ describe("o layout manda nas DUAS impressões (navegador e térmica)", () => {
     for (const saida of [papel(dados), termica(dados)]) {
       expect(saida).toContain("Restaurante Exemplo");
       expect(saida).toContain("Prato do dia");
-      expect(saida).toContain("R$ 66.00");
+      expect(saida).toContain("R$ 66,00");
       expect(saida).toContain("Obrigado pela preferência!");
     }
   });
