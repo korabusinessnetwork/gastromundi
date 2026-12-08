@@ -27,6 +27,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Pagamento confirmado sempre vira dias de uso: se algo falhar na hora, o aviso do pagamento é recebido de novo." },
       { tipo: "corrigido", texto: "O cadastro pelo site avisa quando a conta já entra em um estabelecimento, em vez de cobrar e criar um estabelecimento sem acesso." },
       { tipo: "interno", texto: "Os dias só são liberados quando o valor pago cobre a cobrança." },
+      { tipo: "interno", texto: "Segunda onda de correções da revisão em andamento." },
       { tipo: "corrigido", texto: "Dinheiro aparece sempre com vírgula, como R$ 6,00, também no celular do garçom, no fechamento de caixa, nos relatórios e no cupom impresso." },
       { tipo: "corrigido", texto: "Desconto que ficou maior que a conta depois de tirar um item trava a finalização e avisa, em vez de a venda sair de graça." },
       { tipo: "melhoria", texto: "Fechar o caixa agora pede a contagem de cada forma de pagamento, e uma diferença acima de R$ 1,00 pede o motivo antes de fechar. Zero também se digita." },
