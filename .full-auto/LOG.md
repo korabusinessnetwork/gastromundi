@@ -11,3 +11,4 @@
 - 0.4: PR #223 mesclado.
 - 0.5: Ponte numa cópia de rascunho: prova do desafio confere com a chave; pedido com preço 0 gravado a 89,90 pelo cardápio (total 179,80); item fora do cardápio recusado (422); chave trocada no disco e a antiga recusada (401). Testes da Ponte e do Kora Printer: 27 arquivos, 479 testes. App Android: só compila no CI.
 - 0.5: a revisão de segurança achou dois furos e os dois foram corrigidos: a prova agora inclui o ip:porta que respondeu (desafio repassado não engana), conferido numa Ponte rodando; a origem é lida pelo Uri do Android e recusa usuário, caminho, parâmetro, fragmento e barra invertida.
+- 0.5: CI verde (lint, testes, build, CodeQL Java, APK e instalador 1.3.0 no Windows).

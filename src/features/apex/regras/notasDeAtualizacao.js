@@ -38,6 +38,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "Plano de revisão do sistema inteiro, camada por camada, para montar o próximo plano de trabalho." },
       { tipo: "interno", texto: "Revisão do sistema inteiro concluída, com o relatório e o plano de correção em ondas. Nada muda no uso ainda." },
       { tipo: "interno", texto: "Método novo de revisão de segurança, usado a partir de agora em toda revisão." },
+      { tipo: "interno", texto: "Primeira onda de correções da revisão concluída: segurança do banco, venda, fila sem internet e rede do salão." },
       { tipo: "interno", texto: "Plano de correção ajustado à fase de testes: o que tem custo fica para antes do primeiro cliente real." },
       { tipo: "interno", texto: "Atualizadas as peças de terceiros do sistema, do Kora Printer, da Ponte e do importador de cardápio, o que fecha todos os alertas de segurança delas. O instalador do Kora Printer foi montado e conferido de novo. Nada muda no uso." },
       { tipo: "corrigido", texto: "Cancelar a assinatura também anula o Pix ou boleto que estava em aberto, para ele não ser pago depois e dar dias de volta." },
