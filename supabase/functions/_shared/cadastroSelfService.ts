@@ -158,7 +158,10 @@ export function decidirPasso(cadastro: Pick<Cadastro, "situacao" | "cobranca_id"
   if (!cadastro) return "sem_cadastro";
   if (cadastro.situacao === "pronto") return "pronto";
   if (cadastro.situacao === "pago") return "provisionar";
-  return cadastro.cobranca_id ? "consultar_pagamento" : "sem_cobranca";
+  // "criando:<hora>" é a reserva enquanto a cobrança nasce no gateway (S-05):
+  // ainda não há o que consultar.
+  const cobranca = cadastro.cobranca_id;
+  return cobranca && !cobranca.startsWith("criando:") ? "consultar_pagamento" : "sem_cobranca";
 }
 
 /** O que fazer depois de perguntar ao provedor. */

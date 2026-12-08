@@ -58,6 +58,27 @@ describe("decidirCredito", () => {
       .toEqual({ tenantId: "t2", meses: 1, valor: 89.9, metodo: "online:assinatura" });
   });
 
+  // Rodada 1.1 da revisão (R-10): um pagamento menor que a cobrança (editada
+  // no painel do gateway, parcial, com desconto aplicado lá) liberava o
+  // período inteiro.
+  it("recarga paga com valor menor que a cobrança não credita", () => {
+    expect(decidirCredito(pago({ referencia: "recarga:abc", valor: 89.9 }), { cobranca })).toBeNull();
+  });
+
+  it("recarga paga com valor igual ou maior credita", () => {
+    expect(decidirCredito(pago({ referencia: "recarga:abc", valor: 431.52 }), { cobranca })).not.toBeNull();
+    expect(decidirCredito(pago({ referencia: "recarga:abc", valor: 500 }), { cobranca })).not.toBeNull();
+  });
+
+  it("recarga sem o valor pago informado pelo gateway não credita", () => {
+    expect(decidirCredito(pago({ referencia: "recarga:abc", valor: 0 }), { cobranca })).toBeNull();
+  });
+
+  it("mensalidade do cadastro abaixo do preço do mês não credita", () => {
+    const cadastro = { id: "cad1", tenant_id: "t2", situacao: "pronto", cobranca_id: "pay_0" };
+    expect(decidirCredito(pago({ id: "pay_3", referencia: "cad1", valor: 10 }), { cadastro })).toBeNull();
+  });
+
   it("cadastro que ainda não virou estabelecimento não recebe crédito", () => {
     const cadastro = { id: "cad1", tenant_id: null, situacao: "pago", cobranca_id: "pay_0" };
     expect(decidirCredito(pago({ id: "pay_2", referencia: "cad1" }), { cadastro })).toBeNull();

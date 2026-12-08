@@ -1,7 +1,8 @@
-# Onda 0 da revisão (2026-12-07)
+# Onda 1 da revisão (2026-12-08)
 
-- [x] 0.1 Trancar o banco: B-01, B-02, B-03, B-05, B-06, B-07, X-04, B-13, B-09. Pronto: guarda de SQL, migration aplicada e conferida em produção, simulação de outro estabelecimento.
-- [x] 0.2 Funções de servidor em dia: publicar manage-user, provisionar-estabelecimento, importar-dados e ler-cardapio-ia; criar ORIGENS_PERMITIDAS. Pronto: data de publicação de hoje e CORS recusando origem de fora.
-- [x] 0.3 Venda inteira ou nada: D-01, D-02, B-10, D-10. Pronto: RPC única com teste, tempo real em vendas, fechamento relendo do banco.
-- [x] 0.4 Fila sem internet segura: D-05, D-04, D-06, D-07. Pronto: testes de cada caso.
-- [x] 0.5 Kora Printer e Garçom na rede: P-01, P-02, P-04, P-03. Pronto: anúncio falso recusado em teste, Kora Printer e APK compilados no CI.
+- [~] 1.1 Cobrança: S-06 (aviso responde ok com crédito falhando), R-10 (crédito sem conferir valor), S-05 (pagar duas vezes cria duas cobranças), S-07 (funcionário existente paga cadastro novo).
+- [ ] 1.2 Segurança fina: X-05 e bloqueio na desativação, B-08/X-08 (caixa altera venda fechada), X-09 (garçom lê CPF), B-12 (avaliação pública sem limite), S-10/I-11 (teto de IA), X-12/B-21 (autor falso no registro, feedback apagado por qualquer papel).
+- [ ] 1.3 Caixa e PDV: R-05, R-06, R-09, R-11, R-12, T-01/R-13, D-08, D-09, D-11, D-12, D-13, fechamento relendo a sessão.
+- [ ] 1.4 Telas: T-02, T-03, T-04, T-05, T-06.
+- [ ] 1.5 Kora Printer: P-06, P-08, P-09.
+- [ ] 1.6 Infra: I-04, I-13, I-06; I-07, I-09 e I-10 dependem do dono.

@@ -53,6 +53,14 @@ const COLUNAS = "id, auth_id, responsavel_nome, email, estabelecimento_nome, slu
 
 const ERRO_INTERNO = "Não conseguimos terminar agora. Tente de novo em instantes, o que você já fez está guardado.";
 
+// Marca no cobranca_id enquanto a cobrança nasce no gateway (S-05), com a
+// hora: reserva com mais de 2 minutos é de um pedido que caiu no meio.
+const RESERVA_COBRANCA = "criando:";
+const ehReserva = (id: string | null | undefined) => typeof id === "string" && id.startsWith(RESERVA_COBRANCA);
+const reservaViva = (id: string | null | undefined) =>
+  ehReserva(id) && Date.now() - Number(String(id).slice(RESERVA_COBRANCA.length)) < 2 * 60 * 1000;
+const EM_ANDAMENTO = "Já estamos gerando o seu pagamento. Aguarde alguns segundos e tente de novo.";
+
 Deno.serve(async (req) => {
   const corsHeaders = montarCorsHeaders(req.headers.get("Origin"), ORIGENS_PERMITIDAS);
   const json = (data: unknown, status = 200) =>
@@ -119,9 +127,15 @@ Deno.serve(async (req) => {
       // Recarga de Minha assinatura e os meses seguintes da assinatura do
       // cadastro: o pagamento confirmado soma os dias. O primeiro pagamento
       // do cadastro não entra, ele já criou o estabelecimento com 30 dias.
-      await creditarPagamento(admin, provedor, aviso.cobrancaId).catch((e) => {
+      // Rodada 1.1 da revisão (S-06): se o crédito falhar, o gateway precisa
+      // saber, para mandar o aviso de novo. Repetir é seguro: o mesmo
+      // pagamento nunca é creditado duas vezes (creditar_assinatura).
+      try {
+        await creditarPagamento(admin, provedor, aviso.cobrancaId);
+      } catch (e) {
         console.error("[aviso] crédito da assinatura falhou:", e instanceof Error ? e.message : "erro");
-      });
+        return json({ ok: false }, 500);
+      }
       return json({ ok: true });
     }
 
@@ -150,7 +164,7 @@ Deno.serve(async (req) => {
       // Quem voltou ao cadastro com a cobrança em aberto recebe de novo o link
       // e a forma escolhida, para pagar ou trocar a forma.
       let cobranca: { urlPagamento: string | null; forma: string | null } = { urlPagamento: null, forma: null };
-      if (provedor && cadastro?.cobranca_id && cadastro.provedor === provedor.nome && (resultado as { situacao?: string }).situacao === "aguardando_pagamento") {
+      if (provedor && cadastro?.cobranca_id && !ehReserva(cadastro.cobranca_id) && cadastro.provedor === provedor.nome && (resultado as { situacao?: string }).situacao === "aguardando_pagamento") {
         try {
           const d = await provedor.detalharCobranca(cadastro.cobranca_id);
           cobranca = { urlPagamento: d.urlPagamento, forma: d.forma };
@@ -198,6 +212,14 @@ Deno.serve(async (req) => {
       return json({ ...(await avancar(cadastro)), vendaAberta });
     }
 
+    // Rodada 1.1 da revisão (S-07): conta que já entra num estabelecimento não
+    // abre outro. O pagamento entraria e o estabelecimento novo nasceria sem
+    // ninguém que conseguisse entrar nele.
+    const { data: jaTrabalha } = await admin.from("users").select("id").eq("auth_id", user.id).maybeSingle();
+    if (jaTrabalha) {
+      return json({ erro: "conta_em_uso", mensagem: "Esta conta já entra em um estabelecimento. Para abrir outro, faça o cadastro com outro e-mail." }, 409);
+    }
+
     // O endereço pode ter sido ocupado entre a etapa 2 e agora.
     if (!cadastro || cadastro.slug_desejado !== slug) {
       const { data: livre, error: eLivre } = await admin.rpc("endereco_disponivel", { p_slug: slug });
@@ -235,7 +257,11 @@ Deno.serve(async (req) => {
     // anterior (ainda não paga) é cancelada e outra nasce na forma nova.
     let urlPagamento: string | null = null;
     const periodoAnterior = Number((jaGuardado as Cadastro & { meses?: number } | null)?.meses ?? 1);
-    let precisaCriar = !cadastro.cobranca_id || cadastro.provedor !== provedor.nome;
+    // Rodada 1.1 da revisão (S-05): dois cliques em "pagar" ao mesmo tempo
+    // criavam duas cobranças, e uma ficava órfã e viva no gateway. Quem chega
+    // primeiro reserva o cadastro; o segundo clique espera.
+    if (reservaViva(cadastro.cobranca_id)) return json({ erro: "em_andamento", mensagem: EM_ANDAMENTO }, 409);
+    let precisaCriar = !cadastro.cobranca_id || ehReserva(cadastro.cobranca_id) || cadastro.provedor !== provedor.nome;
     if (!precisaCriar) {
       const atual = await provedor.detalharCobranca(cadastro.cobranca_id!);
       if (atual.situacao === "paga") return json({ ...(await avancar(cadastro)), vendaAberta });
@@ -247,6 +273,12 @@ Deno.serve(async (req) => {
       }
     }
     if (precisaCriar) {
+      // Só reserva quem ainda vê o campo exatamente como leu: dos dois cliques,
+      // um passa e o outro recebe "em andamento".
+      const minhaReserva = `${RESERVA_COBRANCA}${Date.now()}`;
+      const reserva = admin.from("cadastros_self_service").update({ cobranca_id: minhaReserva, updated_at: agora }).eq("id", cadastro.id);
+      const { data: reservado } = await (cadastro.cobranca_id ? reserva.eq("cobranca_id", cadastro.cobranca_id) : reserva.is("cobranca_id", null)).select("id");
+      if (!reservado || reservado.length === 0) return json({ erro: "em_andamento", mensagem: EM_ANDAMENTO }, 409);
       let cobranca;
       try {
         cobranca = await provedor.criarCobranca({
@@ -263,6 +295,7 @@ Deno.serve(async (req) => {
         });
       } catch (e) {
         console.error("cadastro-self-service cobranca:", e);
+        await admin.from("cadastros_self_service").update({ cobranca_id: null }).eq("id", cadastro.id).eq("cobranca_id", minhaReserva);
         return json({ erro: "forma_indisponivel", mensagem: "Essa forma de pagamento não está disponível agora. Escolha outra." }, 409);
       }
       urlPagamento = cobranca.urlPagamento;

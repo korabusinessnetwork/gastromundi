@@ -255,6 +255,9 @@ Deno.serve(async (req) => {
         tenant_id: tenantId, provedor: provedor.nome, meses: plano.meses, forma: plano.forma,
         recorrente: plano.recorrente, valor: plano.valorCentavos / 100, criado_por: user.id,
       }).select("id").single();
+      // S-05 da revisão: outro clique gravou a cobrança pendente um instante
+      // antes (índice único de pendente por estabelecimento). Mostra aquela.
+      if (eLinha?.code === "23505") return json({ ok: true, ...(await situacao()) });
       if (eLinha || !linha) throw new Error(eLinha?.message ?? "Cobrança não gravada.");
 
       let criada;

@@ -82,16 +82,22 @@ export function decidirCredito(
   if (!pagamento || pagamento.situacao !== "paga") return null;
   const valorPago = Number(pagamento.valor) > 0 ? Number(pagamento.valor) : 0;
 
+  // Rodada 1.1 da revisão (R-10): o valor pago tem de cobrir a cobrança, em
+  // centavos. Pagamento menor (cobrança editada no painel do gateway, parcial,
+  // desconto aplicado lá) não libera o período; fica para conferência.
+  const centavos = (v: unknown) => Math.round(Number(v) * 100);
+
   if (cobranca && idDaRecarga(pagamento.referencia) === cobranca.id) {
-    const valor = valorPago || Number(cobranca.valor) || 0;
-    if (!cobranca.tenant_id || valor <= 0) return null;
-    return { tenantId: cobranca.tenant_id, meses: cobranca.recorrente ? 1 : Number(cobranca.meses), valor, metodo: `online:${cobranca.forma}` };
+    if (!cobranca.tenant_id || valorPago <= 0) return null;
+    if (centavos(valorPago) < centavos(cobranca.valor)) return null;
+    return { tenantId: cobranca.tenant_id, meses: cobranca.recorrente ? 1 : Number(cobranca.meses), valor: valorPago, metodo: `online:${cobranca.forma}` };
   }
 
   if (cadastro && pagamento.referencia === cadastro.id) {
     if (cadastro.situacao !== "pronto" || !cadastro.tenant_id) return null;
     if (pagamento.id === cadastro.cobranca_id) return null;
     if (valorPago <= 0) return null;
+    if (centavos(valorPago) < (precoDoPeriodoCentavos(1) ?? 0)) return null;
     return { tenantId: cadastro.tenant_id, meses: 1, valor: valorPago, metodo: "online:assinatura" };
   }
 

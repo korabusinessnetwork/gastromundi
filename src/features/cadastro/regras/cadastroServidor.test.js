@@ -367,3 +367,9 @@ describe("provedor Asaas", () => {
     expect(hojeEmBrasilia(new Date("2026-12-01T02:00:00Z"))).toBe("2026-11-30");
   });
 });
+
+describe("decidirPasso com a cobrança ainda nascendo (rodada 1.1, S-05)", () => {
+  it("a reserva enquanto a cobrança nasce não é consultada no gateway", () => {
+    expect(decidirPasso({ situacao: "aguardando_pagamento", cobranca_id: "criando:1765000000000" })).toBe("sem_cobranca");
+  });
+});
