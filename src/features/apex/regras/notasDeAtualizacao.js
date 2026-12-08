@@ -20,6 +20,16 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-08",
+    titulo: "Pagamento da assinatura mais seguro",
+    itens: [
+      { tipo: "corrigido", texto: "Clicar duas vezes em pagar não gera mais duas cobranças, nem no cadastro nem em Minha assinatura." },
+      { tipo: "corrigido", texto: "Pagamento confirmado sempre vira dias de uso: se algo falhar na hora, o aviso do pagamento é recebido de novo." },
+      { tipo: "corrigido", texto: "O cadastro pelo site avisa quando a conta já entra em um estabelecimento, em vez de cobrar e criar um estabelecimento sem acesso." },
+      { tipo: "interno", texto: "Os dias só são liberados quando o valor pago cobre a cobrança." },
+    ],
+  },
+  {
     data: "2026-12-07",
     titulo: "Revisão da cobrança",
     itens: [
