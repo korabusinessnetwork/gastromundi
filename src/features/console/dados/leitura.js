@@ -78,13 +78,13 @@ export async function listarPlanos() {
  *
  * Nunca lança: falha de rede/RLS volta como { data: [], error }.
  *
- * @returns {Promise<{data: Array<{tenant_id:string, valor_mensal:number, data_vencimento:string, carencia_dias:number, status:string}>, error: object|null}>}
+ * @returns {Promise<{data: Array<{tenant_id:string, valor_mensal:number, data_vencimento:string, carencia_dias:number, status:string, isento_ate:string|null, isencao_motivo:string|null}>, error: object|null}>}
  */
 export async function listarAssinaturas() {
   try {
     const { data, error } = await supabase
       .from("assinaturas")
-      .select("tenant_id, valor_mensal, data_vencimento, carencia_dias, status");
+      .select("tenant_id, valor_mensal, data_vencimento, carencia_dias, status, isento_ate, isencao_motivo");
     if (error) return { data: [], error };
     return { data: data ?? [], error: null };
   } catch (err) {

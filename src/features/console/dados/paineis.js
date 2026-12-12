@@ -35,9 +35,12 @@ export function resumirPlataforma(tenants = [], planos = [], assinaturas = [], h
     if (a) {
       status = a.status === "cancelado"
         ? "cancelado"
-        : calcularStatusAssinatura(a.data_vencimento, a.carencia_dias, hoje);
+        : calcularStatusAssinatura(a.data_vencimento, a.carencia_dias, hoje, a.isento_ate ?? null);
       diasParaVencer = calcularDiasParaVencimento(a.data_vencimento, hoje);
     }
+    // Cortesia valendo (cancelado ganha dela, como no banco).
+    const emCortesia = !!a?.isento_ate && status === "ativo"
+      && calcularStatusAssinatura("1970-01-01", 0, hoje, a.isento_ate) === "ativo";
     return {
       tenantId: t.id,
       nome: t.nome,
@@ -47,6 +50,8 @@ export function resumirPlataforma(tenants = [], planos = [], assinaturas = [], h
       dataVencimento: a?.data_vencimento ?? null,
       diasParaVencer,
       status, // ativo | carencia | bloqueado | cancelado | sem_assinatura
+      isentoAte: emCortesia ? a.isento_ate : null,
+      isencaoMotivo: emCortesia ? (a.isencao_motivo ?? null) : null,
     };
   });
 
@@ -59,8 +64,10 @@ export function resumirPlataforma(tenants = [], planos = [], assinaturas = [], h
     bloqueados: contar("bloqueado"),
     cancelados: contar("cancelado"),
     semAssinatura: contar("sem_assinatura"),
+    emCortesia: linhas.filter((l) => l.isentoAte).length,
+    // Cortesia não é receita: o estabelecimento não paga enquanto ela vale.
     mrr: linhas
-      .filter((l) => l.status === "ativo" || l.status === "carencia")
+      .filter((l) => (l.status === "ativo" || l.status === "carencia") && !l.isentoAte)
       .reduce((soma, l) => soma + l.valorMensal, 0),
     // Quantos da base que PAGA estão sem mensalidade definida. Existe porque
     // `valor_mensal` nasce em 0 (20260719/20260908) e por muito tempo nada no
@@ -68,7 +75,7 @@ export function resumirPlataforma(tenants = [], planos = [], assinaturas = [], h
     // a tela afirmava "Receita mensal R$ 0,00" como se fosse fato. Este número
     // é o que permite à tela dizer POR QUE o MRR está baixo.
     semPreco: linhas.filter(
-      (l) => (l.status === "ativo" || l.status === "carencia") && l.valorMensal <= 0
+      (l) => (l.status === "ativo" || l.status === "carencia") && !l.isentoAte && l.valorMensal <= 0
     ).length,
   };
 

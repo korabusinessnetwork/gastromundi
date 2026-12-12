@@ -84,7 +84,7 @@ describe("buscarAssinaturaAtual", () => {
     const { data, error } = await buscarAssinaturaAtual("t1");
 
     expect(error).toBeNull();
-    expect(data).toEqual({ dataVencimento: "2026-08-05", carenciaDias: 3, valorMensal: 199, statusCache: "ativo" });
+    expect(data).toEqual({ dataVencimento: "2026-08-05", carenciaDias: 3, valorMensal: 199, statusCache: "ativo", isentoAte: null, isencaoMotivo: null });
   });
 
   it("consulta apenas as colunas necessárias (sem select *)", async () => {
@@ -530,5 +530,42 @@ describe("resumirPlanoDoTenant (a frase que o dono do restaurante lê)", () => {
     // `data_vencimento` é `date`; lido como UTC no fuso -03 viraria 31/07.
     const r = resumirPlanoDoTenant(assinatura("2026-08-01"), "2026-07-01T10:00:00");
     expect(r.vencimentoBr).toBe("01/08/2026");
+  });
+});
+
+// Isenção (pedido do dono, 2026-12-12): enquanto a cortesia vale, o
+// estabelecimento conta como em dia, mesmo com o vencimento passado. Espelha
+// `assinatura_ativa` e `sincronizar_status_assinatura` (20270114).
+describe("isenção da mensalidade (isento_ate)", () => {
+  it("cortesia valendo deixa em dia mesmo vencido há meses", () => {
+    expect(calcularStatusAssinatura("2026-01-10", 3, "2026-12-12", "2026-12-31")).toBe("ativo");
+  });
+
+  it("o último dia da cortesia ainda vale (inclusive)", () => {
+    expect(calcularStatusAssinatura("2026-01-10", 3, "2026-12-31", "2026-12-31")).toBe("ativo");
+  });
+
+  it("no dia seguinte ao fim, volta a régua normal", () => {
+    expect(calcularStatusAssinatura("2026-01-10", 3, "2027-01-01", "2026-12-31")).toBe("bloqueado");
+  });
+
+  it("buscarAssinaturaAtual traz a cortesia", async () => {
+    mockSupabase.current.setTableResult("assinaturas", {
+      data: { data_vencimento: "2026-01-10", carencia_dias: 3, valor_mensal: 89.9, status: "bloqueado", isento_ate: "2026-12-31", isencao_motivo: "piloto" },
+      error: null,
+    });
+    const { data } = await buscarAssinaturaAtual("t1");
+    expect(data).toMatchObject({ isentoAte: "2026-12-31", isencaoMotivo: "piloto" });
+  });
+
+  it("o resumo do plano diz que é cortesia e até quando", () => {
+    const r = resumirPlanoDoTenant(
+      { dataVencimento: "2026-01-10", carenciaDias: 3, valorMensal: 89.9, isentoAte: "2026-12-31" },
+      "2026-12-12T10:00:00",
+    );
+    expect(r.status).toBe("ativo");
+    expect(r.tom).toBe("ok");
+    expect(r.titulo).toBe("Seu estabelecimento está em cortesia");
+    expect(r.detalhe).toBe("Nada a pagar até 31/12/2026. Depois dessa data, volta a valer o vencimento normal.");
   });
 });

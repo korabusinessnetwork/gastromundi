@@ -92,3 +92,11 @@
   color: var(--gm-bg);
   border: none;
 }
+
+/* A compra de dias no próprio bloqueio: largura de leitura e alinhamento à
+   esquerda, como em Minha assinatura. */
+.assinatura-bloqueada__pagamento {
+  width: 100%;
+  max-width: 560px;
+  text-align: left;
+}

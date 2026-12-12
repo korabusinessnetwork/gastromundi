@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LuQrCode, LuCreditCard, LuWallet, LuLoaderCircle, LuExternalLink, LuRefreshCw, LuCalendarClock } from "react-icons/lu";
 import { PERIODOS_ASSINATURA, precoDoPeriodoCentavos } from "@/features/cadastro/regras/pacote";
 import { formatarDocumento, apenasDigitos } from "@/lib/documento";
@@ -35,8 +35,19 @@ function frasesDosDias(dias, vencimento) {
  * o valor e a forma antes do clique. Pagamento em aberto aparece no lugar da
  * escolha, com o caminho para pagar e o "Já paguei".
  */
-export default function RecargaAssinatura() {
+export default function RecargaAssinatura({ aoFicarEmDia } = {}) {
   const r = useRecargaAssinatura();
+  // Na tela de bloqueio: quando os dias passam de vencidos para em dia (o
+  // pagamento caiu), avisa uma vez só. Só a VIRADA conta, nunca o primeiro
+  // carregamento, para nenhuma diferença de relógio virar recarga em laço.
+  const diasAntes = useRef(null);
+  const diasAgora = r.situacao?.diasRestantes ?? null;
+  useEffect(() => {
+    if (diasAgora == null) return;
+    const antes = diasAntes.current;
+    diasAntes.current = diasAgora;
+    if (aoFicarEmDia && antes != null && antes < 0 && diasAgora >= 0) aoFicarEmDia();
+  }, [diasAgora, aoFicarEmDia]);
   const [meses, setMeses] = useState(null);
   const [forma, setForma] = useState("");
   const [documento, setDocumento] = useState("");

@@ -206,6 +206,36 @@ export async function definirMensalidade(tenantId, valor) {
   }
 }
 
+/** Teto da cortesia, o mesmo `c_teto_anos` de `definir_isencao_tenant`. */
+export const ISENCAO_MAXIMA_ANOS = 5;
+
+/**
+ * Libera um estabelecimento de pagar até uma data, inclusive (cortesia), ou
+ * encerra a cortesia com `isentoAte = null`. Só a plataforma: a RPC
+ * `definir_isencao_tenant` confere `is_super_admin()` no banco, exige motivo
+ * e recusa data passada ou acima do teto.
+ *
+ * Nunca lança: falha volta como { data: null, error }.
+ *
+ * @param {string} tenantId
+ * @param {string|null} isentoAte "YYYY-MM-DD" ou null para encerrar
+ * @param {string} motivo
+ * @returns {Promise<{data: object|null, error: object|null}>}
+ */
+export async function definirIsencao(tenantId, isentoAte, motivo) {
+  try {
+    const { data, error } = await supabase.rpc("definir_isencao_tenant", {
+      p_tenant_id: tenantId,
+      p_isento_ate: isentoAte,
+      p_motivo: motivo ?? null,
+    });
+    if (error) return { data: null, error };
+    return { data, error: null };
+  } catch (err) {
+    return { data: null, error: { message: err?.message ?? "Falha ao salvar a cortesia." } };
+  }
+}
+
 /**
  * Catálogo de add-ons pagos (`public.addons`) — o que a plataforma tem
  * para oferecer. Add-on é eixo ORTOGONAL ao plano (decisão 019/021):

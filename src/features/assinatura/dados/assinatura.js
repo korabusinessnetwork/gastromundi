@@ -72,11 +72,15 @@ function diaDoCalendario(data) {
  * @param {Date|string} dataVencimento
  * @param {number} carenciaDias
  * @param {Date|string} [hoje]
+ * @param {Date|string|null} [isentoAte] fim da cortesia, inclusive (null = cobrança normal)
  * @returns {"ativo"|"carencia"|"bloqueado"}
  */
-export function calcularStatusAssinatura(dataVencimento, carenciaDias, hoje = new Date()) {
-  const vencimento = diaDoCalendario(dataVencimento);
+export function calcularStatusAssinatura(dataVencimento, carenciaDias, hoje = new Date(), isentoAte = null) {
   const agora = diaDoCalendario(hoje);
+  // Cortesia valendo (até o dia, inclusive): em dia, sem olhar o vencimento.
+  // Espelha `assinatura_ativa` e `sincronizar_status_assinatura` (20270114).
+  if (isentoAte && agora <= diaDoCalendario(isentoAte)) return "ativo";
+  const vencimento = diaDoCalendario(dataVencimento);
   const diffDias = Math.round((agora - vencimento) / MS_POR_DIA);
 
   if (diffDias <= 0) return "ativo";
@@ -124,7 +128,7 @@ export async function buscarAssinaturaAtual(tenantId) {
   try {
     const { data, error } = await supabase
       .from("assinaturas")
-      .select("data_vencimento, carencia_dias, valor_mensal, status")
+      .select("data_vencimento, carencia_dias, valor_mensal, status, isento_ate, isencao_motivo")
       .eq("tenant_id", tenantId)
       .maybeSingle();
     if (error) return { data: null, error };
@@ -135,6 +139,8 @@ export async function buscarAssinaturaAtual(tenantId) {
         carenciaDias: data.carencia_dias,
         valorMensal: data.valor_mensal,
         statusCache: data.status,
+        isentoAte: data.isento_ate ?? null,
+        isencaoMotivo: data.isencao_motivo ?? null,
       },
       error: null,
     };
@@ -374,9 +380,10 @@ export function resumirPlanoDoTenant(assinatura, hoje = new Date()) {
   if (!assinatura || !assinatura.dataVencimento) return null;
 
   const carencia = Number(assinatura.carenciaDias) || 0;
-  const status = calcularStatusAssinatura(assinatura.dataVencimento, carencia, hoje);
+  const status = calcularStatusAssinatura(assinatura.dataVencimento, carencia, hoje, assinatura.isentoAte);
   const dias = calcularDiasParaVencimento(assinatura.dataVencimento, hoje);
   const vencimentoBr = dataBr(assinatura.dataVencimento);
+  const isentoAte = assinatura.isentoAte ?? null;
   const mensalidadeCentavos = Math.round((Number(assinatura.valorMensal) || 0) * 100);
 
   const base = {
@@ -385,6 +392,15 @@ export function resumirPlanoDoTenant(assinatura, hoje = new Date()) {
     mensalidadeCentavos,
     isento: mensalidadeCentavos === 0,
   };
+
+  if (isentoAte && diaDoCalendario(hoje) <= diaDoCalendario(isentoAte)) {
+    return {
+      ...base,
+      tom: "ok",
+      titulo: "Seu estabelecimento está em cortesia",
+      detalhe: `Nada a pagar até ${dataBr(isentoAte)}. Depois dessa data, volta a valer o vencimento normal.`,
+    };
+  }
 
   if (status === "carencia") {
     const restantes = Math.max(0, carencia - Math.abs(dias ?? 0));

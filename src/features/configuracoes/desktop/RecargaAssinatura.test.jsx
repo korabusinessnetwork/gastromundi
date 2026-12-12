@@ -153,4 +153,25 @@ describe("RecargaAssinatura", () => {
     expect(await screen.findByText(/Renovação automática ligada/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancelar a renovação automática" })).not.toBeInTheDocument();
   });
+
+  it("na tela de bloqueio, avisa uma vez quando o pagamento confirma e os dias voltam", async () => {
+    const user = userEvent.setup();
+    const PENDENTE = { forma: "pix", meses: 1, valorCentavos: 8990, link: "https://www.asaas.com/i/x" };
+    dados.situacaoDaRecarga.mockResolvedValue({ ...BASE, diasRestantes: -4, pendente: PENDENTE });
+    dados.conferirRecarga.mockResolvedValue({ ...BASE, diasRestantes: 26, pendente: null });
+    const aoFicarEmDia = vi.fn();
+    render(<RecargaAssinatura aoFicarEmDia={aoFicarEmDia} />);
+    await screen.findByText("Venceu há 4 dias");
+    expect(aoFicarEmDia).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Já paguei, conferir" }));
+    await screen.findByText("Faltam 26 dias");
+    expect(aoFicarEmDia).toHaveBeenCalledTimes(1);
+  });
+
+  it("já em dia ao abrir não dispara o aviso (sem recarga em laço)", async () => {
+    const aoFicarEmDia = vi.fn();
+    render(<RecargaAssinatura aoFicarEmDia={aoFicarEmDia} />);
+    await screen.findByText("Faltam 15 dias");
+    expect(aoFicarEmDia).not.toHaveBeenCalled();
+  });
 });

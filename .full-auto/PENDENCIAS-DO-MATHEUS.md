@@ -8,9 +8,9 @@
 
 ## Onda 2, achados da rodada de documentação (2.6)
 
-- **M-09, cliente bloqueado não paga sozinho:** hoje o bloqueio total esconde a tela Minha assinatura; o cliente só volta sozinho se um pagamento chegar pelo aviso do Asaas. Escolher: (a) deixar a tela de pagamento aberta durante o bloqueio, ou (b) registrar que renovação de bloqueado passa pelo suporte. Detalhe em docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md.
+- **[resolvido em 2026-12-12, decisão 048] M-09, cliente bloqueado não paga sozinho:** hoje o bloqueio total esconde a tela Minha assinatura; o cliente só volta sozinho se um pagamento chegar pelo aviso do Asaas. Escolher: (a) deixar a tela de pagamento aberta durante o bloqueio, ou (b) registrar que renovação de bloqueado passa pelo suporte. Detalhe em docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md.
 - **M-10, boleto na recarga:** o cadastro aceita boleto e a recarga não, sem motivo registrado. Escolher: liberar boleto na recarga ou explicar na tela.
-- **Isenção:** o status que a tela usa (sincronizar_status_assinatura) não olha isento_ate, e nenhuma tela chama definir_isencao_tenant. Conferir antes de dar a primeira isenção.
+- **[resolvido em 2026-12-12, migration 20270114 e botão no Console] Isenção:** o status que a tela usa (sincronizar_status_assinatura) não olha isento_ate, e nenhuma tela chama definir_isencao_tenant. Conferir antes de dar a primeira isenção.
 - **Renovação manual no Console:** soma um ciclo ao vencimento atual, não a hoje; um estabelecimento atrasado mais de um ciclo pode continuar bloqueado depois de uma confirmação.
 - **Asaas:** os nomes de eventos e menus do runbook docs/05_FLUXOS/ativar-asaas.md não foram conferidos na documentação atual do Asaas.
 - **NFC-e:** os avisos "confirmar com a Sefaz-RS" do checklist continuam valendo.

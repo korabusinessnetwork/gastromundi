@@ -130,31 +130,21 @@ Detalhes que o código mostra:
 
 ### O que o estabelecimento bloqueado consegue fazer (M-09)
 
-Comportamento de hoje, conferido no código:
+Decisão do dono (2026-12-12): **no bloqueio, a tela de pagamento fica aberta.**
 
 - Qualquer rota protegida mostra a tela "Sua mensalidade está atrasada"
-  (`src/routes/PrivateRoute.jsx` com `src/components/desktop/AssinaturaBloqueada.jsx`),
-  inclusive Configurações. **A aba Minha assinatura, onde fica a recarga, não
-  abre.**
-- A tela oferece três saídas: "Falar com o suporte" (só quando
-  `VITE_CONTATO_URL` está preenchida), "Já paguei, verificar de novo" (recarrega
-  a página; não consulta o gateway) e "Sair".
-- O estabelecimento **volta sozinho** quando um pagamento chega por fora da
-  tela: a próxima cobrança de uma assinatura recorrente que já existia, ou um
-  link de Pix ou débito aberto antes do bloqueio, pago depois. O aviso do Asaas
-  dá os dias e o vencimento passa a contar de hoje.
-- Fora isso, quem está bloqueado depende do suporte: a Kora confirma a
-  renovação manual no Console (abaixo).
-- A Edge Function `assinatura-recarga` não confere se o estabelecimento está
-  bloqueado; quem impede a recarga é só a tela, que não deixa chegar lá.
-
-> **Ponto em aberto para o dono (M-09).** A decisão 024 fala em bloqueio total
-> "sem exceção", e ela é de antes da venda pelo Asaas. Duas saídas:
-> (a) registrar que o bloqueio deixa aberta a tela de pagamento (mudar
-> `AssinaturaBloqueada` para oferecer a recarga ali mesmo, sem abrir o resto
-> do sistema), ou (b) manter como está e registrar que a renovação de quem
-> está bloqueado passa pelo suporte. Nada foi mudado no código enquanto o dono
-> não decide.
+  (`src/routes/PrivateRoute.jsx` com `src/components/desktop/AssinaturaBloqueada.jsx`).
+  O resto do sistema continua fechado.
+- Para **admin e gerente** (a mesma regra de quem paga na função
+  `assinatura-recarga`), a própria tela de bloqueio traz a compra de dias
+  (`RecargaAssinatura`). Quando o pagamento confirma e os dias voltam, a tela
+  recarrega e o sistema abre. A compra vai pela função do servidor, que não
+  depende da RLS travada pelo bloqueio.
+- **Caixa e garçom** leem que precisam pedir ao dono ou ao gerente para pagar.
+- Continuam as saídas "Falar com o suporte" (quando `VITE_CONTATO_URL` está
+  preenchida), "Já paguei, verificar de novo" e "Sair".
+- Um pagamento que chega por fora da tela (cobrança recorrente que já existia,
+  link aberto antes do bloqueio) também libera sozinho, pelo aviso do Asaas.
 
 ### Renovação manual pelo Console (caminho da Kora)
 
@@ -180,12 +170,15 @@ Comportamento de hoje, conferido no código:
 - Essas definições vieram da produção para o repositório na migration
   20270111 (espelho da produção).
 
-> **Ponto em aberto (técnico, para conferir).** Pelas migrations,
-> `sincronizar_status_assinatura`, que dá o status que a tela usa, não olha
-> `isento_ate`. Um estabelecimento isento com vencimento antigo pode operar no
-> banco e mesmo assim ver a tela de bloqueio. Também não achei tela no `src/`
-> que chame `definir_isencao_tenant`. Vale conferir no banco real antes de
-> conceder isenção.
+- `sincronizar_status_assinatura`, que dá o status que a tela confirma antes
+  de mostrar o bloqueio, segue a mesma regra desde a migration 20270114:
+  cortesia valendo é `ativo`. O navegador faz a mesma conta
+  (`calcularStatusAssinatura` com `isentoAte`).
+- Quem dá a cortesia é a plataforma, no Console: botão "Dar cortesia" na linha
+  do estabelecimento (aba de planos), com data e motivo. O mesmo botão mostra
+  "Cortesia até ..." e permite encerrar. Cortesia não entra na receita mensal.
+- Em cortesia, Minha assinatura diz "Seu estabelecimento está em cortesia" e
+  até quando, e o aviso de vencimento do topo não aparece.
 
 Outra coisa que o Console chama de cortesia é **mensalidade zero**
 (`DefinirMensalidadeModal`): ela tira o estabelecimento da receita mensal, mas

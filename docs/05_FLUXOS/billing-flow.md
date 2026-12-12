@@ -101,11 +101,7 @@ A situação é calculada na hora (`calcular_status_assinatura`), sem depender d
 tarefa agendada. Isenção por prazo (`isento_ate`) libera no banco; ver
 ASSINATURA.md.
 
-**Quem está bloqueado não chega à tela de pagamento.** A tela de bloqueio
-oferece só falar com o suporte, recarregar e sair. Ele volta sozinho quando um
-pagamento chega pelo aviso do Asaas (renovação automática que já existia, ou
-link aberto antes do bloqueio); fora isso, depende da renovação manual da Kora.
-Isto é um ponto em aberto para o dono (M-09), descrito em ASSINATURA.md.
+**No bloqueio, a tela de pagamento fica aberta** (decisão do dono, 2026-12-12). Admin e gerente compram os dias na própria tela de bloqueio; quando o pagamento confirma, ela recarrega e o sistema volta. Caixa e garçom leem que precisam pedir ao dono ou ao gerente. Detalhe em ASSINATURA.md.
 
 ## Cancelamento
 

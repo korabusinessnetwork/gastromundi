@@ -7,5 +7,5 @@ export { resumirPlataforma, PERIODOS_ANALYTICS, listarAnalitico, diasDesde, resu
 export { resumirRecebimentos, montarPendencias } from "./regras/dashboard";
 export { normalizarUsername, MAX_USERNAME, MIN_USERNAME, usernameSugeridoDoNome, sugerirUsuarioLivre, validarNovoEstabelecimento, cadastroTemDados, gerarSenhaProvisoria, forcaDaSenha, MAX_SLUG, SLUGS_RESERVADOS, normalizarSlug, sugerirSlugLivre } from "./regras/cadastro";
 export { mensagemDeErroDoConsole, traduzirErroProvisionamento } from "./regras/erros";
-export { provisionarEstabelecimento, alterarPlano, compararModulosDoPlano, alterarLayout, MENSALIDADE_MAXIMA, definirMensalidade, listarAddons, listarAddonsPorTenant, alternarAddon, resumirAddonsDoTenant, contarAddonsPorTenant } from "./dados/gravacoes";
+export { provisionarEstabelecimento, alterarPlano, compararModulosDoPlano, alterarLayout, MENSALIDADE_MAXIMA, definirMensalidade, ISENCAO_MAXIMA_ANOS, definirIsencao, listarAddons, listarAddonsPorTenant, alternarAddon, resumirAddonsDoTenant, contarAddonsPorTenant } from "./dados/gravacoes";
 export { montarMensagemPrimeiroAcesso, listarSolicitacoes, decidirSolicitacao, pendentesPrimeiro, resumirPlanoSolicitado } from "./dados/solicitacoes";

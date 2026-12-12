@@ -2256,3 +2256,34 @@ describe("aba Feedbacks", () => {
     expect(normalizarAba("feedbacks")).toBe("feedbacks");
   });
 });
+
+describe("resumirPlataforma, cortesia (isento_ate)", () => {
+  const HOJE = new Date("2026-07-24T12:00:00Z");
+  const planos = [{ codigo: "basico", nome: "Básico" }];
+  const tenants = [
+    { id: "t-cortesia", nome: "Piloto", plano_codigo: "basico" },
+    { id: "t-acabou", nome: "Ex-piloto", plano_codigo: "basico" },
+    { id: "t-cancel", nome: "Desligado", plano_codigo: "basico" },
+  ];
+  const assinaturas = [
+    { tenant_id: "t-cortesia", valor_mensal: 89.9, data_vencimento: "2026-01-10", carencia_dias: 3, status: "bloqueado", isento_ate: "2026-12-31", isencao_motivo: "piloto" },
+    { tenant_id: "t-acabou", valor_mensal: 89.9, data_vencimento: "2026-01-10", carencia_dias: 3, status: "ativo", isento_ate: "2026-07-01" },
+    { tenant_id: "t-cancel", valor_mensal: 89.9, data_vencimento: "2026-12-10", carencia_dias: 3, status: "cancelado", isento_ate: "2026-12-31" },
+  ];
+  const r = resumirPlataforma(tenants, planos, assinaturas, HOJE);
+  const linha = (id) => r.linhas.find((l) => l.tenantId === id);
+
+  it("cortesia valendo deixa ativo e diz até quando", () => {
+    expect(linha("t-cortesia")).toMatchObject({ status: "ativo", isentoAte: "2026-12-31", isencaoMotivo: "piloto" });
+  });
+
+  it("cortesia vencida volta à régua; cancelado ganha da cortesia", () => {
+    expect(linha("t-acabou")).toMatchObject({ status: "bloqueado", isentoAte: null });
+    expect(linha("t-cancel")).toMatchObject({ status: "cancelado", isentoAte: null });
+  });
+
+  it("cortesia não entra na receita mensal", () => {
+    expect(r.kpis.mrr).toBe(0);
+    expect(r.kpis.emCortesia).toBe(1);
+  });
+});

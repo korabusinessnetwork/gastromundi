@@ -182,10 +182,15 @@ export async function buscarBootstrapTenant() {
   if (eAddons) return { data: null, error: eAddons };
   if (eAssinatura) return { data: null, error: eAssinatura };
 
+  // Em cortesia não há vencimento a avisar: o banner diria "vence em -90 dias".
+  const emCortesia = assinaturaData?.isentoAte
+    ? calcularStatusAssinatura("1970-01-01", 0, new Date(), assinaturaData.isentoAte) === "ativo"
+    : false;
   const assinatura = assinaturaData
     ? {
-        status: calcularStatusAssinatura(assinaturaData.dataVencimento, assinaturaData.carenciaDias),
-        diasParaVencer: calcularDiasParaVencimento(assinaturaData.dataVencimento),
+        status: calcularStatusAssinatura(assinaturaData.dataVencimento, assinaturaData.carenciaDias, new Date(), assinaturaData.isentoAte),
+        diasParaVencer: emCortesia ? null : calcularDiasParaVencimento(assinaturaData.dataVencimento),
+        isentoAte: assinaturaData.isentoAte ?? null,
         carenciaDias: assinaturaData.carenciaDias,
         valorMensal: assinaturaData.valorMensal,
         dataVencimento: assinaturaData.dataVencimento,

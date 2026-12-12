@@ -21,8 +21,11 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-12",
-    titulo: "Terceira onda da revisão",
+    titulo: "Pagar a mensalidade mesmo com o sistema bloqueado, e a terceira onda da revisão",
     itens: [
+      { tipo: "novo", texto: "Com a mensalidade atrasada, o dono e o gerente compram mais dias direto na tela de bloqueio, e o sistema volta sozinho assim que o pagamento cair." },
+      { tipo: "corrigido", texto: "Estabelecimento em cortesia não vê mais a tela de mensalidade atrasada, e Minha assinatura mostra até quando vai a cortesia." },
+      { tipo: "novo", texto: "Console: botão para dar, alterar e encerrar a cortesia de um estabelecimento, com data e motivo. Cortesia não conta na receita mensal." },
       { tipo: "interno", texto: "O histórico do banco guardado no projeto agora bate com o que está no ar." },
       { tipo: "corrigido", texto: "Pedido de delivery sem telefone agora também conta no limite de pedidos seguidos, e não enche mais a cozinha." },
       { tipo: "interno", texto: "Documentação atualizada: regras da assinatura, cobrança, cadastro, login, ligação do Asaas, NFC-e e a página inicial do projeto." },

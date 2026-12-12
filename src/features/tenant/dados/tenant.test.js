@@ -184,6 +184,7 @@ describe("buscarBootstrapTenant", () => {
     expect(data.assinatura).toEqual({
       status: "ativo",
       diasParaVencer: expect.any(Number),
+      isentoAte: null,
       carenciaDias: 3,
       valorMensal: 199,
       dataVencimento: vencimento,

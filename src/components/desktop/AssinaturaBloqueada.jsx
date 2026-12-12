@@ -1,5 +1,7 @@
 import { LuTriangleAlert, LuLogOut, LuHeadset } from "react-icons/lu";
 import { useSessao } from "@/context/AppContext";
+import { ehGerencia } from "@/constants/roles";
+import RecargaAssinatura from "@/features/configuracoes/desktop/RecargaAssinatura";
 import "./AssinaturaBloqueada.css";
 
 /**
@@ -19,10 +21,18 @@ import "./AssinaturaBloqueada.css";
  * relatório de testes isso apareceu como "tela travada sem botão
  * nenhum". Por isso as três saídas abaixo: sair, tentar de novo e falar
  * com o suporte.
+ *
+ * Pedido do dono (2026-12-12): a tela de pagamento fica aberta no bloqueio.
+ * Quem paga (admin e gerente, a mesma regra da função assinatura-recarga)
+ * compra os dias aqui mesmo, sem passar pelo suporte; quando o pagamento
+ * confirma, a tela recarrega e o sistema volta. Os outros papéis leem quem
+ * pode pagar. A compra vai pela função do servidor, que não depende da RLS
+ * travada pelo bloqueio.
  */
 export default function AssinaturaBloqueada() {
-  const { logout } = useSessao();
+  const { logout, currentUser } = useSessao();
   const contatoUrl = import.meta.env.VITE_CONTATO_URL || "";
+  const podePagar = ehGerencia(currentUser);
 
   return (
     <div className="assinatura-bloqueada">
@@ -33,9 +43,17 @@ export default function AssinaturaBloqueada() {
         Sua mensalidade está atrasada
       </div>
       <div className="assinatura-bloqueada__texto">
-        O acesso ao sistema fica suspenso até a renovação ser confirmada.
-        Regularize o pagamento com o suporte para voltar a usar o sistema normalmente.
+        O acesso ao sistema fica suspenso até o pagamento ser confirmado.
+        {podePagar
+          ? " Compre mais dias abaixo e o sistema volta assim que o pagamento cair."
+          : " Peça ao dono ou ao gerente para entrar e pagar. O sistema volta assim que o pagamento cair."}
       </div>
+
+      {podePagar ? (
+        <div className="assinatura-bloqueada__pagamento">
+          <RecargaAssinatura aoFicarEmDia={() => window.location.reload()} />
+        </div>
+      ) : null}
 
       <div className="assinatura-bloqueada__acoes">
         {contatoUrl ? (
@@ -66,7 +84,7 @@ export default function AssinaturaBloqueada() {
 
       {!contatoUrl ? (
         <div className="assinatura-bloqueada__rodape">
-          Fale com o suporte do seu estabelecimento para regularizar o pagamento.
+          Dúvida sobre o pagamento? Fale com o suporte do seu estabelecimento.
         </div>
       ) : null}
     </div>

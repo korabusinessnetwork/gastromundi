@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import {
   LuTriangleAlert, LuCircleCheck, LuClock, LuBan, LuBuilding2, LuWallet,
-  LuChartPie, LuBanknote, LuX, LuReceipt,
+  LuChartPie, LuBanknote, LuX, LuReceipt, LuGift,
 } from "react-icons/lu";
 import { resumirPlataforma } from "@/features/console/console";
 import { formatarReais } from "@/features/delivery/dados/deliveryPedidos";
 import DefinirMensalidadeModal from "./DefinirMensalidadeModal";
 import ConfirmarRenovacaoModal from "./ConfirmarRenovacaoModal";
 import HistoricoPagamentosModal from "./HistoricoPagamentosModal";
+import IsencaoModal from "./IsencaoModal";
 import SeloStatus from "./SeloStatus";
 import "./PlanosDashboard.css";
 
@@ -50,6 +51,7 @@ export default function PlanosDashboard({ tenants, planos, assinaturas, confirma
   const [linhaPreco, setLinhaPreco] = useState(null);
   const [linhaRenovacao, setLinhaRenovacao] = useState(null);
   const [linhaHistorico, setLinhaHistorico] = useState(null);
+  const [linhaIsencao, setLinhaIsencao] = useState(null);
   const [aviso, setAviso] = useState(null);
   // A RPC devolve o status recalculado a partir do vencimento NOVO. Quem estava
   // quatro meses atrasado continua atrasado depois de um pagamento — a faixa
@@ -209,6 +211,20 @@ export default function PlanosDashboard({ tenants, planos, assinaturas, confirma
                             <LuBanknote size={14} aria-hidden /> Registrar pagamento
                           </button>
                         )}
+                        {/* Cortesia: cancelado ganha dela no banco, então
+                            num cancelado o botão não existe. */}
+                        {l.status !== "cancelado" && (
+                          <button
+                            type="button"
+                            className="pdash__ver"
+                            onClick={() => setLinhaIsencao(l)}
+                            aria-label={l.isentoAte
+                              ? `Alterar a cortesia de ${l.nome} (hoje até ${formatarData(l.isentoAte)})`
+                              : `Dar cortesia a ${l.nome}`}
+                          >
+                            <LuGift size={14} aria-hidden /> {l.isentoAte ? `Cortesia até ${formatarData(l.isentoAte)}` : "Dar cortesia"}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="pdash__ver"
@@ -252,6 +268,17 @@ export default function PlanosDashboard({ tenants, planos, assinaturas, confirma
               status: assinatura?.status,
             });
             setLinhaRenovacao(null);
+            onAtualizado?.();
+          }}
+        />
+      )}
+
+      {linhaIsencao && (
+        <IsencaoModal
+          linha={linhaIsencao}
+          onFechar={() => setLinhaIsencao(null)}
+          onDefinido={() => {
+            setLinhaIsencao(null);
             onAtualizado?.();
           }}
         />
