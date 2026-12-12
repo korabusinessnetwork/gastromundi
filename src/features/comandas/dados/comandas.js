@@ -84,3 +84,15 @@ export function liberarTravaDaComanda(id, usuario) {
 export function assinarComandas(aoMudar) {
   return assinarMudancas("pending-realtime", { table: "pending" }, aoMudar);
 }
+
+const COLUNAS_COMANDA = "id,comanda,items,status,note,total,garcom,created_by,created_at,updated_at,mesa,apelido,cliente_id,cliente_nome";
+
+/**
+ * A comanda aberta com este número, se existir (rodada 1.3 da revisão, D-09).
+ * O PDV confere antes de gravar a comanda que acabou de abrir: outro aparelho
+ * pode ter aberto o mesmo número no meio tempo.
+ */
+export function buscarComandaAbertaPorNumero(numero) {
+  return supabase.from("pending").select(COLUNAS_COMANDA)
+    .eq("comanda", String(numero)).neq("status", "closed").limit(1).maybeSingle();
+}

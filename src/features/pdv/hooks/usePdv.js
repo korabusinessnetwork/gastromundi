@@ -28,6 +28,7 @@ import { useEstadoCancelamentoComanda } from "./useEstadoCancelamentoComanda";
 import { useEstadoMesaCliente } from "./useEstadoMesaCliente";
 
 import { formatarReais } from "@/lib/dinheiro";
+import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify }) {
@@ -561,6 +562,17 @@ export function usePdv({ notify }) {
   // ── Persiste comanda virtual no banco ─────────────────────────
   const persistirVirtual = async (order) => {
     const { _virtual, ...payload } = order;
+    // Rodada 1.3 da revisão (D-09): outro aparelho pode ter aberto o mesmo
+    // número enquanto esta comanda era só da tela. Aí os itens vão para a que
+    // já existe, em vez de nascer uma segunda com o mesmo número. Sem resposta
+    // do banco (sem internet), segue como antes.
+    try {
+      const { data: existente } = await buscarComandaAbertaPorNumero(order.comanda);
+      if (existente?.id && existente.id !== order.id) {
+        notify?.(`${fmtComanda(order.comanda)} já tinha sido aberta em outro aparelho. Os itens vão para ela.`, "ok");
+        return existente;
+      }
+    } catch { /* sem resposta: segue e grava a nova */ }
     const { error } = await addPending(payload);
     if (error) throw error;
     logAction(currentUser?.username, "comanda:abrir", { msg: `Comanda aberta: ${order.comanda}`, name: currentUser?.name, role: currentUser?.role, comanda: order.comanda });

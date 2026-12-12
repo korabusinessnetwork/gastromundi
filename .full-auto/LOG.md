@@ -18,3 +18,4 @@
 - 1.5: P-06 fila insiste por 30 minutos (testes), P-09 vigia religa a Ponte muda por 30 segundos (regra com teste, ligada no main.js) e o texto da tela aponta para Sair do Kora Printer, P-08 botão Liberar o celular no Wi-Fi na janela. Kora Printer 1.4.0. Suíte 388 arquivos, 5804 testes, lint limpo.
 - 1.5: PR #231 mesclado, instalador 1.4.0 verde no Windows.
 - 1.6: roteiro docs/05_FLUXOS/voltar-uma-versao.md (I-13). Proteção da branch sem permissão nesta sessão (403); I-04, I-06, I-07, I-09 e I-10 viraram pendências do dono com passo a passo.
+- 1.3 (parte 7): D-09, comanda aberta em outro aparelho recebe os itens em vez de nascer repetida (teste de tela que falha sem a correção). Suíte 389 arquivos, 5806 testes, lint limpo.
