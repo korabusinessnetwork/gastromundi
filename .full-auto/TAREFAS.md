@@ -5,4 +5,4 @@
 - [~] 1.3 Caixa e PDV: feitos R-05, R-06, R-09, R-11, R-12, T-01/R-13, D-11, D-12, D-13. Faltam D-08 (offline com token vencido), D-09 (mesma comanda em dois aparelhos) e o fechamento relendo a sessão do banco.
 - [x] 1.4 Telas: T-02, T-03, T-04, T-05, T-06.
 - [x] 1.5 Kora Printer: P-06, P-08, P-09 (versão 1.4.0).
-- [ ] 1.6 Infra: I-04, I-13, I-06; I-07, I-09 e I-10 dependem do dono.
+- [x] 1.6 Infra: I-13 roteiro de volta escrito; I-04, I-06, I-07, I-09 e I-10 dependem do dono (pendências com passo a passo).
