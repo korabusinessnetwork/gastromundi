@@ -18,7 +18,7 @@ A Cozinha consome os pedidos criados no fluxo de venda (decisão 009): assim que
 - Marcar `pronto` exige que o pedido esteja `em preparo` (ou config. que permita direto).
 
 ## Permissões
-| Ação | dono | gerente | caixa | atendente | cozinha |
+| Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Ver KDS | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Iniciar/concluir preparo | ✓ | ✓ | — | — | ✓ |

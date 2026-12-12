@@ -1,15 +1,18 @@
 # NFC-e (modelo 65) — Checklist de "Plugar a Chave" (go-live SEFAZ-RS)
 
-> **Estado do código:** a esteira fiscal está **100% pronta** (Levas 8–14, incluindo
-> **contingência offline acionável** — quando a SEFAZ cai, o cupom sai na hora e a nota
-> é transmitida depois). Falta só **plugar a chave** (certificado A1 + CSC) e **testar
-> em homologação**. Este é o passo-a-passo do dia. Faça **na ordem** — cada bloco
-> depende do anterior.
+> **Estado do código:** a esteira fiscal está pronta (Levas 8 a 14, incluindo
+> **contingência offline acionável**: quando a SEFAZ cai, o cupom sai na hora e a nota
+> é transmitida depois). Falta **enviar o certificado A1 e o CSC do estabelecimento** e
+> **testar em homologação**. Este é o passo a passo do dia. Faça **na ordem** dos
+> blocos; cada bloco depende do anterior.
 >
 > **Regra de ouro (fronteira de segredo):** o **certificado A1 (.pfx + senha)** e o
-> **VALOR do CSC** são **segredos**. Vivem **só** em `Deno.env`/Vault da Edge —
-> **nunca** em tabela lida pelo app, no front, em `VITE_*`, em log ou no git.
-> A tabela `tenant_fiscal_config` guarda só o **id** do CSC (`csc_id`), não o valor.
+> **valor (senha) do CSC** são **segredos** e são **de cada estabelecimento**. Vivem
+> **só** no cofre (Vault) do estabelecimento, lidos pelas funções de nota por
+> `supabase/functions/_shared/credenciaisFiscais.ts`. **Não existe** segredo fiscal
+> global em `Deno.env`/secrets da Edge. Nunca em tabela lida pelo app, no front, em
+> `VITE_*`, em log ou no git. A tabela `tenant_fiscal_config` guarda só o **id** do
+> CSC (`csc_id`), não o valor.
 
 ---
 
@@ -21,8 +24,8 @@
       (grátis, feito no portal da SEFAZ-RS). Necessário para **homologação** e produção.
 - [ ] **CSC (Código de Segurança do Contribuinte)** gerado no portal SEFAZ-RS
       (grátis) — anote o **`idToken`** (é o `csc_id`, público) e o **valor** (secreto).
-      Gere um par para **homologação** e outro para **produção**.
-- [ ] Acesso de **admin** ao projeto **Supabase** (SQL Editor + Secrets + Functions).
+      Gere um para **homologação** agora; o de **produção** é gerado e trocado na tela no bloco 6.
+- [ ] Acesso de **admin** ao projeto **Supabase** (SQL Editor + Functions).
 - [ ] O usuário que vai operar tem **`gastro_role='admin'`** no `app_metadata` (a RLS
       de escrita fiscal exige admin do próprio tenant).
 
@@ -46,7 +49,28 @@ Rodar **na ordem**, uma por vez, no SQL Editor do projeto. São idempotentes.
 
 ---
 
-## 2. Certificado digital e senha do CSC (por estabelecimento)
+## 2. Deploy das Edge Functions
+
+```bash
+supabase functions deploy certificado-fiscal
+supabase functions deploy emitir-nfce
+supabase functions deploy reenviar-nfce
+supabase functions deploy cancelar-nfce
+supabase functions deploy inutilizar-nfce
+```
+
+- [ ] As 5 funções no ar (a `certificado-fiscal` é a que recebe o certificado e o CSC
+      do bloco 3; as quatro de nota leem o cofre do estabelecimento).
+- [ ] **pg_cron** apontando pro `reenviar-nfce` (reprocessa pendências), configurar ou confirmar.
+
+**Teste rápido "sem fingir":** sem certificado no cofre do estabelecimento,
+`emitir-nfce`, `cancelar-nfce` e `inutilizar-nfce` retornam `status: "sem_chave"` (não
+simulam), e o `reenviar-nfce` varre a fila sem transmitir nada. Com o certificado
+guardado, elas assinam e transmitem de verdade.
+
+---
+
+## 3. Enviar o certificado digital (por estabelecimento)
 
 Cada estabelecimento tem o próprio certificado. **Não existe certificado global
 no servidor**: as variáveis `NFCE_CERT_A1_BASE64`, `NFCE_CERT_A1_SENHA` e
@@ -54,57 +78,49 @@ no servidor**: as variáveis `NFCE_CERT_A1_BASE64`, `NFCE_CERT_A1_SENHA` e
 `20261222_certificado_fiscal_por_estabelecimento.sql`).
 
 - [ ] Migration `20261222_certificado_fiscal_por_estabelecimento.sql` aplicada.
-- [ ] Edge Function `certificado-fiscal` publicada, e `emitir-nfce`, `cancelar-nfce`,
-      `inutilizar-nfce` e `reenviar-nfce` republicadas (elas passaram a ler o cofre).
-- [ ] Preencher e **salvar** a configuração fiscal com o CNPJ (passo 3) **antes** do
-      certificado: ele só é aceito se o CNPJ de dentro dele for o mesmo.
+- [ ] Funções publicadas no bloco 2 (a `certificado-fiscal` é quem recebe o arquivo).
 - [ ] Logado como **admin**, em `/app/fiscal`, área **Certificado digital**: escolher o
-      `.pfx`, digitar a senha e enviar. Depois, informar a **senha do CSC** (o valor
-      secreto, não o `idToken`).
+      `.pfx`, digitar a senha e enviar. Não é preciso preencher nada antes: sem
+      configuração fiscal, o certificado cria a configuração com o CNPJ de dentro
+      dele; com CNPJ já salvo, os dois têm de ser iguais.
 
 Como funciona a trava: a função `certificado-fiscal` abre o `.pfx`, tira o CNPJ do
 certificado (campo 2.16.76.1.3.3 da ICP-Brasil, ou o CN "RAZAO:CNPJ") e só guarda
-se for o CNPJ do estabelecimento de quem está logado. As funções de nota conferem
-de novo antes de cada assinatura. Um CNPJ só pode estar em um estabelecimento.
-O arquivo, a senha e o CSC ficam no Vault e só o `service_role` lê.
+se for o CNPJ do estabelecimento de quem está logado e se o certificado estiver na
+validade. As funções de nota conferem de novo antes de cada assinatura. Um CNPJ só
+pode estar em um estabelecimento. O arquivo, a senha e o CSC ficam no Vault e só o
+`service_role` lê.
 
 ---
 
-## 3. Preencher a configuração fiscal do tenant (tela Config. Fiscal)
+## 4. Conferir o que foi preenchido e informar IE e CSC (tela Config. Fiscal)
 
-Na aplicação, logado como **admin**, ir em **`/app/fiscal`** (Config. Fiscal) e preencher.
-Começar em **HOMOLOGAÇÃO** (`ambiente = 2`).
+Ao guardar o certificado, o servidor preenche sozinho o que estiver vazio na
+configuração (`src/features/fiscal/regras/preenchimentoFiscal.js`), sem passar por
+cima do que o dono já digitou:
 
-**Identidade:** CNPJ, IE, IM, Razão social, Nome fantasia, CRT (regime).
-**Endereço:** UF (`RS`), código do município (IBGE, 7 díg), município, logradouro, número, bairro, CEP.
-**Emissão:** `ambiente = Homologação (2)`, `série`, `csc_id` (o **idToken** do CSC — público).
-**Endpoints da SEFAZ-RS (homologação):**
-- [ ] `url_autorizacao` (NFeAutorizacao4)
-- [ ] `url_qrcode` (consulta do QR Code)
-- [ ] `url_recepcao_evento` (RecepcaoEvento4 — cancelamento)
-- [ ] `url_inutilizacao` (NFeInutilizacao4 — inutilização)
+- do certificado: **CNPJ** e **razão social**;
+- da consulta pública do CNPJ (BrasilAPI): **nome fantasia**, **endereço**, **código
+  IBGE do município**, **telefone** e se a empresa é do **Simples**;
+- da tabela `src/features/fiscal/regras/enderecosSefaz.js`: os **4 endereços da
+  Sefaz-RS** (`url_autorizacao`, `url_qrcode`, `url_recepcao_evento`,
+  `url_inutilizacao`) do ambiente escolhido. Hoje só o RS está na tabela; outra UF
+  fica sem preenchimento e a tela manda falar com o suporte.
+
+Na tela, logado como **admin**, em **`/app/fiscal`**, começando em **HOMOLOGAÇÃO**
+(`ambiente = 2`):
+
+- [ ] Conferir os dados da empresa. Se algum campo do endereço não veio da Receita,
+      o quadro do topo avisa; completar à mão.
+- [ ] Informar a **Inscrição Estadual** (IE), que nenhuma fonte pública traz.
+- [ ] Informar o **CSC**: o `csc_id` (o **idToken**, público) no formulário, e a
+      **senha do CSC** (o valor secreto) na área **Certificado digital**. A senha só é
+      aceita depois do certificado.
+- [ ] Conferir `série` e CRT (regime).
 - [ ] Deixar **`ativo` DESLIGADO** até validar em homologação. Ligar só depois de emitir OK.
 
-> As URLs de homologação/produção da SEFAZ-RS vêm do portal da SEFAZ-RS. **Não
-> hardcodar** — cada tenant/UF tem as suas (multi-tenant, white-label).
-
----
-
-## 4. Deploy das Edge Functions
-
-```bash
-supabase functions deploy emitir-nfce
-supabase functions deploy reenviar-nfce
-supabase functions deploy cancelar-nfce
-supabase functions deploy inutilizar-nfce
-```
-
-- [ ] As 4 funções no ar.
-- [ ] **pg_cron** apontando pro `reenviar-nfce` (reprocessa pendências) — configurar/confirmar.
-
-**Teste rápido "sem fingir":** antes até de tudo estar 100%, cada função sem o A1
-retorna `status: "sem_chave"` (não simula). Com o A1 setado, ela assina e transmite
-de verdade.
+O quadro do topo da tela lista o que ainda falta para emitir
+(`oQueFaltaParaEmitir`); com ele vazio, a configuração está completa.
 
 ---
 
@@ -132,10 +148,19 @@ Fazer **uma venda de teste** e acompanhar cada serviço:
 
 ## 6. Virar a chave para PRODUÇÃO (só depois de 5 verde)
 
-- [ ] Trocar os secrets/CSC para os de **produção** (se o CSC de produção for outro).
-- [ ] Na Config. Fiscal: `ambiente = Produção (1)` e trocar os **4 endpoints** para os de produção.
+O estabelecimento tem **um único CSC guardado** (a função `certificado-fiscal` grava
+um valor só, por cima do anterior). O CSC de homologação e o de produção são
+diferentes na Sefaz, então a troca é feita na tela, junto com o ambiente.
+
+- [ ] Gerar o CSC de **produção** no portal da Sefaz-RS.
+- [ ] Na Config. Fiscal: `ambiente = Produção (1)` (a tela pede confirmação). Os 4
+      endereços da Sefaz trocam sozinhos para os de produção, menos algum que tenha
+      sido digitado à mão; conferir.
+- [ ] Trocar o `csc_id` pelo idToken de produção e salvar.
+- [ ] Na área **Certificado digital**, digitar a **senha do CSC de produção** no campo
+      "Digite para trocar a senha do CSC" e salvar.
 - [ ] Ligar **`ativo`**.
-- [ ] Emitir **uma** NFC-e real de baixo valor e conferir na SEFAZ-RS + na Receita.
+- [ ] Emitir **uma** NFC-e real de baixo valor e conferir na SEFAZ-RS e na Receita.
 - [ ] Acompanhar as primeiras emissões reais (logs da Edge, sem segredo) por alguns dias.
 
 ---
@@ -152,7 +177,9 @@ Fazer **uma venda de teste** e acompanhar cada serviço:
 
 - **Núcleos puros:** `src/features/fiscal/regras/nfce*.js` (montagem/validação de XML, SOAP, assinatura, desfechos) — testáveis, sem segredo.
 - **Assinatura/transmissão (Edge):** `supabase/functions/_shared/nfceTransmissao.ts` (único lugar com `node-forge` + chave privada).
-- **Edge Functions:** `supabase/functions/{emitir,reenviar,cancelar,inutilizar}-nfce/`.
+- **Edge Functions:** `supabase/functions/{emitir,reenviar,cancelar,inutilizar}-nfce/` e `supabase/functions/certificado-fiscal/` (recebe certificado e CSC, preenche a configuração).
+- **Cofre por estabelecimento:** `supabase/functions/_shared/credenciaisFiscais.ts` (`carregarCredenciaisDoEmitente`).
+- **Preenchimento automático:** `src/features/fiscal/regras/preenchimentoFiscal.js` e `src/features/fiscal/regras/enderecosSefaz.js`.
 - **Front:** `src/features/fiscal/dados/fiscal.js` (chamadas às Edge), `src/features/fiscal/desktop/` (PainelFiscal, CancelarNfce, InutilizarNumeracao, histórico).
 - **Config do tenant:** `src/features/fiscal/dados/fiscalConfigRepo.js` + `src/features/fiscal/regras/validarConfigFiscal.js` (allow-list de escrita, sem segredo).
 

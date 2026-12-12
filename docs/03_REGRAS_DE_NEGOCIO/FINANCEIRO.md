@@ -19,7 +19,7 @@ O Financeiro é alimentado automaticamente pela venda (decisão 009): cada pagam
 - Estorno de venda gera lançamento de reversão correspondente.
 
 ## Permissões
-| Ação | dono | gerente | caixa | atendente | cozinha |
+| Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Ver financeiro | ✓ | ✓ | — | — | — |
 | Lançar despesa/conta | ✓ | ✓ | — | — | — |

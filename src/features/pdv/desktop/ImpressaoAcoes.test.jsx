@@ -21,6 +21,15 @@ vi.mock("@/features/impressao/regras/renderizar", () => ({
   abrirJanelaImpressao: (...args) => abrirJanelaImpressaoMock(...args),
 }));
 
+// Sem isto, cada clique perguntava ao Kora Printer pela rede de verdade
+// (porta local fechada no teste) e, com a suíte carregada, a resposta
+// passava do tempo do waitFor: o teste falhava de vez em quando.
+vi.mock("@/features/ponte/dados/ponte", () => ({
+  koraPrinterPronto: vi.fn(() => Promise.resolve(false)),
+  enviarDocumentoPonte: vi.fn(),
+  enviarImpressaoPonte: vi.fn(),
+}));
+
 import { setAppMock } from "@/test/mockApp";
 import ImpressaoAcoes from "./ImpressaoAcoes";
 

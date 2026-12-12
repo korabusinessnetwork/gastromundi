@@ -1,14 +1,17 @@
 # Regras de Negócio — Delivery
 
-> **Status:** estrutura aprovada, **ainda não implementado**. Este documento é a
-> fonte de verdade da aba de Delivery e deve ser revisado/atualizado antes e
-> durante a implementação. Nenhum código foi escrito até a data desta spec.
+> **Status:** implementado e em produção. A vitrine pública (`/cardapio`), o
+> painel de pedidos, o aceite automático, a confirmação pelo WhatsApp e o pedido
+> sem CEP já estão no ar (código em `src/features/delivery/`, migrations
+> `*_delivery_*` em `supabase/migrations/`). Este documento continua sendo a fonte
+> de verdade da aba de Delivery e deve ser atualizado junto com cada mudança.
 
 ## Objetivo
 Oferecer uma **vitrine pública de pedidos** (cardápio online) por estabelecimento,
-onde o cliente final monta o pedido sem precisar de login, calcula a taxa de
-entrega pelo CEP e escolhe a forma de pagamento **na entrega**. O pedido entra no
-fluxo operacional do estabelecimento como uma venda normal.
+onde o cliente final monta o pedido sem precisar de login, informa o endereço
+(CEP ou, sem ele, cidade e bairro), vê a taxa de entrega da faixa que cobre esse
+endereço e escolhe a forma de pagamento **na entrega** (ou na retirada). O pedido
+entra no fluxo operacional do estabelecimento como uma venda normal.
 
 ## Contexto
 - **Produto = SaaS multi-estabelecimento white-label** (decisão 017): a vitrine é
@@ -205,7 +208,7 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
 > no painel. As RPCs públicas são a **única** porta do anon; tabelas ficam fechadas.
 
 ## Permissões
-| Ação | dono | gerente | operador (caixa/atendente) | cozinha | cliente (anon) |
+| Ação | admin | gerente | operador (caixa/garcom) | cozinha (permissão) | cliente (anon) |
 |------|------|---------|----------------------------|---------|----------------|
 | Ver cardápio público / pedir | — | — | — | — | ✓ (sem login) |
 | Configurar cardápio delivery (foto, descrição, complementos) | ✓ | (parcial) | — | — | — |

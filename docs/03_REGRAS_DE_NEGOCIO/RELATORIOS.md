@@ -18,7 +18,7 @@ Relatórios consolidam os eventos de todos os módulos (decisão 009): vendas, p
 - Períodos sem dados retornam estado vazio explícito, não zero ambíguo.
 
 ## Permissões
-| Ação | dono | gerente | caixa | atendente | cozinha |
+| Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Relatórios operacionais (vendas/produtos) | ✓ | ✓ | (parcial) | — | — |
 | Relatórios financeiros/margem | ✓ | (parcial) | — | — | — |

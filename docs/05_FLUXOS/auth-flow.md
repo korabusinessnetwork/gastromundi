@@ -118,16 +118,40 @@ Autenticação é gerenciada pelo Supabase Auth. O fluxo usa JWT com refresh tok
 
 ## Sessão no app real (estado atual)
 
-O fluxo acima com Supabase Auth é o modelo-alvo (ADR-002). Hoje o login é próprio,
-contra a tabela `usuarios`, e a sessão vive em `sessionStorage` (`kora_session`) —
-ver ADR-004. As regras de tempo em vigor, todas em `src/utils/session.js`:
+O login é pelo **Supabase Auth** (`supabase.auth.signInWithPassword`, em
+`src/features/sessao/dados/auth.js`, chamado por `src/context/SessaoProvider.jsx`).
+Não há login próprio contra tabela.
+
+1. **Identidade com namespace por estabelecimento** (ADR-009). O operador digita só
+   o usuário; o app monta o e-mail do Auth como `usuario@slug.local`, com o slug do
+   subdomínio (`emailDoLogin` em `src/lib/tenantSlug.js`). Assim o mesmo nome de
+   usuário existe em estabelecimentos diferentes. Slug inválido não vai à rede e a
+   tela fala do endereço, não da senha.
+2. **Tentativas contadas no banco.** Antes do `signInWithPassword`, o app consulta
+   as funções `login_tentativas_*` (`src/features/sessao/dados/loginTentativas.js`).
+   O contador em `localStorage` é só o eco da última resposta do servidor, para a
+   tela responder na hora; se a função não responder, ele assume (falha aberta).
+3. **Papel e estabelecimento no token.** O hook `public.custom_access_token_hook`
+   (migration `20260723_multitenant_fase1_users_hook.sql`) grava
+   `app_metadata.gastro_role` e `app_metadata.tenant_id` no JWT a partir da tabela
+   `users`. As policies de RLS leem dali (`tenant_atual_id()`), e o app lê o
+   estabelecimento do mesmo token. `app_metadata` não é editável pelo usuário, ao
+   contrário de `user_metadata`. O super-admin `plataforma` tem `tenant_id` nulo.
+4. **Perfil do app.** Depois do login, o app lê o perfil ativo em `users` pelo
+   `auth_id` (`src/features/sessao/dados/usuarios.js`, com colunas nomeadas). Sem
+   perfil ativo, sai do Auth e recusa a entrada.
+5. **Relógio do turno.** Além da sessão do Supabase, o app guarda em
+   `sessionStorage` (`kora_session`) o perfil e a hora do login, que é o relógio do
+   teto de 8 horas. Por viver em `sessionStorage`, o teto vale por aba.
+
+As regras de tempo em vigor, todas em `src/utils/session.js`:
 
 | Constante | Valor | O que faz |
 | --- | --- | --- |
-| `SESSION_MS` | 8 h | Teto absoluto desde o login. Vence mesmo com o operador usando o sistema — cobre o turno inteiro e não deixa a sessão viver de um dia para o outro. |
+| `SESSION_MS` | 8 h | Teto absoluto desde o login. Vence mesmo com o operador usando o sistema, cobre o turno inteiro e não deixa a sessão viver de um dia para o outro. |
 | `IDLE_MS` | 30 min | Inatividade. Qualquer atividade zera a contagem. |
 | `AVISO_INATIVIDADE_MS` | 2 min | Quanto antes do fim da inatividade o aviso aparece. |
-| `MAX_ATTEMPTS` | 5 | Tentativas de login erradas antes do bloqueio. |
+| `MAX_ATTEMPTS` | 5 | Tentativas de login erradas antes do bloqueio (o número que vale é o do banco; este é o do contador local de reserva). |
 | `LOCKOUT_MS` | 2 min | Duração do bloqueio. |
 | `JANELA_TENTATIVAS_MS` | 15 min | Janela em que as tentativas erradas são contadas. |
 

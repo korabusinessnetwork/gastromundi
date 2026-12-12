@@ -57,7 +57,7 @@ Regras que valem em todas elas:
 - Estoque: por padrão, alertar item sem saldo; **vender mesmo assim** é configurável por estabelecimento (não bloqueia a operação por padrão).
 
 ## Permissões
-| Ação | dono | gerente | caixa | atendente | cozinha |
+| Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Registrar venda | ✓ | ✓ | ✓ | ✓ | — |
 | Desconto até o limite padrão | ✓ | ✓ | ✓ | ✓ | — |

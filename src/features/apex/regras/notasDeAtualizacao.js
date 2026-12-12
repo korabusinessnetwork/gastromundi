@@ -24,6 +24,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     titulo: "Terceira onda da revisão",
     itens: [
       { tipo: "interno", texto: "O histórico do banco guardado no projeto agora bate com o que está no ar." },
+      { tipo: "interno", texto: "Documentação atualizada: regras da assinatura, cobrança, cadastro, login, ligação do Asaas, NFC-e e a página inicial do projeto." },
       { tipo: "corrigido", texto: "O \"Hoje\" dos relatórios, o gráfico por dia, o fechamento do caixa e a abertura automática do delivery agora seguem o horário do estabelecimento, mesmo com o computador em outro fuso." },
       { tipo: "interno", texto: "Toda tabela com dados de um estabelecimento agora tem a trava que impede outro estabelecimento de ver ou mexer nela." },
       { tipo: "corrigido", texto: "O caixa que reabre sem internet depois de um tempo parado continua com o cardápio e as comandas, e o que for feito sem internet sobe certinho quando ela voltar." },

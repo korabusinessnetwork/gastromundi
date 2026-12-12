@@ -5,3 +5,13 @@
 - **Aviso quando uma função do servidor falha (I-06) e conferir o alerta do Sentry (I-07).** Hoje erro de função fica só no log do Supabase. Gratuito: no Sentry, criar um alerta de "novo problema" por e-mail para o projeto atual e conferir que ele dispara; para as funções, aceitar que eu ligue o Sentry nelas (o DSN é público, sem custo no plano grátis). Responda "pode ligar o Sentry nas funções".
 - **E-mail próprio para a confirmação de cadastro (I-09).** O servidor de teste do Supabase manda 2 e-mails por hora. Antes do primeiro cliente real: criar conta num serviço com plano grátis (por exemplo Resend, 3 mil por mês) e colar host, usuário e senha SMTP em Supabase, Authentication, SMTP Settings.
 - **Captcha no cadastro (I-10).** Gratuito com o Cloudflare Turnstile: criar o site no painel da Cloudflare e me passar a chave pública; a secreta vai em Supabase, Authentication, Bot Protection.
+
+## Onda 2, achados da rodada de documentação (2.6)
+
+- **M-09, cliente bloqueado não paga sozinho:** hoje o bloqueio total esconde a tela Minha assinatura; o cliente só volta sozinho se um pagamento chegar pelo aviso do Asaas. Escolher: (a) deixar a tela de pagamento aberta durante o bloqueio, ou (b) registrar que renovação de bloqueado passa pelo suporte. Detalhe em docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md.
+- **M-10, boleto na recarga:** o cadastro aceita boleto e a recarga não, sem motivo registrado. Escolher: liberar boleto na recarga ou explicar na tela.
+- **Isenção:** o status que a tela usa (sincronizar_status_assinatura) não olha isento_ate, e nenhuma tela chama definir_isencao_tenant. Conferir antes de dar a primeira isenção.
+- **Renovação manual no Console:** soma um ciclo ao vencimento atual, não a hoje; um estabelecimento atrasado mais de um ciclo pode continuar bloqueado depois de uma confirmação.
+- **Asaas:** os nomes de eventos e menus do runbook docs/05_FLUXOS/ativar-asaas.md não foram conferidos na documentação atual do Asaas.
+- **NFC-e:** os avisos "confirmar com a Sefaz-RS" do checklist continuam valendo.
+- **P-07:** conferir num computador com Windows e impressora USB que, desligada, ela aparece como offline e o Kora Printer mostra "A impressora não responde".

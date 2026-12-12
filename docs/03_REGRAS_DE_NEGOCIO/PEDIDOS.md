@@ -19,7 +19,7 @@ Todo pedido nasce de uma venda (decisão 009): ao finalizar no PDV, a GastroMund
 - Cancelar pedido já entregue não é permitido (usar estorno no PDV).
 
 ## Permissões
-| Ação | dono | gerente | caixa | atendente | cozinha |
+| Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Ver pedidos | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Avançar status de produção | ✓ | ✓ | — | — | ✓ |

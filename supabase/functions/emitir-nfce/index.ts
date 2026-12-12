@@ -12,20 +12,23 @@
  * │ e da SEFAZ, marcados abaixo com `// ⟵ PLUG A CHAVE AQUI`:          │
  * │   1. assinarXmlDSig()   — assina com o certificado A1 (segredo)    │
  * │   2. transmitirSefazRS()— envia o SOAP e lê a autorização         │
- * │ Quando o dono tiver o certificado A1 + o CSC, injeta-se via secret │
- * │ e testa-se em HOMOLOGAÇÃO (tpAmb=2). Nada além disso muda.         │
+ * │ Quando o dono enviar o certificado A1 e o CSC na Configuração      │
+ * │ fiscal (função certificado-fiscal), eles vão para o cofre do       │
+ * │ estabelecimento e testa-se em HOMOLOGAÇÃO (tpAmb=2).               │
  * └────────────────────────────────────────────────────────────────────┘
  *
  * SECRET BOUNDARY (nunca ao front, nunca em tabela lida pelo app):
- *   - CERTIFICADO A1 (.pfx base64) + senha  → Deno.env / Supabase Vault
- *   - CSC (valor) + idCSC                    → Deno.env / Supabase Vault
+ *   - CERTIFICADO A1 (.pfx base64) + senha  → cofre do estabelecimento
+ *   - CSC (valor)                            → cofre do estabelecimento
+ *   (Vault por tenant, lido por _shared/credenciaisFiscais.ts; o idCSC,
+ *   que é público, fica em tenant_fiscal_config.csc_id)
  *   A tabela tenant_fiscal_config guarda só o NÃO-secreto (CNPJ, IE, CRT,
  *   série, ambiente, URLs). O segredo vive fora dela. O front chama esta
  *   função com o JWT do caixa; a função resolve o tenant e lê os segredos
  *   DAQUELE tenant do cofre — o app nunca toca no certificado nem no CSC.
  *
  * Multi-tenant (decisão 002/028): tudo que varia por estabelecimento vem
- * de tenant_fiscal_config + dos secrets do tenant. Um cliente do Simples
+ * de tenant_fiscal_config + do cofre do tenant (credenciaisFiscais.ts). Um cliente do Simples
  * e um do Regime Normal usam esta MESMA função — o CRT decide o grupo de
  * ICMS lá no montador do XML (Leva 2).
  *

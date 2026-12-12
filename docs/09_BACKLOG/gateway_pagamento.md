@@ -1,17 +1,31 @@
 # Gateway de pagamento para o cadastro sozinho (comparativo, 2026-11-30)
 
-Para o dono decidir. Nenhum gateway foi contratado nem chamado: o cadastro do
-kora.codes (`/comecar`) roda hoje só com o provedor de teste, e em produção a
-etapa de pagamento diz que a venda online ainda não abriu (CLAUDE.md, Restrições
-de Custo). Ligar um gateway de verdade é escrever um provedor novo em
+> **Situação em 2026-12-12 (revisão de 2026-12, item M-11).** O dono escolheu o
+> **Asaas** (decisão 040), e o provedor dele já está escrito em
+> `supabase/functions/_shared/pagamento.ts`, usado pelas funções
+> `cadastro-self-service` e `assinatura-recarga`. Ele só cobra de verdade quando
+> os segredos são publicados (`PAGAMENTO_PROVEDOR=asaas`, `ASAAS_API_KEY`,
+> `ASAAS_WEBHOOK_TOKEN`); o passo a passo está em
+> [`docs/05_FLUXOS/ativar-asaas.md`](../05_FLUXOS/ativar-asaas.md). O preço
+> deixou de ser R$ 299: hoje é R$ 89,90 por mês, com períodos de 3, 6 e 12
+> meses com desconto (`supabase/functions/_shared/pacoteKora.js`; regra em
+> [`docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md`](../03_REGRAS_DE_NEGOCIO/ASSINATURA.md)).
+> O comparativo abaixo fica como registro da escolha, com os números de 30/11, e
+> os custos por mensalidade foram calculados sobre os R$ 299 da época.
+
+Texto original do comparativo: para o dono decidir. Na época nenhum gateway
+tinha sido contratado nem chamado: o cadastro do kora.codes (`/comecar`) rodava
+só com o provedor de teste, e em produção a etapa de pagamento dizia que a venda
+online ainda não abriu (CLAUDE.md, Restrições de Custo). Ligar um gateway de
+verdade era escrever um provedor novo em
 `supabase/functions/_shared/pagamento.ts` (criar cobrança, consultar situação,
-ler o aviso) e um `case` em `escolherProvedor`.
+ler o aviso) e um `case` em `escolherProvedor`, o que foi feito para o Asaas.
 
 ## O que estamos comprando
 
-Uma assinatura mensal de valor fixo (hoje R$ 299, provisório, em
-`supabase/functions/_shared/pacoteKora.js`), paga por cartão de crédito ou Pix,
-com aviso automático (webhook) quando o pagamento entra.
+Uma assinatura mensal de valor fixo (na época R$ 299, provisório; hoje R$ 89,90,
+em `supabase/functions/_shared/pacoteKora.js`), paga por cartão de crédito ou
+Pix, com aviso automático (webhook) quando o pagamento entra.
 
 ## Como ler a tabela
 

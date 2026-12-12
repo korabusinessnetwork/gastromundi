@@ -14,7 +14,8 @@
  * │   supabase functions deploy cancelar-nfce                          │
  * └────────────────────────────────────────────────────────────────────┘
  *
- * SECRET BOUNDARY: A1 (.pfx) + senha só de Deno.env/Vault; nunca em tabela,
+ * SECRET BOUNDARY: A1 (.pfx) + senha só do cofre do estabelecimento (Vault
+ * por tenant, _shared/credenciaisFiscais.ts); nunca em tabela,
  * front, log ou retorno. Cliente Supabase user-scoped (RLS aplica o UPDATE
  * na linha do tenant). Nunca loga/retorna segredo.
  */

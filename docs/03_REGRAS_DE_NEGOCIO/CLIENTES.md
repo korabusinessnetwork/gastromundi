@@ -19,7 +19,7 @@ O cliente é opcionalmente vinculado a uma venda no PDV. Seu histórico é const
 - Não permitir duplicidade óbvia (mesmo telefone/documento) — sugerir mesclagem.
 
 ## Permissões
-| Ação | dono | gerente | caixa | atendente | cozinha |
+| Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Ver clientes | ✓ | ✓ | ✓ | ✓ | — |
 | Criar/editar cliente | ✓ | ✓ | ✓ | ✓ | — |

@@ -20,7 +20,7 @@ O Caixa é alimentado automaticamente pelas vendas (decisão 009): cada pagament
 - Fechamento exige contagem informada; divergência acima do limite tolerado exige justificativa.
 
 ## Permissões
-| Ação | dono | gerente | caixa | atendente | cozinha |
+| Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Abrir/fechar a própria sessão | ✓ | ✓ | ✓ | — | — |
 | Sangria/suprimento até o limite | ✓ | ✓ | ✓ | — | — |

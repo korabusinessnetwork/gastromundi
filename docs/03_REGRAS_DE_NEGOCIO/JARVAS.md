@@ -22,7 +22,7 @@ Jarvas é uma **camada transversal de IA** (decisão 010), não um módulo isola
 - Não inventar números: toda métrica vem dos módulos-fonte/Relatórios.
 
 ## Permissões
-| Ação | dono | gerente | caixa | atendente | cozinha |
+| Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Ver insights/alertas | ✓ | ✓ | (operacionais) | (operacionais) | (operacionais) |
 | Ver sugestões estratégicas/financeiras | ✓ | (parcial) | — | — | — |

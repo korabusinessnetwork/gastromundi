@@ -19,7 +19,7 @@ O Estoque é alimentado automaticamente pela venda (decisão 009): ao finalizar 
 - Ficha técnica com insumos válidos antes de habilitar baixa composta.
 
 ## Permissões
-| Ação | dono | gerente | caixa | atendente | cozinha |
+| Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Ver estoque | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Registrar entrada/compra | ✓ | ✓ | — | — | — |

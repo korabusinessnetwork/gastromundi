@@ -19,8 +19,8 @@
  * │     select net.http_post('.../functions/v1/reenviar-nfce', ...) $$)│
  * └────────────────────────────────────────────────────────────────────┘
  *
- * PLUG A CHAVE: o A1 e o VALOR do CSC vêm SÓ de Deno.env (Vault), igual à
- * emitir-nfce. Sem a chave, o worker roda, varre a fila e devolve o resumo,
+ * PLUG A CHAVE: o A1 e o VALOR do CSC vêm SÓ do cofre do estabelecimento
+ * (Vault por tenant, _shared/credenciaisFiscais.ts), igual à emitir-nfce. Sem a chave, o worker roda, varre a fila e devolve o resumo,
  * mas NENHUMA transmissão fecha (TLS mútuo exige o A1) — comportamento
  * esperado. Cliente Supabase user-scoped (RLS aplica o UPDATE na linha do
  * tenant). Nunca lança para o cliente; nunca loga/retorna segredo.

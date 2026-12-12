@@ -18,7 +18,8 @@ Princípio central: **a venda no PDV é a transação-fonte** — ela se propaga
 | Relatórios | [`RELATORIOS.md`](./RELATORIOS.md) | Vendas, margem, desempenho | Documentado |
 | Jarvas | [`JARVAS.md`](./JARVAS.md) | Camada transversal de IA | Documentado |
 | Ponte KORA | [`PONTE.md`](./PONTE.md) | Pedidos sem internet — pedido do celular do garçom cai no PC do caixa e imprime pela rede local; trava global × chave por estabelecimento | Documentado |
-| Delivery | [`DELIVERY.md`](./DELIVERY.md) | Vitrine pública de pedidos (cardápio online), taxa por CEP, pagamento na entrega | Estrutura aprovada (não implementado) |
+| Delivery | [`DELIVERY.md`](./DELIVERY.md) | Vitrine pública de pedidos (cardápio online), taxa por CEP ou bairro, pagamento na entrega ou na retirada | Implementado |
+| Assinatura | [`ASSINATURA.md`](./ASSINATURA.md) | Mensalidade do KORA que o estabelecimento paga à Kora: preço único, períodos com desconto, formas de pagamento, carência e bloqueio, cancelamento, devolução e estorno pelo Asaas | Documentado (regra do código em 2026-12-12) |
 
 ## Fora do produto (ferramenta interna)
 
@@ -45,3 +46,7 @@ Esta é a **matriz única** de eventos — a fonte de verdade dos contratos; os 
 | `financeiro.lancamento.criado` / `financeiro.conta.baixada` / `financeiro.conta.vencida` | Financeiro | Relatórios, Jarvas |
 | `cliente.*` | Clientes | Jarvas |
 | `jarvas.insight.gerado` / `jarvas.alerta.gerado` / `jarvas.sugestao.gerada` | Jarvas | (UI / notificações) |
+
+## Papéis
+
+As tabelas de permissão usam os nomes do código (admin, gerente, caixa, garcom). A equivalência com os nomes da operação (dono, atendente) está em [memory/decisions.md, seção "Papéis: nome do documento e nome do código"](../../memory/decisions.md).
