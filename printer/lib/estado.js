@@ -33,13 +33,16 @@ export function ultimasImpressoes(trabalhos, quantas = 8) {
     .map((t) => ({ id: t.id, criadoEm: t.criadoEm, rotulo: rotuloDoTrabalho(t), situacao: situacaoDoTrabalho(t) }));
 }
 
+/** Depois disso, pedido do celular parado vira aviso no Kora Printer (P-05). */
+export const PEDIDO_PARADO_MS = 60_000;
+
 /**
  * Estado geral, para o selo do topo, a cor do ícone e o aviso do Windows.
  *
  * @param {{ ponteNoAr: boolean, painel?: object|null, trabalhos?: object[] }} p
  * @returns {{ tipo: "ok"|"problema"|"atencao"|"iniciando", titulo: string, detalhe: string, passos?: string[] }}
  */
-export function resumirEstado({ ponteNoAr, painel = null, trabalhos = [], iniciando = false }) {
+export function resumirEstado({ ponteNoAr, painel = null, trabalhos = [], iniciando = false, agora = Date.now() }) {
   if (!ponteNoAr) {
     return iniciando
       ? { tipo: "iniciando", titulo: "Ligando o Kora Printer", detalhe: "Só um instante." }
@@ -66,6 +69,22 @@ export function resumirEstado({ ponteNoAr, painel = null, trabalhos = [], inicia
       tipo: "atencao",
       titulo: "Falta ligar ao estabelecimento",
       detalhe: "Abra o sistema KORA neste computador e entre com o seu login. A ligação é automática.",
+    };
+  }
+  // P-05: quem puxa e imprime o pedido do celular é o sistema aberto no
+  // navegador do caixa. Parado há mais de um minuto quer dizer que ele não
+  // está aberto, e o garçom acha que a cozinha já recebeu.
+  const maisAntigo = Date.parse(painel?.pedidoMaisAntigoEm ?? "");
+  if (Number.isFinite(maisAntigo) && agora - maisAntigo > PEDIDO_PARADO_MS) {
+    const qtd = Math.max(1, Number(painel?.pendentes) || 1);
+    return {
+      tipo: "atencao",
+      titulo: "Pedido do celular esperando o caixa",
+      detalhe: `${qtd} ${qtd === 1 ? "pedido do celular ainda não saiu" : "pedidos do celular ainda não saíram"} na impressora`,
+      passos: [
+        "Abra o sistema KORA neste computador e entre com o seu login.",
+        "Os pedidos saem na impressora sozinhos assim que o sistema abrir.",
+      ],
     };
   }
   return { tipo: "ok", titulo: "Tudo certo, imprimindo", detalhe: `Ligado a ${estab.nome}` };

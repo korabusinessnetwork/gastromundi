@@ -48,6 +48,20 @@ describe("resumirEstado", () => {
   it("sem vínculo: pede para abrir o sistema", () => {
     expect(resumirEstado({ ponteNoAr: true, painel: { estabelecimento: { vinculado: false } } }).tipo).toBe("atencao");
   });
+  it("pedido do celular parado há mais de um minuto: atenção, pedindo o sistema aberto (P-05)", () => {
+    const agora = Date.parse("2026-12-12T15:00:00Z");
+    const parado = { ...vinculado, pendentes: 2, pedidoMaisAntigoEm: "2026-12-12T14:58:30Z" };
+    const r = resumirEstado({ ponteNoAr: true, painel: parado, trabalhos: [], agora });
+    expect(r.tipo).toBe("atencao");
+    expect(r.titulo).toBe("Pedido do celular esperando o caixa");
+    expect(r.detalhe).toMatch(/2 pedidos/);
+    expect(r.passos?.[0]).toMatch(/Abra o sistema KORA neste computador/);
+  });
+  it("pedido do celular recém-chegado ainda não é aviso", () => {
+    const agora = Date.parse("2026-12-12T15:00:00Z");
+    const novo = { ...vinculado, pendentes: 1, pedidoMaisAntigoEm: "2026-12-12T14:59:30Z" };
+    expect(resumirEstado({ ponteNoAr: true, painel: novo, trabalhos: [], agora }).tipo).toBe("ok");
+  });
   it("motor fora do ar: iniciando no começo, problema depois", () => {
     expect(resumirEstado({ ponteNoAr: false, iniciando: true }).tipo).toBe("iniciando");
     expect(resumirEstado({ ponteNoAr: false }).tipo).toBe("problema");

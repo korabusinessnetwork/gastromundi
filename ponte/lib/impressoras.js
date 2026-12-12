@@ -223,6 +223,20 @@ public static class KoraRaw {
 Add-Type -TypeDefinition $fonte -Language CSharp
 $nome = [System.IO.File]::ReadAllText('${caminhoNome}', [System.Text.Encoding]::UTF8)
 $dados = [System.IO.File]::ReadAllBytes('${caminhoDados}')
+# P-07: o spooler aceita os bytes mesmo com a impressora USB desligada, e a
+# comanda ficava presa na fila do Windows aparecendo como impressa. Se o
+# Windows já sabe que ela está fora (WorkOffline, ou PrinterStatus 7 =
+# offline), é falha: a fila da ponte tenta de novo e o aviso aparece.
+# Se a consulta em si falhar, imprime como antes: a conferência nunca pode
+# ser o motivo de uma comanda não sair.
+$impressora = $null
+try {
+  $impressora = Get-CimInstance -ClassName Win32_Printer -ErrorAction Stop | Where-Object { $_.Name -eq $nome } | Select-Object -First 1
+} catch { $impressora = $null }
+if ($impressora -and ($impressora.WorkOffline -eq $true -or $impressora.PrinterStatus -eq 7)) {
+  [Console]::Error.WriteLine('A impressora está desligada ou desconectada.')
+  exit 1
+}
 try {
   [KoraRaw]::Enviar($nome, $dados)
 } catch {

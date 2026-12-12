@@ -8,6 +8,7 @@ import {
   podarConfirmados,
   RETENCAO_CONFIRMADO_MS,
   MAX_ITENS,
+  pedidoMaisAntigoEm,
 } from "./pedidos.js";
 
 const itemValido = (extra = {}) => ({ name: "X-Salada", qty: 2, price: 18.5, ...extra });
@@ -228,5 +229,20 @@ describe("validarPedido com o cardápio da casa", () => {
     const r = validarPedido(pedido([{ id: 7, name: "Picanha", price: 89.9, qty: 1 }]), { catalogo: null });
     expect(r.ok).toBe(false);
     expect(r.erro).toMatch(/cardápio/);
+  });
+});
+
+describe("pedidoMaisAntigoEm (P-05)", () => {
+  it("é a chegada do pedido não confirmado mais antigo", () => {
+    const fila = [
+      { id: "a", recebidoEm: "2026-12-12T10:05:00Z", confirmado: false },
+      { id: "b", recebidoEm: "2026-12-12T10:01:00Z", confirmado: true },
+      { id: "c", recebidoEm: "2026-12-12T10:03:00Z", confirmado: false },
+    ];
+    expect(pedidoMaisAntigoEm(fila)).toBe("2026-12-12T10:03:00Z");
+  });
+  it("sem pedido parado é null", () => {
+    expect(pedidoMaisAntigoEm([])).toBe(null);
+    expect(pedidoMaisAntigoEm([{ id: "b", recebidoEm: "2026-12-12T10:01:00Z", confirmado: true }])).toBe(null);
   });
 });

@@ -90,6 +90,19 @@ describe("montarScriptRaw — o script que fala com o spooler do Windows", () =>
     expect([...Buffer.from(script, "utf8").subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   });
 
+  it("recusa antes de enviar quando o Windows marca a impressora como desligada (P-07)", () => {
+    // O spooler aceita bytes com a impressora USB desligada: sem esta
+    // conferência o trabalho virava "impresso" e ficava preso no Windows.
+    const script = montarScriptRaw(CAMINHO_NOME, CAMINHO_DADOS);
+    const conferencia = script.indexOf("WorkOffline");
+    expect(conferencia).toBeGreaterThan(-1);
+    expect(script).toMatch(/Where-Object \{ \$_\.Name -eq \$nome \}/);
+    expect(script).toMatch(/PrinterStatus -eq 7/);
+    expect(script).toContain("A impressora está desligada ou desconectada.");
+    // A conferência vem antes do envio.
+    expect(conferencia).toBeLessThan(script.indexOf("[KoraRaw]::Enviar("));
+  });
+
   it("leva os caminhos com acento inteiros para dentro do script", () => {
     const script = montarScriptRaw(CAMINHO_NOME, CAMINHO_DADOS);
 

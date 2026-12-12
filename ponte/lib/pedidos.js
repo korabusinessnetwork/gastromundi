@@ -130,6 +130,18 @@ export function pedidosPendentes(fila) {
 }
 
 /**
+ * Quando chegou o pedido do celular mais antigo que o caixa ainda não puxou
+ * (P-05). O Kora Printer avisa quando ele passa de um minuto: quem puxa e
+ * imprime é o sistema aberto no navegador do caixa.
+ *
+ * @returns {string|null} ISO de chegada, ou null sem pedido parado
+ */
+export function pedidoMaisAntigoEm(fila) {
+  const datas = pedidosPendentes(fila).map((r) => r.recebidoEm).filter(Boolean).sort();
+  return datas[0] ?? null;
+}
+
+/**
  * Marca pedidos como confirmados (caixa gravou e imprimiu). Ids
  * desconhecidos são ignorados em silêncio — confirmação é idempotente.
  *

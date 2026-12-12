@@ -4,3 +4,4 @@
 - 2.2 migration 20270112 (trava RESTRICTIVE nas 11 tabelas) e guarda; aplicação em produção espera a autorização da Onda 2.
 - 2.3 fuso do estabelecimento em datas, relatórios, períodos do Financeiro, fechamento e horário do delivery; vitest 5821/5821, lint e build limpos.
 - 2.4 D-08, D-09 no Palm e X-12 com testes; vitest de src/lib, src/context e src/pages verdes.
+- 2.5 P-05 e P-07 com teste; vitest 5835/5835.

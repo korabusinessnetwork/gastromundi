@@ -23,7 +23,7 @@ import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  validarPedido, adicionarPedido, pedidosPendentes, confirmarPedidos, podarConfirmados,
+  validarPedido, adicionarPedido, pedidosPendentes, pedidoMaisAntigoEm, confirmarPedidos, podarConfirmados,
 } from "./lib/pedidos.js";
 import {
   ehEnderecoLocal, hostEhLocal, normalizarOrigem, origemAceita, cabecalhosCors,
@@ -850,6 +850,7 @@ async function tratarRequisicao(req, res) {
       origemPermitida: config.origemPermitida ?? null,
       enderecoPalm: enderecoPalm(),
       pendentes: pedidosPendentes(filaPedidos).length,
+      pedidoMaisAntigoEm: pedidoMaisAntigoEm(filaPedidos),
       impressoesPendentes: contarPendentes(filaImpressao),
       instalacao: estadoInstalacao(),
     });

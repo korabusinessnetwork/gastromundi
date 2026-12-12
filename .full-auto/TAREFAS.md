@@ -4,5 +4,5 @@
 - [x] 2.2 Isolamento em todas as tabelas: RESTRICTIVE por estabelecimento em toda tabela com tenant_id e acesso do cliente, com guarda (B-14, X-15). Precisa de migration em produção.
 - [x] 2.3 Fuso único do estabelecimento (R-08). R-16 ficou como estava: o relatório da revisão o deixa "anotado", e a mudança de período já veio junto do R-08.
 - [x] 2.4 D-08 (abrir sem internet com o login vencido), D-09 no Palm, X-12 (autor do registro, migration 20270113). Fechamento relendo a sessão: não precisa, ver DECISOES.
-- [ ] 2.5 Kora Printer: P-05 (pedido do celular sem a aba aberta), P-07 (impressora desligada aparece como impresso).
+- [x] 2.5 Kora Printer 1.5.0: P-05 (aviso de pedido do celular parado e texto honesto no celular), P-07 (impressora do Windows desligada vira falha). Publicar a versão fica com a autorização de produção.
 - [ ] 2.6 Documentação: M-03 a M-17.

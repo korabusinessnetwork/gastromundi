@@ -29,6 +29,8 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "O caixa que reabre sem internet depois de um tempo parado continua com o cardápio e as comandas, e o que for feito sem internet sobe certinho quando ela voltar." },
       { tipo: "corrigido", texto: "No celular do garçom, lançar numa comanda que outro aparelho acabou de abrir junta os itens nela, em vez de criar uma segunda comanda com o mesmo número." },
       { tipo: "interno", texto: "O registro de atividade grava como autor quem está logado de verdade." },
+      { tipo: "melhoria", texto: "Kora Printer 1.5.0: avisa em amarelo quando um pedido do celular está esperando o sistema ser aberto no computador do caixa, e o celular deixa de dizer que o pedido já saiu na impressora." },
+      { tipo: "corrigido", texto: "Kora Printer 1.5.0: impressora do Windows desligada não aparece mais como impresso; a comanda fica na fila e sai quando a impressora voltar." },
     ],
   },
   {
