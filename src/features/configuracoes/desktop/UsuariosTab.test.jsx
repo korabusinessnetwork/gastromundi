@@ -262,40 +262,34 @@ describe("UsuariosTab, exclusão de funcionário (Run 5, leva 9)", () => {
   const confirmar = (user) => user.click(screen.getByText("Sim, excluir"));
   const aviso = () => screen.getByRole("alert");
 
-  it("exclusão barrada pela permissão avisa na tela e não toca no acesso do Auth", async () => {
+  // Rodada 1.2 da revisão (X-05): o acesso sai PRIMEIRO, com o cadastro ainda
+  // existindo, porque a função confere o estabelecimento pelo cadastro. Antes
+  // o cadastro saía primeiro, a função não achava mais nada e sobrava um
+  // acesso vivo sem dono.
+  it("acesso que não pôde ser apagado avisa e não tira ninguém da lista", async () => {
+    const user = userEvent.setup();
+    authMock.deletarAuthUsuario.mockResolvedValueOnce({ error: "Acesso restrito a administradores." });
+    const removeUser = vi.fn(() => Promise.resolve({ error: null }));
+    await abrirExclusao(user, { removeUser });
+
+    await confirmar(user);
+
+    await waitFor(() => expect(aviso()).toHaveTextContent("Não foi possível excluir: Acesso restrito a administradores."));
+    expect(removeUser).not.toHaveBeenCalled();
+    expect(screen.getByText("Maria Souza")).toBeInTheDocument();
+  });
+
+  it("acesso apagado e cadastro que não saiu viram aviso escrito, não silêncio", async () => {
     const user = userEvent.setup();
     const removeUser = vi.fn(() => Promise.resolve({
-      error: {
-        code: "no_rows_deleted",
-        message: "Nenhuma linha removida, sem permissão (apenas admin remove usuários) ou usuário inexistente.",
-      },
+      error: { code: "no_rows_deleted", message: "Nenhuma linha removida." },
     }));
     await abrirExclusao(user, { removeUser });
 
     await confirmar(user);
 
-    await waitFor(() => expect(aviso()).toHaveTextContent(
-      "Não foi possível excluir: só um administrador pode remover usuários.",
-    ));
-    // A linha NÃO saiu: apagar o acesso no Auth aqui deixaria o funcionário na
-    // lista sem conseguir mais entrar no sistema.
-    expect(authMock.deletarAuthUsuario).not.toHaveBeenCalled();
-    // O modal fecha e o funcionário continua visível na lista — o aviso é a
-    // única coisa que explica por quê.
-    expect(screen.queryByText("Excluir usuário?")).not.toBeInTheDocument();
-    expect(screen.getByText("Maria Souza")).toBeInTheDocument();
-  });
-
-  it("acesso que não cai junto com a linha vira aviso escrito, não silêncio", async () => {
-    const user = userEvent.setup();
-    authMock.deletarAuthUsuario.mockResolvedValueOnce({ error: "Acesso restrito a administradores." });
-    await abrirExclusao(user, { removeUser: vi.fn(() => Promise.resolve({ error: null })) });
-
-    await confirmar(user);
-
-    await waitFor(() => expect(aviso()).toHaveTextContent("Maria Souza saiu da lista"));
-    expect(aviso()).toHaveTextContent("Acesso restrito a administradores.");
-    expect(aviso()).toHaveTextContent(/acesso antigo precisa ser removido primeiro/);
+    await waitFor(() => expect(aviso()).toHaveTextContent("O acesso de Maria Souza ao sistema foi removido, mas o cadastro ficou na lista"));
+    expect(authMock.deletarAuthUsuario).toHaveBeenCalledWith("auth-9");
   });
 
   it("falha inesperada avisa e solta o botão em vez de travar em 'Excluindo...'", async () => {
@@ -320,8 +314,9 @@ describe("UsuariosTab, exclusão de funcionário (Run 5, leva 9)", () => {
 
     await confirmar(user);
 
-    await waitFor(() => expect(authMock.deletarAuthUsuario).toHaveBeenCalledWith("auth-9"));
-    expect(removeUser).toHaveBeenCalledWith(9);
+    await waitFor(() => expect(removeUser).toHaveBeenCalledWith(9));
+    expect(authMock.deletarAuthUsuario).toHaveBeenCalledWith("auth-9");
+    expect(authMock.deletarAuthUsuario.mock.invocationCallOrder[0]).toBeLessThan(removeUser.mock.invocationCallOrder[0]);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText("Excluir usuário?")).not.toBeInTheDocument();
   });
