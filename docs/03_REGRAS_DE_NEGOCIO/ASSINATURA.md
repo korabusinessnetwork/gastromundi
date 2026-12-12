@@ -144,12 +144,14 @@ Decisão do dono (2026-12-12): **no bloqueio, a tela de pagamento fica aberta.**
 - Só a plataforma confirma pagamento feito fora do gateway
   (`confirmar_renovacao_assinatura`, guardada por `is_super_admin()`, migration
   20260909). Uma confirmação por mês de competência.
-- Essa confirmação soma **um ciclo** (`ciclo_dias`, 30 por padrão) ao
-  vencimento atual, e não a partir de hoje. Para quem está vencido há mais de um
-  ciclo, uma confirmação só pode não bastar para sair do bloqueio.
+- Essa confirmação soma **um ciclo** (`ciclo_dias`, 30 por padrão) a partir
+  do maior entre o vencimento e hoje, a mesma regra da recarga online
+  (migration 20270116). Quem estava atrasado volta a ficar em dia com uma
+  confirmação.
 - A plataforma pode estornar uma confirmação lançada por engano
   (migration 20260913): a linha fica no histórico marcada como estornada e o
-  vencimento volta um ciclo.
+  vencimento volta exatamente os dias que aquela confirmação somou
+  (`dias_adicionados`, desde a 20270116; pagamentos antigos voltam um ciclo).
 
 ### Isenção (cortesia por prazo)
 

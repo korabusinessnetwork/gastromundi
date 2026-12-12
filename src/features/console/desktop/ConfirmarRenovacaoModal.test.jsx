@@ -164,7 +164,7 @@ describe("ConfirmarRenovacaoModal, dar baixa na mensalidade", () => {
   // confirmação zere a dívida inteira.
   it("avisa que o vencimento anda um ciclo de cobrança", () => {
     montar();
-    expect(screen.getByText(/avança um ciclo de cobrança/i)).toBeInTheDocument();
+    expect(screen.getByText(/um ciclo de cobrança depois de hoje, ou depois do vencimento atual/i)).toBeInTheDocument();
   });
 
   it("manda a competência no dia 1º, o valor como número e quem confirmou", async () => {

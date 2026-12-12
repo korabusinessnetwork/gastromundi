@@ -1,8 +1,6 @@
-# Onda 2 da revisão (2026-12-12)
+# Onda 3 (2026-12-12)
 
-- [x] 2.1 Repositório igual à produção: trazer para migrations o que só existe em produção (B-04, X-16) e um guarda que compara o catálogo de produção com o repositório (I-03).
-- [x] 2.2 Isolamento em todas as tabelas: RESTRICTIVE por estabelecimento em toda tabela com tenant_id e acesso do cliente, com guarda (B-14, X-15). Precisa de migration em produção.
-- [x] 2.3 Fuso único do estabelecimento (R-08). R-16 ficou como estava: o relatório da revisão o deixa "anotado", e a mudança de período já veio junto do R-08.
-- [x] 2.4 D-08 (abrir sem internet com o login vencido), D-09 no Palm, X-12 (autor do registro, migration 20270113). Fechamento relendo a sessão: não precisa, ver DECISOES.
-- [x] 2.5 Kora Printer 1.5.0: P-05 (aviso de pedido do celular parado e texto honesto no celular), P-07 (impressora do Windows desligada vira falha). Publicar a versão fica com a autorização de produção.
-- [x] 2.6 Documentação M-03 a M-17 (ver PENDENCIAS para os pontos que são do dono).
+- [x] 3.1 Renovação manual no Console conta a partir do maior entre o vencimento e hoje, como a recarga online. Pronto: teste de regra e guarda da migration, suíte verde.
+- [~] 3.2 Garçom vê só o nome do cliente (X-09, opção b, LGPD): leitura do cadastro completo fica com caixa, gerente e admin; o garçom continua achando o cliente pelo nome; o endereço da entrega sai do espelho da comanda. Pronto: teste por papel no banco (transação desfeita) e telas do garçom funcionando.
+- [ ] 3.3 Captcha pronto para ligar no cadastro (I-10): Cloudflare Turnstile atrás de uma variável; sem a chave, nada muda. Pronto: teste com e sem chave, passo a passo nas pendências.
+- [ ] 3.4 Produção: aplicar as migrations da onda com autorização do dono, conferir no banco, mesclar.

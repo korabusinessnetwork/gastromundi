@@ -123,7 +123,8 @@ describe("Assinatura, guard da renovação exclusiva da plataforma (R7L5)", () =
       "20260722_fix_jwt_role_claim_v2.sql",
       ORIGEM_802,
     ]);
-    expect(definemRenovacao[definemRenovacao.length - 1]).toBe(CORRETIVA);
+    // 20270116 refez a RPC (renovação a partir de hoje) e é a versão atual.
+    expect(definemRenovacao.filter((n) => n > CORRETIVA)).toEqual(["20270116_renovacao_a_partir_de_hoje.sql"]);
   });
 
   it("só a plataforma renova: o ramo do próprio estabelecimento não voltou", () => {
@@ -162,7 +163,8 @@ describe("Assinatura, guard da renovação exclusiva da plataforma (R7L5)", () =
     );
     const trechoNaoEncontrada = recorte(corpo802, "  IF NOT FOUND THEN", "  END IF;");
     const colunasPagamento =
-      "INSERT INTO public.assinaturas_pagamentos (tenant_id, competencia, valor, metodo, confirmado_por)";
+      // 20270116 acrescenta dias_adicionados; as colunas de antes continuam.
+      "INSERT INTO public.assinaturas_pagamentos (tenant_id, competencia, valor, metodo, confirmado_por, dias_adicionados)";
 
     const corpo = corpoAtual();
     expect(corpo).toContain(trechoNaoEncontrada);
@@ -183,7 +185,7 @@ describe("Assinatura, guard da renovação exclusiva da plataforma (R7L5)", () =
     // vezes com dias diferentes — o furo continuaria aberto.
     const corpo = corpoAtual();
     expect(corpo).toMatch(/v_competencia := date_trunc\('month', p_competencia\)::date;/);
-    expect(corpo).toMatch(/VALUES \(p_tenant_id, v_competencia, p_valor, p_metodo, p_confirmado_por\);/);
+    expect(corpo).toMatch(/VALUES \(p_tenant_id, v_competencia, p_valor, p_metodo, p_confirmado_por, v_novo - v_vencimento\);/);
 
     // E o erro do catálogo vira frase que a plataforma entende, com o mês
     // escrito como mês (não "2026-08-01").
@@ -195,7 +197,7 @@ describe("Assinatura, guard da renovação exclusiva da plataforma (R7L5)", () =
 
     // Dois cliques simultâneos no mesmo estabelecimento serializam.
     expect(corpo).toMatch(
-      /PERFORM 1 FROM public\.assinaturas WHERE tenant_id = p_tenant_id FOR UPDATE;/
+      /FROM public\.assinaturas WHERE tenant_id = p_tenant_id FOR UPDATE;/
     );
   });
 
@@ -217,12 +219,12 @@ describe("Assinatura, guard da renovação exclusiva da plataforma (R7L5)", () =
   it("o status gravado sai da data nova, não é 'ativo' na fé", () => {
     const corpo = corpoAtual();
 
-    expect(corpo).toMatch(
-      /status\s+= public\.calcular_status_assinatura\(\s*\n\s*data_vencimento \+ ciclo_dias, carencia_dias\),/
-    );
+    // Desde a 20270116 a data nova é v_novo (o ciclo a partir do maior entre
+    // o vencimento e hoje), e o status sai dela.
+    expect(corpo).toMatch(/status\s+= public\.calcular_status_assinatura\(v_novo, carencia_dias\),/);
     // O 'ativo' fixo da 20260802 não pode voltar.
     expect(corpo).not.toMatch(/status\s+= 'ativo'/);
-    expect(corpo).toMatch(/data_vencimento\s+= data_vencimento \+ ciclo_dias,/);
+    expect(corpo).toMatch(/data_vencimento\s+= v_novo,/);
   });
 
   it("p_valor e p_competencia são validados no banco, não só no cliente", () => {

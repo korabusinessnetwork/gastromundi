@@ -170,8 +170,8 @@ export default function ConfirmarRenovacaoModal({
             </label>
 
             {/* O eco é o coração da tela: mostra o que vai ser gravado antes do
-                clique. O aviso do ciclo evita a expectativa errada de que uma
-                confirmação zera qualquer atraso — a RPC anda um ciclo por vez. */}
+                clique. Desde a 20270116 o ciclo conta a partir do maior entre o
+                vencimento e hoje: quem estava atrasado volta a ficar em dia. */}
             {erroCampo ? (
               <p className="nem-erro-campo" role="alert">{erroCampo}</p>
             ) : !rotulo ? (
@@ -179,7 +179,7 @@ export default function ConfirmarRenovacaoModal({
             ) : podeConfirmar ? (
               <p className="nem-secao__ajuda">
                 Pagamento de {rotulo}, no valor de {formatarReais(valor)}, via {metodo}.
-                O vencimento avança um ciclo de cobrança.
+                O vencimento passa para um ciclo de cobrança depois de hoje, ou depois do vencimento atual se ele ainda não chegou.
               </p>
             ) : (
               <p className="nem-secao__ajuda">
