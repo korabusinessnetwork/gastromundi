@@ -14,7 +14,7 @@ import { imprimirDocumento } from "@/features/impressao/regras/drivers";
 // `buildPayloadPagamentos` e `buildPrintPagamentos` montam campo a campo, então ele
 // não chega à venda nem ao cupom.
 import { novoUid } from "@/lib/uidLista";
-import { METODOS_PADRAO, metodoBloqueadoSemRede, trocoEmDinheiro } from "@/features/pdv/regras/pagamento";
+import { METODOS_PADRAO, metodoBloqueadoSemRede, linhaDePagamento } from "@/features/pdv/regras/pagamento";
 import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
 import { percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
@@ -300,13 +300,8 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   };
 
   const buildPayloadPagamentos = () => isSplit
-    ? pagamentos.map(p => ({
-        metodo:   p.metodo,
-        valor:    p.valor,
-        recebido: p.metodo === "dinheiro" ? (p.recebido || 0) : 0,
-        troco:    p.metodo === "dinheiro" ? trocoEmDinheiro(p.recebido, p.valor) : 0,
-      }))
-    : [{ metodo: singleMetodo, valor: total, recebido: singleRecebido, troco: singleMetodo === "dinheiro" ? trocoEmDinheiro(singleRecebido, total) : 0 }];
+    ? pagamentos.map(p => linhaDePagamento(p))
+    : [linhaDePagamento({ metodo: singleMetodo, valor: total, recebido: singleRecebido })];
 
   // Finaliza de fato a venda. `dest` é o destinatário fiscal (CPF/CNPJ na nota)
   // resolvido na etapa "CPF na nota": objeto = documento informado, null = nota
@@ -364,14 +359,9 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
 
   const buildPrintPagamentos = () => {
     if (isSplit) {
-      return pagamentos.map(p => ({
-        metodo:   p.metodo,
-        valor:    p.valor,
-        recebido: p.metodo === "dinheiro" ? (p.recebido || 0) : 0,
-        troco:    p.metodo === "dinheiro" ? trocoEmDinheiro(p.recebido, p.valor) : 0,
-      }));
+      return pagamentos.map(p => linhaDePagamento(p));
     }
-    return [{ metodo: singleMetodo, valor: total, recebido: singleRecebido, troco: singleMetodo === "dinheiro" ? trocoEmDinheiro(singleRecebido, total) : 0 }];
+    return [linhaDePagamento({ metodo: singleMetodo, valor: total, recebido: singleRecebido })];
   };
 
   // F015 — dados para os templates de impressão (comprovante/pré-nota).

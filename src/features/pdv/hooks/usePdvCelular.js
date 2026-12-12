@@ -33,7 +33,7 @@ import {
 } from "@/features/impressao/dados/impressao";
 import { imprimirDocumento } from "@/features/impressao/regras/drivers";
 import { ICONES_METODO, COMANDA_BALCAO, precoDoItem } from "@/pages/mobile/modulos/pdv/apoio";
-import { METODOS_PADRAO, metodoBloqueadoSemRede, trocoEmDinheiro } from "@/features/pdv/regras/pagamento";
+import { METODOS_PADRAO, metodoBloqueadoSemRede, linhaDePagamento, faltaEmDinheiro } from "@/features/pdv/regras/pagamento";
 import { nomeBateComBusca } from "@/lib/busca";
 
 // Estado e ações da venda de balcão no celular: catálogo, carrinho, meios de pagamento,
@@ -145,25 +145,21 @@ export function usePdvCelular({ onVoltar }) {
   // ── Troco ───────────────────────────────────────────────────────
   const ehDinheiro = metodo === "dinheiro";
   const recebidoNum = round2(Number(String(recebido).replace(",", ".")) || 0);
-  const troco = ehDinheiro ? trocoEmDinheiro(recebidoNum, total) : 0;
-  const falta = ehDinheiro ? Math.max(0, round2(total - recebidoNum)) : 0;
+  // Rodada 1.3 da revisão (R-12): a mesma regra do computador. Recebido em
+  // branco no dinheiro vale o valor exato; o troco sai da mesma conta.
+  const linhaAtual = linhaDePagamento({ metodo, valor: total, recebido });
+  const troco = ehDinheiro ? linhaAtual.troco : 0;
+  const falta = faltaEmDinheiro({ metodo, valor: total, recebido });
 
   const podeConfirmar =
     Boolean(caixaAberto) &&
     carrinho.length > 0 &&
     Boolean(metodo) &&
     !metodoIndisponivel(metodo) &&
-    (!ehDinheiro || recebidoNum >= total) &&
+    falta === 0 &&
     !salvando;
 
-  const pagamentosAtuais = () => [
-    {
-      metodo,
-      valor: total,
-      recebido: ehDinheiro ? recebidoNum : total,
-      troco,
-    },
-  ];
+  const pagamentosAtuais = () => [linhaDePagamento({ metodo, valor: total, recebido })];
 
   const vendaParaImpressao = () => ({
     comanda: COMANDA_BALCAO,

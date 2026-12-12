@@ -177,7 +177,7 @@ export default function PdvModulo({ onVoltar }) {
                   className="pdv-modulo__trocoInput"
                   type="text"
                   inputMode="decimal"
-                  placeholder="0,00"
+                  placeholder={`Exato, ${fmtDinheiro(total)}`}
                   value={recebido}
                   onChange={(e) => setRecebido(e.target.value)}
                   aria-label="Valor recebido em dinheiro"

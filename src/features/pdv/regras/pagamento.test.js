@@ -38,3 +38,31 @@ describe("trocoEmDinheiro", () => {
     expect(trocoEmDinheiro(undefined, 10)).toBe(0);
   });
 });
+
+// Rodada 1.3 da revisão (R-12): o computador aceitava "Recebido" em branco
+// como valor exato e gravava recebido 0 no cartão; o celular exigia digitar e
+// gravava recebido = total. A mesma venda saía diferente em cada aparelho.
+describe("linhaDePagamento e faltaEmDinheiro, a mesma regra nos dois aparelhos", () => {
+  it("dinheiro com recebido em branco vale o valor exato, sem troco", async () => {
+    const { linhaDePagamento } = await import("./pagamento");
+    expect(linhaDePagamento({ metodo: "dinheiro", valor: 30, recebido: 0 })).toEqual({ metodo: "dinheiro", valor: 30, recebido: 30, troco: 0 });
+    expect(linhaDePagamento({ metodo: "dinheiro", valor: 30, recebido: "" })).toEqual({ metodo: "dinheiro", valor: 30, recebido: 30, troco: 0 });
+  });
+
+  it("dinheiro com nota maior dá troco", async () => {
+    const { linhaDePagamento } = await import("./pagamento");
+    expect(linhaDePagamento({ metodo: "dinheiro", valor: 30, recebido: 50 })).toEqual({ metodo: "dinheiro", valor: 30, recebido: 50, troco: 20 });
+  });
+
+  it("cartão e Pix gravam recebido igual ao valor", async () => {
+    const { linhaDePagamento } = await import("./pagamento");
+    expect(linhaDePagamento({ metodo: "pix", valor: 30, recebido: 0 })).toEqual({ metodo: "pix", valor: 30, recebido: 30, troco: 0 });
+  });
+
+  it("falta em dinheiro só existe quando um valor menor foi digitado", async () => {
+    const { faltaEmDinheiro } = await import("./pagamento");
+    expect(faltaEmDinheiro({ metodo: "dinheiro", valor: 30, recebido: 0 })).toBe(0);
+    expect(faltaEmDinheiro({ metodo: "dinheiro", valor: 30, recebido: 20 })).toBe(10);
+    expect(faltaEmDinheiro({ metodo: "pix", valor: 30, recebido: 5 })).toBe(0);
+  });
+});
