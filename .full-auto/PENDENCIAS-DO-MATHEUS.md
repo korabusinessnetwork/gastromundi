@@ -4,7 +4,12 @@
 - **Exigir CI verde antes de entrar na main (I-04).** Esta sessão não tem permissão para mudar a proteção da branch (403). No GitHub: Settings, Branches, regra da main, ligar "Require status checks to pass before merging" e marcar "Lint, testes e build". Confirma quando um PR com teste quebrado não puder ser mesclado.
 - **Aviso quando uma função do servidor falha (I-06) e conferir o alerta do Sentry (I-07).** Hoje erro de função fica só no log do Supabase. Gratuito: no Sentry, criar um alerta de "novo problema" por e-mail para o projeto atual e conferir que ele dispara; para as funções, aceitar que eu ligue o Sentry nelas (o DSN é público, sem custo no plano grátis). Responda "pode ligar o Sentry nas funções".
 - **E-mail próprio para a confirmação de cadastro (I-09).** O servidor de teste do Supabase manda 2 e-mails por hora. Antes do primeiro cliente real: criar conta num serviço com plano grátis (por exemplo Resend, 3 mil por mês) e colar host, usuário e senha SMTP em Supabase, Authentication, SMTP Settings.
-- **Captcha no cadastro (I-10).** Gratuito com o Cloudflare Turnstile: criar o site no painel da Cloudflare e me passar a chave pública; a secreta vai em Supabase, Authentication, Bot Protection.
+- **Captcha no login e no cadastro (I-10), pronto para ligar.** O código já pede o token em todo login e cadastro; sem a chave, nada muda. Atenção: o captcha do Supabase vale para TODO login (inclusive o do caixa e o do garçom), por isso as duas chaves têm de entrar juntas. Passo a passo, gratuito:
+  1. No painel da Cloudflare, Turnstile, "Add site": nome KORA, domínios kora.codes e os subdomínios dos estabelecimentos (ou o domínio raiz), modo "Managed".
+  2. Na Vercel, Settings, Environment Variables: VITE_TURNSTILE_SITE_KEY com a chave PÚBLICA (Site Key), em Production. Ainda não publique.
+  3. No Supabase, Authentication, Attack Protection (Bot Protection): ligar captcha, provedor Turnstile, colar a chave SECRETA (Secret Key) e salvar.
+  4. Logo em seguida, na Vercel, refazer o deploy de produção (Redeploy) para a chave pública entrar no site.
+  5. Conferir: entrar como garçom, como admin e criar uma conta em /comecar. Se o login falhar com "Não conseguimos confirmar que você não é um robô", desligue o captcha no Supabase (passo 3) e me avise.
 
 ## Onda 2, achados da rodada de documentação (2.6)
 

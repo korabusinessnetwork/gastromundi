@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { comCaptcha } from "@/lib/captcha";
 import { emailDoSocio, slugDoSocio } from "../regras/pautasHost";
 import { esquecerTokenAuthLocal } from "@/utils/session";
 
@@ -30,7 +31,16 @@ export async function entrar(usuario, senha) {
   const password = String(senha ?? "").slice(0, 100);
   if (!password) return { ok: false, slug: null, error: "Digite sua senha." };
 
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  // I-10: com o captcha ligado, um token novo por tentativa.
+  let options;
+  try {
+    options = await comCaptcha();
+  } catch (e) {
+    return { ok: false, slug: null, error: e.message };
+  }
+  const { data, error } = await supabase.auth.signInWithPassword(
+    options.captchaToken ? { email, password, options } : { email, password },
+  );
   if (error) return { ok: false, slug: null, error: mensagemDaFalha(error) };
 
   return { ok: true, slug: slugDoSocio(data?.user?.email), error: null };

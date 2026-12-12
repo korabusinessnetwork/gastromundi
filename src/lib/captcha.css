@@ -1,0 +1,8 @@
+/* Caixa do captcha (I-10): invisível na maior parte das vezes; quando a
+   Cloudflare pede confirmação, o desafio aparece neste canto, acima de tudo. */
+.captcha-caixa {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 10000;
+}

@@ -24,6 +24,9 @@ import {
   saveSession, loadSession, clearSession, lerSessao, atualizarUsuarioSessao, msRestantesDaSessao, esquecerTokenAuthLocal, lerTokenAuthLocal, perfilInativoConfirmado, getAttempts, setAttempts, clearAttempts, IDLE_MS, MAX_ATTEMPTS, LOCKOUT_MS, AVISO_INATIVIDADE_MS
 } from "@/utils/session";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
+import { tokenDoCaptcha } from "@/lib/captcha";
+
+const ERRO_CAPTCHA = "Não conseguimos confirmar que você não é um robô. Tente de novo.";
 
 /**
  * Dono da sessão (tarefa 2.9 do plano de refatoração): quem está logado, a
@@ -347,7 +350,20 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       return { error: `Conta bloqueada. Aguarde ${bloqueio.segundos}s.` };
     }
 
-    const { data: authData, error: authError } = await entrarComSenha(email, sanitizeInput(password, 100));
+    // I-10: com o captcha ligado, um token novo por tentativa. Falha do
+    // captcha não é senha errada: não vai ao Auth e não conta tentativa.
+    let captchaToken = null;
+    try {
+      captchaToken = await tokenDoCaptcha();
+    } catch {
+      return { error: ERRO_CAPTCHA };
+    }
+
+    const { data: authData, error: authError } = await entrarComSenha(email, sanitizeInput(password, 100), captchaToken);
+
+    if (authError && /captcha/i.test(authError.message ?? "")) {
+      return { error: ERRO_CAPTCHA };
+    }
 
     if (authError) {
       // Quem conta é o servidor; o local só guarda o que ele respondeu, para os

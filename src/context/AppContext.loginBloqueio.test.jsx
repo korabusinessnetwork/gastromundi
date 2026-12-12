@@ -98,6 +98,9 @@ async function montar() {
   return app;
 }
 
+const captcha = vi.hoisted(() => ({ tokenDoCaptcha: vi.fn(() => Promise.resolve(null)) }));
+vi.mock("@/lib/captcha", () => captcha);
+
 const chamadas = (nome) => mockSupabase.rpc.mock.calls.filter(([n]) => n === nome);
 
 beforeEach(() => {
@@ -266,5 +269,32 @@ describe("AppContext, o bloqueio de login vem do servidor (TD008)", () => {
     await act(async () => { await app.current.login("admin", "errada"); });
 
     expect(ordem).toEqual(["rpc:login_tentativas_estado", "auth", "rpc:login_tentativas_falha"]);
+  });
+
+  // I-10: captcha pronto para ligar. Falha do captcha não é senha errada.
+  it("captcha que não confirma: avisa, não vai ao Auth e não conta tentativa", async () => {
+    captcha.tokenDoCaptcha.mockRejectedValueOnce(new Error("Não conseguimos confirmar que você não é um robô. Tente de novo."));
+    const app = await montar();
+    let r;
+    await act(async () => { r = await app.current.login("admin", "SenhaCerta#123"); });
+    expect(r.error).toBe("Não conseguimos confirmar que você não é um robô. Tente de novo.");
+    expect(mockSupabase.auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(chamadas("login_tentativas_falha")).toHaveLength(0);
+  });
+
+  it("com captcha, o token vai junto do login", async () => {
+    captcha.tokenDoCaptcha.mockResolvedValueOnce("tok-1");
+    const app = await montar();
+    await act(async () => { await app.current.login("admin", "errada"); });
+    expect(mockSupabase.auth.signInWithPassword.mock.calls[0][0]).toMatchObject({ options: { captchaToken: "tok-1" } });
+  });
+
+  it("Auth recusando o captcha não conta como senha errada", async () => {
+    mockSupabase.auth.signInWithPassword.mockResolvedValueOnce({ data: null, error: { message: "captcha protection: request disallowed (timeout-or-duplicate)" } });
+    const app = await montar();
+    let r;
+    await act(async () => { r = await app.current.login("admin", "SenhaCerta#123"); });
+    expect(r.error).toBe("Não conseguimos confirmar que você não é um robô. Tente de novo.");
+    expect(chamadas("login_tentativas_falha")).toHaveLength(0);
   });
 });

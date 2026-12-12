@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { criarFetchComTimeout } from "@/lib/redeTimeout";
 import { normalizarSlug } from "@/lib/slugEstabelecimento";
+import { comCaptcha } from "@/lib/captcha";
 
 /**
  * Dados do cadastro sozinho (`kora.codes/comecar`). Única camada que fala com
@@ -55,16 +56,20 @@ export async function sessaoDoCadastro() {
  */
 export async function criarConta({ nome, email, senha }) {
   const credenciais = { email: String(email).trim().toLowerCase(), password: String(senha) };
+  let options;
   try {
-    const { data, error } = await obterCliente().auth.signUp({
-      ...credenciais,
-      options: {
-        data: { name: String(nome).trim() },
-        // Volta ao cadastro avisando que veio da confirmação: a tela abre o
-        // "Entrar" em vez de "Crie sua conta", e segue de onde parou.
-        emailRedirectTo: typeof window !== "undefined" ? `${window.location.origin}/comecar?confirmado=1` : undefined,
-      },
+    // I-10: com o captcha ligado, o token vai junto (um novo por chamada).
+    options = await comCaptcha({
+      data: { name: String(nome).trim() },
+      // Volta ao cadastro avisando que veio da confirmação: a tela abre o
+      // "Entrar" em vez de "Crie sua conta", e segue de onde parou.
+      emailRedirectTo: typeof window !== "undefined" ? `${window.location.origin}/comecar?confirmado=1` : undefined,
     });
+  } catch (e) {
+    return { ok: false, erro: e.message };
+  }
+  try {
+    const { data, error } = await obterCliente().auth.signUp({ ...credenciais, options });
     if (!error && data?.session) return { ok: true };
     // Projeto com confirmação de e-mail ligada: a conta existe, falta o clique no link.
     if (!error && data?.user && !data.session) return { ok: false, confirmarEmail: true };
@@ -82,11 +87,17 @@ export async function criarConta({ nome, email, senha }) {
 
 /** Entra numa conta de cadastro que já existe (depois de confirmar o e-mail, por exemplo). */
 export async function entrar({ email, password, senha }) {
+  let options;
   try {
-    const { data, error } = await obterCliente().auth.signInWithPassword({
-      email: String(email).trim().toLowerCase(),
-      password: String(password ?? senha ?? ""),
-    });
+    options = await comCaptcha();
+  } catch (e) {
+    return { ok: false, erro: e.message };
+  }
+  try {
+    const credenciais = { email: String(email).trim().toLowerCase(), password: String(password ?? senha ?? "") };
+    const { data, error } = await obterCliente().auth.signInWithPassword(
+      options.captchaToken ? { ...credenciais, options } : credenciais,
+    );
     if (error || !data?.session) return { ok: false, erro: "E-mail ou senha não conferem." };
     return { ok: true };
   } catch {

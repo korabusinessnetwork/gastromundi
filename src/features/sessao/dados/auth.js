@@ -8,8 +8,11 @@ export function obterSessaoAuth() {
   return supabase.auth.getSession();
 }
 
-export function entrarComSenha(email, password) {
-  return supabase.auth.signInWithPassword({ email, password });
+/** `captchaToken` só existe com o captcha ligado (I-10, src/lib/captcha.js). */
+export function entrarComSenha(email, password, captchaToken = null) {
+  return supabase.auth.signInWithPassword(
+    captchaToken ? { email, password, options: { captchaToken } } : { email, password },
+  );
 }
 
 export function sairDoAuth() {
