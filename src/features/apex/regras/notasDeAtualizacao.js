@@ -28,7 +28,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "O cadastro pelo site avisa quando a conta já entra em um estabelecimento, em vez de cobrar e criar um estabelecimento sem acesso." },
       { tipo: "interno", texto: "Os dias só são liberados quando o valor pago cobre a cobrança." },
       { tipo: "interno", texto: "Segunda onda de correções da revisão em andamento: cobrança, caixa e PDV." },
-      { tipo: "melhoria", texto: "Venda fechada não pode mais ser alterada, só cancelada, e venda cancelada não volta a valer." },
+      { tipo: "melhoria", texto: "Venda fechada não pode mais ser alterada nem ganhar pagamento novo, só ser cancelada, e venda cancelada não volta a valer." },
       { tipo: "melhoria", texto: "Avaliação de cliente só a gerência marca como resolvida ou apaga, e a avaliação pelo cardápio online tem limite contra envio em massa." },
       { tipo: "corrigido", texto: "Excluir funcionário apaga também o acesso dele ao sistema, sem deixar conta sobrando." },
       { tipo: "corrigido", texto: "Dinheiro aparece sempre com vírgula, como R$ 6,00, também no celular do garçom, no fechamento de caixa, nos relatórios e no cupom impresso." },
