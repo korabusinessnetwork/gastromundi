@@ -1,3 +1,5 @@
+import { partesNoFuso } from "@/utils/datas";
+
 // ──────────────────────────────────────────────────────────────────
 // deliveryHorario — abertura automática do delivery (agendamento).
 //
@@ -163,9 +165,9 @@ export function deliveryDeveEstarAberto(horario, agora = new Date()) {
   // Incompleto ⇒ não governa (não fecha a loja por engano).
   if (!horarioValido(h)) return null;
 
-  const dia = agora.getDay();
+  // Relógio do estabelecimento (R-08), não o do aparelho.
+  const { diaDaSemana: dia, minutos } = partesNoFuso(agora);
   const diaAnterior = (dia + 6) % 7;
-  const minutos = agora.getHours() * 60 + agora.getMinutes();
   const ativo = (d) => h.dias.includes(d);
 
   const faixaAberta = (f) => {

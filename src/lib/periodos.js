@@ -2,46 +2,46 @@
  * Intervalos de período (De/Até) para filtros financeiros e relatórios.
  *
  * Funções puras: recebem a data de referência (default: hoje) e devolvem
- * `{ de, ate }` como strings `YYYY-MM-DD` no fuso LOCAL. Usar componentes
- * locais (getFullYear/getMonth/getDate) em vez de toISOString evita o desvio
- * de UTC que, em fusos positivos, joga o primeiro dia do mês para o mês
- * anterior — os lançamentos comparam `competencia` como string, então o
- * formato precisa bater exatamente com o que o <input type="date"> emite.
+ * `{ de, ate }` como strings `YYYY-MM-DD` no fuso do estabelecimento. Os
+ * lançamentos comparam `competencia` como string, então o formato precisa
+ * bater exatamente com o que o <input type="date"> emite.
  */
 
-function fmt(d) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const dia = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${dia}`;
+import { diaLocalISO } from "@/utils/datas";
+
+// R-08: o "hoje" de referência é o dia no fuso do estabelecimento, não o do
+// aparelho. Daí em diante a conta é de calendário, em UTC, sem fuso no meio.
+function diaDeReferencia(ref) {
+  const [y, m, d] = diaLocalISO(ref).split("-").map(Number);
+  return { y, m: m - 1, d };
+}
+
+function fmt(y, m, d) {
+  return new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
 }
 
 /** Mês inteiro da referência: [dia 1, último dia]. */
 export function intervaloDoMes(ref = new Date()) {
-  const de  = new Date(ref.getFullYear(), ref.getMonth(), 1);
-  const ate = new Date(ref.getFullYear(), ref.getMonth() + 1, 0);
-  return { de: fmt(de), ate: fmt(ate) };
+  const { y, m } = diaDeReferencia(ref);
+  return { de: fmt(y, m, 1), ate: fmt(y, m + 1, 0) };
 }
 
 /** Mês anterior inteiro. */
 export function intervaloMesPassado(ref = new Date()) {
-  const de  = new Date(ref.getFullYear(), ref.getMonth() - 1, 1);
-  const ate = new Date(ref.getFullYear(), ref.getMonth(), 0);
-  return { de: fmt(de), ate: fmt(ate) };
+  const { y, m } = diaDeReferencia(ref);
+  return { de: fmt(y, m - 1, 1), ate: fmt(y, m, 0) };
 }
 
 /** Últimos `n` dias contando hoje (n=7 → hoje e os 6 anteriores). */
 export function intervaloUltimosDias(n, ref = new Date()) {
-  const ate = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate());
-  const de  = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - (n - 1));
-  return { de: fmt(de), ate: fmt(ate) };
+  const { y, m, d } = diaDeReferencia(ref);
+  return { de: fmt(y, m, d - (n - 1)), ate: fmt(y, m, d) };
 }
 
 /** Ano inteiro da referência: [1º de jan, 31 de dez]. */
 export function intervaloDoAno(ref = new Date()) {
-  const de  = new Date(ref.getFullYear(), 0, 1);
-  const ate = new Date(ref.getFullYear(), 11, 31);
-  return { de: fmt(de), ate: fmt(ate) };
+  const { y } = diaDeReferencia(ref);
+  return { de: fmt(y, 0, 1), ate: fmt(y, 11, 31) };
 }
 
 /**

@@ -14,6 +14,7 @@ import { METODOS_POR_ID } from "@/constants/metodosPagamento";
 
 import { formatarReais } from "@/lib/dinheiro";
 import { conferirFechamento, LIMITE_SEM_JUSTIFICATIVA } from "@/features/caixa/regras/conferenciaFechamento";
+import { diaLocalISO, inicioDoDiaNoFuso } from "@/utils/datas";
 function fmtR(v) { return formatarReais(v ?? 0); }
 function parsVal(s) { return Math.max(0, parseFloat(String(s ?? "").replace(",", ".")) || 0); }
 
@@ -36,9 +37,8 @@ export function inicioSessao(sessaoAbertaEm, agora = Date.now()) {
     ? NaN
     : new Date(sessaoAbertaEm).getTime();
   if (Number.isFinite(abertura)) return abertura;
-  const inicioDoDia = new Date(agora);
-  inicioDoDia.setHours(0, 0, 0, 0);
-  return inicioDoDia.getTime();
+  // Meia-noite no fuso do estabelecimento (R-08), não no do aparelho.
+  return inicioDoDiaNoFuso(diaLocalISO(new Date(agora)));
 }
 
 function buildSistema(sales, fundoAtual, sessaoAbertaEm, meios, movimentosCaixa) {

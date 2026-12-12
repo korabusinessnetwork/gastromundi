@@ -8,6 +8,83 @@ import { ticketMedio } from "@/features/caixa/regras/vendas";
 
 export const TZ_PADRAO = "America/Sao_Paulo";
 
+// R-08 da revisão de 2026-12: um fuso só, o do estabelecimento
+// (`config_delivery.fuso`), para o "hoje", o agrupamento por dia, o fechamento
+// e o horário do delivery. O relógio do aparelho não entra na conta: um
+// computador em UTC, ou um estabelecimento em Manaus, faziam essas telas
+// discordarem entre si. A carga do app chama `definirFusoDoEstabelecimento`.
+let fusoAtual = TZ_PADRAO;
+
+function fusoValido(tz) {
+  if (typeof tz !== "string" || !tz.trim()) return false;
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Define o fuso do estabelecimento; nome inválido ou vazio volta ao padrão. */
+export function definirFusoDoEstabelecimento(tz) {
+  fusoAtual = fusoValido(tz) ? tz : TZ_PADRAO;
+}
+
+/** Fuso do estabelecimento em uso (nome IANA). */
+export function fusoDoEstabelecimento() {
+  return fusoAtual;
+}
+
+/**
+ * Dia, dia da semana (0 = domingo) e minutos desde a meia-noite de um instante,
+ * no fuso informado.
+ *
+ * @param {number|Date} instante
+ * @param {string} [tz]
+ * @returns {{dia:string, diaDaSemana:number, minutos:number}}
+ */
+export function partesNoFuso(instante, tz = fusoAtual) {
+  const d = instante instanceof Date ? instante : new Date(instante);
+  const partes = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short",
+    }).formatToParts(d).map((p) => [p.type, p.value]),
+  );
+  const semana = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(partes.weekday);
+  return {
+    dia: `${partes.year}-${partes.month}-${partes.day}`,
+    diaDaSemana: semana,
+    minutos: Number(partes.hour) * 60 + Number(partes.minute),
+  };
+}
+
+/**
+ * Instante (ms) da meia-noite de um dia "YYYY-MM-DD" no fuso informado.
+ * Acha o deslocamento do fuso naquele dia e corrige uma vez mais para o caso
+ * de o deslocamento mudar no próprio dia (horário de verão).
+ *
+ * @param {string} diaISO
+ * @param {string} [tz]
+ * @returns {number}
+ */
+export function inicioDoDiaNoFuso(diaISO, tz = fusoAtual) {
+  const comoUTC = Date.parse(`${diaISO}T00:00:00Z`);
+  const deslocamento = (instante) => {
+    const { dia, minutos } = partesNoFuso(instante, tz);
+    return Date.parse(`${dia}T00:00:00Z`) + minutos * 60000 - instante;
+  };
+  let t = comoUTC - deslocamento(comoUTC);
+  t = comoUTC - deslocamento(t);
+  return t;
+}
+
+/** Último milissegundo do dia "YYYY-MM-DD" no fuso informado. */
+function fimDoDiaNoFuso(diaISO, tz = fusoAtual) {
+  const seguinte = new Date(Date.parse(`${diaISO}T12:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return inicioDoDiaNoFuso(seguinte, tz) - 1;
+}
+
 /**
  * Dia local (YYYY-MM-DD) de um timestamp UTC no fuso informado.
  * en-CA formata como YYYY-MM-DD, ideal para usar como chave ordenável.
@@ -16,7 +93,7 @@ export const TZ_PADRAO = "America/Sao_Paulo";
  * @param {string} [tz]
  * @returns {string|null} "YYYY-MM-DD" ou null se inválido
  */
-export function diaLocalISO(iso, tz = TZ_PADRAO) {
+export function diaLocalISO(iso, tz = fusoAtual) {
   if (!iso) return null;
   const d = iso instanceof Date ? iso : new Date(iso);
   if (isNaN(d.getTime())) return null;
@@ -40,7 +117,7 @@ export function diaLocalISO(iso, tz = TZ_PADRAO) {
  * @param {string} [tz]
  * @returns {string} "YYYY-MM-DD"
  */
-export function hojeLocalISO(agora = Date.now(), tz = TZ_PADRAO) {
+export function hojeLocalISO(agora = Date.now(), tz = fusoAtual) {
   return diaLocalISO(agora instanceof Date ? agora : new Date(agora), tz);
 }
 
@@ -53,7 +130,7 @@ export function hojeLocalISO(agora = Date.now(), tz = TZ_PADRAO) {
  * @param {string} [tz]
  * @returns {string} "YYYY-MM-DD"
  */
-export function diaLocalDaqui(dias, agora = Date.now(), tz = TZ_PADRAO) {
+export function diaLocalDaqui(dias, agora = Date.now(), tz = fusoAtual) {
   const base = agora instanceof Date ? agora.getTime() : agora;
   return diaLocalISO(new Date(base + (Number(dias) || 0) * 24 * 60 * 60 * 1000), tz);
 }
@@ -87,7 +164,7 @@ export function rotuloDiaBR(diaISO) {
  *   ordenado do dia mais recente para o mais antigo
  */
 export function agruparVendasPorDia(vendas, opts = {}) {
-  const { totalPorMetodo, tz = TZ_PADRAO } = opts;
+  const { totalPorMetodo, tz = fusoAtual } = opts;
   const mapa = new Map();
   for (const v of Array.isArray(vendas) ? vendas : []) {
     const dia = diaLocalISO(v?.at, tz);
@@ -109,8 +186,8 @@ export function agruparVendasPorDia(vendas, opts = {}) {
 
 /**
  * Resolve o intervalo [ini, fim] em milissegundos de um período nomeado
- * do RelatorioView. Espelha a lógica de filtrarPorPeriodo (hora local da
- * máquina) para as agregações admin baterem com a lista de vendas.
+ * do RelatorioView. Espelha a lógica de filtrarPorPeriodo (dia no fuso do
+ * estabelecimento) para as agregações admin baterem com a lista de vendas.
  * "tudo" e um custom vazio retornam {ini:null, fim:null} (sem recorte).
  *
  * @param {"hoje"|"semana"|"mes"|"tudo"|"custom"} periodo
@@ -119,15 +196,15 @@ export function agruparVendasPorDia(vendas, opts = {}) {
  * @param {number} [agora] - epoch ms de referência
  * @returns {{ini:number|null, fim:number|null}}
  */
-export function intervaloPeriodo(periodo, customInicio, customFim, agora = Date.now()) {
+export function intervaloPeriodo(periodo, customInicio, customFim, agora = Date.now(), tz = fusoAtual) {
   if (periodo === "tudo") return { ini: null, fim: null };
   if (periodo === "custom") {
-    const ini = customInicio ? new Date(customInicio + "T00:00:00").getTime() : null;
-    const fim = customFim ? new Date(customFim + "T23:59:59").getTime() : null;
+    const ini = customInicio ? inicioDoDiaNoFuso(customInicio, tz) : null;
+    const fim = customFim ? fimDoDiaNoFuso(customFim, tz) : null;
     if (ini == null && fim == null) return { ini: null, fim: null };
     return { ini: ini ?? 0, fim: fim ?? agora };
   }
-  const hojeInicio = new Date(new Date(agora).toDateString()).getTime();
+  const hojeInicio = inicioDoDiaNoFuso(diaLocalISO(new Date(agora), tz), tz);
   if (periodo === "hoje") return { ini: hojeInicio, fim: agora };
   const dias = periodo === "semana" ? 7 : 30;
   return { ini: agora - dias * 24 * 60 * 60 * 1000, fim: agora };

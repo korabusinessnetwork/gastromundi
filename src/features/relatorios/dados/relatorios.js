@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { fusoDoEstabelecimento } from "@/utils/datas";
 
 /**
  * Relatórios — F011 (docs/03_REGRAS_DE_NEGOCIO/RELATORIOS.md).
@@ -217,11 +218,8 @@ export async function buscarRelatorioVendas({ inicio, fim, limiteProdutos = 20, 
 
   // Fuso do estabelecimento para a série diária: sem ele a RPC agrupa
   // em UTC e vendas da noite (após 21h no Brasil) caem no dia seguinte.
-  let tz = timezone;
-  if (!tz) {
-    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; }
-    catch { tz = "UTC"; }
-  }
+  // R-08: o fuso é o do estabelecimento, não o do aparelho.
+  const tz = timezone || fusoDoEstabelecimento();
 
   try {
     const { data, error } = await supabase.rpc("relatorio_vendas", {

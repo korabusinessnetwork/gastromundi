@@ -25,6 +25,8 @@ import {
   listarUsuariosAtivos, listarPermissoesDosCargos
 } from "@/features/sessao/dados/usuarios";
 import { buscarBootstrapTenant } from "@/features/tenant/dados/tenant";
+import { lerFusoDoEstabelecimento } from "@/features/delivery/dados/admin";
+import { definirFusoDoEstabelecimento } from "@/utils/datas";
 import { sincronizarStatusAssinatura } from "@/features/assinatura/dados/assinatura";
 import { executarAnaliseJarvas } from "@/features/jarvas/dados/jarvasEngine";
 import { montarVendaLegada } from "@/features/caixa/regras/vendas";
@@ -254,6 +256,9 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     // que agora deu certo (login depois de a conexão voltar) não pode deixar a
     // tela dizendo que o estabelecimento está sem rede.
     cargaOffline.definirAbriuSemInternet(false);
+    // R-08: fuso do estabelecimento para "hoje", relatórios, fechamento e
+    // horário do delivery. Não bloqueia a carga; sem resposta fica o padrão.
+    lerFusoDoEstabelecimento().then(definirFusoDoEstabelecimento);
     try {
       const [
         { data: productsData, error: eProducts },

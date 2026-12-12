@@ -366,3 +366,18 @@ export async function removerComplemento(id) {
   const { error } = await supabase.from("complementos").delete().eq("id", id);
   return { error };
 }
+
+/**
+ * Fuso do estabelecimento (R-08), da coluna `config_delivery.fuso`. Quem não
+ * configurou o delivery não tem linha: devolve null e o app fica no padrão.
+ * @returns {Promise<string|null>}
+ */
+export async function lerFusoDoEstabelecimento() {
+  try {
+    const { data, error } = await supabase.from("config_delivery").select("fuso").maybeSingle();
+    if (error) return null;
+    return data?.fuso ?? null;
+  } catch {
+    return null;
+  }
+}
