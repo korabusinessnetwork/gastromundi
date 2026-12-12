@@ -72,7 +72,7 @@ export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovim
       {/* Fechar drawer (mobile) */}
       {onClose && (
         <div className="sidebar__fechar-linha">
-          <button onClick={onClose} className="sidebar__btn-fechar">
+          <button aria-label="Fechar" onClick={onClose} className="sidebar__btn-fechar">
             ✕
           </button>
         </div>
@@ -93,11 +93,11 @@ export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovim
         </div>
         <div className="sidebar__usuario-acoes">
           {onBackToChoice && (
-            <button onClick={onBackToChoice} title="Voltar à escolha" className="sidebar__icone-btn">
+            <button aria-label="Voltar à escolha" onClick={onBackToChoice} title="Voltar à escolha" className="sidebar__icone-btn">
               <LuChevronLeft size={14} />
             </button>
           )}
-          <button onClick={onLogout} title="Sair" className="sidebar__icone-btn">
+          <button aria-label="Sair" onClick={onLogout} title="Sair" className="sidebar__icone-btn">
             <LuLogOut size={14} />
           </button>
         </div>

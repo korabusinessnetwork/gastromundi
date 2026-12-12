@@ -38,7 +38,7 @@ export default function SeletorProdutosMulti({ itens, produtoIds, vinculando, on
               className="delivery-view__chip-produto"
             >
               {it.produto?.name || "(produto)"}
-              <button
+              <button aria-label="Remover deste combo"
                 type="button"
                 onClick={() => onAlternar(it.produto_id)}
                 disabled={vinculando}

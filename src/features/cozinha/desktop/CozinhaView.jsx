@@ -161,7 +161,7 @@ function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onI
           {formatarTempoDecorrido(minutos)}
         </span>
         {/* F015 — via de produção, 1 clique */}
-        <button
+        <button aria-label="Imprimir via de produção"
           onClick={onImprimirVia}
           title="Imprimir via de produção"
           className="pedido-card__btn-imprimir"

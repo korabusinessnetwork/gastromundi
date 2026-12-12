@@ -304,7 +304,7 @@ export default function ClientesView() {
           <div className="clientes-view__modal">
             <div className="clientes-view__modal-topo">
               <div className="clientes-view__modal-titulo">Novo Cliente</div>
-              <button onClick={() => setShowCadastro(false)} className="clientes-view__modal-fechar">
+              <button aria-label="Fechar" onClick={() => setShowCadastro(false)} className="clientes-view__modal-fechar">
                 <LuX size={18} />
               </button>
             </div>

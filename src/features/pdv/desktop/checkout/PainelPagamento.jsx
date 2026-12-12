@@ -71,7 +71,7 @@ export default function PainelPagamento({ tela }) {
                 className={`checkout-view__stepper-btn checkout-view__stepper-btn--divisor${nPessoas <= 2 ? " checkout-view__stepper-btn--limite" : ""}`}
               >−</button>
               <span className="checkout-view__stepper-valor">{nPessoas}</span>
-              <button
+              <button aria-label="Aumentar"
                 onClick={() => setNPessoas(n => Math.min(10, n + 1))}
                 className={`checkout-view__stepper-btn checkout-view__stepper-btn--divisor${nPessoas >= 10 ? " checkout-view__stepper-btn--limite" : ""}`}
               >+</button>
@@ -128,7 +128,7 @@ export default function PainelPagamento({ tela }) {
                       className="checkout-view__split-input"
                     />
                   </div>
-                  <button
+                  <button aria-label="Remover"
                     onClick={() => removePagamento(idx)}
                     className="checkout-view__btn-remover-split"
                   >

@@ -64,7 +64,7 @@ export default function RelatorioView() {
                 onChange={e => setCustomFim(e.target.value)}
               />
               {(customInicio || customFim) && (
-                <button
+                <button aria-label="Limpar datas"
                   onClick={() => { setCustomInicio(""); setCustomFim(""); }}
                   className="relatorio-view__limpar-datas"
                   title="Limpar datas"

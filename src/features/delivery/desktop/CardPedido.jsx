@@ -225,7 +225,7 @@ export default function CardPedido({
               />
               <span className="delivery-view__entregador-valor-legenda">por esta entrega</span>
               {valorMudou && (
-                <button
+                <button aria-label="Salvar o valor desta corrida"
                   type="button"
                   className="delivery-view__btn delivery-view__btn--sm delivery-view__entregador-valor-salvar"
                   onClick={salvarValor}
@@ -273,7 +273,7 @@ export default function CardPedido({
                 </button>
               </>
             ) : (
-              <button
+              <button aria-label="Cancelar este pedido"
                 onClick={() => setConfirmarCancelar(true)}
                 className="delivery-view__btn delivery-view__btn--sm delivery-view__pedido-cancelar"
                 title="Cancelar este pedido"

@@ -132,7 +132,7 @@ export default function ImpostosAdmin() {
             className={`impostos-admin__busca-input${busca ? " impostos-admin__busca-input--preenchida" : ""}`}
           />
           {busca && (
-            <button onClick={() => setBusca("")} className="impostos-admin__busca-limpar">
+            <button aria-label="Limpar busca" onClick={() => setBusca("")} className="impostos-admin__busca-limpar">
               <LuX size={14} />
             </button>
           )}

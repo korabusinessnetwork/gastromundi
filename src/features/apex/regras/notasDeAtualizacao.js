@@ -35,6 +35,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "No celular do garçom, o número da comanda aparece inteiro, sem ser cortado pela etiqueta." },
       { tipo: "corrigido", texto: "Na frente de caixa, a comanda livre ficou legível e diz como abrir, também na tela de toque." },
       { tipo: "corrigido", texto: "Janelas como a de cancelar comanda usam a fonte do estabelecimento, e não mais uma fonte de livro." },
+      { tipo: "melhoria", texto: "Todos os botões que são só um ícone, como fechar, remover, mais e menos, agora têm nome para quem usa leitor de tela." },
       { tipo: "corrigido", texto: "Na Gestão, se os dados não carregarem, salvar fica bloqueado para não apagar o que já existe, com um botão para recarregar." },
       { tipo: "melhoria", texto: "Troco e valor recebido seguem a mesma regra no computador e no celular: no dinheiro, deixar o recebido em branco vale o valor exato." },
       { tipo: "corrigido", texto: "Caixa fechado em outro aparelho é percebido na hora: sangria e suprimento conferem no sistema antes de registrar." },

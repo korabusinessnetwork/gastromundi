@@ -274,7 +274,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
                   <div className="fichas-tab__produto-vinculado">
                     <span className="fichas-tab__vinculado-emoji"><LuPackage aria-hidden="true" /></span>
                     <span className="fichas-tab__vinculado-nome">{produtoVinculado.name}</span>
-                    <button type="button" onClick={() => { setF("produtoId", null); setF("nome", ""); setF("categoria", ""); setBuscaPrato(""); setShowPratoDD(false); }} className="fichas-tab__btn-limpar"><LuX size={13} /></button>
+                    <button aria-label="Fechar" type="button" onClick={() => { setF("produtoId", null); setF("nome", ""); setF("categoria", ""); setBuscaPrato(""); setShowPratoDD(false); }} className="fichas-tab__btn-limpar"><LuX size={13} /></button>
                   </div>
                 ) : (
                   <div className="fichas-tab__ancora">
@@ -384,7 +384,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
                         className="fichas-tab__ing-input fichas-tab__ing-input--direita"
                       />
                     )}
-                    <button onClick={() => removeIng(i)} className="fichas-tab__btn-remover-ing">
+                    <button aria-label="Remover" onClick={() => removeIng(i)} className="fichas-tab__btn-remover-ing">
                       <LuX size={12} />
                     </button>
                   </div>
@@ -437,7 +437,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
                   className="fichas-tab__input-busca fichas-tab__input-busca-estoque"
                 />
                 {busca && (
-                  <button onClick={() => setBusca("")} className="fichas-tab__btn-limpar fichas-tab__btn-limpar--no-campo">
+                  <button aria-label="Remover" onClick={() => setBusca("")} className="fichas-tab__btn-limpar fichas-tab__btn-limpar--no-campo">
                     <LuX size={12} />
                   </button>
                 )}

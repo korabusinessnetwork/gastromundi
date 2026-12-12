@@ -75,7 +75,7 @@ export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerD
 
         {/* Header */}
         <div className="cliente-detalhe__header">
-          <button onClick={onClose} className="cliente-detalhe__btn-icone">
+          <button aria-label="Voltar" onClick={onClose} className="cliente-detalhe__btn-icone">
             <LuArrowLeft size={18} />
           </button>
           <div className="cliente-detalhe__identificacao">
@@ -114,7 +114,7 @@ export default function ClienteDetalhe({ cliente, usuario, podeExcluir, podeVerD
               <LuTrash2 size={14} /> Excluir
             </button>
           )}
-          <button onClick={onClose} className="cliente-detalhe__btn-icone">
+          <button aria-label="Fechar" onClick={onClose} className="cliente-detalhe__btn-icone">
             <LuX size={18} />
           </button>
         </div>

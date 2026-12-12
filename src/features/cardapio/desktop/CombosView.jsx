@@ -172,7 +172,7 @@ export default function CombosView({ sz }) {
                   </button>
 
                   {/* Editar */}
-                  <button
+                  <button aria-label="Editar combo"
                     onClick={() => abrirEditar(c)}
                     className="combos-view__btn-editar"
                     title="Editar combo"
@@ -181,7 +181,7 @@ export default function CombosView({ sz }) {
                   </button>
 
                   {/* Excluir */}
-                  <button
+                  <button aria-label="Excluir combo"
                     onClick={() => { setErroDelete(""); setExcluindo(c); }}
                     className="combos-view__btn-excluir"
                     title="Excluir combo"

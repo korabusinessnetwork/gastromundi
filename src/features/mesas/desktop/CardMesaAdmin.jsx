@@ -23,7 +23,7 @@ export default function CardMesaAdmin({ mesa, onEdit, onDelete, onDragStart, onD
       {/* Botões de ação, visíveis no hover */}
       {hover && (
         <div className="mesas-admin__card-acoes">
-          <button
+          <button aria-label="Editar"
             onClick={e => { e.stopPropagation(); onEdit(); }}
             title="Editar"
             onMouseDown={e => e.stopPropagation()}
@@ -31,7 +31,7 @@ export default function CardMesaAdmin({ mesa, onEdit, onDelete, onDragStart, onD
           >
             <LuPencil size={11} />
           </button>
-          <button
+          <button aria-label="Remover"
             onClick={e => { e.stopPropagation(); onDelete(); }}
             title="Remover"
             onMouseDown={e => e.stopPropagation()}

@@ -332,7 +332,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
           />
         </label>
         {isAdmin && (
-          <button
+          <button aria-label="Remover grupo"
             onClick={() => setConfirmarRemover(true)}
             title="Remover grupo"
             className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--remover-grupo"
@@ -360,7 +360,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
                 {Number(it.preco) > 0 ? `+ ${formatarReais(it.preco)}` : "Grátis"}
               </span>
               {isAdmin && (
-                <button
+                <button aria-label="Remover"
                   onClick={() => removerItem(it)}
                   className="delivery-view__modal-fechar"
                 >
@@ -379,7 +379,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
             <>
               <div className="delivery-view__selecionado">
                 <span className="delivery-view__selecionado-nome">{selecionadoProd.name}</span>
-                <button
+                <button aria-label="Trocar item"
                   type="button"
                   onClick={() => { setSelecionadoProd(null); setNovoPreco(""); }}
                   className="delivery-view__modal-fechar delivery-view__modal-fechar--accent"
@@ -436,7 +436,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
                       <span className="delivery-view__hint">
                         {obrig ? "Obrigatório" : "Opcional"} · {nSub} {nSub === 1 ? "item" : "itens"}
                       </span>
-                      <button
+                      <button aria-label="Remover subgrupo (não apaga o grupo)"
                         onClick={() => removerSubgrupo(id)}
                         className="delivery-view__modal-fechar"
                         title="Remover subgrupo (não apaga o grupo)"
@@ -490,7 +490,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
           <div className="delivery-view__modal delivery-view__modal--estreito">
             <div className="delivery-view__modal-topo">
               <div className="delivery-view__modal-titulo">Alterações não salvas</div>
-              <button onClick={() => setConfirmarVoltar(false)} className="delivery-view__modal-fechar">
+              <button aria-label="Fechar" onClick={() => setConfirmarVoltar(false)} className="delivery-view__modal-fechar">
                 <LuX size={18} />
               </button>
             </div>
@@ -516,7 +516,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
           <div className="delivery-view__modal delivery-view__modal--estreito">
             <div className="delivery-view__modal-topo">
               <div className="delivery-view__modal-titulo">Remover grupo</div>
-              <button onClick={() => setConfirmarRemover(false)} className="delivery-view__modal-fechar">
+              <button aria-label="Fechar" onClick={() => setConfirmarRemover(false)} className="delivery-view__modal-fechar">
                 <LuX size={18} />
               </button>
             </div>

@@ -289,7 +289,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                       maxLength={120}
                       className="cart-panel__obs-input"
                     />
-                    <button onClick={() => confirmDraft(i)} className="cart-panel__obs-confirmar">
+                    <button aria-label="Confirmar" onClick={() => confirmDraft(i)} className="cart-panel__obs-confirmar">
                       <LuCheck size={15} />
                     </button>
                   </div>
@@ -375,7 +375,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   Quantos deseja {confirmExcluir.tipo === "lancado" ? "cancelar" : "remover"}? (total: {confirmExcluir.qtyMax})
                 </div>
                 <div className="cart-panel__stepper-linha">
-                  <button
+                  <button aria-label="Diminuir"
                     onClick={() => { setConfirmExcluir(prev => { const n = Math.max(1, prev.qtySel - 1); setQtyInputStr(String(n)); return { ...prev, qtySel: n }; }); }}
                     disabled={confirmExcluir.qtySel <= 1}
                     className="cart-panel__stepper-btn"
@@ -404,7 +404,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                     }}
                     className="cart-panel__stepper-input"
                   />
-                  <button
+                  <button aria-label="Aumentar"
                     onClick={() => { setConfirmExcluir(prev => { const n = Math.min(prev.qtyMax, prev.qtySel + 1); setQtyInputStr(String(n)); return { ...prev, qtySel: n }; }); }}
                     disabled={confirmExcluir.qtySel >= confirmExcluir.qtyMax}
                     className="cart-panel__stepper-btn"

@@ -76,7 +76,7 @@ export default function CardProduto({ item, isAdmin, ehAddon, onEditar, onRemove
               >
                 <LuTrash2 size={15} /> Confirmar remoção
               </button>
-              <button
+              <button aria-label="Cancelar"
                 onClick={() => setConfirmar(false)}
                 className="delivery-view__card-remover delivery-view__card-remover--neutro"
                 title="Cancelar"
@@ -92,7 +92,7 @@ export default function CardProduto({ item, isAdmin, ehAddon, onEditar, onRemove
               >
                 <LuPencil size={15} /> Editar
               </button>
-              <button
+              <button aria-label={ehAddon ? "Tirar do delivery" : "Excluir"}
                 onClick={() => setConfirmar(true)}
                 className="delivery-view__card-remover"
                 title={ehAddon ? "Tirar do delivery" : "Excluir"}

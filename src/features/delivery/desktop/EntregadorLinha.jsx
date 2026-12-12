@@ -109,7 +109,7 @@ export default function EntregadorLinha({ entregador, isAdmin, recarregar, aviso
       </div>
       {isAdmin && (
         <div className="delivery-view__entregador-linha-acoes">
-          <button
+          <button aria-label="Editar entregador"
             type="button"
             className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--icone"
             onClick={iniciarEdicao}

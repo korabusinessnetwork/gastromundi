@@ -45,8 +45,8 @@ export default function ModalCategorias({ tela }) {
                     {emEdicao ? (
                       <>
                         <input autoFocus value={catEditando.input} onChange={e => setCatEditando(v => ({ ...v, input: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") renomearCategoria(); if (e.key === "Escape") setCatEditando(null); }} className="produtos-view__cat-input-edicao" />
-                        <button onClick={renomearCategoria} disabled={catOpLoading} className="produtos-view__cat-btn-confirmar"><LuCheck size={15} /></button>
-                        <button onClick={() => setCatEditando(null)} className="produtos-view__cat-btn-cancelar-edicao"><LuXIcon size={15} /></button>
+                        <button aria-label="Confirmar" onClick={renomearCategoria} disabled={catOpLoading} className="produtos-view__cat-btn-confirmar"><LuCheck size={15} /></button>
+                        <button aria-label="Cancelar edição" onClick={() => setCatEditando(null)} className="produtos-view__cat-btn-cancelar-edicao"><LuXIcon size={15} /></button>
                       </>
                     ) : (
                       <>
@@ -65,8 +65,8 @@ export default function ModalCategorias({ tela }) {
                             {opcoesTipo.map(o => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
                           </select>
                         )}
-                        {!eProtegida && <button onClick={() => setCatEditando({ name: cat, input: cat })} disabled={!catExtraCarregado || catOpLoading} className={`produtos-view__cat-btn-editar${catExtraCarregado ? "" : " produtos-view__cat-btn--indisponivel"}`}><LuPencil size={14} /></button>}
-                        <button onClick={() => podeExcluir && setCatConfirmDelete(cat)} disabled={!podeExcluir || catOpLoading} className={`produtos-view__cat-btn-excluir${podeExcluir ? " produtos-view__cat-btn-excluir--pode" : " produtos-view__cat-btn--indisponivel"}`}><LuTrash2 size={14} /></button>
+                        {!eProtegida && <button aria-label="Editar" onClick={() => setCatEditando({ name: cat, input: cat })} disabled={!catExtraCarregado || catOpLoading} className={`produtos-view__cat-btn-editar${catExtraCarregado ? "" : " produtos-view__cat-btn--indisponivel"}`}><LuPencil size={14} /></button>}
+                        <button aria-label="Excluir" onClick={() => podeExcluir && setCatConfirmDelete(cat)} disabled={!podeExcluir || catOpLoading} className={`produtos-view__cat-btn-excluir${podeExcluir ? " produtos-view__cat-btn-excluir--pode" : " produtos-view__cat-btn--indisponivel"}`}><LuTrash2 size={14} /></button>
                       </>
                     )}
                   </div>

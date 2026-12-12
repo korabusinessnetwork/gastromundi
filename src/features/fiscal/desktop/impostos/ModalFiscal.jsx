@@ -97,7 +97,7 @@ export default function ModalFiscal({ item, dadosSalvos, onClose, onSaved }) {
                 {item.category} · Configuração Fiscal
               </div>
             </div>
-            <button onClick={onClose} disabled={salvando} className="impostos-admin__modal-fechar">
+            <button aria-label="Fechar" onClick={onClose} disabled={salvando} className="impostos-admin__modal-fechar">
               <LuX size={20} />
             </button>
           </div>

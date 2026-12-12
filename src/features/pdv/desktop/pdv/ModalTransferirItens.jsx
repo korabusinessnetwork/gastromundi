@@ -27,7 +27,7 @@ export default function ModalTransferirItens({ tela }) {
                   De: {/^\d+$/.test(String(selected?.comanda ?? "").trim()) ? `Comanda ${selected?.comanda}` : selected?.comanda}
                 </div>
               </div>
-              <button
+              <button aria-label="Fechar"
                 onClick={() => setShowTransferir(false)}
                 className="pdv__modal-close-btn pdv__modal-icone-btn pdv__transfer-close-btn"
               >

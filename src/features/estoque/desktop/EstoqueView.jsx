@@ -239,7 +239,7 @@ export default function EstoqueView() {
                         {!autorizado ? (
                           /* Bloqueado — mostra cadeado clicável */
                           <div className="estoque-view__cadeado-celula">
-                            <button
+                            <button aria-label="Liberar entrada de estoque"
                               onClick={abrirAuth}
                               title="Liberar entrada de estoque"
                               className="estoque-view__btn-cadeado"
@@ -305,7 +305,7 @@ export default function EstoqueView() {
                         ) : (
                           /* Modo simples: +/- com label */
                           <div className="estoque-view__direto">
-                            <button onClick={() => handleDireto(p, qty - 1)} disabled={qty === 0 || busy} className={`estoque-view__direto-btn${qty > 0 ? "" : " estoque-view__direto-btn--zerado"}`}>
+                            <button aria-label="Diminuir" onClick={() => handleDireto(p, qty - 1)} disabled={qty === 0 || busy} className={`estoque-view__direto-btn${qty > 0 ? "" : " estoque-view__direto-btn--zerado"}`}>
                               <LuMinus size={14} />
                             </button>
                             <div className="estoque-view__direto-saldo">
@@ -322,7 +322,7 @@ export default function EstoqueView() {
                               />
                               <span className="estoque-view__direto-unidade">{ue}</span>
                             </div>
-                            <button onClick={() => handleDireto(p, qty + 1)} disabled={busy} className="estoque-view__direto-btn">
+                            <button aria-label="Aumentar" onClick={() => handleDireto(p, qty + 1)} disabled={busy} className="estoque-view__direto-btn">
                               <LuPlus size={14} />
                             </button>
                           </div>

@@ -44,7 +44,7 @@ export default function FechamentoDetalheModal({ f, customLabels, onClose }) {
               </div>
             </div>
           </div>
-          <button
+          <button aria-label="Fechar"
             onClick={onClose}
             className="relatorio-view__modal-x"
           >

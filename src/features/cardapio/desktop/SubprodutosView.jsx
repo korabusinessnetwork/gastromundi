@@ -94,7 +94,7 @@ function ModalSubproduto({ item, onClose, onSalvo }) {
 
         <div className="subprodutos-view__modal-topo">
           <div className="subprodutos-view__modal-titulo">{item ? "Editar Subproduto" : "Novo Subproduto"}</div>
-          <button onClick={onClose} className="subprodutos-view__modal-fechar"><LuX size={20} /></button>
+          <button aria-label="Fechar" onClick={onClose} className="subprodutos-view__modal-fechar"><LuX size={20} /></button>
         </div>
 
         {/* Nome */}
@@ -394,7 +394,7 @@ export default function SubprodutosView({ sz }) {
                         >
                           <LuPencil size={13} /> Editar
                         </button>
-                        <button
+                        <button aria-label="Excluir subproduto"
                           onClick={() => { setErroDelete(""); setExcluindo(s); }}
                           className="subprodutos-view__btn-excluir"
                           title="Excluir subproduto"

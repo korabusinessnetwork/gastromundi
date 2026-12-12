@@ -63,7 +63,7 @@ export default function ClienteEdicao({ cliente, usuario, onClose, onSalvo }) {
       <div className="clientes-view__modal">
         <div className="clientes-view__modal-topo">
           <div className="clientes-view__modal-titulo">Editar cliente</div>
-          <button onClick={onClose} className="clientes-view__modal-fechar">
+          <button aria-label="Fechar" onClick={onClose} className="clientes-view__modal-fechar">
             <LuX size={18} />
           </button>
         </div>

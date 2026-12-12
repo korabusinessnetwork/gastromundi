@@ -159,7 +159,7 @@ export default function JarvasPanel() {
                   insights · alertas · sugestões
                 </span>
               </div>
-              <button
+              <button aria-label="Fechar"
                 onClick={() => setAberto(false)}
                 className="jarvas-header__fechar"
               >
@@ -214,7 +214,7 @@ export default function JarvasPanel() {
                     maxLength={1000}
                     className="jarvas-input"
                   />
-                  <button
+                  <button aria-label="Enviar"
                     onClick={enviarPergunta}
                     disabled={perguntando || !texto.trim()}
                     className="jarvas-chat__enviar"
@@ -261,7 +261,7 @@ export default function JarvasPanel() {
                       )}
                       <span className="jarvas-espaco" />
                       {i.status === "novo" && (
-                        <button
+                        <button aria-label="Marcar como lido"
                           onClick={() => mudarStatus(i.id, "lido")}
                           title="Marcar como lido"
                           className="jarvas-insight__icone-btn"
@@ -269,7 +269,7 @@ export default function JarvasPanel() {
                           <LuCheck size={14} />
                         </button>
                       )}
-                      <button
+                      <button aria-label="Descartar"
                         onClick={() => mudarStatus(i.id, "descartado")}
                         title="Descartar"
                         className="jarvas-insight__icone-btn"

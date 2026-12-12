@@ -292,7 +292,7 @@ function GrupoCard({ grupo, products, onChange, onRemover }) {
                     >
                       {ligada ? <LuEye size={16} /> : <LuEyeOff size={16} />}
                     </button>
-                    <button
+                    <button aria-label="Remover opção"
                       type="button"
                       onClick={() => removeItem(idx)}
                       className="editor-grupos__item-remover"

@@ -515,7 +515,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
             <div key={f.uid} className="delivery-view__faixa">
               <span className="delivery-view__faixa-texto">{faixaResumo(f)}</span>
               {isAdmin && (
-                <button onClick={() => removerFaixa(idx)} className="delivery-view__modal-fechar">
+                <button aria-label="Excluir" onClick={() => removerFaixa(idx)} className="delivery-view__modal-fechar">
                   <LuTrash2 size={14} />
                 </button>
               )}

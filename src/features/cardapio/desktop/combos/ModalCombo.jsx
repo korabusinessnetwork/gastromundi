@@ -224,7 +224,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
         {/* Título */}
         <div className="combos-view__modal-topo">
           <div className="combos-view__modal-titulo">{isEdit ? "Editar Combo" : "Criar Combo"}</div>
-          <button onClick={onClose} className="combos-view__modal-fechar"><LuX size={20} /></button>
+          <button aria-label="Fechar" onClick={onClose} className="combos-view__modal-fechar"><LuX size={20} /></button>
         </div>
 
         {/* Nome */}
@@ -250,7 +250,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
                 <div className="combos-view__principal-nome">{principal.name}</div>
                 <div className="combos-view__principal-preco">{formatarReais(Number(principal.price))}</div>
               </div>
-              <button onClick={() => setPrincipal(null)} className="combos-view__principal-remover"><LuX size={16} /></button>
+              <button aria-label="Fechar" onClick={() => setPrincipal(null)} className="combos-view__principal-remover"><LuX size={16} /></button>
             </div>
           ) : (
             <div>
@@ -304,9 +304,9 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
                     </div>
                     {/* Quantidade */}
                     <div className="combos-view__item-qtd-controles">
-                      <button onClick={() => setQtdComp(idx, it.quantidade - 1)} className="combos-view__qtd-btn"><LuMinus size={11} /></button>
+                      <button aria-label="Diminuir" onClick={() => setQtdComp(idx, it.quantidade - 1)} className="combos-view__qtd-btn"><LuMinus size={11} /></button>
                       <span className="combos-view__item-qtd-valor">{it.quantidade}</span>
-                      <button onClick={() => setQtdComp(idx, it.quantidade + 1)} className="combos-view__qtd-btn"><LuPlus size={11} /></button>
+                      <button aria-label="Aumentar" onClick={() => setQtdComp(idx, it.quantidade + 1)} className="combos-view__qtd-btn"><LuPlus size={11} /></button>
                     </div>
                     {/* Toggle custom */}
                     <div className="combos-view__item-custom-toggle">
@@ -314,7 +314,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
                       <Toggle value={it.usarCustom} onChange={() => toggleCustomComp(idx)} />
                     </div>
                     {/* Remover */}
-                    <button onClick={() => removeComp(idx)} className="combos-view__item-remover"><LuX size={15} /></button>
+                    <button aria-label="Remover" onClick={() => removeComp(idx)} className="combos-view__item-remover"><LuX size={15} /></button>
                   </div>
                   {/* Campo preço custom */}
                   {it.usarCustom && (
@@ -404,9 +404,9 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
                     </div>
                     {/* Quantidade */}
                     <div className="combos-view__item-qtd-controles">
-                      <button onClick={() => setQtd(idx, it.quantidade - 1)} className="combos-view__qtd-btn"><LuMinus size={11} /></button>
+                      <button aria-label="Diminuir" onClick={() => setQtd(idx, it.quantidade - 1)} className="combos-view__qtd-btn"><LuMinus size={11} /></button>
                       <span className="combos-view__item-qtd-valor">{it.quantidade}</span>
-                      <button onClick={() => setQtd(idx, it.quantidade + 1)} className="combos-view__qtd-btn"><LuPlus size={11} /></button>
+                      <button aria-label="Aumentar" onClick={() => setQtd(idx, it.quantidade + 1)} className="combos-view__qtd-btn"><LuPlus size={11} /></button>
                     </div>
                     {/* Toggle custom */}
                     <div className="combos-view__item-custom-toggle">
@@ -414,7 +414,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
                       <Toggle value={it.usarCustom} onChange={() => toggleCustom(idx)} />
                     </div>
                     {/* Remover */}
-                    <button onClick={() => removeItem(idx)} className="combos-view__item-remover"><LuX size={15} /></button>
+                    <button aria-label="Remover" onClick={() => removeItem(idx)} className="combos-view__item-remover"><LuX size={15} /></button>
                   </div>
                   {/* Campo preço custom */}
                   {it.usarCustom && (

@@ -13,7 +13,7 @@ export default function ModalBase({ title, onClose, onSave, saveLabel = "Salvar"
       <div className="admin__modal" style={{ "--admin-modal-w": `${width}px` }}>
         <div className="admin__modal-topo">
           <div className="admin__modal-titulo">{title}</div>
-          <button
+          <button aria-label="Fechar"
             onClick={onClose}
             className="admin__modal-fechar"
           >

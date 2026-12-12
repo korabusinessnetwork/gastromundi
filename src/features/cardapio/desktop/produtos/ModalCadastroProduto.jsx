@@ -23,7 +23,7 @@ export default function ModalCadastroProduto({ tela }) {
                   ? isInsumo ? "Novo Insumo" : isProducao ? "Novo Item de Produção" : "Novo Produto"
                   : isInsumo ? "Editar Insumo" : isProducao ? "Editar Item de Produção" : "Editar Produto"}
               </div>
-              <button onClick={fecharModal} className="produtos-view__modal-fechar"><LuXIcon size={16} /></button>
+              <button aria-label="Fechar" onClick={fecharModal} className="produtos-view__modal-fechar"><LuXIcon size={16} /></button>
             </div>
 
             {/* Nome — exemplo adequado ao tipo: insumo = matéria-prima,
@@ -141,10 +141,10 @@ export default function ModalCadastroProduto({ tela }) {
                             {c.nome || "Fornecedor"}
                           </span>
                         )}
-                        <button onClick={() => setEditingCompra(isEditing ? null : idx)} title="Renomear" className={`produtos-view__fornecedor-btn-icone${isEditing ? " produtos-view__fornecedor-btn-icone--ativo" : ""}`}>
+                        <button aria-label="Renomear" onClick={() => setEditingCompra(isEditing ? null : idx)} title="Renomear" className={`produtos-view__fornecedor-btn-icone${isEditing ? " produtos-view__fornecedor-btn-icone--ativo" : ""}`}>
                           <LuPencil size={12} />
                         </button>
-                        <button onClick={() => removeCompra(idx)} className="produtos-view__fornecedor-btn-icone">
+                        <button aria-label="Remover" onClick={() => removeCompra(idx)} className="produtos-view__fornecedor-btn-icone">
                           <LuXIcon size={13} />
                         </button>
                       </div>

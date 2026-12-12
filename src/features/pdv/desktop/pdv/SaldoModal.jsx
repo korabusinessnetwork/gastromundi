@@ -91,7 +91,7 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
               </div>
             </div>
           </div>
-          <button onClick={onClose} className="pdv__saldo-close-btn">
+          <button aria-label="Fechar" onClick={onClose} className="pdv__saldo-close-btn">
             <LuX size={18} />
           </button>
         </div>

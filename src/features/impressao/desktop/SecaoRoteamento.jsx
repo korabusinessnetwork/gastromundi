@@ -219,7 +219,7 @@ export default function SecaoRoteamento({ pontos, roteamento, setRoteamento, cat
                     <span className="pontos-impressao__nome-produto-excecao">{produto?.name ?? `Produto #${produtoId}`}</span>
                     <span className="pontos-impressao__seta">→</span>
                     <span>{nomePonto(pontoId) || "(ponto removido)"}</span>
-                    <button type="button" onClick={() => removerExcecao(produtoId)} className="pontos-impressao__btn-remover-excecao">
+                    <button aria-label="Excluir" type="button" onClick={() => removerExcecao(produtoId)} className="pontos-impressao__btn-remover-excecao">
                       <LuTrash2 size={13} />
                     </button>
                   </div>

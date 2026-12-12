@@ -53,7 +53,7 @@ export default function NotaManual({ nf }) {
                   <div className="nf-tab__body nf-manual__forn-nome">{fornecedorSelecionado.nome}</div>
                   {fornecedorSelecionado.cnpj && <div className="nf-tab__cap nf-tab__muted">{fmtCnpj(fornecedorSelecionado.cnpj)}</div>}
                 </div>
-                <button
+                <button aria-label="Limpar busca"
                   onClick={() => { setManualFornId(""); setManualFornBusca(""); }}
                   className="nf-manual__btn-limpar"
                 >
@@ -237,7 +237,7 @@ export default function NotaManual({ nf }) {
                     </td>
                     <td className="nf-manual__td nf-manual__td--centro">
                       {manualItens.length > 1 && (
-                        <button
+                        <button aria-label="Remover"
                           onClick={() => removeItem(idx)}
                           className="nf-manual__btn-remover"
                         >

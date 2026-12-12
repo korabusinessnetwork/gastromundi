@@ -263,7 +263,7 @@ export default function ModalProduto({
           <div className="delivery-view__modal-titulo">
             {modo === "novo" ? "Novo produto do delivery" : "Editar produto do delivery"}
           </div>
-          <button onClick={onFechar} className="delivery-view__modal-fechar">
+          <button aria-label="Fechar" onClick={onFechar} className="delivery-view__modal-fechar">
             <LuX size={18} />
           </button>
         </div>
@@ -468,7 +468,7 @@ export default function ModalProduto({
               <LuImages size={16} className="delivery-view__titulo-icone" />
               Galeria de fotos
             </div>
-            <button onClick={() => fecharGaleria()} className="delivery-view__modal-fechar">
+            <button aria-label="Fechar" onClick={() => fecharGaleria()} className="delivery-view__modal-fechar">
               <LuX size={18} />
             </button>
           </div>

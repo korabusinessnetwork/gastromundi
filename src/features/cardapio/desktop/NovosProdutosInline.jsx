@@ -128,7 +128,7 @@ export default function NovosProdutosInline({ nomeInicial = "", categorias = [],
                 />
               </div>
             )}
-            <button
+            <button aria-label="Tirar esta linha"
               type="button"
               onClick={() => remover(i)}
               className="novos-produtos__remover"

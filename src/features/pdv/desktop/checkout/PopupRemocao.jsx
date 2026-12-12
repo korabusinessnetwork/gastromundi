@@ -29,7 +29,7 @@ export default function PopupRemocao({ tela }) {
                   {remocao.item.name} · {formatarReais(Number(remocao.item.price))}
                 </div>
               </div>
-              <button onClick={() => { if (!removendo) setRemocao(null); }} className="checkout-view__modal-fechar pag-janela__fechar">
+              <button aria-label="Fechar" onClick={() => { if (!removendo) setRemocao(null); }} className="checkout-view__modal-fechar pag-janela__fechar">
                 <LuX size={sz.fontLg} />
               </button>
             </div>
@@ -43,7 +43,7 @@ export default function PopupRemocao({ tela }) {
                     Quantidade a remover
                   </div>
                   <div className="checkout-view__remocao-stepper">
-                    <button
+                    <button aria-label="Diminuir"
                       onClick={() => setRemocao(r => ({ ...r, qtySel: Math.max(1, r.qtySel - 1) }))}
                       className={`checkout-view__stepper-btn remocao__passo${remocao.qtySel <= 1 ? " checkout-view__stepper-btn--limite" : ""}`}
                     ><LuMinus size={16} /></button>
@@ -56,7 +56,7 @@ export default function PopupRemocao({ tela }) {
                       }}
                       className="checkout-view__remocao-qty-input remocao__campo"
                     />
-                    <button
+                    <button aria-label="Aumentar"
                       onClick={() => setRemocao(r => ({ ...r, qtySel: Math.min(r.qtyMax, r.qtySel + 1) }))}
                       className={`checkout-view__stepper-btn remocao__passo${remocao.qtySel >= remocao.qtyMax ? " checkout-view__stepper-btn--limite" : ""}`}
                     ><LuPlus size={16} /></button>

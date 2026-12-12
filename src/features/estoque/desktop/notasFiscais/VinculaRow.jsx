@@ -70,7 +70,7 @@ export default function VinculaRow({ item, products, onChange }) {
               <span className="nf-tab__vinculado-nome">
                 {item.produto.name}
               </span>
-              <button onClick={clearProduto} className="nf-tab__chip-x">
+              <button aria-label="Remover" onClick={clearProduto} className="nf-tab__chip-x">
                 <LuX size={12} />
               </button>
             </div>

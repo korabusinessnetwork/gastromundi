@@ -40,7 +40,7 @@ export default function ModalComandasFechadas({ tela }) {
                     : `${fechadas.length} comanda${fechadas.length !== 1 ? "s" : ""} encerrada${fechadas.length !== 1 ? "s" : ""}`}
                 </div>
               </div>
-              <button
+              <button aria-label="Fechar"
                 onClick={() => { setShowFechadas(false); setFechadaDetalhe(null); }}
                 className="fechadas-modal__fechar"
               >
