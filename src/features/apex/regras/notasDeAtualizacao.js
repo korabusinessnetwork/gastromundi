@@ -26,6 +26,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Console: registrar o pagamento de um estabelecimento atrasado agora conta o novo mês a partir de hoje, e ele volta a ficar em dia na hora." },
       { tipo: "melhoria", texto: "O garçom não vê mais o cadastro completo dos clientes (CPF, telefone, endereço) a não ser que o estabelecimento libere a permissão Clientes para ele." },
       { tipo: "interno", texto: "Captcha do login e do cadastro pronto para ser ligado." },
+      { tipo: "interno", texto: "Mudanças do banco desta rodada aplicadas e conferidas no ar." },
       { tipo: "novo", texto: "Com a mensalidade atrasada, o dono e o gerente compram mais dias direto na tela de bloqueio, e o sistema volta sozinho assim que o pagamento cair." },
       { tipo: "novo", texto: "Minha assinatura agora aceita boleto para comprar mais dias, em qualquer período. Os dias entram quando o banco compensar." },
       { tipo: "corrigido", texto: "Estabelecimento em cortesia não vê mais a tela de mensalidade atrasada, e Minha assinatura mostra até quando vai a cortesia." },
