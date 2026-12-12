@@ -17,6 +17,7 @@ import {
   limparFinalizados,
   BACKOFF_MS,
   MAX_TENTATIVAS,
+  JANELA_INSISTENCIA_MS,
   MAX_TRABALHOS,
   MAX_LINHAS,
   MAX_COPIAS,
@@ -196,13 +197,24 @@ describe("marcarFalha — backoff crescente e limite de tentativas", () => {
     expect(Date.parse(fila[0].proximaTentativaEm) - AGORA_MS).toBe(BACKOFF_MS[2]);
   });
 
-  it(`vira "falhou" na tentativa ${MAX_TENTATIVAS} e para de tentar`, () => {
+  // Rodada 1.5 da revisão (P-06): a fila desistia na 5ª falha, uns 2min20s
+  // depois do pedido. Impressora sem papel ou desligada por alguns minutos
+  // nunca mais imprimia sozinha. Agora insiste a cada minuto por 30 minutos.
+  it("depois das tentativas rápidas, continua tentando a cada minuto dentro dos 30 minutos", () => {
     let fila = [novo().trabalho];
-    for (let i = 0; i < MAX_TENTATIVAS; i += 1) fila = marcarFalha(fila, "t1", "offline", AGORA);
-    expect(fila[0].tentativas).toBe(MAX_TENTATIVAS);
+    for (let i = 0; i < MAX_TENTATIVAS + 3; i += 1) fila = marcarFalha(fila, "t1", "offline", new Date(AGORA_MS + i * 60_000).toISOString());
+    expect(fila[0].estado).toBe("na_fila");
+    expect(fila[0].tentativas).toBe(MAX_TENTATIVAS + 3);
+  });
+
+  it(`passados 30 minutos do pedido e esgotadas as tentativas, vira "falhou" e para`, () => {
+    let fila = [novo().trabalho];
+    for (let i = 0; i < MAX_TENTATIVAS - 1; i += 1) fila = marcarFalha(fila, "t1", "offline", AGORA);
+    const depois = new Date(AGORA_MS + JANELA_INSISTENCIA_MS + 1000).toISOString();
+    fila = marcarFalha(fila, "t1", "offline", depois);
     expect(fila[0].estado).toBe("falhou");
     expect(fila[0].erro).toBe("offline");
-    expect(proximoTrabalho(fila, new Date(AGORA_MS + 3600_000).toISOString())).toBe(null);
+    expect(proximoTrabalho(fila, new Date(AGORA_MS + 3 * 3600_000).toISOString())).toBe(null);
   });
 
   it("aceita Error e corta mensagem gigante", () => {

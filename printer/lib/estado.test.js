@@ -121,3 +121,22 @@ describe("digitalDoInstalador", () => {
     expect(digitalDoInstalador(null, link)).toBeNull();
   });
 });
+
+// Rodada 1.5 da revisão (P-09): a Ponte só era religada quando o processo
+// terminava. Travada sem responder, ficava assim, e a tela prometia "ligando
+// de novo sozinho".
+describe("vigia da Ponte", () => {
+  it("conta o silêncio e zera quando ela responde", async () => {
+    const { proximoSilencio } = await import("./estado.js");
+    expect(proximoSilencio(0, false)).toBe(1);
+    expect(proximoSilencio(4, false)).toBe(5);
+    expect(proximoSilencio(9, true)).toBe(0);
+  });
+
+  it("manda religar depois de 30 segundos sem resposta, com leitura a cada 2 segundos", async () => {
+    const { precisaReligarPonte, LEITURAS_SEM_RESPOSTA_PARA_RELIGAR } = await import("./estado.js");
+    expect(LEITURAS_SEM_RESPOSTA_PARA_RELIGAR).toBe(15);
+    expect(precisaReligarPonte(14)).toBe(false);
+    expect(precisaReligarPonte(15)).toBe(true);
+  });
+});

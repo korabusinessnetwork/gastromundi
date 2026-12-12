@@ -14,3 +14,5 @@
 - 1.3 (partes 5 e 6): PR #229 mesclado.
 - 1.4 (parte 1): T-02 número da comanda inteiro no Palm (foto conferida), T-03 fonte do estabelecimento no body (guarda), T-04 Admin não salva depois de falhar a leitura e oferece Recarregar (teste), T-06 comanda livre legível e com dica sem mouse (teste).
 - 1.4 (parte 2): T-05, 76 botões só de ícone ganharam aria-label (24 copiando o title, 52 pelo ícone e pela ação, revisados à mão: Fechar, Remover, Limpar busca, Cancelar edição...); guarda botaoSoIconeGuard na suíte. Suíte 388 arquivos, 5801 testes, lint limpo.
+- 1.4: PR #230 mesclado.
+- 1.5: P-06 fila insiste por 30 minutos (testes), P-09 vigia religa a Ponte muda por 30 segundos (regra com teste, ligada no main.js) e o texto da tela aponta para Sair do Kora Printer, P-08 botão Liberar o celular no Wi-Fi na janela. Kora Printer 1.4.0. Suíte 388 arquivos, 5804 testes, lint limpo.

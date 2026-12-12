@@ -14,9 +14,13 @@
 // Espera entre tentativas: 5s → 15s → 60s (a partir da 3ª falha, 60s).
 export const BACKOFF_MS = [5000, 15000, 60000];
 
-// Depois disso o trabalho vira `falhou` e para de tentar — alguém precisa
-// olhar a impressora. Ficar tentando para sempre esconderia o problema.
+// Tentativas rápidas. Depois delas, a fila segue tentando a cada minuto até
+// JANELA_INSISTENCIA_MS desde o pedido (rodada 1.5 da revisão, P-06): antes
+// desistia em uns 2min20s, e a impressora sem papel ou desligada por alguns
+// minutos nunca mais imprimia sozinha. Passada a janela, vira `falhou` e
+// alguém precisa olhar; ficar tentando para sempre esconderia o problema.
 export const MAX_TENTATIVAS = 5;
+export const JANELA_INSISTENCIA_MS = 30 * 60 * 1000;
 
 // Retenção/tamanho do arquivo da fila (não pode crescer sem teto).
 export const RETENCAO_FINALIZADO_MS = 24 * 60 * 60 * 1000;
@@ -164,7 +168,8 @@ export function marcarFalha(fila, id, erro, agora) {
 
   return mapear(fila, id, (t) => {
     const tentativas = (Number(t.tentativas) || 0) + 1;
-    if (tentativas >= MAX_TENTATIVAS) {
+    const idade = agoraMs - paraMs(t.criadoEm ?? agoraMs);
+    if (tentativas >= MAX_TENTATIVAS && idade >= JANELA_INSISTENCIA_MS) {
       return { ...t, estado: "falhou", tentativas, erro: mensagem, concluidoEm: new Date(agoraMs).toISOString() };
     }
     const espera = BACKOFF_MS[Math.min(tentativas - 1, BACKOFF_MS.length - 1)];

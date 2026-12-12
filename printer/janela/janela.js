@@ -225,6 +225,17 @@ $("parear").addEventListener("click", async () => {
   tique();
   relogioPareamento = setInterval(tique, 1000);
 });
+// P-08 da revisão: liberar o firewall do Windows para o celular do garçom.
+$("liberar-firewall").addEventListener("click", async () => {
+  const botao = $("liberar-firewall");
+  botao.disabled = true;
+  mensagem($("liberar-firewall-msg"), "Liberando…");
+  const r = await api.liberarFirewall();
+  botao.disabled = false;
+  if (r?.ok) mensagem($("liberar-firewall-msg"), "Pronto. O celular do garçom já consegue achar o Kora Printer.", "ok");
+  else mensagem($("liberar-firewall-msg"), r?.erro ?? "O Windows não deixou liberar. Tente de novo e clique em Sim quando ele perguntar.", "erro");
+});
+
 // P-02 da revisão: trocar a chave desliga todos os celulares de uma vez.
 $("trocar-chave").addEventListener("click", async () => {
   if (!confirm("Desligar todos os celulares dos garçons? Cada um vai precisar de um código novo para voltar a mandar pedidos.")) return;

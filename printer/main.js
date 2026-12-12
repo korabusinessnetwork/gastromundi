@@ -20,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { resumirEstado, ultimasImpressoes, temVersaoNova, trabalhosParaTentarDeNovo, linkDeAtualizacaoConfiavel, porcentagemBaixada, versaoValida, digitalDoInstalador } from "./lib/estado.js";
+import { resumirEstado, ultimasImpressoes, temVersaoNova, trabalhosParaTentarDeNovo, linkDeAtualizacaoConfiavel, porcentagemBaixada, versaoValida, digitalDoInstalador, proximoSilencio, precisaReligarPonte } from "./lib/estado.js";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ_PONTE = app.isPackaged ? path.join(process.resourcesPath, "ponte") : path.join(AQUI, "..", "ponte");
@@ -193,6 +193,8 @@ function sair() {
 }
 
 // ── Estado: de 2 em 2 segundos ────────────────────────────────────────
+let silencioDaPonte = 0;
+
 async function lerEstado() {
   let painel = null;
   let trabalhos = [];
@@ -208,6 +210,14 @@ async function lerEstado() {
     ponteNoAr = false;
   }
   if (ponteNoAr) ponteJaRespondeu = true;
+  // Rodada 1.5 da revisão (P-09): Ponte rodando e muda por 30 segundos é
+  // Ponte travada. Encerra; o "exit" lá em cima liga de novo. Só depois de ela
+  // ter respondido alguma vez, para não atrapalhar a subida.
+  silencioDaPonte = proximoSilencio(silencioDaPonte, ponteNoAr);
+  if (ponte && ponteJaRespondeu && precisaReligarPonte(silencioDaPonte)) {
+    silencioDaPonte = 0;
+    try { ponte.kill(); } catch { /* já saiu */ }
+  }
   const resumo = resumirEstado({ ponteNoAr, painel, trabalhos, iniciando: !ponteJaRespondeu && Date.now() - ligadoDesde < 20000 });
   ultimoEstado = {
     resumo,
@@ -373,6 +383,17 @@ ipcMain.handle("procurar-versao", async () => {
 ipcMain.handle("codigo-pareamento", async () => {
   const r = await pedir("POST", "/pareamento/codigo").catch(() => null);
   return r?.ok ? { ok: true, ...r.json } : { ok: false, erro: "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
+});
+
+// Rodada 1.5 da revisão (P-08): o firewall do Windows barra o celular em
+// silêncio. A liberação existia só no painel da Ponte antiga.
+ipcMain.handle("liberar-firewall", async () => {
+  try {
+    const r = await pedir("POST", "/firewall/liberar");
+    return r.json ?? { ok: false, erro: "Não deu para liberar agora." };
+  } catch {
+    return { ok: false, erro: "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
+  }
 });
 
 ipcMain.handle("trocar-chave", async () => {

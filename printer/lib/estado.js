@@ -43,7 +43,7 @@ export function resumirEstado({ ponteNoAr, painel = null, trabalhos = [], inicia
   if (!ponteNoAr) {
     return iniciando
       ? { tipo: "iniciando", titulo: "Ligando o Kora Printer", detalhe: "Só um instante." }
-      : { tipo: "problema", titulo: "O serviço de impressão parou", detalhe: "Ligando de novo sozinho. Se não voltar em um minuto, feche e abra o Kora Printer." };
+      : { tipo: "problema", titulo: "O serviço de impressão parou", detalhe: "Ligando de novo sozinho. Se não voltar em um minuto, use Sair do Kora Printer no ícone perto do relógio e abra de novo." };
   }
   const lista = Array.isArray(trabalhos) ? trabalhos : [];
   const comFalha = lista.filter((t) => t?.estado === "falhou" || (t?.estado === "na_fila" && (Number(t?.tentativas) || 0) > 0));
@@ -124,4 +124,19 @@ export function digitalDoInstalador(release, link) {
   const asset = assets.find((a) => a?.browser_download_url === link);
   const m = /^sha256:([0-9a-f]{64})$/i.exec(String(asset?.digest ?? ""));
   return m ? m[1].toLowerCase() : null;
+}
+
+// ── Vigia da Ponte (rodada 1.5 da revisão de 2026-12, P-09) ─────────────
+// A Ponte só era religada quando o processo terminava. Travada sem
+// responder, ficava assim. A janela lê o estado a cada 2 segundos; 15
+// leituras seguidas sem resposta (30 segundos) mandam encerrar e religar.
+export const LEITURAS_SEM_RESPOSTA_PARA_RELIGAR = 15;
+
+/** Leituras seguidas sem resposta, depois de mais uma leitura. */
+export function proximoSilencio(anterior, respondeu) {
+  return respondeu ? 0 : (Number(anterior) || 0) + 1;
+}
+
+export function precisaReligarPonte(silencio) {
+  return silencio >= LEITURAS_SEM_RESPOSTA_PARA_RELIGAR;
 }
