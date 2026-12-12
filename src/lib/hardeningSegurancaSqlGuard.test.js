@@ -184,7 +184,15 @@ describe("search_path fixo em SECURITY DEFINER (20260924)", () => {
     const ultima = ultimaDefinicaoPorFuncao();
     for (const nome of alvos) {
       expect(ultima.has(nome)).toBe(true);
-      expect(SEARCH_PATH > ultima.get(nome).arquivo).toBe(true);
+      const { arquivo, corpo } = ultima.get(nome);
+      // Arquivo posterior à corretiva (o espelho da produção, 20270111) pode
+      // redefinir a função, desde que traga o SET search_path no próprio corpo:
+      // aí a corretiva não precisa mais rodar depois dele.
+      if (arquivo > SEARCH_PATH) {
+        expect(corpo, `${nome} em ${arquivo}`).toMatch(/SET\s+search_path/i);
+      } else {
+        expect(SEARCH_PATH > arquivo).toBe(true);
+      }
     }
   });
 

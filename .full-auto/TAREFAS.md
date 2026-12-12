@@ -1,8 +1,8 @@
-# Onda 1 da revisão (2026-12-08)
+# Onda 2 da revisão (2026-12-12)
 
-- [x] 1.1 Cobrança: S-06 (aviso responde ok com crédito falhando), R-10 (crédito sem conferir valor), S-05 (pagar duas vezes cria duas cobranças), S-07 (funcionário existente paga cadastro novo).
-- [x] 1.2 Segurança fina (X-09 fica com o dono; X-12 operator_id anotado): X-05 e bloqueio na desativação, B-08/X-08 (caixa altera venda fechada), X-09 (garçom lê CPF), B-12 (avaliação pública sem limite), S-10/I-11 (teto de IA), X-12/B-21 (autor falso no registro, feedback apagado por qualquer papel).
-- [x] 1.3 Caixa e PDV: R-05, R-06, R-09, R-11, R-12, T-01/R-13, D-09, D-11, D-12, D-13. D-08 passou para a Onda 2; fechamento relendo a sessão coberto por D-02 e D-10.
-- [x] 1.4 Telas: T-02, T-03, T-04, T-05, T-06.
-- [x] 1.5 Kora Printer: P-06, P-08, P-09 (versão 1.4.0).
-- [x] 1.6 Infra: I-13 roteiro de volta escrito; I-04, I-06, I-07, I-09 e I-10 dependem do dono (pendências com passo a passo).
+- [x] 2.1 Repositório igual à produção: trazer para migrations o que só existe em produção (B-04, X-16) e um guarda que compara o catálogo de produção com o repositório (I-03).
+- [~] 2.2 Isolamento em todas as tabelas: RESTRICTIVE por estabelecimento em toda tabela com tenant_id e acesso do cliente, com guarda (B-14, X-15). Precisa de migration em produção.
+- [ ] 2.3 Fuso único do estabelecimento (R-08) e período dos relatórios (R-16).
+- [ ] 2.4 O que passou da Onda 1: D-08 (offline com login vencido), fechamento relendo a sessão, D-09 no Palm, X-12 (autor do registro).
+- [ ] 2.5 Kora Printer: P-05 (pedido do celular sem a aba aberta), P-07 (impressora desligada aparece como impresso).
+- [ ] 2.6 Documentação: M-03 a M-17.

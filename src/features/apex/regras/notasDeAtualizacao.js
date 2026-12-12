@@ -20,6 +20,13 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-12",
+    titulo: "Terceira onda da revisão",
+    itens: [
+      { tipo: "interno", texto: "O histórico do banco guardado no projeto agora bate com o que está no ar." },
+    ],
+  },
+  {
     data: "2026-12-08",
     titulo: "Pagamento da assinatura mais seguro",
     itens: [
