@@ -145,6 +145,10 @@ html {
 
 body {
   color: var(--gm-text);
+  /* Rodada 1.4 da revisão (T-03): janela aberta por portal direto no body
+     (cancelar comanda, por exemplo) herdava a fonte padrão do navegador,
+     serifada. A fonte do estabelecimento vale para o documento inteiro. */
+  font-family: var(--gm-font-texto);
   /* O app cobre a tela inteira, então normalmente ninguém vê o fundo do
      documento — até o dia em que alguma coisa rola a página um pouco além
      dele. Aí o pedaço descoberto saía BRANCO, porque o `body` nunca pintou

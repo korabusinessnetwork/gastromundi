@@ -250,7 +250,8 @@ function ComandaCard({ num, order, isSelected, isVisitada, emUso = null, esqueci
 
         {/* Mesa/garçom placeholder — ocupa mesmo espaço */}
         <div className="comanda-card__mensagem">
-          {hovered ? "Toque para abrir" : "Disponível"}
+          {/* T-06: a dica não depende do mouse, que não existe na tela de toque. */}
+          {hovered ? "Toque para abrir" : "Livre, toque para abrir"}
         </div>
 
         {/* Rodapé placeholder */}

@@ -1348,3 +1348,16 @@
 .grade-inicial__seta {
   color: var(--gm-muted);
 }
+
+/* Rodada 1.4 da revisão (T-04): recarregar direto do aviso. */
+.admin-view__btn-recarregar {
+  margin-left: 12px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 8px;
+  background: var(--gm-accent);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}

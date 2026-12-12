@@ -52,6 +52,28 @@ describe("AdminView, carga", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/não deu para carregar os dados do administrativo/i);
   });
 
+  // Rodada 1.4 da revisão (T-04): com a leitura falhando, a lista ficava
+  // vazia e salvar gravava a lista vazia por cima do banco.
+  it("com a leitura falhando, salvar fica bloqueado e nada é gravado", async () => {
+    const user = userEvent.setup();
+    const gravacoes = [];
+    mockSupabase.current.setTableHandler("config", ({ method }) => {
+      if (method === "select") return { data: null, error: { message: "permission denied" } };
+      if (method === "upsert") { gravacoes.push(1); return { data: null, error: null }; }
+      return undefined;
+    });
+    renderWithProviders(<AdminView />);
+    await abrirFornecedores(user);
+
+    await user.click(screen.getByRole("button", { name: /novo fornecedor/i }));
+    await user.type(screen.getByPlaceholderText("Nome do fornecedor"), "Atacadão Norte");
+    await user.click(screen.getByRole("button", { name: /^salvar$/i }));
+
+    expect(gravacoes).toHaveLength(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(/recarregue/i);
+    expect(screen.getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+  });
+
   it("carga boa não mostra aviso", async () => {
     renderWithProviders(<AdminView />);
 

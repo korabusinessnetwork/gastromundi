@@ -143,9 +143,12 @@
 
 .comandas-tab__celulaTopo {
   display: flex;
+  /* Rodada 1.4 da revisão (T-02): com o cartão estreito, a etiqueta desce
+     para a linha de baixo em vez de cortar o número da comanda em "Co…". */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   width: 100%;
   min-width: 0;
 }

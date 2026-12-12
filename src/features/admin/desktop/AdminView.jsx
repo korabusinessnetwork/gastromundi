@@ -43,6 +43,9 @@ export default function AdminView() {
   const [notasFiscaisCount,  setNotasFiscaisCount]  = useState(0);
   const [loading,            setLoading]            = useState(true);
   const [erroTela,           setErroTela]           = useState("");
+  // Rodada 1.4 da revisão (T-04): com a leitura falhando, as listas ficam
+  // vazias, e salvar gravaria a lista vazia por cima do banco.
+  const [leituraFalhou,      setLeituraFalhou]      = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -53,6 +56,7 @@ export default function AdminView() {
       // fornecedores e compras na tela — e quem estivesse cadastrando salvava
       // por cima, apagando tudo o que já existia no banco.
       if (error) {
+        setLeituraFalhou(true);
         setErroTela("Não deu para carregar os dados do administrativo. Recarregue a página antes de salvar qualquer coisa.");
       } else if (data) {
         const get = (key) => { const r = data.find(d => d.key === key); return Array.isArray(r?.value) ? r.value : []; };
@@ -70,6 +74,10 @@ export default function AdminView() {
   // upsert não era conferido, então a ficha técnica aparecia salva na tela e
   // sumia no próximo carregamento.
   const handleSave = async (key, value) => {
+    if (leituraFalhou) {
+      setErroTela("Nada foi salvo: os dados não carregaram, e salvar agora apagaria o que já existe. Recarregue a página.");
+      return { error: { message: "leitura_falhou" } };
+    }
     setErroTela("");
     const { error } = await salvarCadastroAdministrativo(key, value);
     if (error) {
@@ -108,7 +116,14 @@ export default function AdminView() {
 
       <div className="admin-view__conteudo">
         {erroTela && (
-          <div className="admin-view__erro" role="alert">{erroTela}</div>
+          <div className="admin-view__erro" role="alert">
+            {erroTela}
+            {leituraFalhou && (
+              <button type="button" className="admin-view__btn-recarregar" onClick={() => window.location.reload()}>
+                Recarregar
+              </button>
+            )}
+          </div>
         )}
         {loading ? (
           <div className="admin-view__carregando">Carregando...</div>

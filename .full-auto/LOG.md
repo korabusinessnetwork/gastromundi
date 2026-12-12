@@ -12,3 +12,4 @@
 - 1.3 (parte 5): D-12, estado do caixa relido do banco ao voltar para o app e antes de sangria ou suprimento (regra estadoDoCaixaDaConfig com teste; teste de provider que falha sem a correção e passa com ela). Suíte 386 arquivos, 5793 testes, lint limpo.
 - 1.3 (parte 6): R-12, recebido e troco pela mesma regra nos dois aparelhos (linhaDePagamento e faltaEmDinheiro em pdv/regras/pagamento.js, com testes); no celular, recebido em branco vale o valor exato e a dica do campo diz isso.
 - 1.3 (partes 5 e 6): PR #229 mesclado.
+- 1.4 (parte 1): T-02 número da comanda inteiro no Palm (foto conferida), T-03 fonte do estabelecimento no body (guarda), T-04 Admin não salva depois de falhar a leitura e oferece Recarregar (teste), T-06 comanda livre legível e com dica sem mouse (teste).

@@ -497,12 +497,13 @@
   padding-top: var(--card-rodape-pt);
 }
 
-/* Número livre: tracejado e apagado; acende com o mouse. */
+/* Número livre: tracejado e discreto; acende com o mouse. Rodada 1.4 da
+   revisão (T-06): sem a opacidade de 45%, que deixava o texto com contraste
+   2,44:1 e ilegível a distância. A borda tracejada já diz que está livre. */
 .comanda-card--livre {
   background: var(--gm-card);
   border: 1.5px dashed var(--gm-border);
   color: var(--gm-muted);
-  opacity: 0.45;
 }
 .comanda-card--livre.comanda-card--hover {
   background: color-mix(in srgb, var(--gm-accent) 4%, transparent);

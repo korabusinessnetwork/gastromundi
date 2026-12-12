@@ -61,3 +61,12 @@ describe("ComandaGrid, total do card", () => {
     expect(screen.queryByText("R$ 147,30")).not.toBeInTheDocument();
   });
 });
+
+// Rodada 1.4 da revisão (T-06): a dica de abrir só aparecia com o mouse em
+// cima, e a tela de toque do caixa não tem mouse.
+describe("ComandaGrid, comanda livre", () => {
+  it("mostra a dica de abrir sem precisar passar o mouse", () => {
+    renderGrid({ abertas: [] });
+    expect(screen.getAllByText("Livre, toque para abrir").length).toBeGreaterThan(0);
+  });
+});
