@@ -126,19 +126,20 @@ export default function UsuariosTab({ sz }) {
       // A RLS só deixa admin remover usuário, e o gerente também vê este botão.
       // Os dois retornos eram jogados fora: o modal fechava, o funcionário
       // continuava na lista e ninguém dizia que nada tinha acontecido.
-      const { error } = await removeUser(deleteId);
-      if (error) { setDeleteErro(traduzirErro(error)); return; }
-      // A linha já foi. Se o acesso no Auth não cair junto, sobra um órfão: esse
-      // mesmo usuário não pode ser recriado depois (o Auth recusa o e-mail já
-      // cadastrado), então isso tem que aparecer em vez de sumir.
+      // Rodada 1.2 da revisão (X-05): o acesso sai PRIMEIRO, com o cadastro
+      // ainda existindo, porque a função do servidor confere o estabelecimento
+      // pelo cadastro. Na ordem antiga, o cadastro sumia antes, a função não
+      // achava mais nada e sobrava um acesso vivo sem dono.
       if (userDel?.auth_id) {
         const { error: authErr } = await deletarAuthUsuario(userDel.auth_id);
-        if (authErr) {
-          setDeleteErro(
-            `${userDel.name} saiu da lista, mas o acesso ao sistema não pôde ser apagado (${authErr}) ` +
-            "Anote este aviso: para cadastrar esse mesmo usuário de novo, o acesso antigo precisa ser removido primeiro."
-          );
-        }
+        if (authErr) { setDeleteErro(`Não foi possível excluir: ${authErr}`); return; }
+      }
+      const { error } = await removeUser(deleteId);
+      if (error) {
+        setDeleteErro(userDel?.auth_id
+          ? `O acesso de ${userDel.name} ao sistema foi removido, mas o cadastro ficou na lista (${traduzirErro(error)}). Tente excluir de novo.`
+          : traduzirErro(error));
+        return;
       }
     } catch (e) {
       // Nenhuma das duas chamadas deveria rejeitar. Se rejeitar, o `finally`

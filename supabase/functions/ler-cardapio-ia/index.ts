@@ -175,23 +175,26 @@ Deno.serve(async (req) => {
 
     // ── 3. Rate-limit diário por tenant (M1) ────────────────────────
     // Conta 1 uso ANTES de gastar cota no Gemini. O tenant vem do JWT
-    // dentro da RPC (nunca do cliente). Fail-open: se a RPC ainda não
-    // existir (migration não aplicada) ou falhar, seguimos sem o teto —
-    // um atraso de migration não pode derrubar a leitura de cardápio.
+    // dentro da RPC (nunca do cliente). Rodada 1.2 da revisão (S-10): sem a
+    // contagem, não há leitura. Antes, qualquer erro aqui liberava a IA sem
+    // teto, e cada leitura é cota paga.
     const { data: uso, error: usoErr } = await supabaseClient.rpc(
       "registrar_uso_ia",
       { p_limite: IA_LIMITE_DIARIO },
     );
-    if (!usoErr) {
-      const linha = Array.isArray(uso) ? uso[0] : uso;
-      if (linha?.excedeu) {
-        return json({
-          erro: "Você atingiu o limite de leituras por IA de hoje.",
-          dica: `São até ${IA_LIMITE_DIARIO} leituras por dia. Tente amanhã ou importe por planilha/CSV.`,
-        }, 429);
-      }
-    } else {
-      console.error("registrar_uso_ia indisponível (seguindo sem teto):", usoErr.message);
+    if (usoErr) {
+      console.error("registrar_uso_ia falhou, leitura recusada:", usoErr.message);
+      return json({
+        erro: "Não deu para conferir o limite de leituras por IA agora.",
+        dica: "Tente de novo em instantes, ou importe por planilha.",
+      }, 503);
+    }
+    const linha = Array.isArray(uso) ? uso[0] : uso;
+    if (linha?.excedeu) {
+      return json({
+        erro: "Você atingiu o limite de leituras por IA de hoje.",
+        dica: `São até ${IA_LIMITE_DIARIO} leituras por dia. Tente amanhã ou importe por planilha/CSV.`,
+      }, 429);
     }
 
     // ── 4. Chama o Gemini (visão) ───────────────────────────────────
