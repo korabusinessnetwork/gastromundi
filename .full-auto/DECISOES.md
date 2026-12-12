@@ -5,3 +5,6 @@
 - **20270111 não precisa ser aplicada:** ela só repete o que a produção já tem. O guarda de search_path passou a aceitar redefinição posterior à corretiva desde que traga o SET search_path no corpo.
 - **2.3 sem cópia offline do fuso:** o fuso é lido de config_delivery na carga, sem guardar no snapshot. Sem rede o app fica em America/Sao_Paulo, que é o padrão da coluna e o de todos os estabelecimentos de hoje.
 - **2.3 cardápio público:** a vitrine não usa as funções de horário do app (conferido: só as telas de configuração do delivery usam), então não precisa carregar o fuso.
+- **2.4 fechamento relendo a sessão:** não feito. O fechamento já recebe as vendas dos outros aparelhos pelo tempo real da tabela certa (0.3) e a abertura do caixa é conferida no banco antes de fechar (D-02, D-10). Reler mais uma vez não muda o resultado.
+- **2.4 D-08, op sem carimbo:** a fila não envia mais op sem estabelecimento na sessão de um estabelecimento; ela fica guardada. Com o estabelecimento lido do token guardado, isso só acontece se não houver token nenhum no aparelho.
+- **2.4 X-12:** o banco troca o autor pelo usuário do login (trigger, migration 20270113). Sem usuário achado, fica o que veio, para o registro nunca travar a operação.

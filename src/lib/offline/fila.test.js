@@ -146,9 +146,12 @@ describe("drenarFila", () => {
     expect(fila.listar().map((op) => op.payload.id)).toEqual(["b"]);
   });
 
-  it("ops legadas sem __tenant seguem o fluxo normal (RLS valida no servidor)", async () => {
+  it("op sem estabelecimento não sai na sessão de um estabelecimento (D-08)", async () => {
+    // Na RLS, o servidor grava no estabelecimento de QUEM está logado no
+    // reenvio. Op sem carimbo enviada na sessão de T1 viraria dado de T1.
     const fila = criarFila({ storage: criarStorage() });
-    fila.enfileirar({ tipo: "insert", payload: { id: "legada" } });
+    fila.enfileirar({ tipo: "insert", payload: { id: "sem-carimbo" } });
+    fila.enfileirar({ tipo: "insert", payload: { id: "de-t1" }, __tenant: "T1" });
     const enviadas = [];
     await drenarFila({
       fila,
@@ -159,7 +162,7 @@ describe("drenarFila", () => {
         return { error: null };
       },
     });
-    expect(enviadas).toEqual(["legada"]);
-    expect(fila.tamanho()).toBe(0);
+    expect(enviadas).toEqual(["de-t1"]);
+    expect(fila.listar().map((op) => op.payload.id)).toEqual(["sem-carimbo"]);
   });
 });

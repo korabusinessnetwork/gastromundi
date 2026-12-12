@@ -26,6 +26,9 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "O histórico do banco guardado no projeto agora bate com o que está no ar." },
       { tipo: "corrigido", texto: "O \"Hoje\" dos relatórios, o gráfico por dia, o fechamento do caixa e a abertura automática do delivery agora seguem o horário do estabelecimento, mesmo com o computador em outro fuso." },
       { tipo: "interno", texto: "Toda tabela com dados de um estabelecimento agora tem a trava que impede outro estabelecimento de ver ou mexer nela." },
+      { tipo: "corrigido", texto: "O caixa que reabre sem internet depois de um tempo parado continua com o cardápio e as comandas, e o que for feito sem internet sobe certinho quando ela voltar." },
+      { tipo: "corrigido", texto: "No celular do garçom, lançar numa comanda que outro aparelho acabou de abrir junta os itens nela, em vez de criar uma segunda comanda com o mesmo número." },
+      { tipo: "interno", texto: "O registro de atividade grava como autor quem está logado de verdade." },
     ],
   },
   {

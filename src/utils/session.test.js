@@ -19,6 +19,7 @@ import {
   atualizarUsuarioSessao,
   msRestantesDaSessao,
   esquecerTokenAuthLocal,
+  lerTokenAuthLocal,
   getAttempts,
   setAttempts,
   clearAttempts,
@@ -404,5 +405,30 @@ describe("perfilInativoConfirmado, desativação × leitura que falhou", () => {
     for (const code of ["42703", "PGRST301", "500", "57014"]) {
       expect(perfilInativoConfirmado({ code, message: code })).toBe(false);
     }
+  });
+});
+
+// D-08 da revisão de 2026-12: sem internet e com o token vencido, o supabase-js
+// devolve a sessão como nula. O estabelecimento continua no token guardado, e
+// é só isso que se lê dele: carimbar o trabalho feito sem internet.
+describe("lerTokenAuthLocal, o token guardado mesmo vencido", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("devolve o access_token da chave do Supabase", () => {
+    localStorage.setItem("sb-abc-auth-token", JSON.stringify({ access_token: "tok.123" }));
+    localStorage.setItem("sb-abc-auth-token-code-verifier", "x");
+    expect(lerTokenAuthLocal()).toBe("tok.123");
+  });
+
+  it("aceita o formato base64 do supabase-js mais novo", () => {
+    const bruto = "base64-" + btoa(JSON.stringify({ access_token: "tok.456" }));
+    localStorage.setItem("sb-abc-auth-token", bruto);
+    expect(lerTokenAuthLocal()).toBe("tok.456");
+  });
+
+  it("sem token ou com lixo devolve null", () => {
+    expect(lerTokenAuthLocal()).toBe(null);
+    localStorage.setItem("sb-abc-auth-token", "{quebrado");
+    expect(lerTokenAuthLocal()).toBe(null);
   });
 });

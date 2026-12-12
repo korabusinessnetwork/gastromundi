@@ -25,6 +25,11 @@ vi.mock("@/lib/supabase", async () => {
 });
 
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
+const buscarAberta = vi.hoisted(() => vi.fn());
+vi.mock("@/features/comandas/dados/comandas", async (original) => ({
+  ...(await original()),
+  buscarComandaAbertaPorNumero: buscarAberta,
+}));
 vi.mock("@/hooks/useTravaComanda", () => ({
   useTravaComanda: () => ({ bloqueio: null }),
 }));
@@ -47,6 +52,7 @@ beforeEach(() => {
   updatePending = vi.fn(() => Promise.resolve({ error: null }));
   addPending    = vi.fn(() => Promise.resolve({ error: null }));
   addLancada    = vi.fn();
+  buscarAberta.mockResolvedValue({ data: null, error: null });
 });
 
 afterEach(() => {
@@ -141,5 +147,35 @@ describe("MobilePage, lançamento pelo Palm", () => {
     // 16.1 × 3 = 48.300000000000004 sem arredondar; o Rodízio cancelado de
     // R$ 99 não entra; e `qty` sempre vale ao menos 1.
     expect(mudancas.total).toBe(48.3);
+  });
+
+  it("número já aberto em outro aparelho recebe os itens, sem nascer uma segunda comanda (D-09)", async () => {
+    const PAO = { uid: "u-pao", id: 2, name: "Pão", price: 8, qty: 1 };
+    buscarAberta.mockResolvedValue({ data: comandaSete([PAO]), error: null });
+    montar([]); // este celular ainda não viu a comanda 7
+
+    adicionarAoCarrinho(1);
+    abrirLancamento();
+    digitarComanda("7");
+    await clicar("Criar e Lançar");
+
+    expect(addPending).not.toHaveBeenCalled();
+    expect(updatePending).toHaveBeenCalledTimes(1);
+    const [id, patch, opcoes] = updatePending.mock.calls[0];
+    expect(id).toBe("ORDEM7");
+    expect(patch.items.map((i) => i.name)).toEqual(["Pão", "Cerveja"]);
+    expect(opcoes).toEqual({ baseItems: [PAO] });
+  });
+
+  it("sem resposta do banco, a comanda nova nasce como antes", async () => {
+    buscarAberta.mockRejectedValue(new Error("sem rede"));
+    montar([]);
+
+    adicionarAoCarrinho(1);
+    abrirLancamento();
+    digitarComanda("7");
+    await clicar("Criar e Lançar");
+
+    expect(addPending).toHaveBeenCalledTimes(1);
   });
 });

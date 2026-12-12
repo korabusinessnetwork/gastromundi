@@ -21,7 +21,7 @@ import { reportarInconsistencia } from "@/lib/observabilidade";
 import { separarCampos, COLUNAS_ESCRITA_USERS } from "@/lib/camposPermitidos";
 import AvisoSessao from "@/components/shared/AvisoSessao";
 import {
-  saveSession, loadSession, clearSession, lerSessao, atualizarUsuarioSessao, msRestantesDaSessao, esquecerTokenAuthLocal, perfilInativoConfirmado, getAttempts, setAttempts, clearAttempts, IDLE_MS, MAX_ATTEMPTS, LOCKOUT_MS, AVISO_INATIVIDADE_MS
+  saveSession, loadSession, clearSession, lerSessao, atualizarUsuarioSessao, msRestantesDaSessao, esquecerTokenAuthLocal, lerTokenAuthLocal, perfilInativoConfirmado, getAttempts, setAttempts, clearAttempts, IDLE_MS, MAX_ATTEMPTS, LOCKOUT_MS, AVISO_INATIVIDADE_MS
 } from "@/utils/session";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 
@@ -162,6 +162,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         // Offline: o getSession pode devolver null só porque não conseguiu
         // renovar o token. A sessão local é justamente o que mantém o PDV
         // operando do snapshot, então ela fica e o bootstrap hidrata do cache.
+        // D-08: o estabelecimento sai do token guardado, mesmo vencido, para a
+        // cópia offline ser aceita e o trabalho novo sair carimbado.
+        tenantIdRef.current = estabelecimentoDoToken(lerTokenAuthLocal());
         await carregarRef.current();
       } else {
         // Sem sessão no Supabase Auth e com rede: o `currentUser` semeado do

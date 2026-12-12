@@ -24,6 +24,7 @@ import {
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 
 
 import { PAGE } from "@/pages/mobile/pagina/apoio";
@@ -156,6 +157,16 @@ export function useMobilePage() {
    */
   const persistirLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "") => {
     let order = mapa[nomeComanda];
+
+    // D-09: outro aparelho pode ter aberto este número e o celular ainda não
+    // viu. Aí os itens vão para a comanda que já existe. Sem resposta do banco
+    // (sem internet), segue como antes e grava a nova.
+    if (!order) {
+      try {
+        const { data: existente } = await buscarComandaAbertaPorNumero(nomeComanda);
+        if (existente?.id) order = existente;
+      } catch { /* sem resposta: segue e grava a nova */ }
+    }
 
     if (!order) {
       const agora = new Date().toISOString();

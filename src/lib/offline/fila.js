@@ -55,9 +55,8 @@ export function criarFila({ storage, chave = CHAVE_FILA_PENDING }) {
 // executada na sessão atual — é PULADA e MANTIDA na fila (sem executar, sem
 // remover), para ser drenada quando o tenant dono voltar a logar. Sem isso,
 // se dois tenants dividem a mesma origem (preview/IP/apex/localhost), as
-// escritas enfileiradas por A poderiam ser reenviadas na sessão de B. Ops
-// legadas sem `__tenant` seguem o fluxo normal (a RLS do banco ainda
-// valida o tenant de cada escrita no servidor).
+// escritas enfileiradas por A poderiam ser reenviadas na sessão de B. Op sem
+// `__tenant` também fica na fila quando há um tenant logado (D-08).
 export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = undefined }) {
   const ops = fila.listar();
   const processadas = new Set();
@@ -65,8 +64,11 @@ export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = u
   let enviadas = 0;
 
   for (const op of ops) {
-    if (tenantAtual !== undefined && op.__tenant != null && op.__tenant !== tenantAtual) {
-      continue; // op de outro tenant — não replica aqui e preserva pro dono
+    // Op de outro estabelecimento, ou sem carimbo (D-08), não sai nesta
+    // sessão: o servidor gravaria no estabelecimento de quem está logado.
+    // Fica na fila para o dono.
+    if (tenantAtual !== undefined && (op.__tenant ?? null) !== (tenantAtual ?? null)) {
+      continue;
     }
     const { error } = await executar(op);
     if (!error) {

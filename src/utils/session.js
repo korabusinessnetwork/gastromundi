@@ -127,6 +127,33 @@ export const perfilInativoConfirmado = (erro) => {
 const ehChaveDoAuth = (k) => typeof k === "string" && k.startsWith("sb-") && k.includes("-auth-token");
 
 /**
+ * O access_token guardado pelo supabase-js neste navegador, mesmo vencido.
+ *
+ * D-08: sem internet e com o token vencido, `getSession` devolve a sessão como
+ * nula e o app perdia o estabelecimento. Ele continua escrito no token
+ * guardado. Serve SÓ para carimbar o trabalho feito sem internet: quem autoriza
+ * qualquer gravação continua sendo o token válido no servidor.
+ *
+ * @returns {string|null}
+ */
+export const lerTokenAuthLocal = () => {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!/^sb-.+-auth-token$/.test(k ?? "")) continue;
+      let bruto = localStorage.getItem(k);
+      if (typeof bruto !== "string") continue;
+      if (bruto.startsWith("base64-")) bruto = atob(bruto.slice(7));
+      const token = JSON.parse(bruto)?.access_token;
+      if (typeof token === "string" && token) return token;
+    }
+  } catch {
+    // Chave ilegível: sem token, e o app segue como antes.
+  }
+  return null;
+};
+
+/**
  * Apaga o token do Supabase guardado neste navegador.
  *
  * Existe para o logout. Quando `auth.signOut()` falha na rede, o supabase-js

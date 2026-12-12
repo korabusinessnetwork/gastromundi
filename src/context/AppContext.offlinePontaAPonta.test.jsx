@@ -133,6 +133,7 @@ vi.mock("@/features/tenant/dados/tenant", () => ({
 
 import { reportarFalha } from "@/lib/observabilidade";
 import { filaOffline } from "@/lib/offline/filaApp";
+import { saveSession } from "@/utils/session";
 import { AppProvider } from "./AppContext";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 
@@ -286,5 +287,23 @@ describe("fila offline de ponta a ponta (tarefa 2.9)", () => {
     // Filhas não são reinseridas quando o cabeçalho já existia.
     expect(banco.vendaItens).toHaveLength(0);
     expect(app.current.pendenciasOffline).toBe(0);
+  });
+
+  it("reabrir sem internet com o login vencido carimba a fila com o estabelecimento do token guardado (D-08)", async () => {
+    const TENANT = "11111111-2222-3333-4444-555555555555";
+    const carga = btoa(JSON.stringify({ app_metadata: { tenant_id: TENANT } }));
+    window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: `cab.${carga}.ass` }));
+    saveSession({ id: 1, name: "Caixa", role: "caixa", login: "caixa" });
+    banco.online = false;
+
+    const app = montar();
+    await act(async () => {});
+    await act(async () => {
+      await app.current.updatePending("comanda-12", { items: [], total: 0 }, { baseItems: [] });
+    });
+
+    const ops = filaOffline.listar();
+    expect(ops.length).toBeGreaterThan(0);
+    for (const op of ops) expect(op.__tenant).toBe(TENANT);
   });
 });
