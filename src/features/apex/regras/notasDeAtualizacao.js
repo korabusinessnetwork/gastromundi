@@ -24,6 +24,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     titulo: "Terceira onda da revisão",
     itens: [
       { tipo: "interno", texto: "O histórico do banco guardado no projeto agora bate com o que está no ar." },
+      { tipo: "interno", texto: "Toda tabela com dados de um estabelecimento agora tem a trava que impede outro estabelecimento de ver ou mexer nela." },
     ],
   },
   {
