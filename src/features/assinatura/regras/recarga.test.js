@@ -26,7 +26,7 @@ describe("planejarRecarga", () => {
 
   it("recusa período e forma que não existem", () => {
     expect(planejarRecarga({ meses: 2, forma: "pix" })).toMatchObject({ ok: false, campo: "meses" });
-    expect(planejarRecarga({ meses: 3, forma: "boleto" })).toMatchObject({ ok: false, campo: "forma" });
+    expect(planejarRecarga({ meses: 3, forma: "dinheiro" })).toMatchObject({ ok: false, campo: "forma" });
   });
 });
 
@@ -89,5 +89,16 @@ describe("decidirCredito", () => {
     expect(idDaRecarga("recarga:")).toBeNull();
     expect(idDaRecarga("cad1")).toBeNull();
     expect(idDaRecarga(null)).toBeNull();
+  });
+});
+
+// Pedido do dono (2026-12-12): boleto liberado na recarga, como no cadastro.
+describe("boleto na recarga", () => {
+  it("aceita boleto em qualquer período, sem renovação automática", () => {
+    for (const meses of [1, 3, 6, 12]) {
+      const r = planejarRecarga({ meses, forma: "boleto" }, 89.9);
+      expect(r.ok).toBe(true);
+      expect(r.plano).toMatchObject({ forma: "boleto", recorrente: false });
+    }
   });
 });

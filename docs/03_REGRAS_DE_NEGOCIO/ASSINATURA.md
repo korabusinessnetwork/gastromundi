@@ -69,7 +69,7 @@ As formas **não são as mesmas** na entrada e na renovação:
 | Onde | Formas aceitas | O que renova sozinho |
 |------|----------------|----------------------|
 | Cadastro pelo site (`/comecar`) | Pix, cartão de crédito, boleto | **1 mês em qualquer forma** vira assinatura mensal no Asaas: no cartão é cobrado sozinho, no Pix e no boleto chega uma cobrança nova todo mês |
-| Recarga em Minha assinatura | Pix, cartão de crédito, débito | **Só 1 mês no cartão de crédito** vira assinatura recorrente. Pix e débito são sempre cobrança avulsa |
+| Recarga em Minha assinatura | Pix, cartão de crédito, débito, boleto | **Só 1 mês no cartão de crédito** vira assinatura recorrente. Pix, débito e boleto são sempre cobrança avulsa |
 
 Detalhes que o código mostra:
 
@@ -80,17 +80,10 @@ Detalhes que o código mostra:
   (`billingType: UNDEFINED`): a pessoa paga na página do Asaas, que mostra as
   formas que a conta da Kora tiver liberadas. Na prática, a página pode
   oferecer outras formas além do débito.
-- A recarga recusa boleto (`FORMAS_RECARGA` e o teste
-  `src/features/assinatura/regras/recarga.test.js`). Não achei no código nem nas
-  decisões o motivo de o boleto ficar de fora da recarga; o pedido do dono de
-  2026-12-05, citado na migration 20261229, fala só em "Pix, cartão ou débito".
-
-> **Ponto em aberto para o dono (M-10).** A diferença do débito parece
-> intencional (limite do Asaas para assinatura). A do boleto não tem motivo
-> registrado: quem entrou pagando boleto no site não encontra boleto na
-> renovação. Decidir entre (a) aceitar boleto também na recarga, ou
-> (b) manter sem boleto e explicar isso na tela de Minha assinatura. Até a
-> decisão, a regra vigente é a da tabela acima.
+- Boleto liberado na recarga em 2026-12-12 (decisão do dono, M-10): cobrança
+  avulsa com forma `BOLETO` no Asaas, nunca recorrente, em qualquer período.
+  Os dias entram quando o banco compensa o boleto, e a tela avisa isso. A
+  coluna `assinatura_cobrancas.forma` aceita `boleto` desde a migration 20270115.
 
 ### Quanto tempo cada pagamento dá
 
@@ -256,5 +249,5 @@ Pedido do dono de 2026-12-06 (`assinaturaRecarga.ts` e
 - [x] Dias só entram com o gateway confirmando, no servidor.
 - [x] Estorno no gateway tira os dias.
 - [x] Só o admin cancela; admin e gerente pagam.
-- [ ] Decidir a regra de boleto na recarga (M-10).
+- [x] Decidir a regra de boleto na recarga (M-10): liberado em 2026-12-12.
 - [ ] Decidir se o bloqueado paga sozinho (M-09).

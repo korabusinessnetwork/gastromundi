@@ -107,9 +107,12 @@ export interface ProvedorPagamento {
   estornarPagamento(pagamentoId: string): Promise<void>;
 }
 
-/** Forma da recarga. Débito vai pela página do gateway, onde a pessoa escolhe. */
-export type FormaRecarga = "pix" | "cartao" | "debito";
-export const FORMAS_RECARGA: FormaRecarga[] = ["pix", "cartao", "debito"];
+/**
+ * Forma da recarga. Débito vai pela página do gateway, onde a pessoa escolhe.
+ * Boleto liberado na recarga em 2026-12-12 (pedido do dono), como no cadastro.
+ */
+export type FormaRecarga = "pix" | "cartao" | "debito" | "boleto";
+export const FORMAS_RECARGA: FormaRecarga[] = ["pix", "cartao", "debito", "boleto"];
 
 export interface PedidoRecarga {
   clienteId: string;
@@ -360,7 +363,10 @@ export function criarProvedorAsaas({ chave, tokenAviso, buscar = fetch, esperar 
       if (!pedido?.clienteId || !pedido?.referencia) throw new Error("Recarga sem cliente ou sem referência.");
       // Débito: cobrança "a escolher", e a pessoa paga no débito pela página
       // do Asaas, quando a conta tiver o débito liberado.
-      const billingType = pedido.forma === "pix" ? "PIX" : pedido.forma === "cartao" ? "CREDIT_CARD" : "UNDEFINED";
+      const billingType = pedido.forma === "pix" ? "PIX"
+        : pedido.forma === "cartao" ? "CREDIT_CARD"
+        : pedido.forma === "boleto" ? "BOLETO"
+        : "UNDEFINED";
       if (pedido.recorrente) {
         const assinatura = await pedir("POST", "/subscriptions", {
           customer: pedido.clienteId,

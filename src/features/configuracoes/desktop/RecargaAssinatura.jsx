@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { LuQrCode, LuCreditCard, LuWallet, LuLoaderCircle, LuExternalLink, LuRefreshCw, LuCalendarClock } from "react-icons/lu";
+import { LuQrCode, LuCreditCard, LuWallet, LuBarcode, LuLoaderCircle, LuExternalLink, LuRefreshCw, LuCalendarClock } from "react-icons/lu";
 import { PERIODOS_ASSINATURA, precoDoPeriodoCentavos } from "@/features/cadastro/regras/pacote";
 import { formatarDocumento, apenasDigitos } from "@/lib/documento";
 import { formatarReais } from "@/lib/dinheiro";
@@ -10,8 +10,9 @@ const FORMAS = [
   { id: "pix", rotulo: "Pix", ajuda: "Aprovado na hora.", Icone: LuQrCode },
   { id: "cartao", rotulo: "Cartão de crédito", ajuda: "À vista.", Icone: LuCreditCard },
   { id: "debito", rotulo: "Débito", ajuda: "Pago na página do Asaas.", Icone: LuWallet },
+  { id: "boleto", rotulo: "Boleto", ajuda: "Os dias entram quando o banco compensar, em até 3 dias úteis.", Icone: LuBarcode },
 ];
-const NOME_DA_FORMA = { pix: "Pix", cartao: "cartão de crédito", debito: "débito" };
+const NOME_DA_FORMA = { pix: "Pix", cartao: "cartão de crédito", debito: "débito", boleto: "boleto" };
 const ROTULO_PERIODO = Object.fromEntries(PERIODOS_ASSINATURA.map((p) => [p.meses, p.rotulo]));
 
 const reais = (centavos) => formatarReais(centavos / 100);

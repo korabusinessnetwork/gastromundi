@@ -26,7 +26,7 @@ export function planejarRecarga(
   const periodo = periodoDaAssinatura(meses);
   if (!periodo) return { ok: false, campo: "meses", mensagem: "Escolha por quanto tempo: 1 mês, 3 meses, 6 meses ou 1 ano." };
   if (!FORMAS_RECARGA.includes(forma as FormaRecarga)) {
-    return { ok: false, campo: "forma", mensagem: "Escolha como quer pagar: Pix, cartão de crédito ou débito." };
+    return { ok: false, campo: "forma", mensagem: "Escolha como quer pagar: Pix, cartão de crédito, débito ou boleto." };
   }
   const valorCentavos = precoDoPeriodoCentavos(periodo.meses, precoMensal) as number;
   const recorrente = periodo.meses === 1 && forma === "cartao";

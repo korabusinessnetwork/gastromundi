@@ -53,7 +53,7 @@ Edge Function `assinatura-recarga`, tela `RecargaAssinatura.jsx` dentro de
 
 ```
 Admin ou gerente escolhe período (1, 3, 6 ou 12 meses) e forma
-    (Pix, cartão de crédito ou débito)
+    (Pix, cartão de crédito, débito ou boleto)
     |
     +-- primeira vez: pede o CPF ou CNPJ de quem paga (vai só para o Asaas),
     |   ou reaproveita o do cadastro pelo site

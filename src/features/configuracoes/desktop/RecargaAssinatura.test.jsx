@@ -174,4 +174,15 @@ describe("RecargaAssinatura", () => {
     await screen.findByText("Faltam 15 dias");
     expect(aoFicarEmDia).not.toHaveBeenCalled();
   });
+
+  it("oferece boleto e manda a escolha para o servidor", async () => {
+    const user = userEvent.setup();
+    dados.pagarRecarga.mockResolvedValue({ ...BASE, pendente: { forma: "boleto", meses: 3, valorCentavos: 24273, link: "https://www.asaas.com/i/b" } });
+    render(<RecargaAssinatura />);
+    await screen.findByText("Faltam 15 dias");
+    await user.click(screen.getByRole("radio", { name: /3 meses/ }));
+    await user.click(screen.getByRole("radio", { name: /Boleto/ }));
+    await user.click(screen.getByRole("button", { name: /Pagar/ }));
+    expect(dados.pagarRecarga).toHaveBeenCalledWith({ meses: 3, forma: "boleto", documento: "" });
+  });
 });

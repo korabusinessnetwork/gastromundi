@@ -24,6 +24,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     titulo: "Pagar a mensalidade mesmo com o sistema bloqueado, e a terceira onda da revisão",
     itens: [
       { tipo: "novo", texto: "Com a mensalidade atrasada, o dono e o gerente compram mais dias direto na tela de bloqueio, e o sistema volta sozinho assim que o pagamento cair." },
+      { tipo: "novo", texto: "Minha assinatura agora aceita boleto para comprar mais dias, em qualquer período. Os dias entram quando o banco compensar." },
       { tipo: "corrigido", texto: "Estabelecimento em cortesia não vê mais a tela de mensalidade atrasada, e Minha assinatura mostra até quando vai a cortesia." },
       { tipo: "novo", texto: "Console: botão para dar, alterar e encerrar a cortesia de um estabelecimento, com data e motivo. Cortesia não conta na receita mensal." },
       { tipo: "interno", texto: "O histórico do banco guardado no projeto agora bate com o que está no ar." },
