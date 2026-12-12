@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { listarPedidosCozinha } from "@/features/cozinha/dados/cozinha";
+import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 
 /**
  * usePedidosCozinha — busca as comandas com itens lançados (o "pedido"
@@ -32,6 +33,11 @@ export function usePedidosCozinha() {
   }, []);
 
   useEffect(() => { recarregar(); }, [recarregar]);
+
+  // Rodada 1.3 da revisão (D-11): a tela da cozinha fica aberta o turno
+  // inteiro; se o tempo real cai, pedido novo não aparecia. Ao voltar para a
+  // tela, relê (a leitura com erro mantém o que já estava).
+  useEffect(() => aoVoltarParaOApp(recarregar), [recarregar]);
 
   // Requer Realtime habilitado na tabela `pending` (Database → Replication).
   useEffect(() => {

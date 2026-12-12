@@ -31,6 +31,8 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Venda fechada não pode mais ser alterada nem ganhar pagamento novo, só ser cancelada, e venda cancelada não volta a valer." },
       { tipo: "melhoria", texto: "Avaliação de cliente só a gerência marca como resolvida ou apaga, e a avaliação pelo cardápio online tem limite contra envio em massa, uma por pedido." },
       { tipo: "corrigido", texto: "Excluir funcionário apaga também o acesso dele ao sistema, sem deixar conta sobrando." },
+      { tipo: "corrigido", texto: "Ao voltar para o sistema depois de um tempo em outra tela, as comandas e os pedidos da cozinha são atualizados na hora, sem precisar recarregar." },
+      { tipo: "corrigido", texto: "A configuração da taxa de serviço no celular mostra o percentual do estabelecimento, e não mais 10% fixo." },
       { tipo: "corrigido", texto: "Dinheiro aparece sempre com vírgula, como R$ 6,00, também no celular do garçom, no fechamento de caixa, nos relatórios e no cupom impresso." },
       { tipo: "corrigido", texto: "Desconto que ficou maior que a conta depois de tirar um item trava a finalização e avisa, em vez de a venda sair de graça." },
       { tipo: "melhoria", texto: "Fechar o caixa agora pede a contagem de cada forma de pagamento, e uma diferença acima de R$ 1,00 pede o motivo antes de fechar. Zero também se digita." },

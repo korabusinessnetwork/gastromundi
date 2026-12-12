@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LuCircleCheck } from "react-icons/lu";
 import { useConfig } from "@/context/AppContext";
+import { percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 import "./SecaoGeral.css";
 
 /**
@@ -18,7 +19,7 @@ const DIAS_MIN = 1;
 const DIAS_MAX = 365;
 
 export default function SecaoGeral() {
-  const { taxaServico, setTaxaServico, diasAlertaValidade, setDiasAlertaValidade } = useConfig();
+  const { taxaServico, setTaxaServico, diasAlertaValidade, setDiasAlertaValidade, percentualTaxa } = useConfig();
 
   const [salvandoTaxa, setSalvandoTaxa] = useState(false);
   const [dias, setDias] = useState(String(diasAlertaValidade ?? 7));
@@ -58,7 +59,8 @@ export default function SecaoGeral() {
         <div className="cfg-card__textos">
           <div className="cfg-card__titulo">Taxa de serviço</div>
           <div className="cfg-card__ajuda">
-            Cobra automaticamente 10% de taxa de serviço no fechamento da comanda.
+            {/* Rodada 1.3 da revisão (R-09): o percentual é o do estabelecimento. */}
+            Cobra automaticamente {String(percentualTaxaValido(percentualTaxa)).replace(".", ",")}% de taxa de serviço no fechamento da comanda.
           </div>
         </div>
         <button

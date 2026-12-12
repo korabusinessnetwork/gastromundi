@@ -17,6 +17,8 @@ import {
 } from "@/features/caixa/dados/vendas";
 import { listarFechamentos, listarMovimentosRecentes } from "@/features/caixa/dados/caixa";
 import { listarComandas } from "@/features/comandas/dados/comandas";
+import { useReleituraAoVoltar } from "./useReleituraAoVoltar";
+import { filaOffline } from "@/lib/offline/filaApp";
 import { listarProdutos } from "@/features/cardapio/dados/produtos";
 import { listarGruposCategoria, listarCategoriaGrupos } from "@/features/cardapio/dados/gruposCategoria";
 import {
@@ -439,6 +441,15 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
 
   // ── Offline-first (Leva 11): reenvio da fila local, em useDrenoFilaOffline ──
   useDrenoFilaOffline({ cargaOffline, currentUser, loading, pendenciasOffline, products, redeOnline, tenantIdRef });
+
+  // Rodada 1.3 da revisão (D-11): ao voltar para o app, as comandas são
+  // relidas do banco (o tempo real pode ter caído com a tela escondida).
+  useReleituraAoVoltar({
+    ativo: !!currentUser,
+    filaVazia: () => filaOffline.tamanho() === 0,
+    buscar: buscarPendingData,
+    definir: cargaComandas.definirComandas,
+  });
 
   // A carga, para quem está de fora (login, restauração, "recarregar"). Layout
   // effect: roda antes dos efeitos dos provedores de fora e de qualquer clique.
