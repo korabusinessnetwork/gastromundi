@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { getPermissions, mesclarPermissoes, ROLES } from "@/constants/roles";
 import { useSessaoCarga, COLUNAS_USERS } from "@/context/SessaoProvider";
 import { useSessao } from "@/context/SessaoContext";
@@ -32,6 +32,8 @@ import { isErroDeRede } from "@/lib/offline/rede";
 import { setTenantObservabilidade } from "@/lib/observabilidade";
 import { salvarSnapshot, lerSnapshot } from "@/lib/offline/snapshot";
 import IndicadorRede from "@/components/shared/IndicadorRede";
+import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
+import { partesQueNaoCarregaram } from "./regras/falhaNaCarga";
 import PonteLocalBridge from "@/components/shared/PonteLocalBridge";
 import ImpressaoLancamentosBridge from "@/components/shared/ImpressaoLancamentosBridge";
 // Carga e reenvio da fila: o resto do estoque mora no CatalogoProvider.
@@ -76,6 +78,7 @@ function montarMapaCargos(rows) {
  * Não tem estado de assunto nenhum. Quem monta é o `AppProvider`.
  */
 export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef, recarregarRef, permsColunaIndisponivelRef }) {
+  const [partesComFalha, setPartesComFalha] = useState([]);
   // ── Estado local ─────────────────────────────────────────────
   // F005 — sangrias e suprimentos da sessão de caixa (trilha de auditoria).
   // Matriz de permissões por cargo do tenant (role → mapa efetivo, já
@@ -298,6 +301,14 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       if (eCatGrupo) console.error("[bootstrap] categoria_grupo error:", eCatGrupo);
       if (eMovimentos) console.error("[bootstrap] caixa_movimentos error:", eMovimentos);
 
+      // Rodada 1.3 da revisão (D-13): o que falhou por outro motivo que não a
+      // internet vira aviso na tela, em vez de lista vazia calada.
+      setPartesComFalha(partesQueNaoCarregaram({
+        usuarios: eUsers, produtos: eProducts, comandas: ePending, fechamentos: eFech,
+        configuracao: eConfig, estoque: eEstoque, estabelecimento: eTenant,
+        grupos: eGrupos || eCatGrupo, movimentos: eMovimentos,
+      }, isErroDeRede));
+
       // ── Offline (Leva 11): sem internet, hidrata do último snapshot ──
       // e deixa o PDV operar; os pedidos entram na fila local.
       if (isErroDeRede(eProducts) || isErroDeRede(ePending)) {
@@ -461,6 +472,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     <>
       {children}
       <IndicadorRede online={redeOnline} pendencias={pendenciasOffline} visivel={!!currentUser} />
+      {currentUser && <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />}
       <PonteLocalBridge />
       <ImpressaoLancamentosBridge />
     </>

@@ -8,3 +8,4 @@
 - 1.2 (ajuste): a revisão de segurança mostrou que o caixa ainda podia inserir pagamento a mais numa venda fechada; 20270110 aplicada (item e pagamento só na gravação da venda; fechamentos sem exclusão). No banco real: venda grava 1/1, pagamento extra recusado. A parte do achado sobre DELETE não procedia: vendas, itens e pagamentos já recusavam exclusão.
 - 1.2: PR #227 mesclado (CI verde).
 - 1.3 (parte 3): R-09 já estava resolvido no computador pela outra sessão; o texto do celular passou a mostrar o percentual (teste novo). D-11: comandas relidas ao voltar para o app (gancho useReleituraAoVoltar, 4 testes) e cozinha relida ao voltar. Suíte 383 arquivos, 5783 testes, lint limpo.
+- 1.3 (parte 4): D-13, aviso na tela quando parte da carga falha por motivo que não é internet (regra falhaNaCarga e AvisoFalhaNaCarga com testes). Suíte 385 arquivos, 5789 testes, lint limpo.
