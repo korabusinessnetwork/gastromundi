@@ -9,3 +9,4 @@
 - 1.2: PR #227 mesclado (CI verde).
 - 1.3 (parte 3): R-09 já estava resolvido no computador pela outra sessão; o texto do celular passou a mostrar o percentual (teste novo). D-11: comandas relidas ao voltar para o app (gancho useReleituraAoVoltar, 4 testes) e cozinha relida ao voltar. Suíte 383 arquivos, 5783 testes, lint limpo.
 - 1.3 (parte 4): D-13, aviso na tela quando parte da carga falha por motivo que não é internet (regra falhaNaCarga e AvisoFalhaNaCarga com testes). Suíte 385 arquivos, 5789 testes, lint limpo.
+- 1.3 (parte 5): D-12, estado do caixa relido do banco ao voltar para o app e antes de sangria ou suprimento (regra estadoDoCaixaDaConfig com teste; teste de provider que falha sem a correção e passa com ela). Suíte 386 arquivos, 5793 testes, lint limpo.

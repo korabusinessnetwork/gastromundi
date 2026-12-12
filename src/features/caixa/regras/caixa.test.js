@@ -99,3 +99,22 @@ describe("situacaoCaixa", () => {
     }
   });
 });
+
+// Rodada 1.3 da revisão (D-12): caixa aberto, fundo e início da sessão eram
+// lidos só na abertura do app; o fechamento feito em outro aparelho não chegava.
+describe("estadoDoCaixaDaConfig", () => {
+  it("monta o estado a partir das linhas de configuração", async () => {
+    const { estadoDoCaixaDaConfig } = await import("./caixa");
+    expect(estadoDoCaixaDaConfig([
+      { key: "caixa_aberto", value: "false" },
+      { key: "fundo_atual", value: "150" },
+      { key: "sessao_aberta_em", value: "2026-12-12T10:00:00.000Z" },
+    ])).toEqual({ caixaAberto: false, fundoAtual: 150, sessaoAbertaEm: "2026-12-12T10:00:00.000Z" });
+  });
+
+  it("chave que não veio fica de fora, para não apagar o que a tela já sabe", async () => {
+    const { estadoDoCaixaDaConfig } = await import("./caixa");
+    expect(estadoDoCaixaDaConfig([{ key: "caixa_aberto", value: true }])).toEqual({ caixaAberto: true });
+    expect(estadoDoCaixaDaConfig(null)).toEqual({});
+  });
+});

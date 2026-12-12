@@ -38,3 +38,8 @@ export function cancelarLancamentosDaVenda(vendaId, { canceladoPor, canceladoEm,
     })
     .eq("venda_id", vendaId);
 }
+
+/** Caixa aberto, fundo e início da sessão, como estão no banco agora (D-12). */
+export function lerEstadoDoCaixa() {
+  return supabase.from("config").select("key,value").in("key", ["caixa_aberto", "fundo_atual", "sessao_aberta_em"]);
+}

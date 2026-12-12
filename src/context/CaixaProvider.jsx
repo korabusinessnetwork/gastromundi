@@ -5,7 +5,9 @@ import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { gravarConfig } from "./gravarConfig";
 import { gravarVendaNormalizada, marcarVendaCancelada, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
-import { gravarFechamento, registrarMovimento, cancelarLancamentosDaVenda } from "@/features/caixa/dados/caixa";
+import { gravarFechamento, registrarMovimento, cancelarLancamentosDaVenda, lerEstadoDoCaixa } from "@/features/caixa/dados/caixa";
+import { estadoDoCaixaDaConfig } from "@/features/caixa/regras/caixa";
+import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { lerValor, validarMovimento } from "@/features/caixa/regras/caixaMovimentos";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { logAction } from "@/features/auditoria/dados/logger";
@@ -203,6 +205,30 @@ export function CaixaProvider({ children }) {
     return { error: null };
   };
 
+  // ── Estado do caixa entre aparelhos (rodada 1.3 da revisão, D-12) ──
+  // Caixa aberto, fundo e início da sessão eram lidos só na abertura do app,
+  // e o fechamento feito em outro aparelho não chegava. Relê ao voltar para o
+  // app e antes de movimentar dinheiro. Leitura com erro não mexe em nada.
+  const sincronizarCaixa = async () => {
+    try {
+      const { data, error } = await lerEstadoDoCaixa();
+      if (error) return {};
+      const estado = estadoDoCaixaDaConfig(data);
+      if (estado.caixaAberto !== undefined) setCaixaAbertoLocal(estado.caixaAberto);
+      if (estado.fundoAtual !== undefined) setFundoAtualLocal(estado.fundoAtual);
+      if (estado.sessaoAbertaEm !== undefined) setSessaoAbertaEmLocal(estado.sessaoAbertaEm);
+      return estado;
+    } catch {
+      return {};
+    }
+  };
+
+  useEffect(() => {
+    if (!currentUser) return undefined;
+    return aoVoltarParaOApp(sincronizarCaixa);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id]);
+
   // ── Actions: Movimentos de caixa (F005) ───────────────────────
   // Sangria (dinheiro sai) e suprimento (troco entra). Sem otimismo: só
   // entra no estado local depois que o banco confirmou — um movimento que
@@ -210,8 +236,10 @@ export function CaixaProvider({ children }) {
   const registrarMovimentoCaixa = async ({ tipo, valor, motivo, autorizadoPor, disponivel } = {}) => {
     // O botão só aparece com o caixa aberto, mas outro dispositivo pode ter
     // fechado o caixa com este modal já na tela: o movimento entraria numa
-    // sessão que o fechamento não vai mais somar.
-    if (!caixaAberto) {
+    // sessão que o fechamento não vai mais somar. Rodada 1.3 da revisão
+    // (D-12): confere no banco, porque o estado da tela pode estar velho.
+    const doBanco = await sincronizarCaixa();
+    if (doBanco.caixaAberto === false || (doBanco.caixaAberto === undefined && !caixaAberto)) {
       return { error: { message: "O caixa está fechado, abra o caixa antes de movimentar dinheiro." } };
     }
 

@@ -62,3 +62,19 @@ export const ROTULO_SITUACAO = {
   sobra: "Sobra no Caixa",
   falta: "Falta no Caixa",
 };
+
+/**
+ * Estado do caixa a partir das linhas de `config` (rodada 1.3 da revisão de
+ * 2026-12, D-12). Só devolve as chaves que vieram: chave ausente não apaga o
+ * que a tela já sabe.
+ * @param {{key: string, value: unknown}[]|null} linhas
+ * @returns {{caixaAberto?: boolean, fundoAtual?: number, sessaoAbertaEm?: string|null}}
+ */
+export function estadoDoCaixaDaConfig(linhas) {
+  const porChave = new Map((linhas ?? []).map((l) => [l.key, l.value]));
+  const estado = {};
+  if (porChave.has("caixa_aberto")) estado.caixaAberto = porChave.get("caixa_aberto") === true || porChave.get("caixa_aberto") === "true";
+  if (porChave.has("fundo_atual")) estado.fundoAtual = Number(porChave.get("fundo_atual")) || 0;
+  if (porChave.has("sessao_aberta_em")) estado.sessaoAbertaEm = porChave.get("sessao_aberta_em") ?? null;
+  return estado;
+}

@@ -32,6 +32,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Avaliação de cliente só a gerência marca como resolvida ou apaga, e a avaliação pelo cardápio online tem limite contra envio em massa, uma por pedido." },
       { tipo: "corrigido", texto: "Excluir funcionário apaga também o acesso dele ao sistema, sem deixar conta sobrando." },
       { tipo: "corrigido", texto: "Ao voltar para o sistema depois de um tempo em outra tela, as comandas e os pedidos da cozinha são atualizados na hora, sem precisar recarregar." },
+      { tipo: "corrigido", texto: "Caixa fechado em outro aparelho é percebido na hora: sangria e suprimento conferem no sistema antes de registrar." },
       { tipo: "melhoria", texto: "Se parte dos dados não carregar ao abrir o sistema, aparece um aviso dizendo o quê, com um botão para recarregar, em vez de uma lista vazia." },
       { tipo: "corrigido", texto: "A configuração da taxa de serviço no celular mostra o percentual do estabelecimento, e não mais 10% fixo." },
       { tipo: "corrigido", texto: "Dinheiro aparece sempre com vírgula, como R$ 6,00, também no celular do garçom, no fechamento de caixa, nos relatórios e no cupom impresso." },

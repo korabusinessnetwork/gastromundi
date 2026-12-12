@@ -7,3 +7,4 @@
 - **1.2, X-09 (garçom lê CPF dos clientes):** não mexi. O garçom tem a permissão "Clientes" por padrão (constants/roles.js), então fechar a leitura quebraria uma função do produto. Fica para o dono decidir.
 - **1.2, bloqueio na desativação:** a tela não tem desativar funcionário, só excluir, e excluir agora apaga o acesso. Não há o que bloquear.
 - **1.2, X-12 (autor falso no registro de atividade):** ficou anotado. Conferir o operador no banco pede mapear todos os pontos que gravam o registro; é menor.
+- **1.3, D-12:** em vez de pôr a tabela config no tempo real (mudaria a publicação do Realtime e o custo), o caixa relê o próprio estado ao voltar para o app e antes de mexer em dinheiro. O valor inicial "aberto" ficou: a tela de carregamento cobre o momento antes da carga.
