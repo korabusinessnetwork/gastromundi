@@ -73,7 +73,12 @@ describe("RLS ligada, policy sem ENABLE não protege nada (20260920)", () => {
         ),
       );
       expect(criadoras.length).toBeGreaterThan(0);
-      for (const f of criadoras) expect(RLS_LIGADA > f || f === RLS_LIGADA).toBe(true);
+      // A corretiva liga a RLS da tabela. Policy criada ANTES dela não protegia
+      // nada até ela rodar; policy criada DEPOIS já nasce numa tabela com RLS
+      // ligada (ex.: fechamentos_sem_delete, 20270110). Por isso o que se cobra
+      // é que a corretiva ligue a RLS da tabela, e que exista policy anterior.
+      expect(SQL.get(RLS_LIGADA)).toMatch(new RegExp(`ENABLE ROW LEVEL SECURITY[\\s\\S]*${tabela}|${tabela}[\\s\\S]*ENABLE ROW LEVEL SECURITY`));
+      expect(criadoras.some((f) => f < RLS_LIGADA)).toBe(true);
     }
   });
 
