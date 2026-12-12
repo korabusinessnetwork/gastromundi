@@ -1,1 +1,2 @@
 - 3.1 renovação a partir de hoje (20270116), estorno pelos dias somados; guardas novas e a antiga atualizada; src/lib 1104/1104, console 529/529.
+- 3.2 garçom e clientes (20270117): pode_ver_clientes, policies, endereço fora da nota da comanda, padrão do cargo sem Clientes; vitest 5864/5864. Teste por papel no banco fica para a aplicação em produção (3.4).

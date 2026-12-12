@@ -2,5 +2,5 @@
 
 status: EM_ANDAMENTO
 fase: Onda 3
-tarefa atual: 3.2
-próximo passo: mapear quem lê clientes no app do garçom e as policies de clientes em produção.
+tarefa atual: 3.3
+próximo passo: achar onde o cadastro chama o Supabase Auth e pôr o Turnstile atrás de VITE_TURNSTILE_SITE_KEY.

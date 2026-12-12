@@ -16,7 +16,10 @@ export const ROLES = {
     permissions: {
       pdv: false, produtos: false, relatorio: false,
       configuracoes: false, transferir: false, palm: true, estoque: false,
-      financeiro: false, cozinha: true, clientes: true,
+      // X-09 (LGPD, 2026-12-12): o cadastro completo de clientes não é do
+      // garçom por padrão. O estabelecimento pode liberar em Usuários, e o
+      // banco segue a mesma liberação (pode_ver_clientes, 20270117).
+      financeiro: false, cozinha: true, clientes: false,
     },
   },
   caixa: {
@@ -52,7 +55,7 @@ export const ROLES = {
 };
 
 export const ROLE_FEATURES = {
-  garcom:  ["Palm, tirar pedidos", "Cozinha (KDS)", "Clientes"],
+  garcom:  ["Palm, tirar pedidos", "Cozinha (KDS)"],
   caixa:   ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Cozinha (KDS)", "Clientes"],
   gerente: ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Relatório de Vendas", "Cadastro de Produtos", "Financeiro", "Cozinha (KDS)", "Clientes"],
   admin:   ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Relatório de Vendas", "Cadastro de Produtos", "Configurações", "Financeiro", "Cozinha (KDS)", "Clientes"],

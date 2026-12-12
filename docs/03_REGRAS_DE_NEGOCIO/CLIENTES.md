@@ -21,11 +21,13 @@ O cliente é opcionalmente vinculado a uma venda no PDV. Seu histórico é const
 ## Permissões
 | Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
-| Ver clientes | ✓ | ✓ | ✓ | ✓ | — |
-| Criar/editar cliente | ✓ | ✓ | ✓ | ✓ | — |
+| Ver clientes | ✓ | ✓ | ✓ | só se liberado | — |
+| Criar/editar cliente | ✓ | ✓ | ✓ | só se liberado | — |
 | Excluir/mesclar cliente | ✓ | ✓ | — | — | — |
 | Ver histórico financeiro do cliente | ✓ | ✓ | (parcial) | — | — |
 | Revelar o CPF completo do cliente | ✓ | ✓ | — | — | — |
+
+Garçom e clientes (X-09, LGPD, 2026-12-12): por padrão o garçom não vê o cadastro de clientes. O estabelecimento pode liberar a permissão "Clientes" para o cargo ou para a pessoa, e o banco segue a mesma liberação (`pode_ver_clientes`, migration 20270117).
 
 ## Exceções
 - Exclusão de cliente com histórico é **anonimização** (preserva integridade de vendas/lançamentos), não remoção física.
@@ -67,7 +69,7 @@ O cliente é opcionalmente vinculado a uma venda no PDV. Seu histórico é const
 ## Estado da Implementação (F010, 2026-07-06)
 
 Implementado:
-- Tabela `public.clientes` (`supabase/migrations/20260713_clientes.sql`): nome, telefone, endereço, observações, `anonimizado`. RLS: leitura para qualquer autenticado; inserção/edição para garçom/caixa/gerente/admin; exclusão restrita a gerente/admin.
+- Tabela `public.clientes` (`supabase/migrations/20260713_clientes.sql`): nome, telefone, endereço, observações, `anonimizado`. RLS: leitura, inserção e edição para caixa, gerente e admin, e para o garçom só com a permissão "Clientes" liberada (20270117); exclusão restrita a gerente/admin.
 - Vínculo opcional `cliente_id` em `public.vendas` e `public.lancamentos` (mesma migração) — reaproveita o fiado já existente como conta a receber no Financeiro (decisão 016); **não** foi criado um segundo sistema de fiado.
 - `src/features/clientes/dados/clientes.js`: `cadastrarCliente`, `atualizarCliente`, `listarClientes` (busca por nome/telefone), `buscarHistoricoCliente` (vendas + lançamentos de fiado do cliente), `registrarPagamentoFiado` (delega para `baixarConta` do Financeiro), `calcularSaldoDevedor` (função pura, testada), `anonimizarCliente` (exclusão por anonimização — apaga os dados pessoais, marca `anonimizado` e emite `cliente.anonimizado`).
 - Telefone tem regra única em `src/lib/telefone.js` (máscara + validação DDD e 8/9 dígitos), aplicada no cadastro, na edição e no cadastro rápido do fiado; é gravado só em dígitos e formatado na exibição.
