@@ -9,3 +9,4 @@
 - 4.6 programas locais: P-10, P-12, P-16; Kora Printer 1.6.0; vitest 5944/5944, node --test do importador 2/2, lint limpo.
 - 4.7 R-07 com testes; vitest 5949/5949, lint limpo. PR 247 (4.5) mesclado.
 - 4.8 docs e CI; vitest 5949/5949, lint limpo. PR 248 (4.6 e 4.7) mesclado; Kora Printer 1.6.0 publicado pelo CI.
+- 4.9 produção: 20270118 e 20270119 aplicadas (3 CHECKs validados, UNIQUE da nota, trava com RLS e 2 políticas, anon sem assinatura_ativa, hook com 'null'::jsonb, anon com statement_timeout de 5s); garçom recusado em proximo_numero_nfce e set_contingencia_fiscal, gerente aceito, tudo com rollback; 10 funções publicadas; release kora-printer-v1.6.0 confirmado.

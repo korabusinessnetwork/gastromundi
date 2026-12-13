@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-13",
     titulo: "Quarta onda da revisão, primeira parte",
     itens: [
+      { tipo: "interno", texto: "As proteções novas do banco e do servidor desta onda já estão valendo no sistema em uso." },
       { tipo: "corrigido", texto: "O caixa não deixa fechar uma venda se ele foi fechado em outro aparelho, e avisa por quê." },
       { tipo: "corrigido", texto: "A mesma conta aberta no celular e no computador não edita a mesma comanda ao mesmo tempo." },
       { tipo: "corrigido", texto: "Quando a internet oscila, as comandas e a cozinha buscam de novo o que mudou enquanto estavam fora." },

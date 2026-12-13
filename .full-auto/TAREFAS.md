@@ -9,4 +9,4 @@
 - [x] 4.6 Programas locais: P-10 (bloqueio por aparelho no pareamento), P-12 (atualizador com prazo e limpeza), P-16 (importador em fila e nome com hora), P-18. P-02, P-11, P-14, P-15, P-19 ficaram de fora, ver DECISOES. Kora Printer 1.6.0.
 - [x] 4.7 Cancelar venda devolve estoque (estoqueDaVenda, uma conta só com a baixa) e avisa quando há nota autorizada (R-07). Subproduto de combo não volta; venda relida do banco devolve só o produto principal.
 - [x] 4.8 Docs e CI: M-01, M-18, M-19, M-20, M-21, M-22, R-15, I-16, I-19.
-- [~] 4.9 Produção: aplicar o que a onda precisar, com autorização, e mesclar.
+- [x] 4.9 Produção: migrations 20270118 e 20270119 aplicadas, 10 funções publicadas, conferência por papel feita, PR 249 mesclado.
