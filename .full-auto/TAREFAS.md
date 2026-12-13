@@ -6,7 +6,7 @@
 - [x] 4.3 Banco: migration 20270118 (B-15/X-13, B-16, B-18, B-19, X-08, X-10, X-11, X-14 teto geral, X-17, I-22). Índice de comanda aberta (D-09) e o nascimento pela vitrine (X-14) ficaram de fora, ver DECISOES. Aplicar na 4.9.
 - [x] 4.4 NFC-e antes de ligar: D-03, S-03 (confere com a venda gravada), S-04 (trava por venda, migration 20270119), S-08, S-09, S-11, R-01, M-02 (doc; falta botão de reenvio, ver PENDENCIAS).
 - [x] 4.5 Telas: T-07, T-08, T-10, T-12, T-13, T-14, T-15, T-16, P-18, e guarda de texto para ponte, printer e funções do servidor.
-- [~] 4.6 Programas locais: P-10, P-11, P-12, P-14, P-16, P-19, P-02, P-15.
-- [ ] 4.7 Cancelar venda devolve estoque e manda cancelar a nota (R-07).
+- [x] 4.6 Programas locais: P-10 (bloqueio por aparelho no pareamento), P-12 (atualizador com prazo e limpeza), P-16 (importador em fila e nome com hora), P-18. P-02, P-11, P-14, P-15, P-19 ficaram de fora, ver DECISOES. Kora Printer 1.6.0.
+- [~] 4.7 Cancelar venda devolve estoque e manda cancelar a nota (R-07).
 - [ ] 4.8 Docs e CI: M-01, M-18 a M-22, R-15, I-16, I-19.
 - [ ] 4.9 Produção: aplicar o que a onda precisar, com autorização, e mesclar.

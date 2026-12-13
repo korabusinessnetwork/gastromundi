@@ -15,3 +15,9 @@
 - **4.4, S-04:** trava numa tabela própria (20270119), tomada antes de numerar e solta no finally; sem a tabela a função segue como antes, para não quebrar se for publicada antes da migration.
 - **4.4, S-08:** a fila só pega nota com XML assinado; um status próprio para reserva sem XML pediria mudar o CHECK de status e fica para quando a NFC-e for ligada.
 - **4.4, R-01:** com regime normal, a base do ICMS continua no vProd; desconto rateado ainda não abate a base. Os estabelecimentos de hoje são Simples (sem base). Revisar junto com a homologação do primeiro cliente de regime normal.
+- **4.6, P-11 (nome no anúncio da rede):** mantido. O app do garçom usa o nome para escolher o Kora Printer certo quando há mais de um na rede, e o nome do estabelecimento é público.
+- **4.6, P-19 (primeiro vínculo de qualquer endereço):** não feito. Uma lista fixa de domínios (kora.codes) quebraria estabelecimento white-label com domínio próprio (os testes já usam app.gastromundi.com). O certo é pedir confirmação na janela do Kora Printer, que fica junto do P-02.
+- **4.6, P-02 (token por celular):** não feito nesta onda. Mexe na Ponte, no app Android e na janela do Kora Printer ao mesmo tempo, com teste em aparelho real; vale uma rodada própria.
+- **4.6, P-14 (cleartext no Android):** não feito. O Android não deixa liberar só redes privadas por configuração, e o endereço do computador do caixa só é conhecido no pareamento; a navegação restrita do WebView continua sendo a defesa.
+- **4.6, P-15 (importador fora do repositório):** não feito. Empacotar as regras do importador é trabalho de build com teste do .exe; fica para quando o importador for distribuído.
+- **4.6, P-12:** o vigia que reabre a versão antiga se a nova não subir não foi feito; prazo e limpeza do download foram.

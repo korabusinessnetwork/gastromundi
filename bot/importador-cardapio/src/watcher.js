@@ -10,6 +10,7 @@ import path from "node:path";
 import chokidar from "chokidar";
 
 import { importarCardapio, resumoImportacao, formatoDoArquivo } from "./core.js";
+import { nomeDeDestino } from "./destino.js";
 
 const carimbo = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 const log = (msg) => console.log(`[${carimbo()}] ${msg}`);
@@ -18,7 +19,8 @@ const log = (msg) => console.log(`[${carimbo()}] ${msg}`);
 async function moverPara(subpasta, arquivo, base) {
   const destinoDir = path.join(base, subpasta);
   await mkdir(destinoDir, { recursive: true });
-  const destino = path.join(destinoDir, path.basename(arquivo));
+  // P-16: com a hora no nome, nada antigo é sobrescrito.
+  const destino = path.join(destinoDir, nomeDeDestino(path.basename(arquivo)));
   await rename(arquivo, destino);
 }
 
@@ -55,11 +57,14 @@ export async function vigiar(pasta, supabase) {
     awaitWriteFinish: { stabilityThreshold: 1500, pollInterval: 200 }, // espera a copia terminar
   });
 
+  // P-16: uma planilha de cada vez. Duas soltas juntas importavam em
+  // paralelo e brigavam pelos mesmos produtos.
+  let fila = Promise.resolve();
   observador.on("add", (arquivo) => {
     // Ignora qualquer coisa fora da raiz (as subpastas de destino) e nao-planilhas.
     if (path.dirname(path.resolve(arquivo)) !== base) return;
     if (!formatoDoArquivo(arquivo)) return;
-    processar(arquivo, supabase, base);
+    fila = fila.then(() => processar(arquivo, supabase, base)).catch(() => {});
   });
 
   return observador;

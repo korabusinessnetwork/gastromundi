@@ -24,3 +24,4 @@
 ## Onda 4
 
 - **Antes de ligar a NFC-e para um cliente:** falta reenviar as notas pendentes pela tela (botão em Notas emitidas) e, de preferência, um reenvio automático para todos os estabelecimentos (M-02). Hoje o reenvio só acontece chamando a função à mão. É trabalho de código; me peça quando a NFC-e for entrar.
+- **Kora Printer, próxima rodada própria:** token por celular com "desligar este celular" e confirmação na janela para o primeiro vínculo (P-02 e P-19). Precisa de teste num celular Android de verdade com o app do garçom.

@@ -44,6 +44,9 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "No estoque, o cartão mostra quantos produtos têm estoque, e o botão diz Registrar entrada (pede senha)." },
       { tipo: "melhoria", texto: "No celular, Cardápio, Clientes e Relatórios ganharam ícones próprios no menu Mais." },
       { tipo: "corrigido", texto: "Avisos de contingência fiscal e mesas abertas seguem as cores do tema do estabelecimento." },
+      { tipo: "corrigido", texto: "Kora Printer 1.6.0: quem erra o código de pareamento cinco vezes fica bloqueado só no próprio aparelho, e o garçom ainda consegue parear com o mesmo código." },
+      { tipo: "corrigido", texto: "Kora Printer 1.6.0: atualização com prazo para baixar e sem deixar arquivo pela metade no computador." },
+      { tipo: "corrigido", texto: "Importador de cardápio: planilhas soltas juntas entram uma de cada vez, e arquivos com o mesmo nome não se apagam mais." },
     ],
   },
   {

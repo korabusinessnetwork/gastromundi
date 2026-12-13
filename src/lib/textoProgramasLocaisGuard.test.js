@@ -64,3 +64,14 @@ describe("texto de tela dos programas locais", () => {
     expect(janela).toEqual(expect.arrayContaining(["index.html", "janela.js", "config.js"]));
   });
 });
+
+// P-12: o atualizador do Kora Printer baixa com prazo e não deixa o
+// instalador pela metade na pasta temporária.
+describe("atualizador do Kora Printer", () => {
+  const main = readFileSync(join(RAIZ, "printer/main.js"), "utf8");
+  it("download com prazo e limpeza no erro", () => {
+    expect(main).toMatch(/fetch\(versaoNova\.link, \{ redirect: "follow", signal: AbortSignal\.timeout\(PRAZO_DOWNLOAD_MS\) \}\)/);
+    expect(main).toMatch(/try \{ arquivo\?\.destroy\(\); \}/);
+    expect(main).toMatch(/if \(destino\) \{ try \{ fs\.rmSync\(destino, \{ force: true \}\); \}/);
+  });
+});

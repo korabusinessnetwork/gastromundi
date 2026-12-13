@@ -285,6 +285,9 @@ const API_RELEASE = "https://api.github.com/repos/korabusinessnetwork/gastromund
 // Nome fixo: nada que vem da internet entra no caminho do que é executado.
 const ARQUIVO_INSTALADOR = "KoraPrinter-Setup-atualizacao.exe";
 
+/** P-12: tempo máximo para baixar o instalador (2 minutos). */
+const PRAZO_DOWNLOAD_MS = 120_000;
+
 /**
  * Baixa o instalador da versão nova, instala sem perguntar nada (/S) e o
  * instalador abre o programa de novo (--force-run). Só baixa de https dos
@@ -296,17 +299,20 @@ async function atualizarAgora() {
   if (!versaoNova?.link || !linkDeAtualizacaoConfiavel(versaoNova.link)) return { ok: false, erro: "Não há versão nova para instalar." };
   if (atualizacao?.fase === "baixando" || atualizacao?.fase === "instalando") return { ok: true };
   if (!NO_WINDOWS) { await shell.openExternal(versaoNova.link); return { ok: true }; }
+  // P-12: download com prazo, e o arquivo pela metade nunca fica para trás.
+  let destino = null;
+  let arquivo = null;
   try {
     avisarAtualizacao({ fase: "baixando", progresso: 0 });
     if (!versaoValida(versaoNova.versao)) throw new Error("versao");
-    const rel = await fetch(`${API_RELEASE}${versaoNova.versao}`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "kora-printer" } });
+    const rel = await fetch(`${API_RELEASE}${versaoNova.versao}`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "kora-printer" }, signal: AbortSignal.timeout(30_000) });
     const esperada = rel.ok ? digitalDoInstalador(await rel.json(), versaoNova.link) : null;
     if (!esperada) throw new Error("digital");
-    const res = await fetch(versaoNova.link, { redirect: "follow" });
+    const res = await fetch(versaoNova.link, { redirect: "follow", signal: AbortSignal.timeout(PRAZO_DOWNLOAD_MS) });
     if (!res.ok || !res.body || !linkDeAtualizacaoConfiavel(res.url)) throw new Error("download");
     const total = Number(res.headers.get("content-length")) || 0;
-    const destino = path.join(app.getPath("temp"), ARQUIVO_INSTALADOR);
-    const arquivo = fs.createWriteStream(destino);
+    destino = path.join(app.getPath("temp"), ARQUIVO_INSTALADOR);
+    arquivo = fs.createWriteStream(destino);
     const hash = crypto.createHash("sha256");
     let recebidos = 0;
     let ultimaPorcentagem = -1;
@@ -327,6 +333,8 @@ async function atualizarAgora() {
     setTimeout(sair, 1500);
     return { ok: true };
   } catch {
+    try { arquivo?.destroy(); } catch { /* já fechado */ }
+    if (destino) { try { fs.rmSync(destino, { force: true }); } catch { /* nada a apagar */ } }
     avisarAtualizacao({ fase: "erro", erro: "Não deu para baixar a versão nova. Confira a internet e tente de novo." });
     return { ok: false, erro: "Não deu para baixar a versão nova. Confira a internet e tente de novo." };
   }

@@ -577,7 +577,7 @@ async function tratarRequisicao(req, res) {
   if (rota === "POST /parear") {
     const { dados, erro } = await lerCorpo(req, res);
     if (erro) return responderJson(res, 400, { erro: recadoDeCorpo(erro, "o pareamento") });
-    const r = conferirCodigo(pareamento, dados?.codigo);
+    const r = conferirCodigo(pareamento, dados?.codigo, Date.now(), req.socket?.remoteAddress ?? "");
     pareamento = r.estado;
     if (r.status !== 200) return responderJson(res, r.status, { erro: r.erro });
     const v = resumoVinculo(config);
