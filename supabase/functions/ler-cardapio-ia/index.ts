@@ -29,6 +29,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { decidirAcesso, mensagemRecusa, PAPEIS_GERENCIA, lerCorpoJson } from "../_shared/guardaEntrada.ts";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
+import { avisarSentry } from "../_shared/sentry.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
@@ -225,6 +226,7 @@ Deno.serve(async (req) => {
     return json({ itens: texto });
   } catch (err) {
     console.error("ler-cardapio-ia error:", err);
+    avisarSentry("ler-cardapio-ia", err);
     return json({ erro: "Erro interno na leitura por IA." }, 500);
   }
 });

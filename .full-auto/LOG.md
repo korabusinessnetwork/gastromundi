@@ -8,3 +8,4 @@
 - 5.6 importador empacotado: build:bundle com esbuild, exe gerado (60 MB), executável Linux rodado fora do repositório, node --test 4/4, passo novo no CI.
 - 5.7 produção: 20270120 aplicada (authenticated e anon sem acesso à devolução, service_role com acesso, consumo devolve estabelecimento e dia, simulação com rollback); 3 funções publicadas; CodeQL corrigido (recusas em Map, versão validada); CI verde no fdb04739.
 - 5.8 Origin null recusado em todas as rotas da Ponte; vitest ponte+hooks 497/497, ponta a ponta com curl (15 casos).
+- 5.9 Sentry nas funções: _shared/sentry.ts com 5 testes, src/lib 1232/1232, deno check sem erro novo nas 12 funções, segredo SENTRY_DSN gravado (201), 12 funções publicadas.

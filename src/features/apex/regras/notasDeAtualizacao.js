@@ -36,6 +36,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "A devolução da pergunta do Jarvas e o reenvio das notas já valem no sistema em uso." },
       { tipo: "interno", texto: "O Kora Printer passa a recusar qualquer pedido de site com o endereço escondido, em todas as funções, e não só nas novas." },
       { tipo: "interno", texto: "Ajuste apontado pela análise automática de segurança do código na leitura do endereço do site pelo Kora Printer." },
+      { tipo: "interno", texto: "Falha inesperada nas funções do servidor passa a avisar a equipe pelo Sentry, sem levar dado de cliente." },
       { tipo: "interno", texto: "As proteções novas do banco e do servidor desta onda já estão valendo no sistema em uso." },
       { tipo: "corrigido", texto: "O caixa não deixa fechar uma venda se ele foi fechado em outro aparelho, e avisa por quê." },
       { tipo: "corrigido", texto: "A mesma conta aberta no celular e no computador não edita a mesma comanda ao mesmo tempo." },

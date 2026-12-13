@@ -30,6 +30,7 @@ import {
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import { decidirCotaJarvas, devolucaoDaPergunta, estoqueParaJarvas, modeloDoJarvas } from "../_shared/limiteJarvas.ts";
+import { avisarSentry } from "../_shared/sentry.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
@@ -197,6 +198,7 @@ Deno.serve(async (req) => {
     return json({ resposta });
   } catch (err) {
     console.error("jarvas-assistente error:", err);
+    avisarSentry("jarvas-assistente", err);
     return json({ error: "Erro interno do assistente." }, 500);
   } finally {
     if (!respondeu && devolucao) await devolverPergunta(devolucao);

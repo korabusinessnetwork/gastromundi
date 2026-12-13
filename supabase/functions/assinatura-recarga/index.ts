@@ -36,6 +36,7 @@ import { planejarRecarga, PREFIXO_RECARGA, podeDevolver, prazoDeDevolucao } from
 import { creditarPagamento } from "../_shared/creditoRecarga.ts";
 import { documentoValido } from "../_shared/cadastroSelfService.ts";
 import { decidirAcesso, PAPEIS_GERENCIA } from "../_shared/guardaEntrada.ts";
+import { avisarSentry } from "../_shared/sentry.ts";
 
 const ORIGENS_PERMITIDAS = lerOrigensPermitidas(Deno.env.get("ORIGENS_PERMITIDAS"));
 const COLUNAS_COBRANCA = "id, meses, forma, recorrente, valor, situacao, url_pagamento, cobranca_id, assinatura_id, criado_em";
@@ -292,6 +293,7 @@ Deno.serve(async (req) => {
     return json({ erro: "acao" }, 400);
   } catch (e) {
     console.error("[assinatura-recarga]", e instanceof Error ? e.message : "erro");
+    avisarSentry("assinatura-recarga", e);
     return json({ erro: "interno", mensagem: ERRO_INTERNO }, 500);
   }
 });

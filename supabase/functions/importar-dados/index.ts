@@ -49,6 +49,7 @@ import {
 } from "../../../src/features/importacao/regras/plano.js";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
+import { avisarSentry } from "../_shared/sentry.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
@@ -287,6 +288,7 @@ Deno.serve(async (req) => {
     // frase fechada. O erro de GRAVAÇÃO (r.error, acima) continua detalhado —
     // aquele é o que diz onde o arquivo parou e precisa chegar em quem importa.
     console.error("importar-dados error:", e);
+    avisarSentry("importar-dados", e);
     return json({ error: "Erro interno na importação." }, 500);
   }
 });

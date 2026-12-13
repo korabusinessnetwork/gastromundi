@@ -27,6 +27,8 @@
  * dizia que ele estava fora; o servidor, que estava dentro.
  */
 
+import { avisarSentry } from "./sentry.ts";
+
 /** Papéis aceitos por função — o mesmo gate que a tela já aplica. */
 export const PAPEIS_ADMIN = ["admin"] as const;
 export const PAPEIS_GERENCIA = ["admin", "gerente"] as const;
@@ -146,6 +148,7 @@ export function sanitizarHistorico(historico: unknown): TurnoConversa[] {
 export function registrarFalhaInterna(contexto: string, e: unknown): string {
   const detalhe = e instanceof Error ? (e.stack ?? e.message) : String(e);
   console.error(`[${contexto}] falha inesperada:`, detalhe);
+  avisarSentry(contexto, e);
   return "Erro interno. O detalhe técnico foi registrado no log da função.";
 }
 

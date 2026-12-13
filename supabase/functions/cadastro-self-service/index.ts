@@ -39,6 +39,7 @@ import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import { escolherProvedor, formaValida } from "../_shared/pagamento.ts";
 import { PACOTE_KORA, periodoDaAssinatura, precoDoPeriodoCentavos } from "../_shared/pacoteKora.js";
 import { creditarPagamento } from "../_shared/creditoRecarga.ts";
+import { avisarSentry } from "../_shared/sentry.ts";
 import {
   avancarCadastro,
   validarDadosEstabelecimento,
@@ -310,6 +311,7 @@ Deno.serve(async (req) => {
   } catch (e) {
     // O detalhe (nome de tabela, constraint) fica no log da função, não vai à tela.
     console.error("cadastro-self-service error:", e);
+    avisarSentry("cadastro-self-service", e);
     return json({ erro: "interno", mensagem: ERRO_INTERNO }, 500);
   }
 });

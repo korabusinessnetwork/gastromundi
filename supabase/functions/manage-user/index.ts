@@ -27,6 +27,7 @@ import {
 } from "../_shared/validacaoProvisionamento.ts";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
+import { avisarSentry } from "../_shared/sentry.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
@@ -235,6 +236,7 @@ Deno.serve(async (req) => {
     // do banco entregue a quem chamou. Fica no log da função e o cliente
     // recebe uma frase fechada, como nas outras funções.
     console.error("manage-user error:", e);
+    avisarSentry("manage-user", e);
     return json({ error: "Erro interno ao gerenciar o usuário." }, 500);
   }
 });

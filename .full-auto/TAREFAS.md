@@ -8,3 +8,4 @@
 - [x] 5.6 Importador de cardápio empacotado (P-15). Pronto: build gera o executável no CI.
 - [x] 5.7 Produção: migration 20270120 aplicada e conferida, jarvas-assistente, emitir-nfce e reenviar-nfce publicadas, PR 250 mesclado.
 - [x] 5.8 Origin null recusado em todas as rotas antigas da Ponte (pedido do dono).
+- [x] 5.9 Sentry nas funções do servidor (pedido do dono).

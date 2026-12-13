@@ -52,6 +52,7 @@ import { coordenada, validarEntradaProvisionamento } from "../_shared/validacaoP
 import { decidirAcesso, mensagemRecusa, PAPEIS_PLATAFORMA } from "../_shared/guardaEntrada.ts";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
+import { avisarSentry } from "../_shared/sentry.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
@@ -231,6 +232,7 @@ Deno.serve(async (req) => {
     // a mensagem dela carrega nome de tabela, coluna e constraint — desenho
     // interno do banco entregue a quem chamou. Fica no log da função.
     console.error("provisionar-estabelecimento error:", e);
+    avisarSentry("provisionar-estabelecimento", e);
     return json({ error: "Erro interno ao provisionar o estabelecimento." }, 500);
   }
 });
