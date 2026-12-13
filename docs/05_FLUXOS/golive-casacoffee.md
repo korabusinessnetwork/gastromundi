@@ -39,7 +39,7 @@ sobe com a tabela) é compromisso do dono — não há campo no banco.
 - Se o tenant é antigo e os usuários têm e-mail `@gastromundi.local`: rodar o **cutover**
   (`supabase/ops/CUTOVER_SUBDOMINIO_renomear_auth.sql` — pré-visualização primeiro, janela curta).
 - Criando na mão (painel de Auth): `app_metadata` precisa de `tenant_id` e
-  `gastro_role: 'dono'` (Paula) — sem isso a RLS não enxerga o tenant dela.
+  `gastro_role: 'admin'` (Paula; o papel do dono no sistema é `admin`) — sem isso a RLS não enxerga o tenant dela.
 - Equipe (caixa/garçom/cozinha): a própria Paula cria depois, pela **Área Admin** do app.
 
 ### 6. RLS — lembrete padrão

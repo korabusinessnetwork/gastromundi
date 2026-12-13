@@ -1,6 +1,6 @@
 # Estado
 
-status: EM_ANDAMENTO
+status: AGUARDANDO_MATHEUS
 fase: Onda 4 (itens restantes da revisão de 2026-12)
-tarefa atual: 4.8
-próximo passo: docs e CI: M-01, M-18 a M-22, R-15, I-16, I-19.
+tarefa atual: 4.9
+próximo passo: com a autorização, aplicar 20270118 e 20270119, publicar as funções da 4.2 e da 4.4, conferir por papel e mesclar.

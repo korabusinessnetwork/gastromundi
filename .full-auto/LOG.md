@@ -8,3 +8,4 @@
 - 4.5 telas e textos; guarda textoProgramasLocaisGuard (ponte, printer, funções); vitest 5942/5942, lint e build limpos. PR 246 (4.4) mesclado.
 - 4.6 programas locais: P-10, P-12, P-16; Kora Printer 1.6.0; vitest 5944/5944, node --test do importador 2/2, lint limpo.
 - 4.7 R-07 com testes; vitest 5949/5949, lint limpo. PR 247 (4.5) mesclado.
+- 4.8 docs e CI; vitest 5949/5949, lint limpo. PR 248 (4.6 e 4.7) mesclado; Kora Printer 1.6.0 publicado pelo CI.

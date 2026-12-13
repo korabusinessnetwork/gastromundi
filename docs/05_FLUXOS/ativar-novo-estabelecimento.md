@@ -7,19 +7,25 @@
 > e começar a vender — **sem SQL, sem depender do time**. É o fluxo que sustenta
 > o produto como SaaS white-label multi-tenant (decisão 017).
 
-## Antes de começar (feito pela plataforma, 1 vez)
+## Antes de começar: criar o estabelecimento
 
-Estes passos são da **Kora** (super-admin), não do dono do estabelecimento:
+Há duas portas, e nenhuma pede SQL (revisado em 2026-12-13, M-01 e M-19):
 
-1. **Provisionar o tenant** — `SELECT public.provisionar_tenant('Nome', 'slug', 'plano', '{tema}')`.
-   Cria o estabelecimento, resolve o `slug` (subdomínio), aplica o plano e já
-   **semeia os 3 grupos-default** (`comida`, `bebida`, `cafe` — migração `20260743`).
-2. **Tema white-label** (opcional) — rodar o `UPDATE tenants SET tema = ...` do
-   estabelecimento (ex.: `supabase/ops/casacoffee/SEED_tema_casacoffee.sql`). Sem tema custom, herda o
-   visual padrão. Login e sidebar já mostram o nome + "by Kora".
-3. **Criar o usuário dono/gerente** — no painel de auth, com `app_metadata`
-   contendo `tenant_id` e `gastro_role` (`dono` ou `gerente`). É esse usuário que
-   fará todo o resto sozinho, pela tela.
+1. **Pelo site, em `/comecar`:** o próprio dono cria a conta, paga a
+   assinatura e o estabelecimento nasce na confirmação do pagamento. Quem fez o
+   cadastro entra como `admin`. Detalhe em `docs/05_FLUXOS/cadastro-de-conta.md`.
+2. **Pelo Console da Kora:** a plataforma usa "Novo estabelecimento", que chama
+   a função `provisionar-estabelecimento`. Ela cria o estabelecimento, o plano,
+   os grupos de categoria padrão e o primeiro usuário `admin` com uma senha
+   provisória, que a tela mostra uma vez para ser passada ao dono.
+
+Nos dois casos o papel do dono no sistema é `admin` (a equivalência com os
+nomes da operação está em `memory/decisions.md`, seção "Papéis"). O tema
+(cores, logo, nome de exibição) é opcional: sem ele, o estabelecimento usa o
+visual padrão, e o dono ajusta depois em Configurações.
+
+Ao entrar, o dono vê o quadro **Falta configurar**, que lista o que ainda
+falta (cardápio, dados fiscais, equipe) com o atalho para cada item.
 
 A partir daqui **é tudo self-service**, feito pelo dono/gerente logado.
 
@@ -41,8 +47,8 @@ Ou seja: o dono **não precisa mexer em nada disso** para começar. Só o cardá
 ## Passo a passo (dono/gerente logado)
 
 ### 1. Cadastrar o cardápio — **obrigatório** · menu "Cadastro Produtos"
-- Botão de novo produto → nome, **preço**, **categoria** (texto livre: "Cafés",
-  "Doces", "Salgados"…), emoji e unidade.
+- Botão de novo produto: nome, **preço**, **categoria** (texto livre: "Cafés",
+  "Doces", "Salgados") e unidade.
 - A categoria **aparece sozinha** nos filtros e no PDV assim que o primeiro
   produto dela é salvo — não há tela separada de "criar categoria".
 - O `tenant_id` é preenchido **automaticamente** (isolamento por RLS) — o produto
@@ -63,8 +69,9 @@ Ou seja: o dono **não precisa mexer em nada disso** para começar. Só o cardá
   Alimenta o **Radar de Oportunidades** no Painel do Palm ("pediu comida e não pediu
   bebida e sobremesa"). Não afeta a venda em si.
 
-### 5. (Opcional) Convidar a equipe — menu "Área Admin"
-- Criar usuários `caixa` / `garcom` / `cozinha` com as permissões certas. O garçom
+### 5. (Opcional) Convidar a equipe: menu "Configurações", aba "Usuários"
+- Criar usuários `caixa` e `garcom` (e `gerente`, se houver), com as permissões
+  certas. A cozinha é uma permissão, não um papel. O garçom
   usa o **Palm** (celular); caixa/cozinha usam o desktop.
 
 ### 6. Abrir o caixa e vender — menu "Frente de Caixa"

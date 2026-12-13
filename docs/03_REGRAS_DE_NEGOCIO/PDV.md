@@ -53,15 +53,14 @@ Regras que valem em todas elas:
 - Caixa aberto para pagamentos em dinheiro; senão, bloquear e orientar abertura.
 - Quantidade > 0 e preço unitário ≥ 0; total da venda = soma dos itens − descontos + acréscimos.
 - Soma dos pagamentos = total da venda (incluindo troco em dinheiro).
-- Desconto dentro do limite do papel; acima disso, exigir autorização de gerente.
+- Todo desconto pede a senha de gerente ou admin, de qualquer valor (`ajusteExigeSenha` em `src/features/caixa/regras/vendas.js`). Acréscimo não pede senha. Não há limite de desconto por papel hoje.
 - Estoque: por padrão, alertar item sem saldo; **vender mesmo assim** é configurável por estabelecimento (não bloqueia a operação por padrão).
 
 ## Permissões
 | Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Registrar venda | ✓ | ✓ | ✓ | ✓ | — |
-| Desconto até o limite padrão | ✓ | ✓ | ✓ | ✓ | — |
-| Desconto acima do limite | ✓ | ✓ | (autorização) | (autorização) | — |
+| Dar desconto | ✓ (com senha) | ✓ (com senha) | (senha de gerente ou admin) | (senha de gerente ou admin) | — |
 | Cancelar venda | ✓ | ✓ | (autorização) | — | — |
 
 ## Exceções

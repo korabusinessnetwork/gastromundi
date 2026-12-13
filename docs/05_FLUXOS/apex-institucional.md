@@ -48,7 +48,7 @@ de design hi-fi `design_handoff_site_kora` (funil: atenção → confiança/prov
 | Inimigo | `ApexInimigo.jsx` | "PDV genérico" vs KORA — 4 comparações |
 | Funcionalidades | `ApexFuncionalidades.jsx` | 8 cards + banner escuro "do nosso jeito? não — do SEU" |
 | Como funciona | `ApexComoFunciona.jsx` | 3 passos até a primeira venda |
-| Planos | `ApexPlanos.jsx` | Construtor de plano por módulo; catálogo e preços em `catalogoDoSite.js` (compartilhado com o cadastro de conta) |
+| Pacote | `ApexPacote.jsx` | Pacote único (decisão 040), preço e períodos lidos de `supabase/functions/_shared/pacoteKora.js` pela regra `src/features/cadastro/regras/pacote.js`, a mesma que o cadastro e a cobrança usam |
 | FAQ | `ApexFaq.jsx` | 4 objeções de compra |
 | Demo | `ApexDemo.jsx` | Fechamento escuro; CTA verde de demo (ou "Entrar" sem `VITE_CONTATO_URL`) |
 | Rodapé | `ApexRodape.jsx` | Monograma + copyright dinâmico |
@@ -61,7 +61,7 @@ de design hi-fi `design_handoff_site_kora` (funil: atenção → confiança/prov
 - Nenhum dado específico de estabelecimento hardcodado
 - Link de contato comercial é opcional: se `VITE_CONTATO_URL` vazio, CTAs de demo apontam
   pra âncora `#demo` e o fechamento vira "Entrar" (login)
-- Preços exibidos são os da decisão 029 (`memory/decisions.md`) — ao mudar preço, mudar lá e aqui
+- Preço exibido é o da decisão 040 (`memory/decisions.md`). Ele mora só em `pacoteKora.js`: mudar lá muda o site, o cadastro e a cobrança juntos
 
 ### Responsivo (handoff "Site KORA Responsivo", artboards 834px e 390px)
 
