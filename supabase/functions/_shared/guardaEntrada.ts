@@ -148,3 +148,17 @@ export function registrarFalhaInterna(contexto: string, e: unknown): string {
   console.error(`[${contexto}] falha inesperada:`, detalhe);
   return "Erro interno. O detalhe técnico foi registrado no log da função.";
 }
+
+// ── Corpo do pedido (S-15) ──────────────────────────────────────────────
+//
+// `await req.json()` sem catch transformava um corpo malformado em 500 com o
+// texto da exceção. Corpo que não é um objeto JSON volta null, e a função
+// responde 400 "Pedido inválido.".
+export async function lerCorpoJson(req: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const corpo = await req.json();
+    return corpo && typeof corpo === "object" && !Array.isArray(corpo) ? corpo as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}

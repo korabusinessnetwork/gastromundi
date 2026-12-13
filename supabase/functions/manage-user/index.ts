@@ -17,7 +17,7 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { decidirAcesso, mensagemRecusa, PAPEIS_ADMIN } from "../_shared/guardaEntrada.ts";
+import { decidirAcesso, mensagemRecusa, PAPEIS_ADMIN, lerCorpoJson } from "../_shared/guardaEntrada.ts";
 import { removerCredencialOrfa } from "../_shared/provisionamento.ts";
 import {
   MAX_SENHA,
@@ -85,8 +85,9 @@ Deno.serve(async (req) => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    const body = await req.json();
-    const { action, username, password, auth_id, name, role } = body;
+    const body = await lerCorpoJson(req);
+    if (!body) return json({ error: "Pedido inválido." }, 400);
+    const { action, username, password, auth_id, name, role } = body as Record<string, any>;
 
     // ── 3. Ações ───────────────────────────────────────────────────
     if (action === "create") {
@@ -141,7 +142,13 @@ Deno.serve(async (req) => {
         user_metadata: { name, username, role },
       });
 
-      if (error) return json({ error: error.message }, 400);
+      if (error) {
+        // S-12: o texto do Auth não vai para a tela; só o caso que a pessoa
+        // consegue resolver ganha frase própria.
+        console.error("[manage-user] criar conta:", error.message);
+        const jaExiste = /already|registered|exists/i.test(error.message ?? "");
+        return json({ error: jaExiste ? "Este usuário de acesso já existe." : "Não foi possível criar a conta de acesso agora. Tente de novo." }, 400);
+      }
 
       // Vincula auth_id na tabela users — ESCOPADO ao tenant do chamador.
       // Sem o filtro de tenant, com username por-tenant o service_role
@@ -188,12 +195,19 @@ Deno.serve(async (req) => {
 
     if (action === "update_password") {
       if (!auth_id || !password) return json({ error: "auth_id e password obrigatórios." }, 400);
+      // S-15: a troca de senha tem os mesmos limites da criação.
+      if (typeof password !== "string" || password.length < MIN_SENHA || password.length > MAX_SENHA) {
+        return json({ error: `A senha precisa ter de ${MIN_SENHA} a ${MAX_SENHA} caracteres.` }, 400);
+      }
       if (!(await alvoDoMesmoTenant(auth_id))) {
         return json({ error: "Usuário não encontrado neste estabelecimento." }, 404);
       }
 
       const { error } = await supabaseAdmin.auth.admin.updateUserById(auth_id, { password });
-      if (error) return json({ error: error.message }, 400);
+      if (error) {
+        console.error("[manage-user] trocar senha:", error.message);
+        return json({ error: "Não foi possível trocar a senha agora. Tente de novo." }, 400);
+      }
 
       return json({ ok: true });
     }
@@ -205,7 +219,10 @@ Deno.serve(async (req) => {
       }
 
       const { error } = await supabaseAdmin.auth.admin.deleteUser(auth_id);
-      if (error) return json({ error: error.message }, 400);
+      if (error) {
+        console.error("[manage-user] excluir conta:", error.message);
+        return json({ error: "Não foi possível excluir a conta de acesso agora. Tente de novo." }, 400);
+      }
 
       return json({ ok: true });
     }

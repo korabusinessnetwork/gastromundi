@@ -31,3 +31,37 @@ export function decidirCotaJarvas(cota: CotaJarvas, erro: ErroRpc): { segue: tru
     mensagem: `O estabelecimento já fez as ${limite} perguntas de hoje que o plano inclui. Amanhã libera de novo.`,
   };
 }
+
+// ── Contexto e modelo (S-14, I-11) ──────────────────────────────────────
+
+/** Modelo padrão do assistente; o JARVAS_MODEL só troca dentro da família Haiku. */
+export const MODELO_JARVAS_PADRAO = "claude-haiku-4-5-20251001";
+
+/** I-11: um JARVAS_MODEL fora da família Haiku multiplicaria o custo por pergunta. */
+export function modeloDoJarvas(doAmbiente: string | undefined | null): string {
+  const m = String(doAmbiente ?? "").trim();
+  return /^claude-haiku-[a-z0-9.-]+$/.test(m) ? m : MODELO_JARVAS_PADRAO;
+}
+
+type LinhaEstoque = { produto_id: unknown; quantidade: unknown; minimo: unknown };
+
+/**
+ * S-14: o contexto leva só o estoque que precisa de atenção (no mínimo ou
+ * abaixo), com teto de linhas. Mandar o estoque inteiro gastava tokens à toa
+ * e, num cardápio grande, estourava o tamanho da pergunta.
+ */
+export function estoqueParaJarvas(
+  estoque: LinhaEstoque[] | null | undefined,
+  nomesPorId: Record<string, string>,
+  limite = 30,
+): Record<string, { quantidade: number; minimo: number }> {
+  const saida: Record<string, { quantidade: number; minimo: number }> = {};
+  for (const e of estoque ?? []) {
+    if (Object.keys(saida).length >= limite) break;
+    const quantidade = Number(e.quantidade);
+    const minimo = Number(e.minimo);
+    if (!Number.isFinite(quantidade) || !Number.isFinite(minimo) || quantidade > minimo) continue;
+    saida[nomesPorId[String(e.produto_id)] ?? String(e.produto_id)] = { quantidade, minimo };
+  }
+  return saida;
+}

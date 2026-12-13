@@ -296,7 +296,8 @@ Deno.serve(async (req: Request) => {
         .order("created_at", { ascending: false })
         .limit(5);
       if (existErro) {
-        return json({ error: "Falha ao checar nota existente da venda.", detalhe: existErro.message }, 500);
+        console.error("[emitir-nfce] checar nota existente:", existErro.message);
+        return json({ error: "Falha ao checar nota existente da venda." }, 500);
       }
       const jaEmitida = escolherNotaReaproveitavel(existentes ?? []);
       if (jaEmitida) {

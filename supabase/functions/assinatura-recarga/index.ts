@@ -35,6 +35,7 @@ import { escolherProvedor } from "../_shared/pagamento.ts";
 import { planejarRecarga, PREFIXO_RECARGA, podeDevolver, prazoDeDevolucao } from "../_shared/assinaturaRecarga.ts";
 import { creditarPagamento } from "../_shared/creditoRecarga.ts";
 import { documentoValido } from "../_shared/cadastroSelfService.ts";
+import { decidirAcesso, PAPEIS_GERENCIA } from "../_shared/guardaEntrada.ts";
 
 const ORIGENS_PERMITIDAS = lerOrigensPermitidas(Deno.env.get("ORIGENS_PERMITIDAS"));
 const COLUNAS_COBRANCA = "id, meses, forma, recorrente, valor, situacao, url_pagamento, cobranca_id, assinatura_id, criado_em";
@@ -72,7 +73,8 @@ Deno.serve(async (req) => {
 
     const { data: perfil } = await admin.from("users")
       .select("tenant_id, role, active").eq("auth_id", user.id).maybeSingle();
-    if (!perfil?.tenant_id || perfil.active === false || !["admin", "gerente"].includes(perfil.role)) {
+    // S-15: mesma guarda das outras funções; sem `active` confirmado, recusa.
+    if (!perfil?.tenant_id || !decidirAcesso(perfil, PAPEIS_GERENCIA).ok) {
       return json({ erro: "permissao", mensagem: "Só o dono ou o gerente podem mexer na assinatura." }, 403);
     }
     const tenantId: string = perfil.tenant_id;
@@ -182,9 +184,16 @@ Deno.serve(async (req) => {
         try {
           await provedor.estornarPagamento(c.pagamento_id);
         } catch (e) {
-          console.error("[assinatura-recarga] devolução recusada:", e instanceof Error ? e.message : "erro");
-          naoDevolvido += Number(c.valor || 0);
-          continue;
+          // S-16: o gateway recusa devolver o que já foi devolvido. Antes de
+          // contar como "não devolvido", confere a situação do pagamento.
+          const jaDevolvido = await provedor.detalharPagamento(c.pagamento_id)
+            .then((d) => d.situacao === "cancelada")
+            .catch(() => false);
+          if (!jaDevolvido) {
+            console.error("[assinatura-recarga] devolução recusada:", e instanceof Error ? e.message : "erro");
+            naoDevolvido += Number(c.valor || 0);
+            continue;
+          }
         }
         const { error } = await admin.rpc("estornar_credito_assinatura", {
           p_provedor: c.provedor, p_pagamento_id: c.pagamento_id, p_motivo: "Cancelado pelo dono dentro de 7 dias úteis",

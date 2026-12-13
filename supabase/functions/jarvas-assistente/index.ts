@@ -25,10 +25,11 @@ import {
   mensagemRecusa,
   PAPEIS_GERENCIA,
   sanitizarHistorico,
+  lerCorpoJson,
 } from "../_shared/guardaEntrada.ts";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
-import { decidirCotaJarvas } from "../_shared/limiteJarvas.ts";
+import { decidirCotaJarvas, estoqueParaJarvas, modeloDoJarvas } from "../_shared/limiteJarvas.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
@@ -72,9 +73,19 @@ Deno.serve(async (req) => {
       return json({ error: mensagemRecusa(acesso.motivo, "Assistente disponível apenas para gerência.") }, 403);
     }
 
-    const { pergunta, historico } = await req.json();
+    const corpo = await lerCorpoJson(req);
+    if (!corpo) return json({ error: "Pedido inválido." }, 400);
+    const { pergunta, historico } = corpo as { pergunta?: unknown; historico?: unknown };
     if (!pergunta || typeof pergunta !== "string" || pergunta.length > 1000) {
       return json({ error: "Pergunta inválida." }, 400);
+    }
+
+    // S-14: sem a chave da IA, a pergunta do dia não pode ser gasta à toa, e
+    // o nome da variável não vai para a tela (S-12).
+    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!apiKey) {
+      console.error("[jarvas-assistente] ANTHROPIC_API_KEY ausente.");
+      return json({ error: "O assistente não está disponível agora." }, 503);
     }
 
     // ── 1b. Limite diário do plano, antes de gastar com a IA ───────
@@ -87,7 +98,7 @@ Deno.serve(async (req) => {
 
     // Resumo de vendas 30d: agregado no Postgres (vendas/venda_itens),
     // não mais baixando sales JSONB inteira para somar em JS (TD009 etapa 2).
-    const [resumoVendasRes, fechRes, configRes, produtosRes, estoqueRes, insightsRes] = await Promise.all([
+    const [resumoVendasRes, fechRes, configRes, produtosRes, estoqueRes, insightsRes, tenantRes] = await Promise.all([
       supabaseClient.rpc("jarvas_resumo_vendas", { p_desde: corte30, p_limite_produtos: 15 }),
       supabaseClient.from("fechamentos").select("data, created_at").order("created_at", { ascending: false }).limit(5),
       supabaseClient.from("config").select("key, value").eq("key", "caixa_aberto"),
@@ -96,6 +107,8 @@ Deno.serve(async (req) => {
       // a key "estoque" da config foi removida
       supabaseClient.from("estoque").select("produto_id, quantidade, minimo"),
       supabaseClient.from("jarvas_insights").select("tipo, severidade, modulo, titulo, descricao, status, created_at").in("status", ["novo", "lido"]).order("created_at", { ascending: false }).limit(20),
+      // White-label: o nome no prompt é o do estabelecimento (S-14).
+      supabaseClient.from("tenants").select("nome").maybeSingle(),
     ]);
 
     const resumoVendas = (resumoVendasRes.data ?? {}) as {
@@ -111,12 +124,9 @@ Deno.serve(async (req) => {
     const caixaAberto = (configRes.data ?? []).find((c) => c.key === "caixa_aberto")?.value ?? null;
     const nomesPorId: Record<string, string> = {};
     for (const p of produtosRes.data ?? []) nomesPorId[String(p.id)] = String(p.name);
-    const estoqueLegivel = Object.fromEntries(
-      (estoqueRes.data ?? []).map((e) => [
-        nomesPorId[String(e.produto_id)] ?? String(e.produto_id),
-        { quantidade: Number(e.quantidade), minimo: Number(e.minimo) },
-      ]),
-    );
+    // S-14 e I-11: só o estoque que precisa de atenção, com teto.
+    const estoqueLegivel = estoqueParaJarvas(estoqueRes.data, nomesPorId);
+    const nomeEstabelecimento = String(tenantRes.data?.nome ?? "").trim() || "o estabelecimento";
 
     const contexto = {
       data_atual: new Date().toISOString(),
@@ -127,17 +137,15 @@ Deno.serve(async (req) => {
         por_dia: porDia,
         top_produtos: topProdutos,
       },
-      estoque_atual: estoqueLegivel,
+      estoque_no_minimo: estoqueLegivel,
       ultimos_fechamentos: (fechRes.data ?? []).map((f) => f.data),
       insights_jarvas_abertos: insightsRes.data ?? [],
     };
 
     // ── 3. Chama a API da Anthropic ────────────────────────────────
-    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-    if (!apiKey) return json({ error: "ANTHROPIC_API_KEY não configurada no Supabase." }, 500);
 
     const system = [
-      "Você é o Jarvas, a IA do GastroMundi — sistema de gestão de restaurante/varejo.",
+      `Você é o Jarvas, o assistente de gestão de ${nomeEstabelecimento}.`,
       `Está conversando com ${callerData.name} (${callerData.role}).`,
       "Responda em português do Brasil, de forma direta e prática, como um braço direito do dono.",
       "REGRAS OBRIGATÓRIAS:",
@@ -161,7 +169,7 @@ Deno.serve(async (req) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: Deno.env.get("JARVAS_MODEL") ?? "claude-haiku-4-5-20251001",
+        model: modeloDoJarvas(Deno.env.get("JARVAS_MODEL")),
         max_tokens: 1024,
         system,
         messages: mensagens,

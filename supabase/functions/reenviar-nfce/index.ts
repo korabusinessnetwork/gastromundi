@@ -137,7 +137,8 @@ Deno.serve(async (req: Request) => {
       .order("created_at", { ascending: true })
       .limit(LIMITE_LOTE);
     if (filaError) {
-      return json({ error: "Falha ao ler a fila de contingência.", detalhe: filaError.message }, 500);
+      console.error("[reenviar-nfce] ler a fila:", filaError.message);
+      return json({ error: "Falha ao ler a fila de contingência." }, 500);
     }
 
     const resumo = {

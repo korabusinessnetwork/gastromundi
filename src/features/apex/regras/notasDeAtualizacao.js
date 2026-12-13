@@ -31,6 +31,10 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "O saldo do dia conta as vendas pelo dia do estabelecimento, e os relatórios avisam que mostram os últimos 90 dias." },
       { tipo: "interno", texto: "Ao sair, a cópia sem internet do estabelecimento é apagada do computador quando não há nada para enviar." },
       { tipo: "interno", texto: "No celular do garçom, avisos e a folha da comanda não disparam mais depois que a tela foi fechada." },
+      { tipo: "melhoria", texto: "O assistente Jarvas usa o nome do estabelecimento, olha só o estoque que está no mínimo e não gasta a pergunta do dia quando está fora do ar." },
+      { tipo: "corrigido", texto: "Trocar a senha de um funcionário pede o mesmo tamanho de senha do cadastro." },
+      { tipo: "corrigido", texto: "Mensagens de erro do servidor passam a ser frases claras, sem detalhe técnico." },
+      { tipo: "corrigido", texto: "Cancelar a assinatura não conta como não devolvido um pagamento que já tinha sido devolvido." },
     ],
   },
   {

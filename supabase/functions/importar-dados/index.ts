@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
       return json({ error: "csv (texto do arquivo) é obrigatório." }, 400);
     }
     if (csv.length > MAX_CSV_BYTES) {
-      return json({ error: "Arquivo maior que 5 MB — divida em partes menores." }, 400);
+      return json({ error: "Arquivo maior que 5 MB, divida em partes menores." }, 400);
     }
 
     const dryRun = body.dry_run === true;
@@ -126,7 +126,7 @@ Deno.serve(async (req) => {
       tenantAlvo = tenantCorpo;
     } else {
       // Admin comum só importa no próprio estabelecimento.
-      if (!callerData?.tenant_id) return json({ error: "Usuário sem tenant — relogue e tente de novo." }, 403);
+      if (!callerData?.tenant_id) return json({ error: "Usuário sem estabelecimento, saia e entre de novo." }, 403);
       if (tenantCorpo && tenantCorpo !== callerData.tenant_id) {
         return json({ error: "Você só pode importar no seu próprio estabelecimento." }, 403);
       }

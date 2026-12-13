@@ -26,7 +26,7 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { decidirAcesso, mensagemRecusa, PAPEIS_GERENCIA } from "../_shared/guardaEntrada.ts";
+import { decidirAcesso, mensagemRecusa, PAPEIS_GERENCIA, lerCorpoJson } from "../_shared/guardaEntrada.ts";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 
@@ -54,40 +54,27 @@ const IA_LIMITE_DIARIO = Number(Deno.env.get("IA_LIMITE_DIARIO") ?? "50");
  * que o Gemini retorna em `error.message`/`error.status`.
  */
 function causaGemini(status: number, body: string): { motivo: string; dica: string } {
-  let msgGoogle = "";
-  try {
-    const j = JSON.parse(body);
-    msgGoogle = j?.error?.message ?? j?.error?.status ?? "";
-  } catch {
-    msgGoogle = body.slice(0, 160);
-  }
-  const base = msgGoogle ? ` (Google: ${msgGoogle})` : "";
+  // S-12: o texto do Google e os nomes das variáveis ficam no log da função;
+  // a tela recebe só a causa e o que fazer.
+  console.error("[ler-cardapio-ia] Gemini recusou:", status, String(body ?? "").slice(0, 300));
   switch (status) {
     case 400:
-      return {
-        motivo: `Requisição recusada pelo Gemini${base}.`,
-        dica: "Confira o nome do modelo em GEMINI_MODEL (ex.: gemini-2.0-flash) e se as imagens são JPEG válidos.",
-      };
     case 401:
     case 403:
-      return {
-        motivo: `Chave da IA inválida ou API não habilitada${base}.`,
-        dica: "Gere a chave no Google AI Studio e habilite a 'Generative Language API' no projeto. Reconfigure o secret GEMINI_API_KEY.",
-      };
     case 404:
       return {
-        motivo: `Modelo do Gemini não encontrado${base}.`,
-        dica: "Ajuste GEMINI_MODEL para um modelo válido (ex.: gemini-2.0-flash ou gemini-1.5-flash).",
+        motivo: "A leitura por IA está com um problema de configuração.",
+        dica: "Avise o suporte. Enquanto isso, cadastre os produtos à mão ou pela planilha.",
       };
     case 429:
       return {
-        motivo: `Cota da IA esgotada no momento${base}.`,
-        dica: "Aguarde alguns minutos (limite grátis por minuto/dia) e tente de novo.",
+        motivo: "Cota da IA esgotada no momento.",
+        dica: "Aguarde alguns minutos e tente de novo.",
       };
     default:
       return {
-        motivo: `Gemini indisponível (HTTP ${status})${base}.`,
-        dica: "Instabilidade do serviço do Google — tente novamente em instantes.",
+        motivo: `Serviço da IA indisponível agora (HTTP ${status}).`,
+        dica: "Tente novamente em instantes.",
       };
   }
 }
@@ -136,7 +123,7 @@ Deno.serve(async (req) => {
     // isto é gated em admin/gerente (ConfiguracoesView), mas o servidor
     // aceitava qualquer sessão válida — garçom ou caixa podiam chamar a função
     // direto e queimar a cota grátis do Gemini do estabelecimento. O teto
-    // diário abaixo não tapa isso: ele é fail-open de propósito e conta por
+    // diário abaixo não tapa isso: ele recusa quando a contagem falha e conta por
     // tenant, não por quem tinha o direito de gastar.
     const { data: callerData } = await supabaseClient
       .from("users")
@@ -152,7 +139,9 @@ Deno.serve(async (req) => {
     }
 
     // ── 2. Valida as imagens recebidas ──────────────────────────────
-    const { imagens } = await req.json();
+    const corpo = await lerCorpoJson(req);
+    if (!corpo) return json({ erro: "Pedido inválido." }, 400);
+    const { imagens } = corpo as { imagens?: unknown };
     if (!Array.isArray(imagens) || imagens.length === 0) {
       return json({ erro: "Nenhuma imagem de cardápio recebida." }, 400);
     }
@@ -199,7 +188,10 @@ Deno.serve(async (req) => {
 
     // ── 4. Chama o Gemini (visão) ───────────────────────────────────
     const apiKey = Deno.env.get("GEMINI_API_KEY");
-    if (!apiKey) return json({ erro: "GEMINI_API_KEY não configurada no Supabase." }, 500);
+    if (!apiKey) {
+      console.error("[ler-cardapio-ia] GEMINI_API_KEY ausente.");
+      return json({ erro: "A leitura por IA não está disponível agora." }, 503);
+    }
 
     const modelo = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.0-flash";
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;

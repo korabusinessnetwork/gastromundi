@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { decidirCotaJarvas } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
+import { decidirCotaJarvas, estoqueParaJarvas, modeloDoJarvas, MODELO_JARVAS_PADRAO } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
 
 describe("decidirCotaJarvas", () => {
   it("dentro do limite, a pergunta segue", () => {
@@ -24,5 +24,27 @@ describe("decidirCotaJarvas", () => {
 
   it("outro erro recusa, para não gastar com a IA sem saber o uso", () => {
     expect(decidirCotaJarvas(null, { code: "57014", message: "timeout" })).toMatchObject({ segue: false, status: 503 });
+  });
+});
+
+// S-14 e I-11: o assistente manda só o estoque que precisa de atenção e usa
+// um modelo da família liberada.
+describe("contexto e modelo do Jarvas", () => {
+  it("estoque: só o que está no mínimo ou abaixo, com teto", () => {
+    const nomes = { 1: "Café", 2: "Pão", 3: "Leite" };
+    const estoque = [
+      { produto_id: 1, quantidade: 2, minimo: 5 },
+      { produto_id: 2, quantidade: 50, minimo: 10 },
+      { produto_id: 3, quantidade: 10, minimo: 10 },
+    ];
+    expect(estoqueParaJarvas(estoque, nomes)).toEqual({ "Café": { quantidade: 2, minimo: 5 }, "Leite": { quantidade: 10, minimo: 10 } });
+    const muitos = Array.from({ length: 80 }, (_, i) => ({ produto_id: i, quantidade: 0, minimo: 1 }));
+    expect(Object.keys(estoqueParaJarvas(muitos, {}, 30))).toHaveLength(30);
+  });
+
+  it("modelo: só da família Haiku; o resto volta ao padrão", () => {
+    expect(modeloDoJarvas(undefined)).toBe(MODELO_JARVAS_PADRAO);
+    expect(modeloDoJarvas("claude-haiku-4-5-20251001")).toBe("claude-haiku-4-5-20251001");
+    expect(modeloDoJarvas("claude-opus-5-5")).toBe(MODELO_JARVAS_PADRAO);
   });
 });

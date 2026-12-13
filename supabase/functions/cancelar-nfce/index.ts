@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: `Só é possível cancelar uma NFC-e autorizada (status atual: ${nota.status}).` }, 409);
     }
     if (!nota.protocolo) {
-      return json({ error: "NFC-e sem protocolo de autorização — não é possível cancelar." }, 409);
+      return json({ error: "NFC-e sem protocolo de autorização, não é possível cancelar." }, 409);
     }
 
     // ── 5. Prazo de cancelamento (constante marcada ⟵ CONFIRMAR) ──────
