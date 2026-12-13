@@ -35,6 +35,9 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Trocar a senha de um funcionário pede o mesmo tamanho de senha do cadastro." },
       { tipo: "corrigido", texto: "Mensagens de erro do servidor passam a ser frases claras, sem detalhe técnico." },
       { tipo: "corrigido", texto: "Cancelar a assinatura não conta como não devolvido um pagamento que já tinha sido devolvido." },
+      { tipo: "melhoria", texto: "A vitrine do delivery aceita no máximo 20 pedidos por minuto por estabelecimento, contra robôs." },
+      { tipo: "melhoria", texto: "Fotos do cardápio do delivery só o dono e o gerente enviam, trocam e apagam." },
+      { tipo: "interno", texto: "Banco mais fechado: valores de venda sem negativo, chave da nota por estabelecimento, contingência fiscal só para quem emite e tempo máximo de consulta." },
     ],
   },
   {

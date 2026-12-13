@@ -209,7 +209,15 @@ describe("delivery, teto para pedido sem telefone (20260921)", () => {
       /CREATE OR REPLACE FUNCTION public\.delivery_rate_limit_check/i.test(SQL.get(f)),
     );
     expect(originais.length).toBeGreaterThan(1);
-    expect(originais[originais.length - 1]).toBe(RATE_LIMIT);
+    // A 20270118 refez a função (teto geral por estabelecimento, X-14). Quem
+    // vier depois da corretiva tem de manter o caminho sem telefone contado.
+    const depois = originais.filter((f) => f > RATE_LIMIT);
+    expect(originais).toContain(RATE_LIMIT);
+    for (const f of depois) {
+      const corpo = SQL.get(f).slice(SQL.get(f).search(/CREATE OR REPLACE FUNCTION public\.delivery_rate_limit_check/i));
+      expect(corpo, f).not.toMatch(/IS NULL\s+THEN\s+RETURN NEW/i);
+      expect(corpo, f).toMatch(/Muitos pedidos sem telefone/);
+    }
   });
 
   it("o caminho sem telefone deixou de ser saída livre e virou contagem por tenant", () => {

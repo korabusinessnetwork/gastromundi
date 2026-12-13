@@ -3,3 +3,4 @@
 - 4.0 triagem por três frentes paralelas, resumo em TRIAGEM.md.
 - 4.1 dados do front: D-10, D-12, D-14, D-16, D-17 (clientes e lançamentos), D-18, D-19, D-20, D-21, R-14, R-16, mais o teste do useApp com prazo maior; vitest 5900/5900, lint e build limpos.
 - 4.2 servidor: lerCorpoJson, manage-user, jarvas-assistente (chave antes da cota, nome do estabelecimento, estoque no mínimo, modelo Haiku), ler-cardapio-ia, assinatura-recarga (decidirAcesso, devolução já feita), detalhe técnico fora das NFC-e, travessões das mensagens; src/lib 1196/1196. PR 243 (4.1) mesclado, com o conserto dos temporizadores do Palm.
+- 4.3 migration 20270118 com guarda; guarda antigo do rate limit atualizado; src/lib 1135/1135. PR 244 (4.2) mesclado.

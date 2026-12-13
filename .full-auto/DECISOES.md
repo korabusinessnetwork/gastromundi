@@ -7,3 +7,7 @@
 - **4.2, devolver a pergunta do Jarvas quando a IA falha:** não feito. Conferir a chave antes de gastar cobre o caso comum; devolver a cota depois da chamada pediria uma função nova no banco.
 - **4.2, guarda de travessão nas funções:** passa para a 4.5, junto com ponte e printer. Nas funções o guarda pegaria também as mensagens de log, então precisa separar o que é tela do que é log.
 - **Funções publicadas na 4.9:** manage-user, jarvas-assistente, ler-cardapio-ia, assinatura-recarga, emitir-nfce, reenviar-nfce, cancelar-nfce, importar-dados (e cadastro-self-service, que usa o guardaEntrada).
+- **4.3, B-15/X-13:** em vez de conferir quem chama dentro das duas funções (o que quebraria a vitrine, que consulta a assinatura de outro estabelecimento pelo delivery_tenant_por_slug), o acesso direto foi tirado. Quem usa são funções do dono, que continuam podendo.
+- **4.3, D-09 (índice único de comanda aberta):** não feito. A comanda nova que sobe da fila sem internet bateria no índice e a fila descartaria os itens. Continua valendo a conferência no computador e no celular antes de criar.
+- **4.3, X-14 (nascimento pela vitrine):** mantido. Preencher a data de nascimento vazia pelo pedido é o "pergunta uma vez" da tela, uma escolha de produto; o teto geral de pedidos entrou.
+- **4.3, X-17 no hook:** "sem papel" vai como JSON null; `jsonb_set` com valor nulo apagaria o token inteiro.
