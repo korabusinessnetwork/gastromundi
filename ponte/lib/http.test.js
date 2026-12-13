@@ -236,3 +236,22 @@ describe("pedido do próprio PC, sem site nenhum", async () => {
     expect(origemOpaca("https://app.kora.codes")).toBe(false);
   });
 });
+
+// Rodada 5.8: `Origin: null` passava em TODA rota local como "programa do
+// próprio PC". Agora é site desconhecido em todas, tenha a Ponte dono ou não.
+describe("origem null é site desconhecido", async () => {
+  const { origemAceita, cabecalhosCors } = await import("./http.js");
+  it("não passa com endereço fixado", () => {
+    expect(origemAceita({ origem: "null", host: "localhost:8123", fixada: "https://app.kora.codes" })).toBe(false);
+  });
+  it("não passa nem nas rotas do primeiro vínculo", () => {
+    expect(origemAceita({ origem: "null", host: "localhost:8123", fixada: undefined, primeiroVinculo: true })).toBe(false);
+    expect(origemAceita({ origem: " NULL ", host: "localhost:8123", fixada: undefined })).toBe(false);
+  });
+  it("sem cabeçalho continua sendo programa do próprio PC", () => {
+    expect(origemAceita({ origem: undefined, host: "localhost:8123", fixada: "https://app.kora.codes" })).toBe(true);
+  });
+  it("não recebe cabeçalho de CORS", () => {
+    expect(cabecalhosCors({ origem: "null", host: "localhost:8123", fixada: undefined, primeiroVinculo: true })["Access-Control-Allow-Origin"]).toBeUndefined();
+  });
+});

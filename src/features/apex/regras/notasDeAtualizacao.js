@@ -34,6 +34,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "Kora Printer 1.7.0: liberar o sistema, desligar celulares e trocar a chave só funcionam pela janela dele, nunca por um site aberto no navegador." },
       { tipo: "interno", texto: "Ajustes apontados pela análise automática de segurança do código no Kora Printer." },
       { tipo: "interno", texto: "A devolução da pergunta do Jarvas e o reenvio das notas já valem no sistema em uso." },
+      { tipo: "interno", texto: "O Kora Printer passa a recusar qualquer pedido de site com o endereço escondido, em todas as funções, e não só nas novas." },
       { tipo: "interno", texto: "As proteções novas do banco e do servidor desta onda já estão valendo no sistema em uso." },
       { tipo: "corrigido", texto: "O caixa não deixa fechar uma venda se ele foi fechado em outro aparelho, e avisa por quê." },
       { tipo: "corrigido", texto: "A mesma conta aberta no celular e no computador não edita a mesma comanda ao mesmo tempo." },

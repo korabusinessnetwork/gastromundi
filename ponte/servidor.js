@@ -622,15 +622,17 @@ async function tratarRequisicao(req, res) {
   // logo abaixo — e é ele que /saude consulta antes de contar algo da casa.
   const ehRotaDoPrimeiroVinculo = (url.pathname === "/vincular" && (req.method === "POST" || req.method === "OPTIONS"))
     || (url.pathname === "/saude" && (req.method === "GET" || req.method === "OPTIONS"));
+  // O cabeçalho vai cru para a regra: normalizado, `Origin: null` virava
+  // vazio e passava como programa do próprio PC (rodada 5.8).
   const daCasa = origemAceita({
-    origem, host: req.headers.host, fixada: config.origemPermitida, primeiroVinculo: ehRotaDoPrimeiroVinculo,
+    origem: req.headers.origin, host: req.headers.host, fixada: config.origemPermitida, primeiroVinculo: ehRotaDoPrimeiroVinculo,
   });
   // O mesmo julgamento SEM a passagem do primeiro vínculo: "este endereço já é
   // conhecido?" — sem `Origin` (não é um site do navegador falando), a própria
   // ponte, ou o endereço fixado no vínculo. Site desconhecido responde false,
   // tenha a ponte dono ou não.
   const origemConhecida = origemAceita({
-    origem, host: req.headers.host, fixada: config.origemPermitida,
+    origem: req.headers.origin, host: req.headers.host, fixada: config.origemPermitida,
   });
   res.corsKora = cabecalhosCors({
     origem, host: req.headers.host, fixada: config.origemPermitida, primeiroVinculo: ehRotaDoPrimeiroVinculo,

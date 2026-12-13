@@ -86,6 +86,10 @@ export function normalizarOrigem(origem) {
  *   (descobrir a ponte e vincular). Só ela passa antes de haver dono.
  */
 export function origemAceita({ origem, host, fixada, primeiroVinculo = false } = {}) {
+  // Rodada 5.8: `Origin: null` é um site com a origem escondida (iframe com
+  // sandbox, srcdoc, data:, redirecionamento), não um programa do próprio PC.
+  // Antes virava "sem origem" e passava em todas as rotas locais.
+  if (origemOpaca(origem)) return false;
   const daVez = normalizarOrigem(origem);
   if (!daVez) return true;
 
