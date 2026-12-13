@@ -914,6 +914,7 @@ async function enriquecerItensFiscais(
         qCom: Number(it.qCom),
         vUnCom: Number(it.vUnCom),
         vProd: it.vProd != null ? Number(it.vProd) : undefined,
+        vDesc: it.vDesc != null ? Number(it.vDesc) : undefined,
       });
       itens.push({ ...it, ...campos });
     } catch (e) {

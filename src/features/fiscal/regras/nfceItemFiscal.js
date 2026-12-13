@@ -55,7 +55,8 @@ function texto(v) {
  *   cst_pis?:string, aliquota_pis?:number|string,
  *   cst_cofins?:string, aliquota_cofins?:number|string
  * }} fiscal  linha de itens_fiscal do produto
- * @param {{ crt:1|2|3, qCom:number, vUnCom:number, vProd?:number }} contexto
+ * @param {{ crt:1|2|3, qCom:number, vUnCom:number, vProd?:number, vDesc?:number }} contexto
+ *   vDesc: desconto rateado no item (R-01); abate a base do ICMS no regime normal.
  * @returns {{ ncm:string, cfop:string, cest?:string, icms:object, pis:object, cofins:object }}
  * @throws {Error} com mensagem clara quando falta campo obrigatório do regime
  */
@@ -78,7 +79,8 @@ export function montarItemFiscal(fiscal = {}, contexto = {}) {
   const aliqIcms = pct(fiscal.aliquota_icms);
   const reducao = pct(fiscal.reducao_base_icms);
 
-  const icms = montarIcms({ crt, fiscal, orig, aliqIcms, reducao, vProd });
+  const vDesc = Math.max(0, Number(contexto.vDesc) || 0);
+  const icms = montarIcms({ crt, fiscal, orig, aliqIcms, reducao, vProd, vDesc });
   const pis = montarPisCofins(fiscal.cst_pis, fiscal.aliquota_pis, vProd);
   const cofins = montarPisCofins(fiscal.cst_cofins, fiscal.aliquota_cofins, vProd);
 
@@ -93,7 +95,7 @@ export function montarItemFiscal(fiscal = {}, contexto = {}) {
  * Normal → CST (00 carrega base/alíquota/valor calculados). Valida a
  * presença do código obrigatório do regime.
  */
-function montarIcms({ crt, fiscal, orig, aliqIcms, reducao, vProd }) {
+function montarIcms({ crt, fiscal, orig, aliqIcms, reducao, vProd, vDesc = 0 }) {
   // ── Simples Nacional (CRT 1/2): CSOSN ──
   if (crt === 1 || crt === 2) {
     const csosn = texto(fiscal.csosn);
@@ -116,9 +118,10 @@ function montarIcms({ crt, fiscal, orig, aliqIcms, reducao, vProd }) {
   }
   const icms = { orig, cst };
   // 00: tributado integralmente → base de cálculo (com redução), alíquota
-  // e valor, todos determinísticos a partir de vProd.
+  // e valor. R-01: o desconto do item sai da base antes da redução. Taxa de
+  // serviço e acréscimo (vOutro) ficam fora da base, ver DECISOES da Onda 5.
   if (cst === "00") {
-    const vBC = money2(vProd * (1 - reducao / 100));
+    const vBC = money2(Math.max(0, vProd - vDesc) * (1 - reducao / 100));
     icms.modBC = 3; // 3 = valor da operação
     icms.vBC = vBC;
     icms.pICMS = aliqIcms;

@@ -56,6 +56,41 @@ describe("montarItemFiscal, Regime Normal (CRT 3)", () => {
     expect(r.icms.vICMS).toBe(4);
   });
 
+  it("CST 00 com desconto no item: a base abate o desconto (R-01)", () => {
+    const r = montarItemFiscal(
+      { ...BASE, cst_icms: "00", aliquota_icms: "18" },
+      { crt: 3, qCom: 1, vUnCom: 100, vProd: 100, vDesc: 10 },
+    );
+    expect(r.icms.vBC).toBe(90);
+    expect(r.icms.vICMS).toBe(16.2);
+  });
+
+  it("CST 00 com desconto e redução: abate o desconto e depois reduz", () => {
+    const r = montarItemFiscal(
+      { ...BASE, cst_icms: "00", aliquota_icms: "10", reducao_base_icms: "20" },
+      { crt: 3, qCom: 1, vUnCom: 50, vProd: 50, vDesc: 10 },
+    );
+    expect(r.icms.vBC).toBe(32);
+    expect(r.icms.vICMS).toBe(3.2);
+  });
+
+  it("taxa de serviço e acréscimo (vOutro) não entram na base", () => {
+    const r = montarItemFiscal(
+      { ...BASE, cst_icms: "00", aliquota_icms: "18" },
+      { crt: 3, qCom: 1, vUnCom: 100, vProd: 100, vOutro: 10 },
+    );
+    expect(r.icms.vBC).toBe(100);
+  });
+
+  it("desconto maior que o item não deixa base negativa", () => {
+    const r = montarItemFiscal(
+      { ...BASE, cst_icms: "00", aliquota_icms: "18" },
+      { crt: 3, qCom: 1, vUnCom: 5, vProd: 5, vDesc: 8 },
+    );
+    expect(r.icms.vBC).toBe(0);
+    expect(r.icms.vICMS).toBe(0);
+  });
+
   it("CST 40 (isenta): só orig + cst, sem base/valor", () => {
     const r = montarItemFiscal(
       { ...BASE, cst_icms: "40" },
