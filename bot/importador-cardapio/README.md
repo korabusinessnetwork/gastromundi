@@ -69,6 +69,10 @@ npm run build:exe
 ```
 
 Sai em `dist/importador-cardapio.exe`. Coloque o `.env` **ao lado do .exe**.
+O `.exe` leva junto as regras de importação do sistema (o mesmo validador da
+tela de importação), então ele roda sozinho, fora do repositório. O passo
+`npm run build:bundle` junta tudo em `dist/importador-cardapio.cjs` antes de
+empacotar, e o CI gera o `.exe` a cada push para conferir que continua saindo.
 
 Observações honestas:
 

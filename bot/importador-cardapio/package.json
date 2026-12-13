@@ -11,7 +11,8 @@
     "start": "node src/index.js",
     "once": "node src/index.js --once",
     "test": "node --test",
-    "build:exe": "pkg . --targets node22-win-x64 --output dist/importador-cardapio.exe"
+    "build:exe": "npm run build:bundle && pkg dist/importador-cardapio.cjs --targets node22-win-x64 --output dist/importador-cardapio.exe",
+    "build:bundle": "esbuild src/index.js --bundle --platform=node --format=cjs --target=node22 --outfile=dist/importador-cardapio.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.108.2",
@@ -20,7 +21,8 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "@yao-pkg/pkg": "^6.3.0"
+    "@yao-pkg/pkg": "^6.3.0",
+    "esbuild": "^0.28.2"
   },
   "overrides": {
     "tar": "^8.1.4"

@@ -70,3 +70,13 @@ jobs:
           npm audit --prefix printer --audit-level=critical
           npm audit --prefix ponte --audit-level=critical
           npm audit --prefix bot/importador-cardapio --audit-level=critical
+
+      # P-15: o importador de cardápio usa as regras de importação do sistema
+      # (src/features/importacao). O pacote junta tudo num arquivo só, e o
+      # .exe sai dele, para rodar fora do repositório e sem Node instalado.
+      - name: Importador de cardápio, testes e executável
+        run: |
+          npm ci --prefix bot/importador-cardapio
+          (cd bot/importador-cardapio && node --test)
+          npm run build:exe --prefix bot/importador-cardapio
+          test -s bot/importador-cardapio/dist/importador-cardapio.exe
