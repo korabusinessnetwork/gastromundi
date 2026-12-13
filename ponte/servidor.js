@@ -27,7 +27,7 @@ import {
 } from "./lib/pedidos.js";
 import {
   ehEnderecoLocal, hostEhLocal, normalizarOrigem, origemAceita, cabecalhosCors,
-  tokenDaRequisicao, enderecosLan,
+  tokenDaRequisicao, enderecosLan, semOrigemDeSite, origemOpaca,
 } from "./lib/http.js";
 import {
   criarTrabalho, proximoTrabalho, marcarImprimindo, marcarConcluido, marcarFalha,
@@ -813,6 +813,10 @@ async function tratarRequisicao(req, res) {
     // podia se fixar primeiro. Agora o pedido espera o dono liberar na janela
     // do Kora Printer. Pedido sem Origin vem de um programa do próprio PC, e
     // repetir o endereço já fixado segue como sempre.
+    // Site de origem escondida (iframe com sandbox) não pode ser dono da Ponte.
+    if (origemOpaca(req.headers.origin)) {
+      return responderJson(res, 403, { erro: "Este endereço não pode ser ligado ao Kora Printer." });
+    }
     if (precisaConfirmarVinculo({ origem, host: req.headers.host, fixada: config.origemPermitida })) {
       const r = registrarPedidoDeVinculo(vinculoEspera, { origem, host: req.headers.host, validacao });
       vinculoEspera = { pedido: r.pedido, recusas: r.recusas };
@@ -847,6 +851,14 @@ async function tratarRequisicao(req, res) {
     pareamento = gerarCodigo();
     const v = resumoVinculo(config);
     return responderJson(res, 200, { codigo: pareamento.codigo, expiraEm: new Date(pareamento.expiraEm).toISOString(), nome: v.vinculado ? v.nome : null });
+  }
+
+  // Revisão de segurança da Onda 5: estas rotas são só da janela do Kora
+  // Printer, que chama sem Origin. Site aberto no navegador do caixa, inclusive
+  // com `Origin: null`, não libera vínculo, não desliga celular nem troca chave.
+  const soDaJanela = new Set(["GET /aparelhos", "POST /aparelhos/desligar", "GET /vinculo/pendente", "POST /vinculo/confirmar", "POST /chave/trocar"]);
+  if (soDaJanela.has(rota) && !semOrigemDeSite(req.headers)) {
+    return responderJson(res, 403, { erro: "Use a janela do Kora Printer para isso." });
   }
 
   // ── Celulares pareados (só o PC do caixa, P-02) ─────────────────────

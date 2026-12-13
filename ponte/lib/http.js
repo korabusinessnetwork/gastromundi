@@ -171,3 +171,18 @@ export function enderecosLan(interfaces) {
   }
   return ips;
 }
+
+/**
+ * O pedido veio de um programa do próprio PC (o processo do Kora Printer), e
+ * não de um site aberto no navegador? Só quando o cabeçalho Origin nem
+ * existe. `Origin: null` é um site em iframe com sandbox, não um programa.
+ * @param {object} [headers] cabeçalhos do Node, em minúsculas
+ */
+export function semOrigemDeSite(headers) {
+  return headers?.origin === undefined;
+}
+
+/** `Origin: null`: site com origem escondida (sandbox, srcdoc, data:). */
+export function origemOpaca(origem) {
+  return typeof origem === "string" && origem.trim().toLowerCase() === "null";
+}

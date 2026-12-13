@@ -217,3 +217,22 @@ describe("enderecosLan", () => {
     expect(enderecosLan({ x: "não é lista" })).toEqual([]);
   });
 });
+
+// Revisão de segurança da Onda 5: `Origin: null` (iframe com sandbox) virava
+// "sem origem" e passava como programa do próprio PC.
+describe("pedido do próprio PC, sem site nenhum", async () => {
+  const { semOrigemDeSite, origemOpaca } = await import("./http.js");
+  it("só vale sem o cabeçalho Origin", () => {
+    expect(semOrigemDeSite({})).toBe(true);
+    expect(semOrigemDeSite({ origin: "null" })).toBe(false);
+    expect(semOrigemDeSite({ origin: "" })).toBe(false);
+    expect(semOrigemDeSite({ origin: "https://app.kora.codes" })).toBe(false);
+    expect(semOrigemDeSite(undefined)).toBe(true);
+  });
+  it("origem opaca é a string null, com qualquer caixa e espaço", () => {
+    expect(origemOpaca(" Null ")).toBe(true);
+    expect(origemOpaca("null")).toBe(true);
+    expect(origemOpaca(undefined)).toBe(false);
+    expect(origemOpaca("https://app.kora.codes")).toBe(false);
+  });
+});
