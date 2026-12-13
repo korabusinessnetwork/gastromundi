@@ -21,8 +21,16 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-13",
-    titulo: "Quarta onda da revisão, primeira parte",
+    titulo: "Quarta e quinta ondas da revisão",
     itens: [
+      { tipo: "novo", texto: "Notas fiscais esperando a SEFAZ aparecem em Notas emitidas com o botão Reenviar agora, e o caixa reenvia sozinho a cada 10 minutos." },
+      { tipo: "corrigido", texto: "Quando o assistente Jarvas não consegue responder, a pergunta volta para a cota do dia." },
+      { tipo: "corrigido", texto: "Nota fiscal de estabelecimento do regime normal calcula o ICMS já com o desconto da venda." },
+      { tipo: "novo", texto: "Kora Printer 1.7.0: cada celular de garçom tem a própria chave e pode ser desligado sozinho, na lista Celulares dos garçons." },
+      { tipo: "novo", texto: "Kora Printer 1.7.0: num computador novo, a janela pergunta antes de liberar o sistema para imprimir ali." },
+      { tipo: "corrigido", texto: "Kora Printer 1.7.0: num computador novo, o caixa passa a se ligar ao Kora Printer sozinho, depois da liberação na janela." },
+      { tipo: "melhoria", texto: "Kora Printer 1.7.0: se uma atualização não abrir, ele volta sozinho para a versão anterior e avisa." },
+      { tipo: "interno", texto: "O importador de cardápio por planilha passa a sair como programa que roda sozinho, sem precisar do código do sistema." },
       { tipo: "interno", texto: "As proteções novas do banco e do servidor desta onda já estão valendo no sistema em uso." },
       { tipo: "corrigido", texto: "O caixa não deixa fechar uma venda se ele foi fechado em outro aparelho, e avisa por quê." },
       { tipo: "corrigido", texto: "A mesma conta aberta no celular e no computador não edita a mesma comanda ao mesmo tempo." },
