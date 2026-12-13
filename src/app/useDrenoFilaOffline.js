@@ -92,10 +92,9 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     // desligada): a venda é sem nota, então a nota sai da fila.
     if (resultado?.status === "desligada") return { error: null };
     // "erro" (rede/servidor) e "sem_chave" (config fiscal incompleta): a nota
-    // FICA na fila. Devolve um erro que `isErroDeRede` reconhece para o dreno
-    // parar aqui em vez de descartar a nota como falha definitiva — insistir a
-    // cada tentativa é justamente o que se quer de uma pendência fiscal.
-    return { error: { message: "fetch failed", motivo_fiscal: resultado?.status ?? "erro" } };
+    // FICA na fila e insiste na próxima passada. D-03: sem travar o resto; as
+    // vendas e comandas atrás dela continuam subindo.
+    return { error: { message: "nota fiscal pendente", manterNaFila: true, motivo_fiscal: resultado?.status ?? "erro" } };
   };
 
   // TD009 (etapa 3) — o reenvio grava só nas tabelas relacionais. `sales`

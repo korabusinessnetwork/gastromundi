@@ -57,3 +57,71 @@ describe("ler-cardapio-ia e jarvas-assistente", () => {
   });
 });
 
+
+// Rodada 4.4: NFC-e antes de ligar.
+describe("inutilizar-nfce (S-09)", () => {
+  const src = ler("inutilizar-nfce");
+  it("faixa com teto e só abaixo do próximo número", () => {
+    expect(src).toMatch(/const MAX_FAIXA_INUTILIZACAO = 1000;/);
+    expect(src).toMatch(/nNFFin - nNFIni \+ 1 > MAX_FAIXA_INUTILIZACAO/);
+    expect(src).toMatch(/nNFFin >= Number\(config\.proximo_numero\)/);
+    expect(src).toMatch(/select\("tenant_id, ativo, cnpj, uf, ambiente, url_inutilizacao, proximo_numero"\)/);
+  });
+});
+
+describe("reenviar-nfce (S-08)", () => {
+  it("a fila só pega nota com XML assinado", () => {
+    const src = ler("reenviar-nfce");
+    const fila = src.slice(src.indexOf('.from("nfce_emitidas")'), src.indexOf(".limit(LIMITE_LOTE)"));
+    expect(fila).toMatch(/\.eq\("status", "pendente"\)/);
+    expect(fila).toMatch(/\.eq\("xml_tipo", "assinado"\)/);
+    expect(fila).toMatch(/\.not\("xml", "is", null\)/);
+  });
+});
+
+describe("endereços da SEFAZ pela tabela (S-11)", () => {
+  const casos = {
+    "emitir-nfce": ["url_qrcode", "url_autorizacao"],
+    "reenviar-nfce": ["url_autorizacao"],
+    "cancelar-nfce": ["url_recepcao_evento"],
+    "inutilizar-nfce": ["url_inutilizacao"],
+  };
+  for (const [f, campos] of Object.entries(casos)) {
+    it(`${f} sobrescreve a config com enderecosDaSefaz`, () => {
+      const src = ler(f);
+      expect(src).toMatch(/const enderecosSefaz = enderecosDaSefaz\(config\.uf, config\.ambiente\);/);
+      for (const c of campos) expect(src).toMatch(new RegExp(`config\\.${c} = enderecosSefaz\\.${c};`));
+      expect(src.indexOf("enderecosDaSefaz(config.uf")).toBeGreaterThan(src.indexOf('.from("tenant_fiscal_config")'));
+    });
+  }
+});
+
+describe("emitir-nfce confere com a venda gravada (S-03)", () => {
+  it("lê a venda pelo id e recusa o que não confere, antes de numerar", () => {
+    const src = ler("emitir-nfce");
+    expect(src).toMatch(/\.from\("vendas"\)\.select\("id, total, cancelada"\)\.eq\("id", vendaId\)\.maybeSingle\(\)/);
+    expect(src).toMatch(/conferirNotaComVenda\(venda\?\.itens, vendaGravada\)/);
+    expect(src.indexOf("conferirNotaComVenda(venda")).toBeLessThan(src.indexOf('rpc("proximo_numero_nfce"'));
+  });
+});
+
+describe("trava de emissão por venda (S-04)", () => {
+  const src = ler("emitir-nfce");
+  it("pega a trava antes de numerar e solta no finally", () => {
+    expect(src).toMatch(/supabase\.from\("nfce_emissao_trava"\)\.insert\(\{ venda_id: vendaId \}\)/);
+    expect(src.indexOf('from("nfce_emissao_trava").insert')).toBeLessThan(src.indexOf('rpc("proximo_numero_nfce"'));
+    expect(src).toMatch(/finally \{\s+if \(soltarTrava\) await soltarTrava\(\)\.catch\(\(\) => \{\}\);/);
+    expect(src).toMatch(/motivo: "emissao_em_andamento"/);
+  });
+});
+
+describe("tabela da trava (20270119)", () => {
+  const sql = readFileSync(join(__dirname, "../../supabase/migrations/20270119_trava_emissao_nfce.sql"), "utf8");
+  it("RLS, isolamento por estabelecimento e só quem emite", () => {
+    expect(sql).toMatch(/ENABLE ROW LEVEL SECURITY/);
+    expect(sql).toMatch(/AS RESTRICTIVE FOR ALL\s+USING \(tenant_id = public\.tenant_atual_id\(\)\)/);
+    expect(sql).toMatch(/IN \('caixa', 'gerente', 'admin'\)/);
+    expect(sql).toMatch(/PRIMARY KEY \(tenant_id, venda_id\)/);
+    expect(sql).toMatch(/REVOKE ALL ON public\.nfce_emissao_trava FROM anon;/);
+  });
+});

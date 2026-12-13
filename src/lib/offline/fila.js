@@ -76,6 +76,9 @@ export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = u
       enviadas += 1;
       continue;
     }
+    // D-03: pendência que deve insistir (nota fiscal que ainda não saiu)
+    // fica na fila sem travar as operações seguintes.
+    if (error.manterNaFila) continue;
     if (isErroDeRede(error)) break;
     processadas.add(op.uid);
     falhas.push({ op, error });

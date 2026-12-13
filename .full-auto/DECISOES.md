@@ -11,3 +11,7 @@
 - **4.3, D-09 (índice único de comanda aberta):** não feito. A comanda nova que sobe da fila sem internet bateria no índice e a fila descartaria os itens. Continua valendo a conferência no computador e no celular antes de criar.
 - **4.3, X-14 (nascimento pela vitrine):** mantido. Preencher a data de nascimento vazia pelo pedido é o "pergunta uma vez" da tela, uma escolha de produto; o teto geral de pedidos entrou.
 - **4.3, X-17 no hook:** "sem papel" vai como JSON null; `jsonb_set` com valor nulo apagaria o token inteiro.
+- **4.4, S-03:** em vez de remontar a nota no servidor (as regras do navegador importam por "@/" e o Deno não resolve), a função confere os itens com a venda gravada e recusa o que não bate, com folga de um centavo por item (arredondamento de item a peso).
+- **4.4, S-04:** trava numa tabela própria (20270119), tomada antes de numerar e solta no finally; sem a tabela a função segue como antes, para não quebrar se for publicada antes da migration.
+- **4.4, S-08:** a fila só pega nota com XML assinado; um status próprio para reserva sem XML pediria mudar o CHECK de status e fica para quando a NFC-e for ligada.
+- **4.4, R-01:** com regime normal, a base do ICMS continua no vProd; desconto rateado ainda não abate a base. Os estabelecimentos de hoje são Simples (sem base). Revisar junto com a homologação do primeiro cliente de regime normal.

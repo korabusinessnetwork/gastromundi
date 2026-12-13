@@ -232,6 +232,9 @@ function montarDet(item, indice, crt) {
     tag("qTrib", dec(item.qTrib ?? qCom, 4)) +
     tag("vUnTrib", dec(item.vUnTrib ?? vUn, 10)) +
     tagOpc("vDesc", item.vDesc != null ? money(item.vDesc) : "") +
+    // R-01: taxa de serviço e acréscimo rateados no item (ordem do leiaute:
+    // vDesc, vOutro, indTot).
+    tagOpc("vOutro", item.vOutro != null ? money(item.vOutro) : "") +
     tag("indTot", item.indTot ?? 1);
 
   const imposto =
@@ -242,7 +245,7 @@ function montarDet(item, indice, crt) {
 
 /** Somatório dos totais (ICMSTot) a partir dos itens já normalizados. */
 function montarTotal(itens) {
-  let vProd = 0, vDesc = 0, vBC = 0, vICMS = 0, vPIS = 0, vCOFINS = 0;
+  let vProd = 0, vDesc = 0, vOutro = 0, vBC = 0, vICMS = 0, vPIS = 0, vCOFINS = 0;
   for (const it of itens) {
     const q = Number(it.qCom);
     const vp = it.vProd != null ? Number(it.vProd) : q * Number(it.vUnCom);
@@ -251,6 +254,7 @@ function montarTotal(itens) {
     // vProd/vDesc/vNF fechem com a soma dos itens; centavo de folga = rejeição).
     vProd += round2(vp);
     vDesc += round2(it.vDesc ?? 0);
+    vOutro += round2(it.vOutro ?? 0);
     vBC += round2(it.icms?.vBC ?? 0);
     vICMS += round2(it.icms?.vICMS ?? 0);
     vPIS += round2(it.pis?.vPIS ?? 0);
@@ -260,11 +264,12 @@ function montarTotal(itens) {
   // e deriva o vNF já arredondado — vNF = Σvprod − Σvdesc, exato ao centavo.
   vProd = round2(vProd);
   vDesc = round2(vDesc);
+  vOutro = round2(vOutro);
   vBC = round2(vBC);
   vICMS = round2(vICMS);
   vPIS = round2(vPIS);
   vCOFINS = round2(vCOFINS);
-  const vNF = round2(vProd - vDesc);
+  const vNF = round2(vProd - vDesc + vOutro);
   const icmsTot =
     tag("vBC", money(vBC)) +
     tag("vICMS", money(vICMS)) +
@@ -283,7 +288,7 @@ function montarTotal(itens) {
     tag("vIPIDevol", money(0)) +
     tag("vPIS", money(vPIS)) +
     tag("vCOFINS", money(vCOFINS)) +
-    tag("vOutro", money(0)) +
+    tag("vOutro", money(vOutro)) +
     tag("vNF", money(vNF));
   return { xml: tagCrua("total", tagCrua("ICMSTot", icmsTot)), vNF };
 }

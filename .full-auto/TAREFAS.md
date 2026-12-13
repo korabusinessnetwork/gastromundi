@@ -4,8 +4,8 @@
 - [x] 4.1 Dados do front: D-10, D-12, D-14, D-16, D-17, D-18, D-19, D-20, D-21, R-14, R-16.
 - [x] 4.2 Servidor: S-12, S-14, S-15, S-16, I-11, T-11 (mensagens), senha no update_password. Guarda de travessão nas funções passa para a 4.5. Publicar as funções fica para a 4.9.
 - [x] 4.3 Banco: migration 20270118 (B-15/X-13, B-16, B-18, B-19, X-08, X-10, X-11, X-14 teto geral, X-17, I-22). Índice de comanda aberta (D-09) e o nascimento pela vitrine (X-14) ficaram de fora, ver DECISOES. Aplicar na 4.9.
-- [~] 4.4 NFC-e antes de ligar: D-03, S-03, S-04, S-08, S-09, S-11, R-01, M-02.
-- [ ] 4.5 Telas e guardas de texto: T-07, T-08, T-10, T-12, T-13, T-14, T-15, T-16, P-18 e guardas cobrindo ponte, printer e funções.
+- [x] 4.4 NFC-e antes de ligar: D-03, S-03 (confere com a venda gravada), S-04 (trava por venda, migration 20270119), S-08, S-09, S-11, R-01, M-02 (doc; falta botão de reenvio, ver PENDENCIAS).
+- [~] 4.5 Telas e guardas de texto: T-07, T-08, T-10, T-12, T-13, T-14, T-15, T-16, P-18 e guardas cobrindo ponte, printer e funções.
 - [ ] 4.6 Programas locais: P-10, P-11, P-12, P-14, P-16, P-19, P-02, P-15.
 - [ ] 4.7 Cancelar venda devolve estoque e manda cancelar a nota (R-07).
 - [ ] 4.8 Docs e CI: M-01, M-18 a M-22, R-15, I-16, I-19.

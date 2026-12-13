@@ -49,6 +49,28 @@ export function tPagDoMetodo(metodo) {
 }
 
 /**
+ * Reparte `totalCent` centavos pelos pesos, proporcional, somando exatamente
+ * `totalCent`. Nenhuma parte passa do próprio peso (o desconto de um item
+ * nunca é maior que o item). O resto do arredondamento vai para o maior peso.
+ *
+ * @param {number} totalCent
+ * @param {number[]} pesos em centavos
+ * @returns {number[]}
+ */
+export function ratearCentavos(totalCent, pesos) {
+  const soma = pesos.reduce((a, b) => a + b, 0);
+  if (!totalCent || soma <= 0) return pesos.map(() => 0);
+  const partes = pesos.map((p) => Math.floor((totalCent * p) / soma));
+  let resto = totalCent - partes.reduce((a, b) => a + b, 0);
+  const ordem = pesos.map((p, i) => i).sort((a, b) => pesos[b] - pesos[a]);
+  for (let k = 0; resto > 0 && k < ordem.length * 2; k++) {
+    partes[ordem[k % ordem.length]] += 1;
+    resto -= 1;
+  }
+  return partes;
+}
+
+/**
  * Converte a venda interna do PDV no payload de emissão da NFC-e.
  *
  * @param {{
@@ -75,6 +97,21 @@ export function montarVendaFiscal(sale = {}) {
         // produto). Deliberadamente ausentes — ver cabeçalho.
       };
     });
+
+  // R-01: a nota sai com o valor pago. Desconto (ajuste negativo) vira vDesc;
+  // taxa de serviço e acréscimo (ajuste positivo) viram vOutro. Os dois são
+  // rateados pelos itens na proporção do vProd, em centavos, e o centavo que
+  // sobra do arredondamento vai para o maior item.
+  const ajuste = Number(sale.valorAjuste) || 0;
+  const descontoCent = Math.round(Math.max(0, -ajuste) * 100);
+  const outrosCent = Math.round(((Number(sale.valorTaxa) || 0) + Math.max(0, ajuste)) * 100);
+  const pesos = itens.map((it) => Math.round(it.vProd * 100));
+  const descontos = ratearCentavos(Math.min(descontoCent, pesos.reduce((a, b) => a + b, 0)), pesos);
+  const outros = ratearCentavos(outrosCent, pesos);
+  itens.forEach((it, i) => {
+    if (descontos[i] > 0) it.vDesc = descontos[i] / 100;
+    if (outros[i] > 0) it.vOutro = outros[i] / 100;
+  });
 
   const pagamentosVenda = Array.isArray(sale.pagamentos) ? sale.pagamentos : [];
   const pagamentos = pagamentosVenda

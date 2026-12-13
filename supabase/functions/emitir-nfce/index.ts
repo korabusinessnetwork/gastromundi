@@ -53,6 +53,7 @@ import { montarItemFiscal } from "../../../src/features/fiscal/regras/nfceItemFi
 import { digestInfNfe } from "../../../src/features/fiscal/regras/nfceAssinatura.js";
 import { montarRegistroNfceEmitida } from "../../../src/features/fiscal/regras/nfceRegistro.js";
 import { montarNotaPendenteTransmissao } from "../../../src/features/fiscal/regras/nfceContingencia.js";
+import { conferirNotaComVenda } from "../../../src/features/fiscal/regras/nfceConferencia.js";
 import { escolherNotaReaproveitavel } from "../../../src/features/fiscal/regras/nfceIdempotencia.js";
 import {
   decidirTpEmisInicial,
@@ -65,6 +66,7 @@ import {
 import { assinarXmlDSig, transmitirSefazRS } from "../_shared/nfceTransmissao.ts";
 import { carregarCredenciaisDoEmitente } from "../_shared/credenciaisFiscais.ts";
 
+import { enderecosDaSefaz } from "../../../src/features/fiscal/regras/enderecosSefaz.js";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
@@ -83,6 +85,8 @@ Deno.serve(async (req: Request) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
+  // S-04: trava da venda, solta no fim do pedido (deu certo ou não).
+  let soltarTrava: (() => Promise<unknown>) | null = null;
   try {
     // ── 1. Autentica o chamador (caixa/operador) e resolve o tenant ───
     const authHeader = req.headers.get("Authorization");
@@ -136,6 +140,14 @@ Deno.serve(async (req: Request) => {
     if (cfgError || !config) {
       return json({ error: "Estabelecimento sem configuração fiscal." }, 412);
     }
+    // S-11: os endereços da SEFAZ saem da tabela pública por UF e ambiente,
+    // nunca do que está gravado na config (que um admin consegue editar).
+    const enderecosSefaz = enderecosDaSefaz(config.uf, config.ambiente);
+    if (!enderecosSefaz) {
+      return json({ error: "Emissão de NFC-e ainda não disponível para a UF do estabelecimento. Fale com o suporte." }, 412);
+    }
+    config.url_qrcode = enderecosSefaz.url_qrcode;
+    config.url_autorizacao = enderecosSefaz.url_autorizacao;
     if (!config.ativo) {
       return json({ error: "Emissão fiscal não está ativa para este estabelecimento." }, 412);
     }
@@ -147,6 +159,50 @@ Deno.serve(async (req: Request) => {
     // vendaId (uuid da venda do PDV) — dado NÃO-sensível, liga a nota emitida
     // à venda para reimpressão (Leva 8). Ausente em reenvios avulsos.
     const vendaId = typeof body.vendaId === "string" ? body.vendaId : null;
+
+    // S-03: os itens vêm do caixa, mas a nota só sai se bater com a venda
+    // gravada no banco (mesmo estabelecimento, pela RLS do cliente do caixa).
+    if (!vendaId || !/^[0-9a-f-]{36}$/i.test(vendaId)) {
+      return json({ error: "Venda sem identificação, não dá para emitir a nota." }, 400);
+    }
+    const { data: vendaGravada, error: eVendaGravada } = await supabase
+      .from("vendas").select("id, total, cancelada").eq("id", vendaId).maybeSingle();
+    if (eVendaGravada) {
+      console.error("[emitir-nfce] ler a venda:", eVendaGravada.message);
+      return json({ error: "Falha ao conferir a venda." }, 500);
+    }
+    const conferencia = conferirNotaComVenda(venda?.itens, vendaGravada);
+    if (conferencia.ok === false) {
+      return json({ error: conferencia.mensagem, motivo: conferencia.motivo }, 409);
+    }
+
+    // S-04: um pedido de nota por venda de cada vez. Sem a trava, dois
+    // pedidos simultâneos passavam os dois pela SEFAZ antes de o banco recusar
+    // a segunda nota autorizada. Trava com mais de 2 minutos é de um pedido
+    // que morreu e pode ser tomada. Sem a tabela (migration 20270119 ainda não
+    // aplicada), segue como antes.
+    const pegarTrava = () => supabase.from("nfce_emissao_trava").insert({ venda_id: vendaId });
+    let { error: eTrava } = await pegarTrava();
+    if (eTrava?.code === "23505") {
+      const { data: atual } = await supabase.from("nfce_emissao_trava")
+        .select("criado_em").eq("venda_id", vendaId).maybeSingle();
+      const abandonada = atual && Date.now() - new Date(atual.criado_em).getTime() > 2 * 60 * 1000;
+      if (!abandonada) {
+        return json({ error: "A nota desta venda já está sendo emitida. Aguarde um instante.", motivo: "emissao_em_andamento" }, 409);
+      }
+      await supabase.from("nfce_emissao_trava").delete().eq("venda_id", vendaId).lte("criado_em", atual.criado_em);
+      ({ error: eTrava } = await pegarTrava());
+    }
+    if (eTrava && eTrava.code !== "42P01") {
+      if (eTrava.code === "23505") {
+        return json({ error: "A nota desta venda já está sendo emitida. Aguarde um instante.", motivo: "emissao_em_andamento" }, 409);
+      }
+      console.error("[emitir-nfce] trava da venda:", eTrava.message);
+      return json({ error: "Falha ao preparar a emissão da nota." }, 500);
+    }
+    if (!eTrava) {
+      soltarTrava = () => supabase.from("nfce_emissao_trava").delete().eq("venda_id", vendaId);
+    }
 
     // tpEmis INICIAL (Leva 4/14): 1 = emissão normal (online), 9 =
     // CONTINGÊNCIA offline (cupom sai na hora, transmite depois). A DECISÃO
@@ -527,6 +583,8 @@ Deno.serve(async (req: Request) => {
   } catch (e) {
     // Nunca vaza segredo na mensagem de erro.
     return json({ error: "Falha ao emitir NFC-e.", detalhe: registrarFalhaInterna("emitir-nfce", e) }, 500);
+  } finally {
+    if (soltarTrava) await soltarTrava().catch(() => {});
   }
 });
 

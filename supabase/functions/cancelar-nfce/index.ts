@@ -30,6 +30,7 @@ import {
   decidirDesfechoCancelamento,
 } from "../../../src/features/fiscal/regras/nfceEventoCancelamento.js";
 
+import { enderecosDaSefaz } from "../../../src/features/fiscal/regras/enderecosSefaz.js";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
@@ -97,11 +98,15 @@ Deno.serve(async (req: Request) => {
     // ── 3. Config fiscal do tenant (NÃO-secreta) ──────────────────────
     const { data: config, error: cfgError } = await supabase
       .from("tenant_fiscal_config")
-      .select("tenant_id, ativo, cnpj, url_recepcao_evento")
+      .select("tenant_id, ativo, cnpj, uf, ambiente, url_recepcao_evento")
       .single();
     if (cfgError || !config) {
       return json({ error: "Estabelecimento sem configuração fiscal." }, 412);
     }
+    // S-11: endereço da SEFAZ pela tabela pública, não pela config.
+    const enderecosSefaz = enderecosDaSefaz(config.uf, config.ambiente);
+    if (!enderecosSefaz) return json({ error: "Emissão de NFC-e ainda não disponível para a UF do estabelecimento. Fale com o suporte." }, 412);
+    config.url_recepcao_evento = enderecosSefaz.url_recepcao_evento;
 
     // ── 4. Lê a nota pela chave (sem select * — só o necessário) ──────
     // RLS isola o tenant. Prevenção de erro: só cancela nota AUTORIZADA.

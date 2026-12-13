@@ -166,3 +166,26 @@ describe("drenarFila", () => {
     expect(fila.listar().map((op) => op.payload.id)).toEqual(["sem-carimbo"]);
   });
 });
+
+// D-03: nota fiscal que ainda não saiu fica na fila, mas não trava o resto.
+describe("drenarFila, op que pede para ficar", () => {
+  it("fica na fila e as seguintes continuam saindo", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "emitir_nfce", payload: { id: "nota" } });
+    fila.enfileirar({ tipo: "insert", payload: { id: "venda" } });
+    const enviadas = [];
+    const r = await drenarFila({
+      fila,
+      isErroDeRede,
+      executar: async (op) => {
+        if (op.payload.id === "nota") return { error: { message: "nota fiscal pendente", manterNaFila: true } };
+        enviadas.push(op.payload.id);
+        return { error: null };
+      },
+    });
+    expect(enviadas).toEqual(["venda"]);
+    expect(fila.listar().map((op) => op.payload.id)).toEqual(["nota"]);
+    expect(r.falhas).toEqual([]);
+  });
+});
+

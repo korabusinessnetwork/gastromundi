@@ -8,16 +8,12 @@
  * documento; reassinar mudaria a chave. Cada linha é atualizada no lugar
  * (UNIQUE tenant_id,chave), nunca duplicada.
  *
- * ┌─ AGENDAMENTO (LIGAR DEPOIS DA CHAVE) ─────────────────────────────┐
- * │ O disparo periódico (Supabase pg_cron / scheduled functions) é     │
- * │ GRATUITO, mas é passo de painel e só vale com o A1 + TLS mútuo     │
- * │ funcionando. NÃO configurar agora — deixar documentado. Enquanto   │
- * │ isso, o worker também aceita POST manual (o dia do teste em        │
- * │ homologação): chama-se a função e ela devolve o resumo da fila.    │
- * │   supabase functions deploy reenviar-nfce                          │
- * │   (cron: select cron.schedule('reenvio-nfce','*\/5 * * * *', $$    │
- * │     select net.http_post('.../functions/v1/reenviar-nfce', ...) $$)│
- * └────────────────────────────────────────────────────────────────────┘
+ * AGENDAMENTO: não há. Esta função reenvia só as notas do estabelecimento
+ * de quem chama (cliente com o token do usuário, RLS por tenant), então um
+ * agendamento único não serve para todos os estabelecimentos. Hoje ela é
+ * chamada à mão; falta o botão na tela de Notas emitidas e um reenvio
+ * automático para todos, com função própria e a chave de servidor (M-02 da
+ * revisão de 2026-12).
  *
  * PLUG A CHAVE: o A1 e o VALOR do CSC vêm SÓ do cofre do estabelecimento
  * (Vault por tenant, _shared/credenciaisFiscais.ts), igual à emitir-nfce. Sem a chave, o worker roda, varre a fila e devolve o resumo,
@@ -37,6 +33,7 @@ import {
 } from "../_shared/guardaEntrada.ts";
 import { decidirDesfechoReenvio } from "../../../src/features/fiscal/regras/decidirDesfechoReenvio.js";
 
+import { enderecosDaSefaz } from "../../../src/features/fiscal/regras/enderecosSefaz.js";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
@@ -110,11 +107,15 @@ Deno.serve(async (req: Request) => {
     // ── 2. Config fiscal do tenant (NÃO-secreta) — precisa da URL SEFAZ ──
     const { data: config, error: cfgError } = await supabase
       .from("tenant_fiscal_config")
-      .select("tenant_id, ativo, cnpj, url_autorizacao")
+      .select("tenant_id, ativo, cnpj, uf, ambiente, url_autorizacao")
       .single();
     if (cfgError || !config) {
       return json({ error: "Estabelecimento sem configuração fiscal." }, 412);
     }
+    // S-11: endereço da SEFAZ pela tabela pública, não pela config.
+    const enderecosSefaz = enderecosDaSefaz(config.uf, config.ambiente);
+    if (!enderecosSefaz) return json({ error: "Emissão de NFC-e ainda não disponível para a UF do estabelecimento. Fale com o suporte." }, 412);
+    config.url_autorizacao = enderecosSefaz.url_autorizacao;
 
     // ── 3. Segredos do tenant (só do Vault/env — nunca do app) ────────
     // Certificado DO ESTABELECIMENTO de quem chamou (cofre por tenant), aberto
@@ -134,6 +135,11 @@ Deno.serve(async (req: Request) => {
       .from("nfce_emitidas")
       .select("id, chave, xml, xml_tipo, tentativas")
       .eq("status", "pendente")
+      // S-08: só o que tem XML assinado para retransmitir. Reserva de número
+      // sem XML ficava no começo da fila e enchia todo lote, e as notas de
+      // verdade atrás dela nunca eram reenviadas.
+      .eq("xml_tipo", "assinado")
+      .not("xml", "is", null)
       .order("created_at", { ascending: true })
       .limit(LIMITE_LOTE);
     if (filaError) {

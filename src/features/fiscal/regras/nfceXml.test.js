@@ -230,3 +230,16 @@ describe("nfceXml, montarXmlNfce (documento completo)", () => {
     expect(() => montarXmlNfce(docBase({ emit: { crt: undefined } }))).toThrow(/crt/i);
   });
 });
+
+// R-01: acréscimo e taxa de serviço vão em vOutro (item e total), e o vNF
+// fecha com vProd − vDesc + vOutro.
+describe("nfceXml, vOutro", () => {
+  it("vOutro do item entra no total e no vNF", () => {
+    const { xml } = montarXmlNfce(docBase({
+      itens: [{ ...itemSimples, vDesc: 2, vOutro: 3 }],
+      pagamentos: [{ tPag: "01", vPag: 21 }],
+    }));
+    expect(xml).toContain("<vDesc>2.00</vDesc><vOutro>3.00</vOutro><indTot>1</indTot>");
+    expect(xml).toContain("<vOutro>3.00</vOutro><vNF>21.00</vNF>");
+  });
+});

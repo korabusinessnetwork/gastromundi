@@ -20,3 +20,7 @@
 - **Asaas:** os nomes de eventos e menus do runbook docs/05_FLUXOS/ativar-asaas.md não foram conferidos na documentação atual do Asaas.
 - **NFC-e:** os avisos "confirmar com a Sefaz-RS" do checklist continuam valendo.
 - **P-07:** conferir num computador com Windows e impressora USB que, desligada, ela aparece como offline e o Kora Printer mostra "A impressora não responde".
+
+## Onda 4
+
+- **Antes de ligar a NFC-e para um cliente:** falta reenviar as notas pendentes pela tela (botão em Notas emitidas) e, de preferência, um reenvio automático para todos os estabelecimentos (M-02). Hoje o reenvio só acontece chamando a função à mão. É trabalho de código; me peça quando a NFC-e for entrar.

@@ -108,3 +108,43 @@ describe("destDoCliente", () => {
     expect(destDoCliente({ documento: "52998224725", documento_tipo: "cnpj" })).toBeNull();
   });
 });
+
+// R-01: a nota sai com o valor pago. Desconto vira vDesc e taxa de serviço
+// mais acréscimo viram vOutro, rateados por item ao centavo.
+describe("montarVendaFiscal, desconto e taxa", () => {
+  const soma = (itens, campo) => Math.round(itens.reduce((s, i) => s + (i[campo] ?? 0) * 100, 0)) / 100;
+  const venda = (extra) => ({
+    items: [
+      { id: 1, name: "Prato", price: 30, qty: 1 },
+      { id: 2, name: "Suco", price: 7, qty: 1 },
+      { id: 3, name: "Café", price: 3.33, qty: 3 },
+    ],
+    pagamentos: [{ metodo: "dinheiro", valor: 100 }],
+    ...extra,
+  });
+
+  it("desconto em reais vira vDesc, somando exatamente o desconto", () => {
+    const { itens } = montarVendaFiscal(venda({ valorAjuste: -5 }));
+    expect(soma(itens, "vDesc")).toBe(5);
+    for (const i of itens) expect(i.vDesc).toBeLessThanOrEqual(i.vProd);
+    expect(itens.every((i) => i.vOutro == null)).toBe(true);
+  });
+
+  it("taxa de serviço e acréscimo viram vOutro", () => {
+    const { itens } = montarVendaFiscal(venda({ valorTaxa: 4.70, valorAjuste: 1.30 }));
+    expect(soma(itens, "vOutro")).toBe(6);
+    expect(itens.every((i) => i.vDesc == null)).toBe(true);
+  });
+
+  it("vProd − vDesc + vOutro fecha com o total da venda", () => {
+    const sale = venda({ valorTaxa: 4.70, valorAjuste: -2.15, total: 49.54 });
+    const { itens } = montarVendaFiscal(sale);
+    const vNF = Math.round((soma(itens, "vProd") - soma(itens, "vDesc") + soma(itens, "vOutro")) * 100) / 100;
+    expect(vNF).toBe(49.54);
+  });
+
+  it("sem desconto nem taxa, nada de vDesc ou vOutro", () => {
+    const { itens } = montarVendaFiscal(venda({}));
+    expect(itens.every((i) => i.vDesc == null && i.vOutro == null)).toBe(true);
+  });
+});

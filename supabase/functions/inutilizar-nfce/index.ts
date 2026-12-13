@@ -32,11 +32,15 @@ import {
 } from "../../../src/features/fiscal/regras/nfceInutilizacao.js";
 import { codigoUf } from "../../../src/features/fiscal/regras/nfce.js";
 
+import { enderecosDaSefaz } from "../../../src/features/fiscal/regras/enderecosSefaz.js";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
 const ORIGENS_PERMITIDAS = lerOrigensPermitidas(Deno.env.get("ORIGENS_PERMITIDAS"));
+
+/** S-09: tamanho máximo de uma faixa de inutilização. */
+const MAX_FAIXA_INUTILIZACAO = 1000;
 
 Deno.serve(async (req: Request) => {
   const corsHeaders = montarCorsHeaders(req.headers.get("Origin"), ORIGENS_PERMITIDAS);
@@ -107,14 +111,27 @@ Deno.serve(async (req: Request) => {
     if (justificativa.length < 15 || justificativa.length > 255) {
       return json({ error: "A justificativa deve ter entre 15 e 255 caracteres." }, 400);
     }
+    // S-09: inutilização é para buraco de numeração, em lote razoável.
+    if (nNFFin - nNFIni + 1 > MAX_FAIXA_INUTILIZACAO) {
+      return json({ error: `Inutilize no máximo ${MAX_FAIXA_INUTILIZACAO} números de cada vez.` }, 400);
+    }
 
     // ── 3. Config fiscal do tenant (NÃO-secreta) ──────────────────────
     const { data: config, error: cfgError } = await supabase
       .from("tenant_fiscal_config")
-      .select("tenant_id, ativo, cnpj, uf, ambiente, url_inutilizacao")
+      .select("tenant_id, ativo, cnpj, uf, ambiente, url_inutilizacao, proximo_numero")
       .single();
     if (cfgError || !config) {
       return json({ error: "Estabelecimento sem configuração fiscal." }, 412);
+    }
+    // S-11: endereço da SEFAZ pela tabela pública, não pela config.
+    const enderecosSefaz = enderecosDaSefaz(config.uf, config.ambiente);
+    if (!enderecosSefaz) return json({ error: "Emissão de NFC-e ainda não disponível para a UF do estabelecimento. Fale com o suporte." }, 412);
+    config.url_inutilizacao = enderecosSefaz.url_inutilizacao;
+    // S-09: número que ainda vai ser emitido não pode ser inutilizado, senão a
+    // próxima venda pega um número já inutilizado e a SEFAZ recusa a nota.
+    if (Number.isInteger(Number(config.proximo_numero)) && nNFFin >= Number(config.proximo_numero)) {
+      return json({ error: `Só dá para inutilizar números já pulados, abaixo de ${Number(config.proximo_numero)}.` }, 400);
     }
 
     // A inutilização usa o AMBIENTE ATUAL do tenant (não o de uma nota).
