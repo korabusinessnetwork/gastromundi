@@ -7,3 +7,4 @@
 - 4.4 NFC-e: fila não trava, inutilização com teto, reenvio só com XML, endereços da SEFAZ pela tabela, vDesc/vOutro rateados, conferência com a venda gravada, trava por venda (20270119); vitest 5938/5938, lint limpo. PR 245 (4.3) mesclado.
 - 4.5 telas e textos; guarda textoProgramasLocaisGuard (ponte, printer, funções); vitest 5942/5942, lint e build limpos. PR 246 (4.4) mesclado.
 - 4.6 programas locais: P-10, P-12, P-16; Kora Printer 1.6.0; vitest 5944/5944, node --test do importador 2/2, lint limpo.
+- 4.7 R-07 com testes; vitest 5949/5949, lint limpo. PR 247 (4.5) mesclado.

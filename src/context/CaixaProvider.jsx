@@ -16,6 +16,10 @@ import { reportarFalha, reportarInconsistencia } from "@/lib/observabilidade";
 import { sanitizeInput } from "@/utils/crypto";
 
 import { formatarReais } from "@/lib/dinheiro";
+import { useCatalogo } from "./CatalogoContext";
+import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
+import { consumoParaEstoque } from "@/utils/conversaoUnidades";
+import { vendaTemNotaAutorizada } from "@/features/fiscal/dados/fiscal";
 // Postgres: coluna inexistente (migration ainda não aplicada). A carga, no
 // AppContext, usa o mesmo código para o mesmo caso.
 const PG_COLUNA_INEXISTENTE = "42703";
@@ -44,6 +48,7 @@ export function useCaixaCarga() {
 export function CaixaProvider({ children }) {
   // O usuário logado mora no SessaoProvider, por fora deste (tarefa 2.9).
   const { currentUser } = useSessao();
+  const { products, entradaEstoque } = useCatalogo();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
   const { enfileirarOffline } = useOffline();
   const [sales,       setSalesLocal]       = useState([]);
@@ -178,6 +183,25 @@ export function CaixaProvider({ children }) {
 
     setSalesLocal(prev => prev.map(s => (s && s.id === vendaId ? cancelada : s)));
 
+    // R-07: o que a venda tirou do estoque volta. A conta é a mesma da baixa
+    // (estoqueDaVenda). Venda relida do banco só tem o produto de cada linha,
+    // sem a composição de combo: nesse caso volta só o produto principal.
+    // Subproduto de combo não volta (não há entrada de subproduto no banco).
+    const estoqueNaoDevolvido = [];
+    for (const [prodId, qtd] of Object.entries(estoqueDaVenda(alvo.items))) {
+      const produto = (products ?? []).find((p) => String(p.id) === String(prodId));
+      const qtdEstoque = produto ? consumoParaEstoque(qtd, produto) : qtd;
+      const { error: eEntrada } = (await entradaEstoque?.(prodId, qtdEstoque)) ?? {};
+      if (eEntrada) estoqueNaoDevolvido.push({ produto_id: prodId, nome: produto?.name ?? null, quantidade: qtdEstoque });
+    }
+    if (estoqueNaoDevolvido.length) {
+      logAction(currentUser?.username, "venda:cancelar:estoque_nao_devolvido", {
+        msg: `Venda ${alvo.comanda ?? vendaId} cancelada, mas ${estoqueNaoDevolvido.length} produto(s) não voltaram ao estoque`,
+        name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, itens: estoqueNaoDevolvido,
+      });
+    }
+    const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
+
     logAction(currentUser?.username, "venda:cancelar", {
       msg: `Venda cancelada · ${alvo.comanda ?? vendaId} · ${formatarReais(Number(alvo.total ?? 0))} · motivo: ${motivo}`,
       name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo,
@@ -185,7 +209,7 @@ export function CaixaProvider({ children }) {
     emitirEvento("venda.cancelada", "pdv", {
       venda_id: vendaId, total: alvo.total ?? null, motivo,
     }, currentUser?.username);
-    return { error: null };
+    return { error: null, notaAutorizada };
   };
 
   // ── Actions: Fechamentos ──────────────────────────────────────

@@ -41,11 +41,13 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
   // "não deu para verificar agora" (rate-limit, sem rede) e a tela mostra qual.
   const [cancelSenhaErro, setCancelSenhaErro] = useState("");
   const [cancelErro,      setCancelErro]      = useState("");
+  // R-07: a venda tinha NFC-e autorizada; a janela fica aberta avisando.
+  const [notaACancelar,   setNotaACancelar]   = useState(false);
   const [cancelando,      setCancelando]      = useState(false);
 
   const abrirCancelamento = () => {
     setCancelVenda(fechadaDetalhe);
-    setCancelMotivo(""); setCancelSenha(""); setCancelSenhaErro(""); setCancelErro("");
+    setCancelMotivo(""); setCancelSenha(""); setCancelSenhaErro(""); setCancelErro(""); setNotaACancelar(false);
   };
 
   const confirmarCancelamento = async () => {
@@ -54,8 +56,9 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     try {
       const { ok, erro } = await verificarSenhaAdmin(cancelSenha);
       if (!ok) { setCancelSenhaErro(erro || "Senha incorreta. Apenas admin ou gerente pode cancelar vendas."); return; }
-      const { error } = await cancelarVendaFechada(cancelVenda.id, cancelMotivo.trim());
+      const { error, notaAutorizada } = await cancelarVendaFechada(cancelVenda.id, cancelMotivo.trim());
       if (error) { setCancelErro("Não foi possível cancelar a venda. Tente novamente."); return; }
+      if (notaAutorizada) { setNotaACancelar(true); return; }
       setCancelVenda(null);
       setFechadaDetalhe(null);
     } finally { setCancelando(false); }
@@ -120,6 +123,7 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     upgradeInfo, setUpgradeInfo, showFechadas, setShowFechadas, fechadaDetalhe,
     setFechadaDetalhe, cancelVenda, setCancelVenda, cancelMotivo, setCancelMotivo, cancelSenha,
     setCancelSenha, cancelSenhaErro, setCancelSenhaErro, cancelErro, setCancelErro, cancelando,
+    notaACancelar, fecharAvisoNota: () => { setNotaACancelar(false); setCancelVenda(null); setFechadaDetalhe(null); },
     setCancelando, showAuthRel, setShowAuthRel, authUser, setAuthUser, authPass, setAuthPass,
     authError, setAuthError, authLoading, setAuthLoading, currentUser, moduloHabilitado,
     metodosCustom, pending, sales, sessaoAbertaEm, cancelarVendaFechada, width, customLabels, sz,

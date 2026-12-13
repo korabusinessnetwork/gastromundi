@@ -130,6 +130,31 @@ beforeEach(() => {
 });
 
 describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)", () => {
+  // R-07: cancelar a venda devolve ao estoque o que ela tinha baixado, e
+  // avisa quando há nota fiscal autorizada para cancelar.
+  it("devolve o estoque dos produtos da venda", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    mockSupabase.rpc.mockClear();
+    await act(async () => {
+      await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+    });
+    const entradas = mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "entrada_estoque");
+    expect(entradas).toHaveLength(1);
+    expect(entradas[0][1]).toMatchObject({ p_produto_id: "1", p_delta: 1 });
+  });
+
+  it("sem nota autorizada, o retorno diz que não há nota para cancelar", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+    });
+    expect(retorno).toEqual({ error: null, notaAutorizada: false });
+    expect(chamadas.some((c) => c.tabela === "nfce_emitidas" && c.metodo === "select")).toBe(true);
+  });
+
   it("marca as colunas de cancelamento em vendas", async () => {
     const app = montar();
     await comVendaFechada(app);
@@ -139,7 +164,7 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
       retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
     });
 
-    expect(retorno).toEqual({ error: null });
+    expect(retorno).toMatchObject({ error: null });
     const update = chamadas.find((c) => c.tabela === "vendas" && c.metodo === "update");
     expect(update.payload).toMatchObject({ cancelada: true, motivo_cancelamento: "cliente desistiu" });
     expect(update.payload.cancelada_em).toEqual(expect.any(String));

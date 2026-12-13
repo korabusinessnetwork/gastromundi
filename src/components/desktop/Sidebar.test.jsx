@@ -105,6 +105,21 @@ describe("Sidebar, cancelar venda fechada", () => {
     expect(cancelarVendaFechada).toHaveBeenCalledWith("v1", "cobrança duplicada");
   });
 
+  // R-07: a nota fiscal não some com a venda; a tela avisa e espera o "Entendi".
+  it("venda com nota autorizada: avisa para cancelar a nota também", async () => {
+    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
+    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, notaAutorizada: true }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada });
+
+    await abrirCancelamento(user);
+
+    expect(screen.getByRole("dialog", { name: "Venda cancelada" })).toHaveTextContent("Cancele a nota em Gestão, Notas emitidas");
+    await user.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
+  });
+
   it("senha recusada não cancela nada e diz o motivo", async () => {
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null }));
     const user = userEvent.setup();

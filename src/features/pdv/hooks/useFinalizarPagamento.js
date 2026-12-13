@@ -6,7 +6,8 @@ import { emitirDocumentoFiscal, emissaoFiscalLigada } from "@/features/fiscal/da
 import { destDoCliente } from "@/features/fiscal/regras/nfceVenda";
 import { processarPagamentoTef, metodoUsaTef } from "@/features/pdv/regras/tef";
 import { consumoParaEstoque } from "@/utils/conversaoUnidades";
-import { calcularBaixasSubprodutos, calcularBaixasProdutosCombo, calcularBaixasEscolhas } from "@/features/cardapio/regras/combos";
+import { calcularBaixasSubprodutos } from "@/features/cardapio/regras/combos";
+import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { round2 } from "@/features/caixa/regras/vendas";
 import { reportarFalha, resumoErro } from "@/lib/observabilidade";
@@ -217,26 +218,11 @@ export function useFinalizarPagamento() {
         .then(() => {}, (err) => console.error("Falha ao limpar reserva da mesa:", resumoErro(err)));
     }
 
-    // Desconta estoque dos itens vendidos (ignora cancelados; apenas itens com id de produto)
+    // Desconta estoque dos itens vendidos. A conta (itens ativos com produto,
+    // produtos de combo e opções escolhidas) mora em estoqueDaVenda, a mesma
+    // que o cancelamento usa para devolver (R-07).
     const itensAtivos = itensNaoCancelados(todosItens).filter((i) => i.id);
-    const delta = {};
-    for (const item of itensAtivos) {
-      delta[item.id] = (delta[item.id] ?? 0) + (item.qty ?? 1);
-    }
-    // Combos com múltiplos produtos: cada produto adicional (além do
-    // principal, que já entrou pelo id do item) baixa seu próprio estoque.
-    // Entram no mesmo delta para ganhar a conversão de unidade e a agregação
-    // com vendas avulsas do mesmo produto.
-    for (const b of calcularBaixasProdutosCombo(itensAtivos)) {
-      delta[b.produtoId] = (delta[b.produtoId] ?? 0) + b.qtd;
-    }
-    // Grupos de escolha (combo flexível ou produto com seleção, PR #32): cada
-    // opção escolhida é um produto REAL e baixa o próprio estoque. O combo
-    // flexível tem id nulo e não entra no delta de cima, por isso a fonte aqui
-    // é `todosItens` (a função já ignora os cancelados).
-    for (const b of calcularBaixasEscolhas(todosItens)) {
-      delta[b.produtoId] = (delta[b.produtoId] ?? 0) + b.qtd;
-    }
+    const delta = estoqueDaVenda(todosItens);
     // Baixas recusadas pelo servidor (RLS, constraint...). Offline não conta:
     // a RPC entra na fila local e é reaplicada quando a conexão voltar.
     const baixasFalhadas = [];

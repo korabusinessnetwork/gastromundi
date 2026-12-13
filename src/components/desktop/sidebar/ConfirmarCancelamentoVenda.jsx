@@ -7,7 +7,28 @@ import { formatarReais } from "@/lib/dinheiro";
 export default function ConfirmarCancelamentoVenda({ tela }) {
   const {
     cancelVenda, setCancelVenda, cancelMotivo, setCancelMotivo, cancelSenha, setCancelSenha, cancelSenhaErro, setCancelSenhaErro, cancelErro, cancelando, confirmarCancelamento,
+    notaACancelar, fecharAvisoNota,
   } = tela;
+  // R-07: cancelar a venda não cancela a nota fiscal. Quando ela existe, a
+  // janela fica aberta dizendo o que falta fazer.
+  if (notaACancelar) {
+    return createPortal(
+      <div className="sidebar-janela__overlay sidebar-janela__overlay--margem">
+        <div className="sidebar-janela sidebar-janela--cancelar-venda" role="dialog" aria-label="Venda cancelada">
+          <div className="sidebar__modal-titulo sidebar-janela__titulo">Venda cancelada</div>
+          <div className="sidebar__aviso-irreversivel sidebar-janela__aviso" role="alert">
+            Esta venda tem nota fiscal emitida, e a nota continua valendo. Cancele a nota em Gestão, Notas emitidas. A SEFAZ aceita o cancelamento até 30 minutos depois da emissão.
+          </div>
+          <div className="sidebar-janela__botoes">
+            <button onClick={fecharAvisoNota} className="sidebar__modal-btn sidebar-janela__btn sidebar-janela__btn--voltar">
+              Entendi
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
   return createPortal(
         <div
           {...fecharAoClicarFora(() => setCancelVenda(null), !cancelando)}
@@ -23,7 +44,7 @@ export default function ConfirmarCancelamentoVenda({ tela }) {
                 {" · "}{formatarReais(Number(cancelVenda.total ?? 0))}
               </div>
               <div className="sidebar__aviso-irreversivel sidebar-janela__aviso">
-                A venda sai do saldo do dia, dos relatórios e do financeiro. Essa ação não pode ser desfeita.
+                A venda sai do saldo do dia, dos relatórios e do financeiro, e os produtos voltam ao estoque. Essa ação não pode ser desfeita.
               </div>
             </div>
 
