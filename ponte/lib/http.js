@@ -51,7 +51,12 @@ export function hostEhLocal(host, porta) {
 /** Origem em forma comparável: minúscula, sem espaço, sem barra no fim. */
 export function normalizarOrigem(origem) {
   if (typeof origem !== "string") return "";
-  const limpa = origem.trim().toLowerCase().replace(/\/+$/, "");
+  // Laço em vez de /\/+$/: o cabeçalho vem de fora, e o regex fica lento com
+  // muitas barras seguidas (apontado pelo CodeQL na rodada 5.8).
+  let limpa = origem.trim().toLowerCase();
+  let fim = limpa.length;
+  while (fim > 0 && limpa.charCodeAt(fim - 1) === 47) fim -= 1;
+  limpa = limpa.slice(0, fim);
   return limpa === "null" ? "" : limpa;
 }
 

@@ -255,3 +255,13 @@ describe("origem null é site desconhecido", async () => {
     expect(cabecalhosCors({ origem: "null", host: "localhost:8123", fixada: undefined, primeiroVinculo: true })["Access-Control-Allow-Origin"]).toBeUndefined();
   });
 });
+
+describe("normalizarOrigem com muitas barras", async () => {
+  const { normalizarOrigem } = await import("./http.js");
+  it("tira as barras do fim sem demorar", () => {
+    expect(normalizarOrigem("https://app.kora.codes///")).toBe("https://app.kora.codes");
+    const t0 = Date.now();
+    expect(normalizarOrigem(`https://a${"/".repeat(50000)}x`)).toBe(`https://a${"/".repeat(50000)}x`);
+    expect(Date.now() - t0).toBeLessThan(500);
+  });
+});
