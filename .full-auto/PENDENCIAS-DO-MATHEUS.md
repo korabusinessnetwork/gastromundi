@@ -25,3 +25,7 @@
 
 - **Antes de ligar a NFC-e para um cliente:** falta reenviar as notas pendentes pela tela (botão em Notas emitidas) e, de preferência, um reenvio automático para todos os estabelecimentos (M-02). Hoje o reenvio só acontece chamando a função à mão. É trabalho de código; me peça quando a NFC-e for entrar.
 - **Kora Printer, próxima rodada própria:** token por celular com "desligar este celular" e confirmação na janela para o primeiro vínculo (P-02 e P-19). Precisa de teste num celular Android de verdade com o app do garçom.
+
+## Onda 5
+
+- **Kora Printer, volta de versão (P-12):** conferir num Windows, na primeira atualização depois da 1.7.0, que a versão nova abre normalmente e que nenhum aviso de "voltou para a versão" aparece. Para testar o retorno de propósito, só com uma versão de teste que não abre; não é preciso fazer isso agora.

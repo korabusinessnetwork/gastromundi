@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { instaladorDaVersao, scriptDeRetorno, decidirAoAbrir, ARQUIVO_ANTERIOR, ARQUIVO_OK, ARQUIVO_MARCA, ARQUIVO_VIGIA } from "./lib/retorno.js";
 import { resumirEstado, ultimasImpressoes, temVersaoNova, trabalhosParaTentarDeNovo, linkDeAtualizacaoConfiavel, porcentagemBaixada, versaoValida, digitalDoInstalador, proximoSilencio, precisaReligarPonte } from "./lib/estado.js";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -329,7 +330,13 @@ async function atualizarAgora() {
       throw new Error("digital diferente");
     }
     avisarAtualizacao({ fase: "instalando", progresso: 100 });
+    // P-12: com o instalador da versão atual guardado, um vigia volta para ela
+    // se a nova não abrir. Sem ele, instala como antes.
+    const comRetorno = await prepararRetorno(versaoNova.versao).catch(() => false);
     spawn(destino, ["/S", "--force-run"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+    if (comRetorno) {
+      spawn("cmd.exe", ["/c", path.join(app.getPath("userData"), ARQUIVO_VIGIA)], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+    }
     setTimeout(sair, 1500);
     return { ok: true };
   } catch {
@@ -338,6 +345,57 @@ async function atualizarAgora() {
     avisarAtualizacao({ fase: "erro", erro: "Não deu para baixar a versão nova. Confira a internet e tente de novo." });
     return { ok: false, erro: "Não deu para baixar a versão nova. Confira a internet e tente de novo." };
   }
+}
+
+// ── Volta para a versão anterior se a nova não abrir (P-12) ───────────
+/**
+ * Baixa o instalador da versão que está rodando (conferido pela digital do
+ * GitHub), grava a marca da atualização e o vigia. Devolve true quando tudo
+ * ficou pronto para voltar; qualquer falha devolve false e a atualização
+ * segue sem retorno, como antes.
+ */
+async function prepararRetorno(versaoNovaTexto) {
+  const pasta = app.getPath("userData");
+  const atual = app.getVersion();
+  const anterior = path.join(pasta, ARQUIVO_ANTERIOR);
+  try {
+    fs.mkdirSync(pasta, { recursive: true });
+    fs.rmSync(path.join(pasta, ARQUIVO_OK), { force: true });
+    const rel = await fetch(`${API_RELEASE}${atual}`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "kora-printer" }, signal: AbortSignal.timeout(30_000) });
+    const alvo = rel.ok ? instaladorDaVersao(await rel.json(), atual) : null;
+    if (!alvo) return false;
+    const res = await fetch(alvo.link, { redirect: "follow", signal: AbortSignal.timeout(PRAZO_DOWNLOAD_MS) });
+    if (!res.ok || !linkDeAtualizacaoConfiavel(res.url)) return false;
+    const corpo = Buffer.from(await res.arrayBuffer());
+    if (crypto.createHash("sha256").update(corpo).digest("hex") !== alvo.digital) return false;
+    fs.writeFileSync(anterior, corpo);
+    fs.writeFileSync(path.join(pasta, ARQUIVO_VIGIA), scriptDeRetorno());
+    fs.writeFileSync(path.join(pasta, ARQUIVO_MARCA), JSON.stringify({ anterior: atual, nova: versaoNovaTexto, em: new Date().toISOString() }));
+    return true;
+  } catch {
+    try { fs.rmSync(anterior, { force: true }); } catch { /* nada a apagar */ }
+    return false;
+  }
+}
+
+/** Ao abrir: confirma a versão nova, ou avisa que voltou para a anterior. */
+function conferirAtualizacaoAoAbrir() {
+  const pasta = app.getPath("userData");
+  const arquivoMarca = path.join(pasta, ARQUIVO_MARCA);
+  let marca = null;
+  try { marca = JSON.parse(fs.readFileSync(arquivoMarca, "utf8")); } catch { return; }
+  const decisao = decidirAoAbrir(marca, app.getVersion());
+  try {
+    if (decisao.acao === "confirmar") fs.writeFileSync(path.join(pasta, ARQUIVO_OK), new Date().toISOString());
+    if (decisao.acao === "voltou" && Notification.isSupported()) {
+      const aviso = new Notification({ title: "Kora Printer", body: decisao.aviso });
+      aviso.on("click", () => mostrarJanela());
+      aviso.show();
+    }
+    fs.rmSync(arquivoMarca, { force: true });
+    if (decisao.acao !== "confirmar") fs.rmSync(path.join(pasta, ARQUIVO_OK), { force: true });
+    fs.rmSync(path.join(pasta, ARQUIVO_ANTERIOR), { force: true });
+  } catch { /* segue: não atrapalha a impressão */ }
 }
 
 // ── O que a janela pode pedir ─────────────────────────────────────────
@@ -437,6 +495,8 @@ app.whenReady().then(async () => {
     app.setLoginItemSettings({ openAtLogin: true, args: [ARG_OCULTO] });
     try { fs.mkdirSync(path.dirname(marca), { recursive: true }); fs.writeFileSync(marca, JSON.stringify({ em: new Date().toISOString() })); } catch { /* segue */ }
   }
+  // P-12: antes de tudo, para a versão nova confirmar que abriu dentro do prazo do vigia.
+  conferirAtualizacaoAoAbrir();
   montarTray();
   criarJanela(!oculto || Boolean(FOTO));
   await aposentarPonteAntiga().catch(() => {});
