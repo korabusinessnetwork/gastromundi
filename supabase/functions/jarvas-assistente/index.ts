@@ -29,7 +29,7 @@ import {
 } from "../_shared/guardaEntrada.ts";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
-import { decidirCotaJarvas, estoqueParaJarvas, modeloDoJarvas } from "../_shared/limiteJarvas.ts";
+import { decidirCotaJarvas, devolucaoDaPergunta, estoqueParaJarvas, modeloDoJarvas } from "../_shared/limiteJarvas.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
@@ -47,6 +47,10 @@ Deno.serve(async (req) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
+  // A pergunta contada no limite do dia volta se a resposta não chegar
+  // (migration 20270120). Só o servidor pode devolver, com a chave de serviço.
+  let devolucao: { p_tenant: string; p_dia: string } | null = null;
+  let respondeu = false;
   try {
     // ── 1. Valida JWT e role do chamador ───────────────────────────
     const authHeader = req.headers.get("Authorization");
@@ -92,6 +96,7 @@ Deno.serve(async (req) => {
     const { data: cota, error: erroCota } = await supabaseClient.rpc("jarvas_consumir_pergunta");
     const decisaoCota = decidirCotaJarvas(cota, erroCota);
     if (!decisaoCota.segue) return json({ error: decisaoCota.mensagem }, decisaoCota.status);
+    devolucao = devolucaoDaPergunta(cota);
 
     // ── 2. Agrega contexto do negócio (server-side, campos mínimos) ─
     const corte30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -188,9 +193,24 @@ Deno.serve(async (req) => {
       .map((b: { text: string }) => b.text)
       .join("\n");
 
+    respondeu = true;
     return json({ resposta });
   } catch (err) {
     console.error("jarvas-assistente error:", err);
     return json({ error: "Erro interno do assistente." }, 500);
+  } finally {
+    if (!respondeu && devolucao) await devolverPergunta(devolucao);
   }
 });
+
+async function devolverPergunta(params: { p_tenant: string; p_dia: string }) {
+  try {
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+      auth: { persistSession: false },
+    });
+    const { error } = await admin.rpc("jarvas_devolver_pergunta", params);
+    if (error) console.error("[jarvas-assistente] devolver a pergunta:", error.message);
+  } catch (e) {
+    console.error("[jarvas-assistente] devolver a pergunta:", String((e as Error)?.message ?? e));
+  }
+}

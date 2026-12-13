@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { decidirCotaJarvas, estoqueParaJarvas, modeloDoJarvas, MODELO_JARVAS_PADRAO } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
+import { decidirCotaJarvas, devolucaoDaPergunta, estoqueParaJarvas, modeloDoJarvas, MODELO_JARVAS_PADRAO } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
 
 describe("decidirCotaJarvas", () => {
   it("dentro do limite, a pergunta segue", () => {
@@ -46,5 +46,18 @@ describe("contexto e modelo do Jarvas", () => {
     expect(modeloDoJarvas(undefined)).toBe(MODELO_JARVAS_PADRAO);
     expect(modeloDoJarvas("claude-haiku-4-5-20251001")).toBe("claude-haiku-4-5-20251001");
     expect(modeloDoJarvas("claude-opus-5-5")).toBe(MODELO_JARVAS_PADRAO);
+  });
+});
+
+describe("devolucaoDaPergunta", () => {
+  it("pergunta contada devolve estabelecimento e dia para estornar", () => {
+    const t = "70a98f27-fd2d-4b0b-b6ab-b8d848e511be";
+    expect(devolucaoDaPergunta({ permitido: true, usadas: 3, limite: 30, tenant_id: t, dia: "2026-12-13" }))
+      .toEqual({ p_tenant: t, p_dia: "2026-12-13" });
+  });
+  it("sem contagem (recusa, banco antigo sem a função) não estorna nada", () => {
+    expect(devolucaoDaPergunta({ permitido: false, motivo: "limite", limite: 30 })).toBeNull();
+    expect(devolucaoDaPergunta({ permitido: true, usadas: 1, limite: 30 })).toBeNull();
+    expect(devolucaoDaPergunta(null)).toBeNull();
   });
 });

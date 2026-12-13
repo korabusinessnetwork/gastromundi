@@ -1,7 +1,7 @@
 // Limite diário de perguntas ao Jarvas (migration 20261230_jarvas_limite_diario.sql).
 // Regra pura, testada em src/features/jarvas/regras/limiteJarvas.test.js.
 
-export type CotaJarvas = { permitido?: boolean; motivo?: string; usadas?: number; limite?: number } | null;
+export type CotaJarvas = { permitido?: boolean; motivo?: string; usadas?: number; limite?: number; tenant_id?: string; dia?: string } | null;
 export type ErroRpc = { code?: string; message?: string } | null;
 
 /** Códigos de "a função não existe": a migration ainda não foi aplicada. */
@@ -30,6 +30,19 @@ export function decidirCotaJarvas(cota: CotaJarvas, erro: ErroRpc): { segue: tru
     status: 429,
     mensagem: `O estabelecimento já fez as ${limite} perguntas de hoje que o plano inclui. Amanhã libera de novo.`,
   };
+}
+
+/**
+ * Quando a IA falha depois de a pergunta ter sido contada, a pergunta volta.
+ * Devolve os parâmetros de jarvas_devolver_pergunta (migration 20270120), ou
+ * null quando não houve contagem a estornar (recusa, ou banco sem a versão
+ * que informa estabelecimento e dia).
+ */
+export function devolucaoDaPergunta(cota: CotaJarvas): { p_tenant: string; p_dia: string } | null {
+  const c = cota;
+  if (!c?.permitido) return null;
+  if (typeof c.tenant_id !== "string" || typeof c.dia !== "string") return null;
+  return { p_tenant: c.tenant_id, p_dia: c.dia };
 }
 
 // ── Contexto e modelo (S-14, I-11) ──────────────────────────────────────
