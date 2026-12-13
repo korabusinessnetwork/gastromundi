@@ -20,7 +20,7 @@ vi.mock("@/lib/supabase", () => ({
 // import.meta.env para a EDGE_URL/apikey.
 vi.stubGlobal("importMetaEnvSet", true);
 
-import { emitirDocumentoFiscal, emissaoFiscalLigada, esquecerEmissaoFiscal } from "./fiscal";
+import { emitirDocumentoFiscal, emissaoFiscalLigada, esquecerEmissaoFiscal, reenviarNotasPendentes } from "./fiscal";
 
 const VENDA = {
   id: "v1",
@@ -191,5 +191,34 @@ describe("emissaoFiscalLigada", () => {
   it("sem resposta e sem nada guardado, vale ligada (a nota não se perde)", async () => {
     configFiscalMock.mockResolvedValueOnce({ data: null, error: { message: "Failed to fetch" } });
     expect(await emissaoFiscalLigada()).toBe(true);
+  });
+});
+
+describe("reenviarNotasPendentes", () => {
+  it("chama a função reenviar-nfce com o token e devolve o resumo", async () => {
+    const resumo = { total: 1, autorizadas: 1, segredosProntos: true };
+    const f = mockFetch(200, resumo);
+    vi.stubGlobal("fetch", f);
+    const r = await reenviarNotasPendentes();
+    expect(r).toEqual({ ok: true, resumo });
+    expect(f.mock.calls[0][0]).toMatch(/\/functions\/v1\/reenviar-nfce$/);
+    expect(f.mock.calls[0][1].headers.Authorization).toBe("Bearer tok-123");
+  });
+  it("recusa do servidor não lança e devolve ok falso", async () => {
+    vi.stubGlobal("fetch", mockFetch(403, { error: "Seu acesso não permite reenviar nota fiscal. Fale com o gerente." }));
+    const r = await reenviarNotasPendentes();
+    expect(r.ok).toBe(false);
+    expect(r.detalhe).toMatch(/não permite/);
+  });
+  it("sem sessão não chama o servidor", async () => {
+    getSessionMock.mockResolvedValueOnce({ data: { session: null } });
+    const f = mockFetch(200, {});
+    vi.stubGlobal("fetch", f);
+    expect((await reenviarNotasPendentes()).ok).toBe(false);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("rede caída vira ok falso", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
+    expect((await reenviarNotasPendentes()).ok).toBe(false);
   });
 });

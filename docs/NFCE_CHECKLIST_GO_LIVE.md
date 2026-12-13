@@ -61,7 +61,7 @@ supabase functions deploy inutilizar-nfce
 
 - [ ] As 5 funções no ar (a `certificado-fiscal` é a que recebe o certificado e o CSC
       do bloco 3; as quatro de nota leem o cofre do estabelecimento).
-- [ ] **Reenvio das pendências:** hoje NÃO existe reenvio automático. A `reenviar-nfce` reenvia só as notas do estabelecimento de quem chama (o cliente da função é o do usuário logado), então um agendamento único não serve para todos. Caminho atual: chamar a função à mão, logado no estabelecimento (POST autenticado). Falta, antes de ligar a NFC-e para um cliente: um botão de reenviar na tela de Notas emitidas e, de preferência, um reenvio automático para todos os estabelecimentos, que precisa de uma função própria com a chave de servidor (M-02).
+- [ ] **Reenvio das pendências:** o app reenvia sozinho, a cada 10 minutos, no computador de caixa, gerente ou admin que estiver aberto com nota pendente, e a tela de Notas emitidas mostra quantas esperam a SEFAZ com o botão "Reenviar agora" (M-02). Cada estabelecimento reenvia as próprias notas. Não há reenvio no servidor: nota que ficar pendente com todos os caixas fechados sai na próxima vez que um deles abrir. Conferir no go-live: forçar uma pendência, ver o aviso na tela e o botão autorizar a nota.
 
 **Teste rápido "sem fingir":** sem certificado no cofre do estabelecimento,
 `emitir-nfce`, `cancelar-nfce` e `inutilizar-nfce` retornam `status: "sem_chave"` (não
@@ -129,7 +129,7 @@ O quadro do topo da tela lista o que ainda falta para emitir
 Fazer **uma venda de teste** e acompanhar cada serviço:
 
 - [ ] **Emissão:** emitir NFC-e de uma venda → esperar `autorizada` (cStat **100**), QR Code válido.
-- [ ] **Reenvio:** forçar uma pendência e chamar a `reenviar-nfce`, confirmar que reprocessa.
+- [ ] **Reenvio:** forçar uma pendência e apertar "Reenviar agora" em Notas emitidas, confirmar que reprocessa.
 - [ ] **Cancelamento:** cancelar a nota emitida dentro do prazo → `cancelada` (cStat **135/155**).
       ⚠️ Confirmar o **prazo legal** de cancelamento na legislação SEFAZ-RS
       (`LIMITE_CANCELAMENTO_MINUTOS_PADRAO` está em **30 min** — validar).

@@ -8,12 +8,11 @@
  * documento; reassinar mudaria a chave. Cada linha é atualizada no lugar
  * (UNIQUE tenant_id,chave), nunca duplicada.
  *
- * AGENDAMENTO: não há. Esta função reenvia só as notas do estabelecimento
- * de quem chama (cliente com o token do usuário, RLS por tenant), então um
- * agendamento único não serve para todos os estabelecimentos. Hoje ela é
- * chamada à mão; falta o botão na tela de Notas emitidas e um reenvio
- * automático para todos, com função própria e a chave de servidor (M-02 da
- * revisão de 2026-12).
+ * QUEM CHAMA: o botão "Reenviar agora" em Notas emitidas e o reenvio
+ * automático do app (useReenvioAutomaticoNfce), a cada 10 minutos no
+ * computador de caixa, gerente ou admin com nota pendente (M-02). Cada
+ * estabelecimento reenvia as próprias notas com o token de quem está logado;
+ * não há agendamento no servidor.
  *
  * PLUG A CHAVE: o A1 e o VALOR do CSC vêm SÓ do cofre do estabelecimento
  * (Vault por tenant, _shared/credenciaisFiscais.ts), igual à emitir-nfce. Sem a chave, o worker roda, varre a fila e devolve o resumo,

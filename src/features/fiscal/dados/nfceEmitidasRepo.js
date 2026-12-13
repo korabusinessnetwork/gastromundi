@@ -105,3 +105,23 @@ export async function buscarNfcePorVenda(vendaId) {
     return { data: null, error: err };
   }
 }
+
+/**
+ * Quantas NFC-e esperam reenvio à SEFAZ (pendentes com XML assinado, o mesmo
+ * filtro da fila do servidor). Só a contagem, sem trazer linhas. Nunca lança.
+ *
+ * @returns {Promise<{total: number, error: Error|null}>}
+ */
+export async function contarNfcePendentes() {
+  try {
+    const { count, error } = await supabase
+      .from("nfce_emitidas")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pendente")
+      .eq("xml_tipo", "assinado");
+    if (error) return { total: 0, error };
+    return { total: count ?? 0, error: null };
+  } catch (err) {
+    return { total: 0, error: err };
+  }
+}

@@ -37,6 +37,8 @@ vi.mock("./CancelarNfce", () => ({
   default: ({ registroInicial }) => <div data-testid="cancelar">{registroInicial?.id}</div>,
 }));
 
+vi.mock("./ReenviarPendentesNfce", () => ({ default: () => null }));
+
 import HistoricoNfce from "./HistoricoNfce";
 
 function nota(over = {}) {

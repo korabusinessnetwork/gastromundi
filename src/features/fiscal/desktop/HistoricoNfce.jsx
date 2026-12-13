@@ -8,6 +8,7 @@ import { buscarEmitenteFiscal } from "@/features/fiscal/dados/fiscal";
 import { contarPendenciasFiscais, assinarFilaOffline } from "@/lib/offline/filaApp";
 import BotaoReimprimirNfce from "./BotaoReimprimirNfce";
 import CancelarNfce from "./CancelarNfce";
+import ReenviarPendentesNfce from "./ReenviarPendentesNfce";
 import "./HistoricoNfce.css";
 
 /**
@@ -51,6 +52,8 @@ export default function HistoricoNfce() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro]           = useState(false);
   const [emit, setEmit]           = useState(null);
+  // Conta de novo as notas esperando a SEFAZ sempre que a lista recarrega.
+  const [atualizacao, setAtualizacao] = useState(0);
   // Notas que nem chegaram à SEFAZ (rede/servidor fora): não existem em
   // nfce_emitidas, então não apareceriam em lugar nenhum desta tela. Sem este
   // aviso a pendência fiscal fica invisível — que foi exatamente o problema.
@@ -94,7 +97,10 @@ export default function HistoricoNfce() {
   // Recarrega do zero quando qualquer filtro muda.
   useEffect(() => { carregarPagina(0, { anexar: false }); }, [carregarPagina]);
 
-  const recarregar = () => carregarPagina(0, { anexar: false });
+  const recarregar = () => {
+    setAtualizacao((n) => n + 1);
+    carregarPagina(0, { anexar: false });
+  };
 
   const submeterBusca = (e) => {
     e.preventDefault();
@@ -149,6 +155,9 @@ export default function HistoricoNfce() {
       </header>
 
       <div className="historico-nfce__corpo">
+      {/* M-02: nota que chegou ao servidor mas espera a SEFAZ, com o reenvio. */}
+      <ReenviarPendentesNfce atualizacao={atualizacao} onReenviado={() => carregarPagina(0, { anexar: false })} />
+
       {/* Pendência fiscal visível: nota que não chegou à SEFAZ não some. */}
       {naFila > 0 && (
         <div className="historico-nfce__pendencia" role="status">

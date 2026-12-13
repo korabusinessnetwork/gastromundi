@@ -29,6 +29,7 @@ import { montarVendaFiscal } from "../regras/nfceVenda";
 const EDGE_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/emitir-nfce`;
 const EDGE_URL_CANCELAR = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/cancelar-nfce`;
 const EDGE_URL_INUTILIZAR = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/inutilizar-nfce`;
+const EDGE_URL_REENVIAR = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/reenviar-nfce`;
 
 /**
  * Emite o documento fiscal (NFC-e) de uma venda via Edge Function.
@@ -219,6 +220,34 @@ export async function inutilizarNumeracao({ serie, nNFIni, nNFFin, justificativa
     };
   } catch (err) {
     return { status: "erro", detalhe: err?.message ?? "Falha ao inutilizar numeração." };
+  }
+}
+
+/**
+ * Reenvia à SEFAZ as NFC-e pendentes do estabelecimento (M-02), pela função
+ * `reenviar-nfce`. Usada pelo botão em Notas emitidas e pelo reenvio
+ * automático. Não lança: falha vira `{ ok: false }`.
+ *
+ * @returns {Promise<{ok: true, resumo: object} | {ok: false, detalhe?: string|null}>}
+ */
+export async function reenviarNotasPendentes() {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return { ok: false, detalhe: "Sessão expirada." };
+    const res = await fetch(EDGE_URL_REENVIAR, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${session.access_token}`,
+        "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY,
+      },
+      body: "{}",
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, detalhe: json?.error ?? null };
+    return { ok: true, resumo: json };
+  } catch (err) {
+    return { ok: false, detalhe: err?.message ?? null };
   }
 }
 
