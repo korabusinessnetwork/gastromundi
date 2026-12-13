@@ -553,7 +553,7 @@ export default function UsuariosTab({ sz }) {
                     <strong>{u?.name}</strong> · @{u?.username}
                   </div>
                   <div className="usuarios-tab__confirm-ajuda">
-                    O usuário será removido permanentemente do banco de dados. Esta ação não pode ser desfeita.
+                    O usuário será excluído do sistema. Esta ação não pode ser desfeita.
                   </div>
                   <div className="usuarios-tab__botoes">
                     <button onClick={() => setDeleteId(null)} className="cfg__cancel-btn">Cancelar</button>

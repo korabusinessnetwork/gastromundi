@@ -50,13 +50,13 @@ export function validarVinculo(dados, { agora } = {}) {
 
   const tenantId = typeof dados.tenantId === "string" ? dados.tenantId.trim() : "";
   if (!tenantId) {
-    return { ok: false, erro: "Falta o código do estabelecimento — abra o sistema KORA neste computador e tente de novo." };
+    return { ok: false, erro: "Falta o código do estabelecimento. Abra o sistema KORA neste computador e tente de novo." };
   }
   if (tenantId.length > TENANT_ID_MAX) {
-    return { ok: false, erro: "O código do estabelecimento veio grande demais — algo não está certo, avise o suporte." };
+    return { ok: false, erro: "O código do estabelecimento veio grande demais. Algo não está certo, avise o suporte." };
   }
   if (!TENANT_ID_REGEX.test(tenantId)) {
-    return { ok: false, erro: "O código do estabelecimento veio num formato que a Ponte não reconhece — avise o suporte." };
+    return { ok: false, erro: "O código do estabelecimento veio num formato que a Ponte não reconhece. Avise o suporte." };
   }
 
   const nome = textoLimpo(dados.nome, NOME_MAX) || NOME_PADRAO;

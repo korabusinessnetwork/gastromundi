@@ -163,9 +163,9 @@
   margin-bottom: 14px;
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid #f0c060;
-  background: #fdf3d8;
-  color: #92400e;
+  border: 1px solid color-mix(in srgb, var(--gm-warn) 55%, transparent);
+  background: color-mix(in srgb, var(--gm-warn) 14%, transparent);
+  color: var(--gm-text);
   font-size: 13px;
   line-height: 1.45;
 }

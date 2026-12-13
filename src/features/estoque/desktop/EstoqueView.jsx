@@ -19,7 +19,7 @@ import { formatarReais } from "@/lib/dinheiro";
 export default function EstoqueView() {
   const tela = useEstoque();
   const {
-    busca, setBusca, categoria, setCategoria, salvando, sortKey, sortDir, rascunhoSaldo, setRascunhoSaldo, rascunhoMinimo, setRascunhoMinimo, erro, setErro, estoque, estoqueMinimos, width, autorizado, showAuth, carregando, sz, categorias, lista, toggleSort, totalSaldo, semEstoque, estoqueBaixo, getModo, setModo, getQtd, setQtd, handleDireto, confirmarSaldo, confirmarMinimo, handleAdicionar, abrirAuth, bloquear,
+    busca, setBusca, categoria, setCategoria, salvando, sortKey, sortDir, rascunhoSaldo, setRascunhoSaldo, rascunhoMinimo, setRascunhoMinimo, erro, setErro, estoque, estoqueMinimos, width, autorizado, showAuth, carregando, sz, categorias, lista, toggleSort, produtosComEstoque, semEstoque, estoqueBaixo, getModo, setModo, getQtd, setQtd, handleDireto, confirmarSaldo, confirmarMinimo, handleAdicionar, abrirAuth, bloquear,
   } = tela;
 
   // Escolher no menu uma categoria que está fora da linha (ela rola para o
@@ -56,7 +56,7 @@ export default function EstoqueView() {
             onClick={abrirAuth}
             className="estoque-view__btn-liberar estoque-view__btn-liberar--bloqueado"
           >
-            <LuLock size={15} /> Liberar Entrada
+            <LuLock size={15} /> Registrar entrada (pede senha)
           </button>
         )}
       </div>
@@ -74,7 +74,7 @@ export default function EstoqueView() {
       {/* KPIs */}
       <div className={`estoque-view__kpis${width < 600 ? " estoque-view__kpis--uma" : ""}`}>
         {[
-          { label: "Total em estoque", value: carregando ? "—" : totalSaldo,   tom: "ok",          Icon: LuPackage       },
+          { label: "Produtos com estoque", value: carregando ? "—" : produtosComEstoque, tom: "ok", Icon: LuPackage },
           { label: "Sem estoque",       value: carregando ? "—" : semEstoque,   tom: "sem_estoque", Icon: LuTriangleAlert },
           { label: "Estoque baixo",     value: carregando ? "—" : estoqueBaixo, tom: "baixo",       Icon: LuCircleAlert   },
         ].map(k => (

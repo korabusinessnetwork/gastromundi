@@ -194,7 +194,7 @@ export default function PDVView({ notify }) {
             <input
               value={buscaComanda}
               onChange={e => { if (e.target.value === "" || /^\d+$/.test(e.target.value)) setBuscaComanda(e.target.value); }}
-              placeholder="Buscar comanda..."
+              placeholder="Número da comanda"
               aria-label="Buscar comanda pelo número"
               inputMode="numeric"
               className={`pdv__busca-input${buscaComanda ? " pdv__busca-input--preenchido" : ""}`}

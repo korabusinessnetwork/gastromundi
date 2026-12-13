@@ -231,7 +231,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
         {erroConfig && <div className="delivery-view__hint">{erroConfig}</div>}
         {faltaColuna && (
           <div className="delivery-view__hint">
-            O sistema foi atualizado, mas o banco de dados ainda não. Avise o
+            O sistema foi atualizado, mas uma parte dele ainda não. Avise o
             responsável pelo sistema para concluir a atualização.
           </div>
         )}

@@ -89,7 +89,7 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
   const relatorioVisivel = temRelatorio || !!currentUser?.permissions?.pdv;
 
   const allItems = [
-    { to: "/app/dashboard", label: "Dashboard",         perm: "relatorio", modulo: MODULOS.RELATORIOS },
+    { to: "/app/dashboard", label: "Painel",            perm: "relatorio", modulo: MODULOS.RELATORIOS },
     { to: "/app/pdv",       label: "Frente de Caixa",  perm: "pdv",      badge: pending.length || null, modulo: MODULOS.PDV },
     // Cozinha removida do menu a pedido do dono (rota /app/cozinha segue no
     // router; para voltar, recolocar o item aqui).
@@ -103,7 +103,7 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
   // Financeiro, Notas Fiscais e Config. Fiscal saíram daqui: agora vivem dentro
   // da Área Admin (a sidebar estava lotada). Ver AdminView (SECOES com `to`).
   const bottomItems = [
-    { to: "/app/admin",         label: "Área Admin",    perm: "configuracoes" },
+    { to: "/app/admin",         label: "Gestão",        perm: "configuracoes" },
     { to: "/app/configuracoes", label: "Configurações", perm: "configuracoes" },
   ].filter(item => currentUser?.permissions?.[item.perm]);
 

@@ -54,7 +54,7 @@ function montar({ products = [CAFE], estoque = { 1: 8 }, estoqueMinimos = { 1: 5
 
 /** A coluna de entrada é protegida por senha de gerente — libera para poder digitar. */
 async function liberarEntrada() {
-  fireEvent.click(screen.getByRole("button", { name: /Liberar Entrada/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Registrar entrada/ }));
   fireEvent.change(screen.getByPlaceholderText("Digite a senha..."), { target: { value: "1234" } });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Liberar" })); });
 }
@@ -383,12 +383,10 @@ describe("EstoqueView, produto que não controla estoque", () => {
     expect(statusDe("Café").closest("tr")).toHaveClass("estoque-tom--sem_estoque");
   });
 
-  it('KPI "Total em estoque" não mostra dízima na tela (leva 9)', () => {
-    // 0,1 + 0,2 em JavaScript dá 0.30000000000000004. Sem formatar, era isso
-    // que aparecia no cartão — dezessete casas depois da vírgula.
-    montar({ products: [CAFE, PRATO], estoque: { 1: 0.1, 2: 0.2 }, estoqueMinimos: {} });
+  it('KPI "Produtos com estoque" conta produtos, sem somar unidades diferentes (T-15)', () => {
+    montar({ products: [CAFE, PRATO], estoque: { 1: 0.1, 2: 0 }, estoqueMinimos: {} });
 
-    expect(kpi("Total em estoque")).toBe("0.3");
+    expect(kpi("Produtos com estoque")).toBe("1");
   });
 });
 
@@ -500,7 +498,7 @@ describe("EstoqueView, portão de senha da entrada", () => {
   async function tentarLiberar(resultado, senha = "1234") {
     verificarSenhaAdmin.mockResolvedValueOnce(resultado);
     montar({ products: [CAFE_SACA] });
-    fireEvent.click(screen.getByRole("button", { name: /Liberar Entrada/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Registrar entrada/ }));
     fireEvent.change(screen.getByPlaceholderText("Digite a senha..."), { target: { value: senha } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Liberar" })); });
   }

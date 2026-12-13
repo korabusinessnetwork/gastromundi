@@ -24,7 +24,7 @@ export default function PopupRemocao({ tela }) {
           }}>
             <div className="checkout-view__modal-header pag-janela__topo">
               <div>
-                <div className="checkout-view__modal-titulo remocao__titulo">Remover produto</div>
+                <div className="checkout-view__modal-titulo remocao__titulo">Remover item</div>
                 <div className="checkout-view__modal-subtitulo pag-janela__subtitulo">
                   {remocao.item.name} · {formatarReais(Number(remocao.item.price))}
                 </div>

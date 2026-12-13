@@ -210,13 +210,13 @@ describe("RelatorioView, cada aba abre com o conteúdo dela", () => {
     fireEvent.click(screen.getByText("Cancelamentos"));
     expect(screen.getByText("Nenhum cancelamento no período selecionado")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("Logs"));
+    fireEvent.click(screen.getByText("Histórico de ações"));
     expect(await screen.findByText("Nenhum evento no período selecionado")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("Credenciais"));
+    fireEvent.click(screen.getByText("Acessos"));
     expect(screen.getByText("Bruna Souza")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("Admin"));
+    fireEvent.click(screen.getByText("Gestão"));
     expect(screen.getByText("Nenhuma venda no período selecionado")).toBeTruthy();
   });
 });

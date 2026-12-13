@@ -79,7 +79,7 @@ const clicar = async (nome) => {
 /** Entra na comanda 7 e vai direto para a tela de pagamento. */
 async function irParaOCheckout(items, total) {
   montar([comanda("ORDEM7", "7", items, total)]);
-  fireEvent.change(screen.getByPlaceholderText("Buscar comanda..."), { target: { value: "7" } });
+  fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: "7" } });
   fireEvent.click(screen.getByRole("button", { name: /Comanda 7/ }));
   fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
   await clicar("Sim, finalizar");
@@ -146,7 +146,7 @@ describe("CheckoutView, confirmação pós-venda (espelha o Palm)", () => {
     // Só o "Concluir" sai do checkout e volta para a grade de comandas.
     await clicar("Concluir");
     expect(screen.queryByText("Pagamento confirmado!")).toBeNull();
-    expect(screen.getByPlaceholderText("Buscar comanda...")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Número da comanda")).toBeInTheDocument();
   });
 });
 
@@ -253,7 +253,7 @@ describe("CheckoutView, troco gravado em centavos exatos", () => {
       removePending: vi.fn(() => Promise.resolve({ error: null })),
     });
     render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText("Buscar comanda..."), { target: { value: "5" } });
+    fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: /Comanda 5/ }));
     fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
     await clicar("Sim, finalizar");
@@ -278,7 +278,7 @@ describe("PDV, taxa de serviço com o percentual do estabelecimento", () => {
       removePending: vi.fn(() => Promise.resolve({ error: null })),
     });
     render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText("Buscar comanda..."), { target: { value: "7" } });
+    fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: "7" } });
     fireEvent.click(screen.getByRole("button", { name: /Comanda 7/ }));
     fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
     await clicar("Sim, finalizar");

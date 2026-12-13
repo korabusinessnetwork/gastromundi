@@ -144,7 +144,7 @@ if (falhaNoArranque) {
 // Token nasce no primeiro uso e fica no PC do caixa. É ele que separa
 // "equipe do estabelecimento" de "qualquer aparelho no mesmo Wi-Fi".
 let config = lerJson(ARQ_CONFIG, null, {
-  oQuePerde: "Com ele, some o token do estabelecimento: a ponte cria um novo e o LINK/QR do Palm de TODOS os garçons para de funcionar — é preciso abrir o painel e passar o endereço novo para a equipe. O vínculo com o estabelecimento também precisa ser refeito abrindo o sistema KORA neste computador.",
+  oQuePerde: "Com ele, some o token do estabelecimento: a ponte cria um novo e o LINK/QR do Palm de TODOS os garçons para de funcionar, é preciso abrir o painel e passar o endereço novo para a equipe. O vínculo com o estabelecimento também precisa ser refeito abrindo o sistema KORA neste computador.",
 });
 if (!config?.token) {
   config = { token: crypto.randomBytes(16).toString("hex"), criadoEm: new Date().toISOString() };
@@ -187,10 +187,10 @@ import(pathToFileURL(path.join(RAIZ, "gerado", "motorImpressao.js")).href)
   .catch(() => logar("motor de impressão ausente: a Ponte imprime só o papel que chega pronto (/imprimir)."));
 
 let filaPedidos = podarConfirmados(lerJson(ARQ_PEDIDOS, [], {
-  oQuePerde: "Os pedidos que o caixa ainda não tinha puxado se perderam — confira com os garçons o que estava em aberto.",
+  oQuePerde: "Os pedidos que o caixa ainda não tinha puxado se perderam, confira com os garçons o que estava em aberto.",
 }));
 let snapshot = lerJson(ARQ_SNAPSHOT, null, {
-  oQuePerde: "O Palm fica sem catálogo — abra o sistema KORA neste computador com internet uma vez para mandá-lo de novo.",
+  oQuePerde: "O Palm fica sem catálogo, abra o sistema KORA neste computador com internet uma vez para mandá-lo de novo.",
 });
 
 function salvarFila() {
@@ -201,7 +201,7 @@ function salvarFila() {
 // Fila de impressão: trabalho que estava "imprimindo" quando a ponte foi
 // fechada (ou faltou luz) volta para a fila — aquela comanda não saiu.
 let filaImpressao = podarFila(destravarImprimindo(lerJson(ARQ_IMPRESSAO, [], {
-  oQuePerde: "As comandas que ainda não tinham saído se perderam — reimprima pelo caixa o que estiver faltando.",
+  oQuePerde: "As comandas que ainda não tinham saído se perderam, reimprima pelo caixa o que estiver faltando.",
 })));
 
 function salvarImpressao() {
@@ -284,9 +284,9 @@ function recadoDeCorpo(motivo, oQue) {
     return `Envio grande demais: ${oQue} passou do limite de ${teto}. Mande em partes menores.`;
   }
   if (motivo === "json inválido") {
-    return `Não consegui entender ${oQue} — o formato chegou errado.`;
+    return `Não consegui entender ${oQue}, o formato chegou errado.`;
   }
-  return `A conexão caiu no meio do envio — mande ${oQue} de novo.`;
+  return `A conexão caiu no meio do envio, mande ${oQue} de novo.`;
 }
 
 /** Endereço que o garçom abre no celular (primeiro IP da rede local). */
@@ -590,13 +590,13 @@ async function tratarRequisicao(req, res) {
 
   // ── Protegido por token (Palm na rede local) ─────────────────────────
   if (rota === "GET /catalogo") {
-    if (!comToken) return responderJson(res, 401, { erro: "Acesso negado — abra pelo QR/atalho do estabelecimento." });
+    if (!comToken) return responderJson(res, 401, { erro: "Acesso negado, abra pelo QR/atalho do estabelecimento." });
     if (!snapshot) return responderJson(res, 404, { erro: "Catálogo ainda não recebido do caixa. Abra o app do caixa com internet uma vez." });
     return responderJson(res, 200, snapshot);
   }
 
   if (rota === "POST /pedido") {
-    if (!comToken) return responderJson(res, 401, { erro: "Acesso negado — abra pelo QR/atalho do estabelecimento." });
+    if (!comToken) return responderJson(res, 401, { erro: "Acesso negado, abra pelo QR/atalho do estabelecimento." });
     const { dados, erro } = await lerCorpo(req, res);
     if (erro) return responderJson(res, 400, { erro: recadoDeCorpo(erro, "o pedido") });
     // P-03: preço e nome pelo cardápio que o caixa mandou, nunca pelo celular.
@@ -1008,7 +1008,7 @@ async function tratarRequisicao(req, res) {
     if (mandouId && idBruto.length < ID_IMPRESSAO_MINIMO) {
       logar(`impressão recusada — identificador da comanda com ${idBruto.length} caractere(s), o mínimo é ${ID_IMPRESSAO_MINIMO}`);
       return responderJson(res, 400, {
-        erro: `O identificador da comanda é curto demais — use pelo menos ${ID_IMPRESSAO_MINIMO} caracteres.`,
+        erro: `O identificador da comanda é curto demais, use pelo menos ${ID_IMPRESSAO_MINIMO} caracteres.`,
       });
     }
     const idDoCaixa = mandouId ? idBruto.slice(0, 64) : "";

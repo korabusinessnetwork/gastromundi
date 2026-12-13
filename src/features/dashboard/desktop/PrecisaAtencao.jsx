@@ -8,7 +8,7 @@ export default function PrecisaAtencao({ estoqueBaixo, cancelamentos, diasCertif
   const avisos = [];
   if (cmv?.acima?.length > 0) {
     const n = cmv.acima.length;
-    avisos.push({ id: "cmv", tom: "alerta", Icone: LuPercent, titulo: `${n} ${n === 1 ? "produto" : "produtos"} com CMV acima de ${String(cmv.limite).replace(".", ",")}%`, texto: "Toque para ver a lista com custo, CMV e markup.", onClick: onAbrirCmv });
+    avisos.push({ id: "cmv", tom: "alerta", Icone: LuPercent, titulo: `${n} ${n === 1 ? "produto" : "produtos"} com custo acima de ${String(cmv.limite).replace(".", ",")}% do preço`, texto: "Toque para ver a lista com o custo de cada um.", onClick: onAbrirCmv });
   }
   if (estoqueBaixo.length > 0) {
     const nomes = estoqueBaixo.slice(0, 3).join(", ") + (estoqueBaixo.length > 3 ? ` e mais ${estoqueBaixo.length - 3}` : "");

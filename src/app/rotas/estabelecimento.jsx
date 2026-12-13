@@ -62,7 +62,7 @@ export const rotasEstabelecimento = [
     ),
     children: [
       { index: true, element: <InicioApp /> },
-      telaDoApp("dashboard", DashboardPage, "relatorio", MODULOS.RELATORIOS, "Dashboard"),
+      telaDoApp("dashboard", DashboardPage, "relatorio", MODULOS.RELATORIOS, "Painel"),
       telaDoApp("pdv", PDVPage, "pdv"),
       telaDoApp("produtos", ProdutosPage, "produtos", MODULOS.CARDAPIO, "Cadastro de Produtos"),
       telaDoApp("delivery", DeliveryPage, "produtos", MODULOS.DELIVERY, "Delivery"),

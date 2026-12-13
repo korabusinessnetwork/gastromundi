@@ -55,7 +55,7 @@ function montar(pending) {
 const clicar = async (alvo) => { await act(async () => { fireEvent.click(alvo); }); };
 
 async function abrirComanda(numero) {
-  fireEvent.change(screen.getByPlaceholderText("Buscar comanda..."), { target: { value: numero } });
+  fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: numero } });
   await clicar(screen.getByRole("button", { name: new RegExp(`Comanda ${numero}`) }));
 }
 

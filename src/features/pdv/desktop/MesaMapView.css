@@ -17,9 +17,9 @@
   --mesa-borda: color-mix(in srgb, var(--gm-green) 27%, transparent);
 }
 .mesa-tom--aberta {
-  --mesa-cor: #eab308;
-  --mesa-bg: color-mix(in srgb, #eab308 8%, transparent);
-  --mesa-borda: color-mix(in srgb, #eab308 33%, transparent);
+  --mesa-cor: var(--gm-warn);
+  --mesa-bg: color-mix(in srgb, var(--gm-warn) 8%, transparent);
+  --mesa-borda: color-mix(in srgb, var(--gm-warn) 33%, transparent);
 }
 .mesa-tom--reservada {
   --mesa-cor: var(--gm-warn);

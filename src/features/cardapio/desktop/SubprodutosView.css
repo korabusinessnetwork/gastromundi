@@ -320,9 +320,8 @@
 .subprodutos-view__label {
   font-size: 12px;
   font-weight: 700;
-  /* #888 literal (não var(--gm-muted)) — preserva o cinza exato que o
-     labelStyle original usava, diferente do --gm-muted (#9aa8c4) */
-  color: #888;
+  /* T-16: cinza do tema, que cada estabelecimento ajusta. */
+  color: var(--gm-muted);
   text-transform: uppercase;
   letter-spacing: 1px;
   margin-bottom: 6px;

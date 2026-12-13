@@ -5,3 +5,4 @@
 - 4.2 servidor: lerCorpoJson, manage-user, jarvas-assistente (chave antes da cota, nome do estabelecimento, estoque no mínimo, modelo Haiku), ler-cardapio-ia, assinatura-recarga (decidirAcesso, devolução já feita), detalhe técnico fora das NFC-e, travessões das mensagens; src/lib 1196/1196. PR 243 (4.1) mesclado, com o conserto dos temporizadores do Palm.
 - 4.3 migration 20270118 com guarda; guarda antigo do rate limit atualizado; src/lib 1135/1135. PR 244 (4.2) mesclado.
 - 4.4 NFC-e: fila não trava, inutilização com teto, reenvio só com XML, endereços da SEFAZ pela tabela, vDesc/vOutro rateados, conferência com a venda gravada, trava por venda (20270119); vitest 5938/5938, lint limpo. PR 245 (4.3) mesclado.
+- 4.5 telas e textos; guarda textoProgramasLocaisGuard (ponte, printer, funções); vitest 5942/5942, lint e build limpos. PR 246 (4.4) mesclado.

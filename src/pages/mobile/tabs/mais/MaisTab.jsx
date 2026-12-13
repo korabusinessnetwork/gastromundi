@@ -1,17 +1,4 @@
-import {
-  LuChefHat,
-  LuShoppingCart,
-  LuPackage,
-  LuBike,
-  LuLandmark,
-  LuChartBar,
-  LuLayoutGrid,
-  LuCircleDot,
-  LuCircleOff,
-  LuSettings,
-  LuChevronRight,
-  LuMonitor,
-} from "react-icons/lu";
+import { LuChefHat, LuShoppingCart, LuPackage, LuBike, LuLandmark, LuLayoutGrid, LuCircleDot, LuCircleOff, LuSettings, LuChevronRight, LuMonitor, LuClipboardList, LuBookOpen, LuUsers } from "react-icons/lu";
 import "./MaisTab.css";
 
 /**
@@ -29,7 +16,11 @@ const ICONES_MODULO = {
   estoque: LuPackage,
   delivery: LuBike,
   financeiro: LuLandmark,
-  relatorios: LuChartBar,
+  // T-12: ícone próprio para cada módulo. Relatórios deixa o gráfico, que já
+  // é o da aba Painel da barra de baixo.
+  relatorios: LuClipboardList,
+  cardapio: LuBookOpen,
+  clientes: LuUsers,
 };
 
 function iconeDoModulo(chaveIcone) {

@@ -35,8 +35,8 @@ export default function CmvAcimaModal({ cmv, podeAjustar, onAjustarLimite, onFec
       <div className="cmv-modal" role="dialog" aria-modal="true" aria-labelledby="cmv-modal-titulo">
         <div className="cmv-modal__topo">
           <div>
-            <h2 id="cmv-modal-titulo" className="cmv-modal__titulo">Produtos com CMV acima de {pct(cmv.limite)}</h2>
-            <p className="cmv-modal__ajuda">CMV é quanto do preço vai em custo, pela ficha técnica. Markup é quantas vezes o preço cobre o custo.</p>
+            <h2 id="cmv-modal-titulo" className="cmv-modal__titulo">Produtos com custo acima de {pct(cmv.limite)} do preço</h2>
+            <p className="cmv-modal__ajuda">O custo da mercadoria (%) é quanto do preço vai em custo, pela ficha técnica. "Preço sobre custo" é quantas vezes o preço cobre o custo.</p>
           </div>
           <button type="button" onClick={onFechar} aria-label="Fechar" className="cmv-modal__fechar"><LuX size={18} /></button>
         </div>
@@ -46,7 +46,7 @@ export default function CmvAcimaModal({ cmv, podeAjustar, onAjustarLimite, onFec
         ) : (
           <div className="cmv-modal__tabela-moldura">
             <table className="cmv-modal__tabela">
-              <thead><tr><th>Produto</th><th>Preço</th><th>Custo</th><th>CMV</th><th>Markup</th></tr></thead>
+              <thead><tr><th>Produto</th><th>Preço</th><th>Custo</th><th>Custo da mercadoria (%)</th><th>Preço sobre custo</th></tr></thead>
               <tbody>
                 {cmv.acima.map((p) => (
                   <tr key={p.id}>
@@ -64,11 +64,11 @@ export default function CmvAcimaModal({ cmv, podeAjustar, onAjustarLimite, onFec
 
         <div className="cmv-modal__rodape">
           {cmv.semFicha > 0 && (
-            <span>{cmv.semFicha} {cmv.semFicha === 1 ? "produto à venda está" : "produtos à venda estão"} sem ficha técnica e não entram na conta. Cadastre a ficha na Área Admin, Ficha Técnica.</span>
+            <span>{cmv.semFicha} {cmv.semFicha === 1 ? "produto à venda está" : "produtos à venda estão"} sem ficha técnica e não entram na conta. Cadastre a ficha na Gestão, Ficha Técnica.</span>
           )}
           {podeAjustar && (editando ? (
             <div className="cmv-modal__limite">
-              <label htmlFor="cmv-limite">CMV máximo (%)</label>
+              <label htmlFor="cmv-limite">Custo máximo (% do preço)</label>
               <input id="cmv-limite" inputMode="decimal" value={texto} autoFocus
                 onChange={(e) => { setTexto(e.target.value); setErro(""); }}
                 onKeyDown={(e) => { if (e.key === "Enter") salvar(); }} className="cmv-modal__campo" />
@@ -77,7 +77,7 @@ export default function CmvAcimaModal({ cmv, podeAjustar, onAjustarLimite, onFec
               {erro && <span className="cmv-modal__erro" role="alert">{erro}</span>}
             </div>
           ) : (
-            <button type="button" className="cmv-modal__btn" onClick={() => setEditando(true)}>Mudar o CMV máximo</button>
+            <button type="button" className="cmv-modal__btn" onClick={() => setEditando(true)}>Mudar o custo máximo</button>
           ))}
         </div>
       </div>

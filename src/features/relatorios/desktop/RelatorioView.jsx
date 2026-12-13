@@ -5,6 +5,9 @@ import {
 import Empty from "./Empty";
 import FechamentoDetalheModal from "./FechamentoDetalheModal";
 import { PERIODOS } from "./apoio";
+
+// T-10: o nome da aba na tela, em português do balcão. A chave interna fica.
+const ROTULO_ABA = { Logs: "Histórico de ações", Credenciais: "Acessos", Admin: "Gestão" };
 import { DIAS_HISTORICO_LOCAL } from "@/features/relatorios/regras/relatorio";
 import { useRelatorios } from "@/features/relatorios/hooks/useRelatorios";
 import AbaVendas from "./AbaVendas";
@@ -92,7 +95,7 @@ export default function RelatorioView() {
             onClick={() => setAba(a)}
             className={`relatorio-view__aba${aba === a ? " relatorio-view__aba--ativa" : ""}`}
           >
-            {a}
+            {ROTULO_ABA[a] ?? a}
           </button>
         ))}
       </div>

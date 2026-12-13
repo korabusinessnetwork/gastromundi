@@ -39,6 +39,11 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Fotos do cardápio do delivery só o dono e o gerente enviam, trocam e apagam." },
       { tipo: "interno", texto: "Banco mais fechado: valores de venda sem negativo, chave da nota por estabelecimento, contingência fiscal só para quem emite e tempo máximo de consulta." },
       { tipo: "interno", texto: "NFC-e preparada para ser ligada: a nota sai com desconto e taxa de serviço, confere com a venda gravada, não sai duas vezes para a mesma venda, usa os endereços oficiais da SEFAZ e não trava a fila sem internet." },
+      { tipo: "melhoria", texto: "Textos mais simples: Painel no lugar de Dashboard, Gestão no lugar de Área Admin, Histórico de ações e Acessos nos relatórios, avisos e sugestões no Jarvas, e custo da mercadoria no lugar de CMV." },
+      { tipo: "melhoria", texto: "O sino do Jarvas não cobre mais o rodapé do carrinho nem a última linha das tabelas." },
+      { tipo: "melhoria", texto: "No estoque, o cartão mostra quantos produtos têm estoque, e o botão diz Registrar entrada (pede senha)." },
+      { tipo: "melhoria", texto: "No celular, Cardápio, Clientes e Relatórios ganharam ícones próprios no menu Mais." },
+      { tipo: "corrigido", texto: "Avisos de contingência fiscal e mesas abertas seguem as cores do tema do estabelecimento." },
     ],
   },
   {

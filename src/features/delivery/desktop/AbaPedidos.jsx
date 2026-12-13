@@ -219,7 +219,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
           </div>
           {/column .* does not exist/i.test(erro?.message ?? "") && (
             <div className="delivery-view__vazio-desc">
-              O sistema foi atualizado, mas o banco de dados ainda não. Avise o
+              O sistema foi atualizado, mas uma parte dele ainda não. Avise o
               responsável pelo sistema para concluir a atualização.
             </div>
           )}

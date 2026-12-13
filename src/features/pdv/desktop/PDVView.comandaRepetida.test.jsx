@@ -53,7 +53,7 @@ function montar() {
 }
 
 async function abrirLancar(numero) {
-  fireEvent.change(screen.getByPlaceholderText("Buscar comanda..."), { target: { value: numero } });
+  fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: numero } });
   await clicar(screen.getAllByRole("button", { name: new RegExp(`Comanda ${numero}`) })[0]);
   const entrar = screen.queryByRole("button", { name: /Entrar na comanda/ });
   if (entrar) {

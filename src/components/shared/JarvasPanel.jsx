@@ -131,7 +131,7 @@ export default function JarvasPanel() {
       {/* ── Sino flutuante ─────────────────────────────────────── */}
       <button
         onClick={() => setAberto((v) => !v)}
-        title="Jarvas, insights e alertas"
+        title="Jarvas, avisos e sugestões"
         className={`jarvas-bell${naoLidos > 0 ? " jarvas-bell--novos" : ""}`}
       >
         <LuSparkles size={22} />
@@ -156,7 +156,7 @@ export default function JarvasPanel() {
               <div className="jarvas-header__title">
                 Jarvas
                 <span className="jarvas-header__subtitle">
-                  insights · alertas · sugestões
+                  avisos e sugestões
                 </span>
               </div>
               <button aria-label="Fechar"
@@ -170,7 +170,7 @@ export default function JarvasPanel() {
             {/* Abas (assistente só para gerência) */}
             {podeConversar && (
               <div className="jarvas-tabs">
-                {[["insights", "Insights"], ["chat", "Perguntar ao Jarvas"]].map(([id, label]) => (
+                {[["insights", "Avisos"], ["chat", "Perguntar ao Jarvas"]].map(([id, label]) => (
                   <button
                     key={id}
                     onClick={() => setAba(id)}

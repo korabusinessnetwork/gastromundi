@@ -88,14 +88,14 @@ describe("DashboardView", () => {
     estado = base({ cmv: { acima: [{ id: 1, nome: "Latte gelado", preco: 12, custo: 6, cmv: 50, markup: 2 }], semFicha: 3, limite: 35 } });
     render(<DashboardView />);
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /1 produto com CMV acima de 35%/ }));
+    fireEvent.click(screen.getByRole("button", { name: /1 produto com custo acima de 35% do preço/ }));
     const janela = screen.getByRole("dialog");
     expect(janela.textContent).toContain("Latte gelado");
     expect(janela.textContent).toContain("50%");
     expect(janela.textContent).toContain("2,00x");
     expect(janela.textContent).toContain("3 produtos à venda estão sem ficha técnica");
-    fireEvent.click(screen.getByRole("button", { name: "Mudar o CMV máximo" }));
-    fireEvent.change(screen.getByLabelText("CMV máximo (%)"), { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mudar o custo máximo" }));
+    fireEvent.change(screen.getByLabelText("Custo máximo (% do preço)"), { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(estado.definirCmvMaximo).toHaveBeenCalledWith(40);
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));

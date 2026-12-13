@@ -3,7 +3,7 @@ import { useSessao, useCatalogo } from "@/context/AppContext";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import {
-  compraParaEstoque, getUnidadesCompra, fmtQtd
+  compraParaEstoque, getUnidadesCompra
 } from "@/utils/conversaoUnidades";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { normalizarTexto } from "@/features/importacao/regras/planilha";
@@ -99,7 +99,9 @@ export function useEstoque() {
   // dízima binária — 0,1 + 0,2 dá 0,30000000000000004 em JavaScript — e antes
   // esse número ia cru para a tela, com dezessete casas depois da vírgula. O
   // formato é o mesmo das linhas da tabela.
-  const totalSaldo   = fmtQtd(products.reduce((s, p) => s + (estoque[p.id] ?? 0), 0));
+  // T-15: somar saldos de unidades diferentes (kg, un, L) não diz nada.
+  // O cartão conta quantos produtos têm estoque.
+  const produtosComEstoque = products.filter((p) => (Number(estoque[p.id]) || 0) > 0).length;
   // Só conta ruptura em produto que controla estoque. Um prato do cardápio sem
   // linha de estoque não está "sem estoque" — ele não é contado.
   const situacao     = classificarEstoque(products, estoque, estoqueMinimos);
@@ -219,7 +221,7 @@ export function useEstoque() {
     estoque, estoqueMinimos, updateEstoque, entradaEstoque, setMinimoEstoque, width, autorizado,
     setAutorizado, showAuth, setShowAuth, senha, setSenha, senhaErro, setSenhaErro, senhaVis,
     setSenhaVis, verificando, setVerificando, carregando, sz, categorias, lista, toggleSort,
-    totalSaldo, situacao, semEstoque, estoqueBaixo, getModo, setModo, getQtd, setQtd,
+    produtosComEstoque, situacao, semEstoque, estoqueBaixo, getModo, setModo, getQtd, setQtd,
     limparRascunho, gravar, handleDireto, confirmarSaldo, confirmarMinimo, handleAdicionar,
     abrirAuth, confirmarSenha, bloquear,
   };

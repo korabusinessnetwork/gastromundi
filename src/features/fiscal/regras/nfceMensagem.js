@@ -35,7 +35,7 @@ export function mensagemDesfechoNfce(resultado) {
   if (status === "rejeitada") {
     return {
       titulo: "A SEFAZ não aceitou esta nota.",
-      texto: "A venda está registrada normalmente. Confira os dados fiscais e emita a nota de novo em Área Admin › Notas emitidas.",
+      texto: "A venda está registrada normalmente. Confira os dados fiscais e emita a nota de novo em Gestão › Notas emitidas.",
       // Motivo da SEFAZ é informação fiscal legítima (e o contador precisa
       // dela) — vai para a tela, mas limpo de endereço de servidor.
       motivo: limparDetalheTecnico(resultado?.detalhe) || null,
@@ -57,7 +57,7 @@ export function mensagemDesfechoNfce(resultado) {
       titulo: "A nota ainda não foi emitida.",
       texto: resultado?.naFila
         ? "A venda está registrada e a nota entrou na fila: o sistema tenta emitir sozinho assim que a conexão voltar. Você pode seguir atendendo."
-        : "A venda está registrada normalmente. Tente emitir a nota de novo em Área Admin › Notas emitidas.",
+        : "A venda está registrada normalmente. Tente emitir a nota de novo em Gestão › Notas emitidas.",
       motivo: null, // erro técnico (rede/servidor) nunca vai para a tela
       automatico: !!resultado?.naFila,
     };
@@ -66,7 +66,7 @@ export function mensagemDesfechoNfce(resultado) {
   // Sem status conhecido (ex.: venda sem item fiscal montável).
   return {
     titulo: "Esta venda não gerou nota fiscal.",
-    texto: "A venda está registrada normalmente. Se precisar da nota, emita em Área Admin › Notas emitidas.",
+    texto: "A venda está registrada normalmente. Se precisar da nota, emita em Gestão › Notas emitidas.",
     motivo: null,
     automatico: false,
   };
