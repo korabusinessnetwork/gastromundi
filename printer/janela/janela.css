@@ -41,7 +41,7 @@ body { display: flex; flex-direction: column; background: var(--bg); color: var(
 .kp-item:first-child { border-top: none; }
 .kp-item__hora { color: var(--muted); width: 42px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .kp-item__rotulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kp-item__sit { font-weight: 700; white-space: nowrap; }
+.kp-item__sit { font-weight: 700; white-space: nowrap; color: var(--muted); }
 .kp-item__sit--ok { color: var(--green); }
 .kp-item__sit--erro { color: var(--red); }
 .kp-item__sit--andamento { color: var(--warn); }

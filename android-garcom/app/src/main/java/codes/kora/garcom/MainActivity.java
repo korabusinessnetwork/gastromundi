@@ -271,7 +271,7 @@ public class MainActivity extends Activity implements Descoberta.Ouvinte {
         // chave da casa; sem isso, o anúncio é ignorado e nada sai do celular.
         if (!conferindoEndereco.compareAndSet(false, true)) return;
         fundo.execute(() -> {
-            boolean legitimo = Rede.provaDaPonte(printer.ip, printer.porta, p.token, redeWifi(), 3000);
+            boolean legitimo = Rede.provaDaPonte(printer.ip, printer.porta, p.token, p.aparelho, redeWifi(), 3000);
             principal.post(() -> {
                 conferindoEndereco.set(false);
                 if (!legitimo || pareamento != p) return;
@@ -345,6 +345,7 @@ public class MainActivity extends Activity implements Descoberta.Ouvinte {
                         String nome = Descoberta.textoOuNulo(j, "nome");
                         Pareamento novo = new Pareamento(
                                 token,
+                                j.optString("aparelho", null),
                                 ID_VALIDO.matcher(idResposta).matches() ? idResposta : alvo.id,
                                 nome != null ? nome : alvo.nome,
                                 Pareamento.limparOrigem(Descoberta.textoOuNulo(j, "origem")),

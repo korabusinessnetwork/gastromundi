@@ -273,6 +273,17 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         setPonteSemResposta(false);
 
         const { data: dadosInfo } = await buscarInfoPonte();
+        // P-19: Ponte nova recusa /info até ter dono, então o vínculo não pode
+        // depender dele. Pede assim mesmo; o pedido espera o dono liberar na
+        // janela do Kora Printer, e no ciclo seguinte /info já responde.
+        if (!dadosInfo && estadoRef.current.estabelecimento?.id) {
+          const atual = estadoRef.current;
+          const { error: erroVinculo } = await vincularPonte({
+            tenantId: atual.estabelecimento.id,
+            nome: atual.estabelecimento?.nome,
+          });
+          if (erroVinculo) console.error("[ponte] falha ao pedir o vínculo:", erroVinculo);
+        }
         if (dadosInfo) {
           setInfo(dadosInfo);
           const atual = estadoRef.current;

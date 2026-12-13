@@ -42,6 +42,10 @@ O arquivo fica em `android-garcom/app/build/outputs/apk/debug/app-debug.apk`.
 
 Pronto. Daí em diante o app abre direto a tela do garçom.
 
+Cada celular recebe uma chave só dele. Celular perdido ou de quem saiu da equipe é
+desligado na janela do Kora Printer, em **Celulares dos garçons**, no botão
+**Desligar** ao lado do nome; os outros continuam funcionando.
+
 ## Como ele escolhe a tela
 
 - **Com internet:** abre o Palm do sistema online.

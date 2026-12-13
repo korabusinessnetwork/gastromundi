@@ -17,6 +17,8 @@ final class Pareamento {
     private static final String ARQUIVO = "pareamento";
 
     final String token;
+    /** P-02: id deste celular no Kora Printer (ap-xxxxxxxx), ou null se pareou antes da 1.7.0. */
+    final String aparelho;
     final String id;
     final String nome;
     /** Endereço do sistema online, sem barra no fim, ou null. */
@@ -24,8 +26,9 @@ final class Pareamento {
     volatile String ip;
     volatile int porta;
 
-    Pareamento(String token, String id, String nome, String origem, String ip, int porta) {
+    Pareamento(String token, String aparelho, String id, String nome, String origem, String ip, int porta) {
         this.token = token;
+        this.aparelho = aparelhoValido(aparelho);
         this.id = id;
         this.nome = nome;
         this.origem = origem;
@@ -38,13 +41,14 @@ final class Pareamento {
         String token = p.getString("token", null);
         String id = p.getString("id", null);
         if (token == null || token.isEmpty() || id == null || id.isEmpty()) return null;
-        return new Pareamento(token, id, p.getString("nome", null), limparOrigem(p.getString("origem", null)),
+        return new Pareamento(token, p.getString("aparelho", null), id, p.getString("nome", null), limparOrigem(p.getString("origem", null)),
                 p.getString("ip", null), p.getInt("porta", 8123));
     }
 
     void salvar(Context contexto) {
         preferencias(contexto).edit()
                 .putString("token", token)
+                .putString("aparelho", aparelho)
                 .putString("id", id)
                 .putString("nome", nome)
                 .putString("origem", origem)
@@ -67,6 +71,11 @@ final class Pareamento {
 
     String palmOnline() {
         return origem + "/palm";
+    }
+
+    /** Só "ap-" seguido de 8 dígitos hexadecimais: o id vai para o endereço da prova. */
+    static String aparelhoValido(String aparelho) {
+        return aparelho != null && aparelho.matches("^ap-[0-9a-f]{8}$") ? aparelho : null;
     }
 
     /** Aceita só http ou https e tira a barra do fim. Qualquer outra coisa vira null. */

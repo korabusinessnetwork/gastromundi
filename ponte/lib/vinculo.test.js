@@ -141,3 +141,57 @@ describe("resumoVinculo", () => {
     });
   });
 });
+
+// P-19 da revisão de 2026-12: o primeiro site que pedia virava dono da Ponte.
+describe("confirmação do primeiro vínculo", async () => {
+  const { precisaConfirmarVinculo, pedidoDeVinculo, pedidoAtivo, resumoPedidoDeVinculo, VALIDADE_PEDIDO_VINCULO_MS } = await import("./vinculo.js");
+  const validacao = { ok: true, vinculo: { tenantId: "70a98f27-fd2d-4b0b-b6ab-b8d848e511be", nome: "Casa", vinculadoEm: "x" } };
+
+  it("site de fora sem dono fixado precisa da confirmação na janela", () => {
+    expect(precisaConfirmarVinculo({ origem: "https://app.kora.codes", host: "localhost:8123", fixada: undefined })).toBe(true);
+  });
+  it("o endereço já fixado, programa do próprio PC e a própria Ponte não precisam", () => {
+    expect(precisaConfirmarVinculo({ origem: "https://app.kora.codes", host: "localhost:8123", fixada: "https://app.kora.codes" })).toBe(false);
+    expect(precisaConfirmarVinculo({ origem: "", host: "localhost:8123", fixada: undefined })).toBe(false);
+    expect(precisaConfirmarVinculo({ origem: "http://localhost:8123", host: "localhost:8123", fixada: undefined })).toBe(false);
+  });
+  it("o pedido vale 10 minutos e o resumo não leva nada além de endereço e nome", () => {
+    const p = pedidoDeVinculo({ origem: "https://app.kora.codes", host: "localhost:8123", validacao, agora: 1000 });
+    expect(pedidoAtivo(p, 1000 + VALIDADE_PEDIDO_VINCULO_MS - 1)).toBe(p);
+    expect(pedidoAtivo(p, 1000 + VALIDADE_PEDIDO_VINCULO_MS + 1)).toBeNull();
+    expect(pedidoAtivo(null, 1000)).toBeNull();
+    expect(resumoPedidoDeVinculo(p)).toEqual({ origem: "https://app.kora.codes", nome: "Casa", pedidoEm: new Date(1000).toISOString() });
+    expect(resumoPedidoDeVinculo(null)).toBeNull();
+  });
+});
+
+describe("pedido de vínculo repetido pelo caixa a cada ciclo", async () => {
+  const { registrarPedidoDeVinculo, VALIDADE_PEDIDO_VINCULO_MS } = await import("./vinculo.js");
+  const validacao = (t = "70a98f27-fd2d-4b0b-b6ab-b8d848e511be") => ({ ok: true, vinculo: { tenantId: t, nome: "Casa", vinculadoEm: "x" } });
+  const pedir = (estado, agora, origem = "https://app.kora.codes", v = validacao()) =>
+    registrarPedidoDeVinculo(estado, { origem, host: "localhost:8123", validacao: v, agora });
+
+  it("o mesmo endereço repetindo não cria pedido novo (a janela não pisca)", () => {
+    const e1 = pedir({ pedido: null, recusas: {} }, 1000);
+    expect(e1.novo).toBe(true);
+    const e2 = pedir(e1, 6000);
+    expect(e2.novo).toBe(false);
+    expect(e2.pedido.pedidoEm).toBe(1000);
+  });
+  it("outro endereço ou outro estabelecimento substitui o pedido", () => {
+    const e1 = pedir({ pedido: null, recusas: {} }, 1000);
+    expect(pedir(e1, 2000, "https://outro.exemplo").novo).toBe(true);
+    expect(pedir(e1, 2000, "https://app.kora.codes", validacao("11111111-1111-1111-1111-111111111111")).novo).toBe(true);
+  });
+  it("pedido vencido volta como novo", () => {
+    const e1 = pedir({ pedido: null, recusas: {} }, 1000);
+    expect(pedir(e1, 1000 + VALIDADE_PEDIDO_VINCULO_MS + 1).novo).toBe(true);
+  });
+  it("endereço recusado fica 10 minutos sem poder pedir de novo", () => {
+    const recusado = { pedido: null, recusas: { "https://app.kora.codes": 1000 + VALIDADE_PEDIDO_VINCULO_MS } };
+    const e = pedir(recusado, 2000);
+    expect(e.ignorado).toBe(true);
+    expect(e.pedido).toBeNull();
+    expect(pedir(recusado, 2000 + VALIDADE_PEDIDO_VINCULO_MS).novo).toBe(true);
+  });
+});

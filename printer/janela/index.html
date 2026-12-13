@@ -19,6 +19,17 @@
       <div id="versao-nova-barra" class="kp-barra" hidden><span id="versao-nova-progresso"></span></div>
     </section>
 
+    <section id="vinculo-pedido" class="kp-card kp-card--problema" hidden>
+      <div class="kp-rot">Liberar o sistema KORA neste computador?</div>
+      <div class="kp-sub">O endereço <b id="vinculo-origem"></b> pediu para imprimir aqui como <b id="vinculo-nome"></b>.</div>
+      <div class="kp-sub">Libere só se for o endereço que você usa para entrar no sistema. Se não reconhece, recuse.</div>
+      <div class="kp-acoes">
+        <button id="vinculo-liberar" class="kp-btn kp-btn--pri" type="button">Liberar</button>
+        <button id="vinculo-recusar" class="kp-btn" type="button">Recusar</button>
+      </div>
+      <div id="vinculo-msg" class="kp-msg" role="status"></div>
+    </section>
+
     <section id="problema" class="kp-card kp-card--problema" hidden>
       <div class="kp-rot">O que fazer</div>
       <ol id="problema-passos" class="kp-passos"></ol>
@@ -56,6 +67,8 @@
         <div id="pareamento-codigo" class="kp-codigo" aria-live="polite"></div>
         <div id="pareamento-tempo" class="kp-sub"></div>
       </div>
+      <div id="aparelhos" class="kp-lista" hidden></div>
+      <div id="aparelhos-msg" class="kp-msg" role="status"></div>
       <details class="kp-teste">
         <summary>O celular do garçom não acha o Kora Printer</summary>
         <div class="kp-sub">O Windows pode estar barrando a rede. Toque abaixo e, se o Windows perguntar, clique em Sim.</div>

@@ -48,5 +48,7 @@ export function enderecoQueRespondeu(localAddress, porta) {
  * @param {Date} [agora]
  */
 export function configComChaveNova(config, agora = new Date()) {
-  return { ...config, token: randomBytes(16).toString("hex"), chaveTrocadaEm: agora.toISOString() };
+  // Os celulares com chave própria (P-02) também saem: trocar a chave da
+  // casa é "desligar todos".
+  return { ...config, token: randomBytes(16).toString("hex"), aparelhos: [], chaveTrocadaEm: agora.toISOString() };
 }

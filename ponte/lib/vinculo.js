@@ -100,3 +100,62 @@ export function resumoVinculo(config) {
     vinculadoEm: v.vinculadoEm ?? null,
   };
 }
+
+// ── Confirmação do primeiro vínculo (P-19 da revisão de 2026-12) ─────────
+// O primeiro site que pedia o vínculo virava o dono da Ponte, e qualquer site
+// aberto no navegador do caixa podia chegar antes. Agora o pedido fica
+// esperando o dono liberar na janela do Kora Printer.
+
+export const VALIDADE_PEDIDO_VINCULO_MS = 10 * 60 * 1000;
+
+/** O pedido vem de um site, a Ponte ainda não tem endereço fixado e não é ela mesma. */
+export function precisaConfirmarVinculo({ origem, host, fixada } = {}) {
+  if (!origem || fixada) return false;
+  const proprio = String(host ?? "").trim().toLowerCase();
+  if (proprio && (origem === `http://${proprio}` || origem === `https://${proprio}`)) return false;
+  return true;
+}
+
+export function pedidoDeVinculo({ origem, host, validacao, agora = Date.now() }) {
+  return { origem, host, validacao, pedidoEm: agora };
+}
+
+export function pedidoAtivo(pedido, agora = Date.now()) {
+  if (!pedido) return null;
+  return agora - pedido.pedidoEm <= VALIDADE_PEDIDO_VINCULO_MS ? pedido : null;
+}
+
+/** O que a janela mostra: o endereço do site e o nome do estabelecimento. */
+export function resumoPedidoDeVinculo(pedido) {
+  if (!pedido) return null;
+  return {
+    origem: pedido.origem,
+    nome: pedido.validacao?.vinculo?.nome ?? null,
+    pedidoEm: new Date(pedido.pedidoEm).toISOString(),
+  };
+}
+
+/**
+ * O caixa repete o pedido a cada ciclo. O mesmo endereço e estabelecimento
+ * mantêm o pedido que já está na janela; endereço recusado fica sem pedir até
+ * o prazo da recusa. Devolve o estado novo e se o pedido é novo (para avisar).
+ *
+ * @param {{ pedido: object|null, recusas: Record<string, number> }} estado
+ */
+export function registrarPedidoDeVinculo(estado, { origem, host, validacao, agora = Date.now() }) {
+  const recusas = Object.fromEntries(Object.entries(estado?.recusas ?? {}).filter(([, ate]) => ate > agora));
+  if (recusas[origem]) return { pedido: pedidoAtivo(estado?.pedido, agora), recusas, novo: false, ignorado: true };
+  const atual = pedidoAtivo(estado?.pedido, agora);
+  const mesmo = atual && atual.origem === origem
+    && atual.validacao?.vinculo?.tenantId === validacao?.vinculo?.tenantId;
+  if (mesmo) return { pedido: atual, recusas, novo: false, ignorado: false };
+  return { pedido: pedidoDeVinculo({ origem, host, validacao, agora }), recusas, novo: true, ignorado: false };
+}
+
+/** Recusar na janela: o endereço fica 10 minutos sem poder pedir de novo. */
+export function recusarPedidoDeVinculo(estado, agora = Date.now()) {
+  const origem = estado?.pedido?.origem;
+  const recusas = { ...(estado?.recusas ?? {}) };
+  if (origem) recusas[origem] = agora + VALIDADE_PEDIDO_VINCULO_MS;
+  return { pedido: null, recusas };
+}

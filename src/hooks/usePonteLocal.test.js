@@ -238,3 +238,44 @@ describe("usePonteLocal, o botão de conferir vai mesmo ler a fila", () => {
     expect(result.current.impressaoParada).toBeNull();
   });
 });
+
+// Ponte nova recusa /info até ter dono, e o caixa só pedia o vínculo depois de
+// ler /info: numa instalação nova o vínculo nunca acontecia. Agora pede assim
+// mesmo, e o dono libera na janela do Kora Printer (P-19).
+describe("usePonteLocal, primeiro vínculo numa Ponte nova", () => {
+  const props = (sobrescrever = {}) => ({
+    ativo: true, products: [], pending: [], addPending: vi.fn(), updatePending: vi.fn(),
+    ponteEndereco: null, setPonteEndereco: vi.fn(), redeOnline: true,
+    estabelecimento: { id: "70a98f27-fd2d-4b0b-b6ab-b8d848e511be", nome: "Casa" },
+    ...sobrescrever,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    pingPonte.mockResolvedValue({ data: { ok: true }, error: null });
+    buscarPedidosPonte.mockResolvedValue({ data: { pedidos: [] }, error: null });
+    buscarFilaImpressaoPonte.mockResolvedValue({ data: { trabalhos: [] }, error: null });
+    vincularPonte.mockResolvedValue({ data: { aguardando: true }, error: null });
+  });
+
+  it("pede o vínculo quando a Ponte ainda recusa o /info", async () => {
+    buscarInfoPonte.mockResolvedValue({ data: null, error: new Error("Esta ponte ainda não foi vinculada") });
+    renderHook(() => usePonteLocal(props()));
+    await waitFor(() => expect(vincularPonte).toHaveBeenCalledWith({ tenantId: "70a98f27-fd2d-4b0b-b6ab-b8d848e511be", nome: "Casa" }));
+  });
+
+  it("sem estabelecimento conhecido não pede nada", async () => {
+    buscarInfoPonte.mockResolvedValue({ data: null, error: new Error("x") });
+    renderHook(() => usePonteLocal(props({ estabelecimento: null })));
+    await waitFor(() => expect(buscarInfoPonte).toHaveBeenCalled());
+    expect(vincularPonte).not.toHaveBeenCalled();
+  });
+
+  it("Ponte já vinculada ao mesmo estabelecimento não é pedida de novo", async () => {
+    buscarInfoPonte.mockResolvedValue({ data: { estabelecimento: { tenantId: "70a98f27-fd2d-4b0b-b6ab-b8d848e511be" } }, error: null });
+    renderHook(() => usePonteLocal(props()));
+    await waitFor(() => expect(buscarInfoPonte).toHaveBeenCalled());
+    await waitFor(() => expect(buscarPedidosPonte).toHaveBeenCalled());
+    expect(vincularPonte).not.toHaveBeenCalled();
+  });
+});

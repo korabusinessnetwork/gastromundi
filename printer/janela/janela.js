@@ -80,10 +80,60 @@ function desenhar(e) {
     : "Pronto para receber";
   $("palm-sub").textContent = "O app Kora Garçom acha este computador sozinho no Wi-Fi e continua tirando pedido quando a internet cai.";
 
+  desenharAparelhos(e.aparelhos ?? []);
+  desenharPedidoDeVinculo(e.vinculoPendente ?? null);
   desenharUltimas(e.ultimas ?? []);
 
   $("abrir-windows").checked = Boolean(e.abrirComWindows);
   $("versao").textContent = `Versão ${e.versao}`;
+}
+
+function dia(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+}
+
+// P-02: cada celular ligado aparece com o botão de desligar só ele.
+function desenharAparelhos(lista) {
+  const caixa = $("aparelhos");
+  const assinatura = lista.map((a) => a.id).join("|");
+  if (caixa.dataset.ids === assinatura) return;
+  caixa.dataset.ids = assinatura;
+  caixa.hidden = lista.length === 0;
+  caixa.replaceChildren(...lista.map((a) => {
+    const item = document.createElement("div");
+    item.className = "kp-item";
+    const n = document.createElement("span"); n.className = "kp-item__rotulo"; n.textContent = a.nome; n.title = a.nome;
+    const d = document.createElement("span"); d.className = "kp-item__sit"; d.textContent = `desde ${dia(a.criadoEm)}`;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "kp-btn kp-btn--mini"; b.textContent = "Desligar";
+    b.addEventListener("click", async () => {
+      if (!confirm(`Desligar o celular "${a.nome}"? Ele para de mandar pedidos e só volta com um código novo.`)) return;
+      b.disabled = true;
+      const r = await api.desligarAparelho(a.id);
+      b.disabled = false;
+      mensagem($("aparelhos-msg"), r?.ok ? `O celular "${a.nome}" foi desligado.` : r?.erro ?? "Não deu para desligar agora.", r?.ok ? "ok" : "erro");
+    });
+    item.append(n, d, b);
+    return item;
+  }));
+}
+
+// P-19: um site pediu para imprimir aqui e espera o dono liberar.
+function desenharPedidoDeVinculo(pedido) {
+  $("vinculo-pedido").hidden = !pedido;
+  if (!pedido) return;
+  $("vinculo-origem").textContent = pedido.origem;
+  $("vinculo-nome").textContent = pedido.nome || "um estabelecimento";
+}
+
+async function responderVinculo(aceitar) {
+  $("vinculo-liberar").disabled = true;
+  $("vinculo-recusar").disabled = true;
+  const r = await api.confirmarVinculo(aceitar);
+  $("vinculo-liberar").disabled = false;
+  $("vinculo-recusar").disabled = false;
+  if (!r?.ok) mensagem($("vinculo-msg"), r?.erro ?? "Não deu para responder agora.", "erro");
 }
 
 function desenharAreas(areas) {
@@ -246,6 +296,8 @@ $("trocar-chave").addEventListener("click", async () => {
   if (r?.ok) mensagem($("trocar-chave-msg"), "Pronto. Todos os celulares foram desligados. Use Ligar celular do garçom para religar cada um.", "ok");
   else mensagem($("trocar-chave-msg"), r?.erro ?? "Não deu para desligar agora.", "erro");
 });
+$("vinculo-liberar").addEventListener("click", () => responderVinculo(true));
+$("vinculo-recusar").addEventListener("click", () => responderVinculo(false));
 $("abrir-windows").addEventListener("change", async (e) => { e.target.checked = await api.abrirComWindows(e.target.checked); });
 
 api.aoMudarEstado(desenhar);

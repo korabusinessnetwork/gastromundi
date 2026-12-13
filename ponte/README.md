@@ -279,7 +279,11 @@ os dois que justifique juntar as dependências.
   (token), `GET /info`, `POST /snapshot`, `GET /pedidos`,
   `POST /pedidos/confirmar`, `GET /impressoras`, `POST /imprimir`,
   `GET /impressao`, `POST /impressao/limpar`, `GET /` (painel),
-  `GET /painel/estado`, `POST /vincular`, `POST /origem/esquecer` (solta o
+  `GET /painel/estado`, `POST /vincular` (o primeiro endereço espera o dono
+  liberar na janela do Kora Printer: `GET /vinculo/pendente` e
+  `POST /vinculo/confirmar`), `POST /parear` (entrega uma chave própria para
+  cada celular), `GET /aparelhos` e `POST /aparelhos/desligar` (lista e
+  desliga um celular), `POST /chave/trocar` (desliga todos), `POST /origem/esquecer` (solta o
   endereço do app fixado no primeiro vínculo — serve quando o
   estabelecimento troca de domínio), `POST /instalar`,
   `POST /firewall/liberar` (cria a regra do firewall para a porta; o Windows
@@ -290,7 +294,7 @@ os dois que justifique juntar as dependências.
   `KoraPonte.exe`, em `%LOCALAPPDATA%\KORA\Ponte\dados\`, porque o sistema de
   arquivos embutido no executável é **somente leitura** e ele pode estar
   rodando de um pen drive. Quem decide é `lib/instalacao.js` (`dirDados`).
-  Arquivos: `config.json` (token + vínculo), `snapshot.json` (catálogo),
+  Arquivos: `config.json` (chave da casa, chaves dos celulares e vínculo), `snapshot.json` (catálogo),
   `pedidos.json`, `impressao.json` e `ponte.log` (+ `ponte.log.1`).
 - O `.exe` **não guarda credencial nenhuma** — nem chave do Supabase, nem
   senha. Do estabelecimento ele só conhece o UUID e o nome, que chegam pela

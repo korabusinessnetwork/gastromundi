@@ -4,6 +4,6 @@
 - [x] 5.2 Jarvas devolve a pergunta do dia quando a IA falha. Pronto: migration com função de devolução, função de borda chamando no erro, guarda de SQL.
 - [x] 5.3 ICMS no regime normal: base do ICMS abate o desconto rateado (R-01). Pronto: teste do XML com desconto em regime normal.
 - [x] 5.4 Kora Printer volta para a versão antiga se a nova não abrir (P-12). Pronto: teste da regra de retorno; instalador conferido no CI.
-- [ ] 5.5 Vínculo do celular: token por celular, "desligar este celular" e confirmação na janela no primeiro vínculo (P-02, P-19). Pronto: testes da ponte e da janela; app do garçom guarda o token próprio.
+- [x] 5.5 Vínculo do celular: token por celular, "desligar este celular" e confirmação na janela no primeiro vínculo (P-02, P-19). Pronto: testes da ponte e da janela; app do garçom guarda o token próprio.
 - [ ] 5.6 Importador de cardápio empacotado (P-15). Pronto: build gera o executável no CI.
 - [ ] 5.7 Produção: com autorização, aplicar migrations e publicar funções; mesclar.

@@ -97,16 +97,20 @@ final class Rede {
      * (HMAC-SHA256 da chave sobre "kora-prova:" + desafio + ":" + ip:porta). A
      * chave não viaja. O ip:porta é o que este celular chamou: um intruso que
      * repassa o desafio ao Kora Printer de verdade recebe uma prova com o
-     * endereço de lá, e ela não confere.
+     * endereço de lá, e ela não confere. Com o id do aparelho, a chave é a
+     * própria deste celular (P-02).
      */
-    static boolean provaDaPonte(String ip, int porta, String token, Network rede, int tempoMs) {
+    static boolean provaDaPonte(String ip, int porta, String token, String aparelho, Network rede, int tempoMs) {
         String base = "http://" + ip + ":" + porta;
         HttpURLConnection c = null;
         try {
             byte[] aleatorio = new byte[16];
             new SecureRandom().nextBytes(aleatorio);
             String desafio = hex(aleatorio);
-            c = abrir(base + "/saude?desafio=" + desafio, rede, tempoMs);
+            // P-02: com chave própria, o Kora Printer assina com a chave deste
+            // celular; sem o id (pareado antes da 1.7.0), com a chave da casa.
+            String doAparelho = aparelho != null ? "&aparelho=" + aparelho : "";
+            c = abrir(base + "/saude?desafio=" + desafio + doAparelho, rede, tempoMs);
             c.setRequestMethod("GET");
             if (c.getResponseCode() != 200) return false;
             String prova = new JSONObject(ler(c.getInputStream())).optString("prova", "");

@@ -27,7 +27,7 @@ import {
 } from "./lib/pedidos.js";
 import {
   ehEnderecoLocal, hostEhLocal, normalizarOrigem, origemAceita, cabecalhosCors,
-  tokenDaRequisicao, tokenValido, enderecosLan,
+  tokenDaRequisicao, enderecosLan,
 } from "./lib/http.js";
 import {
   criarTrabalho, proximoTrabalho, marcarImprimindo, marcarConcluido, marcarFalha,
@@ -39,13 +39,14 @@ import {
   EMPACOTADO, ARG_AUTOSTART, VERSAO, dirDados, estadoInstalacao, instalar,
   atualizarInstalado, liberarNoFirewall, desativarAutoStart,
 } from "./lib/instalacao.js";
-import { validarVinculo, aplicarVinculo, resumoVinculo } from "./lib/vinculo.js";
+import { validarVinculo, aplicarVinculo, resumoVinculo, precisaConfirmarVinculo, pedidoAtivo, resumoPedidoDeVinculo, registrarPedidoDeVinculo, recusarPedidoDeVinculo } from "./lib/vinculo.js";
+import { novoAparelho, registrarAparelho, acessoDoToken, tokenDaProva, desligarAparelho, listaDeAparelhos } from "./lib/aparelhos.js";
 import { configurarLog, caminhoLog, logar, logarErro } from "./lib/log.js";
 import { lerJson, gravarJson } from "./lib/persistencia.js";
 import { lerCorpoJson, MAX_CORPO } from "./lib/corpo.js";
 import dgram from "node:dgram";
 import { garantirIdPublico, montarAnuncio, enderecosDeBroadcast, PORTA_ANUNCIO, INTERVALO_ANUNCIO_MS } from "./lib/anuncio.js";
-import { gerarCodigo, conferirCodigo, nomeDoAparelho } from "./lib/pareamento.js";
+import { gerarCodigo, conferirCodigo } from "./lib/pareamento.js";
 import { catalogoParaEditor, blocosParaEditor } from "./lib/catalogoImpressao.js";
 import { provaDoDesafio, desafioValido, configComChaveNova, enderecoQueRespondeu } from "./lib/prova.js";
 import { validarConfigImpressao, registroDeConfig, estaConfigurado } from "./lib/configImpressao.js";
@@ -171,6 +172,9 @@ if (!config?.token) {
 
 // Código de pareamento do celular do garçom, em memória: some ao reiniciar.
 let pareamento = null;
+// P-19: pedido de vínculo esperando o dono liberar na janela, e endereços
+// recusados há pouco. Em memória: some ao reiniciar.
+let vinculoEspera = { pedido: null, recusas: {} };
 
 // Configuração de impressão do Kora Printer (áreas, impressoras, o que vai
 // para cada área, largura). Mesmo formato do config_impressao do sistema.
@@ -465,6 +469,128 @@ const servidor = http.createServer((req, res) => {
   });
 });
 
+/**
+ * Aplica o vínculo pedido pelo app do caixa: grava o estabelecimento, fixa o
+ * endereço do app e, se trocou de dono, limpa o que era do anterior. Usada
+ * pela rota /vincular e pela confirmação na janela do Kora Printer (P-19).
+ */
+function aplicarVinculoNaPonte(res, validacao, origem, host) {
+  const jaEra = config.estabelecimento?.tenantId;
+  // Trocou de dono de verdade? Vincular pela primeira vez (nunca teve dono)
+  // ou repetir o MESMO estabelecimento não é troca — e não pode apagar nada,
+  // senão um clique repetido joga fora o serviço do dia.
+  const trocouDeEstabelecimento = Boolean(jaEra) && jaEra !== validacao.vinculo.tenantId;
+  const configAntes = config;
+  config = aplicarVinculo(config, validacao.vinculo);
+  // Aprende o endereço do app do caixa junto com o vínculo — daqui em
+  // diante é o único site do navegador que esta ponte atende. Só grava
+  // origem de fora: a própria ponte (painel/Palm) não é o app do caixa e
+  // não pode virar dona do vínculo.
+  const daPropriaPonte = origem === `http://${host}` || origem === `https://${host}`;
+  const fixouOrigem = Boolean(origem) && !daPropriaPonte && normalizarOrigem(config.origemPermitida) !== origem;
+  if (fixouOrigem) config.origemPermitida = origem;
+  
+  // O mesmo programa serve qualquer estabelecimento. Se ele passa a ser de
+  // outro restaurante, tudo que ficou do anterior tem que sair: pedido que o
+  // caixa não puxou, comanda que não saiu e o cardápio guardado. Sem isso, o
+  // pedido do restaurante velho sai na impressora do novo, com os preços do
+  // velho — e ninguém entende de onde veio aquele papel.
+  //
+  // A limpeza vai ANTES de gravar o vínculo de propósito: se o disco falhar
+  // no meio, o pior caso é uma fila vazia com o estabelecimento antigo —
+  // chato, mas o contrário (estabelecimento novo com os pedidos do anterior)
+  // é justamente o que não pode acontecer.
+  if (trocouDeEstabelecimento) {
+    const pedidosAntes = filaPedidos;
+    const impressaoAntes = filaImpressao;
+    const snapshotAntes = snapshot;
+    const descartados = {
+      pedidos: pedidosPendentes(filaPedidos).length,
+      impressoes: contarPendentes(filaImpressao),
+      tinhaCatalogo: Boolean(snapshot),
+    };
+  
+    filaPedidos = [];
+    filaImpressao = [];
+    snapshot = null;
+    try {
+      salvarFila();
+      salvarImpressao();
+      gravarJson(ARQ_SNAPSHOT, snapshot);
+    } catch {
+      // Nada foi trocado de dono: volta tudo como estava — na memória E no
+      // disco. Só a memória não bastava: a limpeza são três gravações, e se
+      // a primeira passou e a segunda falhou, o arquivo de pedidos ficou
+      // zerado no disco. No próximo início a ponte leria esse arquivo e os
+      // pedidos que o caixa ainda não puxou teriam sumido em silêncio.
+      //
+      // Desfazer é melhor-esforço, cada gravação na sua própria tentativa:
+      // falhar ao desfazer não pode estourar de novo aqui dentro. O que não
+      // voltar fica dito no ponte.log, em português, junto do motivo
+      // técnico que lib/persistencia.js já escreve.
+      filaPedidos = pedidosAntes;
+      filaImpressao = impressaoAntes;
+      snapshot = snapshotAntes;
+      config = configAntes;
+      try {
+        salvarFila();
+      } catch (e) {
+        logarErro("não consegui devolver ao disco os pedidos do estabelecimento anterior — eles podem não estar lá no próximo início", e);
+      }
+      try {
+        salvarImpressao();
+      } catch (e) {
+        logarErro("não consegui devolver ao disco a fila de impressão do estabelecimento anterior", e);
+      }
+      try {
+        gravarJson(ARQ_SNAPSHOT, snapshot);
+      } catch (e) {
+        logarErro("não consegui devolver ao disco o cardápio do estabelecimento anterior", e);
+      }
+      return responderJson(res, 503, { erro: "Não consegui limpar o que era do estabelecimento anterior, tente de novo." });
+    }
+  
+    logar(
+      `troca de estabelecimento — descartei ${descartados.pedidos} pedido(s) esperando o caixa, `
+      + `${descartados.impressoes} comanda(s) na fila de impressão e `
+      + `${descartados.tinhaCatalogo ? "o cardápio guardado" : "nenhum cardápio (não havia)"}.`,
+    );
+  }
+  
+  try {
+    gravarJson(ARQ_CONFIG, config);
+  } catch {
+    // Vínculo que não foi para o disco some no próximo início — melhor não
+    // fingir que deu certo. Volta tudo como estava e o app do caixa tenta
+    // de novo (o motivo técnico já está no ponte.log). Numa troca de
+    // estabelecimento, a limpeza acima já aconteceu: o vínculo continua o
+    // antigo, só que sem fila nenhuma — a próxima tentativa termina o
+    // serviço, e nada do restaurante anterior vaza para o novo.
+    config = configAntes;
+    return responderJson(res, 503, { erro: "Não consegui salvar o vínculo neste computador, tente de novo." });
+  }
+  
+  // Fixar endereço é a decisão mais pesada que a ponte toma sozinha: dali em
+  // diante ela atende esse site e nenhum outro. Por isso a PRIMEIRA fixação
+  // fica escrita por extenso no ponte.log — é o que permite ao dono (ou ao
+  // suporte) descobrir depois que a ponte foi vinculada de um endereço que
+  // não é o do estabelecimento. O painel mostra o mesmo endereço na tela.
+  if (fixouOrigem) {
+    const origemAntes = normalizarOrigem(configAntes.origemPermitida);
+    logar(
+      origemAntes
+        ? `endereço do app TROCADO: era ${origemAntes}, agora é ${origem} — só ele é atendido a partir de agora`
+        : `endereço do app fixado nesta ponte: ${origem} — só ele é atendido a partir de agora`,
+    );
+  }
+  logar(
+    jaEra && jaEra !== validacao.vinculo.tenantId
+      ? `estabelecimento TROCADO para ${validacao.vinculo.nome}`
+      : `vinculada ao estabelecimento ${validacao.vinculo.nome}`,
+  );
+  return responderJson(res, 200, { ok: true, estabelecimento: resumoVinculo(config) });
+}
+
 async function tratarRequisicao(req, res) {
   const url = analisarUrl(req.url);
   if (!url) {
@@ -473,7 +599,8 @@ async function tratarRequisicao(req, res) {
   }
   const rota = `${req.method} ${url.pathname}`;
   const local = ehEnderecoLocal(req.socket.remoteAddress);
-  const comToken = tokenValido(tokenDaRequisicao({ headers: req.headers, url }), config.token);
+  // P-02: vale a chave da casa ou a de um celular pareado.
+  const comToken = acessoDoToken(config, tokenDaRequisicao({ headers: req.headers, url })) !== null;
 
   // Origem do pedido, decidida uma vez e carregada no `res` para todas as
   // respostas desta requisição. `config.origemPermitida` é o endereço do app
@@ -535,7 +662,7 @@ async function tratarRequisicao(req, res) {
     // Printer conhece a chave. Só a assinatura do desafio sai daqui.
     const desafio = url.searchParams.get("desafio");
     if (desafioValido(desafio)) {
-      saude.prova = provaDoDesafio(config.token, desafio, enderecoQueRespondeu(req.socket.localAddress, req.socket.localPort));
+      saude.prova = provaDoDesafio(tokenDaProva(config, url.searchParams.get("aparelho")), desafio, enderecoQueRespondeu(req.socket.localAddress, req.socket.localPort));
     }
     if (origemConhecida && (local || comToken)) {
       saude.pendentes = pedidosPendentes(filaPedidos).length;
@@ -581,9 +708,18 @@ async function tratarRequisicao(req, res) {
     pareamento = r.estado;
     if (r.status !== 200) return responderJson(res, r.status, { erro: r.erro });
     const v = resumoVinculo(config);
-    logar(`celular do garçom pareado: ${nomeDoAparelho(dados?.aparelho)}`);
+    // P-02: cada celular recebe a própria chave, para poder ser desligado sozinho.
+    const aparelho = novoAparelho({ nome: dados?.aparelho });
+    const comAparelho = registrarAparelho(config, aparelho);
+    try {
+      gravarJson(ARQ_CONFIG, comAparelho);
+    } catch {
+      return responderJson(res, 503, { erro: "Não consegui guardar o celular neste computador. Gere um novo código e tente de novo." });
+    }
+    config = comAparelho;
+    logar(`celular do garçom pareado: ${aparelho.nome} (${aparelho.id})`);
     return responderJson(res, 200, {
-      token: config.token, id: config.idPublico, nome: v.vinculado ? v.nome : null,
+      token: aparelho.token, aparelho: aparelho.id, id: config.idPublico, nome: v.vinculado ? v.nome : null,
       origem: config.origemPermitida ?? null, porta: PORTA,
     });
   }
@@ -672,120 +808,19 @@ async function tratarRequisicao(req, res) {
     const validacao = validarVinculo(dados);
     if (!validacao.ok) return responderJson(res, 400, { erro: validacao.erro });
 
-    const jaEra = config.estabelecimento?.tenantId;
-    // Trocou de dono de verdade? Vincular pela primeira vez (nunca teve dono)
-    // ou repetir o MESMO estabelecimento não é troca — e não pode apagar nada,
-    // senão um clique repetido joga fora o serviço do dia.
-    const trocouDeEstabelecimento = Boolean(jaEra) && jaEra !== validacao.vinculo.tenantId;
-    const configAntes = config;
-    config = aplicarVinculo(config, validacao.vinculo);
-    // Aprende o endereço do app do caixa junto com o vínculo — daqui em
-    // diante é o único site do navegador que esta ponte atende. Só grava
-    // origem de fora: a própria ponte (painel/Palm) não é o app do caixa e
-    // não pode virar dona do vínculo.
-    const daPropriaPonte = origem === `http://${req.headers.host}` || origem === `https://${req.headers.host}`;
-    const fixouOrigem = Boolean(origem) && !daPropriaPonte && normalizarOrigem(config.origemPermitida) !== origem;
-    if (fixouOrigem) config.origemPermitida = origem;
-
-    // O mesmo programa serve qualquer estabelecimento. Se ele passa a ser de
-    // outro restaurante, tudo que ficou do anterior tem que sair: pedido que o
-    // caixa não puxou, comanda que não saiu e o cardápio guardado. Sem isso, o
-    // pedido do restaurante velho sai na impressora do novo, com os preços do
-    // velho — e ninguém entende de onde veio aquele papel.
-    //
-    // A limpeza vai ANTES de gravar o vínculo de propósito: se o disco falhar
-    // no meio, o pior caso é uma fila vazia com o estabelecimento antigo —
-    // chato, mas o contrário (estabelecimento novo com os pedidos do anterior)
-    // é justamente o que não pode acontecer.
-    if (trocouDeEstabelecimento) {
-      const pedidosAntes = filaPedidos;
-      const impressaoAntes = filaImpressao;
-      const snapshotAntes = snapshot;
-      const descartados = {
-        pedidos: pedidosPendentes(filaPedidos).length,
-        impressoes: contarPendentes(filaImpressao),
-        tinhaCatalogo: Boolean(snapshot),
-      };
-
-      filaPedidos = [];
-      filaImpressao = [];
-      snapshot = null;
-      try {
-        salvarFila();
-        salvarImpressao();
-        gravarJson(ARQ_SNAPSHOT, snapshot);
-      } catch {
-        // Nada foi trocado de dono: volta tudo como estava — na memória E no
-        // disco. Só a memória não bastava: a limpeza são três gravações, e se
-        // a primeira passou e a segunda falhou, o arquivo de pedidos ficou
-        // zerado no disco. No próximo início a ponte leria esse arquivo e os
-        // pedidos que o caixa ainda não puxou teriam sumido em silêncio.
-        //
-        // Desfazer é melhor-esforço, cada gravação na sua própria tentativa:
-        // falhar ao desfazer não pode estourar de novo aqui dentro. O que não
-        // voltar fica dito no ponte.log, em português, junto do motivo
-        // técnico que lib/persistencia.js já escreve.
-        filaPedidos = pedidosAntes;
-        filaImpressao = impressaoAntes;
-        snapshot = snapshotAntes;
-        config = configAntes;
-        try {
-          salvarFila();
-        } catch (e) {
-          logarErro("não consegui devolver ao disco os pedidos do estabelecimento anterior — eles podem não estar lá no próximo início", e);
-        }
-        try {
-          salvarImpressao();
-        } catch (e) {
-          logarErro("não consegui devolver ao disco a fila de impressão do estabelecimento anterior", e);
-        }
-        try {
-          gravarJson(ARQ_SNAPSHOT, snapshot);
-        } catch (e) {
-          logarErro("não consegui devolver ao disco o cardápio do estabelecimento anterior", e);
-        }
-        return responderJson(res, 503, { erro: "Não consegui limpar o que era do estabelecimento anterior, tente de novo." });
-      }
-
-      logar(
-        `troca de estabelecimento — descartei ${descartados.pedidos} pedido(s) esperando o caixa, `
-        + `${descartados.impressoes} comanda(s) na fila de impressão e `
-        + `${descartados.tinhaCatalogo ? "o cardápio guardado" : "nenhum cardápio (não havia)"}.`,
-      );
+    // P-19: o primeiro endereço que pede o vínculo vira o dono da Ponte. Antes
+    // isso acontecia sozinho, e qualquer site aberto no navegador do caixa
+    // podia se fixar primeiro. Agora o pedido espera o dono liberar na janela
+    // do Kora Printer. Pedido sem Origin vem de um programa do próprio PC, e
+    // repetir o endereço já fixado segue como sempre.
+    if (precisaConfirmarVinculo({ origem, host: req.headers.host, fixada: config.origemPermitida })) {
+      const r = registrarPedidoDeVinculo(vinculoEspera, { origem, host: req.headers.host, validacao });
+      vinculoEspera = { pedido: r.pedido, recusas: r.recusas };
+      if (r.ignorado) return responderJson(res, 403, { erro: "Este endereço foi recusado na janela do Kora Printer." });
+      if (r.novo) logar(`pedido de vínculo de ${origem} esperando o dono liberar na janela do Kora Printer`);
+      return responderJson(res, 202, { aguardando: true, erro: "Libere este computador na janela do Kora Printer." });
     }
-
-    try {
-      gravarJson(ARQ_CONFIG, config);
-    } catch {
-      // Vínculo que não foi para o disco some no próximo início — melhor não
-      // fingir que deu certo. Volta tudo como estava e o app do caixa tenta
-      // de novo (o motivo técnico já está no ponte.log). Numa troca de
-      // estabelecimento, a limpeza acima já aconteceu: o vínculo continua o
-      // antigo, só que sem fila nenhuma — a próxima tentativa termina o
-      // serviço, e nada do restaurante anterior vaza para o novo.
-      config = configAntes;
-      return responderJson(res, 503, { erro: "Não consegui salvar o vínculo neste computador, tente de novo." });
-    }
-
-    // Fixar endereço é a decisão mais pesada que a ponte toma sozinha: dali em
-    // diante ela atende esse site e nenhum outro. Por isso a PRIMEIRA fixação
-    // fica escrita por extenso no ponte.log — é o que permite ao dono (ou ao
-    // suporte) descobrir depois que a ponte foi vinculada de um endereço que
-    // não é o do estabelecimento. O painel mostra o mesmo endereço na tela.
-    if (fixouOrigem) {
-      const origemAntes = normalizarOrigem(configAntes.origemPermitida);
-      logar(
-        origemAntes
-          ? `endereço do app TROCADO: era ${origemAntes}, agora é ${origem} — só ele é atendido a partir de agora`
-          : `endereço do app fixado nesta ponte: ${origem} — só ele é atendido a partir de agora`,
-      );
-    }
-    logar(
-      jaEra && jaEra !== validacao.vinculo.tenantId
-        ? `estabelecimento TROCADO para ${validacao.vinculo.nome}`
-        : `vinculada ao estabelecimento ${validacao.vinculo.nome}`,
-    );
-    return responderJson(res, 200, { ok: true, estabelecimento: resumoVinculo(config) });
+    return aplicarVinculoNaPonte(res, validacao, origem, req.headers.host);
   }
 
   // Saída de emergência do modelo de origem fixada: o estabelecimento trocou
@@ -812,6 +847,52 @@ async function tratarRequisicao(req, res) {
     pareamento = gerarCodigo();
     const v = resumoVinculo(config);
     return responderJson(res, 200, { codigo: pareamento.codigo, expiraEm: new Date(pareamento.expiraEm).toISOString(), nome: v.vinculado ? v.nome : null });
+  }
+
+  // ── Celulares pareados (só o PC do caixa, P-02) ─────────────────────
+  if (rota === "GET /aparelhos") {
+    return responderJson(res, 200, { aparelhos: listaDeAparelhos(config) });
+  }
+
+  if (rota === "POST /aparelhos/desligar") {
+    const { dados, erro } = await lerCorpo(req, res);
+    if (erro) return responderJson(res, 400, { erro: recadoDeCorpo(erro, "o pedido") });
+    const id = typeof dados?.id === "string" ? dados.id : "";
+    const alvo = listaDeAparelhos(config).find((a) => a.id === id);
+    if (!alvo) return responderJson(res, 404, { erro: "Este celular já foi desligado." });
+    const sem = desligarAparelho(config, id);
+    try {
+      gravarJson(ARQ_CONFIG, sem);
+    } catch {
+      return responderJson(res, 503, { erro: "Não consegui guardar a mudança neste computador. Nada mudou, tente de novo." });
+    }
+    config = sem;
+    logar(`celular desligado pela janela do Kora Printer: ${alvo.nome} (${alvo.id})`);
+    return responderJson(res, 200, { ok: true, aparelhos: listaDeAparelhos(config) });
+  }
+
+  // ── Primeiro vínculo esperando o dono liberar (só o PC do caixa, P-19) ──
+  if (rota === "GET /vinculo/pendente") {
+    vinculoEspera = { ...vinculoEspera, pedido: pedidoAtivo(vinculoEspera.pedido) };
+    return responderJson(res, 200, { pedido: resumoPedidoDeVinculo(vinculoEspera.pedido) });
+  }
+
+  if (rota === "POST /vinculo/confirmar") {
+    const { dados, erro } = await lerCorpo(req, res);
+    if (erro) return responderJson(res, 400, { erro: recadoDeCorpo(erro, "a confirmação") });
+    const pedido = pedidoAtivo(vinculoEspera.pedido);
+    if (!pedido) {
+      vinculoEspera = { ...vinculoEspera, pedido: null };
+      return responderJson(res, 404, { erro: "O pedido venceu. Abra o sistema KORA de novo neste computador." });
+    }
+    if (dados?.aceitar !== true) {
+      vinculoEspera = recusarPedidoDeVinculo(vinculoEspera);
+      logar(`pedido de vínculo de ${pedido.origem} recusado na janela do Kora Printer`);
+      return responderJson(res, 200, { ok: true, recusado: true });
+    }
+    vinculoEspera = { ...vinculoEspera, pedido: null };
+    logar(`pedido de vínculo de ${pedido.origem} liberado na janela do Kora Printer`);
+    return aplicarVinculoNaPonte(res, pedido.validacao, pedido.origem, pedido.host);
   }
 
   // ── Trocar a chave da casa (só o PC do caixa) ───────────────────────

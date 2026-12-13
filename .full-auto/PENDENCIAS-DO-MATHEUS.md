@@ -29,3 +29,4 @@
 ## Onda 5
 
 - **Kora Printer, volta de versão (P-12):** conferir num Windows, na primeira atualização depois da 1.7.0, que a versão nova abre normalmente e que nenhum aviso de "voltou para a versão" aparece. Para testar o retorno de propósito, só com uma versão de teste que não abre; não é preciso fazer isso agora.
+- **Kora Garçom 1.2.0 e Kora Printer 1.7.0 (P-02 e P-19):** testar num Android de verdade: (1) ligar um celular com o código e confirmar que ele aparece em Celulares dos garçons, na janela do Kora Printer; (2) tocar em Desligar e confirmar que ele para de mandar pedido; (3) num computador novo, abrir o sistema e confirmar que a janela pergunta "Liberar o sistema KORA neste computador?" com o endereço certo. Celulares já ligados antes continuam funcionando sem refazer nada.

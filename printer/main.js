@@ -44,6 +44,10 @@ let versaoNova = null;
 // Atualização em andamento: { fase: "baixando" | "instalando" | "erro", progresso, erro }.
 let atualizacao = null;
 let ponteJaRespondeu = false;
+// P-02: celulares pareados, cada um com a própria chave (a lista nunca traz a chave).
+let aparelhos = [];
+// P-19: site pedindo para imprimir aqui, esperando o dono liberar.
+let vinculoPendente = null;
 const ligadoDesde = Date.now();
 
 // ── Uma instância só ──────────────────────────────────────────────────
@@ -202,11 +206,16 @@ async function lerEstado() {
   let configImpressao = null;
   let ponteNoAr = false;
   try {
-    const [p, i, c] = await Promise.all([pedir("GET", "/painel/estado"), pedir("GET", "/impressao"), pedir("GET", "/config-impressao")]);
+    const [p, i, c, ap, vp] = await Promise.all([
+      pedir("GET", "/painel/estado"), pedir("GET", "/impressao"), pedir("GET", "/config-impressao"),
+      pedir("GET", "/aparelhos").catch(() => null), pedir("GET", "/vinculo/pendente").catch(() => null),
+    ]);
     ponteNoAr = p.ok;
     painel = p.ok ? p.json : null;
     trabalhos = i.ok ? i.json?.trabalhos ?? [] : [];
     configImpressao = c.ok ? c.json : null;
+    aparelhos = ap?.ok ? ap.json?.aparelhos ?? [] : aparelhos;
+    avisarPedidoDeVinculo(vp?.ok ? vp.json?.pedido ?? null : null);
   } catch {
     ponteNoAr = false;
   }
@@ -235,6 +244,8 @@ async function lerEstado() {
     atualizacao,
     abrirComWindows: app.getLoginItemSettings().openAtLogin,
     ligadoDesde,
+    aparelhos,
+    vinculoPendente,
   };
   janela?.webContents.send("estado", { ...ultimoEstado, trabalhos: undefined });
   if (tray) {
@@ -247,6 +258,19 @@ async function lerEstado() {
     aviso.show();
   }
   ultimoTipo = resumo.tipo;
+}
+
+/** P-19: abre a janela e avisa quando chega um pedido novo de vínculo. */
+function avisarPedidoDeVinculo(pedido) {
+  const novo = pedido && pedido.pedidoEm !== vinculoPendente?.pedidoEm;
+  vinculoPendente = pedido;
+  if (!novo) return;
+  mostrarJanela();
+  if (Notification.isSupported()) {
+    const aviso = new Notification({ title: "Liberar o sistema KORA neste computador?", body: "Confira o endereço na janela do Kora Printer antes de liberar." });
+    aviso.on("click", () => mostrarJanela());
+    aviso.show();
+  }
 }
 
 async function lerImpressoras() {
@@ -469,6 +493,23 @@ ipcMain.handle("trocar-chave", async () => {
   } catch {
     return { ok: false, erro: "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
   }
+});
+
+// P-02: desliga um celular só, sem mexer nos outros.
+ipcMain.handle("desligar-aparelho", async (_e, id) => {
+  if (typeof id !== "string" || !/^ap-[0-9a-f]{8}$/.test(id)) return { ok: false, erro: "Celular não encontrado." };
+  const r = await pedir("POST", "/aparelhos/desligar", { id }).catch(() => null);
+  if (r?.ok) { aparelhos = r.json?.aparelhos ?? []; await lerEstado().catch(() => {}); return { ok: true }; }
+  return { ok: false, erro: r?.json?.erro ?? "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
+});
+
+// P-19: o dono libera ou recusa o site que pediu para imprimir aqui.
+ipcMain.handle("confirmar-vinculo", async (_e, aceitar) => {
+  const r = await pedir("POST", "/vinculo/confirmar", { aceitar: aceitar === true }).catch(() => null);
+  vinculoPendente = null;
+  await lerEstado().catch(() => {});
+  if (r?.ok) return { ok: true, recusado: Boolean(r.json?.recusado) };
+  return { ok: false, erro: r?.json?.erro ?? "O Kora Printer ainda está ligando. Tente de novo em alguns segundos." };
 });
 
 ipcMain.handle("editor-impressao", async () => {
