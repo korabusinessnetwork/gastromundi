@@ -220,3 +220,15 @@ describe("RelatorioView, cada aba abre com o conteúdo dela", () => {
     expect(screen.getByText("Nenhuma venda no período selecionado")).toBeTruthy();
   });
 });
+
+// R-16: "Tudo" e o período escolhido à mão mostram só o histórico guardado
+// neste aparelho, e a tela diz isso.
+describe("RelatorioView, aviso do histórico local", () => {
+  it("em Tudo, avisa que são os últimos 90 dias", () => {
+    montar([]);
+    expect(screen.queryByText(/últimos 90 dias/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tudo" }));
+    expect(screen.getByText("Mostra as vendas dos últimos 90 dias.")).toBeInTheDocument();
+  });
+});
+

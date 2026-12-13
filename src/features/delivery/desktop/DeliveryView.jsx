@@ -53,7 +53,7 @@ import AbaEntrega from "./AbaEntrega";
 import { ehGerencia } from "@/constants/roles";
 import AbaEntregadores from "@/features/delivery/desktop/AbaEntregadores";
 import { dinheiroDisponivel, movimentosDaSessao } from "@/features/caixa/regras/caixaMovimentos";
-import { inicioSessao } from "@/features/caixa/desktop/FechamentoModal";
+import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
 import { listarEntregadores } from "@/features/delivery/dados/entregadores";
 import { totalPorMetodo } from "@/utils/pagamentos";
 import AbaFechamento from "@/features/delivery/desktop/AbaFechamento";
@@ -168,8 +168,7 @@ export default function DeliveryView({ notify } = {}) {
   // vendas/movimentos/fundo/sessão mudam.
   const dinheiroNaGaveta = useMemo(() => {
     const inicio = inicioSessao(sessaoAbertaEm);
-    const vendasDinheiro = (sales ?? [])
-      .filter((s) => s && !s.cancelada && new Date(s.at).getTime() >= inicio)
+    const vendasDinheiro = vendasDaSessao(sales, sessaoAbertaEm)
       .reduce((soma, v) => soma + (totalPorMetodo(v).dinheiro ?? 0), 0);
     return dinheiroDisponivel({
       fundo: fundoAtual,

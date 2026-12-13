@@ -20,6 +20,19 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-13",
+    titulo: "Quarta onda da revisão, primeira parte",
+    itens: [
+      { tipo: "corrigido", texto: "O caixa não deixa fechar uma venda se ele foi fechado em outro aparelho, e avisa por quê." },
+      { tipo: "corrigido", texto: "A mesma conta aberta no celular e no computador não edita a mesma comanda ao mesmo tempo." },
+      { tipo: "corrigido", texto: "Quando a internet oscila, as comandas e a cozinha buscam de novo o que mudou enquanto estavam fora." },
+      { tipo: "corrigido", texto: "Se as vendas não carregarem ao abrir o sistema, a tela avisa, em vez de mostrar tudo vazio." },
+      { tipo: "corrigido", texto: "Notas de entrada e itens de pedido de delivery que não carregam mostram o erro e o botão Tentar de novo." },
+      { tipo: "melhoria", texto: "O saldo do dia conta as vendas pelo dia do estabelecimento, e os relatórios avisam que mostram os últimos 90 dias." },
+      { tipo: "interno", texto: "Ao sair, a cópia sem internet do estabelecimento é apagada do computador quando não há nada para enviar." },
+    ],
+  },
+  {
     data: "2026-12-12",
     titulo: "Pagar a mensalidade mesmo com o sistema bloqueado, e a terceira onda da revisão",
     itens: [

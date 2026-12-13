@@ -1,6 +1,12 @@
-# Onda 3 (2026-12-12)
+# Onda 4 (2026-12-13)
 
-- [x] 3.1 Renovação manual no Console conta a partir do maior entre o vencimento e hoje, como a recarga online. Pronto: teste de regra e guarda da migration, suíte verde.
-- [x] 3.2 Garçom vê só o nome do cliente (X-09, opção b, LGPD): leitura do cadastro completo fica com caixa, gerente e admin; o garçom continua achando o cliente pelo nome; o endereço da entrega sai do espelho da comanda. Pronto: teste por papel no banco (transação desfeita) e telas do garçom funcionando.
-- [x] 3.3 Captcha pronto para ligar no cadastro (I-10): Cloudflare Turnstile atrás de uma variável; sem a chave, nada muda. Pronto: teste com e sem chave, passo a passo nas pendências.
-- [x] 3.4 Produção: 20270116 e 20270117 aplicadas e conferidas, PR 241 mesclado.
+- [x] 4.0 Triagem: conferir no código cada item restante da revisão (frentes 1 a 9) e separar o que já foi corrigido do que segue aberto.
+- [x] 4.1 Dados do front: D-10, D-12, D-14, D-16, D-17, D-18, D-19, D-20, D-21, R-14, R-16.
+- [~] 4.2 Servidor: S-12, S-14, S-15, S-16, I-11, T-11, senha no update_password (X-17).
+- [ ] 4.3 Banco (produção): B-15/X-13, B-16, B-18, B-19, índice de comanda aberta (D-09), X-08, X-10, X-11, X-14, X-17, I-22.
+- [ ] 4.4 NFC-e antes de ligar: D-03, S-03, S-04, S-08, S-09, S-11, R-01, M-02.
+- [ ] 4.5 Telas e guardas de texto: T-07, T-08, T-10, T-12, T-13, T-14, T-15, T-16, P-18 e guardas cobrindo ponte, printer e funções.
+- [ ] 4.6 Programas locais: P-10, P-11, P-12, P-14, P-16, P-19, P-02, P-15.
+- [ ] 4.7 Cancelar venda devolve estoque e manda cancelar a nota (R-07).
+- [ ] 4.8 Docs e CI: M-01, M-18 a M-22, R-15, I-16, I-19.
+- [ ] 4.9 Produção: aplicar o que a onda precisar, com autorização, e mesclar.

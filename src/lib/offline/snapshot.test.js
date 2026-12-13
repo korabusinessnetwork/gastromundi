@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { salvarSnapshot, lerSnapshot, CHAVE_SNAPSHOT } from "./snapshot";
+import { salvarSnapshot, lerSnapshot, CHAVE_SNAPSHOT, limparCopiaAoSair } from "./snapshot";
 
 // Storage mínimo compatível com localStorage para os testes.
 const criarStorage = () => {
@@ -59,5 +59,28 @@ describe("salvarSnapshot / lerSnapshot", () => {
     expect(lerSnapshot(s, "T1")).toBeNull(); // tenant real não bate com null
     expect(lerSnapshot(s, null)).not.toBeNull(); // sessão sem tenant lê legado
     expect(lerSnapshot(s)).not.toBeNull(); // uso puro
+  });
+});
+
+// D-19: ao sair, a cópia offline do estabelecimento não fica no computador,
+// a não ser que ainda haja trabalho na fila para subir.
+describe("limparCopiaAoSair", () => {
+  const storage = () => {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  };
+
+  it("fila vazia: apaga a cópia", () => {
+    const s = storage();
+    salvarSnapshot(s, { products: [] }, "t1");
+    expect(limparCopiaAoSair(s, 0)).toBe(true);
+    expect(s.getItem(CHAVE_SNAPSHOT)).toBeNull();
+  });
+
+  it("fila com pendências: mantém a cópia", () => {
+    const s = storage();
+    salvarSnapshot(s, { products: [] }, "t1");
+    expect(limparCopiaAoSair(s, 2)).toBe(false);
+    expect(s.getItem(CHAVE_SNAPSHOT)).not.toBeNull();
   });
 });

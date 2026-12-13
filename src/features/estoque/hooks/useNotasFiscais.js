@@ -25,6 +25,8 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
   const [view,        setView]       = useState("lista");
   const [notas,       setNotas]      = useState([]);
   const [loadingList, setLoadingList] = useState(true);
+  // D-18: falha de leitura não pode virar "Nenhuma nota importada".
+  const [erroLista, setErroLista] = useState(false);
   const [notaDetalhe, setNotaDetalhe] = useState(null);
   const [notaItens,   setNotaItens]  = useState([]);
 
@@ -54,8 +56,9 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
     setLoadingList(true);
     // Sem xml_raw: a lista só precisa do cabeçalho (o XML inteiro de
     // cada nota deixaria a listagem pesada à toa).
-    const { data } = await listarNotasEntrada();
-    setNotas(data || []);
+    const { data, error } = await listarNotasEntrada();
+    setErroLista(!!error);
+    setNotas(error ? [] : (data || []));
     setLoadingList(false);
   };
 
@@ -258,7 +261,7 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
     setView,
     notas,
     setNotas,
-    loadingList,
+    loadingList, erroLista,
     setLoadingList,
     notaDetalhe,
     setNotaDetalhe,

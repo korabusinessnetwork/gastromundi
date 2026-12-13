@@ -12,14 +12,14 @@ import { fmtDt, fmtR, fmtCnpj } from "./apoio";
 // Lista das notas importadas, a tela inicial da aba.
 export default function NotaLista({ nf }) {
   const {
-    notas, loadingList, startWizard, startManual, openDetalhe,
+    notas, loadingList, erroLista, loadNotas, startWizard, startManual, openDetalhe,
   } = nf;
   return (
     <div>
       {/* Header */}
       <div className="nf-tab__lista-header">
         <div className="nf-tab__sub nf-tab__muted">
-          {loadingList ? "Carregando..." : `${notas.length} ${notas.length === 1 ? "nota importada" : "notas importadas"}`}
+          {loadingList ? "Carregando..." : erroLista ? "" : `${notas.length} ${notas.length === 1 ? "nota importada" : "notas importadas"}`}
         </div>
         <div className="nf-tab__lista-acoes">
           <button
@@ -39,6 +39,12 @@ export default function NotaLista({ nf }) {
 
       {loadingList ? (
         <div className="nf-tab__carregando">Carregando...</div>
+      ) : erroLista ? (
+        <div className="nf-tab__vazio" role="alert">
+          <div className="nf-tab__subtitle nf-tab__vazio-titulo">Não deu para carregar as notas</div>
+          <div className="nf-tab__sub">Confira a internet e tente de novo.</div>
+          <button onClick={loadNotas} className="nf-tab__btn-secundario">Tentar de novo</button>
+        </div>
       ) : notas.length === 0 ? (
         <div className="nf-tab__vazio">
           <LuFileText size={48} className="nf-tab__vazio-icone" />

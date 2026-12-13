@@ -1,4 +1,4 @@
-- 3.1 renovação a partir de hoje (20270116), estorno pelos dias somados; guardas novas e a antiga atualizada; src/lib 1104/1104, console 529/529.
-- 3.2 garçom e clientes (20270117): pode_ver_clientes, policies, endereço fora da nota da comanda, padrão do cargo sem Clientes; vitest 5864/5864. Teste por papel no banco fica para a aplicação em produção (3.4).
-- 3.3 captcha pronto para ligar (src/lib/captcha.js) no login do caixa, das pautas e no cadastro; falha do captcha não conta tentativa; CSP e .env.example; vitest 5878/5878, lint e build limpos.
-- 3.4 produção (autorizada): 20270116 e 20270117 aplicadas; conferido no estabelecimento com clientes: garçom 0 e pode=false, garçom com Clientes liberado no cargo 3, caixa/gerente/admin 3; nota do delivery sem endereço; renovação e estorno novos. PR 241 mesclado.
+
+- 2026-12-13T00:03:32.133Z hook: liberou a parada após 3 bloqueios sem progresso
+- 4.0 triagem por três frentes paralelas, resumo em TRIAGEM.md.
+- 4.1 dados do front: D-10, D-12, D-14, D-16, D-17 (clientes e lançamentos), D-18, D-19, D-20, D-21, R-14, R-16, mais o teste do useApp com prazo maior; vitest 5900/5900, lint e build limpos.

@@ -3,6 +3,9 @@
 
 import { intervaloPeriodo } from "@/utils/datas";
 
+/** Quantos dias de vendas a abertura do sistema traz (R-16). */
+export const DIAS_HISTORICO_LOCAL = 90;
+
 export const ABAS_BASE = ["Vendas", "Delivery", "Desempenho", "Cancelamentos", "Fechamentos", "Logs", "Credenciais"];
 
 export const SALE_PREFIXES = new Set(["comanda", "itens", "produto"]);

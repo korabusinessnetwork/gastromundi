@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mock = vi.hoisted(() => ({ atual: null }));
@@ -199,3 +200,29 @@ describe("Broadcast privado (VITE_TEMPO_REAL_BROADCAST=1)", () => {
     expect(ligacoesDe("pending-realtime")).toEqual([{ event: "*", schema: "public", table: "pending" }]);
   });
 });
+
+// D-14: canal que cai e volta avisa o app, para as listas serem relidas.
+describe("tempo real que cai e volta", () => {
+  it("avisa quando o canal volta depois de cair, e só então", async () => {
+    supa().auth.getSession.mockImplementation(() => Promise.resolve(sessao(LOJA_A)));
+    const ouvinte = vi.fn();
+    globalThis.addEventListener?.("kora:tempo-real-voltou", ouvinte);
+    const avisoConsole = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const parar = assinarMudancas("teste-voltou", { table: "mesas" }, () => {});
+    await esperar();
+    const i = supa().channel.mock.calls.findIndex(([n]) => String(n).startsWith("teste-voltou"));
+    const aoStatus = supa().channel.mock.results[i].value.subscribe.mock.calls[0][0];
+
+    aoStatus("SUBSCRIBED");
+    expect(ouvinte).not.toHaveBeenCalled();
+    aoStatus("CHANNEL_ERROR");
+    expect(avisoConsole).toHaveBeenCalled();
+    aoStatus("SUBSCRIBED");
+    expect(ouvinte).toHaveBeenCalledTimes(1);
+
+    parar();
+    globalThis.removeEventListener?.("kora:tempo-real-voltou", ouvinte);
+    avisoConsole.mockRestore();
+  });
+});
+

@@ -7,6 +7,7 @@ const NOMES = {
   usuarios: "a equipe",
   produtos: "o cardápio",
   comandas: "as comandas",
+  vendas: "as vendas",
   fechamentos: "os fechamentos de caixa",
   configuracao: "as configurações",
   estoque: "o estoque",

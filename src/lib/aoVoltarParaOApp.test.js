@@ -52,3 +52,21 @@ describe("aoVoltarParaOApp", () => {
     expect(() => doc.disparar()).not.toThrow();
   });
 });
+
+// D-14: o tempo real que volta depois de cair também pede releitura.
+describe("aoVoltarParaOApp e o tempo real que volta", () => {
+  it("o aviso do tempo real chama, sem esperar o intervalo da aba", () => {
+    const doc = documentoFalso();
+    const ouvintes = new Set();
+    const alvo = { addEventListener: (ev, f) => { if (ev === "kora:tempo-real-voltou") ouvintes.add(f); }, removeEventListener: (ev, f) => ouvintes.delete(f) };
+    const fn = vi.fn();
+    let agora = 0;
+    const parar = aoVoltarParaOApp(fn, { doc, alvo, agora: () => agora, intervaloMs: 60_000 });
+    agora = 10_000;
+    for (const f of ouvintes) f();
+    expect(fn).toHaveBeenCalledTimes(1);
+    parar();
+    expect(ouvintes.size).toBe(0);
+  });
+});
+

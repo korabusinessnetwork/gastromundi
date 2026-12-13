@@ -44,3 +44,24 @@ export function lerSnapshot(storage, tenantId = undefined, chave = CHAVE_SNAPSHO
     return null;
   }
 }
+
+/**
+ * D-19: ao sair, apaga a cópia offline do estabelecimento deste computador,
+ * a não ser que ainda haja trabalho na fila para subir (aí ela é a única
+ * cópia de cardápio e comandas para o próximo login sem internet). Reabrir
+ * depois do sair pede login, que pede internet: a cópia não teria uso e
+ * ficaria exposta a quem usar o computador depois.
+ *
+ * @param {Storage} storage
+ * @param {number} pendenciasNaFila
+ * @returns {boolean} se apagou
+ */
+export function limparCopiaAoSair(storage, pendenciasNaFila, chave = CHAVE_SNAPSHOT) {
+  if (Number(pendenciasNaFila) > 0) return false;
+  try {
+    storage.removeItem(chave);
+    return true;
+  } catch {
+    return false;
+  }
+}

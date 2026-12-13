@@ -349,15 +349,18 @@ export function CaixaProvider({ children }) {
   const setFundoAtualEstavel           = useFuncaoEstavel(setFundoAtual);
   const setCaixaAbertoEstavel          = useFuncaoEstavel(setCaixaAberto);
   const setSessaoAbertaEmEstavel       = useFuncaoEstavel(setSessaoAbertaEm);
+  const conferirCaixaAbertoEstavel     = useFuncaoEstavel(sincronizarCaixa);
   const valorCaixa = useMemo(() => ({
     sales, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
     addSale: addSaleEstavel, cancelarVendaFechada: cancelarVendaFechadaEstavel,
     addFechamento: addFechamentoEstavel, registrarMovimentoCaixa: registrarMovimentoCaixaEstavel,
     setFundoAtual: setFundoAtualEstavel, setCaixaAberto: setCaixaAbertoEstavel,
     setSessaoAbertaEm: setSessaoAbertaEmEstavel,
+    // D-12: relê o estado do caixa no banco (antes de fechar uma venda).
+    conferirCaixaAberto: conferirCaixaAbertoEstavel,
   }), [sales, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
     addSaleEstavel, cancelarVendaFechadaEstavel, addFechamentoEstavel, registrarMovimentoCaixaEstavel,
-    setFundoAtualEstavel, setCaixaAbertoEstavel, setSessaoAbertaEmEstavel]);
+    setFundoAtualEstavel, setCaixaAbertoEstavel, setSessaoAbertaEmEstavel, conferirCaixaAbertoEstavel]);
 
   return (
     <CaixaCargaContext.Provider value={valorCarga}>

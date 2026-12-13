@@ -136,6 +136,7 @@ export function createAppMockValue(overrides = {}) {
     // limite padrão de retirada sem autorização.
     movimentosCaixa: [],
     registrarMovimentoCaixa: vi.fn(() => Promise.resolve({ error: null })),
+    conferirCaixaAberto: vi.fn(() => Promise.resolve({})),
     limiteSangria: 200,
     setLimiteSangria: vi.fn(() => Promise.resolve({ error: null })),
     ...overrides,

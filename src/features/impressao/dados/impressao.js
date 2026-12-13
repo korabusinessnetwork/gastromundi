@@ -131,7 +131,9 @@ function lerCacheConfigImpressao(tenantId = undefined) {
       const valor = parsed.valor;
       return valor && typeof valor === "object" ? valor : null;
     }
-    return parsed; // legado (sem carimbo) — lenient
+    // Legado sem carimbo (D-19): podia ser de outro estabelecimento que usou
+    // este computador. Não vale; a próxima leitura boa grava carimbado.
+    return null;
   } catch {
     return null;
   }

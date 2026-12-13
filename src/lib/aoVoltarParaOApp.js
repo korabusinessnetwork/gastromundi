@@ -3,7 +3,11 @@
 // chega em tempo real: a aba do PDV e do celular do garçom fica aberta o turno
 // inteiro. Falha (sem internet) é engolida: fica valendo o que já estava na tela.
 // Devolve a função que desliga o ouvinte.
-export function aoVoltarParaOApp(fn, { doc = globalThis.document, agora = Date.now, intervaloMs = 60_000 } = {}) {
+// D-14: também roda quando o tempo real volta depois de cair (o aviso que
+// src/lib/dados/tempoReal.js dispara), sem esperar o intervalo da aba.
+const EVENTO_TEMPO_REAL_VOLTOU = "kora:tempo-real-voltou";
+
+export function aoVoltarParaOApp(fn, { doc = globalThis.document, alvo = globalThis, agora = Date.now, intervaloMs = 60_000 } = {}) {
   if (!doc || typeof fn !== "function") return () => {};
   let ultima = agora();
   const ouvinte = () => {
@@ -17,6 +21,18 @@ export function aoVoltarParaOApp(fn, { doc = globalThis.document, agora = Date.n
       // idem: falha síncrona não derruba a tela
     }
   };
+  const aoVoltarTempoReal = () => {
+    ultima = agora();
+    try {
+      Promise.resolve(fn()).catch(() => {});
+    } catch {
+      // idem
+    }
+  };
   doc.addEventListener("visibilitychange", ouvinte);
-  return () => doc.removeEventListener("visibilitychange", ouvinte);
+  alvo?.addEventListener?.(EVENTO_TEMPO_REAL_VOLTOU, aoVoltarTempoReal);
+  return () => {
+    doc.removeEventListener("visibilitychange", ouvinte);
+    alvo?.removeEventListener?.(EVENTO_TEMPO_REAL_VOLTOU, aoVoltarTempoReal);
+  };
 }

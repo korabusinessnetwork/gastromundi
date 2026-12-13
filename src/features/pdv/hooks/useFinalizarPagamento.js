@@ -56,7 +56,7 @@ export function useFinalizarPagamento() {
   const { metodosTef } = useConfig();
   const { baixarEstoque, baixarEstoqueSubproduto, products } = useCatalogo();
   const { removePending } = useComandas();
-  const { addSale } = useCaixa();
+  const { addSale, conferirCaixaAberto } = useCaixa();
 
   const finalizarPagamento = async (selected, cartItems, { pagamentos, total, taxaServico, valorTaxa, ajuste, valorAjuste, clienteId, cliente, dest }, { onNfce, semComanda = false } = {}) => {
     // TEF é só online: a maquininha precisa de comunicação em tempo real —
@@ -66,6 +66,13 @@ export function useFinalizarPagamento() {
     const exigeTef = (m) => addonHabilitado?.("tef") && metodoUsaTef(m, metodosTef);
     if (!redeOnline && (pagamentos ?? []).some((p) => exigeTef(p?.metodo))) {
       throw new Error("Sem internet: pagamento pela maquininha (TEF) fica indisponível. Cobre em dinheiro, Pix ou outro método, ou aguarde a conexão voltar.");
+    }
+    // D-12: outro aparelho pode ter fechado o caixa com esta tela aberta, e a
+    // venda entraria numa sessão que o fechamento não soma mais. Sem resposta
+    // do banco (sem internet), segue como antes.
+    const doBanco = (await conferirCaixaAberto?.()) ?? {};
+    if (doBanco.caixaAberto === false) {
+      throw new Error("O caixa foi fechado em outro aparelho. Abra o caixa para continuar a venda.");
     }
     const itensAcumulados = Array.isArray(selected.items) ? selected.items : [];
     const itensLocais     = cartItems.map(({ _key, ...rest }) => rest);

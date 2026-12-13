@@ -1,4 +1,7 @@
 import { supabase } from "@/lib/supabase";
+
+// D-17: cadastro de cliente é dado pessoal, as colunas vão sempre por extenso.
+const COLUNAS_CLIENTE = "id, nome, telefone, documento, documento_tipo, endereco, observacoes, data_nascimento, criado_por, created_at";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { baixarConta, contaEmAberto } from "@/features/financeiro/dados/financeiro";
 import { apenasDigitos, validarDocumento } from "@/lib/documento";
@@ -103,7 +106,7 @@ export async function cadastrarCliente(dados, usuario) {
     criado_por: usuario ?? null,
   };
 
-  const { data, error } = await supabase.from("clientes").insert(payload).select().single();
+  const { data, error } = await supabase.from("clientes").insert(payload).select(COLUNAS_CLIENTE).single();
   if (!error) {
     emitirEvento("cliente.criado", "clientes", { cliente_id: data?.id, nome }, usuario);
   }
@@ -135,7 +138,7 @@ export async function atualizarCliente(id, dados, usuario) {
   }
   if (dados.observacoes !== undefined) payload.observacoes = dados.observacoes?.trim() || null;
 
-  const { data, error } = await supabase.from("clientes").update(payload).eq("id", id).select().single();
+  const { data, error } = await supabase.from("clientes").update(payload).eq("id", id).select(COLUNAS_CLIENTE).single();
   if (!error) emitirEvento("cliente.atualizado", "clientes", { cliente_id: id }, usuario);
   return { data, error };
 }
@@ -150,7 +153,7 @@ export async function atualizarCliente(id, dados, usuario) {
 export async function listarClientes({ busca } = {}) {
   let query = supabase
     .from("clientes")
-    .select("id, nome, telefone, documento, documento_tipo, endereco, observacoes, data_nascimento, criado_por, created_at")
+    .select(COLUNAS_CLIENTE)
     .eq("anonimizado", false)
     .order("nome");
   const termo = busca?.trim();
@@ -184,7 +187,7 @@ export async function buscarClientePorId(id) {
   if (!id) return { data: null, error: null };
   const { data, error } = await supabase
     .from("clientes")
-    .select("id, nome, telefone, documento, documento_tipo, endereco, observacoes, data_nascimento, criado_por, created_at")
+    .select(COLUNAS_CLIENTE)
     .eq("id", id)
     .eq("anonimizado", false)
     .maybeSingle();

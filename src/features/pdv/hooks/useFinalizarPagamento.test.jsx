@@ -705,3 +705,23 @@ describe("useFinalizarPagamento, Leva D (total arredondado e baixas que falharam
     expect(logActionMock).not.toHaveBeenCalledWith("maria", "comanda:finalizar:estoque_falhou", expect.anything());
   });
 });
+
+// D-12: antes de gravar a venda, confere no banco se o caixa continua aberto.
+describe("useFinalizarPagamento, caixa fechado em outro aparelho", () => {
+  it("recusa a venda com uma frase clara, sem gravar nada", async () => {
+    const conferirCaixaAberto = vi.fn(() => Promise.resolve({ caixaAberto: false }));
+    const { appMock, finalizarPagamento } = setup({ conferirCaixaAberto });
+    await expect(finalizarPagamento(selectedComanda, [], payload)).rejects.toThrow(
+      "O caixa foi fechado em outro aparelho. Abra o caixa para continuar a venda.",
+    );
+    expect(appMock.addSale).not.toHaveBeenCalled();
+  });
+
+  it("sem resposta do banco (sem internet), a venda segue", async () => {
+    const conferirCaixaAberto = vi.fn(() => Promise.resolve({}));
+    const { appMock, finalizarPagamento } = setup({ conferirCaixaAberto });
+    await finalizarPagamento(selectedComanda, [], payload);
+    expect(appMock.addSale).toHaveBeenCalledTimes(1);
+  });
+});
+

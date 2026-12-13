@@ -1,4 +1,7 @@
 import { supabase } from "@/lib/supabase";
+
+// D-17: tabela financeira é sensível, as colunas vão sempre por extenso.
+const COLUNAS_LANCAMENTO = "id,tipo,categoria,descricao,valor,competencia,vencimento,status,origem,venda_id,retroativo,criado_por,baixado_por,baixado_em,created_at,cliente_id";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { round2 } from "@/features/caixa/regras/vendas";
 
@@ -74,7 +77,7 @@ export async function criarLancamento(dados, usuario) {
     criado_por: usuario ?? null,
   };
 
-  const { data, error } = await supabase.from("lancamentos").insert(payload).select().single();
+  const { data, error } = await supabase.from("lancamentos").insert(payload).select(COLUNAS_LANCAMENTO).single();
   if (error?.code === "23505" && dados.id) return { data: { id: dados.id }, error: null };
   if (!error) {
     emitirEvento("financeiro.lancamento.criado", "financeiro", {
@@ -106,7 +109,7 @@ export async function baixarConta(id, usuario) {
     .from("lancamentos")
     .update({ status: novoStatus, baixado_por: usuario ?? null, baixado_em: new Date().toISOString() })
     .eq("id", id)
-    .select()
+    .select(COLUNAS_LANCAMENTO)
     .single();
 
   if (!error) {
@@ -129,7 +132,7 @@ export async function listarLancamentos({ de, ate, tipo, status } = {}) {
   // Colunas explícitas — tabela financeira, nunca select * (CLAUDE.md/Segurança)
   let query = supabase
     .from("lancamentos")
-    .select("id,tipo,categoria,descricao,valor,competencia,vencimento,status,origem,venda_id,retroativo,criado_por,baixado_por,baixado_em,created_at,cliente_id")
+    .select(COLUNAS_LANCAMENTO)
     .order("competencia", { ascending: false });
   if (de) query = query.gte("competencia", de);
   if (ate) query = query.lte("competencia", ate);

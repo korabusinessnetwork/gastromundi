@@ -59,6 +59,30 @@ export function eventoDeOutroEstabelecimento(payload, tenantId) {
  * @param {(payload: object) => void} aoMudar - recebe o evento do Realtime
  * @returns {() => void} cancela a assinatura
  */
+/** Aviso no window quando um canal volta depois de cair (D-14). */
+export const EVENTO_TEMPO_REAL_VOLTOU = "kora:tempo-real-voltou";
+
+/**
+ * D-14: o canal pode cair (rede, servidor) e o supabase-js entra de novo
+ * sozinho, mas o que mudou enquanto ele estava fora não chega. Quando ele
+ * volta depois de uma queda, o app é avisado para reler as listas
+ * (useReleituraAoVoltar escuta este aviso).
+ */
+function acompanharStatus(nome) {
+  let caiu = false;
+  return (status) => {
+    if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+      if (!caiu) console.warn(`[tempo real] canal ${nome} caiu (${status}); relendo quando voltar.`);
+      caiu = true;
+      return;
+    }
+    if (status === "SUBSCRIBED" && caiu) {
+      caiu = false;
+      try { globalThis.dispatchEvent?.(new Event(EVENTO_TEMPO_REAL_VOLTOU)); } catch { /* sem window */ }
+    }
+  };
+}
+
 export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
   let ativo = true;
   let desmontar = null;
@@ -91,7 +115,7 @@ export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
         if (!eventoDeOutroEstabelecimento(payload, tenantId)) aoMudar(payload);
       });
     }
-    const channel = novo.subscribe();
+    const channel = novo.subscribe(acompanharStatus(canal));
     desmontar = () => supabase.removeChannel(channel);
   };
 
@@ -170,7 +194,7 @@ function entrarNaTransmissao(topico, ouvinte) {
     // Canal privado precisa do token no Realtime antes de entrar.
     Promise.resolve(supabase.realtime?.setAuth?.())
       .catch(() => {})
-      .then(() => { if (transmissoes.get(topico) === novo) channel.subscribe(); });
+      .then(() => { if (transmissoes.get(topico) === novo) channel.subscribe(acompanharStatus(topico)); });
     t = novo;
   }
   t.ouvintes.add(ouvinte);

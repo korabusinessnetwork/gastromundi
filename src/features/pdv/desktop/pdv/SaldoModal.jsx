@@ -11,24 +11,26 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 
 import { formatarReais } from "@/lib/dinheiro";
+import { diaLocalISO, hojeLocalISO, inicioDoDiaNoFuso } from "@/utils/datas";
 // ── Modal de Saldo do Dia ─────────────────────────────────────────
 export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSenhaErro, autorizado, setAutorizado, senhaVis, setSenhaVis, sales, pending, metodosCustom }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
   const isNarrow = width < 540;
-  const hoje = new Date().toDateString();
+  // R-14: "hoje" é o dia no fuso do estabelecimento, não o do aparelho.
+  const hoje = hojeLocalISO();
   const [logsComandaCancelada, setLogsComandaCancelada] = useState([]);
   const [showCancelList, setShowCancelList] = useState(false);
 
   useEffect(() => {
     if (!autorizado) return;
-    const inicioDia = new Date(new Date().toDateString()).toISOString();
+    const inicioDia = new Date(inicioDoDiaNoFuso(hojeLocalISO())).toISOString();
     listarCancelamentosDeComandaDesde(inicioDia)
       .then(({ data }) => setLogsComandaCancelada(data ?? []));
   }, [autorizado]);
 
   // Leva 15.3 — vendas canceladas não contam no saldo do dia
-  const vendasHoje = (sales ?? []).filter(s => s.at && !s.cancelada && new Date(s.at).toDateString() === hoje);
+  const vendasHoje = (sales ?? []).filter(s => s.at && !s.cancelada && diaLocalISO(s.at) === hoje);
   const totalVendas = vendasHoje.reduce((s, v) => s + (v.total ?? 0), 0);
   const qtdVendas   = vendasHoje.length;
 

@@ -1,7 +1,6 @@
-# Decisões, Onda 3
+# Decisões, Onda 4
 
-- **Escopo:** ficam de fora o que depende de conta ou chave do dono (I-04 proteção da branch, I-06/I-07 Sentry nas funções, I-09 e-mail próprio) e as conferências manuais (P-07, Asaas, Sefaz-RS). Continuam em PENDENCIAS.
-- **X-09, opção b:** o dono deixou a escolha aberta e a recomendação era (b). Restringir acesso só diminui exposição e volta fácil, então sigo com (b) sem esperar.
-- **3.2:** a regra do banco segue a permissão "Clientes" do app (pessoa, depois cargo, padrão não), para a tela e o banco nunca discordarem. Só o garçom muda; caixa, gerente e admin seguem como antes. O garçom não vincula cliente em lugar nenhum (não tem PDV por padrão), então não precisou de busca só por nome.
-- **3.2, endereço na nota:** nenhuma tela lê pending.note, então tirar o endereço não muda nada para quem usa.
-- **3.3:** captcha do próprio Supabase (Turnstile), em vez de um limite por IP na função: o cadastro chama o Auth direto do navegador, então só o captcha do Auth cobre esse caminho. Como ele vale para todo login, o token vai em todos (caixa, pautas, cadastro). Widget invisível, só aparece quando a Cloudflare pede.
+- **D-17:** só as tabelas sensíveis (clientes, lançamentos) ganharam colunas por extenso. Produtos e combos ficam com `select("*")`: não estão na lista do CLAUDE.md e trocar arriscaria sumir um campo de alguma tela.
+- **D-19:** a cópia offline sai no logout só com a fila vazia. O teste antigo dizia que ela servia para reabrir sem internet, mas depois do sair os dois caminhos offline exigem a sessão local, que o logout apaga.
+- **D-20:** 400 fechamentos na carga (mais de um ano, um por dia).
+- **D-12:** o caixa continua nascendo "aberto" na tela até a carga; a conferência no banco antes de cada venda é o que protege. Começar como "desconhecido" faria a tela piscar "caixa fechado" na abertura.

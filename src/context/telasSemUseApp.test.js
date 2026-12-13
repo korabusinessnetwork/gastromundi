@@ -33,7 +33,9 @@ describe("a fachada useApp não existe (tarefas 2.8 e 2.10)", () => {
         readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""),
       ));
     expect(usando).toEqual([]);
-  });
+    // Varre todos os arquivos de src/: com a suíte em paralelo passava perto
+    // dos 10 s padrão e falhava de vez em quando.
+  }, 30000);
 
   it("o AppContext não exporta mais a fachada", async () => {
     const modulo = await import("@/context/AppContext");

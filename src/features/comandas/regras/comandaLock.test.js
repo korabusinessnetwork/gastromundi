@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LOCK_TTL_MS, HEARTBEAT_MS, lockAtivo, travadaPorOutro, nomeTrava } from "./comandaLock";
+import { LOCK_TTL_MS, HEARTBEAT_MS, lockAtivo, travadaPorOutro, nomeTrava, donoDaTrava } from "./comandaLock";
 
 const AGORA = 1_800_000_000_000;
 
@@ -7,7 +7,7 @@ function comanda(overrides = {}) {
   return {
     id: "p1",
     comanda: "12",
-    editando_por: "maria",
+    editando_por: donoDaTrava("maria"),
     editando_nome: "Maria",
     editando_desde: new Date(AGORA - 10_000).toISOString(),
     ...overrides,
@@ -86,4 +86,20 @@ describe("comandaLock", () => {
       expect(nomeTrava({})).toBe("outra pessoa");
     });
   });
+
+  // D-16: a trava é da pessoa NESTE aparelho. A mesma conta aberta em dois
+  // aparelhos não edita a mesma comanda ao mesmo tempo.
+  describe("donoDaTrava", () => {
+    it("leva o usuário e o aparelho, só com caracteres seguros para o filtro", () => {
+      const dono = donoDaTrava("maria");
+      expect(dono.startsWith("maria.ap-")).toBe(true);
+      expect(dono).toMatch(/^[a-zA-Z0-9._-]+$/);
+      expect(donoDaTrava("maria")).toBe(dono);
+    });
+
+    it("a mesma conta em outro aparelho bloqueia", () => {
+      expect(travadaPorOutro(comanda({ editando_por: "maria.ap-outroaparelho" }), "maria", AGORA)).toBe(true);
+    });
+  });
 });
+

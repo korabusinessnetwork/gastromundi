@@ -8,7 +8,7 @@ import {
   adquirirTravaDaComanda, lerDonoDaTrava, liberarTravaDaComanda, assinarComandas,
 } from "@/features/comandas/dados/comandas";
 import { garantirUidItens, mesclarItensComanda, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
-import { LOCK_TTL_MS } from "@/features/comandas/regras/comandaLock";
+import { LOCK_TTL_MS, donoDaTrava, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { separarCampos, COLUNAS_ESCRITA_PENDING } from "@/lib/camposPermitidos";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -234,7 +234,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     const agora = new Date();
     const limiteExpirada = new Date(agora.getTime() - LOCK_TTL_MS).toISOString();
     const { data, error } = await adquirirTravaDaComanda(id, {
-      usuario: currentUser.username,
+      usuario: donoDaTrava(currentUser.username),
       nome: currentUser.name ?? currentUser.username,
       agoraIso: agora.toISOString(),
       limiteExpiradaIso: limiteExpirada,
@@ -247,7 +247,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     if (!data) {
       // Outra pessoa segura a trava — busca quem, pra UI mostrar o nome.
       const { data: dono } = await lerDonoDaTrava(id);
-      return { ok: false, nome: dono?.editando_nome || dono?.editando_por || "outra pessoa", desde: dono?.editando_desde ?? null };
+      return { ok: false, nome: nomeTrava(dono), desde: dono?.editando_desde ?? null };
     }
     setPendingLocal(prev => prev.map(o => o.id === id ? { ...o, ...data } : o));
     return { ok: true };
@@ -259,10 +259,11 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
   const liberarTrava = async (id) => {
     if (lockIndisponivelRef.current || !currentUser?.username) return { error: null };
-    setPendingLocal(prev => prev.map(o => (o.id === id && o.editando_por === currentUser.username)
+    const dono = donoDaTrava(currentUser.username);
+    setPendingLocal(prev => prev.map(o => (o.id === id && o.editando_por === dono)
       ? { ...o, editando_por: null, editando_nome: null, editando_desde: null }
       : o));
-    const { error } = await liberarTravaDaComanda(id, currentUser.username);
+    const { error } = await liberarTravaDaComanda(id, dono);
     // Falhou (rede etc.)? Sem drama: a trava expira sozinha pelo TTL.
     return { error: error ?? null };
   };

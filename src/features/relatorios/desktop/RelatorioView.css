@@ -996,3 +996,9 @@
   overflow-y: auto;
   padding: var(--relatorio-pad-sm, 12px) var(--relatorio-pad, 20px) var(--relatorio-pad, 20px);
 }
+
+/* R-16: o histórico da tela é o que a abertura do sistema trouxe. */
+.relatorio-view__aviso-historico {
+  font-size: var(--fs-sm, 13px);
+  color: var(--gm-muted);
+}

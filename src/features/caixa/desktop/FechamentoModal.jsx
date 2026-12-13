@@ -14,37 +14,18 @@ import { METODOS_POR_ID } from "@/constants/metodosPagamento";
 
 import { formatarReais } from "@/lib/dinheiro";
 import { conferirFechamento, LIMITE_SEM_JUSTIFICATIVA } from "@/features/caixa/regras/conferenciaFechamento";
-import { diaLocalISO, inicioDoDiaNoFuso } from "@/utils/datas";
+import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
 function fmtR(v) { return formatarReais(v ?? 0); }
 function parsVal(s) { return Math.max(0, parseFloat(String(s ?? "").replace(",", ".")) || 0); }
 
-/**
- * Início da conferência: a hora em que o caixa foi aberto. Sem sessão
- * registrada — ou com um valor ilegível guardado na config — cai no começo
- * do dia local.
- *
- * O guarda é o ponto: `new Date("qualquer coisa").getTime()` devolve NaN, e
- * toda comparação `>= NaN` é false. Uma abertura ilegível fazia o filtro
- * descartar TODAS as vendas — o modal dizia "0 vendas hoje", gravava
- * totalVendas 0 no fechamento e mostrava o caixa cheio como sobra.
- *
- * @param {string|number|null|undefined} sessaoAbertaEm
- * @param {number} [agora] timestamp de referência (injetável para teste)
- * @returns {number} timestamp em ms
- */
-export function inicioSessao(sessaoAbertaEm, agora = Date.now()) {
-  const abertura = sessaoAbertaEm == null || sessaoAbertaEm === ""
-    ? NaN
-    : new Date(sessaoAbertaEm).getTime();
-  if (Number.isFinite(abertura)) return abertura;
-  // Meia-noite no fuso do estabelecimento (R-08), não no do aparelho.
-  return inicioDoDiaNoFuso(diaLocalISO(new Date(agora)));
-}
+// R-14: a regra da sessão mora em caixa/regras/sessao.js; reexportada para
+// quem já importava daqui.
+export { inicioSessao };
 
 function buildSistema(sales, fundoAtual, sessaoAbertaEm, meios, movimentosCaixa) {
   const inicio = inicioSessao(sessaoAbertaEm);
-  // Leva 15.3 — vendas canceladas ficam fora do fechamento
-  const hoje = (sales ?? []).filter(s => s && !s.cancelada && new Date(s.at).getTime() >= inicio);
+  // Leva 15.3: vendas canceladas ficam fora do fechamento.
+  const hoje = vendasDaSessao(sales, sessaoAbertaEm);
   const m = {};
   const naoMapeados = {};
   meios.forEach(k => { m[k] = 0; });

@@ -54,6 +54,7 @@ vi.mock("@/features/tenant/dados/tenant", () => ({
   addonHabilitado: () => false,
 }));
 
+import { filaOffline } from "@/lib/offline/filaApp";
 import { AppProvider } from "./AppContext";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 import { saveSession, loadSession, lerSessao, SESSION_MS, IDLE_MS, MAX_ATTEMPTS, getAttempts } from "@/utils/session";
@@ -424,9 +425,19 @@ describe("AppContext, logout (Run 5, leva 6)", () => {
     expect(window.sessionStorage.getItem("kora_session")).toBeNull();
     expect(window.localStorage.getItem(CHAVE_TOKEN)).toBeNull();
     expect(r.error).toMatchObject({ message: "Failed to fetch" });
-    // O snapshot offline continua: quem falhou foi a rede, não o cache — e é
-    // dele que o PDV vive quando volta a abrir sem internet.
+    // D-19: com a fila vazia, a cópia offline sai junto. Depois do "sair",
+    // reabrir pede login, que pede internet: a cópia não teria uso e ficaria
+    // no computador para quem usar depois.
+    expect(window.localStorage.getItem("kora.snapshot.bootstrap.v1")).toBeNull();
+  });
+
+  it("sair com trabalho na fila mantém a cópia offline (D-19)", async () => {
+    const app = await montarLogado();
+    window.localStorage.setItem("kora.snapshot.bootstrap.v1", "dados do PDV");
+    filaOffline.enfileirar({ tipo: "teste", __tenant: null });
+    await act(async () => { await app.current.logout(); });
     expect(window.localStorage.getItem("kora.snapshot.bootstrap.v1")).toBe("dados do PDV");
+    filaOffline.limpar();
   });
 });
 

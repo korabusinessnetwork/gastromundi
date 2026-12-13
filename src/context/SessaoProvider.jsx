@@ -25,6 +25,8 @@ import {
 } from "@/utils/session";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { tokenDoCaptcha } from "@/lib/captcha";
+import { limparCopiaAoSair } from "@/lib/offline/snapshot";
+import { filaOffline } from "@/lib/offline/filaApp";
 
 const ERRO_CAPTCHA = "Não conseguimos confirmar que você não é um robô. Tente de novo.";
 
@@ -406,6 +408,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // esperar a rede para ver que saiu.
     setCurrentUser(null);
     clearSession();
+    // D-19: a cópia offline do estabelecimento sai junto, se a fila estiver vazia.
+    try { limparCopiaAoSair(window.localStorage, filaOffline.tamanho()); } catch { /* sem storage: nada a apagar */ }
     // Mas o que autoriza qualquer leitura no banco é o token do Supabase, no
     // localStorage deste navegador. Sem internet ou com o servidor fora, o
     // `signOut` devolve { error } e sai ANTES de apagar o token: o próximo

@@ -37,23 +37,29 @@ const TOLERANCIA_CAIXA = 1;           // R$ — divergência acima disso gera al
 const VARIACAO_RELEVANTE = 0.3;       // ±30% em vendas 7d vs 7d anteriores
 const MIN_UNIDADES_TENDENCIA = 10;    // volume mínimo para tendência ser relevante
 const CANCELAMENTOS_LIMITE = 5;       // por operador em 7 dias
-const THROTTLE_MS = 6 * 60 * 60 * 1000; // roda no máximo a cada 6h por dispositivo
-const THROTTLE_KEY = "jarvas_ultima_analise";
+const THROTTLE_MS = 6 * 60 * 60 * 1000; // roda no máximo a cada 6h por dispositivo e estabelecimento
+// D-21: a chave leva o estabelecimento, senão a análise de um cala a do outro
+// no mesmo computador.
+const chaveDaPausa = (tenantId) => `jarvas_ultima_analise:${tenantId ?? "sem"}`;
 
 const dias = (n) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
 
 /** Executa todas as regras. Chamar como fire-and-forget: `void executarAnaliseJarvas(ctx)`. */
-export async function executarAnaliseJarvas({ products, estoque, estoqueMinimos, sales, fechamentos, currentUser }) {
+export async function executarAnaliseJarvas({ products, estoque, estoqueMinimos, sales, fechamentos, currentUser, tenantId }) {
   try {
     if (!currentUser || !ehGerencia(currentUser)) return;
 
     // throttle por dispositivo
-    const ultima = Number(localStorage.getItem(THROTTLE_KEY) ?? 0);
+    const chave = chaveDaPausa(tenantId);
+    const ultima = Number(localStorage.getItem(chave) ?? 0);
     if (Date.now() - ultima < THROTTLE_MS) return;
-    localStorage.setItem(THROTTLE_KEY, String(Date.now()));
+    localStorage.setItem(chave, String(Date.now()));
 
     // chaves de insights ainda abertos (novo/lido) nos últimos 7 dias → dedupe
-    const { data: abertos } = await buscarInsights({ status: ["novo", "lido"], limite: 200 });
+    const { data: abertos, error: erroAbertos } = await buscarInsights({ status: ["novo", "lido"], limite: 200 });
+    // D-18: sem a lista dos avisos abertos não dá para evitar repetição; a
+    // análise fica para a próxima vez, e a pausa não é gravada.
+    if (erroAbertos) { localStorage.removeItem(chave); return; }
     const chavesAbertas = new Set((abertos ?? []).map((i) => i?.origem?.chave).filter(Boolean));
     const jaExiste = (chave) => chavesAbertas.has(chave);
 

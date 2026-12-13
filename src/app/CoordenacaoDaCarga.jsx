@@ -13,7 +13,7 @@ import { useCaixa } from "@/context/CaixaContext";
 import { lerConfigDaAbertura } from "@/features/configuracoes/dados/config";
 import { listarSaldos } from "@/features/estoque/dados/saldos";
 import {
-  listarVendasDesde, listarItensDasVendas, listarPagamentosDasVendas, listarVendasLegadasDesde
+  listarVendasDesde, listarItensDasVendas, listarPagamentosDasVendas
 } from "@/features/caixa/dados/vendas";
 import { listarFechamentos, listarMovimentosRecentes } from "@/features/caixa/dados/caixa";
 import { listarComandas } from "@/features/comandas/dados/comandas";
@@ -36,6 +36,7 @@ import { salvarSnapshot, lerSnapshot } from "@/lib/offline/snapshot";
 import IndicadorRede from "@/components/shared/IndicadorRede";
 import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
 import { partesQueNaoCarregaram } from "./regras/falhaNaCarga";
+import { DIAS_HISTORICO_LOCAL } from "@/features/relatorios/regras/relatorio";
 import PonteLocalBridge from "@/components/shared/PonteLocalBridge";
 import ImpressaoLancamentosBridge from "@/components/shared/ImpressaoLancamentosBridge";
 // Carga e reenvio da fila: o resto do estoque mora no CatalogoProvider.
@@ -123,11 +124,10 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   const cargaSessao = useSessaoCarga();
 
   // TD009 (etapa 2) — leituras vêm de vendas/venda_itens/venda_pagamentos
-  // (remontadas no shape legado via montarVendaLegada). Etapa 3: `sales` não
-  // recebe mais escrita nenhuma; a query antiga fica só como fallback de
-  // resiliência, e cobre o período anterior ao corte.
+  // (remontadas no shape legado via montarVendaLegada). `sales` não recebe
+  // escrita nenhuma e deixou de ser lida (D-10).
   async function buscarSalesData() {
-    const desde = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+    const desde = new Date(Date.now() - DIAS_HISTORICO_LOCAL * 24 * 60 * 60 * 1000).toISOString();
     try {
       const COLUNAS_BASE = "id,comanda,mesa,subtotal,taxa_servico,valor_taxa,valor_ajuste,total,cashier,at";
       const lerVendas = (colunas) => listarVendasDesde(colunas, desde);
@@ -169,19 +169,17 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         pagamentosPorVenda[pag.venda_id].push(pag);
       }
 
-      return (vendasData ?? []).map(venda => montarVendaLegada({
+      return { data: (vendasData ?? []).map(venda => montarVendaLegada({
         venda,
         itens: itensPorVenda[venda.id] ?? [],
         pagamentos: pagamentosPorVenda[venda.id] ?? [],
-      }));
+      })), error: null };
     } catch (err) {
-      console.error("[bootstrap] falha ao ler vendas normalizadas, usando fallback em sales:", err);
-      const { data: salesData, error: eSales } = await listarVendasLegadasDesde(desde);
-      if (eSales) {
-        console.error("[bootstrap] sales fallback error:", eSales);
-        return [];
-      }
-      return (salesData ?? []).map(r => r.data);
+      // D-10: sem cair para a tabela antiga `sales` nem para lista vazia
+      // calada. A tela mostra o que já tinha e o aviso diz que as vendas não
+      // carregaram.
+      console.error("[bootstrap] falha ao ler as vendas:", err);
+      return { data: null, error: err };
     }
   }
 
@@ -263,7 +261,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       const [
         { data: productsData, error: eProducts },
         { data: pendingData,  error: ePending  },
-        salesData,
+        { data: salesData,    error: eVendas   },
         { data: usersData,    error: eUsers    },
         { data: fechamentosData, error: eFech  },
         { data: configData,   error: eConfig   },
@@ -309,7 +307,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       // Rodada 1.3 da revisão (D-13): o que falhou por outro motivo que não a
       // internet vira aviso na tela, em vez de lista vazia calada.
       setPartesComFalha(partesQueNaoCarregaram({
-        usuarios: eUsers, produtos: eProducts, comandas: ePending, fechamentos: eFech,
+        usuarios: eUsers, produtos: eProducts, comandas: ePending, vendas: eVendas, fechamentos: eFech,
         configuracao: eConfig, estoque: eEstoque, estabelecimento: eTenant,
         grupos: eGrupos || eCatGrupo, movimentos: eMovimentos,
       }, isErroDeRede));
@@ -451,7 +449,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   //    roda para gerente/admin e tem throttle interno de 6h) ──────
   useEffect(() => {
     if (loading || !currentUser) return;
-    void executarAnaliseJarvas({ products, estoque, estoqueMinimos, sales, fechamentos, currentUser });
+    void executarAnaliseJarvas({ products, estoque, estoqueMinimos, sales, fechamentos, currentUser, tenantId: tenantIdRef.current });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, currentUser?.id]);
 

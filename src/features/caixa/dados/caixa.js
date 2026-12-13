@@ -3,8 +3,14 @@
 
 import { supabase } from "@/lib/supabase";
 
+/**
+ * D-20: a carga traz só os fechamentos recentes (cada um carrega o JSON da
+ * conferência). Um por dia dá um ano e pouco de histórico na tela.
+ */
+export const LIMITE_FECHAMENTOS = 400;
+
 export function listarFechamentos() {
-  return supabase.from("fechamentos").select("id,data,created_at").order("created_at", { ascending: false });
+  return supabase.from("fechamentos").select("id,data,created_at").order("created_at", { ascending: false }).limit(LIMITE_FECHAMENTOS);
 }
 
 export function gravarFechamento(fechamento) {

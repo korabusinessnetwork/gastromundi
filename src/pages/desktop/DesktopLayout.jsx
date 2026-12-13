@@ -11,7 +11,7 @@ import JarvasPanel from "@/components/shared/JarvasPanel";
 import FechamentoModal from "@/features/caixa/desktop/FechamentoModal";
 import AberturaCaixaModal from "@/features/caixa/desktop/AberturaCaixaModal";
 import MovimentoCaixaModal from "@/features/caixa/desktop/MovimentoCaixaModal";
-import { inicioSessao } from "@/features/caixa/desktop/FechamentoModal";
+import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
 import { movimentosDaSessao, dinheiroDisponivel, ROTULO_TIPO } from "@/features/caixa/regras/caixaMovimentos";
 import { totalPorMetodo } from "@/utils/pagamentos";
 import { marcaDoCabecalho } from "@/lib/tema";
@@ -45,8 +45,7 @@ export default function DesktopLayout() {
   // usa a mesma janela de sessão do fechamento.
   const dinheiroNaGaveta = useMemo(() => {
     const inicio = inicioSessao(sessaoAbertaEm);
-    const vendasDinheiro = (sales ?? [])
-      .filter(s => s && !s.cancelada && new Date(s.at).getTime() >= inicio)
+    const vendasDinheiro = vendasDaSessao(sales, sessaoAbertaEm)
       .reduce((soma, v) => soma + (totalPorMetodo(v).dinheiro ?? 0), 0);
     return dinheiroDisponivel({
       fundo: fundoAtual,

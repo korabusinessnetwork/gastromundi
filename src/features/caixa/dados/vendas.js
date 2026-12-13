@@ -49,11 +49,6 @@ export async function buscarVendaCompleta(vendaId) {
   return { data: montarVendaLegada({ venda: cab.data, itens: itens.data ?? [], pagamentos: pags.data ?? [] }), error: null };
 }
 
-/** Leitura de resiliência na tabela antiga `sales`, que não recebe mais escrita. */
-export function listarVendasLegadasDesde(desdeIso) {
-  return supabase.from("sales").select("id,data,at").gte("at", desdeIso).order("at", { ascending: false });
-}
-
 /** Grava venda, itens e pagamentos nas tabelas normalizadas (ver `src/features/caixa/regras/vendas.js`). */
 export function gravarVendaNormalizada(venda, opcoes) {
   return persistirVendaNormalizada(supabase, venda, opcoes);

@@ -22,6 +22,8 @@ export default function CardPedido({
   const [aberto, setAberto] = useState(false);
   const [itens, setItens] = useState(null); // null = ainda não buscou
   const [carregandoItens, setCarregandoItens] = useState(false);
+  // D-18: falha de leitura não pode virar "Sem itens detalhados".
+  const [erroItens, setErroItens] = useState(false);
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
 
   const base = baseCorStatus(pedido.status);
@@ -79,15 +81,19 @@ export default function CardPedido({
     onAtribuirEntregador(pedido, atribuidoId, sanitizarValorEntrega(valorTxt));
   };
 
+  const lerItens = async () => {
+    setCarregandoItens(true);
+    setErroItens(false);
+    const { data, error } = await carregarItensPedido(pedido.id);
+    if (error) setErroItens(true);
+    else setItens(Array.isArray(data) ? data : []);
+    setCarregandoItens(false);
+  };
+
   const toggleItens = async () => {
     const proximo = !aberto;
     setAberto(proximo);
-    if (proximo && itens === null && !carregandoItens) {
-      setCarregandoItens(true);
-      const { data } = await carregarItensPedido(pedido.id);
-      setItens(Array.isArray(data) ? data : []);
-      setCarregandoItens(false);
-    }
+    if (proximo && itens === null && !carregandoItens) await lerItens();
   };
 
   return (
@@ -159,6 +165,11 @@ export default function CardPedido({
         <div className="delivery-view__pedido-itens">
           {carregandoItens ? (
             <div className="delivery-view__pedido-itens-aviso">Carregando itens…</div>
+          ) : erroItens ? (
+            <div className="delivery-view__pedido-itens-aviso" role="alert">
+              Não deu para carregar os itens.{" "}
+              <button type="button" className="delivery-view__pedido-itens-repetir" onClick={lerItens}>Tentar de novo</button>
+            </div>
           ) : itens && itens.length > 0 ? (
             itens.map((it) => (
               <div key={it.id} className="delivery-view__pedido-item">

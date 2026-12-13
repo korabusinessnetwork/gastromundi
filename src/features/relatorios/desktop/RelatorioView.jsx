@@ -5,6 +5,7 @@ import {
 import Empty from "./Empty";
 import FechamentoDetalheModal from "./FechamentoDetalheModal";
 import { PERIODOS } from "./apoio";
+import { DIAS_HISTORICO_LOCAL } from "@/features/relatorios/regras/relatorio";
 import { useRelatorios } from "@/features/relatorios/hooks/useRelatorios";
 import AbaVendas from "./AbaVendas";
 import AbaCancelamentos from "./AbaCancelamentos";
@@ -46,6 +47,12 @@ export default function RelatorioView() {
               </button>
             ))}
           </div>
+
+          {(periodo === "tudo" || periodo === "custom") && (
+            <div className="relatorio-view__aviso-historico">
+              Mostra as vendas dos últimos {DIAS_HISTORICO_LOCAL} dias.
+            </div>
+          )}
 
           {periodo === "custom" && (
             <div className="relatorio-view__datas">

@@ -1,3 +1,4 @@
+import { idDoAparelho } from "@/lib/idDoAparelho";
 // Trava de edição de comanda (Leva 14).
 //
 // Enquanto uma pessoa está com a comanda aberta (Palm ou PDV), outra não
@@ -23,13 +24,24 @@ export function lockAtivo(order, agora = Date.now()) {
   return agora - desde < LOCK_TTL_MS;
 }
 
-/** A comanda está travada por OUTRA pessoa (trava ativa e não é minha)? */
+/**
+ * Quem segura a trava: a pessoa neste aparelho (D-16). Antes era só o
+ * usuário, e a mesma conta aberta no celular e no computador editava a mesma
+ * comanda ao mesmo tempo. Só caracteres [a-zA-Z0-9._-], que é o que o filtro
+ * da trava aceita.
+ */
+export function donoDaTrava(username) {
+  return `${username}.ap-${idDoAparelho()}`;
+}
+
+/** A comanda está travada por OUTRA pessoa ou outro aparelho (trava ativa e não é minha)? */
 export function travadaPorOutro(order, username, agora = Date.now()) {
   if (!lockAtivo(order, agora)) return false;
-  return order.editando_por !== username;
+  return order.editando_por !== donoDaTrava(username);
 }
 
 /** Nome exibível de quem segura a trava ("Em uso por {nome}"). */
 export function nomeTrava(order) {
-  return order?.editando_nome || order?.editando_por || "outra pessoa";
+  // Sem nome, mostra o usuário sem o pedaço do aparelho (D-16).
+  return order?.editando_nome || String(order?.editando_por ?? "").replace(/\.ap-[a-z0-9]+$/, "") || "outra pessoa";
 }

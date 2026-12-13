@@ -18,4 +18,9 @@ describe("partesQueNaoCarregaram", () => {
   it("sem erro, nada", () => {
     expect(partesQueNaoCarregaram({ produtos: null, comandas: undefined }, rede)).toEqual([]);
   });
+
+  it("vendas que não carregaram entram no aviso (D-10)", () => {
+    expect(partesQueNaoCarregaram({ vendas: { message: "permission denied" } }, () => false)).toEqual(["as vendas"]);
+  });
 });
+
