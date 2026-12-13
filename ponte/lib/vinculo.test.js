@@ -172,26 +172,37 @@ describe("pedido de vínculo repetido pelo caixa a cada ciclo", async () => {
     registrarPedidoDeVinculo(estado, { origem, host: "localhost:8123", validacao: v, agora });
 
   it("o mesmo endereço repetindo não cria pedido novo (a janela não pisca)", () => {
-    const e1 = pedir({ pedido: null, recusas: {} }, 1000);
+    const e1 = pedir({ pedido: null, recusas: new Map() }, 1000);
     expect(e1.novo).toBe(true);
     const e2 = pedir(e1, 6000);
     expect(e2.novo).toBe(false);
     expect(e2.pedido.pedidoEm).toBe(1000);
   });
   it("outro endereço ou outro estabelecimento substitui o pedido", () => {
-    const e1 = pedir({ pedido: null, recusas: {} }, 1000);
+    const e1 = pedir({ pedido: null, recusas: new Map() }, 1000);
     expect(pedir(e1, 2000, "https://outro.exemplo").novo).toBe(true);
     expect(pedir(e1, 2000, "https://app.kora.codes", validacao("11111111-1111-1111-1111-111111111111")).novo).toBe(true);
   });
   it("pedido vencido volta como novo", () => {
-    const e1 = pedir({ pedido: null, recusas: {} }, 1000);
+    const e1 = pedir({ pedido: null, recusas: new Map() }, 1000);
     expect(pedir(e1, 1000 + VALIDADE_PEDIDO_VINCULO_MS + 1).novo).toBe(true);
   });
   it("endereço recusado fica 10 minutos sem poder pedir de novo", () => {
-    const recusado = { pedido: null, recusas: { "https://app.kora.codes": 1000 + VALIDADE_PEDIDO_VINCULO_MS } };
+    const recusado = { pedido: null, recusas: new Map([["https://app.kora.codes", 1000 + VALIDADE_PEDIDO_VINCULO_MS]]) };
     const e = pedir(recusado, 2000);
     expect(e.ignorado).toBe(true);
     expect(e.pedido).toBeNull();
     expect(pedir(recusado, 2000 + VALIDADE_PEDIDO_VINCULO_MS).novo).toBe(true);
+  });
+});
+
+describe("endereço com nome de propriedade especial", async () => {
+  const { registrarPedidoDeVinculo, recusarPedidoDeVinculo } = await import("./vinculo.js");
+  it("__proto__ é só mais um endereço, sem mexer em objeto nenhum", () => {
+    const validacao = { ok: true, vinculo: { tenantId: "70a98f27-fd2d-4b0b-b6ab-b8d848e511be", nome: "Casa" } };
+    const e = registrarPedidoDeVinculo({ pedido: null, recusas: new Map() }, { origem: "__proto__", host: "localhost:8123", validacao, agora: 1 });
+    const r = recusarPedidoDeVinculo(e, 1);
+    expect(r.recusas.get("__proto__")).toBeGreaterThan(1);
+    expect(({}).polluted).toBeUndefined();
   });
 });

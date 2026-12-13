@@ -382,6 +382,8 @@ async function prepararRetorno(versaoNovaTexto) {
   const pasta = app.getPath("userData");
   const atual = app.getVersion();
   const anterior = path.join(pasta, ARQUIVO_ANTERIOR);
+  // Só números de versão entram na marca gravada em disco.
+  if (!versaoValida(versaoNovaTexto) || !versaoValida(atual)) return false;
   try {
     fs.mkdirSync(pasta, { recursive: true });
     fs.rmSync(path.join(pasta, ARQUIVO_OK), { force: true });

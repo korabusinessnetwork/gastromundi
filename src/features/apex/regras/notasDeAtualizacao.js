@@ -32,6 +32,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Kora Printer 1.7.0: se uma atualização não abrir, ele volta sozinho para a versão anterior e avisa." },
       { tipo: "interno", texto: "O importador de cardápio por planilha passa a sair como programa que roda sozinho, sem precisar do código do sistema." },
       { tipo: "interno", texto: "Kora Printer 1.7.0: liberar o sistema, desligar celulares e trocar a chave só funcionam pela janela dele, nunca por um site aberto no navegador." },
+      { tipo: "interno", texto: "Ajustes apontados pela análise automática de segurança do código no Kora Printer." },
       { tipo: "interno", texto: "As proteções novas do banco e do servidor desta onda já estão valendo no sistema em uso." },
       { tipo: "corrigido", texto: "O caixa não deixa fechar uma venda se ele foi fechado em outro aparelho, e avisa por quê." },
       { tipo: "corrigido", texto: "A mesma conta aberta no celular e no computador não edita a mesma comanda ao mesmo tempo." },

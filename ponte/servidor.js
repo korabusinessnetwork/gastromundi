@@ -174,7 +174,7 @@ if (!config?.token) {
 let pareamento = null;
 // P-19: pedido de vínculo esperando o dono liberar na janela, e endereços
 // recusados há pouco. Em memória: some ao reiniciar.
-let vinculoEspera = { pedido: null, recusas: {} };
+let vinculoEspera = { pedido: null, recusas: new Map() };
 
 // Configuração de impressão do Kora Printer (áreas, impressoras, o que vai
 // para cada área, largura). Mesmo formato do config_impressao do sistema.

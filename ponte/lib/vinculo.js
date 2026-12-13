@@ -140,11 +140,13 @@ export function resumoPedidoDeVinculo(pedido) {
  * mantêm o pedido que já está na janela; endereço recusado fica sem pedir até
  * o prazo da recusa. Devolve o estado novo e se o pedido é novo (para avisar).
  *
- * @param {{ pedido: object|null, recusas: Record<string, number> }} estado
+ * @param {{ pedido: object|null, recusas: Map<string, number> }} estado
  */
 export function registrarPedidoDeVinculo(estado, { origem, host, validacao, agora = Date.now() }) {
-  const recusas = Object.fromEntries(Object.entries(estado?.recusas ?? {}).filter(([, ate]) => ate > agora));
-  if (recusas[origem]) return { pedido: pedidoAtivo(estado?.pedido, agora), recusas, novo: false, ignorado: true };
+  // Map e não objeto: o endereço vem do pedido e não pode virar nome de
+  // propriedade (um "__proto__" mexeria no protótipo).
+  const recusas = new Map([...recusasDe(estado)].filter(([, ate]) => ate > agora));
+  if (recusas.has(origem)) return { pedido: pedidoAtivo(estado?.pedido, agora), recusas, novo: false, ignorado: true };
   const atual = pedidoAtivo(estado?.pedido, agora);
   const mesmo = atual && atual.origem === origem
     && atual.validacao?.vinculo?.tenantId === validacao?.vinculo?.tenantId;
@@ -152,10 +154,14 @@ export function registrarPedidoDeVinculo(estado, { origem, host, validacao, agor
   return { pedido: pedidoDeVinculo({ origem, host, validacao, agora }), recusas, novo: true, ignorado: false };
 }
 
+function recusasDe(estado) {
+  return estado?.recusas instanceof Map ? estado.recusas : new Map();
+}
+
 /** Recusar na janela: o endereço fica 10 minutos sem poder pedir de novo. */
 export function recusarPedidoDeVinculo(estado, agora = Date.now()) {
   const origem = estado?.pedido?.origem;
-  const recusas = { ...(estado?.recusas ?? {}) };
-  if (origem) recusas[origem] = agora + VALIDADE_PEDIDO_VINCULO_MS;
+  const recusas = new Map(recusasDe(estado));
+  if (origem) recusas.set(origem, agora + VALIDADE_PEDIDO_VINCULO_MS);
   return { pedido: null, recusas };
 }
