@@ -13,7 +13,7 @@
  * O caminho feliz — escolher itens, lançar na comanda — continua em poucos
  * toques, agora com teclado numérico grande e carrinho em folha inferior.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useSessao, useOffline, useConfig, useCatalogo, useComandas, useCaixa } from "@/context/AppContext";
@@ -59,6 +59,19 @@ export function useMobilePage() {
     setLancApelido, lancErro, setLancErro,
   } = useEstadoLancamentoComanda();
 
+  // Temporizadores da tela (aviso, abrir e fechar o detalhe): desligados
+  // quando a tela sai, senão disparavam depois e mexiam em estado morto.
+  const temporizadores = useRef(new Set());
+  const depois = (fn, ms) => {
+    const t = setTimeout(() => { temporizadores.current.delete(t); fn(); }, ms);
+    temporizadores.current.add(t);
+    return t;
+  };
+  useEffect(() => () => {
+    for (const t of temporizadores.current) clearTimeout(t);
+    temporizadores.current.clear();
+  }, []);
+
   const [detalheComanda, setDetalheComanda] = useState(null);
   const [detalheVisible, setDetalheVisible] = useState(false);
   const detalheTimer = useRef(null);
@@ -71,7 +84,7 @@ export function useMobilePage() {
   };
   const fecharDetalhe = () => {
     setDetalheVisible(false);
-    detalheTimer.current = setTimeout(() => setDetalheComanda(null), 300);
+    detalheTimer.current = depois(() => setDetalheComanda(null), 300);
   };
 
   // ── Índice de comandas abertas ────────────────────────────────
@@ -283,7 +296,7 @@ export function useMobilePage() {
       );
       if (cartItems.length > 0) {
         setToast("✓ Pedido enviado com sucesso!");
-        setTimeout(() => setToast(""), 3000);
+        depois(() => setToast(""), 3000);
       }
       setCartItems([]);
       setLancComanda("");
@@ -292,7 +305,7 @@ export function useMobilePage() {
       setLancErro("");
       setShowLancar(false);
       setAba("comandas");
-      setTimeout(() => abrirDetalhe(updatedOrder), 80);
+      depois(() => abrirDetalhe(updatedOrder), 80);
     } catch (e) {
       console.error("Erro ao lançar pedido:", e);
       setLancErro("Erro ao lançar. Tente de novo.");
@@ -320,7 +333,7 @@ export function useMobilePage() {
     setLancErro("");
     setShowLancar(false);
     setToast(`Comanda ${nomeComanda} em espera, siga com a próxima`);
-    setTimeout(() => setToast(""), 2500);
+    depois(() => setToast(""), 2500);
   };
 
   const enviarEsperas = async () => {
@@ -349,7 +362,7 @@ export function useMobilePage() {
     setSalvando(false);
     if (enviados > 0) {
       setToast(`✓ ${enviados} comanda(s) enviada(s)!`);
-      setTimeout(() => setToast(""), 3000);
+      depois(() => setToast(""), 3000);
     }
     if (restantes.length === 0) {
       setShowEsperas(false);

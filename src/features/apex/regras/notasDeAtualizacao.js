@@ -30,6 +30,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Notas de entrada e itens de pedido de delivery que não carregam mostram o erro e o botão Tentar de novo." },
       { tipo: "melhoria", texto: "O saldo do dia conta as vendas pelo dia do estabelecimento, e os relatórios avisam que mostram os últimos 90 dias." },
       { tipo: "interno", texto: "Ao sair, a cópia sem internet do estabelecimento é apagada do computador quando não há nada para enviar." },
+      { tipo: "interno", texto: "No celular do garçom, avisos e a folha da comanda não disparam mais depois que a tela foi fechada." },
     ],
   },
   {
