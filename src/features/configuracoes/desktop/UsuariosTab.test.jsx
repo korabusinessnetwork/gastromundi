@@ -98,9 +98,21 @@ describe("UsuariosTab, senha validada é a senha gravada (Run 5, leva 3)", () =>
 
     await user.click(screen.getByText("Criar Usuário"));
 
-    await waitFor(() => expect(screen.getByText(/Senha muito fraca/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Use pelo menos 8 caracteres.")).toBeInTheDocument());
     expect(addUser).not.toHaveBeenCalled();
     expect(authMock.criarAuthUsuario).not.toHaveBeenCalled();
+  });
+
+  it("senha de 7 caracteres é recusada: o mínimo é 8 em todo lugar (Onda 6)", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<UsuariosTab sz={sz} />);
+    await abrirNovo(user);
+    await digitarSenha(user, "Abc1234");
+
+    await user.click(screen.getByText("Criar Usuário"));
+
+    await waitFor(() => expect(screen.getByText("Use pelo menos 8 caracteres.")).toBeInTheDocument());
+    expect(addUser).not.toHaveBeenCalled();
   });
 
   it("senha só de espaços é recusada, o trim do sanitize a esvazia", async () => {
@@ -196,7 +208,18 @@ describe("UsuariosTab, troca de senha na edição (Run 5, leva 3)", () => {
 
     await user.click(screen.getByText("Salvar Alterações"));
 
-    await waitFor(() => expect(screen.getByText(/Senha muito fraca/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Use pelo menos 8 caracteres.")).toBeInTheDocument());
+    expect(authMock.atualizarSenhaAuth).not.toHaveBeenCalled();
+  });
+
+  it("troca para senha de 7 caracteres não chega ao Auth (Onda 6)", async () => {
+    const user = userEvent.setup();
+    await abrirEdicao(user);
+    await digitarSenha(user, "Abc1234");
+
+    await user.click(screen.getByText("Salvar Alterações"));
+
+    await waitFor(() => expect(screen.getByText("Use pelo menos 8 caracteres.")).toBeInTheDocument());
     expect(authMock.atualizarSenhaAuth).not.toHaveBeenCalled();
   });
 

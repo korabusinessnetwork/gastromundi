@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { useSessao } from "@/context/AppContext";
-import { passwordStrength, sanitizeInput } from "@/utils";
+import { sanitizeInput } from "@/utils";
 import { criarAuthUsuario, atualizarSenhaAuth, deletarAuthUsuario } from "@/features/sessao/dados/adminAuth";
+import { senhaCurta, MENSAGEM_SENHA_CURTA } from "@/features/sessao/regras/senha";
 import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride, ehGerencia } from "@/constants/roles";
 import { LuEye, LuEyeOff, LuCrown, LuBriefcase, LuMonitor, LuUtensils } from "react-icons/lu";
 import PermCheck from "./PermCheck";
@@ -80,7 +81,7 @@ export default function UsuariosTab({ sz }) {
         const plainPwd = sanitizeInput(form.password, 100);
         if (!plainPwd) { setErro("Informe uma senha inicial."); setSalvando(false); return; }
         if (plainPwd !== sanitizeInput(form.confirmPassword, 100)) { setErro("As senhas não coincidem."); setSalvando(false); return; }
-        if (passwordStrength(plainPwd).level < 2) { setErro("Senha muito fraca."); setSalvando(false); return; }
+        if (senhaCurta(plainPwd)) { setErro(MENSAGEM_SENHA_CURTA); setSalvando(false); return; }
 
         // Cria na tabela users primeiro
         const { error } = await addUser({
@@ -97,7 +98,7 @@ export default function UsuariosTab({ sz }) {
           // Mesma regra do cadastro: valida a senha que realmente vai ao Auth.
           const plainPwd = sanitizeInput(form.password, 100);
           if (plainPwd !== sanitizeInput(form.confirmPassword, 100)) { setErro("As senhas não coincidem."); setSalvando(false); return; }
-          if (passwordStrength(plainPwd).level < 2) { setErro("Senha muito fraca."); setSalvando(false); return; }
+          if (senhaCurta(plainPwd)) { setErro(MENSAGEM_SENHA_CURTA); setSalvando(false); return; }
           // Atualiza senha no Supabase Auth
           const editUser = users.find(u => u.id === editId);
           if (editUser?.auth_id) {

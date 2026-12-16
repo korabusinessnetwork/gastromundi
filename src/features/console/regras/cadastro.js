@@ -1,3 +1,4 @@
+import { MIN_SENHA, senhaCurta } from "@/features/sessao/regras/senha";
 import {
   MAX_SLUG, SLUGS_RESERVADOS, normalizarSlug, sugerirSlugLivre
 } from "@/lib/slugEstabelecimento";
@@ -149,8 +150,8 @@ export function validarNovoEstabelecimento(f = {}, slugsEmUso = []) {
   const senha = String(f.adminPassword ?? "");
   if (!senha) {
     erros.adminPassword = "Defina uma senha para o responsável.";
-  } else if (senha.length < 6) {
-    erros.adminPassword = "A senha precisa ter ao menos 6 caracteres.";
+  } else if (senhaCurta(senha)) {
+    erros.adminPassword = `A senha precisa ter ao menos ${MIN_SENHA} caracteres.`;
   }
 
   return { ok: Object.keys(erros).length === 0, erros };

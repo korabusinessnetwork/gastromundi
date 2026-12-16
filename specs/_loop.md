@@ -1,3 +1,9 @@
+## Rodada 163, senha mínima única de 8 caracteres (Onda 6, tarefa 6.1), 2026-12-16
+- Spec: specs/senha-minima-unica.md
+- Resultado: 6 de 6 critérios, o 6 com o `deno check` só no arquivo compartilhado (rede sem
+  `esm.sh`). Regra única em `src/features/sessao/regras/senha.js`, guarda contra o servidor.
+  Publicar `manage-user` e `provisionar-estabelecimento` e mudar o mínimo do login do Supabase
+  ficam para a autorização do dono.
 ## Rodada 162, relatório da reorganização em PDF na página de novidades, 2026-11-26
 - Spec: specs/relatorio-da-reorganizacao.md
 - Resultado: 4 de 4 critérios em sim. PDF de 6 páginas em `public/relatorios/`, link de download na

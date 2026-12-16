@@ -121,9 +121,9 @@ describe("validarNovoEstabelecimento", () => {
     expect(erros.adminUsername).toBeTruthy();
   });
 
-  it("rejeita senha com menos de 6 caracteres", () => {
-    const { erros } = validarNovoEstabelecimento({ ...valido, adminPassword: "123" });
-    expect(erros.adminPassword).toBeTruthy();
+  it("rejeita senha com menos de 8 caracteres, o mínimo de todo o sistema", () => {
+    const { erros } = validarNovoEstabelecimento({ ...valido, adminPassword: "Abc1234" });
+    expect(erros.adminPassword).toBe("A senha precisa ter ao menos 8 caracteres.");
   });
 
   it("acumula múltiplos erros de uma vez", () => {

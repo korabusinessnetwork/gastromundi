@@ -14,7 +14,9 @@ import { normalizarSlug, SLUGS_RESERVADOS, MAX_SLUG } from "@/lib/slugEstabeleci
 // entre pontos, sem o padrão que trava o campo em texto longo.
 const EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
-export const MIN_SENHA = 8;
+import { MIN_SENHA } from "@/features/sessao/regras/senha";
+
+export { MIN_SENHA };
 // O Supabase Auth guarda a senha com bcrypt, que ignora o que passa de 72 bytes.
 export const MAX_SENHA = 72;
 export const MIN_ENDERECO = 2;

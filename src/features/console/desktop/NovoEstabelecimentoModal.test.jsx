@@ -333,7 +333,7 @@ describe("NovoEstabelecimentoModal, a senha provisória", () => {
 
   it("senha óbvia é dita em português, sem jargão", async () => {
     const { user } = montar();
-    await user.type(senhaProvisoria(), "123456");
+    await user.type(senhaProvisoria(), "12345678");
     expect(screen.getByText(/Senha fraca/i)).toBeInTheDocument();
     expect(screen.getByText(/qualquer invasor tenta/i)).toBeInTheDocument();
   });
@@ -355,23 +355,23 @@ describe("NovoEstabelecimentoModal, a senha provisória", () => {
     expect(screen.getByText(/Senha forte/i)).toBeInTheDocument();
   });
 
-  it("o aviso avisa, mas não bloqueia: senha fraca de 6 caracteres ainda cria", async () => {
+  it("o aviso avisa, mas não bloqueia: senha fraca de 8 caracteres ainda cria", async () => {
     const { user } = montar();
     await user.type(screen.getByLabelText(/Nome do estabelecimento/i), "Bar do Zé");
     await user.type(screen.getByLabelText(/Nome do responsável/i), "José da Silva");
     await digitarUsuario(user, "barze");
-    await user.type(senhaProvisoria(), "123456");
+    await user.type(senhaProvisoria(), "12345678");
 
     expect(screen.getByText(/Senha fraca/i)).toBeInTheDocument();
     expect(criar()).toBeEnabled();
 
     await user.click(criar());
     expect(mockProvisionar).toHaveBeenCalledWith(
-      expect.objectContaining({ adminPassword: "123456" })
+      expect.objectContaining({ adminPassword: "12345678" })
     );
   });
 
-  it("abaixo do mínimo de 6 continua sendo a regra que barra o envio", async () => {
+  it("abaixo do mínimo de 8 continua sendo a regra que barra o envio", async () => {
     const { user } = montar();
     await user.type(screen.getByLabelText(/Nome do estabelecimento/i), "Bar do Zé");
     await user.type(screen.getByLabelText(/Nome do responsável/i), "José da Silva");
@@ -380,7 +380,12 @@ describe("NovoEstabelecimentoModal, a senha provisória", () => {
     await user.click(criar());
 
     expect(mockProvisionar).not.toHaveBeenCalled();
-    expect(screen.getByText(/ao menos 6 caracteres/i)).toBeInTheDocument();
+    expect(screen.getByText(/ao menos 8 caracteres/i)).toBeInTheDocument();
+  });
+
+  it("o campo da senha diz o mínimo de 8", () => {
+    montar();
+    expect(senhaProvisoria()).toHaveAttribute("placeholder", "Mínimo 8 caracteres");
   });
 
   it("a senha nunca vai parar no log", async () => {

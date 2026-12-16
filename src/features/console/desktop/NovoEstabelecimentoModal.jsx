@@ -21,6 +21,7 @@ import { valorDigitado } from "@/features/delivery/delivery";
 import { formatarReais } from "@/features/delivery/dados/deliveryPedidos";
 import { useFecharModal } from "@/hooks/useFecharModal";
 import { useFocoDoModal } from "@/hooks/useFocoDoModal";
+import { MIN_SENHA } from "@/features/sessao/regras/senha";
 import "./NovoEstabelecimentoModal.css";
 
 /**
@@ -449,7 +450,7 @@ export default function NovoEstabelecimentoModal({ planos, slugsEmUso = [], inic
                 className={`nem-input${erros.adminPassword ? " nem-input--erro" : ""}`}
                 type="text"
                 value={adminPassword}
-                placeholder="Mínimo 6 caracteres"
+                placeholder={`Mínimo ${MIN_SENHA} caracteres`}
                 maxLength={100}
                 disabled={enviando}
                 onChange={(e) => { setAdminPassword(e.target.value); limparErro("adminPassword"); }}

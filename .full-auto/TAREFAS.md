@@ -1,11 +1,10 @@
-# Tarefas, Onda 5 (itens de código que ficaram de fora da Onda 4)
+# Tarefas, Onda 6 (plano do que faltou, seção 3 em código; seções 1, 2 e 4 viram pendências)
 
-- [x] 5.1 Reenvio de NFC-e: botão "Reenviar" em Notas emitidas para nota pendente ou em contingência, e reenvio automático para todos os estabelecimentos (M-02). Pronto: teste do botão e da regra de quem reenvia, função conferida no Deno.
-- [x] 5.2 Jarvas devolve a pergunta do dia quando a IA falha. Pronto: migration com função de devolução, função de borda chamando no erro, guarda de SQL.
-- [x] 5.3 ICMS no regime normal: base do ICMS abate o desconto rateado (R-01). Pronto: teste do XML com desconto em regime normal.
-- [x] 5.4 Kora Printer volta para a versão antiga se a nova não abrir (P-12). Pronto: teste da regra de retorno; instalador conferido no CI.
-- [x] 5.5 Vínculo do celular: token por celular, "desligar este celular" e confirmação na janela no primeiro vínculo (P-02, P-19). Pronto: testes da ponte e da janela; app do garçom guarda o token próprio.
-- [x] 5.6 Importador de cardápio empacotado (P-15). Pronto: build gera o executável no CI.
-- [x] 5.7 Produção: migration 20270120 aplicada e conferida, jarvas-assistente, emitir-nfce e reenviar-nfce publicadas, PR 250 mesclado.
-- [x] 5.8 Origin null recusado em todas as rotas antigas da Ponte (pedido do dono).
-- [x] 5.9 Sentry nas funções do servidor (pedido do dono).
+- [x] 6.1 Senha mínima igual em todo lugar (3.2): 8 caracteres no cadastro de funcionário, no cadastro pelo Console e nas funções do servidor. Pronto: testes das regras e das telas, deno check sem erro novo. Publicar as funções e mudar o mínimo do login do Supabase vão para a autorização. depende: nada. trilha: senha
+- [ ] 6.2 Repositório igual à produção em products.fator_consumo_estoque (3.5): migration sem efeito em produção, schema.sql. Pronto: guarda, banco local aplica duas vezes. depende: nada. trilha: banco
+- [ ] 6.3 Banco local de testes mais fiel (3.4): itens_fiscal no núcleo e os erros de montagem corrigidos. Pronto: montagem sem erro, cenários verdes. depende: nada. trilha: banco
+- [ ] 6.4 Conferir os dados das migrations "rodar manualmente" (3.3): comparar em leitura as tabelas de cadastro inicial entre repositório e produção, relatório em docs/09_BACKLOG, correção em migration se faltar algo. Pronto: relatório com cada diferença classificada. depende: 6.3. trilha: banco
+- [ ] 6.5 Aviso do vigia pelo Sentry (3.1): divergência nova manda evento ao Sentry pelo pg_net, sem dado de cliente; sem pg_net ou sem DSN, não faz nada. Pronto: cenário no banco local da montagem do evento, guarda. depende: 6.3. trilha: banco
+- [ ] 6.6 Limite de pedidos por rede na vitrine do delivery (3.6, X-14): teto por endereço de rede e estabelecimento, folgado para não barrar cliente de verdade. Pronto: cenário no banco local, guarda, mensagem clara na tela. depende: 6.3. trilha: banco
+- [ ] 6.7 Pendências do dono: seções 1, 2 e 4 do plano com passo a passo em PENDENCIAS-DO-MATHEUS.md, e a lista do que precisa de autorização para produção. depende: 6.1 a 6.6. trilha: docs
+- [ ] 6.8 Encerramento: suíte, lint, build, cenários de banco, nota de atualização, relatório final, PR e merge. depende: tudo.

@@ -197,6 +197,10 @@ describe("senha do admin", () => {
     expect(r.erro).toContain(String(MIN_SENHA));
   });
 
+  it("o mínimo da borda é 8, o mesmo do cadastro pelo site (Onda 6)", () => {
+    expect(MIN_SENHA).toBe(8);
+  });
+
   it(`${MIN_SENHA} caracteres passam; ${MIN_SENHA - 1} não`, () => {
     expect(validarEntradaProvisionamento(corpoComAdmin({ password: "a".repeat(MIN_SENHA) })).erro).toBeNull();
     expect(validarEntradaProvisionamento(corpoComAdmin({ password: "a".repeat(MIN_SENHA - 1) })).erro)

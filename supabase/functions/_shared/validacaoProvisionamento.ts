@@ -43,7 +43,7 @@ export const MAX_NOME = 80;
 export const MAX_ADMIN_NOME = 80;
 export const MAX_USERNAME = 30;
 export const MIN_USERNAME = 3;
-export const MIN_SENHA = 6;
+export const MIN_SENHA = 8;
 export const MAX_SENHA = 100;
 
 /**
