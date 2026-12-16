@@ -1,3 +1,10 @@
+## Rodada 172, janela de Impostos com campos nulos do banco (TD027), 2026-12-16
+- Spec: specs/td027-impostos-campos-nulos.md
+- Resultado: 3 de 3 critérios. O aviso no console já estava abafado campo a campo; a causa ficou e
+  quebrava o salvar de produto com CEST, CFOP ou observação em branco já salvos. Formulário montado por
+  `formularioFiscal`, que troca nulo pelo vazio padrão; 3 testes novos. Sem migration.
+- Próximo item recomendado: TD021 (alerta de estoque sem quem estava operando), o último débito de
+  código sem decisão de produto pendente.
 ## Rodada 171, janelas com a fonte e a cor do título do tema (TD026), 2026-12-16
 - Spec: specs/td026-janelas-fonte-e-titulo.md
 - Resultado: 4 de 4 critérios. A fonte serifada já estava resolvida pela rodada 1.4 da revisão (fonte no

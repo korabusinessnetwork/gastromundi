@@ -9,11 +9,11 @@ import FSel from "./FSel";
 import FPct from "./FPct";
 import Grid2 from "./Grid2";
 import Divider from "./Divider";
-import { EMPTY_FISCAL, ORIGENS, REGIMES, CSOSN_OPTS, CST_ICMS_OPTS, CST_PIS_COFINS, ABAS_MODAL } from "./apoio";
+import { formularioFiscal, ORIGENS, REGIMES, CSOSN_OPTS, CST_ICMS_OPTS, CST_PIS_COFINS, ABAS_MODAL } from "./apoio";
 
 export default function ModalFiscal({ item, dadosSalvos, onClose, onSaved }) {
   const [aba,      setAba]      = useState("identificacao");
-  const [form,     setForm]     = useState({ ...EMPTY_FISCAL, ...dadosSalvos });
+  const [form,     setForm]     = useState(() => formularioFiscal(dadosSalvos));
   const [salvando, setSalvando] = useState(false);
   const [erro,     setErro]     = useState("");
 

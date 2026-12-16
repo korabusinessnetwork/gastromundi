@@ -14,6 +14,19 @@ export const EMPTY_FISCAL = {
   observacao_fiscal: "",
 };
 
+// Formulário a partir do que o banco devolveu (TD027). O banco guarda `null` no
+// campo sem valor, e espalhar `null` por cima dos vazios padrão quebrava o
+// salvar (`.trim()` em `null`) e deixava campo controlado sem valor. Campo nulo
+// ou ausente fica com o vazio padrão; campo que não é do formulário fica de fora.
+export function formularioFiscal(dadosSalvos) {
+  const form = { ...EMPTY_FISCAL };
+  for (const campo of Object.keys(EMPTY_FISCAL)) {
+    const valor = dadosSalvos?.[campo];
+    if (valor != null) form[campo] = valor;
+  }
+  return form;
+}
+
 export const ORIGENS = [
   { v: "0", l: "0, Nacional" },
   { v: "1", l: "1, Estrangeira (importação direta)" },
