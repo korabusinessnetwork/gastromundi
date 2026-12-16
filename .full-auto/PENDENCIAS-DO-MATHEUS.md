@@ -1,32 +1,75 @@
 # Pendências do Matheus
 
-- **[resolvido na Onda 3, opção b, migration 20270117] Decidir se o garçom continua vendo o cadastro completo de clientes** (CPF, telefone, endereço, aniversário). Hoje ele tem a permissão "Clientes" por padrão. Opções: (a) manter; (b) o garçom passa a ver só o nome, e o cadastro completo fica com caixa, gerente e admin (recomendado pela LGPD).
-- **Exigir CI verde antes de entrar na main (I-04).** Esta sessão não tem permissão para mudar a proteção da branch (403). No GitHub: Settings, Branches, regra da main, ligar "Require status checks to pass before merging" e marcar "Lint, testes e build". Confirma quando um PR com teste quebrado não puder ser mesclado.
-- **[I-06 feito em 2026-12-13] Alerta do Sentry (I-07):** as funções do servidor já mandam as falhas inesperadas para o mesmo projeto do Sentry do site (segredo SENTRY_DSN nas funções). Falta você, no Sentry, em Alerts, criar um alerta de "novo problema" com aviso por e-mail, e conferir que o primeiro aviso chega. Os eventos das funções aparecem com a etiqueta `funcao`. Não consegui disparar um evento de teste daqui: este ambiente não alcança o Sentry, e publicar uma função só de teste foi barrado.
-- **E-mail próprio para a confirmação de cadastro (I-09).** O servidor de teste do Supabase manda 2 e-mails por hora. Antes do primeiro cliente real: criar conta num serviço com plano grátis (por exemplo Resend, 3 mil por mês) e colar host, usuário e senha SMTP em Supabase, Authentication, SMTP Settings.
-- **Captcha no login e no cadastro (I-10), pronto para ligar.** O código já pede o token em todo login e cadastro; sem a chave, nada muda. Atenção: o captcha do Supabase vale para TODO login (inclusive o do caixa e o do garçom), por isso as duas chaves têm de entrar juntas. Passo a passo, gratuito:
-  1. No painel da Cloudflare, Turnstile, "Add site": nome KORA, domínios kora.codes e os subdomínios dos estabelecimentos (ou o domínio raiz), modo "Managed".
-  2. Na Vercel, Settings, Environment Variables: VITE_TURNSTILE_SITE_KEY com a chave PÚBLICA (Site Key), em Production. Ainda não publique.
-  3. No Supabase, Authentication, Attack Protection (Bot Protection): ligar captcha, provedor Turnstile, colar a chave SECRETA (Secret Key) e salvar.
-  4. Logo em seguida, na Vercel, refazer o deploy de produção (Redeploy) para a chave pública entrar no site.
-  5. Conferir: entrar como garçom, como admin e criar uma conta em /comecar. Se o login falhar com "Não conseguimos confirmar que você não é um robô", desligue o captcha no Supabase (passo 3) e me avise.
+Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
+`historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
-## Onda 2, achados da rodada de documentação (2.6)
+## A. Autorizar em produção (eu faço pelo token, com o seu ok)
 
-- **[resolvido em 2026-12-12, decisão 048] M-09, cliente bloqueado não paga sozinho:** hoje o bloqueio total esconde a tela Minha assinatura; o cliente só volta sozinho se um pagamento chegar pelo aviso do Asaas. Escolher: (a) deixar a tela de pagamento aberta durante o bloqueio, ou (b) registrar que renovação de bloqueado passa pelo suporte. Detalhe em docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md.
-- **[resolvido em 2026-12-12, boleto liberado, migration 20270115] M-10, boleto na recarga:** o cadastro aceita boleto e a recarga não, sem motivo registrado. Escolher: liberar boleto na recarga ou explicar na tela.
-- **[resolvido em 2026-12-12, migration 20270114 e botão no Console] Isenção:** o status que a tela usa (sincronizar_status_assinatura) não olha isento_ate, e nenhuma tela chama definir_isencao_tenant. Conferir antes de dar a primeira isenção.
-- **[resolvido na Onda 3, migration 20270116] Renovação manual no Console:** soma um ciclo ao vencimento atual, não a hoje; um estabelecimento atrasado mais de um ciclo pode continuar bloqueado depois de uma confirmação.
-- **Asaas:** os nomes de eventos e menus do runbook docs/05_FLUXOS/ativar-asaas.md não foram conferidos na documentação atual do Asaas.
+Tudo grátis. Nada disso foi feito ainda.
+
+| # | O que | Efeito para quem usa | Risco |
+|---|---|---|---|
+| A1 | Aplicar as migrations 20270123 (tipos de coluna) e 20270124 (regras de plano fora) | Nenhum: em produção já está assim; só deixa o vigia e o repositório juntos | Nenhum |
+| A2 | Aplicar a 20270125 (16 vendas antigas do GastroMundi, R$ 1.272,70) | Os relatórios de julho e agosto passam a mostrar essas vendas | Grava em dado real; ensaiada em leitura, totais batendo |
+| A3 | Aplicar a 20270126 (vigia avisa pelo Sentry) e ligar a extensão pg_net | Divergência nova no banco vira e-mail, depois de B4 e B5 | Liga uma extensão do Supabase |
+| A4 | Aplicar a 20270127 (limite por aparelho e por origem na vitrine) | Quem faz muitos pedidos seguidos do mesmo aparelho ou da mesma rede espera alguns minutos | Muda o freio de pedidos; números folgados |
+| A5 | Publicar as funções `manage-user` e `provisionar-estabelecimento` | Senha nova de funcionário e de estabelecimento passa a exigir 8 caracteres também no servidor | Nenhum para quem já tem senha |
+| A6 | Mudar o mínimo de senha do login do Supabase de 6 para 8 | Mesmo efeito de A5 no cadastro pelo site | Nenhum para quem já tem senha |
+| A7 | Fechar a conexão direta ao banco (I-20): Network Restrictions só com o seu endereço, ou nenhum | Nenhum: o sistema só usa a API | Se você usa alguma ferramenta que conecta direto no banco (DBeaver, psql), ela passa a precisar do seu endereço na lista |
+
+## B. No painel, grátis (só você consegue)
+
+1. **Captcha no login e no cadastro (I-10).** O código já pede o token; sem a chave, nada muda. As
+   duas chaves entram juntas, porque o captcha do Supabase vale para todo login:
+   1. Cloudflare, Turnstile, "Add site": nome KORA, domínios kora.codes e os subdomínios dos
+      estabelecimentos (ou o domínio raiz), modo "Managed".
+   2. Vercel, Settings, Environment Variables: `VITE_TURNSTILE_SITE_KEY` com a chave pública (Site
+      Key), em Production. Ainda não publique.
+   3. Supabase, Authentication, Attack Protection: ligar captcha, provedor Turnstile, colar a chave
+      secreta (Secret Key).
+   4. Vercel: refazer o deploy de produção (Redeploy).
+   5. Conferir: entrar como garçom, como admin e criar uma conta em /comecar. Se o login falhar com
+      "Não conseguimos confirmar que você não é um robô", desligue o captcha no Supabase e me avise.
+2. **Exigir testes passando antes da main (I-04).** GitHub, Settings, Branches, regra da main,
+   "Require status checks to pass before merging", marcar "Lint, testes e build". Confirma quando um
+   PR com teste quebrado não puder ser mesclado.
+3. **Alerta do Sentry (I-07).** Sentry, Alerts, alerta de "novo problema" com aviso por e-mail. Vale
+   para as falhas do servidor e, depois de A3 e B4, para o vigia do banco.
+4. **DSN do Sentry no Vault, para o vigia avisar (6.5).** No Sentry, Settings, Projects, o projeto
+   do site, Client Keys (DSN): copie o DSN. No Supabase, SQL Editor, rode
+   `SELECT vault.create_secret('<DSN copiado>', 'vigia_sentry_dsn');`. Confirma com
+   `SELECT name FROM vault.secrets WHERE name = 'vigia_sentry_dsn';` (uma linha). Pode ser feito
+   antes ou depois de A3.
+5. **E-mail próprio de confirmação de cadastro (I-09).** O e-mail de teste do Supabase manda 2 por
+   hora. Conta grátis no Resend (3 mil por mês), depois Supabase, Authentication, SMTP Settings: host,
+   usuário e senha do Resend.
+6. **Token do Supabase desta sessão.** Supabase, Account, Access Tokens: apagar "Claude vigia" quando
+   não precisar mais. Ele vale para a conta inteira.
+
+## C. Custo, antes do primeiro cliente pagante (decisão sua)
+
+| # | O que | Custo aproximado | Recomendação |
+|---|---|---|---|
+| C1 | Backup do banco (I-01): hoje não há nenhum | Supabase Pro, cerca de US$ 25 por mês, backup diário de 7 dias | Agora, antes de cobrar o primeiro cliente |
+| C2 | Vercel Pro (I-12): o plano grátis proíbe uso comercial | Cerca de US$ 20 por mês | Junto com o primeiro cliente pagante |
+| C3 | Banco separado para teste e prévia (I-05) | Grátis no plano grátis; cerca de US$ 10 por mês por projeto depois do Pro | Mais para frente |
+| C4 | Assinatura de código do Kora Printer (P-13) | A partir de cerca de US$ 200 por ano | Mais para frente |
+
+## D. Testes em aparelho de verdade
+
+1. **Kora Garçom 1.2.0 e Kora Printer 1.7.0 (P-02 e P-19), num Android:** ligar um celular com o
+   código e ver que ele aparece em Celulares dos garçons; tocar em Desligar e ver que ele para de
+   mandar pedido; num computador novo, conferir que a janela pergunta "Liberar o sistema KORA neste
+   computador?" com o endereço certo.
+2. **Kora Printer num Windows:** impressora desligada aparece como offline e "A impressora não
+   responde" (P-07); a primeira atualização depois da 1.7.0 abre normalmente, sem aviso de volta de
+   versão (P-12).
+3. **Depois de A4:** um pedido de verdade pela vitrine passa normalmente. Se puder, confira no SQL
+   Editor `SELECT count(*) FROM delivery_origens;` maior que zero logo depois do pedido: é a prova de
+   que a origem chega ao banco.
+
+## E. Conferências que continuam valendo
+
+- **Asaas:** os nomes de eventos e menus de `docs/05_FLUXOS/ativar-asaas.md` não foram conferidos na
+  documentação atual do Asaas.
 - **NFC-e:** os avisos "confirmar com a Sefaz-RS" do checklist continuam valendo.
-- **P-07:** conferir num computador com Windows e impressora USB que, desligada, ela aparece como offline e o Kora Printer mostra "A impressora não responde".
-
-## Onda 4
-
-- **Antes de ligar a NFC-e para um cliente:** falta reenviar as notas pendentes pela tela (botão em Notas emitidas) e, de preferência, um reenvio automático para todos os estabelecimentos (M-02). Hoje o reenvio só acontece chamando a função à mão. É trabalho de código; me peça quando a NFC-e for entrar.
-- **Kora Printer, próxima rodada própria:** token por celular com "desligar este celular" e confirmação na janela para o primeiro vínculo (P-02 e P-19). Precisa de teste num celular Android de verdade com o app do garçom.
-
-## Onda 5
-
-- **Kora Printer, volta de versão (P-12):** conferir num Windows, na primeira atualização depois da 1.7.0, que a versão nova abre normalmente e que nenhum aviso de "voltou para a versão" aparece. Para testar o retorno de propósito, só com uma versão de teste que não abre; não é preciso fazer isso agora.
-- **Kora Garçom 1.2.0 e Kora Printer 1.7.0 (P-02 e P-19):** testar num Android de verdade: (1) ligar um celular com o código e confirmar que ele aparece em Celulares dos garçons, na janela do Kora Printer; (2) tocar em Desligar e confirmar que ele para de mandar pedido; (3) num computador novo, abrir o sistema e confirmar que a janela pergunta "Liberar o sistema KORA neste computador?" com o endereço certo. Celulares já ligados antes continuam funcionando sem refazer nada.

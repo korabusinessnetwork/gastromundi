@@ -4,6 +4,14 @@ Montado em 2026-12-16, depois de aplicar em produção o vigia do banco (2027012
 regras que não tinham chegado (20270122). O estado de cada item foi conferido no repositório e,
 quando dava, na produção, só em leitura.
 
+## Andamento (Onda 6, 2026-12-16)
+
+A seção 3 foi feita em código na Onda 6 do modo Full Automático (`.full-auto/`): 3.1 na migration
+20270126, 3.2 na regra `src/features/sessao/regras/senha.js`, 3.3 na conferência
+`CONFERENCIA_DOS_DADOS_MANUAIS.md` e na migration 20270125, 3.4 e 3.5 nas migrations 20270123 e
+20270124 e no banco de testes, 3.6 na migration 20270127. O que precisa de produção, de painel, de
+custo ou de aparelho está em `.full-auto/PENDENCIAS-DO-MATHEUS.md`.
+
 ## O que fechou hoje
 
 - **X-16, produção diferente do repositório.** O vigia do banco roda todo dia às 6h17 de

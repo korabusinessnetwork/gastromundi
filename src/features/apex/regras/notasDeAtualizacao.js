@@ -28,6 +28,9 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Os dados fiscais do estabelecimento (CNPJ, inscrições e endereço do emitente) deixam de aparecer para o garçom; continuam com caixa, gerente e administrador." },
       { tipo: "corrigido", texto: "O caixa volta a guardar o endereço do Kora Printer na rede, e o celular do garçom não perde a ligação quando o endereço do computador muda." },
       { tipo: "interno", texto: "O vigia do banco e as duas correções de acesso já valem no sistema em uso." },
+      { tipo: "melhoria", texto: "Senha nova de funcionário e de estabelecimento passa a ter pelo menos 8 caracteres, como no cadastro pelo site. Quem já tem senha continua entrando normalmente." },
+      { tipo: "interno", texto: "O banco usado nos testes ficou igual ao banco em uso, peça por peça." },
+      { tipo: "interno", texto: "Prontos e testados, à espera de liberação: o aviso por e-mail do vigia do banco, o limite de pedidos por aparelho na vitrine do delivery e a volta de 16 vendas antigas aos relatórios de julho e agosto." },
     ],
   },
   {

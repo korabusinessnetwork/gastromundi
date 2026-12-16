@@ -8,3 +8,4 @@
 - **6.2, regras de plano fora do repositório (20270124):** pela decisão 050, para o banco montado das migrations sair igual à produção. Reaplicar a Camada 2 da 20260717 quando houver mais de um plano.
 - **6.5, aviso pelo Sentry via pg_net:** em vez de função de borda agendada, que pediria guardar no banco uma chave para chamá-la. Só divergência nova avisa; cada conjunto de objetos é um problema novo no Sentry.
 - **6.6, números folgados (5 por aparelho, 10 por origem, em 10 minutos):** barrar cliente de verdade custa venda; quem forja cabeçalho só volta ao que era antes.
+- **6.8, sem merge na main:** há migrations ainda não aplicadas em produção; pelo CLAUDE.md o merge espera o dono.
