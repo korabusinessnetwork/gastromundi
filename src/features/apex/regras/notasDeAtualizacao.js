@@ -21,7 +21,7 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-16",
-    titulo: "Vigia do banco",
+    titulo: "Vigia do banco e o que faltou da revisão de segurança",
     itens: [
       { tipo: "novo", texto: "Console da plataforma: o Dashboard ganhou o bloco Vigia do banco, que avisa quando alguém muda o banco direto, sem passar pelas atualizações registradas, e diz o que mudou." },
       { tipo: "interno", texto: "Todo dia de madrugada o banco se compara com o que as atualizações registradas deixaram, e cada atualização nova passa a registrar o que mudou." },
@@ -35,6 +35,8 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "O vigia do banco passa a avisar a equipe por e-mail quando acha uma mudança feita por fora." },
       { tipo: "interno", texto: "O banco não aceita mais conexão direta pela internet; o sistema continua usando o caminho de sempre." },
       { tipo: "interno", texto: "O teste automático que percorre as telas como quem usa o sistema voltou a passar nos 13 caminhos principais: vender, fechar o caixa, lançar pelo celular, pedir pelo cardápio e criar estabelecimento." },
+      { tipo: "interno", texto: "Conferência completa do banco em uso contra o que está registrado, na estrutura e nos dados das atualizações antigas; o que faltava foi corrigido." },
+      { tipo: "interno", texto: "Nova revisão de segurança das mudanças do dia, sem falha que alguém consiga usar. Um ajuste de proteção nas funções do banco que falam com a internet depende do painel do Supabase e ficou anotado." },
     ],
   },
   {

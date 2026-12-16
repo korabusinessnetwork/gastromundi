@@ -20,6 +20,16 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## B. No painel, grátis (só você consegue)
 
+0. **Decidir sobre o `pg_net` (revisão de 2026-12-16).** Visitante e usuário logado têm acesso às
+   funções de internet do banco (`net.http_post` e afins) e às tabelas internas delas, pelo padrão do
+   Supabase. Hoje ninguém de fora consegue usar isso: a API do site não expõe o esquema `net` e nenhuma
+   função pública monta SQL com texto de fora. A migration 20270128 tentou retirar o acesso e não
+   conseguiu, porque quem deu a permissão foi o usuário interno do Supabase. Opções:
+   (a) **manter** (recomendado): o aviso do vigia por e-mail continua; o risco depende de uma segunda
+   falha que hoje não existe; (b) **desligar o `pg_net`** em Supabase, Database, Extensions: fecha o
+   acesso, e o vigia volta a avisar só no Console; (c) pedir ao suporte do Supabase que retire o
+   acesso de `anon` e `authenticated` ao esquema `net`.
+
 1. **Captcha no login e no cadastro (I-10).** O código já pede o token; sem a chave, nada muda. As
    duas chaves entram juntas, porque o captcha do Supabase vale para todo login:
    1. Cloudflare, Turnstile, "Add site": nome KORA, domínios kora.codes e os subdomínios dos

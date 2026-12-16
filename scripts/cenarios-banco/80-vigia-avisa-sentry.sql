@@ -67,6 +67,23 @@ UPDATE vault.secrets SET secret = 'https://abc123@falha.sentry.io/1' WHERE name 
 CREATE OR REPLACE FUNCTION public.vigia_sentry_mais_uma() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
 SELECT teste.conferir(public.vigia_conferir() = 3, '6. falha ao avisar não derruba a conferência');
 
+-- 6b. A 20270128 fecha o pg_net para quem é de fora. Aqui a imitação nasce com o
+-- padrão do Supabase (anon e authenticated com acesso) e a migration tira.
+GRANT USAGE ON SCHEMA net TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION net.http_post(text, jsonb, jsonb, jsonb, int) TO anon, authenticated;
+GRANT SELECT ON net.chamadas TO anon, authenticated;
+\ir ../../supabase/migrations/20270128_pg_net_so_do_servidor.sql
+SELECT teste.conferir(NOT has_function_privilege('anon', 'net.http_post(text, jsonb, jsonb, jsonb, int)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'net.http_post(text, jsonb, jsonb, jsonb, int)', 'EXECUTE')
+  AND NOT has_schema_privilege('anon', 'net', 'USAGE')
+  AND NOT has_table_privilege('authenticated', 'net.chamadas', 'SELECT'),
+  '6b. visitante e usuário logado perdem o acesso às funções e tabelas do pg_net');
+CREATE OR REPLACE FUNCTION public.vigia_sentry_depois_de_fechar() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+UPDATE vault.secrets SET secret = 'https://abc123def456@o99.ingest.sentry.io/4507' WHERE name = 'vigia_sentry_dsn';
+SELECT public.vigia_conferir();
+SELECT teste.conferir((SELECT count(*) FROM net.chamadas) = 3,
+  '6b. o aviso do vigia, que roda como dono do banco, continua saindo');
+
 -- 7. Ninguém de fora chama o aviso nem monta o evento.
 BEGIN;
 SELECT teste.como('admin', :A); SET LOCAL ROLE authenticated;
@@ -83,7 +100,7 @@ END $$;
 ROLLBACK;
 
 -- Limpeza: a imitação some, e o vigia volta sem divergência.
-DROP FUNCTION public.vigia_sentry_alvo(), public.vigia_sentry_outra(), public.vigia_sentry_mais_uma();
+DROP FUNCTION public.vigia_sentry_alvo(), public.vigia_sentry_outra(), public.vigia_sentry_mais_uma(), public.vigia_sentry_depois_de_fechar();
 DROP SCHEMA net CASCADE;
 DELETE FROM vault.secrets WHERE name = 'vigia_sentry_dsn';
 SELECT public.vigia_aceitar('cenario-sentry-limpeza');
