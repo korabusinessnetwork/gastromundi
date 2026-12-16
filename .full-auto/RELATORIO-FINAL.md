@@ -4,8 +4,8 @@
 A seção 3 do plano (`docs/09_BACKLOG/revisao_2026-12/PLANO_DO_QUE_FALTOU.md`) está feita e testada:
 senha mínima única de 8 caracteres, banco de testes idêntico à produção, conferência dos dados das
 migrations manuais (achou 16 vendas antigas fora dos relatórios), aviso do vigia por e-mail e limite
-de pedidos por aparelho e por origem na vitrine. Nada foi mudado em produção: as cinco migrations
-novas e a publicação de duas funções esperam a sua autorização.
+de pedidos por aparelho e por origem na vitrine. Com a autorização do dono, tudo foi aplicado em produção
+em 2026-12-16 e o PR #257 mesclado (detalhe na seção A de PENDENCIAS-DO-MATHEUS.md).
 
 ## Como rodar
 ```

@@ -6,3 +6,4 @@
 - 6.6 X-14 limite por aparelho (5) e por origem (10) em 10 minutos: 20270127, só impressão da origem por 1h; cenário 90 (135/135), src/lib 107/1185.
 - 6.7 pendências do dono reescritas por prioridade, com a lista A do que precisa de autorização em produção.
 - 6.8 encerramento: vitest 430 arquivos/6063 testes, lint e build limpos, cenários 135/135; fluxos no navegador 5/13, as mesmas 8 falhas na main de antes (roteiro com Supabase falso de novembro).
+- produção (2026-12-16): 20270123 a 20270127 aplicadas, manage-user v18 e provisionar-estabelecimento v15 publicadas, senha mínima do login 8, conexão direta fechada; saúde do Supabase toda verde depois.

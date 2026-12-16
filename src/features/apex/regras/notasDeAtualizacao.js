@@ -30,7 +30,10 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "O vigia do banco e as duas correções de acesso já valem no sistema em uso." },
       { tipo: "melhoria", texto: "Senha nova de funcionário e de estabelecimento passa a ter pelo menos 8 caracteres, como no cadastro pelo site. Quem já tem senha continua entrando normalmente." },
       { tipo: "interno", texto: "O banco usado nos testes ficou igual ao banco em uso, peça por peça." },
-      { tipo: "interno", texto: "Prontos e testados, à espera de liberação: o aviso por e-mail do vigia do banco, o limite de pedidos por aparelho na vitrine do delivery e a volta de 16 vendas antigas aos relatórios de julho e agosto." },
+      { tipo: "corrigido", texto: "16 vendas de julho e agosto que não apareciam nos relatórios voltaram ao histórico." },
+      { tipo: "melhoria", texto: "Vitrine do delivery: quem faz muitos pedidos seguidos do mesmo aparelho ou da mesma rede espera alguns minutos, para ninguém travar os pedidos de verdade do restaurante." },
+      { tipo: "interno", texto: "O vigia do banco passa a avisar a equipe por e-mail quando acha uma mudança feita por fora." },
+      { tipo: "interno", texto: "O banco não aceita mais conexão direta pela internet; o sistema continua usando o caminho de sempre." },
     ],
   },
   {

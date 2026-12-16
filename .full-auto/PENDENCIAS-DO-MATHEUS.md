@@ -3,19 +3,20 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
-## A. Autorizar em produção (eu faço pelo token, com o seu ok)
+## A. Produção (feito em 2026-12-16, com a sua autorização)
 
-Tudo grátis. Nada disso foi feito ainda.
-
-| # | O que | Efeito para quem usa | Risco |
-|---|---|---|---|
-| A1 | Aplicar as migrations 20270123 (tipos de coluna) e 20270124 (regras de plano fora) | Nenhum: em produção já está assim; só deixa o vigia e o repositório juntos | Nenhum |
-| A2 | Aplicar a 20270125 (16 vendas antigas do GastroMundi, R$ 1.272,70) | Os relatórios de julho e agosto passam a mostrar essas vendas | Grava em dado real; ensaiada em leitura, totais batendo |
-| A3 | Aplicar a 20270126 (vigia avisa pelo Sentry) e ligar a extensão pg_net | Divergência nova no banco vira e-mail, depois de B4 e B5 | Liga uma extensão do Supabase |
-| A4 | Aplicar a 20270127 (limite por aparelho e por origem na vitrine) | Quem faz muitos pedidos seguidos do mesmo aparelho ou da mesma rede espera alguns minutos | Muda o freio de pedidos; números folgados |
-| A5 | Publicar as funções `manage-user` e `provisionar-estabelecimento` | Senha nova de funcionário e de estabelecimento passa a exigir 8 caracteres também no servidor | Nenhum para quem já tem senha |
-| A6 | Mudar o mínimo de senha do login do Supabase de 6 para 8 | Mesmo efeito de A5 no cadastro pelo site | Nenhum para quem já tem senha |
-| A7 | Fechar a conexão direta ao banco (I-20): Network Restrictions só com o seu endereço, ou nenhum | Nenhum: o sistema só usa a API | Se você usa alguma ferramenta que conecta direto no banco (DBeaver, psql), ela passa a precisar do seu endereço na lista |
+- Migrations 20270123 a 20270127 aplicadas e conferidas: vendas de 54 para 70 (as 16 que faltavam,
+  com 26 itens e 16 pagamentos), `pg_net` 0.20.4 ligado, vigia sem divergência, tabela das origens
+  fechada para visitante e usuário logado, regras de plano fora.
+- `manage-user` (versão 18) e `provisionar-estabelecimento` (versão 15) publicadas, ativas, com a
+  verificação de login como antes.
+- Mínimo de senha do login do Supabase: 8.
+- Conexão direta ao banco fechada para todos os endereços. Depois disso, a checagem de saúde do
+  Supabase mostrou banco, API do site, login, pooler, tempo real e arquivos saudáveis. **Se você usa
+  alguma ferramenta que conecta direto no banco** (DBeaver, psql), ela vai ser recusada: em Supabase,
+  Database, Settings, Network Restrictions, acrescente o seu endereço.
+- **Confira no seu próximo uso:** abrir o sistema e fazer uma venda de teste. Se algo não carregar,
+  me avise; desfazer a restrição é um passo só.
 
 ## B. No painel, grátis (só você consegue)
 
