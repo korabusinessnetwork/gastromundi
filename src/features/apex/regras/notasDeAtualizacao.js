@@ -25,6 +25,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "novo", texto: "Console da plataforma: o Dashboard ganhou o bloco Vigia do banco, que avisa quando alguém muda o banco direto, sem passar pelas atualizações registradas, e diz o que mudou." },
       { tipo: "interno", texto: "Todo dia de madrugada o banco se compara com o que as atualizações registradas deixaram, e cada atualização nova passa a registrar o que mudou." },
+      { tipo: "corrigido", texto: "Os dados fiscais do estabelecimento (CNPJ, inscrições e endereço do emitente) deixam de aparecer para o garçom; continuam com caixa, gerente e administrador." },
+      { tipo: "corrigido", texto: "O caixa volta a guardar o endereço do Kora Printer na rede, e o celular do garçom não perde a ligação quando o endereço do computador muda." },
     ],
   },
   {
