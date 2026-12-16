@@ -1,3 +1,8 @@
+## Rodada 164, banco local igual à produção (Onda 6, tarefas 6.2 e 6.3), 2026-12-16
+- Spec: specs/banco-local-igual-a-producao.md
+- Resultado: 4 de 4 critérios. Montagem sem erro (Vault imitado, `itens_fiscal` no núcleo, migration
+  fora de ordem tentada de novo), migrations 20270123 (tipos) e 20270124 (regras de plano fora,
+  decisão 050), catálogo do repositório igual ao da produção: 448 objetos, zero diferença.
 ## Rodada 163, senha mínima única de 8 caracteres (Onda 6, tarefa 6.1), 2026-12-16
 - Spec: specs/senha-minima-unica.md
 - Resultado: 6 de 6 critérios, o 6 com o `deno check` só no arquivo compartilhado (rede sem

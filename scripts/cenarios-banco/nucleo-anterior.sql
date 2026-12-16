@@ -73,3 +73,30 @@ CREATE TABLE IF NOT EXISTS public.categorias_roteamento (
   local_impressao_id uuid REFERENCES public.locais_impressao(id) ON DELETE SET NULL,
   updated_at         timestamptz DEFAULT now()
 );
+
+-- itens_fiscal (dados fiscais por produto): existia no banco antes das migrations e não estava
+-- neste núcleo, então a 20261201 falhava no índice dela (Onda 6, banco local mais fiel).
+CREATE TABLE IF NOT EXISTS public.itens_fiscal (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  item_id            bigint NOT NULL UNIQUE REFERENCES public.products(id) ON DELETE CASCADE,
+  ncm                text,
+  cest               text,
+  cfop               text,
+  origem_mercadoria  text,
+  csosn              text,
+  cst_icms           text,
+  aliquota_icms      numeric DEFAULT 0,
+  reducao_base_icms  numeric DEFAULT 0,
+  cst_ipi            text,
+  aliquota_ipi       numeric DEFAULT 0,
+  cst_pis            text,
+  aliquota_pis       numeric DEFAULT 0,
+  cst_cofins         text,
+  aliquota_cofins    numeric DEFAULT 0,
+  aliquota_ibs       numeric DEFAULT 0,
+  aliquota_cbs       numeric DEFAULT 0,
+  aliquota_is        numeric DEFAULT 0,
+  regime_tributario  text DEFAULT 'simples',
+  observacao_fiscal  text,
+  updated_at         timestamptz DEFAULT now()
+);

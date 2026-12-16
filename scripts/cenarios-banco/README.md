@@ -33,8 +33,19 @@ banco sobe com o usuário `postgres` numa pasta dele (`/var/lib/postgresql/gm-ce
    mudança, que o aceite de uma migration resolve, e que só a plataforma lê o resultado.
 6. No fim, as migrations das funções, a do tempo real e a do vigia são aplicadas de novo, para provar que aplicam duas vezes.
 
-## Aviso conhecido da montagem
+## Montagem igual à produção
 
-A `20260725_fix_search_path_secdef.sql` altera `baixar_estoque_subproduto`, que só a
-`20260748_estoque_subprodutos.sql` cria. Em produção elas foram aplicadas fora da ordem dos nomes.
-O aviso não afeta os cenários.
+Desde a Onda 6 (2026-12-16) o banco montado aqui tem o mesmo catálogo que a produção: as mesmas
+funções, tabelas, regras de acesso, gatilhos e visões, conferido com a foto de
+`supabase/ops/CATALOGO_PARA_COMPARAR.sql` dos dois lados e `comparar-catalogo.mjs`. Para isso:
+
+- o esqueleto do Supabase (`supabase-minimo.sql`) imita também o Vault, que as funções fiscais usam;
+- o núcleo anterior (`nucleo-anterior.sql`) tem a `itens_fiscal`;
+- a montagem tenta de novo, depois de cada migration seguinte, a que falhou por depender de uma
+  posterior. A `20260725_fix_search_path_secdef.sql` ajusta uma função que só a
+  `20260748_estoque_subprodutos.sql` cria; em produção elas foram aplicadas fora da ordem dos nomes,
+  e a montagem avisa "aplicada depois de 20260748".
+
+Diferença que continua: aqui é Postgres 16, a produção é 17. O 17 não vem pelo apt do Ubuntu desta
+máquina. O acesso de visitante às tabelas também difere (o Supabase dá por padrão e confia no RLS),
+e o comparador não conta isso.

@@ -30,3 +30,16 @@ describe("Regras que não chegaram à produção (20270122)", () => {
     expect(origem).toMatch(/'ponte_endereco'/);
   });
 });
+
+// Decisão 050 (um plano só): as nove regras de plano de 20260717 não existem
+// em produção. A 20270124 tira as nove do repositório, para um banco montado
+// das migrations sair igual à produção.
+describe("Regras de plano fora, como em produção (20270124)", () => {
+  const FORA = ler("20270124_regras_de_plano_fora.sql");
+  const criadas = [...ler("20260717_planos_modulos.sql").matchAll(/CREATE POLICY "(\w+_modulo_\w+)"/g)].map((m) => m[1]);
+
+  it("tira cada uma das nove regras que a 20260717 cria", () => {
+    expect(criadas).toHaveLength(9);
+    for (const nome of criadas) expect(FORA).toContain(`DROP POLICY IF EXISTS "${nome}"`);
+  });
+});

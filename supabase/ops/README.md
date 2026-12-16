@@ -9,6 +9,7 @@ de produção continua sendo `supabase/schema.sql` mais `supabase/migrations/`.
 | `DIAGNOSTICO_MIGRATIONS.sql` | Só leitura. Confere no catálogo do Postgres se cada objeto que as migrations criam existe de fato, marcando o que falta | Quando houver suspeita de migration que não chegou ao banco |
 | `APLICAR_FALTANTES.sql` | Reaplica as duas migrations que o diagnóstico de julho de 2026 achou faltando (`20260714` e `20260721`). Idempotente | Histórico; só rodar de novo se o diagnóstico voltar a apontar essas duas |
 | `AUDITORIA_RLS_TENANT.sql` | Só leitura. Acha policy ampla em tabela que tem `tenant_id` sem filtrar por estabelecimento | Depois de criar tabela ou policy, e em auditoria |
+| `CATALOGO_PARA_COMPARAR.sql` | Só leitura. Foto do catálogo (funções, tabelas, regras de acesso, gatilhos, visões) para comparar a produção com o banco montado do repositório, com `scripts/cenarios-banco/comparar-catalogo.mjs` | Antes de ligar algo que dependa de produção e repositório iguais, e em auditoria |
 | `CUTOVER_SUBDOMINIO_renomear_auth.sql` | Move o e-mail de Auth de cada usuário para o namespace do próprio estabelecimento | **Ainda não rodado.** Só na virada do login por subdomínio (ADR-009) |
 
 ## Vigia do banco (X-16, migration `20270121_vigia_do_banco.sql`)
