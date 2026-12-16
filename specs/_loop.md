@@ -1,3 +1,8 @@
+## Rodada 165, conferência dos dados das migrations manuais (Onda 6, tarefa 6.4), 2026-12-16
+- Spec: specs/conferencia-dos-dados-manuais.md
+- Resultado: 3 de 3 critérios. Relatório em `docs/09_BACKLOG/revisao_2026-12/CONFERENCIA_DOS_DADOS_MANUAIS.md`.
+  Falta real: 16 vendas antigas do GastroMundi (R$ 1.272,70) fora da tabela nova; correção 20270125
+  com cenário e ensaio em leitura na produção, à espera da autorização do dono.
 ## Rodada 164, banco local igual à produção (Onda 6, tarefas 6.2 e 6.3), 2026-12-16
 - Spec: specs/banco-local-igual-a-producao.md
 - Resultado: 4 de 4 critérios. Montagem sem erro (Vault imitado, `itens_fiscal` no núcleo, migration
