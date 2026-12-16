@@ -19,9 +19,11 @@
 --
 -- As duas regras são copiadas sem mudança das migrations de origem.
 --
--- Fica de fora, para decisão do dono: as nove regras de plano de
--- 20260717 (estoque, lancamentos e clientes por módulo), que também não
--- estão em produção.
+-- Fica de fora por decisão do dono (decisão 050, um plano só por
+-- enquanto): as nove regras de plano de 20260717 (estoque, lancamentos e
+-- clientes por módulo), que também não estão em produção.
+--
+-- Aplicada em produção em 2026-12-16, depois da 20270121.
 --
 -- Idempotente.
 -- ══════════════════════════════════════════════════════════════════

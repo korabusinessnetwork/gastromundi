@@ -32,6 +32,9 @@
 --
 -- Tabelas só do servidor: RLS ligada e nenhuma policy, sem acesso de anon,
 -- authenticated nem service_role. Idempotente.
+--
+-- Aplicada em produção em 2026-12-16: referência inicial com 460 objetos,
+-- zero divergências, agendamento vigia-do-banco ativo como postgres.
 -- ══════════════════════════════════════════════════════════════════
 
 -- ── Tabelas ───────────────────────────────────────────────────────

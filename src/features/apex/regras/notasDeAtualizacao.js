@@ -27,6 +27,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "Todo dia de madrugada o banco se compara com o que as atualizações registradas deixaram, e cada atualização nova passa a registrar o que mudou." },
       { tipo: "corrigido", texto: "Os dados fiscais do estabelecimento (CNPJ, inscrições e endereço do emitente) deixam de aparecer para o garçom; continuam com caixa, gerente e administrador." },
       { tipo: "corrigido", texto: "O caixa volta a guardar o endereço do Kora Printer na rede, e o celular do garçom não perde a ligação quando o endereço do computador muda." },
+      { tipo: "interno", texto: "O vigia do banco e as duas correções de acesso já valem no sistema em uso." },
     ],
   },
   {
