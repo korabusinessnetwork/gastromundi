@@ -1415,6 +1415,8 @@ CREATE TABLE public.vigia_conferencias (
 --   (toda migration termina com vigia_aceitar('<nome>'); o pg_cron roda vigia_conferir às 9h17 UTC;
 --   nenhuma é chamável pela API)
 -- console_vigia_do_banco()                                → 20270121_vigia_do_banco.sql (só plataforma)
+-- vigia_evento_sentry(dsn, abertas, objetos) / vigia_avisar_sentry(abertas, objetos) → 20270126_vigia_avisa_sentry.sql
+--   (divergência nova manda evento ao Sentry pelo pg_net, com o DSN do Vault 'vigia_sentry_dsn'; nenhuma é chamável pela API)
 -- verificar_senha_admin(p_password text, p_username text)  → 20240106_rpc_verificar_senha.sql
 --   (rate limit por auth_id em senha_admin_tentativas — 20260802)
 -- login_tentativas_estado(p_chave text)                    → 20260927_login_tentativas_servidor.sql

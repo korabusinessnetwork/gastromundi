@@ -1,3 +1,8 @@
+## Rodada 166, vigia do banco avisa pelo Sentry (Onda 6, tarefa 6.5), 2026-12-16
+- Spec: specs/vigia-avisa-sentry.md
+- Resultado: 5 de 5 critérios. Migration 20270126 (pg_net, evento só com nomes de objetos, aviso só
+  de divergência nova), cenário 80 com 22 conferências. Falta o dono: autorizar a aplicação, guardar
+  o DSN no Vault e ligar o alerta de "novo problema" no Sentry.
 ## Rodada 165, conferência dos dados das migrations manuais (Onda 6, tarefa 6.4), 2026-12-16
 - Spec: specs/conferencia-dos-dados-manuais.md
 - Resultado: 3 de 3 critérios. Relatório em `docs/09_BACKLOG/revisao_2026-12/CONFERENCIA_DOS_DADOS_MANUAIS.md`.
