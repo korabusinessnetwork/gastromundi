@@ -1,3 +1,8 @@
+## Rodada 169, falha ao avançar o pedido aparece na Cozinha do computador (TD024), 2026-12-16
+- Spec: specs/td024-cozinha-falha-visivel.md
+- Resultado: 6 de 6 critérios. Aviso na tela com a comanda, como no celular; 5 testes novos. Suíte
+  431 arquivos e 6070 testes, verde; build limpo. Sem migration.
+- Próximo item recomendado: TD023 (editar e remover mesa escondidos atrás do mouse).
 ## Rodada 168, roteiro de fluxos críticos atualizado para dezembro, 2026-12-16
 - Resultado: `npm run fluxos` de 5 para 13 de 13. Nenhuma falha era defeito do sistema: o roteiro
   esperava a tela e as gravações de novembro. Ajustes: Console abre no Dashboard, valor da comanda com

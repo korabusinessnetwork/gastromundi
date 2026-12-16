@@ -173,6 +173,88 @@ describe("CozinhaView", () => {
   });
 });
 
+// TD024: a falha em "Iniciar preparo" ou "Marcar pronto" ia só para o console;
+// o cozinheiro não via nada e achava que o clique não tinha pegado.
+describe("CozinhaView, falha ao avançar o pedido (TD024)", () => {
+  // Só o update falha: a carga do painel continua funcionando.
+  const falharUpdate = (erro) =>
+    mockSupabase.current.setTableHandler("pending", ({ method }) =>
+      method === "update" ? { data: null, error: erro } : undefined);
+
+  it("iniciar preparo que falha avisa na tela, com a comanda", async () => {
+    mockSupabase.current.setTableResult("pending", { data: [pedidoAguardando], error: null });
+    falharUpdate({ message: "network error" });
+    const user = userEvent.setup();
+
+    renderWithProviders(<CozinhaView />);
+    await waitFor(() => expect(screen.getByText("Comanda 5")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /iniciar preparo/i }));
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("Não deu para começar o preparo da Comanda 5. Tente de novo.");
+    expect(screen.getByRole("button", { name: /iniciar preparo/i })).toBeEnabled();
+  });
+
+  it("marcar pronto que falha avisa na tela, com a comanda", async () => {
+    mockSupabase.current.setTableResult("pending", { data: [pedidoEmPreparo], error: null });
+    falharUpdate({ message: "network error" });
+    const user = userEvent.setup();
+
+    renderWithProviders(<CozinhaView />);
+    await waitFor(() => expect(screen.getByText("Comanda 7")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /marcar pronto/i }));
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("Não deu para marcar como pronto a Comanda 7. Tente de novo.");
+  });
+
+  it("falha que lança exceção também avisa, sem travar o botão", async () => {
+    mockSupabase.current.setTableResult("pending", { data: [pedidoAguardando], error: null });
+    mockSupabase.current.setTableHandler("pending", ({ method }) => {
+      if (method === "update") throw new Error("Failed to fetch");
+      return undefined;
+    });
+    const user = userEvent.setup();
+
+    renderWithProviders(<CozinhaView />);
+    await waitFor(() => expect(screen.getByText("Comanda 5")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /iniciar preparo/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/começar o preparo da Comanda 5/);
+    expect(screen.getByRole("button", { name: /iniciar preparo/i })).toBeEnabled();
+  });
+
+  it("nova tentativa que dá certo tira o aviso", async () => {
+    mockSupabase.current.setTableResult("pending", { data: [pedidoAguardando], error: null });
+    falharUpdate({ message: "network error" });
+    const user = userEvent.setup();
+
+    renderWithProviders(<CozinhaView />);
+    await waitFor(() => expect(screen.getByText("Comanda 5")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /iniciar preparo/i }));
+    await screen.findByRole("alert");
+
+    mockSupabase.current.setTableHandler("pending", () => undefined);
+    await user.click(screen.getByRole("button", { name: /iniciar preparo/i }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it("ação que dá certo não mostra aviso nenhum", async () => {
+    mockSupabase.current.setTableResult("pending", { data: [pedidoAguardando], error: null });
+    const user = userEvent.setup();
+
+    renderWithProviders(<CozinhaView />);
+    await waitFor(() => expect(screen.getByText("Comanda 5")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /iniciar preparo/i }));
+
+    await waitFor(() => {
+      expect(mockSupabase.current.calls.some((c) => c.table === "pending" && c.method === "update")).toBe(true);
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
 // Refatoração 4.8: o cartão do computador usava o status cru, e o pedido sem
 // status de cozinha aparecia em "Aguardando" sem o botão de começar o preparo.
 describe("CozinhaView, pedido sem status de cozinha", () => {

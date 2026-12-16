@@ -41,27 +41,29 @@ export default function CozinhaView() {
 
   const marcarProcessando = (id, valor) => setProcessando((prev) => ({ ...prev, [id]: valor }));
 
-  const handleIniciarPreparo = async (pedido) => {
+  // TD024: a falha de uma ação aparece na tela, como no módulo do celular.
+  // Antes ia só para o console, e o cozinheiro achava que o clique não pegou.
+  const [erroAcao, setErroAcao] = useState("");
+
+  const executar = async (pedido, acao, mensagemErro) => {
     if (processando[pedido.id]) return;
     marcarProcessando(pedido.id, true);
+    setErroAcao("");
     try {
-      const { error } = await iniciarPreparo(pedido.id, currentUser?.username);
-      if (error) console.error("[cozinha] erro ao iniciar preparo:", error);
+      const { error } = await acao(pedido.id, currentUser?.username);
+      if (error) setErroAcao(mensagemErro);
+    } catch {
+      setErroAcao(mensagemErro);
     } finally {
       marcarProcessando(pedido.id, false);
     }
   };
 
-  const handleMarcarPronto = async (pedido) => {
-    if (processando[pedido.id]) return;
-    marcarProcessando(pedido.id, true);
-    try {
-      const { error } = await marcarPronto(pedido.id, currentUser?.username);
-      if (error) console.error("[cozinha] erro ao marcar pronto:", error);
-    } finally {
-      marcarProcessando(pedido.id, false);
-    }
-  };
+  const handleIniciarPreparo = (pedido) =>
+    executar(pedido, iniciarPreparo, `Não deu para começar o preparo da ${fmtComanda(pedido.comanda)}. Tente de novo.`);
+
+  const handleMarcarPronto = (pedido) =>
+    executar(pedido, marcarPronto, `Não deu para marcar como pronto a ${fmtComanda(pedido.comanda)}. Tente de novo.`);
 
   // Via de produção: 1 clique imprime a comanda no destino do perfil —
   // impressora térmica pela Ponte KORA (que enfileira e reimprime sozinha
@@ -96,6 +98,13 @@ export default function CozinhaView() {
           <button type="button" className="cozinha-view__erro-btn" onClick={recarregar} disabled={loading}>
             {loading ? "Tentando…" : "Tentar de novo"}
           </button>
+        </div>
+      )}
+
+      {erroAcao && (
+        <div className="cozinha-view__erro" role="alert">
+          <LuTriangleAlert size={sz.fontLg} color="var(--gm-red)" />
+          <span className="cozinha-view__erro-texto">{erroAcao}</span>
         </div>
       )}
 
