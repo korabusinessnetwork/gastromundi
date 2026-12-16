@@ -186,9 +186,14 @@ export function agruparVendasPorDia(vendas, opts = {}) {
 
 /**
  * Resolve o intervalo [ini, fim] em milissegundos de um período nomeado
- * do RelatorioView. Espelha a lógica de filtrarPorPeriodo (dia no fuso do
- * estabelecimento) para as agregações admin baterem com a lista de vendas.
- * "tudo" e um custom vazio retornam {ini:null, fim:null} (sem recorte).
+ * do RelatorioView, no fuso do estabelecimento (R-08). É a ÚNICA regra de
+ * recorte: filtrarPorPeriodo (lista de vendas) usa esta função, então a lista
+ * e as agregações contam as mesmas vendas.
+ *
+ * O fim é o fim do período, não "agora" (TD025, decisão do dono): hoje, 7 e 30
+ * dias vão até o fim do dia de hoje, e uma venda com horário no futuro (relógio
+ * do aparelho errado) que caia no período entra. Custom sem data final não tem
+ * fim (`fim: null`). "tudo" e um custom vazio retornam {ini:null, fim:null}.
  *
  * @param {"hoje"|"semana"|"mes"|"tudo"|"custom"} periodo
  * @param {string} [customInicio] - "YYYY-MM-DD"
@@ -202,12 +207,29 @@ export function intervaloPeriodo(periodo, customInicio, customFim, agora = Date.
     const ini = customInicio ? inicioDoDiaNoFuso(customInicio, tz) : null;
     const fim = customFim ? fimDoDiaNoFuso(customFim, tz) : null;
     if (ini == null && fim == null) return { ini: null, fim: null };
-    return { ini: ini ?? 0, fim: fim ?? agora };
+    return { ini: ini ?? 0, fim };
   }
-  const hojeInicio = inicioDoDiaNoFuso(diaLocalISO(new Date(agora), tz), tz);
-  if (periodo === "hoje") return { ini: hojeInicio, fim: agora };
+  const hoje = diaLocalISO(new Date(agora), tz);
+  const fim = fimDoDiaNoFuso(hoje, tz);
+  if (periodo === "hoje") return { ini: inicioDoDiaNoFuso(hoje, tz), fim };
   const dias = periodo === "semana" ? 7 : 30;
-  return { ini: agora - dias * 24 * 60 * 60 * 1000, fim: agora };
+  return { ini: agora - dias * 24 * 60 * 60 * 1000, fim };
+}
+
+/**
+ * O mesmo período, mas terminando "agora" nos períodos relativos e no custom
+ * sem data final. Existe só para medir quanto do período já passou: a
+ * comparação com o período anterior de mesma duração (Admin) compara hoje até
+ * agora contra as mesmas horas antes, e não meio dia contra um dia inteiro.
+ * Não use para decidir que venda entra no período; isso é intervaloPeriodo.
+ *
+ * @returns {{ini:number|null, fim:number|null}}
+ */
+export function intervaloPeriodoAteAgora(periodo, customInicio, customFim, agora = Date.now(), tz = fusoAtual) {
+  const { ini, fim } = intervaloPeriodo(periodo, customInicio, customFim, agora, tz);
+  if (ini == null && fim == null) return { ini, fim };
+  if (periodo === "custom" && customFim) return { ini, fim };
+  return { ini, fim: agora };
 }
 
 /**

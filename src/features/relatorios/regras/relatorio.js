@@ -10,16 +10,15 @@ export const ABAS_BASE = ["Vendas", "Delivery", "Desempenho", "Cancelamentos", "
 
 export const SALE_PREFIXES = new Set(["comanda", "itens", "produto"]);
 
-// O recorte é o mesmo de intervaloPeriodo, no fuso do estabelecimento (R-08):
-// a lista, os totais e o gráfico por dia sempre concordam.
+// O recorte é o de intervaloPeriodo, no fuso do estabelecimento (R-08), sem
+// regra própria: a lista, os totais e o gráfico por dia sempre concordam,
+// inclusive sobre a venda com horário no futuro dentro do período (TD025).
 export function filtrarPorPeriodo(list, campo, periodo, customInicio, customFim, agora = Date.now()) {
-  if (periodo === "tudo") return list;
-  if (periodo === "custom" && !customInicio && !customFim) return list;
   const { ini, fim } = intervaloPeriodo(periodo, customInicio, customFim, agora);
-  const limiteFim = periodo === "custom" && customFim ? fim : Infinity;
+  if (ini == null && fim == null) return list;
   return list.filter(r => {
     const t = r[campo] ? new Date(r[campo]).getTime() : 0;
-    return t >= ini && t <= limiteFim;
+    return (ini == null || t >= ini) && (fim == null || t <= fim);
   });
 }
 

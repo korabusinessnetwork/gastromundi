@@ -86,6 +86,35 @@ describe("recortes de período no fuso do estabelecimento", () => {
     expect(filtrarPorPeriodo(vendas, "at", "custom", "2026-12-07", "2026-12-07", agora)).toHaveLength(1);
   });
 
+  // TD025: a lista (filtrarPorPeriodo) e as agregações (intervaloPeriodo)
+  // contam a mesma venda com horário no futuro, desde que caia no período.
+  const dentro = (vendas, { ini, fim }) =>
+    vendas.filter((v) => { const t = new Date(v.at).getTime(); return (ini == null || t >= ini) && (fim == null || t <= fim); });
+
+  it("venda com horário no futuro, ainda hoje, entra na lista e nas agregações", () => {
+    definirFusoDoEstabelecimento("America/Manaus");
+    const cedo = new Date("2026-12-07T15:00:00Z").getTime(); // 11h de segunda em Manaus
+    const vendas = [
+      { at: "2026-12-07T14:00:00Z" }, // 10h, já passou
+      { at: "2026-12-08T02:00:00Z" }, // 22h, relógio adiantado
+      { at: "2026-12-08T05:00:00Z" }, // 01h de terça, fora de hoje
+    ];
+    for (const periodo of ["hoje", "semana", "mes"]) {
+      const lista = filtrarPorPeriodo(vendas, "at", periodo, "", "", cedo);
+      const agregadas = dentro(vendas, intervaloPeriodo(periodo, "", "", cedo));
+      expect(lista).toEqual(vendas.slice(0, 2));
+      expect(agregadas).toEqual(lista);
+    }
+  });
+
+  it("custom só com data inicial conta a venda no futuro nas duas contas", () => {
+    definirFusoDoEstabelecimento("America/Manaus");
+    const vendas = [{ at: "2026-12-07T14:00:00Z" }, { at: "2027-01-05T14:00:00Z" }];
+    const lista = filtrarPorPeriodo(vendas, "at", "custom", "2026-12-01", "", agora);
+    expect(lista).toHaveLength(2);
+    expect(dentro(vendas, intervaloPeriodo("custom", "2026-12-01", "", agora))).toEqual(lista);
+  });
+
   it("mês e últimos dias saem do dia do estabelecimento", () => {
     definirFusoDoEstabelecimento("America/Manaus");
     // 2027-01-01T03:30Z: em Manaus ainda é 31/12.

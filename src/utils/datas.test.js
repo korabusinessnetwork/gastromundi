@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { diaLocalISO, hojeLocalISO, diaLocalDaqui, rotuloDiaBR, agruparVendasPorDia, intervaloPeriodo, agruparVendasPorOperador } from "./datas";
+import { diaLocalISO, hojeLocalISO, diaLocalDaqui, rotuloDiaBR, agruparVendasPorDia, intervaloPeriodo, intervaloPeriodoAteAgora, agruparVendasPorOperador } from "./datas";
 import { totalPorMetodo } from "./pagamentos";
 
 describe("diaLocalISO", () => {
@@ -126,10 +126,26 @@ describe("intervaloPeriodo", () => {
     expect(intervaloPeriodo("tudo", "", "", agora)).toEqual({ ini: null, fim: null });
   });
 
-  it("'semana' cobre os últimos 7 dias", () => {
+  // TD025: o fim já foi "agora". Mudou porque a lista de vendas nunca limitou o
+  // fim, e uma venda com horário no futuro (relógio do aparelho errado) entrava
+  // numa conta e sumia da outra. Decisão do dono: o fim do período é o fim do
+  // dia de hoje no fuso do estabelecimento; a venda existe e o dinheiro entrou.
+  it("'semana' cobre os últimos 7 dias e vai até o fim de hoje", () => {
     const { ini, fim } = intervaloPeriodo("semana", "", "", agora);
-    expect(fim).toBe(agora);
+    expect(new Date(fim).toISOString()).toBe("2026-07-22T02:59:59.999Z"); // 23h59 de São Paulo
     expect(agora - ini).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+
+  it("'hoje' vai da meia-noite ao fim do dia, não só até agora", () => {
+    const { ini, fim } = intervaloPeriodo("hoje", "", "", agora);
+    expect(new Date(ini).toISOString()).toBe("2026-07-21T03:00:00.000Z");
+    expect(new Date(fim).toISOString()).toBe("2026-07-22T02:59:59.999Z");
+  });
+
+  it("custom só com data inicial não tem fim", () => {
+    const { ini, fim } = intervaloPeriodo("custom", "2026-07-10", "", agora);
+    expect(new Date(ini).toISOString()).toBe("2026-07-10T03:00:00.000Z");
+    expect(fim).toBeNull();
   });
 
   it("'mes' cobre os últimos 30 dias", () => {
@@ -145,6 +161,33 @@ describe("intervaloPeriodo", () => {
 
   it("custom vazio não recorta", () => {
     expect(intervaloPeriodo("custom", "", "", agora)).toEqual({ ini: null, fim: null });
+  });
+});
+
+// A comparação com o período anterior do Admin mede "até agora": hoje até as
+// 12h contra as 12 horas anteriores. Com o fim no fim do dia ela compararia
+// meio dia contra um dia inteiro, então fica com o recorte antigo, explícito.
+describe("intervaloPeriodoAteAgora", () => {
+  const agora = new Date("2026-07-21T15:00:00.000Z").getTime();
+
+  it("períodos relativos terminam agora", () => {
+    expect(intervaloPeriodoAteAgora("hoje", "", "", agora).fim).toBe(agora);
+    expect(intervaloPeriodoAteAgora("semana", "", "", agora)).toEqual({ ini: agora - 7 * 24 * 60 * 60 * 1000, fim: agora });
+    expect(intervaloPeriodoAteAgora("mes", "", "", agora).fim).toBe(agora);
+  });
+
+  it("custom com data final mantém o fim do último dia", () => {
+    expect(intervaloPeriodoAteAgora("custom", "2026-07-10", "2026-07-15", agora))
+      .toEqual(intervaloPeriodo("custom", "2026-07-10", "2026-07-15", agora));
+  });
+
+  it("custom sem data final termina agora", () => {
+    expect(intervaloPeriodoAteAgora("custom", "2026-07-10", "", agora).fim).toBe(agora);
+  });
+
+  it("sem recorte continua sem recorte", () => {
+    expect(intervaloPeriodoAteAgora("tudo", "", "", agora)).toEqual({ ini: null, fim: null });
+    expect(intervaloPeriodoAteAgora("custom", "", "", agora)).toEqual({ ini: null, fim: null });
   });
 });
 

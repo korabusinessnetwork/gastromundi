@@ -3,7 +3,7 @@ import { formatarReais } from "@/lib/dinheiro";
 import { origemDaVenda, ROTULO_ORIGEM } from "@/features/relatorios/regras/relatorioDelivery";
 import { formatarFormaPagamento } from "@/features/delivery/dados/deliveryPedidos";
 import { normalizarPagamentos, totalPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
-import { agruparVendasPorDia, rotuloDiaBR, intervaloPeriodo, agruparVendasPorOperador } from "@/utils/datas";
+import { agruparVendasPorDia, rotuloDiaBR, intervaloPeriodo, intervaloPeriodoAteAgora, agruparVendasPorOperador } from "@/utils/datas";
 import {
   calcularVariacaoPercentual,
 } from "@/features/relatorios/dados/relatorios";
@@ -118,8 +118,11 @@ export function useRelatorios() {
     const ticket = ticketMedio(totalAtual, atuais.length);
 
     let totalAnterior = null, variacao = null;
-    if (ini != null && fim != null) {
-      const dur = fim - ini;
+    // A duração da comparação é o trecho já decorrido ("até agora"); o recorte
+    // das vendas atuais vai até o fim do período (TD025).
+    const decorrido = intervaloPeriodoAteAgora(periodo, customInicio, customFim);
+    if (decorrido.ini != null && decorrido.fim != null) {
+      const dur = decorrido.fim - decorrido.ini;
       const prevIni = ini - dur, prevFim = ini;
       const anteriores = sales.filter((v) => { const t = atMs(v); return t >= prevIni && t < prevFim; });
       totalAnterior = anteriores.reduce((s, v) => s + (v.total ?? 0), 0);
