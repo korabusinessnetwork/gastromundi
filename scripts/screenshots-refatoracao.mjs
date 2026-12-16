@@ -279,21 +279,21 @@ function roteiro(largura) {
     nome: "app-pdv-confirmar-finalizar", perfil: "dono", caminho: "/app/pdv",
     passo: async (page) => {
       await abrirComanda15(page);
-      await page.getByRole("button", { name: /Finalizar Comanda/ }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /Finalizar comanda/i }).first().click({ timeout: 3000 });
     },
   });
   telas.push({
     nome: "app-pdv-finalizar", perfil: "dono", caminho: "/app/pdv",
     passo: async (page) => {
       await abrirComanda15(page);
-      await page.getByRole("button", { name: /Finalizar Comanda/ }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /Finalizar comanda/i }).first().click({ timeout: 3000 });
       await page.getByRole("button", { name: "Sim, finalizar" }).click({ timeout: 3000 });
     },
   });
   // Fase 5: estados do painel de pagamento (troco, falta, divisor, divisão).
   const irParaPagamento = async (page) => {
     await abrirComanda15(page);
-    await page.getByRole("button", { name: /Finalizar Comanda/ }).first().click({ timeout: 3000 });
+    await page.getByRole("button", { name: /Finalizar comanda/i }).first().click({ timeout: 3000 });
     await page.getByRole("button", { name: "Sim, finalizar" }).click({ timeout: 3000 });
   };
   const escolherDinheiro = async (page, recebido) => {
@@ -632,7 +632,7 @@ function roteiro(largura) {
     } });
   const modoRemocao = async (page) => {
     await irParaPagamento(page);
-    await page.getByRole("button", { name: /Remover produto/ }).click({ timeout: 3000 });
+    await page.getByRole("button", { name: /Remover item/ }).click({ timeout: 3000 });
   };
   telas.push({ nome: "app-pdv-remover-modo", perfil: "dono", caminho: "/app/pdv", passo: modoRemocao });
   telas.push({ nome: "app-pdv-remover-item", perfil: "dono", caminho: "/app/pdv",
@@ -1227,13 +1227,13 @@ function roteiro(largura) {
   telas.push({ nome: "app-pdv-checkout-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024,
     passo: async (page) => {
       await page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });
-      await page.getByRole("button", { name: /Finalizar Comanda/ }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /Finalizar comanda/i }).first().click({ timeout: 3000 });
       await page.getByRole("button", { name: /Sim, finalizar/ }).click({ timeout: 3000 });
     } });
   telas.push({ nome: "app-pdv-finalizar-1024", perfil: "dono", caminho: "/app/pdv", viewport: em1024,
     passo: async (page) => {
       await page.locator("button.comanda-card", { hasText: /R\$ 32[.,]00/ }).first().click({ timeout: 3000 });
-      await page.getByRole("button", { name: /Finalizar Comanda/ }).first().click({ timeout: 3000 });
+      await page.getByRole("button", { name: /Finalizar comanda/i }).first().click({ timeout: 3000 });
     } });
   // Pedidos do dono em 28/11: categoria por lista com busca, e editar ou
   // excluir a forma de pagamento criada pelo estabelecimento.

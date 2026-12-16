@@ -1,3 +1,9 @@
+## Rodada 171, janelas com a fonte e a cor do título do tema (TD026), 2026-12-16
+- Spec: specs/td026-janelas-fonte-e-titulo.md
+- Resultado: 4 de 4 critérios. A fonte serifada já estava resolvida pela rodada 1.4 da revisão (fonte no
+  `body`); sobrava o título "Desconto / Acréscimo" em branco fixo, que sumia num tema claro. Guarda nova
+  sobre a cor dos títulos do pagamento; roteiro de fotos ajustado aos textos novos do PDV. Sem migration.
+- Próximo item recomendado: TD027 (aviso no console da janela de Impostos, campo de observação vazio).
 ## Rodada 170, editar e remover mesa sempre à vista no cadastro (TD023), 2026-12-16
 - Spec: specs/td023-mesas-acoes-visiveis.md
 - Resultado: 5 de 5 critérios. Botões sempre à vista, um em cada canto, 26 pixels; roteiro de fotos

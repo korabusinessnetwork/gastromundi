@@ -39,6 +39,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "Nova revisão de segurança das mudanças do dia, sem falha que alguém consiga usar. As funções do banco que falam com a internet ficam como o Supabase instala, por decisão do dono: hoje ninguém de fora consegue usá-las." },
       { tipo: "corrigido", texto: "Cozinha no computador: quando Iniciar preparo ou Marcar pronto não funciona, a tela avisa qual comanda não avançou e pede para tentar de novo." },
       { tipo: "melhoria", texto: "Cadastro de mesas: os botões de editar e remover ficam sempre à vista em cada mesa, sem precisar passar o mouse em cima, e maiores para o toque." },
+      { tipo: "corrigido", texto: "Pagamento: o título da janela de desconto e acréscimo volta a aparecer quando o estabelecimento usa cores claras." },
       { tipo: "interno", texto: "A preparação automática do ambiente de desenvolvimento na nuvem instala as peças do sistema sem alterar a lista de versões." },
     ],
   },

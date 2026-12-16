@@ -1215,7 +1215,8 @@
 }
 .ajuste__titulo {
   font-weight: 800;
-  color: #fff;
+  /* Cor do tema (TD026): o #fff cravado sumia no fundo branco de um tema claro. */
+  color: var(--gm-text);
 }
 .pag-janela__subtitulo {
   font-weight: 700;
