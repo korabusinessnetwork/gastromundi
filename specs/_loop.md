@@ -1,3 +1,11 @@
+## Rodada 174, um recorte de período só nos relatórios (TD025), 2026-12-16
+- Spec: specs/td025-recorte-de-periodo-unico.md
+- Resultado: lista de vendas e agregações usam `intervaloPeriodo`, que vai até o fim do período (decisão
+  do dono: venda com horário no futuro dentro do período entra nas duas). A comparação com o período
+  anterior mede o trecho decorrido por `intervaloPeriodoAteAgora`, sem mudar de resultado. 9 testes
+  novos. Feito por agente em paralelo, revisado na integração. Sem migration.
+- Próximo item recomendado: das 10 falhas silenciosas da varredura de 2026-12-16, a das escolhas do
+  produto apagadas ao editar (`useProdutos.js`, `ModalCombo.jsx`).
 ## Rodada 173, alertas de estoque dizem quem estava operando (TD021), 2026-12-16
 - Spec: specs/td021-alerta-de-estoque-com-operador.md
 - Resultado: 4 de 4 critérios. Operador em `origem.dados.operador` e no texto dos quatro alertas,
