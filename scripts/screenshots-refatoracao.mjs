@@ -1108,13 +1108,13 @@ function roteiro(largura) {
     }) });
   telas.push({ nome: "app-configuracoes-mesas-editar", perfil: "dono", caminho: "/app/configuracoes",
     preparar: comMesasPosicionadas(false), passo: naMesas(async (page) => {
-      await cardAdmin(page, 2).hover({ timeout: 3000 });
-      await page.getByTitle("Editar").click({ timeout: 3000 });
+      // TD023: os botões ficam sempre à vista, um por mesa.
+      await page.getByRole("button", { name: "Editar mesa 2", exact: true }).click({ timeout: 3000 });
     }) });
   telas.push({ nome: "app-configuracoes-mesas-remover", perfil: "dono", caminho: "/app/configuracoes",
     preparar: comMesasPosicionadas(false), passo: naMesas(async (page) => {
-      await cardAdmin(page, 2).hover({ timeout: 3000 });
-      await page.getByTitle("Remover").click({ timeout: 3000 });
+      // TD023: os botões ficam sempre à vista, um por mesa.
+      await page.getByRole("button", { name: "Remover mesa 2", exact: true }).click({ timeout: 3000 });
     }) });
   // Fase 5: Unidades de Medida (hover, adicionar, excluir), Radar com uma
   // categoria num grupo, Delivery com o horário automático e Usuários com a

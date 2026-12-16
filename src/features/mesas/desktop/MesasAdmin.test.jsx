@@ -5,7 +5,7 @@
 // prendem o caminho que o gerente usa: abrir o mapa, criar mesa, recusar número
 // repetido e excluir com confirmação.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
 
 const banco = vi.hoisted(() => ({ mesas: [] }));
 vi.mock("@/features/mesas/dados/mesas", () => ({
@@ -62,10 +62,23 @@ describe("MesasAdmin", () => {
     expect(screen.getByText("Já existe uma mesa com este número/nome.")).toBeInTheDocument();
   });
 
+  // TD023: os botões só apareciam com o mouse em cima, e na tela de toque a
+  // ação ficava escondida para quem não sabia que ela existia.
+  it("editar e remover aparecem sem passar o mouse, em cada mesa", async () => {
+    await montar();
+    const cartao = screen.getByText("1").closest("[draggable]");
+    expect(within(cartao).getByRole("button", { name: "Editar mesa 1" })).toBeInTheDocument();
+    expect(within(cartao).getByRole("button", { name: "Remover mesa 1" })).toBeInTheDocument();
+  });
+
+  it("editar pelo botão do cartão abre a janela da mesa, sem passar o mouse", async () => {
+    await montar();
+    await clicar(screen.getByRole("button", { name: "Editar mesa 1" }));
+    expect(screen.getByDisplayValue("1")).toBeInTheDocument();
+  });
+
   it("excluir pede confirmação e só então remove", async () => {
     await montar();
-    // Os botões do cartão aparecem com o mouse em cima, como no uso real.
-    fireEvent.mouseEnter(screen.getByText("1").closest("[draggable]"));
     await clicar(screen.getByTitle("Remover"));
     expect(excluirMesa).not.toHaveBeenCalled();
 

@@ -363,16 +363,13 @@
   background: color-mix(in srgb, var(--gm-accent) 6%, transparent);
   border-color: color-mix(in srgb, var(--gm-accent) 40%, transparent);
 }
-.mesas-admin__card-acoes {
+/* Editar e remover sempre à vista (TD023), um em cada canto de cima,
+   longe do número no centro do cartão. */
+.mesas-admin__card-botao {
   position: absolute;
   top: 5px;
-  right: 5px;
-  display: flex;
-  gap: 4px;
-}
-.mesas-admin__card-botao {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   border-radius: 6px;
   background: var(--gm-card);
   border: 1px solid var(--gm-border);
@@ -384,7 +381,11 @@
   padding: 0;
   line-height: 0;
 }
+.mesas-admin__card-botao--editar {
+  left: 5px;
+}
 .mesas-admin__card-botao--remover {
+  right: 5px;
   background: color-mix(in srgb, var(--gm-red) 9%, transparent);
   border-color: color-mix(in srgb, var(--gm-red) 20%, transparent);
   color: var(--gm-red);

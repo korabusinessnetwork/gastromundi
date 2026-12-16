@@ -1,3 +1,9 @@
+## Rodada 170, editar e remover mesa sempre à vista no cadastro (TD023), 2026-12-16
+- Spec: specs/td023-mesas-acoes-visiveis.md
+- Resultado: 5 de 5 critérios. Botões sempre à vista, um em cada canto, 26 pixels; roteiro de fotos
+  ajustado para clicar sem passar o mouse. Sem migration.
+- Próximo item recomendado: TD026 (janelas abertas por cima da tela com fonte serifada e título que
+  some no tema claro), barato e visível.
 ## Rodada 169, falha ao avançar o pedido aparece na Cozinha do computador (TD024), 2026-12-16
 - Spec: specs/td024-cozinha-falha-visivel.md
 - Resultado: 6 de 6 critérios. Aviso na tela com a comanda, como no celular; 5 testes novos. Suíte
