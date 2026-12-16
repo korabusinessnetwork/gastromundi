@@ -36,7 +36,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "O banco não aceita mais conexão direta pela internet; o sistema continua usando o caminho de sempre." },
       { tipo: "interno", texto: "O teste automático que percorre as telas como quem usa o sistema voltou a passar nos 13 caminhos principais: vender, fechar o caixa, lançar pelo celular, pedir pelo cardápio e criar estabelecimento." },
       { tipo: "interno", texto: "Conferência completa do banco em uso contra o que está registrado, na estrutura e nos dados das atualizações antigas; o que faltava foi corrigido." },
-      { tipo: "interno", texto: "Nova revisão de segurança das mudanças do dia, sem falha que alguém consiga usar. Um ajuste de proteção nas funções do banco que falam com a internet depende do painel do Supabase e ficou anotado." },
+      { tipo: "interno", texto: "Nova revisão de segurança das mudanças do dia, sem falha que alguém consiga usar. As funções do banco que falam com a internet ficam como o Supabase instala, por decisão do dono: hoje ninguém de fora consegue usá-las." },
     ],
   },
   {

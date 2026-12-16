@@ -20,7 +20,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## B. No painel, grátis (só você consegue)
 
-0. **Decidir sobre o `pg_net` (revisão de 2026-12-16).** Visitante e usuário logado têm acesso às
+0. **[resolvido em 2026-12-16: manter, decisão 051] Decidir sobre o `pg_net` (revisão de 2026-12-16).** Visitante e usuário logado têm acesso às
    funções de internet do banco (`net.http_post` e afins) e às tabelas internas delas, pelo padrão do
    Supabase. Hoje ninguém de fora consegue usar isso: a API do site não expõe o esquema `net` e nenhuma
    função pública monta SQL com texto de fora. A migration 20270128 tentou retirar o acesso e não
