@@ -1,3 +1,9 @@
+## Rodada 168, roteiro de fluxos críticos atualizado para dezembro, 2026-12-16
+- Resultado: `npm run fluxos` de 5 para 13 de 13. Nenhuma falha era defeito do sistema: o roteiro
+  esperava a tela e as gravações de novembro. Ajustes: Console abre no Dashboard, valor da comanda com
+  vírgula, "Finalizar comanda", botão "Receber R$ ...", fechamento exige o valor conferido, endereço do
+  cardápio em campos separados com telefone obrigatório, venda por `registrar_venda_completa` e itens da
+  comanda por `gravar_itens_comanda`.
 ## Rodada 167, limite por aparelho e por origem na vitrine (Onda 6, tarefa 6.6, X-14), 2026-12-16
 - Spec: specs/delivery-limite-por-origem.md
 - Resultado: 6 de 6 critérios. Migration 20270127: 5 pedidos por aparelho e 10 por origem em 10

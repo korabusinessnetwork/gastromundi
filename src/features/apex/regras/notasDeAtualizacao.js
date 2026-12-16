@@ -34,6 +34,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Vitrine do delivery: quem faz muitos pedidos seguidos do mesmo aparelho ou da mesma rede espera alguns minutos, para ninguém travar os pedidos de verdade do restaurante." },
       { tipo: "interno", texto: "O vigia do banco passa a avisar a equipe por e-mail quando acha uma mudança feita por fora." },
       { tipo: "interno", texto: "O banco não aceita mais conexão direta pela internet; o sistema continua usando o caminho de sempre." },
+      { tipo: "interno", texto: "O teste automático que percorre as telas como quem usa o sistema voltou a passar nos 13 caminhos principais: vender, fechar o caixa, lançar pelo celular, pedir pelo cardápio e criar estabelecimento." },
     ],
   },
   {

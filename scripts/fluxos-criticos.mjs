@@ -82,7 +82,17 @@ const provisionamentoResponde = (contexto) => contexto.route(/\/functions\/v1\/p
   (route.request().method() === "OPTIONS" ? route.fallback()
     : responderJson({ tenant_id: "t-novo", nome: "Bar do Zé", admin: { username: "barze" } })(route)));
 
-const abrirComanda15 = (page) => page.locator("button.comanda-card", { hasText: "R$ 32.00" }).first().click({ timeout: 5000 });
+// O cartão da comanda mostra o valor no formato brasileiro (vírgula), desde as
+// ondas de dezembro de 2026.
+const abrirComanda15 = (page) => page.locator("button.comanda-card", { hasText: "R$ 32,00" }).first().click({ timeout: 5000 });
+
+// O Console abre no Dashboard (decisão 046); trocar plano e criar estabelecimento
+// ficam na aba Estabelecimentos.
+const abaEstabelecimentos = (page) => page.getByRole("button", { name: /^Estabelecimentos/ }).first().click({ timeout: 5000 });
+
+// A venda é gravada de uma vez pela função do banco (20270107, venda atômica):
+// cabeçalho, itens e pagamentos numa chamada só.
+const VENDA = "rpc/registrar_venda_completa";
 
 const XML_NOTA = `<?xml version="1.0" encoding="UTF-8"?>
 <nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe35261112345678000199550010000012341000012345" versao="4.00">
@@ -110,23 +120,33 @@ const FLUXOS = [
     nome: "caixa-vender-dinheiro", largura: "computador", perfil: "dono", caminho: "/app/pdv",
     passos: async (page) => {
       await abrirComanda15(page);
-      await page.getByRole("button", { name: /Finalizar Comanda/ }).first().click({ timeout: 5000 });
+      await page.getByRole("button", { name: /Finalizar comanda/i }).first().click({ timeout: 5000 });
       await page.getByRole("button", { name: "Sim, finalizar" }).click({ timeout: 5000 });
       await page.locator(".checkout-view__metodo-card", { hasText: "Dinheiro" }).click({ timeout: 5000 });
       await page.locator(".checkout-view__troco-input").fill("50", { timeout: 5000 });
-      await page.getByRole("button", { name: /Confirmar/ }).last().click({ timeout: 5000 });
+      await page.getByRole("button", { name: /Receber R\$/ }).last().click({ timeout: 5000 });
     },
     espera: [
-      grava("vendas", (c) => c?.total === 32 && c.comanda === "15", "a venda de R$ 32 da comanda 15"),
-      grava("venda_pagamentos", (c) => Array.isArray(c) && c.some((p) => p.metodo === "dinheiro" && p.valor === 32), "o pagamento em dinheiro"),
+      grava(VENDA, (c) => c?.p_venda?.total === 32 && c.p_venda.comanda === "15", "a venda de R$ 32 da comanda 15"),
+      grava(VENDA, (c) => Array.isArray(c?.p_pagamentos) && c.p_pagamentos.some((p) => p.metodo === "dinheiro" && p.valor === 32), "o pagamento em dinheiro"),
       grava("lancamentos", (c) => c?.origem === "venda" && c.valor === 32, "a receita no financeiro"),
-      ({ gravacoes }) => (gravacoes.filter((g) => g.alvo === "vendas").length === 1 ? null : "gravou a venda mais de uma vez"),
+      ({ gravacoes }) => (gravacoes.filter((g) => g.alvo === VENDA).length === 1 ? null : "gravou a venda mais de uma vez"),
     ],
   },
   {
     nome: "caixa-fechar", largura: "computador", perfil: "dono", caminho: "/app/pdv", preparar: semComandas,
     passos: async (page) => {
       await page.getByRole("button", { name: /Fechar Caixa/ }).first().click({ timeout: 5000 });
+      // O fechamento só confirma com cada forma de pagamento contada: aqui o
+      // operador conta exatamente o que o sistema esperava.
+      const sistema = page.locator(".fechamento-modal__valor-sistema");
+      const conferido = page.locator(".fechamento-modal__input-conferido");
+      await conferido.first().waitFor({ timeout: 5000 });
+      const n = await conferido.count();
+      for (let i = 0; i < n; i++) {
+        const texto = await sistema.nth(i).innerText();
+        await conferido.nth(i).fill(texto.replace(/[^\d,]/g, "").replace(",", "."), { timeout: 5000 });
+      }
       await page.locator(".fechamento-modal__btn-confirmar").click({ timeout: 5000 });
     },
     espera: [
@@ -169,6 +189,7 @@ const FLUXOS = [
   {
     nome: "console-trocar-plano", largura: "computador", perfil: "plataforma", caminho: "/console", preparar: consoleComUmEstabelecimento,
     passos: async (page) => {
+      await abaEstabelecimentos(page);
       await page.getByTitle("Trocar o plano deste estabelecimento").first().click({ timeout: 5000 });
       await page.locator("select").last().selectOption("completo", { timeout: 5000 });
       await page.getByRole("button", { name: "Salvar plano" }).click({ timeout: 5000 });
@@ -186,7 +207,8 @@ const FLUXOS = [
       for (const d of "15") await teclado.getByRole("button", { name: d, exact: true }).click({ timeout: 5000 });
       await page.getByRole("button", { name: "Adicionar à Comanda" }).click({ timeout: 5000 });
     },
-    espera: [grava("pending", (c, g) => g.metodo === "PATCH" && Array.isArray(c?.items) && c.items.some((i) => /Café expresso/.test(i.name ?? i.nome ?? "")), "o café na lista de itens da comanda")],
+    // Os itens da comanda são gravados pela função do banco, não por PATCH direto.
+    espera: [grava("rpc/gravar_itens_comanda", (c) => c?.p_id === "demo-comanda-15" && Array.isArray(c?.p_items) && c.p_items.some((i) => /Café expresso/.test(i.name ?? i.nome ?? "")), "o café na lista de itens da comanda 15")],
   },
   {
     // Sem internet no meio da venda: a venda fica guardada no aparelho e sobe
@@ -196,20 +218,20 @@ const FLUXOS = [
       await page.context().setOffline(true);
       await page.evaluate(() => globalThis.dispatchEvent(new Event("offline")));
       await abrirComanda15(page);
-      await page.getByRole("button", { name: /Finalizar Comanda/ }).first().click({ timeout: 5000 });
+      await page.getByRole("button", { name: /Finalizar comanda/i }).first().click({ timeout: 5000 });
       await page.getByRole("button", { name: "Sim, finalizar" }).click({ timeout: 5000 });
       await page.locator(".checkout-view__metodo-card", { hasText: "Dinheiro" }).click({ timeout: 5000 });
       await page.locator(".checkout-view__troco-input").fill("50", { timeout: 5000 });
-      await page.getByRole("button", { name: /Confirmar/ }).last().click({ timeout: 5000 });
+      await page.getByRole("button", { name: /Receber R\$/ }).last().click({ timeout: 5000 });
       await page.waitForTimeout(1500);
       await page.context().setOffline(false);
       await page.evaluate(() => globalThis.dispatchEvent(new Event("online")));
       await page.waitForTimeout(6000);
     },
     espera: [
-      grava("vendas", (c) => c?.total === 32, "a venda guardada sem internet"),
+      grava(VENDA, (c) => c?.p_venda?.total === 32, "a venda guardada sem internet"),
       ({ gravacoes }) => {
-        const n = new Set(gravacoes.filter((g) => g.alvo === "vendas").map((g) => g.corpo?.id)).size;
+        const n = new Set(gravacoes.filter((g) => g.alvo === VENDA).map((g) => g.corpo?.p_venda?.id)).size;
         return n === 1 ? null : `a venda subiu ${n} vezes com ids diferentes`;
       },
     ],
@@ -222,8 +244,13 @@ const FLUXOS = [
       await page.getByRole("button", { name: "Ver a sacola" }).click({ timeout: 5000 });
       await page.getByRole("button", { name: /Ir para a entrega/ }).click({ timeout: 5000 });
       await page.getByLabel("Seu nome").fill("Ana", { timeout: 5000 });
-      await page.getByLabel("Endereço (rua, número)").fill("Rua X, 10", { timeout: 5000 });
-      await page.getByLabel("CEP").fill("90000000", { timeout: 5000 });
+      // Telefone obrigatório e endereço em campos separados; o CEP é opcional e
+      // fica de fora para não depender da consulta de CEP na internet.
+      await page.getByLabel("Telefone").fill("51999990000", { timeout: 5000 });
+      await page.getByLabel("Cidade").fill("Porto Alegre", { timeout: 5000 });
+      await page.getByLabel("Bairro").fill("Centro", { timeout: 5000 });
+      await page.getByLabel("Rua").fill("Rua X", { timeout: 5000 });
+      await page.getByLabel("Número").fill("10", { timeout: 5000 });
       await page.waitForTimeout(1500);
       await page.getByRole("button", { name: "Ir para o pagamento" }).click({ timeout: 5000 });
       await page.getByText("Pix na entrega").click({ timeout: 5000 });
@@ -243,6 +270,7 @@ const FLUXOS = [
     nome: "console-criar-estabelecimento", largura: "computador", perfil: "plataforma", caminho: "/console",
     preparar: async (contexto) => { await consoleComUmEstabelecimento(contexto); await provisionamentoResponde(contexto); },
     passos: async (page) => {
+      await abaEstabelecimentos(page);
       await page.getByRole("button", { name: /Novo estabelecimento/ }).first().click({ timeout: 5000 });
       await page.getByLabel(/Nome do estabelecimento/i).fill("Bar do Zé", { timeout: 5000 });
       await page.getByLabel(/Nome do responsável/i).fill("José da Silva", { timeout: 5000 });
@@ -264,7 +292,7 @@ const FLUXOS = [
       await page.getByLabel("Valor recebido em dinheiro").fill("20", { timeout: 5000 });
       await page.getByRole("button", { name: "Confirmar pagamento" }).click({ timeout: 5000 });
     },
-    espera: [grava("vendas", (c) => c?.comanda === "Balcão", "a venda de balcão"), mostra("Pagamento registrado")],
+    espera: [grava(VENDA, (c) => c?.p_venda?.comanda === "Balcão", "a venda de balcão"), mostra("Pagamento registrado")],
   },
 ];
 
