@@ -37,6 +37,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "O teste automático que percorre as telas como quem usa o sistema voltou a passar nos 13 caminhos principais: vender, fechar o caixa, lançar pelo celular, pedir pelo cardápio e criar estabelecimento." },
       { tipo: "interno", texto: "Conferência completa do banco em uso contra o que está registrado, na estrutura e nos dados das atualizações antigas; o que faltava foi corrigido." },
       { tipo: "interno", texto: "Nova revisão de segurança das mudanças do dia, sem falha que alguém consiga usar. As funções do banco que falam com a internet ficam como o Supabase instala, por decisão do dono: hoje ninguém de fora consegue usá-las." },
+      { tipo: "interno", texto: "A preparação automática do ambiente de desenvolvimento na nuvem instala as peças do sistema sem alterar a lista de versões." },
     ],
   },
   {

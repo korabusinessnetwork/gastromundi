@@ -10,6 +10,7 @@ fi
 
 cd "${CLAUDE_PROJECT_DIR:-.}"
 
-# npm install (não `ci`) aproveita o cache do container entre sessões e é
-# idempotente — seguro rodar várias vezes.
-npm install --no-audit --no-fund
+# `npm ci` instala exatamente o que está no package-lock.json e não reescreve o
+# arquivo. Com `npm install`, a versão do npm do container reescrevia o lock a
+# cada sessão (milhares de linhas de diferença sem nenhuma dependência mudar).
+npm ci --no-audit --no-fund
