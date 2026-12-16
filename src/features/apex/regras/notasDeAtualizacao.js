@@ -20,6 +20,14 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-16",
+    titulo: "Vigia do banco",
+    itens: [
+      { tipo: "novo", texto: "Console da plataforma: o Dashboard ganhou o bloco Vigia do banco, que avisa quando alguém muda o banco direto, sem passar pelas atualizações registradas, e diz o que mudou." },
+      { tipo: "interno", texto: "Todo dia de madrugada o banco se compara com o que as atualizações registradas deixaram, e cada atualização nova passa a registrar o que mudou." },
+    ],
+  },
+  {
     data: "2026-12-13",
     titulo: "Quarta e quinta ondas da revisão",
     itens: [

@@ -1,0 +1,107 @@
+/**
+ * Bloco Vigia do banco do Dashboard do Console. CSS separado do JSX
+ * (decisão 018), tokens --gm-* (ADR-007). Mesmos cartões e raios do bloco
+ * Infraestrutura.
+ */
+
+.cvigia {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cvigia__titulo {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--gm-text);
+}
+
+.cvigia__estado {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--gm-muted);
+}
+.cvigia__spin { animation: cvigia-giro 0.9s linear infinite; }
+@keyframes cvigia-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cvigia__spin { animation: none; }
+}
+
+.cvigia__cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--gm-border);
+  border-radius: 14px;
+  background: var(--gm-card);
+}
+.cvigia__cartao--ok { border-color: color-mix(in srgb, var(--gm-green) 50%, var(--gm-border)); }
+.cvigia__cartao--divergencia { border-color: color-mix(in srgb, var(--gm-red) 60%, var(--gm-border)); }
+.cvigia__cartao--parada,
+.cvigia__cartao--nunca,
+.cvigia__cartao--erro { border-color: color-mix(in srgb, var(--gm-warn) 60%, var(--gm-border)); }
+
+.cvigia__cabeca {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.cvigia__icone { display: inline-flex; padding-top: 2px; color: var(--gm-warn); }
+.cvigia__cartao--ok .cvigia__icone { color: var(--gm-green); }
+.cvigia__cartao--divergencia .cvigia__icone { color: var(--gm-red); }
+
+.cvigia__texto { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.cvigia__resumo { font-size: 16px; font-weight: 800; color: var(--gm-text); }
+.cvigia__detalhe { font-size: 14px; color: var(--gm-text); }
+.cvigia__detalhe--aviso { color: var(--gm-muted); }
+
+.cvigia__botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--gm-border);
+  border-radius: 10px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cvigia__lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cvigia__item {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid var(--gm-border);
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--gm-text);
+}
+.cvigia__item--alem { display: block; color: var(--gm-muted); }
+.cvigia__selo {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--gm-warn) 18%, transparent);
+}
+.cvigia__selo--sumiu { background: color-mix(in srgb, var(--gm-red) 18%, transparent); }
+.cvigia__objeto { overflow-wrap: anywhere; font-size: 13px; }
+.cvigia__quando { color: var(--gm-muted); font-size: 13px; white-space: nowrap; }

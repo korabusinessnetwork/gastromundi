@@ -1362,6 +1362,46 @@ CREATE TABLE public.pautas (
 );
 
 -- =============================================================
+-- VIGIA DO BANCO (X-16) — 20270121_vigia_do_banco.sql
+-- =============================================================
+-- Só do servidor: RLS ligada, nenhuma policy, sem acesso de anon,
+-- authenticated nem service_role. Não tem tenant_id: vigia o catálogo do
+-- banco (funções, tabelas, regras), não dado de estabelecimento. O Console
+-- lê pelo console_vigia_do_banco(), só a plataforma.
+
+CREATE TABLE public.vigia_referencia (
+  objeto         text        PRIMARY KEY,   -- "função x(uuid)", "regra public.t.p"...
+  tipo           text        NOT NULL,      -- funcao, tabela, visao, regra, gatilho, bucket, agendamento
+  hash           text        NOT NULL,      -- md5 da definição, dono e permissões
+  migration      text        NOT NULL,      -- a migration que gravou esta foto
+  registrado_em  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.vigia_aceites (
+  id         bigserial   PRIMARY KEY,
+  migration  text        NOT NULL,
+  aceito_em  timestamptz NOT NULL DEFAULT now(),
+  mudancas   jsonb       NOT NULL DEFAULT '[]'   -- [{objeto, situacao}] que esta migration mudou
+);
+
+CREATE TABLE public.vigia_divergencias (
+  id               bigserial   PRIMARY KEY,
+  objeto           text        NOT NULL,
+  tipo             text        NOT NULL,
+  situacao         text        NOT NULL CHECK (situacao IN ('mudou', 'novo', 'sumiu')),
+  hash_encontrado  text,
+  achada_em        timestamptz NOT NULL DEFAULT now(),
+  resolvida_em     timestamptz,             -- NULL = aberta (uma aberta por objeto)
+  resolvida_por    text                     -- "migration <nome>", "voltou ao normal", "mudou de novo"
+);
+
+CREATE TABLE public.vigia_conferencias (
+  id        bigserial   PRIMARY KEY,
+  rodou_em  timestamptz NOT NULL DEFAULT now(),
+  abertas   integer     NOT NULL           -- guarda 90 dias
+);
+
+-- =============================================================
 -- TABELAS QUE JÁ EXISTIRAM E NÃO EXISTEM MAIS
 -- =============================================================
 -- public.logs → derrubada em 20260706_drop_logs.sql (substituída por
@@ -1371,6 +1411,10 @@ CREATE TABLE public.pautas (
 -- =============================================================
 -- FUNÇÕES (definições completas nas migrações indicadas)
 -- =============================================================
+-- vigia_aceitar(p_migration text) / vigia_conferir() / vigia_catalogo_atual() → 20270121_vigia_do_banco.sql
+--   (toda migration termina com vigia_aceitar('<nome>'); o pg_cron roda vigia_conferir às 9h17 UTC;
+--   nenhuma é chamável pela API)
+-- console_vigia_do_banco()                                → 20270121_vigia_do_banco.sql (só plataforma)
 -- verificar_senha_admin(p_password text, p_username text)  → 20240106_rpc_verificar_senha.sql
 --   (rate limit por auth_id em senha_admin_tentativas — 20260802)
 -- login_tentativas_estado(p_chave text)                    → 20260927_login_tentativas_servidor.sql

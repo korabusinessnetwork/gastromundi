@@ -28,7 +28,10 @@ banco sobe com o usuário `postgres` numa pasta dele (`/var/lib/postgresql/gm-ce
    `50-tempo-real-isolado.sql` lê as seis tabelas ao vivo como o tempo real faria, com
    visitantes de fora (sem login, Console da plataforma, token com lixo): a regra pode negar,
    nunca dar erro, porque um erro derruba a entrega para todos os estabelecimentos.
-6. No fim, as migrations das funções e a do tempo real são aplicadas de novo, para provar que aplicam duas vezes.
+   `60-vigia-do-banco.sql` muda o banco por fora de migration (função nova, texto trocado,
+   permissão dada a visitante, regra apagada, RLS desligada) e confere que o vigia anota cada
+   mudança, que o aceite de uma migration resolve, e que só a plataforma lê o resultado.
+6. No fim, as migrations das funções, a do tempo real e a do vigia são aplicadas de novo, para provar que aplicam duas vezes.
 
 ## Aviso conhecido da montagem
 
