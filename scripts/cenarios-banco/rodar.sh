@@ -31,7 +31,7 @@ for f in "$DIR"/[1-9]0-*.sql; do
   $CONEXAO -d "$BANCO" -q -At -f "$f" >"$SAIDA.parte" 2>&1 || true
   cat "$SAIDA.parte" >>"$SAIDA"
 done
-for m in 20261123_salvar_combo_atomico 20261124_importar_nota_fiscal_atomica 20261125_excluir_unidade_medida_atomica 20261126_salvar_subproduto_atomico 20270104_tempo_real_regra_nao_quebra 20270121_vigia_do_banco 20270122_regras_que_nao_chegaram 20270123_tipos_iguais_a_producao 20270124_regras_de_plano_fora 20270125_vendas_antigas_que_faltaram 20270126_vigia_avisa_sentry 20270127_limite_por_origem_no_delivery 20270128_pg_net_so_do_servidor; do
+for m in 20261123_salvar_combo_atomico 20261124_importar_nota_fiscal_atomica 20261125_excluir_unidade_medida_atomica 20261126_salvar_subproduto_atomico 20270104_tempo_real_regra_nao_quebra 20270121_vigia_do_banco 20270122_regras_que_nao_chegaram 20270123_tipos_iguais_a_producao 20270124_regras_de_plano_fora 20270125_vendas_antigas_que_faltaram 20270126_vigia_avisa_sentry 20270127_limite_por_origem_no_delivery 20270128_pg_net_so_do_servidor 20270129_excluir_unidade_por_tipo; do
   if $CONEXAO -d "$BANCO" -q -v ON_ERROR_STOP=1 -f "$RAIZ/supabase/migrations/$m.sql" >/dev/null 2>&1; then
     echo "NOTICE:  ok: a migration $m aplica de novo sem erro" >>"$SAIDA"
   else

@@ -116,6 +116,27 @@ describe("UnidadesMedidaTab, contagem antes de excluir (B1)", () => {
 
     expect(screen.getByText(/1 produto ficará sem essa unidade/i)).toBeInTheDocument();
   });
+
+  // TD022: excluir a unidade de compra "un" não mexe na unidade de estoque
+  // "un" dos produtos, então a contagem também não pode contá-los.
+  it("unidade de compra não conta produto que usa a mesma abreviação no estoque", async () => {
+    const UN_COMPRA = { id: 2, abreviacao: "un", nome: "Unidade avulsa", tipo: "compra", ordem: 1 };
+    mockSupabase.current.setTableResult("unidades_medida", { data: [UN_COMPRA], error: null });
+    renderWithProviders(<UnidadesMedidaTab sz={sz} />);
+    await waitFor(() => expect(screen.getByText("Unidade avulsa")).toBeInTheDocument());
+    mockSupabase.current.setTableResult("products", {
+      data: [
+        { id: 10, unidade_estoque: "un", unidade_consumo: null, unidades_compra: [] },
+        { id: 11, unidade_estoque: "un", unidade_consumo: null, unidades_compra: [{ unidade: "un", fator: 1 }] },
+      ],
+      error: null,
+    });
+    const user = userEvent.setup();
+
+    await abrirExclusao(user);
+
+    expect(screen.getByText(/1 produto ficará sem essa unidade/i)).toBeInTheDocument();
+  });
 });
 
 // Tarefa 1.3 do plano de refatoração: a cascata virou a RPC atômica

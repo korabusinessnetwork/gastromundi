@@ -1,4 +1,5 @@
--- Cenários da refatoração 1.3 (excluir_unidade_medida, 20261125_excluir_unidade_medida_atomica.sql).
+-- Cenários da refatoração 1.3 (excluir_unidade_medida, 20261125_excluir_unidade_medida_atomica.sql)
+-- e do TD022 (20270129_excluir_unidade_por_tipo.sql: excluir limpa só o campo do tipo da unidade).
 \set ON_ERROR_STOP 1
 
 -- Unidade "cx" em A, usada pelo produto 101 no estoque, no consumo e na compra;
@@ -47,7 +48,8 @@ BEGIN
   PERFORM teste.conferir(EXISTS (SELECT 1 FROM public.unidades_medida WHERE id = 'b1000000-0000-0000-0000-0000000000c2'), '6. a unidade de B continua lá');
 END $$;
 
--- 3 e 4. Admin exclui, e a unidade sai do estoque, do consumo e da compra do produto.
+-- 3 e 4. Admin exclui a unidade de COMPRA "cx": sai só da lista de compra do
+-- produto; o estoque e o consumo "cx" do produto ficam (TD022).
 DO $$
 BEGIN
   PERFORM teste.como('admin', 'aaaaaaaa-0000-0000-0000-000000000001');
@@ -55,8 +57,43 @@ BEGIN
   PERFORM public.excluir_unidade_medida('a1000000-0000-0000-0000-0000000000c1');
   RESET ROLE;
   PERFORM teste.conferir(NOT EXISTS (SELECT 1 FROM public.unidades_medida WHERE id = 'a1000000-0000-0000-0000-0000000000c1'), '3. admin exclui a unidade');
-  PERFORM teste.conferir((SELECT unidade_estoque = '' AND unidade_consumo IS NULL AND unidades_compra = '[{"unidade":"un","fator":1}]'::jsonb FROM public.products WHERE id = 101),
-    '4. a unidade sai do estoque, do consumo e da compra; a outra unidade de compra fica');
+  PERFORM teste.conferir((SELECT unidade_estoque = 'cx' AND unidade_consumo = 'cx' AND unidades_compra = '[{"unidade":"un","fator":1}]'::jsonb FROM public.products WHERE id = 101),
+    '4. a unidade de compra sai só da compra; estoque, consumo e a outra unidade de compra ficam');
+END $$;
+
+-- 8 a 10 (TD022). "un" cadastrada como unidade de estoque, de consumo e de
+-- compra em A; o produto 102 usa "un" nos três campos. Cada exclusão limpa só
+-- o campo do próprio tipo.
+INSERT INTO public.unidades_medida (id, nome, abreviacao, tipo, tenant_id) VALUES
+  ('a1000000-0000-0000-0000-0000000000e1', 'Unidade', 'un', 'estoque', 'aaaaaaaa-0000-0000-0000-000000000001'),
+  ('a1000000-0000-0000-0000-0000000000e2', 'Unidade', 'un', 'consumo', 'aaaaaaaa-0000-0000-0000-000000000001'),
+  ('a1000000-0000-0000-0000-0000000000e3', 'Unidade', 'un', 'compra',  'aaaaaaaa-0000-0000-0000-000000000001')
+ON CONFLICT DO NOTHING;
+UPDATE public.products SET unidade_estoque = 'un', unidade_consumo = 'un',
+  unidades_compra = '[{"unidade":"un","fator":1},{"unidade":"fd","fator":6}]' WHERE id = 102;
+
+DO $$
+BEGIN
+  PERFORM teste.como('admin', 'aaaaaaaa-0000-0000-0000-000000000001');
+  SET LOCAL ROLE authenticated;
+  PERFORM public.excluir_unidade_medida('a1000000-0000-0000-0000-0000000000e3');
+  RESET ROLE;
+  PERFORM teste.conferir((SELECT unidade_estoque = 'un' AND unidade_consumo = 'un' AND unidades_compra = '[{"unidade":"fd","fator":6}]'::jsonb FROM public.products WHERE id = 102),
+    '8. excluir "un" de compra tira "un" só da compra; o estoque e o consumo "un" ficam');
+
+  SET LOCAL ROLE authenticated;
+  PERFORM public.excluir_unidade_medida('a1000000-0000-0000-0000-0000000000e2');
+  RESET ROLE;
+  PERFORM teste.conferir((SELECT unidade_estoque = 'un' AND unidade_consumo IS NULL AND unidades_compra = '[{"unidade":"fd","fator":6}]'::jsonb FROM public.products WHERE id = 102),
+    '9. excluir "un" de consumo limpa só o consumo; o estoque "un" fica');
+
+  SET LOCAL ROLE authenticated;
+  PERFORM public.excluir_unidade_medida('a1000000-0000-0000-0000-0000000000e1');
+  RESET ROLE;
+  PERFORM teste.conferir((SELECT unidade_estoque = '' AND unidade_consumo IS NULL AND unidades_compra = '[{"unidade":"fd","fator":6}]'::jsonb FROM public.products WHERE id = 102),
+    '10. excluir "un" de estoque limpa só o estoque; a compra fica');
+  PERFORM teste.conferir(NOT EXISTS (SELECT 1 FROM public.unidades_medida WHERE abreviacao = 'un' AND tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001' AND id IN ('a1000000-0000-0000-0000-0000000000e1','a1000000-0000-0000-0000-0000000000e2','a1000000-0000-0000-0000-0000000000e3')),
+    '10. as três unidades "un" foram excluídas');
 END $$;
 
 -- 7. Anônimo não executa.

@@ -17,32 +17,39 @@ export function adicionarUnidadeMedida({ abreviacao, nome, tipo }) {
     .single();
 }
 
+// Campo do produto que cada tipo de unidade ocupa. Excluir a unidade limpa só
+// esse campo (TD022), então a contagem também só olha para ele.
+const USA_UNIDADE_DO_TIPO = {
+  estoque: (p, abreviacao) => p.unidade_estoque === abreviacao,
+  consumo: (p, abreviacao) => p.unidade_consumo === abreviacao,
+  compra: (p, abreviacao) => Array.isArray(p.unidades_compra) && p.unidades_compra.some((c) => c.unidade === abreviacao),
+};
+
 /**
- * Quantos produtos usam a abreviação, como unidade de estoque, de consumo ou
- * de compra. Função pura: era a mesma conta copiada nas duas telas.
+ * Quantos produtos perdem a unidade se ela for excluída: os que usam a
+ * abreviação no campo do tipo dela. "un" de compra não conta o produto que usa
+ * "un" no estoque. Função pura, usada pelas duas telas.
  */
-export function contarProdutosComUnidade(produtos, abreviacao) {
-  return (produtos || []).filter((p) =>
-    p.unidade_estoque === abreviacao ||
-    p.unidade_consumo === abreviacao ||
-    (Array.isArray(p.unidades_compra) && p.unidades_compra.some((c) => c.unidade === abreviacao)),
-  ).length;
+export function contarProdutosComUnidade(produtos, abreviacao, tipo) {
+  const usa = USA_UNIDADE_DO_TIPO[tipo];
+  if (!usa) return 0;
+  return (produtos || []).filter((p) => usa(p, abreviacao)).length;
 }
 
 /**
  * Conta, no banco, os produtos que perdem a unidade se ela for excluída.
  * Devolve `{ data: número, error }`.
  */
-export async function contarUsoDaUnidade(abreviacao) {
+export async function contarUsoDaUnidade(abreviacao, tipo) {
   const { data, error } = await supabase
     .from("products")
     .select("id, unidade_estoque, unidade_consumo, unidades_compra");
   if (error) return { data: null, error };
-  return { data: contarProdutosComUnidade(data, abreviacao), error: null };
+  return { data: contarProdutosComUnidade(data, abreviacao, tipo), error: null };
 }
 
 /**
- * Desvincula a unidade de todos os produtos e a exclui, numa transação só:
+ * Desvincula a unidade dos produtos (só no campo do tipo dela) e a exclui, numa transação só:
  * ou tudo, ou nada. As recusas da função já chegam escritas para o operador
  * (unidade que não existe mais, usuário sem permissão).
  */

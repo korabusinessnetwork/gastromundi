@@ -129,7 +129,7 @@ export default function SecaoUnidades() {
       erroContagem: false,
     });
 
-    const { data: afetados, error } = await contarUsoDaUnidade(unidade.abreviacao);
+    const { data: afetados, error } = await contarUsoDaUnidade(unidade.abreviacao, unidade.tipo);
 
     if (error) {
       setConfirmacao((prev) =>

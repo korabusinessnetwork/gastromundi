@@ -60,7 +60,7 @@ export default function UnidadesMedidaTab({ sz }) {
   const iniciarRemover = async (unidade) => {
     const abbr = unidade.abreviacao;
     setErro("");
-    const { data: afetados, error } = await contarUsoDaUnidade(abbr);
+    const { data: afetados, error } = await contarUsoDaUnidade(abbr, unidade.tipo);
     if (error) {
       setErro("Não deu para verificar quais produtos usam esta unidade. Tente de novo antes de excluir.");
       return;
