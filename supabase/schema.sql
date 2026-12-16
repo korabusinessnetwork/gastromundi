@@ -1362,6 +1362,22 @@ CREATE TABLE public.pautas (
 );
 
 -- =============================================================
+-- LIMITE POR ORIGEM NA VITRINE DO DELIVERY (X-14) — 20270127
+-- =============================================================
+-- Só do servidor: RLS com a RESTRICTIVE de isolamento e nenhuma policy
+-- permissiva, sem acesso de anon, authenticated nem service_role. Quem
+-- escreve e lê é o freio delivery_rate_limit_check (SECURITY DEFINER).
+-- LGPD: guarda md5(estabelecimento | endereço de rede), nunca o endereço,
+-- e apaga o que passa de uma hora.
+
+CREATE TABLE public.delivery_origens (
+  id           bigserial   PRIMARY KEY,
+  tenant_id    uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  origem_hash  text        NOT NULL,   -- md5(tenant_id | endereço de rede)
+  criado_em    timestamptz NOT NULL DEFAULT now()
+);
+
+-- =============================================================
 -- VIGIA DO BANCO (X-16) — 20270121_vigia_do_banco.sql
 -- =============================================================
 -- Só do servidor: RLS ligada, nenhuma policy, sem acesso de anon,
@@ -1415,6 +1431,8 @@ CREATE TABLE public.vigia_conferencias (
 --   (toda migration termina com vigia_aceitar('<nome>'); o pg_cron roda vigia_conferir às 9h17 UTC;
 --   nenhuma é chamável pela API)
 -- console_vigia_do_banco()                                → 20270121_vigia_do_banco.sql (só plataforma)
+-- delivery_origem_da_requisicao()                         → 20270127_limite_por_origem_no_delivery.sql
+--   (origem de rede dos cabeçalhos da requisição, para o freio da vitrine; não é chamável pela API)
 -- vigia_evento_sentry(dsn, abertas, objetos) / vigia_avisar_sentry(abertas, objetos) → 20270126_vigia_avisa_sentry.sql
 --   (divergência nova manda evento ao Sentry pelo pg_net, com o DSN do Vault 'vigia_sentry_dsn'; nenhuma é chamável pela API)
 -- verificar_senha_admin(p_password text, p_username text)  → 20240106_rpc_verificar_senha.sql

@@ -1,3 +1,7 @@
+## Rodada 167, limite por aparelho e por origem na vitrine (Onda 6, tarefa 6.6, X-14), 2026-12-16
+- Spec: specs/delivery-limite-por-origem.md
+- Resultado: 6 de 6 critérios. Migration 20270127: 5 pedidos por aparelho e 10 por origem em 10
+  minutos, só a impressão da origem guardada por uma hora. Cenário 90 com 13 conferências.
 ## Rodada 166, vigia do banco avisa pelo Sentry (Onda 6, tarefa 6.5), 2026-12-16
 - Spec: specs/vigia-avisa-sentry.md
 - Resultado: 5 de 5 critérios. Migration 20270126 (pg_net, evento só com nomes de objetos, aviso só
