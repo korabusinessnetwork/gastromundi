@@ -1,3 +1,12 @@
+## Rodada 175, excluir unidade de medida limpa só o campo do tipo dela (TD022), 2026-12-16
+- Spec: specs/td022-excluir-unidade-por-tipo.md
+- Resultado: migration 20270129 (`excluir_unidade_medida` com um ramo por tipo; estoque, consumo e
+  compra), contagem da tela por tipo no computador e no celular, guarda de SQL reescrita, cenário de
+  banco com 143 conferências e 0 falhas. Feito por agente em paralelo, revisado na integração.
+- Falta o dono: autorizar a aplicação da 20270129 no Supabase. Até lá a tela conta por tipo e a função
+  antiga ainda limpa os três campos.
+- Próximo item recomendado: das 10 falhas silenciosas da varredura de 2026-12-16, a das escolhas do
+  produto apagadas ao editar (`useProdutos.js`, `ModalCombo.jsx`).
 ## Rodada 174, um recorte de período só nos relatórios (TD025), 2026-12-16
 - Spec: specs/td025-recorte-de-periodo-unico.md
 - Resultado: lista de vendas e agregações usam `intervaloPeriodo`, que vai até o fim do período (decisão
