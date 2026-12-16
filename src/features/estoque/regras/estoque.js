@@ -50,6 +50,13 @@ export function verificarOversell(quantidadeAnterior, qtdBaixa) {
 
 const chaveOversell = (produtoId) => `estoque:oversell:produto:${produtoId}`;
 
+// Quem estava operando (TD021), no padrão do alerta de cancelamentos do
+// Jarvas: `origem.dados.operador` para o diagnóstico e uma frase no texto que o
+// gestor lê. Sem operador conhecido, grava nulo e não inventa nome.
+const operadorDe = (usuario) =>
+  typeof usuario === "string" && usuario.trim() ? usuario.trim() : null;
+const fraseDoOperador = (operador) => (operador ? ` Venda registrada por ${operador}.` : "");
+
 /**
  * Alerta de venda sem estoque suficiente (oversell), com o mesmo dedupe
  * do alerta de mínimo. Fire-and-forget — nunca lança, nunca bloqueia a venda.
@@ -58,7 +65,6 @@ const chaveOversell = (produtoId) => `estoque:oversell:produto:${produtoId}`;
  * @param {string} [usuario]
  * @returns {Promise<void>}
  */
-// eslint-disable-next-line no-unused-vars -- TD021: `usuario` chega e não é gravado no alerta
 export async function gerarAlertaOversell({ produtoId, nome, vendido, disponivel }, usuario) {
   try {
     const chave = chaveOversell(produtoId);
@@ -76,9 +82,9 @@ export async function gerarAlertaOversell({ produtoId, nome, vendido, disponivel
       visibilidade: "operacional",
       modulo: "estoque",
       titulo: `Venda sem estoque: ${nome}`,
-      descricao: `Uma venda baixou ${fmtNum(vendido)} de ${nome}, mas o estoque tinha só ${fmtNum(disponivel)}. O saldo foi zerado e a diferença não existe no sistema, confira a contagem e a reposição.`,
+      descricao: `Uma venda baixou ${fmtNum(vendido)} de ${nome}, mas o estoque tinha só ${fmtNum(disponivel)}. O saldo foi zerado e a diferença não existe no sistema, confira a contagem e a reposição.${fraseDoOperador(operadorDe(usuario))}`,
       acao: { label: "Ver estoque", tipo: "abrir_estoque", params: { produto_ids: [produtoId] } },
-      origem: { chave, dados: { produto_id: produtoId, nome, vendido, disponivel } },
+      origem: { chave, dados: { produto_id: produtoId, nome, vendido, disponivel, operador: operadorDe(usuario) } },
     })) ?? {};
     if (error) console.error("[estoque] alerta de oversell não registrado:", error);
   } catch (err) {
@@ -102,7 +108,6 @@ const fmtNum = (n) => {
  * @param {string} [usuario]
  * @returns {Promise<void>}
  */
-// eslint-disable-next-line no-unused-vars -- TD021: `usuario` chega e não é gravado no alerta
 export async function gerarAlertaEstoque({ produtoId, nome, quantidade, minimo }, usuario) {
   try {
     const chave = chaveAlerta(produtoId);
@@ -117,11 +122,12 @@ export async function gerarAlertaEstoque({ produtoId, nome, quantidade, minimo }
       visibilidade: "operacional",
       modulo: "estoque",
       titulo: zerado ? `Ruptura de estoque: ${nome}` : `Estoque baixo: ${nome} (${quantidade}/${minimo})`,
-      descricao: zerado
+      descricao: (zerado
         ? `${nome} zerou o estoque após uma venda. Vendas deste item podem ser perdidas.`
-        : `${nome} caiu para ${quantidade} unidade(s) após uma venda, abaixo do mínimo de ${minimo}.`,
+        : `${nome} caiu para ${quantidade} unidade(s) após uma venda, abaixo do mínimo de ${minimo}.`)
+        + fraseDoOperador(operadorDe(usuario)),
       acao: { label: "Ver estoque", tipo: "abrir_estoque", params: { produto_ids: [produtoId] } },
-      origem: { chave, dados: { produto_id: produtoId, nome, quantidade, minimo } },
+      origem: { chave, dados: { produto_id: produtoId, nome, quantidade, minimo, operador: operadorDe(usuario) } },
     })) ?? {};
     if (error) console.error("[estoque] alerta de mínimo não registrado:", error);
   } catch (err) {
@@ -167,7 +173,6 @@ export async function gerarAlertaBaixaFalhou({ produtoId, subprodutoId, nome, qu
   return registrarAlertaBaixaFalhou({ produtoId, subprodutoId, nome, quantidade, erro }, usuario);
 }
 
-// eslint-disable-next-line no-unused-vars -- TD021: `usuario` chega e não é gravado no alerta
 async function registrarAlertaBaixaFalhou({ produtoId, subprodutoId, nome, quantidade, erro }, usuario) {
   try {
     const alvo = produtoId != null ? "produto" : "subproduto";
@@ -186,13 +191,13 @@ async function registrarAlertaBaixaFalhou({ produtoId, subprodutoId, nome, quant
       titulo: `Estoque não descontado: ${item}`,
       // Sem o texto cru do banco: quem lê isto é dono de restaurante. A
       // mensagem técnica fica em origem.dados.erro, para o diagnóstico.
-      descricao: `Uma venda saiu com ${fmtNum(quantidade)} de ${item}, mas o sistema não conseguiu descontar do estoque. O saldo que aparece na tela está maior do que o que existe de verdade, confira a contagem deste item.`,
+      descricao: `Uma venda saiu com ${fmtNum(quantidade)} de ${item}, mas o sistema não conseguiu descontar do estoque. O saldo que aparece na tela está maior do que o que existe de verdade, confira a contagem deste item.${fraseDoOperador(operadorDe(usuario))}`,
       acao: {
         label: "Ver estoque",
         tipo: "abrir_estoque",
         params: alvo === "produto" ? { produto_ids: [id] } : { subproduto_ids: [id] },
       },
-      origem: { chave, dados: { [`${alvo}_id`]: id, nome: item, quantidade, erro: textoDoErro(erro) } },
+      origem: { chave, dados: { [`${alvo}_id`]: id, nome: item, quantidade, erro: textoDoErro(erro), operador: operadorDe(usuario) } },
     })) ?? {};
     if (error) console.error("[estoque] alerta de baixa recusada não registrado:", error);
   } catch (err) {
@@ -297,7 +302,6 @@ const NOMES_NA_DESCRICAO = 5;
  * @param {string} [usuario]
  * @returns {Promise<void>}
  */
-// eslint-disable-next-line no-unused-vars -- TD021: `usuario` chega e não é gravado no alerta
 async function gerarAlertaBaixaSistemica(itens, usuario) {
   try {
     const { data: abertos } = await buscarInsights({ status: ["novo", "lido"], limite: 200 });
@@ -319,7 +323,7 @@ async function gerarAlertaBaixaSistemica(itens, usuario) {
       visibilidade: "operacional",
       modulo: "estoque",
       titulo: `Estoque não está sendo descontado (${itens.length} itens)`,
-      descricao: `A venda foi registrada, mas o sistema não conseguiu descontar ${itens.length} itens do estoque de uma vez só. Falhar em vários itens ao mesmo tempo quase nunca é problema de um produto: é o sistema que está impedido de mexer no estoque. Enquanto isso não for resolvido, todos os saldos na tela ficam maiores do que o real.${lista} Chame o suporte.`,
+      descricao: `A venda foi registrada, mas o sistema não conseguiu descontar ${itens.length} itens do estoque de uma vez só. Falhar em vários itens ao mesmo tempo quase nunca é problema de um produto: é o sistema que está impedido de mexer no estoque. Enquanto isso não for resolvido, todos os saldos na tela ficam maiores do que o real.${lista} Chame o suporte.${fraseDoOperador(operadorDe(usuario))}`,
       acao: {
         label: "Ver estoque",
         tipo: "abrir_estoque",
@@ -329,6 +333,7 @@ async function gerarAlertaBaixaSistemica(itens, usuario) {
         chave: CHAVE_BAIXA_SISTEMICA,
         dados: {
           total: itens.length,
+          operador: operadorDe(usuario),
           // O erro cru do banco fica aqui, no diagnóstico — nunca no texto que
           // o gestor lê. O primeiro basta: numa falha sistêmica todos repetem.
           erro: textoDoErro(itens.find((i) => i?.erro)?.erro),

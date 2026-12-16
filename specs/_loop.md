@@ -1,3 +1,9 @@
+## Rodada 173, alertas de estoque dizem quem estava operando (TD021), 2026-12-16
+- Spec: specs/td021-alerta-de-estoque-com-operador.md
+- Resultado: 4 de 4 critérios. Operador em `origem.dados.operador` e no texto dos quatro alertas,
+  no padrão do alerta de cancelamentos do Jarvas; 6 testes novos. Sem migration.
+- Próximo item recomendado: os débitos de código sem decisão acabaram. TD022 (excluir unidade de
+  medida pela abreviação) e TD025 (recorte de período nos relatórios) esperam decisão do dono.
 ## Rodada 172, janela de Impostos com campos nulos do banco (TD027), 2026-12-16
 - Spec: specs/td027-impostos-campos-nulos.md
 - Resultado: 3 de 3 critérios. O aviso no console já estava abafado campo a campo; a causa ficou e

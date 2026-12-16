@@ -41,6 +41,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Cadastro de mesas: os botões de editar e remover ficam sempre à vista em cada mesa, sem precisar passar o mouse em cima, e maiores para o toque." },
       { tipo: "corrigido", texto: "Pagamento: o título da janela de desconto e acréscimo volta a aparecer quando o estabelecimento usa cores claras." },
       { tipo: "corrigido", texto: "Impostos: produto com a configuração fiscal já salva volta a poder ser salvo de novo, mesmo com campos opcionais em branco, como CEST e observação." },
+      { tipo: "melhoria", texto: "Alertas de estoque (venda sem estoque, estoque baixo e estoque não descontado) passam a dizer quem registrou a venda." },
       { tipo: "interno", texto: "A preparação automática do ambiente de desenvolvimento na nuvem instala as peças do sistema sem alterar a lista de versões." },
     ],
   },

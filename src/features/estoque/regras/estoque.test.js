@@ -552,3 +552,47 @@ describe("isRpcAusente", () => {
     expect(isRpcAusente({ code: "42703", message: 'column "tipo" does not exist' })).toBe(false);
   });
 });
+
+// TD021: as funções recebiam `usuario` e não gravavam. O alerta não dizia quem
+// estava operando quando o estoque estourou ou a baixa falhou. Mesmo padrão do
+// alerta de cancelamentos do Jarvas: `origem.dados.operador` mais uma frase no
+// texto que o gestor lê.
+describe("alertas de estoque dizem quem estava operando (TD021)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    buscarInsights.mockResolvedValue({ data: [], error: null });
+    registrarInsight.mockResolvedValue({ data: null, error: null });
+  });
+
+  const ultimo = () => registrarInsight.mock.calls.at(-1)[0];
+
+  it.each([
+    ["venda sem estoque", () => gerarAlertaOversell({ produtoId: 1, nome: "Chopp", vendido: 3, disponivel: 1 }, "maria")],
+    ["estoque baixo", () => gerarAlertaEstoque({ produtoId: 1, nome: "Chopp", quantidade: 2, minimo: 5 }, "maria")],
+    ["baixa recusada", () => gerarAlertaBaixaFalhou({ produtoId: 1, nome: "Chopp", quantidade: 2, erro: { message: "RLS" } }, "maria")],
+    ["falha sistêmica", async () => {
+      iniciarLoteDeBaixas();
+      for (const id of [1, 2, 3]) {
+        await gerarAlertaBaixaFalhou({ produtoId: id, nome: `P${id}`, quantidade: 1, erro: { message: "RLS" } }, "maria");
+      }
+      await fecharLoteDeBaixas("maria");
+    }],
+  ])("%s grava o operador e cita no texto", async (_nome, disparar) => {
+    await disparar();
+    expect(ultimo().origem.dados.operador).toBe("maria");
+    expect(ultimo().descricao).toContain("Venda registrada por maria.");
+  });
+
+  it("sem operador conhecido, grava nulo e não inventa nome no texto", async () => {
+    await gerarAlertaOversell({ produtoId: 1, nome: "Chopp", vendido: 3, disponivel: 1 });
+    expect(ultimo().origem.dados.operador).toBeNull();
+    expect(ultimo().descricao).not.toContain("Venda registrada por");
+  });
+
+  it("no lote, cada baixa recusada leva o operador dela", async () => {
+    iniciarLoteDeBaixas();
+    await gerarAlertaBaixaFalhou({ produtoId: 1, nome: "Chopp", quantidade: 1, erro: null }, "joao");
+    await fecharLoteDeBaixas("maria");
+    expect(ultimo().origem.dados.operador).toBe("joao");
+  });
+});
