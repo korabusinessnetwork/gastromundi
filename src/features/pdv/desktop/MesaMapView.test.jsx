@@ -176,3 +176,23 @@ describe("MesaMapView (mapa)", () => {
     expect(screen.queryByText(/Sem posição no mapa/)).not.toBeInTheDocument();
   });
 });
+
+// Item 8 da varredura de 2026-12-16: carga que falhou não é "Nenhuma mesa
+// cadastrada". O mapa e a aba de reservas avisam e oferecem tentar de novo.
+describe("mesas que não carregaram", () => {
+  it("o mapa avisa, não manda cadastrar, e tentar de novo recarrega", async () => {
+    const onRecarregar = vi.fn();
+    render(<MesaMapView mesas={[]} loading={false} erro onRecarregar={onRecarregar} abertas={[]} onSelectComanda={vi.fn()} onOpenEmpty={vi.fn()} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Não deu para carregar as mesas.");
+    expect(screen.queryByText("Nenhuma mesa cadastrada")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(onRecarregar).toHaveBeenCalledTimes(1);
+  });
+
+  it("a aba de reservas também avisa", async () => {
+    const { default: MesaReservasView } = await import("./MesaReservasView");
+    render(<MesaReservasView mesas={[]} loading={false} erro onRecarregar={vi.fn()} abertas={[]} atualizarStatus={vi.fn()} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Não deu para carregar as mesas.");
+    expect(screen.queryByText("Nenhuma mesa cadastrada")).toBeNull();
+  });
+});

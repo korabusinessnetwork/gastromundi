@@ -1,3 +1,9 @@
+## Rodada 184, mapa de mesas e reservas avisam quando a carga falha, 2026-12-17
+- Spec: specs/mesas-que-nao-carregaram.md
+- Resultado: 4 de 4 critérios. `useMesas` com `erroCarga` e `recarregarMesas`; `FalhaCargaMesas` no mapa e
+  nas reservas, no lugar de "Nenhuma mesa cadastrada". 6 testes novos. Sem migration.
+- Próximo item recomendado: o 9 da varredura de 2026-12-16, lucro do Financeiro inflado quando as fichas
+  técnicas não carregam (`FinanceiroView.jsx`).
 ## Rodada 183, PDV avisa quando os combos e as escolhas não carregaram, 2026-12-17
 - Spec: specs/pdv-opcoes-que-nao-carregaram.md
 - Resultado: 4 de 4 critérios. Carga em `useOpcoesDeVenda`, com estado e tentar de novo; faixa em cima

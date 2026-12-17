@@ -5,6 +5,7 @@ import { varColor } from "@/lib/tema";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { statusMesa, STATUS } from "./MesaMapView";
+import FalhaCargaMesas from "./FalhaCargaMesas";
 import "./MesaReservasView.css";
 
 /**
@@ -27,12 +28,16 @@ const OPCOES = [
   { valor: "manutencao", label: "Manutenção", Icon: LuWrench },
 ];
 
-export default function MesaReservasView({ mesas, loading, abertas, atualizarStatus }) {
+export default function MesaReservasView({ mesas, loading, erro: erroCarga = false, onRecarregar, abertas, atualizarStatus }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
   const [busca, setBusca] = useState("");
   const [erro,  setErro]  = useState("");
   const [salvando, setSalvando] = useState(null); // numero em gravação
+
+  if (erroCarga) {
+    return <FalhaCargaMesas onRecarregar={onRecarregar} carregando={loading} />;
+  }
 
   if (loading) {
     return (

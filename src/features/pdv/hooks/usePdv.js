@@ -50,7 +50,7 @@ export function usePdv({ notify }) {
   // em vez de usar o grid de 3 colunas do desktop, que espremia o título
   // ("Frente / de / Caixa") e cortava o botão "Nova Comanda" fora da tela.
   const isCel = width < 768;
-  const { mesas, loading: mesasLoading, atualizarStatusMesa } = useMesas();
+  const { mesas, loading: mesasLoading, erroCarga: mesasErro, recarregarMesas, atualizarStatusMesa } = useMesas();
   const location = useLocation();
 
   // Reset to lista whenever the sidebar navigates to this page
@@ -614,7 +614,7 @@ export function usePdv({ notify }) {
     setBarcodeFeedback, combos, setCombos, gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes, currentUser, users, bootstrapLoading, metodosCustom,
     diasAlertaValidade, products, estoque, estoqueMinimos, pending, addPending, updatePending,
     removePending, lancadas, addLancada, caixaAberto, sales, finalizarPagamento, cancelarComanda,
-    width, mesas, mesasLoading, atualizarStatusMesa, showNova, setShowNova, nomeComanda,
+    width, mesas, mesasLoading, mesasErro, recarregarMesas, atualizarStatusMesa, showNova, setShowNova, nomeComanda,
     setNomeComanda, criando, setCriando, confirmCancelar, setConfirmCancelar,
     confirmCancelarMotivo, setConfirmCancelarMotivo, showTransferir, setShowTransferir,
     showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro, setSaldoSenhaErro,

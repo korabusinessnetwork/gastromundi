@@ -3,6 +3,7 @@ import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { formatarReais } from "@/lib/dinheiro";
+import FalhaCargaMesas from "./FalhaCargaMesas";
 import "./MesaMapView.css";
 
 /**
@@ -47,9 +48,13 @@ export const STATUS = {
   manutencao: { label: "Manutenção" },
 };
 
-export default function MesaMapView({ mesas, loading, abertas, onSelectComanda, onOpenEmpty }) {
+export default function MesaMapView({ mesas, loading, erro = false, onRecarregar, abertas, onSelectComanda, onOpenEmpty }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
+
+  if (erro) {
+    return <FalhaCargaMesas onRecarregar={onRecarregar} carregando={loading} />;
+  }
 
   if (loading) {
     return <div className="mesa-map__loading">Carregando mesas...</div>;

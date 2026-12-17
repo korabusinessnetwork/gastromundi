@@ -34,6 +34,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Gestão: quando não dá para salvar ou excluir uma ficha técnica, um fornecedor ou uma compra, o aviso aparece dentro da janela aberta, em vez de ficar escondido atrás dela." },
       { tipo: "corrigido", texto: "Nota fiscal manual: se não der para cadastrar o fornecedor novo, a janela avisa em vez de ficar parada." },
       { tipo: "corrigido", texto: "Frente de caixa: se os combos e as opções de escolha não carregarem, um aviso em cima dos produtos explica e oferece tentar de novo, em vez de deixar vender sem perguntar o sabor." },
+      { tipo: "corrigido", texto: "Mapa de mesas e reservas: quando as mesas não carregam, a tela diz isso e oferece tentar de novo, em vez de dizer que não há mesa cadastrada." },
     ],
   },
   {

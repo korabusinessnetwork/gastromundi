@@ -9,14 +9,25 @@ import { listarMesas, alterarStatusManualMesa } from "@/features/mesas/dados/mes
 export function useMesas() {
   const [mesas,   setMesas]   = useState([]);
   const [loading, setLoading] = useState(true);
+  // Falha na carga não pode virar "Nenhuma mesa cadastrada", e exceção não
+  // pode deixar a tela carregando para sempre (varredura de 2026-12-16, item 8).
+  const [erroCarga, setErroCarga] = useState(false);
 
-  useEffect(() => {
-    listarMesas()
-      .then(({ data }) => {
-        setMesas(data ?? []);
-        setLoading(false);
-      });
-  }, []);
+  async function recarregarMesas() {
+    setLoading(true);
+    try {
+      const { data, error } = await listarMesas();
+      setErroCarga(!!error);
+      if (!error) setMesas(data ?? []);
+    } catch {
+      setErroCarga(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Carga ao montar; recarregar é pela tela ("Tentar de novo").
+  useEffect(() => { recarregarMesas(); }, []);
 
   // Requer Realtime habilitado na tabela `mesas` (Database → Replication).
   useEffect(() => {
@@ -57,5 +68,5 @@ export function useMesas() {
     return { error };
   }
 
-  return { mesas, loading, atualizarStatusMesa };
+  return { mesas, loading, erroCarga, recarregarMesas, atualizarStatusMesa };
 }
