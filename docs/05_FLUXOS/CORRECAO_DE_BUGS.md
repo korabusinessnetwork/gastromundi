@@ -44,6 +44,13 @@ alteração feita por funcionário, gerente ou admin que mude qualquer uma delas
 recusada. Só as RPCs do Console e o servidor (esta sessão e o service role) mudam a
 triagem; marcar resolvido continua livre para a gerência.
 
+Depois da triagem, o relato fica travado (`20270131_feedbacks_texto_travado.sql`, no
+mesmo gatilho): a partir do momento em que o relato tem qualquer situação de triagem,
+funcionário, gerente ou admin não mudam mais o texto, a tela, o autor nem coluna
+nenhuma dele, só marcam resolvido. Esta sessão lê o texto junto com o plano aprovado, e
+a trava garante que é o mesmo texto que o dono leu ao aprovar. Antes da triagem a
+gerência continua corrigindo o relato normalmente.
+
 A assinatura da decisão (`decidido_por`) é o e-mail de quem decidiu no Console, que a
 RPC grava. Antes desse gatilho qualquer funcionário escrevia essa coluna, então ela só
 vale como prova quando é de um super-admin de verdade (cadastro com papel

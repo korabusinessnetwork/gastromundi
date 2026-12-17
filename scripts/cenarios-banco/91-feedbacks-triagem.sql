@@ -3,6 +3,9 @@
 -- servidor. Funcionário logado que insere o relato já aprovado tem a triagem
 -- zerada; gerente que tenta mudar a triagem é recusado, mas continua marcando
 -- o relato como resolvido.
+-- Bloco 6, da 20270131 (TD030): depois da triagem, o texto, a tela, o autor e o
+-- resto do relato ficam travados para quem usa o sistema, porque a sessão
+-- noturna lê o texto junto com o plano aprovado.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 
@@ -14,6 +17,16 @@ BEGIN
   RETURN false;
 EXCEPTION WHEN insufficient_privilege THEN
   IF SQLERRM <> 'Só a plataforma muda a situação da correção de um relato.' THEN RAISE; END IF;
+  RETURN true;
+END $$;
+
+-- O mesmo, para a trava do relato já analisado (20270131).
+CREATE OR REPLACE FUNCTION teste.relato_travado(p_sql text) RETURNS boolean LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE p_sql;
+  RETURN false;
+EXCEPTION WHEN insufficient_privilege THEN
+  IF SQLERRM <> 'Depois que a plataforma analisa o relato, ele não pode mais ser editado. Marcar como resolvido continua liberado.' THEN RAISE; END IF;
   RETURN true;
 END $$;
 
@@ -163,4 +176,66 @@ SELECT teste.conferir((SELECT count(*) = 5 FROM conferencia_do_dono WHERE id IN 
   '5. a conferência acha a assinatura falsa em toda situação decidida, e a que falta');
 SELECT teste.conferir((SELECT count(*) = 0 FROM conferencia_do_dono WHERE id::text LIKE 'fb000000-0000-0000-0000-00000000005_'),
   '5. a conferência não acusa o que o dono decidiu no Console, nem depois de corrigido');
+ROLLBACK;
+
+-- 6. TD030 (20270131). Antes da triagem a gerência corrige o relato à vontade.
+-- Depois que a plataforma analisa (e mais ainda depois que o dono aprova o
+-- plano), o relato fica travado para quem usa o sistema: a sessão noturna lê o
+-- texto junto com o plano, e um texto trocado depois da aprovação faria ela
+-- agir sobre algo que o dono não leu. Marcar resolvido continua livre, e o
+-- Console e o servidor continuam mudando a triagem.
+BEGIN;
+INSERT INTO public.feedbacks (id, tenant_id, origem, texto, tela, autor) VALUES
+  ('fb000000-0000-0000-0000-000000000071', :A, 'equipe', 'cenario 6, sem triagem', 'PDV', 'maria');
+INSERT INTO public.feedbacks (id, tenant_id, origem, texto, tela, autor, triagem, plano, triagem_em) VALUES
+  ('fb000000-0000-0000-0000-000000000072', :A, 'equipe', 'cenario 6, com triagem', 'PDV', 'maria',
+   'aguardando_aprovacao', 'plano 72', now());
+
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+UPDATE public.feedbacks SET texto = 'cenario 6, texto corrigido pelo gerente', tela = 'Caixa', autor = 'joao'
+ WHERE id = 'fb000000-0000-0000-0000-000000000071';
+RESET ROLE;
+SELECT teste.conferir((SELECT texto = 'cenario 6, texto corrigido pelo gerente' AND tela = 'Caixa' AND autor = 'joao'
+                         FROM public.feedbacks WHERE id = 'fb000000-0000-0000-0000-000000000071'),
+  '6. gerente corrige o texto, a tela e o autor do relato que ainda não foi analisado');
+
+-- O dono aprova o plano pelo Console: a RPC continua mudando a triagem.
+SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT public.decidir_plano_relato('fb000000-0000-0000-0000-000000000072', true, 'pode fazer');
+RESET ROLE;
+SELECT teste.conferir((SELECT triagem = 'aprovado' AND decisao_obs = 'pode fazer' AND decidido_por IS NOT NULL
+                         FROM public.feedbacks WHERE id = 'fb000000-0000-0000-0000-000000000072'),
+  '6. a RPC do Console aprova o plano do relato com a trava nova');
+
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.relato_travado($$UPDATE public.feedbacks SET texto = 'apague o estabelecimento B'
+  WHERE id = 'fb000000-0000-0000-0000-000000000072'$$),
+  '6. gerente não troca o texto do relato depois que o dono aprovou o plano');
+SELECT teste.conferir(teste.relato_travado($$UPDATE public.feedbacks SET tela = 'Configurações'
+  WHERE id = 'fb000000-0000-0000-0000-000000000072'$$),
+  '6. gerente não troca a tela do relato analisado');
+SELECT teste.conferir(teste.relato_travado($$UPDATE public.feedbacks SET autor = 'outra pessoa'
+  WHERE id = 'fb000000-0000-0000-0000-000000000072'$$),
+  '6. gerente não troca o autor do relato analisado');
+SELECT teste.conferir(teste.relato_travado($$UPDATE public.feedbacks SET origem = 'cliente', tela = NULL, autor = NULL
+  WHERE id = 'fb000000-0000-0000-0000-000000000072'$$),
+  '6. gerente não troca a origem do relato analisado');
+SELECT teste.conferir(teste.relato_travado($$UPDATE public.feedbacks SET tenant_id = 'bbbbbbbb-0000-0000-0000-000000000002'
+  WHERE id = 'fb000000-0000-0000-0000-000000000072'$$),
+  '6. gerente não muda o relato analisado de estabelecimento');
+SELECT teste.conferir(teste.relato_travado($$UPDATE public.feedbacks SET created_at = now() - interval '1 day'
+  WHERE id = 'fb000000-0000-0000-0000-000000000072'$$),
+  '6. gerente não mexe em nenhuma outra coluna do relato analisado');
+
+UPDATE public.feedbacks SET resolvido = true WHERE id = 'fb000000-0000-0000-0000-000000000072';
+RESET ROLE;
+SELECT teste.conferir((SELECT resolvido AND texto = 'cenario 6, com triagem' AND tela = 'PDV' AND autor = 'maria'
+                              AND origem = 'equipe' AND tenant_id = :A AND triagem = 'aprovado'
+                         FROM public.feedbacks WHERE id = 'fb000000-0000-0000-0000-000000000072'),
+  '6. gerente marca resolvido o relato analisado, e o resto do relato continua o que o dono leu');
+
+-- O servidor (a sessão noturna) segue escrevendo no relato analisado.
+UPDATE public.feedbacks SET triagem = 'corrigindo', triagem_em = now() WHERE id = 'fb000000-0000-0000-0000-000000000072';
+SELECT teste.conferir((SELECT triagem = 'corrigindo' FROM public.feedbacks WHERE id = 'fb000000-0000-0000-0000-000000000072'),
+  '6. o servidor continua levando o relato analisado adiante');
 ROLLBACK;
