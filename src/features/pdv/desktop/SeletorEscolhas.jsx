@@ -1,9 +1,8 @@
-import { useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
-import { resolverOpcoes, instrucaoGrupo, textoRegra, regraValida } from "@/features/cardapio/dados/gruposEscolha";
-import { precoDasEscolhas } from "@/features/cardapio/regras/combos";
+import { instrucaoGrupo, textoRegra, regraValida } from "@/features/cardapio/dados/gruposEscolha";
 import { resumoDoQueVemNoCombo } from "@/features/cardapio/regras/combos";
+import { useSelecaoDeEscolhas, tetoDoGrupo, unidadesEscolhidas } from "@/features/pdv/hooks/useSelecaoDeEscolhas";
 import { formatarReais as fmtBRL } from "@/lib/dinheiro";
 import { LuX, LuCheck, LuMinus } from "react-icons/lu";
 import "./SeletorEscolhas.css";
@@ -23,92 +22,11 @@ import "./SeletorEscolhas.css";
  * escolhas obrigatórias foram feitas — o operador não consegue errar.
  */
 
-const unidades = (qtds) => Object.values(qtds ?? {}).reduce((t, n) => t + n, 0);
-
-// Teto de unidades do grupo. Máximo 0 é SEM LIMITE (é como se cadastra
-// "quantos sabores quiser"), e virar Infinity aqui faz toda a aritmética
-// abaixo — cota cheia, opção bloqueada, "escolha única" — continuar valendo
-// sem um `if` de caso especial em cada uma.
-const tetoDe = (grupo) => {
-  const max = Math.max(0, Number(grupo?.maximo ?? 1) || 0);
-  return max === 0 ? Infinity : max;
-};
-
 export default function SeletorEscolhas({ titulo, precoBase = 0, grupos = [], products = [], jaVemCom = [], onConfirmar, onClose }) {
-  // opções resolvidas por grupo, uma vez
-  const gruposResolvidos = useMemo(
-    () => grupos.map((g) => ({ ...g, opcoes: resolverOpcoes(g, products) })),
-    [grupos, products],
-  );
-
-  // Seleção: por grupo, quantas unidades de cada opção. Era uma lista de
-  // ids (marcado/desmarcado), o que impedia pedir a MESMA opção duas vezes
-  // — o "double cheddar" não tinha como ser lançado. O carrinho e a baixa
-  // de estoque já sabiam somar `qtd`; só a escolha não deixava passar de 1.
-  const [selecao, setSelecao] = useState(() => grupos.map(() => ({})));
-
-  const alterar = (gi, produtoId, passo) => {
-    setSelecao((prev) => {
-      const g = gruposResolvidos[gi];
-      const max = tetoDe(g);
-      const atual = prev[gi] ?? {};
-      const chave = String(produtoId);
-      const qtd = atual[chave] ?? 0;
-
-      // Escolha única: clicar troca de opção em vez de somar — é o que o
-      // operador espera de "qual hambúrguer?".
-      if (max === 1) {
-        const nova = qtd > 0 ? {} : { [chave]: 1 };
-        return prev.map((s, i) => (i === gi ? nova : s));
-      }
-
-      const proxima = qtd + passo;
-      if (proxima < 0) return prev;
-      if (passo > 0 && unidades(atual) >= max) return prev;
-
-      const nova = { ...atual };
-      if (proxima === 0) delete nova[chave];
-      else nova[chave] = proxima;
-      return prev.map((s, i) => (i === gi ? nova : s));
-    });
-  };
-
-  // escolhas achatadas no formato do carrinho
-  const escolhas = useMemo(() => {
-    const out = [];
-    gruposResolvidos.forEach((g, gi) => {
-      for (const [id, qtd] of Object.entries(selecao[gi] ?? {})) {
-        const op = g.opcoes.find((o) => String(o.produtoId) === String(id));
-        if (op && qtd > 0) {
-          out.push({
-            produtoId: op.produtoId,
-            nome: op.nome,
-            qtd,
-            preco: Number(op.preco) || 0,
-            // O grupo e a regra viajam com a escolha: é o que deixa o
-            // carrinho cobrar "a mais cara" dentro do grupo de sabores e
-            // somar a borda, e o que faz a comanda de hoje continuar
-            // explicando o próprio preço se o dono mexer no grupo amanhã.
-            grupoId: g.id ?? `g${gi}`,
-            regra: regraValida(g.regraPreco),
-          });
-        }
-      }
-    });
-    return out;
-  }, [gruposResolvidos, selecao]);
-
-  // A MESMA conta que monta o item do carrinho (src/lib/combos.js). Somar
-  // aqui por fora era o que deixava o modal prometer um total e a linha
-  // da comanda cobrar outro assim que a regra do grupo deixasse de ser soma.
-  const total = useMemo(
-    () => Number(precoBase || 0) + precoDasEscolhas(escolhas),
-    [precoBase, escolhas],
-  );
-
-  // todas as escolhas obrigatórias satisfeitas?
-  const faltando = gruposResolvidos.filter((g, gi) => unidades(selecao[gi]) < (g.minimo ?? 0));
-  const podeConfirmar = faltando.length === 0;
+  // A seleção e a conta moram no gancho, o mesmo da folha de escolhas do
+  // celular (rodada 195): as duas telas não podem divergir na regra.
+  const { gruposResolvidos, selecao, alterar, escolhas, total, podeConfirmar } =
+    useSelecaoDeEscolhas({ grupos, products, precoBase });
 
   const confirmar = () => {
     if (!podeConfirmar) return;
@@ -140,8 +58,8 @@ export default function SeletorEscolhas({ titulo, precoBase = 0, grupos = [], pr
         <div className="seletor-escolhas__grupos">
           {gruposResolvidos.map((g, gi) => {
             const sel = selecao[gi] ?? {};
-            const usadas = unidades(sel);
-            const max = tetoDe(g);
+            const usadas = unidadesEscolhidas(sel);
+            const max = tetoDoGrupo(g);
             const noMax = usadas >= max;
             const incompleto = usadas < (g.minimo ?? 0);
             // Só faz sentido repetir a mesma opção quando o grupo aceita

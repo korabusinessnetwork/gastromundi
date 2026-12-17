@@ -26,6 +26,8 @@ import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLo
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
+import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
+import { useOpcoesDeVenda } from "@/features/pdv/hooks/useOpcoesDeVenda";
 
 
 import { PAGE } from "@/pages/mobile/pagina/apoio";
@@ -40,6 +42,10 @@ export function useMobilePage() {
   const { products, categoriaGrupoMap } = useCatalogo();
   const { pending, addPending, updatePending, lancadas, addLancada } = useComandas();
   const { caixaAberto, sales, sessaoAbertaEm } = useCaixa();
+  // Grupos de escolha (sabor, ponto, tamanho), pela mesma carga do PDV do
+  // computador (rodada 195, C8). Os combos vêm junto e ficam sem uso aqui:
+  // o celular ainda não lança combo (memory/bugs.md).
+  const { gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes } = useOpcoesDeVenda();
 
   // ── Estado de UI ──────────────────────────────────────────────
   const [aba, setAba] = useState("pedido"); // pedido | comandas | painel | mais
@@ -55,6 +61,8 @@ export function useMobilePage() {
   const [buscaItens, setBuscaItens] = useState("");
   const [esperas, setEsperas] = useState([]);
   const [showEsperas, setShowEsperas] = useState(false);
+  // Produto com grupos de escolha esperando o garçom escolher: { produto, grupos }.
+  const [seletorEscolhas, setSeletorEscolhas] = useState(null);
   const {
     showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido,
     setLancApelido, lancErro, setLancErro,
@@ -122,16 +130,42 @@ export function useMobilePage() {
   const total = cartItems.reduce((s, i) => s + i.price * i.qty, 0);
   const qtdTotal = cartItems.reduce((s, i) => s + i.qty, 0);
 
-  const handleAddProduct = (product) => {
-    if (!produtoVendavel(product)) return;
+  // Mesma identidade de item do PDV do computador: o mesmo produto com
+  // escolhas diferentes é outra linha (a cozinha precisa saber qual sai).
+  const porNoCarrinho = (item) => {
     setCartItems((prev) => {
-      const idx = prev.findIndex((i) => i.id === product.id);
+      const idx = prev.findIndex((i) => mesmoItemDeVenda(i, item));
       if (idx >= 0) {
         return prev.map((it, i) => (i === idx ? { ...it, qty: it.qty + 1 } : it));
       }
-      return [...prev, { ...product, qty: 1, _key: Date.now() + Math.random() }];
+      return [...prev, { ...item, qty: 1, _key: Date.now() + Math.random() }];
     });
   };
+
+  // C8 (rodada 195): o produto que no caixa pede sabor, ponto ou tamanho
+  // entrava aqui com um toque, sem a escolha e pelo preço base. Sem a carga
+  // dos grupos não dá para saber quais produtos pedem escolha, então enquanto
+  // ela não chega (ou se falhou) nenhum produto entra: a tela avisa e trava.
+  const handleAddProduct = (product) => {
+    if (!produtoVendavel(product)) return;
+    if (cargaOpcoes !== "ok") return;
+    const grupos = gruposPorProduto[product.id] ?? [];
+    if (grupos.length > 0) {
+      setSeletorEscolhas({ produto: product, grupos });
+      return;
+    }
+    porNoCarrinho(product);
+  };
+
+  // O item sai da mesma função do computador: preço base mais as escolhas,
+  // com as escolhas guardadas no item para a cozinha e a baixa de estoque.
+  const confirmarEscolhas = (escolhas) => {
+    if (!seletorEscolhas) return;
+    const item = montarItemProdutoEscolhas(seletorEscolhas.produto, escolhas);
+    if (item) porNoCarrinho(item);
+    setSeletorEscolhas(null);
+  };
+  const fecharSeletorEscolhas = () => setSeletorEscolhas(null);
 
   const handleChangeQty = (index, qty) => {
     if (qty <= 0) {
@@ -387,6 +421,7 @@ export function useMobilePage() {
     navigate, detalheTimer, abrirDetalhe, fecharDetalhe, abertas, mapa, comandaEmEdicao,
     emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty,
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
-    enviarEsperas,
+    enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
+    fecharSeletorEscolhas, gruposPorProduto,
   };
 }

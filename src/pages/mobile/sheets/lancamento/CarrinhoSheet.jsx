@@ -20,7 +20,14 @@ import {
   LuX,
 } from "react-icons/lu";
 import { fmtDinheiro } from "@/pages/mobile/fmt";
+import { escolhasDoItem } from "@/features/impressao/regras/viaProducao";
 import "./lancamento.css";
+
+/** As escolhas do item como saem no papel da cozinha: "Coca" ou "2× Cheddar". */
+const textoEscolhas = (item) =>
+  escolhasDoItem(item)
+    .map((e) => (e.qtd > 1 ? `${e.qtd}× ${e.nome}` : e.nome))
+    .join(", ");
 
 /** Distância de arraste (px) a partir da qual soltar fecha a sheet. */
 const LIMIAR_FECHAR_PX = 90;
@@ -137,12 +144,16 @@ export default function CarrinhoSheet({
             <ul className="carrinho-sheet__lista">
               {listaItens.map((item, index) => {
                 const ehRemover = item.qty <= 1;
+                const escolhas = textoEscolhas(item);
                 return (
                   <li className="carrinho-sheet__item" key={item._key}>
                     <div className="carrinho-sheet__item-info">
                       <span className="carrinho-sheet__item-nome">
                         {item.name}
                       </span>
+                      {escolhas ? (
+                        <span className="carrinho-sheet__item-escolhas">{escolhas}</span>
+                      ) : null}
                       <span className="carrinho-sheet__item-preco">
                         {fmtDinheiro(item.price)} cada
                       </span>

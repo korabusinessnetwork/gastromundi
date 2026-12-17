@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import { render, screen, fireEvent, act, within, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 /**
@@ -64,12 +64,15 @@ const comandaSete = (items) => ({
   items, total: 0, garcom: "Bruno", created_at: new Date().toISOString(),
 });
 
-function montar(pending) {
+async function montar(pending) {
   setAppMock({
     caixaAberto: true, loading: false, pending, products: [CERVEJA], sales: [],
     updatePending, addPending, addLancada,
   });
   render(<MemoryRouter><MobilePage /></MemoryRouter>);
+  // Rodada 195: o cardápio só libera o toque depois que as opções de escolha
+  // carregaram (senão o produto que pede sabor sairia sem perguntar).
+  await waitFor(() => expect(screen.getByRole("button", { name: /Cerveja/ })).toBeEnabled());
 }
 
 /** Toca no cartão do produto `vezes` vezes (uma linha só, qty acumulada). */
@@ -101,7 +104,7 @@ const clicar = async (nome) => {
 describe("MobilePage, lançamento pelo Palm", () => {
   it("lançamento que falha avisa o erro e não diz que foi enviado", async () => {
     updatePending.mockResolvedValue({ error: { message: "rede caiu" } });
-    montar([comandaSete([])]);
+    await montar([comandaSete([])]);
 
     adicionarAoCarrinho(1);
     abrirLancamento();
@@ -119,7 +122,7 @@ describe("MobilePage, lançamento pelo Palm", () => {
 
   it("espera que falha continua na fila com o erro, em vez de sair como enviada", async () => {
     updatePending.mockResolvedValue({ error: { message: "rede caiu" } });
-    montar([comandaSete([])]);
+    await montar([comandaSete([])]);
 
     adicionarAoCarrinho(1);
     abrirLancamento();
@@ -134,7 +137,7 @@ describe("MobilePage, lançamento pelo Palm", () => {
   });
 
   it("o total gravado ignora item cancelado e vem arredondado", async () => {
-    montar([comandaSete([RODIZIO_CANCELADO])]);
+    await montar([comandaSete([RODIZIO_CANCELADO])]);
 
     adicionarAoCarrinho(3);
     abrirLancamento();
@@ -152,7 +155,7 @@ describe("MobilePage, lançamento pelo Palm", () => {
   it("número já aberto em outro aparelho recebe os itens, sem nascer uma segunda comanda (D-09)", async () => {
     const PAO = { uid: "u-pao", id: 2, name: "Pão", price: 8, qty: 1 };
     buscarAberta.mockResolvedValue({ data: comandaSete([PAO]), error: null });
-    montar([]); // este celular ainda não viu a comanda 7
+    await montar([]); // este celular ainda não viu a comanda 7
 
     adicionarAoCarrinho(1);
     abrirLancamento();
@@ -169,7 +172,7 @@ describe("MobilePage, lançamento pelo Palm", () => {
 
   it("sem resposta do banco, a comanda nova nasce como antes", async () => {
     buscarAberta.mockRejectedValue(new Error("sem rede"));
-    montar([]);
+    await montar([]);
 
     adicionarAoCarrinho(1);
     abrirLancamento();

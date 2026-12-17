@@ -36,6 +36,7 @@ import MaisTab from "@/pages/mobile/tabs/mais/MaisTab";
 import CarrinhoSheet from "@/pages/mobile/sheets/lancamento/CarrinhoSheet";
 import LancarSheet from "@/pages/mobile/sheets/lancamento/LancarSheet";
 import EsperasSheet from "@/pages/mobile/sheets/comanda/EsperasSheet";
+import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
 import DetalheComandaSheet from "@/pages/mobile/sheets/comanda/DetalheComandaSheet";
 import { temTelaMobile } from "@/pages/mobile/modulos/registro";
 
@@ -49,7 +50,7 @@ import { nomeBateComBusca } from "@/lib/busca";
 export default function MobilePage() {
   const tela = useMobilePage();
   const {
-    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, updatePending, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas,
+    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, updatePending, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto,
   } = tela;
 
   // ── Guardas de tela cheia ─────────────────────────────────────
@@ -73,8 +74,10 @@ export default function MobilePage() {
   const produtosFiltrados = qItens
     ? filtrados.filter((p) => nomeBateComBusca(p.name, qItens))
     : filtrados;
+  // Soma por produto: o mesmo produto com escolhas diferentes vira mais de
+  // uma linha no carrinho, e o cartão mostra o total delas.
   const qtdPorId = cartItems.reduce((acc, i) => {
-    acc[i.id] = i.qty;
+    acc[i.id] = (acc[i.id] || 0) + i.qty;
     return acc;
   }, {});
 
@@ -254,6 +257,9 @@ export default function MobilePage() {
             carrinhoTotal={total}
             onAbrirCarrinho={() => setCartAberto(true)}
             barraEsperas={barraEsperas}
+            cargaOpcoes={cargaOpcoes}
+            onTentarOpcoes={tentarCarregarOpcoes}
+            temEscolhas={(p) => (gruposPorProduto[p.id]?.length ?? 0) > 0}
           />
         )}
 
@@ -318,6 +324,18 @@ export default function MobilePage() {
       />
 
       {/* ── Sheets (fixas, sobrepõem tudo) ── */}
+      {seletorEscolhas ? (
+        <EscolhasSheet
+          key={seletorEscolhas.produto.id}
+          titulo={seletorEscolhas.produto.name}
+          precoBase={Number(seletorEscolhas.produto.price) || 0}
+          grupos={seletorEscolhas.grupos}
+          products={products}
+          onConfirmar={confirmarEscolhas}
+          onFechar={fecharSeletorEscolhas}
+        />
+      ) : null}
+
       <CarrinhoSheet
         aberto={cartAberto}
         itens={cartItems}

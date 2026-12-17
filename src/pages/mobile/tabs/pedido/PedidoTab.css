@@ -136,6 +136,77 @@
   color: var(--gm-muted);
 }
 
+/* ---------- Opções que não carregaram (rodada 195, C8) ----------
+   Mesma faixa do PDV do computador (rodada 183): cor de erro e "Tentar de
+   novo" de alvo grande. Enquanto carrega, só uma linha discreta. */
+
+.pedido-tab__aviso-opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 1rem 0.75rem;
+  padding: 0.625rem 0.75rem 0.625rem 0.875rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--gm-red) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gm-red) 27%, transparent);
+  color: var(--gm-red);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.pedido-tab__aviso-opcoes-icone {
+  flex-shrink: 0;
+  font-size: var(--fs-lg);
+}
+
+.pedido-tab__aviso-opcoes-texto {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.pedido-tab__aviso-opcoes-botao {
+  flex: 1 0 100%;
+  min-height: var(--tap-min);
+  padding: 0 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--gm-red);
+  background: var(--gm-card);
+  color: var(--gm-red);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pedido-tab__carregando-opcoes {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 1rem 0.75rem;
+  color: var(--gm-muted);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  flex-shrink: 0;
+}
+
+.pedido-tab__carregando-opcoes-icone {
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pedido-tab__carregando-opcoes-icone {
+    animation: pedido-tab-girar 1s linear infinite;
+  }
+}
+
+@keyframes pedido-tab-girar {
+  to { transform: rotate(360deg); }
+}
+
 /* ---------- Chips de categoria ---------- */
 
 .pedido-tab__chips {
@@ -232,6 +303,12 @@
   transform: scale(0.98);
 }
 
+.pedido-tab__card:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .pedido-tab__card--ativo {
   border-color: var(--gm-accent);
   background: var(--gm-alow);
@@ -275,6 +352,12 @@
   font-weight: 600;
   color: var(--gm-green);
   font-variant-numeric: tabular-nums;
+}
+
+.pedido-tab__card-apartir {
+  font-family: var(--gm-font-texto);
+  font-weight: 500;
+  color: var(--gm-muted);
 }
 
 /* ---------- Estado vazio ---------- */

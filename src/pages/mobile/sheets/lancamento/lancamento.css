@@ -204,6 +204,15 @@
   font-size: var(--fs-lg);
 }
 
+/* Escolhas do produto (sabor, ponto, tamanho): o garçom confere qual vai. */
+.carrinho-sheet__item-escolhas {
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--gm-text);
+  overflow-wrap: anywhere;
+}
+
 .carrinho-sheet__item-preco {
   font-family: var(--gm-font-texto);
   font-size: var(--fs-sm);

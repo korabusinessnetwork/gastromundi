@@ -1,0 +1,153 @@
+/**
+ * EscolhasSheet — folha inferior do /palm (garçom) onde se fazem as escolhas
+ * de um produto com seleção: sabor, ponto, tamanho, adicionais. É a versão
+ * de celular do seletor do PDV do computador e usa a MESMA seleção e a MESMA
+ * conta (useSelecaoDeEscolhas): escolha única troca de opção, o teto do grupo
+ * conta unidades e o total já vem com os acréscimos (rodada 195, C8).
+ *
+ * Só desenha e dispara callbacks: quem monta o item do carrinho é o shell.
+ * Montada só enquanto aberta, então cada produto começa sem nada marcado.
+ *
+ * Intuitividade (princípio nº 1): uma pergunta por grupo, cada opção é uma
+ * linha inteira de tocar com o polegar, o que foi escolhido fica marcado, o
+ * total muda na hora e o botão só libera quando as escolhas obrigatórias
+ * foram feitas, dizendo o que falta enquanto isso.
+ */
+import { LuCheck, LuMinus, LuX } from "react-icons/lu";
+import { instrucaoGrupo, textoRegra, regraValida } from "@/features/cardapio/dados/gruposEscolha";
+import {
+  useSelecaoDeEscolhas, tetoDoGrupo, unidadesEscolhidas,
+} from "@/features/pdv/hooks/useSelecaoDeEscolhas";
+import { fmtDinheiro } from "@/pages/mobile/fmt";
+import "./EscolhasSheet.css";
+
+export default function EscolhasSheet({ titulo, precoBase = 0, grupos = [], products = [], onConfirmar, onFechar }) {
+  const { gruposResolvidos, selecao, alterar, escolhas, total, podeConfirmar } =
+    useSelecaoDeEscolhas({ grupos, products, precoBase });
+
+  const confirmar = () => {
+    if (!podeConfirmar) return;
+    onConfirmar(escolhas);
+  };
+
+  return (
+    <div className="escolhas-sheet">
+      <button
+        type="button"
+        className="escolhas-sheet__backdrop"
+        onClick={onFechar}
+        aria-label="Fechar escolhas"
+        tabIndex={-1}
+      />
+
+      <div className="escolhas-sheet__painel" role="dialog" aria-modal="true" aria-label={titulo}>
+        <span className="escolhas-sheet__puxador" aria-hidden="true" />
+
+        <header className="escolhas-sheet__cabecalho">
+          <div className="escolhas-sheet__titulo-bloco">
+            <h2 className="escolhas-sheet__titulo">{titulo}</h2>
+            <span className="escolhas-sheet__preco-base">{fmtDinheiro(precoBase)}</span>
+          </div>
+          <button type="button" className="escolhas-sheet__fechar" onClick={onFechar} aria-label="Fechar">
+            <LuX aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="escolhas-sheet__corpo">
+          {gruposResolvidos.map((g, gi) => {
+            const sel = selecao[gi] ?? {};
+            const max = tetoDoGrupo(g);
+            const noMax = unidadesEscolhidas(sel) >= max;
+            const pendente = unidadesEscolhidas(sel) < (g.minimo ?? 0);
+            // Repetir a mesma opção só faz sentido quando o grupo aceita
+            // mais de uma unidade; com "escolha 1" o toque troca de opção.
+            const repetivel = max > 1;
+            return (
+              <section key={g.id ?? gi} className="escolhas-sheet__grupo" aria-label={g.nome}>
+                <div className="escolhas-sheet__grupo-topo">
+                  <h3 className="escolhas-sheet__grupo-nome">{g.nome}</h3>
+                  <span
+                    className={`escolhas-sheet__instrucao${pendente ? " escolhas-sheet__instrucao--pendente" : ""}`}
+                  >
+                    {instrucaoGrupo(g.minimo ?? 0, g.maximo ?? 1)}
+                  </span>
+                </div>
+                {/* Por que a conta não é a soma: sem esta linha, dois sabores
+                    de R$ 40 e R$ 60 dão R$ 60 e o garçom acha que a tela errou. */}
+                {regraValida(g.regraPreco) !== "soma" && (
+                  <p className="escolhas-sheet__regra">
+                    {textoRegra(g.regraPreco).titulo}, {textoRegra(g.regraPreco).curto}
+                  </p>
+                )}
+
+                {g.opcoes.length === 0 ? (
+                  <p className="escolhas-sheet__vazio">Nenhuma opção disponível.</p>
+                ) : (
+                  <ul className="escolhas-sheet__opcoes">
+                    {g.opcoes.map((op) => {
+                      const qtd = sel[String(op.produtoId)] ?? 0;
+                      const escolhida = qtd > 0;
+                      // Cheia a cota, o que já foi escolhido continua tocável
+                      // (para tirar); só o que ainda não entrou fica barrado.
+                      const bloqueada = !escolhida && noMax && repetivel;
+                      return (
+                        <li key={op.produtoId} className="escolhas-sheet__opcao-linha">
+                          <button
+                            type="button"
+                            className={`escolhas-sheet__opcao${escolhida ? " escolhas-sheet__opcao--escolhida" : ""}`}
+                            onClick={() => alterar(gi, op.produtoId, 1)}
+                            disabled={bloqueada || (escolhida && repetivel && noMax)}
+                            aria-pressed={escolhida}
+                            aria-label={repetivel ? `Somar um ${op.nome}` : op.nome}
+                          >
+                            <span className="escolhas-sheet__opcao-texto">
+                              <span className="escolhas-sheet__opcao-nome">{op.nome}</span>
+                              {op.preco > 0 && (
+                                <span className="escolhas-sheet__opcao-acrescimo">+{fmtDinheiro(op.preco)}</span>
+                              )}
+                            </span>
+                            <span className="escolhas-sheet__opcao-marca" aria-hidden="true">
+                              {escolhida && (repetivel ? qtd : <LuCheck />)}
+                            </span>
+                          </button>
+                          {escolhida && repetivel && (
+                            <button
+                              type="button"
+                              className="escolhas-sheet__menos"
+                              onClick={() => alterar(gi, op.produtoId, -1)}
+                              aria-label={`Tirar um ${op.nome}`}
+                            >
+                              <LuMinus aria-hidden="true" />
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
+
+        <div className="escolhas-sheet__rodape">
+          <div className="escolhas-sheet__total-linha">
+            <span className="escolhas-sheet__total-rotulo">Total</span>
+            <span className="escolhas-sheet__total-valor">
+              {fmtDinheiro(total)}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="escolhas-sheet__cta"
+            onClick={confirmar}
+            disabled={!podeConfirmar}
+          >
+            {podeConfirmar ? <LuCheck aria-hidden="true" /> : null}
+            <span>{podeConfirmar ? "Adicionar ao pedido" : "Faça as escolhas obrigatórias"}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,341 @@
+/**
+ * EscolhasSheet — folha de escolhas do produto no /palm (rodada 195).
+ * Estilo separado do JSX (decisão 018); só tokens --gm-* e a escala de
+ * tipografia, para valer em qualquer tema de estabelecimento (decisão 017).
+ * Mesma casca das folhas de lançamento (lancamento.css): painel que sobe da
+ * base, cantos de 24px, rodapé fixo com o total e o botão principal.
+ *
+ * Alvo de toque: cada opção é uma linha inteira de no mínimo 56px, maior
+ * que o --tap-min, porque é tocada com o polegar no ritmo do salão.
+ */
+
+.escolhas-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 9100;
+}
+
+.escolhas-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  border: none;
+  margin: 0;
+  padding: 0;
+  background: color-mix(in srgb, var(--gm-bg) 75%, transparent);
+  animation: escolhas-sheet-esmaecer 300ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.escolhas-sheet__painel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+  background: var(--gm-card);
+  border: 1px solid var(--gm-border);
+  border-bottom: none;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -16px 48px color-mix(in srgb, var(--gm-bg) 60%, transparent);
+  animation: escolhas-sheet-subir 300ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes escolhas-sheet-subir {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes escolhas-sheet-esmaecer {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.escolhas-sheet__puxador {
+  flex: none;
+  width: 40px;
+  height: 4px;
+  margin: 10px auto 4px;
+  border-radius: 999px;
+  background: var(--gm-border);
+}
+
+/* ── Cabeçalho ──────────────────────────────────────────────────── */
+
+.escolhas-sheet__cabecalho {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 20px 12px;
+}
+
+.escolhas-sheet__titulo-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.escolhas-sheet__titulo {
+  margin: 0;
+  font-family: var(--gm-font-titulo);
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-2xl);
+  font-weight: 700;
+  color: var(--gm-text);
+  overflow-wrap: anywhere;
+}
+
+.escolhas-sheet__preco-base {
+  font-family: var(--gm-font-mono);
+  font-size: var(--fs-sm);
+  color: var(--gm-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.escolhas-sheet__fechar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-muted);
+  cursor: pointer;
+}
+
+.escolhas-sheet__fechar svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ── Grupos e opções ────────────────────────────────────────────── */
+
+.escolhas-sheet__corpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 20px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.escolhas-sheet__grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.escolhas-sheet__grupo-topo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.escolhas-sheet__grupo-nome {
+  margin: 0;
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--gm-text);
+}
+
+.escolhas-sheet__instrucao {
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  color: var(--gm-muted);
+}
+
+/* O que ainda falta escolher fica na cor de aviso: é para onde o olho vai
+   quando o botão de baixo diz "Faça as escolhas obrigatórias". */
+.escolhas-sheet__instrucao--pendente {
+  color: var(--gm-warn);
+  font-weight: 700;
+}
+
+.escolhas-sheet__regra,
+.escolhas-sheet__vazio {
+  margin: 0;
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  color: var(--gm-muted);
+}
+
+.escolhas-sheet__opcoes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.escolhas-sheet__opcao-linha {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.escolhas-sheet__opcao {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.escolhas-sheet__opcao:active {
+  transform: scale(0.98);
+}
+
+.escolhas-sheet__opcao--escolhida {
+  border-color: var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 14%, var(--gm-surface));
+}
+
+.escolhas-sheet__opcao:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.escolhas-sheet__opcao-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.escolhas-sheet__opcao-nome {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.escolhas-sheet__opcao-acrescimo {
+  font-family: var(--gm-font-mono);
+  font-size: var(--fs-sm);
+  color: var(--gm-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.escolhas-sheet__opcao-marca {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid var(--gm-border);
+  font-family: var(--gm-font-mono);
+  font-size: var(--fs-base);
+  font-weight: 700;
+}
+
+.escolhas-sheet__opcao--escolhida .escolhas-sheet__opcao-marca {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: var(--gm-text);
+}
+
+.escolhas-sheet__opcao-marca svg {
+  width: 16px;
+  height: 16px;
+}
+
+.escolhas-sheet__menos {
+  flex: none;
+  width: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--gm-red) 45%, transparent);
+  background: color-mix(in srgb, var(--gm-red) 12%, var(--gm-card));
+  color: var(--gm-red);
+  cursor: pointer;
+}
+
+.escolhas-sheet__menos svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ── Rodapé: total e confirmar ──────────────────────────────────── */
+
+.escolhas-sheet__rodape {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--gm-border);
+  background: var(--gm-card);
+}
+
+.escolhas-sheet__total-linha {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.escolhas-sheet__total-rotulo {
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-base);
+  color: var(--gm-muted);
+}
+
+.escolhas-sheet__total-valor {
+  font-family: var(--gm-font-mono);
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  color: var(--gm-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.escolhas-sheet__cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  border-radius: 16px;
+  border: none;
+  background: var(--gm-accent);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.escolhas-sheet__cta svg {
+  width: 20px;
+  height: 20px;
+}
+
+.escolhas-sheet__cta:disabled {
+  background: var(--gm-faint);
+  color: var(--gm-muted);
+  cursor: not-allowed;
+  opacity: 0.7;
+}

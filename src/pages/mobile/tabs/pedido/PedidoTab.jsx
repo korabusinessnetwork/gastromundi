@@ -5,6 +5,11 @@
  *
  * O carrinho em si é uma sheet separada (CarrinhoSheet, outro componente);
  * aqui só existe a barra inferior que resume o carrinho e abre essa sheet.
+ *
+ * `cargaOpcoes` (rodada 195, C8): enquanto as opções de sabor, ponto e
+ * tamanho não carregaram, os cartões ficam travados e uma linha diz por quê;
+ * se a carga falhou, a faixa oferece "Tentar de novo". Sem ela, o garçom
+ * lançaria o produto que pede escolha sem perguntar nada.
  */
 import {
   LuLogOut,
@@ -12,6 +17,8 @@ import {
   LuSearch,
   LuPause,
   LuChevronUp,
+  LuTriangleAlert,
+  LuLoaderCircle,
 } from "react-icons/lu";
 import { fmtDinheiro } from "@/pages/mobile/fmt";
 import "./PedidoTab.css";
@@ -31,8 +38,12 @@ export default function PedidoTab({
   carrinhoTotal,
   onAbrirCarrinho,
   barraEsperas,
+  cargaOpcoes = "ok",
+  onTentarOpcoes,
+  temEscolhas = () => false,
 }) {
   const carrinhoVazio = !carrinhoQtd;
+  const travado = cargaOpcoes !== "ok";
 
   return (
     <div className="pedido-tab">
@@ -68,6 +79,24 @@ export default function PedidoTab({
           aria-label="Buscar item"
         />
       </div>
+
+      {cargaOpcoes === "erro" ? (
+        <div className="pedido-tab__aviso-opcoes" role="alert">
+          <LuTriangleAlert className="pedido-tab__aviso-opcoes-icone" aria-hidden="true" />
+          <span className="pedido-tab__aviso-opcoes-texto">
+            Não deu para carregar as opções dos produtos, como sabor, ponto e tamanho. Para nenhum
+            item sair sem a escolha, o cardápio fica travado até carregar.
+          </span>
+          <button type="button" className="pedido-tab__aviso-opcoes-botao" onClick={onTentarOpcoes}>
+            Tentar de novo
+          </button>
+        </div>
+      ) : cargaOpcoes === "carregando" ? (
+        <div className="pedido-tab__carregando-opcoes" role="status">
+          <LuLoaderCircle className="pedido-tab__carregando-opcoes-icone" aria-hidden="true" />
+          <span>Carregando as opções dos produtos…</span>
+        </div>
+      ) : null}
 
       <div
         className="pedido-tab__chips"
@@ -120,12 +149,18 @@ export default function PedidoTab({
                       : "pedido-tab__card"
                   }
                   onClick={() => onAddProduto(produto)}
+                  disabled={travado}
                 >
                   {qtd > 0 ? (
                     <span className="pedido-tab__card-badge">{qtd}</span>
                   ) : null}
                   <span className="pedido-tab__card-nome">{produto.name}</span>
                   <span className="pedido-tab__card-preco">
+                    {/* Mesmo sinal do PDV do computador: o toque vai perguntar
+                        a escolha, e o preço final depende dela. */}
+                    {temEscolhas(produto) ? (
+                      <span className="pedido-tab__card-apartir">a partir de </span>
+                    ) : null}
                     {fmtDinheiro(produto.price)}
                   </span>
                 </button>

@@ -6,7 +6,7 @@
 // fossem itens de cardápio. Estes testes prendem a grade do garçom à mesma
 // regra de venda do resto do sistema.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, act, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
@@ -17,8 +17,21 @@ vi.mock("@/lib/supabase", async () => {
   const { createMockSupabase } = await import("@/test/mockSupabase");
   return { supabase: createMockSupabase() };
 });
+// A carga dos combos e dos grupos de escolha é a mesma do PDV
+// (useOpcoesDeVenda); aqui o teste decide o que ela devolve.
+const listarCombosParaVenda = vi.hoisted(() => vi.fn());
+const carregarTodosGrupos = vi.hoisted(() => vi.fn());
+vi.mock("@/features/cardapio/dados/combos", async (original) => ({
+  ...(await original()),
+  listarCombosParaVenda: (...a) => listarCombosParaVenda(...a),
+}));
+vi.mock("@/features/cardapio/dados/gruposEscolha", async (original) => ({
+  ...(await original()),
+  carregarTodosGrupos: (...a) => carregarTodosGrupos(...a),
+}));
 
 import { setAppMock } from "@/test/mockApp";
+import { montarItemProdutoEscolhas } from "@/features/cardapio/regras/combos";
 import { useMobilePage } from "./useMobilePage";
 
 const BURGUER = { id: 1, name: "X-Burguer", price: 30, category: "Lanches", active: true };
@@ -26,14 +39,39 @@ const SUCO = { id: 2, name: "Suco", price: 9, category: "Bebidas" };
 const PUDIM_PAUSADO = { id: 3, name: "Pudim", price: 12, category: "Sobremesas", active: false };
 const FARINHA = { id: 4, name: "Farinha", price: 0, category: "Insumo", active: true };
 const MOLHO = { id: 5, name: "Molho da casa", price: 0, category: "Produção", active: true };
+const REFRI = { id: 10, name: "Refrigerante", price: 6, category: "Bebidas" };
+const COCA = { id: 11, name: "Coca", price: 6, category: "Opções" };
+const FANTA = { id: 12, name: "Fanta", price: 6, category: "Opções" };
+
+const GRUPO_SABOR = {
+  id: "g-sabor", nome: "Qual refrigerante?", minimo: 1, maximo: 1, origem: "lista",
+  regraPreco: "soma", ordem: 0,
+  itens: [{ produtoId: COCA.id, preco: 2 }, { produtoId: FANTA.id, preco: 0 }],
+};
+const gruposOk = () => ({ porProduto: { [REFRI.id]: [GRUPO_SABOR] }, porCombo: {}, error: null });
+
+/** Escolha no formato que o seletor devolve (o mesmo do computador). */
+const escolha = (produto, preco) => ({
+  produtoId: produto.id, nome: produto.name, qtd: 1, preco, grupoId: GRUPO_SABOR.id, regra: "soma",
+});
 
 const wrapper = ({ children }) => <MemoryRouter>{children}</MemoryRouter>;
 const montar = () => renderHook(() => useMobilePage(), { wrapper });
+/** Monta e espera a carga das opções terminar bem. */
+const montarCarregado = async () => {
+  const r = montar();
+  await waitFor(() => expect(r.result.current.cargaOpcoes).toBe("ok"));
+  return r;
+};
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  listarCombosParaVenda.mockResolvedValue({ data: [], error: null });
+  carregarTodosGrupos.mockResolvedValue(gruposOk());
   setAppMock({
     caixaAberto: true,
-    products: [BURGUER, SUCO, PUDIM_PAUSADO, FARINHA, MOLHO],
+    products: [BURGUER, SUCO, PUDIM_PAUSADO, FARINHA, MOLHO, REFRI, COCA, FANTA],
     currentUser: { id: 7, username: "garcom1", name: "Garçom", role: "garcom" },
     redeOnline: true,
   });
@@ -42,12 +80,12 @@ beforeEach(() => {
 describe("grade de produtos do garçom no celular", () => {
   it("mostra só o que está à venda: some o pausado, o insumo e o item de produção", () => {
     const { result } = montar();
-    expect(result.current.filtrados.map((p) => p.id)).toEqual([BURGUER.id, SUCO.id]);
+    expect(result.current.filtrados.map((p) => p.id)).toEqual([BURGUER.id, SUCO.id, REFRI.id, COCA.id, FANTA.id]);
   });
 
   it("não oferece categoria que só tem pausado, insumo ou produção", () => {
     const { result } = montar();
-    expect(result.current.categorias).toEqual(["Todos", "Lanches", "Bebidas"]);
+    expect(result.current.categorias).toEqual(["Todos", "Lanches", "Bebidas", "Opções"]);
   });
 
   it("escolhendo a categoria do prato pausado, a grade fica vazia", () => {
@@ -56,19 +94,103 @@ describe("grade de produtos do garçom no celular", () => {
     expect(result.current.filtrados).toEqual([]);
   });
 
-  it("produto pausado, insumo e item de produção não entram no carrinho", () => {
-    const { result } = montar();
+  it("produto pausado, insumo e item de produção não entram no carrinho", async () => {
+    const { result } = await montarCarregado();
     act(() => result.current.handleAddProduct(PUDIM_PAUSADO));
     act(() => result.current.handleAddProduct(FARINHA));
     act(() => result.current.handleAddProduct(MOLHO));
     expect(result.current.cartItems).toEqual([]);
   });
 
-  it("o produto à venda continua entrando no carrinho", () => {
-    const { result } = montar();
+  it("o produto à venda continua entrando no carrinho", async () => {
+    const { result } = await montarCarregado();
     act(() => result.current.handleAddProduct(BURGUER));
     act(() => result.current.handleAddProduct(BURGUER));
     expect(result.current.cartItems).toHaveLength(1);
     expect(result.current.cartItems[0]).toMatchObject({ id: BURGUER.id, qty: 2 });
+  });
+});
+
+// Rodada 195 (varredura de 2026-12-17, C8): o produto que no caixa pede sabor,
+// ponto ou tamanho entrava no carrinho do garçom com um toque, sem a escolha e
+// pelo preço base. A cozinha recebia o item sem saber qual, e a conta saía sem
+// o acréscimo.
+describe("produto com escolha no celular do garçom", () => {
+  it("produto com grupo de escolha abre o seletor em vez de ir para o carrinho", async () => {
+    const { result } = await montarCarregado();
+    act(() => result.current.handleAddProduct(REFRI));
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.seletorEscolhas).toMatchObject({ produto: { id: REFRI.id }, grupos: [GRUPO_SABOR] });
+  });
+
+  it("confirmar as escolhas põe o item com o preço e a forma do computador", async () => {
+    const { result } = await montarCarregado();
+    act(() => result.current.handleAddProduct(REFRI));
+    const escolhas = [escolha(COCA, 2)];
+    act(() => result.current.confirmarEscolhas(escolhas));
+
+    expect(result.current.seletorEscolhas).toBeNull();
+    expect(result.current.cartItems).toHaveLength(1);
+    const item = result.current.cartItems[0];
+    expect(item).toMatchObject({ ...montarItemProdutoEscolhas(REFRI, escolhas), qty: 1 });
+    // Preço base 6 mais o acréscimo de 2 da Coca.
+    expect(item.price).toBe(8);
+    expect(item.combo.escolhas.map((e) => e.nome)).toEqual(["Coca"]);
+    expect(result.current.total).toBe(8);
+  });
+
+  it("escolhas diferentes viram linhas separadas e escolhas iguais empilham", async () => {
+    const { result } = await montarCarregado();
+    for (const esc of [[escolha(COCA, 2)], [escolha(FANTA, 0)], [escolha(COCA, 2)]]) {
+      act(() => result.current.handleAddProduct(REFRI));
+      act(() => result.current.confirmarEscolhas(esc));
+    }
+    expect(result.current.cartItems.map((i) => [i.combo.escolhas[0].nome, i.qty, i.price])).toEqual([
+      ["Coca", 2, 8],
+      ["Fanta", 1, 6],
+    ]);
+  });
+
+  it("fechar o seletor não põe nada no carrinho", async () => {
+    const { result } = await montarCarregado();
+    act(() => result.current.handleAddProduct(REFRI));
+    act(() => result.current.fecharSeletorEscolhas());
+    expect(result.current.seletorEscolhas).toBeNull();
+    expect(result.current.cartItems).toEqual([]);
+  });
+
+  it("produto sem grupo continua entrando com um toque, sem seletor", async () => {
+    const { result } = await montarCarregado();
+    act(() => result.current.handleAddProduct(SUCO));
+    expect(result.current.seletorEscolhas).toBeNull();
+    expect(result.current.cartItems).toHaveLength(1);
+    expect(result.current.cartItems[0]).toMatchObject({ id: SUCO.id, price: 9, qty: 1 });
+  });
+
+  it("enquanto as opções carregam, o toque não lança nada", () => {
+    carregarTodosGrupos.mockReturnValue(new Promise(() => {}));
+    const { result } = montar();
+    expect(result.current.cargaOpcoes).toBe("carregando");
+    act(() => result.current.handleAddProduct(REFRI));
+    act(() => result.current.handleAddProduct(SUCO));
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.seletorEscolhas).toBeNull();
+  });
+
+  it("com a carga das opções falhando, nenhum produto entra sem perguntar, e tentar de novo libera", async () => {
+    carregarTodosGrupos.mockResolvedValueOnce({ porProduto: {}, porCombo: {}, error: { message: "sem rede" } });
+    const { result } = montar();
+    await waitFor(() => expect(result.current.cargaOpcoes).toBe("erro"));
+
+    // Sem a carga não dá para saber quais produtos pedem escolha: nenhum entra.
+    act(() => result.current.handleAddProduct(REFRI));
+    act(() => result.current.handleAddProduct(SUCO));
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.seletorEscolhas).toBeNull();
+
+    act(() => result.current.tentarCarregarOpcoes());
+    await waitFor(() => expect(result.current.cargaOpcoes).toBe("ok"));
+    act(() => result.current.handleAddProduct(REFRI));
+    expect(result.current.seletorEscolhas).toMatchObject({ produto: { id: REFRI.id } });
   });
 });
