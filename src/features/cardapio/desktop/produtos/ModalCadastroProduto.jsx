@@ -82,6 +82,12 @@ export default function ModalCadastroProduto({ tela }) {
                   <span className="produtos-view__preco-prefixo">R$</span>
                   <input type="number" min="0" step="0.01" value={form.price} onChange={e => setField("price", e.target.value)} placeholder="0,00" className="produtos-view__preco-input" />
                 </div>
+                {/* TD033: nenhuma tela de venda oferece item de produção. */}
+                {isProducao && (
+                  <div className="produtos-view__preco-ajuda">
+                    Item de produção não aparece no caixa. Para vender, cadastre como produto.
+                  </div>
+                )}
               </div>
             )}
 

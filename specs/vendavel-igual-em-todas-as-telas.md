@@ -9,6 +9,15 @@ global diz "Código não encontrado" para o código deles, como já dizia para o
 rápido do celular, os três somem da grade, das categorias e da busca, e o `adicionar` recusa os três,
 como o `handleAddProduct` do garçom. O produto vendável continua entrando como antes.
 
+Ajuste depois da revisão (rodada 203): a tela de cadastro de Produtos passa a dizer a verdade sobre
+insumo e item de produção. Antes desta rodada, o selo "À venda" e a frase "Está sendo vendido no PDV"
+eram verdadeiros para o PDV do computador e o PDV rápido; com a regra nova, deixaram de ser. Para os dois,
+o interruptor da coluna Situação mostra "Uso interno" (ligado) ou "Desabilitado" (desligado), e o nome e
+o título dizem o que ele controla de verdade: aparecer para escolher na ficha técnica e nos avisos de
+estoque, sem ir ao caixa. A falha ao religar diz "voltar a usar", não "voltar a vender". O cadastro do
+item de produção ganha, junto do preço, a linha "Item de produção não aparece no caixa. Para vender,
+cadastre como produto."
+
 ## 2. Fora de escopo
 - A página do Wi-Fi do caixa (`ponte/palm.html`) e a Ponte (`ponte/**`), que também aparecem no TD033.
   São de outra frente nesta rodada; a página continua mostrando o produto desligado, e a Ponte continua
@@ -17,9 +26,12 @@ como o `handleAddProduct` do garçom. O produto vendável continua entrando como
   (`EditorGruposEscolha.jsx`), e a opção desligada já sai em `resolverOpcoes`.
 - Uma mensagem própria no leitor para o código de um insumo ("é insumo, não se vende"). O leitor dá a
   mesma resposta que já dava para o produto desligado; mudar o texto é outra decisão de tela.
-- O cadastro do item de produção, que continua pedindo preço maior que zero (`validar` em
-  `useProdutos.js`) mesmo sem ser vendido em tela nenhuma. Não muda o que se vende e fica registrado no
-  relatório.
+- Tirar a obrigação de preço do item de produção (`validar` em `useProdutos.js` continua pedindo preço
+  maior que zero). O formulário agora explica, junto do preço, que o item não vai ao caixa; deixar o
+  preço opcional muda o que o cadastro grava e fica para o dono decidir.
+- O módulo Cardápio do celular (`CardapioModulo.jsx`), que lista insumo e item de produção com "Pausar"
+  e "Reativar". Ele não diz que o item está à venda nem fala em PDV, então não ficou falso com esta
+  rodada.
 
 ## 3. Origem e decisões que este item honra
 - Rodada 203. Item TD033 de `docs/09_BACKLOG/tech-debt.md`. O dono respondeu "Pode fazer" à
@@ -59,6 +71,12 @@ como o `handleAddProduct` do garçom. O produto vendável continua entrando como
     "Código não encontrado". Do ponto de vista do caixa, é um código que não está à venda.
   - Catálogo só com insumo e item de produção mostra, no computador, "Seu cardápio ainda está vazio" com
     o caminho do cadastro, porque não há nada para vender. No celular vale o vazio que já existia.
+  - (Ajuste da revisão) Para insumo e item de produção, o interruptor da lista de Produtos continua,
+    porque o `active` deles ainda decide alguma coisa: a ficha técnica só oferece ingrediente e prato
+    ligados (`FichasTecnicasTab.jsx`), e os avisos de "sem estoque" e "estoque baixo" pulam o desligado
+    (`classificarEstoque`, Jarvas). O selo ligado diz "Uso interno" em vez de "À venda", e o nome do
+    interruptor é "Usar {nome} na ficha técnica e no estoque". A troca usa `ehCategoriaFixa`, a mesma
+    chave tolerante de `produtoVendavel`, para a lista e o caixa nunca discordarem.
 - Por que fica mais intuitivo: o operador só vê o que pode cobrar. As abas "Insumo" e "Produção" deixam
   de aparecer no caixa, a farinha de R$ 0,00 não entra mais no pedido por engano, e as três telas de
   venda mostram a mesma lista.
@@ -68,7 +86,11 @@ como o `handleAddProduct` do garçom. O produto vendável continua entrando como
 - `src/features/pdv/hooks/usePdv.js` (leitor de código de barras por `produtoVendavel`)
 - `src/features/pdv/hooks/usePdvCelular.js` (lista e `adicionar` por `produtoVendavel`)
 - `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (a regra de o que se vende)
-- Testes: `src/features/pdv/desktop/ProductGrid.test.jsx`, `src/features/pdv/desktop/PDVView.vendavel.test.jsx`
+- `src/features/cardapio/desktop/ProdutosView.jsx` (selo de insumo e item de produção, ajuste da revisão)
+- `src/features/cardapio/hooks/useProdutos.js` (texto da falha ao religar, ajuste da revisão)
+- `src/features/cardapio/desktop/produtos/ModalCadastroProduto.jsx` e `ProdutosView.css` (linha de ajuda
+  junto do preço do item de produção, ajuste da revisão)
+- Testes: `src/features/cardapio/desktop/ProdutosView.test.jsx`, `src/features/pdv/desktop/ProductGrid.test.jsx`, `src/features/pdv/desktop/PDVView.vendavel.test.jsx`
   (novo), `src/features/pdv/hooks/usePdvCelular.test.jsx`, `src/pages/mobile/modulos/pdv/PdvModulo.test.jsx`
 
 ## 5. Critérios de aceite
@@ -94,6 +116,16 @@ como o `handleAddProduct` do garçom. O produto vendável continua entrando como
    do PDV do computador e do celular.
 7. Catálogo só com insumo e item de produção orienta o cadastro no computador. Prova: "catálogo só com
    insumo e item de produção orienta o cadastro".
+8. (Ajuste da revisão) Na lista de Produtos, insumo e item de produção ligados não dizem "À venda" nem
+   "Está sendo vendido no PDV": mostram "Uso interno", e o título diz que não vão ao caixa. Só o produto
+   de cardápio continua com a frase do PDV. Prova: "ligados, não dizem que estão sendo vendidos no PDV" e
+   "vale para a categoria escrita de outro jeito".
+9. (Ajuste da revisão) Desligados, mostram "Desabilitado" sem falar em PDV nem em vender, o clique
+   religa, e a falha ao religar diz "voltar a usar". Prova: "desligado mostra Desabilitado, sem falar em
+   PDV, e o clique volta a usar" e "a falha ao religar não fala em voltar a vender".
+10. (Ajuste da revisão) O cadastro do item de produção avisa, junto do preço, que ele não aparece no
+    caixa e como vender; o do produto comum não. Prova: "o cadastro do item de produção avisa, junto do
+    preço, que ele não vai ao caixa" e "o cadastro do produto comum não mostra esse aviso".
 
 ## 6. Edge cases
 - Categoria de sistema escrita de outro jeito (" producao ", "INSUMO"): a mesma trava, porque
@@ -107,4 +139,4 @@ como o `handleAddProduct` do garçom. O produto vendável continua entrando como
   entra a partir de agora.
 
 ## 7. Aprovado sem ressalvas
-Os 7 critérios em sim, lint sem erro e suíte verde.
+Os 10 critérios em sim, lint sem erro e suíte verde.

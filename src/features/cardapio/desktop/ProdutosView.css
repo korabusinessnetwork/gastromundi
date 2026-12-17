@@ -565,6 +565,13 @@
   line-height: var(--lh-base);
 }
 
+.produtos-view__preco-ajuda {
+  margin-top: 6px;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
 .produtos-view__preco-input {
   width: 100%;
   padding: 11px 14px 11px 42px;

@@ -252,6 +252,81 @@ describe("ProdutosView, desabilitar a venda de um produto", () => {
   });
 });
 
+describe("ProdutosView, insumo e item de produção não vão ao caixa", () => {
+  // TD033 (rodada 203): nenhuma tela de venda oferece insumo nem item de
+  // produção. O selo deles não pode dizer "À venda" nem falar em PDV; o que o
+  // interruptor controla, para eles, é aparecer na ficha técnica e nos avisos
+  // de estoque.
+  const INSUMO = { id: 2, name: "Farinha de trigo", price: 0, category: "Insumo" };
+  const PRODUCAO = { id: 3, name: "Molho da casa", price: 5, category: "Produção" };
+  const seloInterno = (nome) =>
+    screen.getByRole("switch", { name: new RegExp(`Usar ${nome} na ficha técnica e no estoque`) });
+
+  it("ligados, não dizem que estão sendo vendidos no PDV", () => {
+    setAppMock({ products: [PRODUTO, INSUMO, PRODUCAO], updateProduct });
+    render(<ProdutosView />);
+
+    for (const nome of ["Farinha de trigo", "Molho da casa"]) {
+      expect(screen.queryByRole("switch", { name: new RegExp(`Vender ${nome}`) })).toBeNull();
+      const selo = seloInterno(nome);
+      expect(selo).toHaveAttribute("aria-checked", "true");
+      expect(selo).toHaveTextContent("Uso interno");
+      expect(selo).not.toHaveTextContent("À venda");
+      expect(selo.getAttribute("title")).not.toMatch(/PDV|sendo vendido/);
+      expect(selo.getAttribute("title")).toMatch(/não vai ao caixa/);
+    }
+    // Só o produto de cardápio continua dizendo que está à venda.
+    expect(screen.getAllByTitle(/Está sendo vendido no PDV/)).toHaveLength(1);
+    expect(screen.getByRole("switch", { name: /Vender X-Burguer no PDV/ })).toHaveTextContent("À venda");
+  });
+
+  it("vale para a categoria escrita de outro jeito", () => {
+    setAppMock({ products: [{ ...PRODUCAO, category: " producao " }], updateProduct });
+    render(<ProdutosView />);
+    expect(seloInterno("Molho da casa")).toHaveTextContent("Uso interno");
+    expect(screen.queryByTitle(/Está sendo vendido no PDV/)).toBeNull();
+  });
+
+  it("desligado mostra Desabilitado, sem falar em PDV, e o clique volta a usar", async () => {
+    const user = userEvent.setup();
+    setAppMock({ products: [{ ...INSUMO, active: false }], updateProduct });
+    render(<ProdutosView />);
+    const selo = seloInterno("Farinha de trigo");
+    expect(selo).toHaveTextContent("Desabilitado");
+    expect(selo).toHaveAttribute("aria-checked", "false");
+    expect(selo.getAttribute("title")).not.toMatch(/PDV|vender/i);
+    await user.click(selo);
+    expect(updateProduct).toHaveBeenCalledWith(2, { active: true });
+  });
+
+  it("a falha ao religar não fala em voltar a vender", async () => {
+    const user = userEvent.setup();
+    updateProduct.mockResolvedValueOnce({ error: { message: "sem permissão" } });
+    setAppMock({ products: [{ ...INSUMO, active: false }], updateProduct });
+    render(<ProdutosView />);
+    await user.click(seloInterno("Farinha de trigo"));
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(/Não deu para voltar a usar "Farinha de trigo"/);
+    expect(alerta).not.toHaveTextContent(/vender/);
+  });
+
+  it("o cadastro do item de produção avisa, junto do preço, que ele não vai ao caixa", async () => {
+    const user = userEvent.setup();
+    render(<ProdutosView />);
+    await user.click(screen.getByRole("button", { name: "+ Item de Produção" }));
+    expect(await screen.findByText("Novo Item de Produção")).toBeInTheDocument();
+    expect(screen.getByText("Item de produção não aparece no caixa. Para vender, cadastre como produto.")).toBeInTheDocument();
+  });
+
+  it("o cadastro do produto comum não mostra esse aviso", async () => {
+    const user = userEvent.setup();
+    render(<ProdutosView />);
+    await user.click(screen.getByRole("button", { name: "+ Novo Produto" }));
+    expect(await screen.findByText("Novo Produto")).toBeInTheDocument();
+    expect(screen.queryByText(/não aparece no caixa/)).toBeNull();
+  });
+});
+
 describe("ProdutosView, editar produto com opções de escolha", () => {
   it("falha ao carregar as opções avisa na janela e não deixa salvar", async () => {
     const user = userEvent.setup();

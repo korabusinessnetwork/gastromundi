@@ -323,8 +323,10 @@ export function useProdutos() {
     const { error } = await updateProduct(p.id, { active: ligando });
     setAlternandoId(null);
     if (error) {
+      // Insumo e item de produção não se vendem (TD033): religar é voltar a usar.
+      const religar = ehCategoriaFixa(p.category) ? "voltar a usar" : "voltar a vender";
       setErroVenda(
-        `Não deu para ${ligando ? "voltar a vender" : "desabilitar"} "${p.name}". Nada foi alterado. Tente de novo.`,
+        `Não deu para ${ligando ? religar : "desabilitar"} "${p.name}". Nada foi alterado. Tente de novo.`,
       );
     }
   };

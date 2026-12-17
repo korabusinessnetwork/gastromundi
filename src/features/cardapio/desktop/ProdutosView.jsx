@@ -5,6 +5,7 @@ import SubprodutosView from "./SubprodutosView";
 import CombosView from "./CombosView";
 import CategoriasComBusca from "./produtos/CategoriasComBusca";
 import { useProdutos } from "@/features/cardapio/hooks/useProdutos";
+import { ehCategoriaFixa } from "@/features/cardapio/regras/categoriasProduto";
 import ModalCadastroProduto from "./produtos/ModalCadastroProduto";
 import ModalCategorias from "./produtos/ModalCategorias";
 import ConfirmarExclusaoCategoria from "./produtos/ConfirmarExclusaoCategoria";
@@ -120,6 +121,10 @@ export default function ProdutosView() {
               {produtosFiltrados.map(p => {
                 const units = getUnidadesCompra(p);
                 const vendendo = p.active !== false;
+                // Insumo e item de produção nunca vão ao caixa (TD033). Para
+                // eles o interruptor só decide se aparecem na ficha técnica e
+                // nos avisos de estoque, e o selo diz isso, sem falar em PDV.
+                const interno = ehCategoriaFixa(p.category);
                 return (
                   <tr key={p.id} className={`produtos-view__tr${vendendo ? "" : " produtos-view__tr--parado"}`}>
                     <td className="produtos-view__td-emoji">
@@ -150,16 +155,20 @@ export default function ProdutosView() {
                         type="button"
                         role="switch"
                         aria-checked={vendendo}
-                        aria-label={`Vender ${p.name} no PDV`}
+                        aria-label={interno ? `Usar ${p.name} na ficha técnica e no estoque` : `Vender ${p.name} no PDV`}
                         disabled={!isAdmin || alternandoId != null}
                         onClick={() => alternarVenda(p)}
-                        title={vendendo
-                          ? "Está sendo vendido no PDV. Clique para desabilitar, o cadastro continua salvo."
-                          : "Não aparece no PDV. Clique para voltar a vender."}
+                        title={interno
+                          ? vendendo
+                            ? "Uso interno, aparece na ficha técnica e nos avisos de estoque, e não vai ao caixa. Clique para desabilitar, o cadastro continua salvo."
+                            : "Desabilitado, não aparece para escolher na ficha técnica nem nos avisos de estoque. Clique para voltar a usar."
+                          : vendendo
+                            ? "Está sendo vendido no PDV. Clique para desabilitar, o cadastro continua salvo."
+                            : "Não aparece no PDV. Clique para voltar a vender."}
                         className={`produtos-view__disp produtos-view__disp--${vendendo ? "on" : "off"}`}
                       >
                         <span className="produtos-view__disp-texto">
-                          {alternandoId === p.id ? "Salvando…" : vendendo ? "À venda" : "Desabilitado"}
+                          {alternandoId === p.id ? "Salvando…" : vendendo ? (interno ? "Uso interno" : "À venda") : "Desabilitado"}
                         </span>
                         <span className="produtos-view__disp-trilho" aria-hidden="true">
                           <span className="produtos-view__disp-bola" />
