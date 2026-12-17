@@ -57,6 +57,9 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Delivery: o horário automático confere a configuração salva antes de abrir ou fechar a loja, então desligar o automático em outro aparelho vale na hora." },
       { tipo: "corrigido", texto: "Cardápio online de estabelecimento com a assinatura inativa continua à vista, mas avisa que não está recebendo pedidos e não deixa enviar." },
       { tipo: "interno", texto: "Depois que a plataforma analisa um relato de defeito, o texto dele não pode mais ser trocado pela equipe." },
+      { tipo: "corrigido", texto: "PDV rápido do celular: o produto que pede sabor, ponto ou tamanho abre a escolha antes de ir para o carrinho, com o preço das escolhas somado." },
+      { tipo: "novo", texto: "Lançar pelo Wi-Fi do caixa, sem internet: o produto que pede escolha também pergunta, depois que o Kora Printer for atualizado para a versão 1.8.0." },
+      { tipo: "interno", texto: "O caixa passa a mandar as opções de escolha dos produtos para o Kora Printer, e guarda a última carga para usar quando abre sem internet." },
     ],
   },
   {

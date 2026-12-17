@@ -3,6 +3,23 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## G. Kora Printer 1.8.0, para a página do Wi-Fi do caixa perguntar a escolha (rodada 200)
+
+O caixa já manda os grupos de escolha para o programa local assim que a main é publicada. A página do
+Wi-Fi do caixa e a conferência na Ponte só mudam com o programa local novo. Enquanto ele não é
+atualizado, nada quebra: o programa antigo guarda os grupos e continua lançando como antes, sem
+perguntar.
+
+1. Subir a versão em `printer/package.json` de 1.7.0 para 1.8.0, com o `printer/package-lock.json`
+   junto, e mesclar na main. O Actions gera o instalador e cria a Release `kora-printer-v1.8.0`; os
+   botões "Baixar o Kora Printer" do sistema já apontam para a última versão.
+2. Com a Release criada, pôr 1.8.0 e o link dela em `public/kora-printer/versao.json`, para os Kora
+   Printer já instalados avisarem "Versão nova disponível". Esse arquivo ainda está em 1.2.0.
+3. Em cada estabelecimento, atualizar o Kora Printer do computador do caixa.
+4. Para quem ainda usa o `KoraPonte.exe` avulso: `cd ponte`, `npm install`, `npm run build:exe`, compactar
+   como `KoraPonte.zip` e subir no bucket `branding` por cima do antigo. Ou passar esse estabelecimento
+   para o Kora Printer.
+
 ## F. Lote da varredura de 2026-12-17 (rodadas 188 a 193)
 
 1. **Aplicar três migrations no SQL Editor, nesta ordem:** `20270130_feedbacks_triagem_protegida.sql`,

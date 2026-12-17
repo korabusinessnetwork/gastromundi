@@ -1,3 +1,17 @@
+## Rodadas 199 e 200, TD031: escolha obrigatória no PDV rápido e no Wi-Fi do caixa, 2026-12-17
+- Duas frentes em worktrees isoladas, as duas aprovadas pelo revisor independente (só pontos menores).
+  Na integração, três dos menores foram corrigidos: grupos carimbados com o estabelecimento (não vazam
+  para outro estabelecimento no mesmo computador), carga boa guardada no aparelho e usada pelo caixa
+  aberto sem internet, e rótulo de acessibilidade com a escolha no carrinho do PDV rápido. Lint sem erro,
+  suíte 467 arquivos e 6430 testes, build limpo. Sem migration.
+- 199: PDV rápido do celular abre a folha de escolhas e separa escolhas diferentes em linhas. Spec:
+  specs/pdv-rapido-do-celular-com-escolhas.md.
+- 200: o caixa manda os grupos de escolha no catálogo da Ponte; palm.html pergunta a escolha; a Ponte
+  confere e refaz o preço (ponte/lib/escolhas.js). Spec: specs/wifi-do-caixa-com-escolhas.md.
+- Falta o dono: a parte da página e da Ponte só vale com o Kora Printer 1.8.0 publicado (passos em
+  .full-auto/PENDENCIAS-DO-MATHEUS.md, seção G). Novos no backlog: TD033 e TD034.
+- Próximo item recomendado: TD029 (cancelamento pelo caixa não cancela o lançamento, migration) ou os
+  de gravidade média da varredura de 2026-12-17.
 ## Rodadas 194 a 198, segundo lote da varredura de 2026-12-17 (agentes em paralelo), 2026-12-17
 - Cinco frentes em worktrees isoladas, cada uma revisada por um revisor independente; C8 (crítico na
   fila de espera), C10 e C11 ajustados depois da revisão. Junção com um conflito simples em
