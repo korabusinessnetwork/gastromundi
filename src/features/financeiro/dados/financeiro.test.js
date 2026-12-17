@@ -1,10 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const sb = vi.hoisted(() => ({}));
 vi.mock("@/lib/supabase", () => ({ supabase: sb }));
 vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
 
-import { calcularFluxoCaixa, marcarVencidos, contaEmAberto, criarLancamento, resumirContasEmAberto } from "./financeiro";
+import { emitirEvento } from "@/features/jarvas/dados/jarvas";
+import { calcularFluxoCaixa, marcarVencidos, contaEmAberto, criarLancamento, resumirContasEmAberto, listarLancamentos } from "./financeiro";
 
 describe("calcularFluxoCaixa", () => {
   const lancamentos = [
@@ -271,9 +272,19 @@ describe("resumirContasEmAberto", () => {
 // insert gravava e a resposta se perdia, e o reenvio da fila gravava de novo.
 describe("criarLancamento, reenvio sem duplicar", () => {
   const DADOS = { id: "11111111-1111-4111-8111-111111111111", tipo: "receita", categoria: "vendas", valor: 30, competencia: "2026-12-07", status: "recebido", origem: "venda", venda_id: "v1" };
+  // A resposta vale tanto para o insert lido direto (receita da venda, rodada
+  // 189) quanto para o insert que pede a linha de volta.
   const responder = (resposta) => {
     const inseridos = [];
-    sb.from = () => ({ insert: (linha) => { inseridos.push(linha); return { select: () => ({ single: () => Promise.resolve(resposta) }) }; } });
+    sb.from = () => ({
+      insert: (linha) => {
+        inseridos.push(linha);
+        return {
+          then: (ok, falha) => Promise.resolve(resposta).then(ok, falha),
+          select: () => ({ single: () => Promise.resolve(resposta) }),
+        };
+      },
+    });
     return inseridos;
   };
 
@@ -294,5 +305,153 @@ describe("criarLancamento, reenvio sem duplicar", () => {
     const { id: _ignorado, ...semId } = DADOS;
     await criarLancamento(semId, "caixa");
     expect("id" in inseridos[0]).toBe(false);
+  });
+});
+
+// Rodada 189 (varredura de 2026-12-17, C1): o cargo caixa só tem permissão de
+// INSERT em lancamentos, sem leitura. INSERT que pede a linha de volta
+// (RETURNING) passa pela regra de leitura, e o Postgres recusa a gravação
+// inteira. Venda cobrada pelo caixa não virava receita, sem aviso nenhum.
+describe("criarLancamento, receita da venda sem pedir a linha de volta", () => {
+  const VENDA = { id: "22222222-2222-4222-8222-222222222222", tipo: "receita", categoria: "vendas", valor: 45.5, competencia: "2026-12-17", status: "recebido", origem: "venda", venda_id: "v9" };
+  const MANUAL = { tipo: "despesa", categoria: "aluguel", valor: 2500, competencia: "2026-12-05", vencimento: "2026-12-10", status: "previsto" };
+  const RECUSA_RLS = { code: "42501", message: "new row violates row-level security policy for table \"lancamentos\"" };
+
+  // Banco com as regras do caixa: o insert sem retorno grava; o mesmo insert
+  // com .select() (RETURNING) é recusado inteiro, como no Postgres.
+  const bancoDoCaixa = () => {
+    const gravados = [];
+    const select = vi.fn(() => ({ single: () => Promise.resolve({ data: null, error: RECUSA_RLS }) }));
+    sb.from = vi.fn(() => ({
+      insert: (linha) => ({
+        then: (ok, falha) => { gravados.push(linha); return Promise.resolve({ data: null, error: null }).then(ok, falha); },
+        select,
+      }),
+    }));
+    return { gravados, select };
+  };
+
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it("a receita da venda grava sem encadear select no insert", async () => {
+    const { gravados, select } = bancoDoCaixa();
+    const r = await criarLancamento(VENDA, "caixa1");
+    expect(select).not.toHaveBeenCalled();
+    expect(r.error).toBeNull();
+    expect(gravados).toHaveLength(1);
+    expect(gravados[0]).toMatchObject({ id: VENDA.id, origem: "venda", valor: 45.5, venda_id: "v9" });
+  });
+
+  it("devolve o id gerado no app e o evento do Jarvas leva esse id", async () => {
+    bancoDoCaixa();
+    const r = await criarLancamento(VENDA, "caixa1");
+    expect(r.data).toEqual({ id: VENDA.id });
+    expect(emitirEvento).toHaveBeenCalledWith("financeiro.lancamento.criado", "financeiro", expect.objectContaining({ lancamento_id: VENDA.id, origem: "venda", valor: 45.5 }), "caixa1");
+  });
+
+  it("o fiado do caixa também grava (receita prevista da venda)", async () => {
+    const { gravados, select } = bancoDoCaixa();
+    const r = await criarLancamento({ ...VENDA, status: "previsto", vencimento: "2027-01-16", cliente_id: "c1" }, "caixa1");
+    expect(select).not.toHaveBeenCalled();
+    expect(r.error).toBeNull();
+    expect(gravados[0]).toMatchObject({ status: "previsto", cliente_id: "c1" });
+  });
+
+  it("recusa de verdade do banco continua chegando a quem chamou, sem evento", async () => {
+    sb.from = vi.fn(() => ({ insert: () => ({ then: (ok, falha) => Promise.resolve({ data: null, error: RECUSA_RLS }).then(ok, falha), select: vi.fn() }) }));
+    const r = await criarLancamento(VENDA, "garcom1");
+    expect(r.error).toEqual(RECUSA_RLS);
+    expect(emitirEvento).not.toHaveBeenCalled();
+  });
+
+  it("lançamento manual (gerente e admin) continua pedindo a linha de volta e devolvendo-a", async () => {
+    const linha = { id: "l-novo", ...MANUAL, origem: "manual" };
+    const single = vi.fn(() => Promise.resolve({ data: linha, error: null }));
+    const select = vi.fn(() => ({ single }));
+    sb.from = vi.fn(() => ({ insert: () => ({ select }) }));
+    const r = await criarLancamento(MANUAL, "gerente1");
+    expect(select).toHaveBeenCalledWith(expect.stringContaining("competencia"));
+    expect(r).toEqual({ data: linha, error: null });
+    expect(emitirEvento).toHaveBeenCalledWith("financeiro.lancamento.criado", "financeiro", expect.objectContaining({ lancamento_id: "l-novo", origem: "manual" }), "gerente1");
+  });
+});
+
+// Rodada 189 (varredura de 2026-12-17, C5): a leitura dos lançamentos vinha
+// numa chamada só, e a API corta cada leitura em mil linhas sem avisar. Como a
+// ordem é da competência mais nova para a mais antiga, os antigos sumiam das
+// entradas, saídas, saldo e contas vencidas.
+describe("listarLancamentos, leitura em páginas", () => {
+  const linha = (i) => ({ id: `l${String(i).padStart(5, "0")}`, tipo: "receita", valor: 1, competencia: "2026-12-01", status: "recebido" });
+
+  // Consulta encadeável que anota cada chamada e responde por página no .range.
+  const tabela = (responderPagina) => {
+    const consultas = [];
+    sb.from = vi.fn((nome) => {
+      const chamadas = [];
+      consultas.push({ nome, chamadas });
+      const q = {};
+      for (const m of ["select", "order", "gte", "lte", "eq", "in"]) {
+        q[m] = (...args) => { chamadas.push([m, ...args]); return q; };
+      }
+      q.range = (de, ate) => { chamadas.push(["range", de, ate]); return Promise.resolve(responderPagina(de, ate)); };
+      return q;
+    });
+    return consultas;
+  };
+
+  it("lê mais de uma página e devolve tudo, na ordem do banco", async () => {
+    const todas = Array.from({ length: 1003 }, (_, i) => linha(i));
+    const consultas = tabela((de, ate) => ({ data: todas.slice(de, ate + 1), error: null }));
+
+    const { data, error } = await listarLancamentos({});
+
+    expect(error).toBeNull();
+    expect(data).toHaveLength(1003);
+    expect(data.map((l) => l.id)).toEqual(todas.map((l) => l.id));
+    expect(consultas.map((c) => c.chamadas.find((ch) => ch[0] === "range"))).toEqual([["range", 0, 999], ["range", 1000, 1999]]);
+  });
+
+  it("para na primeira página quando ela vem incompleta", async () => {
+    const consultas = tabela(() => ({ data: [linha(1), linha(2)], error: null }));
+    const { data } = await listarLancamentos({});
+    expect(data).toHaveLength(2);
+    expect(consultas).toHaveLength(1);
+  });
+
+  it("erro numa página do meio devolve o erro, nunca a lista pela metade", async () => {
+    const falha = { message: "canceling statement due to statement timeout" };
+    tabela((de) => (de === 0 ? { data: Array.from({ length: 1000 }, (_, i) => linha(i)), error: null } : { data: null, error: falha }));
+
+    const r = await listarLancamentos({});
+
+    expect(r).toEqual({ data: null, error: falha });
+  });
+
+  it("cada página leva a mesma ordem e os mesmos filtros", async () => {
+    const consultas = tabela((de) => ({ data: de === 0 ? Array.from({ length: 1000 }, (_, i) => linha(i)) : [], error: null }));
+
+    await listarLancamentos({ de: "2026-12-01", ate: "2026-12-31", tipo: "despesa", status: ["previsto", "vencido"] });
+
+    expect(consultas).toHaveLength(2);
+    for (const { nome, chamadas } of consultas) {
+      expect(nome).toBe("lancamentos");
+      const semRange = chamadas.filter((ch) => ch[0] !== "range");
+      expect(semRange).toContainEqual(["select", expect.stringContaining("competencia")]);
+      expect(semRange).toContainEqual(["gte", "competencia", "2026-12-01"]);
+      expect(semRange).toContainEqual(["lte", "competencia", "2026-12-31"]);
+      expect(semRange).toContainEqual(["eq", "tipo", "despesa"]);
+      expect(semRange).toContainEqual(["in", "status", ["previsto", "vencido"]]);
+      // A competência manda; o id desempata, para a página seguinte não repetir
+      // nem pular lançamento do mesmo dia.
+      const ordens = semRange.filter((ch) => ch[0] === "order");
+      expect(ordens[0]).toEqual(["order", "competencia", { ascending: false }]);
+      expect(ordens[1]).toEqual(["order", "id", { ascending: true }]);
+    }
+  });
+
+  it("um status só continua sendo filtro de igualdade", async () => {
+    const consultas = tabela(() => ({ data: [], error: null }));
+    await listarLancamentos({ status: "previsto" });
+    expect(consultas[0].chamadas).toContainEqual(["eq", "status", "previsto"]);
   });
 });

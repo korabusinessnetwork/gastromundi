@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 const COLUNAS_LANCAMENTO = "id,tipo,categoria,descricao,valor,competencia,vencimento,status,origem,venda_id,retroativo,criado_por,baixado_por,baixado_em,created_at,cliente_id";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { round2 } from "@/features/caixa/regras/vendas";
+import { lerEmPaginas } from "@/lib/dados/paginacao";
 
 /**
  * Financeiro — fase 1 (docs/03_REGRAS_DE_NEGOCIO/FINANCEIRO.md).
@@ -77,7 +78,18 @@ export async function criarLancamento(dados, usuario) {
     criado_por: usuario ?? null,
   };
 
-  const { data, error } = await supabase.from("lancamentos").insert(payload).select(COLUNAS_LANCAMENTO).single();
+  // Rodada 189 (C1): a receita da venda grava sem pedir a linha de volta. O
+  // cargo caixa só pode inserir lançamento de venda, sem ler, e um insert com
+  // RETURNING passa pela regra de leitura: o banco recusava a gravação inteira.
+  // Quem grava a venda (cobrança e fila offline) só olha o erro, e o id já foi
+  // gerado no app. O lançamento manual continua recebendo a linha gravada.
+  let data, error;
+  if (payload.origem === "venda") {
+    ({ error } = await supabase.from("lancamentos").insert(payload));
+    data = !error && payload.id ? { id: payload.id } : null;
+  } else {
+    ({ data, error } = await supabase.from("lancamentos").insert(payload).select(COLUNAS_LANCAMENTO).single());
+  }
   if (error?.code === "23505" && dados.id) return { data: { id: dados.id }, error: null };
   if (!error) {
     emitirEvento("financeiro.lancamento.criado", "financeiro", {
@@ -129,18 +141,24 @@ export async function baixarConta(id, usuario) {
  * @returns {Promise<{data: object[]|null, error: object|null}>}
  */
 export async function listarLancamentos({ de, ate, tipo, status } = {}) {
-  // Colunas explícitas — tabela financeira, nunca select * (CLAUDE.md/Segurança)
-  let query = supabase
-    .from("lancamentos")
-    .select(COLUNAS_LANCAMENTO)
-    .order("competencia", { ascending: false });
-  if (de) query = query.gte("competencia", de);
-  if (ate) query = query.lte("competencia", ate);
-  if (tipo) query = query.eq("tipo", tipo);
-  if (Array.isArray(status)) query = query.in("status", status);
-  else if (status) query = query.eq("status", status);
-  const { data, error } = await query;
-  return { data, error };
+  // Rodada 189 (C5): em páginas até acabar. Numa leitura só, a API corta em mil
+  // linhas sem avisar e os lançamentos mais antigos sumiam do Financeiro. O id
+  // desempata a competência, para a página seguinte não repetir nem pular
+  // lançamento do mesmo dia.
+  return lerEmPaginas((inicio, fim) => {
+    // Colunas explícitas — tabela financeira, nunca select * (CLAUDE.md/Segurança)
+    let query = supabase
+      .from("lancamentos")
+      .select(COLUNAS_LANCAMENTO)
+      .order("competencia", { ascending: false })
+      .order("id", { ascending: true });
+    if (de) query = query.gte("competencia", de);
+    if (ate) query = query.lte("competencia", ate);
+    if (tipo) query = query.eq("tipo", tipo);
+    if (Array.isArray(status)) query = query.in("status", status);
+    else if (status) query = query.eq("status", status);
+    return query.range(inicio, fim);
+  });
 }
 
 /**

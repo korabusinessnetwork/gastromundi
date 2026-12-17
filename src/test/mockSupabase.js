@@ -4,7 +4,7 @@ import { vi } from "vitest";
  * Fábrica de um mock do client Supabase para testes de componente.
  *
  * Cobre os padrões usados no app: `from(table).select/insert/update/
- * delete/upsert(...)` encadeável com `.eq/.order/.limit/.gte/.in/
+ * delete/upsert(...)` encadeável com `.eq/.order/.limit/.range/.gte/.in/
  * .single(...)` e "thenable" (funciona tanto `await supabase.from(x)
  * .insert(y)` quanto `.insert(y).select().single()`); `rpc(name, args)`;
  * `channel(name).on(event, cb).subscribe()` + `removeChannel`;
@@ -32,7 +32,7 @@ export function createMockSupabase() {
     calls.push(record);
 
     const builder = {};
-    const chainable = ["select", "eq", "neq", "not", "is", "order", "limit", "gt", "gte", "lt", "lte", "in", "match", "or", "contains", "single", "maybeSingle"];
+    const chainable = ["select", "eq", "neq", "not", "is", "order", "limit", "range", "gt", "gte", "lt", "lte", "in", "match", "or", "contains", "single", "maybeSingle"];
     for (const m of chainable) {
       builder[m] = vi.fn((...a) => {
         calls.push({ table, method: m, args: a });
