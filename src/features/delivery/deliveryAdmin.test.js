@@ -16,6 +16,7 @@ import {
   validarFaixa,
   faixaResumo,
   sanitizarConfig,
+  sanitizarCamposConfig,
   formatarCep,
   formatarReais,
   formatarKm,
@@ -24,7 +25,9 @@ import {
   temFaixasKm,
   subgrupoCriaCiclo,
   importarProdutosDelivery,
+  atualizarConfigDelivery,
 } from "./deliveryAdmin";
+import * as deliveryAdmin from "./deliveryAdmin";
 import { supabase } from "@/lib/supabase";
 
 describe("produtosParaImportar", () => {
@@ -536,5 +539,110 @@ describe("importarProdutosDelivery — escolher o que entra", () => {
     const { data } = await importarProdutosDelivery([vendavel(1)], [], []);
     expect(data.importados).toBe(0);
     expect(supabase.calls.some((c) => c.method === "insert")).toBe(false);
+  });
+});
+
+// Rodada 197, achado C11 da varredura de 2026-12-17. Cada tela do delivery
+// segurava uma cópia da linha de config_delivery e gravava a linha INTEIRA a
+// partir dela: fechar a loja no topo devolvia a taxa antiga, e salvar o pedido
+// mínimo na aba Entrega reabria a loja. A gravação passou a levar só o que a
+// tela mudou.
+describe("sanitizarCamposConfig, só os campos enviados (C11)", () => {
+  it("devolve só as chaves que vieram, já sanitizadas", () => {
+    expect(sanitizarCamposConfig({ aberto: 1 })).toEqual({ aberto: true });
+    expect(sanitizarCamposConfig({ pedido_minimo: "25", tempo_preparo_min: "35.6" })).toEqual({
+      pedido_minimo: 25,
+      tempo_preparo_min: 36,
+    });
+  });
+
+  it("aplica a mesma limpeza da configuração completa nas faixas e no horário", () => {
+    const out = sanitizarCamposConfig({
+      faixas_taxa: [
+        { tipo: "bairro", bairro: "Centro", taxa: 5, uid: "x1" },
+        { tipo: "bairro", bairro: "", taxa: 5 },
+      ],
+      horario: { auto: true, dias: [1, 1, 5], faixas: [{ abre: "8:00", fecha: "23:00", uid: "h1" }] },
+    });
+    expect(out).toEqual({
+      faixas_taxa: [{ tipo: "bairro", bairro: "Centro", taxa: 5 }],
+      horario: { auto: true, dias: [1, 5], faixas: [{ abre: "08:00", fecha: "23:00" }] },
+    });
+  });
+
+  it("campo que a tabela não conhece não passa", () => {
+    expect(
+      sanitizarCamposConfig({ aberto: false, tenant_id: "outro", updated_at: "ontem", fuso: "UTC", qualquer: 1 }),
+    ).toEqual({ aberto: false });
+  });
+
+  it("campo enviado como vazio vira o valor seguro dele, e não some", () => {
+    expect(sanitizarCamposConfig({ endereco_origem: "   " })).toEqual({ endereco_origem: null });
+    expect(sanitizarCamposConfig({ pedido_minimo: "" })).toEqual({ pedido_minimo: 0 });
+  });
+
+  it("nada enviado, nada a gravar", () => {
+    expect(sanitizarCamposConfig({})).toEqual({});
+    expect(sanitizarCamposConfig(undefined)).toEqual({});
+    expect(sanitizarCamposConfig(null)).toEqual({});
+  });
+});
+
+describe("atualizarConfigDelivery, grava só o que mudou (C11)", () => {
+  const escrita = () => supabase.calls.find((c) => c.table === "config_delivery" && c.method === "upsert");
+
+  beforeEach(() => {
+    supabase.reset();
+    supabase.setTableHandler("config_delivery", ({ method, args }) =>
+      method === "upsert" ? { data: { ...args[0] }, error: null } : undefined,
+    );
+  });
+
+  it("manda ao banco só o estabelecimento, os campos pedidos e a hora da gravação", async () => {
+    const { error } = await atualizarConfigDelivery("t1", { aberto: false });
+    expect(error).toBeNull();
+    const [corpo, opcoes] = escrita().args;
+    expect(Object.keys(corpo).sort()).toEqual(["aberto", "tenant_id", "updated_at"]);
+    expect(corpo.tenant_id).toBe("t1");
+    expect(corpo.aberto).toBe(false);
+    // Uma linha por estabelecimento: a chave do conflito é o tenant.
+    expect(opcoes).toEqual({ onConflict: "tenant_id" });
+  });
+
+  it("não leva o aberto de uma cópia quando a tela só mexeu no pedido mínimo", async () => {
+    await atualizarConfigDelivery("t1", { pedido_minimo: "25" });
+    const [corpo] = escrita().args;
+    expect(corpo).not.toHaveProperty("aberto");
+    expect(corpo).not.toHaveProperty("faixas_taxa");
+    expect(corpo.pedido_minimo).toBe(25);
+  });
+
+  it("um tenant_id dentro dos campos não troca o estabelecimento gravado", async () => {
+    await atualizarConfigDelivery("t1", { aberto: true, tenant_id: "outro" });
+    expect(escrita().args[0].tenant_id).toBe("t1");
+  });
+
+  it("devolve a linha como ficou no banco, lida com colunas nomeadas", async () => {
+    await atualizarConfigDelivery("t1", { aberto: true });
+    const leitura = supabase.calls.find((c) => c.table === "config_delivery" && c.method === "select");
+    expect(leitura.args[0]).toMatch(/\baberto\b/);
+    expect(leitura.args[0]).toMatch(/\bfaixas_taxa\b/);
+    expect(leitura.args[0]).not.toContain("*");
+  });
+
+  it("sem estabelecimento não grava nada", async () => {
+    const { error } = await atualizarConfigDelivery(null, { aberto: true });
+    expect(error).toBeTruthy();
+    expect(escrita()).toBeUndefined();
+  });
+
+  it("sem campo conhecido não grava nada", async () => {
+    const { error } = await atualizarConfigDelivery("t1", { qualquer: 1 });
+    expect(error).toBeTruthy();
+    expect(escrita()).toBeUndefined();
+  });
+
+  it("a gravação da linha inteira não existe mais para nenhuma tela usar", () => {
+    expect(deliveryAdmin).not.toHaveProperty("salvarConfigDelivery");
   });
 });

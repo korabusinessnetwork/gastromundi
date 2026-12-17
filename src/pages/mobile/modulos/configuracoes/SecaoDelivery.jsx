@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSessao } from "@/context/AppContext";
 import { DIAS_SEMANA, HORARIO_PADRAO, deliveryDeveEstarAberto, horarioValido, normalizarHorario, resumoHorario } from "@/features/delivery/regras/deliveryHorario";
 import { faixaNova, horarioParaEdicao } from "@/features/delivery/regras/edicaoHorario";
-import { carregarConfigDelivery, salvarConfigDelivery } from "@/features/delivery/deliveryAdmin";
+import { carregarConfigDelivery, atualizarConfigDelivery } from "@/features/delivery/deliveryAdmin";
 import { logAction } from "@/features/auditoria/dados/logger";
 import "./SecaoDelivery.css";
 
@@ -121,15 +121,18 @@ export default function SecaoDelivery() {
     // Ao salvar com o agendamento ligado, já casa o flag `aberto` com o
     // horário de agora (o operador vê o efeito na hora). Desligado/incompleto
     // (null) preserva o controle manual.
+    // C11 (Rodada 197): grava só o horário e, quando ele governa, o `aberto`
+    // que ele pede. Sem agendamento, o `aberto` nem vai: a cópia desta tela
+    // pode estar velha, e o botão do Delivery pode ter mudado depois dela.
     const desejado = deliveryDeveEstarAberto(horario, new Date());
-    const proximo = { ...config, horario, aberto: desejado === null ? !!config.aberto : desejado };
-    const { data, error } = await salvarConfigDelivery(tenant.id, proximo);
+    const campos = desejado === null ? { horario } : { horario, aberto: desejado };
+    const { data, error } = await atualizarConfigDelivery(tenant.id, campos);
     setSalvando(false);
     if (error) {
       setErroSalvar("Não foi possível salvar. Tente novamente.");
       return;
     }
-    const salvo = data || proximo;
+    const salvo = data || { ...config, ...campos };
     setConfig(salvo);
     setHorario(horarioParaEdicao(salvo.horario));
     setOkMsg(horario.auto ? "Abertura automática salva." : "Abertura automática desligada.");

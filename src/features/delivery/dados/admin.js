@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { produtosParaImportar, sanitizarConfig } from "../regras/admin";
+import { produtosParaImportar, sanitizarCamposConfig } from "../regras/admin";
 
 // Acesso a dados da administração do delivery: configuração, produtos publicados, grupos e complementos.
 // ════════════════════════════════════════════════════════════════
@@ -8,32 +8,51 @@ import { produtosParaImportar, sanitizarConfig } from "../regras/admin";
 
 // ── config_delivery ────────────────────────────────────────────────
 
+const COLUNAS_CONFIG =
+  "tenant_id, aberto, pedido_minimo, tempo_preparo_min, horario, faixas_taxa, origem_lat, origem_lng, endereco_origem, endereco_origem_bloqueado, permite_retirada, whatsapp_no_aceite, aceite_automatico, espelhar_desabilitado, sincronizar_automatico, updated_at";
+
 /** Lê a config do delivery do tenant (ou null se ainda não existe). */
 export async function carregarConfigDelivery() {
   const { data, error } = await supabase
     .from("config_delivery")
-    .select("tenant_id, aberto, pedido_minimo, tempo_preparo_min, horario, faixas_taxa, origem_lat, origem_lng, endereco_origem, endereco_origem_bloqueado, permite_retirada, whatsapp_no_aceite, aceite_automatico, espelhar_desabilitado, sincronizar_automatico, updated_at")
+    .select(COLUNAS_CONFIG)
     .maybeSingle();
   return { data, error };
 }
 
 /**
- * Grava (upsert) a config do delivery. tenant_id é a PK SEM default —
- * precisa vir explícito (do useApp().tenant.id).
+ * Grava SÓ os campos pedidos da config do delivery (achado C11, Rodada 197).
+ *
+ * Antes havia uma gravação da linha inteira, e cada tela gravava a partir da
+ * cópia que tinha lido: fechar a loja no topo devolvia a taxa antiga, salvar
+ * o pedido mínimo reabria a loja, e o horário automático desfazia o que outro
+ * aparelho tinha salvo. Agora cada caminho manda só o que mudou.
+ *
+ * É um upsert com um objeto só, e o PostgREST faz `INSERT ... ON CONFLICT
+ * (tenant_id) DO UPDATE SET` apenas nas colunas do corpo: as outras ficam
+ * como estão no banco. Upsert, e não update, porque o estabelecimento que
+ * nunca salvou o delivery não tem a linha ainda, e um update não gravaria
+ * nada sem avisar. `tenant_id` é a chave (uma linha por estabelecimento),
+ * sem default, e vem sempre do argumento, nunca dos campos; a RLS
+ * (`tenant_id = tenant_atual_id()`) barra escrever em outro estabelecimento.
+ *
  * @param {string} tenantId
- * @param {object} config - já passado por sanitizarConfig (ou será aqui)
+ * @param {object} campos - só o que a tela mudou; passa por sanitizarCamposConfig
+ * @returns {{ data: object|null, error: any }} a linha como ficou no banco
  */
-export async function salvarConfigDelivery(tenantId, config) {
+export async function atualizarConfigDelivery(tenantId, campos) {
   if (!tenantId) return { data: null, error: new Error("tenant ausente") };
-  const payload = {
-    tenant_id: tenantId,
-    ...sanitizarConfig(config),
-    updated_at: new Date().toISOString(),
-  };
+  const limpos = sanitizarCamposConfig(campos);
+  if (Object.keys(limpos).length === 0) {
+    return { data: null, error: new Error("nada para gravar") };
+  }
   const { data, error } = await supabase
     .from("config_delivery")
-    .upsert(payload, { onConflict: "tenant_id" })
-    .select()
+    .upsert(
+      { ...limpos, tenant_id: tenantId, updated_at: new Date().toISOString() },
+      { onConflict: "tenant_id" },
+    )
+    .select(COLUNAS_CONFIG)
     .single();
   return { data, error };
 }

@@ -28,7 +28,7 @@ import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
 import { LuBike, LuTruck, LuStore, LuPower, LuPowerOff, LuClock, LuExternalLink, LuTriangleAlert } from "react-icons/lu";
 import {
-  carregarConfigDelivery, salvarConfigDelivery, listarProdutosDelivery, produtosParaImportar
+  carregarConfigDelivery, atualizarConfigDelivery, listarProdutosDelivery, produtosParaImportar
 } from "@/features/delivery/deliveryAdmin";
 import { ajusteAutomaticoAbertura, resumoHorario } from "@/features/delivery/regras/deliveryHorario";
 // TD015: as faixas de taxa entram e saem do meio da lista, então a chave de
@@ -179,26 +179,29 @@ export default function DeliveryView({ notify } = {}) {
 
   // Abrir/fechar a loja direto do topo. Otimista: vira na hora e reverte se
   // o Supabase recusar. Só admin/gerente mexe.
+  // C11 (Rodada 197): grava SÓ `aberto`. A cópia desta tela foi lida na
+  // montagem e não sabe o que a aba Entrega ou outro aparelho salvou depois;
+  // gravar a linha inteira dela devolvia a taxa antiga ao banco.
   const alternarAberto = useCallback(async () => {
     if (!isAdmin || salvandoAberto || !configDelivery) return;
     if (!tenant?.id) return aviso("Estabelecimento não identificado.", "err");
     const anterior = configDelivery;
-    const proximo = { ...configDelivery, aberto: !configDelivery.aberto };
-    setConfigDelivery(proximo);
+    const aberto = !configDelivery.aberto;
+    setConfigDelivery({ ...configDelivery, aberto });
     setSalvandoAberto(true);
-    const { data, error } = await salvarConfigDelivery(tenant.id, proximo);
+    const { data, error } = await atualizarConfigDelivery(tenant.id, { aberto });
     setSalvandoAberto(false);
     if (error) {
       setConfigDelivery(anterior);
       return aviso("Não foi possível mudar o status da loja.", "err");
     }
-    setConfigDelivery(data || proximo);
+    setConfigDelivery(data || { ...anterior, aberto });
     logAction(currentUser?.username, "delivery:config", {
-      msg: proximo.aberto ? "Delivery aberto" : "Delivery fechado",
+      msg: aberto ? "Delivery aberto" : "Delivery fechado",
       name: currentUser?.name,
       role: currentUser?.role,
     });
-    aviso(proximo.aberto ? "Delivery aberto." : "Delivery fechado.", "ok");
+    aviso(aberto ? "Delivery aberto." : "Delivery fechado.", "ok");
   }, [isAdmin, salvandoAberto, configDelivery, tenant, currentUser, aviso]);
 
   // ── Reconciliação da abertura automática (config_delivery.horario) ──
@@ -214,10 +217,12 @@ export default function DeliveryView({ notify } = {}) {
     if (!isAdmin || !tenant?.id || !cfg?.horario?.auto) return;
     const { mudar, aberto } = ajusteAutomaticoAbertura(cfg, new Date());
     if (!mudar) return;
-    const proximo = { ...cfg, aberto };
-    const { data, error } = await salvarConfigDelivery(tenant.id, proximo);
+    // C11 (Rodada 197): só `aberto`, pelo mesmo motivo do botão do topo. Com
+    // a linha inteira, cada virada de horário regravava a cópia da montagem
+    // por cima do que a aba Entrega, o celular ou Configurações salvaram.
+    const { data, error } = await atualizarConfigDelivery(tenant.id, { aberto });
     if (error) return; // silencioso: tenta de novo no próximo tick
-    setConfigDelivery(data || proximo);
+    setConfigDelivery(data || { ...cfg, aberto });
     logAction(currentUser?.username, "delivery:auto", {
       msg: aberto ? "Delivery aberto automaticamente pelo horário" : "Delivery fechado automaticamente pelo horário",
       name: currentUser?.name,

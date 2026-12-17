@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSessao } from "@/context/AppContext";
 import { logAction } from "@/features/auditoria/dados/logger";
-import { carregarConfigDelivery, salvarConfigDelivery } from "@/features/delivery/deliveryAdmin";
+import { carregarConfigDelivery, atualizarConfigDelivery } from "@/features/delivery/deliveryAdmin";
 import {
   DIAS_SEMANA, HORARIO_PADRAO, normalizarHorario, horarioValido, resumoHorario, deliveryDeveEstarAberto
 } from "@/features/delivery/regras/deliveryHorario";
@@ -72,6 +72,7 @@ export default function DeliveryTab({ sz }) {
   // Espelhar o desabilitado do PDV no cardápio online. Grava na hora (não
   // entra no rascunho do horário): é uma chave só, e esperar um "Salvar"
   // que pertence a outro bloco confundiria. Falhou, volta ao que era e diz.
+  // C11 (Rodada 197): grava só a chave, nunca a linha inteira desta cópia.
   const alternarChave = async (campo, mensagens) => {
     if (!tenant?.id || salvando) return;
     const anterior = !!config?.[campo];
@@ -80,7 +81,7 @@ export default function DeliveryTab({ sz }) {
     setOkMsg("");
     setErro("");
     setSalvando(true);
-    const { data, error } = await salvarConfigDelivery(tenant.id, proximo);
+    const { data, error } = await atualizarConfigDelivery(tenant.id, { [campo]: !anterior });
     setSalvando(false);
     if (error) {
       setConfig((c) => ({ ...c, [campo]: anterior }));
@@ -106,12 +107,15 @@ export default function DeliveryTab({ sz }) {
     // Ao salvar com o agendamento ligado, já casa o flag `aberto` com o
     // horário de agora (o operador vê o efeito na hora). Desligado/incompleto
     // (null) preserva o controle manual.
+    // C11 (Rodada 197): grava só o horário e, quando ele governa, o `aberto`
+    // que ele pede. Sem agendamento, o `aberto` nem vai: a cópia desta tela
+    // pode estar velha, e o botão do Delivery pode ter mudado depois dela.
     const desejado = deliveryDeveEstarAberto(horario, new Date());
-    const proximo = { ...config, horario, aberto: desejado === null ? !!config.aberto : desejado };
-    const { data, error } = await salvarConfigDelivery(tenant.id, proximo);
+    const campos = desejado === null ? { horario } : { horario, aberto: desejado };
+    const { data, error } = await atualizarConfigDelivery(tenant.id, campos);
     setSalvando(false);
     if (error) { setErro("Não foi possível salvar. Tente novamente."); return; }
-    const salvo = data || proximo;
+    const salvo = data || { ...config, ...campos };
     setConfig(salvo);
     setHorario(horarioParaEdicao(salvo.horario));
     setOkMsg(horario.auto ? "Abertura automática salva." : "Abertura automática desligada.");

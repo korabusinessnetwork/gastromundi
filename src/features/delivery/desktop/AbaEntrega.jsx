@@ -4,7 +4,7 @@ import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
 import { LuTrash2, LuPlus, LuTruck, LuLock, LuLockOpen, LuMessageCircle, LuStore, LuZap } from "react-icons/lu";
 import {
-  carregarConfigDelivery, salvarConfigDelivery, faixaResumo, validarFaixa, formatarCep, temFaixasKm
+  carregarConfigDelivery, atualizarConfigDelivery, faixaResumo, validarFaixa, formatarCep, temFaixasKm
 } from "@/features/delivery/deliveryAdmin";
 import MapaRaioEntrega from "./MapaRaioEntrega";
 import { geocodificarEndereco, sugerirEnderecos } from "@/features/delivery/delivery";
@@ -60,6 +60,11 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
   const [erroConfig, setErroConfig] = useState("");
   const [tentativa, setTentativa] = useState(0);
 
+  // Última versão que o banco confirmou (lida ou devolvida ao salvar). É com
+  // ela que o pedido mínimo e o tempo de preparo sabem, ao sair do campo, se
+  // o dono mudou alguma coisa (C11, Rodada 197).
+  const ultimoSalvo = useRef(null);
+
   useEffect(() => {
     let ativo = true;
     (async () => {
@@ -74,6 +79,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
       setErroConfig("");
       const cfg =
         data || { aberto: false, pedido_minimo: 0, tempo_preparo_min: 30, horario: {}, faixas_taxa: [] };
+      ultimoSalvo.current = cfg;
       setConfig({ ...cfg, faixas_taxa: comUid(cfg.faixas_taxa ?? []) });
       setEnderecoOrigem(cfg.endereco_origem || "");
       setModoTaxa(temFaixasKm(cfg.faixas_taxa) ? "km" : "area");
@@ -83,17 +89,27 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
 
   const set = (patch) => setConfig((c) => ({ ...c, ...patch }));
 
-  const salvar = async (extra) => {
+  // C11 (Rodada 197): grava SÓ os campos recebidos. A cópia desta aba foi lida
+  // ao abrir e levava junto o `aberto` daquela leitura: mexer no pedido mínimo
+  // reabria a loja fechada no botão do topo.
+  const salvar = async (campos) => {
     if (!tenant?.id) return aviso("Estabelecimento não identificado.", "err");
-    const alvo = { ...config, ...(extra || {}) };
     setSalvando(true);
-    const { data, error } = await salvarConfigDelivery(tenant.id, alvo);
+    const { data, error } = await atualizarConfigDelivery(tenant.id, campos);
     setSalvando(false);
     if (error) return aviso("Não foi possível salvar.", "err");
-    const salvo = data || alvo;
+    const salvo = data || { ...config, ...campos };
+    ultimoSalvo.current = salvo;
     setConfig({ ...salvo, faixas_taxa: comUid(salvo.faixas_taxa ?? []) });
     logAction(currentUser?.username, "delivery:config", { msg: "Configurações de entrega atualizadas", name: currentUser?.name, role: currentUser?.role });
     aviso("Configurações salvas.", "ok");
+  };
+
+  // Campo de número salva ao sair dele, e só se o valor mudou: passar pelo
+  // campo sem editar não grava nada.
+  const salvarSeMudou = (campo) => {
+    if (config?.[campo] === ultimoSalvo.current?.[campo]) return;
+    salvar({ [campo]: config[campo] });
   };
 
   const taxaNum = () => parseFloat(String(faixaTaxa).replace(",", ".")) || 0;
@@ -260,11 +276,11 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
       <div className="delivery-view__entrega-basico">
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Pedido mínimo (R$)</label>
-          <input className="delivery-view__input" type="number" min="0" step="0.01" value={config.pedido_minimo ?? 0} disabled={readOnly} onChange={(e) => set({ pedido_minimo: e.target.value })} onBlur={() => salvar()} />
+          <input className="delivery-view__input" type="number" min="0" step="0.01" value={config.pedido_minimo ?? 0} disabled={readOnly} onChange={(e) => set({ pedido_minimo: e.target.value })} onBlur={() => salvarSeMudou("pedido_minimo")} />
         </div>
         <div className="delivery-view__campo delivery-view__campo--metade">
           <label className="delivery-view__label">Tempo de preparo (min)</label>
-          <input className="delivery-view__input" type="number" min="0" value={config.tempo_preparo_min ?? 30} disabled={readOnly} onChange={(e) => set({ tempo_preparo_min: e.target.value })} onBlur={() => salvar()} />
+          <input className="delivery-view__input" type="number" min="0" value={config.tempo_preparo_min ?? 30} disabled={readOnly} onChange={(e) => set({ tempo_preparo_min: e.target.value })} onBlur={() => salvarSeMudou("tempo_preparo_min")} />
         </div>
       </div>
 

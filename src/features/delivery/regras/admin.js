@@ -259,6 +259,25 @@ export function sanitizarConfig(config) {
   };
 }
 
+/**
+ * Sanitiza SÓ os campos que a tela mandou gravar (achado C11, Rodada 197).
+ * Cada campo passa pela mesma limpeza de `sanitizarConfig`; o que não veio
+ * fica de fora, e o que a tabela não conhece (tenant_id, updated_at, uid) cai.
+ *
+ * É o que impede uma tela de devolver ao banco a cópia velha de um campo que
+ * ela não mexeu: o botão do topo grava só `aberto`, a aba Entrega só o que foi
+ * editado, e nenhum desfaz o outro.
+ */
+export function sanitizarCamposConfig(campos) {
+  if (!campos || typeof campos !== "object") return {};
+  const limpo = sanitizarConfig(campos);
+  const saida = {};
+  for (const campo of Object.keys(limpo)) {
+    if (Object.prototype.hasOwnProperty.call(campos, campo)) saida[campo] = limpo[campo];
+  }
+  return saida;
+}
+
 // ── Distância / anéis por km (cálculo grátis, sem serviço pago) ─────
 
 /**

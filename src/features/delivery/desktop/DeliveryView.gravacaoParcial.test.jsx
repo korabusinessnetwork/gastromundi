@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+//
+// Rodada 197, achado C11 da varredura de 2026-12-17.
+//
+// O botão Abrir/Fechar do topo e o horário automático gravavam a linha inteira
+// de config_delivery a partir da cópia lida na montagem, e a aba Entrega
+// gravava a linha inteira a partir da cópia dela, inclusive `aberto`. Um
+// desfazia o que o outro tinha salvo: a taxa de bairro voltava à antiga, e
+// mexer no pedido mínimo reabria a loja fechada no topo.
+//
+// O teste mede o efeito no banco (de mentira, que faz o upsert como o
+// PostgREST: só as colunas enviadas mudam), e não qual função a tela chamou.
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  return { supabase: createMockSupabase() };
+});
+
+const { usePedidosDelivery } = vi.hoisted(() => ({ usePedidosDelivery: vi.fn() }));
+vi.mock("@/features/delivery/hooks/usePedidosDelivery", () => ({ usePedidosDelivery }));
+
+// O mapa arrasta Leaflet inteiro para o jsdom e não tem nada a ver com a gravação.
+vi.mock("./MapaRaioEntrega", () => ({ default: () => null }));
+
+import { supabase } from "@/lib/supabase";
+import { setAppMock } from "@/test/mockApp";
+import { instalarConfigDeliveryFalsa } from "@/test/configDeliveryFalsa";
+import DeliveryView from "./DeliveryView";
+
+const CENTRO = { tipo: "bairro", bairro: "Centro", taxa: 5 };
+
+// Duas janelas que cobrem o dia inteiro: o horário pede a loja aberta a
+// qualquer hora em que o teste rodar.
+const HORARIO_SEMPRE_ABERTO = {
+  auto: true,
+  dias: [0, 1, 2, 3, 4, 5, 6],
+  faixas: [
+    { abre: "00:00", fecha: "12:00" },
+    { abre: "12:00", fecha: "00:00" },
+  ],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  supabase.reset();
+  setAppMock();
+  usePedidosDelivery.mockReturnValue({ pedidos: [], carregando: false, erro: null, recarregar: vi.fn() });
+});
+
+async function montar() {
+  render(<DeliveryView notify={vi.fn()} />);
+  await screen.findByText(/nenhum pedido por aqui ainda/i);
+}
+
+async function abrirAbaEntrega(user) {
+  await user.click(screen.getByRole("button", { name: "Entrega e taxas" }));
+  await screen.findByPlaceholderText("Bairro");
+}
+
+const campoPedidoMinimo = () =>
+  within(screen.getByText("Pedido mínimo (R$)").parentElement).getByRole("spinbutton");
+
+describe("DeliveryView, cada caminho grava só o que mudou (C11)", () => {
+  it("fechar a loja no topo não desfaz a taxa salva na aba Entrega", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, faixas_taxa: [CENTRO] });
+    const user = userEvent.setup();
+    await montar();
+    await screen.findByRole("button", { name: /fechar delivery/i });
+
+    await abrirAbaEntrega(user);
+    await user.type(screen.getByPlaceholderText("Bairro"), "Jardim");
+    await user.type(screen.getByPlaceholderText("Taxa R$"), "8");
+    await user.click(screen.getByRole("button", { name: /adicionar/i }));
+    await waitFor(() => expect(banco.linha.faixas_taxa).toHaveLength(2));
+
+    await user.click(screen.getByRole("button", { name: /fechar delivery/i }));
+    await screen.findByRole("button", { name: /abrir delivery/i });
+
+    expect(banco.linha.aberto).toBe(false);
+    expect(banco.linha.faixas_taxa.map((f) => f.bairro)).toEqual(["Centro", "Jardim"]);
+  });
+
+  it("o botão do topo grava só o aberto", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, faixas_taxa: [CENTRO] });
+    const user = userEvent.setup();
+    await montar();
+
+    await user.click(await screen.findByRole("button", { name: /fechar delivery/i }));
+    await screen.findByRole("button", { name: /abrir delivery/i });
+
+    expect(banco.escritas).toHaveLength(1);
+    expect(Object.keys(banco.escritas[0]).sort()).toEqual(["aberto", "tenant_id", "updated_at"]);
+  });
+
+  it("salvar o pedido mínimo não reabre a loja fechada no topo", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, pedido_minimo: 0 });
+    const user = userEvent.setup();
+    await montar();
+    await screen.findByRole("button", { name: /fechar delivery/i });
+
+    // A aba Entrega lê a cópia dela com a loja aberta...
+    await abrirAbaEntrega(user);
+    // ...e o dono fecha a loja no topo depois disso.
+    await user.click(screen.getByRole("button", { name: /fechar delivery/i }));
+    await screen.findByRole("button", { name: /abrir delivery/i });
+    expect(banco.linha.aberto).toBe(false);
+
+    await user.clear(campoPedidoMinimo());
+    await user.type(campoPedidoMinimo(), "25");
+    fireEvent.blur(campoPedidoMinimo());
+    await waitFor(() => expect(banco.linha.pedido_minimo).toBe(25));
+
+    expect(banco.linha.aberto).toBe(false);
+    expect(Object.keys(banco.escritas.at(-1)).sort()).toEqual(["pedido_minimo", "tenant_id", "updated_at"]);
+  });
+
+  it("passar pelo pedido mínimo sem mudar nada não grava", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, pedido_minimo: 10 });
+    const user = userEvent.setup();
+    await montar();
+    await abrirAbaEntrega(user);
+
+    fireEvent.focus(campoPedidoMinimo());
+    fireEvent.blur(campoPedidoMinimo());
+    // Dá tempo para uma gravação que não deveria acontecer.
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(banco.escritas).toHaveLength(0);
+  });
+
+  it("ligar a retirada no local grava só a retirada", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, faixas_taxa: [CENTRO] });
+    const user = userEvent.setup();
+    await montar();
+    await abrirAbaEntrega(user);
+    // Outro aparelho fecha a loja e muda a taxa depois que a aba leu a cópia dela.
+    banco.linha.aberto = false;
+    banco.linha.faixas_taxa = [{ ...CENTRO, taxa: 9 }];
+
+    const retirada = screen.getByText("Retirada no local").closest("label").querySelector("input");
+    await user.click(retirada);
+    await waitFor(() => expect(banco.linha.permite_retirada).toBe(true));
+
+    expect(banco.linha.aberto).toBe(false);
+    expect(banco.linha.faixas_taxa[0].taxa).toBe(9);
+  });
+
+  it("o horário automático grava só o aberto, sem desfazer o que outro aparelho salvou", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, {
+      tenant_id: "t1",
+      aberto: false,
+      horario: HORARIO_SEMPRE_ABERTO,
+      faixas_taxa: [CENTRO],
+      pedido_minimo: 10,
+    });
+    // Entre a leitura do Delivery do computador e a virada do horário, o
+    // celular muda a taxa e o pedido mínimo.
+    banco.antesDaProximaEscrita((linha) => {
+      linha.faixas_taxa = [{ ...CENTRO, taxa: 12 }];
+      linha.pedido_minimo = 30;
+    });
+
+    await montar();
+    await screen.findByText(/aberto no automático/i);
+
+    expect(banco.linha.aberto).toBe(true);
+    expect(banco.linha.faixas_taxa[0].taxa).toBe(12);
+    expect(banco.linha.pedido_minimo).toBe(30);
+    expect(banco.escritas).toHaveLength(1);
+    expect(Object.keys(banco.escritas[0]).sort()).toEqual(["aberto", "tenant_id", "updated_at"]);
+  });
+});
