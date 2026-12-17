@@ -91,6 +91,10 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     // O estabelecimento não emite nota (sem configuração ou emissão
     // desligada): a venda é sem nota, então a nota sai da fila.
     if (resultado?.status === "desligada") return { error: null };
+    // C4 da varredura de 2026-12-17: venda sem valor a pagar (cortesia) não
+    // gera nota. Sai da fila, inclusive a que um caixa com a página antiga
+    // enfileirou depois de a função de emissão recusar com 422.
+    if (resultado?.status === "sem_valor") return { error: null };
     // "erro" (rede/servidor) e "sem_chave" (config fiscal incompleta): a nota
     // FICA na fila e insiste na próxima passada. D-03: sem travar o resto; as
     // vendas e comandas atrás dela continuam subindo.
