@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { resolverOpcoes, regraValida } from "@/features/cardapio/dados/gruposEscolha";
-import { precoDasEscolhas } from "@/features/cardapio/regras/combos";
+import { precoComEscolhas } from "@/features/cardapio/regras/combos";
 
 /**
  * A seleção de um item com grupos de escolha (combo flexível ou produto com
@@ -95,7 +95,7 @@ export function useSelecaoDeEscolhas({ grupos = [], products = [], precoBase = 0
   // aqui por fora era o que deixava o modal prometer um total e a linha
   // da comanda cobrar outro assim que a regra do grupo deixasse de ser soma.
   const total = useMemo(
-    () => Number(precoBase || 0) + precoDasEscolhas(escolhas),
+    () => precoComEscolhas(precoBase, escolhas),
     [precoBase, escolhas],
   );
 

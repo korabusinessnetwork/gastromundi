@@ -238,6 +238,12 @@ só pela rede local (HTTP na porta 8123), com um contrato combinado dos dois lad
   confere o pedido, e a própria `palm.html` repetem a regra de `src/features/cardapio/regras/combos.js` e de
   `src/features/cardapio/dados/gruposEscolha.js`. `lib/escolhas.test.js` e `lib/palm.test.js` comparam os dois
   lados para os mesmos dados; se a regra mudar no app, muda aqui também.
+- **O que se vende pelo Wi-Fi do caixa** (rodada 204, TD033): `lib/vendavel.js` e a `palm.html` repetem
+  `produtoVendavel` de `src/features/cardapio/regras/categoriasProduto.js` (ligado e de categoria de cardápio).
+  `lib/vendavel.test.js` e `lib/palm.test.js` comparam com o sistema.
+- **Os campos do catálogo** (rodada 204, TD034): o caixa manda só os campos que a `palm.html` e `lib/*.js` leem
+  (`src/features/ponte/regras/catalogoDaPonte.js`). Campo novo lido aqui tem de entrar lá também;
+  `lib/pedidos.test.js` confere que o catálogo enxuto dá o mesmo resultado que o completo.
 - **Formato dos pedidos e dos trabalhos de impressão:** descrito em
   `docs/03_REGRAS_DE_NEGOCIO/PONTE.md`, e coberto pelos testes de `ponte/lib/` e de `src/features/ponte/dados/ponte.test.js`.
 
@@ -255,7 +261,8 @@ os dois que justifique juntar as dependências.
   pela rede **como bytes**, senão um acento partido no meio vira "Jo??o" na
   comanda; teto de tamanho em bytes e promessa que sempre termina),
   `escolhas.js` (confere as escolhas do produto pelo cardápio do caixa e soma
-  o preço delas pela regra do grupo),
+  o preço delas pela regra do grupo, em centavos), `vendavel.js` (o que se
+  vende pelo Wi-Fi do caixa, a regra do sistema),
   `persistencia.js` (tudo que se grava e se lê no disco — falha de disco vira
   erro explicado para a rota responder, em vez de derrubar a ponte) e `pe.js`
   (onde fica o campo `Subsystem` no cabeçalho do `.exe` — usado pelo

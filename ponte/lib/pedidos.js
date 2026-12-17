@@ -5,7 +5,8 @@
 // marcar como confirmado quando o caixa avisa que gravou/imprimiu,
 // limpar confirmados antigos — vive aqui, sem I/O, para nascer com teste.
 
-import { conferirEscolhas, gruposDoProduto, precoDasEscolhas } from "./escolhas.js";
+import { conferirEscolhas, gruposDoProduto, precoComEscolhas } from "./escolhas.js";
+import { produtoVendavel } from "./vendavel.js";
 
 // Mantém confirmados por 24h no arquivo (auditoria rápida) e depois poda.
 export const RETENCAO_CONFIRMADO_MS = 24 * 60 * 60 * 1000;
@@ -35,13 +36,13 @@ function textoLimpo(valor, max = MAX_TEXTO) {
  * Rodada 200 (TD031): com `grupos` (os grupos de escolha por produto, que o
  * caixa manda no mesmo catálogo), o produto que tem grupo só entra com as
  * escolhas conferidas por eles, e o preço é o do cardápio mais as escolhas,
- * pela regra de cada grupo (ver escolhas.js). As escolhas vão no item em
+ * pela regra de cada grupo, em centavos (ver escolhas.js). As escolhas vão no item em
  * `combo.escolhas`, como no PDV do computador. `grupos` que não é um objeto
  * quer dizer cardápio antigo, que não diz quais produtos pedem escolha, e aí
  * nenhum pedido entra: o garçom lança pelo app até o caixa mandar o novo.
  *
  * @param {object} corpo - JSON recebido
- * @param {{catalogo?: Array<{id: unknown, name?: string, price?: number, active?: boolean}>|null, grupos?: Record<string, object[]>|null}} [opcoes]
+ * @param {{catalogo?: Array<{id: unknown, name?: string, price?: number, active?: boolean, category?: string}>|null, grupos?: Record<string, object[]>|null}} [opcoes]
  * @returns {{ok: true, pedido: object} | {ok: false, erro: string}}
  */
 export function validarPedido(corpo, opcoes = {}) {
@@ -57,8 +58,11 @@ export function validarPedido(corpo, opcoes = {}) {
       erro: "O cardápio do caixa ainda não diz quais produtos pedem escolha. Lance pelo app, ou abra o sistema no caixa com internet e tente de novo.",
     };
   }
+  // Só entra o que o sistema vende (TD033): ligado e de cardápio, sem insumo
+  // nem item de produção. As opções das escolhas continuam vindo do cardápio
+  // inteiro, como no PDV.
   const porId = new Map((conferirCardapio ? opcoes.catalogo : [])
-    .filter((p) => p && p.id != null && p.active !== false)
+    .filter((p) => p && p.id != null && produtoVendavel(p))
     .map((p) => [String(p.id), p]));
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) {
     return { ok: false, erro: "Pedido inválido." };
@@ -99,7 +103,7 @@ export function validarPedido(corpo, opcoes = {}) {
         });
         if (!r.ok) return r;
         escolhas = r.escolhas.map((e) => ({ ...e, nome: textoLimpo(e.nome, 120) }));
-        precoFinal += precoDasEscolhas(escolhas);
+        precoFinal = precoComEscolhas(precoFinal, escolhas);
       } else if (mandouEscolha) {
         return { ok: false, erro: `As escolhas de "${nomeFinal}" mudaram no caixa. Atualize a lista e tente de novo.` };
       }

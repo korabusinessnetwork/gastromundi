@@ -52,6 +52,14 @@ Regras que valem em todas elas:
   Em `maior`/`media` é o **preço** da opção, e vazio significa "o preço que o
   produto já tem no cadastro" — é o que faz "categoria inteira de Pizzas +
   cobrar a mais cara" funcionar sem digitar preço nenhum.
+- **O preço do item com escolhas sai em centavos exatos** (C44 e TD034,
+  `precoComEscolhas` em `src/features/cardapio/regras/combos.js`): o preço base
+  mais o que cada grupo cobra, contado em centavos inteiros e arredondado uma vez,
+  no item, com meio centavo subindo. Só a `media` pode cair entre dois centavos:
+  três sabores de R$ 40, R$ 60 e R$ 55 dão R$ 51,67 a pizza, e três pizzas dão
+  R$ 155,01 no caixa, na nota e pelo Wi-Fi do caixa. A mesma conta vale no PDV do
+  computador, no celular, no total do seletor de escolhas, na Ponte e na página do
+  Wi-Fi do caixa.
 - A regra usada fica **gravada na escolha** no momento da venda: mudar a
   configuração do grupo amanhã não altera o preço de uma comanda de hoje.
 - O padrão de grupo novo é `soma` — o comportamento que o sistema sempre teve.

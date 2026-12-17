@@ -8,7 +8,7 @@
 // A Ponte não importa nada do app (ver ponte/README.md), então a conta mora
 // aqui de novo, escrita igual à do sistema:
 //   - regraValida, precoDaOpcao e resolverOpcoes: src/features/cardapio/dados/gruposEscolha.js
-//   - precoDoGrupo e precoDasEscolhas: src/features/cardapio/regras/combos.js
+//   - precoDoGrupo, precoDasEscolhas e precoComEscolhas: src/features/cardapio/regras/combos.js
 //   - o teto do grupo e o apelido do grupo sem id: src/features/pdv/hooks/useSelecaoDeEscolhas.js
 // `escolhas.test.js` compara os dois lados para os mesmos dados. Mudou lá,
 // muda aqui (e na página ponte/palm.html, que tem a mesma conta).
@@ -79,6 +79,13 @@ export function precoDoGrupo(itens, regra) {
 
 /** Quanto todas as escolhas somam ao preço base, cada grupo pela sua regra. */
 export function precoDasEscolhas(escolhas) {
+  let total = 0;
+  for (const { regra, itens } of escolhasPorGrupo(escolhas)) total += precoDoGrupo(itens, regra);
+  return total;
+}
+
+/** As escolhas separadas por grupo, cada balde com a regra do grupo. */
+function escolhasPorGrupo(escolhas) {
   const porGrupo = new Map();
   for (const e of Array.isArray(escolhas) ? escolhas : []) {
     if (!e || e.produtoId == null) continue;
@@ -91,9 +98,24 @@ export function precoDasEscolhas(escolhas) {
     if (!porGrupo.has(chave)) porGrupo.set(chave, { regra: normal.regra, itens: [] });
     porGrupo.get(chave).itens.push(normal);
   }
-  let total = 0;
-  for (const { regra, itens } of porGrupo.values()) total += precoDoGrupo(itens, regra);
-  return total;
+  return [...porGrupo.values()];
+}
+
+/** Reais em centavos inteiros; o round só tira o ruído do ponto flutuante. */
+const emCentavos = (reais) => Math.round((Number(reais) || 0) * 100);
+
+/**
+ * O preço do item com escolhas: o base mais o que cada grupo cobra, contado
+ * em centavos inteiros e arredondado uma vez, no item (C44 e TD034). É a
+ * precoComEscolhas do sistema: a média de três sabores (40, 60, 55) dá 51,67
+ * aqui, no computador e na nota.
+ */
+export function precoComEscolhas(precoBase, escolhas) {
+  let centavos = emCentavos(precoBase);
+  for (const { regra, itens } of escolhasPorGrupo(escolhas)) {
+    centavos += precoDoGrupo(itens.map((e) => ({ ...e, preco: emCentavos(e.preco) })), regra);
+  }
+  return Math.round(centavos) / 100;
 }
 
 /** Teto de unidades do grupo; máximo 0 é sem limite. */

@@ -7,9 +7,12 @@ vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 import { resolverOpcoes as resolverOpcoesDoSistema } from "../../src/features/cardapio/dados/gruposEscolha.js";
 import {
   precoDasEscolhas as precoDasEscolhasDoSistema,
+  precoComEscolhas as precoComEscolhasDoSistema,
   montarItemProdutoEscolhas,
 } from "../../src/features/cardapio/regras/combos.js";
-import { resolverOpcoes, precoDasEscolhas, conferirEscolhas, gruposDoProduto } from "./escolhas.js";
+import { montarVendaFiscal } from "../../src/features/fiscal/regras/nfceVenda.js";
+import { resolverOpcoes, precoDasEscolhas, precoComEscolhas, conferirEscolhas, gruposDoProduto } from "./escolhas.js";
+import { validarPedido } from "./pedidos.js";
 
 const products = [
   { id: 1, name: "Pizza grande", price: 10, category: "Pizzas" },
@@ -23,6 +26,7 @@ const products = [
   { id: 9, name: "Água", price: 4, category: "Bebidas" },
   { id: 10, name: "Sabor pausado", price: 50, category: "Sabores", active: false },
   { id: 11, name: "Pizza média", price: 0, category: "Pizzas" },
+  { id: 12, name: "Frango", price: 55, category: "Sabores" },
 ];
 
 const SABORES_MAIOR = { id: "g-sab", nome: "Sabores", minimo: 2, maximo: 2, origem: "categoria", categoria: "Sabores", regraPreco: "maior", ordem: 0, itens: [] };
@@ -40,7 +44,7 @@ const REFRI = {
   itens: [{ id: "i5", produtoId: 7, preco: 2, ativo: true }, { id: "i6", produtoId: 8, preco: 0, ativo: true }],
 };
 const SABORES_MEDIA = { id: "g-med", nome: "Sabores", minimo: 1, maximo: 3, origem: "lista", categoria: null, regraPreco: "media", ordem: 0,
-  itens: [{ id: "i7", produtoId: 2, preco: null, ativo: true }, { id: "i8", produtoId: 3, preco: 0, ativo: true }] };
+  itens: [{ id: "i7", produtoId: 2, preco: null, ativo: true }, { id: "i8", produtoId: 3, preco: 0, ativo: true }, { id: "i9", produtoId: 12, preco: 0, ativo: true }] };
 const SEM_ID = { nome: "Ponto", minimo: 1, maximo: 1, origem: "lista", regraPreco: "soma", itens: [{ produtoId: 4, preco: 1 }] };
 
 const gruposPorProduto = { 1: [SABORES_MAIOR, EXTRAS], 6: [REFRI], 11: [SABORES_MEDIA] };
@@ -91,7 +95,47 @@ describe("escolhas na Ponte, a mesma conta do sistema", () => {
       escolhas: [{ grupoId: "g-med", produtoId: 2, qtd: 2 }, { grupoId: "g-med", produtoId: 3, qtd: 1 }],
     });
     expect(r.ok).toBe(true);
-    expect(0 + precoDasEscolhas(r.escolhas)).toBe(montarItemProdutoEscolhas(products[10], r.escolhas).price);
+    expect(precoComEscolhas(0, r.escolhas)).toBe(montarItemProdutoEscolhas(products[10], r.escolhas).price);
+    expect(precoComEscolhas(0, r.escolhas)).toBe(46.67); // (40 + 40 + 60) / 3, em centavos
+  });
+
+  // C44 e TD034: o preço do item com regra média é arredondado ao centavo no
+  // mesmo lugar no computador, no celular e na Ponte. Antes a Ponte
+  // arredondava o item e o computador só o total: três pizzas de três sabores
+  // (40, 60, 55) davam R$ 155,01 pela Ponte e R$ 155,00 no caixa.
+  it("o preço do item com escolhas sai igual ao do sistema, em centavos", () => {
+    const g = (produtoId, preco, regra, qtd = 1, grupoId = "s") => ({ produtoId, preco, qtd, grupoId, regra });
+    const casos = [
+      [0, [g(2, 40, "media"), g(3, 60, "media"), g(12, 55, "media")]],
+      [0, [g(2, 10.02, "media"), g(3, 10.03, "media")]],
+      [0.1, [g(2, 40, "media"), g(3, 60, "media"), g(12, 55, "media"), g(4, 0.2, "soma", 1, "b")]],
+      [5, [g(2, 40, "maior"), g(3, 60, "maior"), g(4, 4.5, "soma", 2, "e")]],
+      [10, []],
+      [7.5, [{ produtoId: 4, preco: 4 }, { produtoId: null, preco: 99 }, { produtoId: 5, qtd: "x", preco: "3", regra: "estranha" }]],
+    ];
+    for (const [base, escolhas] of casos) {
+      expect(precoComEscolhas(base, escolhas)).toBe(precoComEscolhasDoSistema(base, escolhas));
+      expect(precoComEscolhas(base, escolhas)).toBe(montarItemProdutoEscolhas({ id: 1, name: "Pizza", price: base }, escolhas).price);
+    }
+    expect(precoComEscolhas(0, casos[0][1])).toBe(51.67);
+    expect(precoComEscolhas(0, casos[1][1])).toBe(10.03);
+  });
+
+  it("três sabores pela média (40, 60, 55), três pizzas: a Ponte, o sistema e a nota fecham no mesmo total", () => {
+    const escolhas = [
+      { grupoId: "g-med", produtoId: 2, qtd: 1 }, { grupoId: "g-med", produtoId: 3, qtd: 1 }, { grupoId: "g-med", produtoId: 12, qtd: 1 },
+    ];
+    const r = validarPedido(
+      { comanda: "12", items: [{ id: 11, name: "Pizza média", price: 0, qty: 3, escolhas }] },
+      { catalogo: products, grupos: gruposPorProduto },
+    );
+    expect(r.ok).toBe(true);
+    const daPonte = r.pedido.items[0];
+    const doSistema = { ...montarItemProdutoEscolhas(products[10], daPonte.combo.escolhas), qty: 3 };
+    expect(daPonte.price).toBe(51.67);
+    expect(daPonte.price).toBe(doSistema.price);
+    expect(r.pedido.total).toBe(155.01);
+    expect(montarVendaFiscal({ items: [doSistema] }).itens[0].vProd).toBe(r.pedido.total);
   });
 
   it("o grupo sem id usa o mesmo apelido do seletor do sistema (g e a posição)", () => {

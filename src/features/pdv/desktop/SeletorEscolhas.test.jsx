@@ -328,6 +328,18 @@ describe("SeletorEscolhas — sabores cobram a opção mais cara", () => {
 
     expect(total()).toContain("50,00");
   });
+
+  // C44 e TD034: o total do seletor é o preço que vai para a comanda. A média
+  // de 10,02 e 10,03 é 10,025; em ponto flutuante a tela mostrava 10,02,
+  // enquanto o item, contado em centavos, entra a 10,03.
+  it("média que cai no meio centavo mostra o mesmo preço que entra na comanda", async () => {
+    montarPizza({ regraPreco: "media", itens: [{ produtoId: 10, preco: 10.02 }, { produtoId: 11, preco: 10.03 }] });
+
+    await userEvent.click(cartao("Calabresa"));
+    await userEvent.click(cartao("Portuguesa"));
+
+    expect(total()).toContain("10,03");
+  });
 });
 
 // ── O que o combo já inclui ─────────────────────────────────────────

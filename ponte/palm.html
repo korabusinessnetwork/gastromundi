@@ -214,7 +214,8 @@
 (function () {
   "use strict";
   var token = new URLSearchParams(location.search).get("t") || "";
-  var produtos = [];
+  var produtos = []; // o cardápio inteiro do caixa: as opções das escolhas saem daqui
+  var vendaveis = []; // o que aparece para vender (produtoVendavel)
   // Grupos de escolha por produto, do mesmo catálogo que o caixa manda
   // (rodada 200). null = catálogo antigo, que não diz quais produtos pedem
   // escolha: aí nenhum produto entra daqui.
@@ -249,6 +250,7 @@
           return;
         }
         produtos = Array.isArray(res.j.products) ? res.j.products : [];
+        vendaveis = produtos.filter(produtoVendavel);
         comandasAbertas = Array.isArray(res.j.comandas) ? res.j.comandas : [];
         var g = res.j.gruposPorProduto;
         gruposPorProduto = g && typeof g === "object" && !Array.isArray(g) ? g : null;
@@ -257,6 +259,7 @@
           // eles não há como saber quais produtos pedem escolha, e lançar sem
           // perguntar põe o produto pelo preço base: nenhum entra daqui.
           produtos = [];
+          vendaveis = [];
           setStatus(false, "Cardápio sem as escolhas dos produtos");
           mostrarAviso("O cardápio que chegou do caixa ainda não diz quais produtos pedem escolha, como sabor, ponto ou tamanho. Por enquanto, lance os pedidos pelo app. Para liberar aqui, abra o sistema no computador do caixa com internet e toque em Tentar de novo.", true);
           montarCategorias();
@@ -264,7 +267,7 @@
           desenharGrid();
           return;
         }
-        setStatus(true, "Conectado ao caixa · " + produtos.length + " produtos");
+        setStatus(true, "Conectado ao caixa · " + vendaveis.length + " produtos");
         mostrarAviso(null);
         montarCategorias();
         montarComandasAbertas();
@@ -287,7 +290,7 @@
 
   function montarCategorias() {
     var cats = ["Todos"];
-    produtos.forEach(function (p) { if (p.category && cats.indexOf(p.category) < 0) cats.push(p.category); });
+    vendaveis.forEach(function (p) { if (p.category && cats.indexOf(p.category) < 0) cats.push(p.category); });
     // X1: categoria vem do catálogo do caixa (rede local, mas nunca é
     // confiável) — escapar antes de injetar no HTML (mesma função usada
     // pra nome de produto), senão uma categoria maliciosa vira XSS no
@@ -317,7 +320,7 @@
 
   function desenharGrid() {
     var termo = $("busca").value.trim().toLowerCase();
-    var visiveis = produtos.filter(function (p) {
+    var visiveis = vendaveis.filter(function (p) {
       if (catAtiva !== "Todos" && p.category !== catAtiva) return false;
       if (termo && String(p.name || "").toLowerCase().indexOf(termo) < 0) return false;
       return true;
@@ -344,6 +347,32 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+
+  // ── O que se vende ────────────────────────────────────────────
+  // TD033. A página mostrava o produto pausado (a Ponte só recusava ao
+  // enviar) e oferecia insumo e item de produção. A regra é a do sistema,
+  // produtoVendavel (src/features/cardapio/regras/categoriasProduto.js), a
+  // mesma de ponte/lib/vendavel.js: ligado e de categoria de cardápio, não
+  // "Insumo" nem "Produção", sem diferença de maiúscula, acento ou espaço.
+  // Só o cardápio da tela usa esta regra: a opção de um grupo continua vindo
+  // do cardápio inteiro, como no PDV (o bacon do adicional pode ser insumo).
+  // ponte/lib/palm.test.js compara com o sistema.
+  var CATS_FIXAS = ["Insumo", "Produção"];
+  // Navegador antigo não conhece \p{...}: aí tira só os acentos comuns.
+  var DIACRITICO = (function () {
+    try { return new RegExp("\\p{Diacritic}", "gu"); } catch (e) { return /[\u0300-\u036f]/g; }
+  })();
+
+  function chaveCategoria(nome) {
+    return String(nome == null ? "" : nome).trim().toLowerCase().normalize("NFD").replace(DIACRITICO, "");
+  }
+
+  function produtoVendavel(p) {
+    if (!p) return false;
+    var chave = chaveCategoria(p.category);
+    var fixa = chave !== "" && CATS_FIXAS.some(function (c) { return chaveCategoria(c) === chave; });
+    return p.active !== false && !fixa;
   }
 
   // ── Carrinho ──────────────────────────────────────────────────
@@ -440,7 +469,7 @@
   // então a conta e a seleção estão escritas aqui de novo, iguais às do app:
   //   regraValida, precoDaOpcao, resolverOpcoes e instrucaoGrupo:
   //     src/features/cardapio/dados/gruposEscolha.js
-  //   precoDoGrupo e precoDasEscolhas: src/features/cardapio/regras/combos.js
+  //   precoDoGrupo e precoComEscolhas: src/features/cardapio/regras/combos.js
   //   a seleção (escolha única troca, o teto conta unidades, a obrigatória
   //     trava): src/features/pdv/hooks/useSelecaoDeEscolhas.js
   // ponte/lib/palm.test.js compara o resultado desta página com o do sistema
@@ -490,7 +519,14 @@
     return lista.reduce(function (s, e) { return s + valor(e) * quantas(e); }, 0);
   }
 
-  function precoDasEscolhas(escolhas) {
+  // Reais em centavos inteiros; o round só tira o ruído do ponto flutuante.
+  function emCentavos(reais) { return Math.round((Number(reais) || 0) * 100); }
+
+  // O preço do item com escolhas (precoComEscolhas do sistema, C44 e TD034):
+  // o base mais o que cada grupo cobra, em centavos inteiros, arredondado uma
+  // vez, no item. A média de três sabores (40, 60, 55) dá 51,67 aqui, no
+  // computador, na Ponte e na nota.
+  function precoComEscolhas(precoBase, escolhas) {
     var porGrupo = Object.create(null);
     var ordem = [];
     (escolhas || []).forEach(function (e) {
@@ -498,9 +534,10 @@
       var regra = regraValida(e.regra);
       var chave = e.grupoId == null ? "__sem_grupo__" : String(e.grupoId);
       if (!porGrupo[chave]) { porGrupo[chave] = { regra: regra, itens: [] }; ordem.push(chave); }
-      porGrupo[chave].itens.push({ qtd: Number(e.qtd == null ? 1 : e.qtd) || 1, preco: Number(e.preco == null ? 0 : e.preco) || 0 });
+      porGrupo[chave].itens.push({ qtd: Number(e.qtd == null ? 1 : e.qtd) || 1, preco: emCentavos(e.preco == null ? 0 : e.preco) });
     });
-    return ordem.reduce(function (total, chave) { return total + precoDoGrupo(porGrupo[chave].itens, porGrupo[chave].regra); }, 0);
+    var centavos = ordem.reduce(function (total, chave) { return total + precoDoGrupo(porGrupo[chave].itens, porGrupo[chave].regra); }, emCentavos(precoBase));
+    return Math.round(centavos) / 100;
   }
 
   function instrucaoGrupo(min, max) {
@@ -595,7 +632,7 @@
   }
 
   function totalEscolhas() {
-    return Number(escolhendo.produto.price || 0) + precoDasEscolhas(escolhasDaSelecao());
+    return precoComEscolhas(escolhendo.produto.price, escolhasDaSelecao());
   }
 
   function podeConfirmarEscolhas() {
@@ -650,7 +687,7 @@
     // O item do app (montarItemProdutoEscolhas): preço base mais as escolhas.
     // A Ponte confere as escolhas e refaz o preço pelo cardápio do caixa.
     porNoCarrinho({
-      id: p.id, name: p.name, price: (Number(p.price == null ? 0 : p.price) || 0) + precoDasEscolhas(escolhas), qty: 1,
+      id: p.id, name: p.name, price: precoComEscolhas(p.price, escolhas), qty: 1,
       emoji: p.emoji || "", category: p.category || "", produzivel: p.produzivel === false ? false : true, escolhas: escolhas,
     });
     fecharEscolhas();

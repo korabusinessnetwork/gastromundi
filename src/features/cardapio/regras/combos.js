@@ -92,6 +92,13 @@ export function precoDoGrupo(itens, regra) {
  * @returns {number}
  */
 export function precoDasEscolhas(escolhas) {
+  let total = 0;
+  for (const { regra, itens } of escolhasPorGrupo(escolhas)) total += precoDoGrupo(itens, regra);
+  return total;
+}
+
+/** As escolhas separadas por grupo, cada balde com a regra do grupo. */
+function escolhasPorGrupo(escolhas) {
   const porGrupo = new Map();
   for (const e of normalizarEscolhas(escolhas)) {
     // Escolha sem grupo é sempre 'soma' (dado antigo), e somar é
@@ -100,9 +107,37 @@ export function precoDasEscolhas(escolhas) {
     if (!porGrupo.has(chave)) porGrupo.set(chave, { regra: e.regra, itens: [] });
     porGrupo.get(chave).itens.push(e);
   }
-  let total = 0;
-  for (const { regra, itens } of porGrupo.values()) total += precoDoGrupo(itens, regra);
-  return total;
+  return [...porGrupo.values()];
+}
+
+/** Reais em centavos inteiros; o round só tira o ruído do ponto flutuante. */
+const emCentavos = (reais) => Math.round((Number(reais) || 0) * 100);
+
+/**
+ * O preço de um item com escolhas: o preço base mais o que cada grupo cobra,
+ * arredondado ao centavo. É o preço que vai para o carrinho
+ * (montarItemCombo e montarItemProdutoEscolhas), o total que o seletor mostra
+ * e, repetida, a conta da Ponte e da página do Wi-Fi do caixa.
+ *
+ * C44 da varredura de 2026-12-17 e TD034: a regra 'media' divide, e o item
+ * ficava com fração de centavo (40, 45 e 60 davam 48,333...). Lançada em duas
+ * rodadas, a pizza era cobrada por 96,67 no caixa, que soma e arredonda no
+ * fim, e somava 96,66 na nota, que arredonda linha por linha.
+ *
+ * A conta é em centavos inteiros: só a média pode cair entre dois centavos, e
+ * o item arredonda uma vez, no fim, com meio centavo subindo. Em reais,
+ * (10,02 + 10,03) / 2 vira 10,02499... e arredondaria para baixo.
+ *
+ * @param {number} precoBase - preço do produto ou do combo, em reais
+ * @param {Array<object>} escolhas
+ * @returns {number} em reais, com no máximo duas casas
+ */
+export function precoComEscolhas(precoBase, escolhas) {
+  let centavos = emCentavos(precoBase);
+  for (const { regra, itens } of escolhasPorGrupo(escolhas)) {
+    centavos += precoDoGrupo(itens.map((e) => ({ ...e, preco: emCentavos(e.preco) })), regra);
+  }
+  return Math.round(centavos) / 100;
 }
 
 /**
@@ -117,7 +152,8 @@ export function precoDasEscolhas(escolhas) {
  *   escolhas (ver calcularBaixasEscolhas);
  * - um combo pode ter as duas coisas, e as baixas somam.
  *
- * O preço é o `preco_total` mais os acréscimos das escolhas. `escolhasFixas`,
+ * O preço é o `preco_total` mais os acréscimos das escolhas, em centavos
+ * (precoComEscolhas). `escolhasFixas`,
  * quando vier, entra antes do que o cliente escolheu. O PDV não manda: o que
  * já vem no combo é `combo_produtos`, que tem baixa própria.
  *
@@ -152,7 +188,7 @@ export function montarItemCombo(combo, escolhas = []) {
   return {
     id: combo.item_principal_id ?? null,
     name: combo.nome ?? "Combo",
-    price: (Number(combo.preco_total ?? 0) || 0) + precoDasEscolhas(escs),
+    price: precoComEscolhas(combo.preco_total, escs),
     combo: { comboId: combo.id, ...receita, escolhas: escs },
   };
 }
@@ -161,7 +197,8 @@ export function montarItemCombo(combo, escolhas = []) {
  * Monta o item de carrinho de um PRODUTO COM SELEÇÃO com as escolhas
  * feitas. `id = produto.id` (a "casca"): se a casca tiver estoque
  * próprio ela baixa pelo fluxo normal; as escolhas baixam seu próprio
- * estoque. O preço é o do produto mais os acréscimos das escolhas.
+ * estoque. O preço é o do produto mais os acréscimos das escolhas, em
+ * centavos (precoComEscolhas).
  *
  * @param {object} produto - produto de catálogo ({ id, name, price, ... })
  * @param {Array<object>} escolhas - produtos escolhidos nos grupos
@@ -173,7 +210,7 @@ export function montarItemProdutoEscolhas(produto, escolhas = []) {
   return {
     id: produto.id,
     name: produto.name ?? produto.nome ?? "Produto",
-    price: (Number(produto.price ?? 0) || 0) + precoDasEscolhas(escs),
+    price: precoComEscolhas(produto.price, escs),
     category: produto.category,
     combo: { escolhas: escs },
   };

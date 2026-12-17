@@ -10,6 +10,9 @@ import {
   MAX_ITENS,
   pedidoMaisAntigoEm,
 } from "./pedidos.js";
+import { catalogoParaEditor } from "./catalogoImpressao.js";
+import { resolverOpcoes } from "./escolhas.js";
+import { produtosParaPonte, gruposParaPonte } from "../../src/features/ponte/regras/catalogoDaPonte.js";
 
 const itemValido = (extra = {}) => ({ name: "X-Salada", qty: 2, price: 18.5, ...extra });
 
@@ -225,6 +228,16 @@ describe("validarPedido com o cardápio da casa", () => {
     expect(validarPedido(pedido([{ id: 9, name: "Antigo", price: 5, qty: 1 }]), { catalogo }).ok).toBe(false);
   });
 
+  // TD033: a Ponte recusa o que o sistema não vende (insumo e item de
+  // produção), como já recusava o produto pausado. A página nem mostra.
+  it("insumo e item de produção são recusados como fora do cardápio", () => {
+    const comInterno = [...catalogo, { id: 10, name: "Farinha", price: 0, category: "Insumo" }, { id: 11, name: "Massa", price: 3, category: "produção" }];
+    expect(validarPedido(pedido([{ id: 10, name: "Farinha", price: 0, qty: 1 }]), { catalogo: comInterno }))
+      .toEqual({ ok: false, erro: 'O item "Farinha" não está no cardápio. Atualize a lista e tente de novo.' });
+    expect(validarPedido(pedido([{ id: 11, name: "Massa", price: 3, qty: 1 }]), { catalogo: comInterno }).ok).toBe(false);
+    expect(validarPedido(pedido([{ id: 7, name: "Picanha", price: 89.9, qty: 1 }]), { catalogo: comInterno }).ok).toBe(true);
+  });
+
   it("sem cardápio recebido do caixa, não aceita pedido", () => {
     const r = validarPedido(pedido([{ id: 7, name: "Picanha", price: 89.9, qty: 1 }]), { catalogo: null });
     expect(r.ok).toBe(false);
@@ -303,6 +316,63 @@ describe("validarPedido com as escolhas do produto", () => {
       expect(r.ok).toBe(false);
       expect(r.erro).toMatch(/pelo app/);
     }
+  });
+});
+
+// TD034, item 2: o caixa passou a mandar o catálogo enxuto, só com os campos
+// que a página e a Ponte leem. Este teste é o que prova que nenhum campo usado
+// ficou de fora: com o catálogo completo e com o enxuto, a Ponte confere o
+// pedido, monta as opções e o cardápio da janela do Kora Printer igual.
+describe("o catálogo enxuto que o caixa manda dá o mesmo resultado que o completo", () => {
+  const colunas = { emoji: null, unidades_compra: [{ nome: "Caixa", fator: 12 }], unidade_estoque: "un", unidade_consumo: null,
+    fator_consumo_estoque: 1, validade_dias: null, proxima_validade: null, codigo_barras: "789", tenant_id: "t-1" };
+  const completo = [
+    { id: 6, name: "Refrigerante", price: 6, category: "Bebidas", active: true, produzivel: false, ...colunas },
+    { id: 7, name: "Coca", price: 8, category: "Bebidas", active: true, produzivel: false, ...colunas },
+    { id: 9, name: "Água", price: 4, category: "Bebidas", active: true, produzivel: false, ...colunas },
+    { id: 11, name: "Pizza", price: 0, category: "Pizzas", active: true, produzivel: true, ...colunas },
+    { id: 12, name: "Calabresa", price: 40, category: "Sabores", active: true, produzivel: true, ...colunas },
+    { id: 13, name: "Portuguesa", price: 60, category: "Sabores", active: true, produzivel: true, ...colunas },
+    { id: 14, name: "Frango", price: 55, category: "Sabores", active: false, produzivel: true, ...colunas },
+    { id: 15, name: "Bacon", price: 4, category: "Insumo", active: true, produzivel: true, ...colunas },
+  ];
+  const gruposCompletos = {
+    6: [{ id: "g-ref", nome: "Qual", minimo: 1, maximo: 1, origem: "lista", categoria: null, regraPreco: "soma", ordem: 0,
+      itens: [{ id: "i1", produtoId: 7, preco: 2, ativo: true }, { id: "i2", produtoId: 9, preco: 0, ativo: false }] }],
+    11: [
+      { id: "g-sab", nome: "Sabores", minimo: 1, maximo: 3, origem: "categoria", categoria: "Sabores", regraPreco: "media", ordem: 0, itens: [] },
+      { id: "g-ext", nome: "Extras", minimo: 0, maximo: 0, origem: "lista", categoria: null, regraPreco: "soma", ordem: 1,
+        itens: [{ id: "i3", produtoId: 15, preco: 4, ativo: true }] },
+    ],
+  };
+  const enxuto = produtosParaPonte(completo);
+  const gruposEnxutos = gruposParaPonte(gruposCompletos);
+  const pedidos = [
+    [{ id: 6, name: "Refri", price: 0, qty: 2, escolhas: [{ grupoId: "g-ref", produtoId: 7, qtd: 1 }] }],
+    [{ id: 6, name: "Refri", price: 0, qty: 1, escolhas: [{ grupoId: "g-ref", produtoId: 9, qtd: 1 }] }],
+    [{ id: 11, name: "Pizza", price: 0, qty: 3, escolhas: [
+      { grupoId: "g-sab", produtoId: 12, qtd: 1 }, { grupoId: "g-sab", produtoId: 13, qtd: 2 }, { grupoId: "g-ext", produtoId: 15, qtd: 1 },
+    ] }],
+    [{ id: 11, name: "Pizza", price: 0, qty: 1, escolhas: [{ grupoId: "g-sab", produtoId: 14, qtd: 1 }] }],
+    [{ id: 9, name: "Água", price: 4, qty: 1, produzivel: false }],
+    [{ id: 15, name: "Bacon", price: 4, qty: 1 }],
+  ];
+
+  it("a Ponte confere cada pedido igual", () => {
+    for (const items of pedidos) {
+      const corpo = { comanda: "5", items };
+      expect(validarPedido(corpo, { catalogo: enxuto, grupos: gruposEnxutos }))
+        .toEqual(validarPedido(corpo, { catalogo: completo, grupos: gruposCompletos }));
+    }
+  });
+
+  it("as opções de cada grupo e o cardápio da janela do Kora Printer saem iguais", () => {
+    for (const id of Object.keys(gruposCompletos)) {
+      gruposCompletos[id].forEach((g, i) => {
+        expect(resolverOpcoes(gruposEnxutos[id][i], enxuto)).toEqual(resolverOpcoes(g, completo));
+      });
+    }
+    expect(catalogoParaEditor({ products: enxuto })).toEqual(catalogoParaEditor({ products: completo }));
   });
 });
 

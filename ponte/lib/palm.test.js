@@ -12,6 +12,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import { montarItemProdutoEscolhas } from "../../src/features/cardapio/regras/combos.js";
+import { produtoVendavel } from "../../src/features/cardapio/regras/categoriasProduto.js";
+import { montarVendaFiscal } from "../../src/features/fiscal/regras/nfceVenda.js";
 import { validarPedido } from "./pedidos.js";
 
 const HTML = readFileSync(join(__dirname, "..", "palm.html"), "utf8");
@@ -26,6 +28,8 @@ const products = [
   { id: 8, name: "Fanta", price: 6, category: "Bebidas" },
   { id: 9, name: "Água", price: 4, category: "Bebidas" },
   { id: 11, name: "Pizza média", price: 0, category: "Pizzas" },
+  { id: 12, name: "Frango", price: 55, category: "Sabores" },
+  { id: 13, name: "Pizza meio a meio", price: 0, category: "Pizzas" },
   { id: 20, name: "Hambúrguer", price: 25, category: "Lanches" },
 ];
 const gruposPorProduto = {
@@ -36,7 +40,9 @@ const gruposPorProduto = {
   6: [{ id: "g-ref", nome: "Qual refrigerante", minimo: 1, maximo: 1, origem: "lista", regraPreco: "soma",
     itens: [{ produtoId: 7, preco: 2, ativo: true }, { produtoId: 8, preco: 0, ativo: true }] }],
   11: [{ id: "g-med", nome: "Sabores", minimo: 1, maximo: 3, origem: "lista", regraPreco: "media",
-    itens: [{ produtoId: 2, preco: null, ativo: true }, { produtoId: 3, preco: 0, ativo: true }] }],
+    itens: [{ produtoId: 2, preco: null, ativo: true }, { produtoId: 3, preco: 0, ativo: true }, { produtoId: 12, preco: 0, ativo: true }] }],
+  13: [{ id: "g-meio", nome: "Sabores", minimo: 2, maximo: 2, origem: "lista", regraPreco: "media",
+    itens: [{ produtoId: 2, preco: 10.02, ativo: true }, { produtoId: 3, preco: 10.03, ativo: true }] }],
   20: [{ id: "g-add", nome: "Adicionais", minimo: 0, maximo: 0, origem: "lista", regraPreco: "soma",
     itens: [{ produtoId: 4, preco: 4, ativo: true }] }],
 };
@@ -177,6 +183,48 @@ describe("Wi-Fi do caixa, produto com escolha pergunta antes de entrar no pedido
     expect(r.pedido.items[0].price).toBe(Math.round(doSistema.price * 100) / 100);
   });
 
+  // C44 e TD034: o preço do item com regra média é arredondado ao centavo na
+  // página, na Ponte e no sistema pela mesma conta, em centavos inteiros.
+  it("três sabores pela média (40, 60, 55), três pizzas: a página, o sistema, a Ponte e a nota fecham no mesmo total", async () => {
+    const t = await abrirPalm();
+    t.tocar(t.cartao("Pizza média"));
+    t.tocar(t.opcao("Calabresa"));
+    t.tocar(t.opcao("Portuguesa"));
+    t.tocar(t.opcao("Frango"));
+    expect(t.totalEscolhas()).toBe("R$ 51,67");
+    t.tocar(t.principal());
+    t.tocar(t.principal()); // ver o pedido
+    const mais = () => t.doc.querySelector('#listaCarrinho button[data-d="1"]');
+    t.tocar(mais());
+    t.tocar(mais());
+    expect(t.linhas()).toEqual([expect.stringMatching(/R\$ 51,67 cada − 3 \+$/)]);
+    expect(t.doc.getElementById("totalFolha").textContent).toBe("R$ 155,01");
+
+    const enviado = await t.enviar();
+    const item = enviado.items[0];
+    const doSistema = { ...doComputador(11, item.escolhas), qty: item.qty };
+    expect(item.qty).toBe(3);
+    expect(item.price).toBe(doSistema.price);
+    expect(item.price).toBe(51.67);
+    const r = validarPedido(enviado, { catalogo: products, grupos: gruposPorProduto });
+    expect(r.pedido.items[0].price).toBe(51.67);
+    expect(r.pedido.total).toBe(155.01);
+    expect(montarVendaFiscal({ items: [doSistema] }).itens[0].vProd).toBe(155.01);
+  });
+
+  it("média que cai no meio centavo: a página mostra e manda o preço do sistema", async () => {
+    const t = await abrirPalm();
+    t.tocar(t.cartao("Pizza meio a meio"));
+    t.tocar(t.opcao("Calabresa"));
+    t.tocar(t.opcao("Portuguesa"));
+    // (10,02 + 10,03) / 2 = 10,025, que em centavos sobe para 10,03.
+    expect(t.totalEscolhas()).toBe("R$ 10,03");
+    t.tocar(t.principal());
+    const enviado = await t.enviar();
+    expect(enviado.items[0].price).toBe(doComputador(13, enviado.items[0].escolhas).price);
+    expect(enviado.items[0].price).toBe(10.03);
+  });
+
   it("no grupo de mais de uma unidade, o menos tira e o teto trava o que ainda não entrou", async () => {
     const t = await abrirPalm();
     t.tocar(t.cartao("Pizza grande"));
@@ -254,5 +302,47 @@ describe("Wi-Fi do caixa com o cardápio antigo, sem os grupos de escolha", () =
     expect(aviso.textContent).toMatch(/lance os pedidos pelo app/);
     expect(aviso.querySelector("#btnRecarregar")).toBeTruthy();
     expect(t.principal().disabled).toBe(true);
+  });
+});
+
+// TD033, a parte da página: ela mostrava o produto pausado (a Ponte só
+// recusava na hora de enviar) e oferecia insumo e item de produção. Agora o
+// cardápio da página segue a regra do sistema (produtoVendavel): ligado e de
+// categoria de cardápio.
+describe("Wi-Fi do caixa mostra só o que se vende", () => {
+  const naoVendaveis = [
+    { id: 40, name: "Massa de pizza", price: 3, category: "Produção" },
+    { id: 41, name: "Farinha", price: 0, category: " insumo " },
+    { id: 42, name: "Pizza de ontem", price: 30, category: "Pizzas", active: false },
+    { id: 43, name: "Molho da casa", price: 2, category: "PRODUCAO" },
+  ];
+  // O Bacon do adicional é insumo da cozinha: some do cardápio, mas continua
+  // opção do grupo, como no PDV do computador.
+  const cardapio = [...products.map((p) => (p.id === 4 ? { ...p, category: "Insumo" } : p)), ...naoVendaveis];
+  const abrir = () => abrirPalm({ ...CATALOGO, products: cardapio });
+  const nomesNoCardapio = (doc) => [...doc.querySelectorAll("#grid .produto .nome")].map((el) => el.textContent);
+
+  it("a página mostra os mesmos produtos que o sistema vende", async () => {
+    const t = await abrir();
+    const vendaveis = cardapio.filter(produtoVendavel).map((p) => p.name);
+    expect(vendaveis).not.toContain("Bacon");
+    expect(nomesNoCardapio(t.doc)).toEqual(vendaveis);
+    expect(t.doc.getElementById("status").textContent).toContain(`${vendaveis.length} produtos`);
+  });
+
+  it("insumo e item de produção não viram filtro de categoria", async () => {
+    const t = await abrir();
+    const categorias = [...t.doc.querySelectorAll("#cats .cat")].map((b) => b.textContent);
+    expect(categorias).toEqual(["Todos", "Pizzas", "Sabores", "Bebidas", "Lanches"]);
+  });
+
+  it("o adicional que é insumo continua sendo opção do produto", async () => {
+    const t = await abrir();
+    t.tocar(t.cartao("Hambúrguer"));
+    expect(t.opcao("Bacon")).toBeTruthy();
+    t.tocar(t.opcao("Bacon"));
+    t.tocar(t.principal());
+    const enviado = await t.enviar();
+    expect(validarPedido(enviado, { catalogo: cardapio, grupos: gruposPorProduto }).ok).toBe(true);
   });
 });

@@ -303,6 +303,11 @@ describe("usePonteLocal, o catálogo da Ponte leva os grupos de escolha", () => 
     6: [{ id: "g-ref", nome: "Qual refrigerante", minimo: 1, maximo: 1, origem: "lista", regraPreco: "soma",
       itens: [{ id: "i1", produtoId: 7, preco: 2, ativo: true }] }],
   };
+  // O que chega à Ponte é o catálogo enxuto (TD034): a opção vai sem o id.
+  const gruposEnviados = {
+    6: [{ id: "g-ref", nome: "Qual refrigerante", minimo: 1, maximo: 1, origem: "lista", regraPreco: "soma",
+      itens: [{ produtoId: 7, preco: 2, ativo: true }] }],
+  };
   const props = (sobrescrever = {}) => ({
     ativo: true, products: produtos, pending: [], addPending: vi.fn(), updatePending: vi.fn(),
     ponteEndereco: null, setPonteEndereco: vi.fn(), redeOnline: true, estabelecimento: null,
@@ -329,7 +334,28 @@ describe("usePonteLocal, o catálogo da Ponte leva os grupos de escolha", () => 
     renderHook(() => usePonteLocal(props()));
     await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
 
-    expect(enviarSnapshotPonte).toHaveBeenCalledWith({ products: produtos, comandas: [], gruposPorProduto: grupos });
+    expect(enviarSnapshotPonte).toHaveBeenCalledWith({ products: produtos, comandas: [], gruposPorProduto: gruposEnviados });
+  });
+
+  // TD034, item 2: o produto ia com todas as colunas e o grupo com todos os
+  // campos, contra o teto de 1 MB do corpo na Ponte.
+  it("o catálogo vai enxuto, só com o que a página e a Ponte usam", async () => {
+    carregarTodosGrupos.mockResolvedValue({
+      porProduto: { 6: [{ ...grupos[6][0], ordem: 4 }] }, porCombo: { c1: [grupos[6][0]] }, error: null,
+    });
+    const linhaCompleta = {
+      id: 6, name: "Refrigerante", price: 6, category: "Bebidas", active: true, produzivel: false, emoji: null,
+      unidades_compra: [{ nome: "Fardo", fator: 12 }], unidade_estoque: "un", codigo_barras: "789", tenant_id: "t-1",
+    };
+    renderHook(() => usePonteLocal(props({ products: [linhaCompleta] })));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+
+    expect(enviarSnapshotPonte).toHaveBeenCalledTimes(1);
+    expect(enviarSnapshotPonte.mock.calls[0][0]).toStrictEqual({
+      products: [{ id: 6, name: "Refrigerante", price: 6, category: "Bebidas", active: true, produzivel: false }],
+      comandas: [],
+      gruposPorProduto: gruposEnviados,
+    });
   });
 
   it("sem os grupos, o catálogo não vai pela metade: a Ponte fica com o último completo", async () => {
@@ -351,7 +377,7 @@ describe("usePonteLocal, o catálogo da Ponte leva os grupos de escolha", () => 
     await act(async () => { await vi.advanceTimersByTimeAsync(65000); });
 
     expect(carregarTodosGrupos.mock.calls.length).toBeGreaterThan(1);
-    expect(enviarSnapshotPonte).toHaveBeenCalledWith({ products: produtos, comandas: [], gruposPorProduto: grupos });
+    expect(enviarSnapshotPonte).toHaveBeenCalledWith({ products: produtos, comandas: [], gruposPorProduto: gruposEnviados });
   });
 
   // Ajuste da integração da rodada 200: o Wi-Fi do caixa existe para a queda
@@ -363,7 +389,7 @@ describe("usePonteLocal, o catálogo da Ponte leva os grupos de escolha", () => 
     renderHook(() => usePonteLocal(props()));
     await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
 
-    expect(enviarSnapshotPonte).toHaveBeenCalledWith({ products: produtos, comandas: [], gruposPorProduto: grupos });
+    expect(enviarSnapshotPonte).toHaveBeenCalledWith({ products: produtos, comandas: [], gruposPorProduto: gruposEnviados });
   });
 
   it("carga boa dos grupos fica guardada no aparelho", async () => {
@@ -380,13 +406,13 @@ describe("usePonteLocal, o catálogo da Ponte leva os grupos de escolha", () => 
     lerCopiaDosGruposDeEscolha.mockReturnValue(null);
     const { rerender } = renderHook((p) => usePonteLocal(p), { initialProps: props({ estabelecimento: { id: "A", nome: "A" } }) });
     await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
-    expect(enviarSnapshotPonte).toHaveBeenCalledWith(expect.objectContaining({ gruposPorProduto: grupos }));
+    expect(enviarSnapshotPonte).toHaveBeenCalledWith(expect.objectContaining({ gruposPorProduto: gruposEnviados }));
     enviarSnapshotPonte.mockClear();
 
     rerender(props({ estabelecimento: { id: "B", nome: "B" } }));
     await act(async () => { await vi.advanceTimersByTimeAsync(70000); });
 
-    expect(enviarSnapshotPonte).not.toHaveBeenCalledWith(expect.objectContaining({ gruposPorProduto: grupos }));
+    expect(enviarSnapshotPonte).not.toHaveBeenCalledWith(expect.objectContaining({ gruposPorProduto: gruposEnviados }));
   });
 
   it("a carga dos grupos não segura os pedidos que chegam do celular", async () => {

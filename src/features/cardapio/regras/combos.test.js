@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { calcularBaixasEscolhas, montarItemCombo, montarItemProdutoEscolhas, mesmoItemDeVenda, precoDasEscolhas } from "./combos";
+import { calcularBaixasEscolhas, montarItemCombo, montarItemProdutoEscolhas, mesmoItemDeVenda, precoDasEscolhas, precoComEscolhas } from "./combos";
+import { montarVendaFiscal } from "@/features/fiscal/regras/nfceVenda";
+import { round2 } from "@/features/caixa/regras/vendas";
 
 describe("calcularBaixasEscolhas", () => {
   const item = (extra = {}) => ({
@@ -296,5 +298,59 @@ describe("itens fixos do combo", () => {
     const item = montarItemCombo(semFixos, [{ produtoId: 1, nome: "X", qtd: 1, preco: 5 }]);
     expect(item.price).toBe(25);
     expect(item.combo.escolhas).toHaveLength(1);
+  });
+});
+
+// C44 da varredura de 2026-12-17 e TD034: com a regra média, o preço do item
+// ficava com fração de centavo. Três sabores de 40, 45 e 60 davam 48,333...;
+// lançada em duas rodadas, a pizza era cobrada por 96,67 no caixa (que soma e
+// arredonda no fim) e somava 96,66 na nota (que arredonda linha por linha).
+describe("preço com regra média fica em centavos exatos", () => {
+  const sabor = (produtoId, preco, qtd = 1) => ({ produtoId, nome: `Sabor ${produtoId}`, preco, qtd, grupoId: "s", regra: "media" });
+  const pizza = { id: 9, name: "Pizza Grande", price: 0, category: "Pizzas" };
+
+  it("três sabores (40, 60, 55) saem a R$ 51,67 no produto e no combo", () => {
+    const escolhas = [sabor(1, 40), sabor(2, 60), sabor(3, 55)];
+    expect(montarItemProdutoEscolhas(pizza, escolhas).price).toBe(51.67);
+    expect(montarItemCombo({ id: "c1", nome: "Pizza", preco_total: 0 }, escolhas).price).toBe(51.67);
+    expect(precoComEscolhas(0, escolhas)).toBe(51.67);
+  });
+
+  it("a mesma pizza lançada em duas rodadas: o caixa cobra o que a nota soma", () => {
+    const item = montarItemProdutoEscolhas(pizza, [sabor(1, 40), sabor(2, 45), sabor(3, 60)]);
+    expect(item.price).toBe(48.33);
+    const duasRodadas = [{ ...item, qty: 1 }, { ...item, qty: 1 }];
+    const cobrado = round2(duasRodadas.reduce((s, i) => s + i.price * i.qty, 0));
+    const naNota = montarVendaFiscal({ items: duasRodadas }).itens.reduce((s, i) => s + Math.round(i.vProd * 100), 0) / 100;
+    expect(cobrado).toBe(96.66);
+    expect(naNota).toBe(cobrado);
+  });
+
+  it("três pizzas na mesma linha: o total do item é o que vai para a nota", () => {
+    const item = { ...montarItemProdutoEscolhas(pizza, [sabor(1, 40), sabor(2, 60), sabor(3, 55)]), qty: 3 };
+    expect(montarVendaFiscal({ items: [item] }).itens[0].vProd).toBe(155.01);
+    expect(round2(item.price * item.qty)).toBe(155.01);
+  });
+
+  it("a conta é em centavos inteiros: meio centavo sobe, sem o erro do ponto flutuante", () => {
+    // (10,02 + 10,03) / 2 = 10,025. Em ponto flutuante vira 10,02499999...,
+    // e arredondar dali daria 10,02; em centavos é 1002,5, que sobe para 1003.
+    expect(montarItemProdutoEscolhas(pizza, [sabor(1, 10.02), sabor(2, 10.03)]).price).toBe(10.03);
+  });
+
+  it("o preço base e os outros grupos entram na mesma conta em centavos", () => {
+    const item = montarItemProdutoEscolhas({ ...pizza, price: 0.1 }, [
+      sabor(1, 40), sabor(2, 60), sabor(3, 55),
+      { produtoId: 4, nome: "Borda", preco: 0.2, qtd: 1, grupoId: "borda", regra: "soma" },
+    ]);
+    expect(item.price).toBe(51.97);
+  });
+
+  it("soma e mais cara continuam como eram", () => {
+    expect(montarItemProdutoEscolhas({ ...pizza, price: 5 }, [
+      { produtoId: 1, nome: "A", preco: 40, qtd: 1, grupoId: "s", regra: "maior" },
+      { produtoId: 2, nome: "B", preco: 60, qtd: 1, grupoId: "s", regra: "maior" },
+      { produtoId: 3, nome: "Bacon", preco: 4.5, qtd: 2, grupoId: "e", regra: "soma" },
+    ]).price).toBe(74);
   });
 });

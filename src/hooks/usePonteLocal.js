@@ -28,6 +28,7 @@ import { chaveLancamento, registroLancamentos } from "@/features/impressao/regra
 import {
   assinaturaComandasAbertas, encaixarPedidoDoPalm, pedidoJaGravado, resumirComandasAbertas,
 } from "@/features/ponte/regras/ponteComandas";
+import { gruposParaPonte, produtosParaPonte } from "@/features/ponte/regras/catalogoDaPonte";
 
 const INTERVALO_MS = 5000;
 const SNAPSHOT_MIN_MS = 60 * 1000; // catálogo reenviado no máximo a cada 60s
@@ -366,10 +367,12 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         // e a Ponte já guarda o último completo que recebeu.
         const gruposPorProduto = gruposRef.current?.tenantId === tenantAtual ? gruposRef.current.porProduto : null;
         if (temProdutos && gruposPorProduto && (vencido || assinatura !== comandasEnviadasRef.current)) {
+          // Só o que a página e a Ponte leem (TD034): o corpo inteiro tem de
+          // caber no teto de 1 MB da Ponte, senão o envio para de passar.
           const { error: erroSnap } = await enviarSnapshotPonte({
-            products: estadoRef.current.products,
+            products: produtosParaPonte(estadoRef.current.products),
             comandas,
-            gruposPorProduto,
+            gruposPorProduto: gruposParaPonte(gruposPorProduto),
           });
           if (!erroSnap) {
             snapshotEnviadoEmRef.current = agora;
