@@ -65,6 +65,14 @@
   transform: scale(0.98);
 }
 
+/* Opções dos produtos ainda não carregadas (ou a carga falhou sem cópia
+   guardada): o toque não lança nada, e o cartão mostra isso. */
+.pdv-modulo__produto:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .pdv-modulo__produto--ativo {
   border-color: var(--gm-accent);
   background: var(--gm-alow, color-mix(in srgb, var(--gm-accent) 12%, transparent));
@@ -109,6 +117,39 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Produto com escolha: o preço final depende dela, como no computador. */
+.pdv-modulo__produtoApartir {
+  font-family: var(--gm-font-texto);
+  font-weight: 500;
+  color: var(--gm-muted);
+}
+
+/* Linha discreta das opções dos produtos: carregando, ou valendo as
+   guardadas no aparelho. A falha sem cópia usa a faixa `.mod-falha-carga`. */
+.pdv-modulo__opcoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm, 0.875rem);
+  line-height: var(--lh-sm, 1.3);
+}
+
+.pdv-modulo__opcoesIcone {
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pdv-modulo__opcoesIcone--girando {
+    animation: pdv-modulo-girar 1s linear infinite;
+  }
+}
+
+@keyframes pdv-modulo-girar {
+  to { transform: rotate(360deg); }
+}
+
 /* ── Passo 1 · itens no carrinho ────────────────────────────────── */
 
 .pdv-modulo__item {
@@ -136,6 +177,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Escolhas do produto (sabor, ponto, tamanho): o operador confere qual vai. */
+.pdv-modulo__itemEscolhas {
+  font-size: var(--fs-sm, 0.875rem);
+  font-weight: 600;
+  color: var(--gm-text);
+  overflow-wrap: anywhere;
 }
 
 .pdv-modulo__itemPreco {

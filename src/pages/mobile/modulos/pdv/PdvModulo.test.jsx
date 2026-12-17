@@ -4,7 +4,7 @@
 // O módulo não tinha teste nenhum e registra venda; estes prendem o caminho do
 // balcão: itens, cobrar em dinheiro com troco, e a trava de valor insuficiente.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -40,6 +40,8 @@ async function cobrarDoisCafes() {
   render(<PdvModulo onVoltar={vi.fn()} />);
   // O cartão do produto; depois do primeiro toque o carrinho também mostra "Mais Café".
   const cartao = () => document.querySelector(".pdv-modulo__produto");
+  // Rodada 199: o cartão fica travado até as opções dos produtos carregarem.
+  await waitFor(() => expect(cartao()).toBeEnabled());
   await clicar(cartao());
   await clicar(cartao());
   await clicar(screen.getByRole("button", { name: /^Cobrar/ }));

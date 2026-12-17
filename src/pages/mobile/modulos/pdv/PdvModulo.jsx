@@ -18,12 +18,19 @@
  * `pending`, que no balcão não existe (nem o alarme de cobrança dupla,
  * que ali seria falso).
  *
+ * Produto com escolha (rodada 199, TD031): como na aba Pedido do garçom, o
+ * toque no produto que pede sabor, ponto ou tamanho abre a mesma folha de
+ * escolhas (`EscolhasSheet`), e o cartão diz "a partir de". Enquanto as
+ * opções não carregaram, ou se a carga falhou sem cópia guardada no aparelho,
+ * os produtos ficam travados e a tela diz por quê.
+ *
  * Decisão 018: nenhum estilo mora no JSX (ver PdvModulo.css).
  */
 import {
-  LuCircleAlert, LuCircleCheck, LuLock, LuMinus, LuPlus, LuPrinter, LuSearch, LuSearchX, LuShoppingCart, LuTrash, LuWifiOff
+  LuCircleAlert, LuCircleCheck, LuCloudOff, LuLoaderCircle, LuLock, LuMinus, LuPlus, LuPrinter, LuSearch, LuSearchX, LuShoppingCart, LuTrash, LuWifiOff
 } from "react-icons/lu";
-import { fmtDinheiro } from "@/pages/mobile/fmt";
+import { fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
+import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
 import Cabecalho from "./Cabecalho";
 import { precoDoItem } from "./apoio";
 import { usePdvCelular } from "@/features/pdv/hooks/usePdvCelular";
@@ -34,7 +41,9 @@ export default function PdvModulo({ onVoltar }) {
   const tela = usePdvCelular({ onVoltar });
   const {
     passo, busca, setBusca, catAtiva, setCatAtiva, carrinho, metodo, setMetodo, recebido, setRecebido, salvando, erro, setErro, impressao, resumoVenda, caixaAberto, categorias, produtosFiltrados, qtdPorId, total, qtdTotal, adicionar, mudarQtd, metodos, bloqueadoOffline, ehFiado, metodoIndisponivel, ehDinheiro, troco, falta, podeConfirmar, vendaParaImpressao, irParaCobrar, voltarParaItens, novaVenda, confirmar, imprimir, rotuloImpressao,
+    products, cargaOpcoes, tentarCarregarOpcoes, temEscolhas, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas,
   } = tela;
+  const travado = cargaOpcoes !== "ok" && cargaOpcoes !== "copia";
 
   // ── Guarda: caixa fechado ───────────────────────────────────────
   if (!caixaAberto) {
@@ -247,6 +256,28 @@ export default function PdvModulo({ onVoltar }) {
         />
       </div>
 
+      {cargaOpcoes === "erro" ? (
+        <div className="mod-falha-carga" role="alert">
+          <span className="mod-falha-carga__texto">
+            Não deu para carregar as opções dos produtos, como sabor, ponto e tamanho. Para nenhum
+            item sair sem a escolha, os produtos ficam travados até carregar.
+          </span>
+          <button type="button" className="mod-falha-carga__btn" onClick={tentarCarregarOpcoes}>
+            Tentar de novo
+          </button>
+        </div>
+      ) : cargaOpcoes === "carregando" ? (
+        <p className="pdv-modulo__opcoes" role="status">
+          <LuLoaderCircle className="pdv-modulo__opcoesIcone pdv-modulo__opcoesIcone--girando" aria-hidden="true" />
+          <span>Carregando as opções dos produtos…</span>
+        </p>
+      ) : cargaOpcoes === "copia" ? (
+        <p className="pdv-modulo__opcoes" role="status">
+          <LuCloudOff className="pdv-modulo__opcoesIcone" aria-hidden="true" />
+          <span>Não deu para atualizar as opções dos produtos, usando as que estão guardadas neste aparelho.</span>
+        </p>
+      ) : null}
+
       <div className="mod-chips" role="tablist" aria-label="Categorias de produto">
         {categorias.map((cat) => {
           const ativa = cat === catAtiva;
@@ -285,12 +316,18 @@ export default function PdvModulo({ onVoltar }) {
                     : "pdv-modulo__produto"
                 }
                 onClick={() => adicionar(produto)}
+                disabled={travado}
               >
                 {qtd > 0 ? (
                   <span className="pdv-modulo__produtoBadge">{qtd}</span>
                 ) : null}
                 <span className="pdv-modulo__produtoNome">{produto.name}</span>
                 <span className="pdv-modulo__produtoPreco">
+                  {/* Mesmo sinal do PDV do computador: o toque vai perguntar
+                      a escolha, e o preço final depende dela. */}
+                  {temEscolhas(produto) ? (
+                    <span className="pdv-modulo__produtoApartir">a partir de </span>
+                  ) : null}
                   {fmtDinheiro(produto.price)}
                 </span>
               </button>
@@ -307,6 +344,9 @@ export default function PdvModulo({ onVoltar }) {
               <div key={item._key} className="pdv-modulo__item">
                 <div className="pdv-modulo__itemTextos">
                   <span className="pdv-modulo__itemNome">{item.name}</span>
+                  {fmtEscolhas(item) ? (
+                    <span className="pdv-modulo__itemEscolhas">{fmtEscolhas(item)}</span>
+                  ) : null}
                   <span className="pdv-modulo__itemPreco">
                     {fmtDinheiro(precoDoItem(item))}
                   </span>
@@ -352,6 +392,18 @@ export default function PdvModulo({ onVoltar }) {
             Cobrar {fmtDinheiro(total)}
           </button>
         </div>
+      ) : null}
+
+      {seletorEscolhas ? (
+        <EscolhasSheet
+          key={seletorEscolhas.produto.id}
+          titulo={seletorEscolhas.produto.name}
+          precoBase={Number(seletorEscolhas.produto.price) || 0}
+          grupos={seletorEscolhas.grupos}
+          products={products}
+          onConfirmar={confirmarEscolhas}
+          onFechar={fecharSeletorEscolhas}
+        />
       ) : null}
     </div>
   );

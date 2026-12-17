@@ -35,6 +35,8 @@ import { imprimirDocumento } from "@/features/impressao/regras/drivers";
 import { ICONES_METODO, COMANDA_BALCAO, precoDoItem } from "@/pages/mobile/modulos/pdv/apoio";
 import { METODOS_PADRAO, metodoBloqueadoSemRede, linhaDePagamento, faltaEmDinheiro } from "@/features/pdv/regras/pagamento";
 import { nomeBateComBusca } from "@/lib/busca";
+import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
+import { useOpcoesDoCelular } from "@/pages/mobile/hooks/useOpcoesDoCelular";
 
 // Estado e ações da venda de balcão no celular: catálogo, carrinho, meios de pagamento,
 // troco e os três passos (itens, cobrar, concluído).
@@ -45,6 +47,9 @@ export function usePdvCelular({ onVoltar }) {
   const { products } = useCatalogo();
   const { caixaAberto } = useCaixa();
   const { finalizarPagamento } = useFinalizarPagamento();
+  // Grupos de escolha: a mesma carga da aba Pedido do garçom, com a cópia
+  // guardada no aparelho para quando ela falha (rodada 195).
+  const { gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes } = useOpcoesDoCelular({ redeOnline });
 
   const [passo, setPasso] = useState("itens"); // itens | cobrar | concluido
   const [busca, setBusca] = useState("");
@@ -56,6 +61,7 @@ export function usePdvCelular({ onVoltar }) {
   const [erro, setErro] = useState("");
   const [impressao, setImpressao] = useState(null); // null | imprimindo | erro | sucesso
   const [resumoVenda, setResumoVenda] = useState(null);
+  const [seletorEscolhas, setSeletorEscolhas] = useState(null); // null | { produto, grupos }
 
   const timerImpressao = useRef(null);
   useEffect(() => () => clearTimeout(timerImpressao.current), []);
@@ -98,15 +104,45 @@ export function usePdvCelular({ onVoltar }) {
   const total = round2(carrinho.reduce((s, i) => s + precoDoItem(i), 0));
   const qtdTotal = carrinho.reduce((s, i) => s + i.qty, 0);
 
-  const adicionar = (produto) => {
+  // Mesma identidade de item do PDV do computador: o mesmo produto com
+  // escolhas diferentes é outra linha. Juntar só pelo id somava a Fanta na
+  // linha da Coca, e a venda saía cobrando a Fanta pelo preço da Coca.
+  const porNoCarrinho = (item) => {
     setCarrinho((prev) => {
-      const idx = prev.findIndex((i) => i.id === produto.id);
+      const idx = prev.findIndex((i) => mesmoItemDeVenda(i, item));
       if (idx >= 0) {
         return prev.map((it, i) => (i === idx ? { ...it, qty: it.qty + 1 } : it));
       }
-      return [...prev, { ...produto, qty: 1, _key: Date.now() + Math.random() }];
+      return [...prev, { ...item, qty: 1, _key: Date.now() + Math.random() }];
     });
   };
+
+  const temEscolhas = (produto) => (gruposPorProduto[produto?.id]?.length ?? 0) > 0;
+
+  // Rodada 199 (TD031): o produto que no caixa pede sabor, ponto ou tamanho
+  // entrava aqui com um toque, sem a escolha e pelo preço base. Sem a carga
+  // dos grupos não dá para saber quais produtos pedem escolha, então enquanto
+  // ela não chega (ou se falhou sem cópia guardada no aparelho) nenhum
+  // produto entra: a tela avisa e trava. Com a cópia ("copia"), vale ela.
+  const adicionar = (produto) => {
+    if (cargaOpcoes !== "ok" && cargaOpcoes !== "copia") return;
+    const grupos = gruposPorProduto[produto.id] ?? [];
+    if (grupos.length > 0) {
+      setSeletorEscolhas({ produto, grupos });
+      return;
+    }
+    porNoCarrinho(produto);
+  };
+
+  // O item sai da mesma função do computador: preço base mais as escolhas,
+  // com as escolhas guardadas no item para o comprovante e a baixa de estoque.
+  const confirmarEscolhas = (escolhas) => {
+    if (!seletorEscolhas) return;
+    const item = montarItemProdutoEscolhas(seletorEscolhas.produto, escolhas);
+    if (item) porNoCarrinho(item);
+    setSeletorEscolhas(null);
+  };
+  const fecharSeletorEscolhas = () => setSeletorEscolhas(null);
 
   const mudarQtd = (index, qty) => {
     if (qty <= 0) {
@@ -283,5 +319,7 @@ export function usePdvCelular({ onVoltar }) {
     adicionar, mudarQtd, metodos, bloqueadoOffline, ehFiado, metodoIndisponivel, ehDinheiro,
     recebidoNum, troco, falta, podeConfirmar, pagamentosAtuais, vendaParaImpressao, irParaCobrar,
     voltarParaItens, novaVenda, confirmar, imprimir, rotuloImpressao, onVoltar,
+    cargaOpcoes, tentarCarregarOpcoes, temEscolhas, seletorEscolhas, confirmarEscolhas,
+    fecharSeletorEscolhas,
   };
 }
