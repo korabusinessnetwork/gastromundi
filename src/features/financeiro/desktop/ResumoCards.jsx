@@ -17,7 +17,17 @@ export default function ResumoCards({ fluxo, lucro, width, sz }) {
   // Leva 15.6 — lucro = entradas − custo das fichas técnicas − saídas pagas.
   // Quando há itens vendidos sem ficha cadastrada, o rótulo avisa que o
   // custo está parcial em vez de mostrar um lucro inflado como se fosse exato.
-  if (lucro) {
+  // Fichas que não carregaram (varredura de 2026-12-16, item 9): o custo
+  // seria zero e o lucro, quase a receita inteira. Sem custo não há lucro a
+  // mostrar; o cartão fica sem valor e a tela explica acima.
+  if (lucro?.custoIndisponivel) {
+    cards.push({
+      label: "Lucro (o custo dos produtos não carregou)",
+      value: "—",
+      tom: "azul",
+      Icon: LuPiggyBank,
+    });
+  } else if (lucro) {
     cards.push({
       label: lucro.unidadesSemFicha > 0
         ? `Lucro (parcial, ${lucro.unidadesSemFicha} ${lucro.unidadesSemFicha === 1 ? "item vendido sem ficha técnica" : "itens vendidos sem ficha técnica"})`

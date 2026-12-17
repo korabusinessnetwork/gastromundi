@@ -1,3 +1,11 @@
+## Rodada 185, Financeiro não mostra lucro inventado quando as fichas não carregam, 2026-12-17
+- Spec: specs/lucro-sem-fichas-nao-inventa.md
+- Resultado: 3 de 3 critérios. Estado próprio da carga das fichas, cartão de lucro sem valor e aviso com
+  tentar de novo. Sem migration.
+- Achado junto, para uma próxima rodada: `DesempenhoReport.jsx` calcula a margem sem o custo quando as
+  fichas falham, e `useDashboard.js` deixa de mostrar o alerta de custo acima do esperado.
+- Próximo item recomendado: o 10 da varredura de 2026-12-16, listas que mostram vazio quando a leitura
+  falha (logs de operador nos Relatórios e itens da nota de entrada).
 ## Rodada 184, mapa de mesas e reservas avisam quando a carga falha, 2026-12-17
 - Spec: specs/mesas-que-nao-carregaram.md
 - Resultado: 4 de 4 critérios. `useMesas` com `erroCarga` e `recarregarMesas`; `FalhaCargaMesas` no mapa e

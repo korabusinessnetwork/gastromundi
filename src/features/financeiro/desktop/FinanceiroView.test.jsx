@@ -92,7 +92,7 @@ const venda = (at, total = 100, extra = {}) => ({
  * Ensina o banco mockado a responder as consultas de `lancamentos` e as
  * fichas técnicas. `respostaBaixa` sobrescreve o retorno do update da baixa.
  */
-function servirBanco({ linhas = [], erroListar = null, fichas = [], respostaBaixa } = {}) {
+function servirBanco({ linhas = [], erroListar = null, fichas = [], erroFichas = null, respostaBaixa } = {}) {
   const sup = mockSupabase.current;
 
   /** O id que a cadeia atual filtrou com `.eq("id", …)`. */
@@ -118,7 +118,9 @@ function servirBanco({ linhas = [], erroListar = null, fichas = [], respostaBaix
     return undefined;
   });
 
-  sup.setTableHandler("config", () => ({ data: { key: "fichas_tecnicas", value: fichas }, error: null }));
+  sup.setTableHandler("config", () => (erroFichas
+    ? { data: null, error: erroFichas }
+    : { data: { key: "fichas_tecnicas", value: fichas }, error: null }));
 }
 
 /**
@@ -376,5 +378,28 @@ describe("FinanceiroView, lançamento salvo fora do período visível (Run 2)", 
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(card("Saídas realizadas")).toBe("R$ 2.500,00");
+  });
+});
+
+
+// Item 9 da varredura de 2026-12-16: fichas que não carregavam viravam custo
+// zero, e o cartão mostrava um lucro quase igual à receita, dizendo que havia
+// itens "sem ficha técnica" quando as fichas existiam.
+describe("FinanceiroView, fichas técnicas que não carregaram", () => {
+  it("não mostra lucro inventado e avisa, com tentar de novo", async () => {
+    await montar({
+      sales: [venda("2026-07-15T18:00:00.000Z")],
+      erroFichas: { code: "42501", message: "permission denied" },
+    });
+
+    const rotulo = "Lucro (o custo dos produtos não carregou)";
+    expect(card(rotulo)).toBe("—");
+    expect(screen.queryByText(/sem ficha técnica/)).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("O custo dos produtos não carregou, então o lucro não pode ser calculado agora.");
+
+    servirBanco({ fichas: [FICHA_PRATO] });
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(card("Lucro (vendas − custo das fichas − saídas pagas)")).toBe("R$ 70,00"));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

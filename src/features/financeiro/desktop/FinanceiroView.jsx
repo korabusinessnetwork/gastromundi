@@ -37,14 +37,21 @@ export default function FinanceiroView() {
   const [aviso, setAviso] = useState("");
 
   // Leva 15.6 — fichas técnicas para o custo dos produtos vendidos (lucro).
+  // Sem elas o custo vira zero e o lucro sai quase igual à receita: a tela
+  // não pode mostrar esse número como se fosse real (varredura de 2026-12-16,
+  // item 9). `tentativaFichas` refaz a carga.
+  const [erroFichas, setErroFichas] = useState(false);
+  const [tentativaFichas, setTentativaFichas] = useState(0);
   useEffect(() => {
     let ativo = true;
     buscarFichasTecnicas().then(({ data, error }) => {
-      if (error) { console.error("[financeiro] erro ao buscar fichas técnicas:", error); return; }
-      if (ativo) setFichas(data ?? []);
+      if (!ativo) return;
+      if (error) { console.error("[financeiro] erro ao buscar fichas técnicas:", error); setErroFichas(true); return; }
+      setErroFichas(false);
+      setFichas(data ?? []);
     });
     return () => { ativo = false; };
-  }, []);
+  }, [tentativaFichas]);
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -96,8 +103,9 @@ export default function FinanceiroView() {
       valor: round2(receitaVendas - custoVendas.custo - fluxo.realizado.saidas),
       custoProdutos: round2(custoVendas.custo),
       unidadesSemFicha: custoVendas.unidadesSemFicha,
+      custoIndisponivel: erroFichas,
     };
-  }, [sales, fichas, periodo, fluxo]);
+  }, [sales, fichas, periodo, fluxo, erroFichas]);
 
   const lancamentosFiltrados = useMemo(() => {
     return lancamentos
@@ -179,7 +187,17 @@ export default function FinanceiroView() {
           <button onClick={carregar} className="financeiro-view__btn-tentar">Tentar de novo</button>
         </div>
       ) : (
-        <ResumoCards fluxo={fluxo} lucro={lucro} width={width} sz={sz} />
+        <>
+          {erroFichas && (
+            <div className="financeiro-view__erro" role="alert">
+              <div className="financeiro-view__erro-texto">
+                O custo dos produtos não carregou, então o lucro não pode ser calculado agora.
+              </div>
+              <button onClick={() => setTentativaFichas((t) => t + 1)} className="financeiro-view__btn-tentar">Tentar de novo</button>
+            </div>
+          )}
+          <ResumoCards fluxo={fluxo} lucro={lucro} width={width} sz={sz} />
+        </>
       )}
 
       <LancamentosList
