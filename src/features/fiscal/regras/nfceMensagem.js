@@ -52,6 +52,17 @@ export function mensagemDesfechoNfce(resultado) {
     };
   }
 
+  // C4 da varredura de 2026-12-17: cortesia não pede nota. Diz por que nenhuma
+  // nota saiu, sem mandar emitir depois (não há o que emitir).
+  if (status === "sem_valor") {
+    return {
+      titulo: "Venda sem valor a pagar não gera nota fiscal.",
+      texto: "A venda está registrada normalmente. Como não houve valor a pagar, nenhuma nota foi emitida.",
+      motivo: null,
+      automatico: false,
+    };
+  }
+
   if (status === "erro") {
     return {
       titulo: "A nota ainda não foi emitida.",

@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { montarVendaFiscal, tPagDoMetodo, destDoCliente } from "./nfceVenda";
+import { totalDosItensFiscais } from "./nfceConferencia";
+import { linhaDePagamento } from "@/features/pdv/regras/pagamento";
 
 describe("tPagDoMetodo", () => {
   it("mapeia os métodos comuns do PDV para o tPag da SEFAZ", () => {
@@ -51,8 +53,79 @@ describe("montarVendaFiscal, pagamentos", () => {
         { metodo: "pix", valor: 31, troco: 0 },
       ],
     });
-    expect(pagamentos[0]).toEqual({ tPag: "01", vPag: 40, vTroco: 10 });
+    // C3 da varredura de 2026-12-17: este teste fixava vPag 40 com vTroco 10,
+    // o formato que a SEFAZ recusa (rejeição 869). No pagamento, `valor` é a
+    // parte da conta e `troco` o que voltou ao cliente; na nota, vPag é o que o
+    // cliente entregou (40 + 10) e vTroco o troco, para soma de vPag menos
+    // vTroco dar o valor da nota.
+    expect(pagamentos[0]).toEqual({ tPag: "01", vPag: 50, vTroco: 10 });
     expect(pagamentos[1]).toEqual({ tPag: "17", vPag: 31 });
+  });
+
+  // C3: a regra da SEFAZ é vTroco = soma de vPag menos vNF. Os pagamentos vêm
+  // de linhaDePagamento, o mesmo formato que o checkout grava na venda.
+  describe("com troco, soma de vPag menos vTroco é igual ao valor da nota", () => {
+    const cent = (v) => Math.round((Number(v) || 0) * 100);
+    const fecha = ({ itens, pagamentos }) => {
+      const vNF = totalDosItensFiscais(itens);
+      const somaPag = pagamentos.reduce((s, p) => s + cent(p.vPag), 0);
+      const somaTroco = pagamentos.reduce((s, p) => s + cent(p.vTroco), 0);
+      return { vNF: cent(vNF), pagoMenosTroco: somaPag - somaTroco };
+    };
+
+    it("conta de R$ 47,90 paga com R$ 50,00: vPag 50 e vTroco 2,10", () => {
+      const nota = montarVendaFiscal({
+        items: [{ id: "p1", name: "Prato", price: 47.9, qty: 1 }],
+        pagamentos: [linhaDePagamento({ metodo: "dinheiro", valor: 47.9, recebido: "50" })],
+      });
+      expect(nota.pagamentos).toEqual([{ tPag: "01", vPag: 50, vTroco: 2.1 }]);
+      const { vNF, pagoMenosTroco } = fecha(nota);
+      expect(pagoMenosTroco).toBe(vNF);
+    });
+
+    it("pagamento dividido entre dinheiro com troco e Pix também fecha", () => {
+      const nota = montarVendaFiscal({
+        items: [{ id: "p1", name: "Prato", price: 47.9, qty: 1 }],
+        pagamentos: [
+          linhaDePagamento({ metodo: "dinheiro", valor: 20, recebido: "30" }),
+          linhaDePagamento({ metodo: "pix", valor: 27.9 }),
+        ],
+      });
+      expect(nota.pagamentos).toEqual([
+        { tPag: "01", vPag: 30, vTroco: 10 },
+        { tPag: "17", vPag: 27.9 },
+      ]);
+      const { vNF, pagoMenosTroco } = fecha(nota);
+      expect(pagoMenosTroco).toBe(vNF);
+    });
+
+    it("com taxa de serviço e desconto, a conta continua fechando", () => {
+      const nota = montarVendaFiscal({
+        items: [{ id: "p1", name: "Prato", price: 30, qty: 1 }, { id: "p2", name: "Suco", price: 7, qty: 1 }],
+        valorTaxa: 3.7,
+        valorAjuste: -2.15,
+        pagamentos: [linhaDePagamento({ metodo: "dinheiro", valor: 38.55, recebido: "50" })],
+      });
+      expect(nota.pagamentos[0]).toEqual({ tPag: "01", vPag: 50, vTroco: 11.45 });
+      const { vNF, pagoMenosTroco } = fecha(nota);
+      expect(vNF).toBe(3855);
+      expect(pagoMenosTroco).toBe(vNF);
+    });
+
+    it("soma valor e troco em centavos, sem ruído de ponto flutuante", () => {
+      // 1.1 + 2.2 dá 3.3000000000000003 em JavaScript.
+      const { pagamentos } = montarVendaFiscal({
+        pagamentos: [linhaDePagamento({ metodo: "dinheiro", valor: 1.1, recebido: "3,30" })],
+      });
+      expect(pagamentos[0]).toEqual({ tPag: "01", vPag: 3.3, vTroco: 2.2 });
+    });
+
+    it("sem troco, vPag segue igual ao valor do pagamento", () => {
+      const { pagamentos } = montarVendaFiscal({
+        pagamentos: [linhaDePagamento({ metodo: "dinheiro", valor: 47.9 })],
+      });
+      expect(pagamentos).toEqual([{ tPag: "01", vPag: 47.9 }]);
+    });
   });
 
   it("descarta pagamentos sem método ou com valor não-positivo", () => {

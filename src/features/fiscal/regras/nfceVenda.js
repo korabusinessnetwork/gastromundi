@@ -117,10 +117,19 @@ export function montarVendaFiscal(sale = {}) {
   const pagamentos = pagamentosVenda
     .filter((p) => p && p.metodo && Number(p.valor) > 0)
     .map((p) => {
-      const linha = { tPag: tPagDoMetodo(p.metodo), vPag: Number(p.valor) || 0 };
+      const valor = Number(p.valor) || 0;
       const troco = Number(p.troco) || 0;
-      if (troco > 0) linha.vTroco = troco;
-      return linha;
+      // C3 da varredura de 2026-12-17: no pagamento, `valor` é a parte da
+      // conta e `troco` o que voltou ao cliente. Na nota, vPag é o que o
+      // cliente entregou (valor mais troco), porque a SEFAZ exige vTroco =
+      // soma de vPag menos vNF (rejeição 869). Soma em centavos: 1.1 + 2.2
+      // daria 3.3000000000000003.
+      if (troco <= 0) return { tPag: tPagDoMetodo(p.metodo), vPag: valor };
+      return {
+        tPag: tPagDoMetodo(p.metodo),
+        vPag: (Math.round(valor * 100) + Math.round(troco * 100)) / 100,
+        vTroco: troco,
+      };
     });
 
   return {

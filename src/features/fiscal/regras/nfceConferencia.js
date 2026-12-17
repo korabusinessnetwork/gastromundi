@@ -31,3 +31,20 @@ export function conferirNotaComVenda(itens, venda) {
   }
   return { ok: true };
 }
+
+// C4 da varredura de 2026-12-17: a venda de cortesia (desconto de 100%) ia
+// para a emissão sem forma de pagamento, a função de borda reservava um número,
+// a montagem do XML falhava e a fila pedia de novo a cada minuto, gastando um
+// número por tentativa. Sem valor a pagar, a nota não é pedida pelo caixa e a
+// função recusa antes de reservar número. Se a cortesia precisa de outro
+// documento fiscal é decisão do dono com o contador.
+export const MENSAGEM_SEM_VALOR_A_PAGAR = "Venda sem valor a pagar não gera nota fiscal.";
+
+/**
+ * A nota não tem nenhum pagamento de valor positivo (menos de um centavo não conta).
+ * @param {Array<{vPag?: number}>|null|undefined} pagamentos pagamentos da nota (tPag, vPag)
+ * @returns {boolean}
+ */
+export function notaSemValorAPagar(pagamentos) {
+  return !(Array.isArray(pagamentos) && pagamentos.some((p) => cent(p?.vPag) > 0));
+}

@@ -62,8 +62,19 @@ describe("mensagemDesfechoNfce", () => {
     }
   });
 
+  // C4 da varredura de 2026-12-17: cortesia não pede nota, e quem está no
+  // caixa precisa saber por que nenhuma nota saiu.
+  it("sem_valor explica que a venda sem valor a pagar não gera nota, sem prometer reenvio", () => {
+    const m = mensagemDesfechoNfce({ status: "sem_valor", detalhe: "texto do sistema" });
+    expect(m.titulo).toMatch(/sem valor a pagar/i);
+    expect(m.texto).not.toMatch(/Notas emitidas/);
+    expect(m.motivo).toBeNull();
+    expect(m.automatico).toBe(false);
+    expect(`${m.titulo} ${m.texto}`).not.toContain("—");
+  });
+
   it("toda mensagem afirma que a venda está registrada", () => {
-    for (const status of ["erro", "rejeitada", "sem_chave"]) {
+    for (const status of ["erro", "rejeitada", "sem_chave", "sem_valor"]) {
       expect(mensagemDesfechoNfce({ status }).texto).toMatch(/venda está registrada/i);
     }
   });

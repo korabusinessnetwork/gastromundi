@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { montarVendaFiscal } from "../regras/nfceVenda";
+import { notaSemValorAPagar, MENSAGEM_SEM_VALOR_A_PAGAR } from "../regras/nfceConferencia";
 
 /**
  * Fiscal (NFC-e modelo 65) — add-on pago transversal (decisão 019, F019).
@@ -36,7 +37,7 @@ const EDGE_URL_REENVIAR = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ree
  *
  * @param {{id?: string, total?: number, comanda?: string, items?: Array, pagamentos?: Array, dest?: object}} venda
  * @param {{usuario?: string, tpEmis?: 1|9}} [opts] tpEmis 9 = contingência offline
- * @returns {Promise<{status: "autorizada"|"rejeitada"|"sem_chave"|"erro",
+ * @returns {Promise<{status: "autorizada"|"rejeitada"|"sem_chave"|"sem_valor"|"erro",
  *   vendaId: string|null, chave?: string|null, protocolo?: string|null, detalhe?: string,
  *   emit?: object|null, tpAmb?: number|null, tpEmis?: number|null,
  *   dhEmi?: string|null, urlQrCode?: string|null}>}
@@ -72,13 +73,23 @@ export async function emitirDocumentoFiscal(venda, { usuario, tpEmis = 1 } = {})
   const vendaId = venda?.id ?? null;
 
   try {
+    // Mapeia a venda do PDV para o contrato de emissão (itens/pagamentos/dest).
+    const { itens, pagamentos, dest } = montarVendaFiscal(venda);
+
+    // C4 da varredura de 2026-12-17: venda sem valor a pagar (cortesia) não
+    // tem nota. Não chama a função de emissão, então nenhum número é reservado,
+    // e o desfecho não é "erro", que iria para a fila de reenvio. Decide antes
+    // da sessão (é regra da venda) e sem evento no Jarvas: nenhuma nota foi
+    // pedida, e a fila que ainda guardar uma cortesia antiga passaria aqui a
+    // cada minuto.
+    if (notaSemValorAPagar(pagamentos)) {
+      return { status: "sem_valor", vendaId, detalhe: MENSAGEM_SEM_VALOR_A_PAGAR };
+    }
+
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) {
       return finalizar({ status: "erro", vendaId, detalhe: "Sessão expirada." }, venda, usuario);
     }
-
-    // Mapeia a venda do PDV para o contrato de emissão (itens/pagamentos/dest).
-    const { itens, pagamentos, dest } = montarVendaFiscal(venda);
 
     const res = await fetch(EDGE_URL, {
       method: "POST",

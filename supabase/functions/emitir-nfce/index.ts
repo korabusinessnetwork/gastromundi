@@ -53,7 +53,11 @@ import { montarItemFiscal } from "../../../src/features/fiscal/regras/nfceItemFi
 import { digestInfNfe } from "../../../src/features/fiscal/regras/nfceAssinatura.js";
 import { montarRegistroNfceEmitida } from "../../../src/features/fiscal/regras/nfceRegistro.js";
 import { montarNotaPendenteTransmissao } from "../../../src/features/fiscal/regras/nfceContingencia.js";
-import { conferirNotaComVenda } from "../../../src/features/fiscal/regras/nfceConferencia.js";
+import {
+  conferirNotaComVenda,
+  MENSAGEM_SEM_VALOR_A_PAGAR,
+  notaSemValorAPagar,
+} from "../../../src/features/fiscal/regras/nfceConferencia.js";
 import { escolherNotaReaproveitavel } from "../../../src/features/fiscal/regras/nfceIdempotencia.js";
 import {
   decidirTpEmisInicial,
@@ -164,6 +168,14 @@ Deno.serve(async (req: Request) => {
     // gravada no banco (mesmo estabelecimento, pela RLS do cliente do caixa).
     if (!vendaId || !/^[0-9a-f-]{36}$/i.test(vendaId)) {
       return json({ error: "Venda sem identificação, não dá para emitir a nota." }, 400);
+    }
+    // C4 da varredura de 2026-12-17: venda sem valor a pagar (cortesia) não
+    // tem forma de pagamento, e a NFC-e não sai sem uma. Recusa aqui, antes de
+    // ler a venda, da trava e de reservar número: sem isto o número era
+    // reservado, a montagem do XML falhava e cada nova tentativa gastava outro.
+    // O caixa atualizado nem pede esta nota; isto protege do que ainda pedir.
+    if (notaSemValorAPagar(venda?.pagamentos)) {
+      return json({ error: MENSAGEM_SEM_VALOR_A_PAGAR, motivo: "sem_valor_a_pagar" }, 422);
     }
     const { data: vendaGravada, error: eVendaGravada } = await supabase
       .from("vendas").select("id, total, cancelada").eq("id", vendaId).maybeSingle();

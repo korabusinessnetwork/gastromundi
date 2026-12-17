@@ -481,6 +481,31 @@ describe("useFinalizarPagamento, add-ons pagos (Fase 3, decisão 019)", () => {
 
     await expect(finalizarPagamento(selectedComanda, [], payload)).resolves.toBeDefined();
   });
+
+  // C4 da varredura de 2026-12-17: a cortesia volta da emissão como
+  // 'sem_valor' (nenhuma nota pedida). Ela não pode ir para a fila de reenvio,
+  // que era o que gastava um número de nota por minuto, e a tela recebe o
+  // motivo para mostrar a quem está no caixa.
+  it("venda sem valor a pagar não entra na fila e o motivo chega à tela", async () => {
+    emitirDocumentoFiscalMock.mockResolvedValueOnce({ status: "sem_valor", vendaId: "v1", detalhe: "Venda sem valor a pagar não gera nota fiscal." });
+    const { appMock, finalizarPagamento } = setup({ addonHabilitado: (a) => a === "nfe" });
+    const onNfce = vi.fn();
+
+    await finalizarPagamento(selectedComanda, [], {
+      ...payload,
+      pagamentos: [{ metodo: "dinheiro", valor: 0, recebido: 0, troco: 0 }],
+      total: 0,
+      ajuste: { tipo: "desconto", mode: "percentual", valor: "100" },
+      valorAjuste: -30,
+    }, { onNfce });
+
+    await waitFor(() =>
+      expect(onNfce).toHaveBeenCalledWith(
+        expect.objectContaining({ estado: "concluido", resultado: expect.objectContaining({ status: "sem_valor", naFila: false }) }),
+      ),
+    );
+    expect(appMock.enfileirarOffline).not.toHaveBeenCalledWith(expect.objectContaining({ tipo: "emitir_nfce" }));
+  });
 });
 
 describe("useFinalizarPagamento, Leva 12 (offline-first no checkout)", () => {

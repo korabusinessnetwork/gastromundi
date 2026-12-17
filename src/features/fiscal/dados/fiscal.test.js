@@ -171,6 +171,65 @@ describe("emitirDocumentoFiscal, fluxo NFC-e (Edge Function)", () => {
   });
 });
 
+// C4 da varredura de 2026-12-17: a cortesia (desconto de 100%) ia para a
+// função de emissão sem forma de pagamento, e cada tentativa gastava um número
+// de nota. Sem valor a pagar, a nota não é pedida: nem a função de emissão é
+// chamada, então nenhum número é reservado e nada vai para a fila.
+describe("emitirDocumentoFiscal, venda sem valor a pagar", () => {
+  const CORTESIA = {
+    id: "v-cortesia",
+    total: 0,
+    comanda: "7",
+    items: [{ name: "X-Salada", price: 30, qty: 1, id: "p1" }],
+    valorAjuste: -30,
+    pagamentos: [{ metodo: "dinheiro", valor: 0, recebido: 0, troco: 0 }],
+  };
+
+  it("não chama a função de emissão e devolve 'sem_valor' com o motivo", async () => {
+    const fetchSpy = mockFetch(502, { status: "pendente" });
+    vi.stubGlobal("fetch", fetchSpy);
+    const r = await emitirDocumentoFiscal(CORTESIA, { usuario: "maria" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ status: "sem_valor", vendaId: "v-cortesia" });
+    expect(r.detalhe).toMatch(/sem valor a pagar/i);
+  });
+
+  it("decide sem depender da sessão: com a sessão vencida também não vira 'erro' (que iria para a fila)", async () => {
+    // mockResolvedValue, e não Once: a cortesia nem consulta a sessão, e um
+    // Once sobrando vazaria para o teste seguinte. O beforeEach restaura.
+    getSessionMock.mockResolvedValue({ data: { session: null } });
+    vi.stubGlobal("fetch", mockFetch(200, {}));
+    const r = await emitirDocumentoFiscal(CORTESIA);
+    expect(r.status).toBe("sem_valor");
+    expect(getSessionMock).not.toHaveBeenCalled();
+  });
+
+  it("cortesia com taxa de serviço também não pede a nota", async () => {
+    const fetchSpy = mockFetch(409, { motivo: "total_diferente" });
+    vi.stubGlobal("fetch", fetchSpy);
+    const r = await emitirDocumentoFiscal({ ...CORTESIA, valorTaxa: 3, valorAjuste: -33 });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(r.status).toBe("sem_valor");
+  });
+
+  it("dinheiro digitado numa conta zerada (só troco) não conta como valor a pagar", async () => {
+    const fetchSpy = mockFetch(200, { status: "autorizada" });
+    vi.stubGlobal("fetch", fetchSpy);
+    const r = await emitirDocumentoFiscal({
+      ...CORTESIA,
+      pagamentos: [{ metodo: "dinheiro", valor: 0, recebido: 10, troco: 10 }],
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(r.status).toBe("sem_valor");
+  });
+
+  it("não registra tentativa de emissão no Jarvas: nenhuma nota foi pedida", async () => {
+    vi.stubGlobal("fetch", mockFetch(200, {}));
+    await emitirDocumentoFiscal(CORTESIA, { usuario: "maria" });
+    expect(emitirEvento).not.toHaveBeenCalled();
+  });
+});
+
 describe("emissaoFiscalLigada", () => {
   beforeEach(() => esquecerEmissaoFiscal());
 
