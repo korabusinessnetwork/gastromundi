@@ -4,9 +4,14 @@
 
 import { supabase } from "@/lib/supabase";
 
-/** Chaves que o app carrega na abertura: caixa, pagamento, ponte e alertas. */
+/**
+ * Chaves que o app carrega na abertura: caixa, pagamento, ponte e alertas.
+ * Chave gravada que não estiver aqui volta ao padrão ao reabrir o sistema
+ * (`config.test.js` cobra que toda chave gravada esteja na lista).
+ */
 export const CHAVES_CONFIG_DA_ABERTURA = [
   "fundo_atual", "caixa_aberto", "sessao_aberta_em", "meios_pagamento", "taxa_servico",
+  "taxa_servico_percentual", "modo_pdv",
   "metodos_custom", "metodos_tef", "dias_alerta_validade", "ponte_endereco",
   "ponte_local_ativa", "limite_sangria",
 ];
