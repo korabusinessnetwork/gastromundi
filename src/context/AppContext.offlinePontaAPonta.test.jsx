@@ -46,7 +46,12 @@ const mockSupabase = vi.hoisted(() => {
   };
   return {
     from: (tabela) => ({
-      select: () => resposta(() => ({ data: [], error: null })),
+      select: () => {
+        const b = resposta(() => ({ data: [], error: null }));
+        // Rodada 193 (C9): o app abre logado, e a busca do perfil acha o usuário.
+        if (tabela === "users") b.single = () => Promise.resolve({ data: banco.perfil, error: null });
+        return b;
+      },
       insert: (linhas) => resposta(() => {
         const lista = Array.isArray(linhas) ? linhas : [linhas];
         if (tabela === "vendas") {
@@ -105,7 +110,7 @@ const mockSupabase = vi.hoisted(() => {
     },
     removeChannel: () => {},
     auth: {
-      getSession: () => Promise.resolve({ data: { session: null } }),
+      getSession: () => Promise.resolve({ data: { session: banco.sessao } }),
       signOut: () => Promise.resolve({ error: null }),
       signInWithPassword: () => Promise.resolve({ data: null, error: { message: "nao usado" } }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
@@ -134,6 +139,7 @@ vi.mock("@/features/tenant/dados/tenant", () => ({
 import { reportarFalha } from "@/lib/observabilidade";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { saveSession } from "@/utils/session";
+import { guardarTokenDeTeste, PERFIL_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
 import { AppProvider } from "./AppContext";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 
@@ -175,7 +181,13 @@ beforeEach(() => {
     online: true, vendas: new Map(), vendaItens: [], vendaPagamentos: [], comandasApagadas: [],
     saldo: new Map([[1, 50], [4, 40]]), opsAplicadas: new Set(), escritasNegadasPorRede: 0,
     perderRespostaDaProximaBaixa: false, rpcs: [],
+    // Rodada 193 (C9): a fila só é reenviada com alguém logado. O caixa entra
+    // como no salão: sessão no Auth, token guardado e perfil ativo.
+    sessao: { access_token: TOKEN_DE_TESTE, user: { id: PERFIL_DE_TESTE.auth_id } },
+    perfil: PERFIL_DE_TESTE,
   });
+  window.sessionStorage.clear();
+  guardarTokenDeTeste();
   onLineOriginal = Object.getOwnPropertyDescriptor(window.navigator, "onLine");
   Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => banco.online });
 });
@@ -294,6 +306,8 @@ describe("fila offline de ponta a ponta (tarefa 2.9)", () => {
     const carga = btoa(JSON.stringify({ app_metadata: { tenant_id: TENANT } }));
     window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: `cab.${carga}.ass` }));
     saveSession({ id: 1, name: "Caixa", role: "caixa", login: "caixa" });
+    // Login vencido e sem internet: o getSession não consegue renovar e volta vazio.
+    banco.sessao = null;
     banco.online = false;
 
     const app = montar();

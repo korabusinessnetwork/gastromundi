@@ -57,6 +57,7 @@ import { reportarInconsistencia, reportarFalha } from "@/lib/observabilidade";
 import { AppProvider } from "./AppContext";
 import { avisosDoCancelamento } from "@/features/caixa/regras/avisosDoCancelamento";
 import { useContextoCompleto } from "@/test/contextoCompleto";
+import { abrirSessaoDeTeste } from "@/test/sessaoDeTeste";
 
 /** Toda chamada `from(x).metodo(...)` registrada, para conferir o que o app fez. */
 let chamadas;
@@ -130,6 +131,8 @@ async function comVendaFechada(app, vendaSemeada = venda) {
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
+  window.sessionStorage.clear();
+  mockSupabase.auth.getSession.mockResolvedValue({ data: { session: null } });
   montarSupabase();
 });
 
@@ -262,6 +265,9 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
 });
 
 describe("reenviarVendaOffline, idempotência do evento (ADR-013 pendência 6)", () => {
+  // Rodada 193 (C9): a fila só é reenviada com alguém logado.
+  beforeEach(() => abrirSessaoDeTeste(mockSupabase));
+
   /** Enfileira a venda e deixa o dreno passar (o efeito dispara sozinho). */
   async function drenar(app) {
     await act(async () => {

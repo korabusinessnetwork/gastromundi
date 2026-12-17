@@ -14,6 +14,7 @@ import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { drenarFila } from "@/lib/offline/fila";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { comTravaEntreAbas } from "@/lib/offline/travaEntreAbas";
+import { lerTokenAuthLocal } from "@/utils/session";
 
 // Rodada 0.4 da revisão (D-07): com o link do provedor caído e o roteador
 // ligado, o navegador segue "online" e o reenvio não tinha gatilho para
@@ -25,6 +26,16 @@ const REENVIO_PERIODICO_MS = 60_000;
 // refatoração 3; o comportamento é coberto por AppContext.offlinePontaAPonta.test.jsx.
 export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, pendenciasOffline, products, redeOnline, tenantIdRef }) {
   const drenandoRef = useRef(false);
+  const logado = Boolean(currentUser);
+
+  // Rodada 193 (C9): a fila só sai com alguém logado, com o estabelecimento da
+  // sessão conhecido e com o token do Supabase guardado neste navegador, que é
+  // o que autoriza as gravações. Sem isso (tela de login depois de sair sem
+  // internet, por exemplo) cada operação iria como visitante, o banco recusaria,
+  // e a recusa, que não é erro de rede, tiraria a venda da fila de vez. A fila
+  // espera guardada o próximo login do mesmo estabelecimento.
+  const temSessaoParaDrenar = () =>
+    logado && Boolean(tenantIdRef.current) && lerTokenAuthLocal() !== null;
 
   // ── Offline-first (Leva 11): reenvio da fila local ───────────
   // Replay de uma operação guardada. Insert vira UPSERT por id: se a
@@ -150,7 +161,7 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   };
 
   const drenarPendenciasOffline = async () => {
-    if (drenandoRef.current || filaOffline.tamanho() === 0) return;
+    if (drenandoRef.current || filaOffline.tamanho() === 0 || !temSessaoParaDrenar()) return;
     drenandoRef.current = true;
     try {
       // D-04: uma aba por vez. Se outra aba do sistema já está drenando, esta
@@ -199,17 +210,20 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     }
   };
 
+  // `logado` entra nas duas listas: o reenvio de cada minuto guarda a função da
+  // renderização em que foi armado, e sem refazer o efeito no logout ele
+  // continuaria vendo o usuário que saiu; no login, é o que dispara o envio.
   useEffect(() => {
-    if (redeOnline && !loading) drenarPendenciasOffline();
+    if (redeOnline && !loading && logado) drenarPendenciasOffline();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [redeOnline, loading, pendenciasOffline]);
+  }, [redeOnline, loading, pendenciasOffline, logado]);
 
   useEffect(() => {
-    if (!redeOnline || loading) return undefined;
+    if (!redeOnline || loading || !logado) return undefined;
     const id = setInterval(() => {
       if (filaOffline.tamanho() > 0) drenarPendenciasOffline();
     }, REENVIO_PERIODICO_MS);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [redeOnline, loading]);
+  }, [redeOnline, loading, logado]);
 }

@@ -23,6 +23,7 @@ vi.mock("@/features/estoque/regras/estoque", () => ({ gerarAlertaBaixaFalhou: vi
 vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn() }));
 
 import { useDrenoFilaOffline } from "./useDrenoFilaOffline";
+import { guardarTokenDeTeste } from "@/test/sessaoDeTeste";
 
 const props = (extra = {}) => ({
   cargaOffline: { definirPendencias: vi.fn() },
@@ -35,7 +36,14 @@ const props = (extra = {}) => ({
   ...extra,
 });
 
-beforeEach(() => { vi.useFakeTimers(); drenarFila.mockClear(); fila.tamanho = 2; });
+beforeEach(() => {
+  vi.useFakeTimers();
+  drenarFila.mockClear();
+  fila.tamanho = 2;
+  // Rodada 193 (C9): o dreno só roda com o token da sessão no navegador.
+  window.localStorage.clear();
+  guardarTokenDeTeste();
+});
 afterEach(() => vi.useRealTimers());
 
 describe("useDrenoFilaOffline, reenvio periódico", () => {

@@ -408,6 +408,11 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // esperar a rede para ver que saiu.
     setCurrentUser(null);
     clearSession();
+    // Rodada 193 (C9): o estabelecimento da sessão sai aqui, e não só no
+    // SIGNED_OUT. Sem internet o `signOut` falha antes de avisar SIGNED_OUT, e
+    // o ref ficava com o estabelecimento de quem saiu: na tela de login, o
+    // dreno da fila não pulava nada e mandava tudo sem token.
+    tenantIdRef.current = null;
     // D-19: a cópia offline do estabelecimento sai junto, se a fila estiver vazia.
     try { limparCopiaAoSair(window.localStorage, filaOffline.tamanho()); } catch { /* sem storage: nada a apagar */ }
     // Mas o que autoriza qualquer leitura no banco é o token do Supabase, no

@@ -80,6 +80,7 @@ import { emitirEvento, registrarInsight } from "@/features/jarvas/dados/jarvas";
 import { reportarFalha } from "@/lib/observabilidade";
 import { AppProvider, aplicarNumeroRemoto } from "./AppContext";
 import { useContextoCompleto } from "@/test/contextoCompleto";
+import { abrirSessaoDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 
 /** Expõe o contexto para o teste sem depender de nenhuma tela. */
 function capturarApp(alvo) {
@@ -179,6 +180,8 @@ const chegaDoRealtime = async (payload) => {
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
+  window.sessionStorage.clear();
+  mockSupabase.auth.getSession.mockResolvedValue({ data: { session: null } });
   filaOffline.limpar(); // a fila é singleton de módulo: não vaza de um teste para o outro
   chamadasTabela = [];
   falhasUmaVez = {};
@@ -231,9 +234,10 @@ describe("AppContext, idempotência da baixa de estoque (Leva D)", () => {
 
   it("no reenvio, a fila devolve a MESMA chave ao servidor, o reenvio não desconta de novo", async () => {
     semearFila([{
-      uid: "op-1", tipo: "rpc_baixar_estoque", produtoId: 7, qtd: 3, opId: "chave-da-baixa-original",
+      uid: "op-1", tipo: "rpc_baixar_estoque", produtoId: 7, qtd: 3, opId: "chave-da-baixa-original", __tenant: TENANT_DE_TESTE,
     }]);
     comRpc(RPC_OK);
+    abrirSessaoDeTeste(mockSupabase);
     montar();
 
     await assentar();
@@ -246,7 +250,9 @@ describe("AppContext, idempotência da baixa de estoque (Leva D)", () => {
 
   it("subproduto: a chave enviada é a mesma que fica na fila e a mesma que volta no reenvio", async () => {
     comRpc(SEM_REDE);
+    abrirSessaoDeTeste(mockSupabase);
     const app = montar();
+    await assentar();
 
     await act(async () => { await app.current.baixarEstoqueSubproduto("sub-1", 2, "Molho da casa"); });
 
@@ -275,10 +281,11 @@ describe("AppContext, idempotência da baixa de estoque (Leva D)", () => {
     // chave e se comportam como antes (descontam sempre), que é o único
     // comportamento possível para uma baixa que nunca teve identidade.
     semearFila([
-      { uid: "velha-1", tipo: "rpc_baixar_estoque", produtoId: 7, qtd: 3 },
-      { uid: "velha-2", tipo: "rpc_baixar_estoque_subproduto", subprodutoId: "sub-9", qtd: 1 },
+      { uid: "velha-1", tipo: "rpc_baixar_estoque", produtoId: 7, qtd: 3, __tenant: TENANT_DE_TESTE },
+      { uid: "velha-2", tipo: "rpc_baixar_estoque_subproduto", subprodutoId: "sub-9", qtd: 1, __tenant: TENANT_DE_TESTE },
     ]);
     comRpc(RPC_OK);
+    abrirSessaoDeTeste(mockSupabase);
     montar();
 
     await assentar();
@@ -653,8 +660,9 @@ describe("AppContext, alerta de baixa recusada (TD012)", () => {
   // tentar. É o mesmo furo de inventário do TD012, só que descoberto tarde —
   // precisa do mesmo alerta.
   it("op recusada no reenvio vira alerta: ela foi descartada, ninguém tenta de novo", async () => {
-    semearFila([{ uid: "op-1", tipo: "rpc_baixar_estoque", produtoId: 7, qtd: 3, opId: "chave-1" }]);
+    semearFila([{ uid: "op-1", tipo: "rpc_baixar_estoque", produtoId: 7, qtd: 3, opId: "chave-1", __tenant: TENANT_DE_TESTE }]);
     comRpcPorNome({ baixar_estoque: RECUSADA });
+    abrirSessaoDeTeste(mockSupabase);
     montar();
 
     await assentar();
@@ -671,7 +679,9 @@ describe("AppContext, alerta de baixa recusada (TD012)", () => {
   // que conferir na prateleira.
   it("o nome do subproduto viaja na fila e chega no alerta do reenvio", async () => {
     comRpc(SEM_REDE);
+    abrirSessaoDeTeste(mockSupabase);
     const app = montar();
+    await assentar();
 
     await act(async () => { await app.current.baixarEstoqueSubproduto("sub-1", 2, "Molho da casa"); });
     expect(filaGravada()[0]).toMatchObject({ subprodutoId: "sub-1", nome: "Molho da casa" });
