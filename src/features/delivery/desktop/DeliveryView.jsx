@@ -215,14 +215,25 @@ export default function DeliveryView({ notify } = {}) {
   const reconciliarAuto = useCallback(async () => {
     const cfg = configRef.current;
     if (!isAdmin || !tenant?.id || !cfg?.horario?.auto) return;
-    const { mudar, aberto } = ajusteAutomaticoAbertura(cfg, new Date());
+    if (!ajusteAutomaticoAbertura(cfg, new Date()).mudar) return;
+    // Revisão do C11 (Rodada 197): a cópia é da montagem, e o horário pode ter
+    // sido mudado no celular ou em Configurações depois disso. Decidir por ela
+    // gravava `aberto` com o automático já desligado no banco, e esse `aberto`
+    // manual abria a loja sem ninguém para fechar. Na virada, relê a linha e
+    // decide de novo por ela: uma leitura só quando há algo a mudar.
+    const lida = await carregarConfigDelivery();
+    if (lida.error || !lida.data) return; // silencioso: tenta de novo no próximo tick
+    const fresca = lida.data;
+    setConfigDelivery(fresca);
+    if (!fresca.horario?.auto) return;
+    const { mudar, aberto } = ajusteAutomaticoAbertura(fresca, new Date());
     if (!mudar) return;
     // C11 (Rodada 197): só `aberto`, pelo mesmo motivo do botão do topo. Com
     // a linha inteira, cada virada de horário regravava a cópia da montagem
     // por cima do que a aba Entrega, o celular ou Configurações salvaram.
     const { data, error } = await atualizarConfigDelivery(tenant.id, { aberto });
     if (error) return; // silencioso: tenta de novo no próximo tick
-    setConfigDelivery(data || { ...cfg, aberto });
+    setConfigDelivery(data || { ...fresca, aberto });
     logAction(currentUser?.username, "delivery:auto", {
       msg: aberto ? "Delivery aberto automaticamente pelo horário" : "Delivery fechado automaticamente pelo horário",
       name: currentUser?.name,

@@ -10,8 +10,8 @@
 //
 // O teste mede o efeito no banco (de mentira, que faz o upsert como o
 // PostgREST: só as colunas enviadas mudam), e não qual função a tela chamou.
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { render, screen, waitFor, within, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -174,6 +174,79 @@ describe("DeliveryView, cada caminho grava só o que mudou (C11)", () => {
     expect(banco.linha.aberto).toBe(true);
     expect(banco.linha.faixas_taxa[0].taxa).toBe(12);
     expect(banco.linha.pedido_minimo).toBe(30);
+    expect(banco.escritas).toHaveLength(1);
+    expect(Object.keys(banco.escritas[0]).sort()).toEqual(["aberto", "tenant_id", "updated_at"]);
+  });
+});
+
+// Revisão da Rodada 197. O horário automático decidia pelo horário da cópia
+// lida na montagem. Se outro aparelho desligava o automático (ou mudava a
+// faixa) depois disso, a virada gravava `aberto` mesmo assim; com o automático
+// desligado no banco, esse `aberto` manual passava a valer e a loja abria sem
+// ninguém para fechar. Agora a virada relê a linha antes de gravar.
+describe("o horário automático confere o banco antes de gravar (C11, revisão)", () => {
+  const TODOS_OS_DIAS = [0, 1, 2, 3, 4, 5, 6];
+  const NOITE = { auto: true, dias: TODOS_OS_DIAS, faixas: [{ abre: "18:00", fecha: "23:00" }] };
+
+  beforeEach(() => {
+    // Só o relógio e o intervalo de 30 segundos: o setTimeout fica de
+    // verdade para o findBy e o waitFor esperarem a tela.
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    // 17:59:50 em São Paulo (fuso padrão do estabelecimento), sexta-feira.
+    vi.setSystemTime(new Date("2026-12-25T20:59:50Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function montarFechadaNoAutomatico(banco) {
+    await montar();
+    await screen.findByText(/fechado no automático/i);
+    expect(banco.escritas).toHaveLength(0);
+  }
+
+  // Passa das 18:00 e deixa o intervalo de 30 segundos rodar.
+  const virarParaAsSeis = () => act(() => vi.advanceTimersByTimeAsync(30000));
+
+  it("não abre a loja quando o automático foi desligado em outro aparelho", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: false, horario: NOITE });
+    await montarFechadaNoAutomatico(banco);
+
+    // Feriado: o dono desliga a abertura automática no celular.
+    banco.linha.horario = { ...NOITE, auto: false };
+    await virarParaAsSeis();
+
+    // A tela passa ao modo manual, com o que o banco tem.
+    await screen.findByRole("button", { name: /(abrir|fechar) delivery/i });
+    expect(banco.escritas).toHaveLength(0);
+    expect(banco.linha.aberto).toBe(false);
+    expect(screen.getByRole("button", { name: /abrir delivery/i })).toBeInTheDocument();
+  });
+
+  it("segue a faixa nova quando o horário foi mudado em outro aparelho", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: false, horario: NOITE });
+    await montarFechadaNoAutomatico(banco);
+
+    // O celular passa a abertura para as 19:00.
+    banco.linha.horario = { ...NOITE, faixas: [{ abre: "19:00", fecha: "23:00" }] };
+    await virarParaAsSeis();
+
+    // A tela já mostra o horário novo.
+    await screen.findByTitle(/19:00 às 23:00/);
+    expect(banco.escritas).toHaveLength(0);
+    expect(banco.linha.aberto).toBe(false);
+    expect(screen.getByText(/fechado no automático/i)).toBeInTheDocument();
+  });
+
+  it("com o automático ainda ligado no banco, abre na virada e grava só o aberto", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: false, horario: NOITE });
+    await montarFechadaNoAutomatico(banco);
+
+    await virarParaAsSeis();
+
+    await screen.findByText(/aberto no automático/i);
+    expect(banco.linha.aberto).toBe(true);
     expect(banco.escritas).toHaveLength(1);
     expect(Object.keys(banco.escritas[0]).sort()).toEqual(["aberto", "tenant_id", "updated_at"]);
   });
