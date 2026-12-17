@@ -12,8 +12,13 @@ import TipoDaCategoriaNoProduto from "./TipoDaCategoriaNoProduto";
 // Janela de cadastro e edição do produto, do insumo e do item de produção.
 export default function ModalCadastroProduto({ tela }) {
   const {
-    modal, form, salvando, erro, editingCompra, setEditingCompra, isInsumo, isProducao, categoriasProduto, fecharModal, setField, addCompra, setCompra, removeCompra, salvar, unidadesEstoque, unidadesCompra, unidadesConsumo, grupos, setGrupos, products, opcoesTipo, tipoDaCategoria, definirTipoCategoria,
+    modal, form, salvando, erro, editingCompra, setEditingCompra, isInsumo, isProducao, categoriasProduto, fecharModal, setField, addCompra, setCompra, removeCompra, salvar, unidadesEstoque, unidadesCompra, unidadesConsumo, grupos, setGrupos, cargaGrupos, products, opcoesTipo, tipoDaCategoria, definirTipoCategoria,
   } = tela;
+  // Salvar regrava as opções de escolha inteiras: sem a lista do banco na
+  // tela, salvar apagaria as escolhas. Então a janela só deixa salvar depois
+  // que a lista chegou, e diz o porquê.
+  const esperandoOpcoes = cargaGrupos === "carregando";
+  const opcoesFalharam = cargaGrupos === "erro";
   return (
         <div {...fecharAoClicarFora(fecharModal)} className="produtos-view__modal-overlay">
           <div className="produtos-view__modal">
@@ -273,7 +278,17 @@ export default function ModalCadastroProduto({ tela }) {
                   produto do catálogo e baixa o próprio estoque. Deixe vazio se
                   o produto é vendido direto.
                 </div>
-                <EditorGruposEscolha grupos={grupos} onChange={setGrupos} products={products} />
+                {esperandoOpcoes ? (
+                  <div className="produtos-view__bloco-vazio">Carregando opções…</div>
+                ) : !opcoesFalharam && (
+                  <EditorGruposEscolha grupos={grupos} onChange={setGrupos} products={products} />
+                )}
+              </div>
+            )}
+
+            {opcoesFalharam && (
+              <div role="alert" className="produtos-view__erro produtos-view__erro--caixa">
+                <LuTriangleAlert size={14} className="gm-icone-texto" aria-hidden="true" /> Não deu para carregar as opções de escolha deste produto. Feche e abra de novo para editar.
               </div>
             )}
 
@@ -286,8 +301,8 @@ export default function ModalCadastroProduto({ tela }) {
             {/* Botões */}
             <div className="produtos-view__modal-botoes">
               <button onClick={fecharModal} className="produtos-view__btn-cancelar">Cancelar</button>
-              <button onClick={salvar} disabled={salvando} className="produtos-view__btn-salvar">
-                {salvando ? "Salvando..." : modal === "novo"
+              <button onClick={salvar} disabled={salvando || esperandoOpcoes || opcoesFalharam} className="produtos-view__btn-salvar">
+                {salvando ? "Salvando..." : esperandoOpcoes ? "Carregando opções…" : modal === "novo"
                   ? isInsumo ? "Cadastrar Insumo" : isProducao ? "Cadastrar Item" : "Cadastrar Produto"
                   : "Salvar Alterações"}
               </button>

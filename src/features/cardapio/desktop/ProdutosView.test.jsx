@@ -251,3 +251,37 @@ describe("ProdutosView, desabilitar a venda de um produto", () => {
     expect(selo()).toBeDisabled();
   });
 });
+
+describe("ProdutosView, editar produto com opções de escolha", () => {
+  it("falha ao carregar as opções avisa na janela e não deixa salvar", async () => {
+    const user = userEvent.setup();
+    mockSupabase.current.setTableError("grupos_escolha", { message: "network error" });
+    render(<ProdutosView />);
+
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /não deu para carregar as opções de escolha deste produto\. feche e abra de novo para editar/i,
+    );
+    const salvar = screen.getByRole("button", { name: /salvar alterações/i });
+    expect(salvar).toBeDisabled();
+    await user.click(salvar);
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(mockSupabase.current.calls.some((c) => c.table === "grupos_escolha" && c.method === "delete")).toBe(false);
+  });
+
+  it("enquanto as opções carregam, o botão diz isso e fica travado", async () => {
+    const user = userEvent.setup();
+    let liberar;
+    const espera = new Promise((r) => { liberar = r; });
+    mockSupabase.current.setTableHandler("grupos_escolha", ({ method }) =>
+      method === "select" ? espera.then(() => ({ data: [], error: null })) : undefined);
+    render(<ProdutosView />);
+
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+
+    expect(screen.getByRole("button", { name: /carregando opções/i })).toBeDisabled();
+    liberar();
+    expect(await screen.findByRole("button", { name: /salvar alterações/i })).toBeEnabled();
+  });
+});

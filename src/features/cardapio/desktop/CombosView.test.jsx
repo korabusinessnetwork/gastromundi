@@ -194,3 +194,63 @@ describe("CombosView, editar combo (B2)", () => {
     expect(screen.queryByText(/row-level security/i)).not.toBeInTheDocument();
   });
 });
+
+describe("CombosView, editar combo não apaga composição nem escolhas", () => {
+  const MSG = /não deu para carregar a composição e as escolhas deste combo\. feche e abra de novo para editar/i;
+
+  function rpcDoCombo() {
+    return mockSupabase.current.calls.filter((c) => c.rpc === "salvar_combo");
+  }
+  function apagouGrupos() {
+    return mockSupabase.current.calls.some((c) => c.table === "grupos_escolha" && c.method === "delete");
+  }
+
+  for (const tabela of ["combo_subprodutos", "combo_produtos", "grupos_escolha"]) {
+    it(`falha ao carregar ${tabela} avisa e não deixa salvar`, async () => {
+      await montarComCombo();
+      mockSupabase.current.setTableError(tabela, { message: "network error" });
+      const user = userEvent.setup();
+
+      await user.click(screen.getByTitle("Editar combo"));
+
+      expect(await screen.findByText(MSG)).toBeInTheDocument();
+      const salvar = screen.getByRole("button", { name: /salvar alterações/i });
+      expect(salvar).toBeDisabled();
+      await user.click(salvar);
+      expect(rpcDoCombo()).toHaveLength(0);
+      expect(apagouGrupos()).toBe(false);
+    });
+  }
+
+  it("enquanto carrega, o botão diz isso e fica travado", async () => {
+    await montarComCombo();
+    let liberar;
+    const espera = new Promise((r) => { liberar = r; });
+    mockSupabase.current.setTableHandler("grupos_escolha", ({ method }) =>
+      method === "select" ? espera.then(() => ({ data: [], error: null })) : undefined);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTitle("Editar combo"));
+
+    expect(await screen.findByRole("button", { name: /carregando o combo/i })).toBeDisabled();
+    liberar();
+    expect(await screen.findByRole("button", { name: /salvar alterações/i })).toBeEnabled();
+  });
+
+  it("criar combo novo salva sem esperar carga nenhuma", async () => {
+    await montarComCombo();
+    mockSupabase.current.setRpcResult("salvar_combo", { data: 99, error: null });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: /criar combo/i }));
+    await user.type(await screen.findByPlaceholderText(/combo x-burguer clássico/i), "Combo novo");
+    await user.type(screen.getByLabelText(/preço fixo do combo/i), "25");
+    await user.type(screen.getByPlaceholderText(/buscar e adicionar produto/i), "X-B");
+    await user.click(await screen.findByRole("button", { name: /x-burguer/i }));
+
+    const criar = screen.getAllByRole("button", { name: /criar combo/i }).at(-1);
+    expect(criar).toBeEnabled();
+    await user.click(criar);
+    await waitFor(() => expect(rpcDoCombo()).toHaveLength(1));
+  });
+});

@@ -49,46 +49,44 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   const [buscaComp,  setBuscaComp] = useState("");
   const [showComp,   setShowComp]  = useState(false);
 
-  // ao editar — carrega combo_subprodutos
+  // Ao editar, carrega a composição (subprodutos e outros produtos) e os
+  // grupos de escolha. Salvar regrava tudo isso inteiro: se a carga falhou ou
+  // ainda não chegou, salvar gravaria listas vazias e apagaria o combo por
+  // dentro. Por isso salvar só anda com a carga "ok". A limpeza do efeito
+  // descarta resposta de um combo que não é mais o aberto.
+  const [carga, setCarga] = useState(combo ? "carregando" : "ok");
   useEffect(() => {
     if (!combo) return;
-    carregarSubprodutosDoCombo(combo.id)
-      .then(({ data }) => {
-        if (!data) return;
-        setItens(data.map(r => ({
-          csId:       r.id,
-          subproduto: r.subprodutos,
-          quantidade: r.quantidade,
-          precoCustom: r.preco_customizado != null ? String(r.preco_customizado) : "",
-          usarCustom:  r.preco_customizado != null,
-        })));
-      });
+    let valendo = true;
+    setCarga("carregando");
+    Promise.all([
+      carregarSubprodutosDoCombo(combo.id),
+      carregarProdutosDoCombo(combo.id),
+      carregarGruposDoCombo(combo.id),
+    ]).then(([subs, prods, grps]) => {
+      if (!valendo) return;
+      if (subs.error || prods.error || grps.error) { setCarga("erro"); return; }
+      setItens((subs.data ?? []).map(r => ({
+        csId:       r.id,
+        subproduto: r.subprodutos,
+        quantidade: r.quantidade,
+        precoCustom: r.preco_customizado != null ? String(r.preco_customizado) : "",
+        usarCustom:  r.preco_customizado != null,
+      })));
+      setItensProd((prods.data ?? []).filter(r => r.products).map(r => ({
+        cpId:       r.id,
+        produto:    r.products,
+        quantidade: r.quantidade,
+        precoCustom: r.preco_customizado != null ? String(r.preco_customizado) : "",
+        usarCustom:  r.preco_customizado != null,
+      })));
+      setGrupos(Array.isArray(grps.data) ? grps.data : []);
+      setCarga("ok");
+    }, () => { if (valendo) setCarga("erro"); });
+    return () => { valendo = false; };
   }, [combo]);
-
-  // ao editar, carrega os grupos de escolha
-  useEffect(() => {
-    if (!combo) return;
-    carregarGruposDoCombo(combo.id).then(({ data, error }) => {
-      if (error) setErro("Não deu para carregar os grupos de escolha deste combo.");
-      if (Array.isArray(data)) setGrupos(data);
-    });
-  }, [combo]);
-
-  // ao editar — carrega combo_produtos (produtos adicionais do catálogo)
-  useEffect(() => {
-    if (!combo) return;
-    carregarProdutosDoCombo(combo.id)
-      .then(({ data }) => {
-        if (!data) return;
-        setItensProd(data.filter(r => r.products).map(r => ({
-          cpId:       r.id,
-          produto:    r.products,
-          quantidade: r.quantidade,
-          precoCustom: r.preco_customizado != null ? String(r.preco_customizado) : "",
-          usarCustom:  r.preco_customizado != null,
-        })));
-      });
-  }, [combo]);
+  const esperandoCarga = carga === "carregando";
+  const cargaFalhou = carga === "erro";
 
   // produtos filtrados pela busca — só produtos vendáveis (sem insumos nem
   // itens de produção), pois só eles podem ser o principal de um combo
@@ -185,6 +183,7 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
   const precoFinal = precoFixoNum > 0 ? precoFixoNum : precoTotal;
 
   const salvar = async () => {
+    if (carga !== "ok") return;
     if (!nome.trim())  { setErro("Informe o nome do combo.");         return; }
     if (modo === "substituir" && !principal) { setErro("Para substituir um produto, escolha o produto principal."); return; }
     if (!principal && itens.length + itensProd.length + grupos.length === 0) {
@@ -487,12 +486,18 @@ export default function ModalCombo({ combo, products, subprodutos, onClose, onSa
           <div className="combos-view__ajuda">Opções com acréscimo somam a este valor na venda.</div>
         </div>
 
+        {cargaFalhou && (
+          <div role="alert" className="combos-view__erro">
+            <LuTriangleAlert size={14} className="gm-icone-texto" aria-hidden="true" /> Não deu para carregar a composição e as escolhas deste combo. Feche e abra de novo para editar.
+          </div>
+        )}
+
         {erro && <div className="combos-view__erro"><LuTriangleAlert size={14} className="gm-icone-texto" aria-hidden="true" /> {erro}</div>}
 
         <div className="combos-view__modal-botoes">
           <button onClick={onClose} className="combos-view__btn-cancelar">Cancelar</button>
-          <button onClick={salvar} disabled={salvando} className="combos-view__btn-salvar">
-            {salvando ? "Salvando…" : isEdit ? "Salvar alterações" : "Criar combo"}
+          <button onClick={salvar} disabled={salvando || esperandoCarga || cargaFalhou} className="combos-view__btn-salvar">
+            {salvando ? "Salvando…" : esperandoCarga ? "Carregando o combo…" : isEdit ? "Salvar alterações" : "Criar combo"}
           </button>
         </div>
       </div>

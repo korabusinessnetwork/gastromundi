@@ -789,7 +789,7 @@
   background: var(--gm-accent);
   cursor: pointer;
 }
-.combos-view__btn-salvar:disabled {   /* salvando */
+.combos-view__btn-salvar:disabled {   /* salvando, ou opções ainda não carregadas */
   background: var(--gm-faint);
   cursor: not-allowed;
 }

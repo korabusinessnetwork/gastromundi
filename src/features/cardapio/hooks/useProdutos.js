@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { carregarGruposDoProduto, salvarGrupos } from "@/features/cardapio/dados/gruposEscolha";
 import { useSessao, useCatalogo } from "@/context/AppContext";
 import { lerCategoriasExtra, salvarCategoriasExtra } from "@/features/cardapio/dados/categorias";
@@ -32,6 +32,13 @@ export function useProdutos() {
   const [modal,     setModal]     = useState(null);
   // Grupos de escolha do produto (produto com seleção: qual refrigerante).
   const [grupos,    setGrupos]    = useState([]);
+  // Salvar APAGA os grupos do produto e regrava a lista da tela. Enquanto a
+  // lista não veio do banco ("carregando") ou não veio ("erro"), salvar
+  // gravaria uma lista vazia por cima das escolhas de verdade. Por isso o
+  // salvar só anda com "ok". `cargaVez` marca qual abertura está valendo: a
+  // resposta atrasada de um produto aberto antes é ignorada.
+  const [cargaGrupos, setCargaGrupos] = useState("ok");
+  const cargaVez = useRef(0);
   const [form,      setForm]      = useState(EMPTY_FORM);
   const [editId,    setEditId]    = useState(null);
   const [salvando,  setSalvando]  = useState(false);
@@ -199,7 +206,9 @@ export function useProdutos() {
     setForm({ ...EMPTY_FORM, category: insumo ? "Insumo" : producao ? "Produção" : "" });
     setErro("");
     setEditId(null);
+    cargaVez.current += 1;
     setGrupos([]);
+    setCargaGrupos("ok");
     setModal("novo");
   };
 
@@ -234,12 +243,19 @@ export function useProdutos() {
     setEditId(p.id);
     setGrupos([]);
     setModal("editar");
+    const vez = ++cargaVez.current;
     // Grupos de escolha só existem para produto comum (não insumo/produção).
-    if (!insumo && !producao) {
-      carregarGruposDoProduto(p.id).then(({ data, error }) => {
-        if (!error && Array.isArray(data)) setGrupos(data);
-      });
-    }
+    if (insumo || producao) { setCargaGrupos("ok"); return; }
+    setCargaGrupos("carregando");
+    const terminar = (lista) => {
+      if (vez !== cargaVez.current) return;
+      if (lista) setGrupos(lista);
+      setCargaGrupos(lista ? "ok" : "erro");
+    };
+    carregarGruposDoProduto(p.id).then(
+      ({ data, error }) => terminar(!error && Array.isArray(data) ? data : null),
+      () => terminar(null),
+    );
   };
 
   const fecharModal = () => {
@@ -314,6 +330,7 @@ export function useProdutos() {
   };
 
   const salvar = async () => {
+    if (cargaGrupos !== "ok") return;
     const err = validar();
     if (err) { setErro(err); return; }
     setSalvando(true);
@@ -484,6 +501,7 @@ export function useProdutos() {
     alternarVenda,
     grupos,
     setGrupos,
+    cargaGrupos,
     unidadesEstoque,
     unidadesCompra,
     unidadesConsumo,

@@ -1288,7 +1288,7 @@
   background: var(--gm-accent);
   cursor: pointer;
 }
-.produtos-view__btn-salvar:disabled {   /* salvando */
+.produtos-view__btn-salvar:disabled {   /* salvando, ou opções ainda não carregadas */
   background: var(--gm-faint);
   cursor: not-allowed;
 }
