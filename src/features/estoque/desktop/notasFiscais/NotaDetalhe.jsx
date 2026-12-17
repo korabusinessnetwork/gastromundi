@@ -10,7 +10,7 @@ import { fmtDt, fmtR, fmtCnpj } from "./apoio";
 // Detalhe de uma nota já importada: cabeçalho e itens.
 export default function NotaDetalhe({ nf }) {
   const {
-    setView, notaDetalhe, notaItens,
+    setView, notaDetalhe, notaItens, erroItens, recarregarItens,
   } = nf;
     const cab = notaDetalhe;
     return (
@@ -43,6 +43,13 @@ export default function NotaDetalhe({ nf }) {
           </div>
         </div>
 
+        {erroItens ? (
+          <div className="nf-tab__vazio" role="alert">
+            <div className="nf-tab__subtitle nf-tab__vazio-titulo">Não deu para carregar os itens desta nota</div>
+            <div className="nf-tab__sub">A nota e o estoque continuam como estavam. Confira a internet e tente de novo.</div>
+            <button onClick={recarregarItens} className="nf-tab__btn-secundario">Tentar de novo</button>
+          </div>
+        ) : (
         <div className="nf-tab__tabela-moldura">
           <div className="nf-tab__tabela-scroll">
           <table className="nf-tab__tabela nf-tab__tabela--itens">
@@ -84,6 +91,7 @@ export default function NotaDetalhe({ nf }) {
           </table>
           </div>
         </div>
+        )}
       </div>
     );
 }

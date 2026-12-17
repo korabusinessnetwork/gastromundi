@@ -256,12 +256,27 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
     }
   };
 
+  // Itens que não carregaram não são uma nota sem itens (varredura de
+  // 2026-12-16, item 10): o detalhe diz que não carregou e oferece tentar.
+  const [erroItens, setErroItens] = useState(false);
+  const carregarItens = async (nota) => {
+    try {
+      const { data, error } = await listarItensDaNota(nota.id);
+      setErroItens(!!error);
+      setNotaItens(error ? [] : (data || []));
+    } catch {
+      setErroItens(true);
+      setNotaItens([]);
+    }
+  };
+
   const openDetalhe = async (nota) => {
     setNotaDetalhe(nota);
-    const { data } = await listarItensDaNota(nota.id);
-    setNotaItens(data || []);
+    await carregarItens(nota);
     setView("detalhe");
   };
+
+  const recarregarItens = () => (notaDetalhe ? carregarItens(notaDetalhe) : undefined);
 
   return {
     view,
@@ -273,6 +288,8 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
     notaDetalhe,
     setNotaDetalhe,
     notaItens,
+    erroItens,
+    recarregarItens,
     setNotaItens,
     currentUser,
     products,

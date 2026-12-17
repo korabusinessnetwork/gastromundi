@@ -59,14 +59,24 @@ export function useRelatorios() {
   const [opLogs,     setOpLogs]     = useState([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
 
+  // Leitura que falha não é "nenhum evento" (varredura de 2026-12-16, item 10).
+  const [erroLogs, setErroLogs] = useState(false);
+  const recarregarLogs = async () => {
+    setLoadingLogs(true);
+    try {
+      const { data, error } = await listarLogsOperador();
+      setErroLogs(!!error);
+      if (!error) setOpLogs(data ?? []);
+    } catch {
+      setErroLogs(true);
+    } finally {
+      setLoadingLogs(false);
+    }
+  };
+
   useEffect(() => {
     if (aba !== "Logs") return;
-    setLoadingLogs(true);
-    listarLogsOperador()
-      .then(({ data }) => {
-        setOpLogs(data ?? []);
-        setLoadingLogs(false);
-      });
+    recarregarLogs();
   }, [aba]);
 
   const isAdmin = ehGerencia(currentUser);
@@ -377,6 +387,8 @@ export function useRelatorios() {
     setOpLogs,
     loadingLogs,
     setLoadingLogs,
+    erroLogs,
+    recarregarLogs,
     users,
     currentUser,
     tenant,

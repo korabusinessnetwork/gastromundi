@@ -1,4 +1,3 @@
-import { listarLogsOperador } from "@/features/auditoria/dados/logsOperador";
 import {
   LuClipboardList, LuReceipt, LuLandmark
 } from "react-icons/lu";
@@ -12,7 +11,7 @@ import { tipoLog, fmtData } from "./apoio";
 // Aba Logs: o registro de ações dos operadores.
 export default function AbaLogs({ tela }) {
   const {
-    logTipo, setLogTipo, setOpLogs, loadingLogs, setLoadingLogs, sz, logsFiltrados, exportLogs,
+    logTipo, setLogTipo, loadingLogs, erroLogs, recarregarLogs, sz, logsFiltrados, exportLogs,
   } = tela;
   return (
           <div className="rel-aba">
@@ -29,11 +28,7 @@ export default function AbaLogs({ tela }) {
               ))}
               <div className="relatorio-view__log-acoes">
                 <button
-                  onClick={() => {
-                    setLoadingLogs(true);
-                    listarLogsOperador()
-                      .then(({ data }) => { setOpLogs(data ?? []); setLoadingLogs(false); });
-                  }}
+                  onClick={recarregarLogs}
                   className="relatorio-view__log-refresh"
                 >
                   {loadingLogs ? "Carregando…" : "↻ Atualizar"}
@@ -45,6 +40,11 @@ export default function AbaLogs({ tela }) {
             <div className="rel-conteudo">
               {loadingLogs ? (
                 <div className="rel-carregando">Carregando logs…</div>
+              ) : erroLogs ? (
+                <div className="relatorio-view__empty" role="alert">
+                  <div className="relatorio-view__empty-msg">Não deu para carregar o histórico de ações.</div>
+                  <button type="button" onClick={recarregarLogs} className="relatorio-view__log-refresh">Tentar de novo</button>
+                </div>
               ) : logsFiltrados.length === 0 ? (
                 <Empty icon={LuClipboardList} msg="Nenhum evento no período selecionado" sz={sz} />
               ) : (

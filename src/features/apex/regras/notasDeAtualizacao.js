@@ -36,6 +36,8 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Frente de caixa: se os combos e as opções de escolha não carregarem, um aviso em cima dos produtos explica e oferece tentar de novo, em vez de deixar vender sem perguntar o sabor." },
       { tipo: "corrigido", texto: "Mapa de mesas e reservas: quando as mesas não carregam, a tela diz isso e oferece tentar de novo, em vez de dizer que não há mesa cadastrada." },
       { tipo: "corrigido", texto: "Financeiro: quando o custo dos produtos não carrega, o cartão de lucro deixa de mostrar um valor inflado, e um aviso oferece tentar de novo." },
+      { tipo: "corrigido", texto: "Relatórios: quando o histórico de ações não carrega, a aba diz isso e oferece tentar de novo, em vez de dizer que não houve nenhum evento." },
+      { tipo: "corrigido", texto: "Notas de entrada: quando os itens de uma nota não carregam, o detalhe avisa e oferece tentar de novo, em vez de mostrar a nota vazia." },
     ],
   },
   {

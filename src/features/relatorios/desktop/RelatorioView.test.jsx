@@ -232,3 +232,30 @@ describe("RelatorioView, aviso do histórico local", () => {
   });
 });
 
+
+// Item 10 da varredura de 2026-12-16: a leitura dos logs que falhava virava
+// "Nenhum evento no período selecionado". Agora diz que não carregou.
+describe("RelatorioView, histórico de ações que não carregou", () => {
+  const adm = () => {
+    contexto.current = {
+      sales: [], fechamentos: [], pending: [], users: [],
+      currentUser: { role: "admin" }, tenant: null, metodosCustom: [],
+    };
+  };
+
+  it("avisa, não diz que não há evento, e tentar de novo recarrega", async () => {
+    adm();
+    mockSupabase.current.setTableError("operator_logs", { message: "permission denied" });
+    render(<RelatorioView />);
+    fireEvent.click(screen.getByText("Histórico de ações"));
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("Não deu para carregar o histórico de ações.");
+    expect(screen.queryByText("Nenhum evento no período selecionado")).toBeNull();
+
+    mockSupabase.current.setTableError("operator_logs", null);
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("Nenhum evento no período selecionado")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

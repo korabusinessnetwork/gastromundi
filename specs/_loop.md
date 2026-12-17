@@ -1,3 +1,10 @@
+## Rodada 186, histórico de ações e itens da nota avisam quando a leitura falha, 2026-12-17
+- Spec: specs/listas-que-nao-carregaram.md
+- Resultado: 3 de 3 critérios. `erroLogs`/`recarregarLogs` nos Relatórios (a aba deixa de chamar a camada
+  de dados direto) e `erroItens`/`recarregarItens` no detalhe da nota. 3 testes novos. Sem migration.
+- A varredura de 2026-12-16 está encerrada: os 10 achados corrigidos nas rodadas 176 a 186.
+- Próximo item recomendado: os dois achados registrados na rodada 185, margem do Desempenho e alerta de
+  custo do painel inicial quando as fichas técnicas não carregam.
 ## Rodada 185, Financeiro não mostra lucro inventado quando as fichas não carregam, 2026-12-17
 - Spec: specs/lucro-sem-fichas-nao-inventa.md
 - Resultado: 3 de 3 critérios. Estado próprio da carga das fichas, cartão de lucro sem valor e aviso com
