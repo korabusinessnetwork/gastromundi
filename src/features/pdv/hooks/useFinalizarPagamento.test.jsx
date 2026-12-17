@@ -41,6 +41,12 @@ vi.mock("@/features/pdv/regras/tef", async () => {
   return { ...actual, processarPagamentoTef: (...args) => processarPagamentoTefMock(...args) };
 });
 
+const reportarFalhaMock = vi.fn();
+vi.mock("@/lib/observabilidade", async () => {
+  const actual = await vi.importActual("@/lib/observabilidade");
+  return { ...actual, reportarFalha: (...args) => reportarFalhaMock(...args) };
+});
+
 import { setAppMock } from "@/test/mockApp";
 import { diaLocalDaqui } from "@/utils/datas";
 import { useFinalizarPagamento } from "./useFinalizarPagamento";
@@ -576,6 +582,76 @@ describe("useFinalizarPagamento, Leva 12 (offline-first no checkout)", () => {
     await expect(finalizarPagamento(selectedComanda, [], payload)).resolves.toBeDefined();
     await waitFor(() => expect(criarLancamentoMock).toHaveBeenCalledTimes(1));
     expect(appMock.enfileirarOffline).not.toHaveBeenCalled();
+  });
+});
+
+describe("useFinalizarPagamento, fiado que não entra na conta do cliente", () => {
+  const payloadFiado = {
+    ...payload,
+    total: 30,
+    clienteId: "cli-9",
+    cliente: { id: "cli-9", nome: "João Silva" },
+    pagamentos: [{ metodo: "fiado", valor: 30 }],
+  };
+
+  it("erro que não é de rede: a venda conclui, o operador é avisado com cliente e valor, e a falha é reportada", async () => {
+    criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { message: "violates row-level security policy", code: "42501" } });
+    const { appMock, finalizarPagamento } = setup();
+    const onAviso = vi.fn();
+
+    await expect(finalizarPagamento(selectedComanda, [], payloadFiado, { onAviso })).resolves.toBeDefined();
+    expect(appMock.addSale).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => expect(onAviso).toHaveBeenCalledTimes(1));
+    expect(onAviso).toHaveBeenCalledWith(
+      "A venda foi registrada, mas o fiado não entrou na conta de João Silva. Lance R$ 30,00 na ficha do cliente.",
+    );
+    expect(reportarFalhaMock).toHaveBeenCalledTimes(1);
+    const [erroReportado, contexto] = reportarFalhaMock.mock.calls[0];
+    expect(erroReportado).toMatchObject({ code: "42501" });
+    expect(contexto).toMatchObject({ risco: "fiado_sem_divida", acao: "criarLancamento", comanda: "5" });
+    expect(contexto.venda_id).toBe(appMock.addSale.mock.calls[0][0].id);
+    // Nada que identifique o cliente vai para o diagnóstico.
+    expect(JSON.stringify(contexto)).not.toContain("João");
+    expect(appMock.enfileirarOffline).not.toHaveBeenCalled();
+  });
+
+  it("sem o nome do cliente em mãos, o aviso fala da conta do cliente", async () => {
+    criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { message: "permission denied" } });
+    const { finalizarPagamento } = setup();
+    const onAviso = vi.fn();
+
+    await finalizarPagamento(selectedComanda, [], { ...payloadFiado, cliente: null, pagamentos: [{ metodo: "fiado", valor: 12.5 }], total: 12.5 }, { onAviso });
+
+    await waitFor(() => expect(onAviso).toHaveBeenCalledTimes(1));
+    expect(onAviso).toHaveBeenCalledWith(
+      "A venda foi registrada, mas o fiado não entrou na conta do cliente. Lance R$ 12,50 na ficha do cliente.",
+    );
+  });
+
+  it("erro de rede no fiado continua indo para a fila, sem aviso e sem reporte", async () => {
+    criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { message: "TypeError: Failed to fetch" } });
+    const { appMock, finalizarPagamento } = setup();
+    const onAviso = vi.fn();
+
+    await finalizarPagamento(selectedComanda, [], payloadFiado, { onAviso });
+
+    await waitFor(() => expect(appMock.enfileirarOffline).toHaveBeenCalledTimes(1));
+    expect(appMock.enfileirarOffline.mock.calls[0][0]).toMatchObject({ tipo: "insert_lancamento", dados: expect.objectContaining({ status: "previsto" }) });
+    expect(onAviso).not.toHaveBeenCalled();
+    expect(reportarFalhaMock).not.toHaveBeenCalled();
+  });
+
+  it("fiado gravado com sucesso não mostra aviso", async () => {
+    const { finalizarPagamento } = setup();
+    const onAviso = vi.fn();
+
+    await finalizarPagamento(selectedComanda, [], payloadFiado, { onAviso });
+
+    await waitFor(() => expect(criarLancamentoMock).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(onAviso).not.toHaveBeenCalled();
+    expect(reportarFalhaMock).not.toHaveBeenCalled();
   });
 });
 

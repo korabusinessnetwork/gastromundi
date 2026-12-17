@@ -59,7 +59,7 @@ export function useFinalizarPagamento() {
   const { removePending } = useComandas();
   const { addSale, conferirCaixaAberto } = useCaixa();
 
-  const finalizarPagamento = async (selected, cartItems, { pagamentos, total, taxaServico, valorTaxa, ajuste, valorAjuste, clienteId, cliente, dest }, { onNfce, semComanda = false } = {}) => {
+  const finalizarPagamento = async (selected, cartItems, { pagamentos, total, taxaServico, valorTaxa, ajuste, valorAjuste, clienteId, cliente, dest }, { onNfce, onAviso, semComanda = false } = {}) => {
     // TEF é só online: a maquininha precisa de comunicação em tempo real —
     // não dá pra "guardar pra depois" uma cobrança de cartão. Métodos sem
     // TEF (dinheiro, Pix etc.) podem fechar offline: a venda entra na fila
@@ -150,6 +150,15 @@ export function useFinalizarPagamento() {
           // recriada no reenvio. Outros erros seguem fire-and-forget (a
           // venda nunca é bloqueada pelo financeiro).
           if (isErroDeRede(error)) enfileirarOffline({ tipo: "insert_lancamento", dados, usuario: currentUser?.username });
+          // Fiado é a dívida do cliente: o saldo devedor sai deste lançamento.
+          // Recusado pelo servidor (permissão, validação), a venda continua
+          // gravada, mas o cliente sairia sem dever nada e ninguém saberia.
+          // Avisa o operador com o caminho e sobe para o diagnóstico.
+          else if (error && isFiado(p.metodo)) {
+            reportarFalha(error, { risco: "fiado_sem_divida", acao: "criarLancamento", comanda: selected.comanda, venda_id: sale.id });
+            const conta = cliente?.nome ? `de ${cliente.nome}` : "do cliente";
+            onAviso?.(`A venda foi registrada, mas o fiado não entrou na conta ${conta}. Lance ${formatarReais(valorPagamento)} na ficha do cliente.`);
+          }
         }
       } catch (err) {
         console.error("financeiro (receita por venda):", resumoErro(err));
