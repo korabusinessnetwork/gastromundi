@@ -70,7 +70,10 @@ describe("AdminView, carga", () => {
     await user.click(screen.getByRole("button", { name: /^salvar$/i }));
 
     expect(gravacoes).toHaveLength(0);
-    expect(screen.getByRole("alert")).toHaveTextContent(/recarregue/i);
+    // Item 6 da varredura de 2026-12-16: a mensagem aparece dentro da janela,
+    // não só no topo da página, que fica atrás do fundo escuro.
+    const janela = screen.getByPlaceholderText("Nome do fornecedor").closest(".admin__modal");
+    expect(within(janela).getByRole("alert")).toHaveTextContent(/recarregue/i);
     expect(screen.getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
   });
 
@@ -93,7 +96,9 @@ describe("AdminView, salvar fornecedor", () => {
     await user.type(screen.getByPlaceholderText("Nome do fornecedor"), "Atacadão Norte");
     await user.click(screen.getByRole("button", { name: /^salvar$/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/não deu para salvar. a alteração não foi gravada/i);
+    // Item 6 da varredura de 2026-12-16: dentro da janela, não atrás dela.
+    const janela = screen.getByPlaceholderText("Nome do fornecedor").closest(".admin__modal");
+    expect(await within(janela).findByRole("alert")).toHaveTextContent(/não deu para salvar. a alteração não foi gravada/i);
     // O que o usuário digitou continua na tela — fechar o modal aqui jogaria
     // o cadastro fora sem ter gravado nada.
     expect(screen.getByPlaceholderText("Nome do fornecedor")).toHaveValue("Atacadão Norte");
@@ -132,7 +137,9 @@ describe("AdminView, excluir fornecedor", () => {
 
     await user.click(screen.getByRole("button", { name: /excluir/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/não deu para salvar/i);
+    // Item 6 da varredura de 2026-12-16: dentro da confirmação, não atrás dela.
+    const confirmacao = screen.getByText(/será removido permanentemente/i).closest(".admin__delete-modal");
+    expect(await within(confirmacao).findByRole("alert")).toHaveTextContent(/não deu para excluir/i);
     expect(screen.getByRole("cell", { name: "Distribuidora Sul" })).toBeInTheDocument();
     // A confirmação continua aberta: fechá-la aqui daria a entender que a
     // exclusão foi feita, quando o banco recusou.

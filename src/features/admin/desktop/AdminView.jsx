@@ -73,16 +73,23 @@ export default function AdminView() {
   // Devolve { error } e só atualiza a tela quando o banco confirmou: antes o
   // upsert não era conferido, então a ficha técnica aparecia salva na tela e
   // sumia no próximo carregamento.
-  const handleSave = async (key, value) => {
+  // A mensagem volta para quem chamou, que a mostra dentro da própria janela:
+  // no topo da página ela ficava atrás do fundo escuro da janela aberta
+  // (varredura de 2026-12-16, item 6). O topo fica para a falha de carga.
+  const handleSave = async (key, value, acao = "salvar") => {
     if (leituraFalhou) {
-      setErroTela("Nada foi salvo: os dados não carregaram, e salvar agora apagaria o que já existe. Recarregue a página.");
-      return { error: { message: "leitura_falhou" } };
+      const mensagem = "Nada foi salvo: os dados não carregaram, e salvar agora apagaria o que já existe. Recarregue a página.";
+      setErroTela(mensagem);
+      return { error: { message: "leitura_falhou" }, mensagem };
     }
-    setErroTela("");
     const { error } = await salvarCadastroAdministrativo(key, value);
     if (error) {
-      setErroTela("Não deu para salvar. A alteração não foi gravada, tente de novo.");
-      return { error };
+      return {
+        error,
+        mensagem: acao === "excluir"
+          ? "Não deu para excluir. Nada foi apagado, tente de novo."
+          : "Não deu para salvar. A alteração não foi gravada, tente de novo.",
+      };
     }
     if (key === "fichas_tecnicas") setFichas(value);
     if (key === "fornecedores")    setFornecedores(value);
@@ -131,9 +138,9 @@ export default function AdminView() {
           <GradeInicial sz={sz} secoes={secoesVisiveis} onSelecionar={setSecao} onNavegar={navigate} fichas={fichas} fornecedores={fornecedores} compras={compras} impostos={impostos} notasFiscaisCount={notasFiscaisCount} />
         ) : (
           <>
-            {secao === "fichas"       && <FichasTecnicasTab sz={sz} fichas={fichas}             products={products} estoque={estoque} onSave={handleSave} onDelete={handleSave} />}
-            {secao === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} onSave={handleSave} onDelete={handleSave} />}
-            {secao === "compras"      && <ComprasTab        sz={sz} compras={compras}           fornecedores={fornecedores} onSave={handleSave} onDelete={handleSave} />}
+            {secao === "fichas"       && <FichasTecnicasTab sz={sz} fichas={fichas}             products={products} estoque={estoque} onSave={handleSave} onDelete={(k, v) => handleSave(k, v, "excluir")} />}
+            {secao === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} onSave={handleSave} onDelete={(k, v) => handleSave(k, v, "excluir")} />}
+            {secao === "compras"      && <ComprasTab        sz={sz} compras={compras}           fornecedores={fornecedores} onSave={handleSave} onDelete={(k, v) => handleSave(k, v, "excluir")} />}
             {secao === "impostos"     && <ImpostosAdmin      sz={sz} />}
             {secao === "notas_fiscais" && (
               <NotasFiscaisTab
@@ -141,7 +148,7 @@ export default function AdminView() {
                 fornecedores={fornecedores}
                 onAddFornecedor={async (forn) => {
                   const nova = [...fornecedores, { ...FORN_VAZIO, ...forn, id: uid() }];
-                  await handleSave("fornecedores", nova);
+                  return handleSave("fornecedores", nova);
                 }}
               />
             )}

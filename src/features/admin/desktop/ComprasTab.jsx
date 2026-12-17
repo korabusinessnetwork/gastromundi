@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { hojeLocalISO } from "@/utils/datas";
 import {
   LuPlus, LuPencil, LuTrash2, LuX, LuShoppingCart, LuCalendar
@@ -18,6 +18,12 @@ export default function ComprasTab({ compras, fornecedores, onSave, onDelete }) 
   const [form,     setForm]     = useState(null);
   const [saving,   setSaving]   = useState(false);
   const [deleteId, setDeleteId] = useState(null);
+  // Recusa do banco aparece dentro da janela aberta (varredura de 2026-12-16,
+  // item 6). Some ao abrir outra janela ou fechar esta.
+  const [erro, setErro] = useState("");
+  const [erroExcluir, setErroExcluir] = useState("");
+  useEffect(() => { setErro(""); }, [form?.id]);
+  useEffect(() => { setErroExcluir(""); }, [deleteId]);
 
   const abrirNova   = () => setForm({ ...COMPRA_VAZIA, id: uid(), data: hojeLocalISO() });
   const abrirEditar = (c) => setForm({ ...c, itens: comUid(c.itens ?? []) });
@@ -33,21 +39,23 @@ export default function ComprasTab({ compras, fornecedores, onSave, onDelete }) 
   const salvar = async () => {
     if (!form?.fornecedor?.trim()) return;
     setSaving(true);
+    setErro("");
     const forn = form.fornecedor === "__outro" ? (form._fornecedorCustom?.trim() || "") : form.fornecedor;
     const total = form.itens.reduce((s, it) => s + (parseFloat(it.qtd) || 0) * (parseFloat(it.valorUnit) || 0), 0);
     const { _fornecedorCustom, ...rest } = form;
     // Mesmo motivo da ficha: `config` é jsonb livre e guardaria o `uid` sem reclamar.
     const atualizada = [...compras.filter(c => c.id !== form.id), { ...rest, fornecedor: forn, total, itens: listaSemUid(rest.itens ?? []) }]
       .sort((a, b) => new Date(b.data) - new Date(a.data));
-    const { error } = await onSave("compras", atualizada);
+    const { error, mensagem } = await onSave("compras", atualizada);
     setSaving(false);
-    if (error) return;
+    if (error) { setErro(mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo."); return; }
     fechar();
   };
 
   const excluir = async () => {
-    const { error } = await onDelete("compras", compras.filter(c => c.id !== deleteId));
-    if (error) return;
+    setErroExcluir("");
+    const { error, mensagem } = await onDelete("compras", compras.filter(c => c.id !== deleteId));
+    if (error) { setErroExcluir(mensagem ?? "Não deu para excluir. Nada foi apagado, tente de novo."); return; }
     setDeleteId(null);
   };
 
@@ -103,7 +111,7 @@ export default function ComprasTab({ compras, fornecedores, onSave, onDelete }) 
       )}
 
       {form && (
-        <ModalBase title={compras.find(c => c.id === form.id) ? "Editar Compra" : "Registrar Compra"} onClose={fechar} onSave={salvar} saving={saving} width={620}>
+        <ModalBase erro={erro} title={compras.find(c => c.id === form.id) ? "Editar Compra" : "Registrar Compra"} onClose={fechar} onSave={salvar} saving={saving} width={620}>
           <div className="admin__form-duas-colunas">
             <Field label="Fornecedor *">
               {fns.length > 0 ? (
@@ -169,7 +177,7 @@ export default function ComprasTab({ compras, fornecedores, onSave, onDelete }) 
       )}
 
       {deleteId && (
-        <DeleteConfirm msg="Esta compra será removida permanentemente." onCancel={() => setDeleteId(null)} onConfirm={excluir} />
+        <DeleteConfirm erro={erroExcluir} msg="Esta compra será removida permanentemente." onCancel={() => setDeleteId(null)} onConfirm={excluir} />
       )}
     </div>
   );

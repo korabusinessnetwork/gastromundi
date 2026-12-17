@@ -150,7 +150,7 @@ export default function NotaManual({ nf }) {
                   <input className="nf-tab__campo nf-manual__input" placeholder="00.000.000/0000-00" value={novoFornForm.cnpj} onChange={e => setNovoFornForm(f => ({ ...f, cnpj: e.target.value }))} />
                 </div>
               </div>
-              {novoFornErro && <div className="nf-tab__sub nf-manual__modal-erro">{novoFornErro}</div>}
+              {novoFornErro && <div role="alert" className="nf-tab__sub nf-manual__modal-erro">{novoFornErro}</div>}
               <div className="nf-manual__modal-acoes">
                 <button
                   onClick={() => { setShowNovoForn(false); setNovoFornErro(""); }}

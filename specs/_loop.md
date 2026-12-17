@@ -1,3 +1,9 @@
+## Rodada 182, Administrativo mostra o erro de salvar ou excluir dentro da janela, 2026-12-17
+- Spec: specs/admin-erro-dentro-da-janela.md
+- Resultado: 5 de 5 critérios. `handleSave` devolve a mensagem, as três abas a mostram em `ModalBase` e
+  `DeleteConfirm`; o "Cadastrar fornecedor" da nota manual mostra a recusa. Sem migration.
+- Próximo item recomendado: o 7 da varredura de 2026-12-16, combos e escolhas que não carregam no PDV
+  e o caixa vende sem perguntar o sabor (`usePdv.js`).
 ## Rodada 181, excluir produto que o banco recusa avisa na janela, 2026-12-17
 - Spec: specs/excluir-produto-recusado-avisa.md
 - Resultado: 4 de 4 critérios. A janela fica aberta com a mensagem (produto em combo tem a sua) e o log

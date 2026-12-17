@@ -4,7 +4,7 @@ import {
   LuX, LuCheck
 } from "react-icons/lu";
 
-export default function ModalBase({ title, onClose, onSave, saveLabel = "Salvar", saving, width = 540, children }) {
+export default function ModalBase({ title, onClose, onSave, saveLabel = "Salvar", saving, width = 540, erro, children }) {
   return createPortal(
     <div
       {...fecharAoClicarFora(onClose)}
@@ -21,6 +21,7 @@ export default function ModalBase({ title, onClose, onSave, saveLabel = "Salvar"
           </button>
         </div>
         {children}
+        {erro && <div role="alert" className="admin__modal-erro">{erro}</div>}
         <div className="admin__modal-botoes">
           <button onClick={onClose} className="admin__modal-cancelar">
             Cancelar

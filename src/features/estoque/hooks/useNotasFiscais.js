@@ -78,8 +78,15 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
   const salvarNovoFornecedor = async (nome, cnpj) => {
     if (!onAddFornecedor) return;
     setFornSaving(true);
-    await onAddFornecedor({ nome: nome.trim(), cnpj: cnpj?.trim() || "" });
+    setNovoFornErro("");
+    // A recusa do banco aparece na janela (varredura de 2026-12-16, item 6):
+    // antes ela ficava aberta sem dizer nada.
+    const { error, mensagem } = (await onAddFornecedor({ nome: nome.trim(), cnpj: cnpj?.trim() || "" })) ?? {};
     setFornSaving(false);
+    if (error) {
+      setPendingFornNome(null);
+      setNovoFornErro(mensagem ?? "Não deu para cadastrar o fornecedor. Tente de novo.");
+    }
   };
 
   // Seletor manual: fornecedor selecionado pelo id

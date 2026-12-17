@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
 import { useResponsive } from "@/utils/hooks";
@@ -27,6 +27,12 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
   const [form,        setForm]        = useState(null);
   const [saving,      setSaving]      = useState(false);
   const [deleteId,    setDeleteId]    = useState(null);
+  // Recusa do banco aparece dentro da janela aberta (varredura de 2026-12-16,
+  // item 6). Some ao abrir outra janela ou fechar esta.
+  const [erro, setErro] = useState("");
+  const [erroExcluir, setErroExcluir] = useState("");
+  useEffect(() => { setErro(""); }, [form?.id]);
+  useEffect(() => { setErroExcluir(""); }, [deleteId]);
   const [busca,          setBusca]          = useState("");
   const [buscaPrato,     setBuscaPrato]     = useState("");
   const [showPratoDD,    setShowPratoDD]    = useState(false);
@@ -102,20 +108,22 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
   const salvar = async () => {
     if (!form?.produtoId) return;
     setSaving(true);
+    setErro("");
     // O `uid` das linhas é chave de renderização: o destino aqui é um jsonb livre,
     // que aceitaria o campo calado e o devolveria como se fosse dado da ficha.
     const nova = [...fichas.filter(f => f.id !== form.id), { ...form, ingredientes: listaSemUid(form.ingredientes ?? []) }];
     // Fecha só quando gravou. Antes o modal fechava mesmo com o banco
     // recusando, e a ficha inteira que o usuário digitou ia embora com ele.
-    const { error } = await onSave("fichas_tecnicas", nova);
+    const { error, mensagem } = await onSave("fichas_tecnicas", nova);
     setSaving(false);
-    if (error) return;
+    if (error) { setErro(mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo."); return; }
     fechar();
   };
 
   const excluir = async () => {
-    const { error } = await onDelete("fichas_tecnicas", fichas.filter(f => f.id !== deleteId));
-    if (error) return;
+    setErroExcluir("");
+    const { error, mensagem } = await onDelete("fichas_tecnicas", fichas.filter(f => f.id !== deleteId));
+    if (error) { setErroExcluir(mensagem ?? "Não deu para excluir. Nada foi apagado, tente de novo."); return; }
     setDeleteId(null);
   };
 
@@ -259,7 +267,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
 
       {/* Modal da Ficha */}
       {form && (
-        <ModalBase
+        <ModalBase erro={erro}
           title={fichas.find(f => f.id === form.id) ? "Editar Ficha Técnica" : "Nova Ficha Técnica"}
           onClose={fechar}
           onSave={salvar}
@@ -516,7 +524,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
       )}
 
       {deleteId && (
-        <DeleteConfirm
+        <DeleteConfirm erro={erroExcluir}
           msg={<><strong>{fichas.find(f => f.id === deleteId)?.nome}</strong> será removida permanentemente.</>}
           onCancel={() => setDeleteId(null)}
           onConfirm={excluir}

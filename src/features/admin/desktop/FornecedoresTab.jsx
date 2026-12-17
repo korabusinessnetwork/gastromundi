@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   LuPencil, LuTrash2, LuTruck
 } from "react-icons/lu";
@@ -16,6 +16,12 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
   const [form,     setForm]     = useState(null);
   const [saving,   setSaving]   = useState(false);
   const [deleteId, setDeleteId] = useState(null);
+  // Recusa do banco aparece dentro da janela aberta (varredura de 2026-12-16,
+  // item 6). Some ao abrir outra janela ou fechar esta.
+  const [erro, setErro] = useState("");
+  const [erroExcluir, setErroExcluir] = useState("");
+  useEffect(() => { setErro(""); }, [form?.id]);
+  useEffect(() => { setErroExcluir(""); }, [deleteId]);
 
   const abrirNovo   = () => setForm({ ...FORN_VAZIO, id: uid() });
   const abrirEditar = (f) => setForm({ ...f });
@@ -25,16 +31,18 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
   const salvar = async () => {
     if (!form?.nome?.trim()) return;
     setSaving(true);
+    setErro("");
     const nova = [...fornecedores.filter(f => f.id !== form.id), { ...form, nome: form.nome.trim() }];
-    const { error } = await onSave("fornecedores", nova);
+    const { error, mensagem } = await onSave("fornecedores", nova);
     setSaving(false);
-    if (error) return;
+    if (error) { setErro(mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo."); return; }
     fechar();
   };
 
   const excluir = async () => {
-    const { error } = await onDelete("fornecedores", fornecedores.filter(f => f.id !== deleteId));
-    if (error) return;
+    setErroExcluir("");
+    const { error, mensagem } = await onDelete("fornecedores", fornecedores.filter(f => f.id !== deleteId));
+    if (error) { setErroExcluir(mensagem ?? "Não deu para excluir. Nada foi apagado, tente de novo."); return; }
     setDeleteId(null);
   };
 
@@ -83,7 +91,7 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
       )}
 
       {form && (
-        <ModalBase title={fornecedores.find(f => f.id === form.id) ? "Editar Fornecedor" : "Novo Fornecedor"} onClose={fechar} onSave={salvar} saving={saving}>
+        <ModalBase erro={erro} title={fornecedores.find(f => f.id === form.id) ? "Editar Fornecedor" : "Novo Fornecedor"} onClose={fechar} onSave={salvar} saving={saving}>
           <div className="admin__form-duas-colunas">
             <Field label="Nome *"><Inp value={form.nome} onChange={v => setF("nome", v)} placeholder="Nome do fornecedor" /></Field>
             <Field label="Categoria"><Inp value={form.categoria} onChange={v => setF("categoria", v)} placeholder="Ex: Bebidas, Carnes..." /></Field>
@@ -101,7 +109,7 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
       )}
 
       {deleteId && (
-        <DeleteConfirm msg={<><strong>{fornecedores.find(f => f.id === deleteId)?.nome}</strong> será removido permanentemente.</>} onCancel={() => setDeleteId(null)} onConfirm={excluir} />
+        <DeleteConfirm erro={erroExcluir} msg={<><strong>{fornecedores.find(f => f.id === deleteId)?.nome}</strong> será removido permanentemente.</>} onCancel={() => setDeleteId(null)} onConfirm={excluir} />
       )}
     </div>
   );

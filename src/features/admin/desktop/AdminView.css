@@ -1361,3 +1361,16 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+/* Recusa do banco dentro da janela de salvar ou excluir (varredura de
+   2026-12-16, item 6): no topo da página ela ficava atrás do fundo escuro. */
+.admin__modal-erro {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gm-red) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gm-red) 27%, transparent);
+  color: var(--gm-red);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
