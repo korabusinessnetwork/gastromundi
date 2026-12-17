@@ -8,6 +8,7 @@ import { useConfigCarga } from "@/context/ConfigProvider";
 import { useCatalogoCarga } from "@/context/CatalogoProvider";
 import { useCatalogo } from "@/context/CatalogoContext";
 import { useComandasCarga } from "@/context/ComandasProvider";
+import { useComandas } from "@/context/ComandasContext";
 import { useCaixaCarga } from "@/context/CaixaProvider";
 import { useCaixa } from "@/context/CaixaContext";
 import { lerConfigDaAbertura } from "@/features/configuracoes/dados/config";
@@ -18,7 +19,7 @@ import {
 import { listarFechamentos, listarMovimentosRecentes } from "@/features/caixa/dados/caixa";
 import { listarComandas } from "@/features/comandas/dados/comandas";
 import { useReleituraAoVoltar } from "./useReleituraAoVoltar";
-import { filaOffline } from "@/lib/offline/filaApp";
+import { filaOffline, prontoOffline } from "@/lib/offline/filaApp";
 import { listarProdutos } from "@/features/cardapio/dados/produtos";
 import { listarGruposCategoria, listarCategoriaGrupos } from "@/features/cardapio/dados/gruposCategoria";
 import {
@@ -33,6 +34,8 @@ import { montarVendaLegada } from "@/features/caixa/regras/vendas";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { setTenantObservabilidade } from "@/lib/observabilidade";
 import { salvarSnapshot, lerSnapshot } from "@/lib/offline/snapshot";
+import { aplicarFilaNasComandas } from "@/features/comandas/regras/comandasDaFila";
+import { useCopiaOfflineDasComandas } from "./useCopiaOfflineDasComandas";
 import IndicadorRede from "@/components/shared/IndicadorRede";
 import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
 import { partesQueNaoCarregaram } from "./regras/falhaNaCarga";
@@ -55,6 +58,18 @@ import { useDrenoFilaOffline } from "./useDrenoFilaOffline";
 // Código Postgres de coluna inexistente: o app pediu uma coluna que a
 // migration correspondente ainda não criou no banco.
 const PG_COLUNA_INEXISTENTE = "42703";
+
+// Rodada 196 (C10): a fila mora no IndexedDB, que responde depois da subida da
+// página. Sem esperar, a fila lida na abertura sem internet ainda estaria
+// vazia. O prazo existe porque há navegador em que o IndexedDB não responde, e
+// a abertura do PDV não pode ficar presa nisso; passado o prazo, vale a cópia.
+const PRAZO_FILA_HIDRATADA_MS = 2000;
+
+function esperarFilaHidratada() {
+  let timer;
+  const prazo = new Promise((resolve) => { timer = setTimeout(resolve, PRAZO_FILA_HIDRATADA_MS); });
+  return Promise.race([prontoOffline, prazo]).finally(() => clearTimeout(timer));
+}
 
 
 // Monta o mapa de permissões por cargo CIENTE do tenant: parte do default
@@ -110,6 +125,10 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   // As comandas em aberto moram no ComandasProvider desde a tarefa 2.9.
 
   const cargaComandas = useComandasCarga();
+  // Rodada 196 (C10): a cópia offline das comandas acompanha a tela, e não só a
+  // última carga com internet.
+  const { pending } = useComandas();
+  const copiaComandas = useCopiaOfflineDasComandas({ comandas: pending, tenantIdRef });
   // O caixa (vendas, fechamentos, fundo, abertura, movimentos) mora no
   // CaixaProvider desde a tarefa 2.9.
   const {
@@ -251,6 +270,9 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   // "Conectando ao caixa…" nem a tela da Ponte em "Carregando…" para sempre.
   async function bootstrap() {
     cargaSessao.definirCarregando(true);
+    // Até esta carga definir as comandas, a lista na tela não é a deste
+    // estabelecimento (ou é a vazia do começo) e não pode ir para a cópia.
+    copiaComandas.esquecerCarga();
     // Cada carga recomeça sem o carimbo de "abriu sem internet": um bootstrap
     // que agora deu certo (login depois de a conexão voltar) não pode deixar a
     // tela dizendo que o estabelecimento está sem rede.
@@ -327,10 +349,18 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         // perfil falha por rede e existe sessão local salva — sem ele a
         // restauração parava antes e este trecho nunca rodava nesse cenário.
         cargaOffline.definirAbriuSemInternet(true);
-        const snapshot = lerSnapshot(window.localStorage, tenantIdRef.current);
+        const tenant = tenantIdRef.current;
+        const snapshot = lerSnapshot(window.localStorage, tenant);
         if (snapshot) {
           if (snapshot.products?.length) cargaCatalogo.definirProdutos(snapshot.products);
-          if (snapshot.pending)          cargaComandas.definirComandas(snapshot.pending);
+          if (snapshot.pending) {
+            // Rodada 196 (C10): o que este aparelho fez sem internet e ainda
+            // está na fila vai por cima da cópia, senão comanda cobrada voltava
+            // aberta e item lançado sumia da tela. Só o deste estabelecimento.
+            await esperarFilaHidratada();
+            cargaComandas.definirComandas(aplicarFilaNasComandas(snapshot.pending, filaOffline.listar(), tenant));
+            copiaComandas.comandasCarregadas(tenant);
+          }
           if (snapshot.estoque)          cargaCatalogo.definirSaldos(snapshot.estoque);
           if (snapshot.estoqueMinimos)   cargaCatalogo.definirMinimos(snapshot.estoqueMinimos);
           const config = snapshot.config ?? {};
@@ -347,7 +377,10 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       if (movimentosData) cargaCaixa.definirMovimentos(movimentosData);
 
       if (productsData?.length)    cargaCatalogo.definirProdutos(productsData);
-      if (pendingData)             cargaComandas.definirComandas(pendingData);
+      if (pendingData) {
+        cargaComandas.definirComandas(pendingData);
+        copiaComandas.comandasCarregadas(tenantIdRef.current);
+      }
       if (salesData)               cargaCaixa.definirVendas(salesData);
       // Matriz de permissões por cargo deste tenant (fallback no roles.js).
       const mapaCargos = montarMapaCargos(rolePermsData);

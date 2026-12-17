@@ -65,3 +65,22 @@ export function limparCopiaAoSair(storage, pendenciasNaFila, chave = CHAVE_SNAPS
     return false;
   }
 }
+
+/**
+ * Rodada 196 (C10): troca uma parte da cópia offline (as comandas, por exemplo)
+ * e mantém o resto como a última carga deixou. Só grava na cópia que já existe
+ * e é deste estabelecimento: sem estabelecimento conhecido, sem cópia, ou com a
+ * cópia de outro estabelecimento no navegador, não grava nada (fail-closed).
+ * Nunca lança.
+ *
+ * @param {Storage} storage
+ * @param {string} tenantId
+ * @param {object} parte campos a trocar
+ * @returns {boolean} se gravou
+ */
+export function atualizarSnapshot(storage, tenantId, parte, chave = CHAVE_SNAPSHOT) {
+  if (!tenantId) return false;
+  const atual = lerSnapshot(storage, tenantId, chave);
+  if (!atual) return false;
+  return salvarSnapshot(storage, { ...atual, ...parte }, tenantId, chave);
+}

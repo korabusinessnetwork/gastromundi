@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { salvarSnapshot, lerSnapshot, CHAVE_SNAPSHOT, limparCopiaAoSair } from "./snapshot";
+import { salvarSnapshot, lerSnapshot, CHAVE_SNAPSHOT, limparCopiaAoSair, atualizarSnapshot } from "./snapshot";
 
 // Storage mínimo compatível com localStorage para os testes.
 const criarStorage = () => {
@@ -82,5 +82,60 @@ describe("limparCopiaAoSair", () => {
     salvarSnapshot(s, { products: [] }, "t1");
     expect(limparCopiaAoSair(s, 2)).toBe(false);
     expect(s.getItem(CHAVE_SNAPSHOT)).not.toBeNull();
+  });
+});
+
+// Rodada 196 (C10): a cópia das comandas acompanha o dia; o resto da cópia
+// (cardápio, estoque, caixa) fica como a última carga deixou.
+describe("atualizarSnapshot", () => {
+  it("troca só a parte pedida e mantém o resto e o carimbo", () => {
+    const s = criarStorage();
+    salvarSnapshot(s, { products: [{ id: 1 }], pending: [{ id: "c12" }], config: { fundoAtual: 200 } }, "t1");
+
+    expect(atualizarSnapshot(s, "t1", { pending: [{ id: "c12" }, { id: "c20" }] })).toBe(true);
+
+    const lido = lerSnapshot(s, "t1");
+    expect(lido.pending.map((c) => c.id)).toEqual(["c12", "c20"]);
+    expect(lido.products).toEqual([{ id: 1 }]);
+    expect(lido.config).toEqual({ fundoAtual: 200 });
+    expect(lido.__tenant).toBe("t1");
+  });
+
+  it("não grava na cópia de outro estabelecimento", () => {
+    const s = criarStorage();
+    salvarSnapshot(s, { products: [], pending: [{ id: "de-t2" }] }, "t2");
+
+    expect(atualizarSnapshot(s, "t1", { pending: [{ id: "de-t1" }] })).toBe(false);
+
+    expect(lerSnapshot(s, "t2").pending).toEqual([{ id: "de-t2" }]);
+  });
+
+  it("sem estabelecimento conhecido não grava, nem na cópia antiga sem carimbo", () => {
+    const s = criarStorage();
+    salvarSnapshot(s, { products: [], pending: [] }, null);
+
+    expect(atualizarSnapshot(s, null, { pending: [{ id: "x" }] })).toBe(false);
+    expect(atualizarSnapshot(s, undefined, { pending: [{ id: "x" }] })).toBe(false);
+    expect(lerSnapshot(s, null).pending).toEqual([]);
+  });
+
+  it("sem cópia nenhuma não cria uma pela metade", () => {
+    const s = criarStorage();
+
+    expect(atualizarSnapshot(s, "t1", { pending: [{ id: "c12" }] })).toBe(false);
+    expect(s.getItem(CHAVE_SNAPSHOT)).toBeNull();
+  });
+
+  it("storage cheio ou bloqueado não lança", () => {
+    const quebrado = {
+      getItem: () => { throw new Error("bloqueado"); },
+      setItem: () => { throw new Error("cheio"); },
+    };
+    expect(atualizarSnapshot(quebrado, "t1", { pending: [] })).toBe(false);
+
+    const cheio = criarStorage();
+    salvarSnapshot(cheio, { pending: [] }, "t1");
+    cheio.setItem = () => { throw new Error("cheio"); };
+    expect(atualizarSnapshot(cheio, "t1", { pending: [{ id: "c12" }] })).toBe(false);
   });
 });
