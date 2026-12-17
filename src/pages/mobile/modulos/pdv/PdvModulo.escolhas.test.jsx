@@ -137,6 +137,16 @@ describe("PDV rápido do celular, produto com escolha", () => {
     expect(cartao("Refrigerante")).toHaveTextContent(/^2/);
   });
 
+  it("os botões de quantidade dizem de qual escolha é a linha, para quem usa leitor de tela", async () => {
+    montar();
+    await carregado();
+    adicionarRefri("Coca");
+    adicionarRefri("Fanta");
+
+    expect(screen.getByRole("button", { name: "Mais Refrigerante, Coca" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remover Refrigerante, Fanta" })).toBeInTheDocument();
+  });
+
   it("o cartão do produto com escolha diz o preço a partir de, como no computador", async () => {
     montar();
     await carregado();

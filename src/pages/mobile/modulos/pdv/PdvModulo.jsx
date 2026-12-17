@@ -30,6 +30,10 @@ import {
   LuCircleAlert, LuCircleCheck, LuCloudOff, LuLoaderCircle, LuLock, LuMinus, LuPlus, LuPrinter, LuSearch, LuSearchX, LuShoppingCart, LuTrash, LuWifiOff
 } from "react-icons/lu";
 import { fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
+
+// Nome da linha do carrinho para os botões de quantidade: com duas linhas do
+// mesmo produto (Coca e Fanta), quem usa leitor de tela precisa saber qual muda.
+const nomeDaLinha = (item) => (fmtEscolhas(item) ? `${item.name}, ${fmtEscolhas(item)}` : item.name);
 import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
 import Cabecalho from "./Cabecalho";
 import { precoDoItem } from "./apoio";
@@ -357,7 +361,7 @@ export default function PdvModulo({ onVoltar }) {
                     className="pdv-modulo__stepperBotao"
                     onClick={() => mudarQtd(index, item.qty - 1)}
                     aria-label={
-                      item.qty <= 1 ? `Remover ${item.name}` : `Menos ${item.name}`
+                      item.qty <= 1 ? `Remover ${nomeDaLinha(item)}` : `Menos ${nomeDaLinha(item)}`
                     }
                   >
                     {item.qty <= 1 ? (
@@ -371,7 +375,7 @@ export default function PdvModulo({ onVoltar }) {
                     type="button"
                     className="pdv-modulo__stepperBotao"
                     onClick={() => mudarQtd(index, item.qty + 1)}
-                    aria-label={`Mais ${item.name}`}
+                    aria-label={`Mais ${nomeDaLinha(item)}`}
                   >
                     <LuPlus aria-hidden="true" />
                   </button>

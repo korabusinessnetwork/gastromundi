@@ -22,6 +22,7 @@ import {
   buscarPedidosPonte, confirmarPedidosPonte, montarEnderecoPalm, vincularPonte,
 } from "@/features/ponte/dados/ponte";
 import { carregarTodosGrupos } from "@/features/cardapio/dados/gruposEscolha";
+import { guardarCopiaDosGruposDeEscolha, lerCopiaDosGruposDeEscolha } from "@/features/cardapio/dados/copiaDosGruposDeEscolha";
 import { imprimirLancamento } from "@/features/impressao/regras/despacho";
 import { chaveLancamento, registroLancamentos } from "@/features/impressao/regras/lancamentos";
 import {
@@ -169,8 +170,9 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
   const cicloAtivoRef = useRef(false);
   const snapshotEnviadoEmRef = useRef(0);
   // Grupos de escolha que vão no catálogo da Ponte (rodada 200): a última
-  // carga boa (null = nenhuma ainda), quando foi pedida a última e se há uma
-  // em andamento.
+  // carga boa, carimbada com o estabelecimento que a pediu ({ tenantId,
+  // porProduto }, null = nenhuma ainda), quando foi pedida a última e se há
+  // uma em andamento.
   const gruposRef = useRef(null);
   const gruposPedidosEmRef = useRef(0);
   const carregandoGruposRef = useRef(false);
@@ -327,13 +329,31 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         // conferir o preço. A carga é a do PDV (`carregarTodosGrupos`), no
         // máximo uma por minuto, e não é esperada aqui: sem a internet do
         // provedor ela pode demorar, e os pedidos do Wi-Fi não podem esperar.
+        //
+        // Ajuste da integração: a carga vale só para o estabelecimento que a
+        // pediu (outro que entre no mesmo computador começa do zero), a carga
+        // boa fica guardada no aparelho, e o caixa aberto já sem internet usa
+        // essa cópia guardada, porque é justamente na queda que o garçom
+        // precisa do Wi-Fi do caixa.
+        const tenantAtual = estadoRef.current.estabelecimento?.id ?? null;
+        if (gruposRef.current && gruposRef.current.tenantId !== tenantAtual) {
+          gruposRef.current = null;
+          gruposPedidosEmRef.current = 0;
+        }
         if (agora - gruposPedidosEmRef.current > SNAPSHOT_MIN_MS && !carregandoGruposRef.current) {
           gruposPedidosEmRef.current = agora;
           carregandoGruposRef.current = true;
+          const usarCopiaGuardada = () => {
+            if (gruposRef.current) return;
+            const copia = lerCopiaDosGruposDeEscolha();
+            if (copia) gruposRef.current = { tenantId: tenantAtual, porProduto: copia };
+          };
           carregarTodosGrupos()
             .then(({ porProduto, error }) => {
-              if (!error) gruposRef.current = porProduto ?? {};
-            }, () => {})
+              if (error) { usarCopiaGuardada(); return; }
+              gruposRef.current = { tenantId: tenantAtual, porProduto: porProduto ?? {} };
+              guardarCopiaDosGruposDeEscolha(porProduto ?? {});
+            }, usarCopiaGuardada)
             .finally(() => { carregandoGruposRef.current = false; });
         }
 
@@ -344,7 +364,7 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         // Sem nenhuma carga boa dos grupos, o catálogo não vai: um catálogo
         // sem eles deixaria o celular sem saber quais produtos pedem escolha,
         // e a Ponte já guarda o último completo que recebeu.
-        const gruposPorProduto = gruposRef.current;
+        const gruposPorProduto = gruposRef.current?.tenantId === tenantAtual ? gruposRef.current.porProduto : null;
         if (temProdutos && gruposPorProduto && (vencido || assinatura !== comandasEnviadasRef.current)) {
           const { error: erroSnap } = await enviarSnapshotPonte({
             products: estadoRef.current.products,

@@ -35,6 +35,15 @@ const { carregarTodosGrupos } = vi.hoisted(() => ({
   carregarTodosGrupos: vi.fn(() => Promise.resolve({ porProduto: {}, porCombo: {}, error: null })),
 }));
 vi.mock("@/features/cardapio/dados/gruposEscolha", () => ({ carregarTodosGrupos }));
+// A cópia dos grupos guardada no aparelho (rodada 195), usada quando o caixa
+// abre sem internet e ainda não teve carga boa (ajuste da rodada 200).
+const { guardarCopiaDosGruposDeEscolha, lerCopiaDosGruposDeEscolha } = vi.hoisted(() => ({
+  guardarCopiaDosGruposDeEscolha: vi.fn(() => true),
+  lerCopiaDosGruposDeEscolha: vi.fn(() => null),
+}));
+vi.mock("@/features/cardapio/dados/copiaDosGruposDeEscolha", () => ({
+  guardarCopiaDosGruposDeEscolha, lerCopiaDosGruposDeEscolha,
+}));
 
 import {
   usePonteLocal, resumirImpressaoParada, ESPERA_PARA_AVISAR_MS, JANELA_AVISO_MS,
@@ -310,6 +319,7 @@ describe("usePonteLocal, o catálogo da Ponte leva os grupos de escolha", () => 
     buscarPedidosPonte.mockResolvedValue({ data: { pedidos: [] }, error: null });
     buscarFilaImpressaoPonte.mockResolvedValue({ data: { trabalhos: [] }, error: null });
     enviarSnapshotPonte.mockResolvedValue({ data: { ok: true }, error: null });
+    lerCopiaDosGruposDeEscolha.mockReturnValue(null);
   });
 
   afterEach(() => { vi.useRealTimers(); });
@@ -342,6 +352,41 @@ describe("usePonteLocal, o catálogo da Ponte leva os grupos de escolha", () => 
 
     expect(carregarTodosGrupos.mock.calls.length).toBeGreaterThan(1);
     expect(enviarSnapshotPonte).toHaveBeenCalledWith({ products: produtos, comandas: [], gruposPorProduto: grupos });
+  });
+
+  // Ajuste da integração da rodada 200: o Wi-Fi do caixa existe para a queda
+  // da internet. Caixa aberto já sem internet não pode deixar a página do
+  // celular travada se o aparelho tem a última carga boa guardada.
+  it("caixa aberto sem internet usa a cópia guardada dos grupos", async () => {
+    carregarTodosGrupos.mockResolvedValue(cargaRuim());
+    lerCopiaDosGruposDeEscolha.mockReturnValue(grupos);
+    renderHook(() => usePonteLocal(props()));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+
+    expect(enviarSnapshotPonte).toHaveBeenCalledWith({ products: produtos, comandas: [], gruposPorProduto: grupos });
+  });
+
+  it("carga boa dos grupos fica guardada no aparelho", async () => {
+    carregarTodosGrupos.mockResolvedValue(cargaBoa());
+    renderHook(() => usePonteLocal(props()));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+
+    expect(guardarCopiaDosGruposDeEscolha).toHaveBeenCalledWith(grupos);
+  });
+
+  it("grupos de um estabelecimento não vão no catálogo de outro que entra no mesmo computador", async () => {
+    carregarTodosGrupos.mockResolvedValueOnce(cargaBoa());
+    carregarTodosGrupos.mockResolvedValue(cargaRuim());
+    lerCopiaDosGruposDeEscolha.mockReturnValue(null);
+    const { rerender } = renderHook((p) => usePonteLocal(p), { initialProps: props({ estabelecimento: { id: "A", nome: "A" } }) });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+    expect(enviarSnapshotPonte).toHaveBeenCalledWith(expect.objectContaining({ gruposPorProduto: grupos }));
+    enviarSnapshotPonte.mockClear();
+
+    rerender(props({ estabelecimento: { id: "B", nome: "B" } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(70000); });
+
+    expect(enviarSnapshotPonte).not.toHaveBeenCalledWith(expect.objectContaining({ gruposPorProduto: grupos }));
   });
 
   it("a carga dos grupos não segura os pedidos que chegam do celular", async () => {
