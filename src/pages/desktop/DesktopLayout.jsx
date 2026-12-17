@@ -33,7 +33,7 @@ export default function DesktopLayout() {
   const { nome: nomeEstabelecimento, doTenant: marcaDoTenant } = marcaDoCabecalho(tenant, lerBrandingCache());
   const { width } = useResponsive();
   const sz = getSizes(width);
-  const { notif, notify } = useNotification();
+  const { notif, notify, fixos, dispensar } = useNotification();
 
   const [showFechamento, setShowFechamento] = useState(false);
   const [showAbertura,   setShowAbertura]   = useState(false);
@@ -72,7 +72,7 @@ export default function DesktopLayout() {
       className="desktop-layout"
       style={{ "--desktop-sidebar-w": `${sz.sidebarWidth}px`, "--desktop-drawer-w": `${drawerWidth}px` }}
     >
-      <Notification notif={notif} />
+      <Notification notif={notif} fixos={fixos} onDispensar={dispensar} />
       <JarvasPanel />
 
       {/* ── Sidebar desktop (recolhível) ──────────────────────────── */}

@@ -474,7 +474,7 @@ export function usePdv({ notify }) {
             : { aberta: true, estado, resultado, venda }),
         // Algo depois da venda gravada falhou (ex.: o fiado não entrou na
         // conta do cliente). A venda segue concluída; o aviso diz o que fazer.
-        onAviso: (mensagem) => notify?.(mensagem, "err"),
+        onAviso: (mensagem) => notify?.(mensagem, "err", { fixo: true }),
       });
       // Não volta sozinho: o checkout mostra a venda concluída, com o botão
       // de imprimir o comprovante, e só sai quando o operador toca Concluir.

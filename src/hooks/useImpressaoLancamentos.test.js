@@ -47,8 +47,10 @@ describe("useImpressaoLancamentos, aviso quando o pedido do celular não sai na 
     const notify = vi.fn();
     await lancarDoCelular(comanda(12), notify);
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
-    const [texto, tipo] = notify.mock.calls[0];
+    const [texto, tipo, opcoes] = notify.mock.calls[0];
     expect(tipo).toBe("err");
+    // Fica na tela até o caixa tocar em "Entendi" (decisão do dono, 2026-12-17).
+    expect(opcoes).toEqual({ fixo: true });
     expect(texto).toContain("Comanda 12");
     expect(texto).toContain("lançado, mas não saiu na produção");
     expect(texto).not.toContain("—");

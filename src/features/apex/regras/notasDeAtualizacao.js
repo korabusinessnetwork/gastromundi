@@ -26,6 +26,8 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Cardápio: editar um produto ou combo não apaga mais as opções de escolha nem a composição do combo quando elas demoram ou não conseguem carregar. O botão de salvar espera as opções chegarem." },
       { tipo: "corrigido", texto: "Frente de caixa: se uma venda no fiado não entrar na conta do cliente, o caixa é avisado com o nome do cliente e o valor para lançar na ficha." },
       { tipo: "corrigido", texto: "Pedido lançado pelo celular do garçom que não sai na impressora da cozinha agora avisa na tela do caixa, com o número da comanda." },
+      { tipo: "melhoria", texto: "Os avisos do fiado que não entrou na conta e do pedido que não saiu na cozinha ficam na tela até o caixa tocar em Entendi, em vez de sumirem sozinhos." },
+      { tipo: "corrigido", texto: "Dois avisos seguidos: o segundo não some mais antes da hora." },
     ],
   },
   {

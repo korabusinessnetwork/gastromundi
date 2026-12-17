@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, act, fireEvent } from "@testing-library/react";
+import Notification, { useNotification } from "./Notification";
+
+// Aviso fixo (decisão do dono, 2026-12-17): falha que mexe com dinheiro ou com
+// a cozinha (fiado que não entrou na conta, pedido que não saiu na produção)
+// fica na tela até o caixa tocar em "Entendi". O aviso comum some sozinho.
+let api;
+function Tela() {
+  api = useNotification();
+  return <Notification notif={api.notif} fixos={api.fixos} onDispensar={api.dispensar} />;
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("Notification", () => {
+  it("aviso comum some sozinho depois de 2,5 segundos", () => {
+    render(<Tela />);
+    act(() => api.notify("Produto salvo"));
+    expect(screen.getByText(/Produto salvo/)).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(2600));
+    expect(screen.queryByText(/Produto salvo/)).toBeNull();
+  });
+
+  it("o relógio de um aviso não apaga o aviso seguinte antes da hora", () => {
+    render(<Tela />);
+    act(() => api.notify("Primeiro"));
+    act(() => vi.advanceTimersByTime(2000));
+    act(() => api.notify("Segundo"));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/Segundo/)).toBeInTheDocument();
+  });
+
+  it("aviso fixo fica na tela até tocar em Entendi", () => {
+    render(<Tela />);
+    act(() => api.notify("O fiado não entrou na conta", "err", { fixo: true }));
+    act(() => vi.advanceTimersByTime(60000));
+    const aviso = screen.getByRole("alert");
+    expect(aviso).toHaveTextContent("O fiado não entrou na conta");
+
+    fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("aviso comum não tira o aviso fixo da tela", () => {
+    render(<Tela />);
+    act(() => api.notify("Pedido não saiu na produção", "err", { fixo: true }));
+    act(() => api.notify("Produto adicionado"));
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.getByRole("alert")).toHaveTextContent("Pedido não saiu na produção");
+  });
+
+  it("dois avisos fixos ficam os dois, e cada Entendi fecha o seu", () => {
+    render(<Tela />);
+    act(() => api.notify("Comanda 12 não saiu", "err", { fixo: true }));
+    act(() => api.notify("Comanda 15 não saiu", "err", { fixo: true }));
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Entendi" })[0]);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Comanda 15 não saiu");
+  });
+});

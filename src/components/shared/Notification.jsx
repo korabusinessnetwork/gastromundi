@@ -1,28 +1,69 @@
 import { LuCircleAlert, LuCircleCheck } from "react-icons/lu";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import "./Notification.css";
 
-/** Hook para disparar notificações toast */
+const TEMPO_DO_AVISO = 2500;
+
+/**
+ * Hook para disparar notificações.
+ *
+ * `notify(msg, tipo)` mostra um aviso que some sozinho. Com `{ fixo: true }`,
+ * o aviso fica na tela até a pessoa tocar em "Entendi": é para falha que mexe
+ * com dinheiro ou com a cozinha (fiado que não entrou na conta, pedido que não
+ * saiu na produção), que não pode sumir antes de alguém ler (decisão do dono,
+ * 2026-12-17). Os fixos ficam numa lista própria: um aviso comum não os tira
+ * da tela, e dois fixos seguidos ficam os dois.
+ */
 export function useNotification() {
   const [notif, setNotif] = useState(null);
+  const [fixos, setFixos] = useState([]);
+  const relogio = useRef(null);
+  const proximoId = useRef(0);
 
-  const notify = (msg, type = "ok") => {
+  const notify = (msg, type = "ok", { fixo = false } = {}) => {
+    if (fixo) {
+      const id = ++proximoId.current;
+      setFixos((lista) => [...lista, { id, msg, type }]);
+      return;
+    }
+    // Um relógio por vez: o do aviso anterior não pode apagar este antes da hora.
+    clearTimeout(relogio.current);
     setNotif({ msg, type });
-    setTimeout(() => setNotif(null), 2500);
+    relogio.current = setTimeout(() => setNotif(null), TEMPO_DO_AVISO);
   };
 
-  return { notif, notify };
+  const dispensar = (id) => setFixos((lista) => lista.filter((f) => f.id !== id));
+
+  return { notif, notify, fixos, dispensar };
 }
 
-/** Componente de notificação toast */
-export default function Notification({ notif }) {
-  if (!notif) return null;
+function Icone({ type }) {
+  return type === "err"
+    ? <LuCircleAlert size={16} className="notification__icone" aria-hidden="true" />
+    : <LuCircleCheck size={16} className="notification__icone" aria-hidden="true" />;
+}
+
+/** Aviso que some sozinho, e por baixo os avisos fixos, cada um com "Entendi". */
+export default function Notification({ notif, fixos = [], onDispensar }) {
   return (
-    <div className={`notification notification--${notif.type === "err" ? "erro" : "ok"}`} role="status">
-      {notif.type === "err"
-        ? <LuCircleAlert size={16} className="notification__icone" aria-hidden="true" />
-        : <LuCircleCheck size={16} className="notification__icone" aria-hidden="true" />}
-      {" "}{notif.msg}
-    </div>
+    <>
+      {notif && (
+        <div className={`notification notification--${notif.type === "err" ? "erro" : "ok"}`} role="status">
+          <Icone type={notif.type} />{" "}{notif.msg}
+        </div>
+      )}
+      {fixos.length > 0 && (
+        <div className="notification-fixos">
+          {fixos.map((f) => (
+            <div key={f.id} className={`notification-fixo notification--${f.type === "err" ? "erro" : "ok"}`} role="alert">
+              <span className="notification-fixo__texto"><Icone type={f.type} />{" "}{f.msg}</span>
+              <button type="button" className="notification-fixo__btn" onClick={() => onDispensar?.(f.id)}>
+                Entendi
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

@@ -16,7 +16,7 @@ export default function ImpressaoLancamentosBridge() {
   const { isMobile, currentUser, loading } = useSessao();
   const { pending } = useComandas();
   const aparelhoImprime = useAparelhoImprime();
-  const { notif, notify } = useNotification();
+  const { notif, notify, fixos, dispensar } = useNotification();
 
   useImpressaoLancamentos({
     ativo: !isMobile && !!currentUser && aparelhoImprime,
@@ -25,5 +25,5 @@ export default function ImpressaoLancamentosBridge() {
     notify,
   });
 
-  return <Notification notif={notif} />;
+  return <Notification notif={notif} fixos={fixos} onDispensar={dispensar} />;
 }

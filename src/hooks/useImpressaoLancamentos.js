@@ -61,7 +61,7 @@ export function useImpressaoLancamentos({ ativo, pending, loading, notify }) {
     // O lançamento já está gravado: falha de impressão só avisa o caixa, e
     // avisa uma vez, porque o lançamento já foi marcado e não volta à fila.
     const avisar = (pedido, erro) => {
-      try { notifyRef.current?.(avisoNaoSaiu(pedido, erro), "err"); } catch { /* aviso nunca derruba a fila */ }
+      try { notifyRef.current?.(avisoNaoSaiu(pedido, erro), "err", { fixo: true }); } catch { /* aviso nunca derruba a fila */ }
     };
 
     // Uma fila só: são poucos papéis e a térmica atende um trabalho por vez.

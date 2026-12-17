@@ -1,3 +1,9 @@
+## Rodada 179, aviso fixo até "Entendi" para fiado e impressão do celular, 2026-12-17
+- Spec: specs/aviso-fixo-ate-entendi.md
+- Resultado: 6 de 6 critérios. `useNotification` ganha `{ fixo: true }` (lista própria, botão
+  "Entendi"); corrigido junto o relógio que apagava o aviso seguinte antes da hora. Sem migration.
+- Próximo item recomendado: o 4 da varredura de 2026-12-16, cancelar venda que esconde a NFC-e a
+  cancelar quando a consulta da nota falha (risco fiscal).
 ## Rodada 178, pedido do celular que não sai na produção avisa o caixa, 2026-12-17
 - Spec: specs/impressao-do-celular-avisa.md
 - Resultado: `useImpressaoLancamentos` avisa uma vez por lançamento, com a comanda, no mesmo texto do
@@ -13,8 +19,7 @@
 - Resultado: salvar fica travado enquanto as escolhas (e, no combo, a composição) não carregam; falha
   na carga avisa e não apaga nada; resposta atrasada de outro produto é ignorada. 15 testes novos.
   Agente em paralelo, revisado na integração. Sem migration.
-- Pendente de decisão: os avisos do fiado e da impressão somem em 2,5 segundos como todo aviso do
-  sistema; para falha que mexe com dinheiro ou com a cozinha, deixar na tela até o caixa confirmar?
+- Pendente de decisão: resolvida na rodada 179 (avisos fixos até "Entendi").
 - Próximo item recomendado: o 4 da varredura de 2026-12-16, cancelar venda que esconde a NFC-e a
   cancelar quando a consulta da nota falha (risco fiscal).
 ## Rodada 175, excluir unidade de medida limpa só o campo do tipo dela (TD022), 2026-12-16
