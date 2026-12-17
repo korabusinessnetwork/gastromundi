@@ -31,3 +31,15 @@ export function ehCategoriaFixa(nome) {
   if (!chave) return false;
   return CATS_FIXAS.some((fixa) => chaveCategoria(fixa) === chave);
 }
+
+/**
+ * O produto pode ser oferecido numa tela de venda? Ligado no cadastro
+ * (`active !== false`; o produto antigo sem o campo conta como ligado) e de
+ * categoria de cardápio, não insumo nem item de produção. O catálogo traz os
+ * pausados de propósito, para o cadastro poder religá-los, então o corte é
+ * na tela que vende.
+ */
+export function produtoVendavel(produto) {
+  if (!produto) return false;
+  return produto.active !== false && !ehCategoriaFixa(produto.category);
+}

@@ -25,6 +25,7 @@ import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
+import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 
 
 import { PAGE } from "@/pages/mobile/pagina/apoio";
@@ -105,20 +106,24 @@ export function useMobilePage() {
   const emUsoPorOutro = (order) => travadaPorOutro(order, currentUser?.username);
 
   // ── Cardápio ──────────────────────────────────────────────────
+  // Só o que está à venda: o catálogo traz também o pausado, o insumo e o
+  // item de produção, e o garçom não pode lançar nenhum deles.
+  const vendaveis = products.filter(produtoVendavel);
   const categorias = [
     "Todos",
-    ...new Set(products.map((p) => p.category).filter(Boolean)),
+    ...new Set(vendaveis.map((p) => p.category).filter(Boolean)),
   ];
   const filtrados =
     catAtiva === "Todos"
-      ? products
-      : products.filter((p) => p.category === catAtiva);
+      ? vendaveis
+      : vendaveis.filter((p) => p.category === catAtiva);
 
   // ── Totais do carrinho ────────────────────────────────────────
   const total = cartItems.reduce((s, i) => s + i.price * i.qty, 0);
   const qtdTotal = cartItems.reduce((s, i) => s + i.qty, 0);
 
   const handleAddProduct = (product) => {
+    if (!produtoVendavel(product)) return;
     setCartItems((prev) => {
       const idx = prev.findIndex((i) => i.id === product.id);
       if (idx >= 0) {
