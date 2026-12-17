@@ -16,6 +16,7 @@ Segunda varredura do sistema, pedida pelo dono em 2026-12-17, depois que os 10 a
 | C10 | Corrigido na rodada 196 |
 | C11 | Corrigido na rodada 197 |
 | C12 | Corrigido na rodada 198 (migration 20270201, a aplicar) |
+| C44 | Corrigido na rodada 204 (na Ponte, com o Kora Printer 1.8.0) |
 | Demais | Abertos |
 
 ## Como foi feita

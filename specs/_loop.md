@@ -1,3 +1,23 @@
+## Rodadas 201 a 204, backlog TD029, TD032, TD033 e TD034 (com C44), agentes em paralelo, 2026-12-17
+- Quatro frentes em worktrees isoladas com revisor independente; TD033 ajustado depois da revisão (o
+  cadastro dizia "À venda" em insumo e item de produção). Na integração: a Ponte tira categoria e "vai
+  para a cozinha" do cardápio, e o cancelamento do lançamento volta ao UPDATE direto enquanto a função da
+  20270202 não existe no banco. Lint sem erro, suíte 472 arquivos e 6511 testes, build limpo, cenários de
+  banco 208 conferências e 0 falhas. Revisão de segurança: nenhum achado de confiança alta.
+- 201, TD029: venda cancelada pelo caixa cancela o lançamento (função cancelar_lancamentos_da_venda,
+  migration 20270202). Spec: specs/cancelar-venda-pelo-caixa-cancela-lancamento.md.
+- 202, TD032: faixa de taxa de outro aparelho não se perde (relê antes de gravar). Spec:
+  specs/faixas-de-taxa-sem-perda-entre-aparelhos.md.
+- 203, TD033: regra única de vendável no PDV do computador e no PDV rápido; o cadastro deixa de dizer
+  "À venda" em insumo e item de produção. Decisão pela recomendação (o dono disse "pode fazer"). Spec:
+  specs/vendavel-igual-em-todas-as-telas.md.
+- 204, TD034 e C44: preço com escolhas em centavos exatos no item (caixa, celular, Ponte e página),
+  catálogo leve para a Ponte, página do Wi-Fi só com o vendável. Spec:
+  specs/media-em-centavos-e-catalogo-leve-na-ponte.md.
+- Falta o dono: aplicar a 20270202 (o app funciona sem ela); as mudanças da Ponte entram no Kora Printer
+  1.8.0. Novo no backlog: TD035.
+- Próximo item recomendado: TD035 (senha do gerente conferida no servidor ao cancelar venda), segurança;
+  depois os de gravidade média da varredura de 2026-12-17.
 ## Rodadas 199 e 200, TD031: escolha obrigatória no PDV rápido e no Wi-Fi do caixa, 2026-12-17
 - Duas frentes em worktrees isoladas, as duas aprovadas pelo revisor independente (só pontos menores).
   Na integração, três dos menores foram corrigidos: grupos carimbados com o estabelecimento (não vazam

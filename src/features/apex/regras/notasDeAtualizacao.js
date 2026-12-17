@@ -60,6 +60,10 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "PDV rápido do celular: o produto que pede sabor, ponto ou tamanho abre a escolha antes de ir para o carrinho, com o preço das escolhas somado." },
       { tipo: "novo", texto: "Lançar pelo Wi-Fi do caixa, sem internet: o produto que pede escolha também pergunta, depois que o Kora Printer for atualizado para a versão 1.8.0." },
       { tipo: "interno", texto: "O caixa passa a mandar as opções de escolha dos produtos para o Kora Printer, e guarda a última carga para usar quando abre sem internet." },
+      { tipo: "corrigido", texto: "Venda cancelada com o login do caixa passa a cancelar também o lançamento dela no Financeiro, depois da atualização do banco." },
+      { tipo: "corrigido", texto: "Delivery: a faixa de taxa que outro aparelho adicionou ou tirou não se perde mais quando você mexe nas faixas." },
+      { tipo: "corrigido", texto: "O caixa e o PDV rápido do celular só oferecem o que se vende: insumo e item de produção não aparecem mais para vender, e o cadastro diz que eles são de uso interno." },
+      { tipo: "corrigido", texto: "Produto com escolha pela regra da média sai com o preço em centavos exatos, igual no caixa, no celular e na nota fiscal." },
     ],
   },
   {

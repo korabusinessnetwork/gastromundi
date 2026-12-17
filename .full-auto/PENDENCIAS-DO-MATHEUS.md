@@ -3,7 +3,14 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
-## G. Kora Printer 1.8.0, para a página do Wi-Fi do caixa perguntar a escolha (rodada 200)
+## G. Kora Printer 1.8.0, para a página do Wi-Fi do caixa perguntar a escolha (rodadas 200 e 204)
+
+A 1.8.0 leva também a rodada 204: preço das escolhas em centavos exatos, só o vendável na página, e a
+Ponte tirando categoria e "vai para a cozinha" do cardápio do caixa.
+
+Decisões pequenas que ficaram para você: o item de produção continua exigindo preço maior que zero no
+cadastro, embora não seja vendido em tela nenhuma; e o módulo Cardápio do celular ainda lista insumo e
+item de produção junto dos produtos (com Pausar e Reativar).
 
 O caixa já manda os grupos de escolha para o programa local assim que a main é publicada. A página do
 Wi-Fi do caixa e a conferência na Ponte só mudam com o programa local novo. Enquanto ele não é
@@ -23,11 +30,15 @@ perguntar.
 ## F. Lote da varredura de 2026-12-17 (rodadas 188 a 193)
 
 1. **Aplicar três migrations no SQL Editor, nesta ordem:** `20270130_feedbacks_triagem_protegida.sql`,
-   `20270131_feedbacks_texto_travado.sql` e `20270201_vitrine_respeita_assinatura.sql`. A 20270131 já
+   `20270131_feedbacks_texto_travado.sql`, `20270201_vitrine_respeita_assinatura.sql` e
+   `20270202_cancelar_lancamentos_da_venda.sql`. A 20270131 já
    contém tudo o que a 20270130 faz; se a 20270130 for rodada depois dela, a trava do texto some, e basta
    rodar a 20270131 de novo. Para conferir: o corpo de `feedbacks_proteger_triagem` tem
    `OLD.triagem IS NOT NULL`, e `cardapio_publico` devolve `recebe_pedidos`. O frontend já publicado não
-   depende delas: sem a 20270201 a vitrine continua aceitando pedido como antes.
+   depende delas: sem a 20270201 a vitrine continua aceitando pedido como antes, e sem a 20270202 o
+   cancelamento do lançamento da venda volta ao caminho antigo (o caixa recebe o aviso, gerente e admin
+   cancelam normalmente). Conferir a 20270202: a função `cancelar_lancamentos_da_venda` existe e só
+   `authenticated` executa.
 2. **Rodar a conferência das assinaturas** (só leitura), em `docs/05_FLUXOS/CORRECAO_DE_BUGS.md`, seção
    "Conferir as assinaturas". Nenhuma linha é o esperado. Linha em `corrigido` é plano que não passou
    pelo Console e já foi para a main: a correção daquele relato precisa ser conferida.
