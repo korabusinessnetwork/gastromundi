@@ -96,7 +96,13 @@ function montarSupabase() {
     });
     return api;
   });
+  // Funções do banco: resposta trocada pelo nome, ex.: `respostas["rpc.cancelar_lancamentos_da_venda"]`.
+  mockSupabase.rpc.mockImplementation((nome) => Promise.resolve(respostas[`rpc.${nome}`] ?? { data: null, error: null }));
 }
+
+/** Chamadas à função do banco que cancela os lançamentos da venda (TD029). */
+const chamadasCancelarLancamentos = () =>
+  mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "cancelar_lancamentos_da_venda");
 
 function capturarApp(alvo) {
   return function Sonda() {
@@ -202,7 +208,10 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     expect(apagadas).not.toContain("lancamentos");
   });
 
-  it("marca o lançamento como cancelado, com quem e por quê", async () => {
+  // TD029: o caixa não tem regra de UPDATE em `lancamentos`. Quem marca o
+  // lançamento como cancelado (com quem, quando e o motivo) é a função do
+  // banco, que confere o cargo e o estabelecimento.
+  it("cancela o lançamento pela função do banco, com o motivo", async () => {
     const app = montar();
     await comVendaFechada(app);
 
@@ -210,13 +219,11 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
       await app.current.cancelarVendaFechada("venda-1", "erro do caixa");
     });
 
-    const update = chamadas.find((c) => c.tabela === "lancamentos" && c.metodo === "update");
-    expect(update).toBeDefined();
-    expect(update.payload).toMatchObject({
-      status: "cancelado",
-      motivo_cancelamento: "erro do caixa",
-    });
-    expect(update.payload.cancelado_em).toEqual(expect.any(String));
+    expect(chamadasCancelarLancamentos()).toEqual([
+      ["cancelar_lancamentos_da_venda", { p_venda_id: "venda-1", p_motivo: "erro do caixa" }],
+    ]);
+    // Direto na tabela não: para o caixa isso pega zero linhas sem erro.
+    expect(chamadas.filter((c) => c.tabela === "lancamentos")).toEqual([]);
   });
 
   it("a venda cancelada fica marcada no estado local", async () => {
@@ -359,7 +366,7 @@ describe("cancelarVendaFechada devolve o que ficou pendente", () => {
   it("Financeiro que não registra o cancelamento vira pendência e é reportado", async () => {
     const app = montar();
     await comVendaFechada(app);
-    respostas["lancamentos.update"] = { data: null, error: { code: "42501", message: "permission denied" } };
+    respostas["rpc.cancelar_lancamentos_da_venda"] = { data: null, error: { code: "42501", message: "permission denied" } };
     const retorno = await cancelar(app);
     expect(retorno.error).toBeNull();
     expect(retorno.pendencias.financeiroNaoCancelado).toBe(true);
@@ -384,11 +391,14 @@ describe("cancelarVendaFechada devolve o que ficou pendente", () => {
   });
 });
 
-// Rodada 189, ajuste da revisão do C1. Com a receita do caixa gravando, toda
-// venda cobrada pelo caixa tem lançamento, e quem cancela é a própria sessão
-// do caixa (a senha do gerente só autoriza). O caixa não tem regra de UPDATE
-// nem de SELECT em `lancamentos`: o banco responde sem erro e sem linha
-// nenhuma, e a venda cancelada continuava somando no Financeiro sem aviso.
+// Rodada 189, ajuste da revisão do C1, e rodada 201 (TD029). Com a receita do
+// caixa gravando, toda venda cobrada pelo caixa tem lançamento, e quem cancela
+// é a própria sessão do caixa (a senha do gerente só autoriza). O caixa não tem
+// regra de UPDATE nem de SELECT em `lancamentos`, e o cancelamento direto na
+// tabela pegava zero linhas: a venda cancelada continuava somando no
+// Financeiro. Agora a função do banco cancela e devolve quantos lançamentos
+// pegou; a janela continua avisando quando o banco recusa, ou quando a venda
+// cobrou algo e nenhum lançamento foi cancelado.
 describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", () => {
   const vendaCobrada = {
     ...venda,
@@ -402,18 +412,39 @@ describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", (
     return retorno;
   };
 
-  it("pede ao banco a contagem das linhas que o cancelamento pegou", async () => {
+  it("o caixa cancela o lançamento da venda cobrada, e não sobra pendência", async () => {
     const app = montar();
     await comVendaFechada(app, vendaCobrada);
-    await cancelar(app);
-    const update = chamadas.find((c) => c.tabela === "lancamentos" && c.metodo === "update");
-    expect(update.opcoes).toEqual({ count: "exact" });
+    respostas["rpc.cancelar_lancamentos_da_venda"] = { data: 1, error: null };
+    const retorno = await cancelar(app);
+    expect(chamadasCancelarLancamentos()).toHaveLength(1);
+    expect(chamadas.filter((c) => c.tabela === "lancamentos" && c.metodo === "update")).toEqual([]);
+    expect(retorno.pendencias.financeiroNaoCancelado).toBe(false);
+    expect(reportarInconsistencia).not.toHaveBeenCalled();
+    expect(avisosDoCancelamento(retorno)).toEqual([]);
   });
 
-  it("banco do caixa (sem erro e nenhuma linha) vira pendência e a janela avisa", async () => {
+  it("recusa do banco (cargo sem permissão ou venda de outro estabelecimento) vira pendência e a janela avisa", async () => {
     const app = montar();
     await comVendaFechada(app, vendaCobrada);
-    respostas["lancamentos.update"] = { data: null, error: null, count: 0 };
+    respostas["rpc.cancelar_lancamentos_da_venda"] = {
+      data: null,
+      error: { code: "42501", message: "Seu usuário não pode cancelar lançamentos do Financeiro." },
+    };
+    const retorno = await cancelar(app);
+    expect(retorno.error).toBeNull();
+    expect(retorno.pendencias.financeiroNaoCancelado).toBe(true);
+    expect(reportarFalha).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "42501" }),
+      expect.objectContaining({ acao: "cancelarLancamentosDaVenda", venda_id: "venda-1" }),
+    );
+    expect(avisosDoCancelamento(retorno)).toContainEqual(expect.stringContaining("o Financeiro não registrou o cancelamento"));
+  });
+
+  it("venda cobrada sem nenhum lançamento cancelado vira pendência e a janela avisa", async () => {
+    const app = montar();
+    await comVendaFechada(app, vendaCobrada);
+    respostas["rpc.cancelar_lancamentos_da_venda"] = { data: 0, error: null };
     const retorno = await cancelar(app);
     expect(retorno.error).toBeNull();
     expect(retorno.pendencias.financeiroNaoCancelado).toBe(true);
@@ -424,19 +455,10 @@ describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", (
     expect(avisosDoCancelamento(retorno)).toContainEqual(expect.stringContaining("o Financeiro não registrou o cancelamento"));
   });
 
-  it("lançamento cancelado de fato não vira pendência", async () => {
-    const app = montar();
-    await comVendaFechada(app, vendaCobrada);
-    respostas["lancamentos.update"] = { data: null, error: null, count: 1 };
-    const retorno = await cancelar(app);
-    expect(retorno.pendencias.financeiroNaoCancelado).toBe(false);
-    expect(reportarInconsistencia).not.toHaveBeenCalled();
-  });
-
   it("venda que não cobrou nada não tem lançamento, e zero linhas não é pendência", async () => {
     const app = montar();
     await comVendaFechada(app, { ...venda, total: 0, pagamentos: [{ metodo: "dinheiro", valor: 0 }] });
-    respostas["lancamentos.update"] = { data: null, error: null, count: 0 };
+    respostas["rpc.cancelar_lancamentos_da_venda"] = { data: 0, error: null };
     const retorno = await cancelar(app);
     expect(retorno.pendencias.financeiroNaoCancelado).toBe(false);
     expect(avisosDoCancelamento(retorno)).toEqual([]);

@@ -32,19 +32,14 @@ export function registrarMovimento(linha) {
  * Lançamentos financeiros gerados por uma venda cancelada viram cancelados em
  * vez de sumir (migration 20261217): um fiado desfeito continua aparecendo no
  * Financeiro como desfeito, sem buraco sem nome no histórico do cliente.
+ *
+ * Pela função do banco (20270202, TD029), e não por UPDATE na tabela: quem
+ * cancela é a sessão do caixa, que não tem regra de UPDATE em `lancamentos`.
+ * A função confere cargo, estabelecimento e que a venda já foi cancelada,
+ * grava quem cancelou pelo login e devolve em `data` quantos cancelou.
  */
-export function cancelarLancamentosDaVenda(vendaId, { canceladoPor, canceladoEm, motivo }) {
-  return supabase
-    .from("lancamentos")
-    // Contagem das linhas pegas: sem regra de UPDATE (o caixa), o banco
-    // responde sem erro e sem linha nenhuma, e só o `count` mostra isso.
-    .update({
-      status: "cancelado",
-      cancelado_por: canceladoPor,
-      cancelado_em: canceladoEm,
-      motivo_cancelamento: motivo,
-    }, { count: "exact" })
-    .eq("venda_id", vendaId);
+export function cancelarLancamentosDaVenda(vendaId, motivo) {
+  return supabase.rpc("cancelar_lancamentos_da_venda", { p_venda_id: vendaId, p_motivo: motivo });
 }
 
 /** Caixa aberto, fundo e início da sessão, como estão no banco agora (D-12). */

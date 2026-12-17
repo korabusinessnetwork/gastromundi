@@ -179,11 +179,13 @@ export function CaixaProvider({ children }) {
 
     // O lançamento vira cancelado em vez de sumir: a conta a receber de um
     // fiado desfeito precisa continuar aparecendo no Financeiro como desfeita.
-    const { error: eLanc, count: lancamentosCancelados } = await cancelarLancamentosDaVenda(vendaId, { canceladoPor: canceladaPor, canceladoEm: canceladaEm, motivo });
-    // Zero linhas sem erro é o banco do caixa: quem cancela é a sessão dele (a
-    // senha do gerente só autoriza), e ele não tem regra de UPDATE nem de
-    // SELECT em `lancamentos`. Só conta como pendência quando a venda cobrou
-    // algo, que é quando a cobrança gera lançamento (useFinalizarPagamento).
+    // Pela função do banco (TD029): o caixa, que é quem cancela (a senha do
+    // gerente só autoriza), não tem regra de UPDATE em `lancamentos`. Recusa
+    // do banco e zero lançamentos cancelados continuam virando o aviso da
+    // janela (rodada 189). Zero só conta como pendência quando a venda cobrou
+    // algo, que é quando a cobrança gera lançamento (useFinalizarPagamento):
+    // o lançamento ainda na fila sem internet, por exemplo.
+    const { error: eLanc, data: lancamentosCancelados } = await cancelarLancamentosDaVenda(vendaId, motivo);
     const cobrouAlgo = normalizarPagamentos(alvo).some((p) => p?.metodo && Number(p?.valor) > 0);
     const nenhumLancamentoCancelado = !eLanc && lancamentosCancelados === 0 && cobrouAlgo;
     // Sem isto, um fiado desfeito continuava como conta a receber no
