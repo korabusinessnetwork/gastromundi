@@ -455,6 +455,22 @@ describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", (
     expect(avisosDoCancelamento(retorno)).toContainEqual(expect.stringContaining("o Financeiro não registrou o cancelamento"));
   });
 
+  // Integração da rodada 201: enquanto a migration 20270202 não estiver no
+  // banco, a função não existe, e o gerente e o admin não podem perder o
+  // cancelamento que hoje fazem direto na tabela.
+  it("sem a função no banco ainda, volta ao cancelamento direto na tabela", async () => {
+    const app = montar();
+    await comVendaFechada(app, vendaCobrada);
+    respostas["rpc.cancelar_lancamentos_da_venda"] = { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
+    respostas["lancamentos.update"] = { data: null, error: null, count: 1 };
+    const retorno = await cancelar(app);
+    const updates = chamadas.filter((c) => c.tabela === "lancamentos" && c.metodo === "update");
+    expect(updates).toHaveLength(1);
+    expect(updates[0].payload).toMatchObject({ status: "cancelado", motivo_cancelamento: "cliente desistiu" });
+    expect(retorno.pendencias.financeiroNaoCancelado).toBe(false);
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
   it("venda que não cobrou nada não tem lançamento, e zero linhas não é pendência", async () => {
     const app = montar();
     await comVendaFechada(app, { ...venda, total: 0, pagamentos: [{ metodo: "dinheiro", valor: 0 }] });

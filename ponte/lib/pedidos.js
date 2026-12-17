@@ -114,10 +114,13 @@ export function validarPedido(corpo, opcoes = {}) {
       name: nomeFinal,
       qty: Math.round(qty),
       price: round2(precoFinal),
-      emoji: textoLimpo(bruto?.emoji, 8),
-      category: textoLimpo(bruto?.category, 60),
+      // Com o cardápio da casa, categoria e "vai para a cozinha" vêm dele, como
+      // o nome e o preço (P-03): o celular não decide se o prato sai na
+      // impressora da cozinha. Sem cardápio (Ponte antiga), vale o que veio.
+      emoji: textoLimpo(doCardapio ? doCardapio.emoji : bruto?.emoji, 8),
+      category: textoLimpo(doCardapio ? (doCardapio.category ?? bruto?.category) : bruto?.category, 60),
       obs: textoLimpo(bruto?.obs, MAX_TEXTO),
-      produzivel: bruto?.produzivel === false ? false : true,
+      produzivel: (doCardapio ? doCardapio.produzivel : bruto?.produzivel) === false ? false : true,
       ...(escolhas ? { combo: { escolhas } } : {}),
     });
   }

@@ -185,7 +185,7 @@ export function CaixaProvider({ children }) {
     // janela (rodada 189). Zero só conta como pendência quando a venda cobrou
     // algo, que é quando a cobrança gera lançamento (useFinalizarPagamento):
     // o lançamento ainda na fila sem internet, por exemplo.
-    const { error: eLanc, data: lancamentosCancelados } = await cancelarLancamentosDaVenda(vendaId, motivo);
+    const { error: eLanc, data: lancamentosCancelados } = await cancelarLancamentosDaVenda(vendaId, motivo, { canceladoPor: canceladaPor, canceladoEm: canceladaEm });
     const cobrouAlgo = normalizarPagamentos(alvo).some((p) => p?.metodo && Number(p?.valor) > 0);
     const nenhumLancamentoCancelado = !eLanc && lancamentosCancelados === 0 && cobrouAlgo;
     // Sem isto, um fiado desfeito continuava como conta a receber no

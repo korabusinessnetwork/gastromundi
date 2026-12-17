@@ -20,8 +20,9 @@ Registrar vendas de forma rápida e confiável no balcão, na mesa ou no deliver
   pela busca, nem pelo leitor de código de barras. A regra é uma só, `produtoVendavel`
   (`src/features/cardapio/regras/categoriasProduto.js`), usada pelo PDV do computador, pelo PDV rápido
   do celular e pela aba Pedido do garçom. Preparo da casa vendido inteiro (um bolo, um molho em pote)
-  se cadastra como produto comum, numa categoria de cardápio. Falta a página do Wi-Fi do caixa
-  (`ponte/palm.html`), que ainda mostra o produto desligado; fica com a frente da Ponte.
+  se cadastra como produto comum, numa categoria de cardápio. A página do Wi-Fi do caixa
+  (`ponte/palm.html`) segue a mesma regra e a Ponte confere ao receber o pedido (rodada 204), valendo
+  depois que o Kora Printer for atualizado.
 
 ### Grupos de escolha (combo flexível e produto com seleção)
 Um **grupo de escolha** é a peça única por trás de "combo flexível" (o cliente

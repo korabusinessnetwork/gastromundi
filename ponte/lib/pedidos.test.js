@@ -208,6 +208,22 @@ describe("validarPedido com o cardápio da casa", () => {
   ];
   const pedido = (items) => ({ comanda: "12", items });
 
+  // Integração das rodadas 200 a 204: com o cardápio da casa, a categoria e o
+  // "vai para a cozinha" também vêm dele. Um celular pareado não marca um prato
+  // para não sair na impressora da cozinha.
+  it("categoria e produzível vêm do cardápio, não do celular", () => {
+    const cardapio = [{ id: 7, name: "Picanha", price: 89.9, active: true, category: "Grelhados", produzivel: true }];
+    const r = validarPedido(pedido([{ id: 7, name: "Picanha", price: 89.9, qty: 1, category: "Bebidas", produzivel: false }]), { catalogo: cardapio });
+    expect(r.ok).toBe(true);
+    expect(r.pedido.items[0]).toMatchObject({ category: "Grelhados", produzivel: true });
+  });
+
+  it("produto que o cardápio marca como fora da cozinha continua fora", () => {
+    const cardapio = [{ id: 8, name: "Suco", price: 9.5, category: "Bebidas", produzivel: false }];
+    const r = validarPedido(pedido([{ id: 8, name: "Suco", price: 9.5, qty: 1 }]), { catalogo: cardapio });
+    expect(r.pedido.items[0].produzivel).toBe(false);
+  });
+
   it("o preço e o nome vêm do cardápio, não do celular", () => {
     const r = validarPedido(pedido([{ id: 7, name: "Picanha barata", price: 0, qty: 2 }]), { catalogo });
     expect(r.ok).toBe(true);

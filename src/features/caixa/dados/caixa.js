@@ -38,8 +38,29 @@ export function registrarMovimento(linha) {
  * A função confere cargo, estabelecimento e que a venda já foi cancelada,
  * grava quem cancelou pelo login e devolve em `data` quantos cancelou.
  */
-export function cancelarLancamentosDaVenda(vendaId, motivo) {
-  return supabase.rpc("cancelar_lancamentos_da_venda", { p_venda_id: vendaId, p_motivo: motivo });
+export async function cancelarLancamentosDaVenda(vendaId, motivo, { canceladoPor = null, canceladoEm = null } = {}) {
+  const resposta = await supabase.rpc("cancelar_lancamentos_da_venda", { p_venda_id: vendaId, p_motivo: motivo });
+  if (!funcaoAindaNaoExiste(resposta.error)) return resposta;
+  // Enquanto a migration 20270202 não estiver aplicada, a função não existe.
+  // O caminho antigo (UPDATE direto) continua valendo para gerente e admin,
+  // que têm a regra de UPDATE; para o caixa ele pega zero linhas, e a janela
+  // avisa como na rodada 189. `count` diz quantos foram cancelados.
+  const { error, count } = await supabase
+    .from("lancamentos")
+    .update({
+      status: "cancelado",
+      cancelado_por: canceladoPor,
+      cancelado_em: canceladoEm,
+      motivo_cancelamento: motivo,
+    }, { count: "exact" })
+    .eq("venda_id", vendaId);
+  return { data: error ? null : (count ?? 0), error };
+}
+
+// O PostgREST responde PGRST202 e o Postgres 42883 para função que o banco
+// ainda não tem (mesmo critério de isRpcAusente, em estoque.js).
+function funcaoAindaNaoExiste(error) {
+  return error?.code === "PGRST202" || error?.code === "42883";
 }
 
 /** Caixa aberto, fundo e início da sessão, como estão no banco agora (D-12). */
