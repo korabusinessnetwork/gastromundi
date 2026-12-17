@@ -1,3 +1,9 @@
+## Varredura de 2026-12-17 (sem rodada de código)
+- Relatório: docs/09_BACKLOG/varredura_2026-12-17.md. Oito frentes em paralelo, verificação adversarial
+  por lote e crítico de cobertura: 69 achados confirmados (12 de gravidade alta), 4 repetidos descartados.
+- Próximo item recomendado: C6 (qualquer funcionário consegue marcar um relato como aprovado, e a sessão
+  noturna executa o plano e publica), por ser de segurança; depois o lote de alta sem decisão nem
+  migration: C1, C2, C3, C4, C5, C7 e C9.
 ## Rodada 187, Desempenho e painel inicial avisam quando o custo não carrega, 2026-12-17
 - Spec: specs/custo-nao-carregou-desempenho-e-painel.md
 - Resultado: 3 de 3 critérios. Desempenho com aviso e "custo não carregou"; painel com item em "Precisa

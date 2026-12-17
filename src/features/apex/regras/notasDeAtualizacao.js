@@ -40,6 +40,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Notas de entrada: quando os itens de uma nota não carregam, o detalhe avisa e oferece tentar de novo, em vez de mostrar a nota vazia." },
       { tipo: "corrigido", texto: "Relatório de desempenho: quando o custo dos produtos não carrega, a tabela diz isso e oferece tentar de novo, em vez de dizer que falta cadastrar o custo." },
       { tipo: "corrigido", texto: "Painel inicial: quando não dá para conferir o custo dos produtos, um aviso aparece em Precisa da sua atenção, em vez de dizer que está tudo certo." },
+      { tipo: "interno", texto: "Nova varredura do sistema inteiro, com conferência cruzada de cada achado, para planejar as próximas correções." },
     ],
   },
   {
