@@ -5,6 +5,8 @@
 // marcar como confirmado quando o caixa avisa que gravou/imprimiu,
 // limpar confirmados antigos — vive aqui, sem I/O, para nascer com teste.
 
+import { conferirEscolhas, gruposDoProduto, precoDasEscolhas } from "./escolhas.js";
+
 // Mantém confirmados por 24h no arquivo (auditoria rápida) e depois poda.
 export const RETENCAO_CONFIRMADO_MS = 24 * 60 * 60 * 1000;
 
@@ -30,14 +32,30 @@ function textoLimpo(valor, max = MAX_TEXTO) {
  * o caixa ainda não mandou o cardápio, e aí nenhum pedido entra. Sem a opção,
  * vale o comportamento antigo (só os testes antigos chamam assim).
  *
+ * Rodada 200 (TD031): com `grupos` (os grupos de escolha por produto, que o
+ * caixa manda no mesmo catálogo), o produto que tem grupo só entra com as
+ * escolhas conferidas por eles, e o preço é o do cardápio mais as escolhas,
+ * pela regra de cada grupo (ver escolhas.js). As escolhas vão no item em
+ * `combo.escolhas`, como no PDV do computador. `grupos` que não é um objeto
+ * quer dizer cardápio antigo, que não diz quais produtos pedem escolha, e aí
+ * nenhum pedido entra: o garçom lança pelo app até o caixa mandar o novo.
+ *
  * @param {object} corpo - JSON recebido
- * @param {{catalogo?: Array<{id: unknown, name?: string, price?: number, active?: boolean}>|null}} [opcoes]
+ * @param {{catalogo?: Array<{id: unknown, name?: string, price?: number, active?: boolean}>|null, grupos?: Record<string, object[]>|null}} [opcoes]
  * @returns {{ok: true, pedido: object} | {ok: false, erro: string}}
  */
 export function validarPedido(corpo, opcoes = {}) {
   const conferirCardapio = "catalogo" in opcoes;
   if (conferirCardapio && !Array.isArray(opcoes.catalogo)) {
     return { ok: false, erro: "O cardápio ainda não chegou do caixa. Abra o sistema no caixa com internet e tente de novo." };
+  }
+  const conferirGrupos = "grupos" in opcoes;
+  const grupos = opcoes.grupos;
+  if (conferirGrupos && !(grupos && typeof grupos === "object" && !Array.isArray(grupos))) {
+    return {
+      ok: false,
+      erro: "O cardápio do caixa ainda não diz quais produtos pedem escolha. Lance pelo app, ou abra o sistema no caixa com internet e tente de novo.",
+    };
   }
   const porId = new Map((conferirCardapio ? opcoes.catalogo : [])
     .filter((p) => p && p.id != null && p.active !== false)
@@ -68,16 +86,35 @@ export function validarPedido(corpo, opcoes = {}) {
     if (doCardapio && !(Number.isFinite(precoDoCardapio) && precoDoCardapio >= 0)) {
       return { ok: false, erro: `O item "${nome}" está sem preço no cardápio.` };
     }
+    const nomeFinal = doCardapio ? textoLimpo(doCardapio.name, 120) || nome : nome;
+    let precoFinal = doCardapio ? precoDoCardapio : price;
+    let escolhas = null;
+    if (conferirGrupos) {
+      const gruposDoItem = gruposDoProduto(grupos, bruto?.id);
+      const mandouEscolha = Array.isArray(bruto?.escolhas) && bruto.escolhas.length > 0;
+      if (gruposDoItem.length > 0) {
+        const r = conferirEscolhas({
+          nomeProduto: nomeFinal, grupos: gruposDoItem, escolhas: bruto?.escolhas,
+          products: conferirCardapio ? opcoes.catalogo : [],
+        });
+        if (!r.ok) return r;
+        escolhas = r.escolhas.map((e) => ({ ...e, nome: textoLimpo(e.nome, 120) }));
+        precoFinal += precoDasEscolhas(escolhas);
+      } else if (mandouEscolha) {
+        return { ok: false, erro: `As escolhas de "${nomeFinal}" mudaram no caixa. Atualize a lista e tente de novo.` };
+      }
+    }
     items.push({
       // id do produto no catálogo (quando veio do snapshot); pode faltar.
       id: bruto?.id ?? null,
-      name: doCardapio ? textoLimpo(doCardapio.name, 120) || nome : nome,
+      name: nomeFinal,
       qty: Math.round(qty),
-      price: round2(doCardapio ? precoDoCardapio : price),
+      price: round2(precoFinal),
       emoji: textoLimpo(bruto?.emoji, 8),
       category: textoLimpo(bruto?.category, 60),
       obs: textoLimpo(bruto?.obs, MAX_TEXTO),
       produzivel: bruto?.produzivel === false ? false : true,
+      ...(escolhas ? { combo: { escolhas } } : {}),
     });
   }
 

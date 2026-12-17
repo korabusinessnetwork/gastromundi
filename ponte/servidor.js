@@ -738,7 +738,12 @@ async function tratarRequisicao(req, res) {
     const { dados, erro } = await lerCorpo(req, res);
     if (erro) return responderJson(res, 400, { erro: recadoDeCorpo(erro, "o pedido") });
     // P-03: preço e nome pelo cardápio que o caixa mandou, nunca pelo celular.
-    const validacao = validarPedido(dados, { catalogo: Array.isArray(snapshot?.products) ? snapshot.products : null });
+    // Rodada 200: as escolhas do produto também, pelos grupos que vieram no
+    // mesmo catálogo (`gruposPorProduto`); catálogo antigo, sem eles, recusa.
+    const validacao = validarPedido(dados, {
+      catalogo: Array.isArray(snapshot?.products) ? snapshot.products : null,
+      grupos: snapshot?.gruposPorProduto ?? null,
+    });
     if (!validacao.ok) return responderJson(res, 422, { erro: validacao.erro });
     const resultado = adicionarPedido(filaPedidos, validacao.pedido, { gerarId: () => crypto.randomUUID() });
     const filaAntes = filaPedidos;

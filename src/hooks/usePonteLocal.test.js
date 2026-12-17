@@ -30,6 +30,11 @@ vi.mock("@/features/ponte/dados/ponte", () => ({
 vi.mock("@/features/impressao/regras/despacho", () => ({
   imprimirLancamento: vi.fn(async () => ({ error: null, impresso: false })),
 }));
+// Os grupos de escolha que vão junto no catálogo da Ponte (rodada 200).
+const { carregarTodosGrupos } = vi.hoisted(() => ({
+  carregarTodosGrupos: vi.fn(() => Promise.resolve({ porProduto: {}, porCombo: {}, error: null })),
+}));
+vi.mock("@/features/cardapio/dados/gruposEscolha", () => ({ carregarTodosGrupos }));
 
 import {
   usePonteLocal, resumirImpressaoParada, ESPERA_PARA_AVISAR_MS, JANELA_AVISO_MS,
@@ -277,5 +282,75 @@ describe("usePonteLocal, primeiro vínculo numa Ponte nova", () => {
     await waitFor(() => expect(buscarInfoPonte).toHaveBeenCalled());
     await waitFor(() => expect(buscarPedidosPonte).toHaveBeenCalled());
     expect(vincularPonte).not.toHaveBeenCalled();
+  });
+});
+
+// Rodada 200 (TD031): o produto com escolha entrava pelo Wi-Fi do caixa sem
+// perguntar, porque o catálogo que o caixa manda para a Ponte não levava os
+// grupos de escolha. Agora eles vão no mesmo envio dos produtos e das comandas.
+describe("usePonteLocal, o catálogo da Ponte leva os grupos de escolha", () => {
+  const produtos = [{ id: 6, name: "Refrigerante", price: 6, category: "Bebidas" }];
+  const grupos = {
+    6: [{ id: "g-ref", nome: "Qual refrigerante", minimo: 1, maximo: 1, origem: "lista", regraPreco: "soma",
+      itens: [{ id: "i1", produtoId: 7, preco: 2, ativo: true }] }],
+  };
+  const props = (sobrescrever = {}) => ({
+    ativo: true, products: produtos, pending: [], addPending: vi.fn(), updatePending: vi.fn(),
+    ponteEndereco: null, setPonteEndereco: vi.fn(), redeOnline: true, estabelecimento: null,
+    ...sobrescrever,
+  });
+  const cargaBoa = () => ({ porProduto: grupos, porCombo: {}, error: null });
+  const cargaRuim = () => ({ porProduto: {}, porCombo: {}, error: new Error("sem rede") });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    pingPonte.mockResolvedValue({ data: { ok: true }, error: null });
+    buscarInfoPonte.mockResolvedValue({ data: null, error: null });
+    buscarPedidosPonte.mockResolvedValue({ data: { pedidos: [] }, error: null });
+    buscarFilaImpressaoPonte.mockResolvedValue({ data: { trabalhos: [] }, error: null });
+    enviarSnapshotPonte.mockResolvedValue({ data: { ok: true }, error: null });
+  });
+
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("os grupos vão no mesmo envio dos produtos e das comandas", async () => {
+    carregarTodosGrupos.mockResolvedValue(cargaBoa());
+    renderHook(() => usePonteLocal(props()));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+
+    expect(enviarSnapshotPonte).toHaveBeenCalledWith({ products: produtos, comandas: [], gruposPorProduto: grupos });
+  });
+
+  it("sem os grupos, o catálogo não vai pela metade: a Ponte fica com o último completo", async () => {
+    carregarTodosGrupos.mockResolvedValue(cargaRuim());
+    renderHook(() => usePonteLocal(props()));
+    await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
+
+    expect(carregarTodosGrupos).toHaveBeenCalled();
+    expect(enviarSnapshotPonte).not.toHaveBeenCalled();
+  });
+
+  it("se a carga dos grupos falha depois de uma boa, o catálogo segue com a última boa", async () => {
+    carregarTodosGrupos.mockResolvedValueOnce(cargaBoa());
+    carregarTodosGrupos.mockResolvedValue(cargaRuim());
+    renderHook(() => usePonteLocal(props()));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+    enviarSnapshotPonte.mockClear();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(65000); });
+
+    expect(carregarTodosGrupos.mock.calls.length).toBeGreaterThan(1);
+    expect(enviarSnapshotPonte).toHaveBeenCalledWith({ products: produtos, comandas: [], gruposPorProduto: grupos });
+  });
+
+  it("a carga dos grupos não segura os pedidos que chegam do celular", async () => {
+    // Sem internet do provedor a consulta pode demorar; os pedidos do Wi-Fi
+    // são justamente o que precisa andar nessa hora.
+    carregarTodosGrupos.mockReturnValue(new Promise(() => {}));
+    renderHook(() => usePonteLocal(props()));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+
+    expect(buscarPedidosPonte).toHaveBeenCalled();
   });
 });

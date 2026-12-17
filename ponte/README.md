@@ -123,7 +123,8 @@ policy de escrita para usuário logado, este arquivo tem de sair dele.
 - **Para parar**, use o botão **Parar a ponte** no fim do painel (ele pergunta
   "Tem certeza?" antes). Para voltar, é o mesmo atalho da Área de Trabalho.
 - **Com internet**: nada muda. O app do caixa detecta a ponte sozinho e
-  mantém o catálogo dela atualizado.
+  mantém o catálogo dela atualizado (produtos, comandas abertas e as escolhas
+  de cada produto, como sabor, ponto e tamanho).
 - **No app do caixa**: em *Configurações → Impressão → Pedidos sem Internet*
   aparece o **QR code** — cada celular da equipe escaneia **uma vez** e salva
   o link na tela inicial.
@@ -231,8 +232,12 @@ parte, em Node puro, empacotado num `.exe` que não leva a pasta `src/`. As duas
 só pela rede local (HTTP na porta 8123), com um contrato combinado dos dois lados:
 
 - **Tamanho mínimo do id do trabalho de impressão:** `ID_IMPRESSAO_MINIMO` em `servidor.js` e
-  `ID_MINIMO_CARACTERES` em `src/features/ponte/dados/ponte.js` (8 caracteres). É a única constante repetida; se
-  mudar de um lado, muda do outro.
+  `ID_MINIMO_CARACTERES` em `src/features/ponte/dados/ponte.js` (8 caracteres). Se mudar de um lado, muda do
+  outro.
+- **A conta das escolhas do produto** (sabor, ponto, tamanho, adicionais; rodada 200): `lib/escolhas.js`, que
+  confere o pedido, e a própria `palm.html` repetem a regra de `src/features/cardapio/regras/combos.js` e de
+  `src/features/cardapio/dados/gruposEscolha.js`. `lib/escolhas.test.js` e `lib/palm.test.js` comparam os dois
+  lados para os mesmos dados; se a regra mudar no app, muda aqui também.
 - **Formato dos pedidos e dos trabalhos de impressão:** descrito em
   `docs/03_REGRAS_DE_NEGOCIO/PONTE.md`, e coberto pelos testes de `ponte/lib/` e de `src/features/ponte/dados/ponte.test.js`.
 
@@ -249,6 +254,8 @@ os dois que justifique juntar as dependências.
   (validação do vínculo com o tenant), `corpo.js` (junta os pedaços que chegam
   pela rede **como bytes**, senão um acento partido no meio vira "Jo??o" na
   comanda; teto de tamanho em bytes e promessa que sempre termina),
+  `escolhas.js` (confere as escolhas do produto pelo cardápio do caixa e soma
+  o preço delas pela regra do grupo),
   `persistencia.js` (tudo que se grava e se lê no disco — falha de disco vira
   erro explicado para a rota responder, em vez de derrubar a ponte) e `pe.js`
   (onde fica o campo `Subsystem` no cabeçalho do `.exe` — usado pelo

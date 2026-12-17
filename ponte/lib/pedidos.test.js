@@ -232,6 +232,80 @@ describe("validarPedido com o cardápio da casa", () => {
   });
 });
 
+// Rodada 200 (TD031): o produto com escolha (sabor, ponto, tamanho) entrava
+// pelo Wi-Fi do caixa sem a escolha e pelo preço base. Agora a escolha vem no
+// item, é conferida pelos grupos que o caixa mandou junto com o cardápio, e o
+// preço é o base mais as escolhas, pela regra do grupo.
+describe("validarPedido com as escolhas do produto", () => {
+  const catalogo = [
+    { id: 6, name: "Refrigerante", price: 6, category: "Bebidas" },
+    { id: 7, name: "Coca", price: 8, category: "Bebidas" },
+    { id: 8, name: "Fanta", price: 6, category: "Bebidas" },
+    { id: 9, name: "Água", price: 4, category: "Bebidas" },
+    { id: 20, name: "Hambúrguer", price: 25, category: "Lanches" },
+    { id: 21, name: "Bacon", price: 4, category: "Extras" },
+  ];
+  const grupos = {
+    6: [{ id: "g-ref", nome: "Qual refrigerante", minimo: 1, maximo: 1, origem: "lista", regraPreco: "soma",
+      itens: [{ produtoId: 7, preco: 2, ativo: true }, { produtoId: 8, preco: 0, ativo: true }] }],
+    20: [{ id: "g-ext", nome: "Adicionais", minimo: 0, maximo: 0, origem: "lista", regraPreco: "soma",
+      itens: [{ produtoId: 21, preco: 4, ativo: true }] }],
+  };
+  const pedido = (items) => ({ comanda: "12", items });
+
+  it("o preço é o base mais a escolha, e a escolha vai no item como no computador", () => {
+    const r = validarPedido(pedido([
+      { id: 6, name: "Refrigerante", price: 6, qty: 2, escolhas: [{ grupoId: "g-ref", produtoId: 7, qtd: 1, preco: 0 }] },
+    ]), { catalogo, grupos });
+    expect(r.ok).toBe(true);
+    expect(r.pedido.items[0]).toMatchObject({
+      id: 6, name: "Refrigerante", qty: 2, price: 8,
+      combo: { escolhas: [{ produtoId: 7, nome: "Coca", qtd: 1, preco: 2, grupoId: "g-ref", regra: "soma" }] },
+    });
+    expect(r.pedido.total).toBe(16);
+  });
+
+  it("produto com escolha obrigatória sem a escolha é recusado, dizendo o que falta", () => {
+    const r = validarPedido(pedido([{ id: 6, name: "Refrigerante", price: 6, qty: 1 }]), { catalogo, grupos });
+    expect(r).toEqual({ ok: false, erro: 'Falta escolher "Qual refrigerante" em "Refrigerante".' });
+  });
+
+  it("escolha que o grupo não oferece é recusada", () => {
+    const r = validarPedido(pedido([
+      { id: 6, name: "Refrigerante", price: 6, qty: 1, escolhas: [{ grupoId: "g-ref", produtoId: 9, qtd: 1 }] },
+    ]), { catalogo, grupos });
+    expect(r.ok).toBe(false);
+  });
+
+  it("grupo opcional sem escolha entra pelo preço base, com a lista de escolhas vazia", () => {
+    const r = validarPedido(pedido([{ id: 20, name: "Hambúrguer", price: 25, qty: 1, escolhas: [] }]), { catalogo, grupos });
+    expect(r.ok).toBe(true);
+    expect(r.pedido.items[0]).toMatchObject({ price: 25, combo: { escolhas: [] } });
+  });
+
+  it("produto sem grupo continua como antes, sem escolha no item", () => {
+    const r = validarPedido(pedido([{ id: 9, name: "Água", price: 4, qty: 1 }]), { catalogo, grupos });
+    expect(r.ok).toBe(true);
+    expect(r.pedido.items[0].price).toBe(4);
+    expect(r.pedido.items[0]).not.toHaveProperty("combo");
+  });
+
+  it("escolha mandada para produto que não tem grupo é recusada (o cardápio mudou)", () => {
+    const r = validarPedido(pedido([
+      { id: 9, name: "Água", price: 4, qty: 1, escolhas: [{ grupoId: "g-ref", produtoId: 7, qtd: 1 }] },
+    ]), { catalogo, grupos });
+    expect(r).toEqual({ ok: false, erro: 'As escolhas de "Água" mudaram no caixa. Atualize a lista e tente de novo.' });
+  });
+
+  it("cardápio antigo, sem os grupos de escolha, não aceita pedido e manda lançar pelo app", () => {
+    for (const semGrupos of [null, undefined, [], "x"]) {
+      const r = validarPedido(pedido([{ id: 9, name: "Água", price: 4, qty: 1 }]), { catalogo, grupos: semGrupos });
+      expect(r.ok).toBe(false);
+      expect(r.erro).toMatch(/pelo app/);
+    }
+  });
+});
+
 describe("pedidoMaisAntigoEm (P-05)", () => {
   it("é a chegada do pedido não confirmado mais antigo", () => {
     const fila = [

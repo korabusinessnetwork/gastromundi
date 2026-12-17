@@ -99,7 +99,42 @@
      Some sozinha quando não há nenhuma (textContent vazio). */
   .dica { font-size: 12px; line-height: 1.4; color: var(--muted); margin-top: 6px; }
   .dica:empty { display: none; }
+  .item .info .escolhas-linha { font-size: 13px; color: var(--texto); margin-top: 2px; }
   .total { display: flex; justify-content: space-between; font-size: 17px; font-weight: 800; margin-top: 16px; }
+
+  /* Tela das escolhas (sabor, ponto, tamanho): uma pergunta por grupo, cada
+     opção é uma linha inteira de tocar com o polegar. */
+  .escolhas { display: none; }
+  body.no-escolhas .catalogo, body.no-escolhas .folha { display: none; }
+  body.no-escolhas .escolhas { display: block; }
+  .escolhas h2 { font-size: 20px; font-weight: 800; line-height: 1.25; }
+  .escolhas .base { font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .grupo { margin-top: 20px; }
+  .grupo-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .grupo-topo h3 { font-size: 16px; font-weight: 800; }
+  .instrucao { font-size: 13px; font-weight: 700; color: var(--muted); text-align: right; }
+  .instrucao.pendente { color: var(--accent); }
+  .regra { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .vazio { font-size: 14px; color: var(--muted); margin-top: 8px; }
+  .opcao-linha { display: flex; gap: 8px; margin-top: 8px; }
+  .opcao {
+    flex: 1; min-height: 56px; padding: 12px 14px; gap: 10px;
+    display: flex; align-items: center; justify-content: space-between; text-align: left;
+    font-size: 16px; font-weight: 700; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--card); color: var(--texto);
+  }
+  .opcao.escolhida { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .opcao:disabled { opacity: 0.45; }
+  .opcao .acrescimo { margin-left: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .opcao .marca {
+    flex: 0 0 auto; min-width: 30px; height: 30px; border-radius: 999px;
+    display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800;
+  }
+  .opcao.escolhida .marca { background: var(--accent); color: #fff; }
+  .menos {
+    flex: 0 0 auto; width: 56px; min-height: 56px; font-size: 24px; font-weight: 800; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--card); color: var(--texto);
+  }
   .msg-erro { color: var(--erro); font-size: 14px; font-weight: 700; margin-top: 12px; display: none; }
 
   /* Tela de sucesso */
@@ -155,6 +190,13 @@
     <div class="msg-erro" id="erroEnvio"></div>
   </div>
 
+  <div class="escolhas" id="folhaEscolhas" role="dialog" aria-labelledby="tituloEscolhas">
+    <h2 id="tituloEscolhas"></h2>
+    <div class="base" id="baseEscolhas"></div>
+    <div id="gruposEscolhas"></div>
+    <div class="total"><span>Total</span><span id="totalEscolhas">R$ 0,00</span></div>
+  </div>
+
   <div class="sucesso">
     <div class="icone">✓</div>
     <h2>Pedido enviado ao caixa</h2>
@@ -173,8 +215,13 @@
   "use strict";
   var token = new URLSearchParams(location.search).get("t") || "";
   var produtos = [];
+  // Grupos de escolha por produto, do mesmo catálogo que o caixa manda
+  // (rodada 200). null = catálogo antigo, que não diz quais produtos pedem
+  // escolha: aí nenhum produto entra daqui.
+  var gruposPorProduto = {};
   var comandasAbertas = []; // { comanda, mesa, apelido } — vem do caixa no snapshot
-  var carrinho = []; // { id, name, price, qty, emoji, category, produzivel }
+  var carrinho = []; // { chave, id, name, price, qty, emoji, category, produzivel, escolhas? }
+  var escolhendo = null; // { produto, grupos (com as opções), selecao: [{ produtoId: qtd }] }
   var catAtiva = "Todos";
   var idPedido = null; // gerado uma vez por pedido — reenvio não duplica
   var $ = function (id) { return document.getElementById(id); };
@@ -203,6 +250,20 @@
         }
         produtos = Array.isArray(res.j.products) ? res.j.products : [];
         comandasAbertas = Array.isArray(res.j.comandas) ? res.j.comandas : [];
+        var g = res.j.gruposPorProduto;
+        gruposPorProduto = g && typeof g === "object" && !Array.isArray(g) ? g : null;
+        if (!gruposPorProduto) {
+          // Catálogo mandado antes de o caixa saber dos grupos de escolha. Sem
+          // eles não há como saber quais produtos pedem escolha, e lançar sem
+          // perguntar põe o produto pelo preço base: nenhum entra daqui.
+          produtos = [];
+          setStatus(false, "Cardápio sem as escolhas dos produtos");
+          mostrarAviso("O cardápio que chegou do caixa ainda não diz quais produtos pedem escolha, como sabor, ponto ou tamanho. Por enquanto, lance os pedidos pelo app. Para liberar aqui, abra o sistema no computador do caixa com internet e toque em Tentar de novo.", true);
+          montarCategorias();
+          montarComandasAbertas();
+          desenharGrid();
+          return;
+        }
         setStatus(true, "Conectado ao caixa · " + produtos.length + " produtos");
         mostrarAviso(null);
         montarCategorias();
@@ -264,10 +325,12 @@
     var grid = $("grid");
     grid.innerHTML = visiveis.map(function (p, i) {
       var no = qtdNoCarrinho(p.id);
+      // Com escolha, o preço final depende dela: "a partir de", como no app.
+      var comEscolha = gruposDo(p).length > 0;
       return "<button class=\"produto\" data-i=\"" + i + "\">" +
         (no > 0 ? "<span class=\"badge\">" + no + "×</span>" : "") +
         "<span class=\"nome\">" + (p.emoji ? escapar(p.emoji) + " " : "") + escapar(p.name) + "</span>" +
-        "<span class=\"preco\">" + fmt(Number(p.price) || 0) + "</span></button>";
+        "<span class=\"preco\">" + (comEscolha ? "a partir de " : "") + fmt(Number(p.price) || 0) + "</span></button>";
     }).join("");
     Array.prototype.forEach.call(grid.children, function (b) {
       b.onclick = function () { adicionar(visiveis[Number(b.getAttribute("data-i"))]); };
@@ -284,21 +347,38 @@
   }
 
   // ── Carrinho ──────────────────────────────────────────────────
+  // O mesmo produto pode ter mais de uma linha (escolhas diferentes), então o
+  // número do cartão soma as linhas dele.
   function qtdNoCarrinho(id) {
-    var item = carrinho.filter(function (i) { return i.id === id; })[0];
-    return item ? item.qty : 0;
+    return carrinho.reduce(function (s, i) { return i.id === id ? s + i.qty : s; }, 0);
+  }
+
+  // Mesma identidade do carrinho do sistema (mesmoItemDeVenda): mesmo produto
+  // com as mesmas escolhas empilha, escolha diferente vira outra linha.
+  function chaveDoItem(i) {
+    var assinatura = (i.escolhas || []).map(function (e) {
+      return e.produtoId + ":" + (Number(e.qtd == null ? 1 : e.qtd) || 1);
+    }).sort().join("|");
+    return String(i.id) + "#" + assinatura;
+  }
+
+  function porNoCarrinho(novo) {
+    novo.chave = chaveDoItem(novo);
+    var item = carrinho.filter(function (i) { return i.chave === novo.chave; })[0];
+    if (item) item.qty += 1;
+    else carrinho.push(novo);
+    atualizarBarra();
   }
 
   function adicionar(p) {
-    var item = carrinho.filter(function (i) { return i.id === p.id; })[0];
-    if (item) item.qty += 1;
-    else carrinho.push({ id: p.id, name: p.name, price: Number(p.price) || 0, qty: 1, emoji: p.emoji || "", category: p.category || "", produzivel: p.produzivel === false ? false : true });
-    atualizarBarra();
+    if (!gruposPorProduto) return; // catálogo antigo: nada entra sem perguntar
+    if (gruposDo(p).length > 0) { abrirEscolhas(p); return; }
+    porNoCarrinho({ id: p.id, name: p.name, price: Number(p.price) || 0, qty: 1, emoji: p.emoji || "", category: p.category || "", produzivel: p.produzivel === false ? false : true });
     desenharGrid();
   }
 
-  function mudarQtd(id, delta) {
-    carrinho = carrinho.map(function (i) { return i.id === id ? Object.assign({}, i, { qty: i.qty + delta }) : i; })
+  function mudarQtd(linha, delta) {
+    carrinho = carrinho.map(function (i, n) { return n === linha ? Object.assign({}, i, { qty: i.qty + delta }) : i; })
       .filter(function (i) { return i.qty > 0; });
     if (carrinho.length === 0) voltarCatalogo();
     else { desenharCarrinho(); atualizarBarra(); }
@@ -311,7 +391,12 @@
   function atualizarBarra() {
     var btn = $("btnPrincipal");
     var qtd = carrinho.reduce(function (s, i) { return s + i.qty; }, 0);
-    if (document.body.classList.contains("no-carrinho")) {
+    if (document.body.classList.contains("no-escolhas")) {
+      // Só libera com as escolhas obrigatórias feitas, dizendo o que falta.
+      var pode = podeConfirmarEscolhas();
+      btn.disabled = !pode;
+      btn.textContent = pode ? "Adicionar ao pedido · " + fmt(totalEscolhas()) : "Faça as escolhas obrigatórias";
+    } else if (document.body.classList.contains("no-carrinho")) {
       btn.disabled = false;
       btn.textContent = "Enviar pedido · " + fmt(totalCarrinho());
     } else if (qtd === 0) {
@@ -324,20 +409,251 @@
   }
 
   function desenharCarrinho() {
-    $("listaCarrinho").innerHTML = carrinho.map(function (i) {
+    $("listaCarrinho").innerHTML = carrinho.map(function (i, n) {
+      var escolhas = textoEscolhas(i.escolhas);
       return "<div class=\"item\"><div class=\"info\">" +
         "<div class=\"nome\">" + (i.emoji ? escapar(i.emoji) + " " : "") + escapar(i.name) + "</div>" +
+        (escolhas ? "<div class=\"escolhas-linha\">" + escapar(escolhas) + "</div>" : "") +
         "<div class=\"preco\">" + fmt(i.price) + " cada</div></div>" +
         "<div class=\"qtde\">" +
-        "<button data-id=\"" + i.id + "\" data-d=\"-1\">−</button>" +
+        "<button data-l=\"" + n + "\" data-d=\"-1\">−</button>" +
         "<span>" + i.qty + "</span>" +
-        "<button data-id=\"" + i.id + "\" data-d=\"1\">+</button>" +
+        "<button data-l=\"" + n + "\" data-d=\"1\">+</button>" +
         "</div></div>";
     }).join("");
     Array.prototype.forEach.call($("listaCarrinho").querySelectorAll("button"), function (b) {
-      b.onclick = function () { mudarQtd(isNaN(Number(b.getAttribute("data-id"))) ? b.getAttribute("data-id") : Number(b.getAttribute("data-id")), Number(b.getAttribute("data-d"))); };
+      b.onclick = function () { mudarQtd(Number(b.getAttribute("data-l")), Number(b.getAttribute("data-d"))); };
     });
     $("totalFolha").textContent = fmt(totalCarrinho());
+  }
+
+  // A escolha de cada linha, como o app escreve no carrinho ("2× Cheddar, Bacon").
+  function textoEscolhas(escolhas) {
+    return (escolhas || []).filter(function (e) { return e && e.nome; }).map(function (e) {
+      var q = Math.max(1, Number(e.qtd) || 1);
+      return q > 1 ? q + "× " + e.nome : String(e.nome);
+    }).join(", ");
+  }
+
+  // ── Escolhas (sabor, ponto, tamanho) ──────────────────────────
+  // Rodada 200 (TD031). Esta página é HTML puro e não importa nada do sistema,
+  // então a conta e a seleção estão escritas aqui de novo, iguais às do app:
+  //   regraValida, precoDaOpcao, resolverOpcoes e instrucaoGrupo:
+  //     src/features/cardapio/dados/gruposEscolha.js
+  //   precoDoGrupo e precoDasEscolhas: src/features/cardapio/regras/combos.js
+  //   a seleção (escolha única troca, o teto conta unidades, a obrigatória
+  //     trava): src/features/pdv/hooks/useSelecaoDeEscolhas.js
+  // ponte/lib/palm.test.js compara o resultado desta página com o do sistema
+  // e com o que a Ponte aceita, para os mesmos dados. Mudou lá, muda aqui (e
+  // em ponte/lib/escolhas.js, que confere o pedido).
+  var TEXTO_REGRA = { maior: "Cobrar a mais cara, vale a opção mais cara", media: "Preço médio, média das opções" };
+
+  function regraValida(regra) {
+    return regra === "soma" || regra === "maior" || regra === "media" ? regra : "soma";
+  }
+
+  function precoDaOpcao(regra, precoDoItem, produto) {
+    var proprio = Number(precoDoItem == null ? 0 : precoDoItem) || 0;
+    if (proprio > 0) return proprio;
+    if (regraValida(regra) === "soma") return 0;
+    return Number(produto && produto.price != null ? produto.price : 0) || 0;
+  }
+
+  function resolverOpcoes(grupo, lista) {
+    if (!grupo) return [];
+    var regra = regraValida(grupo.regraPreco);
+    if (grupo.origem === "categoria") {
+      return (lista || []).filter(function (p) { return p.active !== false && p.category === grupo.categoria; })
+        .map(function (p) { return { produtoId: p.id, nome: p.name == null ? "" : p.name, preco: precoDaOpcao(regra, null, p) }; });
+    }
+    var porId = Object.create(null);
+    (lista || []).forEach(function (p) { porId[String(p.id)] = p; });
+    return (grupo.itens || []).filter(function (it) { return it.ativo !== false; })
+      .map(function (it) {
+        var p = porId[String(it.produtoId)];
+        return { produtoId: it.produtoId, nome: p && p.name != null ? p.name : "", preco: precoDaOpcao(regra, it.preco, p) };
+      })
+      .filter(function (o) { return o.nome; });
+  }
+
+  function precoDoGrupo(itens, regra) {
+    var lista = itens || [];
+    if (lista.length === 0) return 0;
+    var valor = function (e) { return Number(e && e.preco != null ? e.preco : 0) || 0; };
+    var quantas = function (e) { return Number(e && e.qtd != null ? e.qtd : 1) || 1; };
+    if (regra === "maior") return lista.reduce(function (maior, e) { return Math.max(maior, valor(e)); }, 0);
+    if (regra === "media") {
+      var fatias = lista.reduce(function (s, e) { return s + quantas(e); }, 0);
+      if (fatias <= 0) return 0;
+      return lista.reduce(function (s, e) { return s + valor(e) * quantas(e); }, 0) / fatias;
+    }
+    return lista.reduce(function (s, e) { return s + valor(e) * quantas(e); }, 0);
+  }
+
+  function precoDasEscolhas(escolhas) {
+    var porGrupo = Object.create(null);
+    var ordem = [];
+    (escolhas || []).forEach(function (e) {
+      if (!e || e.produtoId == null) return;
+      var regra = regraValida(e.regra);
+      var chave = e.grupoId == null ? "__sem_grupo__" : String(e.grupoId);
+      if (!porGrupo[chave]) { porGrupo[chave] = { regra: regra, itens: [] }; ordem.push(chave); }
+      porGrupo[chave].itens.push({ qtd: Number(e.qtd == null ? 1 : e.qtd) || 1, preco: Number(e.preco == null ? 0 : e.preco) || 0 });
+    });
+    return ordem.reduce(function (total, chave) { return total + precoDoGrupo(porGrupo[chave].itens, porGrupo[chave].regra); }, 0);
+  }
+
+  function instrucaoGrupo(min, max) {
+    var piso = Math.max(0, Number(min) || 0);
+    var teto = Math.max(0, Number(max) || 0);
+    if (piso > 0) {
+      if (teto === 0) return "Escolha ao menos " + piso;
+      if (teto === piso) return "Escolha " + piso;
+      return "Escolha de " + piso + " a " + teto;
+    }
+    if (teto === 0) return "Opcional, escolha quantas quiser";
+    if (teto === 1) return "Opcional, escolha 1 se quiser";
+    return "Opcional, até " + teto;
+  }
+
+  // Máximo 0 é sem limite.
+  function tetoDoGrupo(g) {
+    var max = Math.max(0, Number(g && g.maximo != null ? g.maximo : 1) || 0);
+    return max === 0 ? Infinity : max;
+  }
+
+  function unidades(sel) {
+    return Object.keys(sel || {}).reduce(function (t, k) { return t + sel[k]; }, 0);
+  }
+
+  function gruposDo(p) {
+    var g = gruposPorProduto && p ? gruposPorProduto[String(p.id)] : null;
+    return Array.isArray(g) ? g.filter(function (x) { return x && typeof x === "object"; }) : [];
+  }
+
+  function abrirEscolhas(p) {
+    var grupos = gruposDo(p);
+    escolhendo = {
+      produto: p,
+      grupos: grupos.map(function (g) { return Object.assign({}, g, { opcoes: resolverOpcoes(g, produtos) }); }),
+      selecao: grupos.map(function () { return {}; }),
+    };
+    document.body.classList.add("no-escolhas");
+    $("btnVoltar").style.display = "block";
+    $("tituloEscolhas").textContent = p.name == null ? "" : String(p.name);
+    $("baseEscolhas").textContent = fmt(Number(p.price) || 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    desenharEscolhas();
+  }
+
+  function fecharEscolhas() {
+    escolhendo = null;
+    document.body.classList.remove("no-escolhas");
+    $("btnVoltar").style.display = "none";
+    desenharGrid();
+    atualizarBarra();
+  }
+
+  function alterarEscolha(gi, produtoId, passo) {
+    var g = escolhendo.grupos[gi];
+    var max = tetoDoGrupo(g);
+    var atual = escolhendo.selecao[gi] || {};
+    var chave = String(produtoId);
+    var qtd = atual[chave] || 0;
+    var nova;
+    if (max === 1) {
+      // Escolha única: tocar troca de opção em vez de somar.
+      nova = {};
+      if (qtd === 0) nova[chave] = 1;
+    } else {
+      var proxima = qtd + passo;
+      if (proxima < 0) return;
+      if (passo > 0 && unidades(atual) >= max) return;
+      nova = Object.assign({}, atual);
+      if (proxima === 0) delete nova[chave];
+      else nova[chave] = proxima;
+    }
+    escolhendo.selecao[gi] = nova;
+    desenharEscolhas();
+  }
+
+  // As escolhas no formato do carrinho do sistema.
+  function escolhasDaSelecao() {
+    var out = [];
+    escolhendo.grupos.forEach(function (g, gi) {
+      var sel = escolhendo.selecao[gi] || {};
+      Object.keys(sel).forEach(function (id) {
+        var qtd = sel[id];
+        var op = g.opcoes.filter(function (o) { return String(o.produtoId) === String(id); })[0];
+        if (op && qtd > 0) {
+          out.push({ produtoId: op.produtoId, nome: op.nome, qtd: qtd, preco: Number(op.preco) || 0, grupoId: g.id == null ? "g" + gi : g.id, regra: regraValida(g.regraPreco) });
+        }
+      });
+    });
+    return out;
+  }
+
+  function totalEscolhas() {
+    return Number(escolhendo.produto.price || 0) + precoDasEscolhas(escolhasDaSelecao());
+  }
+
+  function podeConfirmarEscolhas() {
+    return escolhendo.grupos.every(function (g, gi) { return unidades(escolhendo.selecao[gi]) >= (g.minimo == null ? 0 : g.minimo); });
+  }
+
+  function desenharEscolhas() {
+    $("gruposEscolhas").innerHTML = escolhendo.grupos.map(function (g, gi) {
+      var sel = escolhendo.selecao[gi] || {};
+      var max = tetoDoGrupo(g);
+      var noMax = unidades(sel) >= max;
+      var pendente = unidades(sel) < (g.minimo == null ? 0 : g.minimo);
+      // Repetir a mesma opção só vale quando o grupo aceita mais de uma.
+      var repetivel = max > 1;
+      var regra = regraValida(g.regraPreco);
+      var opcoes = g.opcoes.length === 0
+        ? "<p class=\"vazio\">Nenhuma opção disponível.</p>"
+        : g.opcoes.map(function (op, oi) {
+          var qtd = sel[String(op.produtoId)] || 0;
+          var escolhida = qtd > 0;
+          // Cheia a cota, só o que ainda não entrou fica barrado; o que já
+          // entrou sai pelo botão de tirar.
+          var travada = (!escolhida && noMax && repetivel) || (escolhida && repetivel && noMax);
+          return "<div class=\"opcao-linha\">" +
+            "<button class=\"opcao" + (escolhida ? " escolhida" : "") + "\" data-g=\"" + gi + "\" data-o=\"" + oi + "\" aria-pressed=\"" + (escolhida ? "true" : "false") + "\"" + (travada ? " disabled" : "") + ">" +
+            "<span class=\"opcao-nome\">" + escapar(op.nome) + (op.preco > 0 ? "<span class=\"acrescimo\">+" + fmt(op.preco) + "</span>" : "") + "</span>" +
+            "<span class=\"marca\">" + (escolhida ? (repetivel ? qtd : "✓") : "") + "</span></button>" +
+            (escolhida && repetivel ? "<button class=\"menos\" data-g=\"" + gi + "\" data-o=\"" + oi + "\" aria-label=\"Tirar um " + escapar(op.nome) + "\">−</button>" : "") +
+            "</div>";
+        }).join("");
+      return "<section class=\"grupo\">" +
+        "<div class=\"grupo-topo\"><h3>" + escapar(g.nome) + "</h3>" +
+        "<span class=\"instrucao" + (pendente ? " pendente" : "") + "\">" + escapar(instrucaoGrupo(g.minimo == null ? 0 : g.minimo, g.maximo == null ? 1 : g.maximo)) + "</span></div>" +
+        (regra !== "soma" ? "<p class=\"regra\">" + escapar(TEXTO_REGRA[regra]) + "</p>" : "") +
+        opcoes + "</section>";
+    }).join("");
+    Array.prototype.forEach.call($("gruposEscolhas").querySelectorAll("button"), function (b) {
+      b.onclick = function () {
+        var gi = Number(b.getAttribute("data-g"));
+        var op = escolhendo.grupos[gi].opcoes[Number(b.getAttribute("data-o"))];
+        alterarEscolha(gi, op.produtoId, b.classList.contains("menos") ? -1 : 1);
+      };
+    });
+    $("totalEscolhas").textContent = fmt(totalEscolhas());
+    atualizarBarra();
+  }
+
+  function confirmarEscolhas() {
+    if (!escolhendo || !podeConfirmarEscolhas()) return;
+    var p = escolhendo.produto;
+    var escolhas = escolhasDaSelecao();
+    // O item do app (montarItemProdutoEscolhas): preço base mais as escolhas.
+    // A Ponte confere as escolhas e refaz o preço pelo cardápio do caixa.
+    porNoCarrinho({
+      id: p.id, name: p.name, price: (Number(p.price == null ? 0 : p.price) || 0) + precoDasEscolhas(escolhas), qty: 1,
+      emoji: p.emoji || "", category: p.category || "", produzivel: p.produzivel === false ? false : true, escolhas: escolhas,
+    });
+    fecharEscolhas();
   }
 
   // ── Navegação entre telas ─────────────────────────────────────
@@ -380,7 +696,7 @@
         mesa: $("mesa").value.trim(),
         garcom: garcom,
         note: $("note").value.trim(),
-        items: carrinho,
+        items: carrinho.map(function (i) { var item = Object.assign({}, i); delete item.chave; return item; }),
       }),
     })
       .then(function (r) { return r.json().then(function (j) { return { st: r.status, j: j }; }); })
@@ -405,14 +721,18 @@
 
   // ── Liga tudo ─────────────────────────────────────────────────
   $("busca").addEventListener("input", desenharGrid);
-  $("btnVoltar").onclick = voltarCatalogo;
+  $("btnVoltar").onclick = function () {
+    if (document.body.classList.contains("no-escolhas")) fecharEscolhas();
+    else voltarCatalogo();
+  };
   $("btnNovo").onclick = function () {
     document.body.classList.remove("no-sucesso");
     voltarCatalogo();
     carregarCatalogo();
   };
   $("btnPrincipal").onclick = function () {
-    if (document.body.classList.contains("no-carrinho")) enviar();
+    if (document.body.classList.contains("no-escolhas")) confirmarEscolhas();
+    else if (document.body.classList.contains("no-carrinho")) enviar();
     else abrirCarrinho();
   };
   try { $("garcom").value = localStorage.getItem("kora.palm.garcom") || ""; } catch (e) { /* ok */ }

@@ -4,7 +4,7 @@
 // exceção de conteúdo misto). Em ciclo curto:
 //   1. procura a ponte (GET /saude);
 //   2. quando acha: mantém o link do Palm salvo em config e o catálogo
-//      da ponte atualizado (POST /snapshot);
+//      da ponte atualizado (POST /snapshot), com os grupos de escolha;
 //   3. busca pedidos que o Palm mandou pela rede local (GET /pedidos),
 //      grava cada um NA COMANDA CERTA (acumula se ela já estiver aberta,
 //      abre nova se não), imprime a via de produção e confirma para a
@@ -21,6 +21,7 @@ import {
   pingPonte, buscarInfoPonte, enviarSnapshotPonte, buscarFilaImpressaoPonte,
   buscarPedidosPonte, confirmarPedidosPonte, montarEnderecoPalm, vincularPonte,
 } from "@/features/ponte/dados/ponte";
+import { carregarTodosGrupos } from "@/features/cardapio/dados/gruposEscolha";
 import { imprimirLancamento } from "@/features/impressao/regras/despacho";
 import { chaveLancamento, registroLancamentos } from "@/features/impressao/regras/lancamentos";
 import {
@@ -167,6 +168,12 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
 
   const cicloAtivoRef = useRef(false);
   const snapshotEnviadoEmRef = useRef(0);
+  // Grupos de escolha que vão no catálogo da Ponte (rodada 200): a última
+  // carga boa (null = nenhuma ainda), quando foi pedida a última e se há uma
+  // em andamento.
+  const gruposRef = useRef(null);
+  const gruposPedidosEmRef = useRef(0);
+  const carregandoGruposRef = useRef(false);
   const comandasEnviadasRef = useRef(null); // assinatura das comandas abertas já enviadas
   const processadosRef = useRef(new Set()); // ids já gravados neste ciclo de vida
   const filaImpressaoRef = useRef(null);     // última resposta de GET /impressao
@@ -314,14 +321,35 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         // a lista mudou, o snapshot vai na hora. É assim que o garçom vê no
         // celular offline a comanda que o caixa abriu com internet.
         const agora = Date.now();
+
+        // Rodada 200 (TD031): os grupos de escolha (sabor, ponto, tamanho)
+        // vão no mesmo catálogo, para o celular perguntar a escolha e a Ponte
+        // conferir o preço. A carga é a do PDV (`carregarTodosGrupos`), no
+        // máximo uma por minuto, e não é esperada aqui: sem a internet do
+        // provedor ela pode demorar, e os pedidos do Wi-Fi não podem esperar.
+        if (agora - gruposPedidosEmRef.current > SNAPSHOT_MIN_MS && !carregandoGruposRef.current) {
+          gruposPedidosEmRef.current = agora;
+          carregandoGruposRef.current = true;
+          carregarTodosGrupos()
+            .then(({ porProduto, error }) => {
+              if (!error) gruposRef.current = porProduto ?? {};
+            }, () => {})
+            .finally(() => { carregandoGruposRef.current = false; });
+        }
+
         const temProdutos = (estadoRef.current.products?.length ?? 0) > 0;
         const comandas = resumirComandasAbertas(estadoRef.current.pending);
         const assinatura = assinaturaComandasAbertas(estadoRef.current.pending);
         const vencido = agora - snapshotEnviadoEmRef.current > SNAPSHOT_MIN_MS;
-        if (temProdutos && (vencido || assinatura !== comandasEnviadasRef.current)) {
+        // Sem nenhuma carga boa dos grupos, o catálogo não vai: um catálogo
+        // sem eles deixaria o celular sem saber quais produtos pedem escolha,
+        // e a Ponte já guarda o último completo que recebeu.
+        const gruposPorProduto = gruposRef.current;
+        if (temProdutos && gruposPorProduto && (vencido || assinatura !== comandasEnviadasRef.current)) {
           const { error: erroSnap } = await enviarSnapshotPonte({
             products: estadoRef.current.products,
             comandas,
+            gruposPorProduto,
           });
           if (!erroSnap) {
             snapshotEnviadoEmRef.current = agora;
