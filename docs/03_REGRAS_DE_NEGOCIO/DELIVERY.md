@@ -49,7 +49,7 @@ confiável):
 
 | RPC | Entra | Sai |
 |---|---|---|
-| `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos "monte seu", status aberto/fechado |
+| `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos "monte seu", status aberto/fechado e `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) |
 | `calcular_taxa_entrega(slug, cep)` | slug + CEP | bairro (ViaCEP), taxa da faixa, tempo estimado — ou "fora da área de entrega" |
 | `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
 | `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho | os pedidos DAQUELE aparelho (máx. 20), com status — o acompanhamento sem conta |
@@ -230,6 +230,10 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   servidor. O interruptor é do dono, e o payload é do cliente.
 - Estabelecimento **fechado** (config/horário) → cardápio visível mas checkout
   desabilitado, com aviso humano.
+- Estabelecimento **com a assinatura inativa** (vencida além da carência, ou
+  cancelada) → cardápio visível, pedido travado antes da sacola e recusado no
+  servidor (`GMV01`), com um recado neutro que não fala de pagamento (C12,
+  migration 20270201).
 - Complementos respeitam `min`/`max` por grupo antes de permitir avançar.
 - **Telefone é obrigatório** e validado nas duas pontas (DDD 11..99 + 8 dígitos
   de fixo ou 9 de celular começando em 9). É o único caminho do estabelecimento

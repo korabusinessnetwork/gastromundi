@@ -14,5 +14,5 @@
 // arquivo de `regras/` ou `dados/` desta pasta; este arquivo só reexporta, para nenhum import de fora
 // precisar mudar.
 export { apenasDigitosCep, formatarCep, cepCompleto, formatarPreco, valorDigitado, somaComplementos, precoUnitario, precoLinha, calcularSubtotal, totalItens, calcularTroco, grupoSatisfeito, achatarGrupos, grupoArvoreSatisfeita, produtoPodeAdicionar, grupoImpossivel, produtoImpossivel, rotuloRegraGrupo, primeiroGrupoPendente, revisarSacola, combinaComBusca, dataNascimentoUtil, montarDataISO, precoDosComplementos, rotuloProgressoGrupo, separarDataISO, unidadesDoGrupo } from "./regras/carrinho";
-export { montarPayloadPedido, carregarCardapio, calcularTaxaEntrega, mensagemDeErroDoPedido, enviarPedido, complementosDoPayload, juntarRuaNumero, meusPedidos, separarRuaNumero } from "./dados/pedido";
+export { montarPayloadPedido, carregarCardapio, calcularTaxaEntrega, mensagemDeErroDoPedido, recusaSemPedidosOnline, RECADO_SEM_PEDIDOS_ONLINE, enviarPedido, complementosDoPayload, juntarRuaNumero, meusPedidos, separarRuaNumero } from "./dados/pedido";
 export { buscarEnderecoViaCep, geocodificarEndereco, sugerirEnderecos, consultasDeGeocodificacao, localizarEndereco } from "./regras/enderecos";

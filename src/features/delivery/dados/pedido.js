@@ -221,6 +221,26 @@ const CODIGOS_COM_RECADO_HUMANO = new Set(["P0001", "23514"]);
 
 const RECADO_GENERICO = "Não foi possível enviar o pedido. Tente novamente.";
 
+// O estabelecimento que não está recebendo pedidos pelo cardápio online
+// (mensalidade vencida além da carência, ou cancelado): o servidor recusa com
+// este código e este texto (20270201), e a vitrine mostra o mesmo texto no
+// aviso. A decisão do dono é não dizer ao cliente que é falta de pagamento.
+// A guarda vitrineRespeitaAssinaturaSqlGuard cobra que os dois lados não
+// divirjam.
+export const CODIGO_SEM_PEDIDOS_ONLINE = "GMV01";
+export const RECADO_SEM_PEDIDOS_ONLINE =
+  "Este estabelecimento não está recebendo pedidos pelo cardápio online agora.";
+
+/**
+ * A recusa do estabelecimento que não está recebendo pedidos. Reconhecida
+ * pelo código, nunca pelo texto.
+ * @param {{code?: string}|null|undefined} error
+ * @returns {boolean}
+ */
+export function recusaSemPedidosOnline(error) {
+  return error?.code === CODIGO_SEM_PEDIDOS_ONLINE;
+}
+
 /**
  * Traduz o erro do envio para algo que uma pessoa comum entenda.
  *
@@ -239,6 +259,7 @@ const RECADO_GENERICO = "Não foi possível enviar o pedido. Tente novamente.";
  * @returns {string} sempre uma frase em português, nunca vazia
  */
 export function mensagemDeErroDoPedido(error) {
+  if (recusaSemPedidosOnline(error)) return RECADO_SEM_PEDIDOS_ONLINE;
   const texto = typeof error?.message === "string" ? error.message.trim() : "";
   if (!texto) return RECADO_GENERICO;
   return CODIGOS_COM_RECADO_HUMANO.has(error?.code) ? texto : RECADO_GENERICO;

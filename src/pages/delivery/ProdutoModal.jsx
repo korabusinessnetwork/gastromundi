@@ -219,7 +219,13 @@ function GrupoBloco({
   );
 }
 
-export default function ProdutoModal({ produto, lojaAberta = true, onFechar, onAdicionar }) {
+export default function ProdutoModal({
+  produto,
+  lojaAberta = true,
+  rotuloFechada = "Fechado no momento",
+  onFechar,
+  onAdicionar,
+}) {
   // selecoesPorGrupo: grupoId → { complementoId: quantas }
   const [selecoes, setSelecoes] = useState({});
   const [obs, setObs] = useState("");
@@ -438,7 +444,7 @@ export default function ProdutoModal({ produto, lojaAberta = true, onFechar, onA
           >
             <span>
               {fechada
-                ? "Fechado no momento"
+                ? rotuloFechada
                 : indisponivel
                   ? "Indisponível no momento"
                   : podeAdicionar

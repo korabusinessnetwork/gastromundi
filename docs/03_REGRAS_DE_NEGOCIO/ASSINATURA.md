@@ -117,6 +117,13 @@ Detalhes que o código mostra:
   comandas, caixa, estoque, produtos, clientes, financeiro, configuração e
   mesas quando `assinatura_ativa` é falso. A tela cheia `AssinaturaBloqueada`
   é só o aviso por cima.
+- O cardápio online do estabelecimento bloqueado continua no ar, mas não aceita
+  pedido (decisão do dono, C12, migration 20270201). As funções públicas da
+  vitrine rodam como dono e não passam pelas policies, então a trava mora nelas:
+  `criar_pedido_delivery` recusa com o código `GMV01`, e `cardapio_publico` devolve
+  `recebe_pedidos: false` para a vitrine avisar e travar o pedido antes da sacola.
+  O cliente lê "Este estabelecimento não está recebendo pedidos pelo cardápio
+  online agora.", que não fala de pagamento.
 - Estabelecimento sem linha em `assinaturas` não é bloqueado (falta de
   configuração não é inadimplência).
 - Status `cancelado` é manual e bloqueia sempre, mesmo com isenção.

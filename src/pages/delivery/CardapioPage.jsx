@@ -30,6 +30,8 @@ import {
   mensagemDeErroDoPedido,
   meusPedidos,
   montarPayloadPedido,
+  RECADO_SEM_PEDIDOS_ONLINE,
+  recusaSemPedidosOnline,
   revisarSacola,
   separarRuaNumero,
 } from "@/features/delivery/delivery";
@@ -119,6 +121,10 @@ export default function CardapioPage() {
   const [pagamento, setPagamento] = useState(PAGAMENTO_INICIAL);
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(null);
+  // O servidor recusou o pedido porque o estabelecimento não está recebendo
+  // pedidos pelo cardápio online (C12). O cardápio foi carregado antes disso;
+  // daqui em diante a vitrine trava o pedido como se o sinal tivesse vindo nele.
+  const [recusouSemPedidos, setRecusouSemPedidos] = useState(false);
 
   const { itens, adicionar, remover, alterarQtd, limpar, quantidade } = useCarrinho(slug);
 
@@ -207,6 +213,10 @@ export default function CardapioPage() {
   }, [slug, dispositivo, recargaHistorico]);
 
   const aberto = !!cardapio?.aberto;
+  // Sem o campo (servidor anterior à 20270201) o estabelecimento recebe
+  // pedidos, como sempre recebeu.
+  const recebePedidos = cardapio?.recebe_pedidos !== false && !recusouSemPedidos;
+  const podePedir = aberto && recebePedidos;
   const retirada = entrega.tipo === "retirada";
 
   // Esquecer o aparelho é a saída de quem pediu no celular de outra
@@ -259,6 +269,7 @@ export default function CardapioPage() {
       // A recusa escrita pelo servidor passa inteira; falha de infraestrutura
       // vira frase em português (o cliente não pode ler stack em inglês).
       setErro(mensagemDeErroDoPedido(error));
+      if (recusaSemPedidosOnline(error)) setRecusouSemPedidos(true);
       setTela("pagamento");
       return;
     }
@@ -350,9 +361,9 @@ export default function CardapioPage() {
           <div>
             <p className="vitrine__marca">{marca.nome || "Cardápio"}</p>
             <span
-              className={`vitrine__status ${aberto ? "vitrine__status--aberto" : "vitrine__status--fechado"}`}
+              className={`vitrine__status ${podePedir ? "vitrine__status--aberto" : "vitrine__status--fechado"}`}
             >
-              {aberto ? "Aberto agora" : "Fechado no momento"}
+              {!recebePedidos ? "Pedidos indisponíveis" : aberto ? "Aberto agora" : "Fechado no momento"}
             </span>
             {/* Quem prefere buscar precisa saber disso ANTES de montar a
                 sacola — descobrir só no checkout é descobrir tarde. */}
@@ -378,8 +389,17 @@ export default function CardapioPage() {
       </header>
 
       <div className="vitrine__wrap">
+        {/* Estabelecimento que não está recebendo pedidos pelo cardápio online:
+            o cardápio continua à vista, o pedido trava antes da sacola. O
+            recado é o mesmo da recusa do servidor e não fala do motivo. */}
+        {!recebePedidos && (
+          <div className="vitrine__aviso">
+            {RECADO_SEM_PEDIDOS_ONLINE} Você pode ver o cardápio.
+          </div>
+        )}
+
         {/* Loja fechada: mostra o cardápio, mas avisa e bloqueia o pedido */}
-        {!aberto && (
+        {recebePedidos && !aberto && (
           <div className="vitrine__aviso">
             O estabelecimento está fechado agora. Você pode ver o cardápio, mas os
             pedidos abrem no horário de funcionamento.
@@ -393,11 +413,11 @@ export default function CardapioPage() {
         <CardapioLista cardapio={cardapio} onAbrirProduto={setProdutoAberto} />
 
         {/* Espaço para a barra fixa da sacola não cobrir o último card */}
-        <div className={`vitrine__espaco-final${quantidade > 0 && aberto ? " vitrine__espaco-final--com-sacola" : ""}`} />
+        <div className={`vitrine__espaco-final${quantidade > 0 && podePedir ? " vitrine__espaco-final--com-sacola" : ""}`} />
       </div>
 
-      {/* Barra fixa da sacola — só aparece com itens e loja aberta */}
-      {quantidade > 0 && aberto && (
+      {/* Barra fixa da sacola, só aparece com itens e loja recebendo pedido */}
+      {quantidade > 0 && podePedir && (
         <div className="sacola-barra">
           <button
             className="sacola-barra__inner"
@@ -415,7 +435,8 @@ export default function CardapioPage() {
       {produtoAberto && (
         <ProdutoModal
           produto={produtoAberto}
-          lojaAberta={aberto}
+          lojaAberta={podePedir}
+          rotuloFechada={recebePedidos ? undefined : "Pedidos indisponíveis"}
           onFechar={() => setProdutoAberto(null)}
           onAdicionar={onAdicionar}
         />
