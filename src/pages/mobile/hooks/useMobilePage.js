@@ -27,11 +27,11 @@ import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
-import { useOpcoesDeVenda } from "@/features/pdv/hooks/useOpcoesDeVenda";
 
 
 import { PAGE } from "@/pages/mobile/pagina/apoio";
 import { useEstadoLancamentoComanda } from "./useEstadoLancamentoComanda";
+import { useOpcoesDoCelular } from "./useOpcoesDoCelular";
 
 // Estado e ações do app do garçom no celular: abas, carrinho, comandas, esperas e detalhe.
 export function useMobilePage() {
@@ -43,9 +43,10 @@ export function useMobilePage() {
   const { pending, addPending, updatePending, lancadas, addLancada } = useComandas();
   const { caixaAberto, sales, sessaoAbertaEm } = useCaixa();
   // Grupos de escolha (sabor, ponto, tamanho), pela mesma carga do PDV do
-  // computador (rodada 195, C8). Os combos vêm junto e ficam sem uso aqui:
-  // o celular ainda não lança combo (memory/bugs.md).
-  const { gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes } = useOpcoesDeVenda();
+  // computador (rodada 195, C8), com a última carga boa guardada no aparelho
+  // para quando ela falha (sem internet). Os combos vêm junto na carga e
+  // ficam sem uso aqui: o celular ainda não lança combo (memory/bugs.md).
+  const { gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes } = useOpcoesDoCelular({ redeOnline });
 
   // ── Estado de UI ──────────────────────────────────────────────
   const [aba, setAba] = useState("pedido"); // pedido | comandas | painel | mais
@@ -145,10 +146,11 @@ export function useMobilePage() {
   // C8 (rodada 195): o produto que no caixa pede sabor, ponto ou tamanho
   // entrava aqui com um toque, sem a escolha e pelo preço base. Sem a carga
   // dos grupos não dá para saber quais produtos pedem escolha, então enquanto
-  // ela não chega (ou se falhou) nenhum produto entra: a tela avisa e trava.
+  // ela não chega (ou se falhou sem cópia guardada no aparelho) nenhum
+  // produto entra: a tela avisa e trava. Com a cópia ("copia"), vale ela.
   const handleAddProduct = (product) => {
     if (!produtoVendavel(product)) return;
-    if (cargaOpcoes !== "ok") return;
+    if (cargaOpcoes !== "ok" && cargaOpcoes !== "copia") return;
     const grupos = gruposPorProduto[product.id] ?? [];
     if (grupos.length > 0) {
       setSeletorEscolhas({ produto: product, grupos });

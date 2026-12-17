@@ -95,6 +95,40 @@ describe("adicionarEspera", () => {
     const fundida = adicionarEspera(existente, espera);
     expect(fundida[0].items).toHaveLength(1); // itens existentes preservados
   });
+
+  // Rodada 195, ajuste do C8: com a escolha no celular, o mesmo produto pode
+  // vir com sabores diferentes. Fundir só pelo id juntava Fanta na Coca: a
+  // cozinha recebia duas Cocas e a conta cobrava as duas pelo preço da Coca.
+  it("o mesmo produto com escolhas diferentes vira linhas separadas; escolhas iguais somam", () => {
+    const refri = (sabor, produtoId, price) =>
+      item("refri", price, 1, {
+        name: "Refrigerante",
+        combo: { escolhas: [{ produtoId, nome: sabor, qtd: 1, preco: price - 6, grupoId: "g", regra: "soma" }] },
+      });
+    let fila = adicionarEspera([], criarEspera({ comanda: "7", items: [refri("Coca", 11, 8)] }));
+    fila = adicionarEspera(fila, criarEspera({ comanda: "7", items: [refri("Fanta", 12, 6)] }));
+    expect(fila[0].items.map((i) => [i.combo.escolhas[0].nome, i.qty, i.price])).toEqual([
+      ["Coca", 1, 8],
+      ["Fanta", 1, 6],
+    ]);
+    expect(totalEspera(fila[0])).toBe(14);
+
+    fila = adicionarEspera(fila, criarEspera({ comanda: "7", items: [refri("Coca", 11, 8)] }));
+    expect(fila[0].items.map((i) => [i.combo.escolhas[0].nome, i.qty])).toEqual([
+      ["Coca", 2],
+      ["Fanta", 1],
+    ]);
+    expect(totalEspera(fila[0])).toBe(22);
+  });
+
+  it("produto com escolha não se funde com o mesmo produto sem escolha", () => {
+    let fila = adicionarEspera([], criarEspera({ comanda: "7", items: [item("refri", 6)] }));
+    fila = adicionarEspera(fila, criarEspera({
+      comanda: "7",
+      items: [item("refri", 8, 1, { combo: { escolhas: [{ produtoId: 11, nome: "Coca", qtd: 1 }] } })],
+    }));
+    expect(fila[0].items.map((i) => [i.price, i.qty])).toEqual([[6, 1], [8, 1]]);
+  });
 });
 
 describe("removerEspera", () => {

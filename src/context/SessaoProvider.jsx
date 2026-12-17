@@ -27,6 +27,7 @@ import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { tokenDoCaptcha } from "@/lib/captcha";
 import { limparCopiaAoSair } from "@/lib/offline/snapshot";
 import { filaOffline } from "@/lib/offline/filaApp";
+import { CHAVE_COPIA_GRUPOS_DE_ESCOLHA } from "@/features/cardapio/dados/copiaDosGruposDeEscolha";
 
 const ERRO_CAPTCHA = "Não conseguimos confirmar que você não é um robô. Tente de novo.";
 
@@ -415,6 +416,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     tenantIdRef.current = null;
     // D-19: a cópia offline do estabelecimento sai junto, se a fila estiver vazia.
     try { limparCopiaAoSair(window.localStorage, filaOffline.tamanho()); } catch { /* sem storage: nada a apagar */ }
+    // Rodada 195: a cópia das opções de escolha do celular segue a mesma regra.
+    try { limparCopiaAoSair(window.localStorage, filaOffline.tamanho(), CHAVE_COPIA_GRUPOS_DE_ESCOLHA); } catch { /* idem */ }
     // Mas o que autoriza qualquer leitura no banco é o token do Supabase, no
     // localStorage deste navegador. Sem internet ou com o servidor fora, o
     // `signOut` devolve { error } e sai ANTES de apagar o token: o próximo

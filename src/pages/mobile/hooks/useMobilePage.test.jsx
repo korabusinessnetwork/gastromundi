@@ -31,6 +31,8 @@ vi.mock("@/features/cardapio/dados/gruposEscolha", async (original) => ({
 }));
 
 import { setAppMock } from "@/test/mockApp";
+import { guardarTokenDeTeste } from "@/test/sessaoDeTeste";
+import { CHAVE_COPIA_GRUPOS_DE_ESCOLHA } from "@/features/cardapio/dados/copiaDosGruposDeEscolha";
 import { montarItemProdutoEscolhas } from "@/features/cardapio/regras/combos";
 import { useMobilePage } from "./useMobilePage";
 
@@ -64,17 +66,21 @@ const montarCarregado = async () => {
   return r;
 };
 
+const appDoGarcom = (extra = {}) => ({
+  caixaAberto: true,
+  products: [BURGUER, SUCO, PUDIM_PAUSADO, FARINHA, MOLHO, REFRI, COCA, FANTA],
+  currentUser: { id: 7, username: "garcom1", name: "Garçom", role: "garcom" },
+  redeOnline: true,
+  ...extra,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
+  window.localStorage.clear();
   listarCombosParaVenda.mockResolvedValue({ data: [], error: null });
   carregarTodosGrupos.mockResolvedValue(gruposOk());
-  setAppMock({
-    caixaAberto: true,
-    products: [BURGUER, SUCO, PUDIM_PAUSADO, FARINHA, MOLHO, REFRI, COCA, FANTA],
-    currentUser: { id: 7, username: "garcom1", name: "Garçom", role: "garcom" },
-    redeOnline: true,
-  });
+  setAppMock(appDoGarcom());
 });
 
 describe("grade de produtos do garçom no celular", () => {
@@ -192,5 +198,99 @@ describe("produto com escolha no celular do garçom", () => {
     await waitFor(() => expect(result.current.cargaOpcoes).toBe("ok"));
     act(() => result.current.handleAddProduct(REFRI));
     expect(result.current.seletorEscolhas).toMatchObject({ produto: { id: REFRI.id } });
+  });
+});
+
+// Ajuste da revisão da rodada 195: sem internet ao abrir (ou ao recarregar, o
+// que o navegador do celular faz sozinho com a aba em segundo plano), a carga
+// das opções falhava e o cardápio inteiro travava, até o produto sem escolha.
+// O garçom perdia o lançamento sem internet, que vai para a fila e sobe quando
+// a conexão volta. Agora vale a última carga boa guardada neste aparelho, e a
+// carga é repetida sozinha quando a rede volta ou o garçom volta para o app.
+describe("opções de escolha sem internet", () => {
+  const falhaDeRede = () => ({ porProduto: {}, porCombo: {}, error: { message: "Failed to fetch" } });
+
+  beforeEach(() => {
+    guardarTokenDeTeste();
+  });
+
+  it("com a carga falhando e uma carga boa guardada, o produto sem grupo entra e o com grupo abre a folha", async () => {
+    const primeira = await montarCarregado(); // carga boa: fica guardada no aparelho
+    primeira.unmount();
+
+    carregarTodosGrupos.mockResolvedValue(falhaDeRede());
+    const { result } = montar();
+    await waitFor(() => expect(result.current.cargaOpcoes).toBe("copia"));
+
+    act(() => result.current.handleAddProduct(SUCO));
+    expect(result.current.cartItems).toEqual([expect.objectContaining({ id: SUCO.id, qty: 1 })]);
+    act(() => result.current.handleAddProduct(REFRI));
+    expect(result.current.seletorEscolhas).toMatchObject({ produto: { id: REFRI.id }, grupos: [GRUPO_SABOR] });
+  });
+
+  it("sem cópia guardada, continua travado e não fica repetindo a carga sozinho", async () => {
+    carregarTodosGrupos.mockResolvedValue(falhaDeRede());
+    const { result } = montar();
+    await waitFor(() => expect(result.current.cargaOpcoes).toBe("erro"));
+    act(() => result.current.handleAddProduct(SUCO));
+    expect(result.current.cartItems).toEqual([]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(carregarTodosGrupos).toHaveBeenCalledTimes(1);
+  });
+
+  it("a cópia de outro estabelecimento não libera nada", async () => {
+    window.localStorage.setItem(
+      CHAVE_COPIA_GRUPOS_DE_ESCOLHA,
+      JSON.stringify({ __tenant: "outro-estabelecimento", gruposPorProduto: { [REFRI.id]: [GRUPO_SABOR] } }),
+    );
+    carregarTodosGrupos.mockResolvedValue(falhaDeRede());
+    const { result } = montar();
+    await waitFor(() => expect(result.current.cargaOpcoes).toBe("erro"));
+    act(() => result.current.handleAddProduct(SUCO));
+    expect(result.current.cartItems).toEqual([]);
+  });
+
+  it("com a cópia em uso, tentar de novo não trava o cardápio enquanto carrega", async () => {
+    (await montarCarregado()).unmount();
+    carregarTodosGrupos.mockResolvedValueOnce(falhaDeRede());
+    const { result } = montar();
+    await waitFor(() => expect(result.current.cargaOpcoes).toBe("copia"));
+
+    carregarTodosGrupos.mockReturnValueOnce(new Promise(() => {}));
+    act(() => result.current.tentarCarregarOpcoes());
+    expect(result.current.cargaOpcoes).toBe("copia");
+    act(() => result.current.handleAddProduct(SUCO));
+    expect(result.current.cartItems).toHaveLength(1);
+  });
+
+  it("quando a rede volta, carrega de novo sozinho e passa a usar a carga nova", async () => {
+    carregarTodosGrupos.mockResolvedValueOnce(falhaDeRede());
+    setAppMock(appDoGarcom({ redeOnline: false }));
+    const { result, rerender } = montar();
+    await waitFor(() => expect(result.current.cargaOpcoes).toBe("erro"));
+    expect(carregarTodosGrupos).toHaveBeenCalledTimes(1);
+
+    setAppMock(appDoGarcom({ redeOnline: true }));
+    rerender();
+    await waitFor(() => expect(result.current.cargaOpcoes).toBe("ok"));
+    expect(carregarTodosGrupos).toHaveBeenCalledTimes(2);
+  });
+
+  it("quando o garçom volta para o app, carrega de novo sozinho", async () => {
+    carregarTodosGrupos.mockResolvedValueOnce(falhaDeRede());
+    const { result } = montar();
+    await waitFor(() => expect(result.current.cargaOpcoes).toBe("erro"));
+
+    const visibilidade = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await waitFor(() => expect(result.current.cargaOpcoes).toBe("ok"));
+    expect(carregarTodosGrupos).toHaveBeenCalledTimes(2);
+    visibilidade.mockRestore();
+  });
+
+  it("a carga boa fica guardada para a próxima abertura sem internet", async () => {
+    await montarCarregado();
+    const copia = JSON.parse(window.localStorage.getItem(CHAVE_COPIA_GRUPOS_DE_ESCOLHA));
+    expect(copia.gruposPorProduto).toEqual({ [REFRI.id]: [GRUPO_SABOR] });
   });
 });

@@ -38,6 +38,7 @@ vi.mock("@/features/cardapio/dados/gruposEscolha", async (original) => ({
 }));
 
 import { setAppMock } from "@/test/mockApp";
+import { guardarTokenDeTeste } from "@/test/sessaoDeTeste";
 import MobilePage from "./MobilePage";
 
 const SUCO = { id: 2, name: "Suco", price: 9, category: "Bebidas" };
@@ -57,6 +58,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   updatePending = vi.fn(() => Promise.resolve({ error: null }));
   addPending = vi.fn(() => Promise.resolve({ error: null }));
+  window.localStorage.clear();
   buscarAberta.mockResolvedValue({ data: null, error: null });
   listarCombosParaVenda.mockResolvedValue({ data: [], error: null });
   carregarTodosGrupos.mockResolvedValue({ porProduto: { [REFRI.id]: [GRUPO] }, porCombo: {}, error: null });
@@ -78,7 +80,7 @@ async function montar() {
     caixaAberto: true, loading: false, pending: [comandaSete()], sales: [],
     products: [SUCO, REFRI, COCA, FANTA], updatePending, addPending, addLancada: vi.fn(),
   });
-  render(<MemoryRouter><MobilePage /></MemoryRouter>);
+  return render(<MemoryRouter><MobilePage /></MemoryRouter>);
 }
 
 const carregado = () => waitFor(() => expect(cartao("Suco")).toBeEnabled());
@@ -170,6 +172,60 @@ describe("MobilePage, produto com escolha", () => {
     fireEvent.click(within(aviso).getByRole("button", { name: "Tentar de novo" }));
     await carregado();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(cartao("Refrigerante"));
+    expect(screen.getByRole("dialog", { name: "Refrigerante" })).toBeInTheDocument();
+  });
+
+  // Ajuste da revisão: a fila de espera juntava pelo id do produto, então a
+  // segunda espera da mesma comanda virava "2 Coca" e a conta saía a mais.
+  it("duas esperas da mesma comanda, uma com Coca e outra com Fanta, viram duas linhas com o preço de cada", async () => {
+    await montar();
+    await carregado();
+
+    const esperarComSabor = (sabor) => {
+      fireEvent.click(cartao("Refrigerante"));
+      const folha = screen.getByRole("dialog", { name: "Refrigerante" });
+      fireEvent.click(within(folha).getByRole("button", { name: new RegExp(sabor) }));
+      fireEvent.click(within(folha).getByRole("button", { name: "Adicionar ao pedido" }));
+      fireEvent.click(screen.getByRole("button", { name: "Abrir carrinho do pedido" }));
+      fireEvent.click(screen.getByRole("button", { name: "Lançar pedido" }));
+      const teclado = screen.getByRole("group", { name: "Teclado numérico da comanda" });
+      fireEvent.click(within(teclado).getByRole("button", { name: "7" }));
+      fireEvent.click(screen.getByRole("button", { name: /Deixar em espera/ }));
+    };
+    esperarComSabor("Coca");
+    esperarComSabor("Fanta");
+
+    fireEvent.click(screen.getByRole("button", { name: /1 pedido em espera/ }));
+    const folhaEsperas = screen.getByRole("dialog", { name: "Pedidos em espera" });
+    // O garçom vê qual sabor está em cada linha antes de enviar.
+    expect(within(folhaEsperas).getByText("1× Refrigerante (Coca), 1× Refrigerante (Fanta)")).toBeInTheDocument();
+    expect(within(folhaEsperas).getAllByText(/14,00/).length).toBeGreaterThan(0);
+
+    await act(async () => {
+      fireEvent.click(within(folhaEsperas).getByRole("button", { name: /Enviar todos/ }));
+    });
+    const [, patch] = updatePending.mock.calls[0];
+    expect(patch.items.map((i) => [i.combo.escolhas[0].nome, i.qty, i.price])).toEqual([
+      ["Coca", 1, 8],
+      ["Fanta", 1, 6],
+    ]);
+    expect(patch.total).toBe(14);
+  });
+
+  // Ajuste da revisão: aberto sem internet, o celular travava o cardápio
+  // inteiro e o garçom não tinha como lançar nada, nem o que vai para a fila.
+  it("sem internet, com as opções guardadas no aparelho, o cardápio continua liberado e diz que usa as guardadas", async () => {
+    guardarTokenDeTeste();
+    const primeira = await montar();
+    await carregado(); // carga boa: fica guardada no aparelho
+    primeira.unmount();
+
+    carregarTodosGrupos.mockResolvedValue({ porProduto: {}, porCombo: {}, error: { message: "Failed to fetch" } });
+    await montar();
+    await screen.findByText(/usando as que estão guardadas neste aparelho/);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(cartao("Suco")).toBeEnabled();
     fireEvent.click(cartao("Refrigerante"));
     expect(screen.getByRole("dialog", { name: "Refrigerante" })).toBeInTheDocument();
   });

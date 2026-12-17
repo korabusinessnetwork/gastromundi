@@ -197,6 +197,12 @@
   flex-shrink: 0;
 }
 
+/* Carga falhou e valem as opções guardadas no aparelho: mesma linha
+   discreta, sem girar, porque não há nada carregando. */
+.pedido-tab__carregando-opcoes-aviso {
+  flex-shrink: 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .pedido-tab__carregando-opcoes-icone {
     animation: pedido-tab-girar 1s linear infinite;

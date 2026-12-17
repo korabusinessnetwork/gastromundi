@@ -27,7 +27,7 @@ import {
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { cancelarItemComanda, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 
-import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
+import { fmtComanda, fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
 import { BottomNav, Guarda, Toast } from "@/pages/mobile/chrome";
 import PedidoTab from "@/pages/mobile/tabs/pedido/PedidoTab";
 import ComandasTab from "@/pages/mobile/tabs/comandas/ComandasTab";
@@ -190,11 +190,17 @@ export default function MobilePage() {
   });
 
   // (e) EsperasSheet
+  // A escolha vai entre parênteses ("1× Refrigerante (Coca)"): sem ela, duas
+  // linhas do mesmo produto com sabores diferentes pareciam repetidas.
+  const textoItemEspera = (it) => {
+    const escolhas = fmtEscolhas(it);
+    return `${it.qty ?? 1}× ${it.name}${escolhas ? ` (${escolhas})` : ""}`;
+  };
   const esperasAdaptadas = esperas.map((esp) => ({
     id: esp.comanda,
     nome: esp.comanda,
     itensTexto: (Array.isArray(esp.items) ? esp.items : [])
-      .map((it) => `${it.qty ?? 1}× ${it.name}`)
+      .map(textoItemEspera)
       .join(", "),
     total: totalEspera(esp),
     erro: esp.erro,

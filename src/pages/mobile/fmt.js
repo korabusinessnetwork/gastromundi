@@ -10,9 +10,21 @@
  */
 
 import { formatarReais } from "@/lib/dinheiro";
+import { escolhasDoItem } from "@/features/impressao/regras/viaProducao";
 
 export { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 
 export function fmtDinheiro(v) {
   return formatarReais(v ?? 0);
+}
+
+/**
+ * As escolhas do item como saem no papel da cozinha: "Coca" ou "2× Cheddar",
+ * separadas por vírgula. Vazio quando o item não tem escolha. Usada no
+ * carrinho e na fila de espera, para o garçom conferir o mesmo texto nos dois.
+ */
+export function fmtEscolhas(item) {
+  return escolhasDoItem(item)
+    .map((e) => (e.qtd > 1 ? `${e.qtd}× ${e.nome}` : e.nome))
+    .join(", ");
 }

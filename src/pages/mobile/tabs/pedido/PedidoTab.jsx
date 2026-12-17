@@ -9,7 +9,9 @@
  * `cargaOpcoes` (rodada 195, C8): enquanto as opções de sabor, ponto e
  * tamanho não carregaram, os cartões ficam travados e uma linha diz por quê;
  * se a carga falhou, a faixa oferece "Tentar de novo". Sem ela, o garçom
- * lançaria o produto que pede escolha sem perguntar nada.
+ * lançaria o produto que pede escolha sem perguntar nada. Com a carga falhando
+ * e as opções guardadas no aparelho ("copia"), o cardápio fica liberado e uma
+ * linha discreta diz que valem as guardadas.
  */
 import {
   LuLogOut,
@@ -19,6 +21,7 @@ import {
   LuChevronUp,
   LuTriangleAlert,
   LuLoaderCircle,
+  LuCloudOff,
 } from "react-icons/lu";
 import { fmtDinheiro } from "@/pages/mobile/fmt";
 import "./PedidoTab.css";
@@ -43,7 +46,7 @@ export default function PedidoTab({
   temEscolhas = () => false,
 }) {
   const carrinhoVazio = !carrinhoQtd;
-  const travado = cargaOpcoes !== "ok";
+  const travado = cargaOpcoes !== "ok" && cargaOpcoes !== "copia";
 
   return (
     <div className="pedido-tab">
@@ -95,6 +98,11 @@ export default function PedidoTab({
         <div className="pedido-tab__carregando-opcoes" role="status">
           <LuLoaderCircle className="pedido-tab__carregando-opcoes-icone" aria-hidden="true" />
           <span>Carregando as opções dos produtos…</span>
+        </div>
+      ) : cargaOpcoes === "copia" ? (
+        <div className="pedido-tab__carregando-opcoes" role="status">
+          <LuCloudOff className="pedido-tab__carregando-opcoes-aviso" aria-hidden="true" />
+          <span>Não deu para atualizar as opções dos produtos, usando as que estão guardadas neste aparelho.</span>
         </div>
       ) : null}
 
