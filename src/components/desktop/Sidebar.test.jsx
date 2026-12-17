@@ -120,6 +120,38 @@ describe("Sidebar, cancelar venda fechada", () => {
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
   });
 
+  // Item 4 da varredura de 2026-12-16: o que ficou pendente no cancelamento
+  // aparece na janela "Venda cancelada", que espera o "Entendi".
+  it.each([
+    ["consulta da nota falhou", { notaAutorizada: null }, "Não deu para conferir se esta venda tinha nota fiscal"],
+    ["Financeiro não registrou", { notaAutorizada: false, pendencias: { financeiroNaoCancelado: true, estoqueNaoDevolvido: [] } }, "o Financeiro não registrou o cancelamento"],
+    ["estoque não voltou", { notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [{ produto_id: "1", nome: "Coxinha", quantidade: 2 }] } }, "Coxinha"],
+  ])("%s: a janela avisa e espera o Entendi", async (_caso, retorno, texto) => {
+    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
+    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, ...retorno }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada });
+
+    await abrirCancelamento(user);
+
+    expect(screen.getByRole("dialog", { name: "Venda cancelada" })).toHaveTextContent(texto);
+    await user.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
+  });
+
+  it("sem pendência nenhuma, a janela fecha sozinha", async () => {
+    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
+    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada });
+
+    await abrirCancelamento(user);
+
+    expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
+  });
+
   it("senha recusada não cancela nada e diz o motivo", async () => {
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null }));
     const user = userEvent.setup();

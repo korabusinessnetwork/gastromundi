@@ -53,7 +53,7 @@ vi.mock("@/features/caixa/regras/vendas", async (importOriginal) => ({
 }));
 
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
-import { reportarInconsistencia } from "@/lib/observabilidade";
+import { reportarInconsistencia, reportarFalha } from "@/lib/observabilidade";
 import { AppProvider } from "./AppContext";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 
@@ -61,10 +61,13 @@ import { useContextoCompleto } from "@/test/contextoCompleto";
 let chamadas;
 /** Resposta do `update` em `vendas` — o que muda entre um teste e outro. */
 let respostaUpdateVendas;
+/** Resposta trocada por tabela e método, ex.: `respostas["nfce_emitidas.select"]`. */
+let respostas;
 
 function montarSupabase() {
   chamadas = [];
   respostaUpdateVendas = { data: [{ id: "venda-1" }], error: null };
+  respostas = {};
 
   mockSupabase.from.mockImplementation((tabela) => {
     const registrar = (metodo, payload) => chamadas.push({ tabela, metodo, payload });
@@ -82,12 +85,12 @@ function montarSupabase() {
     for (const m of ["select", "insert", "delete", "upsert"]) {
       api[m] = vi.fn((payload) => {
         registrar(m, payload);
-        return criarBuilder(() => ({ data: [], error: null }));
+        return criarBuilder(() => respostas[`${tabela}.${m}`] ?? { data: [], error: null });
       });
     }
     api.update = vi.fn((payload) => {
       registrar("update", payload);
-      return criarBuilder(() => (tabela === "vendas" ? respostaUpdateVendas : { data: [], error: null }));
+      return criarBuilder(() => (tabela === "vendas" ? respostaUpdateVendas : respostas[`${tabela}.update`] ?? { data: [], error: null }));
     });
     return api;
   });
@@ -151,7 +154,7 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     await act(async () => {
       retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
     });
-    expect(retorno).toEqual({ error: null, notaAutorizada: false });
+    expect(retorno).toEqual({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } });
     expect(chamadas.some((c) => c.tabela === "nfce_emitidas" && c.metodo === "select")).toBe(true);
   });
 
@@ -312,5 +315,64 @@ describe("reenviarVendaOffline, idempotência do evento (ADR-013 pendência 6)",
     await drenar(app);
 
     expect(chamadas.filter((c) => c.tabela === "sales" && c.metodo !== "select")).toHaveLength(0);
+  });
+});
+
+
+// Item 4 da varredura de 2026-12-16: o cancelamento terminava como sucesso
+// total mesmo quando a consulta da nota falhava, o Financeiro não registrava o
+// cancelamento ou um produto não voltava ao estoque. Agora o retorno diz o que
+// ficou pendente, para a janela avisar em vez de fechar calada.
+describe("cancelarVendaFechada devolve o que ficou pendente", () => {
+  const cancelar = async (app) => {
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+    });
+    return retorno;
+  };
+
+  it("consulta da nota que falha vira \"não sei\" (null), não \"sem nota\"", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas["nfce_emitidas.select"] = { data: null, error: { message: "JWT expired" } };
+    const retorno = await cancelar(app);
+    expect(retorno.error).toBeNull();
+    expect(retorno.notaAutorizada).toBeNull();
+  });
+
+  it("com nota autorizada, devolve true", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas["nfce_emitidas.select"] = { data: [{ id: "n1" }], error: null };
+    const retorno = await cancelar(app);
+    expect(retorno.notaAutorizada).toBe(true);
+  });
+
+  it("Financeiro que não registra o cancelamento vira pendência e é reportado", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas["lancamentos.update"] = { data: null, error: { code: "42501", message: "permission denied" } };
+    const retorno = await cancelar(app);
+    expect(retorno.error).toBeNull();
+    expect(retorno.pendencias.financeiroNaoCancelado).toBe(true);
+    expect(reportarFalha).toHaveBeenCalled();
+  });
+
+  it("produto que não volta ao estoque vira pendência com o nome", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    mockSupabase.rpc.mockImplementation((nome) =>
+      Promise.resolve(nome === "entrada_estoque"
+        ? { data: null, error: { code: "42501", message: "permission denied" } }
+        : { data: null, error: null }));
+    try {
+      const retorno = await cancelar(app);
+      expect(retorno.error).toBeNull();
+      expect(retorno.pendencias.estoqueNaoDevolvido).toHaveLength(1);
+      expect(retorno.pendencias.estoqueNaoDevolvido[0]).toMatchObject({ produto_id: "1" });
+    } finally {
+      mockSupabase.rpc.mockImplementation(() => Promise.resolve({ data: null, error: null }));
+    }
   });
 });

@@ -307,19 +307,21 @@ function finalizar(resultado, venda, usuario) {
 /**
  * A venda tem NFC-e autorizada? (R-07) Cancelar a venda não cancela a nota:
  * quem cancela precisa ser avisado para cancelar a nota também, dentro do
- * prazo da SEFAZ. Falha de leitura conta como "não sei", e o retorno é false.
+ * prazo da SEFAZ. Falha de leitura é "não sei" e devolve null, nunca false:
+ * tratar o erro como "sem nota" deixava a nota passar do prazo sem ninguém
+ * ser avisado (varredura de 2026-12-16, item 4).
  *
  * @param {string} vendaId
- * @returns {Promise<boolean>}
+ * @returns {Promise<boolean|null>} true, false, ou null quando não deu para conferir
  */
 export async function vendaTemNotaAutorizada(vendaId) {
   if (!vendaId) return false;
   try {
     const { data, error } = await supabase.from("nfce_emitidas")
       .select("id").eq("venda_id", vendaId).eq("status", "autorizada").limit(1);
-    if (error) return false;
+    if (error) return null;
     return Array.isArray(data) && data.length > 0;
   } catch {
-    return false;
+    return null;
   }
 }

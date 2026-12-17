@@ -1,3 +1,10 @@
+## Rodada 180, cancelamento de venda avisa o que ficou pendente, 2026-12-17
+- Spec: specs/cancelamento-de-venda-avisa-pendencias.md
+- Resultado: 5 de 5 critérios. Consulta da nota que falha vira "não sei"; o cancelamento devolve as
+  pendências (Financeiro, estoque) e a janela "Venda cancelada" mostra cada uma até o "Entendi"; a tela
+  da NFC-e diz que não deu para conferir, com tentar de novo. Sem migration.
+- Próximo item recomendado: o 5 da varredura de 2026-12-16, excluir produto que está num combo falha
+  calado e a tela registra como excluído (`useProdutos.js`).
 ## Rodada 179, aviso fixo até "Entendi" para fiado e impressão do celular, 2026-12-17
 - Spec: specs/aviso-fixo-ate-entendi.md
 - Resultado: 6 de 6 critérios. `useNotification` ganha `{ fixo: true }` (lista própria, botão

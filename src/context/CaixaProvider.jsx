@@ -179,7 +179,10 @@ export function CaixaProvider({ children }) {
     // O lançamento vira cancelado em vez de sumir: a conta a receber de um
     // fiado desfeito precisa continuar aparecendo no Financeiro como desfeita.
     const { error: eLanc } = await cancelarLancamentosDaVenda(vendaId, { canceladoPor: canceladaPor, canceladoEm: canceladaEm, motivo });
-    if (eLanc) console.error("cancelarVendaFechada lancamentos:", eLanc);
+    // Sem isto, um fiado desfeito continuava como conta a receber no
+    // Financeiro e só o console sabia. Vira pendência que a janela mostra.
+    const financeiroNaoCancelado = !!eLanc;
+    if (eLanc) reportarFalha(eLanc, { acao: "cancelarLancamentosDaVenda", venda_id: vendaId });
 
     setSalesLocal(prev => prev.map(s => (s && s.id === vendaId ? cancelada : s)));
 
@@ -209,7 +212,9 @@ export function CaixaProvider({ children }) {
     emitirEvento("venda.cancelada", "pdv", {
       venda_id: vendaId, total: alvo.total ?? null, motivo,
     }, currentUser?.username);
-    return { error: null, notaAutorizada };
+    // O que ficou pendente volta para a tela, que avisa em vez de fechar
+    // como sucesso total (varredura de 2026-12-16, item 4).
+    return { error: null, notaAutorizada, pendencias: { financeiroNaoCancelado, estoqueNaoDevolvido } };
   };
 
   // ── Actions: Fechamentos ──────────────────────────────────────

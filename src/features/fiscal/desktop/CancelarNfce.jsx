@@ -35,6 +35,10 @@ export default function CancelarNfce({ venda, className = "", onCancelada, regis
   const temRegistroInicial = registroInicial !== undefined;
   const [carregando, setCarregando] = useState(!temRegistroInicial);
   const [registro, setRegistro] = useState(registroInicial ?? null);
+  // Erro na consulta é "não deu para conferir", nunca "sem nota" (varredura
+  // de 2026-12-16, item 4). `tentativa` refaz a consulta.
+  const [erroConsulta, setErroConsulta] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
   const [abrirForm, setAbrirForm] = useState(false);
   const [justificativa, setJustificativa] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -49,18 +53,31 @@ export default function CancelarNfce({ venda, className = "", onCancelada, regis
     }
     let ativo = true;
     setCarregando(true);
-    buscarNfcePorVenda(vendaId).then(({ data }) => {
+    setErroConsulta(false);
+    buscarNfcePorVenda(vendaId).then(({ data, error }) => {
       if (!ativo) return;
-      setRegistro(data);
+      setErroConsulta(!!error);
+      setRegistro(error ? null : data);
       setCarregando(false);
     });
     return () => { ativo = false; };
-  }, [vendaId, temRegistroInicial, registroInicial]);
+  }, [vendaId, temRegistroInicial, registroInicial, tentativa]);
 
   if (carregando) {
     return (
       <span className={`cancelar-nfce cancelar-nfce--info ${className}`}>
         <LuLoaderCircle size={15} className="cancelar-nfce__spinner" /> Verificando NFC-e…
+      </span>
+    );
+  }
+
+  if (erroConsulta) {
+    return (
+      <span className={`cancelar-nfce cancelar-nfce--rejeitada ${className}`} role="alert">
+        <LuCircleX size={15} /> Não deu para conferir a NFC-e desta venda.
+        <button type="button" className="cancelar-nfce__botao" onClick={() => setTentativa((t) => t + 1)}>
+          Tentar de novo
+        </button>
       </span>
     );
   }

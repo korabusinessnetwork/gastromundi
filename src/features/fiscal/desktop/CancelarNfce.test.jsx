@@ -81,3 +81,24 @@ describe("<CancelarNfce>, cancelamento da NFC-e (Leva 10)", () => {
     expect(await screen.findByText(/Duplicidade de evento/i)).toBeTruthy();
   });
 });
+
+// Item 4 da varredura de 2026-12-16: erro na consulta aparecia como "Esta venda
+// ainda não tem NFC-e emitida.", e a nota a cancelar passava do prazo sem
+// ninguém saber. Erro vira "não deu para conferir", com tentar de novo.
+describe("CancelarNfce, consulta da nota que falha", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("não diz que a venda não tem nota, e oferece tentar de novo", async () => {
+    buscarNfcePorVenda.mockResolvedValueOnce({ data: null, error: { message: "JWT expired" } });
+    render(<CancelarNfce venda={{ id: "v1" }} />);
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("Não deu para conferir a NFC-e desta venda.");
+    expect(screen.queryByText("Esta venda ainda não tem NFC-e emitida.")).toBeNull();
+
+    buscarNfcePorVenda.mockResolvedValueOnce({ data: null, error: null });
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(screen.getByText("Esta venda ainda não tem NFC-e emitida.")).toBeInTheDocument());
+    expect(buscarNfcePorVenda).toHaveBeenCalledTimes(2);
+  });
+});

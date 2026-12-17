@@ -7,18 +7,21 @@ import { formatarReais } from "@/lib/dinheiro";
 export default function ConfirmarCancelamentoVenda({ tela }) {
   const {
     cancelVenda, setCancelVenda, cancelMotivo, setCancelMotivo, cancelSenha, setCancelSenha, cancelSenhaErro, setCancelSenhaErro, cancelErro, cancelando, confirmarCancelamento,
-    notaACancelar, fecharAvisoNota,
+    avisosCancelada, fecharAvisoNota,
   } = tela;
-  // R-07: cancelar a venda não cancela a nota fiscal. Quando ela existe, a
-  // janela fica aberta dizendo o que falta fazer.
-  if (notaACancelar) {
+  // R-07: cancelar a venda não cancela a nota fiscal. Quando ela existe, não
+  // deu para conferir, ou algo mais ficou pendente (fiado, estoque), a janela
+  // fica aberta dizendo o que falta fazer.
+  if (avisosCancelada?.length) {
     return createPortal(
       <div className="sidebar-janela__overlay sidebar-janela__overlay--margem">
         <div className="sidebar-janela sidebar-janela--cancelar-venda" role="dialog" aria-label="Venda cancelada">
           <div className="sidebar__modal-titulo sidebar-janela__titulo">Venda cancelada</div>
-          <div className="sidebar__aviso-irreversivel sidebar-janela__aviso" role="alert">
-            Esta venda tem nota fiscal emitida, e a nota continua valendo. Cancele a nota em Gestão, Notas emitidas. A SEFAZ aceita o cancelamento até 30 minutos depois da emissão.
-          </div>
+          {avisosCancelada.map((aviso) => (
+            <div key={aviso} className="sidebar__aviso-irreversivel sidebar-janela__aviso" role="alert">
+              {aviso}
+            </div>
+          ))}
           <div className="sidebar-janela__botoes">
             <button onClick={fecharAvisoNota} className="sidebar__modal-btn sidebar-janela__btn sidebar-janela__btn--voltar">
               Entendi

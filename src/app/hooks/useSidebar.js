@@ -5,6 +5,7 @@ import { verificarSenhaUsuario, verificarSenhaAdmin } from "@/features/sessao/da
 import { getSizes } from "@/constants/sizes";
 import { useResponsive } from "@/utils/hooks";
 import MODULOS from "@/constants/modulos";
+import { avisosDoCancelamento } from "@/features/caixa/regras/avisosDoCancelamento";
 import { CARGOS_MOVIMENTO_CAIXA } from "@/components/desktop/sidebar/apoio";
 
 // Estado e ações da barra lateral do computador: navegação por permissão, relatório do
@@ -41,13 +42,15 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
   // "não deu para verificar agora" (rate-limit, sem rede) e a tela mostra qual.
   const [cancelSenhaErro, setCancelSenhaErro] = useState("");
   const [cancelErro,      setCancelErro]      = useState("");
-  // R-07: a venda tinha NFC-e autorizada; a janela fica aberta avisando.
-  const [notaACancelar,   setNotaACancelar]   = useState(false);
+  // R-07 e varredura de 2026-12-16 (item 4): o que ficou pendente depois do
+  // cancelamento (nota a cancelar ou a conferir, fiado, estoque). Com algum
+  // aviso, a janela fica aberta até o "Entendi".
+  const [avisosCancelada, setAvisosCancelada] = useState([]);
   const [cancelando,      setCancelando]      = useState(false);
 
   const abrirCancelamento = () => {
     setCancelVenda(fechadaDetalhe);
-    setCancelMotivo(""); setCancelSenha(""); setCancelSenhaErro(""); setCancelErro(""); setNotaACancelar(false);
+    setCancelMotivo(""); setCancelSenha(""); setCancelSenhaErro(""); setCancelErro(""); setAvisosCancelada([]);
   };
 
   const confirmarCancelamento = async () => {
@@ -56,9 +59,11 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     try {
       const { ok, erro } = await verificarSenhaAdmin(cancelSenha);
       if (!ok) { setCancelSenhaErro(erro || "Senha incorreta. Apenas admin ou gerente pode cancelar vendas."); return; }
-      const { error, notaAutorizada } = await cancelarVendaFechada(cancelVenda.id, cancelMotivo.trim());
+      const retorno = await cancelarVendaFechada(cancelVenda.id, cancelMotivo.trim());
+      const { error } = retorno;
       if (error) { setCancelErro("Não foi possível cancelar a venda. Tente novamente."); return; }
-      if (notaAutorizada) { setNotaACancelar(true); return; }
+      const avisos = avisosDoCancelamento(retorno);
+      if (avisos.length) { setAvisosCancelada(avisos); return; }
       setCancelVenda(null);
       setFechadaDetalhe(null);
     } finally { setCancelando(false); }
@@ -123,7 +128,7 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     upgradeInfo, setUpgradeInfo, showFechadas, setShowFechadas, fechadaDetalhe,
     setFechadaDetalhe, cancelVenda, setCancelVenda, cancelMotivo, setCancelMotivo, cancelSenha,
     setCancelSenha, cancelSenhaErro, setCancelSenhaErro, cancelErro, setCancelErro, cancelando,
-    notaACancelar, fecharAvisoNota: () => { setNotaACancelar(false); setCancelVenda(null); setFechadaDetalhe(null); },
+    avisosCancelada, fecharAvisoNota: () => { setAvisosCancelada([]); setCancelVenda(null); setFechadaDetalhe(null); },
     setCancelando, showAuthRel, setShowAuthRel, authUser, setAuthUser, authPass, setAuthPass,
     authError, setAuthError, authLoading, setAuthLoading, currentUser, moduloHabilitado,
     metodosCustom, pending, sales, sessaoAbertaEm, cancelarVendaFechada, width, customLabels, sz,
