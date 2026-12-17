@@ -1,3 +1,10 @@
+## Rodada 183, PDV avisa quando os combos e as escolhas não carregaram, 2026-12-17
+- Spec: specs/pdv-opcoes-que-nao-carregaram.md
+- Resultado: 4 de 4 critérios. Carga em `useOpcoesDeVenda`, com estado e tentar de novo; faixa em cima
+  da grade de produtos. 8 testes novos. Sem migration.
+- Fica de fora, para decidir: travar a grade enquanto a primeira carga não termina.
+- Próximo item recomendado: o 8 da varredura de 2026-12-16, mapa de mesas que diz "Nenhuma mesa
+  cadastrada" quando a carga falha (`useMesas.js`, `MesaMapView.jsx`).
 ## Rodada 182, Administrativo mostra o erro de salvar ou excluir dentro da janela, 2026-12-17
 - Spec: specs/admin-erro-dentro-da-janela.md
 - Resultado: 5 de 5 critérios. `handleSave` devolve a mensagem, as três abas a mostram em `ModalBase` e

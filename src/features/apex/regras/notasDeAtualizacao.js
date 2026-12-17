@@ -33,6 +33,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Cardápio: excluir um produto que faz parte de um combo agora explica que é preciso tirar ele do combo antes, em vez de fechar a janela como se tivesse excluído." },
       { tipo: "corrigido", texto: "Gestão: quando não dá para salvar ou excluir uma ficha técnica, um fornecedor ou uma compra, o aviso aparece dentro da janela aberta, em vez de ficar escondido atrás dela." },
       { tipo: "corrigido", texto: "Nota fiscal manual: se não der para cadastrar o fornecedor novo, a janela avisa em vez de ficar parada." },
+      { tipo: "corrigido", texto: "Frente de caixa: se os combos e as opções de escolha não carregarem, um aviso em cima dos produtos explica e oferece tentar de novo, em vez de deixar vender sem perguntar o sabor." },
     ],
   },
   {

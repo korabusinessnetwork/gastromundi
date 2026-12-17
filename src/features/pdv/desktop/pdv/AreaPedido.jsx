@@ -1,4 +1,4 @@
-import { LuShoppingBag, LuShoppingCart } from "react-icons/lu";
+import { LuShoppingBag, LuShoppingCart, LuTriangleAlert } from "react-icons/lu";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import ProductGrid   from "../ProductGrid";
 import CartPanel     from "../CartPanel";
@@ -8,7 +8,7 @@ export default function AreaPedido({ tela }) {
   const {
     selected, setSelected, cartItems, salvando, abaAtiva, setAbaAtiva, combos, gruposPorProduto, currentUser,
     products, updatePending, isMob, handleAddProduct, handleChangeQty, handleChangeObs,
-    handleLancar, handleFinalizar, notify, modoPdv,
+    handleLancar, handleFinalizar, notify, modoPdv, cargaOpcoes, tentarCarregarOpcoes,
   } = tela;
   // Quantas unidades de cada produto avulso já estão no pedido (combo é
   // outra linha de venda e não conta no cartão do produto).
@@ -40,6 +40,19 @@ export default function AreaPedido({ tela }) {
             {/* Produtos */}
             {(!isMob || abaAtiva === "produtos") && (
               <div className="pdv__produtos-area">
+                {/* Varredura de 2026-12-16, item 7: sem os combos e as
+                    escolhas, o produto que pede sabor entraria sem a opção. */}
+                {cargaOpcoes === "erro" && (
+                  <div className="pdv__aviso-opcoes" role="alert">
+                    <LuTriangleAlert size={16} aria-hidden="true" className="pdv__aviso-opcoes-icone" />
+                    <span className="pdv__aviso-opcoes-texto">
+                      Combos e opções de escolha não carregaram. Produtos que pedem sabor ou ponto podem entrar sem a opção.
+                    </span>
+                    <button type="button" className="pdv__aviso-opcoes-btn" onClick={tentarCarregarOpcoes}>
+                      Tentar de novo
+                    </button>
+                  </div>
+                )}
                 <ProductGrid products={products} combos={combos} gruposPorProduto={gruposPorProduto} onAdd={handleAddProduct} noCarrinho={noCarrinho} />
               </div>
             )}

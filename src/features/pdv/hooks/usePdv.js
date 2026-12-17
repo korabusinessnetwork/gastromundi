@@ -7,8 +7,7 @@ import { useMesas } from "@/features/mesas/hooks/useMesas";
 import { getSizes } from "@/constants/sizes";
 import { FEATURE_BARCODE_SCANNER } from "@/constants/features";
 import { useBarcodeScanner } from "@/utils/useBarcodeScanner";
-import { listarCombosParaVenda } from "@/features/cardapio/dados/combos";
-import { carregarTodosGrupos } from "@/features/cardapio/dados/gruposEscolha";
+import { useOpcoesDeVenda } from "./useOpcoesDeVenda";
 import { resumoErro } from "@/lib/observabilidade";
 import { mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import { buscarClientePorId } from "@/features/clientes/dados/clientes";
@@ -127,34 +126,8 @@ export function usePdv({ notify }) {
   // delivery e só polui a grade de quem atende as mesas.
   const abertas = comandasDoSalao(pending).filter(o => o.status !== "closed");
 
-  // ── Combos ativos (B4) — vendáveis no PDV ─────────────────────
-  // Carrega uma vez por entrada na tela; a receita (subprodutos com
-  // controla_estoque) viaja junto no item do carrinho para a baixa de
-  // estoque dos componentes na finalização.
-  //
-  // Junto vêm os grupos de escolha (combo flexível e produto com seleção),
-  // que abrem o seletor antes do carrinho. O que já vem no combo é
-  // combo_produtos, que viaja na própria linha do combo.
-  const [combos, setCombos] = useState([]);
-  const [gruposPorProduto, setGruposPorProduto] = useState({});
-  useEffect(() => {
-    let ativo = true;
-    Promise.all([
-      listarCombosParaVenda(),
-      carregarTodosGrupos(),
-    ]).then(([combosRes, gruposRes]) => {
-      if (!ativo) return;
-      if (combosRes.error) console.error("[pdv] erro ao carregar combos:", resumoErro(combosRes.error));
-      if (gruposRes.error) console.error("[pdv] erro ao carregar grupos de escolha:", resumoErro(gruposRes.error));
-      const porCombo = gruposRes.porCombo ?? {};
-      setCombos((combosRes.data ?? []).map(c => ({
-        ...c,
-        grupos: porCombo[c.id] ?? [],
-      })));
-      setGruposPorProduto(gruposRes.porProduto ?? {});
-    });
-    return () => { ativo = false; };
-  }, []);
+  // ── Combos ativos e grupos de escolha (B4), com o estado da carga ──
+  const { combos, setCombos, gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes } = useOpcoesDeVenda();
 
   // ── Ressincroniza a comanda aberta com o realtime ─────────────
   // Sem isto, `selected` fica congelado no snapshot de quando a comanda
@@ -638,7 +611,7 @@ export function usePdv({ notify }) {
     abaAtiva, setAbaAtiva, toast, setToast, alertaAberto, setAlertaAberto, cupomNfce,
     setCupomNfce, alertaValidadeAberto, setAlertaValidadeAberto, buscaComanda, setBuscaComanda,
     barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback,
-    setBarcodeFeedback, combos, setCombos, gruposPorProduto, currentUser, users, bootstrapLoading, metodosCustom,
+    setBarcodeFeedback, combos, setCombos, gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes, currentUser, users, bootstrapLoading, metodosCustom,
     diasAlertaValidade, products, estoque, estoqueMinimos, pending, addPending, updatePending,
     removePending, lancadas, addLancada, caixaAberto, sales, finalizarPagamento, cancelarComanda,
     width, mesas, mesasLoading, atualizarStatusMesa, showNova, setShowNova, nomeComanda,

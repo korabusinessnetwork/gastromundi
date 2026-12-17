@@ -577,6 +577,42 @@
   overflow: hidden;
 }
 
+/* Combos e escolhas que não carregaram (varredura de 2026-12-16, item 7):
+   faixa em cima da grade, com tentar de novo de alvo grande para o toque. */
+.pdv__aviso-opcoes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 16px 0;
+  padding: 10px 12px 10px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gm-red) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gm-red) 27%, transparent);
+  color: var(--gm-red);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  flex-shrink: 0;
+}
+.pdv__aviso-opcoes-icone {
+  flex-shrink: 0;
+}
+.pdv__aviso-opcoes-texto {
+  flex: 1;
+}
+.pdv__aviso-opcoes-btn {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--gm-red);
+  background: var(--gm-card);
+  color: var(--gm-red);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 /* ── Abas Produtos / Carrinho (só no celular) ────────────────────── */
 
 .pdv__mobile-tabs {
