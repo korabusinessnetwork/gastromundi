@@ -20,6 +20,15 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-17",
+    titulo: "Avisos em vez de falhas caladas",
+    itens: [
+      { tipo: "corrigido", texto: "Cardápio: editar um produto ou combo não apaga mais as opções de escolha nem a composição do combo quando elas demoram ou não conseguem carregar. O botão de salvar espera as opções chegarem." },
+      { tipo: "corrigido", texto: "Frente de caixa: se uma venda no fiado não entrar na conta do cliente, o caixa é avisado com o nome do cliente e o valor para lançar na ficha." },
+      { tipo: "corrigido", texto: "Pedido lançado pelo celular do garçom que não sai na impressora da cozinha agora avisa na tela do caixa, com o número da comanda." },
+    ],
+  },
+  {
     data: "2026-12-16",
     titulo: "Vigia do banco e o que faltou da revisão de segurança",
     itens: [

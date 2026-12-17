@@ -1,3 +1,22 @@
+## Rodada 178, pedido do celular que não sai na produção avisa o caixa, 2026-12-17
+- Spec: specs/impressao-do-celular-avisa.md
+- Resultado: `useImpressaoLancamentos` avisa uma vez por lançamento, com a comanda, no mesmo texto do
+  PDV; o `ImpressaoLancamentosBridge` ganhou o próprio aviso. 5 testes novos. Agente em paralelo,
+  revisado na integração. Sem migration.
+## Rodada 177, fiado recusado pelo servidor avisa o operador, 2026-12-17
+- Spec: specs/fiado-que-falha-avisa.md
+- Resultado: a venda segue concluída e o caixa vê o cliente e o valor para lançar na ficha; a falha vai
+  para o diagnóstico sem dado do cliente. Erro de rede continua na fila offline. 4 testes novos. Agente
+  em paralelo, revisado na integração. Sem migration.
+## Rodada 176, editar produto ou combo não apaga mais as opções de escolha, 2026-12-17
+- Spec: specs/escolhas-nao-somem-ao-editar.md
+- Resultado: salvar fica travado enquanto as escolhas (e, no combo, a composição) não carregam; falha
+  na carga avisa e não apaga nada; resposta atrasada de outro produto é ignorada. 15 testes novos.
+  Agente em paralelo, revisado na integração. Sem migration.
+- Pendente de decisão: os avisos do fiado e da impressão somem em 2,5 segundos como todo aviso do
+  sistema; para falha que mexe com dinheiro ou com a cozinha, deixar na tela até o caixa confirmar?
+- Próximo item recomendado: o 4 da varredura de 2026-12-16, cancelar venda que esconde a NFC-e a
+  cancelar quando a consulta da nota falha (risco fiscal).
 ## Rodada 175, excluir unidade de medida limpa só o campo do tipo dela (TD022), 2026-12-16
 - Spec: specs/td022-excluir-unidade-por-tipo.md
 - Resultado: migration 20270129 (`excluir_unidade_medida` com um ramo por tipo; estoque, consumo e
