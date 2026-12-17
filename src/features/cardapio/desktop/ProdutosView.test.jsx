@@ -285,3 +285,58 @@ describe("ProdutosView, editar produto com opções de escolha", () => {
     expect(await screen.findByRole("button", { name: /salvar alterações/i })).toBeEnabled();
   });
 });
+
+// Item 5 da varredura de 2026-12-16: a exclusão ignorava o retorno. Produto que
+// faz parte de um combo (o banco recusa, 23503) fechava a janela como se tivesse
+// saído, e o log ainda gravava "Produto removido".
+describe("ProdutosView, excluir produto que o banco recusa", () => {
+  async function excluir(user, removeProduct) {
+    setAppMock({ products: [PRODUTO], updateProduct, removeProduct });
+    render(<ProdutosView />);
+    await user.click(await screen.findByRole("button", { name: "Excluir" }));
+    await user.click(screen.getByRole("button", { name: "Sim, excluir" }));
+  }
+
+  it("produto em combo: a janela fica aberta e explica o que fazer", async () => {
+    const { logAction } = await import("@/features/auditoria/dados/logger");
+    vi.mocked(logAction).mockClear();
+    const user = userEvent.setup();
+    const removeProduct = vi.fn(() => Promise.resolve({ error: { code: "23503", message: "violates foreign key constraint" } }));
+    await excluir(user, removeProduct);
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("Este produto faz parte de um combo. Tire ele do combo antes de excluir.");
+    expect(screen.getByText("Excluir produto?")).toBeInTheDocument();
+    expect(logAction).not.toHaveBeenCalledWith(expect.anything(), "produto:remover", expect.anything());
+  });
+
+  it("outra recusa: a janela fica aberta, diz que nada foi apagado", async () => {
+    const user = userEvent.setup();
+    const removeProduct = vi.fn(() => Promise.resolve({ error: { code: "no_rows_deleted", message: "Nenhuma linha removida" } }));
+    await excluir(user, removeProduct);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para excluir o produto. Nada foi apagado, tente de novo.");
+  });
+
+  it("exclusão que dá certo fecha a janela e registra no log", async () => {
+    const { logAction } = await import("@/features/auditoria/dados/logger");
+    vi.mocked(logAction).mockClear();
+    const user = userEvent.setup();
+    const removeProduct = vi.fn(() => Promise.resolve({ error: null }));
+    await excluir(user, removeProduct);
+
+    await waitFor(() => expect(screen.queryByText("Excluir produto?")).toBeNull());
+    expect(logAction).toHaveBeenCalledWith(expect.anything(), "produto:remover", expect.anything());
+  });
+
+  it("cancelar e abrir de novo não mostra o erro da tentativa anterior", async () => {
+    const user = userEvent.setup();
+    const removeProduct = vi.fn(() => Promise.resolve({ error: { code: "23503" } }));
+    await excluir(user, removeProduct);
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(screen.getByRole("button", { name: "Excluir" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

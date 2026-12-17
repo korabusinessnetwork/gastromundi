@@ -30,6 +30,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Dois avisos seguidos: o segundo não some mais antes da hora." },
       { tipo: "corrigido", texto: "Cancelar venda: se não der para conferir a nota fiscal, se o Financeiro não registrar o cancelamento ou se algum produto não voltar ao estoque, a janela avisa o que falta fazer em vez de fechar como se tudo tivesse dado certo." },
       { tipo: "corrigido", texto: "Notas fiscais: quando a consulta da nota de uma venda falha, a tela diz que não deu para conferir e oferece tentar de novo, em vez de dizer que a venda não tem nota." },
+      { tipo: "corrigido", texto: "Cardápio: excluir um produto que faz parte de um combo agora explica que é preciso tirar ele do combo antes, em vez de fechar a janela como se tivesse excluído." },
     ],
   },
   {

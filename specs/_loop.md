@@ -1,3 +1,9 @@
+## Rodada 181, excluir produto que o banco recusa avisa na janela, 2026-12-17
+- Spec: specs/excluir-produto-recusado-avisa.md
+- Resultado: 4 de 4 critérios. A janela fica aberta com a mensagem (produto em combo tem a sua) e o log
+  só grava o que saiu. 4 testes novos. Sem migration.
+- Próximo item recomendado: o 6 da varredura de 2026-12-16, erros do Administrativo escondidos atrás
+  da janela (`AdminView.jsx` e abas).
 ## Rodada 180, cancelamento de venda avisa o que ficou pendente, 2026-12-17
 - Spec: specs/cancelamento-de-venda-avisa-pendencias.md
 - Resultado: 5 de 5 critérios. Consulta da nota que falha vira "não sei"; o cancelamento devolve as

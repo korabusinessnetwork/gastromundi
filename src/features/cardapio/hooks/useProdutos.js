@@ -394,11 +394,25 @@ export function useProdutos() {
     fecharModal();
   };
 
+  // Recusa do banco fica na janela, e o log só registra o que saiu de verdade
+  // (varredura de 2026-12-16, item 5). Produto que faz parte de um combo é
+  // recusado pelo banco (combo_produtos, ON DELETE RESTRICT, código 23503).
+  const [erroDelete, setErroDelete] = useState("");
+  useEffect(() => { setErroDelete(""); }, [deleteId]);
+
   const confirmarDelete = async () => {
     if (!deleteId || deletando) return;
     setDeletando(true);
+    setErroDelete("");
     const p = products.find(x => x.id === deleteId);
-    await removeProduct(deleteId);
+    const { error } = (await removeProduct(deleteId)) ?? {};
+    if (error) {
+      setErroDelete(error.code === "23503"
+        ? "Este produto faz parte de um combo. Tire ele do combo antes de excluir."
+        : "Não deu para excluir o produto. Nada foi apagado, tente de novo.");
+      setDeletando(false);
+      return;
+    }
     logAction(currentUser?.username, "produto:remover", { msg: `Produto removido: ${p?.name ?? deleteId}`, name: currentUser?.name, role: currentUser?.role });
     setDeletando(false);
     setDeleteId(null);
@@ -502,6 +516,7 @@ export function useProdutos() {
     grupos,
     setGrupos,
     cargaGrupos,
+    erroDelete,
     unidadesEstoque,
     unidadesCompra,
     unidadesConsumo,
