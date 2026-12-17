@@ -37,6 +37,13 @@ Colunas: `plano` (até 4000 letras), `triagem_nota` (até 600, resumo para quem 
 Migration `20261225_feedbacks_triagem.sql`; o Console lê e decide pelas RPCs
 `relatos_bug_plataforma` e `decidir_plano_relato` (só super-admin).
 
+A triagem é protegida por um gatilho (`20270130_feedbacks_triagem_protegida.sql`):
+quem usa o sistema não escreve nenhuma dessas colunas. O relato que um funcionário
+insere nasce sem triagem, mesmo que a chamada mande `aprovado` e um plano, e a
+alteração feita por funcionário, gerente ou admin que mude qualquer uma delas é
+recusada. Só as RPCs do Console e o servidor (esta sessão e o service role) mudam a
+triagem; marcar resolvido continua livre para a gerência.
+
 ## Roteiro da sessão noturna
 
 Toda leitura e escrita é pela Management API do Supabase
@@ -58,10 +65,14 @@ A observação do dono (`decisao_obs`) vale como orientação dele para aquela c
 select f.id, t.nome as estabelecimento, f.texto, f.tela, f.plano, f.decisao_obs
   from public.feedbacks f join public.tenants t on t.id = f.tenant_id
  where f.origem = 'equipe' and f.triagem in ('aprovado', 'corrigindo')
+   and f.decidido_por is not null
  order by f.decidido_em;
 ```
 
-(`corrigindo` aqui é sessão anterior que caiu no meio.) Para cada um:
+(`corrigindo` aqui é sessão anterior que caiu no meio.) Só entra plano cuja decisão
+tem `decidido_por` preenchido, que é a assinatura que a RPC do Console grava ao
+aprovar. Relato `aprovado` ou `corrigindo` sem `decidido_por` não foi aprovado pelo
+dono: não corrija, marque `precisa_dono` e conte isso no resumo. Para cada um:
 
 1. `update public.feedbacks set triagem = 'corrigindo', triagem_em = now() where id = '<id>';`
 2. Faça **o plano aprovado**, nem mais nem menos, com a skill
