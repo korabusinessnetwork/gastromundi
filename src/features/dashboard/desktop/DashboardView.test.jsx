@@ -124,3 +124,20 @@ describe("DashboardView, falta configurar", () => {
     pendencias = [];
   });
 });
+
+// Fichas que não carregam: o alerta de custo acima do esperado sumia, como se
+// estivesse tudo certo (achado na rodada 185).
+describe("DashboardView, custo dos produtos que não deu para conferir", () => {
+  it("aparece em Precisa da sua atenção e tocar tenta de novo", () => {
+    const recarregarFichas = vi.fn();
+    estado = base({ custoNaoConferido: true, recarregarFichas });
+    render(<DashboardView />);
+    fireEvent.click(screen.getByRole("button", { name: /Não deu para conferir o custo dos produtos/ }));
+    expect(recarregarFichas).toHaveBeenCalledTimes(1);
+  });
+
+  it("com o custo conferido, o aviso não aparece", () => {
+    render(<DashboardView />);
+    expect(screen.queryByText(/Não deu para conferir o custo dos produtos/)).toBeNull();
+  });
+});

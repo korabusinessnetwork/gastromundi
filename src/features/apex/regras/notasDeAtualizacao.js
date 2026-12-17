@@ -38,6 +38,8 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Financeiro: quando o custo dos produtos não carrega, o cartão de lucro deixa de mostrar um valor inflado, e um aviso oferece tentar de novo." },
       { tipo: "corrigido", texto: "Relatórios: quando o histórico de ações não carrega, a aba diz isso e oferece tentar de novo, em vez de dizer que não houve nenhum evento." },
       { tipo: "corrigido", texto: "Notas de entrada: quando os itens de uma nota não carregam, o detalhe avisa e oferece tentar de novo, em vez de mostrar a nota vazia." },
+      { tipo: "corrigido", texto: "Relatório de desempenho: quando o custo dos produtos não carrega, a tabela diz isso e oferece tentar de novo, em vez de dizer que falta cadastrar o custo." },
+      { tipo: "corrigido", texto: "Painel inicial: quando não dá para conferir o custo dos produtos, um aviso aparece em Precisa da sua atenção, em vez de dizer que está tudo certo." },
     ],
   },
   {

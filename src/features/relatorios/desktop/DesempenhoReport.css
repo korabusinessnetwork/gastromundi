@@ -498,3 +498,35 @@
   color: var(--gm-muted);
   background: var(--gm-surface);
 }
+
+/* Fichas técnicas que não carregaram (achado na rodada 185): aviso acima da
+   tabela de produtos, com tentar de novo de alvo grande. */
+.desempenho__aviso-custo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gm-red) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gm-red) 27%, transparent);
+  color: var(--gm-red);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+.desempenho__aviso-custo > span {
+  flex: 1;
+}
+.desempenho__aviso-custo-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--gm-red);
+  background: var(--gm-card);
+  color: var(--gm-red);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

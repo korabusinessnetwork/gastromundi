@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
@@ -116,5 +116,31 @@ describe("DesempenhoReport", () => {
     await user.click(screen.getByRole("button", { name: "Período" }));
 
     expect(screen.getByText(/selecione as duas datas/i)).toBeInTheDocument();
+  });
+});
+
+// Fichas que não carregam não são "sem custo cadastrado": isso mandava o dono
+// cadastrar um custo que já existe (achado na rodada 185, junto do item 9 da
+// varredura de 2026-12-16).
+describe("DesempenhoReport, fichas técnicas que não carregaram", () => {
+  it("avisa, não diz que falta cadastrar, e tentar de novo traz a margem", async () => {
+    mockSupabase.current.setRpcResult("relatorio_vendas", { data: RESUMO_PADRAO, error: null });
+    mockSupabase.current.setTableError("config", { code: "42501", message: "permission denied" });
+
+    render(<DesempenhoReport />);
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("O custo dos produtos não carregou, então a margem não aparece agora.");
+    expect(screen.queryByText(/sem custo cadastrado/i)).toBeNull();
+    expect(screen.getAllByText("custo não carregou")).toHaveLength(2);
+
+    mockSupabase.current.setTableError("config", null);
+    mockSupabase.current.setTableResult("config", {
+      data: { key: "fichas_tecnicas", value: [{ produtoId: 1, rendimento: "1", ingredientes: [{ qtd: "1", custoUnit: "12" }] }] },
+      error: null,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(screen.getByText(/R\$ 180.00 \(60%\)/)).toBeInTheDocument());
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

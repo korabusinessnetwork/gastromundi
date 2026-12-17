@@ -30,6 +30,7 @@ export function useDashboard() {
   const [meta, setMeta] = useState(null);
   const [certificado, setCertificado] = useState(null);
   const [fichas, setFichas] = useState([]);
+  const [custoNaoConferido, setCustoNaoConferido] = useState(false);
   const [cmvMaximo, setCmvMaximo] = useState(CMV_MAXIMO_PADRAO);
   const pedido = useRef(0);
 
@@ -81,9 +82,21 @@ export function useDashboard() {
   useEffect(() => {
     lerMetaMensal().then(({ data }) => setMeta(data ?? null));
     lerFichaCertificado().then(({ data }) => setCertificado(data ?? null)).catch(() => {});
-    buscarFichasTecnicas().then(({ data }) => setFichas(Array.isArray(data) ? data : [])).catch(() => {});
+    recarregarFichas();
     lerCmvMaximo().then(({ data }) => { if (data) setCmvMaximo(data); }).catch(() => {});
   }, []);
+
+  // Fichas que não carregam: o alerta de custo acima do esperado sumia como se
+  // estivesse tudo certo (achado na rodada 185). Vira um aviso que tenta de novo.
+  async function recarregarFichas() {
+    try {
+      const { data, error } = await buscarFichasTecnicas();
+      setCustoNaoConferido(!!error);
+      if (!error) setFichas(Array.isArray(data) ? data : []);
+    } catch {
+      setCustoNaoConferido(true);
+    }
+  }
 
   const definirMeta = async (valor) => {
     const anterior = meta;
@@ -128,6 +141,6 @@ export function useDashboard() {
   return {
     periodo, setPeriodo, vendas, erro, atualizadoEm, meta, definirMeta, certificado,
     rotulosMetodo, aoVivo, podeDefinirMeta: currentUser?.role === "admin",
-    cmv, definirCmvMaximo,
+    cmv, definirCmvMaximo, custoNaoConferido, recarregarFichas,
   };
 }

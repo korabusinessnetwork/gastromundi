@@ -129,6 +129,14 @@ export default function DesempenhoReport() {
   const [atual, setAtual] = useState(null);
   const [anterior, setAnterior] = useState(null);
   const [fichas, setFichas] = useState([]);
+  // Fichas que não carregaram não são "sem custo cadastrado" (achado na
+  // rodada 185): a tela diz que o custo não carregou e oferece tentar de novo.
+  const [erroFichas, setErroFichas] = useState(false);
+  const recarregarFichas = async () => {
+    const { data, error } = await buscarFichasTecnicas();
+    setErroFichas(!!error);
+    if (!error) setFichas(data ?? []);
+  };
 
   const periodoValido = tipoPeriodo !== "intervalo" || (customInicio && customFim);
 
@@ -167,7 +175,8 @@ export default function DesempenhoReport() {
       if (resAtual.error) { setErro("Não foi possível carregar o relatório agora."); return; }
       setAtual(resAtual.data);
       setAnterior(resAnterior.data ?? null);
-      setFichas(resFichas.data ?? []);
+      setErroFichas(!!resFichas.error);
+      setFichas(resFichas.error ? [] : (resFichas.data ?? []));
     };
 
     carregar();
@@ -360,6 +369,12 @@ export default function DesempenhoReport() {
             {/* Top produtos + margem */}
             <div className="desempenho__secao">
               <div className="desempenho__secao-titulo">Produtos mais vendidos</div>
+              {erroFichas && produtosComMargem.length > 0 && (
+                <div className="desempenho__aviso-custo" role="alert">
+                  <span>O custo dos produtos não carregou, então a margem não aparece agora.</span>
+                  <button type="button" className="desempenho__aviso-custo-btn" onClick={recarregarFichas}>Tentar de novo</button>
+                </div>
+              )}
               {produtosComMargem.length === 0 ? (
                 <div className="desempenho__vazio-texto">Sem produtos vendidos no período.</div>
               ) : (
@@ -382,7 +397,7 @@ export default function DesempenhoReport() {
                           <td className="right">
                             {p.semCusto ? (
                               <span className="badge-sem-custo">
-                                sem custo cadastrado
+                                {erroFichas ? "custo não carregou" : "sem custo cadastrado"}
                               </span>
                             ) : (
                               <span className={`tabela-produtos__margem tabela-produtos__margem--${p.margemValor >= 0 ? "positiva" : "negativa"}`}>

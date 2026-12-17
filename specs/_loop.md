@@ -1,3 +1,8 @@
+## Rodada 187, Desempenho e painel inicial avisam quando o custo não carrega, 2026-12-17
+- Spec: specs/custo-nao-carregou-desempenho-e-painel.md
+- Resultado: 3 de 3 critérios. Desempenho com aviso e "custo não carregou"; painel com item em "Precisa
+  da sua atenção" que tenta de novo. 3 testes novos. Sem migration.
+- Fecha os achados registrados na rodada 185.
 ## Rodada 186, histórico de ações e itens da nota avisam quando a leitura falha, 2026-12-17
 - Spec: specs/listas-que-nao-carregaram.md
 - Resultado: 3 de 3 critérios. `erroLogs`/`recarregarLogs` nos Relatórios (a aba deixa de chamar a camada

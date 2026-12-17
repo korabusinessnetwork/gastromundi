@@ -4,8 +4,13 @@ import "./PrecisaAtencao.css";
 
 // O que o dono deveria olhar hoje. Cada aviso vem com ícone e texto, nunca só
 // com cor. Sem nada para olhar, diz isso.
-export default function PrecisaAtencao({ estoqueBaixo, cancelamentos, diasCertificado, cmv, onAbrirCmv }) {
+export default function PrecisaAtencao({ estoqueBaixo, cancelamentos, diasCertificado, cmv, onAbrirCmv, custoNaoConferido, onConferirCusto }) {
   const avisos = [];
+  // Sem as fichas técnicas não dá para saber se algum custo passou do limite:
+  // "nada pedindo atenção" seria falso (achado na rodada 185).
+  if (custoNaoConferido) {
+    avisos.push({ id: "cmv-falhou", tom: "alerta", Icone: LuPercent, titulo: "Não deu para conferir o custo dos produtos", texto: "Toque para tentar de novo.", onClick: onConferirCusto });
+  }
   if (cmv?.acima?.length > 0) {
     const n = cmv.acima.length;
     avisos.push({ id: "cmv", tom: "alerta", Icone: LuPercent, titulo: `${n} ${n === 1 ? "produto" : "produtos"} com custo acima de ${String(cmv.limite).replace(".", ",")}% do preço`, texto: "Toque para ver a lista com o custo de cada um.", onClick: onAbrirCmv });
