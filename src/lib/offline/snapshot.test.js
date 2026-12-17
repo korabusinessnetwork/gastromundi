@@ -101,6 +101,26 @@ describe("atualizarSnapshot", () => {
     expect(lido.__tenant).toBe("t1");
   });
 
+  it("a parte pode vir da cópia atual, para trocar um pedaço de dentro sem apagar o resto", () => {
+    // O caixa mora dentro de `config`, junto com meios de pagamento e Ponte:
+    // trocar `config` inteiro apagaria o que a carga e a chave da Ponte gravaram.
+    const s = criarStorage();
+    salvarSnapshot(s, { products: [], config: { caixaAberto: false, ponteLocalAtiva: true } }, "t1");
+
+    const gravou = atualizarSnapshot(s, "t1", (atual) => ({ config: { ...atual.config, caixaAberto: true } }));
+
+    expect(gravou).toBe(true);
+    expect(lerSnapshot(s, "t1").config).toEqual({ caixaAberto: true, ponteLocalAtiva: true });
+  });
+
+  it("parte calculada que falha não grava nem lança", () => {
+    const s = criarStorage();
+    salvarSnapshot(s, { config: { caixaAberto: false } }, "t1");
+
+    expect(atualizarSnapshot(s, "t1", () => { throw new Error("boom"); })).toBe(false);
+    expect(lerSnapshot(s, "t1").config).toEqual({ caixaAberto: false });
+  });
+
   it("não grava na cópia de outro estabelecimento", () => {
     const s = criarStorage();
     salvarSnapshot(s, { products: [], pending: [{ id: "de-t2" }] }, "t2");

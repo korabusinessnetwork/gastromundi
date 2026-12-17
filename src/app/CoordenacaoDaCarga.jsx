@@ -36,6 +36,7 @@ import { setTenantObservabilidade } from "@/lib/observabilidade";
 import { salvarSnapshot, lerSnapshot } from "@/lib/offline/snapshot";
 import { aplicarFilaNasComandas } from "@/features/comandas/regras/comandasDaFila";
 import { useCopiaOfflineDasComandas } from "./useCopiaOfflineDasComandas";
+import { useCopiaOfflineDoCaixa } from "./useCopiaOfflineDoCaixa";
 import IndicadorRede from "@/components/shared/IndicadorRede";
 import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
 import { partesQueNaoCarregaram } from "./regras/falhaNaCarga";
@@ -132,9 +133,11 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   // O caixa (vendas, fechamentos, fundo, abertura, movimentos) mora no
   // CaixaProvider desde a tarefa 2.9.
   const {
-    sales, fechamentos,
+    sales, fechamentos, caixaAberto, fundoAtual, sessaoAbertaEm,
   } = useCaixa();
   const cargaCaixa = useCaixaCarga();
+  // Rodada 196, ajuste do C10: o caixa da cópia offline também acompanha a tela.
+  const copiaCaixa = useCopiaOfflineDoCaixa({ caixaAberto, fundoAtual, sessaoAbertaEm, tenantIdRef });
   // A sessão (usuário logado, equipe, estabelecimento, permissões, login e
   // logout) mora no SessaoProvider desde a tarefa 2.9. Daqui sai a CARGA,
   // que o login e a restauração da sessão disparam por `recarregarRef`.
@@ -273,6 +276,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     // Até esta carga definir as comandas, a lista na tela não é a deste
     // estabelecimento (ou é a vazia do começo) e não pode ir para a cópia.
     copiaComandas.esquecerCarga();
+    copiaCaixa.esquecerCarga();
     // Cada carga recomeça sem o carimbo de "abriu sem internet": um bootstrap
     // que agora deu certo (login depois de a conexão voltar) não pode deixar a
     // tela dizendo que o estabelecimento está sem rede.
@@ -367,6 +371,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
           if (config.caixaAberto !== undefined) cargaCaixa.definirCaixaAberto(!!config.caixaAberto);
           if (config.sessaoAbertaEm)            cargaCaixa.definirSessaoAbertaEm(config.sessaoAbertaEm);
           if (config.fundoAtual !== undefined)  cargaCaixa.definirFundo(Number(config.fundoAtual));
+          copiaCaixa.caixaCarregado(tenant);
           cargaConfig.hidratarDoSnapshot(config);
         }
         return; // o `finally` lá embaixo é quem desliga o loading
@@ -412,6 +417,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         if (fundo)   cargaCaixa.definirFundo(Number(fundo.value));
         if (caixa)   cargaCaixa.definirCaixaAberto(caixa.value === true || caixa.value === "true");
         if (sessao?.value) cargaCaixa.definirSessaoAbertaEm(sessao.value);
+        copiaCaixa.caixaCarregado(tenantIdRef.current);
         cargaConfig.hidratarDaCarga(configData);
       }
 

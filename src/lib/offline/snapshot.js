@@ -73,14 +73,24 @@ export function limparCopiaAoSair(storage, pendenciasNaFila, chave = CHAVE_SNAPS
  * cópia de outro estabelecimento no navegador, não grava nada (fail-closed).
  * Nunca lança.
  *
+ * A parte pode ser uma função da cópia atual, para trocar um pedaço de dentro
+ * de um campo (o caixa mora em `config`, junto com meios de pagamento e Ponte)
+ * sem apagar o que outro caminho gravou nele.
+ *
  * @param {Storage} storage
  * @param {string} tenantId
- * @param {object} parte campos a trocar
+ * @param {object|((atual: object) => object)} parte campos a trocar
  * @returns {boolean} se gravou
  */
 export function atualizarSnapshot(storage, tenantId, parte, chave = CHAVE_SNAPSHOT) {
   if (!tenantId) return false;
   const atual = lerSnapshot(storage, tenantId, chave);
   if (!atual) return false;
-  return salvarSnapshot(storage, { ...atual, ...parte }, tenantId, chave);
+  let troca;
+  try {
+    troca = typeof parte === "function" ? parte(atual) : parte;
+  } catch {
+    return false;
+  }
+  return salvarSnapshot(storage, { ...atual, ...troca }, tenantId, chave);
 }

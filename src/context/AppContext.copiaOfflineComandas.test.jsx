@@ -87,13 +87,14 @@ function comTabelas({ resultados = {}, singles = {}, padrao = { data: [], error:
   });
 }
 
-/** O estabelecimento abre com a internet de pé e estas comandas no banco. */
-function abrindoComInternet(comandas) {
+/** O estabelecimento abre com a internet de pé e estas comandas (e este caixa) no banco. */
+function abrindoComInternet(comandas, config = []) {
   comTabelas({
     singles: { users: { data: LINHA_USUARIO, error: null } },
     resultados: {
       products: { data: [PRODUTO], error: null },
       pending: { data: comandas, error: null },
+      config: { data: config, error: null },
     },
   });
   mockSupabase.rpc.mockImplementation(() => Promise.resolve({ data: null, error: null }));
@@ -236,5 +237,66 @@ describe("cópia offline das comandas ao recarregar sem internet (rodada 196, C1
     expect(copia.pending.map((c) => c.id)).toEqual(["c12"]);
     expect(copia.pending[0].items).toEqual([CAFE]);
     expect(filaOffline.tamanho()).toBe(3); // o trabalho do outro fica guardado para ele
+  });
+});
+
+// Ajuste do C10 depois da revisão: a mesma causa valia para o caixa. A carga
+// gravava caixa aberto, fundo e início da sessão daquela hora, e nada mais
+// mexia neles na cópia. O PDV trava na tela "Caixa fechado" quando
+// `caixaAberto` é falso (features/pdv/desktop/index.jsx), e é esse o valor que
+// estes cenários conferem.
+const CAIXA_FECHADO = [
+  { key: "caixa_aberto", value: false },
+  { key: "fundo_atual", value: 0 },
+];
+const SESSAO_DE_ONTEM = "2026-12-16T08:00:00.000Z";
+const CAIXA_ABERTO_ONTEM = [
+  { key: "caixa_aberto", value: true },
+  { key: "fundo_atual", value: 80 },
+  { key: "sessao_aberta_em", value: SESSAO_DE_ONTEM },
+];
+
+describe("cópia offline do caixa ao recarregar sem internet (rodada 196, ajuste do C10)", () => {
+  it("caixa aberto depois da carga continua aberto depois de recarregar sem internet", async () => {
+    abrindoComInternet([C12], CAIXA_FECHADO);
+    const { app, desmontar } = await montar();
+    expect(app.current.caixaAberto).toBe(false);
+
+    // O operador abre o caixa com a internet de pé, como o botão Abrir caixa faz.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await act(async () => {
+      const resultados = await Promise.all([
+        app.current.setFundoAtual(150),
+        app.current.setSessaoAbertaEm("2026-12-17T08:00:00.000Z"),
+        app.current.setCaixaAberto(true),
+      ]);
+      expect(resultados.every((r) => !r?.error)).toBe(true);
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(ESPERA_COPIA_COMANDAS_MS); });
+    vi.useRealTimers();
+
+    aInternetCaiu();
+    const depois = await recarregarAPagina(desmontar, { avisoDeSaida: false });
+
+    expect(depois.app.current.abriuSemInternet).toBe(true);
+    expect(depois.app.current.caixaAberto).toBe(true);
+    expect(depois.app.current.fundoAtual).toBe(150);
+    expect(depois.app.current.sessaoAbertaEm).toBe("2026-12-17T08:00:00.000Z");
+    expect(idsNaTela(depois.app)).toEqual(["c12"]);
+  });
+
+  it("caixa fechado depois da carga não volta aberto com a sessão antiga", async () => {
+    abrindoComInternet([], CAIXA_ABERTO_ONTEM);
+    const { app, desmontar } = await montar();
+    expect(app.current.caixaAberto).toBe(true);
+    expect(app.current.sessaoAbertaEm).toBe(SESSAO_DE_ONTEM);
+
+    await act(async () => { await app.current.setCaixaAberto(false); });
+
+    aInternetCaiu();
+    const depois = await recarregarAPagina(desmontar);
+
+    expect(depois.app.current.abriuSemInternet).toBe(true);
+    expect(depois.app.current.caixaAberto).toBe(false);
   });
 });
