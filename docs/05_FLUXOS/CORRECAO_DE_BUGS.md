@@ -44,6 +44,35 @@ alteração feita por funcionário, gerente ou admin que mude qualquer uma delas
 recusada. Só as RPCs do Console e o servidor (esta sessão e o service role) mudam a
 triagem; marcar resolvido continua livre para a gerência.
 
+A assinatura da decisão (`decidido_por`) é o e-mail de quem decidiu no Console, que a
+RPC grava. Antes desse gatilho qualquer funcionário escrevia essa coluna, então ela só
+vale como prova quando é de um super-admin de verdade (cadastro com papel
+`plataforma`); estar preenchida não basta.
+
+### Conferir as assinaturas
+
+Só leitura, para o dono rodar depois de aplicar a migration e quando quiser: lista
+todo relato decidido cuja assinatura falta ou não é de um super-admin.
+
+```sql
+select f.id, t.nome as estabelecimento, f.triagem, f.created_at, f.decidido_em,
+       f.decidido_por, f.autor, left(f.plano, 200) as plano
+  from public.feedbacks f join public.tenants t on t.id = f.tenant_id
+ where f.triagem in ('aprovado', 'recusado', 'ajustar', 'corrigindo', 'corrigido')
+   and (f.decidido_por is null
+        or f.decidido_por not in (select coalesce(au.email, au.id::text)
+                                    from public.users pu join auth.users au on au.id = pu.auth_id
+                                   where pu.role = 'plataforma'))
+ order by f.created_at;
+```
+
+Nenhuma linha é o esperado. Linha em `corrigido` quer dizer que um plano que o dono
+não aprovou já foi para a main: confira a correção daquele relato. Duas ressalvas. Um
+super-admin que trocou de e-mail ou saiu da plataforma faz as decisões antigas dele
+aparecerem aqui. E uma assinatura forjada com o e-mail exato de um super-admin não
+aparece, porque antes do gatilho nada a separa da verdadeira: decisão com o seu e-mail
+que você não lembra de ter tomado também é suspeita.
+
 ## Roteiro da sessão noturna
 
 Toda leitura e escrita é pela Management API do Supabase
@@ -65,14 +94,17 @@ A observação do dono (`decisao_obs`) vale como orientação dele para aquela c
 select f.id, t.nome as estabelecimento, f.texto, f.tela, f.plano, f.decisao_obs
   from public.feedbacks f join public.tenants t on t.id = f.tenant_id
  where f.origem = 'equipe' and f.triagem in ('aprovado', 'corrigindo')
-   and f.decidido_por is not null
+   and f.decidido_por in (select coalesce(au.email, au.id::text)
+                            from public.users pu join auth.users au on au.id = pu.auth_id
+                           where pu.role = 'plataforma')
  order by f.decidido_em;
 ```
 
-(`corrigindo` aqui é sessão anterior que caiu no meio.) Só entra plano cuja decisão
-tem `decidido_por` preenchido, que é a assinatura que a RPC do Console grava ao
-aprovar. Relato `aprovado` ou `corrigindo` sem `decidido_por` não foi aprovado pelo
-dono: não corrija, marque `precisa_dono` e conte isso no resumo. Para cada um:
+(`corrigindo` aqui é sessão anterior que caiu no meio.) Só entra plano cuja assinatura
+(`decidido_por`) é de um super-admin de verdade, que é o que a RPC do Console grava ao
+aprovar. Relato `aprovado` ou `corrigindo` com a assinatura vazia ou de outra pessoa
+não foi aprovado pelo dono: não corrija, marque `precisa_dono` e conte isso no resumo
+(a consulta de "Conferir as assinaturas" acha esses relatos). Para cada um:
 
 1. `update public.feedbacks set triagem = 'corrigindo', triagem_em = now() where id = '<id>';`
 2. Faça **o plano aprovado**, nem mais nem menos, com a skill

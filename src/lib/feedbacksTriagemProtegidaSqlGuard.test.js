@@ -119,10 +119,75 @@ describe(`feedbacks, triagem protegida (${NOME})`, () => {
     expect(SQL.trimEnd().endsWith(`SELECT public.vigia_aceitar('${NOME}');`)).toBe(true);
   });
 
-  it("a sessão noturna só corrige o plano que tem a decisão registrada pelo Console", () => {
-    const roteiro = ler("docs/05_FLUXOS/CORRECAO_DE_BUGS.md");
-    const consulta = roteiro.match(/### 1\. Corrigir o que foi aprovado\s+```sql\n([\s\S]*?)```/)?.[1] ?? "";
-    expect(consulta).toMatch(/f\.triagem in \('aprovado', 'corrigindo'\)/);
-    expect(consulta).toMatch(/and f\.decidido_por is not null/);
+});
+
+/**
+ * A assinatura da decisão (`decidido_por`) só prova que o dono aprovou se for
+ * de um super-admin de verdade. Nas linhas gravadas antes da 20270130, e na
+ * janela entre o merge e a aplicação dela à mão, qualquer funcionário escrevia
+ * `decidido_por`: exigir só que esteja preenchida aceita o plano forjado.
+ * As consultas do roteiro noturno e da conferência do dono comparam a
+ * assinatura com a mesma expressão que as RPCs do Console gravam.
+ * Comportamento real no bloco 5 de scripts/cenarios-banco/91-feedbacks-triagem.sql,
+ * que roda as duas consultas tiradas do próprio documento.
+ */
+const ROTEIRO = "docs/05_FLUXOS/CORRECAO_DE_BUGS.md";
+const umaLinha = (texto) => texto.replace(/\s+/g, " ").trim();
+const SUPER_ADMINS = "select coalesce(au.email, au.id::text) from public.users pu join auth.users au on au.id = pu.auth_id where pu.role = 'plataforma'";
+const ASSINATURA_DA_RPC = "decidido_por = COALESCE(auth.jwt() ->> 'email', auth.uid()::text)";
+const DECIDIDAS = ["aprovado", "recusado", "ajustar", "corrigindo", "corrigido"];
+
+const consultaAbaixoDe = (doc, titulo) => {
+  const inicio = doc.indexOf(`\n${titulo}`);
+  if (inicio < 0) return "";
+  return doc.slice(inicio).match(/```sql\n([\s\S]*?)```/)?.[1] ?? "";
+};
+
+function problemasDoRoteiro(consulta) {
+  const sql = umaLinha(consulta);
+  const problemas = [];
+  if (!sql.includes("f.triagem in ('aprovado', 'corrigindo')")) problemas.push("não lê o que foi aprovado");
+  if (!sql.includes(`and f.decidido_por in (${SUPER_ADMINS})`)) {
+    problemas.push("aceita assinatura que não é de super-admin");
+  }
+  return problemas;
+}
+
+function problemasDaConferencia(consulta) {
+  const sql = umaLinha(consulta);
+  const problemas = [];
+  const situacoes = sql.match(/f\.triagem in \(([^)]*)\)/)?.[1] ?? "";
+  for (const s of DECIDIDAS) if (!situacoes.includes(`'${s}'`)) problemas.push(`não confere ${s}`);
+  if (!sql.includes(`(f.decidido_por is null or f.decidido_por not in (${SUPER_ADMINS}))`)) {
+    problemas.push("não acusa assinatura falsa ou ausente");
+  }
+  return problemas;
+}
+
+describe("feedbacks, a decisão só vale com a assinatura de um super-admin", () => {
+  const doc = ler(ROTEIRO);
+
+  it("as RPCs do Console gravam a assinatura que as consultas comparam", () => {
+    for (const m of ["20261225_feedbacks_triagem", "20261228_feedbacks_pedir_ajuste"]) {
+      expect(umaLinha(semComentario(ler(`supabase/migrations/${m}.sql`)))).toContain(ASSINATURA_DA_RPC);
+    }
+  });
+
+  it("a sessão noturna só corrige o plano assinado por um super-admin", () => {
+    expect(problemasDoRoteiro(consultaAbaixoDe(doc, "### 1. Corrigir o que foi aprovado"))).toEqual([]);
+  });
+
+  it("a conferência do dono acusa assinatura falsa ou ausente em toda situação decidida", () => {
+    expect(problemasDaConferencia(consultaAbaixoDe(doc, "### Conferir as assinaturas"))).toEqual([]);
+  });
+
+  it("a conferência pega a consulta que só exige a assinatura preenchida (prova da regex)", () => {
+    const soPreenchida = `select f.id from public.feedbacks f
+ where f.origem = 'equipe' and f.triagem in ('aprovado', 'corrigindo')
+   and f.decidido_por is not null`;
+    expect(problemasDoRoteiro(soPreenchida)).toEqual(["aceita assinatura que não é de super-admin"]);
+    expect(problemasDaConferencia(soPreenchida)).toEqual([
+      "não confere recusado", "não confere ajustar", "não confere corrigido", "não acusa assinatura falsa ou ausente",
+    ]);
   });
 });

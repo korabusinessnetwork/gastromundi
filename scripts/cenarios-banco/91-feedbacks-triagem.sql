@@ -99,3 +99,68 @@ SELECT teste.conferir((SELECT triagem = 'corrigido' AND triagem_nota = 'pronto' 
                          FROM public.feedbacks WHERE id = 'fb000000-0000-0000-0000-000000000004'),
   '4. o servidor (sessão noturna e service role) continua levando o relato até corrigido');
 ROLLBACK;
+
+-- 5. As consultas do roteiro noturno e da conferência do dono, lidas do próprio
+-- documento (docs/05_FLUXOS/CORRECAO_DE_BUGS.md), e não de uma cópia. Antes da
+-- trava, e em toda linha gravada antes dela, qualquer funcionário escrevia
+-- decidido_por: assinatura preenchida não prova nada. Prova é a assinatura ser
+-- de um super-admin de verdade, que é o que a RPC do Console grava.
+\set roteiro `sh :'raiz'/scripts/cenarios-banco/consulta-do-doc.sh :'raiz'/docs/05_FLUXOS/CORRECAO_DE_BUGS.md '### 1. Corrigir o que foi aprovado'`
+\set conferencia `sh :'raiz'/scripts/cenarios-banco/consulta-do-doc.sh :'raiz'/docs/05_FLUXOS/CORRECAO_DE_BUGS.md '### Conferir as assinaturas'`
+BEGIN;
+-- O super-admin de verdade: cadastro com papel plataforma e a conta de login dele.
+INSERT INTO auth.users (id, email) VALUES ('ad000000-0000-0000-0000-000000000001', 'dono@kora.test');
+INSERT INTO public.users (id, name, username, role, tenant_id, auth_id)
+VALUES (9001, 'Dono da plataforma', 'dono', 'plataforma', NULL, 'ad000000-0000-0000-0000-000000000001');
+
+-- Antes da trava: o garçom grava relatos já decididos, em cada situação de
+-- decisão, com a assinatura que quiser (ou nenhuma).
+ALTER TABLE public.feedbacks DISABLE TRIGGER feedbacks_proteger_triagem;
+SELECT teste.como('garcom', :A); SET LOCAL ROLE authenticated;
+INSERT INTO public.feedbacks (id, origem, texto, triagem, plano, decidido_em, decidido_por) VALUES
+  ('fb000000-0000-0000-0000-000000000061', 'equipe', 'cenario 5, forjado aprovado', 'aprovado', 'plano do garçom', now(), 'dono@plataforma'),
+  ('fb000000-0000-0000-0000-000000000062', 'equipe', 'cenario 5, forjado em correção', 'corrigindo', 'plano do garçom', now(), 'qualquer assinatura'),
+  ('fb000000-0000-0000-0000-000000000063', 'equipe', 'cenario 5, forjado já publicado', 'corrigido', 'plano do garçom', now(), 'dono@plataforma'),
+  ('fb000000-0000-0000-0000-000000000064', 'equipe', 'cenario 5, forjado recusado', 'recusado', 'plano do garçom', now(), 'dono@plataforma'),
+  ('fb000000-0000-0000-0000-000000000065', 'equipe', 'cenario 5, forjado ajuste', 'ajustar', 'plano do garçom', now(), 'dono@plataforma'),
+  ('fb000000-0000-0000-0000-000000000066', 'equipe', 'cenario 5, forjado sem assinatura', 'aprovado', 'plano do garçom', NULL, NULL);
+RESET ROLE;
+ALTER TABLE public.feedbacks ENABLE TRIGGER feedbacks_proteger_triagem;
+
+-- O que o dono decidiu de verdade, pelo Console.
+INSERT INTO public.feedbacks (id, tenant_id, origem, texto, triagem, plano, triagem_em) VALUES
+  ('fb000000-0000-0000-0000-000000000051', :A, 'equipe', 'cenario 5, aprovado pelo dono', 'aguardando_aprovacao', 'plano 51', now()),
+  ('fb000000-0000-0000-0000-000000000052', :A, 'equipe', 'cenario 5, em correção', 'aguardando_aprovacao', 'plano 52', now()),
+  ('fb000000-0000-0000-0000-000000000053', :A, 'equipe', 'cenario 5, já corrigido', 'aguardando_aprovacao', 'plano 53', now()),
+  ('fb000000-0000-0000-0000-000000000054', :A, 'equipe', 'cenario 5, recusado pelo dono', 'aguardando_aprovacao', 'plano 54', now()),
+  ('fb000000-0000-0000-0000-000000000055', :A, 'equipe', 'cenario 5, ajuste pedido pelo dono', 'aguardando_aprovacao', 'plano 55', now());
+SELECT set_config('request.jwt.claims', json_build_object(
+  'sub', 'ad000000-0000-0000-0000-000000000001', 'role', 'authenticated', 'email', 'dono@kora.test',
+  'app_metadata', json_build_object('gastro_role', 'plataforma', 'tenant_id', NULL))::text, true);
+SET LOCAL ROLE authenticated;
+SELECT public.decidir_plano_relato('fb000000-0000-0000-0000-000000000051', true, NULL);
+SELECT public.decidir_plano_relato('fb000000-0000-0000-0000-000000000052', true, NULL);
+SELECT public.decidir_plano_relato('fb000000-0000-0000-0000-000000000053', true, NULL);
+SELECT public.decidir_plano_relato('fb000000-0000-0000-0000-000000000054', false, NULL);
+SELECT public.pedir_ajuste_plano_relato('fb000000-0000-0000-0000-000000000055', 'explique melhor');
+RESET ROLE;
+-- A sessão noturna segue: uma correção caiu no meio, outra já foi publicada.
+UPDATE public.feedbacks SET triagem = 'corrigindo', triagem_em = now() WHERE id = 'fb000000-0000-0000-0000-000000000052';
+UPDATE public.feedbacks SET triagem = 'corrigido', triagem_nota = 'pronto', resolvido = true, triagem_em = now()
+ WHERE id = 'fb000000-0000-0000-0000-000000000053';
+
+CREATE TEMP VIEW roteiro_noturno AS :roteiro
+SELECT teste.conferir((SELECT array_agg(r.id ORDER BY r.id) FROM roteiro_noturno r WHERE r.texto LIKE 'cenario 5%')
+  = ARRAY['fb000000-0000-0000-0000-000000000051', 'fb000000-0000-0000-0000-000000000052']::uuid[],
+  '5. a sessão noturna só corrige o plano que o super-admin aprovou, e não o forjado com assinatura');
+
+CREATE TEMP VIEW conferencia_do_dono AS :conferencia
+SELECT teste.conferir((SELECT count(*) = 1 FROM conferencia_do_dono WHERE id = 'fb000000-0000-0000-0000-000000000063'),
+  '5. a conferência do dono acha o plano forjado que já foi corrigido e publicado');
+SELECT teste.conferir((SELECT count(*) = 5 FROM conferencia_do_dono WHERE id IN (
+    'fb000000-0000-0000-0000-000000000061', 'fb000000-0000-0000-0000-000000000062', 'fb000000-0000-0000-0000-000000000064',
+    'fb000000-0000-0000-0000-000000000065', 'fb000000-0000-0000-0000-000000000066')),
+  '5. a conferência acha a assinatura falsa em toda situação decidida, e a que falta');
+SELECT teste.conferir((SELECT count(*) = 0 FROM conferencia_do_dono WHERE id::text LIKE 'fb000000-0000-0000-0000-00000000005_'),
+  '5. a conferência não acusa o que o dono decidiu no Console, nem depois de corrigido');
+ROLLBACK;
