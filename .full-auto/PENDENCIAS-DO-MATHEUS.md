@@ -5,9 +5,12 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## F. Lote da varredura de 2026-12-17 (rodadas 188 a 193)
 
-1. **Aplicar a migration `supabase/migrations/20270130_feedbacks_triagem_protegida.sql`** no SQL
-   Editor, ANTES do merge na main: o roteiro noturno novo e a trava andam juntos. Conferir depois que o
-   gatilho `feedbacks_proteger_triagem` aparece na tabela `feedbacks`.
+1. **Aplicar três migrations no SQL Editor, nesta ordem:** `20270130_feedbacks_triagem_protegida.sql`,
+   `20270131_feedbacks_texto_travado.sql` e `20270201_vitrine_respeita_assinatura.sql`. A 20270131 já
+   contém tudo o que a 20270130 faz; se a 20270130 for rodada depois dela, a trava do texto some, e basta
+   rodar a 20270131 de novo. Para conferir: o corpo de `feedbacks_proteger_triagem` tem
+   `OLD.triagem IS NOT NULL`, e `cardapio_publico` devolve `recebe_pedidos`. O frontend já publicado não
+   depende delas: sem a 20270201 a vitrine continua aceitando pedido como antes.
 2. **Rodar a conferência das assinaturas** (só leitura), em `docs/05_FLUXOS/CORRECAO_DE_BUGS.md`, seção
    "Conferir as assinaturas". Nenhuma linha é o esperado. Linha em `corrigido` é plano que não passou
    pelo Console e já foi para a main: a correção daquele relato precisa ser conferida.

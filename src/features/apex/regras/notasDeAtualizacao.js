@@ -50,6 +50,13 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Vendas feitas sem internet não se perdem mais se alguém sair do sistema antes de a conexão voltar; elas são enviadas quando alguém do estabelecimento entrar de novo." },
       { tipo: "corrigido", texto: "Venda cancelada com o login do caixa avisa quando o Financeiro não registrou o cancelamento." },
       { tipo: "interno", texto: "Os relatos de defeito só mudam de situação pelo Console da plataforma, e a correção automática só executa plano aprovado pelo dono." },
+      { tipo: "novo", texto: "No celular do garçom, o produto que pede sabor, ponto ou tamanho abre a escolha antes de ir para o carrinho, com o preço das escolhas somado, como no caixa." },
+      { tipo: "corrigido", texto: "Pedido em espera no celular guarda a escolha de cada item: uma Coca e uma Fanta não viram mais duas Cocas." },
+      { tipo: "corrigido", texto: "Recarregar a tela sem internet traz as comandas e o caixa como estavam no aparelho, em vez de como estavam quando o sistema foi aberto." },
+      { tipo: "corrigido", texto: "Delivery: abrir ou fechar a loja não desfaz mais a taxa e o pedido mínimo salvos, e mexer na aba Entrega não reabre a loja fechada." },
+      { tipo: "corrigido", texto: "Delivery: o horário automático confere a configuração salva antes de abrir ou fechar a loja, então desligar o automático em outro aparelho vale na hora." },
+      { tipo: "corrigido", texto: "Cardápio online de estabelecimento com a assinatura inativa continua à vista, mas avisa que não está recebendo pedidos e não deixa enviar." },
+      { tipo: "interno", texto: "Depois que a plataforma analisa um relato de defeito, o texto dele não pode mais ser trocado pela equipe." },
     ],
   },
   {

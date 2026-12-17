@@ -12,6 +12,10 @@ Segunda varredura do sistema, pedida pelo dono em 2026-12-17, depois que os 10 a
 | C3, C4 | Corrigidos na rodada 191 (função emitir-nfce a publicar) |
 | C7 | Corrigido na rodada 192 |
 | C9 | Corrigido na rodada 193 |
+| C8 | Corrigido na rodada 195 |
+| C10 | Corrigido na rodada 196 |
+| C11 | Corrigido na rodada 197 |
+| C12 | Corrigido na rodada 198 (migration 20270201, a aplicar) |
 | Demais | Abertos |
 
 ## Como foi feita

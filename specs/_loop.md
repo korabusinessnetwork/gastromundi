@@ -1,3 +1,24 @@
+## Rodadas 194 a 198, segundo lote da varredura de 2026-12-17 (agentes em paralelo), 2026-12-17
+- Cinco frentes em worktrees isoladas, cada uma revisada por um revisor independente; C8 (crítico na
+  fila de espera), C10 e C11 ajustados depois da revisão. Junção com um conflito simples em
+  scripts/cenarios-banco/rodar.sh (as duas migrations ficaram na lista). Lint sem erro, suíte 463 arquivos
+  e 6371 testes, build limpo, cenários de banco 190 conferências e 0 falhas. Revisão de segurança do lote:
+  nenhum achado de confiança alta.
+- 194, TD030: relato travado depois da triagem (migration 20270131). Spec:
+  specs/feedbacks-texto-travado-depois-da-triagem.md.
+- 195, C8: seletor de escolhas no celular do garçom, espera separando escolhas, opções guardadas para
+  lançar sem internet. Decisão tomada pela recomendação (o dono disse "faz tudo"): levar o seletor, não
+  esconder os produtos. Spec: specs/celular-seletor-de-escolhas.md.
+- 196, C10: recarregar sem internet traz comandas e caixa como o aparelho os deixou. Spec:
+  specs/offline-comandas-atualizadas-ao-recarregar.md.
+- 197, C11: o Delivery grava só o campo que mudou, e o horário automático relê a configuração antes de
+  abrir ou fechar. Spec: specs/delivery-grava-so-o-que-mudou.md.
+- 198, C12: vitrine de estabelecimento bloqueado mostra o cardápio e não aceita pedido (migration
+  20270201). Decisão tomada pela recomendação: recado neutro, sem falar de pagamento. Spec:
+  specs/vitrine-de-estabelecimento-bloqueado.md.
+- Falta o dono: aplicar 20270130, 20270131 e 20270201, nesta ordem. Novos no backlog: TD031 e TD032.
+- Próximo item recomendado: TD031 (PDV rápido do celular e página do Wi-Fi do caixa ainda lançam produto
+  com escolha sem perguntar); depois os de gravidade média da varredura.
 ## Rodadas 188 a 193, lote de alta da varredura de 2026-12-17 (agentes em paralelo), 2026-12-17
 - Seis frentes em worktrees isoladas, cada uma revisada por um revisor independente; C6, C1 e C5, e C3 e
   C4 ajustados depois da revisão. Junção sem conflito; lint sem erro, suíte 449 arquivos e 6235 testes,
