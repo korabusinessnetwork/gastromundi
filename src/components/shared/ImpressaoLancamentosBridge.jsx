@@ -4,19 +4,26 @@
 //
 // Só desktop e só com alguém logado: é o PC que tem a impressora. No celular
 // o hook nem liga — ele não tem como falar com a térmica.
+//
+// Quando a via de produção não sai, avisa no caixa com o mesmo toast do PDV.
+// O aviso é deste componente porque ele mora acima das rotas e não alcança o
+// `notify` do layout do computador.
 import { useSessao, useComandas } from "@/context/AppContext";
 import { useImpressaoLancamentos, useAparelhoImprime } from "@/hooks/useImpressaoLancamentos";
+import Notification, { useNotification } from "@/components/shared/Notification";
 
 export default function ImpressaoLancamentosBridge() {
   const { isMobile, currentUser, loading } = useSessao();
   const { pending } = useComandas();
   const aparelhoImprime = useAparelhoImprime();
+  const { notif, notify } = useNotification();
 
   useImpressaoLancamentos({
     ativo: !isMobile && !!currentUser && aparelhoImprime,
     pending,
     loading,
+    notify,
   });
 
-  return null;
+  return <Notification notif={notif} />;
 }

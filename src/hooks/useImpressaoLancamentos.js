@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { imprimirLancamento } from "@/features/impressao/regras/despacho";
 import { registroLancamentos } from "@/features/impressao/regras/lancamentos";
 import { aparelhoImprimeLancamentos, assinarAparelhoImprime } from "@/features/impressao/regras/aparelho";
+import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 
 /** Estado atual da chave deste aparelho, reagindo a mudanças na configuração. */
 export function useAparelhoImprime() {
@@ -24,9 +25,19 @@ export function useAparelhoImprime() {
   return ligado;
 }
 
-export function useImpressaoLancamentos({ ativo, pending, loading }) {
+/** O aviso do caixa quando a via de produção de um lançamento não sai. */
+function avisoNaoSaiu(pedido, erro) {
+  const detalhe = erro?.message ? `: ${erro.message}` : ". Confira a impressora.";
+  return `Pedido da ${fmtComanda(pedido?.comanda)} lançado, mas não saiu na produção${detalhe}`;
+}
+
+export function useImpressaoLancamentos({ ativo, pending, loading, notify }) {
   const semeadoRef = useRef(false);
   const filaRef = useRef(Promise.resolve());
+  // Em ref para o efeito não rodar de novo só porque o `notify` mudou de
+  // identidade; quem avisa é sempre o mais recente.
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
 
   useEffect(() => {
     if (!ativo || loading) return;
@@ -47,15 +58,25 @@ export function useImpressaoLancamentos({ ativo, pending, loading }) {
     // da gravação) — marcar depois faria o mesmo lançamento sair duas vezes.
     for (const grupo of novos) registroLancamentos.marcar(grupo.chave);
 
+    // O lançamento já está gravado: falha de impressão só avisa o caixa, e
+    // avisa uma vez, porque o lançamento já foi marcado e não volta à fila.
+    const avisar = (pedido, erro) => {
+      try { notifyRef.current?.(avisoNaoSaiu(pedido, erro), "err"); } catch { /* aviso nunca derruba a fila */ }
+    };
+
     // Uma fila só: são poucos papéis e a térmica atende um trabalho por vez.
     // Disparar em paralelo embaralharia a ordem na bancada da cozinha.
     filaRef.current = filaRef.current.then(async () => {
       for (const grupo of novos) {
         try {
           const { error } = await imprimirLancamento({ ...grupo.pedido, items: grupo.itens });
-          if (error) console.error("[impressao] lançamento não saiu na produção:", error);
+          if (error) {
+            console.error("[impressao] lançamento não saiu na produção:", error);
+            avisar(grupo.pedido, error);
+          }
         } catch (err) {
           console.error("[impressao] lançamento não saiu na produção:", err);
+          avisar(grupo.pedido, null);
         }
       }
     });
