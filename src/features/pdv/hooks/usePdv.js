@@ -10,6 +10,7 @@ import { useBarcodeScanner } from "@/utils/useBarcodeScanner";
 import { useOpcoesDeVenda } from "./useOpcoesDeVenda";
 import { resumoErro } from "@/lib/observabilidade";
 import { mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
+import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { buscarClientePorId } from "@/features/clientes/dados/clientes";
 import { imprimirLancamento } from "@/features/impressao/regras/despacho";
 import { chaveLancamento, registroLancamentos } from "@/features/impressao/regras/lancamentos";
@@ -328,7 +329,9 @@ export function usePdv({ notify }) {
   // ── Barcode scan handler ──────────────────────────────────────
   const handleBarcodeScan = useCallback((code) => {
     if (!FEATURE_BARCODE_SCANNER || mode !== "pedido") return;
-    const found = products.find(p => p.codigo_barras && p.codigo_barras === code && p.active !== false);
+    // Mesma regra da grade (rodada 203, TD033): o código de um insumo, de um
+    // item de produção ou de um produto desligado não entra no pedido.
+    const found = products.find(p => p.codigo_barras && p.codigo_barras === code && produtoVendavel(p));
     if (found) {
       handleAddProduct(found);
       setBarcodeFeedback("ok");

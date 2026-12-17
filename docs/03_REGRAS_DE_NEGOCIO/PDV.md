@@ -15,6 +15,13 @@ Registrar vendas de forma rápida e confiável no balcão, na mesa ou no deliver
 - Desconto e acréscimo respeitam limites por papel (ver Permissões).
 - Toda venda finalizada gera um **pedido** (ver `PEDIDOS.md`) e, quando há item produzido, alimenta a **Cozinha** (ver `COZINHA.md`).
 - A baixa de estoque ocorre na **finalização** da venda (ver `ESTOQUE.md`).
+- **O que se vende é igual em todas as telas de venda** (rodada 203, TD033): o produto ligado no
+  cadastro e de categoria de cardápio. Insumo e item de produção não são vendidos, nem pelo toque, nem
+  pela busca, nem pelo leitor de código de barras. A regra é uma só, `produtoVendavel`
+  (`src/features/cardapio/regras/categoriasProduto.js`), usada pelo PDV do computador, pelo PDV rápido
+  do celular e pela aba Pedido do garçom. Preparo da casa vendido inteiro (um bolo, um molho em pote)
+  se cadastra como produto comum, numa categoria de cardápio. Falta a página do Wi-Fi do caixa
+  (`ponte/palm.html`), que ainda mostra o produto desligado; fica com a frente da Ponte.
 
 ### Grupos de escolha (combo flexível e produto com seleção)
 Um **grupo de escolha** é a peça única por trás de "combo flexível" (o cliente

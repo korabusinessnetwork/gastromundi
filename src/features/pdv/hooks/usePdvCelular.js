@@ -36,6 +36,7 @@ import { ICONES_METODO, COMANDA_BALCAO, precoDoItem } from "@/pages/mobile/modul
 import { METODOS_PADRAO, metodoBloqueadoSemRede, linhaDePagamento, faltaEmDinheiro } from "@/features/pdv/regras/pagamento";
 import { nomeBateComBusca } from "@/lib/busca";
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
+import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { useOpcoesDoCelular } from "@/pages/mobile/hooks/useOpcoesDoCelular";
 
 // Estado e ações da venda de balcão no celular: catálogo, carrinho, meios de pagamento,
@@ -67,11 +68,11 @@ export function usePdvCelular({ onVoltar }) {
   useEffect(() => () => clearTimeout(timerImpressao.current), []);
 
   // ── Catálogo ────────────────────────────────────────────────────
-  // Produto desabilitado no cadastro não é oferecido para venda. O catálogo
-  // traz os desabilitados junto de propósito (senão sumiriam da tela de
-  // cadastro e não haveria como religá-los), então o corte é aqui.
+  // Só o que está à venda, pela mesma regra da aba Pedido do garçom e do PDV
+  // do computador (rodada 203, TD033): o catálogo traz também o desligado (o
+  // cadastro precisa dele para religar), o insumo e o item de produção.
   const listaProdutos = useMemo(
-    () => (products ?? []).filter((p) => p.active !== false),
+    () => (products ?? []).filter(produtoVendavel),
     [products],
   );
 
@@ -125,6 +126,7 @@ export function usePdvCelular({ onVoltar }) {
   // ela não chega (ou se falhou sem cópia guardada no aparelho) nenhum
   // produto entra: a tela avisa e trava. Com a cópia ("copia"), vale ela.
   const adicionar = (produto) => {
+    if (!produtoVendavel(produto)) return;
     if (cargaOpcoes !== "ok" && cargaOpcoes !== "copia") return;
     const grupos = gruposPorProduto[produto.id] ?? [];
     if (grupos.length > 0) {

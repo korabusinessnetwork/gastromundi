@@ -81,3 +81,23 @@ describe("PDV do celular, venda de balcão", () => {
     expect(finalizarPagamento).not.toHaveBeenCalled();
   });
 });
+
+describe("PDV do celular, só o que se vende (rodada 203, TD033)", () => {
+  it("a grade e as categorias não mostram insumo, item de produção nem produto desligado", () => {
+    setAppMock({
+      caixaAberto: true, estoque: [],
+      products: [
+        CAFE,
+        { id: 2, name: "Farinha de trigo", price: 0, category: "Insumo", active: true },
+        { id: 3, name: "Molho da casa", price: 12, category: "Produção", active: true },
+        { id: 4, name: "Pudim", price: 8, category: "Sobremesas", active: false },
+      ],
+      currentUser: { id: 1, username: "caixa1", name: "Caixa", role: "caixa", permissions: { pdv: true } },
+      redeOnline: true,
+    });
+    render(<PdvModulo onVoltar={vi.fn()} />);
+    const nomes = [...document.querySelectorAll(".pdv-modulo__produtoNome")].map((n) => n.textContent);
+    expect(nomes).toEqual(["Café"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Todos", "Bebidas"]);
+  });
+});

@@ -113,3 +113,63 @@ describe("ProductGrid, busca e quantidade no pedido", () => {
     expect(screen.getByRole("button", { name: "Coca-Cola Lata, 3 no pedido" })).toBeInTheDocument();
   });
 });
+
+// Rodada 203 (TD033): a regra de vendável do garçom (produtoVendavel, rodada
+// 192) passa a valer aqui. A grade cortava só o produto desligado e oferecia
+// insumo e item de produção, que no resto do sistema não são cardápio (o
+// servidor não os publica no delivery, combo e grupo de escolha não os
+// aceitam, e os impostos de venda nem os listam).
+describe("ProductGrid, só o que se vende (rodada 203, TD033)", () => {
+  const CAFE    = { id: 20, name: "Café", price: 5, category: "Bebidas", active: true, codigo_barras: "111" };
+  const FARINHA = { id: 21, name: "Farinha de trigo", price: 0, category: "Insumo", active: true, codigo_barras: "222" };
+  const MOLHO   = { id: 22, name: "Molho da casa", price: 12, category: "Produção", active: true, codigo_barras: "333" };
+  // A categoria escrita de outro jeito é a mesma categoria de sistema.
+  const MASSA   = { id: 23, name: "Massa fresca", price: 9, category: " producao ", active: true };
+
+  it("insumo e item de produção ligados não aparecem, e as categorias deles não viram aba", () => {
+    render(<ProductGrid products={[CAFE, FARINHA, MOLHO, MASSA]} onAdd={vi.fn()} />);
+    expect(screen.getByText("Café")).toBeInTheDocument();
+    expect(screen.queryByText("Farinha de trigo")).not.toBeInTheDocument();
+    expect(screen.queryByText("Molho da casa")).not.toBeInTheDocument();
+    expect(screen.queryByText("Massa fresca")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bebidas" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Insumo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Produção" })).not.toBeInTheDocument();
+  });
+
+  it("a busca não acha insumo nem item de produção", () => {
+    render(<ProductGrid products={[CAFE, FARINHA, MOLHO]} onAdd={vi.fn()} />);
+    const campo = screen.getByRole("searchbox", { name: /Buscar produto/ });
+    fireEvent.change(campo, { target: { value: "molho" } });
+    expect(screen.queryByText("Molho da casa")).not.toBeInTheDocument();
+    expect(screen.getByText(/Nenhum produto com/)).toBeInTheDocument();
+  });
+
+  it("o Enter com o código ou o nome de um insumo ou item de produção não põe nada no pedido", () => {
+    const onAdd = vi.fn();
+    render(<ProductGrid products={[CAFE, FARINHA, MOLHO]} onAdd={onAdd} />);
+    const campo = screen.getByRole("searchbox", { name: /Buscar produto/ });
+    for (const termo of ["222", "333", "farinha", "molho da casa"]) {
+      fireEvent.change(campo, { target: { value: termo } });
+      fireEvent.keyDown(campo, { key: "Enter" });
+    }
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("o produto vendável continua: o toque e o Enter com o código põem no pedido", () => {
+    const onAdd = vi.fn();
+    render(<ProductGrid products={[CAFE, FARINHA, MOLHO]} onAdd={onAdd} />);
+    fireEvent.click(screen.getByRole("button", { name: /Café/ }));
+    const campo = screen.getByRole("searchbox", { name: /Buscar produto/ });
+    fireEvent.change(campo, { target: { value: "111" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    expect(onAdd.mock.calls).toEqual([[CAFE], [CAFE]]);
+  });
+
+  it("catálogo só com insumo e item de produção orienta o cadastro", () => {
+    // Quem começa cadastrando os insumos da ficha técnica ainda não tem
+    // nada para vender: a tela diz onde cadastrar, não mostra a farinha.
+    render(<ProductGrid products={[FARINHA, MOLHO]} onAdd={vi.fn()} />);
+    expect(screen.getByText("Seu cardápio ainda está vazio")).toBeInTheDocument();
+  });
+});

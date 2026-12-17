@@ -200,3 +200,50 @@ describe("PDV rápido do celular, opções que não carregaram", () => {
     expect(result.current.seletorEscolhas).toMatchObject({ produto: { id: REFRI.id }, grupos: [GRUPO_SABOR] });
   });
 });
+
+// Rodada 203 (TD033): a regra de vendável da aba Pedido do garçom
+// (produtoVendavel, rodada 192) vale também no PDV rápido. A lista cortava só
+// o produto desligado, oferecia insumo e item de produção, e o `adicionar`
+// aceitava qualquer produto que chegasse a ele.
+describe("PDV rápido do celular, só o que se vende (rodada 203, TD033)", () => {
+  const FARINHA = { id: 30, name: "Farinha de trigo", price: 0, category: "Insumo", active: true };
+  const MOLHO = { id: 31, name: "Molho da casa", price: 12, category: "Produção", active: true };
+  const MASSA = { id: 32, name: "Massa fresca", price: 9, category: " producao ", active: true };
+  const PUDIM = { id: 33, name: "Pudim", price: 8, category: "Sobremesas", active: false };
+
+  beforeEach(() => {
+    setAppMock({
+      caixaAberto: true,
+      products: [SUCO, FARINHA, MOLHO, MASSA, PUDIM],
+      currentUser: { id: 1, username: "caixa1", name: "Caixa", role: "caixa", permissions: { pdv: true } },
+      redeOnline: true,
+    });
+    // O item de produção com grupo também não pode abrir o seletor.
+    carregarTodosGrupos.mockResolvedValue({ porProduto: { [MOLHO.id]: [GRUPO_SABOR] }, porCombo: {}, error: null });
+  });
+
+  it("insumo, item de produção e produto desligado não aparecem nem viram categoria", async () => {
+    const { result } = await montarCarregado();
+    expect(result.current.produtosFiltrados.map((p) => p.name)).toEqual(["Suco"]);
+    expect(result.current.categorias).toEqual(["Todos", "Bebidas"]);
+  });
+
+  it("nem a busca acha insumo ou item de produção", async () => {
+    const { result } = await montarCarregado();
+    act(() => result.current.setBusca("molho"));
+    expect(result.current.produtosFiltrados).toEqual([]);
+  });
+
+  it("insumo, item de produção e produto desligado não entram no carrinho nem abrem o seletor", async () => {
+    const { result } = await montarCarregado();
+    for (const p of [FARINHA, MOLHO, MASSA, PUDIM]) act(() => result.current.adicionar(p));
+    expect(result.current.carrinho).toEqual([]);
+    expect(result.current.seletorEscolhas).toBeNull();
+  });
+
+  it("o produto vendável continua entrando", async () => {
+    const { result } = await montarCarregado();
+    act(() => result.current.adicionar(SUCO));
+    expect(result.current.carrinho.map((i) => [i.id, i.qty])).toEqual([[SUCO.id, 1]]);
+  });
+});

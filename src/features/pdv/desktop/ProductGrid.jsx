@@ -7,6 +7,7 @@ import SeletorEscolhas from "./SeletorEscolhas";
 import CategoriasMenu from "@/features/cardapio/desktop/CategoriasMenu";
 import { LuSearch, LuX } from "react-icons/lu";
 import { filtrarPorBusca, normalizarBusca, produtoDoEnter } from "@/features/pdv/regras/buscaProduto";
+import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import "./ProductGrid.css";
 
 const CAT_COMBOS = "Combos";
@@ -16,10 +17,12 @@ const CAT_COMBOS = "Combos";
 export default function ProductGrid({ products, combos = [], gruposPorProduto = {}, onAdd, noCarrinho = {} }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
-  // Produto desabilitado no cadastro não é oferecido aqui. O catálogo traz os
-  // desabilitados junto de propósito (senão eles sumiriam da tela de cadastro
-  // e não haveria como religá-los), então o corte é aqui, na tela que vende.
-  const vendaveis = products.filter(p => p.active !== false);
+  // Só o que está à venda, pela mesma regra da aba Pedido do garçom
+  // (rodada 203, TD033): o catálogo traz também o desligado (o cadastro
+  // precisa dele para religar), o insumo e o item de produção, e o caixa não
+  // vende nenhum deles. A grade, as categorias, a busca e o Enter do leitor
+  // partem desta lista.
+  const vendaveis = products.filter(produtoVendavel);
   // Combo avulso (sem produto principal) não tem categoria de produto onde
   // morar: aparece primeiro em "Todos" e é a única coisa na aba "Combos".
   const avulsos = combos.filter(c => c.item_principal_id == null);
