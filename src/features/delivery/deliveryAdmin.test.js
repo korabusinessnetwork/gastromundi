@@ -26,7 +26,10 @@ import {
   subgrupoCriaCiclo,
   importarProdutosDelivery,
   atualizarConfigDelivery,
+  aplicarMudancaDeFaixa,
+  mudarFaixaDeTaxa,
 } from "./deliveryAdmin";
+import { instalarConfigDeliveryFalsa } from "@/test/configDeliveryFalsa";
 import * as deliveryAdmin from "./deliveryAdmin";
 import { supabase } from "@/lib/supabase";
 
@@ -644,5 +647,143 @@ describe("atualizarConfigDelivery, grava só o que mudou (C11)", () => {
 
   it("a gravação da linha inteira não existe mais para nenhuma tela usar", () => {
     expect(deliveryAdmin).not.toHaveProperty("salvarConfigDelivery");
+  });
+});
+
+// TD032, Rodada 202. As faixas de taxa são uma lista numa coluna só. A tela
+// mandava a lista inteira da cópia lida ao abrir a aba, e a faixa que outro
+// aparelho pôs ou tirou depois disso se perdia. A mudança passa a ser aplicada
+// sobre a lista que o banco tem na hora.
+describe("aplicarMudancaDeFaixa, uma faixa sobre a lista do banco (TD032)", () => {
+  const CENTRO = { tipo: "bairro", bairro: "Centro", taxa: 5 };
+  const JARDIM = { tipo: "bairro", bairro: "Jardim", taxa: 8 };
+  const VILA = { tipo: "bairro", bairro: "Vila", taxa: 6 };
+
+  it("adicionar põe a faixa no fim da lista recebida", () => {
+    expect(aplicarMudancaDeFaixa([CENTRO, VILA], { acao: "adicionar", faixa: JARDIM })).toEqual([CENTRO, VILA, JARDIM]);
+  });
+
+  it("adicionar numa lista que ainda não existe começa uma", () => {
+    expect(aplicarMudancaDeFaixa(undefined, { acao: "adicionar", faixa: JARDIM })).toEqual([JARDIM]);
+  });
+
+  it("adicionar uma faixa incompleta não muda nada", () => {
+    expect(aplicarMudancaDeFaixa([CENTRO], { acao: "adicionar", faixa: { tipo: "bairro", bairro: " ", taxa: 5 } })).toBeNull();
+  });
+
+  it("remover tira a faixa de mesmo conteúdo, sem olhar a chave da tela", () => {
+    // O `uid` nasce a cada leitura (TD015) e não vai ao banco: a lista lida
+    // agora não tem o `uid` da cópia que a tela mostra.
+    const naTela = { ...CENTRO, uid: "uid-da-tela" };
+    expect(aplicarMudancaDeFaixa([CENTRO, VILA, JARDIM], { acao: "remover", faixa: naTela })).toEqual([VILA, JARDIM]);
+  });
+
+  it("remover reconhece a faixa pelo conteúdo normalizado, como ela foi gravada", () => {
+    const gravada = { tipo: "cep", cep_ini: "90000000", cep_fim: "90999999", taxa: 7 };
+    const naTela = { tipo: "cep", cep_ini: "90000-000", cep_fim: "90999-999", taxa: "7" };
+    expect(aplicarMudancaDeFaixa([gravada, CENTRO], { acao: "remover", faixa: naTela })).toEqual([CENTRO]);
+  });
+
+  it("remover tira uma só quando há duas iguais", () => {
+    expect(aplicarMudancaDeFaixa([CENTRO, CENTRO], { acao: "remover", faixa: CENTRO })).toEqual([CENTRO]);
+  });
+
+  it("a mesma faixa com outra taxa é outra faixa", () => {
+    expect(aplicarMudancaDeFaixa([{ ...CENTRO, taxa: 9 }], { acao: "remover", faixa: CENTRO })).toBeNull();
+  });
+
+  it("remover a faixa que já não está na lista não muda nada", () => {
+    expect(aplicarMudancaDeFaixa([VILA], { acao: "remover", faixa: CENTRO })).toBeNull();
+  });
+
+  it("ação desconhecida ou sem faixa não muda nada", () => {
+    expect(aplicarMudancaDeFaixa([CENTRO], { acao: "trocar", faixa: CENTRO })).toBeNull();
+    expect(aplicarMudancaDeFaixa([CENTRO], { acao: "remover" })).toBeNull();
+    expect(aplicarMudancaDeFaixa([CENTRO], null)).toBeNull();
+  });
+
+  it("não mexe na lista recebida", () => {
+    const lida = [CENTRO, VILA];
+    aplicarMudancaDeFaixa(lida, { acao: "remover", faixa: CENTRO });
+    aplicarMudancaDeFaixa(lida, { acao: "adicionar", faixa: JARDIM });
+    expect(lida).toEqual([CENTRO, VILA]);
+  });
+});
+
+describe("mudarFaixaDeTaxa, relê a lista antes de gravar (TD032)", () => {
+  const CENTRO = { tipo: "bairro", bairro: "Centro", taxa: 5 };
+  const JARDIM = { tipo: "bairro", bairro: "Jardim", taxa: 8 };
+  const VILA = { tipo: "bairro", bairro: "Vila", taxa: 6 };
+
+  beforeEach(() => {
+    supabase.reset();
+  });
+
+  it("adiciona sobre a lista que o banco tem agora e grava só a coluna das faixas", async () => {
+    // O banco já tem a Vila, que outro aparelho pôs depois da cópia da tela.
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", aberto: true, faixas_taxa: [CENTRO, VILA] });
+
+    const { data, error, mudou } = await mudarFaixaDeTaxa("t1", { acao: "adicionar", faixa: JARDIM });
+
+    expect(error).toBeNull();
+    expect(mudou).toBe(true);
+    expect(banco.linha.faixas_taxa).toEqual([CENTRO, VILA, JARDIM]);
+    expect(banco.escritas).toHaveLength(1);
+    expect(Object.keys(banco.escritas[0]).sort()).toEqual(["faixas_taxa", "tenant_id", "updated_at"]);
+    expect(data.faixas_taxa).toEqual([CENTRO, VILA, JARDIM]);
+  });
+
+  it("remove sobre a lista que o banco tem agora", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", faixas_taxa: [CENTRO, JARDIM, VILA] });
+
+    const { error, mudou } = await mudarFaixaDeTaxa("t1", { acao: "remover", faixa: { ...CENTRO, uid: "x" } });
+
+    expect(error).toBeNull();
+    expect(mudou).toBe(true);
+    expect(banco.linha.faixas_taxa).toEqual([JARDIM, VILA]);
+  });
+
+  it("estabelecimento sem a linha ainda ganha a primeira faixa", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, null);
+
+    const { error } = await mudarFaixaDeTaxa("t1", { acao: "adicionar", faixa: CENTRO });
+
+    expect(error).toBeNull();
+    expect(banco.linha.faixas_taxa).toEqual([CENTRO]);
+    expect(banco.linha.tenant_id).toBe("t1");
+  });
+
+  it("leitura que falha não grava", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", faixas_taxa: [CENTRO] });
+    banco.erroDeLeitura = { message: "sem rede" };
+
+    const { data, error, mudou } = await mudarFaixaDeTaxa("t1", { acao: "adicionar", faixa: JARDIM });
+
+    expect(error).toEqual({ message: "sem rede" });
+    expect(data).toBeNull();
+    expect(mudou).toBe(false);
+    expect(banco.escritas).toHaveLength(0);
+  });
+
+  it("remover a faixa que já saiu do banco não grava e devolve a linha lida", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", faixas_taxa: [VILA] });
+
+    const { data, error, mudou } = await mudarFaixaDeTaxa("t1", { acao: "remover", faixa: CENTRO });
+
+    expect(error).toBeNull();
+    expect(mudou).toBe(false);
+    expect(data.faixas_taxa).toEqual([VILA]);
+    expect(banco.escritas).toHaveLength(0);
+  });
+
+  it("sem estabelecimento não lê nem grava", async () => {
+    const banco = instalarConfigDeliveryFalsa(supabase, { tenant_id: "t1", faixas_taxa: [CENTRO] });
+
+    const { error, mudou } = await mudarFaixaDeTaxa(null, { acao: "adicionar", faixa: JARDIM });
+
+    expect(error).toBeTruthy();
+    expect(mudou).toBe(false);
+    expect(supabase.calls.filter((c) => c.table === "config_delivery")).toHaveLength(0);
+    expect(banco.escritas).toHaveLength(0);
   });
 });

@@ -14,6 +14,10 @@
  * escrita, para simular outra tela ou outro aparelho gravando entre a leitura
  * desta tela e a escrita dela. Não depende da ordem das leituras (a aba
  * Pedidos também lê a configuração ao montar).
+ *
+ * `banco.erroDeLeitura` (TD032, Rodada 202): enquanto tiver um erro, toda
+ * leitura devolve esse erro, para o teste provar que leitura que falha não
+ * grava.
  */
 const PADRAO = {
   aberto: false,
@@ -38,6 +42,7 @@ export function instalarConfigDeliveryFalsa(supabase, linhaInicial) {
   let antesDaEscrita = null;
   const banco = {
     linha: linhaInicial ? copiar({ ...PADRAO, ...linhaInicial }) : null,
+    erroDeLeitura: null,
     /** Corpo de cada escrita, na ordem. */
     escritas: [],
     antesDaProximaEscrita(fn) {
@@ -46,7 +51,10 @@ export function instalarConfigDeliveryFalsa(supabase, linhaInicial) {
   };
 
   supabase.setTableHandler("config_delivery", ({ method, args }) => {
-    if (method === "select") return { data: copiar(banco.linha), error: null };
+    if (method === "select") {
+      if (banco.erroDeLeitura) return { data: null, error: banco.erroDeLeitura };
+      return { data: copiar(banco.linha), error: null };
+    }
     if (method === "upsert" || method === "update") {
       if (antesDaEscrita) {
         const fn = antesDaEscrita;

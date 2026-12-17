@@ -4,7 +4,7 @@ import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
 import { LuTrash2, LuPlus, LuTruck, LuLock, LuLockOpen, LuMessageCircle, LuStore, LuZap } from "react-icons/lu";
 import {
-  carregarConfigDelivery, atualizarConfigDelivery, faixaResumo, validarFaixa, formatarCep, temFaixasKm
+  carregarConfigDelivery, atualizarConfigDelivery, mudarFaixaDeTaxa, faixaResumo, validarFaixa, formatarCep, temFaixasKm
 } from "@/features/delivery/deliveryAdmin";
 import MapaRaioEntrega from "./MapaRaioEntrega";
 import { geocodificarEndereco, sugerirEnderecos } from "@/features/delivery/delivery";
@@ -89,6 +89,12 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
 
   const set = (patch) => setConfig((c) => ({ ...c, ...patch }));
 
+  // Põe na tela a linha como o banco a devolveu.
+  const mostrarSalvo = (salvo) => {
+    ultimoSalvo.current = salvo;
+    setConfig({ ...salvo, faixas_taxa: comUid(salvo.faixas_taxa ?? []) });
+  };
+
   // C11 (Rodada 197): grava SÓ os campos recebidos. A cópia desta aba foi lida
   // ao abrir e levava junto o `aberto` daquela leitura: mexer no pedido mínimo
   // reabria a loja fechada no botão do topo.
@@ -98,9 +104,7 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
     const { data, error } = await atualizarConfigDelivery(tenant.id, campos);
     setSalvando(false);
     if (error) return aviso("Não foi possível salvar.", "err");
-    const salvo = data || { ...config, ...campos };
-    ultimoSalvo.current = salvo;
-    setConfig({ ...salvo, faixas_taxa: comUid(salvo.faixas_taxa ?? []) });
+    mostrarSalvo(data || { ...config, ...campos });
     logAction(currentUser?.username, "delivery:config", { msg: "Configurações de entrega atualizadas", name: currentUser?.name, role: currentUser?.role });
     aviso("Configurações salvas.", "ok");
   };
@@ -112,9 +116,29 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
     salvar({ [campo]: config[campo] });
   };
 
+  // TD032 (Rodada 202): a faixa é posta ou tirada sobre a lista que o banco tem
+  // agora, e não sobre a cópia desta aba. Sem isso, a faixa que outro aparelho
+  // salvou depois que a aba abriu sumia na próxima gravação daqui. Devolve se
+  // gravou.
+  const mudarFaixa = async (mudanca) => {
+    if (!tenant?.id) { aviso("Estabelecimento não identificado.", "err"); return false; }
+    setSalvando(true);
+    const { data, error, mudou } = await mudarFaixaDeTaxa(tenant.id, mudanca);
+    setSalvando(false);
+    if (error) { aviso("Não foi possível salvar.", "err"); return false; }
+    if (data) mostrarSalvo(data);
+    if (!mudou) {
+      aviso("Essa faixa já tinha sido removida. A lista agora mostra o que está salvo.", "info");
+      return false;
+    }
+    logAction(currentUser?.username, "delivery:config", { msg: "Configurações de entrega atualizadas", name: currentUser?.name, role: currentUser?.role });
+    aviso("Configurações salvas.", "ok");
+    return true;
+  };
+
   const taxaNum = () => parseFloat(String(faixaTaxa).replace(",", ".")) || 0;
 
-  const addFaixa = () => {
+  const addFaixa = async () => {
     let nova, erro;
     if (modoTaxa === "km") {
       nova = { tipo: "km", km_ate: parseFloat(String(faixaKmAte).replace(",", ".")) || 0, taxa: taxaNum() };
@@ -127,16 +151,14 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
       erro = "Informe o nome do bairro.";
     }
     if (!validarFaixa(nova)) return aviso(erro, "err");
-    const faixas = [...(config.faixas_taxa || []), nova];
-    setFaixaBairro(""); setFaixaCepIni(""); setFaixaCepFim(""); setFaixaKmAte(""); setFaixaTaxa("");
-    salvar({ faixas_taxa: faixas });
+    // Os campos só esvaziam depois de gravar: se a gravação falha, o dono tenta
+    // de novo sem redigitar.
+    if (await mudarFaixa({ acao: "adicionar", faixa: nova })) {
+      setFaixaBairro(""); setFaixaCepIni(""); setFaixaCepFim(""); setFaixaKmAte(""); setFaixaTaxa("");
+    }
   };
 
-  const removerFaixa = (idx) => {
-    const alvo = faixasVisiveis[idx];
-    const faixas = (config.faixas_taxa || []).filter((f) => f !== alvo);
-    salvar({ faixas_taxa: faixas });
-  };
+  const removerFaixa = (faixa) => mudarFaixa({ acao: "remover", faixa });
 
   // Ao arrastar o pino no mapa, grava a origem do estabelecimento.
   const definirOrigem = (lat, lng) => {
@@ -527,11 +549,11 @@ export default function AbaEntrega({ isAdmin, tenant, currentUser, aviso }) {
           {faixasVisiveis.length === 0 && (
             <div className="delivery-view__hint">Nenhuma faixa cadastrada ainda.</div>
           )}
-          {faixasVisiveis.map((f, idx) => (
+          {faixasVisiveis.map((f) => (
             <div key={f.uid} className="delivery-view__faixa">
               <span className="delivery-view__faixa-texto">{faixaResumo(f)}</span>
               {isAdmin && (
-                <button aria-label="Excluir" onClick={() => removerFaixa(idx)} className="delivery-view__modal-fechar">
+                <button aria-label="Excluir" onClick={() => removerFaixa(f)} disabled={salvando} className="delivery-view__modal-fechar">
                   <LuTrash2 size={14} />
                 </button>
               )}

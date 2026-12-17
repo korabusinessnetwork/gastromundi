@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { produtosParaImportar, sanitizarCamposConfig } from "../regras/admin";
+import { produtosParaImportar, sanitizarCamposConfig, aplicarMudancaDeFaixa } from "../regras/admin";
 
 // Acesso a dados da administração do delivery: configuração, produtos publicados, grupos e complementos.
 // ════════════════════════════════════════════════════════════════
@@ -55,6 +55,38 @@ export async function atualizarConfigDelivery(tenantId, campos) {
     .select(COLUNAS_CONFIG)
     .single();
   return { data, error };
+}
+
+/**
+ * Adiciona ou remove UMA faixa de taxa sem perder a de outro aparelho (TD032,
+ * Rodada 202).
+ *
+ * As faixas são uma lista numa coluna só (`faixas_taxa`). A aba Entrega
+ * gravava a lista da cópia lida quando abriu, e a faixa que outro aparelho pôs
+ * ou tirou depois disso se perdia. Aqui a lista é relida do banco na hora, a
+ * mudança é aplicada sobre ela (`aplicarMudancaDeFaixa`) e só a coluna das
+ * faixas vai para a gravação.
+ *
+ * Leitura que falha não grava. Remover a faixa que já saiu do banco não grava e
+ * devolve a linha lida, para a tela mostrar a lista como está.
+ *
+ * Sobra a janela entre esta leitura e a gravação, o tempo de uma ida e volta ao
+ * banco, em vez de todo o tempo em que a aba ficou aberta. Fechá-la de vez pede
+ * uma função no banco que acrescente e tire a faixa na mesma instrução.
+ *
+ * @param {string} tenantId
+ * @param {{acao:"adicionar"|"remover", faixa:object}} mudanca
+ * @returns {{ data: object|null, error: any, mudou: boolean }} `data` é a linha
+ *   como ficou no banco (gravada, ou só lida quando não havia o que gravar)
+ */
+export async function mudarFaixaDeTaxa(tenantId, mudanca) {
+  if (!tenantId) return { data: null, error: new Error("tenant ausente"), mudou: false };
+  const lida = await carregarConfigDelivery();
+  if (lida.error) return { data: null, error: lida.error, mudou: false };
+  const faixas = aplicarMudancaDeFaixa(lida.data?.faixas_taxa, mudanca);
+  if (faixas === null) return { data: lida.data, error: null, mudou: false };
+  const { data, error } = await atualizarConfigDelivery(tenantId, { faixas_taxa: faixas });
+  return { data, error, mudou: !error };
 }
 
 // ── produto_delivery (camada sobre products) ────────────────────────

@@ -201,6 +201,39 @@ export function faixaResumo(faixa) {
 }
 
 /**
+ * Aplica UMA mudança de faixa sobre a lista que o banco tem agora (TD032,
+ * Rodada 202). Quem chama relê a lista antes; assim a faixa que outro aparelho
+ * pôs ou tirou depois que a tela abriu não se perde.
+ *
+ *   { acao: "adicionar", faixa } põe a faixa no fim;
+ *   { acao: "remover", faixa }   tira a primeira faixa de mesmo conteúdo.
+ *
+ * A faixa não tem id no banco, e o `uid` da tela (TD015) nasce a cada leitura
+ * e não é gravado. O que é igual nos dois aparelhos é o conteúdo, pela mesma
+ * normalização da gravação (tipo, bairro ou CEPs ou km, e taxa).
+ *
+ * Devolve a lista nova, sem mexer na recebida, ou null quando não há o que
+ * gravar: faixa incompleta, ação desconhecida, ou a faixa a remover já não
+ * está na lista.
+ */
+export function aplicarMudancaDeFaixa(faixas, mudanca) {
+  const lista = Array.isArray(faixas) ? faixas : [];
+  const faixa = mudanca?.faixa;
+  if (!faixa || typeof faixa !== "object") return null;
+  if (mudanca.acao === "adicionar") return validarFaixa(faixa) ? [...lista, faixa] : null;
+  if (mudanca.acao === "remover") {
+    const chave = chaveDaFaixa(faixa);
+    const i = lista.findIndex((f) => chaveDaFaixa(f) === chave);
+    return i < 0 ? null : lista.filter((_, j) => j !== i);
+  }
+  return null;
+}
+
+function chaveDaFaixa(faixa) {
+  return JSON.stringify(normalizarFaixaTaxa(faixa));
+}
+
+/**
  * Sanitiza o objeto de configuração antes de gravar em config_delivery.
  * Garante tipos corretos, números não-negativos, faixas normalizadas e
  * só as válidas. Faixas por km ficam ordenadas do menor anel para o maior
