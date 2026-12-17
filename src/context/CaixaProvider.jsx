@@ -20,6 +20,7 @@ import { useCatalogo } from "./CatalogoContext";
 import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
 import { consumoParaEstoque } from "@/utils/conversaoUnidades";
 import { vendaTemNotaAutorizada } from "@/features/fiscal/dados/fiscal";
+import { normalizarPagamentos } from "@/utils/pagamentos";
 // Postgres: coluna inexistente (migration ainda não aplicada). A carga, no
 // AppContext, usa o mesmo código para o mesmo caso.
 const PG_COLUNA_INEXISTENTE = "42703";
@@ -178,11 +179,20 @@ export function CaixaProvider({ children }) {
 
     // O lançamento vira cancelado em vez de sumir: a conta a receber de um
     // fiado desfeito precisa continuar aparecendo no Financeiro como desfeita.
-    const { error: eLanc } = await cancelarLancamentosDaVenda(vendaId, { canceladoPor: canceladaPor, canceladoEm: canceladaEm, motivo });
+    const { error: eLanc, count: lancamentosCancelados } = await cancelarLancamentosDaVenda(vendaId, { canceladoPor: canceladaPor, canceladoEm: canceladaEm, motivo });
+    // Zero linhas sem erro é o banco do caixa: quem cancela é a sessão dele (a
+    // senha do gerente só autoriza), e ele não tem regra de UPDATE nem de
+    // SELECT em `lancamentos`. Só conta como pendência quando a venda cobrou
+    // algo, que é quando a cobrança gera lançamento (useFinalizarPagamento).
+    const cobrouAlgo = normalizarPagamentos(alvo).some((p) => p?.metodo && Number(p?.valor) > 0);
+    const nenhumLancamentoCancelado = !eLanc && lancamentosCancelados === 0 && cobrouAlgo;
     // Sem isto, um fiado desfeito continuava como conta a receber no
     // Financeiro e só o console sabia. Vira pendência que a janela mostra.
-    const financeiroNaoCancelado = !!eLanc;
+    const financeiroNaoCancelado = !!eLanc || nenhumLancamentoCancelado;
     if (eLanc) reportarFalha(eLanc, { acao: "cancelarLancamentosDaVenda", venda_id: vendaId });
+    if (nenhumLancamentoCancelado) {
+      reportarInconsistencia("write afetou 0 linhas", { acao: "cancelarLancamentosDaVenda", tabela: "lancamentos", venda_id: vendaId });
+    }
 
     setSalesLocal(prev => prev.map(s => (s && s.id === vendaId ? cancelada : s)));
 

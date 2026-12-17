@@ -55,6 +55,7 @@ vi.mock("@/features/caixa/regras/vendas", async (importOriginal) => ({
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { reportarInconsistencia, reportarFalha } from "@/lib/observabilidade";
 import { AppProvider } from "./AppContext";
+import { avisosDoCancelamento } from "@/features/caixa/regras/avisosDoCancelamento";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 
 /** Toda chamada `from(x).metodo(...)` registrada, para conferir o que o app fez. */
@@ -70,7 +71,7 @@ function montarSupabase() {
   respostas = {};
 
   mockSupabase.from.mockImplementation((tabela) => {
-    const registrar = (metodo, payload) => chamadas.push({ tabela, metodo, payload });
+    const registrar = (metodo, payload, opcoes) => chamadas.push({ tabela, metodo, payload, opcoes });
 
     const criarBuilder = (resposta) => {
       const builder = {};
@@ -88,8 +89,8 @@ function montarSupabase() {
         return criarBuilder(() => respostas[`${tabela}.${m}`] ?? { data: [], error: null });
       });
     }
-    api.update = vi.fn((payload) => {
-      registrar("update", payload);
+    api.update = vi.fn((payload, opcoes) => {
+      registrar("update", payload, opcoes);
       return criarBuilder(() => (tabela === "vendas" ? respostaUpdateVendas : respostas[`${tabela}.update`] ?? { data: [], error: null }));
     });
     return api;
@@ -117,10 +118,10 @@ function montar() {
 const venda = { id: "venda-1", comanda: "5", total: 30, items: [{ id: 1, name: "X", price: 30, qty: 1 }] };
 
 /** Semeia a venda no estado local pelo caminho normal, sem tocar no banco. */
-async function comVendaFechada(app) {
+async function comVendaFechada(app, vendaSemeada = venda) {
   mockPersistir.mockResolvedValue({ ok: true, jaExistia: false, cabecalhoGravado: true, falhas: [] });
   await act(async () => {
-    await app.current.addSale(venda);
+    await app.current.addSale(vendaSemeada);
   });
   chamadas.length = 0;
   vi.mocked(emitirEvento).mockClear();
@@ -374,5 +375,64 @@ describe("cancelarVendaFechada devolve o que ficou pendente", () => {
     } finally {
       mockSupabase.rpc.mockImplementation(() => Promise.resolve({ data: null, error: null }));
     }
+  });
+});
+
+// Rodada 189, ajuste da revisão do C1. Com a receita do caixa gravando, toda
+// venda cobrada pelo caixa tem lançamento, e quem cancela é a própria sessão
+// do caixa (a senha do gerente só autoriza). O caixa não tem regra de UPDATE
+// nem de SELECT em `lancamentos`: o banco responde sem erro e sem linha
+// nenhuma, e a venda cancelada continuava somando no Financeiro sem aviso.
+describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", () => {
+  const vendaCobrada = {
+    ...venda,
+    pagamentos: [{ metodo: "fiado", valor: 30 }],
+  };
+  const cancelar = async (app) => {
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+    });
+    return retorno;
+  };
+
+  it("pede ao banco a contagem das linhas que o cancelamento pegou", async () => {
+    const app = montar();
+    await comVendaFechada(app, vendaCobrada);
+    await cancelar(app);
+    const update = chamadas.find((c) => c.tabela === "lancamentos" && c.metodo === "update");
+    expect(update.opcoes).toEqual({ count: "exact" });
+  });
+
+  it("banco do caixa (sem erro e nenhuma linha) vira pendência e a janela avisa", async () => {
+    const app = montar();
+    await comVendaFechada(app, vendaCobrada);
+    respostas["lancamentos.update"] = { data: null, error: null, count: 0 };
+    const retorno = await cancelar(app);
+    expect(retorno.error).toBeNull();
+    expect(retorno.pendencias.financeiroNaoCancelado).toBe(true);
+    expect(reportarInconsistencia).toHaveBeenCalledWith(
+      "write afetou 0 linhas",
+      expect.objectContaining({ acao: "cancelarLancamentosDaVenda", tabela: "lancamentos", venda_id: "venda-1" }),
+    );
+    expect(avisosDoCancelamento(retorno)).toContainEqual(expect.stringContaining("o Financeiro não registrou o cancelamento"));
+  });
+
+  it("lançamento cancelado de fato não vira pendência", async () => {
+    const app = montar();
+    await comVendaFechada(app, vendaCobrada);
+    respostas["lancamentos.update"] = { data: null, error: null, count: 1 };
+    const retorno = await cancelar(app);
+    expect(retorno.pendencias.financeiroNaoCancelado).toBe(false);
+    expect(reportarInconsistencia).not.toHaveBeenCalled();
+  });
+
+  it("venda que não cobrou nada não tem lançamento, e zero linhas não é pendência", async () => {
+    const app = montar();
+    await comVendaFechada(app, { ...venda, total: 0, pagamentos: [{ metodo: "dinheiro", valor: 0 }] });
+    respostas["lancamentos.update"] = { data: null, error: null, count: 0 };
+    const retorno = await cancelar(app);
+    expect(retorno.pendencias.financeiroNaoCancelado).toBe(false);
+    expect(avisosDoCancelamento(retorno)).toEqual([]);
   });
 });

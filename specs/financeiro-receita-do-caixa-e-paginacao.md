@@ -91,3 +91,71 @@ correção pelo motivo certo (o `select` era chamado no insert da venda; a leitu
 fazia uma chamada só) e passando depois; os dois de contrapeso (lançamento manual e status único)
 passam nos dois lados. `npm run lint` sem erro; `npm test` 442 arquivos e 6175 testes, verde;
 `npm run build` limpo.
+
+## Ajuste depois da revisão independente (Rodada 189)
+
+### O que o revisor apontou
+**[importante] A correção do C1 abriu um buraco no cancelamento de venda.** Procede, conferido no
+código e nas regras do banco. Com a receita do caixa gravando, toda venda cobrada pelo caixa passou a
+ter lançamento. Quem cancela a venda é a própria sessão do caixa: `useSidebar.confirmarCancelamento`
+confere a senha do gerente pela RPC `verificar_senha_admin` e segue com o login do caixa. Nessa
+sessão, `cancelarLancamentosDaVenda` (`src/features/caixa/dados/caixa.js`) faz um UPDATE em
+`lancamentos`, e o caixa só tem `lancamentos_insert_venda_caixa`
+(`20260722_fix_jwt_role_claim_v2.sql:84-87`), sem regra de UPDATE nem de SELECT; nenhuma migration
+posterior dá outra. O banco responde sem erro e sem linha nenhuma, `financeiroNaoCancelado` ficava
+`false` e o aviso que já existe ("o Financeiro não registrou o cancelamento") não aparecia: a venda
+cancelada seguia somando como receita e, no fiado, a dívida continuava na conta do cliente. Antes do
+C1 isso não acontecia com venda do caixa porque ela nunca chegava a gerar lançamento.
+
+### Escopo do ajuste
+- `cancelarLancamentosDaVenda` pede a contagem das linhas pegas (`update(..., { count: "exact" })`).
+- `cancelarVendaFechada` (`src/context/CaixaProvider.jsx`) trata zero linhas sem erro como
+  `financeiroNaoCancelado` quando a venda cobrou algo, e reporta a inconsistência
+  (`reportarInconsistencia("write afetou 0 linhas", ...)`, o mesmo padrão do update em `vendas`). A
+  janela "Venda cancelada" mostra o aviso que já existia, sem texto novo.
+
+### Fora de escopo do ajuste
+- **A correção completa, que é migration e decisão do dono:** uma RPC `SECURITY DEFINER` que cancela
+  os lançamentos da venda (conferindo cargo e tenant), ou uma regra de UPDATE para o caixa só em
+  lançamento de origem venda e só para virar cancelado. Até lá, cancelamento feito na sessão do caixa
+  avisa em vez de cancelar o lançamento, e o gerente acerta em Financeiro. Fica como pendência do dono
+  para o backlog (este ajuste não edita `docs/09_BACKLOG/`).
+- Lançamento ainda na fila offline quando a venda é cancelada: o reenvio grava depois como ativo. O
+  ajuste só faz o aviso aparecer nesse caso (zero linhas no cancelamento); impedir o reenvio é outro
+  item.
+
+### Decisões do ajuste
+- **Só conta zero linhas como pendência quando a venda cobrou algo**, com a mesma regra que gera o
+  lançamento em `useFinalizarPagamento`: algum pagamento com método e valor maior que zero
+  (`normalizarPagamentos`, que também cobre a venda antiga com o método no topo). Venda que não cobrou
+  nada nunca teve lançamento, e o aviso ali seria alarme falso para o gerente.
+- **Só `count === 0` conta.** Contagem ausente (banco que não devolveu o cabeçalho) não vira
+  pendência: sem número não dá para afirmar que nada foi cancelado.
+- O supabase-js lê a contagem do cabeçalho `Content-Range` quando o pedido leva `count=exact`, também
+  no UPDATE sem `select` (`@supabase/postgrest-js`, `update(values, { count })`).
+
+### Critérios de aceite do ajuste
+10. O cancelamento do lançamento pede a contagem ao banco. Prova: teste "pede ao banco a contagem das
+    linhas que o cancelamento pegou".
+11. No banco do caixa (sem erro, contagem zero) a venda cancelada devolve `financeiroNaoCancelado`,
+    reporta a inconsistência e `avisosDoCancelamento` traz o aviso do Financeiro. Prova: teste "banco
+    do caixa (sem erro e nenhuma linha) vira pendência e a janela avisa"; o teste de `Sidebar` "Financeiro
+    não registrou" prova que essa pendência aparece na janela.
+12. Lançamento cancelado de fato (contagem 1) não vira pendência nem é reportado. Prova: teste
+    "lançamento cancelado de fato não vira pendência".
+13. Venda que não cobrou nada, com contagem zero, não avisa. Prova: teste "venda que não cobrou nada
+    não tem lançamento, e zero linhas não é pendência".
+
+### Edge cases do ajuste
+- Venda do caixa feita antes do C1 (sem lançamento) e cancelada pelo gerente: contagem zero com
+  pagamento, então avisa. O aviso pede para conferir o Financeiro, onde de fato essa receita não
+  existe; só alcança vendas da sessão de caixa aberta na hora da publicação, porque a lista de
+  canceláveis é a da sessão aberta.
+- Gerente ou admin logados: a regra deles pega as linhas, a contagem vem maior que zero e nada muda.
+
+## Resultado da review do ajuste (2026-12-17)
+13 de 13 critérios em sim. Os testes dos critérios 10 e 11 foram vistos falhando antes da correção
+pelo motivo certo (o update não levava `{ count: "exact" }`; zero linhas devolvia
+`financeiroNaoCancelado: false`) e passando depois; os dos critérios 12 e 13 são contrapeso e passam
+nos dois lados. `npm run lint` sem erro; `npm test` 442 arquivos e 6179 testes, verde (4 testes novos); `npm run build` limpo.
+

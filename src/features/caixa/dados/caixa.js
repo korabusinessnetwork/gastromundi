@@ -36,12 +36,14 @@ export function registrarMovimento(linha) {
 export function cancelarLancamentosDaVenda(vendaId, { canceladoPor, canceladoEm, motivo }) {
   return supabase
     .from("lancamentos")
+    // Contagem das linhas pegas: sem regra de UPDATE (o caixa), o banco
+    // responde sem erro e sem linha nenhuma, e só o `count` mostra isso.
     .update({
       status: "cancelado",
       cancelado_por: canceladoPor,
       cancelado_em: canceladoEm,
       motivo_cancelamento: motivo,
-    })
+    }, { count: "exact" })
     .eq("venda_id", vendaId);
 }
 
