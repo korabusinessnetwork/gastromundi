@@ -1,3 +1,24 @@
+## Rodadas 188 a 193, lote de alta da varredura de 2026-12-17 (agentes em paralelo), 2026-12-17
+- Seis frentes em worktrees isoladas, cada uma revisada por um revisor independente; C6, C1 e C5, e C3 e
+  C4 ajustados depois da revisão. Junção sem conflito; lint sem erro, suíte 449 arquivos e 6235 testes,
+  build limpo. Revisão de segurança da branch (security-review, modo guia da security-audit): nenhum
+  achado de confiança alta.
+- 188, C6: triagem dos relatos protegida por gatilho (migration 20270130) e sessão noturna só corrige
+  plano assinado por super-admin. Spec: specs/feedbacks-triagem-protegida.md.
+- 189, C1 e C5: receita da venda cobrada pelo caixa grava; Financeiro lê em páginas; cancelamento que o
+  Financeiro não registrou avisa também na sessão do caixa. Spec:
+  specs/financeiro-receita-do-caixa-e-paginacao.md.
+- 190, C2: modo do caixa e percentual da taxa lidos na abertura. Spec: specs/config-taxa-e-modo-na-abertura.md.
+- 191, C3 e C4: troco fecha a conta da SEFAZ; cortesia não pede nota nem gasta número (emitir-nfce recusa
+  antes de reservar). Spec: specs/nfce-troco-e-cortesia.md.
+- 192, C7: celular não mostra nem lança produto pausado, insumo ou item de produção. Spec:
+  specs/celular-sem-produto-pausado.md.
+- 193, C9: fila offline não é enviada sem ninguém logado, e o logout zera o estabelecimento. Spec:
+  specs/fila-offline-nao-drena-deslogado.md.
+- Falta o dono: aplicar a migration 20270130 antes do merge; publicar a função emitir-nfce; rodar a
+  conferência das assinaturas (docs/05_FLUXOS/CORRECAO_DE_BUGS.md). Novos no backlog: TD029 e TD030.
+- Próximo item recomendado: TD030 (texto do relato editável depois da aprovação), pequeno, mesma trava;
+  depois os de gravidade alta que restam da varredura: C10, C11, e C8 e C12 com decisão do dono.
 ## Varredura de 2026-12-17 (sem rodada de código)
 - Relatório: docs/09_BACKLOG/varredura_2026-12-17.md. Oito frentes em paralelo, verificação adversarial
   por lote e crítico de cobertura: 69 achados confirmados (12 de gravidade alta), 4 repetidos descartados.

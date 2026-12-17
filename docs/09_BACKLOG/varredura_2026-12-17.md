@@ -2,6 +2,18 @@
 
 Segunda varredura do sistema, pedida pelo dono em 2026-12-17, depois que os 10 achados da varredura de 2026-12-16 foram corrigidos (rodadas 176 a 186). Só leitura: nenhum código foi alterado e nada rodou contra produção.
 
+## Situação
+
+| Achado | Situação |
+|---|---|
+| C6 | Corrigido na rodada 188 (migration 20270130, a aplicar) |
+| C1, C5 | Corrigidos na rodada 189 |
+| C2 | Corrigido na rodada 190 |
+| C3, C4 | Corrigidos na rodada 191 (função emitir-nfce a publicar) |
+| C7 | Corrigido na rodada 192 |
+| C9 | Corrigido na rodada 193 |
+| Demais | Abertos |
+
 ## Como foi feita
 
 - Oito agentes buscaram em paralelo, cada um numa frente: falhas que a tela não mostra, dinheiro e totais, segurança e isolamento entre estabelecimentos, ações da tela, celular do garçom, offline e dois aparelhos ao mesmo tempo, datas e regras de negócio, e vitrine, delivery e Console.

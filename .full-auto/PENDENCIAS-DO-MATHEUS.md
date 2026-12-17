@@ -3,6 +3,24 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## F. Lote da varredura de 2026-12-17 (rodadas 188 a 193)
+
+1. **Aplicar a migration `supabase/migrations/20270130_feedbacks_triagem_protegida.sql`** no SQL
+   Editor, ANTES do merge na main: o roteiro noturno novo e a trava andam juntos. Conferir depois que o
+   gatilho `feedbacks_proteger_triagem` aparece na tabela `feedbacks`.
+2. **Rodar a conferência das assinaturas** (só leitura), em `docs/05_FLUXOS/CORRECAO_DE_BUGS.md`, seção
+   "Conferir as assinaturas". Nenhuma linha é o esperado. Linha em `corrigido` é plano que não passou
+   pelo Console e já foi para a main: a correção daquele relato precisa ser conferida.
+3. **Publicar a função `emitir-nfce`** (`supabase functions deploy emitir-nfce --no-verify-jwt`). Até lá o
+   caixa novo já não pede a nota da cortesia, mas um caixa com a página antiga ainda gastaria número.
+4. **Com o contador:** a venda de cortesia precisa de algum documento fiscal? Hoje ela não pede nota.
+5. **Se algum estabelecimento já emitia nota e fez cortesia antes**, conferir a sequência de números e
+   inutilizar os que ficaram sem nota.
+6. **Conferir no banco real, depois do merge,** que uma venda cobrada por alguém com o cargo Caixa gera a
+   linha em `lancamentos`.
+7. **Decidir:** o PDV do computador e o PDV rápido do celular também devem esconder insumo e item de
+   produção, como a grade do garçom passou a esconder?
+
 ## A. Produção (feito em 2026-12-16, com a sua autorização)
 
 - Migrations 20270123 a 20270127 aplicadas e conferidas: vendas de 54 para 70 (as 16 que faltavam,
