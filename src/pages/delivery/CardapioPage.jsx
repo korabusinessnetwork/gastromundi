@@ -139,7 +139,9 @@ export default function CardapioPage() {
   // O aparelho guarda uma identidade anônima e o pedido nasce carimbado
   // com ela. É o que faz o histórico existir "só de voltar na página",
   // sem cadastro e sem custo de SMS.
-  const [dispositivo, setDispositivo] = useState(() => idDoDispositivo());
+  // Um id por loja: o mesmo navegador não liga o cliente entre
+  // estabelecimentos (ver deliveryDispositivo.js).
+  const [dispositivo, setDispositivo] = useState(() => idDoDispositivo(slug));
   const [historico, setHistorico] = useState([]);
   const [carregandoHistorico, setCarregandoHistorico] = useState(false);
   const [erroHistorico, setErroHistorico] = useState(false);
@@ -272,7 +274,7 @@ export default function CardapioPage() {
     setHistorico([]);
     setHistoricoEm(null);
     setTela(null);
-    setDispositivo(idDoDispositivo());
+    setDispositivo(idDoDispositivo(slug));
   }
 
 

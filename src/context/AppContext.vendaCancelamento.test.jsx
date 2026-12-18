@@ -505,6 +505,10 @@ describe("cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)", 
 // A nova tentativa não chega ao banco: a venda já consta cancelada aqui. Antes
 // ela voltava só "Esta venda já foi cancelada.", sem a nota e sem o estoque.
 describe("cancelarVendaFechada, a venda que o tempo real marcou como cancelada", () => {
+  // Sem sessão nenhum canal de tempo real abre (teste de intrusão de
+  // 18/12/2026): o aviso da venda relida só chega a quem está logado.
+  beforeEach(() => abrirSessaoDeTeste(mockSupabase));
+
   const vendaDeDois = {
     id: "venda-1", comanda: "5", total: 13,
     items: [{ id: 1, name: "Coxinha", price: 4, qty: 2 }, { id: 2, name: "Refrigerante", price: 5, qty: 1 }],

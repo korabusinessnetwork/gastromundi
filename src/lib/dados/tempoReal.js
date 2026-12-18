@@ -89,6 +89,18 @@ export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
   let tenantDoCanal = null;
 
   const montar = (token) => {
+    if (!ativo) return;
+    // Sem sessão não há o que ouvir: o anônimo não lê nenhuma das tabelas
+    // assinadas, e cada canal aberto para ele (o visitante da vitrine pública,
+    // que roda sob o mesmo AppProvider) gastava uma conexão do Realtime, que é
+    // do projeto inteiro e dividida com os aparelhos de todas as lojas. O canal
+    // abre quando o login chega pelo onAuthStateChange, e fecha no logout.
+    if (typeof token !== "string" || !token) {
+      if (desmontar) desmontar();
+      desmontar = null;
+      tenantDoCanal = null;
+      return;
+    }
     const tenantId = estabelecimentoDoToken(token);
     const papel = papelDoToken(token);
     const chave = `${tenantId}|${papel}`;

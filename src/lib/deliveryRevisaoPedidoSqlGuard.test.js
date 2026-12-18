@@ -85,7 +85,9 @@ describe("contratos C1 e C2: as colunas novas", () => {
     // Recusa só o valor desconhecido; a vitrine antiga em cache, sem o campo,
     // continua pedindo.
     expect(PEDIDO).toMatch(/IF v_cartao_tipo IS NOT NULL AND v_cartao_tipo NOT IN \('credito', 'debito'\) THEN/);
-    expect(PEDIDO).toMatch(/tipo_entrega, dispositivo_id, cartao_tipo\s*\)/);
+    // A 20270206 trocou o id cru do aparelho pela impressão (dispositivo_hash) e
+    // acrescentou a coordenada depois; o tipo do cartão continua gravado.
+    expect(PEDIDO).toMatch(/tipo_entrega, dispositivo_(id|hash), cartao_tipo\b/);
   });
 
   it("cada item grava o texto das escolhas que o servidor resolveu, não o que o cliente mandou", () => {
@@ -113,7 +115,8 @@ describe("item 2: quantidade com teto antes de qualquer laço", () => {
     expect(teto("c_teto_porcoes")).toBeGreaterThan(0);
     expect(teto("c_teto_opcoes")).toBeGreaterThan(0);
     expect(PEDIDO).toMatch(/IF v_maior_qtd > c_teto_porcoes THEN/);
-    expect(PEDIDO).toMatch(/jsonb_array_length\(v_item -> 'complementos'\) > c_teto_opcoes THEN/);
+    // A 20270206 lê a lista uma vez em v_compl, já conferida na forma.
+    expect(PEDIDO).toMatch(/jsonb_array_length\((v_item -> 'complementos'|v_compl)\) > c_teto_opcoes THEN/);
     expect(PEDIDO).toMatch(/IF v_qtd > c_teto_item THEN/);
   });
 

@@ -926,7 +926,7 @@ describe("CardapioPage — meus pedidos sem cadastro", () => {
   it("'não é você' apaga o histórico e a identidade deste aparelho", async () => {
     // O dublê responde por APARELHO, como o servidor: identidade nova não
     // herda o histórico da anterior — que é o ponto inteiro desta saída.
-    const idAntigo = idDoDispositivo();
+    const idAntigo = idDoDispositivo(SLUG);
     mockMeusPedidos.mockImplementation((_slug, id) =>
       Promise.resolve({ data: id === idAntigo ? [PEDIDO] : [], error: null })
     );
@@ -938,7 +938,40 @@ describe("CardapioPage — meus pedidos sem cadastro", () => {
     // Sem esta saída, os pedidos de quem pediu no celular de outra pessoa
     // ficariam visíveis ali para sempre.
     expect(screen.queryByRole("button", { name: "Meus pedidos" })).toBeNull();
-    expect(localStorage.getItem("kora.delivery.dispositivo")).not.toBe(idAntigo);
+    expect(localStorage.getItem(`kora.delivery.dispositivo:${SLUG}`)).not.toBe(idAntigo);
+  });
+
+  // Teste de intrusão (frente de isolamento): o mesmo navegador mandava o
+  // mesmo id a todas as lojas, e o funcionário de uma loja lia com ele os
+  // pedidos do cliente na outra. Agora o id é desta loja.
+  it("o pedido leva o id DESTA loja, não o de outra loja no mesmo navegador", async () => {
+    const idDeOutraLoja = idDoDispositivo("outra-loja");
+    const user = await abrirVitrine();
+    await irAtePagamento(user);
+    await user.click(screen.getByText("Pix na entrega"));
+    await act(async () => {
+      botaoConfirmar().click();
+    });
+
+    const [, payload] = mockEnviarPedido.mock.calls.at(-1);
+    expect(payload.dispositivo_id).toBe(localStorage.getItem(`kora.delivery.dispositivo:${SLUG}`));
+    expect(payload.dispositivo_id).not.toBe(idDeOutraLoja);
+    const [slugConsultado, dispositivoConsultado] = mockMeusPedidos.mock.calls.at(-1);
+    expect(slugConsultado).toBe(SLUG);
+    expect(dispositivoConsultado).toBe(payload.dispositivo_id);
+  });
+
+  it("quem já pediu com o id antigo continua vendo os pedidos em Meus pedidos", async () => {
+    const antigo = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    localStorage.setItem("kora.delivery.dispositivo", antigo);
+    mockMeusPedidos.mockImplementation((_slug, id) =>
+      Promise.resolve({ data: id === antigo ? [PEDIDO] : [], error: null })
+    );
+
+    const user = await abrirVitrine();
+    await user.click(screen.getByRole("button", { name: "Meus pedidos" }));
+
+    expect(screen.getByText("Pedido 260730-001")).toBeInTheDocument();
   });
 
   it("falha ao carregar o histórico não atrapalha quem só quer pedir", async () => {

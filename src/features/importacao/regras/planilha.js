@@ -290,17 +290,33 @@ export function validarPlanilhaProdutos(texto) {
 // clássico de CSV injection (OWASP).
 const CARACTERES_PERIGOSOS_CSV = ["=", "+", "-", "@", "\t", "\r"];
 
+// Fórmula escondida atrás de espaço, tab, CR ou LF: vários leitores aparam o
+// começo da célula antes de avaliar, e o texto vem do cliente anônimo do
+// delivery (teste de intrusão, frente XSS).
+const INICIO_DE_FORMULA = /^\s*[=+\-@]/;
+
+function pareceFormula(texto) {
+  return CARACTERES_PERIGOSOS_CSV.includes(texto[0]) || INICIO_DE_FORMULA.test(texto);
+}
+
 /**
- * Escapa uma célula pro CSV: neutraliza fórmula (prefixo aspa simples se a
- * célula começa com caractere perigoso — padrão OWASP contra CSV
- * injection) e só depois aplica o escaping normal de aspas/separador/quebra.
+ * Escapa uma célula de texto pro CSV.
+ *
+ * 1. Neutraliza fórmula com a aspa simples na frente (padrão OWASP contra CSV
+ *    injection), também quando o caractere perigoso vem depois de espaço,
+ *    tab, CR ou LF.
+ * 2. Célula com quebra de linha: cada linha passa pela mesma regra, porque o
+ *    leitor que trata a quebra como linha nova da planilha começa uma célula
+ *    ali. Um CR solto no nome ("Ana\r=HYPERLINK(...)") virava fórmula assim.
+ * 3. Sempre entre aspas (aspas internas dobradas): o CR fica dentro da célula
+ *    e o leitor que separa por vírgula não parte "Ana,=1+1," em três células.
  */
-function celulaCSV(valor, separador) {
+function celulaCSV(valor) {
   let s = String(valor ?? "");
-  if (CARACTERES_PERIGOSOS_CSV.includes(s[0])) s = "'" + s;
-  return s.includes(separador) || s.includes('"') || s.includes("\n")
-    ? `"${s.replace(/"/g, '""')}"`
-    : s;
+  if (pareceFormula(s)) s = "'" + s;
+  s = s.replace(/(\r\n|\r|\n)([^\r\n]*)/g, (_trecho, quebra, linha) =>
+    quebra + (pareceFormula(linha) ? "'" + linha : linha));
+  return `"${s.replace(/"/g, '""')}"`;
 }
 
 /**
@@ -314,11 +330,11 @@ export function montarCSVProdutos(produtos) {
   const cabecalho = COLUNAS_MODELO.join(sep);
   const linhas = (produtos || []).map((p) =>
     [
-      celulaCSV(p.name, sep),
+      celulaCSV(p.name),
       String(p.price ?? 0).replace(".", ","),
-      celulaCSV(p.category, sep),
+      celulaCSV(p.category),
       p.active === false ? "não" : "sim",
-      celulaCSV(p.unidade_estoque || "un", sep),
+      celulaCSV(p.unidade_estoque || "un"),
     ].join(sep)
   );
   return "﻿" + [cabecalho, ...linhas].join("\r\n");
@@ -389,10 +405,10 @@ export function montarCSVClientes(clientes) {
   const cabecalho = COLUNAS_MODELO_CLIENTES.join(sep);
   const linhas = (clientes || []).map((c) =>
     [
-      celulaCSV(c.nome, sep),
-      celulaCSV(c.telefone || "", sep),
-      celulaCSV(c.endereco || "", sep),
-      celulaCSV(c.observacoes || "", sep),
+      celulaCSV(c.nome),
+      celulaCSV(c.telefone || ""),
+      celulaCSV(c.endereco || ""),
+      celulaCSV(c.observacoes || ""),
     ].join(sep)
   );
   return "﻿" + [cabecalho, ...linhas].join("\r\n");
@@ -458,7 +474,7 @@ export function montarCSVEstoque(itens) {
   const cabecalho = COLUNAS_MODELO_ESTOQUE.join(sep);
   const linhas = (itens || []).map((e) =>
     [
-      celulaCSV(e.produto, sep),
+      celulaCSV(e.produto),
       String(e.quantidade ?? 0).replace(".", ","),
       e.minimo == null ? "" : String(e.minimo).replace(".", ","),
     ].join(sep)

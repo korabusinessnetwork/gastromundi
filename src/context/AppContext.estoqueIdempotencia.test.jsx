@@ -172,7 +172,9 @@ const assentar = () => act(async () => { await Promise.resolve(); await Promise.
  * aparelho tivesse mexido no saldo. Falha o teste se ninguém assinou o canal.
  */
 const chegaDoRealtime = async (payload) => {
-  const handlers = mockSupabase.canais["estoque-realtime"] ?? [];
+  // O canal só abre com alguém logado, e leva o estabelecimento no nome
+  // (ver src/lib/dados/tempoReal.js).
+  const handlers = mockSupabase.canais[`estoque-realtime:${TENANT_DE_TESTE}`] ?? [];
   expect(handlers.length, "ninguém assinou o canal estoque-realtime").toBeGreaterThan(0);
   await act(async () => { for (const cb of handlers) cb(payload); });
 };
@@ -511,8 +513,16 @@ describe("aplicarNumeroRemoto", () => {
 });
 
 describe("AppContext, realtime do estoque (Run 4, leva 11)", () => {
+  // Sem sessão nenhum canal de tempo real abre (teste de intrusão de
+  // 18/12/2026): o outro aparelho só fala com quem está logado.
+  beforeEach(() => abrirSessaoDeTeste(mockSupabase));
+
   /** Deixa o produto 7 com saldo 40 e mínimo 5, como estaria em produção. */
   async function comProduto7(app) {
+    // Logado, a carga inicial lê o estoque do banco: ela termina antes, para
+    // não apagar o saldo que o teste prepara.
+    await assentar();
+    await assentar();
     await act(async () => { await app.current.updateEstoque(7, 40); });
     await act(async () => { await app.current.setMinimoEstoque(7, 5); });
     expect(app.current.estoque[7]).toBe(40);
