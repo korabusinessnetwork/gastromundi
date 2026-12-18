@@ -31,6 +31,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Sem internet, a janela de cancelar avisa que é preciso conexão, em vez de deixar o cancelamento para depois." },
       { tipo: "corrigido", texto: "O histórico de ações não repete mais a palavra Comanda no cancelamento de uma comanda." },
       { tipo: "interno", texto: "A comanda que sai das abertas sempre deixa uma cópia no arquivo, e o arquivo de uma comanda cancelada não pode mais ser trocado por outra." },
+      { tipo: "interno", texto: "A conferência da senha do gerente no cancelamento de comanda, de item e de venda passou a valer no banco em uso." },
       { tipo: "corrigido", texto: "Cardápio online: um pedido malicioso não consegue mais gravar textos enormes nem baixar do estoque mais do que foi cobrado." },
       { tipo: "corrigido", texto: "Um funcionário não vê mais os pedidos que o mesmo cliente fez em outro estabelecimento." },
       { tipo: "corrigido", texto: "Delivery: quem tem o cargo Caixa só muda o andamento e o entregador do pedido. O valor, o pagamento e os itens ficam como o cliente pediu, e marcar como entregue exige a venda registrada." },

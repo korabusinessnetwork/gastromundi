@@ -5,11 +5,14 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## K. Cancelar comanda, item e venda com a senha conferida no banco (rodada 207, TD036 parte 1)
 
-1. **Aplicar a migration `20270209_cancelar_comanda_e_item_com_autorizacao` só depois que o app novo estiver
-   no ar** (o merge na main publica o app). Era 20270207; mudou de número porque a segurança do delivery
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: as onze funções iguais
+   às da migration, o autorizador fechado para todos os logins, as três de cancelar só para quem está logado,
+   a trava de `pending` e as duas da venda ligadas, as cinco colunas novas, o arquivo de comandas sem regra
+   de gravar, o vigia sem diferença e com a 20270209 registrada]** **Aplicar a migration
+   `20270209_cancelar_comanda_e_item_com_autorizacao` só depois que o app novo estiver no ar** (o merge na main publica o app). Era 20270207; mudou de número porque a segurança do delivery
    entrou na main com a 20270207 e a 20270208. O app novo funciona com e sem ela: sem as funções no banco,
    cancela pelo caminho de antes, sem a fila.
-2. **Logo depois de aplicar, pedir para recarregarem as abas abertas** no caixa e nos celulares dos garçons.
+2. **Agora: pedir para recarregarem as abas abertas** (havia 13 comandas abertas na hora de aplicar) no caixa e nos celulares dos garçons.
    Até recarregar, a aba velha não cancela item (a tela avisa que não foi possível), e no cancelamento da
    comanda inteira ela apaga a comanda sem a marca de cancelada no arquivo. Cancelar venda fechada continua
    funcionando na aba velha.

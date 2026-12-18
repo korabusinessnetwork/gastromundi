@@ -1,3 +1,14 @@
+## Merge da rodada 207 e migration 20270209 aplicada em produção, 2026-12-18
+- PR #290 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
+  autorização do dono, a 20270209 foi aplicada. Antes: vigia sem diferença, as cinco funções que ela
+  substitui idênticas às versões em que se baseia (20261202, 20261217 e 20270203), e as funções e colunas
+  novas inexistentes. Depois: as onze funções iguais às da migration, o autorizador fechado para todos os
+  logins, as três de cancelar só para quem está logado, a trava de pending e as duas da venda ligadas, as
+  cinco colunas novas, o arquivo de comandas sem regra de gravar, vigia sem diferença e a 20270209
+  registrada.
+- Falta o dono: pedir para recarregarem as abas abertas no caixa e nos celulares; decidir o TD043.
+- Próximo item recomendado: TD036 parte 2, sangria acima do limite com a senha conferida no banco (com o
+  TD043, se o dono decidir corrigir).
 ## Rodada 207, TD036 parte 1: cancelar comanda, item e venda com a senha conferida no banco, 2026-12-18
 - Decisões do dono para o TD036: quatro rodadas, nesta ordem (cancelar comanda e item, sangria, estoque,
   desconto); a janela pede só a senha e o banco registra qual gerente é o dono dela; gerente e admin logados
