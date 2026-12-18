@@ -194,7 +194,7 @@ describe("Sidebar, cancelar venda fechada", () => {
 
     const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
     expect(janela).toHaveTextContent("Esta venda já foi cancelada.");
-    expect(janela).toHaveTextContent("Este produto pode não ter voltado ao estoque: 1 un de Café. Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada dele nessa quantidade e na mesma unidade.");
+    expect(janela).toHaveTextContent("Este produto pode não ter voltado ao estoque: 1 un de Café. Conte o que tem na prateleira e compare com o saldo no Estoque: se a contagem passar do saldo em cerca dessa quantidade, dê entrada dela, na mesma unidade.");
     expect(screen.queryByText("Não foi possível cancelar a venda. Tente novamente.")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
@@ -217,8 +217,26 @@ describe("Sidebar, cancelar venda fechada", () => {
     await abrirCancelamento(user);
 
     const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
-    expect(janela).toHaveTextContent("Este produto pode não ter voltado ao estoque: 1 un de Café. Anote e peça ao gerente para conferir o saldo dele no Estoque.");
+    expect(janela).toHaveTextContent("Este produto pode não ter voltado ao estoque: 1 un de Café. Anote e mostre ao gerente: ele conta o que tem na prateleira e, se a contagem passar do saldo no Estoque em cerca dessa quantidade, dá entrada dela, na mesma unidade.");
     expect(janela).not.toHaveTextContent("Conte o que tem na prateleira");
+  });
+
+  // Revisão final: sem o Estoque no plano ninguém abre a tela, nem o gerente,
+  // e o aviso do estoque não aparece.
+  it("sem o Estoque no plano, a janela não manda ninguém ao Estoque", async () => {
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({
+      error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." },
+      notaAutorizada: false,
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: [{ produto_id: "1", nome: "Café", quantidade: 1, unidade: "un" }] },
+    }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada, moduloHabilitado: (m) => m !== "estoque" });
+
+    await abrirCancelamento(user);
+
+    const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
+    expect(janela).toHaveTextContent("Esta venda já foi cancelada.");
+    expect(janela).not.toHaveTextContent("Estoque");
   });
 
   it("estabelecimento bloqueado pela mensalidade: a frase própria aparece no aviso geral", async () => {

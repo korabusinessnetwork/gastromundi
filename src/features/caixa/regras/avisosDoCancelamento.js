@@ -84,6 +84,19 @@ function produtosComQuantidade(produtos) {
 }
 
 /**
+ * A lista de uma pendência de estoque como o aviso mostra ("2 un de Coxinha,
+ * 0,45 kg de Queijo"), para a atividade levar a mesma lista na frase: a aba
+ * Logs mostra só a frase, e depois do "Entendi" é lá que o gerente procura.
+ * Vazia sem produto.
+ *
+ * @param {Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }>|undefined} produtos
+ * @returns {string}
+ */
+export function listaDoEstoque(produtos) {
+  return produtosComQuantidade(produtos).textos.join(", ");
+}
+
+/**
  * O fim da frase quando todos os produtos têm quantidade. A unidade vai junto
  * porque a entrada do Estoque abre na unidade de compra (fardo, caixa) quando
  * o produto tem uma, e digitar "2" ali seria 2 fardos.
@@ -91,6 +104,24 @@ function produtosComQuantidade(produtos) {
 function naQuantidade(um, todosComQuantidade) {
   if (!todosComQuantidade) return "";
   return um ? " nessa quantidade e na mesma unidade" : " nessas quantidades e nas mesmas unidades";
+}
+
+/**
+ * Como conferir um produto que pode não ter voltado. Produto a peso ou em dose
+ * quase nunca bate certinho com o saldo, então a frase compara a diferença com
+ * a quantidade ("em cerca dessa quantidade"), em vez de mandar dar entrada a
+ * qualquer diferença, o que dobraria a entrada quando o estoque já voltou. Sem
+ * quantidade, manda dar entrada da diferença.
+ */
+function comoConferir(um, todosComQuantidade, podeAbrirEstoque) {
+  const conta = um ? "o que tem na prateleira" : "cada um na prateleira";
+  const medida = todosComQuantidade ? (um ? " em cerca dessa quantidade" : " em cerca da quantidade da lista") : "";
+  if (podeAbrirEstoque) {
+    const entrada = medida ? `${medida}, dê entrada dela, na mesma unidade` : ", dê entrada da diferença";
+    return `Conte ${conta} e compare com o saldo no Estoque: se a contagem passar do saldo${entrada}.`;
+  }
+  const entrada = medida ? `${medida}, dá entrada dela, na mesma unidade` : ", dá entrada da diferença";
+  return `Anote e mostre ao gerente: ele conta ${conta} e, se a contagem passar do saldo no Estoque${entrada}.`;
 }
 
 /**
@@ -103,14 +134,15 @@ function naQuantidade(um, todosComQuantidade) {
  *
  * `podeAbrirEstoque` diz se quem está na janela abre a tela de Estoque. O
  * cargo Caixa não abre, e é quem mais cancela venda: sem acesso, a frase pede
- * para anotar e avisar o gerente, em vez de mandar fazer o que a tela não
- * deixa.
+ * para anotar e levar ao gerente, com a regra de conferir junto. Sem o
+ * Estoque no plano (`estoqueNoPlano` falso) ninguém abre a tela, nem o
+ * gerente, e os avisos do estoque não aparecem.
  *
  * @param {{ error?: { code?: string }|null, notaAutorizada?: boolean|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }>, estoqueAConferir?: Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }> } }} retorno
- * @param {{ podeAbrirEstoque?: boolean }} [quem]
+ * @param {{ podeAbrirEstoque?: boolean, estoqueNoPlano?: boolean }} [quem]
  * @returns {string[]}
  */
-export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {}, { podeAbrirEstoque = true } = {}) {
+export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {}, { podeAbrirEstoque = true, estoqueNoPlano = true } = {}) {
   const jaCancelada = error?.code === CODIGO_VENDA_JA_CANCELADA;
   if (error && !jaCancelada) return [];
   const avisos = [];
@@ -123,6 +155,7 @@ export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {},
   if (pendencias?.financeiroNaoCancelado) {
     avisos.push("A venda foi cancelada, mas o Financeiro não registrou o cancelamento. Se ela foi no fiado, a dívida do cliente continua aberta: confira em Financeiro.");
   }
+  if (!estoqueNoPlano) return avisos;
   const naoVoltaram = produtosComQuantidade(pendencias?.estoqueNaoDevolvido);
   if (naoVoltaram.textos.length) {
     const um = naoVoltaram.textos.length === 1;
@@ -138,11 +171,8 @@ export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {},
   if (aConferir.textos.length) {
     const um = aConferir.textos.length === 1;
     const lista = aConferir.textos.join(", ");
-    const dele = um ? "dele" : "deles";
     const comeco = um ? `Este produto pode não ter voltado ao estoque: ${lista}.` : `Estes produtos podem não ter voltado ao estoque: ${lista}.`;
-    avisos.push(podeAbrirEstoque
-      ? `${comeco} Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada ${dele}${naQuantidade(um, aConferir.todosComQuantidade)}.`
-      : `${comeco} Anote e peça ao gerente para conferir o saldo ${dele} no Estoque.`);
+    avisos.push(`${comeco} ${comoConferir(um, aConferir.todosComQuantidade, podeAbrirEstoque)}`);
   }
   return avisos;
 }

@@ -64,9 +64,13 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
       // passo do cancelamento. A recusa da senha aparece no campo da senha.
       const retorno = await cancelarVendaFechada(cancelVenda.id, cancelMotivo.trim(), cancelSenha);
       const { error } = retorno;
-      // Quem não abre o Estoque (o cargo Caixa) recebe "anote e peça ao
-      // gerente" no lugar de "dê entrada no Estoque".
-      const quem = { podeAbrirEstoque: !!currentUser?.permissions?.estoque && (moduloHabilitado?.(MODULOS.ESTOQUE) ?? true) };
+      // Quem não abre o Estoque (o cargo Caixa) recebe "anote e mostre ao
+      // gerente" no lugar de "dê entrada no Estoque". Sem o Estoque no plano
+      // ninguém abre a tela, e os avisos do estoque não aparecem.
+      const quem = {
+        podeAbrirEstoque: !!currentUser?.permissions?.estoque,
+        estoqueNoPlano: moduloHabilitado?.(MODULOS.ESTOQUE) ?? true,
+      };
       if (RECUSAS_DA_SENHA_NO_CANCELAMENTO.includes(error?.code)) {
         setCancelSenhaErro(error.message || SENHA_RECUSADA_NO_CANCELAMENTO);
         return;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { avisosDoCancelamento } from "./avisosDoCancelamento";
+import { avisosDoCancelamento, listaDoEstoque } from "./avisosDoCancelamento";
 
 describe("avisosDoCancelamento", () => {
   it("nada pendente: lista vazia, a janela fecha sozinha", () => {
@@ -59,7 +59,7 @@ describe("avisosDoCancelamento", () => {
     });
     expect(avisos).toEqual([
       "Esta venda já foi cancelada.",
-      "Estes produtos podem não ter voltado ao estoque: 2 un de Coxinha, 1 un de Refrigerante. Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada deles nessas quantidades e nas mesmas unidades.",
+      "Estes produtos podem não ter voltado ao estoque: 2 un de Coxinha, 1 un de Refrigerante. Conte cada um na prateleira e compare com o saldo no Estoque: se a contagem passar do saldo em cerca da quantidade da lista, dê entrada dela, na mesma unidade.",
     ]);
   });
 
@@ -69,7 +69,7 @@ describe("avisosDoCancelamento", () => {
       notaAutorizada: false,
       pendencias: { estoqueAConferir: [{ produto_id: "4", nome: "Queijo", quantidade: 0.45, unidade: "kg" }] },
     });
-    expect(avisos[1]).toBe("Este produto pode não ter voltado ao estoque: 0,45 kg de Queijo. Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada dele nessa quantidade e na mesma unidade.");
+    expect(avisos[1]).toBe("Este produto pode não ter voltado ao estoque: 0,45 kg de Queijo. Conte o que tem na prateleira e compare com o saldo no Estoque: se a contagem passar do saldo em cerca dessa quantidade, dê entrada dela, na mesma unidade.");
   });
 
   it("produto sem nome na conferência do estoque aparece pelo código, como no estoque que não voltou", () => {
@@ -78,7 +78,7 @@ describe("avisosDoCancelamento", () => {
       notaAutorizada: false,
       pendencias: { estoqueAConferir: [{ produto_id: 9, nome: null, quantidade: 1, unidade: "un" }] },
     });
-    expect(avisos[1]).toBe("Este produto pode não ter voltado ao estoque: 1 un de produto 9. Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada dele nessa quantidade e na mesma unidade.");
+    expect(avisos[1]).toBe("Este produto pode não ter voltado ao estoque: 1 un de produto 9. Conte o que tem na prateleira e compare com o saldo no Estoque: se a contagem passar do saldo em cerca dessa quantidade, dê entrada dela, na mesma unidade.");
   });
 
   it("venda já cancelada sem produto de estoque: não pede para conferir nada", () => {
@@ -129,13 +129,13 @@ describe("avisosDoCancelamento", () => {
     );
     expect(avisos).toEqual([
       "Esta venda já foi cancelada.",
-      "Estes produtos podem não ter voltado ao estoque: 2 un de Coxinha, 1 un de Refrigerante. Anote e peça ao gerente para conferir o saldo deles no Estoque.",
+      "Estes produtos podem não ter voltado ao estoque: 2 un de Coxinha, 1 un de Refrigerante. Anote e mostre ao gerente: ele conta cada um na prateleira e, se a contagem passar do saldo no Estoque em cerca da quantidade da lista, dá entrada dela, na mesma unidade.",
     ]);
     const um = avisosDoCancelamento(
       { error: { code: "ja_cancelada" }, notaAutorizada: false, pendencias: { estoqueAConferir: [{ produto_id: "4", nome: "Queijo", quantidade: 0.45, unidade: "kg" }] } },
       { podeAbrirEstoque: false },
     );
-    expect(um[1]).toBe("Este produto pode não ter voltado ao estoque: 0,45 kg de Queijo. Anote e peça ao gerente para conferir o saldo dele no Estoque.");
+    expect(um[1]).toBe("Este produto pode não ter voltado ao estoque: 0,45 kg de Queijo. Anote e mostre ao gerente: ele conta o que tem na prateleira e, se a contagem passar do saldo no Estoque em cerca dessa quantidade, dá entrada dela, na mesma unidade.");
   });
 
   it("produto com quantidade zero não entra na frase do estoque", () => {
@@ -144,6 +144,42 @@ describe("avisosDoCancelamento", () => {
       pendencias: { estoqueNaoDevolvido: [{ produto_id: "1", nome: "Vodka", quantidade: 0, unidade: "ml" }] },
     });
     expect(avisos).toEqual([]);
+  });
+
+  // Revisão final da rodada 205: produto a peso ou em dose quase nunca bate
+  // certinho com o saldo; a frase manda comparar a diferença com a quantidade,
+  // e sem quantidade manda dar entrada da diferença.
+  it("venda já cancelada com produto sem quantidade: dá entrada da diferença", () => {
+    const avisos = avisosDoCancelamento({
+      error: { code: "ja_cancelada" }, notaAutorizada: false,
+      pendencias: { estoqueAConferir: [{ produto_id: "2", nome: "Pastel" }] },
+    });
+    expect(avisos[1]).toBe("Este produto pode não ter voltado ao estoque: Pastel. Conte o que tem na prateleira e compare com o saldo no Estoque: se a contagem passar do saldo, dê entrada da diferença.");
+    const caixa = avisosDoCancelamento({
+      error: { code: "ja_cancelada" }, notaAutorizada: false,
+      pendencias: { estoqueAConferir: [{ produto_id: "2", nome: "Pastel" }, { produto_id: "1", nome: "Coxinha", quantidade: 1, unidade: "un" }] },
+    }, { podeAbrirEstoque: false });
+    expect(caixa[1]).toBe("Estes produtos podem não ter voltado ao estoque: Pastel, 1 un de Coxinha. Anote e mostre ao gerente: ele conta cada um na prateleira e, se a contagem passar do saldo no Estoque, dá entrada da diferença.");
+  });
+
+  // Revisão final: sem o Estoque no plano ninguém abre a tela, nem o gerente.
+  // O aviso do estoque não aparece, em vez de mandar a uma tela fechada.
+  it("sem o Estoque no plano, nenhum aviso do estoque", () => {
+    const avisos = avisosDoCancelamento({
+      error: { code: "ja_cancelada" }, notaAutorizada: false,
+      pendencias: {
+        estoqueNaoDevolvido: [{ produto_id: "1", nome: "Coxinha", quantidade: 2, unidade: "un" }],
+        estoqueAConferir: [{ produto_id: "1", nome: "Coxinha", quantidade: 2, unidade: "un" }],
+      },
+    }, { podeAbrirEstoque: false, estoqueNoPlano: false });
+    expect(avisos).toEqual(["Esta venda já foi cancelada."]);
+  });
+
+  it("a lista do estoque para a atividade é a mesma do aviso, e vazia sem produto", () => {
+    expect(listaDoEstoque([{ produto_id: "1", nome: "Coxinha", quantidade: 2, unidade: "un" }, { produto_id: "4", nome: "Queijo", quantidade: 0.45, unidade: "kg" }]))
+      .toBe("2 un de Coxinha, 0,45 kg de Queijo");
+    expect(listaDoEstoque([])).toBe("");
+    expect(listaDoEstoque(undefined)).toBe("");
   });
 
   it("outra recusa não vira aviso da janela de venda cancelada", () => {

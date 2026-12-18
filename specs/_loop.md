@@ -1,13 +1,15 @@
 ## Rodada 205, TD035: senha do gerente conferida no banco ao cancelar venda, 2026-12-18
-- Uma frente em worktree isolada e quatro voltas de revisão independente; as três primeiras corrigidas por
-  agentes, a quarta na integração. Lint sem erro, suíte 473 arquivos e 6561 testes, build limpo, cenários
-  de banco 257 conferências e 0 falhas. Spec: specs/cancelar-venda-com-autorizacao-no-servidor.md.
+- Uma frente em worktree isolada e cinco revisões independentes; as três primeiras voltas corrigidas por
+  agentes, a quarta e a da revisão final na integração (a revisão final pediu um ponto importante e cinco
+  menores, todos corrigidos). Lint sem erro, suíte 473 arquivos e 6566 testes, build limpo, cenários de banco 257
+  conferências e 0 falhas. Revisão de segurança: nenhum achado. Spec: specs/cancelar-venda-com-autorizacao-no-servidor.md.
 - Migration 20270203: função cancelar_venda_fechada (cargo, estabelecimento, mensalidade, motivo, venda e
   senha pela verificar_senha_admin, depois marca a venda e cancela os lançamentos num passo só); o gatilho
   recusa ao usuário comum, por current_user, mexer nos quatro campos do cancelamento, e o gatilho novo
   recusa a venda que já nasce cancelada. App: a senha vai junto; sem a função no banco, volta ao caminho
   de hoje. Venda já cancelada (resposta perdida ou outro aparelho) avisa e lista os produtos a conferir,
-  com quantidade e unidade, e quem não abre o Estoque recebe "anote e peça ao gerente".
+  com quantidade e unidade, e quem não abre o Estoque recebe "anote e mostre ao gerente"; a lista vai
+  também na frase da atividade, que é o que a aba Logs mostra.
 - Conferido em produção, só lendo: a extensão do GraphQL está desligada, então o risco de várias
   tentativas de senha num pedido só não existe hoje (cuidado registrado nas pendências).
 - Novo no backlog: TD036 (as outras ações com senha de gerente só na tela), TD037 (devolução do estoque no

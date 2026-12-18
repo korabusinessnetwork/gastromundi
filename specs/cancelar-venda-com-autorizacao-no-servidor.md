@@ -8,9 +8,11 @@ confere cargo, estabelecimento, mensalidade, motivo, a venda e a senha (com o me
 de antes) e só então cancela. O gatilho `venda_so_cancelamento` passa a recusar que usuário comum mexa direto
 na tabela em qualquer campo de cancelamento (cancelar, ou reescrever a trilha), e um gatilho novo no INSERT
 recusa a venda que já nasce cancelada. Senha incorreta e "muitas tentativas" continuam aparecendo no campo
-da senha. No cancelamento que passa, a devolução de estoque, a consulta da nota fiscal e os avisos da
-janela "Venda cancelada" continuam iguais, e a contagem de lançamentos cancelados pela função alimenta o
-aviso do Financeiro. A venda que já estava cancelada (GMC01 do banco, ou já marcada pelo tempo real na
+da senha. No cancelamento que passa, a devolução de estoque e a consulta da nota fiscal continuam como
+antes (só o produto com quantidade zero deixa de ser devolvido), a contagem de lançamentos cancelados
+pela função alimenta o aviso do Financeiro, e os avisos do estoque da janela "Venda cancelada" passam a
+dar quantidade e unidade e a mudar com quem está na janela (quem não abre o Estoque leva a lista ao
+gerente; sem o Estoque no plano, não aparecem). A venda que já estava cancelada (GMC01 do banco, ou já marcada pelo tempo real na
 tela) ganha resposta própria, a mesma pelos dois caminhos: a janela diz que ela já foi cancelada, a nota
 fiscal é consultada, o estoque não é devolvido de novo e vira a lista dos produtos da venda, com a
 quantidade e a unidade do estoque, para conferir a contagem no Estoque.
@@ -79,14 +81,19 @@ quantidade e a unidade do estoque, para conferir a contagem no Estoque.
 - `src/features/caixa/dados/caixa.js` (`funcaoAindaNaoExiste` passa a ser exportada)
 - `src/features/caixa/regras/avisosDoCancelamento.js` (a frase da senha recusada e os códigos de recusa
   da senha; no segundo ajuste, a lista de produtos a conferir e a frase do bloqueio da mensalidade; no
-  terceiro, a quantidade e a unidade de cada produto e o singular e o plural das duas frases do estoque)
+  terceiro, a quantidade e a unidade de cada produto e o singular e o plural das duas frases do estoque;
+  na quarta volta e na revisão final, `podeAbrirEstoque` e `estoqueNoPlano`, a unidade e a comparação
+  com tolerância na frase, e `listaDoEstoque` para a atividade)
 - `src/context/CaixaProvider.jsx` (`cancelarVendaFechada` recebe a senha e cancela pela função, com o
   caminho de antes quando ela não existe; no segundo ajuste, `respostaDaVendaJaCancelada` e
   `estoqueDaVendaComNomes`; no terceiro, a unidade do estoque em cada produto e o texto neutro da
-  atividade da venda já cancelada)
+  atividade da venda já cancelada; na quarta volta e na revisão final, a lista dos produtos na frase das
+  duas atividades do estoque e o produto com quantidade zero fora da lista e da devolução)
 - `src/features/relatorios/regras/relatorio.js` e `src/features/relatorios/desktop/apoio.jsx` (segundo
   ajuste: as ações de venda com o rótulo "Venda" e no filtro Vendas do histórico de ações)
-- `src/app/hooks/useSidebar.js` (deixa de conferir a senha antes e mostra a recusa no campo da senha)
+- `src/app/hooks/useSidebar.js` (deixa de conferir a senha antes e mostra a recusa no campo da senha; na
+  quarta volta e na revisão final, passa aos avisos se quem está na janela abre o Estoque e se o Estoque
+  está no plano)
 - `scripts/cenarios-banco/94-cancelar-venda-com-autorizacao.sql` (novo) e `scripts/cenarios-banco/rodar.sh`
   (reaplica a migration nova)
 - Testes: `src/lib/cancelarVendaComAutorizacaoSqlGuard.test.js` (novo),
@@ -201,22 +208,32 @@ Critérios do terceiro ajuste da revisão:
 
 Critérios da quarta volta (feita na integração):
 
-20. Quem não abre o Estoque (o cargo Caixa, ou o módulo fora do plano) recebe nos dois avisos do estoque o
-    pedido de anotar e avisar o gerente, e não a instrução de mexer no Estoque: "Anote e peça ao gerente
-    para dar entrada dele no Estoque, ..." e "Anote e peça ao gerente para conferir o saldo dele no
-    Estoque.". Quem abre recebe a comparação dita com todas as letras e a unidade junto: "Conte o que tem
-    na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada
-    dele nessa quantidade e na mesma unidade.". Prova: em `avisosDoCancelamento.test.js`, "sem acesso ao
-    Estoque, ..." (os dois); na janela, "quem não abre o Estoque recebe o pedido de anotar e avisar o
-    gerente".
+20. Quem não tem a permissão do Estoque (o cargo Caixa) recebe nos dois avisos do estoque o pedido de
+    levar a lista ao gerente, com a regra de conferir junto: "Anote e peça ao gerente para dar entrada
+    dele no Estoque, ..." e "Anote e mostre ao gerente: ele conta o que tem na prateleira e, se a
+    contagem passar do saldo no Estoque em cerca dessa quantidade, dá entrada dela, na mesma unidade.".
+    Quem abre recebe a comparação dita com todas as letras, com tolerância para produto a peso ou em
+    dose, e a unidade junto: "Conte o que tem na prateleira e compare com o saldo no Estoque: se a
+    contagem passar do saldo em cerca dessa quantidade, dê entrada dela, na mesma unidade.". Sem o
+    Estoque no plano, os avisos do estoque não aparecem para ninguém. Prova: em
+    `avisosDoCancelamento.test.js`, "sem acesso ao Estoque, ..." (os dois), "venda já cancelada com
+    produto sem quantidade: dá entrada da diferença" e "sem o Estoque no plano, nenhum aviso do estoque";
+    na janela, "quem não abre o Estoque recebe o pedido de anotar e avisar o gerente" e "sem o Estoque
+    no plano, a janela não manda ninguém ao Estoque".
 21. "Nessa quantidade" só aparece quando todos os produtos da lista têm quantidade; produto com
     quantidade zero (fator de conversão tão pequeno que arredonda para zero) fica fora da lista e da
     devolução. Prova: "produto sem unidade conta em unidades, e sem quantidade aparece só pelo nome" e
     "produto com quantidade zero não entra na frase do estoque" na regra; "produto cuja quantidade no
-    estoque arredonda para zero fica fora da lista" no contexto.
-22. A atividade da venda já cancelada guarda os produtos a conferir, com quantidade e unidade, para a
-    lista sobreviver ao "Entendi". Prova: "registra a tentativa na atividade com uma ação própria, ..."
-    no contexto.
+    estoque arredonda para zero fica fora da lista" e "no cancelamento normal, o produto com quantidade
+    zero não chama a entrada nem vira pendência" no contexto.
+22. As duas atividades do estoque (venda já cancelada e produto que não voltou) levam a lista dos
+    produtos, com quantidade e unidade, na própria frase, que é o que a aba Logs mostra, para a lista
+    sobreviver ao "Entendi": "A venda 5 já constava como cancelada quando Ana tentou cancelar. Conferir
+    no estoque: 1 un de X" e "Venda 5 cancelada, mas 1 produto(s) não voltaram ao estoque: 1 un de X".
+    Prova: "registra a tentativa na atividade com uma ação própria, ...", "a atividade diz que a venda
+    já constava como cancelada quando a pessoa tentou, ..." e "produto que não volta ao estoque vira
+    pendência com o nome" no contexto; "a lista do estoque para a atividade é a mesma do aviso, ..." na
+    regra.
 
 ## 6. Edge cases
 - Dois aparelhos cancelando a mesma venda ao mesmo tempo: a função trava a linha da venda; o segundo
@@ -394,6 +411,27 @@ A terceira revisão independente achou dois pontos importantes e três menores; 
 
 Vistos falhando antes, pelo motivo certo: 9 na regra dos avisos, 2 no contexto (os itens na atividade e
 o produto com quantidade zero) e 1 na janela.
+
+## Revisão final, na integração (2026-12-18)
+A revisão independente da quarta volta achou um ponto importante e cinco menores; corrigidos.
+1. **A lista da atividade não aparecia.** A aba Logs mostra só a frase da atividade; os itens gravados à
+   parte não chegavam a ninguém. A lista vai agora na frase das duas atividades do estoque
+   (`listaDoEstoque`, a mesma do aviso).
+2. **Estoque fora do plano.** Sem o módulo ninguém abre a tela, nem o gerente: os avisos do estoque não
+   aparecem. A permissão e o plano passaram a ser dois dados separados.
+3. **A regra de conferir na frase do caixa.** "Anote e mostre ao gerente: ele conta ... e, se a contagem
+   passar do saldo no Estoque em cerca dessa quantidade, dá entrada dela, na mesma unidade."
+4. **Tolerância para produto a peso ou em dose.** "Se a contagem passar do saldo em cerca dessa
+   quantidade", em vez de qualquer diferença, para não dobrar a entrada quando o estoque já voltou; sem
+   quantidade, "dê entrada da diferença".
+5. **Teste do caminho normal com quantidade zero** e **spec atualizado** (escopo, arquivos afetados,
+   critérios 20 a 22).
+
+Vistos falhando antes, pelo motivo certo: 7 na regra dos avisos, 2 no contexto (as duas frases da
+atividade) e 1 na janela (o Estoque fora do plano); o teste do caminho normal com quantidade zero já
+passava com a quarta volta e fica como cobertura. Resultado da quarta volta com a revisão final: lint sem
+erro, `npm test` 473 arquivos e 6566 testes, verde; build limpo; `npm run cenarios-banco` 257
+conferências e 0 falhas (a migration não mudou nesta volta).
 
 ## Resíduos (registrados, fora deste item)
 - **Resposta perdida: a venda fica sem o registro de quem cancelou na atividade.** Quando a resposta da

@@ -15,6 +15,7 @@ import {
   CODIGO_MENSALIDADE_ATRASADA,
   MENSALIDADE_ATRASADA_NO_CANCELAMENTO,
   recusaDaMensalidade,
+  listaDoEstoque,
 } from "@/features/caixa/regras/avisosDoCancelamento";
 import { estadoDoCaixaDaConfig } from "@/features/caixa/regras/caixa";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
@@ -254,11 +255,13 @@ export function CaixaProvider({ children }) {
     const vendaId = alvo.id;
     setSalesLocal(prev => prev.map(s => (s && s.id === vendaId && !s.cancelada ? { ...s, cancelada: true } : s)));
     const quem = currentUser?.name || currentUser?.username || "alguém";
-    // A lista vai também para a atividade: depois do "Entendi" ela some da
-    // janela, e o gerente que for conferir acha ali quanto dar de entrada.
+    // A lista vai também para a atividade, na frase, que é o que a aba Logs
+    // mostra: depois do "Entendi" ela some da janela, e o gerente que for
+    // conferir acha ali quanto dar de entrada.
     const estoqueAConferir = estoqueDaVendaComNomes(alvo);
+    const lista = listaDoEstoque(estoqueAConferir);
     logAction(currentUser?.username, "venda:cancelar:ja_cancelada", {
-      msg: `A venda ${alvo.comanda ?? vendaId} já constava como cancelada quando ${quem} tentou cancelar`,
+      msg: `A venda ${alvo.comanda ?? vendaId} já constava como cancelada quando ${quem} tentou cancelar${lista ? `. Conferir no estoque: ${lista}` : ""}`,
       name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo, itens: estoqueAConferir,
     });
     const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
@@ -349,7 +352,7 @@ export function CaixaProvider({ children }) {
     }
     if (estoqueNaoDevolvido.length) {
       logAction(currentUser?.username, "venda:cancelar:estoque_nao_devolvido", {
-        msg: `Venda ${alvo.comanda ?? vendaId} cancelada, mas ${estoqueNaoDevolvido.length} produto(s) não voltaram ao estoque`,
+        msg: `Venda ${alvo.comanda ?? vendaId} cancelada, mas ${estoqueNaoDevolvido.length} produto(s) não voltaram ao estoque: ${listaDoEstoque(estoqueNaoDevolvido)}`,
         name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, itens: estoqueNaoDevolvido,
       });
     }
