@@ -94,7 +94,8 @@ digitando a senha. O que muda:
     `('authenticated', 'anon')`, como no TD035. Compara o conjunto das linhas canceladas antes e depois
     (cada uma sem o `uid`, em ordem fixa): qualquer diferença é recusada, o que cobre cancelar, reescrever
     o que um item cancelado guarda, desfazer e tirar da lista. Recusa também comanda que nasce cancelada ou
-    com item cancelado e a comanda que muda de ou para 'cancelada'.
+    com item cancelado, a comanda que muda de ou para 'cancelada' e, desde o ajuste 1 da revisão, a troca
+    do id da comanda.
   - **"Cancelado" no banco é o que o app trata como cancelado** (`!item.cancelado`): qualquer valor
     verdadeiro em `cancelado` (`item_da_comanda_cancelado`). Sem isso, um `"cancelado": "sim"` saía da
     conta na tela e passava por ativo na trava.
@@ -102,11 +103,15 @@ digitando a senha. O que muda:
     desfazer o cancelamento nem ser recusada por ele: a linha cancelada no banco vence a versão que chega
     com o mesmo uid; a linha ativa de onde saiu um cancelamento parcial que o chamador não viu fica como
     está no banco; e a linha cancelada que não veio na lista volta para ela. O total é refeito quando a
-    lista gravada não é a que o chamador mandou.
+    lista gravada não é a que o chamador mandou. Desde o ajuste 1, cada linha que chega é comparada com a
+    do banco de mesmo uid e mesma vez entre as de mesmo uid, e a linha cancelada que chega nunca é trocada
+    pela linha ativa do banco.
   - **`arquivar_comanda` ajustada**: outra comanda que saia com o mesmo id não reescreve o arquivo de uma
     comanda cancelada (o truque de inserir e apagar de novo apagava o rastro), nem o arquivo de outro
     estabelecimento (decisão tomada aqui, porque é a mesma cláusula: o `ON CONFLICT` reescrevia por id
-    sem olhar o estabelecimento).
+    sem olhar o estabelecimento). Desde o ajuste 1, a comanda que sai com um desses ids ganha cópia
+    própria, com o id seguido de `:` e um uuid, e a `cancelar_comanda` grava o motivo na cópia da
+    comanda que acabou de sair.
   - **Saldo do dia**: escolhida a leitura de `comandas_arquivadas` com `dados->>status = 'cancelada'` desde
     o começo do dia no fuso do estabelecimento, só com `id, comanda, arquivada_em` e os itens. A tabela já
     é legível por todo login do estabelecimento, só do próprio (regra de leitura mais o isolamento
@@ -226,6 +231,33 @@ digitando a senha. O que muda:
     testes de `SaldoModal.test.jsx` e "4. o caixa lê a comanda cancelada no arquivo (o Saldo do dia)" no
     cenário 98.
 
+Critérios do ajuste 1 da revisão (seção própria, abaixo):
+
+22. Usuário comum não troca o id de uma comanda, nem para o id de uma cancelada nem para um id livre, e a
+    comanda fica como estava. Prova: "13. o caixa não renomeia a p-a1 com o id da comanda cancelada (o
+    caminho da revisão)", "13. nem com um id livre" e "13. a p-a1 continua aberta, como estava" no
+    cenário 98; "deixa usuário comum trocar o id da comanda" na guarda, com a prova da regex.
+23. Nenhuma comanda sai de `pending` sem cópia: a que sai com o id de uma comanda cancelada, ou com o id
+    do arquivo de outro estabelecimento, ganha cópia própria (id com sufixo, a comanda inteira, no
+    estabelecimento dela); o arquivo que já existia não muda; cada estabelecimento lê só as suas cópias.
+    Prova: do "13. o caixa insere e apaga uma comanda com o id da cancelada" ao "13. e a comanda da loja B
+    ganha cópia própria" no cenário 98; "a conferência pega a comanda que sai sem cópia (prova da regex)"
+    na guarda.
+24. A comanda cancelada pela função guarda o motivo, quem cancelou e quem autorizou na cópia dela, também
+    quando o id já está no arquivo de outra comanda cancelada (pela função ou pelo app de antes), e o
+    arquivo dessa outra não muda. Prova: "13. a cópia da comanda nova guarda o motivo, quem cancelou e
+    quem autorizou", "13. o arquivo de antes continua sem quem autorizou" e "13. e o cancelamento novo
+    fica na cópia da comanda nova" no cenário 98; "o motivo pode ir para o arquivo de outra comanda com o
+    mesmo id" na guarda, com a prova da regex.
+25. Comanda aberta antes da publicação com o cancelamento parcial do app de antes (o pedaço cancelado com
+    o mesmo uid da linha ativa): depois de um cancelamento pela função nessa linha, parcial ou da linha
+    inteira, o lançamento com a lista velha passa, mantém os dois cancelamentos e refaz o total. Prova:
+    bloco 14 do cenário 98; "a conferência pega a gravação que compara com a primeira linha do uid ou
+    troca a cancelada pela ativa (prova da regex)" na guarda.
+26. A resposta da função sem a confirmação aparece como "O sistema não confirmou o cancelamento. Confira
+    a comanda e tente de novo.", sem a palavra "banco", nas janelas de cancelar comanda e cancelar item.
+    Prova: os dois testes "resposta sem a confirmação: ..." em `AppContext.cancelarComandaEItem.test.jsx`.
+
 ## 6. Edge cases
 - Dois aparelhos cancelando o mesmo item ao mesmo tempo: a função trava a comanda; o segundo recebe GMC03,
   a janela fecha, a comanda é relida e o aviso diz que o item já foi cancelado ou mudou.
@@ -250,6 +282,10 @@ digitando a senha. O que muda:
 - Lista velha na transferência, no mesmo instante de um cancelamento do mesmo item em outro aparelho: o
   cancelamento do banco vence a versão da origem, e o destino pode ficar com o item (a trava de edição
   existe para evitar esse conflito).
+- Comanda nova com o id de uma comanda já arquivada como cancelada, ou de um arquivo de outro
+  estabelecimento (o app usa uuid, então só pela API ou por um id repetido da Ponte): ao sair, ganha cópia
+  própria com o id seguido de `:` e um uuid; o Saldo do dia mostra as duas quando as duas são
+  canceladas do dia, cada uma com o seu número.
 
 ## 7. Ordem segura de publicação
 1. Deploy do app primeiro. O app novo funciona com e sem a migration: sem as funções no banco, cai no
@@ -279,12 +315,84 @@ não aplicada no Supabase.
   O item some sem trilha e a conta baixa. Fechar isso exige levar a transferência de itens para uma
   função do banco (origem e destino numa transação) e fechar a gravação da comanda a lançamentos.
 - **Apagar comanda com item ativo pela API**: o DELETE de `pending` continua aberto ao usuário comum
-  (fechar conta e transferir dependem dele). A comanda sai arquivada como 'open', separada do cancelamento
-  autorizado (só a função grava 'cancelada'), mas a venda não guarda o id da comanda, e o arquivo não
-  separa "saiu porque fechou a conta" de "sumiu sem venda". Exige `registrar_venda_completa` receber a
-  comanda e apagá-la na mesma transação.
+  (fechar conta e transferir dependem dele). A comanda sai sempre com cópia no arquivo, como 'open',
+  separada do cancelamento autorizado (só a função grava 'cancelada'); a que sai com um id já arquivado
+  como cancelada, ou do arquivo de outro estabelecimento, ganha cópia própria com o id seguido de um
+  sufixo (ajuste 1). Mas a venda não guarda o id da comanda, e o arquivo não separa "saiu porque fechou a
+  conta" de "sumiu sem venda". Exige `registrar_venda_completa` receber a comanda e apagá-la na mesma
+  transação.
+- **Arquivo de comanda aberta do mesmo estabelecimento ainda é reescrito**: uma comanda nova com o id de
+  outra que já saiu como 'open' (fechada ou transferida) do mesmo estabelecimento, ao sair, troca aquele
+  arquivo pelo dela. É a regra da 20261217 ("vale o último estado conhecido", para a reabertura e a
+  compensação de erro) e vem de antes desta rodada; o app usa uuid e nunca repete id, mas pela API o
+  usuário comum pode. Fechar exige decidir se a reabertura passa a deixar duas cópias, o que muda a
+  20261217 e fica com o dono.
+- **A frase da venda (TD035)**: `CaixaProvider` ainda diz "O banco não confirmou o cancelamento." no
+  cancelamento de venda. A revisão apontou a troca como opcional, a critério do dono; esta rodada mudou
+  só as duas frases da comanda.
 - **A venda não guarda quem autorizou**: `venda_itens` não tem a coluna, então o item cancelado que vai na
   venda fechada perde o `autorizadoPor` na venda; ele fica no arquivo da comanda.
 - **Texto da janela de cancelar comanda**: diz que os itens "vão para o relatório de cancelamentos", mas a
   aba Cancelamentos lê só vendas e comandas abertas; a comanda inteira cancelada aparece no Saldo do dia.
 - **Desconto, acréscimo, estoque e a senha do Saldo do dia**: as outras partes do TD036.
+
+## Ajuste 1 da revisão (2026-12-18)
+A revisão independente pediu um ajuste obrigatório e dois menores. Os três foram confirmados no banco dos
+cenários e no código antes da correção, e corrigidos.
+
+**Obrigatório: comanda saindo de `pending` sem cópia nenhuma.** O `WHERE` novo do `ON CONFLICT` da
+`arquivar_comanda` trocou "reescrever o arquivo" por "não arquivar, calado". Confirmado com o login da
+caixa: depois de a função cancelar a p-a3, `UPDATE public.pending SET id = 'p-a3' WHERE id = 'p-a1'`
+passava, e o DELETE seguinte apagava a p-a1 sem cópia; o mesmo com uma comanda nova inserida com o id da
+cancelada, e com a de outro estabelecimento. A correção:
+- `arquivar_comanda`: quando o `ON CONFLICT` não grava (`IF NOT FOUND`), a comanda ganha cópia própria,
+  com o id `OLD.id || ':' || gen_random_uuid()`, a linha inteira e o estabelecimento dela. Escolhida a
+  cópia com id derivado, e não recusar o DELETE, porque recusar travaria o fechamento de uma comanda
+  legítima cujo id coincida com um arquivo (a Ponte grava o id que o Palm manda) e daria a um
+  estabelecimento um jeito de travar comanda de outro.
+- Gatilho `pending_cancelamento_so_pela_funcao`: recusa ao usuário comum trocar o id da comanda
+  (`NEW.id IS DISTINCT FROM OLD.id`, 42501 "A comanda não troca de identificação."). Nenhuma tela troca
+  o id, a fila sem internet só regrava as colunas da lista permitida (sem `id`), e as funções do delivery
+  rodam como dono, fora da trava.
+- Achado junto, consequência da cópia com id derivado: a `cancelar_comanda` gravava o motivo, quem
+  cancelou e quem autorizou pelo id da comanda, e, com um id já arquivado como cancelada pelo app de
+  antes (sem quem autorizou), escrevia o cancelamento novo no arquivo da outra comanda. Confirmado no
+  cenário antes da correção ("13. o arquivo de antes continua sem quem autorizou" caía). Agora o DELETE
+  devolve a linha que saiu (`RETURNING to_jsonb(p) INTO v_saiu`) e o UPDATE do arquivo pega só a cópia
+  gravada agora com essa linha (`c.arquivada_em = now() AND c.dados = v_saiu`, mais o estabelecimento e
+  `cancelada_em IS NULL`).
+
+**Menor: lista velha recusada numa comanda com o cancelamento parcial do app de antes.** Confirmado: o
+lançamento de um café com a lista velha voltava "42501 O cancelamento de item só é feito na janela...".
+A correção sugerida (aplicar o ramo do EXISTS só à linha ativa que chega, ou preferir a linha do banco no
+mesmo estado) cobria o cancelamento parcial, mas não o da linha inteira: com as duas linhas canceladas no
+banco, toda linha que chega com aquele uid ainda era trocada pela primeira, e o pedaço antigo sumia (o
+cenário provou a recusa também nesse caso). Feito: cada linha que chega é comparada com a do banco de
+mesmo uid e mesma vez entre as de mesmo uid (`row_number() OVER (PARTITION BY uid ...)`), e o ramo do
+EXISTS vale só para a linha ativa que chega (`NOT public.item_da_comanda_cancelado(t.e)`), como a revisão
+pediu.
+
+**Menor: "banco" na tela.** As duas frases de `resposta_inesperada` do `ComandasProvider` viraram "O
+sistema não confirmou o cancelamento. Confira a comanda e tente de novo." (constante
+`CANCELAMENTO_SEM_CONFIRMACAO` em `cancelamentoNaComanda.js`). Nenhum teste conferia a frase; ganharam
+dois no contexto. A frase da venda no `CaixaProvider` ficou como está (resíduo, a critério do dono).
+
+**Frase dos resíduos corrigida**: "A comanda sai arquivada como 'open'" voltou a ser verdade, agora com a
+cópia própria para o id já arquivado; e entrou como resíduo o arquivo de comanda aberta do mesmo
+estabelecimento, que ainda é reescrito pela regra da 20261217.
+
+**Vistos falhando antes da correção, pelo motivo certo**: no cenário 98, com a migration da rodada, a
+troca de id passava (caíam "13. o caixa não renomeia a p-a1..." e "13. nem com um id livre"); rodando as
+outras conferências novas sem a troca de id, para uma não arrastar as seguintes, caíam mais 13: as 6 das
+cópias próprias (a comanda saía sem cópia), as 3 do cancelamento na cópia certa (o motivo ia para o
+arquivo de antes) e as 4 do bloco 14 (os dois lançamentos com a lista velha voltavam 42501). As que
+passavam eram as de preparo e as que conferem que o arquivo que já existia não muda, que a correção tem
+de manter. Na guarda, 11 testes (as formas novas do SQL ainda não existiam); no contexto, os 2 testes
+novos mostravam "O banco não confirmou...".
+
+**Resultado**: 5 testes novos no app (3 na guarda, com as provas da regex, e 2 no contexto) e 28
+conferências novas no cenário 98 (blocos 13 e 14), que passou a 124. `npm run lint` sem erro; `npm test`
+503 arquivos e 6938 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 489 conferências, 0
+falhas, com a migration aplicando duas vezes. A migration continua uma só
+(`20270207_cancelar_comanda_e_item_com_autorizacao.sql`), ainda não aplicada no Supabase, e a ordem segura
+de publicação não muda.

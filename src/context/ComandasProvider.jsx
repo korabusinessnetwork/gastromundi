@@ -11,7 +11,7 @@ import {
 import { garantirUidItens, mesclarItensComanda, totalItensAtivos, itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import {
   recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
-  SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU,
+  SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU, CANCELAMENTO_SEM_CONFIRMACAO,
 } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
@@ -295,7 +295,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     }
     if (data?.cancelada !== true) {
       reportarInconsistencia("cancelamento de comanda sem resposta do banco", { acao: "cancelarComanda", tabela: "pending", id });
-      return { error: { code: "resposta_inesperada", message: "O banco não confirmou o cancelamento. Confira a comanda e tente de novo." } };
+      return { error: { code: "resposta_inesperada", message: CANCELAMENTO_SEM_CONFIRMACAO } };
     }
     // Sem esperar o tempo real: a comanda já saiu do banco.
     tirarDaTela(id);
@@ -347,7 +347,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     }
     if (data?.cancelado !== true || !Array.isArray(data.items)) {
       reportarInconsistencia("cancelamento de item sem resposta do banco", { acao: "cancelarItens", tabela: "pending", id });
-      return { error: { code: "resposta_inesperada", message: "O banco não confirmou o cancelamento. Confira a comanda e tente de novo." } };
+      return { error: { code: "resposta_inesperada", message: CANCELAMENTO_SEM_CONFIRMACAO } };
     }
     const items = data.items;
     const total = Number(data.total);

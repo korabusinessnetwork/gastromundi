@@ -184,6 +184,18 @@ describe("cancelar a comanda inteira pela função do banco", () => {
     expect(comandaNaTela(app)).toBeUndefined();
   });
 
+  it("resposta sem a confirmação: a janela diz que o sistema não confirmou, sem falar em banco, e a comanda fica", async () => {
+    respostas.cancelar_comanda = { data: {}, error: null };
+    const app = montar();
+    await comComanda(app);
+
+    let r;
+    await act(async () => { r = await app.current.cancelarComandaComSenha(comandaNaTela(app), { motivo: "m", senha: "1" }); });
+    expect(r.error).toEqual({ code: "resposta_inesperada", message: "O sistema não confirmou o cancelamento. Confira a comanda e tente de novo." });
+    expect(r.error.message).not.toMatch(/banco/i);
+    expect(comandaNaTela(app)).toBeDefined();
+  });
+
   it("sem internet diz que precisa de conexão e não guarda nada na fila", async () => {
     respostas.cancelar_comanda = SEM_REDE;
     const app = montar();
@@ -292,6 +304,18 @@ describe("cancelar item lançado pela função do banco", () => {
     expect(r.items).toEqual(DEPOIS);
     expect(comandaNaTela(app).items).toEqual(DEPOIS);
     expect(comandaNaTela(app).total).toBe(52.2);
+  });
+
+  it("resposta sem a confirmação: a janela diz que o sistema não confirmou, sem falar em banco, e o item fica", async () => {
+    respostas.cancelar_itens_comanda = { data: { cancelado: true }, error: null };
+    const app = montar();
+    await comComanda(app);
+
+    let r;
+    await act(async () => { r = await app.current.cancelarItensComSenha(comandaNaTela(app), [{ uid: "u1", qty: 1 }], { motivo: "m", senha: "1" }); });
+    expect(r.error).toEqual({ code: "resposta_inesperada", message: "O sistema não confirmou o cancelamento. Confira a comanda e tente de novo." });
+    expect(r.error.message).not.toMatch(/banco/i);
+    expect(comandaNaTela(app).items).toEqual([CERVEJA, BATATA]);
   });
 
   it("sem internet diz que precisa de conexão e não guarda nada na fila", async () => {

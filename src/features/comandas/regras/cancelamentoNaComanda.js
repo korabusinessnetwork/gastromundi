@@ -30,6 +30,8 @@ export const RECUSAS_DA_SENHA = ["senha_incorreta", "senha_nao_verificada"];
 export const CANCELAR_SEM_INTERNET = "Sem internet. Cancelar precisa de conexão, confira a rede e tente de novo.";
 export const COMANDA_JA_SAIU = "Esta comanda não está mais aberta. Ela foi fechada ou cancelada em outro aparelho.";
 export const ITEM_MUDOU = "Este item já foi cancelado ou mudou em outro aparelho. A comanda foi atualizada, confira e tente de novo.";
+/** A função respondeu sem dizer que cancelou: nada de "banco" na tela, que no balcão é o de dinheiro. */
+export const CANCELAMENTO_SEM_CONFIRMACAO = "O sistema não confirmou o cancelamento. Confira a comanda e tente de novo.";
 export const MENSALIDADE_NO_CANCELAMENTO_DA_COMANDA =
   "O sistema está bloqueado pela mensalidade, e só dá para cancelar depois do pagamento. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
 

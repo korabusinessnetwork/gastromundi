@@ -55,7 +55,9 @@
 --    gravar_itens_comanda: marcar item como cancelado, mudar o que um item
 --    cancelado guarda (motivo, quem cancelou, quem autorizou), tirar um item
 --    cancelado da lista, inserir comanda já cancelada ou com item cancelado, e
---    mudar a comanda de ou para 'cancelada'. A função do gatilho NÃO é
+--    mudar a comanda de ou para 'cancelada', e trocar o id da comanda (ajuste
+--    1 da revisão: a comanda renomeada sumia sem DELETE, e a que tomava o id
+--    de uma cancelada saía depois sem cópia). A função do gatilho NÃO é
 --    SECURITY DEFINER (molde da 20270203). O servidor e as funções do delivery
 --    rodam como dono e não passam por esta trava.
 --
@@ -64,11 +66,18 @@
 --    linha cancelada no banco vence a versão ativa que chega com o mesmo uid,
 --    a linha ativa de onde saiu um cancelamento parcial que o chamador não
 --    viu fica com a quantidade do banco, e a linha cancelada que não veio na
---    lista volta para ela. Sem isto o gatilho recusaria o lançamento.
+--    lista volta para ela. Sem isto o gatilho recusaria o lançamento. Com o
+--    uid repetido (o cancelamento parcial do app de antes dava ao pedaço
+--    cancelado o uid da linha ativa), cada linha que chega é comparada com a
+--    do banco de mesmo uid e mesma vez entre as de mesmo uid (ajuste 1).
 --
 -- 5. arquivar_comanda deixa de reescrever o arquivo de uma comanda cancelada
 --    (inserir outra comanda com o mesmo id e apagar trocava o arquivo e
---    apagava o rastro) e o de outro estabelecimento.
+--    apagava o rastro) e o de outro estabelecimento. A comanda que sai com um
+--    desses ids ganha cópia própria, com o id seguido de um sufixo: sair de
+--    `pending` continua sempre deixando cópia (20261217, ajuste 1 da
+--    revisão), e cancelar_comanda grava o motivo na cópia da comanda que
+--    acabou de sair, não no arquivo de outra com o mesmo id.
 --
 -- FICA DE FORA (vai para o backlog): apagar a linha de item ativo, baixar
 -- quantidade ou preço de item ativo direto pela API, e apagar comanda com item
@@ -209,6 +218,7 @@ DECLARE
   v_marca       jsonb;
   v_novos       jsonb;
   v_cancelados  integer;
+  v_saiu        jsonb;
 BEGIN
   IF COALESCE(auth.jwt() -> 'app_metadata' ->> 'gastro_role', '') NOT IN ('caixa', 'gerente', 'admin') THEN
     RAISE EXCEPTION 'Seu usuário não pode cancelar comandas.'
@@ -285,16 +295,21 @@ BEGIN
   -- outros aparelhos.
   DELETE FROM public.pending p
    WHERE p.id = p_comanda_id
-     AND p.tenant_id = v_tenant;
+     AND p.tenant_id = v_tenant
+  RETURNING to_jsonb(p) INTO v_saiu;
 
+  -- A cópia que o gatilho acabou de gravar é a que guarda esta linha. Pelo id
+  -- só, o motivo iria para o arquivo de outra comanda que já saiu com o mesmo
+  -- id (ajuste 1 da revisão); a desta pode ter ganhado id com sufixo.
   UPDATE public.comandas_arquivadas c
      SET motivo_cancelamento = v_motivo,
          cancelada_por = v_quem,
          autorizada_por = v_autorizador,
          cancelada_em = now()
-   WHERE c.id = p_comanda_id
-     AND c.tenant_id = v_tenant
-     AND c.cancelada_em IS NULL;
+   WHERE c.tenant_id = v_tenant
+     AND c.arquivada_em = now()
+     AND c.cancelada_em IS NULL
+     AND c.dados = v_saiu;
 
   RETURN json_build_object('cancelada', true, 'itens_cancelados', v_cancelados, 'autorizado_por', v_autorizador);
 END;
@@ -519,6 +534,12 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  -- O id não muda: trocar o id tirava a comanda de `pending` sem DELETE, sem
+  -- cópia (ajuste 1 da revisão). Nenhuma tela troca.
+  IF NEW.id IS DISTINCT FROM OLD.id THEN
+    RAISE EXCEPTION 'A comanda não troca de identificação.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
   IF (OLD.status = 'cancelada') IS DISTINCT FROM (NEW.status = 'cancelada') THEN
     RAISE EXCEPTION 'A comanda só é cancelada na janela de cancelar comanda, com a senha de gerente ou admin.'
       USING ERRCODE = 'insufficient_privilege';
@@ -594,29 +615,35 @@ BEGIN
 
   -- A lista que chega, com o cancelamento do banco por cima: a linha
   -- cancelada no banco vence a versão que chega com o mesmo uid, e a linha
-  -- de onde saiu um cancelamento parcial que o chamador não viu (o pedaço
-  -- cancelado tem uid que ele não conhece) fica como está no banco.
+  -- ativa de onde saiu um cancelamento parcial que o chamador não viu (o
+  -- pedaço cancelado tem uid que ele não conhece) fica como está no banco.
+  -- Cada linha que chega é comparada com a do banco de mesmo uid e mesma vez
+  -- entre as de mesmo uid: o cancelamento parcial do app de antes deixava o
+  -- pedaço cancelado com o uid da linha ativa, logo depois dela, e comparar
+  -- tudo com a primeira trocava o pedaço pela linha ativa (ajuste 1).
   SELECT COALESCE(jsonb_agg(
            CASE
-             WHEN b.e IS NOT NULL AND (public.item_da_comanda_cancelado(b.e)
-                  OR EXISTS (SELECT 1
-                               FROM jsonb_array_elements(v_banco) AS c
-                              WHERE public.item_da_comanda_cancelado(c)
-                                AND c ->> 'canceladoDe' = t.e ->> 'uid'
-                                AND NOT (COALESCE(c ->> 'uid', '') = ANY (v_conhecidos))))
+             WHEN b.e IS NOT NULL AND public.item_da_comanda_cancelado(b.e) THEN b.e
+             WHEN b.e IS NOT NULL AND NOT public.item_da_comanda_cancelado(t.e)
+                  AND EXISTS (SELECT 1
+                                FROM jsonb_array_elements(v_banco) AS c
+                               WHERE public.item_da_comanda_cancelado(c)
+                                 AND c ->> 'canceladoDe' = t.e ->> 'uid'
+                                 AND NOT (COALESCE(c ->> 'uid', '') = ANY (v_conhecidos)))
                THEN b.e
              ELSE t.e
            END ORDER BY t.ord), '[]'::jsonb)
     INTO v_items
-    FROM jsonb_array_elements(p_items) WITH ORDINALITY AS t(e, ord)
-    LEFT JOIN LATERAL (
-      SELECT d.e
-        FROM jsonb_array_elements(v_banco) WITH ORDINALITY AS d(e, o)
-       WHERE t.e ->> 'uid' IS NOT NULL
-         AND d.e ->> 'uid' = t.e ->> 'uid'
-       ORDER BY d.o
-       LIMIT 1
-    ) AS b ON true;
+    FROM (SELECT x.e, x.ord,
+                 row_number() OVER (PARTITION BY x.e ->> 'uid' ORDER BY x.ord) AS vez
+            FROM jsonb_array_elements(p_items) WITH ORDINALITY AS x(e, ord)) AS t
+    LEFT JOIN (SELECT d.e,
+                      row_number() OVER (PARTITION BY d.e ->> 'uid' ORDER BY d.o) AS vez
+                 FROM jsonb_array_elements(v_banco) WITH ORDINALITY AS d(e, o)
+                WHERE d.e ->> 'uid' IS NOT NULL) AS b
+      ON t.e ->> 'uid' IS NOT NULL
+     AND b.e ->> 'uid' = t.e ->> 'uid'
+     AND b.vez = t.vez;
 
   -- Voltam para o fim da lista: o que outro aparelho lançou (uid que o
   -- chamador não conhece, como na 20261202) e a linha cancelada que não veio.
@@ -667,9 +694,11 @@ GRANT EXECUTE ON FUNCTION public.gravar_itens_comanda(text, jsonb, text[], numer
   TO authenticated;
 
 -- ── O arquivo de comanda cancelada não é reescrito ─────────────────
--- A versão anterior é a da 20261217. Muda só o fim do ON CONFLICT: outra
--- comanda que saia com o mesmo id não troca o arquivo de uma cancelada nem o
--- de outro estabelecimento.
+-- A versão anterior é a da 20261217. Muda o fim do ON CONFLICT: outra comanda
+-- que saia com o mesmo id não troca o arquivo de uma cancelada nem o de outro
+-- estabelecimento. E essa outra comanda ganha cópia própria, com o id seguido
+-- de um sufixo: sair de `pending` sem cópia não acontece (ajuste 1 da
+-- revisão; antes, ela saía calada, sem número, garçom nem hora).
 CREATE OR REPLACE FUNCTION public.arquivar_comanda()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -691,6 +720,14 @@ BEGIN
          arquivada_em = now()
    WHERE comandas_arquivadas.dados ->> 'status' IS DISTINCT FROM 'cancelada'
      AND comandas_arquivadas.tenant_id = EXCLUDED.tenant_id;
+
+  IF NOT FOUND THEN
+    INSERT INTO public.comandas_arquivadas
+      (id, comanda, mesa, total, garcom, criada_em, dados, tenant_id)
+    VALUES
+      (OLD.id || ':' || gen_random_uuid()::text, OLD.comanda, OLD.mesa, OLD.total, OLD.garcom, OLD.created_at,
+       to_jsonb(OLD), OLD.tenant_id);
+  END IF;
   RETURN OLD;
 END;
 $fn$;

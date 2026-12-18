@@ -134,7 +134,7 @@ function problemasDaComanda(sql) {
   if (!corpo) return ["sem a função"];
   const problemas = problemasComuns(corpo, { cargos: "admin,caixa,gerente", teto: TETO_COMANDA });
   if (!/status\s+= 'cancelada'/.test(corpo)) problemas.push("não marca a comanda como cancelada");
-  const posDelete = corpo.search(/DELETE FROM public\.pending p\s+WHERE p\.id = p_comanda_id\s+AND p\.tenant_id = v_tenant;/);
+  const posDelete = corpo.search(/DELETE FROM public\.pending p\s+WHERE p\.id = p_comanda_id\s+AND p\.tenant_id = v_tenant\b/);
   if (posDelete < 0) problemas.push("não tira a comanda das abertas, ou tira de outro estabelecimento");
   if (posDelete >= 0 && posDelete < corpo.indexOf("UPDATE public.pending")) problemas.push("apaga antes de marcar, e o arquivo fica sem o motivo");
   const arquivo = corpo.match(/UPDATE public\.comandas_arquivadas c\s+SET([\s\S]*?)WHERE([\s\S]*?);/);
@@ -146,6 +146,12 @@ function problemasDaComanda(sql) {
     }
     if (!/c\.tenant_id = v_tenant/.test(arquivo[2])) problemas.push("mexe no arquivo de outro estabelecimento");
     if (!/c\.cancelada_em IS NULL/.test(arquivo[2])) problemas.push("reescreve um cancelamento já arquivado");
+    // Ajuste 1 da revisão: o arquivo pode ter mais de uma comanda com o mesmo
+    // id; o motivo vai para a cópia da que acabou de sair, e só para ela.
+    if (!/AND p\.tenant_id = v_tenant\s+RETURNING to_jsonb\(p\) INTO v_saiu;/.test(corpo)
+        || !/c\.arquivada_em = now\(\)/.test(arquivo[2]) || !/c\.dados = v_saiu/.test(arquivo[2])) {
+      problemas.push("o motivo pode ir para o arquivo de outra comanda com o mesmo id");
+    }
     if (corpo.indexOf("UPDATE public.comandas_arquivadas") < posDelete) problemas.push("grava o arquivo antes de a comanda sair");
   }
   return problemas;
@@ -226,6 +232,11 @@ function problemasDoGatilho(sql) {
   if (!/IF public\.itens_cancelados_da_comanda\(NEW\.items\) IS DISTINCT FROM public\.itens_cancelados_da_comanda\(OLD\.items\) THEN\s+RAISE EXCEPTION/.test(corpo)) {
     problemas.push("deixa usuário comum cancelar item ou reescrever o cancelamento direto na tabela");
   }
+  // Ajuste 1 da revisão: trocar o id fazia a comanda sumir sem DELETE, e a
+  // renomeada para o id de uma cancelada saía depois sem cópia.
+  if (!/IF NEW\.id IS DISTINCT FROM OLD\.id THEN\s+RAISE EXCEPTION 'A comanda não troca de identificação\.'\s+USING ERRCODE = 'insufficient_privilege';/.test(corpo)) {
+    problemas.push("deixa usuário comum trocar o id da comanda");
+  }
   return problemas;
 }
 
@@ -254,13 +265,47 @@ function problemasDaGravacao(sql) {
     problemas.push("deixou de rodar sob a RLS de quem chama");
   }
   if (!/FROM public\.pending p\s+WHERE p\.id = p_id\s+FOR UPDATE;/.test(corpo)) problemas.push("não trava a linha antes de ler");
-  if (!/WHEN b\.e IS NOT NULL AND \(public\.item_da_comanda_cancelado\(b\.e\)/.test(corpo)) {
+  if (!/WHEN b\.e IS NOT NULL AND public\.item_da_comanda_cancelado\(b\.e\) THEN b\.e/.test(corpo)) {
     problemas.push("a linha cancelada no banco não vence a lista que chega");
+  }
+  // Ajuste 1 da revisão: o cancelamento parcial do app de antes deixava o
+  // pedaço cancelado com o uid da linha ativa. Cada linha que chega é comparada
+  // com a do banco de mesmo uid e mesma vez entre as de mesmo uid.
+  if (!/row_number\(\) OVER \(PARTITION BY x\.e ->> 'uid' ORDER BY x\.ord\) AS vez/.test(corpo)
+      || !/row_number\(\) OVER \(PARTITION BY d\.e ->> 'uid' ORDER BY d\.o\) AS vez/.test(corpo)
+      || !/AND b\.vez = t\.vez;/.test(corpo)) {
+    problemas.push("com o uid repetido, toda linha que chega é comparada com a primeira do banco");
+  }
+  if (!/WHEN b\.e IS NOT NULL AND NOT public\.item_da_comanda_cancelado\(t\.e\)\s+AND EXISTS/.test(corpo)) {
+    problemas.push("a linha cancelada que chega pode virar a ativa do banco");
   }
   if (!/c ->> 'canceladoDe' = t\.e ->> 'uid'/.test(corpo)) problemas.push("a lista velha desfaz o cancelamento parcial");
   if (!/OR public\.item_da_comanda_cancelado\(d\.e\)\)/.test(corpo)) problemas.push("a linha cancelada que não veio na lista some");
   if (!/WHERE jsonb_typeof\(e\) = 'object' AND NOT public\.item_da_comanda_cancelado\(e\)/.test(corpo)) {
     problemas.push("o total conta como ativo o que o app trata como cancelado");
+  }
+  return problemas;
+}
+
+/** O arquivo: toda comanda que sai de `pending` deixa cópia (20261217), também a que tem o id já arquivado. */
+function problemasDoArquivo(sql) {
+  const corpo = corpoDeFn(sql, "CREATE OR REPLACE FUNCTION public.arquivar_comanda()");
+  if (!corpo) return ["sem a arquivar_comanda"];
+  const problemas = [];
+  if (!/RETURNS trigger\s+LANGUAGE plpgsql\s+SECURITY DEFINER\s+SET search_path = public\s+AS \$fn\$/.test(corpo)) {
+    problemas.push("o arquivo deixou de rodar como dono");
+  }
+  if (!/ON CONFLICT \(id\) DO UPDATE[\s\S]*?WHERE comandas_arquivadas\.dados ->> 'status' IS DISTINCT FROM 'cancelada'\s+AND comandas_arquivadas\.tenant_id = EXCLUDED\.tenant_id;/.test(corpo)) {
+    problemas.push("outra comanda com o mesmo id reescreve o arquivo da cancelada ou o de outro estabelecimento");
+  }
+  // Ajuste 1 da revisão: quando o ON CONFLICT não grava, a comanda ganha cópia própria.
+  const copia = corpo.match(/IF NOT FOUND THEN\s+INSERT INTO public\.comandas_arquivadas\s+\(id, comanda, mesa, total, garcom, criada_em, dados, tenant_id\)\s+VALUES\s+\(([\s\S]*?)\);\s+END IF;\s+RETURN OLD;/);
+  if (!copia) {
+    problemas.push("a comanda sai sem cópia quando o id já está no arquivo de uma cancelada ou de outro estabelecimento");
+  } else {
+    const valores = copia[1].replace(/\s+/g, " ").trim();
+    if (!valores.startsWith("OLD.id || ':' || gen_random_uuid()::text,")) problemas.push("a cópia própria não ganha um id novo");
+    if (!valores.endsWith("to_jsonb(OLD), OLD.tenant_id")) problemas.push("a cópia própria não guarda a comanda inteira no estabelecimento dela");
   }
   return problemas;
 }
@@ -318,10 +363,37 @@ describe(`cancelar comanda e item com a senha conferida no banco (${NOME})`, () 
     expect(SQL).toContain("GRANT EXECUTE ON FUNCTION public.gravar_itens_comanda(text, jsonb, text[], numeric)\n  TO authenticated;");
   });
 
-  it("o arquivo de uma comanda cancelada não é reescrito por outra que saia com o mesmo id", () => {
-    const corpo = corpoDeFn(SQL, "CREATE OR REPLACE FUNCTION public.arquivar_comanda()");
-    expect(corpo).toMatch(/ON CONFLICT \(id\) DO UPDATE[\s\S]*?WHERE comandas_arquivadas\.dados ->> 'status' IS DISTINCT FROM 'cancelada'\s+AND comandas_arquivadas\.tenant_id = EXCLUDED\.tenant_id;/);
-    expect(corpoDeFn(SQL, "CREATE OR REPLACE FUNCTION public.arquivar_comanda()").slice(0, 300)).toMatch(/SECURITY DEFINER\s+SET search_path = public/);
+  it("o arquivo de uma comanda cancelada não é reescrito por outra que saia com o mesmo id, e essa outra ganha cópia própria", () => {
+    expect(problemasDoArquivo(SQL)).toEqual([]);
+  });
+
+  it("a conferência pega a comanda que sai sem cópia (prova da regex)", () => {
+    const semCopia = SQL.replace(/(FUNCTION public\.arquivar_comanda\(\)[\s\S]*?)IF NOT FOUND THEN[\s\S]*?END IF;\s+(RETURN OLD;)/, "$1$2");
+    expect(semCopia).not.toBe(SQL);
+    expect(problemasDoArquivo(semCopia)).toEqual([
+      "a comanda sai sem cópia quando o id já está no arquivo de uma cancelada ou de outro estabelecimento",
+    ]);
+    const mesmoId = SQL.replace("OLD.id || ':' || gen_random_uuid()::text,", "OLD.id,");
+    expect(mesmoId).not.toBe(SQL);
+    expect(problemasDoArquivo(mesmoId)).toEqual(["a cópia própria não ganha um id novo"]);
+  });
+
+  it("a conferência pega o gatilho que deixa trocar o id e o motivo que vai para outro arquivo (prova da regex)", () => {
+    const trocaId = SQL.replace(/\s+IF NEW\.id IS DISTINCT FROM OLD\.id THEN[\s\S]*?END IF;/, "");
+    expect(trocaId).not.toBe(SQL);
+    expect(problemasDoGatilho(trocaId)).toEqual(["deixa usuário comum trocar o id da comanda"]);
+    const porId = SQL.replace(/(UPDATE public\.comandas_arquivadas c[\s\S]*?)\s+AND c\.dados = v_saiu/, "$1");
+    expect(porId).not.toBe(SQL);
+    expect(problemasDaComanda(porId)).toEqual(["o motivo pode ir para o arquivo de outra comanda com o mesmo id"]);
+  });
+
+  it("a conferência pega a gravação que compara com a primeira linha do uid ou troca a cancelada pela ativa (prova da regex)", () => {
+    const primeira = SQL.replace(/\s+AND b\.vez = t\.vez;/, ";");
+    expect(primeira).not.toBe(SQL);
+    expect(problemasDaGravacao(primeira)).toEqual(["com o uid repetido, toda linha que chega é comparada com a primeira do banco"]);
+    const semGuarda = SQL.replace("WHEN b.e IS NOT NULL AND NOT public.item_da_comanda_cancelado(t.e)", "WHEN b.e IS NOT NULL");
+    expect(semGuarda).not.toBe(SQL);
+    expect(problemasDaGravacao(semGuarda)).toEqual(["a linha cancelada que chega pode virar a ativa do banco"]);
   });
 
   it("a conferência pega a senha errada que levanta erro (prova da regex)", () => {
@@ -379,7 +451,7 @@ describe(`cancelar comanda e item com a senha conferida no banco (${NOME})`, () 
   });
 
   it("a conferência pega a gravação em que a lista velha vence o cancelamento (prova da regex)", () => {
-    const velhaVence = SQL.replace("WHEN b.e IS NOT NULL AND (public.item_da_comanda_cancelado(b.e)", "WHEN b.e IS NOT NULL AND (false");
+    const velhaVence = SQL.replace("WHEN b.e IS NOT NULL AND public.item_da_comanda_cancelado(b.e) THEN b.e", "WHEN b.e IS NOT NULL AND false THEN b.e");
     expect(velhaVence).not.toBe(SQL);
     expect(problemasDaGravacao(velhaVence)).toEqual(["a linha cancelada no banco não vence a lista que chega"]);
   });
