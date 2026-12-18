@@ -98,9 +98,13 @@ const marcar = (linha, { motivo, por }) => ({
   ...linha, cancelado: true, motivoCancelamento: String(motivo ?? "").trim(), canceladoPor: por ?? "",
 });
 
-/** A posição da linha que o pedido aponta, ou -1. */
+/**
+ * A posição da linha que o pedido aponta, ou -1. Pelo uid, só entre as linhas
+ * ativas: a transferência de antes deixava a linha cancelada e, depois dela, a
+ * ativa com o mesmo uid (ajuste 2 da revisão da rodada 207), como o banco busca.
+ */
 function posicaoDoPedido(lista, pedido) {
-  if (pedido?.uid) return lista.findIndex((linha) => linha?.uid === pedido.uid);
+  if (pedido?.uid) return lista.findIndex((linha) => linha?.uid === pedido.uid && !linha.cancelado);
   const linha = lista[pedido?.indice];
   return linha && linha.name === pedido.name && linha.price === pedido.price ? pedido.indice : -1;
 }

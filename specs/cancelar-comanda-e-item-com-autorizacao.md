@@ -148,6 +148,7 @@ digitando a senha. O que muda:
   `src/pages/mobile/sheets/comanda/DetalheComandaSheet.jsx`
 - `src/features/relatorios/hooks/useRelatorios.js`, `src/features/relatorios/desktop/AbaCancelamentos.jsx`
 - `src/features/auditoria/dados/logsOperador.js` (sai a leitura que o Saldo do dia usava)
+- `src/features/pdv/acoesTransferencia.js` (ajuste 2: a linha transferida ganha uid próprio no destino)
 - `src/test/mockApp.jsx` (as duas ações no contexto falso)
 - Testes novos: `src/lib/cancelarComandaEItemComAutorizacaoSqlGuard.test.js`,
   `src/features/comandas/regras/cancelamentoNaComanda.test.js`,
@@ -157,7 +158,8 @@ digitando a senha. O que muda:
   `src/features/relatorios/desktop/AbaCancelamentos.test.jsx`. Reescritos para o caminho novo:
   `useCancelarComanda.test.jsx`, `PDVView.janelas.test.jsx`, `PDVView.totais.test.jsx`,
   `PDVView.checkout.test.jsx`, `AreaPedido.test.jsx`, `MobilePage.excluirItem.test.jsx`,
-  `comandaItens.test.js`.
+  `comandaItens.test.js`. No ajuste 2, `PDVView.transferir.test.jsx` (dois testes novos e um atualizado)
+  e `PDVView.totais.test.jsx` (as duas transferências conferem o uid novo).
 
 ## 5. Critérios de aceite
 1. Caixa e garçom, sem a senha, não marcam item como cancelado nem a comanda como 'cancelada': nem por
@@ -258,6 +260,28 @@ Critérios do ajuste 1 da revisão (seção própria, abaixo):
     a comanda e tente de novo.", sem a palavra "banco", nas janelas de cancelar comanda e cancelar item.
     Prova: os dois testes "resposta sem a confirmação: ..." em `AppContext.cancelarComandaEItem.test.jsx`.
 
+Critérios do ajuste 2 da revisão (seção própria, abaixo):
+
+27. Comanda com a linha cancelada e, depois dela, a ativa de mesmo uid (o que a transferência do app de
+    antes criava): a função cancela a ativa, em parte e a linha inteira, e o lançamento com a lista velha
+    passa sem desfazer nenhum cancelamento. Prova: bloco 15 do cenário 98 ("15. a função cancela uma das
+    duas cervejas ativas, na linha depois da cancelada (o caso da revisão)" e as seguintes); "a conferência
+    pega a busca pelo uid que acha a linha já cancelada (prova da regex)" na guarda.
+28. No banco sem a função, o app faz a mesma busca: cancela a linha ativa de mesmo uid, não a cancelada que
+    vem antes. Prova: "pelo uid repetido da transferência de antes, cancela a linha ativa e não a já
+    cancelada que vem antes" nas regras; "banco sem a função: com a cerveja cancelada e a ativa de mesmo uid
+    (a transferência de antes), cancela a ativa" no contexto.
+29. A linha transferida entra no destino com uid próprio, na comanda que já existe e na comanda nova, e uid
+    repetido deixa de nascer dentro de uma comanda. Prova: "a linha que entra no destino ganha uid próprio:
+    a cerveja já cancelada lá com o mesmo uid não fica repetida" e "para comanda nova, a linha também ganha
+    uid próprio" em `PDVView.transferir.test.jsx`.
+30. Outra comanda com o mesmo id, inserida e apagada por qualquer login, não reescreve o arquivo que tem item
+    cancelado (quem autorizou continua lá) e ganha cópia própria; a comanda sem item cancelado continua com
+    o último estado, como na 20261217. Prova: bloco 16 do cenário 98; "a conferência pega o arquivo com item
+    cancelado reescrito por outra comanda (prova da regex)" na guarda.
+31. A caixa da loja B lê só a cópia dela, conferido sem filtro de número (antes o filtro `comanda = '31'`
+    deixaria passar se ela lesse as cópias da loja A). Prova: "13. e lê a cópia dela, só ela" no cenário 98.
+
 ## 6. Edge cases
 - Dois aparelhos cancelando o mesmo item ao mesmo tempo: a função trava a comanda; o segundo recebe GMC03,
   a janela fecha, a comanda é relida e o aviso diz que o item já foi cancelado ou mudou.
@@ -282,6 +306,10 @@ Critérios do ajuste 1 da revisão (seção própria, abaixo):
 - Lista velha na transferência, no mesmo instante de um cancelamento do mesmo item em outro aparelho: o
   cancelamento do banco vence a versão da origem, e o destino pode ficar com o item (a trava de edição
   existe para evitar esse conflito).
+- Transferir para a comanda que já tem o mesmo produto cancelado: a linha entra com uid próprio, ao lado
+  da cancelada (ajuste 2). Aba aberta antes do deploy ainda transfere com o uid da origem até recarregar; a
+  comanda que fica assim, e a que já está gravada assim, cancela normalmente, porque a busca pelo uid olha
+  só as linhas ativas.
 - Comanda nova com o id de uma comanda já arquivada como cancelada, ou de um arquivo de outro
   estabelecimento (o app usa uuid, então só pela API ou por um id repetido da Ponte): ao sair, ganha cópia
   própria com o id seguido de `:` e um uuid; o Saldo do dia mostra as duas quando as duas são
@@ -321,17 +349,35 @@ não aplicada no Supabase.
   sufixo (ajuste 1). Mas a venda não guarda o id da comanda, e o arquivo não separa "saiu porque fechou a
   conta" de "sumiu sem venda". Exige `registrar_venda_completa` receber a comanda e apagá-la na mesma
   transação.
-- **Arquivo de comanda aberta do mesmo estabelecimento ainda é reescrito**: uma comanda nova com o id de
-  outra que já saiu como 'open' (fechada ou transferida) do mesmo estabelecimento, ao sair, troca aquele
-  arquivo pelo dela. É a regra da 20261217 ("vale o último estado conhecido", para a reabertura e a
-  compensação de erro) e vem de antes desta rodada; o app usa uuid e nunca repete id, mas pela API o
-  usuário comum pode. Fechar exige decidir se a reabertura passa a deixar duas cópias, o que muda a
-  20261217 e fica com o dono.
+- **Arquivo de comanda aberta sem item cancelado, do mesmo estabelecimento, ainda é reescrito**: uma
+  comanda nova com o id de outra que já saiu como 'open' (fechada ou transferida) do mesmo
+  estabelecimento, sem item cancelado, ao sair troca aquele arquivo pelo dela. É a regra da 20261217
+  ("vale o último estado conhecido", para a reabertura e a compensação de erro) e vem de antes desta
+  rodada; o app usa uuid e nunca repete id, mas pela API o usuário comum pode. O arquivo com item
+  cancelado deixou de ser reescrito no ajuste 2, então o nome de quem autorizou não se perde por aqui.
+  Fechar o resto exige decidir se a reabertura passa a deixar duas cópias, o que muda a 20261217 e fica
+  com o dono.
+- **O sufixo da cópia própria conta que um id existe no arquivo de outro estabelecimento** (limite
+  conhecido, apontado no ajuste 2): a loja que insere e apaga uma comanda com um id do arquivo de outra
+  loja vê, no próprio arquivo, o id com sufixo; com um id livre, vê o id sem sufixo. É um bit, sem
+  conteúdo nenhum, da mesma classe da chave primária de `pending` (que já devolve 23505 para um id aberto
+  em outra loja), e os ids do app são uuid. Não abre dado de outro estabelecimento. Fechar de vez pede
+  chavear o arquivo por estabelecimento e id, mudança de esquema que fica com o dono.
+- **Comanda já gravada com uid repetido e uma lista velha que só conhece a primeira linha**: na mescla da
+  `gravar_itens_comanda` (por uid, desde a 20261202), a segunda linha ativa de mesmo uid sai da lista
+  quando chega a lista de um aparelho que viu a comanda antes da segunda transferência. Conferido no banco
+  dos cenários: [cerveja cancelada u, cerveja ativa u] mais a lista velha [cerveja u, café] grava
+  [cerveja cancelada, café]. Antes da rodada a mesma lista também perdia essa linha (e ainda desfazia o
+  cancelamento). Com o uid novo na transferência (ajuste 2), uid repetido deixa de nascer; sobra a
+  comanda já gravada assim, com a aba velha e um aparelho atrasado ao mesmo tempo. Mudar quem volta para
+  a lista na mescla arrisca duplicar o cancelamento na origem de uma transferência, e fica junto do
+  resíduo de levar a transferência para uma função do banco.
 - **A frase da venda (TD035)**: `CaixaProvider` ainda diz "O banco não confirmou o cancelamento." no
   cancelamento de venda. A revisão apontou a troca como opcional, a critério do dono; esta rodada mudou
   só as duas frases da comanda.
 - **A venda não guarda quem autorizou**: `venda_itens` não tem a coluna, então o item cancelado que vai na
-  venda fechada perde o `autorizadoPor` na venda; ele fica no arquivo da comanda.
+  venda fechada perde o `autorizadoPor` na venda; ele fica no arquivo da comanda, que desde o ajuste 2
+  outra comanda com o mesmo id não reescreve.
 - **Texto da janela de cancelar comanda**: diz que os itens "vão para o relatório de cancelamentos", mas a
   aba Cancelamentos lê só vendas e comandas abertas; a comanda inteira cancelada aparece no Saldo do dia.
 - **Desconto, acréscimo, estoque e a senha do Saldo do dia**: as outras partes do TD036.
@@ -396,3 +442,72 @@ conferências novas no cenário 98 (blocos 13 e 14), que passou a 124. `npm run 
 falhas, com a migration aplicando duas vezes. A migration continua uma só
 (`20270207_cancelar_comanda_e_item_com_autorizacao.sql`), ainda não aplicada no Supabase, e a ordem segura
 de publicação não muda.
+
+## Ajuste 2 da revisão (2026-12-18)
+A revisão independente pediu um ajuste obrigatório e três menores. O obrigatório e os dois primeiros
+menores foram confirmados no banco dos cenários e no código, e corrigidos; o terceiro foi registrado como
+limite conhecido, como a revisão propôs.
+
+**Obrigatório: cerveja ativa que não cancela mais depois de duas transferências.** A transferência para
+comanda que já existe gravava a linha com o uid da origem (`novosDestino.push({ ...it, qty })`).
+Confirmado no banco dos cenários, com a ponta 7296a6d5 e o login da caixa: uma cerveja transferida para a
+comanda Y, cancelada lá pela função, e outra transferida depois (a Y não tem linha ativa igual, então a
+linha vai inteira, com o mesmo uid) deixavam a Y com a cerveja cancelada e, depois dela, a ativa de mesmo
+uid. A segunda transferência passava (a comparação "mesma vez entre as de mesmo uid" do ajuste 1), e o
+cancelamento da ativa voltava "GMC03 Este item já foi cancelado ou mudou em outro aparelho.": a busca pelo
+uid (`ORDER BY t.ord LIMIT 1`) achava a cancelada. O app relia a comanda e a nova tentativa caía no mesmo
+erro, sem fim. No banco sem a função, `posicaoDoPedido` (o `findIndex` pelo uid) fazia o mesmo. A
+correção, nas duas pontas:
+- `cancelar_itens_comanda`: o uid é procurado só entre as linhas ativas
+  (`AND NOT public.item_da_comanda_cancelado(t.e)`), e as comandas já gravadas assim voltam a cancelar.
+- `posicaoDoPedido` (`cancelamentoNaComanda.js`): a mesma busca, `linha?.uid === pedido.uid &&
+  !linha.cancelado`.
+- Na causa, a transferência dá uid novo à linha que entra no destino (`uid: crypto.randomUUID()`), na
+  comanda que já existe e na comanda nova (`itensNova`). Conferido antes que nada lê o uid entre comandas: a
+  impressão automática separa o lançamento por comanda e `launched_at`, a cozinha e as telas usam o uid só
+  como chave de lista, e a mescla da `gravar_itens_comanda` trata o uid novo como linha enviada (no destino)
+  e, na compensação do destino, como linha conhecida que saiu.
+
+**Menor: a conferência do bloco 13 não provava "só ela".** A consulta filtrava `comanda = '31'` e passaria
+mesmo se a loja B lesse as cópias da loja A. Trocada por `count(*) = 1` com `dados ->> 'id' = 'p-a3'`, sem
+o filtro de número, como a caixa da loja B. Passa, como a revisão conferiu no banco: o comportamento já
+estava certo, faltava o teste provar.
+
+**Menor: os dois resíduos juntos apagavam quem autorizou.** Confirmado com o login do garçom: a Batata
+cancelada com a senha do Gil, a comanda apagada, uma comanda com o mesmo id inserida e apagada, e o
+arquivo passava de [Batata cancelada, autorizadoPor Gil Gerente] para []. Corrigido de forma estreita,
+como a revisão sugeriu: o `WHERE` do `ON CONFLICT` da `arquivar_comanda` também não reescreve arquivo que
+tem item cancelado (`AND cardinality(public.itens_cancelados_da_comanda(comandas_arquivadas.dados ->
+'items')) = 0`), e a comanda que sai com esse id ganha a cópia própria do ajuste 1. A regra "vale o último
+estado" da 20261217 continua para a comanda sem item cancelado (o bloco 16 confere), e a reabertura de
+comanda com item cancelado o usuário comum já não faz (o gatilho recusa inserir comanda com item
+cancelado). O delivery não é tocado: o espelho dele nasce com id novo (`dlv_` mais um uuid) e sem item
+cancelado.
+
+**Menor: o sufixo conta que o id existe no arquivo de outro estabelecimento.** Sem mudança, como a revisão
+propôs: um bit, sem conteúdo, da mesma classe da chave primária de `pending`. Registrado nos resíduos;
+fechar de vez é chavear o arquivo por estabelecimento e id, decisão do dono.
+
+**Achado junto, registrado como resíduo**: numa comanda já gravada com uid repetido, a lista velha que só
+conhece a primeira linha tira a segunda da lista na mescla (traço da mescla por uid da 20261202, que antes
+da rodada também perdia essa linha). Com o uid novo na transferência, deixa de nascer. Detalhe nos
+resíduos.
+
+**Vistos falhando antes da correção, pelo motivo certo**: no cenário 98, com a migration de 7296a6d5, caiu
+"15. a função cancela uma das duas cervejas ativas, na linha depois da cancelada (o caso da revisão)" (a
+função devolvia GMC03) e, rodado sem parar no primeiro erro, "16. o arquivo da comanda continua com a
+Batata cancelada e quem autorizou" (o arquivo tinha virado o da comanda vazia); com a primeira conferência
+desligada, caía também "15. e o garçom cancela pela função a cerveja que restou, a linha inteira". As
+conferências de preparo do bloco 15 passavam, e as do bloco 16 que conferem a regra da 20261217 para a
+comanda sem item cancelado são as que a correção tem de manter. Nos testes do app, 12 caíam: na guarda, as
+duas conferências novas e as provas da regex que dependem da forma nova do SQL; nas regras, a linha ativa
+não era achada (`null`); no contexto, `item_mudou` em vez do cancelamento; na transferência, o uid da origem
+repetido no destino, nos três testes que conferem o uid novo.
+
+**Resultado**: 6 testes novos no app (2 na guarda, com as provas da regex, 1 nas regras, 1 no contexto e 2
+na transferência) e 3 atualizados para o uid novo (1 em `PDVView.transferir`, 2 em `PDVView.totais`); 13
+conferências novas no cenário 98 (blocos 15 e 16), que passou a 137, e a conferência do bloco 13 reescrita.
+`npm run lint` sem erro; `npm test` 503 arquivos e 6944 testes, verde; `npm run build` limpo; `npm run
+cenarios-banco` 502 conferências, 0 falhas, com a migration aplicando duas vezes. A migration continua uma
+só (`20270207_cancelar_comanda_e_item_com_autorizacao.sql`), ainda não aplicada no Supabase, e a ordem
+segura de publicação não muda.

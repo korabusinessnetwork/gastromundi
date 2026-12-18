@@ -595,7 +595,7 @@ SELECT teste.conferir(teste.recusa98($$INSERT INTO public.pending (id, comanda, 
     VALUES ('p-a3', '31', '[{"uid":"nb1","name":"Suco B","price":7,"qty":1}]', 'open', 7, 'bbbbbbbb-0000-0000-0000-000000000002')$$) IS NULL
   AND teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a3'$$) = 1,
   '13. a caixa da loja B insere e apaga uma comanda com o mesmo id');
-SELECT teste.conferir((SELECT count(*) = 1 FROM public.comandas_arquivadas WHERE dados ->> 'id' = 'p-a3' AND comanda = '31'),
+SELECT teste.conferir((SELECT count(*) = 1 FROM public.comandas_arquivadas WHERE dados ->> 'id' = 'p-a3'),
   '13. e lê a cópia dela, só ela');
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 1 FROM public.comandas_arquivadas
@@ -702,4 +702,91 @@ SELECT teste.conferir((SELECT count(*) FILTER (WHERE NOT public.item_da_comanda_
                           AND max(p.total) = 5
                          FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id = 'p-a5'),
   '14. a p-a5 fica sem cerveja ativa, com os dois cancelamentos e o café, e o total é 5,00');
+ROLLBACK;
+
+-- 15. Ajuste 2 da revisão. A transferência do app de antes levava a linha com
+-- o uid da origem: uma cerveja transferida, cancelada no destino, e outra
+-- transferida depois deixavam no destino a cerveja cancelada e, depois dela, a
+-- ativa com o MESMO uid. A função achava o uid na cancelada e devolvia GMC03 a
+-- cada tentativa. A busca pelo uid olha só as linhas ativas, e as comandas já
+-- gravadas assim voltam a cancelar.
+-- A resposta da função cancelou? A recusa ('GMC03 ...') vira falso, sem
+-- derrubar o script, para cada conferência cair com o próprio nome.
+CREATE OR REPLACE FUNCTION teste.cancelou98(p_resposta text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT CASE WHEN p_resposta LIKE '{%' THEN COALESCE((p_resposta::jsonb ->> 'cancelado')::boolean, false) ELSE false END;
+$$;
+GRANT EXECUTE ON FUNCTION teste.cancelou98(text) TO anon, authenticated;
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
+    VALUES ('p-a7', '7', '[{"uid":"w7","name":"Cerveja","price":16.1,"qty":1}]', 'open', 16.1, 'aaaaaaaa-0000-0000-0000-000000000001')$$) IS NULL
+  AND teste.cancelou98(teste.cancelar_itens98('p-a7', '[{"uid":"w7","qty":1}]', 'quebrou', 'senha-do-gil')),
+  '15. a cerveja que chegou pela transferência é cancelada na comanda de destino');
+SELECT teste.conferir(teste.recusa98($$SELECT public.gravar_itens_comanda('p-a7',
+    (SELECT items FROM public.pending WHERE id = 'p-a7') || '[{"uid":"w7","name":"Cerveja","price":16.1,"qty":2}]'::jsonb,
+    ARRAY['w7'], 32.2)$$) IS NULL,
+  '15. a segunda transferência do app de antes, com o mesmo uid, passa');
+SELECT teste.conferir((SELECT jsonb_array_length(items) = 2 AND items -> 0 ->> 'uid' = 'w7' AND items -> 1 ->> 'uid' = 'w7'
+                          AND public.item_da_comanda_cancelado(items -> 0) AND NOT public.item_da_comanda_cancelado(items -> 1)
+                         FROM public.pending WHERE id = 'p-a7'),
+  '15. a comanda fica com a cerveja cancelada e, depois dela, a ativa com o mesmo uid (o estado da revisão)');
+SELECT teste.conferir(teste.cancelou98(teste.cancelar_itens98('p-a7', '[{"uid":"w7","qty":1}]', 'derrubou', 'senha-do-gil')),
+  '15. a função cancela uma das duas cervejas ativas, na linha depois da cancelada (o caso da revisão)');
+RESET ROLE;
+SELECT teste.como_funcionario98('garcom', :A, 'c9800000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa98($$SELECT public.gravar_itens_comanda('p-a7',
+    jsonb_build_array((SELECT items -> 0 FROM public.pending WHERE id = 'p-a7'),
+                      '{"uid":"w7","name":"Cerveja","price":16.1,"qty":2}'::jsonb,
+                      '{"uid":"w9","name":"Café","price":5,"qty":1}'::jsonb),
+    ARRAY['w7'], 37.2)$$) IS NULL,
+  '15. o café lançado com a lista velha passa e não desfaz o cancelamento');
+SELECT teste.conferir(teste.cancelou98(teste.cancelar_itens98('p-a7', '[{"uid":"w7","qty":1}]', 'acabou', 'senha-do-gil')),
+  '15. e o garçom cancela pela função a cerveja que restou, a linha inteira');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) FILTER (WHERE NOT public.item_da_comanda_cancelado(e) AND e ->> 'name' = 'Cerveja') = 0
+                          AND count(*) FILTER (WHERE e ->> 'motivoCancelamento' = 'quebrou') = 1
+                          AND count(*) FILTER (WHERE e ->> 'motivoCancelamento' = 'derrubou' AND e ->> 'canceladoDe' = 'w7') = 1
+                          AND count(*) FILTER (WHERE e ->> 'motivoCancelamento' = 'acabou' AND e ->> 'uid' = 'w7'
+                                                 AND e ->> 'autorizadoPor' = 'Gil Gerente' AND e ->> 'canceladoPor' = 'Gabi Garçom') = 1
+                          AND count(*) FILTER (WHERE e ->> 'name' = 'Café' AND NOT public.item_da_comanda_cancelado(e)) = 1
+                          AND max(p.total) = 5
+                         FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id = 'p-a7'),
+  '15. a comanda fica com as três cervejas canceladas, cada uma com o seu motivo, o café ativo e o total de 5,00');
+ROLLBACK;
+
+-- 16. Ajuste 2 da revisão. Fechada a comanda, quem autorizou o item cancelado
+-- só fica no arquivo dela (a venda não tem a coluna). Outra comanda com o mesmo
+-- id, inserida e apagada, não troca esse arquivo pelo dela: ganha cópia
+-- própria. A comanda sem item cancelado continua com a regra da 20261217 (vale
+-- o último estado).
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT teste.como_funcionario98('garcom', :A, 'c9800000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelou98(teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'caiu no chão', 'senha-do-gil'))
+  AND teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a1'$$) = 1,
+  '16. o garçom cancela a Batata com a senha do Gil, e a comanda sai das abertas');
+SELECT teste.conferir(teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
+    VALUES ('p-a1', '1', '[]', 'open', 0, 'aaaaaaaa-0000-0000-0000-000000000001')$$) IS NULL
+  AND teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a1'$$) = 1,
+  '16. o garçom insere e apaga uma comanda vazia com o mesmo id (o caminho da revisão)');
+RESET ROLE;
+SELECT teste.conferir((SELECT dados -> 'items' -> 1 ->> 'name' = 'Batata' AND public.item_da_comanda_cancelado(dados -> 'items' -> 1)
+                          AND dados -> 'items' -> 1 ->> 'autorizadoPor' = 'Gil Gerente'
+                         FROM public.comandas_arquivadas WHERE id = 'p-a1'),
+  '16. o arquivo da comanda continua com a Batata cancelada e quem autorizou');
+SELECT teste.conferir((SELECT count(*) = 1 FROM public.comandas_arquivadas
+                        WHERE id LIKE 'p-a1:%' AND tenant_id = :A AND dados -> 'items' = '[]'::jsonb),
+  '16. a comanda vazia que saiu com o mesmo id ganha cópia própria');
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a3'$$) = 1
+  AND teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
+    VALUES ('p-a3', '3', '[{"uid":"n4","name":"Café","price":5,"qty":1}]', 'open', 5, 'aaaaaaaa-0000-0000-0000-000000000001')$$) IS NULL
+  AND teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a3'$$) = 1,
+  '16. a comanda sem item cancelado sai, volta com o mesmo id e sai de novo');
+RESET ROLE;
+SELECT teste.conferir((SELECT dados -> 'items' -> 0 ->> 'name' = 'Café' FROM public.comandas_arquivadas WHERE id = 'p-a3')
+                      AND NOT EXISTS (SELECT 1 FROM public.comandas_arquivadas WHERE id LIKE 'p-a3:%'),
+  '16. e o arquivo dela fica com o último estado, sem cópia própria (a regra da 20261217)');
 ROLLBACK;

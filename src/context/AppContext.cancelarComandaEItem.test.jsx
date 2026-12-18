@@ -359,4 +359,24 @@ describe("cancelar item lançado pela função do banco", () => {
     expect(r.error.code).toBe("sem_conexao");
     expect(filaGravada()).toEqual([]);
   });
+
+  it("banco sem a função: com a cerveja cancelada e a ativa de mesmo uid (a transferência de antes), cancela a ativa", async () => {
+    // Ajuste 2 da revisão: achar o uid na linha já cancelada devolvia "item
+    // mudou" a cada tentativa, e a cerveja ativa nunca era cancelada.
+    respostas.cancelar_itens_comanda = SEM_MIGRATION;
+    respostas.verificar_senha_admin = { data: true, error: null };
+    respostas.gravar_itens_comanda = { data: { items: [], total: null, houve_mescla: false }, error: null };
+    const cancelada = { ...CERVEJA, qty: 1, cancelado: true, motivoCancelamento: "quebrou", autorizadoPor: "Gil Gerente" };
+    const app = montar();
+    await comComanda(app, [cancelada, { ...CERVEJA, qty: 1 }]);
+
+    let r;
+    await act(async () => { r = await app.current.cancelarItensComSenha(comandaNaTela(app), [{ uid: "u1", qty: 1 }], { motivo: "derrubou", senha: "1" }); });
+
+    expect(r.error).toBeNull();
+    const [gravacao] = argsRpc("gravar_itens_comanda");
+    expect(gravacao.p_items[0]).toEqual(cancelada);
+    expect(gravacao.p_items[1]).toMatchObject({ uid: "u1", cancelado: true, motivoCancelamento: "derrubou" });
+    expect(gravacao.p_total).toBe(0);
+  });
 });

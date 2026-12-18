@@ -120,10 +120,11 @@ describe("PDVView, transferência de itens", () => {
     fireEvent.click(screen.getByRole("button", { name: /Comanda 8/ }));  // destino
     await confirmar();
 
-    // 1ª gravação: o destino recebe a Batata e mantém a Cerveja em qty 1.
+    // 1ª gravação: o destino recebe a Batata (com uid próprio) e mantém a Cerveja em qty 1.
     const [idDestino, mudancasDestino] = updatePending.mock.calls[0];
     expect(idDestino).toBe("DESTINO");
-    expect(mudancasDestino.items).toEqual([CERVEJA_ATIVA, BATATA]);
+    expect(mudancasDestino.items).toEqual([CERVEJA_ATIVA, { ...BATATA, uid: expect.any(String) }]);
+    expect(mudancasDestino.items[1].uid).not.toBe(BATATA.uid);
     expect(mudancasDestino.total).toBe(36.1);
 
     // 2ª gravação: a origem fica só com o cancelado (que não vale nada).
@@ -134,6 +135,42 @@ describe("PDVView, transferência de itens", () => {
 
     // Sem item ativo restante, a origem é encerrada.
     expect(removePending).toHaveBeenCalledWith("ORIGEM");
+  });
+
+  it("a linha que entra no destino ganha uid próprio: a cerveja já cancelada lá com o mesmo uid não fica repetida", async () => {
+    // Ajuste 2 da revisão: a transferência levava o uid da origem. Transferida
+    // uma cerveja, cancelada no destino e transferida outra, o destino ficava
+    // com a cancelada e a ativa de mesmo uid, e a ativa não era mais cancelada.
+    const naOrigem = { uid: "i9", id: 1, name: "Cerveja", price: 16.1, qty: 1 };
+    const jaCancelada = { ...naOrigem, cancelado: true, motivoCancelamento: "quebrou", autorizadoPor: "Gil Gerente" };
+    montar([origemCom([naOrigem, BATATA]), destinoCom([jaCancelada])]);
+
+    abrirModalDeTransferencia();
+    fireEvent.click(botoesTodos()[0]);                                   // "Todos" da Cerveja
+    fireEvent.click(screen.getByRole("button", { name: /Comanda 8/ }));
+    await confirmar();
+
+    const [idDestino, mudancasDestino] = updatePending.mock.calls[0];
+    expect(idDestino).toBe("DESTINO");
+    expect(mudancasDestino.items).toHaveLength(2);
+    expect(mudancasDestino.items[0]).toBe(jaCancelada);
+    expect(mudancasDestino.items[1]).toEqual({ ...naOrigem, uid: expect.any(String) });
+    expect(mudancasDestino.items[1].uid).not.toBe("i9");
+    expect(mudancasDestino.total).toBe(16.1);
+  });
+
+  it("para comanda nova, a linha também ganha uid próprio", async () => {
+    montar([origemCom([BATATA]), destinoCom([])]);
+
+    abrirModalDeTransferencia();
+    fireEvent.click(botoesTodos()[0]);
+    fireEvent.click(screen.getByRole("button", { name: "+ Nova comanda" }));
+    fireEvent.change(screen.getByPlaceholderText(/Nome ou número da nova comanda/), { target: { value: "99" } });
+    await confirmar();
+
+    const [nova] = addPending.mock.calls[0];
+    expect(nova.items).toEqual([{ ...BATATA, uid: expect.any(String) }]);
+    expect(nova.items[0].uid).not.toBe(BATATA.uid);
   });
 
   it("destino fechado em outro aparelho durante a modal: avisa e não grava nada", async () => {

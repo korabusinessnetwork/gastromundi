@@ -167,6 +167,11 @@ function problemasDosItens(sql) {
   const posMudou = corpo.indexOf(`'${CODIGO_ITEM_MUDOU_NO_BANCO}'`);
   if (posMudou > corpo.indexOf("public.autorizador_pela_senha(p_senha)")) problemas.push("confere o item depois da senha, e a recusa gasta tentativa");
   if (!/public\.item_da_comanda_cancelado\(v_linha\)/.test(corpo)) problemas.push("cancela de novo o item já cancelado");
+  // Ajuste 2 da revisão: a transferência de antes deixava a linha cancelada e,
+  // depois dela, a ativa com o mesmo uid. A busca pelo uid olha só as ativas.
+  if (!/WHERE t\.e ->> 'uid' = v_pedido ->> 'uid'\s+AND NOT public\.item_da_comanda_cancelado\(t\.e\)\s+ORDER BY t\.ord\s+LIMIT 1;/.test(corpo)) {
+    problemas.push("com o uid repetido, a busca acha a linha já cancelada e a ativa não é mais cancelada");
+  }
   // O pedaço cancelado de um cancelamento parcial nasce com uid próprio e diz de onde veio.
   if (!/'uid', gen_random_uuid\(\)::text, 'canceladoDe', t\.e ->> 'uid'/.test(corpo)) {
     problemas.push("o pedaço cancelado não ganha uid próprio nem guarda de que linha veio");
@@ -295,8 +300,14 @@ function problemasDoArquivo(sql) {
   if (!/RETURNS trigger\s+LANGUAGE plpgsql\s+SECURITY DEFINER\s+SET search_path = public\s+AS \$fn\$/.test(corpo)) {
     problemas.push("o arquivo deixou de rodar como dono");
   }
-  if (!/ON CONFLICT \(id\) DO UPDATE[\s\S]*?WHERE comandas_arquivadas\.dados ->> 'status' IS DISTINCT FROM 'cancelada'\s+AND comandas_arquivadas\.tenant_id = EXCLUDED\.tenant_id;/.test(corpo)) {
+  const reescrita = corpo.match(/ON CONFLICT \(id\) DO UPDATE[\s\S]*?WHERE([\s\S]*?);/)?.[1] ?? "";
+  if (!/^\s*comandas_arquivadas\.dados ->> 'status' IS DISTINCT FROM 'cancelada'\s+AND comandas_arquivadas\.tenant_id = EXCLUDED\.tenant_id\b/.test(reescrita)) {
     problemas.push("outra comanda com o mesmo id reescreve o arquivo da cancelada ou o de outro estabelecimento");
+  }
+  // Ajuste 2 da revisão: fechada a comanda, quem autorizou o item cancelado só
+  // fica no arquivo (a venda não tem a coluna). Esse arquivo não é reescrito.
+  if (!/AND cardinality\(public\.itens_cancelados_da_comanda\(comandas_arquivadas\.dados -> 'items'\)\) = 0\s*$/.test(reescrita)) {
+    problemas.push("outra comanda com o mesmo id reescreve o arquivo com item cancelado, e quem autorizou se perde");
   }
   // Ajuste 1 da revisão: quando o ON CONFLICT não grava, a comanda ganha cópia própria.
   const copia = corpo.match(/IF NOT FOUND THEN\s+INSERT INTO public\.comandas_arquivadas\s+\(id, comanda, mesa, total, garcom, criada_em, dados, tenant_id\)\s+VALUES\s+\(([\s\S]*?)\);\s+END IF;\s+RETURN OLD;/);
@@ -394,6 +405,27 @@ describe(`cancelar comanda e item com a senha conferida no banco (${NOME})`, () 
     const semGuarda = SQL.replace("WHEN b.e IS NOT NULL AND NOT public.item_da_comanda_cancelado(t.e)", "WHEN b.e IS NOT NULL");
     expect(semGuarda).not.toBe(SQL);
     expect(problemasDaGravacao(semGuarda)).toEqual(["a linha cancelada que chega pode virar a ativa do banco"]);
+  });
+
+  it("a conferência pega a busca pelo uid que acha a linha já cancelada (prova da regex)", () => {
+    const qualquerLinha = SQL.replace(/(WHERE t\.e ->> 'uid' = v_pedido ->> 'uid')\s+AND NOT public\.item_da_comanda_cancelado\(t\.e\)/, "$1");
+    expect(qualquerLinha).not.toBe(SQL);
+    expect(problemasDosItens(qualquerLinha)).toEqual([
+      "com o uid repetido, a busca acha a linha já cancelada e a ativa não é mais cancelada",
+    ]);
+  });
+
+  it("a conferência pega o arquivo com item cancelado reescrito por outra comanda (prova da regex)", () => {
+    const reescreve = SQL.replace(/\s+AND cardinality\(public\.itens_cancelados_da_comanda\(comandas_arquivadas\.dados -> 'items'\)\) = 0;/, ";");
+    expect(reescreve).not.toBe(SQL);
+    expect(problemasDoArquivo(reescreve)).toEqual([
+      "outra comanda com o mesmo id reescreve o arquivo com item cancelado, e quem autorizou se perde",
+    ]);
+    const outroTenant = SQL.replace(/\s+AND comandas_arquivadas\.tenant_id = EXCLUDED\.tenant_id/, "");
+    expect(outroTenant).not.toBe(SQL);
+    expect(problemasDoArquivo(outroTenant)).toEqual([
+      "outra comanda com o mesmo id reescreve o arquivo da cancelada ou o de outro estabelecimento",
+    ]);
   });
 
   it("a conferência pega a senha errada que levanta erro (prova da regex)", () => {

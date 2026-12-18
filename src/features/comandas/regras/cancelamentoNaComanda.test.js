@@ -102,6 +102,17 @@ describe("cancelarItensNaLista: o mesmo cancelamento do banco, para o banco que 
     expect(cancelarItensNaLista([CERVEJA, VELHA], [{ indice: 1, name: "Suco", price: 5, qty: 1 }], { motivo: "m", por: "Carla" })).toBeNull();
   });
 
+  it("pelo uid repetido da transferência de antes, cancela a linha ativa e não a já cancelada que vem antes", () => {
+    // Ajuste 2 da revisão: a transferência levava a linha com o uid da origem;
+    // cancelada no destino e transferida de novo, o destino ficava assim.
+    const cancelada = { ...CERVEJA, qty: 1, cancelado: true, motivoCancelamento: "quebrou" };
+    const ativa = { ...CERVEJA, qty: 2 };
+    const novos = cancelarItensNaLista([cancelada, ativa], [{ uid: "u1", qty: 2 }], { motivo: "derrubou", por: "Carla" });
+    expect(novos).toHaveLength(2);
+    expect(novos[0]).toBe(cancelada);
+    expect(novos[1]).toMatchObject({ uid: "u1", qty: 2, cancelado: true, motivoCancelamento: "derrubou" });
+  });
+
   it("item já cancelado, que sumiu ou com quantidade menor devolve null, sem mexer", () => {
     expect(cancelarItensNaLista([CANCELADA], [{ uid: "u3", qty: 1 }], { motivo: "m" })).toBeNull();
     expect(cancelarItensNaLista([CERVEJA], [{ uid: "nao-existe", qty: 1 }], { motivo: "m" })).toBeNull();

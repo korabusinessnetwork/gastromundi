@@ -44,7 +44,10 @@
 --    senha) e a hora do banco. O cancelamento parcial deixa a linha ativa com
 --    o resto e põe logo depois um pedaço cancelado com uid próprio e
 --    `canceladoDe` (o uid da linha de onde saiu); linha antiga sem uid é
---    aceita pela posição, conferindo nome e preço, e ganha uid. O total é
+--    aceita pela posição, conferindo nome e preço, e ganha uid. O uid é
+--    procurado só entre as linhas ativas (ajuste 2 da revisão: a transferência
+--    do app de antes deixava a linha cancelada e, depois dela, a ativa com o
+--    mesmo uid, e achar a cancelada recusava a ativa a cada tentativa). O total é
 --    recalculado com a conta da gravar_itens_comanda. A comanda cancelada é
 --    marcada, sai das abertas (o gatilho de arquivo copia a versão marcada) e
 --    o arquivo dela guarda motivo, quem cancelou, quem autorizou e a hora.
@@ -77,7 +80,11 @@
 --    desses ids ganha cópia própria, com o id seguido de um sufixo: sair de
 --    `pending` continua sempre deixando cópia (20261217, ajuste 1 da
 --    revisão), e cancelar_comanda grava o motivo na cópia da comanda que
---    acabou de sair, não no arquivo de outra com o mesmo id.
+--    acabou de sair, não no arquivo de outra com o mesmo id. Também não é
+--    reescrito o arquivo que tem item cancelado (ajuste 2 da revisão): fechada
+--    a comanda, quem autorizou o item cancelado só fica ali, porque a venda não
+--    tem a coluna, e qualquer login apagava esse nome inserindo e apagando
+--    outra comanda com o mesmo id.
 --
 -- FICA DE FORA (vai para o backlog): apagar a linha de item ativo, baixar
 -- quantidade ou preço de item ativo direto pela API, e apagar comanda com item
@@ -393,9 +400,12 @@ BEGIN
 
     v_posicao := NULL;
     IF jsonb_typeof(v_pedido -> 'uid') = 'string' AND v_pedido ->> 'uid' <> '' THEN
+      -- Só entre as linhas ativas: a transferência do app de antes deixava a
+      -- linha cancelada e, depois dela, a ativa com o mesmo uid (ajuste 2).
       SELECT (t.ord - 1)::integer INTO v_posicao
         FROM jsonb_array_elements(v_items) WITH ORDINALITY AS t(e, ord)
        WHERE t.e ->> 'uid' = v_pedido ->> 'uid'
+         AND NOT public.item_da_comanda_cancelado(t.e)
        ORDER BY t.ord
        LIMIT 1;
     ELSIF jsonb_typeof(v_pedido -> 'indice') = 'number' THEN
@@ -695,10 +705,14 @@ GRANT EXECUTE ON FUNCTION public.gravar_itens_comanda(text, jsonb, text[], numer
 
 -- ── O arquivo de comanda cancelada não é reescrito ─────────────────
 -- A versão anterior é a da 20261217. Muda o fim do ON CONFLICT: outra comanda
--- que saia com o mesmo id não troca o arquivo de uma cancelada nem o de outro
--- estabelecimento. E essa outra comanda ganha cópia própria, com o id seguido
--- de um sufixo: sair de `pending` sem cópia não acontece (ajuste 1 da
--- revisão; antes, ela saía calada, sem número, garçom nem hora).
+-- que saia com o mesmo id não troca o arquivo de uma cancelada, nem o de uma
+-- com item cancelado (ajuste 2 da revisão: é ali que fica quem autorizou), nem
+-- o de outro estabelecimento. E essa outra comanda ganha cópia própria, com o
+-- id seguido de um sufixo: sair de `pending` sem cópia não acontece (ajuste 1
+-- da revisão; antes, ela saía calada, sem número, garçom nem hora). Sem item
+-- cancelado, continua valendo o último estado (a reabertura da 20261217); a
+-- comanda com item cancelado o usuário comum já não reabre, o gatilho de
+-- `pending` recusa inserir.
 CREATE OR REPLACE FUNCTION public.arquivar_comanda()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -719,7 +733,8 @@ BEGIN
          dados        = EXCLUDED.dados,
          arquivada_em = now()
    WHERE comandas_arquivadas.dados ->> 'status' IS DISTINCT FROM 'cancelada'
-     AND comandas_arquivadas.tenant_id = EXCLUDED.tenant_id;
+     AND comandas_arquivadas.tenant_id = EXCLUDED.tenant_id
+     AND cardinality(public.itens_cancelados_da_comanda(comandas_arquivadas.dados -> 'items')) = 0;
 
   IF NOT FOUND THEN
     INSERT INTO public.comandas_arquivadas
