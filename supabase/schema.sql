@@ -488,7 +488,7 @@ CREATE TABLE public.comandas_arquivadas (
   arquivada_em timestamptz NOT NULL DEFAULT now(),
   dados        jsonb       NOT NULL,
   tenant_id    uuid        NOT NULL REFERENCES public.tenants(id),
-  -- 20270207 (TD036): a comanda cancelada pela função cancelar_comanda, com a
+  -- 20270209 (TD036): a comanda cancelada pela função cancelar_comanda, com a
   -- senha do gerente conferida no banco. Só a função grava (sem regra de
   -- INSERT nem de UPDATE). O arquivo de comanda cancelada, ou com item
   -- cancelado (onde fica quem autorizou), não é reescrito; outra comanda que
@@ -499,7 +499,7 @@ CREATE TABLE public.comandas_arquivadas (
   autorizada_por      text,          -- o gerente ou admin dono da senha
   cancelada_em        timestamptz
 );
--- 20270207 (TD036): cancelar_comanda e cancelar_itens_comanda conferem a senha
+-- 20270209 (TD036): cancelar_comanda e cancelar_itens_comanda conferem a senha
 -- (autorizador_pela_senha, só para elas) e cancelam no mesmo passo; o gatilho
 -- pending_cancelamento_so_pela_funcao recusa o cancelamento direto em pending
 -- e a troca do id da comanda.
@@ -1200,7 +1200,12 @@ CREATE TABLE public.delivery_pedidos (
   entregador_pago_em   timestamptz,  -- 20261130 — carimbo do pagamento (sangria); NULL = a pagar
   tipo_entrega         text NOT NULL DEFAULT 'entrega',  -- 20261206 — 'entrega' | 'retirada' (CHECK na migração)
   cidade               text,  -- 20261207 — quem não sabe o CEP informa cidade + bairro
-  dispositivo_id       uuid   -- 20261207 — identidade anônima do navegador (histórico sem conta)
+  dispositivo_id       uuid,  -- 20261207; sempre NULL desde 20270207 (CHECK delivery_pedidos_dispositivo_id_vazio)
+  cartao_tipo          text CHECK (cartao_tipo IN ('credito', 'debito')),  -- 20270204: crédito ou débito no cartão
+  -- 20270207: só a impressão do aparelho por estabelecimento,
+  -- sha256("<dispositivo>:<estabelecimento>") em hexadecimal; o id cru não fica gravado.
+  dispositivo_hash     text CHECK (dispositivo_hash ~ '^[0-9a-f]{64}$'),
+  entrega_km           numeric  -- 20270207: distância usada na taxa, da origem da loja até a coordenada declarada
 );
 
 CREATE TABLE public.delivery_pedido_itens (
@@ -1212,8 +1217,9 @@ CREATE TABLE public.delivery_pedido_itens (
   nome         text NOT NULL,
   qtd          integer NOT NULL DEFAULT 1,
   preco_unit   numeric(12,2) NOT NULL,
-  complementos jsonb NOT NULL DEFAULT '[]',
-  obs          text
+  complementos jsonb NOT NULL DEFAULT '[]',  -- desde 20270207: [{id, qtd}] já normalizado, o que o servidor cobrou
+  obs          text,
+  escolhas_texto text  -- 20270204: as escolhas por nome, como o servidor resolveu
 );
 
 -- Vitrine do produto no delivery: foto, descrição e disponibilidade
@@ -1395,7 +1401,8 @@ CREATE TABLE public.delivery_origens (
   id           bigserial   PRIMARY KEY,
   tenant_id    uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   origem_hash  text        NOT NULL,   -- md5(tenant_id | endereço de rede)
-  criado_em    timestamptz NOT NULL DEFAULT now()
+  criado_em    timestamptz NOT NULL DEFAULT now(),
+  sem_aparelho boolean     NOT NULL DEFAULT false  -- 20270207: pedido sem aparelho conta num balde comum por origem
 );
 
 -- =============================================================

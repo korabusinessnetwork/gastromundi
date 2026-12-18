@@ -13,7 +13,7 @@ import { MemoryRouter } from "react-router-dom";
  *
  * 2) Remoção PARCIAL de item. Desde a rodada 207 (TD036) quem divide a linha
  *    é o banco (cancelar_itens_comanda), com a senha do gerente conferida no
- *    mesmo passo e uid próprio para o pedaço cancelado (cenário 98 e
+ *    mesmo passo e uid próprio para o pedaço cancelado (cenário 100 e
  *    cancelamentoNaComanda.test.js). A tela manda o item e a quantidade, e
  *    mostra a lista que o banco devolveu.
  */

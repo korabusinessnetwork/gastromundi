@@ -1,4 +1,4 @@
--- Cenários da 20270207 (TD036, primeira parte, rodada 207): cancelar a comanda
+-- Cenários da 20270209 (TD036, primeira parte, rodada 207): cancelar a comanda
 -- inteira e cancelar item já lançado com a senha do gerente ou admin conferida
 -- no banco, no mesmo passo, e o nome do dono da senha gravado como quem
 -- autorizou.

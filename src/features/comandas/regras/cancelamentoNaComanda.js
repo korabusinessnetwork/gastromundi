@@ -1,7 +1,7 @@
 // Cancelar a comanda inteira e cancelar item já lançado (TD036, rodada 207).
 //
 // Quem cancela é o banco: cancelar_comanda e cancelar_itens_comanda (migration
-// 20270207) conferem a senha do gerente ou admin e fazem a ação no mesmo passo,
+// 20270209) conferem a senha do gerente ou admin e fazem a ação no mesmo passo,
 // e guardam quem autorizou, o dono da senha. Aqui ficam as frases que as
 // janelas mostram, a tradução das recusas do banco e a montagem do que a
 // janela manda cancelar. As funções de lista (cancelarItensNaLista e
@@ -11,7 +11,7 @@ import { isErroDeRede } from "@/lib/offline/rede";
 import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";
 
 /**
- * Frases da senha recusada. O banco devolve as mesmas (migration 20270207), e o
+ * Frases da senha recusada. O banco devolve as mesmas (migration 20270209), e o
  * guard cancelarComandaEItemComAutorizacaoSqlGuard confere que não divergem.
  */
 export const SENHA_RECUSADA_AO_CANCELAR_COMANDA = "Senha incorreta. Só administrador ou gerente pode cancelar.";

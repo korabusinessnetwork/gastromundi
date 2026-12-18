@@ -2,7 +2,7 @@
 //
 // TD036 (rodada 207): cancelar a comanda inteira e cancelar item já lançado
 // passam pela função do banco que confere a senha do gerente e faz a ação no
-// mesmo passo (cancelar_comanda e cancelar_itens_comanda, migration 20270207).
+// mesmo passo (cancelar_comanda e cancelar_itens_comanda, migration 20270209).
 // Antes, a tela conferia a senha e o app gravava a comanda direto em `pending`,
 // o que qualquer login fazia pela API sem senha nenhuma.
 //

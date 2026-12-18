@@ -47,7 +47,7 @@ export function gravarItensComanda({ id, items, baseUids, total }) {
 
 /**
  * TD036 (rodada 207): cancela a comanda inteira com a senha de gerente ou admin
- * conferida no banco, no mesmo passo (migration 20270207). O banco marca os
+ * conferida no banco, no mesmo passo (migration 20270209). O banco marca os
  * itens, guarda quem autorizou, arquiva e tira a comanda das abertas.
  */
 export function cancelarComandaNoBanco(id, { motivo, senha }) {

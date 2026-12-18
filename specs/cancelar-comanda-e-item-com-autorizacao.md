@@ -29,7 +29,7 @@ digitando a senha. O que muda:
   preço de item ativo direto pela API, e apagar comanda com item ativo direto. Dependem de a
   transferência de itens e o fechamento de conta virarem funções do banco.
 - Qualquer mudança no delivery (`src/features/delivery`, `src/pages/delivery`, o módulo de delivery do
-  celular, funções e migrations do delivery). O cenário 98 só confere que ele continua funcionando.
+  celular, funções e migrations do delivery). O cenário 100 só confere que ele continua funcionando.
 - Aplicar a migration no Supabase, atualizar backlog, notas de atualização e histórico do loop: ficam com o
   dono e com a integração da rodada.
 
@@ -39,7 +39,7 @@ digitando a senha. O que muda:
   `specs/cancelar-venda-com-autorizacao-no-servidor.md`).
 - Confirmado antes da correção, no banco montado pelos cenários, com a migration fora: com o login do
   caixa, sem senha nenhuma, `UPDATE public.pending SET items = ...` marcou a Batata como cancelada (a
-  primeira conferência do cenário 98 caiu com "FALHOU: 1. o caixa, direto na tabela, não marca item
+  primeira conferência do cenário 100 caiu com "FALHOU: 1. o caixa, direto na tabela, não marca item
   cancelado (o defeito)"). A regra `pending_all_auth` (20240108) deixa qualquer login do estabelecimento,
   garçom incluído, gravar a comanda inteira.
 - Decisões do dono que esta rodada segue: gerente e admin logados continuam digitando a senha; a janela
@@ -60,7 +60,7 @@ digitando a senha. O que muda:
     rodam como dono, a chamam. Assim ninguém a usa para descobrir de quem é uma senha.
     `verificar_senha_admin` continua como está para as outras telas.
   - **Senha repetida entre duas contas de gerência**: vale a cadastrada primeiro (menor `users.id`).
-    Regra fixa, testada no cenário 98 (Gil e Guto com a mesma senha, quem autorizou é o Gil).
+    Regra fixa, testada no cenário 100 (Gil e Guto com a mesma senha, quem autorizou é o Gil).
   - **A senha errada devolve a recusa, não levanta erro**, como no TD035, para a falha contada não ser
     desfeita. A comanda devolve `{"cancelada": false, "recusa": "senha_incorreta", "mensagem": "Senha
     incorreta. Só administrador ou gerente pode cancelar."}` (a frase que a janela já usava); o item,
@@ -129,9 +129,9 @@ digitando a senha. O que muda:
     `cancelarItemComanda` do celular saiu.
 
 ## 4. Arquivos afetados
-- `supabase/migrations/20270207_cancelar_comanda_e_item_com_autorizacao.sql` (nova)
+- `supabase/migrations/20270209_cancelar_comanda_e_item_com_autorizacao.sql` (nova)
 - `supabase/schema.sql` (colunas novas de `comandas_arquivadas` e nota das funções)
-- `scripts/cenarios-banco/98-cancelar-comanda-e-item-com-autorizacao.sql` (novo) e
+- `scripts/cenarios-banco/100-cancelar-comanda-e-item-com-autorizacao.sql` (novo) e
   `scripts/cenarios-banco/rodar.sh` (reaplica a migration nova)
 - `src/features/comandas/dados/comandas.js` (`cancelarComandaNoBanco`, `cancelarItensNoBanco`,
   `listarComandasCanceladasDesde`)
@@ -164,39 +164,39 @@ digitando a senha. O que muda:
 ## 5. Critérios de aceite
 1. Caixa e garçom, sem a senha, não marcam item como cancelado nem a comanda como 'cancelada': nem por
    UPDATE, nem por upsert (pelos dois lados), nem por INSERT, nem pela `gravar_itens_comanda`, nem com um
-   valor que o app também lê como cancelado. Prova: bloco 1 do cenário 98 ("1. o caixa, direto na tabela,
+   valor que o app também lê como cancelado. Prova: bloco 1 do cenário 100 ("1. o caixa, direto na tabela,
    não marca item cancelado (o defeito)" e as seguintes).
 2. Usuário comum não reescreve um cancelamento já feito (motivo, quem autorizou, desfazer, tirar da lista),
    nem o arquivo da comanda cancelada; pela `gravar_itens_comanda` a versão do banco vence. Prova: bloco 2
-   e "4. o caixa não reescreve o arquivo da comanda cancelada" no cenário 98.
+   e "4. o caixa não reescreve o arquivo da comanda cancelada" no cenário 100.
 3. Com a senha certa, o item é cancelado (inteiro e parcial, pelo uid e pela posição da linha antiga), com
    motivo, quem cancelou, quem autorizou (o dono da senha: gerente ou admin) e a hora; o pedaço cancelado
    tem uid próprio e `canceladoDe`; o total é o dos ativos; a resposta traz lista, total e quem autorizou.
-   O garçom cancela item com a senha do gerente. Prova: bloco 3 do cenário 98.
+   O garçom cancela item com a senha do gerente. Prova: bloco 3 do cenário 100.
 4. Com a senha certa, a comanda é cancelada, sai das abertas e o arquivo guarda a comanda marcada, o
    motivo, quem cancelou e quem autorizou; o garçom não cancela comanda; o caixa lê o arquivo do dia e o de
-   outro estabelecimento não. Prova: bloco 4 do cenário 98.
+   outro estabelecimento não. Prova: bloco 4 do cenário 100.
 5. Senha errada (a do próprio caixa, a do gerente de outra loja, a de gerente desligado) devolve a recusa
-   com a frase da janela, não muda nada e fica contada. Prova: bloco 5 do cenário 98.
+   com a frase da janela, não muda nada e fica contada. Prova: bloco 5 do cenário 100.
 6. O limite de tentativas é o da `verificar_senha_admin` e soma com ela: na sexta tentativa no mesmo
-   minuto, nem a senha certa passa, nas duas funções. Prova: bloco 6 do cenário 98.
+   minuto, nem a senha certa passa, nas duas funções. Prova: bloco 6 do cenário 100.
 7. Outro estabelecimento é recusado como "não está mais aberta", sem revelar a comanda; comanda que não
    existe, login sem estabelecimento, motivo vazio ou longo, item já cancelado, quantidade maior, item que
    sumiu, lista inválida, loja bloqueada e visitante são recusados, sem gastar tentativa. Prova: bloco 7 do
-   cenário 98.
+   cenário 100.
 8. Duas contas de gerência com a mesma senha: quem autorizou é a cadastrada primeiro; o app não chama o
-   autorizador direto; a `verificar_senha_admin` continua respondendo. Prova: bloco 8 do cenário 98.
+   autorizador direto; a `verificar_senha_admin` continua respondendo. Prova: bloco 8 do cenário 100.
 9. Lançar continua funcionando como usuário comum, e a lista velha não desfaz o cancelamento (nem o
    parcial) nem é recusada; mesa, apelido, trava de edição e comanda nova com item continuam livres.
-   Prova: bloco 9 do cenário 98.
+   Prova: bloco 9 do cenário 100.
 10. Transferir itens, fechar conta (a venda e o DELETE depois) e o arquivamento continuam como usuário
-    comum. Prova: bloco 10 do cenário 98.
+    comum. Prova: bloco 10 do cenário 100.
 11. O delivery continua: a vitrine cria o pedido com o espelho em `pending`, o painel avança e cancela
-    pedido (o espelho sai) e fecha pedido como venda. Prova: bloco 11 do cenário 98.
+    pedido (o espelho sai) e fecha pedido como venda. Prova: bloco 11 do cenário 100.
 12. O servidor de verdade e o dono do banco continuam corrigindo direto; token de servidor com o usuário do
-    app não passa. Prova: bloco 12 do cenário 98.
+    app não passa. Prova: bloco 12 do cenário 100.
 13. A migration aplica duas vezes sem erro. Prova: "a migration
-    20270207_cancelar_comanda_e_item_com_autorizacao aplica de novo sem erro".
+    20270209_cancelar_comanda_e_item_com_autorizacao aplica de novo sem erro".
 14. O SQL tem cada recorte na ordem certa, a senha por último e sem erro na senha errada, o autorizador
     com o limite da `verificar_senha_admin`, regra fixa e fora do app, o gatilho por `current_user` sem
     `SECURITY DEFINER`, a gravação que preserva o cancelamento, o arquivo protegido, as frases e os códigos
@@ -231,30 +231,30 @@ digitando a senha. O que muda:
 21. Saldo do dia com o caixa logado: as comandas canceladas vêm do arquivo das comandas (só as canceladas,
     desde o começo do dia) e não do registro de atividades; falha na leitura avisa na janela. Prova: os três
     testes de `SaldoModal.test.jsx` e "4. o caixa lê a comanda cancelada no arquivo (o Saldo do dia)" no
-    cenário 98.
+    cenário 100.
 
 Critérios do ajuste 1 da revisão (seção própria, abaixo):
 
 22. Usuário comum não troca o id de uma comanda, nem para o id de uma cancelada nem para um id livre, e a
     comanda fica como estava. Prova: "13. o caixa não renomeia a p-a1 com o id da comanda cancelada (o
     caminho da revisão)", "13. nem com um id livre" e "13. a p-a1 continua aberta, como estava" no
-    cenário 98; "deixa usuário comum trocar o id da comanda" na guarda, com a prova da regex.
+    cenário 100; "deixa usuário comum trocar o id da comanda" na guarda, com a prova da regex.
 23. Nenhuma comanda sai de `pending` sem cópia: a que sai com o id de uma comanda cancelada, ou com o id
     do arquivo de outro estabelecimento, ganha cópia própria (id com sufixo, a comanda inteira, no
     estabelecimento dela); o arquivo que já existia não muda; cada estabelecimento lê só as suas cópias.
     Prova: do "13. o caixa insere e apaga uma comanda com o id da cancelada" ao "13. e a comanda da loja B
-    ganha cópia própria" no cenário 98; "a conferência pega a comanda que sai sem cópia (prova da regex)"
+    ganha cópia própria" no cenário 100; "a conferência pega a comanda que sai sem cópia (prova da regex)"
     na guarda.
 24. A comanda cancelada pela função guarda o motivo, quem cancelou e quem autorizou na cópia dela, também
     quando o id já está no arquivo de outra comanda cancelada (pela função ou pelo app de antes), e o
     arquivo dessa outra não muda. Prova: "13. a cópia da comanda nova guarda o motivo, quem cancelou e
     quem autorizou", "13. o arquivo de antes continua sem quem autorizou" e "13. e o cancelamento novo
-    fica na cópia da comanda nova" no cenário 98; "o motivo pode ir para o arquivo de outra comanda com o
+    fica na cópia da comanda nova" no cenário 100; "o motivo pode ir para o arquivo de outra comanda com o
     mesmo id" na guarda, com a prova da regex.
 25. Comanda aberta antes da publicação com o cancelamento parcial do app de antes (o pedaço cancelado com
     o mesmo uid da linha ativa): depois de um cancelamento pela função nessa linha, parcial ou da linha
     inteira, o lançamento com a lista velha passa, mantém os dois cancelamentos e refaz o total. Prova:
-    bloco 14 do cenário 98; "a conferência pega a gravação que compara com a primeira linha do uid ou
+    bloco 14 do cenário 100; "a conferência pega a gravação que compara com a primeira linha do uid ou
     troca a cancelada pela ativa (prova da regex)" na guarda.
 26. A resposta da função sem a confirmação aparece como "O sistema não confirmou o cancelamento. Confira
     a comanda e tente de novo.", sem a palavra "banco", nas janelas de cancelar comanda e cancelar item.
@@ -264,7 +264,7 @@ Critérios do ajuste 2 da revisão (seção própria, abaixo):
 
 27. Comanda com a linha cancelada e, depois dela, a ativa de mesmo uid (o que a transferência do app de
     antes criava): a função cancela a ativa, em parte e a linha inteira, e o lançamento com a lista velha
-    passa sem desfazer nenhum cancelamento. Prova: bloco 15 do cenário 98 ("15. a função cancela uma das
+    passa sem desfazer nenhum cancelamento. Prova: bloco 15 do cenário 100 ("15. a função cancela uma das
     duas cervejas ativas, na linha depois da cancelada (o caso da revisão)" e as seguintes); "a conferência
     pega a busca pelo uid que acha a linha já cancelada (prova da regex)" na guarda.
 28. No banco sem a função, o app faz a mesma busca: cancela a linha ativa de mesmo uid, não a cancelada que
@@ -277,10 +277,10 @@ Critérios do ajuste 2 da revisão (seção própria, abaixo):
     uid próprio" em `PDVView.transferir.test.jsx`.
 30. Outra comanda com o mesmo id, inserida e apagada por qualquer login, não reescreve o arquivo que tem item
     cancelado (quem autorizou continua lá) e ganha cópia própria; a comanda sem item cancelado continua com
-    o último estado, como na 20261217. Prova: bloco 16 do cenário 98; "a conferência pega o arquivo com item
+    o último estado, como na 20261217. Prova: bloco 16 do cenário 100; "a conferência pega o arquivo com item
     cancelado reescrito por outra comanda (prova da regex)" na guarda.
 31. A caixa da loja B lê só a cópia dela, conferido sem filtro de número (antes o filtro `comanda = '31'`
-    deixaria passar se ela lesse as cópias da loja A). Prova: "13. e lê a cópia dela, só ela" no cenário 98.
+    deixaria passar se ela lesse as cópias da loja A). Prova: "13. e lê a cópia dela, só ela" no cenário 100.
 
 ## 6. Edge cases
 - Dois aparelhos cancelando o mesmo item ao mesmo tempo: a função trava a comanda; o segundo recebe GMC03,
@@ -318,7 +318,7 @@ Critérios do ajuste 2 da revisão (seção própria, abaixo):
 ## 7. Ordem segura de publicação
 1. Deploy do app primeiro. O app novo funciona com e sem a migration: sem as funções no banco, cai no
    caminho de antes (senha conferida à parte, gravação na comanda), agora sem a fila.
-2. Depois, a migration `20270207_cancelar_comanda_e_item_com_autorizacao.sql` no SQL Editor.
+2. Depois, a migration `20270209_cancelar_comanda_e_item_com_autorizacao.sql` no SQL Editor.
 3. Avisar para recarregar as abas abertas antes do deploy, no caixa e nos celulares dos garçons. Depois da
    migration, a aba velha deixa de cancelar item (o gatilho recusa a gravação e a tela avisa que não foi
    possível cancelar) até recarregar; no cancelamento da comanda, a aba velha não consegue marcar
@@ -329,12 +329,12 @@ Critérios do ajuste 2 da revisão (seção própria, abaixo):
 21 de 21 critérios em sim. Vistos falhando antes da correção, pelo motivo certo: a guarda do SQL e as
 regras puras não carregavam (o módulo e a migration não existiam); no contexto, os 14 testes falhavam
 pela mesma importação; nas telas, 29 testes (as telas ainda conferiam a senha à parte e gravavam a
-comanda); no cenário 98, com a migration fora, a primeira conferência caiu mostrando o defeito no banco (o
+comanda); no cenário 100, com a migration fora, a primeira conferência caiu mostrando o defeito no banco (o
 caixa marcou a Batata como cancelada direto na tabela). Testes novos: 63 em arquivos novos (22 na guarda,
 16 nas regras, 14 no contexto, 6 no carrinho, 3 no Saldo do dia, 2 no relatório) e 20 reescritos nos
-arquivos de tela; 96 conferências no cenário 98. `npm run lint` sem erro; `npm test` 503 arquivos e 6933
+arquivos de tela; 96 conferências no cenário 100. `npm run lint` sem erro; `npm test` 503 arquivos e 6933
 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 461 conferências, 0 falhas, com a migration
-nova aplicando duas vezes. Migration nova: `20270207_cancelar_comanda_e_item_com_autorizacao.sql`, ainda
+nova aplicando duas vezes. Migration nova: `20270209_cancelar_comanda_e_item_com_autorizacao.sql`, ainda
 não aplicada no Supabase.
 
 ## Resíduos (registrados, fora deste item)
@@ -427,7 +427,7 @@ dois no contexto. A frase da venda no `CaixaProvider` ficou como está (resíduo
 cópia própria para o id já arquivado; e entrou como resíduo o arquivo de comanda aberta do mesmo
 estabelecimento, que ainda é reescrito pela regra da 20261217.
 
-**Vistos falhando antes da correção, pelo motivo certo**: no cenário 98, com a migration da rodada, a
+**Vistos falhando antes da correção, pelo motivo certo**: no cenário 100, com a migration da rodada, a
 troca de id passava (caíam "13. o caixa não renomeia a p-a1..." e "13. nem com um id livre"); rodando as
 outras conferências novas sem a troca de id, para uma não arrastar as seguintes, caíam mais 13: as 6 das
 cópias próprias (a comanda saía sem cópia), as 3 do cancelamento na cópia certa (o motivo ia para o
@@ -437,10 +437,10 @@ de manter. Na guarda, 11 testes (as formas novas do SQL ainda não existiam); no
 novos mostravam "O banco não confirmou...".
 
 **Resultado**: 5 testes novos no app (3 na guarda, com as provas da regex, e 2 no contexto) e 28
-conferências novas no cenário 98 (blocos 13 e 14), que passou a 124. `npm run lint` sem erro; `npm test`
+conferências novas no cenário 100 (blocos 13 e 14), que passou a 124. `npm run lint` sem erro; `npm test`
 503 arquivos e 6938 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 489 conferências, 0
 falhas, com a migration aplicando duas vezes. A migration continua uma só
-(`20270207_cancelar_comanda_e_item_com_autorizacao.sql`), ainda não aplicada no Supabase, e a ordem segura
+(`20270209_cancelar_comanda_e_item_com_autorizacao.sql`), ainda não aplicada no Supabase, e a ordem segura
 de publicação não muda.
 
 ## Ajuste 2 da revisão (2026-12-18)
@@ -493,7 +493,7 @@ conhece a primeira linha tira a segunda da lista na mescla (traço da mescla por
 da rodada também perdia essa linha). Com o uid novo na transferência, deixa de nascer. Detalhe nos
 resíduos.
 
-**Vistos falhando antes da correção, pelo motivo certo**: no cenário 98, com a migration de 7296a6d5, caiu
+**Vistos falhando antes da correção, pelo motivo certo**: no cenário 100, com a migration de 7296a6d5, caiu
 "15. a função cancela uma das duas cervejas ativas, na linha depois da cancelada (o caso da revisão)" (a
 função devolvia GMC03) e, rodado sem parar no primeiro erro, "16. o arquivo da comanda continua com a
 Batata cancelada e quem autorizou" (o arquivo tinha virado o da comanda vazia); com a primeira conferência
@@ -506,8 +506,8 @@ repetido no destino, nos três testes que conferem o uid novo.
 
 **Resultado**: 6 testes novos no app (2 na guarda, com as provas da regex, 1 nas regras, 1 no contexto e 2
 na transferência) e 3 atualizados para o uid novo (1 em `PDVView.transferir`, 2 em `PDVView.totais`); 13
-conferências novas no cenário 98 (blocos 15 e 16), que passou a 137, e a conferência do bloco 13 reescrita.
+conferências novas no cenário 100 (blocos 15 e 16), que passou a 137, e a conferência do bloco 13 reescrita.
 `npm run lint` sem erro; `npm test` 503 arquivos e 6944 testes, verde; `npm run build` limpo; `npm run
 cenarios-banco` 502 conferências, 0 falhas, com a migration aplicando duas vezes. A migration continua uma
-só (`20270207_cancelar_comanda_e_item_com_autorizacao.sql`), ainda não aplicada no Supabase, e a ordem
+só (`20270209_cancelar_comanda_e_item_com_autorizacao.sql`), ainda não aplicada no Supabase, e a ordem
 segura de publicação não muda.

@@ -21,8 +21,19 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-18",
-    titulo: "Delivery revisado, cancelar venda mais seguro e atualizações do banco",
+    titulo: "Delivery revisado e mais seguro, cancelar venda mais seguro e atualizações do banco",
     itens: [
+      { tipo: "corrigido", texto: "Cardápio online: um pedido malicioso não consegue mais gravar textos enormes nem baixar do estoque mais do que foi cobrado." },
+      { tipo: "corrigido", texto: "Um funcionário não vê mais os pedidos que o mesmo cliente fez em outro estabelecimento." },
+      { tipo: "corrigido", texto: "Delivery: quem tem o cargo Caixa só muda o andamento e o entregador do pedido. O valor, o pagamento e os itens ficam como o cliente pediu, e marcar como entregue exige a venda registrada." },
+      { tipo: "corrigido", texto: "Um estabelecimento não consegue mais mexer no estoque nem nas opções de produto de outro." },
+      { tipo: "corrigido", texto: "Subgrupos ligados em círculo são recusados e não deixam mais o cardápio online lento." },
+      { tipo: "melhoria", texto: "Os freios contra pedidos e avaliações falsas no cardápio online ficaram mais difíceis de contornar, e o cliente de verdade continua conseguindo pedir." },
+      { tipo: "corrigido", texto: "Tentativas de senha erradas vindas de fora não travam mais com facilidade o login de um funcionário." },
+      { tipo: "corrigido", texto: "A planilha de clientes exportada não abre mais fórmula escondida no nome ou no endereço." },
+      { tipo: "interno", texto: "Teste de intrusão no delivery: nenhuma tentativa de invadir o banco ou a tela por texto malicioso funcionou, e os pontos fracos encontrados foram fechados." },
+      { tipo: "interno", texto: "O pedido guarda o ponto de entrega usado na taxa, e o cardápio online não abre conexão ao vivo para quem não está logado." },
+      { tipo: "interno", texto: "A revisão do delivery e as travas de segurança do delivery passaram a valer no banco em uso." },
       { tipo: "corrigido", texto: "Cancelar uma venda do balcão com combo ou com escolha devolve ao estoque todos os produtos do combo e das escolhas, e não só o principal. Vale para as vendas feitas a partir desta atualização." },
       { tipo: "melhoria", texto: "O comprovante reimpresso pelo Relatório lista as escolhas embaixo do item, como o da hora da venda." },
       { tipo: "corrigido", texto: "Pedido de delivery entregue agora baixa o estoque e entra como receita no Financeiro, como uma venda do balcão." },

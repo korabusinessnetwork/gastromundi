@@ -250,7 +250,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   };
   const tirarDaTela = (id) => setPendingLocal(prev => prev.filter(o => o.id !== id));
 
-  // O caminho de antes da 20270207: a senha conferida à parte e as gravações
+  // O caminho de antes da 20270209: a senha conferida à parte e as gravações
   // direto na comanda, sem a fila.
   const recusaDaSenhaAParte = async (senha, frase) => {
     const { ok, erro } = await verificarSenhaAdmin(senha);

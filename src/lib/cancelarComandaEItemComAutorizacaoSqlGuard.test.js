@@ -9,7 +9,7 @@ import {
 import { RECUSA_DA_MENSALIDADE_NO_BANCO } from "@/features/caixa/regras/avisosDoCancelamento";
 
 /**
- * Guard da 20270207 (TD036, rodada 207): cancelar a comanda inteira e cancelar
+ * Guard da 20270209 (TD036, rodada 207): cancelar a comanda inteira e cancelar
  * item já lançado com a senha de gerente ou admin conferida no banco.
  *
  * Antes, a tela conferia a senha (verificar_senha_admin) e depois o app
@@ -29,11 +29,11 @@ import { RECUSA_DA_MENSALIDADE_NO_BANCO } from "@/features/caixa/regras/avisosDo
  * 'cancelada' e reescrever um cancelamento já feito; a gravar_itens_comanda
  * passa a manter o cancelamento do banco quando a lista que chega é velha.
  *
- * Comportamento real em scripts/cenarios-banco/98-cancelar-comanda-e-item-com-autorizacao.sql.
+ * Comportamento real em scripts/cenarios-banco/100-cancelar-comanda-e-item-com-autorizacao.sql.
  */
 
 const RAIZ = process.cwd();
-const NOME = "20270207_cancelar_comanda_e_item_com_autorizacao";
+const NOME = "20270209_cancelar_comanda_e_item_com_autorizacao";
 const CAMINHO = join(RAIZ, "supabase", "migrations", `${NOME}.sql`);
 const semComentario = (sql) => sql.split("\n").map((l) => l.replace(/--.*$/, "")).join("\n");
 const SQL = existsSync(CAMINHO) ? semComentario(readFileSync(CAMINHO, "utf8").replace(/\r/g, "")) : "";

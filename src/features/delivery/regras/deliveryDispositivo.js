@@ -20,9 +20,26 @@
 // localStorage (e não sessionStorage, onde mora a sacola): a sacola morre
 // com a aba de propósito; o histórico precisa sobreviver a ela — "só de
 // voltar na página" é justamente o ponto.
+//
+// Um id POR ESTABELECIMENTO (teste de intrusão de 18/12/2026, "Funcionário
+// de um estabelecimento lê os pedidos que o mesmo cliente fez em outro"):
+// com uma chave só, o navegador mandava o mesmo id a todas as lojas servidas
+// na mesma origem (`/cardapio?loja=`), e o funcionário de uma loja, que via o
+// id no próprio pedido, lia com ele os pedidos do cliente na concorrente. A
+// chave agora leva o slug. O banco guarda só um derivado por estabelecimento
+// (frente do banco); aqui o mesmo navegador deixa de ligar o cliente entre
+// lojas.
 // ──────────────────────────────────────────────────────────────────
 
+// Chave antiga, uma para todas as lojas. Só é lida, como valor inicial de
+// cada loja, para o cliente que já pediu não perder o histórico de "Meus
+// pedidos"; ninguém grava mais nela.
 const CHAVE = "kora.delivery.dispositivo";
+
+/** A chave do id deste aparelho na loja `slug`. Pura. */
+export function chaveDoDispositivo(slug) {
+  return `${CHAVE}:${String(slug ?? "").trim().toLowerCase()}`;
+}
 
 // Formato canônico de UUID. O servidor faz cast para uuid e devolve lista
 // vazia no que não casa; conferir aqui evita a ida à rede e, principalmente,
@@ -58,21 +75,26 @@ function novoUuid() {
 }
 
 /**
- * O UUID deste aparelho, criando-o na primeira vez. Nunca lança: navegador
+ * O UUID deste aparelho na loja `slug`, criando-o na primeira vez. Quem já
+ * tinha o id antigo (um só para todas as lojas) começa com ele, para os
+ * pedidos feitos antes continuarem em "Meus pedidos". Nunca lança: navegador
  * com armazenamento bloqueado (aba anônima estrita, política corporativa)
  * ganha um id só da sessão em memória — o pedido continua funcionando, só
  * o histórico não sobrevive ao recarregar. Travar a compra por causa do
  * histórico seria trocar a venda pela comodidade.
  *
+ * @param {string} slug - a loja da vitrine
  * @returns {string} UUID v4
  */
-export function idDoDispositivo() {
+export function idDoDispositivo(slug) {
   try {
-    const guardado = localStorage.getItem(CHAVE);
+    const chave = chaveDoDispositivo(slug);
+    const guardado = localStorage.getItem(chave);
     if (ehUuid(guardado)) return guardado;
-    const novo = novoUuid();
-    localStorage.setItem(CHAVE, novo);
-    return novo;
+    const antigo = localStorage.getItem(CHAVE);
+    const id = ehUuid(antigo) ? antigo : novoUuid();
+    localStorage.setItem(chave, id);
+    return id;
   } catch {
     return novoUuid();
   }
@@ -82,10 +104,17 @@ export function idDoDispositivo() {
  * Esquece este aparelho — o histórico e os dados guardados deixam de
  * aparecer aqui. É a saída de quem usou o celular de outra pessoa para
  * pedir: sem isso, os pedidos e o endereço dela ficariam ali para sempre.
+ * Vale para todas as lojas, como valia com o id único: o id antigo sai
+ * junto, senão voltaria como valor inicial e o histórico esquecido também.
  */
 export function esquecerDispositivo() {
   try {
-    localStorage.removeItem(CHAVE);
+    const chaves = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const chave = localStorage.key(i);
+      if (chave === CHAVE || chave?.startsWith(`${CHAVE}:`)) chaves.push(chave);
+    }
+    for (const chave of chaves) localStorage.removeItem(chave);
     localStorage.removeItem(CHAVE_ENTREGA);
   } catch {
     // Sem armazenamento não havia o que esquecer.

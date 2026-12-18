@@ -11,7 +11,7 @@ import { cancelarTodosOsItens } from "@/features/comandas/regras/cancelamentoNaC
  * motivo; aqui só aplicamos trim()).
  *
  * TD036 (rodada 207): a senha vai junto e quem cancela é o banco
- * (cancelar_comanda, migration 20270207), num passo só: confere a senha de
+ * (cancelar_comanda, migration 20270209), num passo só: confere a senha de
  * gerente ou admin, marca os itens com motivo, quem cancelou e quem autorizou
  * (o dono da senha), arquiva e tira a comanda das abertas. Antes eram duas
  * gravações do app depois de a tela conferir a senha, e qualquer login fazia

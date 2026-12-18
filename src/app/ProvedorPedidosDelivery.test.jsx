@@ -49,6 +49,7 @@ vi.mock("@/features/delivery/regras/deliveryAlertas", async (original) => ({
 }));
 
 import { setAppMock } from "@/test/mockApp";
+import { TENANT_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
 import ProvedorPedidosDelivery from "./ProvedorPedidosDelivery";
 import { usePainelDePedidosAberto, useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
@@ -99,7 +100,7 @@ async function montar(caminho = "/app/pdv") {
 async function chegaPedidoPeloEspelho(lista) {
   dados.listarPedidosDelivery.mockResolvedValue({ data: lista, error: null });
   await act(async () => {
-    supa().emitRealtime("delivery-pending-espelho", { eventType: "INSERT", new: { id: "dlv_x", created_by: "delivery" } });
+    supa().emitRealtime(`delivery-pending-espelho:${TENANT_DE_TESTE}`, { eventType: "INSERT", new: { id: "dlv_x", created_by: "delivery" } });
   });
   await assentar();
 }
@@ -114,6 +115,9 @@ const comAcesso = (extra = {}) =>
 beforeEach(() => {
   supa().reset();
   vi.clearAllMocks();
+  // O tempo real só abre com alguém logado (teste de intrusão de 18/12/2026),
+  // e o canal leva o estabelecimento do token no nome.
+  supa().auth.getSession.mockResolvedValue({ data: { session: { access_token: TOKEN_DE_TESTE } } });
   som.estado = "liberado";
   localStorage.clear();
   comAcesso();
@@ -185,7 +189,7 @@ describe("aviso de pedido novo em qualquer tela", () => {
     expect(screen.getByRole("alert")).toBeInTheDocument();
 
     await act(async () => {
-      supa().emitRealtime("delivery-pedidos-realtime", { eventType: "UPDATE", new: { ...NOVO, status: "em_preparo" } });
+      supa().emitRealtime(`delivery-pedidos-realtime:${TENANT_DE_TESTE}`, { eventType: "UPDATE", new: { ...NOVO, status: "em_preparo" } });
     });
 
     expect(screen.queryByRole("alert")).toBeNull();

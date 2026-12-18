@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270207 · Cancelar comanda e cancelar item com a senha do gerente
+-- 20270209 · Cancelar comanda e cancelar item com a senha do gerente
 --            conferida no banco (TD036, primeira parte, rodada 207)
 --
 -- O DEFEITO
@@ -18,7 +18,7 @@
 --    limite de tentativas de verificar_senha_admin (5 falhas por minuto por
 --    login, a mesma recusa), então não abre caminho para testar senhas. Se
 --    duas contas de gerência têm a mesma senha, vale a cadastrada primeiro
---    (menor users.id): regra fixa, e o cenário 98 prova. Só as funções abaixo
+--    (menor users.id): regra fixa, e o cenário 100 prova. Só as funções abaixo
 --    a chamam: nenhum login a executa direto, então ela não serve para
 --    descobrir de quem é uma senha. verificar_senha_admin continua como está
 --    para as outras telas.
@@ -748,4 +748,4 @@ END;
 $fn$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270207_cancelar_comanda_e_item_com_autorizacao');
+SELECT public.vigia_aceitar('20270209_cancelar_comanda_e_item_com_autorizacao');
