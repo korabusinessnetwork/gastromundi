@@ -1,3 +1,34 @@
+## Rodada 209, TD036 parte 3: estoque com a senha conferida no banco, 2026-12-18
+- Decisões do dono: gerente e admin também digitam a senha; a janela pede só a senha e o banco registra o
+  dono; o caixa com a permissão Estoque continua ajustando com a senha; a contagem pelo celular pede a
+  senha; a liberação vale até Bloquear, sair da tela ou 15 minutos sem gravar, renovada a cada gravação; a
+  soma e a baixa pelas funções da devolução do cancelamento e da venda ficam no TD037; e, na integração, a
+  permissão Estoque vale também para quem dá a senha. Decisões do integrador: o mínimo sem senha; sem
+  internet indisponível; a planilha da admin sem senha, com trilha (para o dono confirmar).
+- Uma frente em worktree isolada, revisão independente e um ajuste: a revisão achou um ponto importante
+  (trocar o produto da linha mudava o saldo sem senha), corrigido e provado; a segunda aprovou com dois
+  menores. Na integração, com a decisão nova do dono: a senha de quem não tem a permissão Estoque não
+  libera e conta como falha, igual à errada (sem oráculo); cada ajuste confere de novo se quem liberou segue
+  ativo e com a permissão; a frase do teto fala do número digitado.
+- Migration 20270211: estoque_liberacoes e estoque_ajustes (RLS, só as funções escrevem, a trilha legível
+  pela gerência), liberar_estoque, bloquear_estoque, ajustar_estoque, importar_estoque, as funções internas
+  de permissão e de senha do estoque, o gatilho que recusa ao usuário comum mudar o saldo direto (inclusive
+  trocando o produto da linha ou apagando linha com saldo), e CHECKs que recusam saldo e mínimo não
+  numéricos em estoque e estoque_subprodutos (produção conferida só lendo: 291 linhas, nenhuma inválida).
+- Revisão de segurança (security-review e security-audit no modo guia, mais tentativa de burla no Postgres
+  descartável e revisão do app, cada uma com verificador adversarial): nenhum achado crítico, alto ou médio.
+  Três baixos confirmados e corrigidos (saldo NaN ou infinito pela baixa da venda, a resposta da senha
+  depois de desistir liberando a tela, a contagem do celular cortada ao sair gravando), com verificação
+  independente aprovada; dos cinco pontos menores dela, quatro corrigidos na integração (a tela que saiu
+  apagava a liberação nova, o caminho antigo sem teste, a resposta perdida na rede, salvar e sair no
+  computador) e um registrado no TD037 (baixa com quantidade nula ou negativa).
+- Verificação: lint sem erro, suíte 513 arquivos e 7207 testes, build limpo, cenários de banco no estado
+  final 935 conferências e 0 falhas. Spec: specs/estoque-com-autorizacao.md.
+- Novo no backlog: TD048 (saldo de subproduto sem senha, importação pela plataforma sem trilha, histórico de
+  ajustes sem tela, teto fora da função nova, linha zerada apagável). TD037 ampliado.
+- Falta o dono: aplicar a 20270211 depois do deploy, pedir para recarregarem abas e celulares, e confirmar a
+  planilha da admin sem senha (seção M das pendências).
+- Próximo item recomendado: TD036 parte 4, desconto e acréscimo com a autorização registrada no banco.
 ## Merge da rodada 208 e migration 20270210 aplicada em produção, 2026-12-18
 - PR #292 mesclado na main depois do CI verde no GitHub (a primeira execução caiu por falha de rede do
   GitHub ao baixar o repositório; a nova passou); a Vercel publicou o app e só então, com a autorização do

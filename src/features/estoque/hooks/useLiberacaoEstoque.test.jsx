@@ -352,3 +352,61 @@ describe("useLiberacaoEstoque, sair da tela com uma gravação a caminho (revis�
     expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("useLiberacaoEstoque, integração da rodada 209 (pontos da verificação)", () => {
+  it("banco ainda sem a função: desistir com a conferência a caminho não libera a tela", async () => {
+    liberarEstoqueNoBanco.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "Could not find the function public.liberar_estoque" } });
+    const resposta = aCaminho();
+    verificarSenhaAdmin.mockReturnValueOnce(resposta.promessa);
+    const { result } = montar();
+    const conferencia = mandarConferir(result);
+    // Espera a primeira chamada voltar e a conferência de antes começar.
+    await act(async () => { await Promise.resolve(); });
+
+    act(() => { result.current.desistir(); });
+    let ok;
+    await act(async () => { resposta.chegar({ ok: true, erro: null }); ok = await conferencia; });
+
+    expect(ok).toBe(false);
+    expect(result.current.liberado).toBe(false);
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+  });
+
+  it("a resposta perdida na rede apaga a liberação que o banco pode ter gravado", async () => {
+    liberarEstoqueNoBanco.mockResolvedValue({ data: null, error: { message: "TypeError: Failed to fetch" } });
+    const { result } = montar();
+
+    expect(await digitarELiberar(result)).toBe(false);
+
+    expect(result.current.senhaErro).toBe(ESTOQUE_SEM_INTERNET);
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+
+  it("a recusa do banco (senha errada, muitas tentativas) não tem liberação para apagar", async () => {
+    liberarEstoqueNoBanco.mockResolvedValueOnce({ data: null, error: { code: "P0001", message: "Muitas tentativas de senha. Aguarde um minuto e tente novamente." } });
+    const { result } = montar();
+
+    expect(await digitarELiberar(result)).toBe(false);
+
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+  });
+
+  it("a gravação da tela que saiu não apaga a liberação que outra tela fez depois", async () => {
+    liberarEstoqueNoBanco.mockResolvedValue(LIBEROU);
+    const antiga = montar();
+    await digitarELiberar(antiga.result);
+    const gravacao = aCaminho();
+    let gravando;
+    act(() => { gravando = antiga.result.current.enquantoGrava(() => gravacao.promessa); });
+    antiga.unmount();
+
+    // A pessoa volta ao Estoque e libera de novo antes de a gravação antiga terminar.
+    const nova = montar();
+    await digitarELiberar(nova.result);
+    await act(async () => { gravacao.chegar({ error: null }); await gravando; });
+
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+    expect(nova.result.current.liberado).toBe(true);
+  });
+});
+

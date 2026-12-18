@@ -587,6 +587,22 @@ describe("EstoqueView, a liberação no banco (TD036, rodada 209)", () => {
     expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
   });
 
+  it("salvar e sair logo em seguida: a liberação só sai do banco depois que o ajuste grava", async () => {
+    let gravar;
+    updateEstoque = vi.fn(() => new Promise((resolve) => { gravar = resolve; }));
+    const { unmount } = await montarLiberado();
+    fireEvent.change(campoSaldo(), { target: { value: "25" } });
+    act(() => { fireEvent.blur(campoSaldo()); });
+
+    unmount();
+    // Apagar agora faria o ajuste a caminho cair em liberação vencida.
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+
+    await act(async () => { gravar({ error: null }); });
+    expect(updateEstoque).toHaveBeenCalledWith(1, 25);
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+
   it("a liberação vencida no banco volta a tela para bloqueada, com aviso", async () => {
     updateEstoque = vi.fn(() => Promise.resolve({ error: { code: "liberacao_vencida", message: LIBERACAO_VENCIDA } }));
     await montarLiberado();

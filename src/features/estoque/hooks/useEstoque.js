@@ -139,7 +139,9 @@ export function useEstoque() {
    */
   const gravar = async (productId, oQue, escrever, { comLiberacao = false } = {}) => {
     setSalvando(prev => ({ ...prev, [productId]: true }));
-    const { error } = (await escrever()) ?? {};
+    // Com a liberação, sair da tela no meio não apaga a liberação antes de a
+    // gravação terminar (integração da rodada 209, como na contagem do celular).
+    const { error } = (await (comLiberacao ? liberacao.enquantoGrava(escrever) : escrever())) ?? {};
     setSalvando(prev => ({ ...prev, [productId]: false }));
     if (error) {
       if (error.code === "liberacao_vencida") {

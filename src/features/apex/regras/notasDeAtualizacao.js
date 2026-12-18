@@ -21,8 +21,14 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-18",
-    titulo: "Delivery revisado e mais seguro, cancelamentos e retiradas do caixa mais seguros e atualizações do banco",
+    titulo: "Delivery revisado e mais seguro, cancelamentos, retiradas e estoque mais seguros e atualizações do banco",
     itens: [
+      { tipo: "melhoria", texto: "Dar entrada e ajustar o saldo do estoque passa a conferir a senha do gerente no próprio sistema, e não só na tela. A janela pede só a senha, e o botão mostra quem liberou." },
+      { tipo: "novo", texto: "A contagem de estoque pelo celular pede a senha do gerente antes de começar. Se a liberação vencer no meio, o celular pede a senha de novo sem perder o que já foi contado." },
+      { tipo: "melhoria", texto: "A liberação do estoque vale até Bloquear, sair da tela ou ficar 15 minutos sem gravar, e cada entrada ou ajuste fica registrado com quem fez e quem liberou." },
+      { tipo: "melhoria", texto: "Tirar a permissão Estoque de um gerente em Usuários passa a valer também para a senha dele: ela deixa de liberar o estoque para outra pessoa." },
+      { tipo: "melhoria", texto: "Sem internet, a tela de Estoque e a contagem pelo celular avisam que é preciso conexão para gravar." },
+      { tipo: "interno", texto: "O saldo do estoque passou a ser gravado só pelo próprio sistema, com a importação de planilha da admin registrada." },
       { tipo: "melhoria", texto: "Retirada de dinheiro do caixa acima do limite passa a conferir a senha do gerente no próprio sistema. A janela pede só a senha, sem escolher o gerente numa lista, e o sistema registra qual gerente autorizou." },
       { tipo: "melhoria", texto: "Gerente e admin logados também digitam a senha para retirar acima do limite." },
       { tipo: "melhoria", texto: "O aviso da retirada e o comprovante mostram quem autorizou." },

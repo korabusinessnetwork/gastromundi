@@ -583,3 +583,29 @@ então cai em GME01 com a tela já fechada; não grava nada pela metade, porque 
   decimais. O app ainda lê o saldo com `Number()` sem conferir se é finito ao recarregar
   (`recarregarEstoque`) e na entrada pela `entrada_estoque`. Fechar junto da `entrada_estoque` no TD037.
   NaN e infinito já não entram em nenhum caminho (revisão de segurança, B-01): o que falta é o teto.
+
+## Integração depois da revisão de segurança (2026-12-18)
+
+O verificador independente aprovou a correção dos três achados e deixou cinco pontos menores. Na
+integração:
+
+- **A tela que saiu não apaga a liberação nova** (corrigido). A pessoa saía da contagem com uma gravação a
+  caminho, voltava ao Estoque e liberava de novo; quando a gravação antiga terminava, a tela velha apagava a
+  liberação nova (o banco guarda uma por login). O gancho conta as liberações da aba e a tela que saiu só
+  apaga se a dela ainda for a mais nova. Prova: "a gravação da tela que saiu não apaga a liberação que outra
+  tela fez depois" em `useLiberacaoEstoque.test.jsx`, visto falhando antes.
+- **O caminho antigo da desistência ganhou teste** ("banco ainda sem a função: desistir com a conferência a
+  caminho não libera a tela"); tirar a linha da desistência desse caminho faz o teste cair. A fiação do
+  Cancelar fica como segundo cinto: os dois Cancelar ficam desabilitados durante a conferência.
+- **A resposta perdida na rede** (corrigido). Quando a liberar_estoque grava e a resposta se perde (queda,
+  tempo esgotado), a tela mostra que não deu para conferir e agora apaga no banco a liberação que pode ter
+  ficado. A recusa reconhecida (senha, cargo, mensalidade, muitas tentativas) não tem o que apagar. Prova: os
+  dois testes novos do gancho, o da rede visto falhando antes.
+- **Salvar e sair no computador** (corrigido). A gravação da tela de Estoque com a liberação passa pelo mesmo
+  `enquantoGrava` da contagem do celular: sair logo depois de salvar só apaga a liberação quando o ajuste
+  grava. Prova: "salvar e sair logo em seguida..." em `EstoqueView.test.jsx`, visto falhando sem a mudança.
+- **A baixa com quantidade vazia ou negativa** (registrado no TD037): a `baixar_estoque` e a
+  `baixar_estoque_subproduto`, abertas ao caixa, zeram o saldo com quantidade nula e somam com quantidade
+  negativa, sem senha e sem trilha. As CHECKs novas não pegam, porque o resultado é número. Anterior à
+  rodada; fecha junto da baixa no TD037.
+

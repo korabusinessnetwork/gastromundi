@@ -13,6 +13,12 @@ import {
   recusaDaLiberacao,
 } from "@/features/estoque/regras/liberacaoEstoque";
 
+// A liberação mais nova desta aba. A tela que saiu com uma gravação a caminho
+// só apaga a liberação no banco quando ela termina, e só se nenhuma tela
+// liberou de novo nesse meio tempo: o banco guarda uma liberação por login, e
+// apagar ali tiraria a nova (integração da rodada 209).
+let liberacaoMaisNova = 0;
+
 /**
  * A liberação do estoque com a senha de um gerente ou admin (TD036, terceira
  * parte, rodada 209), usada pela tela do computador e pela contagem do
@@ -34,6 +40,15 @@ import {
  *
  * @param {{ aoVencer?: (aviso: string) => void }} [opcoes]
  */
+/**
+ * O erro não é uma recusa do banco (senha, cargo, mensalidade, muitas
+ * tentativas): a rede caiu ou a resposta não veio, e o banco pode ter gravado.
+ */
+function semRespostaDoBanco(error) {
+  const recusa = recusaDoEstoque(error);
+  return !recusa || recusa.code === "sem_conexao";
+}
+
 export function useLiberacaoEstoque({ aoVencer } = {}) {
   const [liberado,      setLiberado]      = useState(false);
   const [autorizadoPor, setAutorizadoPor] = useState(null);
@@ -53,6 +68,8 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
   // Gravações a caminho com a liberação, e a tela que saiu no meio delas.
   const gravandoRef = useRef(0);
   const saiuRef = useRef(false);
+  // Qual liberação desta aba é a desta tela (liberacaoMaisNova quando liberou).
+  const minhaLiberacaoRef = useRef(0);
   const aoVencerRef = useRef(aoVencer);
   aoVencerRef.current = aoVencer;
 
@@ -77,6 +94,10 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
 
   const marcarLiberado = (nome, noBanco) => {
     noBancoRef.current = noBanco;
+    if (noBanco) {
+      liberacaoMaisNova += 1;
+      minhaLiberacaoRef.current = liberacaoMaisNova;
+    }
     setLiberado(true);
     setAutorizadoPor(nome);
     setSenha("");
@@ -118,12 +139,15 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
       // A pessoa desistiu com a resposta a caminho: a tela continua bloqueada,
       // e a liberação que o banco gravou sai de lá, em vez de ficar valendo
       // por até 15 minutos sem tela nenhuma.
-      if (!error && !recusaDaLiberacao(data)) apagarNoBanco();
+      if (error ? semRespostaDoBanco(error) : !recusaDaLiberacao(data)) apagarNoBanco();
       return false;
     }
     if (error) {
       const recusa = recusaDoEstoque(error);
       if (!recusa) reportarFalha(error, { acao: "liberarEstoque", tabela: "estoque_liberacoes" });
+      // A resposta pode ter se perdido depois de o banco gravar a liberação
+      // (queda no meio): apagar é barato e não deixa uma liberação sem tela.
+      if (semRespostaDoBanco(error)) apagarNoBanco();
       setSenhaErro(recusa?.message ?? LIBERACAO_INDISPONIVEL);
       return false;
     }
@@ -164,7 +188,8 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
       return await gravar();
     } finally {
       gravandoRef.current -= 1;
-      if (gravandoRef.current === 0 && saiuRef.current && noBancoRef.current) apagarNoBanco();
+      if (gravandoRef.current === 0 && saiuRef.current && noBancoRef.current
+          && minhaLiberacaoRef.current === liberacaoMaisNova) apagarNoBanco();
     }
   };
 

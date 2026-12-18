@@ -3,6 +3,20 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## M. Estoque com a senha conferida no banco (rodada 209, TD036 parte 3)
+
+1. **Aplicar a migration `20270211_estoque_com_autorizacao` só depois que o app novo estiver no ar** (o
+   merge na main publica o app). O app novo funciona com e sem ela.
+2. **Logo depois de aplicar, pedir para recarregarem as abas e os celulares abertos.** Até recarregar, a aba
+   velha não ajusta o saldo, o celular velho não grava a contagem e a planilha de estoque não importa (a
+   entrada da tela velha continua, sem trilha).
+3. **Confirmar:** a planilha de estoque, que só a admin importa, entra sem pedir senha, com a trilha
+   registrando a admin como quem importou e quem autorizou. A admin é quem cadastra as senhas, por isso a
+   senha ali seria só um passo a mais.
+4. Ficou no backlog (TD048): o saldo de subproduto ainda sem senha, a importação pela plataforma sem trilha,
+   o histórico de ajustes sem tela, e o teto fora da função nova. A soma e a baixa pelas funções da
+   devolução do cancelamento e da venda ficam no TD037.
+
 ## L. Sangria com a senha conferida no banco e o limite de tentativas (rodada 208, TD036 parte 2 e TD043)
 
 1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: as quatro funções iguais
