@@ -146,6 +146,26 @@ describe(`composição do item da venda (${NOME})`, () => {
     expect(quemDefine.at(-1)).toBe(NOME);
   });
 
+  // Revisão da rodada 206: a promessa de que nada mudou na trava, no SECURITY
+  // e no search_path também quebra com ALTER FUNCTION ou DROP FUNCTION numa
+  // migration posterior, sem CREATE OR REPLACE.
+  it("nenhuma migration depois desta altera ou apaga a gravação da venda", () => {
+    const depois = readdirSync(PASTA)
+      .filter((f) => f.endsWith(".sql"))
+      .map((f) => f.replace(/\.sql$/, ""))
+      .sort()
+      .filter((nome) => nome > NOME);
+    const mexe = depois.filter((nome) => /(ALTER|DROP)\s+FUNCTION\s+(IF\s+EXISTS\s+)?public\.registrar_venda_completa\b/i.test(lerMigration(nome)));
+    expect(mexe).toEqual([]);
+  });
+
+  it("a prova da checagem de ALTER e DROP pega as duas formas", () => {
+    const pega = (sql) => /(ALTER|DROP)\s+FUNCTION\s+(IF\s+EXISTS\s+)?public\.registrar_venda_completa\b/i.test(sql);
+    expect(pega("ALTER FUNCTION public.registrar_venda_completa(jsonb, jsonb, jsonb) SECURITY DEFINER;")).toBe(true);
+    expect(pega("DROP FUNCTION IF EXISTS public.registrar_venda_completa(jsonb, jsonb, jsonb);")).toBe(true);
+    expect(pega("CREATE OR REPLACE FUNCTION public.registrar_venda_completa_outra()")).toBe(false);
+  });
+
   it("não abre nada: nenhuma regra, permissão de tabela nem RLS desligada", () => {
     expect(SQL).not.toMatch(/CREATE POLICY|DROP POLICY/i);
     expect(SQL).not.toMatch(/GRANT\s+[\w, ]+\s+ON\s+(TABLE\s+)?public\.\w+/i);

@@ -20,7 +20,9 @@
 --    O CHECK aceita só objeto e até 16384 bytes no texto do jsonb; o app corta
 --    em 8192 bytes do JSON dele, de modo que o que ele manda sempre cabe e a
 --    venda nunca é recusada por causa da composição. A validação é em duas
---    etapas (NOT VALID e VALIDATE), como na 20270118, para não travar a tabela.
+--    etapas (NOT VALID e VALIDATE), no mesmo padrão da 20270118. Aqui não muda a
+--    trava: o ADD COLUMN da mesma transação já segura a tabela até o fim, e a
+--    coluna nasce toda nula, então o VALIDATE é rápido.
 --
 -- 2. registrar_venda_completa grava a composição de cada item. É a versão da
 --    20270110 inteira, com a coluna a mais no INSERT de venda_itens; mesma

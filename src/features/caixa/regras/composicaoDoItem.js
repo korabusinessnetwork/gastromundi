@@ -25,7 +25,8 @@ export const TETO_DA_COMPOSICAO_EM_BYTES = 8192;
  * mesmos da conta (calcularBaixasProdutosCombo e calcularBaixasEscolhas): sem
  * produto ou com quantidade zero não baixa nada, e não precisa voltar.
  *
- * Passou do teto, também `null`: a venda nunca pode ser recusada por causa da
+ * Passou do teto, ou tem quantidade que o JS escreve com expoente (fora de
+ * 0,000001 a 1e21) ou infinita, também `null`: a venda nunca pode ser recusada por causa da
  * composição. O item volta a se comportar como venda antiga (no cancelamento,
  * só o principal volta), o que é melhor que perder a venda.
  *
@@ -45,6 +46,12 @@ export function composicaoDoItem(item) {
     .map((e) => ({ produtoId: e.produtoId, qtd: Number(e.qtd ?? 1) || 0, nome: String(e.nome ?? "") }))
     .filter((e) => e.qtd > 0);
   if (produtos.length === 0 && escolhas.length === 0) return null;
+  // Quantidade que o JS escreve com expoente (muito grande ou muito pequena)
+  // ou infinita: o jsonb a escreve por extenso, o que furaria o teto do banco
+  // e faria a venda inteira ser recusada; Infinity vira null no JSON. Não é
+  // quantidade de verdade, e o item volta a se comportar como venda antiga.
+  const quantidades = [...produtos.map((p) => p.quantidade), ...escolhas.map((e) => e.qtd)];
+  if (quantidades.some((q) => !Number.isFinite(q) || q >= 1e21 || q < 1e-6)) return null;
 
   const composicao = { produtos, escolhas };
   if (new TextEncoder().encode(JSON.stringify(composicao)).length > TETO_DA_COMPOSICAO_EM_BYTES) return null;

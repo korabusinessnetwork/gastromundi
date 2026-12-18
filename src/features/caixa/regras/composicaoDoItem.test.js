@@ -105,3 +105,30 @@ describe("nomeDoProdutoNaVenda, o nome da lista a conferir", () => {
     expect(nomeDoProdutoNaVenda(undefined, 1)).toBeNull();
   });
 });
+
+// Revisão da rodada 206: o JS escreve número muito pequeno ou muito grande com
+// expoente, e o jsonb o escreve por extenso (1e-300 vira 300 zeros), o que
+// furaria o teto do banco e faria a venda inteira ser recusada. Infinity vira
+// null no JSON e, relido, valeria 1. Quantidade assim não é de verdade: a
+// composição é descartada, e o item se comporta como venda antiga.
+describe("composicaoDoItem, quantidade fora do que o banco escreve igual", () => {
+  it.each([
+    ["infinita", Infinity],
+    ["grande demais", 1e21],
+    ["pequena demais", 1e-7],
+  ])("quantidade %s no combo descarta a composição", (_caso, quantidade) => {
+    expect(composicaoDoItem({ combo: { produtos: [{ id: 1, nome: "A", quantidade }], escolhas: [{ produtoId: 2, nome: "B", qtd: 1 }] } })).toBeNull();
+    expect(composicaoDoItem({ combo: { produtos: [{ id: 1, nome: "A", quantidade: 1 }], escolhas: [{ produtoId: 2, nome: "B", qtd: quantidade }] } })).toBeNull();
+  });
+
+  // Não numérica já vira zero e sai, como na conta da baixa, que não baixou nada dela.
+  it("quantidade não numérica sai da composição, como sai da baixa", () => {
+    expect(composicaoDoItem({ combo: { produtos: [{ id: 1, nome: "A", quantidade: Number.NaN }], escolhas: [{ produtoId: 2, nome: "B", qtd: 1 }] } }))
+      .toEqual({ produtos: [], escolhas: [{ produtoId: 2, qtd: 1, nome: "B" }] });
+  });
+
+  it("quantidade fracionada comum continua valendo", () => {
+    expect(composicaoDoItem({ combo: { produtos: [{ id: 1, nome: "A", quantidade: 0.25 }], escolhas: [] } }))
+      .toEqual({ produtos: [{ id: 1, quantidade: 0.25, nome: "A" }], escolhas: [] });
+  });
+});

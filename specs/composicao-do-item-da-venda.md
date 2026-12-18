@@ -120,6 +120,18 @@ avisos são os mesmos, só que completos.
 15. A 20270204 aplica duas vezes. Prova: "a migration 20270204_composicao_do_item_da_venda aplica de novo
     sem erro", no fim do `npm run cenarios-banco`.
 
+Critérios da revisão independente (pontos menores, corrigidos na integração):
+
+16. Quantidade que o JS escreve com expoente (1e21 ou mais, abaixo de 0,000001) ou infinita descarta a
+    composição, e o item se comporta como venda antiga; assim o que o app manda cabe sempre no teto do
+    banco. Prova: "composicaoDoItem, quantidade fora do que o banco escreve igual" em
+    `composicaoDoItem.test.js`.
+17. Combo cancelado dentro da comanda e combo flexível dão, depois da ida e da volta pelo JSON do banco, a
+    mesma conta do estoque da venda. Prova: "combo cancelado dentro da comanda e combo flexível dão a mesma
+    conta do estoque depois de relidos" em `vendas.test.js`.
+18. Nenhuma migration posterior altera ou apaga a `registrar_venda_completa` por ALTER FUNCTION ou DROP
+    FUNCTION. Prova: os dois testes novos da guarda, com a prova da regex.
+
 ## 6. Edge cases
 - Ordem segura: o app funciona antes e depois da migration. Antes, a gravação manda a chave a mais e o
   banco a ignora (critério 8), e a leitura cai nas colunas de antes (critério 7); as vendas desse
@@ -141,7 +153,7 @@ avisos são os mesmos, só que completos.
   produto de cada linha, que nunca foi baixado; é anterior a este item e fica registrado para o dono.
 
 ## 7. Aprovado sem ressalvas
-Os 15 critérios em sim, lint sem erro, suíte verde, build limpo e os cenários de banco sem falha.
+Os 18 critérios em sim, lint sem erro, suíte verde, build limpo e os cenários de banco sem falha.
 
 ## Resultado do build (2026-12-18)
 15 de 15 critérios em sim. Vistos falhando antes da correção, pelo motivo certo: no contexto, os três
@@ -153,6 +165,20 @@ testes de `mapearVendaParaLinhas` ajustados para a chave nova; 23 conferências 
 `npm run lint` sem erro; `npm test` 476 arquivos e 6606 testes, verde; `npm run build` limpo;
 `npm run cenarios-banco` 281 conferências, 0 falhas, com a 20270204 aplicando duas vezes. Migration nova:
 `20270204_composicao_do_item_da_venda.sql`, ainda não aplicada no Supabase.
+
+## Revisão independente (2026-12-18)
+Aprovado, com quatro pontos menores, corrigidos na integração:
+1. Quantidade com expoente ou infinita descarta a composição (critério 16). Antes, uma quantidade absurda no
+   cadastro do combo podia furar o teto do banco e fazer a venda inteira ser recusada.
+2. Teste da ida e volta com combo cancelado dentro da comanda e combo flexível (critério 17). No combo
+   flexível, os produtos fixos não baixam estoque na venda (a conta pula item sem id), e a relida dá o
+   mesmo; só as escolhas baixam e voltam.
+3. A guarda passou a recusar ALTER FUNCTION e DROP FUNCTION posteriores (critério 18).
+4. O comentário da migration deixou de prometer que as duas etapas do CHECK evitam a trava da tabela.
+
+Vistos falhando antes, pelo motivo certo: 3 casos de quantidade fora da faixa e o da ida e volta (este pelo
+número escrito à mão no teste, que esperava o produto fixo do combo flexível; a conta da relida já batia
+com a da venda).
 
 ## Pendências do dono
 - Aplicar a 20270204 no Supabase logo depois do deploy do app. Enquanto ela não estiver lá, as vendas

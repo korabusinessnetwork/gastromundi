@@ -233,6 +233,33 @@ describe("composição do item na ida e na volta (TD038)", () => {
     expect(estoqueDaVenda(relida.items)).toEqual(estoqueDaVenda(comCombo.items));
   });
 
+  // Revisão da rodada 206: o spec cita combo cancelado dentro da comanda e
+  // combo flexível (sem produto principal) como casos de borda; a ida e a
+  // volta pelo JSON do banco precisa dar a mesma conta do estoque da venda.
+  it("combo cancelado dentro da comanda e combo flexível dão a mesma conta do estoque depois de relidos", () => {
+    const venda = {
+      id: "vf", total: 80, at: "2026-12-18T12:00:00.000Z", pagamentos: [],
+      items: [
+        { id: 101, name: "Combo Casal", price: 50, qty: 3, combo: {
+          produtos: [{ id: 102, nome: "Refrigerante", quantidade: 2 }],
+          escolhas: [{ produtoId: 103, nome: "Cheddar", qtd: 1 }],
+        } },
+        { id: 101, name: "Combo Casal", price: 50, qty: 1, cancelado: true, motivoCancelamento: "pediu errado", combo: {
+          produtos: [{ id: 102, nome: "Refrigerante", quantidade: 2 }],
+          escolhas: [{ produtoId: 103, nome: "Cheddar", qtd: 1 }],
+        } },
+        { id: null, name: "Monte seu combo", price: 30, qty: 2, combo: {
+          produtos: [{ id: 105, nome: "Suco", quantidade: 1 }],
+          escolhas: [{ produtoId: 106, nome: "Pão de queijo", qtd: 2 }],
+        } },
+      ],
+    };
+    const relida = montarVendaLegada(JSON.parse(JSON.stringify(mapearVendaParaLinhas(venda))));
+    expect(estoqueDaVenda(relida.items)).toEqual(estoqueDaVenda(venda.items));
+    // No combo flexível (sem id), só as escolhas baixam, na venda e na relida.
+    expect(estoqueDaVenda(relida.items)).toEqual({ 101: 3, 102: 6, 103: 3, 106: 4 });
+  });
+
   it("item sem composição (venda antiga ou sem combo) volta sem combo, como antes", () => {
     const relida = montarVendaLegada({
       venda: { id: "va", total: 10, at: "2026-12-18T12:00:00.000Z" },
