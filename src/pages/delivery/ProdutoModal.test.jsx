@@ -16,7 +16,7 @@
 //    simplesmente não fazia nada: sem aviso, sem estado, sem aparência
 //    de bloqueado. O cliente batia de novo achando que a tela travou.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // A camada de delivery importa o client Supabase no topo (exige VITE_*).
@@ -757,5 +757,158 @@ describe("ProdutoModal, grupo grande e passos", () => {
     abrir(GRANDE);
 
     expect(document.querySelectorAll(".grupo__obrigatorio")).toHaveLength(2);
+  });
+});
+
+// Rodada do delivery de 18/12/2026, item 5. O combo abria o modal sem
+// nenhuma pergunta e era vendido sem escolha. Agora os grupos do combo são
+// tratados como os do produto: mínimo, máximo, condução até o que falta e
+// preço pela regra do grupo. E o modal diz o que vem no combo.
+describe("ProdutoModal, combo com grupos de escolha", () => {
+  const COMBO = {
+    combo_id: "c1",
+    produto_id: null,
+    nome: "Lanche + Bebida",
+    preco: 30,
+    inclui: [
+      { nome: "X-Burguer", qtd: 1 },
+      { nome: "Batata P", qtd: 2 },
+    ],
+    grupos: [
+      {
+        id: "g-bebida",
+        nome: "Bebida",
+        min: 1,
+        max: 1,
+        regra: "soma",
+        itens: [opcao("o-coca", "Coca", 0), opcao("o-suco", "Suco", 3)],
+        subgrupos: [],
+      },
+    ],
+  };
+
+  it("mostra o que vem no combo antes das escolhas", () => {
+    abrir(COMBO);
+    expect(screen.getByText("Vem no combo")).toBeInTheDocument();
+    expect(screen.getByText("X-Burguer")).toBeInTheDocument();
+    expect(screen.getByText("2x Batata P")).toBeInTheDocument();
+  });
+
+  it("não deixa adicionar sem a escolha obrigatória e leva até o grupo", async () => {
+    const { user, onAdicionar } = abrir(COMBO);
+
+    expect(cta()).toHaveTextContent("Escolha os obrigatórios");
+    await user.click(cta());
+
+    expect(onAdicionar).not.toHaveBeenCalled();
+    expect(document.querySelector(".grupo--pendente")).toBeInTheDocument();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("com a escolha feita, cobra o acréscimo e manda o combo com a escolha", async () => {
+    const { user, onAdicionar } = abrir(COMBO);
+
+    await user.click(opcaoBotao("Suco"));
+    expect(cta()).toHaveTextContent("R$ 33,00");
+    await user.click(cta());
+
+    expect(onAdicionar).toHaveBeenCalledTimes(1);
+    const item = onAdicionar.mock.calls[0][0];
+    expect(item.combo_id).toBe("c1");
+    expect(item.produto_id).toBeNull();
+    expect(item.complementosEscolhidos).toEqual([
+      { id: "o-suco", nome: "Suco", preco: 3, qtd: 1, grupoId: "g-bebida", regra: "soma" },
+    ]);
+  });
+
+  it("combo sem grupo continua indo direto para a sacola, como antes", async () => {
+    const { user, onAdicionar } = abrir({ ...COMBO, grupos: [], inclui: [] });
+
+    expect(screen.queryByText("Vem no combo")).toBeNull();
+    await user.click(cta());
+    expect(onAdicionar.mock.calls[0][0]).toMatchObject({
+      combo_id: "c1",
+      preco: 30,
+      complementosEscolhidos: [],
+    });
+  });
+
+  it("grupo obrigatório do combo que ficou sem opção avisa que está indisponível", () => {
+    abrir({ ...COMBO, grupos: [{ ...COMBO.grupos[0], itens: [] }] });
+    expect(cta()).toHaveTextContent("Indisponível no momento");
+  });
+});
+
+// O servidor tinha um teto fixo de 20 porções por opção, que recusava o
+// "cento de salgados" (50 de um sabor e 50 de outro) que esta tela deixa
+// montar. O teto agora é só contra número absurdo (500, o mesmo do item), o
+// máximo do grupo continua mandando, e a tela para o "+" no mesmo número.
+// fireEvent em vez de userEvent: são centenas de toques.
+describe("ProdutoModal, quantidades grandes", () => {
+  const cento = {
+    produto_id: 40,
+    nome: "Cento de salgados",
+    preco: 60,
+    grupos: [
+      {
+        id: "sab",
+        nome: "Sabores",
+        min: 100,
+        max: 100,
+        regra: "soma",
+        itens: [opcao("cox", "Coxinha"), opcao("kib", "Kibe", 0.2)],
+      },
+    ],
+  };
+
+  const tocar = (botao, vezes) => {
+    for (let i = 0; i < vezes; i += 1) fireEvent.click(botao());
+  };
+
+  // O rótulo do botão fica de fora de propósito: grupoImpossivel ainda lê
+  // "mínimo 100 com 2 sabores" como grupo impossível (achado separado da
+  // revisão, "Indisponível no momento que dá para pedir"). Aqui se prova a
+  // contagem, que é o que casa com o servidor.
+  it("o cento deixa ir 50 coxinhas e 50 kibes, e para no máximo do grupo", () => {
+    abrir(cento);
+
+    tocar(() => somarUm("Coxinha"), 50);
+    tocar(() => somarUm("Kibe"), 50);
+
+    // Mais de 20 de cada, o antigo teto fixo do servidor.
+    expect(contador("Coxinha")).toBe("50");
+    expect(contador("Kibe")).toBe("50");
+    // Cento fechado: nenhum sabor sobe mais.
+    expect(somarUm("Coxinha")).toBeDisabled();
+    expect(somarUm("Kibe")).toBeDisabled();
+    tocar(() => somarUm("Kibe"), 1);
+    expect(contador("Kibe")).toBe("50");
+  });
+
+  it("no grupo sem máximo, a opção para em 500 porções, o teto do servidor", () => {
+    abrir({
+      produto_id: 41,
+      nome: "Pão de queijo",
+      preco: 1,
+      grupos: [{ id: "rec", nome: "Recheio", min: 0, max: 0, regra: "soma", itens: [opcao("q", "Queijo"), opcao("g", "Goiabada")] }],
+    });
+
+    tocar(() => somarUm("Queijo"), 501);
+
+    expect(contador("Queijo")).toBe("500");
+    expect(somarUm("Queijo")).toBeDisabled();
+    expect(opcaoBotao("Queijo")).toBeDisabled();
+    // O teto é da opção: a outra continua livre.
+    expect(somarUm("Goiabada")).toBeEnabled();
+  });
+
+  it("a quantidade do item para em 500, o mesmo teto da sacola", () => {
+    abrir({ produto_id: 42, nome: "Brigadeiro", preco: 2, grupos: [] });
+    const aumentar = () => screen.getByRole("button", { name: "Aumentar quantidade" });
+
+    tocar(aumentar, 500);
+
+    expect(document.querySelector(".modal-rodape .qtd__valor").textContent).toBe("500");
+    expect(aumentar()).toBeDisabled();
   });
 });

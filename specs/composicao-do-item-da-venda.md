@@ -11,7 +11,7 @@ leitura (a carga do caixa e o tempo real) a devolve como o combo do item, e a co
 avisos são os mesmos, só que completos.
 
 ## 2. Fora de escopo
-- Recuperar a composição das vendas gravadas antes da 20270204: ela não ficou em lugar nenhum. Essas
+- Recuperar a composição das vendas gravadas antes da 20270206: ela não ficou em lugar nenhum. Essas
   vendas continuam devolvendo só o principal, como hoje.
 - Levar a devolução do estoque para dentro do banco, junto com a baixa (o outro caminho do TD038 e o
   TD037). A devolução continua no app, sem atomicidade.
@@ -41,12 +41,16 @@ avisos são os mesmos, só que completos.
   vírgula, e o dobro de folga garante que o que o app manda sempre cabe. Composição acima do teto do app
   vira nula: a venda nunca pode ser recusada por causa dela, e o item volta a se comportar como venda
   antiga. Cem escolhas de nome comum ficam em uns 5 mil bytes.
-- A função `registrar_venda_completa` da 20270204 é a da 20270110 inteira, com a coluna a mais no INSERT
+- A função `registrar_venda_completa` da 20270206 é a da 20270110 inteira, com a coluna a mais no INSERT
   dos itens. Assinatura, SECURITY INVOKER, search_path, a marca da venda em gravação (que trava item e
   pagamento novo em venda fechada) e as permissões ficam iguais; a guarda compara o texto.
-- Delivery: `registrar_venda_delivery` (20261210) também insere em `venda_itens`, e fica como está. A
-  venda do delivery não baixa estoque (nem o app nem o banco descontam o pedido entregue), então não há
-  composição a devolver.
+- Delivery: `registrar_venda_delivery` também insere em `venda_itens`, e fica como está nesta rodada.
+  Quando a rodada foi escrita, a venda do delivery não baixava estoque. A revisão do delivery, mesclada na
+  main durante a integração (migrations 20270204 e 20270205 do delivery; por isso esta migration passou de
+  20270204 para 20270206), faz a venda do delivery baixar o principal, os produtos do combo e as escolhas.
+  Ela não grava a composição, então o cancelamento de uma venda do delivery com combo ou escolha devolve só
+  o principal (TD039). A correção é a função do delivery gravar a composição a partir da mesma lista do
+  estoque que ela já monta.
 - Segurança: a coluna nova não abre nada. As regras de `venda_itens` são por linha (caixa, gerente e admin
   do próprio estabelecimento, com a RESTRICTIVE de isolamento por `tenant_atual_id()`), a RESTRICTIVE
   `venda_itens_sem_update` (20270109) recusa qualquer UPDATE de usuário comum, nesta coluna como nas
@@ -59,7 +63,7 @@ avisos são os mesmos, só que completos.
   inofensivo.
 
 ## 4. Arquivos afetados
-- `supabase/migrations/20270204_composicao_do_item_da_venda.sql` (nova): a coluna, o CHECK em duas
+- `supabase/migrations/20270206_composicao_do_item_da_venda.sql` (nova): a coluna, o CHECK em duas
   etapas, o comentário da coluna e `registrar_venda_completa` com a composição; termina no vigia.
 - `supabase/schema.sql`: a coluna em `venda_itens`.
 - `src/features/caixa/regras/composicaoDoItem.js` (novo): `composicaoDoItem`, `comboDaComposicao`,
@@ -71,8 +75,8 @@ avisos são os mesmos, só que completos.
   quando o banco recusa a coluna (42703 ou PGRST204).
 - `src/context/CaixaProvider.jsx`: o nome da lista a conferir pela composição, e os comentários da
   devolução e de `estoqueDaVendaComNomes`, que diziam que a relida pegava só o principal.
-- `scripts/cenarios-banco/95-composicao-do-item-da-venda.sql` (novo) e `scripts/cenarios-banco/rodar.sh`
-  (reaplica a 20270204).
+- `scripts/cenarios-banco/97-composicao-do-item-da-venda.sql` (novo) e `scripts/cenarios-banco/rodar.sh`
+  (reaplica a 20270206).
 - Testes: `src/features/caixa/regras/composicaoDoItem.test.js` (novo),
   `src/features/caixa/dados/vendas.test.js` (novo), `src/lib/composicaoDoItemDaVendaSqlGuard.test.js`
   (novo), `src/features/caixa/regras/vendas.test.js`, `src/context/AppContext.vendaCancelamento.test.jsx`
@@ -97,27 +101,27 @@ avisos são os mesmos, só que completos.
 6. A composição grande demais para o banco fica nula no app, e a venda segue. Prova: "composição grande
    demais para o banco fica de fora, para a venda nunca ser recusada por causa dela" e, na guarda, "o teto
    do banco cabe com folga o que o app manda".
-7. Banco sem a 20270204: a leitura recusada com 42703 ou PGRST204 é refeita sem a coluna nova, e a venda
+7. Banco sem a 20270206: a leitura recusada com 42703 ou PGRST204 é refeita sem a coluna nova, e a venda
    chega só com o principal; outro erro volta como erro, sem segunda leitura. Prova: os testes de
    `src/features/caixa/dados/vendas.test.js`.
-8. Banco sem a 20270204: a função da 20270110 ignora a chave a mais que o app manda e grava a venda inteira.
-   Prova: bloco 3 do cenário 95 (a coluna é tirada e a 20270110 reaplicada numa transação desfeita no fim).
+8. Banco sem a 20270206: a função da 20270110 ignora a chave a mais que o app manda e grava a venda inteira.
+   Prova: bloco 3 do cenário 97 (a coluna é tirada e a 20270110 reaplicada numa transação desfeita no fim).
 9. A venda feita sem internet leva o combo na fila e grava a composição quando a rede volta. Prova: "a
    venda com combo feita sem internet grava a composição do item quando a rede volta"
    (`AppContext.offlinePontaAPonta.test.jsx`).
 10. No banco, a venda gravada pela função guarda a composição como o app mandou e a devolve; sem ela, a
-    coluna fica nula. Prova: bloco 1 do cenário 95.
+    coluna fica nula. Prova: bloco 1 do cenário 97.
 11. Composição que não é objeto, ou maior que 16384 bytes, é recusada, e a venda inteira não entra; a do
-    tamanho que o app manda entra. Prova: bloco 2 do cenário 95.
+    tamanho que o app manda entra. Prova: bloco 2 do cenário 97.
 12. Ninguém do app altera a composição gravada por UPDATE direto (nem as outras colunas do item), nem põe
-    item novo com composição na venda fechada. Prova: bloco 4 do cenário 95.
+    item novo com composição na venda fechada. Prova: bloco 4 do cenário 97.
 13. Outro estabelecimento não lê a composição, e o visitante sem login não lê item de venda. Prova: bloco
-    5 do cenário 95.
-14. A função da 20270204 é a vigente e é a da 20270110 com só a coluna a mais (assinatura, SECURITY
+    5 do cenário 97.
+14. A função da 20270206 é a vigente e é a da 20270110 com só a coluna a mais (assinatura, SECURITY
     INVOKER, search_path, marca da venda em gravação, permissões); a migration não abre regra nem
     permissão, a trava de UPDATE continua, avisa o vigia e entra na reaplicação. Prova:
     `composicaoDoItemDaVendaSqlGuard.test.js`, com as provas da regex.
-15. A 20270204 aplica duas vezes. Prova: "a migration 20270204_composicao_do_item_da_venda aplica de novo
+15. A 20270206 aplica duas vezes. Prova: "a migration 20270206_composicao_do_item_da_venda aplica de novo
     sem erro", no fim do `npm run cenarios-banco`.
 
 Critérios da revisão independente (pontos menores, corrigidos na integração):
@@ -137,7 +141,7 @@ Critérios da revisão independente (pontos menores, corrigidos na integração)
   banco a ignora (critério 8), e a leitura cai nas colunas de antes (critério 7); as vendas desse
   intervalo ficam sem composição e, no cancelamento, devolvem só o principal. Depois, toda venda nova
   grava a composição. Por isso o melhor é aplicar a migration logo depois do deploy.
-- Vendas antigas, gravadas antes da 20270204: a composição nunca existiu no banco, e não há como
+- Vendas antigas, gravadas antes da 20270206: a composição nunca existiu no banco, e não há como
   recuperá-la. No cancelamento volta só o principal, como hoje, e a lista a conferir também só o traz.
 - Venda feita sem internet: a fila guarda a venda inteira, com o combo de cada item, e a composição é
   montada na hora de gravar. Reenviada depois da migration, grava a composição, mesmo que tenha sido
@@ -149,8 +153,9 @@ Critérios da revisão independente (pontos menores, corrigidos na integração)
   da composição.
 - Comprovante reimpresso pelo Relatório: a venda relida passa a trazer as escolhas, e o papel volta a
   listar "2x Cheddar" embaixo do item, como no comprovante da hora da venda.
-- Venda do delivery: não grava composição e não baixa estoque. Cancelar uma venda do delivery devolve o
-  produto de cada linha, que nunca foi baixado; é anterior a este item e fica registrado para o dono.
+- Venda do delivery: não grava composição. Com a 20270205 do delivery, ela baixa o combo e as escolhas, e
+  o cancelamento devolve só o principal; antes da 20270205 ela não baixava nada, e o cancelamento devolve o
+  produto de cada linha, que nunca saiu. As duas coisas estão no TD039.
 
 ## 7. Aprovado sem ressalvas
 Os 18 critérios em sim, lint sem erro, suíte verde, build limpo e os cenários de banco sem falha.
@@ -161,10 +166,10 @@ cancelamentos de venda relida devolveram só `["1", 1]` e a lista a conferir vei
 offline gravou o item sem a composição; na leitura, a coluna não era pedida e não havia segunda leitura; na
 gravação, o item não tinha `composicao`; a função pura e a guarda não existiam. Testes novos: 40 (11 da
 função pura, 3 da ida e volta, 7 da leitura, 4 do cancelamento, 1 da fila offline e 14 da guarda), com dois
-testes de `mapearVendaParaLinhas` ajustados para a chave nova; 23 conferências novas no cenário 95.
+testes de `mapearVendaParaLinhas` ajustados para a chave nova; 23 conferências novas no cenário 97.
 `npm run lint` sem erro; `npm test` 476 arquivos e 6606 testes, verde; `npm run build` limpo;
-`npm run cenarios-banco` 281 conferências, 0 falhas, com a 20270204 aplicando duas vezes. Migration nova:
-`20270204_composicao_do_item_da_venda.sql`, ainda não aplicada no Supabase.
+`npm run cenarios-banco` 281 conferências, 0 falhas, com a 20270206 aplicando duas vezes. Migration nova:
+`20270206_composicao_do_item_da_venda.sql`, ainda não aplicada no Supabase.
 
 ## Revisão independente (2026-12-18)
 Aprovado, com quatro pontos menores, corrigidos na integração:
@@ -181,7 +186,7 @@ número escrito à mão no teste, que esperava o produto fixo do combo flexível
 com a da venda).
 
 ## Pendências do dono
-- Aplicar a 20270204 no Supabase logo depois do deploy do app. Enquanto ela não estiver lá, as vendas
+- Aplicar a 20270206 no Supabase logo depois do deploy do app. Enquanto ela não estiver lá, as vendas
   novas são gravadas sem a composição e, no cancelamento, devolvem só o principal, como hoje.
-- Venda do delivery cancelada pela janela de cancelar venda devolve ao estoque o produto de cada linha,
-  que o delivery nunca baixou (a venda do delivery não desconta estoque). É anterior a este item.
+- TD039, venda do delivery no cancelamento: a anterior à 20270205 devolve o que nunca saiu; a posterior,
+  com combo ou escolha, devolve só o principal enquanto a função do delivery não gravar a composição.

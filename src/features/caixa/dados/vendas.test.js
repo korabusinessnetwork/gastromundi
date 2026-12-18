@@ -23,7 +23,7 @@ const leiturasDeItens = () => supabase.calls
   .map((c) => c.args[0]);
 
 /**
- * Banco sem a 20270204: pedir a coluna nova é recusado com `erro`; sem ela, a
+ * Banco sem a 20270206: pedir a coluna nova é recusado com `erro`; sem ela, a
  * leitura volta como antes.
  */
 function semAColunaNova(erro) {
@@ -57,7 +57,7 @@ describe("buscarVendaCompleta, a venda que o tempo real relê (TD038)", () => {
   });
 
   it.each([["42703", ERRO_DO_POSTGRES], ["PGRST204", ERRO_DO_POSTGREST]])(
-    "banco sem a 20270204 (%s): relê sem a coluna nova e a venda chega, só com o principal",
+    "banco sem a 20270206 (%s): relê sem a coluna nova e a venda chega, só com o principal",
     async (_codigo, erro) => {
       semAColunaNova(erro);
 
@@ -94,7 +94,7 @@ describe("listarItensDasVendas, a carga do caixa (TD038)", () => {
   });
 
   it.each([["42703", ERRO_DO_POSTGRES], ["PGRST204", ERRO_DO_POSTGREST]])(
-    "banco sem a 20270204 (%s): relê sem a coluna nova, e a carga não quebra",
+    "banco sem a 20270206 (%s): relê sem a coluna nova, e a carga não quebra",
     async (_codigo, erro) => {
       semAColunaNova(erro);
 

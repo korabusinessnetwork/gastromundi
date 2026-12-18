@@ -11,8 +11,10 @@
 // ele está sem exigir leitura; e "Pedir de novo" existe porque repetir o
 // último pedido é o motivo nº 1 de alguém abrir esta tela.
 // ──────────────────────────────────────────────────────────────────
+import { useState } from "react";
 import { formatarPreco } from "@/features/delivery/delivery";
 import { useSairDoModal } from "./useSairDoModal";
+import { useRepetirEnquantoVisivel } from "./useRepetirEnquantoVisivel";
 import { LuReceipt } from "react-icons/lu";
 import "./MeusPedidos.css";
 
@@ -72,6 +74,30 @@ export function quando(iso, agora = new Date()) {
   return `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${hora}`;
 }
 
+/**
+ * Há quanto tempo a lista chegou, numa frase discreta: "Atualizado agora",
+ * "Atualizado há 3 min" e, passada uma hora, "Atualizado às 19:42". É o que
+ * diz ao cliente que o status na tela é o de agora (a tela se atualiza
+ * sozinha), e que está velho quando a rede não deixa atualizar.
+ * Pura: `agora` vem de fora.
+ * @param {number|null|undefined} em instante (ms) da última atualização
+ * @param {number} agora instante (ms) de agora
+ * @returns {string} vazio quando ainda não houve atualização
+ */
+export function rotuloAtualizacao(em, agora) {
+  const instante = Number(em);
+  if (em === null || em === undefined || !Number.isFinite(instante)) return "";
+  const minutos = Math.floor(Math.max(0, Number(agora) - instante) / 60000);
+  if (minutos < 1) return "Atualizado agora";
+  if (minutos < 60) return `Atualizado há ${minutos} min`;
+  const hora = new Date(instante).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return `Atualizado às ${hora}`;
+}
+
+// A frase do "Atualizado há N min" é refeita a cada 15 segundos, só com a
+// aba à vista.
+const TIQUE_DO_ROTULO_MS = 15 * 1000;
+
 function Pedido({ pedido }) {
   const { indice, rotulo, cancelado, etapas } = situacaoDoPedido(pedido);
   const itens = Array.isArray(pedido.itens) ? pedido.itens : [];
@@ -123,6 +149,7 @@ export default function MeusPedidos({
   pedidos,
   carregando,
   erro,
+  atualizadoEm = null,
   onFechar,
   onTentarDeNovo,
   onEsquecer,
@@ -130,7 +157,15 @@ export default function MeusPedidos({
   // Sair daqui: tocar fora ou apertar Esc. Arrastar para selecionar
   // texto dentro do painel NÃO fecha — era esse o defeito.
   const fundo = useSairDoModal(onFechar);
-  const vazio = !carregando && !erro && (pedidos ?? []).length === 0;
+  const lista = pedidos ?? [];
+  const temPedidos = lista.length > 0;
+  const vazio = !carregando && !erro && !temPedidos;
+  // A lista se atualiza sozinha a cada 45 segundos. Com pedidos na tela, a
+  // atualização acontece por baixo: piscar "Carregando…" ou um erro grande a
+  // cada volta do relógio esconderia justamente o status que a pessoa lê.
+  const [agora, setAgora] = useState(() => Date.now());
+  useRepetirEnquantoVisivel(() => setAgora(Date.now()), TIQUE_DO_ROTULO_MS, temPedidos);
+  const rotulo = rotuloAtualizacao(atualizadoEm, Math.max(agora, Number(atualizadoEm) || 0));
 
   return (
     <div className="modal-fundo" {...fundo}>
@@ -143,9 +178,11 @@ export default function MeusPedidos({
         </div>
 
         <div className="modal-corpo">
-          {carregando && <div className="vitrine__aviso">Carregando seus pedidos…</div>}
+          {carregando && !temPedidos && (
+            <div className="vitrine__aviso">Carregando seus pedidos…</div>
+          )}
 
-          {!carregando && erro && (
+          {!carregando && erro && !temPedidos && (
             <div className="vitrine__aviso vitrine__aviso--erro" role="alert">
               <span>Não conseguimos carregar seus pedidos agora.</span>
               <button type="button" className="vitrine__aviso-acao" onClick={onTentarDeNovo}>
@@ -153,6 +190,19 @@ export default function MeusPedidos({
               </button>
             </div>
           )}
+
+          {/* Com pedidos na tela, a falha da atualização não apaga nada: o
+              rótulo mostra há quanto tempo é o que está ali. */}
+          {!carregando && erro && temPedidos && (
+            <div className="vitrine__aviso">
+              <span>Não conseguimos atualizar agora. Tentamos de novo sozinhos em instantes.</span>
+              <button type="button" className="vitrine__aviso-acao" onClick={onTentarDeNovo}>
+                Tentar de novo
+              </button>
+            </div>
+          )}
+
+          {temPedidos && rotulo && <p className="meus-pedidos__atualizado">{rotulo}</p>}
 
           {vazio && (
             <div className="vitrine__estado">
@@ -164,11 +214,11 @@ export default function MeusPedidos({
             </div>
           )}
 
-          {(pedidos ?? []).map((p) => (
+          {lista.map((p) => (
             <Pedido key={p.numero} pedido={p} />
           ))}
 
-          {(pedidos ?? []).length > 0 && (
+          {temPedidos && (
             <>
               {/* A verdade sobre o que isto é: fica guardado NESTE aparelho.
                   Prometer histórico eterno seria mentir para quem vai trocar

@@ -12,7 +12,7 @@ const COLUNAS_ITEM_SEM_COMPOSICAO = "venda_id,product_id,nome,preco,qtd,cancelad
 const COLUNAS_ITEM = `${COLUNAS_ITEM_SEM_COMPOSICAO},composicao`;
 
 /**
- * Banco sem a migration 20270204: a coluna `composicao` ainda não existe. O
+ * Banco sem a migration 20270206: a coluna `composicao` ainda não existe. O
  * Postgres recusa a coluna desconhecida com 42703, e o PostgREST, quando a
  * recusa vem do cache dele, com PGRST204.
  */
@@ -21,7 +21,7 @@ function semAComposicaoNoBanco(error) {
 }
 
 /**
- * Lê os itens com a composição e, no banco sem a 20270204, de novo com as
+ * Lê os itens com a composição e, no banco sem a 20270206, de novo com as
  * colunas de antes, para a tela não quebrar. Sem a composição, a venda relida
  * volta como sempre voltou: no cancelamento, só o principal.
  */

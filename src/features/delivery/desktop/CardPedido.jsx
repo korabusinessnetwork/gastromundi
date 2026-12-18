@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { LuX, LuClipboardList, LuMapPin, LuPhone, LuMessageCircle, LuChevronRight, LuChevronDown, LuBanknote, LuBike, LuCheck } from "react-icons/lu";
-import { rotuloAcao, ehTerminal, podeCancelar, resumoEndereco, formatarTelefone, resumoPagamento, tempoDecorrido, carregarItensPedido, STATUS_CANCELADO, linkWhatsAppDoPedido } from "@/features/delivery/dados/deliveryPedidos";
+import { rotuloAcao, ehTerminal, podeCancelar, resumoEndereco, formatarTelefone, resumoPagamento, tempoDecorrido, carregarItensPedido, STATUS_CANCELADO, linkWhatsAppDoPedido, textoDasEscolhas } from "@/features/delivery/dados/deliveryPedidos";
 import {
   formatarReais
 } from "@/features/delivery/deliveryAdmin";
@@ -18,7 +18,14 @@ export default function CardPedido({
   onAvancar,
   onCancelar,
   onAtribuirEntregador,
+  destacado = false,
 }) {
+  // O aviso de pedido novo leva até este cartão: ele rola para a vista e fica
+  // destacado por uns segundos (AbaPedidos decide quanto).
+  const cartaoRef = useRef(null);
+  useEffect(() => {
+    if (destacado) cartaoRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  }, [destacado]);
   const [aberto, setAberto] = useState(false);
   const [itens, setItens] = useState(null); // null = ainda não buscou
   const [carregandoItens, setCarregandoItens] = useState(false);
@@ -97,7 +104,7 @@ export default function CardPedido({
   };
 
   return (
-    <div className="delivery-view__pedido">
+    <div ref={cartaoRef} className={`delivery-view__pedido${destacado ? " delivery-view__pedido--destacado" : ""}`}>
       {/* Cabeçalho: número + tempo */}
       <div className="delivery-view__pedido-topo">
         <span className="delivery-view__pedido-num">
@@ -171,12 +178,18 @@ export default function CardPedido({
               <button type="button" className="delivery-view__pedido-itens-repetir" onClick={lerItens}>Tentar de novo</button>
             </div>
           ) : itens && itens.length > 0 ? (
-            itens.map((it) => (
-              <div key={it.id} className="delivery-view__pedido-item">
-                <span>{it.qtd}× {it.nome}</span>
-                {it.obs && <span className="delivery-view__pedido-item-obs">, {it.obs}</span>}
-              </div>
-            ))
+            itens.map((it) => {
+              // As escolhas vêm escritas pelo servidor; pedido antigo sem
+              // elas mostra só o item, nunca o código cru das opções.
+              const escolhas = textoDasEscolhas(it);
+              return (
+                <div key={it.id} className="delivery-view__pedido-item">
+                  <span>{it.qtd}× {it.nome}</span>
+                  {it.obs && <span className="delivery-view__pedido-item-obs">, {it.obs}</span>}
+                  {escolhas && <span className="delivery-view__pedido-item-escolhas">{escolhas}</span>}
+                </div>
+              );
+            })
           ) : (
             <div className="delivery-view__pedido-itens-aviso">Sem itens detalhados.</div>
           )}

@@ -943,6 +943,12 @@
   flex-direction: column;
   gap: 6px;
 }
+/* O cartão que o aviso de pedido novo mandou abrir: contorno na cor do
+   estabelecimento por alguns segundos, para o olho achar o pedido. */
+.delivery-view__pedido--destacado {
+  outline: 3px solid var(--gm-accent);
+  outline-offset: 2px;
+}
 .delivery-view__pedido-topo {
   display: flex;
   align-items: center;
@@ -1008,6 +1014,13 @@
 .delivery-view__pedido-item-obs {
   color: var(--gm-muted);
   font-style: italic;
+}
+/* O que o cliente escolheu no item (complementos e opções), numa linha
+   própria logo abaixo do nome, como sai na via da cozinha. */
+.delivery-view__pedido-item-escolhas {
+  display: block;
+  color: var(--gm-muted);
+  padding-left: 1.4em;
 }
 .delivery-view__pedido-total {
   color: var(--gm-text);

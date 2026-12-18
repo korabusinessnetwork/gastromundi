@@ -88,7 +88,10 @@ describe("Vitrine respeita a assinatura (20270201)", () => {
     expect(existe).toBe(true);
     for (const funcao of ["criar_pedido_delivery", "cardapio_publico"]) {
       const quemDefine = arquivos.filter((a) => blocosDaFuncao(semComentario(ler(a)), funcao).length > 0);
-      expect(quemDefine.at(-1)).toBe(`${NOME}.sql`);
+      // Migration posterior pode redefinir a função (a 20270204 redefiniu);
+      // os testes seguintes exigem a trava em toda versão a partir desta.
+      expect(quemDefine).toContain(`${NOME}.sql`);
+      expect(quemDefine.at(-1) >= `${NOME}.sql`).toBe(true);
     }
   });
 

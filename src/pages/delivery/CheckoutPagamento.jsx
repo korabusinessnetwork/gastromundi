@@ -1,10 +1,18 @@
 // ──────────────────────────────────────────────────────────────────
 // CheckoutPagamento — forma de pagamento NA ENTREGA (sem gateway):
-// dinheiro (com "troco para quanto"), pix, cartão (levar maquininha).
+// dinheiro (com "troco para quanto"), pix, cartão (crédito ou débito, e
+// levar maquininha quando é entrega).
 // Mostra o total (subtotal + taxa) e o troco calculado só para exibir —
 // o servidor revalida tudo ao gravar o pedido.
 // ──────────────────────────────────────────────────────────────────
-import { calcularTroco, formatarPreco, valorDigitado } from "@/features/delivery/delivery";
+import { useRef, useState } from "react";
+import { calcularTroco, formatarPreco } from "@/features/delivery/delivery";
+import {
+  TIPOS_DE_CARTAO,
+  tipoDeCartaoValido,
+  totalDoPedido,
+  trocoAbaixoDoTotal,
+} from "@/features/delivery/regras/carrinho";
 import { useSairDoModal } from "./useSairDoModal";
 import "./CheckoutPagamento.css";
 import { LuBanknote, LuZap, LuCreditCard } from "react-icons/lu";
@@ -31,18 +39,41 @@ export default function CheckoutPagamento({
   onConfirmar,
   enviando,
   erro,
+  temFora = false,
+  onVerSacola,
 }) {
   // Sair daqui: tocar fora ou apertar Esc. Arrastar para selecionar
   // texto dentro do painel NÃO fecha — era esse o defeito.
   const fundo = useSairDoModal(onVoltar);
   const FORMAS = formasDePagamento(retirada);
-  const total = (Number(subtotal) || 0) + (Number(taxa) || 0);
+  // No centavo: 4,90 + 4,90 + 5,90 em ponto flutuante dava 15,700000000000001,
+  // e quem digitava 15,70 para pagar exato lia que o valor era menor que o total.
+  const total = totalDoPedido(subtotal, taxa);
   const troco = calcularTroco(dados.trocoPara, total);
-  const trocoDigitado = valorDigitado(dados.trocoPara);
   const trocoParaInvalido =
-    dados.forma === "dinheiro" && trocoDigitado > 0 && trocoDigitado < total;
+    dados.forma === "dinheiro" && trocoAbaixoDoTotal(dados.trocoPara, total);
 
-  const podeConfirmar = !!dados.forma && !trocoParaInvalido && !enviando;
+  // Crédito ou débito é pergunta obrigatória do cartão: a bancada precisa
+  // saber qual função passar na maquininha. Sem resposta, o botão não manda
+  // o pedido, e sim leva o cliente até a pergunta (como o produto faz com o
+  // grupo que falta), em vez de ficar apagado sem dizer por quê.
+  const faltaTipoDoCartao = dados.forma === "cartao" && !tipoDeCartaoValido(dados.cartaoTipo);
+  const [cobrarTipo, setCobrarTipo] = useState(false);
+  const perguntaCartao = useRef(null);
+
+  // Item que acabou na sacola: o servidor recusaria de novo. A saída é tirar
+  // o item, então o caminho até a sacola fica aqui mesmo. Sem crédito ou
+  // débito o botão continua tocável, porque o toque leva até a pergunta.
+  const travado = !dados.forma || trocoParaInvalido || temFora || enviando;
+
+  function confirmar() {
+    if (faltaTipoDoCartao) {
+      setCobrarTipo(true);
+      perguntaCartao.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      return;
+    }
+    onConfirmar();
+  }
 
   return (
     <div className="modal-fundo" {...fundo}>
@@ -96,7 +127,7 @@ export default function CheckoutPagamento({
               />
               {trocoParaInvalido && (
                 <p className="linha-sacola__extra checkout-pagamento__troco-erro">
-                  O valor precisa ser maior que o total ({formatarPreco(total)}).
+                  O valor precisa ser igual ou maior que o total ({formatarPreco(total)}).
                 </p>
               )}
               {troco > 0 && (
@@ -108,6 +139,46 @@ export default function CheckoutPagamento({
           )}
 
           {dados.forma === "cartao" && (
+            <div
+              ref={perguntaCartao}
+              className={`cartao-tipo${cobrarTipo && faltaTipoDoCartao ? " cartao-tipo--pendente" : ""}`}
+              role="group"
+              aria-labelledby="cartao-tipo-pergunta"
+            >
+              <p className="cartao-tipo__pergunta" id="cartao-tipo-pergunta">
+                Crédito ou débito?
+              </p>
+              <div className="cartao-tipo__opcoes">
+                {TIPOS_DE_CARTAO.map((t) => {
+                  const ativo = dados.cartaoTipo === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`cartao-tipo__opcao${ativo ? " cartao-tipo__opcao--ativa" : ""}`}
+                      aria-pressed={ativo}
+                      onClick={() => {
+                        setCobrarTipo(false);
+                        onMudar({ cartaoTipo: t.id });
+                      }}
+                    >
+                      {t.nome}
+                    </button>
+                  );
+                })}
+              </div>
+              {cobrarTipo && faltaTipoDoCartao && (
+                <p className="linha-sacola__extra cartao-tipo__aviso" role="alert">
+                  Escolha crédito ou débito para confirmar o pedido.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Levar a maquininha só existe na entrega. Na retirada o cartão é
+              passado no balcão de qualquer jeito, e o interruptor só criava
+              dúvida e escrevia "levar maquininha" na comanda do balcão. */}
+          {dados.forma === "cartao" && !retirada && (
             <button
               type="button"
               className="forma forma--toggle"
@@ -119,9 +190,7 @@ export default function CheckoutPagamento({
               >
                 {dados.levarMaquininha ? "✓" : ""}
               </span>
-              <span className="forma__nome">
-                {retirada ? "Vou pagar na maquininha do balcão" : "Levar a maquininha de cartão"}
-              </span>
+              <span className="forma__nome">Levar a maquininha de cartão</span>
             </button>
           )}
 
@@ -152,12 +221,32 @@ export default function CheckoutPagamento({
             </div>
           )}
 
+          {/* O cardápio foi conferido de novo depois da recusa (ou sozinho,
+              com a vitrine aberta) e um item da sacola não está mais lá. */}
+          {temFora && (
+            <div className="vitrine__aviso vitrine__aviso--erro">
+              <span>Um item da sua sacola acabou. Tire o item marcado para continuar.</span>
+              {onVerSacola && (
+                <button type="button" className="vitrine__aviso-acao" onClick={onVerSacola}>
+                  Ir para a sacola
+                </button>
+              )}
+            </div>
+          )}
+
           <button
-            className="btn btn--primario"
-            onClick={onConfirmar}
-            disabled={!podeConfirmar}
+            className={`btn btn--primario${faltaTipoDoCartao ? " btn--bloqueado" : ""}`}
+            onClick={confirmar}
+            disabled={travado}
+            aria-disabled={faltaTipoDoCartao || undefined}
           >
-            <span>{enviando ? "Enviando pedido…" : "Confirmar pedido"}</span>
+            <span>
+              {enviando
+                ? "Enviando pedido…"
+                : faltaTipoDoCartao
+                  ? "Escolha crédito ou débito"
+                  : "Confirmar pedido"}
+            </span>
             <span className="btn__preco">{formatarPreco(total)}</span>
           </button>
         </div>

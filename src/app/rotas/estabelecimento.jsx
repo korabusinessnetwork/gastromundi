@@ -19,6 +19,7 @@ import HistoricoNfcePage from "@/pages/desktop/HistoricoNfcePage";
 import PainelFiscalPage from "@/pages/desktop/PainelFiscalPage";
 import DashboardPage from "@/pages/desktop/DashboardPage";
 import MODULOS from "@/constants/modulos";
+import ProvedorPedidosDelivery from "@/app/ProvedorPedidosDelivery";
 
 /**
  * Uma tela do computador dentro de `/app`: exige a permissão do papel e, se a
@@ -42,22 +43,29 @@ function telaDoApp(path, Pagina, permissao, modulo, moduloLabel) {
 export const rotasEstabelecimento = [
   { path: "/login", element: <LoginPage /> },
 
-  // Palm, tirar pedidos.
+  // Palm, tirar pedidos. A central de pedidos do delivery envolve a
+  // superfície inteira, para o aviso de pedido novo valer em qualquer tela
+  // (ela só liga para quem tem acesso ao delivery).
   {
     path: "/palm",
     element: (
       <PrivateRoute requiredPermission="palm">
-        <MobilePage />
+        <ProvedorPedidosDelivery>
+          <MobilePage />
+        </ProvedorPedidosDelivery>
       </PrivateRoute>
     ),
   },
 
-  // Computador, gestão completa.
+  // Computador, gestão completa. Mesma central do delivery: trocar de tela
+  // dentro de /app não a desmonta.
   {
     path: "/app",
     element: (
       <PrivateRoute>
-        <DesktopLayout />
+        <ProvedorPedidosDelivery>
+          <DesktopLayout />
+        </ProvedorPedidosDelivery>
       </PrivateRoute>
     ),
     children: [

@@ -1,0 +1,113 @@
+/* Aviso de pedido de delivery por cima de qualquer tela do estabelecimento.
+   No alto e ao centro: o pé da tela já tem o aviso de versão nova, o canto de
+   baixo tem o Jarvas e o canto de cima tem os avisos curtos (toasts). Cores
+   do tema do estabelecimento (--gm-*), com reserva para quando faltar. */
+.aviso-delivery {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(460px, calc(100vw - 24px));
+  box-sizing: border-box;
+  font-family: var(--gm-font-texto, Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.aviso-delivery__pedido {
+  display: flex;
+  align-items: stretch;
+  border-radius: 14px;
+  background: var(--gm-card, #1b1930);
+  color: var(--gm-text, #fff);
+  border: 2px solid var(--gm-accent, #473ca8);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+/* O cartão inteiro é o botão: alvo grande, bom para o toque no balcão. */
+.aviso-delivery__abrir,
+.aviso-delivery__som {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aviso-delivery__icone {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--gm-accent, #473ca8);
+}
+
+.aviso-delivery__textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.aviso-delivery__titulo {
+  font-weight: 800;
+}
+
+.aviso-delivery__detalhe {
+  color: var(--gm-muted, #b9b6d3);
+  overflow-wrap: anywhere;
+}
+
+.aviso-delivery__acao {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--gm-accent, #473ca8);
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.aviso-delivery__fechar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  border: none;
+  border-left: 1px solid var(--gm-border, rgba(255, 255, 255, 0.15));
+  background: transparent;
+  color: var(--gm-muted, #b9b6d3);
+  cursor: pointer;
+}
+
+.aviso-delivery__fechar svg {
+  width: 18px;
+  height: 18px;
+}
+
+.aviso-delivery__som {
+  border-radius: 14px;
+  background: var(--gm-card, #1b1930);
+  border: 2px solid var(--gm-warn, #d99a1e);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+.aviso-delivery__som .aviso-delivery__icone {
+  color: var(--gm-warn, #d99a1e);
+}

@@ -49,6 +49,93 @@ async function jsonComPrazo(url, { signal, ...opcoes } = {}, ms = PRAZO_TERCEIRO
   }
 }
 
+// ── CEP novo × endereço que já está na tela ────────────────────────
+
+/** Texto para comparar: sem acento, sem caixa e sem espaço sobrando. */
+function comparavel(texto) {
+  return String(texto ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** "Porto Alegre/RS" e "porto alegre" são a mesma cidade. */
+function soCidade(texto) {
+  return comparavel(String(texto ?? "").split("/")[0]);
+}
+
+/**
+ * O que a resposta do ViaCEP muda nos campos de endereço.
+ *
+ * Antes a resposta só preenchia campo VAZIO. Como o formulário já abre com
+ * o endereço do último pedido, trocar o CEP não trocava mais nada: o pedido
+ * saía com o CEP do trabalho, a rua de casa e a taxa do bairro de casa.
+ *
+ * Agora o CEP novo manda: cidade, bairro e rua passam a ser os dele. Só
+ * fica o que a pessoa digitou DEPOIS de trocar o CEP (`antes` é a foto dos
+ * campos no instante em que a busca começou, `agora` é o que está na tela
+ * quando a resposta chega), que era a intenção original de não atropelar
+ * quem digita enquanto o ViaCEP responde. Número e complemento eram da rua
+ * de antes, então saem quando a rua troca por outra (rua que estava vazia
+ * e foi preenchida não é troca).
+ *
+ * O CEP geral de cidade pequena não traz rua nem bairro. Aí o que estava na
+ * tela continua, a não ser que seja de outra cidade.
+ *
+ * Quando o CEP é o mesmo do endereço que já está na tela (o lembrado do
+ * último pedido, ao reabrir o formulário), nada é trocado: só se completa o
+ * campo que está vazio, como sempre foi.
+ *
+ * @param {object} p
+ * @param {{cidade?: string, bairro?: string, rua?: string, numero?: string, complemento?: string}} p.antes
+ * @param {{cidade?: string, bairro?: string, rua?: string, numero?: string, complemento?: string}} p.agora
+ * @param {{bairro?: string, logradouro?: string, cidade?: string, uf?: string}} p.viaCep
+ * @param {boolean} p.cepNovo o CEP é outro que não o do endereço na tela
+ * @returns {object} o que mudar nos dados da entrega
+ */
+export function enderecoDoCep({ antes, agora, viaCep, cepNovo }) {
+  const cidadeCep = [viaCep?.cidade, viaCep?.uf].filter(Boolean).join("/");
+  const bairroCep = String(viaCep?.bairro ?? "").trim();
+  const ruaCep = String(viaCep?.logradouro ?? "").trim();
+  const atual = (campo) => agora?.[campo] ?? "";
+
+  if (!cepNovo) {
+    return {
+      bairro: atual("bairro") || bairroCep,
+      cidade: atual("cidade") || cidadeCep,
+      rua: atual("rua") || ruaCep,
+    };
+  }
+
+  const mexeu = (campo) => String(agora?.[campo] ?? "") !== String(antes?.[campo] ?? "");
+  // Só dá para dizer que é outra cidade quando havia uma cidade na tela.
+  const outraCidade =
+    Boolean(soCidade(cidadeCep)) &&
+    Boolean(soCidade(antes?.cidade)) &&
+    soCidade(cidadeCep) !== soCidade(antes?.cidade);
+  const doCep = (campo, valorDoCep) => {
+    if (mexeu(campo)) return atual(campo);
+    if (valorDoCep) return valorDoCep;
+    return outraCidade ? "" : atual(campo);
+  };
+
+  const patch = {
+    cidade: mexeu("cidade") ? atual("cidade") : cidadeCep || atual("cidade"),
+    bairro: doCep("bairro", bairroCep),
+    rua: doCep("rua", ruaCep),
+  };
+  // Rua que estava vazia e ganhou a do CEP não é troca de rua: o número
+  // digitado antes do CEP é da pessoa e fica.
+  const ruaTrocou = Boolean(comparavel(antes?.rua)) && comparavel(patch.rua) !== comparavel(antes?.rua);
+  if (ruaTrocou) {
+    if (!mexeu("numero")) patch.numero = "";
+    if (!mexeu("complemento")) patch.complemento = "";
+  }
+  return patch;
+}
+
 // ── ViaCEP (grátis, frontend) — degradação graciosa ────────────────
 
 /**

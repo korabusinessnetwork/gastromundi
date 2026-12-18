@@ -869,7 +869,7 @@ describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", (
 // local pela relida segundos depois de gravar, e a carga do caixa só tem a
 // relida) não trazia o combo: `venda_itens` guardava só o produto de cada
 // linha. Cancelar uma venda com combo de vários produtos ou com escolha
-// devolvia ao estoque só o principal, sem aviso. Desde a 20270204 o item guarda
+// devolvia ao estoque só o principal, sem aviso. Desde a 20270206 o item guarda
 // a composição (venda_itens.composicao), e a relida volta com ela.
 describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038)", () => {
   const COMPOSICAO_DO_COMBO = {

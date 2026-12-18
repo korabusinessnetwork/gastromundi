@@ -5,13 +5,17 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## I. Estoque do combo no cancelamento (rodada 206, TD038)
 
-1. **Aplicar a migration `20270204_composicao_do_item_da_venda` logo depois que o app novo estiver no ar.**
+1. **Aplicar a migration `20270206_composicao_do_item_da_venda` (era 20270204; mudou de número porque a
+   revisão do delivery entrou na main com a 20270204 e a 20270205) logo depois que o app novo estiver no ar.**
    O app funciona com e sem ela, mas cada venda feita antes de aplicar fica sem a composição do combo e, se
    for cancelada, devolve ao estoque só o produto principal. As vendas antigas não têm como ser
    recuperadas.
-2. **Decidir (TD039):** cancelar uma venda do delivery devolve ao estoque produtos que a venda do delivery
-   nunca baixou. A venda do delivery deve passar a baixar estoque, ou o cancelamento dela deve deixar de
-   devolver?
+2. **Decidir (TD039):** a venda do delivery entregue antes da migration 20270205 (revisão do delivery)
+   nunca baixou estoque, e cancelar uma delas devolve ao estoque o que nunca saiu. O cancelamento dessas
+   vendas antigas deve deixar de devolver? (As vendas do delivery novas baixam estoque; falta só a função do
+   delivery gravar a composição do combo, que é correção minha, sem decisão sua.)
+3. As migrations do delivery (20270204 e 20270205), da outra sessão, também ainda não estão em produção. A
+   20270206 não depende delas, nem elas dela.
 
 ## H. Cancelar venda com a senha conferida no banco (rodada 205, TD035)
 

@@ -223,10 +223,10 @@ export function CaixaProvider({ children }) {
   // Venda relida do banco (a carga ou o tempo real, buscarVendaCompleta) é
   // quase sempre a que está aqui: o tempo real avisa também o aparelho que
   // gravou a venda, e o tratador troca a cópia local pela relida segundos
-  // depois de gravar. Desde a 20270204 (TD038, rodada 206) o item guarda a
+  // depois de gravar. Desde a 20270206 (TD038, rodada 206) o item guarda a
   // composição do combo, e a relida volta com os outros produtos do combo e as
   // escolhas: a devolução e a lista a conferir pegam todos. Venda gravada antes
-  // da 20270204, ou lida de um banco que ainda não a tem, continua só com o
+  // da 20270206, ou lida de um banco que ainda não a tem, continua só com o
   // produto de cada linha, e aí volta só o principal; não há de onde recuperar
   // a composição dela. Produto com quantidade zero (fator de conversão muito
   // pequeno) não tem nada a voltar e fica de fora.
@@ -341,7 +341,7 @@ export function CaixaProvider({ children }) {
 
     // R-07: o que a venda tirou do estoque volta. A conta é a mesma da baixa
     // (estoqueDaVenda). A venda relida do banco traz a composição do combo e
-    // as escolhas desde a 20270204 (TD038); a gravada antes dela, ou lida de
+    // as escolhas desde a 20270206 (TD038); a gravada antes dela, ou lida de
     // um banco sem ela, devolve só o produto principal (ver
     // estoqueDaVendaComNomes). Subproduto de combo não volta (não há entrada
     // de subproduto no banco).

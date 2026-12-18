@@ -199,7 +199,7 @@ describe("mapearVendaParaLinhas", () => {
 });
 
 // TD038 (rodada 206): o item leva a parte do combo que a conta do estoque usa
-// (venda_itens.composicao, 20270204). Antes a linha guardava só o produto, e a
+// (venda_itens.composicao, 20270206). Antes a linha guardava só o produto, e a
 // venda relida do banco devolvia no cancelamento só o principal do combo.
 describe("composição do item na ida e na volta (TD038)", () => {
   const comCombo = {

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { LuPrinter, LuCircleCheck, LuCircleAlert } from "react-icons/lu";
 import { enviarViaProducao } from "@/features/impressao/regras/despacho";
-import { carregarItensPedido } from "@/features/delivery/dados/deliveryPedidos";
+import { carregarItensPedido, obsDaVia } from "@/features/delivery/dados/deliveryPedidos";
 
 /**
  * Reimpressão da via de produção de UM pedido de delivery, na própria aba
@@ -42,7 +42,9 @@ export default function BotaoReimprimirPedido({ pedido }) {
     // O formato que `montarViaProducao` espera é o do `pending` (name/qty),
     // não o da tabela do delivery (nome/qtd). Traduzir aqui mantém o
     // caminho de impressão idêntico ao do lançamento do PDV — mesmo
-    // roteamento por ponto, mesmo papel.
+    // roteamento por ponto, mesmo papel. As escolhas do cliente (sabores,
+    // borda, adicionais) vão junto, na mesma linha de observação da via que
+    // sai sozinha; antes a reimpressão saía só com "1x Pizza grande".
     const { error } = await enviarViaProducao({
       id: pedido.id,
       comanda:
@@ -54,7 +56,7 @@ export default function BotaoReimprimirPedido({ pedido }) {
         id: i.produto_id ?? i.combo_id ?? null,
         name: i.nome,
         qty: i.qtd,
-        obs: i.obs ? [i.obs] : [],
+        obs: obsDaVia(i),
       })),
     });
 

@@ -1053,3 +1053,139 @@ describe("CheckoutEntrega — rua e número separados", () => {
     );
   });
 });
+
+// ──────────────────────────────────────────────────────────────────
+// Rodada do delivery de 18/12/2026, item 6 — CEP novo troca o endereço.
+//
+// A resposta do ViaCEP só preenchia campo VAZIO. O formulário já abre com
+// o endereço do último pedido, então trocar o CEP não trocava mais nada: o
+// pedido saía com o CEP do trabalho, a rua de casa e a taxa do bairro de
+// casa. Agora o CEP novo manda, e só fica o que a pessoa digitou depois de
+// trocar o CEP.
+// ──────────────────────────────────────────────────────────────────
+
+const LEMBRADO = {
+  ...ENTREGA_INICIAL,
+  nome: "Ana",
+  telefone: TELEFONE,
+  cep: "90010000",
+  cidade: "Porto Alegre/RS",
+  bairro: "Centro",
+  rua: "Rua dos Andradas",
+  numero: "1001",
+  complemento: "Ap 3",
+};
+
+const VIACEP_TRABALHO = {
+  data: {
+    bairro: "Jardim Botânico",
+    logradouro: "Avenida Bento Gonçalves",
+    cidade: "Porto Alegre",
+    uf: "RS",
+  },
+  error: null,
+};
+
+function PalcoLembrado({ inicial = LEMBRADO }) {
+  const [dados, setDados] = useState(inicial);
+  return (
+    <CheckoutEntrega
+      slug={SLUG}
+      dados={dados}
+      onMudar={(patch) => setDados((d) => ({ ...d, ...patch }))}
+      onVoltar={() => {}}
+      onAvancar={() => {}}
+    />
+  );
+}
+
+async function montarLembrado(inicial) {
+  await act(async () => {
+    render(<PalcoLembrado inicial={inicial} />);
+  });
+}
+
+describe("CheckoutEntrega, CEP novo troca o endereço (rodada do delivery, item 6)", () => {
+  it("reabrir com o endereço lembrado não troca nada", async () => {
+    // O ViaCEP escreve diferente do que a pessoa guardou: reabrir o
+    // formulário não pode trocar o bairro (e a taxa) por conta própria.
+    mockViaCep.mockResolvedValue({
+      data: { bairro: "Centro Histórico", logradouro: "Rua dos Andradas", cidade: "Porto Alegre", uf: "RS" },
+      error: null,
+    });
+    await montarLembrado();
+    await assentar();
+
+    expect(campo("Bairro")).toHaveValue("Centro");
+    expect(campo("Rua")).toHaveValue("Rua dos Andradas");
+    expect(campo("Número")).toHaveValue("1001");
+  });
+
+  it("trocar o CEP traz cidade, bairro e rua do CEP novo e tira o número da rua velha", async () => {
+    mockViaCep.mockResolvedValue(VIACEP_TRABALHO);
+    await montarLembrado();
+    await assentar();
+
+    digitar("CEP", "91530000");
+    await assentar();
+
+    expect(campo("Bairro")).toHaveValue("Jardim Botânico");
+    expect(campo("Rua")).toHaveValue("Avenida Bento Gonçalves");
+    expect(campo("Cidade")).toHaveValue("Porto Alegre/RS");
+    // O número e o complemento eram da Rua dos Andradas.
+    expect(campo("Número")).toHaveValue("");
+    expect(screen.getByLabelText(/^Complemento/)).toHaveValue("");
+  });
+
+  it("a taxa é calculada com o bairro do CEP novo", async () => {
+    mockViaCep.mockResolvedValue(VIACEP_TRABALHO);
+    await montarLembrado();
+    await assentar();
+
+    digitar("CEP", "91530000");
+    await assentar();
+    // O bairro novo chega depois do primeiro disparo do debounce: a taxa é
+    // pedida de novo com ele, e é essa que vale.
+    await assentar();
+
+    expect(mockCalcularTaxa).toHaveBeenLastCalledWith(SLUG, "91530000", "Jardim Botânico");
+    expect(screen.getByText("R$ 7,50")).toBeInTheDocument();
+  });
+
+  it("o que a pessoa digita depois de trocar o CEP continua valendo", async () => {
+    await montarLembrado();
+    await assentar();
+
+    const { promessa, resolver } = pendente();
+    mockViaCep.mockReturnValue(promessa);
+    digitar("CEP", "91530000");
+    // Enquanto o ViaCEP responde, ela corrige o bairro e já põe o número.
+    digitar("Bairro", "Partenon");
+    digitar("Número", "500");
+
+    resolver(VIACEP_TRABALHO);
+    await assentar();
+
+    expect(campo("Bairro")).toHaveValue("Partenon");
+    expect(campo("Número")).toHaveValue("500");
+    // O que ela não tocou vem do CEP novo.
+    expect(campo("Rua")).toHaveValue("Avenida Bento Gonçalves");
+  });
+
+  it("CEP geral de outra cidade limpa a rua e o bairro da cidade antiga", async () => {
+    mockViaCep.mockResolvedValue({
+      data: { bairro: "", logradouro: "", cidade: "Gramado", uf: "RS" },
+      error: null,
+    });
+    await montarLembrado();
+    await assentar();
+
+    digitar("CEP", "95670000");
+    await assentar();
+
+    expect(campo("Cidade")).toHaveValue("Gramado/RS");
+    expect(campo("Bairro")).toHaveValue("");
+    expect(campo("Rua")).toHaveValue("");
+    expect(campo("Número")).toHaveValue("");
+  });
+});

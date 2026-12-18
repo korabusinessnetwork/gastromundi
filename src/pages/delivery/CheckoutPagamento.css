@@ -28,3 +28,59 @@
 .linha-sacola__extra.checkout-pagamento__troco-valor {
   margin-top: 6px;
 }
+
+/* ── Crédito ou débito? ────────────────────────────────────────────
+   Duas respostas grandes lado a lado, no mesmo desenho dos cartões de
+   "Receber em casa / Retirar no local": é uma escolha de um toque, com o
+   polegar, e não um campo de formulário. */
+.cartao-tipo {
+  margin: 4px 0 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+}
+
+/* Quem tocou em confirmar sem responder: a pergunta acende na cor do tema. */
+.cartao-tipo--pendente {
+  border-color: var(--gm-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gm-accent) 35%, transparent);
+}
+
+.cartao-tipo__pergunta {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.cartao-tipo__opcoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.cartao-tipo__opcao {
+  min-height: 52px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 2px solid var(--gm-border);
+  background: var(--gm-card);
+  /* Botão não herda a cor do documento (o navegador aplica `buttontext`). */
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.cartao-tipo__opcao--ativa {
+  border-color: var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 12%, transparent);
+  color: var(--gm-accent);
+}
+
+.linha-sacola__extra.cartao-tipo__aviso {
+  margin: 10px 0 0;
+  color: var(--gm-red);
+}

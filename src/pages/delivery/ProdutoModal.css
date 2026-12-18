@@ -149,3 +149,32 @@
 .opcao-qtd__valor--ativa {
   color: var(--gm-accent);
 }
+
+/* ── O que vem no combo ────────────────────────────────────────────
+   Uma caixa discreta entre a foto e as escolhas: responde "o que eu
+   levo?" antes de perguntar qualquer coisa. Classes próprias, nada aqui
+   sobrescreve o que vitrine.css declara. */
+.produto-inclui {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+}
+
+.produto-inclui__titulo {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gm-muted);
+}
+
+.produto-inclui__lista {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.produto-inclui__item {
+  font-size: 15px;
+  line-height: 1.5;
+}

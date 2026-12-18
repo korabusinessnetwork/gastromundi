@@ -27,6 +27,7 @@ import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
+import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 
 
 import { PAGE } from "@/pages/mobile/pagina/apoio";
@@ -52,6 +53,15 @@ export function useMobilePage() {
   const [aba, setAba] = useState("pedido"); // pedido | comandas | painel | mais
   // Módulo aberto por cima da aba "Mais" (chave de MODULOS_MAIS) ou null.
   const [moduloAberto, setModuloAberto] = useState(null);
+  // Toque no aviso de pedido novo do delivery (ou na notificação do sistema):
+  // o pedido abre aqui mesmo, no módulo Delivery do Palm, sem sair para a tela
+  // do computador. O módulo troca o filtro para a etapa do pedido.
+  const focoDelivery = useCentralPedidosDelivery()?.foco;
+  useEffect(() => {
+    if (!focoDelivery) return;
+    setAba("mais");
+    setModuloAberto("delivery");
+  }, [focoDelivery]);
   const [cartItems, setCartItems] = useState([]);
   const [salvando, setSalvando] = useState(false);
   const [limite, setLimite] = useState(PAGE);

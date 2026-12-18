@@ -29,6 +29,12 @@ import {
   unidadesDoGrupo,
   combinaComBusca,
 } from "@/features/delivery/delivery";
+import {
+  itensDoCombo,
+  podeAumentarItem,
+  podeAumentarOpcao,
+  QTD_MAXIMA_DO_ITEM,
+} from "@/features/delivery/regras/carrinho";
 import { useSairDoModal } from "./useSairDoModal";
 import "./ProdutoModal.css";
 
@@ -136,6 +142,10 @@ function GrupoBloco({
           // No teto, o que ainda não entrou sai de alcance; o que já entrou
           // continua inteiro na tela, e sai pelo "−".
           const foraDeAlcance = noLimite && !ativa;
+          // O "+" para no máximo do grupo e, no grupo sem máximo, no mesmo
+          // teto de porções que o servidor aceita: o cliente não monta o que
+          // seria recusado no último toque. Escolha única troca a opção.
+          const semMais = !escolhaUnica && !podeAumentarOpcao(grupo, escolhido, c.id);
           return (
             <div className="opcao-linha" key={c.id}>
               <button
@@ -144,7 +154,7 @@ function GrupoBloco({
                 onClick={() => onAjustar(grupo, c, 1)}
                 aria-pressed={ativa}
                 aria-label={c.nome}
-                disabled={noLimite}
+                disabled={semMais}
               >
                 {escolhaUnica && (
                   <span className="opcao__marca opcao__marca--radio">
@@ -186,7 +196,7 @@ function GrupoBloco({
                     type="button"
                     className="opcao-qtd__botao"
                     onClick={() => onAjustar(grupo, c, 1)}
-                    disabled={noLimite}
+                    disabled={semMais}
                     aria-label={`Somar um ${c.nome}`}
                   >
                     +
@@ -238,6 +248,8 @@ export default function ProdutoModal({
   const gruposRef = useRef({}); // grupoId → nó, para rolar até o pendente
 
   const grupos = useMemo(() => produto?.grupos ?? [], [produto]);
+  // O que vem no combo. Produto não tem `inclui`, e a lista fica vazia.
+  const inclui = useMemo(() => itensDoCombo(produto?.inclui), [produto]);
 
   // Ordem de exibição (pai antes dos filhos) é a ordem dos passos: o
   // número no cabeçalho tem de bater com o que a pessoa vê descendo.
@@ -251,20 +263,20 @@ export default function ProdutoModal({
     setDestaque(null); // qualquer escolha limpa o destaque de erro
     setSelecoes((prev) => {
       const atual = prev[grupo.id] ?? {};
-      const max = Number(grupo.max) > 0 ? Number(grupo.max) : Infinity;
       const chave = String(comp.id);
       const qtdAtual = atual[chave] ?? 0;
 
       // Grupo de escolha única (max 1): tocar troca a opção, tocar de novo
       // na mesma tira. É o que se espera de um rádio.
-      if (max === 1) {
+      if (Number(grupo.max) === 1) {
         return { ...prev, [grupo.id]: qtdAtual > 0 ? {} : { [chave]: 1 } };
       }
 
       const proxima = qtdAtual + passo;
       if (proxima < 0) return prev;
-      // Respeita o máximo do grupo em UNIDADES (0 = sem limite).
-      if (passo > 0 && unidadesDoGrupo(atual) >= max) return prev;
+      // Respeita o máximo do grupo em UNIDADES (0 = sem limite) e o teto
+      // de porções da opção, o mesmo do servidor.
+      if (passo > 0 && !podeAumentarOpcao(grupo, atual, chave)) return prev;
 
       const nova = { ...atual };
       if (proxima === 0) delete nova[chave];
@@ -371,6 +383,21 @@ export default function ProdutoModal({
             {produto?.descricao && <p className="produto-hero__desc">{produto.descricao}</p>}
           </div>
 
+          {/* Combo: o que vem nele, antes das escolhas. Sem isto o cliente
+              tocava em "Combo Família" sem saber se vinham 2 ou 4 lanches. */}
+          {inclui.length > 0 && (
+            <div className="produto-inclui">
+              <p className="produto-inclui__titulo">Vem no combo</p>
+              <ul className="produto-inclui__lista">
+                {inclui.map((texto, i) => (
+                  <li key={`${i}-${texto}`} className="produto-inclui__item">
+                    {texto}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {grupos.map((g) => (
             <GrupoBloco
               key={g.id}
@@ -430,7 +457,8 @@ export default function ProdutoModal({
             </span>
             <button
               className="qtd__botao"
-              onClick={() => setQtd((q) => Math.min(99, q + 1))}
+              onClick={() => setQtd((q) => Math.min(QTD_MAXIMA_DO_ITEM, q + 1))}
+              disabled={!podeAumentarItem(qtd)}
               aria-label="Aumentar quantidade"
             >
               +

@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270204 · Composição do item da venda (TD038, rodada 206)
+-- 20270206 · Composição do item da venda (TD038, rodada 206)
 --
 -- O DEFEITO
 -- Cancelar uma venda com combo de vários produtos ou com grupo de escolha
@@ -32,7 +32,7 @@
 -- ORDEM SEGURA
 -- O app funciona antes e depois desta migration. Antes, a função da 20270110
 -- ignora a chave "composicao" que o app manda: jsonb_to_recordset lê só as
--- colunas declaradas (provado no cenário 95). E a leitura do app, quando o
+-- colunas declaradas (provado no cenário 97). E a leitura do app, quando o
 -- banco recusa a coluna nova (42703 ou PGRST204), relê com as colunas de antes.
 --
 -- SEGURANÇA
@@ -63,7 +63,7 @@ ALTER TABLE public.venda_itens ADD CONSTRAINT venda_itens_composicao_valida CHEC
 ALTER TABLE public.venda_itens VALIDATE CONSTRAINT venda_itens_composicao_valida;
 
 COMMENT ON COLUMN public.venda_itens.composicao IS
-  'Combo do item como a baixa de estoque o usou: {"produtos": [{"id", "quantidade", "nome"}], "escolhas": [{"produtoId", "qtd", "nome"}]}. Nula sem combo e nas vendas anteriores à 20270204. TD038.';
+  'Combo do item como a baixa de estoque o usou: {"produtos": [{"id", "quantidade", "nome"}], "escolhas": [{"produtoId", "qtd", "nome"}]}. Nula sem combo e nas vendas anteriores à 20270206. TD038.';
 
 -- ── 2. A gravação da venda leva a composição ──────────────────────
 -- Cópia da 20270110 com a coluna a mais (o guarda
@@ -132,4 +132,4 @@ REVOKE EXECUTE ON FUNCTION public.registrar_venda_completa(jsonb, jsonb, jsonb) 
 GRANT EXECUTE ON FUNCTION public.registrar_venda_completa(jsonb, jsonb, jsonb) TO authenticated;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270204_composicao_do_item_da_venda');
+SELECT public.vigia_aceitar('20270206_composicao_do_item_da_venda');

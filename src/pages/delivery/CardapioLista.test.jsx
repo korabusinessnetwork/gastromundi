@@ -148,7 +148,9 @@ describe("CardapioLista, o que a vitrine mostra", () => {
       combos: [{ combo_id: "c1", nome: "Combo Casal", preco: 60 }],
     });
 
-    expect(screen.getByText("Monte seu combo")).toBeInTheDocument();
+    // Sem nada para escolher, a seção não promete "Monte seu combo".
+    expect(screen.getByText("Combos")).toBeInTheDocument();
+    expect(screen.queryByText("Monte seu combo")).toBeNull();
     await user.click(screen.getByRole("button", { name: /combo casal/i }));
 
     expect(onAbrir.mock.calls[0][0].combo_id).toBe("c1");
@@ -182,5 +184,78 @@ describe("CardapioLista, o que a vitrine mostra", () => {
     montar({ produtos: [produto({ preco: 25.5 })] });
 
     expect(screen.getByText("R$ 25,50")).toBeInTheDocument();
+  });
+});
+
+// Rodada do delivery de 18/12/2026, item 5. O combo chegava à vitrine só
+// com nome e preço, a lista o montava com `grupos: []`, e "Monte seu combo"
+// vendia o combo sem nenhuma escolha: a cozinha recebia "Lanche + Refri"
+// sem saber qual lanche nem qual bebida. cardapio_publico (20270204) passou
+// a mandar `grupos` e `inclui`.
+describe("CardapioLista, combo com escolhas e com o que vem nele", () => {
+  const GRUPO_BEBIDA = {
+    id: "g-bebida",
+    nome: "Bebida",
+    min: 1,
+    max: 1,
+    regra: "soma",
+    itens: [
+      { id: "o-coca", nome: "Coca", preco: 0 },
+      { id: "o-suco", nome: "Suco", preco: 3 },
+    ],
+    subgrupos: [],
+  };
+  const COMBO = {
+    combo_id: "c1",
+    nome: "Lanche + Bebida",
+    preco: 30,
+    inclui: [
+      { nome: "X-Burguer", qtd: 1 },
+      { nome: "Batata P", qtd: 2 },
+    ],
+    grupos: [GRUPO_BEBIDA],
+  };
+
+  it("os grupos do combo chegam ao modal como os do produto", async () => {
+    const user = userEvent.setup();
+    const { onAbrir } = montar({ produtos: [], combos: [COMBO] });
+
+    await user.click(screen.getByRole("button", { name: /lanche \+ bebida/i }));
+
+    const aberto = onAbrir.mock.calls[0][0];
+    expect(aberto.combo_id).toBe("c1");
+    expect(aberto.produto_id).toBeNull();
+    expect(aberto.grupos).toEqual([GRUPO_BEBIDA]);
+    expect(aberto.inclui).toEqual(COMBO.inclui);
+  });
+
+  it("com escolha em todo combo, a seção promete 'Monte seu combo'", () => {
+    montar({ produtos: [], combos: [COMBO] });
+    expect(screen.getByText("Monte seu combo")).toBeInTheDocument();
+  });
+
+  it("com um combo fechado na lista, a seção volta a ser só 'Combos'", () => {
+    montar({
+      produtos: [],
+      combos: [COMBO, { combo_id: "c2", nome: "Combo Fixo", preco: 20, grupos: [], inclui: [] }],
+    });
+    expect(screen.getByText("Combos")).toBeInTheDocument();
+    expect(screen.queryByText("Monte seu combo")).toBeNull();
+  });
+
+  it("o card diz o que vem no combo, com a quantidade", () => {
+    montar({ produtos: [], combos: [COMBO] });
+    expect(screen.getByText("X-Burguer, 2x Batata P")).toBeInTheDocument();
+  });
+
+  it("servidor antigo, sem grupos nem inclui, não quebra o combo", async () => {
+    const user = userEvent.setup();
+    const { onAbrir } = montar({
+      produtos: [],
+      combos: [{ combo_id: "c9", nome: "Combo Velho", preco: 10 }],
+    });
+    await user.click(screen.getByRole("button", { name: /combo velho/i }));
+    expect(onAbrir.mock.calls[0][0].grupos).toEqual([]);
+    expect(onAbrir.mock.calls[0][0].inclui).toEqual([]);
   });
 });

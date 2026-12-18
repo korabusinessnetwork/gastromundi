@@ -145,7 +145,7 @@ export function mapearVendaParaLinhas(sale) {
     cancelado_por: item.canceladoPor ?? null,
     // TD038 (rodada 206): a parte do combo que a conta do estoque usa, para a
     // venda relida do banco devolver no cancelamento o mesmo que tirou. Banco
-    // antes da 20270204 ignora a chave: a função lê só as colunas declaradas.
+    // antes da 20270206 ignora a chave: a função lê só as colunas declaradas.
     composicao: composicaoDoItem(item),
   }));
 
@@ -213,7 +213,7 @@ export function montarVendaLegada({ venda, itens, pagamentos }) {
       : {}),
     items: (itens ?? []).map((item) => {
       // TD038 (rodada 206): o combo volta da composição gravada no item. Sem
-      // ela (venda antiga, item sem combo, banco antes da 20270204) o item
+      // ela (venda antiga, item sem combo, banco antes da 20270206) o item
       // fica sem combo, como sempre foi, e no cancelamento volta só o principal.
       const combo = comboDaComposicao(item.composicao);
       return {

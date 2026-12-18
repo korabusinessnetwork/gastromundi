@@ -264,8 +264,14 @@ describe("grupoImpossivel (Run 6, leva 2)", () => {
     expect(grupoImpossivel({ min: 1, max: 1 })).toBe(true);
   });
 
-  it("exigir mais opções do que existem é impossível", () => {
-    expect(grupoImpossivel({ min: 2, max: 3, itens: opcoes(1) })).toBe(true);
+  it("exigir mais porções do que o teto permite, mesmo repetindo, é impossível", () => {
+    expect(grupoImpossivel({ min: 501, max: 0, itens: opcoes(1) })).toBe(true);
+  });
+
+  it("mínimo acima do número de opções é possível quando a opção pode repetir", () => {
+    // O cento de salgados: 100 porções escolhidas entre 2 sabores.
+    expect(grupoImpossivel({ min: 100, max: 100, itens: opcoes(2) })).toBe(false);
+    expect(grupoImpossivel({ min: 2, max: 3, itens: opcoes(1) })).toBe(false);
   });
 
   it("mínimo maior que o máximo se contradiz sozinho", () => {

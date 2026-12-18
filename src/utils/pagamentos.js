@@ -4,6 +4,9 @@ const ROTULOS_METODO_BASE = {
   dinheiro: "Dinheiro",
   credito: "Crédito",
   debito: "Débito",
+  // Venda de delivery entregue antes da 20270205 gravava 'cartao', sem dizer
+  // se era crédito ou débito.
+  cartao: "Cartão",
   pix: "Pix",
   fiado: "Fiado",
   voucher: "Voucher",

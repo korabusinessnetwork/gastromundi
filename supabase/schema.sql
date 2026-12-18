@@ -543,7 +543,7 @@ CREATE TABLE public.venda_itens (
   motivo_cancelamento text,
   cancelado_por       text,
   tenant_id           uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
-  -- 20270204 (TD038): o combo do item como a baixa de estoque o usou,
+  -- 20270206 (TD038): o combo do item como a baixa de estoque o usou,
   -- {"produtos": [{"id", "quantidade", "nome"}], "escolhas": [{"produtoId", "qtd", "nome"}]}.
   -- Nula sem combo e nas vendas anteriores. Só objeto, até 16384 bytes.
   composicao          jsonb,

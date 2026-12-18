@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
-import { LuRefreshCw, LuBell, LuBellOff, LuHourglass, LuWifiOff, LuBike } from "react-icons/lu";
-import { statusLabel, ehTerminal, agruparPorStatus, avancarPedido, cancelarPedido, carregarItensPedido, linkWhatsAppDoPedido } from "@/features/delivery/dados/deliveryPedidos";
-import {
-  detectarNovosPedidos, alertarPedidosNovos, permissaoNotificacao, pedirPermissaoNotificacao, notificacoesSuportadas
-} from "@/features/delivery/regras/deliveryAlertas";
+import { LuRefreshCw, LuBell, LuBellOff, LuBellRing, LuHourglass, LuWifiOff, LuBike } from "react-icons/lu";
+import { statusLabel, ehTerminal, agruparPorStatus, cancelarPedido, carregarItensPedido, linkWhatsAppDoPedido, mensagemFalhaNaVenda } from "@/features/delivery/dados/deliveryPedidos";
+import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
+import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
+import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
+import { notificacoesSuportadas, permissaoNotificacao, pedirPermissaoNotificacao } from "@/features/delivery/regras/deliveryAlertas";
 import { baseCorStatus, cssCor } from "./corStatus";
 import CardPedido from "./CardPedido";
 import { atribuirEntregadorPedido, entregadoresAtivos } from "@/features/delivery/dados/entregadores";
@@ -14,18 +15,20 @@ import { useSessao } from "@/context/AppContext";
 // Intuitividade (Princípio nº 1): colunas por etapa (kanban) do fluxo, a
 // próxima ação em destaque no cartão, contato do cliente a um toque
 // (WhatsApp), e estados de vazio/carregando/erro com texto humano.
-// Preferência de avisos por navegador (não é dado de negócio → localStorage).
-const CHAVE_AVISOS = "kora.delivery.avisos";
-const lerPrefAvisos = () => {
-  try {
-    return localStorage.getItem(CHAVE_AVISOS) === "1";
-  } catch {
-    return false;
-  }
-};
+
+// Por quanto tempo o cartão aberto pelo aviso de pedido novo fica destacado.
+const DESTAQUE_MS = 8000;
 
 export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entregadores = [] }) {
   const { pedidos, carregando, erro, recarregar } = usePedidosDelivery();
+  // O aviso de pedido novo (som, notificação, aviso por cima da tela) mora na
+  // central do app e vale em qualquer tela. Esta aba só diz à central que o
+  // quadro está na frente, para o aviso por cima não repetir o que já está
+  // aqui, e liga ou desliga os avisos deste aparelho.
+  const central = usePainelDePedidosAberto();
+  // Avançar é o mesmo no computador e no celular: na entrega, a venda nasce
+  // com a receita no Financeiro e o estoque baixa por este gancho.
+  const { avancar: avancarPedido } = useAvancarPedidoDelivery();
   const [tick, setTick] = useState(0); // recalcula "há X min" de tempos em tempos
 
   // A config do delivery decide duas coisas desta aba: se a confirmação
@@ -41,10 +44,16 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
     return () => { ativo = false; };
   }, []);
 
-  // Avisos de pedido novo (Fase 5, Nível 1): som + Notification API. Só
-  // alerta o que chega DEPOIS que a tela já carregou a lista base.
-  const [avisosLigados, setAvisosLigados] = useState(lerPrefAvisos);
-  const idsVistosRef = useRef(null); // null = ainda não semeou (1ª carga)
+  // O cartão que o aviso de pedido novo mandou abrir fica destacado por uns
+  // segundos, para o olho achar o pedido no meio do quadro.
+  const foco = central?.foco;
+  const [destaqueId, setDestaqueId] = useState(null);
+  useEffect(() => {
+    if (!focoRecente(foco)) return undefined;
+    setDestaqueId(foco.id);
+    const t = setTimeout(() => setDestaqueId(null), DESTAQUE_MS);
+    return () => clearTimeout(t);
+  }, [foco]);
 
   // Relógio leve só pro rótulo de tempo respirar (1 min). Sem custo de rede.
   useEffect(() => {
@@ -52,40 +61,31 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
     return () => clearInterval(t);
   }, []);
 
-  // Detecta pedidos novos a cada mudança da lista. A 1ª carga só SEMEIA os ids
-  // conhecidos (sem alertar retroativo); as próximas comparam e alertam.
-  useEffect(() => {
-    if (carregando) return;
-    if (idsVistosRef.current === null) {
-      idsVistosRef.current = new Set(pedidos.map((p) => String(p.id)));
-      return;
-    }
-    const novos = detectarNovosPedidos(idsVistosRef.current, pedidos);
-    for (const p of pedidos) idsVistosRef.current.add(String(p.id));
-    if (avisosLigados && novos.length > 0) {
-      alertarPedidosNovos(novos, { som: true, notificar: true });
-    }
-  }, [pedidos, carregando, avisosLigados]);
-
+  const avisosLigados = Boolean(central?.avisosLigados);
+  const alternarAvisosDaCentral = central?.alternarAvisos;
   const alternarAvisos = useCallback(async () => {
-    if (avisosLigados) {
-      setAvisosLigados(false);
-      try { localStorage.setItem(CHAVE_AVISOS, "0"); } catch { /* ok */ }
-      return;
-    }
-    // Ligar: pede permissão de notificação (gesto do usuário). O som funciona
-    // mesmo sem permissão — a notificação é o extra que precisa de consentimento.
-    if (notificacoesSuportadas() && permissaoNotificacao() === "default") {
-      await pedirPermissaoNotificacao();
-    }
-    setAvisosLigados(true);
-    try { localStorage.setItem(CHAVE_AVISOS, "1"); } catch { /* ok */ }
-    if (notificacoesSuportadas() && permissaoNotificacao() === "denied") {
-      aviso("Avisos ligados (com som). Para o alerta na tela, libere as notificações no navegador.", "info");
-    } else {
+    if (!alternarAvisosDaCentral) return;
+    // Ligar é um clique: a central aproveita para liberar o som e pedir a
+    // notificação do sistema. O som funciona mesmo sem a notificação.
+    const resultado = await alternarAvisosDaCentral();
+    if (resultado === "ligados_sem_notificacao") {
+      aviso("Avisos ligados, com som. Para o alerta do sistema, libere as notificações no navegador.", "info");
+    } else if (resultado === "ligados") {
       aviso("Avisos de pedido novo ligados.", "ok");
     }
-  }, [avisosLigados, aviso]);
+  }, [alternarAvisosDaCentral, aviso]);
+
+  // Os avisos vêm ligados de fábrica, então ninguém passa pelo clique que
+  // pedia a notificação do sistema. Enquanto o navegador nunca foi
+  // perguntado, um botão próprio pede, com um clique de verdade.
+  const [permissao, setPermissao] = useState(permissaoNotificacao);
+  const podePedirNotificacao = avisosLigados && notificacoesSuportadas() && permissao === "default";
+  const pedirNotificacao = useCallback(async () => {
+    const r = await pedirPermissaoNotificacao();
+    setPermissao(r);
+    if (r === "granted") aviso("Pronto. O alerta do sistema aparece mesmo com outra janela na frente.", "ok");
+    else if (r === "denied") aviso("O navegador não liberou o alerta do sistema. O som continua tocando.", "info");
+  }, [aviso]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- o `tick` força o cálculo de tempos em tempos, para o "há X min" de cada cartão andar sem pedido novo
   const colunas = useMemo(() => agruparPorStatus(pedidos), [pedidos, tick]);
@@ -96,10 +96,12 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
 
   const avancar = useCallback(
     async (pedido) => {
-      const { error, proximo, etapa } = await avancarPedido(pedido, currentUser?.username);
+      const { error, proximo, etapa } = await avancarPedido(pedido);
       if (!proximo) return;
       if (error && etapa === "venda") {
-        return aviso("Não foi possível registrar a venda deste pedido. Ele continua em rota, tente de novo.", "err");
+        // O motivo que o servidor deu (loja bloqueada pela mensalidade, cargo
+        // sem permissão, etapa errada), ou o "tente de novo" de sempre.
+        return aviso(mensagemFalhaNaVenda(error), "err");
       }
       if (error) return aviso("Não foi possível atualizar o pedido. Tente novamente.", "err");
 
@@ -140,7 +142,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
       );
       await recarregar();
     },
-    [aviso, recarregar, currentUser, config, tenant, entregadores]
+    [aviso, recarregar, avancarPedido, config, tenant, entregadores]
   );
 
   const cancelar = useCallback(
@@ -182,15 +184,26 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
               : "Nenhum pedido em andamento"}
         </div>
         <div className="delivery-view__pedidos-acoes">
-          <button
-            onClick={alternarAvisos}
-            className={`delivery-view__btn delivery-view__btn--sm delivery-view__btn--avisos${avisosLigados ? " delivery-view__btn--avisos-ligados" : ""}`}
-            title={avisosLigados ? "Avisos de pedido novo ligados (som + alerta na tela). Toque para desligar." : "Ligar avisos de pedido novo (som + alerta na tela)."}
-            aria-pressed={avisosLigados}
-          >
-            {avisosLigados ? <LuBell size={13} /> : <LuBellOff size={13} />}
-            {avisosLigados ? "Avisos ligados" : "Ativar avisos"}
-          </button>
+          {central && (
+            <button
+              onClick={alternarAvisos}
+              className={`delivery-view__btn delivery-view__btn--sm delivery-view__btn--avisos${avisosLigados ? " delivery-view__btn--avisos-ligados" : ""}`}
+              title={avisosLigados ? "Avisos de pedido novo ligados neste computador, com som e alerta do sistema, em qualquer tela. Toque para desligar." : "Ligar avisos de pedido novo neste computador, com som e alerta do sistema, em qualquer tela."}
+              aria-pressed={avisosLigados}
+            >
+              {avisosLigados ? <LuBell size={13} /> : <LuBellOff size={13} />}
+              {avisosLigados ? "Avisos ligados" : "Ativar avisos"}
+            </button>
+          )}
+          {central && podePedirNotificacao && (
+            <button
+              onClick={pedirNotificacao}
+              className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--avisos"
+              title="Mostra um alerta do sistema quando chega pedido, mesmo com outra janela na frente."
+            >
+              <LuBellRing size={13} /> Permitir alerta do sistema
+            </button>
+          )}
           <button
             onClick={recarregar}
             className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--atualizar"
@@ -278,6 +291,7 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
                           ehAddon={ehAddon}
                           entregadores={entregadores}
                           entregadoresAtivos={ativos}
+                          destacado={String(p.id) === String(destaqueId)}
                           loja={{ nome: tenant?.nome, tempoPreparo: config?.tempo_preparo_min }}
                           onAvancar={() => avancar(p)}
                           onCancelar={() => cancelar(p)}

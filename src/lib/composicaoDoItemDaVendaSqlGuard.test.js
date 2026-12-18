@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import { TETO_DA_COMPOSICAO_EM_BYTES } from "@/features/caixa/regras/composicaoDoItem";
 
 /**
- * Guard da 20270204 (TD038, rodada 206).
+ * Guard da 20270206 (TD038, rodada 206).
  *
  * Cancelar uma venda com combo de vários produtos ou com escolha devolvia ao
  * estoque só o produto principal, sem aviso: a composição do combo existia só
@@ -27,12 +27,12 @@ import { TETO_DA_COMPOSICAO_EM_BYTES } from "@/features/caixa/regras/composicaoD
  *   gravada não é editável pelo caixa, como as outras colunas);
  * - avisa o vigia do banco e entra na reaplicação dos cenários.
  *
- * Comportamento real em scripts/cenarios-banco/95-composicao-do-item-da-venda.sql.
+ * Comportamento real em scripts/cenarios-banco/97-composicao-do-item-da-venda.sql.
  */
 
 const RAIZ = process.cwd();
 const PASTA = join(RAIZ, "supabase", "migrations");
-const NOME = "20270204_composicao_do_item_da_venda";
+const NOME = "20270206_composicao_do_item_da_venda";
 const ANTERIOR = "20270110_venda_fechada_sem_filha_nova";
 const semComentario = (sql) => sql.replace(/\r/g, "").split("\n").map((l) => l.replace(/--.*$/, "")).join("\n");
 const lerMigration = (nome) => {
@@ -189,7 +189,7 @@ describe(`composição do item da venda (${NOME})`, () => {
   it("entra na reaplicação dos cenários de banco", () => {
     const rodar = readFileSync(join(RAIZ, "scripts", "cenarios-banco", "rodar.sh"), "utf8");
     expect(rodar).toMatch(new RegExp(`for m in [^;]*\\b${NOME}\\b[^;]*; do`));
-    expect(existsSync(join(RAIZ, "scripts", "cenarios-banco", "95-composicao-do-item-da-venda.sql"))).toBe(true);
+    expect(existsSync(join(RAIZ, "scripts", "cenarios-banco", "97-composicao-do-item-da-venda.sql"))).toBe(true);
   });
 
   it("a conferência pega a função que perde a marca da venda em gravação ou roda como dono (prova da regex)", () => {

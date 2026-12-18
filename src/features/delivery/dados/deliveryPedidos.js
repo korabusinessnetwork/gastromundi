@@ -164,13 +164,39 @@ export function linkWhatsApp(tel, texto) {
   return texto ? `${base}?text=${encodeURIComponent(texto)}` : base;
 }
 
-/** Rótulo humano da forma de pagamento. */
-export function formatarFormaPagamento(forma) {
+/**
+ * Rótulo humano da forma de pagamento. Com `cartaoTipo` ('credito' ou
+ * 'debito', gravado desde a 20270204), o cartão diz qual é; pedido antigo e
+ * os totais por forma dos relatórios continuam com "Cartão na entrega".
+ * Com `tipoEntrega` 'retirada', o cartão é pago "na retirada", no balcão.
+ */
+export function formatarFormaPagamento(forma, cartaoTipo, tipoEntrega) {
+  const onde = tipoEntrega === "retirada" ? "na retirada" : "na entrega";
   switch (forma) {
     case "dinheiro": return "Dinheiro";
     case "pix":      return "Pix";
-    case "cartao":   return "Cartão na entrega";
+    case "cartao":
+      if (cartaoTipo === "credito") return `Cartão de crédito ${onde}`;
+      if (cartaoTipo === "debito") return `Cartão de débito ${onde}`;
+      return `Cartão ${onde}`;
     default:         return "—";
+  }
+}
+
+/**
+ * A forma de pagamento no meio de uma frase de mensagem ao cliente: "em
+ * dinheiro", "no Pix", "no cartão de crédito". Vazio quando a forma é
+ * desconhecida, para a frase sair sem ela em vez de sair com um traço.
+ */
+export function pagamentoNaFrase(forma, cartaoTipo) {
+  switch (forma) {
+    case "dinheiro": return "em dinheiro";
+    case "pix":      return "no Pix";
+    case "cartao":
+      if (cartaoTipo === "credito") return "no cartão de crédito";
+      if (cartaoTipo === "debito") return "no cartão de débito";
+      return "no cartão";
+    default:         return "";
   }
 }
 
@@ -180,7 +206,7 @@ export function formatarFormaPagamento(forma) {
  */
 export function resumoPagamento(pedido) {
   if (!pedido) return "—";
-  const partes = [formatarFormaPagamento(pedido.forma_pagamento)];
+  const partes = [formatarFormaPagamento(pedido.forma_pagamento, pedido.cartao_tipo, pedido.tipo_entrega)];
   if (pedido.forma_pagamento === "dinheiro" && Number(pedido.troco_para) > 0) {
     partes.push(`troco p/ ${formatarReais(pedido.troco_para)}`);
   }
@@ -215,23 +241,82 @@ export function tempoDecorrido(createdAt, agora = new Date()) {
 // Campos explícitos (nunca select * em tabela sensível — CLAUDE.md).
 const CAMPOS_PEDIDO =
   "id,numero,cliente_nome,cliente_telefone,cep,bairro,endereco,complemento_endereco," +
-  "subtotal,taxa_entrega,total,forma_pagamento,troco_para,levar_maquininha,status,pending_id," +
+  "subtotal,taxa_entrega,total,forma_pagamento,cartao_tipo,troco_para,levar_maquininha,status,pending_id," +
   "entregador_id,valor_entregador,entregador_pago_em,tipo_entrega,created_at,updated_at";
+
+const CAMPOS_ITEM = "id,produto_id,combo_id,nome,qtd,preco_unit,complementos,obs,escolhas_texto";
+
+// Colunas que nascem na 20270204 (cartao_tipo e escolhas_texto). A Vercel
+// publica o front a cada push na main, e a migration é aplicada no Supabase
+// depois, à mão: nesse intervalo o PostgREST recusa a consulta inteira por
+// causa de uma coluna que ainda não existe, e o painel ficaria sem pedido
+// nenhum. Com a recusa 42703 (coluna inexistente), a leitura é refeita sem
+// as colunas novas, e o pedido aparece como aparecia antes da rodada.
+const COLUNAS_DA_20270204 = ["cartao_tipo", "escolhas_texto"];
+
+export function semColunasNovas(campos) {
+  return campos.split(",").filter((c) => !COLUNAS_DA_20270204.includes(c)).join(",");
+}
+
+export function ehColunaInexistente(error) {
+  return error?.code === "42703";
+}
+
+async function lerComColunasNovas(consultar, campos) {
+  const primeira = await consultar(campos);
+  if (!ehColunaInexistente(primeira?.error)) return primeira;
+  return consultar(semColunasNovas(campos));
+}
 
 /**
  * Lista os pedidos de delivery do tenant (recente → antigo). A RLS já
  * filtra por tenant. Nunca lança: erro vira { data: [], error }.
+ *
+ * Com `encerradosDesde` (a lista ao vivo do painel, que fica carregada em
+ * qualquer tela do app), traz todo pedido em andamento, de qualquer data, e
+ * os entregues e cancelados só a partir daquele instante (a janela mora em
+ * regras/janelaDoQuadro.js): sem isso a lista crescia com todo o histórico e
+ * era relida inteira a cada pedido novo. Sem o parâmetro (Fechamento,
+ * relatório), traz tudo, como sempre.
+ *
+ * @param {{ encerradosDesde?: string|null }} [opcoes]
  */
-export async function listarPedidosDelivery() {
+export async function listarPedidosDelivery({ encerradosDesde = null } = {}) {
   try {
-    const { data, error } = await supabase
-      .from("delivery_pedidos")
-      .select(CAMPOS_PEDIDO)
-      .order("created_at", { ascending: false });
+    const { data, error } = await lerComColunasNovas((campos) => {
+      let consulta = supabase.from("delivery_pedidos").select(campos);
+      if (encerradosDesde) {
+        consulta = consulta.or(`status.not.in.(entregue,cancelado),created_at.gte."${encerradosDesde}"`);
+      }
+      return consulta.order("created_at", { ascending: false });
+    }, CAMPOS_PEDIDO);
     if (error) return { data: [], error };
     return { data: data ?? [], error: null };
   } catch (error) {
     return { data: [], error };
+  }
+}
+
+/**
+ * Leitura de segurança, leve: existe pedido criado DEPOIS de `desde`? Serve
+ * para o pedido que chegou com o tempo real caído (Wi-Fi que piscou,
+ * computador que hibernou) não ficar invisível: a cada minuto pergunta só
+ * isto, um id, em vez de reler a lista inteira. Sem `desde`, pergunta se
+ * existe algum (a lista ao vivo sempre manda um marco, o de
+ * marcoDaLeituraDeSeguranca). Nunca lança.
+ *
+ * @param {string|null} desde a partir de quando perguntar (texto ISO)
+ * @returns {Promise<{ novo: boolean, error: object|null }>}
+ */
+export async function haPedidoNovoDesde(desde) {
+  try {
+    let consulta = supabase.from("delivery_pedidos").select("id");
+    if (desde) consulta = consulta.gt("created_at", desde);
+    const { data, error } = await consulta.limit(1);
+    if (error) return { novo: false, error };
+    return { novo: Array.isArray(data) && data.length > 0, error: null };
+  } catch (error) {
+    return { novo: false, error };
   }
 }
 
@@ -242,11 +327,11 @@ export async function listarPedidosDelivery() {
 export async function carregarItensPedido(pedidoId) {
   if (!pedidoId) return { data: [], error: null };
   try {
-    const { data, error } = await supabase
+    const { data, error } = await lerComColunasNovas((campos) => supabase
       .from("delivery_pedido_itens")
-      .select("id,produto_id,combo_id,nome,qtd,preco_unit,complementos,obs")
+      .select(campos)
       .eq("pedido_id", pedidoId)
-      .order("id", { ascending: true });
+      .order("id", { ascending: true }), CAMPOS_ITEM);
     if (error) return { data: [], error };
     return { data: data ?? [], error: null };
   } catch (error) {
@@ -277,12 +362,13 @@ export async function atualizarStatusPedido(pedidoId, novoStatus, contexto = {})
     };
   }
   try {
-    const { data, error } = await supabase
+    const agora = new Date().toISOString();
+    const { data, error } = await lerComColunasNovas((campos) => supabase
       .from("delivery_pedidos")
-      .update({ status: novoStatus, updated_at: new Date().toISOString() })
+      .update({ status: novoStatus, updated_at: agora })
       .eq("id", pedidoId)
-      .select(CAMPOS_PEDIDO)
-      .maybeSingle();
+      .select(campos)
+      .maybeSingle(), CAMPOS_PEDIDO);
     if (error) return { data: null, error };
     // DL2: supabase-js não lança quando o UPDATE não bate em nenhuma
     // linha (pedido de outro tenant sob a RLS RESTRICTIVE, ou id que já
@@ -327,8 +413,13 @@ export async function atualizarStatusPedido(pedidoId, novoStatus, contexto = {})
  * (`ja_existia: true`), então clique duplo, eco do realtime e operador
  * voltando na tela não rendem venda dobrada.
  *
+ * Desde a 20270205 a RPC também lança a receita no Financeiro, na mesma
+ * transação, e, só quando a venda nasce nesta chamada, devolve em `estoque`
+ * a lista do que sai do estoque (ver regras/estoqueDoDelivery.js). Com
+ * `ja_existia: true` a lista não vem, e é isso que impede a segunda baixa.
+ *
  * @param {string} pedidoId
- * @returns {Promise<{data: {venda_id: string, ja_existia: boolean}|null, error: object|null}>}
+ * @returns {Promise<{data: {venda_id: string, ja_existia: boolean, estoque?: Array<object>}|null, error: object|null}>}
  */
 export async function registrarVendaDelivery(pedidoId) {
   if (!pedidoId) return { data: null, error: new Error("Pedido ausente.") };
@@ -344,6 +435,27 @@ export async function registrarVendaDelivery(pedidoId) {
   } catch (error) {
     return { data: null, error };
   }
+}
+
+/**
+ * O que a tela diz quando a venda do pedido não pôde ser registrada na
+ * entrega, pelo motivo que o servidor deu (20270205). O pedido continua na
+ * etapa em que estava em todos os casos. Pura.
+ *
+ * @param {{ code?: string, message?: string }|null} error
+ */
+export function mensagemFalhaNaVenda(error) {
+  const codigo = error?.code;
+  if (codigo === "42501" && /mensalidade/i.test(String(error?.message ?? ""))) {
+    return "A loja está bloqueada pela mensalidade, e a venda deste pedido não foi registrada. Regularize a assinatura e confirme a entrega de novo.";
+  }
+  if (codigo === "42501") {
+    return "Seu usuário não pode confirmar a entrega. Peça para alguém do caixa ou da gerência confirmar.";
+  }
+  if (codigo === "55000") {
+    return "Este pedido ainda não saiu para entrega. Atualize a tela e confira em que etapa ele está.";
+  }
+  return "Não foi possível registrar a venda deste pedido. Ele continua em rota, tente de novo.";
 }
 
 /**
@@ -392,7 +504,9 @@ export function mensagemPedidoAceito(pedido, loja = {}, itens = []) {
   // Saudação com o primeiro nome quando há: é a diferença entre parecer um
   // robô e parecer o restaurante da esquina.
   const saudacao = cliente ? `Oi, ${cliente.split(" ")[0]}!` : "Oi!";
-  const linhas = [`${saudacao} ${nome ? `Aqui é do ${nome}.` : "Tudo certo por aqui."}`];
+  // "Aqui é da equipe <loja>" serve a qualquer nome de loja: "Aqui é do"
+  // errava o gênero de metade delas ("Aqui é do Pizzaria Bella").
+  const linhas = [`${saudacao} ${nome ? `Aqui é da equipe ${nome}.` : "Tudo certo por aqui."}`];
   linhas.push("");
   linhas.push(`Recebemos seu pedido *${pedido?.numero ?? ""}* e já começamos a preparar.`);
 
@@ -415,7 +529,12 @@ export function mensagemPedidoAceito(pedido, loja = {}, itens = []) {
   }
 
   linhas.push("");
-  linhas.push(`Total: ${formatarReais(pedido?.total)}, ${formatarFormaPagamento(pedido?.forma_pagamento)}`);
+  const comoPaga = pagamentoNaFrase(pedido?.forma_pagamento, pedido?.cartao_tipo);
+  linhas.push(
+    comoPaga
+      ? `Total: ${formatarReais(pedido?.total)}, a pagar ${comoPaga} ${retirada ? "na retirada" : "na entrega"}.`
+      : `Total: ${formatarReais(pedido?.total)}.`,
+  );
   if (pedido?.forma_pagamento === "dinheiro" && Number(pedido?.troco_para) > 0) {
     linhas.push(`Levamos troco para ${formatarReais(pedido.troco_para)}.`);
   }
@@ -455,14 +574,45 @@ export function listarItensParaMensagem(itens) {
     .map((i) => {
       const qtd = Math.max(1, Number(i.qtd) || 1);
       let linha = `• ${qtd}× ${String(i.nome).trim()}`;
-      const extras = (Array.isArray(i.complementos) ? i.complementos : [])
-        .map((c) => (typeof c === "string" ? c : String(c?.nome ?? "")).trim())
-        .filter(Boolean);
-      if (extras.length > 0) linha += `\n   ${extras.join(", ")}`;
+      const escolhas = textoDasEscolhas(i);
+      if (escolhas) linha += `\n   ${escolhas}`;
       const obs = String(i.obs ?? "").trim();
       if (obs) linha += `\n   _${obs}_`;
       return linha;
     });
+}
+
+/**
+ * O que o cliente escolheu no item, pronto para ler ("2x Bacon, Cheddar,
+ * Borda: Catupiry"). Vem de `escolhas_texto`, que o servidor escreve com os
+ * nomes do cadastro quando o pedido nasce (20270204).
+ *
+ * Pedido anterior a isso não tem o texto, e a lista crua `complementos` não
+ * serve: ela guarda o que a vitrine mandou (códigos, 'cat:<id>', {id, qtd}),
+ * e já levou código interno para a mensagem do cliente. Também não dá para
+ * confiar num `nome` dentro dela, que veio de quem fez o pedido. Por isso,
+ * sem o texto do servidor, a parte simplesmente não aparece. Pura.
+ *
+ * @param {{ escolhas_texto?: string|null }} item
+ * @returns {string}
+ */
+export function textoDasEscolhas(item) {
+  return String(item?.escolhas_texto ?? "").trim();
+}
+
+/**
+ * As observações do item na via de produção reimpressa: as escolhas e o
+ * recado do cliente numa linha só, separados por " · ", igual à via que sai
+ * sozinha quando o pedido chega (criar_pedido_delivery monta assim). Pura.
+ *
+ * @param {{ escolhas_texto?: string|null, obs?: string|null }} item
+ * @returns {string[]}
+ */
+export function obsDaVia(item) {
+  const texto = [textoDasEscolhas(item), String(item?.obs ?? "").trim()]
+    .filter(Boolean)
+    .join(" · ");
+  return texto ? [texto] : [];
 }
 
 /**
@@ -483,7 +633,7 @@ export function mensagemPedidoEmRota(pedido, loja = {}) {
   const entregador = String(loja?.entregador ?? "").trim();
   const saudacao = cliente ? `Oi, ${cliente.split(" ")[0]}!` : "Oi!";
 
-  const linhas = [`${saudacao} ${nome ? `Aqui é do ${nome}.` : ""}`.trim()];
+  const linhas = [`${saudacao} ${nome ? `Aqui é da equipe ${nome}.` : ""}`.trim()];
   linhas.push("");
   linhas.push(
     entregador
@@ -501,8 +651,10 @@ export function mensagemPedidoEmRota(pedido, loja = {}) {
   // segura o entregador na porta enquanto procura a carteira.
   if (pedido?.forma_pagamento) {
     linhas.push("");
-    const pagamento = `Pagamento na entrega: ${formatarReais(pedido?.total)} em ${formatarFormaPagamento(pedido.forma_pagamento).toLowerCase()}.`;
-    linhas.push(pagamento);
+    // "em cartão na entrega" repetia o "na entrega" da frase: o rótulo da
+    // tela já traz a palavra. Aqui vai a forma curta, no meio da frase.
+    const comoPaga = pagamentoNaFrase(pedido.forma_pagamento, pedido.cartao_tipo);
+    linhas.push(`Pagamento na entrega: ${formatarReais(pedido?.total)}${comoPaga ? ` ${comoPaga}` : ""}.`);
     if (pedido.forma_pagamento === "dinheiro" && Number(pedido.troco_para) > 0) {
       linhas.push(`Levamos troco para ${formatarReais(pedido.troco_para)}.`);
     }
@@ -531,8 +683,14 @@ export function mensagemDoStatus(pedido, loja = {}, itens = []) {
       return mensagemPedidoAceito(pedido, loja, itens);
     case "saiu_entrega":
       return mensagemPedidoEmRota(pedido, loja);
-    default:
-      return `Olá! Aqui é do delivery, sobre o seu pedido ${pedido?.numero ?? ""}.`.trim();
+    default: {
+      // Pedido entregue ou cancelado: não há o que anunciar, mas a conversa
+      // abre dizendo de onde vem, com o nome da loja quando há.
+      const nome = String(loja?.nome ?? "").trim();
+      const numero = String(pedido?.numero ?? "").trim();
+      const sobre = numero ? `sobre o seu pedido ${numero}` : "sobre o seu pedido";
+      return nome ? `Olá! Aqui é da equipe ${nome}, ${sobre}.` : `Olá! É ${sobre}.`;
+    }
   }
 }
 
@@ -562,7 +720,11 @@ export function linkConfirmacaoWhatsApp(pedido, loja, itens) {
 /**
  * Leva o pedido para o próximo status do fluxo. Pedido em status final não tem
  * próximo: volta `proximo: null` sem chamar o banco.
- * @returns {Promise<{ data: object|null, error: Error|null, proximo: string|null, etapa?: "venda" }>}
+ *
+ * Na entrega, `venda` é a resposta de registrar_venda_delivery, e volta
+ * mesmo quando a troca de status falha depois: a venda já existe, e quem
+ * baixa o estoque dela (useAvancarPedidoDelivery) precisa saber disso.
+ * @returns {Promise<{ data: object|null, error: Error|null, proximo: string|null, etapa?: "venda", venda?: object|null }>}
  */
 export async function avancarPedido(pedido, operador) {
   const proximo = proximoStatus(pedido?.status);
@@ -572,16 +734,18 @@ export async function avancarPedido(pedido, operador) {
   // ela falhar, o pedido continua como estava e o operador tenta de novo.
   // Ao contrário, um pedido entregue com a venda faltando some do painel
   // levando o dinheiro junto.
+  let venda = null;
   if (proximo === "entregue") {
-    const { error: erroVenda } = await registrarVendaDelivery(pedido.id);
+    const { data: dadosVenda, error: erroVenda } = await registrarVendaDelivery(pedido.id);
     if (erroVenda) return { data: null, error: erroVenda, proximo, etapa: "venda" };
+    venda = dadosVenda;
   }
   const { data, error } = await atualizarStatusPedido(pedido.id, proximo, {
     de: pedido.status,
     operador,
     numero: pedido.numero,
   });
-  return { data, error, proximo };
+  return venda ? { data, error, proximo, venda } : { data, error, proximo };
 }
 
 /** Cancela o pedido. A guarda de transição barra cancelar o que já terminou. */

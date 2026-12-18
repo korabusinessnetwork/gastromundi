@@ -4,7 +4,7 @@ import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
 import { montarItemCombo } from "@/features/cardapio/regras/combos";
 
 // TD038 (rodada 206): a parte do combo que a conta do estoque usa vai junto
-// com o item da venda (venda_itens.composicao, 20270204), para a venda relida
+// com o item da venda (venda_itens.composicao, 20270206), para a venda relida
 // do banco devolver no cancelamento o mesmo que a venda tirou.
 
 /** Combo como o PDV monta: principal, outro produto, subproduto e escolhas com preço e grupo. */

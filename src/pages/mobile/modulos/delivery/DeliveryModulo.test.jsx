@@ -26,6 +26,15 @@ vi.mock("@/features/delivery/dados/deliveryPedidos", async (importOriginal) => (
 
 vi.mock("@/features/delivery/hooks/usePedidosDelivery", () => ({ usePedidosDelivery }));
 
+// O módulo carrega a config do delivery (tempo de preparo) e os entregadores
+// para a mensagem do WhatsApp; sem estes dublês o teste tentava o Supabase.
+vi.mock("@/features/delivery/dados/admin", () => ({
+  carregarConfigDelivery: vi.fn(() => Promise.resolve({ data: null, error: null })),
+}));
+vi.mock("@/features/delivery/dados/entregadores", () => ({
+  listarEntregadores: vi.fn(() => Promise.resolve({ data: [], error: null })),
+}));
+
 import { setAppMock } from "@/test/mockApp";
 import DeliveryModulo from "./DeliveryModulo";
 

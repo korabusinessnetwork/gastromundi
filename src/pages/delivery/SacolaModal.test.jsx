@@ -227,3 +227,44 @@ describe("SacolaModal — tirar da sacola é ação com lugar próprio", () => {
     expect(screen.getByText(/taxa de entrega é calculada no passo seguinte/i)).toBeInTheDocument();
   });
 });
+
+// Rodada do delivery de 18/12/2026: R$ 1,90 + R$ 14,20 + R$ 3,90 somados em
+// ponto flutuante davam 19,999999999999996, e a sacola de quem batia o mínimo
+// de R$ 20,00 exato dizia "Faltam R$ 0,00" com o botão travado.
+describe("SacolaModal, pedido mínimo no centavo", () => {
+  it("subtotal que bate o mínimo exato libera o avanço", () => {
+    abrir({ subtotal: 1.9 + 14.2 + 3.9, pedidoMinimo: 20 });
+
+    expect(screen.queryByText(/Faltam/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Ir para a entrega/ })).toBeEnabled();
+  });
+
+  it("abaixo do mínimo diz quanto falta, e o valor nunca é R$ 0,00", () => {
+    abrir({ subtotal: 19.9, pedidoMinimo: 20 });
+
+    expect(screen.getByText(/Faltam\s+R\$ 0,10 para fechar/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ir para a entrega/ })).toBeDisabled();
+  });
+});
+
+// O servidor recusa a linha com mais de 500 unidades (c_teto_item da
+// 20270204). A sacola deixava subir sem limite, e o cliente só lia a
+// recusa ao confirmar o pedido.
+describe("SacolaModal, teto de unidades da linha", () => {
+  it("em 500 o '+' para e a linha diz por quê", () => {
+    abrir({ itens: [linha({ qtd: 500 })], subtotal: 12500 });
+
+    expect(screen.getByRole("button", { name: "Aumentar" })).toBeDisabled();
+    expect(screen.getByText("Máximo de 500 unidades por item")).toBeInTheDocument();
+    // Diminuir continua à mão.
+    expect(screen.getByRole("button", { name: "Diminuir" })).toBeEnabled();
+  });
+
+  it("abaixo do teto nada muda, e o '+' sobe", async () => {
+    const { onAlterarQtd } = abrir({ itens: [linha({ qtd: 499 })], subtotal: 12475 });
+
+    expect(screen.queryByText(/Máximo de 500/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Aumentar" }));
+    expect(onAlterarQtd).toHaveBeenCalledWith("L1", +1);
+  });
+});

@@ -36,6 +36,7 @@ import {
   separarDataISO,
 } from "@/features/delivery/delivery";
 import { entregaLembrada } from "@/features/delivery/regras/deliveryDispositivo";
+import { enderecoDoCep } from "@/features/delivery/regras/enderecos";
 import { useSairDoModal } from "./useSairDoModal";
 import { LuBike, LuStore } from "react-icons/lu";
 import "./CheckoutEntrega.css";
@@ -66,6 +67,10 @@ export default function CheckoutEntrega({
   // está digitando.
   const [telefoneTocado, setTelefoneTocado] = useState(false);
   const cepAnterior = useRef("");
+  // De qual CEP é o endereço que está nos campos. Nasce com o CEP que veio
+  // preenchido (o do último pedido): reabrir o formulário não é trocar de
+  // CEP, e a resposta do ViaCEP para ele só completa o que estiver vazio.
+  const cepDosCampos = useRef(apenasDigitosCep(dados.cep));
 
   // Primeiro pedido DESTE aparelho: o armazenamento local só tem dados de
   // entrega depois que alguém pediu daqui. É o sinal que a vitrine já usa
@@ -96,13 +101,16 @@ export default function CheckoutEntrega({
     dadosRef.current = dados;
   });
 
-  // Quando o CEP fica completo: ViaCEP preenche bairro/rua (uma vez por CEP).
+  // Quando o CEP fica completo: ViaCEP traz cidade, bairro e rua (uma vez por CEP).
   useEffect(() => {
     if (retirada) return;
     const cep = apenasDigitosCep(dados.cep);
     if (!cepCompleto(cep) || cep === cepAnterior.current) return;
 
     let ativo = true;
+    // A foto dos campos no instante em que o CEP ficou completo. O que mudar
+    // daqui até a resposta foi digitado pela pessoa, e isso fica.
+    const antes = dados;
     setBuscandoCep(true);
     (async () => {
       const { data } = await buscarEnderecoViaCep(cep);
@@ -115,23 +123,15 @@ export default function CheckoutEntrega({
       // digitando bairro e rua à mão sem entender por quê.
       if (!data) return;
       cepAnterior.current = cep;
-      // O que o cliente digitou ENQUANTO o ViaCEP respondia tem que valer.
-      // Lendo da closure, o bairro capturado era o de antes da busca (vazio)
-      // — e a resposta passava por cima do bairro que o cliente tinha
-      // acabado de corrigir, na frente dele.
-      const atual = dadosRef.current;
-      onMudar({
-        bairro: atual.bairro || data.bairro || "",
-        // A cidade tem campo próprio agora. Antes ela era grudada no fim do
-        // endereço ("Rua X - Porto Alegre/RS"), então o cliente apagava
-        // aquilo junto ao escrever o número da casa e a cidade sumia do
-        // pedido — e "Centro" sozinho não diz de qual cidade é.
-        cidade: atual.cidade || [data.cidade, data.uf].filter(Boolean).join("/"),
-        // O ViaCEP devolve o LOGRADOURO, que é exatamente a rua — o
-        // número nunca veio dele, e agora tem campo próprio para a
-        // pessoa digitar. Preencher a rua não pisa no número.
-        rua: atual.rua || data.logradouro || "",
-      });
+      // CEP novo troca cidade, bairro e rua pelos dele (antes só preenchia
+      // campo vazio, e o endereço lembrado nunca mudava). O que o cliente
+      // digitou ENQUANTO o ViaCEP respondia continua valendo, por isso a
+      // comparação é entre a foto de antes da busca e o que está na tela
+      // agora (dadosRef, não a closure). A cidade tem campo próprio e o
+      // número nunca vem do ViaCEP. Ver enderecoDoCep.
+      const cepNovo = cep !== cepDosCampos.current;
+      cepDosCampos.current = cep;
+      onMudar(enderecoDoCep({ antes, agora: dadosRef.current, viaCep: data, cepNovo }));
     })();
     return () => {
       ativo = false;

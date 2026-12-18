@@ -330,6 +330,9 @@ export function montarComprovantePagamento({ venda, tenant, configImpressao } = 
     itens,
     subtotal,
     valorTaxa: Number(venda?.valorTaxa) || 0,
+    // Venda do delivery guarda a taxa de entrega em valorTaxa: o papel tem
+    // de chamá-la pelo nome certo (ver o bloco "taxa" em layoutComanda).
+    taxaDeEntrega: venda?.origem === "delivery",
     ajuste: venda?.ajuste ?? null,
     valorAjuste: Number(venda?.valorAjuste) || 0,
     total: Number(venda?.total) || subtotal,

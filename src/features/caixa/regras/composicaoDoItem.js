@@ -3,7 +3,7 @@
 // O combo de um item (os outros produtos do combo e as escolhas dos grupos)
 // existia só no carrinho: `venda_itens` guardava o produto de cada linha, e a
 // venda relida do banco chegava sem combo. Cancelar essa venda devolvia ao
-// estoque só o produto principal. Desde a migration 20270204 cada item leva em
+// estoque só o produto principal. Desde a migration 20270206 cada item leva em
 // `venda_itens.composicao` a parte do combo que a conta do estoque usa
 // (estoqueDaVenda), e a leitura devolve essa parte como `item.combo`.
 //
@@ -61,7 +61,7 @@ export function composicaoDoItem(item) {
 /**
  * A volta do banco: a composição gravada no item vira o `combo` que a conta do
  * estoque, o comprovante e a lista a conferir leem. Sem composição (venda
- * antiga, item sem combo, banco antes da 20270204), `null`, e o item fica sem
+ * antiga, item sem combo, banco antes da 20270206), `null`, e o item fica sem
  * combo, como sempre foi.
  *
  * @param {any} composicao valor de `venda_itens.composicao`

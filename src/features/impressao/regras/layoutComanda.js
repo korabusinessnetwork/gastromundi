@@ -679,7 +679,11 @@ export function resolverBlocosComanda(layout, dados) {
       }
       case "taxa": {
         if (valorTaxa <= 0) break;
-        saida.push({ tipo: "valor", estilo, rotulo: "Taxa de Serviço", valor: fmtR(valorTaxa) });
+        // Na venda do delivery a taxa é a de ENTREGA (a venda a guarda no
+        // mesmo campo, 20261210). "Taxa de Serviço" no papel do cliente é o
+        // nome da gorjeta do salão, e ele leria que pagou gorjeta.
+        const rotulo = d.taxaDeEntrega ? "Taxa de entrega" : "Taxa de Serviço";
+        saida.push({ tipo: "valor", estilo, rotulo, valor: fmtR(valorTaxa) });
         break;
       }
       case "ajuste": {

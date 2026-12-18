@@ -1,4 +1,4 @@
--- Cenários da 20270204 (TD038, rodada 206): a composição do item da venda.
+-- Cenários da 20270206 (TD038, rodada 206): a composição do item da venda.
 --
 -- Cancelar uma venda com combo de vários produtos ou com escolha devolvia ao
 -- estoque só o produto principal: a composição do combo existia só no
@@ -11,12 +11,12 @@
 --      a coluna fica nula;
 --   2. composição que não é objeto, ou grande demais, é recusada, e a venda
 --      inteira não entra; a do tamanho que o app manda entra;
---   3. antes da 20270204 (sem a coluna e com a função da 20270110), a chave a
+--   3. antes da 20270206 (sem a coluna e com a função da 20270110), a chave a
 --      mais que o app manda é ignorada e a venda grava como sempre;
 --   4. ninguém do app altera a composição gravada por UPDATE direto, como as
 --      outras colunas do item;
 --   5. outro estabelecimento não lê a composição.
--- A 20270204 aplicar duas vezes é conferido no fim do rodar.sh.
+-- A 20270206 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
@@ -106,7 +106,7 @@ SELECT teste.conferir((SELECT octet_length(composicao::text) BETWEEN 8192 AND 16
 RESET ROLE;
 ROLLBACK;
 
--- 3. Antes da 20270204: sem a coluna e com a função da 20270110, a chave a
+-- 3. Antes da 20270206: sem a coluna e com a função da 20270110, a chave a
 -- mais que o app novo manda é ignorada (jsonb_to_recordset lê só as colunas
 -- declaradas) e a venda grava como sempre. É o que deixa o app subir antes
 -- da migration.
@@ -116,7 +116,7 @@ ALTER TABLE public.venda_itens DROP COLUMN composicao;
 SELECT teste.como('caixa', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(public.registrar_venda_completa('{"id": "v95-4", "total": 92}'::jsonb, teste.itens_com_combo(),
                                                       '[{"metodo": "dinheiro", "valor": 92}]'::jsonb) = 'gravada',
-  '3. no banco sem a 20270204, a venda com a composição a mais é gravada');
+  '3. no banco sem a 20270206, a venda com a composição a mais é gravada');
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 3 FROM public.venda_itens WHERE venda_id = 'v95-4')
                   AND (SELECT count(*) = 1 FROM public.venda_pagamentos WHERE venda_id = 'v95-4'),
