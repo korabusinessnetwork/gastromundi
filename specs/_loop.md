@@ -1,3 +1,9 @@
+## Migrations aplicadas em produção, 2026-12-18 (sem rodada de código)
+- Pedido do dono ("faz as migrations"), pela API de administração do Supabase: 20270129, 20270130,
+  20270131, 20270201 e 20270202, nesta ordem, cada uma conferida antes da seguinte. A 20270129 ainda não
+  estava aplicada, embora a rodada 175 a desse como aplicada. Vigia sem diferença antes e depois;
+  conferência das assinaturas do C6 sem nenhuma linha.
+- Próximo item recomendado: TD035 (senha do gerente conferida no servidor ao cancelar venda).
 ## Rodadas 201 a 204, backlog TD029, TD032, TD033 e TD034 (com C44), agentes em paralelo, 2026-12-17
 - Quatro frentes em worktrees isoladas com revisor independente; TD033 ajustado depois da revisão (o
   cadastro dizia "À venda" em insumo e item de produção). Na integração: a Ponte tira categoria e "vai

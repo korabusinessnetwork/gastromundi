@@ -29,17 +29,16 @@ perguntar.
 
 ## F. Lote da varredura de 2026-12-17 (rodadas 188 a 193)
 
-1. **Aplicar três migrations no SQL Editor, nesta ordem:** `20270130_feedbacks_triagem_protegida.sql`,
-   `20270131_feedbacks_texto_travado.sql`, `20270201_vitrine_respeita_assinatura.sql` e
-   `20270202_cancelar_lancamentos_da_venda.sql`. A 20270131 já
-   contém tudo o que a 20270130 faz; se a 20270130 for rodada depois dela, a trava do texto some, e basta
-   rodar a 20270131 de novo. Para conferir: o corpo de `feedbacks_proteger_triagem` tem
-   `OLD.triagem IS NOT NULL`, e `cardapio_publico` devolve `recebe_pedidos`. O frontend já publicado não
-   depende delas: sem a 20270201 a vitrine continua aceitando pedido como antes, e sem a 20270202 o
-   cancelamento do lançamento da venda volta ao caminho antigo (o caixa recebe o aviso, gerente e admin
-   cancelam normalmente). Conferir a 20270202: a função `cancelar_lancamentos_da_venda` existe e só
-   `authenticated` executa.
-2. **Rodar a conferência das assinaturas** (só leitura), em `docs/05_FLUXOS/CORRECAO_DE_BUGS.md`, seção
+1. **[feito em 2026-12-18, com a sua autorização]** Migrations aplicadas em produção pela API do
+   Supabase, nesta ordem: `20270129_excluir_unidade_por_tipo` (ainda não estava aplicada, embora a
+   rodada 175 a desse como aplicada), `20270130_feedbacks_triagem_protegida`,
+   `20270131_feedbacks_texto_travado`, `20270201_vitrine_respeita_assinatura` e
+   `20270202_cancelar_lancamentos_da_venda`. Antes, o vigia não acusava nenhuma diferença; depois, as
+   cinco ficaram registradas e o catálogo bate com a referência. Conferido: a exclusão de unidade é por
+   tipo, o gatilho dos relatos está ligado com a trava do texto, a vitrine devolve `recebe_pedidos` e
+   recusa estabelecimento bloqueado, e `cancelar_lancamentos_da_venda` roda como dono e só usuário logado
+   executa.
+2. **[feito em 2026-12-18: nenhuma linha]** **Rodar a conferência das assinaturas** (só leitura), em `docs/05_FLUXOS/CORRECAO_DE_BUGS.md`, seção
    "Conferir as assinaturas". Nenhuma linha é o esperado. Linha em `corrigido` é plano que não passou
    pelo Console e já foi para a main: a correção daquele relato precisa ser conferida.
 3. **Publicar a função `emitir-nfce`** (`supabase functions deploy emitir-nfce --no-verify-jwt`). Até lá o

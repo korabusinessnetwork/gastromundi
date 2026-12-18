@@ -20,6 +20,16 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-18",
+    titulo: "Atualizações do banco",
+    itens: [
+      { tipo: "corrigido", texto: "Excluir uma unidade de compra não apaga mais a unidade de estoque de mesmo nome dos produtos." },
+      { tipo: "corrigido", texto: "Venda cancelada com o login do caixa passa a cancelar também o lançamento dela no Financeiro." },
+      { tipo: "corrigido", texto: "Cardápio online de estabelecimento com a assinatura inativa avisa que não está recebendo pedidos e não deixa enviar." },
+      { tipo: "interno", texto: "As travas dos relatos de defeito passaram a valer no banco em uso." },
+    ],
+  },
+  {
     data: "2026-12-17",
     titulo: "Avisos em vez de falhas caladas",
     itens: [

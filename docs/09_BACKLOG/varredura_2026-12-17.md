@@ -6,7 +6,7 @@ Segunda varredura do sistema, pedida pelo dono em 2026-12-17, depois que os 10 a
 
 | Achado | Situação |
 |---|---|
-| C6 | Corrigido na rodada 188 (migration 20270130, a aplicar) |
+| C6 | Corrigido na rodada 188 (migration 20270130 aplicada em 2026-12-18) |
 | C1, C5 | Corrigidos na rodada 189 |
 | C2 | Corrigido na rodada 190 |
 | C3, C4 | Corrigidos na rodada 191 (função emitir-nfce a publicar) |
@@ -15,7 +15,7 @@ Segunda varredura do sistema, pedida pelo dono em 2026-12-17, depois que os 10 a
 | C8 | Corrigido na rodada 195 |
 | C10 | Corrigido na rodada 196 |
 | C11 | Corrigido na rodada 197 |
-| C12 | Corrigido na rodada 198 (migration 20270201, a aplicar) |
+| C12 | Corrigido na rodada 198 (migration 20270201 aplicada em 2026-12-18) |
 | C44 | Corrigido na rodada 204 (na Ponte, com o Kora Printer 1.8.0) |
 | Demais | Abertos |
 
