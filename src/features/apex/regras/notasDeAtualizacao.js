@@ -30,6 +30,8 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Pedido que chega com a internet oscilando não fica mais escondido: o painel confere de novo sozinho." },
       { tipo: "corrigido", texto: "A mensagem do WhatsApp, a reimpressão e o Ver itens mostram o nome dos adicionais e sabores escolhidos, e não mais códigos." },
       { tipo: "corrigido", texto: "Cardápio online: o cliente agora escolhe as opções do combo, e a cozinha recebe o que foi escolhido." },
+      { tipo: "corrigido", texto: "Cardápio online: combo com um subproduto desativado sai do site sozinho, como já acontecia com produto desativado." },
+      { tipo: "melhoria", texto: "Aba Delivery: nova seção Combos, para tirar um combo só do cardápio online (ele continua à venda no PDV) e dar foto e descrição a ele. Sem descrição, o site mostra o que vem no combo." },
       { tipo: "melhoria", texto: "Cardápio online se atualiza sozinho: item que acaba, loja que abre ou fecha e o andamento em Meus pedidos aparecem sem precisar recarregar a página." },
       { tipo: "melhoria", texto: "Quando um item acaba no meio do pedido, o aviso diz qual é." },
       { tipo: "corrigido", texto: "Cardápio online: trocar o CEP troca também a rua, o bairro e a cidade, e o bairro escrito sem acento é reconhecido na taxa de entrega." },

@@ -1,0 +1,19 @@
+/* Seção dos combos na aba Cardápio do delivery: um filete separa dos
+   produtos, e o título fala a mesma língua dos subtítulos do painel. */
+.secao-combos-delivery {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, var(--gm-border) 38%, transparent);
+}
+
+.secao-combos-delivery__titulo {
+  margin: 0 0 4px;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 600;
+  color: var(--gm-text);
+}
+
+.secao-combos-delivery__desc {
+  margin: 0 0 12px;
+}
