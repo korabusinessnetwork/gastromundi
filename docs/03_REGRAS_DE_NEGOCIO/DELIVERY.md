@@ -49,7 +49,7 @@ confiável):
 
 | RPC | Entra | Sai |
 |---|---|---|
-| `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos "monte seu", status aberto/fechado e `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) |
+| `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos (com foto, descrição, o que vem neles e grupos de escolha), status aberto/fechado e `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) |
 | `calcular_taxa_entrega(slug, cep)` | slug + CEP | bairro (ViaCEP), taxa da faixa, tempo estimado — ou "fora da área de entrega" |
 | `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
 | `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho | os pedidos DAQUELE aparelho (máx. 20), com status — o acompanhamento sem conta |
@@ -353,6 +353,25 @@ forma é dinheiro (calcula o troco a levar).
 - **Ordem de deploy:** o painel lê `cartao_tipo` e `escolhas_texto`; se o banco
   ainda não tem a 20270204, a leitura é refeita sem as duas colunas, e o painel
   segue funcionando como antes.
+
+## Combos no cardápio online (migration 20270206)
+- **Subproduto desativado tira o combo do ar:** `combo_indisponivel` passa a
+  conferir `combo_subprodutos`, como já conferia os produtos. Subproduto sumido
+  ou com `ativo` falso esconde o combo da vitrine, e o envio recusa pelo nome
+  ("Combo X acabou, tire da sacola para continuar").
+- **Chave só do site:** `combos.disponivel_delivery` (nasce verdadeiro, então combo
+  cadastrado continua indo para o site). Desligada, o combo sai da vitrine e é
+  recusado no envio, mas segue `ativo` e à venda no PDV.
+- **Foto e descrição do combo:** `combos.foto_url` e `combos.descricao`, enviadas
+  por `cardapio_publico` aparadas e nulas quando em branco. Sem descrição, a
+  vitrine mostra o que vem no combo. A foto vai para o mesmo bucket das fotos do
+  cardápio.
+- **Onde o dono mexe:** aba Delivery, seção **Combos**, logo abaixo dos produtos.
+  Lista só combos ativos; nome, preço e composição continuam no Cadastro de
+  Combos. Gravam gerente e administrador, pela RLS que `combos` já tinha.
+- **Ordem de deploy:** a seção Combos lê as três colunas novas. Sem a 20270206 no
+  banco, só essa seção mostra o erro de carregar, com Tentar de novo; a vitrine e
+  o resto da aba seguem funcionando.
 
 ## Exceções
 - Falha do ViaCEP → permitir cadastro manual do bairro/endereço; nunca travar o
