@@ -7,16 +7,23 @@
 //
 //   1. O botão só habilita com o formulário válido, e o motivo do bloqueio
 //      fica escrito na tela (Princípio nº 1: prevenir, não avisar depois).
-//   2. Sangria acima do limite do estabelecimento não passa sem um gerente
-//      autorizar de verdade — senha conferida antes do insert, nunca depois.
+//   2. Sangria acima do limite do estabelecimento pede a senha de um gerente
+//      ou admin, para qualquer cargo (decisão do dono, rodada 208). A janela
+//      pede só a senha; quem confere e descobre o dono dela é o banco
+//      (registrar_movimento_caixa, migration 20270210), e a recusa volta para
+//      o campo da senha.
 //   3. Falha na gravação MANTÉM o modal aberto. Se ele fechasse, o operador
 //      levaria o dinheiro ao cofre achando que registrou, e a gaveta e o
 //      sistema se separariam em silêncio até o fechamento acusar falta.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, fireEvent, act } from "@testing-library/react";
 
-vi.mock("@/features/sessao/dados/adminAuth", () => ({
-  verificarSenhaUsuario: vi.fn(() => Promise.resolve({ ok: true, erro: null })),
+vi.mock("@/features/impressao/dados/impressao", () => ({
+  buscarConfigImpressao: vi.fn(() => Promise.resolve({ data: {} })),
+  montarComprovanteMovimento: vi.fn(() => ({ linhas: [] })),
+}));
+vi.mock("@/features/impressao/regras/drivers", () => ({
+  imprimirDocumento: vi.fn(() => Promise.resolve({ error: null })),
 }));
 
 vi.mock("@/context/AppContext", async () => {
@@ -24,22 +31,28 @@ vi.mock("@/context/AppContext", async () => {
   return { ...ganchosDoMock, AppProvider: ({ children }) => children };
 });
 
-import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
+import { montarComprovanteMovimento } from "@/features/impressao/dados/impressao";
 import { setAppMock } from "@/test/mockApp";
+import {
+  SENHA_RECUSADA_NA_RETIRADA,
+  CAIXA_FECHADO,
+  MOVIMENTO_SEM_INTERNET,
+  senhaNecessaria,
+} from "@/features/caixa/regras/movimentoNoBanco";
 import MovimentoCaixaModal from "./MovimentoCaixaModal";
 
 const campoValor  = () => document.querySelector(".movimento-caixa__input");
 const campoMotivo = () => document.querySelector(".movimento-caixa__textarea");
 const campoSenha  = () => document.querySelector(".movimento-caixa__senha");
 const seletorGerente = () => document.querySelector(".movimento-caixa__select");
+const erroDaSenha = () => document.querySelector(".movimento-caixa__autorizacao [role='alert']");
+const aviso     = () => document.querySelector(".movimento-caixa__aviso");
 const botao     = () => document.querySelector(".movimento-caixa__botao-confirmar");
 const pendencia = () => document.querySelector(".movimento-caixa__pendencia");
 const erro      = () => document.querySelector(".movimento-caixa__erro");
 const botoesTipo = () => [...document.querySelectorAll(".movimento-caixa__tipo")];
 // Passo de sucesso: o modal vira o comprovante e só fecha no "Concluir".
 const botaoConcluir = () => [...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Concluir");
-
-const GERENTES = [{ username: "ana", name: "Ana", role: "gerente" }];
 
 function montar(props = {}) {
   const onConfirm = props.onConfirm ?? vi.fn(() => Promise.resolve({ error: null }));
@@ -48,8 +61,6 @@ function montar(props = {}) {
     <MovimentoCaixaModal
       disponivel={500}
       limite={200}
-      autorizadores={GERENTES}
-      podeAutorizarSozinho={false}
       {...props}
       onConfirm={onConfirm}
       onClose={onClose}
@@ -67,8 +78,7 @@ function preencher({ valor, motivo, tipo }) {
 
 beforeEach(() => {
   setAppMock();
-  verificarSenhaUsuario.mockReset();
-  verificarSenhaUsuario.mockResolvedValue({ ok: true, erro: null });
+  montarComprovanteMovimento.mockClear();
 });
 
 describe("MovimentoCaixaModal, o botão diz por que não dá para confirmar", () => {
@@ -113,13 +123,15 @@ describe("MovimentoCaixaModal, o botão diz por que não dá para confirmar", ()
 });
 
 describe("MovimentoCaixaModal, autorização acima do limite", () => {
-  it("sangria acima do limite pede um gerente antes de liberar o botão", () => {
+  it("sangria acima do limite pede só a senha, sem lista de gerentes, antes de liberar o botão", () => {
     montar({ limite: 200 });
     preencher({ valor: "300", motivo: "levado ao cofre" });
 
     expect(campoSenha()).toBeTruthy();
+    expect(seletorGerente()).toBeNull();
+    expect(aviso().textContent).toContain("Retirada acima de R$ 200,00 precisa da senha de um gerente ou admin");
     expect(botao()).toBeDisabled();
-    expect(pendencia().textContent).toContain("Peça ao gerente");
+    expect(pendencia().textContent).toContain("Digite a senha de um gerente ou admin");
   });
 
   it("suprimento acima do limite não pede senha, pôr dinheiro na gaveta não é risco", () => {
@@ -130,61 +142,74 @@ describe("MovimentoCaixaModal, autorização acima do limite", () => {
     expect(botao()).not.toBeDisabled();
   });
 
-  it("admin/gerente autoriza a si mesmo, sem digitar a própria senha", async () => {
-    const { onConfirm } = montar({ limite: 200, podeAutorizarSozinho: true });
-    preencher({ valor: "300", motivo: "levado ao cofre" });
+  it("gerente e admin logados também digitam a senha acima do limite (decisão do dono)", async () => {
+    for (const role of ["gerente", "admin"]) {
+      setAppMock({ currentUser: { id: 2, name: "Gil", username: "gil", role, permissions: {} } });
+      const { onConfirm, unmount } = montar({ limite: 200 });
+      preencher({ valor: "300", motivo: "levado ao cofre" });
 
-    expect(campoSenha()).toBeNull();
-    await act(async () => { fireEvent.click(botao()); });
+      expect(campoSenha()).toBeTruthy();
+      expect(botao()).toBeDisabled();
+      fireEvent.change(campoSenha(), { target: { value: "minha-senha" } });
+      await act(async () => { fireEvent.click(botao()); });
 
-    expect(verificarSenhaUsuario).not.toHaveBeenCalled();
-    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ autorizadoPor: null }));
+      expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ senha: "minha-senha" }));
+      unmount();
+    }
   });
 
-  it("senha errada não registra nada e mostra o erro no lugar da senha", async () => {
-    verificarSenhaUsuario.mockResolvedValue({ ok: false, erro: null });
-    const { onConfirm, onClose } = montar({ limite: 200 });
+  it("a senha vai para o banco junto do movimento, e não sai nome de gerente da janela", async () => {
+    const { onConfirm } = montar({ limite: 200 });
+    preencher({ valor: "300", motivo: "levado ao cofre" });
+    fireEvent.change(campoSenha(), { target: { value: "certa" } });
+
+    await act(async () => { fireEvent.click(botao()); });
+
+    expect(onConfirm).toHaveBeenCalledWith({
+      tipo: "sangria", valor: 300, motivo: "levado ao cofre", senha: "certa", disponivel: 500,
+    });
+  });
+
+  it("senha errada fica no campo da senha, a janela continua aberta e dá para tentar de novo", async () => {
+    const onConfirm = vi.fn(() => Promise.resolve({ error: { code: "senha_incorreta", message: SENHA_RECUSADA_NA_RETIRADA } }));
+    const { onClose } = montar({ limite: 200, onConfirm });
     preencher({ valor: "300", motivo: "levado ao cofre" });
     fireEvent.change(campoSenha(), { target: { value: "errada" } });
 
     await act(async () => { fireEvent.click(botao()); });
 
-    expect(onConfirm).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-    expect(erro().textContent).toContain("Senha incorreta");
+    expect(erroDaSenha().textContent).toBe(SENHA_RECUSADA_NA_RETIRADA);
+    expect(campoSenha().getAttribute("aria-invalid")).toBe("true");
+    expect(campoValor()).toBeTruthy();
     // E o botão volta a aceitar clique: "tente de novo" precisa ser seguível.
     expect(botao()).not.toBeDisabled();
   });
 
-  it("senha certa grava quem autorizou, pelo username", async () => {
-    const { onConfirm, onClose } = montar({ limite: 200 });
+  it("muitas tentativas também fica no campo da senha", async () => {
+    const frase = "Muitas tentativas de senha. Aguarde um minuto e tente novamente.";
+    const onConfirm = vi.fn(() => Promise.resolve({ error: { code: "senha_nao_verificada", message: frase } }));
+    montar({ limite: 200, onConfirm });
     preencher({ valor: "300", motivo: "levado ao cofre" });
     fireEvent.change(campoSenha(), { target: { value: "certa" } });
 
     await act(async () => { fireEvent.click(botao()); });
 
-    expect(verificarSenhaUsuario).toHaveBeenCalledWith("ana", "certa");
-    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
-      tipo: "sangria", valor: 300, motivo: "levado ao cofre", autorizadoPor: "ana",
-    }));
-    // Registrado, a tela vira o comprovante; o modal fecha no "Concluir".
-    fireEvent.click(botaoConcluir());
-    expect(onClose).toHaveBeenCalled();
+    expect(erroDaSenha().textContent).toBe(frase);
   });
 
-  it("o gerente escolhido no seletor é o que vai para a conferência da senha", async () => {
-    const { onConfirm } = montar({
-      limite: 200,
-      autorizadores: [...GERENTES, { username: "bruno", name: "Bruno", role: "admin" }],
-    });
-    preencher({ valor: "300", motivo: "levado ao cofre" });
-    fireEvent.change(seletorGerente(), { target: { value: "bruno" } });
-    fireEvent.change(campoSenha(), { target: { value: "certa" } });
+  it("o banco com limite menor (mudou em outro aparelho) abre o campo da senha com o limite dele", async () => {
+    const onConfirm = vi.fn(() => Promise.resolve({ error: { code: "senha_necessaria", message: senhaNecessaria(150) }, limite: 150 }));
+    montar({ limite: 200, onConfirm });
+    preencher({ valor: "180", motivo: "levado ao cofre" });
+    expect(campoSenha()).toBeNull();
 
     await act(async () => { fireEvent.click(botao()); });
 
-    expect(verificarSenhaUsuario).toHaveBeenCalledWith("bruno", "certa");
-    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ autorizadoPor: "bruno" }));
+    expect(campoSenha()).toBeTruthy();
+    expect(aviso().textContent).toContain("R$ 150,00");
+    expect(erroDaSenha().textContent).toBe(senhaNecessaria(150));
+    expect(botao()).toBeDisabled();
   });
 
   it("limite mal configurado cai no padrão em vez de liberar sangria ilimitada", () => {
@@ -204,12 +229,11 @@ describe("MovimentoCaixaModal, gravação", () => {
 
     await act(async () => { fireEvent.click(botao()); });
 
-    expect(verificarSenhaUsuario).not.toHaveBeenCalled();
     expect(onConfirm).toHaveBeenCalledWith({
       tipo: "sangria",
       valor: 50.5,
       motivo: "levado ao cofre",
-      autorizadoPor: null,
+      senha: null,
       disponivel: 500,
     });
     // Registrado, a tela vira o comprovante; o modal fecha no "Concluir".
@@ -229,6 +253,26 @@ describe("MovimentoCaixaModal, gravação", () => {
     expect(erro().getAttribute("role")).toBe("alert");
     // Botão liberado: sem isso, o "tente novamente" não teria como ser feito.
     expect(botao()).not.toBeDisabled();
+  });
+
+  it("caixa fechado e sem internet têm frase própria, no aviso da janela, e ela continua aberta", async () => {
+    for (const [code, message] of [["caixa_fechado", CAIXA_FECHADO], ["sem_conexao", MOVIMENTO_SEM_INTERNET]]) {
+      const onConfirm = vi.fn(() => Promise.resolve({ error: { code, message } }));
+      const { onClose, unmount } = montar({ onConfirm });
+      preencher({ valor: "50", motivo: "levado ao cofre" });
+
+      await act(async () => { fireEvent.click(botao()); });
+
+      expect(erro().textContent).toBe(message);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(botao()).not.toBeDisabled();
+      unmount();
+    }
+  });
+
+  it("o motivo tem o teto que o banco aceita", () => {
+    montar();
+    expect(campoMotivo().getAttribute("maxLength")).toBe("60");
   });
 
   it("clique duplo não registra a mesma sangria duas vezes", async () => {
@@ -266,5 +310,25 @@ describe("MovimentoCaixaModal, gravação", () => {
     expect(campoValor()).toBeNull();
     expect([...document.querySelectorAll("button")].some(b => b.textContent.includes("Imprimir comprovante"))).toBe(true);
     expect(botaoConcluir()).toBeTruthy();
+  });
+
+  it("o sucesso e o comprovante mostram o que o banco gravou, com o gerente dono da senha", async () => {
+    const movimento = {
+      id: "m1", tipo: "sangria", valor: 300, motivo: "levado ao cofre", autor: "teste",
+      autorizado_por: "Gil Gerente", created_at: "2026-12-18T12:00:00+00:00",
+    };
+    const onConfirm = vi.fn(() => Promise.resolve({ error: null, movimento }));
+    montar({ limite: 200, onConfirm });
+    preencher({ valor: "300", motivo: "levado ao cofre" });
+    fireEvent.change(campoSenha(), { target: { value: "senha-do-gil" } });
+
+    await act(async () => { fireEvent.click(botao()); });
+
+    expect(document.body.textContent).toContain("Autorizada por Gil Gerente");
+    const imprimir = [...document.querySelectorAll("button")].find(b => b.textContent.includes("Imprimir comprovante"));
+    await act(async () => { fireEvent.click(imprimir); });
+    expect(montarComprovanteMovimento).toHaveBeenCalledWith(expect.objectContaining({
+      tipo: "sangria", valor: 300, motivo: "levado ao cofre", autorizadoPor: "Gil Gerente", disponivelDepois: 200,
+    }));
   });
 });

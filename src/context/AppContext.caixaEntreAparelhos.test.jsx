@@ -88,14 +88,17 @@ describe("caixa entre aparelhos", () => {
     await act(async () => { r = await app.current.registrarMovimentoCaixa({ tipo: "sangria", valor: "10", motivo: "troco", disponivel: 100 }); });
     expect(r.error?.message).toMatch(/O caixa está fechado/);
     expect(inseridos.filter((i) => i.tabela === "caixa_movimentos")).toHaveLength(0);
+    expect(mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "registrar_movimento_caixa")).toHaveLength(0);
     expect(app.current.caixaAberto).toBe(false);
   });
 
-  it("caixa aberto no banco deixa a sangria seguir", async () => {
+  it("caixa aberto no banco deixa a sangria seguir para a função que registra (TD036, rodada 208)", async () => {
     caixaNoBanco = "true";
     const app = montar();
     await act(async () => {});
+    mockSupabase.rpc.mockClear();
     await act(async () => { await app.current.registrarMovimentoCaixa({ tipo: "sangria", valor: "10", motivo: "troco", disponivel: 100 }); });
-    expect(inseridos.filter((i) => i.tabela === "caixa_movimentos")).toHaveLength(1);
+    expect(mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "registrar_movimento_caixa")).toHaveLength(1);
+    expect(inseridos.filter((i) => i.tabela === "caixa_movimentos")).toHaveLength(0);
   });
 });

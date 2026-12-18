@@ -5,7 +5,7 @@ import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { gravarConfig } from "./gravarConfig";
 import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
-import { gravarFechamento, registrarMovimento, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa } from "@/features/caixa/dados/caixa";
+import { gravarFechamento, registrarMovimento, registrarMovimentoNoBanco, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import {
   SENHA_RECUSADA_NO_CANCELAMENTO,
@@ -19,7 +19,16 @@ import {
 } from "@/features/caixa/regras/avisosDoCancelamento";
 import { estadoDoCaixaDaConfig } from "@/features/caixa/regras/caixa";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
-import { lerValor, validarMovimento } from "@/features/caixa/regras/caixaMovimentos";
+import { lerValor, validarMovimento, MOTIVO_MAX } from "@/features/caixa/regras/caixaMovimentos";
+import {
+  SENHA_RECUSADA_NA_RETIRADA,
+  CAIXA_FECHADO,
+  MOVIMENTO_SEM_CONFIRMACAO,
+  MOVIMENTO_NAO_REGISTRADO,
+  AUTORIZADO_PELA_SENHA_SEM_NOME,
+  senhaNecessaria,
+  recusaDoMovimento,
+} from "@/features/caixa/regras/movimentoNoBanco";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -421,52 +430,121 @@ export function CaixaProvider({ children }) {
   // Sangria (dinheiro sai) e suprimento (troco entra). Sem otimismo: só
   // entra no estado local depois que o banco confirmou — um movimento que
   // "existe" só na tela mudaria o valor esperado do fechamento sem lastro.
-  const registrarMovimentoCaixa = async ({ tipo, valor, motivo, autorizadoPor, disponivel } = {}) => {
+  //
+  // TD036, segunda parte (rodada 208): quem registra é a função do banco
+  // registrar_movimento_caixa (20270210). Ela confere cargo, caixa aberto,
+  // limite e, acima do limite, a senha do gerente ou admin, grava o autor pelo
+  // login e quem autorizou pelo dono da senha, e devolve a linha gravada, que
+  // vai para a lista e para o comprovante. `senha` vem da janela de Movimentar
+  // dinheiro. `autorizadoPor` continua aceito porque o pagamento de entregador
+  // do delivery o manda (gerência, sem senha); o banco ignora e grava o nome do
+  // login, e ele só vale no caminho de antes, com o banco ainda sem a função.
+  // Sem internet não registra nem guarda na fila: a janela diz que precisa de
+  // conexão.
+
+  // A linha que o banco gravou entra na lista, e a atividade registra o que
+  // ficou gravado (quem autorizou inclusive).
+  const aplicarMovimento = (movimento, tipo) => {
+    setMovimentosCaixaLocal(prev => [movimento, ...prev]);
+    emitirEvento(tipo === "sangria" ? "caixa.sangria" : "caixa.suprimento", "caixa", {
+      valor: movimento.valor,
+      autorizado: !!movimento.autorizado_por,
+    }, currentUser?.username);
+    logAction(currentUser?.username, `caixa:${tipo}`, {
+      msg: `${tipo === "sangria" ? "Sangria" : "Suprimento"} de ${formatarReais(Number(movimento.valor))} · ${movimento.motivo}`,
+      name: currentUser?.name,
+      role: currentUser?.role,
+      autorizado_por: movimento.autorizado_por,
+    });
+    return { error: null, movimento };
+  };
+
+  // A recusa do banco como a janela mostra; o que não é recusa conhecida vira
+  // o recado genérico e fica registrado como falha. Sem internet não é falha
+  // do sistema.
+  const falhaNoMovimento = (error, tipo) => {
+    const recusa = recusaDoMovimento(error);
+    // Fechado em outro aparelho: a tela passa a mostrar o caixa fechado.
+    if (recusa?.code === "caixa_fechado") setCaixaAbertoLocal(false);
+    if (recusa) return recusa;
+    reportarFalha(error, { acao: "registrarMovimentoCaixa", tabela: "caixa_movimentos", tipo });
+    return { code: "falha", message: MOVIMENTO_NAO_REGISTRADO };
+  };
+
+  // O caminho de antes da 20270210, enquanto o banco não tem a função: a
+  // senha conferida à parte e o INSERT direto. A janela não tem mais a lista
+  // de gerentes, e a verificar_senha_admin diz só se a senha é de algum
+  // gerente ou admin; "autorizado por" fica com AUTORIZADO_PELA_SENHA_SEM_NOME,
+  // que é verdade, em vez de um nome que pode não ser o dono da senha. Sem
+  // senha (o pagamento de entregador), grava o que o chamador mandou, como
+  // antes.
+  const registrarSemAFuncao = async ({ tipo, valor, motivo, senha }, { autorizadoPor }) => {
+    let autorizado = autorizadoPor ? sanitizeInput(String(autorizadoPor)) : null;
+    if (senha) {
+      const { ok, erro } = await verificarSenhaAdmin(senha);
+      if (!ok) {
+        return { error: erro
+          ? { code: "senha_nao_verificada", message: erro }
+          : { code: "senha_incorreta", message: SENHA_RECUSADA_NA_RETIRADA } };
+      }
+      autorizado = AUTORIZADO_PELA_SENHA_SEM_NOME;
+    }
+    const { data, error } = await registrarMovimento({
+      tipo,
+      valor,
+      motivo,
+      autor: currentUser?.username ?? "",
+      autorizado_por: autorizado,
+      sessao_aberta_em: sessaoAbertaEm ?? null,
+    });
+    if (error) return { error: falhaNoMovimento(error, tipo) };
+    return aplicarMovimento(data, tipo);
+  };
+
+  const registrarMovimentoCaixa = async ({ tipo, valor, motivo, senha, autorizadoPor, disponivel } = {}) => {
     // O botão só aparece com o caixa aberto, mas outro dispositivo pode ter
     // fechado o caixa com este modal já na tela: o movimento entraria numa
     // sessão que o fechamento não vai mais somar. Rodada 1.3 da revisão
-    // (D-12): confere no banco, porque o estado da tela pode estar velho.
+    // (D-12): confere no banco, porque o estado da tela pode estar velho. A
+    // função do banco confere de novo, no mesmo passo da gravação.
     const doBanco = await sincronizarCaixa();
     if (doBanco.caixaAberto === false || (doBanco.caixaAberto === undefined && !caixaAberto)) {
-      return { error: { message: "O caixa está fechado, abra o caixa antes de movimentar dinheiro." } };
+      return { error: { code: "caixa_fechado", message: CAIXA_FECHADO } };
     }
 
     const { ok, erro } = validarMovimento({ tipo, valor, motivo, disponivel });
     if (!ok) return { error: { message: erro } };
 
-    const linha = {
+    const dados = {
       tipo,
       // O mesmo parser da validação: `validarMovimento` aceita "50,00" via
-      // `lerValor`, e gravar com `Number` transformaria isso em NaN (→ null
-      // no JSON → violação de NOT NULL). Também garante que o que persiste é
-      // o valor arredondado que o usuário confirmou na tela.
+      // `lerValor`, e o que vai ao banco é o valor arredondado que o usuário
+      // confirmou na tela.
       valor: lerValor(valor),
-      motivo: sanitizeInput(String(motivo).trim()),
-      autor: currentUser?.username ?? "",
-      autorizado_por: autorizadoPor ? sanitizeInput(String(autorizadoPor)) : null,
-      sessao_aberta_em: sessaoAbertaEm ?? null,
+      // O corte de sempre (60 letras), que é também o teto do banco: o motivo
+      // longo do pagamento de entregador continua cabendo.
+      motivo: sanitizeInput(String(motivo).trim(), MOTIVO_MAX),
+      senha: senha ? String(senha) : null,
     };
 
-    const { data, error } = await registrarMovimento(linha);
-
-    if (error) {
-      console.error("registrarMovimentoCaixa error:", error);
-      reportarFalha(error, { acao: "registrarMovimentoCaixa", tabela: "caixa_movimentos", tipo });
-      return { error };
+    const { data, error } = await registrarMovimentoNoBanco(dados);
+    if (funcaoAindaNaoExiste(error)) return registrarSemAFuncao(dados, { autorizadoPor });
+    if (error) return { error: falhaNoMovimento(error, tipo) };
+    // A senha errada volta sem erro, para a tentativa contada no banco valer.
+    if (data?.recusa === "senha_incorreta") {
+      return { error: { code: "senha_incorreta", message: SENHA_RECUSADA_NA_RETIRADA } };
     }
-
-    setMovimentosCaixaLocal(prev => [data, ...prev]);
-    emitirEvento(tipo === "sangria" ? "caixa.sangria" : "caixa.suprimento", "caixa", {
-      valor: data.valor,
-      autorizado: !!data.autorizado_por,
-    }, currentUser?.username);
-    logAction(currentUser?.username, `caixa:${tipo}`, {
-      msg: `${tipo === "sangria" ? "Sangria" : "Suprimento"} de ${formatarReais(Number(data.valor))} · ${data.motivo}`,
-      name: currentUser?.name,
-      role: currentUser?.role,
-      autorizado_por: data.autorizado_por,
-    });
-    return { error: null, movimento: data };
+    // Acima do limite do banco sem senha (o limite mudou em outro aparelho):
+    // a janela abre o campo da senha com o limite que o banco usou.
+    if (data?.recusa === "senha_necessaria") {
+      const limite = Number(data.limite);
+      return { error: { code: "senha_necessaria", message: senhaNecessaria(limite) }, limite };
+    }
+    if (data?.registrado !== true || !data.movimento) {
+      reportarInconsistencia("movimento de caixa sem resposta do banco", { acao: "registrarMovimentoCaixa", tabela: "caixa_movimentos", tipo });
+      return { error: { code: "resposta_inesperada", message: MOVIMENTO_SEM_CONFIRMACAO } };
+    }
+    return aplicarMovimento(data.movimento, tipo);
   };
 
   // ── Actions: Caixa em config (fundo, abertura, sessão) ─────────

@@ -25,6 +25,14 @@ export const LIMITE_SANGRIA_PADRAO = 200;
 /** Motivo curto demais não é motivo — a auditoria precisa ler isso depois. */
 export const MOTIVO_MIN = 3;
 
+/**
+ * Teto do motivo: a caixa de texto da janela, o corte que o app sempre fez ao
+ * gravar (sanitizeInput, 60 letras) e a recusa do banco (migration 20270210).
+ * O pagamento de entregador monta um motivo que pode passar disso, e o corte o
+ * deixa caber, como antes.
+ */
+export const MOTIVO_MAX = 60;
+
 /** Rótulos das duas operações, do jeito que o operador fala. */
 export const ROTULO_TIPO = { sangria: "Sangria", suprimento: "Suprimento" };
 

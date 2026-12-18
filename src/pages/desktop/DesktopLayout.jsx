@@ -18,11 +18,10 @@ import { marcaDoCabecalho } from "@/lib/tema";
 import { lerBrandingCache } from "@/lib/brandingCache";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import "./DesktopLayout.css";
-import { ehGerencia } from "@/constants/roles";
 
 import { formatarReais } from "@/lib/dinheiro";
 export default function DesktopLayout() {
-  const { currentUser, logout, tenant, users } = useSessao();
+  const { currentUser, logout, tenant } = useSessao();
   const { limiteSangria } = useConfig();
   const { caixaAberto, setCaixaAberto, setSessaoAbertaEm, sessaoAbertaEm, addFechamento, setFundoAtual, fundoAtual, sales, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
   // tema.nome_exibicao → nome cadastrado do estabelecimento → cache de marca
@@ -53,14 +52,6 @@ export default function DesktopLayout() {
       movimentos: movimentosDaSessao(movimentosCaixa, inicio),
     });
   }, [sales, fundoAtual, sessaoAbertaEm, movimentosCaixa]);
-
-  // Só admin/gerente autorizam sangria acima do limite — e autorizam a si
-  // mesmos, sem digitar a própria senha.
-  const autorizadores = useMemo(
-    () => (users ?? []).filter(u => ehGerencia(u) && u.active !== false),
-    [users]
-  );
-  const podeAutorizarSozinho = ehGerencia(currentUser);
 
   const isMob = width < 768;
   const [sidebarRecolhida, setSidebarRecolhida] = useState(false);
@@ -206,8 +197,6 @@ export default function DesktopLayout() {
         <MovimentoCaixaModal
           disponivel={dinheiroNaGaveta}
           limite={limiteSangria}
-          autorizadores={autorizadores}
-          podeAutorizarSozinho={podeAutorizarSozinho}
           onConfirm={async (dados) => {
             const resultado = await registrarMovimentoCaixa(dados);
             // O modal fica aberto no erro e mostra a mensagem — aqui só

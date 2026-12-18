@@ -738,6 +738,13 @@ CREATE TABLE public.caixa_movimentos (
   created_at       timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX caixa_movimentos_sessao_idx ON public.caixa_movimentos (tenant_id, created_at DESC);
+-- 20270210 (TD036, segunda parte): só a função registrar_movimento_caixa grava.
+-- Ela confere cargo, mensalidade, tipo, valor, motivo (até 60 letras), caixa
+-- aberto e limite_sangria lidos de `config`, e acima do limite a senha do
+-- gerente ou admin (autorizador_pela_senha); grava o autor pelo login, quem
+-- autorizou pelo dono da senha (gerência sem senha: o próprio nome) e a sessão
+-- que o banco tem. O gatilho caixa_movimento_so_pela_funcao recusa o INSERT
+-- direto ao usuário comum.
 
 -- ── operator_logs (auditoria fire-and-forget) ─────────────────
 CREATE TABLE public.operator_logs (
@@ -1468,7 +1475,9 @@ CREATE TABLE public.vigia_conferencias (
 -- vigia_evento_sentry(dsn, abertas, objetos) / vigia_avisar_sentry(abertas, objetos) → 20270126_vigia_avisa_sentry.sql
 --   (divergência nova manda evento ao Sentry pelo pg_net, com o DSN do Vault 'vigia_sentry_dsn'; nenhuma é chamável pela API)
 -- verificar_senha_admin(p_password text, p_username text)  → 20240106_rpc_verificar_senha.sql
---   (rate limit por auth_id em senha_admin_tentativas — 20260802)
+--   (rate limit por auth_id em senha_admin_tentativas — 20260802; desde a 20270210,
+--    TD043, o acerto não apaga as falhas: a janela de 1 minuto só recomeça quando vence,
+--    também na autorizador_pela_senha)
 -- login_tentativas_estado(p_chave text)                    → 20260927_login_tentativas_servidor.sql
 --   (consulta o bloqueio do login antes do signInWithPassword; `anon`, porque é pré-sessão)
 -- login_tentativas_falha(p_chave text)                     → 20260927_login_tentativas_servidor.sql

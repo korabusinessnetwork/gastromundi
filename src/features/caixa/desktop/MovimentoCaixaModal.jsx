@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { LuBanknote, LuCheck } from "react-icons/lu";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
-import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
-import { validarMovimento, exigeAutorizacao, limiteSangriaValido, lerValor } from "@/features/caixa/regras/caixaMovimentos";
+import { validarMovimento, exigeAutorizacao, limiteSangriaValido, lerValor, MOTIVO_MAX } from "@/features/caixa/regras/caixaMovimentos";
+import { RECUSAS_DA_SENHA_NO_MOVIMENTO, MOVIMENTO_NAO_REGISTRADO } from "@/features/caixa/regras/movimentoNoBanco";
 import { useSessao } from "@/context/AppContext";
 import { round2 } from "@/features/caixa/regras/vendas";
 import { montarComprovanteMovimento } from "@/features/impressao/dados/impressao";
@@ -22,12 +22,16 @@ const fmtR = (v) => formatarReais(v || 0);
  * é a pergunta que o operador faria antes de retirar. O botão de confirmar
  * fica desabilitado com o motivo escrito ao lado enquanto falta algo, então
  * não existe caminho para errar e só descobrir depois (Princípio nº 1).
+ *
+ * Retirada acima do limite (TD036, segunda parte, rodada 208): um campo só,
+ * a senha de um gerente ou admin, para qualquer cargo. Não há lista para
+ * escolher o gerente: o banco descobre o dono da senha e guarda o nome dele,
+ * que aparece no sucesso e no comprovante. A recusa da senha volta para o
+ * próprio campo da senha, onde o olho já está.
  */
 export default function MovimentoCaixaModal({
   disponivel = 0,
   limite,
-  autorizadores = [],
-  podeAutorizarSozinho = false,
   onConfirm,
   onClose,
 }) {
@@ -35,7 +39,6 @@ export default function MovimentoCaixaModal({
   const [tipo,    setTipo]    = useState("sangria");
   const [valor,   setValor]   = useState("");
   const [motivo,  setMotivo]  = useState("");
-  const [autorizador, setAutorizador] = useState(autorizadores[0]?.username ?? "");
   const [senha,   setSenha]   = useState("");
   const [senhaErro, setSenhaErro] = useState("");
   const [erro,    setErro]    = useState("");
@@ -44,56 +47,57 @@ export default function MovimentoCaixaModal({
   // (com botão de imprimir) em vez de fechar direto — o operador tem o
   // que anexar à gaveta. `null` = ainda no formulário.
   const [registrado, setRegistrado] = useState(null);
+  // O limite que o banco usou, quando ele recusou por falta de senha: o
+  // limite pode ter mudado em outro aparelho depois que esta tela abriu.
+  const [limiteDoBanco, setLimiteDoBanco] = useState(null);
 
-  const limiteEfetivo = limiteSangriaValido(limite);
+  const limiteEfetivo = limiteSangriaValido(limiteDoBanco ?? limite);
 
   const { ok, erro: motivoBloqueio } = validarMovimento({ tipo, valor, motivo, disponivel });
-  // Acima do limite: o CAIXA.md manda pedir autorização. Quem já é
-  // admin/gerente autoriza a si mesmo — pedir a própria senha seria teatro.
-  const precisaSenha = !podeAutorizarSozinho
-    && exigeAutorizacao({ tipo, valor: lerValor(valor), limite: limiteEfetivo });
-  const senhaPronta  = !precisaSenha || (!!autorizador && senha.trim() !== "");
+  // Acima do limite: o CAIXA.md manda pedir autorização, e o dono decidiu que
+  // gerente e admin logados também digitam a senha aqui (rodada 208).
+  const precisaSenha = exigeAutorizacao({ tipo, valor: lerValor(valor), limite: limiteEfetivo });
+  const senhaPronta  = !precisaSenha || senha.trim() !== "";
   const pode = ok && senhaPronta && !salvando;
 
   const pendencia = !ok
     ? motivoBloqueio
-    : (precisaSenha && !senhaPronta ? "Peça ao gerente para autorizar a retirada." : "");
+    : (precisaSenha && !senhaPronta ? "Digite a senha de um gerente ou admin para autorizar a retirada." : "");
 
   const confirmar = async () => {
     if (!pode) return;
     setSalvando(true);
     setErro(""); setSenhaErro("");
     try {
-      let autorizadoPor = null;
-      if (precisaSenha) {
-        const r = await verificarSenhaUsuario(autorizador, senha);
-        if (!r.ok) {
-          setSenhaErro(r.erro || "Senha incorreta para este gerente.");
-          return;
-        }
-        autorizadoPor = autorizador;
-      }
       const v = lerValor(valor);
-      const { error } = await onConfirm({
+      // A senha vai junto do movimento: quem confere e diz de quem é a senha
+      // é o banco, no mesmo passo da gravação.
+      const resultado = await onConfirm({
         tipo,
         valor: v,
         motivo: motivo.trim(),
-        autorizadoPor,
+        senha: precisaSenha ? senha : null,
         disponivel,
       });
+      const error = resultado?.error;
       // Erro mantém o modal aberto: o operador precisa saber que o dinheiro
       // NÃO foi registrado — senão a gaveta e o sistema se separam em silêncio.
       if (error) {
-        setErro(error.message || "Não foi possível registrar agora. Tente novamente.");
+        if (error.code === "senha_necessaria" && Number(resultado.limite) > 0) setLimiteDoBanco(Number(resultado.limite));
+        if (RECUSAS_DA_SENHA_NO_MOVIMENTO.includes(error.code)) setSenhaErro(error.message);
+        else setErro(error.message || MOVIMENTO_NAO_REGISTRADO);
         return;
       }
-      // Sucesso: avança para o comprovante em vez de fechar.
+      // Sucesso: avança para o comprovante em vez de fechar, com o que o
+      // banco gravou (o motivo como ficou e quem autorizou, o dono da senha).
+      const movimento = resultado?.movimento;
+      const gravado = Number(movimento?.valor ?? v);
       setRegistrado({
         tipo,
-        valor: v,
-        motivo: motivo.trim(),
-        autorizadoPor,
-        disponivelDepois: round2(tipo === "sangria" ? disponivel - v : disponivel + v),
+        valor: gravado,
+        motivo: movimento?.motivo ?? motivo.trim(),
+        autorizadoPor: movimento?.autorizado_por ?? null,
+        disponivelDepois: round2(tipo === "sangria" ? disponivel - gravado : disponivel + gravado),
       });
     } finally {
       setSalvando(false);
@@ -124,6 +128,11 @@ export default function MovimentoCaixaModal({
                 <div className="movimento-caixa__sucesso-sub">
                   {fmtR(registrado.valor)} · dinheiro na gaveta agora {fmtR(registrado.disponivelDepois)}
                 </div>
+                {registrado.autorizadoPor && (
+                  <div className="movimento-caixa__sucesso-sub">
+                    Autorizada por {registrado.autorizadoPor}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -224,35 +233,26 @@ export default function MovimentoCaixaModal({
             value={motivo}
             onChange={e => { setMotivo(e.target.value); setErro(""); }}
             rows={2}
+            maxLength={MOTIVO_MAX}
             placeholder={tipo === "sangria" ? "Ex.: levado ao cofre" : "Ex.: reforço de troco"}
             aria-label="Motivo do movimento"
           />
         </div>
 
-        {/* Autorização de gerente acima do limite (CAIXA.md) */}
+        {/* Autorização acima do limite (CAIXA.md): só a senha, de qualquer
+            gerente ou admin; o banco descobre de quem é. */}
         {precisaSenha && (
           <div className="movimento-caixa__autorizacao">
             <div className="movimento-caixa__aviso">
-              Retirada acima de {fmtR(limiteEfetivo)} precisa de um gerente
+              Retirada acima de {fmtR(limiteEfetivo)} precisa da senha de um gerente ou admin
             </div>
-            <select
-              className="movimento-caixa__select"
-              value={autorizador}
-              onChange={e => { setAutorizador(e.target.value); setSenhaErro(""); }}
-              aria-label="Quem autoriza"
-            >
-              {autorizadores.length === 0 && <option value="">Nenhum gerente cadastrado</option>}
-              {autorizadores.map(u => (
-                <option key={u.username} value={u.username}>{u.name || u.username}</option>
-              ))}
-            </select>
             <input
               className="movimento-caixa__senha"
               type="password"
               value={senha}
               onChange={e => { setSenha(e.target.value); setSenhaErro(""); }}
-              placeholder="Senha do gerente"
-              aria-label="Senha do gerente"
+              placeholder="Senha do gerente ou admin"
+              aria-label="Senha do gerente ou admin"
               // Autorização de gerente — nunca o login de quem está no
               // terminal. Sem isto o navegador autopreenchia a senha salva
               // do usuário logado e a sangria saía autorizada sozinha.

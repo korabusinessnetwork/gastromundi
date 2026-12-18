@@ -24,8 +24,28 @@ export function listarMovimentosRecentes(limite = 200) {
   return supabase.from("caixa_movimentos").select("id,tipo,valor,motivo,autor,autorizado_por,created_at").order("created_at", { ascending: false }).limit(limite);
 }
 
+/**
+ * O caminho de antes da 20270210 (INSERT direto). Só vale enquanto o banco
+ * ainda não tem a registrar_movimento_caixa: depois dela, o gatilho
+ * caixa_movimento_so_pela_funcao recusa o INSERT do app.
+ */
 export function registrarMovimento(linha) {
   return supabase.from("caixa_movimentos").insert(linha).select("id,tipo,valor,motivo,autor,autorizado_por,created_at").single();
+}
+
+/**
+ * Sangria e suprimento pela função do banco (migration 20270210, TD036 parte
+ * 2): ela confere cargo, caixa aberto, limite e, acima do limite, a senha do
+ * gerente ou admin, grava o autor pelo login e quem autorizou pelo dono da
+ * senha, e devolve a linha gravada. Não recebe autor nem quem autorizou.
+ */
+export function registrarMovimentoNoBanco({ tipo, valor, motivo, senha }) {
+  return supabase.rpc("registrar_movimento_caixa", {
+    p_tipo: tipo,
+    p_valor: valor,
+    p_motivo: motivo,
+    p_senha: senha,
+  });
 }
 
 /**
