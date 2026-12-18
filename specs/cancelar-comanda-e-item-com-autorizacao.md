@@ -564,3 +564,24 @@ conta, e os dois testes de transferência de `PDVView.totais.test.jsx` conferem 
 
 **Ordem segura de publicação**: a mesma da seção 7. O app novo funciona com e sem a 20270209; o app velho
 continua cancelando venda depois dela (só não lê o nome de quem autorizou).
+
+## Revisão de segurança da rodada (2026-12-18)
+
+Três revisores independentes, cada um com um verificador que tentou derrubar os achados no Postgres
+descartável: as skills `security-review` e `security-audit` (modo guia), a tentativa de burlar as travas com
+o login de garçom e de caixa, e o app. Nenhum achado crítico, alto ou médio. A tentativa de burla não achou
+nada: valores estranhos em `cancelado`, upsert, troca de id e de estabelecimento, apagar e reinserir, corrida
+entre três sessões e a coluna nova da venda foram todos recusados ou ficaram no que o spec já registra.
+
+Dois achados baixos, os dois confirmados:
+
+- **Recuo do app apagando a comanda sem a marca** (corrigido). Logo depois da migration, o app pode ainda não
+  enxergar a função com o gatilho já valendo; o caminho de antes marcava a comanda, a marca era recusada, e
+  a comanda saía assim mesmo, sem a marca de cancelada no arquivo, com a janela dizendo que cancelou. Agora a
+  recusa da marca não apaga e a janela pede para tentar de novo (a próxima tentativa já acha a função); só a
+  falha de rede segue para a saída. Prova: "banco sem a função e a marca recusada..." em
+  `src/context/AppContext.cancelarComandaEItem.test.jsx`, visto falhando antes da correção.
+- **A senha certa zera o contador de tentativas** (registrado como TD043, decisão do dono). Herdado da
+  `verificar_senha_admin`: quem já sabe uma senha de gerência intercala acertos e chutes sem chegar ao
+  bloqueio. A rodada não piora o quadro (o caminho mais barato continua sendo a `verificar_senha_admin`), e o
+  cabeçalho da migration passou a dizer isso em vez de prometer que não há caminho para testar senhas.

@@ -16,7 +16,10 @@
 -- 1. autorizador_pela_senha(senha) devolve o nome do gerente ou admin ativo do
 --    estabelecimento dono da senha, ou NULL. Usa a mesma tabela e o mesmo
 --    limite de tentativas de verificar_senha_admin (5 falhas por minuto por
---    login, a mesma recusa), então não abre caminho para testar senhas. Se
+--    login, a mesma recusa, as tentativas das duas somadas), então não abre
+--    caminho novo para testar senhas. Herda também o ponto fraco dela: a senha
+--    certa zera as falhas, e quem já sabe uma senha de gerência intercala
+--    acertos e chutes sem chegar ao bloqueio (TD043, anterior a esta rodada). Se
 --    duas contas de gerência têm a mesma senha, vale a cadastrada primeiro
 --    (menor users.id): regra fixa, e o cenário 100 prova. Só as funções abaixo
 --    a chamam: nenhum login a executa direto, então ela não serve para

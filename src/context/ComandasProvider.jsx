@@ -264,12 +264,17 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     const anteriores = Array.isArray(comanda.items) ? comanda.items : [];
     const novos = cancelarTodosOsItens(anteriores, { motivo, por: currentUser?.name || "" });
     // A marca antes de a comanda sair: o gatilho de arquivo guarda o motivo.
-    // Se a marca falhar, a comanda sai assim mesmo, como antes: deixar a
-    // comanda cancelada aberta e cobrável na grade é pior.
+    // Recusa do banco na marca não apaga a comanda: logo depois da 20270209 o
+    // gatilho já recusa a marca enquanto o app ainda não enxerga a função, e
+    // apagar tiraria a comanda sem a marca de cancelada no arquivo (revisão de
+    // segurança da rodada 207). A próxima tentativa já acha a função. Só a
+    // falha de rede segue para a saída, que também cai e diz sem internet.
     const { error: erroMarcacao } = await updatePending(
       comanda.id, { items: novos, status: "cancelada", note: `Cancelada: ${motivo}` }, { baseItems: anteriores, semFila: true },
     );
-    if (erroMarcacao) console.error("cancelarComanda: não gravou o motivo antes de arquivar:", erroMarcacao);
+    if (erroMarcacao && !isErroDeRede(erroMarcacao)) {
+      return { error: { code: "falha", message: "Não foi possível cancelar a comanda. Tente novamente." } };
+    }
     const { error } = await removePending(comanda.id, { semFila: true });
     if (error) {
       return { error: isErroDeRede(error)

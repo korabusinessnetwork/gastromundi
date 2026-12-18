@@ -3,6 +3,27 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## K. Cancelar comanda, item e venda com a senha conferida no banco (rodada 207, TD036 parte 1)
+
+1. **Aplicar a migration `20270209_cancelar_comanda_e_item_com_autorizacao` só depois que o app novo estiver
+   no ar** (o merge na main publica o app). Era 20270207; mudou de número porque a segurança do delivery
+   entrou na main com a 20270207 e a 20270208. O app novo funciona com e sem ela: sem as funções no banco,
+   cancela pelo caminho de antes, sem a fila.
+2. **Logo depois de aplicar, pedir para recarregarem as abas abertas** no caixa e nos celulares dos garçons.
+   Até recarregar, a aba velha não cancela item (a tela avisa que não foi possível), e no cancelamento da
+   comanda inteira ela apaga a comanda sem a marca de cancelada no arquivo. Cancelar venda fechada continua
+   funcionando na aba velha.
+3. **Decidir:** chavear o arquivo de comandas (`comandas_arquivadas`) por estabelecimento e id. Hoje a cópia
+   de uma comanda que sai com o id já usado ganha um sufixo, e isso fecha os casos achados na revisão; a
+   chave por estabelecimento fecharia de vez, ao custo de uma mudança de esquema.
+4. **Decidir (TD043):** hoje acertar a senha de gerente zera o contador de tentativas erradas, em todas as
+   telas. Quem já sabe uma senha de gerência pode intercalar acertos e chutes para descobrir a senha de
+   outro gerente ou do admin, sem nunca ser bloqueado. A correção é o acerto não zerar as falhas do minuto;
+   o custo é um gerente que errou quatro vezes e acertou ficar a um erro do bloqueio até o minuto passar.
+   Minha recomendação: corrigir agora, junto com a parte 2 (sangria), que mexe na mesma conferência.
+5. As partes 2 (sangria), 3 (estoque) e 4 (desconto e acréscimo) do TD036 vêm nas próximas rodadas, nesta
+   ordem. A trava completa da comanda (apagar ou baixar item ativo pela API) ficou registrada como TD040.
+
 ## J. Segurança do delivery, teste de intrusão de 2026-12-18 (outra sessão)
 
 1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; cada uma numa transação, sem erro;
@@ -37,12 +58,13 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
    O app funciona com e sem ela, mas cada venda feita antes de aplicar fica sem a composição do combo e, se
    for cancelada, devolve ao estoque só o produto principal. As vendas antigas não têm como ser
    recuperadas.
-2. **Decidir (TD039):** a venda do delivery entregue antes da migration 20270205 (revisão do delivery)
+2. **Decidir (TD039, fica com a sessão do delivery, pedido seu de 2026-12-18):** a venda do delivery entregue antes da migration 20270205 (revisão do delivery)
    nunca baixou estoque, e cancelar uma delas devolve ao estoque o que nunca saiu. O cancelamento dessas
    vendas antigas deve deixar de devolver? (As vendas do delivery novas baixam estoque; falta só a função do
    delivery gravar a composição do combo, que é correção minha, sem decisão sua.)
-3. As migrations do delivery (20270204 e 20270205), da outra sessão, também ainda não estão em produção. A
-   20270206 não depende delas, nem elas dela.
+3. **[feito em 2026-12-18, pela outra sessão, com a sua autorização (seção J)]** As migrations do delivery
+   (20270204 e 20270205), da outra sessão, ainda não estavam em produção. A 20270206 não depende delas, nem
+   elas dela.
 
 ## H. Cancelar venda com a senha conferida no banco (rodada 205, TD035)
 

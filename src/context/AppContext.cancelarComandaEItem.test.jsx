@@ -65,6 +65,8 @@ import {
 let chamadasTabela = [];
 let itensNoBanco = null;
 let resultadoEscrita = { data: null, error: null };
+/** O que a escrita devolve por método (update, delete...), quando difere de `resultadoEscrita`. */
+let escritaPorMetodo = {};
 /** O que cada RPC devolve, pelo nome. */
 let respostas = {};
 
@@ -79,12 +81,13 @@ function comTabelas() {
     );
     builder.single = builder.maybeSingle;
     builder.then = (ok, falha) =>
-      Promise.resolve(builder.escrita ? resultadoEscrita : { data: [], error: null }).then(ok, falha);
+      Promise.resolve(builder.escrita ? (escritaPorMetodo[builder.metodo] ?? resultadoEscrita) : { data: [], error: null }).then(ok, falha);
     const api = {};
     for (const m of ["select", "insert", "update", "delete", "upsert"]) {
       api[m] = vi.fn((...args) => {
         chamadasTabela.push({ tabela, metodo: m, args });
         builder.escrita = m !== "select";
+        builder.metodo = m;
         return builder;
       });
     }
@@ -128,6 +131,7 @@ beforeEach(() => {
   chamadasTabela = [];
   itensNoBanco = null;
   resultadoEscrita = { data: null, error: null };
+  escritaPorMetodo = {};
   respostas = {};
   comTabelas();
   mockSupabase.rpc.mockImplementation((nome) => Promise.resolve(respostas[nome] ?? { data: null, error: null }));
@@ -237,6 +241,26 @@ describe("cancelar a comanda inteira pela função do banco", () => {
     expect(r.error).toEqual({ code: "senha_incorreta", message: SENHA_RECUSADA_AO_CANCELAR_COMANDA });
     expect(naTabela("pending", "update")).toEqual([]);
     expect(naTabela("pending", "delete")).toEqual([]);
+  });
+
+  // Revisão de segurança da rodada 207: logo depois da migration, o app pode
+  // ainda não enxergar a função (PGRST202) com o gatilho já valendo. A marca
+  // de cancelada é recusada, e a comanda não pode sair sem ela no arquivo.
+  it("banco sem a função e a marca recusada: a comanda não é apagada e a janela pede para tentar de novo", async () => {
+    respostas.cancelar_comanda = SEM_MIGRATION;
+    respostas.verificar_senha_admin = { data: true, error: null };
+    const app = montar();
+    await comComanda(app);
+    escritaPorMetodo = {
+      update: { data: null, error: { code: "42501", message: "A comanda só é cancelada na janela de cancelar comanda, com a senha de gerente ou admin." } },
+    };
+
+    let r;
+    await act(async () => { r = await app.current.cancelarComandaComSenha(comandaNaTela(app), { motivo: "m", senha: "1" }); });
+    expect(r.error).toEqual({ code: "falha", message: "Não foi possível cancelar a comanda. Tente novamente." });
+    expect(naTabela("pending", "update")).toHaveLength(1);
+    expect(naTabela("pending", "delete")).toEqual([]);
+    expect(comandaNaTela(app)).toMatchObject({ status: "open" });
   });
 
   it("banco sem a função e a rede cai no meio: não vai para a fila", async () => {

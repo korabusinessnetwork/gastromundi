@@ -1,3 +1,35 @@
+## Rodada 207, TD036 parte 1: cancelar comanda, item e venda com a senha conferida no banco, 2026-12-18
+- Decisões do dono para o TD036: quatro rodadas, nesta ordem (cancelar comanda e item, sangria, estoque,
+  desconto); a janela pede só a senha e o banco registra qual gerente é o dono dela; gerente e admin logados
+  continuam digitando a senha; o Saldo do dia sai do TD036 (a senha só libera ver), fora a lista de comandas
+  canceladas que o caixa não via; no desconto, o banco vai recusar a venda sem autorização registrada.
+  Delivery fica com a outra sessão (TD039 incluído).
+- Uma frente em worktree isolada, três revisões independentes e dois ajustes: a primeira pediu que nenhuma
+  comanda saísse sem cópia no arquivo e que o id não mudasse; a segunda, que o item transferido continuasse
+  cancelável e que o arquivo com item cancelado não fosse reescrito; a terceira aprovou com dois pontos
+  menores, corrigidos na integração.
+- Migration 20270209 (era 20270207; a segurança do delivery entrou na main com a 20270207 e a 20270208, e o
+  cenário passou a ser o 100, com o rodar.sh lendo também os de três dígitos): autorizador_pela_senha (o nome
+  do dono da senha, mesmo limite de tentativas, fechado para o app), cancelar_comanda e
+  cancelar_itens_comanda (cargo, mensalidade, motivo, comanda travada, item, senha por último), gatilho que
+  recusa ao usuário comum cancelar ou reescrever cancelamento e trocar o id da comanda, gravar_itens_comanda
+  que não desfaz cancelamento com lista velha, arquivar_comanda que sempre deixa cópia. Na integração, a
+  pedido do dono, a seção 6: cancelar_venda_fechada passa a conferir pelo autorizador e a gravar
+  vendas.cancelamento_autorizado_por, protegida pelas duas travas da venda.
+- Verificação: lint sem erro, suíte 506 arquivos e 7044 testes, build limpo, cenários de banco 685
+  conferências e 0 falhas; sem a seção 6, caem as duas conferências do cancelamento de venda. Spec:
+  specs/cancelar-comanda-e-item-com-autorizacao.md.
+- Revisão de segurança (security-review e security-audit no modo guia, mais tentativa de burla no Postgres
+  descartável e revisão do app, cada uma com verificador adversarial): nenhum achado crítico, alto ou médio.
+  Dois baixos confirmados: o recuo do app apagava a comanda quando o gatilho recusava a marca de cancelada
+  (corrigido, com teste visto falhando), e a senha certa zera o contador de tentativas, herdado da
+  verificar_senha_admin (TD043, decisão do dono; o cabeçalho da migration foi corrigido).
+- Novo no backlog: TD040 (a trava completa: apagar ou baixar item ativo e apagar comanda pela API), TD041
+  (a venda fechada não guarda quem autorizou o item cancelado), TD042 (a aba Cancelamentos não lista a
+  comanda inteira cancelada) e TD043 (a senha certa zera o limite de tentativas).
+- Falta o dono: aplicar a 20270209 depois do deploy e pedir para recarregarem as abas (seção K das
+  pendências).
+- Próximo item recomendado: TD036 parte 2, sangria acima do limite com a senha conferida no banco.
 ## Merge da rodada 206 e migration 20270206 aplicada em produção, 2026-12-18
 - PR #284 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
   autorização do dono, a 20270206 foi aplicada. Antes: vigia sem diferença, a coluna inexistente e a

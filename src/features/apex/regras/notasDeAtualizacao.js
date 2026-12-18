@@ -21,8 +21,16 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-18",
-    titulo: "Delivery revisado e mais seguro, cancelar venda mais seguro e atualizações do banco",
+    titulo: "Delivery revisado e mais seguro, cancelamentos mais seguros e atualizações do banco",
     itens: [
+      { tipo: "melhoria", texto: "Cancelar uma comanda inteira ou um item já lançado passa a conferir a senha do gerente no próprio sistema, e não só na tela. O garçom continua cancelando item pelo celular com a senha do gerente." },
+      { tipo: "novo", texto: "Todo cancelamento registra qual gerente autorizou, pela senha digitada, mesmo quando outra pessoa está logada. O nome aparece no carrinho, no celular, no relatório de cancelamentos e no Saldo do dia." },
+      { tipo: "novo", texto: "Cancelar uma venda fechada também registra qual gerente autorizou, e o histórico de ações guarda o nome." },
+      { tipo: "corrigido", texto: "O Saldo do dia mostra as comandas canceladas também para quem tem o cargo Caixa." },
+      { tipo: "corrigido", texto: "Cancelar só parte de um item, como duas de três cervejas, não confunde mais a parte cancelada com a que continua na conta." },
+      { tipo: "melhoria", texto: "Sem internet, a janela de cancelar avisa que é preciso conexão, em vez de deixar o cancelamento para depois." },
+      { tipo: "corrigido", texto: "O histórico de ações não repete mais a palavra Comanda no cancelamento de uma comanda." },
+      { tipo: "interno", texto: "A comanda que sai das abertas sempre deixa uma cópia no arquivo, e o arquivo de uma comanda cancelada não pode mais ser trocado por outra." },
       { tipo: "corrigido", texto: "Cardápio online: um pedido malicioso não consegue mais gravar textos enormes nem baixar do estoque mais do que foi cobrado." },
       { tipo: "corrigido", texto: "Um funcionário não vê mais os pedidos que o mesmo cliente fez em outro estabelecimento." },
       { tipo: "corrigido", texto: "Delivery: quem tem o cargo Caixa só muda o andamento e o entregador do pedido. O valor, o pagamento e os itens ficam como o cliente pediu, e marcar como entregue exige a venda registrada." },
