@@ -1,0 +1,304 @@
+# TD036, terceira parte: entrada e ajuste do saldo do estoque com a senha do gerente conferida no banco
+
+## 1. Escopo
+A tela Estoque do computador e a contagem do Palm continuam do mesmo jeito para quem usa, com o mesmo
+cadeado, a mesma janela de senha e os mesmos campos. O que muda:
+
+- A senha de um gerente ou admin passa a ser conferida **no banco**, pela função
+  `liberar_estoque(senha)`, que guarda em `estoque_liberacoes` quem liberou (o gerente ou admin dono da
+  senha, pela `autorizador_pela_senha`) e até quando. A janela pede só a senha; o banco descobre o dono.
+- Dar entrada de mercadoria e ajustar o saldo (o campo, os botões + e −, e a contagem do celular) passam
+  pela função `ajustar_estoque(produto, modo, quantidade, chave)`, que só grava com a liberação do login
+  no prazo e deixa a trilha em `estoque_ajustes`: o produto, o quanto, o saldo antes e depois, quem ajustou
+  (o login) e quem liberou (o dono da senha).
+- A liberação vale até clicar em **Bloquear**, **sair da tela**, ou ficar **15 minutos sem gravar**; cada
+  gravação renova o prazo (`bloquear_estoque()` apaga a liberação do próprio login). Vencida no banco, a
+  tela volta para bloqueada com aviso.
+- **Gerente e admin logados continuam digitando a senha**; o **caixa com a permissão Estoque** continua
+  dando entrada e ajustando o saldo com a senha do gerente, como hoje.
+- A **contagem pelo celular passa a pedir a senha** antes de contar (a mesma liberação).
+- Um gatilho em `public.estoque` recusa ao usuário comum mudar o saldo pelo caminho direto (o upsert que a
+  tela usava, e qualquer chamada pela API). O **mínimo continua sem senha** e a linha do produto novo
+  continua nascendo com zero.
+- A **planilha de estoque** (Configurações, Importar, só a admin) passa por uma função própria,
+  `importar_estoque(itens)`, com a trilha.
+- Sem internet, entrada e ajuste continuam indisponíveis, agora com frase própria, sem fila.
+
+## 2. Fora de escopo
+- A `entrada_estoque` continua aberta ao caixa, porque a devolução do cancelamento de venda a usa (decisão 6
+  do dono; fecha no TD037). A `baixar_estoque` (venda, fila sem internet e delivery) também.
+- Qualquer mudança no delivery (`src/features/delivery`, `src/pages/delivery`, o módulo de delivery do
+  celular, funções e migrations do delivery). Nada do delivery foi editado nem precisou: ele baixa o estoque
+  pela `baixar_estoque`, que roda como dono e passa pelo gatilho.
+- O saldo de subproduto (`estoque_subprodutos`), que tem as mesmas regras abertas (resíduo, seção final).
+- Uma tela para ler a trilha de ajustes: a trilha fica gravada e legível pela gerência no banco.
+- A parte 4 do TD036 (desconto e acréscimo).
+- Aplicar a migration no Supabase e atualizar backlog, notas de atualização e histórico do loop: ficam com o
+  dono e com a integração da rodada.
+
+## 3. Origem e decisões que este item honra
+- Rodada 209. Item TD036 de `docs/09_BACKLOG/tech-debt.md`, terceira parte ("mexer no estoque",
+  `useEstoque.js`). Modelo: TD035 e rodadas 207 e 208 (`20270203_cancelar_venda_com_autorizacao.sql`,
+  `20270209_cancelar_comanda_e_item_com_autorizacao.sql`, `20270210_sangria_com_autorizacao.sql`, e os
+  specs delas).
+- Confirmado antes da correção, no banco montado pelos cenários, com a migration fora: com o login da caixa,
+  sem senha nenhuma, `INSERT INTO public.estoque (produto_id, quantidade, updated_at) VALUES (101, 500, now())
+  ON CONFLICT (produto_id) DO UPDATE SET quantidade = EXCLUDED.quantidade` (o upsert da tela) passou; o
+  cenário 102 caiu com "FALHOU: 1. a caixa, direto na tabela, não grava o saldo sem senha (o defeito)".
+- Decisões do dono que esta rodada segue: (1) gerente e admin logados digitam a senha; (2) a janela pede só a
+  senha e o banco registra o dono; (3) o caixa com a permissão Estoque continua ajustando com a senha do
+  gerente; (4) a contagem do celular pede a senha; (5) a liberação vale até Bloquear, sair da tela ou 15
+  minutos sem gravar, e cada gravação renova; (6) a `entrada_estoque` da devolução continua aberta ao caixa.
+- Decisões do integrador que esta rodada segue: o mínimo continua sem senha (não muda o saldo); sem
+  internet, entrada e ajuste continuam indisponíveis, com mensagem clara.
+- CLAUDE.md: tela não fala com o Supabase (chamadas em `src/features/estoque/dados/saldos.js` e
+  `src/features/importacao/dados/estoque.js`), regras puras com teste
+  (`src/features/estoque/regras/liberacaoEstoque.js`), estado compartilhado pelo computador e pelo celular em
+  `src/features/estoque/hooks/useLiberacaoEstoque.js`, segurança multi-estabelecimento (tudo recortado por
+  `tenant_atual_id()`, tabelas novas com RLS e a RESTRICTIVE de isolamento), `SECURITY DEFINER` só onde
+  precisa e com `search_path` fixo, `REVOKE` de `PUBLIC` e `anon`, migration idempotente que termina
+  avisando o vigia, CSS separado do JSX, sem travessão nem emoji no texto de tela.
+- Decisões tomadas aqui:
+  - **Assinaturas**: `liberar_estoque(p_senha text) RETURNS json`, `bloquear_estoque() RETURNS void`,
+    `ajustar_estoque(p_produto_id bigint, p_modo text, p_quantidade numeric, p_op_id uuid DEFAULT NULL)
+    RETURNS json` e `importar_estoque(p_itens jsonb) RETURNS json`, as quatro só para `authenticated`.
+  - **Quem mexe no estoque** é uma conferência só, `estoque_quem_ajusta()` (fora da API, chamada pelas
+    funções como dono), nesta ordem: cargo do token (admin, gerente ou caixa; 42501 "Seu usuário não pode
+    mexer no estoque."); cadastro do login neste estabelecimento, ativo e com um desses cargos (o desligado e
+    o rebaixado com o token ainda valendo recebem a mesma recusa, como na `registrar_movimento_caixa`); a
+    **permissão Estoque lida como o app lê** (`mesclarPermissoes`): a do funcionário em `users.permissions`
+    quando a chave existe, senão a do cargo em `role_permissions` deste estabelecimento, senão o padrão do
+    `roles.js` (gerente e admin sim, caixa não; a guarda confere contra o `roles.js`), com o molde da
+    `pode_ver_clientes` (20270117): só `true` vale sim (42501 "Seu usuário não tem a permissão Estoque. O
+    dono pode liberar em Configurações, Usuários."); e a mensalidade (42501, a frase das outras funções).
+    Devolve o usuário de login, gravado na trilha como quem ajustou.
+  - **Liberar**: as conferências acima, a senha em branco devolve `senha_necessaria` sem gastar tentativa,
+    e a senha por último. **A errada devolve a recusa, não levanta erro** (`{"liberado": false, "recusa":
+    "senha_incorreta", "mensagem": "Senha incorreta. Apenas administrador ou gerente pode liberar."}`, a
+    frase que a tela já mostrava): um RAISE desfaria a falha contada. A certa grava (ou troca) a liberação do
+    login neste estabelecimento por 15 minutos e devolve `{"liberado": true, "autorizado_por", "ate"}`.
+    Muitas tentativas sobem como erro, com a frase da `autorizador_pela_senha`.
+  - **Ajustar**: as conferências de quem; modo `entrada` (soma no saldo do banco) ou `saldo` (grava o
+    absoluto); quantidade sem vazio, NaN nem infinito (o numeric aceita os três, e NaN passaria por um "> 0"
+    sozinho), entrada maior que zero e saldo não negativo (22023, com frases); produto deste estabelecimento
+    (22023 "Este produto não foi encontrado no estabelecimento. Atualize a tela e tente de novo."); a
+    **mesma chave já gravada** devolve o saldo de agora com `repetido: true`, sem gravar de novo, mesmo que
+    a liberação já tenha vencido (ela valia quando gravou); e **por último a liberação** deste login neste
+    estabelecimento ainda no prazo, travada (`FOR UPDATE`), senão o código próprio **GME01** com "A
+    liberação do estoque venceu. Digite a senha de um gerente ou admin de novo.". Cria a linha do saldo com
+    zero quando o produto não controlava, trava a linha, grava, deixa a trilha, renova o prazo e devolve
+    `{ajustado, quantidade, minimo, saldo_antes, autorizado_por, ate}`.
+  - **A trilha** é uma tabela própria (`estoque_ajustes`), e não o registro de atividades: lê-se sozinha,
+    tem o saldo antes e depois e a chave de cada gravação, e é escrita só pelas funções (o
+    `operator_logs` aceita escrita de qualquer login). Lê quem já lê o histórico do estoque (gerente e
+    admin, como `estoque_entradas`), no próprio estabelecimento. `produto_id` sem chave estrangeira, com o
+    nome do produto: a trilha fica quando o produto sai (e assim a tabela não aponta para produto sem a
+    trava de estabelecimento da 20270208).
+  - **A chave** (`op_id`) é única por estabelecimento (`UNIQUE (tenant_id, op_id)`); o app gera uma por
+    gravação, como a `entrada_estoque`.
+  - **O gatilho** `estoque_saldo_so_pela_funcao` (BEFORE INSERT, UPDATE e DELETE, função sem `SECURITY
+    DEFINER`, molde da 20270203) recusa por `current_user` em `('authenticated', 'anon')`: INSERT com saldo
+    diferente de zero, UPDATE que muda o saldo e DELETE de linha com saldo (apagar a linha seria zerar sem
+    trilha), com 42501 "Este aparelho está com uma versão antiga do sistema. Recarregue a página e tente de
+    novo." (é a aba antiga que recebe). Passam: as funções do banco (rodam como dono), o servidor, o dono do
+    banco e a cascata da exclusão de produto (roda como dono da tabela). Nenhuma regra nova em
+    `public.estoque`.
+  - **A planilha de estoque** (decidido aqui, pedido aberto no item): função própria, e não a liberação.
+    `importar_estoque` aceita só a admin (token e cadastro ativo), com a mensalidade em dia, sem senha: a
+    aba já é só da admin, a admin é quem cadastra as senhas da gerência, e a trilha registra a admin como
+    quem importou e quem autorizou. Lotes de 1 a 500 linhas (o app manda 200); uma linha com número que não
+    dá para gravar, ou com produto de outro estabelecimento, derruba o lote, como o app já tratava ("Para no
+    primeiro erro").
+  - **App**: `liberarEstoqueNoBanco`, `bloquearEstoqueNoBanco` e `ajustarEstoqueNoBanco` em
+    `src/features/estoque/dados/saldos.js`. O `CatalogoProvider` grava o saldo (`updateEstoque`, usado pelo
+    computador e pelo celular) e a entrada da tela (`registrarEntradaNoEstoque`, nova) pela
+    `ajustar_estoque`, com o mesmo otimismo e desfazer de hoje; a `entradaEstoque` continua pela
+    `entrada_estoque` para a devolução do cancelamento. As recusas viram `{ code, message }` por
+    `recusaDoEstoque`: `liberacao_vencida` (a tela volta para bloqueada com aviso), `sem_conexao`,
+    `mensalidade_atrasada`, `senha_nao_verificada` e `recusado` com frase; o resto é falha do sistema,
+    registrada, com o recado genérico. Nada vai para a fila sem internet. A liberação mora em
+    `useLiberacaoEstoque`, usado pelas duas telas: a senha fica no gancho e é apagada ao liberar; o prazo de
+    15 minutos corre na tela a partir de cada liberação e de cada gravação; Bloquear e sair da tela chamam
+    `bloquear_estoque`.
+  - **Celular**: Iniciar contagem abre o passo da senha (`LiberacaoDaContagem.jsx`, com os botões Cancelar e
+    Liberar no rodapé de sempre). A liberação dura a contagem: acaba ao gravar, ao cancelar, ao sair da tela
+    ou em 15 minutos sem gravar. Vencida no meio, Confirmar e gravar pede a senha de novo, com o aviso, e
+    volta para a revisão só com o que faltou gravar.
+  - **Recuo (banco sem a 20270211, PGRST202 ou 42883)**: a senha é conferida à parte pela
+    `verificar_senha_admin`, só na tela, como antes; o saldo vai pelo upsert de antes, a entrada pela
+    `entrada_estoque` e a planilha pelo upsert de antes. Sem fila.
+
+## 4. Arquivos afetados
+- `supabase/migrations/20270211_estoque_com_autorizacao.sql` (nova)
+- `supabase/schema.sql` (as duas tabelas novas, as funções e a nota do gatilho)
+- `scripts/cenarios-banco/102-estoque-com-autorizacao.sql` (novo) e `scripts/cenarios-banco/rodar.sh`
+  (reaplica a migration nova)
+- `scripts/cenarios-banco/99-seguranca-referencias-e-login.sql`: duas conferências da rodada 207 gravavam o
+  saldo direto como o próprio estabelecimento para provar que a trava de estabelecimento não barra a
+  escrita legítima; o saldo direto deixou de ser legítimo, e elas passaram a provar o mesmo com o mínimo.
+- `src/features/estoque/dados/saldos.js` (as três chamadas novas)
+- `src/features/estoque/regras/liberacaoEstoque.js` (novo: frases, prazo, códigos, `recusaDoEstoque`,
+  `recusaDaLiberacao`)
+- `src/features/estoque/hooks/useLiberacaoEstoque.js` (novo) e `src/features/estoque/hooks/useEstoque.js`;
+  `useEstadoAutorizacaoEstoque.js` saiu (o estado da senha foi para o gancho novo)
+- `src/features/estoque/desktop/EstoqueView.jsx` (quem liberou no botão) e
+  `PopupAutorizacaoEstoque.jsx` (até quando vale; o olho da senha com nome)
+- `src/context/CatalogoProvider.jsx` (`updateEstoque` e `registrarEntradaNoEstoque` pela função, o recuo)
+- `src/pages/mobile/modulos/estoque/EstoqueModulo.jsx` e `.css`, `LiberacaoDaContagem.jsx` e `.css` (novos)
+- `src/features/importacao/dados/estoque.js` (a planilha pela `importar_estoque`, o recuo)
+- `src/test/mockApp.jsx` (a ação nova)
+- Testes novos: `src/lib/estoqueComAutorizacaoSqlGuard.test.js`,
+  `src/features/estoque/regras/liberacaoEstoque.test.js`,
+  `src/features/estoque/hooks/useLiberacaoEstoque.test.jsx`,
+  `src/context/AppContext.estoqueComAutorizacao.test.jsx`. Ampliados: `EstoqueView.test.jsx`,
+  `EstoqueModulo.test.jsx` e `src/features/importacao/dados/estoque.test.js`. Ajustados para o caminho novo,
+  em `AppContext.estoqueIdempotencia.test.jsx`: quatro testes que provavam pelo upsert do saldo e a
+  preparação dos cinco testes de tempo real, que punha o saldo por ele.
+
+## 5. Critérios de aceite
+1. Caixa, gerente e admin não gravam o saldo direto em `public.estoque`: nem pelo upsert da tela, nem pelo
+   UPDATE da coluna, nem criando a linha com saldo, nem zerando pelo upsert, nem apagando a linha com saldo.
+   Prova: bloco 1 do cenário 102 ("1. a caixa, direto na tabela, não grava o saldo sem senha (o defeito)",
+   visto falhando antes, e as seguintes).
+2. O mínimo continua livre (upsert da tela e UPDATE), a linha do produto novo nasce com zero e a linha
+   zerada pode ser apagada. Prova: bloco 2 do cenário 102; "o mínimo continua gravando direto, sem senha" no
+   contexto; "o mínimo continua gravando sem a senha" na tela.
+3. Liberar com a senha certa registra o dono da senha, por 15 minutos, no estabelecimento do login; liberar
+   de novo troca o dono; uma liberação por login; o gerente logado digita a própria senha e fica como dono; a
+   senha de um gerente de outra loja não libera. Prova: bloco 3 do cenário 102.
+4. A senha errada devolve a recusa com a frase da janela, é contada, a do gerente desligado não libera, e na
+   sexta tentativa nem a certa libera; a senha em branco pede a senha sem gastar tentativa. Prova: bloco 4.
+5. Sem liberação, com a liberação de outro login (o gerente) ou vencida, entrada e ajuste são recusados com
+   GME01, e nada muda. Prova: bloco 5.
+6. Liberada, a entrada soma no saldo do banco e o ajuste grava o absoluto (zerar inclusive); a mesma chave
+   reenviada não grava de novo; o produto sem linha passa a controlar; cada gravação deixa a trilha com o
+   modo, o quanto, o saldo antes e depois, o nome do produto, quem ajustou e quem liberou. Prova: bloco 6.
+7. Cada gravação renova o prazo para 15 minutos; bloquear apaga só a liberação do próprio login e o ajuste
+   seguinte é recusado. Prova: bloco 7.
+8. Modo que a tela não tem, quantidade vazia, NaN ou infinita, entrada zero ou negativa, saldo negativo e
+   produto de outra loja ou inexistente são recusados com frase, antes da liberação. Prova: bloco 8.
+9. Só quem tem a permissão Estoque, lida como o app lê, mexe no estoque: o caixa sem a permissão é recusado
+   e passa quando o cargo caixa a recebe no estabelecimento; a do funcionário vale por cima do cargo, mesmo
+   com a liberação já dada; o gerente com ela tirada e o cargo admin sem ela são recusados; garçom,
+   funcionário rebaixado com o token velho, desligado, sem cadastro no estabelecimento e visitante também;
+   as recusas antes da senha não gastam tentativa. Prova: bloco 9; "quem mexe no estoque: ..." na guarda.
+10. Loja bloqueada pela mensalidade não libera nem ajusta, mesmo com a liberação de antes. Prova: bloco 10.
+11. Outro estabelecimento não interfere: a liberação de uma loja não vale na outra, a caixa de uma loja não
+    mexe no produto da outra, cada gerente lê só a trilha da própria loja, a caixa não lê a trilha, ninguém
+    do app escreve, reescreve ou apaga a trilha, e as liberações não são lidas nem escritas pelo app.
+    Prova: bloco 11.
+12. Venda e fila sem internet (`baixar_estoque`, inclusive pelo caixa sem a permissão Estoque e sem
+    descontar duas vezes), devolução do cancelamento (`entrada_estoque`, sem liberação), o pedido do
+    delivery que vira venda (a mesma `baixar_estoque`), nota fiscal (`importar_nota_fiscal`), criação de
+    produto (linha com zero) e exclusão de produto com saldo (a cascata) continuam funcionando. Prova: bloco
+    12 do cenário 102; os cenários 20 (nota fiscal) e 99 seguem verdes.
+13. A planilha de estoque da admin grava saldo e mínimo pela `importar_estoque`, com a trilha (a admin como
+    autora e como quem autorizou); produto de outra loja, número que não dá para gravar e lote vazio, que
+    não é lista ou maior que 500 derrubam o lote; gerente, caixa, garçom com token de admin e loja bloqueada
+    são recusados. Prova: bloco 13 do cenário 102; os três testes de `aplicarImportacaoEstoque`.
+14. O servidor e o dono do banco continuam gravando o saldo direto; o token de servidor com o usuário do app
+    não passa. Prova: bloco 14.
+15. A migration aplica duas vezes sem erro. Prova: "a migration 20270211_estoque_com_autorizacao aplica de
+    novo sem erro".
+16. O SQL tem as tabelas fechadas e isoladas, a conferência de quem mexe na ordem certa e com o padrão do
+    `roles.js`, a senha por último e sem erro na errada, o prazo do app, a liberação por login e
+    estabelecimento, os parâmetros antes da liberação, a chave antes da liberação, o saldo travado, a trilha
+    com quem ajustou e quem liberou, a renovação, o bloqueio do próprio login, a planilha só da admin, o
+    gatilho por `current_user` sem `SECURITY DEFINER` nas três operações, as frases iguais às do app, as
+    permissões de função no padrão e o aviso ao vigia. Prova: `estoqueComAutorizacaoSqlGuard.test.js`, com
+    44 mutantes e duas provas de ordem, cada um pego.
+17. O app ajusta o saldo e dá entrada pela função, com o modo, a quantidade e uma chave por gravação, sem
+    upsert do saldo; mostra o número na hora e desfaz na recusa; vale o saldo devolvido pelo banco; traduz a
+    liberação vencida, sem internet (sem fila), mensalidade e permissão; registra só a falha desconhecida;
+    a resposta sem confirmação desfaz e avisa; a devolução continua pela `entrada_estoque`. Prova: os 18
+    testes de `AppContext.estoqueComAutorizacao.test.jsx`.
+18. A liberação mora num gancho só: a senha vai ao banco e não fica guardada; senha errada, muitas
+    tentativas, sem internet e falha desconhecida aparecem no campo da senha; Bloquear e sair da tela apagam
+    a liberação no banco (e não chamam o banco quando não houve liberação lá); 15 minutos sem gravar voltam
+    para bloqueada com aviso; cada gravação renova; a vencida no banco volta para bloqueada. Prova: os 14
+    testes de `useLiberacaoEstoque.test.jsx`.
+19. A tela do computador manda a senha ao banco, diz quem liberou no botão de bloquear, explica até quando
+    vale, apaga a liberação ao bloquear e ao sair, volta para bloqueada com aviso quando a liberação venceu
+    (no ajuste e na entrada), dá a frase de sem internet mantendo o número digitado, e grava o mínimo sem
+    senha. Prova: "EstoqueView, portão de senha da liberação" e "EstoqueView, a liberação no banco" em
+    `EstoqueView.test.jsx`.
+20. O celular pede a senha antes de contar, mostra a senha errada e a falta de internet no passo da senha,
+    volta para a lista ao cancelar, acaba com a liberação ao gravar, ao cancelar e ao sair, e, vencida na
+    gravação, pede a senha de novo e grava só o que faltou; sem internet na gravação, a frase própria e os
+    itens ficam para tentar de novo. Prova: "EstoqueModulo, a contagem pede a senha antes de contar" em
+    `EstoqueModulo.test.jsx`.
+21. As frases de tela não têm travessão nem emoji, e as recusas desconhecidas não mostram texto técnico.
+    Prova: `liberacaoEstoque.test.js`; "os recados do banco não têm travessão nem emoji" na guarda;
+    `travessaoGuard.test.js` e `emojiGuard.test.js` na suíte.
+
+## 6. Edge cases
+- **Contagem longa no celular**: a contagem física pode passar de 15 minutos sem gravar nada. A liberação
+  vence; Confirmar e gravar pede a senha de novo, com "A liberação do estoque venceu depois de 15 minutos
+  sem gravar...", e o que foi contado fica.
+- **Fechar a aba ou o navegador sem sair da tela**: não há como avisar o banco; a liberação fica até
+  vencer, em no máximo 15 minutos, e só vale para o mesmo login.
+- **Duas abas do mesmo login**: a liberação é do login, não da aba. Liberar numa aba deixa o banco aceitar
+  a outra, mas a outra tela só destrava quando alguém digita a senha nela. Bloquear numa aba apaga a
+  liberação do login: a outra aba recebe GME01 na próxima gravação e volta para bloqueada com aviso.
+- **Relógio**: o prazo da tela começa quando a resposta chega, um pouco depois do prazo do banco. Uma
+  gravação nesse intervalo recebe GME01 e a tela volta para bloqueada com aviso; nada é gravado.
+- **Resposta perdida depois de gravar** (Wi-Fi instável): a tela trata como falha e desfaz o número; o
+  tempo real traz o saldo gravado. Gravar de novo manda outra chave: no ajuste do saldo dá o mesmo número;
+  na entrada, soma de novo, como antes desta rodada.
+- **O funcionário desligado, rebaixado ou sem a permissão Estoque depois de liberar**: a próxima gravação
+  é recusada, porque a conferência de quem roda em cada gravação.
+- **A senha do gerente trocada depois de liberar**: a liberação continua até vencer, com o nome de quem
+  liberou naquela hora.
+- **Permissão Estoque gravada pela API com um valor que não é verdadeiro ou falso** (texto, número): o
+  banco lê como "não", e o app pode abrir a tela; a tela de Usuários grava só verdadeiro ou falso, que os
+  dois leem igual.
+- **Produto excluído em outro aparelho**: "Este produto não foi encontrado no estabelecimento. Atualize a
+  tela e tente de novo.", e o número volta.
+- **Os botões + e −**: cada toque é uma gravação, com trilha, e renova o prazo.
+- **Aba aberta antes do deploy e banco já com a migration**: a tela velha ainda confere a senha só nela e
+  grava o saldo direto, e o gatilho recusa; a entrada da tela velha passa pela `entrada_estoque`, sem
+  trilha (resíduo do TD037).
+
+## 7. Ordem segura de publicação
+1. Deploy do app primeiro. O app novo funciona com e sem a migration: sem as funções no banco, confere a
+   senha à parte e grava pelo caminho de antes, por pouco tempo.
+2. Depois, a migration `20270211_estoque_com_autorizacao.sql` no SQL Editor.
+3. Avisar para recarregar as abas e o Palm abertos antes do deploy. Depois da migration, a aba velha deixa de
+   ajustar o saldo (o campo e os botões + e −), de gravar a contagem do celular e de importar a planilha de
+   estoque, até recarregar: o gatilho recusa o upsert e a tela velha mostra "Não foi possível salvar".
+   A entrada de mercadoria da tela velha continua, pela `entrada_estoque`, sem trilha. Nada é gravado
+   errado nesse intervalo.
+
+## Resultado do build (2026-12-18)
+21 de 21 critérios em sim. Vistos falhando antes da correção, pelo motivo certo: no cenário 102, com a
+migration fora, a primeira conferência caiu mostrando o defeito no banco ("FALHOU: 1. a caixa, direto na
+tabela, não grava o saldo sem senha (o defeito)"); as regras puras e o gancho não carregavam (os módulos não
+existiam); a guarda, com a migration escrita, ainda reprovava o app (as chamadas novas não existiam); no
+contexto, 14 de 18 testes (o ajuste ia por upsert e a entrada liberada não existia; os 4 que passavam
+descrevem o que continua: a recusa antes do banco, o recuo do saldo, a devolução e o mínimo); na tela do
+computador, 16 testes (a senha ia pela `verificar_senha_admin` e a entrada pela `entradaEstoque`); no
+celular, 17 testes (não havia passo de senha); na planilha, 3 testes (o upsert direto). Ao ligar a migration
+no banco dos cenários, o cenário 99 parou na conferência da rodada 207 que gravava o saldo direto como o
+próprio estabelecimento; ela passou a provar o mesmo com o mínimo (seção 4). Testes novos: 85 (17 na guarda,
+15 nas regras, 14 no gancho, 18 no contexto, 9 na tela do computador, 9 no celular e 3 na planilha); na
+tela do computador, os 4 do portão de senha e os 5 da entrada foram reescritos para o caminho novo, e no
+contexto antigo, 4 testes e a preparação de outros 5; 106 conferências no cenário 102.
+`npm run lint` sem erro; `npm test` 513 arquivos e 7180 testes, verde; `npm run build` limpo;
+`npm run cenarios-banco` 892 conferências, 0 falhas, com a migration nova aplicando duas vezes. Migration
+nova: `20270211_estoque_com_autorizacao.sql`, ainda não aplicada no Supabase.
+
+## Resíduos (registrados, fora deste item)
+- **`entrada_estoque` e `baixar_estoque` abertas ao caixa até o TD037** (decisão 6 do dono): pela API, o
+  caixa ainda soma no saldo pela `entrada_estoque` (a função da devolução do cancelamento e da nota fiscal)
+  e baixa pela `baixar_estoque`, sem senha e sem trilha. A soma sem trilha inclui a entrada da aba velha.
+- **O saldo de subproduto** (`estoque_subprodutos`) tem as mesmas regras de 20260748 (escrita de caixa,
+  gerente e admin): pela API, o caixa grava o saldo de um subproduto sem senha. Fechar com o mesmo desenho
+  (gatilho e função), junto do cadastro de subproduto.
+- **A Edge Function `importar-dados`** (a importação pela plataforma, com o token de servidor) continua
+  gravando o saldo direto, sem trilha.
+- **A trilha sem tela**: `estoque_ajustes` fica gravada e legível pela gerência no banco, mas o app ainda não
+  a mostra. Candidato ao backlog: o histórico de ajustes na tela de Estoque.
+- **A planilha da admin sem senha** (decisão do integrador, seção 3), registrada para o dono confirmar.
+- **Apagar a linha zerada**: gerente e admin ainda apagam pela API a linha de estoque com saldo zero (o
+  produto passa a "não controla"), sem trilha. Não muda saldo nenhum.
+- **Desconto e acréscimo**: a parte 4 do TD036.

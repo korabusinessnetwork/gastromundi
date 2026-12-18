@@ -1027,6 +1027,51 @@ CREATE TABLE public.estoque (
   tenant_id  uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
 );
 
+-- 20270211 (TD036, terceira parte): o saldo só muda pelas funções do banco.
+-- O gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum criar linha
+-- com saldo, alterar o saldo e apagar linha com saldo; o mínimo continua livre
+-- e a linha nasce com zero. Entrada e ajuste da tela de Estoque e da contagem do
+-- celular vão pela ajustar_estoque, com a liberação dada pela senha de um
+-- gerente ou admin (liberar_estoque); a planilha da admin pela importar_estoque.
+-- Venda, fila, delivery, nota fiscal e a devolução do cancelamento seguem pela
+-- baixar_estoque e pela entrada_estoque (abertas ao caixa até o TD037).
+
+-- ── estoque_liberacoes — 20270211_estoque_com_autorizacao.sql ──
+-- Quem liberou o estoque para cada login (o gerente ou admin dono da senha) e
+-- até quando (15 minutos sem gravar). RLS ligada, só a RESTRICTIVE de
+-- isolamento: só liberar_estoque, ajustar_estoque e bloquear_estoque leem e
+-- escrevem.
+CREATE TABLE public.estoque_liberacoes (
+  tenant_id      uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  auth_id        uuid        NOT NULL,
+  autorizado_por text        NOT NULL,
+  liberado_em    timestamptz NOT NULL DEFAULT now(),
+  liberado_ate   timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, auth_id)
+);
+
+-- ── estoque_ajustes — 20270211_estoque_com_autorizacao.sql ─────
+-- A trilha de cada entrada e ajuste do saldo pela tela, pela contagem e pela
+-- planilha: quem ajustou (o login) e quem liberou (o dono da senha). Só as
+-- funções escrevem; gerente e admin leem no próprio estabelecimento.
+-- produto_id sem chave estrangeira: a trilha fica quando o produto sai.
+CREATE TABLE public.estoque_ajustes (
+  id             bigserial   PRIMARY KEY,
+  tenant_id      uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  produto_id     bigint      NOT NULL,
+  produto_nome   text        NOT NULL,
+  modo           text        NOT NULL CHECK (modo IN ('entrada', 'saldo', 'importacao')),
+  quantidade     numeric     NOT NULL,
+  saldo_antes    numeric     NOT NULL,
+  saldo_depois   numeric     NOT NULL,
+  ajustado_por   text        NOT NULL,
+  autorizado_por text        NOT NULL,
+  op_id          uuid,
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX estoque_ajustes_op_idx ON public.estoque_ajustes (tenant_id, op_id);
+CREATE INDEX estoque_ajustes_tenant_data_idx ON public.estoque_ajustes (tenant_id, created_at DESC);
+
 -- ── estoque_subprodutos — 20260748_estoque_subprodutos.sql ────
 -- O espelho de `estoque` para o que não é produto de catálogo.
 CREATE TABLE public.estoque_subprodutos (
@@ -1494,6 +1539,14 @@ CREATE TABLE public.vigia_conferencias (
 --   Idempotente por op_id desde 20260830 (estoque_baixas_aplicadas)
 --   Cria a linha de `estoque` do produto antes de descontar desde 20260919 —
 --   antes, produto sem linha era vendido sem baixa nenhuma, em silêncio
+-- liberar_estoque(p_senha text) / bloquear_estoque()      → 20270211_estoque_com_autorizacao.sql
+--   (TD036, terceira parte: confere cargo, cadastro ativo, permissão Estoque e mensalidade
+--    pela estoque_quem_ajusta, e a senha por último pela autorizador_pela_senha; a errada
+--    volta como resposta; guarda quem liberou por 15 minutos em estoque_liberacoes)
+-- ajustar_estoque(p_produto_id bigint, p_modo text, p_quantidade numeric, p_op_id uuid) → 20270211
+--   (entrada soma, saldo grava o absoluto; só com a liberação do login no prazo, senão GME01;
+--    idempotente por op_id; trilha em estoque_ajustes; renova o prazo)
+-- importar_estoque(p_itens jsonb)                          → 20270211 (a planilha, só a admin, com a trilha)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
 -- relatorio_vendas(p_inicio timestamptz, p_fim timestamptz, p_limite_produtos int) → 20260714_relatorio_vendas.sql
@@ -1560,6 +1613,9 @@ CREATE TABLE public.vigia_conferencias (
 -- trabalhos_impressao   → 20260824 (a Ponte KORA consome com o próprio login do tenant)
 -- mesas                 → mesas_select_auth ; mesas_write_gerente_admin
 -- estoque               → estoque_select_auth ; estoque_{insert,update}_caixa_gerencia ; estoque_delete_gerencia
+--                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo)
+-- estoque_liberacoes    → 20270211: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
+-- estoque_ajustes       → 20270211: estoque_ajustes_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
 -- estoque_baixas_aplicadas → 20260830 (só a RPC baixar_estoque escreve)
 -- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743

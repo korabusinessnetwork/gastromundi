@@ -30,25 +30,41 @@ vi.mock("@/features/sessao/dados/adminAuth", () => ({
   verificarSenhaAdmin: vi.fn(() => Promise.resolve({ ok: true, erro: null })),
 }));
 
+// A senha é conferida no banco (liberar_estoque, rodada 209), que devolve o
+// gerente ou admin dono dela.
+vi.mock("@/features/estoque/dados/saldos", () => ({
+  liberarEstoqueNoBanco: vi.fn(() => Promise.resolve({
+    data: { liberado: true, autorizado_por: "Gil Gerente", ate: "2026-12-18T22:00:00Z" }, error: null,
+  })),
+  bloquearEstoqueNoBanco: vi.fn(() => Promise.resolve({ data: null, error: null })),
+}));
+
 import { setAppMock } from "@/test/mockApp";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
+import { liberarEstoqueNoBanco, bloquearEstoqueNoBanco } from "@/features/estoque/dados/saldos";
+import {
+  LIBERACAO_VENCIDA,
+  ESTOQUE_SEM_INTERNET,
+  SENHA_RECUSADA_NO_ESTOQUE,
+} from "@/features/estoque/regras/liberacaoEstoque";
 import EstoqueView, { lerQuantidade, controlaEstoque } from "./EstoqueView";
 
 const CAFE = { id: 1, name: "Café", category: "Insumo", price: 12, unidade_estoque: "kg" };
 /** Mesmo café, mas comprado em saca de 60 kg — habilita a coluna de entrada com conversão. */
 const CAFE_SACA = { ...CAFE, unidades_compra: [{ unidade: "saca", fator: 60 }] };
 
-let updateEstoque, setMinimoEstoque, entradaEstoque;
+let updateEstoque, setMinimoEstoque, entradaEstoque, registrarEntradaNoEstoque;
 
 beforeEach(() => {
   vi.clearAllMocks();
   updateEstoque    = vi.fn(() => Promise.resolve({ error: null }));
   setMinimoEstoque = vi.fn(() => Promise.resolve({ error: null }));
   entradaEstoque   = vi.fn(() => Promise.resolve({ error: null }));
+  registrarEntradaNoEstoque = vi.fn(() => Promise.resolve({ error: null }));
 });
 
 function montar({ products = [CAFE], estoque = { 1: 8 }, estoqueMinimos = { 1: 5 } } = {}) {
-  setAppMock({ products, estoque, estoqueMinimos, updateEstoque, setMinimoEstoque, entradaEstoque });
+  setAppMock({ products, estoque, estoqueMinimos, updateEstoque, setMinimoEstoque, entradaEstoque, registrarEntradaNoEstoque });
   return render(<MemoryRouter><EstoqueView /></MemoryRouter>);
 }
 
@@ -224,7 +240,7 @@ describe("EstoqueView, entrada de mercadoria", () => {
     await act(async () => { fireEvent.click(botaoAdicionar()); });
 
     // 5, e não 13 (8 de saldo + 5): é essa diferença que impedia a perda.
-    expect(entradaEstoque).toHaveBeenCalledWith(1, 5);
+    expect(registrarEntradaNoEstoque).toHaveBeenCalledWith(1, 5);
     expect(updateEstoque).not.toHaveBeenCalled();
   });
 
@@ -234,7 +250,7 @@ describe("EstoqueView, entrada de mercadoria", () => {
     fireEvent.change(campoEntrada(), { target: { value: "2" } });
     await act(async () => { fireEvent.click(botaoAdicionar()); });
 
-    expect(entradaEstoque).toHaveBeenCalledWith(1, 120);
+    expect(registrarEntradaNoEstoque).toHaveBeenCalledWith(1, 120);
   });
 
   it("Enter no campo lança a entrada", async () => {
@@ -243,11 +259,11 @@ describe("EstoqueView, entrada de mercadoria", () => {
     fireEvent.change(campo, { target: { value: "1" } });
     await act(async () => { fireEvent.keyDown(campo, { key: "Enter" }); });
 
-    expect(entradaEstoque).toHaveBeenCalledWith(1, 60);
+    expect(registrarEntradaNoEstoque).toHaveBeenCalledWith(1, 60);
   });
 
   it("entrada que falha avisa na tela e mantém o número digitado", async () => {
-    entradaEstoque = vi.fn(() => Promise.resolve({ error: { message: "rede caiu" } }));
+    registrarEntradaNoEstoque = vi.fn(() => Promise.resolve({ error: { message: "rede caiu" } }));
     await montarLiberado({ products: [CAFE_SACA] });
     fireEvent.change(campoEntrada(), { target: { value: "2" } });
     await act(async () => { fireEvent.click(botaoAdicionar()); });
@@ -286,7 +302,7 @@ describe("EstoqueView, entrada zerada pela conversão", () => {
     fireEvent.change(campoEntrada(), { target: { value: "2" } });
     await act(async () => { fireEvent.click(botaoAdicionar()); });
 
-    expect(entradaEstoque).not.toHaveBeenCalled();
+    expect(registrarEntradaNoEstoque).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(MSG);
     // O número digitado fica na tela: o que precisa de correção é o cadastro.
     expect(campoEntrada()).toHaveValue(2);
@@ -298,7 +314,7 @@ describe("EstoqueView, entrada zerada pela conversão", () => {
     fireEvent.change(campoEntrada(), { target: { value: "0.4" } });
     await act(async () => { fireEvent.click(botaoAdicionar()); });
 
-    expect(entradaEstoque).not.toHaveBeenCalled();
+    expect(registrarEntradaNoEstoque).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(MSG);
   });
 
@@ -307,7 +323,7 @@ describe("EstoqueView, entrada zerada pela conversão", () => {
     fireEvent.change(campoEntrada(), { target: { value: "1" } });
     await act(async () => { fireEvent.click(botaoAdicionar()); });
 
-    expect(entradaEstoque).toHaveBeenCalledWith(1, 0.001);
+    expect(registrarEntradaNoEstoque).toHaveBeenCalledWith(1, 0.001);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
@@ -480,42 +496,44 @@ describe("EstoqueView, busca, ordenação e categorias", () => {
 });
 
 /**
- * Portão de senha da liberação de entrada (Run 5, leva 9).
+ * Portão de senha da liberação (Run 5, leva 9, e TD036 parte 3, rodada 209).
  *
- * A tela traduzia todo `false` da verificação em "Senha incorreta". Só que a RPC
- * `verificar_senha_admin` trava em 5 tentativas por minuto, e sem internet ela
- * nem responde — nos dois casos o gerente digitava a senha CERTA e lia "Senha
- * incorreta", sem nenhuma pista do que fazer. Agora a verificação devolve
- * `{ ok, erro }` e a tela mostra o `erro` quando ele existe.
- *
- * O par de testes abaixo é o que importa: o texto próprio da tela tem de
- * continuar aparecendo na senha errada, e sumir quando há motivo de verdade.
+ * A tela traduzia todo `false` da verificação em "Senha incorreta". Só que a
+ * conferência trava em 5 tentativas por minuto, e sem internet nem responde,
+ * e nos dois casos o gerente digitava a senha CERTA e lia "Senha incorreta".
+ * Desde a rodada 209 a senha é conferida no banco (liberar_estoque), que guarda
+ * quem liberou: a senha errada volta como resposta, e o resto como erro com a
+ * frase própria.
  */
-describe("EstoqueView, portão de senha da entrada", () => {
+describe("EstoqueView, portão de senha da liberação", () => {
   const MSG_BLOQUEIO = "Muitas tentativas de senha. Aguarde um minuto e tente novamente.";
-  const MSG_SEM_REDE = "Sem internet: a senha de administrador só pode ser validada online.";
 
-  async function tentarLiberar(resultado, senha = "1234") {
-    verificarSenhaAdmin.mockResolvedValueOnce(resultado);
+  async function tentarLiberar(resposta, senha = "1234") {
+    liberarEstoqueNoBanco.mockResolvedValueOnce(resposta);
     montar({ products: [CAFE_SACA] });
     fireEvent.click(screen.getByRole("button", { name: /Registrar entrada/ }));
     fireEvent.change(screen.getByPlaceholderText("Digite a senha..."), { target: { value: senha } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Liberar" })); });
   }
 
-  it("senha errada continua dizendo que a senha está errada", async () => {
-    await tentarLiberar({ ok: false, erro: null }, "errada");
+  it("a senha vai para o banco, e não só para a tela", async () => {
+    await tentarLiberar({ data: { liberado: true, autorizado_por: "Gil Gerente" }, error: null }, "senha-do-gil");
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Senha incorreta. Apenas administrador ou gerente pode liberar.",
-    );
+    expect(liberarEstoqueNoBanco).toHaveBeenCalledWith("senha-do-gil");
+    expect(verificarSenhaAdmin).not.toHaveBeenCalled();
+  });
+
+  it("senha errada continua dizendo que a senha está errada", async () => {
+    await tentarLiberar({ data: { liberado: false, recusa: "senha_incorreta" }, error: null }, "errada");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(SENHA_RECUSADA_NO_ESTOQUE);
     // A coluna de entrada continua trancada e a caixa de senha continua aberta.
     expect(screen.queryByLabelText("Entrada de Café")).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText("Digite a senha...")).toBeInTheDocument();
   });
 
   it("bloqueio por tentativas aparece na tela em vez de 'Senha incorreta'", async () => {
-    await tentarLiberar({ ok: false, erro: MSG_BLOQUEIO });
+    await tentarLiberar({ data: null, error: { code: "P0001", message: MSG_BLOQUEIO } });
 
     expect(screen.getByRole("alert")).toHaveTextContent(MSG_BLOQUEIO);
     expect(screen.queryByText(/Senha incorreta/)).not.toBeInTheDocument();
@@ -523,17 +541,87 @@ describe("EstoqueView, portão de senha da entrada", () => {
   });
 
   it("sem internet a tela diz que falta internet", async () => {
-    await tentarLiberar({ ok: false, erro: MSG_SEM_REDE });
+    await tentarLiberar({ data: null, error: { message: "TypeError: Failed to fetch" } });
 
-    expect(screen.getByRole("alert")).toHaveTextContent(MSG_SEM_REDE);
+    expect(screen.getByRole("alert")).toHaveTextContent(ESTOQUE_SEM_INTERNET);
     expect(screen.queryByText(/Senha incorreta/)).not.toBeInTheDocument();
   });
 
-  it("senha certa libera a coluna de entrada", async () => {
-    await tentarLiberar({ ok: true, erro: null });
+  it("senha certa libera a coluna de entrada e diz quem liberou", async () => {
+    await tentarLiberar({ data: { liberado: true, autorizado_por: "Gil Gerente" }, error: null });
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Entrada de Café")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Liberado por Gil Gerente/ })).toBeInTheDocument();
+  });
+
+  it("a janela explica até quando a liberação vale", () => {
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: /Registrar entrada/ }));
+    expect(screen.getByText(/15 minutos sem gravar/)).toBeInTheDocument();
+  });
+
+  it("a senha não fica guardada: reabrir a janela depois de liberar e bloquear mostra o campo vazio", async () => {
+    await tentarLiberar({ data: { liberado: true, autorizado_por: "Gil Gerente" }, error: null }, "senha-do-gil");
+    fireEvent.click(screen.getByRole("button", { name: /Bloquear/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Registrar entrada/ }));
+
+    expect(screen.getByPlaceholderText("Digite a senha...")).toHaveValue("");
+  });
+});
+
+describe("EstoqueView, a liberação no banco (TD036, rodada 209)", () => {
+  it("Bloquear apaga a liberação no banco e tranca a coluna de novo", async () => {
+    await montarLiberado();
+
+    fireEvent.click(screen.getByRole("button", { name: /Bloquear/ }));
+
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText("Saldo em estoque de Café")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Registrar entrada/ })).toBeInTheDocument();
+  });
+
+  it("sair da tela liberada apaga a liberação no banco", async () => {
+    const { unmount } = await montarLiberado();
+    unmount();
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+
+  it("a liberação vencida no banco volta a tela para bloqueada, com aviso", async () => {
+    updateEstoque = vi.fn(() => Promise.resolve({ error: { code: "liberacao_vencida", message: LIBERACAO_VENCIDA } }));
+    await montarLiberado();
+    await digitarESair(campoSaldo(), "25");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(LIBERACAO_VENCIDA);
+    expect(screen.queryByLabelText("Saldo em estoque de Café")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Registrar entrada/ })).toBeInTheDocument();
+  });
+
+  it("a entrada recusada pela liberação vencida também tranca a coluna", async () => {
+    registrarEntradaNoEstoque = vi.fn(() => Promise.resolve({ error: { code: "liberacao_vencida", message: LIBERACAO_VENCIDA } }));
+    await montarLiberado({ products: [CAFE_SACA] });
+    fireEvent.change(campoEntrada(), { target: { value: "2" } });
+    await act(async () => { fireEvent.click(botaoAdicionar()); });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(LIBERACAO_VENCIDA);
+    expect(screen.queryByLabelText("Entrada de Café")).not.toBeInTheDocument();
+  });
+
+  it("sem internet a gravação diz que precisa de conexão, e a coluna continua liberada", async () => {
+    updateEstoque = vi.fn(() => Promise.resolve({ error: { code: "sem_conexao", message: ESTOQUE_SEM_INTERNET } }));
+    await montarLiberado();
+    await digitarESair(campoSaldo(), "25");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(ESTOQUE_SEM_INTERNET);
+    expect(campoSaldo()).toHaveValue(25);
+  });
+
+  it("o mínimo continua gravando sem a senha", async () => {
+    montar();
+    await digitarESair(campoMinimo(), "12");
+
+    expect(setMinimoEstoque).toHaveBeenCalledWith(1, 12);
+    expect(liberarEstoqueNoBanco).not.toHaveBeenCalled();
   });
 });
 

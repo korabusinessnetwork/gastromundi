@@ -5,8 +5,9 @@ import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import {
   listarSaldos, garantirLinhaDeSaldo, gravarSaldo, gravarMinimo, baixarEstoqueNoBanco,
-  entradaEstoqueNoBanco, baixarEstoqueSubprodutoNoBanco, assinarSaldos,
+  entradaEstoqueNoBanco, baixarEstoqueSubprodutoNoBanco, ajustarEstoqueNoBanco, assinarSaldos,
 } from "@/features/estoque/dados/saldos";
+import { recusaDoEstoque, ESTOQUE_SEM_CONFIRMACAO } from "@/features/estoque/regras/liberacaoEstoque";
 import { listarProdutos, criarProduto, atualizarProduto, excluirProduto } from "@/features/cardapio/dados/produtos";
 import { removerGrupoDaCategoria, definirGrupoDaCategoria, listarGruposCategoria, listarCategoriaGrupos } from "@/features/cardapio/dados/gruposCategoria";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
@@ -144,6 +145,69 @@ export function CatalogoProvider({ children }) {
   };
 
   // ── Actions: Estoque ──────────────────────────────────────────
+  // Desfaz o número otimista. Produto que ainda não tinha linha de estoque
+  // volta a NÃO ter: deixar a chave valendo 0 fazia a tela e o Jarvas tratarem
+  // como ruptura um produto que simplesmente não controla estoque.
+  const voltarSaldo = (productId, tinhaLinha, anterior) => {
+    setEstoqueLocal(prev => {
+      const next = { ...prev };
+      if (tinhaLinha) next[productId] = anterior;
+      else delete next[productId];
+      return next;
+    });
+  };
+
+  // Saldo e mínimo que o banco confirmou: podem diferir do otimista quando
+  // outro aparelho mexeu no mesmo produto, e são eles que valem.
+  const aplicarLinhaDoBanco = (productId, linha) => {
+    if (linha?.quantidade != null) setEstoqueLocal(prev => ({ ...prev, [productId]: Number(linha.quantidade) }));
+    if (linha?.minimo != null) setEstoqueMinimosLocal(prev => ({ ...prev, [productId]: Number(linha.minimo) }));
+  };
+
+  // Entrada e ajuste do saldo pela ajustar_estoque (TD036, terceira parte,
+  // migration 20270211): o banco só grava com a liberação dada pela senha de
+  // um gerente ou admin, e deixa a trilha de quem ajustou e quem liberou. Cada
+  // gravação leva uma chave própria: o reenvio não grava duas vezes.
+  const ajustarNoBanco = async (productId, modo, quantidade) => {
+    try {
+      return await ajustarEstoqueNoBanco(productId, modo, quantidade, crypto.randomUUID());
+    } catch (err) {
+      return { data: null, error: { message: err?.message ?? String(err) } };
+    }
+  };
+
+  // A recusa conhecida (liberação vencida, sem internet, mensalidade, sem a
+  // permissão) volta com a frase da tela e não é falha do sistema; o resto
+  // fica registrado e volta como veio, para a tela dar o recado genérico.
+  const falhaNoAjuste = (error, contexto) => {
+    const recusa = recusaDoEstoque(error);
+    if (recusa) return recusa;
+    reportarFalha(error, { tabela: "estoque", ...contexto });
+    return error;
+  };
+
+  // A função respondeu sem dizer que gravou.
+  const semConfirmacao = (contexto) => {
+    reportarInconsistencia("ajuste de estoque sem resposta do banco", { tabela: "estoque", ...contexto });
+    return { code: "resposta_inesperada", message: ESTOQUE_SEM_CONFIRMACAO };
+  };
+
+  // O caminho de antes da 20270211 (upsert do saldo absoluto), só enquanto o
+  // banco não tem a ajustar_estoque. O número otimista já está na tela.
+  const gravarSaldoSemAFuncao = async (productId, novaQtd, tinhaLinha, anterior) => {
+    const { error } = await gravarSaldo(productId, novaQtd);
+    if (error) {
+      console.error("updateEstoque error:", error);
+      reportarFalha(error, { acao: "updateEstoque", tabela: "estoque", produto_id: productId });
+      voltarSaldo(productId, tinhaLinha, anterior);
+      return { error };
+    }
+    emitirEvento("estoque.ajustado", "estoque", { produto_id: productId, quantidade: novaQtd }, currentUser?.username);
+    return { error: null };
+  };
+
+  // Ajuste do saldo (o número absoluto): o campo e os botões + e − da tela de
+  // Estoque e a contagem do celular.
   const updateEstoque = async (productId, qty) => {
     // Quantidade não numérica virava NaN aqui (`Math.max(0, undefined)` é NaN):
     // a tela passava a mostrar "NaN" no saldo e o banco recusava a gravação com
@@ -160,21 +224,15 @@ export function CatalogoProvider({ children }) {
     const tinhaLinha = estoque[productId] !== undefined;
     const anterior = estoque[productId];
     setEstoqueLocal(prev => ({ ...prev, [productId]: novaQtd }));
-    const { error } = await gravarSaldo(productId, novaQtd);
-    if (error) {
-      console.error("updateEstoque error:", error);
-      reportarFalha(error, { acao: "updateEstoque", tabela: "estoque", produto_id: productId });
-      setEstoqueLocal(prev => {
-        const next = { ...prev };
-        // Produto que ainda não tinha linha de estoque volta a NÃO ter. Deixar a
-        // chave valendo 0 fazia a tela e o Jarvas tratarem como ruptura um
-        // produto que simplesmente não controla estoque.
-        if (tinhaLinha) next[productId] = anterior;
-        else delete next[productId];
-        return next;
-      });
-      return { error };
+
+    const { data, error } = await ajustarNoBanco(productId, "saldo", novaQtd);
+    if (error && isRpcAusente(error)) return gravarSaldoSemAFuncao(productId, novaQtd, tinhaLinha, anterior);
+    if (error || data?.ajustado !== true) {
+      voltarSaldo(productId, tinhaLinha, anterior);
+      const contexto = { acao: "updateEstoque", produto_id: productId };
+      return { error: error ? falhaNoAjuste(error, contexto) : semConfirmacao(contexto) };
     }
+    aplicarLinhaDoBanco(productId, data);
     emitirEvento("estoque.ajustado", "estoque", { produto_id: productId, quantidade: novaQtd }, currentUser?.username);
     return { error: null };
   };
@@ -293,6 +351,44 @@ export function CatalogoProvider({ children }) {
     if (linha?.minimo != null) {
       setEstoqueMinimosLocal(prev => ({ ...prev, [productId]: Number(linha.minimo) }));
     }
+    emitirEvento("estoque.entrada", "estoque", { produto_id: productId, quantidade: quantoEntrou }, currentUser?.username);
+    return { error: null };
+  };
+
+  // Entrada de mercadoria da tela de Estoque, com a liberação (rodada 209). A
+  // tela manda só o QUANTO ENTROU e quem soma é o banco, como na
+  // entrada_estoque; a diferença é a senha conferida no banco e a trilha.
+  // A entradaEstoque acima continua para a devolução do cancelamento de venda,
+  // que o caixa faz sem senha (decisão do dono; fecha no TD037).
+  const registrarEntradaNoEstoque = async (productId, delta) => {
+    const quantoEntrou = Number(delta);
+    if (!Number.isFinite(quantoEntrou) || quantoEntrou <= 0) {
+      return { error: { message: "Quantidade de entrada inválida." } };
+    }
+    const tinhaLinha = estoque[productId] !== undefined;
+    const anterior = estoque[productId];
+    setEstoqueLocal(prev => ({ ...prev, [productId]: Number(anterior ?? 0) + quantoEntrou })); // otimista
+
+    const { data, error } = await ajustarNoBanco(productId, "entrada", quantoEntrou);
+    // Banco ainda sem a função: a entrada de antes, pela entrada_estoque.
+    if (error && isRpcAusente(error)) {
+      voltarSaldo(productId, tinhaLinha, anterior);
+      return entradaEstoque(productId, quantoEntrou);
+    }
+    if (error || data?.ajustado !== true) {
+      voltarSaldo(productId, tinhaLinha, anterior);
+      const contexto = { acao: "registrarEntradaNoEstoque", produto_id: productId, quantidade: quantoEntrou };
+      const falha = error ? falhaNoAjuste(error, contexto) : semConfirmacao(contexto);
+      if (falha === error) {
+        emitirEvento("estoque.entrada.falhou", "estoque", {
+          produto_id: productId,
+          quantidade: quantoEntrou,
+          erro: error?.message ?? error?.code ?? String(error),
+        }, currentUser?.username);
+      }
+      return { error: falha };
+    }
+    aplicarLinhaDoBanco(productId, data);
     emitirEvento("estoque.entrada", "estoque", { produto_id: productId, quantidade: quantoEntrou }, currentUser?.username);
     return { error: null };
   };
@@ -469,6 +565,7 @@ export function CatalogoProvider({ children }) {
   const updateEstoqueEstavel          = useFuncaoEstavel(updateEstoque);
   const baixarEstoqueEstavel          = useFuncaoEstavel(baixarEstoque);
   const entradaEstoqueEstavel         = useFuncaoEstavel(entradaEstoque);
+  const registrarEntradaNoEstoqueEstavel = useFuncaoEstavel(registrarEntradaNoEstoque);
   const baixarEstoqueSubprodutoEstavel = useFuncaoEstavel(baixarEstoqueSubproduto);
   const setMinimoEstoqueEstavel       = useFuncaoEstavel(setMinimoEstoque);
   const recarregarEstoqueEstavel      = useFuncaoEstavel(recarregarEstoque);
@@ -479,12 +576,14 @@ export function CatalogoProvider({ children }) {
     addProduct: addProductEstavel, updateProduct: updateProductEstavel,
     removeProduct: removeProductEstavel, recarregarProdutos: recarregarProdutosEstavel,
     updateEstoque: updateEstoqueEstavel, baixarEstoque: baixarEstoqueEstavel,
-    entradaEstoque: entradaEstoqueEstavel, baixarEstoqueSubproduto: baixarEstoqueSubprodutoEstavel,
+    entradaEstoque: entradaEstoqueEstavel, registrarEntradaNoEstoque: registrarEntradaNoEstoqueEstavel,
+    baixarEstoqueSubproduto: baixarEstoqueSubprodutoEstavel,
     setMinimoEstoque: setMinimoEstoqueEstavel, recarregarEstoque: recarregarEstoqueEstavel,
     setCategoriaGrupo: setCategoriaGrupoEstavel,
   }), [products, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos, categoriaGrupoMapMemo,
     addProductEstavel, updateProductEstavel, removeProductEstavel, recarregarProdutosEstavel,
-    updateEstoqueEstavel, baixarEstoqueEstavel, entradaEstoqueEstavel, baixarEstoqueSubprodutoEstavel,
+    updateEstoqueEstavel, baixarEstoqueEstavel, entradaEstoqueEstavel, registrarEntradaNoEstoqueEstavel,
+    baixarEstoqueSubprodutoEstavel,
     setMinimoEstoqueEstavel, recarregarEstoqueEstavel, setCategoriaGrupoEstavel]);
 
   return (

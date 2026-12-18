@@ -9,8 +9,12 @@ import {
   LuCircleCheck,
   LuCircleX,
   LuMinus,
+  LuLockOpen,
 } from "react-icons/lu";
 import { useSessao, useCatalogo } from "@/context/AppContext";
+import { useLiberacaoEstoque } from "@/features/estoque/hooks/useLiberacaoEstoque";
+import { LIBERACAO_VENCIDA } from "@/features/estoque/regras/liberacaoEstoque";
+import LiberacaoDaContagem from "./LiberacaoDaContagem";
 import { labelEstoque, fmtQtd } from "@/utils/conversaoUnidades";
 import { normalizarTexto } from "@/features/importacao/regras/planilha";
 import { controlaEstoque, situacaoDoSaldo, MINIMO_PADRAO } from "@/features/estoque/regras/estoqueSituacao";
@@ -30,10 +34,19 @@ const MINIMO_FALLBACK = MINIMO_PADRAO; // mesmo mínimo do PDV e da EstoqueView
  * nunca `select *`).
  *
  * Contagem: escreve o ajuste chamando `updateEstoque(productId, novaQtd)` do
- * AppContext — o MESMO caminho que a view desktop usa (handleDireto/
- * handleAdicionar em EstoqueView chamam essa função). Nenhuma RPC nova foi
- * inventada.
+ * AppContext, o MESMO caminho do ajuste do saldo na view desktop, que grava
+ * pela ajustar_estoque com a liberação no prazo.
+ *
+ * Liberação (TD036, terceira parte, rodada 209): Iniciar contagem pede a senha
+ * de um gerente ou admin antes de abrir os campos, conferida no banco
+ * (liberar_estoque), a mesma liberação do computador. Ela dura a contagem:
+ * acaba ao gravar, ao cancelar, ao sair da tela ou depois de 15 minutos sem
+ * gravar. Vencida no meio, Confirmar e gravar pede a senha de novo e grava o
+ * que faltou, sem perder o que foi contado.
  */
+
+// Recusas da gravação que têm frase própria; o resto é o recado de conexão.
+const RECUSAS_COM_FRASE = ["sem_conexao", "mensalidade_atrasada", "recusado", "resposta_inesperada", "senha_nao_verificada"];
 
 // A leitura de "controla estoque" (e a de ruptura/estoque baixo) mora em
 // src/features/estoque/regras/estoqueSituacao.js — PDV, Estoque desktop e este módulo usam a MESMA.
@@ -71,6 +84,12 @@ export default function EstoqueModulo({ onVoltar }) {
   const [salvando, setSalvando] = useState(false);
   const [erroGravacao, setErroGravacao] = useState(null);
   const [sucesso, setSucesso] = useState(null); // { qtd: number } | null
+  // O passo da senha: null, ou para onde voltar depois de liberar
+  // ("contagem" ao iniciar, "revisao" quando a liberação venceu na gravação).
+  const [pedindoSenha, setPedindoSenha] = useState(null);
+  // Por que a senha está sendo pedida de novo (a liberação venceu).
+  const [avisoSenha, setAvisoSenha] = useState(null);
+  const liberacao = useLiberacaoEstoque({ aoVencer: setAvisoSenha });
   /**
    * Foto do saldo do sistema no instante em que a contagem começou:
    * `{ [produtoId]: { quantidade, controlado } }`, ou null fora da contagem.
@@ -163,9 +182,7 @@ export default function EstoqueModulo({ onVoltar }) {
       .filter(Boolean);
   }, [itensContagem, contagemValores]);
 
-  const iniciarContagem = () => {
-    setSucesso(null);
-    setErroGravacao(null);
+  const comecarContagem = () => {
     setContagemValores({});
     const foto = {};
     for (const item of itensBase) {
@@ -175,11 +192,45 @@ export default function EstoqueModulo({ onVoltar }) {
     setModo("contagem");
   };
 
+  const pedirSenha = (depois) => {
+    liberacao.setSenha("");
+    liberacao.setSenhaErro("");
+    setPedindoSenha(depois);
+  };
+
+  // A contagem grava o saldo: antes de contar, a senha de um gerente ou admin.
+  const iniciarContagem = () => {
+    setSucesso(null);
+    setErroGravacao(null);
+    if (liberacao.liberado) {
+      comecarContagem();
+      return;
+    }
+    setAvisoSenha(null);
+    pedirSenha("contagem");
+  };
+
+  const liberarContagem = async () => {
+    if (!(await liberacao.liberar())) return;
+    const depois = pedindoSenha;
+    setPedindoSenha(null);
+    setAvisoSenha(null);
+    // Na revisão, volta para ela com o que falta gravar.
+    if (depois === "contagem") comecarContagem();
+  };
+
+  const cancelarSenha = () => {
+    liberacao.setSenha("");
+    liberacao.setSenhaErro("");
+    setPedindoSenha(null);
+  };
+
   const cancelarContagem = () => {
     setContagemValores({});
     setErroGravacao(null);
     setFotoSaldo(null);
     setModo("lista");
+    liberacao.bloquear();
   };
 
   const irParaRevisao = () => {
@@ -191,13 +242,32 @@ export default function EstoqueModulo({ onVoltar }) {
 
   const confirmarGravacao = async () => {
     if (salvando || diffs.length === 0) return;
+    // A liberação venceu na tela (15 minutos sem gravar): a senha de novo.
+    if (!liberacao.liberado) {
+      setAvisoSenha((atual) => atual ?? LIBERACAO_VENCIDA);
+      pedirSenha("revisao");
+      return;
+    }
     setSalvando(true);
     setErroGravacao(null);
 
     const falhas = [];
+    let venceu = false;
+    let recusa = null;
     for (const item of diffs) {
+      // Vencida no banco, o resto nem é tentado: fica para depois da senha.
+      if (venceu) {
+        falhas.push(item);
+        continue;
+      }
       const { error } = await updateEstoque(item.id, item.novaQtd);
-      if (error) falhas.push(item);
+      if (!error) {
+        liberacao.renovar();
+        continue;
+      }
+      falhas.push(item);
+      if (error.code === "liberacao_vencida") venceu = true;
+      else if (!recusa && RECUSAS_COM_FRASE.includes(error.code) && error.message) recusa = error.message;
     }
 
     setSalvando(false);
@@ -207,6 +277,8 @@ export default function EstoqueModulo({ onVoltar }) {
       setContagemValores({});
       setFotoSaldo(null);
       setModo("lista");
+      // Contagem gravada: a liberação acaba junto.
+      liberacao.bloquear();
       return;
     }
 
@@ -219,10 +291,16 @@ export default function EstoqueModulo({ onVoltar }) {
       }
       return proximo;
     });
+    if (venceu) {
+      liberacao.venceu();
+      pedirSenha("revisao");
+      return;
+    }
     setErroGravacao(
-      `Não foi possível gravar ${falhas.length} ${falhas.length === 1 ? "item" : "itens"}: ${falhas
-        .map((f) => f.nome)
-        .join(", ")}. Confira a conexão e tente de novo.`,
+      recusa ??
+        `Não foi possível gravar ${falhas.length} ${falhas.length === 1 ? "item" : "itens"}: ${falhas
+          .map((f) => f.nome)
+          .join(", ")}. Confira a conexão e tente de novo.`,
     );
   };
 
@@ -247,7 +325,7 @@ export default function EstoqueModulo({ onVoltar }) {
         </button>
       </div>
 
-      {modo !== "revisao" && (
+      {modo !== "revisao" && !pedindoSenha && (
         <label className="mod-busca">
           <LuSearch aria-hidden="true" />
           <input
@@ -277,7 +355,24 @@ export default function EstoqueModulo({ onVoltar }) {
         </div>
       )}
 
-      {loading ? (
+      {/* Quem liberou a contagem: o gerente ou admin dono da senha, que o banco registra. */}
+      {liberacao.liberado && modo !== "lista" && !pedindoSenha && (
+        <p className="estoque-modulo__liberado">
+          <LuLockOpen aria-hidden="true" />
+          {liberacao.autorizadoPor ? `Liberado por ${liberacao.autorizadoPor}` : "Contagem liberada"}
+        </p>
+      )}
+
+      {pedindoSenha ? (
+        <LiberacaoDaContagem
+          senha={liberacao.senha}
+          setSenha={liberacao.setSenha}
+          senhaErro={liberacao.senhaErro}
+          setSenhaErro={liberacao.setSenhaErro}
+          aviso={avisoSenha}
+          onLiberar={liberarContagem}
+        />
+      ) : loading ? (
         <div className="mod-carregando">Carregando estoque…</div>
       ) : modo === "revisao" ? (
         <RevisaoLista diffs={diffs} />
@@ -304,7 +399,29 @@ export default function EstoqueModulo({ onVoltar }) {
       )}
 
       <div className="mod-rodape">
-        {modo === "lista" && (
+        {pedindoSenha && (
+          <div className="estoque-modulo__botoes">
+            <button
+              type="button"
+              className="mod-botao mod-botao--fantasma"
+              onClick={cancelarSenha}
+              disabled={liberacao.verificando}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="mod-botao mod-botao--primario"
+              onClick={liberarContagem}
+              disabled={!liberacao.senha || liberacao.verificando}
+            >
+              <LuLockOpen aria-hidden="true" />
+              {liberacao.verificando ? "Verificando…" : "Liberar"}
+            </button>
+          </div>
+        )}
+
+        {!pedindoSenha && modo === "lista" && (
           <button
             type="button"
             className="mod-botao mod-botao--primario mod-botao--bloco"
@@ -315,7 +432,7 @@ export default function EstoqueModulo({ onVoltar }) {
           </button>
         )}
 
-        {modo === "contagem" && (
+        {!pedindoSenha && modo === "contagem" && (
           <div className="estoque-modulo__botoes">
             <button
               type="button"
@@ -335,7 +452,7 @@ export default function EstoqueModulo({ onVoltar }) {
           </div>
         )}
 
-        {modo === "revisao" && (
+        {!pedindoSenha && modo === "revisao" && (
           <div className="estoque-modulo__botoes">
             <button
               type="button"

@@ -167,10 +167,12 @@ SELECT teste.conferir((SELECT quantidade FROM public.estoque WHERE produto_id = 
   '1. e o saldo é o da entrada');
 SELECT teste.conferir((SELECT count(*) FROM public.baixar_estoque(101, 1)) = 1,
   '1. a baixa da venda de A continua achando a linha');
-SELECT teste.conferir(teste.linhas_98($q$INSERT INTO public.estoque (produto_id, quantidade) VALUES (101, 7)
-                                         ON CONFLICT (produto_id) DO UPDATE SET quantidade = 7$q$) = 1
+-- Desde a 20270211 (rodada 209), o saldo só muda pelas funções do banco; o
+-- upsert direto que continua legítimo é o do mínimo.
+SELECT teste.conferir(teste.linhas_98($q$INSERT INTO public.estoque (produto_id, minimo) VALUES (101, 7)
+                                         ON CONFLICT (produto_id) DO UPDATE SET minimo = 7$q$) = 1
                       AND teste.linhas_98($q$INSERT INTO public.estoque_entradas (product_id, quantidade) VALUES (101, 7)$q$) = 1,
-  '1. o upsert e a entrada direta de A no próprio produto continuam');
+  '1. o upsert do mínimo e a entrada direta de A no próprio produto continuam');
 RESET ROLE;
 ROLLBACK;
 
@@ -186,8 +188,8 @@ SELECT teste.conferir((public.referencias_entre_estabelecimentos() ->> 'estoque.
   '1. a conferência conta a linha de estoque de B no produto de A e não a apaga');
 SELECT teste.como('caixa', 'bbbbbbbb-0000-0000-0000-000000000002');
 SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.linhas_98('UPDATE public.estoque SET quantidade = 3 WHERE produto_id = 101') = 1,
-  '1. alterar só a quantidade de uma linha antiga não esbarra na trava');
+SELECT teste.conferir(teste.linhas_98('UPDATE public.estoque SET minimo = 3 WHERE produto_id = 101') = 1,
+  '1. alterar só o mínimo de uma linha antiga não esbarra na trava (o saldo só muda pelas funções desde a 20270211)');
 RESET ROLE;
 ROLLBACK;
 

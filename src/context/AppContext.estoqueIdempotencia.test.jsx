@@ -315,6 +315,9 @@ const ENTRADA_OK = { data: [{ quantidade: 45, minimo: 5 }], error: null };
 
 const erroRpc = (error) => ({ data: null, error });
 
+/** A resposta da ajustar_estoque (20270211) quando grava o saldo. */
+const AJUSTOU = (quantidade, minimo = 10) => ({ data: { ajustado: true, quantidade, minimo }, error: null });
+
 describe("AppContext, entrada de estoque atômica (Run 4, leva 4)", () => {
   it("manda o QUANTO ENTROU para o servidor, nunca o saldo total", async () => {
     comRpcPorNome({ entrada_estoque: ENTRADA_OK });
@@ -370,12 +373,14 @@ describe("AppContext, entrada de estoque atômica (Run 4, leva 4)", () => {
 
   it("banco ainda sem a função: usa o caminho antigo em vez de travar o recebimento", async () => {
     // O app é publicado antes de a migration rodar. Se a entrada simplesmente
-    // falhasse nessa janela, ninguém conseguiria receber mercadoria.
+    // falhasse nessa janela, ninguém conseguiria receber mercadoria. Banco sem a
+    // entrada_estoque (20260901) também não tem a ajustar_estoque (20270211).
     comRpcPorNome({
       entrada_estoque: erroRpc({
         code: "PGRST202",
         message: "Could not find the function public.entrada_estoque(p_delta, p_op_id, p_produto_id) in the schema cache",
       }),
+      ajustar_estoque: erroRpc({ code: "PGRST202", message: "Could not find the function public.ajustar_estoque in the schema cache" }),
     });
     const app = montar();
 
@@ -411,7 +416,9 @@ describe("AppContext, entrada de estoque atômica (Run 4, leva 4)", () => {
 //
 // `updateEstoque` é o caminho do ajuste manual e da contagem física: ele grava
 // o saldo ABSOLUTO, o que é correto para essas duas operações. O problema era o
-// que ele aceitava e o que fazia quando a gravação falhava.
+// que ele aceitava e o que fazia quando a gravação falhava. Desde a rodada 209
+// a gravação vai pela ajustar_estoque, com a liberação no banco (o caminho
+// novo está em AppContext.estoqueComAutorizacao.test.jsx).
 //
 //   1. `Math.max(0, undefined)` é NaN. Uma quantidade não numérica virava NaN
 //      no estado, a tela passava a mostrar "NaN" como saldo e o banco recusava
@@ -432,11 +439,13 @@ describe("AppContext, saldo absoluto do estoque (Run 4, leva 7)", () => {
       expect(retorno.error, `saldo ${String(valor)} deveria ser recusado`).toBeTruthy();
     }
     expect(upsertsEm("estoque")).toHaveLength(0);
+    expect(argsRpc("ajustar_estoque")).toHaveLength(0);
     // Nada de "NaN" no saldo da tela.
     expect(app.current.estoque).not.toHaveProperty("1");
   });
 
   it("valor vazio não zera o saldo, zerar exige o número 0", async () => {
+    comRpcPorNome({ ajustar_estoque: AJUSTOU(0) });
     const app = montar();
 
     for (const valor of [null, "", "   "]) {
@@ -444,34 +453,35 @@ describe("AppContext, saldo absoluto do estoque (Run 4, leva 7)", () => {
       await act(async () => { retorno = await app.current.updateEstoque(1, valor); });
       expect(retorno.error, `saldo ${JSON.stringify(valor)} deveria ser recusado`).toBeTruthy();
     }
-    expect(upsertsEm("estoque")).toHaveLength(0);
+    expect(argsRpc("ajustar_estoque")).toHaveLength(0);
 
     // O 0 de verdade continua passando: zerar o estoque é operação legítima.
     await act(async () => { await app.current.updateEstoque(1, 0); });
-    expect(upsertsEm("estoque")).toContainEqual(expect.objectContaining({ produto_id: 1, quantidade: 0 }));
+    expect(argsRpc("ajustar_estoque")).toContainEqual(expect.objectContaining({ p_produto_id: 1, p_modo: "saldo", p_quantidade: 0 }));
     expect(app.current.estoque[1]).toBe(0);
   });
 
   it("gravação que falha em produto sem linha de estoque não deixa saldo 0 fantasma", async () => {
+    comRpcPorNome({ ajustar_estoque: erroRpc({ message: "rede caiu" }) });
     const app = montar();
-    comFalhaNaTabela("estoque", "upsert", { message: "rede caiu" });
 
     let retorno;
     await act(async () => { retorno = await app.current.updateEstoque(7, 12); });
 
     expect(retorno.error).toBeTruthy();
-    expect(upsertsEm("estoque")).toHaveLength(1);      // a falha veio do banco, não da guarda
+    expect(argsRpc("ajustar_estoque")).toHaveLength(1);      // a falha veio do banco, não da guarda
     // Sem linha antes, sem linha depois: um 0 aqui viraria "sem estoque" na tela
     // e alerta de ruptura no Jarvas para um produto que não controla estoque.
     expect(app.current.estoque).not.toHaveProperty("7");
   });
 
   it("gravação que falha em produto com saldo devolve o saldo anterior", async () => {
+    comRpcPorNome({ ajustar_estoque: AJUSTOU(40) });
     const app = montar();
     await act(async () => { await app.current.updateEstoque(7, 40); });
     expect(app.current.estoque[7]).toBe(40);
 
-    comFalhaNaTabela("estoque", "upsert", { message: "rede caiu" });
+    comRpcPorNome({ ajustar_estoque: erroRpc({ message: "rede caiu" }) });
     await act(async () => { await app.current.updateEstoque(7, 12); });
 
     expect(app.current.estoque[7]).toBe(40);
@@ -523,6 +533,7 @@ describe("AppContext, realtime do estoque (Run 4, leva 11)", () => {
     // não apagar o saldo que o teste prepara.
     await assentar();
     await assentar();
+    comRpcPorNome({ ajustar_estoque: AJUSTOU(40) });
     await act(async () => { await app.current.updateEstoque(7, 40); });
     await act(async () => { await app.current.setMinimoEstoque(7, 5); });
     expect(app.current.estoque[7]).toBe(40);
