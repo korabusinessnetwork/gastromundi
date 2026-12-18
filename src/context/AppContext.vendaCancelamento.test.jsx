@@ -97,12 +97,29 @@ function montarSupabase() {
     return api;
   });
   // Funções do banco: resposta trocada pelo nome, ex.: `respostas["rpc.cancelar_lancamentos_da_venda"]`.
+  // TD035: a função que cancela a venda com a senha aceita, por padrão.
+  respostas["rpc.cancelar_venda_fechada"] = { data: { cancelada: true, lancamentos_cancelados: 0 }, error: null };
   mockSupabase.rpc.mockImplementation((nome) => Promise.resolve(respostas[`rpc.${nome}`] ?? { data: null, error: null }));
 }
 
 /** Chamadas à função do banco que cancela os lançamentos da venda (TD029). */
 const chamadasCancelarLancamentos = () =>
   mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "cancelar_lancamentos_da_venda");
+/** Chamadas à função do banco que cancela a venda conferindo a senha (TD035). */
+const chamadasCancelarVenda = () =>
+  mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "cancelar_venda_fechada");
+const SENHA = "1234";
+const FRASE_SENHA_RECUSADA = "Senha incorreta. Apenas admin ou gerente pode cancelar vendas.";
+
+/**
+ * Banco sem a 20270203: a função nova não existe, e o app volta ao caminho de
+ * antes (senha conferida pela verificar_senha_admin, UPDATE em vendas e a
+ * função dos lançamentos). `senhaConfere` é a resposta da verificação.
+ */
+function semAFuncaoNova({ senhaConfere = true } = {}) {
+  respostas["rpc.cancelar_venda_fechada"] = { data: null, error: { code: "PGRST202", message: "Could not find the function public.cancelar_venda_fechada" } };
+  respostas["rpc.verificar_senha_admin"] = { data: senhaConfere, error: null };
+}
 
 function capturarApp(alvo) {
   return function Sonda() {
@@ -150,7 +167,7 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     await comVendaFechada(app);
     mockSupabase.rpc.mockClear();
     await act(async () => {
-      await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+      await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
     const entradas = mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "entrada_estoque");
     expect(entradas).toHaveLength(1);
@@ -162,25 +179,89 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     await comVendaFechada(app);
     let retorno;
     await act(async () => {
-      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
     expect(retorno).toEqual({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } });
     expect(chamadas.some((c) => c.tabela === "nfce_emitidas" && c.metodo === "select")).toBe(true);
   });
 
-  it("marca as colunas de cancelamento em vendas", async () => {
+  // TD035 (rodada 205): a senha do gerente é conferida no banco, no mesmo
+  // passo que cancela a venda e os lançamentos dela. Antes a tela conferia a
+  // senha e o app marcava a venda direto na tabela, o que o caixa conseguia
+  // fazer pela API sem senha nenhuma.
+  it("cancela a venda pela função do banco, com o motivo e a senha, num passo só", async () => {
     const app = montar();
     await comVendaFechada(app);
+    mockSupabase.rpc.mockClear();
 
     let retorno;
     await act(async () => {
-      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
 
     expect(retorno).toMatchObject({ error: null });
-    const update = chamadas.find((c) => c.tabela === "vendas" && c.metodo === "update");
-    expect(update.payload).toMatchObject({ cancelada: true, motivo_cancelamento: "cliente desistiu" });
-    expect(update.payload.cancelada_em).toEqual(expect.any(String));
+    expect(chamadasCancelarVenda()).toEqual([
+      ["cancelar_venda_fechada", { p_venda_id: "venda-1", p_motivo: "cliente desistiu", p_senha: SENHA }],
+    ]);
+    // Nem a senha conferida à parte, nem a venda e o lançamento marcados direto:
+    // a função faz os três.
+    const nomes = mockSupabase.rpc.mock.calls.map(([nome]) => nome);
+    expect(nomes).not.toContain("verificar_senha_admin");
+    expect(nomes).not.toContain("cancelar_lancamentos_da_venda");
+    expect(chamadas.filter((c) => c.tabela === "vendas" && c.metodo === "update")).toEqual([]);
+    expect(chamadas.filter((c) => c.tabela === "lancamentos")).toEqual([]);
+  });
+
+  it("senha errada não cancela nada e volta como erro da senha, com a frase da janela", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    respostas["rpc.cancelar_venda_fechada"] = {
+      data: { cancelada: false, recusa: "senha_incorreta", mensagem: FRASE_SENHA_RECUSADA },
+      error: null,
+    };
+    mockSupabase.rpc.mockClear();
+
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", "errada");
+    });
+
+    expect(retorno).toEqual({ error: { code: "senha_incorreta", message: FRASE_SENHA_RECUSADA } });
+    expect(app.current.sales.find((s) => s.id === "venda-1").cancelada).toBeFalsy();
+    // Venda que não foi cancelada não devolve estoque nem vira evento.
+    expect(mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "entrada_estoque")).toEqual([]);
+    expect(vi.mocked(emitirEvento).mock.calls.filter((c) => c[0] === "venda.cancelada")).toEqual([]);
+  });
+
+  it("muitas tentativas volta como erro da senha, com o aviso do banco", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    const aviso = "Muitas tentativas de senha. Aguarde um minuto e tente novamente.";
+    respostas["rpc.cancelar_venda_fechada"] = { data: null, error: { code: "P0001", message: aviso } };
+
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+
+    expect(retorno).toEqual({ error: { code: "senha_nao_verificada", message: aviso } });
+    expect(app.current.sales.find((s) => s.id === "venda-1").cancelada).toBeFalsy();
+  });
+
+  it("recusa do banco (cargo, outro estabelecimento) não marca a venda e é reportada", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    const recusa = { code: "42501", message: "Seu usuário não pode cancelar vendas." };
+    respostas["rpc.cancelar_venda_fechada"] = { data: null, error: recusa };
+
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+
+    expect(retorno.error).toMatchObject({ code: "42501" });
+    expect(reportarFalha).toHaveBeenCalledWith(recusa, expect.objectContaining({ acao: "cancelarVendaFechada", venda_id: "venda-1" }));
+    expect(app.current.sales.find((s) => s.id === "venda-1").cancelada).toBeFalsy();
   });
 
   it("não apaga NADA, nem o lançamento financeiro", async () => {
@@ -188,7 +269,7 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     await comVendaFechada(app);
 
     await act(async () => {
-      await app.current.cancelarVendaFechada("venda-1", "erro do caixa");
+      await app.current.cancelarVendaFechada("venda-1", "erro do caixa", SENHA);
     });
 
     const apagadas = chamadas.filter((c) => c.metodo === "delete").map((c) => c.tabela);
@@ -208,44 +289,84 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     expect(apagadas).not.toContain("lancamentos");
   });
 
-  // TD029: o caixa não tem regra de UPDATE em `lancamentos`. Quem marca o
-  // lançamento como cancelado (com quem, quando e o motivo) é a função do
-  // banco, que confere o cargo e o estabelecimento.
-  it("cancela o lançamento pela função do banco, com o motivo", async () => {
-    const app = montar();
-    await comVendaFechada(app);
-
-    await act(async () => {
-      await app.current.cancelarVendaFechada("venda-1", "erro do caixa");
-    });
-
-    expect(chamadasCancelarLancamentos()).toEqual([
-      ["cancelar_lancamentos_da_venda", { p_venda_id: "venda-1", p_motivo: "erro do caixa" }],
-    ]);
-    // Direto na tabela não: para o caixa isso pega zero linhas sem erro.
-    expect(chamadas.filter((c) => c.tabela === "lancamentos")).toEqual([]);
-  });
-
   it("a venda cancelada fica marcada no estado local", async () => {
     const app = montar();
     await comVendaFechada(app);
 
     await act(async () => {
-      await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+      await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
 
     const local = app.current.sales.find((s) => s.id === "venda-1");
     expect(local).toMatchObject({ cancelada: true, motivoCancelamento: "cliente desistiu" });
   });
+});
+
+// Enquanto a 20270203 não estiver no banco, a função nova não existe. O app
+// volta ao caminho de antes, para o merge não depender da ordem de aplicação.
+describe("cancelarVendaFechada sem a função nova no banco (caminho de antes da 20270203)", () => {
+  it("confere a senha, marca as colunas de cancelamento em vendas e cancela o lançamento pela função dele", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    semAFuncaoNova();
+
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "erro do caixa", SENHA);
+    });
+
+    expect(retorno).toMatchObject({ error: null });
+    expect(mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "verificar_senha_admin"))
+      .toEqual([["verificar_senha_admin", { p_password: SENHA }]]);
+    const update = chamadas.find((c) => c.tabela === "vendas" && c.metodo === "update");
+    expect(update.payload).toMatchObject({ cancelada: true, motivo_cancelamento: "erro do caixa" });
+    expect(update.payload.cancelada_em).toEqual(expect.any(String));
+    expect(chamadasCancelarLancamentos()).toEqual([
+      ["cancelar_lancamentos_da_venda", { p_venda_id: "venda-1", p_motivo: "erro do caixa" }],
+    ]);
+    expect(app.current.sales.find((s) => s.id === "venda-1").cancelada).toBe(true);
+  });
+
+  it("senha errada é recusada antes de mexer na venda, com a frase da janela", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    semAFuncaoNova({ senhaConfere: false });
+
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "erro do caixa", "errada");
+    });
+
+    expect(retorno).toEqual({ error: { code: "senha_incorreta", message: FRASE_SENHA_RECUSADA } });
+    expect(chamadas.filter((c) => c.tabela === "vendas" && c.metodo === "update")).toEqual([]);
+    expect(chamadasCancelarLancamentos()).toEqual([]);
+  });
+
+  it("senha que não deu para conferir (limite de tentativas) volta como erro da senha", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    semAFuncaoNova();
+    const aviso = "Muitas tentativas de senha. Aguarde um minuto e tente novamente.";
+    respostas["rpc.verificar_senha_admin"] = { data: null, error: { code: "P0001", message: aviso } };
+
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "erro do caixa", SENHA);
+    });
+
+    expect(retorno).toEqual({ error: { code: "senha_nao_verificada", message: aviso } });
+    expect(chamadas.filter((c) => c.tabela === "vendas" && c.metodo === "update")).toEqual([]);
+  });
 
   it("migration pendente (42703) falha com mensagem explícita, sem fingir sucesso", async () => {
     const app = montar();
     await comVendaFechada(app);
+    semAFuncaoNova();
     respostaUpdateVendas = { data: null, error: { code: "42703", message: 'column "cancelada" does not exist' } };
 
     let retorno;
     await act(async () => {
-      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
 
     expect(retorno.error.code).toBe("migration_pendente");
@@ -259,11 +380,12 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
   it("update que não pega linha nenhuma (RLS) não vira cancelamento silencioso", async () => {
     const app = montar();
     await comVendaFechada(app);
+    semAFuncaoNova();
     respostaUpdateVendas = { data: [], error: null };
 
     let retorno;
     await act(async () => {
-      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
 
     expect(retorno.error.code).toBe("no_rows_updated");
@@ -341,7 +463,7 @@ describe("cancelarVendaFechada devolve o que ficou pendente", () => {
   const cancelar = async (app) => {
     let retorno;
     await act(async () => {
-      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
     return retorno;
   };
@@ -363,9 +485,10 @@ describe("cancelarVendaFechada devolve o que ficou pendente", () => {
     expect(retorno.notaAutorizada).toBe(true);
   });
 
-  it("Financeiro que não registra o cancelamento vira pendência e é reportado", async () => {
+  it("Financeiro que não registra o cancelamento vira pendência e é reportado (caminho de antes da 20270203)", async () => {
     const app = montar();
     await comVendaFechada(app);
+    semAFuncaoNova();
     respostas["rpc.cancelar_lancamentos_da_venda"] = { data: null, error: { code: "42501", message: "permission denied" } };
     const retorno = await cancelar(app);
     expect(retorno.error).toBeNull();
@@ -376,29 +499,21 @@ describe("cancelarVendaFechada devolve o que ficou pendente", () => {
   it("produto que não volta ao estoque vira pendência com o nome", async () => {
     const app = montar();
     await comVendaFechada(app);
-    mockSupabase.rpc.mockImplementation((nome) =>
-      Promise.resolve(nome === "entrada_estoque"
-        ? { data: null, error: { code: "42501", message: "permission denied" } }
-        : { data: null, error: null }));
-    try {
-      const retorno = await cancelar(app);
-      expect(retorno.error).toBeNull();
-      expect(retorno.pendencias.estoqueNaoDevolvido).toHaveLength(1);
-      expect(retorno.pendencias.estoqueNaoDevolvido[0]).toMatchObject({ produto_id: "1" });
-    } finally {
-      mockSupabase.rpc.mockImplementation(() => Promise.resolve({ data: null, error: null }));
-    }
+    respostas["rpc.entrada_estoque"] = { data: null, error: { code: "42501", message: "permission denied" } };
+    const retorno = await cancelar(app);
+    expect(retorno.error).toBeNull();
+    expect(retorno.pendencias.estoqueNaoDevolvido).toHaveLength(1);
+    expect(retorno.pendencias.estoqueNaoDevolvido[0]).toMatchObject({ produto_id: "1" });
   });
 });
 
-// Rodada 189, ajuste da revisão do C1, e rodada 201 (TD029). Com a receita do
-// caixa gravando, toda venda cobrada pelo caixa tem lançamento, e quem cancela
-// é a própria sessão do caixa (a senha do gerente só autoriza). O caixa não tem
-// regra de UPDATE nem de SELECT em `lancamentos`, e o cancelamento direto na
-// tabela pegava zero linhas: a venda cancelada continuava somando no
-// Financeiro. Agora a função do banco cancela e devolve quantos lançamentos
-// pegou; a janela continua avisando quando o banco recusa, ou quando a venda
-// cobrou algo e nenhum lançamento foi cancelado.
+// Rodada 189, ajuste da revisão do C1, rodada 201 (TD029) e rodada 205
+// (TD035). Com a receita do caixa gravando, toda venda cobrada pelo caixa tem
+// lançamento, e quem cancela é a própria sessão do caixa. Desde a rodada 205 a
+// função que cancela a venda cancela também os lançamentos dela e devolve
+// quantos pegou; zero numa venda que cobrou algo continua virando o aviso da
+// janela. No caminho de antes da 20270203, a recusa da função dos lançamentos
+// também vira o aviso.
 describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", () => {
   const vendaCobrada = {
     ...venda,
@@ -407,26 +522,42 @@ describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", (
   const cancelar = async (app) => {
     let retorno;
     await act(async () => {
-      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu");
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
     return retorno;
   };
 
-  it("o caixa cancela o lançamento da venda cobrada, e não sobra pendência", async () => {
+  it("o caixa cancela a venda cobrada e o lançamento dela, e não sobra pendência", async () => {
     const app = montar();
     await comVendaFechada(app, vendaCobrada);
-    respostas["rpc.cancelar_lancamentos_da_venda"] = { data: 1, error: null };
+    respostas["rpc.cancelar_venda_fechada"] = { data: { cancelada: true, lancamentos_cancelados: 1 }, error: null };
     const retorno = await cancelar(app);
-    expect(chamadasCancelarLancamentos()).toHaveLength(1);
+    expect(chamadasCancelarVenda()).toHaveLength(1);
+    expect(chamadasCancelarLancamentos()).toEqual([]);
     expect(chamadas.filter((c) => c.tabela === "lancamentos" && c.metodo === "update")).toEqual([]);
     expect(retorno.pendencias.financeiroNaoCancelado).toBe(false);
     expect(reportarInconsistencia).not.toHaveBeenCalled();
     expect(avisosDoCancelamento(retorno)).toEqual([]);
   });
 
-  it("recusa do banco (cargo sem permissão ou venda de outro estabelecimento) vira pendência e a janela avisa", async () => {
+  it("venda cobrada sem nenhum lançamento cancelado pela função vira pendência e a janela avisa", async () => {
     const app = montar();
     await comVendaFechada(app, vendaCobrada);
+    respostas["rpc.cancelar_venda_fechada"] = { data: { cancelada: true, lancamentos_cancelados: 0 }, error: null };
+    const retorno = await cancelar(app);
+    expect(retorno.error).toBeNull();
+    expect(retorno.pendencias.financeiroNaoCancelado).toBe(true);
+    expect(reportarInconsistencia).toHaveBeenCalledWith(
+      "write afetou 0 linhas",
+      expect.objectContaining({ acao: "cancelarLancamentosDaVenda", tabela: "lancamentos", venda_id: "venda-1" }),
+    );
+    expect(avisosDoCancelamento(retorno)).toContainEqual(expect.stringContaining("o Financeiro não registrou o cancelamento"));
+  });
+
+  it("recusa da função dos lançamentos (caminho de antes da 20270203) vira pendência e a janela avisa", async () => {
+    const app = montar();
+    await comVendaFechada(app, vendaCobrada);
+    semAFuncaoNova();
     respostas["rpc.cancelar_lancamentos_da_venda"] = {
       data: null,
       error: { code: "42501", message: "Seu usuário não pode cancelar lançamentos do Financeiro." },
@@ -441,26 +572,13 @@ describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", (
     expect(avisosDoCancelamento(retorno)).toContainEqual(expect.stringContaining("o Financeiro não registrou o cancelamento"));
   });
 
-  it("venda cobrada sem nenhum lançamento cancelado vira pendência e a janela avisa", async () => {
-    const app = montar();
-    await comVendaFechada(app, vendaCobrada);
-    respostas["rpc.cancelar_lancamentos_da_venda"] = { data: 0, error: null };
-    const retorno = await cancelar(app);
-    expect(retorno.error).toBeNull();
-    expect(retorno.pendencias.financeiroNaoCancelado).toBe(true);
-    expect(reportarInconsistencia).toHaveBeenCalledWith(
-      "write afetou 0 linhas",
-      expect.objectContaining({ acao: "cancelarLancamentosDaVenda", tabela: "lancamentos", venda_id: "venda-1" }),
-    );
-    expect(avisosDoCancelamento(retorno)).toContainEqual(expect.stringContaining("o Financeiro não registrou o cancelamento"));
-  });
-
   // Integração da rodada 201: enquanto a migration 20270202 não estiver no
   // banco, a função não existe, e o gerente e o admin não podem perder o
   // cancelamento que hoje fazem direto na tabela.
-  it("sem a função no banco ainda, volta ao cancelamento direto na tabela", async () => {
+  it("sem as duas funções no banco ainda, volta ao cancelamento direto na tabela", async () => {
     const app = montar();
     await comVendaFechada(app, vendaCobrada);
+    semAFuncaoNova();
     respostas["rpc.cancelar_lancamentos_da_venda"] = { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
     respostas["lancamentos.update"] = { data: null, error: null, count: 1 };
     const retorno = await cancelar(app);
@@ -474,7 +592,7 @@ describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", (
   it("venda que não cobrou nada não tem lançamento, e zero linhas não é pendência", async () => {
     const app = montar();
     await comVendaFechada(app, { ...venda, total: 0, pagamentos: [{ metodo: "dinheiro", valor: 0 }] });
-    respostas["rpc.cancelar_lancamentos_da_venda"] = { data: 0, error: null };
+    respostas["rpc.cancelar_venda_fechada"] = { data: { cancelada: true, lancamentos_cancelados: 0 }, error: null };
     const retorno = await cancelar(app);
     expect(retorno.pendencias.financeiroNaoCancelado).toBe(false);
     expect(avisosDoCancelamento(retorno)).toEqual([]);

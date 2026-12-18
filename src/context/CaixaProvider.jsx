@@ -4,8 +4,10 @@ import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { gravarConfig } from "./gravarConfig";
-import { gravarVendaNormalizada, marcarVendaCancelada, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
-import { gravarFechamento, registrarMovimento, cancelarLancamentosDaVenda, lerEstadoDoCaixa } from "@/features/caixa/dados/caixa";
+import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
+import { gravarFechamento, registrarMovimento, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa } from "@/features/caixa/dados/caixa";
+import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
+import { SENHA_RECUSADA_NO_CANCELAMENTO } from "@/features/caixa/regras/avisosDoCancelamento";
 import { estadoDoCaixaDaConfig } from "@/features/caixa/regras/caixa";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { lerValor, validarMovimento } from "@/features/caixa/regras/caixaMovimentos";
@@ -121,37 +123,44 @@ export function CaixaProvider({ children }) {
     return { error: null };
   };
 
-  // Leva 15.3 — cancela uma venda já fechada (comanda fechada).
-  //
-  // Cancelar é MARCAR, nunca apagar (TD009 etapa 3 + migração 20261217).
-  // Antes esta função apagava venda_pagamentos, venda_itens, vendas e o
-  // lançamento financeiro: o blob em `sales` guardava a auditoria, e apagar
-  // as linhas tirava a venda dos relatórios sem precisar de migration. Sem
-  // o blob, apagar apagaria a venda cancelada do banco inteiro.
-  //
-  // Hoje as quatro colunas de `vendas` (20260920) guardam o estado, e itens
-  // e pagamentos ficam de pé como trilha. O LANÇAMENTO também deixou de ser
-  // apagado (20261217): um fiado desfeito precisa continuar aparecendo no
-  // Financeiro como desfeito, senão o histórico do cliente fica com um
-  // buraco sem nome. Uma venda que existiu e foi cancelada é informação,
-  // quanto, de quem, por quem e por quê, não sujeira a limpar.
-  //
-  // O banco passou a recusar DELETE nessas tabelas (policy RESTRICTIVE), de
-  // modo que voltar ao caminho antigo não passa nem por engano.
-  const cancelarVendaFechada = async (vendaId, motivo) => {
-    const alvo = sales.find(s => s && s.id === vendaId);
-    if (!alvo) return { error: { code: "venda_nao_encontrada", message: "Venda não encontrada." } };
-    if (alvo.cancelada) return { error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." } };
+  // TD035: o cancelamento pela função do banco, que confere a senha e cancela
+  // venda e lançamentos num passo só. Devolve `{ error }` quando nada foi
+  // cancelado, ou a contagem de lançamentos cancelados.
+  const cancelarPelaFuncaoDoBanco = async (vendaId, { motivo, senha, canceladaPor, canceladaEm }) => {
+    const { data, error } = await cancelarVendaNoBanco(vendaId, { motivo, senha });
+    // Banco sem a 20270203 ainda: o caminho de antes, para o merge não
+    // depender da ordem de aplicação.
+    if (funcaoAindaNaoExiste(error)) return cancelarSemAFuncaoDoBanco(vendaId, { motivo, senha, canceladaPor, canceladaEm });
+    if (error) {
+      // O aviso de muitas tentativas é nosso (verificar_senha_admin) e vai
+      // para o campo da senha, como antes.
+      if (/muitas tentativas/i.test(String(error.message ?? ""))) {
+        return { error: { code: "senha_nao_verificada", message: error.message } };
+      }
+      if (!isErroDeRede(error)) reportarFalha(error, { acao: "cancelarVendaFechada", venda_id: vendaId });
+      return { error };
+    }
+    // A senha errada volta sem erro, para a tentativa contada no banco não
+    // ser desfeita junto com a recusa.
+    if (data?.recusa === "senha_incorreta") {
+      return { error: { code: "senha_incorreta", message: SENHA_RECUSADA_NO_CANCELAMENTO } };
+    }
+    if (data?.cancelada !== true) {
+      reportarInconsistencia("cancelamento sem resposta do banco", { acao: "cancelarVendaFechada", tabela: "vendas", venda_id: vendaId });
+      return { error: { code: "resposta_inesperada", message: "O banco não confirmou o cancelamento." } };
+    }
+    return { error: null, erroLancamentos: null, lancamentosCancelados: Number(data.lancamentos_cancelados ?? 0) };
+  };
 
-    const canceladaPor = currentUser?.name ?? currentUser?.username ?? null;
-    const canceladaEm = new Date().toISOString();
-    const cancelada = {
-      ...alvo,
-      cancelada: true,
-      motivoCancelamento: motivo,
-      canceladaPor,
-      canceladaEm,
-    };
+  // O caminho de antes da 20270203: a senha conferida à parte, a venda marcada
+  // direto na tabela e os lançamentos pela função deles (TD029).
+  const cancelarSemAFuncaoDoBanco = async (vendaId, { motivo, senha, canceladaPor, canceladaEm }) => {
+    const { ok, erro } = await verificarSenhaAdmin(senha);
+    if (!ok) {
+      return { error: erro
+        ? { code: "senha_nao_verificada", message: erro }
+        : { code: "senha_incorreta", message: SENHA_RECUSADA_NO_CANCELAMENTO } };
+    }
 
     // .select() após o update: PostgREST devolve sucesso HTTP com 0 linhas
     // quando a RLS filtra tudo ou o id não existe (mesmo padrão do
@@ -177,15 +186,62 @@ export function CaixaProvider({ children }) {
       return { error: { code: "no_rows_updated", message: "Nenhuma linha atualizada, venda inexistente ou sem permissão." } };
     }
 
+    // Pela função do banco (TD029): o caixa, que é quem cancela, não tem regra
+    // de UPDATE em `lancamentos`.
+    const { error: erroLancamentos, data } = await cancelarLancamentosDaVenda(vendaId, motivo, { canceladoPor: canceladaPor, canceladoEm: canceladaEm });
+    return { error: null, erroLancamentos, lancamentosCancelados: data };
+  };
+
+  // Leva 15.3 — cancela uma venda já fechada (comanda fechada).
+  //
+  // Cancelar é MARCAR, nunca apagar (TD009 etapa 3 + migração 20261217).
+  // Antes esta função apagava venda_pagamentos, venda_itens, vendas e o
+  // lançamento financeiro: o blob em `sales` guardava a auditoria, e apagar
+  // as linhas tirava a venda dos relatórios sem precisar de migration. Sem
+  // o blob, apagar apagaria a venda cancelada do banco inteiro.
+  //
+  // Hoje as quatro colunas de `vendas` (20260920) guardam o estado, e itens
+  // e pagamentos ficam de pé como trilha. O LANÇAMENTO também deixou de ser
+  // apagado (20261217): um fiado desfeito precisa continuar aparecendo no
+  // Financeiro como desfeito, senão o histórico do cliente fica com um
+  // buraco sem nome. Uma venda que existiu e foi cancelada é informação,
+  // quanto, de quem, por quem e por quê, não sujeira a limpar.
+  //
+  // O banco passou a recusar DELETE nessas tabelas (policy RESTRICTIVE), de
+  // modo que voltar ao caminho antigo não passa nem por engano.
+  //
+  // TD035 (rodada 205): a senha de gerente ou admin vem junto e é conferida no
+  // banco, na mesma função que marca a venda e cancela os lançamentos dela
+  // (cancelar_venda_fechada, 20270203). Antes a tela conferia a senha e o app
+  // marcava a venda direto na tabela, o que o caixa fazia pela API sem senha.
+  // Recusa da senha volta com `code` "senha_incorreta" ou
+  // "senha_nao_verificada", que a janela mostra no campo da senha.
+  const cancelarVendaFechada = async (vendaId, motivo, senha) => {
+    const alvo = sales.find(s => s && s.id === vendaId);
+    if (!alvo) return { error: { code: "venda_nao_encontrada", message: "Venda não encontrada." } };
+    if (alvo.cancelada) return { error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." } };
+
+    const canceladaPor = currentUser?.name ?? currentUser?.username ?? null;
+    const canceladaEm = new Date().toISOString();
+    const cancelada = {
+      ...alvo,
+      cancelada: true,
+      motivoCancelamento: motivo,
+      canceladaPor,
+      canceladaEm,
+    };
+
+    const resultado = await cancelarPelaFuncaoDoBanco(vendaId, { motivo, senha, canceladaPor, canceladaEm });
+    if (resultado.error) return { error: resultado.error };
+    const { erroLancamentos: eLanc, lancamentosCancelados } = resultado;
+
     // O lançamento vira cancelado em vez de sumir: a conta a receber de um
     // fiado desfeito precisa continuar aparecendo no Financeiro como desfeita.
-    // Pela função do banco (TD029): o caixa, que é quem cancela (a senha do
-    // gerente só autoriza), não tem regra de UPDATE em `lancamentos`. Recusa
-    // do banco e zero lançamentos cancelados continuam virando o aviso da
-    // janela (rodada 189). Zero só conta como pendência quando a venda cobrou
-    // algo, que é quando a cobrança gera lançamento (useFinalizarPagamento):
-    // o lançamento ainda na fila sem internet, por exemplo.
-    const { error: eLanc, data: lancamentosCancelados } = await cancelarLancamentosDaVenda(vendaId, motivo, { canceladoPor: canceladaPor, canceladoEm: canceladaEm });
+    // Recusa do banco e zero lançamentos cancelados continuam virando o aviso
+    // da janela (rodada 189). Zero só conta como pendência quando a venda
+    // cobrou algo, que é quando a cobrança gera lançamento
+    // (useFinalizarPagamento): o lançamento ainda na fila sem internet, por
+    // exemplo.
     const cobrouAlgo = normalizarPagamentos(alvo).some((p) => p?.metodo && Number(p?.valor) > 0);
     const nenhumLancamentoCancelado = !eLanc && lancamentosCancelados === 0 && cobrouAlgo;
     // Sem isto, um fiado desfeito continuava como conta a receber no

@@ -5,6 +5,20 @@
 const PRAZO_SEFAZ = "A SEFAZ aceita o cancelamento até 30 minutos depois da emissão.";
 
 /**
+ * Frase da senha recusada no cancelamento. O banco devolve a mesma
+ * (cancelar_venda_fechada, migration 20270203), e o guard
+ * cancelarVendaComAutorizacaoSqlGuard confere que as duas não divergem.
+ */
+export const SENHA_RECUSADA_NO_CANCELAMENTO = "Senha incorreta. Apenas admin ou gerente pode cancelar vendas.";
+
+/**
+ * Recusas do cancelamento que são da senha (TD035): a janela mostra no campo
+ * da senha, e não no aviso geral. `senha_incorreta` é a senha que não confere;
+ * `senha_nao_verificada`, a que não deu para conferir (muitas tentativas).
+ */
+export const RECUSAS_DA_SENHA_NO_CANCELAMENTO = ["senha_incorreta", "senha_nao_verificada"];
+
+/**
  * @param {{ notaAutorizada?: boolean|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number }> } }} retorno
  * @returns {string[]}
  */

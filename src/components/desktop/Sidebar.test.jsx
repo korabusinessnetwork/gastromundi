@@ -93,22 +93,22 @@ describe("Sidebar, cancelar venda fechada", () => {
     await user.click(botoes[botoes.length - 1]);
   }
 
-  it("com a senha de gerente, cancela a venda com o motivo informado", async () => {
+  // TD035 (rodada 205): a senha vai junto e é conferida no banco, no mesmo
+  // passo do cancelamento. A tela não confere mais a senha sozinha antes.
+  it("manda o motivo e a senha para o cancelamento, sem conferir a senha à parte", async () => {
     const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
-    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
 
     await abrirCancelamento(user);
 
-    expect(cancelarVendaFechada).toHaveBeenCalledWith("v1", "cobrança duplicada");
+    expect(cancelarVendaFechada).toHaveBeenCalledWith("v1", "cobrança duplicada", "1234");
+    expect(verificarSenhaAdmin).not.toHaveBeenCalled();
   });
 
   // R-07: a nota fiscal não some com a venda; a tela avisa e espera o "Entendi".
   it("venda com nota autorizada: avisa para cancelar a nota também", async () => {
-    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
-    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, notaAutorizada: true }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
@@ -127,8 +127,6 @@ describe("Sidebar, cancelar venda fechada", () => {
     ["Financeiro não registrou", { notaAutorizada: false, pendencias: { financeiroNaoCancelado: true, estoqueNaoDevolvido: [] } }, "o Financeiro não registrou o cancelamento"],
     ["estoque não voltou", { notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [{ produto_id: "1", nome: "Coxinha", quantidade: 2 }] } }, "Coxinha"],
   ])("%s: a janela avisa e espera o Entendi", async (_caso, retorno, texto) => {
-    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
-    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, ...retorno }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
@@ -141,8 +139,6 @@ describe("Sidebar, cancelar venda fechada", () => {
   });
 
   it("sem pendência nenhuma, a janela fecha sozinha", async () => {
-    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
-    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
@@ -152,15 +148,31 @@ describe("Sidebar, cancelar venda fechada", () => {
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
   });
 
-  it("senha recusada não cancela nada e diz o motivo", async () => {
-    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null }));
+  it.each([
+    ["senha incorreta", { code: "senha_incorreta", message: "Senha incorreta. Apenas admin ou gerente pode cancelar vendas." }],
+    ["muitas tentativas", { code: "senha_nao_verificada", message: "Muitas tentativas de senha. Aguarde um minuto e tente novamente." }],
+  ])("%s: o aviso aparece no campo da senha e a janela continua aberta", async (_caso, error) => {
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
 
     await abrirCancelamento(user);
 
-    expect(cancelarVendaFechada).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Senha incorreta/)).toBeInTheDocument();
+    expect(await screen.findByText(error.message)).toHaveClass("sidebar__campo-erro");
+    expect(screen.getByPlaceholderText("Senha")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByText("Não foi possível cancelar a venda. Tente novamente.")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
+  });
+
+  it("outra recusa do banco aparece no aviso geral, não no campo da senha", async () => {
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: { code: "42501", message: "Seu usuário não pode cancelar vendas." } }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada });
+
+    await abrirCancelamento(user);
+
+    expect(await screen.findByText("Não foi possível cancelar a venda. Tente novamente.")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Senha")).toHaveAttribute("aria-invalid", "false");
   });
 });
 

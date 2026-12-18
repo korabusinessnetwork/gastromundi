@@ -1,11 +1,11 @@
 import { useNavigate, useLocation } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useSessao, useConfig, useComandas, useCaixa } from "@/context/AppContext";
-import { verificarSenhaUsuario, verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
+import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
 import { getSizes } from "@/constants/sizes";
 import { useResponsive } from "@/utils/hooks";
 import MODULOS from "@/constants/modulos";
-import { avisosDoCancelamento } from "@/features/caixa/regras/avisosDoCancelamento";
+import { avisosDoCancelamento, RECUSAS_DA_SENHA_NO_CANCELAMENTO, SENHA_RECUSADA_NO_CANCELAMENTO } from "@/features/caixa/regras/avisosDoCancelamento";
 import { CARGOS_MOVIMENTO_CAIXA } from "@/components/desktop/sidebar/apoio";
 
 // Estado e ações da barra lateral do computador: navegação por permissão, relatório do
@@ -57,10 +57,14 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
     if (cancelando || !cancelMotivo.trim() || !cancelSenha.trim()) return;
     setCancelando(true); setCancelErro(""); setCancelSenhaErro("");
     try {
-      const { ok, erro } = await verificarSenhaAdmin(cancelSenha);
-      if (!ok) { setCancelSenhaErro(erro || "Senha incorreta. Apenas admin ou gerente pode cancelar vendas."); return; }
-      const retorno = await cancelarVendaFechada(cancelVenda.id, cancelMotivo.trim());
+      // TD035 (rodada 205): a senha vai junto e é conferida no banco, no mesmo
+      // passo do cancelamento. A recusa da senha aparece no campo da senha.
+      const retorno = await cancelarVendaFechada(cancelVenda.id, cancelMotivo.trim(), cancelSenha);
       const { error } = retorno;
+      if (RECUSAS_DA_SENHA_NO_CANCELAMENTO.includes(error?.code)) {
+        setCancelSenhaErro(error.message || SENHA_RECUSADA_NO_CANCELAMENTO);
+        return;
+      }
       if (error) { setCancelErro("Não foi possível cancelar a venda. Tente novamente."); return; }
       const avisos = avisosDoCancelamento(retorno);
       if (avisos.length) { setAvisosCancelada(avisos); return; }
