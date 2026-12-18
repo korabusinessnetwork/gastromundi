@@ -143,7 +143,7 @@ describe("título da seção de combos", () => {
 });
 
 // O servidor recusa a linha acima de 500 unidades e a opção acima de 500
-// porções (c_teto_item e c_teto_porcoes da 20270203). A tela para o "+" no
+// porções (c_teto_item e c_teto_porcoes da 20270204). A tela para o "+" no
 // mesmo número, para o cliente não montar o que vai ser recusado no fim.
 describe("tetos de quantidade, os mesmos do servidor", () => {
   it("a linha da sacola e o item do modal param em 500", () => {

@@ -211,7 +211,7 @@ export function totalItens(itens) {
 
 /**
  * Os mesmos tetos de criar_pedido_delivery (c_teto_item e c_teto_porcoes,
- * migration 20270203): unidades de uma linha da sacola e porções de uma
+ * migration 20270204): unidades de uma linha da sacola e porções de uma
  * opção. A tela para o "+" onde o servidor recusaria, em vez de deixar o
  * cliente montar a sacola e ser barrado no último toque. O guarda da
  * migration (deliveryRevisaoPedidoSqlGuard) confere que os números batem.
@@ -268,7 +268,7 @@ export const TIPOS_DE_CARTAO = Object.freeze([
 
 /**
  * O tipo de cartão é um dos dois que o banco aceita (trava
- * delivery_pedidos_cartao_tipo_check, 20270203)?
+ * delivery_pedidos_cartao_tipo_check, 20270204)?
  * @param {unknown} tipo
  * @returns {boolean}
  */
@@ -626,7 +626,7 @@ export function revisarSacola(itens, cardapio) {
 
 /**
  * O que vem no combo, item a item: ["X-Burguer", "Coca", "2x Batata P"].
- * Recebe o `inclui` de cardapio_publico (20270203), que é sempre uma lista
+ * Recebe o `inclui` de cardapio_publico (20270204), que é sempre uma lista
  * e pode vir vazia. Item sem nome não vira linha em branco.
  * @param {Array<{nome?: string, qtd?: number}>|null|undefined} inclui
  * @returns {string[]}

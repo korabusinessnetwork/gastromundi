@@ -3,6 +3,18 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## H. Cancelar venda com a senha conferida no banco (rodada 205, TD035)
+
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app]** **Aplicar a migration
+   `20270203_cancelar_venda_com_autorizacao`, só depois que o app novo estiver no ar** (o merge na main
+   publica o app). A ordem importa: a migration passa a recusar a venda marcada
+   como cancelada direto pela tela, que é o caminho do app antigo. Um caixa com a página antiga aberta
+   não conseguiria cancelar venda até recarregar. Com o app novo e sem a migration, nada quebra: o app
+   percebe que a função não existe e cancela pelo caminho de hoje.
+2. **[feito em 2026-12-18]** Conferido no banco real: `cancelar_venda_fechada` roda como dono, com
+   `search_path` fixo, só usuário logado executa (visitante não); os gatilhos `venda_so_cancelamento` e
+   `venda_nasce_sem_cancelamento` estão ligados; o vigia não acusa diferença e registrou a 20270203.
+
 ## G. Kora Printer 1.8.0, para a página do Wi-Fi do caixa perguntar a escolha (rodadas 200 e 204)
 
 A 1.8.0 leva também a rodada 204: preço das escolhas em centavos exatos, só o vendável na página, e a
@@ -128,6 +140,11 @@ perguntar.
    que a origem chega ao banco.
 
 ## E. Conferências que continuam valendo
+
+- **GraphQL do Supabase:** a extensão `pg_graphql` está desligada no banco (conferido em 2026-12-18). Se
+  um dia for ligada, antes tirar dela o acesso de visitante e usuário logado: pelo GraphQL várias
+  chamadas vão num pedido só, e um erro em qualquer uma desfaz a contagem de tentativas da senha de
+  gerente.
 
 - **Asaas:** os nomes de eventos e menus de `docs/05_FLUXOS/ativar-asaas.md` não foram conferidos na
   documentação atual do Asaas.

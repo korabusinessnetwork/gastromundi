@@ -14,7 +14,7 @@ import { reportarInconsistencia, resumoErro } from "@/lib/observabilidade";
  * baixarem igual.
  *
  * A receita do Financeiro é lançada pelo servidor, na mesma transação da
- * venda (20270204). O estoque é baixado AQUI, pelos mesmos caminhos do PDV
+ * venda (20270205). O estoque é baixado AQUI, pelos mesmos caminhos do PDV
  * (useFinalizarPagamento): baixarEstoque e baixarEstoqueSubproduto do
  * catálogo, com a conversão de unidade, a fila sem internet, o alerta do
  * Jarvas em falha e um lote só de alertas por venda. Nunca bloqueia nem
@@ -25,7 +25,7 @@ import { reportarInconsistencia, resumoErro } from "@/lib/observabilidade";
  * e o outro aparelho recebem `ja_existia: true`, sem lista. Neste aparelho,
  * o segundo clique enquanto o primeiro ainda roda nem chega ao banco.
  *
- * Lacuna conhecida (cabeçalho da 20270204): se a venda grava e a resposta se
+ * Lacuna conhecida (cabeçalho da 20270205): se a venda grava e a resposta se
  * perde, ou a aba fecha antes das baixas, a tentativa seguinte recebe
  * `ja_existia: true` e o estoque daquela venda não baixa. Para isso não passar
  * calado, a venda que chega pronta sem ter sido baixada por este aparelho
@@ -46,7 +46,7 @@ export function useAvancarPedidoDelivery() {
   const baixarEstoqueDaVenda = useCallback(
     async (pedido, venda) => {
       const usuario = currentUser?.username;
-      // Venda nova sem a lista: o banco ainda está sem a 20270204. Nada a
+      // Venda nova sem a lista: o banco ainda está sem a 20270205. Nada a
       // baixar daqui, mas isso não pode passar em silêncio.
       if (!Array.isArray(venda?.estoque)) {
         reportarInconsistencia("venda do delivery sem a lista do estoque", {

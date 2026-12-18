@@ -57,7 +57,7 @@ export default function CardapioLista({ cardapio, onAbrirProduto }) {
   }, [cardapio]);
 
   // Combos: normaliza pro mesmo formato que o card/modal usam. Os grupos de
-  // escolha do combo (cardapio_publico, 20270203) entram como os do produto,
+  // escolha do combo (cardapio_publico, 20270204) entram como os do produto,
   // e o modal cobra mínimo, máximo e preço do mesmo jeito. Antes os grupos
   // saíam vazios: o combo era vendido sem nenhuma escolha e a cozinha não
   // sabia qual lanche nem qual bebida montar. Servidor antigo, sem os

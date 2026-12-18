@@ -58,8 +58,9 @@ export async function cancelarLancamentosDaVenda(vendaId, motivo, { canceladoPor
 }
 
 // O PostgREST responde PGRST202 e o Postgres 42883 para função que o banco
-// ainda não tem (mesmo critério de isRpcAusente, em estoque.js).
-function funcaoAindaNaoExiste(error) {
+// ainda não tem (mesmo critério de isRpcAusente, em estoque.js). O cancelamento
+// da venda usa também (TD035), para cair no caminho de antes da 20270203.
+export function funcaoAindaNaoExiste(error) {
   return error?.code === "PGRST202" || error?.code === "42883";
 }
 

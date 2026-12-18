@@ -8,7 +8,9 @@ export const DIAS_HISTORICO_LOCAL = 90;
 
 export const ABAS_BASE = ["Vendas", "Delivery", "Desempenho", "Cancelamentos", "Fechamentos", "Logs", "Credenciais"];
 
-export const SALE_PREFIXES = new Set(["comanda", "itens", "produto"]);
+// Começos de ação que o filtro Vendas do histórico mostra. "venda" é o do
+// cancelamento de venda fechada (venda:cancelar e as variantes dele).
+export const SALE_PREFIXES = new Set(["comanda", "itens", "produto", "venda"]);
 
 // O recorte é o de intervaloPeriodo, no fuso do estabelecimento (R-08), sem
 // regra própria: a lista, os totais e o gráfico por dia sempre concordam,

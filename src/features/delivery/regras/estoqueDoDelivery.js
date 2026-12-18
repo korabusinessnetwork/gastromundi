@@ -2,7 +2,7 @@
 // 2026-12-18, item 1).
 //
 // Quando o pedido é marcado como entregue e a venda NASCE, a função
-// registrar_venda_delivery (20270204) devolve a lista do que sai do estoque,
+// registrar_venda_delivery (20270205) devolve a lista do que sai do estoque,
 // item a item, lida no mesmo instante da venda. Aqui ela vira o item do
 // carrinho do PDV, para a conta ser a MESMA da venda do balcão:
 // estoqueDaVenda (produto, produtos do combo e escolhas) e

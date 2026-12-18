@@ -259,3 +259,35 @@ describe("RelatorioView, histórico de ações que não carregou", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+// Segunda revisão da rodada 205: a tentativa de cancelar uma venda que já
+// estava cancelada fica registrada com uma ação própria. O rótulo do histórico
+// é pelo começo da ação, e "venda" não tinha rótulo: a coluna Ação mostrava o
+// nome técnico ("venda:cancelar:ja_cancelada"), e o filtro Vendas não pegava
+// nenhuma ação de venda.
+describe("RelatorioView, histórico de ações das vendas", () => {
+  const MSG = "A venda 5 já constava como cancelada quando Gil Gerente tentou cancelar";
+
+  it("a ação de venda aparece como Venda, sem o nome técnico, e entra no filtro Vendas", async () => {
+    contexto.current = {
+      sales: [], fechamentos: [], pending: [], users: [],
+      currentUser: { role: "admin" }, tenant: null, metodosCustom: [],
+    };
+    mockSupabase.current.setTableResult("operator_logs", { data: [{
+      id: 1, operator_id: "gil", action_type: "venda:cancelar:ja_cancelada",
+      payload: { msg: MSG, name: "Gil Gerente", role: "gerente", venda_id: "v5" },
+      created_at: new Date().toISOString(),
+    }], error: null });
+    render(<RelatorioView />);
+    fireEvent.click(screen.getByText("Histórico de ações"));
+
+    const linha = (await screen.findByText(MSG)).closest("tr");
+    expect(linha).toHaveTextContent("Venda");
+    expect(linha).not.toHaveTextContent("venda:cancelar");
+
+    // O filtro Vendas do histórico (não a aba Vendas, que tem o mesmo nome).
+    const filtroVendas = screen.getAllByRole("button", { name: "Vendas" }).find((b) => b.classList.contains("relatorio-view__chip"));
+    fireEvent.click(filtroVendas);
+    expect(screen.getByText(MSG)).toBeInTheDocument();
+  });
+});

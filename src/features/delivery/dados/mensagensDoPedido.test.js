@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 // que a vitrine mandou (códigos, 'cat:<id>', {id, qtd}). Resultado medido na
 // revisão: "1× Pizza grande / 9b2f6a3e-..., cat:42" na mensagem ao cliente,
 // e a opção pedida em dobro sumindo. Agora tudo lê `escolhas_texto`, escrito
-// pelo servidor com os nomes do cadastro (20270203). E os textos: "em cartão
+// pelo servidor com os nomes do cadastro (20270204). E os textos: "em cartão
 // na entrega" repetido, "Aqui é do <loja>" errando o gênero, celular sem o
 // nome da loja.
 
@@ -41,7 +41,7 @@ const ITEM_NOVO = {
   obs: "sem cebola",
 };
 
-/** Item de pedido feito antes da 20270203: só a lista crua. */
+/** Item de pedido feito antes da 20270204: só a lista crua. */
 const ITEM_ANTIGO = {
   id: 2,
   nome: "X-Burguer",

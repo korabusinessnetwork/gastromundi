@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Na entrega, avancarPedido registra a venda (registrar_venda_delivery) e só
-// depois muda o status. Desde a 20270204 a resposta da venda volta junto, para
+// depois muda o status. Desde a 20270205 a resposta da venda volta junto, para
 // o gancho useAvancarPedidoDelivery baixar o estoque só da venda que nasceu.
 vi.mock("@/lib/supabase", async () => {
   const { createMockSupabase } = await import("@/test/mockSupabase");

@@ -1,4 +1,4 @@
--- Cenários da 20270204 (revisão do delivery de 2026-12-18, frente B): o pedido
+-- Cenários da 20270205 (revisão do delivery de 2026-12-18, frente B): o pedido
 -- entregue vira venda com a receita no Financeiro, o cartão entra como crédito
 -- ou débito, e a primeira chamada devolve a lista do que sai do estoque.
 --

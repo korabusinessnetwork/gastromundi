@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { itensDeEstoqueDoDelivery, baixasDaVendaDelivery } from "./estoqueDoDelivery";
 
-// O formato é o que registrar_venda_delivery (20270204) devolve no campo
+// O formato é o que registrar_venda_delivery (20270205) devolve no campo
 // `estoque` quando a venda nasce. O cenário de banco
-// scripts/cenarios-banco/95-delivery-venda-completa.sql confere o lado do
+// scripts/cenarios-banco/96-delivery-venda-completa.sql confere o lado do
 // servidor com estes mesmos casos.
 const HAMBURGUER = {
   nome: "Hambúrguer", qtd: 2, produto_id: 101, combo_id: null, principal_id: null,

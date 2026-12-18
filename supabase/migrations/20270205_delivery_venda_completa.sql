@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270204 · A venda do delivery fica completa: receita no Financeiro,
+-- 20270205 · A venda do delivery fica completa: receita no Financeiro,
 --            cartão como crédito ou débito e a lista do que sai do estoque
 --            (revisão do delivery de 2026-12-18, frente B)
 --
@@ -39,13 +39,13 @@
 --    valor vem do pedido gravado no banco, nunca de quem chama.
 --
 -- 2. O cartão vira 'credito' ou 'debito' pela coluna cartao_tipo do pedido
---    (20270203, que a vitrine preenche). Pedido antigo, feito antes da
+--    (20270204, que a vitrine preenche). Pedido antigo, feito antes da
 --    vitrine perguntar, tem cartao_tipo nulo: ESCOLHA DOCUMENTADA, ele entra
 --    como 'credito', e o painel não pergunta nada na entrega. É o caso mais
 --    comum na maquininha, e o valor passa a cair numa linha que o fechamento
 --    confere (se foi débito, a diferença aparece na conferência contra o
 --    relatório da maquininha, em vez de sumir em "métodos não configurados").
---    A janela não é só a dos pedidos em andamento quando a 20270203 entrar:
+--    A janela não é só a dos pedidos em andamento quando a 20270204 entrar:
 --    ela também grava cartao_tipo nulo para a vitrine antiga que continua
 --    aberta no celular do cliente (cache), em vez de recusar o pedido. Dura
 --    até essa versão da vitrine sair de cena. Dinheiro e Pix seguem iguais.
@@ -98,7 +98,7 @@
 -- desta migration continuam sem receita no Financeiro, sem baixa de estoque e
 -- com 'cartao' no pagamento. Corrigir o passado é reescrever histórico.
 --
--- Depende da 20270203 (coluna cartao_tipo). A conferência do fim recusa
+-- Depende da 20270204 (coluna cartao_tipo). A conferência do fim recusa
 -- aplicar sem ela.
 --
 -- Idempotente: CREATE OR REPLACE.
@@ -399,7 +399,7 @@ BEGIN
      WHERE table_schema = 'public' AND table_name = 'delivery_pedidos'
        AND column_name = 'cartao_tipo'
   ) THEN
-    RAISE EXCEPTION 'Venda do delivery: falta delivery_pedidos.cartao_tipo. Aplique a 20270203_delivery_revisao_pedido antes desta.';
+    RAISE EXCEPTION 'Venda do delivery: falta delivery_pedidos.cartao_tipo. Aplique a 20270204_delivery_revisao_pedido antes desta.';
   END IF;
 
   SELECT regexp_replace(pg_get_functiondef('public.registrar_venda_delivery(uuid)'::regprocedure), '--.*', '', 'gn')
@@ -441,4 +441,4 @@ END
 $conf$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270204_delivery_venda_completa');
+SELECT public.vigia_aceitar('20270205_delivery_venda_completa');

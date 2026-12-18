@@ -165,7 +165,7 @@ describe("useAvancarPedidoDelivery, a venda nova baixa o estoque", () => {
     expect(fecharLoteDeBaixas).toHaveBeenCalledTimes(1);
   });
 
-  it("venda nova sem a lista do estoque (banco sem a 20270204) avisa o diagnóstico em vez de calar", async () => {
+  it("venda nova sem a lista do estoque (banco sem a 20270205) avisa o diagnóstico em vez de calar", async () => {
     avancarPedido.mockResolvedValue(vendaNova({ venda: { ok: true, venda_id: "dlv_1", ja_existia: false } }));
     await avancar();
     expect(baixarEstoque).not.toHaveBeenCalled();

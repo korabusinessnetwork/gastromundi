@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// O front sobe para produção a cada push na main, e a 20270203 (que cria
+// O front sobe para produção a cada push na main, e a 20270204 (que cria
 // cartao_tipo e escolhas_texto) é aplicada no Supabase depois, à mão. Neste
 // intervalo o painel não pode ficar sem pedido nenhum.
 const pedidas = [];
@@ -30,7 +30,7 @@ import { listarPedidosDelivery, carregarItensPedido, semColunasNovas } from "./d
 
 beforeEach(() => { pedidas.length = 0; recusaColunaNova = true; });
 
-describe("leitura do painel antes da migration 20270203", () => {
+describe("leitura do painel antes da migration 20270204", () => {
   it("lista os pedidos sem as colunas novas quando o banco ainda não as tem", async () => {
     const { data, error } = await listarPedidosDelivery();
     expect(error).toBeNull();

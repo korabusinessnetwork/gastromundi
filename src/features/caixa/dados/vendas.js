@@ -64,6 +64,19 @@ export function marcarVendaCancelada(vendaId, { motivo, canceladaPor, canceladaE
 }
 
 /**
+ * TD035 (rodada 205): cancela a venda inteira no banco, num passo só. A função
+ * confere cargo, estabelecimento, mensalidade, motivo e a senha de gerente ou
+ * admin (com o limite de tentativas da verificar_senha_admin), marca a venda e
+ * cancela os lançamentos dela. Em `data`: `{ cancelada: true,
+ * lancamentos_cancelados }`, ou, com a senha errada, `{ cancelada: false,
+ * recusa: "senha_incorreta" }` (sem erro, para a tentativa contada não ser
+ * desfeita). As outras recusas vêm em `error`.
+ */
+export function cancelarVendaNoBanco(vendaId, { motivo, senha }) {
+  return supabase.rpc("cancelar_venda_fechada", { p_venda_id: vendaId, p_motivo: motivo, p_senha: senha });
+}
+
+/**
  * Tempo real das vendas entre caixas. Desde a rodada 0.3 escuta `vendas`, que
  * é onde a venda é gravada (`sales` não recebe mais escrita). O aviso traz só
  * o cabeçalho: quem ouve busca a venda inteira com `buscarVendaCompleta`.

@@ -4,8 +4,19 @@ import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { gravarConfig } from "./gravarConfig";
-import { gravarVendaNormalizada, marcarVendaCancelada, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
-import { gravarFechamento, registrarMovimento, cancelarLancamentosDaVenda, lerEstadoDoCaixa } from "@/features/caixa/dados/caixa";
+import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
+import { gravarFechamento, registrarMovimento, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa } from "@/features/caixa/dados/caixa";
+import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
+import {
+  SENHA_RECUSADA_NO_CANCELAMENTO,
+  CODIGO_VENDA_JA_CANCELADA_NO_BANCO,
+  CODIGO_VENDA_JA_CANCELADA,
+  VENDA_JA_CANCELADA,
+  CODIGO_MENSALIDADE_ATRASADA,
+  MENSALIDADE_ATRASADA_NO_CANCELAMENTO,
+  recusaDaMensalidade,
+  listaDoEstoque,
+} from "@/features/caixa/regras/avisosDoCancelamento";
 import { estadoDoCaixaDaConfig } from "@/features/caixa/regras/caixa";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { lerValor, validarMovimento } from "@/features/caixa/regras/caixaMovimentos";
@@ -18,7 +29,7 @@ import { sanitizeInput } from "@/utils/crypto";
 import { formatarReais } from "@/lib/dinheiro";
 import { useCatalogo } from "./CatalogoContext";
 import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
-import { consumoParaEstoque } from "@/utils/conversaoUnidades";
+import { consumoParaEstoque, labelEstoque } from "@/utils/conversaoUnidades";
 import { vendaTemNotaAutorizada } from "@/features/fiscal/dados/fiscal";
 import { normalizarPagamentos } from "@/utils/pagamentos";
 // Postgres: coluna inexistente (migration ainda não aplicada). A carga, no
@@ -121,37 +132,55 @@ export function CaixaProvider({ children }) {
     return { error: null };
   };
 
-  // Leva 15.3 — cancela uma venda já fechada (comanda fechada).
-  //
-  // Cancelar é MARCAR, nunca apagar (TD009 etapa 3 + migração 20261217).
-  // Antes esta função apagava venda_pagamentos, venda_itens, vendas e o
-  // lançamento financeiro: o blob em `sales` guardava a auditoria, e apagar
-  // as linhas tirava a venda dos relatórios sem precisar de migration. Sem
-  // o blob, apagar apagaria a venda cancelada do banco inteiro.
-  //
-  // Hoje as quatro colunas de `vendas` (20260920) guardam o estado, e itens
-  // e pagamentos ficam de pé como trilha. O LANÇAMENTO também deixou de ser
-  // apagado (20261217): um fiado desfeito precisa continuar aparecendo no
-  // Financeiro como desfeito, senão o histórico do cliente fica com um
-  // buraco sem nome. Uma venda que existiu e foi cancelada é informação,
-  // quanto, de quem, por quem e por quê, não sujeira a limpar.
-  //
-  // O banco passou a recusar DELETE nessas tabelas (policy RESTRICTIVE), de
-  // modo que voltar ao caminho antigo não passa nem por engano.
-  const cancelarVendaFechada = async (vendaId, motivo) => {
-    const alvo = sales.find(s => s && s.id === vendaId);
-    if (!alvo) return { error: { code: "venda_nao_encontrada", message: "Venda não encontrada." } };
-    if (alvo.cancelada) return { error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." } };
+  // TD035: o cancelamento pela função do banco, que confere a senha e cancela
+  // venda e lançamentos num passo só. Devolve `{ error }` quando nada foi
+  // cancelado, ou a contagem de lançamentos cancelados.
+  const cancelarPelaFuncaoDoBanco = async (vendaId, { motivo, senha, canceladaPor, canceladaEm }) => {
+    const { data, error } = await cancelarVendaNoBanco(vendaId, { motivo, senha });
+    // Banco sem a 20270203 ainda: o caminho de antes, para o merge não
+    // depender da ordem de aplicação.
+    if (funcaoAindaNaoExiste(error)) return cancelarSemAFuncaoDoBanco(vendaId, { motivo, senha, canceladaPor, canceladaEm });
+    if (error) {
+      // O aviso de muitas tentativas é nosso (verificar_senha_admin) e vai
+      // para o campo da senha, como antes.
+      if (/muitas tentativas/i.test(String(error.message ?? ""))) {
+        return { error: { code: "senha_nao_verificada", message: error.message } };
+      }
+      // A venda já estava cancelada no banco: a resposta se perdeu depois de
+      // gravar (Wi-Fi instável) ou outro aparelho cancelou antes. Não é falha,
+      // e tentar de novo daria sempre a mesma recusa.
+      if (error.code === CODIGO_VENDA_JA_CANCELADA_NO_BANCO) {
+        return { error: { code: CODIGO_VENDA_JA_CANCELADA, message: VENDA_JA_CANCELADA }, jaCanceladaNoBanco: true };
+      }
+      // Mensalidade atrasada: frase própria, porque "tente novamente" não
+      // resolve. É o bloqueio funcionando, não falha do sistema.
+      if (recusaDaMensalidade(error)) {
+        return { error: { code: CODIGO_MENSALIDADE_ATRASADA, message: MENSALIDADE_ATRASADA_NO_CANCELAMENTO } };
+      }
+      if (!isErroDeRede(error)) reportarFalha(error, { acao: "cancelarVendaFechada", venda_id: vendaId });
+      return { error };
+    }
+    // A senha errada volta sem erro, para a tentativa contada no banco não
+    // ser desfeita junto com a recusa.
+    if (data?.recusa === "senha_incorreta") {
+      return { error: { code: "senha_incorreta", message: SENHA_RECUSADA_NO_CANCELAMENTO } };
+    }
+    if (data?.cancelada !== true) {
+      reportarInconsistencia("cancelamento sem resposta do banco", { acao: "cancelarVendaFechada", tabela: "vendas", venda_id: vendaId });
+      return { error: { code: "resposta_inesperada", message: "O banco não confirmou o cancelamento." } };
+    }
+    return { error: null, erroLancamentos: null, lancamentosCancelados: Number(data.lancamentos_cancelados ?? 0) };
+  };
 
-    const canceladaPor = currentUser?.name ?? currentUser?.username ?? null;
-    const canceladaEm = new Date().toISOString();
-    const cancelada = {
-      ...alvo,
-      cancelada: true,
-      motivoCancelamento: motivo,
-      canceladaPor,
-      canceladaEm,
-    };
+  // O caminho de antes da 20270203: a senha conferida à parte, a venda marcada
+  // direto na tabela e os lançamentos pela função deles (TD029).
+  const cancelarSemAFuncaoDoBanco = async (vendaId, { motivo, senha, canceladaPor, canceladaEm }) => {
+    const { ok, erro } = await verificarSenhaAdmin(senha);
+    if (!ok) {
+      return { error: erro
+        ? { code: "senha_nao_verificada", message: erro }
+        : { code: "senha_incorreta", message: SENHA_RECUSADA_NO_CANCELAMENTO } };
+    }
 
     // .select() após o update: PostgREST devolve sucesso HTTP com 0 linhas
     // quando a RLS filtra tudo ou o id não existe (mesmo padrão do
@@ -177,15 +206,127 @@ export function CaixaProvider({ children }) {
       return { error: { code: "no_rows_updated", message: "Nenhuma linha atualizada, venda inexistente ou sem permissão." } };
     }
 
+    // Pela função do banco (TD029): o caixa, que é quem cancela, não tem regra
+    // de UPDATE em `lancamentos`.
+    const { error: erroLancamentos, data } = await cancelarLancamentosDaVenda(vendaId, motivo, { canceladoPor: canceladaPor, canceladoEm: canceladaEm });
+    return { error: null, erroLancamentos, lancamentosCancelados: data };
+  };
+
+  // O que a venda tirou do estoque, produto a produto, na unidade do estoque e
+  // com o nome: a conta da baixa (estoqueDaVenda), para devolver no
+  // cancelamento ou para pedir que confiram. O nome e a unidade vêm do
+  // cadastro; quando o produto saiu do cadastro, o nome é o da própria venda e
+  // a quantidade é a vendida, em unidades.
+  //
+  // Venda relida do banco (a carga ou o tempo real, buscarVendaCompleta) só
+  // tem o produto de cada linha: `venda_itens` não guarda o combo nem as
+  // escolhas. Nesse caso a conta pega só o produto principal, na devolução e
+  // na lista a conferir. E a relida é quase sempre a que está aqui: o tempo
+  // real avisa também o aparelho que gravou a venda, e o tratador troca a
+  // cópia local pela relida segundos depois de gravar. Na prática, cancelar
+  // venda com combo ou com escolha devolve só o produto principal (TD038).
+  // Completar pelo cadastro não dá: os combos não moram no cadastro deste
+  // provider, a linha não diz de qual combo veio, e as escolhas feitas na
+  // venda não ficam em lugar nenhum. Produto com quantidade zero (fator de
+  // conversão muito pequeno) não tem nada a voltar e fica de fora.
+  const estoqueDaVendaComNomes = (alvo) => Object.entries(estoqueDaVenda(alvo.items)).map(([prodId, qtd]) => {
+    const produto = (products ?? []).find((p) => String(p.id) === String(prodId));
+    const naVenda = (alvo.items ?? []).find((i) => i && String(i.id) === String(prodId));
+    return {
+      produto_id: prodId,
+      nome: produto?.name ?? naVenda?.name ?? null,
+      quantidade: produto ? consumoParaEstoque(qtd, produto) : qtd,
+      unidade: produto ? labelEstoque(produto) : "un",
+    };
+  }).filter((linha) => Number(linha.quantidade) > 0);
+
+  // A venda que já estava cancelada: o banco recusou com GMC01, ou o tempo real
+  // já a marcou como cancelada aqui. Os dois caminhos têm a mesma resposta. Ela
+  // passa a constar como cancelada (o tempo real traz o motivo e quem
+  // cancelou). O estoque NÃO volta sozinho: se quem cancelou de fato já
+  // devolveu, devolver de novo dobraria a entrada na corrida entre aparelhos.
+  // Vira a lista de produtos a conferir, com a quantidade, porque depois do
+  // "Entendi" a venda some das telas. A nota é consultada porque a resposta
+  // perdida também deixou sem o aviso dela. Não emite de novo o evento do
+  // cancelamento: a tentativa fica na atividade com uma ação própria. O texto
+  // dela é neutro, porque no caso mais comum (a resposta se perdeu) quem
+  // tentou de novo é quem cancelou; quem cancelou fica em vendas.cancelada_por.
+  const respostaDaVendaJaCancelada = async (alvo, motivo) => {
+    const vendaId = alvo.id;
+    setSalesLocal(prev => prev.map(s => (s && s.id === vendaId && !s.cancelada ? { ...s, cancelada: true } : s)));
+    const quem = currentUser?.name || currentUser?.username || "alguém";
+    // A lista vai também para a atividade, na frase, que é o que a aba Logs
+    // mostra: depois do "Entendi" ela some da janela, e o gerente que for
+    // conferir acha ali quanto dar de entrada.
+    const estoqueAConferir = estoqueDaVendaComNomes(alvo);
+    const lista = listaDoEstoque(estoqueAConferir);
+    logAction(currentUser?.username, "venda:cancelar:ja_cancelada", {
+      msg: `A venda ${alvo.comanda ?? vendaId} já constava como cancelada quando ${quem} tentou cancelar${lista ? `. Conferir no estoque: ${lista}` : ""}`,
+      name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo, itens: estoqueAConferir,
+    });
+    const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
+    return {
+      error: { code: CODIGO_VENDA_JA_CANCELADA, message: VENDA_JA_CANCELADA },
+      notaAutorizada,
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir },
+    };
+  };
+
+  // Leva 15.3 — cancela uma venda já fechada (comanda fechada).
+  //
+  // Cancelar é MARCAR, nunca apagar (TD009 etapa 3 + migração 20261217).
+  // Antes esta função apagava venda_pagamentos, venda_itens, vendas e o
+  // lançamento financeiro: o blob em `sales` guardava a auditoria, e apagar
+  // as linhas tirava a venda dos relatórios sem precisar de migration. Sem
+  // o blob, apagar apagaria a venda cancelada do banco inteiro.
+  //
+  // Hoje as quatro colunas de `vendas` (20260920) guardam o estado, e itens
+  // e pagamentos ficam de pé como trilha. O LANÇAMENTO também deixou de ser
+  // apagado (20261217): um fiado desfeito precisa continuar aparecendo no
+  // Financeiro como desfeito, senão o histórico do cliente fica com um
+  // buraco sem nome. Uma venda que existiu e foi cancelada é informação,
+  // quanto, de quem, por quem e por quê, não sujeira a limpar.
+  //
+  // O banco passou a recusar DELETE nessas tabelas (policy RESTRICTIVE), de
+  // modo que voltar ao caminho antigo não passa nem por engano.
+  //
+  // TD035 (rodada 205): a senha de gerente ou admin vem junto e é conferida no
+  // banco, na mesma função que marca a venda e cancela os lançamentos dela
+  // (cancelar_venda_fechada, 20270203). Antes a tela conferia a senha e o app
+  // marcava a venda direto na tabela, o que o caixa fazia pela API sem senha.
+  // Recusa da senha volta com `code` "senha_incorreta" ou
+  // "senha_nao_verificada", que a janela mostra no campo da senha.
+  const cancelarVendaFechada = async (vendaId, motivo, senha) => {
+    const alvo = sales.find(s => s && s.id === vendaId);
+    if (!alvo) return { error: { code: "venda_nao_encontrada", message: "Venda não encontrada." } };
+    // A venda que o tempo real já marcou como cancelada aqui (a resposta se
+    // perdeu e a janela ficou aberta, ou outro aparelho cancelou) tem a mesma
+    // resposta do GMC01 do banco, sem chamar o banco de novo.
+    if (alvo.cancelada) return respostaDaVendaJaCancelada(alvo, motivo);
+
+    const canceladaPor = currentUser?.name ?? currentUser?.username ?? null;
+    const canceladaEm = new Date().toISOString();
+    const cancelada = {
+      ...alvo,
+      cancelada: true,
+      motivoCancelamento: motivo,
+      canceladaPor,
+      canceladaEm,
+    };
+
+    const resultado = await cancelarPelaFuncaoDoBanco(vendaId, { motivo, senha, canceladaPor, canceladaEm });
+    // O banco já tinha cancelado a venda e os lançamentos dela (GMC01).
+    if (resultado.jaCanceladaNoBanco) return respostaDaVendaJaCancelada(alvo, motivo);
+    if (resultado.error) return { error: resultado.error };
+    const { erroLancamentos: eLanc, lancamentosCancelados } = resultado;
+
     // O lançamento vira cancelado em vez de sumir: a conta a receber de um
     // fiado desfeito precisa continuar aparecendo no Financeiro como desfeita.
-    // Pela função do banco (TD029): o caixa, que é quem cancela (a senha do
-    // gerente só autoriza), não tem regra de UPDATE em `lancamentos`. Recusa
-    // do banco e zero lançamentos cancelados continuam virando o aviso da
-    // janela (rodada 189). Zero só conta como pendência quando a venda cobrou
-    // algo, que é quando a cobrança gera lançamento (useFinalizarPagamento):
-    // o lançamento ainda na fila sem internet, por exemplo.
-    const { error: eLanc, data: lancamentosCancelados } = await cancelarLancamentosDaVenda(vendaId, motivo, { canceladoPor: canceladaPor, canceladoEm: canceladaEm });
+    // Recusa do banco e zero lançamentos cancelados continuam virando o aviso
+    // da janela (rodada 189). Zero só conta como pendência quando a venda
+    // cobrou algo, que é quando a cobrança gera lançamento
+    // (useFinalizarPagamento): o lançamento ainda na fila sem internet, por
+    // exemplo.
     const cobrouAlgo = normalizarPagamentos(alvo).some((p) => p?.metodo && Number(p?.valor) > 0);
     const nenhumLancamentoCancelado = !eLanc && lancamentosCancelados === 0 && cobrouAlgo;
     // Sem isto, um fiado desfeito continuava como conta a receber no
@@ -200,18 +341,18 @@ export function CaixaProvider({ children }) {
 
     // R-07: o que a venda tirou do estoque volta. A conta é a mesma da baixa
     // (estoqueDaVenda). Venda relida do banco só tem o produto de cada linha,
-    // sem a composição de combo: nesse caso volta só o produto principal.
-    // Subproduto de combo não volta (não há entrada de subproduto no banco).
+    // sem a composição de combo nem as escolhas: nesse caso, que é quase
+    // sempre, volta só o produto principal (ver estoqueDaVendaComNomes e o
+    // TD038). Subproduto de combo não volta
+    // (não há entrada de subproduto no banco).
     const estoqueNaoDevolvido = [];
-    for (const [prodId, qtd] of Object.entries(estoqueDaVenda(alvo.items))) {
-      const produto = (products ?? []).find((p) => String(p.id) === String(prodId));
-      const qtdEstoque = produto ? consumoParaEstoque(qtd, produto) : qtd;
-      const { error: eEntrada } = (await entradaEstoque?.(prodId, qtdEstoque)) ?? {};
-      if (eEntrada) estoqueNaoDevolvido.push({ produto_id: prodId, nome: produto?.name ?? null, quantidade: qtdEstoque });
+    for (const linha of estoqueDaVendaComNomes(alvo)) {
+      const { error: eEntrada } = (await entradaEstoque?.(linha.produto_id, linha.quantidade)) ?? {};
+      if (eEntrada) estoqueNaoDevolvido.push(linha);
     }
     if (estoqueNaoDevolvido.length) {
       logAction(currentUser?.username, "venda:cancelar:estoque_nao_devolvido", {
-        msg: `Venda ${alvo.comanda ?? vendaId} cancelada, mas ${estoqueNaoDevolvido.length} produto(s) não voltaram ao estoque`,
+        msg: `Venda ${alvo.comanda ?? vendaId} cancelada, mas ${estoqueNaoDevolvido.length} produto(s) não voltaram ao estoque: ${listaDoEstoque(estoqueNaoDevolvido)}`,
         name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, itens: estoqueNaoDevolvido,
       });
     }

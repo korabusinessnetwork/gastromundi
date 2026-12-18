@@ -166,7 +166,7 @@ export function linkWhatsApp(tel, texto) {
 
 /**
  * Rótulo humano da forma de pagamento. Com `cartaoTipo` ('credito' ou
- * 'debito', gravado desde a 20270203), o cartão diz qual é; pedido antigo e
+ * 'debito', gravado desde a 20270204), o cartão diz qual é; pedido antigo e
  * os totais por forma dos relatórios continuam com "Cartão na entrega".
  * Com `tipoEntrega` 'retirada', o cartão é pago "na retirada", no balcão.
  */
@@ -246,16 +246,16 @@ const CAMPOS_PEDIDO =
 
 const CAMPOS_ITEM = "id,produto_id,combo_id,nome,qtd,preco_unit,complementos,obs,escolhas_texto";
 
-// Colunas que nascem na 20270203 (cartao_tipo e escolhas_texto). A Vercel
+// Colunas que nascem na 20270204 (cartao_tipo e escolhas_texto). A Vercel
 // publica o front a cada push na main, e a migration é aplicada no Supabase
 // depois, à mão: nesse intervalo o PostgREST recusa a consulta inteira por
 // causa de uma coluna que ainda não existe, e o painel ficaria sem pedido
 // nenhum. Com a recusa 42703 (coluna inexistente), a leitura é refeita sem
 // as colunas novas, e o pedido aparece como aparecia antes da rodada.
-const COLUNAS_DA_20270203 = ["cartao_tipo", "escolhas_texto"];
+const COLUNAS_DA_20270204 = ["cartao_tipo", "escolhas_texto"];
 
 export function semColunasNovas(campos) {
-  return campos.split(",").filter((c) => !COLUNAS_DA_20270203.includes(c)).join(",");
+  return campos.split(",").filter((c) => !COLUNAS_DA_20270204.includes(c)).join(",");
 }
 
 export function ehColunaInexistente(error) {
@@ -413,7 +413,7 @@ export async function atualizarStatusPedido(pedidoId, novoStatus, contexto = {})
  * (`ja_existia: true`), então clique duplo, eco do realtime e operador
  * voltando na tela não rendem venda dobrada.
  *
- * Desde a 20270204 a RPC também lança a receita no Financeiro, na mesma
+ * Desde a 20270205 a RPC também lança a receita no Financeiro, na mesma
  * transação, e, só quando a venda nasce nesta chamada, devolve em `estoque`
  * a lista do que sai do estoque (ver regras/estoqueDoDelivery.js). Com
  * `ja_existia: true` a lista não vem, e é isso que impede a segunda baixa.
@@ -439,7 +439,7 @@ export async function registrarVendaDelivery(pedidoId) {
 
 /**
  * O que a tela diz quando a venda do pedido não pôde ser registrada na
- * entrega, pelo motivo que o servidor deu (20270204). O pedido continua na
+ * entrega, pelo motivo que o servidor deu (20270205). O pedido continua na
  * etapa em que estava em todos os casos. Pura.
  *
  * @param {{ code?: string, message?: string }|null} error
@@ -585,7 +585,7 @@ export function listarItensParaMensagem(itens) {
 /**
  * O que o cliente escolheu no item, pronto para ler ("2x Bacon, Cheddar,
  * Borda: Catupiry"). Vem de `escolhas_texto`, que o servidor escreve com os
- * nomes do cadastro quando o pedido nasce (20270203).
+ * nomes do cadastro quando o pedido nasce (20270204).
  *
  * Pedido anterior a isso não tem o texto, e a lista crua `complementos` não
  * serve: ela guarda o que a vitrine mandou (códigos, 'cat:<id>', {id, qtd}),

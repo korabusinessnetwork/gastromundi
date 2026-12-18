@@ -21,6 +21,7 @@ export const ACTION_TYPE_META = {
   comanda: { label: "Comanda", color: varColor(C.green)     },
   itens:   { label: "Itens",  color: varColor(C.green)     },
   produto: { label: "Produto", color: varColor(C.accent)    },
+  venda:   { label: "Venda",   color: varColor(C.red)       },
 };
 
 export function tipoLog(actionType) {

@@ -248,7 +248,7 @@ describe("SacolaModal, pedido mínimo no centavo", () => {
 });
 
 // O servidor recusa a linha com mais de 500 unidades (c_teto_item da
-// 20270203). A sacola deixava subir sem limite, e o cliente só lia a
+// 20270204). A sacola deixava subir sem limite, e o cliente só lia a
 // recusa ao confirmar o pedido.
 describe("SacolaModal, teto de unidades da linha", () => {
   it("em 500 o '+' para e a linha diz por quê", () => {

@@ -21,7 +21,7 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-18",
-    titulo: "Delivery revisado e atualizações do banco",
+    titulo: "Delivery revisado, cancelar venda mais seguro e atualizações do banco",
     itens: [
       { tipo: "corrigido", texto: "Pedido de delivery entregue agora baixa o estoque e entra como receita no Financeiro, como uma venda do balcão." },
       { tipo: "corrigido", texto: "Pagamento com cartão no delivery aparece como crédito ou débito no fechamento do caixa e na nota fiscal. O cliente escolhe um dos dois ao pedir." },
@@ -36,10 +36,15 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Cardápio online: o pedido que bate o valor mínimo certinho não trava mais com Faltam R$ 0,00, e o troco igual ao total é aceito." },
       { tipo: "melhoria", texto: "Na retirada no local, o cliente não é mais perguntado sobre maquininha." },
       { tipo: "interno", texto: "Limites de quantidade no pedido do cardápio online, para um pedido malicioso não deixar o sistema lento." },
+      { tipo: "melhoria", texto: "Cancelar uma venda fechada passa a conferir a senha do gerente no próprio sistema, e não só na tela do caixa." },
+      { tipo: "corrigido", texto: "Venda que já tinha sido cancelada em outro aparelho, ou cuja resposta se perdeu na internet, avisa que já foi cancelada e lista os produtos para conferir no Estoque, em vez de pedir para tentar de novo para sempre." },
+      { tipo: "melhoria", texto: "Com a mensalidade bloqueada, a janela de cancelar venda explica o motivo em vez de mostrar um erro genérico." },
+      { tipo: "melhoria", texto: "Os avisos de estoque do cancelamento dizem a quantidade e a unidade de cada produto. Quem não abre o Estoque recebe a lista para mostrar ao gerente, e o histórico de ações guarda a mesma lista." },
       { tipo: "corrigido", texto: "Excluir uma unidade de compra não apaga mais a unidade de estoque de mesmo nome dos produtos." },
       { tipo: "corrigido", texto: "Venda cancelada com o login do caixa passa a cancelar também o lançamento dela no Financeiro." },
       { tipo: "corrigido", texto: "Cardápio online de estabelecimento com a assinatura inativa avisa que não está recebendo pedidos e não deixa enviar." },
       { tipo: "interno", texto: "As travas dos relatos de defeito passaram a valer no banco em uso." },
+      { tipo: "interno", texto: "A conferência da senha do gerente no cancelamento de venda passou a valer no banco em uso." },
     ],
   },
   {

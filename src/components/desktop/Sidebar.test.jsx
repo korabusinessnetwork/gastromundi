@@ -93,22 +93,22 @@ describe("Sidebar, cancelar venda fechada", () => {
     await user.click(botoes[botoes.length - 1]);
   }
 
-  it("com a senha de gerente, cancela a venda com o motivo informado", async () => {
+  // TD035 (rodada 205): a senha vai junto e é conferida no banco, no mesmo
+  // passo do cancelamento. A tela não confere mais a senha sozinha antes.
+  it("manda o motivo e a senha para o cancelamento, sem conferir a senha à parte", async () => {
     const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
-    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
 
     await abrirCancelamento(user);
 
-    expect(cancelarVendaFechada).toHaveBeenCalledWith("v1", "cobrança duplicada");
+    expect(cancelarVendaFechada).toHaveBeenCalledWith("v1", "cobrança duplicada", "1234");
+    expect(verificarSenhaAdmin).not.toHaveBeenCalled();
   });
 
   // R-07: a nota fiscal não some com a venda; a tela avisa e espera o "Entendi".
   it("venda com nota autorizada: avisa para cancelar a nota também", async () => {
-    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
-    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, notaAutorizada: true }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
@@ -125,10 +125,8 @@ describe("Sidebar, cancelar venda fechada", () => {
   it.each([
     ["consulta da nota falhou", { notaAutorizada: null }, "Não deu para conferir se esta venda tinha nota fiscal"],
     ["Financeiro não registrou", { notaAutorizada: false, pendencias: { financeiroNaoCancelado: true, estoqueNaoDevolvido: [] } }, "o Financeiro não registrou o cancelamento"],
-    ["estoque não voltou", { notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [{ produto_id: "1", nome: "Coxinha", quantidade: 2 }] } }, "Coxinha"],
+    ["estoque não voltou", { notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [{ produto_id: "1", nome: "Coxinha", quantidade: 2, unidade: "un" }] } }, "Este produto não voltou ao estoque: 2 un de Coxinha."],
   ])("%s: a janela avisa e espera o Entendi", async (_caso, retorno, texto) => {
-    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
-    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, ...retorno }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
@@ -141,8 +139,6 @@ describe("Sidebar, cancelar venda fechada", () => {
   });
 
   it("sem pendência nenhuma, a janela fecha sozinha", async () => {
-    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
-    verificarSenhaAdmin.mockResolvedValueOnce({ ok: true, erro: null });
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
@@ -152,15 +148,108 @@ describe("Sidebar, cancelar venda fechada", () => {
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
   });
 
-  it("senha recusada não cancela nada e diz o motivo", async () => {
-    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null }));
+  it.each([
+    ["senha incorreta", { code: "senha_incorreta", message: "Senha incorreta. Apenas admin ou gerente pode cancelar vendas." }],
+    ["muitas tentativas", { code: "senha_nao_verificada", message: "Muitas tentativas de senha. Aguarde um minuto e tente novamente." }],
+  ])("%s: o aviso aparece no campo da senha e a janela continua aberta", async (_caso, error) => {
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
 
     await abrirCancelamento(user);
 
-    expect(cancelarVendaFechada).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Senha incorreta/)).toBeInTheDocument();
+    expect(await screen.findByText(error.message)).toHaveClass("sidebar__campo-erro");
+    expect(screen.getByPlaceholderText("Senha")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByText("Não foi possível cancelar a venda. Tente novamente.")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
+  });
+
+  it("outra recusa do banco aparece no aviso geral, não no campo da senha", async () => {
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: { code: "42501", message: "Seu usuário não pode cancelar vendas." } }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada });
+
+    await abrirCancelamento(user);
+
+    expect(await screen.findByText("Não foi possível cancelar a venda. Tente novamente.")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Senha")).toHaveAttribute("aria-invalid", "false");
+  });
+
+  // Ajuste da revisão da rodada 205: a venda que o banco já tinha cancelado (a
+  // resposta se perdeu, ou outro aparelho cancelou antes) não é erro. A janela
+  // diz isso e pede para conferir o estoque, em vez de pedir para tentar de novo.
+  // Segunda revisão: o aviso diz quais produtos, porque depois do "Entendi" a
+  // venda cancelada some das telas. Terceira revisão: com a quantidade e a
+  // unidade, que é o que se digita na entrada do Estoque.
+  it("venda que já estava cancelada: a janela diz isso e pede para conferir o estoque de cada produto, com a quantidade", async () => {
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({
+      error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." },
+      notaAutorizada: false,
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: [{ produto_id: "1", nome: "Café", quantidade: 1, unidade: "un" }] },
+    }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada });
+
+    await abrirCancelamento(user);
+
+    const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
+    expect(janela).toHaveTextContent("Esta venda já foi cancelada.");
+    expect(janela).toHaveTextContent("Este produto pode não ter voltado ao estoque: 1 un de Café. Conte o que tem na prateleira e compare com o saldo no Estoque: se a contagem passar do saldo em cerca dessa quantidade, dê entrada dela, na mesma unidade.");
+    expect(screen.queryByText("Não foi possível cancelar a venda. Tente novamente.")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
+  });
+
+  // Quarta volta da rodada 205: o cargo Caixa não abre o Estoque, e é quem
+  // mais cancela venda. Para ele, a frase pede para anotar e avisar o gerente.
+  it("quem não abre o Estoque recebe o pedido de anotar e avisar o gerente", async () => {
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({
+      error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." },
+      notaAutorizada: false,
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: [{ produto_id: "1", nome: "Café", quantidade: 1, unidade: "un" }] },
+    }));
+    const user = userEvent.setup();
+    setup({
+      sales: [VENDA], cancelarVendaFechada,
+      currentUser: { id: 2, name: "Caixa Teste", username: "caixa1", role: "caixa", permissions: { pdv: true, relatorio: true, estoque: false } },
+    });
+
+    await abrirCancelamento(user);
+
+    const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
+    expect(janela).toHaveTextContent("Este produto pode não ter voltado ao estoque: 1 un de Café. Anote e mostre ao gerente: ele conta o que tem na prateleira e, se a contagem passar do saldo no Estoque em cerca dessa quantidade, dá entrada dela, na mesma unidade.");
+    expect(janela).not.toHaveTextContent("Conte o que tem na prateleira");
+  });
+
+  // Revisão final: sem o Estoque no plano ninguém abre a tela, nem o gerente,
+  // e o aviso do estoque não aparece.
+  it("sem o Estoque no plano, a janela não manda ninguém ao Estoque", async () => {
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({
+      error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." },
+      notaAutorizada: false,
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: [{ produto_id: "1", nome: "Café", quantidade: 1, unidade: "un" }] },
+    }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada, moduloHabilitado: (m) => m !== "estoque" });
+
+    await abrirCancelamento(user);
+
+    const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
+    expect(janela).toHaveTextContent("Esta venda já foi cancelada.");
+    expect(janela).not.toHaveTextContent("Estoque");
+  });
+
+  it("estabelecimento bloqueado pela mensalidade: a frase própria aparece no aviso geral", async () => {
+    const frase = "O sistema está bloqueado pela mensalidade, e a venda só pode ser cancelada depois do pagamento. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: { code: "mensalidade_atrasada", message: frase } }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada });
+
+    await abrirCancelamento(user);
+
+    expect(await screen.findByText(frase)).toHaveClass("sidebar__erro-generico");
+    expect(screen.queryByText("Não foi possível cancelar a venda. Tente novamente.")).toBeNull();
+    expect(screen.getByPlaceholderText("Senha")).toHaveAttribute("aria-invalid", "false");
   });
 });
 

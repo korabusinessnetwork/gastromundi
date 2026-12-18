@@ -190,7 +190,7 @@ describe("CardapioLista, o que a vitrine mostra", () => {
 // Rodada do delivery de 18/12/2026, item 5. O combo chegava à vitrine só
 // com nome e preço, a lista o montava com `grupos: []`, e "Monte seu combo"
 // vendia o combo sem nenhuma escolha: a cozinha recebia "Lanche + Refri"
-// sem saber qual lanche nem qual bebida. cardapio_publico (20270203) passou
+// sem saber qual lanche nem qual bebida. cardapio_publico (20270204) passou
 // a mandar `grupos` e `inclui`.
 describe("CardapioLista, combo com escolhas e com o que vem nele", () => {
   const GRUPO_BEBIDA = {

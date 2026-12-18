@@ -1,4 +1,4 @@
-// Guarda da 20270203 (revisão do delivery de 2026-12-18, frente A).
+// Guarda da 20270204 (revisão do delivery de 2026-12-18, frente A).
 //
 // O pedido da vitrine é a única porta de escrita que um anônimo alcança, e o
 // banco é um só para todos os estabelecimentos. Esta migration pôs teto na
@@ -11,7 +11,7 @@
 // Não há Postgres no CI: aqui se confere o TEXTO da última definição de cada
 // função (migration é histórico imutável e a última vence, então uma cópia
 // futura que esqueça uma guarda a apaga sem erro). O comportamento está
-// provado em scripts/cenarios-banco/94-delivery-revisao-pedido.sql e no bloco
+// provado em scripts/cenarios-banco/95-delivery-revisao-pedido.sql e no bloco
 // DO $conf$ da própria migration.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
@@ -20,7 +20,7 @@ import { MIGRATIONS_DIR, migracoes } from "@/test/migracoes";
 import { formatarReais } from "@/lib/dinheiro";
 import { QTD_MAXIMA_DA_OPCAO, QTD_MAXIMA_DO_ITEM } from "@/features/delivery/regras/carrinho";
 
-const NOME = "20270203_delivery_revisao_pedido";
+const NOME = "20270204_delivery_revisao_pedido";
 const ler = (arquivo) => readFileSync(join(MIGRATIONS_DIR, arquivo), "utf8").replace(/\r/g, "");
 /** Sem comentário de linha, para não casar com a prosa que explica. */
 const semComentario = (sql) => sql.replace(/--.*$/gm, "");

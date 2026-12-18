@@ -1,4 +1,4 @@
--- Cenários da 20270203 (revisão do delivery de 2026-12-18, frente A): o pedido
+-- Cenários da 20270204 (revisão do delivery de 2026-12-18, frente A): o pedido
 -- da vitrine tem teto de quantidade, as recusas dizem qual item, o combo de
 -- montar chega à vitrine e ao pedido, o grupo obrigatório sem opção aparece
 -- como indisponível dos dois lados, a opção pausada no delivery não é oferecida

@@ -1,3 +1,28 @@
+## Merge da rodada 205 e migration 20270203 aplicada em produção, 2026-12-18
+- PR #282 mesclado na main; a Vercel publicou o app (deploy de produção com sucesso) e só então, com a
+  autorização do dono, a 20270203 foi aplicada pela API de administração do Supabase. Antes: vigia sem
+  diferença e a função inexistente. Depois: cancelar_venda_fechada roda como dono, só usuário logado
+  executa, os dois gatilhos de vendas estão ligados, vigia sem diferença e a 20270203 registrada.
+- Próximo item recomendado: TD038 (estoque de combo no cancelamento).
+## Rodada 205, TD035: senha do gerente conferida no banco ao cancelar venda, 2026-12-18
+- Uma frente em worktree isolada e cinco revisões independentes; as três primeiras voltas corrigidas por
+  agentes, a quarta e a da revisão final na integração (a revisão final pediu um ponto importante e cinco
+  menores, todos corrigidos). Lint sem erro, suíte 473 arquivos e 6566 testes, build limpo, cenários de banco 257
+  conferências e 0 falhas. Revisão de segurança: nenhum achado. Spec: specs/cancelar-venda-com-autorizacao-no-servidor.md.
+- Migration 20270203: função cancelar_venda_fechada (cargo, estabelecimento, mensalidade, motivo, venda e
+  senha pela verificar_senha_admin, depois marca a venda e cancela os lançamentos num passo só); o gatilho
+  recusa ao usuário comum, por current_user, mexer nos quatro campos do cancelamento, e o gatilho novo
+  recusa a venda que já nasce cancelada. App: a senha vai junto; sem a função no banco, volta ao caminho
+  de hoje. Venda já cancelada (resposta perdida ou outro aparelho) avisa e lista os produtos a conferir,
+  com quantidade e unidade, e quem não abre o Estoque recebe "anote e mostre ao gerente"; a lista vai
+  também na frase da atividade, que é o que a aba Logs mostra.
+- Conferido em produção, só lendo: a extensão do GraphQL está desligada, então o risco de várias
+  tentativas de senha num pedido só não existe hoje (cuidado registrado nas pendências).
+- Novo no backlog: TD036 (as outras ações com senha de gerente só na tela), TD037 (devolução do estoque no
+  app, sem atomicidade) e TD038 (cancelar venda com combo ou escolha devolve só o produto principal,
+  anterior a este item).
+- A 20270203 foi aplicada depois do merge (entrada acima).
+- Próximo item recomendado: TD038 (estoque de combo no cancelamento), depois TD036.
 ## Migrations aplicadas em produção, 2026-12-18 (sem rodada de código)
 - Pedido do dono ("faz as migrations"), pela API de administração do Supabase: 20270129, 20270130,
   20270131, 20270201 e 20270202, nesta ordem, cada uma conferida antes da seguinte. A 20270129 ainda não

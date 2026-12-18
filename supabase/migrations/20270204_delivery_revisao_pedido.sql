@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270203 · Revisão do pedido do delivery (revisão de 2026-12-18,
+-- 20270204 · Revisão do pedido do delivery (revisão de 2026-12-18,
 --            frente A da rodada de correção do delivery)
 --
 -- O QUE ESTAVA ERRADO
@@ -1464,4 +1464,4 @@ END
 $conf$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270203_delivery_revisao_pedido');
+SELECT public.vigia_aceitar('20270204_delivery_revisao_pedido');

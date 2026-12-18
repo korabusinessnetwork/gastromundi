@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ultimaDefinicaoDe } from "@/test/migracoes";
 
 /**
- * Guard da 20270204 (revisão do delivery de 2026-12-18, itens 1 e 7).
+ * Guard da 20270205 (revisão do delivery de 2026-12-18, itens 1 e 7).
  *
  * O pedido entregue virava venda sem receita no Financeiro e sem baixa de
  * estoque, e o cartão entrava como 'cartao', que o caixa e a NFC-e não
@@ -12,7 +12,7 @@ import { ultimaDefinicaoDe } from "@/test/migracoes";
  * Confere a ÚLTIMA definição da função: uma migration posterior que a copie
  * sem estas travas reabre o defeito sem erro nenhum.
  *
- * Comportamento real em scripts/cenarios-banco/95-delivery-venda-completa.sql.
+ * Comportamento real em scripts/cenarios-banco/96-delivery-venda-completa.sql.
  */
 const semComentario = (sql) => sql.split("\n").map((l) => l.replace(/--.*$/, "")).join("\n");
 const SQL = semComentario(ultimaDefinicaoDe("registrar_venda_delivery").replace(/\r/g, ""));
