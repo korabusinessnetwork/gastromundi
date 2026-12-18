@@ -220,6 +220,7 @@ export default function EstoqueModulo({ onVoltar }) {
   };
 
   const cancelarSenha = () => {
+    liberacao.desistir();
     liberacao.setSenha("");
     liberacao.setSenhaErro("");
     setPedindoSenha(null);
@@ -254,21 +255,26 @@ export default function EstoqueModulo({ onVoltar }) {
     const falhas = [];
     let venceu = false;
     let recusa = null;
-    for (const item of diffs) {
-      // Vencida no banco, o resto nem é tentado: fica para depois da senha.
-      if (venceu) {
+    // Sair da tela no meio não apaga a liberação antes de o laço terminar: o
+    // resto da contagem cairia em liberação vencida (revisão de segurança da
+    // rodada 209).
+    await liberacao.enquantoGrava(async () => {
+      for (const item of diffs) {
+        // Vencida no banco, o resto nem é tentado: fica para depois da senha.
+        if (venceu) {
+          falhas.push(item);
+          continue;
+        }
+        const { error } = await updateEstoque(item.id, item.novaQtd);
+        if (!error) {
+          liberacao.renovar();
+          continue;
+        }
         falhas.push(item);
-        continue;
+        if (error.code === "liberacao_vencida") venceu = true;
+        else if (!recusa && RECUSAS_COM_FRASE.includes(error.code) && error.message) recusa = error.message;
       }
-      const { error } = await updateEstoque(item.id, item.novaQtd);
-      if (!error) {
-        liberacao.renovar();
-        continue;
-      }
-      falhas.push(item);
-      if (error.code === "liberacao_vencida") venceu = true;
-      else if (!recusa && RECUSAS_COM_FRASE.includes(error.code) && error.message) recusa = error.message;
-    }
+    });
 
     setSalvando(false);
 
@@ -315,10 +321,13 @@ export default function EstoqueModulo({ onVoltar }) {
             {alertasCount === 1 ? "alerta" : "alertas"}
           </p>
         </div>
+        {/* Parada enquanto grava, como o Voltar do rodapé: sair no meio
+            deixaria a contagem gravada pela metade. */}
         <button
           type="button"
           className="mod-header__voltar"
           onClick={onVoltar}
+          disabled={salvando}
           aria-label="Voltar"
         >
           <LuArrowLeft aria-hidden="true" />

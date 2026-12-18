@@ -625,6 +625,62 @@ describe("EstoqueView, a liberação no banco (TD036, rodada 209)", () => {
   });
 });
 
+/**
+ * Revisão de segurança da rodada 209 (A-1): o Cancelar e o clique fora da
+ * janela continuavam valendo durante "Verificando...", e a resposta do banco
+ * que chegava depois destravava a tela que a pessoa tinha fechado. E sair da
+ * tela com a conferência a caminho deixava a liberação no banco por até 15
+ * minutos, sem tela nenhuma.
+ */
+describe("EstoqueView, a senha em conferência (revisão de segurança da rodada 209)", () => {
+  const LIBEROU = { data: { liberado: true, autorizado_por: "Gil Gerente", ate: "2026-12-18T22:00:00Z" }, error: null };
+
+  /** A resposta da liberar_estoque fica a caminho até o teste mandar. */
+  async function mandarSenhaACaminho() {
+    let chegar;
+    liberarEstoqueNoBanco.mockReturnValueOnce(new Promise((resolve) => { chegar = resolve; }));
+    const r = montar();
+    fireEvent.click(screen.getByRole("button", { name: /Registrar entrada/ }));
+    fireEvent.change(screen.getByPlaceholderText("Digite a senha..."), { target: { value: "senha-do-gil" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Liberar" })); });
+    return { ...r, chegar: (resposta) => act(async () => { chegar(resposta); }) };
+  }
+
+  it("enquanto confere, Cancelar e o clique fora não fecham a janela, e a resposta libera como sempre", async () => {
+    const { chegar } = await mandarSenhaACaminho();
+
+    expect(screen.getByRole("button", { name: /Verificando/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    const fundo = document.querySelector(".estoque-view__auth-overlay");
+    fireEvent.mouseDown(fundo);
+    fireEvent.click(fundo);
+    expect(screen.getByPlaceholderText("Digite a senha...")).toBeInTheDocument();
+
+    await chegar(LIBEROU);
+    expect(screen.getByRole("button", { name: /Liberado por Gil Gerente/ })).toBeInTheDocument();
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+  });
+
+  it("depois da resposta, o Cancelar volta a fechar a janela", async () => {
+    const { chegar } = await mandarSenhaACaminho();
+    await chegar({ data: { liberado: false, recusa: "senha_incorreta" }, error: null });
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByPlaceholderText("Digite a senha...")).not.toBeInTheDocument();
+  });
+
+  it("sair da tela com a senha em conferência: a liberação que chega depois sai do banco", async () => {
+    const { chegar, unmount } = await mandarSenhaACaminho();
+
+    unmount();
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+
+    await chegar(LIBEROU);
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("EstoqueView, menu de categorias", () => {
   it("o menu Categorias mostra todas, busca e filtra a lista ao escolher", async () => {
     const SUCO = { ...CAFE, id: 2, name: "Suco de laranja", category: "Juices & Sodas" };

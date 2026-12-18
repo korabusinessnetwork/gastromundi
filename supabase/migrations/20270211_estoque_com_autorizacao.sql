@@ -69,6 +69,15 @@
 --    devolução e da nota fiscal), do servidor, do dono do banco e da cascata
 --    da exclusão de produto, current_user não é o do app, e elas passam. A
 --    função do gatilho NÃO é SECURITY DEFINER (molde da 20270203).
+-- 9. Saldo e mínimo só com número de verdade (revisão de segurança da rodada,
+--    B-01): o numeric do Postgres aceita NaN e infinito, e em numeric o NaN é
+--    maior que qualquer número, então a CHECK quantidade >= 0 deixava os dois
+--    passarem. A baixar_estoque (aberta ao caixa até o TD037) não confere a
+--    quantidade e gravava NaN ou infinito no saldo; o mínimo direto aceitava
+--    NaN; a entrada somava sobre o saldo NaN. Uma CHECK por coluna, em
+--    public.estoque e em public.estoque_subprodutos, recusa os dois. Validada:
+--    produção, lida antes, tinha 291 linhas de estoque e nenhuma com NaN ou
+--    infinito, e nenhuma de subproduto.
 --
 -- RESÍDUOS (TD037): a entrada_estoque continua aberta ao caixa, porque a
 -- devolução do cancelamento de venda a usa (decisão 6 do dono), e a
@@ -82,7 +91,8 @@
 -- recusado (a entrada pela entrada_estoque continua).
 --
 -- Idempotente: CREATE TABLE IF NOT EXISTS, CREATE OR REPLACE, DROP ... IF
--- EXISTS. RODAR MANUALMENTE no SQL Editor, depois do deploy do app.
+-- EXISTS (as CHECKs saem e entram de novo). RODAR MANUALMENTE no SQL Editor,
+-- depois do deploy do app.
 -- ══════════════════════════════════════════════════════════════════
 
 -- ── 1. As liberações ──────────────────────────────────────────────
@@ -701,6 +711,26 @@ DROP TRIGGER IF EXISTS estoque_saldo_so_pela_funcao ON public.estoque;
 CREATE TRIGGER estoque_saldo_so_pela_funcao
   BEFORE INSERT OR UPDATE OR DELETE ON public.estoque
   FOR EACH ROW EXECUTE FUNCTION public.estoque_saldo_so_pela_funcao();
+
+-- ── 9. Saldo e mínimo só com número de verdade ────────────────────
+-- Revisão de segurança da rodada (B-01). A CHECK de antes (>= 0) continua: esta
+-- recusa o que ela deixava passar. Vale para todos os caminhos de uma vez: a
+-- baixa da venda (GREATEST(0, saldo - 'NaN') era NaN), a devolução e a nota
+-- fiscal com infinito (a entrada_estoque recusa NaN, não infinito), o mínimo
+-- gravado direto e os subprodutos. A recusa desfaz a chamada inteira, até a
+-- chave da baixa. Sem NOT VALID: as linhas de antes são conferidas aqui.
+ALTER TABLE public.estoque DROP CONSTRAINT IF EXISTS estoque_quantidade_finita;
+ALTER TABLE public.estoque ADD CONSTRAINT estoque_quantidade_finita
+  CHECK (quantidade NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric));
+ALTER TABLE public.estoque DROP CONSTRAINT IF EXISTS estoque_minimo_finito;
+ALTER TABLE public.estoque ADD CONSTRAINT estoque_minimo_finito
+  CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric));
+ALTER TABLE public.estoque_subprodutos DROP CONSTRAINT IF EXISTS estoque_subprodutos_quantidade_finita;
+ALTER TABLE public.estoque_subprodutos ADD CONSTRAINT estoque_subprodutos_quantidade_finita
+  CHECK (quantidade NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric));
+ALTER TABLE public.estoque_subprodutos DROP CONSTRAINT IF EXISTS estoque_subprodutos_minimo_finito;
+ALTER TABLE public.estoque_subprodutos ADD CONSTRAINT estoque_subprodutos_minimo_finito
+  CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric));
 
 -- ── Referência do vigia do banco ──────────────────────────────────
 SELECT public.vigia_aceitar('20270211_estoque_com_autorizacao');

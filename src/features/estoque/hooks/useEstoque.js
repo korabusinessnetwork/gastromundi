@@ -216,7 +216,10 @@ export function useEstoque() {
     setShowAuth(true);
   };
 
+  // Com a senha a caminho do banco, a resposta que chegar não libera a tela
+  // (a janela já trava o Cancelar enquanto confere; isto é o segundo cinto).
   const fecharAuth = () => {
+    liberacao.desistir();
     setSenha("");
     setShowAuth(false);
   };

@@ -446,3 +446,55 @@ describe("EstoqueModulo, a contagem pede a senha antes de contar", () => {
     expect(screen.getByRole("button", { name: /Confirmar e gravar/ })).toHaveTextContent("(1)");
   });
 });
+
+/**
+ * Revisão de segurança da rodada 209 (A-2): durante "Gravando…" só o Voltar do
+ * rodapé ficava desabilitado. A seta do cabeçalho saía da tela, a saída apagava
+ * a liberação no banco (bloquear_estoque) e os ajustes seguintes do laço caíam
+ * em liberação vencida: a contagem ficava gravada pela metade, sem aviso.
+ */
+describe("EstoqueModulo, sair da tela no meio da gravação (revisão de segurança da rodada 209)", () => {
+  const PAO = { id: 8, name: "Pão", unidade_estoque: "un" };
+
+  /** Conta Café e Pão e manda gravar, com a gravação do Café a caminho. */
+  async function gravarComOPrimeiroACaminho() {
+    let chegar;
+    updateEstoque = vi.fn()
+      .mockReturnValueOnce(new Promise((resolve) => { chegar = resolve; }))
+      .mockResolvedValue({ error: null });
+    const r = montar({ products: [CAFE, PAO], estoque: { 1: 20, 8: 10 }, estoqueMinimos: { 1: 5, 8: 5 } });
+    await iniciarContagemLiberada();
+    fireEvent.change(screen.getByLabelText("Quantidade contada de Café"), { target: { value: "18" } });
+    fireEvent.change(screen.getByLabelText("Quantidade contada de Pão"), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: /Revisar ajustes/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Confirmar e gravar/ })); });
+    expect(screen.getByRole("button", { name: /Gravando/ })).toBeDisabled();
+    return { ...r, chegar: (resposta) => act(async () => { chegar(resposta); }) };
+  }
+
+  const setaDoCabecalho = () => document.querySelector(".mod-header__voltar");
+
+  it("enquanto grava, a seta do cabeçalho fica desabilitada, como o Voltar do rodapé", async () => {
+    const { chegar } = await gravarComOPrimeiroACaminho();
+
+    expect(setaDoCabecalho()).toBeDisabled();
+
+    await chegar({ error: null });
+    expect(screen.getByText(/Contagem gravada: 2 itens ajustados/)).toBeInTheDocument();
+    expect(setaDoCabecalho()).not.toBeDisabled();
+  });
+
+  it("saiu da tela com a gravação a caminho: o resto da contagem grava, e só depois a liberação sai do banco", async () => {
+    const { chegar, unmount } = await gravarComOPrimeiroACaminho();
+
+    unmount();
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+
+    await chegar({ error: null });
+    await vi.waitFor(() => expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1));
+    expect(updateEstoque).toHaveBeenCalledTimes(2);
+    expect(updateEstoque).toHaveBeenLastCalledWith(8, 7);
+    // A liberação saiu do banco depois do último ajuste, não no meio do laço.
+    expect(bloquearEstoqueNoBanco.mock.invocationCallOrder[0]).toBeGreaterThan(updateEstoque.mock.invocationCallOrder[1]);
+  });
+});

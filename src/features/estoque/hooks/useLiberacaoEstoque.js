@@ -27,6 +27,11 @@ import {
  * Banco ainda sem a função (app publicado antes da migration 20270211): a
  * conferência de antes, só na tela, pela verificar_senha_admin.
  *
+ * Revisão de segurança da rodada: quem desiste com a senha a caminho do banco
+ * (`desistir`, ou sai da tela) não fica com a tela liberada quando a resposta
+ * chega, e a liberação que o banco gravou sai de lá; e sair da tela com uma
+ * gravação a caminho (`enquantoGrava`) só apaga a liberação quando ela termina.
+ *
  * @param {{ aoVencer?: (aviso: string) => void }} [opcoes]
  */
 export function useLiberacaoEstoque({ aoVencer } = {}) {
@@ -40,6 +45,14 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
   const prazoRef = useRef(null);
   // A liberação existe no banco (e não só na tela, no caminho de antes).
   const noBancoRef = useRef(false);
+  // A senha está a caminho do banco, e a pessoa desistiu dela antes da
+  // resposta (Cancelar, ou saiu da tela). Ref, e não estado: a resposta chega
+  // numa função que já leu o estado de antes.
+  const conferindoRef = useRef(false);
+  const desistiuRef = useRef(false);
+  // Gravações a caminho com a liberação, e a tela que saiu no meio delas.
+  const gravandoRef = useRef(0);
+  const saiuRef = useRef(false);
   const aoVencerRef = useRef(aoVencer);
   aoVencerRef.current = aoVencer;
 
@@ -57,6 +70,11 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
     prazoRef.current = setTimeout(() => encerrar(LIBERACAO_VENCIDA_SEM_GRAVAR), PRAZO_DA_LIBERACAO_MS);
   }, [encerrar]);
 
+  const apagarNoBanco = () => {
+    noBancoRef.current = false;
+    Promise.resolve(bloquearEstoqueNoBanco()).catch(() => {});
+  };
+
   const marcarLiberado = (nome, noBanco) => {
     noBancoRef.current = noBanco;
     setLiberado(true);
@@ -69,6 +87,8 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
   /** Confere a senha digitada. Devolve true quando liberou. */
   const liberar = async () => {
     if (!senha || verificando) return false;
+    conferindoRef.current = true;
+    desistiuRef.current = false;
     setVerificando(true);
     setSenhaErro("");
     let data = null, error = null;
@@ -80,7 +100,10 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
 
     if (error && isRpcAusente(error)) {
       const { ok, erro } = await verificarSenhaAdmin(senha);
+      conferindoRef.current = false;
       setVerificando(false);
+      // Desistiu: a liberação só da tela não acontece, e o banco não tem nada.
+      if (desistiuRef.current) return false;
       if (!ok) {
         setSenhaErro(erro || SENHA_RECUSADA_NO_ESTOQUE);
         return false;
@@ -89,7 +112,15 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
       return true;
     }
 
+    conferindoRef.current = false;
     setVerificando(false);
+    if (desistiuRef.current) {
+      // A pessoa desistiu com a resposta a caminho: a tela continua bloqueada,
+      // e a liberação que o banco gravou sai de lá, em vez de ficar valendo
+      // por até 15 minutos sem tela nenhuma.
+      if (!error && !recusaDaLiberacao(data)) apagarNoBanco();
+      return false;
+    }
     if (error) {
       const recusa = recusaDoEstoque(error);
       if (!recusa) reportarFalha(error, { acao: "liberarEstoque", tabela: "estoque_liberacoes" });
@@ -105,12 +136,35 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
     return true;
   };
 
+  /**
+   * A pessoa desistiu da senha (Cancelar). Com a conferência a caminho do
+   * banco, a resposta que chegar não libera a tela; sem conferência a caminho,
+   * não há o que desfazer.
+   */
+  const desistir = () => {
+    if (conferindoRef.current) desistiuRef.current = true;
+  };
+
   /** Bloquear: a tela volta a pedir a senha, e a liberação sai do banco. */
   const bloquear = () => {
     const noBanco = noBancoRef.current;
     encerrar(null);
-    if (noBanco) {
-      Promise.resolve(bloquearEstoqueNoBanco()).catch(() => {});
+    if (noBanco) apagarNoBanco();
+  };
+
+  /**
+   * Grava com a liberação. Sair da tela no meio não apaga a liberação no banco
+   * antes de a gravação terminar: os ajustes seguintes da contagem cairiam em
+   * liberação vencida, e ela ficaria gravada pela metade. Termina a última
+   * gravação com a tela já fechada, aí sim a liberação sai do banco.
+   */
+  const enquantoGrava = async (gravar) => {
+    gravandoRef.current += 1;
+    try {
+      return await gravar();
+    } finally {
+      gravandoRef.current -= 1;
+      if (gravandoRef.current === 0 && saiuRef.current && noBancoRef.current) apagarNoBanco();
     }
   };
 
@@ -127,21 +181,25 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
   const venceu = () => {
     const noBanco = noBancoRef.current;
     encerrar(LIBERACAO_VENCIDA);
-    if (noBanco) {
-      Promise.resolve(bloquearEstoqueNoBanco()).catch(() => {});
-    }
+    if (noBanco) apagarNoBanco();
   };
 
-  // Sair da tela liberada apaga a liberação no banco.
-  useEffect(() => () => {
-    clearTimeout(prazoRef.current);
-    if (noBancoRef.current) {
-      Promise.resolve(bloquearEstoqueNoBanco()).catch(() => {});
-    }
+  // Sair da tela liberada apaga a liberação no banco; com uma gravação a
+  // caminho, quando ela terminar (enquantoGrava). Com a senha a caminho, conta
+  // como desistir: a resposta que chegar apaga a liberação que o banco gravou.
+  useEffect(() => {
+    saiuRef.current = false;
+    return () => {
+      saiuRef.current = true;
+      clearTimeout(prazoRef.current);
+      prazoRef.current = null;
+      if (conferindoRef.current) desistiuRef.current = true;
+      if (gravandoRef.current === 0 && noBancoRef.current) apagarNoBanco();
+    };
   }, []);
 
   return {
     liberado, autorizadoPor, senha, setSenha, senhaErro, setSenhaErro, verificando,
-    liberar, bloquear, renovar, venceu,
+    liberar, bloquear, renovar, venceu, desistir, enquantoGrava,
   };
 }

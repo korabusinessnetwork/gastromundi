@@ -766,3 +766,68 @@ SELECT teste.conferir(teste.falhas102('c1020000-0000-0000-0000-00000000000a') = 
                   AND teste.liberado_por102('c1020000-0000-0000-0000-00000000000a') IS NULL,
   '15. as cinco contaram no limite, e a caixa continua sem liberação');
 ROLLBACK;
+
+-- 16. Revisão de segurança da rodada (B-01). O numeric do Postgres aceita NaN
+-- e infinito, e em numeric o NaN é maior que qualquer número: a CHECK
+-- quantidade >= 0 deixava os dois passarem. A baixar_estoque (aberta ao caixa
+-- até o TD037) não confere a quantidade, e GREATEST(0, saldo - 'NaN') gravava
+-- NaN no saldo, GREATEST(0, saldo - '-Infinity') gravava infinito; o mínimo
+-- gravado direto aceitava NaN; e a entrada da ajustar_estoque somava sobre o
+-- saldo NaN e devolvia ajustado, com NaN na trilha. As CHECKs da 20270211
+-- recusam NaN e infinito no saldo e no mínimo, nas duas tabelas de saldo.
+CREATE OR REPLACE FUNCTION teste.recusa_da_check102(p_recusa text, p_check text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT p_recusa LIKE '23514 %' || p_check || '%';
+$$;
+GRANT EXECUTE ON FUNCTION teste.recusa_da_check102(text, text) TO anon, authenticated;
+BEGIN;
+SELECT teste.funcionarios102();
+SELECT teste.saldos102();
+INSERT INTO public.estoque_subprodutos (subproduto_id, tenant_id, quantidade, minimo)
+VALUES ('5a000000-0000-0000-0000-000000000001', :A, 6, 2);
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-000000000011'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.baixar_estoque(101, 'NaN', 'b1020000-0000-0000-0000-000000000016')$$),
+                                               'estoque_quantidade_finita'),
+  '16. a baixa com NaN é recusada (o defeito: o saldo virava NaN)');
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.baixar_estoque(101, '-Infinity')$$), 'estoque_quantidade_finita'),
+  '16. a baixa com menos infinito é recusada (o defeito: o saldo virava infinito)');
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.entrada_estoque(101, 'Infinity')$$), 'estoque_quantidade_finita'),
+  '16. a entrada da devolução com infinito também (a entrada_estoque recusa NaN, não infinito)');
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.estoque SET minimo = 'NaN' WHERE produto_id = 101$$), 'estoque_minimo_finito'),
+  '16. o mínimo NaN gravado direto é recusado');
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.estoque SET minimo = 'Infinity' WHERE produto_id = 101$$), 'estoque_minimo_finito'),
+  '16. nem o mínimo infinito');
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.baixar_estoque_subproduto('5a000000-0000-0000-0000-000000000001', 'NaN')$$),
+                                               'estoque_subprodutos_quantidade_finita'),
+  '16. a baixa do subproduto com NaN é recusada');
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.baixar_estoque_subproduto('5a000000-0000-0000-0000-000000000001', '-Infinity')$$),
+                                               'estoque_subprodutos_quantidade_finita'),
+  '16. nem com menos infinito');
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.estoque_subprodutos SET minimo = 'NaN' WHERE subproduto_id = '5a000000-0000-0000-0000-000000000001'$$),
+                                               'estoque_subprodutos_minimo_finito'),
+  '16. nem o mínimo NaN do subproduto gravado direto');
+RESET ROLE;
+SELECT teste.conferir(teste.saldo102(101) = 8 AND (SELECT minimo FROM public.estoque WHERE produto_id = 101) = 5
+                  AND (SELECT quantidade = 6 AND minimo = 2 FROM public.estoque_subprodutos WHERE subproduto_id = '5a000000-0000-0000-0000-000000000001'),
+  '16. o saldo e o mínimo ficaram como estavam, no produto e no subproduto');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.estoque_baixas_aplicadas WHERE op_id = 'b1020000-0000-0000-0000-000000000016'),
+  '16. a baixa recusada não ficou marcada como aplicada (o reenvio com a mesma chave não seria ignorado)');
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.liberar102('senha-do-gil');
+SELECT teste.conferir(teste.ajustou102(teste.ajustar102(101, 'entrada', 2), 10),
+  '16. a entrada da ajustar_estoque soma sobre um saldo de número (o defeito: somava sobre NaN e devolvia ajustado)');
+RESET ROLE;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-000000000011'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT quantidade = 7 FROM public.baixar_estoque(101, 3, 'b1020000-0000-0000-0000-000000000017')),
+  '16. a venda normal continua baixando');
+SELECT teste.conferir((SELECT quantidade = 5 FROM public.baixar_estoque_subproduto('5a000000-0000-0000-0000-000000000001', 1)),
+  '16. e a do subproduto também');
+SELECT teste.conferir(teste.linhas102($$UPDATE public.estoque SET minimo = 2.5 WHERE produto_id = 101$$) = 1,
+  '16. e o mínimo de número continua gravando');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) = 4 AND bool_and(c.convalidated AND c.contype = 'c')
+                         FROM pg_constraint c
+                        WHERE c.conname IN ('estoque_quantidade_finita', 'estoque_minimo_finito',
+                                            'estoque_subprodutos_quantidade_finita', 'estoque_subprodutos_minimo_finito')
+                          AND c.conrelid IN ('public.estoque'::regclass, 'public.estoque_subprodutos'::regclass)),
+  '16. as quatro CHECKs existem e estão validadas (as linhas de antes também foram conferidas)');
+ROLLBACK;

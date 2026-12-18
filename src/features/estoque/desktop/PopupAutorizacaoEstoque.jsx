@@ -6,14 +6,16 @@ import {
 import { PRAZO_DA_LIBERACAO_MINUTOS } from "@/features/estoque/regras/liberacaoEstoque";
 
 // Janela que pede a senha para liberar a entrada e o ajuste do estoque. A senha
-// é conferida no banco, que registra o gerente ou admin dono dela.
+// é conferida no banco, que registra o gerente ou admin dono dela. Enquanto
+// confere, Cancelar e o clique fora ficam parados, como no celular: a resposta
+// que chega depois decide (revisão de segurança da rodada 209).
 export default function PopupAutorizacaoEstoque({ tela }) {
   const {
     fecharAuth, senha, setSenha, senhaErro, setSenhaErro, senhaVis, setSenhaVis, verificando, confirmarSenha,
   } = tela;
   return createPortal(
         <div
-          {...fecharAoClicarFora(fecharAuth)}
+          {...fecharAoClicarFora(fecharAuth, !verificando)}
           className="estoque-view__auth-overlay"
         >
           <div className="estoque-view__auth-modal">
@@ -66,6 +68,7 @@ export default function PopupAutorizacaoEstoque({ tela }) {
             <div className="estoque-view__auth-botoes">
               <button
                 onClick={fecharAuth}
+                disabled={verificando}
                 className="estoque-view__auth-cancelar"
               >
                 Cancelar

@@ -358,9 +358,35 @@ function problemasDoGatilho(sql) {
   return problemas;
 }
 
+/**
+ * Saldo e mínimo só com número de verdade (revisão de segurança da rodada 209,
+ * B-01). O numeric do Postgres aceita NaN e infinito, e em numeric o NaN é
+ * maior que qualquer número: a CHECK quantidade >= 0 deixava os dois passarem,
+ * e a baixar_estoque, aberta ao caixa até o TD037, gravava NaN e infinito no
+ * saldo. Uma CHECK por coluna, nas duas tabelas de saldo, recriada a cada
+ * aplicação (a migration aplica duas vezes) e validada: as linhas de antes
+ * também são conferidas.
+ */
+const CHECKS_DE_NUMERO = ["estoque", "estoque_subprodutos"].flatMap((tabela) => [
+  [tabela, "quantidade", `${tabela}_quantidade_finita`],
+  [tabela, "minimo", `${tabela}_minimo_finito`],
+]);
+function problemasDasChecks(sql) {
+  const problemas = [];
+  for (const [tabela, coluna, nome] of CHECKS_DE_NUMERO) {
+    const recriada = new RegExp(
+      `ALTER TABLE public\\.${tabela} DROP CONSTRAINT IF EXISTS ${nome};\\s+`
+      + `ALTER TABLE public\\.${tabela} ADD CONSTRAINT ${nome}\\s+`
+      + `CHECK \\(${coluna} NOT IN \\('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric\\)\\);`,
+    );
+    if (!recriada.test(sql)) problemas.push(`${tabela}.${coluna} sem a CHECK ${nome}, que recusa NaN e infinito, recriada a cada aplicação e validada`);
+  }
+  return problemas;
+}
+
 const todos = (sql) => [
   ...problemasDasTabelas(sql), ...problemasDoQuem(sql), ...problemasDoAutorizador(sql), ...problemasDaLiberacao(sql), ...problemasDoAjuste(sql),
-  ...problemasDoBloqueio(sql), ...problemasDaImportacao(sql), ...problemasDoGatilho(sql),
+  ...problemasDoBloqueio(sql), ...problemasDaImportacao(sql), ...problemasDoGatilho(sql), ...problemasDasChecks(sql),
 ];
 
 describe(`estoque com a senha conferida no banco (${NOME})`, () => {
@@ -400,6 +426,15 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
 
   it("o gatilho recusa ao usuário comum mudar o saldo pelo caminho direto", () => {
     expect(problemasDoGatilho(SQL)).toEqual([]);
+  });
+
+  it("saldo e mínimo só aceitam número de verdade, nas duas tabelas de saldo (revisão de segurança, B-01)", () => {
+    expect(problemasDasChecks(SQL)).toEqual([]);
+    // O schema.sql descreve o banco: as quatro CHECKs aparecem nele.
+    const schema = lerFonte("supabase", "schema.sql");
+    for (const [, coluna, nome] of CHECKS_DE_NUMERO) {
+      expect(schema).toContain(`CONSTRAINT ${nome} CHECK (${coluna} NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric))`);
+    }
   });
 
   it("as frases das telas são as que o banco devolve", () => {
@@ -505,6 +540,17 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
       ["OR NEW.produto_id IS DISTINCT FROM OLD.produto_id)", "OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id)"],
       ["RETURNS trigger\nLANGUAGE plpgsql\nSET search_path = public", "RETURNS trigger\nLANGUAGE plpgsql\nSECURITY DEFINER\nSET search_path = public"],
       ["BEFORE INSERT OR UPDATE OR DELETE ON public.estoque", "BEFORE INSERT OR UPDATE ON public.estoque"],
+      // as CHECKs de número (revisão de segurança, B-01)
+      ["ADD CONSTRAINT estoque_quantidade_finita\n  CHECK (quantidade NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric));",
+        "ADD CONSTRAINT estoque_quantidade_finita\n  CHECK (quantidade NOT IN ('NaN'::numeric, 'Infinity'::numeric));"],
+      ["ADD CONSTRAINT estoque_minimo_finito\n  CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric));",
+        "ADD CONSTRAINT estoque_minimo_finito\n  CHECK (minimo NOT IN ('Infinity'::numeric, '-Infinity'::numeric));"],
+      ["ALTER TABLE public.estoque DROP CONSTRAINT IF EXISTS estoque_minimo_finito;\n", ""],
+      ["ADD CONSTRAINT estoque_subprodutos_quantidade_finita\n  CHECK (quantidade NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric));",
+        "ADD CONSTRAINT estoque_subprodutos_quantidade_finita\n  CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric));"],
+      ["ADD CONSTRAINT estoque_subprodutos_minimo_finito\n  CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric));",
+        "ADD CONSTRAINT estoque_subprodutos_minimo_finito\n  CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)) NOT VALID;"],
+      ["ALTER TABLE public.estoque_subprodutos ADD CONSTRAINT estoque_subprodutos_quantidade_finita", "ALTER TABLE public.estoque ADD CONSTRAINT estoque_subprodutos_quantidade_finita"],
     ];
     for (const [de, para] of mutantes) {
       expect(SQL.split(de).length, `o mutante não achou: ${de}`).toBe(2);

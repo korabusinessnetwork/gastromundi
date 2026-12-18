@@ -184,3 +184,9 @@
 .estoque-modulo__liberado svg {
   flex-shrink: 0;
 }
+
+/* ── A seta do cabeçalho parada enquanto grava (revisão de segurança, rodada 209) ── */
+
+.estoque-modulo .mod-header__voltar:disabled {
+  opacity: 0.5;
+}

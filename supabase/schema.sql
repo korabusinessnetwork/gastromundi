@@ -1024,7 +1024,11 @@ CREATE TABLE public.estoque (
   quantidade numeric NOT NULL DEFAULT 0 CHECK (quantidade >= 0),
   minimo     numeric NOT NULL DEFAULT 10 CHECK (minimo >= 0),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  tenant_id  uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
+  tenant_id  uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
+  -- 20270211 (revisão de segurança da rodada 209): o numeric aceita NaN e
+  -- infinito, e o NaN passava pelo >= 0. Saldo e mínimo só com número de verdade.
+  CONSTRAINT estoque_quantidade_finita CHECK (quantidade NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)),
+  CONSTRAINT estoque_minimo_finito CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric))
 );
 
 -- 20270211 (TD036, terceira parte): o saldo só muda pelas funções do banco.
@@ -1082,7 +1086,10 @@ CREATE TABLE public.estoque_subprodutos (
   quantidade    numeric NOT NULL DEFAULT 0 CHECK (quantidade >= 0),
   minimo        numeric NOT NULL DEFAULT 10 CHECK (minimo >= 0),
   tenant_id     uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id),
-  updated_at    timestamptz NOT NULL DEFAULT now()
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  -- 20270211: as mesmas CHECKs de número de public.estoque.
+  CONSTRAINT estoque_subprodutos_quantidade_finita CHECK (quantidade NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)),
+  CONSTRAINT estoque_subprodutos_minimo_finito CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric))
 );
 
 -- ── estoque_baixas_aplicadas — 20260830_idempotencia_baixa_estoque.sql ──

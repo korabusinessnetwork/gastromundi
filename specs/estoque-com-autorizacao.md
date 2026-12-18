@@ -303,6 +303,30 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
     digitado.", igual no banco e no app (`QUANTIDADE_ACIMA_DO_TETO`), e não promete um limite do estoque.
     Prova: "8. quantidade acima de 1 bilhão é recusada" no cenário 102, vista falhando antes; "a frase do
     teto não é a do app" na guarda, com o mutante; os dois testes da frase em `liberacaoEstoque.test.js`.
+30. (Revisão de segurança, B-01) Saldo e mínimo não guardam NaN nem infinito, em `public.estoque` e em
+    `public.estoque_subprodutos`: a baixa da venda e a do subproduto com NaN ou menos infinito, a entrada da
+    devolução com infinito e o mínimo NaN ou infinito gravado direto são recusados com 23514 pela CHECK da
+    coluna, sem mudar o saldo nem o mínimo e sem marcar a chave da baixa como aplicada; a venda normal, a
+    baixa do subproduto, o mínimo de número e a entrada da `ajustar_estoque` continuam. As quatro CHECKs
+    existem validadas e a migration aplica duas vezes. Prova: bloco 16 do cenário 102, visto falhando antes
+    ("FALHOU: 16. a baixa com NaN é recusada"); "saldo e mínimo só aceitam número de verdade" na guarda,
+    com o `schema.sql` e os 6 mutantes.
+31. (Revisão de segurança, A-1) Quem desiste da senha com a conferência a caminho não fica com a tela
+    liberada: no computador, Cancelar e o clique fora ficam parados enquanto aparece "Verificando...", como
+    no celular, e voltam depois da resposta; o Cancelar (e o do celular) marca a desistência no gancho, e a
+    resposta que chega depois com `liberado` não libera a tela e apaga a liberação no banco
+    (`bloquear_estoque`); sair da tela com a conferência a caminho faz o mesmo. A desistência vale só para
+    aquela conferência. Prova: em `useLiberacaoEstoque.test.jsx`, "Cancelar durante a conferência..." e
+    "sair da tela durante a conferência...", vistos falhando antes; em `EstoqueView.test.jsx`, "enquanto
+    confere, Cancelar e o clique fora não fecham a janela..." e "sair da tela com a senha em conferência...",
+    vistos falhando antes.
+32. (Revisão de segurança, A-2) No celular, a seta do cabeçalho fica parada durante "Gravando…", como o
+    Voltar do rodapé; e sair da tela por qualquer caminho com a contagem gravando não apaga a liberação no
+    meio do laço: o gancho conta as gravações a caminho (`enquantoGrava`), o resto da contagem grava e a
+    liberação sai do banco quando a última termina, uma vez só. Prova: em `EstoqueModulo.test.jsx`,
+    "enquanto grava, a seta do cabeçalho fica desabilitada..." e "saiu da tela com a gravação a caminho...",
+    vistos falhando antes; em `useLiberacaoEstoque.test.jsx`, "a liberação só sai do banco quando a gravação
+    termina, e não antes", visto falhando antes.
 
 ## 6. Edge cases
 - **Contagem longa no celular**: a contagem física pode passar de 15 minutos sem gravar nada. A liberação
@@ -337,6 +361,14 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
 - **Trocar o produto de uma linha zerada**: também é recusado. Não mudaria saldo nenhum, mas nenhum caminho
   do app troca o produto de uma linha, e recusar toda troca é mais simples de conferir do que separar a
   zerada (ajuste 1 da revisão).
+- **Fechar a janela da senha com a resposta a caminho** (revisão de segurança): no computador e no
+  celular, Cancelar fica parado enquanto a senha é conferida. Saindo da tela nesse meio, a resposta que
+  chegar não libera nada e a liberação que o banco gravou é apagada; se a internet cair antes de apagar, ela
+  vence em no máximo 15 minutos, como ao fechar a aba.
+- **Sair da contagem do celular no meio da gravação** (revisão de segurança): a seta do cabeçalho fica
+  parada enquanto grava; se a tela sair por outro caminho (o menu do Palm, outro módulo), o resto da contagem
+  grava e a liberação só é apagada no fim. O resultado não aparece, porque a tela já saiu: abrir o Estoque de
+  novo mostra o saldo gravado.
 - **Aba aberta antes do deploy e banco já com a migration**: a tela velha ainda confere a senha só nela e
   grava o saldo direto, e o gatilho recusa; a entrada da tela velha passa pela `entrada_estoque`, sem
   trilha (resíduo do TD037).
@@ -466,6 +498,67 @@ nova; 24 conferências novas no cenário 102 (134). `npm run lint` sem erro; `np
 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 920 conferências, 0 falhas, com a migration
 aplicando duas vezes. Nada do delivery foi editado.
 
+## Revisão de segurança da rodada (2026-12-18)
+A revisão de segurança confirmou três achados de gravidade baixa. Os três foram corrigidos, com teste visto
+falhando antes, pelo motivo certo. A migration 20270211 ainda não foi aplicada no Supabase, por isso foi
+corrigida no lugar.
+
+- **B-01, NaN e infinito no saldo.** O numeric do Postgres aceita NaN e infinito, e em numeric o NaN é maior
+  que qualquer número, então a CHECK `quantidade >= 0` deixava os dois passarem. A `baixar_estoque`, aberta
+  ao caixa até o TD037, não confere a quantidade: `GREATEST(0, quantidade - 'NaN')` gravava NaN e
+  `GREATEST(0, quantidade - '-Infinity')` gravava infinito. O mínimo gravado direto aceitava NaN, e a entrada
+  da `ajustar_estoque` somava sobre o saldo NaN e devolvia `ajustado: true`, com NaN na trilha. Visto no
+  banco dos cenários, com a migration de antes: a baixa com NaN devolveu NaN, a do subproduto com menos
+  infinito devolveu infinito, o mínimo NaN gravou, e o ajuste seguinte respondeu `"quantidade": "NaN",
+  "ajustado": true`. **O que mudou**: a seção 9 da migration cria quatro CHECKs, `estoque_quantidade_finita`,
+  `estoque_minimo_finito`, `estoque_subprodutos_quantidade_finita` e `estoque_subprodutos_minimo_finito`,
+  cada uma `CHECK (coluna NOT IN ('NaN', 'Infinity', '-Infinity'))`. As duas colunas são `NOT NULL` nas duas
+  tabelas (conferido no `schema.sql` e nas migrations 20260705 e 20260748); a CHECK deixaria o nulo passar de
+  qualquer forma, como manda a regra do SQL. Cada uma sai (`DROP CONSTRAINT IF EXISTS`) e entra de novo, para
+  a migration aplicar duas vezes, e entra validada, sem `NOT VALID`: o integrador conferiu em produção, só
+  lendo, 291 linhas de estoque sem NaN nem infinito e nenhuma de subproduto. A correção fica na tabela, e não
+  nas funções, porque fecha de uma vez todos os caminhos: a baixa da venda e a do subproduto, a entrada da
+  devolução e da nota fiscal com infinito (a `entrada_estoque` recusa NaN, não infinito), o mínimo direto e a
+  planilha. A recusa desfaz a chamada inteira, até a chave da baixa. **A prova**: o bloco 16 do cenário 102
+  (15 conferências) e a conferência das CHECKs na guarda, que exige o `DROP` antes do `ADD`, os três valores,
+  a coluna certa em cada tabela e a CHECK validada, e confere as quatro no `schema.sql`; 6 mutantes novos.
+- **A-1, a resposta da senha depois de desistir.** No computador, o Cancelar da janela e o clique fora
+  continuavam valendo durante "Verificando...", e a resposta que chegava depois destravava a tela que a pessoa
+  tinha fechado. E sair da tela com a conferência a caminho deixava a liberação no banco por até 15 minutos
+  sem tela, porque a limpeza só chamava o `bloquear_estoque` com a liberação já marcada. **O que mudou**: o
+  `useLiberacaoEstoque` guarda num ref que a conferência está a caminho e noutro que a pessoa desistiu dela;
+  o `desistir` (chamado pelo Cancelar do computador e do celular) e a saída da tela marcam a desistência só
+  com a conferência a caminho. Quando a resposta chega com `liberado` e a desistência marcada, a tela não é
+  liberada e o gancho chama o `bloquear_estoque`; a senha errada não tem o que apagar. No caminho de antes
+  (banco sem a função), a liberação só da tela também não acontece. A janela do computador parou o Cancelar e
+  o clique fora enquanto verifica, como o celular já fazia. **A prova**: 4 testes novos no gancho (2 vistos
+  falhando antes) e 3 na tela do computador (2 vistos falhando antes).
+- **A-2, sair da contagem no meio da gravação.** No celular, durante "Gravando…" só o Voltar do rodapé ficava
+  parado; a seta do cabeçalho saía da tela, a saída chamava o `bloquear_estoque`, e os ajustes seguintes do
+  laço da `confirmarGravacao` caíam em GME01: a contagem ficava gravada pela metade, sem aviso. **O que
+  mudou**: a seta do cabeçalho (o botão `mod-header__voltar` do próprio módulo do Estoque, que chama o
+  `onVoltar`; nada do cabeçalho compartilhado nem do delivery foi tocado) fica parada enquanto grava, com o
+  estilo de parado só no CSS do Estoque. E o gancho ganhou o `enquantoGrava`: conta num ref as gravações a
+  caminho, e a saída da tela com alguma a caminho só marca que saiu; quando a última termina (com sucesso ou
+  falha), aí sim a liberação sai do banco, uma vez só. O laço da contagem roda dentro dele, então qualquer
+  saída (a seta, o menu do Palm) espera a contagem terminar. **A prova**: 2 testes novos no celular e 3 no
+  gancho (3 vistos falhando antes).
+
+Vistos falhando antes da correção, pelo motivo certo: no cenário 102, com a migration de antes, "FALHOU: 16. a
+baixa com NaN é recusada (o defeito: o saldo virava NaN)"; na guarda, "saldo e mínimo só aceitam número de
+verdade" (as quatro CHECKs ausentes) e "o mutante não achou" (a migration ainda não tinha o texto); no gancho,
+"Cancelar durante a conferência..." e "sair da tela durante a conferência..." (`expected true to be false`, a
+tela liberou) e "a liberação só sai do banco quando a gravação termina, e não antes" (o bloquear foi chamado
+na saída), com o `desistir` e o `enquantoGrava` ainda vazios, para a falha ser da asserção e não de função
+inexistente; na tela do computador, o Cancelar não estava parado e o bloquear não foi chamado depois de sair;
+no celular, a seta não estava parada e o bloquear foi chamado na saída, no meio do laço. Testes novos: 13 (1 na
+guarda, 7 no gancho, 3 na tela do computador e 2 no celular); 6 mutantes novos na guarda (81 ao todo); 15
+conferências novas no cenário 102 (149).
+
+Ficou de fora, de propósito: a tela do computador grava um ajuste por vez e não usa o `enquantoGrava`. Sair
+dela com uma gravação a caminho ainda pode fazer o `bloquear_estoque` chegar ao banco antes do ajuste, que
+então cai em GME01 com a tela já fechada; não grava nada pela metade, porque é um ajuste só.
+
 ## Resíduos (registrados, fora deste item)
 - **`entrada_estoque` e `baixar_estoque` abertas ao caixa até o TD037** (decisão 6 do dono): pela API, o
   caixa ainda soma no saldo pela `entrada_estoque` (a função da devolução do cancelamento e da nota fiscal)
@@ -489,3 +582,4 @@ aplicando duas vezes. Nada do delivery foi editado.
   milhão antes de mandar) e o mínimo gravado direto não têm teto no banco, e nenhum caminho limita as casas
   decimais. O app ainda lê o saldo com `Number()` sem conferir se é finito ao recarregar
   (`recarregarEstoque`) e na entrada pela `entrada_estoque`. Fechar junto da `entrada_estoque` no TD037.
+  NaN e infinito já não entram em nenhum caminho (revisão de segurança, B-01): o que falta é o teto.

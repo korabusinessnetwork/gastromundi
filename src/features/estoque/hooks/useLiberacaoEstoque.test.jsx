@@ -43,6 +43,21 @@ async function digitarELiberar(result, senha = "senha-do-gil") {
   return ok;
 }
 
+/** Uma resposta do banco que só chega quando o teste mandar. */
+function aCaminho() {
+  let chegar;
+  const promessa = new Promise((resolve) => { chegar = resolve; });
+  return { promessa, chegar };
+}
+
+/** Digita a senha e manda conferir, sem esperar a resposta. */
+function mandarConferir(result, senha = "senha-do-gil") {
+  act(() => { result.current.setSenha(senha); });
+  let conferencia;
+  act(() => { conferencia = result.current.liberar(); });
+  return conferencia;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -224,5 +239,116 @@ describe("useLiberacaoEstoque, até quando vale", () => {
 
     expect(result.current.liberado).toBe(false);
     expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+  });
+});
+
+describe("useLiberacaoEstoque, desistir com a resposta do banco a caminho (revisão de segurança da rodada 209)", () => {
+  it("Cancelar durante a conferência: a resposta que chega depois não libera a tela, e a liberação sai do banco", async () => {
+    const resposta = aCaminho();
+    liberarEstoqueNoBanco.mockReturnValueOnce(resposta.promessa);
+    const { result } = montar();
+    const conferencia = mandarConferir(result);
+    expect(result.current.verificando).toBe(true);
+
+    act(() => { result.current.desistir(); });
+    let ok;
+    await act(async () => { resposta.chegar(LIBEROU); ok = await conferencia; });
+
+    expect(ok).toBe(false);
+    expect(result.current.liberado).toBe(false);
+    expect(result.current.autorizadoPor).toBe(null);
+    expect(result.current.verificando).toBe(false);
+    // O banco gravou a liberação: a tela que desistiu a apaga.
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+
+    // A desistência vale só para aquela conferência: a próxima senha libera.
+    liberarEstoqueNoBanco.mockResolvedValueOnce(LIBEROU);
+    expect(await digitarELiberar(result)).toBe(true);
+    expect(result.current.liberado).toBe(true);
+  });
+
+  it("Cancelar sem conferência a caminho não atrapalha a próxima senha", async () => {
+    liberarEstoqueNoBanco.mockResolvedValue(LIBEROU);
+    const { result } = montar();
+
+    act(() => { result.current.desistir(); });
+
+    expect(await digitarELiberar(result)).toBe(true);
+    expect(result.current.liberado).toBe(true);
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+  });
+
+  it("sair da tela durante a conferência: a liberação que chega depois sai do banco", async () => {
+    const resposta = aCaminho();
+    liberarEstoqueNoBanco.mockReturnValueOnce(resposta.promessa);
+    const { result, unmount } = montar();
+    const conferencia = mandarConferir(result);
+
+    unmount();
+    // Ainda não há liberação no banco para apagar.
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+
+    let ok;
+    await act(async () => { resposta.chegar(LIBEROU); ok = await conferencia; });
+    expect(ok).toBe(false);
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+
+  it("sair da tela durante a conferência com a senha errada: nada para apagar no banco", async () => {
+    const resposta = aCaminho();
+    liberarEstoqueNoBanco.mockReturnValueOnce(resposta.promessa);
+    const { result, unmount } = montar();
+    const conferencia = mandarConferir(result, "errada");
+
+    unmount();
+    await act(async () => { resposta.chegar({ data: { liberado: false, recusa: "senha_incorreta" }, error: null }); await conferencia; });
+
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+  });
+});
+
+describe("useLiberacaoEstoque, sair da tela com uma gravação a caminho (revisão de segurança da rodada 209)", () => {
+  it("a liberação só sai do banco quando a gravação termina, e não antes", async () => {
+    liberarEstoqueNoBanco.mockResolvedValue(LIBEROU);
+    const { result, unmount } = montar();
+    await digitarELiberar(result);
+    const gravacao = aCaminho();
+    let gravando;
+    act(() => { gravando = result.current.enquantoGrava(() => gravacao.promessa); });
+
+    unmount();
+    // Apagar agora faria o resto da gravação cair em liberação vencida.
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+
+    let resultado;
+    await act(async () => { gravacao.chegar({ error: null }); resultado = await gravando; });
+    expect(resultado).toEqual({ error: null });
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+
+  it("a gravação que falha com a tela já fechada também apaga a liberação no fim", async () => {
+    liberarEstoqueNoBanco.mockResolvedValue(LIBEROU);
+    const { result, unmount } = montar();
+    await digitarELiberar(result);
+    let gravando;
+    act(() => { gravando = result.current.enquantoGrava(() => Promise.reject(new Error("caiu"))); });
+
+    unmount();
+    await act(async () => { await gravando.catch(() => {}); });
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+
+  it("com a tela aberta, terminar a gravação não apaga a liberação", async () => {
+    liberarEstoqueNoBanco.mockResolvedValue(LIBEROU);
+    const { result, unmount } = montar();
+    await digitarELiberar(result);
+
+    await act(async () => { await result.current.enquantoGrava(() => Promise.resolve({ error: null })); });
+    expect(result.current.liberado).toBe(true);
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+
+    // E sair da tela depois, sem gravação a caminho, apaga na hora, uma vez só.
+    unmount();
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
   });
 });
