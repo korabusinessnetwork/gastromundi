@@ -16,7 +16,7 @@
 // scripts/cenarios-banco/98-delivery-seguranca-pedido.sql e no bloco DO $conf$
 // da própria migration.
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "fs";
+import { readFileSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { MIGRATIONS_DIR, migracoes } from "@/test/migracoes";
 
@@ -105,6 +105,19 @@ describe("a migration da segurança do pedido", () => {
     expect(SQL_INTEIRO).toMatch(/PRIMEIRO elemento do x-forwarded-for/);
   });
 
+  it("o cabeçalho deixa para o dono o que a revisão de segurança não fechou aqui", () => {
+    const inicio = SQL_INTEIRO.indexOf("-- FICA PARA O DONO");
+    expect(inicio).toBeGreaterThan(0);
+    const dono = SQL_INTEIRO.slice(inicio, SQL_INTEIRO.indexOf("-- Depende da 20270204")).replace(/\n--\s*/g, " ");
+    // Cancelar pedido em rota sem venda, sem autorização: decisão do dono.
+    expect(dono).toMatch(/Cancelar pedido que já saiu para entrega e ainda não virou venda não pede autorização nenhuma/);
+    expect(dono).toMatch(/é decisão do dono; esta migration não muda isso/);
+    // O id cru já vazado só deixa de valer se a vitrine trocar o id.
+    expect(dono).toMatch(/A única forma de invalidar ids já vazados é a vitrine trocar o id guardado no navegador/);
+    // Como repetir a contagem do que já estava gravado.
+    expect(dono).toMatch(/SELECT public\.delivery_gravados_fora_do_teto\(\);/);
+  });
+
   it("as recusas que o cliente e o funcionário leem não têm travessão", () => {
     const recados = [...SQL.matchAll(/RAISE EXCEPTION '((?:[^']|'')*)'/g)].map((m) => m[1]);
     expect(recados.length).toBeGreaterThan(10);
@@ -114,6 +127,14 @@ describe("a migration da segurança do pedido", () => {
   it("o cenário de banco refaz os ataques e a migration é reaplicada no fim", () => {
     const cenario = readFileSync(join(RAIZ, "scripts/cenarios-banco/98-delivery-seguranca-pedido.sql"), "utf8");
     expect(cenario).toMatch(/teste\.conferir/);
+    // Os ataques da revisão de segurança: a venda falsa pela API, a fila do
+    // freio e a contagem do que já estava gravado.
+    expect(cenario).toMatch(/SELECT 'falsa-97', 1, 1, 'Cx B', 'delivery', id FROM public\.delivery_pedidos/);
+    expect(cenario).toMatch(/teste\.fila_do_freio_97\(:B\) AND NOT teste\.fila_do_freio_97\(:A\)/);
+    // E a da segunda revisão: o número do pedido sai de dentro da fila.
+    expect(cenario).toMatch(/CREATE TRIGGER delivery_pedidos_a0_teste_97 BEFORE INSERT ON public\.delivery_pedidos/);
+    expect(cenario).toMatch(/current_setting\('teste\.fila_no_numero_97', true\) = 'true'/);
+    expect(cenario).toMatch(/public\.delivery_gravados_fora_do_teto\(\) d/);
     const rodar = readFileSync(join(RAIZ, "scripts/cenarios-banco/rodar.sh"), "utf8");
     const lista = rodar.slice(rodar.indexOf("for m in "), rodar.indexOf("; do", rodar.indexOf("for m in ")));
     expect(lista).toContain(NOME);
@@ -247,6 +268,41 @@ describe("4. o funcionário não reescreve o pedido", () => {
     expect(SQL).toMatch(/CREATE TRIGGER delivery_pedidos_so_operacao\s+BEFORE UPDATE ON public\.delivery_pedidos/);
   });
 
+  it("a venda que a entrega confere só nasce pelo servidor", () => {
+    // Achado da revisão de segurança: a policy de vendas (FOR ALL) deixava o
+    // caixa gravar pela API uma venda de R$ 1,00 com o id do pedido, e a
+    // registrar_venda_delivery devolvia essa venda como já existente.
+    const TRAVA = ultimoCorpo("venda_delivery_so_pelo_servidor");
+    expect(TRAVA).toMatch(/IF current_user IN \('authenticated', 'anon'\)\s+AND \(NEW\.delivery_pedido_id IS NOT NULL OR NEW\.origem = 'delivery'\) THEN/);
+    expect(TRAVA).toMatch(/USING ERRCODE = 'insufficient_privilege'/);
+    // Decide por current_user, então não pode rodar como dono.
+    expect(TRAVA.slice(0, TRAVA.indexOf("AS $$"))).not.toMatch(/SECURITY DEFINER/);
+    expect(SQL).toMatch(/CREATE TRIGGER venda_delivery_so_pelo_servidor BEFORE INSERT ON public\.vendas\s+FOR EACH ROW EXECUTE FUNCTION public\.venda_delivery_so_pelo_servidor\(\);/);
+    for (const arquivo of migracoes().filter((f) => f > `${NOME}.sql`)) {
+      expect(semComentario(ler(arquivo)), arquivo).not.toMatch(/DROP TRIGGER[^;]*venda_delivery_so_pelo_servidor/);
+    }
+    // A venda comum do caixa não grava nenhuma das duas colunas.
+    const COMPLETA = ultimoCorpo("registrar_venda_completa");
+    const colunas = /INSERT INTO public\.vendas\s*\(([^)]*)\)/.exec(COMPLETA);
+    expect(colunas).not.toBeNull();
+    expect(colunas[1]).not.toMatch(/delivery_pedido_id|origem/);
+    // Nem o front, o bot ou as funções de borda (senão seriam recusados).
+    const gravam = [];
+    const visitar = (dir) => {
+      for (const nome of readdirSync(dir)) {
+        if (nome === "node_modules") continue;
+        const caminho = join(dir, nome);
+        if (statSync(caminho).isDirectory()) visitar(caminho);
+        else if (/\.(js|jsx|ts|mjs|cjs)$/.test(nome) && !/\.test\./.test(nome) && !/types[\\/]database\.ts$/.test(caminho)) {
+          const codigo = readFileSync(caminho, "utf8");
+          if (/delivery_pedido_id\s*:|origem\s*:\s*["'`]delivery["'`]/.test(codigo)) gravam.push(caminho);
+        }
+      }
+    };
+    ["src", "supabase/functions", "bot"].map((p) => join(RAIZ, p)).forEach(visitar);
+    expect(gravam).toEqual([]);
+  });
+
   it("entregue exige a venda, e pedido com venda valendo não é cancelado", () => {
     expect(STATUS).toMatch(/NEW\.status = 'entregue' AND NOT EXISTS \(\s*SELECT 1 FROM public\.vendas v\s+WHERE v\.delivery_pedido_id = NEW\.id AND v\.tenant_id = NEW\.tenant_id/);
     expect(STATUS).toMatch(/NEW\.status = 'cancelado' AND EXISTS \([\s\S]*?v\.cancelada IS NOT TRUE/);
@@ -277,6 +333,36 @@ describe("5. freios de origem e de aparelho", () => {
     expect(FREIO).toMatch(/IF NEW\.dispositivo_hash IS NULL THEN[\s\S]*?AND sem_aparelho\s+AND criado_em > now\(\) - interval '1 hour'/);
   });
 
+  it("o freio atende um pedido de cada vez por estabelecimento, antes de contar", () => {
+    // Achado da revisão de segurança: numa rajada simultânea todos contavam
+    // antes de qualquer um gravar (25 aceitos de 60 contra o teto de 20).
+    const fila = FREIO.indexOf("PERFORM pg_advisory_xact_lock(hashtextextended('delivery_freio:' || NEW.tenant_id::text, 0));");
+    expect(fila).toBeGreaterThan(0);
+    expect(fila).toBeLessThan(FREIO.indexOf("SELECT count(*)"));
+    // Trava da transação, que se solta sozinha no fim; nunca a da sessão.
+    expect(FREIO).not.toMatch(/pg_advisory_lock\(/);
+    // A fila não cruza com outra trava: o pedido é a primeira escrita.
+    const primeiraEscrita = PEDIDO.search(/\b(INSERT INTO|UPDATE|DELETE FROM) public\./);
+    expect(PEDIDO.slice(primeiraEscrita)).toMatch(/^INSERT INTO public\.delivery_pedidos \(/);
+  });
+
+  it("o número do pedido é calculado já dentro da mesma fila", () => {
+    // Achado da segunda revisão de segurança: com a fila só no gatilho, quem
+    // esperava nela trazia um número velho, colidia e voltava para a fila; de
+    // 18 pedidos honestos simultâneos numa loja, de 1 a 4 esgotavam as 8
+    // tentativas.
+    const fila = PEDIDO.indexOf("PERFORM pg_advisory_xact_lock(hashtextextended('delivery_freio:' || v_tenant::text, 0));");
+    expect(fila).toBeGreaterThan(0);
+    // Antes do laço (fora do bloco de cada tentativa, então a trava dura até
+    // o fim da transação) e antes da primeira escrita.
+    expect(fila).toBeLessThan(PEDIDO.indexOf("FOR v_try IN 1..8 LOOP"));
+    expect(fila).toBeLessThan(PEDIDO.search(/\b(INSERT INTO|UPDATE|DELETE FROM) public\./));
+    expect(PEDIDO.match(/pg_advisory_xact_lock/g)).toHaveLength(1);
+    expect(PEDIDO).not.toMatch(/pg_advisory_lock\(/);
+    // O gatilho continua pegando a mesma trava para os outros caminhos.
+    expect(FREIO).toContain("pg_advisory_xact_lock(hashtextextended('delivery_freio:' || NEW.tenant_id::text, 0))");
+  });
+
   it("os tetos de antes continuam", () => {
     expect(FREIO).toMatch(/IF v_count >= 20 THEN/);
     expect(FREIO).toMatch(/interval '10 minutes';\s+IF v_count >= 5 THEN/);
@@ -292,6 +378,16 @@ describe("6. avaliação pública", () => {
     expect(freio).toBeGreaterThan(0);
     expect(freio).toBeLessThan(FEEDBACK.indexOf(">= 30 THEN"));
     expect(FEEDBACK).toMatch(/'\|avaliacao\|'/);
+  });
+  it("uma avaliação de cada vez por estabelecimento, antes de contar a origem", () => {
+    // Achado da terceira revisão de segurança: rajada simultânea da mesma
+    // origem passava 21 de 40 contra o limite de 5.
+    const fila = FEEDBACK.indexOf("PERFORM pg_advisory_xact_lock(hashtextextended('delivery_avaliacao:' || v_tenant::text, 0));");
+    expect(fila).toBeGreaterThan(0);
+    expect(fila).toBeLessThan(FEEDBACK.indexOf("SELECT count(*) FROM public.delivery_origens"));
+    expect(FEEDBACK).not.toMatch(/pg_advisory_lock\(/);
+    const cenario = readFileSync(join(RAIZ, "scripts/cenarios-banco/98-delivery-seguranca-pedido.sql"), "utf8");
+    expect(cenario).toMatch(/teste\.fila_do_freio_97\(:A, 'delivery_avaliacao'\)/);
   });
 });
 
@@ -319,5 +415,28 @@ describe("a conferência ao vivo da migration", () => {
     expect(conferencia).toMatch(/delivery_origem_do_freio\(\) IS DISTINCT FROM '2001:db8:aa:bb::\/64'/);
     expect(conferencia).toMatch(/permissive = 'PERMISSIVE' AND cmd IN \('ALL', 'INSERT', 'DELETE'\)/);
     expect(SQL_ANTES_DA_CONFERENCIA).not.toMatch(/orig->'complementos'/);
+    // Os ajustes da revisão de segurança também são conferidos ao vivo.
+    expect(conferencia).toMatch(/O usuário do app ainda grava a venda do pedido do delivery direto na tabela vendas\./);
+    expect(conferencia).toMatch(/delivery_rate_limit_check sem a fila por estabelecimento antes de contar\./);
+    expect(conferencia).toMatch(/criar_pedido_delivery calcula o número do pedido fora da fila do freio da loja\./);
+  });
+});
+
+describe("o que já estava gravado antes da correção", () => {
+  it("a contagem é só leitura, fica fechada para o app e a conferência avisa o dono", () => {
+    const CONTA = ultimoCorpo("delivery_gravados_fora_do_teto");
+    expect(CONTA).toMatch(/LANGUAGE sql\s+STABLE\s+SET search_path = public/);
+    expect(CONTA).not.toMatch(/SECURITY DEFINER/);
+    expect(CONTA).not.toMatch(/\b(INSERT|UPDATE|DELETE)\b/);
+    // Os mesmos tetos dos gatilhos: cidade de 120, forma e 100 escolhas.
+    expect(CONTA).toMatch(/char_length\(cidade\) > 120/);
+    expect(LIMITES_PEDIDO).toMatch(/char_length\(COALESCE\(NEW\.cidade, ''\)\) > 120 THEN/);
+    expect(CONTA).toMatch(/NOT public\.delivery_complementos_forma_ok\(complementos\)\s+OR \(jsonb_typeof\(complementos\) = 'array' AND jsonb_array_length\(complementos\) > 100\)/);
+    expect(CONTA).toMatch(/pg_column_size\(complementos\)/);
+    expect(SQL).toMatch(/REVOKE ALL ON FUNCTION public\.delivery_gravados_fora_do_teto\(\) FROM PUBLIC, anon, authenticated;/);
+    expect(SQL).not.toMatch(/GRANT[^;]*delivery_gravados_fora_do_teto/);
+    const conferencia = SQL.slice(SQL.indexOf("DO $conf$"));
+    expect(conferencia).toMatch(/v_sujeira := public\.delivery_gravados_fora_do_teto\(\);/);
+    expect(conferencia).toMatch(/RAISE WARNING 'Segurança do pedido: já estão gravados/);
   });
 });

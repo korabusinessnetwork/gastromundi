@@ -140,6 +140,20 @@ function montar() {
   return app;
 }
 
+/**
+ * Monta o app com alguém logado (abrirSessaoDeTeste no beforeEach) e espera a
+ * carga do login terminar. Sem a espera, a carga das vendas chegava depois da
+ * venda semeada e trocava a lista local pela do banco, vazia no teste.
+ */
+async function montarLogado() {
+  const app = montar();
+  await waitFor(() => {
+    expect(app.current.currentUser).toBeTruthy();
+    expect(app.current.loading).toBe(false);
+  });
+  return app;
+}
+
 const venda = { id: "venda-1", comanda: "5", total: 30, items: [{ id: 1, name: "X", price: 30, qty: 1 }] };
 
 /** Semeia a venda no estado local pelo caminho normal, sem tocar no banco. */
@@ -524,7 +538,7 @@ describe("cancelarVendaFechada, a venda que o tempo real marcou como cancelada",
   };
 
   it("a nova tentativa mostra \"Esta venda já foi cancelada.\" com o aviso do estoque, sem chamar o banco de novo", async () => {
-    const app = montar();
+    const app = await montarLogado();
     await comVendaFechada(app, vendaDeDois);
     respostas["rpc.cancelar_venda_fechada"] = { data: null, error: { message: "TypeError: Failed to fetch" } };
 
@@ -876,6 +890,10 @@ describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", (
 // devolvia ao estoque só o principal, sem aviso. Desde a 20270206 o item guarda
 // a composição (venda_itens.composicao), e a relida volta com ela.
 describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038)", () => {
+  // Sem sessão nenhum canal de tempo real abre (teste de intrusão de
+  // 18/12/2026): a venda relida só chega a quem está logado.
+  beforeEach(() => abrirSessaoDeTeste(mockSupabase));
+
   const COMPOSICAO_DO_COMBO = {
     produtos: [{ id: 2, quantidade: 2, nome: "Refrigerante" }],
     escolhas: [{ produtoId: 3, qtd: 1, nome: "Cheddar" }],
@@ -941,7 +959,7 @@ describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038
     .map(([, args]) => [args.p_produto_id, args.p_delta]);
 
   it("devolve ao estoque o principal, o outro produto do combo e as escolhas", async () => {
-    const app = montar();
+    const app = await montarLogado();
     await comVendaFechada(app, vendaComCombo);
     await trocarPelaRelida(app);
     mockSupabase.rpc.mockClear();
@@ -954,7 +972,7 @@ describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038
   });
 
   it("a venda que já estava cancelada pede para conferir todos os produtos, pelo nome", async () => {
-    const app = montar();
+    const app = await montarLogado();
     await comVendaFechada(app, vendaComCombo);
     await trocarPelaRelida(app, { cancelada: true });
     mockSupabase.rpc.mockClear();
@@ -975,7 +993,7 @@ describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038
   });
 
   it("venda antiga, gravada sem a composição, continua devolvendo só o principal", async () => {
-    const app = montar();
+    const app = await montarLogado();
     await comVendaFechada(app, vendaComCombo);
     await trocarPelaRelida(app, { comComposicao: false });
     mockSupabase.rpc.mockClear();
@@ -990,7 +1008,7 @@ describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038
     abrirSessaoDeTeste(mockSupabase);
     respostas["vendas.select"] = { data: [cabecalho()], error: null };
     respostas["venda_itens.select"] = { data: linhasDosItens(true), error: null };
-    const app = montar();
+    const app = await montarLogado();
     await waitFor(() => expect(app.current.sales.map((s) => s.id)).toEqual(["venda-1"]));
     mockSupabase.rpc.mockClear();
 

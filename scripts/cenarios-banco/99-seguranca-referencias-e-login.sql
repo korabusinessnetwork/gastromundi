@@ -419,6 +419,156 @@ SELECT teste.conferir(coalesce(pg_stat_get_xact_function_calls('public.montar_gr
   '3. e o custo da abertura do cardápio fica limitado');
 ROLLBACK;
 
+-- Achado da revisão de segurança: o teto de 50 era por árvore, e cada par
+-- (produto, grupo) do cardápio montava a sua. Um DAG sem ciclo de 12 grupos
+-- (66 ligações) ligado a 150 produtos dava 10,3 MB em 6,4 s por abertura
+-- anônima (sem o DAG, as mesmas ligações dão 364 KB). Agora cada abertura
+-- tem um saldo de 10000 subgrupos (2,25 MB em menos de 1 s); passado ele, o
+-- grupo aparece com os itens e sem os subgrupos.
+BEGIN;
+SELECT teste.lojas_98();
+SELECT teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
+SET LOCAL ROLE authenticated;
+INSERT INTO public.grupos_complemento (id, tenant_id, nome, min_escolhas, max_escolhas)
+  SELECT ('c9b00000-0000-0000-0000-0000000000' || lpad(k::text, 2, '0'))::uuid, 'aaaaaaaa-0000-0000-0000-000000000001', 'E' || k, 0, 0
+    FROM generate_series(1, 12) k;
+INSERT INTO public.complementos (tenant_id, grupo_id, nome, preco)
+  SELECT 'aaaaaaaa-0000-0000-0000-000000000001', ('c9b00000-0000-0000-0000-0000000000' || lpad(k::text, 2, '0'))::uuid, 'Opção E' || k, 1
+    FROM generate_series(1, 12) k;
+INSERT INTO public.grupo_subgrupos (tenant_id, grupo_pai_id, grupo_filho_id, ordem)
+  SELECT 'aaaaaaaa-0000-0000-0000-000000000001',
+         ('c9b00000-0000-0000-0000-0000000000' || lpad(a::text, 2, '0'))::uuid,
+         ('c9b00000-0000-0000-0000-0000000000' || lpad(b::text, 2, '0'))::uuid, b
+    FROM generate_series(1, 12) a, generate_series(1, 12) b WHERE a < b;
+INSERT INTO public.products (id, name, price, category, tenant_id)
+  SELECT 980000 + k, 'Lanche ' || k, 10, 'Lanches', 'aaaaaaaa-0000-0000-0000-000000000001' FROM generate_series(1, 150) k;
+INSERT INTO public.produto_delivery (tenant_id, produto_id, disponivel)
+  SELECT 'aaaaaaaa-0000-0000-0000-000000000001', 980000 + k, true FROM generate_series(1, 150) k;
+INSERT INTO public.produto_grupos (tenant_id, produto_id, grupo_id, ordem)
+  SELECT 'aaaaaaaa-0000-0000-0000-000000000001', 980000 + k, ('c9b00000-0000-0000-0000-0000000000' || lpad(g::text, 2, '0'))::uuid, g
+    FROM generate_series(1, 150) k, generate_series(1, 12) g;
+RESET ROLE;
+CREATE TEMP TABLE t_98b (inicio timestamptz, fim timestamptz);
+GRANT ALL ON t_98b TO anon;
+SELECT set_config('request.jwt.claims', '{"role": "anon"}', true);
+SET LOCAL ROLE anon;
+INSERT INTO t_98b (inicio) VALUES (clock_timestamp());
+CREATE TEMP TABLE c_98b AS SELECT public.cardapio_publico('loja-a') AS v;
+UPDATE t_98b SET fim = clock_timestamp();
+-- Outro comando, com lixo guardado no lugar do saldo: saldo cheio de novo.
+SELECT set_config('gm.cardapio_subgrupos', 'lixo|-5', true);
+CREATE TEMP TABLE c_98c AS SELECT public.cardapio_publico('loja-a') AS v;
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) = 1800
+                              AND bool_and(jsonb_typeof(g) = 'object' AND jsonb_array_length(g -> 'itens') = 1)
+                              AND sum(teste.grupos_na_arvore_98(g)) - count(*) = 10000
+                         FROM c_98b, jsonb_array_elements(v -> 'produtos') p, jsonb_array_elements(p -> 'grupos') g
+                        WHERE (p ->> 'produto_id')::bigint > 980000),
+  '3. a abertura do cardápio monta no máximo 10000 subgrupos, e todo grupo continua na lista, com os itens');
+SELECT teste.conferir((SELECT length(v::text) < 3000000 FROM c_98b)
+                      AND (SELECT fim - inicio < interval '3 seconds' FROM t_98b),
+  '3. o DAG ligado a 150 produtos abre abaixo de 3 MB e de 3 s (antes, 10,3 MB e 6,4 s)');
+SELECT teste.conferir((SELECT v FROM c_98b) = (SELECT v FROM c_98c),
+  '3. o saldo é por abertura: a seguinte, mesmo com lixo guardado no lugar dele, sai igual');
+ROLLBACK;
+
+-- Achado da segunda revisão de segurança: com o saldo em 2000, um cardápio
+-- honesto, sem DAG, de 250 produtos ligados aos mesmos 2 grupos ("Monte" e
+-- "Extras", 5 subgrupos cada, 2500 no total) saía com 50 produtos sem o
+-- subgrupo obrigatório do "Monte", e o pedido deles era recusado sem a loja
+-- nem o cliente saberem por quê. Com o saldo em 10000 esse cardápio sai
+-- inteiro, e cardapio_subgrupos_por_abertura() mostra quanto cada cardápio
+-- monta, para o limite ficar à vista antes de morder. A fronteira: um
+-- cardápio de exatamente 10000 subgrupos sai inteiro; com um produto a
+-- mais, o que passa do saldo sai sem os subgrupos.
+BEGIN;
+SELECT teste.lojas_98();
+INSERT INTO public.grupos_complemento (id, tenant_id, nome, min_escolhas, max_escolhas)
+  SELECT ('c9c00000-0000-0000-0000-0000000000' || lpad(k::text, 2, '0'))::uuid, 'aaaaaaaa-0000-0000-0000-000000000001',
+         CASE k WHEN 1 THEN 'Monte' WHEN 2 THEN 'Extras' WHEN 13 THEN 'Grande' ELSE 'Sub' || k END,
+         CASE WHEN k = 3 THEN 1 ELSE 0 END, 0
+    FROM generate_series(1, 43) k;
+INSERT INTO public.complementos (id, tenant_id, grupo_id, nome, preco)
+  SELECT ('c9c10000-0000-0000-0000-0000000000' || lpad(k::text, 2, '0'))::uuid, 'aaaaaaaa-0000-0000-0000-000000000001',
+         ('c9c00000-0000-0000-0000-0000000000' || lpad(k::text, 2, '0'))::uuid, 'Opção ' || k, 1
+    FROM generate_series(1, 43) k;
+-- Monte (1) com os subgrupos 3 a 7, Extras (2) com 8 a 12; Grande (13), com
+-- 14 a 43, fica para a fronteira.
+INSERT INTO public.grupo_subgrupos (tenant_id, grupo_pai_id, grupo_filho_id, ordem)
+  SELECT 'aaaaaaaa-0000-0000-0000-000000000001', ('c9c00000-0000-0000-0000-0000000000' || lpad(pai::text, 2, '0'))::uuid,
+         ('c9c00000-0000-0000-0000-0000000000' || lpad(filho::text, 2, '0'))::uuid, filho
+    FROM (SELECT 1 AS pai, generate_series(3, 7) AS filho
+          UNION ALL SELECT 2, generate_series(8, 12)
+          UNION ALL SELECT 13, generate_series(14, 43)) x;
+INSERT INTO public.products (id, name, price, category, tenant_id)
+  SELECT 970000 + k, 'Prato ' || k, 30, 'Pratos', 'aaaaaaaa-0000-0000-0000-000000000001' FROM generate_series(1, 251) k;
+INSERT INTO public.produto_delivery (tenant_id, produto_id, disponivel, ordem)
+  SELECT 'aaaaaaaa-0000-0000-0000-000000000001', 970000 + k, true, k FROM generate_series(1, 250) k;
+INSERT INTO public.produto_grupos (tenant_id, produto_id, grupo_id, ordem)
+  SELECT 'aaaaaaaa-0000-0000-0000-000000000001', 970000 + k, ('c9c00000-0000-0000-0000-0000000000' || lpad(g::text, 2, '0'))::uuid, g
+    FROM generate_series(1, 250) k, generate_series(1, 2) g;
+-- Quantos subgrupos o cardápio publicado de cada produto mostra, e quantos
+-- mostra o cardápio inteiro.
+CREATE TEMP TABLE c_98d (v jsonb);
+GRANT ALL ON c_98d TO anon;
+CREATE OR REPLACE FUNCTION pg_temp.subgrupos_98d(p_produto bigint) RETURNS integer LANGUAGE sql AS $q$
+  SELECT coalesce(sum(teste.grupos_na_arvore_98(g) - 1), 0)::integer
+    FROM c_98d, jsonb_array_elements(v -> 'produtos') p, jsonb_array_elements(p -> 'grupos') g
+   WHERE p_produto IS NULL OR (p ->> 'produto_id')::bigint = p_produto;
+$q$;
+SELECT teste.conferir((SELECT subgrupos FROM public.cardapio_subgrupos_por_abertura() WHERE slug = 'loja-a') = 2500,
+  '3. a contagem mostra os 2500 subgrupos que o cardápio honesto monta por abertura');
+SELECT set_config('request.jwt.claims', '{"role": "anon"}', true);
+SET LOCAL ROLE anon;
+INSERT INTO c_98d SELECT public.cardapio_publico('loja-a');
+SELECT teste.conferir((SELECT count(*) FILTER (WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(p -> 'grupos') g, jsonb_array_elements(g -> 'subgrupos') s
+                                                             WHERE s ->> 'nome' = 'Sub3' AND (s ->> 'min')::integer = 1))
+                         FROM c_98d, jsonb_array_elements(v -> 'produtos') p
+                        WHERE (p ->> 'produto_id')::bigint > 970000) = 250,
+  '3. o cardápio honesto de 2500 subgrupos sai inteiro: os 250 produtos com o subgrupo obrigatório');
+SELECT teste.conferir(teste.recusa_98($q$SELECT public.criar_pedido_delivery('loja-a', '{"cliente": {"nome": "Bia", "telefone": "51999980101"}, "entrega": {"tipo": "retirada"}, "pagamento": {"forma": "pix"}, "itens": [{"produto_id": 970250, "qtd": 1, "complementos": ["c9c10000-0000-0000-0000-000000000003"]}]}')$q$) IS NULL
+                      AND teste.recusa_98($q$SELECT public.criar_pedido_delivery('loja-a', '{"cliente": {"nome": "Bia", "telefone": "51999980102"}, "entrega": {"tipo": "retirada"}, "pagamento": {"forma": "pix"}, "itens": [{"produto_id": 970250, "qtd": 1}]}')$q$)
+                          LIKE '%Escolha ao menos 1 opção(ões) em "Sub3".',
+  '3. e o pedido do último produto, com a escolha obrigatória que a vitrine mostra, passa (sem ela, o servidor recusa)');
+SELECT teste.conferir(teste.recusa_98('SELECT * FROM public.cardapio_subgrupos_por_abertura()')
+                        = '42501 permission denied for function cardapio_subgrupos_por_abertura',
+  '3. o anônimo não lê a contagem, que passa por todos os estabelecimentos');
+RESET ROLE;
+SELECT teste.conferir((SELECT subgrupos FROM public.cardapio_subgrupos_por_abertura() WHERE slug = 'loja-a') = pg_temp.subgrupos_98d(NULL),
+  '3. a contagem é a mesma do cardápio que o anônimo recebe');
+-- A fronteira: o Grande, com 30 subgrupos, nos mesmos 250 produtos dá
+-- exatamente 10000.
+INSERT INTO public.produto_grupos (tenant_id, produto_id, grupo_id, ordem)
+  SELECT 'aaaaaaaa-0000-0000-0000-000000000001', 970000 + k, 'c9c00000-0000-0000-0000-000000000013', 3 FROM generate_series(1, 250) k;
+SELECT teste.conferir((SELECT subgrupos FROM public.cardapio_subgrupos_por_abertura() WHERE slug = 'loja-a') = 10000,
+  '3. com o Grande nos 250 produtos, a contagem chega a 10000, o saldo');
+TRUNCATE c_98d;
+SET LOCAL ROLE anon;
+INSERT INTO c_98d SELECT public.cardapio_publico('loja-a');
+RESET ROLE;
+SELECT teste.conferir(pg_temp.subgrupos_98d(NULL) = 10000
+                      AND (SELECT bool_and(pg_temp.subgrupos_98d(970000 + k) = 40) FROM generate_series(1, 250) k),
+  '3. um cardápio de exatamente 10000 subgrupos sai inteiro (40 em cada produto)');
+-- Um produto a mais, com os 5 subgrupos do Extras, passa do saldo.
+INSERT INTO public.produto_delivery (tenant_id, produto_id, disponivel, ordem)
+  VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 970251, true, 251);
+INSERT INTO public.produto_grupos (tenant_id, produto_id, grupo_id, ordem)
+  VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 970251, 'c9c00000-0000-0000-0000-000000000002', 2);
+SELECT teste.conferir((SELECT subgrupos FROM public.cardapio_subgrupos_por_abertura() WHERE slug = 'loja-a') = 10005,
+  '3. com um produto a mais, a contagem mostra 10005, acima do saldo');
+TRUNCATE c_98d;
+SET LOCAL ROLE anon;
+INSERT INTO c_98d SELECT public.cardapio_publico('loja-a');
+RESET ROLE;
+SELECT teste.conferir(pg_temp.subgrupos_98d(NULL) = 10000
+                      AND (SELECT count(*) FROM c_98d, jsonb_array_elements(v -> 'produtos') p, jsonb_array_elements(p -> 'grupos') g
+                            WHERE (p ->> 'produto_id')::bigint > 970000) = 751
+                      AND (SELECT sum(least(pg_temp.subgrupos_98d(970000 + k), CASE WHEN k = 251 THEN 5 ELSE 40 END)) FROM generate_series(1, 251) k) = 10000
+                      AND (SELECT count(*) FROM generate_series(1, 251) k
+                            WHERE pg_temp.subgrupos_98d(970000 + k) < CASE WHEN k = 251 THEN 5 ELSE 40 END) = 1,
+  '3. acima do saldo, o cardápio para em 10000 subgrupos: todos os grupos continuam na lista e só um produto perde subgrupos');
+ROLLBACK;
+
 -- Ciclo que já estava gravado antes desta migration: a montagem não repete
 -- grupo no caminho, e a conferência conta os grupos em ciclo.
 BEGIN;
@@ -485,6 +635,28 @@ SELECT teste.conferir((SELECT count(teste.falha_98('192.0.2.4', 'caixa@loja-a.lo
                       AND (teste.estado_98('198.51.100.20', 'caixa@loja-a.local') ->> 'segundos')::integer BETWEEN 1 AND 120,
   '4. o quarto lugar trava a identidade para todo mundo por 2 minutos (teto contra ataque espalhado)');
 
+-- Achado da revisão de segurança: a soma da identidade contava o IPv6 pelo
+-- /64, e 4 blocos /64 do mesmo cliente (o /56 de um provedor doméstico, o
+-- /48 de um túnel gratuito) somavam 20 e travavam o dono. Na soma, o IPv6
+-- conta pelo /48; o /64 continua valendo para o bloqueio de quem digita.
+SELECT teste.conferir((SELECT count(*) FILTER (WHERE (teste.falha_98('2001:db8:aa:' || b || '::' || n, 'entregador@loja-a.local') ->> 'bloqueado')::boolean)
+                         FROM generate_series(0, 3) b, generate_series(1, 5) n) = 4
+                      AND (teste.estado_98('2001:db8:aa:3::77', 'entregador@loja-a.local') ->> 'bloqueado')::boolean
+                      AND teste.estado_98('203.0.113.10', 'entregador@loja-a.local') = '{"bloqueado": false, "restantes": 5, "segundos": 0}'::jsonb,
+  '4. quatro blocos /64 do mesmo /48 bloqueiam cada um o próprio lugar e não travam o dono de outro endereço');
+SELECT teste.conferir((SELECT count(teste.falha_98('2001:db8:' || to_hex(160 + b) || '::' || n, 'cozinha@loja-a.local'))
+                         FROM generate_series(0, 3) b, generate_series(1, 5) n) = 20
+                      AND (teste.estado_98('203.0.113.10', 'cozinha@loja-a.local') ->> 'bloqueado')::boolean,
+  '4. quatro blocos /48 diferentes continuam travando a identidade (teto contra ataque espalhado)');
+RESET ROLE;
+SELECT teste.conferir((SELECT falhas FROM public.login_tentativas WHERE chave = 'g:' || md5('entregador@loja-a.local|2001:db8:aa::/48')) = 20
+                      AND (SELECT falhas FROM public.login_tentativas WHERE chave = md5('entregador@loja-a.local')) = 5
+                      AND (SELECT count(*) FROM public.login_tentativas WHERE chave LIKE 'g:%' AND chave IN (
+                             SELECT 'g:' || md5('cozinha@loja-a.local|2001:db8:' || to_hex(160 + b) || '::/48') FROM generate_series(0, 3) b)) = 4,
+  '4. o /48 soma as 20 falhas na conta dele, e só as 5 primeiras entram na identidade');
+SELECT set_config('request.jwt.claims', '{"role": "anon"}', true);
+SET LOCAL ROLE anon;
+
 -- Um lugar sozinho nunca chega ao teto da identidade, mesmo esperando cada
 -- bloqueio passar: 40 falhas em 8 rodadas de 5.
 RESET ROLE;
@@ -527,6 +699,8 @@ SET LOCAL ROLE authenticated;
 SELECT public.login_tentativas_sucesso();
 RESET ROLE;
 SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.login_tentativas WHERE chave = 'o:' || md5('admin@loja-a.local|198.51.100.20'))
-                      AND EXISTS (SELECT 1 FROM public.login_tentativas WHERE chave = 'o:' || md5('admin@loja-a.local|203.0.113.50')),
-  '4. o acerto do dono limpa a conta dele e não a do atacante');
+                      AND NOT EXISTS (SELECT 1 FROM public.login_tentativas WHERE chave = 'g:' || md5('admin@loja-a.local|198.51.100.20'))
+                      AND EXISTS (SELECT 1 FROM public.login_tentativas WHERE chave = 'o:' || md5('admin@loja-a.local|203.0.113.50'))
+                      AND EXISTS (SELECT 1 FROM public.login_tentativas WHERE chave = 'g:' || md5('admin@loja-a.local|203.0.113.50')),
+  '4. o acerto do dono limpa a conta dele (lugar e grupo) e não a do atacante');
 ROLLBACK;

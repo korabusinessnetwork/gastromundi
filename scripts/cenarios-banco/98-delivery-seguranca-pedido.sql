@@ -54,6 +54,20 @@ END $$;
 GRANT EXECUTE ON FUNCTION teste.recusa_97(text), teste.linhas_97(text), teste.pedido_97(jsonb, text, jsonb),
   teste.pedido_de_97(text, text, text) TO anon, authenticated;
 
+-- Se esta conexão segura a fila do freio da vitrine deste estabelecimento
+-- (a trava por estabelecimento de delivery_rate_limit_check), ou a fila de
+-- outro nome (p_nome 'delivery_avaliacao' é a da avaliação pública).
+CREATE OR REPLACE FUNCTION teste.fila_do_freio_97(p_tenant uuid, p_nome text DEFAULT 'delivery_freio') RETURNS boolean LANGUAGE sql AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM pg_locks l, (SELECT hashtextextended(p_nome || ':' || p_tenant::text, 0) AS k) c
+     WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.granted AND l.mode = 'ExclusiveLock'
+       AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+       AND l.classid::bigint = (c.k >> 32) & 4294967295
+       AND l.objid::bigint = c.k & 4294967295
+       AND l.objsubid = 1);
+$$;
+
 -- As lojas A e B recebendo pedidos, com entrega no Centro e retirada. O
 -- cardápio da A: Hambúrguer A (101) com Adicionais (Bacon 4, Cheddar 3),
 -- Refrigerante A (102) e Pizza A (9701) com Sabores pela categoria (a mais
@@ -326,7 +340,33 @@ SELECT teste.conferir(teste.linhas_97($$UPDATE public.delivery_pedidos SET statu
 SELECT teste.conferir(teste.recusa_97($$UPDATE public.delivery_pedidos SET status = 'entregue', updated_at = now() WHERE cliente_telefone = '51977776666'$$)
   = '23514 O pedido só fica entregue depois que a venda dele é registrada. Confirme a entrega pelo painel do delivery.',
   '4. o pedido não vira entregue sem a venda');
+-- Achado da revisão de segurança: a policy de vendas (FOR ALL) deixava o
+-- caixa gravar pela API uma venda de R$ 1,00 com o id do pedido; a trava de
+-- 'entregue' passava, e a registrar_venda_delivery devolvia a venda falsa
+-- como já existente, sem nunca gravar a de verdade.
+SELECT teste.conferir(teste.recusa_97($$INSERT INTO public.vendas (id, total, subtotal, cashier, origem, delivery_pedido_id)
+    SELECT 'falsa-97', 1, 1, 'Cx B', 'delivery', id FROM public.delivery_pedidos WHERE cliente_telefone = '51977776666'$$)
+  = '42501 A venda do delivery nasce só pelo painel do delivery, quando a entrega é confirmada.',
+  '4. o caixa não grava pela API a venda do pedido com o valor que quiser');
+SELECT teste.conferir(teste.recusa_97($$INSERT INTO public.vendas (id, total, subtotal, cashier, origem, delivery_pedido_id)
+    SELECT 'falsa-97-2', 1, 1, 'Cx B', 'pdv', id FROM public.delivery_pedidos WHERE cliente_telefone = '51977776666'
+    ON CONFLICT DO NOTHING$$)
+    LIKE '42501 A venda do delivery nasce só pelo painel do delivery%'
+  AND teste.recusa_97($$INSERT INTO public.vendas (id, total, subtotal, cashier, origem) VALUES ('falsa-97-3', 1, 1, 'Cx B', 'delivery')$$)
+    LIKE '42501 A venda do delivery nasce só pelo painel do delivery%',
+  '4. nem com upsert e outra origem, nem só com a origem do delivery');
+SELECT teste.conferir(public.registrar_venda_completa('{"id": "pdv-97", "subtotal": 10, "total": 10, "cashier": "Cx B"}'::jsonb) = 'gravada'
+                      AND teste.linhas_97($$INSERT INTO public.vendas (id, total, subtotal, cashier) VALUES ('pdv-97-2', 10, 10, 'Cx B')$$) = 1,
+  '4. a venda comum do caixa continua entrando, pela função e direto');
+SELECT teste.conferir(teste.recusa_97($$UPDATE public.vendas SET origem = 'delivery', delivery_pedido_id = (SELECT id FROM public.delivery_pedidos WHERE cliente_telefone = '51977776666') WHERE id = 'pdv-97'$$)
+    LIKE '42501 %'
+  AND teste.recusa_97($$UPDATE public.delivery_pedidos SET status = 'entregue', updated_at = now() WHERE cliente_telefone = '51977776666'$$)
+    LIKE '23514 O pedido só fica entregue depois que a venda dele é registrada.%',
+  '4. religar uma venda do caixa ao pedido também é recusado, e o pedido continua sem virar entregue');
 INSERT INTO r_97 SELECT 'venda', public.registrar_venda_delivery(id) FROM public.delivery_pedidos WHERE cliente_telefone = '51977776666';
+SELECT teste.conferir((SELECT (v ->> 'ok')::boolean AND (v ->> 'ja_existia')::boolean IS FALSE AND v ->> 'venda_id' LIKE 'dlv\_%'
+                         FROM r_97 WHERE etapa = 'venda'),
+  '4. a venda do pedido nasce nova pela registrar_venda_delivery');
 SELECT teste.conferir(teste.linhas_97($$UPDATE public.delivery_pedidos SET status = 'entregue', updated_at = now() WHERE cliente_telefone = '51977776666'$$) = 1
                       AND teste.linhas_97($$UPDATE public.delivery_pedidos SET entregador_pago_em = now(), updated_at = now() WHERE cliente_telefone = '51977776666'$$) = 1,
   '4. com a venda registrada antes (a ordem do avancarPedido), o pedido fica entregue e o entregador é pago');
@@ -393,6 +433,20 @@ SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.linhas_97($$UPDATE public.delivery_pedidos SET status = 'cancelado', updated_at = now() WHERE cliente_telefone = '51977774444'$$) = 1,
   '4. pedido sem venda continua sendo cancelado pelo caixa');
 RESET ROLE;
+-- Achado da revisão de segurança, que ficou para o dono (cabeçalho da
+-- 20270207): cancelar o pedido que já saiu para entrega, sem venda, não pede
+-- autorização. Este caso só fixa o comportamento de hoje; se o dono decidir
+-- exigir a senha de gerente, ele muda junto.
+SET LOCAL ROLE anon;
+SELECT public.criar_pedido_delivery('loja-b', teste.pedido_97('[{"produto_id": 201, "qtd": 1}]', '51977773333'));
+RESET ROLE;
+SELECT teste.como('caixa', :B);
+SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas_97($$UPDATE public.delivery_pedidos SET status = 'em_preparo', updated_at = now() WHERE cliente_telefone = '51977773333'$$) = 1
+                      AND teste.linhas_97($$UPDATE public.delivery_pedidos SET status = 'saiu_entrega', updated_at = now() WHERE cliente_telefone = '51977773333'$$) = 1
+                      AND teste.linhas_97($$UPDATE public.delivery_pedidos SET status = 'cancelado', updated_at = now() WHERE cliente_telefone = '51977773333'$$) = 1,
+  '4. pedido em rota sem venda ainda é cancelado pelo caixa sem autorização (decisão do dono, cabeçalho da 20270207)');
+RESET ROLE;
 ROLLBACK;
 
 -- ── 5. Freios de origem e de aparelho ──────────────────────────────
@@ -411,6 +465,66 @@ SELECT teste.conferir(teste.pedido_de_97('{"cf-connecting-ip": "2001:db8:aa:bb:f
 SELECT teste.conferir(teste.pedido_de_97('{"cf-connecting-ip": "2001:db8:aa:cc::1"}', '51960000012', gen_random_uuid()::text) = 'ACEITO',
   '5. outro /64 continua pedindo');
 RESET ROLE;
+ROLLBACK;
+
+-- Achado da revisão de segurança: pedidos simultâneos contavam todos antes
+-- de qualquer um gravar, e o teste de intrusão mediu 25 aceitos numa rajada
+-- de 60 contra o teto de 20 por minuto. O freio agora segura a fila do
+-- estabelecimento até o fim da transação do pedido, então o pedido seguinte
+-- da mesma loja só conta depois deste gravado. A rajada em si precisa de
+-- várias conexões e foi medida fora daqui (20 aceitos de 60).
+BEGIN;
+SELECT teste.loja_97();
+SELECT teste.conferir(NOT teste.fila_do_freio_97(:A) AND NOT teste.fila_do_freio_97(:B),
+  '5. antes do pedido, nenhuma fila do freio está presa');
+SET LOCAL ROLE anon;
+SELECT teste.conferir((public.criar_pedido_delivery('loja-b', teste.pedido_97('[{"produto_id": 201, "qtd": 1}]', '51910000001')) ->> 'ok')::boolean,
+  '5. o pedido da loja B passa');
+RESET ROLE;
+SELECT teste.conferir(teste.fila_do_freio_97(:B) AND NOT teste.fila_do_freio_97(:A),
+  '5. e segura a fila do freio da loja B até o fim da transação, sem prender a da loja A');
+SET LOCAL ROLE anon;
+SELECT teste.conferir(teste.pedido_de_97('{"cf-connecting-ip": "198.18.7.1"}', '51910000002', gen_random_uuid()::text) = 'ACEITO',
+  '5. a loja A continua recebendo pedido na mesma transação');
+RESET ROLE;
+SELECT teste.conferir(teste.fila_do_freio_97(:A), '5. e o pedido da A segura a fila da A');
+ROLLBACK;
+
+-- Achado da segunda revisão de segurança: com a fila só no gatilho do
+-- INSERT, o número do pedido era calculado antes dela; quem esperava trazia
+-- um número velho, colidia e voltava para a fila, e de 18 pedidos honestos
+-- simultâneos numa loja de 1 a 4 recebiam "Não foi possível gerar o número
+-- do pedido". Agora a criar_pedido_delivery pega a fila antes de calcular o
+-- número. A rajada precisa de várias conexões e foi medida fora daqui (18 de
+-- 18 aceitos em seis rodadas, e a de ataque continua em 20 de 60); aqui, um
+-- gatilho de teste que roda antes do gatilho do freio anota se a fila já
+-- está presa quando o pedido, com o número pronto, chega ao INSERT.
+CREATE OR REPLACE FUNCTION teste.anota_fila_97() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM set_config('teste.fila_no_numero_97', teste.fila_do_freio_97(NEW.tenant_id)::text, true);
+  RETURN NEW;
+END $$;
+BEGIN;
+SELECT teste.loja_97();
+CREATE TRIGGER delivery_pedidos_a0_teste_97 BEFORE INSERT ON public.delivery_pedidos
+  FOR EACH ROW EXECUTE FUNCTION teste.anota_fila_97();
+SELECT teste.conferir('delivery_pedidos_a0_teste_97' < 'delivery_pedidos_aparelho_em_hash'
+                      AND 'delivery_pedidos_aparelho_em_hash' < 'delivery_pedidos_rate_limit'
+                      AND NOT teste.fila_do_freio_97(:A),
+  '5. o gatilho de teste roda antes do freio, e nenhuma fila está presa ainda');
+SET LOCAL ROLE anon;
+SELECT teste.conferir(teste.pedido_de_97('{"cf-connecting-ip": "198.18.9.1"}', '51920000001', gen_random_uuid()::text) = 'ACEITO',
+  '5. o pedido honesto passa');
+RESET ROLE;
+SELECT teste.conferir(current_setting('teste.fila_no_numero_97', true) = 'true',
+  '5. o número do pedido já sai de dentro da fila da loja: ela está presa antes do gatilho do freio');
+-- O gatilho do freio continua pegando a fila sozinho nos outros caminhos de
+-- INSERT (aqui, direto na tabela, como o dono do banco).
+SELECT set_config('teste.fila_no_numero_97', '', true);
+INSERT INTO public.delivery_pedidos (tenant_id, numero, cliente_nome, endereco, subtotal, taxa_entrega, total, forma_pagamento, status)
+VALUES (:B, '000000-901', 'Teste', 'Rua X, 10', 10, 0, 10, 'pix', 'recebido');
+SELECT teste.conferir(current_setting('teste.fila_no_numero_97', true) = 'false' AND teste.fila_do_freio_97(:B),
+  '5. fora da criar_pedido_delivery, o gatilho do freio pega a fila da loja');
 ROLLBACK;
 
 -- Lixo no primeiro cabeçalho cai para o próximo, em vez de desligar o freio.
@@ -494,6 +608,12 @@ SELECT teste.conferir(teste.recusa_97($$SELECT public.registrar_feedback_cliente
 RESET ROLE;
 SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.delivery_origens WHERE origem_hash LIKE '%198.51%' OR origem_hash LIKE '%2001:db8%'),
   '6. o banco guarda a impressão da origem da avaliação, nunca o endereço');
+-- Achado da terceira revisão de segurança: sem fila, numa rajada simultânea
+-- da mesma origem todas as avaliações contavam antes de qualquer uma gravar
+-- (21 de 40 passaram contra o limite de 5). A avaliação agora segura a fila
+-- da avaliação da loja até o fim da transação, como o freio do pedido.
+SELECT teste.conferir(teste.fila_do_freio_97(:A, 'delivery_avaliacao') AND NOT teste.fila_do_freio_97(:A),
+  '6. a avaliação segura a fila da avaliação da loja até o fim da transação, separada da fila do pedido');
 ROLLBACK;
 
 -- ── 7. A coordenada declarada fica no pedido ───────────────────────
@@ -543,4 +663,41 @@ SELECT teste.conferir(public.cardapio_publico('loja-a') = teste.cardapio_sem_off
                       AND position('OFFSET 0' in pg_get_functiondef('public.cardapio_publico(text)'::regprocedure)) > 0
                       AND position('OFFSET 0' in pg_get_functiondef('teste.cardapio_sem_offset_97(text)'::regprocedure)) = 0,
   '8. o cardápio com OFFSET 0 é idêntico ao sem ele');
+ROLLBACK;
+
+-- ── 9. O que já estava gravado antes da correção ───────────────────
+-- Achado da revisão de segurança: a conferência da migration não contava os
+-- pedidos que um visitante já tinha enchido antes dela, e o dono não sabia
+-- se produção já estava cheia. A contagem é só leitura e não apaga nada.
+BEGIN;
+SELECT teste.loja_97();
+SET LOCAL ROLE anon;
+SELECT teste.conferir((public.criar_pedido_delivery('loja-b', teste.pedido_97('[{"produto_id": 201, "qtd": 1}]', '51955550001')) ->> 'ok')::boolean
+                      AND (public.criar_pedido_delivery('loja-b', teste.pedido_97('[{"produto_id": 201, "qtd": 1}]', '51955550002')) ->> 'ok')::boolean
+                      AND teste.recusa_97('SELECT public.delivery_gravados_fora_do_teto()')
+                        = '42501 permission denied for function delivery_gravados_fora_do_teto',
+  '9. o anon não chama a contagem');
+RESET ROLE;
+CREATE TEMP TABLE g_97 AS SELECT public.delivery_gravados_fora_do_teto() AS antes;
+-- As linhas como eram gravadas antes da 20270207 (gatilhos desligados só
+-- para gravá-las).
+SET LOCAL session_replication_role = replica;
+UPDATE public.delivery_pedidos SET cidade = repeat('x', 1000000) WHERE cliente_telefone = '51955550001';
+UPDATE public.delivery_pedido_itens SET complementos = to_jsonb(repeat('y', 300000))
+ WHERE pedido_id = (SELECT id FROM public.delivery_pedidos WHERE cliente_telefone = '51955550001');
+UPDATE public.delivery_pedido_itens SET complementos = (SELECT jsonb_agg(to_jsonb('cat:1'::text)) FROM generate_series(1, 150))
+ WHERE pedido_id = (SELECT id FROM public.delivery_pedidos WHERE cliente_telefone = '51955550002');
+SET LOCAL session_replication_role = origin;
+SELECT teste.conferir((SELECT (d ->> 'pedidos_cidade_acima_de_120')::bigint - (antes ->> 'pedidos_cidade_acima_de_120')::bigint = 1
+                          AND (d ->> 'itens_escolhas_fora_da_forma')::bigint - (antes ->> 'itens_escolhas_fora_da_forma')::bigint = 2
+                          AND (d ->> 'bytes_escolhas_fora_da_forma')::bigint - (antes ->> 'bytes_escolhas_fora_da_forma')::bigint > 1000
+                          AND (d ->> 'maior_escolhas_fora_da_forma')::bigint > 1000
+                         FROM g_97, public.delivery_gravados_fora_do_teto() d),
+  '9. a contagem acha o pedido com cidade gigante e os dois itens fora da forma, com os bytes');
+SELECT teste.conferir((SELECT char_length(cidade) = 1000000 FROM public.delivery_pedidos WHERE cliente_telefone = '51955550001')
+                      AND (SELECT count(*) = 2 FROM public.delivery_pedido_itens i JOIN public.delivery_pedidos d ON d.id = i.pedido_id
+                            WHERE d.cliente_telefone IN ('51955550001', '51955550002')
+                              AND (NOT public.delivery_complementos_forma_ok(i.complementos)
+                                   OR (jsonb_typeof(i.complementos) = 'array' AND jsonb_array_length(i.complementos) > 100))),
+  '9. e não apaga nada');
 ROLLBACK;

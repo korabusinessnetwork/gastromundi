@@ -95,7 +95,11 @@
 --    por aparelho). O freio passa a atender um pedido de cada vez por
 --    estabelecimento (pg_advisory_xact_lock): numa rajada simultânea, todos
 --    contavam antes de qualquer um gravar, e o teste de intrusão mediu 25
---    aceitos de 60 contra o teto de 20 por minuto.
+--    aceitos de 60 contra o teto de 20 por minuto. A criar_pedido_delivery
+--    pega a mesma fila antes de calcular o número do pedido: com a fila só
+--    no gatilho, quem esperava nela trazia um número velho, e a segunda
+--    revisão de segurança mediu de 1 a 4 recusas "Não foi possível gerar o
+--    número do pedido" em 18 pedidos honestos simultâneos numa loja.
 -- 6. registrar_feedback_cliente acha a loja por delivery_tenant_por_slug (só
 --    loja com o módulo de delivery) e, antes da cota da loja, conta 5
 --    avaliações por hora por origem, guardadas como impressão em
@@ -138,11 +142,18 @@
 --   AND jsonb_array_length(i.complementos) > 0;
 -- • A barreira forte contra rodízio de endereços IPv4 é um desafio como o
 --   Turnstile da Cloudflare (gratuito), conferido antes da função. Fora do
---   escopo desta migration.
+--   escopo desta migration. O mesmo vale para o rodízio de blocos /64 dentro
+--   de um /56, que o provedor de casa costuma entregar a um cliente só: a
+--   terceira revisão de segurança ocupou o teto de 20 por minuto da loja com
+--   3 blocos /64 do mesmo /56, e a avaliação (5 por hora por origem) com 6.
+--   Agrupar o freio por /56 fecharia isso no banco, ao custo de juntar num
+--   balde só clientes honestos da mesma operadora móvel. Decisão do dono.
 -- • O que já foi gravado antes desta correção não é apagado. A conferência
 --   do fim conta os pedidos com cidade acima de 120 caracteres e os itens
 --   com escolhas fora da forma (com o tamanho em bytes) e escreve o
---   resultado no aviso (WARNING quando há algum). Apagar é decisão do dono.
+--   resultado no aviso (WARNING quando há algum). Para repetir a contagem
+--   depois: SELECT public.delivery_gravados_fora_do_teto(); Apagar é
+--   decisão do dono.
 -- • O id cru do aparelho que alguém já tenha lido antes desta migration
 --   continua servindo para acompanhar os pedidos daquele aparelho em
 --   qualquer loja, porque a impressão é calculada a partir dele. A única
@@ -491,8 +502,10 @@ REVOKE ALL ON FUNCTION public.delivery_origem_da_requisicao() FROM PUBLIC, anon,
 
 -- A chave de origem que os freios contam:
 --   IPv4 (e IPv4 mapeado em IPv6)  → o endereço;
---   IPv6                           → o bloco /64, que é o que um único
---                                    cliente recebe do provedor;
+--   IPv6                           → o bloco /64, a menor fatia que o
+--                                    provedor entrega a um cliente (o de
+--                                    casa costuma entregar um /56, com 256
+--                                    blocos /64; ver FICA PARA O DONO);
 --   cabeçalho de origem presente,
 --   nenhum endereço válido         → 'invalida', um balde comum da loja;
 --   nenhum cabeçalho de origem     → NULL, o freio de origem não age.
@@ -563,8 +576,10 @@ BEGIN
   -- aceitos numa rajada de 60, no teste de intrusão). A fila dura até o fim
   -- da transação do pedido; quem estava esperando conta já com o pedido
   -- anterior gravado, porque cada consulta daqui para baixo lê o que já foi
-  -- confirmado. Nenhuma escrita acontece antes deste ponto na
-  -- criar_pedido_delivery, então a fila não cruza com outra trava.
+  -- confirmado. A criar_pedido_delivery já pega esta mesma trava antes de
+  -- calcular o número do pedido (nenhuma escrita acontece antes disso, então
+  -- a fila não cruza com outra trava); aqui ela é reentrante para aquele
+  -- caminho e vale sozinha para os outros caminhos de INSERT.
   PERFORM pg_advisory_xact_lock(hashtextextended('delivery_freio:' || NEW.tenant_id::text, 0));
 
   -- ── Teto geral do estabelecimento, 20 pedidos por minuto ──────────
@@ -921,7 +936,11 @@ BEGIN
   END IF;
 
   -- A mesma origem, 5 avaliações por hora, antes da cota da loja. Guarda só
-  -- a impressão, como o freio do pedido, num espaço de nomes próprio.
+  -- a impressão, como o freio do pedido, num espaço de nomes próprio. Uma
+  -- avaliação de cada vez por estabelecimento, como o freio do pedido: sem a
+  -- fila, numa rajada simultânea todas contavam antes de qualquer uma gravar
+  -- (revisão de segurança: 21 de 40 passaram contra o limite de 5).
+  PERFORM pg_advisory_xact_lock(hashtextextended('delivery_avaliacao:' || v_tenant::text, 0));
   v_origem := public.delivery_origem_do_freio();
   IF v_origem IS NOT NULL THEN
     v_origem := md5(v_tenant::text || '|avaliacao|' || v_origem);
@@ -1100,7 +1119,9 @@ GRANT EXECUTE ON FUNCTION public.cardapio_publico(text) TO anon, authenticated;
 --     normalizada como [{"id": ..., "qtd": n}], e nunca o que o cliente
 --     mandou;
 --   • a coordenada declarada só vale dentro do globo, e o pedido grava
---     entrega_lat, entrega_lng e entrega_km.
+--     entrega_lat, entrega_lng e entrega_km;
+--   • o número do pedido é calculado já dentro da fila do freio da loja
+--     (a mesma trava de delivery_rate_limit_check, que é reentrante).
 CREATE OR REPLACE FUNCTION public.criar_pedido_delivery(p_slug text, p_payload jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -1746,6 +1767,17 @@ BEGIN
 
   v_dia := to_char(timezone(v_fuso, now()), 'YYMMDD');
 
+  -- A fila do freio da loja antes de calcular o número. Achado da revisão de
+  -- segurança: com a fila só no gatilho do INSERT, quem esperava nela já
+  -- trazia um número velho, colidia, voltava para a fila e, com uns 12
+  -- pedidos honestos no mesmo instante numa loja, alguns esgotavam as 8
+  -- tentativas. Aqui, fora do bloco de cada tentativa, a trava dura até o
+  -- fim da transação e o máximo é lido com os pedidos anteriores já
+  -- gravados. O gatilho pega a mesma trava de novo (é reentrante) e continua
+  -- valendo para os outros caminhos de INSERT. Nenhuma escrita acontece
+  -- antes deste ponto, então a fila não cruza com outra trava.
+  PERFORM pg_advisory_xact_lock(hashtextextended('delivery_freio:' || v_tenant::text, 0));
+
   FOR v_try IN 1..8 LOOP
     SELECT COALESCE(max(split_part(numero, '-', 2)::int), 0) + v_try
       INTO v_seq
@@ -1889,7 +1921,39 @@ $$;
 REVOKE ALL ON FUNCTION public.criar_pedido_delivery(text, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.criar_pedido_delivery(text, jsonb) TO anon, authenticated, service_role;
 
--- ── 11. Conferência ao vivo ────────────────────────────────────────
+-- ── 11. O que já estava gravado (para o dono) ──────────────────────
+-- Só conta, não altera. Os gatilhos desta migration valem para o que entra
+-- daqui em diante; o que um visitante já gravou antes dela continua lá.
+-- Conta os pedidos com cidade acima do teto e os itens com escolhas fora da
+-- forma ou com mais de 100 entradas, com o tamanho delas em bytes (como
+-- gravado, já comprimido). A conferência do fim chama esta função; o dono
+-- repete a contagem com SELECT public.delivery_gravados_fora_do_teto();
+CREATE OR REPLACE FUNCTION public.delivery_gravados_fora_do_teto()
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+  SELECT jsonb_build_object(
+    'pedidos_cidade_acima_de_120',
+      (SELECT count(*) FROM public.delivery_pedidos WHERE char_length(cidade) > 120),
+    'itens_escolhas_fora_da_forma', i.n,
+    'bytes_escolhas_fora_da_forma', i.bytes,
+    'maior_escolhas_fora_da_forma', i.maior)
+  FROM (SELECT count(*) AS n,
+               coalesce(sum(pg_column_size(complementos)), 0) AS bytes,
+               coalesce(max(pg_column_size(complementos)), 0) AS maior
+          FROM public.delivery_pedido_itens
+         WHERE NOT public.delivery_complementos_forma_ok(complementos)
+            OR (jsonb_typeof(complementos) = 'array' AND jsonb_array_length(complementos) > 100)) i;
+$$;
+
+COMMENT ON FUNCTION public.delivery_gravados_fora_do_teto() IS
+  'Conta, sem alterar, os pedidos do delivery com cidade acima de 120 caracteres e os itens com escolhas fora da forma ou com mais de 100 entradas (com os bytes). Só o dono executa.';
+
+REVOKE ALL ON FUNCTION public.delivery_gravados_fora_do_teto() FROM PUBLIC, anon, authenticated;
+
+-- ── 12. Conferência ao vivo ────────────────────────────────────────
 -- Funções puras executadas com casos fixos; o resto conferido no catálogo.
 -- Nada aqui escreve em tabela. Comentário fica de fora da busca no texto das
 -- funções.
@@ -1903,10 +1967,7 @@ DECLARE
   v_status    text;
   v_venda     text;
   v_trava_venda text;
-  v_cidades   bigint;
-  v_itens     bigint;
-  v_bytes     bigint;
-  v_maior     bigint;
+  v_sujeira   jsonb;
   v_cabecalho text := current_setting('request.headers', true);
   v_a         uuid := '00000000-0000-4000-8000-00000000000a';
   v_b         uuid := '00000000-0000-4000-8000-00000000000b';
@@ -2017,6 +2078,11 @@ BEGIN
   IF position('pg_advisory_xact_lock(hashtextextended(''delivery_freio:'' || NEW.tenant_id::text, 0))' in v_freio) = 0
      OR position('pg_advisory_xact_lock' in v_freio) > position('SELECT count(*)' in v_freio) THEN
     RAISE EXCEPTION 'delivery_rate_limit_check sem a fila por estabelecimento antes de contar.';
+  END IF;
+  -- O número do pedido é calculado já dentro da mesma fila.
+  IF position('pg_advisory_xact_lock(hashtextextended(''delivery_freio:'' || v_tenant::text, 0))' in v_pedido) = 0
+     OR position('pg_advisory_xact_lock' in v_pedido) > position('FOR v_try IN 1..8 LOOP' in v_pedido) THEN
+    RAISE EXCEPTION 'criar_pedido_delivery calcula o número do pedido fora da fila do freio da loja.';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger t1, pg_trigger t2
@@ -2130,23 +2196,23 @@ BEGIN
     RAISE EXCEPTION 'Um ajudante interno do delivery ficou aberto ao anon.';
   END IF;
 
+  -- A contagem do que já estava gravado é só leitura.
+  IF (SELECT provolatile FROM pg_proc WHERE oid = 'public.delivery_gravados_fora_do_teto()'::regprocedure) <> 's'
+     OR has_function_privilege('anon', 'public.delivery_gravados_fora_do_teto()', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.delivery_gravados_fora_do_teto()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'A contagem do que já estava gravado no delivery mudou de forma ou ficou aberta ao app.';
+  END IF;
+
   -- O que já estava gravado antes desta correção, só contado: os gatilhos
-  -- valem para o que entra daqui em diante, e nada aqui apaga. Cidade acima
-  -- do teto, e item com escolhas fora da forma ou com mais de 100 entradas,
-  -- com o tamanho delas em bytes.
-  SELECT count(*) INTO v_cidades
-    FROM public.delivery_pedidos
-   WHERE char_length(cidade) > 120;
-  SELECT count(*), coalesce(sum(pg_column_size(complementos)), 0), coalesce(max(pg_column_size(complementos)), 0)
-    INTO v_itens, v_bytes, v_maior
-    FROM public.delivery_pedido_itens
-   WHERE NOT public.delivery_complementos_forma_ok(complementos)
-      OR (jsonb_typeof(complementos) = 'array' AND jsonb_array_length(complementos) > 100);
-  IF v_cidades > 0 OR v_itens > 0 THEN
-    RAISE WARNING 'Segurança do pedido: já estão gravados % pedido(s) com cidade acima de 120 caracteres e % item(ns) com escolhas fora da forma (% bytes gravados nas escolhas, já comprimidos; o maior com % bytes). Nada foi apagado. Para listar: SELECT tenant_id, pedido_id, pg_column_size(complementos) FROM public.delivery_pedido_itens WHERE NOT public.delivery_complementos_forma_ok(complementos) OR (jsonb_typeof(complementos) = ''array'' AND jsonb_array_length(complementos) > 100); e SELECT tenant_id, numero, char_length(cidade) FROM public.delivery_pedidos WHERE char_length(cidade) > 120;',
-      v_cidades, v_itens, v_bytes, v_maior;
+  -- valem para o que entra daqui em diante, e nada aqui apaga.
+  v_sujeira := public.delivery_gravados_fora_do_teto();
+  IF (v_sujeira ->> 'pedidos_cidade_acima_de_120')::bigint > 0
+     OR (v_sujeira ->> 'itens_escolhas_fora_da_forma')::bigint > 0 THEN
+    RAISE WARNING 'Segurança do pedido: já estão gravados % pedido(s) com cidade acima de 120 caracteres e % item(ns) com escolhas fora da forma (% bytes gravados nas escolhas, já comprimidos; o maior com % bytes). Nada foi apagado. Para contar de novo: SELECT public.delivery_gravados_fora_do_teto(); para listar: SELECT tenant_id, pedido_id, pg_column_size(complementos) FROM public.delivery_pedido_itens WHERE NOT public.delivery_complementos_forma_ok(complementos) OR (jsonb_typeof(complementos) = ''array'' AND jsonb_array_length(complementos) > 100); e SELECT tenant_id, numero, char_length(cidade) FROM public.delivery_pedidos WHERE char_length(cidade) > 120;',
+      v_sujeira ->> 'pedidos_cidade_acima_de_120', v_sujeira ->> 'itens_escolhas_fora_da_forma',
+      v_sujeira ->> 'bytes_escolhas_fora_da_forma', v_sujeira ->> 'maior_escolhas_fora_da_forma';
   ELSE
-    RAISE NOTICE 'Segurança do pedido: nenhum pedido gravado com cidade acima de 120 caracteres nem item com escolhas fora da forma.';
+    RAISE NOTICE 'Segurança do pedido: nenhum pedido gravado com cidade acima de 120 caracteres nem item com escolhas fora da forma: %', v_sujeira;
   END IF;
 END
 $conf$;
