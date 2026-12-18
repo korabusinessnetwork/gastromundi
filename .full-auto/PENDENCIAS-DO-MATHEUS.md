@@ -5,9 +5,12 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## L. Sangria com a senha conferida no banco e o limite de tentativas (rodada 208, TD036 parte 2 e TD043)
 
-1. **Aplicar a migration `20270210_sangria_com_autorizacao` só depois que o app novo estiver no ar** (o
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: as quatro funções iguais
+   às da migration, a de registrar movimento só para quem está logado, o autorizador fechado para todos os
+   logins, a trava de caixa_movimentos ligada, a tabela de tentativas sem regra, o vigia sem diferença e com a
+   20270210 registrada]** **Aplicar a migration `20270210_sangria_com_autorizacao` só depois que o app novo estiver no ar** (o
    merge na main publica o app). O app novo funciona com e sem ela.
-2. **Logo depois de aplicar, pedir para recarregarem as abas abertas no caixa.** Até recarregar, a aba velha
+2. **Agora: pedir para recarregarem as abas abertas no caixa.** Até recarregar, a aba velha
    não registra sangria, suprimento nem pagamento de entregador (o banco passa a recusar a gravação direta).
 3. **Saber:** no banco, gerente e admin passam sem senha acima do limite, com o próprio nome em "autorizado
    por", porque o pagamento de entregador, na tela do delivery, não pede senha. Na janela de Movimento de

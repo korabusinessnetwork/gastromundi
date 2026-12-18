@@ -30,6 +30,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Sem internet, a janela de retirada e reforço de troco avisa que é preciso conexão." },
       { tipo: "corrigido", texto: "Depois de cinco senhas de gerente erradas, acertar uma não libera mais novas tentativas antes de passar um minuto." },
       { tipo: "interno", texto: "Quem fez a retirada e quem autorizou passaram a ser gravados pelo próprio sistema, sem poderem ser escritos à mão." },
+      { tipo: "interno", texto: "A conferência da senha do gerente na retirada do caixa e o novo limite de tentativas passaram a valer no banco em uso." },
       { tipo: "melhoria", texto: "Cancelar uma comanda inteira ou um item já lançado passa a conferir a senha do gerente no próprio sistema, e não só na tela. O garçom continua cancelando item pelo celular com a senha do gerente." },
       { tipo: "novo", texto: "Todo cancelamento registra qual gerente autorizou, pela senha digitada, mesmo quando outra pessoa está logada. O nome aparece no carrinho, no celular, no relatório de cancelamentos e no Saldo do dia." },
       { tipo: "novo", texto: "Cancelar uma venda fechada também registra qual gerente autorizou, e o histórico de ações guarda o nome." },

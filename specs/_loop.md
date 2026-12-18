@@ -1,3 +1,13 @@
+## Merge da rodada 208 e migration 20270210 aplicada em produção, 2026-12-18
+- PR #292 mesclado na main depois do CI verde no GitHub (a primeira execução caiu por falha de rede do
+  GitHub ao baixar o repositório; a nova passou); a Vercel publicou o app e só então, com a autorização do
+  dono, a 20270210 foi aplicada. Antes: vigia sem diferença, verificar_senha_admin e autorizador_pela_senha
+  idênticas às versões em que ela se baseia, e a função e o gatilho novos inexistentes. Depois: as quatro
+  funções iguais às da migration, registrar_movimento_caixa só para quem está logado, o autorizador fechado
+  para todos os logins, a trava de caixa_movimentos ligada, a tabela de tentativas com RLS e sem regra, vigia
+  sem diferença e a 20270210 registrada.
+- Falta o dono: pedir para recarregarem as abas do caixa; decidir o TD047.
+- Próximo item recomendado: TD036 parte 3, o estoque com a senha conferida no banco.
 ## Rodada 208, TD036 parte 2 e TD043: sangria com a senha conferida no banco e limite de tentativas, 2026-12-18
 - Decisões do dono: a janela pede só a senha (a lista de gerentes sai) e o banco registra o dono dela;
   gerente e admin logados também digitam a senha acima do limite; o banco recusa com o caixa fechado; a
