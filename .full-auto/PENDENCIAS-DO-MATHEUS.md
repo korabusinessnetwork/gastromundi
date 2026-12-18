@@ -3,6 +3,27 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## J. Segurança do delivery, teste de intrusão de 2026-12-18 (outra sessão)
+
+1. **Aplicar no Supabase, nesta ordem, depois do deploy do app:** `20270204_delivery_revisao_pedido`,
+   `20270205_delivery_venda_completa`, `20270207_delivery_seguranca_pedido` e
+   `20270208_seguranca_referencias_e_login`. A 20270207 recusa aplicar sem a 20270204 e a 20270205, e a
+   20270208 recusa sem a 20270207. O app funciona antes e depois delas.
+2. Ao aplicar, ler os avisos do fim de cada uma: a 20270207 conta pedidos com cidade gigante e escolhas fora
+   da forma já gravados (`SELECT public.delivery_gravados_fora_do_teto();`); a 20270208 conta referências
+   entre estabelecimentos, grupos em círculo (`SELECT public.referencias_entre_estabelecimentos();`) e
+   estabelecimentos com cardápio perto do saldo de 10000 subgrupos
+   (`SELECT * FROM public.cardapio_subgrupos_por_abertura();`). Nada é apagado; apagar é decisão sua.
+3. **Decidir:** exigir senha de gerente para cancelar pedido do delivery que já saiu para entrega (hoje o
+   caixa cancela sem autorização, e poderia ficar com o dinheiro de uma entrega paga em espécie).
+4. **Decidir:** ligar o desafio gratuito do Turnstile (Cloudflare) antes do pedido e da avaliação do cardápio
+   online. É a única barreira forte contra quem troca de endereço (vários IPv4, ou blocos /64 de um mesmo
+   /56) para ocupar o limite de pedidos da loja.
+5. **Decidir:** contar as opções, e não só os subgrupos, no saldo do cardápio online. Hoje um gerente que
+   monta muitos grupos ligados entre si com muitas opções ainda deixa o cardápio da própria loja pesado.
+6. **Decidir:** trocar o id do aparelho guardado no navegador do cliente. É a única forma de invalidar um id
+   que um funcionário tenha copiado antes da correção, ao custo do histórico de Meus pedidos.
+
 ## I. Estoque do combo no cancelamento (rodada 206, TD038)
 
 1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: a coluna e a trava
