@@ -5,9 +5,13 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## M. Estoque com a senha conferida no banco (rodada 209, TD036 parte 3)
 
-1. **Aplicar a migration `20270211_estoque_com_autorizacao` só depois que o app novo estiver no ar** (o
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: as sete funções iguais
+   às da migration, as duas internas fechadas para todos os logins, as quatro do app só para quem está
+   logado, a trava do saldo ligada, as quatro travas de saldo não numérico validadas, as duas tabelas com
+   isolamento por estabelecimento e o app só lendo a trilha, o vigia sem diferença e com a 20270211
+   registrada]** **Aplicar a migration `20270211_estoque_com_autorizacao` só depois que o app novo estiver no ar** (o
    merge na main publica o app). O app novo funciona com e sem ela.
-2. **Logo depois de aplicar, pedir para recarregarem as abas e os celulares abertos.** Até recarregar, a aba
+2. **Agora: pedir para recarregarem as abas e os celulares abertos.** Até recarregar, a aba
    velha não ajusta o saldo, o celular velho não grava a contagem e a planilha de estoque não importa (a
    entrada da tela velha continua, sem trilha).
 3. **Confirmar:** a planilha de estoque, que só a admin importa, entra sem pedir senha, com a trilha

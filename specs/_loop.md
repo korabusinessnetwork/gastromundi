@@ -1,3 +1,13 @@
+## Merge da rodada 209 e migration 20270211 aplicada em produção, 2026-12-18
+- PR #294 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
+  autorização do dono, a 20270211 foi aplicada. Antes: vigia sem diferença, nenhum objeto da migration
+  existente (ela só cria) e nenhum saldo ou mínimo não numérico em estoque e estoque_subprodutos. Depois: as
+  sete funções iguais às da migration, as duas internas fechadas para todos os logins, as quatro do app só
+  para quem está logado, o gatilho do saldo ligado, as quatro CHECKs validadas, as duas tabelas com RLS e a
+  regra restritiva por estabelecimento, o app só lendo a trilha, vigia sem diferença e a 20270211 registrada.
+- Falta o dono: pedir para recarregarem abas e celulares; confirmar a planilha da admin sem senha; decidir o
+  TD047.
+- Próximo item recomendado: TD036 parte 4, desconto e acréscimo com a autorização registrada no banco.
 ## Rodada 209, TD036 parte 3: estoque com a senha conferida no banco, 2026-12-18
 - Decisões do dono: gerente e admin também digitam a senha; a janela pede só a senha e o banco registra o
   dono; o caixa com a permissão Estoque continua ajustando com a senha; a contagem pelo celular pede a

@@ -29,6 +29,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Tirar a permissão Estoque de um gerente em Usuários passa a valer também para a senha dele: ela deixa de liberar o estoque para outra pessoa." },
       { tipo: "melhoria", texto: "Sem internet, a tela de Estoque e a contagem pelo celular avisam que é preciso conexão para gravar." },
       { tipo: "interno", texto: "O saldo do estoque passou a ser gravado só pelo próprio sistema, com a importação de planilha da admin registrada." },
+      { tipo: "interno", texto: "A conferência da senha do gerente no estoque passou a valer no banco em uso." },
       { tipo: "melhoria", texto: "Retirada de dinheiro do caixa acima do limite passa a conferir a senha do gerente no próprio sistema. A janela pede só a senha, sem escolher o gerente numa lista, e o sistema registra qual gerente autorizou." },
       { tipo: "melhoria", texto: "Gerente e admin logados também digitam a senha para retirar acima do limite." },
       { tipo: "melhoria", texto: "O aviso da retirada e o comprovante mostram quem autorizou." },
