@@ -47,6 +47,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Cardápio online de estabelecimento com a assinatura inativa avisa que não está recebendo pedidos e não deixa enviar." },
       { tipo: "interno", texto: "As travas dos relatos de defeito passaram a valer no banco em uso." },
       { tipo: "interno", texto: "A conferência da senha do gerente no cancelamento de venda passou a valer no banco em uso." },
+      { tipo: "interno", texto: "O banco em uso passou a guardar a composição do combo em cada item vendido." },
     ],
   },
   {

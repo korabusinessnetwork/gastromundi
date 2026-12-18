@@ -5,7 +5,9 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## I. Estoque do combo no cancelamento (rodada 206, TD038)
 
-1. **Aplicar a migration `20270206_composicao_do_item_da_venda` (era 20270204; mudou de número porque a
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: a coluna e a trava
+   de tipo e tamanho, a gravação da venda igual com a coluna a mais, as regras de venda_itens, o vigia sem
+   diferença]** **Aplicar a migration `20270206_composicao_do_item_da_venda` (era 20270204; mudou de número porque a
    revisão do delivery entrou na main com a 20270204 e a 20270205) logo depois que o app novo estiver no ar.**
    O app funciona com e sem ela, mas cada venda feita antes de aplicar fica sem a composição do combo e, se
    for cancelada, devolve ao estoque só o produto principal. As vendas antigas não têm como ser

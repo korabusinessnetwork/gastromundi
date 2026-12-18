@@ -1,3 +1,12 @@
+## Merge da rodada 206 e migration 20270206 aplicada em produção, 2026-12-18
+- PR #284 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
+  autorização do dono, a 20270206 foi aplicada. Antes: vigia sem diferença, a coluna inexistente e a
+  registrar_venda_completa de produção idêntica à da 20270110 (base da nova). Depois: coluna e trava
+  validadas, a função grava a composição com SECURITY INVOKER e search_path fixos, as regras de
+  venda_itens intactas, vigia sem diferença e a 20270206 registrada.
+- As migrations do delivery (20270204 e 20270205), da outra sessão, continuam fora de produção.
+- Próximo item recomendado: a parte do TD039 que não depende do dono (a função do delivery gravar a
+  composição), depois o TD036.
 ## Rodada 206, TD038: cancelar venda com combo devolve todos os produtos ao estoque, 2026-12-18
 - Uma frente em worktree isolada e revisão independente: aprovada, com quatro pontos menores corrigidos na
   integração (quantidade com expoente fora da composição, ida e volta de combo cancelado e flexível, guarda
