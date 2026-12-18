@@ -164,8 +164,21 @@ function problemasDoGatilho(sql) {
   if (/SECURITY DEFINER/.test(cabecalho)) problemas.push("o gatilho roda como dono, e current_user nunca seria o do app");
   if (!/SET search_path = public/.test(cabecalho)) problemas.push("o gatilho não fixa o search_path");
 
-  if (!/IF coalesce\(auth\.role\(\), ''\) NOT IN \('authenticated', 'anon'\) THEN\s+RETURN NEW;/.test(corpo)) {
+  // Segunda revisão: a passagem do servidor decidida só pelo token deixava um
+  // token de service_role com o usuário do app (current_user authenticated)
+  // sair antes da recusa por current_user e reescrever a trilha. Todo retorno
+  // antecipado tem de exigir que current_user não seja o do app, ou vir depois
+  // da recusa dos quatro campos.
+  const retornos = [...corpo.matchAll(/IF ([^;]*?) THEN\s+RETURN NEW;\s+END IF;/g)]
+    .map((m) => ({ condicao: m[1].trim(), posicao: m.index }));
+  if (!retornos.some(({ condicao }) => /coalesce\(auth\.role\(\), ''\) NOT IN \('authenticated', 'anon'\)/.test(condicao))) {
     problemas.push("perdeu a passagem do servidor");
+  }
+  const recusaPorCurrentUser = corpo.search(/IF current_user IN \('authenticated', 'anon'\)\s+AND \(NEW\.cancelada,/);
+  const exigeCurrentUserDeFora = (condicao) => !/\bOR\b/i.test(condicao)
+    && /(^|\bAND\s+)current_user NOT IN \('authenticated', 'anon'\)/.test(condicao);
+  if (retornos.some(({ condicao, posicao }) => (recusaPorCurrentUser < 0 || posicao < recusaPorCurrentUser) && !exigeCurrentUserDeFora(condicao))) {
+    problemas.push("o token de servidor com o usuário do app sai antes da recusa por current_user");
   }
   if (!/\(to_jsonb\(NEW\) - ARRAY\['cancelada', 'motivo_cancelamento', 'cancelada_por', 'cancelada_em'\]\)\s+IS DISTINCT FROM \(to_jsonb\(OLD\) - ARRAY\['cancelada', 'motivo_cancelamento', 'cancelada_por', 'cancelada_em'\]\) THEN\s+RAISE EXCEPTION/.test(corpo)) {
     problemas.push("perdeu a trava dos outros campos da venda");
@@ -320,6 +333,21 @@ describe(`cancelar venda com a senha conferida no banco (${NOME})`, () => {
     );
     expect(comoDono).not.toBe(SQL);
     expect(problemasDoGatilho(comoDono)).toEqual(["o gatilho roda como dono, e current_user nunca seria o do app"]);
+  });
+
+  it("a conferência pega o retorno antecipado do servidor decidido só pelo token (prova da regex)", () => {
+    const soPeloToken = SQL.replace(
+      /IF coalesce\(auth\.role\(\), ''\) NOT IN \('authenticated', 'anon'\)\s+AND current_user NOT IN \('authenticated', 'anon'\) THEN/,
+      "IF coalesce(auth.role(), '') NOT IN ('authenticated', 'anon') THEN",
+    );
+    expect(soPeloToken).not.toBe(SQL);
+    expect(problemasDoGatilho(soPeloToken)).toEqual(["o token de servidor com o usuário do app sai antes da recusa por current_user"]);
+    const comOu = SQL.replace(
+      /(IF coalesce\(auth\.role\(\), ''\) NOT IN \('authenticated', 'anon'\)\s+)AND( current_user NOT IN)/,
+      "$1OR$2",
+    );
+    expect(comOu).not.toBe(SQL);
+    expect(problemasDoGatilho(comOu)).toEqual(["o token de servidor com o usuário do app sai antes da recusa por current_user"]);
   });
 
   it("não abre tabela nenhuma: nenhuma regra nem permissão de tabela nova", () => {

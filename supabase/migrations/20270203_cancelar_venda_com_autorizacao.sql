@@ -48,7 +48,9 @@
 --    acima, que é SECURITY DEFINER, o token continua dizendo 'authenticated',
 --    mas current_user é o dono, e é assim que ela passa. Pelo mesmo motivo a
 --    função do gatilho NÃO é SECURITY DEFINER (molde em 20270130). O servidor
---    e o dono do banco seguem livres.
+--    e o dono do banco seguem livres, e a passagem deles exige também que
+--    current_user não seja o do app: um token de service_role com
+--    current_user = authenticated não sai antes da recusa.
 --
 -- 3. Um gatilho novo no INSERT, venda_nasce_sem_cancelamento, recusa que
 --    usuário comum insira uma venda já cancelada ou com algum campo da trilha
@@ -160,8 +162,12 @@ SET search_path = public
 AS $$
 BEGIN
   -- O servidor (service role) e o dono do banco seguem livres: correção
-  -- administrativa passa por eles, nunca pelo app.
-  IF coalesce(auth.role(), '') NOT IN ('authenticated', 'anon') THEN
+  -- administrativa passa por eles, nunca pelo app. O token sozinho não basta:
+  -- com claims de service_role e current_user = authenticated, sair aqui
+  -- pulava a recusa dos quatro campos abaixo e deixava reescrever a trilha.
+  -- O servidor de verdade roda com current_user = service_role.
+  IF coalesce(auth.role(), '') NOT IN ('authenticated', 'anon')
+     AND current_user NOT IN ('authenticated', 'anon') THEN
     RETURN NEW;
   END IF;
   IF (to_jsonb(NEW) - ARRAY['cancelada', 'motivo_cancelamento', 'cancelada_por', 'cancelada_em'])

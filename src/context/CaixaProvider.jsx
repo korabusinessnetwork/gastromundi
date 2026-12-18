@@ -211,6 +211,44 @@ export function CaixaProvider({ children }) {
     return { error: null, erroLancamentos, lancamentosCancelados: data };
   };
 
+  // O que a venda tirou do estoque, produto a produto, na unidade do estoque e
+  // com o nome: a conta da baixa (estoqueDaVenda), para devolver no
+  // cancelamento ou para pedir que confiram. O nome vem do cadastro, ou da
+  // própria venda quando o produto saiu do cadastro.
+  const estoqueDaVendaComNomes = (alvo) => Object.entries(estoqueDaVenda(alvo.items)).map(([prodId, qtd]) => {
+    const produto = (products ?? []).find((p) => String(p.id) === String(prodId));
+    const naVenda = (alvo.items ?? []).find((i) => i && String(i.id) === String(prodId));
+    return {
+      produto_id: prodId,
+      nome: produto?.name ?? naVenda?.name ?? null,
+      quantidade: produto ? consumoParaEstoque(qtd, produto) : qtd,
+    };
+  });
+
+  // A venda que já estava cancelada: o banco recusou com GMC01, ou o tempo real
+  // já a marcou como cancelada aqui. Os dois caminhos têm a mesma resposta. Ela
+  // passa a constar como cancelada (o tempo real traz o motivo e quem
+  // cancelou). O estoque NÃO volta sozinho: se quem cancelou de fato já
+  // devolveu, devolver de novo dobraria a entrada na corrida entre aparelhos.
+  // Vira a lista de produtos a conferir, pelo nome, porque depois do "Entendi"
+  // a venda some das telas. A nota é consultada porque a resposta perdida
+  // também deixou sem o aviso dela. Não emite de novo o evento do cancelamento,
+  // que é de quem cancelou; a tentativa fica na atividade com uma ação própria.
+  const respostaDaVendaJaCancelada = async (alvo, motivo) => {
+    const vendaId = alvo.id;
+    setSalesLocal(prev => prev.map(s => (s && s.id === vendaId && !s.cancelada ? { ...s, cancelada: true } : s)));
+    logAction(currentUser?.username, "venda:cancelar:ja_cancelada", {
+      msg: `Tentativa de cancelar a venda ${alvo.comanda ?? vendaId}, que já estava cancelada`,
+      name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo,
+    });
+    const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
+    return {
+      error: { code: CODIGO_VENDA_JA_CANCELADA, message: VENDA_JA_CANCELADA },
+      notaAutorizada,
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: estoqueDaVendaComNomes(alvo) },
+    };
+  };
+
   // Leva 15.3 — cancela uma venda já fechada (comanda fechada).
   //
   // Cancelar é MARCAR, nunca apagar (TD009 etapa 3 + migração 20261217).
@@ -238,7 +276,10 @@ export function CaixaProvider({ children }) {
   const cancelarVendaFechada = async (vendaId, motivo, senha) => {
     const alvo = sales.find(s => s && s.id === vendaId);
     if (!alvo) return { error: { code: "venda_nao_encontrada", message: "Venda não encontrada." } };
-    if (alvo.cancelada) return { error: { code: CODIGO_VENDA_JA_CANCELADA, message: VENDA_JA_CANCELADA } };
+    // A venda que o tempo real já marcou como cancelada aqui (a resposta se
+    // perdeu e a janela ficou aberta, ou outro aparelho cancelou) tem a mesma
+    // resposta do GMC01 do banco, sem chamar o banco de novo.
+    if (alvo.cancelada) return respostaDaVendaJaCancelada(alvo, motivo);
 
     const canceladaPor = currentUser?.name ?? currentUser?.username ?? null;
     const canceladaEm = new Date().toISOString();
@@ -251,21 +292,8 @@ export function CaixaProvider({ children }) {
     };
 
     const resultado = await cancelarPelaFuncaoDoBanco(vendaId, { motivo, senha, canceladaPor, canceladaEm });
-    if (resultado.jaCanceladaNoBanco) {
-      // O banco já tinha cancelado a venda e os lançamentos dela, num passo só.
-      // Aqui ela passa a constar como cancelada (o tempo real traz o motivo e
-      // quem cancelou). O estoque NÃO volta sozinho: se quem cancelou de fato
-      // já devolveu, devolver de novo dobraria a entrada na corrida entre
-      // aparelhos. Vira pendência para conferir, e a nota é consultada porque
-      // a resposta perdida também deixou sem o aviso dela.
-      setSalesLocal(prev => prev.map(s => (s && s.id === vendaId ? { ...s, cancelada: true } : s)));
-      const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
-      return {
-        error: resultado.error,
-        notaAutorizada,
-        pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: true },
-      };
-    }
+    // O banco já tinha cancelado a venda e os lançamentos dela (GMC01).
+    if (resultado.jaCanceladaNoBanco) return respostaDaVendaJaCancelada(alvo, motivo);
     if (resultado.error) return { error: resultado.error };
     const { erroLancamentos: eLanc, lancamentosCancelados } = resultado;
 
@@ -293,11 +321,9 @@ export function CaixaProvider({ children }) {
     // sem a composição de combo: nesse caso volta só o produto principal.
     // Subproduto de combo não volta (não há entrada de subproduto no banco).
     const estoqueNaoDevolvido = [];
-    for (const [prodId, qtd] of Object.entries(estoqueDaVenda(alvo.items))) {
-      const produto = (products ?? []).find((p) => String(p.id) === String(prodId));
-      const qtdEstoque = produto ? consumoParaEstoque(qtd, produto) : qtd;
-      const { error: eEntrada } = (await entradaEstoque?.(prodId, qtdEstoque)) ?? {};
-      if (eEntrada) estoqueNaoDevolvido.push({ produto_id: prodId, nome: produto?.name ?? null, quantidade: qtdEstoque });
+    for (const linha of estoqueDaVendaComNomes(alvo)) {
+      const { error: eEntrada } = (await entradaEstoque?.(linha.produto_id, linha.quantidade)) ?? {};
+      if (eEntrada) estoqueNaoDevolvido.push(linha);
     }
     if (estoqueNaoDevolvido.length) {
       logAction(currentUser?.username, "venda:cancelar:estoque_nao_devolvido", {

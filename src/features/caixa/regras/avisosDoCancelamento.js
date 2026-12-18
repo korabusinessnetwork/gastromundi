@@ -35,11 +35,17 @@ export const VENDA_JA_CANCELADA = "Esta venda já foi cancelada.";
  * e a frase que a janela mostra no lugar dela. O guard confere que o texto do
  * banco é este, porque o app reconhece a recusa por ele (o 42501 é também o do
  * cargo sem permissão).
+ *
+ * A frase vale para todo bloqueio: `assinatura_ativa` recusa a mensalidade
+ * atrasada e também a assinatura cancelada, e quem está na janela pode ser o
+ * próprio gerente. Diz onde resolver: Configurações, Minha assinatura, a aba
+ * de dono e gerente com a compra de dias (no bloqueio confirmado, a tela cheia
+ * de bloqueio mostra a mesma compra).
  */
 export const RECUSA_DA_MENSALIDADE_NO_BANCO = "O estabelecimento está bloqueado pela mensalidade.";
 export const CODIGO_MENSALIDADE_ATRASADA = "mensalidade_atrasada";
 export const MENSALIDADE_ATRASADA_NO_CANCELAMENTO =
-  "A mensalidade do sistema está atrasada, e a venda só pode ser cancelada depois do pagamento. Peça ao dono ou ao gerente para pagar.";
+  "O sistema está bloqueado pela mensalidade, e a venda só pode ser cancelada depois do pagamento. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
 
 /** @param {{ code?: string, message?: string }|null|undefined} error */
 export function recusaDaMensalidade(error) {
@@ -47,12 +53,26 @@ export function recusaDaMensalidade(error) {
 }
 
 /**
- * Com `error.code` igual a `ja_cancelada`, a venda já estava cancelada, e o
- * primeiro aviso diz isso; `pendencias.estoqueAConferir` pede para conferir o
- * estoque que o app não devolveu de novo. Qualquer outra recusa não vira aviso
- * desta janela.
+ * Nome de cada produto de uma pendência de estoque, ou "produto <código>"
+ * quando o nome não veio.
  *
- * @param {{ error?: { code?: string }|null, notaAutorizada?: boolean|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number }>, estoqueAConferir?: boolean } }} retorno
+ * @param {Array<{ nome?: string|null, produto_id?: string|number }>|undefined} produtos
+ * @returns {string[]}
+ */
+function nomesDosProdutos(produtos) {
+  return (Array.isArray(produtos) ? produtos : [])
+    .map((p) => p?.nome || (p?.produto_id != null ? `produto ${p.produto_id}` : null))
+    .filter(Boolean);
+}
+
+/**
+ * Com `error.code` igual a `ja_cancelada`, a venda já estava cancelada, e o
+ * primeiro aviso diz isso; `pendencias.estoqueAConferir` lista os produtos da
+ * venda, pelo nome, para conferir no Estoque se já voltaram (o app não devolve
+ * de novo sozinho). Depois do "Entendi" a venda cancelada sai das telas, por
+ * isso o aviso diz quais são. Qualquer outra recusa não vira aviso desta janela.
+ *
+ * @param {{ error?: { code?: string }|null, notaAutorizada?: boolean|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number }>, estoqueAConferir?: Array<{ nome?: string|null, produto_id?: string|number }> } }} retorno
  * @returns {string[]}
  */
 export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {}) {
@@ -68,14 +88,13 @@ export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {})
   if (pendencias?.financeiroNaoCancelado) {
     avisos.push("A venda foi cancelada, mas o Financeiro não registrou o cancelamento. Se ela foi no fiado, a dívida do cliente continua aberta: confira em Financeiro.");
   }
-  const naoVoltaram = (pendencias?.estoqueNaoDevolvido ?? [])
-    .map((p) => p?.nome || (p?.produto_id != null ? `produto ${p.produto_id}` : null))
-    .filter(Boolean);
+  const naoVoltaram = nomesDosProdutos(pendencias?.estoqueNaoDevolvido);
   if (naoVoltaram.length) {
     avisos.push(`Estes produtos não voltaram ao estoque: ${naoVoltaram.join(", ")}. Dê entrada deles em Estoque.`);
   }
-  if (pendencias?.estoqueAConferir) {
-    avisos.push("Confira o estoque dos produtos desta venda: o sistema não sabe se ele já voltou. Se não voltou, dê entrada deles em Estoque.");
+  const aConferir = nomesDosProdutos(pendencias?.estoqueAConferir);
+  if (aConferir.length) {
+    avisos.push(`Confira no Estoque se estes produtos já voltaram: ${aConferir.join(", ")}. Se não voltaram, dê entrada deles.`);
   }
   return avisos;
 }

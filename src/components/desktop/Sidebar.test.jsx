@@ -178,11 +178,13 @@ describe("Sidebar, cancelar venda fechada", () => {
   // Ajuste da revisão da rodada 205: a venda que o banco já tinha cancelado (a
   // resposta se perdeu, ou outro aparelho cancelou antes) não é erro. A janela
   // diz isso e pede para conferir o estoque, em vez de pedir para tentar de novo.
-  it("venda que já estava cancelada: a janela diz isso e pede para conferir o estoque", async () => {
+  // Segunda revisão: o aviso diz quais produtos, porque depois do "Entendi" a
+  // venda cancelada some das telas.
+  it("venda que já estava cancelada: a janela diz isso e pede para conferir o estoque de cada produto, pelo nome", async () => {
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({
       error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." },
       notaAutorizada: false,
-      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: true },
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: [{ produto_id: "1", nome: "Café", quantidade: 1 }] },
     }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
@@ -191,14 +193,14 @@ describe("Sidebar, cancelar venda fechada", () => {
 
     const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
     expect(janela).toHaveTextContent("Esta venda já foi cancelada.");
-    expect(janela).toHaveTextContent("Confira o estoque dos produtos desta venda");
+    expect(janela).toHaveTextContent("Confira no Estoque se estes produtos já voltaram: Café. Se não voltaram, dê entrada deles.");
     expect(screen.queryByText("Não foi possível cancelar a venda. Tente novamente.")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
   });
 
   it("estabelecimento bloqueado pela mensalidade: a frase própria aparece no aviso geral", async () => {
-    const frase = "A mensalidade do sistema está atrasada, e a venda só pode ser cancelada depois do pagamento. Peça ao dono ou ao gerente para pagar.";
+    const frase = "O sistema está bloqueado pela mensalidade, e a venda só pode ser cancelada depois do pagamento. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: { code: "mensalidade_atrasada", message: frase } }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });

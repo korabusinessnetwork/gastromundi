@@ -53,6 +53,7 @@ vi.mock("@/features/caixa/regras/vendas", async (importOriginal) => ({
 }));
 
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
+import { logAction } from "@/features/auditoria/dados/logger";
 import { reportarInconsistencia, reportarFalha } from "@/lib/observabilidade";
 import { AppProvider } from "./AppContext";
 import { avisosDoCancelamento } from "@/features/caixa/regras/avisosDoCancelamento";
@@ -276,9 +277,12 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
       retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
 
+    // Segunda revisão: assinatura_ativa recusa também a assinatura cancelada, e
+    // quem está na janela pode ser o próprio gerente. A frase vale para todo
+    // bloqueio e diz onde resolver.
     expect(retorno).toEqual({ error: {
       code: "mensalidade_atrasada",
-      message: "A mensalidade do sistema está atrasada, e a venda só pode ser cancelada depois do pagamento. Peça ao dono ou ao gerente para pagar.",
+      message: "O sistema está bloqueado pela mensalidade, e a venda só pode ser cancelada depois do pagamento. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.",
     } });
     expect(reportarFalha).not.toHaveBeenCalled();
     expect(app.current.sales.find((s) => s.id === "venda-1").cancelada).toBeFalsy();
@@ -327,6 +331,11 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
 // gravar (Wi-Fi instável) ou quando outro aparelho cancelou antes. Sem tratar à
 // parte, toda nova tentativa caía em "Não foi possível cancelar a venda. Tente
 // novamente." para sempre, virava falha reportada e o estoque nunca voltava.
+//
+// Segunda revisão: a venda que o tempo real já marcou como cancelada aqui (a
+// janela continuou aberta depois da resposta perdida) cai no mesmo caminho, com
+// a mesma resposta: a nota consultada e o estoque a conferir, com o nome de cada
+// produto, porque depois do "Entendi" a venda some das telas.
 describe("cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)", () => {
   const jaCanceladaNoBanco = () => {
     respostas["rpc.cancelar_venda_fechada"] = { data: null, error: { code: "GMC01", message: "Esta venda já foi cancelada." } };
@@ -338,6 +347,8 @@ describe("cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)", 
     });
     return retorno;
   };
+  const PEDE_PARA_CONFERIR_X = "Confira no Estoque se estes produtos já voltaram: X. Se não voltaram, dê entrada deles.";
+  const registrosJaCancelada = () => vi.mocked(logAction).mock.calls.filter((c) => c[1] === "venda:cancelar:ja_cancelada");
 
   it("marca a venda como cancelada aqui, devolve o código próprio e não é falha", async () => {
     const app = montar();
@@ -352,7 +363,7 @@ describe("cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)", 
     expect(reportarInconsistencia).not.toHaveBeenCalled();
   });
 
-  it("não devolve o estoque sozinho, para não devolver duas vezes, e pede para conferir", async () => {
+  it("não devolve o estoque sozinho, para não devolver duas vezes, e pede para conferir cada produto pelo nome", async () => {
     const app = montar();
     await comVendaFechada(app);
     jaCanceladaNoBanco();
@@ -361,12 +372,26 @@ describe("cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)", 
     const retorno = await cancelar(app);
 
     expect(mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "entrada_estoque")).toEqual([]);
-    expect(retorno.pendencias).toEqual({ financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: true });
-    expect(avisosDoCancelamento(retorno)).toEqual([
-      "Esta venda já foi cancelada.",
-      "Confira o estoque dos produtos desta venda: o sistema não sabe se ele já voltou. Se não voltou, dê entrada deles em Estoque.",
-    ]);
-    // O cancelamento já foi registrado por quem cancelou de fato.
+    expect(retorno.pendencias).toEqual({
+      financeiroNaoCancelado: false,
+      estoqueNaoDevolvido: [],
+      estoqueAConferir: [{ produto_id: "1", nome: "X", quantidade: 1 }],
+    });
+    expect(avisosDoCancelamento(retorno)).toEqual(["Esta venda já foi cancelada.", PEDE_PARA_CONFERIR_X]);
+  });
+
+  // Quem chegou aqui não cancelou: a venda já estava cancelada. O evento do
+  // Jarvas é de quem cancelou; aqui fica só o registro próprio na atividade,
+  // para o dono ver que alguém tentou cancelar a venda já cancelada.
+  it("registra a tentativa na atividade com uma ação própria, sem emitir de novo o evento do cancelamento", async () => {
+    const app = montar();
+    await comVendaFechada(app);
+    jaCanceladaNoBanco();
+
+    await cancelar(app);
+
+    expect(registrosJaCancelada()).toEqual([[undefined, "venda:cancelar:ja_cancelada", expect.objectContaining({ venda_id: "venda-1" })]]);
+    expect(vi.mocked(logAction).mock.calls.filter((c) => c[1] === "venda:cancelar")).toEqual([]);
     expect(vi.mocked(emitirEvento).mock.calls.filter((c) => c[0] === "venda.cancelada")).toEqual([]);
   });
 
@@ -382,18 +407,87 @@ describe("cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)", 
     expect(avisosDoCancelamento(retorno)[1]).toMatch(/^Esta venda tem nota fiscal emitida/);
   });
 
-  it("tentar de novo não chama o banco outra vez: a venda já está cancelada aqui", async () => {
+  it("tentar de novo não chama o banco outra vez e dá a mesma resposta: nota consultada e estoque a conferir", async () => {
     const app = montar();
     await comVendaFechada(app);
     jaCanceladaNoBanco();
-    await cancelar(app);
+    const primeira = await cancelar(app);
     mockSupabase.rpc.mockClear();
+    vi.mocked(logAction).mockClear();
+    chamadas.length = 0;
 
-    const retorno = await cancelar(app);
+    const segunda = await cancelar(app);
 
-    expect(retorno.error).toEqual({ code: "ja_cancelada", message: "Esta venda já foi cancelada." });
     expect(chamadasCancelarVenda()).toEqual([]);
-    expect(avisosDoCancelamento(retorno)).toEqual(["Esta venda já foi cancelada."]);
+    expect(segunda).toEqual(primeira);
+    expect(chamadas.some((c) => c.tabela === "nfce_emitidas" && c.metodo === "select")).toBe(true);
+    expect(avisosDoCancelamento(segunda)).toEqual(["Esta venda já foi cancelada.", PEDE_PARA_CONFERIR_X]);
+    expect(registrosJaCancelada()).toHaveLength(1);
+  });
+});
+
+// Segunda revisão da rodada 205. A primeira tentativa perde a resposta (erro de
+// rede), a janela continua aberta, e o tempo real traz a venda já cancelada.
+// A nova tentativa não chega ao banco: a venda já consta cancelada aqui. Antes
+// ela voltava só "Esta venda já foi cancelada.", sem a nota e sem o estoque.
+describe("cancelarVendaFechada, a venda que o tempo real marcou como cancelada", () => {
+  const vendaDeDois = {
+    id: "venda-1", comanda: "5", total: 13,
+    items: [{ id: 1, name: "Coxinha", price: 4, qty: 2 }, { id: 2, name: "Refrigerante", price: 5, qty: 1 }],
+  };
+
+  /** O aviso do tempo real de `vendas`, como o canal entrega. */
+  const tempoRealDeVendas = () => {
+    for (const { value: canal } of mockSupabase.channel.mock.results) {
+      const ligacao = canal?.on?.mock.calls.find(([, filtro]) => filtro?.table === "vendas");
+      if (ligacao) return ligacao[2];
+    }
+    return null;
+  };
+
+  it("a nova tentativa mostra \"Esta venda já foi cancelada.\" com o aviso do estoque, sem chamar o banco de novo", async () => {
+    const app = montar();
+    await comVendaFechada(app, vendaDeDois);
+    respostas["rpc.cancelar_venda_fechada"] = { data: null, error: { message: "TypeError: Failed to fetch" } };
+
+    let primeira;
+    await act(async () => {
+      primeira = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+    expect(primeira.error).toMatchObject({ message: "TypeError: Failed to fetch" });
+    expect(app.current.sales.find((s) => s.id === "venda-1").cancelada).toBeFalsy();
+
+    // O cancelamento tinha gravado: o tempo real traz a venda relida do banco.
+    respostas["vendas.select"] = { data: {
+      id: "venda-1", comanda: "5", total: 13, at: new Date().toISOString(),
+      cancelada: true, motivo_cancelamento: "cliente desistiu", cancelada_por: "Gil Gerente", cancelada_em: new Date().toISOString(),
+    }, error: null };
+    respostas["venda_itens.select"] = { data: [
+      { venda_id: "venda-1", product_id: 1, nome: "Coxinha", preco: 4, qtd: 2 },
+      { venda_id: "venda-1", product_id: 2, nome: "Refrigerante", preco: 5, qtd: 1 },
+    ], error: null };
+    const aoMudar = tempoRealDeVendas();
+    expect(aoMudar).toEqual(expect.any(Function));
+    await act(async () => { aoMudar({ eventType: "UPDATE", new: { id: "venda-1" } }); });
+    await waitFor(() => expect(app.current.sales.find((s) => s.id === "venda-1").cancelada).toBe(true));
+    mockSupabase.rpc.mockClear();
+    chamadas.length = 0;
+
+    let segunda;
+    await act(async () => {
+      segunda = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+
+    expect(chamadasCancelarVenda()).toEqual([]);
+    expect(mockSupabase.rpc.mock.calls.filter(([nome]) => nome === "entrada_estoque")).toEqual([]);
+    expect(chamadas.some((c) => c.tabela === "nfce_emitidas" && c.metodo === "select")).toBe(true);
+    expect(segunda.error).toEqual({ code: "ja_cancelada", message: "Esta venda já foi cancelada." });
+    expect(segunda.pendencias.estoqueAConferir.map((p) => p.nome)).toEqual(["Coxinha", "Refrigerante"]);
+    expect(avisosDoCancelamento(segunda)).toEqual([
+      "Esta venda já foi cancelada.",
+      "Confira no Estoque se estes produtos já voltaram: Coxinha, Refrigerante. Se não voltaram, dê entrada deles.",
+    ]);
+    expect(reportarFalha).not.toHaveBeenCalled();
   });
 });
 

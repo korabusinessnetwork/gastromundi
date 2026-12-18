@@ -285,3 +285,33 @@ SELECT teste.conferir((SELECT cancelada AND cancelada_por = 'Ana Admin' AND moti
                          FROM public.vendas WHERE id = 'v-a1'),
   '7. quem cancelou é a admin logada');
 ROLLBACK;
+
+-- 8. Token de servidor com o usuário do app (segunda revisão). O gatilho saía
+-- antes de tudo quando o token dizia service_role, sem olhar current_user: com
+-- request.jwt.claims de service_role e current_user = authenticated, o
+-- cancelamento direto e a reescrita da trilha passavam. Agora o retorno
+-- antecipado exige que current_user não seja o do app; o servidor de verdade
+-- (current_user = service_role) continua corrigindo direto na tabela.
+BEGIN;
+SELECT teste.funcionarios_da_autorizacao();
+SELECT teste.vendas_da_autorizacao();
+SELECT set_config('request.jwt.claims', json_build_object(
+  'sub', 'cb000000-0000-0000-0000-00000000000a', 'role', 'service_role',
+  'app_metadata', json_build_object('gastro_role', 'caixa', 'tenant_id', :A)
+)::text, true);
+SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa_do_cancelamento($$UPDATE public.vendas SET motivo_cancelamento = 'reescrito' WHERE id = 'v-a2'$$) LIKE '42501 %',
+  '8. com token de servidor e o usuário do app, o caixa não reescreve a trilha de venda já cancelada');
+SELECT teste.conferir(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada = true, motivo_cancelamento = 'sem gerente' WHERE id = 'v-a1'$$) LIKE '42501 %',
+  '8. nem cancela a venda direto na tabela');
+RESET ROLE;
+SELECT teste.conferir((SELECT motivo_cancelamento = 'erro antigo' AND cancelada_por = 'Gil Gerente' FROM public.vendas WHERE id = 'v-a2'),
+  '8. a trilha da venda já cancelada continua a mesma');
+SELECT teste.conferir(teste.venda_a1_intacta(), '8. a venda que vale continua valendo');
+SELECT set_config('request.jwt.claims', '{"role": "service_role"}', true);
+SET LOCAL ROLE service_role;
+UPDATE public.vendas SET motivo_cancelamento = 'corrigido pelo servidor' WHERE id = 'v-a2';
+RESET ROLE;
+SELECT teste.conferir((SELECT motivo_cancelamento = 'corrigido pelo servidor' FROM public.vendas WHERE id = 'v-a2'),
+  '8. o servidor de verdade continua corrigindo a trilha direto na tabela');
+ROLLBACK;
