@@ -7,7 +7,15 @@ import { gravarConfig } from "./gravarConfig";
 import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
 import { gravarFechamento, registrarMovimento, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
-import { SENHA_RECUSADA_NO_CANCELAMENTO } from "@/features/caixa/regras/avisosDoCancelamento";
+import {
+  SENHA_RECUSADA_NO_CANCELAMENTO,
+  CODIGO_VENDA_JA_CANCELADA_NO_BANCO,
+  CODIGO_VENDA_JA_CANCELADA,
+  VENDA_JA_CANCELADA,
+  CODIGO_MENSALIDADE_ATRASADA,
+  MENSALIDADE_ATRASADA_NO_CANCELAMENTO,
+  recusaDaMensalidade,
+} from "@/features/caixa/regras/avisosDoCancelamento";
 import { estadoDoCaixaDaConfig } from "@/features/caixa/regras/caixa";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { lerValor, validarMovimento } from "@/features/caixa/regras/caixaMovimentos";
@@ -137,6 +145,17 @@ export function CaixaProvider({ children }) {
       if (/muitas tentativas/i.test(String(error.message ?? ""))) {
         return { error: { code: "senha_nao_verificada", message: error.message } };
       }
+      // A venda já estava cancelada no banco: a resposta se perdeu depois de
+      // gravar (Wi-Fi instável) ou outro aparelho cancelou antes. Não é falha,
+      // e tentar de novo daria sempre a mesma recusa.
+      if (error.code === CODIGO_VENDA_JA_CANCELADA_NO_BANCO) {
+        return { error: { code: CODIGO_VENDA_JA_CANCELADA, message: VENDA_JA_CANCELADA }, jaCanceladaNoBanco: true };
+      }
+      // Mensalidade atrasada: frase própria, porque "tente novamente" não
+      // resolve. É o bloqueio funcionando, não falha do sistema.
+      if (recusaDaMensalidade(error)) {
+        return { error: { code: CODIGO_MENSALIDADE_ATRASADA, message: MENSALIDADE_ATRASADA_NO_CANCELAMENTO } };
+      }
       if (!isErroDeRede(error)) reportarFalha(error, { acao: "cancelarVendaFechada", venda_id: vendaId });
       return { error };
     }
@@ -219,7 +238,7 @@ export function CaixaProvider({ children }) {
   const cancelarVendaFechada = async (vendaId, motivo, senha) => {
     const alvo = sales.find(s => s && s.id === vendaId);
     if (!alvo) return { error: { code: "venda_nao_encontrada", message: "Venda não encontrada." } };
-    if (alvo.cancelada) return { error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." } };
+    if (alvo.cancelada) return { error: { code: CODIGO_VENDA_JA_CANCELADA, message: VENDA_JA_CANCELADA } };
 
     const canceladaPor = currentUser?.name ?? currentUser?.username ?? null;
     const canceladaEm = new Date().toISOString();
@@ -232,6 +251,21 @@ export function CaixaProvider({ children }) {
     };
 
     const resultado = await cancelarPelaFuncaoDoBanco(vendaId, { motivo, senha, canceladaPor, canceladaEm });
+    if (resultado.jaCanceladaNoBanco) {
+      // O banco já tinha cancelado a venda e os lançamentos dela, num passo só.
+      // Aqui ela passa a constar como cancelada (o tempo real traz o motivo e
+      // quem cancelou). O estoque NÃO volta sozinho: se quem cancelou de fato
+      // já devolveu, devolver de novo dobraria a entrada na corrida entre
+      // aparelhos. Vira pendência para conferir, e a nota é consultada porque
+      // a resposta perdida também deixou sem o aviso dela.
+      setSalesLocal(prev => prev.map(s => (s && s.id === vendaId ? { ...s, cancelada: true } : s)));
+      const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
+      return {
+        error: resultado.error,
+        notaAutorizada,
+        pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: true },
+      };
+    }
     if (resultado.error) return { error: resultado.error };
     const { erroLancamentos: eLanc, lancamentosCancelados } = resultado;
 

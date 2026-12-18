@@ -174,6 +174,41 @@ describe("Sidebar, cancelar venda fechada", () => {
     expect(await screen.findByText("Não foi possível cancelar a venda. Tente novamente.")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Senha")).toHaveAttribute("aria-invalid", "false");
   });
+
+  // Ajuste da revisão da rodada 205: a venda que o banco já tinha cancelado (a
+  // resposta se perdeu, ou outro aparelho cancelou antes) não é erro. A janela
+  // diz isso e pede para conferir o estoque, em vez de pedir para tentar de novo.
+  it("venda que já estava cancelada: a janela diz isso e pede para conferir o estoque", async () => {
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({
+      error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." },
+      notaAutorizada: false,
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: true },
+    }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada });
+
+    await abrirCancelamento(user);
+
+    const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
+    expect(janela).toHaveTextContent("Esta venda já foi cancelada.");
+    expect(janela).toHaveTextContent("Confira o estoque dos produtos desta venda");
+    expect(screen.queryByText("Não foi possível cancelar a venda. Tente novamente.")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
+  });
+
+  it("estabelecimento bloqueado pela mensalidade: a frase própria aparece no aviso geral", async () => {
+    const frase = "A mensalidade do sistema está atrasada, e a venda só pode ser cancelada depois do pagamento. Peça ao dono ou ao gerente para pagar.";
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: { code: "mensalidade_atrasada", message: frase } }));
+    const user = userEvent.setup();
+    setup({ sales: [VENDA], cancelarVendaFechada });
+
+    await abrirCancelamento(user);
+
+    expect(await screen.findByText(frase)).toHaveClass("sidebar__erro-generico");
+    expect(screen.queryByText("Não foi possível cancelar a venda. Tente novamente.")).toBeNull();
+    expect(screen.getByPlaceholderText("Senha")).toHaveAttribute("aria-invalid", "false");
+  });
 });
 
 describe("Sidebar, relatório pede senha para quem não tem a permissão", () => {

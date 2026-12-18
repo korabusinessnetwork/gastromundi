@@ -5,7 +5,10 @@ import { verificarSenhaUsuario } from "@/features/sessao/dados/adminAuth";
 import { getSizes } from "@/constants/sizes";
 import { useResponsive } from "@/utils/hooks";
 import MODULOS from "@/constants/modulos";
-import { avisosDoCancelamento, RECUSAS_DA_SENHA_NO_CANCELAMENTO, SENHA_RECUSADA_NO_CANCELAMENTO } from "@/features/caixa/regras/avisosDoCancelamento";
+import {
+  avisosDoCancelamento, RECUSAS_DA_SENHA_NO_CANCELAMENTO, SENHA_RECUSADA_NO_CANCELAMENTO,
+  CODIGO_VENDA_JA_CANCELADA, CODIGO_MENSALIDADE_ATRASADA,
+} from "@/features/caixa/regras/avisosDoCancelamento";
 import { CARGOS_MOVIMENTO_CAIXA } from "@/components/desktop/sidebar/apoio";
 
 // Estado e ações da barra lateral do computador: navegação por permissão, relatório do
@@ -65,7 +68,14 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
         setCancelSenhaErro(error.message || SENHA_RECUSADA_NO_CANCELAMENTO);
         return;
       }
-      if (error) { setCancelErro("Não foi possível cancelar a venda. Tente novamente."); return; }
+      // A venda já estava cancelada (a resposta se perdeu, ou outro aparelho
+      // cancelou antes): não é erro. A janela "Venda cancelada" diz isso e o
+      // que conferir, em vez de pedir para tentar de novo para sempre.
+      if (error?.code === CODIGO_VENDA_JA_CANCELADA) { setAvisosCancelada(avisosDoCancelamento(retorno)); return; }
+      if (error) {
+        setCancelErro(error.code === CODIGO_MENSALIDADE_ATRASADA ? error.message : "Não foi possível cancelar a venda. Tente novamente.");
+        return;
+      }
       const avisos = avisosDoCancelamento(retorno);
       if (avisos.length) { setAvisosCancelada(avisos); return; }
       setCancelVenda(null);

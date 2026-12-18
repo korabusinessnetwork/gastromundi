@@ -7,6 +7,11 @@
 -- cancelava sem gerente. Agora a função cancelar_venda_fechada confere cargo,
 -- estabelecimento, mensalidade, motivo, venda e senha, e só então cancela a
 -- venda e os lançamentos dela; o gatilho recusa o cancelamento direto.
+--
+-- Ajuste da revisão da rodada 205 (blocos 6 e 7): o usuário comum também não
+-- reescreve a trilha de uma venda já cancelada, não insere venda já cancelada
+-- e não cancela pelo upsert; e o admin cancela pela função com a senha do
+-- gerente.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
@@ -50,17 +55,20 @@ GRANT EXECUTE ON FUNCTION teste.como_usuario(text, uuid, uuid), teste.recusa_do_
 
 -- Funcionários das duas lojas, com a conta de login de cada um. A senha do
 -- gerente da loja A é 'senha-do-gil'; a do gerente da loja B, 'senha-do-beto'.
+-- A admin da loja A é a Ana.
 CREATE OR REPLACE FUNCTION teste.funcionarios_da_autorizacao() RETURNS void LANGUAGE sql AS $$
   INSERT INTO auth.users (id, email, encrypted_password) VALUES
     ('cb000000-0000-0000-0000-00000000000a', 'caixa-a@loja.test', extensions.crypt('senha-da-carla', extensions.gen_salt('bf'))),
     ('cb000000-0000-0000-0000-00000000000b', 'gerente-a@loja.test', extensions.crypt('senha-do-gil', extensions.gen_salt('bf'))),
     ('cb000000-0000-0000-0000-00000000000c', 'garcom-a@loja.test', extensions.crypt('senha-da-gabi', extensions.gen_salt('bf'))),
-    ('cb000000-0000-0000-0000-00000000000d', 'gerente-b@loja.test', extensions.crypt('senha-do-beto', extensions.gen_salt('bf')));
+    ('cb000000-0000-0000-0000-00000000000d', 'gerente-b@loja.test', extensions.crypt('senha-do-beto', extensions.gen_salt('bf'))),
+    ('cb000000-0000-0000-0000-00000000000e', 'admin-a@loja.test', extensions.crypt('senha-da-ana', extensions.gen_salt('bf')));
   INSERT INTO public.users (id, name, username, role, tenant_id, auth_id) VALUES
     (9401, 'Carla do Caixa', 'carla94', 'caixa', 'aaaaaaaa-0000-0000-0000-000000000001', 'cb000000-0000-0000-0000-00000000000a'),
     (9402, 'Gil Gerente', 'gil94', 'gerente', 'aaaaaaaa-0000-0000-0000-000000000001', 'cb000000-0000-0000-0000-00000000000b'),
     (9403, 'Gabi Garçom', 'gabi94', 'garcom', 'aaaaaaaa-0000-0000-0000-000000000001', 'cb000000-0000-0000-0000-00000000000c'),
-    (9404, 'Beto Gerente B', 'beto94', 'gerente', 'bbbbbbbb-0000-0000-0000-000000000002', 'cb000000-0000-0000-0000-00000000000d');
+    (9404, 'Beto Gerente B', 'beto94', 'gerente', 'bbbbbbbb-0000-0000-0000-000000000002', 'cb000000-0000-0000-0000-00000000000d'),
+    (9405, 'Ana Admin', 'ana94', 'admin', 'aaaaaaaa-0000-0000-0000-000000000001', 'cb000000-0000-0000-0000-00000000000e');
 $$;
 
 -- Vendas e lançamentos das duas lojas.
@@ -218,4 +226,62 @@ SELECT teste.conferir((SELECT cancelada_por = 'Gil Gerente' FROM public.vendas W
 SELECT set_config('request.jwt.claims', '', true);
 SELECT teste.conferir(teste.linhas_do_comando($$UPDATE public.vendas SET cancelada = true WHERE id = 'v-b1'$$) = 1,
   '5. o dono do banco continua corrigindo direto na tabela');
+ROLLBACK;
+
+-- 6. A trilha do cancelamento. O gatilho recusava só a passagem de `cancelada`
+-- para verdadeiro: o caixa ainda reescrevia o motivo, quem cancelou e a hora de
+-- uma venda já cancelada, e inseria uma venda que já nascia cancelada. Agora
+-- qualquer mudança direta nos quatro campos é recusada, no UPDATE, no INSERT e
+-- nos dois lados do upsert; a venda nova continua entrando pela gravação do app.
+BEGIN;
+SELECT teste.funcionarios_da_autorizacao();
+SELECT teste.vendas_da_autorizacao();
+SELECT teste.como_usuario('caixa', :A, 'cb000000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada)
+                                                       VALUES ('v-a1', 30, 'aaaaaaaa-0000-0000-0000-000000000001', true)
+                                                       ON CONFLICT (id) DO UPDATE SET cancelada = EXCLUDED.cancelada$$) LIKE '42501 %',
+  '6. o upsert do caixa não cancela a venda');
+SELECT teste.conferir(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id)
+                                                       VALUES ('v-a1', 30, 'aaaaaaaa-0000-0000-0000-000000000001')
+                                                       ON CONFLICT (id) DO UPDATE SET cancelada = true, motivo_cancelamento = 'sem gerente'$$) LIKE '42501 %',
+  '6. nem pelo lado do UPDATE do upsert');
+SELECT teste.conferir(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada, motivo_cancelamento, cancelada_por, cancelada_em)
+                                                       VALUES ('v-a9', 10, 'aaaaaaaa-0000-0000-0000-000000000001', true, 'sem gerente', 'Carla do Caixa', now())$$) LIKE '42501 %',
+  '6. o caixa não insere uma venda já cancelada');
+SELECT teste.conferir(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada_por)
+                                                       VALUES ('v-a9', 10, 'aaaaaaaa-0000-0000-0000-000000000001', 'Gil Gerente')$$) LIKE '42501 %',
+  '6. nem uma venda que vale com a trilha do cancelamento preenchida');
+SELECT teste.conferir(teste.recusa_do_cancelamento($$UPDATE public.vendas SET motivo_cancelamento = 'reescrito' WHERE id = 'v-a2'$$) LIKE '42501 %',
+  '6. o caixa não reescreve o motivo de uma venda já cancelada');
+SELECT teste.conferir(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada_por = 'Carla do Caixa', cancelada_em = now() WHERE id = 'v-a2'$$) LIKE '42501 %',
+  '6. nem quem cancelou e a hora');
+SELECT teste.conferir(public.registrar_venda_completa('{"id": "v-a8", "total": 12}'::jsonb) = 'gravada',
+  '6. a venda nova continua entrando pela gravação do app');
+RESET ROLE;
+SELECT teste.conferir(teste.venda_a1_intacta(), '6. o upsert não mudou a venda nem os lançamentos');
+SELECT teste.conferir((SELECT motivo_cancelamento = 'erro antigo' AND cancelada_por = 'Gil Gerente' AND cancelada_em < now() - interval '23 hours'
+                         FROM public.vendas WHERE id = 'v-a2'),
+  '6. a trilha da venda já cancelada continua a mesma');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.vendas WHERE id = 'v-a9'),
+  '6. nenhuma venda já cancelada entrou');
+SELECT teste.conferir((SELECT cancelada IS NOT TRUE AND motivo_cancelamento IS NULL FROM public.vendas WHERE id = 'v-a8'),
+  '6. a venda gravada pelo app entrou valendo');
+SELECT set_config('request.jwt.claims', '', true);
+SELECT teste.conferir(teste.linhas_do_comando($$UPDATE public.vendas SET motivo_cancelamento = 'corrigido pelo dono' WHERE id = 'v-a2'$$) = 1,
+  '6. o dono do banco continua corrigindo a trilha direto na tabela');
+ROLLBACK;
+
+-- 7. O admin também cancela pela função, com a senha do gerente, e fica como
+-- quem cancelou.
+BEGIN;
+SELECT teste.funcionarios_da_autorizacao();
+SELECT teste.vendas_da_autorizacao();
+SELECT teste.como_usuario('admin', :A, 'cb000000-0000-0000-0000-00000000000e'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_venda('v-a1', 'pedido do dono', 'senha-do-gil')::jsonb
+  = '{"cancelada": true, "lancamentos_cancelados": 2}'::jsonb,
+  '7. a admin cancela pela função com a senha do gerente');
+RESET ROLE;
+SELECT teste.conferir((SELECT cancelada AND cancelada_por = 'Ana Admin' AND motivo_cancelamento = 'pedido do dono'
+                         FROM public.vendas WHERE id = 'v-a1'),
+  '7. quem cancelou é a admin logada');
 ROLLBACK;

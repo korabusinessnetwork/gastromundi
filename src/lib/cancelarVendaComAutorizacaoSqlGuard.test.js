@@ -1,7 +1,11 @@
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { describe, it, expect } from "vitest";
-import { SENHA_RECUSADA_NO_CANCELAMENTO } from "@/features/caixa/regras/avisosDoCancelamento";
+import {
+  SENHA_RECUSADA_NO_CANCELAMENTO,
+  RECUSA_DA_MENSALIDADE_NO_BANCO,
+  CODIGO_VENDA_JA_CANCELADA_NO_BANCO,
+} from "@/features/caixa/regras/avisosDoCancelamento";
 
 /**
  * Guard da 20270203 (TD035, rodada 205).
@@ -21,6 +25,13 @@ import { SENHA_RECUSADA_NO_CANCELAMENTO } from "@/features/caixa/regras/avisosDo
  * acabou de contar, e o limite de 5 tentativas por minuto deixaria de valer
  * para quem chama por aqui.
  *
+ * Ajuste da revisão da rodada 205: o gatilho recusava só a passagem de
+ * `cancelada` para verdadeiro, e o usuário comum ainda reescrevia o motivo, quem
+ * cancelou e a hora de uma venda já cancelada, ou inseria uma venda já
+ * cancelada. Agora qualquer diferença nos quatro campos de cancelamento é
+ * recusada para usuário comum, e um gatilho no INSERT recusa a venda que já
+ * nasce cancelada ou com a trilha do cancelamento preenchida.
+ *
  * Comportamento real em scripts/cenarios-banco/94-cancelar-venda-com-autorizacao.sql.
  */
 
@@ -35,6 +46,7 @@ const JANELA = readFileSync(join(RAIZ, "src", "components", "desktop", "sidebar"
 const TETO_DA_TELA = Number(JANELA.match(/maxLength=\{(\d+)\}/)?.[1]);
 
 const ASSINATURA = "public.cancelar_venda_fechada(p_venda_id text, p_motivo text, p_senha text)";
+const CAMPOS_DO_CANCELAMENTO = ["cancelada", "cancelada_em", "cancelada_por", "motivo_cancelamento"];
 
 const corpoDe = (sql, cabecalho) => {
   const inicio = sql.indexOf(cabecalho);
@@ -119,7 +131,31 @@ function problemasDaFuncao(sql) {
   return problemas;
 }
 
-/** O gatilho: tudo o que fazia, mais a recusa do cancelamento direto de usuário comum. */
+/**
+ * Os campos comparados em `(NEW.a, NEW.b) IS DISTINCT FROM (OLD.a, OLD.b)`, em
+ * ordem alfabética, ou null quando não há a comparação ou os dois lados não
+ * comparam os mesmos campos na mesma ordem.
+ */
+function camposComparados(condicao) {
+  const m = condicao.match(/\(([^()]*)\)\s+IS DISTINCT FROM\s+\(([^()]*)\)/);
+  if (!m) return null;
+  const lado = (texto, prefixo) => texto.split(",").map((c) => c.trim())
+    .map((c) => (c.startsWith(`${prefixo}.`) ? c.slice(prefixo.length + 1) : null));
+  const novos = lado(m[1], "NEW");
+  const antigos = lado(m[2], "OLD");
+  if (novos.includes(null) || novos.join() !== antigos.join()) return null;
+  return [...novos].sort();
+}
+
+/** A condição do último IF antes do RETURN NEW, que recusa com 42501. */
+const condicaoDaUltimaRecusa = (corpo) => (corpo.match(
+  /IF ([^;]*?) THEN\s+RAISE EXCEPTION '[^']+'\s+USING ERRCODE = 'insufficient_privilege';\s+END IF;\s+RETURN NEW;\s*END;/,
+)?.[1] ?? "").trim();
+
+/**
+ * O gatilho do UPDATE: tudo o que fazia, mais a recusa de qualquer mudança de
+ * usuário comum nos campos de cancelamento (cancelar, e reescrever a trilha).
+ */
 function problemasDoGatilho(sql) {
   const corpo = corpoDe(sql, "CREATE OR REPLACE FUNCTION public.venda_so_cancelamento()");
   if (!corpo) return ["sem o gatilho"];
@@ -137,13 +173,36 @@ function problemasDoGatilho(sql) {
   if (!/IF OLD\.cancelada IS TRUE AND NEW\.cancelada IS NOT TRUE THEN\s+RAISE EXCEPTION/.test(corpo)) {
     problemas.push("perdeu a trava de venda cancelada voltar a valer");
   }
-  const direto = corpo.match(/IF ([^;]*?) THEN\s+RAISE EXCEPTION '[^']+'\s+USING ERRCODE = 'insufficient_privilege';\s+END IF;\s+RETURN NEW;\s*END;/);
-  const condicao = direto?.[1] ?? "";
-  if (!/current_user IN \('authenticated', 'anon'\)/.test(condicao)
-      || !/OLD\.cancelada IS NOT TRUE/.test(condicao) || !/NEW\.cancelada IS TRUE/.test(condicao)) {
+  const condicao = condicaoDaUltimaRecusa(corpo);
+  if (!/^current_user IN \('authenticated', 'anon'\)\s+AND\s/.test(condicao)) {
     problemas.push("não recusa o cancelamento direto de usuário comum");
   }
+  if (camposComparados(condicao)?.join() !== CAMPOS_DO_CANCELAMENTO.join()) {
+    problemas.push("deixa usuário comum reescrever a trilha do cancelamento direto na tabela");
+  }
   if (/auth\.role\(\)/.test(condicao)) problemas.push("decide pelo token, que dentro da função continua authenticated");
+  return problemas;
+}
+
+/** O gatilho do INSERT: usuário comum não insere venda já cancelada nem com a trilha do cancelamento. */
+function problemasDoGatilhoDoInsert(sql) {
+  const corpo = corpoDe(sql, "CREATE OR REPLACE FUNCTION public.venda_nasce_sem_cancelamento()");
+  if (!corpo) return ["sem o gatilho do INSERT"];
+  const problemas = [];
+  const cabecalho = corpo.slice(0, corpo.indexOf("AS $$"));
+  if (!/RETURNS trigger\s+LANGUAGE plpgsql/.test(cabecalho)) problemas.push("a função do INSERT não é de gatilho");
+  if (/SECURITY DEFINER/.test(cabecalho)) problemas.push("o gatilho do INSERT roda como dono, e current_user nunca seria o do app");
+  if (!/SET search_path = public/.test(cabecalho)) problemas.push("o gatilho do INSERT não fixa o search_path");
+
+  const condicao = condicaoDaUltimaRecusa(corpo);
+  const grupo = condicao.match(/^current_user IN \('authenticated', 'anon'\)\s+AND\s+\(([\s\S]*)\)$/)?.[1];
+  if (grupo === undefined) problemas.push("não decide o usuário comum por current_user no INSERT");
+  const testes = (grupo ?? "").split(/\s+OR\s+/).map((t) => t.trim()).sort();
+  const esperados = ["NEW.cancelada IS TRUE", ...CAMPOS_DO_CANCELAMENTO.filter((c) => c !== "cancelada").map((c) => `NEW.${c} IS NOT NULL`)].sort();
+  if (testes.join("|") !== esperados.join("|")) {
+    problemas.push("deixa usuário comum inserir venda já cancelada ou com a trilha do cancelamento");
+  }
+  if (/auth\.role\(\)/.test(condicao)) problemas.push("o INSERT decide pelo token");
   return problemas;
 }
 
@@ -164,9 +223,58 @@ describe(`cancelar venda com a senha conferida no banco (${NOME})`, () => {
     expect(SQL).toContain(`'${SENHA_RECUSADA_NO_CANCELAMENTO}'`);
   });
 
-  it("o gatilho continua com as travas de antes e recusa o cancelamento direto", () => {
+  // O app reconhece a mensalidade atrasada e a venda já cancelada pelo que o
+  // banco levanta, para dar a frase própria de cada uma. Os dois lados não podem
+  // divergir.
+  it("a recusa da mensalidade e a da venda já cancelada são as que o app reconhece", () => {
+    expect(SQL).toMatch(new RegExp(
+      `IF public\\.assinatura_ativa\\(v_tenant\\) IS NOT TRUE THEN\\s+RAISE EXCEPTION '${RECUSA_DA_MENSALIDADE_NO_BANCO.replace(/\./g, "\\.")}'\\s+USING ERRCODE = 'insufficient_privilege';`,
+    ));
+    expect(SQL).toMatch(new RegExp(
+      `IF v_cancelada IS TRUE THEN\\s+RAISE EXCEPTION '[^']+'\\s+USING ERRCODE = '${CODIGO_VENDA_JA_CANCELADA_NO_BANCO}';`,
+    ));
+  });
+
+  it("o gatilho continua com as travas de antes e recusa qualquer mudança direta no cancelamento", () => {
     expect(problemasDoGatilho(SQL)).toEqual([]);
     expect(SQL).toMatch(/DROP TRIGGER IF EXISTS venda_so_cancelamento ON public\.vendas;\s+CREATE TRIGGER venda_so_cancelamento BEFORE UPDATE ON public\.vendas\s+FOR EACH ROW EXECUTE FUNCTION public\.venda_so_cancelamento\(\);/);
+  });
+
+  it("o gatilho do INSERT recusa a venda que já nasce cancelada ou com a trilha do cancelamento", () => {
+    expect(problemasDoGatilhoDoInsert(SQL)).toEqual([]);
+    expect(SQL).toMatch(/DROP TRIGGER IF EXISTS venda_nasce_sem_cancelamento ON public\.vendas;\s+CREATE TRIGGER venda_nasce_sem_cancelamento BEFORE INSERT ON public\.vendas\s+FOR EACH ROW EXECUTE FUNCTION public\.venda_nasce_sem_cancelamento\(\);/);
+  });
+
+  it("a conferência pega o gatilho que só recusa a passagem de cancelada, ou que esquece um campo (prova da regex)", () => {
+    const comparacao = /\(NEW\.cancelada, NEW\.motivo_cancelamento, NEW\.cancelada_por, NEW\.cancelada_em\)\s+IS DISTINCT FROM \(OLD\.cancelada, OLD\.motivo_cancelamento, OLD\.cancelada_por, OLD\.cancelada_em\)/;
+    const soAPassagem = SQL.replace(comparacao, "OLD.cancelada IS NOT TRUE AND NEW.cancelada IS TRUE");
+    expect(soAPassagem).not.toBe(SQL);
+    expect(problemasDoGatilho(soAPassagem)).toEqual(["deixa usuário comum reescrever a trilha do cancelamento direto na tabela"]);
+    const semAHora = SQL.replace(comparacao, "(NEW.cancelada, NEW.motivo_cancelamento, NEW.cancelada_por)\n       IS DISTINCT FROM (OLD.cancelada, OLD.motivo_cancelamento, OLD.cancelada_por)");
+    expect(semAHora).not.toBe(SQL);
+    expect(problemasDoGatilho(semAHora)).toEqual(["deixa usuário comum reescrever a trilha do cancelamento direto na tabela"]);
+  });
+
+  it("a conferência pega o INSERT que esquece um campo, decide pelo token ou roda como dono (prova da regex)", () => {
+    const semAHora = SQL.replace(/\s+OR NEW\.cancelada_em IS NOT NULL/, "");
+    expect(semAHora).not.toBe(SQL);
+    expect(problemasDoGatilhoDoInsert(semAHora)).toEqual(["deixa usuário comum inserir venda já cancelada ou com a trilha do cancelamento"]);
+    const peloToken = SQL.replace(
+      /(FUNCTION public\.venda_nasce_sem_cancelamento\(\)[\s\S]*?)IF current_user IN \('authenticated', 'anon'\)/,
+      "$1IF auth.role() IN ('authenticated', 'anon')",
+    );
+    expect(peloToken).not.toBe(SQL);
+    expect(problemasDoGatilhoDoInsert(peloToken)).toEqual([
+      "não decide o usuário comum por current_user no INSERT",
+      "deixa usuário comum inserir venda já cancelada ou com a trilha do cancelamento",
+      "o INSERT decide pelo token",
+    ]);
+    const comoDono = SQL.replace(
+      /(FUNCTION public\.venda_nasce_sem_cancelamento\(\)\s+RETURNS trigger\s+LANGUAGE plpgsql)/,
+      "$1\nSECURITY DEFINER",
+    );
+    expect(comoDono).not.toBe(SQL);
+    expect(problemasDoGatilhoDoInsert(comoDono)).toEqual(["o gatilho do INSERT roda como dono, e current_user nunca seria o do app"]);
   });
 
   it("a conferência pega a senha errada que levanta erro (prova da regex)", () => {

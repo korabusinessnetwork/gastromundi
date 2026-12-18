@@ -19,11 +19,47 @@ export const SENHA_RECUSADA_NO_CANCELAMENTO = "Senha incorreta. Apenas admin ou 
 export const RECUSAS_DA_SENHA_NO_CANCELAMENTO = ["senha_incorreta", "senha_nao_verificada"];
 
 /**
- * @param {{ notaAutorizada?: boolean|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number }> } }} retorno
+ * A venda que o banco já tinha cancelado: a resposta da função se perdeu
+ * depois de gravar (Wi-Fi instável) ou outro aparelho cancelou antes. O banco
+ * recusa com o código próprio GMC01 (migration 20270203), e o app devolve
+ * `ja_cancelada`, que não é falha: a janela "Venda cancelada" diz isso e pede
+ * para conferir o estoque. O guard cancelarVendaComAutorizacaoSqlGuard confere
+ * que o código do banco é este.
+ */
+export const CODIGO_VENDA_JA_CANCELADA_NO_BANCO = "GMC01";
+export const CODIGO_VENDA_JA_CANCELADA = "ja_cancelada";
+export const VENDA_JA_CANCELADA = "Esta venda já foi cancelada.";
+
+/**
+ * A recusa da mensalidade, como o banco levanta (42501, migration 20270203),
+ * e a frase que a janela mostra no lugar dela. O guard confere que o texto do
+ * banco é este, porque o app reconhece a recusa por ele (o 42501 é também o do
+ * cargo sem permissão).
+ */
+export const RECUSA_DA_MENSALIDADE_NO_BANCO = "O estabelecimento está bloqueado pela mensalidade.";
+export const CODIGO_MENSALIDADE_ATRASADA = "mensalidade_atrasada";
+export const MENSALIDADE_ATRASADA_NO_CANCELAMENTO =
+  "A mensalidade do sistema está atrasada, e a venda só pode ser cancelada depois do pagamento. Peça ao dono ou ao gerente para pagar.";
+
+/** @param {{ code?: string, message?: string }|null|undefined} error */
+export function recusaDaMensalidade(error) {
+  return error?.code === "42501" && error?.message === RECUSA_DA_MENSALIDADE_NO_BANCO;
+}
+
+/**
+ * Com `error.code` igual a `ja_cancelada`, a venda já estava cancelada, e o
+ * primeiro aviso diz isso; `pendencias.estoqueAConferir` pede para conferir o
+ * estoque que o app não devolveu de novo. Qualquer outra recusa não vira aviso
+ * desta janela.
+ *
+ * @param {{ error?: { code?: string }|null, notaAutorizada?: boolean|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number }>, estoqueAConferir?: boolean } }} retorno
  * @returns {string[]}
  */
-export function avisosDoCancelamento({ notaAutorizada, pendencias } = {}) {
+export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {}) {
+  const jaCancelada = error?.code === CODIGO_VENDA_JA_CANCELADA;
+  if (error && !jaCancelada) return [];
   const avisos = [];
+  if (jaCancelada) avisos.push(VENDA_JA_CANCELADA);
   if (notaAutorizada === true) {
     avisos.push(`Esta venda tem nota fiscal emitida, e a nota continua valendo. Cancele a nota em Gestão, Notas emitidas. ${PRAZO_SEFAZ}`);
   } else if (notaAutorizada === null) {
@@ -37,6 +73,9 @@ export function avisosDoCancelamento({ notaAutorizada, pendencias } = {}) {
     .filter(Boolean);
   if (naoVoltaram.length) {
     avisos.push(`Estes produtos não voltaram ao estoque: ${naoVoltaram.join(", ")}. Dê entrada deles em Estoque.`);
+  }
+  if (pendencias?.estoqueAConferir) {
+    avisos.push("Confira o estoque dos produtos desta venda: o sistema não sabe se ele já voltou. Se não voltou, dê entrada deles em Estoque.");
   }
   return avisos;
 }

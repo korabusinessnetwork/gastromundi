@@ -40,13 +40,23 @@
 --    a frase que a janela mostra.
 --
 -- 2. O gatilho venda_so_cancelamento continua fazendo tudo o que fazia e
---    passa a recusar que usuário comum mude `cancelada` de falso para
---    verdadeiro direto na tabela (42501). "Usuário comum" é decidido por
---    current_user ('authenticated' ou 'anon'), e não por auth.role(): dentro
---    da função acima, que é SECURITY DEFINER, o token continua dizendo
---    'authenticated', mas current_user é o dono, e é assim que ela passa.
---    Pelo mesmo motivo a função do gatilho NÃO é SECURITY DEFINER (molde em
---    20270130). O servidor e o dono do banco seguem livres.
+--    passa a recusar que usuário comum mude direto na tabela qualquer um dos
+--    quatro campos de cancelamento (42501): nem cancelar, nem reescrever o
+--    motivo, quem cancelou ou a hora de uma venda já cancelada (a trilha do
+--    cancelamento). "Usuário comum" é decidido por current_user
+--    ('authenticated' ou 'anon'), e não por auth.role(): dentro da função
+--    acima, que é SECURITY DEFINER, o token continua dizendo 'authenticated',
+--    mas current_user é o dono, e é assim que ela passa. Pelo mesmo motivo a
+--    função do gatilho NÃO é SECURITY DEFINER (molde em 20270130). O servidor
+--    e o dono do banco seguem livres.
+--
+-- 3. Um gatilho novo no INSERT, venda_nasce_sem_cancelamento, recusa que
+--    usuário comum insira uma venda já cancelada ou com algum campo da trilha
+--    preenchido (42501). Sem ele, o caixa inseria pela API a venda já
+--    cancelada, e o upsert levava o cancelamento pelo lado do INSERT. A
+--    gravação do app (registrar_venda_completa, 20270110) não grava essas
+--    colunas, e as vendas do delivery e das migrations rodam como dono: nada
+--    que grava venda hoje passa a ser recusado.
 --
 -- Nenhuma regra nem permissão de tabela nova. O app novo cai no caminho de
 -- antes quando esta função ainda não existe; o app velho (aberto antes do
@@ -142,7 +152,7 @@ REVOKE ALL ON FUNCTION public.cancelar_venda_fechada(text, text, text) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.cancelar_venda_fechada(text, text, text) TO authenticated;
 
 -- ── O gatilho: venda fechada só muda no cancelamento, e o cancelamento
---    de usuário comum só pela função acima ─────────────────────────
+--    de usuário comum, com a trilha dele, só pela função acima ───────
 CREATE OR REPLACE FUNCTION public.venda_so_cancelamento()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -163,11 +173,13 @@ BEGIN
     RAISE EXCEPTION 'Venda cancelada não volta a valer.'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  -- TD035: usuário comum não cancela direto na tabela. Dentro de
-  -- cancelar_venda_fechada, current_user é o dono, e ela passa.
+  -- TD035: usuário comum não mexe no cancelamento direto na tabela, nem para
+  -- cancelar, nem para reescrever o motivo, quem cancelou ou a hora. Dentro
+  -- de cancelar_venda_fechada, current_user é o dono, e ela passa.
   IF current_user IN ('authenticated', 'anon')
-     AND OLD.cancelada IS NOT TRUE AND NEW.cancelada IS TRUE THEN
-    RAISE EXCEPTION 'A venda só é cancelada com a senha de gerente ou admin, na janela de cancelar venda.'
+     AND (NEW.cancelada, NEW.motivo_cancelamento, NEW.cancelada_por, NEW.cancelada_em)
+         IS DISTINCT FROM (OLD.cancelada, OLD.motivo_cancelamento, OLD.cancelada_por, OLD.cancelada_em) THEN
+    RAISE EXCEPTION 'O cancelamento da venda só é feito na janela de cancelar venda, com a senha de gerente ou admin.'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
   RETURN NEW;
@@ -177,6 +189,31 @@ $$;
 DROP TRIGGER IF EXISTS venda_so_cancelamento ON public.vendas;
 CREATE TRIGGER venda_so_cancelamento BEFORE UPDATE ON public.vendas
   FOR EACH ROW EXECUTE FUNCTION public.venda_so_cancelamento();
+
+-- ── A venda nova não nasce cancelada pelas mãos do usuário comum ──
+-- Os gatilhos BEFORE INSERT rodam antes da conferência do ON CONFLICT, então
+-- este pega também o upsert que traria o cancelamento no lado do INSERT.
+CREATE OR REPLACE FUNCTION public.venda_nasce_sem_cancelamento()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF current_user IN ('authenticated', 'anon')
+     AND (NEW.cancelada IS TRUE
+          OR NEW.motivo_cancelamento IS NOT NULL
+          OR NEW.cancelada_por IS NOT NULL
+          OR NEW.cancelada_em IS NOT NULL) THEN
+    RAISE EXCEPTION 'Venda nova não entra cancelada. Para desfazer uma venda, use a janela de cancelar venda.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS venda_nasce_sem_cancelamento ON public.vendas;
+CREATE TRIGGER venda_nasce_sem_cancelamento BEFORE INSERT ON public.vendas
+  FOR EACH ROW EXECUTE FUNCTION public.venda_nasce_sem_cancelamento();
 
 -- ── Referência do vigia do banco ──────────────────────────────────
 SELECT public.vigia_aceitar('20270203_cancelar_venda_com_autorizacao');

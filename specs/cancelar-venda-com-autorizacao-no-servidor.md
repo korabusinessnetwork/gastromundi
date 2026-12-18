@@ -5,18 +5,13 @@ Cancelar uma venda fechada continua pedindo motivo e a senha de gerente ou admin
 mesmos textos. O que muda é onde a senha é conferida: no banco, na mesma função que cancela a venda e os
 lançamentos dela no Financeiro, num passo só, `cancelar_venda_fechada(venda, motivo, senha)`. A função
 confere cargo, estabelecimento, mensalidade, motivo, a venda e a senha (com o mesmo limite de tentativas
-de antes) e só então cancela. O gatilho `venda_so_cancelamento` passa a recusar que usuário comum marque a
-venda como cancelada direto na tabela. Senha incorreta e "muitas tentativas" continuam aparecendo no campo
+de antes) e só então cancela. O gatilho `venda_so_cancelamento` passa a recusar que usuário comum mexa direto
+na tabela em qualquer campo de cancelamento (cancelar, ou reescrever a trilha), e um gatilho novo no INSERT
+recusa a venda que já nasce cancelada. Senha incorreta e "muitas tentativas" continuam aparecendo no campo
 da senha. A devolução de estoque, a consulta da nota fiscal e os avisos da janela "Venda cancelada"
 continuam iguais; a contagem de lançamentos cancelados pela função alimenta o aviso do Financeiro.
 
 ## 2. Fora de escopo
-- Reescrever quem cancelou, o motivo ou a hora de uma venda já cancelada, direto na tabela. O gatilho
-  continua deixando usuário comum mudar esses três campos (só não deixa a venda voltar a valer nem ser
-  cancelada direto). É adulteração da trilha, não cancelamento sem autorização; fica registrado para
-  outro item.
-- Inserir uma venda já cancelada pela API. Não desfaz venda nenhuma que existia (a gravação do app,
-  `registrar_venda_completa`, nem grava a coluna `cancelada`).
 - Devolver o estoque dentro da função, que o TD035 cita ("cancele a venda inteira, venda, lançamentos e
   estoque"): o estoque continua sendo devolvido pelo app depois do cancelamento, como na rodada 180. Levar a devolução para dentro da função mexe nas regras de
   composição de combo e de conversão de unidade, que hoje moram no app.
@@ -68,8 +63,9 @@ continuam iguais; a contagem de lançamentos cancelados pela função alimenta o
     (`verificarSenhaAdmin`, UPDATE em `vendas` e `cancelarLancamentosDaVenda`). O merge não depende da
     ordem de aplicação.
   - **No app, a recusa da senha volta com `code`** `senha_incorreta` ou `senha_nao_verificada`, e a
-    janela mostra no campo da senha; qualquer outra recusa continua no aviso geral e é reportada
-    (`reportarFalha`), menos falha de rede. A frase da senha recusada é uma constante só
+    janela mostra no campo da senha; a venda já cancelada (GMC01) vira a janela "Venda cancelada" e a
+    mensalidade atrasada tem frase própria (ajuste da revisão, abaixo); qualquer outra recusa continua no
+    aviso geral e é reportada (`reportarFalha`), menos falha de rede. A frase da senha recusada é uma constante só
     (`SENHA_RECUSADA_NO_CANCELAMENTO`), e o guard confere que o banco devolve a mesma.
 
 ## 4. Arquivos afetados
@@ -84,7 +80,8 @@ continuam iguais; a contagem de lançamentos cancelados pela função alimenta o
 - `scripts/cenarios-banco/94-cancelar-venda-com-autorizacao.sql` (novo) e `scripts/cenarios-banco/rodar.sh`
   (reaplica a migration nova)
 - Testes: `src/lib/cancelarVendaComAutorizacaoSqlGuard.test.js` (novo),
-  `src/context/AppContext.vendaCancelamento.test.jsx`, `src/components/desktop/Sidebar.test.jsx`
+  `src/context/AppContext.vendaCancelamento.test.jsx`, `src/components/desktop/Sidebar.test.jsx`,
+  `src/features/caixa/regras/avisosDoCancelamento.test.js` (ajuste da revisão)
 
 ## 5. Critérios de aceite
 1. Pelo servidor, o caixa não cancela mais a venda direto na tabela, e o servidor e o dono do banco
@@ -121,9 +118,32 @@ continuam iguais; a contagem de lançamentos cancelados pela função alimenta o
    e avisa o vigia. Prova: `cancelarVendaComAutorizacaoSqlGuard.test.js` (com as provas da regex dos dois
    lados) e "a migration 20270203_cancelar_venda_com_autorizacao aplica de novo sem erro".
 
+Critérios do ajuste da revisão independente:
+
+9. Venda que o banco já tinha cancelado (GMC01, resposta perdida ou outro aparelho): o app marca a venda
+   como cancelada no estado local, devolve `ja_cancelada`, não reporta como falha, não devolve o estoque
+   sozinho e devolve a pendência `estoqueAConferir`; a janela "Venda cancelada" mostra "Esta venda já foi
+   cancelada." e "Confira o estoque dos produtos desta venda: o sistema não sabe se ele já voltou. Se não
+   voltou, dê entrada deles em Estoque.". Prova: o bloco "cancelarVendaFechada, venda que o banco já tinha
+   cancelado (GMC01)" no contexto, "venda que já estava cancelada: ..." na janela e em
+   `avisosDoCancelamento.test.js`.
+10. A recusa da mensalidade tem frase própria, sem termo técnico, no aviso geral da janela, e não é
+    reportada como falha. Prova: "estabelecimento bloqueado pela mensalidade: ..." no contexto e na janela,
+    e o guard confere que o texto que o banco levanta é o que o app reconhece.
+11. Usuário comum não mexe na trilha do cancelamento por nenhum caminho direto: o gatilho do UPDATE recusa
+    qualquer diferença nos quatro campos de cancelamento, e o gatilho novo do INSERT recusa a venda que já
+    nasce cancelada ou com a trilha preenchida, inclusive pelos dois lados do upsert; a venda nova continua
+    entrando pela gravação do app, e o dono do banco continua corrigindo. Prova: bloco 6 do cenário 94 e o
+    guard (com as provas da regex).
+12. A admin cancela pela função com a senha do gerente e fica como quem cancelou. Prova: bloco 7 do
+    cenário 94.
+
 ## 6. Edge cases
 - Dois aparelhos cancelando a mesma venda ao mesmo tempo: a função trava a linha da venda; o segundo
-  recebe GMC01 ("Esta venda já foi cancelada.") e a janela mostra o aviso geral.
+  recebe GMC01 e a janela "Venda cancelada" diz "Esta venda já foi cancelada." e pede para conferir o
+  estoque (ajuste da revisão, abaixo).
+- Resposta da função perdida depois de gravar (Wi-Fi instável): a nova tentativa recebe GMC01 e cai no
+  mesmo caminho do segundo aparelho, sem virar falha reportada e sem "Tente novamente" para sempre.
 - Venda cobrada cujo lançamento ainda está na fila sem internet: a função devolve zero lançamentos e a
   janela avisa que o Financeiro não registrou (como na rodada 201).
 - Motivo com espaços nas pontas: a função grava sem eles; a janela já mandava sem.
@@ -134,7 +154,7 @@ continuam iguais; a contagem de lançamentos cancelados pela função alimenta o
   ela.
 
 ## 7. Aprovado sem ressalvas
-Os 8 critérios em sim, lint sem erro, suíte verde e os cenários de banco sem falha.
+Os 12 critérios em sim, lint sem erro, suíte verde e os cenários de banco sem falha.
 
 ## Resultado do build (2026-12-18)
 8 de 8 critérios em sim. Vistos falhando antes da correção, pelo motivo certo: na guarda do SQL, 11 testes
@@ -146,3 +166,50 @@ caminho novo ou movidos para o caminho de antes; 29 conferências novas no cená
 erro; `npm test` 473 arquivos e 6531 testes, verde; `npm run cenarios-banco` 238 conferências, 0 falhas,
 com a migration nova aplicando duas vezes. Migration nova: `20270203_cancelar_venda_com_autorizacao.sql`,
 ainda não aplicada no Supabase.
+
+## Ajuste da revisão independente (2026-12-18)
+A revisão da rodada 205 pediu quatro ajustes, todos confirmados no código antes de mexer.
+
+1. **Venda já cancelada (GMC01).** Quando a resposta da função se perdia depois de gravar, ou outro aparelho
+   cancelava antes, toda nova tentativa recebia GMC01: a janela dizia "Não foi possível cancelar a venda.
+   Tente novamente." para sempre, o app reportava como falha e o estoque nunca voltava. Agora
+   `cancelarPelaFuncaoDoBanco` trata o GMC01 à parte: a venda passa a constar como cancelada no estado
+   local, o retorno traz o código `ja_cancelada` e a pendência `estoqueAConferir`, e a janela "Venda
+   cancelada" diz que a venda já foi cancelada e pede para conferir o estoque. O estoque não volta sozinho,
+   para não entrar duas vezes na corrida entre aparelhos. Decisão tomada aqui: a nota fiscal também é
+   consultada nesse caminho, porque a resposta perdida deixa sem o aviso dela do mesmo jeito que deixa sem
+   o do estoque, e o prazo da SEFAZ é curto; a frase da nota é a de sempre.
+2. **Mensalidade.** A recusa da mensalidade (42501 com o texto do banco) vira a frase "A mensalidade do
+   sistema está atrasada, e a venda só pode ser cancelada depois do pagamento. Peça ao dono ou ao gerente
+   para pagar.", no aviso geral. Decisão tomada aqui: ela não é reportada como falha, porque é o bloqueio
+   funcionando. O app reconhece a recusa pelo texto (o 42501 é também o do cargo sem permissão), e o guard
+   confere que o texto do banco e o do app são o mesmo.
+3. **Trilha do cancelamento.** Na 20270203 (ainda não aplicada), o gatilho `venda_so_cancelamento` passa a
+   recusar, para usuário comum, qualquer diferença nos quatro campos de cancelamento, e não só a passagem de
+   `cancelada`; e o gatilho novo `venda_nasce_sem_cancelamento` (BEFORE INSERT, também por `current_user`,
+   sem `SECURITY DEFINER`) recusa a venda que já nasce cancelada ou com a trilha preenchida. Conferido
+   antes: `registrar_venda_completa` (20270110) grava só id, comanda, mesa, valores, caixa, cliente e hora;
+   a venda do delivery e as migrations de carga rodam como dono; o app não insere em `vendas` por outro
+   caminho. Nada que grava venda hoje passa a ser recusado (o cenário 94 confere a gravação do app).
+4. **Cenário 94.** Blocos 6 e 7: o upsert do caixa pelos dois lados, o INSERT de venda já cancelada (e com
+   a trilha preenchida), a reescrita do motivo, de quem cancelou e da hora de venda já cancelada, a venda
+   nova pela gravação do app, o dono do banco corrigindo a trilha, e a admin cancelando com a senha do
+   gerente.
+
+Vistos falhando antes do ajuste, pelo motivo certo: 6 testes no guard, 2 na regra dos avisos, 5 no
+contexto e 2 na janela; no cenário 94, "6. o caixa não insere uma venda já cancelada" caiu, e com a
+migration de antes a reescrita do motivo de venda já cancelada também passava (conferido à parte no mesmo
+banco).
+
+## Resíduos (registrados, fora deste item)
+- **A devolução do estoque continua no app, sem atomicidade.** A função cancela venda e lançamentos num passo
+  só, mas o estoque volta depois, pelo app, produto a produto. Se a conexão cai no meio, a venda fica
+  cancelada e parte do estoque não volta; a janela avisa o que não voltou, e no caso da venda já cancelada
+  pede para conferir. Levar a devolução para dentro da função mexe nas regras de combo e de conversão de
+  unidade, que hoje moram no app.
+- **GraphQL e o limite de tentativas.** O limite de 5 senhas por minuto depende de a falha contada não ser
+  desfeita. Num pedido só pelo GraphQL do Supabase (`pg_graphql`), várias chamadas rodam na mesma
+  transação, e um erro em qualquer uma desfaz todas, a contagem junto; assim dá para testar senhas além do
+  limite. O mesmo vale para `verificar_senha_admin`, que já existia. Fechar isso não é na função: é
+  desligar o GraphQL ou tirar dele o acesso de `anon` e `authenticated`, o que muda o que a API expõe.
+  Decisão do dono.
