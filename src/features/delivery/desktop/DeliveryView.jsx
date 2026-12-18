@@ -57,6 +57,7 @@ import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
 import { listarEntregadores } from "@/features/delivery/dados/entregadores";
 import { totalPorMetodo } from "@/utils/pagamentos";
 import AbaFechamento from "@/features/delivery/desktop/AbaFechamento";
+import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 
 export default function DeliveryView({ notify } = {}) {
   const { tenant, currentUser, moduloHabilitado } = useSessao();
@@ -74,6 +75,12 @@ export default function DeliveryView({ notify } = {}) {
     : "/cardapio";
 
   const [aba, setAba] = useState("pedidos");
+  // O aviso de pedido novo (central do app) leva ao pedido: se esta tela já
+  // estava aberta em outra aba (Cardápio, Entregadores...), volta para Pedidos.
+  const focoDoAviso = useCentralPedidosDelivery()?.foco;
+  useEffect(() => {
+    if (focoDoAviso) setAba("pedidos");
+  }, [focoDoAviso]);
   const [linhas, setLinhas] = useState([]);      // produto_delivery do tenant
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");

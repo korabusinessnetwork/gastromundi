@@ -600,6 +600,7 @@ export type Database = {
           id: string
           nome: string
           obs: string | null
+          escolhas_texto: string | null
           pedido_id: string
           preco_unit: number
           produto_id: number | null
@@ -612,6 +613,7 @@ export type Database = {
           id?: string
           nome: string
           obs?: string | null
+          escolhas_texto?: string | null
           pedido_id: string
           preco_unit: number
           produto_id?: number | null
@@ -624,6 +626,7 @@ export type Database = {
           id?: string
           nome?: string
           obs?: string | null
+          escolhas_texto?: string | null
           pedido_id?: string
           preco_unit?: number
           produto_id?: number | null
@@ -675,6 +678,7 @@ export type Database = {
           forma_pagamento: string
           id: string
           levar_maquininha: boolean
+          cartao_tipo: string | null
           numero: string
           pending_id: string | null
           status: string
@@ -698,6 +702,7 @@ export type Database = {
           forma_pagamento: string
           id?: string
           levar_maquininha?: boolean
+          cartao_tipo?: string | null
           numero: string
           pending_id?: string | null
           status?: string
@@ -721,6 +726,7 @@ export type Database = {
           forma_pagamento?: string
           id?: string
           levar_maquininha?: boolean
+          cartao_tipo?: string | null
           numero?: string
           pending_id?: string | null
           status?: string

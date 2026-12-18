@@ -70,6 +70,58 @@ export function montarTextoNotificacao(pedido) {
   return { titulo: numero, corpo: partes.filter(Boolean).join(" · ") };
 }
 
+/**
+ * Dos pedidos já avisados na tela, os que continuam pedindo atenção: ainda
+ * estão na lista e no mesmo status em que chegaram. Quando alguém aceita,
+ * cancela ou manda para entrega (neste aparelho ou em outro), o pedido sai do
+ * aviso sozinho, sem ninguém precisar fechar. Devolve os dados atualizados.
+ *
+ * @param {Array<{id: string|number, status?: string}>} avisados
+ * @param {Array} pedidos lista atual
+ * @returns {Array}
+ */
+export function avisosQueSeguem(avisados, pedidos) {
+  const lista = Array.isArray(pedidos) ? pedidos : [];
+  const porId = new Map(lista.filter(Boolean).map((p) => [String(p.id), p]));
+  return (Array.isArray(avisados) ? avisados : [])
+    .filter(Boolean)
+    .map((a) => {
+      const atual = porId.get(String(a.id));
+      if (!atual) return null;
+      if ((atual.status ?? "recebido") !== (a.status ?? "recebido")) return null;
+      return { ...a, ...atual };
+    })
+    .filter(Boolean);
+}
+
+/**
+ * Texto do aviso que aparece por cima de qualquer tela quando chega pedido.
+ * Um pedido: quem pediu e quanto. Vários: quantos, sem lista (quem quer ver
+ * toca e vai ao quadro de pedidos).
+ * @returns {{ titulo: string, detalhe: string, acao: string }}
+ */
+export function textoDoAvisoNaTela(avisados) {
+  const lista = Array.isArray(avisados) ? avisados.filter(Boolean) : [];
+  if (lista.length > 1) {
+    return {
+      titulo: `${lista.length} novos pedidos de delivery`,
+      detalhe: "Toque para ver os pedidos que acabaram de chegar.",
+      acao: "Ver pedidos",
+    };
+  }
+  const p = lista[0] ?? {};
+  const partes = [];
+  if (p.numero) partes.push(`Pedido ${p.numero}`);
+  const cliente = String(p.cliente_nome ?? "").trim();
+  if (cliente) partes.push(cliente);
+  if (p.total != null && Number.isFinite(Number(p.total))) partes.push(formatarReais(p.total));
+  return {
+    titulo: p.tipo_entrega === "retirada" ? "Novo pedido para retirada" : "Novo pedido de delivery",
+    detalhe: partes.join(", "),
+    acao: "Ver pedido",
+  };
+}
+
 // ── Navegador (guardadas) ────────────────────────────────────────────
 
 /** Notification API disponível neste ambiente? */
@@ -97,16 +149,119 @@ export async function pedirPermissaoNotificacao() {
   }
 }
 
+// ── Som ──────────────────────────────────────────────────────────────
+//
+// O navegador só deixa tocar som depois que alguém tocou na página (clique,
+// tecla ou toque). Antes, cada aviso criava um AudioContext novo, que nasce
+// mudo quando ninguém clicou desde que a página carregou, e ninguém ficava
+// sabendo: a recarga sozinha por versão nova deixava o balcão em silêncio.
+//
+// Agora há um contexto só, criado uma vez. O primeiro gesto em qualquer lugar
+// da página o libera (resume), e quem mostra o aviso fica sabendo se o som
+// está liberado ou bloqueado para pedir o clique com todas as letras.
+
+let audio = null;
+const ouvintesDoSom = new Set();
+let gestosInstalados = false;
+
+function avisarEstadoDoSom() {
+  const estado = estadoDoSom();
+  for (const fn of ouvintesDoSom) {
+    try { fn(estado); } catch { /* ouvinte com defeito não derruba os outros */ }
+  }
+}
+
+/** O AudioContext único do aviso (criado na primeira vez). null sem a API. */
+function contextoDeAudio() {
+  if (audio) return audio;
+  if (typeof window === "undefined") return null;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  try {
+    audio = new AudioCtx();
+    if (typeof audio.addEventListener === "function") {
+      audio.addEventListener("statechange", avisarEstadoDoSom);
+    } else {
+      audio.onstatechange = avisarEstadoDoSom;
+    }
+    return audio;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Estado do som do aviso: 'liberado' (toca), 'bloqueado' (o navegador espera
+ * um toque na página) ou 'indisponivel' (sem a API de áudio). Nunca lança.
+ * @returns {"liberado"|"bloqueado"|"indisponivel"}
+ */
+export function estadoDoSom() {
+  const ctx = contextoDeAudio();
+  if (!ctx) return "indisponivel";
+  return ctx.state === "running" ? "liberado" : "bloqueado";
+}
+
+/**
+ * Tenta liberar o som. Precisa ser chamada de dentro de um gesto (clique,
+ * tecla, toque), que é quando o navegador aceita. Resolve com o estado final.
+ */
+export async function liberarSom() {
+  const ctx = contextoDeAudio();
+  if (!ctx) return "indisponivel";
+  if (ctx.state !== "running" && typeof ctx.resume === "function") {
+    try { await ctx.resume(); } catch { /* segue bloqueado */ }
+  }
+  const estado = estadoDoSom();
+  avisarEstadoDoSom();
+  return estado;
+}
+
+function instalarLiberacaoNoPrimeiroGesto() {
+  if (gestosInstalados || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  gestosInstalados = true;
+  // Fica instalado: se o sistema suspender o áudio de novo (celular que
+  // bloqueou a tela), o próximo toque libera outra vez. A chamada é síncrona
+  // dentro do gesto, que é a única hora em que o navegador aceita.
+  const liberar = () => {
+    if (audio && audio.state === "running") return;
+    liberarSom();
+  };
+  for (const evento of ["pointerdown", "keydown", "touchend"]) {
+    window.addEventListener(evento, liberar, { capture: true, passive: true });
+  }
+}
+
+/**
+ * Acompanha o estado do som. Chama `fn` agora com o estado atual e de novo a
+ * cada mudança. Instala também a liberação no primeiro gesto da página.
+ * @param {(estado: string) => void} fn
+ * @returns {() => void} desliga o acompanhamento
+ */
+export function assinarEstadoDoSom(fn) {
+  if (typeof fn !== "function") return () => {};
+  ouvintesDoSom.add(fn);
+  instalarLiberacaoNoPrimeiroGesto();
+  fn(estadoDoSom());
+  return () => { ouvintesDoSom.delete(fn); };
+}
+
+/** Só para teste: esquece o contexto de áudio e os ouvintes, como numa página nova. */
+export function esquecerSomParaTeste() {
+  audio = null;
+  ouvintesDoSom.clear();
+  gestosInstalados = false;
+}
+
 /**
  * Toca 2 bipes curtos via Web Audio (sem arquivo). Retorna true se tocou.
- * Guardado: sem AudioContext (teste/SSR) vira no-op silencioso.
+ * Com o som bloqueado não agenda nada (o bipe sairia atrasado no primeiro
+ * clique, fora de hora) e devolve false: quem chamou mostra o pedido de
+ * clique. Sem AudioContext (teste/SSR) vira no-op silencioso.
  */
 export function tocarBipPedido() {
-  if (typeof window === "undefined") return false;
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return false;
+  const ctx = contextoDeAudio();
+  if (!ctx || ctx.state !== "running") return false;
   try {
-    const ctx = new AudioCtx();
     const agora = ctx.currentTime;
     // Dois "blips" ascendentes, curtos e discretos (não assusta o operador).
     [0, 0.18].forEach((offset, i) => {
@@ -121,28 +276,65 @@ export function tocarBipPedido() {
       osc.start(agora + offset);
       osc.stop(agora + offset + 0.15);
     });
-    // Libera o contexto depois do som (evita vazar AudioContext).
-    setTimeout(() => { try { ctx.close(); } catch { /* ok */ } }, 600);
     return true;
   } catch {
     return false;
   }
 }
 
+// ── Preferência de avisos (por aparelho) ─────────────────────────────
+//
+// Não é dado de negócio: é o gosto de quem usa aquele computador, por isso
+// fica no localStorage e vale depois de recarregar. Vem LIGADA: o aviso
+// desligado de fábrica deixava todo computador novo mudo até alguém achar o
+// botão. Só o "0" gravado de propósito desliga.
+
+const CHAVE_AVISOS = "kora.delivery.avisos";
+
+/** Os avisos de pedido novo estão ligados neste aparelho? */
+export function lerPreferenciaDeAvisos() {
+  try {
+    return globalThis.localStorage?.getItem(CHAVE_AVISOS) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/** Grava a preferência de avisos deste aparelho. Nunca lança. */
+export function gravarPreferenciaDeAvisos(ligados) {
+  try {
+    globalThis.localStorage?.setItem(CHAVE_AVISOS, ligados ? "1" : "0");
+  } catch {
+    /* navegador sem armazenamento: vale até recarregar */
+  }
+}
+
+/** Liga o clique da notificação do sistema à tela: traz a janela e abre o pedido. */
+function ligarClique(notificacao, aoClicar, pedido) {
+  if (typeof aoClicar !== "function" || !notificacao) return;
+  notificacao.onclick = () => {
+    try { window.focus?.(); } catch { /* ok */ }
+    try { aoClicar(pedido); } catch { /* ok */ }
+    try { notificacao.close?.(); } catch { /* ok */ }
+  };
+}
+
 /**
  * Dispara uma notificação do navegador para um pedido. Só quando a permissão
- * já foi concedida. Retorna true se disparou. Nunca lança.
+ * já foi concedida. Retorna true se disparou. Nunca lança. `aoClicar`
+ * (opcional) recebe o pedido quando a pessoa clica na notificação.
  */
-export function dispararNotificacaoPedido(pedido) {
+export function dispararNotificacaoPedido(pedido, aoClicar) {
   if (permissaoNotificacao() !== "granted") return false;
   try {
     const { titulo, corpo } = montarTextoNotificacao(pedido);
     // tag evita empilhar notificações duplicadas do mesmo pedido.
-    new window.Notification(titulo, {
+    const n = new window.Notification(titulo, {
       body: corpo,
       tag: `delivery-${pedido?.id ?? "novo"}`,
       icon: "/icone-kora.svg",
     });
+    ligarClique(n, aoClicar, pedido);
     return true;
   } catch {
     return false;
@@ -152,27 +344,31 @@ export function dispararNotificacaoPedido(pedido) {
 /**
  * Alerta um LOTE de pedidos novos: 1 bipe (não N) + notificação. Se vier mais
  * de um de uma vez, notifica o primeiro e resume o resto. Nunca lança.
+ * Devolve se o som tocou: false com o som bloqueado ou desligado.
  * @param {Array} novos
- * @param {{ som?: boolean, notificar?: boolean }} [opcoes]
+ * @param {{ som?: boolean, notificar?: boolean, aoClicar?: (pedido: object) => void }} [opcoes]
+ * @returns {{ tocou: boolean }}
  */
-export function alertarPedidosNovos(novos, { som = true, notificar = true } = {}) {
+export function alertarPedidosNovos(novos, { som = true, notificar = true, aoClicar } = {}) {
   const lista = Array.isArray(novos) ? novos.filter(Boolean) : [];
-  if (lista.length === 0) return;
-  if (som) tocarBipPedido();
-  if (!notificar) return;
+  if (lista.length === 0) return { tocou: false };
+  const tocou = som ? tocarBipPedido() : false;
+  if (!notificar) return { tocou };
   if (lista.length === 1) {
-    dispararNotificacaoPedido(lista[0]);
-    return;
+    dispararNotificacaoPedido(lista[0], aoClicar);
+    return { tocou };
   }
   // Vários de uma vez: um aviso-resumo (menos ruído que N notificações).
-  if (permissaoNotificacao() !== "granted") return;
+  if (permissaoNotificacao() !== "granted") return { tocou };
   try {
-    new window.Notification(`${lista.length} novos pedidos de delivery`, {
+    const n = new window.Notification(`${lista.length} novos pedidos de delivery`, {
       body: "Toque para ver os pedidos que acabaram de chegar.",
       tag: "delivery-lote",
       icon: "/icone-kora.svg",
     });
+    ligarClique(n, aoClicar, lista[0]);
   } catch {
-    /* aviso é acessório — silencioso */
+    /* aviso é acessório, silencioso */
   }
+  return { tocou };
 }

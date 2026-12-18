@@ -14,11 +14,11 @@ import {
 import { useSessao } from "@/context/AppContext";
 import {
   STATUS_FLUXO,
-  avancarPedido,
   cancelarPedido,
   carregarItensPedido,
   formatarReais,
-  linkWhatsApp,
+  linkWhatsAppDoPedido,
+  mensagemFalhaNaVenda,
   podeCancelar,
   proximoStatus,
   resumoEndereco,
@@ -27,8 +27,14 @@ import {
   statusCor,
   statusLabel,
   tempoDecorrido,
+  textoDasEscolhas,
 } from "@/features/delivery/dados/deliveryPedidos";
+import { carregarConfigDelivery } from "@/features/delivery/dados/admin";
+import { listarEntregadores } from "@/features/delivery/dados/entregadores";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
+import { useAvancarPedidoDelivery } from "@/features/delivery/hooks/useAvancarPedidoDelivery";
+import { usePainelDePedidosAberto } from "@/features/delivery/hooks/centralPedidosDelivery";
+import { focoRecente } from "@/features/delivery/regras/focoDoPedido";
 import "../modulos.css";
 import "./DeliveryModulo.css";
 
@@ -40,12 +46,16 @@ import "./DeliveryModulo.css";
  * dinheiro/endereço/tempo) vem pronto de src/features/delivery/dados/deliveryPedidos.js — aqui só
  * existe apresentação + o laço de carregar/recarregar a lista.
  *
- * A lista vem do mesmo hook do desktop (usePedidosDelivery, em
- * src/utils/hooks.js): pedido novo do cliente e mudança feita por outro
- * operador chegam sozinhos, sem o garçom precisar tocar em nada — no celular
- * isso importa mais ainda, porque a tela fica no bolso. O botão de atualizar
- * no header fica como rede de segurança para o celular que perdeu sinal e
- * voltou — reconexão de websocket não repõe o que passou enquanto caiu.
+ * A lista vem do mesmo hook do desktop (usePedidosDelivery): pedido novo do
+ * cliente e mudança feita por outro operador chegam sozinhos, sem o garçom
+ * precisar tocar em nada, e no celular isso importa mais ainda, porque a tela
+ * fica no bolso. O hook relê quando o tempo real volta depois de cair e
+ * pergunta por pedido novo a cada minuto; o botão de atualizar no header
+ * continua como atalho para quem não quer esperar.
+ *
+ * O aviso de pedido novo (som, notificação, aviso por cima da tela) é da
+ * central do app e vale em qualquer tela do Palm; com este módulo aberto o
+ * aviso por cima não aparece, porque o pedido já está aqui.
  */
 
 const ROTULOS_CHIP = {
@@ -103,15 +113,44 @@ function pedidosDoDia(pedidos) {
 }
 
 export default function DeliveryModulo({ onVoltar }) {
-  const { currentUser } = useSessao();
+  const { currentUser, tenant } = useSessao();
+  const central = usePainelDePedidosAberto();
 
   // Fonte única da lista: o hook já carrega, assina o realtime e expõe o
   // recarregar manual. `pedidos` pode vir null quando a consulta falha.
   const { pedidos: pedidosBrutos, carregando, erro, recarregar } = usePedidosDelivery();
+  // O mesmo avanço do computador: na entrega, a venda nasce com a receita no
+  // Financeiro e o estoque baixa por este gancho.
+  const { avancar: avancarPedido } = useAvancarPedidoDelivery();
   const pedidos = useMemo(() => pedidosBrutos ?? [], [pedidosBrutos]);
   const erroCarga = erro ? "Não conseguimos carregar os pedidos." : "";
 
+  // O que a mensagem do WhatsApp promete e nomeia, como no computador: o
+  // tempo de preparo da config do delivery (confirmação) e o nome do
+  // entregador (saiu para entrega). Falha ao carregar não trava nada: a
+  // mensagem sai sem essas duas partes.
+  const [tempoPreparo, setTempoPreparo] = useState(null);
+  const [entregadores, setEntregadores] = useState([]);
+  useEffect(() => {
+    let vivo = true;
+    carregarConfigDelivery()
+      .then(({ data }) => { if (vivo) setTempoPreparo(data?.tempo_preparo_min ?? null); })
+      .catch(() => {});
+    listarEntregadores().then(({ data }) => {
+      if (vivo) setEntregadores(Array.isArray(data) ? data : []);
+    });
+    return () => { vivo = false; };
+  }, []);
+
   const [filtro, setFiltro] = useState(STATUS_FLUXO[0]);
+  // Toque no aviso ou na notificação do sistema: mostra a etapa em que o
+  // pedido está. Só o toque de agora há pouco; o foco de um toque de horas
+  // atrás fica guardado na central e não pode mudar o filtro de quem abre o
+  // módulo pelo Mais depois.
+  const foco = central?.foco;
+  useEffect(() => {
+    if (focoRecente(foco) && STATUS_FLUXO.includes(foco.status)) setFiltro(foco.status);
+  }, [foco]);
   const [expandidos, setExpandidos] = useState(() => new Set());
   const [itensCache, setItensCache] = useState({});
   const [processando, setProcessando] = useState({});
@@ -173,10 +212,15 @@ export default function DeliveryModulo({ onVoltar }) {
     if (!proximo || processando[pedido.id]) return;
     setProcessando((prev) => ({ ...prev, [pedido.id]: true }));
     setMensagem(null);
-    const { error } = await avancarPedido(pedido, currentUser?.username);
+    const { error, etapa } = await avancarPedido(pedido);
     setProcessando((prev) => ({ ...prev, [pedido.id]: false }));
     if (error) {
-      setMensagem({ tipo: "erro", texto: "Não foi possível atualizar o pedido. Toque para tentar de novo." });
+      setMensagem({
+        tipo: "erro",
+        texto: etapa === "venda"
+          ? mensagemFalhaNaVenda(error)
+          : "Não foi possível atualizar o pedido. Toque para tentar de novo.",
+      });
       return;
     }
     setMensagem({ tipo: "ok", texto: `Pedido #${pedido.numero}: ${statusLabel(proximo).toLowerCase()}.` });
@@ -323,6 +367,11 @@ export default function DeliveryModulo({ onVoltar }) {
                 <CartaoPedido
                   key={pedido.id}
                   pedido={pedido}
+                  loja={{
+                    nome: tenant?.nome,
+                    tempoPreparo,
+                    entregador: entregadores.find((e) => String(e.id) === String(pedido.entregador_id))?.nome,
+                  }}
                   expandido={expandidos.has(pedido.id)}
                   itensInfo={itensCache[pedido.id]}
                   processando={Boolean(processando[pedido.id])}
@@ -355,6 +404,7 @@ function Vazio({ filtro }) {
 
 function CartaoPedido({
   pedido,
+  loja,
   expandido,
   itensInfo,
   processando,
@@ -368,7 +418,11 @@ function CartaoPedido({
   const corClasse = classeCorStatus(pedido.status);
   const acaoLabel = rotuloAcao(pedido.status);
   const endereco = resumoEndereco(pedido);
-  const zap = linkWhatsApp(pedido.cliente_telefone, `Olá! Aqui é do delivery, sobre o seu pedido #${pedido.numero}.`);
+  // A mesma mensagem do computador, com o nome da loja, o tempo de preparo,
+  // o entregador e a etapa do pedido (confirmação, saiu para entrega). A
+  // lista de itens entra quando o cartão já foi aberto, que é quando ela foi
+  // buscada.
+  const zap = linkWhatsAppDoPedido(pedido, loja, itensInfo?.dados ?? []);
   const podeCancelarPedido = podeCancelar(pedido.status);
   const temAcoes = Boolean(acaoLabel) || Boolean(zap) || podeCancelarPedido;
 
@@ -414,14 +468,20 @@ function CartaoPedido({
               Não deu para carregar os itens. Feche e abra o pedido para tentar de novo.
             </p>
           ) : itensInfo?.dados?.length ? (
-            itensInfo.dados.map((item) => (
-              <div key={item.id} className="delivery-modulo__item">
-                <span>
-                  {item.qtd}× {item.nome}
-                </span>
-                {item.obs ? <span className="delivery-modulo__itemObs">, {item.obs}</span> : null}
-              </div>
-            ))
+            itensInfo.dados.map((item) => {
+              // Escolhas escritas pelo servidor; pedido antigo sem elas mostra
+              // só o item, nunca o código cru das opções.
+              const escolhas = textoDasEscolhas(item);
+              return (
+                <div key={item.id} className="delivery-modulo__item">
+                  <span>
+                    {item.qtd}× {item.nome}
+                  </span>
+                  {item.obs ? <span className="delivery-modulo__itemObs">, {item.obs}</span> : null}
+                  {escolhas ? <span className="delivery-modulo__itemEscolhas">{escolhas}</span> : null}
+                </div>
+              );
+            })
           ) : (
             <p className="delivery-modulo__itensEstado">Sem itens detalhados.</p>
           )}

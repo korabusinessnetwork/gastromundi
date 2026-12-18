@@ -10,6 +10,11 @@
 // clique, por uma recusa do servidor que não diz qual item é.
 // ──────────────────────────────────────────────────────────────────
 import { formatarPreco, precoLinha } from "@/features/delivery/delivery";
+import {
+  faltaParaMinimo,
+  podeAumentarItem,
+  QTD_MAXIMA_DO_ITEM,
+} from "@/features/delivery/regras/carrinho";
 import { useSairDoModal } from "./useSairDoModal";
 import "./SacolaModal.css";
 import { LuShoppingBag } from "react-icons/lu";
@@ -28,8 +33,10 @@ export default function SacolaModal({
   // Sair daqui: tocar fora ou apertar Esc. Arrastar para selecionar
   // texto dentro do painel NÃO fecha — era esse o defeito.
   const fundo = useSairDoModal(onFechar);
-  const abaixoMinimo = subtotal < (Number(pedidoMinimo) || 0);
-  const faltam = (Number(pedidoMinimo) || 0) - subtotal;
+  // Centavo com centavo: em ponto flutuante o pedido que bate o mínimo
+  // exato aparecia com "Faltam R$ 0,00" e o botão travado.
+  const faltam = faltaParaMinimo(subtotal, pedidoMinimo);
+  const abaixoMinimo = faltam > 0;
 
   return (
     <div className="modal-fundo" {...fundo}>
@@ -58,6 +65,9 @@ export default function SacolaModal({
                   .map((c) => (Number(c.qtd) > 1 ? `${c.qtd}x ${c.nome}` : c.nome))
                   .join(", ");
                 const fora = item.situacao === "fora";
+                // No teto de unidades da linha o "+" para, com o motivo
+                // escrito: o servidor recusaria acima disso.
+                const noTeto = !podeAumentarItem(item.qtd);
                 return (
                   <div
                     className={`linha-sacola${fora ? " linha-sacola--fora" : ""}`}
@@ -69,6 +79,11 @@ export default function SacolaModal({
                         <p className="linha-sacola__nome">{item.nome}</p>
                         {extras && <p className="linha-sacola__extra">{extras}</p>}
                         {item.obs && <p className="linha-sacola__extra">Obs.: {item.obs}</p>}
+                        {!fora && noTeto && (
+                          <p className="linha-sacola__extra">
+                            Máximo de {QTD_MAXIMA_DO_ITEM} unidades por item
+                          </p>
+                        )}
                         {fora && (
                           <p className="linha-sacola__selo linha-sacola__selo--fora">
                             Saiu do cardápio, remova para continuar
@@ -108,6 +123,7 @@ export default function SacolaModal({
                           <button
                             className="qtd__botao"
                             onClick={() => onAlterarQtd(item._linha, +1)}
+                            disabled={noTeto}
                             aria-label="Aumentar"
                           >
                             +

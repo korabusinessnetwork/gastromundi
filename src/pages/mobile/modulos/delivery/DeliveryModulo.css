@@ -184,6 +184,13 @@
   color: var(--gm-muted);
 }
 
+/* O que o cliente escolheu no item, numa linha própria logo abaixo do nome. */
+.delivery-modulo__itemEscolhas {
+  flex-basis: 100%;
+  padding-left: 1.4em;
+  color: var(--gm-muted);
+}
+
 /* ── Ações do cartão ───────────────────────────────────────────────── */
 
 .delivery-modulo__acoes {

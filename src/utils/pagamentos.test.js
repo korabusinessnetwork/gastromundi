@@ -63,6 +63,7 @@ describe("rotuloMetodo", () => {
     expect(rotuloMetodo("dinheiro")).toBe("Dinheiro");
     expect(rotuloMetodo("credito")).toBe("Crédito");
     expect(rotuloMetodo("debito")).toBe("Débito");
+    expect(rotuloMetodo("cartao")).toBe("Cartão");
     expect(rotuloMetodo("pix")).toBe("Pix");
     expect(rotuloMetodo("fiado")).toBe("Fiado");
   });

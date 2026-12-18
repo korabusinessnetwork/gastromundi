@@ -1,5 +1,10 @@
 import { supabase } from "@/lib/supabase";
-import { apenasDigitosCep, valorDigitado, dataNascimentoUtil } from "../regras/carrinho";
+import {
+  apenasDigitosCep,
+  valorDigitado,
+  dataNascimentoUtil,
+  tipoDeCartaoValido,
+} from "../regras/carrinho";
 import { ehUuid } from "../regras/deliveryDispositivo";
 import { apenasDigitosTelefone } from "@/lib/telefone";
 
@@ -150,8 +155,15 @@ export function montarPayloadPedido({ cliente, entrega, pagamento, itens, dispos
       forma: pagamento?.forma ?? null,
       troco_para:
         pagamento?.forma === "dinheiro" && trocoPara > 0 ? trocoPara : null,
+      // Levar a maquininha é coisa de entrega. Na retirada o cartão passa no
+      // balcão, e o "true" só escrevia "levar maquininha" na comanda.
       levar_maquininha:
-        pagamento?.forma === "cartao" ? !!pagamento?.levarMaquininha : false,
+        pagamento?.forma === "cartao" && !retirada ? !!pagamento?.levarMaquininha : false,
+      // Crédito ou débito (C1), só no cartão. A tela não deixa confirmar sem
+      // a resposta; valor fora dos dois vira null em vez de recusa do banco.
+      ...(pagamento?.forma === "cartao"
+        ? { cartao_tipo: tipoDeCartaoValido(pagamento?.cartaoTipo) ? pagamento.cartaoTipo : null }
+        : {}),
     },
     itens: (itens ?? []).map((item) => ({
       produto_id: item?.produto_id ?? null,

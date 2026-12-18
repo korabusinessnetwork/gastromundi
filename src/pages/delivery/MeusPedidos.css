@@ -156,3 +156,12 @@
   border-color: var(--gm-red);
   color: var(--gm-red);
 }
+
+/* "Atualizado agora": discreto, no canto, só para dizer que o status é o de
+   agora. Não compete com o status do pedido, que é o que se veio ler. */
+.meus-pedidos__atualizado {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--gm-muted);
+  text-align: right;
+}

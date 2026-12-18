@@ -90,7 +90,7 @@ describe("CheckoutPagamento, troco digitado com vírgula (Run 6, leva 1)", () =>
     abrir({ dados: { forma: "dinheiro", trocoPara: "50,00" } });
 
     expect(screen.getByText("R$ 17,50")).toBeInTheDocument();
-    expect(screen.queryByText(/O valor precisa ser maior que o total/)).toBeNull();
+    expect(screen.queryByText(/O valor precisa ser igual ou maior que o total/)).toBeNull();
     expect(botaoConfirmar()).toBeEnabled();
   });
 
@@ -105,7 +105,7 @@ describe("CheckoutPagamento, troco digitado com vírgula (Run 6, leva 1)", () =>
     abrir({ dados: { forma: "dinheiro", trocoPara: "20,00" } });
 
     expect(
-      screen.getByText(/O valor precisa ser maior que o total \(R\$ 32,50\)/)
+      screen.getByText(/O valor precisa ser igual ou maior que o total \(R\$ 32,50\)/)
     ).toBeInTheDocument();
     expect(botaoConfirmar()).toBeDisabled();
   });
@@ -113,7 +113,7 @@ describe("CheckoutPagamento, troco digitado com vírgula (Run 6, leva 1)", () =>
   it("campo de troco vazio é opcional: nem avisa, nem trava, nem mostra troco", () => {
     abrir({ dados: { forma: "dinheiro", trocoPara: "" } });
 
-    expect(screen.queryByText(/O valor precisa ser maior que o total/)).toBeNull();
+    expect(screen.queryByText(/O valor precisa ser igual ou maior que o total/)).toBeNull();
     expect(screen.queryByText(/Troco a levar/)).toBeNull();
     expect(botaoConfirmar()).toBeEnabled();
   });
@@ -221,5 +221,149 @@ describe("CheckoutPagamento, pagar só com o teclado (Run 6, leva 4)", () => {
     await user.keyboard(" ");
 
     expect(onMudar).toHaveBeenCalledWith({ levarMaquininha: false });
+  });
+});
+
+// Rodada do delivery de 18/12/2026, item 7. A bancada precisa saber qual
+// função passar na maquininha, e o pedido de cartão chegava sem dizer. E na
+// retirada o interruptor "Vou pagar na maquininha do balcão" não servia para
+// nada além de escrever "levar maquininha" na comanda do balcão.
+describe("CheckoutPagamento, crédito ou débito", () => {
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("com cartão, a pergunta aparece com as duas respostas", () => {
+    abrir({ dados: { forma: "cartao" } });
+
+    expect(screen.getByText("Crédito ou débito?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Crédito" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Débito" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("nas outras formas a pergunta não aparece", () => {
+    abrir({ dados: { forma: "pix" } });
+    expect(screen.queryByText("Crédito ou débito?")).toBeNull();
+  });
+
+  it("tocar numa resposta escolhe o tipo do cartão", async () => {
+    const { onMudar } = abrir({ dados: { forma: "cartao" } });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Débito" }));
+
+    expect(onMudar).toHaveBeenCalledWith({ cartaoTipo: "debito" });
+  });
+
+  it("sem a resposta o pedido não sai, e o botão leva até a pergunta", async () => {
+    const { onConfirmar } = abrir({ dados: { forma: "cartao" } });
+    const user = userEvent.setup();
+
+    const botao = screen.getByRole("button", { name: /Escolha crédito ou débito/ });
+    await user.click(botao);
+
+    expect(onConfirmar).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Escolha crédito ou débito para confirmar o pedido."
+    );
+    expect(document.querySelector(".cartao-tipo--pendente")).toBeInTheDocument();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("com a resposta dada, o pedido confirma", async () => {
+    const { onConfirmar } = abrir({ dados: { forma: "cartao", cartaoTipo: "credito" } });
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("button", { name: "Crédito" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(botaoConfirmar());
+
+    expect(onConfirmar).toHaveBeenCalledTimes(1);
+  });
+
+  it("na retirada não existe o interruptor da maquininha", () => {
+    render(
+      <CheckoutPagamento
+        dados={{ ...DADOS_PADRAO, forma: "cartao" }}
+        subtotal={25}
+        taxa={0}
+        retirada
+        onMudar={vi.fn()}
+        onVoltar={vi.fn()}
+        onConfirmar={vi.fn()}
+        enviando={false}
+        erro=""
+      />
+    );
+
+    expect(screen.getByText("Crédito ou débito?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /maquininha/i })).toBeNull();
+  });
+
+  it("na entrega a maquininha continua sendo oferecida", () => {
+    abrir({ dados: { forma: "cartao" } });
+    expect(screen.getByRole("button", { name: /Levar a maquininha/ })).toBeInTheDocument();
+  });
+});
+
+// Rodada do delivery de 18/12/2026: total somado em ponto flutuante. Dois
+// pastéis de R$ 4,90 e taxa de R$ 5,90 davam 15,700000000000001, e quem
+// digitava 15,70 para pagar exato lia que o valor era menor que o total.
+describe("CheckoutPagamento, troco no centavo", () => {
+  function abrirComTotal(trocoPara) {
+    const onConfirmar = vi.fn();
+    render(
+      <CheckoutPagamento
+        dados={{ ...DADOS_PADRAO, forma: "dinheiro", trocoPara }}
+        subtotal={4.9 + 4.9}
+        taxa={5.9}
+        onMudar={vi.fn()}
+        onVoltar={vi.fn()}
+        onConfirmar={onConfirmar}
+        enviando={false}
+        erro=""
+      />
+    );
+    return { onConfirmar };
+  }
+
+  it("troco igual ao total é aceito, sem troco a levar", () => {
+    abrirComTotal("15,70");
+
+    expect(screen.queryByText(/precisa ser igual ou maior/)).toBeNull();
+    expect(screen.queryByText(/Troco a levar/)).toBeNull();
+    expect(botaoConfirmar()).toBeEnabled();
+  });
+
+  it("um centavo abaixo do total ainda é recusado", () => {
+    abrirComTotal("15,69");
+
+    expect(screen.getByText(/precisa ser igual ou maior que o total \(R\$ 15,70\)/)).toBeInTheDocument();
+    expect(botaoConfirmar()).toBeDisabled();
+  });
+});
+
+describe("CheckoutPagamento, item que acabou na sacola", () => {
+  it("avisa, leva até a sacola e não deixa mandar o pedido de novo", async () => {
+    const onVerSacola = vi.fn();
+    render(
+      <CheckoutPagamento
+        dados={{ ...DADOS_PADRAO, forma: "pix" }}
+        subtotal={25}
+        taxa={7.5}
+        onMudar={vi.fn()}
+        onVoltar={vi.fn()}
+        onConfirmar={vi.fn()}
+        enviando={false}
+        erro="Pizza Calabresa acabou, tire da sacola para continuar."
+        temFora
+        onVerSacola={onVerSacola}
+      />
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getByText(/Um item da sua sacola acabou/)).toBeInTheDocument();
+    expect(botaoConfirmar()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Ir para a sacola" }));
+    expect(onVerSacola).toHaveBeenCalledTimes(1);
   });
 });

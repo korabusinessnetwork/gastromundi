@@ -1,10 +1,12 @@
 // ──────────────────────────────────────────────────────────────────
 // CardapioLista — categorias + cards de produto (foto/emoji, descrição,
 // preço). Card inteiro é clicável (alvo grande — uso majoritário em
-// celular). Combos "monte seu" entram como uma categoria própria.
+// celular). Combos entram como uma categoria própria, com o que vem
+// neles escrito no card e as escolhas (grupos) no modal, como produto.
 // ──────────────────────────────────────────────────────────────────
 import { useMemo, useState } from "react";
 import { formatarPreco } from "@/features/delivery/delivery";
+import { textoDoCombo, tituloDosCombos } from "@/features/delivery/regras/carrinho";
 import { LuUtensils } from "react-icons/lu";
 
 function CardProduto({ item, onAbrir }) {
@@ -15,12 +17,14 @@ function CardProduto({ item, onAbrir }) {
   // por produto (key), este estado é por produto e não vaza para os outros.
   const [fotoFalhou, setFotoFalhou] = useState(false);
   const mostrarFoto = Boolean(item.foto_url) && !fotoFalhou;
+  // Combo não tem descrição própria: o que vem nele É a descrição.
+  const descricao = item.descricao || textoDoCombo(item.inclui);
 
   return (
     <button className="card-produto" onClick={() => onAbrir(item)}>
       <div className="card-produto__texto">
         <p className="card-produto__nome">{item.nome}</p>
-        {item.descricao && <p className="card-produto__desc">{item.descricao}</p>}
+        {descricao && <p className="card-produto__desc">{descricao}</p>}
         <span className="card-produto__preco">{formatarPreco(item.preco)}</span>
       </div>
       {mostrarFoto ? (
@@ -52,7 +56,12 @@ export default function CardapioLista({ cardapio, onAbrirProduto }) {
     return [...mapa.entries()];
   }, [cardapio]);
 
-  // Combos "monte seu": normaliza pro mesmo formato que o card/modal usam.
+  // Combos: normaliza pro mesmo formato que o card/modal usam. Os grupos de
+  // escolha do combo (cardapio_publico, 20270203) entram como os do produto,
+  // e o modal cobra mínimo, máximo e preço do mesmo jeito. Antes os grupos
+  // saíam vazios: o combo era vendido sem nenhuma escolha e a cozinha não
+  // sabia qual lanche nem qual bebida montar. Servidor antigo, sem os
+  // campos, cai na lista vazia e o combo segue como era.
   const combos = useMemo(
     () =>
       (cardapio?.combos ?? []).map((c) => ({
@@ -60,7 +69,10 @@ export default function CardapioLista({ cardapio, onAbrirProduto }) {
         produto_id: null,
         nome: c.nome,
         preco: c.preco,
-        grupos: [],
+        descricao: c.descricao ?? null,
+        foto_url: c.foto_url ?? null,
+        grupos: Array.isArray(c.grupos) ? c.grupos : [],
+        inclui: Array.isArray(c.inclui) ? c.inclui : [],
       })),
     [cardapio]
   );
@@ -90,7 +102,7 @@ export default function CardapioLista({ cardapio, onAbrirProduto }) {
 
       {combos.length > 0 && (
         <section>
-          <h2 className="vitrine__categoria">Monte seu combo</h2>
+          <h2 className="vitrine__categoria">{tituloDosCombos(combos)}</h2>
           <div className="vitrine__grid">
             {combos.map((c) => (
               <CardProduto key={c.combo_id} item={c} onAbrir={onAbrirProduto} />

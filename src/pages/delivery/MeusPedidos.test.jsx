@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+//
+// Rodada do delivery de 18/12/2026, item 4. "Meus pedidos" se atualiza
+// sozinho e diz há quanto tempo. A atualização acontece por baixo: com
+// pedidos na tela, nem "Carregando…" nem o erro grande tomam o lugar do
+// status que a pessoa abriu a tela para ler.
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  return { supabase: createMockSupabase() };
+});
+
+import MeusPedidos, { rotuloAtualizacao } from "./MeusPedidos";
+
+const MIN = 60 * 1000;
+
+describe("rotuloAtualizacao", () => {
+  const em = new Date(2026, 11, 18, 19, 42, 0).getTime();
+
+  it("menos de um minuto é 'agora'", () => {
+    expect(rotuloAtualizacao(em, em)).toBe("Atualizado agora");
+    expect(rotuloAtualizacao(em, em + 59 * 1000)).toBe("Atualizado agora");
+  });
+
+  it("em minutos até uma hora", () => {
+    expect(rotuloAtualizacao(em, em + MIN)).toBe("Atualizado há 1 min");
+    expect(rotuloAtualizacao(em, em + 5 * MIN + 30 * 1000)).toBe("Atualizado há 5 min");
+    expect(rotuloAtualizacao(em, em + 59 * MIN)).toBe("Atualizado há 59 min");
+  });
+
+  it("passada uma hora, diz o horário", () => {
+    expect(rotuloAtualizacao(em, em + 60 * MIN)).toBe("Atualizado às 19:42");
+  });
+
+  it("relógio atrasado (agora antes da atualização) é 'agora', não tempo negativo", () => {
+    expect(rotuloAtualizacao(em, em - 5 * MIN)).toBe("Atualizado agora");
+  });
+
+  it("sem atualização ainda, não diz nada", () => {
+    expect(rotuloAtualizacao(null, em)).toBe("");
+    expect(rotuloAtualizacao(undefined, em)).toBe("");
+    expect(rotuloAtualizacao("x", em)).toBe("");
+  });
+});
+
+const PEDIDO = {
+  numero: "260730-001",
+  status: "em_preparo",
+  total: 32.5,
+  tipo_entrega: "entrega",
+  created_at: new Date().toISOString(),
+  itens: [{ nome: "Pizza Calabresa", qtd: 1 }],
+};
+
+function abrir(props) {
+  render(
+    <MeusPedidos
+      pedidos={[]}
+      carregando={false}
+      erro={false}
+      onFechar={vi.fn()}
+      onTentarDeNovo={vi.fn()}
+      onEsquecer={vi.fn()}
+      {...props}
+    />
+  );
+}
+
+describe("MeusPedidos, atualização por baixo", () => {
+  it("sem pedidos ainda, mostra que está carregando", () => {
+    abrir({ carregando: true });
+    expect(screen.getByText("Carregando seus pedidos…")).toBeInTheDocument();
+  });
+
+  it("com pedidos na tela, a atualização não pisca 'Carregando'", () => {
+    abrir({ pedidos: [PEDIDO], carregando: true, atualizadoEm: Date.now() });
+    expect(screen.queryByText("Carregando seus pedidos…")).toBeNull();
+    expect(screen.getByText("Em preparo", { selector: ".meu-pedido__status" })).toBeInTheDocument();
+    expect(screen.getByText("Atualizado agora")).toBeInTheDocument();
+  });
+
+  it("sem nada na tela, a falha é o alerta com 'Tentar de novo'", () => {
+    abrir({ erro: true });
+    expect(screen.getByRole("alert")).toHaveTextContent("Não conseguimos carregar seus pedidos agora.");
+  });
+
+  it("com pedidos na tela, a falha é um aviso discreto e os pedidos ficam", () => {
+    abrir({ pedidos: [PEDIDO], erro: true, atualizadoEm: Date.now() - 3 * MIN });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(/Não conseguimos atualizar agora/)).toBeInTheDocument();
+    expect(screen.getByText("Atualizado há 3 min")).toBeInTheDocument();
+    expect(screen.getByText("Pedido 260730-001")).toBeInTheDocument();
+  });
+});

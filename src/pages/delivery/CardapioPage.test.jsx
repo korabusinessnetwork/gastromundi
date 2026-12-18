@@ -951,3 +951,56 @@ describe("CardapioPage — meus pedidos sem cadastro", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+// Rodada do delivery de 18/12/2026, item 7. Cartão pergunta crédito ou débito
+// e o pedido leva a resposta (C1). Na retirada não há maquininha para levar.
+describe("CardapioPage, cartão de crédito ou débito", () => {
+  it("o pedido de cartão leva o tipo escolhido", async () => {
+    const user = await abrirVitrine();
+    await irAtePagamento(user);
+
+    await user.click(screen.getByText("Cartão na entrega"));
+    // Sem a resposta, o botão leva até a pergunta em vez de mandar o pedido.
+    await user.click(screen.getByRole("button", { name: /Escolha crédito ou débito/ }));
+    expect(mockEnviarPedido).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Débito" }));
+    await act(async () => {
+      botaoConfirmar().click();
+    });
+
+    expect(mockEnviarPedido.mock.calls[0][1].pagamento).toEqual({
+      forma: "cartao",
+      troco_para: null,
+      levar_maquininha: false,
+      cartao_tipo: "debito",
+    });
+  });
+
+  it("na retirada com cartão a comanda não pede maquininha", async () => {
+    mockCarregarCardapio.mockResolvedValue({
+      data: { ...CARDAPIO, permite_retirada: true, endereco_retirada: "Rua da Praia, 100" },
+      error: null,
+    });
+    const user = await abrirVitrine();
+    await user.click(screen.getByRole("button", { name: "Ver a sacola" }));
+    await user.click(screen.getByRole("button", { name: /Ir para a entrega/ }));
+    await user.click(screen.getByRole("button", { name: /Retirar no local/ }));
+    await user.type(screen.getByLabelText("Seu nome"), "Ana");
+    await user.type(screen.getByLabelText("Telefone"), TELEFONE);
+    await user.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
+
+    await user.click(screen.getByText("Cartão na retirada"));
+    expect(screen.queryByRole("button", { name: /maquininha/i })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Crédito" }));
+    await act(async () => {
+      botaoConfirmar().click();
+    });
+
+    expect(mockEnviarPedido.mock.calls[0][1].pagamento).toMatchObject({
+      forma: "cartao",
+      levar_maquininha: false,
+      cartao_tipo: "credito",
+    });
+  });
+});

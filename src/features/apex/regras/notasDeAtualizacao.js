@@ -21,8 +21,21 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-18",
-    titulo: "Atualizações do banco",
+    titulo: "Delivery revisado e atualizações do banco",
     itens: [
+      { tipo: "corrigido", texto: "Pedido de delivery entregue agora baixa o estoque e entra como receita no Financeiro, como uma venda do balcão." },
+      { tipo: "corrigido", texto: "Pagamento com cartão no delivery aparece como crédito ou débito no fechamento do caixa e na nota fiscal. O cliente escolhe um dos dois ao pedir." },
+      { tipo: "corrigido", texto: "O comprovante de uma venda do delivery diz Taxa de entrega, e não mais Taxa de serviço." },
+      { tipo: "melhoria", texto: "O aviso de pedido novo do delivery aparece em qualquer tela do sistema, com som, e um toque leva direto ao pedido, no computador e no celular. Se o navegador bloquear o som, aparece um botão para ativar." },
+      { tipo: "corrigido", texto: "Pedido que chega com a internet oscilando não fica mais escondido: o painel confere de novo sozinho." },
+      { tipo: "corrigido", texto: "A mensagem do WhatsApp, a reimpressão e o Ver itens mostram o nome dos adicionais e sabores escolhidos, e não mais códigos." },
+      { tipo: "corrigido", texto: "Cardápio online: o cliente agora escolhe as opções do combo, e a cozinha recebe o que foi escolhido." },
+      { tipo: "melhoria", texto: "Cardápio online se atualiza sozinho: item que acaba, loja que abre ou fecha e o andamento em Meus pedidos aparecem sem precisar recarregar a página." },
+      { tipo: "melhoria", texto: "Quando um item acaba no meio do pedido, o aviso diz qual é." },
+      { tipo: "corrigido", texto: "Cardápio online: trocar o CEP troca também a rua, o bairro e a cidade, e o bairro escrito sem acento é reconhecido na taxa de entrega." },
+      { tipo: "corrigido", texto: "Cardápio online: o pedido que bate o valor mínimo certinho não trava mais com Faltam R$ 0,00, e o troco igual ao total é aceito." },
+      { tipo: "melhoria", texto: "Na retirada no local, o cliente não é mais perguntado sobre maquininha." },
+      { tipo: "interno", texto: "Limites de quantidade no pedido do cardápio online, para um pedido malicioso não deixar o sistema lento." },
       { tipo: "corrigido", texto: "Excluir uma unidade de compra não apaga mais a unidade de estoque de mesmo nome dos produtos." },
       { tipo: "corrigido", texto: "Venda cancelada com o login do caixa passa a cancelar também o lançamento dela no Financeiro." },
       { tipo: "corrigido", texto: "Cardápio online de estabelecimento com a assinatura inativa avisa que não está recebendo pedidos e não deixa enviar." },

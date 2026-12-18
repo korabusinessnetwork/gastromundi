@@ -10,7 +10,7 @@
 // barra fixa da sacola sempre à mão, estados de carregando/erro/vazio/
 // fechado com feedback humano.
 // ──────────────────────────────────────────────────────────────────
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   gerarVariaveisTema,
   aplicarVariaveisTema,
@@ -42,6 +42,7 @@ import {
   lembrarEntrega,
 } from "@/features/delivery/regras/deliveryDispositivo";
 import { useCarrinho } from "./useCarrinho";
+import { useRepetirEnquantoVisivel } from "./useRepetirEnquantoVisivel";
 import CardapioLista from "./CardapioLista";
 import ProdutoModal from "./ProdutoModal";
 import SacolaModal from "./SacolaModal";
@@ -81,7 +82,13 @@ function entregaInicial() {
   const antigo = !lembrado.rua && endereco ? separarRuaNumero(endereco) : null;
   return { ...ENTREGA_INICIAL, ...resto, ...(antigo ?? {}) };
 }
-const PAGAMENTO_INICIAL = { forma: "", trocoPara: "", levarMaquininha: false };
+const PAGAMENTO_INICIAL = { forma: "", trocoPara: "", levarMaquininha: false, cartaoTipo: "" };
+
+// De quanto em quanto tempo a vitrine aberta confere o cardápio de novo (item
+// que acabou, loja que abriu ou fechou) e, com "Meus pedidos" na tela, o
+// andamento do pedido. Só com a aba à vista: escondida, o relógio para.
+const INTERVALO_CARDAPIO_MS = 2 * 60 * 1000;
+const INTERVALO_HISTORICO_MS = 45 * 1000;
 
 export default function CardapioPage() {
   // Qual loja mostrar: subdomínio > ?loja= > fallback (ver `slugDaVitrine`).
@@ -137,8 +144,11 @@ export default function CardapioPage() {
   const [carregandoHistorico, setCarregandoHistorico] = useState(false);
   const [erroHistorico, setErroHistorico] = useState(false);
   // Cada incremento é um pedido de recarga do histórico (abriu a tela,
-  // mandou um pedido novo, clicou em "tentar de novo").
+  // mandou um pedido novo, clicou em "tentar de novo", e a cada 45 segundos
+  // com a tela aberta).
   const [recargaHistorico, setRecargaHistorico] = useState(0);
+  // Quando o histórico chegou pela última vez, para o "Atualizado há 1 min".
+  const [historicoEm, setHistoricoEm] = useState(null);
 
   // ── White-label: aplica o tema do tenant (--gm-*) e a marca, igual ao
   //    pré-login. A vitrine toda usa var(--gm-*), então se recolore sozinha.
@@ -190,6 +200,25 @@ export default function CardapioPage() {
     };
   }, [slug, tentativa]);
 
+  // ── Cardápio em segundo plano ──────────────────────────────────────
+  // O cardápio era lido uma vez só. O dono pausava a calabresa no meio do
+  // checkout, o servidor recusava o pedido, e a vitrine continuava achando
+  // que ela existia: a sacola não marcava nada, o cliente confirmava de novo
+  // e levava a mesma recusa. A loja que abria depois de a página carregar
+  // continuava "Fechado no momento" para sempre. Aqui o cardápio é lido de
+  // novo sem a tela cheia de carregando: a sacola, a etapa aberta e o que
+  // foi digitado ficam como estão, e revisarSacola marca o que mudou.
+  // Cada leitura ganha um número; só a mais recente vale. Falha não apaga
+  // o cardápio que já está na tela.
+  const leituraCardapio = useRef(0);
+  const atualizarCardapio = useCallback(async () => {
+    const minha = ++leituraCardapio.current;
+    const { data, error } = await carregarCardapio(slug);
+    if (minha !== leituraCardapio.current) return;
+    if (!error && data) setCardapio(data);
+  }, [slug]);
+  useRepetirEnquantoVisivel(atualizarCardapio, INTERVALO_CARDAPIO_MS, !!cardapio);
+
   // ── Histórico deste aparelho ───────────────────────────────────────
   // Carrega junto com o cardápio (não só ao abrir a tela): é o que deixa o
   // cabeçalho mostrar "Meus pedidos" apenas para quem tem algum, em vez de
@@ -201,9 +230,14 @@ export default function CardapioPage() {
     (async () => {
       const { data, error } = await meusPedidos(slug, dispositivo);
       if (!ativo) return;
-      setHistorico(data);
       // Falha aqui não vira erro de página: histórico é conveniência, e
-      // quem só quer pedir não pode ser interrompido por causa dele.
+      // quem só quer pedir não pode ser interrompido por causa dele. E não
+      // apaga o que já estava na tela: uma piscada de rede na atualização
+      // automática faria os pedidos sumirem de "Meus pedidos".
+      if (!error) {
+        setHistorico(data);
+        setHistoricoEm(Date.now());
+      }
       setErroHistorico(!!error);
       setCarregandoHistorico(false);
     })();
@@ -211,6 +245,17 @@ export default function CardapioPage() {
       ativo = false;
     };
   }, [slug, dispositivo, recargaHistorico]);
+
+  // "Meus pedidos" aberto se atualiza sozinho: é a única forma de o cliente
+  // acompanhar o pedido, e ela congelava no status da hora em que a página
+  // abriu ("Pedido recebido" com a comida já na rua).
+  const recarregarHistorico = useCallback(() => setRecargaHistorico((n) => n + 1), []);
+  useRepetirEnquantoVisivel(recarregarHistorico, INTERVALO_HISTORICO_MS, tela === "meus-pedidos");
+
+  function abrirMeusPedidos() {
+    setTela("meus-pedidos");
+    recarregarHistorico();
+  }
 
   const aberto = !!cardapio?.aberto;
   // Sem o campo (servidor anterior à 20270201) o estabelecimento recebe
@@ -225,16 +270,17 @@ export default function CardapioPage() {
   function esquecerAparelho() {
     esquecerDispositivo();
     setHistorico([]);
+    setHistoricoEm(null);
     setTela(null);
     setDispositivo(idDoDispositivo());
   }
 
 
   // A sacola vive em sessionStorage e sobrevive à aba recarregada; o cardápio
-  // é carregado uma vez e não se atualiza sozinho. Se o dono mexer no cardápio
-  // no meio da compra, o que está guardado deixa de bater com o que está no ar
-  // — e quem descobria isso era o servidor, no último clique. Aqui a sacola é
-  // conferida contra o cardápio que temos, e é ELA que manda no preço mostrado.
+  // é relido em segundo plano (acima). Se o dono mexer no cardápio no meio da
+  // compra, o que está guardado deixa de bater com o que está no ar — e quem
+  // descobria isso era o servidor, no último clique. Aqui a sacola é
+  // conferida contra o cardápio mais recente, e é ELA que manda no preço mostrado.
   const revisao = useMemo(() => revisarSacola(itens, cardapio), [itens, cardapio]);
   const subtotal = revisao.subtotal;
 
@@ -271,6 +317,10 @@ export default function CardapioPage() {
       setErro(mensagemDeErroDoPedido(error));
       if (recusaSemPedidosOnline(error)) setRecusouSemPedidos(true);
       setTela("pagamento");
+      // A recusa quase sempre é o cardápio que mudou (item que acabou, loja
+      // que fechou). Relido agora, a sacola marca a linha e o cabeçalho diz
+      // se a loja está aberta, em vez de o cliente bater na mesma recusa.
+      atualizarCardapio();
       return;
     }
     setResultado(data);
@@ -380,7 +430,7 @@ export default function CardapioPage() {
             <button
               type="button"
               className="vitrine__meus-pedidos"
-              onClick={() => setTela("meus-pedidos")}
+              onClick={abrirMeusPedidos}
             >
               Meus pedidos
             </button>
@@ -479,6 +529,8 @@ export default function CardapioPage() {
           onConfirmar={confirmarPedido}
           enviando={enviando}
           erro={erro}
+          temFora={revisao.temFora}
+          onVerSacola={() => setTela("sacola")}
         />
       )}
 
@@ -487,8 +539,9 @@ export default function CardapioPage() {
           pedidos={historico}
           carregando={carregandoHistorico}
           erro={erroHistorico}
+          atualizadoEm={historicoEm}
           onFechar={() => setTela(null)}
-          onTentarDeNovo={() => setRecargaHistorico((n) => n + 1)}
+          onTentarDeNovo={recarregarHistorico}
           onEsquecer={esquecerAparelho}
         />
       )}

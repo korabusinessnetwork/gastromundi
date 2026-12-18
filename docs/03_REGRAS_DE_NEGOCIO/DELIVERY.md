@@ -99,6 +99,10 @@ O cliente **seleciona a forma pro motoboy levar**:
 - **Dinheiro** — com campo **"troco para quanto"** (calcula o troco a levar).
 - **Pix** — na entrega.
 - **Cartão** — com flag **"levar maquininha"** (crédito/débito na porta).
+- **Desde 20270203:** com cartão, o cliente responde **crédito ou débito**
+  (`delivery_pedidos.cartao_tipo`), obrigatório para avançar. É o que o caixa e a
+  nota fiscal precisam para fechar certo. Na **retirada no local** não há o
+  interruptor da maquininha, e o servidor ignora `levar_maquininha` na retirada.
 
 Nenhuma cobrança online é feita. Alinhado à regra de custo (bootstrap): nenhum
 gateway/TEF é necessário.
@@ -263,6 +267,23 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   venda. Ele continua existindo para o que sempre foi útil de fato: a comanda que
   a **Cozinha** lê e a impressora imprime. O PDV não o lista mais
   (`comandasDoSalao`), nem na grade de comandas nem no total em aberto do caixa.
+- **Desde 20270204 (revisão de 2026-12-18):**
+  - Só **caixa, gerente ou admin** confirmam a entrega, e só com o pedido em rota.
+  - A **receita** entra no Financeiro pela própria RPC, na mesma transação da
+    venda, no dia local do estabelecimento.
+  - O **estoque** baixa pelo aparelho que confirmou a entrega, pelos mesmos
+    caminhos do PDV (conversão de unidade, fila sem internet, alerta do Jarvas):
+    a RPC devolve a lista do que baixar só quando a venda nasce, então o segundo
+    clique, o eco do tempo real e o outro aparelho não baixam de novo
+    (`useAvancarPedidoDelivery`, usado no computador e no celular).
+  - Lacuna conhecida: se a venda grava e a resposta se perde antes das baixas, a
+    tentativa seguinte recebe `ja_existia` e não baixa. Fica o rastro
+    `delivery:entregue:venda_ja_existia` em `operator_logs` para conferir.
+  - O pagamento da venda é gravado como `credito` ou `debito` a partir de
+    `cartao_tipo`. Pedido antigo com cartão e sem o tipo entra como crédito.
+  - O comprovante de venda com origem delivery escreve **Taxa de entrega**.
+  - Vendas entregues antes da 20270204 continuam sem baixa e sem receita;
+    corrigir o histórico é decisão do dono.
 
 ## Confirmação no WhatsApp ao aceitar
 - Interruptor por estabelecimento (`config_delivery.whatsapp_no_aceite`), **nasce
@@ -296,11 +317,42 @@ Dois níveis, **ambos grátis** (sem serviço pago):
   worker da Leva 11 + chaves VAPID grátis + disparo via Supabase Edge Function,
   free: 500 mil execuções/mês). Android: funciona 100%. iPhone: só com o **PWA
   instalado na tela inicial** (limitação do iOS, sem custo).
+- **Desde a revisão de 2026-12-18:** a escuta de pedido novo mora no nível do
+  app (`ProvedorPedidosDelivery`), não na aba Pedidos. O aviso aparece em
+  qualquer tela do estabelecimento para quem tem acesso ao delivery, com som, e o
+  toque leva ao pedido (no celular também). A lista é relida quando o tempo real
+  volta e há uma leitura leve de segurança por minuto. Com o som bloqueado pelo
+  navegador, aparece o botão **Ativar som dos pedidos**. O quadro mostra os
+  pedidos em andamento e os encerrados das últimas 24 horas.
 
 ## Endereço e troco (UX)
 Sem tabela extra: resolvidos no **desenho da tela de entrega/comanda** — endereço
 com CEP+ViaCEP e complemento manual; troco como campo "troco para quanto" quando a
 forma é dinheiro (calcula o troco a levar).
+
+## Revisão de 2026-12-18 (migrations 20270203 e 20270204)
+- **A vitrine se atualiza sozinha:** o cardápio é relido em segundo plano depois
+  de uma recusa do servidor, quando a aba volta a ficar visível e a cada 2
+  minutos; **Meus pedidos** relê ao abrir e a cada 45 segundos. A recusa de item
+  diz qual item acabou, e a do pedido mínimo escreve o valor com vírgula.
+- **Combo montável de verdade:** `cardapio_publico` devolve, por combo, `grupos`
+  (mesma forma dos grupos de produto) e `inclui` (o que vem no combo).
+  `criar_pedido_delivery` valida mínimo e máximo, cobra o acréscimo pela regra do
+  grupo e leva as escolhas para a via da cozinha.
+- **Grupo obrigatório sem opção** volta com `itens: []` (a vitrine mostra
+  Indisponível no momento), e opção pausada no delivery não é oferecida nem aceita.
+  Com mais de uma escolha permitida a opção pode repetir (o cento de 2 sabores
+  passa).
+- **Bairro** é comparado sem acento, sem maiúscula e com espaços normalizados
+  (`texto_comparavel`). Trocar o CEP troca rua, bairro e cidade.
+- **Tetos no servidor**, antes de qualquer laço: 100 linhas, 500 unidades por
+  item, 100 escolhas por item e 500 porções por opção.
+- **Escolhas legíveis:** `delivery_pedido_itens.escolhas_texto` guarda o texto das
+  escolhas ("2x Bacon, Borda: Catupiry"); WhatsApp, reimpressão e Ver itens usam
+  esse texto e nunca mostram id.
+- **Ordem de deploy:** o painel lê `cartao_tipo` e `escolhas_texto`; se o banco
+  ainda não tem a 20270203, a leitura é refeita sem as duas colunas, e o painel
+  segue funcionando como antes.
 
 ## Exceções
 - Falha do ViaCEP → permitir cadastro manual do bairro/endereço; nunca travar o

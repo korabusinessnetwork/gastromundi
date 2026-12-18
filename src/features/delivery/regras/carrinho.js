@@ -1,5 +1,6 @@
 import { formatarReais as formatarPreco } from "@/lib/dinheiro";
 import { precoDoGrupo } from "@/features/cardapio/regras/combos";
+import { round2 } from "@/features/caixa/regras/vendas";
 
 export { formatarPreco };
 
@@ -165,14 +166,40 @@ export function precoUnitario(item) {
   return (Number(item?.preco) || 0) + somaComplementos(item);
 }
 
-/** Preço total de uma linha do carrinho (unitário × qtd). */
+/**
+ * Preço total de uma linha do carrinho (unitário × qtd), já no centavo.
+ * Sem arredondar, 3 × 4,10 dava 12,299999999999999 e o resíduo seguia
+ * para o subtotal.
+ */
 export function precoLinha(item) {
-  return precoUnitario(item) * Math.max(1, Number(item?.qtd) || 1);
+  return round2(precoUnitario(item) * Math.max(1, Number(item?.qtd) || 1));
 }
 
-/** Subtotal do carrinho inteiro. */
+/**
+ * Subtotal do carrinho inteiro, somado em centavos inteiros. Somar em ponto
+ * flutuante fazia R$ 1,90 + R$ 14,20 + R$ 3,90 virar 19,999999999999996: a
+ * sacola dizia "Faltam R$ 0,00" num pedido que bate o mínimo de R$ 20,00 e
+ * travava o botão, enquanto o servidor, que soma em numeric exato, aceitaria.
+ */
 export function calcularSubtotal(itens) {
-  return (itens ?? []).reduce((acc, item) => acc + precoLinha(item), 0);
+  const soma = (itens ?? []).reduce((acc, item) => acc + centavos(precoLinha(item)), 0);
+  return soma / 100;
+}
+
+/** Subtotal mais a taxa, no centavo (4,90 + 4,90 + 5,90 não vira 15,700000000000001). */
+export function totalDoPedido(subtotal, taxa) {
+  return (centavos(subtotal) + centavos(taxa)) / 100;
+}
+
+/**
+ * Quanto falta para o pedido mínimo, comparado centavo com centavo. Zero
+ * quando já chegou (inclusive quando bate exatamente o mínimo).
+ * @param {number} subtotal
+ * @param {number|null|undefined} minimo
+ * @returns {number}
+ */
+export function faltaParaMinimo(subtotal, minimo) {
+  return Math.max(0, centavos(minimo) - centavos(subtotal)) / 100;
 }
 
 /** Quantidade total de itens (para o badge da sacola). */
@@ -180,16 +207,88 @@ export function totalItens(itens) {
   return (itens ?? []).reduce((acc, item) => acc + Math.max(1, Number(item?.qtd) || 1), 0);
 }
 
+// ── Tetos de quantidade ────────────────────────────────────────────
+
+/**
+ * Os mesmos tetos de criar_pedido_delivery (c_teto_item e c_teto_porcoes,
+ * migration 20270203): unidades de uma linha da sacola e porções de uma
+ * opção. A tela para o "+" onde o servidor recusaria, em vez de deixar o
+ * cliente montar a sacola e ser barrado no último toque. O guarda da
+ * migration (deliveryRevisaoPedidoSqlGuard) confere que os números batem.
+ */
+export const QTD_MAXIMA_DO_ITEM = 500;
+export const QTD_MAXIMA_DA_OPCAO = 500;
+
+/**
+ * A quantidade da linha (ou do item no modal) ainda pode subir?
+ * @param {number|string|null|undefined} qtd
+ * @returns {boolean}
+ */
+export function podeAumentarItem(qtd) {
+  return (Number(qtd) || 0) < QTD_MAXIMA_DO_ITEM;
+}
+
+/**
+ * Uma opção do grupo ainda pode ganhar mais uma porção? Para no máximo do
+ * grupo, contado em porções (0 é sem limite), e no teto da opção, que é o
+ * que vale no grupo sem máximo. Grupo de escolha única troca a opção no
+ * toque e não passa por aqui.
+ * @param {{max?: number}} grupo
+ * @param {Record<string, number>} escolha - opção → porções, só deste grupo
+ * @param {string|number} id - a opção
+ * @returns {boolean}
+ */
+export function podeAumentarOpcao(grupo, escolha, id) {
+  const max = Number(grupo?.max) > 0 ? Number(grupo.max) : Infinity;
+  if (unidadesDoGrupo(escolha) >= max) return false;
+  return (Number(escolha?.[String(id)]) || 0) < QTD_MAXIMA_DA_OPCAO;
+}
+
 /**
  * Troco a levar quando o pagamento é em dinheiro. Retorna 0 quando não há
  * "troco para" válido ou quando é menor que o total (o motoboy não deve
  * receber "troco para" abaixo do total — a UI trata como sem troco).
+ * A conta é em centavos: em ponto flutuante sobrava um resíduo e a tela
+ * escrevia "Troco a levar: R$ 0,00".
  */
 export function calcularTroco(trocoPara, total) {
-  const t = valorDigitado(trocoPara) ?? 0;
-  const tot = Number(total) || 0;
+  const t = centavos(valorDigitado(trocoPara) ?? 0);
+  const tot = centavos(total);
   if (t <= tot) return 0;
-  return t - tot;
+  return (t - tot) / 100;
+}
+
+// ── Cartão: crédito ou débito ──────────────────────────────────────
+
+/** As duas respostas da pergunta "Crédito ou débito?", na ordem da tela. */
+export const TIPOS_DE_CARTAO = Object.freeze([
+  Object.freeze({ id: "credito", nome: "Crédito" }),
+  Object.freeze({ id: "debito", nome: "Débito" }),
+]);
+
+/**
+ * O tipo de cartão é um dos dois que o banco aceita (trava
+ * delivery_pedidos_cartao_tipo_check, 20270203)?
+ * @param {unknown} tipo
+ * @returns {boolean}
+ */
+export function tipoDeCartaoValido(tipo) {
+  return TIPOS_DE_CARTAO.some((t) => t.id === tipo);
+}
+
+/**
+ * O "troco para" digitado é menor que o total? Campo vazio não é erro (o
+ * troco é opcional), e o valor IGUAL ao total vale: é quem vai pagar
+ * exato. Comparado em centavos, senão 15,70 parecia menor que
+ * 15,700000000000001 e o pedido de quem paga exato era recusado.
+ * @param {string|number|null|undefined} trocoPara
+ * @param {number} total
+ * @returns {boolean}
+ */
+export function trocoAbaixoDoTotal(trocoPara, total) {
+  const digitado = valorDigitado(trocoPara);
+  if (!(digitado > 0)) return false;
+  return centavos(digitado) < centavos(total);
 }
 
 // ── Regras de complementos (min/max por grupo) ─────────────────────
@@ -307,7 +406,13 @@ export function grupoImpossivel(grupo) {
   const maxRaw = Number(grupo?.max);
   const max = Number.isFinite(maxRaw) && maxRaw > 0 ? maxRaw : 0; // 0 = sem limite
   if (max > 0 && min > max) return true;
-  return min > (grupo?.itens?.length ?? 0);
+  const opcoes = grupo?.itens?.length ?? 0;
+  if (opcoes === 0) return true;
+  // Com mais de uma escolha permitida, a mesma opção pode repetir (o cento
+  // de salgados com 2 sabores pede 100 porções de 2 opções). Só é impossível
+  // quando nem repetindo cada opção até o teto o mínimo fecha. Com máximo 1
+  // não há repetição, e o mínimo já é no máximo 1.
+  return min > opcoes * QTD_MAXIMA_DA_OPCAO;
 }
 
 /**
@@ -515,4 +620,44 @@ export function revisarSacola(itens, cardapio) {
     // errado escapa por isso — o avanço fica bloqueado até a linha sair.
     subtotal: calcularSubtotal(linhas),
   };
+}
+
+// ── Combo ──────────────────────────────────────────────────────────
+
+/**
+ * O que vem no combo, item a item: ["X-Burguer", "Coca", "2x Batata P"].
+ * Recebe o `inclui` de cardapio_publico (20270203), que é sempre uma lista
+ * e pode vir vazia. Item sem nome não vira linha em branco.
+ * @param {Array<{nome?: string, qtd?: number}>|null|undefined} inclui
+ * @returns {string[]}
+ */
+export function itensDoCombo(inclui) {
+  return (Array.isArray(inclui) ? inclui : [])
+    .map((i) => ({ nome: String(i?.nome ?? "").trim(), qtd: Math.floor(Number(i?.qtd) || 1) }))
+    .filter((i) => i.nome)
+    .map((i) => (i.qtd > 1 ? `${i.qtd}x ${i.nome}` : i.nome));
+}
+
+/**
+ * O mesmo, numa linha só ("X-Burguer, Coca, 2x Batata P"), para o card: o
+ * cliente sabe o que leva antes de abrir. Sem `inclui`, linha em branco.
+ * @param {Array<{nome?: string, qtd?: number}>|null|undefined} inclui
+ * @returns {string}
+ */
+export function textoDoCombo(inclui) {
+  return itensDoCombo(inclui).join(", ");
+}
+
+/**
+ * Título da seção de combos. "Monte seu combo" é uma promessa: só vale
+ * quando TODO combo da lista tem alguma escolha a fazer. Com um combo
+ * fechado no meio, o cliente abriria um "monte seu" sem nada para montar.
+ * @param {Array<{grupos?: Array}>|null|undefined} combos
+ * @returns {string}
+ */
+export function tituloDosCombos(combos) {
+  const lista = combos ?? [];
+  const todosMontaveis =
+    lista.length > 0 && lista.every((c) => achatarGrupos(c?.grupos ?? []).length > 0);
+  return todosMontaveis ? "Monte seu combo" : "Combos";
 }
