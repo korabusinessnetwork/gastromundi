@@ -125,7 +125,7 @@ describe("Sidebar, cancelar venda fechada", () => {
   it.each([
     ["consulta da nota falhou", { notaAutorizada: null }, "Não deu para conferir se esta venda tinha nota fiscal"],
     ["Financeiro não registrou", { notaAutorizada: false, pendencias: { financeiroNaoCancelado: true, estoqueNaoDevolvido: [] } }, "o Financeiro não registrou o cancelamento"],
-    ["estoque não voltou", { notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [{ produto_id: "1", nome: "Coxinha", quantidade: 2 }] } }, "Coxinha"],
+    ["estoque não voltou", { notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [{ produto_id: "1", nome: "Coxinha", quantidade: 2, unidade: "un" }] } }, "Este produto não voltou ao estoque: 2 un de Coxinha."],
   ])("%s: a janela avisa e espera o Entendi", async (_caso, retorno, texto) => {
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({ error: null, ...retorno }));
     const user = userEvent.setup();
@@ -179,12 +179,13 @@ describe("Sidebar, cancelar venda fechada", () => {
   // resposta se perdeu, ou outro aparelho cancelou antes) não é erro. A janela
   // diz isso e pede para conferir o estoque, em vez de pedir para tentar de novo.
   // Segunda revisão: o aviso diz quais produtos, porque depois do "Entendi" a
-  // venda cancelada some das telas.
-  it("venda que já estava cancelada: a janela diz isso e pede para conferir o estoque de cada produto, pelo nome", async () => {
+  // venda cancelada some das telas. Terceira revisão: com a quantidade e a
+  // unidade, que é o que se digita na entrada do Estoque.
+  it("venda que já estava cancelada: a janela diz isso e pede para conferir o estoque de cada produto, com a quantidade", async () => {
     const cancelarVendaFechada = vi.fn(() => Promise.resolve({
       error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." },
       notaAutorizada: false,
-      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: [{ produto_id: "1", nome: "Café", quantidade: 1 }] },
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: [{ produto_id: "1", nome: "Café", quantidade: 1, unidade: "un" }] },
     }));
     const user = userEvent.setup();
     setup({ sales: [VENDA], cancelarVendaFechada });
@@ -193,7 +194,7 @@ describe("Sidebar, cancelar venda fechada", () => {
 
     const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
     expect(janela).toHaveTextContent("Esta venda já foi cancelada.");
-    expect(janela).toHaveTextContent("Confira no Estoque se estes produtos já voltaram: Café. Se não voltaram, dê entrada deles.");
+    expect(janela).toHaveTextContent("Este produto pode não ter voltado ao estoque: 1 un de Café. Confira a contagem no Estoque e, se faltar, dê entrada dele nessa quantidade.");
     expect(screen.queryByText("Não foi possível cancelar a venda. Tente novamente.")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();

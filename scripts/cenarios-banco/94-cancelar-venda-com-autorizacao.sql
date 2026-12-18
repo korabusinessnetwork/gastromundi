@@ -12,6 +12,10 @@
 -- reescreve a trilha de uma venda já cancelada, não insere venda já cancelada
 -- e não cancela pelo upsert; e o admin cancela pela função com a senha do
 -- gerente.
+--
+-- Terceira revisão: as tentativas de cancelar, reescrever a trilha e inserir
+-- venda cancelada conferem a mensagem do gatilho, e não só o 42501, que é
+-- também o da RLS.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
@@ -42,6 +46,17 @@ BEGIN
   GET DIAGNOSTICS v_linhas = ROW_COUNT;
   RETURN v_linhas;
 END $$;
+-- A recusa veio do gatilho do UPDATE (venda_so_cancelamento) ou do INSERT
+-- (venda_nasce_sem_cancelamento), pelo código e pelo começo da mensagem de cada
+-- um. O 42501 sozinho não prova nada: é também o da RLS que recusa a linha, e a
+-- conferência passaria sem o gatilho ter recusado coisa alguma (terceira
+-- revisão da rodada 205).
+CREATE OR REPLACE FUNCTION teste.recusa_do_gatilho_do_update(p_recusa text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT p_recusa LIKE '42501 O cancelamento da venda só é feito na janela de cancelar venda, com a senha de gerente ou admin.%';
+$$;
+CREATE OR REPLACE FUNCTION teste.recusa_do_gatilho_do_insert(p_recusa text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT p_recusa LIKE '42501 Venda nova não entra cancelada.%';
+$$;
 -- Chama a função como quem está logado e devolve o json, ou 'SQLSTATE mensagem'
 -- da recusa. Como no PostgREST, o erro desfaz a chamada inteira.
 CREATE OR REPLACE FUNCTION teste.cancelar_venda(p_venda text, p_motivo text, p_senha text) RETURNS text LANGUAGE plpgsql AS $$
@@ -51,7 +66,8 @@ EXCEPTION WHEN others THEN
   RETURN SQLSTATE || ' ' || SQLERRM;
 END $$;
 GRANT EXECUTE ON FUNCTION teste.como_usuario(text, uuid, uuid), teste.recusa_do_cancelamento(text),
-  teste.linhas_do_comando(text), teste.cancelar_venda(text, text, text) TO anon, authenticated;
+  teste.linhas_do_comando(text), teste.cancelar_venda(text, text, text),
+  teste.recusa_do_gatilho_do_update(text), teste.recusa_do_gatilho_do_insert(text) TO anon, authenticated;
 
 -- Funcionários das duas lojas, com a conta de login de cada um. A senha do
 -- gerente da loja A é 'senha-do-gil'; a do gerente da loja B, 'senha-do-beto'.
@@ -103,8 +119,7 @@ SELECT teste.funcionarios_da_autorizacao();
 SELECT teste.vendas_da_autorizacao();
 
 SELECT teste.como_usuario('caixa', :A, 'cb000000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada = true, motivo_cancelamento = 'sem gerente' WHERE id = 'v-a1'$$)
-  LIKE '42501 %',
+SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada = true, motivo_cancelamento = 'sem gerente' WHERE id = 'v-a1'$$)),
   '1. o caixa, direto na tabela, não cancela a venda sem a senha do gerente (o defeito)');
 SELECT teste.conferir(teste.venda_a1_intacta(), '1. a tentativa direta não mudou nada');
 SELECT teste.conferir(teste.cancelar_venda('v-a1', '  cliente desistiu  ', 'senha-do-gil')::jsonb
@@ -166,7 +181,7 @@ SELECT teste.conferir(teste.cancelar_venda('v-a1', '   ', 'senha-do-gil') = '220
   '3. motivo vazio é recusado');
 SELECT teste.conferir(teste.cancelar_venda('v-a1', repeat('m', 201), 'senha-do-gil') = '22023 O motivo do cancelamento passa de 200 letras.',
   '3. motivo maior que o da tela é recusado');
-SELECT teste.conferir(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada = true WHERE id = 'v-a1'$$) LIKE '42501 %',
+SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada = true WHERE id = 'v-a1'$$)),
   '3. o caixa continua sem cancelar direto na tabela');
 RESET ROLE;
 
@@ -237,23 +252,23 @@ BEGIN;
 SELECT teste.funcionarios_da_autorizacao();
 SELECT teste.vendas_da_autorizacao();
 SELECT teste.como_usuario('caixa', :A, 'cb000000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada)
+SELECT teste.conferir(teste.recusa_do_gatilho_do_insert(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada)
                                                        VALUES ('v-a1', 30, 'aaaaaaaa-0000-0000-0000-000000000001', true)
-                                                       ON CONFLICT (id) DO UPDATE SET cancelada = EXCLUDED.cancelada$$) LIKE '42501 %',
+                                                       ON CONFLICT (id) DO UPDATE SET cancelada = EXCLUDED.cancelada$$)),
   '6. o upsert do caixa não cancela a venda');
-SELECT teste.conferir(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id)
+SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id)
                                                        VALUES ('v-a1', 30, 'aaaaaaaa-0000-0000-0000-000000000001')
-                                                       ON CONFLICT (id) DO UPDATE SET cancelada = true, motivo_cancelamento = 'sem gerente'$$) LIKE '42501 %',
+                                                       ON CONFLICT (id) DO UPDATE SET cancelada = true, motivo_cancelamento = 'sem gerente'$$)),
   '6. nem pelo lado do UPDATE do upsert');
-SELECT teste.conferir(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada, motivo_cancelamento, cancelada_por, cancelada_em)
-                                                       VALUES ('v-a9', 10, 'aaaaaaaa-0000-0000-0000-000000000001', true, 'sem gerente', 'Carla do Caixa', now())$$) LIKE '42501 %',
+SELECT teste.conferir(teste.recusa_do_gatilho_do_insert(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada, motivo_cancelamento, cancelada_por, cancelada_em)
+                                                       VALUES ('v-a9', 10, 'aaaaaaaa-0000-0000-0000-000000000001', true, 'sem gerente', 'Carla do Caixa', now())$$)),
   '6. o caixa não insere uma venda já cancelada');
-SELECT teste.conferir(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada_por)
-                                                       VALUES ('v-a9', 10, 'aaaaaaaa-0000-0000-0000-000000000001', 'Gil Gerente')$$) LIKE '42501 %',
+SELECT teste.conferir(teste.recusa_do_gatilho_do_insert(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada_por)
+                                                       VALUES ('v-a9', 10, 'aaaaaaaa-0000-0000-0000-000000000001', 'Gil Gerente')$$)),
   '6. nem uma venda que vale com a trilha do cancelamento preenchida');
-SELECT teste.conferir(teste.recusa_do_cancelamento($$UPDATE public.vendas SET motivo_cancelamento = 'reescrito' WHERE id = 'v-a2'$$) LIKE '42501 %',
+SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$UPDATE public.vendas SET motivo_cancelamento = 'reescrito' WHERE id = 'v-a2'$$)),
   '6. o caixa não reescreve o motivo de uma venda já cancelada');
-SELECT teste.conferir(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada_por = 'Carla do Caixa', cancelada_em = now() WHERE id = 'v-a2'$$) LIKE '42501 %',
+SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada_por = 'Carla do Caixa', cancelada_em = now() WHERE id = 'v-a2'$$)),
   '6. nem quem cancelou e a hora');
 SELECT teste.conferir(public.registrar_venda_completa('{"id": "v-a8", "total": 12}'::jsonb) = 'gravada',
   '6. a venda nova continua entrando pela gravação do app');
@@ -300,9 +315,9 @@ SELECT set_config('request.jwt.claims', json_build_object(
   'app_metadata', json_build_object('gastro_role', 'caixa', 'tenant_id', :A)
 )::text, true);
 SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.recusa_do_cancelamento($$UPDATE public.vendas SET motivo_cancelamento = 'reescrito' WHERE id = 'v-a2'$$) LIKE '42501 %',
+SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$UPDATE public.vendas SET motivo_cancelamento = 'reescrito' WHERE id = 'v-a2'$$)),
   '8. com token de servidor e o usuário do app, o caixa não reescreve a trilha de venda já cancelada');
-SELECT teste.conferir(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada = true, motivo_cancelamento = 'sem gerente' WHERE id = 'v-a1'$$) LIKE '42501 %',
+SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada = true, motivo_cancelamento = 'sem gerente' WHERE id = 'v-a1'$$)),
   '8. nem cancela a venda direto na tabela');
 RESET ROLE;
 SELECT teste.conferir((SELECT motivo_cancelamento = 'erro antigo' AND cancelada_por = 'Gil Gerente' FROM public.vendas WHERE id = 'v-a2'),

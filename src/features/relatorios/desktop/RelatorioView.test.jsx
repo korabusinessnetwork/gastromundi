@@ -266,7 +266,7 @@ describe("RelatorioView, histórico de ações que não carregou", () => {
 // nome técnico ("venda:cancelar:ja_cancelada"), e o filtro Vendas não pegava
 // nenhuma ação de venda.
 describe("RelatorioView, histórico de ações das vendas", () => {
-  const MSG = "Tentativa de cancelar a venda 5, que já estava cancelada";
+  const MSG = "A venda 5 já constava como cancelada quando Gil Gerente tentou cancelar";
 
   it("a ação de venda aparece como Venda, sem o nome técnico, e entra no filtro Vendas", async () => {
     contexto.current = {

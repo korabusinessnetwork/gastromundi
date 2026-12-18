@@ -12,8 +12,8 @@ da senha. No cancelamento que passa, a devolução de estoque, a consulta da not
 janela "Venda cancelada" continuam iguais, e a contagem de lançamentos cancelados pela função alimenta o
 aviso do Financeiro. A venda que já estava cancelada (GMC01 do banco, ou já marcada pelo tempo real na
 tela) ganha resposta própria, a mesma pelos dois caminhos: a janela diz que ela já foi cancelada, a nota
-fiscal é consultada, o estoque não é devolvido de novo e vira a lista dos produtos da venda, pelo nome,
-para conferir no Estoque.
+fiscal é consultada, o estoque não é devolvido de novo e vira a lista dos produtos da venda, com a
+quantidade e a unidade do estoque, para conferir a contagem no Estoque.
 
 ## 2. Fora de escopo
 - Devolver o estoque dentro da função, que o TD035 cita ("cancele a venda inteira, venda, lançamentos e
@@ -78,10 +78,12 @@ para conferir no Estoque.
 - `src/features/caixa/dados/vendas.js` (`cancelarVendaNoBanco`, a chamada da função)
 - `src/features/caixa/dados/caixa.js` (`funcaoAindaNaoExiste` passa a ser exportada)
 - `src/features/caixa/regras/avisosDoCancelamento.js` (a frase da senha recusada e os códigos de recusa
-  da senha; no segundo ajuste, a lista de produtos a conferir e a frase do bloqueio da mensalidade)
+  da senha; no segundo ajuste, a lista de produtos a conferir e a frase do bloqueio da mensalidade; no
+  terceiro, a quantidade e a unidade de cada produto e o singular e o plural das duas frases do estoque)
 - `src/context/CaixaProvider.jsx` (`cancelarVendaFechada` recebe a senha e cancela pela função, com o
   caminho de antes quando ela não existe; no segundo ajuste, `respostaDaVendaJaCancelada` e
-  `estoqueDaVendaComNomes`)
+  `estoqueDaVendaComNomes`; no terceiro, a unidade do estoque em cada produto e o texto neutro da
+  atividade da venda já cancelada)
 - `src/features/relatorios/regras/relatorio.js` e `src/features/relatorios/desktop/apoio.jsx` (segundo
   ajuste: as ações de venda com o rótulo "Venda" e no filtro Vendas do histórico de ações)
 - `src/app/hooks/useSidebar.js` (deixa de conferir a senha antes e mostra a recusa no campo da senha)
@@ -90,7 +92,8 @@ para conferir no Estoque.
 - Testes: `src/lib/cancelarVendaComAutorizacaoSqlGuard.test.js` (novo),
   `src/context/AppContext.vendaCancelamento.test.jsx`, `src/components/desktop/Sidebar.test.jsx`,
   `src/features/caixa/regras/avisosDoCancelamento.test.js` (ajuste da revisão),
-  `src/features/relatorios/desktop/RelatorioView.test.jsx` (segundo ajuste)
+  `src/features/relatorios/desktop/RelatorioView.test.jsx` (segundo ajuste; no terceiro, só o texto da
+  atividade no exemplo)
 
 ## 5. Critérios de aceite
 1. Pelo servidor, o caixa não cancela mais a venda direto na tabela, e o servidor e o dono do banco
@@ -132,8 +135,8 @@ Critérios do ajuste da revisão independente:
 9. Venda que o banco já tinha cancelado (GMC01, resposta perdida ou outro aparelho): o app marca a venda
    como cancelada no estado local, devolve `ja_cancelada`, não reporta como falha, não devolve o estoque
    sozinho, consulta a nota e devolve em `estoqueAConferir` os produtos da venda com o nome; a janela
-   "Venda cancelada" mostra "Esta venda já foi cancelada." e, por exemplo, "Confira no Estoque se estes
-   produtos já voltaram: Coxinha, Refrigerante. Se não voltaram, dê entrada deles.". Prova: o bloco
+   "Venda cancelada" mostra "Esta venda já foi cancelada." e o aviso do estoque a conferir (a frase é a do
+   critério 16, desde o terceiro ajuste). Prova: o bloco
    "cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)" no contexto, "venda que já estava
    cancelada: ..." na janela e em `avisosDoCancelamento.test.js`.
 10. A recusa da mensalidade tem frase própria, sem termo técnico, que vale para todo bloqueio (atraso ou
@@ -167,6 +170,34 @@ Critérios do segundo ajuste da revisão:
     cancelamento direto e a reescrita da trilha são recusados; o servidor de verdade continua corrigindo.
     Prova: bloco 8 do cenário 94 e o guard (com a prova da regex do retorno decidido só pelo token).
 
+Critérios do terceiro ajuste da revisão:
+
+16. Os dois avisos do estoque (o que não voltou e o que pode não ter voltado) dão, em cada produto, a
+    quantidade e a unidade do estoque na frente do nome, com a fração por vírgula, e a instrução do que
+    fazer na tela de Estoque. Exemplo: "Estes produtos podem não ter voltado ao estoque: 2 un de Coxinha,
+    1 un de Refrigerante. Confira a contagem no Estoque e, se faltar, dê entrada deles nessas
+    quantidades."; e "Estes produtos não voltaram ao estoque: 2 un de Coxinha, 0,5 kg de produto 9. Dê
+    entrada deles no Estoque, nessas quantidades.". A quantidade e a unidade vêm do cadastro (a mesma
+    conta da devolução); produto que saiu do cadastro conta em unidades vendidas. Prova: em
+    `avisosDoCancelamento.test.js`, "venda que já estava cancelada: diz isso primeiro e pede para conferir
+    o estoque, com a quantidade de cada produto" e "nota autorizada, ..."; no contexto, "a quantidade a
+    conferir vem na unidade do estoque, com a fração por vírgula" (0,45 kg de Queijo pela unidade e pelo
+    fator do cadastro) e "produto que não volta ao estoque vira pendência com o nome"; na janela, "venda
+    que já estava cancelada: ..." e "estoque não voltou: ...".
+17. As duas frases concordam com o tamanho da lista: "Este produto pode não ter voltado" e "dê entrada
+    dele nessa quantidade" com um produto, "Estes produtos podem não ter voltado" e "dê entrada deles
+    nessas quantidades" com mais de um; "Este produto não voltou" e "Dê entrada dele" com um, "Estes
+    produtos não voltaram" e "Dê entrada deles" com mais de um. Prova: em `avisosDoCancelamento.test.js`,
+    "um produto só na conferência do estoque fica no singular, ...", "estoque que não voltou: um produto
+    só fica no singular, ..." e os dois de mais de um produto citados no critério 16.
+18. O registro da atividade da venda já cancelada é neutro: "A venda 5 já constava como cancelada quando
+    Ana tentou cancelar", sem afirmar que outra pessoa cancelou. Prova: "a atividade diz que a venda já
+    constava como cancelada quando a pessoa tentou, ..." no contexto.
+19. No cenário 94, as tentativas de cancelar direto, de reescrever a trilha e de inserir venda cancelada
+    conferem o código e o começo da mensagem do gatilho (do UPDATE ou do INSERT), e não só o 42501, que é
+    também o da RLS. Prova: os auxiliares `teste.recusa_do_gatilho_do_update` e
+    `teste.recusa_do_gatilho_do_insert` nos blocos 1, 3, 6 e 8 do cenário 94.
+
 ## 6. Edge cases
 - Dois aparelhos cancelando a mesma venda ao mesmo tempo: a função trava a linha da venda; o segundo
   recebe GMC01 e a janela "Venda cancelada" diz "Esta venda já foi cancelada." e pede para conferir o
@@ -175,7 +206,13 @@ Critérios do segundo ajuste da revisão:
   geral. Se o tempo real ainda não trouxe a venda cancelada, a nova tentativa chama o banco, recebe GMC01 e
   cai no caminho do segundo aparelho; se já trouxe, a nova tentativa não chama o banco e dá a mesma
   resposta, pela mesma função: "Esta venda já foi cancelada.", a nota consultada e os produtos a conferir
-  no Estoque, pelo nome. Nos dois casos, sem virar falha reportada e sem "Tente novamente" para sempre.
+  no Estoque, com a quantidade e a unidade. Nos dois casos, sem virar falha reportada e sem "Tente
+  novamente" para sempre.
+- Venda com combo relida do banco (a carga ou o tempo real) e cancelada, ou já cancelada: `venda_itens`
+  não guarda a composição do combo nem as escolhas, então a devolução e a lista a conferir pegam só o
+  produto principal do combo (e nada do combo flexível, que não tem principal). Os produtos extras do
+  combo e os das escolhas não voltam sozinhos nem aparecem no aviso (resíduo abaixo). A venda feita
+  nesta mesma tela, ainda com o item do carrinho, tem a composição inteira.
 - Venda cobrada cujo lançamento ainda está na fila sem internet: a função devolve zero lançamentos e a
   janela avisa que o Financeiro não registrou (como na rodada 201).
 - Motivo com espaços nas pontas: a função grava sem eles; a janela já mandava sem.
@@ -186,7 +223,7 @@ Critérios do segundo ajuste da revisão:
   ela.
 
 ## 7. Aprovado sem ressalvas
-Os 15 critérios em sim, lint sem erro, suíte verde e os cenários de banco sem falha.
+Os 19 critérios em sim, lint sem erro, suíte verde e os cenários de banco sem falha.
 
 ## Resultado do build (2026-12-18)
 8 de 8 critérios em sim. Vistos falhando antes da correção, pelo motivo certo: na guarda do SQL, 11 testes
@@ -271,7 +308,63 @@ Testes novos: 2 na regra, 2 no contexto, 1 no guard e 1 no histórico de ações
 5 conferências novas no cenário 94. `npm run lint` sem erro; `npm test` 473 arquivos e 6551 testes,
 verde; `npm run cenarios-banco` 257 conferências, 0 falhas, com a 20270203 aplicando duas vezes.
 
+## Terceiro ajuste da revisão independente (2026-12-18)
+A terceira revisão da rodada 205 pediu cinco ajustes, todos confirmados no código antes de mexer.
+
+1. **Quanto dar de entrada.** Os avisos do estoque davam só os nomes, e depois do "Entendi" a venda
+   cancelada some de todas as telas: quem lia não tinha onde achar a quantidade. Agora cada produto vem
+   com a quantidade e a unidade do estoque ("2 un de Coxinha", "0,45 kg de Queijo"), e a instrução diz o
+   que fazer na tela: "Confira a contagem no Estoque e, se faltar, dê entrada deles nessas quantidades.".
+   `estoqueDaVendaComNomes` passou a devolver também a unidade (`labelEstoque` do cadastro, o mesmo
+   rótulo da tela de Estoque); a quantidade já vinha na unidade do estoque. Decisões tomadas aqui: a
+   fração usa o `fmtQtd` da tela de Estoque (três casas, sem zeros à direita) com vírgula no lugar do
+   ponto; o produto que saiu do cadastro conta em unidades ("un"), porque a quantidade dele é a vendida;
+   pendência sem quantidade mostra só o nome. A frase do estoque que não voltou ganhou a mesma forma: "Dê
+   entrada deles no Estoque, nessas quantidades.".
+2. **Singular e plural.** As duas frases concordam com o tamanho da lista ("Este produto pode não ter
+   voltado" e "dê entrada dele nessa quantidade"; "Estes produtos podem não ter voltado" e "dê entrada
+   deles nessas quantidades"; "Este produto não voltou" e "Dê entrada dele"; "Estes produtos não
+   voltaram" e "Dê entrada deles"), com teste de um e de mais de um produto nas duas.
+3. **Texto da atividade.** "Tentativa de cancelar a venda 5, que já estava cancelada" dava a entender que
+   outra pessoa tinha cancelado, o que é falso no caso mais comum (a resposta se perdeu e foi a mesma
+   pessoa). Agora: "A venda 5 já constava como cancelada quando Ana tentou cancelar". Sem nome nem usuário
+   no login, fica "quando alguém tentou cancelar". A ação continua `venda:cancelar:ja_cancelada`.
+4. **Combo da venda relida.** Conferido: o item relido do banco (`buscarVendaCompleta`, pela
+   `montarVendaLegada`) só traz `product_id`, nome, preço e quantidade; `venda_itens` não guarda o combo
+   de origem nem as escolhas, e o cadastro em memória do `CaixaProvider` (`products` do catálogo) não tem
+   combos, que o PDV carrega à parte (`useOpcoesDeVenda`). Completar pelo cadastro não é barato nem
+   seguro: a linha não diz de qual combo veio (só o produto principal e o nome do combo, que pode ter
+   mudado), a composição pode ter mudado desde a venda, e as escolhas não ficam em lugar nenhum. Feito:
+   a limitação ficou registrada aqui (resíduos e caso de borda) e no comentário de
+   `estoqueDaVendaComNomes`; o código não mudou.
+5. **Cenário 94.** As recusas eram conferidas só por `LIKE '42501 %'`, que também casa com a recusa da
+   RLS. Os auxiliares novos `teste.recusa_do_gatilho_do_update` e `teste.recusa_do_gatilho_do_insert`
+   conferem o código e o começo da mensagem de cada gatilho ("O cancelamento da venda só é feito na janela
+   de cancelar venda, com a senha de gerente ou admin." e "Venda nova não entra cancelada."), nas
+   tentativas de cancelar direto (blocos 1, 3 e 8), de reescrever a trilha (blocos 6 e 8), de inserir
+   venda cancelada e do upsert (bloco 6). O lado do UPDATE do upsert cai no gatilho do UPDATE; o lado do
+   INSERT, no do INSERT. Provado à parte no mesmo banco: o caixa da loja A inserindo venda na loja B
+   recebe "42501 new row violates row-level security policy ..."; a conferência antiga aceitava essa
+   recusa como se fosse do gatilho, os auxiliares novos não aceitam.
+
+Vistos falhando antes do ajuste, pelo motivo certo: 6 testes na regra dos avisos (a frase sem quantidade
+e sem singular), 6 no contexto (a lista sem a unidade, a frase antiga e o texto "Tentativa de cancelar
+..."), 2 na janela. Testes novos: 3 na regra e 2 no contexto, com outros reescritos. `npm run lint` sem
+erro; `npm test` 473 arquivos e 6556 testes, verde; `npm run cenarios-banco` 257 conferências, 0 falhas,
+com a 20270203 aplicando duas vezes.
+
 ## Resíduos (registrados, fora deste item)
+- **Resposta perdida: a venda fica sem o registro de quem cancelou na atividade.** Quando a resposta da
+  função se perde depois de gravar, o app não fica sabendo que cancelou: a venda não ganha
+  `venda:cancelar` na atividade nem o evento `venda.cancelada` do Jarvas, e a nova tentativa registra só
+  `venda:cancelar:ja_cancelada`. Quem cancelou de fato, com o motivo e a hora, fica só em
+  `vendas.cancelada_por`, `motivo_cancelamento` e `cancelada_em`, gravados pela função no banco. Fechar
+  isso pede o registro e o evento saírem do banco, na mesma transação do cancelamento.
+- **Venda relida do banco não traz combo nem escolhas.** `venda_itens` guarda só o produto de cada linha,
+  e o cadastro do `CaixaProvider` não tem combos. Na venda relida (a carga ou o tempo real), a devolução do
+  estoque e a lista a conferir pegam só o produto principal do combo; os produtos extras do combo e os das
+  escolhas não voltam sozinhos nem aparecem no aviso. Fechar isso pede guardar a composição baixada em
+  cada item da venda (migration), ou levar a devolução para o banco junto com a baixa.
 - **A devolução do estoque continua no app, sem atomicidade.** A função cancela venda e lançamentos num passo
   só, mas o estoque volta depois, pelo app, produto a produto. Se a conexão cai no meio, a venda fica
   cancelada e parte do estoque não volta; a janela avisa o que não voltou, e no caso da venda já cancelada

@@ -1,6 +1,7 @@
 // O que a janela "Venda cancelada" precisa dizer depois que a venda foi
 // cancelada (R-07 e varredura de 2026-12-16, item 4). Lista vazia: nada ficou
 // pendente, e a janela fecha sozinha.
+import { fmtQtd } from "@/utils/conversaoUnidades";
 
 const PRAZO_SEFAZ = "A SEFAZ aceita o cancelamento até 30 minutos depois da emissão.";
 
@@ -53,26 +54,37 @@ export function recusaDaMensalidade(error) {
 }
 
 /**
- * Nome de cada produto de uma pendência de estoque, ou "produto <código>"
- * quando o nome não veio.
+ * Cada produto de uma pendência de estoque, com a quantidade e a unidade do
+ * estoque na frente do nome ("2 un de Coxinha", "0,45 kg de Queijo"), que é o
+ * que se digita na entrada do Estoque. A fração vai com vírgula, pelo mesmo
+ * arredondamento que a tela de Estoque mostra (fmtQtd). Sem unidade, conta em
+ * unidades, como a tela de Estoque; sem quantidade, só o nome. Sem nome, o
+ * produto aparece como "produto <código>".
  *
- * @param {Array<{ nome?: string|null, produto_id?: string|number }>|undefined} produtos
+ * @param {Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }>|undefined} produtos
  * @returns {string[]}
  */
-function nomesDosProdutos(produtos) {
+function produtosComQuantidade(produtos) {
   return (Array.isArray(produtos) ? produtos : [])
-    .map((p) => p?.nome || (p?.produto_id != null ? `produto ${p.produto_id}` : null))
+    .map((p) => {
+      const nome = p?.nome || (p?.produto_id != null ? `produto ${p.produto_id}` : null);
+      if (!nome) return null;
+      const quantidade = Number(p?.quantidade);
+      if (p?.quantidade == null || !Number.isFinite(quantidade) || quantidade <= 0) return nome;
+      return `${fmtQtd(quantidade).replace(".", ",")} ${p?.unidade || "un"} de ${nome}`;
+    })
     .filter(Boolean);
 }
 
 /**
  * Com `error.code` igual a `ja_cancelada`, a venda já estava cancelada, e o
  * primeiro aviso diz isso; `pendencias.estoqueAConferir` lista os produtos da
- * venda, pelo nome, para conferir no Estoque se já voltaram (o app não devolve
- * de novo sozinho). Depois do "Entendi" a venda cancelada sai das telas, por
- * isso o aviso diz quais são. Qualquer outra recusa não vira aviso desta janela.
+ * venda, com a quantidade, para conferir a contagem no Estoque (o app não
+ * devolve de novo sozinho). Depois do "Entendi" a venda cancelada sai das
+ * telas, por isso o aviso diz quais são e quanto. A frase concorda com o
+ * tamanho da lista. Qualquer outra recusa não vira aviso desta janela.
  *
- * @param {{ error?: { code?: string }|null, notaAutorizada?: boolean|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number }>, estoqueAConferir?: Array<{ nome?: string|null, produto_id?: string|number }> } }} retorno
+ * @param {{ error?: { code?: string }|null, notaAutorizada?: boolean|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }>, estoqueAConferir?: Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }> } }} retorno
  * @returns {string[]}
  */
 export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {}) {
@@ -88,13 +100,17 @@ export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {})
   if (pendencias?.financeiroNaoCancelado) {
     avisos.push("A venda foi cancelada, mas o Financeiro não registrou o cancelamento. Se ela foi no fiado, a dívida do cliente continua aberta: confira em Financeiro.");
   }
-  const naoVoltaram = nomesDosProdutos(pendencias?.estoqueNaoDevolvido);
-  if (naoVoltaram.length) {
-    avisos.push(`Estes produtos não voltaram ao estoque: ${naoVoltaram.join(", ")}. Dê entrada deles em Estoque.`);
+  const naoVoltaram = produtosComQuantidade(pendencias?.estoqueNaoDevolvido);
+  if (naoVoltaram.length === 1) {
+    avisos.push(`Este produto não voltou ao estoque: ${naoVoltaram[0]}. Dê entrada dele no Estoque, nessa quantidade.`);
+  } else if (naoVoltaram.length > 1) {
+    avisos.push(`Estes produtos não voltaram ao estoque: ${naoVoltaram.join(", ")}. Dê entrada deles no Estoque, nessas quantidades.`);
   }
-  const aConferir = nomesDosProdutos(pendencias?.estoqueAConferir);
-  if (aConferir.length) {
-    avisos.push(`Confira no Estoque se estes produtos já voltaram: ${aConferir.join(", ")}. Se não voltaram, dê entrada deles.`);
+  const aConferir = produtosComQuantidade(pendencias?.estoqueAConferir);
+  if (aConferir.length === 1) {
+    avisos.push(`Este produto pode não ter voltado ao estoque: ${aConferir[0]}. Confira a contagem no Estoque e, se faltar, dê entrada dele nessa quantidade.`);
+  } else if (aConferir.length > 1) {
+    avisos.push(`Estes produtos podem não ter voltado ao estoque: ${aConferir.join(", ")}. Confira a contagem no Estoque e, se faltar, dê entrada deles nessas quantidades.`);
   }
   return avisos;
 }
