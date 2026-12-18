@@ -279,6 +279,7 @@ BEGIN
    WHERE u.auth_id = auth.uid()
      AND u.tenant_id = v_tenant
      AND u.active IS TRUE
+     AND u.role IN ('admin', 'gerente', 'caixa')
    ORDER BY u.id
    LIMIT 1;
   IF v_autor IS NULL THEN
@@ -369,10 +370,13 @@ BEGIN
     v_limite := round(v_limite, 2);
   END IF;
 
-  -- Por último, só na sangria acima do limite, para as recusas acima não
-  -- gastarem tentativa. A errada devolve em vez de levantar erro: o erro
-  -- desfaria a falha contada.
-  IF p_tipo = 'sangria' AND v_valor > v_limite THEN
+  -- Por último, na sangria acima do limite ou quando a senha vem (a aba com
+  -- um limite menor que o do banco pede a senha, e a senha pedida é sempre
+  -- conferida e gravada; revisão de segurança da rodada 208), para as recusas
+  -- acima não gastarem tentativa. A errada devolve em vez de levantar erro: o
+  -- erro desfaria a falha contada.
+  IF p_tipo = 'sangria'
+     AND (v_valor > v_limite OR NULLIF(btrim(coalesce(p_senha, '')), '') IS NOT NULL) THEN
     IF NULLIF(btrim(coalesce(p_senha, '')), '') IS NULL THEN
       -- Sem senha: só a gerência ativa passa, com o próprio nome (o pagamento
       -- de entregador). O caixa recebe o limite, para a janela pedir a senha.
@@ -431,7 +435,7 @@ BEGIN
   -- current_user não é o do app, e eles passam. O token não decide: dentro da
   -- função ele continua dizendo 'authenticated'.
   IF current_user IN ('authenticated', 'anon') THEN
-    RAISE EXCEPTION 'Sangria e suprimento só são registrados pela janela de movimentar dinheiro do caixa.'
+    RAISE EXCEPTION 'Este aparelho está com uma versão antiga do sistema. Recarregue a página e tente de novo.'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
   RETURN NEW;

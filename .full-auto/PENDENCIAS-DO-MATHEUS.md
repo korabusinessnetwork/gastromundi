@@ -3,6 +3,23 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## L. Sangria com a senha conferida no banco e o limite de tentativas (rodada 208, TD036 parte 2 e TD043)
+
+1. **Aplicar a migration `20270210_sangria_com_autorizacao` só depois que o app novo estiver no ar** (o
+   merge na main publica o app). O app novo funciona com e sem ela.
+2. **Logo depois de aplicar, pedir para recarregarem as abas abertas no caixa.** Até recarregar, a aba velha
+   não registra sangria, suprimento nem pagamento de entregador (o banco passa a recusar a gravação direta).
+3. **Saber:** no banco, gerente e admin passam sem senha acima do limite, com o próprio nome em "autorizado
+   por", porque o pagamento de entregador, na tela do delivery, não pede senha. Na janela de Movimento de
+   caixa a gerência digita a senha, como você decidiu. Fechar de vez depende de uma mudança no delivery
+   (TD045).
+4. Ficaram no backlog: a conta da gaveta no banco (TD044) e abrir e fechar o caixa por função do banco
+   (TD046).
+5. **Decidir (TD047):** o limite da sangria vale por retirada. O caixa pode fazer várias retiradas abaixo do
+   limite, sem senha, e somar qualquer valor (fica registrado quem fez e o motivo). Quer que o banco some as
+   retiradas sem autorização da sessão e peça a senha quando a soma passar do limite? Minha recomendação:
+   sim, numa rodada curta depois do TD036, porque é o caminho comum para chegar ao que a senha quer impedir.
+
 ## K. Cancelar comanda, item e venda com a senha conferida no banco (rodada 207, TD036 parte 1)
 
 1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: as onze funções iguais
@@ -19,7 +36,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 3. **Decidir:** chavear o arquivo de comandas (`comandas_arquivadas`) por estabelecimento e id. Hoje a cópia
    de uma comanda que sai com o id já usado ganha um sufixo, e isso fecha os casos achados na revisão; a
    chave por estabelecimento fecharia de vez, ao custo de uma mudança de esquema.
-4. **Decidir (TD043):** hoje acertar a senha de gerente zera o contador de tentativas erradas, em todas as
+4. **[decidido em 2026-12-18: corrigir agora; feito no código na rodada 208, seção L]** **Decidir (TD043):** hoje acertar a senha de gerente zera o contador de tentativas erradas, em todas as
    telas. Quem já sabe uma senha de gerência pode intercalar acertos e chutes para descobrir a senha de
    outro gerente ou do admin, sem nunca ser bloqueado. A correção é o acerto não zerar as falhas do minuto;
    o custo é um gerente que errou quatro vezes e acertou ficar a um erro do bloqueio até o minuto passar.

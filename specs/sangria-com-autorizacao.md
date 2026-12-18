@@ -97,8 +97,9 @@ destaque e o botão que explica por que ainda não dá para confirmar. O que mud
   - **Resposta de sucesso**: `{"registrado": true, "movimento": {id, tipo, valor, motivo, autor,
     autorizado_por, created_at}}`, as colunas que a lista do caixa e o comprovante usam.
   - **O gatilho `caixa_movimento_so_pela_funcao`** (BEFORE INSERT, função sem `SECURITY DEFINER`,
-    `search_path` fixo) recusa por `current_user` em `('authenticated', 'anon')`, com 42501 "Sangria e
-    suprimento só são registrados pela janela de movimentar dinheiro do caixa.". UPDATE e DELETE continuam
+    `search_path` fixo) recusa por `current_user` em `('authenticated', 'anon')`, com 42501 "Este
+    aparelho está com uma versão antiga do sistema. Recarregue a página e tente de novo." (frase trocada na
+    revisão de segurança: é a aba antiga que a recebe, e ela tem de recarregar). UPDATE e DELETE continuam
     negados pela falta de regra.
   - **TD043**: as duas funções foram redefinidas iguais às vigentes, linha a linha, com só o ramo do acerto a
     menos (`IF v_ok THEN DELETE ... ELSE INSERT` virou `IF NOT v_ok THEN INSERT`, e o mesmo na
@@ -280,6 +281,11 @@ Supabase.
   O risco é baixo (o gerente já pode subir o limite nas Configurações), mas desvia da decisão do dono.
   Caminho: uma função própria para o pagamento de entregador, e então a `registrar_movimento_caixa` passa a
   exigir a senha da gerência também.
+- **O limite vale por retirada, não pela soma da sessão** (revisão de segurança, decisão do dono): o caixa
+  faz quantas retiradas de até o limite quiser, sem senha, pela janela ou pela API. É a regra do
+  `CAIXA.md` ("sangria acima do limite", por operação). O rastro fica (autor pelo login, motivo
+  obrigatório). Fechar: somar as retiradas sem autorização desde o início da sessão e pedir a senha quando a
+  soma passar do limite.
 - **Estoque e desconto ou acréscimo**: as partes 3 e 4 do TD036.
 
 ## Integração da rodada (2026-12-18)
@@ -301,3 +307,28 @@ A revisão aprovou a construção sem ponto crítico nem importante. Dos cinco p
   dono.
 - **Frase do limite em formato torto** (corrigida): o caso de borda acima.
 - **Notas de atualização e backlog**: feitos na integração.
+
+## Revisão de segurança da rodada (2026-12-18)
+
+Três revisores independentes, cada um com um verificador que tentou derrubar os achados no Postgres
+descartável: as skills `security-review` e `security-audit` (modo guia), a tentativa de burlar as travas com
+o login de caixa e de garçom, e o app. Nenhum achado crítico, alto ou médio. O caixa não muda o limite da
+sangria (a regra de `config` dele só cobre fundo, caixa aberto, sessão e endereço da Ponte), nenhuma função
+grava `config` nem `caixa_movimentos` por fora, a corrida da primeira rajada ficou fechada (12 chamadas ao
+mesmo tempo: 5 conferidas e 7 bloqueadas) e ninguém trava a conta de outra pessoa.
+
+Quatro achados baixos, todos confirmados:
+
+- **Funcionário rebaixado com o token velho** (corrigido): a garçom com o token de caixa ainda valendo
+  registrava sangria até o limite e suprimento. A busca do autor exige também o cargo do cadastro entre
+  admin, gerente e caixa. Prova: "14. a garçom com o token velho de caixa não registra sangria" e "14. nem
+  suprimento" no cenário 101, e o mutante novo da guarda.
+- **A senha pedida pela aba e ignorada pelo banco** (corrigido): com o limite da aba menor que o do banco,
+  a janela pedia a senha e qualquer uma passava, sem gravar quem autorizou. Agora a senha que vem numa
+  sangria é sempre conferida: a errada é recusada e contada, a certa grava o dono. O pagamento de entregador
+  não manda senha e não muda. Prova: as conferências "14. abaixo do limite do banco..." e "14. e a certa
+  grava o dono..." no cenário 101, e dois mutantes na guarda.
+- **A frase da trava para a aba antiga** (corrigida): mandava usar a janela em que a pessoa já estava, e no
+  delivery levava a pagar o entregador por fora. Agora diz "Este aparelho está com uma versão antiga do
+  sistema. Recarregue a página e tente de novo.".
+- **Fracionar a retirada** (registrado, decisão do dono): o resíduo acima.

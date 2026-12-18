@@ -1,3 +1,31 @@
+## Rodada 208, TD036 parte 2 e TD043: sangria com a senha conferida no banco e limite de tentativas, 2026-12-18
+- Decisões do dono: a janela pede só a senha (a lista de gerentes sai) e o banco registra o dono dela;
+  gerente e admin logados também digitam a senha acima do limite; o banco recusa com o caixa fechado; a
+  conta da gaveta fica só na tela; sem fila; o TD043 corrigido agora.
+- Uma frente em worktree isolada e revisão independente: aprovada de primeira, com cinco pontos menores.
+  Na integração: a corrida da primeira rajada (chamadas ao mesmo tempo passavam do limite de tentativas,
+  desde a 20260802) fechada com a linha criada antes da conferência; o funcionário desligado deixou de
+  registrar movimento; a frase do limite em formato torto corrigida no spec; a decisão da gerência sem senha
+  no banco registrada.
+- Migration 20270210: registrar_movimento_caixa (cargo e cadastro ativo, mensalidade, tipo, valor, motivo,
+  caixa aberto, sessão e limite lidos do banco, e a senha por último pelo autorizador_pela_senha), gatilho
+  que recusa o INSERT direto do usuário comum, e verificar_senha_admin e autorizador_pela_senha iguais às
+  vigentes exceto o acerto não apagar as falhas e a linha criada antes. Decisão do integrador: no banco,
+  gerente e admin passam sem senha acima do limite, com o próprio nome, porque o pagamento de entregador
+  (delivery, outra sessão) não pede senha; a senha da gerência é cobrada na janela (TD045).
+- Revisão de segurança (security-review e security-audit no modo guia, mais tentativa de burla no Postgres
+  descartável e revisão do app, cada uma com verificador adversarial): nenhum achado crítico, alto ou médio.
+  Quatro baixos confirmados: o funcionário rebaixado com o token velho registrava movimento (corrigido); a
+  senha pedida pela aba com limite menor que o do banco era ignorada (corrigido: a senha que vem é sempre
+  conferida); a frase da trava para a aba antiga (corrigida: pede para recarregar); o limite vale por
+  retirada e dá para fracionar (TD047, decisão do dono).
+- Verificação: lint sem erro, suíte 509 arquivos e 7095 testes, build limpo, cenários de banco 785
+  conferências e 0 falhas. Spec: specs/sangria-com-autorizacao.md.
+- Novo no backlog: TD044 (a gaveta no banco), TD045 (a gerência sem senha no banco), TD046 (abrir e fechar o
+  caixa por função do banco) e TD047 (limite por retirada). TD043 resolvido no código.
+- Falta o dono: aplicar a 20270210 depois do deploy e pedir para recarregarem as abas do caixa (seção L das
+  pendências); decidir o TD047.
+- Próximo item recomendado: TD036 parte 3, o estoque com a senha conferida no banco.
 ## Merge da rodada 207 e migration 20270209 aplicada em produção, 2026-12-18
 - PR #290 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
   autorização do dono, a 20270209 foi aplicada. Antes: vigia sem diferença, as cinco funções que ela

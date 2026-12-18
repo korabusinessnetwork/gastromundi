@@ -21,8 +21,15 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-18",
-    titulo: "Delivery revisado e mais seguro, cancelamentos mais seguros e atualizações do banco",
+    titulo: "Delivery revisado e mais seguro, cancelamentos e retiradas do caixa mais seguros e atualizações do banco",
     itens: [
+      { tipo: "melhoria", texto: "Retirada de dinheiro do caixa acima do limite passa a conferir a senha do gerente no próprio sistema. A janela pede só a senha, sem escolher o gerente numa lista, e o sistema registra qual gerente autorizou." },
+      { tipo: "melhoria", texto: "Gerente e admin logados também digitam a senha para retirar acima do limite." },
+      { tipo: "melhoria", texto: "O aviso da retirada e o comprovante mostram quem autorizou." },
+      { tipo: "corrigido", texto: "Com o caixa fechado, retirada e reforço de troco são recusados também pelo sistema, e não só pela tela." },
+      { tipo: "melhoria", texto: "Sem internet, a janela de retirada e reforço de troco avisa que é preciso conexão." },
+      { tipo: "corrigido", texto: "Depois de cinco senhas de gerente erradas, acertar uma não libera mais novas tentativas antes de passar um minuto." },
+      { tipo: "interno", texto: "Quem fez a retirada e quem autorizou passaram a ser gravados pelo próprio sistema, sem poderem ser escritos à mão." },
       { tipo: "melhoria", texto: "Cancelar uma comanda inteira ou um item já lançado passa a conferir a senha do gerente no próprio sistema, e não só na tela. O garçom continua cancelando item pelo celular com a senha do gerente." },
       { tipo: "novo", texto: "Todo cancelamento registra qual gerente autorizou, pela senha digitada, mesmo quando outra pessoa está logada. O nome aparece no carrinho, no celular, no relatório de cancelamentos e no Saldo do dia." },
       { tipo: "novo", texto: "Cancelar uma venda fechada também registra qual gerente autorizou, e o histórico de ações guarda o nome." },

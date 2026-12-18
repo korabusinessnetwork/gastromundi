@@ -83,6 +83,7 @@ function problemasDaFuncao(sql) {
     problemas.push("quem registra não vem do login deste estabelecimento");
   }
   if (!/u\.active IS TRUE/.test(quem)) problemas.push("o funcionário desligado continua registrando movimento");
+  if (!/u\.role IN \('admin', 'gerente', 'caixa'\)/.test(quem)) problemas.push("o funcionário rebaixado continua registrando movimento até o token renovar");
   if (!/SELECT u\.username,/.test(corpo)) problemas.push("o autor não é o usuário de login, como o app gravava");
 
   // Tipo, valor e motivo, como a validação da janela.
@@ -109,7 +110,9 @@ function problemasDaFuncao(sql) {
   if (!lerChave("sessao_aberta_em")) problemas.push("a sessão não é lida do banco deste estabelecimento");
   if (!lerChave("limite_sangria")) problemas.push("o limite não é lido do banco deste estabelecimento");
   if (!new RegExp(`v_limite := ${LIMITE_SANGRIA_PADRAO};`).test(corpo)) problemas.push("o limite torto não cai no padrão do app");
-  if (!/IF p_tipo = 'sangria' AND v_valor > v_limite THEN/.test(corpo)) problemas.push("a comparação com o limite não é a do app");
+  if (!/IF p_tipo = 'sangria'\s+AND \(v_valor > v_limite OR NULLIF\(btrim\(coalesce\(p_senha, ''\)\), ''\) IS NOT NULL\) THEN/.test(corpo)) {
+    problemas.push("a comparação com o limite não é a do app, ou a senha que vem abaixo do limite não é conferida");
+  }
 
   // A senha: por último, pela autorizador_pela_senha, e a errada devolve a recusa.
   const senha = corpo.match(/v_autorizador := public\.autorizador_pela_senha\(p_senha\);\s+IF v_autorizador IS NULL THEN([\s\S]*?)END IF;/);
@@ -333,6 +336,7 @@ describe(`sangria com a senha conferida no banco e o TD043 (${NOME})`, () => {
       ["IF public.assinatura_ativa(v_tenant) IS NOT TRUE THEN", "IF false THEN"],
       ["     AND u.tenant_id = v_tenant\n", "\n"],
       ["     AND u.active IS TRUE\n", "\n"],
+      ["     AND u.role IN ('admin', 'gerente', 'caixa')\n", "\n"],
       ["SELECT u.username,", "SELECT u.name,"],
       // tipo, valor, motivo
       ["NOT IN ('sangria', 'suprimento')", "NOT IN ('sangria', 'suprimento', 'estorno')"],
@@ -348,7 +352,8 @@ describe(`sangria com a senha conferida no banco e o TD043 (${NOME})`, () => {
       ["WHERE c.tenant_id = v_tenant\n     AND c.key = 'caixa_aberto'", "WHERE c.key = 'caixa_aberto'"],
       ["WHERE c.tenant_id = v_tenant\n     AND c.key = 'limite_sangria'", "WHERE c.key = 'limite_sangria'"],
       [`v_limite := ${LIMITE_SANGRIA_PADRAO};`, "v_limite := 1000000;"],
-      ["IF p_tipo = 'sangria' AND v_valor > v_limite THEN", "IF p_tipo = 'sangria' AND v_valor >= v_limite THEN"],
+      ["AND (v_valor > v_limite OR NULLIF", "AND (v_valor >= v_limite OR NULLIF"],
+      [" OR NULLIF(btrim(coalesce(p_senha, '')), '') IS NOT NULL) THEN", ") THEN"],
       ["v_autorizador, v_sessao)", "v_autorizador, NULL)"],
       // senha
       ["IF v_autorizador IS NULL THEN\n        RETURN", "IF v_autorizador IS NULL THEN\n        RAISE EXCEPTION 'senha' USING ERRCODE = 'GMC09';\n        RETURN"],

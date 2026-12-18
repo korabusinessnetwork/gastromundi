@@ -39,7 +39,7 @@ END $$;
 -- A recusa veio do gatilho de caixa_movimentos, pela mensagem. O 42501 sozinho
 -- não prova nada: é também o da RLS.
 CREATE OR REPLACE FUNCTION teste.recusa_do_gatilho101(p_recusa text) RETURNS boolean LANGUAGE sql AS $$
-  SELECT p_recusa LIKE '42501 Sangria e suprimento só são registrados pela janela de movimentar dinheiro do caixa.%';
+  SELECT p_recusa LIKE '42501 Este aparelho está com uma versão antiga do sistema. Recarregue a página e tente de novo.%';
 $$;
 -- A função como quem está logado: o json, ou {"erro": "SQLSTATE mensagem"}.
 -- Como no PostgREST, o erro desfaz a chamada inteira.
@@ -533,4 +533,29 @@ SELECT teste.conferir(teste.verificar101('senha-do-gil') = 'true', '13. o Gil co
 RESET ROLE;
 SELECT teste.conferir((SELECT falhas = 0 FROM public.senha_admin_tentativas WHERE auth_id = 'c1010000-0000-0000-0000-00000000000b'),
   '13. e a linha de tentativas dele já existe, com zero falhas');
+ROLLBACK;
+
+-- 14. Revisão de segurança da rodada 208. O funcionário rebaixado (garçom no
+-- cadastro, token de caixa até renovar) não registra. E a senha que vem
+-- numa sangria abaixo do limite do banco (a aba com um limite menor pede a
+-- senha) é conferida: a errada é recusada e contada, a certa grava o dono.
+BEGIN;
+SELECT teste.funcionarios101();
+SELECT teste.caixa101(:A, 'true', '1000');
+SELECT teste.como_funcionario101('caixa', :A, 'c1010000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.mov101('sangria', 10, 'troco') ->> 'erro' = '42501 Seu usuário não pode movimentar o dinheiro do caixa.',
+  '14. a garçom com o token velho de caixa não registra sangria');
+SELECT teste.conferir(teste.mov101('suprimento', 5000, 'troco') ->> 'erro' = '42501 Seu usuário não pode movimentar o dinheiro do caixa.',
+  '14. nem suprimento');
+RESET ROLE;
+SELECT teste.como_funcionario101('caixa', :A, 'c1010000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa_senha101(teste.mov101('sangria', 300, 'levado ao cofre', 'chute-qualquer'), 'senha_incorreta'),
+  '14. abaixo do limite do banco, a senha errada que veio é recusada');
+SELECT teste.conferir(teste.gravou101(teste.mov101('sangria', 300, 'levado ao cofre', 'senha-do-gil'), 'Gil Gerente'),
+  '14. e a certa grava o dono dela como quem autorizou');
+SELECT teste.conferir(teste.gravou101(teste.mov101('sangria', 300, 'levado ao cofre'), NULL),
+  '14. sem senha, abaixo do limite, continua passando sem autorização');
+RESET ROLE;
+SELECT teste.conferir(teste.falhas101('c1010000-0000-0000-0000-00000000000a') = 1, '14. a senha errada ficou contada');
+SELECT teste.conferir(teste.movimentos101(:A) = 2, '14. só as duas retiradas aceitas entraram');
 ROLLBACK;
