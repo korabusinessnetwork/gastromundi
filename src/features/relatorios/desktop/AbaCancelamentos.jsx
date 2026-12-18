@@ -88,6 +88,9 @@ export default function AbaCancelamentos({ tela }) {
                           {c.canceladoPor && c.canceladoPor !== "—"
                             ? <span className="rel-semi rel-perigo">{c.canceladoPor}</span>
                             : <span className="rel-apagado">—</span>}
+                          {c.autorizadoPor && (
+                            <div className="rel-apagado">autorizado por {c.autorizadoPor}</div>
+                          )}
                         </Td>
                         <Td sz={sz}>
                           {c.cashier && c.cashier !== "—"

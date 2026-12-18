@@ -187,6 +187,8 @@ export function useRelatorios() {
           comanda:       p.comanda ?? "—",
           cashier:       p.garcom  ?? "—",
           canceladoPor:  it.canceladoPor || "—",
+          // TD036: o gerente ou admin dono da senha que autorizou.
+          autorizadoPor: it.autorizadoPor || null,
           at:            p.updated_at ?? p.created_at,
           nome:          it.name ?? "—",
           qty:           it.qty ?? 1,

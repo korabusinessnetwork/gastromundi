@@ -6,8 +6,15 @@ import { useSessao } from "./SessaoContext";
 import {
   inserirComanda, atualizarComanda, excluirComanda, lerItensDaComanda, gravarItensComanda,
   adquirirTravaDaComanda, lerDonoDaTrava, liberarTravaDaComanda, assinarComandas,
+  cancelarComandaNoBanco, cancelarItensNoBanco,
 } from "@/features/comandas/dados/comandas";
-import { garantirUidItens, mesclarItensComanda, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { garantirUidItens, mesclarItensComanda, totalItensAtivos, itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import {
+  recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
+  SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU,
+} from "@/features/comandas/regras/cancelamentoNaComanda";
+import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
+import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { LOCK_TTL_MS, donoDaTrava, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { separarCampos, COLUNAS_ESCRITA_PENDING } from "@/lib/camposPermitidos";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
@@ -73,7 +80,9 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     return { error: null };
   };
 
-  const removePending = async (id) => {
+  // `semFila`: sem internet a exclusão falha em vez de ir para a fila. É o caso
+  // do cancelamento, que depende da senha conferida no banco na hora (TD036).
+  const removePending = async (id, { semFila = false } = {}) => {
     let removida = null;
     setPendingLocal(prev => {
       removida = prev.find(o => o.id === id) ?? removida;
@@ -81,14 +90,16 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     });
     const { error } = await excluirComanda(id);
     if (error) {
-      if (isErroDeRede(error)) {
+      if (isErroDeRede(error) && !semFila) {
         enfileirarOffline({ tipo: "delete", id });
         return { error: null, offline: true };
       }
       console.error("removePending error:", error);
-      reportarFalha(error, { acao: "removePending", tabela: "pending", id });
-      // Restaura a comanda: ela continua existindo no banco.
-      if (removida) setPendingLocal(prev => prev.some(o => o.id === id) ? prev : [removida, ...prev]);
+      if (!isErroDeRede(error)) reportarFalha(error, { acao: "removePending", tabela: "pending", id });
+      // Restaura a comanda: ela continua existindo no banco. A leitura de
+      // `removida` fica dentro do updater, como no desfazer do updatePending:
+      // o updater que a preenche pode rodar depois desta linha.
+      setPendingLocal(prev => (!removida || prev.some(o => o.id === id)) ? prev : [removida, ...prev]);
       return { error };
     }
     return { error: null };
@@ -104,7 +115,9 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // Fica true quando a função ainda não existe no banco: aí o app volta ao
   // caminho antigo (ler, mesclar, gravar) pelo resto da sessão.
   const rpcItensIndisponivelRef = useRef(false);
-  const updatePending = async (id, changes, { baseItems } = {}) => {
+  // `semFila`: sem internet a gravação falha em vez de ir para a fila (TD036:
+  // cancelamento só com a senha conferida na hora, nunca depois, no reenvio).
+  const updatePending = async (id, changes, { baseItems, semFila = false } = {}) => {
     const podeMesclar = Array.isArray(changes.items) && Array.isArray(baseItems);
     if (Array.isArray(changes.items)) changes = { ...changes, items: garantirUidItens(changes.items) };
 
@@ -186,7 +199,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     }
 
     if (error) {
-      if (isErroDeRede(error)) {
+      if (isErroDeRede(error) && !semFila) {
         // Rodada 0.4 da revisão (D-05): mudança de itens vai para a fila com
         // os itens que a tela conhecia. No reenvio, o banco mescla com o que
         // outro aparelho lançou nesse meio tempo, em vez de a lista antiga
@@ -207,7 +220,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
         return { error: null, offline: true };
       }
       console.error("updatePending error:", error);
-      reportarFalha(error, { acao: "updatePending", tabela: "pending", id });
+      if (!isErroDeRede(error)) reportarFalha(error, { acao: "updatePending", tabela: "pending", id });
       // `anterior` é preenchido quando o React roda o updater do otimismo, o
       // que pode acontecer depois desta linha (erro que volta rápido demais).
       // Por isso a leitura fica DENTRO do updater do desfazer, que a fila do
@@ -216,6 +229,131 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       return { error };
     }
     return { error: null };
+  };
+
+  // ── Cancelar com a senha conferida no banco (TD036, rodada 207) ──
+  // A comanda inteira e o item já lançado são cancelados pela função do banco,
+  // que confere a senha de gerente ou admin e faz a ação no mesmo passo, e
+  // guarda quem autorizou (o dono da senha). Antes a tela conferia a senha e o
+  // app gravava a comanda direto, o que qualquer login fazia pela API sem senha.
+  //
+  // Contrato: `{ error }` quando nada foi cancelado, com `code` para a janela
+  // decidir onde mostrar (RECUSAS_DA_SENHA no campo da senha, `comanda_fechada`
+  // e `item_mudou` com frase própria e a tela atualizada, `sem_conexao` com a
+  // frase de sem internet). Cancelar nunca vai para a fila: a senha não pode
+  // ser guardada no aparelho para conferir depois.
+  const falhaNoCancelamento = (error, acao, id, mensagem) => {
+    const recusa = recusaDoCancelamento(error);
+    if (recusa) return recusa;
+    reportarFalha(error, { acao, tabela: "pending", id });
+    return { code: "falha", message: mensagem };
+  };
+  const tirarDaTela = (id) => setPendingLocal(prev => prev.filter(o => o.id !== id));
+
+  // O caminho de antes da 20270207: a senha conferida à parte e as gravações
+  // direto na comanda, sem a fila.
+  const recusaDaSenhaAParte = async (senha, frase) => {
+    const { ok, erro } = await verificarSenhaAdmin(senha);
+    if (ok) return null;
+    return erro ? { code: "senha_nao_verificada", message: erro } : { code: "senha_incorreta", message: frase };
+  };
+
+  const cancelarComandaSemAFuncao = async (comanda, { motivo, senha }) => {
+    const recusa = await recusaDaSenhaAParte(senha, SENHA_RECUSADA_AO_CANCELAR_COMANDA);
+    if (recusa) return { error: recusa };
+    const anteriores = Array.isArray(comanda.items) ? comanda.items : [];
+    const novos = cancelarTodosOsItens(anteriores, { motivo, por: currentUser?.name || "" });
+    // A marca antes de a comanda sair: o gatilho de arquivo guarda o motivo.
+    // Se a marca falhar, a comanda sai assim mesmo, como antes: deixar a
+    // comanda cancelada aberta e cobrável na grade é pior.
+    const { error: erroMarcacao } = await updatePending(
+      comanda.id, { items: novos, status: "cancelada", note: `Cancelada: ${motivo}` }, { baseItems: anteriores, semFila: true },
+    );
+    if (erroMarcacao) console.error("cancelarComanda: não gravou o motivo antes de arquivar:", erroMarcacao);
+    const { error } = await removePending(comanda.id, { semFila: true });
+    if (error) {
+      return { error: isErroDeRede(error)
+        ? { code: "sem_conexao", message: CANCELAR_SEM_INTERNET }
+        : { code: "falha", message: "Não foi possível cancelar a comanda. Tente novamente." } };
+    }
+    return { error: null, itensCancelados: itensNaoCancelados(anteriores).length, autorizadoPor: null };
+  };
+
+  const cancelarComandaComSenha = async (comanda, { motivo, senha }) => {
+    const id = comanda?.id;
+    const { data, error } = await cancelarComandaNoBanco(id, { motivo, senha });
+    if (funcaoAindaNaoExiste(error)) return cancelarComandaSemAFuncao(comanda, { motivo, senha });
+    if (error) {
+      const recusa = falhaNoCancelamento(error, "cancelarComanda", id, "Não foi possível cancelar a comanda. Tente novamente.");
+      // Outro aparelho já fechou ou cancelou: ela sai da tela aqui também.
+      if (recusa.code === "comanda_fechada") tirarDaTela(id);
+      return { error: recusa };
+    }
+    // A senha errada volta sem erro, para a tentativa contada no banco valer.
+    if (data?.recusa === "senha_incorreta") {
+      return { error: { code: "senha_incorreta", message: SENHA_RECUSADA_AO_CANCELAR_COMANDA } };
+    }
+    if (data?.cancelada !== true) {
+      reportarInconsistencia("cancelamento de comanda sem resposta do banco", { acao: "cancelarComanda", tabela: "pending", id });
+      return { error: { code: "resposta_inesperada", message: "O banco não confirmou o cancelamento. Confira a comanda e tente de novo." } };
+    }
+    // Sem esperar o tempo real: a comanda já saiu do banco.
+    tirarDaTela(id);
+    return { error: null, itensCancelados: Number(data.itens_cancelados ?? 0), autorizadoPor: data.autorizado_por ?? null };
+  };
+
+  // Item que mudou em outro aparelho: a comanda é relida do banco, para a
+  // janela mostrar como ela está agora.
+  const recarregarItens = async (id) => {
+    const { data } = await lerItensDaComanda(id);
+    if (!Array.isArray(data?.items)) return null;
+    const items = data.items;
+    const total = totalItensAtivos(items);
+    setPendingLocal(prev => prev.map(o => (o.id === id ? { ...o, items, total } : o)));
+    return items;
+  };
+
+  const cancelarItensSemAFuncao = async (comanda, pedidos, { motivo, senha }) => {
+    const recusa = await recusaDaSenhaAParte(senha, SENHA_RECUSADA_AO_CANCELAR_ITEM);
+    if (recusa) return { error: recusa };
+    const anteriores = Array.isArray(comanda.items) ? comanda.items : [];
+    const novos = cancelarItensNaLista(anteriores, pedidos, { motivo, por: currentUser?.name || currentUser?.username || "" });
+    if (!novos) return { error: { code: "item_mudou", message: ITEM_MUDOU } };
+    const total = totalItensAtivos(novos);
+    const { error } = await updatePending(comanda.id, { items: novos, total }, { baseItems: anteriores, semFila: true });
+    if (error) {
+      return { error: isErroDeRede(error)
+        ? { code: "sem_conexao", message: CANCELAR_SEM_INTERNET }
+        : { code: "falha", message: "Não foi possível cancelar o item. Tente novamente." } };
+    }
+    return { error: null, items: novos, total, autorizadoPor: null };
+  };
+
+  const cancelarItensComSenha = async (comanda, pedidos, { motivo, senha }) => {
+    const id = comanda?.id;
+    const { data, error } = await cancelarItensNoBanco(id, { itens: pedidos, motivo, senha });
+    if (funcaoAindaNaoExiste(error)) return cancelarItensSemAFuncao(comanda, pedidos, { motivo, senha });
+    if (error) {
+      const recusa = falhaNoCancelamento(error, "cancelarItens", id, "Não foi possível cancelar o item. Tente novamente.");
+      if (recusa.code === "comanda_fechada") tirarDaTela(id);
+      if (recusa.code === "item_mudou") {
+        const items = await recarregarItens(id);
+        return items ? { error: recusa, items } : { error: recusa };
+      }
+      return { error: recusa };
+    }
+    if (data?.recusa === "senha_incorreta") {
+      return { error: { code: "senha_incorreta", message: SENHA_RECUSADA_AO_CANCELAR_ITEM } };
+    }
+    if (data?.cancelado !== true || !Array.isArray(data.items)) {
+      reportarInconsistencia("cancelamento de item sem resposta do banco", { acao: "cancelarItens", tabela: "pending", id });
+      return { error: { code: "resposta_inesperada", message: "O banco não confirmou o cancelamento. Confira a comanda e tente de novo." } };
+    }
+    const items = data.items;
+    const total = Number(data.total);
+    // A lista e o total que o banco gravou, sem esperar o tempo real.
+    setPendingLocal(prev => prev.map(o => (o.id === id ? { ...o, items, total } : o)));
+    return { error: null, items, total, autorizadoPor: data.autorizado_por ?? null };
   };
 
   // ── Trava de edição de comanda (Leva 14) ─────────────────────
@@ -300,13 +438,17 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   const liberarTravaEstavel  = useFuncaoEstavel(liberarTrava);
   const renovarTravaEstavel  = useFuncaoEstavel(renovarTrava);
   const addLancadaEstavel    = useFuncaoEstavel(addLancada);
+  const cancelarComandaComSenhaEstavel = useFuncaoEstavel(cancelarComandaComSenha);
+  const cancelarItensComSenhaEstavel   = useFuncaoEstavel(cancelarItensComSenha);
   const valorComandas = useMemo(() => ({
     pending, lancadas,
     addPending: addPendingEstavel, removePending: removePendingEstavel, updatePending: updatePendingEstavel,
     adquirirTrava: adquirirTravaEstavel, liberarTrava: liberarTravaEstavel, renovarTrava: renovarTravaEstavel,
     addLancada: addLancadaEstavel,
+    cancelarComandaComSenha: cancelarComandaComSenhaEstavel, cancelarItensComSenha: cancelarItensComSenhaEstavel,
   }), [pending, lancadas, addPendingEstavel, removePendingEstavel, updatePendingEstavel,
-    adquirirTravaEstavel, liberarTravaEstavel, renovarTravaEstavel, addLancadaEstavel]);
+    adquirirTravaEstavel, liberarTravaEstavel, renovarTravaEstavel, addLancadaEstavel,
+    cancelarComandaComSenhaEstavel, cancelarItensComSenhaEstavel]);
 
   return (
     <ComandasCargaContext.Provider value={valorCarga}>

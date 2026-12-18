@@ -20,6 +20,7 @@ import { useFinalizarPagamento } from "./useFinalizarPagamento";
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { pedidosDoGrupo } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { useCancelarComanda } from "./useCancelarComanda";
 import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
@@ -38,7 +39,7 @@ export function usePdv({ notify }) {
   // estabelecimento). Salão: a comanda vazia pede a mesa antes de entrar.
   const pedeMesa = modoPdv !== "balcao";
   const { products, estoque, estoqueMinimos } = useCatalogo();
-  const { pending, addPending, updatePending, removePending, lancadas, addLancada } = useComandas();
+  const { pending, addPending, updatePending, removePending, lancadas, addLancada, cancelarItensComSenha } = useComandas();
   const { caixaAberto, sales } = useCaixa();
   const { finalizarPagamento } = useFinalizarPagamento();
   const { cancelarComanda } = useCancelarComanda();
@@ -107,7 +108,7 @@ export function usePdv({ notify }) {
   const {
     showCancelarComanda, setShowCancelarComanda, cancelarSenha, setCancelarSenha,
     cancelarSenhaErro, setCancelarSenhaErro, cancelarSenhaVis, setCancelarSenhaVis,
-    cancelarAutorizado, setCancelarAutorizado, cancelarMotivo, setCancelarMotivo,
+    cancelarErro, setCancelarErro, cancelarMotivo, setCancelarMotivo,
     cancelandoComanda, setCancelandoComanda,
   } = useEstadoCancelamentoComanda();
 
@@ -467,41 +468,33 @@ export function usePdv({ notify }) {
     }
   };
 
-  // ── Remover (cancelar) item na tela de finalizar — Leva 15.1 ──
+  // ── Remover (cancelar) item na tela de finalizar, Leva 15.1 ──
   // Recebe o item agrupado do CheckoutView (name+price) e cancela a
-  // quantidade pedida nos itens lançados correspondentes, dividindo o
-  // último em ativo + cancelado quando a remoção é parcial.
-  const handleRemoverItemCheckout = async (itemRef, qtyRemover, motivo) => {
+  // quantidade pedida nas linhas lançadas correspondentes, na ordem, a última
+  // pela metade quando a remoção é parcial (pedidosDoGrupo).
+  //
+  // TD036 (rodada 207): quem cancela é o banco, com a senha conferida no mesmo
+  // passo (cancelar_itens_comanda). Ele divide a linha, dá uid próprio ao
+  // pedaço cancelado, guarda quem autorizou e devolve a lista e o total, que a
+  // tela aplica sem esperar o tempo real.
+  const handleRemoverItemCheckout = async (itemRef, qtyRemover, motivo, senha) => {
     if (!selected) return { error: new Error("Comanda não encontrada.") };
-    let restante = qtyRemover;
-    const marcar = (it, qtd) => ({
-      ...it, qty: qtd, cancelado: true,
-      motivoCancelamento: motivo || "",
-      canceladoPor: currentUser?.name || "",
-    });
-    const novos = (selected.items ?? []).map((it) => {
-      if (restante <= 0 || it.cancelado || it.name !== itemRef.name || it.price !== itemRef.price) return it;
-      const qtyIt = it.qty ?? 1;
-      if (qtyIt <= restante) { restante -= qtyIt; return marcar(it, qtyIt); }
-      const cancelar = restante;
-      restante = 0;
-      // O pedaço cancelado é uma LINHA NOVA na comanda e precisa de `uid`
-      // próprio: herdando o uid do pedaço que continua ativo, os dois viravam
-      // o mesmo item aos olhos da reconciliação multi-dispositivo. Como
-      // `mesclarItensComanda` só preserva do banco os uids DESCONHECIDOS, o
-      // pedaço cancelado era descartado no primeiro lançamento vindo do Palm —
-      // o item voltava inteiro para a conta e o cliente pagava o que foi
-      // cancelado. Com uid novo, o cancelamento sobrevive ao merge.
-      return [{ ...it, qty: qtyIt - cancelar }, { ...marcar(it, cancelar), uid: crypto.randomUUID() }];
-    }).flat();
-    const novoTotal = totalItensAtivos(novos);
-    const { error } = await updatePending(selected.id, { items: novos, total: novoTotal }, { baseItems: selected.items });
-    if (error) return { error };
-    setSelected(prev => ({ ...prev, items: novos, total: novoTotal }));
+    const pedidos = pedidosDoGrupo(selected.items, itemRef, qtyRemover);
+    const resultado = await cancelarItensComSenha(selected, pedidos, { motivo, senha });
+    if (resultado.error) {
+      // Outro aparelho mexeu no item: a conta vem como está no banco, e o
+      // aviso diz o que houve.
+      if (resultado.items) {
+        setSelected(prev => ({ ...prev, items: resultado.items, total: totalItensAtivos(resultado.items) }));
+      }
+      if (resultado.error.code === "item_mudou") notify?.(resultado.error.message, "err");
+      return { error: resultado.error };
+    }
+    setSelected(prev => ({ ...prev, items: resultado.items, total: resultado.total }));
     logAction(currentUser?.username, "itens:cancelar", {
-      msg: `Item cancelado no fechamento da ${fmtComanda(selected.comanda)} · ${qtyRemover}× ${itemRef.name} · ${motivo}`,
+      msg: `Item cancelado no fechamento da ${fmtComanda(selected.comanda)} · ${qtyRemover}× ${itemRef.name} · ${motivo}${resultado.autorizadoPor ? ` · autorizado por ${resultado.autorizadoPor}` : ""}`,
       name: currentUser?.name, role: currentUser?.role,
-      comanda: selected.comanda, item: itemRef.name, qty: qtyRemover, motivo,
+      comanda: selected.comanda, item: itemRef.name, qty: qtyRemover, motivo, autorizadoPor: resultado.autorizadoPor ?? null,
     });
     return { error: null };
   };
@@ -616,7 +609,7 @@ export function usePdv({ notify }) {
     barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback,
     setBarcodeFeedback, combos, setCombos, gruposPorProduto, cargaOpcoes, tentarCarregarOpcoes, currentUser, users, bootstrapLoading, metodosCustom,
     diasAlertaValidade, products, estoque, estoqueMinimos, pending, addPending, updatePending,
-    removePending, lancadas, addLancada, caixaAberto, sales, finalizarPagamento, cancelarComanda,
+    removePending, cancelarItensComSenha, lancadas, addLancada, caixaAberto, sales, finalizarPagamento, cancelarComanda,
     width, mesas, mesasLoading, mesasErro, recarregarMesas, atualizarStatusMesa, showNova, setShowNova, nomeComanda,
     setNomeComanda, criando, setCriando, confirmCancelar, setConfirmCancelar,
     confirmCancelarMotivo, setConfirmCancelarMotivo, showTransferir, setShowTransferir,
@@ -626,7 +619,7 @@ export function usePdv({ notify }) {
     setTransNumero, transNomeNova, setTransNomeNova, transNumeroErro, setTransNumeroErro,
     transferindo, setTransferindo, showCancelarComanda, setShowCancelarComanda, cancelarSenha,
     setCancelarSenha, cancelarSenhaErro, setCancelarSenhaErro, cancelarSenhaVis,
-    setCancelarSenhaVis, cancelarAutorizado, setCancelarAutorizado, cancelarMotivo,
+    setCancelarSenhaVis, cancelarErro, setCancelarErro, cancelarMotivo,
     setCancelarMotivo, cancelandoComanda, setCancelandoComanda, showMesa, setShowMesa, mesaInput,
     setMesaInput, apelidoInput, setApelidoInput, mesaPendingOrder, setMesaPendingOrder,
     salvandoMesa, setSalvandoMesa, showCliente, setShowCliente, clientePendingOrder,

@@ -11,11 +11,11 @@ import { MemoryRouter } from "react-router-dom";
  *    com R$ 50 na mão. A venda entrava cheia e o caixa nascia com R$ 18,30 de
  *    furo, sem nada na tela dizendo que faltou.
  *
- * 2) `uid` do pedaço cancelado numa remoção PARCIAL. O item cancelado é uma
- *    LINHA NOVA na comanda e precisa de uid próprio: herdando o uid do pedaço
- *    que continua ativo, `mesclarItensComanda` (que só preserva do banco os
- *    uids DESCONHECIDOS) descartava o cancelamento no primeiro lançamento
- *    vindo do Palm — o item voltava inteiro e o cliente pagava o cancelado.
+ * 2) Remoção PARCIAL de item. Desde a rodada 207 (TD036) quem divide a linha
+ *    é o banco (cancelar_itens_comanda), com a senha do gerente conferida no
+ *    mesmo passo e uid próprio para o pedaço cancelado (cenário 98 e
+ *    cancelamentoNaComanda.test.js). A tela manda o item e a quantidade, e
+ *    mostra a lista que o banco devolveu.
  */
 
 vi.mock("@/context/AppContext", async () => {
@@ -41,18 +41,35 @@ vi.mock("@/features/impressao/regras/despacho", () => ({
 }));
 
 import { setAppMock } from "@/test/mockApp";
-import { mesclarItensComanda } from "@/features/comandas/regras/comandaItens";
 import PDVView from "./index";
 
 const CERVEJA_3 = { uid: "i1", id: 1, name: "Cerveja", price: 16.1, qty: 3 };
 const BATATA    = { uid: "i2", id: 2, name: "Batata",  price: 20,   qty: 1 };
 
-let notify, updatePending;
+let notify, updatePending, cancelarItensComSenha, appMock;
+
+// Como o contexto de verdade: o que o banco devolve entra na lista de comandas
+// na hora (é dela que a tela do PDV relê a comanda aberta).
+const comoOContexto = (resposta) => vi.fn(async (comanda) => {
+  if (resposta.items) {
+    appMock.pending = appMock.pending.map((o) => (o.id === comanda.id ? { ...o, items: resposta.items, total: resposta.total ?? o.total } : o));
+  }
+  return resposta;
+});
+
+// Uma cerveja cancelada de três: a linha ativa fica com duas e o pedaço
+// cancelado ganha uid próprio, como a função do banco devolve.
+const DEPOIS_DA_REMOCAO = [
+  { ...CERVEJA_3, qty: 2 },
+  { uid: "do-banco", id: 1, name: "Cerveja", price: 16.1, qty: 1, cancelado: true, canceladoDe: "i1", motivoCancelamento: "cliente desistiu de uma", autorizadoPor: "Gil Gerente" },
+  BATATA,
+];
 
 beforeEach(() => {
   vi.clearAllMocks();
   notify        = vi.fn();
   updatePending = vi.fn(() => Promise.resolve({ error: null }));
+  cancelarItensComSenha = comoOContexto({ error: null, items: DEPOIS_DA_REMOCAO, total: 52.2, autorizadoPor: "Gil Gerente" });
 });
 
 const comanda = (id, numero, items, total) => ({
@@ -61,9 +78,9 @@ const comanda = (id, numero, items, total) => ({
 });
 
 function montar(pending) {
-  setAppMock({
+  appMock = setAppMock({
     caixaAberto: true, pending, products: [],
-    updatePending,
+    updatePending, cancelarItensComSenha,
     addPending: vi.fn(() => Promise.resolve({ error: null })),
     removePending: vi.fn(() => Promise.resolve({ error: null })),
   });
@@ -150,57 +167,63 @@ describe("CheckoutView, confirmação pós-venda (espelha o Palm)", () => {
   });
 });
 
-describe("CheckoutView, remoção parcial gera uid próprio para o cancelado", () => {
-  it("cancelar 1 de 3 cervejas parte a linha em dois itens com uids diferentes", async () => {
+describe("CheckoutView, remover item com a senha conferida no banco (TD036)", () => {
+  async function removerUmaCerveja(senha = "1234") {
     await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
-
     await clicar("Remover item");
     await clicar("Remover Cerveja");
     // O stepper nasce em 1 de 3: remoção parcial.
     fireEvent.change(document.querySelector(".checkout-view__remocao-motivo"), {
       target: { value: "cliente desistiu de uma" },
     });
-    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: "1234" } });
+    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: senha } });
     await clicar("Remover 1");
+  }
 
-    const [, mudancas] = updatePending.mock.calls[0];
-    const [ativa, cancelada] = mudancas.items;
+  it("cancelar 1 de 3 cervejas manda a linha e a quantidade, e a conta mostra o que o banco devolveu", async () => {
+    await removerUmaCerveja();
 
-    expect(ativa).toMatchObject({ name: "Cerveja", qty: 2, uid: "i1" });
-    expect(cancelada).toMatchObject({ name: "Cerveja", qty: 1, cancelado: true });
-    expect(cancelada.uid).toBeTruthy();
-    expect(cancelada.uid).not.toBe(ativa.uid);
+    expect(cancelarItensComSenha).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "ORDEM7" }),
+      [{ uid: "i1", qty: 1 }],
+      { motivo: "cliente desistiu de uma", senha: "1234" },
+    );
+    expect(updatePending).not.toHaveBeenCalled();
     // Duas cervejas ativas (32,20) + Batata (20) = 52,20.
-    expect(mudancas.total).toBe(52.2);
+    expect(screen.getAllByText(/52,20/).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Remover item", { selector: ".remocao__titulo" })).toBeNull();
   });
 
-  it("com uid próprio o cancelamento sobrevive à mesclagem com o Palm", async () => {
-    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+  it("senha recusada pelo banco fica no campo da senha, e nada sai da conta", async () => {
+    cancelarItensComSenha = vi.fn(() => Promise.resolve({
+      error: { code: "senha_incorreta", message: "Senha incorreta. Apenas admin ou gerente pode cancelar itens." },
+    }));
+    await removerUmaCerveja("0000");
 
-    await clicar("Remover item");
-    await clicar("Remover Cerveja");
-    fireEvent.change(document.querySelector(".checkout-view__remocao-motivo"), {
-      target: { value: "cliente desistiu de uma" },
+    expect(screen.getByRole("alert")).toHaveTextContent("Senha incorreta. Apenas admin ou gerente pode cancelar itens.");
+    expect(screen.getByPlaceholderText("Digite a senha")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getAllByText(/68,30/).length).toBeGreaterThan(0);
+  });
+
+  it("sem internet a janela diz que cancelar precisa de conexão", async () => {
+    cancelarItensComSenha = vi.fn(() => Promise.resolve({
+      error: { code: "sem_conexao", message: "Sem internet. Cancelar precisa de conexão, confira a rede e tente de novo." },
+    }));
+    await removerUmaCerveja();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Sem internet. Cancelar precisa de conexão");
+  });
+
+  it("item que mudou em outro aparelho: a janela fecha e a conta é atualizada", async () => {
+    cancelarItensComSenha = comoOContexto({
+      error: { code: "item_mudou", message: "Este item já foi cancelado ou mudou em outro aparelho. A comanda foi atualizada, confira e tente de novo." },
+      items: DEPOIS_DA_REMOCAO, total: 52.2,
     });
-    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: "1234" } });
-    await clicar("Remover 1");
+    await removerUmaCerveja();
 
-    const [, mudancas] = updatePending.mock.calls[0];
-
-    // Agora a cena pelo lado do PALM, que é onde o cancelamento se perdia.
-    // O garçom lança uma porção sem saber da remoção feita no caixa: a base
-    // dele ainda é a comanda inteira, e o banco já tem a linha cancelada.
-    const PORCAO = { uid: "palm-1", id: 3, name: "Porção", price: 30, qty: 1 };
-    const { items } = mesclarItensComanda({
-      base:      [CERVEJA_3, BATATA],
-      propostos: [CERVEJA_3, BATATA, PORCAO],
-      banco:     mudancas.items,
-    });
-
-    // Com uid herdado, a linha cancelada contava como "já conhecida" e era
-    // descartada: a cerveja voltava inteira e o cliente pagava o cancelado.
-    expect(items.filter(i => i.cancelado)).toHaveLength(1);
-    expect(items).toContainEqual(PORCAO);
+    expect(document.querySelector(".checkout-view__remocao-motivo")).toBeNull();
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining("Este item já foi cancelado ou mudou"), "err");
+    expect(screen.getAllByText(/52,20/).length).toBeGreaterThan(0);
   });
 });
 

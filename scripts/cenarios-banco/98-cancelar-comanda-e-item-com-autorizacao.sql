@@ -1,0 +1,554 @@
+-- Cenários da 20270207 (TD036, primeira parte, rodada 207): cancelar a comanda
+-- inteira e cancelar item já lançado com a senha do gerente ou admin conferida
+-- no banco, no mesmo passo, e o nome do dono da senha gravado como quem
+-- autorizou.
+--
+-- Antes, a tela conferia a senha e o app gravava a comanda direto em
+-- `pending`, que a regra pending_all_auth deixa qualquer login fazer: pela API,
+-- caixa e garçom marcavam item cancelado, cancelavam a comanda e reescreviam
+-- um cancelamento feito, sem senha nenhuma. Agora só cancelar_comanda e
+-- cancelar_itens_comanda cancelam, o gatilho recusa o caminho direto ao
+-- usuário comum, e lançar, transferir, fechar conta e o delivery continuam
+-- funcionando.
+\set ON_ERROR_STOP 1
+\set A '''aaaaaaaa-0000-0000-0000-000000000001'''
+\set B '''bbbbbbbb-0000-0000-0000-000000000002'''
+
+-- JWT de um funcionário com conta de login (sub), como o PostgREST monta.
+CREATE OR REPLACE FUNCTION teste.como_funcionario98(p_papel text, p_tenant uuid, p_sub uuid) RETURNS void LANGUAGE sql AS $$
+  SELECT set_config('request.jwt.claims', json_build_object(
+    'sub', p_sub, 'role', 'authenticated',
+    'app_metadata', json_build_object('gastro_role', p_papel, 'tenant_id', p_tenant)
+  )::text, true);
+$$;
+-- Executa como quem chama e devolve 'SQLSTATE mensagem' da recusa, ou NULL.
+CREATE OR REPLACE FUNCTION teste.recusa98(p_sql text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE p_sql;
+  RETURN NULL;
+EXCEPTION WHEN others THEN
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+-- Executa como quem chama e devolve quantas linhas o comando pegou.
+CREATE OR REPLACE FUNCTION teste.linhas98(p_sql text) RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE
+  v_linhas integer;
+BEGIN
+  EXECUTE p_sql;
+  GET DIAGNOSTICS v_linhas = ROW_COUNT;
+  RETURN v_linhas;
+END $$;
+-- A recusa veio do gatilho de `pending`, pela mensagem de cada trava. O 42501
+-- sozinho não prova nada: é também o da RLS.
+CREATE OR REPLACE FUNCTION teste.recusa_do_item98(p_recusa text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT p_recusa LIKE '42501 O cancelamento de item só é feito na janela de cancelar item, com a senha de gerente ou admin.%';
+$$;
+CREATE OR REPLACE FUNCTION teste.recusa_da_comanda98(p_recusa text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT p_recusa LIKE '42501 A comanda só é cancelada na janela de cancelar comanda, com a senha de gerente ou admin.%';
+$$;
+-- As funções como quem está logado: o json, ou 'SQLSTATE mensagem' da recusa.
+CREATE OR REPLACE FUNCTION teste.cancelar_comanda98(p_id text, p_motivo text, p_senha text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN public.cancelar_comanda(p_id, p_motivo, p_senha)::text;
+EXCEPTION WHEN others THEN
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+CREATE OR REPLACE FUNCTION teste.cancelar_itens98(p_id text, p_itens jsonb, p_motivo text, p_senha text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN public.cancelar_itens_comanda(p_id, p_itens, p_motivo, p_senha)::text;
+EXCEPTION WHEN others THEN
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+-- Uma linha da comanda pelo uid.
+CREATE OR REPLACE FUNCTION teste.item98(p_id text, p_uid text) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT e FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id = p_id AND e ->> 'uid' = p_uid;
+$$;
+GRANT EXECUTE ON FUNCTION teste.como_funcionario98(text, uuid, uuid), teste.recusa98(text), teste.linhas98(text),
+  teste.recusa_do_item98(text), teste.recusa_da_comanda98(text), teste.cancelar_comanda98(text, text, text),
+  teste.cancelar_itens98(text, jsonb, text, text), teste.item98(text, text) TO anon, authenticated;
+
+-- Funcionários. Loja A: Carla (caixa), Gil (gerente, 'senha-do-gil'), Gabi
+-- (garçom), Ana (admin, 'senha-da-ana'), Guto (gerente cadastrado depois do
+-- Gil, com a MESMA senha dele) e Ivo (gerente desligado, 'senha-do-ivo').
+-- Loja B: Beto (gerente, 'senha-do-beto') e Bia (caixa).
+CREATE OR REPLACE FUNCTION teste.funcionarios98() RETURNS void LANGUAGE sql AS $$
+  INSERT INTO auth.users (id, email, encrypted_password) VALUES
+    ('c9800000-0000-0000-0000-00000000000a', 'caixa98@loja.test', extensions.crypt('senha-da-carla', extensions.gen_salt('bf'))),
+    ('c9800000-0000-0000-0000-00000000000b', 'gerente98@loja.test', extensions.crypt('senha-do-gil', extensions.gen_salt('bf'))),
+    ('c9800000-0000-0000-0000-00000000000c', 'garcom98@loja.test', extensions.crypt('senha-da-gabi', extensions.gen_salt('bf'))),
+    ('c9800000-0000-0000-0000-00000000000d', 'gerenteb98@loja.test', extensions.crypt('senha-do-beto', extensions.gen_salt('bf'))),
+    ('c9800000-0000-0000-0000-00000000000e', 'admin98@loja.test', extensions.crypt('senha-da-ana', extensions.gen_salt('bf'))),
+    ('c9800000-0000-0000-0000-00000000000f', 'guto98@loja.test', extensions.crypt('senha-do-gil', extensions.gen_salt('bf'))),
+    ('c9800000-0000-0000-0000-000000000010', 'ivo98@loja.test', extensions.crypt('senha-do-ivo', extensions.gen_salt('bf'))),
+    ('c9800000-0000-0000-0000-000000000011', 'caixab98@loja.test', extensions.crypt('senha-da-bia', extensions.gen_salt('bf')));
+  INSERT INTO public.users (id, name, username, role, active, tenant_id, auth_id) VALUES
+    (9801, 'Carla do Caixa', 'carla98', 'caixa', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c9800000-0000-0000-0000-00000000000a'),
+    (9802, 'Gil Gerente', 'gil98', 'gerente', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c9800000-0000-0000-0000-00000000000b'),
+    (9803, 'Gabi Garçom', 'gabi98', 'garcom', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c9800000-0000-0000-0000-00000000000c'),
+    (9804, 'Beto Gerente B', 'beto98', 'gerente', true, 'bbbbbbbb-0000-0000-0000-000000000002', 'c9800000-0000-0000-0000-00000000000d'),
+    (9805, 'Ana Admin', 'ana98', 'admin', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c9800000-0000-0000-0000-00000000000e'),
+    (9806, 'Guto Gerente', 'guto98', 'gerente', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c9800000-0000-0000-0000-00000000000f'),
+    (9807, 'Ivo Desligado', 'ivo98', 'gerente', false, 'aaaaaaaa-0000-0000-0000-000000000001', 'c9800000-0000-0000-0000-000000000010'),
+    (9808, 'Bia do Caixa B', 'bia98', 'caixa', true, 'bbbbbbbb-0000-0000-0000-000000000002', 'c9800000-0000-0000-0000-000000000011');
+$$;
+
+-- Comandas abertas.
+--   p-a1: Cerveja (u1, 3 × 16,10) e Batata (u2, 20), R$ 68,30.
+--   p-a2: Suco (u3, 8) ativo e Pizza (u4, 50) já cancelada pelo Gil.
+--   p-a3: Água (2 × 5) de comanda antiga, sem uid.
+--   p-b1: da loja B.
+CREATE OR REPLACE FUNCTION teste.comandas98() RETURNS void LANGUAGE sql AS $$
+  INSERT INTO public.pending (id, comanda, items, status, total, garcom, tenant_id) VALUES
+    ('p-a1', '1', '[{"uid":"u1","name":"Cerveja","price":16.1,"qty":3},{"uid":"u2","name":"Batata","price":20,"qty":1}]',
+     'open', 68.3, 'Gabi', 'aaaaaaaa-0000-0000-0000-000000000001'),
+    ('p-a2', '2', '[{"uid":"u3","name":"Suco","price":8,"qty":1},{"uid":"u4","name":"Pizza","price":50,"qty":1,"cancelado":true,"motivoCancelamento":"antes","canceladoPor":"Gil Gerente","autorizadoPor":"Gil Gerente"}]',
+     'open', 8, 'Gabi', 'aaaaaaaa-0000-0000-0000-000000000001'),
+    ('p-a3', '3', '[{"name":"Água","price":5,"qty":2}]', 'open', 10, 'Gabi', 'aaaaaaaa-0000-0000-0000-000000000001'),
+    ('p-b1', '1', '[{"uid":"ub1","name":"Hambúrguer B","price":30,"qty":1}]', 'open', 30, 'Beto', 'bbbbbbbb-0000-0000-0000-000000000002');
+$$;
+
+-- Nada mudou na comanda p-a1.
+CREATE OR REPLACE FUNCTION teste.a1_intacta98() RETURNS boolean LANGUAGE sql AS $$
+  SELECT items = '[{"uid":"u1","name":"Cerveja","price":16.1,"qty":3},{"uid":"u2","name":"Batata","price":20,"qty":1}]'::jsonb
+     AND status = 'open' AND total = 68.3
+    FROM public.pending WHERE id = 'p-a1';
+$$;
+-- O cancelamento antigo da Pizza continua o mesmo.
+CREATE OR REPLACE FUNCTION teste.pizza_intacta98() RETURNS boolean LANGUAGE sql AS $$
+  SELECT teste.item98('p-a2', 'u4') = '{"uid":"u4","name":"Pizza","price":50,"qty":1,"cancelado":true,"motivoCancelamento":"antes","canceladoPor":"Gil Gerente","autorizadoPor":"Gil Gerente"}'::jsonb;
+$$;
+GRANT EXECUTE ON FUNCTION teste.a1_intacta98(), teste.pizza_intacta98() TO anon, authenticated;
+
+-- 1. O defeito: caixa e garçom, direto na tabela, pelo upsert ou pela
+-- gravar_itens_comanda, não cancelam item nem a comanda sem a senha.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$UPDATE public.pending
+    SET items = jsonb_set(items, '{1}', items -> 1 || '{"cancelado":true,"motivoCancelamento":"sem gerente","canceladoPor":"Gil Gerente"}'),
+        total = 48.3
+  WHERE id = 'p-a1'$$)),
+  '1. o caixa, direto na tabela, não marca item cancelado (o defeito)');
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$UPDATE public.pending
+    SET items = jsonb_set(items, '{1,cancelado}', '"sim"') WHERE id = 'p-a1'$$)),
+  '1. nem com um valor que o app também lê como cancelado');
+SELECT teste.conferir(teste.recusa_da_comanda98(teste.recusa98($$UPDATE public.pending SET status = 'cancelada', note = 'Cancelada: sem gerente' WHERE id = 'p-a1'$$)),
+  '1. o caixa não marca a comanda como cancelada direto na tabela');
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
+    VALUES ('p-a1', '1', '[{"uid":"u1","name":"Cerveja","price":16.1,"qty":3},{"uid":"u2","name":"Batata","price":20,"qty":1,"cancelado":true}]', 'open', 48.3, 'aaaaaaaa-0000-0000-0000-000000000001')
+    ON CONFLICT (id) DO UPDATE SET items = EXCLUDED.items, total = EXCLUDED.total$$)),
+  '1. nem pelo upsert, que leva o item cancelado no lado do INSERT');
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
+    VALUES ('p-a1', '1', '[]', 'open', 0, 'aaaaaaaa-0000-0000-0000-000000000001')
+    ON CONFLICT (id) DO UPDATE SET items = jsonb_set(public.pending.items, '{1,cancelado}', 'true')$$)),
+  '1. nem pelo lado do UPDATE do upsert');
+SELECT teste.conferir(teste.recusa_da_comanda98(teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
+    VALUES ('p-a9', '9', '[]', 'cancelada', 0, 'aaaaaaaa-0000-0000-0000-000000000001')$$)),
+  '1. o caixa não insere comanda já cancelada');
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
+    VALUES ('p-a9', '9', '[{"uid":"x","name":"Café","price":5,"qty":1,"cancelado":true}]', 'open', 0, 'aaaaaaaa-0000-0000-0000-000000000001')$$)),
+  '1. nem comanda que já nasce com item cancelado');
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$SELECT public.gravar_itens_comanda('p-a1',
+    '[{"uid":"u1","name":"Cerveja","price":16.1,"qty":3},{"uid":"u2","name":"Batata","price":20,"qty":1,"cancelado":true,"motivoCancelamento":"sem gerente"}]',
+    ARRAY['u1','u2'], 48.3)$$)),
+  '1. nem pela gravar_itens_comanda, que grava como quem chama');
+RESET ROLE;
+
+SELECT teste.como_funcionario98('garcom', :A, 'c9800000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$UPDATE public.pending
+    SET items = jsonb_set(items, '{0,cancelado}', 'true') WHERE id = 'p-a1'$$)),
+  '1. o garçom, direto na tabela, não marca item cancelado');
+SELECT teste.conferir(teste.recusa_da_comanda98(teste.recusa98($$UPDATE public.pending SET status = 'cancelada' WHERE id = 'p-a1'$$)),
+  '1. nem cancela a comanda');
+RESET ROLE;
+SELECT teste.conferir(teste.a1_intacta98(), '1. nenhuma tentativa mudou a comanda');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.pending WHERE id = 'p-a9'), '1. nenhuma comanda cancelada entrou');
+ROLLBACK;
+
+-- 2. O cancelamento já feito não é reescrito: nem motivo, nem quem cancelou,
+-- nem quem autorizou, nem desfeito, nem tirado da lista.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$UPDATE public.pending SET items = jsonb_set(items, '{1,motivoCancelamento}', '"reescrito"') WHERE id = 'p-a2'$$)),
+  '2. o caixa não reescreve o motivo de um item cancelado');
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$UPDATE public.pending SET items = jsonb_set(items, '{1,autorizadoPor}', '"Ana Admin"') WHERE id = 'p-a2'$$)),
+  '2. nem quem autorizou');
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$UPDATE public.pending SET items = jsonb_set(items, '{1,cancelado}', 'false'), total = 58 WHERE id = 'p-a2'$$)),
+  '2. nem desfaz o cancelamento');
+SELECT teste.conferir(teste.recusa_do_item98(teste.recusa98($$UPDATE public.pending SET items = items - 1 WHERE id = 'p-a2'$$)),
+  '2. nem tira o item cancelado da lista');
+-- Pela gravar_itens_comanda, a versão do banco vence: a reescrita não vale e
+-- o lançamento passa.
+SELECT teste.conferir((public.gravar_itens_comanda('p-a2',
+    '[{"uid":"u3","name":"Suco","price":8,"qty":1},{"uid":"u4","name":"Pizza","price":50,"qty":1,"cancelado":true,"motivoCancelamento":"reescrito","canceladoPor":"Carla do Caixa"}]',
+    ARRAY['u3','u4'], 8) ->> 'houve_mescla')::boolean,
+  '2. pela gravar_itens_comanda, a reescrita volta como estava no banco');
+RESET ROLE;
+SELECT teste.conferir(teste.pizza_intacta98(), '2. o cancelamento da Pizza continua o mesmo');
+ROLLBACK;
+
+-- 3. Cancelar item com a senha certa: o banco cancela, o dono da senha fica
+-- como quem autorizou, a conta é refeita.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE r3 AS SELECT teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', '  cliente desistiu  ', 'senha-do-gil')::jsonb AS r;
+SELECT teste.conferir((SELECT (r ->> 'cancelado')::boolean AND (r ->> 'total')::numeric = 48.3 AND r ->> 'autorizado_por' = 'Gil Gerente' FROM r3),
+  '3. com a senha do gerente o item é cancelado, e a resposta traz o total e quem autorizou');
+SELECT teste.conferir((SELECT jsonb_array_length(r -> 'items') = 2 FROM r3), '3. a resposta traz a lista para a tela');
+-- Cancelamento parcial com a senha da admin: 1 de 3 cervejas.
+SELECT teste.conferir(teste.cancelar_itens98('p-a1', '[{"uid":"u1","qty":1}]', 'caiu no chão', 'senha-da-ana')::jsonb ->> 'autorizado_por' = 'Ana Admin',
+  '3. com a senha da admin, quem autorizou é a admin');
+RESET ROLE;
+SELECT teste.conferir((SELECT e ->> 'motivoCancelamento' = 'cliente desistiu' AND e ->> 'canceladoPor' = 'Carla do Caixa'
+                              AND e ->> 'autorizadoPor' = 'Gil Gerente' AND (e ->> 'cancelado')::boolean
+                              AND (e ->> 'canceladoEm')::timestamptz > now() - interval '1 minute'
+                         FROM (SELECT teste.item98('p-a1', 'u2') AS e) x),
+  '3. a Batata fica cancelada com o motivo, quem cancelou (o login), quem autorizou (o dono da senha) e a hora');
+SELECT teste.conferir((SELECT (teste.item98('p-a1', 'u1') ->> 'qty')::numeric = 2 AND NOT (teste.item98('p-a1', 'u1') ? 'cancelado')),
+  '3. no parcial, a linha da Cerveja continua ativa com o resto');
+SELECT teste.conferir((SELECT count(*) = 1 FROM public.pending p, jsonb_array_elements(p.items) e
+                        WHERE p.id = 'p-a1' AND e ->> 'canceladoDe' = 'u1' AND e ->> 'uid' <> 'u1'
+                          AND (e ->> 'qty')::numeric = 1 AND (e ->> 'cancelado')::boolean AND e ->> 'autorizadoPor' = 'Ana Admin'),
+  '3. e o pedaço cancelado vem logo depois, com uid próprio e de onde saiu');
+SELECT teste.conferir((SELECT (items -> 1 ->> 'canceladoDe') = 'u1' AND total = 32.2 FROM public.pending WHERE id = 'p-a1'),
+  '3. na posição seguinte à linha de origem, e o total é o das duas cervejas que ficaram');
+
+-- O garçom cancela pelo celular com a senha do gerente.
+SELECT teste.como_funcionario98('garcom', :A, 'c9800000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_itens98('p-a2', '[{"uid":"u3","qty":1}]', 'pedido errado', 'senha-do-gil')::jsonb ->> 'cancelado' = 'true',
+  '3. o garçom cancela item com a senha do gerente, como no celular');
+-- Comanda antiga, sem uid: pela posição, conferindo nome e preço.
+SELECT teste.conferir(teste.cancelar_itens98('p-a3', '[{"indice":0,"name":"Água","price":5,"qty":1}]', 'derramou', 'senha-do-gil')::jsonb ->> 'total' = '5.00',
+  '3. linha sem uid é cancelada pela posição');
+SELECT teste.conferir(teste.cancelar_itens98('p-a3', '[{"indice":0,"name":"Suco","price":5,"qty":1}]', 'x', 'senha-do-gil') LIKE 'GMC03 %',
+  '3. a posição com outro nome é recusada como item que mudou');
+RESET ROLE;
+SELECT teste.conferir((SELECT e ->> 'canceladoPor' = 'Gabi Garçom' FROM (SELECT teste.item98('p-a2', 'u3') AS e) x),
+  '3. quem cancelou é o garçom logado');
+SELECT teste.conferir((SELECT items -> 0 ->> 'uid' IS NOT NULL AND items -> 1 ->> 'canceladoDe' = items -> 0 ->> 'uid'
+                              AND (items -> 0 ->> 'qty')::numeric = 1 AND (items -> 1 ->> 'cancelado')::boolean
+                         FROM public.pending WHERE id = 'p-a3'),
+  '3. a linha antiga ganha uid, e o pedaço cancelado aponta para ele');
+SELECT teste.conferir(teste.pizza_intacta98(), '3. o cancelamento antigo da Pizza não mudou');
+ROLLBACK;
+
+-- 4. Cancelar a comanda inteira com a senha certa: marca, arquiva com quem
+-- autorizou e tira das abertas. O arquivo não é reescrito depois.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_comanda98('p-a2', ' cliente foi embora ', 'senha-do-gil')::jsonb
+  = '{"cancelada": true, "itens_cancelados": 1, "autorizado_por": "Gil Gerente"}'::jsonb,
+  '4. com a senha do gerente a comanda é cancelada, e a resposta diz quantos itens e quem autorizou');
+-- O caixa lê o arquivo do dia, que é o que o Saldo do dia mostra.
+SELECT teste.conferir((SELECT count(*) = 1 FROM public.comandas_arquivadas
+                        WHERE dados ->> 'status' = 'cancelada' AND arquivada_em >= now() - interval '1 minute'),
+  '4. o caixa lê a comanda cancelada no arquivo (o Saldo do dia)');
+RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.pending WHERE id = 'p-a2'), '4. a comanda sai das abertas');
+SELECT teste.conferir((SELECT dados ->> 'status' = 'cancelada' AND dados ->> 'note' = 'Cancelada: cliente foi embora'
+                              AND motivo_cancelamento = 'cliente foi embora' AND cancelada_por = 'Carla do Caixa'
+                              AND autorizada_por = 'Gil Gerente' AND cancelada_em > now() - interval '1 minute'
+                         FROM public.comandas_arquivadas WHERE id = 'p-a2'),
+  '4. o arquivo guarda a comanda cancelada, o motivo, quem cancelou e quem autorizou');
+SELECT teste.conferir((SELECT e ->> 'autorizadoPor' = 'Gil Gerente' AND e ->> 'canceladoPor' = 'Carla do Caixa'
+                         FROM public.comandas_arquivadas a, jsonb_array_elements(a.dados -> 'items') e
+                        WHERE a.id = 'p-a2' AND e ->> 'uid' = 'u3'),
+  '4. o Suco, que estava ativo, vai cancelado com quem autorizou');
+SELECT teste.conferir((SELECT e ->> 'motivoCancelamento' = 'antes'
+                         FROM public.comandas_arquivadas a, jsonb_array_elements(a.dados -> 'items') e
+                        WHERE a.id = 'p-a2' AND e ->> 'uid' = 'u4'),
+  '4. a Pizza, já cancelada antes, vai como estava');
+
+-- O rastro não é apagado: outra comanda com o mesmo id, que entra e sai, não
+-- troca o arquivo da cancelada.
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
+    VALUES ('p-a2', '2', '[]', 'open', 0, 'aaaaaaaa-0000-0000-0000-000000000001')$$) IS NULL
+  AND teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a2'$$) = 1,
+  '4. o caixa insere e apaga outra comanda com o mesmo id');
+SELECT teste.conferir(teste.cancelar_comanda98('p-a2', 'de novo', 'senha-do-gil') = 'P0002 Esta comanda não está mais aberta.',
+  '4. a comanda cancelada não é cancelada de novo');
+RESET ROLE;
+SELECT teste.conferir((SELECT dados ->> 'status' = 'cancelada' AND autorizada_por = 'Gil Gerente' AND motivo_cancelamento = 'cliente foi embora'
+                         FROM public.comandas_arquivadas WHERE id = 'p-a2'),
+  '4. o arquivo da comanda cancelada continua o mesmo');
+
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas98($$UPDATE public.comandas_arquivadas SET autorizada_por = 'Carla do Caixa', motivo_cancelamento = 'reescrito' WHERE id = 'p-a2'$$) = 0,
+  '4. o caixa não reescreve o arquivo da comanda cancelada');
+RESET ROLE;
+SELECT teste.conferir((SELECT autorizada_por = 'Gil Gerente' FROM public.comandas_arquivadas WHERE id = 'p-a2'),
+  '4. e o arquivo continua com quem autorizou');
+
+-- O garçom não cancela comanda, nem com a senha do gerente.
+SELECT teste.como_funcionario98('garcom', :A, 'c9800000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_comanda98('p-a1', 'x', 'senha-do-gil') = '42501 Seu usuário não pode cancelar comandas.',
+  '4. o garçom não cancela comanda inteira');
+RESET ROLE;
+-- A caixa da loja B não lê o arquivo da loja A.
+SELECT teste.como_funcionario98('caixa', :B, 'c9800000-0000-0000-0000-000000000011'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT count(*) = 0 FROM public.comandas_arquivadas WHERE id = 'p-a2'),
+  '4. a caixa de outro estabelecimento não lê o arquivo');
+RESET ROLE;
+SELECT teste.conferir(teste.a1_intacta98(), '4. a outra comanda não mudou');
+ROLLBACK;
+
+-- 5. Senha errada: devolve a recusa, nada muda e a tentativa fica contada.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'x', 'errada')::jsonb
+  = '{"cancelado": false, "recusa": "senha_incorreta", "mensagem": "Senha incorreta. Apenas admin ou gerente pode cancelar itens."}'::jsonb,
+  '5. senha errada no item devolve a recusa com a frase da janela');
+SELECT teste.conferir(teste.cancelar_comanda98('p-a1', 'x', 'senha-da-carla')::jsonb
+  = '{"cancelada": false, "recusa": "senha_incorreta", "mensagem": "Senha incorreta. Só administrador ou gerente pode cancelar."}'::jsonb,
+  '5. a senha do próprio caixa não autoriza cancelar a comanda');
+SELECT teste.conferir(teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'x', 'senha-do-beto')::jsonb ->> 'recusa' = 'senha_incorreta',
+  '5. a senha do gerente de outra loja não autoriza');
+SELECT teste.conferir(teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'x', 'senha-do-ivo')::jsonb ->> 'recusa' = 'senha_incorreta',
+  '5. a senha de um gerente desligado não autoriza');
+RESET ROLE;
+SELECT teste.conferir(teste.a1_intacta98(), '5. nenhuma senha recusada mudou a comanda');
+SELECT teste.conferir((SELECT falhas = 4 FROM public.senha_admin_tentativas WHERE auth_id = 'c9800000-0000-0000-0000-00000000000a'),
+  '5. as quatro senhas recusadas ficam contadas no limite de tentativas');
+ROLLBACK;
+
+-- 6. O limite de tentativas é o mesmo da verificar_senha_admin, e conta junto:
+-- três erros lá e dois aqui, e na sexta nem a senha certa passa.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT count(*) = 3 FROM generate_series(1, 3) AS g(n) WHERE public.verificar_senha_admin('errada-' || n) IS FALSE),
+  '6. três senhas erradas pela verificar_senha_admin');
+SELECT teste.conferir((SELECT count(*) = 2 FROM generate_series(1, 2) AS g(n)
+                        WHERE teste.cancelar_comanda98('p-a1', 'x', 'errada-' || n)::jsonb ->> 'recusa' = 'senha_incorreta'),
+  '6. e duas pelo cancelar comanda');
+SELECT teste.conferir(teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'x', 'senha-do-gil')
+  = 'P0001 Muitas tentativas de senha. Aguarde um minuto e tente novamente.',
+  '6. na sexta no mesmo minuto, nem a senha certa passa, e o aviso sobe como está');
+SELECT teste.conferir(teste.cancelar_comanda98('p-a1', 'x', 'senha-do-gil')
+  = 'P0001 Muitas tentativas de senha. Aguarde um minuto e tente novamente.',
+  '6. nem para cancelar a comanda');
+RESET ROLE;
+SELECT teste.conferir(teste.a1_intacta98(), '6. a comanda continua como estava');
+ROLLBACK;
+
+-- 7. As recusas antes da senha não gastam tentativa: outra loja, comanda que
+-- não existe, sem estabelecimento, motivo, mensalidade, item que mudou, lista
+-- inválida e visitante.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_comanda98('p-b1', 'x', 'senha-do-gil') = 'P0002 Esta comanda não está mais aberta.'
+                  AND teste.cancelar_itens98('p-b1', '[{"uid":"ub1","qty":1}]', 'x', 'senha-do-gil') = 'P0002 Esta comanda não está mais aberta.',
+  '7. a comanda da loja B é recusada como não aberta, sem revelar que existe');
+SELECT teste.conferir(teste.cancelar_comanda98('nao-existe', 'x', 'senha-do-gil') = 'P0002 Esta comanda não está mais aberta.',
+  '7. a que não existe tem a mesma resposta');
+SELECT teste.conferir(teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', '   ', 'senha-do-gil') = '22023 Informe o motivo do cancelamento.'
+                  AND teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', repeat('m', 201), 'senha-do-gil') = '22023 O motivo do cancelamento passa de 200 letras.'
+                  AND teste.cancelar_comanda98('p-a1', repeat('m', 121), 'senha-do-gil') = '22023 O motivo do cancelamento passa de 120 letras.',
+  '7. motivo vazio e maior que o da janela são recusados');
+SELECT teste.conferir(teste.cancelar_itens98('p-a2', '[{"uid":"u4","qty":1}]', 'x', 'senha-do-gil') LIKE 'GMC03 %'
+                  AND teste.cancelar_itens98('p-a1', '[{"uid":"u1","qty":4}]', 'x', 'senha-do-gil') LIKE 'GMC03 %'
+                  AND teste.cancelar_itens98('p-a1', '[{"uid":"sumiu","qty":1}]', 'x', 'senha-do-gil') LIKE 'GMC03 %',
+  '7. item já cancelado, quantidade maior e item que sumiu têm o código próprio');
+SELECT teste.conferir(teste.cancelar_itens98('p-a1', '[]', 'x', 'senha-do-gil') LIKE '22023 %'
+                  AND teste.cancelar_itens98('p-a1', '[{"uid":"u1","qty":0}]', 'x', 'senha-do-gil') LIKE '22023 %'
+                  AND teste.cancelar_itens98('p-a1', '[{"uid":"u1","qty":1.5}]', 'x', 'senha-do-gil') LIKE '22023 %'
+                  AND teste.cancelar_itens98('p-a1', '[{"uid":"u1","qty":1},{"uid":"u1","qty":1}]', 'x', 'senha-do-gil') LIKE '22023 %',
+  '7. lista vazia, quantidade zero, fracionada ou repetida é recusada');
+RESET ROLE;
+SELECT teste.como_funcionario98('caixa', NULL, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_comanda98('p-a1', 'x', 'senha-do-gil') = 'P0002 Esta comanda não está mais aberta.',
+  '7. sem estabelecimento no login, nenhuma comanda é encontrada');
+RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.senha_admin_tentativas WHERE auth_id = 'c9800000-0000-0000-0000-00000000000a'),
+  '7. as recusas antes da senha não gastam tentativa');
+
+INSERT INTO public.assinaturas (tenant_id, status, data_vencimento, carencia_dias)
+VALUES (:A, 'cancelado', current_date + 30, 3)
+ON CONFLICT (tenant_id) DO UPDATE SET status = 'cancelado';
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_comanda98('p-a1', 'x', 'senha-do-gil') = '42501 O estabelecimento está bloqueado pela mensalidade.'
+                  AND teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'x', 'senha-do-gil') = '42501 O estabelecimento está bloqueado pela mensalidade.',
+  '7. loja bloqueada pela mensalidade não cancela pelas funções');
+RESET ROLE;
+
+SELECT set_config('request.jwt.claims', '{"role": "anon"}', true); SET LOCAL ROLE anon;
+SELECT teste.conferir(teste.cancelar_comanda98('p-a1', 'x', 'senha-do-gil') LIKE '42501 permission denied%'
+                  AND teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'x', 'senha-do-gil') LIKE '42501 permission denied%',
+  '7. visitante sem login não chama as funções');
+RESET ROLE;
+SELECT teste.conferir(teste.a1_intacta98(), '7. nenhuma recusa mudou a comanda');
+ROLLBACK;
+
+-- 8. O autorizador: regra fixa para senha repetida, e fora do alcance do app.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+-- Gil e Guto têm a mesma senha: vale quem foi cadastrado primeiro (o Gil).
+SELECT teste.conferir(teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'x', 'senha-do-gil')::jsonb ->> 'autorizado_por' = 'Gil Gerente',
+  '8. duas contas com a mesma senha: quem autorizou é a cadastrada primeiro');
+SELECT teste.conferir(teste.recusa98($$SELECT public.autorizador_pela_senha('senha-do-gil')$$) LIKE '42501 permission denied%',
+  '8. o app não chama o autorizador direto, e não descobre de quem é uma senha');
+SELECT teste.conferir(public.verificar_senha_admin('senha-do-gil') IS TRUE,
+  '8. a verificar_senha_admin continua respondendo às outras telas');
+RESET ROLE;
+ROLLBACK;
+
+-- 9. Lançar continua funcionando como usuário comum, e a lista velha (fila,
+-- outro aparelho, Ponte) não desfaz o cancelamento nem é recusada por ele.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.cancelar_itens98('p-a1', '[{"uid":"u1","qty":1}]', 'caiu', 'senha-do-gil');
+SELECT teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'desistiu', 'senha-do-gil');
+RESET ROLE;
+SELECT teste.como_funcionario98('garcom', :A, 'c9800000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+-- O celular do garçom lança um café com a lista de antes dos cancelamentos:
+-- Cerveja com 3 e Batata ativa, sem o pedaço cancelado.
+CREATE TEMP TABLE r9 AS SELECT public.gravar_itens_comanda('p-a1',
+    '[{"uid":"u1","name":"Cerveja","price":16.1,"qty":3},{"uid":"u2","name":"Batata","price":20,"qty":1},{"uid":"u9","name":"Café","price":5,"qty":1}]',
+    ARRAY['u1','u2'], 73.3) AS r;
+RESET ROLE;
+SELECT teste.conferir((SELECT (r ->> 'houve_mescla')::boolean FROM r9), '9. o lançamento com a lista velha passa, e avisa que o banco mesclou');
+SELECT teste.conferir((SELECT (teste.item98('p-a1', 'u1') ->> 'qty')::numeric = 2), '9. a Cerveja continua com 2, o cancelamento parcial não foi desfeito');
+SELECT teste.conferir((SELECT (teste.item98('p-a1', 'u2') ->> 'cancelado')::boolean AND teste.item98('p-a1', 'u2') ->> 'motivoCancelamento' = 'desistiu'),
+  '9. a Batata continua cancelada');
+SELECT teste.conferir((SELECT count(*) = 1 FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id = 'p-a1' AND e ->> 'canceladoDe' = 'u1'),
+  '9. o pedaço cancelado continua na lista');
+SELECT teste.conferir((SELECT teste.item98('p-a1', 'u9') IS NOT NULL AND total = 37.2 FROM public.pending WHERE id = 'p-a1'),
+  '9. o café entrou e o total é refeito só com os ativos (2 cervejas e o café)');
+
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+-- Lista atual, lançando mais um: sem mescla, o total do app vale.
+SELECT teste.conferir((public.gravar_itens_comanda('p-a1',
+    (SELECT items || '[{"uid":"u10","name":"Pão","price":3,"qty":1}]'::jsonb FROM public.pending WHERE id = 'p-a1'),
+    (SELECT array_agg(e ->> 'uid') FROM public.pending p, jsonb_array_elements(p.items) e WHERE p.id = 'p-a1'), 40.2) ->> 'houve_mescla')::boolean IS FALSE,
+  '9. com a lista em dia, grava o que o app mandou, sem mescla');
+SELECT teste.conferir(teste.recusa98($$UPDATE public.pending SET mesa = '7', apelido = 'Janela' WHERE id = 'p-a1'$$) IS NULL,
+  '9. mudar mesa e apelido continua livre');
+SELECT teste.conferir(teste.recusa98($$UPDATE public.pending SET editando_por = 'carla98', editando_desde = now() WHERE id = 'p-a1'$$) IS NULL,
+  '9. a trava de edição continua livre');
+SELECT teste.conferir(teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
+    VALUES ('p-a8', '8', '[{"uid":"n1","name":"Café","price":5,"qty":1}]', 'open', 5, 'aaaaaaaa-0000-0000-0000-000000000001')$$) IS NULL,
+  '9. abrir comanda com item lançado continua livre');
+RESET ROLE;
+ROLLBACK;
+
+-- 10. Transferir itens e fechar conta continuam como usuário comum: a origem
+-- perde o item ativo (os cancelados ficam), o destino nasce com ele, a origem
+-- vazia sai, e a conta fechada sai depois da venda, arquivada.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa98($$INSERT INTO public.pending (id, comanda, items, status, total, tenant_id)
+    VALUES ('p-a7', '7', '[{"uid":"u3","name":"Suco","price":8,"qty":1}]', 'open', 8, 'aaaaaaaa-0000-0000-0000-000000000001')$$) IS NULL,
+  '10. a transferência cria a comanda de destino com o item ativo');
+SELECT teste.conferir((public.gravar_itens_comanda('p-a2',
+    '[{"uid":"u4","name":"Pizza","price":50,"qty":1,"cancelado":true,"motivoCancelamento":"antes","canceladoPor":"Gil Gerente","autorizadoPor":"Gil Gerente"}]',
+    ARRAY['u3','u4'], 0)) IS NOT NULL,
+  '10. e tira o item da origem, que fica só com o cancelado');
+SELECT teste.conferir(teste.item98('p-a2', 'u3') IS NULL AND teste.pizza_intacta98(), '10. a origem perdeu o Suco e manteve a Pizza cancelada');
+SELECT teste.conferir(teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a2'$$) = 1,
+  '10. a origem sem item ativo sai das abertas');
+SELECT teste.conferir(public.registrar_venda_completa('{"id": "v-98", "total": 10}'::jsonb) = 'gravada',
+  '10. fechar conta grava a venda');
+SELECT teste.conferir(teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a3'$$) = 1,
+  '10. e tira a comanda paga das abertas');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) = 2 FROM public.comandas_arquivadas WHERE id IN ('p-a2', 'p-a3') AND dados ->> 'status' = 'open'),
+  '10. as duas comandas que saíram ficam no arquivo, como abertas');
+ROLLBACK;
+
+-- 11. O delivery continua: a vitrine cria o pedido com o espelho em `pending`,
+-- o painel cancela um pedido (o espelho sai) e fecha outro como venda.
+BEGIN;
+SELECT teste.funcionarios98();
+INSERT INTO public.assinaturas (tenant_id, status, data_vencimento, carencia_dias)
+VALUES (:A, 'ativo', current_date + 20, 3)
+ON CONFLICT (tenant_id) DO UPDATE SET status = 'ativo', data_vencimento = current_date + 20, isento_ate = NULL;
+INSERT INTO public.config_delivery (tenant_id, aberto, horario, pedido_minimo, faixas_taxa, permite_retirada, endereco_origem)
+VALUES (:A, true, '{}'::jsonb, 0, '[{"tipo":"bairro","bairro":"Centro","taxa":4}]'::jsonb, true, 'Rua da Loja A, 1')
+ON CONFLICT (tenant_id) DO UPDATE SET aberto = true, horario = '{}'::jsonb, pedido_minimo = 0,
+  faixas_taxa = excluded.faixas_taxa, permite_retirada = true, endereco_origem = excluded.endereco_origem;
+INSERT INTO public.produto_delivery (tenant_id, produto_id, disponivel) VALUES (:A, 101, true) ON CONFLICT DO NOTHING;
+SET LOCAL ROLE anon;
+SELECT public.criar_pedido_delivery('loja-a', jsonb_build_object(
+  'cliente', jsonb_build_object('nome', 'Bia', 'telefone', '51999980001'),
+  'entrega', jsonb_build_object('tipo', 'entrega', 'bairro', 'Centro', 'endereco', 'Rua X, 10'),
+  'pagamento', jsonb_build_object('forma', 'pix'),
+  'itens', '[{"produto_id":101,"qtd":1}]'::jsonb));
+SELECT public.criar_pedido_delivery('loja-a', jsonb_build_object(
+  'cliente', jsonb_build_object('nome', 'Leo', 'telefone', '51999980002'),
+  'entrega', jsonb_build_object('tipo', 'entrega', 'bairro', 'Centro', 'endereco', 'Rua Y, 20'),
+  'pagamento', jsonb_build_object('forma', 'pix'),
+  'itens', '[{"produto_id":101,"qtd":2}]'::jsonb));
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) = 2 FROM public.delivery_pedidos p JOIN public.pending pe ON pe.id = p.pending_id
+                        WHERE p.cliente_telefone IN ('51999980001', '51999980002')),
+  '11. os pedidos da vitrine entram com o espelho em pending');
+CREATE TEMP TABLE espelhos98 AS SELECT pending_id, cliente_telefone FROM public.delivery_pedidos WHERE cliente_telefone IN ('51999980001', '51999980002');
+GRANT SELECT ON espelhos98 TO authenticated;
+
+SELECT teste.como_funcionario98('gerente', :A, 'c9800000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas98($$UPDATE public.delivery_pedidos SET status = 'cancelado' WHERE cliente_telefone = '51999980001'$$) = 1,
+  '11. o painel cancela um pedido');
+RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.pending WHERE id = (SELECT pending_id FROM espelhos98 WHERE cliente_telefone = '51999980001')),
+  '11. e o espelho do pedido cancelado sai de pending');
+SELECT teste.como_funcionario98('gerente', :A, 'c9800000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas98($$UPDATE public.delivery_pedidos SET status = 'em_preparo' WHERE cliente_telefone = '51999980002'$$) = 1
+                  AND teste.linhas98($$UPDATE public.delivery_pedidos SET status = 'saiu_entrega' WHERE cliente_telefone = '51999980002'$$) = 1,
+  '11. o painel avança o outro pedido até sair para entrega');
+SELECT teste.conferir(EXISTS (SELECT 1 FROM public.pending WHERE id = (SELECT pending_id FROM espelhos98 WHERE cliente_telefone = '51999980002')),
+  '11. e o espelho dele continua em pending enquanto o pedido anda');
+SELECT teste.conferir((public.registrar_venda_delivery((SELECT id FROM public.delivery_pedidos WHERE cliente_telefone = '51999980002')) ->> 'ok')::boolean,
+  '11. o painel fecha o outro pedido como venda');
+RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.pending WHERE id = (SELECT pending_id FROM espelhos98 WHERE cliente_telefone = '51999980002')),
+  '11. e o espelho dele sai de pending');
+ROLLBACK;
+
+-- 12. Token de servidor com o usuário do app continua recusado (a trava é por
+-- current_user, como na 20270203); o servidor de verdade e o dono do banco
+-- corrigem direto na tabela.
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+SELECT set_config('request.jwt.claims', json_build_object(
+  'sub', 'c9800000-0000-0000-0000-00000000000a', 'role', 'service_role',
+  'app_metadata', json_build_object('gastro_role', 'caixa', 'tenant_id', :A)
+)::text, true);
+SET LOCAL ROLE authenticated;
+-- Aqui a RLS de pending (pending_all_auth olha o token) já não deixa a linha
+-- passar; a trava do gatilho, por current_user, recusaria de todo jeito.
+SELECT teste.conferir(COALESCE(teste.recusa_do_item98(teste.recusa98($$UPDATE public.pending SET items = jsonb_set(items, '{1,cancelado}', 'true') WHERE id = 'p-a1'$$)), true)
+                  AND teste.linhas98($$UPDATE public.pending SET status = 'cancelada' WHERE id = 'p-a1'$$) = 0,
+  '12. com token de servidor e o usuário do app, o caixa continua sem cancelar direto');
+RESET ROLE;
+SELECT teste.conferir(teste.a1_intacta98(), '12. a comanda continua como estava');
+SELECT set_config('request.jwt.claims', '{"role": "service_role"}', true);
+SET LOCAL ROLE service_role;
+UPDATE public.pending SET items = jsonb_set(items, '{1,motivoCancelamento}', '"corrigido pelo servidor"') WHERE id = 'p-a2';
+RESET ROLE;
+SELECT teste.conferir(teste.item98('p-a2', 'u4') ->> 'motivoCancelamento' = 'corrigido pelo servidor',
+  '12. o servidor de verdade corrige direto na tabela');
+SELECT set_config('request.jwt.claims', '', true);
+SELECT teste.conferir(teste.linhas98($$UPDATE public.pending SET status = 'cancelada' WHERE id = 'p-a1'$$) = 1,
+  '12. e o dono do banco também');
+ROLLBACK;

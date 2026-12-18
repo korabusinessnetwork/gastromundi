@@ -41,7 +41,7 @@ export function useMobilePage() {
   const { redeOnline } = useOffline();
   const { ponteEndereco } = useConfig();
   const { products, categoriaGrupoMap } = useCatalogo();
-  const { pending, addPending, updatePending, lancadas, addLancada } = useComandas();
+  const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha } = useComandas();
   const { caixaAberto, sales, sessaoAbertaEm } = useCaixa();
   // Grupos de escolha (sabor, ponto, tamanho), pela mesma carga do PDV do
   // computador (rodada 195, C8), com a última carga boa guardada no aparelho
@@ -427,7 +427,7 @@ export function useMobilePage() {
     buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas,
     setShowEsperas, detalheComanda, setDetalheComanda, detalheVisible, setDetalheVisible,
     currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco,
-    products, categoriaGrupoMap, pending, addPending, updatePending, lancadas, addLancada,
+    products, categoriaGrupoMap, pending, addPending, updatePending, cancelarItensComSenha, lancadas, addLancada,
     caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda,
     lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio,
     navigate, detalheTimer, abrirDetalhe, fecharDetalhe, abertas, mapa, comandaEmEdicao,

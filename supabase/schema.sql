@@ -487,8 +487,18 @@ CREATE TABLE public.comandas_arquivadas (
   criada_em    timestamptz,
   arquivada_em timestamptz NOT NULL DEFAULT now(),
   dados        jsonb       NOT NULL,
-  tenant_id    uuid        NOT NULL REFERENCES public.tenants(id)
+  tenant_id    uuid        NOT NULL REFERENCES public.tenants(id),
+  -- 20270207 (TD036): a comanda cancelada pela função cancelar_comanda, com a
+  -- senha do gerente conferida no banco. Só a função grava (sem regra de
+  -- INSERT nem de UPDATE). O arquivo de comanda cancelada não é reescrito.
+  motivo_cancelamento text,
+  cancelada_por       text,
+  autorizada_por      text,          -- o gerente ou admin dono da senha
+  cancelada_em        timestamptz
 );
+-- 20270207 (TD036): cancelar_comanda e cancelar_itens_comanda conferem a senha
+-- (autorizador_pela_senha, só para elas) e cancelam no mesmo passo; o gatilho
+-- pending_cancelamento_so_pela_funcao recusa o cancelamento direto em pending.
 CREATE INDEX comandas_arquivadas_tenant_idx  ON public.comandas_arquivadas (tenant_id);
 CREATE INDEX comandas_arquivadas_data_idx    ON public.comandas_arquivadas (arquivada_em DESC);
 CREATE INDEX comandas_arquivadas_comanda_idx ON public.comandas_arquivadas (comanda);

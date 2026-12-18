@@ -1,13 +1,14 @@
 import { LuShoppingBag, LuShoppingCart, LuTriangleAlert } from "react-icons/lu";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
 import ProductGrid   from "../ProductGrid";
 import CartPanel     from "../CartPanel";
 
 // Área do pedido: produtos, carrinho e as ações da comanda aberta.
 export default function AreaPedido({ tela }) {
   const {
-    selected, setSelected, cartItems, salvando, abaAtiva, setAbaAtiva, combos, gruposPorProduto, currentUser,
-    products, updatePending, isMob, handleAddProduct, handleChangeQty, handleChangeObs,
+    selected, setSelected, cartItems, salvando, abaAtiva, setAbaAtiva, combos, gruposPorProduto,
+    products, cancelarItensComSenha, isMob, handleAddProduct, handleChangeQty, handleChangeObs,
     handleLancar, handleFinalizar, notify, modoPdv, cargaOpcoes, tentarCarregarOpcoes,
   } = tela;
   // Quantas unidades de cada produto avulso já estão no pedido (combo é
@@ -68,26 +69,23 @@ export default function AreaPedido({ tela }) {
                 onFinalizar={handleFinalizar}
                 salvando={salvando}
                 balcao={modoPdv === "balcao"}
-                onRemoveAcumulado={async (idx, qty, motivo) => {
-                  const novos = selected.items.map((it, i) => {
-                    if (i !== idx) return it;
-                    const novaQty = (it.qty ?? 1) - qty;
-                    if (novaQty > 0) {
-                      // cancela parcialmente: divide em ativo + cancelado
-                      return [
-                        { ...it, qty: novaQty },
-                        { ...it, qty, cancelado: true, motivoCancelamento: motivo || "", canceladoPor: currentUser?.name || "" },
-                      ];
+                onRemoveAcumulado={async (idx, qty, motivo, senha) => {
+                  // TD036: o banco confere a senha e cancela no mesmo passo, e
+                  // devolve a lista e o total gravados, que a tela aplica já.
+                  const pedido = pedidoDoItem(selected.items, idx, qty);
+                  const resultado = await cancelarItensComSenha(selected, [pedido], { motivo, senha });
+                  if (resultado.error) {
+                    // Outro aparelho mexeu no item: a comanda vem como está no
+                    // banco, e o aviso diz o que houve. As outras recusas a
+                    // janela mostra.
+                    if (resultado.items) {
+                      setSelected(prev => ({ ...prev, items: resultado.items, total: totalItensAtivos(resultado.items) }));
                     }
-                    return { ...it, cancelado: true, motivoCancelamento: motivo || "", canceladoPor: currentUser?.name || "" };
-                  }).flat();
-                  const novoTotal = totalItensAtivos(novos);
-                  const { error } = await updatePending(selected.id, { items: novos, total: novoTotal }, { baseItems: selected.items });
-                  if (error) {
-                    notify?.("Não foi possível cancelar o item. Tente novamente.", "err");
-                    return;
+                    if (resultado.error.code === "item_mudou") notify?.(resultado.error.message, "err");
+                    return { error: resultado.error };
                   }
-                  setSelected(prev => ({ ...prev, items: novos, total: novoTotal }));
+                  setSelected(prev => ({ ...prev, items: resultado.items, total: resultado.total }));
+                  return { error: null };
                 }}
               />
             )}

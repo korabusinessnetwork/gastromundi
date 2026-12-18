@@ -45,6 +45,46 @@ export function gravarItensComanda({ id, items, baseUids, total }) {
   });
 }
 
+/**
+ * TD036 (rodada 207): cancela a comanda inteira com a senha de gerente ou admin
+ * conferida no banco, no mesmo passo (migration 20270207). O banco marca os
+ * itens, guarda quem autorizou, arquiva e tira a comanda das abertas.
+ */
+export function cancelarComandaNoBanco(id, { motivo, senha }) {
+  return supabase.rpc("cancelar_comanda", {
+    p_comanda_id: id,
+    p_motivo: motivo,
+    p_senha: senha,
+  });
+}
+
+/**
+ * TD036 (rodada 207): cancela itens já lançados com a senha conferida no banco,
+ * no mesmo passo. `itens` é a lista de `{ uid, qty }` (ou `{ indice, name,
+ * price, qty }` para linha antiga sem uid). Devolve a lista e o total gravados.
+ */
+export function cancelarItensNoBanco(id, { itens, motivo, senha }) {
+  return supabase.rpc("cancelar_itens_comanda", {
+    p_comanda_id: id,
+    p_itens: itens,
+    p_motivo: motivo,
+    p_senha: senha,
+  });
+}
+
+/**
+ * As comandas inteiras canceladas desde `desdeIso`, para o Saldo do dia. Vem do
+ * arquivo das comandas, que todo login do estabelecimento lê (só o próprio,
+ * pela RLS), e não do registro de atividades, que o caixa não lê. Só os itens,
+ * que já guardam motivo, quem cancelou e quem autorizou.
+ */
+export function listarComandasCanceladasDesde(desdeIso) {
+  return supabase.from("comandas_arquivadas")
+    .select("id,comanda,arquivada_em,itens:dados->items")
+    .eq("dados->>status", "cancelada")
+    .gte("arquivada_em", desdeIso);
+}
+
 /** Os itens como estão no banco agora, para mesclar com a edição local. */
 export function lerItensDaComanda(id) {
   return supabase.from("pending").select("items").eq("id", id).maybeSingle();

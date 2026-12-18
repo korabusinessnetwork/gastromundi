@@ -11,12 +11,3 @@ export function listarLogsOperador(limite = 2000) {
     .order("created_at", { ascending: false })
     .limit(limite);
 }
-
-/** Comandas canceladas desde `desdeIso`, para o saldo do dia no PDV. */
-export function listarCancelamentosDeComandaDesde(desdeIso) {
-  return supabase
-    .from("operator_logs")
-    .select("payload, created_at")
-    .eq("action_type", "comanda:cancelar")
-    .gte("created_at", desdeIso);
-}

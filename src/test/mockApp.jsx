@@ -91,6 +91,9 @@ export function createAppMockValue(overrides = {}) {
     addPending: vi.fn(() => Promise.resolve({ error: null })),
     removePending: vi.fn(() => Promise.resolve({ error: null })),
     updatePending: vi.fn(() => Promise.resolve({ error: null })),
+    // TD036 (rodada 207): cancelar comanda e item com a senha conferida no banco.
+    cancelarComandaComSenha: vi.fn(() => Promise.resolve({ error: null, itensCancelados: 0, autorizadoPor: null })),
+    cancelarItensComSenha: vi.fn(() => Promise.resolve({ error: null, items: [], total: 0, autorizadoPor: null })),
     // Leva 14 — trava de edição de comanda: por padrão os testes adquirem
     // a trava com sucesso (sem bloqueio) — sobrescreva nos testes da trava.
     adquirirTrava: vi.fn(() => Promise.resolve({ ok: true })),

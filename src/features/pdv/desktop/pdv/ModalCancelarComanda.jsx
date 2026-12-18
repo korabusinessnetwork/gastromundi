@@ -1,40 +1,53 @@
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { createPortal } from "react-dom";
 import { LuX, LuEye, LuEyeOff, LuTriangleAlert } from "react-icons/lu";
-import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { mensagemDeFalha } from "@/features/pdv/regras/mensagemDeFalha";
 
 // Janela de cancelar a comanda inteira: motivo e senha de gerente na mesma
 // tela, na mesma ordem do cancelamento de item.
+//
+// TD036 (rodada 207): a senha vai junto com o cancelamento e é conferida no
+// banco, no mesmo passo. Recusa da senha fica no campo da senha; sem internet,
+// mensalidade e falha aparecem na própria janela, que continua aberta; a
+// comanda que outro aparelho já fechou ou cancelou fecha a janela e volta para
+// a lista, com o aviso do que houve. Cancelada, o aviso diz quem autorizou.
 export default function ModalCancelarComanda({ tela }) {
   const {
     setMode, selected, setSelected, cancelarComanda, setShowCancelarComanda, cancelarSenha,
     setCancelarSenha, cancelarSenhaErro, setCancelarSenhaErro, cancelarSenhaVis,
-    setCancelarSenhaVis, cancelarAutorizado, setCancelarAutorizado, cancelarMotivo,
+    setCancelarSenhaVis, cancelarErro, setCancelarErro, cancelarMotivo,
     setCancelarMotivo, cancelandoComanda, setCancelandoComanda, notify,
   } = tela;
   const qtdItens = itensNaoCancelados(selected?.items).length;
   const fechar = () => setShowCancelarComanda(false);
   const podeConfirmar = !cancelandoComanda && !!cancelarMotivo.trim() && !!cancelarSenha;
 
+  const voltarParaALista = () => {
+    setShowCancelarComanda(false);
+    setSelected(null);
+    setMode("grid");
+  };
+
   const confirmar = async () => {
     if (!podeConfirmar) return;
     setCancelandoComanda(true);
+    setCancelarErro("");
     try {
-      if (!cancelarAutorizado) {
-        const { ok, erro } = await verificarSenhaAdmin(cancelarSenha);
-        if (!ok) { setCancelarSenhaErro(erro || "Senha incorreta. Só administrador ou gerente pode cancelar."); return; }
-        setCancelarAutorizado(true);
-        setCancelarSenhaErro("");
+      const { error, autorizadoPor } = await cancelarComanda(selected, cancelarMotivo, cancelarSenha);
+      if (error) {
+        if (RECUSAS_DA_SENHA.includes(error.code)) { setCancelarSenhaErro(error.message); return; }
+        if (error.code === "comanda_fechada") { voltarParaALista(); notify?.(error.message, "err"); return; }
+        // A frase já vem pronta do contexto (sem internet, mensalidade, recusa).
+        setCancelarErro(error.message || "Não foi possível cancelar a comanda. Tente novamente.");
+        return;
       }
-      await cancelarComanda(selected, cancelarMotivo);
-      setShowCancelarComanda(false);
-      setSelected(null);
-      setMode("grid");
+      voltarParaALista();
+      notify?.(`${fmtComanda(selected?.comanda)} cancelada${autorizadoPor ? `, autorizado por ${autorizadoPor}` : ""}.`, "ok");
     } catch (err) {
-      notify?.(mensagemDeFalha(err, "Não foi possível cancelar a comanda. Tente novamente."), "err");
+      setCancelarErro(mensagemDeFalha(err, "Não foi possível cancelar a comanda. Tente novamente."));
     } finally {
       setCancelandoComanda(false);
     }
@@ -89,7 +102,7 @@ export default function ModalCancelarComanda({ tela }) {
                   id="pdv-cancelar-senha"
                   type={cancelarSenhaVis ? "text" : "password"}
                   value={cancelarSenha}
-                  onChange={e => { setCancelarSenha(e.target.value); setCancelarSenhaErro(""); setCancelarAutorizado(false); }}
+                  onChange={e => { setCancelarSenha(e.target.value); setCancelarSenhaErro(""); setCancelarErro(""); }}
                   onKeyDown={e => { if (e.key === "Enter" && podeConfirmar) confirmar(); }}
                   placeholder="Senha de admin ou gerente"
                   aria-invalid={!!cancelarSenhaErro}
@@ -106,6 +119,8 @@ export default function ModalCancelarComanda({ tela }) {
               </div>
               {cancelarSenhaErro && <div role="alert" className="pdv__modal-erro">{cancelarSenhaErro}</div>}
               </div>
+
+              {cancelarErro && <div role="alert" className="pdv__modal-erro">{cancelarErro}</div>}
 
               <div className="pdv__confirm-acoes">
                 <button

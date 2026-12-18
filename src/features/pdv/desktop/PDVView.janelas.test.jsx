@@ -79,11 +79,17 @@ describe("PDV, mesa pedida ao abrir comanda vazia", () => {
   });
 });
 
-describe("PDV, cancelar a comanda inteira", () => {
+describe("PDV, cancelar a comanda inteira (TD036: a senha é conferida no banco, no mesmo passo)", () => {
   const CAFE = { uid: "i1", id: 1, name: "Café", price: 6, qty: 2 };
 
-  async function cancelarComMotivoESenha() {
-    montar([comanda("ORDEM7", "7", [CAFE], 12, "2")]);
+  async function cancelarComMotivoESenha(cancelarComandaComSenha) {
+    setAppMock({
+      caixaAberto: true, pending: [comanda("ORDEM7", "7", [CAFE], 12, "2")], products: [],
+      currentUser: { id: 1, name: "Carla", username: "carla1", role: "caixa", permissions: { pdv: true } },
+      updatePending, removePending, cancelarComandaComSenha,
+      addPending: vi.fn(() => Promise.resolve({ error: null })),
+    });
+    render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
     await abrirComanda("7");
     await clicar(screen.getByRole("button", { name: /Cancelar comanda/ }));
     fireEvent.change(screen.getByPlaceholderText("Ex: cliente desistiu, erro no pedido..."), { target: { value: "cliente desistiu" } });
@@ -91,18 +97,52 @@ describe("PDV, cancelar a comanda inteira", () => {
     await clicar(screen.getByRole("button", { name: "Sim, cancelar" }));
   }
 
-  it("motivo e senha na mesma tela, um toque cancela e a comanda sai da lista", async () => {
-    await cancelarComMotivoESenha();
-    expect(verificarSenhaAdmin).toHaveBeenCalledWith("1234");
-    expect(removePending).toHaveBeenCalledWith("ORDEM7");
+  it("motivo e senha na mesma tela, um toque cancela, a comanda sai e o aviso diz quem autorizou", async () => {
+    const cancelarComandaComSenha = vi.fn(() => Promise.resolve({ error: null, itensCancelados: 1, autorizadoPor: "Gil Gerente" }));
+    await cancelarComMotivoESenha(cancelarComandaComSenha);
+
+    expect(cancelarComandaComSenha).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "ORDEM7" }),
+      { motivo: "cliente desistiu", senha: "1234" },
+    );
+    // A senha não é mais conferida à parte pela tela.
+    expect(verificarSenhaAdmin).not.toHaveBeenCalled();
+    expect(removePending).not.toHaveBeenCalled();
+    expect(screen.queryByText("Cancelar comanda?")).toBeNull();
+    expect(notify).toHaveBeenCalledWith("Comanda 7 cancelada, autorizado por Gil Gerente.", "ok");
   });
 
-  it("senha recusada não cancela e mostra o aviso", async () => {
-    verificarSenhaAdmin.mockResolvedValueOnce({ ok: false, erro: null });
-    await cancelarComMotivoESenha();
+  it("senha recusada pelo banco fica no campo da senha e a janela continua aberta", async () => {
+    const cancelarComandaComSenha = vi.fn(() => Promise.resolve({
+      error: { code: "senha_incorreta", message: "Senha incorreta. Só administrador ou gerente pode cancelar." },
+    }));
+    await cancelarComMotivoESenha(cancelarComandaComSenha);
 
-    expect(screen.getByRole("alert")).toHaveTextContent(/Senha incorreta/);
-    expect(removePending).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Senha incorreta. Só administrador ou gerente pode cancelar.");
+    expect(screen.getByPlaceholderText("Senha de admin ou gerente")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Cancelar comanda?")).toBeInTheDocument();
+  });
+
+  it("sem internet a janela diz que cancelar precisa de conexão, sem fechar", async () => {
+    const cancelarComandaComSenha = vi.fn(() => Promise.resolve({
+      error: { code: "sem_conexao", message: "Sem internet. Cancelar precisa de conexão, confira a rede e tente de novo." },
+    }));
+    await cancelarComMotivoESenha(cancelarComandaComSenha);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Sem internet. Cancelar precisa de conexão");
+    expect(screen.getByPlaceholderText("Senha de admin ou gerente")).not.toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Cancelar comanda?")).toBeInTheDocument();
+  });
+
+  it("comanda que outro aparelho já fechou ou cancelou: a janela fecha, volta para a lista e diz o que houve", async () => {
+    const cancelarComandaComSenha = vi.fn(() => Promise.resolve({
+      error: { code: "comanda_fechada", message: "Esta comanda não está mais aberta. Ela foi fechada ou cancelada em outro aparelho." },
+    }));
+    await cancelarComMotivoESenha(cancelarComandaComSenha);
+
+    expect(screen.queryByText("Cancelar comanda?")).toBeNull();
+    expect(screen.getByText("Frente de Caixa")).toBeInTheDocument();
+    expect(notify).toHaveBeenCalledWith("Esta comanda não está mais aberta. Ela foi fechada ou cancelada em outro aparelho.", "err");
   });
 
   it("sem motivo o botão de cancelar fica desligado", async () => {

@@ -21,6 +21,7 @@ import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 import { useEstadoAjusteCheckout } from "./useEstadoAjusteCheckout";
 import { useEstadoRemocaoCheckout } from "./useEstadoRemocaoCheckout";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 
 // Estado e ações da finalização da comanda: pagamentos, divisão, taxa de serviço,
 // desconto e acréscimo, cliente, CPF na nota e remoção de item.
@@ -270,24 +271,26 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     setRemErro("");
   };
 
+  // TD036 (rodada 207): a senha vai junto e o banco confere no mesmo passo em
+  // que cancela. Recusa da senha fica no campo da senha; sem internet e as
+  // outras recusas, na janela; o item que mudou em outro aparelho fecha a
+  // janela (a conta é atualizada e o aviso sai pela tela do PDV).
   const confirmarRemocao = async () => {
     if (!remocao || removendo) return;
     if (!remocao.motivo.trim() || !remSenha.trim()) return;
     setRemovendo(true);
     setRemErro("");
     try {
-      const { ok, erro } = await verificarSenhaAdmin(remSenha);
-      if (!ok) {
-        setRemSenhaErro(erro || "Senha incorreta. Apenas admin ou gerente pode cancelar itens.");
-        return;
-      }
       const { error } = await onRemoverItem(
         { name: remocao.item.name, price: remocao.item.price },
         remocao.qtySel,
-        remocao.motivo.trim()
+        remocao.motivo.trim(),
+        remSenha,
       );
       if (error) {
-        setRemErro("Não foi possível remover o item. Tente novamente.");
+        if (RECUSAS_DA_SENHA.includes(error.code)) { setRemSenhaErro(error.message); return; }
+        if (error.code === "item_mudou" || error.code === "comanda_fechada") { setRemocao(null); return; }
+        setRemErro(error.code && error.message ? error.message : "Não foi possível remover o item. Tente novamente.");
         return;
       }
       // Removeu tudo que estava na lista? Sai do modo de remoção.
