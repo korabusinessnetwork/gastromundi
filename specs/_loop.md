@@ -1,3 +1,15 @@
+## Rodada 206, TD038: cancelar venda com combo devolve todos os produtos ao estoque, 2026-12-18
+- Uma frente em worktree isolada e revisão independente: aprovada, com quatro pontos menores corrigidos na
+  integração (quantidade com expoente fora da composição, ida e volta de combo cancelado e flexível, guarda
+  de ALTER e DROP, comentário da migration). Lint sem erro, suíte 476 arquivos e 6614 testes, build limpo,
+  cenários de banco 281 conferências e 0 falhas. Spec: specs/composicao-do-item-da-venda.md.
+- Migration 20270204: coluna venda_itens.composicao (objeto, até 16384 bytes) e registrar_venda_completa
+  igual à da 20270110 com a coluna a mais. O app manda em cada item só o que a conta do estoque usa e lê
+  de volta como o combo do item; sem a migration, a função antiga ignora a chave e a leitura volta às
+  colunas de antes, então a ordem de merge é segura.
+- Novo no backlog: TD039 (cancelar venda do delivery devolve estoque que nunca foi baixado).
+- Falta o dono: aplicar a 20270204 logo depois do deploy (seção I das pendências); decidir o TD039.
+- Próximo item recomendado: TD036 (as outras ações com senha de gerente só na tela), segurança.
 ## Merge da rodada 205 e migration 20270203 aplicada em produção, 2026-12-18
 - PR #282 mesclado na main; a Vercel publicou o app (deploy de produção com sucesso) e só então, com a
   autorização do dono, a 20270203 foi aplicada pela API de administração do Supabase. Antes: vigia sem

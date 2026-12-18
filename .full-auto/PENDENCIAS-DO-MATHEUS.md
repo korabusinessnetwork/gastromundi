@@ -3,6 +3,16 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## I. Estoque do combo no cancelamento (rodada 206, TD038)
+
+1. **Aplicar a migration `20270204_composicao_do_item_da_venda` logo depois que o app novo estiver no ar.**
+   O app funciona com e sem ela, mas cada venda feita antes de aplicar fica sem a composição do combo e, se
+   for cancelada, devolve ao estoque só o produto principal. As vendas antigas não têm como ser
+   recuperadas.
+2. **Decidir (TD039):** cancelar uma venda do delivery devolve ao estoque produtos que a venda do delivery
+   nunca baixou. A venda do delivery deve passar a baixar estoque, ou o cancelamento dela deve deixar de
+   devolver?
+
 ## H. Cancelar venda com a senha conferida no banco (rodada 205, TD035)
 
 1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app]** **Aplicar a migration

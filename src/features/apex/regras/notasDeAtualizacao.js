@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-18",
     titulo: "Cancelar venda mais seguro e atualizações do banco",
     itens: [
+      { tipo: "corrigido", texto: "Cancelar uma venda com combo ou com escolha devolve ao estoque todos os produtos do combo e das escolhas, e não só o principal. Vale para as vendas feitas a partir desta atualização." },
+      { tipo: "melhoria", texto: "O comprovante reimpresso pelo Relatório lista as escolhas embaixo do item, como o da hora da venda." },
       { tipo: "melhoria", texto: "Cancelar uma venda fechada passa a conferir a senha do gerente no próprio sistema, e não só na tela do caixa." },
       { tipo: "corrigido", texto: "Venda que já tinha sido cancelada em outro aparelho, ou cuja resposta se perdeu na internet, avisa que já foi cancelada e lista os produtos para conferir no Estoque, em vez de pedir para tentar de novo para sempre." },
       { tipo: "melhoria", texto: "Com a mensalidade bloqueada, a janela de cancelar venda explica o motivo em vez de mostrar um erro genérico." },
