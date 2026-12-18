@@ -26,6 +26,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Cancelar uma venda fechada passa a conferir a senha do gerente no próprio sistema, e não só na tela do caixa." },
       { tipo: "corrigido", texto: "Venda que já tinha sido cancelada em outro aparelho, ou cuja resposta se perdeu na internet, avisa que já foi cancelada e lista os produtos para conferir no Estoque, em vez de pedir para tentar de novo para sempre." },
       { tipo: "melhoria", texto: "Com a mensalidade bloqueada, a janela de cancelar venda explica o motivo em vez de mostrar um erro genérico." },
+      { tipo: "melhoria", texto: "Os avisos de estoque do cancelamento dizem a quantidade e a unidade de cada produto. Quem não abre o Estoque recebe a lista para mostrar ao gerente, e o histórico de ações guarda a mesma lista." },
       { tipo: "corrigido", texto: "Excluir uma unidade de compra não apaga mais a unidade de estoque de mesmo nome dos produtos." },
       { tipo: "corrigido", texto: "Venda cancelada com o login do caixa passa a cancelar também o lançamento dela no Financeiro." },
       { tipo: "corrigido", texto: "Cardápio online de estabelecimento com a assinatura inativa avisa que não está recebendo pedidos e não deixa enviar." },
