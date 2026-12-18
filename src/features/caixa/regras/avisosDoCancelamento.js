@@ -59,21 +59,38 @@ export function recusaDaMensalidade(error) {
  * que se digita na entrada do Estoque. A fração vai com vírgula, pelo mesmo
  * arredondamento que a tela de Estoque mostra (fmtQtd). Sem unidade, conta em
  * unidades, como a tela de Estoque; sem quantidade, só o nome. Sem nome, o
- * produto aparece como "produto <código>".
+ * produto aparece como "produto <código>". Produto com quantidade zero não
+ * tem nada a voltar e fica de fora.
  *
  * @param {Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }>|undefined} produtos
- * @returns {string[]}
+ * @returns {{ textos: string[], todosComQuantidade: boolean }}
  */
 function produtosComQuantidade(produtos) {
-  return (Array.isArray(produtos) ? produtos : [])
+  let todosComQuantidade = true;
+  const textos = (Array.isArray(produtos) ? produtos : [])
     .map((p) => {
       const nome = p?.nome || (p?.produto_id != null ? `produto ${p.produto_id}` : null);
       if (!nome) return null;
       const quantidade = Number(p?.quantidade);
-      if (p?.quantidade == null || !Number.isFinite(quantidade) || quantidade <= 0) return nome;
+      if (p?.quantidade == null || !Number.isFinite(quantidade)) {
+        todosComQuantidade = false;
+        return nome;
+      }
+      if (quantidade <= 0) return null;
       return `${fmtQtd(quantidade).replace(".", ",")} ${p?.unidade || "un"} de ${nome}`;
     })
     .filter(Boolean);
+  return { textos, todosComQuantidade };
+}
+
+/**
+ * O fim da frase quando todos os produtos têm quantidade. A unidade vai junto
+ * porque a entrada do Estoque abre na unidade de compra (fardo, caixa) quando
+ * o produto tem uma, e digitar "2" ali seria 2 fardos.
+ */
+function naQuantidade(um, todosComQuantidade) {
+  if (!todosComQuantidade) return "";
+  return um ? " nessa quantidade e na mesma unidade" : " nessas quantidades e nas mesmas unidades";
 }
 
 /**
@@ -84,10 +101,16 @@ function produtosComQuantidade(produtos) {
  * telas, por isso o aviso diz quais são e quanto. A frase concorda com o
  * tamanho da lista. Qualquer outra recusa não vira aviso desta janela.
  *
+ * `podeAbrirEstoque` diz se quem está na janela abre a tela de Estoque. O
+ * cargo Caixa não abre, e é quem mais cancela venda: sem acesso, a frase pede
+ * para anotar e avisar o gerente, em vez de mandar fazer o que a tela não
+ * deixa.
+ *
  * @param {{ error?: { code?: string }|null, notaAutorizada?: boolean|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }>, estoqueAConferir?: Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }> } }} retorno
+ * @param {{ podeAbrirEstoque?: boolean }} [quem]
  * @returns {string[]}
  */
-export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {}) {
+export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {}, { podeAbrirEstoque = true } = {}) {
   const jaCancelada = error?.code === CODIGO_VENDA_JA_CANCELADA;
   if (error && !jaCancelada) return [];
   const avisos = [];
@@ -101,16 +124,25 @@ export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {})
     avisos.push("A venda foi cancelada, mas o Financeiro não registrou o cancelamento. Se ela foi no fiado, a dívida do cliente continua aberta: confira em Financeiro.");
   }
   const naoVoltaram = produtosComQuantidade(pendencias?.estoqueNaoDevolvido);
-  if (naoVoltaram.length === 1) {
-    avisos.push(`Este produto não voltou ao estoque: ${naoVoltaram[0]}. Dê entrada dele no Estoque, nessa quantidade.`);
-  } else if (naoVoltaram.length > 1) {
-    avisos.push(`Estes produtos não voltaram ao estoque: ${naoVoltaram.join(", ")}. Dê entrada deles no Estoque, nessas quantidades.`);
+  if (naoVoltaram.textos.length) {
+    const um = naoVoltaram.textos.length === 1;
+    const lista = naoVoltaram.textos.join(", ");
+    const dele = um ? "dele" : "deles";
+    const fim = naQuantidade(um, naoVoltaram.todosComQuantidade);
+    const comeco = um ? `Este produto não voltou ao estoque: ${lista}.` : `Estes produtos não voltaram ao estoque: ${lista}.`;
+    avisos.push(podeAbrirEstoque
+      ? `${comeco} Dê entrada ${dele} no Estoque${fim ? `,${fim}` : ""}.`
+      : `${comeco} Anote e peça ao gerente para dar entrada ${dele} no Estoque${fim ? `,${fim}` : ""}.`);
   }
   const aConferir = produtosComQuantidade(pendencias?.estoqueAConferir);
-  if (aConferir.length === 1) {
-    avisos.push(`Este produto pode não ter voltado ao estoque: ${aConferir[0]}. Confira a contagem no Estoque e, se faltar, dê entrada dele nessa quantidade.`);
-  } else if (aConferir.length > 1) {
-    avisos.push(`Estes produtos podem não ter voltado ao estoque: ${aConferir.join(", ")}. Confira a contagem no Estoque e, se faltar, dê entrada deles nessas quantidades.`);
+  if (aConferir.textos.length) {
+    const um = aConferir.textos.length === 1;
+    const lista = aConferir.textos.join(", ");
+    const dele = um ? "dele" : "deles";
+    const comeco = um ? `Este produto pode não ter voltado ao estoque: ${lista}.` : `Estes produtos podem não ter voltado ao estoque: ${lista}.`;
+    avisos.push(podeAbrirEstoque
+      ? `${comeco} Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada ${dele}${naQuantidade(um, aConferir.todosComQuantidade)}.`
+      : `${comeco} Anote e peça ao gerente para conferir o saldo ${dele} no Estoque.`);
   }
   return avisos;
 }

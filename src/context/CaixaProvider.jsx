@@ -220,10 +220,14 @@ export function CaixaProvider({ children }) {
   // Venda relida do banco (a carga ou o tempo real, buscarVendaCompleta) só
   // tem o produto de cada linha: `venda_itens` não guarda o combo nem as
   // escolhas. Nesse caso a conta pega só o produto principal, na devolução e
-  // na lista a conferir. Completar pelo cadastro não dá: os combos não moram
-  // no cadastro deste provider, a linha não diz de qual combo veio, e as
-  // escolhas feitas na venda não ficam em lugar nenhum (resíduo no spec do
-  // TD035).
+  // na lista a conferir. E a relida é quase sempre a que está aqui: o tempo
+  // real avisa também o aparelho que gravou a venda, e o tratador troca a
+  // cópia local pela relida segundos depois de gravar. Na prática, cancelar
+  // venda com combo ou com escolha devolve só o produto principal (TD038).
+  // Completar pelo cadastro não dá: os combos não moram no cadastro deste
+  // provider, a linha não diz de qual combo veio, e as escolhas feitas na
+  // venda não ficam em lugar nenhum. Produto com quantidade zero (fator de
+  // conversão muito pequeno) não tem nada a voltar e fica de fora.
   const estoqueDaVendaComNomes = (alvo) => Object.entries(estoqueDaVenda(alvo.items)).map(([prodId, qtd]) => {
     const produto = (products ?? []).find((p) => String(p.id) === String(prodId));
     const naVenda = (alvo.items ?? []).find((i) => i && String(i.id) === String(prodId));
@@ -233,7 +237,7 @@ export function CaixaProvider({ children }) {
       quantidade: produto ? consumoParaEstoque(qtd, produto) : qtd,
       unidade: produto ? labelEstoque(produto) : "un",
     };
-  });
+  }).filter((linha) => Number(linha.quantidade) > 0);
 
   // A venda que já estava cancelada: o banco recusou com GMC01, ou o tempo real
   // já a marcou como cancelada aqui. Os dois caminhos têm a mesma resposta. Ela
@@ -250,15 +254,18 @@ export function CaixaProvider({ children }) {
     const vendaId = alvo.id;
     setSalesLocal(prev => prev.map(s => (s && s.id === vendaId && !s.cancelada ? { ...s, cancelada: true } : s)));
     const quem = currentUser?.name || currentUser?.username || "alguém";
+    // A lista vai também para a atividade: depois do "Entendi" ela some da
+    // janela, e o gerente que for conferir acha ali quanto dar de entrada.
+    const estoqueAConferir = estoqueDaVendaComNomes(alvo);
     logAction(currentUser?.username, "venda:cancelar:ja_cancelada", {
       msg: `A venda ${alvo.comanda ?? vendaId} já constava como cancelada quando ${quem} tentou cancelar`,
-      name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo,
+      name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo, itens: estoqueAConferir,
     });
     const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
     return {
       error: { code: CODIGO_VENDA_JA_CANCELADA, message: VENDA_JA_CANCELADA },
       notaAutorizada,
-      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: estoqueDaVendaComNomes(alvo) },
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir },
     };
   };
 
@@ -331,8 +338,9 @@ export function CaixaProvider({ children }) {
 
     // R-07: o que a venda tirou do estoque volta. A conta é a mesma da baixa
     // (estoqueDaVenda). Venda relida do banco só tem o produto de cada linha,
-    // sem a composição de combo nem as escolhas: nesse caso volta só o produto
-    // principal (ver estoqueDaVendaComNomes). Subproduto de combo não volta
+    // sem a composição de combo nem as escolhas: nesse caso, que é quase
+    // sempre, volta só o produto principal (ver estoqueDaVendaComNomes e o
+    // TD038). Subproduto de combo não volta
     // (não há entrada de subproduto no banco).
     const estoqueNaoDevolvido = [];
     for (const linha of estoqueDaVendaComNomes(alvo)) {

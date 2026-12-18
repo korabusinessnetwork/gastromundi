@@ -347,7 +347,7 @@ describe("cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)", 
     });
     return retorno;
   };
-  const PEDE_PARA_CONFERIR_X = "Este produto pode não ter voltado ao estoque: 1 un de X. Confira a contagem no Estoque e, se faltar, dê entrada dele nessa quantidade.";
+  const PEDE_PARA_CONFERIR_X = "Este produto pode não ter voltado ao estoque: 1 un de X. Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada dele nessa quantidade e na mesma unidade.";
   const registrosJaCancelada = () => vi.mocked(logAction).mock.calls.filter((c) => c[1] === "venda:cancelar:ja_cancelada");
 
   it("marca a venda como cancelada aqui, devolve o código próprio e não é falha", async () => {
@@ -390,7 +390,11 @@ describe("cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)", 
 
     await cancelar(app);
 
-    expect(registrosJaCancelada()).toEqual([[undefined, "venda:cancelar:ja_cancelada", expect.objectContaining({ venda_id: "venda-1" })]]);
+    // Quarta volta: os produtos a conferir vão junto, porque depois do
+    // "Entendi" a lista some da janela e o gerente acha ali quanto dar de entrada.
+    expect(registrosJaCancelada()).toEqual([[undefined, "venda:cancelar:ja_cancelada", expect.objectContaining({
+      venda_id: "venda-1", itens: [{ produto_id: "1", nome: "X", quantidade: 1, unidade: "un" }],
+    })]]);
     expect(vi.mocked(logAction).mock.calls.filter((c) => c[1] === "venda:cancelar")).toEqual([]);
     expect(vi.mocked(emitirEvento).mock.calls.filter((c) => c[0] === "venda.cancelada")).toEqual([]);
   });
@@ -416,8 +420,23 @@ describe("cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)", 
 
       expect(retorno.pendencias.estoqueAConferir).toEqual([{ produto_id: "7", nome: "Queijo", quantidade: 0.45, unidade: "kg" }]);
       expect(avisosDoCancelamento(retorno)[1]).toBe(
-        "Este produto pode não ter voltado ao estoque: 0,45 kg de Queijo. Confira a contagem no Estoque e, se faltar, dê entrada dele nessa quantidade.",
+        "Este produto pode não ter voltado ao estoque: 0,45 kg de Queijo. Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada dele nessa quantidade e na mesma unidade.",
       );
+    });
+
+    // Quarta volta: fator de conversão tão pequeno que a quantidade arredonda
+    // para zero. Não há nada a voltar, e o produto não entra na lista.
+    it("produto cuja quantidade no estoque arredonda para zero fica fora da lista", async () => {
+      respostas["products.select"] = { data: [{ ...queijo, fator_consumo_estoque: 0.0001 }], error: null };
+      const app = montar();
+      await waitFor(() => expect(app.current.products).toHaveLength(1));
+      await comVendaFechada(app, { ...vendaDeQueijo, items: [{ id: 7, name: "Porção de queijo", price: 10, qty: 1 }] });
+      jaCanceladaNoBanco();
+
+      const retorno = await cancelar(app);
+
+      expect(retorno.pendencias.estoqueAConferir).toEqual([]);
+      expect(avisosDoCancelamento(retorno)).toEqual(["Esta venda já foi cancelada."]);
     });
 
     it("a atividade diz que a venda já constava como cancelada quando a pessoa tentou, sem dizer que outra pessoa cancelou", async () => {
@@ -523,7 +542,7 @@ describe("cancelarVendaFechada, a venda que o tempo real marcou como cancelada",
     expect(segunda.pendencias.estoqueAConferir.map((p) => p.nome)).toEqual(["Coxinha", "Refrigerante"]);
     expect(avisosDoCancelamento(segunda)).toEqual([
       "Esta venda já foi cancelada.",
-      "Estes produtos podem não ter voltado ao estoque: 2 un de Coxinha, 1 un de Refrigerante. Confira a contagem no Estoque e, se faltar, dê entrada deles nessas quantidades.",
+      "Estes produtos podem não ter voltado ao estoque: 2 un de Coxinha, 1 un de Refrigerante. Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada deles nessas quantidades e nas mesmas unidades.",
     ]);
     expect(reportarFalha).not.toHaveBeenCalled();
   });
@@ -730,7 +749,7 @@ describe("cancelarVendaFechada devolve o que ficou pendente", () => {
     const retorno = await cancelar(app);
     expect(retorno.error).toBeNull();
     expect(retorno.pendencias.estoqueNaoDevolvido).toEqual([{ produto_id: "1", nome: "X", quantidade: 1, unidade: "un" }]);
-    expect(avisosDoCancelamento(retorno)).toEqual(["Este produto não voltou ao estoque: 1 un de X. Dê entrada dele no Estoque, nessa quantidade."]);
+    expect(avisosDoCancelamento(retorno)).toEqual(["Este produto não voltou ao estoque: 1 un de X. Dê entrada dele no Estoque, nessa quantidade e na mesma unidade."]);
   });
 });
 

@@ -64,6 +64,9 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
       // passo do cancelamento. A recusa da senha aparece no campo da senha.
       const retorno = await cancelarVendaFechada(cancelVenda.id, cancelMotivo.trim(), cancelSenha);
       const { error } = retorno;
+      // Quem não abre o Estoque (o cargo Caixa) recebe "anote e peça ao
+      // gerente" no lugar de "dê entrada no Estoque".
+      const quem = { podeAbrirEstoque: !!currentUser?.permissions?.estoque && (moduloHabilitado?.(MODULOS.ESTOQUE) ?? true) };
       if (RECUSAS_DA_SENHA_NO_CANCELAMENTO.includes(error?.code)) {
         setCancelSenhaErro(error.message || SENHA_RECUSADA_NO_CANCELAMENTO);
         return;
@@ -71,12 +74,12 @@ export function useSidebar({ caixaAberto, onFechamento, onAbertura, onMovimentoC
       // A venda já estava cancelada (a resposta se perdeu, ou outro aparelho
       // cancelou antes): não é erro. A janela "Venda cancelada" diz isso e o
       // que conferir, em vez de pedir para tentar de novo para sempre.
-      if (error?.code === CODIGO_VENDA_JA_CANCELADA) { setAvisosCancelada(avisosDoCancelamento(retorno)); return; }
+      if (error?.code === CODIGO_VENDA_JA_CANCELADA) { setAvisosCancelada(avisosDoCancelamento(retorno, quem)); return; }
       if (error) {
         setCancelErro(error.code === CODIGO_MENSALIDADE_ATRASADA ? error.message : "Não foi possível cancelar a venda. Tente novamente.");
         return;
       }
-      const avisos = avisosDoCancelamento(retorno);
+      const avisos = avisosDoCancelamento(retorno, quem);
       if (avisos.length) { setAvisosCancelada(avisos); return; }
       setCancelVenda(null);
       setFechadaDetalhe(null);

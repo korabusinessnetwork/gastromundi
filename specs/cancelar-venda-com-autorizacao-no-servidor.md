@@ -175,9 +175,10 @@ Critérios do terceiro ajuste da revisão:
 16. Os dois avisos do estoque (o que não voltou e o que pode não ter voltado) dão, em cada produto, a
     quantidade e a unidade do estoque na frente do nome, com a fração por vírgula, e a instrução do que
     fazer na tela de Estoque. Exemplo: "Estes produtos podem não ter voltado ao estoque: 2 un de Coxinha,
-    1 un de Refrigerante. Confira a contagem no Estoque e, se faltar, dê entrada deles nessas
-    quantidades."; e "Estes produtos não voltaram ao estoque: 2 un de Coxinha, 0,5 kg de produto 9. Dê
-    entrada deles no Estoque, nessas quantidades.". A quantidade e a unidade vêm do cadastro (a mesma
+    1 un de Refrigerante. Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo
+    estiver menor que a contagem, dê entrada deles nessas quantidades e nas mesmas unidades."; e "Estes
+    produtos não voltaram ao estoque: 2 un de Coxinha, 0,5 kg de produto 9. Dê entrada deles no Estoque,
+    nessas quantidades e nas mesmas unidades." (frases da quarta volta, critério 20). A quantidade e a unidade vêm do cadastro (a mesma
     conta da devolução); produto que saiu do cadastro conta em unidades vendidas. Prova: em
     `avisosDoCancelamento.test.js`, "venda que já estava cancelada: diz isso primeiro e pede para conferir
     o estoque, com a quantidade de cada produto" e "nota autorizada, ..."; no contexto, "a quantidade a
@@ -198,6 +199,25 @@ Critérios do terceiro ajuste da revisão:
     também o da RLS. Prova: os auxiliares `teste.recusa_do_gatilho_do_update` e
     `teste.recusa_do_gatilho_do_insert` nos blocos 1, 3, 6 e 8 do cenário 94.
 
+Critérios da quarta volta (feita na integração):
+
+20. Quem não abre o Estoque (o cargo Caixa, ou o módulo fora do plano) recebe nos dois avisos do estoque o
+    pedido de anotar e avisar o gerente, e não a instrução de mexer no Estoque: "Anote e peça ao gerente
+    para dar entrada dele no Estoque, ..." e "Anote e peça ao gerente para conferir o saldo dele no
+    Estoque.". Quem abre recebe a comparação dita com todas as letras e a unidade junto: "Conte o que tem
+    na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada
+    dele nessa quantidade e na mesma unidade.". Prova: em `avisosDoCancelamento.test.js`, "sem acesso ao
+    Estoque, ..." (os dois); na janela, "quem não abre o Estoque recebe o pedido de anotar e avisar o
+    gerente".
+21. "Nessa quantidade" só aparece quando todos os produtos da lista têm quantidade; produto com
+    quantidade zero (fator de conversão tão pequeno que arredonda para zero) fica fora da lista e da
+    devolução. Prova: "produto sem unidade conta em unidades, e sem quantidade aparece só pelo nome" e
+    "produto com quantidade zero não entra na frase do estoque" na regra; "produto cuja quantidade no
+    estoque arredonda para zero fica fora da lista" no contexto.
+22. A atividade da venda já cancelada guarda os produtos a conferir, com quantidade e unidade, para a
+    lista sobreviver ao "Entendi". Prova: "registra a tentativa na atividade com uma ação própria, ..."
+    no contexto.
+
 ## 6. Edge cases
 - Dois aparelhos cancelando a mesma venda ao mesmo tempo: a função trava a linha da venda; o segundo
   recebe GMC01 e a janela "Venda cancelada" diz "Esta venda já foi cancelada." e pede para conferir o
@@ -211,8 +231,10 @@ Critérios do terceiro ajuste da revisão:
 - Venda com combo relida do banco (a carga ou o tempo real) e cancelada, ou já cancelada: `venda_itens`
   não guarda a composição do combo nem as escolhas, então a devolução e a lista a conferir pegam só o
   produto principal do combo (e nada do combo flexível, que não tem principal). Os produtos extras do
-  combo e os das escolhas não voltam sozinhos nem aparecem no aviso (resíduo abaixo). A venda feita
-  nesta mesma tela, ainda com o item do carrinho, tem a composição inteira.
+  combo e os das escolhas não voltam sozinhos nem aparecem no aviso (resíduo abaixo). Isso pega
+  praticamente toda venda com combo ou escolha, e não só depois de recarregar a página: o tempo real
+  avisa também o aparelho que gravou a venda, e o tratador troca a cópia local (a do carrinho, com a
+  composição) pela relida do banco segundos depois de gravar (quarta volta, abaixo; TD038 no backlog).
 - Venda cobrada cujo lançamento ainda está na fila sem internet: a função devolve zero lançamentos e a
   janela avisa que o Financeiro não registrou (como na rodada 201).
 - Motivo com espaços nas pontas: a função grava sem eles; a janela já mandava sem.
@@ -223,7 +245,7 @@ Critérios do terceiro ajuste da revisão:
   ela.
 
 ## 7. Aprovado sem ressalvas
-Os 19 critérios em sim, lint sem erro, suíte verde e os cenários de banco sem falha.
+Os 22 critérios em sim, lint sem erro, suíte verde e os cenários de banco sem falha.
 
 ## Resultado do build (2026-12-18)
 8 de 8 critérios em sim. Vistos falhando antes da correção, pelo motivo certo: na guarda do SQL, 11 testes
@@ -353,6 +375,26 @@ e sem singular), 6 no contexto (a lista sem a unidade, a frase antiga e o texto 
 erro; `npm test` 473 arquivos e 6556 testes, verde; `npm run cenarios-banco` 257 conferências, 0 falhas,
 com a 20270203 aplicando duas vezes.
 
+## Quarta volta, na integração (2026-12-18)
+A terceira revisão independente achou dois pontos importantes e três menores; corrigidos na integração.
+1. **O caixa não abre o Estoque.** `avisosDoCancelamento` recebe `podeAbrirEstoque` (da permissão
+   `estoque` de quem está logado e do módulo no plano, em `useSidebar`). Sem acesso, a frase pede para
+   anotar e avisar o gerente. A atividade `venda:cancelar:ja_cancelada` passou a levar os itens.
+2. **O alcance do combo estava errado no spec.** O caso de borda dizia que a venda feita na mesma tela tem
+   a composição inteira; o tempo real troca a cópia local pela relida segundos depois de gravar, então o
+   defeito pega quase toda venda com combo. Caso de borda, resíduo e comentário de
+   `estoqueDaVendaComNomes` corrigidos; o defeito, anterior a este item, entrou no backlog como TD038.
+3. **Unidade na instrução.** A entrada do Estoque abre na unidade de compra quando o produto tem uma; a
+   frase diz "na mesma unidade".
+4. **A comparação dita com todas as letras.** "Conte o que tem na prateleira e compare com o saldo no
+   Estoque: se o saldo estiver menor que a contagem, ..." no lugar de "se faltar".
+5. **Quantidade zero e quantidade ausente.** Produto com quantidade zero fica fora (da lista e da
+   devolução, que antes chamava a entrada com zero e contava a recusa como produto que não voltou);
+   "nessa quantidade" só quando todos têm quantidade.
+
+Vistos falhando antes, pelo motivo certo: 9 na regra dos avisos, 2 no contexto (os itens na atividade e
+o produto com quantidade zero) e 1 na janela.
+
 ## Resíduos (registrados, fora deste item)
 - **Resposta perdida: a venda fica sem o registro de quem cancelou na atividade.** Quando a resposta da
   função se perde depois de gravar, o app não fica sabendo que cancelou: a venda não ganha
@@ -360,17 +402,25 @@ com a 20270203 aplicando duas vezes.
   `venda:cancelar:ja_cancelada`. Quem cancelou de fato, com o motivo e a hora, fica só em
   `vendas.cancelada_por`, `motivo_cancelamento` e `cancelada_em`, gravados pela função no banco. Fechar
   isso pede o registro e o evento saírem do banco, na mesma transação do cancelamento.
-- **Venda relida do banco não traz combo nem escolhas.** `venda_itens` guarda só o produto de cada linha,
-  e o cadastro do `CaixaProvider` não tem combos. Na venda relida (a carga ou o tempo real), a devolução do
-  estoque e a lista a conferir pegam só o produto principal do combo; os produtos extras do combo e os das
-  escolhas não voltam sozinhos nem aparecem no aviso. Fechar isso pede guardar a composição baixada em
-  cada item da venda (migration), ou levar a devolução para o banco junto com a baixa.
+- **Venda relida do banco não traz combo nem escolhas (TD038).** `venda_itens` guarda só o produto de
+  cada linha, e o cadastro do `CaixaProvider` não tem combos. Na venda relida, a devolução do estoque e a
+  lista a conferir pegam só o produto principal do combo; os produtos extras do combo e os das escolhas
+  não voltam sozinhos nem aparecem no aviso. A venda relida é quase sempre a que está na tela: o tempo
+  real avisa também o aparelho que gravou, e o tratador (`assinarVendas` no `CaixaProvider`) troca a
+  cópia local pela relida segundos depois de gravar. Na prática, todo cancelamento de venda com combo ou
+  escolha devolve só o produto principal, sem aviso. O defeito é anterior a este item (vem da devolução
+  da R-07). Reduzir sem migration: no tratador do tempo real, manter os itens da cópia local quando a
+  venda já existe com o mesmo id. Fechar de vez: guardar a composição baixada em cada item da venda
+  (migration), ou levar a devolução para o banco junto com a baixa. Decisão de escopo do dono.
 - **A devolução do estoque continua no app, sem atomicidade.** A função cancela venda e lançamentos num passo
   só, mas o estoque volta depois, pelo app, produto a produto. Se a conexão cai no meio, a venda fica
   cancelada e parte do estoque não volta; a janela avisa o que não voltou, e no caso da venda já cancelada
   pede para conferir. Levar a devolução para dentro da função mexe nas regras de combo e de conversão de
   unidade, que hoje moram no app.
-- **GraphQL e o limite de tentativas.** O limite de 5 senhas por minuto depende de a falha contada não ser
+- **GraphQL e o limite de tentativas.** Conferido em produção em 2026-12-18, só lendo: a extensão
+  `pg_graphql` está desligada, e `graphql_public.graphql` é só o substituto que devolve erro. O risco abaixo
+  não existe hoje e vale como cuidado para o dia em que a extensão for ligada.
+  O limite de 5 senhas por minuto depende de a falha contada não ser
   desfeita. Num pedido só pelo GraphQL do Supabase (`pg_graphql`), várias chamadas rodam na mesma
   transação, e um erro em qualquer uma desfaz todas, a contagem junto; assim dá para testar senhas além do
   limite. O mesmo vale para `verificar_senha_admin`, que já existia. Fechar isso não é na função: é

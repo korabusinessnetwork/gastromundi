@@ -194,10 +194,31 @@ describe("Sidebar, cancelar venda fechada", () => {
 
     const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
     expect(janela).toHaveTextContent("Esta venda já foi cancelada.");
-    expect(janela).toHaveTextContent("Este produto pode não ter voltado ao estoque: 1 un de Café. Confira a contagem no Estoque e, se faltar, dê entrada dele nessa quantidade.");
+    expect(janela).toHaveTextContent("Este produto pode não ter voltado ao estoque: 1 un de Café. Conte o que tem na prateleira e compare com o saldo no Estoque: se o saldo estiver menor que a contagem, dê entrada dele nessa quantidade e na mesma unidade.");
     expect(screen.queryByText("Não foi possível cancelar a venda. Tente novamente.")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog", { name: "Venda cancelada" })).toBeNull();
+  });
+
+  // Quarta volta da rodada 205: o cargo Caixa não abre o Estoque, e é quem
+  // mais cancela venda. Para ele, a frase pede para anotar e avisar o gerente.
+  it("quem não abre o Estoque recebe o pedido de anotar e avisar o gerente", async () => {
+    const cancelarVendaFechada = vi.fn(() => Promise.resolve({
+      error: { code: "ja_cancelada", message: "Esta venda já foi cancelada." },
+      notaAutorizada: false,
+      pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [], estoqueAConferir: [{ produto_id: "1", nome: "Café", quantidade: 1, unidade: "un" }] },
+    }));
+    const user = userEvent.setup();
+    setup({
+      sales: [VENDA], cancelarVendaFechada,
+      currentUser: { id: 2, name: "Caixa Teste", username: "caixa1", role: "caixa", permissions: { pdv: true, relatorio: true, estoque: false } },
+    });
+
+    await abrirCancelamento(user);
+
+    const janela = await screen.findByRole("dialog", { name: "Venda cancelada" });
+    expect(janela).toHaveTextContent("Este produto pode não ter voltado ao estoque: 1 un de Café. Anote e peça ao gerente para conferir o saldo dele no Estoque.");
+    expect(janela).not.toHaveTextContent("Conte o que tem na prateleira");
   });
 
   it("estabelecimento bloqueado pela mensalidade: a frase própria aparece no aviso geral", async () => {
