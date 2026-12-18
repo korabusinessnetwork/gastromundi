@@ -5,11 +5,15 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## J. Segurança do delivery, teste de intrusão de 2026-12-18 (outra sessão)
 
-1. **Aplicar no Supabase, nesta ordem, depois do deploy do app:** `20270204_delivery_revisao_pedido`,
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; cada uma numa transação, sem erro;
+   conferido: vigia sem diferença e com a 20270208 registrada, funções públicas abertas ao visitante e
+   auxiliares fechadas, funcionário só lê e atualiza o pedido, gatilhos novos ligados, cardápio das duas lojas
+   abrindo como visitante]** **Aplicar no Supabase, nesta ordem, depois do deploy do app:** `20270204_delivery_revisao_pedido`,
    `20270205_delivery_venda_completa`, `20270207_delivery_seguranca_pedido` e
    `20270208_seguranca_referencias_e_login`. A 20270207 recusa aplicar sem a 20270204 e a 20270205, e a
    20270208 recusa sem a 20270207. O app funciona antes e depois delas.
-2. Ao aplicar, ler os avisos do fim de cada uma: a 20270207 conta pedidos com cidade gigante e escolhas fora
+2. **[feito em 2026-12-18: tudo zero, nenhum dado ruim, nenhuma referência entre estabelecimentos, nenhum
+   grupo em círculo e nenhum cardápio perto do saldo]** Ao aplicar, ler os avisos do fim de cada uma: a 20270207 conta pedidos com cidade gigante e escolhas fora
    da forma já gravados (`SELECT public.delivery_gravados_fora_do_teto();`); a 20270208 conta referências
    entre estabelecimentos, grupos em círculo (`SELECT public.referencias_entre_estabelecimentos();`) e
    estabelecimentos com cardápio perto do saldo de 10000 subgrupos

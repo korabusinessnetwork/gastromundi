@@ -352,7 +352,8 @@ forma é dinheiro (calcula o troco a levar).
   esse texto e nunca mostram id.
 - **Ordem de deploy:** o painel lê `cartao_tipo` e `escolhas_texto`; se o banco
   ainda não tem a 20270204, a leitura é refeita sem as duas colunas, e o painel
-  segue funcionando como antes.
+  segue funcionando como antes. As quatro migrations (20270204, 20270205, 20270207
+  e 20270208) foram aplicadas em produção em 2026-12-18, depois do deploy do app.
 
 ## Segurança, teste de intrusão de 2026-12-18 (migrations 20270207 e 20270208)
 Teste de intrusão defensivo feito só em banco local. Nenhuma tentativa de injeção

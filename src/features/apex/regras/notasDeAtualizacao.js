@@ -33,6 +33,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "A planilha de clientes exportada não abre mais fórmula escondida no nome ou no endereço." },
       { tipo: "interno", texto: "Teste de intrusão no delivery: nenhuma tentativa de invadir o banco ou a tela por texto malicioso funcionou, e os pontos fracos encontrados foram fechados." },
       { tipo: "interno", texto: "O pedido guarda o ponto de entrega usado na taxa, e o cardápio online não abre conexão ao vivo para quem não está logado." },
+      { tipo: "interno", texto: "A revisão do delivery e as travas de segurança do delivery passaram a valer no banco em uso." },
       { tipo: "corrigido", texto: "Cancelar uma venda do balcão com combo ou com escolha devolve ao estoque todos os produtos do combo e das escolhas, e não só o principal. Vale para as vendas feitas a partir desta atualização." },
       { tipo: "melhoria", texto: "O comprovante reimpresso pelo Relatório lista as escolhas embaixo do item, como o da hora da venda." },
       { tipo: "corrigido", texto: "Pedido de delivery entregue agora baixa o estoque e entra como receita no Financeiro, como uma venda do balcão." },
