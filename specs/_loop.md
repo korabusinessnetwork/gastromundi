@@ -1,3 +1,29 @@
+## Merge da rodada 206 e migration 20270206 aplicada em produção, 2026-12-18
+- PR #284 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
+  autorização do dono, a 20270206 foi aplicada. Antes: vigia sem diferença, a coluna inexistente e a
+  registrar_venda_completa de produção idêntica à da 20270110 (base da nova). Depois: coluna e trava
+  validadas, a função grava a composição com SECURITY INVOKER e search_path fixos, as regras de
+  venda_itens intactas, vigia sem diferença e a 20270206 registrada.
+- As migrations do delivery (20270204 e 20270205), da outra sessão, continuam fora de produção.
+- Próximo item recomendado: a parte do TD039 que não depende do dono (a função do delivery gravar a
+  composição), depois o TD036.
+## Rodada 206, TD038: cancelar venda com combo devolve todos os produtos ao estoque, 2026-12-18
+- Uma frente em worktree isolada e revisão independente: aprovada, com quatro pontos menores corrigidos na
+  integração (quantidade com expoente fora da composição, ida e volta de combo cancelado e flexível, guarda
+  de ALTER e DROP, comentário da migration). Lint sem erro, suíte 476 arquivos e 6614 testes, build limpo,
+  cenários de banco 281 conferências e 0 falhas. Spec: specs/composicao-do-item-da-venda.md.
+- Migration 20270206: coluna venda_itens.composicao (objeto, até 16384 bytes) e registrar_venda_completa
+  igual à da 20270110 com a coluna a mais. O app manda em cada item só o que a conta do estoque usa e lê
+  de volta como o combo do item; sem a migration, a função antiga ignora a chave e a leitura volta às
+  colunas de antes, então a ordem de merge é segura.
+- Na integração, a revisão do delivery (outra sessão) entrou na main com as migrations 20270204 e 20270205:
+  merge da main na branch, a desta rodada passou para 20270206 e o cenário para o 97. As duas frentes não
+  se cruzam no banco (funções e colunas diferentes). Depois do merge: lint sem erro, suíte 497 arquivos e
+  6870 testes, build limpo, cenários de banco 364 conferências e 0 falhas.
+- Novo no backlog: TD039 (cancelamento de venda do delivery: a antiga devolve o que nunca saiu; a nova, com
+  combo, devolve só o principal enquanto a função do delivery não gravar a composição).
+- Falta o dono: aplicar a 20270206 logo depois do deploy (seção I das pendências); decidir o TD039.
+- Próximo item recomendado: TD036 (as outras ações com senha de gerente só na tela), segurança.
 ## Merge da rodada 205 e migration 20270203 aplicada em produção, 2026-12-18
 - PR #282 mesclado na main; a Vercel publicou o app (deploy de produção com sucesso) e só então, com a
   autorização do dono, a 20270203 foi aplicada pela API de administração do Supabase. Antes: vigia sem

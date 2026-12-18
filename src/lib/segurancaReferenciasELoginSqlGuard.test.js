@@ -1,4 +1,4 @@
-// Guarda da 20270207 (teste de intrusão defensivo de 2026-12-18, frente BANCO,
+// Guarda da 20270208 (teste de intrusão defensivo de 2026-12-18, frente BANCO,
 // passo 2): referências entre estabelecimentos, grafo de subgrupos e bloqueio
 // do login.
 //
@@ -12,14 +12,14 @@
 // Não há Postgres no CI: aqui se confere o TEXTO da última definição de cada
 // função e de cada gatilho (a última migration vence, e uma cópia futura que
 // esqueça uma guarda a apaga sem erro). O comportamento está provado em
-// scripts/cenarios-banco/98-seguranca-referencias-e-login.sql e no bloco
+// scripts/cenarios-banco/99-seguranca-referencias-e-login.sql e no bloco
 // DO $conf$ da própria migration.
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { MIGRATIONS_DIR, migracoes } from "@/test/migracoes";
 
-const NOME = "20270207_seguranca_referencias_e_login";
+const NOME = "20270208_seguranca_referencias_e_login";
 const RAIZ = join(MIGRATIONS_DIR, "../..");
 const ler = (arquivo) => readFileSync(join(MIGRATIONS_DIR, arquivo), "utf8").replace(/\r/g, "");
 /** Sem comentário de linha, para não casar com a prosa que explica. */
@@ -90,7 +90,7 @@ const TRAVADAS = {
 // subproduto, grupo, combo ou grupo de categorias entra numa das duas listas.
 const FORA_DA_TRAVA = ["venda_itens", "notas_fiscais_itens", "delivery_pedido_itens"];
 
-describe("20270207, referências entre estabelecimentos e login", () => {
+describe("20270208, referências entre estabelecimentos e login", () => {
   it("nasce no padrão das migrations recentes: dependência, conferência ao vivo e vigia", () => {
     expect(SQL).toMatch(/DO \$dep\$[\s\S]*delivery_origem_do_freio\(\)[\s\S]*column_name = 'chave'/);
     expect(SQL).toMatch(/DO \$conf\$/);

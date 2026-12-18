@@ -1,10 +1,10 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270207 · Referências entre estabelecimentos, grafo de subgrupos e
+-- 20270208 · Referências entre estabelecimentos, grafo de subgrupos e
 --            bloqueio do login (teste de intrusão defensivo de 2026-12-18,
 --            frente BANCO, passo 2)
 --
 -- O QUE ESTAVA ERRADO (cada item foi reproduzido num banco descartável; o
--- cenário 98 refaz o ataque e confere a recusa)
+-- cenário 99 refaz o ataque e confere a recusa)
 -- 1. O estoque de um produto aceitava linha de outro estabelecimento. A chave
 --    de estoque é só produto_id; baixar_estoque cria a linha com o
 --    estabelecimento de quem chama sem conferir de quem é o produto, e a
@@ -66,7 +66,7 @@
 --    funções mantêm nome, parâmetros e formato de resposta: o app não muda.
 --
 -- O QUE DEPENDE DO PROXY DO SUPABASE (item 4, fora do repositório)
--- A origem vem de delivery_origem_do_freio (20270206), que lê
+-- A origem vem de delivery_origem_do_freio (20270207), que lê
 -- cf-connecting-ip, o primeiro elemento do x-forwarded-for e x-real-ip. Se
 -- o cf-connecting-ip chega em toda requisição, a origem não é forjável e
 -- travar a conta de alguém exige falhas de pelo menos 2 endereços IPv4 ou
@@ -75,7 +75,7 @@
 -- ainda precisa de 20 chamadas em vez de 5, mas a garantia cai. Sem nenhum cabeçalho de
 -- origem, todas as chamadas daquela identidade dividem a mesma conta
 -- 'sem-origem', que é o comportamento de antes. A conferência dos cabeçalhos
--- que chegam está pedida no cabeçalho da 20270206.
+-- que chegam está pedida no cabeçalho da 20270207.
 --
 -- FICA PARA O DONO
 -- • Esta migration não apaga nada. A conferência do fim conta, por tabela,
@@ -89,7 +89,7 @@
 --   tinha outra forma (coluna email); a 20270105 corrige, e esta exige a
 --   coluna chave para aplicar.
 --
--- Depende da 20270206 (delivery_origem_do_freio) e da 20270105 (coluna chave
+-- Depende da 20270207 (delivery_origem_do_freio) e da 20270105 (coluna chave
 -- de login_tentativas). A conferência do começo recusa aplicar sem elas.
 --
 -- Idempotente.
@@ -102,7 +102,7 @@ BEGIN
                     WHERE table_schema = 'public' AND table_name = 'login_tentativas'
                       AND column_name = 'chave')
      OR to_regclass('public.grupo_subgrupos') IS NULL THEN
-    RAISE EXCEPTION 'Referências e login: aplique a 20270105_trancar_banco e a 20270206_delivery_seguranca_pedido antes desta.';
+    RAISE EXCEPTION 'Referências e login: aplique a 20270105_trancar_banco e a 20270207_delivery_seguranca_pedido antes desta.';
   END IF;
 END
 $dep$;
@@ -876,4 +876,4 @@ END
 $conf$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270207_seguranca_referencias_e_login');
+SELECT public.vigia_aceitar('20270208_seguranca_referencias_e_login');

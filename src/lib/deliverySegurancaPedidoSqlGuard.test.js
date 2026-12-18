@@ -1,4 +1,4 @@
-// Guarda da 20270206 (teste de intrusão defensivo de 2026-12-18, frente BANCO,
+// Guarda da 20270207 (teste de intrusão defensivo de 2026-12-18, frente BANCO,
 // passo 1): o pedido anônimo e o painel do delivery.
 //
 // O teste de intrusão confirmou, contra um banco montado com todas as
@@ -13,14 +13,14 @@
 // Não há Postgres no CI: aqui se confere o TEXTO da última definição de cada
 // função (a última migration vence, e uma cópia futura que esqueça uma guarda a
 // apaga sem erro). O comportamento está provado em
-// scripts/cenarios-banco/97-delivery-seguranca-pedido.sql e no bloco DO $conf$
+// scripts/cenarios-banco/98-delivery-seguranca-pedido.sql e no bloco DO $conf$
 // da própria migration.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { MIGRATIONS_DIR, migracoes } from "@/test/migracoes";
 
-const NOME = "20270206_delivery_seguranca_pedido";
+const NOME = "20270207_delivery_seguranca_pedido";
 const RAIZ = join(MIGRATIONS_DIR, "../..");
 const ler = (arquivo) => readFileSync(join(MIGRATIONS_DIR, arquivo), "utf8").replace(/\r/g, "");
 /** Sem comentário de linha, para não casar com a prosa que explica. */
@@ -112,7 +112,7 @@ describe("a migration da segurança do pedido", () => {
   });
 
   it("o cenário de banco refaz os ataques e a migration é reaplicada no fim", () => {
-    const cenario = readFileSync(join(RAIZ, "scripts/cenarios-banco/97-delivery-seguranca-pedido.sql"), "utf8");
+    const cenario = readFileSync(join(RAIZ, "scripts/cenarios-banco/98-delivery-seguranca-pedido.sql"), "utf8");
     expect(cenario).toMatch(/teste\.conferir/);
     const rodar = readFileSync(join(RAIZ, "scripts/cenarios-banco/rodar.sh"), "utf8");
     const lista = rodar.slice(rodar.indexOf("for m in "), rodar.indexOf("; do", rodar.indexOf("for m in ")));

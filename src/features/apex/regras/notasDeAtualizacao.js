@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-18",
     titulo: "Delivery revisado, cancelar venda mais seguro e atualizações do banco",
     itens: [
+      { tipo: "corrigido", texto: "Cancelar uma venda do balcão com combo ou com escolha devolve ao estoque todos os produtos do combo e das escolhas, e não só o principal. Vale para as vendas feitas a partir desta atualização." },
+      { tipo: "melhoria", texto: "O comprovante reimpresso pelo Relatório lista as escolhas embaixo do item, como o da hora da venda." },
       { tipo: "corrigido", texto: "Pedido de delivery entregue agora baixa o estoque e entra como receita no Financeiro, como uma venda do balcão." },
       { tipo: "corrigido", texto: "Pagamento com cartão no delivery aparece como crédito ou débito no fechamento do caixa e na nota fiscal. O cliente escolhe um dos dois ao pedir." },
       { tipo: "corrigido", texto: "O comprovante de uma venda do delivery diz Taxa de entrega, e não mais Taxa de serviço." },
@@ -45,6 +47,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Cardápio online de estabelecimento com a assinatura inativa avisa que não está recebendo pedidos e não deixa enviar." },
       { tipo: "interno", texto: "As travas dos relatos de defeito passaram a valer no banco em uso." },
       { tipo: "interno", texto: "A conferência da senha do gerente no cancelamento de venda passou a valer no banco em uso." },
+      { tipo: "interno", texto: "O banco em uso passou a guardar a composição do combo em cada item vendido." },
     ],
   },
   {

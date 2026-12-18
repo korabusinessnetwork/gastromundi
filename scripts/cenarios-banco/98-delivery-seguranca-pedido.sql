@@ -1,4 +1,4 @@
--- Cenários da 20270206 (teste de intrusão defensivo de 2026-12-18, frente
+-- Cenários da 20270207 (teste de intrusão defensivo de 2026-12-18, frente
 -- BANCO, passo 1): os ataques ao pedido anônimo e ao painel, refeitos contra o
 -- banco montado com todas as migrations. Cada ataque tem de ser recusado ou
 -- limitado, e o pedido honesto tem de continuar passando.

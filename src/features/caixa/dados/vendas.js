@@ -6,7 +6,31 @@ import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { lerEmPaginas, lerEmLotes } from "@/lib/dados/paginacao";
 import { montarVendaLegada, persistirVendaNormalizada } from "@/features/caixa/regras/vendas";
 
-const COLUNAS_ITEM = "venda_id,product_id,nome,preco,qtd,cancelado,motivo_cancelamento,cancelado_por";
+const COLUNAS_ITEM_SEM_COMPOSICAO = "venda_id,product_id,nome,preco,qtd,cancelado,motivo_cancelamento,cancelado_por";
+// TD038 (rodada 206): a composição do item (o combo que a conta do estoque usa)
+// volta junto, para o cancelamento da venda relida devolver todos os produtos.
+const COLUNAS_ITEM = `${COLUNAS_ITEM_SEM_COMPOSICAO},composicao`;
+
+/**
+ * Banco sem a migration 20270206: a coluna `composicao` ainda não existe. O
+ * Postgres recusa a coluna desconhecida com 42703, e o PostgREST, quando a
+ * recusa vem do cache dele, com PGRST204.
+ */
+function semAComposicaoNoBanco(error) {
+  return error?.code === "42703" || error?.code === "PGRST204";
+}
+
+/**
+ * Lê os itens com a composição e, no banco sem a 20270206, de novo com as
+ * colunas de antes, para a tela não quebrar. Sem a composição, a venda relida
+ * volta como sempre voltou: no cancelamento, só o principal.
+ */
+async function lerItens(ler) {
+  const resposta = await ler(COLUNAS_ITEM);
+  if (!semAComposicaoNoBanco(resposta.error)) return resposta;
+  return ler(COLUNAS_ITEM_SEM_COMPOSICAO);
+}
+
 const COLUNAS_PAGAMENTO = "venda_id,metodo,valor";
 /** Cabeçalho completo da venda, o mesmo da carga inicial. */
 export const COLUNAS_VENDA =
@@ -24,8 +48,8 @@ export function listarVendasDesde(colunas, desdeIso) {
 }
 
 export function listarItensDasVendas(vendaIds) {
-  return lerEmLotes(vendaIds, (lote) => lerEmPaginas((de, ate) =>
-    supabase.from("venda_itens").select(COLUNAS_ITEM).in("venda_id", lote).order("id", { ascending: true }).range(de, ate)));
+  return lerItens((colunas) => lerEmLotes(vendaIds, (lote) => lerEmPaginas((de, ate) =>
+    supabase.from("venda_itens").select(colunas).in("venda_id", lote).order("id", { ascending: true }).range(de, ate))));
 }
 
 export function listarPagamentosDasVendas(vendaIds) {
@@ -41,7 +65,7 @@ export function listarPagamentosDasVendas(vendaIds) {
 export async function buscarVendaCompleta(vendaId) {
   const [cab, itens, pags] = await Promise.all([
     supabase.from("vendas").select(COLUNAS_VENDA).eq("id", vendaId).maybeSingle(),
-    supabase.from("venda_itens").select(COLUNAS_ITEM).eq("venda_id", vendaId),
+    lerItens((colunas) => supabase.from("venda_itens").select(colunas).eq("venda_id", vendaId)),
     supabase.from("venda_pagamentos").select(COLUNAS_PAGAMENTO).eq("venda_id", vendaId),
   ]);
   const error = cab.error ?? itens.error ?? pags.error ?? null;

@@ -1,10 +1,10 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270206 · Segurança do pedido do delivery: o pedido anônimo e o painel
+-- 20270207 · Segurança do pedido do delivery: o pedido anônimo e o painel
 --            (teste de intrusão defensivo de 2026-12-18, frente BANCO,
 --            passo 1)
 --
 -- O QUE ESTAVA ERRADO (cada item foi reproduzido num banco descartável; o
--- cenário 97 refaz o ataque e confere a recusa)
+-- cenário 98 refaz o ataque e confere a recusa)
 -- 1. Texto sem teto no pedido anônimo. Os gatilhos de 20260905 limitam nome,
 --    telefone, CEP, bairro, endereço, complemento e observação, mas a cidade
 --    (coluna de 20261207) ficou de fora, e criar_pedido_delivery gravava
@@ -106,7 +106,7 @@
 --    globo deixa de ser coordenada. A decisão de confiar na posição
 --    declarada continua; agora fica o rastro para o dono conferir.
 -- 8. OFFSET 0 no subselect dos produtos de cardapio_publico: o objeto de cada
---    produto é montado uma vez. O cenário 97 compara o resultado com a versão
+--    produto é montado uma vez. O cenário 98 compara o resultado com a versão
 --    sem OFFSET.
 --
 -- O QUE DEPENDE DO PROXY DO SUPABASE (fora do repositório, não adivinhado)
@@ -335,7 +335,7 @@ END
 $cru$;
 
 COMMENT ON COLUMN public.delivery_pedidos.dispositivo_id IS
-  'Sem uso desde 20270206 e sempre NULL (trava delivery_pedidos_dispositivo_id_vazio): o aparelho fica só como impressão em dispositivo_hash.';
+  'Sem uso desde 20270207 e sempre NULL (trava delivery_pedidos_dispositivo_id_vazio): o aparelho fica só como impressão em dispositivo_hash.';
 
 CREATE INDEX IF NOT EXISTS delivery_pedidos_dispositivo_hash_idx
   ON public.delivery_pedidos (tenant_id, dispositivo_hash, created_at DESC)
@@ -959,7 +959,7 @@ GRANT EXECUTE ON FUNCTION public.registrar_feedback_cliente(text, integer, text,
 -- Vem de 20270204 (a última definição). A única mudança é o OFFSET 0 no fim
 -- do subselect sub: ele impede o planejador de achatar o subselect, e o
 -- ORDER BY do jsonb_agg passa a ler o objeto pronto em vez de montá-lo de
--- novo em cada referência. Resultado idêntico (o cenário 97 compara).
+-- novo em cada referência. Resultado idêntico (o cenário 98 compara).
 CREATE OR REPLACE FUNCTION public.cardapio_publico(p_slug text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1222,7 +1222,7 @@ BEGIN
   EXCEPTION WHEN invalid_text_representation THEN
     v_dispositivo := NULL;
   END;
-  -- Só a impressão por estabelecimento vai para o pedido (20270206): o id
+  -- Só a impressão por estabelecimento vai para o pedido (20270207): o id
   -- cru não é gravado, e a impressão desta loja não serve em outra.
   v_dispositivo_hash := public.delivery_dispositivo_hash(v_dispositivo, v_tenant);
 
@@ -1353,7 +1353,7 @@ BEGIN
 
     -- ── As escolhas, conferidas, canonizadas e limitadas ───────────
     -- Ausente ou null é a lista vazia. Fora isso, a FORMA é conferida antes
-    -- de tudo (20270206): uma lista, e cada entrada é o id solto (uma
+    -- de tudo (20270207): uma lista, e cada entrada é o id solto (uma
     -- porção) ou { "id": ..., "qtd": n }, sem nenhuma outra chave. Texto,
     -- objeto ou chave extra eram gravados crus e engordavam o banco.
     v_compl := v_item -> 'complementos';
@@ -2152,4 +2152,4 @@ END
 $conf$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270206_delivery_seguranca_pedido');
+SELECT public.vigia_aceitar('20270207_delivery_seguranca_pedido');

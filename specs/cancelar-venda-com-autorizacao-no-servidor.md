@@ -450,6 +450,9 @@ conferências e 0 falhas (a migration não mudou nesta volta).
   da R-07). Reduzir sem migration: no tratador do tempo real, manter os itens da cópia local quando a
   venda já existe com o mesmo id. Fechar de vez: guardar a composição baixada em cada item da venda
   (migration), ou levar a devolução para o banco junto com a baixa. Decisão de escopo do dono.
+  Resolvido na rodada 206 a partir da 20270206: cada item guarda a composição em `venda_itens.composicao`
+  e a venda relida volta com ela; a venda gravada antes da migration continua devolvendo só o principal
+  (`specs/composicao-do-item-da-venda.md`).
 - **A devolução do estoque continua no app, sem atomicidade.** A função cancela venda e lançamentos num passo
   só, mas o estoque volta depois, pelo app, produto a produto. Se a conexão cai no meio, a venda fica
   cancelada e parte do estoque não volta; a janela avisa o que não voltou, e no caso da venda já cancelada

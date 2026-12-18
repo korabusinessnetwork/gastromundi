@@ -1,4 +1,4 @@
--- Cenários da 20270207 (teste de intrusão defensivo de 2026-12-18, frente
+-- Cenários da 20270208 (teste de intrusão defensivo de 2026-12-18, frente
 -- BANCO, passo 2): referências entre estabelecimentos, grafo de subgrupos e
 -- bloqueio do login, refeitos contra o banco montado com todas as
 -- migrations. Cada ataque tem de ser recusado ou contido, e o uso honesto

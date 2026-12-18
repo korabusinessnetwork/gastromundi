@@ -542,7 +542,14 @@ CREATE TABLE public.venda_itens (
   cancelado           boolean NOT NULL DEFAULT false,
   motivo_cancelamento text,
   cancelado_por       text,
-  tenant_id           uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
+  tenant_id           uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
+  -- 20270206 (TD038): o combo do item como a baixa de estoque o usou,
+  -- {"produtos": [{"id", "quantidade", "nome"}], "escolhas": [{"produtoId", "qtd", "nome"}]}.
+  -- Nula sem combo e nas vendas anteriores. Só objeto, até 16384 bytes.
+  composicao          jsonb,
+  CONSTRAINT venda_itens_composicao_valida CHECK (
+    composicao IS NULL OR (jsonb_typeof(composicao) = 'object' AND octet_length(composicao::text) <= 16384)
+  )
 );
 CREATE INDEX venda_itens_venda_id_idx   ON public.venda_itens (venda_id);
 CREATE INDEX venda_itens_product_id_idx ON public.venda_itens (product_id);
