@@ -5,13 +5,15 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## H. Cancelar venda com a senha conferida no banco (rodada 205, TD035)
 
-1. **Aplicar a migration `20270203_cancelar_venda_com_autorizacao`, só depois que o app novo estiver no
-   ar** (o merge na main publica o app). A ordem importa: a migration passa a recusar a venda marcada
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app]** **Aplicar a migration
+   `20270203_cancelar_venda_com_autorizacao`, só depois que o app novo estiver no ar** (o merge na main
+   publica o app). A ordem importa: a migration passa a recusar a venda marcada
    como cancelada direto pela tela, que é o caminho do app antigo. Um caixa com a página antiga aberta
    não conseguiria cancelar venda até recarregar. Com o app novo e sem a migration, nada quebra: o app
    percebe que a função não existe e cancela pelo caminho de hoje.
-2. Depois de aplicar, conferir no banco real que a função `cancelar_venda_fechada` roda como dono e só
-   usuário logado executa, e que o vigia não acusa diferença.
+2. **[feito em 2026-12-18]** Conferido no banco real: `cancelar_venda_fechada` roda como dono, com
+   `search_path` fixo, só usuário logado executa (visitante não); os gatilhos `venda_so_cancelamento` e
+   `venda_nasce_sem_cancelamento` estão ligados; o vigia não acusa diferença e registrou a 20270203.
 
 ## G. Kora Printer 1.8.0, para a página do Wi-Fi do caixa perguntar a escolha (rodadas 200 e 204)
 

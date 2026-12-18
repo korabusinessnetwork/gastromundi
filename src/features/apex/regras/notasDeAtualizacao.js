@@ -31,6 +31,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Venda cancelada com o login do caixa passa a cancelar também o lançamento dela no Financeiro." },
       { tipo: "corrigido", texto: "Cardápio online de estabelecimento com a assinatura inativa avisa que não está recebendo pedidos e não deixa enviar." },
       { tipo: "interno", texto: "As travas dos relatos de defeito passaram a valer no banco em uso." },
+      { tipo: "interno", texto: "A conferência da senha do gerente no cancelamento de venda passou a valer no banco em uso." },
     ],
   },
   {
