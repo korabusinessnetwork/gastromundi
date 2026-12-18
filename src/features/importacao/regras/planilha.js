@@ -299,6 +299,12 @@ function pareceFormula(texto) {
   return CARACTERES_PERIGOSOS_CSV.includes(texto[0]) || INICIO_DE_FORMULA.test(texto);
 }
 
+/** Linha depois de uma quebra dentro da célula: o começo e cada trecho depois de separador. */
+function neutralizarLinhaInterna(linha) {
+  const comeco = pareceFormula(linha) ? "'" + linha : linha;
+  return comeco.replace(/([;,\t])(?=\s*[=+\-@])/g, "$1'");
+}
+
 /**
  * Escapa uma célula de texto pro CSV.
  *
@@ -308,6 +314,9 @@ function pareceFormula(texto) {
  * 2. Célula com quebra de linha: cada linha passa pela mesma regra, porque o
  *    leitor que trata a quebra como linha nova da planilha começa uma célula
  *    ali. Um CR solto no nome ("Ana\r=HYPERLINK(...)") virava fórmula assim.
+ *    Esse mesmo leitor parte a linha nova em ";", "," e tab, então depois da
+ *    quebra o trecho que segue cada separador também recebe a aspa
+ *    ("Ana\r;=1+1" viraria fórmula na segunda coluna).
  * 3. Sempre entre aspas (aspas internas dobradas): o CR fica dentro da célula
  *    e o leitor que separa por vírgula não parte "Ana,=1+1," em três células.
  */
@@ -315,7 +324,7 @@ function celulaCSV(valor) {
   let s = String(valor ?? "");
   if (pareceFormula(s)) s = "'" + s;
   s = s.replace(/(\r\n|\r|\n)([^\r\n]*)/g, (_trecho, quebra, linha) =>
-    quebra + (pareceFormula(linha) ? "'" + linha : linha));
+    quebra + neutralizarLinhaInterna(linha));
   return `"${s.replace(/"/g, '""')}"`;
 }
 

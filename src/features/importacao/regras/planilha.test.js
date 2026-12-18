@@ -408,6 +408,11 @@ describe("CSV exportado não vira fórmula na planilha de quem abre", () => {
     "+1+1",
     "-1+1",
     "@SUM(1,1)",
+    "Ana\r;=1+1",
+    'Ana\r";=1+1',
+    "Ana\r1;=1+1",
+    "Ana\r,=1+1",
+    "Ana\n1\t @SUM(1,1)",
   ];
 
   /** Células com fórmula lidas pelo SheetJS, separando por `separador`. */
@@ -418,13 +423,33 @@ describe("CSV exportado não vira fórmula na planilha de quem abre", () => {
   }
 
   /**
-   * Leitor que parte a linha em toda quebra, mesmo dentro de aspas: nenhuma
-   * linha pode começar com fórmula (a célula que vira várias linhas).
+   * Leitor que respeita aspas, mas parte a linha em toda quebra, mesmo dentro
+   * de aspas, e esquece que estava entre aspas na linha nova (a célula que vira
+   * várias linhas). Nenhuma célula lida assim, separando por ";", "," ou tab,
+   * pode começar com fórmula.
    */
+  function celulasDoLeitorQuePerdeAspas(csv, separador) {
+    const celulas = [];
+    let atual = "";
+    let entreAspas = false;
+    const texto = csv.replace(/^\uFEFF/, "");
+    for (let i = 0; i < texto.length; i++) {
+      const c = texto[i];
+      if (c === '"') {
+        if (entreAspas && texto[i + 1] === '"') { atual += '"'; i++; } else entreAspas = !entreAspas;
+      } else if (c === "\r" || c === "\n") {
+        celulas.push(atual); atual = ""; entreAspas = false;
+      } else if (c === separador && !entreAspas) {
+        celulas.push(atual); atual = "";
+      } else atual += c;
+    }
+    celulas.push(atual);
+    return celulas;
+  }
+
   function linhasQueComecamComFormula(csv) {
-    return csv.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)
-      .map((linha) => linha.replace(/^"/, ""))
-      .filter((linha) => /^\s*[=+\-@]/.test(linha));
+    return [";", ",", "\t"].flatMap((sep) => celulasDoLeitorQuePerdeAspas(csv, sep))
+      .filter((celula) => /^\s*[=+\-@]/.test(celula));
   }
 
   const EXPORTADORES = {
