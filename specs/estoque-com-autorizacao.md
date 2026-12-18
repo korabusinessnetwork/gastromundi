@@ -6,7 +6,8 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
 
 - A senha de um gerente ou admin passa a ser conferida **no banco**, pela função
   `liberar_estoque(senha)`, que guarda em `estoque_liberacoes` quem liberou (o gerente ou admin dono da
-  senha, pela `autorizador_pela_senha`) e até quando. A janela pede só a senha; o banco descobre o dono.
+  senha, com a permissão Estoque, pela `estoque_autorizador_pela_senha`; integração da rodada) e até
+  quando. A janela pede só a senha; o banco descobre o dono.
 - Dar entrada de mercadoria e ajustar o saldo (o campo, os botões + e −, e a contagem do celular) passam
   pela função `ajustar_estoque(produto, modo, quantidade, chave)`, que só grava com a liberação do login
   no prazo e deixa a trilha em `estoque_ajustes`: o produto, o quanto, o saldo antes e depois, quem ajustou
@@ -76,8 +77,10 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
     e a senha por último. **A errada devolve a recusa, não levanta erro** (`{"liberado": false, "recusa":
     "senha_incorreta", "mensagem": "Senha incorreta. Apenas administrador ou gerente pode liberar."}`, a
     frase que a tela já mostrava): um RAISE desfaria a falha contada. A certa grava (ou troca) a liberação do
-    login neste estabelecimento por 15 minutos e devolve `{"liberado": true, "autorizado_por", "ate"}`.
-    Muitas tentativas sobem como erro, com a frase da `autorizador_pela_senha`.
+    login neste estabelecimento por 15 minutos, com o nome e o login de quem deu a senha, e devolve
+    `{"liberado": true, "autorizado_por", "ate"}`. Muitas tentativas sobem como erro, com a frase da
+    `autorizador_pela_senha`. A senha é conferida pela `estoque_autorizador_pela_senha`, que só aceita
+    gerente ou admin com a permissão Estoque (integração da rodada, abaixo).
   - **Ajustar**: as conferências de quem; modo `entrada` (soma no saldo do banco) ou `saldo` (grava o
     absoluto); quantidade sem vazio, NaN nem infinito (o numeric aceita os três, e NaN passaria por um "> 0"
     sozinho), até 1 bilhão (ajuste 1 da revisão), entrada maior que zero e saldo não negativo (22023, com
@@ -86,7 +89,9 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
     **mesma chave já gravada** devolve o saldo de agora com `repetido: true`, sem gravar de novo, mesmo que
     a liberação já tenha vencido (ela valia quando gravou); e **por último a liberação** deste login neste
     estabelecimento ainda no prazo, travada (`FOR UPDATE`), senão o código próprio **GME01** com "A
-    liberação do estoque venceu. Digite a senha de um gerente ou admin de novo.". Cria a linha do saldo com
+    liberação do estoque venceu. Digite a senha de um gerente ou admin de novo.", e quem liberou ainda
+    ativo, gerente ou admin, neste estabelecimento e com a permissão Estoque, senão o mesmo GME01
+    (integração da rodada). Cria a linha do saldo com
     zero quando o produto não controlava, trava a linha, grava, deixa a trilha, renova o prazo e devolve
     `{ajustado, quantidade, minimo, saldo_antes, autorizado_por, ate}`.
   - **A trilha** é uma tabela própria (`estoque_ajustes`), e não o registro de atividades: lê-se sozinha,
@@ -126,16 +131,13 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
     Liberar no rodapé de sempre). A liberação dura a contagem: acaba ao gravar, ao cancelar, ao sair da tela
     ou em 15 minutos sem gravar. Vencida no meio, Confirmar e gravar pede a senha de novo, com o aviso, e
     volta para a revisão só com o que faltou gravar.
-  - **Quem dá a senha não precisa ter a permissão Estoque** (ajuste 1 da revisão, decisão que fica com o
-    dono): a `liberar_estoque` confere a permissão Estoque de quem pede, mas o dono da senha é achado pela
-    `autorizador_pela_senha`, que olha só cargo (gerente ou admin), cadastro ativo e estabelecimento. O
-    gerente de quem o dono tirou o Estoque não ajusta sozinho (42501), mas a senha dele ainda libera o
-    estoque para outro login, e a trilha o registra como quem liberou. Mantido como está nesta rodada,
-    porque é o mesmo desenho das janelas de cancelamento (TD035, rodada 207) e da sangria (rodada 208) e não
-    é regressão (antes, a senha também valia sem olhar a permissão). Se o dono decidir que a permissão do
-    autorizador vale, a `liberar_estoque` passa a conferir, depois de achar o dono da senha, a permissão
-    Estoque dele pela mesma leitura da `estoque_quem_ajusta`, e devolve `senha_incorreta` quando ele não
-    tem. Registrado nos resíduos.
+  - **Quem dá a senha precisa ter a permissão Estoque** (decisão do dono na integração da rodada; no
+    ajuste 1 da revisão ficava como resíduo). A senha é conferida pela `estoque_autorizador_pela_senha`,
+    em que só contam os gerentes e admins com a permissão Estoque, lida como a `estoque_quem_ajusta` lê.
+    A senha certa de quem não tem a permissão recebe a mesma resposta da errada e conta como falha, para
+    a janela do estoque não dizer quais senhas são de gerência. As janelas de cancelamento e de sangria
+    continuam pela `autorizador_pela_senha`, que não olha permissão. Detalhes na seção "Integração da
+    rodada".
   - **Recuo (banco sem a 20270211, PGRST202 ou 42883)**: a senha é conferida à parte pela
     `verificar_senha_admin`, só na tela, como antes; o saldo vai pelo upsert de antes, a entrada pela
     `entrada_estoque` e a planilha pelo upsert de antes. Sem fila.
@@ -159,6 +161,11 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
 - `src/pages/mobile/modulos/estoque/EstoqueModulo.jsx` e `.css`, `LiberacaoDaContagem.jsx` e `.css` (novos)
 - `src/features/importacao/dados/estoque.js` (a planilha pela `importar_estoque`, o recuo)
 - `src/test/mockApp.jsx` (a ação nova)
+- Integração da rodada: a migration, o cenário 102, a guarda e o `schema.sql` acima;
+  `src/features/estoque/regras/liberacaoEstoque.js` (a frase do teto) e
+  `src/features/estoque/hooks/useLiberacaoEstoque.js` (o GME01 apaga a liberação no banco), com os testes
+  deles; e `src/lib/sangriaComAutorizacaoSqlGuard.test.js`, cuja lista das funções que usam a tabela de
+  tentativas ganhou a `estoque_autorizador_pela_senha`.
 - Testes novos: `src/lib/estoqueComAutorizacaoSqlGuard.test.js`,
   `src/features/estoque/regras/liberacaoEstoque.test.js`,
   `src/features/estoque/hooks/useLiberacaoEstoque.test.jsx`,
@@ -219,7 +226,8 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
     com quem ajustou e quem liberou, a renovação, o bloqueio do próprio login, a planilha só da admin, o
     gatilho por `current_user` sem `SECURITY DEFINER` nas três operações, as frases iguais às do app, as
     permissões de função no padrão e o aviso ao vigia. Prova: `estoqueComAutorizacaoSqlGuard.test.js`, com
-    47 mutantes e duas provas de ordem, cada um pego.
+    47 mutantes e duas provas de ordem, cada um pego (mais 28 mutantes e duas provas na integração da
+    rodada, critérios 25 a 29).
 17. O app ajusta o saldo e dá entrada pela função, com o modo, a quantidade e uma chave por gravação, sem
     upsert do saldo; mostra o número na hora e desfaz na recusa; vale o saldo devolvido pelo banco; traduz a
     liberação vencida, sem internet (sem fila), mensalidade e permissão; registra só a falha desconhecida;
@@ -228,8 +236,9 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
 18. A liberação mora num gancho só: a senha vai ao banco e não fica guardada; senha errada, muitas
     tentativas, sem internet e falha desconhecida aparecem no campo da senha; Bloquear e sair da tela apagam
     a liberação no banco (e não chamam o banco quando não houve liberação lá); 15 minutos sem gravar voltam
-    para bloqueada com aviso; cada gravação renova; a vencida no banco volta para bloqueada. Prova: os 14
-    testes de `useLiberacaoEstoque.test.jsx`.
+    para bloqueada com aviso; cada gravação renova; a vencida no banco volta para bloqueada e, desde a
+    integração da rodada, apaga a liberação lá (critério 28). Prova: os 15 testes de
+    `useLiberacaoEstoque.test.jsx`.
 19. A tela do computador manda a senha ao banco, diz quem liberou no botão de bloquear, explica até quando
     vale, apaga a liberação ao bloquear e ao sair, volta para bloqueada com aviso quando a liberação venceu
     (no ajuste e na entrada), dá a frase de sem internet mantendo o número digitado, e grava o mínimo sem
@@ -252,8 +261,8 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
     sem senha"; e os dois mutantes do gatilho na guarda (sem a troca de produto, e trocando por
     `tenant_id`).
 23. (Ajuste 1 da revisão) A `ajustar_estoque` recusa quantidade acima de 1 bilhão com 22023 e a frase
-    "Quantidade grande demais. O estoque aceita até 1 bilhão, confira o número digitado.", antes da
-    liberação, e o próprio 1 bilhão ainda grava. A tela mostra a frase (recusa `recusado`). Prova: "8.
+    "A quantidade passa de 1 bilhão, confira o número digitado." (trocada na integração da rodada, critério
+    29), antes da liberação, e o próprio 1 bilhão ainda grava. A tela mostra a frase (recusa `recusado`). Prova: "8.
     quantidade acima de 1 bilhão é recusada", vista falhando antes, e "8. o próprio teto de 1 bilhão ainda
     grava" no cenário 102; a conferência do teto na guarda, com o mutante e a prova de ordem.
 24. (Ajuste 1 da revisão) O app não põe na tela saldo ou mínimo devolvido pela função que não é número
@@ -261,6 +270,39 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
     do banco que não é número finito não entra na tela (ajuste 1 da revisão)" e "saldo do banco que não é
     número finito não entra na tela: fica a soma (ajuste 1 da revisão)" em
     `AppContext.estoqueComAutorizacao.test.jsx`, vistos falhando antes.
+25. (Integração da rodada, decisão do dono) A permissão Estoque vale também para quem dá a senha. A senha
+    certa de gerente ou admin sem a permissão (tirada do funcionário, ou do cargo no estabelecimento, a
+    admin inclusive) volta igual à senha errada (`senha_incorreta`, a mesma frase), conta como falha e não
+    libera; cinco delas esgotam o limite, e na sexta nem a senha de quem tem a permissão libera. Com a
+    permissão (a do funcionário por cima do cargo, ou o padrão do cargo) a senha libera, e o cargo sem o
+    Estoque em outro estabelecimento não pesa; com a mesma senha em duas contas, vale a primeira que tem a
+    permissão; liberar não apaga as falhas. Prova: bloco 15 do cenário 102, visto falhando antes ("FALHOU:
+    15. a senha certa do Gil, com o Estoque tirado dele, volta igual à senha errada", "FALHOU: 15. com a
+    senha do Gil igual à da Ana, vale a Ana..." e "FALHOU: 15. cinco vezes a senha certa do Gil sem a
+    permissão...").
+26. (Integração da rodada) A `estoque_autorizador_pela_senha` é a `autorizador_pela_senha` vigente,
+    lida das migrations, linha a linha, com só o nome, o `users.id` devolvido e o filtro da permissão
+    Estoque nos candidatos; não é chamável por login nenhum; a `liberar_estoque` confere a senha por ela, e
+    não pela geral, e guarda o nome e o login do dono da senha. Prova: "o autorizador do estoque é a
+    autorizador_pela_senha vigente mais o filtro da permissão Estoque (decisão do dono)", os mutantes do
+    autorizador e da liberação e "a conferência do autorizador acusa quando a autorizador_pela_senha
+    vigente muda" na guarda, vistos falhando antes; "TD043: nenhuma função vigente apaga as falhas de quem
+    acertou a senha" na guarda da sangria.
+27. (Integração da rodada, achado da revisão) Com quem liberou desligado, sem a permissão Estoque (a do
+    funcionário ou a do cargo), rebaixado a caixa ou com o cadastro em outro estabelecimento depois de
+    liberar, o ajuste seguinte cai em GME01, não grava, não deixa trilha nem renova o prazo; com a senha de
+    outro gerente ou admin, a caixa volta a gravar, com ele na trilha e na liberação. Prova: a continuação
+    do bloco 7 do cenário 102, vista falhando antes ("FALHOU: 7. com o Gil desligado depois de liberar, o
+    ajuste seguinte cai em GME01"); a conferência de quem liberou na guarda, com os mutantes e a prova de
+    ordem ("confere quem liberou depois de gravar ou de renovar o prazo").
+28. (Integração da rodada) A tela que recebe o GME01 apaga a liberação no banco (`bloquear_estoque`), e
+    não chama o banco quando a liberação era só da tela. Prova: "a liberação vencida no banco volta a tela
+    para bloqueada, com o aviso do banco", vista falhando antes, e "a liberação vencida só na tela (banco
+    ainda sem a função) não chama o banco" em `useLiberacaoEstoque.test.jsx`.
+29. (Integração da rodada) A frase do teto é "A quantidade passa de 1 bilhão, confira o número
+    digitado.", igual no banco e no app (`QUANTIDADE_ACIMA_DO_TETO`), e não promete um limite do estoque.
+    Prova: "8. quantidade acima de 1 bilhão é recusada" no cenário 102, vista falhando antes; "a frase do
+    teto não é a do app" na guarda, com o mutante; os dois testes da frase em `liberacaoEstoque.test.js`.
 
 ## 6. Edge cases
 - **Contagem longa no celular**: a contagem física pode passar de 15 minutos sem gravar nada. A liberação
@@ -278,6 +320,12 @@ cadeado, a mesma janela de senha e os mesmos campos. O que muda:
   na entrada, soma de novo, como antes desta rodada.
 - **O funcionário desligado, rebaixado ou sem a permissão Estoque depois de liberar**: a próxima gravação
   é recusada, porque a conferência de quem roda em cada gravação.
+- **Quem deu a senha desligado, rebaixado, sem a permissão Estoque ou com o cadastro em outro
+  estabelecimento depois de liberar** (integração da rodada): a próxima gravação cai em GME01, sem gravar
+  nem renovar, e a tela pede a senha de novo e apaga a liberação. Se ele voltar a poder liberar antes de
+  a liberação vencer e ela não tiver sido apagada (só pela API, sem a tela), ela volta a valer até vencer.
+- **Gerente sem a permissão Estoque que tenta liberar com a própria senha para a caixa**: "Senha
+  incorreta", igual à senha errada, e a tentativa conta. A tela não diz que a senha estava certa.
 - **A senha do gerente trocada depois de liberar**: a liberação continua até vencer, com o nome de quem
   liberou naquela hora.
 - **Permissão Estoque gravada pela API com um valor que não é verdadeiro ou falso** (texto, número): o
@@ -362,6 +410,62 @@ linha, ...)" e "aceita quantidade sem teto, que o app lê como infinita"; no con
 `npm test` 513 arquivos e 7182 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 896
 conferências, 0 falhas, com a migration aplicando duas vezes. Nada do delivery foi editado.
 
+## Integração da rodada (2026-12-18)
+Três mudanças: a primeira por decisão do dono, as outras duas por achados da revisão. A migration 20270211
+ainda não foi aplicada no Supabase, por isso foi corrigida no lugar.
+
+- **A permissão Estoque vale também para quem dá a senha (decisão do dono).** A senha de um gerente ou
+  admin sem a permissão Estoque, lida como a `estoque_quem_ajusta` lê (a do funcionário, senão a do cargo
+  no estabelecimento, senão o padrão), não libera o estoque para ninguém. A `liberar_estoque` passou a
+  conferir a senha pela `estoque_autorizador_pela_senha`, função interna do estoque que é a
+  `autorizador_pela_senha` vigente (20270210) linha a linha: a mesma tabela `senha_admin_tentativas`, a
+  linha criada antes da conferência, o acerto que não apaga as falhas, a mesma recusa de muitas tentativas e
+  a regra fixa pelo menor `users.id`. A diferença é um filtro: só contam como candidatos os gerentes e
+  admins ativos do estabelecimento com a permissão Estoque. Ela devolve o `users.id` do dono da senha, e a
+  `liberar_estoque` lê dele o nome e o login. Fechada para todos os logins (`REVOKE` de `PUBLIC`, `anon`,
+  `authenticated` e `service_role`), como a `autorizador_pela_senha`, porque diria de quem é uma senha.
+  **Sem oráculo**: a senha certa de quem não tem a permissão cai no ramo da falha, com a mesma resposta da
+  errada (`senha_incorreta`, a mesma frase) e contando no mesmo limite de tentativas. Se a resposta fosse
+  outra, ou não contasse, a janela do estoque viraria um jeito de descobrir senhas válidas de gerência, que
+  servem no cancelamento e na sangria. O trabalho da conferência também não muda: a senha é comparada com as
+  mesmas contas, seja qual for a senha digitada. Com a mesma senha em duas contas, vale a primeira que tem a
+  permissão. A guarda lê a `autorizador_pela_senha` vigente das migrations, aplica só as trocas listadas (o
+  nome, devolver o id, o filtro) e compara com a função nova; se a vigente mudar, a guarda acusa, para a do
+  estoque não ficar para trás. As janelas de cancelamento e de sangria continuam pela
+  `autorizador_pela_senha`, que não olha permissão.
+- **A renovação confere de novo quem liberou (achado da revisão).** A Carla liberava com a senha do Gil, o
+  Gil era desligado, e cada ajuste seguinte renovava por mais 15 minutos e gravava "liberado por Gil" sem
+  fim. A `estoque_liberacoes` passou a guardar também o login de quem deu a senha
+  (`autorizador_auth_id`), e a `ajustar_estoque`, depois de ler a liberação e antes de gravar e de renovar,
+  confere que esse login segue ativo, gerente ou admin, no mesmo estabelecimento e com a permissão Estoque
+  (a mesma leitura do filtro acima); se não, GME01, e a tela pede a senha de novo. **A liberação não é
+  apagada dentro da função, e isso é um limite do Postgres, não uma escolha**: o GME01 é um `RAISE`, que
+  desfaz a chamada inteira, e um `DELETE` antes dele seria desfeito junto. A liberação para de valer na hora
+  (cada ajuste confere de novo), não renova mais e vence sozinha em no máximo 15 minutos. Para apagá-la, a
+  tela que recebe o GME01 passou a chamar o `bloquear_estoque` (o `venceu` do `useLiberacaoEstoque`, como o
+  Bloquear), o que antes não fazia porque "já venceu lá". Resíduo: pela API, sem a tela, a linha fica até
+  vencer; se quem liberou voltar a poder liberar dentro desse prazo, ela volta a valer até vencer.
+- **A frase do teto.** "Quantidade grande demais. O estoque aceita até 1 bilhão, confira o número
+  digitado." prometia um limite do estoque que a função não garante: a entrada soma o saldo além de 1
+  bilhão. Trocada por "A quantidade passa de 1 bilhão, confira o número digitado.", igual no banco e no app
+  (`QUANTIDADE_ACIMA_DO_TETO` em `liberacaoEstoque.js`, conferida pela guarda; a tela mostra a do banco pela
+  recusa `recusado`). Nenhum teste do app tinha a frase antiga.
+
+Vistos falhando antes da correção, pelo motivo certo, com a migration de antes no banco dos cenários: "FALHOU:
+8. quantidade acima de 1 bilhão é recusada" (a frase antiga); "FALHOU: 7. com o Gil desligado depois de
+liberar, o ajuste seguinte cai em GME01" (o ajuste renovou e gravou); "FALHOU: 15. a senha certa do Gil, com o
+Estoque tirado dele, volta igual à senha errada" (liberou); "FALHOU: 15. com a senha do Gil igual à da Ana,
+vale a Ana: o Gil, sem a permissão, não conta, mesmo cadastrado antes" (valeu o Gil); "FALHOU: 15. cinco vezes
+a senha certa do Gil sem a permissão, cinco recusas iguais à da senha errada" (liberou). Na guarda: "a
+liberação não guarda o login de quem deu a senha", "sem o autorizador próprio do estoque", "liberar aceita a
+senha de gerente ou admin sem a permissão Estoque" e a frase do teto ausente no app. Nas regras, os dois testes
+da frase (a constante não existia); no gancho, "a liberação vencida no banco volta a tela para bloqueada, com
+o aviso do banco" (o banco não era chamado). Testes novos: 7 (4 na guarda, 2 nas regras, 1 no gancho; um teste
+do gancho e um da guarda da sangria ajustados); 28 mutantes novos na guarda (75 ao todo) e uma prova de ordem
+nova; 24 conferências novas no cenário 102 (134). `npm run lint` sem erro; `npm test` 513 arquivos e 7189
+testes, verde; `npm run build` limpo; `npm run cenarios-banco` 920 conferências, 0 falhas, com a migration
+aplicando duas vezes. Nada do delivery foi editado.
+
 ## Resíduos (registrados, fora deste item)
 - **`entrada_estoque` e `baixar_estoque` abertas ao caixa até o TD037** (decisão 6 do dono): pela API, o
   caixa ainda soma no saldo pela `entrada_estoque` (a função da devolução do cancelamento e da nota fiscal)
@@ -377,10 +481,9 @@ conferências, 0 falhas, com a migration aplicando duas vezes. Nada do delivery 
 - **Apagar a linha zerada**: gerente e admin ainda apagam pela API a linha de estoque com saldo zero (o
   produto passa a "não controla"), sem trilha. Não muda saldo nenhum.
 - **Desconto e acréscimo**: a parte 4 do TD036.
-- **A senha de quem não tem a permissão Estoque ainda libera** (ajuste 1 da revisão, decisão do dono): o
-  gerente de quem o dono tirou o Estoque não ajusta sozinho, mas a senha dele libera o estoque para outro
-  login. Mesmo desenho das janelas de cancelamento e de sangria. A correção, se o dono quiser, está
-  descrita na seção 3.
+- **A liberação de quem perdeu o direito de liberar fica na tabela até vencer, quando a recusa vem pela
+  API** (integração da rodada): o GME01 desfaz a chamada, então a função não consegue apagá-la; a tela
+  apaga. Sem uso enquanto quem liberou não puder liberar, e vence em no máximo 15 minutos.
 - **Teto e casas decimais fora da `ajustar_estoque`** (ajuste 1 da revisão): a `entrada_estoque`
   (20260901, aberta ao caixa até o TD037), a `importar_estoque` (só a admin; o app já barra acima de 1
   milhão antes de mandar) e o mínimo gravado direto não têm teto no banco, e nenhum caminho limita as casas

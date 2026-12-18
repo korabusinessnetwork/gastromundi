@@ -1038,16 +1038,18 @@ CREATE TABLE public.estoque (
 -- baixar_estoque e pela entrada_estoque (abertas ao caixa até o TD037).
 
 -- ── estoque_liberacoes — 20270211_estoque_com_autorizacao.sql ──
--- Quem liberou o estoque para cada login (o gerente ou admin dono da senha) e
--- até quando (15 minutos sem gravar). RLS ligada, só a RESTRICTIVE de
--- isolamento: só liberar_estoque, ajustar_estoque e bloquear_estoque leem e
--- escrevem.
+-- Quem liberou o estoque para cada login (o gerente ou admin dono da senha, o
+-- nome e o login dele) e até quando (15 minutos sem gravar). Cada ajuste
+-- confere de novo que o login de quem liberou ainda pode liberar. RLS ligada,
+-- só a RESTRICTIVE de isolamento: só liberar_estoque, ajustar_estoque e
+-- bloquear_estoque leem e escrevem.
 CREATE TABLE public.estoque_liberacoes (
-  tenant_id      uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
-  auth_id        uuid        NOT NULL,
-  autorizado_por text        NOT NULL,
-  liberado_em    timestamptz NOT NULL DEFAULT now(),
-  liberado_ate   timestamptz NOT NULL,
+  tenant_id           uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  auth_id             uuid        NOT NULL,
+  autorizado_por      text        NOT NULL,
+  autorizador_auth_id uuid        NOT NULL,
+  liberado_em         timestamptz NOT NULL DEFAULT now(),
+  liberado_ate        timestamptz NOT NULL,
   PRIMARY KEY (tenant_id, auth_id)
 );
 
@@ -1542,10 +1544,13 @@ CREATE TABLE public.vigia_conferencias (
 --   antes, produto sem linha era vendido sem baixa nenhuma, em silêncio
 -- liberar_estoque(p_senha text) / bloquear_estoque()      → 20270211_estoque_com_autorizacao.sql
 --   (TD036, terceira parte: confere cargo, cadastro ativo, permissão Estoque e mensalidade
---    pela estoque_quem_ajusta, e a senha por último pela autorizador_pela_senha; a errada
---    volta como resposta; guarda quem liberou por 15 minutos em estoque_liberacoes)
+--    pela estoque_quem_ajusta, e a senha por último pela estoque_autorizador_pela_senha, que
+--    só aceita gerente ou admin com a permissão Estoque; a errada, e a de quem não tem a
+--    permissão, volta como resposta e conta como falha; guarda quem liberou, nome e login,
+--    por 15 minutos em estoque_liberacoes)
 -- ajustar_estoque(p_produto_id bigint, p_modo text, p_quantidade numeric, p_op_id uuid) → 20270211
---   (entrada soma, saldo grava o absoluto; quantidade até 1 bilhão; só com a liberação do login no prazo, senão GME01;
+--   (entrada soma, saldo grava o absoluto; quantidade até 1 bilhão; só com a liberação do login no prazo
+--    e quem liberou ainda ativo, gerente ou admin, no estabelecimento e com a permissão Estoque, senão GME01;
 --    idempotente por op_id; trilha em estoque_ajustes; renova o prazo)
 -- importar_estoque(p_itens jsonb)                          → 20270211 (a planilha, só a admin, com a trilha)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql

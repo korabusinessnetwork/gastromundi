@@ -207,7 +207,22 @@ describe("useLiberacaoEstoque, até quando vale", () => {
 
     expect(result.current.liberado).toBe(false);
     expect(aoVencer).toHaveBeenCalledWith(LIBERACAO_VENCIDA);
-    // Já venceu lá: não há o que apagar.
+    // O GME01 vem também de quem liberou e foi desligado ou perdeu a permissão
+    // Estoque, com a liberação ainda no prazo lá: ela sai do banco (integração
+    // da rodada 209). A recusa do banco desfaz a chamada, então quem apaga é a tela.
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+
+  it("a liberação vencida só na tela (banco ainda sem a função) não chama o banco", async () => {
+    liberarEstoqueNoBanco.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "Could not find the function public.liberar_estoque" } });
+    verificarSenhaAdmin.mockResolvedValue({ ok: true });
+    const { result } = montar();
+    await digitarELiberar(result);
+    expect(result.current.liberado).toBe(true);
+
+    act(() => { result.current.venceu(); });
+
+    expect(result.current.liberado).toBe(false);
     expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
   });
 });

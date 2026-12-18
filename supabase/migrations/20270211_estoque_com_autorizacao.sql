@@ -29,12 +29,16 @@
 --    gerente e admin sim, caixa não; molde da pode_ver_clientes, 20270117) e a
 --    mensalidade. Devolve o usuário de login. Não é chamável pela API.
 -- 4. liberar_estoque(senha): as conferências acima e, por último, a senha pela
---    autorizador_pela_senha (o nome do gerente ou admin ativo do
---    estabelecimento dono dela, com o limite de tentativas; desde a 20270210 o
---    acerto não apaga as falhas). A errada DEVOLVE a recusa, não levanta erro:
---    um RAISE desfaria a falha contada. A certa grava a liberação por 15
---    minutos e devolve quem liberou e até quando. Gerente e admin logados
---    também digitam a senha (decisão do dono).
+--    estoque_autorizador_pela_senha: a autorizador_pela_senha vigente (20270210:
+--    o gerente ou admin ativo do estabelecimento dono dela, com o limite de
+--    tentativas, e o acerto sem apagar as falhas) com um filtro a mais, só
+--    conta quem tem a permissão Estoque (decisão do dono, integração da
+--    rodada 209). A senha de gerência sem a permissão recebe a mesma resposta
+--    da errada e conta no mesmo limite. A errada DEVOLVE a recusa, não levanta
+--    erro: um RAISE desfaria a falha contada. A certa grava a liberação por 15
+--    minutos, com o nome e o login de quem deu a senha, e devolve quem liberou
+--    e até quando. Gerente e admin logados também digitam a senha (decisão do
+--    dono).
 -- 5. bloquear_estoque() apaga a liberação do próprio login.
 -- 6. ajustar_estoque(produto, modo, quantidade, op_id): as mesmas
 --    conferências; modo 'entrada' (soma) ou 'saldo' (grava o absoluto);
@@ -44,7 +48,9 @@
 --    produto deste estabelecimento; a mesma chave (op_id) já gravada devolve o
 --    saldo de agora sem gravar de novo; por último, a liberação deste login
 --    neste estabelecimento ainda no prazo (senão o código próprio GME01, com a
---    frase que leva a digitar a senha de novo). Grava com a linha travada,
+--    frase que leva a digitar a senha de novo), e quem liberou ainda ativo,
+--    gerente ou admin, neste estabelecimento e com a permissão Estoque (senão
+--    o mesmo GME01; integração da rodada 209). Grava com a linha travada,
 --    deixa a trilha e renova o prazo.
 -- 7. importar_estoque(itens): a planilha de estoque de Configurações, Importar
 --    (aba só da admin) gravava saldo e mínimo por upsert direto com o login da
@@ -80,12 +86,15 @@
 -- ══════════════════════════════════════════════════════════════════
 
 -- ── 1. As liberações ──────────────────────────────────────────────
+-- autorizador_auth_id é o login de quem deu a senha: cada ajuste confere de
+-- novo que ele ainda pode liberar (integração da rodada 209).
 CREATE TABLE IF NOT EXISTS public.estoque_liberacoes (
-  tenant_id      uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
-  auth_id        uuid        NOT NULL,
-  autorizado_por text        NOT NULL,
-  liberado_em    timestamptz NOT NULL DEFAULT now(),
-  liberado_ate   timestamptz NOT NULL,
+  tenant_id           uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  auth_id             uuid        NOT NULL,
+  autorizado_por      text        NOT NULL,
+  autorizador_auth_id uuid        NOT NULL,
+  liberado_em         timestamptz NOT NULL DEFAULT now(),
+  liberado_ate        timestamptz NOT NULL,
   PRIMARY KEY (tenant_id, auth_id)
 );
 
@@ -205,6 +214,96 @@ $$;
 -- Só as funções do estoque chamam (elas rodam como dono).
 REVOKE ALL ON FUNCTION public.estoque_quem_ajusta() FROM PUBLIC, anon, authenticated, service_role;
 
+-- ── 3b. Quem pode dar a senha do estoque ──────────────────────────
+-- Decisão do dono (integração da rodada 209): a permissão Estoque vale também
+-- para quem DÁ a senha. É a autorizador_pela_senha vigente (20270210) linha a
+-- linha: a mesma tabela de tentativas, a linha criada antes da conferência, o
+-- acerto que não apaga as falhas, a mesma recusa de muitas tentativas e a
+-- regra fixa pelo menor users.id. A diferença é um filtro: só contam como
+-- candidatos os gerentes e admins com a permissão Estoque, lida como a
+-- estoque_quem_ajusta lê (a do funcionário, senão a do cargo neste
+-- estabelecimento, senão o padrão). A senha que só bate com quem não tem a
+-- permissão cai no ramo da falha: a mesma resposta da errada, contando no
+-- mesmo limite. Sem isso, a janela do estoque diria quais senhas são de
+-- gerência, e elas servem no cancelamento e na sangria.
+-- Devolve o users.id do dono da senha: a liberar_estoque lê dele o nome e o
+-- login.
+CREATE OR REPLACE FUNCTION public.estoque_autorizador_pela_senha(p_senha text)
+RETURNS bigint
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, auth, extensions
+AS $$
+DECLARE
+  v_caller uuid := auth.uid();
+  v_falhas integer := 0;
+  v_inicio timestamptz;
+  v_id     bigint;
+BEGIN
+  IF v_caller IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  IF p_senha IS NULL OR length(trim(p_senha)) = 0 THEN
+    RETURN NULL;
+  END IF;
+
+  -- O mesmo limite da verificar_senha_admin e da autorizador_pela_senha, na
+  -- mesma tabela: as tentativas por aqui e por lá somam no mesmo minuto, e o
+  -- acerto não apaga as falhas (TD043). A linha existe antes da conferência,
+  -- para chamadas ao mesmo tempo esperarem umas pelas outras no FOR UPDATE.
+  INSERT INTO public.senha_admin_tentativas (auth_id, falhas, janela_inicio)
+  VALUES (v_caller, 0, now())
+  ON CONFLICT (auth_id) DO NOTHING;
+
+  SELECT falhas, janela_inicio INTO v_falhas, v_inicio
+  FROM public.senha_admin_tentativas
+  WHERE auth_id = v_caller
+  FOR UPDATE;
+
+  IF FOUND AND v_inicio > now() - interval '1 minute' AND v_falhas >= 5 THEN
+    RAISE EXCEPTION 'Muitas tentativas de senha. Aguarde um minuto e tente novamente.';
+  END IF;
+
+  -- Duas contas de gerência com a mesma senha: vale a cadastrada primeiro,
+  -- entre as que têm a permissão Estoque.
+  SELECT pu.id INTO v_id
+  FROM public.users pu
+  JOIN auth.users au ON au.id = pu.auth_id
+  LEFT JOIN public.role_permissions rp ON rp.tenant_id = pu.tenant_id AND rp.role = pu.role
+  WHERE pu.role     IN ('admin', 'gerente')
+    AND pu.active    = true
+    AND pu.tenant_id = public.tenant_atual_id()
+    AND CASE
+          WHEN jsonb_typeof(pu.permissions) = 'object' AND pu.permissions ? 'estoque' THEN pu.permissions ->> 'estoque' = 'true'
+          WHEN jsonb_typeof(rp.permissions) = 'object' AND rp.permissions ? 'estoque' THEN rp.permissions ->> 'estoque' = 'true'
+          ELSE pu.role IN ('admin', 'gerente')
+        END IS TRUE
+    AND au.encrypted_password = crypt(p_senha, au.encrypted_password)
+  ORDER BY pu.id
+  LIMIT 1;
+
+  IF v_id IS NULL THEN
+    INSERT INTO public.senha_admin_tentativas (auth_id, falhas, janela_inicio)
+    VALUES (v_caller, 1, now())
+    ON CONFLICT (auth_id) DO UPDATE
+      SET falhas        = CASE WHEN public.senha_admin_tentativas.janela_inicio > now() - interval '1 minute'
+                               THEN public.senha_admin_tentativas.falhas + 1
+                               ELSE 1 END,
+          janela_inicio = CASE WHEN public.senha_admin_tentativas.janela_inicio > now() - interval '1 minute'
+                               THEN public.senha_admin_tentativas.janela_inicio
+                               ELSE now() END;
+  END IF;
+
+  RETURN v_id;
+END;
+$$;
+
+-- Só a liberar_estoque chama (roda como dono). Nenhum login a executa direto:
+-- ela diria de quem é uma senha.
+REVOKE ALL ON FUNCTION public.estoque_autorizador_pela_senha(text) FROM PUBLIC, anon, authenticated, service_role;
+
 -- ── 4. Liberar com a senha ───────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.liberar_estoque(p_senha text)
 RETURNS json
@@ -214,9 +313,11 @@ SECURITY DEFINER
 SET search_path = public, auth, extensions
 AS $$
 DECLARE
-  v_tenant      uuid := public.tenant_atual_id();
-  v_autorizador text;
-  v_ate         timestamptz;
+  v_tenant           uuid := public.tenant_atual_id();
+  v_autorizador_id   bigint;
+  v_autorizador      text;
+  v_autorizador_auth uuid;
+  v_ate              timestamptz;
 BEGIN
   PERFORM public.estoque_quem_ajusta();
 
@@ -230,9 +331,10 @@ BEGIN
   END IF;
 
   -- Por último, para as recusas acima não gastarem tentativa. A errada
-  -- devolve em vez de levantar erro: o erro desfaria a falha contada.
-  v_autorizador := public.autorizador_pela_senha(p_senha);
-  IF v_autorizador IS NULL THEN
+  -- devolve em vez de levantar erro: o erro desfaria a falha contada. A senha
+  -- de gerente ou admin sem a permissão Estoque volta igual à errada.
+  v_autorizador_id := public.estoque_autorizador_pela_senha(p_senha);
+  IF v_autorizador_id IS NULL THEN
     RETURN json_build_object(
       'liberado', false,
       'recusa', 'senha_incorreta',
@@ -240,13 +342,20 @@ BEGIN
     );
   END IF;
 
+  -- O nome vai para a trilha; o login é conferido de novo a cada ajuste.
+  SELECT COALESCE(NULLIF(btrim(u.name), ''), u.username), u.auth_id
+    INTO v_autorizador, v_autorizador_auth
+    FROM public.users u
+   WHERE u.id = v_autorizador_id;
+
   v_ate := now() + interval '15 minutes';
-  INSERT INTO public.estoque_liberacoes AS l (tenant_id, auth_id, autorizado_por, liberado_em, liberado_ate)
-  VALUES (v_tenant, auth.uid(), v_autorizador, now(), v_ate)
+  INSERT INTO public.estoque_liberacoes AS l (tenant_id, auth_id, autorizado_por, autorizador_auth_id, liberado_em, liberado_ate)
+  VALUES (v_tenant, auth.uid(), v_autorizador, v_autorizador_auth, now(), v_ate)
   ON CONFLICT (tenant_id, auth_id) DO UPDATE
-     SET autorizado_por = EXCLUDED.autorizado_por,
-         liberado_em    = EXCLUDED.liberado_em,
-         liberado_ate   = EXCLUDED.liberado_ate;
+     SET autorizado_por      = EXCLUDED.autorizado_por,
+         autorizador_auth_id = EXCLUDED.autorizador_auth_id,
+         liberado_em         = EXCLUDED.liberado_em,
+         liberado_ate        = EXCLUDED.liberado_ate;
 
   RETURN json_build_object(
     'liberado', true,
@@ -286,14 +395,15 @@ SECURITY DEFINER
 SET search_path = public, auth, extensions
 AS $$
 DECLARE
-  v_tenant      uuid := public.tenant_atual_id();
-  v_usuario     text;
-  v_produto     text;
-  v_autorizador text;
-  v_antes       numeric;
-  v_depois      numeric;
-  v_minimo      numeric;
-  v_ate         timestamptz;
+  v_tenant           uuid := public.tenant_atual_id();
+  v_usuario          text;
+  v_produto          text;
+  v_autorizador      text;
+  v_autorizador_auth uuid;
+  v_antes            numeric;
+  v_depois           numeric;
+  v_minimo           numeric;
+  v_ate              timestamptz;
 BEGIN
   v_usuario := public.estoque_quem_ajusta();
 
@@ -311,9 +421,10 @@ BEGIN
   END IF;
   -- A coluna do saldo é numeric sem teto, e o app lê o saldo como número do
   -- JavaScript, que vira infinito depois de 1e308 (ajuste 1 da revisão). Um
-  -- bilhão fica muito acima de qualquer estoque e muito abaixo disso.
+  -- bilhão fica muito acima de qualquer estoque e muito abaixo disso. A frase
+  -- fala do número digitado: a entrada pode somar o saldo além de 1 bilhão.
   IF p_quantidade > 1000000000 THEN
-    RAISE EXCEPTION 'Quantidade grande demais. O estoque aceita até 1 bilhão, confira o número digitado.'
+    RAISE EXCEPTION 'A quantidade passa de 1 bilhão, confira o número digitado.'
       USING ERRCODE = 'invalid_parameter_value';
   END IF;
   IF p_modo = 'entrada' AND NOT (p_quantidade > 0) THEN
@@ -358,13 +469,38 @@ BEGIN
 
   -- Por último, a liberação deste login neste estabelecimento, no prazo.
   -- Travada: o bloquear de outra aba espera esta gravação terminar.
-  SELECT l.autorizado_por INTO v_autorizador
+  SELECT l.autorizado_por, l.autorizador_auth_id INTO v_autorizador, v_autorizador_auth
     FROM public.estoque_liberacoes l
    WHERE l.tenant_id = v_tenant
      AND l.auth_id = auth.uid()
      AND l.liberado_ate > now()
    FOR UPDATE;
   IF v_autorizador IS NULL THEN
+    RAISE EXCEPTION 'A liberação do estoque venceu. Digite a senha de um gerente ou admin de novo.'
+      USING ERRCODE = 'GME01';
+  END IF;
+
+  -- Quem deu a senha ainda pode liberar, antes de gravar e de renovar
+  -- (integração da rodada 209): sem isso, o gerente desligado, rebaixado ou
+  -- sem a permissão Estoque depois de liberar seguia renovando a liberação a
+  -- cada ajuste e ficando na trilha como quem liberou, sem fim. A mesma
+  -- leitura da permissão da estoque_autorizador_pela_senha. A recusa desfaz a
+  -- chamada inteira, então a liberação não é apagada aqui: ela para de valer
+  -- agora, não renova mais, e a tela que recebe o GME01 a apaga (bloquear).
+  IF NOT EXISTS (
+    SELECT 1
+      FROM public.users pu
+      LEFT JOIN public.role_permissions rp ON rp.tenant_id = pu.tenant_id AND rp.role = pu.role
+     WHERE pu.auth_id   = v_autorizador_auth
+       AND pu.role      IN ('admin', 'gerente')
+       AND pu.active    = true
+       AND pu.tenant_id = v_tenant
+       AND CASE
+             WHEN jsonb_typeof(pu.permissions) = 'object' AND pu.permissions ? 'estoque' THEN pu.permissions ->> 'estoque' = 'true'
+             WHEN jsonb_typeof(rp.permissions) = 'object' AND rp.permissions ? 'estoque' THEN rp.permissions ->> 'estoque' = 'true'
+             ELSE pu.role IN ('admin', 'gerente')
+           END IS TRUE
+  ) THEN
     RAISE EXCEPTION 'A liberação do estoque venceu. Digite a senha de um gerente ou admin de novo.'
       USING ERRCODE = 'GME01';
   END IF;

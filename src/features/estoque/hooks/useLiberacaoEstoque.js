@@ -119,8 +119,18 @@ export function useLiberacaoEstoque({ aoVencer } = {}) {
     if (prazoRef.current) contarPrazo();
   };
 
-  /** O banco disse que a liberação venceu (GME01): não há o que apagar lá. */
-  const venceu = () => encerrar(LIBERACAO_VENCIDA);
+  /**
+   * O banco recusou a liberação (GME01): venceu, ou quem liberou foi desligado
+   * ou perdeu a permissão Estoque com ela ainda no prazo. A recusa desfaz a
+   * chamada no banco, então a tela apaga a liberação de lá, como no Bloquear.
+   */
+  const venceu = () => {
+    const noBanco = noBancoRef.current;
+    encerrar(LIBERACAO_VENCIDA);
+    if (noBanco) {
+      Promise.resolve(bloquearEstoqueNoBanco()).catch(() => {});
+    }
+  };
 
   // Sair da tela liberada apaga a liberação no banco.
   useEffect(() => () => {

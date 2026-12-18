@@ -14,6 +14,7 @@ import {
   MENSALIDADE_NO_ESTOQUE,
   ESTOQUE_SEM_CONFIRMACAO,
   LIBERACAO_INDISPONIVEL,
+  QUANTIDADE_ACIMA_DO_TETO,
   recusaDoEstoque,
   recusaDaLiberacao,
 } from "./liberacaoEstoque";
@@ -25,6 +26,7 @@ afterEach(() => {
 const FRASES = [
   SENHA_RECUSADA_NO_ESTOQUE, SENHA_NECESSARIA_NO_ESTOQUE, LIBERACAO_VENCIDA, LIBERACAO_VENCIDA_SEM_GRAVAR,
   ESTOQUE_SEM_INTERNET, MENSALIDADE_NO_ESTOQUE, ESTOQUE_SEM_CONFIRMACAO, LIBERACAO_INDISPONIVEL,
+  QUANTIDADE_ACIMA_DO_TETO,
 ];
 
 describe("frases do estoque com a liberação no banco", () => {
@@ -46,6 +48,16 @@ describe("frases do estoque com a liberação no banco", () => {
 
   it("o código da liberação vencida é o próprio do banco", () => {
     expect(CODIGO_LIBERACAO_VENCIDA_NO_BANCO).toBe("GME01");
+  });
+
+  it("a frase do teto fala do número digitado, sem prometer um limite do estoque (a entrada soma além dele)", () => {
+    expect(QUANTIDADE_ACIMA_DO_TETO).toContain("1 bilhão");
+    expect(QUANTIDADE_ACIMA_DO_TETO).toContain("confira o número digitado");
+    expect(QUANTIDADE_ACIMA_DO_TETO).not.toMatch(/estoque aceita/i);
+  });
+
+  it("a tela mostra a frase do teto que o banco devolve", () => {
+    expect(recusaDoEstoque({ code: "22023", message: QUANTIDADE_ACIMA_DO_TETO })).toEqual({ code: "recusado", message: QUANTIDADE_ACIMA_DO_TETO });
   });
 });
 

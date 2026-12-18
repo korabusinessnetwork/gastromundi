@@ -347,6 +347,70 @@ SELECT teste.conferir(teste.liberado_por102('c1020000-0000-0000-0000-00000000000
 SELECT teste.conferir(teste.saldo102(101) = 9, '7. só a gravação liberada entrou');
 ROLLBACK;
 
+-- 7, continuação (integração da rodada 209): a renovação confere de novo quem
+-- liberou. Antes, a Carla liberava com a senha do Gil, o Gil era desligado, e
+-- cada ajuste seguinte renovava por mais 15 minutos e gravava "liberado por
+-- Gil" sem fim. Agora cada ajuste confere que o login do Gil segue ativo,
+-- gerente ou admin, neste estabelecimento e com a permissão Estoque; se não,
+-- GME01 (a tela pede a senha de novo), sem gravar, sem trilha e sem renovar.
+BEGIN;
+SELECT teste.funcionarios102();
+SELECT teste.saldos102();
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.liberar102('senha-do-gil');
+SELECT teste.conferir(teste.ajustou102(teste.ajustar102(101, 'entrada', 1), 9), '7. liberada pelo Gil, a Carla grava');
+RESET ROLE;
+SELECT teste.conferir((SELECT autorizador_auth_id = 'c1020000-0000-0000-0000-00000000000b' AND autorizado_por = 'Gil Gerente'
+                         FROM public.estoque_liberacoes WHERE auth_id = 'c1020000-0000-0000-0000-00000000000a'),
+  '7. a liberação guarda o login do Gil, além do nome');
+UPDATE public.users SET active = false WHERE id = 10202;
+UPDATE public.estoque_liberacoes SET liberado_ate = now() + interval '1 minute'
+ WHERE auth_id = 'c1020000-0000-0000-0000-00000000000a';
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.vencida102(teste.ajustar102(101, 'entrada', 1)),
+  '7. com o Gil desligado depois de liberar, o ajuste seguinte cai em GME01');
+SELECT teste.conferir(teste.vencida102(teste.ajustar102(101, 'saldo', 50)),
+  '7. e o outro também, no ajuste do saldo');
+RESET ROLE;
+SELECT teste.conferir(teste.saldo102(101) = 9
+                  AND (SELECT count(*) = 1 FROM public.estoque_ajustes)
+                  AND (SELECT liberado_ate < now() + interval '2 minutes' FROM public.estoque_liberacoes
+                        WHERE auth_id = 'c1020000-0000-0000-0000-00000000000a'),
+  '7. sem gravar, sem trilha nova e sem renovar o prazo');
+UPDATE public.users SET active = true, permissions = '{"estoque": false}' WHERE id = 10202;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.vencida102(teste.ajustar102(101, 'entrada', 1)),
+  '7. com o Estoque tirado do Gil depois de liberar, também');
+RESET ROLE;
+UPDATE public.users SET permissions = NULL WHERE id = 10202;
+INSERT INTO public.role_permissions (tenant_id, role, permissions) VALUES (:A, 'gerente', '{"estoque": false}')
+ON CONFLICT (tenant_id, role) DO UPDATE SET permissions = EXCLUDED.permissions;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.vencida102(teste.ajustar102(101, 'entrada', 1)),
+  '7. com o Estoque tirado do cargo gerente neste estabelecimento, também');
+RESET ROLE;
+DELETE FROM public.role_permissions WHERE tenant_id = :A AND role = 'gerente';
+UPDATE public.users SET role = 'caixa', permissions = '{"estoque": true}' WHERE id = 10202;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.vencida102(teste.ajustar102(101, 'entrada', 1)),
+  '7. com o Gil rebaixado a caixa, mesmo com o Estoque marcado, também (quem dá a senha é gerente ou admin)');
+RESET ROLE;
+UPDATE public.users SET role = 'gerente', permissions = NULL, tenant_id = :B WHERE id = 10202;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.vencida102(teste.ajustar102(101, 'entrada', 1)),
+  '7. com o cadastro do Gil em outro estabelecimento, também');
+SELECT teste.conferir(teste.liberar102('senha-da-ana') ->> 'autorizado_por' = 'Ana Admin'
+                  AND teste.ajustou102(teste.ajustar102(101, 'entrada', 1), 10),
+  '7. com a senha da Ana, a Carla volta a gravar');
+RESET ROLE;
+SELECT teste.conferir(teste.saldo102(101) = 10
+                  AND (SELECT count(*) = 2 FROM public.estoque_ajustes)
+                  AND (SELECT autorizado_por = 'Ana Admin' FROM public.estoque_ajustes ORDER BY id DESC LIMIT 1)
+                  AND (SELECT autorizador_auth_id = 'c1020000-0000-0000-0000-00000000000e' FROM public.estoque_liberacoes
+                        WHERE auth_id = 'c1020000-0000-0000-0000-00000000000a'),
+  '7. e a trilha e a liberação passam a ter a Ana');
+ROLLBACK;
+
 -- 8. Os parâmetros são conferidos antes da liberação: modo, quantidade e
 -- produto do estabelecimento.
 BEGIN;
@@ -370,9 +434,11 @@ SELECT teste.conferir(teste.ajustar102(101, 'saldo', -1) ->> 'erro' = '22023 O s
   '8. saldo negativo é recusado');
 -- Ajuste 1 da revisão: a coluna do saldo é numeric sem teto, e o app lê o
 -- saldo como número do JavaScript, que vira infinito depois de 1e308.
-SELECT teste.conferir(teste.ajustar102(101, 'saldo', 1e400) ->> 'erro' = '22023 Quantidade grande demais. O estoque aceita até 1 bilhão, confira o número digitado.'
-                  AND teste.ajustar102(101, 'entrada', 1000000001) ->> 'erro' LIKE '22023 Quantidade grande demais%'
-                  AND teste.ajustar102(101, 'saldo', 1000000000.5) ->> 'erro' LIKE '22023 Quantidade grande demais%',
+-- A frase fala do número digitado, não de um limite do estoque: a entrada soma
+-- além de 1 bilhão (integração da rodada 209).
+SELECT teste.conferir(teste.ajustar102(101, 'saldo', 1e400) ->> 'erro' = '22023 A quantidade passa de 1 bilhão, confira o número digitado.'
+                  AND teste.ajustar102(101, 'entrada', 1000000001) ->> 'erro' LIKE '22023 A quantidade passa de 1 bilhão%'
+                  AND teste.ajustar102(101, 'saldo', 1000000000.5) ->> 'erro' LIKE '22023 A quantidade passa de 1 bilhão%',
   '8. quantidade acima de 1 bilhão é recusada');
 SELECT teste.conferir(teste.ajustar102(201, 'saldo', 1) ->> 'erro' = '22023 Este produto não foi encontrado no estabelecimento. Atualize a tela e tente de novo.'
                   AND teste.ajustar102(999999, 'entrada', 1) ->> 'erro' LIKE '22023 Este produto%',
@@ -620,4 +686,83 @@ SELECT teste.conferir(teste.linhas102($$UPDATE public.estoque SET quantidade = 5
   '14. o dono do banco continua gravando o saldo direto');
 SELECT teste.conferir(teste.saldo102(201) = 21 AND teste.saldo102(101) = 55,
   '14. o servidor também (a importação pela função do servidor usa esse caminho)');
+ROLLBACK;
+
+-- 15. A permissão Estoque vale também para quem dá a senha (decisão do dono,
+-- integração da rodada 209). A senha certa de um gerente ou admin sem a
+-- permissão, lida como a de quem pede (a do funcionário, senão a do cargo
+-- neste estabelecimento, senão o padrão), não libera o estoque para ninguém.
+-- A resposta é igual à da senha errada e conta como falha no mesmo limite:
+-- sem isso, a janela do estoque diria quais senhas são de gerência, e elas
+-- servem no cancelamento e na sangria.
+BEGIN;
+SELECT teste.funcionarios102();
+SELECT teste.saldos102();
+UPDATE public.users SET permissions = '{"estoque": false}' WHERE id = 10202;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.liberar102('senha-do-gil')
+  = '{"liberado": false, "recusa": "senha_incorreta", "mensagem": "Senha incorreta. Apenas administrador ou gerente pode liberar."}'::jsonb,
+  '15. a senha certa do Gil, com o Estoque tirado dele, volta igual à senha errada');
+RESET ROLE;
+SELECT teste.conferir(teste.falhas102('c1020000-0000-0000-0000-00000000000a') = 1
+                  AND teste.liberado_por102('c1020000-0000-0000-0000-00000000000a') IS NULL,
+  '15. e conta como falha, sem liberar nada');
+UPDATE public.users SET permissions = NULL WHERE id = 10202;
+INSERT INTO public.role_permissions (tenant_id, role, permissions) VALUES
+  (:A, 'gerente', '{"estoque": false}'), (:A, 'admin', '{"estoque": false}')
+ON CONFLICT (tenant_id, role) DO UPDATE SET permissions = EXCLUDED.permissions;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.liberar102('senha-do-gil') ->> 'recusa' = 'senha_incorreta',
+  '15. nem com o Estoque tirado do cargo gerente neste estabelecimento');
+SELECT teste.conferir(teste.liberar102('senha-da-ana') ->> 'recusa' = 'senha_incorreta',
+  '15. nem a senha da admin, com o Estoque tirado do cargo admin');
+RESET ROLE;
+SELECT teste.conferir(teste.falhas102('c1020000-0000-0000-0000-00000000000a') = 3
+                  AND teste.liberado_por102('c1020000-0000-0000-0000-00000000000a') IS NULL,
+  '15. as três contaram como falha');
+UPDATE public.users SET permissions = '{"estoque": true}' WHERE id = 10202;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.liberar102('senha-do-gil') ->> 'autorizado_por' = 'Gil Gerente',
+  '15. com o Estoque marcado no cadastro do Gil, por cima do cargo, a senha dele libera');
+RESET ROLE;
+SELECT teste.conferir(teste.falhas102('c1020000-0000-0000-0000-00000000000a') = 3,
+  '15. e liberar não apagou as falhas de antes');
+ROLLBACK;
+
+-- 15. Com a permissão, a senha libera; o cargo de outro estabelecimento não
+-- pesa; e com a mesma senha em duas contas vale a primeira que tem a permissão.
+BEGIN;
+SELECT teste.funcionarios102();
+SELECT teste.saldos102();
+INSERT INTO public.role_permissions (tenant_id, role, permissions) VALUES (:B, 'gerente', '{"estoque": false}')
+ON CONFLICT (tenant_id, role) DO UPDATE SET permissions = EXCLUDED.permissions;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.liberar102('senha-do-gil') ->> 'autorizado_por' = 'Gil Gerente',
+  '15. a senha do gerente com a permissão (o padrão do cargo) libera, e o cargo sem o Estoque na loja B não pesa na loja A');
+RESET ROLE;
+UPDATE public.users SET permissions = '{"estoque": false}' WHERE id = 10202;
+UPDATE auth.users SET encrypted_password = extensions.crypt('senha-do-gil', extensions.gen_salt('bf'))
+ WHERE id = 'c1020000-0000-0000-0000-00000000000e';
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.liberar102('senha-do-gil') ->> 'autorizado_por' = 'Ana Admin',
+  '15. com a senha do Gil igual à da Ana, vale a Ana: o Gil, sem a permissão, não conta, mesmo cadastrado antes');
+RESET ROLE;
+SELECT teste.conferir(teste.falhas102('c1020000-0000-0000-0000-00000000000a') = 0, '15. nenhuma falha contada');
+ROLLBACK;
+
+-- 15. A senha de gerência sem a permissão gasta o mesmo limite: depois de
+-- cinco, nem a senha de quem tem a permissão libera.
+BEGIN;
+SELECT teste.funcionarios102();
+SELECT teste.saldos102();
+UPDATE public.users SET permissions = '{"estoque": false}' WHERE id = 10202;
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT count(*) = 5 FROM generate_series(1, 5) AS g(n) WHERE teste.liberar102('senha-do-gil') ->> 'recusa' = 'senha_incorreta'),
+  '15. cinco vezes a senha certa do Gil sem a permissão, cinco recusas iguais à da senha errada');
+SELECT teste.conferir(teste.liberar102('senha-da-ana') ->> 'erro' = 'P0001 Muitas tentativas de senha. Aguarde um minuto e tente novamente.',
+  '15. na sexta, nem a senha da Ana libera');
+RESET ROLE;
+SELECT teste.conferir(teste.falhas102('c1020000-0000-0000-0000-00000000000a') = 5
+                  AND teste.liberado_por102('c1020000-0000-0000-0000-00000000000a') IS NULL,
+  '15. as cinco contaram no limite, e a caixa continua sem liberação');
 ROLLBACK;

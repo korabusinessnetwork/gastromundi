@@ -34,6 +34,13 @@ export const MENSALIDADE_NO_ESTOQUE =
 export const ESTOQUE_SEM_CONFIRMACAO = "O sistema não confirmou a gravação. Confira o saldo antes de tentar de novo.";
 /** A conferência da senha não respondeu do jeito esperado. */
 export const LIBERACAO_INDISPONIVEL = "Não foi possível conferir a senha agora. Tente de novo em instantes.";
+/**
+ * A quantidade acima do teto da ajustar_estoque. A tela mostra a frase que o
+ * banco devolve (recusa `recusado`); o guard estoqueComAutorizacaoSqlGuard
+ * confere que as duas não divergem. Fala do número digitado, e não de um
+ * limite do estoque, que a entrada pode passar somando.
+ */
+export const QUANTIDADE_ACIMA_DO_TETO = "A quantidade passa de 1 bilhão, confira o número digitado.";
 
 // Texto técnico do Postgres que nunca vai para a tela.
 const TECNICO = /permission denied|violates|policy|does not exist|syntax|null value/i;

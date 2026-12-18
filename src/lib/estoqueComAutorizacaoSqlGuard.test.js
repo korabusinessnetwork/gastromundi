@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { describe, it, expect } from "vitest";
 import { ROLES } from "@/constants/roles";
@@ -10,6 +10,7 @@ import {
   CODIGO_LIBERACAO_VENCIDA_NO_BANCO,
   LIBERACAO_VENCIDA,
   PRAZO_DA_LIBERACAO_MINUTOS,
+  QUANTIDADE_ACIMA_DO_TETO,
 } from "@/features/estoque/regras/liberacaoEstoque";
 
 /**
@@ -23,18 +24,26 @@ import {
  * direto, que antes as regras de public.estoque aceitavam de caixa, gerente e
  * admin sem senha.
  *
+ * Integração da rodada 209: a permissão Estoque vale também para quem dá a
+ * senha (decisão do dono). A senha é conferida pela estoque_autorizador_pela_senha,
+ * que é a autorizador_pela_senha vigente linha a linha mais o filtro da
+ * permissão; e cada ajuste confere de novo o login de quem liberou antes de
+ * gravar e de renovar o prazo.
+ *
  * Comportamento real em scripts/cenarios-banco/102-estoque-com-autorizacao.sql.
  */
 
 const RAIZ = process.cwd();
 const NOME = "20270211_estoque_com_autorizacao";
-const CAMINHO = join(RAIZ, "supabase", "migrations", `${NOME}.sql`);
+const DIR = join(RAIZ, "supabase", "migrations");
+const CAMINHO = join(DIR, `${NOME}.sql`);
 const semComentario = (sql) => sql.split("\n").map((l) => l.replace(/--.*$/, "")).join("\n");
 const CRU = existsSync(CAMINHO) ? readFileSync(CAMINHO, "utf8").replace(/\r/g, "") : "";
 const SQL = semComentario(CRU);
 const lerFonte = (...partes) => readFileSync(join(RAIZ, ...partes), "utf8").replace(/\r/g, "");
 
 const QUEM = "public.estoque_quem_ajusta()";
+const AUTORIZADOR = "public.estoque_autorizador_pela_senha(p_senha text)";
 const LIBERAR = "public.liberar_estoque(p_senha text)";
 const BLOQUEAR = "public.bloquear_estoque()";
 const AJUSTAR = "public.ajustar_estoque(p_produto_id bigint, p_modo text, p_quantidade numeric, p_op_id uuid DEFAULT NULL)";
@@ -49,12 +58,67 @@ const corpoDe = (sql, cabecalho) => {
   return sql.slice(inicio, fim < 0 ? undefined : fim);
 };
 const escapar = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const normalizar = (sql) => sql.replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
+/** Troca `de` por `para` exatamente uma vez, ou devolve null. */
+const trocarUmaVez = (texto, de, para) => (texto === null || texto.split(de).length !== 2 ? null : texto.replace(de, para));
 const intervaloDoPrazo = `interval '${PRAZO_DA_LIBERACAO_MINUTOS} minutes'`;
 /** O teto da quantidade (ajuste 1 da revisão): bem abaixo de onde o número do JavaScript vira infinito. */
 const TETO_DA_QUANTIDADE = 1000000000;
 
 /** O cargo que o app abre a tela de Estoque por padrão, dos que mexem no estoque. */
 const CARGOS_COM_ESTOQUE_POR_PADRAO = ["admin", "gerente", "caixa"].filter((c) => ROLES[c].permissions.estoque).sort().join();
+const PADRAO_EM_SQL = CARGOS_COM_ESTOQUE_POR_PADRAO.split(",").map((c) => `'${c}'`).join(", ");
+
+/**
+ * A permissão Estoque de um cadastro de gerência (pu), lida como a
+ * estoque_quem_ajusta lê: a do funcionário quando a chave existe, senão a do
+ * cargo neste estabelecimento (rp), senão o padrão do roles.js. Só `true` vale
+ * sim. É a mesma leitura no autorizador da senha e na conferência de cada ajuste.
+ */
+const JUNCAO_DO_CARGO = "LEFT JOIN public.role_permissions rp ON rp.tenant_id = pu.tenant_id AND rp.role = pu.role";
+const FILTRO_DA_PERMISSAO = normalizar(`CASE
+  WHEN jsonb_typeof(pu.permissions) = 'object' AND pu.permissions ? 'estoque' THEN pu.permissions ->> 'estoque' = 'true'
+  WHEN jsonb_typeof(rp.permissions) = 'object' AND rp.permissions ? 'estoque' THEN rp.permissions ->> 'estoque' = 'true'
+  ELSE pu.role IN (${PADRAO_EM_SQL})
+END IS TRUE`);
+
+/** A última migration que define cada função e o corpo dela ali. */
+function definicoesVigentes(excluir) {
+  const arquivos = readdirSync(DIR).filter((n) => n.endsWith(".sql") && n !== excluir).sort();
+  const vigentes = new Map();
+  for (const arquivo of arquivos) {
+    const sql = semComentario(readFileSync(join(DIR, arquivo), "utf8").replace(/\r/g, ""));
+    for (const m of sql.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\s*\(/g)) {
+      const abre = /AS (\$\w*\$)/.exec(sql.slice(m.index));
+      if (!abre) continue;
+      const inicioCorpo = m.index + abre.index + abre[0].length;
+      const fim = sql.indexOf(`${abre[1]};`, inicioCorpo);
+      vigentes.set(m[1], { arquivo, corpo: sql.slice(m.index, fim < 0 ? undefined : fim) });
+    }
+  }
+  return vigentes;
+}
+/** A autorizador_pela_senha vigente antes desta migration (a das janelas de cancelamento e de sangria). */
+const AUTORIZADOR_VIGENTE = definicoesVigentes(`${NOME}.sql`).get("autorizador_pela_senha");
+
+/**
+ * O autorizador do estoque é a autorizador_pela_senha vigente linha a linha,
+ * com só estas trocas: o nome, devolver o users.id do dono da senha (a
+ * liberar_estoque lê dele o nome e o login) e o filtro da permissão Estoque nos
+ * candidatos. A senha de quem não tem a permissão cai no ramo da falha, igual à
+ * errada: mesma resposta e mesmo limite de tentativas.
+ */
+const TROCAS_DO_AUTORIZADOR = [
+  ["CREATE OR REPLACE FUNCTION public.autorizador_pela_senha(p_senha text) RETURNS text",
+    "CREATE OR REPLACE FUNCTION public.estoque_autorizador_pela_senha(p_senha text) RETURNS bigint"],
+  ["v_nome text;", "v_id bigint;"],
+  ["SELECT COALESCE(NULLIF(btrim(pu.name), ''), pu.username) INTO v_nome FROM public.users pu JOIN auth.users au ON au.id = pu.auth_id WHERE",
+    `SELECT pu.id INTO v_id FROM public.users pu JOIN auth.users au ON au.id = pu.auth_id ${JUNCAO_DO_CARGO} WHERE`],
+  ["AND pu.tenant_id = public.tenant_atual_id() AND au.encrypted_password",
+    `AND pu.tenant_id = public.tenant_atual_id() AND ${FILTRO_DA_PERMISSAO} AND au.encrypted_password`],
+  ["IF v_nome IS NULL THEN", "IF v_id IS NULL THEN"],
+  ["RETURN v_nome;", "RETURN v_id;"],
+];
 
 /** As duas tabelas novas: RLS, isolamento RESTRICTIVE e nenhuma porta além da leitura da trilha. */
 function problemasDasTabelas(sql) {
@@ -70,6 +134,8 @@ function problemasDasTabelas(sql) {
     }
   }
   if (!/PRIMARY KEY \(tenant_id, auth_id\)/.test(sql)) problemas.push("mais de uma liberação por login");
+  const liberacoes = sql.match(/CREATE TABLE IF NOT EXISTS public\.estoque_liberacoes \(([\s\S]*?)\n\);/)?.[1] ?? "";
+  if (!/\n  autorizador_auth_id\s+uuid\s+NOT NULL,/.test(liberacoes)) problemas.push("a liberação não guarda o login de quem deu a senha");
   const regras = [...sql.matchAll(/CREATE POLICY (\w+) ON public\.(\w+)([^;]*);/g)];
   const abertas = regras.filter((r) => !/AS RESTRICTIVE/.test(r[3])).map((r) => `${r[1]} em ${r[2]}`);
   if (abertas.join() !== "estoque_ajustes_select_gerencia em estoque_ajustes") problemas.push(`regras de acesso a mais: ${abertas.join(", ")}`);
@@ -115,6 +181,22 @@ function problemasDoQuem(sql) {
   return problemas;
 }
 
+/** O autorizador do estoque: a autorizador_pela_senha vigente mais o filtro da permissão Estoque, fora da API. */
+function problemasDoAutorizador(sql) {
+  const corpo = corpoDe(sql, AUTORIZADOR);
+  if (!corpo) return ["sem o autorizador próprio do estoque"];
+  const problemas = [];
+  const esperado = TROCAS_DO_AUTORIZADOR.reduce((texto, [de, para]) => trocarUmaVez(texto, de, para), normalizar(AUTORIZADOR_VIGENTE?.corpo ?? ""));
+  if (esperado === null) problemas.push("a autorizador_pela_senha vigente mudou e a conferência linha a linha precisa ser revista");
+  else if (normalizar(corpo) !== esperado) problemas.push("o autorizador do estoque não é a autorizador_pela_senha vigente com só o filtro da permissão Estoque");
+  if (/DELETE FROM public\.senha_admin_tentativas/.test(corpo)) problemas.push("o autorizador do estoque apaga as falhas no acerto");
+  if (!sql.includes("REVOKE ALL ON FUNCTION public.estoque_autorizador_pela_senha(text) FROM PUBLIC, anon, authenticated, service_role;")) {
+    problemas.push("o autorizador do estoque é chamável pela API e diria de quem é uma senha");
+  }
+  if (/GRANT [^;]*ON FUNCTION public\.estoque_autorizador_pela_senha/.test(sql)) problemas.push("o autorizador do estoque é chamável pela API e diria de quem é uma senha");
+  return problemas;
+}
+
 /** Liberar: as conferências, a senha por último, a errada devolvida, 15 minutos. */
 function problemasDaLiberacao(sql) {
   const corpo = corpoDe(sql, LIBERAR);
@@ -122,15 +204,16 @@ function problemasDaLiberacao(sql) {
   const problemas = [];
   if (!/RETURNS json\s+/.test(corpo) || !CABECALHO_DEFINER.test(corpo)) problemas.push("liberar não devolve json, não roda como dono ou não fixa o search_path");
   const posQuem = corpo.indexOf("PERFORM public.estoque_quem_ajusta();");
-  const posSenha = corpo.indexOf("public.autorizador_pela_senha(p_senha)");
+  const posSenha = corpo.indexOf("public.estoque_autorizador_pela_senha(p_senha)");
   if (posQuem < 0) problemas.push("liberar não confere quem pede");
-  if (posSenha < 0) return [...problemas, "liberar não confere a senha pela autorizador_pela_senha"];
+  if (corpo.includes("public.autorizador_pela_senha(")) problemas.push("liberar aceita a senha de gerente ou admin sem a permissão Estoque");
+  if (posSenha < 0) return [...problemas, "liberar não confere a senha pela estoque_autorizador_pela_senha"];
   if (posQuem > posSenha) problemas.push("liberar confere a senha antes de quem pede, e a recusa gasta tentativa");
   const branco = corpo.indexOf("IF NULLIF(btrim(coalesce(p_senha, '')), '') IS NULL THEN");
   if (branco < 0 || branco > posSenha || !corpo.slice(branco, posSenha).includes(`'${SENHA_NECESSARIA_NO_ESTOQUE}'`)) {
     problemas.push("a senha em branco gasta tentativa ou não pede a senha com a frase da janela");
   }
-  const errada = corpo.match(/v_autorizador := public\.autorizador_pela_senha\(p_senha\);\s+IF v_autorizador IS NULL THEN([\s\S]*?)END IF;/)?.[1] ?? "";
+  const errada = corpo.match(/v_autorizador_id := public\.estoque_autorizador_pela_senha\(p_senha\);\s+IF v_autorizador_id IS NULL THEN([\s\S]*?)END IF;/)?.[1] ?? "";
   if (!errada) problemas.push("a senha errada não é tratada");
   if (/RAISE/.test(errada)) problemas.push("a senha errada levanta erro e desfaz a tentativa contada");
   if (!/RETURN json_build_object\(/.test(errada) || !errada.includes("'senha_incorreta'") || !errada.includes(`'${SENHA_RECUSADA_NO_ESTOQUE}'`)) {
@@ -139,8 +222,13 @@ function problemasDaLiberacao(sql) {
   if (!corpo.includes(`v_ate := now() + ${intervaloDoPrazo};`)) problemas.push("o prazo da liberação não é o do app");
   const grava = corpo.indexOf("INSERT INTO public.estoque_liberacoes");
   if (grava < posSenha) problemas.push("grava a liberação antes de conferir a senha");
-  if (!/VALUES \(v_tenant, auth\.uid\(\), v_autorizador, now\(\), v_ate\)\s+ON CONFLICT \(tenant_id, auth_id\) DO UPDATE/.test(corpo)) {
+  const dono = corpo.search(/SELECT COALESCE\(NULLIF\(btrim\(u\.name\), ''\), u\.username\), u\.auth_id\s+INTO v_autorizador, v_autorizador_auth\s+FROM public\.users u\s+WHERE u\.id = v_autorizador_id;/);
+  if (dono < posSenha) problemas.push("o nome e o login guardados não são os do dono da senha");
+  if (!/VALUES \(v_tenant, auth\.uid\(\), v_autorizador, v_autorizador_auth, now\(\), v_ate\)\s+ON CONFLICT \(tenant_id, auth_id\) DO UPDATE/.test(corpo)) {
     problemas.push("a liberação não é a do login neste estabelecimento, com o dono da senha");
+  }
+  if (!/SET autorizado_por\s+= EXCLUDED\.autorizado_por,\s+autorizador_auth_id = EXCLUDED\.autorizador_auth_id,\s+liberado_em\s+= EXCLUDED\.liberado_em,\s+liberado_ate\s+= EXCLUDED\.liberado_ate;/.test(corpo)) {
+    problemas.push("liberar de novo não troca o dono da senha guardado");
   }
   if (!/'liberado', true,\s+'autorizado_por', v_autorizador,\s+'ate', v_ate/.test(corpo)) problemas.push("não devolve quem liberou e até quando");
   return problemas;
@@ -160,6 +248,8 @@ function problemasDoAjuste(sql) {
   if (!/IF p_modo = 'entrada' AND NOT \(p_quantidade > 0\) THEN\s+RAISE EXCEPTION/.test(corpo)) problemas.push("aceita entrada zero ou negativa");
   if (!new RegExp(`IF p_quantidade > ${TETO_DA_QUANTIDADE} THEN\\s+RAISE EXCEPTION '[^']+'\\s+USING ERRCODE = 'invalid_parameter_value';`).test(corpo)) {
     problemas.push("aceita quantidade sem teto, que o app lê como infinita");
+  } else if (!new RegExp(`IF p_quantidade > ${TETO_DA_QUANTIDADE} THEN\\s+RAISE EXCEPTION '${escapar(QUANTIDADE_ACIMA_DO_TETO)}'`).test(corpo)) {
+    problemas.push("a frase do teto não é a do app");
   }
   if (!/IF p_modo = 'saldo' AND p_quantidade < 0 THEN\s+RAISE EXCEPTION/.test(corpo)) problemas.push("aceita saldo negativo");
   if (!/FROM public\.products p\s+WHERE p\.id = p_produto_id\s+AND p\.tenant_id = v_tenant;/.test(corpo)) problemas.push("mexe em produto de outro estabelecimento");
@@ -179,6 +269,24 @@ function problemasDoAjuste(sql) {
   }
   if (!new RegExp(`IF v_autorizador IS NULL THEN\\s+RAISE EXCEPTION '${escapar(LIBERACAO_VENCIDA)}'\\s+USING ERRCODE = '${CODIGO_LIBERACAO_VENCIDA_NO_BANCO}';`).test(corpo)) {
     problemas.push("sem a liberação passa, ou sem o código e a frase que a tela reconhece");
+  }
+  if (!/SELECT l\.autorizado_por, l\.autorizador_auth_id INTO v_autorizador, v_autorizador_auth\s+FROM public\.estoque_liberacoes l/.test(corpo)) {
+    problemas.push("o ajuste não lê o login de quem liberou");
+  }
+  // A cada ajuste, o login de quem liberou segue ativo, gerente ou admin, neste
+  // estabelecimento e com a permissão Estoque; senão GME01, antes de gravar e
+  // de renovar (integração da rodada 209).
+  const reconfere = `IF NOT EXISTS (SELECT 1 FROM public.users pu ${JUNCAO_DO_CARGO} WHERE pu.auth_id = v_autorizador_auth AND pu.role IN ('admin', 'gerente') AND pu.active = true AND pu.tenant_id = v_tenant AND ${FILTRO_DA_PERMISSAO}) THEN RAISE EXCEPTION '${LIBERACAO_VENCIDA}' USING ERRCODE = '${CODIGO_LIBERACAO_VENCIDA_NO_BANCO}'; END IF;`;
+  const normal = normalizar(corpo);
+  const posReconfere = normal.indexOf(reconfere);
+  if (posReconfere < 0) {
+    problemas.push("o ajuste não confere de novo quem liberou (ativo, gerente ou admin, neste estabelecimento, com a permissão Estoque)");
+  } else {
+    const depoisDe = (trecho) => normal.indexOf(trecho) >= 0 && normal.indexOf(trecho) < posReconfere;
+    if (!depoisDe("FROM public.estoque_liberacoes l")) problemas.push("confere quem liberou antes de ler a liberação");
+    if (depoisDe("INSERT INTO public.estoque (produto_id, tenant_id)") || depoisDe("UPDATE public.estoque e") || depoisDe("UPDATE public.estoque_liberacoes l")) {
+      problemas.push("confere quem liberou depois de gravar ou de renovar o prazo");
+    }
   }
   if (!/SELECT e\.quantidade INTO v_antes\s+FROM public\.estoque e\s+WHERE e\.produto_id = p_produto_id\s+AND e\.tenant_id = v_tenant\s+FOR UPDATE;/.test(corpo)) {
     problemas.push("o saldo não é lido com a linha travada");
@@ -251,7 +359,7 @@ function problemasDoGatilho(sql) {
 }
 
 const todos = (sql) => [
-  ...problemasDasTabelas(sql), ...problemasDoQuem(sql), ...problemasDaLiberacao(sql), ...problemasDoAjuste(sql),
+  ...problemasDasTabelas(sql), ...problemasDoQuem(sql), ...problemasDoAutorizador(sql), ...problemasDaLiberacao(sql), ...problemasDoAjuste(sql),
   ...problemasDoBloqueio(sql), ...problemasDaImportacao(sql), ...problemasDoGatilho(sql),
 ];
 
@@ -267,6 +375,11 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
   it("quem mexe no estoque: cargo, cadastro ativo, permissão Estoque como o app lê, mensalidade", () => {
     expect(CARGOS_COM_ESTOQUE_POR_PADRAO).toBe("admin,gerente");
     expect(problemasDoQuem(SQL)).toEqual([]);
+  });
+
+  it("o autorizador do estoque é a autorizador_pela_senha vigente mais o filtro da permissão Estoque (decisão do dono)", () => {
+    expect(AUTORIZADOR_VIGENTE?.arquivo).toBe("20270210_sangria_com_autorizacao.sql");
+    expect(problemasDoAutorizador(SQL)).toEqual([]);
   });
 
   it("liberar_estoque confere quem pede e a senha por último, e guarda o dono da senha por 15 minutos", () => {
@@ -293,6 +406,7 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
     expect(corpoDe(SQL, LIBERAR)).toContain(`'${SENHA_RECUSADA_NO_ESTOQUE}'`);
     expect(corpoDe(SQL, LIBERAR)).toContain(`'${SENHA_NECESSARIA_NO_ESTOQUE}'`);
     expect(corpoDe(SQL, AJUSTAR)).toContain(`'${LIBERACAO_VENCIDA}'`);
+    expect(corpoDe(SQL, AJUSTAR)).toContain(`'${QUANTIDADE_ACIMA_DO_TETO}'`);
   });
 
   it("só quem está logado chama as funções, e a conferência e o gatilho ficam fora da API", () => {
@@ -300,7 +414,7 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
       expect(SQL).toContain(`REVOKE ALL ON FUNCTION public.${assinatura} FROM PUBLIC, anon;`);
       expect(SQL).toContain(`GRANT EXECUTE ON FUNCTION public.${assinatura} TO authenticated;`);
     }
-    expect(SQL).not.toMatch(/GRANT EXECUTE ON FUNCTION public\.(estoque_quem_ajusta|autorizador_pela_senha|estoque_saldo_so_pela_funcao)/);
+    expect(SQL).not.toMatch(/GRANT EXECUTE ON FUNCTION public\.(estoque_quem_ajusta|estoque_autorizador_pela_senha|autorizador_pela_senha|estoque_saldo_so_pela_funcao)/);
   });
 
   it("o app chama as funções com os nomes e parâmetros que o banco tem", () => {
@@ -357,9 +471,9 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
       // liberar
       ["  PERFORM public.estoque_quem_ajusta();\n", ""],
       [`      'mensagem', '${SENHA_RECUSADA_NO_ESTOQUE}'`, "      'mensagem', 'Senha errada.'"],
-      ["  IF v_autorizador IS NULL THEN\n    RETURN json_build_object(", "  IF v_autorizador IS NULL THEN\n    RAISE EXCEPTION 'senha' USING ERRCODE = 'GME09';\n    RETURN json_build_object("],
+      ["  IF v_autorizador_id IS NULL THEN\n    RETURN json_build_object(", "  IF v_autorizador_id IS NULL THEN\n    RAISE EXCEPTION 'senha' USING ERRCODE = 'GME09';\n    RETURN json_build_object("],
       ["  v_ate := now() + interval '15 minutes';\n  INSERT INTO public.estoque_liberacoes", "  v_ate := now() + interval '8 hours';\n  INSERT INTO public.estoque_liberacoes"],
-      ["VALUES (v_tenant, auth.uid(), v_autorizador, now(), v_ate)", "VALUES (v_tenant, auth.uid(), 'quem pediu', now(), v_ate)"],
+      ["VALUES (v_tenant, auth.uid(), v_autorizador, v_autorizador_auth, now(), v_ate)", "VALUES (v_tenant, auth.uid(), 'quem pediu', v_autorizador_auth, now(), v_ate)"],
       // ajustar
       ["  v_usuario := public.estoque_quem_ajusta();\n\n  IF p_modo", "  v_usuario := 'app';\n\n  IF p_modo"],
       ["NOT IN ('entrada', 'saldo') THEN", "NOT IN ('entrada', 'saldo', 'baixa') THEN"],
@@ -369,7 +483,8 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
       ["   WHERE p.id = p_produto_id\n     AND p.tenant_id = v_tenant;", "   WHERE p.id = p_produto_id;"],
       ["     AND l.liberado_ate > now()\n", "\n"],
       ["   WHERE l.tenant_id = v_tenant\n     AND l.auth_id = auth.uid()\n     AND l.liberado_ate", "   WHERE l.tenant_id = v_tenant\n     AND l.liberado_ate"],
-      ["USING ERRCODE = 'GME01'", "USING ERRCODE = 'P0001'"],
+      ["  IF v_autorizador IS NULL THEN\n    RAISE EXCEPTION 'A liberação do estoque venceu. Digite a senha de um gerente ou admin de novo.'\n      USING ERRCODE = 'GME01';",
+        "  IF v_autorizador IS NULL THEN\n    RAISE EXCEPTION 'A liberação do estoque venceu. Digite a senha de um gerente ou admin de novo.'\n      USING ERRCODE = 'P0001';"],
       ["    v_depois := v_antes + p_quantidade;", "    v_depois := p_quantidade;"],
       ["v_usuario, v_autorizador, p_op_id);", "v_usuario, v_usuario, p_op_id);"],
       ["  UPDATE public.estoque_liberacoes l\n     SET liberado_ate = v_ate\n   WHERE", "  UPDATE public.estoque_liberacoes l\n     SET liberado_em = v_ate\n   WHERE"],
@@ -399,7 +514,7 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
 
   it("a conferência pega a função que olha a liberação antes dos parâmetros ou da chave (prova da regex)", () => {
     const corpo = corpoDe(SQL, AJUSTAR);
-    const liberacao = corpo.match(/\n  SELECT l\.autorizado_por INTO v_autorizador[\s\S]*?USING ERRCODE = 'GME01';\n  END IF;\n/)?.[0];
+    const liberacao = corpo.match(/\n  SELECT l\.autorizado_por, l\.autorizador_auth_id INTO v_autorizador, v_autorizador_auth[\s\S]*?USING ERRCODE = 'GME01';\n  END IF;\n/)?.[0];
     expect(liberacao).toBeTruthy();
     const semLiberacao = SQL.replace(liberacao, "\n");
     const antesDoModo = semLiberacao.replace("\n  IF p_modo IS NULL OR p_modo NOT IN", `${liberacao}\n  IF p_modo IS NULL OR p_modo NOT IN`);
@@ -412,5 +527,73 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
     const quem = "  PERFORM public.estoque_quem_ajusta();\n";
     const trocado = SQL.replace(quem, "").replace("  v_ate := now() + interval '15 minutes';\n  INSERT INTO public.estoque_liberacoes", `${quem}  v_ate := now() + interval '15 minutes';\n  INSERT INTO public.estoque_liberacoes`);
     expect(problemasDaLiberacao(trocado)).toContain("liberar confere a senha antes de quem pede, e a recusa gasta tentativa");
+  });
+
+  it("a conferência do autorizador do estoque, da liberação e da renovação pega cada desvio (prova da regex)", () => {
+    // [função, de, para]: a troca vale só dentro do corpo daquela função.
+    const filtroNoAutorizador = corpoDe(SQL, AUTORIZADOR).match(/\n +AND CASE[\s\S]*?END IS TRUE\n/)?.[0] ?? "nada";
+    const filtroNoAjuste = corpoDe(SQL, AJUSTAR).match(/\n +AND CASE[\s\S]*?END IS TRUE\n/)?.[0] ?? "nada";
+    const reconfere = corpoDe(SQL, AJUSTAR).match(/\n  IF NOT EXISTS \([\s\S]*?USING ERRCODE = 'GME01';\n  END IF;\n/)?.[0] ?? "nada";
+    const mutantes = [
+      // o autorizador do estoque
+      [AUTORIZADOR, filtroNoAutorizador, "\n"],
+      [AUTORIZADOR, "WHEN jsonb_typeof(rp.permissions) = 'object' AND rp.permissions ? 'estoque' THEN rp.permissions ->> 'estoque' = 'true'\n", ""],
+      [AUTORIZADOR, "ON rp.tenant_id = pu.tenant_id AND rp.role = pu.role", "ON rp.role = pu.role"],
+      [AUTORIZADOR, "END IS TRUE", "END IS NOT FALSE"],
+      [AUTORIZADOR, "ELSE pu.role IN ('admin', 'gerente')", "ELSE true"],
+      [AUTORIZADOR, "  ORDER BY pu.id\n", "\n"],
+      [AUTORIZADOR, "    AND pu.active    = true\n", ""],
+      [AUTORIZADOR, "AND v_falhas >= 5 THEN", "AND v_falhas >= 10 THEN"],
+      [AUTORIZADOR, "  VALUES (v_caller, 0, now())\n  ON CONFLICT (auth_id) DO NOTHING;\n", "  VALUES (v_caller, 1, now())\n  ON CONFLICT (auth_id) DO NOTHING;\n"],
+      [AUTORIZADOR, "IF v_id IS NULL THEN\n    INSERT", "IF v_id IS NOT NULL THEN\n    DELETE FROM public.senha_admin_tentativas WHERE auth_id = v_caller;\n  ELSE\n    INSERT"],
+      [null, "REVOKE ALL ON FUNCTION public.estoque_autorizador_pela_senha(text) FROM PUBLIC, anon, authenticated, service_role;",
+        "REVOKE ALL ON FUNCTION public.estoque_autorizador_pela_senha(text) FROM PUBLIC, anon;"],
+      [null, "REVOKE ALL ON FUNCTION public.estoque_autorizador_pela_senha(text) FROM PUBLIC, anon, authenticated, service_role;",
+        "REVOKE ALL ON FUNCTION public.estoque_autorizador_pela_senha(text) FROM PUBLIC, anon, authenticated, service_role;\nGRANT EXECUTE ON FUNCTION public.estoque_autorizador_pela_senha(text) TO authenticated;"],
+      // a tabela e a liberação
+      [null, "  autorizador_auth_id uuid        NOT NULL,", "  autorizador_auth_id uuid,"],
+      [LIBERAR, "public.estoque_autorizador_pela_senha(p_senha)", "public.autorizador_pela_senha(p_senha)::bigint"],
+      [LIBERAR, "   WHERE u.id = v_autorizador_id;", "   WHERE u.auth_id = auth.uid();"],
+      [LIBERAR, "v_autorizador, v_autorizador_auth, now(), v_ate)", "v_autorizador, auth.uid(), now(), v_ate)"],
+      [LIBERAR, "         autorizador_auth_id = EXCLUDED.autorizador_auth_id,\n", ""],
+      // a conferência de quem liberou, a cada ajuste
+      [AJUSTAR, reconfere, "\n"],
+      [AJUSTAR, "SELECT l.autorizado_por, l.autorizador_auth_id INTO v_autorizador, v_autorizador_auth", "SELECT l.autorizado_por, l.auth_id INTO v_autorizador, v_autorizador_auth"],
+      [AJUSTAR, "     WHERE pu.auth_id   = v_autorizador_auth", "     WHERE pu.auth_id   = auth.uid()"],
+      [AJUSTAR, "       AND pu.active    = true\n", ""],
+      [AJUSTAR, "       AND pu.tenant_id = v_tenant\n", ""],
+      [AJUSTAR, "       AND pu.role      IN ('admin', 'gerente')", "       AND pu.role      IN ('admin', 'gerente', 'caixa')"],
+      [AJUSTAR, filtroNoAjuste, "\n"],
+      [AJUSTAR, "LEFT JOIN public.role_permissions rp ON rp.tenant_id = pu.tenant_id AND rp.role = pu.role", "LEFT JOIN public.role_permissions rp ON rp.role = pu.role"],
+      [AJUSTAR, "           END IS TRUE", "           END IS NOT FALSE"],
+      [AJUSTAR, "  ) THEN\n    RAISE EXCEPTION 'A liberação do estoque venceu. Digite a senha de um gerente ou admin de novo.'\n      USING ERRCODE = 'GME01';",
+        "  ) THEN\n    RAISE EXCEPTION 'A liberação do estoque venceu. Digite a senha de um gerente ou admin de novo.'\n      USING ERRCODE = 'P0001';"],
+      // a frase do teto
+      [AJUSTAR, `'${QUANTIDADE_ACIMA_DO_TETO}'`, "'Quantidade grande demais. O estoque aceita até 1 bilhão, confira o número digitado.'"],
+    ];
+    for (const [funcao, de, para] of mutantes) {
+      const trecho = funcao ? corpoDe(SQL, funcao) : SQL;
+      expect(trecho.split(de).length, `o mutante não achou: ${de}`).toBe(2);
+      const mutado = funcao ? SQL.replace(trecho, trecho.replace(de, para)) : SQL.replace(de, para);
+      expect(todos(mutado), de).not.toEqual([]);
+    }
+  });
+
+  it("a conferência pega o ajuste que confere quem liberou só depois de gravar ou de renovar (prova da regex)", () => {
+    const corpo = corpoDe(SQL, AJUSTAR);
+    const reconfere = corpo.match(/\n  IF NOT EXISTS \([\s\S]*?USING ERRCODE = 'GME01';\n  END IF;\n/)?.[0];
+    expect(reconfere).toBeTruthy();
+    const semReconfere = SQL.replace(reconfere, "\n");
+    const depoisDeRenovar = semReconfere.replace("\n  RETURN json_build_object(\n    'ajustado', true,\n    'quantidade', v_depois,", `${reconfere}\n  RETURN json_build_object(\n    'ajustado', true,\n    'quantidade', v_depois,`);
+    expect(depoisDeRenovar).not.toBe(semReconfere);
+    expect(problemasDoAjuste(depoisDeRenovar)).toContain("confere quem liberou depois de gravar ou de renovar o prazo");
+  });
+
+  it("a conferência do autorizador acusa quando a autorizador_pela_senha vigente muda (prova da regex)", () => {
+    const vigente = AUTORIZADOR_VIGENTE.corpo;
+    const mudada = vigente.replace("AND v_falhas >= 5 THEN", "AND v_falhas >= 3 THEN");
+    expect(mudada).not.toBe(vigente);
+    const esperado = TROCAS_DO_AUTORIZADOR.reduce((texto, [de, para]) => trocarUmaVez(texto, de, para), normalizar(mudada));
+    expect(normalizar(corpoDe(SQL, AUTORIZADOR))).not.toBe(esperado);
   });
 });
