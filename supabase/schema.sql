@@ -1029,8 +1029,9 @@ CREATE TABLE public.estoque (
 
 -- 20270211 (TD036, terceira parte): o saldo só muda pelas funções do banco.
 -- O gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum criar linha
--- com saldo, alterar o saldo e apagar linha com saldo; o mínimo continua livre
--- e a linha nasce com zero. Entrada e ajuste da tela de Estoque e da contagem do
+-- com saldo, alterar o saldo, trocar o produto da linha (levaria o saldo de um
+-- produto para outro) e apagar linha com saldo; o mínimo continua livre e a
+-- linha nasce com zero. Entrada e ajuste da tela de Estoque e da contagem do
 -- celular vão pela ajustar_estoque, com a liberação dada pela senha de um
 -- gerente ou admin (liberar_estoque); a planilha da admin pela importar_estoque.
 -- Venda, fila, delivery, nota fiscal e a devolução do cancelamento seguem pela
@@ -1544,7 +1545,7 @@ CREATE TABLE public.vigia_conferencias (
 --    pela estoque_quem_ajusta, e a senha por último pela autorizador_pela_senha; a errada
 --    volta como resposta; guarda quem liberou por 15 minutos em estoque_liberacoes)
 -- ajustar_estoque(p_produto_id bigint, p_modo text, p_quantidade numeric, p_op_id uuid) → 20270211
---   (entrada soma, saldo grava o absoluto; só com a liberação do login no prazo, senão GME01;
+--   (entrada soma, saldo grava o absoluto; quantidade até 1 bilhão; só com a liberação do login no prazo, senão GME01;
 --    idempotente por op_id; trilha em estoque_ajustes; renova o prazo)
 -- importar_estoque(p_itens jsonb)                          → 20270211 (a planilha, só a admin, com a trilha)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
@@ -1613,7 +1614,7 @@ CREATE TABLE public.vigia_conferencias (
 -- trabalhos_impressao   → 20260824 (a Ponte KORA consome com o próprio login do tenant)
 -- mesas                 → mesas_select_auth ; mesas_write_gerente_admin
 -- estoque               → estoque_select_auth ; estoque_{insert,update}_caixa_gerencia ; estoque_delete_gerencia
---                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo)
+--                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o produto da linha)
 -- estoque_liberacoes    → 20270211: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
 -- estoque_ajustes       → 20270211: estoque_ajustes_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)

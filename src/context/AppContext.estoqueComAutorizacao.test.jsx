@@ -165,6 +165,21 @@ describe("CatalogoProvider, ajuste do saldo pela ajustar_estoque (TD036, rodada 
     expect(app.current.estoqueMinimos[1]).toBe(4);
   });
 
+  it("saldo ou mínimo do banco que não é número finito não entra na tela (ajuste 1 da revisão)", async () => {
+    // O numeric do banco não tem teto: um número gigante chega no JSON e o
+    // JavaScript lê como infinito. Fica o número digitado e o mínimo de antes.
+    const app = montar();
+    await comSaldo(app, 1, 8);
+    comRpc({ ajustar_estoque: { data: { ajustado: true, quantidade: Infinity, minimo: "1e400" }, error: null } });
+
+    let retorno;
+    await act(async () => { retorno = await app.current.updateEstoque(1, 25); });
+
+    expect(retorno).toEqual({ error: null });
+    expect(app.current.estoque[1]).toBe(25);
+    expect(app.current.estoqueMinimos[1]).toBe(5);
+  });
+
   it("cada gravação leva uma chave própria", async () => {
     comRpc({ ajustar_estoque: AJUSTOU(25) });
     const app = montar();
@@ -299,6 +314,16 @@ describe("CatalogoProvider, entrada de mercadoria pela ajustar_estoque (TD036, r
     // Outro aparelho deu entrada no meio: vale o 48 do banco, não o 45 da tela.
     expect(app.current.estoque[1]).toBe(48);
     expect(emitirEvento).toHaveBeenCalledWith("estoque.entrada", "estoque", { produto_id: 1, quantidade: 5 }, undefined);
+  });
+
+  it("saldo do banco que não é número finito não entra na tela: fica a soma (ajuste 1 da revisão)", async () => {
+    const app = montar();
+    await comSaldo(app, 1, 40);
+    comRpc({ ajustar_estoque: { data: { ajustado: true, quantidade: Infinity, minimo: 5 }, error: null } });
+
+    await act(async () => { await app.current.registrarEntradaNoEstoque(1, 5); });
+
+    expect(app.current.estoque[1]).toBe(45);
   });
 
   it("mostra a soma na hora e desfaz quando a liberação venceu", async () => {

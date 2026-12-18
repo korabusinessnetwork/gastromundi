@@ -158,10 +158,12 @@ export function CatalogoProvider({ children }) {
   };
 
   // Saldo e mínimo que o banco confirmou: podem diferir do otimista quando
-  // outro aparelho mexeu no mesmo produto, e são eles que valem.
+  // outro aparelho mexeu no mesmo produto, e são eles que valem. Valor que não
+  // é número finito (o numeric do banco não tem teto, e o JavaScript lê o
+  // gigante como infinito) é ignorado, como no tempo real.
   const aplicarLinhaDoBanco = (productId, linha) => {
-    if (linha?.quantidade != null) setEstoqueLocal(prev => ({ ...prev, [productId]: Number(linha.quantidade) }));
-    if (linha?.minimo != null) setEstoqueMinimosLocal(prev => ({ ...prev, [productId]: Number(linha.minimo) }));
+    setEstoqueLocal(prev => aplicarNumeroRemoto(prev, productId, linha?.quantidade));
+    setEstoqueMinimosLocal(prev => aplicarNumeroRemoto(prev, productId, linha?.minimo));
   };
 
   // Entrada e ajuste do saldo pela ajustar_estoque (TD036, terceira parte,

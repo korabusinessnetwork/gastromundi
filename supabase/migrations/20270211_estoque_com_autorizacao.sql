@@ -38,8 +38,9 @@
 -- 5. bloquear_estoque() apaga a liberação do próprio login.
 -- 6. ajustar_estoque(produto, modo, quantidade, op_id): as mesmas
 --    conferências; modo 'entrada' (soma) ou 'saldo' (grava o absoluto);
---    quantidade sem vazio, NaN nem infinito, entrada maior que zero e saldo
---    não negativo (a 20260901 recusava NaN e o que não passa de zero);
+--    quantidade sem vazio, NaN nem infinito, até 1 bilhão, entrada maior que
+--    zero e saldo não negativo (a 20260901 recusava NaN e o que não passa de
+--    zero);
 --    produto deste estabelecimento; a mesma chave (op_id) já gravada devolve o
 --    saldo de agora sem gravar de novo; por último, a liberação deste login
 --    neste estabelecimento ainda no prazo (senão o código próprio GME01, com a
@@ -53,7 +54,8 @@
 --    autorizou. Lotes de 1 a 500 linhas; uma linha ruim derruba o lote.
 -- 8. O gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum
 --    (current_user 'authenticated' ou 'anon') mudar o saldo pelo caminho
---    direto: INSERT com saldo diferente de zero, UPDATE da coluna do saldo e
+--    direto: INSERT com saldo diferente de zero, UPDATE da coluna do saldo ou
+--    do produto da linha (a troca leva o saldo de um produto para outro) e
 --    DELETE de linha com saldo. O mínimo continua livre (não muda o saldo,
 --    decisão do integrador) e a linha nasce com zero (o cadastro de produto).
 --    Dentro das funções SECURITY DEFINER (ajustar_estoque, importar_estoque,
@@ -307,6 +309,13 @@ BEGIN
     RAISE EXCEPTION 'Digite a quantidade.'
       USING ERRCODE = 'invalid_parameter_value';
   END IF;
+  -- A coluna do saldo é numeric sem teto, e o app lê o saldo como número do
+  -- JavaScript, que vira infinito depois de 1e308 (ajuste 1 da revisão). Um
+  -- bilhão fica muito acima de qualquer estoque e muito abaixo disso.
+  IF p_quantidade > 1000000000 THEN
+    RAISE EXCEPTION 'Quantidade grande demais. O estoque aceita até 1 bilhão, confira o número digitado.'
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
   IF p_modo = 'entrada' AND NOT (p_quantidade > 0) THEN
     RAISE EXCEPTION 'A entrada precisa ser maior que zero.'
       USING ERRCODE = 'invalid_parameter_value';
@@ -533,9 +542,13 @@ BEGIN
   -- Dentro das funções do banco, do servidor, do dono do banco e da cascata
   -- da exclusão de produto, current_user não é o do app, e eles passam. O
   -- token não decide: dentro da função ele continua dizendo 'authenticated'.
+  -- Trocar o produto da linha também muda saldo: leva o saldo de um produto
+  -- para outro sem tocar na coluna (ajuste 1 da revisão). O upsert do mínimo
+  -- manda o mesmo produto, que não é troca.
   IF current_user IN ('authenticated', 'anon') THEN
     IF (TG_OP = 'INSERT' AND NEW.quantidade IS DISTINCT FROM 0)
-       OR (TG_OP = 'UPDATE' AND NEW.quantidade IS DISTINCT FROM OLD.quantidade)
+       OR (TG_OP = 'UPDATE' AND (NEW.quantidade IS DISTINCT FROM OLD.quantidade
+                                 OR NEW.produto_id IS DISTINCT FROM OLD.produto_id))
        OR (TG_OP = 'DELETE' AND OLD.quantidade IS DISTINCT FROM 0) THEN
       RAISE EXCEPTION 'Este aparelho está com uma versão antiga do sistema. Recarregue a página e tente de novo.'
         USING ERRCODE = 'insufficient_privilege';

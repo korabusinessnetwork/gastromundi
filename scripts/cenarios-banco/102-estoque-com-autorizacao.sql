@@ -156,7 +156,16 @@ SELECT teste.como_funcionario102('admin', :A, 'c1020000-0000-0000-0000-000000000
 SELECT teste.conferir(teste.recusa_do_gatilho102(teste.recusa102($$UPDATE public.estoque SET quantidade = 999 WHERE produto_id = 101$$)),
   '1. nem a admin');
 RESET ROLE;
+-- Ajuste 1 da revisão: trocar o produto da linha levava o saldo de um produto
+-- para outro sem mexer na coluna do saldo, e o gatilho só olhava a coluna. O
+-- Caio é caixa SEM a permissão Estoque e sem liberação nenhuma.
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-000000000011'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa_do_gatilho102(teste.recusa102($$UPDATE public.estoque SET produto_id = 102 WHERE produto_id = 101$$)),
+  '1. nem trocando o produto da linha (o saldo do Hambúrguer iria para o Refrigerante)');
+RESET ROLE;
 SELECT teste.conferir(teste.saldo102(101) = 8 AND teste.saldo102(102) IS NULL, '1. nenhuma tentativa direta mudou o saldo');
+SELECT teste.conferir((SELECT count(*) FROM public.estoque_ajustes WHERE produto_id IN (101, 102)) = 0,
+  '1. e nenhuma deixou trilha, porque nenhuma gravou');
 ROLLBACK;
 
 -- 2. O mínimo continua livre e a linha nasce com saldo zero: é o que a tela de
@@ -359,12 +368,22 @@ SELECT teste.conferir(teste.ajustar102(101, 'entrada', 0) ->> 'erro' = '22023 A 
   '8. entrada zero ou negativa é recusada');
 SELECT teste.conferir(teste.ajustar102(101, 'saldo', -1) ->> 'erro' = '22023 O saldo não pode ser negativo.',
   '8. saldo negativo é recusado');
+-- Ajuste 1 da revisão: a coluna do saldo é numeric sem teto, e o app lê o
+-- saldo como número do JavaScript, que vira infinito depois de 1e308.
+SELECT teste.conferir(teste.ajustar102(101, 'saldo', 1e400) ->> 'erro' = '22023 Quantidade grande demais. O estoque aceita até 1 bilhão, confira o número digitado.'
+                  AND teste.ajustar102(101, 'entrada', 1000000001) ->> 'erro' LIKE '22023 Quantidade grande demais%'
+                  AND teste.ajustar102(101, 'saldo', 1000000000.5) ->> 'erro' LIKE '22023 Quantidade grande demais%',
+  '8. quantidade acima de 1 bilhão é recusada');
 SELECT teste.conferir(teste.ajustar102(201, 'saldo', 1) ->> 'erro' = '22023 Este produto não foi encontrado no estabelecimento. Atualize a tela e tente de novo.'
                   AND teste.ajustar102(999999, 'entrada', 1) ->> 'erro' LIKE '22023 Este produto%',
   '8. produto da loja B ou que não existe é recusado');
 RESET ROLE;
 SELECT teste.conferir(teste.saldo102(101) = 8 AND teste.saldo102(201) = 30 AND NOT EXISTS (SELECT 1 FROM public.estoque_ajustes),
   '8. nada mudou nas duas lojas');
+SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.ajustou102(teste.ajustar102(101, 'saldo', 1000000000), 1000000000),
+  '8. o próprio teto de 1 bilhão ainda grava');
+RESET ROLE;
 ROLLBACK;
 
 -- 9. Quem pode: a permissão Estoque lida como o app lê (a do funcionário, a do

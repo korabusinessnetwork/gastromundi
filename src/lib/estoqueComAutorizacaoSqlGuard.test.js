@@ -50,6 +50,8 @@ const corpoDe = (sql, cabecalho) => {
 };
 const escapar = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const intervaloDoPrazo = `interval '${PRAZO_DA_LIBERACAO_MINUTOS} minutes'`;
+/** O teto da quantidade (ajuste 1 da revisão): bem abaixo de onde o número do JavaScript vira infinito. */
+const TETO_DA_QUANTIDADE = 1000000000;
 
 /** O cargo que o app abre a tela de Estoque por padrão, dos que mexem no estoque. */
 const CARGOS_COM_ESTOQUE_POR_PADRAO = ["admin", "gerente", "caixa"].filter((c) => ROLES[c].permissions.estoque).sort().join();
@@ -156,6 +158,9 @@ function problemasDoAjuste(sql) {
     problemas.push("aceita quantidade vazia, NaN ou infinita");
   }
   if (!/IF p_modo = 'entrada' AND NOT \(p_quantidade > 0\) THEN\s+RAISE EXCEPTION/.test(corpo)) problemas.push("aceita entrada zero ou negativa");
+  if (!new RegExp(`IF p_quantidade > ${TETO_DA_QUANTIDADE} THEN\\s+RAISE EXCEPTION '[^']+'\\s+USING ERRCODE = 'invalid_parameter_value';`).test(corpo)) {
+    problemas.push("aceita quantidade sem teto, que o app lê como infinita");
+  }
   if (!/IF p_modo = 'saldo' AND p_quantidade < 0 THEN\s+RAISE EXCEPTION/.test(corpo)) problemas.push("aceita saldo negativo");
   if (!/FROM public\.products p\s+WHERE p\.id = p_produto_id\s+AND p\.tenant_id = v_tenant;/.test(corpo)) problemas.push("mexe em produto de outro estabelecimento");
 
@@ -166,7 +171,7 @@ function problemasDoAjuste(sql) {
   if (posLiberacao < 0 || posGrava < 0) return [...problemas, "sem a liberação ou sem a gravação do saldo"];
   if (posChave > posLiberacao) problemas.push("a gravação reenviada depois do prazo é recusada mesmo já tendo gravado");
   if (posGrava < posLiberacao) problemas.push("grava antes de conferir a liberação");
-  for (const recorte of ["IF p_modo IS NULL", "IF p_quantidade IS NULL", "FROM public.products p"]) {
+  for (const recorte of ["IF p_modo IS NULL", "IF p_quantidade IS NULL", `IF p_quantidade > ${TETO_DA_QUANTIDADE}`, "FROM public.products p"]) {
     if (corpo.indexOf(recorte) > posLiberacao) problemas.push(`confere ${recorte} depois da liberação`);
   }
   if (!/FROM public\.estoque_liberacoes l\s+WHERE l\.tenant_id = v_tenant\s+AND l\.auth_id = auth\.uid\(\)\s+AND l\.liberado_ate > now\(\)\s+FOR UPDATE;/.test(corpo)) {
@@ -235,8 +240,8 @@ function problemasDoGatilho(sql) {
   if (/SECURITY DEFINER/.test(cabecalho)) problemas.push("o gatilho roda como dono, e current_user nunca seria o do app");
   if (!/SET search_path = public/.test(cabecalho)) problemas.push("o gatilho não fixa o search_path");
   if (/auth\.role\(\)|auth\.jwt\(\)/.test(corpo)) problemas.push("decide pelo token, que dentro da função continua authenticated");
-  if (!/IF current_user IN \('authenticated', 'anon'\) THEN\s+IF \(TG_OP = 'INSERT' AND NEW\.quantidade IS DISTINCT FROM 0\)\s+OR \(TG_OP = 'UPDATE' AND NEW\.quantidade IS DISTINCT FROM OLD\.quantidade\)\s+OR \(TG_OP = 'DELETE' AND OLD\.quantidade IS DISTINCT FROM 0\) THEN\s+RAISE EXCEPTION '[^']+'\s+USING ERRCODE = 'insufficient_privilege';/.test(corpo)) {
-    problemas.push("não recusa ao usuário comum mudar o saldo (criar com saldo, alterar o saldo, apagar linha com saldo)");
+  if (!/IF current_user IN \('authenticated', 'anon'\) THEN\s+IF \(TG_OP = 'INSERT' AND NEW\.quantidade IS DISTINCT FROM 0\)\s+OR \(TG_OP = 'UPDATE' AND \(NEW\.quantidade IS DISTINCT FROM OLD\.quantidade\s+OR NEW\.produto_id IS DISTINCT FROM OLD\.produto_id\)\)\s+OR \(TG_OP = 'DELETE' AND OLD\.quantidade IS DISTINCT FROM 0\) THEN\s+RAISE EXCEPTION '[^']+'\s+USING ERRCODE = 'insufficient_privilege';/.test(corpo)) {
+    problemas.push("não recusa ao usuário comum mudar o saldo (criar com saldo, alterar o saldo, trocar o produto da linha, apagar linha com saldo)");
   }
   if (!/IF TG_OP = 'DELETE' THEN\s+RETURN OLD;\s+END IF;\s+RETURN NEW;/.test(corpo)) problemas.push("o gatilho engole a linha");
   if (!/DROP TRIGGER IF EXISTS estoque_saldo_so_pela_funcao ON public\.estoque;\s+CREATE TRIGGER estoque_saldo_so_pela_funcao\s+BEFORE INSERT OR UPDATE OR DELETE ON public\.estoque\s+FOR EACH ROW EXECUTE FUNCTION public\.estoque_saldo_so_pela_funcao\(\);/.test(sql)) {
@@ -360,6 +365,7 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
       ["NOT IN ('entrada', 'saldo') THEN", "NOT IN ('entrada', 'saldo', 'baixa') THEN"],
       ["  IF p_quantidade IS NULL OR p_quantidade = 'NaN'::numeric\n     OR", "  IF p_quantidade IS NULL\n     OR"],
       ["IF p_modo = 'saldo' AND p_quantidade < 0 THEN", "IF p_modo = 'saldo' AND p_quantidade < -1 THEN"],
+      ["IF p_quantidade > 1000000000 THEN", "IF p_quantidade > 1e400 THEN"],
       ["   WHERE p.id = p_produto_id\n     AND p.tenant_id = v_tenant;", "   WHERE p.id = p_produto_id;"],
       ["     AND l.liberado_ate > now()\n", "\n"],
       ["   WHERE l.tenant_id = v_tenant\n     AND l.auth_id = auth.uid()\n     AND l.liberado_ate", "   WHERE l.tenant_id = v_tenant\n     AND l.liberado_ate"],
@@ -380,6 +386,8 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
       ["  IF current_user IN ('authenticated', 'anon') THEN\n    IF", "  IF auth.role() IN ('authenticated', 'anon') THEN\n    IF"],
       ["       OR (TG_OP = 'DELETE' AND OLD.quantidade IS DISTINCT FROM 0) THEN", ") THEN"],
       ["(TG_OP = 'INSERT' AND NEW.quantidade IS DISTINCT FROM 0)", "(TG_OP = 'INSERT' AND NEW.quantidade > 100)"],
+      ["(NEW.quantidade IS DISTINCT FROM OLD.quantidade\n                                 OR NEW.produto_id IS DISTINCT FROM OLD.produto_id)", "(NEW.quantidade IS DISTINCT FROM OLD.quantidade)"],
+      ["OR NEW.produto_id IS DISTINCT FROM OLD.produto_id)", "OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id)"],
       ["RETURNS trigger\nLANGUAGE plpgsql\nSET search_path = public", "RETURNS trigger\nLANGUAGE plpgsql\nSECURITY DEFINER\nSET search_path = public"],
       ["BEFORE INSERT OR UPDATE OR DELETE ON public.estoque", "BEFORE INSERT OR UPDATE ON public.estoque"],
     ];
@@ -396,6 +404,7 @@ describe(`estoque com a senha conferida no banco (${NOME})`, () => {
     const semLiberacao = SQL.replace(liberacao, "\n");
     const antesDoModo = semLiberacao.replace("\n  IF p_modo IS NULL OR p_modo NOT IN", `${liberacao}\n  IF p_modo IS NULL OR p_modo NOT IN`);
     expect(problemasDoAjuste(antesDoModo)).toContain("confere IF p_modo IS NULL depois da liberação");
+    expect(problemasDoAjuste(antesDoModo)).toContain(`confere IF p_quantidade > ${TETO_DA_QUANTIDADE} depois da liberação`);
     expect(problemasDoAjuste(antesDoModo)).toContain("a gravação reenviada depois do prazo é recusada mesmo já tendo gravado");
   });
 
