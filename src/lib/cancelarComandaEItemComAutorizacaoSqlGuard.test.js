@@ -321,6 +321,76 @@ function problemasDoArquivo(sql) {
   return problemas;
 }
 
+// ── 6. Cancelar venda fechada (TD035 completo, pedido do dono de 2026-12-18) ──
+// A função e as duas travas da venda são as da 20270203, linha a linha, com
+// a senha conferida pela autorizador_pela_senha e o dono dela gravado em
+// vendas.cancelamento_autorizado_por.
+const TD035 = semComentario(readFileSync(join(RAIZ, "supabase", "migrations", "20270203_cancelar_venda_com_autorizacao.sql"), "utf8").replace(/\r/g, ""));
+const FUNCAO_VENDA = "public.cancelar_venda_fechada(p_venda_id text, p_motivo text, p_senha text)";
+const normalizar = (sql) => sql.replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
+const CAMPOS_DO_CANCELAMENTO = "'cancelada', 'motivo_cancelamento', 'cancelada_por', 'cancelada_em', 'cancelamento_autorizado_por'";
+
+/** Troca `de` por `para` exatamente uma vez, ou devolve null. */
+const trocarUmaVez = (texto, de, para) => (texto.split(de).length === 2 ? texto.replace(de, para) : null);
+
+function problemasDaVenda(sql) {
+  const problemas = [];
+  if (!/ALTER TABLE public\.vendas\s+ADD COLUMN IF NOT EXISTS cancelamento_autorizado_por text;/.test(sql)) {
+    problemas.push("a venda não ganha a coluna de quem autorizou");
+  }
+
+  const corpo = corpoDe(sql, `CREATE OR REPLACE FUNCTION ${FUNCAO_VENDA}`);
+  if (!corpo) return [...problemas, "não redefine cancelar_venda_fechada"];
+  // O esperado é a função da 20270203 com só estas quatro mudanças.
+  let esperado = normalizar(corpoDe(TD035, `CREATE OR REPLACE FUNCTION ${FUNCAO_VENDA}`));
+  const mudancas = [
+    ["v_quem text; v_lancamentos integer;", "v_quem text; v_autorizador text; v_lancamentos integer;"],
+    ["IF public.verificar_senha_admin(p_senha) IS NOT TRUE THEN", "v_autorizador := public.autorizador_pela_senha(p_senha); IF v_autorizador IS NULL THEN"],
+    ["cancelada_por = v_quem, cancelada_em = now()", "cancelada_por = v_quem, cancelamento_autorizado_por = v_autorizador, cancelada_em = now()"],
+    ["RETURN json_build_object('cancelada', true, 'lancamentos_cancelados', v_lancamentos);",
+      "RETURN json_build_object('cancelada', true, 'lancamentos_cancelados', v_lancamentos, 'autorizado_por', v_autorizador);"],
+  ];
+  for (const [de, para] of mudancas) {
+    esperado = esperado === null ? null : trocarUmaVez(esperado, de, para);
+  }
+  if (esperado === null) {
+    problemas.push("a função da 20270203 mudou e a conferência linha a linha precisa ser revista");
+  } else if (normalizar(corpo) !== esperado) {
+    problemas.push("a função não é a da 20270203 com só a senha pelo autorizador e quem autorizou gravado");
+  }
+  const senha = corpo.match(/IF v_autorizador IS NULL THEN([\s\S]*?)END IF;/);
+  if (senha && /RAISE/.test(senha[1])) problemas.push("a senha errada levanta erro e desfaz a tentativa contada");
+  if (!sql.includes("REVOKE ALL ON FUNCTION public.cancelar_venda_fechada(text, text, text) FROM PUBLIC, anon;")
+      || !sql.includes("GRANT EXECUTE ON FUNCTION public.cancelar_venda_fechada(text, text, text) TO authenticated;")) {
+    problemas.push("cancelar_venda_fechada aberta a quem não está logado");
+  }
+
+  const update = corpoDe(sql, "CREATE OR REPLACE FUNCTION public.venda_so_cancelamento()");
+  if (!update) return [...problemas, "não redefine a trava do UPDATE da venda"];
+  const arrays = [...update.matchAll(/to_jsonb\((NEW|OLD)\) - ARRAY\[([^\]]*)\]/g)];
+  if (arrays.length !== 2 || arrays.some((m) => m[2] !== CAMPOS_DO_CANCELAMENTO)) {
+    problemas.push("a trava do UPDATE não separa os cinco campos do cancelamento");
+  }
+  if (!/AND \(NEW\.cancelada, NEW\.motivo_cancelamento, NEW\.cancelada_por, NEW\.cancelada_em, NEW\.cancelamento_autorizado_por\)\s+IS DISTINCT FROM \(OLD\.cancelada, OLD\.motivo_cancelamento, OLD\.cancelada_por, OLD\.cancelada_em, OLD\.cancelamento_autorizado_por\) THEN\s+RAISE EXCEPTION/.test(update)) {
+    problemas.push("o usuário comum reescreve quem autorizou direto na tabela");
+  }
+  if (!/IF current_user IN \('authenticated', 'anon'\)\s+AND \(NEW\.cancelada,/.test(update)) {
+    problemas.push("a trava do cancelamento não decide pelo current_user");
+  }
+  const insert = corpoDe(sql, "CREATE OR REPLACE FUNCTION public.venda_nasce_sem_cancelamento()");
+  if (!/OR NEW\.cancelamento_autorizado_por IS NOT NULL\) THEN\s+RAISE EXCEPTION/.test(insert)) {
+    problemas.push("a venda nova entra com quem autorizou pelas mãos do usuário comum");
+  }
+  for (const [nome, corpoTrava] of [["UPDATE", update], ["INSERT", insert]]) {
+    if (/SECURITY DEFINER/.test(corpoTrava)) problemas.push(`a trava do ${nome} roda como dono`);
+  }
+  if (!/CREATE TRIGGER venda_so_cancelamento BEFORE UPDATE ON public\.vendas\s+FOR EACH ROW EXECUTE FUNCTION public\.venda_so_cancelamento\(\);/.test(sql)
+      || !/CREATE TRIGGER venda_nasce_sem_cancelamento BEFORE INSERT ON public\.vendas\s+FOR EACH ROW EXECUTE FUNCTION public\.venda_nasce_sem_cancelamento\(\);/.test(sql)) {
+    problemas.push("as travas da venda não estão ligadas");
+  }
+  return problemas;
+}
+
 describe(`cancelar comanda e item com a senha conferida no banco (${NOME})`, () => {
   it("a migration existe", () => {
     expect(SQL).not.toBe("");
@@ -502,6 +572,40 @@ describe(`cancelar comanda e item com a senha conferida no banco (${NOME})`, () 
     for (const assinatura of ["cancelar_comanda(text, text, text)", "cancelar_itens_comanda(text, jsonb, text, text)"]) {
       expect(SQL).toContain(`REVOKE ALL ON FUNCTION public.${assinatura} FROM PUBLIC, anon;`);
       expect(SQL).toContain(`GRANT EXECUTE ON FUNCTION public.${assinatura} TO authenticated;`);
+    }
+  });
+
+  it("cancelar venda fechada confere a senha pelo autorizador e grava quem autorizou, e o resto é o da 20270203", () => {
+    expect(problemasDaVenda(SQL)).toEqual([]);
+  });
+
+  it("o app guarda quem autorizou o cancelamento da venda, pelo nome que o banco devolve", () => {
+    const caixa = lerTela("context", "CaixaProvider.jsx");
+    expect(caixa).toMatch(/autorizadoPor: data\.autorizado_por \?\? null/);
+  });
+
+  it("a conferência pega cada desvio do cancelamento da venda (prova da regex)", () => {
+    const mutantes = [
+      ["v_autorizador := public.autorizador_pela_senha(p_senha);\n  IF v_autorizador IS NULL THEN",
+        "v_autorizador := 'x';\n  IF public.verificar_senha_admin(p_senha) IS NOT TRUE THEN"],
+      ["         cancelamento_autorizado_por = v_autorizador,\n", ""],
+      ["IF v_autorizador IS NULL THEN\n    RETURN", "IF v_autorizador IS NULL THEN\n    RAISE EXCEPTION 'senha' USING ERRCODE = 'GMC02';\n    RETURN"],
+      ["'cancelada_em', 'cancelamento_autorizado_por'])\n     IS DISTINCT", "'cancelada_em'])\n     IS DISTINCT"],
+      ["NEW.cancelada_em, NEW.cancelamento_autorizado_por)", "NEW.cancelada_em)"],
+      ["          OR NEW.cancelamento_autorizado_por IS NOT NULL) THEN", "          ) THEN"],
+      ["ADD COLUMN IF NOT EXISTS cancelamento_autorizado_por text;", "ADD COLUMN IF NOT EXISTS outra text;"],
+      ["  IF current_user IN ('authenticated', 'anon')\n     AND (NEW.cancelada, NEW.motivo_cancelamento",
+        "  IF auth.role() IN ('authenticated', 'anon')\n     AND (NEW.cancelada, NEW.motivo_cancelamento"],
+    ];
+    // Os mutantes mexem só na seção da venda (as funções da comanda também
+    // chamam o autorizador).
+    const cru = semComentario(readFileSync(CAMINHO, "utf8").replace(/\r/g, ""));
+    const corte = cru.indexOf("ALTER TABLE public.vendas");
+    const [antes, secao] = [cru.slice(0, corte), cru.slice(corte)];
+    expect(corte).toBeGreaterThan(0);
+    for (const [de, para] of mutantes) {
+      expect(secao.split(de).length, `o mutante não achou: ${de}`).toBe(2);
+      expect(problemasDaVenda(antes + secao.replace(de, para)), de).not.toEqual([]);
     }
   });
 

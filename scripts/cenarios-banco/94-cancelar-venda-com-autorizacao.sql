@@ -122,8 +122,9 @@ SELECT teste.como_usuario('caixa', :A, 'cb000000-0000-0000-0000-00000000000a'); 
 SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada = true, motivo_cancelamento = 'sem gerente' WHERE id = 'v-a1'$$)),
   '1. o caixa, direto na tabela, não cancela a venda sem a senha do gerente (o defeito)');
 SELECT teste.conferir(teste.venda_a1_intacta(), '1. a tentativa direta não mudou nada');
+-- Desde a 20270209 (TD035 completo) a resposta traz também quem autorizou.
 SELECT teste.conferir(teste.cancelar_venda('v-a1', '  cliente desistiu  ', 'senha-do-gil')::jsonb
-  = '{"cancelada": true, "lancamentos_cancelados": 2}'::jsonb,
+  = '{"cancelada": true, "lancamentos_cancelados": 2, "autorizado_por": "Gil Gerente"}'::jsonb,
   '1. com a senha do gerente, a função cancela a venda e devolve quantos lançamentos cancelou');
 RESET ROLE;
 SELECT teste.conferir((SELECT cancelada AND motivo_cancelamento = 'cliente desistiu' AND cancelada_por = 'Carla do Caixa'
@@ -293,7 +294,7 @@ SELECT teste.funcionarios_da_autorizacao();
 SELECT teste.vendas_da_autorizacao();
 SELECT teste.como_usuario('admin', :A, 'cb000000-0000-0000-0000-00000000000e'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.cancelar_venda('v-a1', 'pedido do dono', 'senha-do-gil')::jsonb
-  = '{"cancelada": true, "lancamentos_cancelados": 2}'::jsonb,
+  = '{"cancelada": true, "lancamentos_cancelados": 2, "autorizado_por": "Gil Gerente"}'::jsonb,
   '7. a admin cancela pela função com a senha do gerente');
 RESET ROLE;
 SELECT teste.conferir((SELECT cancelada AND cancelada_por = 'Ana Admin' AND motivo_cancelamento = 'pedido do dono'

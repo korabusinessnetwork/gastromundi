@@ -790,3 +790,64 @@ SELECT teste.conferir((SELECT dados -> 'items' -> 0 ->> 'name' = 'Café' FROM pu
                       AND NOT EXISTS (SELECT 1 FROM public.comandas_arquivadas WHERE id LIKE 'p-a3:%'),
   '16. e o arquivo dela fica com o último estado, sem cópia própria (a regra da 20261217)');
 ROLLBACK;
+
+-- 17. TD035 completo (pedido do dono, 2026-12-18): cancelar venda fechada
+-- confere a senha pela autorizador_pela_senha e grava o dono dela em
+-- vendas.cancelamento_autorizado_por. Gil e Guto têm a mesma senha: vale o
+-- Gil, cadastrado primeiro. O usuário comum não escreve a coluna direto, e as
+-- tentativas erradas somam no mesmo limite das janelas da comanda.
+CREATE OR REPLACE FUNCTION teste.cancelar_venda98(p_venda text, p_motivo text, p_senha text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN public.cancelar_venda_fechada(p_venda, p_motivo, p_senha)::text;
+EXCEPTION WHEN others THEN
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+GRANT EXECUTE ON FUNCTION teste.cancelar_venda98(text, text, text) TO anon, authenticated;
+BEGIN;
+SELECT teste.funcionarios98();
+SELECT teste.comandas98();
+INSERT INTO public.vendas (id, total, tenant_id) VALUES
+  ('v-a17', 20, :A), ('v-a18', 30, :A), ('v-a19', 40, :A);
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_venda98('v-a17', 'cliente desistiu', 'senha-do-gil')::jsonb
+  = '{"cancelada": true, "lancamentos_cancelados": 0, "autorizado_por": "Gil Gerente"}'::jsonb,
+  '17. a caixa cancela a venda com a senha do Gil, e a função devolve quem autorizou');
+SELECT teste.conferir(teste.recusa98($$UPDATE public.vendas SET cancelamento_autorizado_por = 'Guto Gerente' WHERE id = 'v-a17'$$)
+    LIKE '42501 O cancelamento da venda só é feito na janela de cancelar venda, com a senha de gerente ou admin.%',
+  '17. a caixa, direto na tabela, não troca quem autorizou');
+SELECT teste.conferir(teste.recusa98($$UPDATE public.vendas SET cancelamento_autorizado_por = 'Gil Gerente' WHERE id = 'v-a18'$$)
+    LIKE '42501 O cancelamento da venda só é feito na janela de cancelar venda, com a senha de gerente ou admin.%',
+  '17. nem escreve quem autorizou numa venda que não foi cancelada');
+SELECT teste.conferir(teste.recusa98($$INSERT INTO public.vendas (id, total, tenant_id, cancelamento_autorizado_por)
+    VALUES ('v-a20', 10, 'aaaaaaaa-0000-0000-0000-000000000001', 'Gil Gerente')$$)
+    LIKE '42501 Venda nova não entra cancelada.%',
+  '17. nem grava venda nova já com quem autorizou');
+SELECT teste.conferir(teste.cancelar_venda98('v-a18', 'cliente desistiu', 'senha-do-beto')::jsonb ->> 'recusa' = 'senha_incorreta',
+  '17. a senha do gerente de outro estabelecimento não autoriza');
+RESET ROLE;
+SELECT teste.conferir((SELECT cancelada AND cancelamento_autorizado_por = 'Gil Gerente' AND cancelada_por = 'Carla do Caixa'
+                              AND motivo_cancelamento = 'cliente desistiu'
+                         FROM public.vendas WHERE id = 'v-a17'),
+  '17. a venda guarda quem cancelou (a caixa logada) e quem autorizou (o dono da senha)');
+SELECT teste.conferir((SELECT NOT cancelada AND cancelamento_autorizado_por IS NULL FROM public.vendas WHERE id = 'v-a18')
+                      AND NOT EXISTS (SELECT 1 FROM public.vendas WHERE id = 'v-a20'),
+  '17. nenhuma tentativa direta mudou ou criou venda');
+SELECT teste.conferir((SELECT falhas = 1 FROM public.senha_admin_tentativas WHERE auth_id = 'c9800000-0000-0000-0000-00000000000a'),
+  '17. a senha recusada ficou contada');
+SELECT teste.como_funcionario98('gerente', :A, 'c9800000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_venda98('v-a19', 'pedido do dono', 'senha-da-ana')::jsonb ->> 'autorizado_por' = 'Ana Admin',
+  '17. o Gil logado cancela com a senha da Ana, e quem autorizou é a Ana');
+RESET ROLE;
+SELECT teste.conferir((SELECT cancelada_por = 'Gil Gerente' AND cancelamento_autorizado_por = 'Ana Admin' FROM public.vendas WHERE id = 'v-a19'),
+  '17. e a venda guarda o Gil como quem cancelou e a Ana como quem autorizou');
+SELECT teste.como_funcionario98('caixa', :A, 'c9800000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'caiu', 'errada-1') LIKE '%senha_incorreta%'
+  AND teste.cancelar_itens98('p-a1', '[{"uid":"u2","qty":1}]', 'caiu', 'errada-2') LIKE '%senha_incorreta%'
+  AND teste.cancelar_comanda98('p-a1', 'desistiu', 'errada-3') LIKE '%senha_incorreta%'
+  AND teste.cancelar_venda98('v-a18', 'desistiu', 'errada-4')::jsonb ->> 'recusa' = 'senha_incorreta',
+  '17. mais quatro senhas erradas, entre item, comanda e venda');
+SELECT teste.conferir(teste.cancelar_venda98('v-a18', 'desistiu', 'senha-do-gil') = 'P0001 Muitas tentativas de senha. Aguarde um minuto e tente novamente.',
+  '17. na sexta, nem a senha certa cancela a venda: o limite é um só para as três janelas');
+RESET ROLE;
+SELECT teste.conferir((SELECT NOT cancelada FROM public.vendas WHERE id = 'v-a18'), '17. e a venda continua valendo');
+ROLLBACK;

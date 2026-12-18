@@ -367,8 +367,9 @@ não aplicada no Supabase.
   `gravar_itens_comanda` (por uid, desde a 20261202), a segunda linha ativa de mesmo uid sai da lista
   quando chega a lista de um aparelho que viu a comanda antes da segunda transferência. Conferido no banco
   dos cenários: [cerveja cancelada u, cerveja ativa u] mais a lista velha [cerveja u, café] grava
-  [cerveja cancelada, café]. Antes da rodada a mesma lista também perdia essa linha (e ainda desfazia o
-  cancelamento). Com o uid novo na transferência (ajuste 2), uid repetido deixa de nascer; sobra a
+  [cerveja cancelada, café]. O efeito na conta: a cerveja ativa sai da lista e o total cai o preço dela
+  (no cenário, R$ 5,00 em vez de R$ 21,10), sem ninguém ver. Antes da rodada a mesma lista gravava
+  [cerveja ativa, café]: o cancelamento sumia, mas a cerveja continuava cobrada. Com o uid novo na transferência (ajuste 2), uid repetido deixa de nascer; sobra a
   comanda já gravada assim, com a aba velha e um aparelho atrasado ao mesmo tempo. Mudar quem volta para
   a lista na mescla arrisca duplicar o cancelamento na origem de uma transferência, e fica junto do
   resíduo de levar a transferência para uma função do banco.
@@ -511,3 +512,55 @@ conferências novas no cenário 100 (blocos 15 e 16), que passou a 137, e a conf
 cenarios-banco` 502 conferências, 0 falhas, com a migration aplicando duas vezes. A migration continua uma
 só (`20270209_cancelar_comanda_e_item_com_autorizacao.sql`), ainda não aplicada no Supabase, e a ordem
 segura de publicação não muda.
+
+## Integração da rodada (2026-12-18)
+
+**Renumeração.** Enquanto a rodada era construída, a sessão do delivery publicou e aplicou em produção as
+migrations 20270207 e 20270208 e ocupou os cenários 98 e 99. A desta rodada passou a ser
+`20270209_cancelar_comanda_e_item_com_autorizacao.sql`, e o cenário a
+`scripts/cenarios-banco/100-cancelar-comanda-e-item-com-autorizacao.sql`. O `rodar.sh` passou a ler também
+os cenários de três dígitos, depois dos de dois. Nas seções acima, "20270207" e "cenário 98" foram
+trocados pelos números novos; o conteúdo é o mesmo.
+
+**Venda cancelada guarda quem autorizou (TD035 completo, pedido do dono de 2026-12-18).** A seção 6 da
+migration faz o cancelamento de venda fechada (`cancelar_venda_fechada`, 20270203) conferir a senha pela
+`autorizador_pela_senha` e gravar o dono dela na coluna nova `vendas.cancelamento_autorizado_por`. O resto da
+função é o da 20270203, linha a linha. As duas travas da venda (`venda_so_cancelamento` no UPDATE e
+`venda_nasce_sem_cancelamento` no INSERT) passam a proteger a coluna nova junto com as quatro do
+cancelamento. No app, o retorno traz `autorizadoPor` e o registro de atividade do cancelamento diz
+"autorizado por" com o nome. Nenhuma tela lista venda cancelada hoje, então o nome não aparece em tela: fica
+na venda, no banco, e na Auditoria.
+
+Critérios e provas:
+
+32. Com a senha de um gerente ou admin ativo do estabelecimento, a venda é cancelada e guarda quem cancelou
+    (o login) e quem autorizou (o dono da senha); com Gil e Guto de mesma senha, vale o Gil. Prova: bloco 17
+    do cenário 100 ("17. a caixa cancela a venda com a senha do Gil..." e "17. a venda guarda quem cancelou
+    ... e quem autorizou ...") e o gerente logado cancelando com a senha da admin ("17. o Gil logado cancela
+    com a senha da Ana...").
+33. O usuário comum não escreve a coluna nova direto: nem trocando quem autorizou numa venda cancelada, nem
+    numa venda que vale, nem gravando venda nova com ela. Prova: as três recusas do bloco 17.
+34. A senha errada continua devolvida, contada, e soma no mesmo limite das janelas da comanda e do item: na
+    sexta tentativa nem a senha certa cancela a venda. Prova: "17. a senha recusada ficou contada" e "17. na
+    sexta, nem a senha certa cancela a venda..." no cenário 100.
+35. A função é a da 20270203 com só as quatro mudanças (declaração, conferência da senha, a coluna no UPDATE
+    e o nome no retorno), e as travas separam os cinco campos. Prova: "cancelar venda fechada confere a senha
+    pelo autorizador..." e "a conferência pega cada desvio do cancelamento da venda (prova da regex)" na guarda,
+    com oito mutantes.
+36. O app devolve quem autorizou e o põe no registro de atividade; a resposta sem confirmação diz "O sistema
+    não confirmou o cancelamento." (antes, "O banco"). Prova: os dois testes novos em
+    `src/context/AppContext.vendaCancelamento.test.jsx`.
+
+**Vistos falhando antes, pelo motivo certo**: com a seção 6 tirada da migration, o `npm run cenarios-banco`
+deu "626 conferências passaram, 2 falharam": "1. com a senha do gerente, a função cancela a venda e devolve
+quantos lançamentos cancelou" (cenário 94, cuja resposta esperada passou a trazer quem autorizou) e "17. a
+caixa cancela a venda com a senha do Gil, e a função devolve quem autorizou". Com o provedor de antes, os
+três testes do app caíram (retorno sem `autorizadoPor`, registro sem o nome, frase com "banco").
+
+**Verificação**: `npm run lint` sem erro nem aviso; `npm test` 506 arquivos e 7043 testes; `npm run build`
+limpo; `npm run cenarios-banco` 685 conferências, 0 falhas, com a 20270209 aplicando duas vezes. Também
+foram acertados os dois pontos menores da revisão final: o resíduo do uid repetido agora diz o efeito na
+conta, e os dois testes de transferência de `PDVView.totais.test.jsx` conferem que o uid da linha mudou.
+
+**Ordem segura de publicação**: a mesma da seção 7. O app novo funciona com e sem a 20270209; o app velho
+continua cancelando venda depois dela (só não lê o nome de quem autorizou).

@@ -168,9 +168,15 @@ export function CaixaProvider({ children }) {
     }
     if (data?.cancelada !== true) {
       reportarInconsistencia("cancelamento sem resposta do banco", { acao: "cancelarVendaFechada", tabela: "vendas", venda_id: vendaId });
-      return { error: { code: "resposta_inesperada", message: "O banco não confirmou o cancelamento." } };
+      return { error: { code: "resposta_inesperada", message: "O sistema não confirmou o cancelamento." } };
     }
-    return { error: null, erroLancamentos: null, lancamentosCancelados: Number(data.lancamentos_cancelados ?? 0) };
+    // Desde a 20270209 o banco devolve o gerente ou admin dono da senha.
+    return {
+      error: null,
+      erroLancamentos: null,
+      lancamentosCancelados: Number(data.lancamentos_cancelados ?? 0),
+      autorizadoPor: data.autorizado_por ?? null,
+    };
   };
 
   // O caminho de antes da 20270203: a senha conferida à parte, a venda marcada
@@ -318,7 +324,7 @@ export function CaixaProvider({ children }) {
     // O banco já tinha cancelado a venda e os lançamentos dela (GMC01).
     if (resultado.jaCanceladaNoBanco) return respostaDaVendaJaCancelada(alvo, motivo);
     if (resultado.error) return { error: resultado.error };
-    const { erroLancamentos: eLanc, lancamentosCancelados } = resultado;
+    const { erroLancamentos: eLanc, lancamentosCancelados, autorizadoPor = null } = resultado;
 
     // O lançamento vira cancelado em vez de sumir: a conta a receber de um
     // fiado desfeito precisa continuar aparecendo no Financeiro como desfeita.
@@ -359,15 +365,15 @@ export function CaixaProvider({ children }) {
     const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
 
     logAction(currentUser?.username, "venda:cancelar", {
-      msg: `Venda cancelada · ${alvo.comanda ?? vendaId} · ${formatarReais(Number(alvo.total ?? 0))} · motivo: ${motivo}`,
-      name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo,
+      msg: `Venda cancelada · ${alvo.comanda ?? vendaId} · ${formatarReais(Number(alvo.total ?? 0))} · motivo: ${motivo}${autorizadoPor ? ` · autorizado por ${autorizadoPor}` : ""}`,
+      name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo, autorizadoPor,
     });
     emitirEvento("venda.cancelada", "pdv", {
       venda_id: vendaId, total: alvo.total ?? null, motivo,
     }, currentUser?.username);
     // O que ficou pendente volta para a tela, que avisa em vez de fechar
     // como sucesso total (varredura de 2026-12-16, item 4).
-    return { error: null, notaAutorizada, pendencias: { financeiroNaoCancelado, estoqueNaoDevolvido } };
+    return { error: null, notaAutorizada, autorizadoPor, pendencias: { financeiroNaoCancelado, estoqueNaoDevolvido } };
   };
 
   // ── Actions: Fechamentos ──────────────────────────────────────

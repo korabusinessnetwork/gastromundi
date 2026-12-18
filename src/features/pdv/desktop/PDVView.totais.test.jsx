@@ -210,6 +210,7 @@ describe("PDVView, total gravado em cada caminho", () => {
     expect(nova.comanda).toBe("99");
     // A linha ganha uid próprio na comanda nova (ajuste 2 da revisão da rodada 207).
     expect(nova.items).toEqual([{ ...CERVEJA_3, qty: 3, uid: expect.any(String) }]);
+    expect(nova.items[0].uid).not.toBe("i1");
     expect(nova.total).toBe(48.3);
   });
 
@@ -228,6 +229,7 @@ describe("PDVView, total gravado em cada caminho", () => {
     const [idDestino, mudancasDestino] = updatePending.mock.calls[0];
     expect(idDestino).toBe("ORDEM8");
     expect(mudancasDestino.items).toEqual([RODIZIO_CANCELADO, { ...CERVEJA_3, qty: 3, uid: expect.any(String) }]);
+    expect(mudancasDestino.items[1].uid).not.toBe("i1");
     // O Rodízio cancelado de R$ 99 que já estava no destino não entra.
     expect(mudancasDestino.total).toBe(48.3);
   });

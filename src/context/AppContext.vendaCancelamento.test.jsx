@@ -196,7 +196,7 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     await act(async () => {
       retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
-    expect(retorno).toEqual({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } });
+    expect(retorno).toEqual({ error: null, notaAutorizada: false, autorizadoPor: null, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } });
     expect(chamadas.some((c) => c.tabela === "nfce_emitidas" && c.metodo === "select")).toBe(true);
   });
 
@@ -225,6 +225,41 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     expect(nomes).not.toContain("cancelar_lancamentos_da_venda");
     expect(chamadas.filter((c) => c.tabela === "vendas" && c.metodo === "update")).toEqual([]);
     expect(chamadas.filter((c) => c.tabela === "lancamentos")).toEqual([]);
+  });
+
+  // TD035 completo (rodada 207): o banco devolve o gerente ou admin dono da
+  // senha, e o nome vai para o retorno e para o registro de atividade.
+  it("quem autorizou, devolvido pelo banco, volta no retorno e entra no registro de atividade", async () => {
+    respostas["rpc.cancelar_venda_fechada"] = {
+      data: { cancelada: true, lancamentos_cancelados: 0, autorizado_por: "Gil Gerente" }, error: null,
+    };
+    const app = montar();
+    await comVendaFechada(app);
+    vi.mocked(logAction).mockClear();
+
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+
+    expect(retorno).toMatchObject({ error: null, autorizadoPor: "Gil Gerente" });
+    const registros = vi.mocked(logAction).mock.calls.filter((c) => c[1] === "venda:cancelar");
+    expect(registros).toHaveLength(1);
+    expect(registros[0][2]).toMatchObject({ autorizadoPor: "Gil Gerente", motivo: "cliente desistiu" });
+    expect(registros[0][2].msg).toMatch(/motivo: cliente desistiu · autorizado por Gil Gerente$/);
+  });
+
+  it("resposta sem a confirmação: a janela diz que o sistema não confirmou, sem falar em banco", async () => {
+    respostas["rpc.cancelar_venda_fechada"] = { data: { cancelada: false }, error: null };
+    const app = montar();
+    await comVendaFechada(app);
+
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+
+    expect(retorno).toEqual({ error: { code: "resposta_inesperada", message: "O sistema não confirmou o cancelamento." } });
   });
 
   it("senha errada não cancela nada e volta como erro da senha, com a frase da janela", async () => {

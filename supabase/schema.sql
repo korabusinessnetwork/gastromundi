@@ -543,7 +543,11 @@ CREATE TABLE public.vendas (
   cancelada            boolean     NOT NULL DEFAULT false,
   motivo_cancelamento  text,
   cancelada_por        text,
-  cancelada_em         timestamptz
+  cancelada_em         timestamptz,
+  -- 20270209 (TD035 completo): o gerente ou admin dono da senha que autorizou
+  -- o cancelamento. Só cancelar_venda_fechada grava; as travas
+  -- venda_so_cancelamento e venda_nasce_sem_cancelamento recusam ao usuário comum.
+  cancelamento_autorizado_por text
 );
 
 CREATE TABLE public.venda_itens (

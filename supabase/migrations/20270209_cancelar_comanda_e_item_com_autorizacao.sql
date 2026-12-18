@@ -86,6 +86,11 @@
 --    tem a coluna, e qualquer login apagava esse nome inserindo e apagando
 --    outra comanda com o mesmo id.
 --
+-- 6. cancelar_venda_fechada (20270203, TD035) passa a conferir a senha pela
+--    autorizador_pela_senha e grava o dono dela em
+--    vendas.cancelamento_autorizado_por, coluna nova que as duas travas da
+--    venda protegem junto com as do cancelamento. Pedido do dono, 2026-12-18.
+--
 -- FICA DE FORA (vai para o backlog): apagar a linha de item ativo, baixar
 -- quantidade ou preço de item ativo direto pela API, e apagar comanda com item
 -- ativo direto. Dependem de a transferência de itens e o fechamento de conta
@@ -746,6 +751,179 @@ BEGIN
   RETURN OLD;
 END;
 $fn$;
+
+-- ── 6. A venda cancelada guarda quem autorizou (TD035 completo) ───
+-- O cancelamento de venda fechada (20270203) conferia a senha pela
+-- verificar_senha_admin e guardava só quem estava logado. Pedido do dono
+-- (2026-12-18): registrar também qual gerente autorizou, pela senha. A função
+-- passa a conferir pela autorizador_pela_senha (mesma tabela e mesmo limite de
+-- tentativas, a senha errada continua devolvida e não levantada) e grava o
+-- dono da senha em vendas.cancelamento_autorizado_por. O resto é o da
+-- 20270203, linha a linha. As duas travas da venda passam a proteger a coluna
+-- nova junto com as quatro do cancelamento: o usuário comum não a escreve
+-- direto, nem no INSERT, nem no UPDATE.
+ALTER TABLE public.vendas
+  ADD COLUMN IF NOT EXISTS cancelamento_autorizado_por text;
+
+CREATE OR REPLACE FUNCTION public.cancelar_venda_fechada(p_venda_id text, p_motivo text, p_senha text)
+RETURNS json
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, auth, extensions
+AS $$
+DECLARE
+  v_tenant      uuid := public.tenant_atual_id();
+  v_motivo      text := btrim(coalesce(p_motivo, ''));
+  v_cancelada   boolean;
+  v_quem        text;
+  v_autorizador text;
+  v_lancamentos integer;
+BEGIN
+  IF COALESCE(auth.jwt() -> 'app_metadata' ->> 'gastro_role', '') NOT IN ('caixa', 'gerente', 'admin') THEN
+    RAISE EXCEPTION 'Seu usuário não pode cancelar vendas.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  IF public.assinatura_ativa(v_tenant) IS NOT TRUE THEN
+    RAISE EXCEPTION 'O estabelecimento está bloqueado pela mensalidade.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  IF v_motivo = '' THEN
+    RAISE EXCEPTION 'Informe o motivo do cancelamento.'
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+  IF char_length(v_motivo) > 200 THEN
+    RAISE EXCEPTION 'O motivo do cancelamento passa de 200 letras.'
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
+  -- Sem estabelecimento no login, v_tenant é nulo e nada casa: a venda é
+  -- "não encontrada", nunca a de outro estabelecimento. A trava da linha
+  -- segura dois cancelamentos da mesma venda ao mesmo tempo.
+  SELECT v.cancelada INTO v_cancelada
+    FROM public.vendas v
+   WHERE v.id = p_venda_id
+     AND v.tenant_id = v_tenant
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Venda não encontrada neste estabelecimento.'
+      USING ERRCODE = 'no_data_found';
+  END IF;
+  IF v_cancelada IS TRUE THEN
+    RAISE EXCEPTION 'Esta venda já foi cancelada.'
+      USING ERRCODE = 'GMC01';
+  END IF;
+
+  -- Por último, para as recusas acima não gastarem tentativa. A errada
+  -- devolve em vez de levantar erro: o erro desfaria a falha contada. O nome
+  -- que volta é o do gerente ou admin dono da senha.
+  v_autorizador := public.autorizador_pela_senha(p_senha);
+  IF v_autorizador IS NULL THEN
+    RETURN json_build_object(
+      'cancelada', false,
+      'recusa', 'senha_incorreta',
+      'mensagem', 'Senha incorreta. Apenas admin ou gerente pode cancelar vendas.'
+    );
+  END IF;
+
+  SELECT COALESCE(NULLIF(u.name, ''), u.username) INTO v_quem
+    FROM public.users u
+   WHERE u.auth_id = auth.uid()
+   LIMIT 1;
+
+  UPDATE public.vendas v
+     SET cancelada = true,
+         motivo_cancelamento = v_motivo,
+         cancelada_por = v_quem,
+         cancelamento_autorizado_por = v_autorizador,
+         cancelada_em = now()
+   WHERE v.id = p_venda_id
+     AND v.tenant_id = v_tenant;
+
+  -- A venda já está cancelada nesta transação, que é o que a função dos
+  -- lançamentos exige; ela refaz os mesmos recortes e só pega os de origem
+  -- venda desta venda que ainda não estavam cancelados.
+  v_lancamentos := public.cancelar_lancamentos_da_venda(p_venda_id, v_motivo);
+
+  RETURN json_build_object(
+    'cancelada', true,
+    'lancamentos_cancelados', v_lancamentos,
+    'autorizado_por', v_autorizador
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.cancelar_venda_fechada(text, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.cancelar_venda_fechada(text, text, text) TO authenticated;
+
+-- O gatilho da 20270203 com a coluna nova entre os campos do cancelamento.
+CREATE OR REPLACE FUNCTION public.venda_so_cancelamento()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  -- O servidor (service role) e o dono do banco seguem livres: correção
+  -- administrativa passa por eles, nunca pelo app. O token sozinho não basta:
+  -- com claims de service_role e current_user = authenticated, sair aqui
+  -- pulava a recusa dos campos abaixo e deixava reescrever a trilha.
+  -- O servidor de verdade roda com current_user = service_role.
+  IF coalesce(auth.role(), '') NOT IN ('authenticated', 'anon')
+     AND current_user NOT IN ('authenticated', 'anon') THEN
+    RETURN NEW;
+  END IF;
+  IF (to_jsonb(NEW) - ARRAY['cancelada', 'motivo_cancelamento', 'cancelada_por', 'cancelada_em', 'cancelamento_autorizado_por'])
+     IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['cancelada', 'motivo_cancelamento', 'cancelada_por', 'cancelada_em', 'cancelamento_autorizado_por']) THEN
+    RAISE EXCEPTION 'Venda fechada não pode ser alterada. Para desfazer, cancele a venda.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF OLD.cancelada IS TRUE AND NEW.cancelada IS NOT TRUE THEN
+    RAISE EXCEPTION 'Venda cancelada não volta a valer.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- TD035: usuário comum não mexe no cancelamento direto na tabela, nem para
+  -- cancelar, nem para reescrever o motivo, quem cancelou, quem autorizou ou
+  -- a hora. Dentro de cancelar_venda_fechada, current_user é o dono, e ela passa.
+  IF current_user IN ('authenticated', 'anon')
+     AND (NEW.cancelada, NEW.motivo_cancelamento, NEW.cancelada_por, NEW.cancelada_em, NEW.cancelamento_autorizado_por)
+         IS DISTINCT FROM (OLD.cancelada, OLD.motivo_cancelamento, OLD.cancelada_por, OLD.cancelada_em, OLD.cancelamento_autorizado_por) THEN
+    RAISE EXCEPTION 'O cancelamento da venda só é feito na janela de cancelar venda, com a senha de gerente ou admin.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS venda_so_cancelamento ON public.vendas;
+CREATE TRIGGER venda_so_cancelamento BEFORE UPDATE ON public.vendas
+  FOR EACH ROW EXECUTE FUNCTION public.venda_so_cancelamento();
+
+-- A venda nova não nasce cancelada, nem com quem autorizou, pelas mãos do
+-- usuário comum (o upsert que traria o cancelamento no lado do INSERT).
+CREATE OR REPLACE FUNCTION public.venda_nasce_sem_cancelamento()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF current_user IN ('authenticated', 'anon')
+     AND (NEW.cancelada IS TRUE
+          OR NEW.motivo_cancelamento IS NOT NULL
+          OR NEW.cancelada_por IS NOT NULL
+          OR NEW.cancelada_em IS NOT NULL
+          OR NEW.cancelamento_autorizado_por IS NOT NULL) THEN
+    RAISE EXCEPTION 'Venda nova não entra cancelada. Para desfazer uma venda, use a janela de cancelar venda.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS venda_nasce_sem_cancelamento ON public.vendas;
+CREATE TRIGGER venda_nasce_sem_cancelamento BEFORE INSERT ON public.vendas
+  FOR EACH ROW EXECUTE FUNCTION public.venda_nasce_sem_cancelamento();
 
 -- ── Referência do vigia do banco ──────────────────────────────────
 SELECT public.vigia_aceitar('20270209_cancelar_comanda_e_item_com_autorizacao');
