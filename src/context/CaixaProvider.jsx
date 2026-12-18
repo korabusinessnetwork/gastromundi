@@ -29,6 +29,7 @@ import { sanitizeInput } from "@/utils/crypto";
 import { formatarReais } from "@/lib/dinheiro";
 import { useCatalogo } from "./CatalogoContext";
 import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
+import { nomeDoProdutoNaVenda } from "@/features/caixa/regras/composicaoDoItem";
 import { consumoParaEstoque, labelEstoque } from "@/utils/conversaoUnidades";
 import { vendaTemNotaAutorizada } from "@/features/fiscal/dados/fiscal";
 import { normalizarPagamentos } from "@/utils/pagamentos";
@@ -215,26 +216,25 @@ export function CaixaProvider({ children }) {
   // O que a venda tirou do estoque, produto a produto, na unidade do estoque e
   // com o nome: a conta da baixa (estoqueDaVenda), para devolver no
   // cancelamento ou para pedir que confiram. O nome e a unidade vêm do
-  // cadastro; quando o produto saiu do cadastro, o nome é o da própria venda e
-  // a quantidade é a vendida, em unidades.
+  // cadastro; quando o produto saiu do cadastro, o nome é o da própria venda
+  // (a linha do item, ou o produto do combo e a escolha) e a quantidade é a
+  // vendida, em unidades.
   //
-  // Venda relida do banco (a carga ou o tempo real, buscarVendaCompleta) só
-  // tem o produto de cada linha: `venda_itens` não guarda o combo nem as
-  // escolhas. Nesse caso a conta pega só o produto principal, na devolução e
-  // na lista a conferir. E a relida é quase sempre a que está aqui: o tempo
-  // real avisa também o aparelho que gravou a venda, e o tratador troca a
-  // cópia local pela relida segundos depois de gravar. Na prática, cancelar
-  // venda com combo ou com escolha devolve só o produto principal (TD038).
-  // Completar pelo cadastro não dá: os combos não moram no cadastro deste
-  // provider, a linha não diz de qual combo veio, e as escolhas feitas na
-  // venda não ficam em lugar nenhum. Produto com quantidade zero (fator de
-  // conversão muito pequeno) não tem nada a voltar e fica de fora.
+  // Venda relida do banco (a carga ou o tempo real, buscarVendaCompleta) é
+  // quase sempre a que está aqui: o tempo real avisa também o aparelho que
+  // gravou a venda, e o tratador troca a cópia local pela relida segundos
+  // depois de gravar. Desde a 20270204 (TD038, rodada 206) o item guarda a
+  // composição do combo, e a relida volta com os outros produtos do combo e as
+  // escolhas: a devolução e a lista a conferir pegam todos. Venda gravada antes
+  // da 20270204, ou lida de um banco que ainda não a tem, continua só com o
+  // produto de cada linha, e aí volta só o principal; não há de onde recuperar
+  // a composição dela. Produto com quantidade zero (fator de conversão muito
+  // pequeno) não tem nada a voltar e fica de fora.
   const estoqueDaVendaComNomes = (alvo) => Object.entries(estoqueDaVenda(alvo.items)).map(([prodId, qtd]) => {
     const produto = (products ?? []).find((p) => String(p.id) === String(prodId));
-    const naVenda = (alvo.items ?? []).find((i) => i && String(i.id) === String(prodId));
     return {
       produto_id: prodId,
-      nome: produto?.name ?? naVenda?.name ?? null,
+      nome: produto?.name ?? nomeDoProdutoNaVenda(alvo.items, prodId),
       quantidade: produto ? consumoParaEstoque(qtd, produto) : qtd,
       unidade: produto ? labelEstoque(produto) : "un",
     };
@@ -340,11 +340,11 @@ export function CaixaProvider({ children }) {
     setSalesLocal(prev => prev.map(s => (s && s.id === vendaId ? cancelada : s)));
 
     // R-07: o que a venda tirou do estoque volta. A conta é a mesma da baixa
-    // (estoqueDaVenda). Venda relida do banco só tem o produto de cada linha,
-    // sem a composição de combo nem as escolhas: nesse caso, que é quase
-    // sempre, volta só o produto principal (ver estoqueDaVendaComNomes e o
-    // TD038). Subproduto de combo não volta
-    // (não há entrada de subproduto no banco).
+    // (estoqueDaVenda). A venda relida do banco traz a composição do combo e
+    // as escolhas desde a 20270204 (TD038); a gravada antes dela, ou lida de
+    // um banco sem ela, devolve só o produto principal (ver
+    // estoqueDaVendaComNomes). Subproduto de combo não volta (não há entrada
+    // de subproduto no banco).
     const estoqueNaoDevolvido = [];
     for (const linha of estoqueDaVendaComNomes(alvo)) {
       const { error: eEntrada } = (await entradaEstoque?.(linha.produto_id, linha.quantidade)) ?? {};

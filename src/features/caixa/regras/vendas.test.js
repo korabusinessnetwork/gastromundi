@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { AJUSTE_PERCENTUAL_MAX, ajusteExigeSenha, mapearVendaParaLinhas, montarVendaLegada, persistirVendaNormalizada, round2, validarAjuste, ticketMedio } from "./vendas";
+import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
 
 describe("validarAjuste, desconto que zerava a conta calado", () => {
   const CONTA = 262.5;
@@ -144,8 +145,8 @@ describe("mapearVendaParaLinhas", () => {
     });
 
     expect(itens).toEqual([
-      { venda_id: "v1", product_id: 1, nome: "Hambúrguer", preco: 30, qtd: 1, cancelado: false, motivo_cancelamento: null, cancelado_por: null },
-      { venda_id: "v1", product_id: 2, nome: "Refrigerante", preco: 20, qtd: 1, cancelado: false, motivo_cancelamento: null, cancelado_por: null },
+      { venda_id: "v1", product_id: 1, nome: "Hambúrguer", preco: 30, qtd: 1, cancelado: false, motivo_cancelamento: null, cancelado_por: null, composicao: null },
+      { venda_id: "v1", product_id: 2, nome: "Refrigerante", preco: 20, qtd: 1, cancelado: false, motivo_cancelamento: null, cancelado_por: null, composicao: null },
     ]);
 
     expect(pagamentos).toEqual([
@@ -178,7 +179,7 @@ describe("mapearVendaParaLinhas", () => {
     const { itens } = mapearVendaParaLinhas(sale);
 
     expect(itens).toEqual([
-      { venda_id: "v4", product_id: 4, nome: "Pizza", preco: 40, qtd: 1, cancelado: true, motivo_cancelamento: "Pedido errado", cancelado_por: "joao" },
+      { venda_id: "v4", product_id: 4, nome: "Pizza", preco: 40, qtd: 1, cancelado: true, motivo_cancelamento: "Pedido errado", cancelado_por: "joao", composicao: null },
     ]);
   });
 
@@ -194,6 +195,55 @@ describe("mapearVendaParaLinhas", () => {
     expect(itens[0].preco).toBeCloseTo(45.9, 5);
     expect(itens[0].qtd).toBeCloseTo(0.5, 5);
     expect(pagamentos[0].valor).toBeCloseTo(22.95, 5);
+  });
+});
+
+// TD038 (rodada 206): o item leva a parte do combo que a conta do estoque usa
+// (venda_itens.composicao, 20270204). Antes a linha guardava só o produto, e a
+// venda relida do banco devolvia no cancelamento só o principal do combo.
+describe("composição do item na ida e na volta (TD038)", () => {
+  const comCombo = {
+    id: "vc", total: 50, at: "2026-12-18T12:00:00.000Z", pagamentos: [],
+    items: [
+      { id: 101, name: "Combo Casal", price: 50, qty: 2, combo: {
+        comboId: "c1",
+        subprodutos: [{ id: "s1", nome: "Batata", quantidade: 1, controla_estoque: true }],
+        produtos: [{ id: 102, nome: "Refrigerante", quantidade: 2 }],
+        escolhas: [{ produtoId: 103, nome: "Cheddar", qtd: 1, preco: 4, grupoId: "g1", regra: "soma" }],
+      } },
+      { id: 104, name: "Água", price: 5, qty: 1 },
+    ],
+  };
+
+  it("a gravação manda a composição do combo e null no item sem combo", () => {
+    const { itens } = mapearVendaParaLinhas(comCombo);
+    expect(itens[0].composicao).toEqual({
+      produtos: [{ id: 102, quantidade: 2, nome: "Refrigerante" }],
+      escolhas: [{ produtoId: 103, qtd: 1, nome: "Cheddar" }],
+    });
+    expect(itens[1].composicao).toBeNull();
+  });
+
+  it("a leitura devolve o combo com produtos e escolhas, e a conta do estoque é a mesma da venda", () => {
+    const relida = montarVendaLegada(mapearVendaParaLinhas(comCombo));
+    expect(relida.items[0].combo).toEqual({
+      produtos: [{ id: 102, quantidade: 2, nome: "Refrigerante" }],
+      escolhas: [{ produtoId: 103, qtd: 1, nome: "Cheddar" }],
+    });
+    expect(estoqueDaVenda(relida.items)).toEqual(estoqueDaVenda(comCombo.items));
+  });
+
+  it("item sem composição (venda antiga ou sem combo) volta sem combo, como antes", () => {
+    const relida = montarVendaLegada({
+      venda: { id: "va", total: 10, at: "2026-12-18T12:00:00.000Z" },
+      itens: [
+        { venda_id: "va", product_id: 1, nome: "X", preco: 10, qtd: 1, composicao: null },
+        { venda_id: "va", product_id: 2, nome: "Y", preco: 5, qtd: 1 },
+      ],
+      pagamentos: [],
+    });
+    expect(relida.items[0]).not.toHaveProperty("combo");
+    expect(relida.items[1]).not.toHaveProperty("combo");
   });
 });
 
