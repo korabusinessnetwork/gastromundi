@@ -92,7 +92,8 @@ destaque e o botão que explica por que ainda não dá para confirmar. O que mud
     "senha_incorreta", "mensagem": "Senha incorreta. Só gerente ou admin pode autorizar a retirada."}`. A
     guarda confere que a frase do banco e a do app são a mesma.
   - **A gerência sem senha** é a do cadastro (`users.role` gerente ou admin e `active`), além do cargo do
-    token: o gerente desligado, com o token ainda dizendo gerente, recebe `senha_necessaria`.
+    token. Desde a integração da rodada, o funcionário desligado, com o token ainda valendo, não registra
+    nada (o autor tem de estar ativo no cadastro).
   - **Resposta de sucesso**: `{"registrado": true, "movimento": {id, tipo, valor, motivo, autor,
     autorizado_por, created_at}}`, as colunas que a lista do caixa e o comprovante usam.
   - **O gatilho `caixa_movimento_so_pela_funcao`** (BEFORE INSERT, função sem `SECURITY DEFINER`,
@@ -147,7 +148,7 @@ destaque e o botão que explica por que ainda não dá para confirmar. O que mud
    bloco 3 do cenário 101.
 4. Gerente e admin logados, sem senha, acima do limite, gravam com o próprio nome em "autorizado por" (o
    pagamento de entregador); com a senha de outro, vale o dono dela; o gerente desligado no cadastro não
-   passa sem senha; a senha errada do gerente é recusada. Prova: bloco 4 do cenário 101.
+   registra, nem sem senha; a senha errada do gerente é recusada. Prova: bloco 4 do cenário 101.
 5. O autor vem do login: a função não recebe autor, quem autorizou nem a sessão, e login sem cadastro no
    estabelecimento é recusado. Prova: bloco 5 do cenário 101; "o app chama a função com os nomes e
    parâmetros que o banco tem, e sem autor nem autorizado" na guarda.
@@ -217,14 +218,17 @@ destaque e o botão que explica por que ainda não dá para confirmar. O que mud
 - Fechamento e retirada no mesmo instante: o banco não trava a linha do caixa aberto, e a retirada gravada
   um instante antes de o caixa fechar pode ficar fora da conferência daquele fechamento (a conta do
   fechamento é feita na tela, como antes desta rodada).
-- Gerente desligado com o token ainda de gerente (vale até renovar): sem senha, recebe `senha_necessaria`;
-  com a senha de um gerente ativo, registra.
+- Funcionário desligado com o token ainda valendo (até renovar): é recusado com "Seu usuário não pode
+  movimentar o dinheiro do caixa.", com ou sem senha, abaixo ou acima do limite (integração da rodada).
 - Duas contas de gerência com a mesma senha: vale a cadastrada primeiro (regra da 20270209).
 - Motivo só com aspas ou sinais que o app tira (`'''`): passa na validação da tela e vira vazio ao gravar;
   o banco recusa com "Escreva o motivo...". Antes gravava motivo vazio.
 - Limite gravado pela API num formato que o navegador lê e o banco não (texto hexadecimal, lista com um
-  número): o banco usa o padrão de R$ 200,00, mais rigoroso; a janela recebe `senha_necessaria` e pede a
-  senha. O formato que o app grava (número) é lido igual pelos dois.
+  número, `true`): o banco usa o padrão de R$ 200,00, que pode ser mais ou menos rigoroso que o valor que o
+  navegador lê. Com `"0x10"` o navegador lê 16 e o banco usa 200, então pela API a caixa retira entre 16 e
+  200 sem senha; com um valor lido acima de 200 é o contrário, e a janela recebe `senha_necessaria` e pede
+  a senha. Só gerente ou admin gravam esse formato, e só pela API: a tela de Configurações grava número,
+  que os dois leem igual.
 - Retirada maior que o dinheiro na gaveta pela API: o banco aceita (a conta da gaveta é da tela, decisão do
   dono, e vai para o backlog).
 - Pagamento de entregador abaixo do limite: `autorizado_por` fica vazio (antes, o usuário que o delivery
@@ -267,4 +271,33 @@ Supabase.
 - **Fechamento e retirada no mesmo instante**: o banco não trava o estado do caixa (edge case acima).
 - **Repetir depois de uma resposta perdida grava de novo**: sem chave de idempotência no movimento, como
   antes desta rodada.
+- **No banco, gerente e admin passam sem senha acima do limite** (decisão do integrador, seção 3): o
+  dono decidiu que a gerência também digita a senha, mas o pagamento de entregador, na tela do delivery,
+  que esta sessão não pode editar, registra sangria pela gerência sem senha. Então a senha da gerência é
+  cobrada só na janela de Movimento de caixa; pela API, o gerente retira sem senha, com o próprio nome em
+  "autorizado por". Há também um caso em que nem a janela pede: com o limite da aba maior que o do banco
+  (mudou em outro aparelho), a janela não mostra o campo e o banco aceita a gerência sem `senha_necessaria`.
+  O risco é baixo (o gerente já pode subir o limite nas Configurações), mas desvia da decisão do dono.
+  Caminho: uma função própria para o pagamento de entregador, e então a `registrar_movimento_caixa` passa a
+  exigir a senha da gerência também.
 - **Estoque e desconto ou acréscimo**: as partes 3 e 4 do TD036.
+
+## Integração da rodada (2026-12-18)
+
+A revisão aprovou a construção sem ponto crítico nem importante. Dos cinco pontos menores, na integração:
+
+- **Corrida na primeira rajada** (corrigido). Sem linha em `senha_admin_tentativas`, o `FOR UPDATE` não
+  travava nada, e chamadas ao mesmo tempo conferiam a senha antes de qualquer falha gravada (o revisor
+  provou 10 chutes de uma vez, com o limite em 5). Vinha da 20260802. A `verificar_senha_admin` e a
+  `autorizador_pela_senha` criam a linha antes da conferência (`INSERT ... ON CONFLICT DO NOTHING`), e as
+  chamadas esperam umas pelas outras ali. A guarda passou a esperar essa linha na conferência linha a linha,
+  com um mutante que tira a trava. Prova no cenário 101: "13. e a linha de tentativas dele já existe, com
+  zero falhas". A corrida em si não se prova num cenário de sessão única; fica coberta pela guarda.
+- **Funcionário desligado registrando movimento** (corrigido). A busca do autor exige `u.active IS TRUE`:
+  a caixa desligada, com o token ainda valendo, é recusada abaixo do limite e no suprimento. Prova: as três
+  conferências "13. ..." do cenário 101 e o mutante novo na guarda. As funções irmãs (cancelar venda,
+  comanda e item) seguem o padrão de antes e ficam como estão.
+- **Gerência sem senha no banco** (registrado): o item novo nos resíduos acima, no backlog e no aviso ao
+  dono.
+- **Frase do limite em formato torto** (corrigida): o caso de borda acima.
+- **Notas de atualização e backlog**: feitos na integração.

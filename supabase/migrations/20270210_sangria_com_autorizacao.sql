@@ -65,7 +65,9 @@
 --    (20270209). Quem já sabia uma senha de gerência intercalava acertos e
 --    chutes e nunca chegava ao bloqueio. Agora o acerto não apaga nada: as 5
 --    falhas por minuto só recomeçam quando a janela de 1 minuto vence. As
---    duas funções são as vigentes linha a linha, fora isso. A outra função
+--    duas funções são as vigentes linha a linha, fora isso e fora a linha
+--    de tentativas criada antes da conferência (sem ela, chamadas ao mesmo
+--    tempo na primeira rajada de uma conta passavam do limite). A outra função
 --    que mexe na tabela, apagar_dados_estabelecimento (20270111), apaga as
 --    linhas das contas de um estabelecimento que sai, e não é um acerto.
 --
@@ -106,6 +108,14 @@ BEGIN
 
   -- 5 falhas por janela de 1 minuto por usuário. O acerto não apaga as
   -- falhas (TD043): a janela só recomeça quando vence.
+  -- A linha existe antes da conferência (integração da rodada 208): sem ela,
+  -- o FOR UPDATE abaixo não travava nada e chamadas ao mesmo tempo, na
+  -- primeira rajada de uma conta, conferiam a senha antes de qualquer falha
+  -- gravada. Agora elas esperam umas pelas outras aqui.
+  INSERT INTO public.senha_admin_tentativas (auth_id, falhas, janela_inicio)
+  VALUES (v_caller, 0, now())
+  ON CONFLICT (auth_id) DO NOTHING;
+
   SELECT falhas, janela_inicio INTO v_falhas, v_inicio
   FROM public.senha_admin_tentativas
   WHERE auth_id = v_caller
@@ -182,6 +192,14 @@ BEGIN
   -- O mesmo limite da verificar_senha_admin, na mesma tabela: as tentativas
   -- por aqui e por lá somam no mesmo minuto, e o acerto não apaga as falhas
   -- (TD043).
+  -- A linha existe antes da conferência (integração da rodada 208): sem ela,
+  -- o FOR UPDATE abaixo não travava nada e chamadas ao mesmo tempo, na
+  -- primeira rajada de uma conta, conferiam a senha antes de qualquer falha
+  -- gravada. Agora elas esperam umas pelas outras aqui.
+  INSERT INTO public.senha_admin_tentativas (auth_id, falhas, janela_inicio)
+  VALUES (v_caller, 0, now())
+  ON CONFLICT (auth_id) DO NOTHING;
+
   SELECT falhas, janela_inicio INTO v_falhas, v_inicio
   FROM public.senha_admin_tentativas
   WHERE auth_id = v_caller
@@ -260,6 +278,7 @@ BEGIN
     FROM public.users u
    WHERE u.auth_id = auth.uid()
      AND u.tenant_id = v_tenant
+     AND u.active IS TRUE
    ORDER BY u.id
    LIMIT 1;
   IF v_autor IS NULL THEN

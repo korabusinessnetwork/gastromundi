@@ -218,8 +218,9 @@ SELECT teste.conferir(teste.gravou101(teste.mov101('sangria', 500, 'Pagamento en
 RESET ROLE;
 -- Ivo foi desligado, mas o token dele ainda diz gerente (vale até renovar).
 SELECT teste.como_funcionario101('gerente', :A, 'c1010000-0000-0000-0000-00000000000f'); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.recusa_senha101(teste.mov101('sangria', 300, 'levado ao cofre'), 'senha_necessaria'),
-  '4. gerente desligado no cadastro não passa sem senha, mesmo com o token de gerente');
+-- Desde a integração da rodada 208, o desligado não registra nada (bloco 13).
+SELECT teste.conferir(teste.mov101('sangria', 300, 'levado ao cofre') ->> 'erro' = '42501 Seu usuário não pode movimentar o dinheiro do caixa.',
+  '4. gerente desligado no cadastro não registra, mesmo com o token de gerente');
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 4 FROM public.caixa_movimentos WHERE tenant_id = :A)
                   AND (SELECT autor = 'gil101' AND autorizado_por = 'Gil Gerente' FROM public.caixa_movimentos WHERE valor = 350)
@@ -510,4 +511,26 @@ SELECT teste.conferir(teste.linhas101($$INSERT INTO public.caixa_movimentos (ten
                                         VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'sangria', 7, 'correção do dono', 'dono')$$) = 1,
   '12. o dono do banco continua gravando direto na tabela');
 SELECT teste.conferir(teste.movimentos101(:A) = 3, '12. o servidor também, e a sangria do gerente está lá');
+ROLLBACK;
+
+-- 13. Integração da rodada 208. O funcionário desligado não registra
+-- movimento, nem abaixo do limite, enquanto o token dele ainda vale. E a linha
+-- de tentativas existe desde a primeira conferência, também na que acerta:
+-- é ela que faz chamadas ao mesmo tempo esperarem umas pelas outras.
+BEGIN;
+SELECT teste.funcionarios101();
+SELECT teste.caixa101(:A, 'true');
+UPDATE public.users SET active = false WHERE id = 10101;
+SELECT teste.como_funcionario101('caixa', :A, 'c1010000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.mov101('sangria', 10, 'troco') ->> 'erro' = '42501 Seu usuário não pode movimentar o dinheiro do caixa.',
+  '13. a caixa desligada não registra sangria, nem abaixo do limite');
+SELECT teste.conferir(teste.mov101('suprimento', 10, 'troco') ->> 'erro' = '42501 Seu usuário não pode movimentar o dinheiro do caixa.',
+  '13. nem suprimento');
+RESET ROLE;
+SELECT teste.conferir(teste.movimentos101(:A) = 0, '13. nada entrou');
+SELECT teste.como_funcionario101('gerente', :A, 'c1010000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.verificar101('senha-do-gil') = 'true', '13. o Gil confere a própria senha, sem falha antes');
+RESET ROLE;
+SELECT teste.conferir((SELECT falhas = 0 FROM public.senha_admin_tentativas WHERE auth_id = 'c1010000-0000-0000-0000-00000000000b'),
+  '13. e a linha de tentativas dele já existe, com zero falhas');
 ROLLBACK;

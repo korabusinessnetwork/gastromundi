@@ -82,6 +82,7 @@ function problemasDaFuncao(sql) {
   if (!/u\.auth_id = auth\.uid\(\)/.test(quem) || !/u\.tenant_id = v_tenant/.test(quem)) {
     problemas.push("quem registra não vem do login deste estabelecimento");
   }
+  if (!/u\.active IS TRUE/.test(quem)) problemas.push("o funcionário desligado continua registrando movimento");
   if (!/SELECT u\.username,/.test(corpo)) problemas.push("o autor não é o usuário de login, como o app gravava");
 
   // Tipo, valor e motivo, como a validação da janela.
@@ -184,20 +185,27 @@ const VERIFICAR_VIGENTE = semComentario(lerMigration("20270105_trancar_banco.sql
 const AUTORIZADOR_VIGENTE = semComentario(lerMigration("20270209_cancelar_comanda_e_item_com_autorizacao.sql"));
 const CAB_VERIFICAR = "CREATE OR REPLACE FUNCTION public.verificar_senha_admin(";
 const CAB_AUTORIZADOR = "CREATE OR REPLACE FUNCTION public.autorizador_pela_senha(p_senha text)";
+// A linha de tentativas criada antes da conferência (integração da rodada
+// 208): sem ela, chamadas ao mesmo tempo na primeira rajada de uma conta
+// conferiam a senha antes de qualquer falha gravada.
+const LINHA_ANTES = [
+  "SELECT falhas, janela_inicio INTO v_falhas, v_inicio FROM public.senha_admin_tentativas WHERE auth_id = v_caller FOR UPDATE;",
+  "INSERT INTO public.senha_admin_tentativas (auth_id, falhas, janela_inicio) VALUES (v_caller, 0, now()) ON CONFLICT (auth_id) DO NOTHING; SELECT falhas, janela_inicio INTO v_falhas, v_inicio FROM public.senha_admin_tentativas WHERE auth_id = v_caller FOR UPDATE;",
+];
 const TD043 = [
-  [CAB_VERIFICAR, VERIFICAR_VIGENTE,
-    "IF v_ok THEN DELETE FROM public.senha_admin_tentativas WHERE auth_id = v_caller; ELSE INSERT", "IF NOT v_ok THEN INSERT"],
-  [CAB_AUTORIZADOR, AUTORIZADOR_VIGENTE,
-    "IF v_nome IS NOT NULL THEN DELETE FROM public.senha_admin_tentativas WHERE auth_id = v_caller; ELSE INSERT", "IF v_nome IS NULL THEN INSERT"],
+  [CAB_VERIFICAR, VERIFICAR_VIGENTE, [
+    ["IF v_ok THEN DELETE FROM public.senha_admin_tentativas WHERE auth_id = v_caller; ELSE INSERT", "IF NOT v_ok THEN INSERT"], LINHA_ANTES]],
+  [CAB_AUTORIZADOR, AUTORIZADOR_VIGENTE, [
+    ["IF v_nome IS NOT NULL THEN DELETE FROM public.senha_admin_tentativas WHERE auth_id = v_caller; ELSE INSERT", "IF v_nome IS NULL THEN INSERT"], LINHA_ANTES]],
 ];
 
 function problemasDoTD043(sql) {
   const problemas = [];
-  for (const [cabecalho, vigente, de, para] of TD043) {
+  for (const [cabecalho, vigente, mudancas] of TD043) {
     const nome = cabecalho.match(/public\.(\w+)/)[1];
     const corpo = corpoDe(sql, cabecalho);
     if (!corpo) { problemas.push(`não redefine ${nome}`); continue; }
-    const esperado = trocarUmaVez(normalizar(corpoDe(vigente, cabecalho)), de, para);
+    const esperado = mudancas.reduce((texto, [de, para]) => trocarUmaVez(texto, de, para), normalizar(corpoDe(vigente, cabecalho)));
     if (esperado === null) problemas.push(`a ${nome} vigente mudou e a conferência linha a linha precisa ser revista`);
     else if (normalizar(corpo) !== esperado) problemas.push(`${nome} não é a vigente com só o acerto sem apagar as falhas`);
     if (/DELETE FROM public\.senha_admin_tentativas/.test(corpo)) problemas.push(`${nome} ainda apaga as falhas no acerto`);
@@ -324,6 +332,7 @@ describe(`sangria com a senha conferida no banco e o TD043 (${NOME})`, () => {
       ["NOT IN ('admin', 'gerente', 'caixa')", "NOT IN ('admin', 'gerente', 'caixa', 'garcom')"],
       ["IF public.assinatura_ativa(v_tenant) IS NOT TRUE THEN", "IF false THEN"],
       ["     AND u.tenant_id = v_tenant\n", "\n"],
+      ["     AND u.active IS TRUE\n", "\n"],
       ["SELECT u.username,", "SELECT u.name,"],
       // tipo, valor, motivo
       ["NOT IN ('sangria', 'suprimento')", "NOT IN ('sangria', 'suprimento', 'estorno')"],
@@ -377,6 +386,8 @@ describe(`sangria com a senha conferida no banco e o TD043 (${NOME})`, () => {
       ["AND v_falhas >= 5 THEN\n    RAISE EXCEPTION 'Muitas tentativas de senha. Aguarde um minuto e tente novamente.';\n  END IF;\n\n  IF p_username",
         "AND v_falhas >= 6 THEN\n    RAISE EXCEPTION 'Muitas tentativas de senha. Aguarde um minuto e tente novamente.';\n  END IF;\n\n  IF p_username"],
       ["  ORDER BY pu.id\n", "\n"],
+      ["  VALUES (v_caller, 0, now())\n  ON CONFLICT (auth_id) DO NOTHING;\n\n  SELECT falhas, janela_inicio INTO v_falhas, v_inicio\n  FROM public.senha_admin_tentativas\n  WHERE auth_id = v_caller\n  FOR UPDATE;\n\n  IF FOUND AND v_inicio > now() - interval '1 minute' AND v_falhas >= 5 THEN\n    RAISE EXCEPTION 'Muitas tentativas de senha. Aguarde um minuto e tente novamente.';\n  END IF;\n\n  IF p_username",
+        "  VALUES (v_caller, 0, now())\n  ON CONFLICT (auth_id) DO NOTHING;\n\n  IF FOUND AND v_falhas >= 5 THEN\n    RAISE EXCEPTION 'Muitas tentativas de senha. Aguarde um minuto e tente novamente.';\n  END IF;\n\n  IF p_username"],
       ["REVOKE ALL ON FUNCTION public.autorizador_pela_senha(text) FROM PUBLIC, anon, authenticated, service_role;",
         "REVOKE ALL ON FUNCTION public.autorizador_pela_senha(text) FROM PUBLIC, anon;"],
     ];
