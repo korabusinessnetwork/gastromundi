@@ -188,9 +188,11 @@ export default function JarvasPanel() {
                 <div className="jarvas-chat">
                   {mensagens.length === 0 && (
                     <div className="jarvas-chat__empty">
-                      Pergunte sobre o negócio, vendas, estoque, caixa.<br />
+                      Pergunte sobre o seu estabelecimento e o sistema: vendas, caixa, estoque, cardápio, equipe.<br />
                       Ex.: "Como foram as vendas esta semana?"<br />
-                      <span className="jarvas-chat__help">O Jarvas responde só com base nos seus dados reais.</span>
+                      {/* Rodada 216: avisar antes que a pergunta de outro assunto
+                          é recusada e gasta uma do limite do dia. */}
+                      <span className="jarvas-chat__help">Os números vêm dos seus dados reais. Pergunta de outro assunto não é respondida e conta no limite do dia.</span>
                     </div>
                   )}
                   {mensagens.map((m) => (

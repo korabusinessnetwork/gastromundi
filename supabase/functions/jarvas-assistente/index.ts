@@ -165,8 +165,10 @@ Deno.serve(async (req) => {
       pergunta,
     });
     const leitura = await consultarJarvas({ fetch, apiKey, pedido });
-    // Falha (erro da API, resposta vazia) devolve a pergunta do dia, pelo
-    // finally. Fora do assunto e recusa de segurança são respostas: contam.
+    // Só a falha (erro HTTP da API, corpo ilegível) devolve a pergunta do dia,
+    // pelo finally; falha de rede sobe ao catch e devolve também. A API que
+    // respondeu 200 cobrou: fora do assunto, recusa de segurança e resposta
+    // vazia contam no limite do dia (ajuste da revisão da rodada 216).
     if (!leitura.ok) return json({ error: leitura.mensagem }, 502);
     if (leitura.motivo === "recusa") {
       console.warn("[jarvas-assistente] o modelo recusou a pergunta, categoria:", leitura.categoria);

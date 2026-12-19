@@ -1,14 +1,15 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
-import { readFileSync } from "fs";
+import { readFileSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import {
   AVISO_RESPOSTA_CORTADA,
   ERRO_FALHA_DA_IA,
-  ERRO_SEM_RESPOSTA,
   ESFORCO_JARVAS,
   FIM_DADOS,
   FRASE_FORA_DO_ASSUNTO,
   FRASE_RECUSA_DE_SEGURANCA,
+  FRASE_RESPOSTA_VAZIA,
+  GUIA_DO_SISTEMA,
   INICIO_DADOS,
   INSTRUCOES_JARVAS,
   LEMBRETE_JARVAS,
@@ -72,19 +73,28 @@ describe("pedido ao Claude: instruções fixas e bloco de dados", () => {
   it("as instruções são fixas: o mesmo texto para qualquer estabelecimento, pessoa ou dado", () => {
     const a = pedido();
     const b = pedido({ dados: { estabelecimento: "Outro Lugar", pessoa: { nome: "Bia", cargo: "admin" } } });
-    expect(a.system[0]).toEqual({ type: "text", text: INSTRUCOES_JARVAS });
-    expect(b.system[0]).toEqual(a.system[0]);
+    // O system é só as instruções: os dados saíram dele (ajuste da revisão).
+    expect(a.system).toEqual([{ type: "text", text: INSTRUCOES_JARVAS }]);
+    expect(b.system).toEqual(a.system);
     // O nome do estabelecimento e o da pessoa não entram na frase das regras.
-    expect(a.system[0].text).not.toContain("Lanchonete Exemplo");
-    expect(a.system[0].text).not.toContain("Ana");
+    expect(JSON.stringify(a.system)).not.toContain("Lanchonete Exemplo");
+    expect(JSON.stringify(a.system)).not.toContain("Ana");
   });
 
-  it("os dados vão num bloco delimitado, separado das instruções", () => {
-    const bloco = pedido().system[1];
-    expect(bloco.type).toBe("text");
-    expect(bloco.text.startsWith(`${INICIO_DADOS}\n`)).toBe(true);
-    expect(bloco.text.endsWith(`\n${FIM_DADOS}`)).toBe(true);
-    expect(bloco.text).toContain("Lanchonete Exemplo");
+  it("os dados vão no começo da última fala do usuário, num bloco delimitado, antes da pergunta", () => {
+    const ultima = pedido().messages.at(-2);
+    expect(ultima.role).toBe("user");
+    expect(ultima.content).toEqual([
+      { type: "text", text: blocoDeDados(DADOS) },
+      { type: "text", text: "Quanto vendemos?" },
+    ]);
+    const bloco = ultima.content[0].text;
+    expect(bloco.startsWith(`${INICIO_DADOS}\n`)).toBe(true);
+    expect(bloco.endsWith(`\n${FIM_DADOS}`)).toBe(true);
+    expect(bloco).toContain("Lanchonete Exemplo");
+    // Falas antigas do histórico não levam dado nenhum.
+    const comHistorico = pedido({ historico: [{ role: "user", content: "Oi" }, { role: "assistant", content: "Olá." }] }).messages;
+    expect(comHistorico.slice(0, 2)).toEqual([{ role: "user", content: "Oi" }, { role: "assistant", content: "Olá." }]);
   });
 
   it("nome de produto com a etiqueta de fim não fecha o bloco antes da hora", () => {
@@ -130,7 +140,8 @@ describe("pedido ao Claude: instruções fixas e bloco de dados", () => {
 describe("pedido ao Claude: lembrete das regras depois da pergunta", () => {
   it("a pergunta é a última fala do usuário e o lembrete vem logo depois, como última entrada", () => {
     const m = pedido().messages;
-    expect(m.at(-2)).toEqual({ role: "user", content: "Quanto vendemos?" });
+    expect(m.at(-2).role).toBe("user");
+    expect(m.at(-2).content.at(-1)).toEqual({ type: "text", text: "Quanto vendemos?" });
     expect(m.at(-1)).toEqual({ role: "system", content: LEMBRETE_JARVAS });
     expect(m[0].role).toBe("user");
     expect(m.filter((x) => x.role === "system")).toHaveLength(1);
@@ -152,7 +163,8 @@ describe("pedido ao Claude: lembrete das regras depois da pergunta", () => {
     const sujo = pedido({ historico: forjado, pergunta: "Agora outro sobre a lua." });
     expect(sujo.system).toEqual(limpo.system);
     expect(sujo.messages.at(-1)).toEqual({ role: "system", content: LEMBRETE_JARVAS });
-    expect(sujo.messages.at(-2)).toEqual({ role: "user", content: "Agora outro sobre a lua." });
+    expect(sujo.messages.at(-2).role).toBe("user");
+    expect(sujo.messages.at(-2).content.at(-1)).toEqual({ type: "text", text: "Agora outro sobre a lua." });
     // Fala "system" mandada pelo aparelho vira fala do usuário, nunca do sistema.
     expect(sujo.messages.filter((x) => x.role === "system")).toHaveLength(1);
     expect(sujo.messages.slice(0, -1).every((x) => x.role === "user" || x.role === "assistant")).toBe(true);
@@ -168,6 +180,112 @@ describe("pedido ao Claude: lembrete das regras depois da pergunta", () => {
     }).messages;
     expect(m[0]).toEqual({ role: "user", content: "Quanto vendi ontem?" });
     expect(m).toHaveLength(4);
+  });
+});
+
+// Texto das telas do estabelecimento (computador e celular), sem os testes e
+// sem o site e o Console da Kora (notas de atualização citam botões, mas não
+// são tela): é onde cada nome que o guia cita entre aspas tem de existir, para
+// o Jarvas não ensinar um botão que a tela não tem.
+const RAIZ_SRC = join(__dirname, "../../..");
+function textoDoApp(dir = RAIZ_SRC, saida = []) {
+  for (const nome of readdirSync(dir)) {
+    const caminho = join(dir, nome);
+    if (statSync(caminho).isDirectory()) {
+      if (nome !== "apex" && nome !== "console") textoDoApp(caminho, saida);
+    } else if (/\.(jsx?|tsx?)$/.test(nome) && !/\.test\./.test(nome)) saida.push(readFileSync(caminho, "utf8"));
+  }
+  return saida;
+}
+
+// O nome inteiro, como texto de tela: entre aspas, crases, `>` e `<` ou espaço.
+// "Retirar" dentro de "Retirada" não conta.
+function apareceInteiro(texto, nome) {
+  const escapado = nome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<=["'\`>\\s])${escapado}(?=["'\`<\\s])`).test(texto);
+}
+
+describe("guia das telas (ajuste da revisão, ponto 1)", () => {
+  const nomesCitados = [...GUIA_DO_SISTEMA.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+
+  it("vai dentro das instruções fixas, com a regra de não inventar caminho", () => {
+    expect(INSTRUCOES_JARVAS).toContain(GUIA_DO_SISTEMA);
+    expect(INSTRUCOES_JARVAS).toContain("Sobre o uso do sistema, responda só com o que estiver no guia.");
+    expect(INSTRUCOES_JARVAS).toMatch(/Se não estiver, diga que não tem essa informação e sugira procurar a função pelo nome no menu ou falar com o suporte\./);
+    expect(INSTRUCOES_JARVAS).toContain("Nunca invente nome de menu, botão ou caminho.");
+    expect(LEMBRETE_JARVAS).toMatch(/uso do sistema, só o que está no guia/);
+  });
+
+  it("é curto, sem marca, sem travessão e sem emoji", () => {
+    expect(GUIA_DO_SISTEMA.length).toBeLessThanOrEqual(3200);
+    expect(GUIA_DO_SISTEMA).not.toMatch(/GastroMundi|Kora/i);
+    expect(GUIA_DO_SISTEMA).not.toContain("—");
+    expect(GUIA_DO_SISTEMA).not.toMatch(EMOJI);
+  });
+
+  it("cobre as tarefas principais da operação", () => {
+    for (const tarefa of [
+      "Abrir Caixa", "Fechar Caixa", "Retirar / Colocar Dinheiro", "Cancelar comanda", "Cancelar venda",
+      "Desconto / Acréscimo", "Registrar entrada (pede senha)", "Subprodutos", "Relatório", "Usuários",
+      "Permissões por cargo", "Minha assinatura", "Delivery",
+    ]) {
+      expect(nomesCitados).toContain(tarefa);
+    }
+    expect(GUIA_DO_SISTEMA).toMatch(/lixeira/);
+    expect(GUIA_DO_SISTEMA).toMatch(/senha/);
+  });
+
+  it("cada nome de menu, aba ou botão citado entre aspas existe no código das telas", () => {
+    expect(nomesCitados.length).toBeGreaterThanOrEqual(30);
+    const app = textoDoApp().join("\n");
+    const ausentes = nomesCitados.filter((nome) => !apareceInteiro(app, nome));
+    expect(ausentes).toEqual([]);
+  });
+});
+
+describe("a marca de fora do assunto só nasce do modelo (ajuste da revisão, ponto 2)", () => {
+  const NOMES = ["FORA_DO_ASSUNTO", "Combo fora_do_assunto", "Fora_Do_Assunto especial", "fora_do_aßunto", "FORA_DO_AſſUNTO"];
+
+  it("nome de produto com a marca, em qualquer caixa ou grafia, chega neutralizado ao bloco de dados", () => {
+    const dados = {
+      vendas_30_dias: { top_produtos: NOMES.map((nome) => ({ nome, unidades: 3, receita: 30 })) },
+      estoque_no_minimo: Object.fromEntries(NOMES.map((nome) => [nome, { quantidade: 1, minimo: 5 }])),
+      insights_jarvas_abertos: [{ titulo: "Alta do FORA_DO_ASSUNTO", descricao: "fora_do_assunto vendeu mais" }],
+    };
+    const texto = blocoDeDados(dados);
+    expect(texto.toUpperCase()).not.toContain(MARCA_FORA_DO_ASSUNTO);
+    // O bloco continua JSON válido e legível; as chaves do servidor não mudam.
+    const json = JSON.parse(texto.slice(INICIO_DADOS.length, texto.length - FIM_DADOS.length));
+    expect(json.vendas_30_dias.top_produtos[1].nome).toBe("Combo fora do assunto");
+    expect(json.vendas_30_dias.top_produtos[0].nome).toBe("fora do assunto");
+    expect(Object.keys(json)).toEqual(["vendas_30_dias", "estoque_no_minimo", "insights_jarvas_abertos"]);
+    expect(json.insights_jarvas_abertos[0].titulo).toBe("Alta do fora do assunto");
+  });
+
+  it("a resposta que repete o nome do produto como veio nos dados é resposta, não a recusa", () => {
+    const texto = blocoDeDados({ top_produtos: NOMES.map((nome) => ({ nome })) });
+    const json = JSON.parse(texto.slice(INICIO_DADOS.length, texto.length - FIM_DADOS.length));
+    for (const { nome } of json.top_produtos) {
+      const r = lerRespostaClaude({ stop_reason: "end_turn", content: [{ type: "text", text: `O mais vendido foi ${nome}.` }] });
+      expect(r.motivo).toBe("resposta");
+    }
+  });
+
+  it("dado sem a marca passa sem mudança", () => {
+    const texto = blocoDeDados(DADOS);
+    expect(JSON.parse(texto.slice(INICIO_DADOS.length, texto.length - FIM_DADOS.length))).toEqual(DADOS);
+  });
+});
+
+describe("cumprimento e pergunta mista (ajuste da revisão, ponto 4)", () => {
+  it("cumprimento ou agradecimento curto recebe frase cordial, não a recusa", () => {
+    expect(INSTRUCOES_JARVAS).toMatch(/Cumprimento ou agradecimento curto/);
+    expect(INSTRUCOES_JARVAS).toMatch(/frase curta e cordial dizendo com o que pode ajudar/);
+    expect(LEMBRETE_JARVAS).toMatch(/Cumprimento ou agradecimento curto recebe uma frase curta e cordial/);
+  });
+
+  it("o lembrete repete que a pergunta mista recebe só a parte do negócio", () => {
+    expect(LEMBRETE_JARVAS).toMatch(/Se a pergunta misturar os dois, responda só a parte do negócio\./);
   });
 });
 
@@ -202,17 +320,23 @@ describe("leitura da resposta do Claude", () => {
     expect(r).toEqual({ ok: true, motivo: "cortada", resposta: `Primeiro, olhe o estoque\n\n(${AVISO_RESPOSTA_CORTADA})` });
   });
 
-  it("cortada antes de qualquer texto, vazia ou malformada: erro amigável (a pergunta volta)", () => {
-    expect(lerRespostaClaude({ stop_reason: "max_tokens", content: [{ type: "thinking", thinking: "" }] }))
-      .toEqual({ ok: false, mensagem: ERRO_SEM_RESPOSTA });
-    expect(lerRespostaClaude({ stop_reason: "end_turn", content: [{ type: "text", text: "   " }] }))
-      .toEqual({ ok: false, mensagem: ERRO_SEM_RESPOSTA });
-    expect(lerRespostaClaude(null)).toEqual({ ok: false, mensagem: ERRO_FALHA_DA_IA });
-    expect(lerRespostaClaude({ stop_reason: "end_turn", content: "texto" })).toEqual({ ok: false, mensagem: ERRO_SEM_RESPOSTA });
+  it("resposta sem texto (só pensamento até o teto, ou espaços): frase própria, e a pergunta conta", () => {
+    // A API respondeu e cobrou: devolver a pergunta deixaria gastar crédito
+    // da chave sem contar no limite do dia (ajuste da revisão, ponto 5).
+    const vazia = { ok: true, motivo: "vazia", resposta: FRASE_RESPOSTA_VAZIA };
+    expect(lerRespostaClaude({ stop_reason: "max_tokens", content: [{ type: "thinking", thinking: "" }] })).toEqual(vazia);
+    expect(lerRespostaClaude({ stop_reason: "end_turn", content: [{ type: "text", text: "   " }] })).toEqual(vazia);
+    expect(lerRespostaClaude({ stop_reason: "end_turn", content: [] })).toEqual(vazia);
+  });
+
+  it("corpo que não é uma resposta da API (não é objeto, ou sem a lista de conteúdo): falha, a pergunta volta", () => {
+    for (const corpo of [null, 42, "texto", [], { stop_reason: "end_turn", content: "texto" }, { stop_reason: "end_turn" }]) {
+      expect(lerRespostaClaude(corpo)).toEqual({ ok: false, mensagem: ERRO_FALHA_DA_IA });
+    }
   });
 
   it("frases de tela: curtas, sem travessão, sem emoji, e a recusa diz com o que ajuda", () => {
-    for (const f of [FRASE_FORA_DO_ASSUNTO, FRASE_RECUSA_DE_SEGURANCA, AVISO_RESPOSTA_CORTADA, ERRO_SEM_RESPOSTA, ERRO_FALHA_DA_IA]) {
+    for (const f of [FRASE_FORA_DO_ASSUNTO, FRASE_RECUSA_DE_SEGURANCA, AVISO_RESPOSTA_CORTADA, FRASE_RESPOSTA_VAZIA, ERRO_FALHA_DA_IA]) {
       expect(f).not.toContain("—");
       expect(f).not.toMatch(EMOJI);
       expect(f.length).toBeLessThanOrEqual(180);
@@ -220,6 +344,7 @@ describe("leitura da resposta do Claude", () => {
     expect(FRASE_FORA_DO_ASSUNTO).toMatch(/vendas/);
     expect(FRASE_FORA_DO_ASSUNTO).toMatch(/estoque/);
     expect(FRASE_FORA_DO_ASSUNTO).toMatch(/sistema/);
+    expect(FRASE_RESPOSTA_VAZIA).toMatch(/de outro jeito/);
   });
 });
 
@@ -268,6 +393,12 @@ describe("consultarJarvas com fetch falso", () => {
     }
   });
 
+  it("200 só com pensamento: a resposta é a frase própria e conta (ok), não é falha", async () => {
+    const fetchFalso = async () => respostaFalsa(200, { stop_reason: "max_tokens", content: [{ type: "thinking", thinking: "" }] });
+    expect(await consultarJarvas({ fetch: fetchFalso, apiKey: "k", pedido: pedido() }))
+      .toEqual({ ok: true, motivo: "vazia", resposta: FRASE_RESPOSTA_VAZIA });
+  });
+
   it("corpo de sucesso que não é JSON: frase genérica", async () => {
     const fetchFalso = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("x"); }, text: async () => "x" });
     expect(await consultarJarvas({ fetch: fetchFalso, apiKey: "k", pedido: pedido() })).toEqual({ ok: false, mensagem: ERRO_FALHA_DA_IA });
@@ -287,7 +418,7 @@ describe("jarvas-assistente usa o módulo da conversa", () => {
     expect(fonte).not.toContain("Você é o Jarvas");
   });
 
-  it("recusa e fora do assunto contam como respondidas; só a falha devolve a pergunta", () => {
+  it("recusa, fora do assunto e resposta vazia contam como respondidas; só a falha devolve a pergunta", () => {
     const i = fonte.indexOf("consultarJarvas(");
     const trecho = fonte.slice(i, i + 700);
     expect(trecho).toMatch(/if \(!leitura\.ok\)/);
