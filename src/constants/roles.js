@@ -20,6 +20,7 @@ export const ROLES = {
       // garçom por padrão. O estabelecimento pode liberar em Usuários, e o
       // banco segue a mesma liberação (pode_ver_clientes, 20270117).
       financeiro: false, cozinha: true, clientes: false,
+      jarvas: false,
     },
   },
   caixa: {
@@ -30,6 +31,7 @@ export const ROLES = {
       pdv: true, produtos: false, relatorio: false,
       configuracoes: false, transferir: true, palm: true, estoque: false,
       financeiro: false, cozinha: true, clientes: true,
+      jarvas: false,
     },
   },
   gerente: {
@@ -40,6 +42,9 @@ export const ROLES = {
       pdv: true, produtos: true, relatorio: true,
       configuracoes: false, transferir: true, palm: true, estoque: true,
       financeiro: true, cozinha: true, clientes: true,
+      // Rodada 218: conversar com o Jarvas e cadastrar o cardápio pelo PDF. O
+      // banco lê a mesma regra (jarvas_quem_cadastra_cardapio, 20270218).
+      jarvas: true,
     },
   },
   admin: {
@@ -50,6 +55,7 @@ export const ROLES = {
       pdv: true, produtos: true, relatorio: true,
       configuracoes: true, transferir: true, palm: true, estoque: true,
       financeiro: true, cozinha: true, clientes: true,
+      jarvas: true,
     },
   },
 };
@@ -57,8 +63,8 @@ export const ROLES = {
 export const ROLE_FEATURES = {
   garcom:  ["Palm, tirar pedidos", "Cozinha (KDS)"],
   caixa:   ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Cozinha (KDS)", "Clientes"],
-  gerente: ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Relatório de Vendas", "Cadastro de Produtos", "Financeiro", "Cozinha (KDS)", "Clientes"],
-  admin:   ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Relatório de Vendas", "Cadastro de Produtos", "Configurações", "Financeiro", "Cozinha (KDS)", "Clientes"],
+  gerente: ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Relatório de Vendas", "Cadastro de Produtos", "Financeiro", "Cozinha (KDS)", "Clientes", "Jarvas, o assistente"],
+  admin:   ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Relatório de Vendas", "Cadastro de Produtos", "Configurações", "Financeiro", "Cozinha (KDS)", "Clientes", "Jarvas, o assistente"],
 };
 
 // Cargo desconhecido não herda permissão de ninguém (fail-closed). Antes o
@@ -86,6 +92,7 @@ export const PERMISSION_KEYS = [
   "relatorio",
   "financeiro",
   "configuracoes",
+  "jarvas",
 ];
 
 // Rótulos em português do dia a dia (Princípio nº 1 — nada de jargão).
@@ -100,6 +107,7 @@ export const PERMISSION_LABELS = {
   relatorio:     "Relatórios",
   financeiro:    "Financeiro",
   configuracoes: "Configurações",
+  jarvas:        "Jarvas, o assistente",
 };
 
 // Descrição curta de cada permissão (tooltip/ajuda nos editores).
@@ -114,6 +122,7 @@ export const PERMISSION_DESCRICOES = {
   relatorio:     "Relatórios de vendas e desempenho.",
   financeiro:    "Movimentos financeiros e fechamento.",
   configuracoes: "Configurações do sistema e usuários.",
+  jarvas:        "Conversar com o Jarvas e cadastrar o cardápio pelo PDF.",
 };
 
 /**

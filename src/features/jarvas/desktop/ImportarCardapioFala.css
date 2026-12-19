@@ -1,0 +1,30 @@
+/* A fala do Jarvas na conversa do cadastro de cardápio (rodada 218). */
+
+.cardapio-fala {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cardapio-fala__icone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--gm-alow);
+  color: var(--gm-accent);
+}
+
+.cardapio-fala__texto {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 4px 14px 14px 14px;
+  background: var(--gm-surface);
+  border: 1px solid var(--gm-border);
+  font-size: var(--fs-base);
+  line-height: 1.45;
+  color: var(--gm-text);
+}

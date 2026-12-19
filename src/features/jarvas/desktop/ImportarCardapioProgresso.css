@@ -1,0 +1,49 @@
+/* Barra de progresso do cadastro de cardápio pelo Jarvas (rodada 218). */
+
+.cardapio-progresso {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cardapio-progresso__texto {
+  font-size: var(--fs-sm);
+  color: var(--gm-muted);
+}
+
+.cardapio-progresso__trilho {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--gm-surface);
+  border: 1px solid var(--gm-border);
+  overflow: hidden;
+}
+
+.cardapio-progresso__barra {
+  height: 100%;
+  width: var(--progresso, 0%);
+  background: var(--gm-accent);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.cardapio-progresso__trilho--correndo .cardapio-progresso__barra {
+  position: absolute;
+  width: 35%;
+  animation: cardapio-progresso-correndo 1.2s ease-in-out infinite;
+}
+
+@keyframes cardapio-progresso-correndo {
+  from { left: -35%; }
+  to { left: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardapio-progresso__trilho--correndo .cardapio-progresso__barra {
+    animation: none;
+    left: 0;
+    width: 100%;
+    opacity: 0.5;
+  }
+}

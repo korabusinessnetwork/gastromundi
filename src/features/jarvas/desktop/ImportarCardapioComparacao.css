@@ -1,0 +1,83 @@
+/* O produto do PDF e o já cadastrado, lado a lado (rodada 218). */
+
+.cardapio-comparacao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cardapio-comparacao__contagem {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--gm-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cardapio-comparacao__frase {
+  margin: 0;
+  font-size: var(--fs-base);
+  color: var(--gm-text);
+}
+
+.cardapio-comparacao__lados {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.cardapio-comparacao__igual {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: var(--fs-sm);
+  color: var(--gm-text);
+  cursor: pointer;
+}
+
+.cardapio-comparacao__igual input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--gm-accent);
+}
+
+.cardapio-comparacao__respostas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cardapio-comparacao__resposta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cardapio-comparacao__resposta:hover,
+.cardapio-comparacao__resposta:focus-visible {
+  border-color: var(--gm-accent);
+}
+
+.cardapio-comparacao__resposta--principal {
+  border-color: var(--gm-accent);
+}
+
+.cardapio-comparacao__resposta-titulo {
+  font-size: var(--fs-base);
+  font-weight: 700;
+}
+
+.cardapio-comparacao__resposta-ajuda {
+  font-size: var(--fs-xs);
+  color: var(--gm-muted);
+}

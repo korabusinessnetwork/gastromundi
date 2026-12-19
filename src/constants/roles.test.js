@@ -5,6 +5,8 @@ import {
   getPermissions,
   mesclarPermissoes,
   calcularOverride,
+  PERMISSION_DESCRICOES,
+  ROLE_FEATURES,
 } from "./roles";
 
 describe("PERMISSION_KEYS / LABELS", () => {
@@ -126,5 +128,44 @@ describe("calcularOverride", () => {
     const desejado = mesclarPermissoes(base, { pdv: true, financeiro: true });
     const ov = calcularOverride(desejado, base);
     expect(mesclarPermissoes(base, ov)).toEqual(desejado);
+  });
+});
+
+// Rodada 218: a permissão "Jarvas" (conversar com o Jarvas e cadastrar o
+// cardápio pelo PDF). Ligada por padrão para admin e gerente, desligada para
+// os outros cargos, com rótulo e descrição na tela de Usuários. O banco lê a
+// mesma regra (jarvas_quem_cadastra_cardapio, 20270218).
+describe("permissão Jarvas (rodada 218)", () => {
+  it("existe na lista dos editores, com rótulo e descrição sem travessão", () => {
+    expect(PERMISSION_KEYS).toContain("jarvas");
+    expect(PERMISSION_LABELS.jarvas).toBe("Jarvas, o assistente");
+    expect(PERMISSION_DESCRICOES.jarvas).toMatch(/cardápio/);
+    expect(`${PERMISSION_LABELS.jarvas} ${PERMISSION_DESCRICOES.jarvas}`).not.toMatch(/—/);
+  });
+
+  it("ligada por padrão para admin e gerente, desligada para caixa e garçom", () => {
+    expect(getPermissions("admin").jarvas).toBe(true);
+    expect(getPermissions("gerente").jarvas).toBe(true);
+    expect(getPermissions("caixa").jarvas).toBe(false);
+    expect(getPermissions("garcom").jarvas).toBe(false);
+  });
+
+  it("cargo desconhecido não ganha a permissão", () => {
+    expect(getPermissions("supervisor").jarvas).toBe(false);
+  });
+
+  it("a matriz salva antes da permissão existir (sem a chave) segue o padrão do cargo", () => {
+    const salvaAntes = { pdv: true, palm: true, relatorio: true, produtos: true };
+    expect(mesclarPermissoes(mesclarPermissoes(getPermissions("gerente"), salvaAntes), null).jarvas).toBe(true);
+  });
+
+  it("o gerente pode ter a permissão tirada só para ele", () => {
+    expect(mesclarPermissoes(getPermissions("gerente"), { jarvas: false }).jarvas).toBe(false);
+  });
+
+  it("aparece na lista do que o cargo faz, para gerente e admin", () => {
+    expect(ROLE_FEATURES.gerente).toContain("Jarvas, o assistente");
+    expect(ROLE_FEATURES.admin).toContain("Jarvas, o assistente");
+    expect(ROLE_FEATURES.caixa).not.toContain("Jarvas, o assistente");
   });
 });

@@ -1,0 +1,48 @@
+/* Um lado da comparação: o produto do PDF ou o já cadastrado (rodada 218). */
+
+.cardapio-lado {
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--gm-card);
+}
+
+.cardapio-lado--pdf {
+  border-color: var(--gm-accent);
+  background: var(--gm-alow);
+}
+
+.cardapio-lado__titulo {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--gm-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cardapio-lado__nome {
+  margin-top: 6px;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--gm-text);
+  overflow-wrap: anywhere;
+}
+
+.cardapio-lado__dados {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  margin: 8px 0 0;
+  font-size: var(--fs-sm);
+}
+
+.cardapio-lado__dados dt {
+  color: var(--gm-muted);
+}
+
+.cardapio-lado__dados dd {
+  margin: 0;
+  color: var(--gm-text);
+  font-weight: 600;
+}
+
