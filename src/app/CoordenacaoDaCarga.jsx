@@ -39,6 +39,8 @@ import { useCopiaOfflineDasComandas } from "./useCopiaOfflineDasComandas";
 import { useCopiaOfflineDoCaixa } from "./useCopiaOfflineDoCaixa";
 import IndicadorRede from "@/components/shared/IndicadorRede";
 import AvisoVendasGuardadas from "@/features/caixa/desktop/AvisoVendasGuardadas";
+import { opNaoSobeAgora, textoDaEspera, cargoQueOBancoLe } from "@/features/caixa/regras/esperaDaFila";
+import { lerCargoDoTokenLocal } from "@/utils/session";
 import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
 import { partesQueNaoCarregaram } from "./regras/falhaNaCarga";
 import { DIAS_HISTORICO_LOCAL } from "@/features/relatorios/regras/relatorio";
@@ -111,7 +113,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   // O offline (rede, fila, notas pendentes) mora no OfflineProvider desde a
   // tarefa 2.9. Daqui sai só a DRENAGEM, que reenvia todos os assuntos.
   const {
-    redeOnline, pendenciasOffline, opsGuardadas,
+    redeOnline, pendenciasOffline, pendenciasDaSessao, esperaDaFila,
   } = useOffline();
   const cargaOffline = useOfflineCarga();
   // A configuração (pagamento, TEF, taxa, ponte, alertas) mora no
@@ -504,8 +506,14 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   useReleituraAoVoltar({
     ativo: !!currentUser,
     // A venda guardada esperando um gerente (rodada 210) não muda comanda
-    // nenhuma: não impede reler as comandas ao voltar para o app.
-    filaVazia: () => filaOffline.listar().every((op) => op?.retida),
+    // nenhuma: não impede reler as comandas ao voltar para o app. Nem o que
+    // espera alguém do caixa entrar (rodada 212): todo cargo grava comanda,
+    // então o que espera nunca é comanda.
+    filaVazia: () => {
+      const ops = filaOffline.listar();
+      const cargo = cargoQueOBancoLe(lerCargoDoTokenLocal(tenantIdRef.current), currentUser?.role);
+      return ops.every((op) => opNaoSobeAgora(op, ops, cargo));
+    },
     buscar: buscarPendingData,
     definir: cargaComandas.definirComandas,
   });
@@ -519,8 +527,15 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   return (
     <>
       {children}
-      {/* As vendas guardadas (e o que espera por elas) têm aviso próprio: não são "enviando" (rodada 210). */}
-      <IndicadorRede online={redeOnline} pendencias={Math.max(0, pendenciasOffline - (opsGuardadas ?? 0))} visivel={!!currentUser} />
+      {/* As vendas guardadas (e o que espera por elas) têm aviso próprio: não são "enviando" (rodada 210).
+          Nem o que espera a mensalidade ou alguém do caixa (rodada 212): o indicador diz quantos e o quê.
+          Nem o que é de outro estabelecimento ou sem carimbo, que não sai nesta sessão (ajuste 1 da revisão). */}
+      <IndicadorRede
+        online={redeOnline}
+        pendencias={Math.max(0, (pendenciasDaSessao ?? 0) - (esperaDaFila?.quantidade ?? 0))}
+        aviso={textoDaEspera(esperaDaFila)}
+        visivel={!!currentUser}
+      />
       {currentUser && <AvisoVendasGuardadas aoLiberar={drenarAgora} />}
       {currentUser && <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />}
       <PonteLocalBridge />

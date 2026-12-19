@@ -2,6 +2,7 @@
 // 1.2 do plano de refatoração). Única porta da tela para gravar a nota.
 
 import { supabase } from "@/lib/supabase";
+import { recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";
 
 /**
  * Monta os argumentos da RPC `importar_nota_fiscal` a partir do estado da
@@ -42,6 +43,11 @@ export function argumentosImportarNota({ cabecalho, xmlString, itens, dataEntrad
  */
 export function mensagemDeRecusaNota(error) {
   if (error?.code === "23505") return "esta nota já foi importada (chave de acesso duplicada).";
+  // Rodada 214 (20270216): a entrada_estoque, que soma o saldo da nota,
+  // recusa a loja bloqueada pela mensalidade. Não é falta de cargo.
+  if (recusaDaMensalidade(error)) {
+    return "o sistema está bloqueado pela mensalidade, e a nota só pode ser importada depois do pagamento. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
+  }
   if (error?.code === "42501") return "seu usuário não pode importar notas. Peça a um gerente ou ao administrador.";
   return error?.message || "tente novamente.";
 }

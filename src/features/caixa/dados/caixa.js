@@ -13,8 +13,33 @@ export function listarFechamentos() {
   return supabase.from("fechamentos").select("id,data,created_at").order("created_at", { ascending: false }).limit(LIMITE_FECHAMENTOS);
 }
 
+/**
+ * O caminho de antes da 20270215 (INSERT direto). Só vale enquanto o banco
+ * ainda não tem a fechar_caixa: depois dela, o gatilho
+ * fechamento_so_pela_funcao recusa o INSERT do app.
+ */
 export function gravarFechamento(fechamento) {
   return supabase.from("fechamentos").insert({ data: fechamento });
+}
+
+/**
+ * Abre o caixa pela função do banco (migration 20270215, TD046): ela confere
+ * cargo, cadastro e mensalidade, recusa o caixa já aberto e grava o fundo, a
+ * sessão (a hora do servidor) e o caixa aberto numa transação só. Devolve
+ * `{ aberto, fundo, sessao_aberta_em }`.
+ */
+export function abrirCaixaNoBanco(fundo) {
+  return supabase.rpc("abrir_caixa", { p_fundo: fundo });
+}
+
+/**
+ * Fecha o caixa pela função do banco (migration 20270215, TD046): ela confere
+ * cargo, cadastro e mensalidade, recusa o caixa já fechado e grava o
+ * fechamento e o caixa fechado numa transação só, com quem fechou pelo login e
+ * a hora do servidor. Devolve `{ fechado, fechamento: { id, created_at, data } }`.
+ */
+export function fecharCaixaNoBanco(fechamento) {
+  return supabase.rpc("fechar_caixa", { p_fechamento: fechamento });
 }
 
 /** Só a janela recente: a conta do caixa é sempre da sessão aberta. */

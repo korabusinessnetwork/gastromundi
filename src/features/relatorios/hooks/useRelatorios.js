@@ -6,7 +6,9 @@ import { normalizarPagamentos, totalPorMetodo, rotuloMetodo } from "@/utils/paga
 import { agruparVendasPorDia, rotuloDiaBR, intervaloPeriodo, intervaloPeriodoAteAgora, agruparVendasPorOperador } from "@/utils/datas";
 import {
   calcularVariacaoPercentual,
+  listarComandasCanceladasNoPeriodo,
 } from "@/features/relatorios/dados/relatorios";
+import { linhasDeCancelamento, janelaDasComandasCanceladas } from "@/features/relatorios/regras/cancelamentos";
 import { ticketMedio } from "@/features/caixa/regras/vendas";
 import { esperadoEmCaixa, diferencaCaixa } from "@/features/caixa/regras/caixa";
 import { useSessao, useConfig, useComandas, useCaixa } from "@/context/AppContext";
@@ -17,6 +19,9 @@ import { getSizes } from "@/constants/sizes";
 import { nomeExibicaoTenant, marcaComAssinatura } from "@/lib/tema";
 import { ABAS_BASE, SALE_PREFIXES, filtrarPorPeriodo, fmtData } from "@/features/relatorios/regras/relatorio";
 import { ehGerencia } from "@/constants/roles";
+
+// A aba Cancelamentos antes de ler o arquivo das comandas no período.
+const SEM_LEITURA_DE_CANCELADAS = { feita: false, erro: false, lista: [] };
 
 // Estado, filtros, números e exportações da tela de Relatórios. Cada aba lê daqui.
 export function useRelatorios() {
@@ -155,51 +160,82 @@ export function useRelatorios() {
   [fechamentos, periodo, customInicio, customFim]);
 
   // ── Cancelamentos ─────────────────────────────────────────────
-  const cancelamentos = useMemo(() => {
-    const linhas = [];
+  // Rodada 215 (TD042): além das vendas fechadas e das comandas abertas, as
+  // comandas canceladas inteiras, que saem das abertas e ficam no arquivo das
+  // comandas. Leitura que falha não vira "nenhum cancelamento": a aba avisa e
+  // oferece tentar de novo.
+  //
+  // Ajuste da revisão da rodada 215:
+  //   - abrir a aba ou trocar o período lê do zero ("Carregando"); sair de uma
+  //     comanda das abertas (fechada ou cancelada, talvez em outro aparelho)
+  //     relê por trás, mantendo a lista que já está na tela; abrir uma comanda
+  //     nova não relê (antes relia até 90 dias a cada comanda aberta);
+  //   - enquanto lê ou depois de falhar, a aba não exporta, e os números do
+  //     topo não afirmam um total sem as comandas canceladas.
+  const [leituraCanceladas, setLeituraCanceladas] = useState(SEM_LEITURA_DE_CANCELADAS);
+  const [lendoCanceladas, setLendoCanceladas] = useState(false);
+  const leituraDasCanceladas = useRef(0);
 
-    // vendas finalizadas — itens cancelados dentro delas
-    const vendasPeriodo = filtrarPorPeriodo(sales, "at", periodo, customInicio, customFim);
-    vendasPeriodo.forEach(v => {
-      (Array.isArray(v.items) ? v.items : [])
-        .filter(it => it.cancelado)
-        .forEach(it => linhas.push({
-          uid:           it.uid,
-          comanda:       v.comanda ?? "—",
-          cashier:       v.cashier ?? "—",
-          canceladoPor:  it.canceladoPor || "—",
-          at:            v.at,
-          nome:          it.name ?? "—",
-          qty:           it.qty ?? 1,
-          price:         it.price ?? 0,
-          motivo:        it.motivoCancelamento || "—",
-          origem:        "Finalizada",
-        }));
-    });
+  const recarregarCanceladas = useCallback(async () => {
+    // Só a leitura mais recente vale: trocar de período no meio de uma leitura
+    // não deixa a resposta antiga por cima da nova.
+    const vez = ++leituraDasCanceladas.current;
+    setLendoCanceladas(true);
+    let resposta;
+    try {
+      resposta = await listarComandasCanceladasNoPeriodo(
+        janelaDasComandasCanceladas(periodo, customInicio, customFim),
+      );
+    } catch {
+      resposta = { data: null, error: true };
+    }
+    if (vez !== leituraDasCanceladas.current) return;
+    const { data, error } = resposta ?? {};
+    setLeituraCanceladas({ feita: true, erro: !!error, lista: error ? [] : (data ?? []) });
+    setLendoCanceladas(false);
+  }, [periodo, customInicio, customFim]);
 
-    // comandas em aberto — itens cancelados
-    const pendingPeriodo = filtrarPorPeriodo(pending ?? [], "created_at", periodo, customInicio, customFim);
-    pendingPeriodo.forEach(p => {
-      (Array.isArray(p.items) ? p.items : [])
-        .filter(it => it.cancelado)
-        .forEach(it => linhas.push({
-          uid:           it.uid,
-          comanda:       p.comanda ?? "—",
-          cashier:       p.garcom  ?? "—",
-          canceladoPor:  it.canceladoPor || "—",
-          // TD036: o gerente ou admin dono da senha que autorizou.
-          autorizadoPor: it.autorizadoPor || null,
-          at:            p.updated_at ?? p.created_at,
-          nome:          it.name ?? "—",
-          qty:           it.qty ?? 1,
-          price:         it.price ?? 0,
-          motivo:        it.motivoCancelamento || "—",
-          origem:        "Em aberto",
-        }));
-    });
+  // Ao sair da aba ou do período, a leitura em curso deixa de valer e o que
+  // foi lido é esquecido, para a próxima não mostrar como completo um arquivo
+  // velho.
+  const esquecerCanceladas = useCallback(() => {
+    leituraDasCanceladas.current++;
+    setLeituraCanceladas(SEM_LEITURA_DE_CANCELADAS);
+    setLendoCanceladas(false);
+  }, []);
 
-    return linhas.sort((a, b) => new Date(b.at) - new Date(a.at));
-  }, [sales, pending, periodo, customInicio, customFim]);
+  // Abrir a aba ou trocar o período: leitura do zero.
+  useEffect(() => {
+    if (aba !== "Cancelamentos") return undefined;
+    recarregarCanceladas();
+    return esquecerCanceladas;
+  }, [aba, recarregarCanceladas, esquecerCanceladas]);
+
+  // Uma comanda saiu das abertas: pode ter sido cancelada agora. Relê por trás.
+  const idsAbertosAntes = useRef(null);
+  useEffect(() => {
+    const agora = new Set((pending ?? []).map(p => p?.id).filter(id => id != null));
+    const antes = idsAbertosAntes.current;
+    idsAbertosAntes.current = agora;
+    if (aba !== "Cancelamentos" || !antes) return;
+    for (const id of antes) {
+      if (!agora.has(id)) { recarregarCanceladas(); return; }
+    }
+  }, [pending, aba, recarregarCanceladas]);
+
+  const canceladasProntas = leituraCanceladas.feita && !leituraCanceladas.erro;
+  const erroCanceladas = leituraCanceladas.feita && leituraCanceladas.erro;
+  // A espera que aparece na tela: a primeira leitura do período ou a nova
+  // tentativa depois de falhar. A releitura por trás não aparece.
+  const carregandoCanceladas = lendoCanceladas && !canceladasProntas;
+  // Exportar só com o arquivo lido e nenhuma leitura em curso.
+  const podeExportarCancelamentos = canceladasProntas && !lendoCanceladas;
+
+  const cancelamentos = useMemo(() => linhasDeCancelamento({
+    vendas: filtrarPorPeriodo(sales, "at", periodo, customInicio, customFim),
+    comandasAbertas: filtrarPorPeriodo(pending ?? [], "created_at", periodo, customInicio, customFim),
+    comandasCanceladas: filtrarPorPeriodo(leituraCanceladas.lista, "arquivada_em", periodo, customInicio, customFim),
+  }), [sales, pending, leituraCanceladas, periodo, customInicio, customFim]);
 
   const kpisCancelamentos = useMemo(() => {
     const total    = cancelamentos.length;
@@ -318,7 +354,10 @@ export function useRelatorios() {
   };
 
   const exportCancelamentos = (fmt) => {
-    const headers = ["Comanda", "Produto", "Qtd", "Unit. (R$)", "Valor (R$)", "Motivo", "Cancelado por", "Finalizado por", "Origem", "Data/Hora"];
+    // Sem as comandas canceladas, o arquivo sairia com o total menor e sem
+    // aviso (ajuste da revisão da rodada 215, A-1). A aba desliga os botões.
+    if (!podeExportarCancelamentos) return;
+    const headers = ["Comanda", "Produto", "Qtd", "Unit. (R$)", "Valor (R$)", "Motivo", "Cancelado por", "Autorizado por", "Finalizado por", "Origem", "Data/Hora"];
     const rows = cancelamentos.map(c => [
       c.comanda,
       c.nome,
@@ -327,6 +366,7 @@ export function useRelatorios() {
       Number(c.price * c.qty).toFixed(2),
       c.motivo,
       c.canceladoPor || "—",
+      c.autorizadoPor || "—",
       c.cashier || "—",
       c.origem,
       fmtData(c.at),
@@ -415,6 +455,11 @@ export function useRelatorios() {
     fechsFiltrados,
     cancelamentos,
     kpisCancelamentos,
+    carregandoCanceladas,
+    lendoCanceladas,
+    erroCanceladas,
+    podeExportarCancelamentos,
+    recarregarCanceladas,
     logsFiltrados,
     totalItens,
     exportVendas,

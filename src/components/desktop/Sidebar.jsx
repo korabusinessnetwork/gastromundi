@@ -171,41 +171,47 @@ export default function Sidebar({ caixaAberto, onFechamento, onAbertura, onMovim
       {/* Modal — módulo fora do plano atual (convite a upgrade, princípio nº 1) */}
       {upgradeInfo && <ModalUpgradePlano tela={tela} />}
 
-      {/* Fechar/Abrir Caixa */}
-      <div className="sidebar__caixa">
-        {caixaAberto ? (
-          <div className="sidebar__caixa-acoes">
-            {abertas.length > 0 && (
-              <div className="sidebar__aviso-comandas-abertas">
-                {abertas.length} comanda{abertas.length !== 1 ? "s" : ""} em aberto
-              </div>
-            )}
-            {/* F005 — sangria/suprimento: só com o caixa aberto e só para
-                quem opera a gaveta. */}
-            {onMovimentoCaixa && podeMovimentarCaixa && (
+      {/* Fechar/Abrir Caixa: só para os cargos que as funções do banco
+          aceitam (abrir_caixa e fechar_caixa, a mesma lista). Os outros, como
+          o garçom que chega pela cozinha, veem só o selo Aberto ou Fechado lá
+          em cima, em vez de contar a gaveta inteira para ser recusados no fim
+          (ajuste A-02 da rodada 213; prevenção de erro, princípio nº 1). */}
+      {podeMovimentarCaixa && (
+        <div className="sidebar__caixa">
+          {caixaAberto ? (
+            <div className="sidebar__caixa-acoes">
+              {abertas.length > 0 && (
+                <div className="sidebar__aviso-comandas-abertas">
+                  {abertas.length} comanda{abertas.length !== 1 ? "s" : ""} em aberto
+                </div>
+              )}
+              {/* F005 — sangria/suprimento: só com o caixa aberto e só para
+                  quem opera a gaveta (o bloco inteiro já é só para eles). */}
+              {onMovimentoCaixa && (
+                <button
+                  onClick={onMovimentoCaixa}
+                  title="Registrar retirada ou reforço de troco"
+                  className="sidebar__caixa-btn sidebar__caixa-btn--movimento"
+                >
+                  Retirar / Colocar Dinheiro
+                </button>
+              )}
               <button
-                onClick={onMovimentoCaixa}
-                title="Registrar retirada ou reforço de troco"
-                className="sidebar__caixa-btn sidebar__caixa-btn--movimento"
+                onClick={abertas.length === 0 ? onFechamento : undefined}
+                disabled={abertas.length > 0}
+                title={abertas.length > 0 ? `Feche as ${abertas.length} comanda(s) abertas antes de fechar o caixa` : "Fechar Caixa"}
+                className="sidebar__caixa-btn sidebar__caixa-btn--fechar"
               >
-                Retirar / Colocar Dinheiro
+                <LuLock size={15} /> Fechar Caixa
               </button>
-            )}
-            <button
-              onClick={abertas.length === 0 ? onFechamento : undefined}
-              disabled={abertas.length > 0}
-              title={abertas.length > 0 ? `Feche as ${abertas.length} comanda(s) abertas antes de fechar o caixa` : "Fechar Caixa"}
-              className="sidebar__caixa-btn sidebar__caixa-btn--fechar"
-            >
-              <LuLock size={15} /> Fechar Caixa
+            </div>
+          ) : (
+            <button onClick={onAbertura} className="sidebar__caixa-btn sidebar__caixa-btn--abrir">
+              <LuLockOpen size={15} /> Abrir Caixa
             </button>
-          </div>
-        ) : (
-          <button onClick={onAbertura} className="sidebar__caixa-btn sidebar__caixa-btn--abrir">
-            <LuLockOpen size={15} /> Abrir Caixa
-          </button>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </aside>
   );
 }

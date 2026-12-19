@@ -5,17 +5,22 @@ INSERT INTO public.subprodutos (id, nome, controla_estoque, tenant_id) VALUES
   ('5b000000-0000-0000-0000-0000000000b9', 'Molho de B', true, 'bbbbbbbb-0000-0000-0000-000000000002')
 ON CONFLICT DO NOTHING;
 
--- 1 e 2. Gerente cria com estoque, e edita.
+-- 1 e 2. Gerente cria com estoque, e edita. Desde a 20270216 (rodada 214) o
+-- saldo só muda com a senha de um gerente ou admin (cenário 107): aqui a
+-- linha nasce com zero e a edição sem quantidade não mexe nela.
 DO $$
 DECLARE v_id uuid;
 BEGIN
   PERFORM teste.como('gerente', 'aaaaaaaa-0000-0000-0000-000000000001');
   SET LOCAL ROLE authenticated;
-  v_id := public.salvar_subproduto(NULL, 'Cheddar', 'Adicionais', 3, 'un', true, true, 20, 5);
-  PERFORM public.salvar_subproduto(v_id, 'Cheddar cremoso', 'Adicionais', 3.5, 'un', true, true, 18, 5);
+  v_id := public.salvar_subproduto(NULL, 'Cheddar', 'Adicionais', 3, 'un', true, true, 0, 5);
+  PERFORM public.salvar_subproduto(v_id, 'Cheddar cremoso', 'Adicionais', 3.5, 'un', true, true, NULL, 6);
   RESET ROLE;
   PERFORM teste.conferir((SELECT nome FROM public.subprodutos WHERE id = v_id) = 'Cheddar cremoso', '1 e 2. gerente cria e edita');
-  PERFORM teste.conferir((SELECT quantidade FROM public.estoque_subprodutos WHERE subproduto_id = v_id) = 18, '1 e 2. o saldo acompanha a edição');
+  PERFORM teste.conferir((SELECT quantidade = 0 AND minimo = 6 FROM public.estoque_subprodutos WHERE subproduto_id = v_id),
+    '1 e 2. o saldo nasce com zero e a edição grava o mínimo');
+  -- O saldo de partida do passo 6, gravado como dono do banco.
+  UPDATE public.estoque_subprodutos SET quantidade = 18 WHERE subproduto_id = v_id;
 END $$;
 
 -- 3 e 7. Validações recusam antes de gravar, inclusive NaN.

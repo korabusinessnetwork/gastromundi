@@ -9,26 +9,32 @@ import { montarVendaLegada, persistirVendaNormalizada } from "@/features/caixa/r
 const COLUNAS_ITEM_SEM_COMPOSICAO = "venda_id,product_id,nome,preco,qtd,cancelado,motivo_cancelamento,cancelado_por";
 // TD038 (rodada 206): a composição do item (o combo que a conta do estoque usa)
 // volta junto, para o cancelamento da venda relida devolver todos os produtos.
-const COLUNAS_ITEM = `${COLUNAS_ITEM_SEM_COMPOSICAO},composicao`;
+const COLUNAS_ITEM_COM_COMPOSICAO = `${COLUNAS_ITEM_SEM_COMPOSICAO},composicao`;
+// TD041 (rodada 215): quem autorizou o item cancelado (migration 20270217).
+const COLUNAS_ITEM = `${COLUNAS_ITEM_COM_COMPOSICAO},cancelamento_autorizado_por`;
 
 /**
- * Banco sem a migration 20270206: a coluna `composicao` ainda não existe. O
+ * Banco sem a migration de uma coluna nova (a 20270217 ou a 20270206). O
  * Postgres recusa a coluna desconhecida com 42703, e o PostgREST, quando a
  * recusa vem do cache dele, com PGRST204.
  */
-function semAComposicaoNoBanco(error) {
+function semAColunaNoBanco(error) {
   return error?.code === "42703" || error?.code === "PGRST204";
 }
 
 /**
- * Lê os itens com a composição e, no banco sem a 20270206, de novo com as
- * colunas de antes, para a tela não quebrar. Sem a composição, a venda relida
- * volta como sempre voltou: no cancelamento, só o principal.
+ * Lê os itens com todas as colunas e, no banco sem uma migration, de novo com
+ * as colunas de antes dela, para a tela não quebrar: sem a 20270217, a venda
+ * volta sem quem autorizou; sem a 20270206 também, sem a composição (no
+ * cancelamento, só o principal).
  */
 async function lerItens(ler) {
-  const resposta = await ler(COLUNAS_ITEM);
-  if (!semAComposicaoNoBanco(resposta.error)) return resposta;
-  return ler(COLUNAS_ITEM_SEM_COMPOSICAO);
+  let resposta = await ler(COLUNAS_ITEM);
+  for (const colunas of [COLUNAS_ITEM_COM_COMPOSICAO, COLUNAS_ITEM_SEM_COMPOSICAO]) {
+    if (!semAColunaNoBanco(resposta.error)) return resposta;
+    resposta = await ler(colunas);
+  }
+  return resposta;
 }
 
 const COLUNAS_PAGAMENTO = "venda_id,metodo,valor";

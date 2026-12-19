@@ -56,6 +56,14 @@ export const ganchosDoMock = {
 };
 
 export function createAppMockValue(overrides = {}) {
+  const valor = criarValorDoMock(overrides);
+  // Ajuste 2 da revisão da rodada 212: o cargo com que a fila e o aviso das
+  // vendas guardadas decidem. Sem token nos testes de tela, é o da aba, como no
+  // OfflineProvider; o teste que quer o token de outro cargo o passa.
+  return "cargoDaSessao" in overrides ? valor : { ...valor, cargoDaSessao: valor.currentUser?.role ?? null };
+}
+
+function criarValorDoMock(overrides) {
   return {
     loading: false,
     products: [],
@@ -139,6 +147,8 @@ export function createAppMockValue(overrides = {}) {
     // Rodada 210: nenhuma venda guardada esperando um gerente.
     vendasGuardadas: [],
     opsGuardadas: 0,
+    esperaDaFila: { motivo: null, quantidade: 0 },
+    pendenciasDaSessao: 0,
     liberarVendaGuardada: vi.fn(),
     // F005 — sangria/suprimento: por padrão nenhum movimento na sessão e o
     // limite padrão de retirada sem autorização.

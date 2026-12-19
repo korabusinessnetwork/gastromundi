@@ -24,6 +24,39 @@ Relatórios consolidam os eventos de todos os módulos (decisão 009): vendas, p
 | Relatórios financeiros/margem | ✓ | (parcial) | — | — | — |
 | Exportar relatórios | ✓ | ✓ | — | — | — |
 
+## Cancelamentos (aba do Relatório)
+Mostra cada item cancelado no período, uma vez só, com o motivo, quem cancelou e quem autorizou (o
+gerente ou admin dono da senha). Três origens, desde a rodada 215 (TD041 e TD042):
+- **Finalizada**: o item cancelado da comanda antes de fechar a conta, lido da venda. A venda guarda
+  quem autorizou em `venda_itens.cancelamento_autorizado_por` (migration 20270217), gravado pela
+  `registrar_venda_completa` só no item cancelado. Venda anterior à migration fica sem o nome.
+- **Em aberto**: o item cancelado de comanda ainda aberta.
+- **Comanda cancelada**: a comanda cancelada inteira, que sai das abertas e fica no arquivo das
+  comandas (`comandas_arquivadas`, só as de `status` cancelada). Entram todos os itens dela; o item
+  que já tinha sido cancelado sozinho mantém o motivo e quem autorizou dele, os outros usam os da
+  comanda. O arquivo é lido do zero ao abrir a aba e ao trocar o período (a aba diz que está
+  carregando), e relido por trás quando uma comanda sai das abertas (fechada ou cancelada, talvez em
+  outro aparelho), sem a lista piscar. Abrir comanda nova e lançar item não releem.
+
+Regras:
+- Sem contar duas vezes: a comanda fechada como venda não está no arquivo como cancelada (os itens
+  cancelados dela aparecem pela venda). Quando uma comanda cancelada do arquivo ainda aparece entre as
+  abertas (o tempo real de outro aparelho ainda não a tirou, ou uma linha posta pela API com o mesmo
+  id), vale o arquivo e ela conta só como "Comanda cancelada": só a `cancelar_comanda`, com a senha
+  conferida no banco, grava o arquivo como cancelada, e as abertas qualquer login escreve.
+- O período é o mesmo das vendas, no fuso do estabelecimento; "Tudo" e o período escolhido à mão
+  leem o arquivo dos últimos 90 dias, como as vendas guardadas no aparelho.
+- A leitura do arquivo que falha mostra o aviso "Não deu para carregar as comandas canceladas." com
+  o botão "Tentar de novo" (que, enquanto relê, fica desligado e diz "Tentando de novo…"), e a lista
+  fica com as outras duas origens; nunca vira "nenhum cancelamento". Com outros cancelamentos na
+  lista, a espera aparece como "Carregando as comandas canceladas…".
+- Enquanto o arquivo carrega ou depois de falhar, a aba não exporta: o PDF e a planilha ficam
+  desligados com a dica à vista ("Espere carregar as comandas canceladas" ou "Tente carregar de novo
+  antes de exportar"), e os números do topo mostram "Carregando…" ou o número com "sem as comandas
+  canceladas", sem afirmar um total que não inclui o que faltou.
+- A planilha e o PDF exportados levam a coluna "Autorizado por".
+- A venda cancelada inteira (TD035) fica fora desta aba, como de todos os relatórios.
+
 ## Exceções
 - Dados em processamento podem exibir aviso de "parcial/atualizando" em vez de número incompleto.
 

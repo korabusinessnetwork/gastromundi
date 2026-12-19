@@ -566,6 +566,12 @@ CREATE TABLE public.venda_itens (
   -- Nula sem combo e nas vendas anteriores. Só objeto, até 16384 bytes.
   -- A venda do delivery grava a composição desde 20270212 (TD039).
   composicao          jsonb,
+  -- 20270217 (TD041): o gerente ou admin dono da senha que autorizou o
+  -- cancelamento do item, como a cancelar_itens_comanda gravou no item da
+  -- comanda. registrar_venda_completa grava só no item cancelado (nulo no
+  -- ativo); nula nas vendas anteriores. Fora da gravação, venda_itens_sem_update
+  -- e filha_so_na_gravacao recusam ao usuário comum, como nas outras colunas.
+  cancelamento_autorizado_por text,
   CONSTRAINT venda_itens_composicao_valida CHECK (
     composicao IS NULL OR (jsonb_typeof(composicao) = 'object' AND octet_length(composicao::text) <= 16384)
   )
@@ -783,6 +789,18 @@ CREATE INDEX caixa_movimentos_sessao_idx ON public.caixa_movimentos (tenant_id, 
 -- senha_necessaria diz em limite o que ainda cabe sem senha, em limite_total o
 -- limite inteiro e em ja_retirado o que já saiu. A gerência ativa sem senha
 -- grava sempre o próprio nome em autorizado_por, e por isso não entra na soma.
+-- 20270215 (TD044 e TD046): a trava do estabelecimento vale para a retirada e
+-- o reforço, antes de ler o caixa aberto, e é a mesma da abrir_caixa e da
+-- fechar_caixa. A retirada maior que o dinheiro na gaveta da sessão é recusada
+-- (GMC06), com a conta da janela: fundo_atual + pagamentos em dinheiro das
+-- vendas não canceladas da sessão (por vendas.at) + reforços − retiradas (por
+-- created_at), desde a abertura (sem sessão válida, desde o começo do dia no
+-- fuso do estabelecimento). Das vendas, entra só a de vendas.at até agora mais
+-- 10 minutos (relógio de aparelho adiantado) e, de cada venda, no máximo o
+-- total dela: least(soma do dinheiro da venda, vendas.total). abrir_caixa(fundo) grava fundo, sessão (hora do
+-- servidor) e caixa aberto juntos e recusa o caixa já aberto (GMC05);
+-- fechar_caixa(fechamento) grava o fechamento (quem fechou pelo login, hora do
+-- servidor) e o caixa fechado juntos e recusa o caixa já fechado (GMC04).
 
 -- ── operator_logs (auditoria fire-and-forget) ─────────────────
 CREATE TABLE public.operator_logs (
@@ -1100,10 +1118,14 @@ CREATE TABLE public.estoque_liberacoes (
 -- planilha: quem ajustou (o login) e quem liberou (o dono da senha). Só as
 -- funções escrevem; gerente e admin leem no próprio estabelecimento.
 -- produto_id sem chave estrangeira: a trilha fica quando o produto sai.
+-- 20270216 (rodada 214): o saldo de subproduto usa a mesma trilha. Cada linha
+-- tem o produto OU o subproduto (estoque_ajustes_um_item), e produto_nome
+-- guarda o nome do item, produto ou subproduto.
 CREATE TABLE public.estoque_ajustes (
   id             bigserial   PRIMARY KEY,
   tenant_id      uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
-  produto_id     bigint      NOT NULL,
+  produto_id     bigint,                -- NOT NULL até a 20270216
+  subproduto_id  uuid,                  -- 20270216, sem chave estrangeira, como produto_id
   produto_nome   text        NOT NULL,
   modo           text        NOT NULL CHECK (modo IN ('entrada', 'saldo', 'importacao')),
   quantidade     numeric     NOT NULL,
@@ -1112,7 +1134,8 @@ CREATE TABLE public.estoque_ajustes (
   ajustado_por   text        NOT NULL,
   autorizado_por text        NOT NULL,
   op_id          uuid,
-  created_at     timestamptz NOT NULL DEFAULT now()
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT estoque_ajustes_um_item CHECK (num_nonnulls(produto_id, subproduto_id) = 1)  -- 20270216
 );
 CREATE UNIQUE INDEX estoque_ajustes_op_idx ON public.estoque_ajustes (tenant_id, op_id);
 CREATE INDEX estoque_ajustes_tenant_data_idx ON public.estoque_ajustes (tenant_id, created_at DESC);
@@ -1129,6 +1152,16 @@ CREATE TABLE public.estoque_subprodutos (
   CONSTRAINT estoque_subprodutos_quantidade_finita CHECK (quantidade NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)),
   CONSTRAINT estoque_subprodutos_minimo_finito CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric))
 );
+
+-- 20270216 (TD048 item 1, rodada 214): o saldo de subproduto também só muda
+-- pelas funções do banco. O gatilho estoque_subprodutos_saldo_so_pela_funcao
+-- (o estoque_saldo_so_pela_funcao com subproduto_id) recusa ao usuário comum
+-- criar linha com saldo, alterar o saldo, trocar o subproduto da linha e apagar
+-- linha com saldo; o mínimo continua livre e a linha nasce com zero. O ajuste
+-- vai pela ajustar_estoque_subproduto, com a mesma liberação da senha
+-- (liberar_estoque) e a trilha em estoque_ajustes; o cadastro de subproduto
+-- (salvar_subproduto) só mexe no saldo por ela, quando a quantidade muda. A
+-- venda segue pela baixar_estoque_subproduto.
 
 -- ── estoque_baixas_aplicadas — 20260830_idempotencia_baixa_estoque.sql ──
 -- Idempotência da baixa: op_id é a PK, então reenviar a mesma operação
@@ -1587,6 +1620,12 @@ CREATE TABLE public.vigia_conferencias (
 --   Idempotente por op_id desde 20260830 (estoque_baixas_aplicadas)
 --   Cria a linha de `estoque` do produto antes de descontar desde 20260919 —
 --   antes, produto sem linha era vendido sem baixa nenhuma, em silêncio
+--   Desde 20270216 recusa a loja bloqueada pela mensalidade (42501, "O estabelecimento
+--   está bloqueado pela mensalidade."), como a baixar_estoque_subproduto e a entrada_estoque
+--   Desde 20270216 (ajuste da revisão), ela e a baixar_estoque_subproduto recusam, logo depois
+--   da mensalidade, a quantidade vazia, NaN, infinita ou negativa (22023, "A quantidade da baixa
+--   do estoque precisa ser um número igual ou maior que zero."); a baixa zero devolve o saldo de
+--   agora sem gravar e sem marcar a chave (na do produto, depois de garantir a linha)
 -- liberar_estoque(p_senha text) / bloquear_estoque()      → 20270211_estoque_com_autorizacao.sql
 --   (TD036, terceira parte: confere cargo, cadastro ativo, permissão Estoque e mensalidade
 --    pela estoque_quem_ajusta, e a senha por último pela estoque_autorizador_pela_senha, que
@@ -1598,6 +1637,9 @@ CREATE TABLE public.vigia_conferencias (
 --    e quem liberou ainda ativo, gerente ou admin, no estabelecimento e com a permissão Estoque, senão GME01;
 --    idempotente por op_id; trilha em estoque_ajustes; renova o prazo)
 -- importar_estoque(p_itens jsonb)                          → 20270211 (a planilha, só a admin, com a trilha)
+-- ajustar_estoque_subproduto(p_subproduto_id uuid, p_modo text, p_quantidade numeric, p_op_id uuid) → 20270216
+--   (a ajustar_estoque com o saldo de subproduto: a mesma liberação, os mesmos limites e a trilha em
+--    estoque_ajustes com subproduto_id; a salvar_subproduto a chama quando a quantidade do cadastro muda)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
 -- relatorio_vendas(p_inicio timestamptz, p_fim timestamptz, p_limite_produtos int) → 20260714_relatorio_vendas.sql
@@ -1645,9 +1687,9 @@ CREATE TABLE public.vigia_conferencias (
 -- vendas                → vendas_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
 -- venda_itens           → venda_itens_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
 -- venda_pagamentos      → venda_pagamentos_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
--- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin)
+-- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin) ; gatilho fechamento_so_pela_funcao: INSERT só pela fechar_caixa (20270215)
 -- caixa_movimentos      → caixa_movimentos_select_auth ; caixa_movimentos_insert_operacao (admin/gerente/caixa) ; caixa_movimentos_tenant_isolation (RESTRICTIVE) — 20260916 (F005). SEM policy de UPDATE/DELETE: razão append-only, a trilha da sangria não se apaga.
--- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só fundo_atual/caixa_aberto/sessao_aberta_em — 20260744)
+-- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
 -- operator_logs         → oplogs_insert_auth ; oplogs_select_gerente_admin
 -- unidades_medida       → unidades_select_auth ; unidades_write_admin
 -- notas_fiscais         → nf_all_gerente_admin
@@ -1666,8 +1708,9 @@ CREATE TABLE public.vigia_conferencias (
 -- estoque               → estoque_select_auth ; estoque_{insert,update}_caixa_gerencia ; estoque_delete_gerencia
 --                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o produto da linha)
 -- estoque_liberacoes    → 20270211: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
--- estoque_ajustes       → 20270211: estoque_ajustes_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
+-- estoque_ajustes       → 20270211: estoque_ajustes_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções; desde a 20270216 também a trilha do subproduto
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
+--                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
 -- estoque_baixas_aplicadas → 20260830 (só a RPC baixar_estoque escreve)
 -- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743
 -- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743

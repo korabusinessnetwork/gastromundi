@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { fusoDoEstabelecimento } from "@/utils/datas";
+import { lerEmPaginas } from "@/lib/dados/paginacao";
 
 /**
  * Relatórios — F011 (docs/03_REGRAS_DE_NEGOCIO/RELATORIOS.md).
@@ -259,4 +260,28 @@ export async function buscarFichasTecnicas() {
   } catch (err) {
     return { data: [], error: { message: err?.message ?? "Falha ao buscar fichas técnicas." } };
   }
+}
+
+/**
+ * Rodada 215 (TD042): as comandas canceladas inteiras de um período, para a aba
+ * Cancelamentos. Vêm do arquivo das comandas (comandas_arquivadas), que todo
+ * login do estabelecimento lê, só o do próprio (regra de leitura mais o
+ * isolamento RESTRICTIVE). Só as canceladas: o arquivo também guarda as
+ * comandas fechadas como venda, cujos itens cancelados a aba já lê pela venda.
+ * Cada linha traz o motivo, quem cancelou e quem autorizou (20270209) e os
+ * itens, que guardam os mesmos campos do cancelamento de cada um. Lida em
+ * páginas, para o teto de linhas do banco não cortar a lista calado.
+ *
+ * @param {{ desdeIso: string, ateIso?: string|null }} janela
+ * @returns {Promise<{data: object[]|null, error: any}>}
+ */
+export function listarComandasCanceladasNoPeriodo({ desdeIso, ateIso = null }) {
+  return lerEmPaginas((de, ate) => {
+    let consulta = supabase.from("comandas_arquivadas")
+      .select("id,comanda,garcom,arquivada_em,cancelada_em,motivo_cancelamento,cancelada_por,autorizada_por,itens:dados->items")
+      .eq("dados->>status", "cancelada")
+      .gte("arquivada_em", desdeIso);
+    if (ateIso) consulta = consulta.lte("arquivada_em", ateIso);
+    return consulta.order("arquivada_em", { ascending: false }).order("id", { ascending: true }).range(de, ate);
+  });
 }

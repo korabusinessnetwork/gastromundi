@@ -64,8 +64,10 @@ describe("buscarVendaCompleta, a venda que o tempo real relê (TD038)", () => {
       const { data, error } = await buscarVendaCompleta("v-1");
 
       expect(error).toBeNull();
-      expect(leiturasDeItens()).toHaveLength(2);
-      expect(leiturasDeItens()[1]).not.toContain("composicao");
+      // Rodada 215: a primeira leitura pede também quem autorizou (20270217),
+      // a segunda só a composição, e a última as colunas de antes.
+      expect(leiturasDeItens()).toHaveLength(3);
+      expect(leiturasDeItens().at(-1)).not.toContain("composicao");
       expect(data.items).toEqual([expect.objectContaining({ id: 101, name: "Combo Casal" })]);
       expect(data.items[0]).not.toHaveProperty("combo");
     },
@@ -102,7 +104,61 @@ describe("listarItensDasVendas, a carga do caixa (TD038)", () => {
 
       expect(error).toBeNull();
       expect(data).toEqual([ITEM_SEM_COLUNA]);
-      expect(leiturasDeItens()[1]).not.toContain("composicao");
+      expect(leiturasDeItens().at(-1)).not.toContain("composicao");
+    },
+  );
+});
+
+// TD041 (rodada 215): o item cancelado da venda volta com quem autorizou
+// (venda_itens.cancelamento_autorizado_por, migration 20270217).
+describe("quem autorizou o item cancelado, na leitura (TD041)", () => {
+  const CANCELADO = {
+    venda_id: "v-1", product_id: 2, nome: "Batata", preco: 20, qtd: 1, cancelado: true,
+    motivo_cancelamento: "cliente desistiu", cancelado_por: "Carla", composicao: null, cancelamento_autorizado_por: "Gil Gerente",
+  };
+  const { cancelamento_autorizado_por: _semColuna, ...CANCELADO_ANTES } = CANCELADO;
+
+  /** Banco sem a 20270217: pedir a coluna nova é recusado; sem ela, a composição continua vindo. */
+  function semQuemAutorizou(erro) {
+    supabase.setTableHandler("venda_itens", ({ method, args }) => {
+      if (method !== "select") return undefined;
+      return String(args[0]).includes("cancelamento_autorizado_por")
+        ? { data: null, error: erro }
+        : { data: [CANCELADO_ANTES], error: null };
+    });
+  }
+
+  it("a carga pede quem autorizou junto com a composição", async () => {
+    supabase.setTableResult("venda_itens", { data: [CANCELADO], error: null });
+
+    const { error } = await listarItensDasVendas(["v-1"]);
+
+    expect(error).toBeNull();
+    expect(leiturasDeItens()).toEqual([expect.stringMatching(/(^|,)cancelamento_autorizado_por(,|$)/)]);
+    expect(leiturasDeItens()[0]).toMatch(/(^|,)composicao(,|$)/);
+  });
+
+  it("a venda relida mostra quem autorizou o item cancelado", async () => {
+    supabase.setTableResult("venda_itens", { data: [CANCELADO], error: null });
+
+    const { data } = await buscarVendaCompleta("v-1");
+
+    expect(data.items[0]).toMatchObject({ name: "Batata", cancelado: true, canceladoPor: "Carla", autorizadoPor: "Gil Gerente" });
+  });
+
+  it.each([["42703", { code: "42703", message: "column venda_itens.cancelamento_autorizado_por does not exist" }],
+    ["PGRST204", { code: "PGRST204", message: "Could not find the 'cancelamento_autorizado_por' column of 'venda_itens' in the schema cache" }]])(
+    "banco sem a 20270217 (%s): relê sem quem autorizou, mantém a composição e a carga não quebra",
+    async (_codigo, erro) => {
+      semQuemAutorizou(erro);
+
+      const { data, error } = await listarItensDasVendas(["v-1"]);
+
+      expect(error).toBeNull();
+      expect(data).toEqual([CANCELADO_ANTES]);
+      expect(leiturasDeItens()).toHaveLength(2);
+      expect(leiturasDeItens()[1]).not.toContain("cancelamento_autorizado_por");
+      expect(leiturasDeItens()[1]).toMatch(/(^|,)composicao(,|$)/);
     },
   );
 });

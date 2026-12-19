@@ -3,6 +3,52 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## S. Quantidade do subproduto com a senha e o estoque respeitando a mensalidade (rodada 214, TD048 item 1)
+
+1. **Aplicar a migration `20270216_estoque_de_subproduto_e_mensalidade` depois do deploy do app e com cada
+   aparelho na versão nova** (recarregar as abas e o Palm abertos antes do deploy). O app novo funciona com e sem
+   ela. A janela de subproduto de uma aba velha, depois da migration, não muda a quantidade até recarregar.
+2. **Saber:** mudar a quantidade em estoque de um subproduto (Cardápio, Subprodutos) passa a pedir a senha de um
+   gerente ou admin, a mesma liberação da tela de Estoque, e fica registrado quem liberou. Mudar nome, preço ou
+   mínimo não pede senha. Com a mensalidade bloqueada, o estoque também não baixa nem soma.
+3. Ficaram no backlog: pela API, a caixa ainda zera qualquer saldo com uma baixa grande (TD037), e as baixas não
+   limitam as casas decimais (TD048 item 4).
+
+## R. Abrir e fechar o caixa pelo banco e a gaveta conferida (rodada 213, TD046 e TD044)
+
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: abrir, fechar e a retirada iguais às da migration, só para quem está logado, o fechamento só pela função, a regra da caixa só com o endereço da ponte, o vigia sem diferença e com a 20270215 registrada. Agora: cada caixa na versão nova]** **Aplicar a migration `20270215_abrir_fechar_caixa_e_gaveta_no_banco` depois do deploy do app e com cada
+   caixa na versão nova** (recarregar, Atualizar, recarregar de novo). A aba velha da caixa não abre nem
+   fecha o caixa até recarregar, sem gravar nada pela metade.
+2. **Saber:** abrir e fechar o caixa passam a ser gravados pelo próprio sistema, com a hora do servidor; a
+   retirada maior que o dinheiro na gaveta é recusada também pelo sistema; Abrir e Fechar Caixa somem da
+   barra lateral para quem não pode usar.
+3. Ficaram no backlog: a gaveta da tela do delivery e a do Painel sem os limites novos (TD053) e a gravação
+   da venda que confia no aparelho (TD052).
+
+## Q. Cancelamentos no relatório e quem autorizou (rodada 215, TD041 e TD042)
+
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: a gravação da venda igual à da migration, a coluna nova, as travas de mudar e apagar item de venda, o vigia sem diferença e com a 20270217 registrada]** **Aplicar a migration `20270217_venda_itens_cancelamento_autorizado_por` depois do deploy do app.** O app
+   novo funciona com e sem ela: sem ela, o nome de quem autorizou o item cancelado simplesmente não é gravado
+   na venda.
+2. **Saber:** a aba Cancelamentos do Relatório passa a mostrar também as comandas canceladas inteiras. Enquanto
+   elas carregam, ou se a leitura falhar, os números do topo avisam e o PDF e a planilha esperam, para não
+   sair um total menor.
+3. Ficou no backlog (TD052): a gravação da venda ainda aceita, pela API, a data, os pagamentos e o nome de
+   quem autorizou que o aparelho manda. Fecha com o fechamento de conta pelo banco.
+
+## P. Venda paga da fila sem internet nunca some (rodada 212, TD050)
+
+1. **Sem migration**: o merge na main publica a correção. Depois do deploy, cada aba de cada caixa na versão
+   nova (recarregar, esperar o aviso "Versão nova do sistema pronta", tocar em Atualizar e recarregar de
+   novo). A aba velha continua descartando o que o sistema recusa, inclusive o que a aba nova deixou
+   esperando no mesmo aparelho, e mostra a venda recusada com a frase da conta que não fecha.
+2. **Saber:** com a mensalidade bloqueada, o que foi feito sem internet espera no aparelho e sobe sozinho
+   quando a mensalidade é paga; com um garçom logado, as vendas esperam um caixa, gerente ou admin entrar; a
+   venda recusada por outro motivo fica no aviso com "Tentar de novo". O rodapé diz o que está esperando.
+3. Ficou no backlog (TD051): o banco não confere o estabelecimento das gravações; com duas abas de
+   estabelecimentos diferentes no mesmo endereço, sobra uma janela curta em que a gravação de uma vai para o
+   outro.
+
 ## O. Limite de retirada pela soma do caixa aberto (rodada 211, TD047)
 
 1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: a função de retirada

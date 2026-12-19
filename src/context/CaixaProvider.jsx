@@ -1,11 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CaixaContext } from "./CaixaContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { gravarConfig } from "./gravarConfig";
 import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
-import { gravarFechamento, registrarMovimento, registrarMovimentoNoBanco, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa } from "@/features/caixa/dados/caixa";
+import { gravarFechamento, registrarMovimento, registrarMovimentoNoBanco, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa, abrirCaixaNoBanco, fecharCaixaNoBanco, listarFechamentos } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import {
   SENHA_RECUSADA_NO_CANCELAMENTO,
@@ -29,6 +29,14 @@ import {
   senhaNecessaria,
   recusaDoMovimento,
 } from "@/features/caixa/regras/movimentoNoBanco";
+import {
+  ABERTURA_NAO_REGISTRADA,
+  FECHAMENTO_NAO_REGISTRADO,
+  CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR,
+  ABERTURA_SEM_CONFIRMACAO,
+  FECHAMENTO_SEM_CONFIRMACAO,
+  recusaDoCaixa,
+} from "@/features/caixa/regras/caixaNoBanco";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -579,6 +587,129 @@ export function CaixaProvider({ children }) {
     return gravarConfig("sessao_aberta_em", val, () => setSessaoAbertaEmLocal(anterior));
   };
 
+  // ── Actions: Abrir e fechar o caixa pelo banco (TD046, rodada 213) ──
+  // Quem abre e fecha são as funções abrir_caixa e fechar_caixa (migration
+  // 20270215): conferem cargo, cadastro e mensalidade, gravam tudo numa
+  // transação só (a sessão com a hora do servidor) e recusam o caixa já
+  // aberto ou já fechado. Sem otimismo: a tela só muda com o que o banco
+  // gravou. Com o banco ainda sem as funções (PGRST202/42883), o caminho de
+  // antes, que grava a config e o fechamento direto. Sem internet não abre,
+  // não fecha nem guarda na fila: a tela diz que precisa de conexão.
+
+  // A recusa do banco como a tela mostra; o que não é recusa conhecida vira o
+  // recado de sempre e fica registrado como falha.
+  const falhaNoCaixa = (error, acao, recado) => {
+    const recusa = recusaDoCaixa(error);
+    if (recusa) return recusa;
+    reportarFalha(error, { acao, tabela: acao === "abrirCaixa" ? "config" : "fechamentos" });
+    return { code: "falha", message: recado };
+  };
+
+  // O caminho de antes da 20270215: as três chaves gravadas direto, com a
+  // hora do aparelho, como o botão Abrir caixa fazia.
+  const abrirSemAFuncao = async (fundo) => {
+    const agora = new Date().toISOString();
+    const resultados = await Promise.all([
+      setFundoAtual(fundo),
+      setSessaoAbertaEm(agora),
+      setCaixaAberto(true),
+    ]);
+    if (resultados.some(r => r?.error)) return { error: { code: "falha", message: ABERTURA_NAO_REGISTRADA } };
+    return { error: null };
+  };
+
+  const abrirCaixa = async (fundo) => {
+    const { data, error } = await abrirCaixaNoBanco(fundo);
+    if (funcaoAindaNaoExiste(error)) return abrirSemAFuncao(fundo);
+    if (error) {
+      const recusa = falhaNoCaixa(error, "abrirCaixa", ABERTURA_NAO_REGISTRADA);
+      // Aberto em outro aparelho: a tela passa a mostrar o caixa do banco.
+      if (recusa.code === "caixa_ja_aberto") await sincronizarCaixa();
+      return { error: recusa };
+    }
+    if (data?.aberto !== true) {
+      reportarInconsistencia("abertura do caixa sem resposta do banco", { acao: "abrirCaixa", tabela: "config" });
+      await sincronizarCaixa();
+      return { error: { code: "resposta_inesperada", message: ABERTURA_SEM_CONFIRMACAO } };
+    }
+    setFundoAtualLocal(Number(data.fundo) || 0);
+    setSessaoAbertaEmLocal(data.sessao_aberta_em ?? null);
+    setCaixaAbertoLocal(true);
+    fechamentoSemResposta.current = false;
+    emitirEvento("caixa.aberto", "caixa", {}, currentUser?.username);
+    return { error: null };
+  };
+
+  // O caminho de antes da 20270215: o fechamento e depois o caixa fechado,
+  // em duas gravações. `statusNaoMudou` é o fechamento gravado com o caixa
+  // ainda aberto, que a tela avisa.
+  const fecharSemAFuncao = async (fechamento) => {
+    const { error } = await addFechamento(fechamento);
+    if (error) return { error: { code: "falha", message: FECHAMENTO_NAO_REGISTRADO } };
+    const fechou = await setCaixaAberto(false);
+    return { error: null, fechamento, statusNaoMudou: !!fechou?.error };
+  };
+
+  // Ajuste A-01 da revisão de segurança: a última tentativa de fechar deste
+  // aparelho ficou sem resposta (o prazo de 20 s, ou a função respondeu sem
+  // confirmar). Ela pode ter fechado o caixa: se a próxima encontrar o caixa já
+  // fechado, a frase não nega o registro. Vale até um fechamento confirmado ou
+  // a próxima abertura deste aparelho.
+  const fechamentoSemResposta = useRef(false);
+
+  // A lista do Relatório, aba Fechamentos, como o banco tem agora: o fechamento
+  // que outro aparelho gravou, ou o desta tentativa que ficou sem resposta. Se
+  // a releitura falhar, a lista fica como estava (a carga seguinte traz).
+  const relerFechamentos = async () => {
+    const { data, error } = await listarFechamentos();
+    if (error || !Array.isArray(data)) return;
+    setFechamentosLocal(data.map(r => r.data));
+  };
+
+  const fecharCaixa = async (contagem) => {
+    // Os mesmos campos que o fechamento sempre gravou. Quem fechou e a hora,
+    // o banco troca pelos dele (o login e o relógio do servidor).
+    const fechamento = {
+      id: Date.now(),
+      at: new Date().toISOString(),
+      user: currentUser?.name,
+      role: currentUser?.role,
+      fundo: fundoAtual,
+      ...contagem,
+    };
+    const { data, error } = await fecharCaixaNoBanco(fechamento);
+    if (funcaoAindaNaoExiste(error)) return fecharSemAFuncao(fechamento);
+    if (error) {
+      const recusa = falhaNoCaixa(error, "fecharCaixa", FECHAMENTO_NAO_REGISTRADO);
+      if (recusa.code === "sem_conexao") fechamentoSemResposta.current = true;
+      if (recusa.code === "caixa_ja_fechado") {
+        // Fechado em outro aparelho, ou por esta mesma tentativa que ficou sem
+        // resposta: a tela passa a mostrar o caixa fechado e a lista do banco.
+        setCaixaAbertoLocal(false);
+        await relerFechamentos();
+        if (fechamentoSemResposta.current) {
+          fechamentoSemResposta.current = false;
+          return { error: { code: recusa.code, message: CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR } };
+        }
+      }
+      return { error: recusa };
+    }
+    const gravado = data?.fechado === true ? data.fechamento?.data : null;
+    if (!gravado) {
+      reportarInconsistencia("fechamento do caixa sem resposta do banco", { acao: "fecharCaixa", tabela: "fechamentos" });
+      fechamentoSemResposta.current = true;
+      return { error: { code: "resposta_inesperada", message: FECHAMENTO_SEM_CONFIRMACAO } };
+    }
+    fechamentoSemResposta.current = false;
+    setFechamentosLocal(prev => [gravado, ...prev]);
+    setCaixaAbertoLocal(false);
+    emitirEvento("caixa.fechado", "caixa", {
+      total_vendas: gravado.totalVendas ?? null,
+      total_conferido: gravado.totalConferido ?? null,
+    }, currentUser?.username);
+    return { error: null, fechamento: gravado };
+  };
+
   // ── Realtime: vendas fechadas (saldo do dia entre dispositivos) ──
   // Leva 15.4: sem isso, cada caixa só enxergava as próprias vendas e o
   // Saldo do Dia e o fechamento divergiam entre dispositivos (bug A4/TD010).
@@ -627,16 +758,23 @@ export function CaixaProvider({ children }) {
   const setCaixaAbertoEstavel          = useFuncaoEstavel(setCaixaAberto);
   const setSessaoAbertaEmEstavel       = useFuncaoEstavel(setSessaoAbertaEm);
   const conferirCaixaAbertoEstavel     = useFuncaoEstavel(sincronizarCaixa);
+  const abrirCaixaEstavel              = useFuncaoEstavel(abrirCaixa);
+  const fecharCaixaEstavel             = useFuncaoEstavel(fecharCaixa);
   const valorCaixa = useMemo(() => ({
     sales, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
     addSale: addSaleEstavel, cancelarVendaFechada: cancelarVendaFechadaEstavel,
+    // TD046: abrir e fechar o caixa pelo banco. As quatro escritas diretas
+    // abaixo ficam para o caminho de antes da 20270215 (e para os testes da
+    // cópia offline); tela nenhuma as chama.
+    abrirCaixa: abrirCaixaEstavel, fecharCaixa: fecharCaixaEstavel,
     addFechamento: addFechamentoEstavel, registrarMovimentoCaixa: registrarMovimentoCaixaEstavel,
     setFundoAtual: setFundoAtualEstavel, setCaixaAberto: setCaixaAbertoEstavel,
     setSessaoAbertaEm: setSessaoAbertaEmEstavel,
     // D-12: relê o estado do caixa no banco (antes de fechar uma venda).
     conferirCaixaAberto: conferirCaixaAbertoEstavel,
   }), [sales, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
-    addSaleEstavel, cancelarVendaFechadaEstavel, addFechamentoEstavel, registrarMovimentoCaixaEstavel,
+    addSaleEstavel, cancelarVendaFechadaEstavel, abrirCaixaEstavel, fecharCaixaEstavel,
+    addFechamentoEstavel, registrarMovimentoCaixaEstavel,
     setFundoAtualEstavel, setCaixaAbertoEstavel, setSessaoAbertaEmEstavel, conferirCaixaAbertoEstavel]);
 
   return (

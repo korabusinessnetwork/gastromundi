@@ -137,13 +137,23 @@ describe(`composição do item da venda (${NOME})`, () => {
     ]);
   });
 
-  it("é a versão vigente: nenhuma migration depois desta redefine a gravação da venda", () => {
+  // Rodada 215 (TD041): a 20270217 redefine a gravação a partir desta, com só
+  // quem autorizou o item cancelado a mais, e o guarda dela
+  // (vendaItensCancelamentoAutorizadoPorSqlGuard) confere que a composição
+  // continua igual. Qualquer outra redefinição depois desta reprova aqui.
+  it("é a versão vigente, ou a redefinição depois dela parte dela e tem guarda próprio", () => {
     const quemDefine = readdirSync(PASTA)
       .filter((f) => f.endsWith(".sql"))
       .map((f) => f.replace(/\.sql$/, ""))
       .sort()
       .filter((nome) => lerMigration(nome).includes(CABECALHO));
-    expect(quemDefine.at(-1)).toBe(NOME);
+    expect(quemDefine.filter((nome) => nome > NOME)).toEqual(["20270217_venda_itens_cancelamento_autorizado_por"]);
+    // Tiradas as três mudanças da 20270217, sobra esta função, linha a linha.
+    const semQuemAutorizou = normalizar(lerMigration("20270217_venda_itens_cancelamento_autorizado_por"))
+      .replace(", cancelamento_autorizado_por)", ")")
+      .replace(", CASE WHEN x.cancelado IS TRUE THEN x.cancelamento_autorizado_por END", "")
+      .replace(", cancelamento_autorizado_por text )", " )");
+    expect(problemasDaFuncao(semQuemAutorizou)).toEqual([]);
   });
 
   // Revisão da rodada 206: a promessa de que nada mudou na trava, no SECURITY

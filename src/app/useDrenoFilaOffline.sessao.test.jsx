@@ -13,7 +13,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 
 const fila = vi.hoisted(() => ({ tamanho: 2 }));
-const drenarFila = vi.hoisted(() => vi.fn(() => Promise.resolve({ falhas: [] })));
+const drenarFila = vi.hoisted(() => vi.fn(() => Promise.resolve({ enviadas: 0, falhas: [], guardadas: [], esperando: [], esperandoMensalidade: false, restantes: 0 })));
 
 vi.mock("@/lib/offline/filaApp", () => ({ filaOffline: { tamanho: () => fila.tamanho } }));
 vi.mock("@/lib/offline/fila", () => ({ drenarFila }));
@@ -28,7 +28,7 @@ vi.mock("@/features/estoque/regras/estoque", () => ({ gerarAlertaBaixaFalhou: vi
 vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn() }));
 
 import { useDrenoFilaOffline } from "./useDrenoFilaOffline";
-import { guardarTokenDeTeste } from "@/test/sessaoDeTeste";
+import { guardarTokenDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 
 const props = (extra = {}) => ({
   cargaOffline: { definirPendencias: vi.fn() },
@@ -37,7 +37,8 @@ const props = (extra = {}) => ({
   pendenciasOffline: 2,
   products: [],
   redeOnline: true,
-  tenantIdRef: { current: "t1" },
+  // O estabelecimento da sessão sai do token (SessaoProvider): o do token de teste.
+  tenantIdRef: { current: TENANT_DE_TESTE },
   ...extra,
 });
 
@@ -73,7 +74,7 @@ describe("useDrenoFilaOffline, só drena com sessão (rodada 193, C9)", () => {
   it("sair com o reenvio de cada minuto armado faz ele parar de tentar", async () => {
     // O estabelecimento fica no ref de propósito: isola a trava do dreno da
     // outra ponta da correção (o logout que zera o ref).
-    const tenantIdRef = { current: "t1" };
+    const tenantIdRef = { current: TENANT_DE_TESTE };
     const { rerender } = renderHook((p) => useDrenoFilaOffline(p), { initialProps: props({ tenantIdRef }) });
     await act(async () => {});
     expect(drenarFila).toHaveBeenCalledTimes(1);
@@ -93,10 +94,48 @@ describe("useDrenoFilaOffline, só drena com sessão (rodada 193, C9)", () => {
 
     // Login do mesmo estabelecimento: o ref ganha o tenant do token novo e o
     // usuário aparece, sem a rede nem a carga mudarem de estado.
-    tenantIdRef.current = "t1";
+    tenantIdRef.current = TENANT_DE_TESTE;
     rerender(props({ tenantIdRef }));
     await act(async () => {});
     expect(drenarFila).toHaveBeenCalledTimes(1);
-    expect(drenarFila.mock.calls[0][0].tenantAtual).toBe("t1");
+    expect(drenarFila.mock.calls[0][0].tenantAtual).toBe(TENANT_DE_TESTE);
+  });
+});
+
+// Ajuste 2 da revisão da rodada 212: o token guardado é um só para as abas da
+// mesma origem (o do último login), e pode ser de outro estabelecimento. A
+// gravação vai com ele, e o banco grava no estabelecimento dele: a venda de A
+// entraria no caixa de B. A fila só sai quando o token é do estabelecimento da
+// sessão da aba, conferido antes e durante a passada.
+describe("useDrenoFilaOffline, o token guardado é de outro estabelecimento (ajuste 2 da revisão)", () => {
+  const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const guardarToken = (appMetadata) => window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({
+    access_token: `${b64url({ alg: "HS256" })}.${b64url({ sub: "x", app_metadata: appMetadata })}.x`,
+  }));
+
+  it("com o token de outro estabelecimento, não manda a fila", async () => {
+    guardarToken({ tenant_id: "outro-estabelecimento", gastro_role: "caixa" });
+    renderHook(() => useDrenoFilaOffline(props()));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(drenarFila).not.toHaveBeenCalled();
+  });
+
+  it("com o token sem estabelecimento (quem entrou no Console), não manda a fila", async () => {
+    guardarToken({ gastro_role: "plataforma" });
+    renderHook(() => useDrenoFilaOffline(props()));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(drenarFila).not.toHaveBeenCalled();
+  });
+
+  it("o token trocado por outro estabelecimento no meio da passada a faz parar", async () => {
+    renderHook(() => useDrenoFilaOffline(props()));
+    await act(async () => {});
+    expect(drenarFila).toHaveBeenCalledTimes(1);
+    const { continuar } = drenarFila.mock.calls[0][0];
+    expect(continuar()).toBe(true);
+    guardarToken({ tenant_id: "outro-estabelecimento", gastro_role: "caixa" });
+    expect(continuar()).toBe(false);
+    guardarToken({ gastro_role: "plataforma" });
+    expect(continuar()).toBe(false);
   });
 });

@@ -1,3 +1,5 @@
+import { papelDoToken, estabelecimentoDoToken } from "@/lib/tokenSessao";
+
 const SESSION_KEY  = "kora_session";
 const ATTEMPT_KEY  = "kora_attempts";
 
@@ -152,6 +154,38 @@ export const lerTokenAuthLocal = () => {
   }
   return null;
 };
+
+/**
+ * O token do Supabase guardado neste navegador é do estabelecimento `tenant`?
+ *
+ * O token é um só para todas as abas da mesma origem (o do último login), e a
+ * gravação vai com ele: o banco grava no estabelecimento DELE. Com o token de
+ * outro estabelecimento (outra aba entrou em B), ou sem estabelecimento (outra
+ * aba entrou no Console), a fila de A não pode sair por esta aba (ajuste 2 da
+ * revisão da rodada 212). Sem token, ou com `tenant` vazio, também não.
+ *
+ * @param {string|null|undefined} tenant - o estabelecimento da sessão da aba
+ * @returns {boolean}
+ */
+export const tokenLocalDoEstabelecimento = (tenant) =>
+  typeof tenant === "string" && tenant !== "" && estabelecimentoDoToken(lerTokenAuthLocal()) === tenant;
+
+/**
+ * O cargo (`app_metadata.gastro_role`) do token do Supabase guardado neste
+ * navegador, o que o banco lê, ou null. O token é um só para todas as abas (o do
+ * último login), e o cadastro da aba pode dizer outro cargo. Serve só para a
+ * fila decidir o que espera (ajuste 1 da revisão da rodada 212): quem autoriza
+ * qualquer gravação continua sendo o banco.
+ *
+ * Só vale o cargo do token do estabelecimento `tenant` (ajuste 2 da revisão): o
+ * de outro estabelecimento, ou o de um token sem estabelecimento, não diz nada
+ * sobre esta sessão, e a resposta é null.
+ *
+ * @param {string|null|undefined} tenant - o estabelecimento da sessão da aba
+ * @returns {string|null}
+ */
+export const lerCargoDoTokenLocal = (tenant) =>
+  (tokenLocalDoEstabelecimento(tenant) ? papelDoToken(lerTokenAuthLocal()) : null);
 
 /**
  * Apaga o token do Supabase guardado neste navegador.
