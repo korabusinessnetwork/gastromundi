@@ -137,22 +137,34 @@ export function recusaPelaMensalidade(error) {
 
 export const MOTIVO_ESPERA_MENSALIDADE = "mensalidade";
 export const MOTIVO_ESPERA_QUEM_GRAVA = "quem_grava";
+// Integração da rodada 212: o login guardado neste navegador (um só para todas
+// as abas) é de outro estabelecimento, ou não há login guardado. A fila não sai
+// sem o login do estabelecimento da sessão (ajuste 2), então tudo espera alguém
+// deste estabelecimento entrar de novo neste aparelho.
+export const MOTIVO_ESPERA_LOGIN = "login";
 const SEM_ESPERA = Object.freeze({ motivo: null, quantidade: 0 });
 
 /**
  * Quantas operações do estabelecimento da sessão esperam, e por quê. Com a
  * mensalidade bloqueada, tudo o que não está guardado espera por ela (vendas,
- * comandas, lançamentos); senão, o que o cargo logado não grava. A guardada
+ * comandas, lançamentos); senão, o que o cargo logado não grava. Sem o login do
+ * estabelecimento da sessão guardado no navegador (`loginDaSessao` falso), tudo
+ * espera alguém deste estabelecimento entrar de novo. A guardada
  * (venda que espera uma pessoa) tem aviso próprio e não entra.
  *
  * @param {any[]} ops - a fila
- * @param {{ tenant?: string|null, cargo?: string|null, mensalidadeBloqueada?: boolean }} sessao
+ * @param {{ tenant?: string|null, cargo?: string|null, mensalidadeBloqueada?: boolean, loginDaSessao?: boolean }} sessao
  * @returns {{ motivo: string|null, quantidade: number }}
  */
-export function resumoDaEspera(ops, { tenant, cargo, mensalidadeBloqueada = false } = {}) {
+export function resumoDaEspera(ops, { tenant, cargo, mensalidadeBloqueada = false, loginDaSessao = true } = {}) {
   if (!Array.isArray(ops)) return SEM_ESPERA;
   const daSessao = ops.filter((op) => op && typeof op === "object" && !op.retida
     && (op.__tenant ?? null) === (tenant ?? null));
+  // Sem o login do estabelecimento da sessão neste navegador, nada sai: vem
+  // antes da mensalidade e do cargo, que só a passada com o login certo confere.
+  if (!loginDaSessao) {
+    return daSessao.length ? { motivo: MOTIVO_ESPERA_LOGIN, quantidade: daSessao.length } : SEM_ESPERA;
+  }
   if (mensalidadeBloqueada) {
     return daSessao.length ? { motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: daSessao.length } : SEM_ESPERA;
   }
@@ -212,6 +224,7 @@ export function textoDaEspera(espera) {
   if (!n || !espera?.motivo) return null;
   const registros = n === 1 ? "1 registro guardado" : `${n} registros guardados`;
   if (espera.motivo === MOTIVO_ESPERA_MENSALIDADE) return `${registros} esperando a mensalidade ser regularizada`;
+  if (espera.motivo === MOTIVO_ESPERA_LOGIN) return `${registros} esperando alguém deste estabelecimento entrar de novo neste aparelho`;
   return `${registros} esperando o caixa, o gerente ou o admin entrar neste aparelho`;
 }
 
@@ -229,6 +242,13 @@ export const VENDA_RECUSADA_DE_NOVO =
   "O sistema recusou esta venda de novo. Anote a comanda e o total e fale com o suporte.";
 export const ENTRAR_PARA_TENTAR_DE_NOVO =
   "Para tentar de novo, entre neste aparelho com o usuário do caixa, do gerente ou do admin.";
+/**
+ * O login guardado neste navegador é de outro estabelecimento, ou não há login
+ * guardado (integração da rodada 212): a fila não envia nada, então o aviso não
+ * oferece "Tentar de novo" nem o campo da senha, e diz o que fazer.
+ */
+export const ENTRAR_DE_NOVO_NESTE_APARELHO =
+  "Para enviar, entre de novo neste aparelho com o seu usuário.";
 
 /**
  * A venda guardada sem os dados (fila corrompida ou editada à mão; ajuste 2 da

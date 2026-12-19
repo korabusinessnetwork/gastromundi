@@ -570,3 +570,35 @@ Testes mudados: 2, porque descreviam o que o revisor apontou (a venda sem os dad
 com o "Tentar de novo", no aviso e no contexto). Dublês ajustados em 3 arquivos do reenvio (o estabelecimento da
 sessão passou a ser o do token de teste). `npm run lint` sem erro; `npm test` verde (523 arquivos, 7429 testes);
 `npm run build` limpo; sem migration, sem cenário de banco novo. Nada do delivery foi editado.
+
+## 11. Integração da rodada (2026-12-19)
+A revisão do ajuste 2 aprovou com três pontos menores, todos do mesmo caso: o login guardado neste navegador
+(um só para todas as abas da mesma origem) é de outro estabelecimento, ou não há login guardado. Desde o
+ajuste 2 a fila não envia nada nesse caso. Dois pontos eram de tela e foram corrigidos na integração; o
+terceiro fica no backlog.
+
+- **O indicador ficava em "Enviando" para sempre** (corrigido). A espera ganhou o motivo `login`
+  (`MOTIVO_ESPERA_LOGIN` em `esperaDaFila.js`), que vem antes da mensalidade e do cargo: sem o login do
+  estabelecimento da sessão no navegador, tudo o que é da sessão e não está guardado espera, e o indicador
+  diz "N registros guardados esperando alguém deste estabelecimento entrar de novo neste aparelho". O
+  `OfflineProvider` calcula `loginDaSessao` com `tokenLocalDoEstabelecimento` e o expõe no contexto.
+- **O aviso oferecia ações que a fila não faria** (corrigido). Sem o login do estabelecimento, a venda
+  guardada não mostra o "Tentar de novo" nem o campo da senha (a senha iria com o login do outro
+  estabelecimento) e diz "Para enviar, entre de novo neste aparelho com o seu usuário.".
+- **A janela entre a conferência e a gravação** (resíduo, TD051). O `continuar()` confere o login antes de
+  cada operação, mas o supabase-js lê o token do armazenamento dentro da própria chamada: se outra aba
+  gravar o login de outro estabelecimento exatamente nesse intervalo, aquela operação vai com ele e sai da
+  fila deste. O banco não confere o estabelecimento da operação (`tenant_id` nasce de `tenant_atual_id()`, e
+  a `registrar_venda_completa` e o lançamento não o recebem). Fechar de vez é o banco receber o
+  estabelecimento da operação e recusar quando ele difere do login, o que é migration (TD051).
+
+**Critérios novos**
+27. Sem o login do estabelecimento da sessão no navegador, o indicador conta como espera tudo o que é da
+    sessão e não está guardado, com a frase do login, antes da mensalidade e do cargo. Prova:
+    `esperaDaFila.test.js`, "sem o login do estabelecimento no navegador, tudo da sessão espera o login, antes
+    da mensalidade e do cargo".
+28. Sem o login do estabelecimento, o aviso das vendas guardadas não oferece "Tentar de novo" nem o campo da
+    senha e diz para entrar de novo. Prova: `AvisoVendasGuardadas.test.jsx`, "sem o login do estabelecimento
+    neste navegador" (2 testes).
+
+Vistos falhando antes, pelo motivo certo, com as regras, o provedor e o aviso do ajuste 2: os 3 testes novos.

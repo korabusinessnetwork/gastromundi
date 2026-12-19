@@ -12,6 +12,7 @@ import {
   VENDA_RECUSADA_NO_AVISO,
   VENDA_RECUSADA_DE_NOVO,
   ENTRAR_PARA_TENTAR_DE_NOVO,
+  ENTRAR_DE_NOVO_NESTE_APARELHO,
   VENDA_SEM_DADOS_NO_AVISO,
   cargoGravaVenda,
   resumoDaVendaSemDados,
@@ -34,7 +35,10 @@ import { useVendaGuardada } from "@/features/caixa/hooks/useVendaGuardada";
 // cargo da aba, o aviso oferecia o botão e a fila punha a venda para esperar o
 // caixa, com a caixa logada.
 export default function VendaGuardada({ venda, aoLiberar }) {
-  const { cargoDaSessao } = useOffline();
+  // `loginDaSessao` falso: o login guardado neste navegador é de outro
+  // estabelecimento, e a fila não envia nada até alguém deste entrar de novo
+  // (integração da rodada 212). O aviso não oferece ação que não aconteceria.
+  const { cargoDaSessao, loginDaSessao = true } = useOffline();
   const { senha, setSenha, erro, enviando, podeAutorizar, autorizar, tentarDeNovo } = useVendaGuardada(venda, { aoLiberar });
   const comanda = fmtComanda(venda.comanda) || "Venda sem comanda";
   // A venda guardada sem os dados (fila corrompida) não tem comanda nem total
@@ -51,6 +55,8 @@ export default function VendaGuardada({ venda, aoLiberar }) {
       <div className="aviso-vendas-guardadas__resumo">{resumo}</div>
       {semDados ? (
         <div className="aviso-vendas-guardadas__motivo">{VENDA_SEM_DADOS_NO_AVISO}</div>
+      ) : !loginDaSessao ? (
+        <div className="aviso-vendas-guardadas__acao">{ENTRAR_DE_NOVO_NESTE_APARELHO}</div>
       ) : venda.motivo === MOTIVO_VENDA_RECUSADA ? (
         <>
           <div className="aviso-vendas-guardadas__motivo">

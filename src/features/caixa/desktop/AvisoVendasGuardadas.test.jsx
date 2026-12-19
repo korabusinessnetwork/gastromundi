@@ -319,3 +319,30 @@ describe("AvisoVendasGuardadas, o cargo é o mesmo da fila", () => {
     expect(screen.getByText("Para autorizar, entre neste aparelho com o usuário do caixa, do gerente ou do admin.")).toBeInTheDocument();
   });
 });
+
+// Integração da rodada 212: com o login guardado neste navegador de outro
+// estabelecimento, a fila não envia nada. O aviso oferecia o Tentar de novo (a
+// venda saía do aviso e ficava "enviando" sem sair) e o campo da senha (a senha
+// ia com o login do outro estabelecimento). Agora diz para entrar de novo.
+describe("AvisoVendasGuardadas, sem o login do estabelecimento neste navegador", () => {
+  const recusada = {
+    uid: "u-4", vendaId: "venda-4", comanda: "6", total: 25, desconto: 0, subtotal: 25, valorTaxa: 0,
+    motivo: "venda_recusada", tentativas: 1, enfileiradaEm: "2026-12-19T12:00:00.000Z",
+  };
+  const semLoginDaSessao = (vendasGuardadas) => {
+    setAppMock({ vendasGuardadas, liberarVendaGuardada: vi.fn(), cargoDaSessao: "caixa", loginDaSessao: false });
+    render(<AvisoVendasGuardadas aoLiberar={vi.fn()} />);
+  };
+
+  it("a venda recusada não oferece o Tentar de novo e diz para entrar de novo", () => {
+    semLoginDaSessao([recusada]);
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(screen.getByText("Para enviar, entre de novo neste aparelho com o seu usuário.")).toBeInTheDocument();
+  });
+
+  it("a venda com desconto não mostra o campo da senha", () => {
+    semLoginDaSessao([comDesconto]);
+    expect(screen.queryByLabelText(/Senha do gerente ou admin/)).toBeNull();
+    expect(screen.getByText("Para enviar, entre de novo neste aparelho com o seu usuário.")).toBeInTheDocument();
+  });
+});

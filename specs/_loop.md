@@ -1,3 +1,22 @@
+## Rodada 212, TD050: a venda paga da fila sem internet nunca some, 2026-12-19
+- Decisões do dono: com a mensalidade bloqueada, a fila espera e sobe sozinha quando a mensalidade é paga;
+  com um cargo que não grava venda logado, a venda espera um caixa, gerente ou admin entrar; qualquer outra
+  recusa da venda paga fica guardada com aviso e "Tentar de novo", sem descarte pela tela. Contexto do dono:
+  o sistema inteiro está em teste e todos os clientes são fictícios.
+- Uma frente em worktree isolada, revisão independente (aprovada com seis menores) e revisão de segurança
+  com três focos e verificadores (nenhum crítico ou alto; uma média confirmada, a contagem por motivo, e
+  duas baixas). Um ajuste com oito pontos (contagem por motivo, marca da mensalidade velha, cabeçalho do
+  aviso, sair no meio da passada, op corrompida travando a fila, op de outro estabelecimento escondendo o
+  aviso, cargo lido do login guardado, aba velha), revisado: um importante (o cargo do login guardado abria
+  caminho para a venda de um estabelecimento subir no outro), corrigido no ajuste 2, que só deixa a fila sair
+  com o login do estabelecimento da sessão. A revisão do ajuste 2 aprovou com três menores: dois corrigidos
+  na integração (o indicador e o aviso sem o login do estabelecimento) e um no backlog (TD051).
+- Sem migration. A matriz de quem grava cada operação da fila foi conferida nas regras e funções do banco.
+- Verificação: lint sem erro, suíte 523 arquivos e 7432 testes, build limpo. Spec: specs/venda-da-fila-nunca-some.md.
+- Método: esta foi a primeira rodada integrada depois da decisão 052 (o paralelismo como método); as
+  rodadas 213, 214 e 215 rodam ao mesmo tempo, cada uma com território e números reservados.
+- TD050 resolvido no código; TD051 novo.
+- Falta o dono: atualizar as abas de cada caixa depois do deploy (seção P das pendências).
 ## Merge da rodada 211 e migration 20270214 aplicada em produção, 2026-12-19
 - PR #300 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
   autorização do dono, a 20270214 foi aplicada. Antes: vigia sem diferença, último aceite a 20270213 e a

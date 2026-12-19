@@ -6,7 +6,7 @@ import { useStatusRede } from "@/hooks/useStatusRede";
 import { filaOffline, contarPendenciasFiscais, assinarFilaOffline } from "@/lib/offline/filaApp";
 import { vendasGuardadasDaFila, uidsParaLiberar, contarOpsGuardadas } from "@/features/caixa/regras/descontoNoBanco";
 import { resumoDaEspera, pendenciasDaSessao, cargoQueOBancoLe } from "@/features/caixa/regras/esperaDaFila";
-import { lerCargoDoTokenLocal } from "@/utils/session";
+import { lerCargoDoTokenLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
 
 /**
  * Dono do estado offline (tarefa 2.9 do plano de refatoração): se há rede, se
@@ -100,15 +100,21 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   // do estabelecimento da sessão (ajuste 2). Exposto para o aviso das vendas
   // guardadas decidir pelo mesmo cargo que a fila.
   const cargoDaSessao = cargoQueOBancoLe(lerCargoDoTokenLocal(tenantDaSessao), currentUser?.role);
+  // O login guardado neste navegador é o do estabelecimento da sessão? Sem ele a
+  // fila não envia nada (ajuste 2 da revisão): o indicador diz que tudo espera
+  // alguém deste estabelecimento entrar de novo, e o aviso das vendas guardadas
+  // não oferece ação que a fila não faria (integração da rodada 212).
+  const loginDaSessao = logado && tokenLocalDoEstabelecimento(tenantDaSessao);
   const esperaDaFila = useMemo(
     () => (logado
       ? resumoDaEspera(opsDaFila, {
         tenant: tenantDaSessao,
         cargo: cargoDaSessao,
         mensalidadeBloqueada: mensalidadeBloqueadaDe !== null && mensalidadeBloqueadaDe === tenantDaSessao,
+        loginDaSessao,
       })
       : resumoDaEspera([], {})),
-    [opsDaFila, tenantDaSessao, cargoDaSessao, mensalidadeBloqueadaDe, logado],
+    [opsDaFila, tenantDaSessao, cargoDaSessao, mensalidadeBloqueadaDe, logado, loginDaSessao],
   );
   // O que a sessão tem para mandar (ajuste 1 da revisão): só o do estabelecimento
   // dela e não guardado. A op de outro estabelecimento, ou sem carimbo, não sai
@@ -191,12 +197,12 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
 
   const valorOffline = useMemo(() => ({
     redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas: vendasDaSessao, opsGuardadas,
-    esperaDaFila, pendenciasDaSessao: pendenciasDaSessaoAtual, cargoDaSessao,
+    esperaDaFila, pendenciasDaSessao: pendenciasDaSessaoAtual, cargoDaSessao, loginDaSessao,
     enfileirarOffline: enfileirarOfflineEstavel,
     recarregarDadosDoEstabelecimento: recarregarDadosEstavel,
     liberarVendaGuardada: liberarVendaGuardadaEstavel,
   }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasDaSessao, opsGuardadas, esperaDaFila,
-    pendenciasDaSessaoAtual, cargoDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel]);
+    pendenciasDaSessaoAtual, cargoDaSessao, loginDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel]);
 
   // ── Carga e dreno (só o AppProvider chama) ──────────────────────
   const valorCarga = useMemo(() => ({

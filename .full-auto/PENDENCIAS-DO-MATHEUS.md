@@ -3,6 +3,19 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## P. Venda paga da fila sem internet nunca some (rodada 212, TD050)
+
+1. **Sem migration**: o merge na main publica a correção. Depois do deploy, cada aba de cada caixa na versão
+   nova (recarregar, esperar o aviso "Versão nova do sistema pronta", tocar em Atualizar e recarregar de
+   novo). A aba velha continua descartando o que o sistema recusa, inclusive o que a aba nova deixou
+   esperando no mesmo aparelho, e mostra a venda recusada com a frase da conta que não fecha.
+2. **Saber:** com a mensalidade bloqueada, o que foi feito sem internet espera no aparelho e sobe sozinho
+   quando a mensalidade é paga; com um garçom logado, as vendas esperam um caixa, gerente ou admin entrar; a
+   venda recusada por outro motivo fica no aviso com "Tentar de novo". O rodapé diz o que está esperando.
+3. Ficou no backlog (TD051): o banco não confere o estabelecimento das gravações; com duas abas de
+   estabelecimentos diferentes no mesmo endereço, sobra uma janela curta em que a gravação de uma vai para o
+   outro.
+
 ## O. Limite de retirada pela soma do caixa aberto (rodada 211, TD047)
 
 1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: a função de retirada

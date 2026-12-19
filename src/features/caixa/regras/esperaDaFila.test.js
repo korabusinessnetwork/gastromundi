@@ -14,6 +14,7 @@ import {
   VENDA_SEM_DADOS_NO_AVISO,
   MOTIVO_ESPERA_MENSALIDADE,
   MOTIVO_ESPERA_QUEM_GRAVA,
+  MOTIVO_ESPERA_LOGIN,
 } from "./esperaDaFila";
 import { RECUSA_DA_MENSALIDADE_NO_BANCO } from "./avisosDoCancelamento";
 
@@ -160,6 +161,19 @@ describe("resumoDaEspera e textoDaEspera", () => {
   it("com o caixa logado e a mensalidade em dia, nada espera", () => {
     expect(resumoDaEspera(ops, { tenant: T, cargo: "caixa" })).toEqual({ motivo: null, quantidade: 0 });
     expect(resumoDaEspera(null, { tenant: T, cargo: "caixa" })).toEqual({ motivo: null, quantidade: 0 });
+  });
+
+  // Integração da rodada 212: com o login guardado de outro estabelecimento (ou
+  // sem login guardado), a fila não sai, e o indicador mostrava "Enviando" para
+  // sempre. Agora tudo da sessão espera alguém deste estabelecimento entrar.
+  it("sem o login do estabelecimento no navegador, tudo da sessão espera o login, antes da mensalidade e do cargo", () => {
+    expect(resumoDaEspera(ops, { tenant: T, cargo: "caixa", loginDaSessao: false }))
+      .toEqual({ motivo: MOTIVO_ESPERA_LOGIN, quantidade: 3 });
+    expect(resumoDaEspera(ops, { tenant: T, cargo: "caixa", mensalidadeBloqueada: true, loginDaSessao: false }))
+      .toEqual({ motivo: MOTIVO_ESPERA_LOGIN, quantidade: 3 });
+    expect(resumoDaEspera([], { tenant: T, cargo: "caixa", loginDaSessao: false })).toEqual({ motivo: null, quantidade: 0 });
+    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_LOGIN, quantidade: 2 }))
+      .toBe("2 registros guardados esperando alguém deste estabelecimento entrar de novo neste aparelho");
   });
 
   it("o texto do aviso diz quantos registros esperam e o quê", () => {

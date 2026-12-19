@@ -21,8 +21,14 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-19",
-    titulo: "Desconto e limite de retirada mais seguros, e cancelar venda do delivery devolve tudo ao estoque",
+    titulo: "Venda feita sem internet que nunca some, desconto e limite de retirada mais seguros, e cancelar venda do delivery devolve tudo ao estoque",
     itens: [
+      { tipo: "corrigido", texto: "A venda paga feita sem internet não some mais quando o sistema recusa o envio. Ela fica guardada no aviso das vendas guardadas, com o botão Tentar de novo." },
+      { tipo: "melhoria", texto: "Com o estabelecimento bloqueado pela mensalidade, o que foi feito sem internet espera guardado no aparelho e sobe sozinho quando a mensalidade for paga." },
+      { tipo: "melhoria", texto: "Com um garçom logado no aparelho, as vendas feitas sem internet esperam um caixa, gerente ou admin entrar para subir. As comandas continuam subindo." },
+      { tipo: "melhoria", texto: "O rodapé mostra quantos registros estão esperando e o quê: a mensalidade, um caixa ou alguém do estabelecimento entrar de novo." },
+      { tipo: "corrigido", texto: "Sair do sistema no meio do envio do que foi feito sem internet não perde mais nada: o resto sobe no próximo login." },
+      { tipo: "interno", texto: "Um registro com defeito na fila do aparelho não trava mais o envio dos outros." },
       { tipo: "melhoria", texto: "O limite de retirada do caixa passa a valer pela soma das retiradas sem senha desde a abertura do caixa, e não por retirada. A janela mostra quanto já saiu sem senha e pede a senha do gerente quando a soma passa do limite." },
       { tipo: "melhoria", texto: "A retirada autorizada com a senha do gerente não gasta o limite, e o pagamento de entregador também não." },
       { tipo: "melhoria", texto: "A retirada sem senha feita por gerente ou admin aparece como autorizada por ele mesmo." },
