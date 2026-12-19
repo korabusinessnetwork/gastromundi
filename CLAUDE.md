@@ -83,6 +83,39 @@ linha.
 notas. Ative uma vez por máquina com `git config core.hooksPath .githooks`. Consequência prática:
 uma rodada sobe num push só, no fim, com a nota junto; commit no meio da rodada fica local.
 
+## Regra absoluta de execução, o paralelismo é o método
+
+**Pedido do dono (2026-12-19): "Transforme o paralelismo em um método absoluto que usaremos sempre".**
+Todo pedido com mais de uma frente independente roda em paralelo, sempre. Sequencial só quando uma
+frente depende da outra, e isso é dito ao dono com o motivo. Decisão 052 (`memory/decisions.md`).
+
+1. **Separar em frentes antes de construir.** O pedido (ou o backlog que o dono escolheu) vira frentes.
+   Duas frentes são independentes quando não mexem nos mesmos arquivos de código nem na mesma função ou
+   tabela do banco. A que depende de outra espera a outra entrar na `main`.
+2. **Território.** Cada frente recebe a lista do que pode mexer e do que é das outras frentes em curso.
+   Quem precisa sair do território para e avisa; não invade.
+3. **Números reservados.** Antes de começar, cada frente recebe o número da rodada, o da migration e o do
+   cenário de banco, e usa o sufixo do cenário nas funções auxiliares, ids e logins de teste (os cenários
+   rodam todos no mesmo banco). Cada rodada usa portas próprias de Postgres.
+4. **Um fluxo por frente, todas disparadas juntas.** Cada frente roda `.claude/workflows/rodada-paralela.js`
+   (construção em worktree isolada, revisão adversarial com até duas voltas de ajuste, revisão de
+   segurança com as skills `security-review` e `security-audit` e mais dois focos, cada um com verificador
+   adversarial), com os argumentos `rodada`, `titulo`, `tarefa`, `territorio`, `migration`, `cenario`,
+   `spec`, `prefixo` e `restricoes`.
+5. **Arquivos compartilhados são do integrador.** `scripts/cenarios-banco/rodar.sh`, `supabase/schema.sql`,
+   as notas de atualização, o backlog, as pendências e o histórico do loop não são editados pelas frentes
+   (ou só no próprio trecho); quem integra resolve a junção.
+6. **Integração uma de cada vez, na ordem em que terminam.** Para cada frente: trazer para a branch, juntar
+   a `main` por merge (sem reescrever histórico; se a `main` ganhou o mesmo número de migration de outra
+   sessão, renumerar a frente), rodar lint, suíte, build e cenários com tudo junto, registrar, PR e CI. O
+   merge na `main` e a migration seguem as regras de sempre: pergunta ao dono, deploy antes da migration,
+   conferência em produção só lendo.
+7. **A fila de frentes fica sempre cheia.** Enquanto uma frente roda, a próxima independente já pode
+   começar; esperar uma rodada terminar para pensar na seguinte é desperdício.
+
+Esta regra vale por cima da orientação de "Subagentes" na seção Operação: rodada de construção é trabalho
+paralelo de tamanho real, e a contagem de agentes segue o número de frentes.
+
 ## Fonte de verdade (leia antes de qualquer mudança relevante)
 
 - **`memory/`** — identidade, decisões, padrões, aprendizados e restrições do projeto. Consultar antes de decisões de produto/arquitetura.
@@ -165,7 +198,8 @@ Cada subagente refaz contexto do zero, explora, reporta, e eu releio o relatóri
 o custo se multiplica e a latência também.
 
 - Delegue apenas para investigação ampla genuinamente paralela em vários arquivos,
-  ou trilhas independentes de tamanho real.
+  ou trilhas independentes de tamanho real. Rodadas de construção seguem a "Regra absoluta
+  de execução" acima: as frentes independentes rodam juntas, sempre.
 - Não delegue trabalho que se resolve em algumas chamadas de ferramenta.
 - Nunca delegue para verificar o próprio trabalho: verificação pertence ao loop
   principal.
