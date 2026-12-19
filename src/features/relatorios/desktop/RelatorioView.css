@@ -59,6 +59,19 @@
   font-weight: 900;
   color: var(--kpi-cor, inherit);
 }
+/* Ajuste da revisão da rodada 215: o número que ainda não chegou e a ressalva
+   do que ficou de fora dele. */
+.relatorio-view__kpi-valor--aguardando {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 600;
+  color: var(--gm-muted);
+}
+.relatorio-view__kpi-nota {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
 
 /* Th — cabeçalho de tabela em caixa alta */
 .relatorio-view__th {
@@ -155,6 +168,19 @@
   cursor: pointer;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* Ajuste da revisão da rodada 215: exportar desligado enquanto o arquivo
+   sairia incompleto, com a dica à vista ao lado dos botões. */
+.relatorio-view__export-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.relatorio-view__export-dica {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+  align-self: center;
 }
 
 /* ── Modal de detalhe de fechamento ──────────────────────────────── */
@@ -832,6 +858,18 @@
   background: color-mix(in srgb, var(--gm-red) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--gm-red) 27%, transparent);
   color: var(--gm-red);
+}
+/* Ajuste da revisão da rodada 215: a lista já tem outros cancelamentos e as
+   comandas canceladas ainda estão chegando. */
+.relatorio-view__carregando-canceladas {
+  margin: 12px 16px 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+.relatorio-view__aviso-cancelamentos .relatorio-view__log-refresh:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 /* Rodada 215 (TD042): a leitura das comandas canceladas que falhou. */
 .relatorio-view__aviso-cancelamentos {

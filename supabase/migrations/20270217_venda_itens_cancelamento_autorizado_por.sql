@@ -37,7 +37,11 @@
 --     de usuário comum;
 --   - o gatilho filha_so_na_gravacao (20270110) recusa item novo, e o upsert,
 --     em venda que não está sendo gravada agora;
---   - o DELETE de item de venda não tem regra para o usuário comum.
+--   - a regra RESTRICTIVE venda_itens_sem_delete (20261217) recusa todo
+--     DELETE de usuário comum. A regra permissiva venda_itens_all_caixa_up
+--     (20260722) é FOR ALL e deixaria o caixa, o gerente e a admin apagarem o
+--     item; é a RESTRICTIVE, somada a ela, que recusa (ajuste da revisão da
+--     rodada 215: o cabeçalho dizia que o DELETE não tinha regra).
 -- Fora da gravação da venda, ninguém do app escreve nem troca quem autorizou.
 -- Dentro dela, o nome é o que o app manda, como o motivo e quem cancelou
 -- sempre foram (a venda não guarda o id da comanda, então o banco não tem com

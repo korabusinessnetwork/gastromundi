@@ -14,7 +14,8 @@
 --   2. só o item cancelado guarda quem autorizou; o item sem a chave fica
 --      nulo; a venda reenviada não troca o nome gravado;
 --   3. fora da gravação da venda, ninguém do app escreve nem troca quem
---      autorizou: nem UPDATE, nem item novo, nem upsert, nem DELETE;
+--      autorizou: nem UPDATE, nem item novo, nem upsert, nem DELETE (do caixa,
+--      do gerente e da admin), e quem recusa o DELETE é a RESTRICTIVE;
 --   4. antes da 20270217 (sem a coluna e com a função da 20270206), a chave a
 --      mais que o app manda é ignorada e a venda grava como sempre;
 --   5. outro estabelecimento e o visitante não leem quem autorizou;
@@ -182,10 +183,12 @@ SELECT teste.conferir(teste.autorizado108('v108-2', 'Pão') = 'Gil Gerente 108'
 RESET ROLE;
 ROLLBACK;
 
--- 3. Fora da gravação da venda, ninguém do app escreve nem troca quem
+-- 3. Fora da gravação da venda, ninguém do app escreve, troca nem apaga quem
 -- autorizou. A regra venda_itens_sem_update (20270109) recusa todo UPDATE, a
--- trava filha_so_na_gravacao (20270110) recusa item novo e o upsert, e o
--- DELETE de item de venda não passa.
+-- trava filha_so_na_gravacao (20270110) recusa item novo e o upsert, e a regra
+-- RESTRICTIVE venda_itens_sem_delete (20261217) recusa todo DELETE: a regra
+-- permissiva venda_itens_all_caixa_up é FOR ALL e, sozinha, deixaria apagar
+-- (ajuste da revisão da rodada 215).
 BEGIN;
 SELECT teste.funcionarios108();
 SELECT teste.comandas108();
@@ -213,16 +216,38 @@ RESET ROLE;
 SELECT teste.como_funcionario108('gerente', :A, 'c1080000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.linhas108($$UPDATE public.venda_itens SET cancelamento_autorizado_por = NULL WHERE venda_id = 'v108-1'$$) = 0,
   '3. nem o gerente apaga quem autorizou por UPDATE direto');
+SELECT teste.conferir(teste.linhas108($$DELETE FROM public.venda_itens WHERE venda_id = 'v108-1'$$) = 0,
+  '3. nem o gerente apaga o item da venda');
 RESET ROLE;
 SELECT teste.como_funcionario108('admin', :A, 'c1080000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.linhas108($$UPDATE public.venda_itens SET cancelamento_autorizado_por = 'Ana Admin 108' WHERE venda_id = 'v108-1'$$) = 0,
   '3. nem a admin');
+SELECT teste.conferir(teste.linhas108($$DELETE FROM public.venda_itens WHERE venda_id = 'v108-1'$$) = 0,
+  '3. nem a admin apaga o item da venda');
 RESET ROLE;
 SELECT teste.conferir(teste.autorizado108('v108-1', 'Batata') = 'Gil Gerente 108'
                   AND teste.autorizado108('v108-1', 'Cerveja') IS NULL
                   AND (SELECT count(*) = 2 FROM public.venda_itens WHERE venda_id = 'v108-1'),
   '3. a venda continua com o nome gravado na hora de fechar, e com os mesmos itens');
+-- Quem recusa o DELETE é a RESTRICTIVE, e não a falta de regra: sem ela, a
+-- permissiva FOR ALL deixa o caixa apagar o item cancelado. A transação volta
+-- atrás no fim do bloco, com a regra de volta.
+SELECT teste.conferir((SELECT count(*) = 1 FROM pg_policies
+                        WHERE schemaname = 'public' AND tablename = 'venda_itens' AND policyname = 'venda_itens_sem_delete'
+                          AND permissive = 'RESTRICTIVE' AND cmd = 'DELETE')
+                  AND (SELECT count(*) = 1 FROM pg_policies
+                        WHERE schemaname = 'public' AND tablename = 'venda_itens' AND policyname = 'venda_itens_all_caixa_up'
+                          AND permissive = 'PERMISSIVE' AND cmd = 'ALL'),
+  '3. a trava do DELETE é a regra RESTRICTIVE venda_itens_sem_delete, somada à permissiva FOR ALL');
+DROP POLICY venda_itens_sem_delete ON public.venda_itens;
+SELECT teste.como_funcionario108('caixa', :A, 'c1080000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas108($$DELETE FROM public.venda_itens WHERE venda_id = 'v108-1' AND nome = 'Batata'$$) = 1,
+  '3. sem a RESTRICTIVE, o caixa apagaria o item cancelado (prova de que é ela quem recusa)');
+RESET ROLE;
 ROLLBACK;
+SELECT teste.conferir((SELECT count(*) = 1 FROM pg_policies
+                        WHERE schemaname = 'public' AND tablename = 'venda_itens' AND policyname = 'venda_itens_sem_delete'),
+  '3. depois do bloco, a trava de DELETE continua no banco');
 
 -- 4. Antes da 20270217: sem a coluna e com a função da 20270206, a chave a
 -- mais que o app novo manda é ignorada (jsonb_to_recordset lê só as colunas

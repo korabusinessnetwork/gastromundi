@@ -27,8 +27,14 @@ const itensDe = (lista) => (Array.isArray(lista) ? lista : []);
  * Os itens cancelados das vendas fechadas, das comandas abertas e das comandas
  * canceladas inteiras, da mais recente para a mais antiga.
  *
- * A comanda cancelada que ainda está entre as abertas (o tempo real de outro
- * aparelho ainda não a tirou) fica só como aberta, para não contar duas vezes.
+ * Quando o id de uma comanda cancelada do arquivo também está entre as
+ * abertas, vale o arquivo, e as linhas daquela comanda nas abertas ficam de
+ * fora: é a cópia velha que o tempo real de outro aparelho ainda não tirou, ou
+ * uma linha posta pela API com o id da cancelada. Só a cancelar_comanda, com a
+ * senha conferida no banco, grava o arquivo como cancelada; as abertas qualquer
+ * login escreve (ajuste da revisão da rodada 215, B-01: com a regra ao
+ * contrário, o garçom escondia para sempre uma comanda cancelada inserindo nas
+ * abertas uma linha vazia com o id dela).
  * A comanda fechada como venda não está no arquivo como cancelada: os itens
  * cancelados dela aparecem pela venda.
  *
@@ -65,10 +71,10 @@ export function linhasDeCancelamento({ vendas = [], comandasAbertas = [], comand
     });
   }
 
-  const abertas = new Set();
+  const canceladas = new Set((comandasCanceladas ?? []).map((c) => c?.id).filter((id) => id != null));
   for (const p of comandasAbertas ?? []) {
-    if (p?.id != null) abertas.add(p.id);
-    itensDe(p?.items).forEach((it, i) => {
+    if (!p || canceladas.has(p.id)) continue;
+    itensDe(p.items).forEach((it, i) => {
       if (!it?.cancelado) return;
       linhas.push(linha(`aberta:${p.id}:${it.uid ?? i}`, it, {
         comanda: p.comanda ?? VAZIO,
@@ -87,7 +93,7 @@ export function linhasDeCancelamento({ vendas = [], comandasAbertas = [], comand
   // tinha sido cancelado sozinho mantém o motivo e quem autorizou dele; o resto
   // usa os da comanda.
   for (const c of comandasCanceladas ?? []) {
-    if (!c || abertas.has(c.id)) continue;
+    if (!c) continue;
     itensDe(c.itens).forEach((it, i) => {
       if (!it) return;
       const proprio = !!it.cancelado;

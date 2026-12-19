@@ -19,26 +19,42 @@ const SELO_DA_ORIGEM = {
 
 // Aba Cancelamentos: o que foi cancelado no período, por quem e quem autorizou.
 // Desde a rodada 215 (TD042) traz também as comandas canceladas inteiras, lidas
-// do arquivo das comandas.
+// do arquivo das comandas. Enquanto elas não chegam, ou se a leitura falhou, a
+// aba diz isso nos números do topo, na lista e nos botões de exportar, em vez de
+// mostrar um total menor como se fosse o do período (ajuste da revisão).
 export default function AbaCancelamentos({ tela }) {
   const {
     width, sz, cancelamentos, kpisCancelamentos, exportCancelamentos,
-    carregandoCanceladas, erroCanceladas, recarregarCanceladas,
+    carregandoCanceladas, lendoCanceladas, erroCanceladas, recarregarCanceladas,
   } = tela;
+  const podeExportar = !carregandoCanceladas && !lendoCanceladas && !erroCanceladas;
+  const dicaDeExportar = erroCanceladas && !carregandoCanceladas
+    ? "Tente carregar de novo antes de exportar"
+    : "Espere carregar as comandas canceladas";
+  // Os números do topo: esperando a leitura, ou o que se tem com a ressalva do que faltou.
+  const numero = (valor) => (carregandoCanceladas
+    ? { value: "Carregando…", aguardando: true }
+    : { value: valor, nota: erroCanceladas ? "sem as comandas canceladas" : "" });
   return (
           <div className="rel-aba">
 
             {/* KPIs */}
             <div className={`rel-kpis${width < 700 ? " rel-kpis--duas" : ""}`}>
-              <KpiCard label="Ocorrências"       value={kpisCancelamentos.total}                        color={varColor(C.red)}    Icon={LuCircleX}       sz={sz} />
-              <KpiCard label="Itens Cancelados"  value={kpisCancelamentos.qtd}                          color="var(--gm-orange)"  Icon={LuPackage}       sz={sz} />
-              <KpiCard label="Valor Perdido"     value={fmtR(kpisCancelamentos.valor)}                  color={varColor(C.red)}    Icon={LuBanknote}      sz={sz} />
-              <KpiCard label="Motivo Mais Comum" value={kpisCancelamentos.topMotivo}                    color={varColor(C.muted)}  Icon={LuTriangleAlert} sz={sz} />
+              <KpiCard label="Ocorrências"       {...numero(kpisCancelamentos.total)}                   color={varColor(C.red)}    Icon={LuCircleX}       sz={sz} />
+              <KpiCard label="Itens Cancelados"  {...numero(kpisCancelamentos.qtd)}                     color="var(--gm-orange)"  Icon={LuPackage}       sz={sz} />
+              <KpiCard label="Valor Perdido"     {...numero(fmtR(kpisCancelamentos.valor))}             color={varColor(C.red)}    Icon={LuBanknote}      sz={sz} />
+              <KpiCard label="Motivo Mais Comum" {...numero(kpisCancelamentos.topMotivo)}               color={varColor(C.muted)}  Icon={LuTriangleAlert} sz={sz} />
             </div>
 
             {/* Toolbar */}
             <div className="rel-barra rel-barra--fim">
-              <ExportBar onPDF={() => exportCancelamentos("pdf")} onXLSX={() => exportCancelamentos("xlsx")} sz={sz} />
+              <ExportBar
+                onPDF={() => exportCancelamentos("pdf")}
+                onXLSX={() => exportCancelamentos("xlsx")}
+                desabilitado={!podeExportar}
+                dica={dicaDeExportar}
+                sz={sz}
+              />
             </div>
 
             {/* Tabela */}
@@ -50,8 +66,19 @@ export default function AbaCancelamentos({ tela }) {
                     <div className="rel-forte">Não deu para carregar as comandas canceladas.</div>
                     <div className="rel-apagado">A lista mostra só os itens cancelados das vendas e das comandas abertas.</div>
                   </div>
-                  <button type="button" onClick={recarregarCanceladas} className="relatorio-view__log-refresh">Tentar de novo</button>
+                  <button
+                    type="button"
+                    onClick={recarregarCanceladas}
+                    disabled={carregandoCanceladas}
+                    className="relatorio-view__log-refresh"
+                  >
+                    {carregandoCanceladas ? "Tentando de novo…" : "Tentar de novo"}
+                  </button>
                 </div>
+              )}
+              {/* Com outros cancelamentos na lista, a espera também aparece. */}
+              {carregandoCanceladas && !erroCanceladas && cancelamentos.length > 0 && (
+                <div className="relatorio-view__carregando-canceladas" role="status">Carregando as comandas canceladas…</div>
               )}
               {cancelamentos.length === 0 ? (
                 erroCanceladas ? null

@@ -20,6 +20,9 @@ import { nomeExibicaoTenant, marcaComAssinatura } from "@/lib/tema";
 import { ABAS_BASE, SALE_PREFIXES, filtrarPorPeriodo, fmtData } from "@/features/relatorios/regras/relatorio";
 import { ehGerencia } from "@/constants/roles";
 
+// A aba Cancelamentos antes de ler o arquivo das comandas no período.
+const SEM_LEITURA_DE_CANCELADAS = { feita: false, erro: false, lista: [] };
+
 // Estado, filtros, números e exportações da tela de Relatórios. Cada aba lê daqui.
 export function useRelatorios() {
   const { users, currentUser, tenant } = useSessao();
@@ -159,49 +162,80 @@ export function useRelatorios() {
   // ── Cancelamentos ─────────────────────────────────────────────
   // Rodada 215 (TD042): além das vendas fechadas e das comandas abertas, as
   // comandas canceladas inteiras, que saem das abertas e ficam no arquivo das
-  // comandas. O arquivo é lido ao abrir a aba, ao mudar o período e quando uma
-  // comanda sai das abertas (pode ter sido cancelada agora). Leitura que falha
-  // não vira "nenhum cancelamento": a aba avisa e oferece tentar de novo.
-  const [comandasCanceladas, setComandasCanceladas] = useState([]);
-  const [carregandoCanceladas, setCarregandoCanceladas] = useState(false);
-  const [erroCanceladas, setErroCanceladas] = useState(false);
+  // comandas. Leitura que falha não vira "nenhum cancelamento": a aba avisa e
+  // oferece tentar de novo.
+  //
+  // Ajuste da revisão da rodada 215:
+  //   - abrir a aba ou trocar o período lê do zero ("Carregando"); sair de uma
+  //     comanda das abertas (fechada ou cancelada, talvez em outro aparelho)
+  //     relê por trás, mantendo a lista que já está na tela; abrir uma comanda
+  //     nova não relê (antes relia até 90 dias a cada comanda aberta);
+  //   - enquanto lê ou depois de falhar, a aba não exporta, e os números do
+  //     topo não afirmam um total sem as comandas canceladas.
+  const [leituraCanceladas, setLeituraCanceladas] = useState(SEM_LEITURA_DE_CANCELADAS);
+  const [lendoCanceladas, setLendoCanceladas] = useState(false);
   const leituraDasCanceladas = useRef(0);
-  const idsDasAbertas = useMemo(
-    () => (pending ?? []).map(p => p?.id).filter(Boolean).sort().join("|"),
-    [pending],
-  );
 
   const recarregarCanceladas = useCallback(async () => {
     // Só a leitura mais recente vale: trocar de período no meio de uma leitura
     // não deixa a resposta antiga por cima da nova.
     const vez = ++leituraDasCanceladas.current;
-    setCarregandoCanceladas(true);
+    setLendoCanceladas(true);
+    let resposta;
     try {
-      const { data, error } = await listarComandasCanceladasNoPeriodo(
+      resposta = await listarComandasCanceladasNoPeriodo(
         janelaDasComandasCanceladas(periodo, customInicio, customFim),
       );
-      if (vez !== leituraDasCanceladas.current) return;
-      setErroCanceladas(!!error);
-      setComandasCanceladas(error ? [] : (data ?? []));
     } catch {
-      if (vez !== leituraDasCanceladas.current) return;
-      setErroCanceladas(true);
-      setComandasCanceladas([]);
-    } finally {
-      if (vez === leituraDasCanceladas.current) setCarregandoCanceladas(false);
+      resposta = { data: null, error: true };
     }
+    if (vez !== leituraDasCanceladas.current) return;
+    const { data, error } = resposta ?? {};
+    setLeituraCanceladas({ feita: true, erro: !!error, lista: error ? [] : (data ?? []) });
+    setLendoCanceladas(false);
   }, [periodo, customInicio, customFim]);
 
+  // Ao sair da aba ou do período, a leitura em curso deixa de valer e o que
+  // foi lido é esquecido, para a próxima não mostrar como completo um arquivo
+  // velho.
+  const esquecerCanceladas = useCallback(() => {
+    leituraDasCanceladas.current++;
+    setLeituraCanceladas(SEM_LEITURA_DE_CANCELADAS);
+    setLendoCanceladas(false);
+  }, []);
+
+  // Abrir a aba ou trocar o período: leitura do zero.
   useEffect(() => {
-    if (aba !== "Cancelamentos") return;
+    if (aba !== "Cancelamentos") return undefined;
     recarregarCanceladas();
-  }, [aba, recarregarCanceladas, idsDasAbertas]);
+    return esquecerCanceladas;
+  }, [aba, recarregarCanceladas, esquecerCanceladas]);
+
+  // Uma comanda saiu das abertas: pode ter sido cancelada agora. Relê por trás.
+  const idsAbertosAntes = useRef(null);
+  useEffect(() => {
+    const agora = new Set((pending ?? []).map(p => p?.id).filter(id => id != null));
+    const antes = idsAbertosAntes.current;
+    idsAbertosAntes.current = agora;
+    if (aba !== "Cancelamentos" || !antes) return;
+    for (const id of antes) {
+      if (!agora.has(id)) { recarregarCanceladas(); return; }
+    }
+  }, [pending, aba, recarregarCanceladas]);
+
+  const canceladasProntas = leituraCanceladas.feita && !leituraCanceladas.erro;
+  const erroCanceladas = leituraCanceladas.feita && leituraCanceladas.erro;
+  // A espera que aparece na tela: a primeira leitura do período ou a nova
+  // tentativa depois de falhar. A releitura por trás não aparece.
+  const carregandoCanceladas = lendoCanceladas && !canceladasProntas;
+  // Exportar só com o arquivo lido e nenhuma leitura em curso.
+  const podeExportarCancelamentos = canceladasProntas && !lendoCanceladas;
 
   const cancelamentos = useMemo(() => linhasDeCancelamento({
     vendas: filtrarPorPeriodo(sales, "at", periodo, customInicio, customFim),
     comandasAbertas: filtrarPorPeriodo(pending ?? [], "created_at", periodo, customInicio, customFim),
-    comandasCanceladas: filtrarPorPeriodo(comandasCanceladas, "arquivada_em", periodo, customInicio, customFim),
-  }), [sales, pending, comandasCanceladas, periodo, customInicio, customFim]);
+    comandasCanceladas: filtrarPorPeriodo(leituraCanceladas.lista, "arquivada_em", periodo, customInicio, customFim),
+  }), [sales, pending, leituraCanceladas, periodo, customInicio, customFim]);
 
   const kpisCancelamentos = useMemo(() => {
     const total    = cancelamentos.length;
@@ -320,6 +354,9 @@ export function useRelatorios() {
   };
 
   const exportCancelamentos = (fmt) => {
+    // Sem as comandas canceladas, o arquivo sairia com o total menor e sem
+    // aviso (ajuste da revisão da rodada 215, A-1). A aba desliga os botões.
+    if (!podeExportarCancelamentos) return;
     const headers = ["Comanda", "Produto", "Qtd", "Unit. (R$)", "Valor (R$)", "Motivo", "Cancelado por", "Autorizado por", "Finalizado por", "Origem", "Data/Hora"];
     const rows = cancelamentos.map(c => [
       c.comanda,
@@ -419,7 +456,9 @@ export function useRelatorios() {
     cancelamentos,
     kpisCancelamentos,
     carregandoCanceladas,
+    lendoCanceladas,
     erroCanceladas,
+    podeExportarCancelamentos,
     recarregarCanceladas,
     logsFiltrados,
     totalItens,

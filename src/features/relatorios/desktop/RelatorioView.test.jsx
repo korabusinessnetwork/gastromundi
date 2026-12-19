@@ -357,14 +357,26 @@ describe("RelatorioView, aba Cancelamentos com as comandas canceladas inteiras (
     expect(batata).toHaveTextContent("autorizado por Ana Admin");
   });
 
-  it("a comanda que ainda aparece entre as abertas não conta duas vezes", async () => {
+  // Ajuste da revisão (B-01): vale o arquivo, que só a cancelar_comanda grava
+  // como cancelada, e não a linha das abertas, que qualquer login escreve.
+  it("a comanda que ainda aparece entre as abertas não conta duas vezes, e vale o arquivo", async () => {
     mockSupabase.current.setTableResult("comandas_arquivadas", { data: [COMANDA_CANCELADA], error: null });
     abrir({ pending: [{ id: "p-82", comanda: "82", garcom: "Gabi", created_at: AGORA, items: COMANDA_CANCELADA.itens }] });
     fireEvent.click(screen.getByText("Cancelamentos"));
 
     await waitFor(() => expect(leiturasDoArquivo()).toHaveLength(1));
     expect(await screen.findAllByText("Suco de laranja")).toHaveLength(1);
-    expect(linhaDe("Suco de laranja")).toHaveTextContent("Em aberto");
+    expect(linhaDe("Suco de laranja")).toHaveTextContent("Comanda cancelada");
+  });
+
+  it("a linha vazia com o id da cancelada, posta nas abertas pela API, não esconde a comanda cancelada (B-01)", async () => {
+    mockSupabase.current.setTableResult("comandas_arquivadas", { data: [COMANDA_CANCELADA], error: null });
+    abrir({ pending: [{ id: "p-82", comanda: "82", status: "closed", items: [], created_at: AGORA }] });
+    fireEvent.click(screen.getByText("Cancelamentos"));
+
+    await screen.findByText("Suco de laranja");
+    expect(linhaDe("Suco de laranja")).toHaveTextContent("Comanda cancelada");
+    expect(linhaDe("Pizza grande")).toHaveTextContent("Comanda cancelada");
   });
 
   it("a leitura do arquivo que falha avisa, não diz que não houve cancelamento, e tentar de novo recarrega", async () => {
@@ -399,5 +411,165 @@ describe("RelatorioView, aba Cancelamentos com as comandas canceladas inteiras (
     expect(porProduto["Suco de laranja"][autorizou]).toBe("Gil Gerente");
     expect(porProduto["Suco de laranja"][origem]).toBe("Comanda cancelada");
     expect(porProduto["Batata frita"][autorizou]).toBe("Ana Admin");
+  });
+});
+
+// Ajuste da revisão da rodada 215 (A-1, A-2 e releitura). Enquanto as
+// comandas canceladas não carregaram, ou quando a leitura falhou, o PDF, a
+// planilha e os números do topo saíam sem elas e com o total menor, sem aviso
+// nenhum. O botão "Tentar de novo" não dava retorno e cada clique disparava mais
+// uma leitura. E o arquivo era relido a cada comanda aberta no salão, com a
+// lista vazia piscando entre "Nenhum cancelamento" e "Carregando".
+describe("RelatorioView, aba Cancelamentos enquanto lê ou depois de falhar (ajuste da revisão)", () => {
+  const AGORA = new Date().toISOString();
+  const COMANDA_CANCELADA = {
+    id: "p-82", comanda: "82", garcom: "Gabi", arquivada_em: AGORA, cancelada_em: AGORA,
+    motivo_cancelamento: "cliente foi embora", cancelada_por: "Carla do Caixa", autorizada_por: "Gil Gerente",
+    itens: [{ uid: "u3", name: "Suco de laranja", price: 8, qty: 1, cancelado: true }],
+  };
+  const VENDA_COM_CANCELADO = {
+    id: "v-81", comanda: "81", cashier: "Carla do Caixa", at: AGORA, total: 30,
+    items: [{ uid: "u2", name: "Batata frita", price: 20, qty: 1, cancelado: true, motivoCancelamento: "cliente desistiu", canceladoPor: "Carla do Caixa" }],
+    pagamentos: [{ metodo: "dinheiro", valor: 30 }],
+  };
+  const leiturasDoArquivo = () => mockSupabase.current.calls.filter((c) => c.table === "comandas_arquivadas" && c.method === "select");
+  const botoesDeExportar = () => [screen.getByTitle("Exportar PDF"), screen.getByTitle("Exportar Excel")];
+  const cartao = (rotulo) => screen.getByText(rotulo).closest(".relatorio-view__kpi");
+
+  /** Cada leitura do arquivo fica esperando até o teste responder. */
+  function leiturasNaMao() {
+    const pendentes = [];
+    mockSupabase.current.setTableHandler("comandas_arquivadas", ({ method }) => {
+      if (method !== "select") return undefined;
+      return new Promise((responder) => pendentes.push(responder));
+    });
+    return pendentes;
+  }
+
+  /** Responde a leitura de número `i` assim que ela chegar ao dublê. */
+  async function responder(pendentes, i, resposta) {
+    await waitFor(() => expect(pendentes.length).toBeGreaterThan(i));
+    pendentes[i](resposta);
+  }
+
+  function contextoCom({ sales = [], pending = [] } = {}) {
+    contexto.current = {
+      sales, fechamentos: [], pending, users: [],
+      currentUser: { role: "gerente" }, tenant: null, metodosCustom: [],
+    };
+  }
+
+  it("com a leitura pendente, não exporta e os números do topo dizem que estão carregando", async () => {
+    leiturasNaMao();
+    contextoCom({ sales: [VENDA_COM_CANCELADO] });
+    render(<RelatorioView />);
+    fireEvent.click(screen.getByText("Cancelamentos"));
+
+    // A lista mostra o que já tem, e diz que ainda está lendo.
+    expect(screen.getByText("Batata frita")).toBeInTheDocument();
+    expect(screen.getByText("Carregando as comandas canceladas…")).toBeInTheDocument();
+    // Os números do topo não afirmam um total sem as comandas canceladas.
+    expect(cartao("Valor Perdido")).toHaveTextContent("Carregando…");
+    expect(cartao("Valor Perdido")).not.toHaveTextContent("R$ 20,00");
+    expect(cartao("Ocorrências")).toHaveTextContent("Carregando…");
+    // Exportar fica desligado, com a dica do porquê.
+    for (const botao of botoesDeExportar()) expect(botao).toBeDisabled();
+    expect(screen.getByText("Espere carregar as comandas canceladas")).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle("Exportar Excel"));
+    fireEvent.click(screen.getByTitle("Exportar PDF"));
+    expect(exportado.xlsx).toHaveLength(0);
+    expect(exportado.pdf).toHaveLength(0);
+  });
+
+  it("com a leitura falha, não exporta e os números do topo dizem que faltaram as comandas canceladas", async () => {
+    mockSupabase.current.setTableError("comandas_arquivadas", { message: "network error" });
+    contextoCom({ sales: [VENDA_COM_CANCELADO] });
+    render(<RelatorioView />);
+    fireEvent.click(screen.getByText("Cancelamentos"));
+
+    await screen.findByRole("alert");
+    expect(cartao("Valor Perdido")).toHaveTextContent("sem as comandas canceladas");
+    expect(cartao("Ocorrências")).toHaveTextContent("sem as comandas canceladas");
+    for (const botao of botoesDeExportar()) expect(botao).toBeDisabled();
+    expect(screen.getByText("Tente carregar de novo antes de exportar")).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle("Exportar Excel"));
+    expect(exportado.xlsx).toHaveLength(0);
+  });
+
+  it("depois de carregar, exporta com as comandas canceladas e os números completos", async () => {
+    mockSupabase.current.setTableResult("comandas_arquivadas", { data: [COMANDA_CANCELADA], error: null });
+    contextoCom({ sales: [VENDA_COM_CANCELADO] });
+    render(<RelatorioView />);
+    fireEvent.click(screen.getByText("Cancelamentos"));
+
+    await screen.findByText("Suco de laranja");
+    expect(cartao("Valor Perdido")).toHaveTextContent("R$ 28,00");
+    expect(screen.queryByText("Espere carregar as comandas canceladas")).toBeNull();
+    fireEvent.click(screen.getByTitle("Exportar Excel"));
+    expect(exportado.xlsx[0].rows.map((r) => r[1]).sort()).toEqual(["Batata frita", "Suco de laranja"]);
+  });
+
+  it("tentar de novo mostra que está tentando, não dispara outra leitura a cada clique, e volta com a lista", async () => {
+    mockSupabase.current.setTableError("comandas_arquivadas", { message: "network error" });
+    contextoCom({ sales: [VENDA_COM_CANCELADO] });
+    render(<RelatorioView />);
+    fireEvent.click(screen.getByText("Cancelamentos"));
+    await screen.findByRole("alert");
+    expect(leiturasDoArquivo()).toHaveLength(1);
+
+    mockSupabase.current.setTableError("comandas_arquivadas", null);
+    const pendentes = leiturasNaMao();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+    const tentando = await screen.findByRole("button", { name: "Tentando de novo…" });
+    expect(tentando).toBeDisabled();
+    fireEvent.click(tentando);
+    fireEvent.click(tentando);
+    expect(leiturasDoArquivo()).toHaveLength(2);
+    expect(pendentes).toHaveLength(1);
+
+    await responder(pendentes, 0, { data: [COMANDA_CANCELADA], error: null });
+    expect(await screen.findByText("Suco de laranja")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("comanda que abre no salão não relê o arquivo; a que sai relê por trás, sem voltar a dizer carregando", async () => {
+    const pendentes = leiturasNaMao();
+    const aberta = (id) => ({ id, comanda: id, garcom: "Gabi", created_at: AGORA, items: [] });
+    contextoCom({ pending: [aberta("p-1")] });
+    const { rerender } = render(<RelatorioView />);
+    fireEvent.click(screen.getByText("Cancelamentos"));
+    expect(screen.getByText("Carregando os cancelamentos…")).toBeInTheDocument();
+    await responder(pendentes, 0, { data: [], error: null });
+    expect(await screen.findByText("Nenhum cancelamento no período selecionado")).toBeInTheDocument();
+
+    // Abrir uma comanda nova não tira ninguém das abertas: nada a reler.
+    contextoCom({ pending: [aberta("p-1"), aberta("p-2")] });
+    rerender(<RelatorioView />);
+    expect(leiturasDoArquivo()).toHaveLength(1);
+
+    // A p-1 saiu das abertas (fechada ou cancelada em outro aparelho): relê.
+    contextoCom({ pending: [aberta("p-2")] });
+    rerender(<RelatorioView />);
+    await waitFor(() => expect(leiturasDoArquivo()).toHaveLength(2));
+    // A lista fica como estava enquanto relê, sem piscar para "Carregando".
+    expect(screen.getByText("Nenhum cancelamento no período selecionado")).toBeInTheDocument();
+    expect(screen.queryByText("Carregando os cancelamentos…")).toBeNull();
+
+    await responder(pendentes, 1, { data: [{ ...COMANDA_CANCELADA, id: "p-1", comanda: "1" }], error: null });
+    expect(await screen.findByText("Suco de laranja")).toBeInTheDocument();
+  });
+
+  it("trocar o período lê do zero e diz que está carregando", async () => {
+    const pendentes = leiturasNaMao();
+    contextoCom();
+    render(<RelatorioView />);
+    fireEvent.click(screen.getByText("Cancelamentos"));
+    await responder(pendentes, 0, { data: [], error: null });
+    await screen.findByText("Nenhum cancelamento no período selecionado");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tudo" }));
+    expect(screen.getByText("Carregando os cancelamentos…")).toBeInTheDocument();
+    expect(leiturasDoArquivo()).toHaveLength(2);
   });
 });

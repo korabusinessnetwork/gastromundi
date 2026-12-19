@@ -80,13 +80,33 @@ describe("linhasDeCancelamento, as três origens da aba", () => {
     });
   });
 
-  it("a comanda que ainda está aberta não conta duas vezes, mesmo que o arquivo já a traga", () => {
-    const linhas = linhasDeCancelamento({
-      comandasAbertas: [ABERTA],
-      comandasCanceladas: [{ ...CANCELADA, id: ABERTA.id }],
-    });
-    expect(linhas).toHaveLength(1);
-    expect(linhas[0].origem).toBe(ORIGEM_CANCELAMENTO.aberta);
+  // Ajuste da revisão da rodada 215 (B-01). A regra de antes deixava a comanda
+  // aberta vencer o arquivo, e qualquer login, o garçom incluído, escondia para
+  // sempre uma comanda cancelada inserindo pela API, nas abertas, uma linha com
+  // o id dela. Agora vale o arquivo: só a cancelar_comanda, com a senha
+  // conferida no banco, grava o arquivo como cancelada.
+  it("a linha 'closed' vazia com o id da cancelada, posta pela API nas abertas, não a esconde (B-01)", () => {
+    const isca = { id: CANCELADA.id, comanda: "82", status: "closed", items: [], created_at: CANCELADA.cancelada_em };
+    const linhas = linhasDeCancelamento({ comandasAbertas: [isca], comandasCanceladas: [CANCELADA] });
+    expect(linhas.map((l) => l.nome).sort()).toEqual(["Pizza", "Suco"]);
+    expect(linhas.every((l) => l.origem === ORIGEM_CANCELAMENTO.comandaCancelada)).toBe(true);
+  });
+
+  it("a cópia velha em pending, com um item cancelado, aparece uma vez só, como 'Comanda cancelada'", () => {
+    // O tempo real de outro aparelho ainda não tirou a comanda das abertas: a
+    // cópia velha tem a Pizza cancelada sozinha antes, e o Suco ainda ativo.
+    const copiaVelha = {
+      id: CANCELADA.id, comanda: "82", garcom: "Gabi", created_at: "2026-12-19T15:00:00.000Z",
+      items: [CANCELADA.itens[1], { uid: "u3", name: "Suco", price: 8, qty: 1 }],
+    };
+    const linhas = linhasDeCancelamento({ comandasAbertas: [copiaVelha, ABERTA], comandasCanceladas: [CANCELADA] });
+    expect(linhas.filter((l) => l.nome === "Pizza")).toEqual([
+      expect.objectContaining({ origem: ORIGEM_CANCELAMENTO.comandaCancelada, motivo: "veio fria", autorizadoPor: "Ana Admin" }),
+    ]);
+    expect(linhas.filter((l) => l.comanda === "82").map((l) => l.origem))
+      .toEqual([ORIGEM_CANCELAMENTO.comandaCancelada, ORIGEM_CANCELAMENTO.comandaCancelada]);
+    // A outra comanda aberta continua com o item cancelado dela.
+    expect(linhas.find((l) => l.comanda === "7")).toMatchObject({ nome: "Suco", origem: ORIGEM_CANCELAMENTO.aberta });
   });
 
   it("as três origens juntas, da mais recente para a mais antiga", () => {

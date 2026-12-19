@@ -16,10 +16,12 @@ import { describe, it, expect } from "vitest";
  * - a função daqui é a vigente, e é a da 20270206 com só a coluna a mais, que
  *   o banco guarda apenas no item cancelado; mesma assinatura, SECURITY
  *   INVOKER, search_path, a marca da venda em gravação e as permissões;
- * - fora da gravação, ninguém do app escreve nem troca quem autorizou: a regra
- *   RESTRICTIVE de UPDATE de venda_itens (20270109) e a trava de item novo
- *   (20270110) não listam colunas e continuam de pé, então valem para a coluna
- *   nova sem mudança;
+ * - fora da gravação, ninguém do app escreve, troca nem apaga quem autorizou:
+ *   as regras RESTRICTIVE de UPDATE (20270109) e de DELETE (20261217) de
+ *   venda_itens e a trava de item novo (20270110) não listam colunas e
+ *   continuam de pé, então valem para a coluna nova sem mudança. A regra
+ *   permissiva venda_itens_all_caixa_up é FOR ALL: sem a RESTRICTIVE de DELETE,
+ *   o caixa apagaria o item cancelado (ajuste da revisão da rodada 215);
  * - a migration não abre nada, avisa o vigia e entra na reaplicação.
  *
  * Comportamento real em scripts/cenarios-banco/108-venda-itens-cancelamento-autorizado-por.sql.
@@ -83,6 +85,14 @@ function problemasDaFuncao(sql) {
 /** A trava de UPDATE de venda_itens (20270109) e quem a tira depois. */
 const TRAVA_DE_UPDATE = /ARRAY\['venda_itens', 'venda_pagamentos', 'fechamentos'\][\s\S]*AS RESTRICTIVE FOR UPDATE USING \(false\)/;
 const tiraATravaDeUpdate = (sql) => /DROP POLICY[^;]*venda_itens_sem_update/i.test(sql);
+
+/**
+ * A trava de DELETE de venda_itens (20261217, criada num laço por tabela) e
+ * quem a tira depois: pelo nome, ou pelo mesmo laço com o sufixo.
+ */
+const TRAVA_DE_DELETE = /ARRAY\[\s*'vendas', 'venda_itens'[\s\S]*format\(\s*'CREATE POLICY %I ON public\.%I AS RESTRICTIVE FOR DELETE USING \(false\)',\s*t \|\| '_sem_delete', t\)/;
+const tiraATravaDeDelete = (sql) => /DROP POLICY[^;]*venda_itens_sem_delete/i.test(sql)
+  || /DROP POLICY[^;]*'_sem_delete'/i.test(sql);
 
 /** O último corpo de uma função entre as migrations, sem comentário. */
 function ultimoCorpo(nome) {
@@ -163,6 +173,21 @@ describe(`quem autorizou o item cancelado da venda (${NOME})`, () => {
     expect(migracoes().filter((m) => tiraATravaDeUpdate(lerMigration(m)))).toEqual([]);
   });
 
+  // Ajuste da revisão da rodada 215: o cabeçalho dizia que o DELETE não tinha
+  // regra para o usuário comum. Tem: a permissiva venda_itens_all_caixa_up é
+  // FOR ALL, e quem recusa é a RESTRICTIVE venda_itens_sem_delete.
+  it("nem apaga o item cancelado: a trava de DELETE de venda_itens continua de pé", () => {
+    expect(lerMigration("20261217_integridade_do_historico")).toMatch(TRAVA_DE_DELETE);
+    expect(migracoes().filter((m) => tiraATravaDeDelete(lerMigration(m)))).toEqual([]);
+  });
+
+  it("o cabeçalho da migration explica a trava de DELETE pela regra que recusa de verdade", () => {
+    const bruto = readFileSync(join(PASTA, `${NOME}.sql`), "utf8");
+    expect(bruto).toMatch(/RESTRICTIVE\s+(--\s+)?venda_itens_sem_delete/);
+    expect(bruto).toMatch(/venda_itens_all_caixa_up/);
+    expect(bruto).not.toMatch(/DELETE de item de venda não tem regra/);
+  });
+
   it("nem põe item cancelado novo na venda fechada: a trava de item novo continua de pé", () => {
     expect(travaDeItemNovoDePe(ultimoCorpo("filha_so_na_gravacao_da_venda"))).toBe(true);
     expect(lerMigration("20270110_venda_fechada_sem_filha_nova"))
@@ -196,9 +221,20 @@ describe(`quem autorizou o item cancelado da venda (${NOME})`, () => {
     expect(problemasDaFuncao(semColuna)).toEqual(["a função não é a da 20270206 com só quem autorizou a mais"]);
   });
 
-  it("a conferência pega a trava de UPDATE ou de item novo tirada (prova da regex)", () => {
+  it("a conferência pega a trava de UPDATE, de DELETE ou de item novo tirada (prova da regex)", () => {
     expect(tiraATravaDeUpdate("DROP POLICY IF EXISTS venda_itens_sem_update ON public.venda_itens;")).toBe(true);
     expect(tiraATravaDeUpdate("DROP POLICY IF EXISTS vendas_sem_update ON public.vendas;")).toBe(false);
+    expect(tiraATravaDeDelete("DROP POLICY IF EXISTS venda_itens_sem_delete ON public.venda_itens;")).toBe(true);
+    expect(tiraATravaDeDelete("DROP POLICY venda_itens_sem_delete ON public.venda_itens;")).toBe(true);
+    expect(tiraATravaDeDelete("EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', t || '_sem_delete', t);")).toBe(true);
+    expect(tiraATravaDeDelete("DROP POLICY IF EXISTS fechamentos_sem_delete ON public.fechamentos;")).toBe(false);
+    const historico = lerMigration("20261217_integridade_do_historico");
+    const semVendaItens = historico.replace("'vendas', 'venda_itens', ", "'vendas', ");
+    expect(semVendaItens).not.toBe(historico);
+    expect(semVendaItens).not.toMatch(TRAVA_DE_DELETE);
+    const permissiva = historico.replace("AS RESTRICTIVE FOR DELETE", "FOR DELETE");
+    expect(permissiva).not.toBe(historico);
+    expect(permissiva).not.toMatch(TRAVA_DE_DELETE);
     expect(apagaATravaDeItemNovo("DROP TRIGGER IF EXISTS filha_so_na_gravacao ON public.venda_itens;")).toBe(true);
     expect(apagaATravaDeItemNovo("DROP FUNCTION IF EXISTS public.filha_so_na_gravacao_da_venda();")).toBe(true);
     expect(apagaATravaDeItemNovo("DROP TRIGGER IF EXISTS filha_so_na_gravacao ON public.venda_pagamentos;")).toBe(false);
