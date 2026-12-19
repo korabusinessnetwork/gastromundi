@@ -584,12 +584,14 @@ CREATE INDEX venda_pagamentos_metodo_idx   ON public.venda_pagamentos (metodo);
 CREATE INDEX vendas_at_idx ON public.vendas (at DESC);
 
 -- 20270212 (TD036, quarta parte): o gatilho venda_desconto_com_autorizacao
--- (BEFORE INSERT) recusa ao usuário comum a venda cujo total não fecha com
--- greatest(0, round(subtotal + valor_taxa + valor_ajuste, 2)), com 1 centavo
--- de folga (GMD02), e a venda com desconto (valor_ajuste negativo) sem a
--- autorização registrada para ela em autorizacoes_desconto (GMD01). O
--- acréscimo passa livre. A venda do delivery (registrar_venda_delivery, que
--- roda como dono), o servidor e o dono do banco passam.
+-- (BEFORE INSERT) recusa ao usuário comum a taxa de serviço negativa e a
+-- venda cujo total não fecha com greatest(0, round(subtotal + valor_taxa +
+-- valor_ajuste, 2)), com 1 centavo de folga (GMD02), e a venda com desconto
+-- (valor_ajuste negativo) sem a autorização registrada para ela em
+-- autorizacoes_desconto (GMD01). O acréscimo passa livre. A venda já gravada
+-- segue para a chave única ('ja_existia'). A venda do delivery
+-- (registrar_venda_delivery, que roda como dono), o servidor e o dono do
+-- banco passam.
 
 -- ── autorizacoes_desconto — 20270212_desconto_com_autorizacao.sql ──
 -- A autorização do desconto de cada venda, gravada pela autorizar_desconto

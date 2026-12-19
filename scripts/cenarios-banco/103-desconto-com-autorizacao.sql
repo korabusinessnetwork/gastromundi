@@ -60,6 +60,9 @@ $$;
 CREATE OR REPLACE FUNCTION teste.nao_fecha103(p_recusa text) RETURNS boolean LANGUAGE sql AS $$
   SELECT p_recusa = 'GMD02 O total da venda não fecha com o subtotal, a taxa e o desconto ou acréscimo.';
 $$;
+CREATE OR REPLACE FUNCTION teste.taxa_negativa103(p_recusa text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT p_recusa = 'GMD02 A taxa de serviço da venda não pode ser negativa.';
+$$;
 CREATE OR REPLACE FUNCTION teste.autorizou103(p_resposta jsonb, p_quem text) RETURNS boolean LANGUAGE sql AS $$
   SELECT p_resposta = jsonb_build_object('autorizado', true, 'autorizado_por', p_quem);
 $$;
@@ -68,7 +71,7 @@ CREATE OR REPLACE FUNCTION teste.senha_errada103(p_resposta jsonb) RETURNS boole
 $$;
 GRANT EXECUTE ON FUNCTION teste.como_funcionario103(text, uuid, uuid), teste.recusa103(text), teste.linhas103(text),
   teste.venda103(jsonb), teste.autorizar103(text, text, numeric, numeric, text), teste.sem_autorizacao103(text),
-  teste.nao_fecha103(text), teste.autorizou103(jsonb, text), teste.senha_errada103(jsonb)
+  teste.nao_fecha103(text), teste.taxa_negativa103(text), teste.autorizou103(jsonb, text), teste.senha_errada103(jsonb)
   TO anon, authenticated;
 
 -- Funcionários. Loja A: Carla (caixa), Gil (gerente, 'senha-do-gil'), Ana
@@ -482,4 +485,46 @@ RESET ROLE;
 SELECT teste.conferir((SELECT valor = 10 FROM public.autorizacoes_desconto WHERE venda_id = 'v103-121')
                   AND (SELECT count(*) = 1 FROM public.autorizacoes_desconto),
   '12. a autorização ficou como a função gravou');
+ROLLBACK;
+
+-- 13. Ajuste 1 da revisão. A venda com desconto já gravada sem autorização
+-- (antes da migration, ou pelo recuo) e reenviada pela fila, porque a resposta
+-- se perdeu na queda de rede, cai no ja_existia sem recusa: a fila a tira, nada
+-- muda, e ela não fica guardada para sempre no aparelho. A taxa de serviço
+-- negativa é recusada: era 50% de desconto sem senha nem ajuste declarado.
+BEGIN;
+SELECT teste.funcionarios103();
+-- Gravada antes da migration (como dono do banco, que o gatilho não confere).
+INSERT INTO public.vendas (id, subtotal, valor_ajuste, total, tenant_id) VALUES ('v103-131', 100, -20, 80, :A);
+-- Uma venda da loja B com um id que a loja A vai usar.
+INSERT INTO public.vendas (id, subtotal, total, tenant_id) VALUES ('v103-133', 100, 100, :B);
+SELECT teste.como_funcionario103('caixa', :A, 'c1030000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.venda103('{"id": "v103-131", "subtotal": 100, "valor_ajuste": -20, "total": 80}'::jsonb) = 'ja_existia',
+  '13. o reenvio da venda com desconto já gravada sem autorização cai no ja_existia, sem recusa');
+SELECT teste.conferir(teste.linhas103($$INSERT INTO public.vendas (id, subtotal, valor_ajuste, total) VALUES ('v103-131', 100, -20, 80)
+                                        ON CONFLICT (id) DO NOTHING$$) = 0,
+  '13. direto na tabela, o upsert que não faz nada também passa sem gravar');
+SELECT teste.conferir(teste.recusa103($$INSERT INTO public.vendas (id, subtotal, valor_ajuste, total) VALUES ('v103-131', 100, -100, 0)
+                                       ON CONFLICT (id) DO UPDATE SET valor_ajuste = EXCLUDED.valor_ajuste, total = EXCLUDED.total$$)
+                      LIKE '42501 Venda fechada não pode ser alterada%',
+  '13. e o upsert que tenta trocar o desconto da venda já gravada é recusado pela trava da venda fechada');
+SELECT teste.conferir(teste.venda103('{"id": "v103-132", "subtotal": 50, "total": 50}'::jsonb) = 'gravada'
+                  AND teste.venda103('{"id": "v103-132", "subtotal": 50, "valor_ajuste": -50, "total": 0}'::jsonb) = 'ja_existia',
+  '13. a venda sem desconto reenviada com desconto cai no ja_existia, sem ganhar o desconto');
+SELECT teste.conferir(teste.sem_autorizacao103(teste.venda103('{"id": "v103-133", "subtotal": 100, "valor_ajuste": -50, "total": 50}'::jsonb)),
+  '13. o id de uma venda de outra loja não abre o atalho: o desconto sem autorização continua recusado');
+SELECT teste.conferir(teste.taxa_negativa103(teste.venda103('{"id": "v103-134", "subtotal": 100, "valor_taxa": -50, "valor_ajuste": 0, "total": 50}'::jsonb)),
+  '13. a caixa não grava pela gravação do app uma taxa de serviço negativa');
+SELECT teste.conferir(teste.taxa_negativa103(teste.recusa103($$INSERT INTO public.vendas (id, subtotal, valor_taxa, total)
+                                                            VALUES ('v103-135', 200, -150, 50)$$)),
+  '13. nem direto na tabela');
+SELECT teste.conferir(teste.taxa_negativa103(teste.venda103('{"id": "v103-136", "subtotal": 100, "valor_taxa": -0.01, "total": 99.99}'::jsonb)),
+  '13. nem de 1 centavo, que caberia na folga da conta');
+RESET ROLE;
+SELECT teste.conferir((SELECT valor_ajuste = -20 AND total = 80 FROM public.vendas WHERE id = 'v103-131')
+                  AND (SELECT valor_ajuste = 0 AND total = 50 FROM public.vendas WHERE id = 'v103-132')
+                  AND (SELECT count(*) = 1 FROM public.vendas WHERE id = 'v103-133')
+                  AND NOT teste.gravada103('v103-134') AND NOT teste.gravada103('v103-135') AND NOT teste.gravada103('v103-136'),
+  '13. as vendas já gravadas ficaram como estavam, e as de taxa negativa não entraram');
+SELECT teste.conferir(teste.autorizacoes103() = 0, '13. nenhuma autorização foi pedida');
 ROLLBACK;

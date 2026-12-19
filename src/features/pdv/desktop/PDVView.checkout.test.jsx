@@ -338,7 +338,10 @@ describe("CheckoutView, desconto com a autorização registrada no banco", () =>
     await clicar("Pix");
     await clicar(/^✓ Receber/);
 
-    expect(screen.getByText(/Abra Desconto \/ Acréscimo e aplique o desconto de novo, com a senha de um gerente ou admin\./)).toBeInTheDocument();
+    // Ajuste 1 da revisão: com o desconto aplicado, o botão mostra só "Desconto",
+    // e é esse o rótulo que a frase cita.
+    expect(screen.getByText(/Toque em Desconto e aplique o desconto de novo, com a senha de um gerente ou admin\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desconto" })).toBeInTheDocument();
     await clicar(/^✓ Receber/);
     expect(addSale).toHaveBeenCalledTimes(2);
     expect(addSale.mock.calls[1][0].id).toBe(addSale.mock.calls[0][0].id);

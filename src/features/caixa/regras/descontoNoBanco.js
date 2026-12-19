@@ -30,15 +30,34 @@ export const DESCONTO_NAO_CONFERIDO = "Não foi possível conferir a senha agora
 export const MENSALIDADE_NO_DESCONTO =
   "O sistema está bloqueado pela mensalidade, e o desconto só pode ser dado depois do pagamento. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
 
-/** O checkout, quando o banco recusa a venda no Receber. */
+/**
+ * O checkout, quando o banco recusa a venda no Receber. Com o desconto
+ * aplicado, o botão do checkout mostra só "Desconto" (ajuste 1 da revisão).
+ */
 export const DESCONTO_SEM_AUTORIZACAO_NO_CHECKOUT =
-  "O desconto desta conta ficou sem a autorização registrada. Abra Desconto / Acréscimo e aplique o desconto de novo, com a senha de um gerente ou admin.";
+  "O desconto desta conta ficou sem a autorização registrada. Toque em Desconto e aplique o desconto de novo, com a senha de um gerente ou admin.";
 export const CONTA_NAO_FECHA_NO_CHECKOUT =
   "O total não bateu com a conta. Volte para a comanda, abra o fechamento de novo e confira os valores.";
 
 /** Por que a venda ficou guardada no aparelho (o carimbo da fila). */
 export const MOTIVO_DESCONTO_SEM_AUTORIZACAO = "desconto_sem_autorizacao";
 export const MOTIVO_CONTA_NAO_FECHA = "conta_nao_fecha";
+/** A receita ou a nota fiscal que espera a venda guardada subir (ajuste 1 da revisão). */
+export const MOTIVO_VENDA_GUARDADA = "venda_guardada";
+
+/** Os cargos que a autorizar_desconto aceita no login de quem pede. */
+const CARGOS_QUE_PEDEM_DESCONTO = ["admin", "gerente", "caixa"];
+
+/**
+ * Quem está logado no aparelho pode digitar a senha do gerente no aviso da
+ * venda guardada? O banco recusa os outros cargos ("Seu usuário não pode dar
+ * desconto."), mesmo com a senha certa.
+ */
+export const cargoAutorizaNoAparelho = (cargo) => CARGOS_QUE_PEDEM_DESCONTO.includes(cargo);
+
+/** O aviso, para quem está logado com um cargo que não autoriza desconto. */
+export const ENTRAR_COM_QUEM_AUTORIZA =
+  "Para autorizar, entre neste aparelho com o usuário do caixa, do gerente ou do admin.";
 
 /** Recusas que a janela do desconto mostra no campo da senha. */
 export const RECUSAS_DA_SENHA_NO_DESCONTO = ["senha_incorreta", "senha_necessaria", "senha_nao_verificada"];
@@ -124,6 +143,60 @@ export function vendasGuardadasDaFila(ops, tenant) {
         enfileiradaEm: op.enfileiradaEm ?? null,
       };
     });
+}
+
+const idDaVenda = (op) => op?.payload?.id ?? op?.payload?.data?.id ?? null;
+
+/**
+ * A venda guardada da qual a op depende, ou null (ajuste 1 da revisão). Sem
+ * internet, o fechamento enfileira a venda e, logo atrás, a receita do
+ * Financeiro (ou a conta a receber, no fiado) e a nota fiscal, todas com o id
+ * da venda. Enquanto a venda está guardada, elas esperam com ela: a receita
+ * bateria na chave estrangeira da venda (23503), que não é erro de rede, e
+ * sairia da fila de vez; a nota seria recusada a cada minuto ("a venda ainda
+ * não foi gravada").
+ *
+ * @param {any} op - a op que vai subir
+ * @param {any[]} ops - a fila (`filaOffline.listar()`)
+ */
+export function vendaGuardadaDaOp(op, ops) {
+  const vendaId = op?.tipo === "insert_lancamento" ? op.dados?.venda_id
+    : op?.tipo === "emitir_nfce" ? (op.vendaId ?? op.venda?.id)
+    : null;
+  if (!vendaId || !Array.isArray(ops)) return null;
+  const guardada = ops.some((o) => o?.tipo === "insert_venda" && o.retida && idDaVenda(o) === vendaId);
+  return guardada ? vendaId : null;
+}
+
+/**
+ * Os uids que saem da guarda quando um gerente autoriza a venda guardada `uid`:
+ * ela e o que ficou esperando por ela (a receita e a nota). Na próxima passada
+ * a venda sobe primeiro, porque a fila não muda de ordem.
+ *
+ * @param {any[]} ops - a fila
+ * @param {string} uid - a venda guardada
+ * @returns {string[]}
+ */
+export function uidsParaLiberar(ops, uid) {
+  if (!Array.isArray(ops)) return [];
+  const venda = ops.find((o) => o?.uid === uid);
+  if (!venda) return [];
+  const vendaId = idDaVenda(venda);
+  return ops
+    .filter((o) => o?.uid === uid
+      || (vendaId && o?.retida?.motivo === MOTIVO_VENDA_GUARDADA && o.retida.vendaId === vendaId))
+    .map((o) => o.uid);
+}
+
+/**
+ * Quantas operações da fila estão guardadas esperando uma pessoa: a venda e o
+ * que espera por ela. Não estão saindo, então não entram no indicador
+ * "Enviando pedidos guardados" (ajuste 1 da revisão).
+ *
+ * @param {any[]} ops - a fila
+ */
+export function contarOpsGuardadas(ops) {
+  return Array.isArray(ops) ? ops.filter((op) => op?.retida).length : 0;
 }
 
 /**

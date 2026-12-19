@@ -25,6 +25,9 @@ const banco = vi.hoisted(() => ({
   perderRespostaDaProximaBaixa: false,
   // Autorizações de desconto gravadas pela autorizar_desconto, por id de venda.
   autorizacoes: new Map(),
+  // Receitas do Financeiro gravadas (ajuste 1 da revisão), e as recusadas.
+  lancamentos: [],
+  lancamentosRecusados: [],
 }));
 
 const mockSupabase = vi.hoisted(() => {
@@ -58,6 +61,17 @@ const mockSupabase = vi.hoisted(() => {
             banco.vendas.set(v.id, v);
           }
         }
+        // A receita da venda tem chave estrangeira para a venda
+        // (lancamentos_venda_id_fkey): sem a venda no banco, 23503.
+        if (tabela === "lancamentos") {
+          for (const l of lista) {
+            if (l.venda_id && !banco.vendas.has(l.venda_id)) {
+              banco.lancamentosRecusados.push(l);
+              return { data: null, error: { code: "23503", message: "insert or update on table \"lancamentos\" violates foreign key constraint \"lancamentos_venda_id_fkey\"" } };
+            }
+            banco.lancamentos.push(l);
+          }
+        }
         if (tabela === "venda_itens") banco.vendaItens.push(...lista);
         if (tabela === "venda_pagamentos") banco.vendaPagamentos.push(...lista);
         return { data: null, error: null };
@@ -81,6 +95,8 @@ const mockSupabase = vi.hoisted(() => {
         // Rodada 0.3: a venda inteira numa transação só, como o banco real.
         if (nome === "registrar_venda_completa") {
           if (banco.recusarProxima) { const e = banco.recusarProxima; banco.recusarProxima = null; return { data: null, error: e }; }
+          // O gatilho da 20270212 deixa a venda já gravada seguir para a chave
+          // única (ajuste 1 da revisão): o reenvio dela cai no ja_existia.
           if (banco.vendas.has(args.p_venda.id)) return { data: "ja_existia", error: null };
           // O gatilho da 20270212: desconto sem a autorização desta venda.
           const autorizado = banco.autorizacoes.get(args.p_venda.id);
@@ -141,6 +157,11 @@ vi.mock("@/lib/observabilidade", () => ({
 vi.mock("@/components/shared/IndicadorRede", () => ({ default: () => null }));
 vi.mock("@/components/shared/PonteLocalBridge", () => ({ default: () => null }));
 vi.mock("@/components/shared/ImpressaoLancamentosBridge", () => ({ default: () => null }));
+// A nota fiscal da venda: o reenvio só a pede depois que a venda sobe.
+vi.mock("@/features/fiscal/dados/fiscal", async (importOriginal) => ({
+  ...(await importOriginal()),
+  emitirDocumentoFiscal: vi.fn(() => Promise.resolve({ status: "autorizada" })),
+}));
 vi.mock("@/features/tenant/dados/tenant", () => ({
   buscarBootstrapTenant: vi.fn(() => Promise.resolve({ data: null, error: null })),
   moduloHabilitado: () => true,
@@ -148,6 +169,7 @@ vi.mock("@/features/tenant/dados/tenant", () => ({
 }));
 
 import { reportarFalha } from "@/lib/observabilidade";
+import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { guardarTokenDeTeste, PERFIL_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
 import { AppProvider } from "./AppContext";
@@ -206,6 +228,7 @@ beforeEach(() => {
     online: true, vendas: new Map(), vendaItens: [], vendaPagamentos: [], comandasApagadas: [],
     saldo: new Map([[1, 50], [4, 40]]), opsAplicadas: new Set(), escritasNegadasPorRede: 0,
     perderRespostaDaProximaBaixa: false, rpcs: [], autorizacoes: new Map(), recusarProxima: null,
+    lancamentos: [], lancamentosRecusados: [],
     // Rodada 193 (C9): a fila só é reenviada com alguém logado. O caixa entra
     // como no salão: sessão no Auth, token guardado e perfil ativo.
     sessao: { access_token: TOKEN_DE_TESTE, user: { id: PERFIL_DE_TESTE.auth_id } },
@@ -302,4 +325,99 @@ describe("venda com desconto sem autorização que chega pela fila (rodada 210)"
     expect(filaOffline.tamanho()).toBe(0);
     expect(app.current.vendasGuardadas).toEqual([]);
   });
+
+  // Ajuste 1 da revisão. Sem internet, o finalizarPagamento enfileira a venda e,
+  // logo atrás, a receita do Financeiro (ou a conta a receber, no fiado) e a
+  // nota fiscal. Antes, no reenvio, a venda ficava guardada e a receita batia na
+  // chave estrangeira da venda (23503), que não é erro de rede: saía da fila de
+  // vez, e a venda autorizada depois entrava no caixa sem a receita.
+  it("a receita e a nota da venda guardada esperam com ela e sobem junto quando o gerente autoriza", async () => {
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await act(async () => {
+      await app.current.addSale(VENDA_COM_DESCONTO);
+      app.current.enfileirarOffline({
+        tipo: "insert_lancamento",
+        dados: { id: "receita-1", tipo: "receita", categoria: "vendas", descricao: "Venda, comanda 12", valor: 45,
+          competencia: "2026-12-19", status: "recebido", origem: "venda", venda_id: "venda-aba-antiga", cliente_id: null },
+        usuario: "ana",
+      });
+      app.current.enfileirarOffline({ tipo: "emitir_nfce", vendaId: "venda-aba-antiga", venda: VENDA_COM_DESCONTO, usuario: "ana" });
+    });
+    expect(app.current.pendenciasOffline).toBe(3);
+
+    // A internet volta: a venda fica guardada, e a receita e a nota esperam com
+    // ela, sem ir ao banco e sem sair da fila.
+    await rede(true);
+    expect(filaOffline.tamanho()).toBe(3);
+    expect(banco.lancamentos).toEqual([]);
+    expect(banco.lancamentosRecusados).toEqual([]);
+    expect(emitirDocumentoFiscal).not.toHaveBeenCalled();
+    const presas = filaOffline.listar().filter((op) => op.tipo !== "insert_venda");
+    expect(presas.map((op) => op.retida)).toEqual([
+      expect.objectContaining({ motivo: "venda_guardada", vendaId: "venda-aba-antiga" }),
+      expect.objectContaining({ motivo: "venda_guardada", vendaId: "venda-aba-antiga" }),
+    ]);
+    expect(reportarFalha).not.toHaveBeenCalled();
+    // O aviso mostra a venda, não a receita nem a nota; e nenhuma das três
+    // conta como "enviando" no indicador de rede.
+    expect(app.current.vendasGuardadas).toHaveLength(1);
+    expect(app.current.opsGuardadas).toBe(3);
+
+    // A rede pisca: nada disso é reenviado sozinho.
+    await rede(false);
+    await rede(true);
+    expect(filaOffline.tamanho()).toBe(3);
+    expect(banco.lancamentosRecusados).toEqual([]);
+
+    // O gerente autoriza no aviso: a venda sobe, e a receita e a nota atrás dela.
+    await digitarSenhaEAutorizar("senha-do-gil");
+    expect(banco.vendas.has("venda-aba-antiga")).toBe(true);
+    expect(banco.lancamentos).toEqual([expect.objectContaining({ id: "receita-1", venda_id: "venda-aba-antiga", valor: 45 })]);
+    expect(emitirDocumentoFiscal).toHaveBeenCalledTimes(1);
+    expect(filaOffline.tamanho()).toBe(0);
+    expect(app.current.vendasGuardadas).toEqual([]);
+    expect(app.current.opsGuardadas).toBe(0);
+  });
+
+  it("a receita de uma venda que não está guardada segue normal", async () => {
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await act(async () => {
+      await app.current.addSale(VENDA_SEM_DESCONTO);
+      app.current.enfileirarOffline({
+        tipo: "insert_lancamento",
+        dados: { id: "receita-2", tipo: "receita", categoria: "vendas", valor: 12, competencia: "2026-12-19",
+          status: "recebido", origem: "venda", venda_id: "venda-comum", cliente_id: null },
+        usuario: "ana",
+      });
+    });
+    await rede(true);
+    expect(banco.lancamentos).toEqual([expect.objectContaining({ id: "receita-2", venda_id: "venda-comum" })]);
+    expect(filaOffline.tamanho()).toBe(0);
+  });
+
+  // Ajuste 1 da revisão: a venda com desconto que já tinha entrado no banco sem
+  // autorização (antes da migration, ou pelo recuo) e volta pela fila porque a
+  // resposta se perdeu cai no ja_existia. Antes, o gatilho a recusava com GMD01
+  // e ela ficava guardada para sempre, com um aviso falso de que não estava no
+  // caixa (o caso está no cenário 103, bloco 13).
+  it("a venda com desconto que já estava no banco sai da fila no reenvio, sem ficar guardada", async () => {
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await act(async () => {
+      await app.current.addSale(VENDA_COM_DESCONTO);
+    });
+    // A primeira tentativa chegou ao banco; a resposta é que se perdeu.
+    banco.vendas.set("venda-aba-antiga", { id: "venda-aba-antiga", valor_ajuste: -5, total: 45 });
+    await rede(true);
+    expect(filaOffline.tamanho()).toBe(0);
+    expect(app.current.vendasGuardadas).toEqual([]);
+    expect(screen.queryByText("Uma venda está guardada neste aparelho")).toBeNull();
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
 });
+

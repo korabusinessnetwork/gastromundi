@@ -1,20 +1,41 @@
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
-import { MOTIVO_DESCONTO_SEM_AUTORIZACAO } from "@/features/caixa/regras/descontoNoBanco";
+import { useSessao } from "@/context/AppContext";
+import {
+  MOTIVO_DESCONTO_SEM_AUTORIZACAO,
+  ENTRAR_COM_QUEM_AUTORIZA,
+  cargoAutorizaNoAparelho,
+} from "@/features/caixa/regras/descontoNoBanco";
 import { useVendaGuardada } from "@/features/caixa/hooks/useVendaGuardada";
 
 // Uma venda guardada no aviso do caixa (rodada 210): o que ela é e, no desconto
-// sem autorização, a senha do gerente para autorizar e enviar ali mesmo.
+// sem autorização, a senha do gerente para autorizar e enviar ali mesmo. O
+// campo da senha só aparece para quem o banco deixa pedir desconto (caixa,
+// gerente e admin); com outro cargo logado, diz quem precisa entrar (ajuste 1
+// da revisão).
 export default function VendaGuardada({ venda, aoLiberar }) {
+  const { currentUser } = useSessao();
   const { senha, setSenha, erro, enviando, podeAutorizar, autorizar } = useVendaGuardada(venda, { aoLiberar });
   const comanda = fmtComanda(venda.comanda) || "Venda sem comanda";
   const resumo = `${comanda}, total ${formatarReais(venda.total)}${venda.desconto > 0 ? `, desconto de ${formatarReais(venda.desconto)}` : ""}`;
-  const pedeSenha = venda.motivo === MOTIVO_DESCONTO_SEM_AUTORIZACAO;
+  const semAutorizacao = venda.motivo === MOTIVO_DESCONTO_SEM_AUTORIZACAO;
+  const pedeSenha = semAutorizacao && cargoAutorizaNoAparelho(currentUser?.role);
 
   return (
     <li className="aviso-vendas-guardadas__venda">
       <div className="aviso-vendas-guardadas__resumo">{resumo}</div>
-      {pedeSenha ? (
+      {!semAutorizacao ? (
+        <div className="aviso-vendas-guardadas__motivo">
+          O total desta venda não fecha com a conta, e ela não pode entrar no caixa assim. Anote a comanda e o total e fale com o suporte.
+        </div>
+      ) : !pedeSenha ? (
+        <>
+          <div className="aviso-vendas-guardadas__motivo">
+            O desconto desta venda ficou sem a autorização registrada.
+          </div>
+          <div className="aviso-vendas-guardadas__acao">{ENTRAR_COM_QUEM_AUTORIZA}</div>
+        </>
+      ) : (
         <form
           className="aviso-vendas-guardadas__form"
           onSubmit={(e) => { e.preventDefault(); autorizar(); }}
@@ -47,10 +68,6 @@ export default function VendaGuardada({ venda, aoLiberar }) {
             <div role="alert" className="aviso-vendas-guardadas__erro">{erro}</div>
           )}
         </form>
-      ) : (
-        <div className="aviso-vendas-guardadas__motivo">
-          O total desta venda não fecha com a conta, e ela não pode entrar no caixa assim. Anote a comanda e o total e fale com o suporte.
-        </div>
       )}
     </li>
   );

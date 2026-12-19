@@ -58,7 +58,10 @@ export function criarFila({ storage, chave = CHAVE_FILA_PENDING }) {
 //                    venda com desconto sem autorização: a op fica na fila,
 //                    marcada em `retida`, e as passadas seguintes a pulam até
 //                    alguém liberar (`atualizarPorUid(uid, { retida: null })`).
-//                    Volta em `guardadas` para o chamador avisar.
+//                    Volta em `guardadas` para o chamador avisar. A recusa
+//                    pode dizer de qual venda a op depende (`vendaId`), para
+//                    a receita e a nota da venda guardada saírem da guarda
+//                    junto com ela (ajuste 1 da revisão).
 //
 // ISOLAMENTO MULTI-TENANT (hardening): `tenantAtual` (tenant_id do JWT da
 // sessão atual). Uma op carimbada com `__tenant` de OUTRO tenant nunca é
@@ -95,7 +98,12 @@ export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = u
     if (error.manterNaFila) continue;
     if (error.guardarNaFila) {
       fila.atualizarPorUid(op.uid, {
-        retida: { motivo: error.motivoGuardada ?? null, codigo: error.code ?? null, em: new Date().toISOString() },
+        retida: {
+          motivo: error.motivoGuardada ?? null,
+          codigo: error.code ?? null,
+          em: new Date().toISOString(),
+          ...(error.vendaId ? { vendaId: error.vendaId } : {}),
+        },
       });
       guardadas.push({ op, error });
       continue;

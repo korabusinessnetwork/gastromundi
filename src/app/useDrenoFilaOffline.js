@@ -9,7 +9,12 @@ import { criarLancamento } from "@/features/financeiro/dados/financeiro";
 import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
 import { gerarAlertaBaixaFalhou, iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { isErroDeRede } from "@/lib/offline/rede";
-import { motivoParaGuardar, MOTIVO_DESCONTO_SEM_AUTORIZACAO } from "@/features/caixa/regras/descontoNoBanco";
+import {
+  motivoParaGuardar,
+  vendaGuardadaDaOp,
+  MOTIVO_DESCONTO_SEM_AUTORIZACAO,
+  MOTIVO_VENDA_GUARDADA,
+} from "@/features/caixa/regras/descontoNoBanco";
 import { reportarFalha } from "@/lib/observabilidade";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { drenarFila } from "@/lib/offline/fila";
@@ -43,6 +48,13 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   // primeira tentativa gravou mas a resposta se perdeu na queda de rede,
   // reenviar não duplica nem estoura chave única.
   const executarOpOffline = (op) => {
+    // Ajuste 1 da revisão (rodada 210): a receita e a nota fiscal de uma venda
+    // guardada esperam com ela. A receita bateria na chave estrangeira da
+    // venda e sairia da fila de vez; a nota seria recusada a cada minuto.
+    const vendaGuardada = vendaGuardadaDaOp(op, filaOffline.listar());
+    if (vendaGuardada) {
+      return Promise.resolve({ error: { guardarNaFila: true, motivoGuardada: MOTIVO_VENDA_GUARDADA, vendaId: vendaGuardada } });
+    }
     if (op.tipo === "insert") return regravarComanda(op.payload);
     // A operação dormiu no localStorage até a rede voltar, e o navegador deixa
     // qualquer um editar o localStorage. Filtrar de novo na saída custa nada e
@@ -153,7 +165,7 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     if (!resultado.cabecalhoGravado) {
       const error = resultado.falhas[0]?.error ?? { message: "falha ao gravar a venda reenviada" };
       const motivo = motivoParaGuardar(error);
-      if (motivo) return { error: { code: error.code, message: error.message, guardarNaFila: true, motivoGuardada: motivo } };
+      if (motivo) return { error: { code: error.code, message: error.message, guardarNaFila: true, motivoGuardada: motivo, vendaId: sale.id } };
       return { error };
     }
 

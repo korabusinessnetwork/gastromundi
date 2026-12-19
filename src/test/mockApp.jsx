@@ -138,6 +138,7 @@ export function createAppMockValue(overrides = {}) {
     pendenciasOffline: 0,
     // Rodada 210: nenhuma venda guardada esperando um gerente.
     vendasGuardadas: [],
+    opsGuardadas: 0,
     liberarVendaGuardada: vi.fn(),
     // F005 — sangria/suprimento: por padrão nenhum movimento na sessão e o
     // limite padrão de retirada sem autorização.

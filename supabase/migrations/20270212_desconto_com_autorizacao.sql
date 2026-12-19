@@ -52,6 +52,19 @@
 --
 -- 4. O gatilho venda_desconto_com_autorizacao (BEFORE INSERT em vendas)
 --    confere, para o usuário comum (current_user 'authenticated' ou 'anon'):
+--      a venda já gravada: passa sem conferência, porque o INSERT cai na
+--        chave única e não grava nada (a registrar_venda_completa devolve
+--        'ja_existia'; o upsert que tentasse trocar o desconto é recusado
+--        pela venda_so_cancelamento). Ajuste 1 da revisão: sem isto, a venda
+--        com desconto gravada sem autorização (antes desta migration, ou pelo
+--        recuo do app) e reenviada pela fila, porque a resposta se perdeu,
+--        recebia GMD01 para sempre e ficava guardada no aparelho com um aviso
+--        falso. A consulta roda com o login de quem grava, recortada pelo
+--        estabelecimento da venda: o id de outra loja não abre o atalho.
+--      a taxa de serviço: negativa é recusada (GMD02). Ajuste 1 da revisão:
+--        subtotal 100, taxa -50 e total 50 fechavam a conta e davam 50% de
+--        desconto sem senha nem ajuste declarado. Nenhum produtor do app manda
+--        taxa negativa.
 --      a conta: total igual a greatest(0, round(subtotal + valor_taxa +
 --        valor_ajuste, 2)), com 1 centavo de folga, a mesma conta do
 --        checkout (useCheckout); sem subtotal, conta zero. Recusa com o
@@ -65,20 +78,23 @@
 --    a venda do delivery não é tocada. A função do gatilho NÃO é SECURITY
 --    DEFINER (molde da 20270203). Os gatilhos BEFORE INSERT rodam antes da
 --    chave única, então o reenvio da fila de uma venda que já existe passa
---    por aqui antes de cair no 'ja_existia': como a autorização não é
---    apagada, a venda autorizada reenviada continua passando.
+--    por aqui antes de cair no 'ja_existia': por isso a venda já gravada sai
+--    logo no começo, como dito acima.
 --
 -- O QUE CONTINUA (resíduos registrados na spec): o subtotal e o preço de cada
 -- item continuam vindo do aparelho (só o preço calculado no servidor fecha o
 -- desconto disfarçado em preço ou em item); a taxa de serviço desligada
--- continua livre (o cliente pode recusar os 10%); a soma dos pagamentos não é
--- conferida (troco).
+-- continua livre (o cliente pode recusar os 10%), mas negativa não; a soma
+-- dos pagamentos não é conferida (troco).
 --
 -- Nenhuma regra nova em vendas. O app novo cai no caminho de antes quando a
 -- autorizar_desconto ainda não existe; o app velho (aberto antes do deploy)
--- deixa de gravar venda com desconto depois desta migration, até recarregar,
--- e a venda com desconto que estava na fila dele fica guardada no aparelho,
--- com aviso, quando o app novo a reenvia.
+-- deixa de gravar venda com desconto depois desta migration, até trocar de
+-- versão, e a venda com desconto que estava na fila dele fica guardada no
+-- aparelho, com aviso, quando o app novo a reenvia. A aba velha que reenvia
+-- a própria fila descarta a venda recusada: antes desta migration, cada caixa
+-- precisa estar na versão nova (o botão Atualizar do aviso de versão nova, ou
+-- todas as abas fechadas; recarregar a página não troca a versão).
 --
 -- Idempotente: CREATE TABLE IF NOT EXISTS, CREATE OR REPLACE, DROP ... IF
 -- EXISTS. RODAR MANUALMENTE no SQL Editor, depois do deploy do app.
@@ -280,6 +296,22 @@ BEGIN
   -- função ele continua dizendo 'authenticated'.
   IF current_user NOT IN ('authenticated', 'anon') THEN
     RETURN NEW;
+  END IF;
+
+  -- A venda já gravada (o reenvio da fila com a resposta perdida, o Receber
+  -- repetido) segue para a chave única, que não grava nada: a
+  -- registrar_venda_completa devolve 'ja_existia', e o upsert que tentasse
+  -- trocar o desconto é recusado pela venda_so_cancelamento. A consulta roda
+  -- com o login de quem grava, no estabelecimento da venda.
+  IF EXISTS (SELECT 1 FROM public.vendas v WHERE v.id = NEW.id AND v.tenant_id = NEW.tenant_id) THEN
+    RETURN NEW;
+  END IF;
+
+  -- Taxa negativa é desconto sem senha e sem ajuste declarado; a conta abaixo
+  -- fecharia com ela.
+  IF NEW.valor_taxa < 0 THEN
+    RAISE EXCEPTION 'A taxa de serviço da venda não pode ser negativa.'
+      USING ERRCODE = 'GMD02';
   END IF;
 
   -- A conta do checkout: subtotal mais taxa, mais o ajuste, nunca abaixo de

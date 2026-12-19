@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { LuTriangleAlert } from "react-icons/lu";
 import { useOffline } from "@/context/AppContext";
 import VendaGuardada from "./VendaGuardada";
@@ -11,20 +12,50 @@ import "./AvisoVendasGuardadas.css";
  * chega sem a autorização registrada. Ela não entra no caixa até um gerente
  * conferir e digitar a senha aqui.
  *
- * Fica fixo no canto, por cima de qualquer tela, enquanto houver venda
- * guardada: é dinheiro recebido fora do caixa, e quem está no balcão precisa
- * ver e chamar o gerente.
+ * Fica fixo no canto, por cima das telas, enquanto houver venda guardada: é
+ * dinheiro recebido fora do caixa, e quem está no balcão precisa ver e chamar o
+ * gerente. Ajuste 1 da revisão: recolhe num selo com o número de vendas, para
+ * não cobrir o cabeçalho o turno inteiro; uma venda nova guardada abre o aviso
+ * de novo.
  */
 export default function AvisoVendasGuardadas({ aoLiberar }) {
   const { vendasGuardadas } = useOffline();
+  // As vendas que estavam no aviso quando ele foi recolhido. Uma que chegue
+  // depois abre o aviso de novo.
+  const [recolhidoCom, setRecolhidoCom] = useState(null);
   if (!vendasGuardadas?.length) return null;
   const n = vendasGuardadas.length;
+  const recolhido = recolhidoCom !== null && vendasGuardadas.every((v) => recolhidoCom.includes(v.uid));
+
+  if (recolhido) {
+    return (
+      <button
+        type="button"
+        className="aviso-vendas-guardadas-selo"
+        aria-expanded="false"
+        onClick={() => setRecolhidoCom(null)}
+      >
+        <LuTriangleAlert size={18} aria-hidden="true" />
+        {n === 1 ? "1 venda guardada" : `${n} vendas guardadas`}
+      </button>
+    );
+  }
 
   return (
     <section className="aviso-vendas-guardadas" aria-label="Vendas guardadas neste aparelho">
-      <div className="aviso-vendas-guardadas__titulo">
-        <LuTriangleAlert size={18} aria-hidden="true" />
-        {n === 1 ? "Uma venda está guardada neste aparelho" : `${n} vendas estão guardadas neste aparelho`}
+      <div className="aviso-vendas-guardadas__cabecalho">
+        <div className="aviso-vendas-guardadas__titulo">
+          <LuTriangleAlert size={18} aria-hidden="true" />
+          {n === 1 ? "Uma venda está guardada neste aparelho" : `${n} vendas estão guardadas neste aparelho`}
+        </div>
+        <button
+          type="button"
+          className="aviso-vendas-guardadas__recolher"
+          aria-expanded="true"
+          onClick={() => setRecolhidoCom(vendasGuardadas.map((v) => v.uid))}
+        >
+          Recolher
+        </button>
       </div>
       <p className="aviso-vendas-guardadas__texto">
         O dinheiro já foi recebido, mas a venda ainda não entrou no caixa. Chame um gerente ou admin para conferir.

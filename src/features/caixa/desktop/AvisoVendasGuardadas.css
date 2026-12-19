@@ -1,9 +1,11 @@
-/* Rodada 210: o aviso das vendas guardadas na fila, fixo no canto da tela. */
+/* Rodada 210: o aviso das vendas guardadas na fila, fixo no canto da tela.
+   Ajuste 1 da revisão: abaixo do aviso de falha na carga (60), cujo botão
+   Recarregar não pode ficar coberto; o aviso recolhe num selo. */
 .aviso-vendas-guardadas {
   position: fixed;
   top: 12px;
   right: 12px;
-  z-index: 70;
+  z-index: 59;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -20,12 +22,54 @@
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
 }
 
+.aviso-vendas-guardadas__cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .aviso-vendas-guardadas__titulo {
   display: flex;
   align-items: center;
   gap: 8px;
   font-weight: 700;
   color: var(--gm-warn);
+}
+
+.aviso-vendas-guardadas__recolher {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--gm-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* O aviso recolhido: um selo pequeno no mesmo canto, com o número de vendas. */
+.aviso-vendas-guardadas-selo {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 59;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: none;
+  border-left: 4px solid var(--gm-warn);
+  border-radius: 999px;
+  background: var(--gm-surface);
+  color: var(--gm-warn);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
 }
 
 .aviso-vendas-guardadas__texto {
@@ -60,6 +104,13 @@
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
   color: var(--gm-muted);
+}
+
+/* O que fazer, quando quem está logado não pode digitar a senha. */
+.aviso-vendas-guardadas__acao {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
 }
 
 .aviso-vendas-guardadas__form {

@@ -111,7 +111,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   // O offline (rede, fila, notas pendentes) mora no OfflineProvider desde a
   // tarefa 2.9. Daqui sai só a DRENAGEM, que reenvia todos os assuntos.
   const {
-    redeOnline, pendenciasOffline, vendasGuardadas,
+    redeOnline, pendenciasOffline, opsGuardadas,
   } = useOffline();
   const cargaOffline = useOfflineCarga();
   // A configuração (pagamento, TEF, taxa, ponte, alertas) mora no
@@ -519,8 +519,8 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   return (
     <>
       {children}
-      {/* As vendas guardadas têm aviso próprio: não são "enviando" (rodada 210). */}
-      <IndicadorRede online={redeOnline} pendencias={Math.max(0, pendenciasOffline - (vendasGuardadas?.length ?? 0))} visivel={!!currentUser} />
+      {/* As vendas guardadas (e o que espera por elas) têm aviso próprio: não são "enviando" (rodada 210). */}
+      <IndicadorRede online={redeOnline} pendencias={Math.max(0, pendenciasOffline - (opsGuardadas ?? 0))} visivel={!!currentUser} />
       {currentUser && <AvisoVendasGuardadas aoLiberar={drenarAgora} />}
       {currentUser && <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />}
       <PonteLocalBridge />

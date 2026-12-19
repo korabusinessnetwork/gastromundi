@@ -24,7 +24,11 @@ da senha no desconto. O que muda:
   dono). O reenvio não a descarta nem a reenvia a cada passada; um aviso fixo no canto da tela mostra a
   comanda, o total e o desconto e pede a senha de um gerente ou admin. A senha certa grava a autorização do
   desconto exato da venda guardada e a venda sobe na hora. A venda guardada não entra no faturamento até
-  isso.
+  isso, e a receita do Financeiro (ou a conta a receber, no fiado) e a nota fiscal dela esperam com ela e
+  sobem logo atrás (ajuste 1). O aviso recolhe num selo com o número de vendas guardadas.
+- **A venda que já está no banco e volta pela fila** (resposta perdida na queda de rede) cai no `ja_existia`
+  e sai da fila, com ou sem desconto (ajuste 1).
+- **A taxa de serviço negativa é recusada** (GMD02, ajuste 1): ela fechava a conta e dava desconto sem senha.
 - O acréscimo continua sem senha e sem trava; desligar a taxa de serviço continua livre; todo desconto
   continua pedindo senha, de qualquer valor (decisões do integrador).
 
@@ -74,13 +78,18 @@ da senha no desconto. O que muda:
     fixtures de cenários antigos gravavam venda como caixa com total e sem subtotal (94, 97 e 100); passaram a
     levar o subtotal igual ao total, como o app grava, sem mudar o que cada uma prova.
   - **A ordem do gatilho**: primeiro deixa passar quem não é usuário do app (`current_user` fora de
-    `authenticated` e `anon`), depois a conta (GMD02), depois o desconto (GMD01). A conta vem antes porque pega
-    também o NaN, que o `numeric(12,2)` aceita e que nenhuma comparação de desconto pegaria.
-  - **Não há atalho para a venda que já existe.** O gatilho roda antes da chave única. A venda autorizada
-    reenviada pela fila passa (a autorização não é apagada) e cai no `ja_existia`. A venda com desconto gravada
-    antes da migration e reenviada depois (resposta perdida) recebe GMD01 e fica guardada; autorizada no aviso,
-    cai no `ja_existia` e sai da fila. Um atalho "venda já existe, deixa passar" abriria uma janela de corrida
-    para nada.
+    `authenticated` e `anon`), depois a venda que já existe (ajuste 1), depois a taxa negativa (GMD02, ajuste
+    1), depois a conta (GMD02), depois o desconto (GMD01). A conta vem antes do desconto porque pega também o
+    NaN, que o `numeric(12,2)` aceita e que nenhuma comparação de desconto pegaria.
+  - **A venda que já existe passa direto para a chave única** (ajuste 1, corrige a decisão anterior, que dizia
+    o contrário e estava errada). O gatilho roda antes da chave única; sem o atalho, a venda com desconto gravada
+    sem autorização (antes da migration, ou pelo recuo) e reenviada pela fila recebia GMD01 para sempre, e a
+    `autorizar_desconto` recusava autorizá-la ("Esta venda já foi registrada"), então ela ficava presa no aviso.
+    O atalho é seguro: o INSERT cai na chave única e não grava nada (`ja_existia`); o upsert que tentasse trocar
+    o desconto é recusado pela `venda_so_cancelamento` (a venda fechada não muda); o DELETE de `vendas` é
+    proibido ao app, então a linha não some no meio; a consulta roda com o login de quem grava e é recortada
+    pelo estabelecimento da venda, então o id de uma venda de outra loja não abre o atalho. Duas gravações
+    simultâneas do mesmo id: a que ainda não foi confirmada não é vista e a outra é conferida normalmente.
   - **A pergunta do gatilho** `desconto_autorizado_da_venda(venda, desconto, base)` roda como dono (o caixa
     não lê a tabela) e só devolve sim ou não. Como o gatilho roda com o login de quem grava, a execução fica
     com `authenticated`; para não virar um jeito de o caixa consultar autorizações pela API, ela só responde
@@ -91,7 +100,8 @@ da senha no desconto. O que muda:
   - **A senha em branco** devolve `senha_necessaria` sem gastar tentativa; a errada devolve `senha_incorreta`
     (resposta, não erro, para a falha contada não ser desfeita); muitas tentativas sobem como erro, com a
     frase do banco, e a tela mostra no campo da senha.
-  - **A venda já gravada não recebe autorização** (22023): a autorização só vale na gravação.
+  - **A venda já gravada não recebe autorização** (22023): a autorização só vale na gravação. Com o atalho do
+    gatilho, a venda já gravada nunca fica guardada, então o aviso não chega a pedir essa autorização.
   - **Recuo** quando a função ainda não existe (PGRST202 ou 42883): a senha é conferida à parte pela
     `verificar_senha_admin`, como antes, sem dono da senha na tela.
   - **A recusa do banco no Receber** (GMD01 ou GMD02) tem frase própria no checkout. Para isso o
@@ -100,18 +110,30 @@ da senha no desconto. O que muda:
   - **A fila** ganhou um destino novo: a recusa marcada `guardarNaFila` (GMD01 e GMD02, para venda) deixa a
     op na fila com o carimbo `retida` e as passadas seguintes a pulam. `atualizarPorUid` libera. A venda
     guardada não conta no indicador "Enviando pedidos guardados" e não impede reler as comandas ao voltar para
-    o app.
+    o app. Ajuste 1: a recusa pode dizer de qual venda a op depende (`vendaId`, gravado no carimbo).
+  - **A receita e a nota da venda guardada esperam com ela** (ajuste 1). Antes de subir uma `insert_lancamento`
+    (pelo `dados.venda_id`) ou uma `emitir_nfce` (pelo `vendaId`), o reenvio olha se a venda dela está guardada
+    na fila; se está, a op fica guardada também, com o motivo `venda_guardada` e o id da venda, sem ir ao banco.
+    Quando o gerente autoriza, a venda e o que esperava por ela saem da guarda juntos (`uidsParaLiberar`), e na
+    passada seguinte a venda sobe primeiro, porque a fila não muda de ordem. O indicador de envio desconta tudo
+    o que está guardado (`contarOpsGuardadas`), não só as vendas. A nota foi incluída junto com a receita: ela
+    também depende da venda, e a função de borda a recusava a cada minuto ("a venda ainda não foi gravada").
   - **A autorização da venda guardada** é do desconto exato que ela leva, em reais (`fixo`), sobre a conta
     dela; a conta mandada nunca fica abaixo do desconto (a diferença de 1 centavo do subtotal não trava).
-  - **O aviso** fica fixo no canto de cima, por cima de qualquer tela, para quem estiver logado, enquanto
-    houver venda guardada deste estabelecimento: é dinheiro recebido fora do caixa.
+  - **O aviso** fica fixo no canto de cima, por cima das telas, para quem estiver logado, enquanto houver venda
+    guardada deste estabelecimento: é dinheiro recebido fora do caixa. Ajuste 1: o botão Recolher o reduz a um
+    selo no mesmo canto ("1 venda guardada"), que abre o aviso de novo; uma venda nova guardada abre o aviso
+    sozinha. Ele fica abaixo do aviso de falha na carga, para o botão Recarregar nunca ficar coberto. O campo da
+    senha aparece só com caixa, gerente ou admin logado (os cargos que a `autorizar_desconto` aceita); com outro
+    cargo, o aviso diz "Para autorizar, entre neste aparelho com o usuário do caixa, do gerente ou do admin.".
 
 **Por que é intuitivo.** O checkout não mudou de forma: o caixa vê o mesmo campo da senha, e o que muda é
-ganhar a linha "Autorizado por" na conta. Quando o banco recusa no Receber, a frase diz onde clicar
-("Abra Desconto / Acréscimo e aplique o desconto de novo"). O aviso da venda guardada diz, em português do
+ganhar a linha "Autorizado por" na conta. Quando o banco recusa no Receber, a frase diz onde tocar, com o
+rótulo que o botão tem naquela hora ("Toque em Desconto e aplique o desconto de novo"). O aviso da venda guardada diz, em português do
 balcão, o que aconteceu ("o dinheiro já foi recebido, mas a venda ainda não entrou no caixa"), o que é a
 venda (comanda, total, desconto) e o que fazer (chamar um gerente), com o campo da senha e um botão só,
-que fica parado até a senha ser digitada.
+que fica parado até a senha ser digitada. Quem não pode digitar a senha lê quem precisa entrar, em vez de
+receber uma recusa do banco. O aviso sai da frente num toque (Recolher) sem esconder que há venda guardada.
 
 ## 4. Arquivos afetados
 - `supabase/migrations/20270212_desconto_com_autorizacao.sql` (nova)
@@ -220,8 +242,12 @@ que fica parado até a senha ser digitada.
   manda aplicar o desconto de novo; aplicado, a autorização é gravada com o mesmo id e o Receber passa.
 - **Receber repetido depois de uma falha**: o mesmo id; se a venda já tinha entrado, `ja_existia`, sem venda
   dupla no banco nem na tela.
-- **Venda com desconto gravada antes da migration, com a resposta perdida, reenviada depois**: GMD01, fica
-  guardada; autorizada no aviso, cai no `ja_existia` e sai da fila.
+- **Venda com desconto gravada antes da migration (ou pelo recuo), com a resposta perdida, reenviada depois**:
+  cai no `ja_existia` e sai da fila, sem aviso (ajuste 1; antes ficava presa no aviso para sempre).
+- **Venda guardada com a receita e a nota atrás dela**: as duas ficam guardadas com a venda e sobem logo depois
+  dela, quando o gerente autoriza. No fiado, a conta a receber é a mesma operação e também espera.
+- **Garçom ou outro cargo logado no aparelho com venda guardada**: o aviso mostra a venda e pede para entrar
+  com o usuário do caixa, do gerente ou do admin, sem o campo da senha.
 - **Venda guardada e a internet caída na hora de autorizar**: o aviso diz que a senha só é conferida online;
   a venda continua guardada.
 - **Duas vendas guardadas**: o aviso lista as duas, cada uma com o próprio campo da senha.
@@ -234,14 +260,24 @@ que fica parado até a senha ser digitada.
 ## 7. Ordem segura de publicação
 1. Deploy do app primeiro. O app novo funciona com e sem a migration: sem a `autorizar_desconto`, confere a
    senha à parte e aplica o desconto como antes, e a venda passa porque não há gatilho.
-2. Depois, a migration `20270212_desconto_com_autorizacao.sql` no SQL Editor.
-3. Avisar para recarregar as abas abertas antes do deploy. Depois da migration, a aba velha deixa de gravar
-   venda com desconto até recarregar: ela confere a senha só na tela, o banco recusa a venda no Receber com
-   GMD01, e a tela velha mostra "Não foi possível registrar o pagamento" (o banco recusa, então nada é gravado
-   errado). A venda com desconto que a aba velha deixou na fila sem internet, quando o app novo a
-   reenvia, fica guardada com o aviso no caixa até um gerente autorizar. A aba velha que reenviar a própria
-   fila descarta a venda recusada, como fazia antes com qualquer recusa: por isso recarregar logo depois da
-   migration importa.
+2. **Antes de aplicar a migration, cada caixa precisa estar na versão nova** (ajuste 1, corrige o que estava
+   aqui). Recarregar a página NÃO troca a versão: o app é instalado com atualização por aviso (`registerType:
+   "prompt"`), e a versão nova fica esperando até alguém tocar em **Atualizar** no aviso "Versão nova do sistema
+   pronta", ou até todas as abas do sistema serem fechadas. Com a aba na frente, como fica a do PDV no turno, o
+   aviso aparece e espera o toque. Então: depois do deploy, em cada computador e celular de caixa, tocar em
+   Atualizar (ou fechar todas as abas e abrir de novo), conferir que o aviso de versão nova sumiu, e só então
+   aplicar a migration.
+3. Aplicar a migration `20270212_desconto_com_autorizacao.sql` no SQL Editor, **com a internet do salão
+   estável**, de preferência fora do movimento.
+4. O que acontece com quem ficou na versão velha. A aba velha deixa de gravar venda com desconto: ela confere
+   a senha só na tela, o banco recusa a venda no Receber com GMD01, e a tela velha mostra "Não foi possível
+   registrar o pagamento" (nada é gravado errado). A venda com desconto que a aba velha deixou na fila sem
+   internet: se quem a reenvia é o app novo, ela fica guardada com o aviso no caixa até um gerente autorizar;
+   **se quem a reenvia é a própria aba velha, ela é descartada**, porque a aba velha não tem o destino
+   "guardar" e descarta toda recusa, como antes. Esse é o caso exato que o dono decidiu (desconto lançado sem
+   internet numa aba antiga, e a internet volta): a aba antiga reenvia assim que a rede volta, recebe GMD01 e
+   descarta a venda, com o dinheiro na gaveta e a comanda já apagada pela mesma fila. **Por isso o passo 2 não
+   é opcional.**
 
 ## Resultado do build (2026-12-19)
 22 de 22 critérios em sim. Vistos falhando antes da correção, pelo motivo certo: no cenário 103, com a
@@ -272,17 +308,109 @@ editado.
   confere que o total fecha com o subtotal declarado). Só o preço calculado no servidor fecha isso, com
   combos, escolhas com regra de média e conversões; e a comanda em `pending` continua editável por qualquer
   logado (TD040). Vai para o backlog como item próprio.
-- **Taxa de serviço desligada** continua livre (decisão do integrador): o `valor_taxa` vem do aparelho.
+- **Taxa de serviço desligada** continua livre (decisão do integrador): o `valor_taxa` vem do aparelho. A
+  negativa é recusada desde o ajuste 1.
 - **Soma dos pagamentos** não é conferida (troco).
 - **Venda guardada por conta que não fecha (GMD02)** não tem ação no aviso: nenhum produtor do app gera essa
-  venda (o app calcula o total pela mesma conta), então o caso é teórico. O aviso diz para anotar a comanda e
-  o total e falar com o suporte; a venda fica guardada no aparelho. Uma ação de conferência pela gerência
-  (refazer a conta e autorizar a diferença) fica como pendência, se o caso aparecer.
+  venda (o app calcula o total pela mesma conta, e nenhum manda taxa negativa), então o caso é teórico. O aviso
+  diz para anotar a comanda e o total e falar com o suporte; a venda fica guardada no aparelho, e o aviso pode
+  ser recolhido no selo (ajuste 1). Uma ação de conferência pela gerência (refazer a conta e autorizar a
+  diferença) fica como pendência, se o caso aparecer.
 - **Venda guardada depois de ter entrado na tela do mesmo aparelho**: a venda que o próprio app novo
   enfileirou e o banco depois guardou (só no recuo, com a migration aplicada entre aplicar e Receber, sem
   internet) continua na lista de vendas da tela até recarregar. A da aba velha, que é o caso esperado, não
   aparece na tela do app novo.
-- **A aba velha que drena a própria fila** descarta a venda recusada (ela não tem o código novo). Mitigado
-  pelo aviso de recarregar logo depois da migration.
+- **A aba velha que drena a própria fila** descarta a venda recusada (ela não tem o código novo), e também
+  sobe a receita da venda guardada por outra aba, porque não conhece o carimbo `retida` (a receita bate na
+  chave estrangeira e é descartada). Recarregar NÃO resolve (seção 7). Mitigado pela ordem segura: todo caixa
+  na versão nova, pelo botão Atualizar, antes da migration. **O caso que o dono decidiu (guardar a venda com
+  aviso, sem sumir) ainda perde a venda quando quem reenvia é a aba antiga.** Fechar isso no banco pede uma
+  janela de transição, decisão do dono: por um prazo curto depois da migration, a venda com desconto sem
+  autorização seria aceita com uma marca para a gerência conferir (ou iria para uma quarentena no banco, fora
+  do faturamento), em vez de recusada; passado o prazo, a recusa volta. Não foi feito nesta rodada.
+- **O aviso de falha na carga e o das vendas guardadas no celular**: os dois ficam no topo; o de falha fica por
+  cima (o botão Recarregar não pode ficar coberto) e tampa o começo do aviso da venda até recarregar.
 - **Desconto autorizado e removido** deixa a autorização na trilha sem venda; um relatório de descontos
   autorizados precisa cruzar com `vendas.valor_ajuste`.
+
+## Ajuste 1 da revisão (2026-12-19)
+O revisor independente apontou três pontos obrigatórios e três menores. Cada um foi conferido no código antes
+de mexer; todos se confirmaram.
+
+**Obrigatórios**
+1. **A venda já gravada voltava pela fila e ficava presa.** Confirmado: o gatilho roda antes da chave única,
+   então o reenvio da venda com desconto gravada sem autorização (antes da migration, ou pelo recuo) recebia
+   GMD01, ficava guardada, e a senha certa no aviso voltava "22023 Esta venda já foi registrada". A decisão
+   antiga da seção 3 dizia o contrário e estava errada. Correção: o gatilho deixa a venda já gravada seguir
+   para a chave única (seção 3, "A venda que já existe passa direto para a chave única"), e ela sai da fila no
+   `ja_existia`. Visto falhando antes: "FALHOU: 13. o reenvio da venda com desconto já gravada sem autorização
+   cai no ja_existia, sem recusa" e, na guarda, "o reenvio da venda já gravada recebe a recusa em vez de cair
+   no ja_existia".
+2. **A receita da venda guardada se perdia na mesma passada.** Confirmado: a `insert_lancamento` com o
+   `venda_id` da venda guardada batia na chave estrangeira (23503), que não é erro de rede, e saía da fila de
+   vez. Correção: a receita e a nota esperam com a venda e saem da guarda junto (seção 3, "A receita e a nota
+   da venda guardada esperam com ela"). Visto falhando antes: o teste da fila com venda, receita e nota caiu
+   com "expected 1 to be 3" (a receita tinha saído da fila).
+3. **A ordem segura dependia de recarregar, e recarregar não troca a versão.** Confirmado em
+   `vite.config.js` (`registerType: "prompt"`) e `src/lib/atualizacaoDoApp.js`: com a aba na frente, a versão
+   nova espera o toque em Atualizar. Correção: a seção 7 foi reescrita (Atualizar ou fechar todas as abas
+   antes da migration, internet estável) e o resíduo diz, em uma frase, que o caso que o dono decidiu ainda
+   perde a venda na aba antiga, com a proposta da janela de transição para ele decidir.
+
+**Menores**
+4. **Taxa de serviço negativa** (corrigido): o gatilho recusa `valor_taxa < 0` ao usuário comum, com GMD02 e a
+   frase "A taxa de serviço da venda não pode ser negativa.". Visto falhando antes, no banco dos cenários: com
+   o login da caixa, `subtotal` 100, `valor_taxa` -50 e `total` 50 voltaram `gravada`, e o INSERT direto com
+   `subtotal` 200, `valor_taxa` -150 e `total` 50 gravou sem recusa; na guarda, "a taxa de serviço negativa
+   passa, e é desconto sem senha". Optei pelo gatilho e não por um CHECK: o CHECK pegaria também o servidor, o
+   dono do banco e a venda do delivery (que não pode ser recusada pela trava nova), e exigiria conferir as
+   vendas já gravadas em produção, que é leitura que não faço daqui.
+5. **O aviso não saía da frente e pedia senha a quem não pode autorizar** (corrigido): botão Recolher, selo com
+   o número de vendas, reabertura sozinha com venda nova, campo da senha só com caixa, gerente ou admin logado.
+   A sobreposição com o aviso de falha na carga ficou resolvida pela ordem (o de falha por cima) e registrada
+   nos resíduos.
+6. **A frase do Receber citava um rótulo que não está na tela** (corrigido): "Toque em Desconto e aplique o
+   desconto de novo, com a senha de um gerente ou admin.".
+
+**Critérios novos**
+23. A venda com desconto já gravada sem autorização e reenviada cai no `ja_existia`; o upsert que não faz nada
+    passa sem gravar; o upsert que tenta trocar o desconto é recusado pela trava da venda fechada; a venda sem
+    desconto reenviada com desconto não ganha o desconto; o id de uma venda de outra loja não abre o atalho.
+    Prova: cenário 103, bloco 13; guarda, "o gatilho recusa ... e deixa a venda já gravada cair no ja_existia"
+    e os mutantes do atalho.
+24. A taxa de serviço negativa é recusada com GMD02, pela gravação do app e direto, até de 1 centavo. Prova:
+    cenário 103, bloco 13 ("13. a caixa não grava pela gravação do app uma taxa de serviço negativa" e as
+    seguintes); guarda, mutantes da taxa.
+25. A receita e a nota fiscal da venda guardada ficam guardadas com ela, sem ir ao banco nem sair da fila, não
+    contam como "enviando", e sobem logo depois dela quando o gerente autoriza; a receita de venda não guardada
+    segue normal. Prova: `AppContext.vendaGuardadaNaFila.test.jsx`, "a receita e a nota da venda guardada
+    esperam com ela..." e "a receita de uma venda que não está guardada segue normal";
+    `descontoNoBanco.test.js`, "vendaGuardadaDaOp", "uidsParaLiberar" e "contarOpsGuardadas".
+26. A venda com desconto que já estava no banco sai da fila no reenvio, sem ficar guardada nem mostrar aviso.
+    Prova: `AppContext.vendaGuardadaNaFila.test.jsx`, "a venda com desconto que já estava no banco sai da fila
+    no reenvio, sem ficar guardada".
+27. O aviso recolhe num selo com o número de vendas, o selo o abre de novo, e uma venda nova guardada o abre
+    sozinha. Prova: `AvisoVendasGuardadas.test.jsx`, os dois testes de recolher.
+28. Com um cargo que não autoriza desconto logado, o aviso pede para entrar com o usuário do caixa, do gerente
+    ou do admin, sem o campo da senha; com o caixa, o campo aparece. Prova: `AvisoVendasGuardadas.test.jsx`, os
+    dois testes de cargo; `descontoNoBanco.test.js`, "cargoAutorizaNoAparelho".
+29. A recusa do Receber cita o rótulo que o botão tem com o desconto aplicado. Prova: o teste do checkout "o
+    banco recusa a venda sem a autorização..." e `descontoNoBanco.test.js`, "falhaAoConfirmarVenda".
+30. A ordem segura da seção 7 pede a versão nova pelo botão Atualizar antes da migration. Prova: seção 7 deste
+    spec (documento, sem teste).
+
+**Resultado do ajuste.** 30 de 30 critérios em sim. Testes novos: 18 (11 nas regras, 4 no aviso, 3 na fila);
+10 conferências novas no cenário 103 (97 ao todo). Vistos falhando antes, pelo motivo certo: o cenário 103 no
+bloco 13 e, rodada à parte, a taxa negativa gravando; a guarda com os dois problemas novos e o mutante que não
+achava o segundo GMD02; nas regras, as funções novas não existiam e a frase citava "Desconto / Acréscimo"; o
+teste da fila com a receita ("expected 1 to be 3"); no aviso, os testes de recolher e de cargo; no checkout, a
+frase nova não aparecia. O teste "a venda com desconto que já estava no banco sai da fila..." passou já antes,
+porque o banco falso do teste já devolvia `ja_existia` antes de conferir o desconto (ele documenta o contrato
+que o banco passou a cumprir; a prova do defeito é o cenário 103); "o caixa logado vê o campo da senha",
+"a receita de uma venda que não está guardada segue normal" e "contarOpsGuardadas" também passariam antes ou
+nasceram depois da função, e descrevem o que continua. `npm run lint` sem erro; `npm test` 517 arquivos e 7280
+testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1033 conferências, 0 falhas, com a migration
+aplicando duas vezes. A migration continua não aplicada no Supabase, e foi editada no lugar (não há outra a
+aplicar). Nada do delivery foi editado; a venda do delivery continua passando pelo gatilho sem conferência
+(cenário 103, bloco 9).
+

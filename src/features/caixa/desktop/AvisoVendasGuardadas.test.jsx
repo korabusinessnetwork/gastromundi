@@ -109,4 +109,54 @@ describe("AvisoVendasGuardadas", () => {
     expect(screen.getByText(/O total desta venda não fecha com a conta/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Autorizar e enviar" })).toHaveLength(1);
   });
+
+  // Ajuste 1 da revisão: o aviso fixo cobria o cabeçalho, e no celular o topo
+  // inteiro, sem jeito de sair da frente; nos casos sem ação (a conta que não
+  // fecha) ficava assim para sempre.
+  it("recolhe num selo com o número de vendas guardadas, e o selo abre o aviso de novo", () => {
+    montar([comDesconto, contaQueNaoFecha]);
+    fireEvent.click(screen.getByRole("button", { name: "Recolher" }));
+    expect(screen.queryByText("2 vendas estão guardadas neste aparelho")).toBeNull();
+    expect(screen.queryByLabelText(/Senha do gerente ou admin/)).toBeNull();
+    const selo = screen.getByRole("button", { name: "2 vendas guardadas" });
+    expect(selo).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(selo);
+    expect(screen.getByText("2 vendas estão guardadas neste aparelho")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recolher" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("recolhido, uma venda nova guardada abre o aviso de novo", () => {
+    const { rerender } = montar([comDesconto]);
+    fireEvent.click(screen.getByRole("button", { name: "Recolher" }));
+    expect(screen.getByRole("button", { name: "1 venda guardada" })).toBeInTheDocument();
+    setAppMock({ vendasGuardadas: [comDesconto, contaQueNaoFecha], liberarVendaGuardada });
+    rerender(<AvisoVendasGuardadas aoLiberar={aoLiberar} />);
+    expect(screen.getByText("2 vendas estão guardadas neste aparelho")).toBeInTheDocument();
+  });
+
+  // Ajuste 1 da revisão: com o garçom logado, a senha certa do gerente voltava
+  // "Seu usuário não pode dar desconto.", sem dizer o que fazer.
+  it("com um cargo que não autoriza desconto logado, pede para entrar com o usuário do caixa, sem o campo da senha", () => {
+    setAppMock({
+      vendasGuardadas: [comDesconto],
+      liberarVendaGuardada: vi.fn(),
+      currentUser: { id: 3, name: "Gabi", username: "gabi", role: "garcom", permissions: {} },
+    });
+    render(<AvisoVendasGuardadas aoLiberar={vi.fn()} />);
+    expect(screen.getByText(/Comanda 12, total R\$\s?45,00, desconto de R\$\s?10,00/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Senha do gerente ou admin/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Autorizar e enviar" })).toBeNull();
+    expect(screen.getByText("Para autorizar, entre neste aparelho com o usuário do caixa, do gerente ou do admin.")).toBeInTheDocument();
+  });
+
+  it("o caixa logado vê o campo da senha", () => {
+    setAppMock({
+      vendasGuardadas: [comDesconto],
+      liberarVendaGuardada: vi.fn(),
+      currentUser: { id: 2, name: "Carla", username: "carla", role: "caixa", permissions: {} },
+    });
+    render(<AvisoVendasGuardadas aoLiberar={vi.fn()} />);
+    expect(screen.getByLabelText(/Senha do gerente ou admin/)).toBeInTheDocument();
+  });
 });
+

@@ -182,6 +182,20 @@ function problemasDoGatilho(sql) {
   if (!/SET search_path = public/.test(cabecalho)) problemas.push("o gatilho não fixa o search_path");
   if (/auth\.role\(\)|auth\.jwt\(\)/.test(corpo)) problemas.push("decide pelo token, que dentro da função continua authenticated");
   if (!/BEGIN\s+IF current_user NOT IN \('authenticated', 'anon'\) THEN\s+RETURN NEW;\s+END IF;/.test(corpo)) problemas.push("não deixa passar o servidor, o dono e a venda do delivery, ou confere algo antes");
+  // Ajuste 1 da revisão: a venda já gravada (antes da migration, ou pelo
+  // recuo) e reenviada pela fila cai na chave única e no 'ja_existia', sem
+  // recusa. Senão ela ficava guardada para sempre no aparelho.
+  const posConta = corpo.indexOf("IF abs(NEW.total");
+  const jaGravada = corpo.match(/IF EXISTS \(SELECT 1 FROM public\.vendas v WHERE v\.id = NEW\.id AND v\.tenant_id = NEW\.tenant_id\) THEN\s+RETURN NEW;\s+END IF;/);
+  if (!jaGravada) problemas.push("o reenvio da venda já gravada recebe a recusa em vez de cair no ja_existia, ou olha vendas de outro estabelecimento");
+  else if (posConta >= 0 && corpo.indexOf(jaGravada[0]) > posConta) problemas.push("a venda já gravada é conferida antes de passar");
+  // Ajuste 1 da revisão: a taxa negativa é desconto sem senha nem ajuste declarado.
+  const taxa = corpo.match(/IF NEW\.valor_taxa < 0 THEN\s+RAISE EXCEPTION '[^']+'\s+USING ERRCODE = '(\w+)';/);
+  if (!taxa) problemas.push("a taxa de serviço negativa passa, e é desconto sem senha");
+  else {
+    if (taxa[1] !== CODIGO_CONTA_NAO_FECHA) problemas.push("a taxa negativa não tem o código que o app reconhece");
+    if (posConta >= 0 && corpo.indexOf(taxa[0]) > posConta) problemas.push("a taxa negativa é conferida depois da conta");
+  }
   if (!/v_base := coalesce\(NEW\.subtotal, 0\) \+ NEW\.valor_taxa;/.test(corpo)) problemas.push("a conta não é subtotal mais taxa, ou a venda sem subtotal escapa");
   const conta = corpo.match(/IF abs\(NEW\.total - greatest\(0, round\(v_base \+ NEW\.valor_ajuste, 2\)\)\) > ([\d.]+) THEN\s+RAISE EXCEPTION '[^']+'\s+USING ERRCODE = '(\w+)';/);
   if (!conta) problemas.push("não confere o total com a conta do checkout");
@@ -215,7 +229,7 @@ describe(`desconto com a autorização registrada no banco (${NOME})`, () => {
     expect(problemasDaPergunta(SQL)).toEqual([]);
   });
 
-  it("o gatilho recusa ao usuário comum a venda com desconto sem autorização e a conta que não fecha", () => {
+  it("o gatilho recusa ao usuário comum a venda com desconto sem autorização, a taxa negativa e a conta que não fecha, e deixa a venda já gravada cair no ja_existia", () => {
     expect(problemasDoGatilho(SQL)).toEqual([]);
   });
 
@@ -323,7 +337,12 @@ describe(`desconto com a autorização registrada no banco (${NOME})`, () => {
       ["RETURNS trigger\nLANGUAGE plpgsql\nSET search_path = public", "RETURNS trigger\nLANGUAGE plpgsql\nSECURITY DEFINER\nSET search_path = public"],
       ["v_base := coalesce(NEW.subtotal, 0) + NEW.valor_taxa;", "v_base := NEW.subtotal + NEW.valor_taxa;"],
       ["round(v_base + NEW.valor_ajuste, 2))) > 0.01 THEN", "round(v_base + NEW.valor_ajuste, 2))) > 1 THEN"],
-      ["USING ERRCODE = 'GMD02'", "USING ERRCODE = 'P0001'"],
+      ["acréscimo.'\n      USING ERRCODE = 'GMD02'", "acréscimo.'\n      USING ERRCODE = 'P0001'"],
+      // ajuste 1 da revisão: a venda já gravada e a taxa negativa
+      ["IF EXISTS (SELECT 1 FROM public.vendas v WHERE v.id = NEW.id AND v.tenant_id = NEW.tenant_id) THEN\n    RETURN NEW;\n  END IF;", ""],
+      ["WHERE v.id = NEW.id AND v.tenant_id = NEW.tenant_id", "WHERE v.id = NEW.id"],
+      ["IF NEW.valor_taxa < 0 THEN", "IF NEW.valor_taxa < -100 THEN"],
+      ["negativa.'\n      USING ERRCODE = 'GMD02'", "negativa.'\n      USING ERRCODE = 'P0001'"],
       ["IF NEW.valor_ajuste < 0\n", "IF NEW.valor_ajuste < -10\n"],
       ["USING ERRCODE = 'GMD01'", "USING ERRCODE = 'P0001'"],
       ["BEFORE INSERT ON public.vendas", "AFTER INSERT ON public.vendas"],

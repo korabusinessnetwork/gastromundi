@@ -15,6 +15,11 @@ import {
   motivoParaGuardar,
   vendasGuardadasDaFila,
   autorizacaoDaVendaGuardada,
+  MOTIVO_VENDA_GUARDADA,
+  vendaGuardadaDaOp,
+  uidsParaLiberar,
+  cargoAutorizaNoAparelho,
+  contarOpsGuardadas,
 } from "./descontoNoBanco";
 
 describe("os códigos e a folga são os da migration 20270212", () => {
@@ -72,7 +77,10 @@ describe("recusaDoDesconto, a resposta da autorizar_desconto como a janela mostr
 describe("falhaAoConfirmarVenda, a recusa do banco ao gravar a venda no checkout", () => {
   it("desconto sem autorização manda aplicar de novo, com a senha", () => {
     expect(falhaAoConfirmarVenda({ code: "GMD01", message: "Desconto sem a autorização..." }))
-      .toMatch(/Abra Desconto \/ Acréscimo e aplique o desconto de novo, com a senha de um gerente ou admin\./);
+      .toMatch(/Toque em Desconto e aplique o desconto de novo, com a senha de um gerente ou admin\./);
+  });
+  it("com o desconto aplicado o botão mostra só Desconto, e a frase cita esse rótulo (ajuste 1 da revisão)", () => {
+    expect(falhaAoConfirmarVenda({ code: "GMD01" })).not.toMatch(/Desconto \/ Acréscimo/);
   });
   it("conta que não fecha manda conferir a comanda", () => {
     expect(falhaAoConfirmarVenda({ code: "GMD02" })).toMatch(/O total não bateu com a conta/);
@@ -138,5 +146,78 @@ describe("autorizacaoDaVendaGuardada", () => {
   });
   it("a conta nunca fica abaixo do desconto (o arredondamento de 1 centavo não trava a autorização)", () => {
     expect(autorizacaoDaVendaGuardada({ desconto: 50.01, subtotal: 50, valorTaxa: 0 })).toEqual({ modo: "fixo", valor: 50.01, base: 50.01 });
+  });
+});
+
+// Ajuste 1 da revisão: a receita do Financeiro e a nota fiscal de uma venda
+// guardada esperam com ela. Antes, a receita subia logo atrás da venda guardada,
+// batia na chave estrangeira da venda (23503) e saía da fila de vez; a nota era
+// pedida a cada minuto e recusada porque a venda não estava no banco.
+describe("vendaGuardadaDaOp, a op que depende de uma venda guardada", () => {
+  const receita = (vendaId, extra = {}) => ({ uid: "r-1", tipo: "insert_lancamento", dados: { id: "l-1", venda_id: vendaId, valor: 45 }, ...extra });
+  const nota = (vendaId) => ({ uid: "n-1", tipo: "emitir_nfce", vendaId, venda: { id: vendaId } });
+
+  it("a receita e a nota da venda guardada dependem dela", () => {
+    const ops = [op(), receita("v-1"), nota("v-1")];
+    expect(vendaGuardadaDaOp(receita("v-1"), ops)).toBe("v-1");
+    expect(vendaGuardadaDaOp(nota("v-1"), ops)).toBe("v-1");
+  });
+
+  it("a da venda que não está guardada (ou que nem está na fila) segue normal", () => {
+    const ops = [op({ retida: null }), receita("v-1"), receita("v-9", { uid: "r-9" })];
+    expect(vendaGuardadaDaOp(receita("v-1"), ops)).toBeNull();
+    expect(vendaGuardadaDaOp(receita("v-9"), ops)).toBeNull();
+  });
+
+  it("lançamento manual, sem venda, e as outras ops não dependem de venda", () => {
+    const ops = [op()];
+    expect(vendaGuardadaDaOp(receita(null), ops)).toBeNull();
+    expect(vendaGuardadaDaOp({ tipo: "insert_venda", payload: { id: "v-1" } }, ops)).toBeNull();
+    expect(vendaGuardadaDaOp({ tipo: "rpc_baixar_estoque", produtoId: 1 }, ops)).toBeNull();
+    expect(vendaGuardadaDaOp(null, ops)).toBeNull();
+    expect(vendaGuardadaDaOp(receita("v-1"), null)).toBeNull();
+  });
+});
+
+describe("uidsParaLiberar, a venda guardada sai da guarda junto com o que esperava por ela", () => {
+  const presa = (uid, vendaId) => ({ uid, tipo: "insert_lancamento", dados: { venda_id: vendaId }, retida: { motivo: MOTIVO_VENDA_GUARDADA, vendaId } });
+
+  it("a venda, a receita e a nota dela", () => {
+    const ops = [op(), presa("r-1", "v-1"), { ...presa("n-1", "v-1"), tipo: "emitir_nfce" }, presa("r-2", "v-2")];
+    expect(uidsParaLiberar(ops, "u-1")).toEqual(["u-1", "r-1", "n-1"]);
+  });
+
+  it("uid que não está na fila não libera nada", () => {
+    expect(uidsParaLiberar([op(), presa("r-1", "v-1")], "u-9")).toEqual([]);
+    expect(uidsParaLiberar(null, "u-1")).toEqual([]);
+  });
+
+  it("não libera outra venda guardada com o mesmo id nem o que ficou guardado por outro motivo", () => {
+    const outra = op({ uid: "u-2" });
+    const porOutroMotivo = { ...presa("r-3", "v-1"), retida: { motivo: "outro", vendaId: "v-1" } };
+    expect(uidsParaLiberar([op(), outra, porOutroMotivo], "u-1")).toEqual(["u-1"]);
+  });
+});
+
+describe("cargoAutorizaNoAparelho, quem pode digitar a senha do gerente no aviso", () => {
+  it("caixa, gerente e admin, como a autorizar_desconto", () => {
+    expect(["caixa", "gerente", "admin"].every(cargoAutorizaNoAparelho)).toBe(true);
+  });
+  it("garçom e os outros cargos, não", () => {
+    expect(cargoAutorizaNoAparelho("garcom")).toBe(false);
+    expect(cargoAutorizaNoAparelho("cozinha")).toBe(false);
+    expect(cargoAutorizaNoAparelho(undefined)).toBe(false);
+  });
+});
+
+describe("contarOpsGuardadas, o que não entra no indicador de envio", () => {
+  it("conta a venda guardada e o que espera por ela, e não as que estão saindo", () => {
+    const ops = [op(), { uid: "r-1", tipo: "insert_lancamento", retida: { motivo: MOTIVO_VENDA_GUARDADA, vendaId: "v-1" } }, op({ uid: "u-2", retida: null })];
+    expect(contarOpsGuardadas(ops)).toBe(2);
+  });
+  it("fila vazia ou torta conta zero", () => {
+    expect(contarOpsGuardadas([])).toBe(0);
+    expect(contarOpsGuardadas(null)).toBe(0);
+    expect(contarOpsGuardadas([null, 3])).toBe(0);
   });
 });
