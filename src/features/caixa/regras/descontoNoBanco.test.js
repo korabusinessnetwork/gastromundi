@@ -117,7 +117,7 @@ describe("vendasGuardadasDaFila", () => {
   it("lista as vendas guardadas do estabelecimento, com comanda, total e desconto", () => {
     expect(vendasGuardadasDaFila([op()], "t-a")).toEqual([{
       uid: "u-1", vendaId: "v-1", comanda: "12", total: 45, desconto: 10, subtotal: 50, valorTaxa: 5,
-      motivo: MOTIVO_DESCONTO_SEM_AUTORIZACAO, enfileiradaEm: "2026-12-19T12:00:00.000Z",
+      motivo: MOTIVO_DESCONTO_SEM_AUTORIZACAO, enfileiradaEm: "2026-12-19T12:00:00.000Z", tenant: "t-a",
     }]);
   });
 
@@ -182,22 +182,38 @@ describe("vendaGuardadaDaOp, a op que depende de uma venda guardada", () => {
 });
 
 describe("uidsParaLiberar, a venda guardada sai da guarda junto com o que esperava por ela", () => {
-  const presa = (uid, vendaId) => ({ uid, tipo: "insert_lancamento", dados: { venda_id: vendaId }, retida: { motivo: MOTIVO_VENDA_GUARDADA, vendaId } });
+  const presa = (uid, vendaId, tenant = "t-a") => ({
+    uid, tipo: "insert_lancamento", dados: { venda_id: vendaId }, retida: { motivo: MOTIVO_VENDA_GUARDADA, vendaId }, __tenant: tenant,
+  });
 
   it("a venda, a receita e a nota dela", () => {
     const ops = [op(), presa("r-1", "v-1"), { ...presa("n-1", "v-1"), tipo: "emitir_nfce" }, presa("r-2", "v-2")];
-    expect(uidsParaLiberar(ops, "u-1")).toEqual(["u-1", "r-1", "n-1"]);
+    expect(uidsParaLiberar(ops, "u-1", "t-a")).toEqual(["u-1", "r-1", "n-1"]);
   });
 
   it("uid que não está na fila não libera nada", () => {
-    expect(uidsParaLiberar([op(), presa("r-1", "v-1")], "u-9")).toEqual([]);
-    expect(uidsParaLiberar(null, "u-1")).toEqual([]);
+    expect(uidsParaLiberar([op(), presa("r-1", "v-1")], "u-9", "t-a")).toEqual([]);
+    expect(uidsParaLiberar(null, "u-1", "t-a")).toEqual([]);
   });
 
   it("não libera outra venda guardada com o mesmo id nem o que ficou guardado por outro motivo", () => {
     const outra = op({ uid: "u-2" });
     const porOutroMotivo = { ...presa("r-3", "v-1"), retida: { motivo: "outro", vendaId: "v-1" } };
-    expect(uidsParaLiberar([op(), outra, porOutroMotivo], "u-1")).toEqual(["u-1"]);
+    expect(uidsParaLiberar([op(), outra, porOutroMotivo], "u-1", "t-a")).toEqual(["u-1"]);
+  });
+
+  // A-01 da revisão de segurança da rodada 210: dois estabelecimentos no mesmo
+  // navegador. A sessão de B não tira da guarda a venda de A.
+  it("a venda guardada de outro estabelecimento não sai da guarda por esta sessão", () => {
+    const ops = [op(), presa("r-1", "v-1")];
+    expect(uidsParaLiberar(ops, "u-1", "t-b")).toEqual([]);
+    expect(uidsParaLiberar(ops, "u-1", null)).toEqual([]);
+    expect(uidsParaLiberar(ops, "u-1")).toEqual([]);
+  });
+
+  it("o que espera por uma venda com o mesmo id, mas de outro estabelecimento, fica", () => {
+    const ops = [op(), presa("r-1", "v-1"), presa("r-b", "v-1", "t-b")];
+    expect(uidsParaLiberar(ops, "u-1", "t-a")).toEqual(["u-1", "r-1"]);
   });
 });
 

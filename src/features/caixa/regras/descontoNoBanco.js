@@ -132,7 +132,9 @@ const numero = (v) => {
 
 /**
  * As vendas guardadas na fila deste estabelecimento, com o que o aviso mostra:
- * comanda, total e desconto (em reais, positivo; zero sem desconto).
+ * comanda, total e desconto (em reais, positivo; zero sem desconto). Cada item
+ * leva o estabelecimento da op, para quem expõe a lista conferir de novo na
+ * hora de desenhar (A-01 da revisão de segurança da rodada 210).
  *
  * @param {any[]} ops - a fila (`filaOffline.listar()`)
  * @param {string|null|undefined} tenant - o estabelecimento da sessão
@@ -155,6 +157,7 @@ export function vendasGuardadasDaFila(ops, tenant) {
         valorTaxa: round2(venda.valorTaxa),
         motivo: op.retida.motivo ?? null,
         enfileiradaEm: op.enfileiradaEm ?? null,
+        tenant: op.__tenant ?? null,
       };
     });
 }
@@ -182,23 +185,30 @@ export function vendaGuardadaDaOp(op, ops) {
   return guardada ? vendaId : null;
 }
 
+const doEstabelecimento = (op, tenant) => (op?.__tenant ?? null) === (tenant ?? null);
+
 /**
  * Os uids que saem da guarda quando um gerente autoriza a venda guardada `uid`:
  * ela e o que ficou esperando por ela (a receita e a nota). Na próxima passada
  * a venda sobe primeiro, porque a fila não muda de ordem.
  *
+ * Só a fila do estabelecimento da sessão (A-01 da revisão de segurança da
+ * rodada 210): a venda guardada de outro estabelecimento no mesmo navegador
+ * não sai da guarda por esta sessão, e nada de outro estabelecimento sai junto.
+ *
  * @param {any[]} ops - a fila
  * @param {string} uid - a venda guardada
+ * @param {string|null|undefined} tenant - o estabelecimento da sessão
  * @returns {string[]}
  */
-export function uidsParaLiberar(ops, uid) {
+export function uidsParaLiberar(ops, uid, tenant) {
   if (!Array.isArray(ops)) return [];
   const venda = ops.find((o) => o?.uid === uid);
-  if (!venda) return [];
+  if (!venda || !doEstabelecimento(venda, tenant)) return [];
   const vendaId = idDaVenda(venda);
   return ops
-    .filter((o) => o?.uid === uid
-      || (vendaId && o?.retida?.motivo === MOTIVO_VENDA_GUARDADA && o.retida.vendaId === vendaId))
+    .filter((o) => doEstabelecimento(o, tenant) && (o?.uid === uid
+      || (vendaId && o?.retida?.motivo === MOTIVO_VENDA_GUARDADA && o.retida.vendaId === vendaId)))
     .map((o) => o.uid);
 }
 

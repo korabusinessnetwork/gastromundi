@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { OfflineContext } from "./OfflineContext";
+import { useSessao } from "./SessaoContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useStatusRede } from "@/hooks/useStatusRede";
 import { filaOffline, contarPendenciasFiscais, assinarFilaOffline } from "@/lib/offline/filaApp";
@@ -27,6 +28,14 @@ export function useOfflineCarga() {
 
 export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   const redeOnline = useStatusRede();
+  // Quem está logado. O estabelecimento da sessão é o do token (`tenantIdRef`),
+  // o mesmo com que a fila carimba cada op e o reenvio filtra; o login e o
+  // logout gravam o ref junto com o `currentUser`, e é a troca do
+  // `currentUser` que redesenha este provedor e o lê de novo. O `tenant` da
+  // sessão não serve aqui: ele vem da carga e continua o do estabelecimento
+  // anterior até a carga do novo terminar.
+  const { currentUser } = useSessao();
+  const tenantDaSessao = currentUser ? (tenantIdRef.current ?? null) : null;
   // A última carga de dados não alcançou o banco e o app seguiu com o que
   // estava salvo neste computador (o snapshot). É um sinal DIFERENTE do
   // `redeOnline`: `navigator.onLine` só sabe se a placa de rede deste aparelho
@@ -51,10 +60,22 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   // Rodada 210 (TD036, quarta parte): vendas que o banco recusou por um motivo
   // que só uma pessoa resolve (o desconto sem autorização, da aba aberta antes
   // da atualização). Ficam guardadas na fila, deste estabelecimento, com o
-  // aviso no caixa. A lista é relida depois de cada passada do reenvio e ao
-  // liberar uma delas.
+  // aviso no caixa. A lista é relida depois de cada passada do reenvio, ao
+  // liberar uma delas, e quando o login ou o estabelecimento da sessão muda.
   const lerVendasGuardadas = () => vendasGuardadasDaFila(filaOffline.listar(), tenantIdRef.current);
   const [vendasGuardadas, setVendasGuardadas] = useState(lerVendasGuardadas);
+  // A-01 da revisão de segurança da rodada 210: o caixa de A sai e alguém de B
+  // entra na mesma aba. Nem o logout nem o login reliam a lista, e o reenvio
+  // só roda depois da carga: durante a carga de B, o aviso mostrava a venda
+  // guardada de A e deixava digitar a senha. Agora são três camadas: a lista
+  // exposta mostra só as do estabelecimento da sessão (conferido a cada
+  // desenho, sem esperar releitura), a lista é relida quando o login ou o
+  // estabelecimento muda, e o liberar recusa a venda de outro estabelecimento.
+  const logado = Boolean(currentUser);
+  const vendasDaSessao = useMemo(
+    () => (logado ? vendasGuardadas.filter((v) => (v.tenant ?? null) === tenantDaSessao) : []),
+    [vendasGuardadas, tenantDaSessao, logado],
+  );
   // Tudo o que está guardado (a venda e o que espera por ela), para o
   // indicador "Enviando pedidos guardados" não contar o que não está saindo.
   const [opsGuardadas, setOpsGuardadas] = useState(() => contarOpsGuardadas(filaOffline.listar()));
@@ -70,6 +91,13 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
     atualizarVendasGuardadas();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
+
+  // Trocou quem está logado ou o estabelecimento da sessão (inclusive no
+  // logout, que zera os dois): a lista é relida com o estabelecimento novo.
+  useEffect(() => {
+    atualizarVendasGuardadas();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- relê só na troca de login ou de estabelecimento
+  }, [currentUser?.id, tenantDaSessao]);
 
   // O carimbo conta o que aconteceu na ÚLTIMA carga, e nada relê os dados
   // sozinho depois. Se ele nunca se apagasse, a tela seguiria afirmando no
@@ -98,9 +126,10 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
 
   // A venda guardada que um gerente autorizou volta a subir na próxima passada
   // do reenvio (quem chama dispara a passada), e com ela a receita e a nota que
-  // esperavam por ela (ajuste 1 da revisão).
+  // esperavam por ela (ajuste 1 da revisão). Venda de outro estabelecimento não
+  // sai da guarda por esta sessão (A-01 da revisão de segurança).
   const liberarVendaGuardada = (uid) => {
-    for (const u of uidsParaLiberar(filaOffline.listar(), uid)) filaOffline.atualizarPorUid(u, { retida: null });
+    for (const u of uidsParaLiberar(filaOffline.listar(), uid, tenantIdRef.current)) filaOffline.atualizarPorUid(u, { retida: null });
     atualizarVendasGuardadas();
   };
 
@@ -110,11 +139,11 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   const atualizarVendasGuardadasEstavel = useFuncaoEstavel(atualizarVendasGuardadas);
 
   const valorOffline = useMemo(() => ({
-    redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas, opsGuardadas,
+    redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas: vendasDaSessao, opsGuardadas,
     enfileirarOffline: enfileirarOfflineEstavel,
     recarregarDadosDoEstabelecimento: recarregarDadosEstavel,
     liberarVendaGuardada: liberarVendaGuardadaEstavel,
-  }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas, opsGuardadas,
+  }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasDaSessao, opsGuardadas,
     enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel]);
 
   // ── Carga e dreno (só o AppProvider chama) ──────────────────────

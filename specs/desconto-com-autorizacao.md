@@ -233,9 +233,14 @@ recusa ("Esta venda já foi registrada") que contradiz o próprio aviso (ajuste 
     mutantes da guarda (41 mutantes e a mensalidade depois da senha).
 
 ## 6. Edge cases
-- **Desconto aplicado e depois removido** (Remover, na janela ou no resumo): a venda sai sem desconto; a
-  autorização fica na trilha sem uso, ligada a um id que pode nunca virar venda. Não abre nada: ela só vale
-  para a venda daquele id.
+- **Desconto aplicado e depois removido** (Remover, na janela ou no resumo), ou checkout abandonado: a venda
+  sai sem desconto, ou não sai; a autorização fica na trilha sem uso, ligada a um id que pode nunca virar
+  venda. Ela não fica presa à conta que o gerente viu: o id é escolhido pelo aparelho, e pela API a
+  autorização que ficou sem venda pode ser usada numa outra venda gravada com aquele id, com o percentual
+  valendo sobre a conta dessa venda, que pode ser maior que a conta que o gerente viu. A coluna `base` é
+  gravada e não é conferida. O efeito não passa do que o resíduo do subtotal vindo do aparelho já permite, e
+  esse dá o mesmo prejuízo sem senha nenhuma (seção Resíduos); limitar o percentual à conta autorizada só
+  passa a valer quando o preço for calculado no servidor (TD049). B-1 da revisão de segurança.
 - **Desconto trocado** (aplicar outro valor ou modo): a nova autorização substitui a anterior da venda.
 - **Conta que muda depois de autorizar** (item removido, taxa ligada ou desligada): o percentual vale sobre a
   conta da venda gravada, como a tela calcula; o fixo maior que a conta nova é barrado pela tela
@@ -265,7 +270,9 @@ recusa ("Esta venda já foi registrada") que contradiz o próprio aviso (ajuste 
   a venda continua guardada.
 - **Duas vendas guardadas**: o aviso lista as duas, cada uma com o próprio campo da senha.
 - **Venda guardada de outro estabelecimento no mesmo navegador**: não aparece no aviso desta sessão (fica
-  para o dono, como toda op de outro estabelecimento).
+  para o dono, como toda op de outro estabelecimento), nem logo depois de trocar de login na mesma aba,
+  durante a carga do estabelecimento novo; e a sessão nova não a tira da guarda (A-01 da revisão de
+  segurança).
 - **Muitas tentativas no aviso**: a frase do banco no aviso; a venda continua guardada.
 - **Percentual com mais de quatro casas**: guardado com quatro; a diferença no desconto fica abaixo de 1
   centavo até contas de dezenas de milhares de reais.
@@ -364,6 +371,12 @@ editado.
   cima (o botão Recarregar não pode ficar coberto) e tampa o começo do aviso da venda até recarregar.
 - **Desconto autorizado e removido** deixa a autorização na trilha sem venda; um relatório de descontos
   autorizados precisa cruzar com `vendas.valor_ajuste`.
+- **Autorização sem venda vale para outra venda com o mesmo id** (B-1 da revisão de segurança): o id é
+  escolhido pelo aparelho, e pela API a autorização que ficou sem venda (checkout abandonado, desconto
+  removido) pode ser usada numa outra venda com aquele id, com o percentual sobre a conta dessa venda, que pode
+  ser maior que a conta que o gerente viu; a coluna `base` é gravada e não é conferida. O efeito não passa do
+  resíduo do subtotal vindo do aparelho, que dá o mesmo prejuízo sem senha nenhuma; limitar o percentual à
+  conta autorizada só passa a valer quando o preço for calculado no servidor (TD049).
 
 ## Ajuste 1 da revisão (2026-12-19)
 O revisor independente apontou três pontos obrigatórios e três menores. Cada um foi conferido no código antes
@@ -515,4 +528,60 @@ outras provam o contrato em que a correção do app se apoia (a recusa com a fra
 `ja_existia` depois). Os pontos 1 e 2 são de documento, sem teste. `npm run lint` sem erro; `npm test` 517
 arquivos e 7285 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1039 conferências, 0 falhas,
 com a migration aplicando duas vezes. A migration mudou só no comentário do cabeçalho e continua não aplicada
+no Supabase. Nada do delivery foi editado.
+
+## Integração da rodada (revisão de segurança, 2026-12-19)
+A revisão de segurança da rodada apontou um achado de gravidade média (A-01), confirmado pela verificação
+adversarial, e um ponto de documento (B-1). Os dois foram conferidos no código antes de mexer.
+
+**A-01, a venda guardada de outro estabelecimento aparecia no aviso depois de trocar de login na mesma aba**
+(corrigido). O caixa de A sai e alguém de B entra na mesma aba. A lista das vendas guardadas era calculada com
+o estabelecimento da sessão só quando a fila era relida (na hidratação, no fim de cada passada do reenvio,
+quando a fila mudava em outra aba e ao liberar); o logout e o login não reliam, e o reenvio só roda depois da
+carga. Enquanto a carga de B rodava, o aviso mostrava a venda guardada de A (comanda, total e desconto) e
+deixava digitar a senha: a autorização ia ao banco com o login de B e o id da venda de A (gravava uma
+autorização avulsa em B e gastava tentativa de senha de B), e o liberar tirava a venda de A da guarda, porque
+não conferia o estabelecimento. O banco não misturava nada e a venda não se perdia (quando A voltava, ela
+recebia GMD01 e ficava guardada de novo), mas o edge case da seção 6 e a regra de que um estabelecimento nunca
+vê nada de outro eram quebrados. A correção é em camadas, sem depender do momento da releitura:
+- cada item da lista guarda o estabelecimento da op (`vendasGuardadasDaFila`);
+- a lista que o `OfflineProvider` expõe mostra só as do estabelecimento da sessão, conferido a cada desenho.
+  O estabelecimento é o do token (`tenantIdRef`, o mesmo com que a fila carimba cada op e o reenvio filtra),
+  e é a troca de quem está logado (`currentUser`, de `useSessao`) que redesenha o provedor e o lê de novo. O
+  `tenant` da sessão não serve aqui: ele vem da carga e continua o do estabelecimento anterior até a carga do
+  novo terminar;
+- a lista é relida quando muda quem está logado ou o estabelecimento da sessão, inclusive no logout;
+- o liberar recusa a venda de outro estabelecimento e não leva junto nada de outro estabelecimento
+  (`uidsParaLiberar` recebe o estabelecimento da sessão).
+
+Para o estabelecimento certo nada muda: a venda guardada continua no aviso, não sobe sozinha e sobe com a
+senha do gerente. Nada mudou no banco nem na migration.
+
+**B-1, a autorização sem venda** (documento). A seção 6 dizia que a autorização que ficou sem venda "só vale
+para a venda daquele id", o que promete mais do que entrega. A frase foi reescrita com o que acontece, e a
+mesma linha foi para os Resíduos. Nada mudou no banco nem no app.
+
+**Critério novo**
+34. Depois de sair e entrar com outro estabelecimento na mesma aba, o aviso não mostra a venda guardada do
+    anterior, nem durante a carga do novo nem depois, e nenhum desenho sem login ou com o login novo expõe
+    essa venda; o liberar pela sessão nova não tira a venda do anterior da guarda, nada vai ao banco para
+    autorizá-la e ela não é reenviada; quando o estabelecimento anterior volta a entrar, a venda dele está no
+    aviso já durante a carga, não sobe sozinha e sobe com a senha do gerente. Prova:
+    `AppContext.vendaGuardadaNaFila.test.jsx`, os três testes de "troca de estabelecimento na mesma aba";
+    `descontoNoBanco.test.js`, "a venda guardada de outro estabelecimento não sai da guarda por esta sessão" e
+    "o que espera por uma venda com o mesmo id, mas de outro estabelecimento, fica".
+
+**Vistos falhando antes, pelo motivo certo.** No contexto, com o provedor de antes: durante a carga de B, a
+lista trazia a venda de A ("expected [ { … } ] to deeply equal []"); o liberar pela sessão de B tirou o
+carimbo da venda de A ("expected null to match object { motivo, codigo }"); e, com A de volta, a venda dele só
+reaparecia depois do reenvio ("expected [] to deeply equal [ ObjectContaining … ]"). Nas regras, com a função
+de antes, os dois testes novos e o item com o estabelecimento falharam. Conferido também por mutação, uma
+camada de cada vez: sem a conferência a cada desenho cai o primeiro teste do contexto, sem a releitura na
+troca de login cai o terceiro, e com o liberar sem o estabelecimento da sessão cai o segundo. Os testes de
+`uidsParaLiberar` que já existiam passaram a mandar o estabelecimento (a assinatura mudou) e, com a função de
+antes, continuam passando: para o estabelecimento certo, o comportamento é o mesmo. O item esperado de
+`vendasGuardadasDaFila` ganhou o campo `tenant`.
+
+**Verificação.** Testes novos: 5 (3 no contexto da fila, 2 nas regras). `npm run lint` sem erro; `npm test`
+517 arquivos e 7290 testes, verde; `npm run build` limpo. A migration não foi editada e continua não aplicada
 no Supabase. Nada do delivery foi editado.

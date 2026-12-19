@@ -32,6 +32,8 @@ const banco = vi.hoisted(() => ({
   // regra vendas_assinatura_select esconde as vendas da consulta do gatilho, e
   // a autorizar_desconto recusa pela mensalidade.
   mensalidadeBloqueada: false,
+  // A-01 da revisão de segurança: o que o login devolve (o token diz o estabelecimento).
+  proximoLogin: null,
 }));
 
 const mockSupabase = vi.hoisted(() => {
@@ -151,7 +153,7 @@ const mockSupabase = vi.hoisted(() => {
     auth: {
       getSession: () => Promise.resolve({ data: { session: banco.sessao } }),
       signOut: () => Promise.resolve({ error: null }),
-      signInWithPassword: () => Promise.resolve({ data: null, error: { message: "nao usado" } }),
+      signInWithPassword: () => Promise.resolve(banco.proximoLogin ?? { data: null, error: { message: "nao usado" } }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
     },
   };
@@ -166,6 +168,7 @@ vi.mock("@/lib/observabilidade", () => ({
   reportarInconsistencia: vi.fn(),
   setTenantObservabilidade: vi.fn(),
 }));
+vi.mock("@/lib/captcha", () => ({ tokenDoCaptcha: vi.fn(() => Promise.resolve(null)) }));
 vi.mock("@/components/shared/IndicadorRede", () => ({ default: () => null }));
 vi.mock("@/components/shared/PonteLocalBridge", () => ({ default: () => null }));
 vi.mock("@/components/shared/ImpressaoLancamentosBridge", () => ({ default: () => null }));
@@ -182,8 +185,9 @@ vi.mock("@/features/tenant/dados/tenant", () => ({
 
 import { reportarFalha } from "@/lib/observabilidade";
 import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
+import { buscarBootstrapTenant } from "@/features/tenant/dados/tenant";
 import { filaOffline } from "@/lib/offline/filaApp";
-import { guardarTokenDeTeste, PERFIL_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
+import { guardarTokenDeTeste, PERFIL_DE_TESTE, TOKEN_DE_TESTE, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 import { AppProvider } from "./AppContext";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 
@@ -222,10 +226,11 @@ async function rede(ligada) {
   for (let i = 0; i < 5; i++) await act(async () => {});
 }
 
-function montar() {
+function montar(aoDesenhar) {
   const app = { current: null };
   function Sonda() {
     app.current = useContextoCompleto();
+    aoDesenhar?.(app.current);
     return null;
   }
   render(<AppProvider><Sonda /></AppProvider>);
@@ -240,7 +245,7 @@ beforeEach(() => {
     online: true, vendas: new Map(), vendaItens: [], vendaPagamentos: [], comandasApagadas: [],
     saldo: new Map([[1, 50], [4, 40]]), opsAplicadas: new Set(), escritasNegadasPorRede: 0,
     perderRespostaDaProximaBaixa: false, rpcs: [], autorizacoes: new Map(), recusarProxima: null,
-    lancamentos: [], lancamentosRecusados: [], mensalidadeBloqueada: false,
+    lancamentos: [], lancamentosRecusados: [], mensalidadeBloqueada: false, proximoLogin: null,
     // Rodada 193 (C9): a fila só é reenviada com alguém logado. O caixa entra
     // como no salão: sessão no Auth, token guardado e perfil ativo.
     sessao: { access_token: TOKEN_DE_TESTE, user: { id: PERFIL_DE_TESTE.auth_id } },
@@ -472,3 +477,146 @@ describe("venda com desconto sem autorização que chega pela fila (rodada 210)"
   });
 });
 
+
+
+// A-01 da revisão de segurança da rodada 210. Dois estabelecimentos no mesmo
+// navegador: o caixa de A sai e alguém de B entra na mesma aba. A lista das
+// vendas guardadas era calculada com o estabelecimento da sessão só nas
+// releituras da fila (hidratação, fim de cada passada do reenvio, outra aba,
+// liberar), e nem o logout nem o login reliam. Enquanto a carga de B rodava (o
+// reenvio só roda depois dela), o aviso mostrava a venda de A (comanda, total,
+// desconto) e deixava digitar a senha: a autorização ia com o login de B e o id
+// da venda de A, e o liberar tirava a venda de A da guarda.
+describe("troca de estabelecimento na mesma aba (A-01 da revisão de segurança da rodada 210)", () => {
+  const TENANT_B = "66666666-6666-6666-6666-666666666666";
+  const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const tokenDe = (tenant, sub) => `${b64url({ alg: "HS256" })}.${b64url({ sub, app_metadata: { tenant_id: tenant } })}.x`;
+  const TOKEN_B = tokenDe(TENANT_B, "auth-b");
+  const PERFIL_B = { id: 2, name: "Bia", username: "bia", role: "admin", auth_id: "auth-b", permissions: null };
+  const TITULO_DO_AVISO = "Uma venda está guardada neste aparelho";
+
+  /** Segura a próxima carga do estabelecimento até o teste soltar. */
+  function segurarProximaCarga() {
+    const carga = {};
+    buscarBootstrapTenant.mockImplementationOnce(() => new Promise((resolver) => {
+      carga.soltar = () => resolver({ data: null, error: null });
+    }));
+    return carga;
+  }
+
+  /**
+   * Entra como no salão: o Auth devolve o token do estabelecimento e o perfil
+   * é achado. Não espera a carga: devolve a promessa do login dentro de um
+   * objeto, senão a função assíncrona esperaria por ela.
+   */
+  async function entrar(app, perfil, token) {
+    banco.perfil = perfil;
+    banco.sessao = { access_token: token, user: { id: perfil.auth_id } };
+    banco.proximoLogin = { data: { user: { id: perfil.auth_id }, session: { access_token: token } }, error: null };
+    window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: token }));
+    let login;
+    await act(async () => { login = app.current.login(perfil.username, "senha"); });
+    for (let i = 0; i < 5; i++) await act(async () => {});
+    return { login };
+  }
+
+  async function sair(app) {
+    await act(async () => { await app.current.logout(); });
+    for (let i = 0; i < 3; i++) await act(async () => {});
+    expect(app.current.currentUser).toBeNull();
+  }
+
+  async function soltar(carga, login) {
+    await act(async () => { carga.soltar(); });
+    let r;
+    await act(async () => { r = await login; });
+    expect(r).toEqual({ ok: true });
+    for (let i = 0; i < 5; i++) await act(async () => {});
+  }
+
+  const opDeA = () => filaOffline.listar().find((op) => op.payload?.id === "venda-aba-antiga");
+
+  /**
+   * A guarda a venda com desconto, sai, e B entra com a carga de B ainda
+   * rodando. `desenhos` guarda, de cada desenho, quem estava logado e as vendas
+   * guardadas que o contexto expunha.
+   */
+  async function vendaDeAGuardadaEBEntrando() {
+    const desenhos = [];
+    const app = montar((ctx) => desenhos.push({ usuario: ctx.currentUser?.username ?? null, vendas: ctx.vendasGuardadas }));
+    await act(async () => {});
+    await rede(false);
+    await act(async () => { await app.current.addSale(VENDA_COM_DESCONTO); });
+    await rede(true);
+    expect(opDeA()).toMatchObject({ __tenant: TENANT_DE_TESTE, retida: expect.objectContaining({ codigo: "GMD01" }) });
+    expect(screen.getByText(TITULO_DO_AVISO)).toBeInTheDocument();
+
+    await sair(app);
+    const cargaDeB = segurarProximaCarga();
+    const { login: loginDeB } = await entrar(app, PERFIL_B, TOKEN_B);
+    expect(app.current.currentUser).toMatchObject({ username: "bia" });
+    expect(app.current.loading).toBe(true);
+    return { app, cargaDeB, loginDeB, desenhos };
+  }
+
+  it("o aviso de B não mostra a venda guardada de A, nem durante a carga de B nem depois", async () => {
+    const { app, cargaDeB, loginDeB, desenhos } = await vendaDeAGuardadaEBEntrando();
+
+    expect(app.current.vendasGuardadas).toEqual([]);
+    expect(screen.queryByText(TITULO_DO_AVISO)).toBeNull();
+    expect(screen.queryByText(/Comanda 12/)).toBeNull();
+    expect(screen.queryByLabelText(/Senha do gerente ou admin para autorizar a Comanda 12/)).toBeNull();
+
+    await soltar(cargaDeB, loginDeB);
+    expect(app.current.vendasGuardadas).toEqual([]);
+    expect(screen.queryByText(TITULO_DO_AVISO)).toBeNull();
+    // Nem um desenho só, sem ninguém logado ou com B, expôs a venda de A: a
+    // lista não depende de ser relida a tempo.
+    expect(desenhos.some((d) => d.usuario === "ana" && d.vendas.length === 1)).toBe(true);
+    expect(desenhos.filter((d) => d.usuario !== "ana" && d.vendas.length > 0)).toEqual([]);
+    // A venda de A continua guardada no aparelho, de A.
+    expect(opDeA()).toMatchObject({ __tenant: TENANT_DE_TESTE, retida: expect.objectContaining({ codigo: "GMD01" }) });
+  });
+
+  it("liberar pela sessão de B não tira a venda de A da guarda nem chama a autorização com o id dela", async () => {
+    const { app, cargaDeB, loginDeB } = await vendaDeAGuardadaEBEntrando();
+    const { uid } = opDeA();
+
+    // A ação de liberar com o uid da venda de A (uma referência que tenha
+    // sobrado na tela, por exemplo) não mexe na fila de outro estabelecimento.
+    await act(async () => { app.current.liberarVendaGuardada(uid); });
+    expect(opDeA().retida).toMatchObject({ motivo: "desconto_sem_autorizacao", codigo: "GMD01" });
+
+    await soltar(cargaDeB, loginDeB);
+    expect(opDeA().retida).toMatchObject({ motivo: "desconto_sem_autorizacao", codigo: "GMD01" });
+    expect(banco.rpcs.filter((c) => c.nome === "autorizar_desconto")).toEqual([]);
+    expect(banco.autorizacoes.size).toBe(0);
+    expect(gravacoesDa("venda-aba-antiga")).toHaveLength(1);
+  });
+
+  it("quando A volta a entrar, a venda dele aparece de novo no aviso, guardada como estava, e sobe com a senha", async () => {
+    const { app, cargaDeB, loginDeB } = await vendaDeAGuardadaEBEntrando();
+    await soltar(cargaDeB, loginDeB);
+    await sair(app);
+
+    // A entra de novo: a venda dele está no aviso já durante a carga.
+    const cargaDeA = segurarProximaCarga();
+    const { login: loginDeA } = await entrar(app, PERFIL_DE_TESTE, TOKEN_DE_TESTE);
+    expect(app.current.currentUser).toMatchObject({ username: "ana" });
+    expect(app.current.loading).toBe(true);
+    expect(app.current.vendasGuardadas).toEqual([expect.objectContaining({ vendaId: "venda-aba-antiga", desconto: 5, total: 45 })]);
+    expect(screen.getByText(TITULO_DO_AVISO)).toBeInTheDocument();
+
+    // O reenvio da sessão de A não a manda de novo sozinha.
+    await soltar(cargaDeA, loginDeA);
+    expect(gravacoesDa("venda-aba-antiga")).toHaveLength(1);
+    expect(screen.getByText(/Comanda 12, total R\$\s?45,00, desconto de R\$\s?5,00/)).toBeInTheDocument();
+
+    // O gerente de A autoriza no aviso, e a venda sobe como antes.
+    await digitarSenhaEAutorizar("senha-do-gil");
+    expect(banco.autorizacoes.get("venda-aba-antiga")).toMatchObject({ p_venda_id: "venda-aba-antiga", p_valor: 5 });
+    expect(banco.vendas.has("venda-aba-antiga")).toBe(true);
+    expect(filaOffline.tamanho()).toBe(0);
+    expect(app.current.vendasGuardadas).toEqual([]);
+  });
+});
