@@ -338,7 +338,9 @@ describe("SubprodutosView, a quantidade em estoque pede a senha", () => {
     await user.type(campoQuantidade(), "12");
 
     expect(campoSenha()).not.toBeInTheDocument();
-    expect(screen.getByText(/estoque liberado por gil gerente/i)).toBeInTheDocument();
+    // Na janela (o topo da tela diz o mesmo desde o ajuste da revisão do ajuste).
+    const dialogo = screen.getByText("Editar Subproduto").closest(".subprodutos-view__modal");
+    expect(within(dialogo).getByText(/estoque liberado por gil gerente/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /salvar alterações/i }));
     await waitFor(() => expect(chamadas("salvar_subproduto")).toHaveLength(2));
     expect(chamadas("salvar_subproduto")[1].args[0]).toMatchObject({ p_quantidade: 12 });
@@ -486,12 +488,103 @@ describe("SubprodutosView, ajuste da revisão da rodada 214", () => {
     await user.click(screen.getByRole("button", { name: /editar/i }));
     await user.clear(campoQuantidade());
     await user.type(campoQuantidade(), "12");
-    expect(screen.getByText(/estoque liberado por gil gerente/i)).toBeInTheDocument();
     const dialogo = screen.getByText("Editar Subproduto").closest(".subprodutos-view__modal");
+    expect(within(dialogo).getByText(/estoque liberado por gil gerente/i)).toBeInTheDocument();
     await user.click(within(dialogo).getByRole("button", { name: "Bloquear" }));
 
     await waitFor(() => expect(chamadas("bloquear_estoque")).toHaveLength(1));
     expect(campoSenha()).toBeInTheDocument();
     expect(screen.getByText("Editar Subproduto")).toBeInTheDocument();
+  });
+});
+
+// Ajuste da revisão do ajuste da rodada 214. Ponto 1: depois de uma gravação
+// sem internet, a janela manda conferir a lista antes de criar de novo, mas a
+// lista não recarregava (a tela não tem tempo real): se o pedido chegou ao
+// banco antes de a conexão cair, a pessoa não via o item e criava de novo.
+// Ponto 5: o topo dizia "Liberado por X", que no Cardápio não diz o que foi
+// liberado.
+describe("SubprodutosView, ajuste da revisão do ajuste da rodada 214", () => {
+  const FRITAS = {
+    id: "sp-fritas",
+    nome: "Fritas P",
+    categoria: "Acompanhamentos",
+    preco: 7.5,
+    unidade_medida: "Unidade",
+    controla_estoque: false,
+    ativo: true,
+    estoque_subprodutos: null,
+  };
+  const SEM_INTERNET = { message: "TypeError: Failed to fetch", details: "", hint: "", code: "" };
+
+  async function criarFritasSemInternet(user) {
+    mockSupabase.current.setRpcError("salvar_subproduto", SEM_INTERNET);
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByRole("button", { name: /novo subproduto/i }));
+    await user.type(screen.getByPlaceholderText(/ex: fritas p/i), "Fritas P");
+    await user.type(screen.getByPlaceholderText("0,00"), "7.5");
+    await user.click(screen.getByRole("button", { name: /criar subproduto/i }));
+    expect(await screen.findByText(/sem internet\. confira a rede e tente de novo/i)).toBeInTheDocument();
+  }
+
+  it("depois de gravar sem internet, fechar a janela recarrega a lista, e o item que chegou ao banco aparece", async () => {
+    const user = userEvent.setup();
+    await criarFritasSemInternet(user);
+    // O pedido chegou ao banco antes de a conexão cair.
+    respostas({ subprodutos: [BATATA, FRITAS], usos: [] });
+
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(await screen.findByText("Fritas P")).toBeInTheDocument();
+  });
+
+  it("fechada ainda sem internet, a lista recarrega quando a rede volta", async () => {
+    const user = userEvent.setup();
+    await criarFritasSemInternet(user);
+    respostas({ subprodutos: null, erroSubprodutos: { message: "TypeError: Failed to fetch" }, usos: [] });
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByText(/não deu para carregar os subprodutos/i)).toBeInTheDocument();
+
+    respostas({ subprodutos: [BATATA, FRITAS], usos: [] });
+    window.dispatchEvent(new Event("online"));
+
+    expect(await screen.findByText("Fritas P")).toBeInTheDocument();
+    expect(screen.queryByText(/não deu para carregar os subprodutos/i)).not.toBeInTheDocument();
+  });
+
+  it("sem falha de rede, fechar a janela não lê a lista de novo", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    const leituras = () => mockSupabase.current.calls.filter((c) => c.table === "subprodutos" && c.method === "select").length;
+    const antes = leituras();
+    await user.click(screen.getByRole("button", { name: /novo subproduto/i }));
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(leituras()).toBe(antes);
+  });
+
+  it("liberada, o topo da tela diz que é o estoque que está liberado", async () => {
+    const CHEDDAR = {
+      id: "sp-cheddar", nome: "Cheddar", categoria: "Adicionais", preco: 3, unidade_medida: "Unidade",
+      controla_estoque: true, ativo: true, estoque_subprodutos: { quantidade: 6, minimo: 2 },
+    };
+    respostas({ subprodutos: [CHEDDAR], usos: [] });
+    mockSupabase.current.setRpcResult("salvar_subproduto", { data: "sp-cheddar", error: null });
+    mockSupabase.current.setRpcResult("liberar_estoque", {
+      data: { liberado: true, autorizado_por: "Gil Gerente", ate: "2026-12-19T12:15:00Z" }, error: null,
+    });
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Cheddar");
+    await user.click(screen.getByRole("button", { name: /editar/i }));
+    await user.clear(screen.getByLabelText(/qtd\. em estoque/i));
+    await user.type(screen.getByLabelText(/qtd\. em estoque/i), "10");
+    await user.type(screen.getByLabelText(/senha de um gerente ou admin/i), "senha-do-gil");
+    await user.click(screen.getByRole("button", { name: "Liberar e salvar" }));
+    await waitFor(() => expect(screen.queryByText("Editar Subproduto")).not.toBeInTheDocument());
+
+    expect(screen.getByRole("button", { name: "Estoque liberado por Gil Gerente · Bloquear" })).toBeInTheDocument();
   });
 });

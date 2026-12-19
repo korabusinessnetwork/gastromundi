@@ -3,6 +3,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { isErroDeRede } from "@/lib/offline/rede";
+import { reportarFalha } from "@/lib/observabilidade";
 import {
   recusaDoEstoque, CODIGO_LIBERACAO_VENCIDA_NO_BANCO, LIBERACAO_VENCIDA,
 } from "@/features/estoque/regras/liberacaoEstoque";
@@ -75,8 +76,17 @@ export async function salvarSubproduto({ id, nome, categoria, preco, unidadeMedi
     ({ data, error } = await gravar(Number(quantidadeDeAntes ?? 0)));
   }
   if (error) {
-    const recusa = new Error(mensagemDeRecusaSubproduto(error));
+    const mensagem = mensagemDeRecusaSubproduto(error);
+    // Ajuste da revisão do ajuste da rodada 214 (ponto 2): o recado genérico
+    // é a falha que ninguém previu, e só ela é relatada (a rede e as recusas
+    // conhecidas são fluxo esperado), como a recusa desconhecida da
+    // liberação. O contexto leva só a ação e a tabela, nada do que foi digitado.
+    if (mensagem === NAO_SALVOU) reportarFalha(error, { acao: "salvarSubproduto", tabela: "subprodutos" });
+    const recusa = new Error(mensagem);
     recusa.code = error.code ?? null;
+    // O pedido pode ter chegado ao banco antes de a conexão cair: a tela
+    // recarrega a lista ao fechar a janela (ponto 1 do mesmo ajuste).
+    recusa.semInternet = mensagem === SUBPRODUTO_SEM_INTERNET;
     throw recusa;
   }
   return data;

@@ -13,7 +13,9 @@ Editar ou Novo Subproduto) continua com os mesmos campos. O que muda:
   e estabelecimento, com quem deu a senha registrado.
 - Liberada, a tela de subprodutos fica liberada até sair dela, Bloquear ou passar 15 minutos sem gravar; a janela
   seguinte mostra "Estoque liberado por Gil Gerente" no lugar do campo da senha, com o botão Bloquear ao lado, e o
-  topo da tela mostra "Liberado por Gil Gerente · Bloquear", como a tela de Estoque (ajuste da revisão, A-2).
+  topo da tela mostra "Estoque liberado por Gil Gerente · Bloquear", no lugar e no verde da tela de Estoque (ajuste
+  da revisão, A-2; o "Estoque" na frente veio no ajuste da revisão do ajuste, ponto 5, porque no Cardápio "Liberado"
+  sozinho não diz o que foi liberado).
 - **Salvar o nome, o preço, o mínimo ou ligar e desligar o controle de estoque não pede senha.** A janela manda
   a quantidade ao banco só quando ela mudou; vazia, o banco não mexe no saldo. Isso também corrige o salvar
   que voltava o saldo de antes quando uma venda baixava o subproduto com a janela aberta.
@@ -32,7 +34,9 @@ loja bloqueada já era recusada antes da baixa, e a fila sem internet da rodada 
 `baixar_estoque_subproduto` recusam, logo depois da mensalidade, a quantidade vazia, NaN, infinita ou negativa com
 22023 e "A quantidade da baixa do estoque precisa ser um número igual ou maior que zero."; a baixa zero não muda
 nada (devolve o saldo de agora, sem gravar e sem marcar a chave). Nada muda na tela: a venda não manda essas
-quantidades.
+quantidades. **Isso fecha a forma vazia e negativa da baixa, não o zerar:** pela API, a caixa sem a permissão Estoque
+ainda zera ou reduz qualquer saldo com uma baixa positiva de qualquer tamanho, sem trilha, e a baixa não limita as
+casas decimais (resíduos do TD037 e do TD048 item 4, no fim).
 
 ## 2. Fora de escopo
 - Qualquer mudança no delivery (`src/features/delivery`, `src/pages/delivery`, o módulo de delivery do celular,
@@ -46,7 +50,8 @@ quantidades.
   continua chamando a `entrada_estoque` como antes.
 - TD048 itens 2 a 5 (a importação da plataforma sem trilha, a trilha sem tela, o teto fora da `ajustar`, a linha
   zerada apagada sem trilha) e o TD037 (a `entrada_estoque` e as baixas abertas ao caixa sem senha nem trilha). A
-  baixa com quantidade vazia ou negativa, que também estava no TD037, foi fechada aqui, no ajuste da revisão.
+  baixa com quantidade vazia ou negativa, que também estava no TD037, foi fechada aqui, no ajuste da revisão; o
+  zerar com uma baixa positiva enorme e as casas decimais sem limite continuam (resíduos).
 - Uma tela de estoque de subproduto com entrada de mercadoria: a função aceita o modo `entrada`, mas o app só usa
   o ajuste do saldo pela janela de cadastro, como hoje.
 - Aplicar a migration no Supabase e atualizar backlog, notas de atualização e histórico do loop: ficam com o dono
@@ -129,7 +134,9 @@ quantidades.
     administrador.". A recusa sobe com o `code` do banco, para a janela saber que a liberação venceu. Sem internet
     (ajuste da revisão, A-1), a frase do próprio cadastro, `SUBPRODUTO_SEM_INTERNET`, e não a do estoque, que fala
     de entrada de mercadoria; e o recado genérico nunca repassa o texto do navegador nem o técnico do banco: só as
-    frases que o cadastro escreve (P0001 e P0002) aparecem como vieram.
+    frases que o cadastro escreve (P0001 e P0002) aparecem como vieram. O recado genérico é o único relatado ao
+    monitoramento (`reportarFalha`, só com a ação e a tabela), e a recusa sem internet sobe marcada para a tela
+    recarregar a lista (ajuste da revisão do ajuste, pontos 1 e 2).
   - **Recuo (banco ainda sem a 20270216)**: a `salvar_subproduto` de antes recusa a quantidade vazia com
     "Quantidade em estoque inválida."; a camada de dados manda de novo com a quantidade que a janela abriu, como
     era. A senha é pedida pela `liberar_estoque`, que já está em produção desde a rodada 209.
@@ -162,13 +169,16 @@ O campo da senha só aparece quando a pessoa faz a única coisa que o pede (muda
 com a frase do porquê e de quanto tempo vale; o botão diz o que vai acontecer ("Liberar e salvar"). Quem só
 corrige o nome ou o preço não vê senha nenhuma. Depois de liberar, a janela diz quem liberou, e a próxima não pede
 de novo. A senha errada e a liberação vencida aparecem no próprio campo da senha, com o que foi digitado
-preservado. A tela liberada diz isso no topo, no mesmo lugar e com o mesmo verde da tela de Estoque, com o Bloquear
-à mão: quem sai de perto do computador fecha o estoque com um toque, sem precisar sair da tela. Sem internet, a
-janela diz o que fazer em português do dia a dia, e não o texto do navegador.
+preservado. A tela liberada diz "Estoque liberado por" quem liberou no topo, no mesmo lugar e com o mesmo verde da
+tela de Estoque, com o Bloquear à mão: quem sai de perto do computador fecha o estoque com um toque, sem precisar
+sair da tela. Sem internet, a janela diz o que fazer em português do dia a dia, e não o texto do navegador; e a
+lista que ela manda conferir volta do banco ao fechar a janela (ou quando a rede voltar), então o subproduto que
+chegou ao banco antes de a conexão cair aparece ali, em vez de a pessoa criar de novo.
 
 ## 4. Arquivos afetados
 - `supabase/migrations/20270216_estoque_de_subproduto_e_mensalidade.sql` (nova, número reservado)
-- `scripts/cenarios-banco/107-estoque-de-subproduto-e-mensalidade.sql` (novo, número reservado) e
+- `scripts/cenarios-banco/107-estoque-de-subproduto-e-mensalidade.sql` (novo, número reservado; no bloco 12, o
+  resíduo do zerar e das casas decimais como está hoje, ajuste da revisão do ajuste, ponto 3) e
   `scripts/cenarios-banco/rodar.sh` (a migration nova na lista de reaplicação)
 - `scripts/cenarios-banco/40-salvar-subproduto.sql`: a conferência "1 e 2" da refatoração 1.6 criava o subproduto
   já com saldo e o editava com outro saldo, com um login sem cadastro e sem senha; o saldo direto deixou de ser
@@ -176,16 +186,18 @@ janela diz o que fazer em português do dia a dia, e não o texto do navegador.
   controlar não apaga o saldo") é gravado como dono do banco. O saldo com a senha está no cenário 107, bloco 8.
 - `scripts/cenarios-banco/102-estoque-com-autorizacao.sql` (ajuste da revisão, fora do território da rodada,
   porque é consequência direta do ponto 3): as quatro conferências do bloco 16 que esperavam a CHECK (23514) para a
-  baixa com NaN e menos infinito passam a esperar a recusa da própria baixa (22023), que vem antes. A CHECK continua
-  provada no mesmo bloco pela entrada com infinito e pelo mínimo gravado direto.
+  baixa com NaN e menos infinito passam a esperar a recusa da própria baixa (22023), que vem antes. A CHECK do saldo
+  do produto continua provada no mesmo bloco pela entrada com infinito, as do mínimo pelo mínimo gravado direto, e a
+  do saldo do subproduto (`estoque_subprodutos_quantidade_finita`), que só era provada pela baixa, passou a ser
+  provada pelo saldo gravado direto pelo dono do banco (ajuste da revisão do ajuste, ponto 4).
 - `supabase/schema.sql` (a trilha com `subproduto_id` e a CHECK, a nota do gatilho em `estoque_subprodutos`, a
   função nova, a mensalidade e a quantidade na baixa, no índice)
 - `docs/03_REGRAS_DE_NEGOCIO/ESTOQUE.md` (a exceção da mensalidade e a fase 5)
 - `src/features/cardapio/dados/subprodutos.js` (a quantidade só quando muda, o recuo, o `code` da recusa, os
-  recados)
+  recados, a marca da recusa sem internet e o relato do recado genérico)
 - `src/features/cardapio/regras/saldoDoSubproduto.js` (novo: `lerQuantidade`, `quantidadeParaGravar`)
 - `src/features/cardapio/desktop/SubprodutosView.jsx` e `.css` (a liberação na tela, o campo da senha na janela,
-  os rótulos ligados aos campos e os interruptores com nome)
+  os rótulos ligados aos campos e os interruptores com nome, a lista recarregada depois de uma gravação sem internet)
 - `src/features/estoque/dados/notasEntrada.js` (a recusa da mensalidade na importação da nota, que esta rodada
   passa a produzir pela `entrada_estoque`)
 - Testes novos: `src/lib/estoqueDeSubprodutoEMensalidadeSqlGuard.test.js`,
@@ -280,7 +292,8 @@ Critérios do ajuste da revisão (seção "Ajuste da revisão"):
     chave, inclusive pela caixa sem a permissão Estoque. Prova: bloco 12 do cenário 107 ("12. a caixa sem a
     permissão Estoque não soma no saldo do subproduto com a baixa negativa (o defeito: 6 virava 500)", visto
     falhando antes, e as seguintes até "12. e nenhuma chave ficou marcada como aplicada"); no bloco 16 do cenário
-    102, a baixa com NaN e com menos infinito agora recusada pela própria função.
+    102, a baixa com NaN e com menos infinito agora recusada pela própria função. A recusa não impede a baixa positiva
+    de zerar o saldo (critério 29).
 21. A baixa zero não muda nada: devolve o saldo de agora, sem gravar o saldo e sem marcar a chave; o produto sem
     linha ganha a linha com zero, como antes; o subproduto sem linha continua sem linha. Com a loja bloqueada, a
     recusa é a da mensalidade, que vem antes da quantidade. Prova: bloco 12 do cenário 107 ("12. a baixa zero não
@@ -308,13 +321,48 @@ Critérios do ajuste da revisão (seção "Ajuste da revisão"):
     Prova: "mensagemDeRecusaSubproduto, sem internet e recado técnico" e "salvarSubproduto sem internet" em
     `subprodutos.test.js` (11 testes) e "sem internet, a janela diz o que fazer, sem o texto do navegador, e
     continua aberta" em `SubprodutosView.test.jsx`.
-25. Liberada, o topo da tela de subprodutos diz "Liberado por Gil Gerente · Bloquear", como a tela de Estoque;
+25. Liberada, o topo da tela de subprodutos diz "Estoque liberado por Gil Gerente · Bloquear" (o "Estoque" desde o
+    critério 31), como a tela de Estoque;
     bloqueada, não mostra nada; o Bloquear apaga a liberação no banco e a próxima mudança de quantidade pede a senha
     de novo; a janela liberada tem o Bloquear ao lado de quem liberou, que volta a pedir a senha nela mesma. Prova:
     os quatro testes de "SubprodutosView, ajuste da revisão da rodada 214" sobre a liberação.
 26. A nota fiscal sem nenhum item vinculado a produto, com a loja bloqueada, continua gravando sem mexer em saldo
     (resíduo registrado, como está hoje). Prova: "9. a nota sem produto vinculado não passa pela entrada e continua
     gravando com a loja bloqueada (resíduo registrado)" e "9. e não mexe em saldo nenhum", no cenário 107.
+
+Critérios do ajuste da revisão do ajuste (seção "Ajuste da revisão do ajuste"):
+
+27. Depois de uma gravação de subproduto que caiu sem internet, fechar a janela recarrega a lista, e o subproduto que
+    chegou ao banco antes de a conexão cair aparece; fechada ainda sem internet, a tela avisa que não deu para
+    carregar e recarrega quando a rede volta (o evento `online` do navegador), até uma leitura dar certo; sem falha de
+    rede, fechar a janela não lê a lista de novo. A recusa sem internet sobe da camada de dados marcada
+    (`semInternet`), e a recusa do banco não. Prova: "depois de gravar sem internet, fechar a janela recarrega a
+    lista, e o item que chegou ao banco aparece" e "fechada ainda sem internet, a lista recarrega quando a rede volta"
+    (vistos falhando antes) e "sem falha de rede, fechar a janela não lê a lista de novo" em
+    `SubprodutosView.test.jsx`; "sobe marcada como sem internet, para a tela recarregar a lista ao fechar" e "a
+    recusa do banco não" (vistos falhando antes) em `subprodutos.test.js`.
+28. Só o recado genérico ("Não deu para salvar o subproduto. Nada foi gravado, tente de novo.") é relatado, por
+    `reportarFalha(error, { acao: "salvarSubproduto", tabela: "subprodutos" })`, uma vez, com o erro do banco e o
+    contexto só com a ação e a tabela (nada do que foi digitado); a chamada que lança sem ser de rede também. A falta
+    de internet, a liberação vencida, a mensalidade, a regra do cargo, a frase do cadastro, o teto da quantidade e a
+    recusa do banco de antes reenviada com a quantidade de antes não são relatadas. Prova: "salvarSubproduto, a falha
+    que ninguém previu é relatada" em `subprodutos.test.js` (11 testes; os 4 de relato vistos falhando antes).
+29. O spec e o `ESTOQUE.md` dizem com todas as letras que a recusa da baixa fechou a forma vazia e negativa, não o
+    zerar: pela API, a caixa sem a permissão Estoque ainda zera ou reduz qualquer saldo com uma baixa positiva de
+    qualquer tamanho, sem trilha, e a baixa não limita as casas decimais (resíduos do TD037 e do TD048 item 4). Prova
+    de como está hoje: no bloco 12 do cenário 107, "12. resíduo registrado (TD048 item 4): a baixa não limita as casas
+    decimais (6,5 virou 6,49999999999999999999)", "12. resíduo registrado (TD037): a caixa sem a permissão Estoque
+    ainda zera o saldo do subproduto com uma baixa positiva enorme" e "12. resíduo registrado (TD037): e nenhuma das
+    duas deixa trilha".
+30. A CHECK `estoque_subprodutos_quantidade_finita` tem prova de comportamento sem a baixa: o dono do banco, que passa
+    pelo gatilho do saldo, grava NaN e infinito direto em `estoque_subprodutos.quantidade` e recebe 23514 com o nome
+    dela; o menos infinito recebe 23514 da CHECK de antes (`estoque_subprodutos_quantidade_check`, `quantidade >= 0`),
+    que vem antes na ordem dos nomes. Prova: bloco 16 do cenário 102, "16. o saldo NaN do subproduto, gravado direto
+    pelo dono do banco, é recusado pela CHECK" (visto falhando com a CHECK tirada), "16. nem o infinito (o que a baixa
+    com menos infinito gravava)" e "16. e o menos infinito para antes, na CHECK de antes (quantidade >= 0)".
+31. Liberada, o topo da tela de subprodutos diz "Estoque liberado por Gil Gerente · Bloquear", como a janela diz
+    "Estoque liberado por Gil Gerente". Prova: "liberada, o topo da tela diz que é o estoque que está liberado" em
+    `SubprodutosView.test.jsx` (visto falhando antes).
 
 ## 6. Edge cases
 - **A aba aberta antes do deploy, com o banco já com a migration**: a janela velha manda sempre a quantidade de
@@ -341,9 +389,13 @@ Critérios do ajuste da revisão (seção "Ajuste da revisão"):
   resíduo registrado.
 - **Sem internet ao salvar o subproduto**: a janela continua aberta, com o que foi digitado, e diz "Sem internet.
   Confira a rede e tente de novo; se já tinha enviado, confira a lista antes de criar de novo." O pedido pode ter
-  chegado ao banco antes de a conexão cair; criar de novo duplicaria o subproduto novo.
+  chegado ao banco antes de a conexão cair; criar de novo duplicaria o subproduto novo. Ao fechar a janela, a lista
+  volta do banco e mostra o que chegou; fechada ainda sem internet, a tela avisa que não deu para carregar e
+  recarrega sozinha quando a rede voltar. Quem tenta de novo dentro da mesma janela, sem fechar, não vê a lista: a
+  frase é o que o protege.
 - **A baixa com quantidade estranha pela API** (vazia, NaN, infinita ou negativa): recusada com 22023, sem mudar
-  saldo, sem criar a linha e sem marcar a chave. Pelo app ela não acontece; se acontecer (o fator de consumo
+  saldo, sem criar a linha e sem marcar a chave. A baixa positiva enorme (1e30) não é estranha para a função: leva o
+  saldo a zero, sem trilha, e a minúscula (1e-20) grava 20 casas decimais (resíduos do TD037 e do TD048 item 4). Pelo app ela não acontece; se acontecer (o fator de consumo
   negativo gravado pela API, por exemplo), vira o alerta de baixa que falhou, como qualquer baixa recusada, e a fila
   descarta a operação com o alerta em vez de esperar.
 - **A baixa zero** (a conversão de unidade que arredonda para zero): devolve o saldo de agora, sem gravar o saldo e
@@ -435,8 +487,9 @@ construção. Cada um foi conferido no código antes de mexer, e todos se confir
      a linha: o corpo vigente mais a lista exata dos trechos, cada um no lugar listado.
    - **Saída do território, avisada.** O bloco 16 do cenário 102 (rodada 209) esperava a CHECK (23514) para a baixa
      com NaN e menos infinito; a recusa nova vem antes, com 22023. As quatro conferências passaram a esperar a recusa
-     da baixa, sem mudar a descrição, e a CHECK continua provada no mesmo bloco pela entrada e pelo mínimo. Sem isso
-     os cenários ficariam vermelhos por consequência direta deste ponto.
+     da baixa, sem mudar a descrição. Sem isso os cenários ficariam vermelhos por consequência direta deste ponto.
+     (Corrigido no ajuste da revisão do ajuste, ponto 4: este texto dizia que a CHECK continuava provada pela entrada
+     e pelo mínimo, mas a do saldo do subproduto só era provada pela baixa.)
    Critérios 20 a 23.
 4. **A seção 6 prometia demais sobre a aba aberta antes do deploy.** Confirmado: liberar na tela de Estoque da mesma
    aba não destrava (ao sair da rota, o `useLiberacaoEstoque` apaga a liberação), e a janela velha não salva nem o
@@ -475,6 +528,64 @@ vezes, com a máquina carregada por outras sessões), que passa sozinho (44 de 4
 `npm run build` limpo; `npm run cenarios-banco` 1252 conferências, 0 falhas, com a migration aplicando duas vezes.
 A migration `20270216` continua não aplicada no Supabase, editada no lugar.
 
+## Ajuste da revisão do ajuste (2026-12-19)
+Cinco pontos menores da revisão do ajuste (aprovado), fechados antes da integração. Cada um foi conferido no código
+antes de mexer; quatro se confirmaram como escritos, e o ponto 4 se confirmou com uma correção, provada no banco.
+
+1. **A lista não voltava do banco depois de uma gravação sem internet.** Confirmado: `fecharModal` só fechava a
+   janela, e a tela não tem tempo real. A janela manda conferir a lista antes de criar de novo, e a lista mostrava a de
+   antes. Agora a camada de dados marca a recusa sem internet (`semInternet`), a janela avisa a tela, e a tela
+   recarrega a lista ao fechar a janela e, se a leitura também falhar, quando a rede voltar (o evento `online`), até
+   uma leitura dar certo. Sem falha de rede, nada muda: fechar não lê de novo, e salvar continua recarregando como
+   antes. Critério 27.
+2. **A falha que ninguém previu sumia sem rastro.** Confirmado: o recado genérico (`NAO_SALVOU`) não era relatado.
+   Agora `salvarSubproduto` chama `reportarFalha(error, { acao: "salvarSubproduto", tabela: "subprodutos" })` só
+   quando o recado é o genérico, como o `useLiberacaoEstoque` faz com a recusa desconhecida. O relato vai na camada de
+   dados porque só ela tem o erro do banco; a tela recebe a frase traduzida. O contexto não leva o formulário, e o
+   `reportarFalha` já descarta erro de rede e passa pelo filtro de dado pessoal antes de sair. Critério 28.
+3. **O zerar pela baixa positiva continua aberto, e o texto dava a entender que não.** Confirmado no código: as duas
+   baixas gravam `GREATEST(0, saldo - quantidade)` sem teto nem limite de casas, e o banco dos cenários reproduziu os
+   números da revisão (1e30 leva o Cheddar a zero; 1e-20 grava 20 casas). Escrito com todas as letras nos resíduos do
+   TD037 e do TD048 item 4, na seção 1, na seção 6 e no `ESTOQUE.md` (a regra da baixa e a fase 5). Para a afirmação
+   ter prova, o bloco 12 do cenário 107 ganhou três conferências "resíduo registrado" de como está hoje, no padrão da
+   nota fiscal sem produto vinculado: quando o TD037 fechar, elas mudam. Critério 29.
+4. **A CHECK do saldo do subproduto tinha ficado sem prova de comportamento.** Confirmado: no bloco 16 do cenário 102,
+   a entrada com infinito prova a CHECK do saldo do produto (`estoque_quantidade_finita`), o mínimo prova as CHECKs
+   do mínimo, e a `estoque_subprodutos_quantidade_finita` só era provada pela baixa com NaN e menos infinito, que a
+   própria baixa passou a recusar antes. Agora o dono do banco grava o saldo direto e a CHECK recusa.
+   - **Discordância, com prova.** O pedido era esperar `estoque_subprodutos_quantidade_finita` também para o menos
+     infinito. Não acontece: o menos infinito viola primeiro a CHECK de antes (`quantidade >= 0`), e o Postgres confere
+     as CHECKs em ordem de nome (`estoque_subprodutos_quantidade_check` vem antes de `..._quantidade_finita`).
+     Conferido no banco dos cenários, numa tabela com as duas CHECKs: `-Infinity` cai na `_check`, `Infinity` e `NaN`
+     caem na `_finita`; e a primeira versão da conferência, escrita como pedida, falhou ("FALHOU: 16. nem o menos
+     infinito"). O que só a CHECK nova pega é o NaN (em numeric, NaN é maior que qualquer número e passa no `>= 0`) e o
+     infinito, que era justamente o que a baixa com menos infinito gravava (`GREATEST(0, 6 - '-Infinity')`). Ficaram
+     três conferências: NaN e infinito na CHECK nova, e o menos infinito na de antes.
+   - Texto corrigido no comentário do bloco 16, na seção 4 e no ponto 3 do "Ajuste da revisão". Critério 30.
+5. **"Liberado por X · Bloquear" no topo não dizia o que estava liberado.** Confirmado: na tela de Estoque o contexto
+   diz, no Cardápio não. Agora o topo diz "Estoque liberado por X · Bloquear", igual à janela. Os dois testes antigos
+   que procuravam "Estoque liberado por Gil Gerente" na tela inteira passaram a procurar dentro da janela, que é o
+   que eles provam (o topo agora diz o mesmo). Critério 31.
+
+**Vistos falhando antes, pelo motivo certo.** Na tela, 3 dos 4 testes novos: os dois da lista ("Unable to find an
+element with the text: Fritas P" e, no segundo, o aviso de leitura que nunca vinha porque a lista não era lida de
+novo) e o do topo ("Unable to find an accessible element with the role button and name Estoque liberado por Gil
+Gerente · Bloquear"); o quarto ("sem falha de rede, fechar a janela não lê a lista de novo") descreve o que continua.
+Na camada de dados, 6 dos 13 testes novos: os 4 de relato (`reportarFalha` nunca chamado) e os 2 da marca
+(`semInternet` ausente); os outros 7 (as recusas conhecidas e o reenvio do banco de antes, que não são relatados)
+descrevem o que continua. No cenário 102, a conferência do NaN, com a CHECK tirada no banco dos cenários: "FALHOU: 16.
+o saldo NaN do subproduto, gravado direto pelo dono do banco, é recusado pela CHECK"; com ela de volta, o cenário
+passa inteiro. As três conferências de resíduo do cenário 107 descrevem como está hoje e passam desde o começo.
+
+**Testes novos deste ajuste: 17** (13 na camada de dados, 4 na tela); dois testes da tela restringidos à janela; 6
+conferências novas nos cenários (3 no bloco 16 do 102, 3 no bloco 12 do 107).
+
+**Resultado.** 31 de 31 critérios em sim. `npm run lint` sem erro; `npm test` 523 arquivos e 7422 testes, verde;
+`npm run build` limpo; `npm run cenarios-banco` 1258 conferências, 0 falhas, com a migration aplicando duas vezes
+(no banco descartável `gm-aj-r214-a2`, porta 55643, desligado e apagado no fim). A migration `20270216` não foi
+tocada neste ajuste e continua não aplicada no Supabase. Nada do delivery, da fila sem internet, do caixa, dos
+relatórios nem do Jarvas foi editado.
+
 ## Resíduos (registrados, fora deste item)
 - **O mínimo do subproduto com a loja bloqueada**: `estoque_subprodutos` fica fora das regras da mensalidade, e
   o mínimo continua gravando direto (o saldo não). Não muda saldo; entra se o cadastro secundário for posto sob a
@@ -487,12 +598,22 @@ A migration `20270216` continua não aplicada no Supabase, editada no lugar.
 - **TD048, itens 2 a 5**, sem mudança: a importação da plataforma (`importar-dados`) grava o saldo de produto sem
   trilha; a trilha não tem tela (agora com as linhas de subproduto também); o teto e as casas decimais só na
   `ajustar` (o mínimo de subproduto pelo cadastro não tem teto, como o de produto); a linha zerada apagada sem
-  trilha.
+  trilha. **No item 4, com todas as letras:** as duas baixas (`baixar_estoque` e `baixar_estoque_subproduto`) também
+  não têm teto nem limite de casas decimais. O ajuste da revisão fechou a quantidade vazia, NaN, infinita e negativa,
+  não o tamanho: a baixa de 1e-20 gravou o saldo 6,5 do produto como 6,49999999999999999999 (cenário 107, "12. resíduo
+  registrado (TD048 item 4): a baixa não limita as casas decimais").
 - **TD037**: a `entrada_estoque` e as duas baixas continuam abertas ao caixa sem senha nem trilha (agora com a
-  mensalidade e, nas baixas, com a quantidade conferida). A baixa com quantidade vazia ou negativa saiu dele no
-  ajuste da revisão, e não sobra resíduo de quantidade estranha na `entrada_estoque`: ela já recusava a vazia, NaN,
-  zero e negativa, e a infinita cai na CHECK do saldo (cenário 102, bloco 16). O texto do TD037 no backlog ainda
-  cita a baixa com quantidade vazia ou negativa: a integração tira (o backlog é do integrador).
+  mensalidade e, nas baixas, com a recusa da quantidade vazia, NaN, infinita e negativa). **Fechou-se a forma vazia e
+  negativa da baixa, não o zerar:** pela API, a caixa sem a permissão Estoque ainda zera ou reduz qualquer saldo, de
+  produto ou de subproduto, com uma baixa positiva de qualquer tamanho, sem trilha (`GREATEST(0, saldo - quantidade)`:
+  o saldo para em zero). No banco dos cenários, `baixar_estoque_subproduto('Cheddar A107', 1e30)` levou o saldo de 4
+  para 0, e nenhuma linha entrou em `estoque_ajustes` (cenário 107, "12. resíduo registrado (TD037): a caixa sem a
+  permissão Estoque ainda zera o saldo do subproduto com uma baixa positiva enorme" e "12. resíduo registrado
+  (TD037): e nenhuma das duas deixa trilha"; o revisor viu o mesmo de 6 para 0). Fechar isso pede tirar a baixa do
+  alcance do app (a venda gravando a baixa no banco) ou um teto pela venda, e é o TD037. Na `entrada_estoque` não
+  sobra resíduo de quantidade estranha: ela já recusava a vazia, NaN, zero e negativa, e a infinita cai na CHECK do
+  saldo do produto (cenário 102, bloco 16). O texto do TD037 no backlog ainda cita a baixa com quantidade vazia ou
+  negativa: a integração tira e acrescenta o zerar (o backlog é do integrador).
 - **A baixa recusada pela mensalidade na hora da venda online** (a virada do bloqueio entre a venda e a baixa) vira
   o alerta de baixa que falhou e não espera na fila. Pôr na fila com a mesma chave a deixaria esperar a mensalidade
   como as outras; fica para depois da rodada 212 estar na main, porque mexe no que a fila faz com uma operação

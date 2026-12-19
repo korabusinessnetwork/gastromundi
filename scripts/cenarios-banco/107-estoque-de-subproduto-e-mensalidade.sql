@@ -612,7 +612,18 @@ SELECT teste.conferir((SELECT quantidade = 4 FROM public.baixar_estoque_subprodu
   '12. o combo continua baixando o subproduto');
 SELECT teste.conferir((SELECT quantidade = 0 FROM public.baixar_estoque(102, 1)),
   '12. e o produto do combo, com a linha que a baixa zero criou');
+-- Resíduo registrado (ajuste da revisão do ajuste, ponto 3): a recusa fechou a
+-- forma vazia e negativa da baixa, não o zerar. Aberta ao caixa sem a permissão
+-- Estoque e sem trilha (TD037), a baixa positiva de qualquer tamanho leva o
+-- saldo a zero (GREATEST(0, ...)), e nenhuma das duas limita as casas
+-- decimais (TD048 item 4). Quando o TD037 fechar, estas três mudam.
+SELECT teste.conferir((SELECT quantidade = 6.49999999999999999999 FROM public.baixar_estoque(101, 1e-20)),
+  '12. resíduo registrado (TD048 item 4): a baixa não limita as casas decimais (6,5 virou 6,49999999999999999999)');
+SELECT teste.conferir((SELECT quantidade = 0 FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', 1e30)),
+  '12. resíduo registrado (TD037): a caixa sem a permissão Estoque ainda zera o saldo do subproduto com uma baixa positiva enorme');
 RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.estoque_ajustes WHERE subproduto_id = :CHEDDAR_A OR produto_id = 101),
+  '12. resíduo registrado (TD037): e nenhuma das duas deixa trilha');
 ROLLBACK;
 
 -- 12b. O delivery continua baixando: a lista que a registrar_venda_delivery
