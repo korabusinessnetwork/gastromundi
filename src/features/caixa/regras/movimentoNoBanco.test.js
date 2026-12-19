@@ -9,6 +9,8 @@ import {
   MOVIMENTO_SEM_INTERNET,
   MENSALIDADE_NO_MOVIMENTO,
   RECUSAS_DA_SENHA_NO_MOVIMENTO,
+  CODIGO_GAVETA_NO_BANCO,
+  GAVETA_SEM_DINHEIRO,
   senhaNecessaria,
   recusaDoMovimento,
 } from "./movimentoNoBanco";
@@ -92,5 +94,26 @@ describe("recusaDoMovimento, a recusa do banco como a janela mostra", () => {
   it("texto técnico do Postgres nunca vai para a tela", () => {
     expect(recusaDoMovimento({ code: "42501", message: "permission denied for table caixa_movimentos" })).toBe(null);
     expect(recusaDoMovimento({ code: "23502", message: "null value in column" })).toBe(null);
+  });
+
+  // TD044 (rodada 213, migration 20270215): o banco confere o dinheiro na
+  // gaveta da sessão e recusa com o código próprio e a frase da janela, com o
+  // valor que ele contou.
+  it("TD044: a retirada maior que a gaveta do banco mostra a frase do banco, com o valor que ele contou", () => {
+    expect(CODIGO_GAVETA_NO_BANCO).toBe("GMC06");
+    expect(recusaDoMovimento({ code: "GMC06", message: "A gaveta tem R$ 80,00, não dá para retirar mais que isso." }))
+      .toEqual({ code: "gaveta_sem_dinheiro", message: "A gaveta tem R$ 80,00, não dá para retirar mais que isso." });
+    expect(recusaDoMovimento({ code: "GMC06", message: "Não há dinheiro na gaveta para retirar." }))
+      .toEqual({ code: "gaveta_sem_dinheiro", message: "Não há dinheiro na gaveta para retirar." });
+  });
+
+  it("TD044: a recusa da gaveta não é da senha, e vai para o aviso da janela", () => {
+    expect(RECUSAS_DA_SENHA_NO_MOVIMENTO).not.toContain("gaveta_sem_dinheiro");
+  });
+
+  it("TD044: sem a frase, ou com texto técnico, a recusa da gaveta mostra a frase de sempre", () => {
+    expect(recusaDoMovimento({ code: "GMC06", message: "" })).toEqual({ code: "gaveta_sem_dinheiro", message: GAVETA_SEM_DINHEIRO });
+    expect(recusaDoMovimento({ code: "GMC06", message: "syntax error at or near" })).toEqual({ code: "gaveta_sem_dinheiro", message: GAVETA_SEM_DINHEIRO });
+    expect(GAVETA_SEM_DINHEIRO).not.toMatch(/—/);
   });
 });

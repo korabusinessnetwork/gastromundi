@@ -107,7 +107,7 @@ describe("redesenho do contexto (tarefa 2.1)", () => {
     {
       nome: "caixa", gancho: useCaixa, campo: "fundoAtual",
       acoes: ["addSale", "cancelarVendaFechada", "addFechamento", "registrarMovimentoCaixa",
-        "setFundoAtual", "setCaixaAberto", "setSessaoAbertaEm"],
+        "setFundoAtual", "setCaixaAberto", "setSessaoAbertaEm", "abrirCaixa", "fecharCaixa"],
       mudarOutroAssunto: (app) => app.setTaxaServico(true),
     },
   ];

@@ -97,13 +97,16 @@ CREATE OR REPLACE FUNCTION teste.funcionarios101() RETURNS void LANGUAGE sql AS 
 $$;
 
 -- O caixa do estabelecimento como o app grava na tabela `config`: aberto,
--- limite da sangria e começo da sessão. NULL não grava a chave.
+-- limite da sangria e começo da sessão. NULL não grava a chave. Desde a
+-- 20270215 (TD044, rodada 213) a retirada não passa do dinheiro na gaveta:
+-- o fundo vem grande, para as conferências daqui não dependerem dele (a
+-- gaveta tem o cenário 106).
 CREATE OR REPLACE FUNCTION teste.caixa101(p_tenant uuid, p_aberto jsonb, p_limite jsonb DEFAULT NULL,
                                           p_sessao jsonb DEFAULT '"2026-12-18T08:00:00+00:00"') RETURNS void LANGUAGE sql AS $$
-  DELETE FROM public.config WHERE tenant_id = p_tenant AND key IN ('caixa_aberto', 'limite_sangria', 'sessao_aberta_em');
+  DELETE FROM public.config WHERE tenant_id = p_tenant AND key IN ('caixa_aberto', 'limite_sangria', 'sessao_aberta_em', 'fundo_atual');
   INSERT INTO public.config (tenant_id, key, value)
   SELECT p_tenant, t.k, t.v
-    FROM (VALUES ('caixa_aberto', p_aberto), ('limite_sangria', p_limite), ('sessao_aberta_em', p_sessao)) AS t(k, v)
+    FROM (VALUES ('caixa_aberto', p_aberto), ('limite_sangria', p_limite), ('sessao_aberta_em', p_sessao), ('fundo_atual', '100000'::jsonb)) AS t(k, v)
    WHERE t.v IS NOT NULL;
 $$;
 -- Movimentos gravados no estabelecimento, contados como dono do banco.

@@ -23,7 +23,7 @@ import { formatarReais } from "@/lib/dinheiro";
 export default function DesktopLayout() {
   const { currentUser, logout, tenant } = useSessao();
   const { limiteSangria } = useConfig();
-  const { caixaAberto, setCaixaAberto, setSessaoAbertaEm, sessaoAbertaEm, addFechamento, setFundoAtual, fundoAtual, sales, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
+  const { caixaAberto, sessaoAbertaEm, abrirCaixa, fecharCaixa, fundoAtual, sales, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
   // tema.nome_exibicao → nome cadastrado do estabelecimento → cache de marca
   // desta origem (enquanto o bootstrap não responde) → marca neutra da
   // plataforma. Nunca a marca de outro cliente (decisão 017). Sem
@@ -161,19 +161,23 @@ export default function DesktopLayout() {
           fundoAtual={fundoAtual}
           sessaoAbertaEm={sessaoAbertaEm}
           onConfirm={async (data) => {
-            const { error } = await addFechamento({ id: Date.now(), at: new Date().toISOString(), user: currentUser.name, role: currentUser.role, fundo: fundoAtual, ...data });
+            // TD046: o banco grava o fechamento e fecha o caixa juntos
+            // (fechar_caixa), com quem fechou pelo login.
+            const { error, statusNaoMudou } = await fecharCaixa(data);
             if (error) {
-              // Mantém o modal aberto: o operador precisa saber que o
-              // fechamento NÃO foi registrado (antes falhava em silêncio).
-              notify("Não foi possível registrar o fechamento, verifique sua permissão e tente novamente.", "err");
+              notify(error.message, "err");
+              // Fechado em outro aparelho: a tela já mostra o caixa fechado, e
+              // a janela sai com o aviso de que este fechamento não foi
+              // registrado. No resto, a janela fica aberta com a contagem: o
+              // operador precisa saber que o fechamento NÃO foi registrado.
+              if (error.code === "caixa_ja_fechado") setShowFechamento(false);
               return { error };
             }
             logAction(currentUser.username, "caixa:fechar", { msg: `Caixa fechado · vendas ${formatarReais(data.totalVendas)} · conferido ${formatarReais(data.totalConferido)}`, name: currentUser.name, role: currentUser.role, conferido: data.totalConferido, totalVendas: data.totalVendas });
-            const fechou = await setCaixaAberto(false);
-            if (fechou?.error) notify("Fechamento registrado, mas o status do caixa não mudou, tente fechar de novo.", "err");
+            // Só no caminho de antes da 20270215 (duas gravações).
+            if (statusNaoMudou) notify("Fechamento registrado, mas o status do caixa não mudou, tente fechar de novo.", "err");
             // O fechamento FOI gravado: o modal avança para o comprovante e
-            // fecha sozinho no "Concluir" (via onClose). Um tropeço no status
-            // do caixa acima já foi avisado, mas não desfaz o registro.
+            // fecha sozinho no "Concluir" (via onClose).
             return { error: null };
           }}
           onClose={() => setShowFechamento(false)}
@@ -183,16 +187,15 @@ export default function DesktopLayout() {
       {showAbertura && (
         <AberturaCaixaModal
           onConfirm={async (fundo) => {
-            const agora = new Date().toISOString();
-            const resultados = await Promise.all([
-              setFundoAtual(fundo),
-              setSessaoAbertaEm(agora),
-              setCaixaAberto(true),
-            ]);
-            if (resultados.some(r => r?.error)) {
-              // Mantém o modal aberto: sem persistir, outro dispositivo
-              // continuaria vendo o caixa fechado (antes falhava em silêncio).
-              notify("Não foi possível abrir o caixa, verifique sua permissão e tente novamente.", "err");
+            // TD046: o banco grava o fundo, a sessão (a hora do servidor) e o
+            // caixa aberto juntos (abrir_caixa).
+            const { error } = await abrirCaixa(fundo);
+            if (error) {
+              notify(error.message, "err");
+              // Aberto em outro aparelho: a tela já mostra o caixa aberto, e a
+              // janela sai. No resto, a janela fica aberta para tentar de novo:
+              // sem gravar, outro aparelho continuaria vendo o caixa fechado.
+              if (error.code === "caixa_ja_aberto") setShowAbertura(false);
               return;
             }
             logAction(currentUser.username, "caixa:abrir", { msg: `Caixa aberto · fundo ${formatarReais(fundo)}`, name: currentUser.name, role: currentUser.role, fundo });

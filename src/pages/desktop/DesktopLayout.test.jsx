@@ -22,6 +22,7 @@ vi.mock("@/features/jarvas/dados/jarvas", () => ({
 vi.mock("@/features/jarvas/dados/jarvasAssistente", () => ({ perguntarAoJarvas: vi.fn() }));
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
+import { CAIXA_JA_ABERTO, CAIXA_JA_FECHADO, CAIXA_SEM_INTERNET, MENSALIDADE_NO_CAIXA } from "@/features/caixa/regras/caixaNoBanco";
 import { logAction } from "@/features/auditoria/dados/logger";
 import DesktopLayout from "./DesktopLayout";
 
@@ -29,55 +30,177 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("DesktopLayout, abrir e fechar caixa", () => {
-  it("abrir caixa define o fundo, a sessão e caixa_aberto=true", async () => {
-    const user = userEvent.setup();
-    const appMock = setAppMock({ caixaAberto: false, pending: [], sales: [] });
-
-    renderWithProviders(<DesktopLayout />);
-
+describe("DesktopLayout, abrir e fechar caixa pelo banco (TD046)", () => {
+  /** A janela de abrir o caixa, preenchida e confirmada. */
+  async function abrirCom(user, fundo) {
     await user.click(screen.getByRole("button", { name: /abrir caixa/i }));
-    await user.type(screen.getByPlaceholderText("0,00"), "150");
+    await user.type(screen.getByPlaceholderText("0,00"), fundo);
     await user.click(screen.getByRole("button", { name: /✓ abrir caixa/i }));
+  }
 
-    expect(appMock.setFundoAtual).toHaveBeenCalledWith(150);
-    expect(appMock.setSessaoAbertaEm).toHaveBeenCalledWith(expect.any(String));
-    expect(appMock.setCaixaAberto).toHaveBeenCalledWith(true);
-    expect(logAction).toHaveBeenCalledWith(
-      "teste",
-      "caixa:abrir",
-      expect.objectContaining({ fundo: 150 }),
-    );
-  });
-
-  it("fechar caixa grava o fechamento com totalVendas/totalConferido e define caixa_aberto=false", async () => {
-    const user = userEvent.setup();
-    const appMock = setAppMock({
-      caixaAberto: true,
-      pending: [], // nenhuma comanda aberta — obrigatório para o botão "Fechar Caixa" habilitar
-      sales: [{ id: "s1", total: 100, at: new Date().toISOString(), pagamentos: [{ metodo: "dinheiro", valor: 100 }] }],
-      fundoAtual: 50,
-      meiosPagamento: ["dinheiro", "credito", "debito", "pix"],
-    });
-
-    renderWithProviders(<DesktopLayout />);
-
+  /** A janela de fechar o caixa, contada e confirmada: dinheiro 150, o resto 0. */
+  async function fecharContando(user) {
     await user.click(screen.getByRole("button", { name: /fechar caixa/i }));
-    // Rodada 1.3 (R-05): o operador conta cada forma; dinheiro: 100 de venda + 50 de fundo = 150.
     const campos = document.querySelectorAll(".fechamento-modal__input-conferido");
     await user.type(campos[0], "150");
     for (const campo of [...campos].slice(1)) await user.type(campo, "0");
     await user.click(screen.getByRole("button", { name: /confirmar fechamento/i }));
+  }
 
-    expect(appMock.addFechamento).toHaveBeenCalledWith(
-      expect.objectContaining({ totalVendas: 100, totalConferido: 150 }),
-    );
-    expect(appMock.setCaixaAberto).toHaveBeenCalledWith(false);
-    expect(logAction).toHaveBeenCalledWith(
-      "teste",
-      "caixa:fechar",
-      expect.objectContaining({ totalVendas: 100, conferido: 150 }),
-    );
+  const CAIXA_COM_VENDA = {
+    caixaAberto: true,
+    pending: [], // nenhuma comanda aberta, obrigatório para o botão "Fechar Caixa" habilitar
+    sales: [{ id: "s1", total: 100, at: new Date().toISOString(), pagamentos: [{ metodo: "dinheiro", valor: 100 }] }],
+    fundoAtual: 50,
+    meiosPagamento: ["dinheiro", "credito", "debito", "pix"],
+  };
+
+  it("abrir caixa pede ao banco com o fundo, sem gravar fundo, sessão e caixa aberto pela tela", async () => {
+    const user = userEvent.setup();
+    const appMock = setAppMock({ caixaAberto: false, pending: [], sales: [], abrirCaixa: vi.fn(() => Promise.resolve({ error: null })) });
+
+    renderWithProviders(<DesktopLayout />);
+    await abrirCom(user, "150");
+
+    expect(appMock.abrirCaixa).toHaveBeenCalledWith(150);
+    expect(appMock.setFundoAtual).not.toHaveBeenCalled();
+    expect(appMock.setSessaoAbertaEm).not.toHaveBeenCalled();
+    expect(appMock.setCaixaAberto).not.toHaveBeenCalled();
+    expect(logAction).toHaveBeenCalledWith("teste", "caixa:abrir", expect.objectContaining({ fundo: 150 }));
+    expect(screen.queryByPlaceholderText("0,00")).toBeNull();
+  });
+
+  it("caixa já aberto em outro aparelho: a janela fecha e o aviso diz que o caixa já está aberto", async () => {
+    const user = userEvent.setup();
+    setAppMock({
+      caixaAberto: false, pending: [], sales: [],
+      abrirCaixa: vi.fn(() => Promise.resolve({ error: { code: "caixa_ja_aberto", message: CAIXA_JA_ABERTO } })),
+    });
+
+    renderWithProviders(<DesktopLayout />);
+    await abrirCom(user, "150");
+
+    expect(screen.queryByPlaceholderText("0,00")).toBeNull();
+    expect(screen.getByText(CAIXA_JA_ABERTO)).toBeTruthy();
+    expect(logAction).not.toHaveBeenCalled();
+  });
+
+  it("outra recusa da abertura: a janela fica aberta, com a frase da recusa, para tentar de novo", async () => {
+    const user = userEvent.setup();
+    setAppMock({
+      caixaAberto: false, pending: [], sales: [],
+      abrirCaixa: vi.fn(() => Promise.resolve({ error: { code: "mensalidade_atrasada", message: MENSALIDADE_NO_CAIXA } })),
+    });
+
+    renderWithProviders(<DesktopLayout />);
+    await abrirCom(user, "150");
+
+    expect(screen.getByPlaceholderText("0,00")).toBeTruthy();
+    expect(screen.getByText(MENSALIDADE_NO_CAIXA)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /✓ abrir caixa/i }).disabled).toBe(false);
+  });
+
+  it("fechar caixa pede ao banco com a contagem, sem gravar o fechamento e o caixa fechado pela tela", async () => {
+    const user = userEvent.setup();
+    const appMock = setAppMock({ ...CAIXA_COM_VENDA, fecharCaixa: vi.fn(() => Promise.resolve({ error: null })) });
+
+    renderWithProviders(<DesktopLayout />);
+    await fecharContando(user);
+
+    // Rodada 1.3 (R-05): o operador conta cada forma; dinheiro: 100 de venda + 50 de fundo = 150.
+    expect(appMock.fecharCaixa).toHaveBeenCalledWith(expect.objectContaining({ totalVendas: 100, totalConferido: 150 }));
+    expect(appMock.addFechamento).not.toHaveBeenCalled();
+    expect(appMock.setCaixaAberto).not.toHaveBeenCalled();
+    expect(logAction).toHaveBeenCalledWith("teste", "caixa:fechar", expect.objectContaining({ totalVendas: 100, conferido: 150 }));
+    // O fechamento foi gravado: a janela vira o comprovante.
+    expect(await screen.findByText("Caixa fechado")).toBeTruthy();
+  });
+
+  it("caixa já fechado em outro aparelho: a janela fecha e o aviso diz que este fechamento não foi registrado", async () => {
+    const user = userEvent.setup();
+    setAppMock({
+      ...CAIXA_COM_VENDA,
+      fecharCaixa: vi.fn(() => Promise.resolve({ error: { code: "caixa_ja_fechado", message: CAIXA_JA_FECHADO } })),
+    });
+
+    renderWithProviders(<DesktopLayout />);
+    await fecharContando(user);
+
+    expect(document.querySelector(".fechamento-modal")).toBeNull();
+    expect(screen.getByText(CAIXA_JA_FECHADO)).toBeTruthy();
+    expect(logAction).not.toHaveBeenCalled();
+  });
+
+  it("outra recusa do fechamento: a janela fica aberta, com a contagem, e o aviso traz a frase da recusa", async () => {
+    const user = userEvent.setup();
+    setAppMock({
+      ...CAIXA_COM_VENDA,
+      fecharCaixa: vi.fn(() => Promise.resolve({ error: { code: "sem_conexao", message: CAIXA_SEM_INTERNET } })),
+    });
+
+    renderWithProviders(<DesktopLayout />);
+    await fecharContando(user);
+
+    expect(document.querySelector(".fechamento-modal")).not.toBeNull();
+    expect(document.querySelectorAll(".fechamento-modal__input-conferido")[0].value).toBe("150");
+    expect(screen.getByText(CAIXA_SEM_INTERNET)).toBeTruthy();
+  });
+
+  it("banco ainda sem a função: fechamento gravado e o caixa não fechou, o aviso de sempre", async () => {
+    const user = userEvent.setup();
+    setAppMock({ ...CAIXA_COM_VENDA, fecharCaixa: vi.fn(() => Promise.resolve({ error: null, statusNaoMudou: true })) });
+
+    renderWithProviders(<DesktopLayout />);
+    await fecharContando(user);
+
+    expect(screen.getByText("Fechamento registrado, mas o status do caixa não mudou, tente fechar de novo.")).toBeTruthy();
+  });
+});
+
+describe("DesktopLayout, a gaveta da janela é a conta do banco (TD044)", () => {
+  it("troco, venda cancelada, delivery, pix, pagamento dividido, reforço, pagamento de entregador e o que veio antes da abertura: a janela diz R$ 118,00, o mesmo que o cenário 106 do banco", async () => {
+    const user = userEvent.setup();
+    // Os mesmos dados do bloco 5 de scripts/cenarios-banco/106-abrir-fechar-caixa-e-gaveta-no-banco.sql,
+    // onde o banco aceita a retirada de 118,00 e recusa a de 118,01.
+    const appMock = setAppMock({
+      caixaAberto: true,
+      pending: [],
+      fundoAtual: 50,
+      limiteSangria: 200,
+      sessaoAbertaEm: "2026-12-19T08:00:00.000Z",
+      sales: [
+        // Recebeu 50 por uma conta de 30 e deu 20 de troco: na gaveta ficam 30.
+        { id: "v-troco", total: 30, at: "2026-12-19T09:00:00.000Z", pagamentos: [{ metodo: "dinheiro", valor: 30, recebido: 50, troco: 20 }] },
+        { id: "v-cancelada", total: 40, at: "2026-12-19T09:30:00.000Z", cancelada: true, pagamentos: [{ metodo: "dinheiro", valor: 40 }] },
+        { id: "v-delivery", total: 25, at: "2026-12-19T10:00:00.000Z", origem: "delivery", pagamentos: [{ metodo: "dinheiro", valor: 25 }] },
+        { id: "v-pix", total: 60, at: "2026-12-19T10:10:00.000Z", pagamentos: [{ metodo: "pix", valor: 60 }] },
+        { id: "v-dividida", total: 30, at: "2026-12-19T10:20:00.000Z", pagamentos: [{ metodo: "dinheiro", valor: 10 }, { metodo: "credito", valor: 20 }] },
+        { id: "v-antes", total: 70, at: "2026-12-19T07:00:00.000Z", pagamentos: [{ metodo: "dinheiro", valor: 70 }] },
+      ],
+      movimentosCaixa: [
+        { id: "m-reforco", tipo: "suprimento", valor: 15, autorizado_por: null, created_at: "2026-12-19T11:00:00.000Z" },
+        { id: "m-entregador", tipo: "sangria", valor: 12, autorizado_por: "Gil Gerente", created_at: "2026-12-19T11:30:00.000Z" },
+        { id: "m-antes", tipo: "sangria", valor: 5, autorizado_por: null, created_at: "2026-12-19T07:30:00.000Z" },
+      ],
+      registrarMovimentoCaixa: vi.fn(() => Promise.resolve({ error: null, movimento: { valor: 118, autorizado_por: null } })),
+    });
+
+    renderWithProviders(<DesktopLayout />);
+    await user.click(screen.getByRole("button", { name: /retirar \/ colocar dinheiro/i }));
+
+    expect(document.querySelector(".movimento-caixa__disponivel-valor").textContent).toBe("R$ 118,00");
+    const valor = document.querySelector(".movimento-caixa__input");
+    const confirmar = document.querySelector(".movimento-caixa__botao-confirmar");
+    await user.type(document.querySelector(".movimento-caixa__textarea"), "levado ao cofre");
+    // Um centavo a mais que a gaveta, a janela não deixa.
+    await user.type(valor, "118.01");
+    expect(confirmar.disabled).toBe(true);
+    // Toda a gaveta, a janela deixa, e o banco aceita no cenário.
+    await user.clear(valor);
+    await user.type(valor, "118");
+    expect(confirmar.disabled).toBe(false);
+    await user.click(confirmar);
+    expect(appMock.registrarMovimentoCaixa).toHaveBeenCalledWith(expect.objectContaining({ tipo: "sangria", valor: 118, disponivel: 118 }));
   });
 });
 

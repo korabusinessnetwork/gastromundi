@@ -15,8 +15,18 @@ O Caixa é alimentado automaticamente pelas vendas (decisão 009): cada pagament
 - Só pode haver **uma sessão aberta por caixa/operador** por vez.
 
 ## Validações
-- Abertura exige fundo de troco ≥ 0 e nenhuma sessão aberta para o mesmo caixa.
-- Sangria não pode exceder o numerário disponível.
+- Abertura exige fundo de troco ≥ 0 e nenhuma sessão aberta para o mesmo caixa. O banco confere e
+  grava (função `abrir_caixa`, migration 20270215, TD046): o fundo, a hora de abertura (a do servidor,
+  e não a do aparelho) e o caixa aberto entram juntos, e abrir o caixa já aberto é recusado ("O caixa
+  já está aberto."). A caixa não grava mais essas chaves direto na configuração: reabrir o caixa, e
+  zerar a soma das retiradas sem senha, só fechando antes.
+- Sangria não pode exceder o numerário disponível: fundo + vendas em dinheiro da sessão (sem as
+  canceladas; o que fica na gaveta é o valor da venda, o troco já saiu) + suprimentos − sangrias,
+  desde a abertura do caixa. A janela mostra o valor e não deixa passar dele; o banco confere de novo
+  com a mesma conta (função `registrar_movimento_caixa`, migration 20270215, TD044) e recusa com a
+  frase da janela e o valor que ele contou ("A gaveta tem R$ 80,00, não dá para retirar mais que
+  isso."). A senha do gerente não libera retirada maior que a gaveta. O pagamento de entregador
+  também não passa da gaveta.
 - **Limite de retirada pela soma do caixa aberto** (TD047, rodada 211): o limite do estabelecimento
   (`limite_sangria`, padrão R$ 200,00) vale para a **soma das retiradas sem senha desde a abertura do
   caixa**, e não para cada retirada. A retirada que, somada a elas, passa do limite precisa da senha de
@@ -30,7 +40,12 @@ O Caixa é alimentado automaticamente pelas vendas (decisão 009): cada pagament
   últimas 24 horas. O banco confere e grava (função `registrar_movimento_caixa`, migration 20270214),
   uma retirada por vez no estabelecimento; a janela mostra quanto já saiu sem senha neste caixa e o
   limite.
-- Fechamento exige contagem informada; divergência acima do limite tolerado exige justificativa.
+- Fechamento exige contagem informada; divergência acima do limite tolerado exige justificativa. O
+  banco grava o fechamento e fecha o caixa juntos (função `fechar_caixa`, migration 20270215, TD046),
+  com quem fechou pelo login e a hora do servidor, e recusa o caixa já fechado ("O caixa já está
+  fechado, este fechamento não foi registrado."). Fechamento não nasce sem fechar o caixa.
+- Abrir, fechar e movimentar dinheiro passam um de cada vez no estabelecimento: a retirada que chega
+  no instante do fechamento espera e é recusada com o caixa fechado.
 
 ## Permissões
 | Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
