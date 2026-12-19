@@ -101,7 +101,9 @@ frente depende da outra, e isso é dito ao dono com o motivo. Decisão 052 (`mem
    (construção em worktree isolada, revisão adversarial com até duas voltas de ajuste, revisão de
    segurança com as skills `security-review` e `security-audit` e mais dois focos, cada um com verificador
    adversarial), com os argumentos `rodada`, `titulo`, `tarefa`, `territorio`, `migration`, `cenario`,
-   `spec`, `prefixo` e `restricoes`.
+   `spec`, `prefixo` e `restricoes`. Quando a rodada volta com pontos a corrigir, o ajuste roda
+   `.claude/workflows/ajuste-de-rodada.js` (ajuste em worktree, revisão independente e um ajuste extra se
+   ela pedir), com `rodada`, `base`, `spec`, `pontos`, `territorio`, `prefixo`, `restricoes` e `migration`.
 5. **Arquivos compartilhados são do integrador.** `scripts/cenarios-banco/rodar.sh`, `supabase/schema.sql`,
    as notas de atualização, o backlog, as pendências e o histórico do loop não são editados pelas frentes
    (ou só no próprio trecho); quem integra resolve a junção.
