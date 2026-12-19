@@ -98,9 +98,10 @@
 -- recarregar a página (é o que faz o aparelho procurar a versão nova;
 -- recarregar sozinho não troca a versão), esperar o aviso "Versão nova do
 -- sistema pronta" e tocar em Atualizar; depois recarregar mais uma vez, com
--- internet, e conferir que o aviso não volta. A aba que fica na frente o
--- turno inteiro, aberta antes do deploy, não procura a versão nova sozinha,
--- e o aviso nunca aparece nela.
+-- internet, e conferir que o aviso não volta. Se, com internet, o aviso não
+-- aparecer em meio minuto depois de recarregar, a aba já está na versão nova.
+-- A aba que fica na frente o turno inteiro, aberta antes do deploy, não
+-- procura a versão nova sozinha, e o aviso nunca aparece nela sem recarregar.
 --
 -- Idempotente: CREATE TABLE IF NOT EXISTS, CREATE OR REPLACE, DROP ... IF
 -- EXISTS. RODAR MANUALMENTE no SQL Editor, depois do deploy do app.

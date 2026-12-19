@@ -289,8 +289,9 @@ recusa ("Esta venda já foi registrada") que contradiz o próprio aviso (ajuste 
       toque em **Atualizar**;
    3. depois recarregue mais uma vez, com internet, e confira que o aviso não volta.
 
-   Só então aplique a migration. A aba que não foi recarregada continua rodando o código velho, mesmo depois que
-   outra aba do mesmo aparelho tocou em Atualizar: o código já carregado não muda sem recarregar.
+   Se, com internet, o aviso não aparecer em meio minuto depois de recarregar, a aba já está na versão nova:
+   siga para a próxima. As outras abas abertas no aparelho em geral recarregam sozinhas quando uma toca em
+   Atualizar; confira cada uma pelo mesmo passo. Só então aplique a migration.
 3. Aplicar a migration `20270212_desconto_com_autorizacao.sql` no SQL Editor, **com a internet do salão
    estável**, de preferência fora do movimento.
 4. O que acontece com quem ficou na versão velha. A aba velha deixa de gravar venda com desconto: ela confere
