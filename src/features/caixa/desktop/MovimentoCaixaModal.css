@@ -232,6 +232,14 @@
   gap: 10px;
 }
 .movimento-caixa__aviso { font-weight: 700; }
+/* TD047: quanto já saiu sem senha neste caixa, no lugar onde o quadro da
+   senha aparece quando a soma passa do limite. */
+.movimento-caixa__ja-retirado {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+  font-variant-numeric: tabular-nums;
+}
 .movimento-caixa__erro {
   color: var(--gm-red);
   font-weight: 600;

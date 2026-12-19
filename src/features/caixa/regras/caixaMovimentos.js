@@ -107,20 +107,63 @@ export function dinheiroDisponivel({ fundo, vendasDinheiro, movimentos } = {}) {
   return round2(base + ajusteEsperadoDinheiro(movimentos));
 }
 
+// Número positivo, ou zero: o já retirado torto não pode baixar a soma.
+const valorPositivo = (n) => {
+  const x = Number(n);
+  return Number.isFinite(x) && x > 0 ? x : 0;
+};
+
+/**
+ * Quanto já saiu da gaveta sem senha (TD047, rodada 211): a soma das
+ * retiradas sem quem autorizou. É a soma que o banco faz
+ * (registrar_movimento_caixa, migration 20270214) para decidir se a próxima
+ * retirada precisa da senha. Decisões do dono: a retirada autorizada pela
+ * senha não gasta o limite, e o reforço de troco não desconta (senão um
+ * reforço falso liberaria o limite). Quem chama passa só os movimentos deste
+ * caixa aberto (`movimentosDaSessao`).
+ *
+ * @param {Array<{tipo?: string, valor?: any, autorizado_por?: any}>} movimentos
+ */
+export function totalRetiradoSemSenha(movimentos) {
+  const soma = (movimentos ?? []).reduce((acc, m) => {
+    if (!m || m.tipo !== "sangria") return acc;
+    // Em branco é o mesmo que sem quem autorizou, como no banco.
+    if (String(m.autorizado_por ?? "").trim() !== "") return acc;
+    return acc + valorPositivo(m.valor);
+  }, 0);
+  return round2(soma);
+}
+
 /**
  * Sangria acima do limite precisa de autorização (CAIXA.md, matriz de
  * permissões). Suprimento nunca precisa — pôr dinheiro na gaveta não é risco.
  *
+ * TD047 (rodada 211): o limite vale para a soma das retiradas sem senha deste
+ * caixa aberto. `jaRetirado` é o que já saiu sem senha (totalRetiradoSemSenha);
+ * pede a senha quando esta, somada a ele, passa do limite, a mesma conta do
+ * banco (v_ja_retirado + v_valor > v_limite). Sem ele, vale cada retirada.
+ *
  * Limite ausente, zero ou ilegível cai no padrão: melhor pedir senha à toa do
  * que liberar sangria ilimitada por causa de uma config torta.
  *
- * @param {{tipo?: string, valor?: any, limite?: any}} p
+ * @param {{tipo?: string, valor?: any, limite?: any, jaRetirado?: any}} p
  */
-export function exigeAutorizacao({ tipo, valor, limite } = {}) {
+export function exigeAutorizacao({ tipo, valor, limite, jaRetirado } = {}) {
   if (tipo !== "sangria") return false;
-  const v = Number(valor);
-  if (!Number.isFinite(v) || v <= 0) return false;
+  const esta = Number(valor);
+  if (!Number.isFinite(esta) || esta <= 0) return false;
+  const v = round2(esta + valorPositivo(jaRetirado));
   return v > limiteSangriaValido(limite);
+}
+
+/**
+ * A linha da janela que diz quanto já saiu sem senha neste caixa (TD047), com
+ * o limite que a conta usa.
+ *
+ * @param {{jaRetirado?: any, limite?: any}} p
+ */
+export function fraseDoJaRetirado({ jaRetirado, limite } = {}) {
+  return `Já saíram ${formatarReais(round2(valorPositivo(jaRetirado)))} sem senha neste caixa, o limite é ${formatarReais(limiteSangriaValido(limite))}.`;
 }
 
 /**

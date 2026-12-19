@@ -775,6 +775,11 @@ CREATE INDEX caixa_movimentos_sessao_idx ON public.caixa_movimentos (tenant_id, 
 -- autorizou pelo dono da senha (gerência sem senha: o próprio nome) e a sessão
 -- que o banco tem. O gatilho caixa_movimento_so_pela_funcao recusa o INSERT
 -- direto ao usuário comum.
+-- 20270214 (TD047): o limite_sangria vale para a soma das retiradas sem quem
+-- autorizou da sessão do caixa aberto (sessao_aberta_em igual à da config; sem
+-- sessão válida, as das últimas 24 horas), e não para cada retirada. As
+-- retiradas do estabelecimento passam uma de cada vez (pg_advisory_xact_lock
+-- pelo estabelecimento), e a recusa senha_necessaria diz também ja_retirado.
 
 -- ── operator_logs (auditoria fire-and-forget) ─────────────────
 CREATE TABLE public.operator_logs (

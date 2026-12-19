@@ -332,3 +332,126 @@ describe("MovimentoCaixaModal, gravação", () => {
     }));
   });
 });
+
+// TD047 (rodada 211): o limite vale para a soma das retiradas sem senha deste
+// caixa aberto. A janela mostra quanto já saiu sem senha e pede a senha quando
+// a soma com esta passa do limite; quando o banco acha mais (outro aparelho
+// retirou), a recusa dele abre o campo da senha com o número dele.
+describe("MovimentoCaixaModal, o limite vale para a soma das retiradas sem senha deste caixa (TD047)", () => {
+  const jaRetirado = () => document.querySelector(".movimento-caixa__ja-retirado");
+  const recusaDoBanco = (ja, limite = 200) => ({
+    error: { code: "senha_necessaria", message: senhaNecessaria(limite, ja) }, limite, jaRetirado: ja,
+  });
+
+  it("mostra quanto já saiu sem senha neste caixa e o limite", () => {
+    montar({ limite: 200, retiradoSemSenha: 150 });
+    expect(jaRetirado().textContent).toBe("Já saíram R$ 150,00 sem senha neste caixa, o limite é R$ 200,00.");
+  });
+
+  it("sem retirada sem senha neste caixa, não mostra a linha", () => {
+    montar({ limite: 200, retiradoSemSenha: 0 });
+    expect(jaRetirado()).toBeNull();
+  });
+
+  it("no reforço de troco a linha some: ele não pede senha e não desconta da soma", () => {
+    montar({ limite: 200, retiradoSemSenha: 150 });
+    preencher({ tipo: "suprimento", valor: "300", motivo: "reforço de troco" });
+    expect(jaRetirado()).toBeNull();
+    expect(campoSenha()).toBeNull();
+    expect(botao()).not.toBeDisabled();
+  });
+
+  it("o exemplo do dono: com 150 já retirados, a de 60 pede a senha e a de 30 passa sem senha", async () => {
+    const { onConfirm } = montar({ limite: 200, retiradoSemSenha: 150 });
+    preencher({ valor: "60", motivo: "levado ao cofre" });
+
+    expect(campoSenha()).toBeTruthy();
+    expect(aviso().textContent).toBe(senhaNecessaria(200, 150));
+    // A frase do já retirado passa para dentro do quadro da senha, sem repetir.
+    expect(jaRetirado()).toBeNull();
+    expect(botao()).toBeDisabled();
+    expect(pendencia().textContent).toContain("Digite a senha de um gerente ou admin");
+
+    fireEvent.change(campoValor(), { target: { value: "30" } });
+    expect(campoSenha()).toBeNull();
+    expect(jaRetirado().textContent).toContain("R$ 150,00");
+    await act(async () => { fireEvent.click(botao()); });
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ valor: 30, senha: null }));
+  });
+
+  it("a senha pedida pela soma vai para o banco junto do movimento", async () => {
+    const { onConfirm } = montar({ limite: 200, retiradoSemSenha: 150 });
+    preencher({ valor: "60", motivo: "levado ao cofre" });
+    fireEvent.change(campoSenha(), { target: { value: "senha-do-gil" } });
+
+    await act(async () => { fireEvent.click(botao()); });
+
+    expect(onConfirm).toHaveBeenCalledWith({
+      tipo: "sangria", valor: 60, motivo: "levado ao cofre", senha: "senha-do-gil", disponivel: 500,
+    });
+  });
+
+  it("o banco achou mais retiradas sem senha (outro aparelho): abre o campo da senha com o já retirado dele", async () => {
+    const onConfirm = vi.fn()
+      .mockResolvedValueOnce(recusaDoBanco(150))
+      .mockResolvedValueOnce({ error: null });
+    const { onClose } = montar({ limite: 200, retiradoSemSenha: 0, onConfirm });
+    preencher({ valor: "60", motivo: "levado ao cofre" });
+    expect(campoSenha()).toBeNull();
+
+    await act(async () => { fireEvent.click(botao()); });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(campoSenha()).toBeTruthy();
+    expect(aviso().textContent).toBe(senhaNecessaria(200, 150));
+    // A frase aparece uma vez, no quadro da senha, e é anunciada como alerta.
+    expect(aviso().getAttribute("role")).toBe("alert");
+    expect(document.querySelectorAll(".movimento-caixa__autorizacao [role='alert']")).toHaveLength(1);
+    expect(botao()).toBeDisabled();
+
+    fireEvent.change(campoSenha(), { target: { value: "senha-do-gil" } });
+    await act(async () => { fireEvent.click(botao()); });
+    expect(onConfirm).toHaveBeenLastCalledWith(expect.objectContaining({ valor: 60, senha: "senha-do-gil" }));
+  });
+
+  it("o campo aberto pelo banco fica aberto mesmo que a conta da janela não pedisse", async () => {
+    // 100 + 60 não passa de 200, mas o banco pediu: outra retirada entrou
+    // entre a resposta e a conta. Na dúvida, vale o banco.
+    const onConfirm = vi.fn(() => Promise.resolve(recusaDoBanco(100)));
+    montar({ limite: 200, retiradoSemSenha: 0, onConfirm });
+    preencher({ valor: "60", motivo: "levado ao cofre" });
+
+    await act(async () => { fireEvent.click(botao()); });
+
+    expect(campoSenha()).toBeTruthy();
+    expect(botao()).toBeDisabled();
+  });
+
+  it("mudar o valor depois da recusa do banco refaz a conta com o já retirado dele", async () => {
+    const onConfirm = vi.fn(() => Promise.resolve(recusaDoBanco(150)));
+    montar({ limite: 200, retiradoSemSenha: 0, onConfirm });
+    preencher({ valor: "60", motivo: "levado ao cofre" });
+    await act(async () => { fireEvent.click(botao()); });
+    expect(campoSenha()).toBeTruthy();
+
+    fireEvent.change(campoValor(), { target: { value: "30" } });
+
+    expect(campoSenha()).toBeNull();
+    expect(jaRetirado().textContent).toBe("Já saíram R$ 150,00 sem senha neste caixa, o limite é R$ 200,00.");
+    expect(botao()).not.toBeDisabled();
+  });
+
+  it("senha errada depois do pedido do banco fica no campo da senha, com a frase da senha", async () => {
+    const onConfirm = vi.fn()
+      .mockResolvedValueOnce(recusaDoBanco(150))
+      .mockResolvedValueOnce({ error: { code: "senha_incorreta", message: SENHA_RECUSADA_NA_RETIRADA } });
+    montar({ limite: 200, retiradoSemSenha: 0, onConfirm });
+    preencher({ valor: "60", motivo: "levado ao cofre" });
+    await act(async () => { fireEvent.click(botao()); });
+    fireEvent.change(campoSenha(), { target: { value: "errada" } });
+    await act(async () => { fireEvent.click(botao()); });
+
+    expect(document.querySelector(".movimento-caixa__autorizacao .movimento-caixa__erro").textContent).toBe(SENHA_RECUSADA_NA_RETIRADA);
+    expect(campoSenha().getAttribute("aria-invalid")).toBe("true");
+  });
+});

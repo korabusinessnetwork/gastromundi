@@ -237,6 +237,20 @@ describe("registrar sangria e suprimento pela função do banco", () => {
     const r = await registrar(app, { tipo: "sangria", valor: 180, motivo: "cofre", disponivel: 500 });
 
     expect(r).toEqual({ error: { code: "senha_necessaria", message: senhaNecessaria(150) }, limite: 150 });
+    // O banco ainda na 20270210 não manda o já retirado, e o app não inventa um.
+    expect(Object.keys(r)).not.toContain("jaRetirado");
+  });
+
+  it("TD047: a recusa pela soma do caixa aberto traz o já retirado do banco, e a frase diz quanto saiu sem senha", async () => {
+    const app = await montarLogado();
+    respostas["rpc.registrar_movimento_caixa"] = {
+      data: { registrado: false, recusa: "senha_necessaria", mensagem: "x", limite: 200, ja_retirado: 150 }, error: null,
+    };
+    const r = await registrar(app, { tipo: "sangria", valor: 60, motivo: "cofre", disponivel: 500 });
+
+    expect(r).toEqual({ error: { code: "senha_necessaria", message: senhaNecessaria(200, 150) }, limite: 200, jaRetirado: 150 });
+    expect(Object.keys(r)).toContain("jaRetirado");
+    expect(reportarFalha).not.toHaveBeenCalled();
   });
 
   it("caixa fechado no banco: frase própria, e a tela passa a mostrar o caixa fechado", async () => {

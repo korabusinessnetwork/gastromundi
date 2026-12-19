@@ -17,14 +17,22 @@ O Caixa é alimentado automaticamente pelas vendas (decisão 009): cada pagament
 ## Validações
 - Abertura exige fundo de troco ≥ 0 e nenhuma sessão aberta para o mesmo caixa.
 - Sangria não pode exceder o numerário disponível.
+- **Limite de retirada pela soma do caixa aberto** (TD047, rodada 211): o limite do estabelecimento
+  (`limite_sangria`, padrão R$ 200,00) vale para a **soma das retiradas sem senha desde a abertura do
+  caixa**, e não para cada retirada. A retirada que, somada a elas, passa do limite precisa da senha de
+  um gerente ou admin (somar exatamente o limite não precisa). Entram na soma só as retiradas sem quem
+  autorizou: a autorizada pela senha não gasta o limite. O suprimento não pede senha e não desconta da
+  soma. Abrir o caixa de novo começa a soma do zero. O banco confere e grava (função
+  `registrar_movimento_caixa`, migration 20270214), uma retirada por vez no estabelecimento; a janela
+  mostra quanto já saiu sem senha neste caixa e o limite.
 - Fechamento exige contagem informada; divergência acima do limite tolerado exige justificativa.
 
 ## Permissões
 | Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Abrir/fechar a própria sessão | ✓ | ✓ | ✓ | — | — |
-| Sangria/suprimento até o limite | ✓ | ✓ | ✓ | — | — |
-| Sangria acima do limite | ✓ | ✓ | (autorização) | — | — |
+| Suprimento, e sangria com a soma sem senha do caixa aberto até o limite | ✓ | ✓ | ✓ | — | — |
+| Sangria que, somada às sem senha do caixa aberto, passa do limite | ✓ | ✓ | (autorização) | — | — |
 | Ver/fechar sessões de terceiros | ✓ | ✓ | — | — | — |
 
 ## Exceções

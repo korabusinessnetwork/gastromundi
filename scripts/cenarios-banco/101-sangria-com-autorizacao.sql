@@ -138,18 +138,20 @@ RESET ROLE;
 SELECT teste.conferir(teste.movimentos101(:A) = 0, '1. nenhuma tentativa direta gravou');
 ROLLBACK;
 
--- 2. Abaixo do limite (R$ 200,00, o padrão) passa sem senha, e o suprimento
--- nunca pede senha. O autor é o login, o valor vai em centavos e o motivo vai
--- aparado; a sessão gravada é a do banco.
+-- 2. Abaixo do limite passa sem senha, e o suprimento nunca pede senha. O
+-- autor é o login, o valor vai em centavos e o motivo vai aparado; a sessão
+-- gravada é a do banco. Desde a 20270214 (TD047) o limite vale para a soma
+-- das retiradas sem senha da sessão: o limite aqui é R$ 1.000,00, para as
+-- quatro caberem, e o "exatamente no limite" está no cenário 105.
 BEGIN;
 SELECT teste.funcionarios101();
-SELECT teste.caixa101(:A, 'true');
+SELECT teste.caixa101(:A, 'true', '1000');
 SELECT teste.como_funcionario101('caixa', :A, 'c1010000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.gravou101(teste.mov101('sangria', 150, '  levado ao cofre  '), NULL),
   '2. a caixa registra sangria abaixo do limite sem senha');
 SELECT teste.conferir(teste.gravou101(teste.mov101('sangria', 200, 'no limite'), NULL),
-  '2. exatamente no limite também passa sem senha (a comparação é maior que, como no app)');
-SELECT teste.conferir(teste.gravou101(teste.mov101('suprimento', 900, 'reforço de troco'), NULL),
+  '2. outra sem senha, com a soma ainda dentro do limite, também passa');
+SELECT teste.conferir(teste.gravou101(teste.mov101('suprimento', 1500, 'reforço de troco'), NULL),
   '2. suprimento acima do limite passa sem senha: pôr dinheiro na gaveta não é risco');
 SELECT teste.conferir(teste.gravou101(teste.mov101('sangria', 50.555, 'troco miúdo'), NULL),
   '2. o valor com fração de centavo é aceito');
@@ -174,8 +176,9 @@ BEGIN;
 SELECT teste.funcionarios101();
 SELECT teste.caixa101(:A, 'true');
 SELECT teste.como_funcionario101('caixa', :A, 'c1010000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+-- Desde a 20270214 (TD047), a recusa diz também quanto já saiu sem senha.
 SELECT teste.conferir(teste.mov101('sangria', 300, 'levado ao cofre')
-  = '{"registrado": false, "recusa": "senha_necessaria", "mensagem": "Retirada acima do limite precisa da senha de um gerente ou admin.", "limite": 200}'::jsonb,
+  = '{"registrado": false, "recusa": "senha_necessaria", "mensagem": "Retirada acima do limite precisa da senha de um gerente ou admin.", "limite": 200, "ja_retirado": 0}'::jsonb,
   '3. a caixa sem senha acima do limite é recusada, com o limite para a janela pedir a senha');
 SELECT teste.conferir(teste.recusa_senha101(teste.mov101('sangria', 300, 'levado ao cofre', '   '), 'senha_necessaria'),
   '3. senha em branco é o mesmo que sem senha');
@@ -307,17 +310,22 @@ SELECT teste.caixa101(:A, 'true', '{"valor": 500}');
 SELECT teste.como_funcionario101('caixa', :A, 'c1010000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.mov101('sangria', 250, 'cofre') ->> 'limite' = '200', '7. limite que não é número nem texto cai no padrão');
 RESET ROLE;
-SELECT teste.caixa101(:A, 'true', '" 300 "');
+-- Desde a 20270214 (TD047) o limite vale para a soma da sessão: cada limite
+-- abaixo é conferido numa sessão própria, sem as retiradas dos de cima.
+SELECT teste.caixa101(:A, 'true', '" 300 "', '"2026-12-18T09:00:00+00:00"');
 SELECT teste.como_funcionario101('caixa', :A, 'c1010000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.gravou101(teste.mov101('sangria', 250, 'cofre'), NULL)
                   AND teste.mov101('sangria', 300.01, 'cofre') ->> 'limite' = '300.00',
   '7. limite em texto vale como número: 250 passa, 300,01 pede senha');
 RESET ROLE;
-SELECT teste.caixa101(:A, 'true', '150.004');
+SELECT teste.caixa101(:A, 'true', '150.004', '"2026-12-18T10:00:00+00:00"');
 SELECT teste.como_funcionario101('caixa', :A, 'c1010000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.gravou101(teste.mov101('sangria', 150, 'cofre'), NULL)
                   AND teste.mov101('sangria', 150.01, 'cofre') ->> 'limite' = '150.00',
   '7. o limite vai em centavos, como no app');
+RESET ROLE;
+SELECT teste.caixa101(:A, 'true', '150.004', '"2026-12-18T11:00:00+00:00"');
+SELECT teste.como_funcionario101('caixa', :A, 'c1010000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.gravou101(teste.mov101('sangria', 150.004, 'cofre'), NULL),
   '7. o valor arredondado é o que se compara com o limite');
 RESET ROLE;

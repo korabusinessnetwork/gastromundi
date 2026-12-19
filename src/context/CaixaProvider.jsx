@@ -537,11 +537,16 @@ export function CaixaProvider({ children }) {
     if (data?.recusa === "senha_incorreta") {
       return { error: { code: "senha_incorreta", message: SENHA_RECUSADA_NA_RETIRADA } };
     }
-    // Acima do limite do banco sem senha (o limite mudou em outro aparelho):
-    // a janela abre o campo da senha com o limite que o banco usou.
+    // Sem senha, e o banco achou que precisa: o limite mudou em outro
+    // aparelho, ou, desde o TD047 (20270214), as retiradas sem senha deste
+    // caixa aberto somam mais do que a janela sabia (outro aparelho retirou).
+    // A janela abre o campo da senha com o limite e o já retirado do banco.
+    // O banco ainda na 20270210 não manda o já retirado, e o app não inventa.
     if (data?.recusa === "senha_necessaria") {
       const limite = Number(data.limite);
-      return { error: { code: "senha_necessaria", message: senhaNecessaria(limite) }, limite };
+      const jaRetirado = Number(data.ja_retirado);
+      const doBanco = data.ja_retirado != null && Number.isFinite(jaRetirado) ? { jaRetirado } : {};
+      return { error: { code: "senha_necessaria", message: senhaNecessaria(limite, doBanco.jaRetirado) }, limite, ...doBanco };
     }
     if (data?.registrado !== true || !data.movimento) {
       reportarInconsistencia("movimento de caixa sem resposta do banco", { acao: "registrarMovimentoCaixa", tabela: "caixa_movimentos", tipo });

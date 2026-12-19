@@ -7,6 +7,7 @@
 import { isErroDeRede } from "@/lib/offline/rede";
 import { formatarReais } from "@/lib/dinheiro";
 import { recusaDaMensalidade } from "./avisosDoCancelamento";
+import { fraseDoJaRetirado } from "./caixaMovimentos";
 
 /**
  * Frase da senha recusada. O banco devolve a mesma (migration 20270210), e o
@@ -42,8 +43,18 @@ export const MENSALIDADE_NO_MOVIMENTO =
  */
 export const AUTORIZADO_PELA_SENHA_SEM_NOME = "Gerente ou admin, pela senha";
 
-/** A sangria acima do limite chegou sem senha: a frase do campo da senha, com o limite do banco. */
-export function senhaNecessaria(limite) {
+/**
+ * A sangria precisa da senha: a frase do quadro da senha, com o limite. Desde o
+ * TD047 (migration 20270214) o limite vale para a soma das retiradas sem senha
+ * deste caixa: com alguma já feita, a frase diz quanto saiu (o número do
+ * banco, quando foi ele que pediu). Sem nenhuma, ou sem o número (banco ainda
+ * na 20270210), a frase de cada retirada.
+ */
+export function senhaNecessaria(limite, jaRetirado) {
+  const ja = Number(jaRetirado);
+  if (Number.isFinite(ja) && ja > 0) {
+    return `${fraseDoJaRetirado({ jaRetirado: ja, limite })} Esta retirada precisa da senha de um gerente ou admin.`;
+  }
   return `Retirada acima de ${formatarReais(Number(limite) || 0)} precisa da senha de um gerente ou admin.`;
 }
 

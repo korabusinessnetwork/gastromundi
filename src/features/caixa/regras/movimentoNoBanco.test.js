@@ -21,13 +21,25 @@ afterEach(() => {
 
 describe("frases da sangria com a senha conferida no banco", () => {
   it("nenhuma frase de tela tem travessão", () => {
-    for (const frase of [SENHA_RECUSADA_NA_RETIRADA, CAIXA_FECHADO, MOVIMENTO_SEM_INTERNET, MENSALIDADE_NO_MOVIMENTO, senhaNecessaria(200)]) {
+    for (const frase of [SENHA_RECUSADA_NA_RETIRADA, CAIXA_FECHADO, MOVIMENTO_SEM_INTERNET, MENSALIDADE_NO_MOVIMENTO, senhaNecessaria(200), senhaNecessaria(200, 150)]) {
       expect(frase).not.toMatch(/—/);
     }
   });
 
   it("a senha necessária diz o limite em reais", () => {
     expect(senhaNecessaria(150)).toBe("Retirada acima de R$ 150,00 precisa da senha de um gerente ou admin.");
+  });
+
+  it("TD047: com retiradas sem senha neste caixa, a senha necessária diz quanto já saiu e o limite", () => {
+    expect(senhaNecessaria(200, 150)).toBe(
+      "Já saíram R$ 150,00 sem senha neste caixa, o limite é R$ 200,00. Esta retirada precisa da senha de um gerente ou admin.",
+    );
+  });
+
+  it("TD047: sem nada retirado, ou sem o número (banco ainda na 20270210), a frase de antes", () => {
+    for (const ja of [0, undefined, null, NaN, -10]) {
+      expect(senhaNecessaria(150, ja)).toBe(senhaNecessaria(150));
+    }
   });
 
   it("as recusas da senha são as três que vão para o campo da senha", () => {

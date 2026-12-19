@@ -81,6 +81,33 @@ describe("DesktopLayout, abrir e fechar caixa", () => {
   });
 });
 
+describe("DesktopLayout, retirada pela soma do caixa aberto (TD047)", () => {
+  it("a janela recebe quanto já saiu sem senha nesta sessão: sem as autorizadas, sem reforço de troco e sem as de antes da abertura", async () => {
+    const user = userEvent.setup();
+    setAppMock({
+      caixaAberto: true,
+      pending: [],
+      sales: [],
+      fundoAtual: 1000,
+      limiteSangria: 200,
+      sessaoAbertaEm: "2026-12-19T08:00:00.000Z",
+      movimentosCaixa: [
+        { id: "m1", tipo: "sangria", valor: 100, autorizado_por: null, created_at: "2026-12-19T09:00:00.000Z" },
+        { id: "m2", tipo: "sangria", valor: 50, autorizado_por: null, created_at: "2026-12-19T10:00:00.000Z" },
+        { id: "m3", tipo: "sangria", valor: 300, autorizado_por: "Gil Gerente", created_at: "2026-12-19T11:00:00.000Z" },
+        { id: "m4", tipo: "suprimento", valor: 500, autorizado_por: null, created_at: "2026-12-19T12:00:00.000Z" },
+        { id: "m5", tipo: "sangria", valor: 70, autorizado_por: null, created_at: "2026-12-18T20:00:00.000Z" },
+      ],
+    });
+
+    renderWithProviders(<DesktopLayout />);
+    await user.click(screen.getByRole("button", { name: /retirar \/ colocar dinheiro/i }));
+
+    expect(document.querySelector(".movimento-caixa__ja-retirado").textContent)
+      .toBe("Já saíram R$ 150,00 sem senha neste caixa, o limite é R$ 200,00.");
+  });
+});
+
 describe("DesktopLayout, marca no topo (Run 5, leva 11)", () => {
   // A barra com o nome só existe na largura de celular (< 768); useResponsive
   // lê window.innerWidth na montagem, então basta encolher a janela antes de

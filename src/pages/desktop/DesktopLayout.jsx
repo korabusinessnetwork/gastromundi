@@ -12,7 +12,7 @@ import FechamentoModal from "@/features/caixa/desktop/FechamentoModal";
 import AberturaCaixaModal from "@/features/caixa/desktop/AberturaCaixaModal";
 import MovimentoCaixaModal from "@/features/caixa/desktop/MovimentoCaixaModal";
 import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
-import { movimentosDaSessao, dinheiroDisponivel, ROTULO_TIPO } from "@/features/caixa/regras/caixaMovimentos";
+import { movimentosDaSessao, dinheiroDisponivel, totalRetiradoSemSenha, ROTULO_TIPO } from "@/features/caixa/regras/caixaMovimentos";
 import { totalPorMetodo } from "@/utils/pagamentos";
 import { marcaDoCabecalho } from "@/lib/tema";
 import { lerBrandingCache } from "@/lib/brandingCache";
@@ -39,19 +39,28 @@ export default function DesktopLayout() {
   const [showMovimento,  setShowMovimento]  = useState(false);
   const [menuAberto,     setMenuAberto]     = useState(false);
 
+  // Os movimentos deste caixa aberto: a mesma janela de sessão do fechamento.
+  const movimentosDoCaixaAberto = useMemo(
+    () => movimentosDaSessao(movimentosCaixa, inicioSessao(sessaoAbertaEm)),
+    [movimentosCaixa, sessaoAbertaEm],
+  );
+
   // F005 — quanto existe fisicamente na gaveta agora: fundo + o que entrou em
-  // dinheiro nesta sessão + reforços − retiradas. É o teto da sangria, então
-  // usa a mesma janela de sessão do fechamento.
+  // dinheiro nesta sessão + reforços − retiradas. É o teto da sangria.
   const dinheiroNaGaveta = useMemo(() => {
-    const inicio = inicioSessao(sessaoAbertaEm);
     const vendasDinheiro = vendasDaSessao(sales, sessaoAbertaEm)
       .reduce((soma, v) => soma + (totalPorMetodo(v).dinheiro ?? 0), 0);
     return dinheiroDisponivel({
       fundo: fundoAtual,
       vendasDinheiro,
-      movimentos: movimentosDaSessao(movimentosCaixa, inicio),
+      movimentos: movimentosDoCaixaAberto,
     });
-  }, [sales, fundoAtual, sessaoAbertaEm, movimentosCaixa]);
+  }, [sales, fundoAtual, sessaoAbertaEm, movimentosDoCaixaAberto]);
+
+  // TD047: quanto já saiu sem senha neste caixa aberto, a soma que o limite
+  // de retirada olha. O banco soma de novo na hora de gravar e, se achar mais
+  // (outro aparelho retirou), a janela pede a senha com o número dele.
+  const retiradoSemSenha = useMemo(() => totalRetiradoSemSenha(movimentosDoCaixaAberto), [movimentosDoCaixaAberto]);
 
   const isMob = width < 768;
   const [sidebarRecolhida, setSidebarRecolhida] = useState(false);
@@ -197,6 +206,7 @@ export default function DesktopLayout() {
         <MovimentoCaixaModal
           disponivel={dinheiroNaGaveta}
           limite={limiteSangria}
+          retiradoSemSenha={retiradoSemSenha}
           onConfirm={async (dados) => {
             const resultado = await registrarMovimentoCaixa(dados);
             // O modal fica aberto no erro e mostra a mensagem — aqui só
