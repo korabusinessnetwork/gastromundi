@@ -36,7 +36,7 @@ da senha no desconto. O que muda:
 ## 2. Fora de escopo
 - Qualquer mudança no delivery (`src/features/delivery`, `src/pages/delivery`, o módulo de delivery do
   celular, funções e migrations do delivery). A venda do delivery (`registrar_venda_delivery`, que roda como
-  dono) passa pelo gatilho sem conferência nenhuma (cenário 103, bloco 9), e nada do delivery foi editado.
+  dono) passa pelo gatilho sem conferência nenhuma (cenário 104, bloco 9), e nada do delivery foi editado.
 - O preço de cada item e o subtotal continuam vindo do aparelho (resíduo, seção Resíduos).
 - A soma dos pagamentos não é conferida (troco, decisão do integrador).
 - Aplicar a migration no Supabase e atualizar backlog, notas de atualização e histórico do loop: ficam com o
@@ -49,8 +49,8 @@ da senha no desconto. O que muda:
   `sangria-com-autorizacao.md`, `estoque-com-autorizacao.md`). Levantamento da ação "Dar desconto (com
   senha de gerente ou admin) ou acréscimo (sem senha)", conferido no código antes de mexer.
 - Confirmado antes da correção, no banco montado pelos cenários, com a migration fora: com o login do caixa,
-  `registrar_venda_completa('{"id": "v103-1", "subtotal": 100, "valor_ajuste": -100, "total": 0}')` gravou a
-  venda de graça, sem senha nenhuma (o cenário 103 caiu com "FALHOU: 1. a caixa não grava pela gravação do
+  `registrar_venda_completa('{"id": "v104-1", "subtotal": 100, "valor_ajuste": -100, "total": 0}')` gravou a
+  venda de graça, sem senha nenhuma (o cenário 104 caiu com "FALHOU: 1. a caixa não grava pela gravação do
   app a venda com desconto sem autorização (o defeito)"); e, rodando só o bloco 2 no mesmo banco, a venda com
   `subtotal` 100, `valor_ajuste` 0 e `total` 10 também gravou ("FALHOU: 2. a caixa não grava pela gravação
   do app um total menor que o subtotal sem desconto").
@@ -143,9 +143,9 @@ A venda que já tinha entrado no caixa sai do aviso do mesmo jeito que a autoriz
 recusa ("Esta venda já foi registrada") que contradiz o próprio aviso (ajuste 2).
 
 ## 4. Arquivos afetados
-- `supabase/migrations/20270212_desconto_com_autorizacao.sql` (nova)
+- `supabase/migrations/20270213_desconto_com_autorizacao.sql` (nova)
 - `supabase/schema.sql` (a tabela `autorizacoes_desconto` e a nota do gatilho em `vendas`)
-- `scripts/cenarios-banco/103-desconto-com-autorizacao.sql` (novo) e `scripts/cenarios-banco/rodar.sh`
+- `scripts/cenarios-banco/104-desconto-com-autorizacao.sql` (novo) e `scripts/cenarios-banco/rodar.sh`
   (reaplica a migration nova); fixtures de `94-`, `97-` e `100-` com o subtotal
 - `src/features/caixa/dados/vendas.js` (`autorizarDescontoNoBanco`)
 - `src/features/caixa/regras/descontoNoBanco.js` (novo: códigos, frases, `recusaDoDesconto`,
@@ -172,39 +172,39 @@ recusa ("Esta venda já foi registrada") que contradiz o próprio aviso (ajuste 
 
 ## 5. Critérios de aceite
 1. O caixa e o gerente não gravam venda com desconto sem autorização, nem pela gravação do app, nem direto na
-   tabela, nem com upsert. Prova: cenário 103, bloco 1 ("1. a caixa não grava pela gravação do app a venda com
+   tabela, nem com upsert. Prova: cenário 104, bloco 1 ("1. a caixa não grava pela gravação do app a venda com
    desconto sem autorização (o defeito)" e as seguintes).
 2. A venda cujo total não fecha com subtotal, taxa e ajuste é recusada (GMD02) nos dois sentidos, sem
-   subtotal a conta é zero, NaN não passa, e 1 centavo de diferença passa. Prova: cenário 103, bloco 2; guarda,
+   subtotal a conta é zero, NaN não passa, e 1 centavo de diferença passa. Prova: cenário 104, bloco 2; guarda,
    "o gatilho recusa ao usuário comum a venda com desconto sem autorização e a conta que não fecha".
 3. Com a autorização registrada, a venda com desconto passa, pela gravação do app e direto; a venda
    autorizada reenviada cai no `ja_existia`; a trilha guarda venda, modo, valor, conta, quem pediu (o login) e
-   quem autorizou (o dono da senha). Prova: cenário 103, bloco 3.
+   quem autorizou (o dono da senha). Prova: cenário 104, bloco 3.
 4. Gerente logado sem senha recebe o pedido da senha, sem gastar tentativa; com a própria senha, autoriza.
-   Prova: cenário 103, bloco 3 ("3. o gerente logado sem senha (ou em branco) recebe o pedido da senha").
+   Prova: cenário 104, bloco 3 ("3. o gerente logado sem senha (ou em branco) recebe o pedido da senha").
 5. A senha errada (e a do gerente desligado, de outro estabelecimento ou de quem não é gerência) devolve a
    recusa com a frase da janela, conta no limite e não grava; na sexta tentativa do minuto nem a certa passa;
-   passado o minuto, a certa autoriza. Prova: cenário 103, bloco 4; guarda, "autorizar_desconto confere ...
+   passado o minuto, a certa autoriza. Prova: cenário 104, bloco 4; guarda, "autorizar_desconto confere ...
    e a senha por último".
 6. A autorização de outro estabelecimento ou de outra venda não serve, e a loja A não vê a da loja B. Prova:
-   cenário 103, bloco 5.
+   cenário 104, bloco 5.
 7. Fixo e percentual com 1 centavo de folga; o percentual vale sobre a conta da própria venda; o percentual
    quebrado (33,333%) não perde centavo; a última autorização da venda vale; 100% zera a conta. Prova: cenário
    103, bloco 6.
-8. O acréscimo passa sem autorização e com a conta conferida. Prova: cenário 103, bloco 7; teste "o acréscimo
+8. O acréscimo passa sem autorização e com a conta conferida. Prova: cenário 104, bloco 7; teste "o acréscimo
    não pede senha nem vai ao banco".
 9. A venda sem ajuste continua: com e sem taxa, zerada, só com o id, a do PDV rápido do celular com itens e
-   pagamento, e direto na tabela. Prova: cenário 103, bloco 8.
+   pagamento, e direto na tabela. Prova: cenário 104, bloco 8.
 10. A venda do delivery continua nascendo pela função do painel, com o total do pedido, mesmo diferente do
-    subtotal mais a entrega. Prova: cenário 103, bloco 9; guarda, "não mexe na gravação da venda nem no
+    subtotal mais a entrega. Prova: cenário 104, bloco 9; guarda, "não mexe na gravação da venda nem no
     delivery".
 11. O servidor e o dono do banco continuam livres; com token de servidor e o usuário do app, não passa. Prova:
-    cenário 103, bloco 10.
+    cenário 104, bloco 10.
 12. Só caixa, gerente e admin ativos no cadastro deste estabelecimento pedem desconto; os parâmetros são os da
     janela (venda, modo, valor, até 100 no percentual, até a conta no fixo); a mensalidade bloqueada recusa;
-    nenhuma dessas recusas gasta tentativa; visitante não chama a função. Prova: cenário 103, bloco 11.
+    nenhuma dessas recusas gasta tentativa; visitante não chama a função. Prova: cenário 104, bloco 11.
 13. O caixa não lê a trilha nem escreve, muda ou apaga autorização; o gerente lê só a do estabelecimento dele;
-    a pergunta do gatilho não responde fora dele. Prova: cenário 103, bloco 12; guarda, "a tabela de
+    a pergunta do gatilho não responde fora dele. Prova: cenário 104, bloco 12; guarda, "a tabela de
     autorizações ..." e "a pergunta do gatilho ...".
 14. No checkout, a senha do desconto vai para o banco com o id da venda, o modo, o valor e a conta, e a conta
     mostra quem autorizou. Prova: `PDVView.checkout.test.jsx`, "10% de desconto: a senha vai para o banco com
@@ -227,7 +227,7 @@ recusa ("Esta venda já foi registrada") que contradiz o próprio aviso (ajuste 
 20. A venda guardada por conta que não fecha aparece no aviso sem o campo da senha, com o que fazer. Prova:
     `AvisoVendasGuardadas.test.jsx`, "a venda cuja conta não fecha fica guardada sem o campo da senha".
 21. A migration aplica duas vezes e avisa o vigia; os cenários a reaplicam depois da 20270211. Prova:
-    "ok: a migration 20270212_desconto_com_autorizacao aplica de novo sem erro"; guarda, "avisa o vigia do
+    "ok: a migration 20270213_desconto_com_autorizacao aplica de novo sem erro"; guarda, "avisa o vigia do
     banco" e "os cenários reaplicam a migration depois da 20270211".
 22. A guarda pega cada desvio da tabela, da função, da pergunta e do gatilho. Prova: os dois testes de
     mutantes da guarda (41 mutantes e a mensalidade depois da senha).
@@ -299,7 +299,7 @@ recusa ("Esta venda já foi registrada") que contradiz o próprio aviso (ajuste 
    Se, com internet, o aviso não aparecer em meio minuto depois de recarregar, a aba já está na versão nova:
    siga para a próxima. As outras abas abertas no aparelho em geral recarregam sozinhas quando uma toca em
    Atualizar; confira cada uma pelo mesmo passo. Só então aplique a migration.
-3. Aplicar a migration `20270212_desconto_com_autorizacao.sql` no SQL Editor, **com a internet do salão
+3. Aplicar a migration `20270213_desconto_com_autorizacao.sql` no SQL Editor, **com a internet do salão
    estável**, de preferência fora do movimento.
 4. O que acontece com quem ficou na versão velha. A aba velha deixa de gravar venda com desconto: ela confere
    a senha só na tela, o banco recusa a venda no Receber com GMD01, e a tela velha mostra "Não foi possível
@@ -316,7 +316,7 @@ recusa ("Esta venda já foi registrada") que contradiz o próprio aviso (ajuste 
    é opcional.**
 
 ## Resultado do build (2026-12-19)
-22 de 22 critérios em sim. Vistos falhando antes da correção, pelo motivo certo: no cenário 103, com a
+22 de 22 critérios em sim. Vistos falhando antes da correção, pelo motivo certo: no cenário 104, com a
 migration fora, a primeira conferência caiu mostrando o defeito no banco ("FALHOU: 1. a caixa não grava pela
 gravação do app a venda com desconto sem autorização (o defeito)") e o bloco 2, rodado à parte no mesmo
 banco, caiu com "FALHOU: 2. a caixa não grava pela gravação do app um total menor que o subtotal sem
@@ -333,9 +333,9 @@ a conta, `numeric(12,2)`.
 
 Testes novos: 57 (15 na guarda, 18 nas regras, 8 no checkout, que substituem 2, 2 em
 `useFinalizarPagamento`, 4 na fila, 7 no aviso, 2 no contexto da fila e 1 no `addSale`); 87 conferências
-no cenário 103. `npm run lint` sem erro; `npm test` 517 arquivos e 7262 testes, verde; `npm run build`
+no cenário 104. `npm run lint` sem erro; `npm test` 517 arquivos e 7262 testes, verde; `npm run build`
 limpo; `npm run cenarios-banco` 1023 conferências, 0 falhas, com a migration nova aplicando duas vezes.
-Migration nova: `20270212_desconto_com_autorizacao.sql`, ainda não aplicada no Supabase. Nada do delivery foi
+Migration nova: `20270213_desconto_com_autorizacao.sql`, ainda não aplicada no Supabase. Nada do delivery foi
 editado.
 
 ## Resíduos e pendências (registrados, fora deste item)
@@ -421,10 +421,10 @@ de mexer; todos se confirmaram.
 23. A venda com desconto já gravada sem autorização e reenviada cai no `ja_existia`; o upsert que não faz nada
     passa sem gravar; o upsert que tenta trocar o desconto é recusado pela trava da venda fechada; a venda sem
     desconto reenviada com desconto não ganha o desconto; o id de uma venda de outra loja não abre o atalho.
-    Prova: cenário 103, bloco 13; guarda, "o gatilho recusa ... e deixa a venda já gravada cair no ja_existia"
+    Prova: cenário 104, bloco 13; guarda, "o gatilho recusa ... e deixa a venda já gravada cair no ja_existia"
     e os mutantes do atalho.
 24. A taxa de serviço negativa é recusada com GMD02, pela gravação do app e direto, até de 1 centavo. Prova:
-    cenário 103, bloco 13 ("13. a caixa não grava pela gravação do app uma taxa de serviço negativa" e as
+    cenário 104, bloco 13 ("13. a caixa não grava pela gravação do app uma taxa de serviço negativa" e as
     seguintes); guarda, mutantes da taxa.
 25. A receita e a nota fiscal da venda guardada ficam guardadas com ela, sem ir ao banco nem sair da fila, não
     contam como "enviando", e sobem logo depois dela quando o gerente autoriza; a receita de venda não guardada
@@ -445,19 +445,19 @@ de mexer; todos se confirmaram.
     spec (documento, sem teste).
 
 **Resultado do ajuste.** 30 de 30 critérios em sim. Testes novos: 18 (11 nas regras, 4 no aviso, 3 na fila);
-10 conferências novas no cenário 103 (97 ao todo). Vistos falhando antes, pelo motivo certo: o cenário 103 no
+10 conferências novas no cenário 104 (97 ao todo). Vistos falhando antes, pelo motivo certo: o cenário 104 no
 bloco 13 e, rodada à parte, a taxa negativa gravando; a guarda com os dois problemas novos e o mutante que não
 achava o segundo GMD02; nas regras, as funções novas não existiam e a frase citava "Desconto / Acréscimo"; o
 teste da fila com a receita ("expected 1 to be 3"); no aviso, os testes de recolher e de cargo; no checkout, a
 frase nova não aparecia. O teste "a venda com desconto que já estava no banco sai da fila..." passou já antes,
 porque o banco falso do teste já devolvia `ja_existia` antes de conferir o desconto (ele documenta o contrato
-que o banco passou a cumprir; a prova do defeito é o cenário 103); "o caixa logado vê o campo da senha",
+que o banco passou a cumprir; a prova do defeito é o cenário 104); "o caixa logado vê o campo da senha",
 "a receita de uma venda que não está guardada segue normal" e "contarOpsGuardadas" também passariam antes ou
 nasceram depois da função, e descrevem o que continua. `npm run lint` sem erro; `npm test` 517 arquivos e 7280
 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1033 conferências, 0 falhas, com a migration
 aplicando duas vezes. A migration continua não aplicada no Supabase, e foi editada no lugar (não há outra a
 aplicar). Nada do delivery foi editado; a venda do delivery continua passando pelo gatilho sem conferência
-(cenário 103, bloco 9).
+(cenário 104, bloco 9).
 
 ## Ajuste 2 da revisão (2026-12-19)
 O revisor independente apontou um ponto obrigatório e dois menores. Cada um foi conferido no código antes de
@@ -503,7 +503,7 @@ mexer; todos se confirmaram.
 31. A ordem segura da seção 7 pede, em cada aba de cada aparelho de caixa, recarregar para procurar a versão
     nova, esperar o aviso, tocar em Atualizar e recarregar de novo com internet conferindo que o aviso não
     volta; não diz mais que o aviso aparece sozinho na aba que fica na frente; o cabeçalho da migration diz o
-    mesmo. Prova: seção 7 e cabeçalho de `20270212_desconto_com_autorizacao.sql` (documento, sem teste).
+    mesmo. Prova: seção 7 e cabeçalho de `20270213_desconto_com_autorizacao.sql` (documento, sem teste).
 32. O passo 4 da seção 7 e o resíduo da aba velha dizem que ela descarta também a venda que a aba nova do mesmo
     aparelho já tinha guardado. Prova: seção 7 e Resíduos (documento, sem teste).
 33. A venda guardada que o banco diz já registrada sai da guarda sem gravar autorização, o reenvio cai no
@@ -514,15 +514,15 @@ mexer; todos se confirmaram.
     banco diz já registrada sai da guarda e da fila, sem gravar nada"; `AvisoVendasGuardadas.test.jsx`, "a venda
     que o banco diz já registrada sai da guarda..." e "outra recusa de parâmetro fica no aviso...";
     `descontoNoBanco.test.js`, "vendaJaRegistradaNoBanco"; guarda, "as frases da janela são as que o banco
-    devolve"; cenário 103, bloco 14.
+    devolve"; cenário 104, bloco 14.
 
 **Resultado do ajuste.** 33 de 33 critérios em sim. Testes novos: 5 (2 nas regras, 2 no aviso, 1 no contexto
-da fila), mais a conferência da frase na guarda e 6 conferências novas no cenário 103 (103 ao todo). Vistos
+da fila), mais a conferência da frase na guarda e 6 conferências novas no cenário 104 (103 ao todo). Vistos
 falhando antes, pelo motivo certo: no aviso, a senha certa com a resposta "Esta venda já foi registrada" não
 liberava a venda ("expected vi.fn() to be called with arguments: [ 'u-1' ]"); no contexto da fila, a venda
 continuava guardada e o reenvio não acontecia ("expected [ ... ] to have a length of 2 but got 1"); nas regras,
 a função e a frase não existiam; na guarda, a frase não existia no módulo de regras. "outra recusa de parâmetro
-fica no aviso" passou já antes e descreve o que continua. O bloco 14 do cenário 103 passou já antes, porque o
+fica no aviso" passou já antes e descreve o que continua. O bloco 14 do cenário 104 passou já antes, porque o
 banco não mudou: a primeira conferência reproduz a prova do revisor (GMD01 com a mensalidade bloqueada), e as
 outras provam o contrato em que a correção do app se apoia (a recusa com a frase, sem gastar tentativa, e o
 `ja_existia` depois). Os pontos 1 e 2 são de documento, sem teste. `npm run lint` sem erro; `npm test` 517

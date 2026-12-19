@@ -1,7 +1,7 @@
 // Desconto do fechamento da comanda com a autorização registrada no banco
 // (TD036, quarta parte, rodada 210).
 //
-// A autorização é gravada pela função autorizar_desconto (migration 20270212)
+// A autorização é gravada pela função autorizar_desconto (migration 20270213)
 // na hora de aplicar o desconto, ligada ao id da venda, com a senha do gerente
 // ou admin conferida ali. O gatilho da venda recusa a venda com desconto sem
 // autorização (GMD01) e a venda cujo total não fecha com o subtotal, a taxa e
@@ -11,7 +11,7 @@ import { isErroDeRede } from "@/lib/offline/rede";
 import { round2 } from "./vendas";
 import { recusaDaMensalidade } from "./avisosDoCancelamento";
 
-/** Os códigos próprios do gatilho da venda (migration 20270212). */
+/** Os códigos próprios do gatilho da venda (migration 20270213). */
 export const CODIGO_DESCONTO_SEM_AUTORIZACAO = "GMD01";
 export const CODIGO_CONTA_NAO_FECHA = "GMD02";
 
@@ -19,7 +19,7 @@ export const CODIGO_CONTA_NAO_FECHA = "GMD02";
 export const FOLGA_DA_CONTA = 0.01;
 
 /**
- * Frases que o banco devolve iguais (migration 20270212); o guard
+ * Frases que o banco devolve iguais (migration 20270213); o guard
  * descontoComAutorizacaoSqlGuard confere que não divergem.
  */
 export const SENHA_RECUSADA_NO_DESCONTO = "Senha incorreta. Apenas admin ou gerente pode dar desconto.";

@@ -283,7 +283,16 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
     `cartao_tipo`. Pedido antigo com cartão e sem o tipo entra como crédito.
   - O comprovante de venda com origem delivery escreve **Taxa de entrega**.
   - Vendas entregues antes da 20270205 continuam sem baixa e sem receita;
-    corrigir o histórico é decisão do dono.
+    corrigir o histórico é decisão do dono. Em produção não existe nenhuma
+    (conferido em 2026-12-19).
+- **Desde 20270212 (TD039):** cada item da venda guarda a composição
+  (`venda_itens.composicao`, os outros produtos do combo e as escolhas), no
+  formato da venda do balcão e tirada da mesma lista que o aparelho usa para
+  baixar o estoque. Cancelar a venda no caixa devolve os mesmos produtos que a
+  entrega baixou (o produto, os outros produtos do combo e as escolhas); o
+  subproduto do combo não volta, como na venda do balcão. O nome na composição
+  vai cortado em 40 caracteres, e composição acima de 16384 bytes fica nula,
+  com a venda entrando do mesmo jeito. Aplicada em produção em 2026-12-19.
 
 ## Confirmação no WhatsApp ao aceitar
 - Interruptor por estabelecimento (`config_delivery.whatsapp_no_aceite`), **nasce

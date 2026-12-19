@@ -24,7 +24,7 @@ import {
   vendaJaRegistradaNoBanco,
 } from "./descontoNoBanco";
 
-describe("os códigos e a folga são os da migration 20270212", () => {
+describe("os códigos e a folga são os da migration 20270213", () => {
   it("GMD01 e GMD02, 1 centavo", () => {
     expect(CODIGO_DESCONTO_SEM_AUTORIZACAO).toBe("GMD01");
     expect(CODIGO_CONTA_NAO_FECHA).toBe("GMD02");

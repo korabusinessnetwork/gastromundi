@@ -13,7 +13,7 @@ import {
 import { RECUSA_DA_MENSALIDADE_NO_BANCO } from "@/features/caixa/regras/avisosDoCancelamento";
 
 /**
- * Guard da 20270212 (TD036, quarta parte, rodada 210): o desconto no
+ * Guard da 20270213 (TD036, quarta parte, rodada 210): o desconto no
  * fechamento da comanda passa a ter a autorização do gerente ou admin
  * registrada no banco (autorizar_desconto, com a senha conferida ali, ligada
  * ao id da venda), e o gatilho da venda recusa ao usuário comum a venda com
@@ -22,11 +22,11 @@ import { RECUSA_DA_MENSALIDADE_NO_BANCO } from "@/features/caixa/regras/avisosDo
  * ligava um estado dela, e a registrar_venda_completa gravava valor_ajuste e
  * total como vinham do aparelho.
  *
- * Comportamento real em scripts/cenarios-banco/103-desconto-com-autorizacao.sql.
+ * Comportamento real em scripts/cenarios-banco/104-desconto-com-autorizacao.sql.
  */
 
 const RAIZ = process.cwd();
-const NOME = "20270212_desconto_com_autorizacao";
+const NOME = "20270213_desconto_com_autorizacao";
 const CAMINHO = join(RAIZ, "supabase", "migrations", `${NOME}.sql`);
 const semComentario = (sql) => sql.split("\n").map((l) => l.replace(/--.*$/, "")).join("\n");
 const CRU = existsSync(CAMINHO) ? readFileSync(CAMINHO, "utf8").replace(/\r/g, "") : "";
@@ -288,7 +288,7 @@ describe(`desconto com a autorização registrada no banco (${NOME})`, () => {
     const lista = rodar.slice(rodar.indexOf("for m in "), rodar.indexOf("; do", rodar.indexOf("for m in ")));
     expect(lista).toContain(NOME);
     expect(lista.indexOf(NOME)).toBeGreaterThan(lista.indexOf("20270211_estoque_com_autorizacao"));
-    expect(existsSync(join(RAIZ, "scripts", "cenarios-banco", "103-desconto-com-autorizacao.sql"))).toBe(true);
+    expect(existsSync(join(RAIZ, "scripts", "cenarios-banco", "104-desconto-com-autorizacao.sql"))).toBe(true);
   });
 
   it("avisa o vigia do banco", () => {

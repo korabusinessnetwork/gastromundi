@@ -8,7 +8,7 @@
 // com o id e o desconto da venda, e a venda sobe.
 //
 // O banco é o falso em memória do teste de ponta a ponta da fila, com o
-// gatilho da 20270212: venda com desconto sem autorização volta GMD01.
+// gatilho da 20270213: venda com desconto sem autorização volta GMD01.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, act, screen, fireEvent, within, cleanup } from "@testing-library/react";
 
@@ -101,11 +101,11 @@ const mockSupabase = vi.hoisted(() => {
         // Rodada 0.3: a venda inteira numa transação só, como o banco real.
         if (nome === "registrar_venda_completa") {
           if (banco.recusarProxima) { const e = banco.recusarProxima; banco.recusarProxima = null; return { data: null, error: e }; }
-          // O gatilho da 20270212 deixa a venda já gravada seguir para a chave
+          // O gatilho da 20270213 deixa a venda já gravada seguir para a chave
           // única (ajuste 1 da revisão): o reenvio dela cai no ja_existia. Com a
           // mensalidade bloqueada, o gatilho não enxerga a venda (ajuste 2).
           if (banco.vendas.has(args.p_venda.id) && !banco.mensalidadeBloqueada) return { data: "ja_existia", error: null };
-          // O gatilho da 20270212: desconto sem a autorização desta venda.
+          // O gatilho da 20270213: desconto sem a autorização desta venda.
           const autorizado = banco.autorizacoes.get(args.p_venda.id);
           if (args.p_venda.valor_ajuste < 0 && !(autorizado && -args.p_venda.valor_ajuste <= autorizado.p_valor + 0.01)) {
             return { data: null, error: { code: "GMD01", message: "Desconto sem a autorização de um gerente ou admin. Aplique o desconto de novo, com a senha." } };
@@ -420,7 +420,7 @@ describe("venda com desconto sem autorização que chega pela fila (rodada 210)"
   // autorização (antes da migration, ou pelo recuo) e volta pela fila porque a
   // resposta se perdeu cai no ja_existia. Antes, o gatilho a recusava com GMD01
   // e ela ficava guardada para sempre, com um aviso falso de que não estava no
-  // caixa (o caso está no cenário 103, bloco 13).
+  // caixa (o caso está no cenário 104, bloco 13).
   it("a venda com desconto que já estava no banco sai da fila no reenvio, sem ficar guardada", async () => {
     const app = montar();
     await act(async () => {});
@@ -441,7 +441,7 @@ describe("venda com desconto sem autorização que chega pela fila (rodada 210)"
   // leitura das vendas a esconde da consulta do gatilho, e ela fica guardada.
   // Regularizada a mensalidade, a senha do gerente no aviso voltava "Esta venda
   // já foi registrada", e a venda ficava no aviso para sempre, dizendo que não
-  // entrou no caixa (o caso está no cenário 103, bloco 14).
+  // entrou no caixa (o caso está no cenário 104, bloco 14).
   it("a venda guardada que o banco diz já registrada sai da guarda e da fila, sem gravar nada", async () => {
     const app = montar();
     await act(async () => {});

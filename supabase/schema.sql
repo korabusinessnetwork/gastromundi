@@ -564,6 +564,7 @@ CREATE TABLE public.venda_itens (
   -- 20270206 (TD038): o combo do item como a baixa de estoque o usou,
   -- {"produtos": [{"id", "quantidade", "nome"}], "escolhas": [{"produtoId", "qtd", "nome"}]}.
   -- Nula sem combo e nas vendas anteriores. Só objeto, até 16384 bytes.
+  -- A venda do delivery grava a composição desde 20270212 (TD039).
   composicao          jsonb,
   CONSTRAINT venda_itens_composicao_valida CHECK (
     composicao IS NULL OR (jsonb_typeof(composicao) = 'object' AND octet_length(composicao::text) <= 16384)
@@ -583,7 +584,7 @@ CREATE INDEX venda_pagamentos_venda_id_idx ON public.venda_pagamentos (venda_id)
 CREATE INDEX venda_pagamentos_metodo_idx   ON public.venda_pagamentos (metodo);
 CREATE INDEX vendas_at_idx ON public.vendas (at DESC);
 
--- 20270212 (TD036, quarta parte): o gatilho venda_desconto_com_autorizacao
+-- 20270213 (TD036, quarta parte): o gatilho venda_desconto_com_autorizacao
 -- (BEFORE INSERT) recusa ao usuário comum a taxa de serviço negativa e a
 -- venda cujo total não fecha com greatest(0, round(subtotal + valor_taxa +
 -- valor_ajuste, 2)), com 1 centavo de folga (GMD02), e a venda com desconto
@@ -593,7 +594,7 @@ CREATE INDEX vendas_at_idx ON public.vendas (at DESC);
 -- (registrar_venda_delivery, que roda como dono), o servidor e o dono do
 -- banco passam.
 
--- ── autorizacoes_desconto — 20270212_desconto_com_autorizacao.sql ──
+-- ── autorizacoes_desconto — 20270213_desconto_com_autorizacao.sql ──
 -- A autorização do desconto de cada venda, gravada pela autorizar_desconto
 -- com a senha de um gerente ou admin conferida no banco, antes de a venda
 -- existir (ela pode subir horas depois pela fila sem internet). Uma por venda:

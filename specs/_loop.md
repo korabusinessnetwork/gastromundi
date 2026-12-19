@@ -12,7 +12,7 @@
   presa com a mensalidade bloqueada, corrigidos. A terceira aprovou com dois menores: a frase da ordem de
   publicação, corrigida na integração, e a venda da fila descartada com a mensalidade bloqueada ou garçom
   logado, que já existia antes e foi para o TD050.
-- Migration 20270212: autorizacoes_desconto (uma por venda e estabelecimento, RLS, leitura só da gerência,
+- Migration 20270213: autorizacoes_desconto (uma por venda e estabelecimento, RLS, leitura só da gerência,
   escrita só pela função), autorizar_desconto (cargo, cadastro ativo, mensalidade, parâmetros, venda ainda
   não gravada e a senha por último, pela autorizador_pela_senha), desconto_autorizado_da_venda (só sim ou
   não, só dentro do gatilho) e o gatilho da venda (venda já gravada passa para o ja_existia; taxa negativa e
@@ -32,7 +32,7 @@
   conferências e 0 falhas. Spec: specs/desconto-com-autorizacao.md.
 - Novo no backlog: TD049 (preço calculado no servidor) e TD050 (venda da fila descartada com a mensalidade
   bloqueada ou garçom logado). TD036 resolvido no código nas quatro partes.
-- Falta o dono: aplicar a 20270212 depois do deploy e com cada caixa na versão nova (seção N das pendências).
+- Falta o dono: aplicar a 20270213 depois do deploy e com cada caixa na versão nova (seção N das pendências).
 - Próximo item recomendado: TD050, porque é venda paga que some da fila sem aviso.
 ## Merge da rodada 209 e migration 20270211 aplicada em produção, 2026-12-18
 - PR #294 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a

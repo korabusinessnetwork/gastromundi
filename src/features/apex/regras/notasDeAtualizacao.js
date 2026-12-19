@@ -21,13 +21,15 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-19",
-    titulo: "Desconto no pagamento mais seguro",
+    titulo: "Desconto no pagamento mais seguro e cancelar venda do delivery devolve tudo ao estoque",
     itens: [
       { tipo: "melhoria", texto: "Dar desconto no pagamento passa a conferir a senha do gerente no próprio sistema, e não só na tela. A janela pede só a senha, e a conta mostra qual gerente autorizou." },
       { tipo: "corrigido", texto: "O sistema recusa a venda com desconto que não passou pela senha de um gerente ou admin, e a venda cujo total não fecha com os itens, a taxa de serviço e o desconto ou acréscimo." },
       { tipo: "novo", texto: "A venda com desconto feita sem internet que o sistema recusar fica guardada no aparelho, com um aviso no canto da tela, até um gerente ou admin digitar a senha ali. Ela não se perde, e a receita no Financeiro espera junto." },
       { tipo: "melhoria", texto: "Apertar Receber de novo depois de uma falha não registra a mesma venda duas vezes." },
       { tipo: "interno", texto: "O desconto de cada venda fica registrado com quem pediu e qual gerente autorizou." },
+      { tipo: "corrigido", texto: "Cancelar uma venda do delivery com combo ou com escolha devolve ao estoque todos os produtos do combo e das escolhas, e não só o principal, igual à venda do balcão." },
+      { tipo: "interno", texto: "A correção do cancelamento de venda do delivery passou a valer no banco em uso." },
     ],
   },
   {

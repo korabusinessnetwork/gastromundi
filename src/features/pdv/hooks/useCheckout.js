@@ -268,7 +268,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
         base: baseComTaxa,
         senha: ajusteSenha,
       });
-      // Banco ainda sem a migration 20270212: a senha é conferida à parte,
+      // Banco ainda sem a migration 20270213: a senha é conferida à parte,
       // como antes, e não há dono da senha para mostrar.
       if (funcaoAindaNaoExiste(resposta.error)) {
         const { ok, erro } = await verificarSenhaAdmin(ajusteSenha);

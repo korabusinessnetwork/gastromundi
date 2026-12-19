@@ -86,7 +86,7 @@ export function gravarVendaNormalizada(venda, opcoes) {
  * `{ autorizado: true, autorizado_por }`, ou, com a senha errada ou vazia,
  * `{ autorizado: false, recusa, mensagem }` (sem erro, para a tentativa contada
  * não ser desfeita). As outras recusas vêm em `error`. A venda com desconto só
- * é aceita pelo banco com esta autorização (migration 20270212).
+ * é aceita pelo banco com esta autorização (migration 20270213).
  */
 export async function autorizarDescontoNoBanco(vendaId, { modo, valor, base, senha }) {
   try {

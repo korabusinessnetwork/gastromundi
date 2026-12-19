@@ -5,7 +5,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## N. Desconto com a autorização registrada no banco (rodada 210, TD036 parte 4)
 
-1. **Aplicar a migration `20270212_desconto_com_autorizacao` só depois que o app novo estiver no ar** (o
+1. **Aplicar a migration `20270213_desconto_com_autorizacao` só depois que o app novo estiver no ar** (o
    merge na main publica o app). O app novo funciona com e sem ela.
 2. **Antes de aplicar, cada caixa na versão nova.** Em cada computador e celular de caixa, e em cada aba do
    sistema aberta nele: recarregar a página, esperar o aviso "Versão nova do sistema pronta" e tocar em
@@ -83,6 +83,13 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 5. As partes 2 (sangria), 3 (estoque) e 4 (desconto e acréscimo) do TD036 vêm nas próximas rodadas, nesta
    ordem. A trava completa da comanda (apagar ou baixar item ativo pela API) ficou registrada como TD040.
 
+## K. Cancelar venda do delivery devolve tudo ao estoque (TD039, 2026-12-19)
+
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: vigia sem diferença e com a
+   20270212 registrada, a venda do delivery usa a composição, a função nova fechada ao app]** **Aplicar a migration `20270212_delivery_venda_com_composicao`** e conferir a função e as permissões. A
+   ordem é livre: o app não muda nesta rodada. Até aplicar, cancelar uma venda do delivery com combo ou
+   escolha devolve só o produto principal (hoje não há nenhuma venda do delivery em produção).
+
 ## J. Segurança do delivery, teste de intrusão de 2026-12-18 (outra sessão)
 
 1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; cada uma numa transação, sem erro;
@@ -117,7 +124,9 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
    O app funciona com e sem ela, mas cada venda feita antes de aplicar fica sem a composição do combo e, se
    for cancelada, devolve ao estoque só o produto principal. As vendas antigas não têm como ser
    recuperadas.
-2. **Decidir (TD039, fica com a sessão do delivery, pedido seu de 2026-12-18):** a venda do delivery entregue antes da migration 20270205 (revisão do delivery)
+2. **[sem decisão necessária, conferido em 2026-12-19: produção não tem nenhuma venda do delivery, e desde a
+   20270205 toda venda do delivery baixa o estoque. A outra metade, a função do delivery gravar a composição,
+   foi corrigida na migration 20270212]** **Decidir (TD039, fica com a sessão do delivery, pedido seu de 2026-12-18):** a venda do delivery entregue antes da migration 20270205 (revisão do delivery)
    nunca baixou estoque, e cancelar uma delas devolve ao estoque o que nunca saiu. O cancelamento dessas
    vendas antigas deve deixar de devolver? (As vendas do delivery novas baixam estoque; falta só a função do
    delivery gravar a composição do combo, que é correção minha, sem decisão sua.)

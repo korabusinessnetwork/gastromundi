@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270212 · Desconto no fechamento da comanda com a autorização do
+-- 20270213 · Desconto no fechamento da comanda com a autorização do
 --            gerente registrada no banco (TD036, quarta e última parte).
 --            Rodada 210.
 --
@@ -139,7 +139,7 @@ CREATE POLICY autorizacoes_desconto_tenant_isolation ON public.autorizacoes_desc
   WITH CHECK (tenant_id = public.tenant_atual_id());
 
 COMMENT ON TABLE public.autorizacoes_desconto IS
-  'Autorização do desconto de cada venda (20270212): quem pediu, o gerente ou admin dono da senha, o modo e o valor. Só autorizar_desconto escreve; gerente e admin leem. O gatilho venda_desconto_com_autorizacao exige uma para a venda com desconto.';
+  'Autorização do desconto de cada venda (20270213): quem pediu, o gerente ou admin dono da senha, o modo e o valor. Só autorizar_desconto escreve; gerente e admin leem. O gatilho venda_desconto_com_autorizacao exige uma para a venda com desconto.';
 
 -- ── 2. Autorizar o desconto com a senha ───────────────────────────
 CREATE OR REPLACE FUNCTION public.autorizar_desconto(p_venda_id text, p_modo text, p_valor numeric, p_base numeric, p_senha text)
@@ -350,4 +350,4 @@ CREATE TRIGGER venda_desconto_com_autorizacao
   FOR EACH ROW EXECUTE FUNCTION public.venda_desconto_com_autorizacao();
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270212_desconto_com_autorizacao');
+SELECT public.vigia_aceitar('20270213_desconto_com_autorizacao');
