@@ -134,6 +134,16 @@ CREATE OR REPLACE FUNCTION teste.venda106(p_id text, p_tenant uuid, p_at timesta
   SELECT p_id, p ->> 'metodo', (p ->> 'valor')::numeric, p_tenant
     FROM jsonb_array_elements(p_pagamentos) AS t(p);
 $$;
+-- Ajuste da revisão de segurança (B-01): a venda com o total à parte dos
+-- pagamentos, como a registrar_venda_completa aceita hoje (a hora do aparelho e
+-- pagamentos que não batem com o total), gravada pelo dono do banco.
+CREATE OR REPLACE FUNCTION teste.venda_total106(p_id text, p_tenant uuid, p_at timestamptz, p_total numeric, p_pagamentos jsonb) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO public.vendas (id, total, at, tenant_id, origem, cancelada)
+  VALUES (p_id, p_total, p_at, p_tenant, 'pdv', false);
+  INSERT INTO public.venda_pagamentos (venda_id, metodo, valor, tenant_id)
+  SELECT p_id, p ->> 'metodo', (p ->> 'valor')::numeric, p_tenant
+    FROM jsonb_array_elements(p_pagamentos) AS t(p);
+$$;
 -- Um movimento gravado pelo dono do banco, com a hora em que entrou (o de
 -- antes da abertura das 8h fica sem a sessão).
 CREATE OR REPLACE FUNCTION teste.movimento106(p_tenant uuid, p_tipo text, p_valor numeric, p_autorizado text, p_quando timestamptz) RETURNS void LANGUAGE sql AS $$
@@ -404,6 +414,9 @@ RESET ROLE;
 ROLLBACK;
 
 -- 5. O mesmo caso de uma vez, como no teste da janela: 118,00 passa, 118,01 não.
+-- Com as duas vendas da revisão de segurança (B-01), as mesmas do segundo teste
+-- da janela: a de total 0 datada em 2099 com um milhão em dinheiro e a de total
+-- 0 com 500 em dinheiro na sessão. As duas não mudam a gaveta.
 BEGIN;
 SELECT teste.funcionarios106();
 SELECT teste.caixa106(:A, 'true', '50', '"2026-12-19T08:00:00.000Z"');
@@ -413,6 +426,8 @@ SELECT teste.venda106('v106-delivery', :A, '2026-12-19T10:00:00Z', '[{"metodo": 
 SELECT teste.venda106('v106-pix', :A, '2026-12-19T10:10:00Z', '[{"metodo": "pix", "valor": 60}]');
 SELECT teste.venda106('v106-dividida', :A, '2026-12-19T10:20:00Z', '[{"metodo": "dinheiro", "valor": 10}, {"metodo": "credito", "valor": 20}]');
 SELECT teste.venda106('v106-antes', :A, '2026-12-19T07:00:00Z', '[{"metodo": "dinheiro", "valor": 70}]');
+SELECT teste.venda_total106('v106-futuro', :A, '2099-01-01T12:00:00Z', 0, '[{"metodo": "dinheiro", "valor": 1000000}]');
+SELECT teste.venda_total106('v106-acima', :A, '2026-12-19T10:30:00Z', 0, '[{"metodo": "dinheiro", "valor": 500}]');
 SELECT teste.movimento106(:A, 'suprimento', 15, NULL, '2026-12-19T11:00:00Z');
 SELECT teste.movimento106(:A, 'sangria', 12, 'Gil Gerente', '2026-12-19T11:30:00Z');
 SELECT teste.movimento106(:A, 'sangria', 5, NULL, '2026-12-19T07:30:00Z');
@@ -420,6 +435,60 @@ SELECT teste.como_funcionario106('caixa', :A, :CARLA); SET LOCAL ROLE authentica
 SELECT teste.conferir(teste.mov106('sangria', 118.01, 'levado ao cofre') ->> 'erro' LIKE 'GMC06 %'
                   AND teste.gravou106(teste.mov106('sangria', 118, 'levado ao cofre')),
   '5. com os dados do teste da janela, o banco aceita os R$ 118,00 que a janela aceita e recusa o centavo a mais');
+RESET ROLE;
+ROLLBACK;
+
+-- 5. Ajuste da revisão de segurança (B-01): a registrar_venda_completa aceita a
+-- hora que o aparelho manda e pagamentos que não batem com o total. Sem limite,
+-- uma venda de total 0 datada em 2099 com R$ 1.000.000,00 em dinheiro contava
+-- na gaveta de toda sessão dali em diante. Agora só conta a venda com a hora
+-- até agora mais 10 minutos (o relógio do aparelho adiantado), e de cada venda
+-- no máximo o total dela.
+BEGIN;
+SELECT teste.funcionarios106();
+SELECT teste.caixa106(:A, 'true', '50', '"2026-12-19T08:00:00.000Z"');
+-- A função do primeiro bloco 5 saiu com o ROLLBACK dele.
+CREATE OR REPLACE FUNCTION pg_temp.gaveta106() RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM teste.como_funcionario106('caixa', 'aaaaaaaa-0000-0000-0000-000000000001', 'c1060000-0000-0000-0000-00000000000a');
+  SET LOCAL ROLE authenticated;
+  RETURN teste.mov106('sangria', 99999, 'levado ao cofre') ->> 'erro';
+END $$;
+SELECT teste.venda_total106('v106-futuro', :A, '2099-01-01T12:00:00Z', 0, '[{"metodo": "dinheiro", "valor": 1000000}]');
+SELECT teste.conferir(pg_temp.gaveta106() = 'GMC06 A gaveta tem R$ 50,00, não dá para retirar mais que isso.',
+  '5. a venda de total 0 datada em 2099 com R$ 1.000.000,00 em dinheiro não abre espaço na gaveta (o defeito: contava em toda sessão dali em diante)');
+RESET ROLE;
+SELECT teste.venda_total106('v106-futuro-cheia', :A, '2099-01-01T12:00:00Z', 1000000, '[{"metodo": "dinheiro", "valor": 1000000}]');
+SELECT teste.conferir(pg_temp.gaveta106() LIKE '% R$ 50,00, %', '5. a venda datada no futuro não conta, nem com o total cheio');
+RESET ROLE;
+SELECT teste.venda_total106('v106-acima', :A, '2026-12-19T09:00:00Z', 10, '[{"metodo": "dinheiro", "valor": 50}]');
+SELECT teste.conferir(pg_temp.gaveta106() LIKE '% R$ 60,00, %', '5. da venda, conta no máximo o total: R$ 50,00 em dinheiro numa venda de R$ 10,00 põem R$ 10,00 na gaveta');
+RESET ROLE;
+SELECT teste.venda_total106('v106-dois', :A, '2026-12-19T09:10:00Z', 30, '[{"metodo": "dinheiro", "valor": 20}, {"metodo": "dinheiro", "valor": 20}]');
+SELECT teste.conferir(pg_temp.gaveta106() LIKE '% R$ 90,00, %', '5. dois pagamentos em dinheiro de 20 numa venda de 30 põem 30, a soma da venda até o total dela');
+RESET ROLE;
+SELECT teste.venda106('v106-troco', :A, '2026-12-19T09:20:00Z', '[{"metodo": "dinheiro", "valor": 30}]');
+SELECT teste.venda106('v106-cancelada', :A, '2026-12-19T09:30:00Z', '[{"metodo": "dinheiro", "valor": 40}]', true);
+SELECT teste.venda106('v106-delivery', :A, '2026-12-19T10:00:00Z', '[{"metodo": "dinheiro", "valor": 25}]', false, 'delivery');
+SELECT teste.venda106('v106-dividida', :A, '2026-12-19T10:20:00Z', '[{"metodo": "dinheiro", "valor": 10}, {"metodo": "credito", "valor": 20}]');
+SELECT teste.conferir(pg_temp.gaveta106() LIKE '% R$ 155,00, %',
+  '5. a venda normal em dinheiro (o troco já descontado), a do delivery e a parte em dinheiro da dividida continuam contando, e a cancelada não');
+RESET ROLE;
+SELECT teste.venda106('v106-relogio', :A, now() + interval '5 minutes', '[{"metodo": "dinheiro", "valor": 25}]');
+SELECT teste.conferir(pg_temp.gaveta106() LIKE '% R$ 180,00, %', '5. a venda do aparelho com o relógio até 10 minutos adiantado conta');
+RESET ROLE;
+SELECT teste.venda106('v106-adiantada', :A, now() + interval '11 minutes', '[{"metodo": "dinheiro", "valor": 40}]');
+SELECT teste.conferir(pg_temp.gaveta106() LIKE '% R$ 180,00, %', '5. a venda mais de 10 minutos à frente do servidor não conta');
+RESET ROLE;
+SELECT teste.como_funcionario106('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.mov106('sangria', 180.01, 'Pagamento entregador João, 3 entregas') ->> 'erro' = 'GMC06 A gaveta tem R$ 180,00, não dá para retirar mais que isso.',
+  '5. o pagamento de entregador continua sem passar da gaveta, e a venda de 2099 não aumenta o que ele pode levar');
+SELECT teste.conferir(teste.gravou106(teste.mov106('sangria', 180, 'Pagamento entregador João, 3 entregas'), 'Gil Gerente'),
+  '5. o pagamento de entregador que cabe na gaveta segue passando, com o nome da gerência');
+RESET ROLE;
+SELECT teste.como_funcionario106('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.mov106('sangria', 0.01, 'levado ao cofre') ->> 'erro' = 'GMC06 Não há dinheiro na gaveta para retirar.',
+  '5. paga a gaveta inteira, a caixa não tira o milhão da venda de 2099');
 RESET ROLE;
 ROLLBACK;
 

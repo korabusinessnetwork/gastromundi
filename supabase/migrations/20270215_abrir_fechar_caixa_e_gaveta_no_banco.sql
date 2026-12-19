@@ -52,7 +52,9 @@
 --        de cada pagamento (o troco já descontado), as do delivery inclusive,
 --        pela hora da venda + reforços - retiradas, pela hora em que entraram,
 --        desde a abertura do caixa (sem sessão válida, desde o começo do dia
---        no fuso do estabelecimento).
+--        no fuso do estabelecimento). Da venda, só a com a hora até agora
+--        mais 10 minutos, e no máximo o total dela (ajuste da revisão de
+--        segurança: a venda de 2099 com um milhão em dinheiro e total 0).
 --
 -- 4. A regra config_write_caixa_sessao fica só com ponte_endereco: a caixa
 --    não grava mais fundo_atual, sessao_aberta_em nem caixa_aberto. Gerente e
@@ -460,18 +462,29 @@ BEGIN
     END IF;
     -- As vendas pelo valor de cada pagamento em dinheiro, que é o que ficou na
     -- venda (o troco já saiu do recebido), as do delivery inclusive, pela hora
-    -- da venda, como a janela (vendasDaSessao). Os movimentos pela hora em que
-    -- entraram (movimentosDaSessao); a retirada da gerência sem senha (o
-    -- pagamento de entregador) desconta como qualquer retirada.
+    -- da venda, como a janela (dinheiroDasVendasDaSessao). Os movimentos pela
+    -- hora em que entraram (movimentosDaSessao); a retirada da gerência sem
+    -- senha (o pagamento de entregador) desconta como qualquer retirada.
+    -- Ajuste da revisão de segurança (B-01): a registrar_venda_completa aceita
+    -- a hora que o aparelho manda e pagamentos que não batem com o total, e uma
+    -- venda de total 0 datada em 2099 com um milhão em dinheiro contava na
+    -- gaveta de toda sessão dali em diante. Por isso, só a venda com a hora até
+    -- agora mais 10 minutos (o relógio do aparelho que vendeu pode estar
+    -- alguns minutos adiantado; sem a folga, a venda que acabou de entrar não
+    -- contaria, e a retirada logo depois seria recusada), e de cada venda no
+    -- máximo o total dela (least ignora o total nulo, que a coluna não aceita).
     v_gaveta := round(v_fundo, 2)
-      + (SELECT COALESCE(sum(p.valor), 0)
-           FROM public.venda_pagamentos p
-           JOIN public.vendas v ON v.id = p.venda_id
-          WHERE v.tenant_id = v_tenant
-            AND p.tenant_id = v_tenant
-            AND p.metodo = 'dinheiro'
-            AND v.cancelada IS NOT TRUE
-            AND v.at >= v_inicio)
+      + (SELECT COALESCE(sum(d.dinheiro), 0)
+           FROM (SELECT least(sum(p.valor), v.total) AS dinheiro
+                   FROM public.venda_pagamentos p
+                   JOIN public.vendas v ON v.id = p.venda_id
+                  WHERE v.tenant_id = v_tenant
+                    AND p.tenant_id = v_tenant
+                    AND p.metodo = 'dinheiro'
+                    AND v.cancelada IS NOT TRUE
+                    AND v.at >= v_inicio
+                    AND v.at <= now() + interval '10 minutes'
+                  GROUP BY v.id, v.total) d)
       + (SELECT COALESCE(sum(CASE WHEN m.tipo = 'suprimento' THEN m.valor ELSE -m.valor END), 0)
            FROM public.caixa_movimentos m
           WHERE m.tenant_id = v_tenant

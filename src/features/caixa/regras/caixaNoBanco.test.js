@@ -7,6 +7,7 @@ import {
   CODIGO_CAIXA_JA_FECHADO,
   CAIXA_JA_ABERTO,
   CAIXA_JA_FECHADO,
+  CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR,
   CAIXA_SEM_INTERNET,
   MENSALIDADE_NO_CAIXA,
   ABERTURA_NAO_REGISTRADA,
@@ -20,7 +21,7 @@ afterEach(() => {
   delete globalThis.navigator.onLine;
 });
 
-const FRASES = [CAIXA_JA_ABERTO, CAIXA_JA_FECHADO, CAIXA_SEM_INTERNET, MENSALIDADE_NO_CAIXA,
+const FRASES = [CAIXA_JA_ABERTO, CAIXA_JA_FECHADO, CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR, CAIXA_SEM_INTERNET, MENSALIDADE_NO_CAIXA,
   ABERTURA_NAO_REGISTRADA, FECHAMENTO_NAO_REGISTRADO, ABERTURA_SEM_CONFIRMACAO, FECHAMENTO_SEM_CONFIRMACAO];
 
 describe("frases de abrir e fechar o caixa pelo banco", () => {
@@ -54,6 +55,14 @@ describe("recusaDoCaixa: a recusa do banco como a tela mostra", () => {
     expect(recusaDoCaixa({ code: "GMC04", message: "qualquer coisa" }))
       .toEqual({ code: "caixa_ja_fechado", message: CAIXA_JA_FECHADO });
     expect(CAIXA_JA_FECHADO).toMatch(/não foi registrado/);
+  });
+
+  it("depois de uma tentativa sem resposta, o caixa já fechado não nega o registro e diz onde conferir (ajuste A-01)", () => {
+    expect(CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR).not.toMatch(/não foi registrad/);
+    expect(CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR).toMatch(/^O caixa já está fechado\./);
+    expect(CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR).toMatch(/pode ter sido registrada/);
+    // O caminho com os nomes da tela: o item Relatório da barra lateral e a aba Fechamentos.
+    expect(CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR).toMatch(/Relatório, na aba Fechamentos\.$/);
   });
 
   it("sem internet vem primeiro: nada mais vale sem conexão", () => {

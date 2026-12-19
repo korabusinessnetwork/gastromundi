@@ -202,6 +202,39 @@ describe("DesktopLayout, a gaveta da janela é a conta do banco (TD044)", () => 
     await user.click(confirmar);
     expect(appMock.registrarMovimentoCaixa).toHaveBeenCalledWith(expect.objectContaining({ tipo: "sangria", valor: 118, disponivel: 118 }));
   });
+
+  it("a venda de total 0 datada em 2099 com R$ 1.000.000,00 em dinheiro e o pagamento maior que o total não abrem espaço na gaveta: continua R$ 118,00, como no banco", async () => {
+    const user = userEvent.setup();
+    // Os mesmos dados do teste acima e do bloco 5 do cenário 106 ("o mesmo
+    // caso de uma vez"), com as duas vendas que a revisão de segurança usou.
+    setAppMock({
+      caixaAberto: true,
+      pending: [],
+      fundoAtual: 50,
+      limiteSangria: 200,
+      sessaoAbertaEm: "2026-12-19T08:00:00.000Z",
+      sales: [
+        { id: "v-troco", total: 30, at: "2026-12-19T09:00:00.000Z", pagamentos: [{ metodo: "dinheiro", valor: 30, recebido: 50, troco: 20 }] },
+        { id: "v-cancelada", total: 40, at: "2026-12-19T09:30:00.000Z", cancelada: true, pagamentos: [{ metodo: "dinheiro", valor: 40 }] },
+        { id: "v-delivery", total: 25, at: "2026-12-19T10:00:00.000Z", origem: "delivery", pagamentos: [{ metodo: "dinheiro", valor: 25 }] },
+        { id: "v-pix", total: 60, at: "2026-12-19T10:10:00.000Z", pagamentos: [{ metodo: "pix", valor: 60 }] },
+        { id: "v-dividida", total: 30, at: "2026-12-19T10:20:00.000Z", pagamentos: [{ metodo: "dinheiro", valor: 10 }, { metodo: "credito", valor: 20 }] },
+        { id: "v-antes", total: 70, at: "2026-12-19T07:00:00.000Z", pagamentos: [{ metodo: "dinheiro", valor: 70 }] },
+        { id: "v-futuro", total: 0, at: "2099-01-01T12:00:00.000Z", pagamentos: [{ metodo: "dinheiro", valor: 1000000 }] },
+        { id: "v-acima", total: 0, at: "2026-12-19T10:30:00.000Z", pagamentos: [{ metodo: "dinheiro", valor: 500 }] },
+      ],
+      movimentosCaixa: [
+        { id: "m-reforco", tipo: "suprimento", valor: 15, autorizado_por: null, created_at: "2026-12-19T11:00:00.000Z" },
+        { id: "m-entregador", tipo: "sangria", valor: 12, autorizado_por: "Gil Gerente", created_at: "2026-12-19T11:30:00.000Z" },
+        { id: "m-antes", tipo: "sangria", valor: 5, autorizado_por: null, created_at: "2026-12-19T07:30:00.000Z" },
+      ],
+    });
+
+    renderWithProviders(<DesktopLayout />);
+    await user.click(screen.getByRole("button", { name: /retirar \/ colocar dinheiro/i }));
+
+    expect(document.querySelector(".movimento-caixa__disponivel-valor").textContent).toBe("R$ 118,00");
+  });
 });
 
 describe("DesktopLayout, retirada pela soma do caixa aberto (TD047)", () => {

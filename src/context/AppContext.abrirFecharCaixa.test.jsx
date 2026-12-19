@@ -61,6 +61,7 @@ import { CHAVE_FILA_PENDING } from "@/lib/offline/fila";
 import {
   CAIXA_JA_ABERTO,
   CAIXA_JA_FECHADO,
+  CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR,
   CAIXA_SEM_INTERNET,
   MENSALIDADE_NO_CAIXA,
   ABERTURA_NAO_REGISTRADA,
@@ -74,6 +75,8 @@ let chamadasTabela = [];
 let respostas = {};
 /** As linhas da config que o banco tem agora (a carga e a releitura do caixa). */
 let configNoBanco = [];
+/** As linhas de fechamentos que o banco tem agora (a carga e a releitura do ajuste A-01). */
+let fechamentosNoBanco = [];
 
 function comTabelas() {
   mockSupabase.from.mockImplementation((tabela) => {
@@ -85,6 +88,7 @@ function comTabelas() {
     const resposta = () => {
       if (metodo !== "select") return respostas[`${tabela}.${metodo}`] ?? { data: null, error: null };
       if (tabela === "config") return { data: configNoBanco, error: null };
+      if (tabela === "fechamentos") return { data: fechamentosNoBanco, error: null };
       return { data: [], error: null };
     };
     builder.single = vi.fn(() => Promise.resolve(resposta()));
@@ -153,6 +157,7 @@ beforeEach(() => {
   chamadasTabela = [];
   respostas = {};
   configNoBanco = [{ key: "caixa_aberto", value: false }, { key: "fundo_atual", value: 0 }];
+  fechamentosNoBanco = [];
   comTabelas();
   mockSupabase.rpc.mockImplementation((nome) => Promise.resolve(respostas[`rpc.${nome}`] ?? { data: null, error: null }));
 });
@@ -284,14 +289,75 @@ describe("fechar o caixa pela função do banco (TD046)", () => {
   it("caixa fechado em outro aparelho: a tela passa a mostrar o caixa fechado e diz que este fechamento não foi registrado", async () => {
     const app = await comCaixaAberto();
     respostas["rpc.fechar_caixa"] = { data: null, error: { code: "GMC04", message: CAIXA_JA_FECHADO } };
+    // O fechamento que o outro aparelho gravou.
+    const doOutro = { ...CONTAGEM, id: 9, user: "Bia", role: "caixa", at: "2026-12-19T19:00:00.000Z" };
+    fechamentosNoBanco = [{ id: 76, created_at: "2026-12-19T19:00:00Z", data: doOutro }];
+
+    const r = await fechar(app, CONTAGEM);
+
+    expect(r.error).toEqual({ code: "caixa_ja_fechado", message: CAIXA_JA_FECHADO });
+    expect(app.current.caixaAberto).toBe(false);
+    // Ajuste A-01: a lista do Relatório, aba Fechamentos, relida do banco.
+    expect(naTabela("fechamentos", "select")).toHaveLength(1);
+    expect(app.current.fechamentos).toEqual([doOutro]);
+    expect(escritas()).toEqual([]);
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
+  // Ajuste A-01 da revisão de segurança: a fechar_caixa gravou, mas a resposta
+  // não chegou (o prazo de 20 s). A nova tentativa recebe o caixa já fechado, e
+  // a frase "este fechamento não foi registrado" seria falsa para quem tentou.
+  for (const [semResposta, resposta] of [
+    ["sem internet (o prazo de 20 s)", { data: null, error: { message: "A conexão com o servidor demorou demais (tempo limite). Verifique a internet e tente de novo." } }],
+    ["a função respondeu sem dizer que fechou", { data: { fechado: false }, error: null }],
+  ]) {
+    it(`${semResposta} e, na nova tentativa, o caixa já fechado: a frase não nega o registro e a lista traz o fechamento gravado`, async () => {
+      const app = await comCaixaAberto();
+      respostas["rpc.fechar_caixa"] = resposta;
+      const primeira = await fechar(app, CONTAGEM);
+      expect(["sem_conexao", "resposta_inesperada"]).toContain(primeira.error.code);
+      expect(app.current.caixaAberto).toBe(true);
+
+      const gravado = { ...CONTAGEM, id: 1, fundo: 50, user: "Ana", role: "admin", at: "2026-12-19T20:00:00.000Z" };
+      fechamentosNoBanco = [{ id: 77, created_at: "2026-12-19T20:00:00Z", data: gravado }];
+      respostas["rpc.fechar_caixa"] = { data: null, error: { code: "GMC04", message: CAIXA_JA_FECHADO } };
+      const segunda = await fechar(app, CONTAGEM);
+
+      expect(segunda.error).toEqual({ code: "caixa_ja_fechado", message: CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR });
+      expect(app.current.caixaAberto).toBe(false);
+      expect(app.current.fechamentos).toEqual([gravado]);
+      expect(escritas()).toEqual([]);
+    });
+  }
+
+  it("depois de um fechamento confirmado, a tentativa sem resposta de antes não vale mais: o caixa já fechado volta a dizer que este não foi registrado", async () => {
+    const app = await comCaixaAberto();
+    respostas["rpc.fechar_caixa"] = { data: null, error: { message: "TypeError: Failed to fetch" } };
+    await fechar(app, CONTAGEM);
+    const gravado = { ...CONTAGEM, id: 1, fundo: 50, user: "Ana", role: "admin", at: "2026-12-19T20:00:00.000Z" };
+    respostas["rpc.fechar_caixa"] = { data: { fechado: true, fechamento: { id: 77, created_at: "2026-12-19T20:00:00Z", data: gravado } }, error: null };
+    expect((await fechar(app, CONTAGEM)).error).toBe(null);
+
+    respostas["rpc.fechar_caixa"] = { data: null, error: { code: "GMC04", message: CAIXA_JA_FECHADO } };
+    expect((await fechar(app, CONTAGEM)).error).toEqual({ code: "caixa_ja_fechado", message: CAIXA_JA_FECHADO });
+  });
+
+  it("a releitura dos fechamentos falhou: a lista fica como estava, e a frase do caixa já fechado continua", async () => {
+    const app = await comCaixaAberto();
+    respostas["rpc.fechar_caixa"] = { data: null, error: { code: "GMC04", message: CAIXA_JA_FECHADO } };
+    const lerDeVerdade = mockSupabase.from.getMockImplementation();
+    mockSupabase.from.mockImplementation((tabela) => {
+      const api = lerDeVerdade(tabela);
+      if (tabela !== "fechamentos") return api;
+      const falha = { order: () => falha, limit: () => Promise.resolve({ data: null, error: { message: "TypeError: Failed to fetch" } }) };
+      return { ...api, select: () => falha };
+    });
 
     const r = await fechar(app, CONTAGEM);
 
     expect(r.error).toEqual({ code: "caixa_ja_fechado", message: CAIXA_JA_FECHADO });
     expect(app.current.caixaAberto).toBe(false);
     expect(app.current.fechamentos).toEqual([]);
-    expect(escritas()).toEqual([]);
-    expect(reportarFalha).not.toHaveBeenCalled();
   });
 
   it("sem internet: a frase da conexão, e o caixa continua aberto", async () => {

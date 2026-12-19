@@ -11,9 +11,8 @@ import JarvasPanel from "@/components/shared/JarvasPanel";
 import FechamentoModal from "@/features/caixa/desktop/FechamentoModal";
 import AberturaCaixaModal from "@/features/caixa/desktop/AberturaCaixaModal";
 import MovimentoCaixaModal from "@/features/caixa/desktop/MovimentoCaixaModal";
-import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
+import { inicioSessao, dinheiroDasVendasDaSessao } from "@/features/caixa/regras/sessao";
 import { movimentosDaSessao, dinheiroDisponivel, totalRetiradoSemSenha, ROTULO_TIPO } from "@/features/caixa/regras/caixaMovimentos";
-import { totalPorMetodo } from "@/utils/pagamentos";
 import { marcaDoCabecalho } from "@/lib/tema";
 import { lerBrandingCache } from "@/lib/brandingCache";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
@@ -46,10 +45,11 @@ export default function DesktopLayout() {
   );
 
   // F005 — quanto existe fisicamente na gaveta agora: fundo + o que entrou em
-  // dinheiro nesta sessão + reforços − retiradas. É o teto da sangria.
+  // dinheiro nesta sessão + reforços − retiradas. É o teto da sangria. As
+  // vendas com a conta do banco (ajuste B-01 da rodada 213): só até agora mais
+  // a folga do relógio, e de cada venda no máximo o total dela.
   const dinheiroNaGaveta = useMemo(() => {
-    const vendasDinheiro = vendasDaSessao(sales, sessaoAbertaEm)
-      .reduce((soma, v) => soma + (totalPorMetodo(v).dinheiro ?? 0), 0);
+    const vendasDinheiro = dinheiroDasVendasDaSessao(sales, sessaoAbertaEm);
     return dinheiroDisponivel({
       fundo: fundoAtual,
       vendasDinheiro,

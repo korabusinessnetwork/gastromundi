@@ -26,7 +26,10 @@ O Caixa é alimentado automaticamente pelas vendas (decisão 009): cada pagament
   com a mesma conta (função `registrar_movimento_caixa`, migration 20270215, TD044) e recusa com a
   frase da janela e o valor que ele contou ("A gaveta tem R$ 80,00, não dá para retirar mais que
   isso."). A senha do gerente não libera retirada maior que a gaveta. O pagamento de entregador
-  também não passa da gaveta.
+  também não passa da gaveta. Das vendas, a gaveta conta só as com a hora até agora, com uma folga de
+  10 minutos para o relógio do aparelho que vendeu, e de cada venda no máximo o total dela: a venda
+  datada no futuro e o pagamento em dinheiro maior que a venda não criam dinheiro na gaveta (ajuste da
+  revisão de segurança da rodada 213; na janela e no banco, a mesma conta).
 - **Limite de retirada pela soma do caixa aberto** (TD047, rodada 211): o limite do estabelecimento
   (`limite_sangria`, padrão R$ 200,00) vale para a **soma das retiradas sem senha desde a abertura do
   caixa**, e não para cada retirada. A retirada que, somada a elas, passa do limite precisa da senha de
@@ -43,7 +46,10 @@ O Caixa é alimentado automaticamente pelas vendas (decisão 009): cada pagament
 - Fechamento exige contagem informada; divergência acima do limite tolerado exige justificativa. O
   banco grava o fechamento e fecha o caixa juntos (função `fechar_caixa`, migration 20270215, TD046),
   com quem fechou pelo login e a hora do servidor, e recusa o caixa já fechado ("O caixa já está
-  fechado, este fechamento não foi registrado."). Fechamento não nasce sem fechar o caixa.
+  fechado, este fechamento não foi registrado."). Fechamento não nasce sem fechar o caixa. Quando a
+  tentativa anterior do mesmo aparelho ficou sem resposta (sem internet ou sem confirmação), a recusa
+  diz "O caixa já está fechado. A tentativa anterior pode ter sido registrada, confira em Relatório,
+  na aba Fechamentos.", e a lista de fechamentos da tela é relida do banco.
 - Abrir, fechar e movimentar dinheiro passam um de cada vez no estabelecimento: a retirada que chega
   no instante do fechamento espera e é recusada com o caixa fechado.
 
@@ -54,6 +60,10 @@ O Caixa é alimentado automaticamente pelas vendas (decisão 009): cada pagament
 | Suprimento, e sangria com a soma sem senha do caixa aberto até o limite | ✓ | ✓ | ✓ | — | — |
 | Sangria que, somada às sem senha do caixa aberto, passa do limite | senha na janela | senha na janela | senha na janela | — | — |
 | Ver/fechar sessões de terceiros | ✓ | ✓ | — | — | — |
+
+A barra lateral do computador mostra Abrir Caixa, Fechar Caixa e Retirar / Colocar Dinheiro só para
+admin, gerente e caixa, os cargos que o banco aceita; os outros (o garçom que chega pela cozinha, por
+exemplo) veem só o selo Aberto ou Fechado.
 
 Na janela de retirada, todos digitam a senha de um gerente ou admin quando a retirada, somada às sem
 senha do caixa aberto, passa do limite, inclusive o gerente e o admin logados (rodada 208); o banco

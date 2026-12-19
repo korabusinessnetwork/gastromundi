@@ -1,11 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CaixaContext } from "./CaixaContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { gravarConfig } from "./gravarConfig";
 import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
-import { gravarFechamento, registrarMovimento, registrarMovimentoNoBanco, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa, abrirCaixaNoBanco, fecharCaixaNoBanco } from "@/features/caixa/dados/caixa";
+import { gravarFechamento, registrarMovimento, registrarMovimentoNoBanco, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa, abrirCaixaNoBanco, fecharCaixaNoBanco, listarFechamentos } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import {
   SENHA_RECUSADA_NO_CANCELAMENTO,
@@ -32,6 +32,7 @@ import {
 import {
   ABERTURA_NAO_REGISTRADA,
   FECHAMENTO_NAO_REGISTRADO,
+  CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR,
   ABERTURA_SEM_CONFIRMACAO,
   FECHAMENTO_SEM_CONFIRMACAO,
   recusaDoCaixa,
@@ -634,6 +635,7 @@ export function CaixaProvider({ children }) {
     setFundoAtualLocal(Number(data.fundo) || 0);
     setSessaoAbertaEmLocal(data.sessao_aberta_em ?? null);
     setCaixaAbertoLocal(true);
+    fechamentoSemResposta.current = false;
     emitirEvento("caixa.aberto", "caixa", {}, currentUser?.username);
     return { error: null };
   };
@@ -646,6 +648,22 @@ export function CaixaProvider({ children }) {
     if (error) return { error: { code: "falha", message: FECHAMENTO_NAO_REGISTRADO } };
     const fechou = await setCaixaAberto(false);
     return { error: null, fechamento, statusNaoMudou: !!fechou?.error };
+  };
+
+  // Ajuste A-01 da revisão de segurança: a última tentativa de fechar deste
+  // aparelho ficou sem resposta (o prazo de 20 s, ou a função respondeu sem
+  // confirmar). Ela pode ter fechado o caixa: se a próxima encontrar o caixa já
+  // fechado, a frase não nega o registro. Vale até um fechamento confirmado ou
+  // a próxima abertura deste aparelho.
+  const fechamentoSemResposta = useRef(false);
+
+  // A lista do Relatório, aba Fechamentos, como o banco tem agora: o fechamento
+  // que outro aparelho gravou, ou o desta tentativa que ficou sem resposta. Se
+  // a releitura falhar, a lista fica como estava (a carga seguinte traz).
+  const relerFechamentos = async () => {
+    const { data, error } = await listarFechamentos();
+    if (error || !Array.isArray(data)) return;
+    setFechamentosLocal(data.map(r => r.data));
   };
 
   const fecharCaixa = async (contagem) => {
@@ -663,15 +681,26 @@ export function CaixaProvider({ children }) {
     if (funcaoAindaNaoExiste(error)) return fecharSemAFuncao(fechamento);
     if (error) {
       const recusa = falhaNoCaixa(error, "fecharCaixa", FECHAMENTO_NAO_REGISTRADO);
-      // Fechado em outro aparelho: a tela passa a mostrar o caixa fechado.
-      if (recusa.code === "caixa_ja_fechado") setCaixaAbertoLocal(false);
+      if (recusa.code === "sem_conexao") fechamentoSemResposta.current = true;
+      if (recusa.code === "caixa_ja_fechado") {
+        // Fechado em outro aparelho, ou por esta mesma tentativa que ficou sem
+        // resposta: a tela passa a mostrar o caixa fechado e a lista do banco.
+        setCaixaAbertoLocal(false);
+        await relerFechamentos();
+        if (fechamentoSemResposta.current) {
+          fechamentoSemResposta.current = false;
+          return { error: { code: recusa.code, message: CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR } };
+        }
+      }
       return { error: recusa };
     }
     const gravado = data?.fechado === true ? data.fechamento?.data : null;
     if (!gravado) {
       reportarInconsistencia("fechamento do caixa sem resposta do banco", { acao: "fecharCaixa", tabela: "fechamentos" });
+      fechamentoSemResposta.current = true;
       return { error: { code: "resposta_inesperada", message: FECHAMENTO_SEM_CONFIRMACAO } };
     }
+    fechamentoSemResposta.current = false;
     setFechamentosLocal(prev => [gravado, ...prev]);
     setCaixaAbertoLocal(false);
     emitirEvento("caixa.fechado", "caixa", {

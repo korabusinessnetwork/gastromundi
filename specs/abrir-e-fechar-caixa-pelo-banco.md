@@ -22,12 +22,15 @@ mesmas, com os mesmos campos e botões. O que muda é quem grava e o que o banco
 - **A gaveta conferida no banco (TD044).** A `registrar_movimento_caixa` recusa a retirada maior que o
   dinheiro na gaveta da sessão, com a mesma conta da janela, e com a frase da janela e o valor que o
   banco contou ("A gaveta tem R$ 80,00, não dá para retirar mais que isso."). Antes só a janela
-  recusava.
+  recusava. Das vendas, a gaveta conta só as com a hora até agora mais 10 minutos e, de cada venda, no
+  máximo o total dela (ajuste da revisão, seção "Ajuste da revisão").
 
 Por que a tela continua intuitiva: nada novo para ler ou clicar. As recusas aparecem no aviso de
 sempre, em português do balcão. Quando outro aparelho já abriu ou já fechou o caixa, a janela sai e a
 tela passa a mostrar o caixa como ele está, com o aviso dizendo o que aconteceu ("este fechamento não
-foi registrado"), em vez de deixar a pessoa numa janela que não serve mais. Nas outras recusas (sem
+foi registrado", ou, se a tentativa anterior deste aparelho ficou sem resposta, "a tentativa anterior
+pode ter sido registrada" e onde conferir), em vez de deixar a pessoa numa janela que não serve mais.
+Abrir Caixa e Fechar Caixa só aparecem para quem o banco deixa abrir e fechar. Nas outras recusas (sem
 internet, mensalidade) a janela fica aberta, com o fundo digitado ou a contagem feita, para tentar de
 novo sem refazer nada. Na retirada, a recusa do banco aparece no mesmo aviso em vermelho da janela, com
 quanto o sistema contou na gaveta.
@@ -79,10 +82,14 @@ quanto o sistema contou na gaveta.
     `GMC04`, o caixa fechado da retirada, também para o caixa já fechado no fechamento (é o mesmo
     estado). Os códigos em uso eram `GMC01`, `GMC03` e `GMC04` (`GMC02` e `GMC09` só aparecem como
     mutantes nas guardas). A integração confere que as rodadas paralelas não usaram os mesmos.
-  - **A conta da gaveta no banco é a da janela** (`dinheiroNaGaveta` no `DesktopLayout.jsx`, a mesma do
-    `DeliveryView.jsx`): `round(fundo, 2)` + a soma do `valor` dos pagamentos `metodo = 'dinheiro'` das
-    vendas do estabelecimento com `cancelada IS NOT TRUE` e `at >= início` + reforços − retiradas com
-    `created_at >= início`. O início é a sessão da config (a data com fuso que a 20270214 aceita); sem
+  - **A conta da gaveta no banco é a da janela** (`dinheiroNaGaveta` no `DesktopLayout.jsx`):
+    `round(fundo, 2)` + das vendas do estabelecimento com `cancelada IS NOT TRUE`, `at >= início` e
+    `at <= now() + 10 minutos`, por venda, o menor entre a soma do `valor` dos pagamentos
+    `metodo = 'dinheiro'` e o total da venda + reforços − retiradas com `created_at >= início`. Os dois
+    limites das vendas vieram do ajuste da revisão de segurança (B-01); na janela, a parcela das vendas é
+    a `dinheiroDasVendasDaSessao` (`caixa/regras/sessao.js`), com a mesma folga. A conta do
+    `DeliveryView.jsx` (fora do território) e a do Painel continuam a de antes, sem os dois limites
+    (resíduo). O início é a sessão da config (a data com fuso que a 20270214 aceita); sem
     ela, a meia-noite no fuso do estabelecimento (`config_delivery.fuso` pela `fuso_valido`, padrão
     America/Sao_Paulo), como o `inicioSessao` da janela. O fundo é lido como o `Number()` do app:
     número, ou texto de número (com espaços em volta); o resto vale zero.
@@ -115,8 +122,10 @@ quanto o sistema contou na gaveta.
     procura a regra pelo nome a achar; o comentário da migration e o `schema.sql` dizem o que sobrou.
   - **Recusas na tela**: o aviso de sempre (o `notify` do layout, que já era onde a falha de abrir e de
     fechar aparecia). Caixa já aberto ou já fechado em outro aparelho: a janela sai, e a tela já mostra o
-    caixa como o banco tem (a abertura relê o caixa do banco; o fechamento marca o caixa fechado). As
-    outras recusas mantêm a janela aberta com o que foi digitado.
+    caixa como o banco tem (a abertura relê o caixa do banco; o fechamento marca o caixa fechado e relê
+    a lista de fechamentos). As outras recusas mantêm a janela aberta com o que foi digitado. Depois de
+    uma tentativa de fechar sem resposta, o caixa já fechado tem a frase que não nega o registro
+    (ajuste da revisão, A-01).
   - **Recuo**: com o banco ainda sem as funções (`PGRST202`/`42883`), o app grava como antes (as três
     chaves com a hora do aparelho; o fechamento e depois o caixa fechado). O `setFundoAtual`,
     `setCaixaAberto`, `setSessaoAbertaEm` e `addFechamento` ficam no contexto só para esse recuo e para
@@ -138,14 +147,21 @@ quanto o sistema contou na gaveta.
 - `src/features/caixa/regras/caixaNoBanco.js` (novo: frases, códigos e `recusaDoCaixa`)
 - `src/features/caixa/regras/movimentoNoBanco.js` (`CODIGO_GAVETA_NO_BANCO`, `GAVETA_SEM_DINHEIRO` e a
   recusa da gaveta em `recusaDoMovimento`)
+- `src/features/caixa/regras/sessao.js` (`TOLERANCIA_RELOGIO_MS` e `dinheiroDasVendasDaSessao`, ajuste
+  da revisão)
+- `src/components/desktop/Sidebar.jsx` e `src/components/desktop/sidebar/apoio.js` (Abrir e Fechar Caixa
+  só para os cargos do banco, ajuste da revisão)
 - `src/context/CaixaProvider.jsx` (`abrirCaixa` e `fecharCaixa`, com o recuo)
-- `src/pages/desktop/DesktopLayout.jsx` (as janelas chamam `abrirCaixa` e `fecharCaixa`)
+- `src/pages/desktop/DesktopLayout.jsx` (as janelas chamam `abrirCaixa` e `fecharCaixa`; a gaveta usa
+  `dinheiroDasVendasDaSessao`)
 - `docs/03_REGRAS_DE_NEGOCIO/CAIXA.md` (abertura, sangria até a gaveta e fechamento no banco)
 - `src/lib/limiteDeRetiradaPorCaixaAbertoSqlGuard.test.js` (aceita a 20270215 como a definição vigente
   da função) e `src/context/AppContext.redesenho.test.jsx` (as duas ações novas na lista das estáveis)
 - Testes novos: `src/lib/abrirFecharCaixaEGavetaNoBancoSqlGuard.test.js`,
   `src/features/caixa/regras/caixaNoBanco.test.js`, `src/context/AppContext.abrirFecharCaixa.test.jsx`,
-  e novos casos em `movimentoNoBanco.test.js` e `DesktopLayout.test.jsx`.
+  e novos casos em `movimentoNoBanco.test.js` e `DesktopLayout.test.jsx`; no ajuste, novos casos em
+  `sessao.test.js`, `caixaNoBanco.test.js`, `AppContext.abrirFecharCaixa.test.jsx`,
+  `DesktopLayout.test.jsx`, `Sidebar.test.jsx` e na guarda.
 
 ## 5. Critérios de aceite
 1. Abrir o caixa grava o fundo (em centavos), a hora de abertura do servidor e o caixa aberto juntos, e
@@ -208,7 +224,7 @@ quanto o sistema contou na gaveta.
 15. A `registrar_movimento_caixa` é a da 20270214 linha a linha, com só a trava antes do caixa aberto e
     a gaveta; mesma assinatura e mesmas permissões; só as quatro funções, a regra e o gatilho da lista,
     sem tabela, coluna, índice ou permissão de tabela nova; aviso ao vigia. Prova:
-    `abrirFecharCaixaEGavetaNoBancoSqlGuard.test.js` (19 testes, com 16 mutantes da gaveta, 2 de ordem,
+    `abrirFecharCaixaEGavetaNoBancoSqlGuard.test.js` (20 testes, com 20 mutantes da gaveta, 2 de ordem,
     14 da abertura, do fechamento, da regra e do gatilho, 8 de mensalidade, cargo, cadastro e trava nas
     duas funções, e 4 fora da lista, cada um pego).
 16. A migration aplica duas vezes sem erro. Prova: "ok: a migration
@@ -218,7 +234,9 @@ quanto o sistema contou na gaveta.
     config nem em fechamentos. Prova: `AppContext.abrirFecharCaixa.test.jsx` ("chama abrir_caixa só com
     o fundo..." e "chama fechar_caixa com a contagem..."); na guarda, "o app abre e fecha pelas funções".
 18. As recusas viram a frase certa no lugar certo: caixa já aberto relê o caixa do banco e a janela sai;
-    caixa já fechado marca o caixa fechado e a janela sai dizendo que o fechamento não foi registrado;
+    caixa já fechado marca o caixa fechado, relê a lista de fechamentos e a janela sai dizendo que o
+    fechamento não foi registrado (ou, depois de uma tentativa sem resposta, que a anterior pode ter
+    sido registrada, critério 29);
     mensalidade, cargo e sem internet mantêm a janela aberta com o que foi digitado; recusa desconhecida
     vira o recado de sempre e fica registrada como falha; resposta sem confirmação pede para conferir.
     Prova: os testes de recusa do `AppContext.abrirFecharCaixa.test.jsx` e os seis de recusa do
@@ -260,12 +278,18 @@ quanto o sistema contou na gaveta.
 - **Abrir em dois aparelhos ao mesmo tempo**: o segundo espera o primeiro e recebe "O caixa já está
   aberto."; a janela dele sai e a tela mostra o caixa com o fundo do primeiro.
 - **Fechar em dois aparelhos**: o segundo recebe "O caixa já está fechado, este fechamento não foi
-  registrado."; só um fechamento fica gravado.
+  registrado."; só um fechamento fica gravado, e a lista de fechamentos do segundo é relida do banco.
 - **Fechar e retirar no mesmo instante**: quem chega depois espera; a retirada depois do fechamento é
   recusada com o caixa fechado, e o fechamento depois da retirada já a conta.
 - **Resposta perdida na abertura** (Wi-Fi instável): tentar de novo recebe "O caixa já está aberto." e a
-  tela relê o caixa. **No fechamento**: tentar de novo recebe "O caixa já está fechado, este fechamento
-  não foi registrado." (o primeiro ficou). Nenhum dos dois grava em dobro.
+  tela relê o caixa. **No fechamento**: a primeira tentativa diz "Sem internet" (o prazo de 20 s) e a
+  janela fica; tentar de novo recebe "O caixa já está fechado. A tentativa anterior pode ter sido
+  registrada, confira em Relatório, na aba Fechamentos.", a janela sai e a lista de fechamentos (a aba
+  Fechamentos) é relida do banco, já com o fechamento gravado. Nenhum dos dois grava em dobro.
+- **Relógio do aparelho adiantado**: a venda de um aparelho até 10 minutos à frente do servidor conta
+  na gaveta na hora; mais que isso, só quando o relógio do servidor chegar a 10 minutos dela. Na
+  janela, a folga é contada pelo relógio do aparelho que mostra a janela, então os dois podem divergir
+  por alguns minutos numa venda nessa faixa; vale o banco.
 - **Fechar e abrir pela API**: a caixa ainda pode fechar o caixa com uma contagem qualquer e abrir de
   novo, e a soma das retiradas sem senha recomeça; mas fica um fechamento gravado com o nome dela e a
   hora do servidor.
@@ -317,6 +341,19 @@ falhas, com a migration aplicando duas vezes. Migration nova: `20270215_abrir_fe
 ainda não aplicada no Supabase.
 
 ## Resíduos (registrados, fora deste item)
+- **A raiz do B-01, para o backlog**: a `registrar_venda_completa` (SECURITY INVOKER, chamada pela
+  caixa) aceita o `at` que o aparelho manda, sem limite, e pagamentos que não batem com o total da
+  venda. O ajuste desta rodada só tira esse efeito da gaveta; a venda datada em 2099 continua gravada,
+  aparece nos relatórios e entra no esperado do fechamento (a `vendasDaSessao` do fechamento não tem
+  limite superior), e uma venda de total cheio na sessão (visível como venda) continua pondo dinheiro
+  na gaveta. Fechar: a hora da venda pelo servidor, ou recusada fora de uma folga, e os pagamentos
+  conferidos contra o total, na `registrar_venda_completa` (outra rodada).
+- **A gaveta do Delivery e a do Painel** (`DeliveryView.jsx` e `useDashboard.js`, fora do território)
+  continuam com a conta sem os dois limites do ajuste. Com uma venda como a da revisão, as duas
+  mostram mais do que o banco aceita; no pagamento de entregador, o banco recusa com a frase e o valor
+  dele. Fechar: as duas passarem a usar `dinheiroDasVendasDaSessao`.
+- **A nota do `supabase/schema.sql`** sobre a gaveta (em `caixa_movimentos`) não cita os dois limites
+  do ajuste; o arquivo é da integração.
 - **A gerência grava a config do caixa direto** (regra `config_write_gerente_admin`): gerente e admin,
   pela API, ainda mudam o fundo, a sessão e o caixa aberto sem as funções, e assim zeram a soma das
   retiradas sem senha e mudam a gaveta. É a mesma gerência que muda o `limite_sangria`. Fechar: tirar as
@@ -333,3 +370,98 @@ ainda não aplicada no Supabase.
 - **O roteiro de fluxos críticos** (`scripts/fluxos-criticos.mjs`, fora da suíte) espera, no fluxo
   "caixa-fechar", a gravação direta em fechamentos e na config; o Supabase falso dele responde vazio a
   função nova. Atualizar o roteiro para `rpc/fechar_caixa` quando ele for rodado de novo.
+
+## Ajuste da revisão (2026-12-19)
+Três pontos, conferidos no código antes da correção, todos confirmados.
+
+**B-01 (revisão de segurança, média): a gaveta contava venda datada no futuro e dinheiro acima do
+total.** A conta da gaveta somava `sum(p.valor)` dos pagamentos em dinheiro das vendas com
+`v.at >= início`, sem limite superior e sem relação com o total. Como a `registrar_venda_completa`
+aceita o `at` do aparelho e pagamentos maiores que o total, a caixa gravava uma venda de total 0 em
+2099 com R$ 1.000.000,00 em dinheiro, e o banco passava a contar esse milhão na gaveta de toda sessão
+futura (a retirada, a senha e o pagamento de entregador deixavam de ter teto). Correção, no banco e na
+janela, com a mesma conta:
+- Só a venda com `v.at <= now() + interval '10 minutes'`. **Por que 10 minutos**: a hora da venda é a
+  do aparelho, e o relógio dele pode estar alguns minutos à frente do servidor (aparelho sem
+  sincronização automática, ou acertado à mão). Sem folga, a venda que acabou de entrar ficaria fora da
+  gaveta e a retirada logo depois seria recusada. Dez minutos cobrem o desvio comum e deixam a janela de
+  abuso curta: a venda datada até 10 minutos à frente é, para a gaveta, a mesma que uma venda de agora,
+  e continua limitada pelo total dela; a de 2099 nunca conta.
+- De cada venda, no máximo o total: `least(sum(p.valor), v.total)` por venda (`GROUP BY v.id, v.total`),
+  então dois pagamentos em dinheiro de 20 numa venda de 30 põem 30. Nas vendas de verdade nada muda: o
+  checkout grava os pagamentos somando o total, e a venda do delivery grava o pagamento igual ao total.
+- Na janela: `dinheiroDasVendasDaSessao` (`caixa/regras/sessao.js`), usada pelo `dinheiroNaGaveta` do
+  `DesktopLayout.jsx`, aplica os dois limites sobre a `vendasDaSessao`, com `TOLERANCIA_RELOGIO_MS`
+  (10 minutos), a mesma folga que a guarda monta no texto do SQL. A `vendasDaSessao` ficou como era: ela
+  serve também o fechamento, o Painel e o Delivery, e o pedido era a conta da gaveta (mudar o
+  fechamento mexeria na venda de um aparelho adiantado e na tela do delivery, fora do território).
+- A raiz (a `registrar_venda_completa` aceitar qualquer `at` e pagamentos maiores que o total) fica para
+  o backlog (Resíduos).
+
+**A-01 (baixa, e o mesmo ponto da revisão da construção): o fechamento sem resposta e a frase falsa na
+nova tentativa.** Quando a `fechar_caixa` gravava e a resposta não chegava (o prazo de 20 s), a tela
+dizia "Sem internet" e mantinha a janela; na nova tentativa o banco recusava com GMC04 e a tela dizia
+"este fechamento não foi registrado", falso para quem tentou, e a lista de fechamentos do contexto (a
+aba Fechamentos do Relatório) não trazia o fechamento gravado. Correção no `fecharCaixa` do
+`CaixaProvider.jsx`: no caixa já fechado, a lista é relida do banco (`listarFechamentos`) e trocada (se
+a releitura falhar, fica a lista de antes); e, quando a tentativa anterior deste aparelho ficou sem
+resposta (sem internet, o que inclui o prazo de 20 s, ou a função respondeu sem confirmar), a frase é
+"O caixa já está fechado. A tentativa anterior pode ter sido registrada, confira em Relatório, na aba
+Fechamentos.". A lembrança é do aparelho, e não só da janela: quem fechou a janela depois do "Sem
+internet" e abriu outra recebe a mesma frase, que continua verdadeira. Ela vale até um fechamento
+confirmado ou a próxima abertura deste aparelho. "Relatório" e "Fechamentos" são os nomes da barra
+lateral e da aba.
+
+**A-02 (baixa): Abrir e Fechar Caixa para qualquer cargo.** A barra lateral mostrava os dois botões a
+qualquer cargo que chega ao /app (o garçom chega pela permissão da cozinha), e o garçom contava a gaveta
+inteira para só no fim ler "Seu usuário não pode abrir nem fechar o caixa.". Agora o bloco do caixa da
+barra lateral (Abrir Caixa, Fechar Caixa e Retirar / Colocar Dinheiro) aparece só quando
+`podeMovimentarCaixa` (`CARGOS_MOVIMENTO_CAIXA`: admin, gerente e caixa, a lista das três funções do
+banco); os outros cargos veem só o selo Aberto ou Fechado, ao lado do nome. Prevenção de erro antes de
+mensagem de erro (princípio nº 1).
+
+Por que a tela continua intuitiva: nada novo para aprender. Quem não pode abrir nem fechar não vê o
+botão; quem tentou fechar sem resposta lê o que pode ter acontecido e onde conferir, com os nomes que
+estão na tela; e a gaveta da janela continua igual à do banco.
+
+### Critérios novos
+24. B-01: a venda de total 0 datada em 2099 com R$ 1.000.000,00 em dinheiro não abre espaço na gaveta,
+    no banco e na janela. Prova: "5. a venda de total 0 datada em 2099 com R$ 1.000.000,00 em dinheiro
+    não abre espaço na gaveta (o defeito: contava em toda sessão dali em diante)" no 106, vista falhando
+    antes; "a venda de total 0 datada em 2099 ..." no `sessao.test.js`; e "a venda de total 0 datada em
+    2099 com R$ 1.000.000,00 em dinheiro e o pagamento maior que o total não abrem espaço na gaveta:
+    continua R$ 118,00, como no banco" no `DesktopLayout.test.jsx`, visto falhando antes com
+    "R$ 1.000.618,00".
+25. A venda datada no futuro não conta nem com o total cheio; a de um aparelho até 10 minutos adiantado
+    conta, a de mais de 10 não. Prova: "5. a venda datada no futuro não conta, nem com o total cheio",
+    "5. a venda do aparelho com o relógio até 10 minutos adiantado conta" e "5. a venda mais de 10
+    minutos à frente do servidor não conta" no 106; os testes da folga no `sessao.test.js`; na guarda,
+    os mutantes sem o limite e com "10 years".
+26. De cada venda, no máximo o total, somando os pagamentos em dinheiro da venda. Prova: "5. da venda,
+    conta no máximo o total ..." e "5. dois pagamentos em dinheiro de 20 numa venda de 30 põem 30 ..." no
+    106; "de cada venda, conta no máximo o total dela ..." no `sessao.test.js`; na guarda, os mutantes
+    sem o `least` e com o agrupamento por pagamento.
+27. A venda normal em dinheiro, o troco, o pagamento dividido, a venda cancelada e a venda do delivery
+    contam como antes, e o pagamento de entregador segue. Prova: o primeiro bloco 5 do 106 sem mudança
+    (50, 80, 80, 105, 115, 115, 130, 118); no bloco novo, "5. a venda normal em dinheiro (o troco já
+    descontado), a do delivery e a parte em dinheiro da dividida continuam contando, e a cancelada não",
+    "5. o pagamento de entregador continua sem passar da gaveta ..." e "5. o pagamento de entregador que
+    cabe na gaveta segue passando, com o nome da gerência"; os cenários 101 e 105 inteiros.
+28. A janela aplica a mesma regra do banco. Prova: "5. com os dados do teste da janela, o banco aceita os
+    R$ 118,00 ..." no 106, agora com as duas vendas da revisão, e o teste da janela com os mesmos dados;
+    a guarda monta a folga do SQL a partir de `TOLERANCIA_RELOGIO_MS`.
+29. A-01: no caixa já fechado, a lista de fechamentos é relida do banco; depois de uma tentativa sem
+    resposta (sem internet ou sem confirmação), a frase não nega o registro e diz onde conferir; depois
+    de um fechamento confirmado, volta a frase de sempre; se a releitura falhar, a lista fica. Prova: no
+    `AppContext.abrirFecharCaixa.test.jsx`, "caixa fechado em outro aparelho: ...", os dois "... e, na
+    nova tentativa, o caixa já fechado: a frase não nega o registro e a lista traz o fechamento
+    gravado" (vistos falhando antes, com a frase "este fechamento não foi registrado" e sem a
+    releitura), "depois de um fechamento confirmado ..." e "a releitura dos fechamentos falhou ..."; no
+    `caixaNoBanco.test.js`, "depois de uma tentativa sem resposta, o caixa já fechado não nega o
+    registro e diz onde conferir".
+30. A-02: Abrir Caixa, Fechar Caixa e Retirar / Colocar Dinheiro só para admin, gerente e caixa; o
+    garçom vê só o selo. Prova: os três testes "Sidebar, Abrir e Fechar Caixa só para quem opera o
+    caixa" no `Sidebar.test.jsx` (os dois do garçom vistos falhando antes) e, na guarda, "a barra
+    lateral oferece Abrir e Fechar Caixa aos mesmos cargos que as duas funções aceitam".
+31. A frase nova não tem travessão nem emoji. Prova: "nenhuma frase de tela tem travessão nem emoji" no
+    `caixaNoBanco.test.js`, com a frase nova na lista; `travessaoGuard.test.js` e `emojiGuard.test.js`.

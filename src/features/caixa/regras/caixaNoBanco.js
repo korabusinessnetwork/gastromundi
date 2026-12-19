@@ -19,6 +19,16 @@ export const CAIXA_JA_ABERTO = "O caixa já está aberto.";
 export const CODIGO_CAIXA_JA_FECHADO = "GMC04";
 export const CAIXA_JA_FECHADO = "O caixa já está fechado, este fechamento não foi registrado.";
 
+/**
+ * Ajuste A-01 da revisão de segurança: a tentativa anterior deste aparelho
+ * ficou sem resposta (o prazo de 20 s, ou a função respondeu sem confirmar), e
+ * a nova tentativa encontrou o caixa já fechado. A anterior pode ter sido a que
+ * fechou: a frase não nega o registro e diz onde conferir, com os nomes da tela
+ * (o item Relatório da barra lateral e a aba Fechamentos).
+ */
+export const CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR =
+  "O caixa já está fechado. A tentativa anterior pode ter sido registrada, confira em Relatório, na aba Fechamentos.";
+
 export const CAIXA_SEM_INTERNET = "Sem internet. Abrir e fechar o caixa precisa de conexão, confira a rede e tente de novo.";
 export const MENSALIDADE_NO_CAIXA =
   "O sistema está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";

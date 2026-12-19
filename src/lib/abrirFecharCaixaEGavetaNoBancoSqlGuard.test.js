@@ -4,6 +4,8 @@ import { describe, it, expect } from "vitest";
 import { CAIXA_JA_ABERTO, CAIXA_JA_FECHADO, CODIGO_CAIXA_JA_ABERTO, CODIGO_CAIXA_JA_FECHADO } from "@/features/caixa/regras/caixaNoBanco";
 import { CODIGO_GAVETA_NO_BANCO, CAIXA_FECHADO } from "@/features/caixa/regras/movimentoNoBanco";
 import { validarMovimento } from "@/features/caixa/regras/caixaMovimentos";
+import { TOLERANCIA_RELOGIO_MS } from "@/features/caixa/regras/sessao";
+import { CARGOS_MOVIMENTO_CAIXA } from "@/components/desktop/sidebar/apoio";
 
 /**
  * Guard da 20270215 (TD046 e TD044, rodada 213).
@@ -28,7 +30,10 @@ import { validarMovimento } from "@/features/caixa/regras/caixaMovimentos";
  * TD044: a registrar_movimento_caixa recusa a retirada maior que o dinheiro na
  * gaveta da sessão (GMC06), com a mesma conta do app (dinheiroNaGaveta):
  * fundo + vendas em dinheiro da sessão, sem as canceladas + reforços −
- * retiradas, desde a abertura do caixa.
+ * retiradas, desde a abertura do caixa. Ajuste da revisão de segurança (B-01):
+ * de cada venda, no máximo o total dela, e só a venda com a hora até agora mais
+ * 10 minutos (o relógio do aparelho adiantado); a venda de total 0 datada em
+ * 2099 com um milhão em dinheiro contava em toda sessão dali em diante.
  *
  * Comportamento real em scripts/cenarios-banco/106-abrir-fechar-caixa-e-gaveta-no-banco.sql.
  */
@@ -89,10 +94,16 @@ const INICIO =
   "v_inicio := v_sessao; IF v_inicio IS NULL THEN"
   + " v_fuso := public.fuso_valido((SELECT d.fuso FROM public.config_delivery d WHERE d.tenant_id = v_tenant));"
   + " v_inicio := date_trunc('day', now() AT TIME ZONE v_fuso) AT TIME ZONE v_fuso; END IF;";
+// Ajuste da revisão de segurança (B-01): por venda, no máximo o total dela, e
+// só a venda com a hora até agora mais a tolerância do relógio do aparelho, a
+// mesma do app (TOLERANCIA_RELOGIO_MS, dinheiroDasVendasDaSessao).
+const TOLERANCIA = `interval '${TOLERANCIA_RELOGIO_MS / 60000} minutes'`;
 const VENDAS =
-  "(SELECT COALESCE(sum(p.valor), 0) FROM public.venda_pagamentos p JOIN public.vendas v ON v.id = p.venda_id"
+  "(SELECT COALESCE(sum(d.dinheiro), 0) FROM (SELECT least(sum(p.valor), v.total) AS dinheiro"
+  + " FROM public.venda_pagamentos p JOIN public.vendas v ON v.id = p.venda_id"
   + " WHERE v.tenant_id = v_tenant AND p.tenant_id = v_tenant AND p.metodo = 'dinheiro'"
-  + " AND v.cancelada IS NOT TRUE AND v.at >= v_inicio)";
+  + ` AND v.cancelada IS NOT TRUE AND v.at >= v_inicio AND v.at <= now() + ${TOLERANCIA}`
+  + " GROUP BY v.id, v.total) d)";
 const MOVIMENTOS =
   "(SELECT COALESCE(sum(CASE WHEN m.tipo = 'suprimento' THEN m.valor ELSE -m.valor END), 0) FROM public.caixa_movimentos m"
   + " WHERE m.tenant_id = v_tenant AND m.tipo IN ('sangria', 'suprimento') AND m.created_at >= v_inicio)";
@@ -347,6 +358,16 @@ describe(`abrir e fechar o caixa pelo banco e a gaveta conferida na retirada (${
     }
   });
 
+  it("a barra lateral oferece Abrir e Fechar Caixa aos mesmos cargos que as duas funções aceitam (ajuste A-02)", () => {
+    const cargosDe = (corpo) => (normalizar(corpo).match(/->> 'gastro_role', ''\) NOT IN \(([^)]*)\)/)?.[1] ?? "")
+      .split(",").map((c) => c.trim().replace(/'/g, "")).filter(Boolean).sort();
+    for (const cabecalho of [CAB_ABRIR, CAB_FECHAR]) {
+      expect(cargosDe(corpoDe(SQL, cabecalho)), cabecalho).toEqual([...CARGOS_MOVIMENTO_CAIXA].sort());
+    }
+    const barra = lerFonte("src", "components", "desktop", "Sidebar.jsx");
+    expect(barra).toMatch(/\{podeMovimentarCaixa && \(\s*<div className="sidebar__caixa">/);
+  });
+
   it("as frases e os códigos do app são os do banco", () => {
     expect(CODIGO_CAIXA_JA_ABERTO).toBe("GMC05");
     expect(CODIGO_CAIXA_JA_FECHADO).toBe("GMC04");
@@ -399,6 +420,12 @@ describe(`abrir e fechar o caixa pelo banco e a gaveta conferida na retirada (${
       ["AND p.metodo = 'dinheiro'", "AND p.metodo IN ('dinheiro', 'pix')"],
       ["AND v.cancelada IS NOT TRUE", "AND true"],
       ["AND v.at >= v_inicio", "AND v.at >= v_inicio - interval '1 day'"],
+      // ajuste da revisão de segurança (B-01): a venda datada no futuro e o
+      // pagamento maior que o total
+      ["AND v.at <= now() + interval '10 minutes'", "AND true"],
+      ["interval '10 minutes'", "interval '10 years'"],
+      ["least(sum(p.valor), v.total)", "sum(p.valor)"],
+      ["GROUP BY v.id, v.total", "GROUP BY v.id, v.total, p.id"],
       ["WHERE v.tenant_id = v_tenant", "WHERE true"],
       ["AND p.tenant_id = v_tenant", "AND true"],
       // os movimentos
