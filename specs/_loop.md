@@ -1,3 +1,26 @@
+## Rodada 214, TD048 item 1 e a mensalidade na baixa: o saldo de subproduto só com a senha, 2026-12-19
+- Merge da 213 antes desta: PR #305 na main, deploy da Vercel e a 20270215 aplicada com a autorização do dono
+  (conferido: abrir_caixa, fechar_caixa e registrar_movimento_caixa iguais às da migration, SECURITY DEFINER e só
+  para quem está logado, o gatilho do fechamento ligado, a regra da caixa só com ponte_endereco, vigia sem
+  diferença e a 20270215 registrada).
+- Rodada 214 (método paralelo, junto com a 213 e a 215): mudar a quantidade do subproduto pede a liberação por
+  senha da tela de Estoque (a liberar_estoque da rodada 209), pela função nova ajustar_estoque_subproduto, com a
+  trilha em estoque_ajustes (coluna subproduto_id); um gatilho recusa a gravação direta do saldo; salvar nome, preço
+  ou mínimo não pede senha e não volta mais o saldo de antes. As baixas e a entrada recusam a loja bloqueada pela
+  mensalidade (42501, a frase que o app já reconhece).
+- Revisão independente e revisão de segurança (dois baixos confirmados: a falha sem internet mostrava o texto do
+  navegador; a tela liberada não dizia que estava liberada) mais a decisão do integrador de recusar a baixa com
+  quantidade vazia, NaN, infinita ou negativa, corrigidos num ajuste; a revisão do ajuste aprovou com cinco menores,
+  corrigidos num segundo ajuste, e a revisão dele com três menores, dois corrigidos na integração e uma corrida rara
+  registrada na spec.
+- Migration 20270216, cenário 107. Produção conferida só lendo: as quatro funções que ela substitui iguais às das
+  migrations de origem (três diferem só no fim de linha, de quando foram aplicadas pelo painel), a função nova, a
+  coluna e o gatilho não existem, vigia sem diferença, último aceite a 20270215.
+- Verificação com a 212, a 213 e a 215 juntas: lint sem erro, suíte 531 arquivos e 7641 testes, build limpo,
+  cenários 1395 conferências e 0 falhas. Spec: specs/estoque-de-subproduto-e-mensalidade.md.
+- TD048 item 1 resolvido no código; TD037 reescrito (fechou a baixa vazia e negativa, fica o zerar); TD044 e TD046
+  aplicados.
+- Falta o dono: aplicar a 20270216 depois do deploy, com cada aparelho na versão nova (seção S das pendências).
 ## Rodada 213, TD046 e TD044: abrir e fechar o caixa pelo banco e a gaveta conferida, 2026-12-19
 - Merge da 215 antes desta: PR #304 na main, deploy da Vercel e a 20270217 aplicada com a autorização do dono
   (conferido: a registrar_venda_completa igual à da migration, a coluna nova, as travas de venda_itens, vigia

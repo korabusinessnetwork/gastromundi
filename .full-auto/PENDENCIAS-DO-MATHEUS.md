@@ -3,9 +3,20 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## S. Quantidade do subproduto com a senha e o estoque respeitando a mensalidade (rodada 214, TD048 item 1)
+
+1. **Aplicar a migration `20270216_estoque_de_subproduto_e_mensalidade` depois do deploy do app e com cada
+   aparelho na versão nova** (recarregar as abas e o Palm abertos antes do deploy). O app novo funciona com e sem
+   ela. A janela de subproduto de uma aba velha, depois da migration, não muda a quantidade até recarregar.
+2. **Saber:** mudar a quantidade em estoque de um subproduto (Cardápio, Subprodutos) passa a pedir a senha de um
+   gerente ou admin, a mesma liberação da tela de Estoque, e fica registrado quem liberou. Mudar nome, preço ou
+   mínimo não pede senha. Com a mensalidade bloqueada, o estoque também não baixa nem soma.
+3. Ficaram no backlog: pela API, a caixa ainda zera qualquer saldo com uma baixa grande (TD037), e as baixas não
+   limitam as casas decimais (TD048 item 4).
+
 ## R. Abrir e fechar o caixa pelo banco e a gaveta conferida (rodada 213, TD046 e TD044)
 
-1. **Aplicar a migration `20270215_abrir_fechar_caixa_e_gaveta_no_banco` depois do deploy do app e com cada
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: abrir, fechar e a retirada iguais às da migration, só para quem está logado, o fechamento só pela função, a regra da caixa só com o endereço da ponte, o vigia sem diferença e com a 20270215 registrada. Agora: cada caixa na versão nova]** **Aplicar a migration `20270215_abrir_fechar_caixa_e_gaveta_no_banco` depois do deploy do app e com cada
    caixa na versão nova** (recarregar, Atualizar, recarregar de novo). A aba velha da caixa não abre nem
    fecha o caixa até recarregar, sem gravar nada pela metade.
 2. **Saber:** abrir e fechar o caixa passam a ser gravados pelo próprio sistema, com a hora do servidor; a
