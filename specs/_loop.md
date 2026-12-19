@@ -1,3 +1,20 @@
+## Rodada 215, TD041 e TD042: cancelamentos no relatório e quem autorizou, 2026-12-19
+- Primeira leva do método paralelo (decisão 052): as rodadas 213, 214 e 215 nasceram juntas da main de
+  antes da 212, cada uma com território e números reservados; a 215 terminou primeiro e entrou por merge.
+- TD041: a venda fechada guarda quem autorizou cada item cancelado (coluna venda_itens.cancelamento_autorizado_por,
+  gravada pela registrar_venda_completa da 20270206 com só três mudanças, só no item cancelado). TD042: a aba
+  Cancelamentos lê também as comandas canceladas inteiras do arquivo, no período, sem contar duas vezes.
+- Revisão independente aprovada; revisão de segurança com dois médios confirmados (uma linha "fechada" criada
+  pela API com o id da comanda cancelada a escondia do relatório para sempre; a exportação saía com o total
+  menor sem aviso enquanto a leitura não chegava ou falhava) e uma baixa, corrigidos num ajuste revisado de
+  novo. Os três pontos menores dessa revisão (a releitura por trás dizendo "Nenhum cancelamento", a regra de
+  exportar em dois lugares e a barra de exportar cortada em tela estreita) foram corrigidos na integração.
+- Migration 20270217, cenário 108. Produção conferida só lendo: a registrar_venda_completa em uso é a da
+  20270206, vigia sem diferença, a coluna nova não existe.
+- Verificação: lint sem erro, suíte 525 arquivos e 7495 testes, build limpo, cenários 1169 conferências e
+  0 falhas. Spec: specs/cancelamentos-no-relatorio-e-quem-autorizou.md.
+- TD041 e TD042 resolvidos no código; TD052 novo (a gravação da venda confia no aparelho).
+- Falta o dono: aplicar a 20270217 depois do deploy (seção Q das pendências).
 ## Rodada 212, TD050: a venda paga da fila sem internet nunca some, 2026-12-19
 - Decisões do dono: com a mensalidade bloqueada, a fila espera e sobe sozinha quando a mensalidade é paga;
   com um cargo que não grava venda logado, a venda espera um caixa, gerente ou admin entrar; qualquer outra

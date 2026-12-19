@@ -533,7 +533,7 @@ describe("RelatorioView, aba Cancelamentos enquanto lê ou depois de falhar (aju
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("comanda que abre no salão não relê o arquivo; a que sai relê por trás, sem voltar a dizer carregando", async () => {
+  it("comanda que abre no salão não relê o arquivo; a que sai relê por trás e, com a lista vazia, diz que está carregando", async () => {
     const pendentes = leiturasNaMao();
     const aberta = (id) => ({ id, comanda: id, garcom: "Gabi", created_at: AGORA, items: [] });
     contextoCom({ pending: [aberta("p-1")] });
@@ -552,9 +552,11 @@ describe("RelatorioView, aba Cancelamentos enquanto lê ou depois de falhar (aju
     contextoCom({ pending: [aberta("p-2")] });
     rerender(<RelatorioView />);
     await waitFor(() => expect(leiturasDoArquivo()).toHaveLength(2));
-    // A lista fica como estava enquanto relê, sem piscar para "Carregando".
-    expect(screen.getByText("Nenhum cancelamento no período selecionado")).toBeInTheDocument();
-    expect(screen.queryByText("Carregando os cancelamentos…")).toBeNull();
+    // Com a lista vazia, a releitura diz que está carregando: a p-1 que saiu
+    // pode ter item cancelado, e "Nenhum cancelamento" seria falso até o
+    // arquivo responder (integração da rodada 215).
+    expect(screen.getByText("Carregando os cancelamentos…")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhum cancelamento no período selecionado")).toBeNull();
 
     await responder(pendentes, 1, { data: [{ ...COMANDA_CANCELADA, id: "p-1", comanda: "1" }], error: null });
     expect(await screen.findByText("Suco de laranja")).toBeInTheDocument();

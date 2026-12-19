@@ -148,11 +148,16 @@
 }
 
 /* ExportBar — PDF e Excel empurrados para a direita da barra da aba */
+/* Quebra linha em tela estreita: a dica de exportar não sai cortada pela
+   esquerda (integração da rodada 215). */
 .relatorio-view__export-bar {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
   gap: 6px;
   margin-left: auto;
-  flex-shrink: 0;
+  min-width: 0;
 }
 .relatorio-view__export-btn {
   font-size: var(--fs-sm);   /* role: label de botão (era sz.fontSm + 1) */

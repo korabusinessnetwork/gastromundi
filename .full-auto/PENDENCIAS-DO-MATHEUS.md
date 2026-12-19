@@ -3,6 +3,17 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## Q. Cancelamentos no relatório e quem autorizou (rodada 215, TD041 e TD042)
+
+1. **Aplicar a migration `20270217_venda_itens_cancelamento_autorizado_por` depois do deploy do app.** O app
+   novo funciona com e sem ela: sem ela, o nome de quem autorizou o item cancelado simplesmente não é gravado
+   na venda.
+2. **Saber:** a aba Cancelamentos do Relatório passa a mostrar também as comandas canceladas inteiras. Enquanto
+   elas carregam, ou se a leitura falhar, os números do topo avisam e o PDF e a planilha esperam, para não
+   sair um total menor.
+3. Ficou no backlog (TD052): a gravação da venda ainda aceita, pela API, a data, os pagamentos e o nome de
+   quem autorizou que o aparelho manda. Fecha com o fechamento de conta pelo banco.
+
 ## P. Venda paga da fila sem internet nunca some (rodada 212, TD050)
 
 1. **Sem migration**: o merge na main publica a correção. Depois do deploy, cada aba de cada caixa na versão

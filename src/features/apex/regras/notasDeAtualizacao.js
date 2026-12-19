@@ -25,6 +25,9 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "corrigido", texto: "A venda paga feita sem internet não some mais quando o sistema recusa o envio. Ela fica guardada no aviso das vendas guardadas, com o botão Tentar de novo." },
       { tipo: "corrigido", texto: "A tela de mensalidade atrasada rola até o fim em telas mais baixas, e os preços e as formas de pagamento cabem sem quebrar a linha." },
+      { tipo: "novo", texto: "A aba Cancelamentos do Relatório mostra também as comandas canceladas inteiras, com o motivo, quem cancelou e quem autorizou." },
+      { tipo: "melhoria", texto: "A venda fechada guarda qual gerente autorizou cada item cancelado, e o relatório mostra o nome." },
+      { tipo: "melhoria", texto: "Enquanto as comandas canceladas carregam, o PDF e a planilha de cancelamentos esperam, para não sair um total menor do que o real." },
       { tipo: "melhoria", texto: "Com o estabelecimento bloqueado pela mensalidade, o que foi feito sem internet espera guardado no aparelho e sobe sozinho quando a mensalidade for paga." },
       { tipo: "melhoria", texto: "Com um garçom logado no aparelho, as vendas feitas sem internet esperam um caixa, gerente ou admin entrar para subir. As comandas continuam subindo." },
       { tipo: "melhoria", texto: "O rodapé mostra quantos registros estão esperando e o quê: a mensalidade, um caixa ou alguém do estabelecimento entrar de novo." },

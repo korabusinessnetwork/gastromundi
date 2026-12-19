@@ -56,3 +56,33 @@ describe("Relatório de cancelamentos, comandas canceladas inteiras", () => {
     expect(screen.queryByText("Nenhum cancelamento no período selecionado")).toBeNull();
   });
 });
+
+// Integração da rodada 215 (pontos da revisão do ajuste): a releitura por trás,
+// quando uma comanda sai das abertas, não pode mostrar "Nenhum cancelamento"
+// nem zerar os números; a regra de exportar é a do gancho; e a dica só aparece
+// na primeira leitura e na falha, sem piscar a cada conta fechada no salão.
+describe("Relatório de cancelamentos, releitura por trás", () => {
+  it("com a lista vazia e uma leitura em curso, diz que está carregando e não zera os números", () => {
+    montar([], { lendoCanceladas: true, carregandoCanceladas: false, podeExportarCancelamentos: false });
+    expect(screen.getByText("Carregando os cancelamentos…")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhum cancelamento no período selecionado")).toBeNull();
+    expect(screen.getAllByText("Carregando…").length).toBeGreaterThan(0);
+  });
+
+  it("exportar segue a regra do gancho", () => {
+    montar([linha()], { podeExportarCancelamentos: false });
+    expect(screen.getByRole("button", { name: /PDF/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Excel/ })).toBeDisabled();
+  });
+
+  it("na releitura por trás, os botões ficam desligados sem a dica piscando", () => {
+    montar([linha()], { lendoCanceladas: true, carregandoCanceladas: false, podeExportarCancelamentos: false });
+    expect(screen.getByRole("button", { name: /PDF/ })).toBeDisabled();
+    expect(screen.queryByText("Espere carregar as comandas canceladas")).toBeNull();
+  });
+
+  it("na primeira leitura, a dica aparece ao lado dos botões", () => {
+    montar([linha()], { lendoCanceladas: true, carregandoCanceladas: true, podeExportarCancelamentos: false });
+    expect(screen.getByText("Espere carregar as comandas canceladas")).toBeInTheDocument();
+  });
+});

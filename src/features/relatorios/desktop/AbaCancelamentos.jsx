@@ -26,13 +26,22 @@ export default function AbaCancelamentos({ tela }) {
   const {
     width, sz, cancelamentos, kpisCancelamentos, exportCancelamentos,
     carregandoCanceladas, lendoCanceladas, erroCanceladas, recarregarCanceladas,
+    podeExportarCancelamentos,
   } = tela;
-  const podeExportar = !carregandoCanceladas && !lendoCanceladas && !erroCanceladas;
+  // A regra de exportar é uma só, a do gancho (arquivo lido, sem erro e sem
+  // leitura em curso); a conta local fica só de reserva.
+  const podeExportar = podeExportarCancelamentos ?? (!carregandoCanceladas && !lendoCanceladas && !erroCanceladas);
+  // A dica aparece na primeira leitura e na falha. Na releitura por trás (uma
+  // comanda saiu das abertas), os botões ficam desligados por um instante sem a
+  // dica, para a barra não piscar a cada conta fechada no salão.
   const dicaDeExportar = erroCanceladas && !carregandoCanceladas
     ? "Tente carregar de novo antes de exportar"
-    : "Espere carregar as comandas canceladas";
+    : carregandoCanceladas ? "Espere carregar as comandas canceladas" : "";
+  // Com a lista vazia, qualquer leitura em curso é espera: a releitura por trás
+  // não pode dizer "Nenhum cancelamento" nem zerar os números antes de responder.
+  const esperando = carregandoCanceladas || (lendoCanceladas && cancelamentos.length === 0);
   // Os números do topo: esperando a leitura, ou o que se tem com a ressalva do que faltou.
-  const numero = (valor) => (carregandoCanceladas
+  const numero = (valor) => (esperando
     ? { value: "Carregando…", aguardando: true }
     : { value: valor, nota: erroCanceladas ? "sem as comandas canceladas" : "" });
   return (
@@ -82,7 +91,7 @@ export default function AbaCancelamentos({ tela }) {
               )}
               {cancelamentos.length === 0 ? (
                 erroCanceladas ? null
-                  : carregandoCanceladas ? <div className="rel-carregando">Carregando os cancelamentos…</div>
+                  : esperando ? <div className="rel-carregando">Carregando os cancelamentos…</div>
                   : <Empty icon={LuCircleX} msg="Nenhum cancelamento no período selecionado" sz={sz} />
               ) : (
                 <div className="rel-rolagem">
