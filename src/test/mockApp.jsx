@@ -140,6 +140,7 @@ export function createAppMockValue(overrides = {}) {
     vendasGuardadas: [],
     opsGuardadas: 0,
     esperaDaFila: { motivo: null, quantidade: 0 },
+    pendenciasDaSessao: 0,
     liberarVendaGuardada: vi.fn(),
     // F005 — sangria/suprimento: por padrão nenhum movimento na sessão e o
     // limite padrão de retirada sem autorização.

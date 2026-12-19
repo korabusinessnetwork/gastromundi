@@ -39,7 +39,8 @@ import { useCopiaOfflineDasComandas } from "./useCopiaOfflineDasComandas";
 import { useCopiaOfflineDoCaixa } from "./useCopiaOfflineDoCaixa";
 import IndicadorRede from "@/components/shared/IndicadorRede";
 import AvisoVendasGuardadas from "@/features/caixa/desktop/AvisoVendasGuardadas";
-import { opNaoSobeAgora, textoDaEspera } from "@/features/caixa/regras/esperaDaFila";
+import { opNaoSobeAgora, textoDaEspera, cargoQueOBancoLe } from "@/features/caixa/regras/esperaDaFila";
+import { lerCargoDoTokenLocal } from "@/utils/session";
 import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
 import { partesQueNaoCarregaram } from "./regras/falhaNaCarga";
 import { DIAS_HISTORICO_LOCAL } from "@/features/relatorios/regras/relatorio";
@@ -112,7 +113,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   // O offline (rede, fila, notas pendentes) mora no OfflineProvider desde a
   // tarefa 2.9. Daqui sai só a DRENAGEM, que reenvia todos os assuntos.
   const {
-    redeOnline, pendenciasOffline, opsGuardadas, esperaDaFila,
+    redeOnline, pendenciasOffline, pendenciasDaSessao, esperaDaFila,
   } = useOffline();
   const cargaOffline = useOfflineCarga();
   // A configuração (pagamento, TEF, taxa, ponte, alertas) mora no
@@ -510,7 +511,8 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     // então o que espera nunca é comanda.
     filaVazia: () => {
       const ops = filaOffline.listar();
-      return ops.every((op) => opNaoSobeAgora(op, ops, currentUser?.role));
+      const cargo = cargoQueOBancoLe(lerCargoDoTokenLocal(), currentUser?.role);
+      return ops.every((op) => opNaoSobeAgora(op, ops, cargo));
     },
     buscar: buscarPendingData,
     definir: cargaComandas.definirComandas,
@@ -526,10 +528,11 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     <>
       {children}
       {/* As vendas guardadas (e o que espera por elas) têm aviso próprio: não são "enviando" (rodada 210).
-          Nem o que espera a mensalidade ou alguém do caixa (rodada 212): o indicador diz quantos e o quê. */}
+          Nem o que espera a mensalidade ou alguém do caixa (rodada 212): o indicador diz quantos e o quê.
+          Nem o que é de outro estabelecimento ou sem carimbo, que não sai nesta sessão (ajuste 1 da revisão). */}
       <IndicadorRede
         online={redeOnline}
-        pendencias={Math.max(0, pendenciasOffline - (opsGuardadas ?? 0) - (esperaDaFila?.quantidade ?? 0))}
+        pendencias={Math.max(0, (pendenciasDaSessao ?? 0) - (esperaDaFila?.quantidade ?? 0))}
         aviso={textoDaEspera(esperaDaFila)}
         visivel={!!currentUser}
       />

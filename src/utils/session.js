@@ -1,3 +1,5 @@
+import { papelDoToken } from "@/lib/tokenSessao";
+
 const SESSION_KEY  = "kora_session";
 const ATTEMPT_KEY  = "kora_attempts";
 
@@ -152,6 +154,17 @@ export const lerTokenAuthLocal = () => {
   }
   return null;
 };
+
+/**
+ * O cargo (`app_metadata.gastro_role`) do token do Supabase guardado neste
+ * navegador, o que o banco lê, ou null. O token é um só para todas as abas (o do
+ * último login), e o cadastro da aba pode dizer outro cargo. Serve só para a
+ * fila decidir o que espera (ajuste 1 da revisão da rodada 212): quem autoriza
+ * qualquer gravação continua sendo o banco.
+ *
+ * @returns {string|null}
+ */
+export const lerCargoDoTokenLocal = () => papelDoToken(lerTokenAuthLocal());
 
 /**
  * Apaga o token do Supabase guardado neste navegador.

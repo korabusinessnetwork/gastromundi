@@ -78,7 +78,26 @@ export function criarFila({ storage, chave = CHAVE_FILA_PENDING }) {
 // que iria ao banco, e responde como uma op: `pararNaMensalidade` e erro de rede
 // param a passada antes de qualquer gravação; outra falha é ignorada (a fila
 // segue como antes, sem travar por uma pergunta que não teve resposta). Na
-// passada que não tem nada a mandar, não roda.
+// passada que não tem nada a mandar, não roda. `conferiu` diz se rodou.
+//
+// `continuar()` (ajuste 1 da revisão da rodada 212) é conferido antes da
+// pergunta e antes de cada op que iria ao banco, e de novo quando a op volta
+// recusada: falso quer dizer que a sessão acabou ou mudou no meio da passada (a
+// caixa saiu, a inatividade derrubou, outro login entrou). A passada para ali,
+// sem carimbo e sem descarte, como na rede: o que viria depois iria ao banco sem
+// o login, e a recusa que chega nessa hora pode ser só a falta dele.
+// `sessaoAcabou` diz que parou por isso.
+//
+// Uma op que faz o `executar` lançar (a venda sem os dados, numa fila
+// corrompida) não pode envenenar a fila: a exceção vira a recusa daquela op,
+// pelo `recusaDaExcecao(op, erro)` (o chamador escolhe o destino; o padrão é a
+// recusa definitiva de hoje, ou a rede quando a mensagem é de rede), e a fila
+// segue. Resposta sem forma também é recusa, nunca sucesso.
+//
+// A contagem das guardas é por motivo (`guardadaPorMotivo`), fora do carimbo,
+// porque liberar apaga o carimbo: `primeiraVez` é a primeira guarda DAQUELE
+// motivo (ajuste 1 da revisão: a guarda do desconto não conta como a primeira
+// recusa de outro motivo).
 //
 // ISOLAMENTO MULTI-TENANT (hardening): `tenantAtual` (tenant_id do JWT da
 // sessão atual). Uma op carimbada com `__tenant` de OUTRO tenant nunca é
@@ -87,8 +106,17 @@ export function criarFila({ storage, chave = CHAVE_FILA_PENDING }) {
 // se dois tenants dividem a mesma origem (preview/IP/apex/localhost), as
 // escritas enfileiradas por A poderiam ser reenviadas na sessão de B. Op sem
 // `__tenant` também fica na fila quando há um tenant logado (D-08).
+const recusaPadraoDaExcecao = (_op, erro) => ({
+  code: erro?.code ?? null,
+  message: typeof erro?.message === "string" ? erro.message : String(erro),
+});
+
+const contagemPorMotivo = (valor) =>
+  (valor && typeof valor === "object" && !Array.isArray(valor) ? valor : {});
+
 export async function drenarFila({
   fila, executar, isErroDeRede, tenantAtual = undefined, esperar = () => false, conferirAntes = null,
+  continuar = () => true, recusaDaExcecao = recusaPadraoDaExcecao,
 }) {
   const ops = fila.listar();
   const processadas = new Set();
@@ -98,6 +126,8 @@ export async function drenarFila({
   let enviadas = 0;
   let esperandoMensalidade = false;
   let conferido = !conferirAntes;
+  let conferiu = false;
+  let sessaoAcabou = false;
 
   for (const op of ops) {
     // Guardada esperando uma pessoa (rodada 210): não sobe sozinha, nem é
@@ -115,18 +145,29 @@ export async function drenarFila({
       esperando.push(op);
       continue;
     }
+    if (!continuar()) { sessaoAcabou = true; break; }
     if (!conferido) {
       conferido = true;
+      conferiu = true;
       const { error: recusa } = (await conferirAntes()) ?? {};
+      if (!continuar()) { sessaoAcabou = true; break; }
       if (recusa?.pararNaMensalidade) { esperandoMensalidade = true; break; }
       if (recusa && isErroDeRede(recusa)) break;
     }
-    const { error } = await executar(op);
+    let error;
+    try {
+      ({ error } = await executar(op));
+    } catch (erro) {
+      error = recusaDaExcecao(op, erro);
+    }
     if (!error) {
       processadas.add(op.uid);
       enviadas += 1;
       continue;
     }
+    // A sessão acabou enquanto a op ia ao banco: a recusa pode ser só a falta
+    // do login. Nada é carimbado nem descartado.
+    if (!continuar()) { sessaoAcabou = true; break; }
     // D-03: pendência que deve insistir (nota fiscal que ainda não saiu)
     // fica na fila sem travar as operações seguintes.
     if (error.manterNaFila) continue;
@@ -134,17 +175,20 @@ export async function drenarFila({
     // inteira, como a rede; nada se perde, e tudo sobe quando regularizar.
     if (error.pararNaMensalidade) { esperandoMensalidade = true; break; }
     if (error.guardarNaFila) {
-      // A contagem fica na op, fora do carimbo, porque liberar apaga o carimbo
-      // e o registro da falha vai ao suporte só na primeira vez (rodada 212).
-      const vezes = Number(op.guardadaVezes) || 0;
+      // A contagem fica na op, por motivo, fora do carimbo, porque liberar
+      // apaga o carimbo; o registro da falha vai ao suporte na primeira guarda
+      // de cada motivo que vai ao suporte (rodada 212, ajuste 1 da revisão).
+      const motivo = error.motivoGuardada ?? null;
+      const contagem = contagemPorMotivo(op.guardadaPorMotivo);
+      const vezes = Number(contagem[motivo]) || 0;
       fila.atualizarPorUid(op.uid, {
         retida: {
-          motivo: error.motivoGuardada ?? null,
+          motivo,
           codigo: error.code ?? null,
           em: new Date().toISOString(),
           ...(error.vendaId ? { vendaId: error.vendaId } : {}),
         },
-        guardadaVezes: vezes + 1,
+        guardadaPorMotivo: { ...contagem, [motivo]: vezes + 1 },
       });
       guardadas.push({ op, error, primeiraVez: vezes === 0 });
       continue;
@@ -155,5 +199,7 @@ export async function drenarFila({
   }
 
   fila.removerPorUid(processadas);
-  return { enviadas, falhas, guardadas, esperando, esperandoMensalidade, restantes: fila.tamanho() };
+  return {
+    enviadas, falhas, guardadas, esperando, esperandoMensalidade, conferiu, sessaoAcabou, restantes: fila.tamanho(),
+  };
 }

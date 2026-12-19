@@ -26,7 +26,8 @@ deixava o registro da falha. Com a venda, isso jogava fora uma venda já paga. O
   pede uma passada na hora. Recusada de novo, volta para a guarda e o aviso passa a dizer "O sistema recusou
   esta venda de novo. Anote a comanda e o total e fale com o suporte.", com o botão ainda lá. Ninguém descarta
   venda paga pela tela. O registro da falha vai ao suporte (`reportarFalha` e o evento
-  `venda.gravacao.incompleta`) uma vez, quando a venda é guardada pela primeira vez, e não a cada tentativa.
+  `venda.gravacao.incompleta`) uma vez por motivo, na primeira guarda daquele motivo, e não a cada tentativa
+  (ajuste 1 da revisão: a guarda do desconto não conta como recusa da venda).
 - **O que espera não aparece como "enviando"**: o indicador de envio desconta o que está guardado (rodada
   210) e agora também o que espera a mensalidade ou quem grava. O que espera quem grava também não impede reler
   as comandas ao voltar para o app (nunca é comanda).
@@ -89,10 +90,15 @@ deixava o registro da falha. Com a venda, isso jogava fora uma venda já paga. O
     internet na pergunta, a passada para como na rede. Sem resposta (a função não existe), segue como antes.
   - **O aviso da mensalidade vale para o estabelecimento em que foi visto.** O reenvio guarda de qual
     estabelecimento o banco disse "bloqueado"; quem entra de outro estabelecimento no mesmo aparelho não vê o
-    aviso. A marca cai quando a pergunta diz "em dia" ou quando alguma operação sobe; sem internet ou sem nada a
-    mandar, fica como estava.
-  - **O cargo é o da sessão** (`currentUser.role`, o mesmo que o banco lê do token em `gastro_role`), lido na
-    hora da passada. **Só com um dos quatro cargos conhecidos** (garçom, caixa, gerente, admin) a fila segura
+    aviso. A marca cai quando a pergunta diz "em dia", quando alguma operação sobe, quando muda quem está logado
+    ou o estabelecimento da sessão, e quando a passada não perguntou nada e há operação esperando o cargo (ajuste
+    1 da revisão: aí o indicador fala do cargo); sem internet, sem resposta ou sem nada a mandar, fica como
+    estava.
+  - **O cargo é o que o banco lê**, o `app_metadata.gastro_role` do token do Supabase guardado no navegador
+    (ajuste 1 da revisão). O token é um só para todas as abas (o do último login, no `localStorage`), e o
+    cadastro da aba (`currentUser.role`, no `sessionStorage`) é de uma aba só, então os dois podem divergir; o
+    do token vale, e o da aba é a reserva quando o token não diz. Lido a cada operação da passada. Serve só
+    para decidir esperar: quem autoriza continua sendo o banco. **Só com um dos quatro cargos conhecidos** (garçom, caixa, gerente, admin) a fila segura
     alguma operação pelo cargo: sem cargo na sessão, ou com um cargo que o sistema não tem, quem decide é o
     banco, e a venda que ele recusar fica guardada com o aviso. Assim um cadastro sem o campo nunca trava a fila.
   - **A receita e a nota de uma venda que espera esperam junto**, mesmo com um cargo que as gravaria (a matriz
@@ -101,9 +107,11 @@ deixava o registro da falha. Com a venda, isso jogava fora uma venda já paga. O
   - **O que espera não leva carimbo.** A operação que espera quem grava ou a mensalidade fica na fila como
     estava: não há nada a liberar, e ela sobe sozinha quando a condição muda. Só a venda guardada (recusada)
     leva o carimbo `retida`, como na rodada 210.
-  - **A contagem das recusas fica na operação** (`guardadaVezes`), fora do carimbo, porque liberar apaga o
-    carimbo. A primeira guarda vai ao suporte; as seguintes não. O aviso usa a contagem para mudar a frase.
-  - **O suporte recebe a venda guardada por recusa e a conta que não fecha** (GMD02), uma vez; o desconto sem
+  - **A contagem das recusas fica na operação, por motivo** (`guardadaPorMotivo`, ajuste 1 da revisão), fora
+    do carimbo, porque liberar apaga o carimbo. A primeira guarda de cada motivo que vai ao suporte avisa; as
+    seguintes do mesmo motivo não. O aviso usa a contagem do motivo de agora para mudar a frase, então "de novo"
+    só aparece na segunda recusa `venda_recusada`, e a guarda do desconto (GMD01) não conta.
+  - **O suporte recebe a venda guardada por recusa e a conta que não fecha** (GMD02), uma vez por motivo; o desconto sem
     autorização (GMD01, o caso previsto da aba antiga) e a receita e a nota que esperam a venda não vão. Antes,
     o registro saía de dentro da gravação a cada tentativa; como a gravação é uma transação só, toda falha dela
     é da venda inteira, e o registro passou para o momento da guarda.
@@ -150,7 +158,8 @@ passada.
 
 ## 5. Arquivos afetados
 - `src/lib/offline/fila.js` (os destinos esperar e mensalidade, a conferência antes da passada, a contagem
-  `guardadaVezes` e `primeiraVez`)
+  por motivo `guardadaPorMotivo`, que no ajuste 1 substituiu a `guardadaVezes`, e `primeiraVez`; no ajuste 1
+  também o `continuar`, o `sessaoAcabou`, o `conferiu` e o `recusaDaExcecao`)
 - `src/features/caixa/regras/esperaDaFila.js` (novo: a matriz `cargoGravaOp`, `cargoGravaVenda`,
   `opEsperaQuemGrava`, `opNaoSobeAgora`, `recusaPelaMensalidade`, `resumoDaEspera`, `textoDaEspera`, o
   motivo `venda_recusada` e as frases do aviso)
@@ -163,6 +172,12 @@ passada.
 - `src/features/caixa/desktop/VendaGuardada.jsx`, `src/features/caixa/hooks/useVendaGuardada.js` ("Tentar de
   novo") e `src/features/caixa/regras/descontoNoBanco.js` (`tentativas` na venda guardada)
 - `src/test/mockApp.jsx` (padrão novo do contexto)
+- Ajuste 1 da revisão: `src/features/caixa/desktop/AvisoVendasGuardadas.jsx` (o cabeçalho só com o fato),
+  `src/utils/session.js` (`lerCargoDoTokenLocal`) e, de novo, a fila, as regras da espera
+  (`cargoQueOBancoLe`, `pendenciasDaSessao`, `marcaDaMensalidadeDepoisDaPassada`), as regras do desconto
+  (`AUTORIZAR_COM_A_SENHA`, a contagem por motivo e a venda sem os dados no aviso), o reenvio, o
+  `OfflineProvider` (`pendenciasDaSessao`, a marca que cai na troca de sessão), a coordenação e o
+  `VendaGuardada.jsx`. Testes acrescentados nos mesmos arquivos da rodada (seção 9).
 - Testes novos: `src/features/caixa/regras/esperaDaFila.test.js`,
   `src/context/AppContext.vendaDaFilaNuncaSome.test.jsx`, `src/components/shared/IndicadorRede.test.jsx`.
   Acrescentados: `src/lib/offline/fila.test.js`, `src/features/caixa/desktop/AvisoVendasGuardadas.test.jsx`,
@@ -217,8 +232,8 @@ passada.
     guarda a venda com o Tentar de novo".
 14. O suporte é avisado uma vez, quando a venda é guardada, com o código da recusa e o id da venda, e o evento
     `venda.gravacao.incompleta` sai uma vez; nem a rede piscando nem o "Tentar de novo" recusado de novo avisam
-    outra vez. Prova: o mesmo teste; `fila.test.js`, "conta quantas vezes a op foi guardada e diz se é a
-    primeira".
+    outra vez. Prova: o mesmo teste; `fila.test.js`, "conta por motivo quantas vezes a op foi guardada e diz se
+    é a primeira daquele motivo".
 15. "Tentar de novo" libera a venda e pede a passada na hora; recusada de novo, a frase muda para anotar e falar
     com o suporte, e o botão continua; aceita, a venda sobe e a receita e a nota atrás dela, e o aviso some.
     Prova: o mesmo teste; `AvisoVendasGuardadas.test.jsx`, "Tentar de novo libera a venda e pede o envio na
@@ -239,7 +254,10 @@ passada.
 ## 7. Edge cases
 - **Mensalidade bloqueada e garçom logado ao mesmo tempo**: o que o garçom não grava espera sem ir ao banco; se
   houver comanda na fila, a pergunta roda antes dela, o banco diz "bloqueado", e o indicador passa a falar da
-  mensalidade (ela vale para tudo). Sem comanda na fila, a pergunta nem roda, e o indicador fala do caixa.
+  mensalidade (ela vale para tudo). Sem comanda na fila, a pergunta nem roda, e o indicador fala do caixa,
+  mesmo que a mensalidade tenha sido vista bloqueada antes neste aparelho: a marca cai na troca de login e na
+  passada que não perguntou nada e tem operação esperando o cargo (ajuste 1 da revisão). Quando o caixa entra,
+  a pergunta roda e, se ainda estiver bloqueada, o indicador volta a falar da mensalidade.
 - **A mensalidade bloqueia no meio da passada** (a pergunta disse "em dia" um instante antes): a primeira
   inserção recusada pela regra para a fila. Uma alteração de comanda que tenha passado nesse instante, antes da
   recusa, é aceita sem gravar (resíduo).
@@ -262,7 +280,19 @@ passada.
   guardada (antes, descartada).
 - **Venda guardada antes desta versão** (pelo desconto ou pela conta, sem a contagem): o aviso a mostra como
   antes; se, liberada, o banco a recusar por outro motivo, ela é guardada como recusada e o suporte é avisado
-  uma vez (é a primeira guarda contada).
+  uma vez (é a primeira guarda contada desse motivo).
+- **Venda guardada pelo desconto, autorizada, e recusada por outro motivo** (ajuste 1 da revisão): é a primeira
+  recusa `venda_recusada`; o suporte é avisado uma vez e o aviso diz "O sistema recusou esta venda ao
+  enviar...". Só a segunda recusa desse motivo diz "de novo".
+- **A caixa sai no meio da passada** (o botão Sair, a inatividade, o fim do turno; ajuste 1 da revisão): a
+  passada para antes da operação seguinte, sem carimbo e sem descarte; a que já subiu sai da fila, e o resto
+  sobe no próximo login do mesmo estabelecimento. A recusa que chega depois que a sessão acabou também não
+  carimba nem descarta.
+- **Operação ruim na fila** (a venda sem os dados, outra que faça o reenvio quebrar; ajuste 1 da revisão): a
+  venda fica guardada no aviso, sem comanda e sem total, com "Tentar de novo", e o suporte é avisado uma vez;
+  outra operação tem o destino de hoje (sai com o registro da falha). O que vem depois continua subindo.
+- **Operação de outro estabelecimento ou sem carimbo no aparelho** (ajuste 1 da revisão): não conta no
+  "Enviando" nem esconde o aviso da espera desta sessão.
 - **Uma venda já guardada pelo desconto (rodada 210)** com o garçom logado: continua no aviso pedindo para
   entrar com quem autoriza; a receita e a nota dela esperam com ela.
 
@@ -271,8 +301,12 @@ Sem migration: é só o deploy do app. O app novo funciona com o banco de hoje (
 20260720 e é liberada a `authenticated`); se ela não existir, a fila segue como antes e reconhece a recusa.
 Como na rodada 210, **a aba que ficou na versão velha continua descartando** o que o banco recusa, e pode
 descartar também o que a aba nova deixou esperando no mesmo aparelho (a fila é uma só para as abas do
-aparelho, e o código velho não conhece a espera). O passo de atualizar cada aba de cada caixa (seção 7 do
-`specs/desconto-com-autorizacao.md`, passo 2) vale aqui também; nada no banco depende disso.
+aparelho, e o código velho não conhece a espera). Além disso, a aba velha não conhece o motivo novo
+`venda_recusada`: a venda guardada pela aba nova com esse motivo aparece no aviso da aba velha com a frase da
+conta que não fecha (GMD02, "O total desta venda não fecha com a conta..."), sem o "Tentar de novo" (ajuste 1
+da revisão). Nada se perde (a venda continua guardada, e a aba nova mostra a frase certa), mas a frase engana.
+Por isso o passo de atualizar cada aba de cada caixa (seção 7 do `specs/desconto-com-autorizacao.md`, passo 2)
+vale aqui também, logo depois do deploy e antes do próximo fechamento sem internet; nada no banco depende disso.
 
 ## Resultado do build (2026-12-19)
 18 de 18 critérios em sim. Vistos falhando antes da correção, pelo motivo certo (seção 3). No meio do build, o
@@ -302,6 +336,100 @@ run build` limpo; sem migration, sem cenário de banco novo. Nada do delivery fo
   enfileira lançamento que não seja de venda hoje (só o fechamento da comanda, com `origem = 'venda'`), então o
   caso é teórico.
 - **A aba velha** descarta o que o banco recusa e o que a aba nova deixou esperando (seção 8), como na rodada
-  210.
+  210, e mostra a venda guardada com o motivo novo `venda_recusada` com a frase da conta que não fecha, sem o
+  "Tentar de novo" (ajuste 1 da revisão). Resolve atualizar as abas depois do deploy (seção 8).
+- **A venda sem os dados** (fila corrompida ou editada à mão) fica guardada no aviso como "Venda sem comanda",
+  sem total, e o "Tentar de novo" não a resolve (não há o que mandar); o suporte é avisado uma vez. Descartá-la
+  pela tela continua proibido (decisão 3 do dono).
 - **Vendas guardadas por uma queda do servidor** (respostas que não parecem rede) pedem um "Tentar de novo" por
   venda. Se o caso aparecer, um botão para tentar todas de uma vez fica como pendência.
+
+## 9. Ajuste 1 da revisão (2026-12-19)
+A revisão e a revisão de segurança da rodada confirmaram oito pontos, cada um com sonda reproduzida. Todos foram
+reproduzidos aqui por um teste que falhou antes da correção, pelo motivo certo.
+
+1. **Contagem por motivo** (P-02 e A-01 da revisão de segurança). `guardadaVezes` contava toda guarda, inclusive
+   a do desconto (GMD01). A venda guardada pelo desconto, autorizada e recusada por outro motivo virava
+   `venda_recusada` com a contagem 2: o suporte nunca sabia, e o aviso já dizia "de novo" na primeira recusa
+   desse tipo. Agora a op guarda `guardadaPorMotivo` (quantas guardas de cada motivo); `primeiraVez` é a
+   primeira daquele motivo; o suporte é avisado uma vez por motivo que vai ao suporte (`venda_recusada` e
+   `conta_nao_fecha`); e o aviso usa a contagem do motivo de agora.
+2. **A marca da mensalidade velha** (P-03 e menor 3). A marca só caía com o "em dia" ou com uma op que subisse;
+   com a troca de login (a caixa sai, o garçom entra) e só operações esperando o cargo, a pergunta não rodava e
+   o indicador seguia dizendo "esperando a mensalidade" com a mensalidade paga. Agora a marca cai quando muda a
+   chave da sessão (quem está logado ou o estabelecimento) e quando a passada não perguntou nada e há op
+   esperando o cargo (`marcaDaMensalidadeDepoisDaPassada`); a passada que terminou com outra sessão não mexe
+   na marca.
+3. **O cabeçalho do aviso** (A-02). O parágrafo fixo mandava chamar um gerente ou admin, contradizendo o
+   "Tentar de novo" e o "entre com o usuário do caixa". O cabeçalho diz só o fato ("O dinheiro já foi recebido,
+   mas a venda ainda não entrou no caixa."); a venda com desconto diz, nela mesma, "Para autorizar, um gerente
+   ou admin digita a senha aqui.", e as outras já diziam o que fazer.
+4. **Sair no meio da passada** (P-01; já existia antes da rodada). A passada conferia a sessão só no começo; se
+   a caixa saía no meio, o resto da fila ia ao banco sem login: a receita da venda que acabou de subir era
+   descartada (no fiado, a dívida do cliente sumia) e a venda seguinte ficava recusada. Agora o `drenarFila`
+   recebe `continuar()`, conferido antes da pergunta, antes de cada op que vai ao banco e de novo quando a op
+   volta recusada (a mesma sessão desta aba, o mesmo estabelecimento e o token ainda guardado), e para ali, sem
+   carimbo e sem descarte (`sessaoAcabou`).
+5. **Op ruim trava a fila** (menor 1). A venda com `payload.data` nulo fazia o reenvio lançar, a exceção escapava
+   antes do `removerPorUid`, e o que já tinha subido subia de novo a cada passada. Agora o reenvio da venda sem
+   os dados devolve a recusa guardada (sem ir ao banco), e o `drenarFila` envolve o `executar` num try/catch: a
+   exceção vira a recusa daquela op pelo `recusaDaExcecao` (a venda fica guardada com o aviso; as outras têm o
+   destino de hoje; a mensagem de rede continua sendo rede). Resposta sem forma também é recusa. O aviso mostra
+   a venda sem os dados como "Venda sem comanda", sem total.
+6. **Op de outro estabelecimento esconde o aviso** (menor 4). Ela entrava na conta do "Enviando" sem nunca sair
+   nesta sessão. Agora o indicador conta só o que é do estabelecimento da sessão e não está guardado
+   (`pendenciasDaSessao`), e a cópia da fila que o provedor usa é relida também ao enfileirar.
+7. **O cargo do token** (menor 5). A espera usava o cargo da aba; o banco decide pelo do token. Agora a fila, o
+   indicador e a releitura das comandas usam `cargoQueOBancoLe(lerCargoDoTokenLocal(), currentUser.role)`.
+8. **A aba velha** (menor 6, só documento): seção 8 e resíduos.
+
+### Critérios novos
+19. A guarda do desconto não conta como recusa da venda: guardada pelo GMD01, autorizada e recusada por outro
+    motivo, a venda vai ao suporte uma vez (`reportarFalha` e `venda.gravacao.incompleta`) e o aviso diz "ao
+    enviar"; só a segunda recusa `venda_recusada` diz "de novo", sem novo aviso ao suporte. Prova:
+    `AppContext.vendaDaFilaNuncaSome.test.jsx`, "a venda guardada pelo desconto, autorizada e recusada por outro
+    motivo, vai ao suporte uma vez e não diz de novo"; `fila.test.js`, "a guarda do desconto não conta como a
+    primeira recusa de outro motivo" e "conta por motivo..."; `descontoNoBanco.test.js`, "diz quantas vezes o
+    banco já recusou a venda guardada pelo motivo de agora".
+20. A marca da mensalidade cai na troca de login, e o indicador diz que falta o caixa quando só há o que o cargo
+    logado não grava. Prova: "a caixa sai e o garçom entra: a marca da mensalidade cai, e o indicador diz que
+    falta o caixa"; `esperaDaFila.test.js`, "marcaDaMensalidadeDepoisDaPassada".
+21. O cabeçalho do aviso diz só o fato, e o que fazer fica em cada venda. Prova:
+    `AvisoVendasGuardadas.test.jsx`, "com a venda recusada, o cabeçalho não manda chamar ninguém" e "a venda com
+    desconto diz, nela mesma, que um gerente ou admin digita a senha".
+22. A caixa que sai no meio da passada não perde nada: o que subiu sai da fila, o resto fica sem carimbo e sem
+    descarte, nada vai ao suporte, e tudo sobe em ordem quando ela volta. Prova: "a caixa sai no meio da passada:
+    nada é descartado nem carimbado, e tudo sobe quando ela volta" (fila `[venda, receita, venda, receita]`);
+    `fila.test.js`, "drenarFila, a sessão que acaba no meio da passada" (cinco testes).
+23. Uma op ruim nunca trava a fila: a venda sem os dados fica guardada com o aviso e o suporte é avisado uma
+    vez, o que vem depois sobe, e o que subiu não sobe de novo. Prova: "a venda sem os dados não trava a fila:
+    fica guardada com o aviso, e o que vem depois sobe uma vez"; `fila.test.js`, "drenarFila, op que faz o
+    executar lançar" (quatro testes); `descontoNoBanco.test.js`, "mostra a venda guardada sem os dados, sem
+    comanda e sem total"; `AvisoVendasGuardadas.test.jsx`, "a venda guardada sem os dados aparece sem total,
+    com o Tentar de novo".
+24. A op de outro estabelecimento ou sem carimbo não aparece como "Enviando" nem esconde o aviso da espera.
+    Prova: "a op de outro estabelecimento não aparece como enviando nem esconde o aviso da espera";
+    `esperaDaFila.test.js`, "pendenciasDaSessao".
+25. A espera segue o cargo do token, com o da aba de reserva: com a aba da caixa e o token do garçom, a venda
+    espera sem ir ao banco. Prova: "a aba é da caixa, mas o token guardado é do garçom: a venda espera, sem ir
+    ao banco"; `esperaDaFila.test.js`, "cargoQueOBancoLe".
+26. A aba velha está registrada na ordem de publicação e nos resíduos. Prova: seção 8 e "Resíduos e
+    pendências".
+
+### Resultado do ajuste 1
+8 de 8 pontos corrigidos; critérios 1 a 26 em sim. Vistos falhando antes, pelo motivo certo: na fila, 12 testes
+(sem o `continuar`, a exceção escapando, a contagem única); nas regras, 8 (as funções novas não existiam, a
+contagem não era do motivo, a venda sem os dados ficava fora do aviso); no aviso, 3 (o cabeçalho mandava chamar
+o gerente, a venda sem os dados não aparecia); no contexto, 6, rodados contra o código da rodada: o item 1
+mostrou "recusou esta venda de novo" na primeira recusa desse tipo, o item 2 manteve "esperando a mensalidade
+ser regularizada" com o garçom logado, o item 4 descartou a receita da primeira venda e carimbou a segunda
+(`venda_recusada`), o item 5 estourou `TypeError: Cannot read properties of null (reading 'id')` sem subir a
+comanda de depois, o item 6 mostrou "Enviando 1 pedido guardado..." e o item 7 mandou a venda ao banco.
+
+Testes novos: 26 (10 na fila, 6 nas regras da espera, 1 nas regras do desconto, 3 no aviso e 6 no contexto).
+Testes mudados: 4, porque descreviam o que o ajuste mudou: o formato do resultado do `drenarFila` (ganhou
+`conferiu` e `sessaoAcabou`), a contagem por motivo no lugar de `guardadaVezes` (na fila e nas regras do
+desconto), e a venda guardada sem os dados, que saiu da lista do que o aviso deixa de fora. `npm run lint` sem
+erro; `npm test` verde (523 arquivos, 7410 testes); `npm run build` limpo; sem migration, sem cenário de banco
+novo. Nada do delivery foi editado.
+

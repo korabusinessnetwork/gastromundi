@@ -248,3 +248,35 @@ describe("AvisoVendasGuardadas, venda recusada (rodada 212)", () => {
     expect(screen.getByText("Para tentar de novo, entre neste aparelho com o usuário do caixa, do gerente ou do admin.")).toBeInTheDocument();
   });
 });
+
+// Ajuste 1 da revisão da rodada 212 (A-02 da revisão de segurança): o cabeçalho
+// fixo mandava chamar um gerente ou admin, o que contradizia o "Tentar de novo"
+// da venda recusada e o "entre com o usuário do caixa" do garçom. O cabeçalho
+// diz só o fato; o que fazer fica em cada venda, conforme o motivo.
+describe("AvisoVendasGuardadas, o cabeçalho diz o fato e cada venda diz o que fazer", () => {
+  const recusada = {
+    uid: "u-3", vendaId: "venda-3", comanda: "5", total: 20, desconto: 0, subtotal: 20, valorTaxa: 0,
+    motivo: "venda_recusada", tentativas: 1, enfileiradaEm: "2026-12-19T12:00:00.000Z",
+  };
+
+  it("com a venda recusada, o cabeçalho não manda chamar ninguém", () => {
+    montar([recusada]);
+    expect(screen.getByText("O dinheiro já foi recebido, mas a venda ainda não entrou no caixa.")).toBeInTheDocument();
+    expect(screen.queryByText(/Chame um gerente/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+  });
+
+  it("a venda com desconto diz, nela mesma, que um gerente ou admin digita a senha", () => {
+    montar([recusada, comDesconto]);
+    const [daRecusada, doDesconto] = screen.getAllByRole("listitem");
+    expect(doDesconto).toHaveTextContent("Para autorizar, um gerente ou admin digita a senha aqui.");
+    expect(daRecusada).not.toHaveTextContent(/gerente/);
+  });
+
+  it("a venda guardada sem os dados aparece sem total, com o Tentar de novo", () => {
+    montar([{ ...recusada, comanda: null, total: null }]);
+    expect(screen.getByText("Venda sem comanda")).toBeInTheDocument();
+    expect(screen.queryByText(/total/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+  });
+});

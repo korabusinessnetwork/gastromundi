@@ -7,6 +7,9 @@ import {
   recusaPelaMensalidade,
   resumoDaEspera,
   textoDaEspera,
+  marcaDaMensalidadeDepoisDaPassada,
+  pendenciasDaSessao,
+  cargoQueOBancoLe,
   MOTIVO_ESPERA_MENSALIDADE,
   MOTIVO_ESPERA_QUEM_GRAVA,
 } from "./esperaDaFila";
@@ -163,5 +166,66 @@ describe("resumoDaEspera e textoDaEspera", () => {
     expect(textoDaEspera({ motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 2 })).toBe("2 registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
     expect(textoDaEspera({ motivo: null, quantidade: 0 })).toBeNull();
     expect(textoDaEspera(undefined)).toBeNull();
+  });
+});
+
+// Ajuste 1 da revisão (P-03 e menor 3): a marca da mensalidade só caía com o
+// "em dia" do banco ou com uma op que subisse. Com a troca de login (a caixa
+// sai, o garçom entra) e só operações esperando o cargo, a pergunta não rodava
+// e o indicador seguia dizendo "esperando a mensalidade", escondendo que falta
+// o caixa.
+describe("marcaDaMensalidadeDepoisDaPassada", () => {
+  const passada = (extra = {}) => ({
+    esperandoMensalidade: false, mensalidadeEmDia: false, enviadas: 0, conferiu: false, esperando: 0, tenant: "t-a", ...extra,
+  });
+
+  it("o banco disse bloqueado: marca o estabelecimento da passada", () => {
+    expect(marcaDaMensalidadeDepoisDaPassada(passada({ esperandoMensalidade: true, conferiu: true }))).toBe("t-a");
+  });
+
+  it("o banco disse em dia, ou alguma op subiu: a marca cai", () => {
+    expect(marcaDaMensalidadeDepoisDaPassada(passada({ mensalidadeEmDia: true, conferiu: true }))).toBeNull();
+    expect(marcaDaMensalidadeDepoisDaPassada(passada({ enviadas: 1, conferiu: true }))).toBeNull();
+  });
+
+  it("nada foi perguntado e há op esperando o cargo: a marca cai, e o indicador fala do cargo", () => {
+    expect(marcaDaMensalidadeDepoisDaPassada(passada({ esperando: 2 }))).toBeNull();
+  });
+
+  it("sem resposta, sem internet ou sem nada a mandar: fica como estava", () => {
+    expect(marcaDaMensalidadeDepoisDaPassada(passada({ conferiu: true }))).toBeUndefined();
+    expect(marcaDaMensalidadeDepoisDaPassada(passada({ conferiu: true, esperando: 2 }))).toBeUndefined();
+    expect(marcaDaMensalidadeDepoisDaPassada(passada())).toBeUndefined();
+  });
+});
+
+// Ajuste 1 da revisão (menor 4): a op de outro estabelecimento, ou sem carimbo
+// (D-08), entrava na conta do "Enviando" sem nunca sair nesta sessão, e o aviso
+// da espera nunca aparecia.
+describe("pendenciasDaSessao", () => {
+  it("conta só o que é do estabelecimento da sessão e não está guardado", () => {
+    const ops = [
+      venda("v", { __tenant: "t-a" }),
+      receita("v", { __tenant: "t-a" }),
+      venda("g", { __tenant: "t-a", retida: { motivo: "venda_recusada" } }),
+      venda("b", { __tenant: "t-b" }),
+      venda("sem-carimbo"),
+      null,
+    ];
+    expect(pendenciasDaSessao(ops, "t-a")).toBe(2);
+    expect(pendenciasDaSessao(ops, "t-b")).toBe(1);
+    expect(pendenciasDaSessao(null, "t-a")).toBe(0);
+  });
+});
+
+// Ajuste 1 da revisão (menor 5): o banco decide pelo cargo do token do Supabase
+// (`app_metadata.gastro_role`), guardado no navegador e o mesmo para todas as
+// abas (o do último login), e não pelo cadastro da aba. Só para decidir esperar.
+describe("cargoQueOBancoLe", () => {
+  it("o cargo do token vale; o da aba é a reserva quando o token não diz", () => {
+    expect(cargoQueOBancoLe("garcom", "caixa")).toBe("garcom");
+    expect(cargoQueOBancoLe(null, "caixa")).toBe("caixa");
+    expect(cargoQueOBancoLe("", "caixa")).toBe("caixa");
+    expect(cargoQueOBancoLe(undefined, undefined)).toBeNull();
   });
 });

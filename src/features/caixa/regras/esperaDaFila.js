@@ -18,7 +18,7 @@ const CARGOS_CONHECIDOS = ["garcom", ...FRENTE_DE_CAIXA];
  * Quem grava cada tipo de operação da fila, conferido nas regras e funções do
  * banco (o spec specs/venda-da-fila-nunca-some.md traz a matriz com a origem de
  * cada linha). `null` é todo cargo logado. O banco decide pelo cargo do token
- * (`gastro_role`), que é o cargo do cadastro (`currentUser.role`).
+ * (`gastro_role`), que pode não ser o da aba (ver `cargoQueOBancoLe`).
  */
 const QUEM_GRAVA = {
   // pending_all_auth: qualquer logado do estabelecimento (gravar_itens_comanda
@@ -37,6 +37,20 @@ const QUEM_GRAVA = {
   emitir_nfce: FRENTE_DE_CAIXA,
 };
 
+/**
+ * O cargo com que a fila decide o que espera (ajuste 1 da revisão da rodada 212).
+ * O banco lê o cargo do token do Supabase (`app_metadata.gastro_role`), que fica
+ * no navegador e é o mesmo para todas as abas (o do último login); o cadastro da
+ * aba (`currentUser.role`) é de uma aba só. O do token vale, e o da aba é a
+ * reserva quando o token não diz. Serve só para decidir esperar: quem autoriza
+ * continua sendo o banco.
+ *
+ * @param {string|null|undefined} cargoDoToken
+ * @param {string|null|undefined} cargoDaAba
+ */
+export const cargoQueOBancoLe = (cargoDoToken, cargoDaAba) =>
+  (typeof cargoDoToken === "string" && cargoDoToken ? cargoDoToken : (cargoDaAba || null));
+
 /** O cargo logado grava venda? Caixa, gerente e admin (vendas_all_caixa_up). */
 export const cargoGravaVenda = (cargo) => FRENTE_DE_CAIXA.includes(cargo);
 
@@ -46,7 +60,7 @@ export const cargoGravaVenda = (cargo) => FRENTE_DE_CAIXA.includes(cargo);
  * lancamentos_insert_venda_caixa (o caixa, só o da venda). Tipo desconhecido
  * não espera ninguém: o reenvio o descarta, como antes.
  *
- * @param {string|null|undefined} cargo - `currentUser.role`
+ * @param {string|null|undefined} cargo - o cargo que o banco lê (`cargoQueOBancoLe`)
  * @param {any} op - a operação da fila
  */
 export function cargoGravaOp(cargo, op) {
@@ -76,7 +90,7 @@ const vendaDaQualDepende = (op) =>
  *
  * @param {any} op - a op que vai subir
  * @param {any[]} ops - a fila inteira
- * @param {string|null|undefined} cargo - `currentUser.role`
+ * @param {string|null|undefined} cargo - o cargo que o banco lê (`cargoQueOBancoLe`)
  * @param {(cargo: any, op: any) => boolean} [grava] - a matriz (os testes trocam)
  */
 export function opEsperaQuemGrava(op, ops, cargo, grava = cargoGravaOp) {
@@ -137,6 +151,47 @@ export function resumoDaEspera(ops, { tenant, cargo, mensalidadeBloqueada = fals
   }
   const quantidade = daSessao.filter((op) => opEsperaQuemGrava(op, ops, cargo)).length;
   return quantidade ? { motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade } : SEM_ESPERA;
+}
+
+/**
+ * Quantas operações a sessão tem para mandar (ajuste 1 da revisão da rodada
+ * 212): só as do estabelecimento da sessão e que não estão guardadas. A op de
+ * outro estabelecimento, ou sem carimbo (D-08), não sai nesta sessão e não pode
+ * aparecer como "enviando", nem esconder o aviso da espera.
+ *
+ * @param {any[]} ops - a fila
+ * @param {string|null|undefined} tenant - o estabelecimento da sessão
+ */
+export function pendenciasDaSessao(ops, tenant) {
+  if (!Array.isArray(ops)) return 0;
+  return ops.filter((op) => op && typeof op === "object" && !op.retida
+    && (op.__tenant ?? null) === (tenant ?? null)).length;
+}
+
+/**
+ * A marca da mensalidade bloqueada depois de uma passada do reenvio: o
+ * estabelecimento que o banco disse bloqueado, `null` para tirar a marca, ou
+ * `undefined` para deixá-la como estava.
+ *
+ * - O banco disse "bloqueado": marca o estabelecimento da passada.
+ * - Disse "em dia", ou alguma op subiu: a marca cai.
+ * - Nada foi perguntado e há op esperando o cargo (ajuste 1 da revisão): a
+ *   marca cai, e o indicador fala do cargo; perguntar fica para quando entrar
+ *   quem grava. Sem isso, a marca velha dizia "esperando a mensalidade" com a
+ *   mensalidade já paga, escondendo que falta o caixa.
+ * - Sem resposta, sem internet ou sem nada a mandar: fica como estava.
+ *
+ * @param {{ esperandoMensalidade?: boolean, mensalidadeEmDia?: boolean|null, enviadas?: number,
+ *   conferiu?: boolean, esperando?: number, tenant?: string|null }} passada
+ * @returns {string|null|undefined}
+ */
+export function marcaDaMensalidadeDepoisDaPassada({
+  esperandoMensalidade = false, mensalidadeEmDia = false, enviadas = 0, conferiu = false, esperando = 0, tenant = null,
+} = {}) {
+  if (esperandoMensalidade) return tenant ?? null;
+  if (mensalidadeEmDia || enviadas > 0) return null;
+  if (!conferiu && esperando > 0) return null;
+  return undefined;
 }
 
 /**

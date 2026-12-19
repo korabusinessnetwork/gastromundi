@@ -122,9 +122,23 @@ describe("vendasGuardadasDaFila", () => {
   });
 
   // Rodada 212 (TD050): o aviso muda depois do primeiro "Tentar de novo" que o
-  // banco recusou de novo.
-  it("diz quantas vezes o banco já recusou a venda guardada", () => {
-    expect(vendasGuardadasDaFila([op({ guardadaVezes: 3 })], "t-a")[0].tentativas).toBe(3);
+  // banco recusou de novo. Ajuste 1 da revisão: a contagem é do motivo da
+  // guarda; a guarda do desconto não conta como recusa da venda.
+  it("diz quantas vezes o banco já recusou a venda guardada pelo motivo de agora", () => {
+    const recusada = { retida: { motivo: "venda_recusada" } };
+    expect(vendasGuardadasDaFila([op({ ...recusada, guardadaPorMotivo: { venda_recusada: 3 } })], "t-a")[0].tentativas).toBe(3);
+    expect(vendasGuardadasDaFila([op({ ...recusada, guardadaPorMotivo: { desconto_sem_autorizacao: 1, venda_recusada: 1 } })], "t-a")[0].tentativas).toBe(1);
+    expect(vendasGuardadasDaFila([op({ ...recusada, guardadaVezes: 2 })], "t-a")[0].tentativas).toBe(1);
+  });
+
+  // Ajuste 1 da revisão (menor 1): a venda sem os dados (fila corrompida) fica
+  // guardada com o aviso, e o aviso precisa mostrá-la, sem inventar total.
+  it("mostra a venda guardada sem os dados, sem comanda e sem total", () => {
+    const semDados = op({ payload: { id: "v-1", data: null }, retida: { motivo: "venda_recusada" } });
+    expect(vendasGuardadasDaFila([semDados], "t-a")).toEqual([expect.objectContaining({
+      uid: "u-1", vendaId: "v-1", comanda: null, total: null, desconto: 0, motivo: "venda_recusada", tentativas: 1,
+    })]);
+    expect(vendasGuardadasDaFila([op({ payload: null })], "t-a")).toEqual([expect.objectContaining({ vendaId: null, total: null })]);
   });
 
   it("deixa de fora o que não é venda guardada e o que é de outro estabelecimento", () => {
@@ -132,8 +146,10 @@ describe("vendasGuardadasDaFila", () => {
       op({ uid: "u-2", retida: null }),
       op({ uid: "u-3", tipo: "insert_lancamento" }),
       op({ uid: "u-4", __tenant: "t-b" }),
-      op({ uid: "u-5", payload: null }),
     ];
+    // A venda guardada sem os dados (u-5, payload nulo) saía da lista e ficava
+    // guardada sem aviso; desde o ajuste 1 da revisão da rodada 212 ela aparece
+    // (teste acima).
     expect(vendasGuardadasDaFila(ops, "t-a")).toEqual([]);
   });
 

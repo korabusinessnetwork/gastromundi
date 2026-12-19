@@ -4,6 +4,7 @@ import { useSessao } from "@/context/AppContext";
 import {
   MOTIVO_DESCONTO_SEM_AUTORIZACAO,
   ENTRAR_COM_QUEM_AUTORIZA,
+  AUTORIZAR_COM_A_SENHA,
   cargoAutorizaNoAparelho,
 } from "@/features/caixa/regras/descontoNoBanco";
 import {
@@ -28,7 +29,11 @@ export default function VendaGuardada({ venda, aoLiberar }) {
   const { currentUser } = useSessao();
   const { senha, setSenha, erro, enviando, podeAutorizar, autorizar, tentarDeNovo } = useVendaGuardada(venda, { aoLiberar });
   const comanda = fmtComanda(venda.comanda) || "Venda sem comanda";
-  const resumo = `${comanda}, total ${formatarReais(venda.total)}${venda.desconto > 0 ? `, desconto de ${formatarReais(venda.desconto)}` : ""}`;
+  // A venda guardada sem os dados (fila corrompida) não tem total para mostrar:
+  // nada de total inventado (ajuste 1 da revisão da rodada 212).
+  const resumo = venda.total == null
+    ? comanda
+    : `${comanda}, total ${formatarReais(venda.total)}${venda.desconto > 0 ? `, desconto de ${formatarReais(venda.desconto)}` : ""}`;
 
   return (
     <li className="aviso-vendas-guardadas__venda">
@@ -67,6 +72,7 @@ export default function VendaGuardada({ venda, aoLiberar }) {
           <div className="aviso-vendas-guardadas__motivo">
             O desconto desta venda ficou sem a autorização registrada.
           </div>
+          <div className="aviso-vendas-guardadas__acao">{AUTORIZAR_COM_A_SENHA}</div>
           <div className="aviso-vendas-guardadas__linha">
             <input
               type="password"

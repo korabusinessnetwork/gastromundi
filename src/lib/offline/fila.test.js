@@ -73,7 +73,9 @@ describe("drenarFila", () => {
       },
     });
     expect(enviadas).toEqual(["a", "b"]);
-    expect(resultado).toEqual({ enviadas: 2, falhas: [], guardadas: [], esperando: [], esperandoMensalidade: false, restantes: 0 });
+    expect(resultado).toEqual({
+      enviadas: 2, falhas: [], guardadas: [], esperando: [], esperandoMensalidade: false, conferiu: false, sessaoAcabou: false, restantes: 0,
+    });
   });
 
   it("para no erro de rede e mantém o restante na fila", async () => {
@@ -365,17 +367,183 @@ describe("drenarFila, espera (rodada 212)", () => {
     expect(fila.tamanho()).toBe(0);
   });
 
-  it("conta quantas vezes a op foi guardada e diz se é a primeira", async () => {
+  it("conta por motivo quantas vezes a op foi guardada e diz se é a primeira daquele motivo", async () => {
     const fila = criarFila({ storage: criarStorage() });
     fila.enfileirar({ tipo: "insert_venda", payload: { id: "v" } });
-    const recusa = { code: "XX000", message: "recusada", guardarNaFila: true, motivoGuardada: "venda_recusada" };
+    let recusa = { code: "XX000", message: "recusada", guardarNaFila: true, motivoGuardada: "venda_recusada" };
     const executar = vi.fn(async () => ({ error: recusa }));
+    const liberar = () => fila.atualizarPorUid(fila.listar()[0].uid, { retida: null });
+
     const primeira = await drenarFila({ fila, isErroDeRede, executar });
     expect(primeira.guardadas.map((g) => g.primeiraVez)).toEqual([true]);
-    expect(fila.listar()[0].guardadaVezes).toBe(1);
-    fila.atualizarPorUid(fila.listar()[0].uid, { retida: null });
+    expect(fila.listar()[0].guardadaPorMotivo).toEqual({ venda_recusada: 1 });
+    liberar();
     const segunda = await drenarFila({ fila, isErroDeRede, executar });
     expect(segunda.guardadas.map((g) => g.primeiraVez)).toEqual([false]);
-    expect(fila.listar()[0].guardadaVezes).toBe(2);
+    expect(fila.listar()[0].guardadaPorMotivo).toEqual({ venda_recusada: 2 });
+    // Outro motivo começa a própria contagem.
+    recusa = { ...recusa, motivoGuardada: "conta_nao_fecha" };
+    liberar();
+    const terceira = await drenarFila({ fila, isErroDeRede, executar });
+    expect(terceira.guardadas.map((g) => g.primeiraVez)).toEqual([true]);
+    expect(fila.listar()[0].guardadaPorMotivo).toEqual({ venda_recusada: 2, conta_nao_fecha: 1 });
+  });
+
+  // Ajuste 1 da revisão (P-02 e A-01 da revisão de segurança): a guarda do
+  // desconto (GMD01) contava como recusa da venda. Liberada e recusada por outro
+  // motivo, a venda era dada como "recusada de novo" e o suporte nunca sabia.
+  it("a guarda do desconto não conta como a primeira recusa de outro motivo", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "v" } });
+    let recusa = { code: "GMD01", message: "desconto", guardarNaFila: true, motivoGuardada: "desconto_sem_autorizacao" };
+    const executar = vi.fn(async () => ({ error: recusa }));
+
+    const doDesconto = await drenarFila({ fila, isErroDeRede, executar });
+    expect(doDesconto.guardadas.map((g) => g.primeiraVez)).toEqual([true]);
+    fila.atualizarPorUid(fila.listar()[0].uid, { retida: null });
+    recusa = { code: "23514", message: "recusada", guardarNaFila: true, motivoGuardada: "venda_recusada" };
+    const recusada = await drenarFila({ fila, isErroDeRede, executar });
+    expect(recusada.guardadas.map((g) => g.primeiraVez)).toEqual([true]);
+    expect(fila.listar()[0].guardadaPorMotivo).toEqual({ desconto_sem_autorizacao: 1, venda_recusada: 1 });
+  });
+});
+
+// Ajuste 1 da revisão (P-01 da revisão de segurança): a passada conferia a
+// sessão só no começo. Se a caixa saísse no meio, o resto da fila ia ao banco
+// sem login: a receita da venda que acabou de subir era descartada e a venda
+// seguinte ficava recusada. Agora a passada para, sem carimbo e sem descarte.
+describe("drenarFila, a sessão que acaba no meio da passada", () => {
+  const filaDeDuasVendas = () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "venda-1" } });
+    fila.enfileirar({ tipo: "insert_lancamento", payload: { id: "receita-1" } });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "venda-2" } });
+    fila.enfileirar({ tipo: "insert_lancamento", payload: { id: "receita-2" } });
+    return fila;
+  };
+  const semLogin = { code: "42501", message: 'new row violates row-level security policy for table "lancamentos"' };
+
+  it("a caixa sai depois da primeira venda: o resto fica na fila como estava", async () => {
+    const fila = filaDeDuasVendas();
+    let logada = true;
+    const executar = vi.fn(async (op) => {
+      if (op.payload.id === "venda-1") { logada = false; return { error: null }; }
+      return { error: semLogin };
+    });
+    const r = await drenarFila({ fila, isErroDeRede, executar, continuar: () => logada });
+    expect(executar.mock.calls.map(([op]) => op.payload.id)).toEqual(["venda-1"]);
+    expect(r.sessaoAcabou).toBe(true);
+    expect(r.enviadas).toBe(1);
+    expect(r.falhas).toEqual([]);
+    expect(r.guardadas).toEqual([]);
+    expect(fila.listar().map((op) => [op.payload.id, op.retida ?? null])).toEqual([
+      ["receita-1", null], ["venda-2", null], ["receita-2", null],
+    ]);
+  });
+
+  it("a recusa que chega depois que a sessão acabou não carimba nem descarta", async () => {
+    const fila = filaDeDuasVendas();
+    let logada = true;
+    const executar = vi.fn(async () => {
+      logada = false;
+      return { error: { ...semLogin, guardarNaFila: true, motivoGuardada: "venda_recusada" } };
+    });
+    const r = await drenarFila({ fila, isErroDeRede, executar, continuar: () => logada });
+    expect(executar).toHaveBeenCalledTimes(1);
+    expect(r.sessaoAcabou).toBe(true);
+    expect(r.falhas).toEqual([]);
+    expect(r.guardadas).toEqual([]);
+    expect(fila.tamanho()).toBe(4);
+    expect(fila.listar().every((op) => !op.retida && !op.guardadaPorMotivo)).toBe(true);
+  });
+
+  it("sem sessão desde o começo, nem a pergunta da mensalidade roda", async () => {
+    const fila = filaDeDuasVendas();
+    const conferirAntes = vi.fn(async () => ({ error: null }));
+    const executar = vi.fn();
+    const r = await drenarFila({ fila, isErroDeRede, executar, conferirAntes, continuar: () => false });
+    expect(conferirAntes).not.toHaveBeenCalled();
+    expect(executar).not.toHaveBeenCalled();
+    expect(r.sessaoAcabou).toBe(true);
+    expect(fila.tamanho()).toBe(4);
+  });
+
+  it("a sessão que acaba durante a pergunta não manda nada nem marca a mensalidade", async () => {
+    const fila = filaDeDuasVendas();
+    let logada = true;
+    const conferirAntes = vi.fn(async () => { logada = false; return { error: { pararNaMensalidade: true } }; });
+    const executar = vi.fn();
+    const r = await drenarFila({ fila, isErroDeRede, executar, conferirAntes, continuar: () => logada });
+    expect(executar).not.toHaveBeenCalled();
+    expect(r.sessaoAcabou).toBe(true);
+    expect(r.esperandoMensalidade).toBe(false);
+  });
+
+  it("diz se a pergunta rodou na passada", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "espera" } });
+    const conferirAntes = vi.fn(async () => ({ error: null }));
+    const soEspera = await drenarFila({ fila, isErroDeRede, executar: vi.fn(), conferirAntes, esperar: () => true });
+    expect(soEspera.conferiu).toBe(false);
+    const sobe = await drenarFila({ fila, isErroDeRede, executar: vi.fn(async () => ({ error: null })), conferirAntes });
+    expect(sobe.conferiu).toBe(true);
+  });
+});
+
+// Ajuste 1 da revisão (menor 1): uma op que fazia o executar lançar (a venda
+// sem os dados, numa fila corrompida) escapava do drenarFila antes do
+// removerPorUid: o que já tinha subido ficava na fila e subia de novo a cada
+// passada, e nada depois da op ruim saía.
+describe("drenarFila, op que faz o executar lançar", () => {
+  it("vira a recusa daquela op (o destino de hoje), e a fila segue", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert", payload: { id: "a" } });
+    fila.enfileirar({ tipo: "update", payload: { id: "ruim" } });
+    fila.enfileirar({ tipo: "insert", payload: { id: "c" } });
+    const executar = vi.fn(async (op) => {
+      if (op.payload.id === "ruim") throw new TypeError("Cannot read properties of null (reading 'id')");
+      return { error: null };
+    });
+    const r = await drenarFila({ fila, isErroDeRede, executar });
+    expect(executar).toHaveBeenCalledTimes(3);
+    expect(r.enviadas).toBe(2);
+    expect(r.falhas.map(({ op, error }) => [op.payload.id, error.message])).toEqual([
+      ["ruim", "Cannot read properties of null (reading 'id')"],
+    ]);
+    expect(fila.tamanho()).toBe(0);
+  });
+
+  it("a resposta sem forma também é recusa, nunca sucesso", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert", payload: { id: "a" } });
+    const r = await drenarFila({ fila, isErroDeRede, executar: vi.fn(async () => undefined) });
+    expect(r.enviadas).toBe(0);
+    expect(r.falhas).toHaveLength(1);
+  });
+
+  it("recusaDaExcecao escolhe o destino: a venda fica guardada", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "venda" } });
+    fila.enfileirar({ tipo: "insert", payload: { id: "c" } });
+    const executar = vi.fn(async (op) => {
+      if (op.tipo === "insert_venda") throw new TypeError("quebrou");
+      return { error: null };
+    });
+    const recusaDaExcecao = vi.fn((op, erro) => ({ message: erro.message, guardarNaFila: true, motivoGuardada: "venda_recusada" }));
+    const r = await drenarFila({ fila, isErroDeRede, executar, recusaDaExcecao });
+    expect(recusaDaExcecao).toHaveBeenCalledWith(expect.objectContaining({ tipo: "insert_venda" }), expect.any(TypeError));
+    expect(r.guardadas).toHaveLength(1);
+    expect(fila.listar().map((op) => [op.payload.id, op.retida?.motivo ?? null])).toEqual([["venda", "venda_recusada"]]);
+  });
+
+  it("a exceção de rede para a passada como a rede", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert", payload: { id: "a" } });
+    fila.enfileirar({ tipo: "insert", payload: { id: "b" } });
+    const executar = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+    const r = await drenarFila({ fila, isErroDeRede, executar });
+    expect(executar).toHaveBeenCalledTimes(1);
+    expect(r.falhas).toEqual([]);
+    expect(fila.tamanho()).toBe(2);
   });
 });

@@ -26,7 +26,9 @@ const banco = vi.hoisted(() => ({}));
 const mockSupabase = vi.hoisted(() => {
   const ERRO_DE_REDE = { message: "TypeError: Failed to fetch" };
   const FRENTE_DE_CAIXA = ["caixa", "gerente", "admin"];
-  const cargo = () => banco.perfil?.role;
+  // O banco decide pelo cargo do token (ajuste 1 da revisão: pode não ser o da
+  // aba); sem login, nenhum.
+  const cargo = () => (banco.semLogin ? null : (banco.cargoDoToken ?? banco.perfil?.role));
   const regraDaMensalidade = (tabela, operacao) => ({
     code: "42501",
     message: `new row violates row-level security policy "${tabela}_assinatura_${operacao}" for table "${tabela}"`,
@@ -100,8 +102,10 @@ const mockSupabase = vi.hoisted(() => {
         if (banco.mensalidadeBloqueada) return { data: null, error: regraDaMensalidade("vendas", "insert") };
         banco.vendas.push(args.p_venda.id);
         banco.gravacoes.push(`venda:${args.p_venda.id}`);
+        banco.aoGravarVenda?.(args.p_venda.id);
         return { data: "gravada", error: null };
       }
+      if (nome === "autorizar_desconto") return { data: { autorizado: true, autorizado_por: "Gil Gerente" }, error: null };
       if (nome === "baixar_estoque") {
         if (!FRENTE_DE_CAIXA.includes(cargo())) return { data: null, error: { code: "P0001", message: "Sem permissão para baixar estoque." } };
         // Roda como dono: passa mesmo com a mensalidade bloqueada.
@@ -163,7 +167,7 @@ import { reportarFalha } from "@/lib/observabilidade";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { gerarAlertaBaixaFalhou } from "@/features/estoque/regras/estoque";
 import { filaOffline } from "@/lib/offline/filaApp";
-import { guardarTokenDeTeste, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
+import { guardarTokenDeTeste, TOKEN_DE_TESTE, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 import { AppProvider } from "./AppContext";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 
@@ -217,6 +221,28 @@ async function enfileirar(app, ...ops) {
 }
 
 const vendaNaFila = { tipo: "insert_venda", payload: { id: VENDA.id, data: VENDA } };
+
+/** Entra no aparelho com `perfil` pela tela de login. */
+async function entrar(app, perfil) {
+  banco.perfil = perfil;
+  banco.semLogin = false;
+  banco.sessao = { access_token: TOKEN_DE_TESTE, user: { id: perfil.auth_id } };
+  banco.proximoLogin = { data: { user: { id: perfil.auth_id }, session: { access_token: TOKEN_DE_TESTE } }, error: null };
+  guardarTokenDeTeste();
+  let r;
+  await act(async () => { r = await app.current.login(perfil.username, "senha"); });
+  for (let i = 0; i < 10; i++) await act(async () => {});
+  expect(r).toEqual({ ok: true });
+}
+
+async function sair(app) {
+  await act(async () => { await app.current.logout(); });
+  for (let i = 0; i < 3; i++) await act(async () => {});
+}
+
+const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const tokenCom = (carga) => `${b64url({ alg: "HS256" })}.${b64url(carga)}.x`;
+const RECUSA_DO_BANCO = { code: "23514", message: "new row for relation \"vendas\" violates check constraint \"vendas_total_check\"" };
 const indicador = () => screen.queryByRole("status");
 const perguntas = () => banco.rpcs.filter((n) => n === "assinatura_atual_ativa").length;
 
@@ -227,7 +253,7 @@ beforeEach(() => {
   filaOffline.limpar();
   Object.assign(banco, {
     online: true, vendas: [], gravacoes: [], rpcs: [], mensalidadeBloqueada: false, semAPergunta: false,
-    recusarVenda: null, proximoLogin: null,
+    recusarVenda: null, proximoLogin: null, semLogin: false, cargoDoToken: null, aoGravarVenda: null,
     sessao: { access_token: TOKEN_DE_TESTE, user: { id: PERFIL_CAIXA.auth_id } },
     perfil: PERFIL_CAIXA,
   });
@@ -313,17 +339,6 @@ describe("estabelecimento bloqueado pela mensalidade (decisão 1)", () => {
 });
 
 describe("garçom logado quando a internet volta (decisão 2)", () => {
-  async function entrar(app, perfil) {
-    banco.perfil = perfil;
-    banco.sessao = { access_token: TOKEN_DE_TESTE, user: { id: perfil.auth_id } };
-    banco.proximoLogin = { data: { user: { id: perfil.auth_id }, session: { access_token: TOKEN_DE_TESTE } }, error: null };
-    guardarTokenDeTeste();
-    let r;
-    await act(async () => { r = await app.current.login(perfil.username, "senha"); });
-    for (let i = 0; i < 10; i++) await act(async () => {});
-    expect(r).toEqual({ ok: true });
-  }
-
   it("as comandas sobem; a venda, a baixa, a receita e a nota esperam sem ir ao banco; o caixa entra e elas sobem, a venda primeiro", async () => {
     banco.perfil = PERFIL_GARCOM;
     banco.sessao = { access_token: TOKEN_DE_TESTE, user: { id: PERFIL_GARCOM.auth_id } };
@@ -410,5 +425,155 @@ describe("outra recusa definitiva da venda paga (decisão 3)", () => {
     expect(banco.gravacoes).toEqual(["venda:venda-paga", "lancamento:receita-1", "nota"]);
     expect(filaOffline.tamanho()).toBe(0);
     expect(screen.queryByText("Uma venda está guardada neste aparelho")).toBeNull();
+  });
+});
+
+// Ajuste 1 da revisão da rodada 212: os achados da revisão e da revisão de
+// segurança, cada um reproduzido aqui antes da correção.
+describe("ajuste 1 da revisão", () => {
+  const passadas = async (n = 8) => { for (let i = 0; i < n; i++) await act(async () => {}); };
+
+  // P-02 e A-01: a guarda do desconto contava como recusa da venda.
+  it("a venda guardada pelo desconto, autorizada e recusada por outro motivo, vai ao suporte uma vez e não diz de novo", async () => {
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await enfileirar(app, vendaNaFila);
+    banco.recusarVenda = { code: "GMD01", message: "Desconto sem a autorização registrada." };
+    await rede(true);
+    expect(filaOffline.listar().map((op) => op.retida?.motivo)).toEqual(["desconto_sem_autorizacao"]);
+    expect(reportarFalha).not.toHaveBeenCalled();
+
+    // O gerente autoriza; o banco recusa a venda por outro motivo.
+    banco.recusarVenda = RECUSA_DO_BANCO;
+    fireEvent.change(screen.getByLabelText(/Senha do gerente ou admin/), { target: { value: "senha-do-gil" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Autorizar e enviar" })); });
+    await passadas();
+    expect(banco.rpcs.filter((n) => n === "registrar_venda_completa")).toHaveLength(2);
+    expect(filaOffline.listar().map((op) => op.retida?.motivo)).toEqual(["venda_recusada"]);
+    expect(screen.getByText("O sistema recusou esta venda ao enviar, e ela ficou guardada aqui para não se perder.")).toBeInTheDocument();
+    expect(screen.queryByText(/recusou esta venda de novo/)).toBeNull();
+    expect(reportarFalha).toHaveBeenCalledTimes(1);
+    expect(reportarFalha).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "23514" }),
+      expect.objectContaining({ op: "insert_venda", venda_id: "venda-paga" }),
+    );
+    expect(emitirEvento.mock.calls.filter(([nome]) => nome === "venda.gravacao.incompleta")).toHaveLength(1);
+
+    // Recusada de novo pelo mesmo motivo: agora sim "de novo", sem outro aviso ao suporte.
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" })); });
+    await passadas();
+    expect(screen.getByText("O sistema recusou esta venda de novo. Anote a comanda e o total e fale com o suporte.")).toBeInTheDocument();
+    expect(reportarFalha).toHaveBeenCalledTimes(1);
+  });
+
+  // P-03 e menor 3: a marca da mensalidade ficava depois da troca de login.
+  it("a caixa sai e o garçom entra: a marca da mensalidade cai, e o indicador diz que falta o caixa", async () => {
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await enfileirar(app, vendaNaFila, RECEITA);
+    banco.mensalidadeBloqueada = true;
+    await rede(true);
+    expect(indicador()).toHaveTextContent("2 registros guardados esperando a mensalidade ser regularizada");
+
+    // A mensalidade é paga em outro aparelho, e antes da passada seguinte a caixa sai e o garçom entra.
+    banco.mensalidadeBloqueada = false;
+    await sair(app);
+    await entrar(app, PERFIL_GARCOM);
+    // Só há o que o garçom não grava: nada foi perguntado ao banco.
+    expect(perguntas()).toBe(1);
+    expect(indicador()).toHaveTextContent("2 registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+  });
+
+  // P-01: a passada conferia a sessão só no começo.
+  it("a caixa sai no meio da passada: nada é descartado nem carimbado, e tudo sobe quando ela volta", async () => {
+    const VENDA_2 = { ...VENDA, id: "venda-2", comanda: "8" };
+    const RECEITA_2 = { ...RECEITA, dados: { ...RECEITA.dados, id: "receita-2", venda_id: "venda-2", descricao: "Venda, comanda 8" } };
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await enfileirar(app, vendaNaFila, RECEITA, { tipo: "insert_venda", payload: { id: "venda-2", data: VENDA_2 } }, RECEITA_2);
+    // A caixa sai (o botão Sair, a inatividade, o fim do turno) logo depois que a primeira venda subiu.
+    banco.aoGravarVenda = (id) => {
+      if (id !== "venda-paga") return;
+      banco.semLogin = true;
+      void app.current.logout();
+    };
+    await rede(true);
+    await passadas();
+    expect(banco.gravacoes).toEqual(["venda:venda-paga"]);
+    expect(filaOffline.listar().map((op) => [op.tipo, op.retida ?? null])).toEqual([
+      ["insert_lancamento", null], ["insert_venda", null], ["insert_lancamento", null],
+    ]);
+    expect(reportarFalha).not.toHaveBeenCalled();
+    expect(app.current.vendasGuardadas).toEqual([]);
+
+    // A caixa volta: a receita da primeira venda, a segunda venda e a receita dela sobem, em ordem.
+    banco.aoGravarVenda = null;
+    await entrar(app, PERFIL_CAIXA);
+    expect(banco.gravacoes).toEqual(["venda:venda-paga", "lancamento:receita-1", "venda:venda-2", "lancamento:receita-2"]);
+    expect(filaOffline.tamanho()).toBe(0);
+  });
+
+  // Menor 1: a venda sem os dados fazia o reenvio lançar e travava a fila.
+  it("a venda sem os dados não trava a fila: fica guardada com o aviso, e o que vem depois sobe uma vez", async () => {
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await enfileirar(app,
+      { tipo: "update", id: "comanda-3", changes: { total: 30 } },
+      { tipo: "insert_venda", payload: { id: "venda-sem-dados", data: null } },
+      { tipo: "delete", id: "comanda-7" });
+    await rede(true);
+    expect(banco.gravacoes).toEqual(["comanda-alterada:comanda-3:30", "comanda-apagada:comanda-7"]);
+    expect(filaOffline.listar().map((op) => [op.tipo, op.retida?.motivo ?? null])).toEqual([["insert_venda", "venda_recusada"]]);
+    expect(screen.getByText("Venda sem comanda")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    expect(reportarFalha).toHaveBeenCalledTimes(1);
+    expect(reportarFalha).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ op: "insert_venda", venda_id: "venda-sem-dados" }));
+
+    // A passada seguinte não reenvia o que já subiu.
+    await rede(false);
+    await rede(true);
+    expect(banco.gravacoes).toHaveLength(2);
+  });
+
+  // Menor 4: a op de outro estabelecimento contava como "enviando" para sempre.
+  it("a op de outro estabelecimento não aparece como enviando nem esconde o aviso da espera", async () => {
+    banco.perfil = PERFIL_GARCOM;
+    banco.sessao = { access_token: TOKEN_DE_TESTE, user: { id: PERFIL_GARCOM.auth_id } };
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await enfileirar(app, vendaNaFila);
+    // Uma comanda de outro estabelecimento ficou neste aparelho (a sessão dele saiu sem internet).
+    filaOffline.enfileirar({ tipo: "update", id: "comanda-de-outra-loja", changes: { total: 5 }, __tenant: "outro-estabelecimento" });
+    await rede(true);
+    expect(banco.gravacoes).toEqual([]);
+    expect(filaOffline.tamanho()).toBe(2);
+    expect(indicador()).toHaveTextContent("1 registro guardado esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    expect(screen.queryByText(/Enviando/)).toBeNull();
+  });
+
+  // Menor 5: a espera usava o cargo da aba, e o banco decide pelo do token.
+  it("a aba é da caixa, mas o token guardado é do garçom: a venda espera, sem ir ao banco", async () => {
+    // Outra aba deste navegador entrou depois com o garçom: o token guardado, o
+    // mesmo para todas as abas e o que vai ao banco, é o dele.
+    const tokenDoGarcom = tokenCom({ sub: PERFIL_GARCOM.auth_id, app_metadata: { tenant_id: TENANT_DE_TESTE, gastro_role: "garcom" } });
+    banco.sessao = { access_token: tokenDoGarcom, user: { id: PERFIL_CAIXA.auth_id } };
+    banco.cargoDoToken = "garcom";
+    window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: tokenDoGarcom }));
+    const app = montar();
+    await act(async () => {});
+    expect(app.current.currentUser).toMatchObject({ role: "caixa" });
+    await rede(false);
+    await enfileirar(app, vendaNaFila, { tipo: "delete", id: "comanda-7" });
+    await rede(true);
+    expect(banco.rpcs.filter((n) => n === "registrar_venda_completa")).toEqual([]);
+    expect(banco.gravacoes).toEqual(["comanda-apagada:comanda-7"]);
+    expect(filaOffline.listar().map((op) => [op.tipo, op.retida ?? null])).toEqual([["insert_venda", null]]);
+    expect(reportarFalha).not.toHaveBeenCalled();
+    expect(indicador()).toHaveTextContent("1 registro guardado esperando o caixa, o gerente ou o admin entrar neste aparelho");
   });
 });
