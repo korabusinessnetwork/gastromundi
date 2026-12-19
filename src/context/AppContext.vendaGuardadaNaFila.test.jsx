@@ -10,7 +10,7 @@
 // O banco é o falso em memória do teste de ponta a ponta da fila, com o
 // gatilho da 20270212: venda com desconto sem autorização volta GMD01.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, act, screen, fireEvent, within } from "@testing-library/react";
+import { render, act, screen, fireEvent, within, cleanup } from "@testing-library/react";
 
 const banco = vi.hoisted(() => ({
   online: true,
@@ -618,5 +618,29 @@ describe("troca de estabelecimento na mesma aba (A-01 da revisão de segurança 
     expect(banco.vendas.has("venda-aba-antiga")).toBe(true);
     expect(filaOffline.tamanho()).toBe(0);
     expect(app.current.vendasGuardadas).toEqual([]);
+  });
+
+  it("recarregar a página sem internet, logado no mesmo estabelecimento, mostra a venda guardada dele no aviso", async () => {
+    // A venda com desconto de A fica guardada, como no primeiro teste.
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await act(async () => { await app.current.addSale(VENDA_COM_DESCONTO); });
+    await rede(true);
+    expect(opDeA()).toMatchObject({ __tenant: TENANT_DE_TESTE, retida: expect.objectContaining({ codigo: "GMD01" }) });
+    cleanup();
+
+    // Recarrega a página sem internet: a sessão volta pelo que ficou guardado
+    // no aparelho, sem o Auth responder, e o reenvio não roda. A releitura na
+    // troca de login é o único caminho para a venda chegar ao aviso.
+    window.sessionStorage.setItem("kora_session", JSON.stringify({ user: PERFIL_DE_TESTE, at: Date.now() }));
+    guardarTokenDeTeste();
+    banco.online = false;
+    banco.sessao = null;
+    const depois = montar();
+    for (let i = 0; i < 10; i++) await act(async () => {});
+    expect(depois.current.currentUser).toMatchObject({ username: "ana" });
+    expect(depois.current.vendasGuardadas).toEqual([expect.objectContaining({ vendaId: "venda-aba-antiga", desconto: 5, total: 45 })]);
+    expect(screen.getByText(/Comanda 12, total R\$\s?45,00, desconto de R\$\s?5,00/)).toBeInTheDocument();
   });
 });

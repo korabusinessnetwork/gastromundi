@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { OfflineContext } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
@@ -94,10 +94,18 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
 
   // Trocou quem está logado ou o estabelecimento da sessão (inclusive no
   // logout, que zera os dois): a lista é relida com o estabelecimento novo.
+  // A comparação é feita a cada desenho confirmado, com a última chave
+  // guardada aqui, e não por lista de dependências: o estabelecimento vem de
+  // um ref, e ao restaurar a sessão o ref muda num desenho que o React pode
+  // descartar, guardando as dependências novas sem rodar o efeito. Era o que
+  // deixava a venda guardada fora do aviso ao recarregar sem internet.
+  const chaveDaSessaoRef = useRef(null);
   useEffect(() => {
+    const chave = `${currentUser?.id ?? ""}|${tenantDaSessao ?? ""}`;
+    if (chaveDaSessaoRef.current === chave) return;
+    chaveDaSessaoRef.current = chave;
     atualizarVendasGuardadas();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- relê só na troca de login ou de estabelecimento
-  }, [currentUser?.id, tenantDaSessao]);
+  });
 
   // O carimbo conta o que aconteceu na ÚLTIMA carga, e nada relê os dados
   // sozinho depois. Se ele nunca se apagasse, a tela seguiria afirmando no

@@ -19,7 +19,16 @@
   conta que não fecha recusadas com GMD02; desconto sem autorização com GMD01; delivery e servidor passam).
   Produção conferida só lendo: toda venda gravada com subtotal fecha a conta; as 21 que não fecham são de
   junho, sem subtotal, e a trava só vale para venda nova.
-- Verificação: lint sem erro, suíte 517 arquivos e 7285 testes, build limpo, cenários de banco 1039
+- Revisão de segurança (security-review e security-audit no modo guia, mais tentativa de burla no Postgres
+  descartável e revisão do app, cada uma com verificador adversarial): nenhum achado crítico ou alto. Um médio
+  confirmado e corrigido (A-01: depois de sair e entrar com outro estabelecimento na mesma aba, o aviso mostrava
+  durante a carga a venda guardada do anterior e deixava digitar a senha; o banco não misturava nada, mas um
+  estabelecimento via dado de outro), com revisão independente da correção; o ponto menor dela (a venda guardada
+  ficava fora do aviso ao recarregar sem internet, já acontecia antes) corrigido na integração, com teste. Um
+  médio refutado pelo verificador (B-1: a autorização que ficou sem venda pode ser usada pela API noutra venda
+  maior com o mesmo id; não passa do subtotal informado pelo aparelho, que dá o mesmo sem senha), documentado
+  na spec e no TD049.
+- Verificação: lint sem erro, suíte 517 arquivos e 7291 testes, build limpo, cenários de banco 1039
   conferências e 0 falhas. Spec: specs/desconto-com-autorizacao.md.
 - Novo no backlog: TD049 (preço calculado no servidor) e TD050 (venda da fila descartada com a mensalidade
   bloqueada ou garçom logado). TD036 resolvido no código nas quatro partes.

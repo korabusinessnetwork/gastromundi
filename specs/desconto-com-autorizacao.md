@@ -550,7 +550,11 @@ vê nada de outro eram quebrados. A correção é em camadas, sem depender do mo
   e é a troca de quem está logado (`currentUser`, de `useSessao`) que redesenha o provedor e o lê de novo. O
   `tenant` da sessão não serve aqui: ele vem da carga e continua o do estabelecimento anterior até a carga do
   novo terminar;
-- a lista é relida quando muda quem está logado ou o estabelecimento da sessão, inclusive no logout;
+- a lista é relida quando muda quem está logado ou o estabelecimento da sessão, inclusive no logout e ao
+  recarregar a página com a sessão restaurada. A comparação é feita a cada desenho confirmado, com a última
+  chave (login e estabelecimento) guardada num ref, e não por lista de dependências do efeito: ao restaurar a
+  sessão, o ref do estabelecimento muda num desenho que o React pode descartar, guardando as dependências
+  novas sem rodar o efeito (achado menor da revisão da correção; já acontecia antes dela);
 - o liberar recusa a venda de outro estabelecimento e não leva junto nada de outro estabelecimento
   (`uidsParaLiberar` recebe o estabelecimento da sessão).
 
@@ -582,6 +586,12 @@ troca de login cai o terceiro, e com o liberar sem o estabelecimento da sessão 
 antes, continuam passando: para o estabelecimento certo, o comportamento é o mesmo. O item esperado de
 `vendasGuardadasDaFila` ganhou o campo `tenant`.
 
-**Verificação.** Testes novos: 5 (3 no contexto da fila, 2 nas regras). `npm run lint` sem erro; `npm test`
+**Recarregar sem internet** (achado menor da revisão da correção, corrigido na integração). Com a sessão
+restaurada sem internet, o reenvio não roda e a releitura na troca de login é o único caminho para a venda
+guardada do próprio estabelecimento chegar ao aviso; com a lista de dependências ela não disparava, e a venda
+ficava fora do aviso até a rede voltar (sem se perder). Teste novo no contexto da fila, visto falhando antes
+("expected [] to deeply equal [ ObjectContaining … ]"); as oito sondas do revisor passam.
+
+**Verificação.** Testes novos: 6 (4 no contexto da fila, 2 nas regras). `npm run lint` sem erro; `npm test`
 517 arquivos e 7290 testes, verde; `npm run build` limpo. A migration não foi editada e continua não aplicada
 no Supabase. Nada do delivery foi editado.
