@@ -1,3 +1,12 @@
+## Merge da rodada 214 e migration 20270216 aplicada em produção, 2026-12-19
+- PR #306 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a autorização do
+  dono, a 20270216 foi aplicada. Antes: as quatro funções substituídas iguais às das migrations de origem, vigia sem
+  diferença, último aceite a 20270215. Depois: ajustar_estoque_subproduto, salvar_subproduto, baixar_estoque,
+  baixar_estoque_subproduto e entrada_estoque iguais às da migration, uma versão de cada, só para quem está logado;
+  o gatilho estoque_subprodutos_saldo_so_pela_funcao ligado; estoque_ajustes com subproduto_id e a CHECK de um item;
+  a recusa da mensalidade nas três funções; vigia sem diferença e a 20270216 registrada.
+- Falta o dono: cada aparelho na versão nova (recarregar as abas e o Palm abertos antes do deploy).
+- As três rodadas da primeira leva do método paralelo (213, 214 e 215) estão na main e com as migrations aplicadas.
 ## Rodada 214, TD048 item 1 e a mensalidade na baixa: o saldo de subproduto só com a senha, 2026-12-19
 - Merge da 213 antes desta: PR #305 na main, deploy da Vercel e a 20270215 aplicada com a autorização do dono
   (conferido: abrir_caixa, fechar_caixa e registrar_movimento_caixa iguais às da migration, SECURITY DEFINER e só

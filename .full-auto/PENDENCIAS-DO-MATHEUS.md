@@ -5,7 +5,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## S. Quantidade do subproduto com a senha e o estoque respeitando a mensalidade (rodada 214, TD048 item 1)
 
-1. **Aplicar a migration `20270216_estoque_de_subproduto_e_mensalidade` depois do deploy do app e com cada
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: as cinco funções iguais às da migration, uma versão de cada e só para quem está logado, o gatilho do saldo do subproduto ligado, a coluna e a regra de um item na trilha, a recusa da mensalidade nas três funções, o vigia sem diferença e com a 20270216 registrada. Agora: cada aparelho na versão nova]** **Aplicar a migration `20270216_estoque_de_subproduto_e_mensalidade` depois do deploy do app e com cada
    aparelho na versão nova** (recarregar as abas e o Palm abertos antes do deploy). O app novo funciona com e sem
    ela. A janela de subproduto de uma aba velha, depois da migration, não muda a quantidade até recarregar.
 2. **Saber:** mudar a quantidade em estoque de um subproduto (Cardápio, Subprodutos) passa a pedir a senha de um
