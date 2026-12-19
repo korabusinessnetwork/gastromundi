@@ -160,7 +160,14 @@ export type LeituraJarvas =
  * o sublinhado, que nenhuma outra letra produz.
  */
 function semMarca(texto: string): string {
-  const trocado = texto.replace(/fora_do_assunto/gi, "fora do assunto");
+  // Integração da rodada 216: a marca escondida com caractere invisível (espaço
+  // de largura zero, hífen invisível) ou em forma de largura dupla passava pela
+  // troca e voltava inteira quando o modelo repetia o nome sem eles. O texto é
+  // conferido como o modelo o lê (NFKC, sem caracteres de formato) e, só se
+  // trouxer a marca, segue nessa forma para a troca; o resto passa sem mudança.
+  const base = texto.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  if (!base.toUpperCase().includes(MARCA_FORA_DO_ASSUNTO)) return texto;
+  const trocado = base.replace(/fora_do_assunto/gi, "fora do assunto");
   return trocado.toUpperCase().includes(MARCA_FORA_DO_ASSUNTO) ? trocado.replace(/_/g, " ") : trocado;
 }
 

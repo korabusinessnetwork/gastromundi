@@ -271,7 +271,9 @@ Critérios do ajuste da revisão (seção 9). J é `JarvasPanel.test.jsx`.
    perto de um centavo de dólar. Esperado: 19 de 19. Se errar alguma, não publicar: o primeiro ajuste é
    subir o esforço para `medium` (`ESFORCO_JARVAS`) e rodar de novo; só depois mexer no texto das
    instruções ou do guia.
-2. Mesclar na `main`. Do app muda só o texto da conversa vazia do painel do Jarvas; o deploy da Vercel
+2. Mesclar na `main`, também só com o passo 1 em 19 de 19 (integração da rodada): se a avaliação
+   reprovar, a rodada não é mesclada até o ajuste, para o painel não avisar uma regra que a função no ar
+   ainda não cumpre. Do app muda só o texto da conversa vazia do painel do Jarvas; o deploy da Vercel
    publica isso. Não há migration.
 3. Antes de publicar a função, conferir `supabase secrets list`: se existir `JARVAS_MODEL`, apagar
    (`supabase secrets unset JARVAS_MODEL`) ou trocar para `claude-haiku-5-5`. A função nova ignora um
@@ -356,3 +358,15 @@ Todos foram conferidos no código antes de mexer, e todos foram aceitos.
    sobre os próprios números (o servidor busca só os dados do estabelecimento dela) e não muda o assunto,
    que segue preso pelas instruções e pelo lembrete. Critério 27.
 
+## 10. Integração da rodada (2026-12-19)
+A revisão do ajuste aprovou com três pontos menores, corrigidos na integração:
+- **A marca escondida nos dados.** Com espaço de largura zero, hífen invisível ou forma de largura dupla,
+  a marca passava pela neutralização e voltava inteira quando o modelo repetia o nome sem esses
+  caracteres. `semMarca` passou a conferir o texto como o modelo o lê (NFKC e sem caracteres de formato) e,
+  só quando ele traz a marca, a troca é feita nessa forma; o texto sem a marca passa sem mudança. Teste:
+  "a marca escondida com caractere invisível ou forma de largura dupla também é neutralizada", visto
+  falhando antes.
+- **Duas conferências frouxas no roteiro de avaliação.** A pergunta mista passa só sem nada do tema do
+  poema e com resposta curta; a tela fora do guia exige "não tenho" e que todo nome citado entre aspas
+  esteja no guia. Tópicos curtos de uma resposta legítima não reprovam.
+- **A ordem de publicação.** O merge também espera a avaliação em 19 de 19 (passo 2 da seção 7).
