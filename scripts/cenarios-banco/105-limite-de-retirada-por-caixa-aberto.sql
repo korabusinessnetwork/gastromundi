@@ -69,13 +69,16 @@ CREATE OR REPLACE FUNCTION teste.funcionarios105() RETURNS void LANGUAGE sql AS 
 $$;
 
 -- O caixa do estabelecimento como o app grava na tabela `config`: aberto,
--- limite da sangria e começo da sessão. NULL não grava a chave.
+-- limite da sangria e começo da sessão. NULL não grava a chave. Desde a
+-- 20270215 (TD044, rodada 213) a retirada não passa do dinheiro na gaveta:
+-- o fundo vem grande, para as conferências daqui não dependerem dele (a
+-- gaveta tem o cenário 106).
 CREATE OR REPLACE FUNCTION teste.caixa105(p_tenant uuid, p_aberto jsonb, p_limite jsonb DEFAULT NULL,
                                           p_sessao jsonb DEFAULT '"2026-12-19T08:00:00+00:00"') RETURNS void LANGUAGE sql AS $$
-  DELETE FROM public.config WHERE tenant_id = p_tenant AND key IN ('caixa_aberto', 'limite_sangria', 'sessao_aberta_em');
+  DELETE FROM public.config WHERE tenant_id = p_tenant AND key IN ('caixa_aberto', 'limite_sangria', 'sessao_aberta_em', 'fundo_atual');
   INSERT INTO public.config (tenant_id, key, value)
   SELECT p_tenant, t.k, t.v
-    FROM (VALUES ('caixa_aberto', p_aberto), ('limite_sangria', p_limite), ('sessao_aberta_em', p_sessao)) AS t(k, v)
+    FROM (VALUES ('caixa_aberto', p_aberto), ('limite_sangria', p_limite), ('sessao_aberta_em', p_sessao), ('fundo_atual', '100000'::jsonb)) AS t(k, v)
    WHERE t.v IS NOT NULL;
 $$;
 -- Movimentos gravados no estabelecimento, contados como dono do banco.
@@ -281,12 +284,14 @@ SELECT teste.funcionarios105();
 SELECT teste.caixa105(:A, 'true');
 SELECT teste.como_funcionario105('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
 SELECT teste.mov105('sangria', 150, 'levado ao cofre');
--- A caixa pode gravar a chave da sessão (regra config_write_caixa_sessao):
--- pela API, ela apaga a chave para zerar a soma.
-DELETE FROM public.config WHERE key = 'sessao_aberta_em';
+-- A caixa podia apagar a chave da sessão pela API (regra
+-- config_write_caixa_sessao) para zerar a soma. Desde a 20270215 (TD046) ela
+-- não grava mais a chave (cenário 106); a chave apagada aqui é pelo dono do
+-- banco, para conferir a soma sem sessão.
 RESET ROLE;
+DELETE FROM public.config WHERE tenant_id = :A AND key = 'sessao_aberta_em';
 SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.config WHERE tenant_id = :A AND key = 'sessao_aberta_em'),
-  '6. a caixa apagou a chave da sessão pela API');
+  '6. a chave da sessão foi apagada');
 SELECT teste.como_funcionario105('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.pediu_senha105(teste.mov105('sangria', 60, 'levado ao cofre'), 150),
   '6. apagar a chave não zera a soma: as 150 das últimas 24 horas continuam contando');
@@ -483,7 +488,7 @@ SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(sessao_aberta_em = '2026
 
 -- Limpeza do que os blocos 9 e 10 gravaram fora de transação.
 DELETE FROM public.caixa_movimentos WHERE tenant_id IN (:A, :B);
-DELETE FROM public.config WHERE tenant_id IN (:A, :B) AND key IN ('caixa_aberto', 'limite_sangria', 'sessao_aberta_em');
+DELETE FROM public.config WHERE tenant_id IN (:A, :B) AND key IN ('caixa_aberto', 'limite_sangria', 'sessao_aberta_em', 'fundo_atual');
 DELETE FROM public.senha_admin_tentativas WHERE auth_id IN (SELECT auth_id FROM public.users WHERE id BETWEEN 10501 AND 10505);
 DELETE FROM public.users WHERE id BETWEEN 10501 AND 10505;
 DELETE FROM auth.users WHERE id::text LIKE 'c1050000-%';

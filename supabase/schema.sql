@@ -789,6 +789,18 @@ CREATE INDEX caixa_movimentos_sessao_idx ON public.caixa_movimentos (tenant_id, 
 -- senha_necessaria diz em limite o que ainda cabe sem senha, em limite_total o
 -- limite inteiro e em ja_retirado o que já saiu. A gerência ativa sem senha
 -- grava sempre o próprio nome em autorizado_por, e por isso não entra na soma.
+-- 20270215 (TD044 e TD046): a trava do estabelecimento vale para a retirada e
+-- o reforço, antes de ler o caixa aberto, e é a mesma da abrir_caixa e da
+-- fechar_caixa. A retirada maior que o dinheiro na gaveta da sessão é recusada
+-- (GMC06), com a conta da janela: fundo_atual + pagamentos em dinheiro das
+-- vendas não canceladas da sessão (por vendas.at) + reforços − retiradas (por
+-- created_at), desde a abertura (sem sessão válida, desde o começo do dia no
+-- fuso do estabelecimento). Das vendas, entra só a de vendas.at até agora mais
+-- 10 minutos (relógio de aparelho adiantado) e, de cada venda, no máximo o
+-- total dela: least(soma do dinheiro da venda, vendas.total). abrir_caixa(fundo) grava fundo, sessão (hora do
+-- servidor) e caixa aberto juntos e recusa o caixa já aberto (GMC05);
+-- fechar_caixa(fechamento) grava o fechamento (quem fechou pelo login, hora do
+-- servidor) e o caixa fechado juntos e recusa o caixa já fechado (GMC04).
 
 -- ── operator_logs (auditoria fire-and-forget) ─────────────────
 CREATE TABLE public.operator_logs (
@@ -1651,9 +1663,9 @@ CREATE TABLE public.vigia_conferencias (
 -- vendas                → vendas_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
 -- venda_itens           → venda_itens_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
 -- venda_pagamentos      → venda_pagamentos_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
--- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin)
+-- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin) ; gatilho fechamento_so_pela_funcao: INSERT só pela fechar_caixa (20270215)
 -- caixa_movimentos      → caixa_movimentos_select_auth ; caixa_movimentos_insert_operacao (admin/gerente/caixa) ; caixa_movimentos_tenant_isolation (RESTRICTIVE) — 20260916 (F005). SEM policy de UPDATE/DELETE: razão append-only, a trilha da sangria não se apaga.
--- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só fundo_atual/caixa_aberto/sessao_aberta_em — 20260744)
+-- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
 -- operator_logs         → oplogs_insert_auth ; oplogs_select_gerente_admin
 -- unidades_medida       → unidades_select_auth ; unidades_write_admin
 -- notas_fiscais         → nf_all_gerente_admin

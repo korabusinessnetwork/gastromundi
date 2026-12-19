@@ -222,7 +222,9 @@ describe(`limite de retirada pela soma do caixa aberto (${NOME})`, () => {
     expect(SQL).not.toMatch(/CREATE TRIGGER|DROP TRIGGER|DROP FUNCTION/i);
     expect(SQL).not.toMatch(/CREATE POLICY|ALTER TABLE|CREATE TABLE/i);
     expect(SQL).not.toMatch(/GRANT\s+[\w, ]+\s+ON\s+(TABLE\s+)?public\.\w+/i);
-    expect(definicoesVigentes().get("registrar_movimento_caixa")).toBe(`${NOME}.sql`);
+    // A 20270215 (TD046 e TD044, rodada 213) redefine a função a partir desta,
+    // linha a linha, e a guarda dela confere a diferença.
+    expect([`${NOME}.sql`, "20270215_abrir_fechar_caixa_e_gaveta_no_banco.sql"]).toContain(definicoesVigentes().get("registrar_movimento_caixa"));
   });
 
   it("as permissões são as de antes: só quem está logado chama", () => {

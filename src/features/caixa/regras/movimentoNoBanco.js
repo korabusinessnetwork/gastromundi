@@ -20,6 +20,16 @@ export const CODIGO_CAIXA_FECHADO_NO_BANCO = "GMC04";
 export const CAIXA_FECHADO = "O caixa está fechado, abra o caixa antes de movimentar dinheiro.";
 
 /**
+ * TD044 (rodada 213, migration 20270215): a retirada maior que o dinheiro na
+ * gaveta da sessão, contado no banco com a conta da janela. O banco recusa com
+ * o código próprio e a frase da janela (validarMovimento) com o valor que ele
+ * contou ("A gaveta tem R$ 80,00, não dá para retirar mais que isso."), ou a
+ * da gaveta vazia, que é também a frase de reserva.
+ */
+export const CODIGO_GAVETA_NO_BANCO = "GMC06";
+export const GAVETA_SEM_DINHEIRO = "Não há dinheiro na gaveta para retirar.";
+
+/**
  * Recusas que são da senha: a janela mostra no campo da senha. `senha_incorreta`
  * é a senha que não confere; `senha_nao_verificada`, a que não deu para conferir
  * (muitas tentativas no mesmo minuto); `senha_necessaria`, a sangria que o banco
@@ -75,6 +85,11 @@ export function recusaDoMovimento(error) {
   const mensagem = String(error.message ?? "");
   if (/muitas tentativas/i.test(mensagem)) return { code: "senha_nao_verificada", message: mensagem };
   if (error.code === CODIGO_CAIXA_FECHADO_NO_BANCO) return { code: "caixa_fechado", message: CAIXA_FECHADO };
+  // A gaveta do banco tem menos (outro aparelho retirou, ou a lista da tela
+  // está velha): a frase dele, que diz quanto ele contou.
+  if (error.code === CODIGO_GAVETA_NO_BANCO) {
+    return { code: "gaveta_sem_dinheiro", message: mensagem && !TECNICO.test(mensagem) ? mensagem : GAVETA_SEM_DINHEIRO };
+  }
   if (recusaDaMensalidade(error)) return { code: "mensalidade_atrasada", message: MENSALIDADE_NO_MOVIMENTO };
   // Cargo sem permissão e dado fora do lugar: frases nossas, da migration.
   if ((error.code === "42501" || error.code === "22023") && mensagem && !TECNICO.test(mensagem)) {
