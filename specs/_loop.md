@@ -1,3 +1,30 @@
+## Rodada 210, TD036 parte 4: desconto com a autorização registrada no banco, 2026-12-19
+- Decisões do dono: todo desconto pede a senha de gerente ou admin, também para gerente e admin logados; a
+  janela pede só a senha e o banco registra o dono; o banco recusa a venda com desconto sem autorização
+  registrada; a venda da fila recusada por isso fica guardada no aparelho, com aviso, e nunca é descartada; o
+  banco confere o total com 1 centavo de folga. Decisões do integrador: taxa de serviço desligada e acréscimo
+  livres; sem internet o desconto fica indisponível.
+- Uma frente em worktree isolada, revisão independente e dois ajustes. A primeira revisão achou três pontos
+  importantes (a venda com desconto já gravada que voltava pela fila ficava presa para sempre; a receita do
+  Financeiro da venda guardada era descartada; a ordem de publicação não garantia a versão nova em cada aba)
+  e três menores (taxa negativa como desconto sem senha, o aviso sem recolher e para qualquer cargo, a frase
+  do botão), todos corrigidos. A segunda achou a ordem de publicação ainda incompleta e a venda já gravada
+  presa com a mensalidade bloqueada, corrigidos. A terceira aprovou com dois menores: a frase da ordem de
+  publicação, corrigida na integração, e a venda da fila descartada com a mensalidade bloqueada ou garçom
+  logado, que já existia antes e foi para o TD050.
+- Migration 20270212: autorizacoes_desconto (uma por venda e estabelecimento, RLS, leitura só da gerência,
+  escrita só pela função), autorizar_desconto (cargo, cadastro ativo, mensalidade, parâmetros, venda ainda
+  não gravada e a senha por último, pela autorizador_pela_senha), desconto_autorizado_da_venda (só sim ou
+  não, só dentro do gatilho) e o gatilho da venda (venda já gravada passa para o ja_existia; taxa negativa e
+  conta que não fecha recusadas com GMD02; desconto sem autorização com GMD01; delivery e servidor passam).
+  Produção conferida só lendo: toda venda gravada com subtotal fecha a conta; as 21 que não fecham são de
+  junho, sem subtotal, e a trava só vale para venda nova.
+- Verificação: lint sem erro, suíte 517 arquivos e 7285 testes, build limpo, cenários de banco 1039
+  conferências e 0 falhas. Spec: specs/desconto-com-autorizacao.md.
+- Novo no backlog: TD049 (preço calculado no servidor) e TD050 (venda da fila descartada com a mensalidade
+  bloqueada ou garçom logado). TD036 resolvido no código nas quatro partes.
+- Falta o dono: aplicar a 20270212 depois do deploy e com cada caixa na versão nova (seção N das pendências).
+- Próximo item recomendado: TD050, porque é venda paga que some da fila sem aviso.
 ## Merge da rodada 209 e migration 20270211 aplicada em produção, 2026-12-18
 - PR #294 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
   autorização do dono, a 20270211 foi aplicada. Antes: vigia sem diferença, nenhum objeto da migration

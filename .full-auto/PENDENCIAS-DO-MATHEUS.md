@@ -3,6 +3,24 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## N. Desconto com a autorização registrada no banco (rodada 210, TD036 parte 4)
+
+1. **Aplicar a migration `20270212_desconto_com_autorizacao` só depois que o app novo estiver no ar** (o
+   merge na main publica o app). O app novo funciona com e sem ela.
+2. **Antes de aplicar, cada caixa na versão nova.** Em cada computador e celular de caixa, e em cada aba do
+   sistema aberta nele: recarregar a página, esperar o aviso "Versão nova do sistema pronta" e tocar em
+   Atualizar; depois recarregar mais uma vez, com internet, e conferir que o aviso não volta. Se o aviso não
+   aparecer em meio minuto, a aba já está na versão nova. Recarregar sozinho não troca a versão. A aba velha
+   deixa de gravar venda com desconto depois da migration, e, se for ela que reenviar a fila, descarta a
+   venda com desconto que ficou guardada. Conferido em produção, só lendo: a última venda gravada é de
+   2026-08-10, então hoje não há venda na fila em risco.
+3. **Saber:** a venda com desconto feita sem internet que o sistema recusar fica guardada no aparelho, com um
+   aviso no canto de cima, até um gerente ou admin digitar a senha ali. Ela não entra no faturamento até
+   isso, e a receita no Financeiro espera junto.
+4. Ficaram no backlog: o preço calculado no servidor, sem o qual baixar o preço de um item pela API ainda dá
+   desconto sem senha (TD049), e a venda da fila descartada quando a mensalidade está bloqueada ou um garçom
+   está logado no aparelho (TD050).
+
 ## M. Estoque com a senha conferida no banco (rodada 209, TD036 parte 3)
 
 1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: as sete funções iguais
