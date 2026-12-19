@@ -152,7 +152,7 @@ onde o olho já está, sem repetir a mesma frase embaixo do campo.
 11. A função é a da 20270210 linha a linha, com só a trava, a soma, a decisão pela soma e a recusa nova, e
     as mudanças do ajuste 1 (a sessão com fuso e a gerência sempre com o próprio nome); mesma assinatura,
     mesmas permissões, nenhuma regra, tabela, gatilho ou permissão de tabela nova, e o aviso ao vigia.
-    Prova: `limiteDeRetiradaPorCaixaAbertoSqlGuard.test.js` (18 testes; 17 mutantes da soma e da recusa, 7
+    Prova: `limiteDeRetiradaPorCaixaAbertoSqlGuard.test.js` (18 testes; 18 mutantes da soma e da recusa, 7
     da sessão e da gerência, 2 de ordem e 5 fora da lista, cada um pego).
 12. A migration aplica duas vezes sem erro. Prova: "ok: a migration 20270214_limite_de_retirada_por_caixa_aberto
     aplica de novo sem erro" no `rodar.sh`.
@@ -211,9 +211,18 @@ onde o olho já está, sem repetir a mesma frase embaixo do campo.
 1. **Deploy do app primeiro.** O app novo funciona com o banco na 20270210: a janela pede a senha pela soma,
    e o banco confere e grava a senha que vier (a senha que chega é sempre conferida, revisão de segurança da
    rodada 208). Até a migration, a soma só vale na janela; pela API vale a regra de cada retirada.
-2. **Cada caixa na versão nova**: o aviso "Versão nova do sistema pronta" aparece no pé da tela, e tocar em
-   Atualizar (ou recarregar a página) troca a versão. Avisar os caixas antes do passo 3.
-3. **Depois, a migration** `20270214_limite_de_retirada_por_caixa_aberto.sql` no SQL Editor.
+   **Efeito da transição (revisão de segurança, A-1):** com o banco ainda na 20270210, a retirada da gerência
+   sem senha abaixo do limite (o pagamento de entregador) grava sem quem autorizou, e o app novo a soma no
+   "já saíram sem senha" da caixa; depois da migration, essas linhas da sessão que estiver aberta continuam
+   somando também no banco. É mais estrito (não burla o limite) e a senha do gerente resolve, mas num turno
+   de delivery a caixa pode precisar da senha depois de alguns pagamentos. Some no próximo caixa aberto
+   depois da migration. Por isso, o passo 3 vem logo depois do passo 2, de preferência com o caixa fechado.
+2. **Cada caixa na versão nova**, em cada aba aberta: recarregar a página (é o que faz o aparelho procurar
+   a versão nova; recarregar sozinho não troca a versão), esperar o aviso "Versão nova do sistema pronta" e
+   tocar em Atualizar; depois recarregar mais uma vez, com internet, e conferir que o aviso não volta. Se o
+   aviso não aparecer em meio minuto, a aba já está na versão nova (o mesmo passo da rodada 210).
+3. **Depois, a migration** `20270214_limite_de_retirada_por_caixa_aberto.sql` no SQL Editor, logo depois do
+   passo 2 e, de preferência, com o caixa fechado.
 4. **O que a aba velha (aberta antes do deploy) faz com o banco novo**, conferido com a janela da `main`
    contra a recusa nova (sonda do ajuste 1, seção 8): a aba velha grava o `limite` da recusa como o limite
    e refaz a conta. Como, desde o ajuste 1, esse `limite` é o que ainda cabe sem senha, a retirada que
@@ -251,6 +260,9 @@ no Supabase.
   limite já todo gasto. Some quando todos os aparelhos estiverem na versão nova.
 - **A conta da janela é uma estimativa**: o recorte do app (relógio do aparelho, 200 movimentos recentes,
   sem os de outros aparelhos ao vivo) pode diferir do banco; vale o banco, que abre o campo da senha.
+- **O pagamento de entregador na transição** (revisão de segurança, A-1, baixa, confirmada): até a migration,
+  e no caixa que estiver aberto quando ela for aplicada, a retirada da gerência sem senha abaixo do limite
+  conta na soma da caixa (seção 7, item 1). Some no próximo caixa aberto depois da migration.
 - **Repetir depois de uma resposta perdida grava de novo** (sem chave de idempotência no movimento), como
   antes, e agora soma.
 

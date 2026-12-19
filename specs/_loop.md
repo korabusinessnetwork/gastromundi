@@ -1,3 +1,29 @@
+## Rodada 211, TD047: limite de retirada pela soma das retiradas sem senha do caixa aberto, 2026-12-19
+- Decisões do dono: entram na soma só as retiradas sem senha (a autorizada pela senha não gasta o limite); a
+  soma vale por caixa aberto (abrir de novo começa do zero); reabrir o caixa pela API e zerar a soma fica no
+  TD046. Decisão do integrador: a retirada sem senha de gerente ou admin grava sempre o próprio nome como
+  quem autorizou e nunca entra na soma, para o pagamento de entregador não gastar o limite da caixa conforme
+  a ordem (sem mexer no delivery).
+- Uma frente em worktree isolada e revisão independente, aprovada com cinco pontos menores, todos corrigidos
+  num ajuste revisado de novo: a abertura do caixa gravada como "now" zerava a soma a cada retirada (o banco
+  passa a aceitar só data com fuso; produção conferida só lendo, as datas gravadas casam); a aba velha
+  travava sem aviso (a recusa passa a mandar no limite o que ainda cabe, e a janela antiga abre o campo da
+  senha); o pagamento de entregador gastava o limite conforme a ordem; a tabela de permissões do CAIXA.md; o
+  foco no campo da senha.
+- Migration 20270214: a registrar_movimento_caixa com o corpo da 20270210 e só estas mudanças: uma retirada
+  por vez no estabelecimento (trava da transação), a soma das retiradas sem quem autorizou da sessão do caixa
+  aberto (sem sessão válida, das últimas 24 horas), a senha pedida quando a soma com esta passa do limite, a
+  recusa com o que ainda cabe, o limite cheio e o já retirado, e a gerência sem senha sempre com o próprio
+  nome. A corrida foi provada com duas conexões no cenário 105.
+- Revisão de segurança (security-review e security-audit no modo guia, mais tentativa de burla no Postgres
+  descartável e revisão do app, cada uma com verificador adversarial): nenhum achado crítico, alto ou médio.
+  Um baixo confirmado e documentado (A-1: na transição, o pagamento de entregador conta na soma da caixa até a
+  migration e no caixa que estiver aberto quando ela for aplicada).
+- Verificação: lint sem erro, suíte 520 arquivos e 7344 testes, build limpo, cenários de banco 1127
+  conferências e 0 falhas. Spec: specs/limite-de-retirada-por-caixa-aberto.md.
+- TD047 resolvido no código; TD046 atualizado (gravar uma data de abertura nova pela API ainda zera a soma).
+- Falta o dono: aplicar a 20270214 depois do deploy e com cada caixa na versão nova (seção O das pendências).
+- Próximo item recomendado: TD050, venda paga que some da fila sem aviso.
 ## Merge da rodada 210 e migration 20270213 aplicada em produção, 2026-12-19
 - Antes do merge, a main tinha recebido a 20270212 do delivery (TD039, outra sessão), já aplicada em produção,
   e o cenário 103. A main entrou na branch por merge, sem reescrever histórico; a migration do desconto passou a

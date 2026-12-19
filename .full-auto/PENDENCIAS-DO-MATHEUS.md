@@ -3,6 +3,20 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## O. Limite de retirada pela soma do caixa aberto (rodada 211, TD047)
+
+1. **Aplicar a migration `20270214_limite_de_retirada_por_caixa_aberto` só depois que o app novo estiver no
+   ar** (o merge na main publica o app) **e cada caixa na versão nova** (recarregar, esperar o aviso "Versão
+   nova do sistema pronta", tocar em Atualizar e recarregar de novo). Logo depois disso, de preferência com o
+   caixa fechado. O app novo funciona com e sem ela.
+2. **Saber:** até a migration, e no caixa que estiver aberto quando ela for aplicada, o pagamento de
+   entregador conta na soma da caixa, e ela pode precisar da senha do gerente depois de alguns pagamentos.
+   Some no próximo caixa aberto.
+3. **Saber:** a retirada sem senha de gerente ou admin passa a aparecer como autorizada por ele mesmo, e não
+   gasta o limite da caixa. Na janela, gerente e admin continuam digitando a senha quando a soma passa do
+   limite.
+4. Ficou no backlog (TD046): pela API, gravar uma data de abertura nova do caixa ainda zera a soma.
+
 ## N. Desconto com a autorização registrada no banco (rodada 210, TD036 parte 4)
 
 1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: as três funções iguais
@@ -58,7 +72,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
    (TD045).
 4. Ficaram no backlog: a conta da gaveta no banco (TD044) e abrir e fechar o caixa por função do banco
    (TD046).
-5. **Decidir (TD047):** o limite da sangria vale por retirada. O caixa pode fazer várias retiradas abaixo do
+5. **[decidido em 2026-12-19: soma só das retiradas sem senha, por caixa aberto; feito na rodada 211, seção O]** **Decidir (TD047):** o limite da sangria vale por retirada. O caixa pode fazer várias retiradas abaixo do
    limite, sem senha, e somar qualquer valor (fica registrado quem fez e o motivo). Quer que o banco some as
    retiradas sem autorização da sessão e peça a senha quando a soma passar do limite? Minha recomendação:
    sim, numa rodada curta depois do TD036, porque é o caminho comum para chegar ao que a senha quer impedir.

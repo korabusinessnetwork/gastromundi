@@ -24,7 +24,8 @@ O Caixa é alimentado automaticamente pelas vendas (decisão 009): cada pagament
   autorizou: a autorizada pela senha não gasta o limite. O suprimento não pede senha e não desconta da
   soma. A retirada da gerência sem senha (gerente ou admin, como o pagamento de entregador) grava
   sempre o próprio nome como quem autorizou, abaixo ou acima do limite, e por isso nunca entra na
-  soma: o pagamento de entregador não gasta o limite da caixa. Abrir o caixa de novo começa a soma do
+  soma: o pagamento de entregador não gasta o limite da caixa (desde a migration 20270214; o feito antes
+  dela, no caixa que estava aberto quando ela foi aplicada, ainda conta). Abrir o caixa de novo começa a soma do
   zero; o caixa aberto é a data de abertura que o app grava (data com fuso), e sem ela vale a soma das
   últimas 24 horas. O banco confere e grava (função `registrar_movimento_caixa`, migration 20270214),
   uma retirada por vez no estabelecimento; a janela mostra quanto já saiu sem senha neste caixa e o
