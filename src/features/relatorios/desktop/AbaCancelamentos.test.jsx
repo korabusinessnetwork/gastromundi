@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import AbaCancelamentos from "./AbaCancelamentos";
 
 // TD036 (rodada 207): o item cancelado guarda quem autorizou, o gerente ou
@@ -10,11 +10,12 @@ const linha = (extra) => ({
   nome: "Batata", qty: 1, price: 20, motivo: "cliente desistiu", origem: "Em aberto", ...extra,
 });
 
-function montar(cancelamentos) {
+function montar(cancelamentos, extra = {}) {
   render(<AbaCancelamentos tela={{
     width: 1200, sz: { pad: 16, padSm: 8, gap: 8 }, cancelamentos,
     kpisCancelamentos: { total: cancelamentos.length, qtd: 1, valor: 20, topMotivo: "cliente desistiu" },
     exportCancelamentos: vi.fn(),
+    ...extra,
   }} />);
 }
 
@@ -28,5 +29,30 @@ describe("Relatório de cancelamentos, quem autorizou", () => {
   it("cancelamento de antes, sem o registro, não inventa ninguém", () => {
     montar([linha()]);
     expect(screen.queryByText(/autorizado por/)).toBeNull();
+  });
+});
+
+// Rodada 215 (TD042): a comanda cancelada inteira entra na aba, com selo
+// próprio, e a leitura que falha ou demora não vira "nenhum cancelamento".
+describe("Relatório de cancelamentos, comandas canceladas inteiras", () => {
+  it("a linha da comanda cancelada inteira tem o selo próprio", () => {
+    montar([linha({ origem: "Comanda cancelada", autorizadoPor: "Gil Gerente" })]);
+    const selo = screen.getByText("Comanda cancelada");
+    expect(selo.className).toContain("relatorio-view__origem-badge--cancelada");
+  });
+
+  it("com a leitura falha e outros cancelamentos, mostra o aviso e a lista que tem", () => {
+    const recarregar = vi.fn();
+    montar([linha()], { erroCanceladas: true, recarregarCanceladas: recarregar });
+    expect(screen.getByRole("alert")).toHaveTextContent("A lista mostra só os itens cancelados das vendas e das comandas abertas.");
+    expect(screen.getByText("Batata")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(recarregar).toHaveBeenCalledTimes(1);
+  });
+
+  it("enquanto lê, diz que está carregando em vez de dizer que não houve cancelamento", () => {
+    montar([], { carregandoCanceladas: true });
+    expect(screen.getByText("Carregando os cancelamentos…")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhum cancelamento no período selecionado")).toBeNull();
   });
 });

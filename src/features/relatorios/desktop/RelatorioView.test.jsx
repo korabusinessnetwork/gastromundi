@@ -10,7 +10,7 @@
 // conta própria. Sem estes testes, voltar qualquer um dos três à conta antiga
 // não quebra nada.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
 vi.mock("@/lib/supabase", async () => {
@@ -208,7 +208,10 @@ describe("RelatorioView, cada aba abre com o conteúdo dela", () => {
     render(<RelatorioView />);
 
     fireEvent.click(screen.getByText("Cancelamentos"));
-    expect(screen.getByText("Nenhum cancelamento no período selecionado")).toBeTruthy();
+    // Rodada 215: a aba lê as comandas canceladas do arquivo; enquanto lê, diz
+    // que está carregando, e só depois diz que não houve cancelamento.
+    expect(screen.getByText("Carregando os cancelamentos…")).toBeTruthy();
+    expect(await screen.findByText("Nenhum cancelamento no período selecionado")).toBeTruthy();
 
     fireEvent.click(screen.getByText("Histórico de ações"));
     expect(await screen.findByText("Nenhum evento no período selecionado")).toBeTruthy();
@@ -289,5 +292,112 @@ describe("RelatorioView, histórico de ações das vendas", () => {
     const filtroVendas = screen.getAllByRole("button", { name: "Vendas" }).find((b) => b.classList.contains("relatorio-view__chip"));
     fireEvent.click(filtroVendas);
     expect(screen.getByText(MSG)).toBeInTheDocument();
+  });
+});
+
+// Rodada 215 (TD042): a janela de cancelar comanda diz que os itens vão para
+// o relatório de cancelamentos, mas a aba lia só as vendas fechadas e as
+// comandas abertas, e a comanda cancelada inteira (que sai das abertas e fica
+// no arquivo das comandas) não aparecia. E (TD041) o item cancelado da venda
+// fechada não dizia quem autorizou.
+describe("RelatorioView, aba Cancelamentos com as comandas canceladas inteiras (TD042)", () => {
+  const AGORA = new Date().toISOString();
+  const COMANDA_CANCELADA = {
+    id: "p-82", comanda: "82", garcom: "Gabi", arquivada_em: AGORA, cancelada_em: AGORA,
+    motivo_cancelamento: "cliente foi embora", cancelada_por: "Carla do Caixa", autorizada_por: "Gil Gerente",
+    itens: [
+      { uid: "u3", name: "Suco de laranja", price: 8, qty: 1, cancelado: true, motivoCancelamento: "cliente foi embora", canceladoPor: "Carla do Caixa", autorizadoPor: "Gil Gerente" },
+      { uid: "u4", name: "Pizza grande", price: 50, qty: 1, cancelado: true, motivoCancelamento: "cliente foi embora", canceladoPor: "Carla do Caixa", autorizadoPor: "Gil Gerente" },
+    ],
+  };
+  const VENDA_COM_CANCELADO = {
+    id: "v-81", comanda: "81", cashier: "Carla do Caixa", at: AGORA, total: 30,
+    items: [
+      { uid: "u1", name: "Cerveja", price: 10, qty: 3 },
+      { uid: "u2", name: "Batata frita", price: 20, qty: 1, cancelado: true, motivoCancelamento: "cliente desistiu", canceladoPor: "Carla do Caixa", autorizadoPor: "Ana Admin" },
+    ],
+    pagamentos: [{ metodo: "dinheiro", valor: 30 }],
+  };
+  const leiturasDoArquivo = () => mockSupabase.current.calls.filter((c) => c.table === "comandas_arquivadas" && c.method === "select");
+  const linhaDe = (texto) => screen.getByText(texto).closest("tr");
+
+  function abrir({ sales = [], pending = [] } = {}) {
+    contexto.current = {
+      sales, fechamentos: [], pending, users: [],
+      currentUser: { role: "gerente" }, tenant: null, metodosCustom: [],
+    };
+    render(<RelatorioView />);
+  }
+
+  it("lê o arquivo só ao abrir a aba, e mostra a comanda cancelada inteira com o motivo, quem cancelou e quem autorizou", async () => {
+    mockSupabase.current.setTableResult("comandas_arquivadas", { data: [COMANDA_CANCELADA], error: null });
+    abrir();
+    expect(leiturasDoArquivo()).toHaveLength(0);
+
+    fireEvent.click(screen.getByText("Cancelamentos"));
+
+    const suco = (await screen.findByText("Suco de laranja")).closest("tr");
+    expect(suco).toHaveTextContent("Comanda 82");
+    expect(suco).toHaveTextContent("Comanda cancelada");
+    expect(suco).toHaveTextContent("cliente foi embora");
+    expect(suco).toHaveTextContent("Carla do Caixa");
+    expect(suco).toHaveTextContent("autorizado por Gil Gerente");
+    expect(linhaDe("Pizza grande")).toHaveTextContent("Comanda cancelada");
+    // Só as canceladas: o arquivo também guarda as comandas fechadas como venda.
+    const filtros = mockSupabase.current.calls.filter((c) => c.table === "comandas_arquivadas" && c.method === "eq").map((c) => c.args);
+    expect(filtros).toContainEqual(["dados->>status", "cancelada"]);
+  });
+
+  it("o item cancelado da venda fechada mostra quem autorizou (TD041)", async () => {
+    abrir({ sales: [VENDA_COM_CANCELADO] });
+    fireEvent.click(screen.getByText("Cancelamentos"));
+
+    const batata = (await screen.findByText("Batata frita")).closest("tr");
+    expect(batata).toHaveTextContent("Finalizada");
+    expect(batata).toHaveTextContent("autorizado por Ana Admin");
+  });
+
+  it("a comanda que ainda aparece entre as abertas não conta duas vezes", async () => {
+    mockSupabase.current.setTableResult("comandas_arquivadas", { data: [COMANDA_CANCELADA], error: null });
+    abrir({ pending: [{ id: "p-82", comanda: "82", garcom: "Gabi", created_at: AGORA, items: COMANDA_CANCELADA.itens }] });
+    fireEvent.click(screen.getByText("Cancelamentos"));
+
+    await waitFor(() => expect(leiturasDoArquivo()).toHaveLength(1));
+    expect(await screen.findAllByText("Suco de laranja")).toHaveLength(1);
+    expect(linhaDe("Suco de laranja")).toHaveTextContent("Em aberto");
+  });
+
+  it("a leitura do arquivo que falha avisa, não diz que não houve cancelamento, e tentar de novo recarrega", async () => {
+    mockSupabase.current.setTableError("comandas_arquivadas", { message: "network error" });
+    abrir();
+    fireEvent.click(screen.getByText("Cancelamentos"));
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("Não deu para carregar as comandas canceladas.");
+    expect(screen.queryByText("Nenhum cancelamento no período selecionado")).toBeNull();
+
+    mockSupabase.current.setTableError("comandas_arquivadas", null);
+    mockSupabase.current.setTableResult("comandas_arquivadas", { data: [COMANDA_CANCELADA], error: null });
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("Suco de laranja")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a planilha leva quem autorizou e a origem de cada linha", async () => {
+    mockSupabase.current.setTableResult("comandas_arquivadas", { data: [COMANDA_CANCELADA], error: null });
+    abrir({ sales: [VENDA_COM_CANCELADO] });
+    fireEvent.click(screen.getByText("Cancelamentos"));
+    await screen.findByText("Suco de laranja");
+
+    fireEvent.click(screen.getByTitle("Exportar Excel"));
+
+    const { headers, rows } = exportado.xlsx[0];
+    const autorizou = headers.indexOf("Autorizado por");
+    const origem = headers.indexOf("Origem");
+    expect(autorizou).toBeGreaterThan(headers.indexOf("Cancelado por"));
+    const porProduto = Object.fromEntries(rows.map((r) => [r[1], r]));
+    expect(porProduto["Suco de laranja"][autorizou]).toBe("Gil Gerente");
+    expect(porProduto["Suco de laranja"][origem]).toBe("Comanda cancelada");
+    expect(porProduto["Batata frita"][autorizou]).toBe("Ana Admin");
   });
 });

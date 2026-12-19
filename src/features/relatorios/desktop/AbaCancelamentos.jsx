@@ -9,11 +9,21 @@ import Td from "./Td";
 import Empty from "./Empty";
 import ExportBar from "./ExportBar";
 import { fmtData, fmtR } from "./apoio";
+import { ORIGEM_CANCELAMENTO } from "@/features/relatorios/regras/cancelamentos";
 
-// Aba Cancelamentos: o que foi cancelado no período e por quem.
+// Cor do selo de cada origem (RelatorioView.css).
+const SELO_DA_ORIGEM = {
+  [ORIGEM_CANCELAMENTO.aberta]: "aberto",
+  [ORIGEM_CANCELAMENTO.comandaCancelada]: "cancelada",
+};
+
+// Aba Cancelamentos: o que foi cancelado no período, por quem e quem autorizou.
+// Desde a rodada 215 (TD042) traz também as comandas canceladas inteiras, lidas
+// do arquivo das comandas.
 export default function AbaCancelamentos({ tela }) {
   const {
     width, sz, cancelamentos, kpisCancelamentos, exportCancelamentos,
+    carregandoCanceladas, erroCanceladas, recarregarCanceladas,
   } = tela;
   return (
           <div className="rel-aba">
@@ -33,8 +43,20 @@ export default function AbaCancelamentos({ tela }) {
 
             {/* Tabela */}
             <div className="rel-conteudo">
+              {/* A leitura das comandas canceladas que falha não vira "nenhum cancelamento". */}
+              {erroCanceladas && (
+                <div className="relatorio-view__aviso-cancelamentos" role="alert">
+                  <div>
+                    <div className="rel-forte">Não deu para carregar as comandas canceladas.</div>
+                    <div className="rel-apagado">A lista mostra só os itens cancelados das vendas e das comandas abertas.</div>
+                  </div>
+                  <button type="button" onClick={recarregarCanceladas} className="relatorio-view__log-refresh">Tentar de novo</button>
+                </div>
+              )}
               {cancelamentos.length === 0 ? (
-                <Empty icon={LuCircleX} msg="Nenhum cancelamento no período selecionado" sz={sz} />
+                erroCanceladas ? null
+                  : carregandoCanceladas ? <div className="rel-carregando">Carregando os cancelamentos…</div>
+                  : <Empty icon={LuCircleX} msg="Nenhum cancelamento no período selecionado" sz={sz} />
               ) : (
                 <div className="rel-rolagem">
                 <table className="rel-tabela rel-tabela--640">
@@ -53,10 +75,11 @@ export default function AbaCancelamentos({ tela }) {
                   </thead>
                   <tbody>
                     {cancelamentos.map((c, i) => (
-                      // TD015: o `uid` vem do item da comanda (`comandaItens.js`). O `?? i` cobre
-                      // venda antiga, fechada antes de os itens passarem a nascer com identidade.
+                      // TD015: o `uid` vem do item da comanda (`comandaItens.js`). A `chave` junta a
+                      // origem e a comanda (rodada 215: o mesmo item pode estar em duas cópias do
+                      // arquivo). O `?? i` cobre venda antiga, sem identidade no item.
                       <tr
-                        key={c.uid ?? i}
+                        key={c.chave ?? c.uid ?? i}
                         className="rel-linha rel-linha--destaque"
                       >
                         <Td sz={sz}>
@@ -98,7 +121,7 @@ export default function AbaCancelamentos({ tela }) {
                             : <span className="rel-apagado">—</span>}
                         </Td>
                         <Td sz={sz}>
-                          <span className={`relatorio-view__origem-badge relatorio-view__origem-badge--${c.origem === "Em aberto" ? "aberto" : "finalizado"}`}>
+                          <span className={`relatorio-view__origem-badge relatorio-view__origem-badge--${SELO_DA_ORIGEM[c.origem] ?? "finalizado"}`}>
                             {c.origem}
                           </span>
                         </Td>

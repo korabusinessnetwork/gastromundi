@@ -24,6 +24,30 @@ Relatórios consolidam os eventos de todos os módulos (decisão 009): vendas, p
 | Relatórios financeiros/margem | ✓ | (parcial) | — | — | — |
 | Exportar relatórios | ✓ | ✓ | — | — | — |
 
+## Cancelamentos (aba do Relatório)
+Mostra cada item cancelado no período, uma vez só, com o motivo, quem cancelou e quem autorizou (o
+gerente ou admin dono da senha). Três origens, desde a rodada 215 (TD041 e TD042):
+- **Finalizada**: o item cancelado da comanda antes de fechar a conta, lido da venda. A venda guarda
+  quem autorizou em `venda_itens.cancelamento_autorizado_por` (migration 20270217), gravado pela
+  `registrar_venda_completa` só no item cancelado. Venda anterior à migration fica sem o nome.
+- **Em aberto**: o item cancelado de comanda ainda aberta.
+- **Comanda cancelada**: a comanda cancelada inteira, que sai das abertas e fica no arquivo das
+  comandas (`comandas_arquivadas`, só as de `status` cancelada). Entram todos os itens dela; o item
+  que já tinha sido cancelado sozinho mantém o motivo e quem autorizou dele, os outros usam os da
+  comanda. O arquivo é lido ao abrir a aba, ao trocar o período e quando uma comanda sai das abertas.
+
+Regras:
+- Sem contar duas vezes: a comanda fechada como venda não está no arquivo como cancelada (os itens
+  cancelados dela aparecem pela venda), e a comanda que ainda está entre as abertas (o tempo real de
+  outro aparelho ainda não a tirou) conta só como aberta.
+- O período é o mesmo das vendas, no fuso do estabelecimento; "Tudo" e o período escolhido à mão
+  leem o arquivo dos últimos 90 dias, como as vendas guardadas no aparelho.
+- A leitura do arquivo que falha mostra o aviso "Não deu para carregar as comandas canceladas." com
+  o botão "Tentar de novo", e a lista fica com as outras duas origens; nunca vira "nenhum
+  cancelamento".
+- A planilha e o PDF exportados levam a coluna "Autorizado por".
+- A venda cancelada inteira (TD035) fica fora desta aba, como de todos os relatórios.
+
 ## Exceções
 - Dados em processamento podem exibir aviso de "parcial/atualizando" em vez de número incompleto.
 

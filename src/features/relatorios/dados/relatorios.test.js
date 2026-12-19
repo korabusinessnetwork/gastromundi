@@ -17,6 +17,7 @@ import {
   calcularCustoVendas,
   buscarRelatorioVendas,
   buscarFichasTecnicas,
+  listarComandasCanceladasNoPeriodo,
 } from "./relatorios";
 
 beforeEach(() => {
@@ -285,3 +286,41 @@ describe("buscarFichasTecnicas", () => {
   });
 });
 
+
+// Rodada 215 (TD042): a aba Cancelamentos lê as comandas canceladas inteiras
+// do arquivo das comandas, no período, só as canceladas.
+describe("listarComandasCanceladasNoPeriodo", () => {
+  const chamadas = () => mockSupabase.current.calls.filter((c) => c.table === "comandas_arquivadas");
+  beforeEach(() => mockSupabase.current.reset());
+
+  it("pede só as canceladas do período, com motivo, quem cancelou, quem autorizou e os itens", async () => {
+    mockSupabase.current.setTableResult("comandas_arquivadas", { data: [{ id: "p-1", comanda: "5", itens: [] }], error: null });
+
+    const { data, error } = await listarComandasCanceladasNoPeriodo({ desdeIso: "2026-12-19T03:00:00.000Z", ateIso: "2026-12-20T02:59:59.999Z" });
+
+    expect(error).toBeNull();
+    expect(data).toEqual([{ id: "p-1", comanda: "5", itens: [] }]);
+    const porMetodo = (m) => chamadas().filter((c) => c.method === m).map((c) => c.args);
+    const colunas = porMetodo("select")[0][0].split(",");
+    expect(colunas).toEqual(expect.arrayContaining(["id", "comanda", "garcom", "arquivada_em", "cancelada_em",
+      "motivo_cancelamento", "cancelada_por", "autorizada_por", "itens:dados->items"]));
+    // Nunca a linha inteira do arquivo: só os itens de dentro dela.
+    expect(colunas).not.toContain("dados");
+    expect(porMetodo("eq")).toEqual([["dados->>status", "cancelada"]]);
+    expect(porMetodo("gte")).toEqual([["arquivada_em", "2026-12-19T03:00:00.000Z"]]);
+    expect(porMetodo("lte")).toEqual([["arquivada_em", "2026-12-20T02:59:59.999Z"]]);
+    expect(porMetodo("range")).toEqual([[0, 999]]);
+  });
+
+  it("sem data final, não põe teto", async () => {
+    await listarComandasCanceladasNoPeriodo({ desdeIso: "2026-09-20T00:00:00.000Z", ateIso: null });
+    expect(chamadas().filter((c) => c.method === "lte")).toEqual([]);
+  });
+
+  it("devolve o erro do banco, sem lista pela metade", async () => {
+    mockSupabase.current.setTableError("comandas_arquivadas", { code: "42501", message: "permission denied" });
+    const { data, error } = await listarComandasCanceladasNoPeriodo({ desdeIso: "2026-12-19T03:00:00.000Z" });
+    expect(data).toBeNull();
+    expect(error).toMatchObject({ code: "42501" });
+  });
+});

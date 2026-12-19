@@ -827,6 +827,25 @@
   border: 1px solid color-mix(in srgb, var(--gm-green) 27%, transparent);
   color: var(--gm-green);
 }
+/* Rodada 215 (TD042): a comanda cancelada inteira, lida do arquivo das comandas. */
+.relatorio-view__origem-badge--cancelada {
+  background: color-mix(in srgb, var(--gm-red) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gm-red) 27%, transparent);
+  color: var(--gm-red);
+}
+/* Rodada 215 (TD042): a leitura das comandas canceladas que falhou. */
+.relatorio-view__aviso-cancelamentos {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 16px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--gm-red) 27%, transparent);
+  background: color-mix(in srgb, var(--gm-red) 6%, transparent);
+  color: var(--gm-text);
+}
 .relatorio-view__ver-detalhes {
   font-weight: 600;
   color: var(--gm-accent);

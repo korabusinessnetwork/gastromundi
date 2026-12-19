@@ -147,6 +147,11 @@ export function mapearVendaParaLinhas(sale) {
     // venda relida do banco devolver no cancelamento o mesmo que tirou. Banco
     // antes da 20270206 ignora a chave: a função lê só as colunas declaradas.
     composicao: composicaoDoItem(item),
+    // TD041 (rodada 215): o gerente ou admin dono da senha que autorizou o
+    // cancelamento, como a cancelar_itens_comanda gravou no item. Só o item
+    // cancelado leva a chave (o banco também grava nulo no item ativo); banco
+    // antes da 20270217 ignora a chave, como a composição acima.
+    ...(item.cancelado ? { cancelamento_autorizado_por: item.autorizadoPor ?? null } : {}),
   }));
 
   const pagamentos = normalizarPagamentos(sale)
@@ -224,6 +229,9 @@ export function montarVendaLegada({ venda, itens, pagamentos }) {
         cancelado: !!item.cancelado,
         motivoCancelamento: item.motivo_cancelamento ?? null,
         canceladoPor: item.cancelado_por ?? null,
+        // TD041 (rodada 215): quem autorizou, no item cancelado que tem o nome.
+        // Venda antiga e item ativo ficam sem a chave, como o item da comanda.
+        ...(item.cancelado && item.cancelamento_autorizado_por ? { autorizadoPor: item.cancelamento_autorizado_por } : {}),
         ...(combo ? { combo } : {}),
       };
     }),

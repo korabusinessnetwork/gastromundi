@@ -6,7 +6,9 @@ import { normalizarPagamentos, totalPorMetodo, rotuloMetodo } from "@/utils/paga
 import { agruparVendasPorDia, rotuloDiaBR, intervaloPeriodo, intervaloPeriodoAteAgora, agruparVendasPorOperador } from "@/utils/datas";
 import {
   calcularVariacaoPercentual,
+  listarComandasCanceladasNoPeriodo,
 } from "@/features/relatorios/dados/relatorios";
+import { linhasDeCancelamento, janelaDasComandasCanceladas } from "@/features/relatorios/regras/cancelamentos";
 import { ticketMedio } from "@/features/caixa/regras/vendas";
 import { esperadoEmCaixa, diferencaCaixa } from "@/features/caixa/regras/caixa";
 import { useSessao, useConfig, useComandas, useCaixa } from "@/context/AppContext";
@@ -155,51 +157,51 @@ export function useRelatorios() {
   [fechamentos, periodo, customInicio, customFim]);
 
   // ── Cancelamentos ─────────────────────────────────────────────
-  const cancelamentos = useMemo(() => {
-    const linhas = [];
+  // Rodada 215 (TD042): além das vendas fechadas e das comandas abertas, as
+  // comandas canceladas inteiras, que saem das abertas e ficam no arquivo das
+  // comandas. O arquivo é lido ao abrir a aba, ao mudar o período e quando uma
+  // comanda sai das abertas (pode ter sido cancelada agora). Leitura que falha
+  // não vira "nenhum cancelamento": a aba avisa e oferece tentar de novo.
+  const [comandasCanceladas, setComandasCanceladas] = useState([]);
+  const [carregandoCanceladas, setCarregandoCanceladas] = useState(false);
+  const [erroCanceladas, setErroCanceladas] = useState(false);
+  const leituraDasCanceladas = useRef(0);
+  const idsDasAbertas = useMemo(
+    () => (pending ?? []).map(p => p?.id).filter(Boolean).sort().join("|"),
+    [pending],
+  );
 
-    // vendas finalizadas — itens cancelados dentro delas
-    const vendasPeriodo = filtrarPorPeriodo(sales, "at", periodo, customInicio, customFim);
-    vendasPeriodo.forEach(v => {
-      (Array.isArray(v.items) ? v.items : [])
-        .filter(it => it.cancelado)
-        .forEach(it => linhas.push({
-          uid:           it.uid,
-          comanda:       v.comanda ?? "—",
-          cashier:       v.cashier ?? "—",
-          canceladoPor:  it.canceladoPor || "—",
-          at:            v.at,
-          nome:          it.name ?? "—",
-          qty:           it.qty ?? 1,
-          price:         it.price ?? 0,
-          motivo:        it.motivoCancelamento || "—",
-          origem:        "Finalizada",
-        }));
-    });
+  const recarregarCanceladas = useCallback(async () => {
+    // Só a leitura mais recente vale: trocar de período no meio de uma leitura
+    // não deixa a resposta antiga por cima da nova.
+    const vez = ++leituraDasCanceladas.current;
+    setCarregandoCanceladas(true);
+    try {
+      const { data, error } = await listarComandasCanceladasNoPeriodo(
+        janelaDasComandasCanceladas(periodo, customInicio, customFim),
+      );
+      if (vez !== leituraDasCanceladas.current) return;
+      setErroCanceladas(!!error);
+      setComandasCanceladas(error ? [] : (data ?? []));
+    } catch {
+      if (vez !== leituraDasCanceladas.current) return;
+      setErroCanceladas(true);
+      setComandasCanceladas([]);
+    } finally {
+      if (vez === leituraDasCanceladas.current) setCarregandoCanceladas(false);
+    }
+  }, [periodo, customInicio, customFim]);
 
-    // comandas em aberto — itens cancelados
-    const pendingPeriodo = filtrarPorPeriodo(pending ?? [], "created_at", periodo, customInicio, customFim);
-    pendingPeriodo.forEach(p => {
-      (Array.isArray(p.items) ? p.items : [])
-        .filter(it => it.cancelado)
-        .forEach(it => linhas.push({
-          uid:           it.uid,
-          comanda:       p.comanda ?? "—",
-          cashier:       p.garcom  ?? "—",
-          canceladoPor:  it.canceladoPor || "—",
-          // TD036: o gerente ou admin dono da senha que autorizou.
-          autorizadoPor: it.autorizadoPor || null,
-          at:            p.updated_at ?? p.created_at,
-          nome:          it.name ?? "—",
-          qty:           it.qty ?? 1,
-          price:         it.price ?? 0,
-          motivo:        it.motivoCancelamento || "—",
-          origem:        "Em aberto",
-        }));
-    });
+  useEffect(() => {
+    if (aba !== "Cancelamentos") return;
+    recarregarCanceladas();
+  }, [aba, recarregarCanceladas, idsDasAbertas]);
 
-    return linhas.sort((a, b) => new Date(b.at) - new Date(a.at));
-  }, [sales, pending, periodo, customInicio, customFim]);
+  const cancelamentos = useMemo(() => linhasDeCancelamento({
+    vendas: filtrarPorPeriodo(sales, "at", periodo, customInicio, customFim),
+    comandasAbertas: filtrarPorPeriodo(pending ?? [], "created_at", periodo, customInicio, customFim),
+    comandasCanceladas: filtrarPorPeriodo(comandasCanceladas, "arquivada_em", periodo, customInicio, customFim),
+  }), [sales, pending, comandasCanceladas, periodo, customInicio, customFim]);
 
   const kpisCancelamentos = useMemo(() => {
     const total    = cancelamentos.length;
@@ -318,7 +320,7 @@ export function useRelatorios() {
   };
 
   const exportCancelamentos = (fmt) => {
-    const headers = ["Comanda", "Produto", "Qtd", "Unit. (R$)", "Valor (R$)", "Motivo", "Cancelado por", "Finalizado por", "Origem", "Data/Hora"];
+    const headers = ["Comanda", "Produto", "Qtd", "Unit. (R$)", "Valor (R$)", "Motivo", "Cancelado por", "Autorizado por", "Finalizado por", "Origem", "Data/Hora"];
     const rows = cancelamentos.map(c => [
       c.comanda,
       c.nome,
@@ -327,6 +329,7 @@ export function useRelatorios() {
       Number(c.price * c.qty).toFixed(2),
       c.motivo,
       c.canceladoPor || "—",
+      c.autorizadoPor || "—",
       c.cashier || "—",
       c.origem,
       fmtData(c.at),
@@ -415,6 +418,9 @@ export function useRelatorios() {
     fechsFiltrados,
     cancelamentos,
     kpisCancelamentos,
+    carregandoCanceladas,
+    erroCanceladas,
+    recarregarCanceladas,
     logsFiltrados,
     totalItens,
     exportVendas,
