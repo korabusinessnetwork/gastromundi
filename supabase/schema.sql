@@ -566,6 +566,12 @@ CREATE TABLE public.venda_itens (
   -- Nula sem combo e nas vendas anteriores. Só objeto, até 16384 bytes.
   -- A venda do delivery grava a composição desde 20270212 (TD039).
   composicao          jsonb,
+  -- 20270217 (TD041): o gerente ou admin dono da senha que autorizou o
+  -- cancelamento do item, como a cancelar_itens_comanda gravou no item da
+  -- comanda. registrar_venda_completa grava só no item cancelado (nulo no
+  -- ativo); nula nas vendas anteriores. Fora da gravação, venda_itens_sem_update
+  -- e filha_so_na_gravacao recusam ao usuário comum, como nas outras colunas.
+  cancelamento_autorizado_por text,
   CONSTRAINT venda_itens_composicao_valida CHECK (
     composicao IS NULL OR (jsonb_typeof(composicao) = 'object' AND octet_length(composicao::text) <= 16384)
   )

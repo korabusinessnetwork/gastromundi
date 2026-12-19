@@ -179,7 +179,7 @@ describe("mapearVendaParaLinhas", () => {
     const { itens } = mapearVendaParaLinhas(sale);
 
     expect(itens).toEqual([
-      { venda_id: "v4", product_id: 4, nome: "Pizza", preco: 40, qtd: 1, cancelado: true, motivo_cancelamento: "Pedido errado", cancelado_por: "joao", composicao: null },
+      { venda_id: "v4", product_id: 4, nome: "Pizza", preco: 40, qtd: 1, cancelado: true, motivo_cancelamento: "Pedido errado", cancelado_por: "joao", composicao: null, cancelamento_autorizado_por: null },
     ]);
   });
 
@@ -271,6 +271,51 @@ describe("composição do item na ida e na volta (TD038)", () => {
     });
     expect(relida.items[0]).not.toHaveProperty("combo");
     expect(relida.items[1]).not.toHaveProperty("combo");
+  });
+});
+
+// TD041 (rodada 215): o item cancelado com a senha do gerente leva para a
+// venda quem autorizou (venda_itens.cancelamento_autorizado_por, 20270217).
+// Antes a venda guardava o motivo e quem cancelou, e o nome do gerente ficava
+// só no arquivo da comanda.
+describe("quem autorizou o item cancelado, na ida e na volta (TD041)", () => {
+  const comCancelado = {
+    id: "vq", total: 30, at: "2026-12-19T12:00:00.000Z", pagamentos: [],
+    items: [
+      { id: 1, name: "Cerveja", price: 10, qty: 3, uid: "u1" },
+      { id: 2, name: "Batata", price: 20, qty: 1, uid: "u2", cancelado: true, motivoCancelamento: "cliente desistiu",
+        canceladoPor: "Carla", autorizadoPor: "Gil Gerente", canceladoEm: "2026-12-19T11:50:00.000Z" },
+    ],
+  };
+
+  it("a gravação manda quem autorizou no item cancelado", () => {
+    const { itens } = mapearVendaParaLinhas(comCancelado);
+    expect(itens[1]).toMatchObject({ cancelado: true, motivo_cancelamento: "cliente desistiu", cancelado_por: "Carla", cancelamento_autorizado_por: "Gil Gerente" });
+  });
+
+  it("o item ativo não leva a chave, nem se trouxer o nome por engano", () => {
+    const { itens } = mapearVendaParaLinhas({ ...comCancelado, items: [{ ...comCancelado.items[0], autorizadoPor: "Gil Gerente" }] });
+    expect(itens[0]).not.toHaveProperty("cancelamento_autorizado_por");
+  });
+
+  it("item cancelado pelo caminho de antes, sem quem autorizou, manda nulo", () => {
+    const { itens } = mapearVendaParaLinhas({ ...comCancelado, items: [{ ...comCancelado.items[1], autorizadoPor: undefined }] });
+    expect(itens[0].cancelamento_autorizado_por).toBeNull();
+  });
+
+  it("a leitura devolve quem autorizou no item cancelado, como a comanda guardava", () => {
+    const relida = montarVendaLegada(JSON.parse(JSON.stringify(mapearVendaParaLinhas(comCancelado))));
+    expect(relida.items[1]).toMatchObject({ cancelado: true, motivoCancelamento: "cliente desistiu", canceladoPor: "Carla", autorizadoPor: "Gil Gerente" });
+    expect(relida.items[0]).not.toHaveProperty("autorizadoPor");
+  });
+
+  it("venda antiga, sem a coluna, volta sem quem autorizou, sem inventar ninguém", () => {
+    const relida = montarVendaLegada({
+      venda: { id: "va", total: 0, at: "2026-12-18T12:00:00.000Z" },
+      itens: [{ venda_id: "va", product_id: 2, nome: "Batata", preco: 20, qtd: 1, cancelado: true, motivo_cancelamento: "x", cancelado_por: "Carla" }],
+      pagamentos: [],
+    });
+    expect(relida.items[0]).not.toHaveProperty("autorizadoPor");
   });
 });
 
