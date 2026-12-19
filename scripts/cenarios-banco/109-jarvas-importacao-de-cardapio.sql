@@ -131,8 +131,8 @@ SELECT teste.conferir((teste.produto109('Hambúrguer A')).price = 32, '1. o prod
 SELECT teste.conferir(
   (SELECT i.tenant_id = :A AND i.feita_por = 'gil109' AND i.arquivo = 'cardapio-109.pdf'
           AND cardinality(i.criados) = 2 AND jsonb_array_length(i.atualizados) = 1
-          AND i.atualizados -> 0 -> 'antes' = '{"price": 30, "category": "Lanches"}'::jsonb
-          AND i.atualizados -> 0 -> 'depois' = '{"price": 32, "category": "Lanches"}'::jsonb
+          AND i.atualizados -> 0 -> 'antes' = '{"price": 30, "category": "Lanches", "active": true}'::jsonb
+          AND i.atualizados -> 0 -> 'depois' = '{"price": 32, "category": "Lanches", "active": true}'::jsonb
           AND i.desfazer_ate = now() + interval '24 hours' AND i.desfeita_em IS NULL
      FROM public.jarvas_importacoes_cardapio i WHERE i.id = :'imp109'::uuid),
   '1. o registro guarda quem importou, o arquivo, os criados, o antes e o depois dos atualizados e o prazo de 24 horas');
@@ -238,7 +238,7 @@ RESET ROLE;
 SELECT teste.como109('admin', :A, 'c1090000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(public.jarvas_acesso_cardapio() = '{"permitido": true}'::jsonb, '5. a admin sem nada marcado pode (padrão do cargo)');
 RESET ROLE;
-SELECT teste.conferir(NOT has_function_privilege('anon', 'public.jarvas_importar_cardapio(text, jsonb, jsonb, jsonb)', 'EXECUTE')
+SELECT teste.conferir(NOT has_function_privilege('anon', 'public.jarvas_importar_cardapio(text, jsonb, jsonb, jsonb, uuid)', 'EXECUTE')
                       AND NOT has_function_privilege('anon', 'public.jarvas_desfazer_importacao_cardapio(uuid)', 'EXECUTE')
                       AND NOT has_function_privilege('anon', 'public.jarvas_salvar_metodo_cardapio(jsonb)', 'EXECUTE')
                       AND NOT has_function_privilege('anon', 'public.jarvas_acesso_cardapio()', 'EXECUTE')
@@ -393,4 +393,146 @@ RESET ROLE;
 SELECT teste.como109('gerente', :B, 'c1090000-0000-0000-0000-00000000000f'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT count(*) FROM public.jarvas_metodo_cardapio) = 0, '10. a loja B não vê o jeito da loja A');
 RESET ROLE;
+ROLLBACK;
+
+-- 11. Ajuste 1 da revisão: o tamanho vendido como escolha fica, desligado. Com
+-- "um produto com a escolha do tamanho", a venda grava o principal em
+-- venda_itens.product_id e o tamanho só na composição (escolhas[].produtoId);
+-- a comanda aberta guarda o mesmo em items[].combo. O defeito: o desfazer
+-- olhava só o product_id e isentava a opção do grupo cujo principal era desta
+-- importação, então apagava o tamanho vendido (e o saldo de estoque dele).
+BEGIN;
+SELECT teste.funcionarios109();
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT (teste.json109($q$SELECT public.jarvas_importar_cardapio('tamanhos-109.pdf',
+  '[{"nome": "Pizza Probe 109", "preco": 40, "categoria": "Pizzas"},
+    {"nome": "Pizza Probe 109 P", "preco": 40, "categoria": "Pizzas"},
+    {"nome": "Pizza Probe 109 G", "preco": 60, "categoria": "Pizzas"},
+    {"nome": "Escolha venda 109", "preco": 5, "categoria": "Extras"},
+    {"nome": "Combo venda 109", "preco": 6, "categoria": "Extras"},
+    {"nome": "Escolha comanda 109", "preco": 7, "categoria": "Extras"},
+    {"nome": "Combo comanda 109", "preco": 8, "categoria": "Extras"},
+    {"nome": "Solto 109", "preco": 9, "categoria": "Extras"}]'::jsonb,
+  '[]'::jsonb,
+  '[{"produto_indice": 0, "nome": "Tamanho", "opcoes": [{"indice": 1, "acrescimo": 0}, {"indice": 2, "acrescimo": 20}]}]'::jsonb)$q$) ->> 'id') AS imp109 \gset
+RESET ROLE;
+-- A venda da Pizza Probe com o tamanho G escolhido, e a de outro produto com
+-- uma escolha e um produto do combo desta importação.
+INSERT INTO public.vendas (id, subtotal, total, tenant_id) VALUES ('v109-11', 60, 60, :A), ('v109-12', 41, 41, :A);
+INSERT INTO public.venda_itens (venda_id, product_id, nome, preco, qtd, tenant_id, composicao) VALUES
+  ('v109-11', (teste.produto109('Pizza Probe 109')).id, 'Pizza Probe 109', 60, 1, :A,
+   jsonb_build_object('produtos', '[]'::jsonb, 'escolhas', jsonb_build_array(jsonb_build_object(
+     'produtoId', (teste.produto109('Pizza Probe 109 G')).id, 'qtd', 1, 'nome', 'Pizza Probe 109 G')))),
+  ('v109-12', 101, 'Hambúrguer A', 41, 1, :A,
+   jsonb_build_object(
+     'produtos', jsonb_build_array(jsonb_build_object('id', (teste.produto109('Combo venda 109')).id, 'quantidade', 1, 'nome', 'Combo venda 109')),
+     'escolhas', jsonb_build_array(jsonb_build_object('produtoId', (teste.produto109('Escolha venda 109')).id::text, 'qtd', 1, 'nome', 'Escolha venda 109'))));
+-- Uma comanda aberta com um combo flexível (sem produto principal) que leva
+-- uma escolha e um produto desta importação.
+INSERT INTO public.pending (id, items, status, tenant_id) VALUES ('c109-11', jsonb_build_array(jsonb_build_object(
+  'id', NULL, 'name', 'Combo 109', 'qty', 1,
+  'combo', jsonb_build_object(
+    'produtos', jsonb_build_array(jsonb_build_object('id', (teste.produto109('Combo comanda 109')).id, 'quantidade', 1)),
+    'escolhas', jsonb_build_array(jsonb_build_object('produtoId', (teste.produto109('Escolha comanda 109')).id, 'qtd', 1))))), 'open', :A);
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.desfazer109(:'imp109') AS d109 \gset
+RESET ROLE;
+SELECT teste.conferir((teste.produto109('Pizza Probe 109 G')).id IS NOT NULL AND (teste.produto109('Pizza Probe 109 G')).active IS FALSE,
+  '11. o tamanho G vendido como escolha fica cadastrado, desligado (o defeito: o desfazer o apagava)');
+SELECT teste.conferir((teste.produto109('Pizza Probe 109')).active IS FALSE AND (teste.produto109('Pizza Probe 109 P')).active IS FALSE,
+  '11. o principal vendido fica desligado, e o tamanho P, opção do grupo dele, fica junto, desligado');
+SELECT teste.conferir(EXISTS (SELECT 1 FROM public.grupo_escolha_itens gi JOIN public.grupos_escolha g ON g.id = gi.grupo_id
+                               WHERE g.produto_id = (teste.produto109('Pizza Probe 109')).id
+                                 AND gi.produto_id = (teste.produto109('Pizza Probe 109 G')).id),
+  '11. o grupo Tamanho do principal continua com as opções');
+SELECT teste.conferir((teste.produto109('Escolha venda 109')).active IS FALSE AND (teste.produto109('Combo venda 109')).active IS FALSE,
+  '11. a escolha e o produto do combo de uma venda ficam, desligados');
+SELECT teste.conferir((teste.produto109('Escolha comanda 109')).active IS FALSE AND (teste.produto109('Combo comanda 109')).active IS FALSE,
+  '11. a escolha e o produto do combo de uma comanda aberta ficam, desligados');
+SELECT teste.conferir((teste.produto109('Solto 109')).id IS NULL, '11. o que ninguém usou continua sendo apagado');
+SELECT teste.conferir(:'d109'::jsonb = '{"removidos": 1, "desligados": 7, "restaurados": 0, "mudados_depois": 0, "ja_removidos": 0}'::jsonb,
+  '11. desfazer conta um apagado e sete desligados');
+ROLLBACK;
+
+-- 12. Ajuste 1 da revisão: cadastrar pelo Jarvas pede também a permissão
+-- Cadastro de produtos e o plano com o cardápio, como a tela de Produtos. O
+-- defeito: o gerente sem Cadastro de produtos criava e mudava preço pelo Jarvas.
+BEGIN;
+SELECT teste.funcionarios109();
+UPDATE public.users SET permissions = '{"produtos": false}' WHERE id = 10902;
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.importar109() ->> 'erro'
+    = '42501 Seu usuário não tem a permissão Cadastro de produtos. O administrador libera em Configurações, Usuários.',
+  '12. o gerente sem a permissão Cadastro de produtos não importa (o defeito: importava)');
+SELECT teste.conferir(public.jarvas_acesso_cardapio() ->> 'mensagem'
+    = 'Seu usuário não tem a permissão Cadastro de produtos. O administrador libera em Configurações, Usuários.',
+  '12. e o acesso diz o motivo');
+RESET ROLE;
+UPDATE public.users SET permissions = NULL WHERE id = 10902;
+INSERT INTO public.role_permissions (tenant_id, role, permissions) VALUES (:A, 'gerente', '{"produtos": false}');
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.importar109() ->> 'erro' LIKE '42501 Seu usuário não tem a permissão Cadastro de produtos.%',
+  '12. com Cadastro de produtos tirado do cargo gerente, o Gil não importa');
+RESET ROLE;
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-000000000010'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.json109($q$SELECT public.jarvas_salvar_metodo_cardapio('{"categorias": "secoes"}'::jsonb)$q$) ->> 'erro'
+    LIKE '42501 Seu usuário não tem a permissão Cadastro de produtos.%',
+  '12. nem guarda o jeito de cadastrar');
+RESET ROLE;
+DELETE FROM public.planos_modulos WHERE plano_codigo = 'avancado' AND modulo_codigo = 'cardapio';
+SELECT teste.como109('admin', :A, 'c1090000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.importar109() ->> 'erro' = '42501 O plano do estabelecimento não inclui o cadastro de produtos.',
+  '12. no plano sem o cardápio, ninguém importa');
+RESET ROLE;
+SELECT teste.conferir((teste.produto109('X-Bacon 109')).id IS NULL AND (teste.produto109('Hambúrguer A')).price = 30, '12. nada entrou');
+ROLLBACK;
+
+-- 13. Ajuste 1 da revisão: a mesma gravação mandada de novo (o "Tentar de
+-- novo" depois de a conexão cair com a importação já feita) não cadastra
+-- tudo outra vez. O aparelho manda uma chave por importação; a mesma chave
+-- devolve a importação que já existe.
+BEGIN;
+SELECT teste.funcionarios109();
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.json109($q$SELECT public.jarvas_importar_cardapio('k.pdf', '[{"nome": "Chave 109", "preco": 10, "categoria": "Lanches"}]'::jsonb,
+  '[]'::jsonb, '[]'::jsonb, 'c1090000-0000-0000-0000-0000000000ff'::uuid)$q$) AS k109a \gset
+SELECT teste.json109($q$SELECT public.jarvas_importar_cardapio('k.pdf', '[{"nome": "Chave 109", "preco": 10, "categoria": "Lanches"}]'::jsonb,
+  '[]'::jsonb, '[]'::jsonb, 'c1090000-0000-0000-0000-0000000000ff'::uuid)$q$) AS k109b \gset
+RESET ROLE;
+SELECT teste.conferir(:'k109a'::jsonb ? 'id' AND (:'k109a'::jsonb ->> 'repetida')::boolean IS FALSE,
+  '13. a primeira gravação com a chave cadastra (o defeito: não havia chave)');
+SELECT teste.conferir((:'k109b'::jsonb ->> 'id') = (:'k109a'::jsonb ->> 'id') AND (:'k109b'::jsonb ->> 'repetida')::boolean
+                      AND (:'k109b'::jsonb -> 'ids') = (:'k109a'::jsonb -> 'ids') AND (:'k109b'::jsonb ->> 'criados')::int = 1,
+  '13. a mesma chave de novo devolve a importação que já existe');
+SELECT teste.conferir((SELECT count(*) FROM public.products WHERE name = 'Chave 109') = 1
+                      AND (SELECT count(*) FROM public.jarvas_importacoes_cardapio WHERE tenant_id = :A) = 1,
+  '13. e nada foi cadastrado duas vezes');
+SELECT teste.como109('gerente', :B, 'c1090000-0000-0000-0000-00000000000f'); SET LOCAL ROLE authenticated;
+SELECT teste.json109($q$SELECT public.jarvas_importar_cardapio('k.pdf', '[{"nome": "Chave B 109", "preco": 10, "categoria": "Lanches"}]'::jsonb,
+  '[]'::jsonb, '[]'::jsonb, 'c1090000-0000-0000-0000-0000000000ff'::uuid)$q$) AS k109c \gset
+RESET ROLE;
+SELECT teste.conferir((:'k109c'::jsonb ->> 'id') IS DISTINCT FROM (:'k109a'::jsonb ->> 'id') AND (:'k109c'::jsonb ->> 'repetida')::boolean IS FALSE
+                      AND (teste.produto109('Chave B 109')).tenant_id = :B,
+  '13. a mesma chave na loja B é outra importação: nunca devolve a da loja A');
+ROLLBACK;
+
+-- 14. Ajuste 1 da revisão: o produto desligado do cadastro pode ser religado
+-- ao atualizar pelo Jarvas, e o Desfazer o desliga de novo.
+BEGIN;
+SELECT teste.funcionarios109();
+INSERT INTO public.products (id, name, price, category, active, tenant_id) VALUES (10991, 'Desligado 109', 12, 'Lanches', false, :A);
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT (teste.json109($q$SELECT public.jarvas_importar_cardapio('r.pdf', '[]'::jsonb,
+  '[{"id": 10991, "preco": 12, "categoria": "Lanches", "religar": true}]'::jsonb, '[]'::jsonb)$q$) ->> 'id') AS imp109 \gset
+RESET ROLE;
+SELECT teste.conferir((SELECT active FROM public.products WHERE id = 10991) IS TRUE,
+  '14. religar volta o produto para o caixa e o delivery (o defeito: ficava desligado)');
+SELECT teste.conferir(teste.importacao109(:'imp109') -> 'atualizados' -> 0 -> 'antes' ->> 'active' = 'false'
+                      AND teste.importacao109(:'imp109') -> 'atualizados' -> 0 -> 'depois' ->> 'active' = 'true',
+  '14. o registro guarda que ele estava desligado');
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.desfazer109(:'imp109') AS d109 \gset
+RESET ROLE;
+SELECT teste.conferir((:'d109'::jsonb ->> 'restaurados')::int = 1 AND (SELECT active FROM public.products WHERE id = 10991) IS FALSE,
+  '14. desfazer desliga de novo');
 ROLLBACK;

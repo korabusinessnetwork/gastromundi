@@ -20,27 +20,34 @@
 --      funções gravam.
 --   3. jarvas_quem_cadastra_cardapio(): quem pode, conferido no banco e não
 --      só na tela. Admin ou gerente pelo token E pelo cadastro do login neste
---      estabelecimento, ativo; a permissão Jarvas como o app lê
---      (mesclarPermissoes: a da pessoa quando a chave existe, senão a do cargo
---      neste estabelecimento, senão o padrão do cargo, ligado para admin e
---      gerente); o plano com o módulo jarvas; a mensalidade em dia. Só as
---      outras funções chamam.
+--      estabelecimento, ativo; as permissões Jarvas e Cadastro de produtos
+--      como o app lê (mesclarPermissoes: a da pessoa quando a chave existe,
+--      senão a do cargo neste estabelecimento, senão o padrão do cargo, ligado
+--      para admin e gerente); o plano com os módulos jarvas e cardapio (o
+--      mesmo módulo da tela de Produtos); a mensalidade em dia. Só as outras
+--      funções chamam.
 --   4. jarvas_acesso_cardapio(): a mesma conferência em forma de resposta,
 --      para a função de borda da leitura pelo Jarvas recusar antes de gastar
 --      uma pergunta paga.
 --   5. jarvas_salvar_metodo_cardapio(p_metodo): guarda o jeito de cadastrar,
 --      só com as chaves conhecidas.
 --   6. jarvas_importar_cardapio(...): grava a importação inteira numa
---      transação (os novos, as atualizações de preço e categoria, os grupos de
---      tamanho) e o registro. Uma importação por vez no estabelecimento
---      (trava da transação). Qualquer linha errada recusa tudo.
+--      transação (os novos, as atualizações de preço e categoria, o religar
+--      do desligado, os grupos de tamanho) e o registro. Uma importação por
+--      vez no estabelecimento (trava da transação). Qualquer linha errada
+--      recusa tudo. A chave que o aparelho manda por importação faz o
+--      "Tentar de novo" devolver a importação já feita, sem cadastrar duas
+--      vezes.
 --   7. jarvas_desfazer_importacao_cardapio(p_id): desfaz pelo registro,
 --      dentro do prazo (24 horas), uma vez só. O produto criado que ninguém
---      usou é apagado; o que já foi usado (vendido, numa comanda aberta, num
---      pedido do delivery, com entrada de estoque, numa nota, num combo ou
---      como opção de outro produto) fica cadastrado e desligado, para não
---      perder o histórico. O atualizado volta ao preço e à categoria de antes
---      só se ninguém mudou depois da importação; se mudou, fica como está.
+--      usou é apagado; o que já foi usado (vendido, também como a escolha de
+--      um tamanho ou como produto de um combo na composição da venda, numa
+--      comanda aberta, do mesmo jeito, num pedido do delivery, com entrada de
+--      estoque, numa nota, num combo ou como opção de outro produto) fica
+--      cadastrado e desligado, para não perder o histórico; e a opção do grupo
+--      de um produto que ficou fica junto. O atualizado volta ao preço, à
+--      categoria e ao ligado de antes só se ninguém mudou depois da
+--      importação; se mudou, fica como está.
 --
 -- TAMANHOS COM A ESCOLHA
 -- No sistema, cada opção de um grupo de escolha é um produto do cardápio
@@ -97,8 +104,15 @@ CREATE TABLE IF NOT EXISTS public.jarvas_importacoes_cardapio (
   desfeita_em        timestamptz,
   desfeita_por       text,
   resultado_desfazer jsonb,
+  chave              uuid,
   CONSTRAINT jarvas_importacoes_cardapio_atualizados_lista CHECK (jsonb_typeof(atualizados) = 'array')
 );
+
+-- A chave que o aparelho gera para cada importação (ajuste 1 da revisão): a
+-- mesma chave de novo devolve a importação que já existe. Por estabelecimento.
+ALTER TABLE public.jarvas_importacoes_cardapio ADD COLUMN IF NOT EXISTS chave uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS jarvas_importacoes_cardapio_chave_idx
+  ON public.jarvas_importacoes_cardapio (tenant_id, chave) WHERE chave IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS jarvas_importacoes_cardapio_tenant_idx ON public.jarvas_importacoes_cardapio (tenant_id, feita_em DESC);
 
@@ -174,8 +188,27 @@ BEGIN
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
+  -- A permissão Cadastro de produtos, lida do mesmo jeito: é a que abre a
+  -- tela de Produtos, e o Jarvas cria produtos e muda preço e categoria.
+  IF jsonb_typeof(v_pessoa) = 'object' AND v_pessoa ? 'produtos' THEN
+    v_pode := v_pessoa ->> 'produtos' = 'true';
+  ELSIF jsonb_typeof(v_matriz) = 'object' AND v_matriz ? 'produtos' THEN
+    v_pode := v_matriz ->> 'produtos' = 'true';
+  ELSE
+    v_pode := v_cargo IN ('admin', 'gerente');
+  END IF;
+  IF v_pode IS NOT TRUE THEN
+    RAISE EXCEPTION 'Seu usuário não tem a permissão Cadastro de produtos. O administrador libera em Configurações, Usuários.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
   IF public.tenant_tem_modulo(v_tenant, 'jarvas') IS NOT TRUE THEN
     RAISE EXCEPTION 'O plano do estabelecimento não inclui o Jarvas.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  IF public.tenant_tem_modulo(v_tenant, 'cardapio') IS NOT TRUE THEN
+    RAISE EXCEPTION 'O plano do estabelecimento não inclui o cadastro de produtos.'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
@@ -289,14 +322,23 @@ GRANT EXECUTE ON FUNCTION public.jarvas_salvar_metodo_cardapio(jsonb) TO authent
 
 -- ── 6. Importar ───────────────────────────────────────────────────
 -- p_criar:     [{ "nome", "preco" (número), "categoria" }]
--- p_atualizar: [{ "id" (número), "preco" (número), "categoria" }]; o nome do
---              que já existe fica como está.
+-- p_atualizar: [{ "id" (número), "preco" (número), "categoria",
+--                 "religar" (verdadeiro para ligar o produto desligado) }]; o
+--              nome do que já existe fica como está.
 -- p_grupos:    [{ "produto_indice" (posição em p_criar), "nome",
 --                 "opcoes": [{ "indice" (posição em p_criar) ou "id" (produto
 --                 já cadastrado), "acrescimo" (número) }] }]
+-- p_chave:     a chave que o aparelho gera para esta importação. Se ela já
+--              foi gravada neste estabelecimento, a função devolve a
+--              importação que existe e não grava nada (o "Tentar de novo"
+--              depois de a conexão cair com a gravação já feita).
 -- Os limites são os do importador do app (planilha.js): 5000 linhas, nome
 -- até 80 letras, categoria até 40, preço maior que zero e até um milhão.
-CREATE OR REPLACE FUNCTION public.jarvas_importar_cardapio(p_arquivo text, p_criar jsonb, p_atualizar jsonb, p_grupos jsonb)
+-- A assinatura de quatro parâmetros da primeira versão sai: com a de cinco,
+-- uma chamada sem a chave ficaria ambígua.
+DROP FUNCTION IF EXISTS public.jarvas_importar_cardapio(text, jsonb, jsonb, jsonb);
+
+CREATE OR REPLACE FUNCTION public.jarvas_importar_cardapio(p_arquivo text, p_criar jsonb, p_atualizar jsonb, p_grupos jsonb, p_chave uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -328,6 +370,8 @@ DECLARE
   v_ordem      integer;
   v_qtd_grupos integer := 0;
   v_registro   uuid;
+  v_religar    boolean;
+  v_ja_feita   public.jarvas_importacoes_cardapio%ROWTYPE;
 BEGIN
   v_usuario := public.jarvas_quem_cadastra_cardapio();
 
@@ -351,6 +395,26 @@ BEGIN
   -- Uma importação (ou um desfazer) por vez no estabelecimento. A trava da
   -- transação some sozinha no fim; a loja B não espera a loja A.
   PERFORM pg_advisory_xact_lock(hashtextextended('jarvas_cardapio:' || v_tenant::text, 0));
+
+  -- 6.0 A mesma chave de novo: devolve a importação que já existe, sem gravar
+  -- nada. Depois da trava, para duas chamadas iguais não passarem juntas.
+  IF p_chave IS NOT NULL THEN
+    SELECT i.* INTO v_ja_feita
+      FROM public.jarvas_importacoes_cardapio i
+     WHERE i.tenant_id = v_tenant
+       AND i.chave = p_chave;
+    IF FOUND THEN
+      RETURN jsonb_build_object(
+        'id', v_ja_feita.id,
+        'criados', COALESCE(array_length(v_ja_feita.criados, 1), 0),
+        'atualizados', jsonb_array_length(v_ja_feita.atualizados),
+        'grupos', v_ja_feita.grupos,
+        'ids', to_jsonb(v_ja_feita.criados),
+        'desfazer_ate', v_ja_feita.desfazer_ate,
+        'repetida', true
+      );
+    END IF;
+  END IF;
 
   -- 6.1 Os novos.
   FOR v_item IN SELECT e.value FROM jsonb_array_elements(v_criar) AS e LOOP
@@ -386,8 +450,9 @@ BEGIN
     v_ids := v_ids || v_id;
   END LOOP;
 
-  -- 6.2 As atualizações: preço e categoria, só de produto deste
-  -- estabelecimento, com o antes guardado para o desfazer.
+  -- 6.2 As atualizações: preço e categoria (e religar o desligado, quando a
+  -- pessoa escolheu), só de produto deste estabelecimento, com o antes
+  -- guardado para o desfazer.
   FOR v_item IN SELECT e.value FROM jsonb_array_elements(v_atualizar) AS e LOOP
     IF jsonb_typeof(v_item) IS DISTINCT FROM 'object'
        OR jsonb_typeof(v_item -> 'id') IS DISTINCT FROM 'number' THEN
@@ -421,7 +486,9 @@ BEGIN
         USING ERRCODE = 'invalid_parameter_value';
     END IF;
 
-    SELECT p.price, p.category INTO v_atual
+    v_religar := jsonb_typeof(v_item -> 'religar') = 'boolean' AND (v_item ->> 'religar')::boolean;
+
+    SELECT p.price, p.category, p.active INTO v_atual
       FROM public.products p
      WHERE p.id = v_id
        AND p.tenant_id = v_tenant
@@ -431,11 +498,16 @@ BEGIN
         USING ERRCODE = 'invalid_parameter_value';
     END IF;
 
-    UPDATE public.products SET price = v_preco, category = v_categoria WHERE id = v_id;
+    UPDATE public.products
+       SET price = v_preco,
+           category = v_categoria,
+           active = CASE WHEN v_religar THEN true ELSE active END
+     WHERE id = v_id;
     v_mudancas := v_mudancas || jsonb_build_array(jsonb_build_object(
       'id', v_id,
-      'antes', jsonb_build_object('price', v_atual.price, 'category', v_atual.category),
-      'depois', jsonb_build_object('price', v_preco, 'category', v_categoria)
+      'antes', jsonb_build_object('price', v_atual.price, 'category', v_atual.category, 'active', v_atual.active),
+      'depois', jsonb_build_object('price', v_preco, 'category', v_categoria,
+                                   'active', CASE WHEN v_religar THEN true ELSE v_atual.active END)
     ));
   END LOOP;
 
@@ -508,10 +580,10 @@ BEGIN
 
   -- 6.4 O registro, com o prazo para desfazer (PRAZO_PARA_DESFAZER_HORAS no app).
   INSERT INTO public.jarvas_importacoes_cardapio
-    (tenant_id, arquivo, feita_por, feita_por_auth, criados, atualizados, grupos, desfazer_ate)
+    (tenant_id, arquivo, feita_por, feita_por_auth, criados, atualizados, grupos, desfazer_ate, chave)
   VALUES
     (v_tenant, left(btrim(regexp_replace(COALESCE(p_arquivo, ''), '[[:cntrl:]]+', ' ', 'g')), 120),
-     v_usuario, auth.uid(), v_ids, v_mudancas, v_qtd_grupos, now() + interval '24 hours')
+     v_usuario, auth.uid(), v_ids, v_mudancas, v_qtd_grupos, now() + interval '24 hours', p_chave)
   RETURNING id INTO v_registro;
 
   RETURN jsonb_build_object(
@@ -520,13 +592,14 @@ BEGIN
     'atualizados', jsonb_array_length(v_mudancas),
     'grupos', v_qtd_grupos,
     'ids', to_jsonb(v_ids),
-    'desfazer_ate', now() + interval '24 hours'
+    'desfazer_ate', now() + interval '24 hours',
+    'repetida', false
   );
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.jarvas_importar_cardapio(text, jsonb, jsonb, jsonb) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.jarvas_importar_cardapio(text, jsonb, jsonb, jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.jarvas_importar_cardapio(text, jsonb, jsonb, jsonb, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.jarvas_importar_cardapio(text, jsonb, jsonb, jsonb, uuid) TO authenticated;
 
 -- ── 7. Desfazer ───────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.jarvas_desfazer_importacao_cardapio(p_id uuid)
@@ -543,7 +616,8 @@ DECLARE
   v_id           bigint;
   v_mudanca      jsonb;
   v_atual        record;
-  v_em_uso       boolean;
+  v_manter       bigint[];
+  v_mais         bigint[];
   v_removidos    integer := 0;
   v_desligados   integer := 0;
   v_restaurados  integer := 0;
@@ -572,14 +646,51 @@ BEGIN
   END IF;
 
   -- 7.1 Os criados: apagar o que ninguém usou; desligar o que já foi usado.
+  -- 7.1a Usado dentro de uma venda ou de uma comanda aberta: a escolha do
+  -- tamanho (escolhas[].produtoId) e o produto do combo (produtos[].id) não
+  -- vão em venda_itens.product_id, só na composição (20270206) e, na comanda,
+  -- em items[].combo. Lido uma vez só, como texto (o id pode vir como número
+  -- ou como texto), e só o que é desta importação.
+  SELECT COALESCE(array_agg(DISTINCT u.id::bigint), '{}'::bigint[]) INTO v_manter
+    FROM (
+      SELECT x.e ->> 'produtoId' AS id
+        FROM public.venda_itens vi
+       CROSS JOIN LATERAL jsonb_array_elements(
+               CASE WHEN jsonb_typeof(vi.composicao -> 'escolhas') = 'array' THEN vi.composicao -> 'escolhas' ELSE '[]'::jsonb END) AS x(e)
+       WHERE vi.tenant_id = v_tenant AND vi.composicao IS NOT NULL
+      UNION ALL
+      SELECT x.e ->> 'id'
+        FROM public.venda_itens vi
+       CROSS JOIN LATERAL jsonb_array_elements(
+               CASE WHEN jsonb_typeof(vi.composicao -> 'produtos') = 'array' THEN vi.composicao -> 'produtos' ELSE '[]'::jsonb END) AS x(e)
+       WHERE vi.tenant_id = v_tenant AND vi.composicao IS NOT NULL
+      UNION ALL
+      SELECT x.e ->> 'produtoId'
+        FROM public.pending pe
+       CROSS JOIN LATERAL jsonb_array_elements(
+               CASE WHEN jsonb_typeof(pe.items) = 'array' THEN pe.items ELSE '[]'::jsonb END) AS it(item)
+       CROSS JOIN LATERAL jsonb_array_elements(
+               CASE WHEN jsonb_typeof(it.item -> 'combo' -> 'escolhas') = 'array' THEN it.item -> 'combo' -> 'escolhas' ELSE '[]'::jsonb END) AS x(e)
+       WHERE pe.tenant_id = v_tenant
+      UNION ALL
+      SELECT x.e ->> 'id'
+        FROM public.pending pe
+       CROSS JOIN LATERAL jsonb_array_elements(
+               CASE WHEN jsonb_typeof(pe.items) = 'array' THEN pe.items ELSE '[]'::jsonb END) AS it(item)
+       CROSS JOIN LATERAL jsonb_array_elements(
+               CASE WHEN jsonb_typeof(it.item -> 'combo' -> 'produtos') = 'array' THEN it.item -> 'combo' -> 'produtos' ELSE '[]'::jsonb END) AS x(e)
+       WHERE pe.tenant_id = v_tenant
+    ) u
+   WHERE u.id = ANY (v_imp.criados::text[]);
+
+  -- 7.1b Usado direto: vendido, numa comanda aberta, num pedido do delivery,
+  -- com entrada de estoque, numa nota, num combo, ou como opção de um grupo
+  -- que não é de um produto desta importação.
   FOREACH v_id IN ARRAY v_imp.criados LOOP
-    IF NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id = v_id AND p.tenant_id = v_tenant) THEN
-      v_ja_removidos := v_ja_removidos + 1;
+    IF v_id = ANY (v_manter) THEN
       CONTINUE;
     END IF;
-
-    v_em_uso :=
-         EXISTS (SELECT 1 FROM public.venda_itens vi WHERE vi.product_id = v_id)
+    IF EXISTS (SELECT 1 FROM public.venda_itens vi WHERE vi.product_id = v_id)
       OR EXISTS (SELECT 1 FROM public.pending pe
                   CROSS JOIN LATERAL jsonb_array_elements(
                     CASE WHEN jsonb_typeof(pe.items) = 'array' THEN pe.items ELSE '[]'::jsonb END) AS it(item)
@@ -594,27 +705,59 @@ BEGIN
       OR EXISTS (SELECT 1 FROM public.grupo_escolha_itens gi
                    JOIN public.grupos_escolha ge ON ge.id = gi.grupo_id
                   WHERE gi.produto_id = v_id
-                    AND (ge.produto_id IS NULL OR NOT (ge.produto_id = ANY (v_imp.criados))));
+                    AND (ge.produto_id IS NULL OR NOT (ge.produto_id = ANY (v_imp.criados)))) THEN
+      v_manter := v_manter || v_id;
+    END IF;
+  END LOOP;
 
-    IF NOT v_em_uso THEN
+  -- 7.1c A opção do grupo de um produto que fica, fica junto: o principal
+  -- vendido continua com o grupo Tamanho inteiro. Até não mudar mais.
+  LOOP
+    SELECT COALESCE(array_agg(DISTINCT gi.produto_id), '{}'::bigint[]) INTO v_mais
+      FROM public.grupo_escolha_itens gi
+      JOIN public.grupos_escolha ge ON ge.id = gi.grupo_id
+     WHERE gi.produto_id = ANY (v_imp.criados)
+       AND NOT (gi.produto_id = ANY (v_manter))
+       AND ge.produto_id = ANY (v_manter);
+    EXIT WHEN cardinality(v_mais) = 0;
+    v_manter := v_manter || v_mais;
+  END LOOP;
+
+  -- 7.1d Apagar ou desligar. Quem tem grupo vem antes das opções: se apagar o
+  -- principal esbarrar numa referência que a lista acima não conhece, ele fica
+  -- desligado e as opções do grupo dele ficam junto.
+  FOR v_id IN
+    SELECT c.id
+      FROM unnest(v_imp.criados) WITH ORDINALITY AS c(id, n)
+     ORDER BY EXISTS (SELECT 1 FROM public.grupos_escolha ge WHERE ge.produto_id = c.id) DESC, c.n
+  LOOP
+    IF NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id = v_id AND p.tenant_id = v_tenant) THEN
+      v_ja_removidos := v_ja_removidos + 1;
+      CONTINUE;
+    END IF;
+
+    IF NOT (v_id = ANY (v_manter)) THEN
       BEGIN
         DELETE FROM public.products WHERE id = v_id;
         v_removidos := v_removidos + 1;
         CONTINUE;
       EXCEPTION WHEN foreign_key_violation THEN
-        -- Uma referência que a lista acima não conhece: fica, desligado.
-        NULL;
+        v_manter := v_manter || v_id || ARRAY(
+          SELECT gi.produto_id
+            FROM public.grupo_escolha_itens gi
+            JOIN public.grupos_escolha ge ON ge.id = gi.grupo_id
+           WHERE ge.produto_id = v_id);
       END;
     END IF;
     UPDATE public.products SET active = false WHERE id = v_id;
     v_desligados := v_desligados + 1;
   END LOOP;
 
-  -- 7.2 Os atualizados: voltar o preço e a categoria de antes, só se ninguém
-  -- mudou depois da importação.
+  -- 7.2 Os atualizados: voltar o preço, a categoria e o ligado de antes, só
+  -- se ninguém mudou depois da importação.
   FOR v_mudanca IN SELECT e.value FROM jsonb_array_elements(v_imp.atualizados) AS e LOOP
     v_id := (v_mudanca ->> 'id')::bigint;
-    SELECT p.price, p.category INTO v_atual
+    SELECT p.price, p.category, p.active INTO v_atual
       FROM public.products p
      WHERE p.id = v_id
        AND p.tenant_id = v_tenant
@@ -624,10 +767,15 @@ BEGIN
       CONTINUE;
     END IF;
     IF v_atual.price = (v_mudanca -> 'depois' ->> 'price')::numeric
-       AND v_atual.category = v_mudanca -> 'depois' ->> 'category' THEN
+       AND v_atual.category = v_mudanca -> 'depois' ->> 'category'
+       AND (jsonb_typeof(v_mudanca -> 'depois' -> 'active') IS DISTINCT FROM 'boolean'
+            OR v_atual.active IS NOT DISTINCT FROM (v_mudanca -> 'depois' ->> 'active')::boolean) THEN
       UPDATE public.products
          SET price = (v_mudanca -> 'antes' ->> 'price')::numeric,
-             category = v_mudanca -> 'antes' ->> 'category'
+             category = v_mudanca -> 'antes' ->> 'category',
+             active = CASE WHEN jsonb_typeof(v_mudanca -> 'antes' -> 'active') = 'boolean'
+                           THEN (v_mudanca -> 'antes' ->> 'active')::boolean
+                           ELSE active END
        WHERE id = v_id;
       v_restaurados := v_restaurados + 1;
     ELSE

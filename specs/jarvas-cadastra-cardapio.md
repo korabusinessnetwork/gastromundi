@@ -20,17 +20,20 @@ Entra nesta rodada uma conversa guiada, pronta para ser montada no painel do Jar
   destino lembrado) e tamanhos (um produto por tamanho, ou um produto com a escolha do tamanho). A tela
   inicial mostra o jeito guardado e o botão "Mudar o jeito de cadastrar".
 - **Iguais e parecidos, um a um, com botões, sem IA**: o do PDF e o cadastrado lado a lado (nome, preço,
-  categoria), "Atualizar o que já tem", "Manter como está", "Cadastrar como novo" e "Fazer igual para os
-  próximos".
+  categoria, e "Desligado" quando ele está fora do caixa), "Atualizar o que já tem" ("Religar e atualizar"
+  com o cadastrado desligado), "Manter como está", "Cadastrar como novo" e "Fazer igual para os próximos".
+  Um produto é o nome e a categoria: a Calabresa da pizza e a da esfiha são dois produtos (ajuste 1).
 - **Os novos entram direto** e o **resumo** diz o que entrou, o que mudou e o que ficou, as categorias
   novas, e traz o **"Desfazer esta importação"** com o prazo ("Pode desfazer até amanhã às 14:10"). A tela
   inicial também oferece desfazer a última importação enquanto ela está no prazo.
 - **Permissão Jarvas** nova em `src/constants/roles.js`, com rótulo ("Jarvas, o assistente") e descrição na
   tela de permissões de Usuários (a matriz por cargo e o acesso por funcionário listam as chaves de
-  `PERMISSION_KEYS`); ligada por padrão para admin e gerente, desligada para caixa e garçom.
+  `PERMISSION_KEYS`); ligada por padrão para admin e gerente, desligada para caixa e garçom. O cadastro pelo
+  Jarvas pede também a permissão **Cadastro de produtos** e o plano com o **cardápio**, como a tela de
+  Produtos (ajuste 1).
 - **No banco** (migration `20270218_jarvas_importacao_de_cardapio.sql`): o jeito de cadastrar de cada
   estabelecimento, o registro de cada importação para o Desfazer, e as funções que gravam conferindo cargo,
-  cadastro ativo, permissão Jarvas, plano com o Jarvas e mensalidade.
+  cadastro ativo, permissões Jarvas e Cadastro de produtos, plano com o Jarvas e o cardápio, e mensalidade.
 - **Função de borda nova** `jarvas-ler-cardapio`: a leitura pelo Claude, no servidor.
 
 Por que a tela é intuitiva: a próxima ação é sempre um botão grande com o que ele faz escrito nele, e a
@@ -73,7 +76,8 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
   3. **Novos: cadastra direto, com resumo e Desfazer.**
   4. **O jeito de cadastrar: pergunta na primeira vez e lembra, por estabelecimento.**
   5. **Quem usa: admin ou gerente com a permissão Jarvas, no plano com o Jarvas**, conferido também no
-     servidor.
+     servidor. No ajuste 1 entraram também a permissão Cadastro de produtos e o módulo cardápio, os mesmos
+     da tela de Produtos (ver a seção do ajuste).
 - O que já existia e foi reaproveitado: a leitura de PDF de texto (`pdfExtrator.js` e as regras de
   `pdfCardapio.js`), o OCR no aparelho (`ocrTesseract.js`), a leitura grátis do Google (`iaCardapio.js` e a
   função `ler-cardapio-ia`, sem mudança), o normalizador da resposta da IA (`normalizarItensIA`) e os
@@ -94,18 +98,19 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
     "Hambúrguer Artesanal Salada" dão 0,58 (o maior par que não pode juntar); "Pizza Calabresa" e "Pizza
     Mussarela" dão 0,42. O limiar fica entre 0,58 e 0,75, mais perto do lado diferente, porque perguntar à
     toa custa um toque e não perguntar cria um produto duplicado.
-  - **Idêntico não pergunta**: mesmo nome (chave), mesmo preço e mesma categoria entram no resumo como "já
-    estavam cadastrados iguais". Igual de nome com preço ou categoria diferente pergunta, e não oferece
-    "Cadastrar como novo" (nasceria um segundo produto com o mesmo nome, o que quebra a regra do importador
-    de um nome por estabelecimento); com "Fazer igual para os próximos" em "Cadastrar como novo", o igual de
-    nome fica como está.
+  - **Idêntico não pergunta**: mesmo nome (chave), mesmo preço e mesma categoria, com o cadastrado ligado,
+    entram no resumo como "já estavam cadastrados iguais". Igual de nome na mesma categoria com preço
+    diferente, ou com o cadastrado desligado, pergunta "igual", e não oferece "Cadastrar como novo" (nasceria
+    um segundo produto igual); com "Fazer igual para os próximos" em "Cadastrar como novo", esse fica como
+    está. O mesmo nome só em outra categoria pergunta "outra-categoria", com "Cadastrar como novo" primeiro e
+    em destaque (ajuste 1).
   - **"Atualizar o que já tem" troca o preço e a categoria; o nome continua o do estabelecimento.** O nome
     curto do botão do PDV, os relatórios e as fichas técnicas usam o nome cadastrado; a pessoa que quer o
     nome do PDF escolhe "Cadastrar como novo". Atualizar o que não muda nada (mesmo preço e categoria) não
     grava, e conta como igual. O mesmo cadastrado atualizado por dois itens do PDF entra uma vez, com a
     última resposta.
-  - **Repetido no PDF** (mesma chave duas vezes, por exemplo em duas seções) entra uma vez, a primeira, e o
-    resumo conta.
+  - **Repetido no PDF** (mesmo nome na mesma categoria duas vezes) entra uma vez, a primeira, e o resumo
+    conta. O mesmo nome em seções diferentes são produtos diferentes (ajuste 1).
   - **Tamanhos**: "P 40,00 M 50,00 G 60,00" numa linha vira um item por tamanho ("Pizza Calabresa P"...), e
     "Pizza Calabresa G" no fim do nome é reconhecido como tamanho. Conferido como o sistema cadastra opções
     hoje: o grupo de escolha (20261128) tem como opção sempre um produto do cardápio, o cadastro de produtos
@@ -142,9 +147,10 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
     operação (estoque, fichas, combos, fotos), e desfazer às cegas apagaria o que a pessoa construiu em cima
     deles. Passado o prazo, o ajuste é na tela de Produtos. Desfaz uma vez só.
   - **Produto criado que já foi usado não é apagado no Desfazer: fica cadastrado e desligado.** "Usado" é:
-    vendido (`venda_itens`), numa comanda aberta (`pending`), num pedido do delivery, com entrada de estoque,
-    numa nota de entrada, num combo (principal ou item), ou como opção de um produto que não é desta
-    importação. Apagar o vendido deixaria a venda sem o produto (a chave da venda vira nula) e o histórico
+    vendido (`venda_itens.product_id`, e também dentro da composição da venda, como o tamanho escolhido ou
+    o produto do combo), numa comanda aberta (`pending`, no item e dentro de `combo`), num pedido do
+    delivery, com entrada de estoque, numa nota de entrada, num combo (principal ou item), ou como opção de
+    um produto que não é desta importação. A opção do grupo de um produto que fica, fica junto (ajuste 1). Apagar o vendido deixaria a venda sem o produto (a chave da venda vira nula) e o histórico
     perderia a ligação; desligado, ele sai do caixa e do delivery e o histórico fica. A linha do delivery
     criada sozinha quando o produto nasce (publicação automática) não conta como uso. Uma referência que a
     lista não conhece e impede apagar também deixa o produto desligado.
@@ -163,18 +169,18 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
     funções chamam. A permissão Jarvas no banco é lida como o app lê (`mesclarPermissoes`): a da pessoa,
     senão a do cargo no estabelecimento, senão o padrão do cargo (ligada para admin e gerente). Plano por
     `tenant_tem_modulo(..., 'jarvas') IS NOT TRUE`, mensalidade por `assinatura_ativa(...) IS NOT TRUE`.
-  - **O cadastro é lido de novo a cada PDF** (a comparação precisa do que existe agora). Se essa leitura
-    falha, a conversa para com "Não consegui ler os produtos que você já tem", em vez de seguir sem
-    comparar (o que cadastraria tudo como novo).
+  - **O cadastro é lido de novo a cada PDF** (a comparação precisa do que existe agora), inteiro e em páginas
+    de 1000 (ajuste 1). Se essa leitura falha, em qualquer página, a conversa para com "Não consegui ler os
+    produtos que você já tem", em vez de seguir sem comparar (o que cadastraria tudo como novo).
   - **Guardar o jeito de cadastrar que falha não trava a importação**: a conversa segue e avisa "Na próxima
     importação eu pergunto de novo".
 
 ## 4. Arquivos
 - Motor (regras puras com teste): `src/features/importacao/regras/semelhanca.js`,
   `leituraDoCardapio.js`, `planoDoCardapio.js`; `ocrTesseract.js` (a função `pdfParaLinhasOCR`).
-- Dados: `src/features/importacao/dados/cardapioPeloJarvas.js` (funções do banco);
-  `src/features/jarvas/dados/leituraPeloJarvas.js` (a função de borda).
-- Jarvas: `src/features/jarvas/regras/acessoAoCardapio.js`, `conversaDoCardapio.js`;
+- Dados: `src/features/importacao/dados/cardapioPeloJarvas.js` (funções do banco e a leitura do cadastro
+  em páginas); `src/features/jarvas/dados/leituraPeloJarvas.js` (a função de borda).
+- Jarvas: `src/features/jarvas/regras/acessoAoCardapio.js`, `conversaDoCardapio.js`, `chaveDaImportacao.js`;
   `src/features/jarvas/hooks/useImportarCardapio.js`; `src/features/jarvas/desktop/ImportarCardapio.jsx`,
   `ImportarCardapioComparacao.jsx`, `ImportarCardapioLado.jsx`, `ImportarCardapioResumo.jsx`,
   `ImportarCardapioProgresso.jsx`, `ImportarCardapioFala.jsx`, `ImportarCardapioOpcao.jsx`, cada um com o
@@ -262,7 +268,14 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
 - **PDF escaneado de foto torta**: o OCR erra nomes; mais de 20% de nomes estranhos deixa a leitura confusa.
 - **PDF maior que 6 MB** para o Jarvas: recusado no aparelho, sem gastar pergunta ("Envie só as páginas do
   cardápio"); a leitura grátis aceita até 10 MB.
-- **O mesmo produto em duas seções do PDF**: entra uma vez (a primeira); o resumo conta.
+- **O mesmo nome em duas seções do PDF** (Calabresa em Pizzas e em Esfihas): dois produtos, um em cada
+  categoria. O mesmo nome duas vezes na mesma seção entra uma vez (a primeira); o resumo conta.
+- **Calabresa da esfiha com a Calabresa da pizza já cadastrada**: pergunta, com "Cadastrar como novo" em
+  destaque; "Atualizar o que já tem" mudaria a pizza para o preço e a categoria da esfiha.
+- **Produto do PDF igual a um desligado**: pergunta, com "Desligado" no lado do cadastrado e "Religar e
+  atualizar"; "Manter como está" deixa desligado.
+- **Mais de 1000 produtos no cadastro** (varejo, ou muitos desligados): a comparação lê todos, em páginas.
+- **A conexão cai depois de gravar**: o "Tentar de novo" manda a mesma chave e recebe a mesma importação.
 - **Dois itens do PDF parecidos com o mesmo cadastrado**: são duas perguntas; se as duas atualizarem, vale a
   última.
 - **"Coca" sozinha e "Coca-Cola lata 350ml"**: parecido (a pergunta custa um toque).
@@ -270,6 +283,8 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
   segunda compara com o cadastro lido quando ela mandou o PDF, então pode criar um produto que a primeira
   acabou de criar. O Desfazer de cada uma resolve.
 - **Produto vendido entre a importação e o Desfazer**: fica, desligado; a venda continua apontando para ele.
+  Vale também para o tamanho vendido como escolha (o "G" da Pizza X): fica, desligado, e o grupo Tamanho do
+  principal continua inteiro.
 - **Preço editado na tela de Produtos depois da importação**: o Desfazer não volta esse produto e diz que
   ele foi mudado depois.
 - **Produto criado e apagado à mão antes do Desfazer**: contado como "já tinha sido apagado".
@@ -292,10 +307,12 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
    sendo ligado" (falha fechada) e não gasta pergunta.
 3. **A migration** `20270218_jarvas_importacao_de_cardapio.sql` no SQL Editor. Sem ela, a tela mostra "O
    cadastro de cardápio pelo Jarvas ainda está sendo ligado. Tente de novo mais tarde." e não oferece o
-   envio do PDF.
+   envio do PDF. Ela tira a assinatura de quatro parâmetros de `jarvas_importar_cardapio` (da primeira
+   versão, nunca aplicada em produção) antes de criar a de cinco, com a chave.
 4. **Conferência em produção, só lendo**: as duas tabelas com RLS e as duas regras; `has_function_privilege`
-   das cinco funções (nenhuma para `anon`, a de quem cadastra nenhuma para `authenticated`); e o vigia sem
-   diferença.
+   das cinco funções (nenhuma para `anon`, a de quem cadastra nenhuma para `authenticated`), com
+   `jarvas_importar_cardapio(text, jsonb, jsonb, jsonb, uuid)` e sem a de quatro parâmetros; o índice único
+   `jarvas_importacoes_cardapio_chave_idx`; e o vigia sem diferença.
 5. **A rodada 217 liga o botão no painel** (seção 8).
 
 ## 8. Como ligar no painel do Jarvas (rodada 217)
@@ -303,6 +320,7 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
 import ImportarCardapio from "@/features/jarvas/desktop/ImportarCardapio";
 import { acessoAoCadastroDeCardapio } from "@/features/jarvas/regras/acessoAoCardapio";
 
+// pede a permissão Jarvas e a Cadastro de produtos, e o plano com o Jarvas e o cardápio
 const podeCadastrarCardapio = acessoAoCadastroDeCardapio(currentUser, moduloHabilitado).pode;
 const [cadastrandoCardapio, setCadastrandoCardapio] = useState(false);
 
@@ -339,8 +357,119 @@ cenarios-banco` 1195 conferências, 0 falhas, com a migration nova aplicando dua
 - **A leitura grátis do Google** continua com o teto diário da função `ler-cardapio-ia` (50 por
   estabelecimento) e conta como a aba Importar e Exportar conta.
 - **O painel do Jarvas** (conversa e alertas) continua liberado pela `ehGerencia`; usar a permissão Jarvas
-  nele é da rodada 217.
+  nele é da rodada 217. Quando a 217 ligar, a descrição da permissão volta a falar da conversa.
+- **O interruptor Jarvas aparece para caixa e garçom** na tela de Usuários, onde ligar não faz nada (o banco
+  exige gerente ou admin). A descrição diz para quem vale; esconder o interruptor por cargo mexe no editor
+  de permissões inteiro (as outras chaves não têm esse conceito) e fica para quando houver uma segunda
+  permissão assim.
 - **O cadastro lido no começo** pode ficar velho se outra pessoa cadastrar enquanto a conversa está aberta
   (ver os edge cases); o Desfazer cobre.
+- **O Desfazer lê a composição de todas as vendas do estabelecimento** (uma vez por desfazer, que acontece
+  no máximo uma vez por importação). Limitar às vendas desde a importação deixaria a leitura curta num
+  histórico grande, mas a hora da venda feita sem internet é a do aparelho, e um relógio atrasado faria o
+  tamanho vendido escapar da conferência. Fica como otimização futura, com uma margem medida.
 - **A leitura pelo Jarvas manda o PDF inteiro**: um cardápio com muitas páginas de fotos gasta mais tokens
   sem ajudar; mandar só as páginas que a leitura grátis não entendeu é uma otimização futura.
+
+## Ajuste 1 da revisão (2026-12-19)
+A revisão independente devolveu quatro pontos obrigatórios e quatro menores. Todos foram conferidos no código
+e se confirmaram; todos foram corrigidos.
+
+### Obrigatórios
+1. **O Desfazer apagava o tamanho vendido como escolha.** Com "um produto com a escolha do tamanho", a venda
+   grava o principal em `venda_itens.product_id` e o tamanho só em `venda_itens.composicao`
+   (`escolhas[].produtoId`); a comanda aberta guarda o mesmo em `items[].combo`. A conferência de uso olhava
+   só o `product_id` e o id de primeiro nível da comanda, e isentava a opção do grupo cujo principal era da
+   importação. Agora o desfazer (7.1 da migration) lê uma vez só a composição das vendas e o `combo` das
+   comandas abertas do estabelecimento (escolhas e produtos do combo), junta com o uso direto de antes, e
+   faz a opção do grupo de um produto que fica ficar junto, até não mudar mais. Quem tem grupo é apagado
+   antes das opções: se o principal esbarrar numa referência desconhecida, ele e as opções dele ficam,
+   desligados. Prova: bloco 11 do cenário 109, visto falhando antes ("FALHOU: 11. o tamanho G vendido como
+   escolha fica cadastrado, desligado"), com a escolha e o produto do combo numa venda e numa comanda
+   aberta; a guarda SQL ("o usado dentro da venda ou da comanda conta", "a opção do grupo de um produto que
+   fica, fica junto").
+2. **O mesmo nome em seções diferentes sumia ou só podia sobrescrever o outro.** Decisão: um produto é o
+   nome e a categoria. `aplicarMetodo` tira repetido pelo nome e pela categoria; `compararComCadastro`
+   compara primeiro com o de mesmo nome na mesma categoria, e o mesmo nome só em outra categoria vira a
+   pergunta "outra-categoria", com os três botões e "Cadastrar como novo" primeiro e em destaque (atualizar
+   ali mudaria o preço e a categoria de um produto que já vende; o novo é o que menos estraga se a pessoa
+   tocar sem ler, e o Desfazer apaga). `montarGravacao` acha produto e grupo pelo nome e pela categoria, e
+   o grupo de tamanhos guarda a categoria. A regra "um nome por estabelecimento" que o spec citava era do
+   importador da planilha; o cadastro de produtos e o banco aceitam o mesmo nome em categorias diferentes.
+   Prova: `planoDoCardapio.test.js` ("o mesmo nome em seções diferentes (Calabresa da pizza e da esfiha)
+   são dois produtos", "o mesmo nome em outra categoria pergunta, e oferece cadastrar como novo em
+   destaque", "com o mesmo nome nas duas categorias, cada um do PDF é comparado com o da sua categoria", "o
+   grupo aponta para o produto da sua categoria quando o mesmo nome existe em outra seção"); componente ("a
+   Calabresa da esfiha contra a da pizza").
+3. **A comparação lia no máximo 1000 produtos.** Nova `buscarCadastroParaComparar` em
+   `importacao/dados/cardapioPeloJarvas.js`, com `lerEmPaginas` e `.order("id").range(...)`: só devolve
+   dado quando todas as páginas vieram; uma página que falha recusa a leitura inteira, e a conversa para com
+   "Não consegui ler os produtos que você já tem". Prova: `cardapioPeloJarvas.test.js` ("lê mais de 1000
+   produtos, em páginas", 1234 simulados; "uma página que falha recusa a leitura inteira"); componente
+   ("sem conseguir ler o cadastro inteiro, para e não cadastra nada como novo").
+4. **O cadastro pelo Jarvas furava a permissão Cadastro de produtos e o módulo Cardápio.** Decisão: exigir
+   os dois, os mesmos da tela de Produtos, em vez de levar ao dono a ideia de que a permissão Jarvas basta (o
+   Jarvas cria produtos e muda preço e categoria; não pode abrir uma porta que a tela de Produtos fecha).
+   `acessoAoCadastroDeCardapio` e `jarvas_quem_cadastra_cardapio` conferem a permissão `produtos` lida como
+   a Jarvas (pessoa, senão cargo no estabelecimento, senão padrão) e `tenant_tem_modulo(v_tenant,
+   'cardapio') IS NOT TRUE`; a função de borda herda pela `jarvas_acesso_cardapio`. Prova: bloco 12 do
+   cenário 109, visto falhando antes ("FALHOU: 12. o gerente sem a permissão Cadastro de produtos não
+   importa"); `acessoAoCardapio.test.js` (2 testes novos, vistos falhando); componente ("o gerente sem a
+   permissão Cadastro de produtos vê o motivo").
+
+### Menores
+1. **A descrição da permissão** passou a dizer só o que vale hoje e para quem: "Cadastrar o cardápio pelo PDF
+   com o Jarvas. Vale para gerente e administrador que também tenham Cadastro de produtos." Esconder o
+   interruptor para caixa e garçom ficou como resíduo (ver Resíduos). Prova: `roles.test.js`, visto falhando.
+2. **O desligado não passa calado.** O idêntico desligado vira pergunta "igual"; o lado do cadastrado mostra
+   "Desligado"; "Atualizar o que já tem" vira "Religar e atualizar" e grava `religar`; o registro guarda o
+   ligado de antes e de depois, e o Desfazer desliga de novo (só se ninguém mudou depois). Prova: bloco 14
+   do cenário 109, visto falhando antes; `planoDoCardapio.test.js` ("o idêntico desligado não passa
+   calado", "atualizar o desligado religa"); componente ("o cadastrado desligado aparece como desligado, e
+   atualizar religa").
+3. **Gravar uma vez só.** Cada gravação leva uma chave gerada no aparelho (`novaChaveDeImportacao`, uuid v4
+   com reserva para navegador sem `randomUUID`), a mesma no "Tentar de novo". O banco guarda a chave
+   (`chave uuid`, índice único por estabelecimento) e, depois da trava, devolve a importação que existe com
+   `repetida: true`, sem gravar nada. Prova: bloco 13 do cenário 109, visto falhando antes (a mesma chave na
+   loja B é outra importação); `chaveDaImportacao.test.js`; `cardapioPeloJarvas.test.js` (a chave vai na
+   chamada); componente ("a gravação recusada... deixa tentar de novo", com a mesma chave nas duas).
+4. **Prevenção de erro e estados.** O PDF acima de 6 MB não mostra "Pedir ao Jarvas para ler" e diz "A
+   leitura pelo Jarvas aceita PDF de até 6 MB. Para usar, envie só as páginas do cardápio."; a falha ao ler
+   o jeito de cadastrar ou a última importação (que não seja a migration ausente) vira erro com "Tentar de
+   novo", em vez de seguir como primeira vez; a confirmação do Desfazer só com atualizações diz "Desfazer
+   volta o 1 atualizado ao que era." Prova: componente ("PDF acima de 6 MB", "falha de rede ao ler o jeito
+   de cadastrar"); `conversaDoCardapio.test.js` ("importação só com atualizações"), vistos falhando.
+
+### Critérios novos
+19. O Desfazer não apaga o tamanho vendido como escolha nem o produto usado dentro de um combo, na venda ou
+    na comanda aberta: ficam, desligados, e as opções do grupo de um principal que fica ficam junto. Prova:
+    bloco 11 do cenário 109; guarda SQL.
+20. Um produto é o nome e a categoria: o mesmo nome em seções diferentes do PDF são dois produtos, e o mesmo
+    nome em outra categoria do cadastro pergunta com "Cadastrar como novo" em destaque. Prova:
+    `planoDoCardapio.test.js`; componente.
+21. A comparação lê o cadastro inteiro, em páginas, e para se uma página falha. Prova:
+    `cardapioPeloJarvas.test.js`; componente.
+22. Cadastrar pelo Jarvas pede também a permissão Cadastro de produtos e o plano com o cardápio, na tela, no
+    banco e na função de borda. Prova: bloco 12 do cenário 109; `acessoAoCardapio.test.js`; componente;
+    guarda SQL.
+23. O cadastrado desligado aparece como desligado, e atualizar religa, com o Desfazer desligando de novo.
+    Prova: bloco 14 do cenário 109; `planoDoCardapio.test.js`; componente.
+24. A mesma gravação mandada de novo devolve a importação que existe, sem cadastrar duas vezes, e nunca a
+    de outro estabelecimento. Prova: bloco 13 do cenário 109; `chaveDaImportacao.test.js`; componente.
+25. A leitura pelo Jarvas não é oferecida para PDF acima de 6 MB, a falha ao abrir pede "Tentar de novo", e
+    a confirmação do Desfazer não fala em apagar quando nada entrou. Prova: componente;
+    `conversaDoCardapio.test.js`.
+26. A descrição da permissão Jarvas diz só o que ela faz hoje e para quem vale. Prova: `roles.test.js`.
+
+### Resultado do ajuste 1
+26 de 26 critérios em sim. Vistos falhando antes, pelo motivo certo: os blocos 11, 12, 13 e 14 do cenário
+109, rodados um a um contra a migration da construção ("FALHOU: 11. o tamanho G vendido como escolha fica
+cadastrado, desligado", "FALHOU: 12. o gerente sem a permissão Cadastro de produtos não importa", "FALHOU: 13.
+a primeira gravação com a chave cadastra", "FALHOU: 14. religar volta o produto para o caixa e o delivery");
+os testes novos do acesso (2), do plano (8, um deles reordenado porque passava por acaso), da frase do
+Desfazer, dos dados (4), da chave (sem o módulo), da permissão e do componente (a tela lia o cadastro pelo
+caminho antigo). A guarda SQL foi estendida depois da migration, como registro do que o cenário já provou.
+Testes novos: 31 (2 no acesso, 9 no plano, 1 nas frases, 3 nos dados, 3 na chave, 6 no componente, 6 na
+guarda e 1 na permissão); 20 conferências novas no cenário 109 (87 no total). `npm run lint` sem erro; `npm
+test` 534 arquivos e 7644 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1215 conferências, 0
+falhas, com a migration aplicando de novo sem erro.

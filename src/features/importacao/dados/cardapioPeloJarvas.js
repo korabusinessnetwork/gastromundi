@@ -8,6 +8,7 @@
 // ──────────────────────────────────────────────────────────────────
 
 import { supabase } from "@/lib/supabase";
+import { lerEmPaginas } from "@/lib/dados/paginacao";
 import { metodoValido } from "../regras/planoDoCardapio";
 
 export const CADASTRO_AINDA_SENDO_LIGADO =
@@ -60,15 +61,34 @@ export async function salvarMetodoDoCardapio(metodo) {
 }
 
 /**
- * Grava a importação inteira (saída de montarGravacao). O nome do arquivo vai
- * só para o registro; o banco confere cada linha de novo.
+ * O cadastro inteiro do estabelecimento, para a comparação (ajuste 1 da
+ * revisão). O PostgREST corta em 1000 linhas sem avisar: a leitura vem em
+ * páginas, por ordem de id, e só devolve dado quando todas as páginas vieram.
+ * Os desligados entram: o igual desligado também é igual.
+ * @returns {Promise<{data: Array<{id:number, name:string, price:number, category:string, active:boolean}>|null, error: any}>}
  */
-export async function gravarImportacaoDoCardapio({ arquivo, criar, atualizar, grupos }) {
+export async function buscarCadastroParaComparar() {
+  try {
+    return await lerEmPaginas((de, ate) =>
+      supabase.from("products").select("id, name, price, category, active").order("id", { ascending: true }).range(de, ate));
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
+/**
+ * Grava a importação inteira (saída de montarGravacao). O nome do arquivo vai
+ * só para o registro; o banco confere cada linha de novo. A `chave` é gerada
+ * no aparelho uma vez por importação e vai igual no "Tentar de novo": se a
+ * primeira chamada já gravou, o banco devolve a importação que existe.
+ */
+export async function gravarImportacaoDoCardapio({ arquivo, chave, criar, atualizar, grupos }) {
   const { data, erro } = await chamar("jarvas_importar_cardapio", {
     p_arquivo: String(arquivo ?? "").slice(0, 120),
     p_criar: (criar ?? []).map(({ nome, preco, categoria }) => ({ nome, preco, categoria })),
-    p_atualizar: (atualizar ?? []).map(({ id, preco, categoria }) => ({ id, preco, categoria })),
+    p_atualizar: (atualizar ?? []).map(({ id, preco, categoria, religar }) => ({ id, preco, categoria, ...(religar ? { religar: true } : {}) })),
     p_grupos: grupos ?? [],
+    p_chave: chave ?? null,
   });
   return { resultado: erro ? null : data, erro };
 }

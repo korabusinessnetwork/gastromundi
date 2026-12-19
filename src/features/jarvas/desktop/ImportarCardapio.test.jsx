@@ -20,11 +20,9 @@ const dados = vi.hoisted(() => ({
   gravarImportacaoDoCardapio: vi.fn(),
   desfazerImportacaoDoCardapio: vi.fn(),
   buscarUltimaImportacaoDoCardapio: vi.fn(),
+  buscarCadastroParaComparar: vi.fn(),
 }));
 vi.mock("@/features/importacao/dados/cardapioPeloJarvas", async (original) => ({ ...(await original()), ...dados }));
-
-const cadastro = vi.hoisted(() => ({ buscarProdutosParaMigracao: vi.fn() }));
-vi.mock("@/features/importacao/dados/produtos", () => cadastro);
 
 const leitura = vi.hoisted(() => ({
   pdfParaLinhas: vi.fn(),
@@ -35,11 +33,11 @@ const leitura = vi.hoisted(() => ({
 vi.mock("@/features/importacao/regras/pdfExtrator", () => ({ pdfParaLinhas: leitura.pdfParaLinhas }));
 vi.mock("@/features/importacao/regras/ocrTesseract", () => ({ pdfParaLinhasOCR: leitura.pdfParaLinhasOCR }));
 vi.mock("@/features/importacao/dados/iaCardapio", () => ({ lerCardapioComIA: leitura.lerCardapioComIA }));
-vi.mock("@/features/jarvas/dados/leituraPeloJarvas", () => ({ lerCardapioPeloJarvas: leitura.lerCardapioPeloJarvas }));
+vi.mock("@/features/jarvas/dados/leituraPeloJarvas", () => ({ lerCardapioPeloJarvas: leitura.lerCardapioPeloJarvas, MAX_BYTES_PDF_JARVAS: 6 * 1024 * 1024 }));
 
 import ImportarCardapio from "./ImportarCardapio";
 
-const gerente = { id: 1, username: "gil", role: "gerente", permissions: { jarvas: true } };
+const gerente = { id: 1, username: "gil", role: "gerente", permissions: { jarvas: true, produtos: true } };
 const comJarvas = () => true;
 const pdf = (nome = "cardapio.pdf", tamanho = 1000) => {
   const arquivo = new File(["%PDF-1.4"], nome, { type: "application/pdf" });
@@ -50,7 +48,7 @@ const enviar = async (arquivo = pdf()) => {
   const campo = await screen.findByLabelText("Escolher o PDF do cardápio");
   fireEvent.change(campo, { target: { files: [arquivo] } });
 };
-const produto = (id, name, price, category) => ({ id, name, price, category, active: true });
+const produto = (id, name, price, category, active = true) => ({ id, name, price, category, active });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -65,7 +63,7 @@ beforeEach(() => {
   dados.desfazerImportacaoDoCardapio.mockResolvedValue({
     resultado: { removidos: 3, desligados: 0, restaurados: 0, mudados_depois: 0, ja_removidos: 0 }, erro: null,
   });
-  cadastro.buscarProdutosParaMigracao.mockResolvedValue({ data: [], error: null });
+  dados.buscarCadastroParaComparar.mockResolvedValue({ data: [], error: null });
   leitura.pdfParaLinhas.mockResolvedValue(["LANCHES", "X-Bacon 28,00", "X-Salada 24,00", "BEBIDAS", "Suco 9,00"]);
   leitura.pdfParaLinhasOCR.mockResolvedValue([]);
   leitura.lerCardapioComIA.mockResolvedValue({ produtos: [], avisos: [] });
@@ -78,6 +76,25 @@ describe("quem usa", () => {
     render(<ImportarCardapio onFechar={() => {}} />);
     expect(await screen.findByText(/não tem a permissão Jarvas/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Escolher o PDF do cardápio")).not.toBeInTheDocument();
+  });
+
+  it("o gerente sem a permissão Cadastro de produtos vê o motivo e não vê o envio do PDF (ajuste 1 da revisão)", async () => {
+    sessao.current = { currentUser: { ...gerente, permissions: { jarvas: true, produtos: false } }, moduloHabilitado: comJarvas };
+    render(<ImportarCardapio onFechar={() => {}} />);
+    expect(await screen.findByText(/não tem a permissão Cadastro de produtos/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Escolher o PDF do cardápio")).not.toBeInTheDocument();
+    expect(dados.buscarMetodoDoCardapio).not.toHaveBeenCalled();
+  });
+
+  it("falha de rede ao ler o jeito de cadastrar: mostra o erro e tenta de novo, sem tratar como a primeira vez", async () => {
+    dados.buscarMetodoDoCardapio
+      .mockResolvedValueOnce({ metodo: { secoes: {} }, indisponivel: false, erro: "Não consegui falar com o sistema agora. Confira a internet e tente de novo." })
+      .mockResolvedValueOnce({ metodo: { categorias: "secoes", tamanhos: "um_por_tamanho", secoes: {} }, indisponivel: false, erro: null });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não consegui falar com o sistema agora.");
+    expect(screen.queryByLabelText("Escolher o PDF do cardápio")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText(/Jeito de cadastrar guardado. Categorias: as seções do PDF/)).toBeInTheDocument();
   });
 
   it("fora do plano com o Jarvas, diz que o plano não inclui", async () => {
@@ -110,6 +127,7 @@ describe("o caminho feliz", () => {
     expect(await screen.findByText("Pronto. Cadastrei 3 produtos novos.")).toBeInTheDocument();
     expect(dados.gravarImportacaoDoCardapio).toHaveBeenCalledWith({
       arquivo: "cardapio.pdf",
+      chave: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
       criar: [
         { nome: "X-Bacon", preco: 28, categoria: "Lanches" },
         { nome: "X-Salada", preco: 24, categoria: "Lanches" },
@@ -147,7 +165,7 @@ describe("o caminho feliz", () => {
   });
 
   it("tudo já cadastrado igual: não grava nada e diz por quê", async () => {
-    cadastro.buscarProdutosParaMigracao.mockResolvedValue({
+    dados.buscarCadastroParaComparar.mockResolvedValue({
       data: [produto(1, "X-Bacon", 28, "Lanches"), produto(2, "X-Salada", 24, "Lanches"), produto(3, "Suco", 9, "Bebidas")],
       error: null,
     });
@@ -155,6 +173,14 @@ describe("o caminho feliz", () => {
     render(<ImportarCardapio onFechar={() => {}} />);
     await enviar();
     expect(await screen.findByText("Tudo o que está no PDF já está cadastrado igual. Não precisei mudar nada.")).toBeInTheDocument();
+    expect(dados.gravarImportacaoDoCardapio).not.toHaveBeenCalled();
+  });
+
+  it("sem conseguir ler o cadastro inteiro, para e não cadastra nada como novo", async () => {
+    dados.buscarCadastroParaComparar.mockResolvedValue({ data: null, error: { code: "08006" } });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não consegui ler os produtos que você já tem.");
     expect(dados.gravarImportacaoDoCardapio).not.toHaveBeenCalled();
   });
 
@@ -170,7 +196,7 @@ describe("o caminho feliz", () => {
 
 describe("o jeito de cadastrar, perguntado na primeira vez", () => {
   beforeEach(() => {
-    cadastro.buscarProdutosParaMigracao.mockResolvedValue({ data: [produto(1, "Refrigerante", 6, "Bebidas")], error: null });
+    dados.buscarCadastroParaComparar.mockResolvedValue({ data: [produto(1, "Refrigerante", 6, "Bebidas")], error: null });
     leitura.pdfParaLinhas.mockResolvedValue(["PIZZAS", "Pizza Calabresa P 40,00 M 50,00 G 60,00", "HAMBÚRGUERES", "X-Bacon 28,00"]);
   });
 
@@ -232,7 +258,7 @@ describe("o jeito de cadastrar, perguntado na primeira vez", () => {
 describe("os iguais e os parecidos, um a um", () => {
   beforeEach(() => {
     dados.buscarMetodoDoCardapio.mockResolvedValue({ metodo: { categorias: "secoes", secoes: {} }, indisponivel: false, erro: null });
-    cadastro.buscarProdutosParaMigracao.mockResolvedValue({
+    dados.buscarCadastroParaComparar.mockResolvedValue({
       data: [produto(7, "X Bacon Artesanal", 30, "Lanches"), produto(8, "Coca-Cola lata 350ml", 7, "Bebidas"), produto(9, "Suco", 8, "Bebidas")],
       error: null,
     });
@@ -268,6 +294,48 @@ describe("os iguais e os parecidos, um a um", () => {
       atualizar: [{ id: 8, nome: "Coca-Cola lata 350ml", preco: 7.5, categoria: "Bebidas", antes: { preco: 7, categoria: "Bebidas" } }],
       mantidos: 1,
     }));
+  });
+
+  it("a Calabresa da esfiha contra a da pizza: oferece cadastrar como novo, primeiro e em destaque (ajuste 1 da revisão)", async () => {
+    dados.buscarCadastroParaComparar.mockResolvedValue({ data: [produto(20, "Calabresa", 45, "Pizzas")], error: null });
+    leitura.pdfParaLinhas.mockResolvedValue(["PIZZAS", "Calabresa 45,00", "ESFIHAS", "Calabresa 8,00"]);
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+
+    expect(await screen.findByText("Esse produto do PDF tem o mesmo nome de um que você já tem, em outra categoria.")).toBeInTheDocument();
+    expect(screen.getByText("Produto 1 de 1")).toBeInTheDocument();
+    const respostas = screen.getAllByRole("button").filter((b) => /Cadastrar como novo|Atualizar o que já tem|Manter como está/.test(b.textContent));
+    expect(respostas.map((b) => b.textContent)).toEqual([
+      expect.stringMatching(/^Cadastrar como novo/),
+      expect.stringMatching(/^Atualizar o que já tem/),
+      expect.stringMatching(/^Manter como está/),
+    ]);
+    expect(respostas[0]).toHaveClass("cardapio-comparacao__resposta--principal");
+    expect(respostas[1]).not.toHaveClass("cardapio-comparacao__resposta--principal");
+    await userEvent.click(respostas[0]);
+
+    await screen.findByText(/Pronto/);
+    const gravado = dados.gravarImportacaoDoCardapio.mock.calls[0][0];
+    expect(gravado.criar).toEqual([{ nome: "Calabresa", preco: 8, categoria: "Esfihas" }]);
+    expect(gravado.atualizar).toEqual([]);
+  });
+
+  it("o cadastrado desligado aparece como desligado, e atualizar religa (ajuste 1 da revisão)", async () => {
+    dados.buscarCadastroParaComparar.mockResolvedValue({ data: [produto(9, "Suco", 9, "Bebidas", false)], error: null });
+    leitura.pdfParaLinhas.mockResolvedValue(["BEBIDAS", "Suco 9,00"]);
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+
+    expect(await screen.findByText("Produto 1 de 1")).toBeInTheDocument();
+    const cadastrado = screen.getByRole("region", { name: "Já cadastrado" });
+    expect(within(cadastrado).getByText("Desligado")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Atualizar o que já tem/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Religar e atualizar/ }));
+
+    await screen.findByText(/Pronto/);
+    expect(dados.gravarImportacaoDoCardapio.mock.calls[0][0].atualizar).toEqual([
+      { id: 9, nome: "Suco", preco: 9, categoria: "Bebidas", religar: true, antes: { preco: 9, categoria: "Bebidas" } },
+    ]);
   });
 
   it("fazer igual para os próximos responde todos de uma vez", async () => {
@@ -339,6 +407,16 @@ describe("a leitura grátis primeiro, o Jarvas só se precisar", () => {
     expect(leitura.lerCardapioPeloJarvas).not.toHaveBeenCalled();
   });
 
+  it("PDF acima de 6 MB: o Jarvas não aparece como opção, e a tela diz por quê (ajuste 1 da revisão)", async () => {
+    leitura.pdfParaLinhas.mockResolvedValue([]);
+    leitura.pdfParaLinhasOCR.mockResolvedValue([]);
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar(pdf("grande.pdf", 7 * 1024 * 1024));
+    expect(await screen.findByRole("button", { name: /Tentar a leitura grátis do Google/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pedir ao Jarvas para ler/ })).not.toBeInTheDocument();
+    expect(screen.getByText("A leitura pelo Jarvas aceita PDF de até 6 MB. Para usar, envie só as páginas do cardápio.")).toBeInTheDocument();
+  });
+
   it("a leitura pelo Jarvas que falha mostra o motivo e deixa tentar de novo", async () => {
     leitura.pdfParaLinhas.mockResolvedValue([]);
     leitura.lerCardapioPeloJarvas.mockResolvedValue({
@@ -364,6 +442,10 @@ describe("erros e o Desfazer depois", () => {
     await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByText(/Pronto/)).toBeInTheDocument();
     expect(dados.gravarImportacaoDoCardapio).toHaveBeenCalledTimes(2);
+    // a mesma chave nas duas: se a primeira já tinha gravado, o banco devolve a mesma importação
+    const [primeira, segunda] = dados.gravarImportacaoDoCardapio.mock.calls.map((c) => c[0].chave);
+    expect(primeira).toEqual(expect.any(String));
+    expect(segunda).toBe(primeira);
   });
 
   it("a última importação, ainda no prazo, pode ser desfeita ao abrir", async () => {

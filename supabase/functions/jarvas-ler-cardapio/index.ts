@@ -12,8 +12,8 @@
  * Quem pode, conferido aqui e no banco, nesta ordem, antes de gastar:
  *   1. sessão válida;
  *   2. o cadastro do login ativo, admin ou gerente (guardaEntrada);
- *   3. jarvas_acesso_cardapio (20270218): permissão Jarvas, plano com o
- *      Jarvas e mensalidade em dia;
+ *   3. jarvas_acesso_cardapio (20270218): permissões Jarvas e Cadastro de
+ *      produtos, plano com o Jarvas e o cardápio, e mensalidade em dia;
  *   4. o PDF válido (base64 de PDF, até 6 MB);
  *   5. a pergunta do dia (jarvas_consumir_pergunta, a mesma cota do
  *      assistente). Se a leitura não chegar, a pergunta volta

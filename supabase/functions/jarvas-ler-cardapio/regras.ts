@@ -137,7 +137,8 @@ const FUNCAO_AUSENTE = new Set(["PGRST202", "42883"]);
 
 /**
  * Decide se a leitura segue, a partir de jarvas_acesso_cardapio (cargo,
- * cadastro ativo, permissão Jarvas, plano e mensalidade, no banco). Falha
+ * cadastro ativo, permissões Jarvas e Cadastro de produtos, plano com o
+ * Jarvas e o cardápio, e mensalidade, no banco). Falha
  * fechado: sem a função no banco, ou sem resposta, não se gasta pergunta paga.
  */
 export function decidirAcessoCardapio(acesso: AcessoCardapio, erro: ErroRpc):

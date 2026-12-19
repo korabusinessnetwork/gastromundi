@@ -113,10 +113,14 @@ export function rotuloDoMetodo(metodo) {
   return partes.join(" ");
 }
 
-/** A confirmação do Desfazer: o que vai sumir e o que vai voltar. */
+/**
+ * A confirmação do Desfazer: o que vai sumir e o que vai voltar. A importação
+ * só com atualizações não fala em apagar (nada entrou para apagar).
+ */
 export function fraseDaConfirmacaoDoDesfazer({ criados, atualizados }) {
+  const voltar = atualizados === 1 ? "volta o 1 atualizado ao que era" : `volta os ${atualizados} atualizados ao que eram`;
+  if (!criados) return `Desfazer ${voltar}.`;
   let frase = criados === 1 ? "Desfazer apaga o produto que entrou" : `Desfazer apaga os ${criados} produtos que entraram`;
-  if (atualizados === 1) frase += " e volta o 1 atualizado ao que era";
-  else if (atualizados > 1) frase += ` e volta os ${atualizados} atualizados ao que eram`;
+  if (atualizados > 0) frase += ` e ${voltar}`;
   return `${frase}. Produto que já foi usado fica cadastrado, desligado.`;
 }

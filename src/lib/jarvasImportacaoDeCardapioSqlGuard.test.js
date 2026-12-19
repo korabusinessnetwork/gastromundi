@@ -10,8 +10,11 @@ import { PRAZO_PARA_DESFAZER_HORAS, NOME_DO_GRUPO_DE_TAMANHO } from "@/features/
  * registro da importação; jarvas_desfazer_importacao_cardapio desfaz pelo
  * registro, dentro do prazo; jarvas_salvar_metodo_cardapio guarda o jeito de
  * cadastrar do estabelecimento. As três conferem quem chama pela mesma
- * jarvas_quem_cadastra_cardapio: admin ou gerente ativo, com a permissão
- * Jarvas, no plano com o Jarvas, com a mensalidade em dia.
+ * jarvas_quem_cadastra_cardapio: admin ou gerente ativo, com as permissões
+ * Jarvas e Cadastro de produtos, no plano com o Jarvas e o cardápio, com a
+ * mensalidade em dia (o Cadastro de produtos e o cardápio entraram no ajuste
+ * 1 da revisão, junto com a chave da importação, o religar e o desfazer que
+ * olha a composição da venda).
  *
  * Comportamento real em scripts/cenarios-banco/109-jarvas-importacao-de-cardapio.sql.
  */
@@ -26,7 +29,7 @@ const SQL = semComentario(CRU);
 const QUEM = "public.jarvas_quem_cadastra_cardapio()";
 const ACESSO = "public.jarvas_acesso_cardapio()";
 const METODO = "public.jarvas_salvar_metodo_cardapio(p_metodo jsonb)";
-const IMPORTAR = "public.jarvas_importar_cardapio(p_arquivo text, p_criar jsonb, p_atualizar jsonb, p_grupos jsonb)";
+const IMPORTAR = "public.jarvas_importar_cardapio(p_arquivo text, p_criar jsonb, p_atualizar jsonb, p_grupos jsonb, p_chave uuid DEFAULT NULL)";
 const DESFAZER = "public.jarvas_desfazer_importacao_cardapio(p_id uuid)";
 const TODAS = [QUEM, ACESSO, METODO, IMPORTAR, DESFAZER];
 
@@ -37,7 +40,7 @@ const corpoDe = (cabecalho) => {
   return SQL.slice(inicio, fim < 0 ? undefined : fim);
 };
 const assinatura = (cabecalho) => cabecalho.replace(/\(([^)]*)\)/, (_, args) =>
-  `(${args.split(",").map((a) => a.trim().split(/\s+/).pop()).filter(Boolean).join(", ")})`);
+  `(${args.split(",").map((a) => a.trim().replace(/\s+DEFAULT\s+.*$/i, "").split(/\s+/).pop()).filter(Boolean).join(", ")})`);
 const mensagens = () => [...SQL.matchAll(/RAISE EXCEPTION '((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'"));
 
 describe("20270218: a migration existe e avisa o vigia", () => {
@@ -113,6 +116,12 @@ describe("20270218: quem cadastra", () => {
     expect(corpo()).toContain("public.tenant_tem_modulo(v_tenant, 'jarvas') IS NOT TRUE");
     expect(corpo()).toContain("public.assinatura_ativa(v_tenant) IS NOT TRUE");
   });
+
+  it("a permissão Cadastro de produtos e o plano com o cardápio, como a tela de Produtos (ajuste 1 da revisão)", () => {
+    expect(corpo()).toMatch(/jsonb_typeof\(v_pessoa\) = 'object' AND v_pessoa \? 'produtos'/);
+    expect(corpo()).toMatch(/jsonb_typeof\(v_matriz\) = 'object' AND v_matriz \? 'produtos'/);
+    expect(corpo()).toContain("public.tenant_tem_modulo(v_tenant, 'cardapio') IS NOT TRUE");
+  });
 });
 
 describe("20270218: importar", () => {
@@ -149,6 +158,26 @@ describe("20270218: importar", () => {
   it("o prazo de desfazer é o mesmo que a tela mostra", () => {
     expect(corpo()).toContain(`now() + interval '${PRAZO_PARA_DESFAZER_HORAS} hours'`);
   });
+
+  it("a assinatura de quatro parâmetros sai, para a chamada sem a chave não ficar ambígua", () => {
+    expect(SQL).toContain("DROP FUNCTION IF EXISTS public.jarvas_importar_cardapio(text, jsonb, jsonb, jsonb);");
+  });
+
+  it("a mesma chave devolve a importação que existe, conferida depois da trava e só no próprio estabelecimento", () => {
+    expect(SQL).toContain("CREATE UNIQUE INDEX IF NOT EXISTS jarvas_importacoes_cardapio_chave_idx");
+    expect(SQL).toMatch(/ON public\.jarvas_importacoes_cardapio \(tenant_id, chave\) WHERE chave IS NOT NULL;/);
+    const trava = corpo().indexOf("pg_advisory_xact_lock");
+    const chave = corpo().search(/WHERE i\.tenant_id = v_tenant\s+AND i\.chave = p_chave/);
+    expect(trava).toBeGreaterThan(0);
+    expect(chave).toBeGreaterThan(trava);
+    expect(chave).toBeLessThan(corpo().indexOf("INSERT INTO public.products"));
+  });
+
+  it("religar só quando a pessoa escolheu, guardando o ligado de antes", () => {
+    expect(corpo()).toContain("jsonb_typeof(v_item -> 'religar') = 'boolean'");
+    expect(corpo()).toContain("active = CASE WHEN v_religar THEN true ELSE active END");
+    expect(corpo()).toContain("'active', v_atual.active");
+  });
 });
 
 describe("20270218: desfazer", () => {
@@ -174,8 +203,23 @@ describe("20270218: desfazer", () => {
     expect(corpo()).toMatch(/UPDATE public\.products SET active = false WHERE id = v_id/);
   });
 
+  it("o usado dentro da venda ou da comanda conta: a escolha do tamanho e o produto do combo (ajuste 1 da revisão)", () => {
+    expect(corpo()).toContain("vi.composicao -> 'escolhas'");
+    expect(corpo()).toContain("vi.composicao -> 'produtos'");
+    expect(corpo()).toContain("it.item -> 'combo' -> 'escolhas'");
+    expect(corpo()).toContain("it.item -> 'combo' -> 'produtos'");
+    expect(corpo()).toContain("x.e ->> 'produtoId'");
+    expect(corpo()).toContain("WHERE u.id = ANY (v_imp.criados::text[])");
+  });
+
+  it("a opção do grupo de um produto que fica, fica junto, e quem tem grupo é apagado antes das opções", () => {
+    expect(corpo()).toMatch(/AND ge\.produto_id = ANY \(v_manter\);/);
+    expect(corpo()).toContain("ORDER BY EXISTS (SELECT 1 FROM public.grupos_escolha ge WHERE ge.produto_id = c.id) DESC, c.n");
+  });
+
   it("o atualizado só volta se ninguém mudou depois", () => {
     expect(corpo()).toMatch(/v_atual\.price = \(v_mudanca -> 'depois' ->> 'price'\)::numeric\s+AND v_atual\.category = v_mudanca -> 'depois' ->> 'category'/);
+    expect(corpo()).toContain("v_atual.active IS NOT DISTINCT FROM (v_mudanca -> 'depois' ->> 'active')::boolean");
   });
 });
 
@@ -189,7 +233,9 @@ describe("20270218: as frases", () => {
     expect(mensagens()).toEqual(expect.arrayContaining([
       "Só o administrador ou o gerente cadastram o cardápio pelo Jarvas.",
       "Seu usuário não tem a permissão Jarvas. O administrador libera em Configurações, Usuários.",
+      "Seu usuário não tem a permissão Cadastro de produtos. O administrador libera em Configurações, Usuários.",
       "O plano do estabelecimento não inclui o Jarvas.",
+      "O plano do estabelecimento não inclui o cadastro de produtos.",
       "O estabelecimento está bloqueado pela mensalidade.",
     ]));
   });

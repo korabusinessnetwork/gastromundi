@@ -9,6 +9,7 @@ import {
   compararComCadastro,
   novaConversa,
   respostasPossiveis,
+  respostaEmDestaque,
   responder,
   montarGravacao,
   CATEGORIA_SEM_SECAO,
@@ -139,6 +140,7 @@ describe("aplicarMetodo", () => {
     expect(produtos[0]).toMatchObject({ preco: 40, ehBase: true });
     expect(grupos).toEqual([{
       base: "Pizza Calabresa",
+      categoria: "Pizzas",
       opcoes: [
         { nome: "Pizza Calabresa P", acrescimo: 0 },
         { nome: "Pizza Calabresa M", acrescimo: 10 },
@@ -152,6 +154,29 @@ describe("aplicarMetodo", () => {
     expect(produtos).toHaveLength(1);
     expect(produtos[0].preco).toBe(28);
     expect(repetidos).toBe(1);
+  });
+
+  it("o mesmo nome em seções diferentes (Calabresa da pizza e da esfiha) são dois produtos, um em cada categoria", () => {
+    const { produtos, repetidos } = aplicarMetodo({
+      itens: [item("Calabresa", 45, "Pizzas"), item("Mussarela", 42, "Pizzas"), item("Calabresa", 8, "Esfihas")],
+      metodo: { categorias: "secoes" },
+      categoriasExistentes: [],
+    });
+    expect(produtos.map((p) => [p.nome, p.preco, p.categoria])).toEqual([
+      ["Calabresa", 45, "Pizzas"],
+      ["Mussarela", 42, "Pizzas"],
+      ["Calabresa", 8, "Esfihas"],
+    ]);
+    expect(repetidos).toBe(0);
+  });
+
+  it("o grupo de tamanhos guarda a categoria, para não confundir o mesmo nome em outra seção", () => {
+    const { grupos } = aplicarMetodo({
+      itens: [item("Calabresa P", 40, "Pizzas"), item("Calabresa G", 60, "Pizzas")],
+      metodo: { categorias: "secoes", tamanhos: "com_opcoes" },
+      categoriasExistentes: [],
+    });
+    expect(grupos[0]).toMatchObject({ base: "Calabresa", categoria: "Pizzas" });
   });
 
   it("nome longo é cortado no tamanho que o cadastro aceita e preço fora do razoável sai", () => {
@@ -188,6 +213,36 @@ describe("compararComCadastro", () => {
     expect(new Set(r.perguntas.map((p) => p.id)).size).toBe(2);
   });
 
+  it("o mesmo nome em outra categoria pergunta, e oferece cadastrar como novo em destaque (Calabresa da esfiha contra a da pizza)", () => {
+    const r = compararComCadastro(
+      [produto("Calabresa", 45, "Pizzas"), produto("Calabresa", 8, "Esfihas")],
+      [{ id: 20, name: "Calabresa", price: 45, category: "Pizzas", active: true }],
+    );
+    expect(r.identicos.map((i) => [i.produto.categoria, i.existente.id])).toEqual([["Pizzas", 20]]);
+    expect(r.perguntas.map((p) => [p.produto.categoria, p.tipo, p.existente.id])).toEqual([["Esfihas", "outra-categoria", 20]]);
+    expect(respostasPossiveis(r.perguntas[0])).toEqual(["novo", "atualizar", "manter"]);
+    expect(respostaEmDestaque(r.perguntas[0])).toBe("novo");
+  });
+
+  it("com o mesmo nome nas duas categorias, cada um do PDF é comparado com o da sua categoria", () => {
+    const r = compararComCadastro(
+      [produto("Calabresa", 45, "Pizzas"), produto("Calabresa", 9, "Esfihas")],
+      [
+        { id: 20, name: "Calabresa", price: 45, category: "Pizzas", active: true },
+        { id: 21, name: "Calabresa", price: 8, category: "Esfihas", active: true },
+      ],
+    );
+    expect(r.identicos.map((i) => i.existente.id)).toEqual([20]);
+    expect(r.perguntas.map((p) => [p.tipo, p.existente.id])).toEqual([["igual", 21]]);
+    expect(r.novos).toEqual([]);
+  });
+
+  it("o idêntico desligado não passa calado: vira pergunta, para a pessoa poder religar", () => {
+    const r = compararComCadastro([produto("X-Salada", 22)], [{ ...cadastro[1], active: false }]);
+    expect(r.identicos).toEqual([]);
+    expect(r.perguntas.map((p) => [p.tipo, p.existente.id])).toEqual([["igual", 2]]);
+  });
+
   it("cadastro vazio: tudo é novo", () => {
     const r = compararComCadastro([produto("X-Bacon", 28)], []);
     expect(r.novos).toHaveLength(1);
@@ -205,6 +260,14 @@ describe("conversa um a um", () => {
   it("o igual de nome não oferece cadastrar como novo", () => {
     expect(respostasPossiveis(perguntas[0])).toEqual(["atualizar", "manter", "novo"]);
     expect(respostasPossiveis(perguntas[1])).toEqual(["atualizar", "manter"]);
+    expect(respostaEmDestaque(perguntas[0])).toBe("atualizar");
+    expect(respostaEmDestaque(perguntas[1])).toBe("atualizar");
+  });
+
+  it("fazer igual com cadastrar como novo vale também para o mesmo nome em outra categoria", () => {
+    let c = novaConversa([...perguntas, { id: "p4", tipo: "outra-categoria", produto: { nome: "Calabresa" }, existente: { id: 4 } }]);
+    c = responder(c, "novo", true);
+    expect(c.respostas).toEqual({ p1: "novo", p2: "manter", p3: "novo", p4: "novo" });
   });
 
   it("cada resposta passa para a próxima", () => {
@@ -277,6 +340,30 @@ describe("montarGravacao", () => {
     expect(g.atualizar).toEqual([{ id: 1, nome: "Coca-Cola", preco: 9, categoria: "Bebidas", antes: { preco: 7, categoria: "Bebidas" } }]);
   });
 
+  it("o mesmo nome em outra categoria respondido como novo é cadastrado na categoria do PDF", () => {
+    const g = montarGravacao({
+      novos: [],
+      perguntas: [{ id: "a", tipo: "outra-categoria", produto: { nome: "Calabresa", preco: 8, categoria: "Esfihas" }, existente: existente(20, "Calabresa", 45, "Pizzas") }],
+      respostas: { a: "novo" },
+      identicos: [],
+      grupos: [],
+    });
+    expect(g.criar).toEqual([{ nome: "Calabresa", preco: 8, categoria: "Esfihas" }]);
+    expect(g.atualizar).toEqual([]);
+  });
+
+  it("atualizar o desligado religa, mesmo sem mudar preço nem categoria", () => {
+    const g = montarGravacao({
+      novos: [],
+      perguntas: [{ id: "a", tipo: "igual", produto: { nome: "Suco", preco: 9, categoria: "Bebidas" }, existente: { ...existente(5, "Suco", 9, "Bebidas"), active: false } }],
+      respostas: { a: "atualizar" },
+      identicos: [],
+      grupos: [],
+    });
+    expect(g.atualizar).toEqual([{ id: 5, nome: "Suco", preco: 9, categoria: "Bebidas", religar: true, antes: { preco: 9, categoria: "Bebidas" } }]);
+    expect(g.iguais).toBe(0);
+  });
+
   it("pergunta sem resposta conta como manter", () => {
     const g = montarGravacao({
       novos: [],
@@ -300,7 +387,7 @@ describe("montarGravacao", () => {
       ],
       respostas: { m: "manter" },
       identicos: [],
-      grupos: [{ base: "Pizza Calabresa", opcoes: [{ nome: "Pizza Calabresa P", acrescimo: 0 }, { nome: "Pizza Calabresa M", acrescimo: 10 }, { nome: "Pizza Calabresa G", acrescimo: 20 }] }],
+      grupos: [{ base: "Pizza Calabresa", categoria: "Pizzas", opcoes: [{ nome: "Pizza Calabresa P", acrescimo: 0 }, { nome: "Pizza Calabresa M", acrescimo: 10 }, { nome: "Pizza Calabresa G", acrescimo: 20 }] }],
     });
     expect(g.grupos).toEqual([{
       produto_indice: 0,
@@ -309,13 +396,30 @@ describe("montarGravacao", () => {
     }]);
   });
 
+  it("o grupo aponta para o produto da sua categoria quando o mesmo nome existe em outra seção", () => {
+    const g = montarGravacao({
+      novos: [
+        { nome: "Calabresa", preco: 40, categoria: "Pizzas", ehBase: true },
+        { nome: "Calabresa P", preco: 40, categoria: "Pizzas" },
+        { nome: "Calabresa G", preco: 60, categoria: "Pizzas" },
+        { nome: "Calabresa", preco: 8, categoria: "Esfihas" },
+      ],
+      perguntas: [],
+      respostas: {},
+      identicos: [],
+      grupos: [{ base: "Calabresa", categoria: "Pizzas", opcoes: [{ nome: "Calabresa P", acrescimo: 0 }, { nome: "Calabresa G", acrescimo: 20 }] }],
+    });
+    // o principal é a Calabresa de Pizzas (0), nunca a esfiha que veio depois (3)
+    expect(g.grupos).toEqual([{ produto_indice: 0, nome: "Tamanho", opcoes: [{ indice: 1, acrescimo: 0 }, { indice: 2, acrescimo: 20 }] }]);
+  });
+
   it("sem o produto principal novo, o grupo não nasce (não mexe nas opções de um produto que já existe)", () => {
     const g = montarGravacao({
       novos: [{ nome: "Pizza Calabresa P", preco: 40, categoria: "Pizzas" }, { nome: "Pizza Calabresa G", preco: 60, categoria: "Pizzas" }],
       perguntas: [],
       respostas: {},
-      identicos: [{ produto: { nome: "Pizza Calabresa" }, existente: existente(9, "Pizza Calabresa", 40, "Pizzas") }],
-      grupos: [{ base: "Pizza Calabresa", opcoes: [{ nome: "Pizza Calabresa P", acrescimo: 0 }, { nome: "Pizza Calabresa G", acrescimo: 20 }] }],
+      identicos: [{ produto: { nome: "Pizza Calabresa", categoria: "Pizzas" }, existente: existente(9, "Pizza Calabresa", 40, "Pizzas") }],
+      grupos: [{ base: "Pizza Calabresa", categoria: "Pizzas", opcoes: [{ nome: "Pizza Calabresa P", acrescimo: 0 }, { nome: "Pizza Calabresa G", acrescimo: 20 }] }],
     });
     expect(g.grupos).toEqual([]);
   });

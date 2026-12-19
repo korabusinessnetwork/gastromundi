@@ -7,6 +7,12 @@
 // (montarGravacao). Quem grava é o banco (jarvas_importar_cardapio), que
 // guarda o registro para o Desfazer.
 //
+// UM PRODUTO É O NOME E A CATEGORIA (ajuste 1 da revisão). Pizzaria e
+// lanchonete repetem o sabor entre seções: a Calabresa da pizza e a Calabresa
+// da esfiha são produtos diferentes. O repetido do PDF é o mesmo nome na
+// mesma categoria, e o mesmo nome em outra categoria vira a pergunta
+// "outra-categoria", com "Cadastrar como novo" em destaque.
+//
 // O JEITO DE CADASTRAR (método) é do estabelecimento e fica guardado:
 //   categorias: "secoes"     as seções do PDF viram as categorias;
 //               "existentes" cada seção vai para uma categoria que já existe,
@@ -51,6 +57,12 @@ const MAX_SECOES_LEMBRADAS = 200;
 const MAX_OPCOES_DE_CATEGORIA = 6;
 
 const objetoSimples = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** A identidade de um produto do cardápio: o nome e a categoria, pela chave. */
+const chaveDoProduto = (nome, categoria) => `${chaveDoNome(nome)}|${chaveDoNome(categoria ?? "")}`;
+
+/** A categoria como o cadastro aceita: até o limite, e nunca vazia. */
+const categoriaGravavel = (categoria) => String(categoria ?? "").slice(0, LIMITE_CATEGORIA).trim() || CATEGORIA_SEM_SECAO;
 
 /**
  * O método guardado, só com o que o motor conhece. É o mesmo formato que o
@@ -169,8 +181,9 @@ const limparNome = (nome) => String(nome ?? "").replace(/\s+/g, " ").trim().slic
 
 /**
  * Aplica o jeito de cadastrar: decide a categoria de cada item, monta os
- * tamanhos e tira os repetidos do PDF (vale o primeiro).
- * @returns {{ produtos: Array<{chave:string, nome:string, preco:number, categoria:string, ehBase?:boolean}>, grupos: Array<{base:string, opcoes:Array<{nome:string, acrescimo:number}>}>, repetidos: number }}
+ * tamanhos e tira os repetidos do PDF (o mesmo nome na mesma categoria; vale o
+ * primeiro). O mesmo nome em outra categoria é outro produto.
+ * @returns {{ produtos: Array<{chave:string, nome:string, preco:number, categoria:string, ehBase?:boolean}>, grupos: Array<{base:string, categoria:string, opcoes:Array<{nome:string, acrescimo:number}>}>, repetidos: number }}
  */
 export function aplicarMetodo({ itens, metodo, categoriasExistentes }) {
   const m = metodoValido(metodo);
@@ -187,14 +200,11 @@ export function aplicarMetodo({ itens, metodo, categoriasExistentes }) {
       const menor = ordenados[0].preco;
       const nomeBase = limparNome(g.base);
       const primeiro = g.itens[0].item;
-      baseAntesDe.set(primeiro, {
-        nome: nomeBase,
-        preco: menor,
-        categoria: categoriaDoItem(primeiro.secao, m, categoriasExistentes),
-        ehBase: true,
-      });
+      const categoria = categoriaGravavel(categoriaDoItem(primeiro.secao, m, categoriasExistentes));
+      baseAntesDe.set(primeiro, { nome: nomeBase, preco: menor, categoria, ehBase: true });
       grupos.push({
         base: nomeBase,
+        categoria,
         opcoes: ordenados.map((i) => ({ nome: limparNome(i.nome), acrescimo: Math.round((i.preco - menor) * 100) / 100 })),
       });
     }
@@ -206,9 +216,11 @@ export function aplicarMetodo({ itens, metodo, categoriasExistentes }) {
   const adicionar = (p) => {
     const chave = chaveDoNome(p.nome);
     if (!chave) return;
-    if (chaves.has(chave)) { repetidos += 1; return; }
-    chaves.add(chave);
-    produtos.push({ chave, ...p, categoria: String(p.categoria).slice(0, LIMITE_CATEGORIA).trim() || CATEGORIA_SEM_SECAO });
+    const categoria = categoriaGravavel(p.categoria);
+    const identidade = chaveDoProduto(p.nome, categoria);
+    if (chaves.has(identidade)) { repetidos += 1; return; }
+    chaves.add(identidade);
+    produtos.push({ chave, ...p, categoria });
   };
 
   for (const item of lista) {
@@ -222,31 +234,70 @@ export function aplicarMetodo({ itens, metodo, categoriasExistentes }) {
 const mesmaCategoria = (a, b) => normalizarTexto(a) === normalizarTexto(b);
 
 /**
- * Compara cada produto com o cadastro. Idêntico (mesmo nome, preço e
- * categoria) não precisa de nada; igual de nome com outra coisa diferente, ou
- * parecido, vira pergunta; o resto é novo.
- * @returns {{ novos: Array, perguntas: Array<{id:string, tipo:"igual"|"parecido", nota:number, produto:object, existente:object}>, identicos: Array<{produto:object, existente:object}> }}
+ * Compara cada produto com o cadastro, pelo nome e pela categoria:
+ *   - mesmo nome na mesma categoria, mesmo preço e ligado: idêntico, não
+ *     precisa de nada;
+ *   - mesmo nome na mesma categoria com o preço diferente, ou desligado:
+ *     pergunta "igual" (o desligado não passa calado: a pessoa pode religar);
+ *   - mesmo nome só em outra categoria: pergunta "outra-categoria" (a
+ *     Calabresa da esfiha contra a da pizza);
+ *   - parecido: pergunta "parecido";
+ *   - o resto é novo.
+ * @returns {{ novos: Array, perguntas: Array<{id:string, tipo:"igual"|"outra-categoria"|"parecido", nota:number, produto:object, existente:object}>, identicos: Array<{produto:object, existente:object}> }}
  */
 export function compararComCadastro(produtos, existentes) {
+  const lista = Array.isArray(existentes) ? existentes : [];
+  const porNome = new Map();
+  for (const e of lista) {
+    const chave = chaveDoNome(e?.name);
+    if (!chave) continue;
+    if (!porNome.has(chave)) porNome.set(chave, []);
+    porNome.get(chave).push(e);
+  }
+
   const novos = [];
   const perguntas = [];
   const identicos = [];
   (Array.isArray(produtos) ? produtos : []).forEach((produto, i) => {
-    const achado = acharNoCadastro(produto.nome, existentes);
-    if (!achado) { novos.push(produto); return; }
-    const { existente, tipo, nota } = achado;
-    if (tipo === "igual" && Number(existente.price) === produto.preco && mesmaCategoria(existente.category, produto.categoria)) {
-      identicos.push({ produto, existente });
+    const id = `p${i}`;
+    const mesmoNome = porNome.get(chaveDoNome(produto.nome)) ?? [];
+    if (mesmoNome.length) {
+      const naCategoria = mesmoNome.find((e) => mesmaCategoria(e.category, produto.categoria));
+      if (!naCategoria) {
+        const existente = mesmoNome.find((e) => e.active !== false) ?? mesmoNome[0];
+        perguntas.push({ id, tipo: "outra-categoria", nota: 1, produto, existente });
+        return;
+      }
+      if (Number(naCategoria.price) === produto.preco && naCategoria.active !== false) {
+        identicos.push({ produto, existente: naCategoria });
+        return;
+      }
+      perguntas.push({ id, tipo: "igual", nota: 1, produto, existente: naCategoria });
       return;
     }
-    perguntas.push({ id: `p${i}`, tipo, nota, produto, existente });
+    const achado = acharNoCadastro(produto.nome, lista);
+    if (!achado) { novos.push(produto); return; }
+    perguntas.push({ id, tipo: achado.tipo, nota: achado.nota, produto, existente: achado.existente });
   });
   return { novos, perguntas, identicos };
 }
 
-/** As respostas de cada pergunta. O igual de nome não vira um segundo produto com o mesmo nome. */
+/**
+ * As respostas de cada pergunta, na ordem dos botões. O igual de nome na mesma
+ * categoria não vira um segundo produto igual. O mesmo nome em outra categoria
+ * começa por "Cadastrar como novo": é o caso da Calabresa da pizza e da
+ * esfiha, e atualizar ali mudaria o preço e a categoria de um produto que já
+ * vende.
+ */
 export function respostasPossiveis(pergunta) {
-  return pergunta?.tipo === "igual" ? ["atualizar", "manter"] : ["atualizar", "manter", "novo"];
+  if (pergunta?.tipo === "igual") return ["atualizar", "manter"];
+  if (pergunta?.tipo === "outra-categoria") return ["novo", "atualizar", "manter"];
+  return ["atualizar", "manter", "novo"];
+}
+
+/** A resposta que a tela mostra em destaque: a primeira dos botões. */
+export function respostaEmDestaque(pergunta) {
+  return respostasPossiveis(pergunta)[0];
 }
 
 function respostaPara(pergunta, resposta) {
@@ -277,59 +328,62 @@ export function responder(conversa, resposta, fazerIgual = false) {
 
 /**
  * O que gravar a partir da comparação e das respostas: os produtos a criar,
- * as atualizações que mudam alguma coisa (preço ou categoria; o nome do que
- * já existe fica como está) e os grupos de tamanho cujo produto principal é
- * novo. É o formato de jarvas_importar_cardapio.
+ * as atualizações que mudam alguma coisa (preço, categoria ou religar o
+ * desligado; o nome do que já existe fica como está) e os grupos de tamanho
+ * cujo produto principal é novo. É o formato de jarvas_importar_cardapio.
+ * Produto e grupo se acham pelo nome e pela categoria.
  */
 export function montarGravacao({ novos, perguntas, respostas, identicos, grupos }) {
   const criar = [];
   const indicePorChave = new Map();
   const idPorChave = new Map();
   const criarProduto = (p) => {
-    indicePorChave.set(chaveDoNome(p.nome), criar.length);
+    indicePorChave.set(chaveDoProduto(p.nome, p.categoria), criar.length);
     criar.push({ nome: p.nome, preco: p.preco, categoria: p.categoria });
   };
   const ehBase = new Set();
 
   for (const p of novos ?? []) {
-    if (p.ehBase) ehBase.add(chaveDoNome(p.nome));
+    if (p.ehBase) ehBase.add(chaveDoProduto(p.nome, p.categoria));
     criarProduto(p);
   }
 
   const atualizarPorId = new Map();
   let mantidos = 0;
   let iguais = (identicos ?? []).length;
-  for (const { produto, existente } of identicos ?? []) idPorChave.set(chaveDoNome(produto.nome), existente.id);
+  for (const { produto, existente } of identicos ?? []) idPorChave.set(chaveDoProduto(produto.nome, produto.categoria), existente.id);
 
   for (const p of perguntas ?? []) {
     const resposta = respostas?.[p.id] ?? "manter";
     if (resposta === "novo" && p.tipo !== "igual") {
-      if (p.produto.ehBase) ehBase.add(chaveDoNome(p.produto.nome));
+      if (p.produto.ehBase) ehBase.add(chaveDoProduto(p.produto.nome, p.produto.categoria));
       criarProduto(p.produto);
       continue;
     }
-    idPorChave.set(chaveDoNome(p.produto.nome), p.existente.id);
+    idPorChave.set(chaveDoProduto(p.produto.nome, p.produto.categoria), p.existente.id);
     if (resposta !== "atualizar") { mantidos += 1; continue; }
     const precoMudou = Number(p.existente.price) !== p.produto.preco;
     const categoriaMudou = !mesmaCategoria(p.existente.category, p.produto.categoria);
-    if (!precoMudou && !categoriaMudou) { iguais += 1; continue; }
+    const religar = p.existente.active === false;
+    if (!precoMudou && !categoriaMudou && !religar) { iguais += 1; continue; }
     // O mesmo cadastrado atualizado duas vezes: vale a última resposta.
     atualizarPorId.set(p.existente.id, {
       id: p.existente.id,
       nome: p.existente.name,
       preco: p.produto.preco,
       categoria: p.produto.categoria,
+      ...(religar ? { religar: true } : {}),
       antes: { preco: Number(p.existente.price), categoria: p.existente.category },
     });
   }
 
   const gravarGrupos = [];
   for (const g of grupos ?? []) {
-    const chaveBase = chaveDoNome(g.base);
+    const chaveBase = chaveDoProduto(g.base, g.categoria);
     if (!ehBase.has(chaveBase) || !indicePorChave.has(chaveBase)) continue;
     const opcoes = [];
     for (const o of g.opcoes) {
-      const chave = chaveDoNome(o.nome);
+      const chave = chaveDoProduto(o.nome, g.categoria);
       if (indicePorChave.has(chave)) opcoes.push({ indice: indicePorChave.get(chave), acrescimo: o.acrescimo });
       else if (idPorChave.has(chave)) opcoes.push({ id: idPorChave.get(chave), acrescimo: o.acrescimo });
     }

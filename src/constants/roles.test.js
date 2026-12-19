@@ -154,6 +154,15 @@ describe("permissão Jarvas (rodada 218)", () => {
     expect(getPermissions("supervisor").jarvas).toBe(false);
   });
 
+  it("a descrição diz só o que a permissão faz hoje, e para quem vale (ajuste 1 da revisão)", () => {
+    // A conversa do painel ainda é liberada pelo cargo (a rodada 217 passa a
+    // usar a permissão); o interruptor ligado para caixa ou garçom não faz nada.
+    expect(PERMISSION_DESCRICOES.jarvas).toBe(
+      "Cadastrar o cardápio pelo PDF com o Jarvas. Vale para gerente e administrador que também tenham Cadastro de produtos.",
+    );
+    expect(PERMISSION_DESCRICOES.jarvas).not.toMatch(/Conversar/);
+  });
+
   it("a matriz salva antes da permissão existir (sem a chave) segue o padrão do cargo", () => {
     const salvaAntes = { pdv: true, palm: true, relatorio: true, produtos: true };
     expect(mesclarPermissoes(mesclarPermissoes(getPermissions("gerente"), salvaAntes), null).jarvas).toBe(true);

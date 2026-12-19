@@ -132,4 +132,9 @@ describe("fraseDaConfirmacaoDoDesfazer", () => {
     expect(fraseDaConfirmacaoDoDesfazer({ criados: 2, atualizados: 4 }))
       .toBe("Desfazer apaga os 2 produtos que entraram e volta os 4 atualizados ao que eram. Produto que já foi usado fica cadastrado, desligado.");
   });
+
+  it("importação só com atualizações: não fala em apagar produtos (ajuste 1 da revisão)", () => {
+    expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 1 })).toBe("Desfazer volta o 1 atualizado ao que era.");
+    expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 3 })).toBe("Desfazer volta os 3 atualizados ao que eram.");
+  });
 });

@@ -114,7 +114,7 @@ export default function ImportarCardapio({ onFechar }) {
               {!conversa.tentadas.google && (
                 <ImportarCardapioOpcao titulo="Tentar a leitura grátis do Google" ajuda="As páginas vão para o Google ler, sem custo e sem usar pergunta do Jarvas." onClick={conversa.lerComGoogle} />
               )}
-              {!conversa.tentadas.jarvas && (
+              {!conversa.tentadas.jarvas && conversa.jarvasCabe && (
                 <ImportarCardapioOpcao titulo="Pedir ao Jarvas para ler" ajuda="O Jarvas entende o que ficou confuso. Usa 1 das perguntas de hoje do Jarvas." onClick={conversa.pedirJarvas} />
               )}
               {conversa.leituraRuim.quantos > 0 && (
@@ -126,6 +126,9 @@ export default function ImportarCardapio({ onFechar }) {
               )}
               <ImportarCardapioOpcao titulo="Escolher outro PDF" onClick={conversa.recomecar} />
             </div>
+            {!conversa.tentadas.jarvas && !conversa.jarvasCabe && (
+              <p className="cardapio-jarvas__nota">A leitura pelo Jarvas aceita PDF de até 6 MB. Para usar, envie só as páginas do cardápio.</p>
+            )}
           </>
         )}
 

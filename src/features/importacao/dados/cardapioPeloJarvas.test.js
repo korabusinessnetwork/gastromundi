@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // com as funções do banco (20270218) e traduz o erro para a tela.
 
 const rpc = vi.fn();
-const consulta = { select: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn() };
+const consulta = { select: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn(), range: vi.fn() };
 const from = vi.fn(() => consulta);
 vi.mock("@/lib/supabase", () => ({ supabase: { rpc: (...a) => rpc(...a), from: (...a) => from(...a) } }));
 
@@ -14,6 +14,7 @@ import {
   gravarImportacaoDoCardapio,
   desfazerImportacaoDoCardapio,
   buscarUltimaImportacaoDoCardapio,
+  buscarCadastroParaComparar,
   mensagemDoErroDoCardapio,
   CADASTRO_AINDA_SENDO_LIGADO,
 } from "./cardapioPeloJarvas";
@@ -77,19 +78,24 @@ describe("salvarMetodoDoCardapio", () => {
 });
 
 describe("gravarImportacaoDoCardapio", () => {
-  it("manda só os campos que o banco aceita", async () => {
+  it("manda só os campos que o banco aceita, com a chave da importação e o religar do desligado", async () => {
     rpc.mockResolvedValue({ data: { id: "imp-1", criados: 1, atualizados: 1, grupos: 0, ids: [9], desfazer_ate: "2026-12-20T18:00:00Z" }, error: null });
     const r = await gravarImportacaoDoCardapio({
       arquivo: "cardapio.pdf",
+      chave: "6f1c2c1e-1f0a-4a55-9a43-0c7f3d2b8e11",
       criar: [{ nome: "X-Bacon", preco: 28, categoria: "Lanches", chave: "xbacon", ehBase: false }],
-      atualizar: [{ id: 2, nome: "X-Salada", preco: 24, categoria: "Lanches", antes: { preco: 22, categoria: "Lanches" } }],
+      atualizar: [
+        { id: 2, nome: "X-Salada", preco: 24, categoria: "Lanches", antes: { preco: 22, categoria: "Lanches" } },
+        { id: 3, nome: "Suco", preco: 9, categoria: "Bebidas", religar: true, antes: { preco: 9, categoria: "Bebidas" } },
+      ],
       grupos: [],
     });
     expect(rpc).toHaveBeenCalledWith("jarvas_importar_cardapio", {
       p_arquivo: "cardapio.pdf",
       p_criar: [{ nome: "X-Bacon", preco: 28, categoria: "Lanches" }],
-      p_atualizar: [{ id: 2, preco: 24, categoria: "Lanches" }],
+      p_atualizar: [{ id: 2, preco: 24, categoria: "Lanches" }, { id: 3, preco: 9, categoria: "Bebidas", religar: true }],
       p_grupos: [],
+      p_chave: "6f1c2c1e-1f0a-4a55-9a43-0c7f3d2b8e11",
     });
     expect(r).toEqual({ resultado: expect.objectContaining({ id: "imp-1" }), erro: null });
   });
@@ -119,5 +125,38 @@ describe("desfazer e a última importação", () => {
     expect(from).toHaveBeenCalledWith("jarvas_importacoes_cardapio");
     expect(consulta.select).toHaveBeenCalledWith("id, arquivo, criados, atualizados, feita_em, desfazer_ate, desfeita_em");
     expect(consulta.order).toHaveBeenCalledWith("feita_em", { ascending: false });
+  });
+});
+
+// Ajuste 1 da revisão: o PostgREST devolve no máximo 1000 linhas por pedido,
+// sem avisar. A comparação lê o cadastro inteiro, em páginas; leitura pela
+// metade nunca segue (cadastraria como novo o que já existe).
+describe("buscarCadastroParaComparar", () => {
+  const produtos = (de, quantos) => Array.from({ length: quantos }, (_, i) => ({ id: de + i, name: `Produto ${de + i}`, price: 10, category: "Lanches", active: true }));
+
+  it("lê mais de 1000 produtos, em páginas, por ordem de id", async () => {
+    consulta.range
+      .mockResolvedValueOnce({ data: produtos(1, 1000), error: null })
+      .mockResolvedValueOnce({ data: produtos(1001, 234), error: null });
+    const r = await buscarCadastroParaComparar();
+    expect(r.error).toBeNull();
+    expect(r.data).toHaveLength(1234);
+    expect(r.data[1233]).toMatchObject({ id: 1234, name: "Produto 1234" });
+    expect(from).toHaveBeenCalledWith("products");
+    expect(consulta.select).toHaveBeenCalledWith("id, name, price, category, active");
+    expect(consulta.order).toHaveBeenCalledWith("id", { ascending: true });
+    expect(consulta.range.mock.calls).toEqual([[0, 999], [1000, 1999]]);
+  });
+
+  it("uma página que falha recusa a leitura inteira", async () => {
+    consulta.range
+      .mockResolvedValueOnce({ data: produtos(1, 1000), error: null })
+      .mockResolvedValueOnce({ data: null, error: { code: "08006", message: "x" } });
+    expect(await buscarCadastroParaComparar()).toEqual({ data: null, error: { code: "08006", message: "x" } });
+  });
+
+  it("falha de rede (exceção) também recusa", async () => {
+    consulta.range.mockRejectedValueOnce(new Error("Failed to fetch"));
+    expect((await buscarCadastroParaComparar()).data).toBeNull();
   });
 });

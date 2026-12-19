@@ -17,7 +17,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { acessoAoCadastroDeCardapio } from "../regras/acessoAoCardapio";
 import { categoriasNovas } from "../regras/conversaDoCardapio";
-import { lerCardapioPeloJarvas } from "../dados/leituraPeloJarvas";
+import { novaChaveDeImportacao } from "../regras/chaveDaImportacao";
+import { lerCardapioPeloJarvas, MAX_BYTES_PDF_JARVAS } from "../dados/leituraPeloJarvas";
 import { extrairItensDoCardapio, itensDaLeituraIA, avaliarLeitura } from "@/features/importacao/regras/leituraDoCardapio";
 import {
   metodoValido,
@@ -39,8 +40,8 @@ import {
   gravarImportacaoDoCardapio,
   desfazerImportacaoDoCardapio,
   buscarUltimaImportacaoDoCardapio,
+  buscarCadastroParaComparar,
 } from "@/features/importacao/dados/cardapioPeloJarvas";
-import { buscarProdutosParaMigracao } from "@/features/importacao/dados/produtos";
 
 /** O teto do PDF no aparelho: o mesmo da aba Importar e Exportar. */
 export const MAX_BYTES_PDF = 10 * 1024 * 1024;
@@ -83,7 +84,7 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
   const t = useRef({
     arquivo: null, existentes: [], categorias: [], itens: [], melhor: [], metodoSalvo: { secoes: {} },
     metodo: { secoes: {} }, metodoMudou: false, refazer: false, filaMetodo: [], filaSecoes: [],
-    plano: null, comparacao: null, conversa: null, gravacao: null, ultimaRuim: null,
+    plano: null, comparacao: null, conversa: null, gravacao: null, chave: null, ultimaRuim: null,
   }).current;
 
   function mostrarErro(mensagem, repetir) {
@@ -95,6 +96,9 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
     setEtapa("carregando");
     const [m, u] = await Promise.all([buscarMetodoDoCardapio(), buscarUltimaImportacaoDoCardapio()]);
     if (m.indisponivel) { setEtapa("indisponivel"); return; }
+    // Falha de leitura não é "primeira vez": seguir perguntaria o jeito de
+    // novo e trocaria o guardado, e esconderia o Desfazer da última.
+    if (m.erro || u.erro) { mostrarErro(m.erro || u.erro, carregar); return; }
     t.metodoSalvo = m.metodo;
     setMetodoSalvo(m.metodo);
     setUltima(u.importacao ?? null);
@@ -135,10 +139,12 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
     setTentadas({ google: false, jarvas: false });
     iniciarLeitura("Lendo o PDF");
     try {
-      // O cadastro é lido de novo a cada PDF: a comparação precisa do que existe agora.
+      // O cadastro é lido de novo a cada PDF, inteiro e em páginas: a
+      // comparação precisa do que existe agora, e uma leitura pela metade
+      // cadastraria como novo o que já existe.
       const [{ pdfParaLinhas }, cadastro] = await Promise.all([
         import("@/features/importacao/regras/pdfExtrator"),
-        buscarProdutosParaMigracao(),
+        buscarCadastroParaComparar(),
       ]);
       if (!cadastro || cadastro.error) { mostrarErro(SEM_CADASTRO, () => escolherArquivo(arquivo)); return; }
       t.existentes = cadastro.data ?? [];
@@ -305,6 +311,8 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
   // ── Gravar e desfazer ─────────────────────────────────────────
   async function gravar() {
     t.gravacao = montarGravacao({ ...t.comparacao, respostas: t.conversa?.respostas ?? {}, grupos: t.plano.grupos });
+    // Uma chave por importação; o "Tentar de novo" (enviarGravacao) manda a mesma.
+    t.chave = novaChaveDeImportacao();
     await enviarGravacao();
   }
 
@@ -319,7 +327,7 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
     setProgresso({ rotulo: "Cadastrando os produtos", feito: 0, total: 0 });
     setEtapa("gravando");
     const arquivo = t.arquivo?.name ?? "";
-    const { resultado, erro: falha } = await gravarImportacaoDoCardapio({ arquivo, ...g });
+    const { resultado, erro: falha } = await gravarImportacaoDoCardapio({ arquivo, chave: t.chave, ...g });
     if (falha) { mostrarErro(falha, enviarGravacao); return; }
     aoMudarCadastro?.();
     setResumo({
@@ -380,6 +388,7 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
   return {
     acesso,
     etapa,
+    jarvasCabe: (t.arquivo?.size ?? 0) <= MAX_BYTES_PDF_JARVAS,
     metodoSalvo,
     refazerJeito,
     ultima,

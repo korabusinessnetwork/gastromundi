@@ -328,8 +328,8 @@ CREATE TABLE public.jarvas_uso_diario (
 -- Desfazer (24 horas). RLS ligada, leitura só de gerente e admin, RESTRICTIVE
 -- de isolamento; só jarvas_salvar_metodo_cardapio, jarvas_importar_cardapio e
 -- jarvas_desfazer_importacao_cardapio escrevem, depois de
--- jarvas_quem_cadastra_cardapio (cargo, cadastro ativo, permissão Jarvas,
--- plano com o Jarvas e mensalidade).
+-- jarvas_quem_cadastra_cardapio (cargo, cadastro ativo, permissões Jarvas e
+-- Cadastro de produtos, plano com o Jarvas e o cardápio, e mensalidade).
 CREATE TABLE public.jarvas_metodo_cardapio (
   tenant_id      uuid        PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
   metodo         jsonb       NOT NULL DEFAULT '{}'::jsonb,
@@ -345,16 +345,18 @@ CREATE TABLE public.jarvas_importacoes_cardapio (
   feita_por          text        NOT NULL,
   feita_por_auth     uuid        NOT NULL,
   criados            bigint[]    NOT NULL DEFAULT '{}',   -- sem chave estrangeira: o registro fica quando o produto sai
-  atualizados        jsonb       NOT NULL DEFAULT '[]'::jsonb, -- [{ id, antes: {price, category}, depois: {price, category} }]
+  atualizados        jsonb       NOT NULL DEFAULT '[]'::jsonb, -- [{ id, antes: {price, category, active}, depois: {price, category, active} }]
   grupos             integer     NOT NULL DEFAULT 0,
   feita_em           timestamptz NOT NULL DEFAULT now(),
   desfazer_ate       timestamptz NOT NULL,
   desfeita_em        timestamptz,
   desfeita_por       text,
   resultado_desfazer jsonb,
+  chave              uuid,       -- gerada no aparelho por importação: a mesma de novo devolve a importação que existe
   CONSTRAINT jarvas_importacoes_cardapio_atualizados_lista CHECK (jsonb_typeof(atualizados) = 'array')
 );
 CREATE INDEX jarvas_importacoes_cardapio_tenant_idx ON public.jarvas_importacoes_cardapio (tenant_id, feita_em DESC);
+CREATE UNIQUE INDEX jarvas_importacoes_cardapio_chave_idx ON public.jarvas_importacoes_cardapio (tenant_id, chave) WHERE chave IS NOT NULL;
 
 -- ── Recarga da assinatura (Minha assinatura) — 20261229_assinatura_recarga.sql
 -- Tabelas só do servidor: RLS ligada e nenhuma policy. A tela lê e paga pela

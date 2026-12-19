@@ -74,8 +74,11 @@ que não tem nada igual nem parecido já cadastrado, conversa com a pessoa sobre
 lembra o jeito de cadastrar de cada estabelecimento. Spec: `specs/jarvas-cadastra-cardapio.md`.
 
 **Quem usa.** Admin ou gerente com a permissão **Jarvas** (nova, em Configurações, Usuários; ligada por
-padrão para admin e gerente, desligada para caixa e garçom), no plano que inclui o módulo `jarvas`. O banco
-confere tudo de novo, com a mensalidade em dia (`jarvas_quem_cadastra_cardapio`, migration 20270218).
+padrão para admin e gerente, desligada para caixa e garçom) **e** a permissão **Cadastro de produtos**, no
+plano que inclui os módulos `jarvas` e `cardapio`. As duas últimas são as mesmas que abrem a tela de
+Produtos: o Jarvas cria produtos e muda preço e categoria, e não abre uma porta que a tela de Produtos
+fecha. O banco confere tudo de novo, com a mensalidade em dia (`jarvas_quem_cadastra_cardapio`, migration
+20270218).
 
 **Leitura, grátis primeiro.**
 1. PDF de texto: a leitura própria, no aparelho (preço no fim da linha, seção em caixa alta, e os tamanhos
@@ -91,12 +94,18 @@ confere tudo de novo, com a mensalidade em dia (`jarvas_quem_cadastra_cardapio`,
 nome sem acento, caixa, pontuação, unidade depois de número e plural; igual é o mesmo nome assim
 normalizado; parecido é a nota por palavras (com tolerância de letras nas palavras longas) a partir de 0,65.
 Números diferentes são produtos diferentes ("Coca 350" e "Coca 600"); só a letra "X" em comum não conta.
+Um produto é o **nome e a categoria**: a Calabresa da pizza e a Calabresa da esfiha são dois produtos, e
+o mesmo nome repetido no PDF só conta como repetido dentro da mesma seção.
 - **Novo** (nada igual nem parecido): entra direto.
-- **Idêntico** (mesmo nome, preço e categoria): nada a fazer, contado no resumo.
-- **Igual de nome com outra coisa diferente, ou parecido**: um a um, com o do PDF e o cadastrado lado a lado
-  (nome, preço, categoria) e os botões "Atualizar o que já tem" (fica o preço e a categoria do PDF, o nome
-  continua o do estabelecimento), "Manter como está" e "Cadastrar como novo" (este não aparece no igual de
-  nome, para não nascer um segundo produto com o mesmo nome), e "Fazer igual para os próximos".
+- **Idêntico** (mesmo nome, preço e categoria, e ligado): nada a fazer, contado no resumo.
+- **Igual de nome na mesma categoria com o preço diferente, ou desligado, e o parecido**: um a um, com o do
+  PDF e o cadastrado lado a lado (nome, preço, categoria, e o aviso "Desligado" quando ele está fora do caixa
+  e do delivery) e os botões "Atualizar o que já tem" (fica o preço e a categoria do PDF, o nome continua o
+  do estabelecimento; com o cadastrado desligado o botão vira "Religar e atualizar"), "Manter como está" e
+  "Cadastrar como novo" (este não aparece no igual de nome na mesma categoria, para não nascer um segundo
+  produto igual), e "Fazer igual para os próximos".
+- **Mesmo nome só em outra categoria**: a mesma conversa, com "Cadastrar como novo" primeiro e em destaque
+  (atualizar ali mudaria o preço e a categoria de um produto que já vende).
 
 **O jeito de cadastrar, lembrado por estabelecimento** (`jarvas_metodo_cardapio`). Na primeira importação o
 Jarvas pergunta, com botões: as categorias (as seções do PDF ou as que já existem; com as que já existem, ele
@@ -106,11 +115,17 @@ escolha" cadastra também cada tamanho e cria o produto principal com o menor pr
 (escolher um, somando o acréscimo de cada tamanho). Dá para mudar o jeito na tela inicial.
 
 **Desfazer** (`jarvas_importacoes_cardapio`). Toda importação guarda o registro: os criados e o antes e o
-depois de cada atualizado. O resumo mostra o Desfazer, que vale por **24 horas** e uma vez só:
-- o criado que ninguém usou é apagado; o que já foi usado (vendido, numa comanda aberta, num pedido do
-  delivery, com entrada de estoque, numa nota, num combo ou como opção de outro produto) fica cadastrado e
-  desligado, para não perder o histórico;
-- o atualizado volta ao preço e à categoria de antes, só se ninguém mudou depois; se mudou, fica como está.
+depois de cada atualizado (preço, categoria e ligado). O resumo mostra o Desfazer, que vale por **24 horas**
+e uma vez só:
+- o criado que ninguém usou é apagado; o que já foi usado (vendido, também como o tamanho escolhido ou o
+  produto de um combo dentro da venda, numa comanda aberta, do mesmo jeito, num pedido do delivery, com
+  entrada de estoque, numa nota, num combo ou como opção de outro produto) fica cadastrado e desligado, para
+  não perder o histórico; e os tamanhos do grupo de um produto que ficou ficam junto, desligados;
+- o atualizado volta ao preço, à categoria e ao ligado de antes, só se ninguém mudou depois; se mudou, fica
+  como está.
+
+**Gravar uma vez só.** Cada importação leva uma chave gerada no aparelho, a mesma no "Tentar de novo": se a
+conexão caiu depois de gravar, o banco devolve a importação que já existe, sem cadastrar tudo de novo.
 
 **Onde mora.** Motor em `src/features/importacao/regras/` (`semelhanca.js`, `leituraDoCardapio.js`,
 `planoDoCardapio.js`), dados em `src/features/importacao/dados/cardapioPeloJarvas.js` e
