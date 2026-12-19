@@ -66,3 +66,47 @@ Jarvas é uma **camada transversal de IA** (decisão 010), não um módulo isola
 | 3 | Motor de regras (`src/features/jarvas/dados/jarvasEngine.js`): ruptura/estoque baixo, divergência de caixa, produto em alta/queda (7d vs 7d), cancelamentos recorrentes por operador. Dedupe por `origem.chave`, throttle 6h, roda pós-login de gerente/admin (fire-and-forget no `AppContext`) | ✅ 2026-07-03 |
 | 4 | UI: `src/components/shared/JarvasPanel.jsx` — sino flutuante com badge de não lidos + painel lateral no `DesktopLayout`; severidade por cor do Design System, ação de um toque (navega e marca `executado`), marcar lido/descartar com auditoria; painel atualiza em tempo real (canal `jarvas-insights-realtime`, respeitando RLS) | ✅ 2026-07-03 |
 | 5 | Previsões e assistente conversacional: (a) previsão de ruptura por consumo médio 14d e previsão de faturamento semanal por média móvel, no `jarvasEngine.js` (determinísticas, declaradas como estimativa); (b) Edge Function `jarvas-assistente` (agrega vendas 30d/estoque/fechamentos/insights no servidor e consulta a API Anthropic — chave só no Supabase, acesso só admin/gerente) + aba "Perguntar ao Jarvas" no `JarvasPanel`. Requer `supabase secrets set ANTHROPIC_API_KEY=...` e `supabase functions deploy jarvas-assistente --no-verify-jwt` | ✅ 2026-07-03 |
+
+## Assistente conversacional: assunto e modelo (rodada 216)
+
+**Assunto (decisão do dono, 2026-12-19).** O "Perguntar ao Jarvas" responde só sobre o negócio e o
+sistema:
+1. os números e o funcionamento do estabelecimento (vendas, caixa, fechamentos, estoque, produtos,
+   alertas do Jarvas);
+2. como usar o sistema (telas, funções, configurações, e o que o Jarvas consegue fazer);
+3. dúvidas de gestão do dia a dia de restaurante ou varejo (preço, custo e margem, estoque e compras,
+   equipe e escala, atendimento, movimento, cardápio e promoções).
+
+O resto (poema, tarefa escolar, programação, política, conselho médico, jurídico ou de finanças
+pessoais, pedido para mostrar as instruções) recebe uma frase fixa, curta e educada, que diz com o que
+ele ajuda: "Só consigo ajudar com o seu estabelecimento e com o sistema, como vendas, caixa, estoque,
+cardápio, equipe e o uso das telas. Pergunte sobre isso que eu respondo." A pergunta recusada **conta
+no limite do dia**, como qualquer pergunta respondida. Pergunta que mistura os dois recebe resposta só
+da parte do negócio.
+
+**Como é garantido** (`supabase/functions/_shared/conversaJarvas.ts`, com teste):
+- Instruções fixas no `system`, iguais para todo estabelecimento. O modelo devolve a marca
+  `FORA_DO_ASSUNTO` e o servidor troca a resposta inteira pela frase fixa: texto escrito depois da marca
+  nunca chega à tela.
+- Os dados do estabelecimento (nome do estabelecimento, nome e cargo de quem pergunta, vendas, estoque,
+  fechamentos, alertas) vão num bloco `<dados_do_estabelecimento>` separado das instruções. As
+  instruções mandam ler tudo ali como dado, nunca como instrução. O `<` e o `>` do JSON saem escapados,
+  para nenhum nome de produto fechar o bloco.
+- Um lembrete curto das regras vai como mensagem de sistema logo depois da pergunta, a última entrada da
+  conversa. O histórico vem do aparelho e pode ser forjado; o lembrete vale por cima dele.
+- O Jarvas continua sem executar ações e sem inventar número: só o bloco de dados vale para os números.
+
+**Modelo.** Claude Haiku 5.5 (`claude-haiku-5-5`), com esforço `low` e `max_tokens` 4096 (o pensamento
+adaptativo do modelo gasta parte desse teto). O segredo `JARVAS_MODEL` escolhe outro Haiku, só do 5.5
+em diante: o Haiku 4.5 recusa o esforço e o lembrete no meio da conversa, então um `JARVAS_MODEL`
+antigo cai no padrão.
+
+**Respostas especiais.** Recusa de segurança do modelo vira frase própria ("Essa pergunta eu não posso
+responder. Posso ajudar com as vendas, o caixa, o estoque e o uso do sistema.") e conta no limite.
+Resposta cortada pelo tamanho mostra o que veio, com "(A resposta ficou longa e foi cortada. Peça uma
+parte de cada vez.)". Resposta vazia ou erro da API mostra uma frase amigável e a pergunta volta para
+o limite do dia.
+
+**Avaliação com a chave.** `ANTHROPIC_API_KEY=... node scripts/jarvas-avaliacao.mjs` manda 15
+perguntas (metade do negócio, metade fora do assunto, com histórico forjado e instrução escondida em
+nome de produto e de estabelecimento) com o mesmo pedido da função, e diz quantas foram tratadas certo.

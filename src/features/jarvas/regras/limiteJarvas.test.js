@@ -44,8 +44,23 @@ describe("contexto e modelo do Jarvas", () => {
 
   it("modelo: só da família Haiku; o resto volta ao padrão", () => {
     expect(modeloDoJarvas(undefined)).toBe(MODELO_JARVAS_PADRAO);
-    expect(modeloDoJarvas("claude-haiku-4-5-20251001")).toBe("claude-haiku-4-5-20251001");
     expect(modeloDoJarvas("claude-opus-5-5")).toBe(MODELO_JARVAS_PADRAO);
+  });
+
+  // Rodada 216: o padrão é o Haiku 5.5, sem data no id. O JARVAS_MODEL ainda
+  // escolhe outro Haiku, mas só a partir do 5.5: o pedido manda `effort` e o
+  // lembrete como mensagem de sistema, e o Haiku 4.5 recusa os dois com 400.
+  it("padrão Haiku 5.5; JARVAS_MODEL aceita Haiku 5.5 ou mais novo", () => {
+    expect(MODELO_JARVAS_PADRAO).toBe("claude-haiku-5-5");
+    expect(modeloDoJarvas("claude-haiku-5-5")).toBe("claude-haiku-5-5");
+    expect(modeloDoJarvas(" claude-haiku-6 ")).toBe("claude-haiku-6");
+    expect(modeloDoJarvas("claude-haiku-6-1")).toBe("claude-haiku-6-1");
+  });
+
+  it("Haiku anterior ao 5.5 ou id estranho volta ao padrão", () => {
+    for (const m of ["claude-haiku-4-5-20251001", "claude-haiku-4-5", "claude-haiku-5", "claude-haiku-5-1", "claude-haiku-", "claude-haiku-5-5; rm", "claude-3-5-haiku-20241022"]) {
+      expect(modeloDoJarvas(m)).toBe(MODELO_JARVAS_PADRAO);
+    }
   });
 });
 

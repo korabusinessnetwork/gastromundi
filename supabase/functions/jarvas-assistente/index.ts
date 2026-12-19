@@ -12,7 +12,11 @@
  *
  * Secrets necessários (supabase secrets set):
  *   ANTHROPIC_API_KEY  — obrigatório
- *   JARVAS_MODEL       — opcional (default: claude-haiku-4-5-20251001)
+ *   JARVAS_MODEL       — opcional (default: claude-haiku-5-5; só Haiku 5.5 ou
+ *                        mais novo, ver modeloDoJarvas em _shared/limiteJarvas.ts)
+ *
+ * Assunto (rodada 216): só o negócio e o sistema. Instruções, pedido à API e
+ * leitura da resposta moram em _shared/conversaJarvas.ts, que tem teste.
  *
  * Deploy:
  *   supabase functions deploy jarvas-assistente --no-verify-jwt
@@ -30,6 +34,7 @@ import {
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import { decidirCotaJarvas, devolucaoDaPergunta, estoqueParaJarvas, modeloDoJarvas } from "../_shared/limiteJarvas.ts";
+import { consultarJarvas, montarPedidoJarvas } from "../_shared/conversaJarvas.ts";
 import { avisarSentry } from "../_shared/sentry.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
@@ -132,9 +137,13 @@ Deno.serve(async (req) => {
     for (const p of produtosRes.data ?? []) nomesPorId[String(p.id)] = String(p.name);
     // S-14 e I-11: só o estoque que precisa de atenção, com teto.
     const estoqueLegivel = estoqueParaJarvas(estoqueRes.data, nomesPorId);
-    const nomeEstabelecimento = String(tenantRes.data?.nome ?? "").trim() || "o estabelecimento";
+    const nomeEstabelecimento = String(tenantRes.data?.nome ?? "").trim() || null;
 
+    // Nome do estabelecimento e da pessoa entram como DADO, no bloco
+    // delimitado, e não mais na frase das regras (rodada 216).
     const contexto = {
+      estabelecimento: nomeEstabelecimento,
+      pessoa: { nome: callerData.name ?? null, cargo: callerData.role ?? null },
       data_atual: new Date().toISOString(),
       caixa_aberto: caixaAberto,
       vendas_30_dias: {
@@ -148,54 +157,23 @@ Deno.serve(async (req) => {
       insights_jarvas_abertos: insightsRes.data ?? [],
     };
 
-    // ── 3. Chama a API da Anthropic ────────────────────────────────
-
-    const system = [
-      `Você é o Jarvas, o assistente de gestão de ${nomeEstabelecimento}.`,
-      `Está conversando com ${callerData.name} (${callerData.role}).`,
-      "Responda em português do Brasil, de forma direta e prática, como um braço direito do dono.",
-      "REGRAS OBRIGATÓRIAS:",
-      "- Use SOMENTE os dados do contexto JSON fornecido. NUNCA invente números.",
-      "- Se o dado não estiver no contexto, diga que não tem essa informação.",
-      "- Valores em R$. Sempre que possível, termine com uma sugestão de ação concreta.",
-      "- Você não executa ações — apenas informa e sugere.",
-      `CONTEXTO DO NEGÓCIO:\n${JSON.stringify(contexto)}`,
-    ].join("\n");
-
-    const mensagens = [
-      ...sanitizarHistorico(historico),
-      { role: "user", content: pergunta },
-    ];
-
-    const resp = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: modeloDoJarvas(Deno.env.get("JARVAS_MODEL")),
-        max_tokens: 1024,
-        system,
-        messages: mensagens,
-      }),
+    // ── 3. Chama a API da Anthropic (Claude Haiku 5.5) ─────────────
+    const pedido = montarPedidoJarvas({
+      modelo: modeloDoJarvas(Deno.env.get("JARVAS_MODEL")),
+      dados: contexto,
+      historico: sanitizarHistorico(historico),
+      pergunta,
     });
-
-    if (!resp.ok) {
-      const errBody = await resp.text();
-      console.error("Anthropic API error:", resp.status, errBody.slice(0, 300));
-      return json({ error: "Falha ao consultar o assistente. Tente novamente." }, 502);
+    const leitura = await consultarJarvas({ fetch, apiKey, pedido });
+    // Falha (erro da API, resposta vazia) devolve a pergunta do dia, pelo
+    // finally. Fora do assunto e recusa de segurança são respostas: contam.
+    if (!leitura.ok) return json({ error: leitura.mensagem }, 502);
+    if (leitura.motivo === "recusa") {
+      console.warn("[jarvas-assistente] o modelo recusou a pergunta, categoria:", leitura.categoria);
     }
 
-    const resultado = await resp.json();
-    const resposta = (resultado.content ?? [])
-      .filter((b: { type: string }) => b.type === "text")
-      .map((b: { text: string }) => b.text)
-      .join("\n");
-
     respondeu = true;
-    return json({ resposta });
+    return json({ resposta: leitura.resposta });
   } catch (err) {
     console.error("jarvas-assistente error:", err);
     avisarSentry("jarvas-assistente", err);

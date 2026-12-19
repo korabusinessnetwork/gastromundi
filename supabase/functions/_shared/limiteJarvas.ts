@@ -47,13 +47,26 @@ export function devolucaoDaPergunta(cota: CotaJarvas): { p_tenant: string; p_dia
 
 // ── Contexto e modelo (S-14, I-11) ──────────────────────────────────────
 
-/** Modelo padrão do assistente; o JARVAS_MODEL só troca dentro da família Haiku. */
-export const MODELO_JARVAS_PADRAO = "claude-haiku-4-5-20251001";
+/**
+ * Modelo padrão do assistente (rodada 216): Claude Haiku 5.5. O id não leva
+ * data; o JARVAS_MODEL só troca dentro da família Haiku.
+ */
+export const MODELO_JARVAS_PADRAO = "claude-haiku-5-5";
 
-/** I-11: um JARVAS_MODEL fora da família Haiku multiplicaria o custo por pergunta. */
+/**
+ * I-11: um JARVAS_MODEL fora da família Haiku multiplicaria o custo por pergunta.
+ * Rodada 216: e só Haiku 5.5 ou mais novo, porque o pedido manda `effort` e o
+ * lembrete das regras como mensagem de sistema no meio da conversa, e o Haiku
+ * 4.5 recusa os dois com 400. Um segredo antigo apontando para o 4.5 cai no
+ * padrão em vez de derrubar toda pergunta.
+ */
 export function modeloDoJarvas(doAmbiente: string | undefined | null): string {
   const m = String(doAmbiente ?? "").trim();
-  return /^claude-haiku-[a-z0-9.-]+$/.test(m) ? m : MODELO_JARVAS_PADRAO;
+  const versao = /^claude-haiku-(\d{1,2})(?:-(\d{1,2}))?$/.exec(m);
+  if (!versao) return MODELO_JARVAS_PADRAO;
+  const maior = Number(versao[1]);
+  const menor = Number(versao[2] ?? 0);
+  return maior > 5 || (maior === 5 && menor >= 5) ? m : MODELO_JARVAS_PADRAO;
 }
 
 type LinhaEstoque = { produto_id: unknown; quantidade: unknown; minimo: unknown };
