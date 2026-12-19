@@ -12,12 +12,18 @@ const uidOp = () =>
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+// Só objeto é operação. Uma entrada nula (fila editada à mão ou corrompida)
+// não tem nada a mandar nem a perder, e travava a passada no `op.retida`, a
+// cada minuto, com a comanda de depois parada atrás dela (ajuste 2 da revisão da
+// rodada 212). A fila nem a lista: some na próxima gravação.
+const ehOperacao = (op) => op !== null && typeof op === "object" && !Array.isArray(op);
+
 export function criarFila({ storage, chave = CHAVE_FILA_PENDING }) {
   const ler = () => {
     try {
       const bruto = storage.getItem(chave);
       const ops = bruto ? JSON.parse(bruto) : [];
-      return Array.isArray(ops) ? ops : [];
+      return Array.isArray(ops) ? ops.filter(ehOperacao) : [];
     } catch {
       return []; // storage corrompido/indisponível nunca derruba o app
     }
@@ -130,6 +136,8 @@ export async function drenarFila({
   let sessaoAcabou = false;
 
   for (const op of ops) {
+    // A fila de quem chama pode não filtrar: o que não é operação é pulado.
+    if (!ehOperacao(op)) continue;
     // Guardada esperando uma pessoa (rodada 210): não sobe sozinha, nem é
     // reenviada a cada passada.
     if (op.retida) continue;

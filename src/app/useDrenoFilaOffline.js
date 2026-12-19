@@ -28,7 +28,7 @@ import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { drenarFila } from "@/lib/offline/fila";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { comTravaEntreAbas } from "@/lib/offline/travaEntreAbas";
-import { lerTokenAuthLocal, lerCargoDoTokenLocal } from "@/utils/session";
+import { lerCargoDoTokenLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
 
 // Rodada 0.4 da revisão (D-07): com o link do provedor caído e o roteador
 // ligado, o navegador segue "online" e o reenvio não tinha gatilho para
@@ -46,10 +46,10 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   // cada minuto guarda a função da renderização em que foi armado.
   // Ajuste 1 da revisão: o banco decide pelo cargo do token guardado (o mesmo
   // para todas as abas, o do último login), lido a cada op; o cadastro da aba
-  // é só a reserva.
+  // é só a reserva. Ajuste 2: só o cargo do token do estabelecimento da sessão.
   const cargoRef = useRef(null);
   cargoRef.current = currentUser?.role ?? null;
-  const cargoDaFila = () => cargoQueOBancoLe(lerCargoDoTokenLocal(), cargoRef.current);
+  const cargoDaFila = () => cargoQueOBancoLe(lerCargoDoTokenLocal(tenantIdRef.current), cargoRef.current);
   // Quem está logado nesta aba, lido na hora (ajuste 1 da revisão): a passada
   // para assim que a sessão acaba ou muda.
   const sessaoRef = useRef(null);
@@ -61,8 +61,14 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   // internet, por exemplo) cada operação iria como visitante, o banco recusaria,
   // e a recusa, que não é erro de rede, tiraria a venda da fila de vez. A fila
   // espera guardada o próximo login do mesmo estabelecimento.
+  // Ajuste 2 da revisão da rodada 212: o token tem de ser do estabelecimento da
+  // sessão. Ele é um só para as abas da mesma origem (o do último login), a
+  // gravação vai com ele, e o banco grava no estabelecimento dele: com o token
+  // de B guardado por outra aba, a venda paga de A entraria no caixa de B e
+  // sumiria da fila de A. Com o token de outro estabelecimento, ou sem
+  // estabelecimento (o Console), a fila espera.
   const temSessaoParaDrenar = () =>
-    logado && Boolean(tenantIdRef.current) && lerTokenAuthLocal() !== null;
+    logado && Boolean(tenantIdRef.current) && tokenLocalDoEstabelecimento(tenantIdRef.current);
 
   // ── Offline-first (Leva 11): reenvio da fila local ───────────
   // Replay de uma operação guardada. Insert vira UPSERT por id: se a
@@ -250,9 +256,11 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
       // acabou de subir era descartada e a venda seguinte ficava recusada. Agora
       // a passada para, sem carimbo e sem descarte, assim que a sessão acaba ou
       // muda; tudo sobe no próximo login do mesmo estabelecimento.
+      // Ajuste 2: também quando o token guardado deixa de ser do estabelecimento
+      // da passada (outra aba entrou em outro estabelecimento, ou no Console).
       const sessaoDaPassada = sessaoRef.current;
       const continuar = () => sessaoRef.current !== null && sessaoRef.current === sessaoDaPassada
-        && tenantIdRef.current === tenantAtual && lerTokenAuthLocal() !== null;
+        && tenantIdRef.current === tenantAtual && tokenLocalDoEstabelecimento(tenantAtual);
       // Rodada 212 (TD050): antes da primeira gravação da passada, a mesma
       // pergunta que as regras do banco fazem. Com o estabelecimento bloqueado,
       // a alteração e a exclusão de comanda passam sem erro e sem gravar, e a

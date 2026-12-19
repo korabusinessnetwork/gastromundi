@@ -273,10 +273,49 @@ describe("AvisoVendasGuardadas, o cabeçalho diz o fato e cada venda diz o que f
     expect(daRecusada).not.toHaveTextContent(/gerente/);
   });
 
-  it("a venda guardada sem os dados aparece sem total, com o Tentar de novo", () => {
-    montar([{ ...recusada, comanda: null, total: null }]);
-    expect(screen.getByText("Venda sem comanda")).toBeInTheDocument();
+  // Ajuste 2 da revisão: "Venda sem comanda" é, no balcão, a venda de balcão, e
+  // a frase de anotar a comanda e o total pedia o que ela não tem. Agora diz o
+  // que ela é e quando foi guardada, e manda falar com o suporte; o Tentar de
+  // novo sai, porque não há o que mandar.
+  it("a venda guardada sem os dados diz o que ela é e quando foi guardada, e manda falar com o suporte", () => {
+    montar([{ ...recusada, comanda: null, total: null, tentativas: 2 }]);
+    expect(screen.getByText(/^Venda sem os dados, guardada em \d\d\/\d\d às \d\d:\d\d$/)).toBeInTheDocument();
+    expect(screen.getByText("Os dados desta venda não ficaram guardados neste aparelho, e ela não pode ser enviada. Fale com o suporte.")).toBeInTheDocument();
+    expect(screen.queryByText("Venda sem comanda")).toBeNull();
+    expect(screen.queryByText(/Anote a comanda/)).toBeNull();
     expect(screen.queryByText(/total/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+  });
+});
+
+// Ajuste 2 da revisão da rodada 212: a fila decide pelo cargo do token guardado
+// (o que o banco lê), e o aviso decidia pelo da aba. Com a aba do caixa e o token
+// do garçom, o aviso oferecia o Tentar de novo, e no clique a venda ia esperar o
+// caixa, com a caixa logada. Agora o aviso usa o mesmo cargo da fila.
+describe("AvisoVendasGuardadas, o cargo é o mesmo da fila", () => {
+  const recusada = {
+    uid: "u-3", vendaId: "venda-3", comanda: "5", total: 20, desconto: 0, subtotal: 20, valorTaxa: 0,
+    motivo: "venda_recusada", tentativas: 1, enfileiradaEm: "2026-12-19T12:00:00.000Z",
+  };
+  const abaDoCaixaComTokenDoGarcom = (vendasGuardadas) => {
+    setAppMock({
+      vendasGuardadas,
+      liberarVendaGuardada: vi.fn(),
+      currentUser: { id: 2, name: "Carla", username: "carla", role: "caixa", permissions: {} },
+      cargoDaSessao: "garcom",
+    });
+    render(<AvisoVendasGuardadas aoLiberar={vi.fn()} />);
+  };
+
+  it("a venda recusada diz quem precisa entrar, sem o botão", () => {
+    abaDoCaixaComTokenDoGarcom([recusada]);
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(screen.getByText("Para tentar de novo, entre neste aparelho com o usuário do caixa, do gerente ou do admin.")).toBeInTheDocument();
+  });
+
+  it("a venda com desconto pede para entrar com quem autoriza, sem o campo da senha", () => {
+    abaDoCaixaComTokenDoGarcom([comDesconto]);
+    expect(screen.queryByLabelText(/Senha do gerente ou admin/)).toBeNull();
+    expect(screen.getByText("Para autorizar, entre neste aparelho com o usuário do caixa, do gerente ou do admin.")).toBeInTheDocument();
   });
 });

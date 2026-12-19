@@ -20,6 +20,8 @@ import {
   msRestantesDaSessao,
   esquecerTokenAuthLocal,
   lerTokenAuthLocal,
+  lerCargoDoTokenLocal,
+  tokenLocalDoEstabelecimento,
   getAttempts,
   setAttempts,
   clearAttempts,
@@ -430,5 +432,42 @@ describe("lerTokenAuthLocal, o token guardado mesmo vencido", () => {
     expect(lerTokenAuthLocal()).toBe(null);
     localStorage.setItem("sb-abc-auth-token", "{quebrado");
     expect(lerTokenAuthLocal()).toBe(null);
+  });
+});
+
+// Ajuste 2 da revisão da rodada 212: o token guardado é um só para todas as
+// abas da mesma origem (o do último login), e pode ser de OUTRO estabelecimento.
+// A fila só confia nele quando o estabelecimento dele é o da sessão da aba.
+describe("o token guardado só vale para o estabelecimento da sessão", () => {
+  const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const tokenCom = (appMetadata) => `${b64url({ alg: "HS256" })}.${b64url({ sub: "x", app_metadata: appMetadata })}.x`;
+  const guardar = (token) => localStorage.setItem("sb-abc-auth-token", JSON.stringify({ access_token: token }));
+
+  beforeEach(() => localStorage.clear());
+
+  it("tokenLocalDoEstabelecimento só diz sim para o estabelecimento do token", () => {
+    guardar(tokenCom({ tenant_id: "loja-a", gastro_role: "caixa" }));
+    expect(tokenLocalDoEstabelecimento("loja-a")).toBe(true);
+    expect(tokenLocalDoEstabelecimento("loja-b")).toBe(false);
+    expect(tokenLocalDoEstabelecimento(null)).toBe(false);
+    expect(tokenLocalDoEstabelecimento(undefined)).toBe(false);
+  });
+
+  it("sem token, com token ilegível ou sem estabelecimento (o Console), diz não", () => {
+    expect(tokenLocalDoEstabelecimento("loja-a")).toBe(false);
+    guardar("tok.123");
+    expect(tokenLocalDoEstabelecimento("loja-a")).toBe(false);
+    guardar(tokenCom({ gastro_role: "plataforma" }));
+    expect(tokenLocalDoEstabelecimento("loja-a")).toBe(false);
+  });
+
+  it("lerCargoDoTokenLocal devolve o cargo só quando o token é do estabelecimento pedido", () => {
+    guardar(tokenCom({ tenant_id: "loja-b", gastro_role: "caixa" }));
+    expect(lerCargoDoTokenLocal("loja-b")).toBe("caixa");
+    expect(lerCargoDoTokenLocal("loja-a")).toBeNull();
+    expect(lerCargoDoTokenLocal(null)).toBeNull();
+    expect(lerCargoDoTokenLocal()).toBeNull();
+    guardar(tokenCom({ gastro_role: "plataforma" }));
+    expect(lerCargoDoTokenLocal("loja-a")).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
-import { useSessao } from "@/context/AppContext";
+import { useOffline } from "@/context/AppContext";
 import {
   MOTIVO_DESCONTO_SEM_AUTORIZACAO,
   ENTRAR_COM_QUEM_AUTORIZA,
@@ -12,7 +12,9 @@ import {
   VENDA_RECUSADA_NO_AVISO,
   VENDA_RECUSADA_DE_NOVO,
   ENTRAR_PARA_TENTAR_DE_NOVO,
+  VENDA_SEM_DADOS_NO_AVISO,
   cargoGravaVenda,
+  resumoDaVendaSemDados,
 } from "@/features/caixa/regras/esperaDaFila";
 import { useVendaGuardada } from "@/features/caixa/hooks/useVendaGuardada";
 
@@ -25,25 +27,36 @@ import { useVendaGuardada } from "@/features/caixa/hooks/useVendaGuardada";
 // Rodada 212 (TD050): a venda que o banco recusou por outro motivo tem o botão
 // "Tentar de novo", para quem grava venda (caixa, gerente e admin). Nenhuma
 // venda paga é descartada pela tela.
+//
+// Ajuste 2 da revisão: quem pode tentar de novo ou digitar a senha é decidido
+// pelo mesmo cargo com que a fila decide o que espera (`cargoDaSessao`, o do
+// token guardado do estabelecimento da sessão, com o da aba de reserva). Pelo
+// cargo da aba, o aviso oferecia o botão e a fila punha a venda para esperar o
+// caixa, com a caixa logada.
 export default function VendaGuardada({ venda, aoLiberar }) {
-  const { currentUser } = useSessao();
+  const { cargoDaSessao } = useOffline();
   const { senha, setSenha, erro, enviando, podeAutorizar, autorizar, tentarDeNovo } = useVendaGuardada(venda, { aoLiberar });
   const comanda = fmtComanda(venda.comanda) || "Venda sem comanda";
-  // A venda guardada sem os dados (fila corrompida) não tem total para mostrar:
-  // nada de total inventado (ajuste 1 da revisão da rodada 212).
-  const resumo = venda.total == null
-    ? comanda
+  // A venda guardada sem os dados (fila corrompida) não tem comanda nem total
+  // (ajuste 1 da revisão da rodada 212: nada de total inventado). Ajuste 2: ela
+  // diz o que é e quando foi guardada, e manda falar com o suporte, sem o
+  // "Tentar de novo", porque não há o que mandar.
+  const semDados = venda.total == null;
+  const resumo = semDados
+    ? resumoDaVendaSemDados(venda.enfileiradaEm)
     : `${comanda}, total ${formatarReais(venda.total)}${venda.desconto > 0 ? `, desconto de ${formatarReais(venda.desconto)}` : ""}`;
 
   return (
     <li className="aviso-vendas-guardadas__venda">
       <div className="aviso-vendas-guardadas__resumo">{resumo}</div>
-      {venda.motivo === MOTIVO_VENDA_RECUSADA ? (
+      {semDados ? (
+        <div className="aviso-vendas-guardadas__motivo">{VENDA_SEM_DADOS_NO_AVISO}</div>
+      ) : venda.motivo === MOTIVO_VENDA_RECUSADA ? (
         <>
           <div className="aviso-vendas-guardadas__motivo">
             {venda.tentativas > 1 ? VENDA_RECUSADA_DE_NOVO : VENDA_RECUSADA_NO_AVISO}
           </div>
-          {cargoGravaVenda(currentUser?.role) ? (
+          {cargoGravaVenda(cargoDaSessao) ? (
             <div className="aviso-vendas-guardadas__linha">
               <button type="button" disabled={enviando} onClick={tentarDeNovo} className="aviso-vendas-guardadas__botao">
                 {enviando ? "Enviando..." : "Tentar de novo"}
@@ -57,7 +70,7 @@ export default function VendaGuardada({ venda, aoLiberar }) {
         <div className="aviso-vendas-guardadas__motivo">
           O total desta venda não fecha com a conta, e ela não pode entrar no caixa assim. Anote a comanda e o total e fale com o suporte.
         </div>
-      ) : !cargoAutorizaNoAparelho(currentUser?.role) ? (
+      ) : !cargoAutorizaNoAparelho(cargoDaSessao) ? (
         <>
           <div className="aviso-vendas-guardadas__motivo">
             O desconto desta venda ficou sem a autorização registrada.

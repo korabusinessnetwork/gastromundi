@@ -23,7 +23,7 @@ vi.mock("@/features/estoque/regras/estoque", () => ({ gerarAlertaBaixaFalhou: vi
 vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn() }));
 
 import { useDrenoFilaOffline } from "./useDrenoFilaOffline";
-import { guardarTokenDeTeste } from "@/test/sessaoDeTeste";
+import { guardarTokenDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 
 const props = (extra = {}) => ({
   cargaOffline: { definirPendencias: vi.fn() },
@@ -32,7 +32,8 @@ const props = (extra = {}) => ({
   pendenciasOffline: 2,
   products: [],
   redeOnline: true,
-  tenantIdRef: { current: "t1" },
+  // O estabelecimento da sessão sai do token guardado (ajuste 2 da revisão da rodada 212).
+  tenantIdRef: { current: TENANT_DE_TESTE },
   ...extra,
 });
 

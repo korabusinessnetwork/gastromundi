@@ -101,6 +101,12 @@ deixava o registro da falha. Com a venda, isso jogava fora uma venda já paga. O
     para decidir esperar: quem autoriza continua sendo o banco. **Só com um dos quatro cargos conhecidos** (garçom, caixa, gerente, admin) a fila segura
     alguma operação pelo cargo: sem cargo na sessão, ou com um cargo que o sistema não tem, quem decide é o
     banco, e a venda que ele recusar fica guardada com o aviso. Assim um cadastro sem o campo nunca trava a fila.
+    **Correção do ajuste 2 da revisão:** "o banco decide" vale para o cargo, não para o estabelecimento. O banco
+    grava no estabelecimento do token (`tenant_id` é `DEFAULT tenant_atual_id()` em `vendas`, nas filhas e em
+    `lancamentos`, e nem `registrar_venda_completa` nem o lançamento mandam o estabelecimento), então o token de
+    outro estabelecimento, guardado por outra aba da mesma origem, gravaria a venda de A no caixa de B. Por isso
+    a fila só sai quando o token guardado é do estabelecimento da sessão, e o cargo do token só vale nesse caso
+    e quando é um dos quatro conhecidos; senão, vale o da aba (seção 10).
   - **A receita e a nota de uma venda que espera esperam junto**, mesmo com um cargo que as gravaria (a matriz
     de hoje não tem esse cargo: quem grava receita grava venda; a ordem não depende disso). Pelo
     `dados.venda_id` da receita e pelo `vendaId` da nota, como o `vendaGuardadaDaOp` da rodada 210.
@@ -178,6 +184,11 @@ passada.
   (`AUTORIZAR_COM_A_SENHA`, a contagem por motivo e a venda sem os dados no aviso), o reenvio, o
   `OfflineProvider` (`pendenciasDaSessao`, a marca que cai na troca de sessão), a coordenação e o
   `VendaGuardada.jsx`. Testes acrescentados nos mesmos arquivos da rodada (seção 9).
+- Ajuste 2 da revisão: `src/utils/session.js` (`tokenLocalDoEstabelecimento` e `lerCargoDoTokenLocal(tenant)`),
+  o reenvio (`temSessaoParaDrenar` e `continuar`), as regras da espera (`cargoQueOBancoLe` só com os quatro
+  cargos, `resumoDaVendaSemDados`, `VENDA_SEM_DADOS_NO_AVISO`), a fila (o que não é operação fica de fora), o
+  `OfflineProvider` (`cargoDaSessao` no contexto), a coordenação, o `VendaGuardada.jsx` e o
+  `src/test/mockApp.jsx` (`cargoDaSessao` segue o cargo da aba por padrão). Seção 10.
 - Testes novos: `src/features/caixa/regras/esperaDaFila.test.js`,
   `src/context/AppContext.vendaDaFilaNuncaSome.test.jsx`, `src/components/shared/IndicadorRede.test.jsx`.
   Acrescentados: `src/lib/offline/fila.test.js`, `src/features/caixa/desktop/AvisoVendasGuardadas.test.jsx`,
@@ -295,6 +306,18 @@ passada.
   "Enviando" nem esconde o aviso da espera desta sessão.
 - **Uma venda já guardada pelo desconto (rodada 210)** com o garçom logado: continua no aviso pedindo para
   entrar com quem autoriza; a receita e a nota dela esperam com ela.
+- **O token guardado é de outro estabelecimento** (outra aba da mesma origem, como o apex, um IP ou um preview,
+  entrou em B; ajuste 2 da revisão): a fila de A não sai por nenhuma aba de A, nem do garçom nem do caixa, sem
+  carimbo e sem descarte. Se o token muda no meio da passada, ela para antes da operação seguinte. Tudo sobe
+  quando o token volta a ser de A (alguém de A entra de novo neste aparelho). O cargo do token de B não vale para
+  a aba de A: a espera, o indicador, a releitura das comandas e o aviso usam o cargo da aba.
+- **O token guardado não tem estabelecimento** (alguém entrou no Console na mesma origem, cargo `plataforma`;
+  ajuste 2 da revisão): como o de outro estabelecimento, a fila não sai, e a venda espera em vez de ir ao banco
+  para ser recusada e virar chamado no suporte.
+- **Aba do caixa e token do garçom do mesmo estabelecimento, com uma venda recusada no aviso** (ajuste 2 da
+  revisão): o aviso diz quem precisa entrar, sem o "Tentar de novo", porque a fila a faria esperar o caixa.
+- **Uma entrada que não é operação na fila** (um `null`, um número; ajuste 2 da revisão): a fila nem a lista, e
+  o que vem depois sobe. Ela some na próxima gravação da fila; não havia nada nela para perder.
 
 ## 8. Ordem segura de publicação
 Sem migration: é só o deploy do app. O app novo funciona com o banco de hoje (a pergunta existe desde a
@@ -338,9 +361,19 @@ run build` limpo; sem migration, sem cenário de banco novo. Nada do delivery fo
 - **A aba velha** descarta o que o banco recusa e o que a aba nova deixou esperando (seção 8), como na rodada
   210, e mostra a venda guardada com o motivo novo `venda_recusada` com a frase da conta que não fecha, sem o
   "Tentar de novo" (ajuste 1 da revisão). Resolve atualizar as abas depois do deploy (seção 8).
-- **A venda sem os dados** (fila corrompida ou editada à mão) fica guardada no aviso como "Venda sem comanda",
-  sem total, e o "Tentar de novo" não a resolve (não há o que mandar); o suporte é avisado uma vez. Descartá-la
-  pela tela continua proibido (decisão 3 do dono).
+- **A venda sem os dados** (fila corrompida ou editada à mão) fica guardada no aviso, e o suporte é avisado uma
+  vez. Desde o ajuste 2 da revisão, ela aparece como "Venda sem os dados, guardada em 19/12 às 14:32", com
+  "Os dados desta venda não ficaram guardados neste aparelho, e ela não pode ser enviada. Fale com o suporte." e
+  sem o "Tentar de novo" (não há o que mandar). Ela continua no aviso até o suporte tirá-la do aparelho:
+  descartá-la pela tela continua proibido (decisão 3 do dono).
+- **A aba de A com o token de outro estabelecimento** (ajuste 2 da revisão): a fila não sai, mas a aba do caixa
+  continua mostrando "Enviando N pedidos guardados..." até o token voltar a ser de A, porque não há frase para
+  esse caso. É a parte visível de um furo mais largo, anterior à rodada: com o token de B guardado, toda leitura
+  da aba de A também vai com ele. Fechar pede sessão por aba ou reagir ao login de outra aba (o supabase-js avisa,
+  e o `SessaoProvider` só escuta a saída), decisão de autenticação, fora deste item.
+- **O cargo do token lido na tela** (ajuste 2 da revisão): o indicador e o aviso releem o token a cada desenho do
+  provedor, e a troca do token por outra aba não pede desenho. A tela pode mostrar o cargo anterior até o próximo
+  desenho (a próxima passada, uma venda, a rede); a fila lê o token a cada operação e nunca decide pelo velho.
 - **Vendas guardadas por uma queda do servidor** (respostas que não parecem rede) pedem um "Tentar de novo" por
   venda. Se o caso aparecer, um botão para tentar todas de uma vez fica como pendência.
 
@@ -381,6 +414,10 @@ reproduzidos aqui por um teste que falhou antes da correção, pelo motivo certo
    (`pendenciasDaSessao`), e a cópia da fila que o provedor usa é relida também ao enfileirar.
 7. **O cargo do token** (menor 5). A espera usava o cargo da aba; o banco decide pelo do token. Agora a fila, o
    indicador e a releitura das comandas usam `cargoQueOBancoLe(lerCargoDoTokenLocal(), currentUser.role)`.
+   **Corrigido no ajuste 2 da revisão:** confiar no cargo do token sem conferir de qual estabelecimento ele é
+   abriu o caminho da aba do garçom de A, com o token de um caixa de B, mandar a venda de A para o caixa de B
+   (o caminho da aba do caixa de A já existia). Agora a fila só sai com o token do estabelecimento da sessão, e o
+   cargo do token só vale nesse caso (seção 10).
 8. **A aba velha** (menor 6, só documento): seção 8 e resíduos.
 
 ### Critérios novos
@@ -433,3 +470,103 @@ desconto), e a venda guardada sem os dados, que saiu da lista do que o aviso dei
 erro; `npm test` verde (523 arquivos, 7410 testes); `npm run build` limpo; sem migration, sem cenário de banco
 novo. Nada do delivery foi editado.
 
+
+## 10. Ajuste 2 da revisão (2026-12-19)
+O revisor independente pediu um ponto obrigatório e quatro menores. Os cinco foram confirmados no código e
+reproduzidos aqui por um teste que falhou antes da correção, pelo motivo certo. Nenhum foi recusado.
+
+1. **O token de outro estabelecimento** (importante). O token do Supabase guardado no navegador é um só para as
+   abas da mesma origem (o do último login), e a gravação vai com ele. O banco grava no estabelecimento do token:
+   `vendas`, `venda_itens`, `venda_pagamentos` e `lancamentos` têm `tenant_id DEFAULT tenant_atual_id()`
+   (20260724), e nem `registrar_venda_completa` (20270110) nem `criarLancamento` mandam o estabelecimento. O
+   reenvio conferia só se havia token. Com a aba do caixa de A e o token de B, a venda de A já ia para o caixa de
+   B antes da rodada; o ajuste 1, ao usar o cargo do token, estendeu isso à aba do garçom de A com o token de um
+   caixa de B. Agora `temSessaoParaDrenar()` e `continuar()` exigem `tokenLocalDoEstabelecimento(tenant)`, o
+   estabelecimento do token guardado igual ao da sessão: com o token de outro estabelecimento, ou sem
+   estabelecimento, a passada nem começa, ou para antes da operação seguinte, sem carimbo e sem descarte, como na
+   saída da caixa. E `lerCargoDoTokenLocal(tenant)` devolve o cargo só quando o token é do estabelecimento pedido,
+   usado no reenvio, no `OfflineProvider` e na `CoordenacaoDaCarga`; sem o estabelecimento, devolve null.
+2. **O cargo que a fila não conhece** (menor). `cargoQueOBancoLe` punha qualquer cargo do token por cima do da
+   aba; com o `plataforma` de quem entrou no Console, a aba do garçom ficava "sem cargo conhecido" e a venda ia
+   ao banco, era recusada e virava chamado no suporte. Agora só vale o cargo do token que é um dos quatro; senão,
+   o da aba. Com o item 1, esse token (sem estabelecimento) nem deixa a passada rodar.
+3. **O aviso e a fila com o mesmo cargo** (menor). O `VendaGuardada` decidia pelo cargo da aba, e a fila pelo do
+   token: com a aba do caixa e o token do garçom, o aviso oferecia o "Tentar de novo" e, no clique, a venda ia
+   esperar o caixa, com a caixa logada. O `OfflineProvider` expõe o `cargoDaSessao` que já calculava, e o aviso o
+   usa para o "Tentar de novo" e para o campo da senha do desconto.
+4. **Uma entrada nula trava a fila** (menor, anterior à rodada). Com a fila `[null, update]`, o `drenarFila`
+   lançava `TypeError: Cannot read properties of null (reading 'retida')` fora do try/catch, a cada passada, e a
+   comanda nunca subia. Agora o `ler()` da fila deixa de fora o que não é objeto (lista, tamanho, remover e
+   atualizar ficam seguros juntos), e o `drenarFila` pula o que não é operação, para quem lhe passa outra fila.
+   A hidratação (`mesclarPorUid`) continua guardando a entrada; a fila não a lê, e ela some na próxima gravação.
+5. **A venda sem os dados no aviso** (menor). Aparecia como "Venda sem comanda", que no balcão é a venda de
+   balcão, e na segunda recusa mandava anotar a comanda e o total, que ela não tem. Agora diz "Venda sem os
+   dados, guardada em 19/12 às 14:32" (o dia e a hora em que entrou na fila, no fuso do estabelecimento, para o
+   suporte achá-la) e "Os dados desta venda não ficaram guardados neste aparelho, e ela não pode ser enviada.
+   Fale com o suporte.".
+
+**Decisões tomadas aqui:**
+- **A venda sem os dados não tem o "Tentar de novo".** O revisor pediu a frase; o botão saiu junto porque não
+  há o que mandar, e um botão que nunca resolve é a instrução que o operador não consegue seguir. Nada é
+  descartado pela tela (decisão 3 do dono continua de pé); ela fica no aviso até o suporte cuidar dela.
+- **O que não é operação sai na leitura da fila**, e não com aviso: um `null` não carrega venda, comanda nem
+  dinheiro. Objeto sem tipo continua indo ao reenvio, que o descarta como tipo desconhecido, como antes.
+- **O token conferido é o guardado no navegador**, o mesmo que o supabase-js usa na gravação, e não o do login
+  da aba: é ele que decide em que estabelecimento a venda entra.
+- **Os testes do reenvio** (`useDrenoFilaOffline.sessao`, `.periodico` e `.nfce`) usavam o estabelecimento "t1"
+  com o token de teste de outro estabelecimento, ou um token sem estabelecimento ("tok-teste"). Passaram a usar o
+  estabelecimento do token de teste, como o `SessaoProvider` faz (o estabelecimento da sessão sai do token).
+- **O `mockApp` dá o `cargoDaSessao` igual ao cargo da aba** quando o teste não diz outro, como o provedor faz
+  sem token com cargo.
+
+**Por que continua intuitivo.** Nada de novo para aprender. Com o token de outro estabelecimento, nada se perde
+nem entra no caixa errado; tudo sobe quando alguém do estabelecimento entra de novo. O aviso das vendas
+guardadas mostra o botão só para quem a fila deixa enviar, então o toque nunca leva a uma frase que contradiz
+quem está logado. E a venda sem os dados diz o que é, quando foi guardada e o único passo possível, falar com o
+suporte, em vez de pedir comanda e total que ela não tem.
+
+### Critérios novos
+27. Com o token guardado de outro estabelecimento, nada da fila de A vai ao banco, na aba do garçom e na do
+    caixa, sem carimbo e sem descarte. Prova: `AppContext.vendaDaFilaNuncaSome.test.jsx`, "a aba do garçom de A
+    com o token de um caixa de B: nada vai ao banco..." e "a aba do caixa de A com o token de B: nada vai ao
+    banco..."; `useDrenoFilaOffline.sessao.test.jsx`, "com o token de outro estabelecimento, não manda a fila";
+    `session.test.js`, "tokenLocalDoEstabelecimento só diz sim para o estabelecimento do token".
+28. O token trocado para outro estabelecimento no meio da passada a faz parar; com o de A de volta, o resto
+    sobe. Prova: "o token trocado para B no meio da passada a faz parar..."; `useDrenoFilaOffline.sessao.test.jsx`,
+    "o token trocado por outro estabelecimento no meio da passada a faz parar".
+29. Com o token sem estabelecimento (cargo `plataforma`), a fila não sai e a venda do garçom espera, sem ir ao
+    suporte. Prova: "a aba do garçom com o token de quem entrou no Console..."; `useDrenoFilaOffline.sessao.test.jsx`,
+    "com o token sem estabelecimento (quem entrou no Console), não manda a fila"; `esperaDaFila.test.js`, "o cargo
+    do token que a fila não conhece não vale: fica o da aba".
+30. O cargo do token só vale com o estabelecimento da sessão. Prova: `session.test.js`, "lerCargoDoTokenLocal
+    devolve o cargo só quando o token é do estabelecimento pedido" e "sem token, com token ilegível ou sem
+    estabelecimento (o Console), diz não".
+31. O aviso das vendas guardadas usa o mesmo cargo da fila. Prova: "a aba do caixa com o token do garçom: a venda
+    recusada diz quem precisa entrar, sem o Tentar de novo"; `AvisoVendasGuardadas.test.jsx`, "AvisoVendasGuardadas,
+    o cargo é o mesmo da fila" (dois testes).
+32. Uma entrada que não é operação não trava a fila. Prova: `fila.test.js`, "com a fila [null, update], a comanda
+    sobe e a passada não lança" e "a fila não lista nem conta o que não é operação, e remover e atualizar não
+    quebram".
+33. A venda sem os dados diz o que é e quando foi guardada, manda falar com o suporte, sem "Venda sem comanda",
+    sem anotar comanda e total e sem o "Tentar de novo". Prova: `AvisoVendasGuardadas.test.jsx`, "a venda guardada
+    sem os dados diz o que ela é e quando foi guardada, e manda falar com o suporte"; `esperaDaFila.test.js`,
+    "resumoDaVendaSemDados" (três testes); "a venda sem os dados não trava a fila..." no contexto.
+
+### Resultado do ajuste 2
+5 de 5 pontos corrigidos; critérios 1 a 33 em sim. Vistos falhando antes, pelo motivo certo, 21 testes: na
+sessão, 3 (a função nova não existia; `lerCargoDoTokenLocal("loja-a")` devolveu o "caixa" do token de B); nas
+regras da espera, 4 ("expected 'plataforma' to be 'garcom'"; a frase e o resumo não existiam); na fila, 2
+(`TypeError: Cannot read properties of null (reading 'retida')`; a fila contou 5 entradas em vez de 1); no
+reenvio, 3 (a fila foi mandada 3 vezes com o token de outro estabelecimento e com o sem estabelecimento, e o
+`continuar()` disse sim depois da troca); no aviso, 3 (o "Tentar de novo" e o campo da senha apareceram com o
+token do garçom; a venda sem os dados dizia "Venda sem comanda"); no contexto, 6: a aba do garçom de A com o
+token do caixa de B chamou `assinatura_atual_ativa` e `registrar_venda_completa` (a sonda do revisor), a do caixa
+de A também, a troca no meio da passada mandou a receita ("expected [ 'venda:venda-paga', …(1) ] to deeply equal
+[ 'venda:venda-paga' ]"), o token `plataforma` mandou a venda ao banco, a aba do caixa com o token do garçom
+mostrou o "Tentar de novo", e a venda sem os dados mostrou "Venda sem comanda".
+
+Testes novos: 19 (3 na sessão, 4 nas regras da espera, 2 na fila, 3 no reenvio, 2 no aviso e 5 no contexto).
+Testes mudados: 2, porque descreviam o que o revisor apontou (a venda sem os dados como "Venda sem comanda" e
+com o "Tentar de novo", no aviso e no contexto). Dublês ajustados em 3 arquivos do reenvio (o estabelecimento da
+sessão passou a ser o do token de teste). `npm run lint` sem erro; `npm test` verde (523 arquivos, 7429 testes);
+`npm run build` limpo; sem migration, sem cenário de banco novo. Nada do delivery foi editado.

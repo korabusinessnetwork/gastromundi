@@ -10,6 +10,8 @@ import {
   marcaDaMensalidadeDepoisDaPassada,
   pendenciasDaSessao,
   cargoQueOBancoLe,
+  resumoDaVendaSemDados,
+  VENDA_SEM_DADOS_NO_AVISO,
   MOTIVO_ESPERA_MENSALIDADE,
   MOTIVO_ESPERA_QUEM_GRAVA,
 } from "./esperaDaFila";
@@ -227,5 +229,36 @@ describe("cargoQueOBancoLe", () => {
     expect(cargoQueOBancoLe(null, "caixa")).toBe("caixa");
     expect(cargoQueOBancoLe("", "caixa")).toBe("caixa");
     expect(cargoQueOBancoLe(undefined, undefined)).toBeNull();
+  });
+
+  // Ajuste 2 da revisão: o token de quem entrou no Console na mesma origem diz
+  // "plataforma", que a fila não conhece. A aba do garçom não pode virar "sem
+  // cargo conhecido" por isso e mandar a venda para o banco recusar.
+  it("o cargo do token que a fila não conhece não vale: fica o da aba", () => {
+    expect(cargoQueOBancoLe("plataforma", "garcom")).toBe("garcom");
+    expect(cargoQueOBancoLe("plataforma", null)).toBeNull();
+    expect(opEsperaQuemGrava(venda("v1"), [venda("v1")], cargoQueOBancoLe("plataforma", "garcom"))).toBe(true);
+  });
+});
+
+// Ajuste 2 da revisão: a venda sem os dados aparecia como "Venda sem comanda",
+// que no balcão é a venda de balcão, e mandava anotar a comanda e o total, que
+// ela não tem. Agora diz o que ela é e quando foi guardada, para o suporte a achar.
+describe("resumoDaVendaSemDados", () => {
+  it("diz que é a venda sem os dados e quando foi guardada, no fuso do estabelecimento", () => {
+    expect(resumoDaVendaSemDados("2026-12-19T12:00:00.000Z", "America/Sao_Paulo"))
+      .toBe("Venda sem os dados, guardada em 19/12 às 09:00");
+    expect(resumoDaVendaSemDados("2026-12-19T23:05:00.000Z", "America/Sao_Paulo"))
+      .toBe("Venda sem os dados, guardada em 19/12 às 20:05");
+  });
+
+  it("sem a hora, ou com hora ilegível, diz só que é a venda sem os dados", () => {
+    expect(resumoDaVendaSemDados(null)).toBe("Venda sem os dados");
+    expect(resumoDaVendaSemDados("ontem")).toBe("Venda sem os dados");
+  });
+
+  it("a frase não manda anotar a comanda nem o total, que ela não tem", () => {
+    expect(VENDA_SEM_DADOS_NO_AVISO).toMatch(/suporte/);
+    expect(VENDA_SEM_DADOS_NO_AVISO).not.toMatch(/comanda|total|Tentar de novo/i);
   });
 });

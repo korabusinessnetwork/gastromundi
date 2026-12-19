@@ -36,6 +36,7 @@ vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn() }));
 
 import { criarFila } from "@/lib/offline/fila";
 import { useDrenoFilaOffline } from "./useDrenoFilaOffline";
+import { guardarTokenDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 
 const criarStorage = () => {
   const mapa = new Map();
@@ -70,7 +71,7 @@ const props = () => ({
   pendenciasOffline: 1,
   products: [],
   redeOnline: true,
-  tenantIdRef: { current: "t1" },
+  tenantIdRef: { current: TENANT_DE_TESTE },
 });
 
 let fetchSpy;
@@ -79,8 +80,10 @@ beforeEach(() => {
   filaTeste.atual = criarFila({ storage: criarStorage() });
   // A frente C9 (rodada 193) faz o dreno exigir o token da sessão guardado no
   // navegador. Guardar aqui mantém este teste válido antes e depois da junção.
+  // Ajuste 2 da revisão da rodada 212: e o token tem de ser do estabelecimento
+  // da sessão, então é o token de teste, com o estabelecimento dentro.
   window.localStorage.clear();
-  window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: "tok-teste" }));
+  guardarTokenDeTeste();
   fetchSpy = vi.fn(() => Promise.resolve({ ok: false, status: 502, json: () => Promise.resolve({}) }));
   vi.stubGlobal("fetch", fetchSpy);
 });
@@ -88,7 +91,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("useDrenoFilaOffline, nota de venda sem valor a pagar", () => {
   it("a cortesia que está na fila sai na primeira passada, sem chamar a função de emissão", async () => {
-    filaTeste.atual.enfileirar({ tipo: "emitir_nfce", vendaId: CORTESIA.id, venda: CORTESIA, usuario: "caixa", __tenant: "t1" });
+    filaTeste.atual.enfileirar({ tipo: "emitir_nfce", vendaId: CORTESIA.id, venda: CORTESIA, usuario: "caixa", __tenant: TENANT_DE_TESTE });
     const p = props();
 
     renderHook(() => useDrenoFilaOffline(p));
@@ -102,7 +105,7 @@ describe("useDrenoFilaOffline, nota de venda sem valor a pagar", () => {
 
   it("a nota de uma venda paga que não saiu continua na fila", async () => {
     // Sessão vencida: o desfecho é "erro", e a nota insiste na próxima passada.
-    filaTeste.atual.enfileirar({ tipo: "emitir_nfce", vendaId: VENDA_PAGA.id, venda: VENDA_PAGA, usuario: "caixa", __tenant: "t1" });
+    filaTeste.atual.enfileirar({ tipo: "emitir_nfce", vendaId: VENDA_PAGA.id, venda: VENDA_PAGA, usuario: "caixa", __tenant: TENANT_DE_TESTE });
     const p = props();
 
     renderHook(() => useDrenoFilaOffline(p));

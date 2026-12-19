@@ -96,8 +96,10 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   // de outro não vê o aviso, e a próxima passada confere de novo.
   const [mensalidadeBloqueadaDe, setMensalidadeBloqueadaDe] = useState(null);
   // O cargo que o banco lê, o do token guardado (ajuste 1 da revisão), com o da
-  // aba de reserva: o mesmo com que o reenvio decide o que espera.
-  const cargoDaSessao = cargoQueOBancoLe(lerCargoDoTokenLocal(), currentUser?.role);
+  // aba de reserva: o mesmo com que o reenvio decide o que espera. Só o do token
+  // do estabelecimento da sessão (ajuste 2). Exposto para o aviso das vendas
+  // guardadas decidir pelo mesmo cargo que a fila.
+  const cargoDaSessao = cargoQueOBancoLe(lerCargoDoTokenLocal(tenantDaSessao), currentUser?.role);
   const esperaDaFila = useMemo(
     () => (logado
       ? resumoDaEspera(opsDaFila, {
@@ -189,12 +191,12 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
 
   const valorOffline = useMemo(() => ({
     redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas: vendasDaSessao, opsGuardadas,
-    esperaDaFila, pendenciasDaSessao: pendenciasDaSessaoAtual,
+    esperaDaFila, pendenciasDaSessao: pendenciasDaSessaoAtual, cargoDaSessao,
     enfileirarOffline: enfileirarOfflineEstavel,
     recarregarDadosDoEstabelecimento: recarregarDadosEstavel,
     liberarVendaGuardada: liberarVendaGuardadaEstavel,
   }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasDaSessao, opsGuardadas, esperaDaFila,
-    pendenciasDaSessaoAtual, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel]);
+    pendenciasDaSessaoAtual, cargoDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel]);
 
   // ── Carga e dreno (só o AppProvider chama) ──────────────────────
   const valorCarga = useMemo(() => ({

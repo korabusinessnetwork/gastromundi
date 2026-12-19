@@ -547,3 +547,32 @@ describe("drenarFila, op que faz o executar lançar", () => {
     expect(fila.tamanho()).toBe(2);
   });
 });
+
+// Ajuste 2 da revisão da rodada 212: uma entrada que não é operação (um null na
+// fila editada à mão ou corrompida) estourava no `op.retida`, fora do
+// try/catch, a cada passada, e a comanda de depois nunca subia.
+describe("drenarFila, entrada que não é operação", () => {
+  it("com a fila [null, update], a comanda sobe e a passada não lança", async () => {
+    const storage = criarStorage();
+    storage.setItem(CHAVE_FILA_PENDING, JSON.stringify([null, { uid: "u-1", tipo: "update", id: "comanda-3", changes: { total: 30 } }]));
+    const fila = criarFila({ storage });
+    const executar = vi.fn(async () => ({ error: null }));
+    const r = await drenarFila({ fila, isErroDeRede, executar });
+    expect(executar).toHaveBeenCalledTimes(1);
+    expect(executar).toHaveBeenCalledWith(expect.objectContaining({ id: "comanda-3" }));
+    expect(r.enviadas).toBe(1);
+    expect(fila.tamanho()).toBe(0);
+  });
+
+  it("a fila não lista nem conta o que não é operação, e remover e atualizar não quebram", () => {
+    const storage = criarStorage();
+    storage.setItem(CHAVE_FILA_PENDING, JSON.stringify([null, 7, "x", { uid: "u-1", tipo: "insert" }, null]));
+    const fila = criarFila({ storage });
+    expect(fila.tamanho()).toBe(1);
+    expect(fila.listar()).toEqual([{ uid: "u-1", tipo: "insert" }]);
+    expect(() => fila.atualizarPorUid("u-1", { retida: { motivo: "m" } })).not.toThrow();
+    expect(fila.listar()).toEqual([{ uid: "u-1", tipo: "insert", retida: { motivo: "m" } }]);
+    expect(() => fila.removerPorUid(new Set(["u-1"]))).not.toThrow();
+    expect(fila.tamanho()).toBe(0);
+  });
+});

@@ -511,7 +511,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     // então o que espera nunca é comanda.
     filaVazia: () => {
       const ops = filaOffline.listar();
-      const cargo = cargoQueOBancoLe(lerCargoDoTokenLocal(), currentUser?.role);
+      const cargo = cargoQueOBancoLe(lerCargoDoTokenLocal(tenantIdRef.current), currentUser?.role);
       return ops.every((op) => opNaoSobeAgora(op, ops, cargo));
     },
     buscar: buscarPendingData,

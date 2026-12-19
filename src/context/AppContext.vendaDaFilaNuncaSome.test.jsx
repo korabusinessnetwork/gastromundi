@@ -168,6 +168,7 @@ import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { gerarAlertaBaixaFalhou } from "@/features/estoque/regras/estoque";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { guardarTokenDeTeste, TOKEN_DE_TESTE, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
+import { VENDA_SEM_DADOS_NO_AVISO, ENTRAR_PARA_TENTAR_DE_NOVO } from "@/features/caixa/regras/esperaDaFila";
 import { AppProvider } from "./AppContext";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 
@@ -528,8 +529,12 @@ describe("ajuste 1 da revisão", () => {
     await rede(true);
     expect(banco.gravacoes).toEqual(["comanda-alterada:comanda-3:30", "comanda-apagada:comanda-7"]);
     expect(filaOffline.listar().map((op) => [op.tipo, op.retida?.motivo ?? null])).toEqual([["insert_venda", "venda_recusada"]]);
-    expect(screen.getByText("Venda sem comanda")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    // Ajuste 2 da revisão: diz o que ela é e quando foi guardada, manda falar com
+    // o suporte, e não oferece o Tentar de novo, que nunca a resolveria.
+    expect(screen.getByText(/^Venda sem os dados, guardada em \d\d\/\d\d às \d\d:\d\d$/)).toBeInTheDocument();
+    expect(screen.getByText(VENDA_SEM_DADOS_NO_AVISO)).toBeInTheDocument();
+    expect(screen.queryByText("Venda sem comanda")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
     expect(reportarFalha).toHaveBeenCalledTimes(1);
     expect(reportarFalha).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ op: "insert_venda", venda_id: "venda-sem-dados" }));
 
@@ -575,5 +580,110 @@ describe("ajuste 1 da revisão", () => {
     expect(filaOffline.listar().map((op) => [op.tipo, op.retida ?? null])).toEqual([["insert_venda", null]]);
     expect(reportarFalha).not.toHaveBeenCalled();
     expect(indicador()).toHaveTextContent("1 registro guardado esperando o caixa, o gerente ou o admin entrar neste aparelho");
+  });
+});
+
+// Ajuste 2 da revisão da rodada 212. O token do Supabase guardado no navegador é
+// um só para todas as abas da mesma origem (o do último login), e a gravação vai
+// com ele: o banco grava no estabelecimento DELE (vendas.tenant_id é
+// tenant_atual_id(), e nem registrar_venda_completa nem o lançamento mandam o
+// estabelecimento). Com o token de outro estabelecimento, a venda paga de A
+// entraria no caixa de B e sumiria da fila de A. A fila só sai quando o token é
+// do estabelecimento da sessão da aba.
+describe("ajuste 2 da revisão: o token guardado de outro estabelecimento", () => {
+  const passadas = async (n = 8) => { for (let i = 0; i < n; i++) await act(async () => {}); };
+  const OUTRO_ESTABELECIMENTO = "66666666-6666-6666-6666-666666666666";
+  const guardarToken = (appMetadata) => window.localStorage.setItem("sb-teste-auth-token",
+    JSON.stringify({ access_token: tokenCom({ sub: "auth-outro", app_metadata: appMetadata }) }));
+  const filaComo = () => filaOffline.listar().map((op) => [op.tipo, op.__tenant ?? null, op.retida ?? null]);
+
+  it("a aba do garçom de A com o token de um caixa de B: nada vai ao banco, e a venda e a receita esperam em A", async () => {
+    banco.perfil = PERFIL_GARCOM;
+    banco.sessao = { access_token: TOKEN_DE_TESTE, user: { id: PERFIL_GARCOM.auth_id } };
+    const app = montar();
+    await act(async () => {});
+    expect(app.current.currentUser).toMatchObject({ role: "garcom" });
+    await rede(false);
+    await enfileirar(app, vendaNaFila, RECEITA);
+    // Outra aba deste navegador entrou com um caixa de B: o token guardado é o dele.
+    banco.cargoDoToken = "caixa";
+    guardarToken({ tenant_id: OUTRO_ESTABELECIMENTO, gastro_role: "caixa" });
+    await rede(true);
+    expect(banco.rpcs).toEqual([]);
+    expect(banco.gravacoes).toEqual([]);
+    expect(filaComo()).toEqual([["insert_venda", TENANT_DE_TESTE, null], ["insert_lancamento", TENANT_DE_TESTE, null]]);
+    expect(reportarFalha).not.toHaveBeenCalled();
+    expect(app.current.vendasGuardadas).toEqual([]);
+  });
+
+  it("a aba do caixa de A com o token de B: nada vai ao banco (o caso que já existia antes da rodada)", async () => {
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await enfileirar(app, vendaNaFila, RECEITA, { tipo: "delete", id: "comanda-7" });
+    banco.cargoDoToken = "caixa";
+    guardarToken({ tenant_id: OUTRO_ESTABELECIMENTO, gastro_role: "caixa" });
+    await rede(true);
+    expect(banco.rpcs).toEqual([]);
+    expect(banco.gravacoes).toEqual([]);
+    expect(filaOffline.tamanho()).toBe(3);
+    expect(filaOffline.listar().every((op) => !op.retida)).toBe(true);
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
+  it("o token trocado para B no meio da passada a faz parar, sem carimbo e sem descarte; com o de A de volta, sobe", async () => {
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await enfileirar(app, vendaNaFila, RECEITA);
+    // Logo depois que a venda subiu, outra aba entrou com um caixa de B.
+    banco.aoGravarVenda = () => guardarToken({ tenant_id: OUTRO_ESTABELECIMENTO, gastro_role: "caixa" });
+    await rede(true);
+    await passadas();
+    expect(banco.gravacoes).toEqual(["venda:venda-paga"]);
+    expect(filaComo()).toEqual([["insert_lancamento", TENANT_DE_TESTE, null]]);
+    expect(reportarFalha).not.toHaveBeenCalled();
+
+    // O token volta a ser de A (a caixa entra de novo): a receita sobe.
+    banco.aoGravarVenda = null;
+    guardarTokenDeTeste();
+    await rede(false);
+    await rede(true);
+    expect(banco.gravacoes).toEqual(["venda:venda-paga", "lancamento:receita-1"]);
+    expect(filaOffline.tamanho()).toBe(0);
+  });
+
+  it("a aba do garçom com o token de quem entrou no Console (sem estabelecimento, cargo plataforma): a venda espera", async () => {
+    banco.perfil = PERFIL_GARCOM;
+    banco.sessao = { access_token: TOKEN_DE_TESTE, user: { id: PERFIL_GARCOM.auth_id } };
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await enfileirar(app, vendaNaFila);
+    banco.cargoDoToken = "plataforma";
+    guardarToken({ gastro_role: "plataforma" });
+    await rede(true);
+    expect(banco.rpcs.filter((n) => n === "registrar_venda_completa")).toEqual([]);
+    expect(filaComo()).toEqual([["insert_venda", TENANT_DE_TESTE, null]]);
+    expect(reportarFalha).not.toHaveBeenCalled();
+    expect(app.current.vendasGuardadas).toEqual([]);
+  });
+
+  it("a aba do caixa com o token do garçom: a venda recusada diz quem precisa entrar, sem o Tentar de novo", async () => {
+    // A venda já estava guardada pela recusa do banco quando outra aba entrou com o garçom.
+    filaOffline.enfileirar({
+      ...vendaNaFila, __tenant: TENANT_DE_TESTE,
+      retida: { motivo: "venda_recusada", codigo: "23514", em: "2026-12-19T12:00:00.000Z" },
+      guardadaPorMotivo: { venda_recusada: 1 },
+    });
+    banco.cargoDoToken = "garcom";
+    guardarToken({ tenant_id: TENANT_DE_TESTE, gastro_role: "garcom" });
+    const app = montar();
+    await act(async () => {});
+    await passadas(3);
+    expect(app.current.currentUser).toMatchObject({ role: "caixa" });
+    expect(screen.getByText(/Comanda 7, total R\$\s?12,00/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(screen.getByText(ENTRAR_PARA_TENTAR_DE_NOVO)).toBeInTheDocument();
   });
 });

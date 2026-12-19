@@ -7,6 +7,7 @@
 // puras dos dois primeiros (o que espera na fila e o que o aviso diz) e as
 // frases do terceiro (a venda guardada com "Tentar de novo").
 import { recusaDaMensalidade } from "./avisosDoCancelamento";
+import { fusoDoEstabelecimento } from "@/utils/datas";
 
 const FRENTE_DE_CAIXA = ["caixa", "gerente", "admin"];
 // Os cargos que as regras do banco conhecem (src/constants/roles.js). Só com um
@@ -45,11 +46,17 @@ const QUEM_GRAVA = {
  * reserva quando o token não diz. Serve só para decidir esperar: quem autoriza
  * continua sendo o banco.
  *
+ * Ajuste 2 da revisão: só vale o cargo do token que é um dos quatro conhecidos.
+ * O "plataforma" de quem entrou no Console na mesma origem não é cargo de
+ * estabelecimento: com ele, a aba do garçom ficava "sem cargo conhecido" e a
+ * venda ia ao banco para ser recusada. Quem lê o token já deixa de fora o de
+ * outro estabelecimento (`lerCargoDoTokenLocal(tenant)`).
+ *
  * @param {string|null|undefined} cargoDoToken
  * @param {string|null|undefined} cargoDaAba
  */
 export const cargoQueOBancoLe = (cargoDoToken, cargoDaAba) =>
-  (typeof cargoDoToken === "string" && cargoDoToken ? cargoDoToken : (cargoDaAba || null));
+  (CARGOS_CONHECIDOS.includes(cargoDoToken) ? cargoDoToken : (cargoDaAba || null));
 
 /** O cargo logado grava venda? Caixa, gerente e admin (vendas_all_caixa_up). */
 export const cargoGravaVenda = (cargo) => FRENTE_DE_CAIXA.includes(cargo);
@@ -222,3 +229,29 @@ export const VENDA_RECUSADA_DE_NOVO =
   "O sistema recusou esta venda de novo. Anote a comanda e o total e fale com o suporte.";
 export const ENTRAR_PARA_TENTAR_DE_NOVO =
   "Para tentar de novo, entre neste aparelho com o usuário do caixa, do gerente ou do admin.";
+
+/**
+ * A venda guardada sem os dados (fila corrompida ou editada à mão; ajuste 2 da
+ * revisão): não há comanda nem total para anotar, e o "Tentar de novo" nunca a
+ * resolveria, porque não há o que mandar. A frase diz o que fazer.
+ */
+export const VENDA_SEM_DADOS_NO_AVISO =
+  "Os dados desta venda não ficaram guardados neste aparelho, e ela não pode ser enviada. Fale com o suporte.";
+
+/**
+ * O que identifica a venda sem os dados no aviso: o dia e a hora em que ela foi
+ * guardada, no fuso do estabelecimento, para o suporte achá-la. Sem a hora, só o
+ * que ela é.
+ *
+ * @param {string|null|undefined} enfileiradaEm - o carimbo da fila (ISO)
+ * @param {string} [tz] - o fuso do estabelecimento
+ * @returns {string}
+ */
+export function resumoDaVendaSemDados(enfileiradaEm, tz = fusoDoEstabelecimento()) {
+  const instante = typeof enfileiradaEm === "string" ? new Date(enfileiradaEm) : null;
+  if (!instante || Number.isNaN(instante.getTime())) return "Venda sem os dados";
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(instante).map((parte) => [parte.type, parte.value]));
+  return `Venda sem os dados, guardada em ${p.day}/${p.month} às ${p.hour}:${p.minute}`;
+}
