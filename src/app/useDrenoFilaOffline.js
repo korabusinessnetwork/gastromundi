@@ -9,6 +9,7 @@ import { criarLancamento } from "@/features/financeiro/dados/financeiro";
 import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
 import { gerarAlertaBaixaFalhou, iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { isErroDeRede } from "@/lib/offline/rede";
+import { motivoParaGuardar, MOTIVO_DESCONTO_SEM_AUTORIZACAO } from "@/features/caixa/regras/descontoNoBanco";
 import { reportarFalha } from "@/lib/observabilidade";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { drenarFila } from "@/lib/offline/fila";
@@ -128,6 +129,10 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
         // Rede caiu no meio do dreno: a op fica na fila e volta na próxima
         // passada. Isso é o dreno funcionando, não inconsistência de dado.
         if (isErroDeRede(e)) return;
+        // Rodada 210: a venda com desconto sem autorização (da aba aberta antes
+        // da atualização) fica guardada com aviso no caixa. É o caso de
+        // transição previsto, não falha do sistema.
+        if (motivoParaGuardar(e) === MOTIVO_DESCONTO_SEM_AUTORIZACAO) return;
         console.error(`gravação de venda (${etapa}) venda ${venda_id}:`, e);
         reportarFalha(e, { acao: "persistirVendaNormalizada", etapa, tabela: "vendas", venda_id, origem: "reenvioOffline" });
         emitirEvento("venda.gravacao.incompleta", "pdv", {
@@ -141,8 +146,15 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     // Cabeçalho não gravou = a venda não existe. Devolve o erro para o dreno
     // decidir: erro de rede para a fila inteira e preserva a venda; erro
     // definitivo (RLS, constraint) tira a op e vira aviso na tela.
+    // Rodada 210 (TD036, quarta parte): o desconto sem autorização (GMD01) e a
+    // conta que não fecha (GMD02) NÃO descartam a venda, que já foi paga: ela
+    // fica guardada neste aparelho, sem subir sozinha, até um gerente conferir
+    // no aviso do caixa (decisão do dono).
     if (!resultado.cabecalhoGravado) {
-      return { error: resultado.falhas[0]?.error ?? { message: "falha ao gravar a venda reenviada" } };
+      const error = resultado.falhas[0]?.error ?? { message: "falha ao gravar a venda reenviada" };
+      const motivo = motivoParaGuardar(error);
+      if (motivo) return { error: { code: error.code, message: error.message, guardarNaFila: true, motivoGuardada: motivo } };
+      return { error };
     }
 
     // Cabeçalho gravou e alguma filha falhou: a venda EXISTE e está
@@ -170,6 +182,8 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     } finally {
       drenandoRef.current = false;
       cargaOffline.definirPendencias(filaOffline.tamanho());
+      // A passada pode ter guardado uma venda (rodada 210): o aviso relê a fila.
+      cargaOffline.atualizarVendasGuardadas?.();
     }
   };
 
@@ -226,4 +240,8 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [redeOnline, loading, logado]);
+
+  // Rodada 210: o aviso das vendas guardadas pede uma passada logo depois que
+  // um gerente autoriza, sem esperar o minuto do reenvio periódico.
+  return { drenarAgora: drenarPendenciasOffline };
 }

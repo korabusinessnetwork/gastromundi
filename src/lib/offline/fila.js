@@ -39,16 +39,26 @@ export function criarFila({ storage, chave = CHAVE_FILA_PENDING }) {
     removerPorUid(uids) {
       gravar(ler().filter((op) => !uids.has(op.uid)));
     },
+    // Muda campos de uma op guardada sem tirá-la do lugar (rodada 210: marcar
+    // e liberar a venda guardada).
+    atualizarPorUid(uid, patch) {
+      gravar(ler().map((op) => (op.uid === uid ? { ...op, ...patch } : op)));
+    },
     limpar() { gravar([]); },
   };
 }
 
 // Drena a fila em ordem (FIFO). `executar(op)` segue o contrato do
-// supabase-js: resolve com { error }. Três destinos possíveis por op:
+// supabase-js: resolve com { error }. Destinos possíveis por op:
 //   sucesso        → sai da fila;
 //   erro de rede   → para tudo e mantém o restante (a internet caiu de novo);
 //   erro definitivo→ sai da fila (repetir não resolve) e volta em `falhas`
-//                    para o chamador dar visibilidade.
+//                    para o chamador dar visibilidade;
+//   guardar        → (rodada 210) a recusa que só uma pessoa resolve, como a
+//                    venda com desconto sem autorização: a op fica na fila,
+//                    marcada em `retida`, e as passadas seguintes a pulam até
+//                    alguém liberar (`atualizarPorUid(uid, { retida: null })`).
+//                    Volta em `guardadas` para o chamador avisar.
 //
 // ISOLAMENTO MULTI-TENANT (hardening): `tenantAtual` (tenant_id do JWT da
 // sessão atual). Uma op carimbada com `__tenant` de OUTRO tenant nunca é
@@ -61,9 +71,13 @@ export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = u
   const ops = fila.listar();
   const processadas = new Set();
   const falhas = [];
+  const guardadas = [];
   let enviadas = 0;
 
   for (const op of ops) {
+    // Guardada esperando uma pessoa (rodada 210): não sobe sozinha, nem é
+    // reenviada a cada passada.
+    if (op.retida) continue;
     // Op de outro estabelecimento, ou sem carimbo (D-08), não sai nesta
     // sessão: o servidor gravaria no estabelecimento de quem está logado.
     // Fica na fila para o dono.
@@ -79,11 +93,18 @@ export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = u
     // D-03: pendência que deve insistir (nota fiscal que ainda não saiu)
     // fica na fila sem travar as operações seguintes.
     if (error.manterNaFila) continue;
+    if (error.guardarNaFila) {
+      fila.atualizarPorUid(op.uid, {
+        retida: { motivo: error.motivoGuardada ?? null, codigo: error.code ?? null, em: new Date().toISOString() },
+      });
+      guardadas.push({ op, error });
+      continue;
+    }
     if (isErroDeRede(error)) break;
     processadas.add(op.uid);
     falhas.push({ op, error });
   }
 
   fila.removerPorUid(processadas);
-  return { enviadas, falhas, restantes: fila.tamanho() };
+  return { enviadas, falhas, guardadas, restantes: fila.tamanho() };
 }

@@ -210,6 +210,14 @@
   line-height: var(--lh-xs);
 }
 
+/* TD036, quarta parte: quem autorizou o desconto, logo abaixo da linha dele. */
+.checkout-view__ajuste-autorizado {
+  margin-top: -4px;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--gm-muted);
+}
+
 .checkout-view__total-linha {
   display: flex;
   justify-content: space-between;

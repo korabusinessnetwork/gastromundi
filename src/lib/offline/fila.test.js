@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { criarFila, drenarFila, CHAVE_FILA_PENDING } from "./fila";
 import { isErroDeRede } from "./rede";
 
@@ -73,7 +73,7 @@ describe("drenarFila", () => {
       },
     });
     expect(enviadas).toEqual(["a", "b"]);
-    expect(resultado).toEqual({ enviadas: 2, falhas: [], restantes: 0 });
+    expect(resultado).toEqual({ enviadas: 2, falhas: [], guardadas: [], restantes: 0 });
   });
 
   it("para no erro de rede e mantém o restante na fila", async () => {
@@ -189,3 +189,68 @@ describe("drenarFila, op que pede para ficar", () => {
   });
 });
 
+
+// Rodada 210 (TD036, quarta parte): a venda que o banco recusa por um motivo
+// que só uma pessoa resolve (o desconto sem autorização) fica GUARDADA: não sai
+// da fila, não é reenviada a cada passada, e volta a subir quando alguém a
+// libera.
+describe("drenarFila, op guardada", () => {
+  const recusaQueGuarda = { code: "GMD01", message: "Desconto sem a autorização", guardarNaFila: true, motivoGuardada: "desconto_sem_autorizacao" };
+
+  it("a recusa que pede para guardar marca a op, não a descarta, e as seguintes continuam saindo", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "com-desconto" } });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "sem-desconto" } });
+    const enviadas = [];
+    const r = await drenarFila({
+      fila,
+      isErroDeRede,
+      executar: async (op) => {
+        if (op.payload.id === "com-desconto") return { error: recusaQueGuarda };
+        enviadas.push(op.payload.id);
+        return { error: null };
+      },
+    });
+    expect(enviadas).toEqual(["sem-desconto"]);
+    expect(r.falhas).toEqual([]);
+    expect(r.guardadas.map(({ op }) => op.payload.id)).toEqual(["com-desconto"]);
+    const [guardada] = fila.listar();
+    expect(guardada.payload.id).toBe("com-desconto");
+    expect(guardada.retida).toEqual({ motivo: "desconto_sem_autorizacao", codigo: "GMD01", em: expect.any(String) });
+  });
+
+  it("a op guardada não é reenviada nas passadas seguintes", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "com-desconto" } });
+    const executar = vi.fn(async () => ({ error: recusaQueGuarda }));
+    await drenarFila({ fila, isErroDeRede, executar });
+    await drenarFila({ fila, isErroDeRede, executar });
+    await drenarFila({ fila, isErroDeRede, executar });
+    expect(executar).toHaveBeenCalledTimes(1);
+    expect(fila.tamanho()).toBe(1);
+  });
+
+  it("liberada, volta a subir na próxima passada", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "com-desconto" } });
+    let autorizada = false;
+    const executar = vi.fn(async () => (autorizada ? { error: null } : { error: recusaQueGuarda }));
+    await drenarFila({ fila, isErroDeRede, executar });
+    const [guardada] = fila.listar();
+    autorizada = true;
+    fila.atualizarPorUid(guardada.uid, { retida: null });
+    const r = await drenarFila({ fila, isErroDeRede, executar });
+    expect(executar).toHaveBeenCalledTimes(2);
+    expect(r.enviadas).toBe(1);
+    expect(fila.tamanho()).toBe(0);
+  });
+
+  it("atualizarPorUid muda só a op do uid", () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert", payload: { id: "a" } });
+    fila.enfileirar({ tipo: "insert", payload: { id: "b" } });
+    const [a] = fila.listar();
+    fila.atualizarPorUid(a.uid, { retida: { motivo: "x" } });
+    expect(fila.listar().map((op) => [op.payload.id, op.retida ?? null])).toEqual([["a", { motivo: "x" }], ["b", null]]);
+  });
+});

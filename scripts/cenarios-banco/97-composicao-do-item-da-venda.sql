@@ -59,7 +59,7 @@ GRANT EXECUTE ON FUNCTION teste.recusa_da_composicao(text), teste.linhas_da_comp
 -- 1. A venda gravada com composição guarda e devolve a composição.
 BEGIN;
 SELECT teste.como('caixa', :A); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(public.registrar_venda_completa('{"id": "v95-1", "total": 92}'::jsonb, teste.itens_com_combo(),
+SELECT teste.conferir(public.registrar_venda_completa('{"id": "v95-1", "subtotal": 92, "total": 92}'::jsonb, teste.itens_com_combo(),
                                                       '[{"metodo": "dinheiro", "valor": 92}]'::jsonb) = 'gravada',
   '1. a venda com combo é gravada pela função do app');
 SELECT teste.conferir((SELECT composicao = teste.composicao_do_combo() FROM public.venda_itens WHERE venda_id = 'v95-1' AND nome = 'Combo Casal'),
@@ -114,7 +114,7 @@ BEGIN;
 ALTER TABLE public.venda_itens DROP COLUMN composicao;
 \ir ../../supabase/migrations/20270110_venda_fechada_sem_filha_nova.sql
 SELECT teste.como('caixa', :A); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(public.registrar_venda_completa('{"id": "v95-4", "total": 92}'::jsonb, teste.itens_com_combo(),
+SELECT teste.conferir(public.registrar_venda_completa('{"id": "v95-4", "subtotal": 92, "total": 92}'::jsonb, teste.itens_com_combo(),
                                                       '[{"metodo": "dinheiro", "valor": 92}]'::jsonb) = 'gravada',
   '3. no banco sem a 20270206, a venda com a composição a mais é gravada');
 RESET ROLE;
@@ -132,7 +132,7 @@ SELECT teste.conferir((SELECT count(*) = 1 FROM information_schema.columns
 -- outras, e a trava de filha nova recusa item novo na venda fechada.
 BEGIN;
 SELECT teste.como('caixa', :A); SET LOCAL ROLE authenticated;
-SELECT public.registrar_venda_completa('{"id": "v95-1", "total": 92}'::jsonb, teste.itens_com_combo());
+SELECT public.registrar_venda_completa('{"id": "v95-1", "subtotal": 92, "total": 92}'::jsonb, teste.itens_com_combo());
 SELECT teste.conferir(teste.linhas_da_composicao($$UPDATE public.venda_itens SET composicao = '{"produtos": [{"id": 102, "quantidade": 50}]}'::jsonb WHERE venda_id = 'v95-1'$$) = 0,
   '4. o caixa não altera a composição do item da venda fechada');
 SELECT teste.conferir(teste.linhas_da_composicao($$UPDATE public.venda_itens SET qtd = 9 WHERE venda_id = 'v95-1'$$) = 0,
@@ -153,7 +153,7 @@ ROLLBACK;
 -- 5. Outro estabelecimento não lê a composição. O gerente da própria loja lê.
 BEGIN;
 SELECT teste.como('caixa', :A); SET LOCAL ROLE authenticated;
-SELECT public.registrar_venda_completa('{"id": "v95-1", "total": 92}'::jsonb, teste.itens_com_combo());
+SELECT public.registrar_venda_completa('{"id": "v95-1", "subtotal": 92, "total": 92}'::jsonb, teste.itens_com_combo());
 RESET ROLE;
 SELECT teste.como('caixa', :B); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT count(*) = 0 FROM public.venda_itens WHERE venda_id = 'v95-1'),

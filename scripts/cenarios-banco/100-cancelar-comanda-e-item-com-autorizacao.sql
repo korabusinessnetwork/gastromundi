@@ -466,7 +466,7 @@ SELECT teste.conferir((public.gravar_itens_comanda('p-a2',
 SELECT teste.conferir(teste.item98('p-a2', 'u3') IS NULL AND teste.pizza_intacta98(), '10. a origem perdeu o Suco e manteve a Pizza cancelada');
 SELECT teste.conferir(teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a2'$$) = 1,
   '10. a origem sem item ativo sai das abertas');
-SELECT teste.conferir(public.registrar_venda_completa('{"id": "v-98", "total": 10}'::jsonb) = 'gravada',
+SELECT teste.conferir(public.registrar_venda_completa('{"id": "v-98", "subtotal": 10, "total": 10}'::jsonb) = 'gravada',
   '10. fechar conta grava a venda');
 SELECT teste.conferir(teste.linhas98($$DELETE FROM public.pending WHERE id = 'p-a3'$$) = 1,
   '10. e tira a comanda paga das abertas');
@@ -818,8 +818,8 @@ SELECT teste.conferir(teste.recusa98($$UPDATE public.vendas SET cancelamento_aut
 SELECT teste.conferir(teste.recusa98($$UPDATE public.vendas SET cancelamento_autorizado_por = 'Gil Gerente' WHERE id = 'v-a18'$$)
     LIKE '42501 O cancelamento da venda só é feito na janela de cancelar venda, com a senha de gerente ou admin.%',
   '17. nem escreve quem autorizou numa venda que não foi cancelada');
-SELECT teste.conferir(teste.recusa98($$INSERT INTO public.vendas (id, total, tenant_id, cancelamento_autorizado_por)
-    VALUES ('v-a20', 10, 'aaaaaaaa-0000-0000-0000-000000000001', 'Gil Gerente')$$)
+SELECT teste.conferir(teste.recusa98($$INSERT INTO public.vendas (id, subtotal, total, tenant_id, cancelamento_autorizado_por)
+    VALUES ('v-a20', 10, 10, 'aaaaaaaa-0000-0000-0000-000000000001', 'Gil Gerente')$$)
     LIKE '42501 Venda nova não entra cancelada.%',
   '17. nem grava venda nova já com quem autorizou');
 SELECT teste.conferir(teste.cancelar_venda98('v-a18', 'cliente desistiu', 'senha-do-beto')::jsonb ->> 'recusa' = 'senha_incorreta',

@@ -126,6 +126,12 @@ export default function ResumoPedido({ tela }) {
           </span>
         </div>
       )}
+      {/* TD036, quarta parte: quem deu a senha do desconto, como o banco registrou. */}
+      {ajusteAplicado?.tipo === "desconto" && ajusteAplicado.autorizadoPor && valorAjuste !== 0 && (
+        <div className="checkout-view__ajuste-autorizado">
+          Autorizado por {ajusteAplicado.autorizadoPor}
+        </div>
+      )}
 
       {/* Total */}
       <div className="checkout-view__total-linha">

@@ -3,6 +3,7 @@ import { OfflineContext } from "./OfflineContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useStatusRede } from "@/hooks/useStatusRede";
 import { filaOffline, contarPendenciasFiscais, assinarFilaOffline } from "@/lib/offline/filaApp";
+import { vendasGuardadasDaFila } from "@/features/caixa/regras/descontoNoBanco";
 
 /**
  * Dono do estado offline (tarefa 2.9 do plano de refatoração): se há rede, se
@@ -47,10 +48,22 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pendenciasOffline],
   );
+  // Rodada 210 (TD036, quarta parte): vendas que o banco recusou por um motivo
+  // que só uma pessoa resolve (o desconto sem autorização, da aba aberta antes
+  // da atualização). Ficam guardadas na fila, deste estabelecimento, com o
+  // aviso no caixa. A lista é relida depois de cada passada do reenvio e ao
+  // liberar uma delas.
+  const lerVendasGuardadas = () => vendasGuardadasDaFila(filaOffline.listar(), tenantIdRef.current);
+  const [vendasGuardadas, setVendasGuardadas] = useState(lerVendasGuardadas);
+  const atualizarVendasGuardadas = () => setVendasGuardadas(lerVendasGuardadas());
   // A fila mora no IndexedDB (F021 fatia 2), que responde depois do primeiro
   // render: o `useState` acima leu o espelho ainda vazio. Quando a hidratação
   // traz o que ficou da sessão anterior, o número chega por aqui.
-  useEffect(() => assinarFilaOffline(() => setPendenciasOffline(filaOffline.tamanho())), []);
+  useEffect(() => assinarFilaOffline(() => {
+    setPendenciasOffline(filaOffline.tamanho());
+    atualizarVendasGuardadas();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), []);
 
   // O carimbo conta o que aconteceu na ÚLTIMA carga, e nada relê os dados
   // sozinho depois. Se ele nunca se apagasse, a tela seguiria afirmando no
@@ -77,21 +90,32 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   const enfileirarOffline = (op) =>
     setPendenciasOffline(filaOffline.enfileirar({ ...op, __tenant: tenantIdRef.current }));
 
+  // A venda guardada que um gerente autorizou volta a subir na próxima passada
+  // do reenvio (quem chama dispara a passada).
+  const liberarVendaGuardada = (uid) => {
+    filaOffline.atualizarPorUid(uid, { retida: null });
+    atualizarVendasGuardadas();
+  };
+
   const enfileirarOfflineEstavel = useFuncaoEstavel(enfileirarOffline);
   const recarregarDadosEstavel   = useFuncaoEstavel(() => recarregarRef.current());
+  const liberarVendaGuardadaEstavel = useFuncaoEstavel(liberarVendaGuardada);
+  const atualizarVendasGuardadasEstavel = useFuncaoEstavel(atualizarVendasGuardadas);
 
   const valorOffline = useMemo(() => ({
-    redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais,
+    redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas,
     enfileirarOffline: enfileirarOfflineEstavel,
     recarregarDadosDoEstabelecimento: recarregarDadosEstavel,
-  }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais,
-    enfileirarOfflineEstavel, recarregarDadosEstavel]);
+    liberarVendaGuardada: liberarVendaGuardadaEstavel,
+  }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas,
+    enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel]);
 
   // ── Carga e dreno (só o AppProvider chama) ──────────────────────
   const valorCarga = useMemo(() => ({
     definirAbriuSemInternet: setAbriuSemInternet,
     definirPendencias: setPendenciasOffline,
-  }), []);
+    atualizarVendasGuardadas: atualizarVendasGuardadasEstavel,
+  }), [atualizarVendasGuardadasEstavel]);
 
   return (
     <OfflineCargaContext.Provider value={valorCarga}>

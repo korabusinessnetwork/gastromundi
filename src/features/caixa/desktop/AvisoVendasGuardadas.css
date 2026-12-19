@@ -1,0 +1,113 @@
+/* Rodada 210: o aviso das vendas guardadas na fila, fixo no canto da tela. */
+.aviso-vendas-guardadas {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-left: 4px solid var(--gm-warn);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+.aviso-vendas-guardadas__titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--gm-warn);
+}
+
+.aviso-vendas-guardadas__texto {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.aviso-vendas-guardadas__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aviso-vendas-guardadas__venda {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--gm-border);
+}
+
+.aviso-vendas-guardadas__resumo {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.aviso-vendas-guardadas__motivo {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.aviso-vendas-guardadas__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.aviso-vendas-guardadas__linha {
+  display: flex;
+  gap: 8px;
+}
+
+.aviso-vendas-guardadas__senha {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--gm-input-border, var(--gm-border));
+  border-radius: 8px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+}
+
+.aviso-vendas-guardadas__senha[aria-invalid="true"] {
+  border-color: var(--gm-red);
+}
+
+.aviso-vendas-guardadas__botao {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 8px;
+  background: var(--gm-accent);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.aviso-vendas-guardadas__botao:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.aviso-vendas-guardadas__erro {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-red);
+}

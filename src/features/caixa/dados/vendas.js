@@ -78,6 +78,31 @@ export function gravarVendaNormalizada(venda, opcoes) {
   return persistirVendaNormalizada(supabase, venda, opcoes);
 }
 
+/**
+ * TD036, quarta parte (rodada 210): registra no banco a autorização do
+ * desconto da venda `vendaId`, que ainda não foi gravada. A função confere
+ * cargo, cadastro, mensalidade, os parâmetros como o validarAjuste e a senha
+ * de gerente ou admin por último (com o limite de tentativas). Em `data`:
+ * `{ autorizado: true, autorizado_por }`, ou, com a senha errada ou vazia,
+ * `{ autorizado: false, recusa, mensagem }` (sem erro, para a tentativa contada
+ * não ser desfeita). As outras recusas vêm em `error`. A venda com desconto só
+ * é aceita pelo banco com esta autorização (migration 20270212).
+ */
+export async function autorizarDescontoNoBanco(vendaId, { modo, valor, base, senha }) {
+  try {
+    return await supabase.rpc("autorizar_desconto", {
+      p_venda_id: vendaId,
+      p_modo: modo,
+      p_valor: valor,
+      p_base: base,
+      p_senha: senha,
+    });
+  } catch (error) {
+    // O supabase-js resolve o erro em vez de rejeitar; se rejeitar, é recusa.
+    return { data: null, error };
+  }
+}
+
 /** Devolve as linhas marcadas: zero linhas é a RLS recusando em silêncio. */
 export function marcarVendaCancelada(vendaId, { motivo, canceladaPor, canceladaEm }) {
   return supabase

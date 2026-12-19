@@ -86,7 +86,10 @@ export function CaixaProvider({ children }) {
   // fire-and-forget; invertida a fonte, o contrato inverteu junto: aqui se
   // espera o resultado e se decide a partir dele.
   const addSale = async (sale) => {
-    setSalesLocal(prev => [sale, ...prev]);
+    // Rodada 210: o Receber repetido manda o mesmo id (o do checkout), e a
+    // venda não pode aparecer duas vezes na tela enquanto o banco responde
+    // "ja_existia".
+    setSalesLocal(prev => [sale, ...prev.filter(v => v.id !== sale.id)]);
 
     const resultado = await gravarVendaNormalizada(sale, {
       onFalha: ({ etapa, error, venda_id }) => {

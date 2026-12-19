@@ -583,6 +583,33 @@ CREATE INDEX venda_pagamentos_venda_id_idx ON public.venda_pagamentos (venda_id)
 CREATE INDEX venda_pagamentos_metodo_idx   ON public.venda_pagamentos (metodo);
 CREATE INDEX vendas_at_idx ON public.vendas (at DESC);
 
+-- 20270212 (TD036, quarta parte): o gatilho venda_desconto_com_autorizacao
+-- (BEFORE INSERT) recusa ao usuário comum a venda cujo total não fecha com
+-- greatest(0, round(subtotal + valor_taxa + valor_ajuste, 2)), com 1 centavo
+-- de folga (GMD02), e a venda com desconto (valor_ajuste negativo) sem a
+-- autorização registrada para ela em autorizacoes_desconto (GMD01). O
+-- acréscimo passa livre. A venda do delivery (registrar_venda_delivery, que
+-- roda como dono), o servidor e o dono do banco passam.
+
+-- ── autorizacoes_desconto — 20270212_desconto_com_autorizacao.sql ──
+-- A autorização do desconto de cada venda, gravada pela autorizar_desconto
+-- com a senha de um gerente ou admin conferida no banco, antes de a venda
+-- existir (ela pode subir horas depois pela fila sem internet). Uma por venda:
+-- a última vale. RLS ligada, com a RESTRICTIVE de isolamento; gerente e admin
+-- leem; ninguém escreve direto. venda_id sem chave estrangeira de propósito.
+CREATE TABLE public.autorizacoes_desconto (
+  id             bigserial   PRIMARY KEY,
+  tenant_id      uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  venda_id       text        NOT NULL,
+  modo           text        NOT NULL CHECK (modo IN ('percentual', 'fixo')),
+  valor          numeric(14,4) NOT NULL CHECK (valor > 0 AND valor NOT IN ('NaN'::numeric, 'Infinity'::numeric)),
+  base           numeric(12,2),
+  solicitado_por text        NOT NULL,
+  autorizado_por text        NOT NULL,
+  autorizado_em  timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT autorizacoes_desconto_uma_por_venda UNIQUE (tenant_id, venda_id)
+);
+
 -- ── lancamentos (Financeiro fase 1 — docs/03_REGRAS_DE_NEGOCIO/FINANCEIRO.md) ──
 -- Receita automática nasce de venda.finalizada (por pagamento); fiado
 -- vira conta a receber (status 'previsto'). NÃO inclui nesta fase:

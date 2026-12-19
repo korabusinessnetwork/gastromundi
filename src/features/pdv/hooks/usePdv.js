@@ -462,7 +462,10 @@ export function usePdv({ notify }) {
       console.error("handleConfirmPayment error:", resumoErro(err));
       // Devolve o erro para o CheckoutView exibir e reabilitar o botão —
       // engolir aqui deixava o checkout preso em "Processando...".
-      return { error: err instanceof Error ? err : new Error("Não foi possível registrar o pagamento. Tente novamente.") };
+      // A recusa do banco chega como objeto com `code` (não é Error): ela
+      // segue com o código, para o checkout dizer o que fazer no desconto sem
+      // autorização (GMD01) e na conta que não fecha (GMD02), rodada 210.
+      return { error: err instanceof Error || typeof err?.code === "string" ? err : new Error("Não foi possível registrar o pagamento. Tente novamente.") };
     } finally {
       setSalvando(false);
     }

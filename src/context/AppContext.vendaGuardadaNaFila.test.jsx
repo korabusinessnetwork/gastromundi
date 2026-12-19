@@ -1,0 +1,305 @@
+// @vitest-environment jsdom
+//
+// Rodada 210 (TD036, quarta parte), decisão do dono: a venda com desconto que
+// chega pela fila sem a autorização registrada no banco (a da aba aberta antes
+// da atualização) NÃO é descartada no reenvio, porque o dinheiro já foi
+// recebido. Ela fica guardada no aparelho, sem subir a cada passada, com um
+// aviso no caixa; o gerente digita a senha no aviso, a autorização é gravada
+// com o id e o desconto da venda, e a venda sobe.
+//
+// O banco é o falso em memória do teste de ponta a ponta da fila, com o
+// gatilho da 20270212: venda com desconto sem autorização volta GMD01.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, act, screen, fireEvent, within } from "@testing-library/react";
+
+const banco = vi.hoisted(() => ({
+  online: true,
+  vendas: new Map(),
+  vendaItens: [],
+  vendaPagamentos: [],
+  comandasApagadas: [],
+  saldo: new Map(),
+  opsAplicadas: new Set(),
+  escritasNegadasPorRede: 0,
+  // A próxima baixa chega ao banco e É aplicada, mas a resposta se perde.
+  perderRespostaDaProximaBaixa: false,
+  // Autorizações de desconto gravadas pela autorizar_desconto, por id de venda.
+  autorizacoes: new Map(),
+}));
+
+const mockSupabase = vi.hoisted(() => {
+  const ERRO_DE_REDE = { message: "TypeError: Failed to fetch" };
+  const resposta = (fn) => {
+    const builder = {};
+    for (const m of ["select", "eq", "neq", "order", "limit", "in", "single", "maybeSingle", "gte", "lte", "not", "or"]) {
+      builder[m] = () => builder;
+    }
+    builder.then = (ok, falha) => Promise.resolve()
+      .then(() => {
+        if (!banco.online) { banco.escritasNegadasPorRede += 1; return { data: null, error: ERRO_DE_REDE }; }
+        return fn();
+      })
+      .then(ok, falha);
+    return builder;
+  };
+  return {
+    from: (tabela) => ({
+      select: () => {
+        const b = resposta(() => ({ data: [], error: null }));
+        // Rodada 193 (C9): o app abre logado, e a busca do perfil acha o usuário.
+        if (tabela === "users") b.single = () => Promise.resolve({ data: banco.perfil, error: null });
+        return b;
+      },
+      insert: (linhas) => resposta(() => {
+        const lista = Array.isArray(linhas) ? linhas : [linhas];
+        if (tabela === "vendas") {
+          for (const v of lista) {
+            if (banco.vendas.has(v.id)) return { data: null, error: { code: "23505", message: "duplicate key" } };
+            banco.vendas.set(v.id, v);
+          }
+        }
+        if (tabela === "venda_itens") banco.vendaItens.push(...lista);
+        if (tabela === "venda_pagamentos") banco.vendaPagamentos.push(...lista);
+        return { data: null, error: null };
+      }),
+      upsert: () => resposta(() => ({ data: null, error: null })),
+      update: () => resposta(() => ({ data: [], error: null })),
+      delete: () => {
+        const b = resposta(() => {
+          if (tabela === "pending") banco.comandasApagadas.push(b.__id);
+          return { data: null, error: null };
+        });
+        const eqOriginal = b.eq;
+        b.eq = (coluna, valor) => { b.__id = valor; return eqOriginal(coluna, valor); };
+        return b;
+      },
+    }),
+    rpc: (nome, args) => {
+      const b = { then: (ok, falha) => Promise.resolve().then(() => {
+        if (!banco.online) { banco.escritasNegadasPorRede += 1; return { data: null, error: ERRO_DE_REDE }; }
+        banco.rpcs?.push({ nome, args });
+        // Rodada 0.3: a venda inteira numa transação só, como o banco real.
+        if (nome === "registrar_venda_completa") {
+          if (banco.recusarProxima) { const e = banco.recusarProxima; banco.recusarProxima = null; return { data: null, error: e }; }
+          if (banco.vendas.has(args.p_venda.id)) return { data: "ja_existia", error: null };
+          // O gatilho da 20270212: desconto sem a autorização desta venda.
+          const autorizado = banco.autorizacoes.get(args.p_venda.id);
+          if (args.p_venda.valor_ajuste < 0 && !(autorizado && -args.p_venda.valor_ajuste <= autorizado.p_valor + 0.01)) {
+            return { data: null, error: { code: "GMD01", message: "Desconto sem a autorização de um gerente ou admin. Aplique o desconto de novo, com a senha." } };
+          }
+          banco.vendas.set(args.p_venda.id, args.p_venda);
+          banco.vendaItens.push(...args.p_itens);
+          banco.vendaPagamentos.push(...args.p_pagamentos);
+          return { data: "gravada", error: null };
+        }
+        if (nome === "autorizar_desconto") {
+          if (args.p_senha !== "senha-do-gil") {
+            return { data: { autorizado: false, recusa: "senha_incorreta", mensagem: "Senha incorreta. Apenas admin ou gerente pode dar desconto." }, error: null };
+          }
+          banco.autorizacoes.set(args.p_venda_id, args);
+          return { data: { autorizado: true, autorizado_por: "Gil Gerente" }, error: null };
+        }
+        if (nome === "baixar_estoque") {
+          if (!banco.opsAplicadas.has(args.p_op_id)) {
+            banco.opsAplicadas.add(args.p_op_id);
+            banco.saldo.set(args.p_produto_id, (banco.saldo.get(args.p_produto_id) ?? 0) - args.p_qtd);
+          }
+          if (banco.perderRespostaDaProximaBaixa) {
+            banco.perderRespostaDaProximaBaixa = false;
+            banco.online = false;
+            return { data: null, error: ERRO_DE_REDE };
+          }
+          return { data: [{ quantidade: banco.saldo.get(args.p_produto_id), minimo: 0 }], error: null };
+        }
+        return { data: null, error: null };
+      }).then(ok, falha) };
+      return b;
+    },
+    channel: () => {
+      const ch = { on: () => ch, subscribe: () => ch };
+      return ch;
+    },
+    removeChannel: () => {},
+    auth: {
+      getSession: () => Promise.resolve({ data: { session: banco.sessao } }),
+      signOut: () => Promise.resolve({ error: null }),
+      signInWithPassword: () => Promise.resolve({ data: null, error: { message: "nao usado" } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    },
+  };
+});
+
+vi.mock("@/lib/supabase", () => ({ supabase: mockSupabase }));
+vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
+vi.mock("@/features/jarvas/dados/jarvasEngine", () => ({ executarAnaliseJarvas: vi.fn() }));
+vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
+vi.mock("@/lib/observabilidade", () => ({
+  reportarFalha: vi.fn(),
+  reportarInconsistencia: vi.fn(),
+  setTenantObservabilidade: vi.fn(),
+}));
+vi.mock("@/components/shared/IndicadorRede", () => ({ default: () => null }));
+vi.mock("@/components/shared/PonteLocalBridge", () => ({ default: () => null }));
+vi.mock("@/components/shared/ImpressaoLancamentosBridge", () => ({ default: () => null }));
+vi.mock("@/features/tenant/dados/tenant", () => ({
+  buscarBootstrapTenant: vi.fn(() => Promise.resolve({ data: null, error: null })),
+  moduloHabilitado: () => true,
+  addonHabilitado: () => false,
+}));
+
+import { reportarFalha } from "@/lib/observabilidade";
+import { filaOffline } from "@/lib/offline/filaApp";
+import { guardarTokenDeTeste, PERFIL_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
+import { AppProvider } from "./AppContext";
+import { useContextoCompleto } from "@/test/contextoCompleto";
+
+// A venda da aba antiga: R$ 50,00 com R$ 5,00 de desconto, sem autorização.
+const VENDA_COM_DESCONTO = {
+  id: "venda-aba-antiga",
+  comanda: "12",
+  subtotal: 50,
+  valorTaxa: 0,
+  ajuste: { tipo: "desconto", mode: "fixo", valor: "5" },
+  valorAjuste: -5,
+  total: 45,
+  items: [{ id: 1, name: "Café expresso", price: 25, qty: 2 }],
+  pagamentos: [{ metodo: "dinheiro", valor: 45 }],
+};
+const VENDA_SEM_DESCONTO = {
+  id: "venda-comum",
+  comanda: "7",
+  subtotal: 12,
+  valorTaxa: 0,
+  valorAjuste: 0,
+  total: 12,
+  items: [{ id: 4, name: "Pão de queijo", price: 6, qty: 2 }],
+  pagamentos: [{ metodo: "pix", valor: 12 }],
+};
+
+let onLineOriginal;
+
+/** Liga ou desliga a rede: o navegador avisa e o banco falso passa a recusar ou aceitar. */
+async function rede(ligada) {
+  banco.online = ligada;
+  await act(async () => {
+    window.dispatchEvent(new Event(ligada ? "online" : "offline"));
+  });
+  // A drenagem roda em efeito, com várias idas ao banco em sequência.
+  for (let i = 0; i < 5; i++) await act(async () => {});
+}
+
+function montar() {
+  const app = { current: null };
+  function Sonda() {
+    app.current = useContextoCompleto();
+    return null;
+  }
+  render(<AppProvider><Sonda /></AppProvider>);
+  return app;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+  filaOffline.limpar();
+  Object.assign(banco, {
+    online: true, vendas: new Map(), vendaItens: [], vendaPagamentos: [], comandasApagadas: [],
+    saldo: new Map([[1, 50], [4, 40]]), opsAplicadas: new Set(), escritasNegadasPorRede: 0,
+    perderRespostaDaProximaBaixa: false, rpcs: [], autorizacoes: new Map(), recusarProxima: null,
+    // Rodada 193 (C9): a fila só é reenviada com alguém logado. O caixa entra
+    // como no salão: sessão no Auth, token guardado e perfil ativo.
+    sessao: { access_token: TOKEN_DE_TESTE, user: { id: PERFIL_DE_TESTE.auth_id } },
+    perfil: PERFIL_DE_TESTE,
+  });
+  window.sessionStorage.clear();
+  guardarTokenDeTeste();
+  onLineOriginal = Object.getOwnPropertyDescriptor(window.navigator, "onLine");
+  Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => banco.online });
+});
+
+afterEach(() => {
+  if (onLineOriginal) Object.defineProperty(window.navigator, "onLine", onLineOriginal);
+  else delete window.navigator.onLine;
+});
+
+const gravacoesDa = (id) => banco.rpcs.filter((c) => c.nome === "registrar_venda_completa" && c.args.p_venda.id === id);
+const campoSenha = () => screen.getByLabelText(/Senha do gerente ou admin para autorizar a Comanda 12/);
+const botaoAutorizar = () => screen.getByRole("button", { name: "Autorizar e enviar" });
+
+async function digitarSenhaEAutorizar(senha) {
+  fireEvent.change(campoSenha(), { target: { value: senha } });
+  await act(async () => { fireEvent.click(botaoAutorizar()); });
+  for (let i = 0; i < 5; i++) await act(async () => {});
+}
+
+describe("venda com desconto sem autorização que chega pela fila (rodada 210)", () => {
+  it("fica guardada com aviso, não sobe a cada passada, e sobe quando o gerente autoriza no aviso", async () => {
+    const app = montar();
+    await act(async () => {});
+
+    // 1. Sem internet, a aba antiga fecha duas comandas: uma com desconto (sem
+    // a autorização registrada no banco) e outra sem.
+    await rede(false);
+    await act(async () => {
+      await app.current.addSale(VENDA_COM_DESCONTO);
+      await app.current.addSale(VENDA_SEM_DESCONTO);
+    });
+    expect(app.current.pendenciasOffline).toBe(2);
+
+    // 2. A internet volta: a venda comum sobe; a com desconto é recusada pelo
+    // banco e fica GUARDADA, não descartada.
+    await rede(true);
+    expect([...banco.vendas.keys()]).toEqual(["venda-comum"]);
+    expect(gravacoesDa("venda-aba-antiga")).toHaveLength(1);
+    expect(filaOffline.tamanho()).toBe(1);
+    const [guardada] = filaOffline.listar();
+    expect(guardada.payload.id).toBe("venda-aba-antiga");
+    expect(guardada.retida).toMatchObject({ motivo: "desconto_sem_autorizacao", codigo: "GMD01" });
+    expect(app.current.vendasGuardadas).toEqual([expect.objectContaining({ vendaId: "venda-aba-antiga", desconto: 5, total: 45 })]);
+    // Caminho previsto da transição, não falha do sistema.
+    expect(reportarFalha).not.toHaveBeenCalled();
+
+    // O aviso no caixa diz a comanda, o total e o desconto.
+    expect(screen.getByText("Uma venda está guardada neste aparelho")).toBeInTheDocument();
+    expect(screen.getByText(/Comanda 12, total R\$\s?45,00, desconto de R\$\s?5,00/)).toBeInTheDocument();
+
+    // 3. A rede pisca: a venda guardada não é reenviada sozinha.
+    await rede(false);
+    await rede(true);
+    expect(gravacoesDa("venda-aba-antiga")).toHaveLength(1);
+    expect(filaOffline.tamanho()).toBe(1);
+
+    // 4. Senha errada: fica no campo da senha, e a venda continua guardada.
+    await digitarSenhaEAutorizar("0000");
+    const aviso = screen.getByRole("region", { name: "Vendas guardadas neste aparelho" });
+    expect(within(aviso).getByRole("alert")).toHaveTextContent("Senha incorreta. Apenas admin ou gerente pode dar desconto.");
+    expect(gravacoesDa("venda-aba-antiga")).toHaveLength(1);
+    expect(filaOffline.tamanho()).toBe(1);
+
+    // 5. Com a senha do gerente, a autorização é gravada com o id e o desconto
+    // exato da venda guardada, e a venda sobe na hora.
+    await digitarSenhaEAutorizar("senha-do-gil");
+    const autorizacao = banco.rpcs.find((c) => c.nome === "autorizar_desconto" && c.args.p_senha === "senha-do-gil");
+    expect(autorizacao.args).toEqual({ p_venda_id: "venda-aba-antiga", p_modo: "fixo", p_valor: 5, p_base: 50, p_senha: "senha-do-gil" });
+    expect(gravacoesDa("venda-aba-antiga")).toHaveLength(2);
+    expect([...banco.vendas.keys()].sort()).toEqual(["venda-aba-antiga", "venda-comum"]);
+    expect(banco.vendas.get("venda-aba-antiga")).toMatchObject({ valor_ajuste: -5, total: 45 });
+    expect(filaOffline.tamanho()).toBe(0);
+    expect(app.current.vendasGuardadas).toEqual([]);
+    expect(screen.queryByText("Uma venda está guardada neste aparelho")).toBeNull();
+  });
+
+  it("outra recusa do banco continua tirando a venda da fila, como antes", async () => {
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await act(async () => {
+      await app.current.addSale({ ...VENDA_SEM_DESCONTO, id: "venda-recusada" });
+    });
+    // O banco recusa por outro motivo (RLS, por exemplo).
+    banco.recusarProxima = { code: "42501", message: "new row violates row-level security policy" };
+    await rede(true);
+    expect(filaOffline.tamanho()).toBe(0);
+    expect(app.current.vendasGuardadas).toEqual([]);
+  });
+});

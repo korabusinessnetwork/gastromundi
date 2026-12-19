@@ -200,6 +200,25 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
   });
 });
 
+describe("useFinalizarPagamento, o id da venda (TD036, quarta parte)", () => {
+  it("usa o id que o checkout manda, o mesmo da autorização do desconto", async () => {
+    const { appMock, finalizarPagamento } = setup();
+    await finalizarPagamento(selectedComanda, [], { ...payload, vendaId: "venda-do-checkout", ajuste: { tipo: "desconto", mode: "fixo", valor: "5" }, valorAjuste: -5, total: 25 });
+    const [venda] = appMock.addSale.mock.calls[0];
+    expect(venda).toMatchObject({ id: "venda-do-checkout", subtotal: 30, valorAjuste: -5, total: 25 });
+  });
+
+  it("sem id no pedido (o PDV rápido do celular), a venda ganha um novo a cada fechamento", async () => {
+    const { appMock, finalizarPagamento } = setup();
+    await finalizarPagamento(selectedComanda, [], payload);
+    await finalizarPagamento(selectedComanda, [], payload);
+    const [primeira] = appMock.addSale.mock.calls[0];
+    const [segunda] = appMock.addSale.mock.calls[1];
+    expect(primeira.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(segunda.id).not.toBe(primeira.id);
+  });
+});
+
 describe("useFinalizarPagamento, receita automática (Financeiro fase 1)", () => {
   it("pagamento normal vira receita 'recebido', categoria vendas, origem venda", async () => {
     const { finalizarPagamento } = setup();

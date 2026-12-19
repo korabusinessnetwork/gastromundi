@@ -59,7 +59,7 @@ export function useFinalizarPagamento() {
   const { removePending } = useComandas();
   const { addSale, conferirCaixaAberto } = useCaixa();
 
-  const finalizarPagamento = async (selected, cartItems, { pagamentos, total, taxaServico, valorTaxa, ajuste, valorAjuste, clienteId, cliente, dest }, { onNfce, onAviso, semComanda = false } = {}) => {
+  const finalizarPagamento = async (selected, cartItems, { vendaId, pagamentos, total, taxaServico, valorTaxa, ajuste, valorAjuste, clienteId, cliente, dest }, { onNfce, onAviso, semComanda = false } = {}) => {
     // TEF é só online: a maquininha precisa de comunicação em tempo real —
     // não dá pra "guardar pra depois" uma cobrança de cartão. Métodos sem
     // TEF (dinheiro, Pix etc.) podem fechar offline: a venda entra na fila
@@ -89,7 +89,9 @@ export function useFinalizarPagamento() {
     const totalVenda      = round2(total);
 
     const sale = {
-      id:          crypto.randomUUID(),
+      // O checkout manda o id em que a autorização do desconto foi registrada
+      // (rodada 210); quem não manda (o PDV rápido do celular) ganha um novo.
+      id:          vendaId ?? crypto.randomUUID(),
       comanda:     selected.comanda,
       items:       todosItens,
       subtotal,

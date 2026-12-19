@@ -186,6 +186,20 @@ describe("AppContext.addSale, otimista com desfazer (A2)", () => {
     expect(reportarFalha).not.toHaveBeenCalled();
   });
 
+  it("o Receber repetido com o mesmo id (rodada 210) não duplica a venda na tela", async () => {
+    comGravacaoDeVenda();
+    const app = montar();
+    await act(async () => {
+      await app.current.addSale(venda);
+    });
+    comGravacaoDeVenda({ jaExistia: true });
+    await act(async () => {
+      await app.current.addSale(venda);
+    });
+
+    expect(app.current.sales.filter((v) => v.id === "venda-1")).toHaveLength(1);
+  });
+
   it("sucesso devolve o mesmo contrato das demais actions ({ error })", async () => {
     comGravacaoDeVenda();
     const app = montar();

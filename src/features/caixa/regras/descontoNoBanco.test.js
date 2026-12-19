@@ -1,0 +1,142 @@
+import { describe, it, expect } from "vitest";
+import {
+  CODIGO_DESCONTO_SEM_AUTORIZACAO,
+  CODIGO_CONTA_NAO_FECHA,
+  SENHA_RECUSADA_NO_DESCONTO,
+  SENHA_NECESSARIA_NO_DESCONTO,
+  DESCONTO_SEM_INTERNET,
+  DESCONTO_NAO_CONFERIDO,
+  MENSALIDADE_NO_DESCONTO,
+  FOLGA_DA_CONTA,
+  MOTIVO_DESCONTO_SEM_AUTORIZACAO,
+  MOTIVO_CONTA_NAO_FECHA,
+  recusaDoDesconto,
+  falhaAoConfirmarVenda,
+  motivoParaGuardar,
+  vendasGuardadasDaFila,
+  autorizacaoDaVendaGuardada,
+} from "./descontoNoBanco";
+
+describe("os códigos e a folga são os da migration 20270212", () => {
+  it("GMD01 e GMD02, 1 centavo", () => {
+    expect(CODIGO_DESCONTO_SEM_AUTORIZACAO).toBe("GMD01");
+    expect(CODIGO_CONTA_NAO_FECHA).toBe("GMD02");
+    expect(FOLGA_DA_CONTA).toBe(0.01);
+  });
+});
+
+describe("recusaDoDesconto, a resposta da autorizar_desconto como a janela mostra", () => {
+  it("autorizada: nenhuma recusa", () => {
+    expect(recusaDoDesconto({ data: { autorizado: true, autorizado_por: "Gil Gerente" }, error: null })).toBeNull();
+  });
+
+  it("a senha errada fica com a frase do banco, no campo da senha", () => {
+    expect(recusaDoDesconto({ data: { autorizado: false, recusa: "senha_incorreta", mensagem: SENHA_RECUSADA_NO_DESCONTO }, error: null }))
+      .toEqual({ code: "senha_incorreta", message: SENHA_RECUSADA_NO_DESCONTO });
+    // Sem a frase na resposta, a do app (a mesma).
+    expect(recusaDoDesconto({ data: { autorizado: false, recusa: "senha_incorreta" }, error: null }).message).toBe(SENHA_RECUSADA_NO_DESCONTO);
+  });
+
+  it("sem senha, o pedido da senha", () => {
+    expect(recusaDoDesconto({ data: { autorizado: false, recusa: "senha_necessaria" }, error: null }))
+      .toEqual({ code: "senha_necessaria", message: SENHA_NECESSARIA_NO_DESCONTO });
+  });
+
+  it("muitas tentativas passa a frase do banco, no campo da senha", () => {
+    const message = "Muitas tentativas de senha. Aguarde um minuto e tente novamente.";
+    expect(recusaDoDesconto({ data: null, error: { code: "P0001", message } })).toEqual({ code: "senha_nao_verificada", message });
+  });
+
+  it("sem internet tem frase própria", () => {
+    expect(recusaDoDesconto({ data: null, error: { message: "TypeError: Failed to fetch" } }))
+      .toEqual({ code: "sem_conexao", message: DESCONTO_SEM_INTERNET });
+  });
+
+  it("mensalidade, cargo e parâmetro recusados pelo banco", () => {
+    expect(recusaDoDesconto({ data: null, error: { code: "42501", message: "O estabelecimento está bloqueado pela mensalidade." } }))
+      .toEqual({ code: "mensalidade_atrasada", message: MENSALIDADE_NO_DESCONTO });
+    expect(recusaDoDesconto({ data: null, error: { code: "42501", message: "Seu usuário não pode dar desconto." } }))
+      .toEqual({ code: "recusado", message: "Seu usuário não pode dar desconto." });
+    expect(recusaDoDesconto({ data: null, error: { code: "22023", message: "O desconto não pode ser maior que a conta." } }))
+      .toEqual({ code: "recusado", message: "O desconto não pode ser maior que a conta." });
+  });
+
+  it("texto técnico e resposta sem 'autorizado' viram o recado genérico", () => {
+    expect(recusaDoDesconto({ data: null, error: { code: "42501", message: "permission denied for function autorizar_desconto" } }))
+      .toEqual({ code: "falha", message: DESCONTO_NAO_CONFERIDO });
+    expect(recusaDoDesconto({ data: null, error: null })).toEqual({ code: "falha", message: DESCONTO_NAO_CONFERIDO });
+    expect(recusaDoDesconto({ data: { ok: true }, error: null })).toEqual({ code: "falha", message: DESCONTO_NAO_CONFERIDO });
+  });
+});
+
+describe("falhaAoConfirmarVenda, a recusa do banco ao gravar a venda no checkout", () => {
+  it("desconto sem autorização manda aplicar de novo, com a senha", () => {
+    expect(falhaAoConfirmarVenda({ code: "GMD01", message: "Desconto sem a autorização..." }))
+      .toMatch(/Abra Desconto \/ Acréscimo e aplique o desconto de novo, com a senha de um gerente ou admin\./);
+  });
+  it("conta que não fecha manda conferir a comanda", () => {
+    expect(falhaAoConfirmarVenda({ code: "GMD02" })).toMatch(/O total não bateu com a conta/);
+  });
+  it("as outras ficam com quem chama", () => {
+    expect(falhaAoConfirmarVenda({ code: "P0001", message: "Comanda em uso" })).toBeNull();
+    expect(falhaAoConfirmarVenda(null)).toBeNull();
+  });
+});
+
+describe("motivoParaGuardar, a recusa que deixa a venda guardada no aparelho", () => {
+  it("GMD01 e GMD02 guardam, o resto não", () => {
+    expect(motivoParaGuardar({ code: "GMD01" })).toBe(MOTIVO_DESCONTO_SEM_AUTORIZACAO);
+    expect(motivoParaGuardar({ code: "GMD02" })).toBe(MOTIVO_CONTA_NAO_FECHA);
+    expect(motivoParaGuardar({ code: "42501" })).toBeNull();
+    expect(motivoParaGuardar({ message: "TypeError: Failed to fetch" })).toBeNull();
+    expect(motivoParaGuardar(null)).toBeNull();
+  });
+});
+
+const venda = (extra = {}) => ({
+  id: "v-1", comanda: "12", subtotal: 50, valorTaxa: 5, valorAjuste: -10, total: 45,
+  ajuste: { tipo: "desconto", mode: "fixo", valor: "10" }, ...extra,
+});
+const op = (extra = {}) => ({
+  uid: "u-1", tipo: "insert_venda", payload: { id: "v-1", data: venda() }, __tenant: "t-a",
+  enfileiradaEm: "2026-12-19T12:00:00.000Z", retida: { motivo: MOTIVO_DESCONTO_SEM_AUTORIZACAO, em: "2026-12-19T12:01:00.000Z" },
+  ...extra,
+});
+
+describe("vendasGuardadasDaFila", () => {
+  it("lista as vendas guardadas do estabelecimento, com comanda, total e desconto", () => {
+    expect(vendasGuardadasDaFila([op()], "t-a")).toEqual([{
+      uid: "u-1", vendaId: "v-1", comanda: "12", total: 45, desconto: 10, subtotal: 50, valorTaxa: 5,
+      motivo: MOTIVO_DESCONTO_SEM_AUTORIZACAO, enfileiradaEm: "2026-12-19T12:00:00.000Z",
+    }]);
+  });
+
+  it("deixa de fora o que não é venda guardada e o que é de outro estabelecimento", () => {
+    const ops = [
+      op({ uid: "u-2", retida: null }),
+      op({ uid: "u-3", tipo: "insert_lancamento" }),
+      op({ uid: "u-4", __tenant: "t-b" }),
+      op({ uid: "u-5", payload: null }),
+    ];
+    expect(vendasGuardadasDaFila(ops, "t-a")).toEqual([]);
+  });
+
+  it("acréscimo e venda sem ajuste guardados (conta que não fecha) mostram desconto zero", () => {
+    const guardada = op({ payload: { id: "v-2", data: venda({ id: "v-2", valorAjuste: 5, total: 60 }) }, retida: { motivo: MOTIVO_CONTA_NAO_FECHA } });
+    expect(vendasGuardadasDaFila([guardada], "t-a")[0]).toMatchObject({ vendaId: "v-2", desconto: 0, motivo: MOTIVO_CONTA_NAO_FECHA });
+  });
+
+  it("fila torta não derruba a lista", () => {
+    expect(vendasGuardadasDaFila(null, "t-a")).toEqual([]);
+    expect(vendasGuardadasDaFila([null, 3, "x"], "t-a")).toEqual([]);
+  });
+});
+
+describe("autorizacaoDaVendaGuardada", () => {
+  it("autoriza o desconto exato em reais que a venda guardada leva, sobre a conta dela", () => {
+    expect(autorizacaoDaVendaGuardada({ desconto: 10, subtotal: 50, valorTaxa: 5 })).toEqual({ modo: "fixo", valor: 10, base: 55 });
+  });
+  it("a conta nunca fica abaixo do desconto (o arredondamento de 1 centavo não trava a autorização)", () => {
+    expect(autorizacaoDaVendaGuardada({ desconto: 50.01, subtotal: 50, valorTaxa: 0 })).toEqual({ modo: "fixo", valor: 50.01, base: 50.01 });
+  });
+});

@@ -36,11 +36,16 @@ vi.mock("@/hooks/useTravaComanda", () => ({
 vi.mock("@/features/sessao/dados/adminAuth", () => ({
   verificarSenhaAdmin: vi.fn(() => Promise.resolve({ ok: true, erro: null })),
 }));
+vi.mock("@/features/caixa/dados/vendas", async (original) => ({
+  ...(await original()),
+  autorizarDescontoNoBanco: vi.fn(() => Promise.resolve({ data: { autorizado: true, autorizado_por: "Gil Gerente" }, error: null })),
+}));
 vi.mock("@/features/impressao/regras/despacho", () => ({
   imprimirLancamento: vi.fn(() => Promise.resolve({ ok: true })),
 }));
 
 import { setAppMock } from "@/test/mockApp";
+import { autorizarDescontoNoBanco } from "@/features/caixa/dados/vendas";
 import PDVView from "./index";
 
 const CERVEJA_3 = { uid: "i1", id: 1, name: "Cerveja", price: 16.1, qty: 3 };
@@ -77,12 +82,13 @@ const comanda = (id, numero, items, total) => ({
   items, total, created_at: new Date().toISOString(),
 });
 
-function montar(pending) {
+function montar(pending, extra = {}) {
   appMock = setAppMock({
     caixaAberto: true, pending, products: [],
     updatePending, cancelarItensComSenha,
     addPending: vi.fn(() => Promise.resolve({ error: null })),
     removePending: vi.fn(() => Promise.resolve({ error: null })),
+    ...extra,
   });
   render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
 }
@@ -94,8 +100,8 @@ const clicar = async (nome) => {
 };
 
 /** Entra na comanda 7 e vai direto para a tela de pagamento. */
-async function irParaOCheckout(items, total) {
-  montar([comanda("ORDEM7", "7", items, total)]);
+async function irParaOCheckout(items, total, extra) {
+  montar([comanda("ORDEM7", "7", items, total)], extra);
   fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: "7" } });
   fireEvent.click(screen.getByRole("button", { name: /Comanda 7/ }));
   fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
@@ -230,35 +236,124 @@ describe("CheckoutView, remover item com a senha conferida no banco (TD036)", ()
 // Refatoração 3: a janela de desconto e acréscimo saiu para um arquivo próprio
 // e lê o estado do gancho `useCheckout`. Ela mexe no valor cobrado e não tinha
 // teste de tela; estes prendem o caminho inteiro, da abertura ao total.
-describe("CheckoutView, desconto com senha de gerente", () => {
+//
+// TD036, quarta parte (rodada 210): a senha do desconto vai para o banco
+// (autorizar_desconto), que registra a autorização ligada ao id da venda; a
+// venda leva esse mesmo id, e o banco recusa o desconto sem autorização.
+describe("CheckoutView, desconto com a autorização registrada no banco", () => {
   const campoValor = () => document.querySelector(".checkout-view__modal input[placeholder='0']")
     ?? screen.getByPlaceholderText("0");
 
-  it("10% de desconto com a senha certa muda o total da conta", async () => {
-    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
-
+  async function aplicarDesconto(valor = "10", senha = "1234") {
     await clicar("Desconto / Acréscimo");
-    fireEvent.change(campoValor(), { target: { value: "10" } });
-    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: "1234" } });
+    fireEvent.change(campoValor(), { target: { value: valor } });
+    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: senha } });
     await clicar("Aplicar");
+  }
 
+  it("10% de desconto: a senha vai para o banco com o id da venda, e a conta mostra quem autorizou", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await aplicarDesconto();
+
+    expect(autorizarDescontoNoBanco).toHaveBeenCalledTimes(1);
+    expect(autorizarDescontoNoBanco).toHaveBeenCalledWith(
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+      { modo: "percentual", valor: 10, base: 68.3, senha: "1234" },
+    );
+    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
+    expect(verificarSenhaAdmin).not.toHaveBeenCalled();
     // R$ 68,30 menos 10% = R$ 61,47; o botão passa a dizer o que foi aplicado.
     expect(screen.getAllByText(/61[,.]47/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /^Desconto$/ })).toBeInTheDocument();
+    expect(screen.getByText("Autorizado por Gil Gerente")).toBeInTheDocument();
   });
 
-  it("senha recusada não aplica o desconto e diz o motivo", async () => {
+  it("a venda gravada leva o mesmo id que foi autorizado, com o desconto e o total da tela", async () => {
+    const addSale = vi.fn(() => Promise.resolve({ error: null }));
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3, { addSale });
+    await aplicarDesconto();
+    await clicar("Pix");
+    await clicar(/^✓ Receber/);
+
+    const [idAutorizado] = autorizarDescontoNoBanco.mock.calls[0];
+    expect(addSale).toHaveBeenCalledTimes(1);
+    const [venda] = addSale.mock.calls[0];
+    expect(venda.id).toBe(idAutorizado);
+    expect(venda).toMatchObject({ subtotal: 68.3, valorAjuste: -6.83, total: 61.47 });
+    expect(await screen.findByText("Pagamento confirmado!")).toBeInTheDocument();
+  });
+
+  it("senha recusada pelo banco fica no campo da senha, e o desconto não é aplicado", async () => {
+    autorizarDescontoNoBanco.mockResolvedValueOnce({
+      data: { autorizado: false, recusa: "senha_incorreta", mensagem: "Senha incorreta. Apenas admin ou gerente pode dar desconto." },
+      error: null,
+    });
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await aplicarDesconto("10", "0000");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Senha incorreta. Apenas admin ou gerente pode dar desconto.");
+    expect(screen.getByPlaceholderText("Digite a senha")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryAllByText(/61[,.]47/).filter(el => !el.closest(".checkout-view__modal"))).toHaveLength(0);
+  });
+
+  it("muitas tentativas também ficam no campo da senha, com a frase do banco", async () => {
+    autorizarDescontoNoBanco.mockResolvedValueOnce({
+      data: null, error: { code: "P0001", message: "Muitas tentativas de senha. Aguarde um minuto e tente novamente." },
+    });
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await aplicarDesconto();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Muitas tentativas de senha. Aguarde um minuto e tente novamente.");
+  });
+
+  it("banco ainda sem a função: a senha é conferida à parte, como antes", async () => {
+    autorizarDescontoNoBanco.mockResolvedValueOnce({ data: null, error: { code: "PGRST202", message: "Could not find the function" } });
+    const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await aplicarDesconto();
+
+    expect(verificarSenhaAdmin).toHaveBeenCalledWith("1234");
+    expect(screen.getAllByText(/61[,.]47/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Autorizado por/)).toBeNull();
+  });
+
+  it("banco ainda sem a função e senha errada: não aplica, como antes", async () => {
+    autorizarDescontoNoBanco.mockResolvedValueOnce({ data: null, error: { code: "42883", message: "function does not exist" } });
     const { verificarSenhaAdmin } = await import("@/features/sessao/dados/adminAuth");
     verificarSenhaAdmin.mockResolvedValueOnce({ ok: false, erro: null });
     await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
-
-    await clicar("Desconto / Acréscimo");
-    fireEvent.change(campoValor(), { target: { value: "10" } });
-    fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: "0000" } });
-    await clicar("Aplicar");
+    await aplicarDesconto("10", "0000");
 
     expect(screen.getByText(/Senha incorreta/)).toBeInTheDocument();
     expect(screen.queryAllByText(/61[,.]47/).filter(el => !el.closest(".checkout-view__modal"))).toHaveLength(0);
+  });
+
+  it("o banco recusa a venda sem a autorização: o checkout manda aplicar o desconto de novo, e o novo Receber usa o mesmo id", async () => {
+    const recusa = { code: "GMD01", message: "Desconto sem a autorização de um gerente ou admin. Aplique o desconto de novo, com a senha." };
+    const addSale = vi.fn()
+      .mockRejectedValueOnce(recusa)
+      .mockResolvedValueOnce({ error: null });
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3, { addSale });
+    await aplicarDesconto();
+    await clicar("Pix");
+    await clicar(/^✓ Receber/);
+
+    expect(screen.getByText(/Abra Desconto \/ Acréscimo e aplique o desconto de novo, com a senha de um gerente ou admin\./)).toBeInTheDocument();
+    await clicar(/^✓ Receber/);
+    expect(addSale).toHaveBeenCalledTimes(2);
+    expect(addSale.mock.calls[1][0].id).toBe(addSale.mock.calls[0][0].id);
+  });
+
+  it("o acréscimo não pede senha nem vai ao banco", async () => {
+    await irParaOCheckout([CERVEJA_3, BATATA], 68.3);
+    await clicar("Desconto / Acréscimo");
+    await clicar(/Acréscimo\s*Aumenta o valor/);
+    fireEvent.change(campoValor(), { target: { value: "10" } });
+    expect(screen.queryByPlaceholderText("Digite a senha")).toBeNull();
+    await clicar("Aplicar");
+
+    expect(autorizarDescontoNoBanco).not.toHaveBeenCalled();
+    expect(screen.getAllByText(/75[,.]13/).length).toBeGreaterThan(0);
   });
 });
 

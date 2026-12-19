@@ -1,0 +1,57 @@
+import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { formatarReais } from "@/lib/dinheiro";
+import { MOTIVO_DESCONTO_SEM_AUTORIZACAO } from "@/features/caixa/regras/descontoNoBanco";
+import { useVendaGuardada } from "@/features/caixa/hooks/useVendaGuardada";
+
+// Uma venda guardada no aviso do caixa (rodada 210): o que ela é e, no desconto
+// sem autorização, a senha do gerente para autorizar e enviar ali mesmo.
+export default function VendaGuardada({ venda, aoLiberar }) {
+  const { senha, setSenha, erro, enviando, podeAutorizar, autorizar } = useVendaGuardada(venda, { aoLiberar });
+  const comanda = fmtComanda(venda.comanda) || "Venda sem comanda";
+  const resumo = `${comanda}, total ${formatarReais(venda.total)}${venda.desconto > 0 ? `, desconto de ${formatarReais(venda.desconto)}` : ""}`;
+  const pedeSenha = venda.motivo === MOTIVO_DESCONTO_SEM_AUTORIZACAO;
+
+  return (
+    <li className="aviso-vendas-guardadas__venda">
+      <div className="aviso-vendas-guardadas__resumo">{resumo}</div>
+      {pedeSenha ? (
+        <form
+          className="aviso-vendas-guardadas__form"
+          onSubmit={(e) => { e.preventDefault(); autorizar(); }}
+        >
+          <div className="aviso-vendas-guardadas__motivo">
+            O desconto desta venda ficou sem a autorização registrada.
+          </div>
+          <div className="aviso-vendas-guardadas__linha">
+            <input
+              type="password"
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+              placeholder="Senha do gerente ou admin"
+              aria-label={`Senha do gerente ou admin para autorizar a ${comanda}`}
+              // Autorização de GERENTE, não login de quem está no aparelho: o
+              // navegador não preenche a senha salva (mesmo cuidado do checkout).
+              name="autorizacao-gerente"
+              autoComplete="new-password"
+              data-1p-ignore
+              data-lpignore="true"
+              aria-invalid={erro ? true : undefined}
+              disabled={enviando}
+              className="aviso-vendas-guardadas__senha"
+            />
+            <button type="submit" disabled={!podeAutorizar} className="aviso-vendas-guardadas__botao">
+              {enviando ? "Conferindo..." : "Autorizar e enviar"}
+            </button>
+          </div>
+          {erro && (
+            <div role="alert" className="aviso-vendas-guardadas__erro">{erro}</div>
+          )}
+        </form>
+      ) : (
+        <div className="aviso-vendas-guardadas__motivo">
+          O total desta venda não fecha com a conta, e ela não pode entrar no caixa assim. Anote a comanda e o total e fale com o suporte.
+        </div>
+      )}
+    </li>
+  );
+}
