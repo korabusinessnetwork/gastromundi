@@ -1,0 +1,169 @@
+// A venda paga da fila nunca some (TD050, rodada 212).
+//
+// O reenvio da fila offline descartava toda recusa que não era de rede. Três
+// casos perdiam a venda com o dinheiro já recebido: o estabelecimento bloqueado
+// pela mensalidade, um cargo que não grava venda logado no aparelho na hora do
+// reenvio (o garçom), e qualquer outra recusa definitiva. Aqui ficam as regras
+// puras dos dois primeiros (o que espera na fila e o que o aviso diz) e as
+// frases do terceiro (a venda guardada com "Tentar de novo").
+import { recusaDaMensalidade } from "./avisosDoCancelamento";
+
+const FRENTE_DE_CAIXA = ["caixa", "gerente", "admin"];
+// Os cargos que as regras do banco conhecem (src/constants/roles.js). Só com um
+// deles a fila segura alguma op pelo cargo: sem cargo conhecido na sessão, quem
+// decide é o banco, e a venda que ele recusar fica guardada (sem falso positivo).
+const CARGOS_CONHECIDOS = ["garcom", ...FRENTE_DE_CAIXA];
+
+/**
+ * Quem grava cada tipo de operação da fila, conferido nas regras e funções do
+ * banco (o spec specs/venda-da-fila-nunca-some.md traz a matriz com a origem de
+ * cada linha). `null` é todo cargo logado. O banco decide pelo cargo do token
+ * (`gastro_role`), que é o cargo do cadastro (`currentUser.role`).
+ */
+const QUEM_GRAVA = {
+  // pending_all_auth: qualquer logado do estabelecimento (gravar_itens_comanda
+  // roda com o login de quem chama, pela mesma regra).
+  insert: null,
+  update: null,
+  update_itens: null,
+  delete: null,
+  // vendas_all_caixa_up, venda_itens_all_caixa_up, venda_pagamentos_all_caixa_up
+  // (registrar_venda_completa roda com o login de quem chama).
+  insert_venda: FRENTE_DE_CAIXA,
+  // baixar_estoque e baixar_estoque_subproduto conferem o cargo do token.
+  rpc_baixar_estoque: FRENTE_DE_CAIXA,
+  rpc_baixar_estoque_subproduto: FRENTE_DE_CAIXA,
+  // A função de borda emitir-nfce (PAPEIS_FISCAL_EMISSAO) e nfce_emitidas_insert.
+  emitir_nfce: FRENTE_DE_CAIXA,
+};
+
+/** O cargo logado grava venda? Caixa, gerente e admin (vendas_all_caixa_up). */
+export const cargoGravaVenda = (cargo) => FRENTE_DE_CAIXA.includes(cargo);
+
+/**
+ * O cargo logado pode gravar esta operação da fila? O lançamento tem duas
+ * regras: lancamentos_all_gerencia (gerente e admin, qualquer um) e
+ * lancamentos_insert_venda_caixa (o caixa, só o da venda). Tipo desconhecido
+ * não espera ninguém: o reenvio o descarta, como antes.
+ *
+ * @param {string|null|undefined} cargo - `currentUser.role`
+ * @param {any} op - a operação da fila
+ */
+export function cargoGravaOp(cargo, op) {
+  if (op?.tipo === "insert_lancamento") {
+    if (cargo === "gerente" || cargo === "admin") return true;
+    return cargo === "caixa" && op.dados?.origem === "venda";
+  }
+  if (!op || !(op.tipo in QUEM_GRAVA)) return true;
+  const cargos = QUEM_GRAVA[op.tipo];
+  return cargos === null || cargos.includes(cargo);
+}
+
+const idDaVenda = (op) => op?.payload?.id ?? op?.payload?.data?.id ?? null;
+
+/** O id da venda de que a receita ou a nota depende, ou null. */
+const vendaDaQualDepende = (op) =>
+  op?.tipo === "insert_lancamento" ? (op.dados?.venda_id ?? null)
+    : op?.tipo === "emitir_nfce" ? (op.vendaId ?? op.venda?.id ?? null)
+    : null;
+
+/**
+ * A op espera na fila, sem ir ao banco, até entrar no aparelho alguém que possa
+ * gravá-la? Só com um cargo conhecido na sessão. Espera a que o cargo logado não
+ * grava, e a receita ou a nota de uma
+ * venda que espera (a venda sobe antes delas; hoje todo cargo que grava a
+ * receita grava a venda, e a ordem não pode depender disso).
+ *
+ * @param {any} op - a op que vai subir
+ * @param {any[]} ops - a fila inteira
+ * @param {string|null|undefined} cargo - `currentUser.role`
+ * @param {(cargo: any, op: any) => boolean} [grava] - a matriz (os testes trocam)
+ */
+export function opEsperaQuemGrava(op, ops, cargo, grava = cargoGravaOp) {
+  if (!CARGOS_CONHECIDOS.includes(cargo)) return false;
+  if (!grava(cargo, op)) return true;
+  const vendaId = vendaDaQualDepende(op);
+  if (!vendaId || !Array.isArray(ops)) return false;
+  return ops.some((o) => o?.tipo === "insert_venda" && idDaVenda(o) === vendaId && !grava(cargo, o));
+}
+
+/**
+ * A op não sobe na próxima passada: guardada esperando uma pessoa, ou esperando
+ * quem grava. Nenhuma das duas mexe em comanda (todo cargo grava comanda), então
+ * não impedem reler as comandas ao voltar para o app.
+ */
+export function opNaoSobeAgora(op, ops, cargo) {
+  return Boolean(op?.retida) || opEsperaQuemGrava(op, ops, cargo);
+}
+
+// A regra RESTRICTIVE da mensalidade (20260720_assinatura_enforcement): o
+// Postgres diz o nome da regra que recusou, e o das quatro da mensalidade
+// termina em _assinatura_<operação>.
+const REGRA_DA_MENSALIDADE = /row-level security policy "[a-z_]+_assinatura_(?:select|insert|update|delete)"/;
+
+/**
+ * O banco recusou porque o estabelecimento está bloqueado pela mensalidade?
+ * Só pelo que ele diz: a regra da mensalidade, pelo nome, ou a frase que as
+ * funções levantam. A recusa por cargo (a regra sem nome) e as outras regras
+ * não entram: uma recusa desconhecida não pode parar a fila inteira.
+ *
+ * @param {{ code?: string, message?: string }|null|undefined} error
+ */
+export function recusaPelaMensalidade(error) {
+  if (recusaDaMensalidade(error)) return true;
+  return error?.code === "42501" && REGRA_DA_MENSALIDADE.test(String(error?.message ?? ""));
+}
+
+export const MOTIVO_ESPERA_MENSALIDADE = "mensalidade";
+export const MOTIVO_ESPERA_QUEM_GRAVA = "quem_grava";
+const SEM_ESPERA = Object.freeze({ motivo: null, quantidade: 0 });
+
+/**
+ * Quantas operações do estabelecimento da sessão esperam, e por quê. Com a
+ * mensalidade bloqueada, tudo o que não está guardado espera por ela (vendas,
+ * comandas, lançamentos); senão, o que o cargo logado não grava. A guardada
+ * (venda que espera uma pessoa) tem aviso próprio e não entra.
+ *
+ * @param {any[]} ops - a fila
+ * @param {{ tenant?: string|null, cargo?: string|null, mensalidadeBloqueada?: boolean }} sessao
+ * @returns {{ motivo: string|null, quantidade: number }}
+ */
+export function resumoDaEspera(ops, { tenant, cargo, mensalidadeBloqueada = false } = {}) {
+  if (!Array.isArray(ops)) return SEM_ESPERA;
+  const daSessao = ops.filter((op) => op && typeof op === "object" && !op.retida
+    && (op.__tenant ?? null) === (tenant ?? null));
+  if (mensalidadeBloqueada) {
+    return daSessao.length ? { motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: daSessao.length } : SEM_ESPERA;
+  }
+  const quantidade = daSessao.filter((op) => opEsperaQuemGrava(op, ops, cargo)).length;
+  return quantidade ? { motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade } : SEM_ESPERA;
+}
+
+/**
+ * A linha do indicador de envio quando há registros esperando: quantos e o quê.
+ *
+ * @param {{ motivo: string|null, quantidade: number }|null|undefined} espera
+ * @returns {string|null}
+ */
+export function textoDaEspera(espera) {
+  const n = espera?.quantidade ?? 0;
+  if (!n || !espera?.motivo) return null;
+  const registros = n === 1 ? "1 registro guardado" : `${n} registros guardados`;
+  if (espera.motivo === MOTIVO_ESPERA_MENSALIDADE) return `${registros} esperando a mensalidade ser regularizada`;
+  return `${registros} esperando o caixa, o gerente ou o admin entrar neste aparelho`;
+}
+
+/**
+ * Por que a venda ficou guardada no aparelho: o banco a recusou por um motivo
+ * que não é a rede, a mensalidade, o cargo, nem o desconto ou a conta (esses têm
+ * motivo próprio). Ela espera o "Tentar de novo" no aviso das vendas guardadas.
+ */
+export const MOTIVO_VENDA_RECUSADA = "venda_recusada";
+
+/** A venda guardada por outra recusa do banco, no aviso das vendas guardadas. */
+export const VENDA_RECUSADA_NO_AVISO =
+  "O sistema recusou esta venda ao enviar, e ela ficou guardada aqui para não se perder.";
+export const VENDA_RECUSADA_DE_NOVO =
+  "O sistema recusou esta venda de novo. Anote a comanda e o total e fale com o suporte.";
+export const ENTRAR_PARA_TENTAR_DE_NOVO =
+  "Para tentar de novo, entre neste aparelho com o usuário do caixa, do gerente ou do admin.";

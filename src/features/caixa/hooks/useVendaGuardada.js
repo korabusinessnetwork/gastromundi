@@ -52,5 +52,20 @@ export function useVendaGuardada(venda, { aoLiberar } = {}) {
     }
   };
 
-  return { senha, setSenha, erro, enviando, podeAutorizar, autorizar };
+  // Rodada 212 (TD050): a venda recusada por outro motivo volta a subir pelo
+  // "Tentar de novo": sai da guarda, com a receita e a nota que esperam por ela,
+  // e a passada é pedida na hora. Se o banco recusar de novo, ela volta para a
+  // guarda na mesma passada.
+  const tentarDeNovo = async () => {
+    if (enviando) return;
+    setEnviando(true);
+    try {
+      liberarVendaGuardada(venda.uid);
+      await aoLiberar?.();
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return { senha, setSenha, erro, enviando, podeAutorizar, autorizar, tentarDeNovo };
 }

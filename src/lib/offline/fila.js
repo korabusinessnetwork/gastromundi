@@ -63,6 +63,23 @@ export function criarFila({ storage, chave = CHAVE_FILA_PENDING }) {
 //                    a receita e a nota da venda guardada saírem da guarda
 //                    junto com ela (ajuste 1 da revisão).
 //
+//   esperar        → (rodada 212) a op que quem está logado não pode gravar
+//                    (o garçom não grava venda) nem vai ao banco: fica na fila,
+//                    sem carimbo, até entrar alguém que possa. `esperar(op, ops)`
+//                    recebe a fila inteira, para o que depende de uma venda que
+//                    espera (a receita, a nota) esperar junto. Volta em `esperando`.
+//   mensalidade    → (rodada 212) a recusa marcada `pararNaMensalidade` (o banco
+//                    disse que o estabelecimento está bloqueado) para a passada
+//                    como a rede: a op e todas as seguintes ficam, e voltam a subir
+//                    sozinhas quando a mensalidade for regularizada.
+//                    `esperandoMensalidade` diz que a passada parou por isso.
+//
+// `conferirAntes()` (rodada 212) roda uma vez por passada, antes da primeira op
+// que iria ao banco, e responde como uma op: `pararNaMensalidade` e erro de rede
+// param a passada antes de qualquer gravação; outra falha é ignorada (a fila
+// segue como antes, sem travar por uma pergunta que não teve resposta). Na
+// passada que não tem nada a mandar, não roda.
+//
 // ISOLAMENTO MULTI-TENANT (hardening): `tenantAtual` (tenant_id do JWT da
 // sessão atual). Uma op carimbada com `__tenant` de OUTRO tenant nunca é
 // executada na sessão atual — é PULADA e MANTIDA na fila (sem executar, sem
@@ -70,12 +87,17 @@ export function criarFila({ storage, chave = CHAVE_FILA_PENDING }) {
 // se dois tenants dividem a mesma origem (preview/IP/apex/localhost), as
 // escritas enfileiradas por A poderiam ser reenviadas na sessão de B. Op sem
 // `__tenant` também fica na fila quando há um tenant logado (D-08).
-export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = undefined }) {
+export async function drenarFila({
+  fila, executar, isErroDeRede, tenantAtual = undefined, esperar = () => false, conferirAntes = null,
+}) {
   const ops = fila.listar();
   const processadas = new Set();
   const falhas = [];
   const guardadas = [];
+  const esperando = [];
   let enviadas = 0;
+  let esperandoMensalidade = false;
+  let conferido = !conferirAntes;
 
   for (const op of ops) {
     // Guardada esperando uma pessoa (rodada 210): não sobe sozinha, nem é
@@ -87,6 +109,18 @@ export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = u
     if (tenantAtual !== undefined && (op.__tenant ?? null) !== (tenantAtual ?? null)) {
       continue;
     }
+    // Quem está logado não pode gravar esta op: ela espera quem possa, sem ir
+    // ao banco e sem sair da fila (rodada 212).
+    if (esperar(op, ops)) {
+      esperando.push(op);
+      continue;
+    }
+    if (!conferido) {
+      conferido = true;
+      const { error: recusa } = (await conferirAntes()) ?? {};
+      if (recusa?.pararNaMensalidade) { esperandoMensalidade = true; break; }
+      if (recusa && isErroDeRede(recusa)) break;
+    }
     const { error } = await executar(op);
     if (!error) {
       processadas.add(op.uid);
@@ -96,7 +130,13 @@ export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = u
     // D-03: pendência que deve insistir (nota fiscal que ainda não saiu)
     // fica na fila sem travar as operações seguintes.
     if (error.manterNaFila) continue;
+    // Rodada 212: o estabelecimento bloqueado pela mensalidade para a fila
+    // inteira, como a rede; nada se perde, e tudo sobe quando regularizar.
+    if (error.pararNaMensalidade) { esperandoMensalidade = true; break; }
     if (error.guardarNaFila) {
+      // A contagem fica na op, fora do carimbo, porque liberar apaga o carimbo
+      // e o registro da falha vai ao suporte só na primeira vez (rodada 212).
+      const vezes = Number(op.guardadaVezes) || 0;
       fila.atualizarPorUid(op.uid, {
         retida: {
           motivo: error.motivoGuardada ?? null,
@@ -104,8 +144,9 @@ export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = u
           em: new Date().toISOString(),
           ...(error.vendaId ? { vendaId: error.vendaId } : {}),
         },
+        guardadaVezes: vezes + 1,
       });
-      guardadas.push({ op, error });
+      guardadas.push({ op, error, primeiraVez: vezes === 0 });
       continue;
     }
     if (isErroDeRede(error)) break;
@@ -114,5 +155,5 @@ export async function drenarFila({ fila, executar, isErroDeRede, tenantAtual = u
   }
 
   fila.removerPorUid(processadas);
-  return { enviadas, falhas, guardadas, restantes: fila.tamanho() };
+  return { enviadas, falhas, guardadas, esperando, esperandoMensalidade, restantes: fila.tamanho() };
 }

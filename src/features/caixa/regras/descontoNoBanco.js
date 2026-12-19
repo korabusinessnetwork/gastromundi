@@ -156,6 +156,9 @@ export function vendasGuardadasDaFila(ops, tenant) {
         subtotal: round2(venda.subtotal),
         valorTaxa: round2(venda.valorTaxa),
         motivo: op.retida.motivo ?? null,
+        // Quantas vezes o banco já a recusou (rodada 212: o aviso muda depois do
+        // primeiro "Tentar de novo" que não passou).
+        tentativas: Number(op.guardadaVezes) || 1,
         enfileiradaEm: op.enfileiradaEm ?? null,
         tenant: op.__tenant ?? null,
       };

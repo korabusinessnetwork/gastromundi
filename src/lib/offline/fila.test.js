@@ -73,7 +73,7 @@ describe("drenarFila", () => {
       },
     });
     expect(enviadas).toEqual(["a", "b"]);
-    expect(resultado).toEqual({ enviadas: 2, falhas: [], guardadas: [], restantes: 0 });
+    expect(resultado).toEqual({ enviadas: 2, falhas: [], guardadas: [], esperando: [], esperandoMensalidade: false, restantes: 0 });
   });
 
   it("para no erro de rede e mantém o restante na fila", async () => {
@@ -252,5 +252,130 @@ describe("drenarFila, op guardada", () => {
     const [a] = fila.listar();
     fila.atualizarPorUid(a.uid, { retida: { motivo: "x" } });
     expect(fila.listar().map((op) => [op.payload.id, op.retida ?? null])).toEqual([["a", { motivo: "x" }], ["b", null]]);
+  });
+});
+
+// Rodada 212 (TD050): a venda paga da fila nunca some. Três destinos novos:
+// a op que espera alguém que possa gravá-la (o garçom logado não grava venda),
+// a parada pela mensalidade (o banco diz que o estabelecimento está bloqueado),
+// e a contagem de quantas vezes a op foi guardada (o registro da falha vai para
+// o suporte uma vez só).
+describe("drenarFila, espera (rodada 212)", () => {
+  const recusaDaMensalidade = {
+    code: "42501",
+    message: 'new row violates row-level security policy "vendas_assinatura_insert" for table "vendas"',
+    pararNaMensalidade: true,
+  };
+
+  it("a op que espera alguém que possa gravá-la não vai ao banco, fica na fila, e as outras continuam saindo", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "venda" } });
+    fila.enfileirar({ tipo: "delete", payload: { id: "comanda" } });
+    const executar = vi.fn(async () => ({ error: null }));
+    const r = await drenarFila({ fila, isErroDeRede, executar, esperar: (op) => op.tipo === "insert_venda" });
+    expect(executar.mock.calls.map(([op]) => op.payload.id)).toEqual(["comanda"]);
+    expect(r.esperando.map((op) => op.payload.id)).toEqual(["venda"]);
+    expect(r.falhas).toEqual([]);
+    expect(fila.listar().map((op) => [op.payload.id, op.retida ?? null])).toEqual([["venda", null]]);
+  });
+
+  it("esperar recebe a fila inteira, para a op que depende de outra esperar junto", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "venda" } });
+    const esperar = vi.fn(() => true);
+    await drenarFila({ fila, isErroDeRede, executar: vi.fn(), esperar });
+    expect(esperar).toHaveBeenCalledWith(expect.objectContaining({ tipo: "insert_venda" }), [expect.objectContaining({ tipo: "insert_venda" })]);
+  });
+
+  it("a recusa da mensalidade para a passada e mantém a op e as seguintes, sem descartar nada", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert", payload: { id: "a" } });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "b" } });
+    fila.enfileirar({ tipo: "insert_lancamento", payload: { id: "c" } });
+    const executar = vi.fn(async (op) => (op.payload.id === "b" ? { error: recusaDaMensalidade } : { error: null }));
+    const r = await drenarFila({ fila, isErroDeRede, executar });
+    expect(executar).toHaveBeenCalledTimes(2);
+    expect(r.esperandoMensalidade).toBe(true);
+    expect(r.falhas).toEqual([]);
+    expect(r.guardadas).toEqual([]);
+    expect(fila.listar().map((op) => [op.payload.id, op.retida ?? null])).toEqual([["b", null], ["c", null]]);
+  });
+
+  it("conferirAntes roda uma vez, antes da primeira op que vai ao banco", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert", payload: { id: "outra-loja" }, __tenant: "T2" });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "espera" }, __tenant: "T1" });
+    fila.enfileirar({ tipo: "insert", payload: { id: "a" }, __tenant: "T1" });
+    fila.enfileirar({ tipo: "insert", payload: { id: "b" }, __tenant: "T1" });
+    const ordem = [];
+    const conferirAntes = vi.fn(async () => { ordem.push("conferir"); return { error: null }; });
+    const executar = vi.fn(async (op) => { ordem.push(op.payload.id); return { error: null }; });
+    const r = await drenarFila({
+      fila, isErroDeRede, executar, conferirAntes, tenantAtual: "T1", esperar: (op) => op.tipo === "insert_venda",
+    });
+    expect(ordem).toEqual(["conferir", "a", "b"]);
+    expect(r.enviadas).toBe(2);
+  });
+
+  it("sem nada para mandar ao banco (guardada, de outra loja ou esperando), não confere nada", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert", payload: { id: "outra-loja" }, __tenant: "T2" });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "espera" }, __tenant: "T1" });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "guardada" }, __tenant: "T1", retida: { motivo: "x" } });
+    const conferirAntes = vi.fn(async () => ({ error: null }));
+    const executar = vi.fn();
+    await drenarFila({ fila, isErroDeRede, executar, conferirAntes, tenantAtual: "T1", esperar: (op) => op.payload.id === "espera" });
+    expect(conferirAntes).not.toHaveBeenCalled();
+    expect(executar).not.toHaveBeenCalled();
+    expect(fila.tamanho()).toBe(3);
+  });
+
+  it("conferirAntes dizendo mensalidade: nenhuma op vai ao banco, nada sai da fila", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "update", payload: { id: "a" } });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "b" } });
+    const executar = vi.fn();
+    const r = await drenarFila({ fila, isErroDeRede, executar, conferirAntes: async () => ({ error: { pararNaMensalidade: true } }) });
+    expect(executar).not.toHaveBeenCalled();
+    expect(r.esperandoMensalidade).toBe(true);
+    expect(fila.tamanho()).toBe(2);
+  });
+
+  it("conferirAntes sem rede para a passada como a rede, sem marcar a mensalidade", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert", payload: { id: "a" } });
+    const executar = vi.fn();
+    const r = await drenarFila({ fila, isErroDeRede, executar, conferirAntes: async () => ({ error: erroRede }) });
+    expect(executar).not.toHaveBeenCalled();
+    expect(r.esperandoMensalidade).toBe(false);
+    expect(fila.tamanho()).toBe(1);
+  });
+
+  it("conferirAntes com outra falha (a função ainda não existe) não trava a fila", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert", payload: { id: "a" } });
+    const executar = vi.fn(async () => ({ error: null }));
+    const r = await drenarFila({
+      fila, isErroDeRede, executar,
+      conferirAntes: async () => ({ error: { code: "PGRST202", message: "Could not find the function" } }),
+    });
+    expect(executar).toHaveBeenCalledTimes(1);
+    expect(r.enviadas).toBe(1);
+    expect(r.esperandoMensalidade).toBe(false);
+    expect(fila.tamanho()).toBe(0);
+  });
+
+  it("conta quantas vezes a op foi guardada e diz se é a primeira", async () => {
+    const fila = criarFila({ storage: criarStorage() });
+    fila.enfileirar({ tipo: "insert_venda", payload: { id: "v" } });
+    const recusa = { code: "XX000", message: "recusada", guardarNaFila: true, motivoGuardada: "venda_recusada" };
+    const executar = vi.fn(async () => ({ error: recusa }));
+    const primeira = await drenarFila({ fila, isErroDeRede, executar });
+    expect(primeira.guardadas.map((g) => g.primeiraVez)).toEqual([true]);
+    expect(fila.listar()[0].guardadaVezes).toBe(1);
+    fila.atualizarPorUid(fila.listar()[0].uid, { retida: null });
+    const segunda = await drenarFila({ fila, isErroDeRede, executar });
+    expect(segunda.guardadas.map((g) => g.primeiraVez)).toEqual([false]);
+    expect(fila.listar()[0].guardadaVezes).toBe(2);
   });
 });

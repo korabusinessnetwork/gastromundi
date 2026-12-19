@@ -192,3 +192,59 @@ describe("AvisoVendasGuardadas", () => {
   });
 });
 
+
+// Rodada 212 (TD050): a venda paga que o banco recusa por qualquer outro motivo
+// fica guardada com o "Tentar de novo", que a libera e dispara uma passada.
+// Ninguém descarta venda paga pela tela.
+describe("AvisoVendasGuardadas, venda recusada (rodada 212)", () => {
+  const recusada = {
+    uid: "u-3", vendaId: "venda-3", comanda: "5", total: 20, desconto: 0, subtotal: 20, valorTaxa: 0,
+    motivo: "venda_recusada", tentativas: 1, enfileiradaEm: "2026-12-19T12:00:00.000Z",
+  };
+
+  it("diz que o sistema recusou e oferece Tentar de novo, sem campo de senha e sem descartar", () => {
+    montar([recusada]);
+    expect(screen.getByText(/Comanda 5, total R\$\s?20,00$/)).toBeInTheDocument();
+    expect(screen.getByText("O sistema recusou esta venda ao enviar, e ela ficou guardada aqui para não se perder.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+    expect(screen.queryByLabelText(/Senha do gerente ou admin/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /descartar|apagar|excluir/i })).toBeNull();
+  });
+
+  it("Tentar de novo libera a venda e pede o envio na hora", async () => {
+    montar([recusada]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" })); });
+    expect(liberarVendaGuardada).toHaveBeenCalledWith("u-3");
+    expect(aoLiberar).toHaveBeenCalledTimes(1);
+  });
+
+  it("enquanto envia, o botão diz Enviando e não aceita outro toque", async () => {
+    let terminar;
+    montar([recusada]);
+    aoLiberar.mockImplementation(() => new Promise((resolver) => { terminar = resolver; }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" })); });
+    const botao = screen.getByRole("button", { name: "Enviando..." });
+    expect(botao).toBeDisabled();
+    fireEvent.click(botao);
+    expect(liberarVendaGuardada).toHaveBeenCalledTimes(1);
+    await act(async () => { terminar(); });
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+  });
+
+  it("recusada de novo, diz para anotar e falar com o suporte, e continua com o Tentar de novo", () => {
+    montar([{ ...recusada, tentativas: 2 }]);
+    expect(screen.getByText("O sistema recusou esta venda de novo. Anote a comanda e o total e fale com o suporte.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+  });
+
+  it("com o garçom logado, diz quem precisa entrar, sem o botão", () => {
+    setAppMock({
+      vendasGuardadas: [recusada],
+      liberarVendaGuardada: vi.fn(),
+      currentUser: { id: 3, name: "Gabi", username: "gabi", role: "garcom", permissions: {} },
+    });
+    render(<AvisoVendasGuardadas aoLiberar={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(screen.getByText("Para tentar de novo, entre neste aparelho com o usuário do caixa, do gerente ou do admin.")).toBeInTheDocument();
+  });
+});

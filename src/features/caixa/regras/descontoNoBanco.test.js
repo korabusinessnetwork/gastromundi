@@ -117,8 +117,14 @@ describe("vendasGuardadasDaFila", () => {
   it("lista as vendas guardadas do estabelecimento, com comanda, total e desconto", () => {
     expect(vendasGuardadasDaFila([op()], "t-a")).toEqual([{
       uid: "u-1", vendaId: "v-1", comanda: "12", total: 45, desconto: 10, subtotal: 50, valorTaxa: 5,
-      motivo: MOTIVO_DESCONTO_SEM_AUTORIZACAO, enfileiradaEm: "2026-12-19T12:00:00.000Z", tenant: "t-a",
+      motivo: MOTIVO_DESCONTO_SEM_AUTORIZACAO, tentativas: 1, enfileiradaEm: "2026-12-19T12:00:00.000Z", tenant: "t-a",
     }]);
+  });
+
+  // Rodada 212 (TD050): o aviso muda depois do primeiro "Tentar de novo" que o
+  // banco recusou de novo.
+  it("diz quantas vezes o banco já recusou a venda guardada", () => {
+    expect(vendasGuardadasDaFila([op({ guardadaVezes: 3 })], "t-a")[0].tentativas).toBe(3);
   });
 
   it("deixa de fora o que não é venda guardada e o que é de outro estabelecimento", () => {

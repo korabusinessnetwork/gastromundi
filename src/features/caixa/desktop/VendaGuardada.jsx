@@ -6,6 +6,13 @@ import {
   ENTRAR_COM_QUEM_AUTORIZA,
   cargoAutorizaNoAparelho,
 } from "@/features/caixa/regras/descontoNoBanco";
+import {
+  MOTIVO_VENDA_RECUSADA,
+  VENDA_RECUSADA_NO_AVISO,
+  VENDA_RECUSADA_DE_NOVO,
+  ENTRAR_PARA_TENTAR_DE_NOVO,
+  cargoGravaVenda,
+} from "@/features/caixa/regras/esperaDaFila";
 import { useVendaGuardada } from "@/features/caixa/hooks/useVendaGuardada";
 
 // Uma venda guardada no aviso do caixa (rodada 210): o que ela é e, no desconto
@@ -13,22 +20,39 @@ import { useVendaGuardada } from "@/features/caixa/hooks/useVendaGuardada";
 // campo da senha só aparece para quem o banco deixa pedir desconto (caixa,
 // gerente e admin); com outro cargo logado, diz quem precisa entrar (ajuste 1
 // da revisão).
+//
+// Rodada 212 (TD050): a venda que o banco recusou por outro motivo tem o botão
+// "Tentar de novo", para quem grava venda (caixa, gerente e admin). Nenhuma
+// venda paga é descartada pela tela.
 export default function VendaGuardada({ venda, aoLiberar }) {
   const { currentUser } = useSessao();
-  const { senha, setSenha, erro, enviando, podeAutorizar, autorizar } = useVendaGuardada(venda, { aoLiberar });
+  const { senha, setSenha, erro, enviando, podeAutorizar, autorizar, tentarDeNovo } = useVendaGuardada(venda, { aoLiberar });
   const comanda = fmtComanda(venda.comanda) || "Venda sem comanda";
   const resumo = `${comanda}, total ${formatarReais(venda.total)}${venda.desconto > 0 ? `, desconto de ${formatarReais(venda.desconto)}` : ""}`;
-  const semAutorizacao = venda.motivo === MOTIVO_DESCONTO_SEM_AUTORIZACAO;
-  const pedeSenha = semAutorizacao && cargoAutorizaNoAparelho(currentUser?.role);
 
   return (
     <li className="aviso-vendas-guardadas__venda">
       <div className="aviso-vendas-guardadas__resumo">{resumo}</div>
-      {!semAutorizacao ? (
+      {venda.motivo === MOTIVO_VENDA_RECUSADA ? (
+        <>
+          <div className="aviso-vendas-guardadas__motivo">
+            {venda.tentativas > 1 ? VENDA_RECUSADA_DE_NOVO : VENDA_RECUSADA_NO_AVISO}
+          </div>
+          {cargoGravaVenda(currentUser?.role) ? (
+            <div className="aviso-vendas-guardadas__linha">
+              <button type="button" disabled={enviando} onClick={tentarDeNovo} className="aviso-vendas-guardadas__botao">
+                {enviando ? "Enviando..." : "Tentar de novo"}
+              </button>
+            </div>
+          ) : (
+            <div className="aviso-vendas-guardadas__acao">{ENTRAR_PARA_TENTAR_DE_NOVO}</div>
+          )}
+        </>
+      ) : venda.motivo !== MOTIVO_DESCONTO_SEM_AUTORIZACAO ? (
         <div className="aviso-vendas-guardadas__motivo">
           O total desta venda não fecha com a conta, e ela não pode entrar no caixa assim. Anote a comanda e o total e fale com o suporte.
         </div>
-      ) : !pedeSenha ? (
+      ) : !cargoAutorizaNoAparelho(currentUser?.role) ? (
         <>
           <div className="aviso-vendas-guardadas__motivo">
             O desconto desta venda ficou sem a autorização registrada.

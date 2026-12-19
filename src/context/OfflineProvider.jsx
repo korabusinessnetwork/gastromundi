@@ -5,6 +5,7 @@ import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useStatusRede } from "@/hooks/useStatusRede";
 import { filaOffline, contarPendenciasFiscais, assinarFilaOffline } from "@/lib/offline/filaApp";
 import { vendasGuardadasDaFila, uidsParaLiberar, contarOpsGuardadas } from "@/features/caixa/regras/descontoNoBanco";
+import { resumoDaEspera } from "@/features/caixa/regras/esperaDaFila";
 
 /**
  * Dono do estado offline (tarefa 2.9 do plano de refatoração): se há rede, se
@@ -79,10 +80,31 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   // Tudo o que está guardado (a venda e o que espera por ela), para o
   // indicador "Enviando pedidos guardados" não contar o que não está saindo.
   const [opsGuardadas, setOpsGuardadas] = useState(() => contarOpsGuardadas(filaOffline.listar()));
+  // Rodada 212 (TD050): a fila como estava na última releitura, para contar o
+  // que espera (a mensalidade, ou alguém que grave a venda) com o cargo e o
+  // estabelecimento de quem está logado agora.
+  const [opsDaFila, setOpsDaFila] = useState(() => filaOffline.listar());
   const atualizarVendasGuardadas = () => {
+    const ops = filaOffline.listar();
     setVendasGuardadas(lerVendasGuardadas());
-    setOpsGuardadas(contarOpsGuardadas(filaOffline.listar()));
+    setOpsGuardadas(contarOpsGuardadas(ops));
+    setOpsDaFila(ops);
   };
+  // O estabelecimento que o reenvio achou bloqueado pela mensalidade (o banco
+  // disse), ou null. Vale só para a sessão do mesmo estabelecimento: quem entra
+  // de outro não vê o aviso, e a próxima passada confere de novo.
+  const [mensalidadeBloqueadaDe, setMensalidadeBloqueadaDe] = useState(null);
+  const cargoDaSessao = currentUser?.role ?? null;
+  const esperaDaFila = useMemo(
+    () => (logado
+      ? resumoDaEspera(opsDaFila, {
+        tenant: tenantDaSessao,
+        cargo: cargoDaSessao,
+        mensalidadeBloqueada: mensalidadeBloqueadaDe !== null && mensalidadeBloqueadaDe === tenantDaSessao,
+      })
+      : resumoDaEspera([], {})),
+    [opsDaFila, tenantDaSessao, cargoDaSessao, mensalidadeBloqueadaDe, logado],
+  );
   // A fila mora no IndexedDB (F021 fatia 2), que responde depois do primeiro
   // render: o `useState` acima leu o espelho ainda vazio. Quando a hidratação
   // traz o que ficou da sessão anterior, o número chega por aqui.
@@ -148,10 +170,11 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
 
   const valorOffline = useMemo(() => ({
     redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas: vendasDaSessao, opsGuardadas,
+    esperaDaFila,
     enfileirarOffline: enfileirarOfflineEstavel,
     recarregarDadosDoEstabelecimento: recarregarDadosEstavel,
     liberarVendaGuardada: liberarVendaGuardadaEstavel,
-  }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasDaSessao, opsGuardadas,
+  }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasDaSessao, opsGuardadas, esperaDaFila,
     enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel]);
 
   // ── Carga e dreno (só o AppProvider chama) ──────────────────────
@@ -159,6 +182,7 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
     definirAbriuSemInternet: setAbriuSemInternet,
     definirPendencias: setPendenciasOffline,
     atualizarVendasGuardadas: atualizarVendasGuardadasEstavel,
+    definirMensalidadeBloqueada: setMensalidadeBloqueadaDe,
   }), [atualizarVendasGuardadasEstavel]);
 
   return (
