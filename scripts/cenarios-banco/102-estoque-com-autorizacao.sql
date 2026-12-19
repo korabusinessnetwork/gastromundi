@@ -779,16 +779,25 @@ CREATE OR REPLACE FUNCTION teste.recusa_da_check102(p_recusa text, p_check text)
   SELECT p_recusa LIKE '23514 %' || p_check || '%';
 $$;
 GRANT EXECUTE ON FUNCTION teste.recusa_da_check102(text, text) TO anon, authenticated;
+-- A recusa da quantidade da baixa (20270216), que vem antes da CHECK.
+CREATE OR REPLACE FUNCTION teste.recusa_da_baixa102(p_recusa text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT p_recusa = '22023 A quantidade da baixa do estoque precisa ser um número igual ou maior que zero.';
+$$;
+GRANT EXECUTE ON FUNCTION teste.recusa_da_baixa102(text) TO anon, authenticated;
 BEGIN;
 SELECT teste.funcionarios102();
 SELECT teste.saldos102();
 INSERT INTO public.estoque_subprodutos (subproduto_id, tenant_id, quantidade, minimo)
 VALUES ('5a000000-0000-0000-0000-000000000001', :A, 6, 2);
 SELECT teste.como_funcionario102('caixa', :A, 'c1020000-0000-0000-0000-000000000011'); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.baixar_estoque(101, 'NaN', 'b1020000-0000-0000-0000-000000000016')$$),
-                                               'estoque_quantidade_finita'),
+-- Desde a 20270216 (ajuste da revisão da rodada 214) a própria baixa recusa a
+-- quantidade NaN, infinita, negativa ou vazia, antes de chegar à CHECK. A CHECK
+-- do saldo do produto continua provada aqui pela entrada com infinito, as do
+-- mínimo pelo mínimo gravado direto, e a do saldo do subproduto pelo saldo
+-- gravado direto pelo dono do banco, mais abaixo.
+SELECT teste.conferir(teste.recusa_da_baixa102(teste.recusa102($$SELECT * FROM public.baixar_estoque(101, 'NaN', 'b1020000-0000-0000-0000-000000000016')$$)),
   '16. a baixa com NaN é recusada (o defeito: o saldo virava NaN)');
-SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.baixar_estoque(101, '-Infinity')$$), 'estoque_quantidade_finita'),
+SELECT teste.conferir(teste.recusa_da_baixa102(teste.recusa102($$SELECT * FROM public.baixar_estoque(101, '-Infinity')$$)),
   '16. a baixa com menos infinito é recusada (o defeito: o saldo virava infinito)');
 SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.entrada_estoque(101, 'Infinity')$$), 'estoque_quantidade_finita'),
   '16. a entrada da devolução com infinito também (a entrada_estoque recusa NaN, não infinito)');
@@ -796,16 +805,31 @@ SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.e
   '16. o mínimo NaN gravado direto é recusado');
 SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.estoque SET minimo = 'Infinity' WHERE produto_id = 101$$), 'estoque_minimo_finito'),
   '16. nem o mínimo infinito');
-SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.baixar_estoque_subproduto('5a000000-0000-0000-0000-000000000001', 'NaN')$$),
-                                               'estoque_subprodutos_quantidade_finita'),
+SELECT teste.conferir(teste.recusa_da_baixa102(teste.recusa102($$SELECT * FROM public.baixar_estoque_subproduto('5a000000-0000-0000-0000-000000000001', 'NaN')$$)),
   '16. a baixa do subproduto com NaN é recusada');
-SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$SELECT * FROM public.baixar_estoque_subproduto('5a000000-0000-0000-0000-000000000001', '-Infinity')$$),
-                                               'estoque_subprodutos_quantidade_finita'),
+SELECT teste.conferir(teste.recusa_da_baixa102(teste.recusa102($$SELECT * FROM public.baixar_estoque_subproduto('5a000000-0000-0000-0000-000000000001', '-Infinity')$$)),
   '16. nem com menos infinito');
 SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.estoque_subprodutos SET minimo = 'NaN' WHERE subproduto_id = '5a000000-0000-0000-0000-000000000001'$$),
                                                'estoque_subprodutos_minimo_finito'),
   '16. nem o mínimo NaN do subproduto gravado direto');
 RESET ROLE;
+-- Ajuste da revisão do ajuste da rodada 214 (ponto 4): a CHECK do saldo do
+-- subproduto só era provada pela baixa com NaN e menos infinito, que agora a
+-- própria baixa recusa antes. O dono do banco passa pelo gatilho do saldo e
+-- para na CHECK. O que ela pega sozinha é o NaN (em numeric, NaN >= 0) e o
+-- infinito, que era o que a baixa com menos infinito gravava (GREATEST(0, 6 -
+-- '-Infinity')). O menos infinito para antes, na CHECK de antes (>= 0): o
+-- Postgres confere as CHECKs em ordem de nome, e quantidade_check vem antes
+-- de quantidade_finita.
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.estoque_subprodutos SET quantidade = 'NaN' WHERE subproduto_id = '5a000000-0000-0000-0000-000000000001'$$),
+                                               'estoque_subprodutos_quantidade_finita'),
+  '16. o saldo NaN do subproduto, gravado direto pelo dono do banco, é recusado pela CHECK');
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.estoque_subprodutos SET quantidade = 'Infinity' WHERE subproduto_id = '5a000000-0000-0000-0000-000000000001'$$),
+                                               'estoque_subprodutos_quantidade_finita'),
+  '16. nem o infinito (o que a baixa com menos infinito gravava)');
+SELECT teste.conferir(teste.recusa_da_check102(teste.recusa102($$UPDATE public.estoque_subprodutos SET quantidade = '-Infinity' WHERE subproduto_id = '5a000000-0000-0000-0000-000000000001'$$),
+                                               'estoque_subprodutos_quantidade_check'),
+  '16. e o menos infinito para antes, na CHECK de antes (quantidade >= 0)');
 SELECT teste.conferir(teste.saldo102(101) = 8 AND (SELECT minimo FROM public.estoque WHERE produto_id = 101) = 5
                   AND (SELECT quantidade = 6 AND minimo = 2 FROM public.estoque_subprodutos WHERE subproduto_id = '5a000000-0000-0000-0000-000000000001'),
   '16. o saldo e o mínimo ficaram como estavam, no produto e no subproduto');
