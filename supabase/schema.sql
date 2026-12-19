@@ -777,9 +777,12 @@ CREATE INDEX caixa_movimentos_sessao_idx ON public.caixa_movimentos (tenant_id, 
 -- direto ao usuário comum.
 -- 20270214 (TD047): o limite_sangria vale para a soma das retiradas sem quem
 -- autorizou da sessão do caixa aberto (sessao_aberta_em igual à da config; sem
--- sessão válida, as das últimas 24 horas), e não para cada retirada. As
--- retiradas do estabelecimento passam uma de cada vez (pg_advisory_xact_lock
--- pelo estabelecimento), e a recusa senha_necessaria diz também ja_retirado.
+-- sessão válida, as das últimas 24 horas; a sessão só vale como data com
+-- fuso), e não para cada retirada. As retiradas do estabelecimento passam uma
+-- de cada vez (pg_advisory_xact_lock pelo estabelecimento). A recusa
+-- senha_necessaria diz em limite o que ainda cabe sem senha, em limite_total o
+-- limite inteiro e em ja_retirado o que já saiu. A gerência ativa sem senha
+-- grava sempre o próprio nome em autorizado_por, e por isso não entra na soma.
 
 -- ── operator_logs (auditoria fire-and-forget) ─────────────────
 CREATE TABLE public.operator_logs (

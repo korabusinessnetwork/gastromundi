@@ -541,9 +541,12 @@ export function CaixaProvider({ children }) {
     // aparelho, ou, desde o TD047 (20270214), as retiradas sem senha deste
     // caixa aberto somam mais do que a janela sabia (outro aparelho retirou).
     // A janela abre o campo da senha com o limite e o já retirado do banco.
-    // O banco ainda na 20270210 não manda o já retirado, e o app não inventa.
+    // Desde o ajuste 1 da revisão, 'limite' é o que ainda cabe sem senha (para
+    // a janela de antes abrir o campo da senha) e o limite inteiro vem em
+    // 'limite_total'. O banco ainda na 20270210 manda só 'limite', o inteiro,
+    // e não manda o já retirado: o app não inventa.
     if (data?.recusa === "senha_necessaria") {
-      const limite = Number(data.limite);
+      const limite = Number(data.limite_total ?? data.limite);
       const jaRetirado = Number(data.ja_retirado);
       const doBanco = data.ja_retirado != null && Number.isFinite(jaRetirado) ? { jaRetirado } : {};
       return { error: { code: "senha_necessaria", message: senhaNecessaria(limite, doBanco.jaRetirado) }, limite, ...doBanco };

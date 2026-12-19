@@ -22,9 +22,13 @@ O Caixa é alimentado automaticamente pelas vendas (decisão 009): cada pagament
   caixa**, e não para cada retirada. A retirada que, somada a elas, passa do limite precisa da senha de
   um gerente ou admin (somar exatamente o limite não precisa). Entram na soma só as retiradas sem quem
   autorizou: a autorizada pela senha não gasta o limite. O suprimento não pede senha e não desconta da
-  soma. Abrir o caixa de novo começa a soma do zero. O banco confere e grava (função
-  `registrar_movimento_caixa`, migration 20270214), uma retirada por vez no estabelecimento; a janela
-  mostra quanto já saiu sem senha neste caixa e o limite.
+  soma. A retirada da gerência sem senha (gerente ou admin, como o pagamento de entregador) grava
+  sempre o próprio nome como quem autorizou, abaixo ou acima do limite, e por isso nunca entra na
+  soma: o pagamento de entregador não gasta o limite da caixa. Abrir o caixa de novo começa a soma do
+  zero; o caixa aberto é a data de abertura que o app grava (data com fuso), e sem ela vale a soma das
+  últimas 24 horas. O banco confere e grava (função `registrar_movimento_caixa`, migration 20270214),
+  uma retirada por vez no estabelecimento; a janela mostra quanto já saiu sem senha neste caixa e o
+  limite.
 - Fechamento exige contagem informada; divergência acima do limite tolerado exige justificativa.
 
 ## Permissões
@@ -32,8 +36,13 @@ O Caixa é alimentado automaticamente pelas vendas (decisão 009): cada pagament
 |------|------|---------|-------|-----------|---------|
 | Abrir/fechar a própria sessão | ✓ | ✓ | ✓ | — | — |
 | Suprimento, e sangria com a soma sem senha do caixa aberto até o limite | ✓ | ✓ | ✓ | — | — |
-| Sangria que, somada às sem senha do caixa aberto, passa do limite | ✓ | ✓ | (autorização) | — | — |
+| Sangria que, somada às sem senha do caixa aberto, passa do limite | senha na janela | senha na janela | senha na janela | — | — |
 | Ver/fechar sessões de terceiros | ✓ | ✓ | — | — | — |
+
+Na janela de retirada, todos digitam a senha de um gerente ou admin quando a retirada, somada às sem
+senha do caixa aberto, passa do limite, inclusive o gerente e o admin logados (rodada 208); o banco
+grava o dono da senha como quem autorizou. A retirada da gerência sem senha (o pagamento de
+entregador, TD045) grava o próprio nome como quem autorizou e não entra na soma.
 
 ## Exceções
 - Fechamento com divergência é permitido **com justificativa** e gera alerta ao gerente e ao Jarvas.

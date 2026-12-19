@@ -23,33 +23,47 @@
 --   (b) a soma das retiradas sem quem autorizou (autorizado_por vazio) do
 --       mesmo estabelecimento e da sessão do caixa aberto
 --       (caixa_movimentos.sessao_aberta_em igual à config sessao_aberta_em).
---       Abrir o caixa de novo começa do zero. Sem sessão válida na config
---       (sem a chave, outro tipo ou data ilegível), as das últimas 24 horas,
---       de qualquer sessão: mais estrito, e o caixa não zera a soma apagando
---       a chave. O reforço de troco não entra nem desconta (senão um reforço
---       falso liberaria o limite);
+--       Abrir o caixa de novo começa do zero. A sessão da config só vale como
+--       a data com fuso que o app grava (toISOString, por exemplo
+--       "2026-12-19T12:34:56.789Z"), conferida antes de virar data: "now"
+--       passava no ::timestamptz e virava o now() de cada transação, cada
+--       retirada numa sessão própria e a soma sempre zero (ajuste 1 da
+--       revisão). Sem sessão válida na config (sem a chave, outro tipo, fora
+--       do formato ou data ilegível), as das últimas 24 horas, de qualquer
+--       sessão: mais estrito, e o caixa não zera a soma apagando a chave nem
+--       gravando "now". O reforço de troco não entra nem desconta (senão um
+--       reforço falso liberaria o limite);
 --   (c) a senha é pedida quando a retirada, somada a elas, passa do limite
 --       (ou quando a senha vem, como antes). A mesma comparação do app:
 --       maior que, então somar exatamente o limite passa;
---   (d) a recusa senha_necessaria devolve também 'ja_retirado', quanto já
---       saiu sem senha neste caixa, além do 'limite', para a janela explicar.
+--   (d) a recusa senha_necessaria devolve em 'limite' o que ainda cabe sem
+--       senha (o limite menos o já retirado, nunca abaixo de um centavo), o
+--       limite inteiro em 'limite_total' e quanto já saiu sem senha neste
+--       caixa em 'ja_retirado'. A janela de antes deste deploy abre o campo
+--       da senha quando a retirada passa do 'limite', então ela pede a senha
+--       em vez de travar sem aviso (ajuste 1 da revisão);
+--   (e) a gerência ativa (gerente ou admin) que retira sem senha grava sempre
+--       o próprio nome em autorizado_por, abaixo ou acima do limite: a
+--       retirada da gerência é autorizada por ela mesma, e por isso nunca
+--       entra na soma, em qualquer ordem. O pagamento de entregador (TD045)
+--       nunca gasta o limite da caixa (ajuste 1 da revisão, decisão do
+--       integrador). Antes, abaixo da soma ela gravava sem quem autorizou e
+--       gastava o limite da caixa.
 -- Continua tudo o mais: a ordem das conferências, a senha por último, a
--- errada como resposta e não como erro, e a gerência sem senha passando com o
--- próprio nome em autorizado_por (o pagamento de entregador, TD045), que por
--- isso não entra na soma. A gerência abaixo da soma grava sem quem autorizou,
--- como antes, e conta na soma como toda retirada sem senha.
+-- errada como resposta e não como erro, e a senha que vem sempre conferida e
+-- gravada (a gerência que digita a senha grava o dono da senha).
 --
 -- Fica para o TD046 (decisão do dono): abrir e fechar o caixa continuam
 -- gravando direto na config, e o caixa, pela API, ainda grava uma sessão nova
--- (o caixa reaberto) e começa a soma do zero.
+-- válida (o caixa reaberto) e começa a soma do zero.
 --
 -- Nenhuma regra, permissão de tabela, gatilho nem índice novo; a assinatura
 -- e as permissões da função são as de antes. O app novo funciona com e sem
 -- esta migration (sem ela, pede a senha pela soma na janela, e o banco confere
--- e grava a senha que vier). A aba aberta antes do deploy do app novo não
--- mostra o campo da senha quando a retirada sozinha cabe no limite e a soma
--- não: o botão volta de "Registrando..." sem aviso e nada é gravado, até
--- recarregar. Por isso: deploy do app, cada caixa na versão nova, e só então
+-- e grava a senha que vier). A aba aberta antes do deploy do app novo abre o
+-- campo da senha pela recusa do banco ('limite' é o que ainda cabe); só a
+-- retirada de exatamente um centavo, com o limite já gasto, ainda volta sem
+-- aviso. Mesmo assim: deploy do app, cada caixa na versão nova, e só então
 -- esta migration (specs/limite-de-retirada-por-caixa-aberto.md).
 --
 -- Idempotente: CREATE OR REPLACE. RODAR MANUALMENTE no SQL Editor, depois do
@@ -153,7 +167,15 @@ BEGIN
     FROM public.config c
    WHERE c.tenant_id = v_tenant
      AND c.key = 'sessao_aberta_em';
-  IF jsonb_typeof(v_sessao_cfg) = 'string' THEN
+  -- Só a data com fuso que o app grava (toISOString) é sessão (ajuste 1 da
+  -- revisão). "now" passava no ::timestamptz e virava o now() de cada
+  -- transação: cada retirada numa sessão própria, e a soma sempre zero.
+  -- "today", "epoch", "infinity" e a data sem fuso também não são o que o
+  -- app grava. Fora do formato, a sessão é nula e vale a soma das últimas 24
+  -- horas. Não se exige a data no passado: o relógio do aparelho que abre o
+  -- caixa pode estar adiantado, e uma data futura fixa não zera a soma.
+  IF jsonb_typeof(v_sessao_cfg) = 'string'
+     AND (v_sessao_cfg #>> '{}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:?[0-9]{2})$' THEN
     BEGIN
       v_sessao := (v_sessao_cfg #>> '{}')::timestamptz;
     EXCEPTION WHEN OTHERS THEN
@@ -194,11 +216,12 @@ BEGIN
   -- passavam as duas sem senha. Só a retirada trava e soma: o reforço de
   -- troco não pede senha nem desconta da soma.
   -- Entram na soma só as retiradas sem quem autorizou (decisão do dono): a
-  -- autorizada pela senha não gasta o limite, nem a da gerência sem senha com
-  -- o próprio nome (o pagamento de entregador). A soma é da sessão do caixa
-  -- aberto, a que cada movimento guarda em sessao_aberta_em; abrir o caixa
-  -- de novo começa do zero. Sem sessão válida na config, as das últimas 24
-  -- horas, de qualquer sessão: mais estrito, e apagar a chave não zera a soma.
+  -- autorizada pela senha não gasta o limite, nem a da gerência sem senha,
+  -- que grava sempre o próprio nome (o pagamento de entregador). A soma é da
+  -- sessão do caixa aberto, a que cada movimento guarda em sessao_aberta_em;
+  -- abrir o caixa de novo começa do zero. Sem sessão válida na config, as das
+  -- últimas 24 horas, de qualquer sessão: mais estrito, e apagar a chave não
+  -- zera a soma.
   IF p_tipo = 'sangria' THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('caixa_retirada:' || v_tenant::text, 0));
     SELECT COALESCE(sum(m.valor), 0) INTO v_ja_retirado
@@ -210,17 +233,23 @@ BEGIN
             OR (v_sessao IS NULL AND m.created_at >= now() - interval '24 hours'));
   END IF;
 
-  -- Por último, na sangria que, somada às sem senha deste caixa, passa do
-  -- limite, ou quando a senha vem (a aba com um limite menor que o do banco
-  -- pede a senha, e a senha pedida é sempre conferida e gravada; revisão de
-  -- segurança da rodada 208), para as recusas acima não gastarem tentativa. A
-  -- errada devolve em vez de levantar erro: o erro desfaria a falha contada.
+  -- Por último, na sangria da gerência, na que, somada às sem senha deste
+  -- caixa, passa do limite, ou quando a senha vem (a aba com um limite menor
+  -- que o do banco pede a senha, e a senha pedida é sempre conferida e
+  -- gravada; revisão de segurança da rodada 208), para as recusas acima não
+  -- gastarem tentativa. A errada devolve em vez de levantar erro: o erro
+  -- desfaria a falha contada.
   IF p_tipo = 'sangria'
-     AND (v_ja_retirado + v_valor > v_limite OR NULLIF(btrim(coalesce(p_senha, '')), '') IS NOT NULL) THEN
+     AND (v_gerencia OR v_ja_retirado + v_valor > v_limite OR NULLIF(btrim(coalesce(p_senha, '')), '') IS NOT NULL) THEN
     IF NULLIF(btrim(coalesce(p_senha, '')), '') IS NULL THEN
-      -- Sem senha: só a gerência ativa passa, com o próprio nome (o pagamento
-      -- de entregador), e por isso não entra na soma. O caixa recebe o limite
-      -- e quanto já saiu sem senha, para a janela pedir a senha e explicar.
+      -- Sem senha: a gerência ativa passa sempre com o próprio nome, abaixo
+      -- ou acima do limite (o pagamento de entregador; a retirada da gerência
+      -- é autorizada por ela mesma), e por isso nunca entra na soma, em
+      -- qualquer ordem (ajuste 1 da revisão). O caixa recebe em 'limite' o
+      -- que ainda cabe sem senha, nunca abaixo de um centavo: a janela de
+      -- antes deste deploy abre o campo da senha quando a retirada passa
+      -- desse número. O limite inteiro vai em 'limite_total' e quanto já saiu
+      -- sem senha em 'ja_retirado', para a janela nova explicar.
       IF v_gerencia THEN
         v_autorizador := v_quem;
       ELSE
@@ -228,7 +257,8 @@ BEGIN
           'registrado', false,
           'recusa', 'senha_necessaria',
           'mensagem', 'Retirada acima do limite precisa da senha de um gerente ou admin.',
-          'limite', v_limite,
+          'limite', greatest(v_limite - v_ja_retirado, 0.01),
+          'limite_total', v_limite,
           'ja_retirado', v_ja_retirado
         );
       END IF;

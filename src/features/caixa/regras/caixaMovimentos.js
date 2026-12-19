@@ -119,8 +119,9 @@ const valorPositivo = (n) => {
  * (registrar_movimento_caixa, migration 20270214) para decidir se a próxima
  * retirada precisa da senha. Decisões do dono: a retirada autorizada pela
  * senha não gasta o limite, e o reforço de troco não desconta (senão um
- * reforço falso liberaria o limite). Quem chama passa só os movimentos deste
- * caixa aberto (`movimentosDaSessao`).
+ * reforço falso liberaria o limite). A da gerência sem senha (o pagamento de
+ * entregador) o banco grava com o nome dela, então também fica fora. Quem
+ * chama passa só os movimentos deste caixa aberto (`movimentosDaSessao`).
  *
  * @param {Array<{tipo?: string, valor?: any, autorizado_por?: any}>} movimentos
  */

@@ -19,6 +19,17 @@ import { describe, it, expect } from "vitest";
  *   (c) a senha é pedida quando a retirada, somada a elas, passa do limite;
  *   (d) a recusa senha_necessaria diz também quanto já saiu sem senha.
  *
+ * Ajuste 1 da revisão:
+ *   (e) a sessão da config só vale como data com fuso, a que o app grava
+ *       (toISOString). "now" passava no ::timestamptz e virava o now() de cada
+ *       transação: cada retirada numa sessão própria, e a soma sempre zero;
+ *   (f) na recusa senha_necessaria, 'limite' é o que ainda cabe sem senha
+ *       (nunca abaixo de um centavo), para a aba velha abrir o campo da senha,
+ *       e o limite inteiro vai em 'limite_total';
+ *   (g) a gerência ativa sem senha grava sempre o próprio nome em
+ *       autorizado_por, abaixo ou acima do limite, e por isso nunca entra na
+ *       soma (o pagamento de entregador não gasta o limite da caixa).
+ *
  * Decisões do dono: só as retiradas sem senha entram na soma, e a soma vale
  * por caixa aberto. O reforço de troco não desconta.
  *
@@ -46,8 +57,8 @@ const corpoDe = (sql, cabecalho) => {
   return sql.slice(inicio, fim < 0 ? undefined : fim);
 };
 const normalizar = (sql) => sql.replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
-/** Troca `de` por `para` exatamente uma vez, ou devolve null. */
-const trocarUmaVez = (texto, de, para) => (texto === null || texto.split(de).length !== 2 ? null : texto.replace(de, para));
+/** Troca `de` por `para` exatamente uma vez, ou devolve null. A troca é por função: `para` tem `$` da expressão da sessão. */
+const trocarUmaVez = (texto, de, para) => (texto === null || texto.split(de).length !== 2 ? null : texto.replace(de, () => para));
 
 // ── As mudanças, uma por uma, no corpo normalizado ───────────────────
 const TRAVA = "PERFORM pg_advisory_xact_lock(hashtextextended('caixa_retirada:' || v_tenant::text, 0));";
@@ -57,15 +68,24 @@ const SOMA =
   + " AND ((v_sessao IS NOT NULL AND m.sessao_aberta_em = v_sessao)"
   + " OR (v_sessao IS NULL AND m.created_at >= now() - interval '24 hours'));";
 const CONDICAO_ANTES = "IF p_tipo = 'sangria' AND (v_valor > v_limite OR";
-const CONDICAO = "IF p_tipo = 'sangria' AND (v_ja_retirado + v_valor > v_limite OR";
+const CONDICAO = "IF p_tipo = 'sangria' AND (v_gerencia OR v_ja_retirado + v_valor > v_limite OR";
+// (e) Só a data ISO 8601 com fuso, a do toISOString do app; o resto é sessão nula.
+const DATA_COM_FUSO = "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:?[0-9]{2})$";
+const SESSAO_ANTES = "IF jsonb_typeof(v_sessao_cfg) = 'string' THEN";
+const SESSAO = `IF jsonb_typeof(v_sessao_cfg) = 'string' AND (v_sessao_cfg #>> '{}') ~ '${DATA_COM_FUSO}' THEN`;
+// (d) e (f) A recusa: o que ainda cabe, o limite inteiro e o já retirado.
+const RECUSA = "'limite', greatest(v_limite - v_ja_retirado, 0.01), 'limite_total', v_limite, 'ja_retirado', v_ja_retirado);";
 const MUDANCAS = [
+  // (e) A sessão só com data e fuso.
+  [SESSAO_ANTES, SESSAO],
   // A soma, começando em zero (o suprimento não lê nada).
   ["v_autorizador text; v_linha public.caixa_movimentos%ROWTYPE;",
     "v_autorizador text; v_ja_retirado numeric := 0; v_linha public.caixa_movimentos%ROWTYPE;"],
-  // (a) e (b) antes da decisão da senha, e (c) a decisão pela soma.
+  // (a) e (b) antes da decisão da senha, (c) a decisão pela soma e (g) a
+  // gerência sem senha sempre com o próprio nome.
   [CONDICAO_ANTES, `IF p_tipo = 'sangria' THEN ${TRAVA} ${SOMA} END IF; ${CONDICAO}`],
-  // (d) a recusa diz quanto já saiu sem senha.
-  ["'limite', v_limite);", "'limite', v_limite, 'ja_retirado', v_ja_retirado);"],
+  // (d) e (f) a recusa.
+  ["'limite', v_limite);", RECUSA],
 ];
 
 /** A função nova é a vigente (20270210) linha a linha, com só as mudanças acima. */
@@ -117,12 +137,42 @@ function problemasDaSoma(sql) {
     if (corpo.indexOf(antes) > posSoma) problemas.push(`a soma é feita antes de ler ${antes}`);
   }
 
-  // (d) A recusa diz o limite e quanto já saiu.
-  if (!/'recusa', 'senha_necessaria', 'mensagem', '[^']+', 'limite', v_limite, 'ja_retirado', v_ja_retirado\)/.test(corpo)) {
-    problemas.push("a recusa não diz o limite e quanto já saiu sem senha");
+  // (d) e (f) A recusa diz o que ainda cabe, o limite inteiro e quanto já saiu.
+  if (!corpo.includes(`'recusa', 'senha_necessaria', 'mensagem', 'Retirada acima do limite precisa da senha de um gerente ou admin.', ${RECUSA}`)) {
+    problemas.push("a recusa não diz o que ainda cabe sem senha, o limite inteiro e quanto já saiu sem senha");
   }
   return problemas;
 }
+
+/** (e) A sessão da config só vale como data com fuso, antes do cast. */
+function problemasDaSessao(sql) {
+  const corpo = normalizar(corpoDe(sql, CABECALHO));
+  if (!corpo) return ["sem a função"];
+  const problemas = [];
+  const posFiltro = corpo.indexOf(SESSAO);
+  const posCast = corpo.indexOf("v_sessao := (v_sessao_cfg #>> '{}')::timestamptz;");
+  if (posFiltro < 0) problemas.push("a sessão da config não é conferida como data com fuso antes de virar data");
+  if (posCast < 0 || posFiltro > posCast) problemas.push("a sessão vira data antes de ser conferida");
+  if (corpo.split("::timestamptz").length !== 2) problemas.push("a sessão vira data por outro caminho");
+  return problemas;
+}
+
+/** (g) A gerência ativa sem senha grava sempre o próprio nome, e por isso fica fora da soma. */
+function problemasDaGerencia(sql) {
+  const corpo = normalizar(corpoDe(sql, CABECALHO));
+  if (!corpo) return ["sem a função"];
+  const problemas = [];
+  if (!corpo.includes(`${CONDICAO} NULLIF(btrim(coalesce(p_senha, '')), '') IS NOT NULL) THEN IF NULLIF(btrim(coalesce(p_senha, '')), '') IS NULL THEN IF v_gerencia THEN v_autorizador := v_quem; ELSE RETURN`)) {
+    problemas.push("a gerência sem senha abaixo do limite não grava o próprio nome, e gasta o limite da caixa");
+  }
+  return problemas;
+}
+
+/** A expressão da sessão como o banco a usa, para conferir o que ela aceita. */
+const expressaoDaSessao = (sql) => {
+  const m = normalizar(corpoDe(sql, CABECALHO)).match(/AND \(v_sessao_cfg #>> '\{\}'\) ~ '([^']+)' THEN/);
+  return m ? new RegExp(m[1]) : null;
+};
 
 /** A última migration que define cada função. */
 function definicoesVigentes() {
@@ -138,8 +188,29 @@ describe(`limite de retirada pela soma do caixa aberto (${NOME})`, () => {
     expect(SQL).not.toBe("");
   });
 
-  it("a função é a da 20270210 linha a linha, com só a trava, a soma, a decisão pela soma e o já retirado na recusa", () => {
+  it("a função é a da 20270210 linha a linha, com só a sessão com fuso, a trava, a soma, a decisão pela soma, a gerência com o próprio nome e a recusa nova", () => {
     expect(problemasDaDiferenca(SQL)).toEqual([]);
+  });
+
+  it("a sessão da config só vale como data com fuso, conferida antes de virar data", () => {
+    expect(problemasDaSessao(SQL)).toEqual([]);
+  });
+
+  it("a sessão aceita só a data que o app grava: \"now\", \"today\", \"infinity\" e a data sem fuso viram sessão nula", () => {
+    const aceita = expressaoDaSessao(SQL);
+    expect(aceita).not.toBeNull();
+    // As duas sessões gravadas hoje em produção têm este formato (toISOString).
+    for (const valida of [new Date("2026-12-19T12:34:58.962Z").toISOString(), "2026-12-19T08:00:00+00:00", "2026-12-18T10:30:00-03:00", "2026-12-19T08:00Z", "2026-12-19T08:00:00-0300"]) {
+      expect(aceita.test(valida), valida).toBe(true);
+    }
+    for (const torta of ["now", "today", "tomorrow", "yesterday", "epoch", "infinity", "-infinity", "allballs",
+      "2026-12-19T08:00:00", "2026-12-19 08:00:00+00", "2026-12-19", "ontem de manhã", " 2026-12-19T08:00:00Z", "2026-12-19T08:00:00Z now"]) {
+      expect(aceita.test(torta), torta).toBe(false);
+    }
+  });
+
+  it("a gerência ativa sem senha grava sempre o próprio nome, e por isso nunca entra na soma", () => {
+    expect(problemasDaGerencia(SQL)).toEqual([]);
   });
 
   it("a soma é das retiradas sem senha deste estabelecimento e deste caixa aberto, uma retirada por vez", () => {
@@ -174,10 +245,12 @@ describe(`limite de retirada pela soma do caixa aberto (${NOME})`, () => {
     expect(regras).toMatch(/const v = round2\(esta \+ valorPositivo\(jaRetirado\)\);\s+return v > limiteSangriaValido\(limite\);/);
   });
 
-  it("o app lê o já retirado que o banco devolve na recusa, com o nome que o banco usa", () => {
+  it("o app lê o limite inteiro e o já retirado que o banco devolve na recusa, com os nomes que o banco usa", () => {
     const caixa = lerFonte("src", "context", "CaixaProvider.jsx");
     expect(caixa).toMatch(/data\.ja_retirado/);
+    expect(caixa).toMatch(/data\.limite_total \?\? data\.limite/);
     expect(CRU).toContain("'ja_retirado', v_ja_retirado");
+    expect(CRU).toContain("'limite_total', v_limite");
   });
 
   it("a janela recebe a soma do caixa aberto que o app tem", () => {
@@ -214,14 +287,18 @@ describe(`limite de retirada pela soma do caixa aberto (${NOME})`, () => {
       ["interval '24 hours'", "interval '1 hour'"],
       ["v_ja_retirado numeric := 0;", "v_ja_retirado numeric;"],
       // (c) a decisão
-      ["AND (v_ja_retirado + v_valor > v_limite OR", "AND (v_valor > v_limite OR"],
-      ["AND (v_ja_retirado + v_valor > v_limite OR", "AND (v_ja_retirado + v_valor >= v_limite OR"],
-      // (d) a recusa
-      ["'limite', v_limite,\n          'ja_retirado', v_ja_retirado", "'limite', v_limite"],
+      ["v_gerencia OR v_ja_retirado + v_valor > v_limite OR", "v_gerencia OR v_valor > v_limite OR"],
+      ["v_gerencia OR v_ja_retirado + v_valor > v_limite OR", "v_gerencia OR v_ja_retirado + v_valor >= v_limite OR"],
+      // (d) e (f) a recusa
+      ["'ja_retirado', v_ja_retirado\n", "\n"],
+      ["'limite', greatest(v_limite - v_ja_retirado, 0.01)", "'limite', v_limite"],
+      ["greatest(v_limite - v_ja_retirado, 0.01)", "greatest(v_limite - v_ja_retirado, 0)"],
+      ["greatest(v_limite - v_ja_retirado, 0.01)", "v_limite - v_ja_retirado"],
+      ["'limite_total', v_limite,", ""],
     ];
     for (const [de, para] of mutantes) {
       expect(SQL.split(de).length, `o mutante não achou: ${de}`).toBe(2);
-      const mutado = SQL.replace(de, para);
+      const mutado = SQL.replace(de, () => para);
       expect(problemasDaSoma(mutado), de).not.toEqual([]);
       expect(problemasDaDiferenca(mutado), de).not.toEqual([]);
     }
@@ -239,6 +316,28 @@ describe(`limite de retirada pela soma do caixa aberto (${NOME})`, () => {
     expect(problemasDaSoma(depoisDaSenha)).toContain("a soma é feita depois da senha");
   });
 
+  it("a conferência da sessão e da gerência pega cada desvio (prova da regex)", () => {
+    const mutantes = [
+      // (e) a sessão
+      [["(v_sessao_cfg #>> '{}') ~ '", "(v_sessao_cfg #>> '{}') ~* '"], problemasDaSessao],
+      [["(Z|[+-][0-9]{2}:?[0-9]{2})$'", "(Z|[+-][0-9]{2}:?[0-9]{2})?$'"], problemasDaSessao],
+      [["T[0-9]{2}:[0-9]{2}", "[T ][0-9]{2}:[0-9]{2}"], problemasDaSessao],
+      [["\n     AND (v_sessao_cfg #>> '{}') ~ '" + DATA_COM_FUSO + "' THEN", " THEN"], problemasDaSessao],
+      // (g) a gerência
+      [["(v_gerencia OR v_ja_retirado", "(v_ja_retirado"], problemasDaGerencia],
+      [["v_autorizador := v_quem;", "v_autorizador := NULL;"], problemasDaGerencia],
+    ];
+    for (const [[de, para], conferencia] of mutantes) {
+      expect(SQL.split(de).length, `o mutante não achou: ${de}`).toBe(2);
+      const mutado = SQL.replace(de, () => para);
+      expect(conferencia(mutado), de).not.toEqual([]);
+      expect(problemasDaDiferenca(mutado), de).not.toEqual([]);
+    }
+    // A sessão que vira data antes da conferência (o cast sem o filtro na frente).
+    const castAntes = SQL.replace("  SELECT c.value INTO v_limite_cfg", "  v_sessao := (v_sessao_cfg #>> '{}')::timestamptz;\n  SELECT c.value INTO v_limite_cfg");
+    expect(problemasDaSessao(castAntes)).toContain("a sessão vira data por outro caminho");
+  });
+
   it("a conferência linha a linha pega mudança fora da lista (prova da regex)", () => {
     const mutantes = [
       ["IF char_length(v_motivo) > 60 THEN", "IF char_length(v_motivo) > 200 THEN"],
@@ -249,7 +348,7 @@ describe(`limite de retirada pela soma do caixa aberto (${NOME})`, () => {
     ];
     for (const [de, para] of mutantes) {
       expect(SQL.split(de).length, `o mutante não achou: ${de}`).toBe(2);
-      expect(problemasDaDiferenca(SQL.replace(de, para)), de).not.toEqual([]);
+      expect(problemasDaDiferenca(SQL.replace(de, () => para)), de).not.toEqual([]);
     }
   });
 });

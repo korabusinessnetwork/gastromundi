@@ -441,6 +441,26 @@ describe("MovimentoCaixaModal, o limite vale para a soma das retiradas sem senha
     expect(botao()).not.toBeDisabled();
   });
 
+  it("quando a recusa do banco abre o quadro da senha, o foco vai para o campo da senha (ajuste 1 da revisão)", async () => {
+    const onConfirm = vi.fn(() => Promise.resolve(recusaDoBanco(150)));
+    montar({ limite: 200, retiradoSemSenha: 0, onConfirm });
+    preencher({ valor: "60", motivo: "levado ao cofre" });
+
+    await act(async () => { fireEvent.click(botao()); });
+
+    expect(campoSenha()).toBeTruthy();
+    expect(document.activeElement).toBe(campoSenha());
+  });
+
+  it("o quadro aberto pela conta da janela não tira o foco de quem ainda está digitando o valor", () => {
+    montar({ limite: 200, retiradoSemSenha: 150 });
+    campoValor().focus();
+    fireEvent.change(campoValor(), { target: { value: "60" } });
+
+    expect(campoSenha()).toBeTruthy();
+    expect(document.activeElement).toBe(campoValor());
+  });
+
   it("senha errada depois do pedido do banco fica no campo da senha, com a frase da senha", async () => {
     const onConfirm = vi.fn()
       .mockResolvedValueOnce(recusaDoBanco(150))

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LuBanknote, LuCheck } from "react-icons/lu";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { validarMovimento, exigeAutorizacao, limiteSangriaValido, lerValor, fraseDoJaRetirado, MOTIVO_MAX } from "@/features/caixa/regras/caixaMovimentos";
@@ -35,7 +35,8 @@ const fmtR = (v) => formatarReais(v || 0);
  * mesmo lugar onde o quadro da senha aparece quando a soma com esta passa do
  * limite. Assim a pessoa sabe antes de digitar o valor por que a senha vai ser
  * pedida. Se o banco achar mais (outro aparelho retirou), a recusa dele abre o
- * quadro da senha com o número dele, anunciado como alerta.
+ * quadro da senha com o número dele, anunciado como alerta e com o foco já no
+ * campo da senha, a próxima coisa a fazer.
  */
 export default function MovimentoCaixaModal({
   disponivel = 0,
@@ -64,6 +65,14 @@ export default function MovimentoCaixaModal({
   // O banco pediu a senha para este valor: o quadro fica aberto mesmo que a
   // conta da tela não pedisse. Mudar o valor ou o tipo refaz a conta.
   const [pedidaPeloBanco, setPedidaPeloBanco] = useState(false);
+  // Quando é o banco que pede a senha, a pessoa já tinha terminado de
+  // preencher e tocado em registrar: o foco vai direto para o campo da senha,
+  // a próxima coisa a fazer. Quando é a conta da janela que pede, a pessoa
+  // ainda está digitando o valor, e o foco fica onde ela está.
+  const campoSenhaRef = useRef(null);
+  useEffect(() => {
+    if (pedidaPeloBanco) campoSenhaRef.current?.focus();
+  }, [pedidaPeloBanco]);
 
   const limiteEfetivo = limiteSangriaValido(doBanco?.limite ?? limite);
   const jaRetirado = doBanco?.jaRetirado ?? retiradoSemSenha;
@@ -283,6 +292,7 @@ export default function MovimentoCaixaModal({
               {senhaNecessaria(limiteEfetivo, jaRetirado)}
             </div>
             <input
+              ref={campoSenhaRef}
               className="movimento-caixa__senha"
               type="password"
               value={senha}

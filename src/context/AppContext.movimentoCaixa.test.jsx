@@ -241,10 +241,12 @@ describe("registrar sangria e suprimento pela função do banco", () => {
     expect(Object.keys(r)).not.toContain("jaRetirado");
   });
 
-  it("TD047: a recusa pela soma do caixa aberto traz o já retirado do banco, e a frase diz quanto saiu sem senha", async () => {
+  it("TD047: a recusa pela soma do caixa aberto traz o limite inteiro e o já retirado do banco, e a frase diz quanto saiu sem senha", async () => {
     const app = await montarLogado();
+    // Ajuste 1 da revisão: 'limite' é o que ainda cabe sem senha (para a aba
+    // velha abrir o campo da senha), e o limite inteiro vem em 'limite_total'.
     respostas["rpc.registrar_movimento_caixa"] = {
-      data: { registrado: false, recusa: "senha_necessaria", mensagem: "x", limite: 200, ja_retirado: 150 }, error: null,
+      data: { registrado: false, recusa: "senha_necessaria", mensagem: "x", limite: 50, limite_total: 200, ja_retirado: 150 }, error: null,
     };
     const r = await registrar(app, { tipo: "sangria", valor: 60, motivo: "cofre", disponivel: 500 });
 

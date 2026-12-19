@@ -177,6 +177,19 @@ describe("totalRetiradoSemSenha (TD047)", () => {
     expect(totalRetiradoSemSenha(movs)).toBe(150);
   });
 
+  it("o pagamento de entregador da gerência, que o banco grava com o nome dela, fica fora da soma da caixa (ajuste 1 da revisão)", () => {
+    // O exemplo do revisor: três pagamentos de 60 pela gerência e depois a
+    // caixa tira 30. Os pagamentos têm quem autorizou (a própria gerência), e
+    // a de 30 passa sem senha.
+    const movs = [
+      { tipo: "sangria", valor: 60, autorizado_por: "Gil Gerente" },
+      { tipo: "sangria", valor: 60, autorizado_por: "Gil Gerente" },
+      { tipo: "sangria", valor: 60, autorizado_por: "Gil Gerente" },
+    ];
+    expect(totalRetiradoSemSenha(movs)).toBe(0);
+    expect(exigeAutorizacao({ tipo: "sangria", valor: 30, limite: 200, jaRetirado: totalRetiradoSemSenha(movs) })).toBe(false);
+  });
+
   it("quem autorizou em branco conta como sem senha, como no banco", () => {
     expect(totalRetiradoSemSenha([{ tipo: "sangria", valor: 40, autorizado_por: "  " }, { tipo: "sangria", valor: 10, autorizado_por: "" }])).toBe(50);
   });

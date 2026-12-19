@@ -9,6 +9,12 @@
 -- soma com esta passa do limite, e as retiradas do estabelecimento passam uma
 -- de cada vez. Decisões do dono: só as sem senha entram na soma, a soma vale
 -- por caixa aberto, e o reforço de troco não desconta.
+--
+-- Ajuste 1 da revisão: a sessão só vale como data com fuso (bloco 10); a recusa
+-- senha_necessaria manda em 'limite' o que ainda cabe sem senha, para a aba
+-- velha abrir o campo da senha, e o limite inteiro em 'limite_total'; e a
+-- gerência sem senha grava sempre o próprio nome, então nunca entra na soma
+-- (bloco 3).
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
@@ -98,12 +104,15 @@ SELECT teste.conferir(teste.gravou105(teste.mov105('sangria', 150, 'levado ao co
 SELECT teste.conferir(teste.pediu_senha105(teste.mov105('sangria', 80, 'levado ao cofre'), 150),
   '1. a de 80, que somada à primeira passa do limite, pede a senha (o defeito: antes passava sem senha)');
 SELECT teste.conferir(teste.mov105('sangria', 80, 'levado ao cofre')
-  = '{"registrado": false, "recusa": "senha_necessaria", "mensagem": "Retirada acima do limite precisa da senha de um gerente ou admin.", "limite": 200, "ja_retirado": 150}'::jsonb,
-  '1. a recusa diz o limite e quanto já saiu sem senha, para a janela explicar');
+  = '{"registrado": false, "recusa": "senha_necessaria", "mensagem": "Retirada acima do limite precisa da senha de um gerente ou admin.", "limite": 50, "limite_total": 200, "ja_retirado": 150}'::jsonb,
+  '1. a recusa diz o que ainda cabe sem senha (50, para a aba velha abrir o campo da senha), o limite inteiro e quanto já saiu sem senha');
 SELECT teste.conferir(teste.gravou105(teste.mov105('sangria', 50, 'troco miúdo'), NULL),
   '1. a de 50 passa: somando exatamente o limite (150 + 50 = 200) não pede senha, como no app');
 SELECT teste.conferir(teste.pediu_senha105(teste.mov105('sangria', 0.01, 'um centavo'), 200),
   '1. depois dela, nem um centavo sai sem senha');
+SELECT teste.conferir(teste.mov105('sangria', 10, 'troco miúdo') ->> 'limite' = '0.01'
+                  AND teste.mov105('sangria', 10, 'troco miúdo') ->> 'limite_total' = '200',
+  '1. com o limite gasto, o que ainda cabe vai como um centavo, nunca zero: a aba velha leria zero como o limite padrão');
 RESET ROLE;
 SELECT teste.conferir(teste.movimentos105(:A) = 2 AND teste.sem_senha105(:A) = 200,
   '1. só as duas que cabem no limite foram gravadas, somando 200 sem senha');
@@ -132,10 +141,12 @@ SELECT teste.conferir(teste.movimentos105(:A) = 4 AND teste.sem_senha105(:A) = 1
   '2. foram quatro, e só as duas sem senha somam 180');
 ROLLBACK;
 
--- 3. A gerência sem senha (o pagamento de entregador, TD045) passa com o
--- próprio nome em "autorizado por" quando a soma passa do limite, e por isso
--- não entra na soma. Abaixo da soma, a dela fica sem quem autorizou e conta,
--- como toda retirada sem senha.
+-- 3. A gerência ativa (gerente ou admin) que retira sem senha, como no
+-- pagamento de entregador (TD045), grava sempre o próprio nome em "autorizado
+-- por", abaixo ou acima do limite (ajuste 1 da revisão, decisão do
+-- integrador), e por isso nunca entra na soma. Antes do ajuste, dependia da
+-- ordem: abaixo da soma ela gravava sem quem autorizou e gastava o limite da
+-- caixa; acima, gravava com o próprio nome e ficava fora.
 BEGIN;
 SELECT teste.funcionarios105();
 SELECT teste.caixa105(:A, 'true');
@@ -153,17 +164,32 @@ RESET ROLE;
 SELECT teste.conferir(teste.sem_senha105(:A) = 200, '3. sem senha saíram 200');
 ROLLBACK;
 
+-- O exemplo do revisor: três pagamentos de 60 pela gerência, todos abaixo do
+-- limite, e depois a caixa tira 30. Antes do ajuste, os três somavam 180 sem
+-- quem autorizou e a de 30 da caixa pedia a senha (180 + 30 > 200).
 BEGIN;
 SELECT teste.funcionarios105();
 SELECT teste.caixa105(:A, 'true');
 SELECT teste.como_funcionario105('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.gravou105(teste.mov105('sangria', 100, 'Pagamento entregador Rui, 1 entrega'), NULL),
-  '3. o pagamento abaixo da soma fica sem quem autorizou, como antes');
+SELECT teste.conferir(teste.gravou105(teste.mov105('sangria', 60, 'Pagamento entregador Rui, 1 entrega'), 'Gil Gerente'),
+  '3. o pagamento abaixo do limite também grava com o próprio nome do gerente');
+SELECT teste.conferir(teste.gravou105(teste.mov105('sangria', 60, 'Pagamento entregador Leo, 1 entrega'), 'Gil Gerente')
+                  AND teste.gravou105(teste.mov105('sangria', 60, 'Pagamento entregador Ivo, 1 entrega'), 'Gil Gerente'),
+  '3. os três pagamentos de 60 ficam com o nome do gerente');
+RESET ROLE;
+SELECT teste.como_funcionario105('admin', :A, :ANA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.gravou105(teste.mov105('sangria', 50, 'Pagamento entregador Rita, 1 entrega'), 'Ana Admin'),
+  '3. a admin abaixo do limite também grava com o próprio nome');
 RESET ROLE;
 SELECT teste.como_funcionario105('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.pediu_senha105(teste.mov105('sangria', 120, 'levado ao cofre'), 100),
-  '3. e ele conta na soma: toda retirada sem senha conta, de quem for');
+SELECT teste.conferir(teste.gravou105(teste.mov105('sangria', 30, 'troco miúdo'), NULL),
+  '3. depois dos pagamentos da gerência, a de 30 da caixa passa sem senha: eles não gastaram o limite dela');
+SELECT teste.conferir(teste.gravou105(teste.mov105('sangria', 170, 'levado ao cofre'), NULL)
+                  AND teste.pediu_senha105(teste.mov105('sangria', 0.01, 'um centavo'), 200),
+  '3. a caixa tem o limite inteiro só para ela: 30 + 170 = 200 passa, e depois nem um centavo');
 RESET ROLE;
+SELECT teste.conferir(teste.sem_senha105(:A) = 200 AND teste.movimentos105(:A) = 6,
+  '3. sem senha saíram só as 200 da caixa, e os quatro pagamentos ficaram fora da soma');
 ROLLBACK;
 
 -- 4. Outra sessão e outro estabelecimento não entram na soma. Abrir o caixa de
@@ -267,16 +293,16 @@ SELECT teste.conferir(teste.pediu_senha105(teste.mov105('sangria', 60, 'levado a
 RESET ROLE;
 ROLLBACK;
 
--- 7. A recusa devolve o limite do estabelecimento e quanto já saiu sem senha,
--- e não grava nem gasta tentativa.
+-- 7. A recusa devolve o que ainda cabe sem senha, o limite do estabelecimento
+-- e quanto já saiu sem senha, e não grava nem gasta tentativa.
 BEGIN;
 SELECT teste.funcionarios105();
 SELECT teste.caixa105(:A, 'true', '" 300 "');
 SELECT teste.como_funcionario105('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
 SELECT teste.mov105('sangria', 250.5, 'levado ao cofre');
 SELECT teste.conferir(teste.mov105('sangria', 60, 'levado ao cofre')
-  = '{"registrado": false, "recusa": "senha_necessaria", "mensagem": "Retirada acima do limite precisa da senha de um gerente ou admin.", "limite": 300, "ja_retirado": 250.5}'::jsonb,
-  '7. a recusa traz o limite desta loja (em texto vale como número) e as 250,50 já retiradas');
+  = '{"registrado": false, "recusa": "senha_necessaria", "mensagem": "Retirada acima do limite precisa da senha de um gerente ou admin.", "limite": 49.5, "limite_total": 300, "ja_retirado": 250.5}'::jsonb,
+  '7. a recusa traz o que ainda cabe sem senha (49,50), o limite desta loja (em texto vale como número) e as 250,50 já retiradas');
 SELECT teste.conferir(teste.mov105('sangria', 60, 'levado ao cofre', '   ') ->> 'recusa' = 'senha_necessaria',
   '7. senha em branco é o mesmo que sem senha');
 RESET ROLE;
@@ -392,7 +418,70 @@ SELECT teste.dblink_disconnect('lojab_105');
 SELECT teste.conferir(teste.sem_senha105(:A) = 150 AND teste.movimentos105(:A) = 1,
   '9. com a trava, só a primeira saiu sem senha');
 
--- Limpeza do que este bloco gravou fora de transação.
+-- 10. Ajuste 1 da revisão: a sessão só vale como a data com fuso que o app
+-- grava (toISOString, "2026-12-19T12:34:56.789Z"). A caixa pode gravar a chave
+-- da sessão (regra config_write_caixa_sessao), e "now" passava no ::timestamptz
+-- e virava o now() de cada transação: cada retirada numa sessão própria, e a
+-- soma sempre zero com uma gravação só (150, 150 e 199 sem senha com o limite
+-- em 200). "today", "infinity" e a data sem fuso também não são o que o app
+-- grava (a sem fuso depende do fuso do servidor). Fora do formato, a sessão é
+-- nula e vale a soma das últimas 24 horas. Cada retirada aqui é uma transação
+-- própria, como cada chamada da API: numa transação só, o now() seria o mesmo e
+-- o defeito não aparecia.
+CREATE OR REPLACE FUNCTION teste.retirar_sozinha105(p_valor numeric) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+  v jsonb;
+BEGIN
+  PERFORM teste.aparelho105('sozinha105', 'caixa', 'aaaaaaaa-0000-0000-0000-000000000001', 'c1050000-0000-0000-0000-00000000000a');
+  v := teste.retirar105('sozinha105', p_valor);
+  PERFORM teste.dblink_exec('sozinha105', 'COMMIT');
+  PERFORM teste.dblink_disconnect('sozinha105');
+  RETURN v;
+END $$;
+-- As retiradas da loja A gravadas sem sessão: quantas, e se são todas.
+CREATE OR REPLACE FUNCTION teste.sem_sessao105() RETURNS boolean LANGUAGE sql AS $$
+  SELECT count(*) > 0 AND bool_and(sessao_aberta_em IS NULL)
+    FROM public.caixa_movimentos WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+$$;
+
+DELETE FROM public.caixa_movimentos WHERE tenant_id = :A;
+SELECT teste.caixa105(:A, 'true', NULL, '"now"');
+SELECT teste.conferir(teste.gravou105(teste.retirar_sozinha105(150), NULL), '10. com "now" na sessão, a de 150 passa sem senha');
+SELECT teste.conferir(teste.pediu_senha105(teste.retirar_sozinha105(150), 150),
+  '10. "now" não é sessão: a segunda de 150, noutra transação, pede a senha (o defeito: cada retirada numa sessão própria e a soma sempre zero)');
+SELECT teste.conferir(teste.sem_sessao105(), '10. com "now", a retirada fica sem sessão, e a soma é a das últimas 24 horas');
+
+DELETE FROM public.caixa_movimentos WHERE tenant_id = :A;
+SELECT teste.caixa105(:A, 'true', NULL, '"today"');
+SELECT teste.conferir(teste.gravou105(teste.retirar_sozinha105(150), NULL)
+                  AND teste.pediu_senha105(teste.retirar_sozinha105(60), 150),
+  '10. com "today" na sessão, 150 passa e a de 60 pede a senha');
+SELECT teste.conferir(teste.sem_sessao105(), '10. "today" não é a data que o app grava: a retirada fica sem sessão');
+
+DELETE FROM public.caixa_movimentos WHERE tenant_id = :A;
+SELECT teste.caixa105(:A, 'true', NULL, '"infinity"');
+SELECT teste.conferir(teste.gravou105(teste.retirar_sozinha105(150), NULL)
+                  AND teste.pediu_senha105(teste.retirar_sozinha105(60), 150),
+  '10. com "infinity" na sessão, 150 passa e a de 60 pede a senha');
+SELECT teste.conferir(teste.sem_sessao105(), '10. "infinity" não é a data que o app grava: a retirada fica sem sessão');
+
+DELETE FROM public.caixa_movimentos WHERE tenant_id = :A;
+SELECT teste.caixa105(:A, 'true', NULL, '"2026-12-19T08:00:00"');
+SELECT teste.conferir(teste.gravou105(teste.retirar_sozinha105(150), NULL)
+                  AND teste.pediu_senha105(teste.retirar_sozinha105(60), 150),
+  '10. com a data sem fuso na sessão, 150 passa e a de 60 pede a senha');
+SELECT teste.conferir(teste.sem_sessao105(), '10. a data sem fuso depende do fuso do servidor: a retirada fica sem sessão');
+
+DELETE FROM public.caixa_movimentos WHERE tenant_id = :A;
+SELECT teste.caixa105(:A, 'true', NULL, '"2026-12-19T12:34:56.789Z"');
+SELECT teste.conferir(teste.gravou105(teste.retirar_sozinha105(150), NULL)
+                  AND teste.pediu_senha105(teste.retirar_sozinha105(60), 150),
+  '10. com a data que o app grava (toISOString), 150 passa e a de 60 pede a senha');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(sessao_aberta_em = '2026-12-19T12:34:56.789Z'::timestamptz)
+                         FROM public.caixa_movimentos WHERE tenant_id = :A),
+  '10. a data com fuso é a sessão, gravada na retirada');
+
+-- Limpeza do que os blocos 9 e 10 gravaram fora de transação.
 DELETE FROM public.caixa_movimentos WHERE tenant_id IN (:A, :B);
 DELETE FROM public.config WHERE tenant_id IN (:A, :B) AND key IN ('caixa_aberto', 'limite_sangria', 'sessao_aberta_em');
 DELETE FROM public.senha_admin_tentativas WHERE auth_id IN (SELECT auth_id FROM public.users WHERE id BETWEEN 10501 AND 10505);
