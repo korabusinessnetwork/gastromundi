@@ -1,3 +1,12 @@
+## Merge da rodada 211 e migration 20270214 aplicada em produção, 2026-12-19
+- PR #300 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
+  autorização do dono, a 20270214 foi aplicada. Antes: vigia sem diferença, último aceite a 20270213 e a
+  registrar_movimento_caixa idêntica à da 20270210, em que a nova se baseia. Depois: a função igual à da
+  migration, uma versão só, SECURITY DEFINER com o search_path fixo, só para quem está logado, a
+  autorizador_pela_senha fechada a todos os logins, a trava de caixa_movimentos ligada, vigia sem diferença e a
+  20270214 registrada.
+- Falta o dono: pedir para cada caixa ficar na versão nova (recarregar, Atualizar, recarregar de novo).
+- Próximo item recomendado: TD050, venda paga que some da fila sem aviso.
 ## Rodada 211, TD047: limite de retirada pela soma das retiradas sem senha do caixa aberto, 2026-12-19
 - Decisões do dono: entram na soma só as retiradas sem senha (a autorizada pela senha não gasta o limite); a
   soma vale por caixa aberto (abrir de novo começa do zero); reabrir o caixa pela API e zerar a soma fica no

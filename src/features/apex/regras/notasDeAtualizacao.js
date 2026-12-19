@@ -28,6 +28,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "A retirada sem senha feita por gerente ou admin aparece como autorizada por ele mesmo." },
       { tipo: "melhoria", texto: "Quando o sistema pede a senha na retirada, o cursor já vai para o campo da senha." },
       { tipo: "interno", texto: "O sistema confere a soma das retiradas uma de cada vez em cada estabelecimento, para duas retiradas ao mesmo tempo não passarem sem senha." },
+      { tipo: "interno", texto: "A soma das retiradas sem senha passou a valer no banco em uso." },
       { tipo: "melhoria", texto: "Dar desconto no pagamento passa a conferir a senha do gerente no próprio sistema, e não só na tela. A janela pede só a senha, e a conta mostra qual gerente autorizou." },
       { tipo: "corrigido", texto: "O sistema recusa a venda com desconto que não passou pela senha de um gerente ou admin, e a venda cujo total não fecha com os itens, a taxa de serviço e o desconto ou acréscimo." },
       { tipo: "novo", texto: "A venda com desconto feita sem internet que o sistema recusar fica guardada no aparelho, com um aviso no canto da tela, até um gerente ou admin digitar a senha ali. Ela não se perde, e a receita no Financeiro espera junto." },

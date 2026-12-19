@@ -5,7 +5,10 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## O. Limite de retirada pela soma do caixa aberto (rodada 211, TD047)
 
-1. **Aplicar a migration `20270214_limite_de_retirada_por_caixa_aberto` só depois que o app novo estiver no
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: a função de retirada
+   igual à da migration, uma versão só, só para quem está logado, a conferência da senha fechada a todos os
+   logins, a trava de movimentos ligada, o vigia sem diferença e com a 20270214 registrada. Agora: cada caixa
+   na versão nova]** **Aplicar a migration `20270214_limite_de_retirada_por_caixa_aberto` só depois que o app novo estiver no
    ar** (o merge na main publica o app) **e cada caixa na versão nova** (recarregar, esperar o aviso "Versão
    nova do sistema pronta", tocar em Atualizar e recarregar de novo). Logo depois disso, de preferência com o
    caixa fechado. O app novo funciona com e sem ela.
