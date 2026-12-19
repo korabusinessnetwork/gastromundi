@@ -104,6 +104,9 @@ frente depende da outra, e isso é dito ao dono com o motivo. Decisão 052 (`mem
    `spec`, `prefixo` e `restricoes`. Quando a rodada volta com pontos a corrigir, o ajuste roda
    `.claude/workflows/ajuste-de-rodada.js` (ajuste em worktree, revisão independente e um ajuste extra se
    ela pedir), com `rodada`, `base`, `spec`, `pontos`, `territorio`, `prefixo`, `restricoes` e `migration`.
+   Para refazer só a revisão de segurança (por exemplo, quando ela parou no limite de uso), roda
+   `.claude/workflows/seguranca-de-rodada.js`, com `rodada`, `base` (de onde a rodada nasceu, não a `main`
+   de agora), `commit`, `spec`, `resumo` e `restricoes`.
 5. **Arquivos compartilhados são do integrador.** `scripts/cenarios-banco/rodar.sh`, `supabase/schema.sql`,
    as notas de atualização, o backlog, as pendências e o histórico do loop não são editados pelas frentes
    (ou só no próprio trecho); quem integra resolve a junção.
