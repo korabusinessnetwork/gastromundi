@@ -56,6 +56,13 @@ const CARGOS_QUE_PEDEM_DESCONTO = ["admin", "gerente", "caixa"];
  */
 export const cargoAutorizaNoAparelho = (cargo) => CARGOS_QUE_PEDEM_DESCONTO.includes(cargo);
 
+/**
+ * O que fazer com a venda guardada pelo desconto, com um cargo que pede desconto
+ * logado: a senha é de um gerente ou admin, não de quem está no aparelho (ajuste 1
+ * da revisão da rodada 212, a instrução saiu do cabeçalho do aviso para a venda).
+ */
+export const AUTORIZAR_COM_A_SENHA = "Para autorizar, um gerente ou admin digita a senha aqui.";
+
 /** O aviso, para quem está logado com um cargo que não autoriza desconto. */
 export const ENTRAR_COM_QUEM_AUTORIZA =
   "Para autorizar, entre neste aparelho com o usuário do caixa, do gerente ou do admin.";
@@ -143,19 +150,29 @@ export function vendasGuardadasDaFila(ops, tenant) {
   if (!Array.isArray(ops)) return [];
   return ops
     .filter((op) => op && typeof op === "object" && op.tipo === "insert_venda" && op.retida
-      && (op.__tenant ?? null) === (tenant ?? null) && op.payload?.data)
+      && (op.__tenant ?? null) === (tenant ?? null))
     .map((op) => {
-      const venda = op.payload.data;
-      const ajuste = round2(venda.valorAjuste);
+      // A venda sem os dados (fila corrompida) também fica guardada com o aviso
+      // (ajuste 1 da revisão da rodada 212): aparece sem comanda e sem total,
+      // em vez de um total inventado.
+      const dados = op.payload?.data;
+      const venda = dados && typeof dados === "object" ? dados : null;
+      const ajuste = round2(venda?.valorAjuste);
+      const motivo = op.retida.motivo ?? null;
+      const contagem = op.guardadaPorMotivo && typeof op.guardadaPorMotivo === "object" ? op.guardadaPorMotivo : {};
       return {
         uid: op.uid,
-        vendaId: venda.id ?? op.payload.id ?? null,
-        comanda: venda.comanda ?? null,
-        total: round2(venda.total),
+        vendaId: venda?.id ?? op.payload?.id ?? null,
+        comanda: venda?.comanda ?? null,
+        total: venda ? round2(venda.total) : null,
         desconto: ajuste < 0 ? round2(-ajuste) : 0,
-        subtotal: round2(venda.subtotal),
-        valorTaxa: round2(venda.valorTaxa),
-        motivo: op.retida.motivo ?? null,
+        subtotal: round2(venda?.subtotal),
+        valorTaxa: round2(venda?.valorTaxa),
+        motivo,
+        // Quantas vezes o banco já a recusou pelo motivo de agora (rodada 212: o
+        // aviso muda depois do primeiro "Tentar de novo" que não passou; ajuste 1
+        // da revisão: a guarda do desconto não conta como recusa da venda).
+        tentativas: Number(contagem[motivo]) || 1,
         enfileiradaEm: op.enfileiradaEm ?? null,
         tenant: op.__tenant ?? null,
       };

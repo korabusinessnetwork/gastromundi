@@ -329,18 +329,23 @@ describe("venda com desconto sem autorização que chega pela fila (rodada 210)"
     expect(screen.queryByText("Uma venda está guardada neste aparelho")).toBeNull();
   });
 
-  it("outra recusa do banco continua tirando a venda da fila, como antes", async () => {
+  // Rodada 212 (TD050): antes, outra recusa do banco tirava a venda paga da
+  // fila de vez. Agora ela fica guardada com o "Tentar de novo" (decisão do dono;
+  // o caminho inteiro está em AppContext.vendaDaFilaNuncaSome.test.jsx).
+  it("outra recusa do banco guarda a venda com o Tentar de novo, em vez de tirá-la da fila", async () => {
     const app = montar();
     await act(async () => {});
     await rede(false);
     await act(async () => {
       await app.current.addSale({ ...VENDA_SEM_DESCONTO, id: "venda-recusada" });
     });
-    // O banco recusa por outro motivo (RLS, por exemplo).
+    // O banco recusa por outro motivo (uma regra que não é a da mensalidade).
     banco.recusarProxima = { code: "42501", message: "new row violates row-level security policy" };
     await rede(true);
-    expect(filaOffline.tamanho()).toBe(0);
-    expect(app.current.vendasGuardadas).toEqual([]);
+    expect(filaOffline.tamanho()).toBe(1);
+    expect(filaOffline.listar()[0].retida).toMatchObject({ motivo: "venda_recusada", codigo: "42501" });
+    expect(app.current.vendasGuardadas).toEqual([expect.objectContaining({ vendaId: "venda-recusada", motivo: "venda_recusada" })]);
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
   });
 
   // Ajuste 1 da revisão. Sem internet, o finalizarPagamento enfileira a venda e,

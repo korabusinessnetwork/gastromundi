@@ -116,6 +116,24 @@ export function assinaturaPermiteOperacao(status) {
 }
 
 /**
+ * TD050 (rodada 212): a mesma pergunta que as regras do banco fazem antes de
+ * cada leitura e gravação das tabelas da operação (`assinatura_atual_ativa()`,
+ * com o estabelecimento do token). O reenvio da fila pergunta antes de subir:
+ * com o estabelecimento bloqueado, a alteração e a exclusão de comanda passam
+ * sem erro e sem gravar nada (a regra esconde a linha), e a fila as daria por
+ * enviadas. `data` é true ou false; nunca lança.
+ *
+ * @returns {Promise<{data: boolean|null, error: object|null}>}
+ */
+export async function assinaturaAtivaNoBanco() {
+  try {
+    return await supabase.rpc("assinatura_atual_ativa");
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
+/**
  * Busca a assinatura do tenant (linha crua — vencimento, carência,
  * valor, status em cache). Nunca lança: falha retorna
  * { data: null, error }, para o chamador decidir o fallback.

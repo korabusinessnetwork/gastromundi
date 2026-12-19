@@ -39,3 +39,16 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
 }
+
+/* Rodada 212: registros que esperam na fila sem estar saindo (a mensalidade, ou
+   alguém do caixa entrar no aparelho). Nada está acontecendo: o ponto não pulsa. */
+.indicador-rede--esperando {
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  border-left: 4px solid var(--gm-warn);
+}
+
+.indicador-rede--esperando .indicador-rede__ponto {
+  background: var(--gm-warn);
+  animation: none;
+}
