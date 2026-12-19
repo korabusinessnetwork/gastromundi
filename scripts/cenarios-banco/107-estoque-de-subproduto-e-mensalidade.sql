@@ -443,6 +443,19 @@ SELECT teste.conferir(teste.mensalidade107(teste.recusa107($$SELECT public.impor
 RESET ROLE;
 SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.notas_fiscais WHERE chave_acesso = '35261200000000000001550010000001071000001071') AND teste.saldo107(101) = 8,
   '9. e a nota não fica gravada sem o saldo');
+-- A nota sem nenhum item vinculado a produto não chama a entrada_estoque, e
+-- notas_fiscais fica fora das regras da mensalidade: ela continua gravando com
+-- a loja bloqueada, sem mexer em saldo (ajuste da revisão: resíduo registrado,
+-- junto do mínimo do subproduto).
+SELECT teste.como_funcionario107('gerente', :A, 'c1070000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa107($$SELECT public.importar_nota_fiscal(
+    '{"chave_acesso":"35261200000000000001550010000001081000001081","numero":"108","serie":"1","data_emissao":"2026-12-19","fornecedor_nome":"Atacado 107","valor_total":"12"}',
+    '[{"product_id":"","descricao_xml":"Guardanapo 107","quantidade":"1","preco_unitario":"12","preco_total":"12","fator_conversao":"1","quantidade_estoque":"1"}]')$$) IS NULL,
+  '9. a nota sem produto vinculado não passa pela entrada e continua gravando com a loja bloqueada (resíduo registrado)');
+RESET ROLE;
+SELECT teste.conferir(EXISTS (SELECT 1 FROM public.notas_fiscais WHERE chave_acesso = '35261200000000000001550010000001081000001081')
+                      AND teste.saldo107(101) = 8,
+  '9. e não mexe em saldo nenhum');
 -- O produto sem linha não ganha linha com a loja bloqueada.
 SELECT teste.como_funcionario107('caixa', :A, 'c1070000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.mensalidade107(teste.recusa107($$SELECT * FROM public.baixar_estoque(102, 1)$$)), '9. nem a baixa de produto sem linha');
@@ -523,4 +536,129 @@ SELECT teste.conferir(teste.saldo_sub107(:CHEDDAR_A) = 40, '11. o servidor conti
 SELECT teste.conferir((SELECT position('public.assinatura_ativa(v_tenant) IS NOT TRUE' in prosrc) > 0
                          FROM pg_proc WHERE proname = 'registrar_venda_delivery' AND pronamespace = 'public'::regnamespace),
   '11. a venda do delivery continua conferindo a mensalidade antes de devolver a lista do estoque');
+ROLLBACK;
+
+-- 12. Ajuste da revisão (decisão do integrador): a baixa recusa a quantidade
+-- que a venda nunca manda. O defeito: as duas baixas rodam como dono, abertas
+-- ao caixa sem a permissão Estoque, e não conferiam a quantidade. Pela API, a
+-- caixa chamava baixar_estoque_subproduto('Cheddar A107', -494, NULL) e o saldo
+-- ia de 6 para 500, sem trilha; com a quantidade vazia, GREATEST(0, NULL)
+-- zerava o saldo. A baixa do produto tinha o mesmo buraco desde a rodada 209.
+-- Agora a quantidade vazia, NaN, infinita ou negativa é recusada com 22023 e
+-- frase, logo depois da mensalidade, e a baixa zero não muda nada.
+CREATE OR REPLACE FUNCTION teste.quantidade_recusada107(p_recusa text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT p_recusa = '22023 A quantidade da baixa do estoque precisa ser um número igual ou maior que zero.';
+$$;
+GRANT EXECUTE ON FUNCTION teste.quantidade_recusada107(text) TO anon, authenticated;
+BEGIN;
+SELECT teste.funcionarios107();
+SELECT teste.saldos107();
+-- A data de agora é a mesma em toda a transação: a gravação se vê pela data antiga que deixa de ser.
+UPDATE public.estoque SET updated_at = '2026-01-01 00:00:00+00' WHERE produto_id = 101;
+UPDATE public.estoque_subprodutos SET updated_at = '2026-01-01 00:00:00+00' WHERE subproduto_id = :CHEDDAR_A;
+SELECT teste.como_funcionario107('caixa', :A, 'c1070000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', -494, NULL)$$)),
+  '12. a caixa sem a permissão Estoque não soma no saldo do subproduto com a baixa negativa (o defeito: 6 virava 500)');
+SELECT teste.conferir(teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', NULL, 'b1070000-0000-0000-0000-000000000121')$$)),
+  '12. nem zera o saldo do subproduto com a quantidade vazia (o defeito: GREATEST(0, NULL) zerava)');
+SELECT teste.conferir(teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', 'NaN')$$))
+                      AND teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', 'Infinity')$$))
+                      AND teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', '-Infinity')$$)),
+  '12. nem com NaN ou infinito, antes da CHECK');
+SELECT teste.conferir(teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque(101, -92, 'b1070000-0000-0000-0000-000000000122')$$)),
+  '12. a baixa do produto também recusa a negativa (o mesmo buraco desde a rodada 209)');
+SELECT teste.conferir(teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque(101, NULL)$$))
+                      AND teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque(101, 'NaN')$$))
+                      AND teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque(101, 'Infinity')$$))
+                      AND teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque(101, '-Infinity')$$)),
+  '12. e a vazia, NaN ou infinita');
+SELECT teste.conferir(teste.quantidade_recusada107(teste.recusa107($$SELECT * FROM public.baixar_estoque(102, -1)$$)),
+  '12. nem a do produto sem linha');
+RESET ROLE;
+SELECT teste.conferir(teste.saldo_sub107(:CHEDDAR_A) = 6 AND teste.saldo107(101) = 8, '12. nenhum saldo mudou');
+SELECT teste.conferir(teste.saldo107(102) IS NULL, '12. a recusa vem antes de criar a linha do produto');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.estoque_baixas_aplicadas WHERE op_id IN ('b1070000-0000-0000-0000-000000000121', 'b1070000-0000-0000-0000-000000000122')),
+  '12. e nenhuma chave ficou marcada como aplicada');
+-- A baixa zero (a composição que manda zero, a conversão de unidade que arredonda para zero) não muda nada.
+SELECT teste.como_funcionario107('caixa', :A, 'c1070000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(quantidade = 8 AND minimo = 5) FROM public.baixar_estoque(101, 0, 'b1070000-0000-0000-0000-000000000123')),
+  '12. a baixa zero do produto devolve o saldo de agora');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(quantidade = 6 AND minimo = 2) FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', 0, 'b1070000-0000-0000-0000-000000000124')),
+  '12. a do subproduto também');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(quantidade = 0) FROM public.baixar_estoque(102, 0)),
+  '12. o produto sem linha ganha a linha com zero na baixa zero, como antes (sem ela o app acusaria a baixa não aplicada)');
+SELECT teste.conferir((SELECT count(*) = 0 FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000002', 0)),
+  '12. o subproduto sem linha continua sem linha, como em qualquer baixa (o app acusa)');
+RESET ROLE;
+SELECT teste.conferir((SELECT quantidade = 8 AND updated_at = '2026-01-01 00:00:00+00' FROM public.estoque WHERE produto_id = 101)
+                      AND (SELECT quantidade = 6 AND updated_at = '2026-01-01 00:00:00+00' FROM public.estoque_subprodutos WHERE subproduto_id = :CHEDDAR_A),
+  '12. a baixa zero não grava nada no saldo');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.estoque_baixas_aplicadas WHERE op_id IN ('b1070000-0000-0000-0000-000000000123', 'b1070000-0000-0000-0000-000000000124')),
+  '12. nem marca a chave como aplicada');
+-- A mensalidade vem antes da quantidade: a fila espera a regularização em vez de descartar.
+SELECT teste.mensalidade_bloqueada107(:A, true);
+SELECT teste.como_funcionario107('caixa', :A, 'c1070000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.mensalidade107(teste.recusa107($$SELECT * FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', -1)$$)),
+  '12. com a loja bloqueada, a recusa é a da mensalidade, que vem antes');
+RESET ROLE;
+SELECT teste.mensalidade_bloqueada107(:A, false);
+-- O que a venda manda continua entrando: a venda normal, a fração da conversão de unidade e o combo.
+SELECT teste.como_funcionario107('caixa', :A, 'c1070000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT quantidade = 7 FROM public.baixar_estoque(101, 1, 'b1070000-0000-0000-0000-000000000125')),
+  '12. a venda normal continua baixando o produto');
+SELECT teste.conferir((SELECT quantidade = 6.5 FROM public.baixar_estoque(101, 0.5)),
+  '12. e a quantidade com fração (a conversão de unidade)');
+SELECT teste.conferir((SELECT quantidade = 4 FROM public.baixar_estoque_subproduto('5a107000-0000-0000-0000-000000000001', 2, 'b1070000-0000-0000-0000-000000000126')),
+  '12. o combo continua baixando o subproduto');
+SELECT teste.conferir((SELECT quantidade = 0 FROM public.baixar_estoque(102, 1)),
+  '12. e o produto do combo, com a linha que a baixa zero criou');
+RESET ROLE;
+ROLLBACK;
+
+-- 12b. O delivery continua baixando: a lista que a registrar_venda_delivery
+-- devolve, baixada como o aparelho baixa (useAvancarPedidoDelivery: a conta do
+-- PDV sobre a lista, aproximada aqui pela teste.baixa_103 do cenário 103, e o
+-- subproduto do combo vezes a quantidade do item). As quantidades que saem da
+-- lista são inteiras e positivas (o pedido corta a fração e tem piso 1).
+SELECT teste.conferir(to_regprocedure('teste.catalogo_da_venda()') IS NOT NULL
+                      AND to_regprocedure('teste.pedido_em_rota(uuid, uuid, text, text, text, numeric, text)') IS NOT NULL
+                      AND to_regprocedure('teste.baixa_103(jsonb)') IS NOT NULL,
+  '12b. as ajudas dos cenários 96 e 103 existem');
+GRANT EXECUTE ON FUNCTION teste.baixa_103(jsonb) TO authenticated;
+BEGIN;
+SELECT teste.catalogo_da_venda();
+INSERT INTO public.estoque (produto_id, tenant_id, quantidade, minimo)
+SELECT p, :A, 50, 5 FROM unnest(ARRAY[101, 102, 103, 104, 105]::bigint[]) AS p
+ON CONFLICT (produto_id) DO UPDATE SET quantidade = 50;
+INSERT INTO public.estoque_subprodutos (subproduto_id, tenant_id, quantidade, minimo)
+VALUES ('5a000000-0000-0000-0000-000000000001', :A, 50, 2)
+ON CONFLICT (subproduto_id) DO UPDATE SET quantidade = 50;
+SELECT teste.pedido_em_rota('d1070000-0000-0000-0000-000000000001', :A, 'D107', 'pix', NULL, 98);
+INSERT INTO public.delivery_pedido_itens (tenant_id, pedido_id, produto_id, combo_id, nome, qtd, preco_unit, complementos) VALUES
+  (:A, 'd1070000-0000-0000-0000-000000000001', 101, NULL, 'Hambúrguer A', 2, 10,
+   '[{"id": "9a000000-0000-0000-0000-000000000001", "qtd": 1}, {"id": "cat:104", "qtd": 1}]'),
+  (:A, 'd1070000-0000-0000-0000-000000000001', NULL, 'c0000000-0000-0000-0000-0000000000c1', 'Combo A', 2, 20, '[]'),
+  (:A, 'd1070000-0000-0000-0000-000000000001', 102, NULL, 'Refrigerante A', 3, 6, '[]');
+SELECT teste.como_funcionario('caixa', :A, 'da000000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE r107 AS SELECT public.registrar_venda_delivery('d1070000-0000-0000-0000-000000000001') AS r;
+CREATE TEMP TABLE b107 AS
+  SELECT t.pid, t.qtd, (SELECT s.quantidade FROM public.baixar_estoque(t.pid, t.qtd, gen_random_uuid()) AS s) AS saldo
+    FROM r107, LATERAL (SELECT key::bigint AS pid, value::numeric AS qtd FROM jsonb_each_text(teste.baixa_103(r107.r))) AS t;
+CREATE TEMP TABLE s107 AS
+  SELECT t.sid, t.qtd, (SELECT s.quantidade FROM public.baixar_estoque_subproduto(t.sid, t.qtd, gen_random_uuid()) AS s) AS saldo
+    FROM (SELECT (s ->> 'subproduto_id')::uuid AS sid, sum((s ->> 'quantidade')::numeric * (x ->> 'qtd')::numeric) AS qtd
+            FROM r107, jsonb_array_elements(r107.r -> 'estoque') x, jsonb_array_elements(x -> 'subprodutos') s
+           WHERE (s ->> 'controla_estoque')::boolean
+           GROUP BY 1) AS t;
+RESET ROLE;
+SELECT teste.conferir((SELECT (r ->> 'ok')::boolean AND NOT (r ->> 'ja_existia')::boolean FROM r107),
+  '12b. a venda do delivery nasce com a lista do estoque');
+SELECT teste.conferir((SELECT jsonb_object_agg(pid, qtd ORDER BY pid) = '{"101": 4, "102": 5, "103": 2, "104": 2}'::jsonb FROM b107),
+  '12b. a lista pede: principal 4 (2 avulsos e 2 combos), refrigerante 5 (3 avulsos e 2 do combo), bacon 2 e calabresa 2');
+SELECT teste.conferir((SELECT bool_and(saldo = 50 - qtd) AND count(*) = 4 FROM b107)
+                      AND (SELECT bool_and(e.quantidade = 50 - b.qtd) FROM b107 b JOIN public.estoque e ON e.produto_id = b.pid),
+  '12b. cada produto da entrega baixou o que a lista pediu');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(qtd = 4 AND saldo = 46) FROM s107)
+                      AND (SELECT quantidade = 46 FROM public.estoque_subprodutos WHERE subproduto_id = '5a000000-0000-0000-0000-000000000001'),
+  '12b. e o subproduto do combo baixou 4 (2 combos com 2 batatas)');
 ROLLBACK;

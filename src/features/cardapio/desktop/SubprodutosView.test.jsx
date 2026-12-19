@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
@@ -391,5 +391,107 @@ describe("SubprodutosView, a quantidade em estoque pede a senha", () => {
 
     tela.unmount();
     await waitFor(() => expect(chamadas("bloquear_estoque")).toHaveLength(1));
+  });
+});
+
+// Ajuste da revisão de segurança da rodada 214. A-1: sem internet, a janela
+// mostrava o texto cru do navegador. A-2: a tela liberada não dizia que estava
+// liberada nem tinha como bloquear (só a janela dizia, e só quando a
+// quantidade mudava): a pessoa saía de perto com o estoque aberto sem saber.
+describe("SubprodutosView, ajuste da revisão da rodada 214", () => {
+  const CHEDDAR = {
+    id: "sp-cheddar",
+    nome: "Cheddar",
+    categoria: "Adicionais",
+    preco: 3,
+    unidade_medida: "Unidade",
+    controla_estoque: true,
+    ativo: true,
+    estoque_subprodutos: { quantidade: 6, minimo: 2 },
+  };
+  const LIBERADO = { data: { liberado: true, autorizado_por: "Gil Gerente", ate: "2026-12-19T12:15:00Z" }, error: null };
+  const chamadas = (nome) => mockSupabase.current.calls.filter((c) => c.rpc === nome);
+  const campoQuantidade = () => screen.getByLabelText(/qtd\. em estoque/i);
+  const campoSenha = () => screen.queryByLabelText(/senha de um gerente ou admin/i);
+
+  beforeEach(() => {
+    respostas({ subprodutos: [CHEDDAR], usos: [] });
+    mockSupabase.current.setRpcResult("salvar_subproduto", { data: "sp-cheddar", error: null });
+  });
+
+  async function liberarAjustando(user, quantidade = "10") {
+    mockSupabase.current.setRpcResult("liberar_estoque", LIBERADO);
+    await user.click(screen.getByRole("button", { name: /editar/i }));
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), quantidade);
+    await user.type(campoSenha(), "senha-do-gil");
+    await user.click(screen.getByRole("button", { name: "Liberar e salvar" }));
+    await waitFor(() => expect(screen.queryByText("Editar Subproduto")).not.toBeInTheDocument());
+  }
+
+  it("sem internet, a janela diz o que fazer, sem o texto do navegador, e continua aberta", async () => {
+    mockSupabase.current.setRpcError("salvar_subproduto", { message: "TypeError: Failed to fetch", details: "", hint: "", code: "" });
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Cheddar");
+    await user.click(screen.getByRole("button", { name: /editar/i }));
+    await user.type(screen.getByDisplayValue("Cheddar"), " cremoso");
+    await user.click(screen.getByRole("button", { name: /salvar alterações/i }));
+
+    expect(await screen.findByText(/sem internet\. confira a rede e tente de novo/i)).toBeInTheDocument();
+    expect(screen.queryByText(/TypeError|Failed to fetch/)).not.toBeInTheDocument();
+    expect(screen.getByText("Editar Subproduto")).toBeInTheDocument();
+  });
+
+  it("bloqueada, a tela não mostra aviso de liberação nem Bloquear", async () => {
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Cheddar");
+
+    expect(screen.queryByText(/liberado por/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /bloquear/i })).not.toBeInTheDocument();
+  });
+
+  it("liberada, o topo da tela diz quem liberou e tem o Bloquear, como a tela de Estoque", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Cheddar");
+    await liberarAjustando(user);
+
+    expect(screen.getByRole("button", { name: /liberado por gil gerente.*bloquear/i })).toBeInTheDocument();
+  });
+
+  it("Bloquear no topo apaga a liberação no banco, e a próxima mudança de quantidade pede a senha de novo", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Cheddar");
+    await liberarAjustando(user);
+
+    await user.click(screen.getByRole("button", { name: /bloquear/i }));
+    await waitFor(() => expect(chamadas("bloquear_estoque")).toHaveLength(1));
+    expect(screen.queryByText(/liberado por/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /editar/i }));
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "12");
+    expect(campoSenha()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Liberar e salvar" })).toBeInTheDocument();
+  });
+
+  it("a janela liberada também tem o Bloquear, ao lado de quem liberou", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Cheddar");
+    await liberarAjustando(user);
+
+    await user.click(screen.getByRole("button", { name: /editar/i }));
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "12");
+    expect(screen.getByText(/estoque liberado por gil gerente/i)).toBeInTheDocument();
+    const dialogo = screen.getByText("Editar Subproduto").closest(".subprodutos-view__modal");
+    await user.click(within(dialogo).getByRole("button", { name: "Bloquear" }));
+
+    await waitFor(() => expect(chamadas("bloquear_estoque")).toHaveLength(1));
+    expect(campoSenha()).toBeInTheDocument();
+    expect(screen.getByText("Editar Subproduto")).toBeInTheDocument();
   });
 });

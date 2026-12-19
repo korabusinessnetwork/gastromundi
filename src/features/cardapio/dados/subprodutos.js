@@ -21,6 +21,19 @@ export function listarUsosEmCombos() {
 const QUANTIDADE_VAZIA_RECUSADA = "Quantidade em estoque inválida.";
 
 /**
+ * Sem internet ao gravar (ajuste da revisão de segurança da rodada 214, A-1).
+ * O pedido pode ter chegado ao banco antes de a conexão cair: o subproduto
+ * novo já pode estar na lista, e criar de novo duplicaria.
+ */
+export const SUBPRODUTO_SEM_INTERNET =
+  "Sem internet. Confira a rede e tente de novo; se já tinha enviado, confira a lista antes de criar de novo.";
+const NAO_SALVOU = "Não deu para salvar o subproduto. Nada foi gravado, tente de novo.";
+/** Os códigos das recusas que o cadastro escreve (salvar_subproduto). */
+const CODIGOS_DO_CADASTRO = new Set(["P0001", "P0002"]);
+// Texto técnico do Postgres que nunca vai para a tela.
+const TECNICO = /permission denied|violates|policy|does not exist|syntax|null value/i;
+
+/**
  * Grava o subproduto e, se ele controla estoque, o mínimo e o saldo, numa
  * transação só: ou tudo, ou nada (tarefa 1.6 do plano). Antes eram duas
  * chamadas, e uma falha na segunda deixava o subproduto criado: o "tentar de
@@ -38,17 +51,25 @@ const QUANTIDADE_VAZIA_RECUSADA = "Quantidade em estoque inválida.";
  * @returns {Promise<string>} id do subproduto
  */
 export async function salvarSubproduto({ id, nome, categoria, preco, unidadeMedida, controlaEstoque, ativo, quantidade, quantidadeDeAntes, minimo }) {
-  const gravar = (qtd) => supabase.rpc("salvar_subproduto", {
-    p_id: id ?? null,
-    p_nome: nome,
-    p_categoria: categoria,
-    p_preco: preco,
-    p_unidade_medida: unidadeMedida,
-    p_controla_estoque: controlaEstoque,
-    p_ativo: ativo,
-    p_quantidade: controlaEstoque ? qtd : null,
-    p_minimo: controlaEstoque ? minimo : null,
-  });
+  // A chamada que lança (o fetch quebrado no meio) vira recusa, para a tela
+  // mostrar a frase do cadastro e não o texto do navegador.
+  const gravar = async (qtd) => {
+    try {
+      return await supabase.rpc("salvar_subproduto", {
+        p_id: id ?? null,
+        p_nome: nome,
+        p_categoria: categoria,
+        p_preco: preco,
+        p_unidade_medida: unidadeMedida,
+        p_controla_estoque: controlaEstoque,
+        p_ativo: ativo,
+        p_quantidade: controlaEstoque ? qtd : null,
+        p_minimo: controlaEstoque ? minimo : null,
+      });
+    } catch (err) {
+      return { data: null, error: { message: err?.message ?? String(err), name: err?.name } };
+    }
+  };
   let { data, error } = await gravar(quantidade ?? null);
   if (error && controlaEstoque && quantidade == null && error.code === "P0001" && error.message === QUANTIDADE_VAZIA_RECUSADA) {
     ({ data, error } = await gravar(Number(quantidadeDeAntes ?? 0)));
@@ -65,13 +86,19 @@ export async function salvarSubproduto({ id, nome, categoria, preco, unidadeMedi
  * A recusa como a janela mostra. A da regra chega em inglês técnico; as das
  * funções (o cadastro e o ajuste do saldo) já vêm escritas, e as do estoque
  * (liberação vencida, mensalidade, permissão Estoque) são as da tela de Estoque.
+ * Sem internet, a frase do cadastro (a do estoque fala de entrada de
+ * mercadoria). O recado genérico nunca repassa o texto do navegador nem o do
+ * banco: só as frases que o cadastro escreve aparecem como vieram.
  */
 export function mensagemDeRecusaSubproduto(error) {
   if (error?.code === CODIGO_LIBERACAO_VENCIDA_NO_BANCO) return LIBERACAO_VENCIDA;
-  const doEstoque = isErroDeRede(error) ? null : recusaDoEstoque(error);
+  if (isErroDeRede(error)) return SUBPRODUTO_SEM_INTERNET;
+  const doEstoque = recusaDoEstoque(error);
   if (doEstoque) return doEstoque.message;
   if (error?.code === "42501") return "Seu usuário não pode alterar subprodutos. Peça a um gerente ou ao administrador.";
-  return error?.message || "Não deu para salvar o subproduto. Nada foi gravado, tente de novo.";
+  const mensagem = String(error?.message ?? "");
+  if (CODIGOS_DO_CADASTRO.has(error?.code) && mensagem && !TECNICO.test(mensagem)) return mensagem;
+  return NAO_SALVOU;
 }
 
 export function alterarSituacaoSubproduto(id, ativo) {

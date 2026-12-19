@@ -1604,6 +1604,10 @@ CREATE TABLE public.vigia_conferencias (
 --   antes, produto sem linha era vendido sem baixa nenhuma, em silêncio
 --   Desde 20270216 recusa a loja bloqueada pela mensalidade (42501, "O estabelecimento
 --   está bloqueado pela mensalidade."), como a baixar_estoque_subproduto e a entrada_estoque
+--   Desde 20270216 (ajuste da revisão), ela e a baixar_estoque_subproduto recusam, logo depois
+--   da mensalidade, a quantidade vazia, NaN, infinita ou negativa (22023, "A quantidade da baixa
+--   do estoque precisa ser um número igual ou maior que zero."); a baixa zero devolve o saldo de
+--   agora sem gravar e sem marcar a chave (na do produto, depois de garantir a linha)
 -- liberar_estoque(p_senha text) / bloquear_estoque()      → 20270211_estoque_com_autorizacao.sql
 --   (TD036, terceira parte: confere cargo, cadastro ativo, permissão Estoque e mensalidade
 --    pela estoque_quem_ajusta, e a senha por último pela estoque_autorizador_pela_senha, que

@@ -245,7 +245,16 @@ function ModalSubproduto({ item, onClose, onSalvo, liberacao, avisoLiberacao, li
           ) : (
             <div className="subprodutos-view__liberado">
               <LuLockOpen size={14} aria-hidden="true" />
-              {liberacao.autorizadoPor ? `Estoque liberado por ${liberacao.autorizadoPor}` : "Estoque liberado"}
+              <span>{liberacao.autorizadoPor ? `Estoque liberado por ${liberacao.autorizadoPor}` : "Estoque liberado"}</span>
+              {/* Bloquear aqui volta a pedir a senha nesta mesma janela. */}
+              <button
+                type="button"
+                onClick={liberacao.bloquear}
+                disabled={ocupado}
+                className="subprodutos-view__btn-bloquear"
+              >
+                Bloquear
+              </button>
             </div>
           ))}
           <div className="subprodutos-view__toggle-linha">
@@ -376,12 +385,26 @@ export default function SubprodutosView({ sz }) {
         <div className="subprodutos-view__contagem">
           {lista.length} subproduto{lista.length !== 1 ? "s" : ""}
         </div>
-        <button
-          onClick={abrirNovo}
-          className="subprodutos-view__btn-novo"
-        >
-          <LuPlus size={15} /> Novo Subproduto
-        </button>
+        <div className="subprodutos-view__header-acoes">
+          {/* Ajuste da revisão de segurança da rodada 214 (A-2): liberada, a
+              tela diz quem liberou e tem o Bloquear, como a tela de Estoque.
+              Sem isso, a liberação ficava aberta sem ninguém ver. */}
+          {liberacao.liberado && (
+            <button
+              type="button"
+              onClick={liberacao.bloquear}
+              className="subprodutos-view__btn-liberado"
+            >
+              <LuLockOpen size={15} aria-hidden="true" /> {liberacao.autorizadoPor ? `Liberado por ${liberacao.autorizadoPor}` : "Estoque liberado"} · Bloquear
+            </button>
+          )}
+          <button
+            onClick={abrirNovo}
+            className="subprodutos-view__btn-novo"
+          >
+            <LuPlus size={15} /> Novo Subproduto
+          </button>
+        </div>
       </div>
 
       {/* Filtros */}

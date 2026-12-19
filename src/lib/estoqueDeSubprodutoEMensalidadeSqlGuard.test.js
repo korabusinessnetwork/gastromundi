@@ -3,6 +3,7 @@ import { join } from "path";
 import { describe, it, expect } from "vitest";
 import { RECUSA_DA_MENSALIDADE_NO_BANCO, recusaDaMensalidade } from "@/features/caixa/regras/avisosDoCancelamento";
 import { LIBERACAO_VENCIDA, CODIGO_LIBERACAO_VENCIDA_NO_BANCO } from "@/features/estoque/regras/liberacaoEstoque";
+import { isErroDeRede } from "@/lib/offline/rede";
 
 /**
  * Guard da 20270216 (TD048 item 1 e a mensalidade na baixa, rodada 214).
@@ -16,7 +17,9 @@ import { LIBERACAO_VENCIDA, CODIGO_LIBERACAO_VENCIDA_NO_BANCO } from "@/features
  *    diferente da de agora.
  * 2. baixar_estoque, baixar_estoque_subproduto e entrada_estoque são o corpo
  *    vigente mais a recusa da mensalidade, com a frase e o código que o app
- *    reconhece, antes de qualquer gravação, e nada mais.
+ *    reconhece, antes de qualquer gravação. As duas baixas ganham também, no
+ *    ajuste da revisão, a recusa da quantidade estranha logo depois da
+ *    mensalidade e a baixa zero que não muda nada, e nada mais.
  *
  * Comportamento real em scripts/cenarios-banco/107-estoque-de-subproduto-e-mensalidade.sql.
  */
@@ -194,17 +197,56 @@ function problemasDoCadastro(sql) {
  * A mensalidade na baixa e na entrada: o corpo vigente de cada função mais a
  * recusa, logo depois do cargo e antes de qualquer gravação, e nada mais.
  */
+/**
+ * Ajuste da revisão da rodada 214 (decisão do integrador): a baixa recusa a
+ * quantidade que a venda nunca manda (vazia, NaN, infinita ou negativa: pela
+ * API, a caixa somava no saldo com a baixa negativa e zerava com a vazia), logo
+ * depois da mensalidade. A baixa zero não muda nada: devolve o saldo de agora,
+ * sem gravar e sem marcar a chave. Na baixa do produto ela vem depois da linha
+ * garantida, que já era do corpo vigente: sem a linha, o app acusaria a venda
+ * como baixa não aplicada.
+ */
+const RECUSA_DA_QUANTIDADE = "A quantidade da baixa do estoque precisa ser um número igual ou maior que zero.";
+const VALIDACAO_DA_BAIXA =
+  `IF p_qtd IS NULL OR p_qtd = 'NaN'::numeric OR p_qtd IN ('Infinity'::numeric, '-Infinity'::numeric) OR p_qtd < 0 THEN RAISE EXCEPTION '${RECUSA_DA_QUANTIDADE}' USING ERRCODE = 'invalid_parameter_value'; END IF;`;
+const ZERO_DO_PRODUTO =
+  "IF p_qtd = 0 THEN RETURN QUERY SELECT e.quantidade, e.minimo FROM public.estoque e WHERE e.produto_id = p_produto_id AND e.tenant_id = public.tenant_atual_id(); RETURN; END IF;";
+const ZERO_DO_SUBPRODUTO =
+  "IF p_qtd = 0 THEN RETURN QUERY SELECT e.quantidade, e.minimo FROM public.estoque_subprodutos e WHERE e.subproduto_id = p_subproduto_id AND e.tenant_id = public.tenant_atual_id(); RETURN; END IF;";
+
+/**
+ * Cada função com a lista exata do que esta migration acrescenta ao corpo
+ * vigente, e onde: `antes` é o texto (normalizado) que vem logo antes do
+ * acréscimo e `depois` o que vem logo depois. `{mensalidade}` e
+ * `{validacao}` são os acréscimos de cima.
+ */
 const FUNCOES_DA_MENSALIDADE = [
-  { nome: "baixar_estoque", cabecalho: "public.baixar_estoque(", assinatura: "public.baixar_estoque(bigint, numeric, uuid)", cargo: "Sem permissão para baixar estoque." },
-  { nome: "baixar_estoque_subproduto", cabecalho: "public.baixar_estoque_subproduto(", assinatura: "public.baixar_estoque_subproduto(uuid, numeric, uuid)", cargo: "Sem permissão para baixar estoque." },
-  { nome: "entrada_estoque", cabecalho: "public.entrada_estoque(", assinatura: "public.entrada_estoque(bigint, numeric, uuid)", cargo: "Sem permissão para dar entrada em estoque." },
+  {
+    nome: "baixar_estoque", cabecalho: "public.baixar_estoque(", assinatura: "public.baixar_estoque(bigint, numeric, uuid)", cargo: "Sem permissão para baixar estoque.",
+    acrescimos: [
+      { nome: "a recusa da quantidade", texto: VALIDACAO_DA_BAIXA, antes: "{mensalidade}", depois: "INSERT INTO public.estoque (produto_id, tenant_id)" },
+      { nome: "a baixa zero", texto: ZERO_DO_PRODUTO, antes: "ON CONFLICT (produto_id) DO NOTHING;", depois: "IF p_op_id IS NOT NULL THEN" },
+    ],
+  },
+  {
+    nome: "baixar_estoque_subproduto", cabecalho: "public.baixar_estoque_subproduto(", assinatura: "public.baixar_estoque_subproduto(uuid, numeric, uuid)", cargo: "Sem permissão para baixar estoque.",
+    acrescimos: [
+      { nome: "a recusa da quantidade", texto: VALIDACAO_DA_BAIXA, antes: "{mensalidade}", depois: "{zero}" },
+      { nome: "a baixa zero", texto: ZERO_DO_SUBPRODUTO, antes: "{validacao}", depois: "IF p_op_id IS NOT NULL THEN" },
+    ],
+  },
+  {
+    nome: "entrada_estoque", cabecalho: "public.entrada_estoque(", assinatura: "public.entrada_estoque(bigint, numeric, uuid)", cargo: "Sem permissão para dar entrada em estoque.",
+    // A entrada já recusava a quantidade vazia, NaN, zero e negativa.
+    acrescimos: [],
+  },
 ];
 const BLOCO_DA_MENSALIDADE = new RegExp(
   `IF public\\.assinatura_ativa\\((public\\.tenant_atual_id\\(\\)|v_tenant)\\) IS NOT TRUE THEN RAISE EXCEPTION '${escapar(RECUSA_DA_MENSALIDADE_NO_BANCO)}' USING ERRCODE = 'insufficient_privilege'; END IF;`,
 );
 function problemasDaMensalidade(sql, anteriores = ANTERIORES) {
   const problemas = [];
-  for (const { nome, cabecalho, assinatura, cargo } of FUNCOES_DA_MENSALIDADE) {
+  for (const { nome, cabecalho, assinatura, cargo, acrescimos } of FUNCOES_DA_MENSALIDADE) {
     const corpo = corpoDe(sql, cabecalho);
     if (!corpo) { problemas.push(`sem a ${nome}`); continue; }
     const normal = normalizar(corpo);
@@ -218,10 +260,21 @@ function problemasDaMensalidade(sql, anteriores = ANTERIORES) {
       const pos = normal.indexOf(gravacao);
       if (pos >= 0 && pos < posBloco) problemas.push(`a ${nome} grava ou responde antes de conferir a mensalidade (${gravacao})`);
     }
-    const semBloco = normal.replace(` ${bloco[0]}`, "");
+    // Os acréscimos do ajuste, cada um uma vez só e no lugar listado.
+    const textos = { "{mensalidade}": bloco[0], "{validacao}": VALIDACAO_DA_BAIXA, "{zero}": acrescimos.find((a) => a.nome === "a baixa zero")?.texto ?? "" };
+    let semBloco = normal.replace(` ${bloco[0]}`, "");
+    for (const { nome: acrescimo, texto, antes, depois } of acrescimos) {
+      if (normal.split(texto).length !== 2) {
+        problemas.push(`a ${nome} não tem ${acrescimo} exatamente uma vez, com o texto listado`);
+        continue;
+      }
+      const lugar = `${textos[antes] ?? antes} ${texto} ${textos[depois] ?? depois}`;
+      if (!normal.includes(lugar)) problemas.push(`a ${nome} tem ${acrescimo} fora do lugar listado`);
+      semBloco = semBloco.replace(` ${texto}`, "");
+    }
     const anterior = normalizar(anteriores.get(nome)?.corpo ?? "");
     if (!anterior) problemas.push(`sem a ${nome} anterior para comparar`);
-    else if (semBloco !== anterior) problemas.push(`a ${nome} muda mais do que a recusa da mensalidade`);
+    else if (semBloco !== anterior) problemas.push(`a ${nome} muda mais do que a recusa da mensalidade e os acréscimos listados`);
     if (!sql.includes(`REVOKE EXECUTE ON FUNCTION ${assinatura} FROM PUBLIC;`) || !sql.includes(`REVOKE EXECUTE ON FUNCTION ${assinatura} FROM anon;`)
         || !sql.includes(`GRANT  EXECUTE ON FUNCTION ${assinatura} TO authenticated;`)) {
       problemas.push(`a ${nome} perdeu as permissões de antes`);
@@ -356,8 +409,6 @@ describe(`estoque de subproduto com a senha e a baixa com a mensalidade (${NOME}
       ["    IF p_minimo IS NULL OR p_minimo = 'NaN'::numeric OR p_minimo IN ('Infinity'::numeric, '-Infinity'::numeric) OR p_minimo < 0 THEN",
         "    IF p_minimo IS NULL OR p_minimo = 'NaN'::numeric OR p_minimo < 0 THEN"],
       // a mensalidade
-      ["    RAISE EXCEPTION 'Sem permissão para baixar estoque.';\n  END IF;\n\n  -- 20270216 (rodada 214): a loja bloqueada pela mensalidade não mexe no\n  -- estoque. A função roda como dono, e as regras RESTRICTIVE da mensalidade\n  -- (*_assinatura_*) não valem para ela. A frase e o código são os que o app\n  -- reconhece (RECUSA_DA_MENSALIDADE_NO_BANCO): a fila sem internet para e\n  -- espera a mensalidade em vez de descartar a baixa. Vem antes de qualquer\n  -- gravação, inclusive da chave da baixa: regularizada a mensalidade, o\n  -- reenvio com a mesma chave entra uma vez.\n  IF public.assinatura_ativa(public.tenant_atual_id()) IS NOT TRUE THEN\n    RAISE EXCEPTION 'O estabelecimento está bloqueado pela mensalidade.'\n      USING ERRCODE = 'insufficient_privilege';\n  END IF;\n\n  -- Garante",
-        "    RAISE EXCEPTION 'Sem permissão para baixar estoque.';\n  END IF;\n\n  -- Garante"],
       ["  IF public.assinatura_ativa(v_tenant) IS NOT TRUE THEN", "  IF public.assinatura_ativa(v_tenant) IS FALSE THEN"],
       ["  IF public.assinatura_ativa(v_tenant) IS NOT TRUE THEN", "  IF public.assinatura_ativa(NULL) IS NOT TRUE THEN"],
       ["  IF public.assinatura_ativa(v_tenant) IS NOT TRUE THEN\n    RAISE EXCEPTION 'O estabelecimento está bloqueado pela mensalidade.'\n      USING ERRCODE = 'insufficient_privilege';",
@@ -373,6 +424,55 @@ describe(`estoque de subproduto com a senha e a baixa com a mensalidade (${NOME}
       expect(CRU.split(de).length, `o mutante não achou: ${de}`).toBe(2);
       expect(todos(semComentario(CRU.replace(de, para))), de).not.toEqual([]);
     }
+  });
+
+  it("a conferência pega cada desvio da mensalidade, da recusa da quantidade e da baixa zero nas baixas (prova da regex)", () => {
+    // Os dois corpos têm trechos iguais: o mutante troca só dentro da função.
+    const naFuncao = (cabecalho, de, para) => {
+      const corpo = corpoDe(CRU, cabecalho);
+      expect(corpo.split(de).length, `o mutante não achou na ${cabecalho}: ${de}`).toBe(2);
+      return CRU.replace(corpo, corpo.replace(de, para));
+    };
+    const PRODUTO = "public.baixar_estoque(";
+    const SUBPRODUTO = "public.baixar_estoque_subproduto(";
+    const mensalidade = "  IF public.assinatura_ativa(public.tenant_atual_id()) IS NOT TRUE THEN\n    RAISE EXCEPTION 'O estabelecimento está bloqueado pela mensalidade.'\n      USING ERRCODE = 'insufficient_privilege';\n  END IF;\n";
+    const validacao = "  IF p_qtd IS NULL OR p_qtd = 'NaN'::numeric OR p_qtd IN ('Infinity'::numeric, '-Infinity'::numeric) OR p_qtd < 0 THEN\n    RAISE EXCEPTION 'A quantidade da baixa do estoque precisa ser um número igual ou maior que zero.'\n      USING ERRCODE = 'invalid_parameter_value';\n  END IF;\n";
+    const linha = "  INSERT INTO public.estoque (produto_id, tenant_id)\n  VALUES (p_produto_id, public.tenant_atual_id())\n  ON CONFLICT (produto_id) DO NOTHING;\n";
+    const zeroProduto = "  IF p_qtd = 0 THEN\n    RETURN QUERY\n    SELECT e.quantidade, e.minimo\n      FROM public.estoque e\n     WHERE e.produto_id = p_produto_id\n       AND e.tenant_id  = public.tenant_atual_id();\n    RETURN;\n  END IF;\n";
+    const zeroSubproduto = "  IF p_qtd = 0 THEN\n    RETURN QUERY\n    SELECT e.quantidade, e.minimo\n      FROM public.estoque_subprodutos e\n     WHERE e.subproduto_id = p_subproduto_id\n       AND e.tenant_id     = public.tenant_atual_id();\n    RETURN;\n  END IF;\n";
+    const mutantes = [
+      // a mensalidade
+      [PRODUTO, mensalidade, ""],
+      [SUBPRODUTO, mensalidade, ""],
+      // a recusa da quantidade
+      [PRODUTO, validacao, ""],
+      [SUBPRODUTO, validacao, ""],
+      [PRODUTO, "IF p_qtd IS NULL OR p_qtd = 'NaN'::numeric", "IF p_qtd = 'NaN'::numeric"],
+      [SUBPRODUTO, "OR p_qtd = 'NaN'::numeric OR p_qtd IN", "OR p_qtd IN"],
+      [SUBPRODUTO, " OR p_qtd IN ('Infinity'::numeric, '-Infinity'::numeric) OR p_qtd < 0 THEN", " OR p_qtd < 0 THEN"],
+      [PRODUTO, "OR p_qtd < 0 THEN", "OR p_qtd <= 0 THEN"],
+      [PRODUTO, "USING ERRCODE = 'invalid_parameter_value';", "USING ERRCODE = 'P0001';"],
+      [SUBPRODUTO, "'A quantidade da baixa do estoque precisa ser um número igual ou maior que zero.'", "'Quantidade inválida.'"],
+      [PRODUTO, `${mensalidade}\n  -- 20270216 (ajuste`, `${validacao}\n${mensalidade}\n  -- 20270216 (ajuste`],
+      [PRODUTO, linha, `${linha}\n${validacao}`],
+      // a baixa zero
+      [PRODUTO, zeroProduto, ""],
+      [SUBPRODUTO, zeroSubproduto, ""],
+      [PRODUTO, `${linha}\n  -- 20270216 (ajuste da revisão da rodada 214): a baixa zero`, `${zeroProduto}${linha}\n  -- 20270216 (ajuste da revisão da rodada 214): a baixa zero`],
+      [PRODUTO, "    RETURN;\n  END IF;\n\n  IF p_op_id IS NOT NULL THEN", "  END IF;\n\n  IF p_op_id IS NOT NULL THEN"],
+      [SUBPRODUTO, "  IF p_qtd = 0 THEN\n    RETURN QUERY", "  IF p_qtd <= 0 THEN\n    RETURN QUERY"],
+      [SUBPRODUTO, "      FROM public.estoque_subprodutos e\n     WHERE e.subproduto_id = p_subproduto_id\n       AND e.tenant_id     = public.tenant_atual_id();\n    RETURN;\n  END IF;\n\n  IF p_op_id",
+        "      FROM public.estoque_subprodutos e\n     WHERE e.subproduto_id = p_subproduto_id;\n    RETURN;\n  END IF;\n\n  IF p_op_id"],
+    ];
+    for (const [cabecalho, de, para] of mutantes) {
+      expect(todos(semComentario(naFuncao(cabecalho, de, para))), `${cabecalho} ${de}`).not.toEqual([]);
+    }
+  });
+
+  it("a recusa da quantidade não se confunde com a da mensalidade nem com falta de internet (a fila descarta com o alerta, não espera)", () => {
+    expect(recusaDaMensalidade({ code: "22023", message: RECUSA_DA_QUANTIDADE })).toBe(false);
+    expect(isErroDeRede({ code: "22023", message: RECUSA_DA_QUANTIDADE })).toBe(false);
+    expect(SQL.split(`RAISE EXCEPTION '${RECUSA_DA_QUANTIDADE}'`).length).toBe(3);
   });
 
   it("a conferência pega a recusa da mensalidade fora do lugar (prova da regex)", () => {

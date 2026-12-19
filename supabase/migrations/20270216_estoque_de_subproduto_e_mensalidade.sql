@@ -17,6 +17,12 @@
 --    dono, e as regras RESTRICTIVE da mensalidade (*_assinatura_*) não valem
 --    para quem roda como dono: com o estabelecimento bloqueado, a baixa e a
 --    entrada gravavam, pela API ou pela fila sem internet.
+-- 3. (Ajuste da revisão da rodada 214, decisão do integrador.) As duas baixas
+--    não conferiam a quantidade, e são abertas ao caixa sem a permissão
+--    Estoque, sem senha e sem trilha (TD037). Pela API, a caixa chamava
+--    baixar_estoque_subproduto(<Cheddar>, -494, NULL) e o saldo ia de 6 para
+--    500; com a quantidade vazia, GREATEST(0, NULL) zerava o saldo. A
+--    baixar_estoque tinha o mesmo buraco desde a rodada 209 (8 virava 100).
 --
 -- A CORREÇÃO, no desenho da rodada 209
 -- 1. O gatilho estoque_subprodutos_saldo_so_pela_funcao é o
@@ -84,10 +90,32 @@
 --    entrada_estoque tinha o mesmo buraco (é a devolução do cancelamento e a
 --    soma da nota fiscal), e a mudança é a mesma linha. O resto dos três
 --    corpos é igual, conferido pela guarda.
+-- 6. baixar_estoque e baixar_estoque_subproduto ganham mais dois trechos, e
+--    só eles (a guarda confere o corpo vigente mais esta lista exata):
+--    a. logo depois da mensalidade, a recusa da quantidade vazia, NaN,
+--       infinita ou negativa, com 22023 e a frase "A quantidade da baixa do
+--       estoque precisa ser um número igual ou maior que zero.". Depois da
+--       mensalidade para a fila sem internet continuar esperando a
+--       regularização; antes de qualquer gravação, inclusive da chave e da
+--       linha do produto. O app nunca manda essas quantidades: a venda, o
+--       combo, as escolhas, a fila e o delivery mandam o que a conta da
+--       venda dá (estoqueDaVenda, calcularBaixasSubprodutos), positivo ou
+--       zero, e a recusa vira o alerta de baixa que falhou, como qualquer
+--       baixa recusada. A entrada_estoque já recusava a vazia, NaN, zero e
+--       negativa, e a infinita cai na CHECK do saldo (20270211).
+--    b. a baixa zero não muda nada: devolve o saldo de agora, sem gravar o
+--       saldo e sem marcar a chave. O app pode mandar zero (a conversão de
+--       unidade arredonda para três casas). Na baixar_estoque ela vem depois
+--       da linha garantida, que já era do corpo vigente (20260919): sem a
+--       linha, a resposta viria vazia e o app acusaria a venda como baixa
+--       não aplicada; e a linha de produto de outro estabelecimento continua
+--       recusada ali (20270208). Na baixar_estoque_subproduto vem logo depois
+--       da recusa da quantidade: o subproduto sem linha continua sem linha,
+--       como em qualquer baixa.
 --
--- RESÍDUOS: a baixa com quantidade vazia ou negativa e a entrada_estoque
--- aberta ao caixa sem senha nem trilha continuam no TD037; teto e casas
--- decimais fora da ajustar no TD048 item 4.
+-- RESÍDUOS: a entrada_estoque e as duas baixas continuam abertas ao caixa sem
+-- senha nem trilha (TD037); teto e casas decimais fora da ajustar no TD048
+-- item 4.
 --
 -- Idempotente: ADD COLUMN IF NOT EXISTS, DROP CONSTRAINT IF EXISTS antes do
 -- ADD, CREATE OR REPLACE, DROP TRIGGER IF EXISTS. RODAR MANUALMENTE no SQL
@@ -406,7 +434,9 @@ GRANT EXECUTE ON FUNCTION public.salvar_subproduto(uuid, text, text, numeric, te
 
 -- ── 5. A baixa da venda e a entrada da devolução com a mensalidade ─
 -- Corpo vigente de cada uma (baixar_estoque 20260919, baixar_estoque_subproduto
--- 20260830, entrada_estoque 20260901) mais a recusa da mensalidade, e nada mais.
+-- 20260830, entrada_estoque 20260901) mais a recusa da mensalidade; nas duas
+-- baixas, também a recusa da quantidade estranha e a baixa zero (ajuste da
+-- revisão), e nada mais.
 CREATE OR REPLACE FUNCTION public.baixar_estoque(
   p_produto_id bigint,
   p_qtd        numeric,
@@ -437,6 +467,15 @@ BEGIN
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
+  -- 20270216 (ajuste da revisão da rodada 214): a quantidade que a venda
+  -- nunca manda. Aberta ao caixa sem senha nem trilha, a baixa negativa
+  -- somava no saldo e a vazia zerava (GREATEST(0, NULL) é 0). NaN é maior
+  -- que qualquer número em numeric: passaria pelo "< 0" sozinho.
+  IF p_qtd IS NULL OR p_qtd = 'NaN'::numeric OR p_qtd IN ('Infinity'::numeric, '-Infinity'::numeric) OR p_qtd < 0 THEN
+    RAISE EXCEPTION 'A quantidade da baixa do estoque precisa ser um número igual ou maior que zero.'
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
   -- Garante a linha do produto no tenant de quem está vendendo. `DO NOTHING`
   -- porque o caso normal é a linha já existir; e se ela existir em OUTRO
   -- tenant, o conflito não a rouba — o UPDATE abaixo não vai achá-la e o app
@@ -445,6 +484,18 @@ BEGIN
   INSERT INTO public.estoque (produto_id, tenant_id)
   VALUES (p_produto_id, public.tenant_atual_id())
   ON CONFLICT (produto_id) DO NOTHING;
+
+  -- 20270216 (ajuste da revisão da rodada 214): a baixa zero não muda nada.
+  -- Devolve o saldo de agora, sem gravar e sem marcar a chave. Vem depois da
+  -- linha garantida: sem ela o app acusaria a venda como baixa não aplicada.
+  IF p_qtd = 0 THEN
+    RETURN QUERY
+    SELECT e.quantidade, e.minimo
+      FROM public.estoque e
+     WHERE e.produto_id = p_produto_id
+       AND e.tenant_id  = public.tenant_atual_id();
+    RETURN;
+  END IF;
 
   IF p_op_id IS NOT NULL THEN
     INSERT INTO public.estoque_baixas_aplicadas (op_id, tenant_id, produto_id, qtd)
@@ -505,6 +556,26 @@ BEGIN
   IF public.assinatura_ativa(public.tenant_atual_id()) IS NOT TRUE THEN
     RAISE EXCEPTION 'O estabelecimento está bloqueado pela mensalidade.'
       USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  -- 20270216 (ajuste da revisão da rodada 214): a quantidade que a venda
+  -- nunca manda. Aberta ao caixa sem senha nem trilha, a baixa negativa
+  -- somava no saldo e a vazia zerava (GREATEST(0, NULL) é 0). NaN é maior
+  -- que qualquer número em numeric: passaria pelo "< 0" sozinho.
+  IF p_qtd IS NULL OR p_qtd = 'NaN'::numeric OR p_qtd IN ('Infinity'::numeric, '-Infinity'::numeric) OR p_qtd < 0 THEN
+    RAISE EXCEPTION 'A quantidade da baixa do estoque precisa ser um número igual ou maior que zero.'
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
+  -- 20270216 (ajuste da revisão da rodada 214): a baixa zero não muda nada.
+  -- Devolve o saldo de agora, sem gravar e sem marcar a chave.
+  IF p_qtd = 0 THEN
+    RETURN QUERY
+    SELECT e.quantidade, e.minimo
+      FROM public.estoque_subprodutos e
+     WHERE e.subproduto_id = p_subproduto_id
+       AND e.tenant_id     = public.tenant_atual_id();
+    RETURN;
   END IF;
 
   IF p_op_id IS NOT NULL THEN

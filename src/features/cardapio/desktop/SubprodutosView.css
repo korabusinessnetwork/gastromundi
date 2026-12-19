@@ -668,3 +668,48 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Ajuste da revisão de segurança da rodada 214 (A-2): a tela liberada diz quem
+   liberou e tem o Bloquear, com o mesmo verde do aviso da tela de Estoque. */
+.subprodutos-view__header-acoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.subprodutos-view__btn-liberado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* alvo de toque generoso (princípio nº 1) */
+  padding: 12px 18px;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--gm-green) 33%, transparent);
+  background: color-mix(in srgb, var(--gm-green) 6%, transparent);
+  color: var(--gm-green);
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+.subprodutos-view__btn-bloquear {
+  margin-left: auto;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1.5px solid color-mix(in srgb, var(--gm-green) 33%, transparent);
+  background: transparent;
+  color: var(--gm-green);
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.subprodutos-view__btn-bloquear:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
