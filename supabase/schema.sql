@@ -564,6 +564,7 @@ CREATE TABLE public.venda_itens (
   -- 20270206 (TD038): o combo do item como a baixa de estoque o usou,
   -- {"produtos": [{"id", "quantidade", "nome"}], "escolhas": [{"produtoId", "qtd", "nome"}]}.
   -- Nula sem combo e nas vendas anteriores. Só objeto, até 16384 bytes.
+  -- A venda do delivery grava a composição desde 20270212 (TD039).
   composicao          jsonb,
   CONSTRAINT venda_itens_composicao_valida CHECK (
     composicao IS NULL OR (jsonb_typeof(composicao) = 'object' AND octet_length(composicao::text) <= 16384)

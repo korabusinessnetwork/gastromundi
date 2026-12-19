@@ -20,6 +20,13 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-19",
+    titulo: "Cancelar venda do delivery devolve tudo ao estoque",
+    itens: [
+      { tipo: "corrigido", texto: "Cancelar uma venda do delivery com combo ou com escolha devolve ao estoque todos os produtos do combo e das escolhas, e não só o principal, igual à venda do balcão." },
+    ],
+  },
+  {
     data: "2026-12-18",
     titulo: "Delivery revisado e mais seguro, cancelamentos, retiradas e estoque mais seguros e atualizações do banco",
     itens: [
