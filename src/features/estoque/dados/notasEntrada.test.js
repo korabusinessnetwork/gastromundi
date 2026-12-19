@@ -56,6 +56,15 @@ describe("mensagemDeRecusaNota", () => {
     expect(mensagemDeRecusaNota({ code: "42501" })).toMatch(/peça a um gerente/i);
   });
 
+  // Rodada 214 (20270216): a entrada_estoque, que a importação chama para somar
+  // o saldo, recusa a loja bloqueada pela mensalidade. Não é falta de cargo.
+  it("a loja bloqueada pela mensalidade diz o motivo e onde regularizar, e não culpa o cargo", () => {
+    const texto = mensagemDeRecusaNota({ code: "42501", message: "O estabelecimento está bloqueado pela mensalidade." });
+    expect(texto).toMatch(/bloqueado pela mensalidade/i);
+    expect(texto).toMatch(/minha assinatura/i);
+    expect(texto).not.toMatch(/peça a um gerente/i);
+  });
+
   it("recusa da própria função passa como veio", () => {
     const frase = "Há produto vinculado com quantidade 0 para o estoque. Confira o fator de conversão.";
     expect(mensagemDeRecusaNota({ code: "P0001", message: frase })).toBe(frase);

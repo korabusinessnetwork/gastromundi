@@ -318,6 +318,7 @@
 }
 
 .subprodutos-view__label {
+  display: block;
   font-size: 12px;
   font-weight: 700;
   /* T-16: cinza do tema, que cada estabelecimento ajusta. */
@@ -623,5 +624,47 @@
 }
 .subprodutos-view__confirm-btn-excluir:disabled {   /* excluindo */
   background: var(--gm-faint);
+  cursor: not-allowed;
+}
+
+/* Rodada 214: a senha para mudar a quantidade em estoque e o aviso de que o
+   estoque está liberado. Mesmo cartão discreto dos toggles, para a janela não
+   mudar de cara quando a senha aparece. */
+.subprodutos-view__senha {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--gm-border);
+  border-radius: 10px;
+  background: var(--gm-surface);
+}
+
+.subprodutos-view__senha .subprodutos-view__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 0;
+}
+
+.subprodutos-view__senha-ajuda {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.subprodutos-view__liberado {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gm-green);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.subprodutos-view__modal-fechar:disabled,
+.subprodutos-view__btn-cancelar:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
 }

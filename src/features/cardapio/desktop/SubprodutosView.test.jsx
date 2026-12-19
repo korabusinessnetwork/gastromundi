@@ -12,6 +12,9 @@ vi.mock("@/lib/supabase", async () => {
 });
 
 import SubprodutosView from "./SubprodutosView";
+import {
+  SENHA_NECESSARIA_NO_ESTOQUE, SENHA_RECUSADA_NO_ESTOQUE, LIBERACAO_VENCIDA,
+} from "@/features/estoque/regras/liberacaoEstoque";
 
 const SZ = { pad: 16, padSm: 10 };
 
@@ -202,5 +205,191 @@ describe("SubprodutosView, salvar", () => {
     expect(await screen.findByText(/peça a um gerente ou ao administrador/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /criar subproduto/i })).toBeInTheDocument();
     expect(escritasDiretas()).toHaveLength(0);
+  });
+});
+
+// Rodada 214 (TD048 item 1, migration 20270216): o saldo de subproduto só muda
+// com a senha de um gerente ou admin, a mesma liberação da tela de Estoque. A
+// janela do subproduto pede a senha só quando a quantidade em estoque muda, e
+// manda a quantidade vazia quando ela não mudou (salvar o nome não pede senha
+// nem volta o saldo que uma venda já baixou).
+describe("SubprodutosView, a quantidade em estoque pede a senha", () => {
+  const CHEDDAR = {
+    id: "sp-cheddar",
+    nome: "Cheddar",
+    categoria: "Adicionais",
+    preco: 3,
+    unidade_medida: "Unidade",
+    controla_estoque: true,
+    ativo: true,
+    estoque_subprodutos: { quantidade: 6, minimo: 2 },
+  };
+  const LIBERADO = { data: { liberado: true, autorizado_por: "Gil Gerente", ate: "2026-12-19T12:15:00Z" }, error: null };
+  const chamadas = (nome) => mockSupabase.current.calls.filter((c) => c.rpc === nome);
+
+  beforeEach(() => {
+    respostas({ subprodutos: [CHEDDAR], usos: [] });
+    mockSupabase.current.setRpcResult("salvar_subproduto", { data: "sp-cheddar", error: null });
+  });
+
+  async function abrirCheddar(user) {
+    const tela = render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Cheddar");
+    await user.click(screen.getByRole("button", { name: /editar/i }));
+    return tela;
+  }
+  const campoQuantidade = () => screen.getByLabelText(/qtd\. em estoque/i);
+  const campoSenha = () => screen.queryByLabelText(/senha de um gerente ou admin/i);
+
+  it("editar sem mexer na quantidade salva sem pedir senha e manda a quantidade vazia", async () => {
+    const user = userEvent.setup();
+    await abrirCheddar(user);
+    await user.type(screen.getByDisplayValue("Cheddar"), " cremoso");
+
+    expect(campoSenha()).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /salvar alterações/i }));
+
+    await waitFor(() => expect(chamadas("salvar_subproduto")).toHaveLength(1));
+    expect(chamadas("salvar_subproduto")[0].args[0]).toMatchObject({ p_nome: "Cheddar cremoso", p_quantidade: null, p_minimo: 2 });
+    expect(chamadas("liberar_estoque")).toHaveLength(0);
+  });
+
+  it("mudar a quantidade mostra o campo da senha, com o motivo, antes de salvar", async () => {
+    const user = userEvent.setup();
+    await abrirCheddar(user);
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "10");
+
+    expect(campoSenha()).toBeInTheDocument();
+    expect(screen.getByText(/mudar a quantidade em estoque pede a senha/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Liberar e salvar" })).toBeInTheDocument();
+  });
+
+  it("sem a senha, não grava nada e diz o que falta", async () => {
+    const user = userEvent.setup();
+    await abrirCheddar(user);
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "10");
+    await user.click(screen.getByRole("button", { name: "Liberar e salvar" }));
+
+    expect(await screen.findByText(SENHA_NECESSARIA_NO_ESTOQUE)).toBeInTheDocument();
+    expect(chamadas("liberar_estoque")).toHaveLength(0);
+    expect(chamadas("salvar_subproduto")).toHaveLength(0);
+  });
+
+  it("com a senha, libera no banco e grava a quantidade nova", async () => {
+    mockSupabase.current.setRpcResult("liberar_estoque", LIBERADO);
+    const user = userEvent.setup();
+    await abrirCheddar(user);
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "10");
+    await user.type(campoSenha(), "senha-do-gil");
+    await user.click(screen.getByRole("button", { name: "Liberar e salvar" }));
+
+    await waitFor(() => expect(chamadas("salvar_subproduto")).toHaveLength(1));
+    expect(chamadas("liberar_estoque")[0].args[0]).toEqual({ p_senha: "senha-do-gil" });
+    expect(chamadas("salvar_subproduto")[0].args[0]).toMatchObject({ p_quantidade: 10, p_minimo: 2 });
+    await waitFor(() => expect(screen.queryByText("Editar Subproduto")).not.toBeInTheDocument());
+  });
+
+  it("senha errada mostra o recado e não grava", async () => {
+    mockSupabase.current.setRpcResult("liberar_estoque", { data: { liberado: false, recusa: "senha_incorreta" }, error: null });
+    const user = userEvent.setup();
+    await abrirCheddar(user);
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "10");
+    await user.type(campoSenha(), "errada");
+    await user.click(screen.getByRole("button", { name: "Liberar e salvar" }));
+
+    expect(await screen.findByText(SENHA_RECUSADA_NO_ESTOQUE)).toBeInTheDocument();
+    expect(chamadas("salvar_subproduto")).toHaveLength(0);
+    expect(screen.getByText("Editar Subproduto")).toBeInTheDocument();
+  });
+
+  it("a liberação vencida no banco pede a senha de novo, mantém a janela aberta e apaga a liberação", async () => {
+    mockSupabase.current.setRpcResult("liberar_estoque", LIBERADO);
+    mockSupabase.current.setRpcError("salvar_subproduto", { code: "GME01", message: LIBERACAO_VENCIDA });
+    const user = userEvent.setup();
+    await abrirCheddar(user);
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "10");
+    await user.type(campoSenha(), "senha-do-gil");
+    await user.click(screen.getByRole("button", { name: "Liberar e salvar" }));
+
+    expect(await screen.findByText(LIBERACAO_VENCIDA)).toBeInTheDocument();
+    expect(campoSenha()).toBeInTheDocument();
+    expect(screen.getByText("Editar Subproduto")).toBeInTheDocument();
+    expect(campoQuantidade()).toHaveValue(10);
+    await waitFor(() => expect(chamadas("bloquear_estoque")).toHaveLength(1));
+  });
+
+  it("liberada, a próxima mudança de quantidade na mesma tela não pede a senha e diz quem liberou", async () => {
+    mockSupabase.current.setRpcResult("liberar_estoque", LIBERADO);
+    const user = userEvent.setup();
+    await abrirCheddar(user);
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "10");
+    await user.type(campoSenha(), "senha-do-gil");
+    await user.click(screen.getByRole("button", { name: "Liberar e salvar" }));
+    await waitFor(() => expect(screen.queryByText("Editar Subproduto")).not.toBeInTheDocument());
+
+    await user.click(await screen.findByRole("button", { name: /editar/i }));
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "12");
+
+    expect(campoSenha()).not.toBeInTheDocument();
+    expect(screen.getByText(/estoque liberado por gil gerente/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /salvar alterações/i }));
+    await waitFor(() => expect(chamadas("salvar_subproduto")).toHaveLength(2));
+    expect(chamadas("salvar_subproduto")[1].args[0]).toMatchObject({ p_quantidade: 12 });
+    expect(chamadas("liberar_estoque")).toHaveLength(1);
+  });
+
+  it("criar com a quantidade zero não pede senha; com quantidade, pede", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Cheddar");
+    await user.click(screen.getByRole("button", { name: /novo subproduto/i }));
+    await user.type(screen.getByPlaceholderText(/ex: fritas p/i), "Bacon");
+    await user.type(screen.getByPlaceholderText("0,00"), "4");
+    await user.click(screen.getByRole("button", { name: /controlar estoque/i }));
+
+    expect(campoSenha()).not.toBeInTheDocument();
+    await user.type(campoQuantidade(), "5");
+    expect(campoSenha()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Liberar e criar" })).toBeInTheDocument();
+  });
+
+  it("enquanto confere a senha, Cancelar e fechar ficam parados", async () => {
+    let responder;
+    mockSupabase.current.rpc.mockImplementationOnce((nome, params) => {
+      mockSupabase.current.calls.push({ rpc: nome, args: [params] });
+      return new Promise((r) => { responder = r; });
+    });
+    const user = userEvent.setup();
+    await abrirCheddar(user);
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "10");
+    await user.type(campoSenha(), "senha-do-gil");
+    await user.click(screen.getByRole("button", { name: "Liberar e salvar" }));
+
+    expect(await screen.findByRole("button", { name: "Cancelar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Fechar" })).toBeDisabled();
+    responder({ data: { liberado: false, recusa: "senha_incorreta" }, error: null });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancelar" })).not.toBeDisabled());
+  });
+
+  it("sair da tela liberada apaga a liberação no banco", async () => {
+    mockSupabase.current.setRpcResult("liberar_estoque", LIBERADO);
+    const user = userEvent.setup();
+    const tela = await abrirCheddar(user);
+    await user.clear(campoQuantidade());
+    await user.type(campoQuantidade(), "10");
+    await user.type(campoSenha(), "senha-do-gil");
+    await user.click(screen.getByRole("button", { name: "Liberar e salvar" }));
+    await waitFor(() => expect(chamadas("salvar_subproduto")).toHaveLength(1));
+
+    tela.unmount();
+    await waitFor(() => expect(chamadas("bloquear_estoque")).toHaveLength(1));
   });
 });
