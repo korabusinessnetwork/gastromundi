@@ -27,7 +27,8 @@ da senha no desconto. O que muda:
   isso, e a receita do Financeiro (ou a conta a receber, no fiado) e a nota fiscal dela esperam com ela e
   sobem logo atrás (ajuste 1). O aviso recolhe num selo com o número de vendas guardadas.
 - **A venda que já está no banco e volta pela fila** (resposta perdida na queda de rede) cai no `ja_existia`
-  e sai da fila, com ou sem desconto (ajuste 1).
+  e sai da fila, com ou sem desconto (ajuste 1). Se ela volta com o estabelecimento bloqueado pela
+  mensalidade, fica guardada até a regularização, e o aviso a libera em vez de mostrar a recusa (ajuste 2).
 - **A taxa de serviço negativa é recusada** (GMD02, ajuste 1): ela fechava a conta e dava desconto sem senha.
 - O acréscimo continua sem senha e sem trava; desligar a taxa de serviço continua livre; todo desconto
   continua pedindo senha, de qualquer valor (decisões do integrador).
@@ -101,7 +102,11 @@ da senha no desconto. O que muda:
     (resposta, não erro, para a falha contada não ser desfeita); muitas tentativas sobem como erro, com a
     frase do banco, e a tela mostra no campo da senha.
   - **A venda já gravada não recebe autorização** (22023): a autorização só vale na gravação. Com o atalho do
-    gatilho, a venda já gravada nunca fica guardada, então o aviso não chega a pedir essa autorização.
+    gatilho, a venda já gravada só fica guardada num caso: o reenvio dela chega com o estabelecimento bloqueado
+    pela mensalidade, e a regra `vendas_assinatura_select` esconde a venda da consulta do gatilho, que roda com
+    o login de quem grava. Regularizada a mensalidade, o aviso recebe essa recusa ("Esta venda já foi
+    registrada") e libera a venda, sem gravar autorização; o reenvio seguinte cai no `ja_existia` e a tira da
+    fila e do aviso (ajuste 2, corrige a frase anterior, que dizia que a venda já gravada nunca ficava guardada).
   - **Recuo** quando a função ainda não existe (PGRST202 ou 42883): a senha é conferida à parte pela
     `verificar_senha_admin`, como antes, sem dono da senha na tela.
   - **A recusa do banco no Receber** (GMD01 ou GMD02) tem frase própria no checkout. Para isso o
@@ -134,6 +139,8 @@ balcão, o que aconteceu ("o dinheiro já foi recebido, mas a venda ainda não e
 venda (comanda, total, desconto) e o que fazer (chamar um gerente), com o campo da senha e um botão só,
 que fica parado até a senha ser digitada. Quem não pode digitar a senha lê quem precisa entrar, em vez de
 receber uma recusa do banco. O aviso sai da frente num toque (Recolher) sem esconder que há venda guardada.
+A venda que já tinha entrado no caixa sai do aviso do mesmo jeito que a autorizada, em vez de mostrar uma
+recusa ("Esta venda já foi registrada") que contradiz o próprio aviso (ajuste 2).
 
 ## 4. Arquivos afetados
 - `supabase/migrations/20270212_desconto_com_autorizacao.sql` (nova)
@@ -153,7 +160,8 @@ receber uma recusa do banco. O aviso sai da frente num toque (Recolher) sem esco
 - `src/context/OfflineProvider.jsx` (`vendasGuardadas` e `liberarVendaGuardada`)
 - `src/app/CoordenacaoDaCarga.jsx` (o aviso, o indicador sem as guardadas, a releitura das comandas)
 - `src/features/caixa/hooks/useVendaGuardada.js`, `src/features/caixa/desktop/AvisoVendasGuardadas.jsx`,
-  `VendaGuardada.jsx` e `AvisoVendasGuardadas.css` (novos)
+  `VendaGuardada.jsx` e `AvisoVendasGuardadas.css` (novos); ajuste 2: `useVendaGuardada` libera a venda que o
+  banco diz já registrada, e `descontoNoBanco.js` ganhou `vendaJaRegistradaNoBanco` e a frase do banco
 - `src/test/mockApp.jsx` (padrões novos do contexto)
 - `docs/03_REGRAS_DE_NEGOCIO/PDV.md` (a regra do desconto, agora conferida no banco)
 - Testes novos: `src/lib/descontoComAutorizacaoSqlGuard.test.js`,
@@ -244,6 +252,11 @@ receber uma recusa do banco. O aviso sai da frente num toque (Recolher) sem esco
   dupla no banco nem na tela.
 - **Venda com desconto gravada antes da migration (ou pelo recuo), com a resposta perdida, reenviada depois**:
   cai no `ja_existia` e sai da fila, sem aviso (ajuste 1; antes ficava presa no aviso para sempre).
+- **A mesma venda reenviada com o estabelecimento bloqueado pela mensalidade**: o gatilho não a enxerga, ela
+  recebe GMD01 e fica guardada com o aviso. Enquanto a mensalidade está bloqueada, a senha no aviso volta a
+  frase da mensalidade. Regularizada, a senha no aviso libera a venda (o banco diz que ela já foi registrada),
+  e o reenvio a tira da fila e do aviso, sem gravar nada (ajuste 2; antes ficava no aviso para sempre, dizendo
+  que não tinha entrado no caixa).
 - **Venda guardada com a receita e a nota atrás dela**: as duas ficam guardadas com a venda e sobem logo depois
   dela, quando o gerente autoriza. No fiado, a conta a receber é a mesma operação e também espera.
 - **Garçom ou outro cargo logado no aparelho com venda guardada**: o aviso mostra a venda e pede para entrar
@@ -260,13 +273,24 @@ receber uma recusa do banco. O aviso sai da frente num toque (Recolher) sem esco
 ## 7. Ordem segura de publicação
 1. Deploy do app primeiro. O app novo funciona com e sem a migration: sem a `autorizar_desconto`, confere a
    senha à parte e aplica o desconto como antes, e a venda passa porque não há gatilho.
-2. **Antes de aplicar a migration, cada caixa precisa estar na versão nova** (ajuste 1, corrige o que estava
-   aqui). Recarregar a página NÃO troca a versão: o app é instalado com atualização por aviso (`registerType:
-   "prompt"`), e a versão nova fica esperando até alguém tocar em **Atualizar** no aviso "Versão nova do sistema
-   pronta", ou até todas as abas do sistema serem fechadas. Com a aba na frente, como fica a do PDV no turno, o
-   aviso aparece e espera o toque. Então: depois do deploy, em cada computador e celular de caixa, tocar em
-   Atualizar (ou fechar todas as abas e abrir de novo), conferir que o aviso de versão nova sumiu, e só então
-   aplicar a migration.
+2. **Antes de aplicar a migration, cada caixa precisa estar na versão nova** (ajuste 2, corrige o ajuste 1).
+   Duas coisas do app decidem o passo. Primeiro, o aparelho só procura versão nova quando a página carrega, ou
+   quando a aba volta a ficar visível depois de pelo menos 5 minutos escondida (`src/main.jsx` e
+   `src/lib/checagemDeVersao.js`); não há procura periódica. A aba do PDV que fica na frente o turno inteiro,
+   aberta antes do deploy, nunca procura a versão nova, e o aviso "Versão nova do sistema pronta" nunca aparece
+   nela. Segundo, achar a versão nova não basta: o app é instalado com atualização por aviso (`registerType:
+   "prompt"`), e a versão nova fica esperando o toque em **Atualizar**. Recarregar só faz procurar; fechar as
+   abas e abrir de novo também não basta sozinho, porque o app abre com a versão velha guardada no aparelho,
+   baixa a nova por trás e mostra o aviso de novo. Então, depois do deploy, em cada computador e celular de
+   caixa, e em cada aba do sistema aberta nele (o mais simples é deixar uma aba só por aparelho):
+   1. recarregue a página (é o que faz o aparelho procurar a versão nova; recarregar sozinho não troca a
+      versão);
+   2. espere o aviso "Versão nova do sistema pronta" (leva alguns segundos, o tempo de baixar a versão nova) e
+      toque em **Atualizar**;
+   3. depois recarregue mais uma vez, com internet, e confira que o aviso não volta.
+
+   Só então aplique a migration. A aba que não foi recarregada continua rodando o código velho, mesmo depois que
+   outra aba do mesmo aparelho tocou em Atualizar: o código já carregado não muda sem recarregar.
 3. Aplicar a migration `20270212_desconto_com_autorizacao.sql` no SQL Editor, **com a internet do salão
    estável**, de preferência fora do movimento.
 4. O que acontece com quem ficou na versão velha. A aba velha deixa de gravar venda com desconto: ela confere
@@ -274,7 +298,11 @@ receber uma recusa do banco. O aviso sai da frente num toque (Recolher) sem esco
    registrar o pagamento" (nada é gravado errado). A venda com desconto que a aba velha deixou na fila sem
    internet: se quem a reenvia é o app novo, ela fica guardada com o aviso no caixa até um gerente autorizar;
    **se quem a reenvia é a própria aba velha, ela é descartada**, porque a aba velha não tem o destino
-   "guardar" e descarta toda recusa, como antes. Esse é o caso exato que o dono decidiu (desconto lançado sem
+   "guardar" e descarta toda recusa, como antes. E a aba velha descarta também a venda que a aba nova do mesmo
+   aparelho já tinha guardado (ajuste 2): a fila é uma só para todas as abas do aparelho (IndexedDB,
+   sincronizado entre as abas), o código velho não conhece o carimbo `retida`, e, quando a aba velha pega a vez
+   de enviar a fila, reenvia a venda guardada, recebe GMD01 e a descarta. Uma venda que já estava no aviso ("O
+   dinheiro já foi recebido...") some sem rastro. Esse é o caso exato que o dono decidiu (desconto lançado sem
    internet numa aba antiga, e a internet volta): a aba antiga reenvia assim que a rede volta, recebe GMD01 e
    descarta a venda, com o dinheiro na gaveta e a comanda já apagada pela mesma fila. **Por isso o passo 2 não
    é opcional.**
@@ -320,10 +348,13 @@ editado.
   enfileirou e o banco depois guardou (só no recuo, com a migration aplicada entre aplicar e Receber, sem
   internet) continua na lista de vendas da tela até recarregar. A da aba velha, que é o caso esperado, não
   aparece na tela do app novo.
-- **A aba velha que drena a própria fila** descarta a venda recusada (ela não tem o código novo), e também
-  sobe a receita da venda guardada por outra aba, porque não conhece o carimbo `retida` (a receita bate na
-  chave estrangeira e é descartada). Recarregar NÃO resolve (seção 7). Mitigado pela ordem segura: todo caixa
-  na versão nova, pelo botão Atualizar, antes da migration. **O caso que o dono decidiu (guardar a venda com
+- **A aba velha que drena a fila do aparelho** descarta a venda recusada (ela não tem o código novo). Como a
+  fila é uma só para todas as abas do aparelho e o código velho não conhece o carimbo `retida`, ela também
+  reenvia a venda que a aba nova já tinha guardado, recebe GMD01 e a descarta, e sobe a receita dessa venda,
+  que bate na chave estrangeira e é descartada (ajuste 2): uma venda que já estava no aviso some sem rastro
+  quando uma aba velha do mesmo aparelho pega a vez de enviar a fila. Recarregar sozinho NÃO resolve (seção 7).
+  Mitigado pela ordem segura: todas as abas de todo caixa na versão nova antes da migration, pelo passo 2 da
+  seção 7. **O caso que o dono decidiu (guardar a venda com
   aviso, sem sumir) ainda perde a venda quando quem reenvia é a aba antiga.** Fechar isso no banco pede uma
   janela de transição, decisão do dono: por um prazo curto depois da migration, a venda com desconto sem
   autorização seria aceita com uma marca para a gerência conferir (ou iria para uma quarentena no banco, fora
@@ -414,3 +445,73 @@ aplicando duas vezes. A migration continua não aplicada no Supabase, e foi edit
 aplicar). Nada do delivery foi editado; a venda do delivery continua passando pelo gatilho sem conferência
 (cenário 103, bloco 9).
 
+## Ajuste 2 da revisão (2026-12-19)
+O revisor independente apontou um ponto obrigatório e dois menores. Cada um foi conferido no código antes de
+mexer; todos se confirmaram.
+
+**Obrigatório**
+1. **A ordem segura do ajuste 1 ainda não garantia a versão nova em cada caixa.** Confirmado: `src/main.jsx`
+   registra o service worker com `registerType: "prompt"` e liga só a `instalarChecagemDeVersao`, que procura
+   versão nova quando a aba volta a ficar visível depois de pelo menos 5 minutos; fora isso, o navegador só
+   procura quando a página carrega. Não há procura periódica. A aba do PDV que fica na frente o turno inteiro,
+   aberta antes do deploy, nunca procura, então o aviso "Versão nova do sistema pronta" nunca aparece nela: a
+   frase "Com a aba na frente, como fica a do PDV no turno, o aviso aparece e espera o toque" era falsa para
+   essa aba, e o passo "conferir que o aviso de versão nova sumiu" passava justamente nela. Fechar as abas e
+   abrir de novo também não bastava sozinho: o app abre com a versão velha guardada no aparelho e só depois
+   baixa a nova, de novo com o aviso. Correção: o passo 2 da seção 7 foi reescrito como o revisor propôs
+   (recarregar para procurar, esperar o aviso, tocar em Atualizar, recarregar de novo com internet e conferir
+   que o aviso não volta), sem a frase falsa, e a linha igual do cabeçalho da migration também. Acrescentei,
+   conferido no mesmo código, que o passo vale para cada aba aberta no aparelho: o toque em Atualizar numa aba
+   troca a versão guardada, mas a outra aba já aberta continua rodando o código velho até recarregar. A
+   migration mudou só no comentário e continua não aplicada.
+
+**Menores**
+2. **O resíduo da aba velha dizia menos do que acontece** (corrigido no texto). Confirmado em
+   `src/lib/offline/storageIdb.js` (a fila mora num IndexedDB espelhado entre as abas por um
+   `BroadcastChannel`) e em `src/app/useDrenoFilaOffline.js` (uma aba por vez envia a fila, pela trava entre
+   abas). O código velho não conhece o carimbo `retida`, então a aba velha reenvia também a venda que a aba nova
+   guardou, recebe GMD01 e a descarta. O passo 4 da seção 7 e o resíduo dizem isso agora; a mitigação continua
+   a mesma, com o passo 2 corrigido.
+3. **A venda já gravada ficava no aviso para sempre quando o reenvio chegava com a mensalidade bloqueada**
+   (corrigido). Confirmado: a regra `vendas_assinatura_select` (20260720) esconde as vendas da consulta do
+   atalho do gatilho, que roda com o login de quem grava; o reenvio recebe GMD01 e fica guardado; regularizada a
+   mensalidade, as passadas pulam a venda guardada, e a senha certa no aviso voltava "22023 Esta venda já foi
+   registrada, e o desconto dela não muda mais.". Correção, a que o revisor propôs: quando a
+   `autorizar_desconto` recusa com essa frase (`vendaJaRegistradaNoBanco`, com o código 22023 e a frase que a
+   guarda confere com a migration), o `useVendaGuardada` libera a venda (`liberarVendaGuardada` e
+   `aoLiberar`), sem mostrar a recusa; a passada seguinte cai no `ja_existia` e a tira da fila e do aviso. Não
+   pede a senha certa (a função recusa a venda já gravada antes de conferir a senha), e não precisa: nada é
+   autorizado nem gravado, e a venda só sai da fila se o banco a tiver (se não tivesse, voltaria GMD01 e ficaria
+   guardada de novo). Optei por não mexer no atalho do gatilho, que continua recortado pelo login de quem grava
+   (o id de outra loja não o abre). A frase da seção 3 foi ajustada.
+
+**Critérios novos**
+31. A ordem segura da seção 7 pede, em cada aba de cada aparelho de caixa, recarregar para procurar a versão
+    nova, esperar o aviso, tocar em Atualizar e recarregar de novo com internet conferindo que o aviso não
+    volta; não diz mais que o aviso aparece sozinho na aba que fica na frente; o cabeçalho da migration diz o
+    mesmo. Prova: seção 7 e cabeçalho de `20270212_desconto_com_autorizacao.sql` (documento, sem teste).
+32. O passo 4 da seção 7 e o resíduo da aba velha dizem que ela descarta também a venda que a aba nova do mesmo
+    aparelho já tinha guardado. Prova: seção 7 e Resíduos (documento, sem teste).
+33. A venda guardada que o banco diz já registrada sai da guarda sem gravar autorização, o reenvio cai no
+    `ja_existia` e ela sai da fila e do aviso; outra recusa de parâmetro continua no aviso, com a venda guardada.
+    No banco: com a mensalidade bloqueada, o reenvio da venda já gravada recebe GMD01; regularizada, a
+    autorização dela é recusada com a frase que o app usa, com qualquer senha e sem gastar tentativa, e o
+    reenvio cai no `ja_existia`. Prova: `AppContext.vendaGuardadaNaFila.test.jsx`, "a venda guardada que o
+    banco diz já registrada sai da guarda e da fila, sem gravar nada"; `AvisoVendasGuardadas.test.jsx`, "a venda
+    que o banco diz já registrada sai da guarda..." e "outra recusa de parâmetro fica no aviso...";
+    `descontoNoBanco.test.js`, "vendaJaRegistradaNoBanco"; guarda, "as frases da janela são as que o banco
+    devolve"; cenário 103, bloco 14.
+
+**Resultado do ajuste.** 33 de 33 critérios em sim. Testes novos: 5 (2 nas regras, 2 no aviso, 1 no contexto
+da fila), mais a conferência da frase na guarda e 6 conferências novas no cenário 103 (103 ao todo). Vistos
+falhando antes, pelo motivo certo: no aviso, a senha certa com a resposta "Esta venda já foi registrada" não
+liberava a venda ("expected vi.fn() to be called with arguments: [ 'u-1' ]"); no contexto da fila, a venda
+continuava guardada e o reenvio não acontecia ("expected [ ... ] to have a length of 2 but got 1"); nas regras,
+a função e a frase não existiam; na guarda, a frase não existia no módulo de regras. "outra recusa de parâmetro
+fica no aviso" passou já antes e descreve o que continua. O bloco 14 do cenário 103 passou já antes, porque o
+banco não mudou: a primeira conferência reproduz a prova do revisor (GMD01 com a mensalidade bloqueada), e as
+outras provam o contrato em que a correção do app se apoia (a recusa com a frase, sem gastar tentativa, e o
+`ja_existia` depois). Os pontos 1 e 2 são de documento, sem teste. `npm run lint` sem erro; `npm test` 517
+arquivos e 7285 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1039 conferências, 0 falhas,
+com a migration aplicando duas vezes. A migration mudou só no comentário do cabeçalho e continua não aplicada
+no Supabase. Nada do delivery foi editado.

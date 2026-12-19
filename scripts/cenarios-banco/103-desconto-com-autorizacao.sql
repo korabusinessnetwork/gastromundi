@@ -528,3 +528,39 @@ SELECT teste.conferir((SELECT valor_ajuste = -20 AND total = 80 FROM public.vend
   '13. as vendas já gravadas ficaram como estavam, e as de taxa negativa não entraram');
 SELECT teste.conferir(teste.autorizacoes103() = 0, '13. nenhuma autorização foi pedida');
 ROLLBACK;
+
+-- 14. Ajuste 2 da revisão. Com o estabelecimento bloqueado pela mensalidade, a
+-- regra vendas_assinatura_select esconde as vendas da consulta do gatilho: o
+-- reenvio da venda com desconto já gravada não abre o atalho do bloco 13,
+-- recebe GMD01 e fica guardada no aparelho. Regularizada a mensalidade, a
+-- autorizar_desconto recusa a venda já gravada com a frase que o aviso usa
+-- para liberá-la (vendaJaRegistradaNoBanco), sem gastar tentativa, e o
+-- reenvio seguinte cai no ja_existia, que a tira da fila sem gravar nada.
+BEGIN;
+SELECT teste.funcionarios103();
+-- Gravada antes da migration (como dono do banco, que o gatilho não confere).
+INSERT INTO public.vendas (id, subtotal, valor_ajuste, total, tenant_id) VALUES ('v103-141', 100, -20, 80, :A);
+INSERT INTO public.assinaturas (tenant_id, status, data_vencimento, carencia_dias)
+VALUES (:A, 'cancelado', current_date + 30, 3)
+ON CONFLICT (tenant_id) DO UPDATE SET status = 'cancelado';
+SELECT teste.como_funcionario103('caixa', :A, 'c1030000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.sem_autorizacao103(teste.venda103('{"id": "v103-141", "subtotal": 100, "valor_ajuste": -20, "total": 80}'::jsonb)),
+  '14. com a mensalidade bloqueada, o reenvio da venda já gravada não enxerga a venda e recebe GMD01 (a venda fica guardada)');
+RESET ROLE;
+DELETE FROM public.assinaturas WHERE tenant_id = :A;
+SELECT teste.como_funcionario103('caixa', :A, 'c1030000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.autorizar103('v103-141', 'fixo', 20, 100, 'senha-do-gil') ->> 'erro'
+                      = '22023 Esta venda já foi registrada, e o desconto dela não muda mais.',
+  '14. regularizada a mensalidade, a autorização da venda já gravada é recusada com a frase que o aviso usa para liberá-la');
+SELECT teste.conferir(teste.autorizar103('v103-141', 'fixo', 20, 100, 'senha-errada') ->> 'erro'
+                      = '22023 Esta venda já foi registrada, e o desconto dela não muda mais.',
+  '14. a mesma recusa com qualquer senha, antes de conferir a senha');
+SELECT teste.conferir(teste.venda103('{"id": "v103-141", "subtotal": 100, "valor_ajuste": -20, "total": 80}'::jsonb) = 'ja_existia',
+  '14. liberada, o reenvio cai no ja_existia e sai da fila');
+RESET ROLE;
+SELECT teste.conferir(teste.falhas103('c1030000-0000-0000-0000-00000000000a') = 0,
+  '14. a recusa da venda já gravada não gastou tentativa');
+SELECT teste.conferir((SELECT count(*) = 1 AND bool_and(valor_ajuste = -20 AND total = 80) FROM public.vendas WHERE id = 'v103-141')
+                  AND teste.autorizacoes103() = 0,
+  '14. a venda ficou como estava, e nenhuma autorização foi gravada');
+ROLLBACK;

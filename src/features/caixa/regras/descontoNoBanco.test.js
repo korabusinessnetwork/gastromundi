@@ -20,6 +20,8 @@ import {
   uidsParaLiberar,
   cargoAutorizaNoAparelho,
   contarOpsGuardadas,
+  VENDA_JA_REGISTRADA_NO_DESCONTO,
+  vendaJaRegistradaNoBanco,
 } from "./descontoNoBanco";
 
 describe("os códigos e a folga são os da migration 20270212", () => {
@@ -219,5 +221,26 @@ describe("contarOpsGuardadas, o que não entra no indicador de envio", () => {
     expect(contarOpsGuardadas([])).toBe(0);
     expect(contarOpsGuardadas(null)).toBe(0);
     expect(contarOpsGuardadas([null, 3])).toBe(0);
+  });
+});
+
+// Ajuste 2 da revisão: com o estabelecimento bloqueado pela mensalidade, a regra
+// de leitura das vendas esconde a venda já gravada da consulta do gatilho, e o
+// reenvio dela fica guardado. Regularizada a mensalidade, a autorizar_desconto
+// recusa com "Esta venda já foi registrada": a venda já está no caixa, e o aviso
+// não pode ficar dizendo o contrário para sempre.
+describe("vendaJaRegistradaNoBanco, a recusa que diz que a venda guardada já está no banco", () => {
+  it("é a frase da autorizar_desconto, com o código de parâmetro recusado", () => {
+    expect(VENDA_JA_REGISTRADA_NO_DESCONTO).toBe("Esta venda já foi registrada, e o desconto dela não muda mais.");
+    expect(vendaJaRegistradaNoBanco({ data: null, error: { code: "22023", message: VENDA_JA_REGISTRADA_NO_DESCONTO } })).toBe(true);
+  });
+
+  it("as outras recusas de parâmetro, a senha errada, a autorização e a falta de internet não são", () => {
+    expect(vendaJaRegistradaNoBanco({ data: null, error: { code: "22023", message: "O desconto não pode ser maior que a conta." } })).toBe(false);
+    expect(vendaJaRegistradaNoBanco({ data: null, error: { code: "42501", message: VENDA_JA_REGISTRADA_NO_DESCONTO } })).toBe(false);
+    expect(vendaJaRegistradaNoBanco({ data: { autorizado: false, recusa: "senha_incorreta", mensagem: SENHA_RECUSADA_NO_DESCONTO }, error: null })).toBe(false);
+    expect(vendaJaRegistradaNoBanco({ data: { autorizado: true, autorizado_por: "Gil Gerente" }, error: null })).toBe(false);
+    expect(vendaJaRegistradaNoBanco({ data: null, error: { message: "TypeError: Failed to fetch" } })).toBe(false);
+    expect(vendaJaRegistradaNoBanco(undefined)).toBe(false);
   });
 });

@@ -102,6 +102,38 @@ describe("AvisoVendasGuardadas", () => {
     expect(liberarVendaGuardada).not.toHaveBeenCalled();
   });
 
+  // Ajuste 2 da revisão: a venda já gravada, reenviada com o estabelecimento
+  // bloqueado pela mensalidade, fica guardada (o gatilho não a enxerga), e
+  // depois de regularizar a senha certa voltava "Esta venda já foi registrada".
+  // A venda ficava no aviso para sempre, dizendo que não entrou no caixa.
+  it("a venda que o banco diz já registrada sai da guarda e vai para o reenvio, que a tira da fila", async () => {
+    autorizarDescontoNoBanco.mockResolvedValueOnce({
+      data: null,
+      error: { code: "22023", message: "Esta venda já foi registrada, e o desconto dela não muda mais." },
+    });
+    montar([comDesconto]);
+    fireEvent.change(senha(), { target: { value: "senha-do-gil" } });
+    await act(async () => { fireEvent.click(botao()); });
+
+    expect(liberarVendaGuardada).toHaveBeenCalledWith("u-1");
+    expect(aoLiberar).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("outra recusa de parâmetro fica no aviso, e a venda continua guardada", async () => {
+    autorizarDescontoNoBanco.mockResolvedValueOnce({
+      data: null,
+      error: { code: "22023", message: "O desconto não pode ser maior que a conta." },
+    });
+    montar([comDesconto]);
+    fireEvent.change(senha(), { target: { value: "senha-do-gil" } });
+    await act(async () => { fireEvent.click(botao()); });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("O desconto não pode ser maior que a conta.");
+    expect(liberarVendaGuardada).not.toHaveBeenCalled();
+    expect(aoLiberar).not.toHaveBeenCalled();
+  });
+
   it("a venda cuja conta não fecha fica guardada sem o campo da senha, com o que fazer", () => {
     montar([comDesconto, contaQueNaoFecha]);
     expect(screen.getByText("2 vendas estão guardadas neste aparelho")).toBeInTheDocument();

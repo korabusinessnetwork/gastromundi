@@ -92,9 +92,15 @@
 -- deixa de gravar venda com desconto depois desta migration, até trocar de
 -- versão, e a venda com desconto que estava na fila dele fica guardada no
 -- aparelho, com aviso, quando o app novo a reenvia. A aba velha que reenvia
--- a própria fila descarta a venda recusada: antes desta migration, cada caixa
--- precisa estar na versão nova (o botão Atualizar do aviso de versão nova, ou
--- todas as abas fechadas; recarregar a página não troca a versão).
+-- a fila descarta a venda recusada, e também a que a aba nova do mesmo
+-- aparelho já tinha guardado (a fila é uma só para todas as abas). Ajuste 2
+-- da revisão: antes desta migration, em cada computador e celular de caixa,
+-- recarregar a página (é o que faz o aparelho procurar a versão nova;
+-- recarregar sozinho não troca a versão), esperar o aviso "Versão nova do
+-- sistema pronta" e tocar em Atualizar; depois recarregar mais uma vez, com
+-- internet, e conferir que o aviso não volta. A aba que fica na frente o
+-- turno inteiro, aberta antes do deploy, não procura a versão nova sozinha,
+-- e o aviso nunca aparece nela.
 --
 -- Idempotente: CREATE TABLE IF NOT EXISTS, CREATE OR REPLACE, DROP ... IF
 -- EXISTS. RODAR MANUALMENTE no SQL Editor, depois do deploy do app.

@@ -7,6 +7,7 @@ import {
   CODIGO_CONTA_NAO_FECHA,
   SENHA_RECUSADA_NO_DESCONTO,
   SENHA_NECESSARIA_NO_DESCONTO,
+  VENDA_JA_REGISTRADA_NO_DESCONTO,
   FOLGA_DA_CONTA,
 } from "@/features/caixa/regras/descontoNoBanco";
 import { RECUSA_DA_MENSALIDADE_NO_BANCO } from "@/features/caixa/regras/avisosDoCancelamento";
@@ -254,6 +255,8 @@ describe(`desconto com a autorização registrada no banco (${NOME})`, () => {
     const corpo = corpoDe(SQL, `CREATE OR REPLACE FUNCTION ${FUNCAO}`);
     expect(corpo).toContain(`'${SENHA_RECUSADA_NO_DESCONTO}'`);
     expect(corpo).toContain(`'${SENHA_NECESSARIA_NO_DESCONTO}'`);
+    // Ajuste 2 da revisão: o aviso da venda guardada a libera com esta recusa.
+    expect(corpo).toMatch(new RegExp(`RAISE EXCEPTION '${escapar(VENDA_JA_REGISTRADA_NO_DESCONTO)}'\\s+USING ERRCODE = 'invalid_parameter_value';`));
   });
 
   it("não mexe na gravação da venda nem no delivery", () => {

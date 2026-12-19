@@ -28,6 +28,10 @@ const banco = vi.hoisted(() => ({
   // Receitas do Financeiro gravadas (ajuste 1 da revisão), e as recusadas.
   lancamentos: [],
   lancamentosRecusados: [],
+  // Ajuste 2 da revisão: com o estabelecimento bloqueado pela mensalidade, a
+  // regra vendas_assinatura_select esconde as vendas da consulta do gatilho, e
+  // a autorizar_desconto recusa pela mensalidade.
+  mensalidadeBloqueada: false,
 }));
 
 const mockSupabase = vi.hoisted(() => {
@@ -96,8 +100,9 @@ const mockSupabase = vi.hoisted(() => {
         if (nome === "registrar_venda_completa") {
           if (banco.recusarProxima) { const e = banco.recusarProxima; banco.recusarProxima = null; return { data: null, error: e }; }
           // O gatilho da 20270212 deixa a venda já gravada seguir para a chave
-          // única (ajuste 1 da revisão): o reenvio dela cai no ja_existia.
-          if (banco.vendas.has(args.p_venda.id)) return { data: "ja_existia", error: null };
+          // única (ajuste 1 da revisão): o reenvio dela cai no ja_existia. Com a
+          // mensalidade bloqueada, o gatilho não enxerga a venda (ajuste 2).
+          if (banco.vendas.has(args.p_venda.id) && !banco.mensalidadeBloqueada) return { data: "ja_existia", error: null };
           // O gatilho da 20270212: desconto sem a autorização desta venda.
           const autorizado = banco.autorizacoes.get(args.p_venda.id);
           if (args.p_venda.valor_ajuste < 0 && !(autorizado && -args.p_venda.valor_ajuste <= autorizado.p_valor + 0.01)) {
@@ -109,6 +114,13 @@ const mockSupabase = vi.hoisted(() => {
           return { data: "gravada", error: null };
         }
         if (nome === "autorizar_desconto") {
+          // A ordem da função: a mensalidade e a venda já gravada antes da senha.
+          if (banco.mensalidadeBloqueada) {
+            return { data: null, error: { code: "42501", message: "O estabelecimento está bloqueado pela mensalidade." } };
+          }
+          if (banco.vendas.has(args.p_venda_id)) {
+            return { data: null, error: { code: "22023", message: "Esta venda já foi registrada, e o desconto dela não muda mais." } };
+          }
           if (args.p_senha !== "senha-do-gil") {
             return { data: { autorizado: false, recusa: "senha_incorreta", mensagem: "Senha incorreta. Apenas admin ou gerente pode dar desconto." }, error: null };
           }
@@ -228,7 +240,7 @@ beforeEach(() => {
     online: true, vendas: new Map(), vendaItens: [], vendaPagamentos: [], comandasApagadas: [],
     saldo: new Map([[1, 50], [4, 40]]), opsAplicadas: new Set(), escritasNegadasPorRede: 0,
     perderRespostaDaProximaBaixa: false, rpcs: [], autorizacoes: new Map(), recusarProxima: null,
-    lancamentos: [], lancamentosRecusados: [],
+    lancamentos: [], lancamentosRecusados: [], mensalidadeBloqueada: false,
     // Rodada 193 (C9): a fila só é reenviada com alguém logado. O caixa entra
     // como no salão: sessão no Auth, token guardado e perfil ativo.
     sessao: { access_token: TOKEN_DE_TESTE, user: { id: PERFIL_DE_TESTE.auth_id } },
@@ -417,6 +429,45 @@ describe("venda com desconto sem autorização que chega pela fila (rodada 210)"
     expect(filaOffline.tamanho()).toBe(0);
     expect(app.current.vendasGuardadas).toEqual([]);
     expect(screen.queryByText("Uma venda está guardada neste aparelho")).toBeNull();
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+  // Ajuste 2 da revisão: a venda com desconto já gravada sem autorização volta
+  // pela fila com o estabelecimento bloqueado pela mensalidade. A regra de
+  // leitura das vendas a esconde da consulta do gatilho, e ela fica guardada.
+  // Regularizada a mensalidade, a senha do gerente no aviso voltava "Esta venda
+  // já foi registrada", e a venda ficava no aviso para sempre, dizendo que não
+  // entrou no caixa (o caso está no cenário 103, bloco 14).
+  it("a venda guardada que o banco diz já registrada sai da guarda e da fila, sem gravar nada", async () => {
+    const app = montar();
+    await act(async () => {});
+    await rede(false);
+    await act(async () => {
+      await app.current.addSale(VENDA_COM_DESCONTO);
+    });
+    // A primeira tentativa chegou ao banco (antes da migration); a resposta se perdeu.
+    banco.vendas.set("venda-aba-antiga", { id: "venda-aba-antiga", valor_ajuste: -5, total: 45 });
+    banco.mensalidadeBloqueada = true;
+    await rede(true);
+    expect(filaOffline.tamanho()).toBe(1);
+    expect(app.current.vendasGuardadas).toEqual([expect.objectContaining({ vendaId: "venda-aba-antiga" })]);
+
+    // A mensalidade é regularizada. A venda guardada não sobe sozinha.
+    banco.mensalidadeBloqueada = false;
+    await rede(false);
+    await rede(true);
+    expect(gravacoesDa("venda-aba-antiga")).toHaveLength(1);
+    expect(filaOffline.tamanho()).toBe(1);
+
+    // No aviso, o banco diz que a venda já está registrada: ela sai da guarda,
+    // o reenvio cai no ja_existia e ela sai da fila e do aviso.
+    await digitarSenhaEAutorizar("senha-do-gil");
+    expect(gravacoesDa("venda-aba-antiga")).toHaveLength(2);
+    expect(filaOffline.tamanho()).toBe(0);
+    expect(app.current.vendasGuardadas).toEqual([]);
+    expect(screen.queryByText("Uma venda está guardada neste aparelho")).toBeNull();
+    // Nada foi gravado: nem autorização, nem outra venda.
+    expect(banco.autorizacoes.size).toBe(0);
+    expect(banco.vendas.get("venda-aba-antiga")).toEqual({ id: "venda-aba-antiga", valor_ajuste: -5, total: 45 });
     expect(reportarFalha).not.toHaveBeenCalled();
   });
 });

@@ -24,6 +24,7 @@ export const FOLGA_DA_CONTA = 0.01;
  */
 export const SENHA_RECUSADA_NO_DESCONTO = "Senha incorreta. Apenas admin ou gerente pode dar desconto.";
 export const SENHA_NECESSARIA_NO_DESCONTO = "Digite a senha de um gerente ou admin para dar o desconto.";
+export const VENDA_JA_REGISTRADA_NO_DESCONTO = "Esta venda já foi registrada, e o desconto dela não muda mais.";
 
 export const DESCONTO_SEM_INTERNET = "Sem internet: a senha do desconto só pode ser conferida online. Confira a rede e tente de novo.";
 export const DESCONTO_NAO_CONFERIDO = "Não foi possível conferir a senha agora. Tente de novo em instantes.";
@@ -88,6 +89,19 @@ export function recusaDoDesconto({ data, error } = {}) {
   if (data?.recusa === "senha_incorreta") return { code: "senha_incorreta", message: data.mensagem || SENHA_RECUSADA_NO_DESCONTO };
   if (data?.recusa === "senha_necessaria") return { code: "senha_necessaria", message: SENHA_NECESSARIA_NO_DESCONTO };
   return { code: "falha", message: DESCONTO_NAO_CONFERIDO };
+}
+
+/**
+ * A autorizar_desconto recusou porque a venda já está no banco (ajuste 2 da
+ * revisão)? Acontece com a venda guardada que já tinha entrado: com o
+ * estabelecimento bloqueado pela mensalidade, a regra de leitura das vendas a
+ * esconde da consulta do gatilho, e o reenvio dela fica guardado em vez de cair
+ * no ja_existia. O aviso então a libera, e o reenvio seguinte a tira da fila.
+ *
+ * @param {{ data?: any, error?: { code?: string, message?: string }|null }} [resposta]
+ */
+export function vendaJaRegistradaNoBanco({ error } = {}) {
+  return error?.code === "22023" && String(error.message ?? "").includes(VENDA_JA_REGISTRADA_NO_DESCONTO);
 }
 
 /**
