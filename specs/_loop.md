@@ -1,3 +1,19 @@
+## Merge da rodada 210 e migration 20270213 aplicada em produção, 2026-12-19
+- Antes do merge, a main tinha recebido a 20270212 do delivery (TD039, outra sessão), já aplicada em produção,
+  e o cenário 103. A main entrou na branch por merge, sem reescrever histórico; a migration do desconto passou a
+  ser a 20270213 e o cenário a 104, com os ids de teste trocados para não esbarrar no cenário do delivery. Depois
+  do merge: lint sem erro, suíte 519 arquivos e 7299 testes, build limpo, cenários 1057 conferências e 0 falhas.
+- PR #296 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a autorização
+  do dono, a 20270213 foi aplicada. Antes: vigia sem diferença, último aceite a 20270212 do delivery, nada da
+  20270213 existente, a função do delivery ainda SECURITY DEFINER e a última venda gravada em 2026-08-10.
+  Depois: as três funções iguais às da migration, a de autorizar só para quem está logado, a consulta do gatilho
+  fechada ao visitante e ao servidor, a função do gatilho fechada aos logins, a tabela com RLS, a regra
+  restritiva por estabelecimento e só leitura da gerência, o gatilho da venda ligado, vigia sem diferença e a
+  20270213 registrada.
+- Com isso o TD036 está resolvido nas quatro partes.
+- Falta o dono: pedir para cada caixa ficar na versão nova (recarregar, Atualizar, recarregar de novo); decidir o
+  TD047.
+- Próximo item recomendado: TD050, venda paga que some da fila sem aviso.
 ## Rodada 210, TD036 parte 4: desconto com a autorização registrada no banco, 2026-12-19
 - Decisões do dono: todo desconto pede a senha de gerente ou admin, também para gerente e admin logados; a
   janela pede só a senha e o banco registra o dono; o banco recusa a venda com desconto sem autorização

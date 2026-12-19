@@ -5,9 +5,13 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## N. Desconto com a autorização registrada no banco (rodada 210, TD036 parte 4)
 
-1. **Aplicar a migration `20270213_desconto_com_autorizacao` só depois que o app novo estiver no ar** (o
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: as três funções iguais
+   às da migration, a de autorizar só para quem está logado, a consulta do gatilho fechada ao visitante e ao
+   servidor, a tabela com isolamento por estabelecimento e leitura só da gerência, o gatilho da venda ligado,
+   o vigia sem diferença e com a 20270213 registrada. O número mudou de 20270212 para 20270213 porque a sessão
+   do delivery usou o 20270212]** **Aplicar a migration `20270213_desconto_com_autorizacao` só depois que o app novo estiver no ar** (o
    merge na main publica o app). O app novo funciona com e sem ela.
-2. **Antes de aplicar, cada caixa na versão nova.** Em cada computador e celular de caixa, e em cada aba do
+2. **Agora: cada caixa na versão nova** (a migration já vale). Em cada computador e celular de caixa, e em cada aba do
    sistema aberta nele: recarregar a página, esperar o aviso "Versão nova do sistema pronta" e tocar em
    Atualizar; depois recarregar mais uma vez, com internet, e conferir que o aviso não volta. Se o aviso não
    aparecer em meio minuto, a aba já está na versão nova. Recarregar sozinho não troca a versão. A aba velha
