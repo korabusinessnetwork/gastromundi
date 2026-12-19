@@ -288,8 +288,10 @@ quanto o sistema contou na gaveta.
   Fechamentos) é relida do banco, já com o fechamento gravado. Nenhum dos dois grava em dobro.
 - **Relógio do aparelho adiantado**: a venda de um aparelho até 10 minutos à frente do servidor conta
   na gaveta na hora; mais que isso, só quando o relógio do servidor chegar a 10 minutos dela. Na
-  janela, a folga é contada pelo relógio do aparelho que mostra a janela, então os dois podem divergir
-  por alguns minutos numa venda nessa faixa; vale o banco.
+  janela, a folga é contada pelo relógio do aparelho que mostra a janela, e a conta da gaveta só é
+  refeita quando muda uma venda, o fundo, a sessão ou um movimento: os dois podem divergir até a próxima
+  venda ou movimento, o que num período calmo passa de alguns minutos. Nesse tempo a janela mostra menos
+  que o banco; vale o banco (integração da rodada).
 - **Fechar e abrir pela API**: a caixa ainda pode fechar o caixa com uma contagem qualquer e abrir de
   novo, e a soma das retiradas sem senha recomeça; mas fica um fechamento gravado com o nome dela e a
   hora do servidor.
@@ -465,3 +467,21 @@ estão na tela; e a gaveta da janela continua igual à do banco.
     lateral oferece Abrir e Fechar Caixa aos mesmos cargos que as duas funções aceitam".
 31. A frase nova não tem travessão nem emoji. Prova: "nenhuma frase de tela tem travessão nem emoji" no
     `caixaNoBanco.test.js`, com a frase nova na lista; `travessaoGuard.test.js` e `emojiGuard.test.js`.
+
+**Resultado do ajuste.** 31 de 31 critérios em sim; 94 conferências no cenário 106 e 1222 nos cenários,
+0 falhas, com a 20270215 aplicando duas vezes; `npm test` 523 arquivos e 7412 testes; lint sem erro e
+build limpo. A migration continua não aplicada.
+
+## Integração da rodada (2026-12-19)
+A revisão do ajuste aprovou com cinco pontos menores, tratados assim:
+- A divergência entre a janela e o banco no relógio adiantado dura até a próxima venda ou movimento, e
+  não "alguns minutos": frase corrigida nos casos-limite.
+- O resultado do ajuste entrou acima.
+- O comentário do fechamento no `DesktopLayout` cita as duas frases do caixa já fechado.
+- **Resíduo:** o fechamento que este aparelho gravou numa tentativa sem resposta, confirmado só pela
+  releitura, não gera o evento `caixa.fechado` nem o registro de atividade `caixa:fechar`. O banco guarda
+  o fechamento com quem fechou e a hora; o registro de atividade e o Jarvas ficam sem ele.
+- **Resíduo para o backlog:** a gaveta da tela do delivery (`DeliveryView.jsx`) e a do Painel
+  (`useDashboard.js`) ainda não usam os dois limites novos; com uma venda maliciosa, a janela de pagamento
+  de entregador mostra mais do que o banco aceita, e o banco recusa com a frase e o valor dele. A nota da
+  gaveta em `supabase/schema.sql` é atualizada na integração.

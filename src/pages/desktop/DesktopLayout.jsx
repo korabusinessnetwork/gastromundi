@@ -166,10 +166,12 @@ export default function DesktopLayout() {
             const { error, statusNaoMudou } = await fecharCaixa(data);
             if (error) {
               notify(error.message, "err");
-              // Fechado em outro aparelho: a tela já mostra o caixa fechado, e
-              // a janela sai com o aviso de que este fechamento não foi
-              // registrado. No resto, a janela fica aberta com a contagem: o
-              // operador precisa saber que o fechamento NÃO foi registrado.
+              // Caixa já fechado: a tela já mostra o caixa fechado e a janela
+              // sai. O aviso diz que este fechamento não foi registrado ou,
+              // depois de uma tentativa sem resposta neste aparelho, que a
+              // anterior pode ter sido (confira em Relatório, Fechamentos). No
+              // resto, a janela fica aberta com a contagem: o operador precisa
+              // saber que o fechamento NÃO foi registrado.
               if (error.code === "caixa_ja_fechado") setShowFechamento(false);
               return { error };
             }
