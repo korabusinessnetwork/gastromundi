@@ -106,6 +106,12 @@ describe("gravarImportacaoDoCardapio", () => {
       .toEqual({ resultado: null, erro: "Um produto veio com preço inválido." });
   });
 
+  it("a mesma chave de uma importação já desfeita avisa, e marca que tentar de novo não adianta (ajuste 2 da revisão)", async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: "P0002", message: "Esta importação já foi desfeita. Mande o PDF de novo." } });
+    expect(await gravarImportacaoDoCardapio({ arquivo: "", chave: "k", criar: [], atualizar: [], grupos: [] }))
+      .toEqual({ resultado: null, erro: "Esta importação já foi desfeita. Mande o PDF de novo.", jaDesfeita: true });
+  });
+
   it("falha de rede (exceção) também vira frase", async () => {
     rpc.mockRejectedValue(new Error("Failed to fetch"));
     expect((await gravarImportacaoDoCardapio({ arquivo: "", criar: [], atualizar: [], grupos: [] })).erro).toMatch(/internet/);

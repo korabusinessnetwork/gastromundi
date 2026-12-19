@@ -12,6 +12,7 @@ import {
   respostaEmDestaque,
   responder,
   montarGravacao,
+  faltamDepois,
   CATEGORIA_SEM_SECAO,
   exemploDeTamanho,
 } from "./planoDoCardapio";
@@ -220,7 +221,8 @@ describe("compararComCadastro", () => {
     );
     expect(r.identicos.map((i) => [i.produto.categoria, i.existente.id])).toEqual([["Pizzas", 20]]);
     expect(r.perguntas.map((p) => [p.produto.categoria, p.tipo, p.existente.id])).toEqual([["Esfihas", "outra-categoria", 20]]);
-    expect(respostasPossiveis(r.perguntas[0])).toEqual(["novo", "atualizar", "manter"]);
+    // a pizza também veio no PDF: atualizar não é oferecido (ajuste 2)
+    expect(respostasPossiveis(r.perguntas[0])).toEqual(["novo", "manter"]);
     expect(respostaEmDestaque(r.perguntas[0])).toBe("novo");
   });
 
@@ -422,6 +424,121 @@ describe("montarGravacao", () => {
       grupos: [{ base: "Pizza Calabresa", categoria: "Pizzas", opcoes: [{ nome: "Pizza Calabresa P", acrescimo: 0 }, { nome: "Pizza Calabresa G", acrescimo: 20 }] }],
     });
     expect(g.grupos).toEqual([]);
+  });
+});
+
+describe("ajuste 2 da revisão: o de outra categoria nunca atualiza o que já está no PDF", () => {
+  // A pizzaria do exemplo da revisão: Calabresa e Mussarela cadastradas em
+  // Pizzas; o PDF traz as duas em Pizzas com preço novo e também em Esfihas.
+  const cadastro = [
+    { id: 1, name: "Calabresa", price: 45, category: "Pizzas", active: true },
+    { id: 2, name: "Mussarela", price: 40, category: "Pizzas", active: true },
+  ];
+  const pizzasEEsfihas = [item("Calabresa", 50, "Pizzas"), item("Mussarela", 45, "Pizzas"), item("Calabresa", 8, "Esfihas"), item("Mussarela", 7, "Esfihas")];
+  const comparar = (itens = pizzasEEsfihas, existentes = cadastro) =>
+    compararComCadastro(aplicarMetodo({ itens, metodo: { categorias: "secoes" }, categoriasExistentes: ["Pizzas"] }).produtos, existentes);
+  const pizzasNoPreco = [
+    { id: 1, nome: "Calabresa", preco: 50, categoria: "Pizzas", antes: { preco: 45, categoria: "Pizzas" } },
+    { id: 2, nome: "Mussarela", preco: 45, categoria: "Pizzas", antes: { preco: 40, categoria: "Pizzas" } },
+  ];
+
+  it("fazer igual com atualizar não vale para o mesmo nome em outra categoria: a pizza fica em Pizzas com o preço da pizza", () => {
+    const comp = comparar();
+    expect(comp.perguntas.map((p) => [p.produto.categoria, p.tipo, p.existente.id])).toEqual([
+      ["Pizzas", "igual", 1], ["Pizzas", "igual", 2], ["Esfihas", "outra-categoria", 1], ["Esfihas", "outra-categoria", 2],
+    ]);
+    let c = responder(novaConversa(comp.perguntas), "atualizar", true);
+    // o defeito: as esfihas recebiam "atualizar" e a pizza virava esfiha
+    expect(c.respostas).toEqual({ p0: "atualizar", p1: "atualizar" });
+    expect(c.atual).toBe(2);
+    expect(c.separadas).toEqual(["p2", "p3"]);
+    // mesmo gravando ali, sem responder as esfihas, a pizza não muda de categoria
+    expect(montarGravacao({ ...comp, respostas: c.respostas, grupos: [] }).atualizar).toEqual(pizzasNoPreco);
+
+    expect(respostaEmDestaque(c.perguntas[c.atual])).toBe("novo");
+    c = responder(c, "novo");
+    expect(c.atual).toBe(3);
+    c = responder(c, "novo");
+    expect(c.atual).toBe(4);
+    const g = montarGravacao({ ...comp, respostas: c.respostas, grupos: [] });
+    expect(g.atualizar).toEqual(pizzasNoPreco);
+    expect(g.criar).toEqual([{ nome: "Calabresa", preco: 8, categoria: "Esfihas" }, { nome: "Mussarela", preco: 7, categoria: "Esfihas" }]);
+  });
+
+  it("o cadastrado que já está no PDF, na categoria dele, não oferece atualizar no de outra categoria, em qualquer ordem do PDF", () => {
+    for (const itens of [pizzasEEsfihas, [...pizzasEEsfihas].reverse()]) {
+      const outras = comparar(itens).perguntas.filter((p) => p.tipo === "outra-categoria");
+      expect(outras).toHaveLength(2);
+      for (const p of outras) {
+        expect(p.existenteNoPdf).toBe(true);
+        expect(respostasPossiveis(p)).toEqual(["novo", "manter"]);
+      }
+    }
+    // também quando a pizza do PDF é idêntica à cadastrada
+    const comIdentica = comparar([item("Calabresa", 45, "Pizzas"), item("Calabresa", 8, "Esfihas")]);
+    expect(comIdentica.identicos.map((i) => i.existente.id)).toEqual([1]);
+    expect(respostasPossiveis(comIdentica.perguntas[0])).toEqual(["novo", "manter"]);
+  });
+
+  it("sem o cadastrado no PDF, o de outra categoria continua podendo atualizar (a categoria mudou de nome)", () => {
+    const comp = comparar([item("Calabresa", 8, "Esfihas")]);
+    expect(comp.perguntas[0].existenteNoPdf).toBeUndefined();
+    expect(respostasPossiveis(comp.perguntas[0])).toEqual(["novo", "atualizar", "manter"]);
+  });
+
+  it("a gravação nunca deixa o de outra categoria sobrescrever o do PDF na própria categoria: vira novo, em qualquer ordem", () => {
+    const igual = { id: "a", tipo: "igual", produto: { nome: "Calabresa", preco: 50, categoria: "Pizzas" }, existente: cadastro[0] };
+    const outra = { id: "b", tipo: "outra-categoria", produto: { nome: "Calabresa", preco: 8, categoria: "Esfihas" }, existente: cadastro[0] };
+    for (const perguntas of [[igual, outra], [outra, igual]]) {
+      const g = montarGravacao({ novos: [], perguntas, respostas: { a: "atualizar", b: "atualizar" }, identicos: [], grupos: [] });
+      expect(g.atualizar).toEqual([pizzasNoPreco[0]]);
+      expect(g.criar).toEqual([{ nome: "Calabresa", preco: 8, categoria: "Esfihas" }]);
+    }
+    const g = montarGravacao({
+      novos: [], perguntas: [outra], respostas: { b: "atualizar" },
+      identicos: [{ produto: { nome: "Calabresa", categoria: "Pizzas" }, existente: cadastro[0] }], grupos: [],
+    });
+    expect(g.atualizar).toEqual([]);
+    expect(g.criar).toEqual([{ nome: "Calabresa", preco: 8, categoria: "Esfihas" }]);
+  });
+
+  it("fazer igual responde só as que estão sem resposta, e faltamDepois conta as que sobram", () => {
+    const comp = comparar([...pizzasEEsfihas, item("Calabreza", 52, "Pizzas")]);
+    expect(comp.perguntas.map((p) => p.tipo)).toEqual(["igual", "igual", "outra-categoria", "outra-categoria", "parecido"]);
+    let c = novaConversa(comp.perguntas);
+    expect(faltamDepois(c)).toBe(4);
+    c = responder(c, "atualizar", true);
+    expect(c.respostas.p4).toBe("atualizar");
+    expect(c.atual).toBe(2);
+    expect(faltamDepois(c)).toBe(1);
+    // fazer igual na primeira esfiha vale para a outra esfiha, sem mexer no parecido já respondido
+    c = responder(c, "novo", true);
+    expect(c.respostas).toEqual({ p0: "atualizar", p1: "atualizar", p2: "novo", p3: "novo", p4: "atualizar" });
+    expect(c.atual).toBe(5);
+    expect(faltamDepois(c)).toBe(0);
+  });
+});
+
+describe("ajuste 2 da revisão: com o mesmo nome duas vezes na categoria, compara com o ligado", () => {
+  const produto = (nome, preco, categoria) => ({ chave: nome, nome, preco, categoria });
+
+  it("o ligado com o mesmo preço é o idêntico, e o desligado antigo não é oferecido para religar", () => {
+    const r = compararComCadastro([produto("Suco", 9, "Bebidas")], [
+      { id: 1, name: "Suco", price: 8, category: "Bebidas", active: false },
+      { id: 2, name: "Suco", price: 9, category: "Bebidas", active: true },
+    ]);
+    expect(r.identicos.map((i) => i.existente.id)).toEqual([2]);
+    expect(r.perguntas).toEqual([]);
+  });
+
+  it("sem o mesmo preço, pergunta sobre o ligado; o desligado só quando é o único", () => {
+    const r = compararComCadastro([produto("Suco", 10, "Bebidas")], [
+      { id: 1, name: "Suco", price: 8, category: "Bebidas", active: false },
+      { id: 2, name: "Suco", price: 9, category: "Bebidas", active: true },
+    ]);
+    expect(r.perguntas.map((p) => [p.tipo, p.existente.id])).toEqual([["igual", 2]]);
+    const s = compararComCadastro([produto("Suco", 10, "Bebidas")], [{ id: 1, name: "Suco", price: 8, category: "Bebidas", active: false }]);
+    expect(s.perguntas.map((p) => [p.tipo, p.existente.id])).toEqual([["igual", 1]]);
   });
 });
 

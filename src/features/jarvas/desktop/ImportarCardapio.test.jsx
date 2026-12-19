@@ -298,7 +298,8 @@ describe("os iguais e os parecidos, um a um", () => {
 
   it("a Calabresa da esfiha contra a da pizza: oferece cadastrar como novo, primeiro e em destaque (ajuste 1 da revisão)", async () => {
     dados.buscarCadastroParaComparar.mockResolvedValue({ data: [produto(20, "Calabresa", 45, "Pizzas")], error: null });
-    leitura.pdfParaLinhas.mockResolvedValue(["PIZZAS", "Calabresa 45,00", "ESFIHAS", "Calabresa 8,00"]);
+    // a pizza não veio no PDF: atualizar continua sendo uma escolha (ajuste 2)
+    leitura.pdfParaLinhas.mockResolvedValue(["ESFIHAS", "Calabresa 8,00"]);
     render(<ImportarCardapio onFechar={() => {}} />);
     await enviar();
 
@@ -318,6 +319,55 @@ describe("os iguais e os parecidos, um a um", () => {
     const gravado = dados.gravarImportacaoDoCardapio.mock.calls[0][0];
     expect(gravado.criar).toEqual([{ nome: "Calabresa", preco: 8, categoria: "Esfihas" }]);
     expect(gravado.atualizar).toEqual([]);
+  });
+
+  it("com a pizza também no PDF, a esfiha de mesmo nome não oferece atualizar a pizza (ajuste 2 da revisão)", async () => {
+    dados.buscarCadastroParaComparar.mockResolvedValue({ data: [produto(20, "Calabresa", 45, "Pizzas")], error: null });
+    leitura.pdfParaLinhas.mockResolvedValue(["PIZZAS", "Calabresa 45,00", "ESFIHAS", "Calabresa 8,00"]);
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+
+    expect(await screen.findByText(/O que você já tem também veio no PDF, na categoria dele\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Atualizar o que já tem/ })).not.toBeInTheDocument();
+    const respostas = screen.getAllByRole("button").filter((b) => /Cadastrar como novo|Manter como está/.test(b.textContent));
+    expect(respostas.map((b) => b.textContent)).toEqual([expect.stringMatching(/^Cadastrar como novo/), expect.stringMatching(/^Manter como está/)]);
+    expect(respostas[0]).toHaveClass("cardapio-comparacao__resposta--principal");
+    await userEvent.click(respostas[0]);
+
+    await screen.findByText(/Pronto/);
+    const gravado = dados.gravarImportacaoDoCardapio.mock.calls[0][0];
+    expect(gravado.criar).toEqual([{ nome: "Calabresa", preco: 8, categoria: "Esfihas" }]);
+    expect(gravado.atualizar).toEqual([]);
+  });
+
+  it("fazer igual com atualizar não vale para o mesmo nome em outra categoria: pergunta um a um, e a pizza fica em Pizzas (ajuste 2 da revisão)", async () => {
+    dados.buscarCadastroParaComparar.mockResolvedValue({ data: [produto(20, "Calabresa", 45, "Pizzas"), produto(21, "Mussarela", 40, "Pizzas")], error: null });
+    leitura.pdfParaLinhas.mockResolvedValue(["PIZZAS", "Calabresa 50,00", "Mussarela 45,00", "ESFIHAS", "Calabresa 8,00", "Mussarela 7,00"]);
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+
+    expect(await screen.findByText("Produto 1 de 4")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Fazer igual para os próximos" }));
+    await userEvent.click(screen.getByRole("button", { name: /Atualizar o que já tem/ }));
+
+    // a Mussarela da pizza foi junto; as esfihas são perguntadas uma a uma
+    expect(await screen.findByText("Produto 3 de 4")).toBeInTheDocument();
+    expect(screen.getByText(/Os de mesmo nome em outra categoria eu pergunto um a um/)).toBeInTheDocument();
+    expect(dados.gravarImportacaoDoCardapio).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Atualizar o que já tem/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Cadastrar como novo/ }));
+
+    expect(await screen.findByText("Produto 4 de 4")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Fazer igual para os próximos" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Cadastrar como novo/ }));
+
+    await screen.findByText(/Pronto/);
+    const gravado = dados.gravarImportacaoDoCardapio.mock.calls[0][0];
+    expect(gravado.atualizar).toEqual([
+      { id: 20, nome: "Calabresa", preco: 50, categoria: "Pizzas", antes: { preco: 45, categoria: "Pizzas" } },
+      { id: 21, nome: "Mussarela", preco: 45, categoria: "Pizzas", antes: { preco: 40, categoria: "Pizzas" } },
+    ]);
+    expect(gravado.criar).toEqual([{ nome: "Calabresa", preco: 8, categoria: "Esfihas" }, { nome: "Mussarela", preco: 7, categoria: "Esfihas" }]);
   });
 
   it("o cadastrado desligado aparece como desligado, e atualizar religa (ajuste 1 da revisão)", async () => {
@@ -446,6 +496,17 @@ describe("erros e o Desfazer depois", () => {
     const [primeira, segunda] = dados.gravarImportacaoDoCardapio.mock.calls.map((c) => c[0].chave);
     expect(primeira).toEqual(expect.any(String));
     expect(segunda).toBe(primeira);
+  });
+
+  it("a importação já desfeita em outro aparelho: diz para mandar o PDF de novo, sem Tentar de novo (ajuste 2 da revisão)", async () => {
+    dados.gravarImportacaoDoCardapio.mockResolvedValue({ resultado: null, erro: "Esta importação já foi desfeita. Mande o PDF de novo.", jaDesfeita: true });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Esta importação já foi desfeita. Mande o PDF de novo.");
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pronto/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Voltar ao começo" }));
+    expect(await screen.findByLabelText("Escolher o PDF do cardápio")).toBeInTheDocument();
   });
 
   it("a última importação, ainda no prazo, pode ser desfeita ao abrir", async () => {

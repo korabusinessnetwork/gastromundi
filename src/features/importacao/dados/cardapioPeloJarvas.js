@@ -19,6 +19,9 @@ const SEM_CONEXAO = "Não consegui falar com o sistema agora. Confira a internet
 const BANCO_SEM_A_MIGRATION = new Set(["PGRST202", "42883", "42P01", "PGRST205"]);
 // Recusas que o banco escreve para a pessoa ler (acesso, validação, prazo).
 const RECUSAS_COM_FRASE = new Set(["42501", "22023", "P0001", "P0002"]);
+// A gravação com a chave de uma importação que já foi desfeita (no_data_found,
+// ajuste 2 da revisão): tentar de novo dá a mesma recusa.
+const IMPORTACAO_JA_DESFEITA = "P0002";
 
 /** A frase da tela para um erro do banco. Erro técnico nunca vai para a tela. */
 export function mensagemDoErroDoCardapio(error) {
@@ -33,7 +36,7 @@ export function mensagemDoErroDoCardapio(error) {
 async function chamar(funcao, parametros) {
   try {
     const { data, error } = await supabase.rpc(funcao, parametros);
-    if (error) return { data: null, erro: mensagemDoErroDoCardapio(error) };
+    if (error) return { data: null, erro: mensagemDoErroDoCardapio(error), codigo: error.code ?? null };
     return { data, erro: null };
   } catch {
     return { data: null, erro: SEM_CONEXAO };
@@ -80,17 +83,19 @@ export async function buscarCadastroParaComparar() {
  * Grava a importação inteira (saída de montarGravacao). O nome do arquivo vai
  * só para o registro; o banco confere cada linha de novo. A `chave` é gerada
  * no aparelho uma vez por importação e vai igual no "Tentar de novo": se a
- * primeira chamada já gravou, o banco devolve a importação que existe.
+ * primeira chamada já gravou, o banco devolve a importação que existe; se ela
+ * já foi desfeita, o banco recusa e `jaDesfeita` diz que tentar de novo não
+ * adianta.
  */
 export async function gravarImportacaoDoCardapio({ arquivo, chave, criar, atualizar, grupos }) {
-  const { data, erro } = await chamar("jarvas_importar_cardapio", {
+  const { data, erro, codigo } = await chamar("jarvas_importar_cardapio", {
     p_arquivo: String(arquivo ?? "").slice(0, 120),
     p_criar: (criar ?? []).map(({ nome, preco, categoria }) => ({ nome, preco, categoria })),
     p_atualizar: (atualizar ?? []).map(({ id, preco, categoria, religar }) => ({ id, preco, categoria, ...(religar ? { religar: true } : {}) })),
     p_grupos: grupos ?? [],
     p_chave: chave ?? null,
   });
-  return { resultado: erro ? null : data, erro };
+  return { resultado: erro ? null : data, erro, ...(codigo === IMPORTACAO_JA_DESFEITA ? { jaDesfeita: true } : {}) };
 }
 
 /** Desfaz a importação pelo registro, dentro do prazo. */

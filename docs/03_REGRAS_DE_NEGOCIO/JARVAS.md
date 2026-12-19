@@ -103,9 +103,12 @@ o mesmo nome repetido no PDF só conta como repetido dentro da mesma seção.
   e do delivery) e os botões "Atualizar o que já tem" (fica o preço e a categoria do PDF, o nome continua o
   do estabelecimento; com o cadastrado desligado o botão vira "Religar e atualizar"), "Manter como está" e
   "Cadastrar como novo" (este não aparece no igual de nome na mesma categoria, para não nascer um segundo
-  produto igual), e "Fazer igual para os próximos".
+  produto igual), e "Fazer igual para os próximos". Com o mesmo nome duas vezes na categoria (o duplicado
+  antigo, desligado), a comparação usa o ligado.
 - **Mesmo nome só em outra categoria**: a mesma conversa, com "Cadastrar como novo" primeiro e em destaque
-  (atualizar ali mudaria o preço e a categoria de um produto que já vende).
+  (atualizar ali mudaria o preço e a categoria de um produto que já vende). Se o cadastrado também veio no
+  PDF, na categoria dele, "Atualizar o que já tem" nem aparece. "Fazer igual para os próximos" em
+  "Atualizar" não vale para estes: são perguntados um a um, e a tela diz por quê.
 
 **O jeito de cadastrar, lembrado por estabelecimento** (`jarvas_metodo_cardapio`). Na primeira importação o
 Jarvas pergunta, com botões: as categorias (as seções do PDF ou as que já existem; com as que já existem, ele
@@ -119,13 +122,15 @@ depois de cada atualizado (preço, categoria e ligado). O resumo mostra o Desfaz
 e uma vez só:
 - o criado que ninguém usou é apagado; o que já foi usado (vendido, também como o tamanho escolhido ou o
   produto de um combo dentro da venda, numa comanda aberta, do mesmo jeito, num pedido do delivery, com
-  entrada de estoque, numa nota, num combo ou como opção de outro produto) fica cadastrado e desligado, para
-  não perder o histórico; e os tamanhos do grupo de um produto que ficou ficam junto, desligados;
+  entrada de estoque pela nota, com entrada ou contagem pela tela de Estoque ou pelo celular, numa nota, num
+  combo ou como opção de outro produto) fica cadastrado e desligado, para não perder o histórico nem o
+  saldo; e os tamanhos do grupo de um produto que ficou ficam junto, desligados;
 - o atualizado volta ao preço, à categoria e ao ligado de antes, só se ninguém mudou depois; se mudou, fica
   como está.
 
 **Gravar uma vez só.** Cada importação leva uma chave gerada no aparelho, a mesma no "Tentar de novo": se a
-conexão caiu depois de gravar, o banco devolve a importação que já existe, sem cadastrar tudo de novo.
+conexão caiu depois de gravar, o banco devolve a importação que já existe, sem cadastrar tudo de novo. Se
+essa importação já foi desfeita (em outro aparelho), o banco recusa e a tela pede para mandar o PDF de novo.
 
 **Onde mora.** Motor em `src/features/importacao/regras/` (`semelhanca.js`, `leituraDoCardapio.js`,
 `planoDoCardapio.js`), dados em `src/features/importacao/dados/cardapioPeloJarvas.js` e

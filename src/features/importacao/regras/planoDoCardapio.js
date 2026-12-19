@@ -11,7 +11,9 @@
 // lanchonete repetem o sabor entre seções: a Calabresa da pizza e a Calabresa
 // da esfiha são produtos diferentes. O repetido do PDF é o mesmo nome na
 // mesma categoria, e o mesmo nome em outra categoria vira a pergunta
-// "outra-categoria", com "Cadastrar como novo" em destaque.
+// "outra-categoria", com "Cadastrar como novo" em destaque. O de outra
+// categoria nunca atualiza o cadastrado que tem o seu par no PDF, na
+// categoria dele, nem entra no "Fazer igual" de atualizar (ajuste 2).
 //
 // O JEITO DE CADASTRAR (método) é do estabelecimento e fica guardado:
 //   categorias: "secoes"     as seções do PDF viram as categorias;
@@ -233,6 +235,8 @@ export function aplicarMetodo({ itens, metodo, categoriasExistentes }) {
 
 const mesmaCategoria = (a, b) => normalizarTexto(a) === normalizarTexto(b);
 
+const ligado = (e) => e.active !== false;
+
 /**
  * Compara cada produto com o cadastro, pelo nome e pela categoria:
  *   - mesmo nome na mesma categoria, mesmo preço e ligado: idêntico, não
@@ -240,10 +244,16 @@ const mesmaCategoria = (a, b) => normalizarTexto(a) === normalizarTexto(b);
  *   - mesmo nome na mesma categoria com o preço diferente, ou desligado:
  *     pergunta "igual" (o desligado não passa calado: a pessoa pode religar);
  *   - mesmo nome só em outra categoria: pergunta "outra-categoria" (a
- *     Calabresa da esfiha contra a da pizza);
+ *     Calabresa da esfiha contra a da pizza). Quando o cadastrado também veio
+ *     no PDF, na categoria dele (idêntico ou "igual"), a pergunta leva
+ *     `existenteNoPdf` e não oferece atualizar: o par dele já está no PDF, e
+ *     atualizar daria à pizza o preço e a categoria da esfiha (ajuste 2);
  *   - parecido: pergunta "parecido";
  *   - o resto é novo.
- * @returns {{ novos: Array, perguntas: Array<{id:string, tipo:"igual"|"outra-categoria"|"parecido", nota:number, produto:object, existente:object}>, identicos: Array<{produto:object, existente:object}> }}
+ * Com o mesmo nome duas vezes na categoria (o duplicado antigo, desligado),
+ * vale o ligado com o mesmo preço, depois o ligado, e só então o desligado
+ * (ajuste 2).
+ * @returns {{ novos: Array, perguntas: Array<{id:string, tipo:"igual"|"outra-categoria"|"parecido", nota:number, produto:object, existente:object, existenteNoPdf?:true}>, identicos: Array<{produto:object, existente:object}> }}
  */
 export function compararComCadastro(produtos, existentes) {
   const lista = Array.isArray(existentes) ? existentes : [];
@@ -262,13 +272,16 @@ export function compararComCadastro(produtos, existentes) {
     const id = `p${i}`;
     const mesmoNome = porNome.get(chaveDoNome(produto.nome)) ?? [];
     if (mesmoNome.length) {
-      const naCategoria = mesmoNome.find((e) => mesmaCategoria(e.category, produto.categoria));
+      const naMesma = mesmoNome.filter((e) => mesmaCategoria(e.category, produto.categoria));
+      const naCategoria = naMesma.find((e) => ligado(e) && Number(e.price) === produto.preco)
+        ?? naMesma.find(ligado)
+        ?? naMesma[0];
       if (!naCategoria) {
-        const existente = mesmoNome.find((e) => e.active !== false) ?? mesmoNome[0];
+        const existente = mesmoNome.find(ligado) ?? mesmoNome[0];
         perguntas.push({ id, tipo: "outra-categoria", nota: 1, produto, existente });
         return;
       }
-      if (Number(naCategoria.price) === produto.preco && naCategoria.active !== false) {
+      if (Number(naCategoria.price) === produto.preco && ligado(naCategoria)) {
         identicos.push({ produto, existente: naCategoria });
         return;
       }
@@ -279,7 +292,21 @@ export function compararComCadastro(produtos, existentes) {
     if (!achado) { novos.push(produto); return; }
     perguntas.push({ id, tipo: achado.tipo, nota: achado.nota, produto, existente: achado.existente });
   });
+
+  // Depois de ler o PDF inteiro: a ordem das seções no PDF não muda a resposta.
+  const comParNoPdf = idsComParNoPdf(identicos, perguntas);
+  for (const p of perguntas) {
+    if (p.tipo === "outra-categoria" && comParNoPdf.has(p.existente.id)) p.existenteNoPdf = true;
+  }
   return { novos, perguntas, identicos };
+}
+
+/** Os cadastrados que o PDF traz na própria categoria: os idênticos e os "igual". */
+function idsComParNoPdf(identicos, perguntas) {
+  return new Set([
+    ...(identicos ?? []).map((i) => i.existente.id),
+    ...(perguntas ?? []).filter((p) => p.tipo === "igual").map((p) => p.existente.id),
+  ]);
 }
 
 /**
@@ -287,11 +314,12 @@ export function compararComCadastro(produtos, existentes) {
  * categoria não vira um segundo produto igual. O mesmo nome em outra categoria
  * começa por "Cadastrar como novo": é o caso da Calabresa da pizza e da
  * esfiha, e atualizar ali mudaria o preço e a categoria de um produto que já
- * vende.
+ * vende. Com o cadastrado também no PDF, na categoria dele, atualizar nem é
+ * oferecido (ajuste 2).
  */
 export function respostasPossiveis(pergunta) {
   if (pergunta?.tipo === "igual") return ["atualizar", "manter"];
-  if (pergunta?.tipo === "outra-categoria") return ["novo", "atualizar", "manter"];
+  if (pergunta?.tipo === "outra-categoria") return pergunta.existenteNoPdf ? ["novo", "manter"] : ["novo", "atualizar", "manter"];
   return ["atualizar", "manter", "novo"];
 }
 
@@ -305,14 +333,34 @@ function respostaPara(pergunta, resposta) {
   return resposta === "novo" ? "manter" : null;
 }
 
-/** Começa a conversa sobre os iguais e parecidos. */
+/**
+ * Começa a conversa sobre os iguais e parecidos. `separadas` são as perguntas
+ * que o "Fazer igual" deixou para responder uma a uma.
+ */
 export function novaConversa(perguntas) {
-  return { perguntas: Array.isArray(perguntas) ? perguntas : [], respostas: {}, atual: 0 };
+  return { perguntas: Array.isArray(perguntas) ? perguntas : [], respostas: {}, atual: 0, separadas: [] };
+}
+
+const semResposta = (conversa, p) => !Object.hasOwn(conversa.respostas, p.id);
+
+/** A próxima pergunta sem resposta a partir de `desde`, ou o fim da lista. */
+function proximaSemResposta(conversa, desde) {
+  const i = conversa.perguntas.findIndex((p, j) => j >= desde && semResposta(conversa, p));
+  return i < 0 ? conversa.perguntas.length : i;
+}
+
+/** Quantas perguntas sem resposta vêm depois da da vez (para o "Fazer igual"). */
+export function faltamDepois(conversa) {
+  return (conversa?.perguntas ?? []).filter((p, j) => j > conversa.atual && semResposta(conversa, p)).length;
 }
 
 /**
- * Responde a pergunta da vez. Com `fazerIgual`, a mesma resposta vale para
- * todas as que faltam (o igual de nome que recebe "novo" fica como está).
+ * Responde a pergunta da vez e passa para a próxima sem resposta. Com
+ * `fazerIgual`, a mesma resposta vale para as que faltam (o igual de nome que
+ * recebe "novo" fica como está), com uma exceção (ajuste 2): "atualizar" não
+ * vale para o mesmo nome em outra categoria, que fica para ser perguntado um
+ * a um. Atualizar o preço da pizza não quer dizer que a esfiha de mesmo nome
+ * é a pizza.
  */
 export function responder(conversa, resposta, fazerIgual = false) {
   const atual = conversa.perguntas[conversa.atual];
@@ -321,9 +369,20 @@ export function responder(conversa, resposta, fazerIgual = false) {
   if (!valida) return conversa;
 
   const respostas = { ...conversa.respostas, [atual.id]: valida };
-  if (!fazerIgual) return { ...conversa, respostas, atual: conversa.atual + 1 };
-  for (const p of conversa.perguntas.slice(conversa.atual + 1)) respostas[p.id] = respostaPara(p, resposta);
-  return { ...conversa, respostas, atual: conversa.perguntas.length };
+  const separadas = [...(conversa.separadas ?? [])];
+  if (fazerIgual) {
+    for (const p of conversa.perguntas.slice(conversa.atual + 1)) {
+      if (!semResposta(conversa, p)) continue;
+      const dela = respostaPara(p, resposta);
+      if (!dela || (dela === "atualizar" && p.tipo === "outra-categoria")) {
+        if (!separadas.includes(p.id)) separadas.push(p.id);
+        continue;
+      }
+      respostas[p.id] = dela;
+    }
+  }
+  const seguinte = { ...conversa, respostas, separadas };
+  return { ...seguinte, atual: proximaSemResposta(seguinte, conversa.atual + 1) };
 }
 
 /**
@@ -352,9 +411,14 @@ export function montarGravacao({ novos, perguntas, respostas, identicos, grupos 
   let mantidos = 0;
   let iguais = (identicos ?? []).length;
   for (const { produto, existente } of identicos ?? []) idPorChave.set(chaveDoProduto(produto.nome, produto.categoria), existente.id);
+  // O cadastrado que o PDF traz na própria categoria nunca é atualizado pelo
+  // de mesmo nome em outra categoria: esse vira produto novo, em qualquer
+  // ordem das perguntas (ajuste 2; a tela nem oferece essa resposta).
+  const comParNoPdf = idsComParNoPdf(identicos, perguntas);
 
   for (const p of perguntas ?? []) {
-    const resposta = respostas?.[p.id] ?? "manter";
+    let resposta = respostas?.[p.id] ?? "manter";
+    if (resposta === "atualizar" && p.tipo === "outra-categoria" && comParNoPdf.has(p.existente.id)) resposta = "novo";
     if (resposta === "novo" && p.tipo !== "igual") {
       if (p.produto.ehBase) ehBase.add(chaveDoProduto(p.produto.nome, p.produto.categoria));
       criarProduto(p.produto);

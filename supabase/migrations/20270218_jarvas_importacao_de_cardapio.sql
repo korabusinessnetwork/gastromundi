@@ -37,14 +37,15 @@
 --      vez no estabelecimento (trava da transação). Qualquer linha errada
 --      recusa tudo. A chave que o aparelho manda por importação faz o
 --      "Tentar de novo" devolver a importação já feita, sem cadastrar duas
---      vezes.
+--      vezes; se ela já foi desfeita, recusa e pede o PDF de novo.
 --   7. jarvas_desfazer_importacao_cardapio(p_id): desfaz pelo registro,
 --      dentro do prazo (24 horas), uma vez só. O produto criado que ninguém
 --      usou é apagado; o que já foi usado (vendido, também como a escolha de
 --      um tamanho ou como produto de um combo na composição da venda, numa
---      comanda aberta, do mesmo jeito, num pedido do delivery, com entrada de
---      estoque, numa nota, num combo ou como opção de outro produto) fica
---      cadastrado e desligado, para não perder o histórico; e a opção do grupo
+--      comanda aberta, do mesmo jeito, num pedido do delivery, com entrada ou
+--      contagem de estoque, pela nota ou pela tela de Estoque, numa nota, num
+--      combo ou como opção de outro produto) fica cadastrado e desligado,
+--      para não perder o histórico nem o saldo; e a opção do grupo
 --      de um produto que ficou fica junto. O atualizado volta ao preço, à
 --      categoria e ao ligado de antes só se ninguém mudou depois da
 --      importação; se mudou, fica como está.
@@ -331,7 +332,8 @@ GRANT EXECUTE ON FUNCTION public.jarvas_salvar_metodo_cardapio(jsonb) TO authent
 -- p_chave:     a chave que o aparelho gera para esta importação. Se ela já
 --              foi gravada neste estabelecimento, a função devolve a
 --              importação que existe e não grava nada (o "Tentar de novo"
---              depois de a conexão cair com a gravação já feita).
+--              depois de a conexão cair com a gravação já feita); se essa
+--              importação já foi desfeita, recusa com no_data_found.
 -- Os limites são os do importador do app (planilha.js): 5000 linhas, nome
 -- até 80 letras, categoria até 40, preço maior que zero e até um milhão.
 -- A assinatura de quatro parâmetros da primeira versão sai: com a de cinco,
@@ -397,13 +399,21 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('jarvas_cardapio:' || v_tenant::text, 0));
 
   -- 6.0 A mesma chave de novo: devolve a importação que já existe, sem gravar
-  -- nada. Depois da trava, para duas chamadas iguais não passarem juntas.
+  -- nada. Depois da trava, para duas chamadas iguais não passarem juntas. A
+  -- que já foi desfeita (em outro aparelho, antes do "Tentar de novo") é
+  -- recusada: devolvê-la faria a tela dizer "Pronto" com produtos que não
+  -- existem mais (ajuste 2 da revisão). O código no_data_found diz à tela que
+  -- tentar de novo não adianta.
   IF p_chave IS NOT NULL THEN
     SELECT i.* INTO v_ja_feita
       FROM public.jarvas_importacoes_cardapio i
      WHERE i.tenant_id = v_tenant
        AND i.chave = p_chave;
     IF FOUND THEN
+      IF v_ja_feita.desfeita_em IS NOT NULL THEN
+        RAISE EXCEPTION 'Esta importação já foi desfeita. Mande o PDF de novo.'
+          USING ERRCODE = 'no_data_found';
+      END IF;
       RETURN jsonb_build_object(
         'id', v_ja_feita.id,
         'criados', COALESCE(array_length(v_ja_feita.criados, 1), 0),
@@ -685,7 +695,14 @@ BEGIN
 
   -- 7.1b Usado direto: vendido, numa comanda aberta, num pedido do delivery,
   -- com entrada de estoque, numa nota, num combo, ou como opção de um grupo
-  -- que não é de um produto desta importação.
+  -- que não é de um produto desta importação. A entrada e a contagem da tela
+  -- de Estoque e do celular passam pela ajustar_estoque (20270211), que grava
+  -- o saldo em public.estoque e a trilha em estoque_ajustes, e não em
+  -- estoque_entradas (só a nota fiscal grava lá): saldo diferente de zero ou
+  -- qualquer linha na trilha é uso. Apagar levaria o saldo junto pela cascata
+  -- e deixaria a trilha apontando para um produto que não existe (ajuste 2 da
+  -- revisão). A linha com saldo zero e sem trilha (só o mínimo mudado) não é
+  -- uso.
   FOREACH v_id IN ARRAY v_imp.criados LOOP
     IF v_id = ANY (v_manter) THEN
       CONTINUE;
@@ -699,6 +716,8 @@ BEGIN
                     AND it.item ->> 'id' = v_id::text)
       OR EXISTS (SELECT 1 FROM public.delivery_pedido_itens di WHERE di.produto_id = v_id)
       OR EXISTS (SELECT 1 FROM public.estoque_entradas ee WHERE ee.product_id = v_id)
+      OR EXISTS (SELECT 1 FROM public.estoque e WHERE e.produto_id = v_id AND e.quantidade <> 0)
+      OR EXISTS (SELECT 1 FROM public.estoque_ajustes ea WHERE ea.tenant_id = v_tenant AND ea.produto_id = v_id)
       OR EXISTS (SELECT 1 FROM public.notas_fiscais_itens nf WHERE nf.product_id = v_id)
       OR EXISTS (SELECT 1 FROM public.combos co WHERE co.item_principal_id = v_id)
       OR EXISTS (SELECT 1 FROM public.combo_produtos cp WHERE cp.produto_id = v_id)

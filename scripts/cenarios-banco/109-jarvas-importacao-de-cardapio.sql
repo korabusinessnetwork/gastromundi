@@ -536,3 +536,72 @@ RESET ROLE;
 SELECT teste.conferir((:'d109'::jsonb ->> 'restaurados')::int = 1 AND (SELECT active FROM public.products WHERE id = 10991) IS FALSE,
   '14. desfazer desliga de novo');
 ROLLBACK;
+
+-- 15. Ajuste 2 da revisão: o produto importado que recebeu entrada ou
+-- contagem pela tela de Estoque fica cadastrado, desligado, com o saldo. A
+-- tela de Estoque e a contagem do celular gravam pela ajustar_estoque
+-- (20270211): o saldo em public.estoque e a trilha em estoque_ajustes, nunca
+-- em estoque_entradas (só a nota fiscal grava lá). Aqui o que a ajustar_estoque
+-- grava é escrito como dono do banco. O defeito: o desfazer olhava só
+-- estoque_entradas, apagava o produto, o saldo ia junto pela cascata e a
+-- trilha ficava apontando para um produto que não existe.
+BEGIN;
+SELECT teste.funcionarios109();
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT (teste.json109($q$SELECT public.jarvas_importar_cardapio('estoque-109.pdf',
+  '[{"nome": "Estoque Sonda 109", "preco": 10, "categoria": "Lanches"},
+    {"nome": "Contado Zero 109", "preco": 11, "categoria": "Lanches"},
+    {"nome": "Só o mínimo 109", "preco": 12, "categoria": "Lanches"},
+    {"nome": "Sem estoque 109", "preco": 13, "categoria": "Lanches"}]'::jsonb,
+  '[]'::jsonb, '[]'::jsonb)$q$) ->> 'id') AS imp109 \gset
+RESET ROLE;
+-- A entrada de 50 unidades pela tela de Estoque: o saldo e a trilha.
+INSERT INTO public.estoque (produto_id, quantidade, minimo, tenant_id) VALUES ((teste.produto109('Estoque Sonda 109')).id, 50, 5, :A);
+INSERT INTO public.estoque_ajustes (tenant_id, produto_id, produto_nome, modo, quantidade, saldo_antes, saldo_depois, ajustado_por, autorizado_por)
+  VALUES (:A, (teste.produto109('Estoque Sonda 109')).id, 'Estoque Sonda 109', 'entrada', 50, 0, 50, 'gil109', 'Gil Gerente');
+-- A contagem que deu zero: o saldo é zero, e só a trilha diz que alguém contou.
+INSERT INTO public.estoque (produto_id, quantidade, minimo, tenant_id) VALUES ((teste.produto109('Contado Zero 109')).id, 0, 5, :A);
+INSERT INTO public.estoque_ajustes (tenant_id, produto_id, produto_nome, modo, quantidade, saldo_antes, saldo_depois, ajustado_por, autorizado_por)
+  VALUES (:A, (teste.produto109('Contado Zero 109')).id, 'Contado Zero 109', 'saldo', 0, 0, 0, 'gil109', 'Gil Gerente');
+-- Só o mínimo mudado: a linha com saldo zero e sem trilha não é uso.
+INSERT INTO public.estoque (produto_id, quantidade, minimo, tenant_id) VALUES ((teste.produto109('Só o mínimo 109')).id, 0, 3, :A);
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.desfazer109(:'imp109') AS d109 \gset
+RESET ROLE;
+SELECT teste.conferir((teste.produto109('Estoque Sonda 109')).active IS FALSE
+                      AND (SELECT quantidade FROM public.estoque WHERE produto_id = (teste.produto109('Estoque Sonda 109')).id) = 50,
+  '15. o produto com entrada de estoque pela tela fica cadastrado, desligado, com o saldo de 50 (o defeito: o desfazer o apagava com o saldo)');
+SELECT teste.conferir((teste.produto109('Contado Zero 109')).active IS FALSE,
+  '15. o produto contado pela tela, mesmo com saldo zero, fica cadastrado, desligado');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.estoque_ajustes ea
+                                   WHERE ea.tenant_id = :A
+                                     AND NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id = ea.produto_id)),
+  '15. a trilha do estoque continua apontando para produtos que existem');
+SELECT teste.conferir((teste.produto109('Só o mínimo 109')).id IS NULL AND (teste.produto109('Sem estoque 109')).id IS NULL,
+  '15. o que só teve o mínimo mudado, e o que não teve estoque nenhum, continuam sendo apagados');
+SELECT teste.conferir(:'d109'::jsonb = '{"removidos": 2, "desligados": 2, "restaurados": 0, "mudados_depois": 0, "ja_removidos": 0}'::jsonb,
+  '15. desfazer conta dois apagados e dois desligados');
+ROLLBACK;
+
+-- 16. Ajuste 2 da revisão: a mesma chave de uma importação que já foi
+-- desfeita é recusada, com a frase para mandar o PDF de novo, e nada entra.
+-- O caso: a resposta da gravação se perde, a importação é desfeita em outro
+-- aparelho, e o "Tentar de novo" manda a mesma chave. O defeito: o banco
+-- devolvia a importação desfeita como se valesse, e a tela dizia "Pronto"
+-- com produtos que não existem.
+BEGIN;
+SELECT teste.funcionarios109();
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT (teste.json109($q$SELECT public.jarvas_importar_cardapio('k.pdf', '[{"nome": "Chave Desfeita 109", "preco": 10, "categoria": "Lanches"}]'::jsonb,
+  '[]'::jsonb, '[]'::jsonb, 'c1090000-0000-0000-0000-0000000000fe'::uuid)$q$) ->> 'id') AS imp109 \gset
+SELECT teste.desfazer109(:'imp109') AS d109 \gset
+SELECT teste.json109($q$SELECT public.jarvas_importar_cardapio('k.pdf', '[{"nome": "Chave Desfeita 109", "preco": 10, "categoria": "Lanches"}]'::jsonb,
+  '[]'::jsonb, '[]'::jsonb, 'c1090000-0000-0000-0000-0000000000fe'::uuid)$q$) AS k109 \gset
+RESET ROLE;
+SELECT teste.conferir((:'d109'::jsonb ->> 'removidos')::int = 1, '16. a importação foi desfeita');
+SELECT teste.conferir(:'k109'::jsonb ->> 'erro' = 'P0002 Esta importação já foi desfeita. Mande o PDF de novo.',
+  '16. a mesma chave depois do desfazer é recusada com a frase (o defeito: voltava como se valesse)');
+SELECT teste.conferir((teste.produto109('Chave Desfeita 109')).id IS NULL
+                      AND (SELECT count(*) FROM public.jarvas_importacoes_cardapio WHERE tenant_id = :A) = 1,
+  '16. e nada entrou de novo');
+ROLLBACK;

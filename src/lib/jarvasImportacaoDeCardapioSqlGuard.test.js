@@ -173,6 +173,11 @@ describe("20270218: importar", () => {
     expect(chave).toBeLessThan(corpo().indexOf("INSERT INTO public.products"));
   });
 
+  it("a mesma chave de uma importação já desfeita é recusada, e não volta como se valesse (ajuste 2 da revisão)", () => {
+    expect(corpo()).toMatch(/IF v_ja_feita\.desfeita_em IS NOT NULL THEN\s+RAISE EXCEPTION 'Esta importação já foi desfeita\. Mande o PDF de novo\.'\s+USING ERRCODE = 'no_data_found';/);
+    expect(corpo().indexOf("v_ja_feita.desfeita_em IS NOT NULL")).toBeLessThan(corpo().indexOf("'repetida', true"));
+  });
+
   it("religar só quando a pessoa escolheu, guardando o ligado de antes", () => {
     expect(corpo()).toContain("jsonb_typeof(v_item -> 'religar') = 'boolean'");
     expect(corpo()).toContain("active = CASE WHEN v_religar THEN true ELSE active END");
@@ -201,6 +206,11 @@ describe("20270218: desfazer", () => {
       "public.grupo_escolha_itens gi",
     ]) expect(corpo(), trecho).toContain(trecho);
     expect(corpo()).toMatch(/UPDATE public\.products SET active = false WHERE id = v_id/);
+  });
+
+  it("a entrada e a contagem da tela de Estoque contam como uso: o saldo e a trilha da ajustar_estoque (ajuste 2 da revisão)", () => {
+    expect(corpo()).toContain("EXISTS (SELECT 1 FROM public.estoque e WHERE e.produto_id = v_id AND e.quantidade <> 0)");
+    expect(corpo()).toContain("EXISTS (SELECT 1 FROM public.estoque_ajustes ea WHERE ea.tenant_id = v_tenant AND ea.produto_id = v_id)");
   });
 
   it("o usado dentro da venda ou da comanda conta: a escolha do tamanho e o produto do combo (ajuste 1 da revisão)", () => {

@@ -103,12 +103,16 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
     diferente, ou com o cadastrado desligado, pergunta "igual", e não oferece "Cadastrar como novo" (nasceria
     um segundo produto igual); com "Fazer igual para os próximos" em "Cadastrar como novo", esse fica como
     está. O mesmo nome só em outra categoria pergunta "outra-categoria", com "Cadastrar como novo" primeiro e
-    em destaque (ajuste 1).
+    em destaque (ajuste 1). Quando o cadastrado também veio no PDF, na categoria dele (idêntico ou "igual"),
+    o de outra categoria não oferece "Atualizar o que já tem", só "Cadastrar como novo" e "Manter como está"
+    (ajuste 2). Com o mesmo nome duas vezes na mesma categoria do cadastro (o duplicado antigo, desligado),
+    a comparação usa o ligado com o mesmo preço, depois o ligado, e só então o desligado (ajuste 2).
   - **"Atualizar o que já tem" troca o preço e a categoria; o nome continua o do estabelecimento.** O nome
     curto do botão do PDV, os relatórios e as fichas técnicas usam o nome cadastrado; a pessoa que quer o
     nome do PDF escolhe "Cadastrar como novo". Atualizar o que não muda nada (mesmo preço e categoria) não
     grava, e conta como igual. O mesmo cadastrado atualizado por dois itens do PDF entra uma vez, com a
-    última resposta.
+    última resposta, menos o de outra categoria, que nunca sobrescreve o par do cadastrado no PDF: vira
+    produto novo (ajuste 2).
   - **Repetido no PDF** (mesmo nome na mesma categoria duas vezes) entra uma vez, a primeira, e o resumo
     conta. O mesmo nome em seções diferentes são produtos diferentes (ajuste 1).
   - **Tamanhos**: "P 40,00 M 50,00 G 60,00" numa linha vira um item por tamanho ("Pizza Calabresa P"...), e
@@ -149,7 +153,9 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
   - **Produto criado que já foi usado não é apagado no Desfazer: fica cadastrado e desligado.** "Usado" é:
     vendido (`venda_itens.product_id`, e também dentro da composição da venda, como o tamanho escolhido ou
     o produto do combo), numa comanda aberta (`pending`, no item e dentro de `combo`), num pedido do
-    delivery, com entrada de estoque, numa nota de entrada, num combo (principal ou item), ou como opção de
+    delivery, com entrada de estoque pela nota, com entrada ou contagem pela tela de Estoque e pelo celular
+    (saldo diferente de zero em `estoque`, ou qualquer linha na trilha `estoque_ajustes`, ajuste 2), numa
+    nota de entrada, num combo (principal ou item), ou como opção de
     um produto que não é desta importação. A opção do grupo de um produto que fica, fica junto (ajuste 1). Apagar o vendido deixaria a venda sem o produto (a chave da venda vira nula) e o histórico
     perderia a ligação; desligado, ele sai do caixa e do delivery e o histórico fica. A linha do delivery
     criada sozinha quando o produto nasce (publicação automática) não conta como uso. Uma referência que a
@@ -208,9 +214,10 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
    igual de nome não oferece cadastrar como novo; cada resposta vale para um. Prova: "mostra o do PDF e o
    cadastrado lado a lado, e cada resposta vale para um" (componente); "conversa um a um" e
    "compararComCadastro" (plano).
-4. "Fazer igual para os próximos" responde todos os que faltam. Prova: "fazer igual para os próximos
-   responde todos de uma vez" (componente) e "fazer igual para os próximos responde todas as que faltam"
-   (plano).
+4. "Fazer igual para os próximos" responde todos os que faltam, menos "Atualizar o que já tem" no mesmo
+   nome em outra categoria, que fica para ser perguntado um a um (ajuste 2, critério 27). Prova: "fazer
+   igual para os próximos responde todos de uma vez" (componente) e "fazer igual para os próximos responde
+   todas as que faltam" (plano).
 5. Tudo igual ao cadastrado não grava nada e diz por quê. Prova: "tudo já cadastrado igual" (componente);
    `fraseDoResumo` (conversa).
 6. A leitura grátis vem primeiro: PDF de texto não chama OCR nem IA; o escaneado vai para o OCR sozinho; a
@@ -271,11 +278,22 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
 - **O mesmo nome em duas seções do PDF** (Calabresa em Pizzas e em Esfihas): dois produtos, um em cada
   categoria. O mesmo nome duas vezes na mesma seção entra uma vez (a primeira); o resumo conta.
 - **Calabresa da esfiha com a Calabresa da pizza já cadastrada**: pergunta, com "Cadastrar como novo" em
-  destaque; "Atualizar o que já tem" mudaria a pizza para o preço e a categoria da esfiha.
+  destaque; "Atualizar o que já tem" mudaria a pizza para o preço e a categoria da esfiha. Se a pizza
+  também veio no PDF, "Atualizar" nem aparece, e a frase diz que o que já tem também veio no PDF.
+- **"Fazer igual" em "Atualizar" com pizzas e esfihas de mesmo nome**: as pizzas são atualizadas juntas; as
+  esfihas são perguntadas uma a uma, com a nota "Os de mesmo nome em outra categoria eu pergunto um a um,
+  porque podem ser outro produto."
 - **Produto do PDF igual a um desligado**: pergunta, com "Desligado" no lado do cadastrado e "Religar e
   atualizar"; "Manter como está" deixa desligado.
 - **Mais de 1000 produtos no cadastro** (varejo, ou muitos desligados): a comparação lê todos, em páginas.
 - **A conexão cai depois de gravar**: o "Tentar de novo" manda a mesma chave e recebe a mesma importação.
+  Se, antes disso, a importação foi desfeita em outro aparelho, o banco recusa: "Esta importação já foi
+  desfeita. Mande o PDF de novo.", e a tela não oferece "Tentar de novo", só "Voltar ao começo".
+- **Produto importado com entrada ou contagem de estoque pela tela de Estoque**: o Desfazer não o apaga;
+  fica cadastrado, desligado, com o saldo e a trilha. A linha de estoque só com o mínimo mudado (saldo zero
+  e sem trilha) não conta.
+- **O mesmo nome duas vezes na mesma categoria do cadastro, um ligado e um desligado antigo**: a comparação
+  usa o ligado; o desligado não é oferecido para religar.
 - **Dois itens do PDF parecidos com o mesmo cadastrado**: são duas perguntas; se as duas atualizarem, vale a
   última.
 - **"Coca" sozinha e "Coca-Cola lata 350ml"**: parecido (a pergunta custa um toque).
@@ -370,6 +388,15 @@ cenarios-banco` 1195 conferências, 0 falhas, com a migration nova aplicando dua
   tamanho vendido escapar da conferência. Fica como otimização futura, com uma margem medida.
 - **A leitura pelo Jarvas manda o PDF inteiro**: um cardápio com muitas páginas de fotos gasta mais tokens
   sem ajudar; mandar só as páginas que a leitura grátis não entendeu é uma otimização futura.
+- **O mesmo cadastrado alvo de duas perguntas que não são "igual"** (dois de mesmo nome em duas categorias
+  novas do PDF, sem o cadastrado no PDF; ou um "parecido" e um "igual" do mesmo cadastrado): se a pessoa
+  responder "Atualizar" nas duas, vale a última, como antes. O ajuste 2 fechou o caso que estraga um produto
+  que já vende (o de outra categoria por cima do par do PDF); os outros ficam como estão, com o Desfazer.
+  Fechar de vez pede tirar o "Atualizar" das perguntas seguintes sobre o mesmo cadastrado depois da
+  primeira resposta, o que muda os botões conforme a conversa anda.
+- **O de outra categoria compara com o primeiro ligado de mesmo nome.** Com o mesmo nome em três categorias
+  (a pizza no PDF, um salgado antigo fora do PDF), ele pode pegar a pizza e não oferecer "Atualizar", mesmo
+  com o salgado livre. "Cadastrar como novo" continua certo; mover o salgado fica na tela de Produtos.
 
 ## Ajuste 1 da revisão (2026-12-19)
 A revisão independente devolveu quatro pontos obrigatórios e quatro menores. Todos foram conferidos no código
@@ -473,3 +500,96 @@ Testes novos: 31 (2 no acesso, 9 no plano, 1 nas frases, 3 nos dados, 3 na chave
 guarda e 1 na permissão); 20 conferências novas no cenário 109 (87 no total). `npm run lint` sem erro; `npm
 test` 534 arquivos e 7644 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1215 conferências, 0
 falhas, com a migration aplicando de novo sem erro.
+
+## Ajuste 2 da revisão (2026-12-19)
+A revisão independente devolveu dois pontos obrigatórios e dois menores. Os quatro foram conferidos no
+código, se confirmaram (as provas da revisão foram reproduzidas antes de corrigir) e foram corrigidos.
+
+### Obrigatórios
+1. **"Fazer igual" em "Atualizar" levava a pizza para a categoria e o preço da esfiha.** `respostaPara`
+   aceitava "atualizar" na pergunta "outra-categoria", e `montarGravacao` ficava com a última resposta do
+   mesmo cadastrado. No exemplo da revisão (Calabresa e Mussarela em Pizzas; o PDF com as duas em Pizzas e
+   em Esfihas), a gravação saía só com as pizzas a R$ 8 e R$ 7 em Esfihas, e nenhuma esfiha. Três camadas:
+   - **A conversa** (`responder`): o "Fazer igual" não aplica "atualizar" à pergunta "outra-categoria"; ela
+     fica sem resposta, entra em `separadas` e é perguntada uma a uma, com a nota "Os de mesmo nome em outra
+     categoria eu pergunto um a um, porque podem ser outro produto." O "Fazer igual" só responde as que
+     estão sem resposta (nunca troca uma resposta já dada), a conversa anda para a próxima sem resposta, e o
+     "Fazer igual para os próximos" só aparece quando há pergunta sem resposta depois da da vez
+     (`faltamDepois`).
+   - **Os botões** (`compararComCadastro`, `respostasPossiveis`): quando o cadastrado também veio no PDF na
+     categoria dele (idêntico ou "igual"), a pergunta de outra categoria leva `existenteNoPdf` e oferece só
+     "Cadastrar como novo" (em destaque) e "Manter como está", em qualquer ordem das seções no PDF; a frase
+     acrescenta "O que você já tem também veio no PDF, na categoria dele." Prevenir em vez de converter: um
+     botão "Atualizar" que gravasse outra coisa enganaria a pessoa. Sem o cadastrado no PDF (a categoria
+     mudou de nome), "Atualizar" continua.
+   - **A gravação** (`montarGravacao`): um "atualizar" de outra categoria sobre um cadastrado que o PDF traz
+     na própria categoria vira produto novo, em qualquer ordem das perguntas. A tela não produz essa
+     resposta; é a última barreira.
+   Prova: `planoDoCardapio.test.js` ("fazer igual com atualizar não vale para o mesmo nome em outra
+   categoria: a pizza fica em Pizzas com o preço da pizza", a sonda da revisão com `aplicarMetodo`,
+   `compararComCadastro`, `responder(c, "atualizar", true)` e `montarGravacao`; "o cadastrado que já está no
+   PDF... não oferece atualizar... em qualquer ordem do PDF"; "a gravação nunca deixa o de outra categoria
+   sobrescrever"; "fazer igual responde só as que estão sem resposta"); componente ("fazer igual com
+   atualizar não vale para o mesmo nome em outra categoria: pergunta um a um, e a pizza fica em Pizzas";
+   "com a pizza também no PDF, a esfiha de mesmo nome não oferece atualizar a pizza"), todos vistos falhando
+   antes. O teste antigo que esperava os três botões com a pizza idêntica no PDF passou a esperar dois, e o
+   de componente do ajuste 1 passou a usar um PDF só com a esfiha, onde os três botões continuam.
+2. **O Desfazer apagava o produto com entrada ou contagem pela tela de Estoque, com o saldo.** A 7.1b
+   olhava só `estoque_entradas` (que só a nota fiscal grava). A tela de Estoque e o celular passam pela
+   `ajustar_estoque` (20270211), que grava `public.estoque` e `estoque_ajustes`; `estoque.produto_id` é ON
+   DELETE CASCADE, e o gatilho do saldo deixa passar dentro de SECURITY DEFINER. Agora a 7.1b conta como uso
+   `EXISTS (SELECT 1 FROM public.estoque e WHERE e.produto_id = v_id AND e.quantidade <> 0)` e `EXISTS
+   (SELECT 1 FROM public.estoque_ajustes ea WHERE ea.tenant_id = v_tenant AND ea.produto_id = v_id)`. A
+   linha de estoque com saldo zero e sem trilha (só o mínimo mudado, ou a que nasce com o produto) não é uso.
+   Prova: bloco 15 do cenário 109, visto falhando antes ("FALHOU: 15. o produto com entrada de estoque pela
+   tela fica cadastrado, desligado, com o saldo de 50"), com a entrada de 50, a contagem que deu zero, o só
+   mínimo e o sem estoque, e a trilha conferida apontando para produtos que existem; guarda SQL ("a entrada
+   e a contagem da tela de Estoque contam como uso"), vista falhando.
+
+### Menores
+1. **A mesma chave de uma importação já desfeita voltava como se valesse.** No 6.0, a importação achada pela
+   chave com `desfeita_em` preenchido é recusada com "Esta importação já foi desfeita. Mande o PDF de novo."
+   (`no_data_found`, P0002). A camada de dados devolve `jaDesfeita: true` para esse código, e a tela mostra
+   a frase sem "Tentar de novo" (daria a mesma recusa), só com "Voltar ao começo". Prova: bloco 16 do
+   cenário 109, visto falhando antes; guarda SQL; `cardapioPeloJarvas.test.js` e componente ("a importação já
+   desfeita em outro aparelho"), vistos falhando.
+2. **O duplicado desligado ganhava do ligado na mesma categoria.** Em `compararComCadastro`, o de mesmo
+   nome na mesma categoria é o ligado com o mesmo preço, depois o ligado, e só então o desligado. Prova:
+   `planoDoCardapio.test.js` ("o ligado com o mesmo preço é o idêntico, e o desligado antigo não é
+   oferecido para religar"; "sem o mesmo preço, pergunta sobre o ligado; o desligado só quando é o único"),
+   vistos falhando.
+
+### Critérios novos
+27. "Fazer igual para os próximos" em "Atualizar o que já tem" não responde o mesmo nome em outra categoria:
+    ele é perguntado um a um, com a nota que diz por quê, e a pizza fica em Pizzas com o preço da pizza.
+    Prova: `planoDoCardapio.test.js`; componente.
+28. O "Fazer igual" só responde as perguntas sem resposta, a conversa anda para a próxima sem resposta e o
+    "Fazer igual para os próximos" só aparece quando sobra alguma. Prova: `planoDoCardapio.test.js`
+    (`faltamDepois`); componente ("Produto 4 de 4" sem a caixa).
+29. Com o cadastrado também no PDF, na categoria dele, o de mesmo nome em outra categoria não oferece
+    "Atualizar o que já tem", em qualquer ordem do PDF, e a gravação nunca deixa um sobrescrever o outro.
+    Prova: `planoDoCardapio.test.js`; componente.
+30. O Desfazer não apaga o produto com entrada ou contagem de estoque pela tela de Estoque ou pelo celular:
+    fica, desligado, com o saldo e a trilha. Prova: bloco 15 do cenário 109; guarda SQL.
+31. A mesma chave de uma importação já desfeita é recusada com a frase para mandar o PDF de novo, e a tela não
+    oferece "Tentar de novo". Prova: bloco 16 do cenário 109; guarda SQL; `cardapioPeloJarvas.test.js`;
+    componente.
+32. Com o mesmo nome duas vezes na mesma categoria do cadastro, a comparação usa o ligado (com o mesmo preço
+    primeiro), e o desligado só quando é o único. Prova: `planoDoCardapio.test.js`.
+
+### Por que continua intuitivo
+A pessoa que marca "Fazer igual" esperando atualizar os preços vê os preços atualizados de uma vez, e só os
+produtos que podem ser outra coisa voltam para ela, com uma frase curta dizendo por quê. Onde "Atualizar"
+estragaria um produto que já vende, o botão não existe, em vez de existir e gravar outra coisa. A caixa
+"Fazer igual" some quando não sobra nada para ela fazer. E a recusa da importação já desfeita leva direto ao
+único caminho que funciona, mandar o PDF de novo, sem um botão que repetiria a mesma recusa.
+
+### Resultado do ajuste 2
+32 de 32 critérios em sim. Vistos falhando antes, pelo motivo certo: os blocos 15 e 16 do cenário 109,
+rodados contra a migration do ajuste 1 ("FALHOU: 15. o produto com entrada de estoque pela tela fica
+cadastrado, desligado, com o saldo de 50", "FALHOU: 16. a mesma chave depois do desfazer é recusada com a
+frase"); os 7 testes novos do plano (a sonda da revisão devolvia as esfihas com "atualizar"), o dos dados,
+os 3 do componente (o "Fazer igual" gravava sem perguntar as esfihas) e os 2 da guarda SQL. Testes novos:
+13 (7 no plano, 1 nos dados, 3 no componente e 2 na guarda); 8 conferências novas no cenário 109. `npm run
+lint` sem erro; `npm test` 534 arquivos e 7657 testes, verde; `npm run build` limpo; `npm run
+cenarios-banco` 1223 conferências, 0 falhas, com a migration aplicando de novo sem erro.

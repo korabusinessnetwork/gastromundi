@@ -327,8 +327,10 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
     setProgresso({ rotulo: "Cadastrando os produtos", feito: 0, total: 0 });
     setEtapa("gravando");
     const arquivo = t.arquivo?.name ?? "";
-    const { resultado, erro: falha } = await gravarImportacaoDoCardapio({ arquivo, chave: t.chave, ...g });
-    if (falha) { mostrarErro(falha, enviarGravacao); return; }
+    const { resultado, erro: falha, jaDesfeita } = await gravarImportacaoDoCardapio({ arquivo, chave: t.chave, ...g });
+    // Já desfeita em outro aparelho: tentar de novo daria a mesma recusa, e o
+    // caminho é mandar o PDF de novo (Voltar ao começo).
+    if (falha) { mostrarErro(falha, jaDesfeita ? null : enviarGravacao); return; }
     aoMudarCadastro?.();
     setResumo({
       ...contagem,

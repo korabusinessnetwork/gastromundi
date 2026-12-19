@@ -12,6 +12,7 @@ import {
   fraseDaConfirmacaoDoDesfazer,
 } from "../regras/conversaDoCardapio";
 import { CADASTRO_AINDA_SENDO_LIGADO } from "@/features/importacao/dados/cardapioPeloJarvas";
+import { faltamDepois } from "@/features/importacao/regras/planoDoCardapio";
 import ImportarCardapioProgresso from "./ImportarCardapioProgresso";
 import ImportarCardapioComparacao from "./ImportarCardapioComparacao";
 import ImportarCardapioResumo from "./ImportarCardapioResumo";
@@ -199,6 +200,8 @@ export default function ImportarCardapio({ onFechar }) {
             pergunta={conversa.conversa.perguntas[conversa.conversa.atual]}
             posicao={conversa.conversa.atual + 1}
             total={conversa.conversa.perguntas.length}
+            faltam={faltamDepois(conversa.conversa)}
+            separada={conversa.conversa.separadas.includes(conversa.conversa.perguntas[conversa.conversa.atual].id)}
             aoResponder={conversa.responderParecido}
           />
         )}

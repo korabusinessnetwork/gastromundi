@@ -20,6 +20,8 @@ const FRASE = {
   "outra-categoria": "Esse produto do PDF tem o mesmo nome de um que você já tem, em outra categoria.",
   parecido: "Esse produto do PDF parece um que você já tem.",
 };
+const JA_NO_PDF = "O que você já tem também veio no PDF, na categoria dele.";
+const SEPARADA = "Os de mesmo nome em outra categoria eu pergunto um a um, porque podem ser outro produto.";
 
 /**
  * Um produto do PDF igual ou parecido com um já cadastrado, lado a lado, com
@@ -27,24 +29,30 @@ const FRASE = {
  * mesma resposta valer para todos os que faltam. O botão em destaque vem
  * primeiro; no mesmo nome em outra categoria é "Cadastrar como novo" (ajuste 1
  * da revisão). Com o cadastrado desligado, atualizar também religa, e o botão
- * diz isso.
- * @param {{ pergunta: object, posicao: number, total: number, aoResponder: (resposta: string, fazerIgual: boolean) => void }} props
+ * diz isso. Ajuste 2: quando o cadastrado também veio no PDF, na categoria
+ * dele, o de outra categoria não oferece atualizar, e a frase diz por quê; a
+ * pergunta que o "Fazer igual" deixou para depois (`separada`) diz que é
+ * perguntada uma a uma; e o "Fazer igual" só aparece com perguntas sem
+ * resposta depois desta (`faltam`).
+ * @param {{ pergunta: object, posicao: number, total: number, faltam: number, separada?: boolean, aoResponder: (resposta: string, fazerIgual: boolean) => void }} props
  */
-export default function ImportarCardapioComparacao({ pergunta, posicao, total, aoResponder }) {
+export default function ImportarCardapioComparacao({ pergunta, posicao, total, faltam, separada = false, aoResponder }) {
   const [fazerIgual, setFazerIgual] = useState(false);
   const { produto, existente, tipo } = pergunta;
   const desligado = existente.active === false;
   const destaque = respostaEmDestaque(pergunta);
   const texto = (r) => (r === "atualizar" && desligado ? "religar" : r);
+  const frase = FRASE[tipo] ?? FRASE.parecido;
   return (
     <div className="cardapio-comparacao">
       <div className="cardapio-comparacao__contagem">Produto {posicao} de {total}</div>
-      <p className="cardapio-comparacao__frase">{FRASE[tipo] ?? FRASE.parecido}</p>
+      {separada && <p className="cardapio-comparacao__nota">{SEPARADA}</p>}
+      <p className="cardapio-comparacao__frase">{tipo === "outra-categoria" && pergunta.existenteNoPdf ? `${frase} ${JA_NO_PDF}` : frase}</p>
       <div className="cardapio-comparacao__lados">
         <ImportarCardapioLado titulo="No PDF" nome={produto.nome} preco={produto.preco} categoria={produto.categoria} destaque />
         <ImportarCardapioLado titulo="Já cadastrado" nome={existente.name} preco={existente.price} categoria={existente.category} desligado={desligado} />
       </div>
-      {total - posicao > 0 && (
+      {faltam > 0 && (
         <label className="cardapio-comparacao__igual">
           <input type="checkbox" checked={fazerIgual} onChange={(e) => setFazerIgual(e.target.checked)} />
           Fazer igual para os próximos
