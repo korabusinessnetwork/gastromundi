@@ -292,7 +292,7 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   entrega baixou (o produto, os outros produtos do combo e as escolhas); o
   subproduto do combo não volta, como na venda do balcão. O nome na composição
   vai cortado em 40 caracteres, e composição acima de 16384 bytes fica nula,
-  com a venda entrando do mesmo jeito.
+  com a venda entrando do mesmo jeito. Aplicada em produção em 2026-12-19.
 
 ## Confirmação no WhatsApp ao aceitar
 - Interruptor por estabelecimento (`config_delivery.whatsapp_no_aceite`), **nasce

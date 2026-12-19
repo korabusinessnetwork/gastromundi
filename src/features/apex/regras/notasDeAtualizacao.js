@@ -24,6 +24,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     titulo: "Cancelar venda do delivery devolve tudo ao estoque",
     itens: [
       { tipo: "corrigido", texto: "Cancelar uma venda do delivery com combo ou com escolha devolve ao estoque todos os produtos do combo e das escolhas, e não só o principal, igual à venda do balcão." },
+      { tipo: "interno", texto: "A correção do cancelamento de venda do delivery passou a valer no banco em uso." },
     ],
   },
   {

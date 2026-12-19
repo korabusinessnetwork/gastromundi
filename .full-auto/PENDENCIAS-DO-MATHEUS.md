@@ -67,7 +67,8 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## K. Cancelar venda do delivery devolve tudo ao estoque (TD039, 2026-12-19)
 
-1. **Aplicar a migration `20270212_delivery_venda_com_composicao`** e conferir a função e as permissões. A
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: vigia sem diferença e com a
+   20270212 registrada, a venda do delivery usa a composição, a função nova fechada ao app]** **Aplicar a migration `20270212_delivery_venda_com_composicao`** e conferir a função e as permissões. A
    ordem é livre: o app não muda nesta rodada. Até aplicar, cancelar uma venda do delivery com combo ou
    escolha devolve só o produto principal (hoje não há nenhuma venda do delivery em produção).
 
