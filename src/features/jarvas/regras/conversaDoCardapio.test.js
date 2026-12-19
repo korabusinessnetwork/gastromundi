@@ -78,6 +78,13 @@ describe("fraseDoResumo", () => {
       .toBe("Pronto. Cadastrei 1 produto novo. 3 já estavam cadastrados iguais.");
   });
 
+  it("conta os que voltaram depois de um Desfazer (ajuste 3 da revisão)", () => {
+    expect(fraseDoResumo({ criados: 0, atualizados: 0, mantidos: 0, iguais: 0, voltaram: 3 }))
+      .toBe("Pronto. Trouxe de volta 3 produtos que o Desfazer tinha desligado.");
+    expect(fraseDoResumo({ criados: 2, atualizados: 1, mantidos: 0, iguais: 0, voltaram: 1 }))
+      .toBe("Pronto. Cadastrei 2 produtos novos, trouxe de volta 1 produto que o Desfazer tinha desligado e atualizei 1.");
+  });
+
   it("sem nada para gravar, diz por quê", () => {
     expect(fraseDoResumo({ criados: 0, atualizados: 0, mantidos: 0, iguais: 5 }))
       .toBe("Tudo o que está no PDF já está cadastrado igual. Não precisei mudar nada.");
@@ -87,16 +94,21 @@ describe("fraseDoResumo", () => {
 });
 
 describe("fraseDoDesfazer", () => {
-  it("conta o que apagou e o que voltou", () => {
-    expect(fraseDoDesfazer({ removidos: 2, desligados: 0, restaurados: 1, mudados_depois: 0, ja_removidos: 0 }))
-      .toBe("Importação desfeita. Apaguei 2 produtos e voltei 1 ao que era.");
+  it("o Desfazer só desliga: diz que os que entraram saíram do caixa e do delivery e ficaram no cadastro, e que os que mudaram voltaram (ajuste 3 da revisão)", () => {
+    expect(fraseDoDesfazer({ desligados: 2, restaurados: 1, mudados_depois: 0, ja_removidos: 0 }))
+      .toBe("Importação desfeita. Os 2 produtos que entraram saíram do caixa e do delivery e ficaram desligados no cadastro; o que mudou voltou ao que era. Para apagar de vez, use a tela de Produtos.");
+    expect(fraseDoDesfazer({ desligados: 1, restaurados: 0, mudados_depois: 0, ja_removidos: 0 }))
+      .toBe("Importação desfeita. O produto que entrou saiu do caixa e do delivery e ficou desligado no cadastro. Para apagar de vez, use a tela de Produtos.");
+    expect(fraseDoDesfazer({ desligados: 0, restaurados: 3, mudados_depois: 0, ja_removidos: 0 }))
+      .toBe("Importação desfeita. Os 3 produtos que mudaram voltaram ao que eram.");
+    expect(fraseDoDesfazer({ desligados: 0, restaurados: 0, mudados_depois: 0, ja_removidos: 0 })).not.toMatch(/apag/i);
   });
 
-  it("explica o que ficou e por quê", () => {
-    const f = fraseDoDesfazer({ removidos: 0, desligados: 3, restaurados: 0, mudados_depois: 1, ja_removidos: 0 });
-    expect(f).toMatch(/3 produtos já tinham sido usados e ficaram cadastrados, desligados, para não perder o histórico\./);
+  it("explica o que ficou como está e o que já não existia", () => {
+    const f = fraseDoDesfazer({ desligados: 3, restaurados: 0, mudados_depois: 1, ja_removidos: 1 });
     expect(f).toMatch(/1 produto foi mudado depois da importação e ficou como está\./);
-    expect(fraseDoDesfazer({ removidos: 0, desligados: 0, restaurados: 0, mudados_depois: 2, ja_removidos: 0 }))
+    expect(f).toMatch(/1 produto já tinha sido apagado antes\./);
+    expect(fraseDoDesfazer({ desligados: 0, restaurados: 0, mudados_depois: 2, ja_removidos: 0 }))
       .toBe("Importação desfeita. 2 produtos foram mudados depois da importação e ficaram como estão.");
   });
 });
@@ -116,7 +128,9 @@ describe("nenhuma frase tem travessão", () => {
       fraseDaLeitura({ nota: "confusa", quantos: 2, fonte: "texto" }),
       fraseDaLeitura({ nota: "vazia", quantos: 0, fonte: "aparelho" }),
       fraseDoResumo({ criados: 2, atualizados: 1, mantidos: 1, iguais: 1 }),
-      fraseDoDesfazer({ removidos: 1, desligados: 1, restaurados: 1, mudados_depois: 1, ja_removidos: 1 }),
+      fraseDoDesfazer({ desligados: 1, restaurados: 1, mudados_depois: 1, ja_removidos: 1 }),
+      fraseDaConfirmacaoDoDesfazer({ criados: 2, atualizados: 1 }),
+      fraseDoResumo({ criados: 1, atualizados: 1, mantidos: 1, iguais: 0, voltaram: 2 }),
       rotuloDoMetodo({ categorias: "secoes", tamanhos: "um_por_tamanho" }),
     ];
     for (const f of frases) expect(f).not.toMatch(/—/);
@@ -124,17 +138,18 @@ describe("nenhuma frase tem travessão", () => {
 });
 
 describe("fraseDaConfirmacaoDoDesfazer", () => {
-  it("diz o que vai sumir e o que vai voltar antes de confirmar", () => {
+  it("diz, antes de confirmar, que os que entraram saem do caixa e do delivery e ficam desligados, e que os que mudaram voltam (ajuste 3 da revisão)", () => {
     expect(fraseDaConfirmacaoDoDesfazer({ criados: 3, atualizados: 0 }))
-      .toBe("Desfazer apaga os 3 produtos que entraram. Produto que já foi usado fica cadastrado, desligado.");
+      .toBe("Ao desfazer, os 3 produtos que entraram saem do caixa e do delivery e ficam desligados no cadastro. Para apagar de vez, use a tela de Produtos.");
     expect(fraseDaConfirmacaoDoDesfazer({ criados: 1, atualizados: 1 }))
-      .toBe("Desfazer apaga o produto que entrou e volta o 1 atualizado ao que era. Produto que já foi usado fica cadastrado, desligado.");
+      .toBe("Ao desfazer, o produto que entrou sai do caixa e do delivery e fica desligado no cadastro; o que mudou volta ao que era. Para apagar de vez, use a tela de Produtos.");
     expect(fraseDaConfirmacaoDoDesfazer({ criados: 2, atualizados: 4 }))
-      .toBe("Desfazer apaga os 2 produtos que entraram e volta os 4 atualizados ao que eram. Produto que já foi usado fica cadastrado, desligado.");
+      .toBe("Ao desfazer, os 2 produtos que entraram saem do caixa e do delivery e ficam desligados no cadastro; os 4 que mudaram voltam ao que eram. Para apagar de vez, use a tela de Produtos.");
+    for (const n of [1, 2, 3]) expect(fraseDaConfirmacaoDoDesfazer({ criados: n, atualizados: 1 })).not.toMatch(/apaga (o|os) /);
   });
 
-  it("importação só com atualizações: não fala em apagar produtos (ajuste 1 da revisão)", () => {
-    expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 1 })).toBe("Desfazer volta o 1 atualizado ao que era.");
-    expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 3 })).toBe("Desfazer volta os 3 atualizados ao que eram.");
+  it("importação só com atualizações: não fala em desligar nem apagar", () => {
+    expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 1 })).toBe("Ao desfazer, o produto que mudou volta ao que era.");
+    expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 3 })).toBe("Ao desfazer, os 3 produtos que mudaram voltam ao que eram.");
   });
 });

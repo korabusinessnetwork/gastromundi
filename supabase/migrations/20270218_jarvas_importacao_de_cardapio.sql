@@ -39,16 +39,16 @@
 --      "Tentar de novo" devolver a importação já feita, sem cadastrar duas
 --      vezes; se ela já foi desfeita, recusa e pede o PDF de novo.
 --   7. jarvas_desfazer_importacao_cardapio(p_id): desfaz pelo registro,
---      dentro do prazo (24 horas), uma vez só. O produto criado que ninguém
---      usou é apagado; o que já foi usado (vendido, também como a escolha de
---      um tamanho ou como produto de um combo na composição da venda, numa
---      comanda aberta, do mesmo jeito, num pedido do delivery, com entrada ou
---      contagem de estoque, pela nota ou pela tela de Estoque, numa nota, num
---      combo ou como opção de outro produto) fica cadastrado e desligado,
---      para não perder o histórico nem o saldo; e a opção do grupo
---      de um produto que ficou fica junto. O atualizado volta ao preço, à
---      categoria e ao ligado de antes só se ninguém mudou depois da
---      importação; se mudou, fica como está.
+--      dentro do prazo (24 horas), uma vez só. Os produtos que a importação
+--      criou ficam DESLIGADOS, nunca apagados (decisão do dono, 2026-12-19,
+--      ajuste 3 da revisão): saem do caixa e do delivery e ficam no cadastro;
+--      apagar de vez continua sendo na tela de Produtos. Assim a venda feita
+--      sem internet antes do Desfazer, que chega depois, continua tendo o
+--      produto para apontar, e o saldo, a trilha do estoque e o grupo de
+--      tamanhos ficam como estão. O atualizado volta ao preço, à categoria e
+--      ao ligado de antes só se ninguém mudou depois da importação; se mudou,
+--      fica como está. As recusas definitivas (já desfeita, prazo vencido)
+--      têm código próprio, para a tela não oferecer tentar de novo.
 --
 -- TAMANHOS COM A ESCOLHA
 -- No sistema, cada opção de um grupo de escolha é um produto do cardápio
@@ -612,6 +612,19 @@ REVOKE ALL ON FUNCTION public.jarvas_importar_cardapio(text, jsonb, jsonb, jsonb
 GRANT EXECUTE ON FUNCTION public.jarvas_importar_cardapio(text, jsonb, jsonb, jsonb, uuid) TO authenticated;
 
 -- ── 7. Desfazer ───────────────────────────────────────────────────
+-- O Desfazer nunca apaga produto (decisão do dono, ajuste 3 da revisão). A
+-- versão anterior apagava o criado que ninguém tinha usado, conferindo o uso
+-- produto por produto; isso recusava para sempre a venda feita sem internet
+-- antes do Desfazer que chegava depois (venda_itens.product_id de um produto
+-- que não existe mais, 23503), deixava uma venda que terminava durante o
+-- Desfazer sem o vínculo, e ficava lento com uma trilha de estoque grande.
+-- Agora os criados ficam desligados, todos de uma vez: o caixa
+-- (produtoVendavel) e o delivery (cardapio_publico e criar_pedido_delivery)
+-- respeitam products.active. O grupo Tamanho fica guardado com o produto
+-- principal desligado (grupos_escolha não tem ligado e desligado próprio), e
+-- volta inteiro quando o principal volta.
+-- Códigos das recusas: no_data_found (não encontrada), GMJ01 (já desfeita) e
+-- GMJ02 (prazo vencido), todas definitivas; a tela não oferece tentar de novo.
 CREATE OR REPLACE FUNCTION public.jarvas_desfazer_importacao_cardapio(p_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -626,9 +639,7 @@ DECLARE
   v_id           bigint;
   v_mudanca      jsonb;
   v_atual        record;
-  v_manter       bigint[];
-  v_mais         bigint[];
-  v_removidos    integer := 0;
+  v_atualizados  bigint[];
   v_desligados   integer := 0;
   v_restaurados  integer := 0;
   v_mudados      integer := 0;
@@ -649,138 +660,44 @@ BEGIN
       USING ERRCODE = 'no_data_found';
   END IF;
   IF v_imp.desfeita_em IS NOT NULL THEN
-    RAISE EXCEPTION 'Esta importação já foi desfeita.';
+    RAISE EXCEPTION 'Esta importação já foi desfeita.'
+      USING ERRCODE = 'GMJ01';
   END IF;
   IF now() > v_imp.desfazer_ate THEN
-    RAISE EXCEPTION 'O prazo para desfazer esta importação acabou. Ajuste os produtos na tela de Produtos.';
+    RAISE EXCEPTION 'O prazo para desfazer esta importação acabou. Ajuste os produtos na tela de Produtos.'
+      USING ERRCODE = 'GMJ02';
   END IF;
 
-  -- 7.1 Os criados: apagar o que ninguém usou; desligar o que já foi usado.
-  -- 7.1a Usado dentro de uma venda ou de uma comanda aberta: a escolha do
-  -- tamanho (escolhas[].produtoId) e o produto do combo (produtos[].id) não
-  -- vão em venda_itens.product_id, só na composição (20270206) e, na comanda,
-  -- em items[].combo. Lido uma vez só, como texto (o id pode vir como número
-  -- ou como texto), e só o que é desta importação.
-  SELECT COALESCE(array_agg(DISTINCT u.id::bigint), '{}'::bigint[]) INTO v_manter
-    FROM (
-      SELECT x.e ->> 'produtoId' AS id
-        FROM public.venda_itens vi
-       CROSS JOIN LATERAL jsonb_array_elements(
-               CASE WHEN jsonb_typeof(vi.composicao -> 'escolhas') = 'array' THEN vi.composicao -> 'escolhas' ELSE '[]'::jsonb END) AS x(e)
-       WHERE vi.tenant_id = v_tenant AND vi.composicao IS NOT NULL
-      UNION ALL
-      SELECT x.e ->> 'id'
-        FROM public.venda_itens vi
-       CROSS JOIN LATERAL jsonb_array_elements(
-               CASE WHEN jsonb_typeof(vi.composicao -> 'produtos') = 'array' THEN vi.composicao -> 'produtos' ELSE '[]'::jsonb END) AS x(e)
-       WHERE vi.tenant_id = v_tenant AND vi.composicao IS NOT NULL
-      UNION ALL
-      SELECT x.e ->> 'produtoId'
-        FROM public.pending pe
-       CROSS JOIN LATERAL jsonb_array_elements(
-               CASE WHEN jsonb_typeof(pe.items) = 'array' THEN pe.items ELSE '[]'::jsonb END) AS it(item)
-       CROSS JOIN LATERAL jsonb_array_elements(
-               CASE WHEN jsonb_typeof(it.item -> 'combo' -> 'escolhas') = 'array' THEN it.item -> 'combo' -> 'escolhas' ELSE '[]'::jsonb END) AS x(e)
-       WHERE pe.tenant_id = v_tenant
-      UNION ALL
-      SELECT x.e ->> 'id'
-        FROM public.pending pe
-       CROSS JOIN LATERAL jsonb_array_elements(
-               CASE WHEN jsonb_typeof(pe.items) = 'array' THEN pe.items ELSE '[]'::jsonb END) AS it(item)
-       CROSS JOIN LATERAL jsonb_array_elements(
-               CASE WHEN jsonb_typeof(it.item -> 'combo' -> 'produtos') = 'array' THEN it.item -> 'combo' -> 'produtos' ELSE '[]'::jsonb END) AS x(e)
-       WHERE pe.tenant_id = v_tenant
-    ) u
-   WHERE u.id = ANY (v_imp.criados::text[]);
+  -- 7.0 Trava, de uma vez e em ordem de id, os criados e os atualizados deste
+  -- estabelecimento, antes de mexer: a conferência "ninguém mudou depois" dos
+  -- atualizados não corre com uma edição na tela de Produtos, e duas
+  -- transações que travam os mesmos produtos não se cruzam.
+  SELECT COALESCE(array_agg((e.value ->> 'id')::bigint), '{}'::bigint[]) INTO v_atualizados
+    FROM jsonb_array_elements(v_imp.atualizados) AS e;
+  PERFORM 1
+     FROM public.products
+    WHERE id = ANY (v_imp.criados || v_atualizados)
+      AND tenant_id = v_tenant
+    ORDER BY id
+      FOR UPDATE;
 
-  -- 7.1b Usado direto: vendido, numa comanda aberta, num pedido do delivery,
-  -- com entrada de estoque, numa nota, num combo, ou como opção de um grupo
-  -- que não é de um produto desta importação. A entrada e a contagem da tela
-  -- de Estoque e do celular passam pela ajustar_estoque (20270211), que grava
-  -- o saldo em public.estoque e a trilha em estoque_ajustes, e não em
-  -- estoque_entradas (só a nota fiscal grava lá): saldo diferente de zero ou
-  -- qualquer linha na trilha é uso. Apagar levaria o saldo junto pela cascata
-  -- e deixaria a trilha apontando para um produto que não existe (ajuste 2 da
-  -- revisão). A linha com saldo zero e sem trilha (só o mínimo mudado) não é
-  -- uso.
-  FOREACH v_id IN ARRAY v_imp.criados LOOP
-    IF v_id = ANY (v_manter) THEN
-      CONTINUE;
-    END IF;
-    IF EXISTS (SELECT 1 FROM public.venda_itens vi WHERE vi.product_id = v_id)
-      OR EXISTS (SELECT 1 FROM public.pending pe
-                  CROSS JOIN LATERAL jsonb_array_elements(
-                    CASE WHEN jsonb_typeof(pe.items) = 'array' THEN pe.items ELSE '[]'::jsonb END) AS it(item)
-                  WHERE pe.tenant_id = v_tenant
-                    AND jsonb_typeof(it.item) = 'object'
-                    AND it.item ->> 'id' = v_id::text)
-      OR EXISTS (SELECT 1 FROM public.delivery_pedido_itens di WHERE di.produto_id = v_id)
-      OR EXISTS (SELECT 1 FROM public.estoque_entradas ee WHERE ee.product_id = v_id)
-      OR EXISTS (SELECT 1 FROM public.estoque e WHERE e.produto_id = v_id AND e.quantidade <> 0)
-      OR EXISTS (SELECT 1 FROM public.estoque_ajustes ea WHERE ea.tenant_id = v_tenant AND ea.produto_id = v_id)
-      OR EXISTS (SELECT 1 FROM public.notas_fiscais_itens nf WHERE nf.product_id = v_id)
-      OR EXISTS (SELECT 1 FROM public.combos co WHERE co.item_principal_id = v_id)
-      OR EXISTS (SELECT 1 FROM public.combo_produtos cp WHERE cp.produto_id = v_id)
-      OR EXISTS (SELECT 1 FROM public.grupo_escolha_itens gi
-                   JOIN public.grupos_escolha ge ON ge.id = gi.grupo_id
-                  WHERE gi.produto_id = v_id
-                    AND (ge.produto_id IS NULL OR NOT (ge.produto_id = ANY (v_imp.criados)))) THEN
-      v_manter := v_manter || v_id;
-    END IF;
-  END LOOP;
-
-  -- 7.1c A opção do grupo de um produto que fica, fica junto: o principal
-  -- vendido continua com o grupo Tamanho inteiro. Até não mudar mais.
-  LOOP
-    SELECT COALESCE(array_agg(DISTINCT gi.produto_id), '{}'::bigint[]) INTO v_mais
-      FROM public.grupo_escolha_itens gi
-      JOIN public.grupos_escolha ge ON ge.id = gi.grupo_id
-     WHERE gi.produto_id = ANY (v_imp.criados)
-       AND NOT (gi.produto_id = ANY (v_manter))
-       AND ge.produto_id = ANY (v_manter);
-    EXIT WHEN cardinality(v_mais) = 0;
-    v_manter := v_manter || v_mais;
-  END LOOP;
-
-  -- 7.1d Apagar ou desligar. Quem tem grupo vem antes das opções: se apagar o
-  -- principal esbarrar numa referência que a lista acima não conhece, ele fica
-  -- desligado e as opções do grupo dele ficam junto.
-  FOR v_id IN
-    SELECT c.id
-      FROM unnest(v_imp.criados) WITH ORDINALITY AS c(id, n)
-     ORDER BY EXISTS (SELECT 1 FROM public.grupos_escolha ge WHERE ge.produto_id = c.id) DESC, c.n
-  LOOP
-    IF NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id = v_id AND p.tenant_id = v_tenant) THEN
-      v_ja_removidos := v_ja_removidos + 1;
-      CONTINUE;
-    END IF;
-
-    IF NOT (v_id = ANY (v_manter)) THEN
-      BEGIN
-        DELETE FROM public.products WHERE id = v_id;
-        v_removidos := v_removidos + 1;
-        CONTINUE;
-      EXCEPTION WHEN foreign_key_violation THEN
-        v_manter := v_manter || v_id || ARRAY(
-          SELECT gi.produto_id
-            FROM public.grupo_escolha_itens gi
-            JOIN public.grupos_escolha ge ON ge.id = gi.grupo_id
-           WHERE ge.produto_id = v_id);
-      END;
-    END IF;
-    UPDATE public.products SET active = false WHERE id = v_id;
-    v_desligados := v_desligados + 1;
-  END LOOP;
+  -- 7.1 Os criados: todos desligados, de uma vez. O que alguém já apagou na
+  -- tela de Produtos é contado.
+  UPDATE public.products
+     SET active = false
+   WHERE id = ANY (v_imp.criados)
+     AND tenant_id = v_tenant;
+  GET DIAGNOSTICS v_desligados = ROW_COUNT;
+  v_ja_removidos := COALESCE(cardinality(v_imp.criados), 0) - v_desligados;
 
   -- 7.2 Os atualizados: voltar o preço, a categoria e o ligado de antes, só
-  -- se ninguém mudou depois da importação.
+  -- se ninguém mudou depois da importação (as linhas já estão travadas).
   FOR v_mudanca IN SELECT e.value FROM jsonb_array_elements(v_imp.atualizados) AS e LOOP
     v_id := (v_mudanca ->> 'id')::bigint;
     SELECT p.price, p.category, p.active INTO v_atual
       FROM public.products p
      WHERE p.id = v_id
-       AND p.tenant_id = v_tenant
-     FOR UPDATE;
+       AND p.tenant_id = v_tenant;
     IF NOT FOUND THEN
       v_ja_removidos := v_ja_removidos + 1;
       CONTINUE;
@@ -803,7 +720,6 @@ BEGIN
   END LOOP;
 
   v_resultado := jsonb_build_object(
-    'removidos', v_removidos,
     'desligados', v_desligados,
     'restaurados', v_restaurados,
     'mudados_depois', v_mudados,

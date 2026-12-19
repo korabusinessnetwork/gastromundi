@@ -194,37 +194,35 @@ describe("20270218: desfazer", () => {
     expect(corpo()).toContain("now() > v_imp.desfazer_ate");
   });
 
-  it("produto criado que já foi usado fica, desligado: venda, comanda aberta, pedido do delivery, entrada de estoque, nota, combo e opção de outro produto", () => {
-    for (const trecho of [
-      "public.venda_itens vi WHERE vi.product_id = v_id",
-      "public.pending pe",
-      "public.delivery_pedido_itens di WHERE di.produto_id = v_id",
-      "public.estoque_entradas ee WHERE ee.product_id = v_id",
-      "public.notas_fiscais_itens nf WHERE nf.product_id = v_id",
-      "public.combos co WHERE co.item_principal_id = v_id",
-      "public.combo_produtos cp WHERE cp.produto_id = v_id",
-      "public.grupo_escolha_itens gi",
-    ]) expect(corpo(), trecho).toContain(trecho);
-    expect(corpo()).toMatch(/UPDATE public\.products SET active = false WHERE id = v_id/);
+  it("nunca apaga produto: desliga todos os criados de uma vez, no próprio estabelecimento (decisão do dono, ajuste 3 da revisão)", () => {
+    expect(corpo()).not.toMatch(/DELETE\s+FROM/i);
+    expect(corpo()).toMatch(/UPDATE public\.products\s+SET active = false\s+WHERE id = ANY \(v_imp\.criados\)\s+AND tenant_id = v_tenant;/);
   });
 
-  it("a entrada e a contagem da tela de Estoque contam como uso: o saldo e a trilha da ajustar_estoque (ajuste 2 da revisão)", () => {
-    expect(corpo()).toContain("EXISTS (SELECT 1 FROM public.estoque e WHERE e.produto_id = v_id AND e.quantidade <> 0)");
-    expect(corpo()).toContain("EXISTS (SELECT 1 FROM public.estoque_ajustes ea WHERE ea.tenant_id = v_tenant AND ea.produto_id = v_id)");
+  it("sem conferência de uso produto por produto: nada de laço com EXISTS nas vendas, comandas ou na trilha de estoque (ajuste 3 da revisão)", () => {
+    for (const tabela of ["venda_itens", "pending", "delivery_pedido_itens", "estoque_ajustes", "estoque_entradas", "public.estoque ", "notas_fiscais_itens", "combo_produtos"]) {
+      expect(corpo(), tabela).not.toContain(tabela);
+    }
+    expect(corpo()).not.toMatch(/FOREACH\s+v_id\s+IN\s+ARRAY\s+v_imp\.criados/);
   });
 
-  it("o usado dentro da venda ou da comanda conta: a escolha do tamanho e o produto do combo (ajuste 1 da revisão)", () => {
-    expect(corpo()).toContain("vi.composicao -> 'escolhas'");
-    expect(corpo()).toContain("vi.composicao -> 'produtos'");
-    expect(corpo()).toContain("it.item -> 'combo' -> 'escolhas'");
-    expect(corpo()).toContain("it.item -> 'combo' -> 'produtos'");
-    expect(corpo()).toContain("x.e ->> 'produtoId'");
-    expect(corpo()).toContain("WHERE u.id = ANY (v_imp.criados::text[])");
+  it("trava os criados e os atualizados logo depois de ler o registro, em ordem de id, antes de mexer (ajuste 3 da revisão)", () => {
+    const trava = corpo().search(/PERFORM 1\s+FROM public\.products\s+WHERE id = ANY \(v_imp\.criados \|\| v_atualizados\)\s+AND tenant_id = v_tenant\s+ORDER BY id\s+FOR UPDATE;/);
+    expect(trava).toBeGreaterThan(0);
+    expect(trava).toBeGreaterThan(corpo().indexOf("now() > v_imp.desfazer_ate"));
+    expect(trava).toBeLessThan(corpo().indexOf("SET active = false"));
+    expect(corpo()).toContain("SELECT COALESCE(array_agg((e.value ->> 'id')::bigint), '{}'::bigint[]) INTO v_atualizados");
   });
 
-  it("a opção do grupo de um produto que fica, fica junto, e quem tem grupo é apagado antes das opções", () => {
-    expect(corpo()).toMatch(/AND ge\.produto_id = ANY \(v_manter\);/);
-    expect(corpo()).toContain("ORDER BY EXISTS (SELECT 1 FROM public.grupos_escolha ge WHERE ge.produto_id = c.id) DESC, c.n");
+  it("as recusas definitivas têm código próprio, para a tela não oferecer tentar de novo (ajuste 3 da revisão)", () => {
+    expect(corpo()).toMatch(/RAISE EXCEPTION 'Importação não encontrada\.'\s+USING ERRCODE = 'no_data_found';/);
+    expect(corpo()).toMatch(/RAISE EXCEPTION 'Esta importação já foi desfeita\.'\s+USING ERRCODE = 'GMJ01';/);
+    expect(corpo()).toMatch(/RAISE EXCEPTION 'O prazo para desfazer esta importação acabou\. Ajuste os produtos na tela de Produtos\.'\s+USING ERRCODE = 'GMJ02';/);
+  });
+
+  it("a resposta não fala mais em apagar", () => {
+    expect(corpo()).not.toContain("'removidos'");
+    expect(corpo()).toContain("'desligados', v_desligados");
   });
 
   it("o atualizado só volta se ninguém mudou depois", () => {

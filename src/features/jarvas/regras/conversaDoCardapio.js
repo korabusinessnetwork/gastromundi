@@ -63,15 +63,21 @@ export function categoriasNovas(criar, categoriasExistentes) {
   return [...novas.values()];
 }
 
-/** A frase do resumo final. */
-export function fraseDoResumo({ criados, atualizados, mantidos, iguais }) {
-  if (!criados && !atualizados) {
+const primeiraMaiuscula = (texto) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`;
+
+/**
+ * A frase do resumo final. `voltaram` são os produtos que um Desfazer tinha
+ * desligado e que voltaram no PDF, religados sem pergunta (ajuste 3).
+ */
+export function fraseDoResumo({ criados, atualizados, mantidos, iguais, voltaram = 0 }) {
+  if (!criados && !atualizados && !voltaram) {
     return mantidos
       ? "Você deixou tudo como estava. Não precisei mudar nada."
       : "Tudo o que está no PDF já está cadastrado igual. Não precisei mudar nada.";
   }
   const partes = [];
   if (criados) partes.push(`cadastrei ${plural(criados, "produto novo", "produtos novos")}`);
+  if (voltaram) partes.push(`trouxe de volta ${plural(voltaram, "produto que o Desfazer tinha desligado", "produtos que o Desfazer tinha desligado")}`);
   if (atualizados) partes.push(`atualizei ${atualizados}`);
   if (mantidos) partes.push(`deixei ${mantidos} como ${mantidos === 1 ? "estava" : "estavam"}`);
   const lista = partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}` : partes[0];
@@ -80,25 +86,34 @@ export function fraseDoResumo({ criados, atualizados, mantidos, iguais }) {
   return frase;
 }
 
-/** A frase depois do Desfazer. */
-export function fraseDoDesfazer({ removidos, desligados, restaurados, mudados_depois: mudados, ja_removidos: jaRemovidos }) {
+const PARA_APAGAR = "Para apagar de vez, use a tela de Produtos.";
+
+/**
+ * A frase depois do Desfazer. O Desfazer nunca apaga (decisão do dono,
+ * ajuste 3): os produtos que entraram ficam desligados no cadastro, fora do
+ * caixa e do delivery, e os que mudaram voltam ao que eram.
+ */
+export function fraseDoDesfazer({ desligados, restaurados, mudados_depois: mudados, ja_removidos: jaRemovidos }) {
   const feitos = [];
-  if (removidos) feitos.push(`apaguei ${plural(removidos, "produto", "produtos")}`);
-  if (restaurados) feitos.push(`voltei ${restaurados} ao que ${restaurados === 1 ? "era" : "eram"}`);
-  let frase = "Importação desfeita.";
-  if (feitos.length) {
-    const lista = feitos.join(" e ");
-    frase += ` ${lista.charAt(0).toUpperCase()}${lista.slice(1)}.`;
-  }
   if (desligados) {
-    frase += ` ${plural(desligados, "produto já tinha sido usado e ficou cadastrado", "produtos já tinham sido usados e ficaram cadastrados")}, ${desligados === 1 ? "desligado" : "desligados"}, para não perder o histórico.`;
+    feitos.push(desligados === 1
+      ? "o produto que entrou saiu do caixa e do delivery e ficou desligado no cadastro"
+      : `os ${desligados} produtos que entraram saíram do caixa e do delivery e ficaram desligados no cadastro`);
   }
+  if (restaurados) {
+    const quem = desligados ? "" : " produto";
+    const quens = desligados ? "" : " produtos";
+    feitos.push(restaurados === 1 ? `o${quem} que mudou voltou ao que era` : `os ${restaurados}${quens} que mudaram voltaram ao que eram`);
+  }
+  let frase = "Importação desfeita.";
+  if (feitos.length) frase += ` ${primeiraMaiuscula(feitos.join("; "))}.`;
   if (mudados) {
     frase += ` ${plural(mudados, "produto foi mudado", "produtos foram mudados")} depois da importação e ${mudados === 1 ? "ficou como está" : "ficaram como estão"}.`;
   }
   if (jaRemovidos) {
     frase += ` ${plural(jaRemovidos, "produto já tinha sido apagado", "produtos já tinham sido apagados")} antes.`;
   }
+  if (desligados) frase += ` ${PARA_APAGAR}`;
   return frase;
 }
 
@@ -114,13 +129,20 @@ export function rotuloDoMetodo(metodo) {
 }
 
 /**
- * A confirmação do Desfazer: o que vai sumir e o que vai voltar. A importação
- * só com atualizações não fala em apagar (nada entrou para apagar).
+ * A confirmação do Desfazer: o que sai do caixa e do delivery e o que volta.
+ * O Desfazer nunca apaga (decisão do dono, ajuste 3): apagar de vez continua
+ * sendo na tela de Produtos. A importação só com atualizações não fala em
+ * desligar (nada entrou).
  */
 export function fraseDaConfirmacaoDoDesfazer({ criados, atualizados }) {
-  const voltar = atualizados === 1 ? "volta o 1 atualizado ao que era" : `volta os ${atualizados} atualizados ao que eram`;
-  if (!criados) return `Desfazer ${voltar}.`;
-  let frase = criados === 1 ? "Desfazer apaga o produto que entrou" : `Desfazer apaga os ${criados} produtos que entraram`;
-  if (atualizados > 0) frase += ` e ${voltar}`;
-  return `${frase}. Produto que já foi usado fica cadastrado, desligado.`;
+  if (!criados) {
+    return atualizados === 1
+      ? "Ao desfazer, o produto que mudou volta ao que era."
+      : `Ao desfazer, os ${atualizados} produtos que mudaram voltam ao que eram.`;
+  }
+  let frase = criados === 1
+    ? "Ao desfazer, o produto que entrou sai do caixa e do delivery e fica desligado no cadastro"
+    : `Ao desfazer, os ${criados} produtos que entraram saem do caixa e do delivery e ficam desligados no cadastro`;
+  if (atualizados > 0) frase += atualizados === 1 ? "; o que mudou volta ao que era" : `; os ${atualizados} que mudaram voltam ao que eram`;
+  return `${frase}. ${PARA_APAGAR}`;
 }

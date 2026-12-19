@@ -7,7 +7,6 @@ import {
   fraseDoResumo,
   fraseDoDesfazer,
   prazoParaDesfazer,
-  podeDesfazer,
   rotuloDoMetodo,
   fraseDaConfirmacaoDoDesfazer,
 } from "../regras/conversaDoCardapio";
@@ -32,7 +31,11 @@ import "./ImportarCardapio.css";
  * custa (a pergunta do dia) é dito antes e só acontece com confirmação; e
  * nada fica sem volta, porque o resumo traz o Desfazer e o prazo dele.
  *
- * Pronto para ser montado no painel do Jarvas: só precisa de `onFechar`.
+ * Pronto para ser montado no painel do Jarvas: só precisa de `onFechar`, que
+ * deve tirar o componente da tela. Fechar encerra a conversa (ajuste 3 da
+ * revisão): o que a leitura ou o Jarvas devolverem depois é descartado, e
+ * nada é gravado; a gravação que já saiu termina, e a tela avisa isso
+ * enquanto grava.
  * @param {{ onFechar: () => void }} props
  */
 export default function ImportarCardapio({ onFechar }) {
@@ -41,13 +44,17 @@ export default function ImportarCardapio({ onFechar }) {
   const conversa = useImportarCardapio({ usuario: currentUser, moduloHabilitado, aoMudarCadastro: recarregarProdutos });
   const idArquivo = useId();
   const { etapa } = conversa;
+  const fechar = () => {
+    conversa.encerrar();
+    onFechar();
+  };
 
   return (
     <div className="cardapio-jarvas" role="dialog" aria-label="Cadastrar o cardápio pelo PDF">
       <header className="cardapio-jarvas__topo">
         <LuSparkles size={18} aria-hidden="true" />
         <h2 className="cardapio-jarvas__titulo">Cadastrar o cardápio pelo PDF</h2>
-        <button type="button" className="cardapio-jarvas__fechar" onClick={onFechar} aria-label="Fechar">
+        <button type="button" className="cardapio-jarvas__fechar" onClick={fechar} aria-label="Fechar">
           <LuX size={18} />
         </button>
       </header>
@@ -88,7 +95,7 @@ export default function ImportarCardapio({ onFechar }) {
               </div>
             ) : null}
 
-            {podeDesfazer(conversa.ultima) && (
+            {conversa.ultimaPodeDesfazer && (
               <div className="cardapio-jarvas__cartao">
                 <span>
                   A última importação{conversa.ultima.arquivo ? ` (${conversa.ultima.arquivo})` : ""} ainda pode ser desfeita {prazoParaDesfazer(conversa.ultima.desfazer_ate)}.
@@ -104,8 +111,16 @@ export default function ImportarCardapio({ onFechar }) {
         {(etapa === "lendo" || etapa === "gravando") && (
           <ImportarCardapioProgresso rotulo={conversa.progresso.rotulo} feito={conversa.progresso.feito} total={conversa.progresso.total} />
         )}
+        {etapa === "gravando" && (
+          <p className="cardapio-jarvas__nota">Se você fechar agora, o cadastro termina do mesmo jeito, e o Desfazer fica na tela inicial.</p>
+        )}
 
-        {etapa === "desfazendo" && <ImportarCardapioProgresso rotulo="Desfazendo a importação" />}
+        {etapa === "desfazendo" && (
+          <>
+            <ImportarCardapioProgresso rotulo="Desfazendo a importação" />
+            <p className="cardapio-jarvas__nota">Se você fechar agora, o Desfazer termina do mesmo jeito.</p>
+          </>
+        )}
 
         {etapa === "leitura-ruim" && conversa.leituraRuim && (
           <>
@@ -125,7 +140,11 @@ export default function ImportarCardapio({ onFechar }) {
                   onClick={conversa.seguirComOQueEntendi}
                 />
               )}
-              <ImportarCardapioOpcao titulo="Escolher outro PDF" onClick={conversa.recomecar} />
+              <ImportarCardapioOpcao
+                titulo="Escolher outro PDF"
+                ajuda={conversa.leituraRuim.motivo === "grande-demais" ? "Mande só algumas páginas do cardápio por vez." : undefined}
+                onClick={conversa.recomecar}
+              />
             </div>
             {!conversa.tentadas.jarvas && !conversa.jarvasCabe && (
               <p className="cardapio-jarvas__nota">A leitura pelo Jarvas aceita PDF de até 6 MB. Para usar, envie só as páginas do cardápio.</p>
@@ -210,8 +229,9 @@ export default function ImportarCardapio({ onFechar }) {
           <ImportarCardapioResumo
             resumo={conversa.resumo}
             prazo={prazoParaDesfazer(conversa.resumo.desfazerAte)}
+            podeDesfazer={conversa.resumoPodeDesfazer}
             aoDesfazer={() => conversa.pedirDesfazer("resumo")}
-            aoConcluir={onFechar}
+            aoConcluir={fechar}
           />
         )}
 
@@ -219,7 +239,7 @@ export default function ImportarCardapio({ onFechar }) {
           <>
             <ImportarCardapioFala>{fraseDoResumo(conversa.resumo)}</ImportarCardapioFala>
             <div className="cardapio-jarvas__acoes">
-              <button type="button" className="cardapio-jarvas__botao cardapio-jarvas__botao--principal" onClick={onFechar}>Concluir</button>
+              <button type="button" className="cardapio-jarvas__botao cardapio-jarvas__botao--principal" onClick={fechar}>Concluir</button>
               <button type="button" className="cardapio-jarvas__botao" onClick={conversa.recomecar}>Mandar outro PDF</button>
             </div>
           </>
@@ -239,7 +259,7 @@ export default function ImportarCardapio({ onFechar }) {
           <>
             <ImportarCardapioFala>{fraseDoDesfazer(conversa.desfeita)}</ImportarCardapioFala>
             <div className="cardapio-jarvas__acoes">
-              <button type="button" className="cardapio-jarvas__botao cardapio-jarvas__botao--principal" onClick={onFechar}>Concluir</button>
+              <button type="button" className="cardapio-jarvas__botao cardapio-jarvas__botao--principal" onClick={fechar}>Concluir</button>
               <button type="button" className="cardapio-jarvas__botao" onClick={conversa.recomecar}>Mandar outro PDF</button>
             </div>
           </>

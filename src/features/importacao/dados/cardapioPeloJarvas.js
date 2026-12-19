@@ -18,10 +18,14 @@ const SEM_CONEXAO = "Não consegui falar com o sistema agora. Confira a internet
 // Função ou tabela que não existe: a migration 20270218 ainda não foi aplicada.
 const BANCO_SEM_A_MIGRATION = new Set(["PGRST202", "42883", "42P01", "PGRST205"]);
 // Recusas que o banco escreve para a pessoa ler (acesso, validação, prazo).
-const RECUSAS_COM_FRASE = new Set(["42501", "22023", "P0001", "P0002"]);
+const RECUSAS_COM_FRASE = new Set(["42501", "22023", "P0001", "P0002", "GMJ01", "GMJ02"]);
 // A gravação com a chave de uma importação que já foi desfeita (no_data_found,
 // ajuste 2 da revisão): tentar de novo dá a mesma recusa.
 const IMPORTACAO_JA_DESFEITA = "P0002";
+// As recusas definitivas do Desfazer (ajuste 3 da revisão): a importação não
+// existe (P0002), já foi desfeita (GMJ01) ou o prazo acabou (GMJ02). Tentar de
+// novo dá a mesma recusa.
+const DESFAZER_DEFINITIVO = new Set(["P0002", "GMJ01", "GMJ02"]);
 
 /** A frase da tela para um erro do banco. Erro técnico nunca vai para a tela. */
 export function mensagemDoErroDoCardapio(error) {
@@ -98,10 +102,33 @@ export async function gravarImportacaoDoCardapio({ arquivo, chave, criar, atuali
   return { resultado: erro ? null : data, erro, ...(codigo === IMPORTACAO_JA_DESFEITA ? { jaDesfeita: true } : {}) };
 }
 
-/** Desfaz a importação pelo registro, dentro do prazo. */
+/**
+ * Desfaz a importação pelo registro, dentro do prazo: desliga os produtos
+ * que ela criou e volta os que ela mudou (ajuste 3 da revisão: nada é
+ * apagado). `definitiva` diz que tentar de novo não adianta.
+ */
 export async function desfazerImportacaoDoCardapio(id) {
-  const { data, erro } = await chamar("jarvas_desfazer_importacao_cardapio", { p_id: id });
-  return { resultado: erro ? null : data, erro };
+  const { data, erro, codigo } = await chamar("jarvas_desfazer_importacao_cardapio", { p_id: id });
+  return { resultado: erro ? null : data, erro, ...(DESFAZER_DEFINITIVO.has(codigo) ? { definitiva: true } : {}) };
+}
+
+/**
+ * Os produtos que as importações desfeitas do estabelecimento criaram (ajuste
+ * 3 da revisão). A comparação usa a lista para religar direto o desligado
+ * por um Desfazer que volta no PDF, em vez de perguntar um por um. Lida em
+ * páginas; leitura pela metade nunca segue.
+ * @returns {Promise<{ ids: number[]|null, erro: string|null }>}
+ */
+export async function buscarDesligadosPeloDesfazer() {
+  try {
+    const { data, error } = await lerEmPaginas((de, ate) =>
+      supabase.from("jarvas_importacoes_cardapio").select("criados").not("desfeita_em", "is", null)
+        .order("id", { ascending: true }).range(de, ate));
+    if (error) return { ids: null, erro: mensagemDoErroDoCardapio(error) };
+    return { ids: (data ?? []).flatMap((linha) => (Array.isArray(linha?.criados) ? linha.criados.map(Number) : [])), erro: null };
+  } catch {
+    return { ids: null, erro: SEM_CONEXAO };
+  }
 }
 
 /** A importação mais recente do estabelecimento, para oferecer o Desfazer ao abrir. */

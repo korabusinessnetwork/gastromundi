@@ -11,9 +11,21 @@
 // lanchonete repetem o sabor entre seções: a Calabresa da pizza e a Calabresa
 // da esfiha são produtos diferentes. O repetido do PDF é o mesmo nome na
 // mesma categoria, e o mesmo nome em outra categoria vira a pergunta
-// "outra-categoria", com "Cadastrar como novo" em destaque. O de outra
-// categoria nunca atualiza o cadastrado que tem o seu par no PDF, na
-// categoria dele, nem entra no "Fazer igual" de atualizar (ajuste 2).
+// "outra-categoria", com "Cadastrar como novo" em destaque.
+//
+// O CADASTRADO QUE TEM O SEU PAR NO PDF (o mesmo nome, na categoria dele)
+// nunca é atualizado por outra linha do PDF: nem pela de mesmo nome em outra
+// categoria (ajuste 2), nem pela parecida ("Esfiha de Calabresa" contra a
+// pizza Calabresa, "X-Bacon Duplo" contra o X-Bacon; ajuste 3). Essas
+// perguntas levam `existenteNoPdf`, oferecem só "Cadastrar como novo" (em
+// destaque) e "Manter como está", e o "Fazer igual" só responde nelas
+// "Cadastrar como novo"; qualquer outra resposta as deixa para uma a uma.
+//
+// O PRODUTO DESLIGADO POR UM DESFAZER (está nos criados de uma importação
+// desfeita e continua desligado) que volta no PDF, no mesmo nome e na mesma
+// categoria, é religado e atualizado direto, sem pergunta, e entra no registro
+// da nova importação, para o novo Desfazer desligar de novo (ajuste 3). Ele
+// não entra nas outras comparações: foi a pessoa que desfez.
 //
 // O JEITO DE CADASTRAR (método) é do estabelecimento e fica guardado:
 //   categorias: "secoes"     as seções do PDF viram as categorias;
@@ -47,8 +59,9 @@ export const NOME_DO_GRUPO_DE_TAMANHO = "Tamanho";
  * Por quanto tempo a importação pode ser desfeita. 24 horas cobrem o caso de
  * quem importa num dia e confere na abertura do dia seguinte; depois disso os
  * produtos já estão em operação (estoque, fichas, combos, fotos), e desfazer
- * às cegas apagaria o que a pessoa construiu em cima deles. Passado o prazo,
- * o ajuste é na tela de Produtos. O banco usa o mesmo número
+ * às cegas tiraria do caixa e do delivery o que já está vendendo (o Desfazer
+ * desliga os criados e volta os atualizados; nunca apaga, ajuste 3). Passado
+ * o prazo, o ajuste é na tela de Produtos. O banco usa o mesmo número
  * (jarvas_importar_cardapio, 20270218).
  */
 export const PRAZO_PARA_DESFAZER_HORAS = 24;
@@ -244,19 +257,31 @@ const ligado = (e) => e.active !== false;
  *   - mesmo nome na mesma categoria com o preço diferente, ou desligado:
  *     pergunta "igual" (o desligado não passa calado: a pessoa pode religar);
  *   - mesmo nome só em outra categoria: pergunta "outra-categoria" (a
- *     Calabresa da esfiha contra a da pizza). Quando o cadastrado também veio
- *     no PDF, na categoria dele (idêntico ou "igual"), a pergunta leva
- *     `existenteNoPdf` e não oferece atualizar: o par dele já está no PDF, e
- *     atualizar daria à pizza o preço e a categoria da esfiha (ajuste 2);
+ *     Calabresa da esfiha contra a da pizza);
  *   - parecido: pergunta "parecido";
  *   - o resto é novo.
+ * Quando o cadastrado de uma pergunta que não é "igual" também veio no PDF, na
+ * categoria dele (idêntico ou "igual"), a pergunta leva `existenteNoPdf` e não
+ * oferece atualizar: o par dele já está no PDF, e atualizar daria à pizza o
+ * preço e a categoria da esfiha (ajuste 2), ou ao X-Bacon o preço do X-Bacon
+ * Duplo (ajuste 3).
  * Com o mesmo nome duas vezes na categoria (o duplicado antigo, desligado),
  * vale o ligado com o mesmo preço, depois o ligado, e só então o desligado
  * (ajuste 2).
- * @returns {{ novos: Array, perguntas: Array<{id:string, tipo:"igual"|"outra-categoria"|"parecido", nota:number, produto:object, existente:object, existenteNoPdf?:true}>, identicos: Array<{produto:object, existente:object}> }}
+ * `desfeitos` são os ids criados por importações desfeitas do estabelecimento:
+ * o desligado que está lá e volta no PDF, no mesmo nome e categoria, vai para
+ * `voltam` (religar e atualizar direto), e não entra nas outras comparações
+ * (ajuste 3).
+ * @param {Array} produtos
+ * @param {Array} existentes
+ * @param {Set<number>|Array<number>} [desfeitos]
+ * @returns {{ novos: Array, perguntas: Array<{id:string, tipo:"igual"|"outra-categoria"|"parecido", nota:number, produto:object, existente:object, existenteNoPdf?:true}>, identicos: Array<{produto:object, existente:object}>, voltam: Array<{produto:object, existente:object}> }}
  */
-export function compararComCadastro(produtos, existentes) {
-  const lista = Array.isArray(existentes) ? existentes : [];
+export function compararComCadastro(produtos, existentes, desfeitos) {
+  const idsDesfeitos = new Set(desfeitos ?? []);
+  const desligadoPeloDesfazer = (e) => idsDesfeitos.has(e?.id) && e?.active === false;
+  const todos = Array.isArray(existentes) ? existentes : [];
+  const lista = todos.filter((e) => !desligadoPeloDesfazer(e));
   const porNome = new Map();
   for (const e of lista) {
     const chave = chaveDoNome(e?.name);
@@ -264,15 +289,29 @@ export function compararComCadastro(produtos, existentes) {
     if (!porNome.has(chave)) porNome.set(chave, []);
     porNome.get(chave).push(e);
   }
+  const desfeitoPorProduto = new Map();
+  for (const e of todos) {
+    if (!desligadoPeloDesfazer(e) || !chaveDoNome(e?.name)) continue;
+    const identidade = chaveDoProduto(e.name, e.category);
+    if (!desfeitoPorProduto.has(identidade)) desfeitoPorProduto.set(identidade, e);
+  }
 
   const novos = [];
   const perguntas = [];
   const identicos = [];
+  const voltam = [];
   (Array.isArray(produtos) ? produtos : []).forEach((produto, i) => {
     const id = `p${i}`;
     const mesmoNome = porNome.get(chaveDoNome(produto.nome)) ?? [];
+    const naMesma = mesmoNome.filter((e) => mesmaCategoria(e.category, produto.categoria));
+    // O que o Desfazer desligou volta, quando não há outro igual ligado ou
+    // desligado à mão na mesma categoria.
+    const desfeito = naMesma.length ? null : desfeitoPorProduto.get(chaveDoProduto(produto.nome, produto.categoria));
+    if (desfeito) {
+      voltam.push({ produto, existente: desfeito });
+      return;
+    }
     if (mesmoNome.length) {
-      const naMesma = mesmoNome.filter((e) => mesmaCategoria(e.category, produto.categoria));
       const naCategoria = naMesma.find((e) => ligado(e) && Number(e.price) === produto.preco)
         ?? naMesma.find(ligado)
         ?? naMesma[0];
@@ -296,9 +335,9 @@ export function compararComCadastro(produtos, existentes) {
   // Depois de ler o PDF inteiro: a ordem das seções no PDF não muda a resposta.
   const comParNoPdf = idsComParNoPdf(identicos, perguntas);
   for (const p of perguntas) {
-    if (p.tipo === "outra-categoria" && comParNoPdf.has(p.existente.id)) p.existenteNoPdf = true;
+    if (p.tipo !== "igual" && comParNoPdf.has(p.existente.id)) p.existenteNoPdf = true;
   }
-  return { novos, perguntas, identicos };
+  return { novos, perguntas, identicos, voltam };
 }
 
 /** Os cadastrados que o PDF traz na própria categoria: os idênticos e os "igual". */
@@ -315,11 +354,12 @@ function idsComParNoPdf(identicos, perguntas) {
  * começa por "Cadastrar como novo": é o caso da Calabresa da pizza e da
  * esfiha, e atualizar ali mudaria o preço e a categoria de um produto que já
  * vende. Com o cadastrado também no PDF, na categoria dele, atualizar nem é
- * oferecido (ajuste 2).
+ * oferecido, no de outra categoria (ajuste 2) e no parecido (ajuste 3).
  */
 export function respostasPossiveis(pergunta) {
   if (pergunta?.tipo === "igual") return ["atualizar", "manter"];
-  if (pergunta?.tipo === "outra-categoria") return pergunta.existenteNoPdf ? ["novo", "manter"] : ["novo", "atualizar", "manter"];
+  if (pergunta?.existenteNoPdf) return ["novo", "manter"];
+  if (pergunta?.tipo === "outra-categoria") return ["novo", "atualizar", "manter"];
   return ["atualizar", "manter", "novo"];
 }
 
@@ -357,10 +397,14 @@ export function faltamDepois(conversa) {
 /**
  * Responde a pergunta da vez e passa para a próxima sem resposta. Com
  * `fazerIgual`, a mesma resposta vale para as que faltam (o igual de nome que
- * recebe "novo" fica como está), com uma exceção (ajuste 2): "atualizar" não
- * vale para o mesmo nome em outra categoria, que fica para ser perguntado um
- * a um. Atualizar o preço da pizza não quer dizer que a esfiha de mesmo nome
- * é a pizza.
+ * recebe "novo" fica como está), com exceções que ficam para ser perguntadas
+ * uma a uma (`separadas`):
+ *   - "atualizar" não vale para o mesmo nome em outra categoria (ajuste 2):
+ *     atualizar o preço da pizza não quer dizer que a esfiha de mesmo nome é
+ *     a pizza;
+ *   - na pergunta cujo cadastrado também veio no PDF (`existenteNoPdf`), só
+ *     "Cadastrar como novo" vale (ajuste 3): "manter" a pizza não quer dizer
+ *     deixar a esfiha de fora, e "atualizar" nem é oferecido ali.
  */
 export function responder(conversa, resposta, fazerIgual = false) {
   const atual = conversa.perguntas[conversa.atual];
@@ -374,7 +418,7 @@ export function responder(conversa, resposta, fazerIgual = false) {
     for (const p of conversa.perguntas.slice(conversa.atual + 1)) {
       if (!semResposta(conversa, p)) continue;
       const dela = respostaPara(p, resposta);
-      if (!dela || (dela === "atualizar" && p.tipo === "outra-categoria")) {
+      if (!dela || (dela === "atualizar" && p.tipo === "outra-categoria") || (p.existenteNoPdf && dela !== "novo")) {
         if (!separadas.includes(p.id)) separadas.push(p.id);
         continue;
       }
@@ -390,9 +434,11 @@ export function responder(conversa, resposta, fazerIgual = false) {
  * as atualizações que mudam alguma coisa (preço, categoria ou religar o
  * desligado; o nome do que já existe fica como está) e os grupos de tamanho
  * cujo produto principal é novo. É o formato de jarvas_importar_cardapio.
- * Produto e grupo se acham pelo nome e pela categoria.
+ * Produto e grupo se acham pelo nome e pela categoria. Os que `voltam` (o
+ * desligado pelo Desfazer que veio de novo no PDF) entram como atualização
+ * com `religar` e `voltou`, e `voltaram` conta quantos (ajuste 3).
  */
-export function montarGravacao({ novos, perguntas, respostas, identicos, grupos }) {
+export function montarGravacao({ novos, perguntas, respostas, identicos, voltam, grupos }) {
   const criar = [];
   const indicePorChave = new Map();
   const idPorChave = new Map();
@@ -411,14 +457,28 @@ export function montarGravacao({ novos, perguntas, respostas, identicos, grupos 
   let mantidos = 0;
   let iguais = (identicos ?? []).length;
   for (const { produto, existente } of identicos ?? []) idPorChave.set(chaveDoProduto(produto.nome, produto.categoria), existente.id);
-  // O cadastrado que o PDF traz na própria categoria nunca é atualizado pelo
-  // de mesmo nome em outra categoria: esse vira produto novo, em qualquer
-  // ordem das perguntas (ajuste 2; a tela nem oferece essa resposta).
+  // O cadastrado que o PDF traz na própria categoria nunca é atualizado por
+  // outra linha (a de mesmo nome em outra categoria, ajuste 2, ou a parecida,
+  // ajuste 3): essa vira produto novo, em qualquer ordem das perguntas (a tela
+  // nem oferece essa resposta; é a última barreira).
   const comParNoPdf = idsComParNoPdf(identicos, perguntas);
+
+  for (const { produto, existente } of voltam ?? []) {
+    idPorChave.set(chaveDoProduto(produto.nome, produto.categoria), existente.id);
+    atualizarPorId.set(existente.id, {
+      id: existente.id,
+      nome: existente.name,
+      preco: produto.preco,
+      categoria: produto.categoria,
+      religar: true,
+      voltou: true,
+      antes: { preco: Number(existente.price), categoria: existente.category },
+    });
+  }
 
   for (const p of perguntas ?? []) {
     let resposta = respostas?.[p.id] ?? "manter";
-    if (resposta === "atualizar" && p.tipo === "outra-categoria" && comParNoPdf.has(p.existente.id)) resposta = "novo";
+    if (resposta === "atualizar" && p.tipo !== "igual" && comParNoPdf.has(p.existente.id)) resposta = "novo";
     if (resposta === "novo" && p.tipo !== "igual") {
       if (p.produto.ehBase) ehBase.add(chaveDoProduto(p.produto.nome, p.produto.categoria));
       criarProduto(p.produto);
@@ -455,5 +515,6 @@ export function montarGravacao({ novos, perguntas, respostas, identicos, grupos 
     gravarGrupos.push({ produto_indice: indicePorChave.get(chaveBase), nome: NOME_DO_GRUPO_DE_TAMANHO, opcoes });
   }
 
-  return { criar, atualizar: [...atualizarPorId.values()], grupos: gravarGrupos, mantidos, iguais };
+  const atualizar = [...atualizarPorId.values()];
+  return { criar, atualizar, grupos: gravarGrupos, mantidos, iguais, voltaram: atualizar.filter((a) => a.voltou).length };
 }

@@ -20,8 +20,14 @@ const FRASE = {
   "outra-categoria": "Esse produto do PDF tem o mesmo nome de um que você já tem, em outra categoria.",
   parecido: "Esse produto do PDF parece um que você já tem.",
 };
-const JA_NO_PDF = "O que você já tem também veio no PDF, na categoria dele.";
-const SEPARADA = "Os de mesmo nome em outra categoria eu pergunto um a um, porque podem ser outro produto.";
+const JA_NO_PDF = {
+  "outra-categoria": "O que você já tem também veio no PDF, na categoria dele.",
+  parecido: "O que você já tem também veio no PDF.",
+};
+const SEPARADA = {
+  "outra-categoria": "Os de mesmo nome em outra categoria eu pergunto um a um, porque podem ser outro produto.",
+  parecido: "Os parecidos com um produto que também veio no PDF eu pergunto um a um, porque podem ser outro produto.",
+};
 
 /**
  * Um produto do PDF igual ou parecido com um já cadastrado, lado a lado, com
@@ -33,7 +39,8 @@ const SEPARADA = "Os de mesmo nome em outra categoria eu pergunto um a um, porqu
  * dele, o de outra categoria não oferece atualizar, e a frase diz por quê; a
  * pergunta que o "Fazer igual" deixou para depois (`separada`) diz que é
  * perguntada uma a uma; e o "Fazer igual" só aparece com perguntas sem
- * resposta depois desta (`faltam`).
+ * resposta depois desta (`faltam`). Ajuste 3: o parecido cujo cadastrado
+ * também veio no PDF (o X-Bacon Duplo contra o X-Bacon) segue a mesma regra.
  * @param {{ pergunta: object, posicao: number, total: number, faltam: number, separada?: boolean, aoResponder: (resposta: string, fazerIgual: boolean) => void }} props
  */
 export default function ImportarCardapioComparacao({ pergunta, posicao, total, faltam, separada = false, aoResponder }) {
@@ -46,8 +53,8 @@ export default function ImportarCardapioComparacao({ pergunta, posicao, total, f
   return (
     <div className="cardapio-comparacao">
       <div className="cardapio-comparacao__contagem">Produto {posicao} de {total}</div>
-      {separada && <p className="cardapio-comparacao__nota">{SEPARADA}</p>}
-      <p className="cardapio-comparacao__frase">{tipo === "outra-categoria" && pergunta.existenteNoPdf ? `${frase} ${JA_NO_PDF}` : frase}</p>
+      {separada && <p className="cardapio-comparacao__nota">{SEPARADA[tipo] ?? SEPARADA["outra-categoria"]}</p>}
+      <p className="cardapio-comparacao__frase">{pergunta.existenteNoPdf && JA_NO_PDF[tipo] ? `${frase} ${JA_NO_PDF[tipo]}` : frase}</p>
       <div className="cardapio-comparacao__lados">
         <ImportarCardapioLado titulo="No PDF" nome={produto.nome} preco={produto.preco} categoria={produto.categoria} destaque />
         <ImportarCardapioLado titulo="Já cadastrado" nome={existente.name} preco={existente.price} categoria={existente.category} desligado={desligado} />

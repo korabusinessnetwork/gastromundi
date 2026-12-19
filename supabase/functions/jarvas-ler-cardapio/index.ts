@@ -16,8 +16,12 @@
  *      produtos, plano com o Jarvas e o cardápio, e mensalidade em dia;
  *   4. o PDF válido (base64 de PDF, até 6 MB);
  *   5. a pergunta do dia (jarvas_consumir_pergunta, a mesma cota do
- *      assistente). Se a leitura não chegar, a pergunta volta
- *      (jarvas_devolver_pergunta, só com a chave de servidor).
+ *      assistente). A pergunta volta (jarvas_devolver_pergunta, só com a chave
+ *      de servidor) só quando a chamada não foi cobrada: a API respondeu com
+ *      erro, a rede caiu, ou algo quebrou antes da resposta. A resposta OK da
+ *      API já foi cobrada, mesmo cortada no tamanho, recusada ou vazia, e aí
+ *      a pergunta fica gasta, como no jarvas-assistente (ajuste 3 da revisão);
+ *      o app é avisado com `pergunta_gasta` e não convida a repetir.
  *
  * A resposta é o texto cru que o Claude devolveu (JSON no formato pedido); o
  * app passa tudo pelo normalizador (normalizarItensIA), que não confia no que
@@ -125,15 +129,18 @@ Deno.serve(async (req) => {
       }, 502);
     }
 
-    const leitura = lerRespostaLeitura(await resp.json());
-    if ("erro" in leitura) return json(leitura, 502);
-
+    // A API respondeu: a chamada foi cobrada, e a pergunta não volta mais,
+    // seja qual for o conteúdo da resposta (ajuste 3 da revisão).
     respondeu = true;
+
+    const leitura = lerRespostaLeitura(await resp.json());
+    if ("erro" in leitura) return json({ ...leitura, pergunta_gasta: true }, 502);
+
     return json({ itens: leitura.itens });
   } catch (err) {
     console.error("[jarvas-ler-cardapio] erro:", err);
     avisarSentry("jarvas-ler-cardapio", err);
-    return json({ erro: "Erro interno na leitura pelo Jarvas." }, 500);
+    return json({ erro: "Erro interno na leitura pelo Jarvas.", ...(respondeu ? { pergunta_gasta: true } : {}) }, 500);
   } finally {
     if (!respondeu && devolucao) await devolverPergunta(devolucao);
   }

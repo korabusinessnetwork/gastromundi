@@ -21,6 +21,7 @@ const dados = vi.hoisted(() => ({
   desfazerImportacaoDoCardapio: vi.fn(),
   buscarUltimaImportacaoDoCardapio: vi.fn(),
   buscarCadastroParaComparar: vi.fn(),
+  buscarDesligadosPeloDesfazer: vi.fn(),
 }));
 vi.mock("@/features/importacao/dados/cardapioPeloJarvas", async (original) => ({ ...(await original()), ...dados }));
 
@@ -61,9 +62,10 @@ beforeEach(() => {
     erro: null,
   });
   dados.desfazerImportacaoDoCardapio.mockResolvedValue({
-    resultado: { removidos: 3, desligados: 0, restaurados: 0, mudados_depois: 0, ja_removidos: 0 }, erro: null,
+    resultado: { desligados: 3, restaurados: 0, mudados_depois: 0, ja_removidos: 0 }, erro: null,
   });
   dados.buscarCadastroParaComparar.mockResolvedValue({ data: [], error: null });
+  dados.buscarDesligadosPeloDesfazer.mockResolvedValue({ ids: [], erro: null });
   leitura.pdfParaLinhas.mockResolvedValue(["LANCHES", "X-Bacon 28,00", "X-Salada 24,00", "BEBIDAS", "Suco 9,00"]);
   leitura.pdfParaLinhasOCR.mockResolvedValue([]);
   leitura.lerCardapioComIA.mockResolvedValue({ produtos: [], avisos: [] });
@@ -137,6 +139,7 @@ describe("o caminho feliz", () => {
       grupos: [],
       mantidos: 0,
       iguais: 0,
+      voltaram: 0,
     });
     expect(recarregarProdutos).toHaveBeenCalled();
     expect(screen.getByText("X-Bacon")).toBeInTheDocument();
@@ -147,10 +150,11 @@ describe("o caminho feliz", () => {
     expect(leitura.lerCardapioPeloJarvas).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "Desfazer esta importação" }));
-    expect(screen.getByText(/Desfazer apaga os 3 produtos que entraram/)).toBeInTheDocument();
+    expect(screen.getByText(/Ao desfazer, os 3 produtos que entraram saem do caixa e do delivery e ficam desligados no cadastro/)).toBeInTheDocument();
     expect(dados.desfazerImportacaoDoCardapio).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Sim, desfazer" }));
-    expect(await screen.findByText("Importação desfeita. Apaguei 3 produtos.")).toBeInTheDocument();
+    expect(await screen.findByText(/Importação desfeita. Os 3 produtos que entraram saíram do caixa e do delivery e ficaram desligados no cadastro/)).toBeInTheDocument();
+    expect(screen.queryByText(/Apaguei/)).not.toBeInTheDocument();
     expect(dados.desfazerImportacaoDoCardapio).toHaveBeenCalledWith("imp-1");
   });
 
@@ -517,8 +521,257 @@ describe("erros e o Desfazer depois", () => {
     render(<ImportarCardapio onFechar={() => {}} />);
     expect(await screen.findByText(/A última importação \(menu.pdf\) ainda pode ser desfeita até hoje às|A última importação \(menu.pdf\) ainda pode ser desfeita até amanhã às/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Desfazer esta importação" }));
-    expect(screen.getByText(/Desfazer apaga os 2 produtos que entraram e volta o 1 atualizado ao que era/)).toBeInTheDocument();
+    expect(screen.getByText(/Ao desfazer, os 2 produtos que entraram saem do caixa e do delivery e ficam desligados no cadastro; o que mudou volta ao que era/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Sim, desfazer" }));
     await waitFor(() => expect(dados.desfazerImportacaoDoCardapio).toHaveBeenCalledWith("imp-9"));
+  });
+});
+
+describe("ajuste 3 da revisão: o cadastrado com par no PDF não é atualizado por outra linha", () => {
+  beforeEach(() => {
+    dados.buscarMetodoDoCardapio.mockResolvedValue({ metodo: { categorias: "secoes", secoes: {} }, indisponivel: false, erro: null });
+  });
+
+  it("a pizzaria: com fazer igual em atualizar, as pizzas ficam em Pizzas e as esfihas parecidas são perguntadas uma a uma, sem atualizar", async () => {
+    dados.buscarCadastroParaComparar.mockResolvedValue({ data: [produto(1, "Calabresa", 45, "Pizzas"), produto(2, "Mussarela", 40, "Pizzas")], error: null });
+    leitura.pdfParaLinhas.mockResolvedValue(["PIZZAS", "Calabresa 50,00", "Mussarela 45,00", "ESFIHAS", "Esfiha de Calabresa 8,00", "Esfiha de Mussarela 7,00"]);
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+
+    expect(await screen.findByText("Produto 1 de 4")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Fazer igual para os próximos" }));
+    await userEvent.click(screen.getByRole("button", { name: /Atualizar o que já tem/ }));
+
+    expect(await screen.findByText("Produto 3 de 4")).toBeInTheDocument();
+    expect(screen.getByText(/O que você já tem também veio no PDF\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Atualizar o que já tem/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Cadastrar como novo/ })).toHaveClass("cardapio-comparacao__resposta--principal");
+    expect(dados.gravarImportacaoDoCardapio).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: /Cadastrar como novo/ }));
+    expect(await screen.findByText("Produto 4 de 4")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Cadastrar como novo/ }));
+
+    await screen.findByText(/Pronto/);
+    const gravado = dados.gravarImportacaoDoCardapio.mock.calls[0][0];
+    expect(gravado.atualizar.map((a) => [a.id, a.preco, a.categoria])).toEqual([[1, 50, "Pizzas"], [2, 45, "Pizzas"]]);
+    expect(gravado.criar).toEqual([{ nome: "Esfiha de Calabresa", preco: 8, categoria: "Esfihas" }, { nome: "Esfiha de Mussarela", preco: 7, categoria: "Esfihas" }]);
+  });
+
+  it("a lanchonete: com o X-Bacon idêntico no PDF, o X-Bacon Duplo pergunta com cadastrar como novo em destaque, e o X-Bacon fica com o preço dele", async () => {
+    dados.buscarCadastroParaComparar.mockResolvedValue({ data: [produto(1, "X-Bacon", 25, "Lanches"), produto(2, "X-Salada", 20, "Lanches")], error: null });
+    leitura.pdfParaLinhas.mockResolvedValue(["LANCHES", "X-Bacon 25,00", "X-Bacon Duplo 35,00"]);
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+
+    expect(await screen.findByText("Produto 1 de 1")).toBeInTheDocument();
+    const respostas = screen.getAllByRole("button").filter((b) => /Cadastrar como novo|Atualizar o que já tem|Manter como está/.test(b.textContent));
+    expect(respostas.map((b) => b.textContent)).toEqual([expect.stringMatching(/^Cadastrar como novo/), expect.stringMatching(/^Manter como está/)]);
+    expect(respostas[0]).toHaveClass("cardapio-comparacao__resposta--principal");
+    await userEvent.click(respostas[0]);
+
+    expect(await screen.findByText("Pronto. Cadastrei 1 produto novo. 1 já estava cadastrado igual.")).toBeInTheDocument();
+    const gravado = dados.gravarImportacaoDoCardapio.mock.calls[0][0];
+    expect(gravado.criar).toEqual([{ nome: "X-Bacon Duplo", preco: 35, categoria: "Lanches" }]);
+    expect(gravado.atualizar).toEqual([]);
+  });
+
+  it("fazer igual com manter na pizza pergunta as esfihas uma a uma, e cadastrar como novo as cria (o defeito: a tela dizia que tudo ficou como estava)", async () => {
+    dados.buscarCadastroParaComparar.mockResolvedValue({ data: [produto(1, "Calabresa", 45, "Pizzas"), produto(2, "Mussarela", 40, "Pizzas")], error: null });
+    leitura.pdfParaLinhas.mockResolvedValue(["PIZZAS", "Calabresa 50,00", "Mussarela 45,00", "ESFIHAS", "Calabresa 8,00", "Mussarela 7,00"]);
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+
+    expect(await screen.findByText("Produto 1 de 4")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Fazer igual para os próximos" }));
+    await userEvent.click(screen.getByRole("button", { name: /Manter como está/ }));
+
+    expect(await screen.findByText("Produto 3 de 4")).toBeInTheDocument();
+    expect(screen.queryByText(/Você deixou tudo como estava/)).not.toBeInTheDocument();
+    expect(screen.getByText(/eu pergunto um a um/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Cadastrar como novo/ }));
+    expect(await screen.findByText("Produto 4 de 4")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Cadastrar como novo/ }));
+
+    expect(await screen.findByText("Pronto. Cadastrei 2 produtos novos e deixei 2 como estavam.")).toBeInTheDocument();
+    const gravado = dados.gravarImportacaoDoCardapio.mock.calls[0][0];
+    expect(gravado.criar).toEqual([{ nome: "Calabresa", preco: 8, categoria: "Esfihas" }, { nome: "Mussarela", preco: 7, categoria: "Esfihas" }]);
+    expect(gravado.atualizar).toEqual([]);
+  });
+});
+
+describe("ajuste 3 da revisão: a leitura pelo Jarvas que já foi cobrada", () => {
+  beforeEach(() => {
+    leitura.pdfParaLinhas.mockResolvedValue([]);
+    leitura.pdfParaLinhasOCR.mockResolvedValue([]);
+  });
+
+  it("grande demais: diz que a pergunta foi usada, não oferece pedir de novo com o mesmo arquivo e sugere mandar em partes", async () => {
+    leitura.lerCardapioPeloJarvas.mockResolvedValue({
+      produtos: [], falhou: true, perguntaGasta: true, motivo: "grande-demais",
+      avisos: [{ linha: 0, mensagem: "O cardápio é grande demais para ler de uma vez. Essa leitura já usou 1 das perguntas de hoje do Jarvas. Mande o PDF em partes, algumas páginas por vez." }],
+    });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    await userEvent.click(await screen.findByRole("button", { name: /Pedir ao Jarvas para ler/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar e usar 1 pergunta" }));
+
+    expect(await screen.findByText(/Essa leitura já usou 1 das perguntas de hoje do Jarvas/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pedir ao Jarvas para ler/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Escolher outro PDF/ })).toHaveTextContent(/Mande só algumas páginas do cardápio por vez/);
+    expect(screen.queryByText(/A pergunta volta/)).not.toBeInTheDocument();
+  });
+
+  it("recusada: não convida a repetir o mesmo arquivo", async () => {
+    leitura.lerCardapioPeloJarvas.mockResolvedValue({
+      produtos: [], falhou: true, perguntaGasta: true, motivo: "recusou",
+      avisos: [{ linha: 0, mensagem: "O Jarvas não conseguiu ler este PDF. Essa leitura já usou 1 das perguntas de hoje do Jarvas. Cadastre pela planilha na aba Importar e Exportar das Configurações." }],
+    });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    await userEvent.click(await screen.findByRole("button", { name: /Pedir ao Jarvas para ler/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar e usar 1 pergunta" }));
+
+    expect(await screen.findByText(/Cadastre pela planilha/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pedir ao Jarvas para ler/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("ajuste 3 da revisão: o Desfazer só desliga, e o que ele desligou volta sem pergunta", () => {
+  it("reimportar depois do Desfazer religa direto, sem uma pergunta por produto, e o resumo conta", async () => {
+    dados.buscarMetodoDoCardapio.mockResolvedValue({ metodo: { categorias: "secoes", secoes: {} }, indisponivel: false, erro: null });
+    dados.buscarCadastroParaComparar.mockResolvedValue({
+      data: [produto(31, "X-Bacon", 28, "Lanches", false), produto(32, "X-Salada", 24, "Lanches", false), produto(33, "Suco", 9, "Bebidas", false)],
+      error: null,
+    });
+    dados.buscarDesligadosPeloDesfazer.mockResolvedValue({ ids: [31, 32, 33], erro: null });
+    dados.gravarImportacaoDoCardapio.mockResolvedValue({
+      resultado: { id: "imp-2", criados: 0, atualizados: 3, grupos: 0, ids: [], desfazer_ate: new Date(Date.now() + 86400000).toISOString() }, erro: null,
+    });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+
+    expect(await screen.findByText("Pronto. Trouxe de volta 3 produtos que o Desfazer tinha desligado.")).toBeInTheDocument();
+    expect(screen.queryByText(/Produto 1 de/)).not.toBeInTheDocument();
+    const gravado = dados.gravarImportacaoDoCardapio.mock.calls[0][0];
+    expect(gravado.criar).toEqual([]);
+    expect(gravado.atualizar.map((a) => [a.id, a.religar, a.voltou])).toEqual([[31, true, true], [32, true, true], [33, true, true]]);
+    expect(screen.getByText("De volta ao cardápio")).toBeInTheDocument();
+  });
+
+  it("sem conseguir ler o que o Desfazer desligou, para em vez de perguntar um por um", async () => {
+    dados.buscarDesligadosPeloDesfazer.mockResolvedValue({ ids: null, erro: "Não consegui falar com o sistema agora. Confira a internet e tente de novo." });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não consegui ler os produtos que você já tem.");
+    expect(dados.gravarImportacaoDoCardapio).not.toHaveBeenCalled();
+  });
+
+  it("o Desfazer recusado pelo prazo não oferece tentar de novo, só voltar ao começo (o defeito: repetia a mesma recusa)", async () => {
+    dados.buscarUltimaImportacaoDoCardapio.mockResolvedValue({
+      importacao: { id: "imp-9", arquivo: "menu.pdf", criados: [1], atualizados: [], feita_em: new Date().toISOString(), desfazer_ate: new Date(Date.now() + 3600000).toISOString(), desfeita_em: null },
+      erro: null,
+    });
+    dados.desfazerImportacaoDoCardapio.mockResolvedValue({
+      resultado: null, erro: "O prazo para desfazer esta importação acabou. Ajuste os produtos na tela de Produtos.", definitiva: true,
+    });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Desfazer esta importação" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sim, desfazer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("O prazo para desfazer esta importação acabou.");
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Voltar ao começo" })).toBeInTheDocument();
+  });
+
+  it("o Desfazer que falha pela conexão continua oferecendo tentar de novo", async () => {
+    dados.desfazerImportacaoDoCardapio.mockResolvedValue({ resultado: null, erro: "Não consegui falar com o sistema agora. Confira a internet e tente de novo." });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    await userEvent.click(await screen.findByRole("button", { name: "Desfazer esta importação" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sim, desfazer" }));
+    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+  });
+
+  it("o cartão do Desfazer some quando o prazo vence com a tela aberta", async () => {
+    dados.buscarUltimaImportacaoDoCardapio.mockResolvedValue({
+      importacao: { id: "imp-9", arquivo: "menu.pdf", criados: [1], atualizados: [], feita_em: new Date().toISOString(), desfazer_ate: new Date(Date.now() + 400).toISOString(), desfeita_em: null },
+      erro: null,
+    });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Desfazer esta importação" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Desfazer esta importação" })).not.toBeInTheDocument(), { timeout: 2000 });
+    expect(screen.getByLabelText("Escolher o PDF do cardápio")).toBeInTheDocument();
+  });
+
+  it("no resumo, o Desfazer também some quando o prazo vence", async () => {
+    dados.gravarImportacaoDoCardapio.mockResolvedValue({
+      resultado: { id: "imp-1", criados: 3, atualizados: 0, grupos: 0, ids: [1, 2, 3], desfazer_ate: new Date(Date.now() + 400).toISOString() }, erro: null,
+    });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    expect(await screen.findByRole("button", { name: "Desfazer esta importação" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Desfazer esta importação" })).not.toBeInTheDocument(), { timeout: 2000 });
+    expect(screen.getByRole("button", { name: "Concluir" })).toBeInTheDocument();
+  });
+});
+
+describe("ajuste 3 da revisão: fechar no meio não grava", () => {
+  const esperar = () => new Promise((r) => setTimeout(r, 30));
+
+  it("fechar durante a leitura no aparelho: o resultado que chega depois é descartado e nada é gravado", async () => {
+    leitura.pdfParaLinhas.mockResolvedValue([]);
+    let soltar;
+    leitura.pdfParaLinhasOCR.mockReturnValue(new Promise((r) => { soltar = r; }));
+    let desmontar;
+    const onFechar = vi.fn(() => desmontar());
+    ({ unmount: desmontar } = render(<ImportarCardapio onFechar={onFechar} />));
+    await enviar();
+    await waitFor(() => expect(leitura.pdfParaLinhasOCR).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(onFechar).toHaveBeenCalled();
+
+    soltar(["LANCHES", "X-Bacon 28,00", "X-Salada 24,00", "BEBIDAS", "Suco 9,00"]);
+    await esperar();
+    expect(dados.gravarImportacaoDoCardapio).not.toHaveBeenCalled();
+    expect(dados.salvarMetodoDoCardapio).not.toHaveBeenCalled();
+    expect(recarregarProdutos).not.toHaveBeenCalled();
+  });
+
+  it("fechar durante a leitura pelo Jarvas: nada é gravado", async () => {
+    dados.buscarMetodoDoCardapio.mockResolvedValue({ metodo: { categorias: "secoes", tamanhos: "um_por_tamanho", secoes: {} }, indisponivel: false, erro: null });
+    leitura.pdfParaLinhas.mockResolvedValue([]);
+    let soltar;
+    leitura.lerCardapioPeloJarvas.mockReturnValue(new Promise((r) => { soltar = r; }));
+    let desmontar;
+    const onFechar = vi.fn(() => desmontar());
+    ({ unmount: desmontar } = render(<ImportarCardapio onFechar={onFechar} />));
+    await enviar();
+    await userEvent.click(await screen.findByRole("button", { name: /Pedir ao Jarvas para ler/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar e usar 1 pergunta" }));
+    expect(await screen.findByRole("progressbar", { name: "O Jarvas está lendo o cardápio" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Fechar" }));
+
+    soltar({ produtos: [{ name: "X-Bacon", price: 28, category: "Lanches" }], avisos: [], falhou: false });
+    await esperar();
+    expect(dados.gravarImportacaoDoCardapio).not.toHaveBeenCalled();
+  });
+
+  it("fechar sem desmontar (o painel que só esconde) também para a conversa", async () => {
+    leitura.pdfParaLinhas.mockResolvedValue([]);
+    let soltar;
+    leitura.pdfParaLinhasOCR.mockReturnValue(new Promise((r) => { soltar = r; }));
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    await waitFor(() => expect(leitura.pdfParaLinhasOCR).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    soltar(["LANCHES", "X-Bacon 28,00"]);
+    await esperar();
+    expect(dados.gravarImportacaoDoCardapio).not.toHaveBeenCalled();
+  });
+
+  it("enquanto grava, a tela diz que fechar não cancela", async () => {
+    dados.gravarImportacaoDoCardapio.mockReturnValue(new Promise(() => {}));
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    expect(await screen.findByText(/Se você fechar agora, o cadastro termina do mesmo jeito/)).toBeInTheDocument();
   });
 });

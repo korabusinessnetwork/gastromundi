@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // com as funções do banco (20270218) e traduz o erro para a tela.
 
 const rpc = vi.fn();
-const consulta = { select: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn(), range: vi.fn() };
+const consulta = { select: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn(), range: vi.fn(), not: vi.fn() };
 const from = vi.fn(() => consulta);
 vi.mock("@/lib/supabase", () => ({ supabase: { rpc: (...a) => rpc(...a), from: (...a) => from(...a) } }));
 
@@ -15,6 +15,7 @@ import {
   desfazerImportacaoDoCardapio,
   buscarUltimaImportacaoDoCardapio,
   buscarCadastroParaComparar,
+  buscarDesligadosPeloDesfazer,
   mensagemDoErroDoCardapio,
   CADASTRO_AINDA_SENDO_LIGADO,
 } from "./cardapioPeloJarvas";
@@ -120,9 +121,27 @@ describe("gravarImportacaoDoCardapio", () => {
 
 describe("desfazer e a última importação", () => {
   it("desfaz pelo id", async () => {
-    rpc.mockResolvedValue({ data: { removidos: 2, desligados: 0, restaurados: 1, mudados_depois: 0, ja_removidos: 0 }, error: null });
-    expect((await desfazerImportacaoDoCardapio("imp-1")).resultado).toMatchObject({ removidos: 2 });
+    rpc.mockResolvedValue({ data: { desligados: 2, restaurados: 1, mudados_depois: 0, ja_removidos: 0 }, error: null });
+    expect((await desfazerImportacaoDoCardapio("imp-1")).resultado).toMatchObject({ desligados: 2 });
     expect(rpc).toHaveBeenCalledWith("jarvas_desfazer_importacao_cardapio", { p_id: "imp-1" });
+  });
+
+  it("as recusas definitivas do Desfazer (já desfeita, prazo vencido, não encontrada) vêm marcadas: tentar de novo não adianta (ajuste 3 da revisão)", async () => {
+    for (const [code, message] of [
+      ["GMJ01", "Esta importação já foi desfeita."],
+      ["GMJ02", "O prazo para desfazer esta importação acabou. Ajuste os produtos na tela de Produtos."],
+      ["P0002", "Importação não encontrada."],
+    ]) {
+      rpc.mockResolvedValueOnce({ data: null, error: { code, message } });
+      expect(await desfazerImportacaoDoCardapio("imp-1")).toEqual({ resultado: null, erro: message, definitiva: true });
+    }
+  });
+
+  it("a falha de conexão no Desfazer não é definitiva", async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { code: "08006", message: "x" } });
+    const r = await desfazerImportacaoDoCardapio("imp-1");
+    expect(r.erro).toMatch(/internet/);
+    expect(r.definitiva).toBeUndefined();
   });
 
   it("a última importação vem com os campos do Desfazer", async () => {
@@ -164,5 +183,27 @@ describe("buscarCadastroParaComparar", () => {
   it("falha de rede (exceção) também recusa", async () => {
     consulta.range.mockRejectedValueOnce(new Error("Failed to fetch"));
     expect((await buscarCadastroParaComparar()).data).toBeNull();
+  });
+});
+
+// Ajuste 3 da revisão: o produto que um Desfazer desligou e volta no PDF é
+// religado direto. A comparação precisa saber quais são: os criados das
+// importações desfeitas do estabelecimento (a RLS só mostra as dele).
+describe("buscarDesligadosPeloDesfazer", () => {
+  it("junta os criados das importações desfeitas, em páginas", async () => {
+    consulta.range
+      .mockResolvedValueOnce({ data: [{ criados: [1, 2] }, { criados: [3] }], error: null });
+    const r = await buscarDesligadosPeloDesfazer();
+    expect(r).toEqual({ ids: [1, 2, 3], erro: null });
+    expect(from).toHaveBeenCalledWith("jarvas_importacoes_cardapio");
+    expect(consulta.select).toHaveBeenCalledWith("criados");
+    expect(consulta.not).toHaveBeenCalledWith("desfeita_em", "is", null);
+  });
+
+  it("a leitura que falha devolve o erro, sem lista pela metade", async () => {
+    consulta.range.mockResolvedValueOnce({ data: null, error: { code: "08006", message: "x" } });
+    expect(await buscarDesligadosPeloDesfazer()).toEqual({ ids: null, erro: "Não consegui falar com o sistema agora. Confira a internet e tente de novo." });
+    consulta.range.mockRejectedValueOnce(new Error("Failed to fetch"));
+    expect((await buscarDesligadosPeloDesfazer()).ids).toBeNull();
   });
 });

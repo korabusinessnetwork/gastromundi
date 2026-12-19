@@ -87,8 +87,11 @@ fecha. O banco confere tudo de novo, com a mensalidade em dia (`jarvas_quem_cada
 3. Leitura confusa (muita linha com preço sem entender, ou nomes estranhos) ou vazia: a pessoa escolhe a
    leitura grátis do Google (as páginas vão para o Google) ou pedir ao Jarvas.
 4. O Jarvas (Claude Haiku 5.5, função `jarvas-ler-cardapio`, chave só no servidor) só lê depois de a pessoa
-   confirmar num botão que **conta 1 pergunta do dia** (a mesma cota do assistente). Se a leitura não
-   chega, a pergunta volta.
+   confirmar num botão que **conta 1 pergunta do dia** (a mesma cota do assistente). A pergunta volta só
+   quando a chamada não foi cobrada (a IA recusou a chamada, a rede caiu); a resposta da IA já foi cobrada
+   mesmo quando não traz itens (cortada por ser grande demais, recusada ou vazia), e aí a tela diz que a
+   pergunta foi usada e não oferece pedir de novo com o mesmo arquivo (com o grande demais, sugere mandar o
+   PDF em partes).
 
 **Igual, parecido ou novo, sem IA.** A comparação é uma função pura (`importacao/regras/semelhanca.js`):
 nome sem acento, caixa, pontuação, unidade depois de número e plural; igual é o mesmo nome assim
@@ -106,9 +109,15 @@ o mesmo nome repetido no PDF só conta como repetido dentro da mesma seção.
   produto igual), e "Fazer igual para os próximos". Com o mesmo nome duas vezes na categoria (o duplicado
   antigo, desligado), a comparação usa o ligado.
 - **Mesmo nome só em outra categoria**: a mesma conversa, com "Cadastrar como novo" primeiro e em destaque
-  (atualizar ali mudaria o preço e a categoria de um produto que já vende). Se o cadastrado também veio no
-  PDF, na categoria dele, "Atualizar o que já tem" nem aparece. "Fazer igual para os próximos" em
-  "Atualizar" não vale para estes: são perguntados um a um, e a tela diz por quê.
+  (atualizar ali mudaria o preço e a categoria de um produto que já vende). "Fazer igual para os próximos"
+  em "Atualizar" não vale para estes: são perguntados um a um, e a tela diz por quê.
+- **O cadastrado que tem o seu par no PDF** (o mesmo nome, na categoria dele) nunca é atualizado por outra
+  linha: nem pela de mesmo nome em outra categoria, nem pela parecida ("Esfiha de Calabresa" contra a pizza
+  Calabresa, "X-Bacon Duplo" contra o X-Bacon). Nessas perguntas "Atualizar o que já tem" nem aparece: só
+  "Cadastrar como novo" (em destaque) e "Manter como está", e a frase diz que o que a pessoa já tem também
+  veio no PDF. "Fazer igual para os próximos" só responde nelas "Cadastrar como novo"; com "Manter" ou
+  "Atualizar", elas ficam para ser perguntadas uma a uma (antes, "Manter" deixava as esfihas de fora e a tela
+  dizia que tudo tinha ficado como estava).
 
 **O jeito de cadastrar, lembrado por estabelecimento** (`jarvas_metodo_cardapio`). Na primeira importação o
 Jarvas pergunta, com botões: as categorias (as seções do PDF ou as que já existem; com as que já existem, ele
@@ -119,14 +128,28 @@ escolha" cadastra também cada tamanho e cria o produto principal com o menor pr
 
 **Desfazer** (`jarvas_importacoes_cardapio`). Toda importação guarda o registro: os criados e o antes e o
 depois de cada atualizado (preço, categoria e ligado). O resumo mostra o Desfazer, que vale por **24 horas**
-e uma vez só:
-- o criado que ninguém usou é apagado; o que já foi usado (vendido, também como o tamanho escolhido ou o
-  produto de um combo dentro da venda, numa comanda aberta, do mesmo jeito, num pedido do delivery, com
-  entrada de estoque pela nota, com entrada ou contagem pela tela de Estoque ou pelo celular, numa nota, num
-  combo ou como opção de outro produto) fica cadastrado e desligado, para não perder o histórico nem o
-  saldo; e os tamanhos do grupo de um produto que ficou ficam junto, desligados;
+e uma vez só, e **nunca apaga** (decisão do dono, 2026-12-19):
+- os produtos que a importação criou **ficam desligados**: saem do caixa e do delivery e continuam no
+  cadastro. Apagar de vez continua sendo na tela de Produtos. Assim a venda feita sem internet antes do
+  Desfazer, que chega depois, é gravada normalmente (antes era recusada para sempre, porque o produto tinha
+  sido apagado), e o saldo, a trilha do estoque e o histórico ficam como estão;
+- os tamanhos criados também ficam desligados, e o grupo "Tamanho" fica guardado com o produto principal
+  desligado, inteiro: ninguém o vê enquanto o principal está fora, e ele volta junto quando o principal
+  volta;
 - o atualizado volta ao preço, à categoria e ao ligado de antes, só se ninguém mudou depois; se mudou, fica
-  como está.
+  como está;
+- já desfeita ou fora do prazo, a recusa é definitiva: a tela não oferece "Tentar de novo", e o botão do
+  Desfazer some sozinho quando o prazo vence com a tela aberta.
+
+**Reimportar depois do Desfazer.** O produto que um Desfazer desligou (está nos criados de uma importação
+desfeita e continua desligado) e volta no PDF, no mesmo nome e na mesma categoria, é religado e atualizado
+direto, sem pergunta. Ele entra no resumo ("Trouxe de volta 3 produtos que o Desfazer tinha desligado") e no
+registro da nova importação, para o novo Desfazer desligar de novo. Ele não entra nas outras comparações
+(parecido, outra categoria): foi a pessoa que desfez.
+
+**Fechar no meio.** Fechar o painel encerra a conversa: o que a leitura, o OCR ou o Jarvas devolverem depois é
+descartado e nada é gravado. A gravação que já saiu termina no banco; enquanto ela roda, a tela avisa que
+fechar não cancela e que o Desfazer fica na tela inicial.
 
 **Gravar uma vez só.** Cada importação leva uma chave gerada no aparelho, a mesma no "Tentar de novo": se a
 conexão caiu depois de gravar, o banco devolve a importação que já existe, sem cadastrar tudo de novo. Se

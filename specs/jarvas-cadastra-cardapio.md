@@ -25,7 +25,9 @@ Entra nesta rodada uma conversa guiada, pronta para ser montada no painel do Jar
   Um produto é o nome e a categoria: a Calabresa da pizza e a da esfiha são dois produtos (ajuste 1).
 - **Os novos entram direto** e o **resumo** diz o que entrou, o que mudou e o que ficou, as categorias
   novas, e traz o **"Desfazer esta importação"** com o prazo ("Pode desfazer até amanhã às 14:10"). A tela
-  inicial também oferece desfazer a última importação enquanto ela está no prazo.
+  inicial também oferece desfazer a última importação enquanto ela está no prazo. O Desfazer **desliga** os
+  produtos que entraram (saem do caixa e do delivery e ficam no cadastro) e volta os que mudaram; nunca
+  apaga (decisão do dono no ajuste 3).
 - **Permissão Jarvas** nova em `src/constants/roles.js`, com rótulo ("Jarvas, o assistente") e descrição na
   tela de permissões de Usuários (a matriz por cargo e o acesso por funcionário listam as chaves de
   `PERMISSION_KEYS`); ligada por padrão para admin e gerente, desligada para caixa e garçom. O cadastro pelo
@@ -41,9 +43,10 @@ linha de ajuda embaixo diz a consequência; cada pergunta aparece sozinha, na fa
 o que custa (a pergunta do dia) é dito antes e só acontece com confirmação, com "Agora não" ao lado; a
 comparação mostra os dois produtos lado a lado, com o do PDF em destaque, e diz "Produto 2 de 7" para a
 pessoa saber quanto falta; e nada fica sem volta: o resumo traz o Desfazer e o prazo dele, e desfazer pede
-confirmação dizendo o que vai sumir e o que vai voltar. Estados sempre visíveis: abrindo, lendo (barra),
-gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco sem a migration), erro (com
-"Tentar de novo"), nada a mudar, resumo e desfeita.
+confirmação dizendo o que sai do caixa e do delivery e o que volta. Estados sempre visíveis: abrindo, lendo
+(barra), gravando (com o aviso de que fechar não cancela), sem acesso (com o motivo e onde liberar), ainda
+sendo ligado (banco sem a migration), erro (com "Tentar de novo" só quando tentar de novo adianta), nada a
+mudar, resumo e desfeita.
 
 ## 2. Fora de escopo
 - **O botão que abre o fluxo no painel do Jarvas** (`src/components/shared/JarvasPanel.jsx`, da rodada 216):
@@ -105,14 +108,17 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
     está. O mesmo nome só em outra categoria pergunta "outra-categoria", com "Cadastrar como novo" primeiro e
     em destaque (ajuste 1). Quando o cadastrado também veio no PDF, na categoria dele (idêntico ou "igual"),
     o de outra categoria não oferece "Atualizar o que já tem", só "Cadastrar como novo" e "Manter como está"
-    (ajuste 2). Com o mesmo nome duas vezes na mesma categoria do cadastro (o duplicado antigo, desligado),
-    a comparação usa o ligado com o mesmo preço, depois o ligado, e só então o desligado (ajuste 2).
+    (ajuste 2); o parecido também não (ajuste 3: a "Esfiha de Calabresa" contra a pizza Calabresa, o
+    "X-Bacon Duplo" contra o X-Bacon). Com o mesmo nome duas vezes na mesma categoria do cadastro (o
+    duplicado antigo, desligado), a comparação usa o ligado com o mesmo preço, depois o ligado, e só então o
+    desligado (ajuste 2). O produto que um Desfazer desligou e volta no PDF, no mesmo nome e categoria, é
+    religado e atualizado direto, sem pergunta, e não entra nas outras comparações (ajuste 3).
   - **"Atualizar o que já tem" troca o preço e a categoria; o nome continua o do estabelecimento.** O nome
     curto do botão do PDV, os relatórios e as fichas técnicas usam o nome cadastrado; a pessoa que quer o
     nome do PDF escolhe "Cadastrar como novo". Atualizar o que não muda nada (mesmo preço e categoria) não
     grava, e conta como igual. O mesmo cadastrado atualizado por dois itens do PDF entra uma vez, com a
-    última resposta, menos o de outra categoria, que nunca sobrescreve o par do cadastrado no PDF: vira
-    produto novo (ajuste 2).
+    última resposta, menos quando o cadastrado tem o seu par no PDF: a linha de outra categoria (ajuste 2) ou
+    a parecida (ajuste 3) nunca o sobrescreve, e vira produto novo.
   - **Repetido no PDF** (mesmo nome na mesma categoria duas vezes) entra uma vez, a primeira, e o resumo
     conta. O mesmo nome em seções diferentes são produtos diferentes (ajuste 1).
   - **Tamanhos**: "P 40,00 M 50,00 G 60,00" numa linha vira um item por tamanho ("Pizza Calabresa P"...), e
@@ -143,23 +149,26 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
     (é extração). Sem temperatura nem orçamento de pensamento (o Haiku 5.5 recusa os dois). A função usa
     `fetch` direto e o cabeçalho `anthropic-version: 2023-06-01`, como o `jarvas-assistente`. A ordem dentro
     da função: sessão; cadastro ativo de admin ou gerente; `jarvas_acesso_cardapio` (permissão, plano,
-    mensalidade); o PDF; a chave; só então a pergunta do dia; e só então a chamada paga. Se a leitura não
-    chega, a pergunta volta (`jarvas_devolver_pergunta`, com a chave de servidor). Sem a migration no banco,
-    a função recusa (falha fechada): não gasta pergunta paga sem saber se a pessoa pode.
+    mensalidade); o PDF; a chave; só então a pergunta do dia; e só então a chamada paga. A pergunta volta
+    (`jarvas_devolver_pergunta`, com a chave de servidor) só quando a chamada não foi cobrada: a API
+    respondeu com erro, a rede caiu, ou algo quebrou antes da resposta. A resposta OK da API já foi cobrada,
+    mesmo cortada no tamanho, recusada ou vazia: a pergunta fica gasta, como no `jarvas-assistente`, e a
+    tela não oferece pedir de novo com o mesmo arquivo (ajuste 3). Sem a migration no banco, a função
+    recusa (falha fechada): não gasta pergunta paga sem saber se a pessoa pode.
   - **O prazo do Desfazer é de 24 horas** (`PRAZO_PARA_DESFAZER_HORAS`, o mesmo número no banco e na tela).
     Cobre quem importa num dia e confere na abertura do seguinte; depois disso os produtos já estão em
-    operação (estoque, fichas, combos, fotos), e desfazer às cegas apagaria o que a pessoa construiu em cima
-    deles. Passado o prazo, o ajuste é na tela de Produtos. Desfaz uma vez só.
-  - **Produto criado que já foi usado não é apagado no Desfazer: fica cadastrado e desligado.** "Usado" é:
-    vendido (`venda_itens.product_id`, e também dentro da composição da venda, como o tamanho escolhido ou
-    o produto do combo), numa comanda aberta (`pending`, no item e dentro de `combo`), num pedido do
-    delivery, com entrada de estoque pela nota, com entrada ou contagem pela tela de Estoque e pelo celular
-    (saldo diferente de zero em `estoque`, ou qualquer linha na trilha `estoque_ajustes`, ajuste 2), numa
-    nota de entrada, num combo (principal ou item), ou como opção de
-    um produto que não é desta importação. A opção do grupo de um produto que fica, fica junto (ajuste 1). Apagar o vendido deixaria a venda sem o produto (a chave da venda vira nula) e o histórico
-    perderia a ligação; desligado, ele sai do caixa e do delivery e o histórico fica. A linha do delivery
-    criada sozinha quando o produto nasce (publicação automática) não conta como uso. Uma referência que a
-    lista não conhece e impede apagar também deixa o produto desligado.
+    operação (estoque, fichas, combos, fotos), e desfazer às cegas tiraria do caixa e do delivery o que já
+    está vendendo. Passado o prazo, o ajuste é na tela de Produtos. Desfaz uma vez só.
+  - **O Desfazer nunca apaga produto: todos os criados ficam desligados** (decisão do dono, 2026-12-19,
+    ajuste 3). Desligado (`products.active = false`), o produto sai do caixa (`produtoVendavel`) e do
+    delivery (`cardapio_publico` e `criar_pedido_delivery` conferem `p.active`, lido sem mexer no delivery)
+    e fica no cadastro, com o saldo, a trilha do estoque e o histórico; apagar de vez continua sendo na tela
+    de Produtos. Até o ajuste 2 o Desfazer apagava o criado que ninguém tinha usado, conferindo o uso produto
+    por produto; isso recusava para sempre a venda feita sem internet antes do Desfazer que chegava depois
+    (23503), deixava sem vínculo a venda que terminava durante o Desfazer e ficava lento com trilha de
+    estoque grande. Os tamanhos criados também ficam desligados, e o grupo "Tamanho" (que não tem ligado e
+    desligado próprio) fica guardado com o produto principal desligado, inteiro: ninguém o vê enquanto o
+    principal está fora, e ele volta junto quando o principal volta.
   - **O atualizado volta ao preço e à categoria de antes só se ninguém mudou depois** (o preço e a categoria
     de agora ainda são os que a importação gravou). Se alguém mudou, fica como está, e a frase diz.
   - **Uma importação ou um desfazer por vez no estabelecimento**: trava da transação
@@ -215,9 +224,10 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
    cadastrado lado a lado, e cada resposta vale para um" (componente); "conversa um a um" e
    "compararComCadastro" (plano).
 4. "Fazer igual para os próximos" responde todos os que faltam, menos "Atualizar o que já tem" no mesmo
-   nome em outra categoria, que fica para ser perguntado um a um (ajuste 2, critério 27). Prova: "fazer
-   igual para os próximos responde todos de uma vez" (componente) e "fazer igual para os próximos responde
-   todas as que faltam" (plano).
+   nome em outra categoria (ajuste 2, critério 27) e qualquer resposta que não seja "Cadastrar como novo"
+   na pergunta cujo cadastrado tem o par no PDF (ajuste 3, critérios 33 e 34), que ficam para ser
+   perguntadas uma a uma. Prova: "fazer igual para os próximos responde todos de uma vez" (componente) e
+   "fazer igual para os próximos responde todas as que faltam" (plano).
 5. Tudo igual ao cadastrado não grava nada e diz por quê. Prova: "tudo já cadastrado igual" (componente);
    `fraseDoResumo` (conversa).
 6. A leitura grátis vem primeiro: PDF de texto não chama OCR nem IA; o escaneado vai para o OCR sozinho; a
@@ -225,15 +235,17 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
    Jarvas), "PDF escaneado: lê sozinho no aparelho, sem perguntar", "a leitura grátis do Google é a
    próxima..." (componente).
 7. O Jarvas só lê depois de a pessoa confirmar que conta uma pergunta; "Agora não" não gasta; a falha mostra
-   o motivo e deixa tentar de novo. Prova: "leitura confusa: oferece o Google e o Jarvas, e o Jarvas só lê
+   o motivo e deixa tentar de novo quando a pergunta não foi gasta (a que foi gasta não convida a repetir o
+   mesmo arquivo, critério 35). Prova: "leitura confusa: oferece o Google e o Jarvas, e o Jarvas só lê
    depois de confirmar a pergunta", "agora não volta às opções sem gastar a pergunta", "a leitura pelo
    Jarvas que falha mostra o motivo..." (componente). Mutação conferida: pular a confirmação reprova 3
    testes.
 8. A função de borda usa o Claude Haiku 5.5 com o PDF como documento e saída estruturada, confere quem
    chama, o acesso no banco e o PDF antes de contar a pergunta, conta antes de chamar a IA, devolve a
-   pergunta quando a leitura não chega, falha fechado sem a migration, e não põe a chave em log. Prova:
-   `src/features/jarvas/regras/leituraPeloJarvas.test.js` (regras e a ordem lida no `index.ts`). Nenhuma
-   chamada de verdade sai dos testes.
+   pergunta só quando a chamada não foi cobrada (critério 35), falha fechado sem a migration, e não põe a
+   chave em log. Prova: `src/features/jarvas/regras/leituraPeloJarvas.test.js` (regras, a ordem lida no
+   `index.ts` e o handler real rodando com o fetch e o supabase dublados). Nenhuma chamada de verdade sai
+   dos testes.
 9. O jeito de cadastrar é perguntado com botões na primeira vez (categorias, tamanhos, a seção sem destino),
    guardado por estabelecimento e usado nas próximas; dá para mudar. Prova: os três testes de "o jeito de
    cadastrar, perguntado na primeira vez" (componente); bloco 10 do cenário 109 (guardar, trocar, recusar o
@@ -243,8 +255,8 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
     Tamanho com os acréscimos. Prova: `leituraDoCardapio.test.js` ("separarTamanhosNaLinha",
     "separarTamanho"); `planoDoCardapio.test.js` ("aplicarMetodo", "montarGravacao"); bloco 9 do cenário 109
     (o grupo gravado como o cadastro de grupos grava, e desfeito junto).
-11. Desfazer, dentro de 24 horas e uma vez só: apaga os criados que ninguém usou, desliga os usados, volta os
-    atualizados que ninguém mudou e deixa os mudados. Prova: blocos 2, 3 e 4 do cenário 109; "manda o
+11. Desfazer, dentro de 24 horas e uma vez só: desliga todos os criados (nunca apaga, ajuste 3), volta os
+    atualizados que ninguém mudou e deixa os mudados. Prova: blocos 2, 3, 4 e 19 do cenário 109; "manda o
     PDF... e desfaz" e "a última importação, ainda no prazo, pode ser desfeita ao abrir" (componente);
     `fraseDoDesfazer` e `fraseDaConfirmacaoDoDesfazer` (conversa).
 12. Só admin ou gerente ativo, com a permissão Jarvas (pessoa, senão cargo, senão padrão), no plano com o
@@ -280,18 +292,24 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
 - **Calabresa da esfiha com a Calabresa da pizza já cadastrada**: pergunta, com "Cadastrar como novo" em
   destaque; "Atualizar o que já tem" mudaria a pizza para o preço e a categoria da esfiha. Se a pizza
   também veio no PDF, "Atualizar" nem aparece, e a frase diz que o que já tem também veio no PDF.
+- **"Esfiha de Calabresa" (parecida com a pizza) ou "X-Bacon Duplo" (parecido com o X-Bacon), com a pizza
+  ou o X-Bacon também no PDF**: a mesma regra (ajuste 3): só "Cadastrar como novo" em destaque e "Manter
+  como está", e a frase diz que o que a pessoa já tem também veio no PDF.
 - **"Fazer igual" em "Atualizar" com pizzas e esfihas de mesmo nome**: as pizzas são atualizadas juntas; as
   esfihas são perguntadas uma a uma, com a nota "Os de mesmo nome em outra categoria eu pergunto um a um,
-  porque podem ser outro produto."
+  porque podem ser outro produto." Com esfihas parecidas, a nota é "Os parecidos com um produto que também
+  veio no PDF eu pergunto um a um, porque podem ser outro produto."
+- **"Fazer igual" em "Manter como está" na primeira pizza**: as pizzas ficam como estão; as esfihas de mesmo
+  nome ou parecidas, cujo par está no PDF, são perguntadas uma a uma (ajuste 3; antes ficavam de fora e a
+  tela dizia que tudo tinha ficado como estava).
 - **Produto do PDF igual a um desligado**: pergunta, com "Desligado" no lado do cadastrado e "Religar e
   atualizar"; "Manter como está" deixa desligado.
 - **Mais de 1000 produtos no cadastro** (varejo, ou muitos desligados): a comparação lê todos, em páginas.
 - **A conexão cai depois de gravar**: o "Tentar de novo" manda a mesma chave e recebe a mesma importação.
   Se, antes disso, a importação foi desfeita em outro aparelho, o banco recusa: "Esta importação já foi
   desfeita. Mande o PDF de novo.", e a tela não oferece "Tentar de novo", só "Voltar ao começo".
-- **Produto importado com entrada ou contagem de estoque pela tela de Estoque**: o Desfazer não o apaga;
-  fica cadastrado, desligado, com o saldo e a trilha. A linha de estoque só com o mínimo mudado (saldo zero
-  e sem trilha) não conta.
+- **Produto importado com entrada ou contagem de estoque pela tela de Estoque**: o Desfazer não o apaga
+  (não apaga nenhum); fica cadastrado, desligado, com o saldo e a trilha.
 - **O mesmo nome duas vezes na mesma categoria do cadastro, um ligado e um desligado antigo**: a comparação
   usa o ligado; o desligado não é oferecido para religar.
 - **Dois itens do PDF parecidos com o mesmo cadastrado**: são duas perguntas; se as duas atualizarem, vale a
@@ -303,16 +321,33 @@ gravando, sem acesso (com o motivo e onde liberar), ainda sendo ligado (banco se
 - **Produto vendido entre a importação e o Desfazer**: fica, desligado; a venda continua apontando para ele.
   Vale também para o tamanho vendido como escolha (o "G" da Pizza X): fica, desligado, e o grupo Tamanho do
   principal continua inteiro.
+- **Venda feita sem internet antes do Desfazer, que chega depois dele**: é gravada normalmente, com o
+  pagamento, apontando para o produto desligado (ajuste 3; antes, o produto apagado fazia a venda inteira
+  ser recusada para sempre).
+- **Venda que termina enquanto o Desfazer roda**: o Desfazer não apaga, então a venda nunca perde o
+  vínculo. O Desfazer trava os criados e os atualizados logo no começo, em ordem de id: uma edição de preço
+  na tela de Produtos ao mesmo tempo espera, e a conferência "ninguém mudou depois" não corre com ela.
+- **Reimportar o mesmo PDF depois do Desfazer**: os produtos que o Desfazer desligou e voltam no PDF, no
+  mesmo nome e categoria, são religados e atualizados direto, sem uma pergunta por produto; o resumo diz
+  "Trouxe de volta N produtos que o Desfazer tinha desligado", e o novo Desfazer desliga de novo. Com o jeito
+  de cadastrar mudado (o produto em outra categoria), ele nasce novo, e o desligado antigo fica como está.
 - **Preço editado na tela de Produtos depois da importação**: o Desfazer não volta esse produto e diz que
   ele foi mudado depois.
 - **Produto criado e apagado à mão antes do Desfazer**: contado como "já tinha sido apagado".
 - **Categoria nova sem o tipo do Radar**: o resumo diz onde escolher.
-- **A pessoa fecha o painel no meio da conversa**: nada é gravado antes do fim; o que já foi guardado é só o
-  jeito de cadastrar (se ela respondeu as perguntas).
+- **A pessoa fecha o painel no meio da conversa**: nada é gravado (ajuste 3: antes, a leitura no aparelho ou
+  pelo Jarvas que terminava depois de fechar ainda gravava a importação); o que já foi guardado é só o
+  jeito de cadastrar (se ela respondeu as perguntas). O OCR para antes da próxima página. Fechar enquanto
+  grava não cancela: a gravação já saiu, a tela diz isso, e o Desfazer fica na tela inicial.
 - **A pessoa fecha o painel depois de gravar**: ao abrir de novo, a tela inicial oferece desfazer a última
   importação, enquanto ela está no prazo.
 - **Limite de perguntas do dia esgotado**: a leitura pelo Jarvas mostra a frase do limite e a pessoa segue
   com o que foi entendido, ou tenta a leitura do Google.
+- **A leitura do Jarvas cortada por ser grande demais, recusada pela IA ou vazia**: a pergunta já foi usada
+  (a IA respondeu e cobrou), a tela diz isso, e "Pedir ao Jarvas para ler" some para aquele arquivo. Com o
+  grande demais, "Escolher outro PDF" diz "Mande só algumas páginas do cardápio por vez."
+- **O prazo do Desfazer vence com a tela aberta**: o botão some sozinho, na tela inicial e no resumo; quem
+  já estava na confirmação recebe a recusa do banco sem "Tentar de novo".
 - **Gerente rebaixado ou desligado com o token ainda valendo**: o banco e a função recusam.
 - **O PDF com "R$ 15" (inteiro com R$) e "15,00"**: os dois são preço, como no importador.
 
@@ -382,18 +417,20 @@ cenarios-banco` 1195 conferências, 0 falhas, com a migration nova aplicando dua
   permissão assim.
 - **O cadastro lido no começo** pode ficar velho se outra pessoa cadastrar enquanto a conversa está aberta
   (ver os edge cases); o Desfazer cobre.
-- **O Desfazer lê a composição de todas as vendas do estabelecimento** (uma vez por desfazer, que acontece
-  no máximo uma vez por importação). Limitar às vendas desde a importação deixaria a leitura curta num
-  histórico grande, mas a hora da venda feita sem internet é a do aparelho, e um relógio atrasado faria o
-  tamanho vendido escapar da conferência. Fica como otimização futura, com uma margem medida.
+- **O Desfazer deixa no cadastro os produtos que ninguém usou**, desligados (decisão do dono, ajuste 3).
+  Quem quer o cadastro limpo apaga na tela de Produtos. Apagar de vez pelo Desfazer, com segurança, pediria
+  saber que nenhuma venda sem internet ainda está na fila de algum aparelho, o que o banco não sabe.
 - **A leitura pelo Jarvas manda o PDF inteiro**: um cardápio com muitas páginas de fotos gasta mais tokens
   sem ajudar; mandar só as páginas que a leitura grátis não entendeu é uma otimização futura.
-- **O mesmo cadastrado alvo de duas perguntas que não são "igual"** (dois de mesmo nome em duas categorias
-  novas do PDF, sem o cadastrado no PDF; ou um "parecido" e um "igual" do mesmo cadastrado): se a pessoa
-  responder "Atualizar" nas duas, vale a última, como antes. O ajuste 2 fechou o caso que estraga um produto
-  que já vende (o de outra categoria por cima do par do PDF); os outros ficam como estão, com o Desfazer.
-  Fechar de vez pede tirar o "Atualizar" das perguntas seguintes sobre o mesmo cadastrado depois da
-  primeira resposta, o que muda os botões conforme a conversa anda.
+- **O mesmo cadastrado alvo de duas perguntas que não são "igual", sem o par dele no PDF** (dois de mesmo
+  nome em duas categorias novas do PDF; ou dois parecidos do mesmo cadastrado): se a pessoa responder
+  "Atualizar" nas duas, vale a última, como antes. Quando o cadastrado tem o seu par no PDF (o mesmo nome na
+  categoria dele), nenhuma outra linha o atualiza: o ajuste 2 fechou isso só para a de outra categoria, e o
+  caminho do parecido continuava aberto (a frase do ajuste 2 de que ele "fechou o caso que estraga um
+  produto que já vende" estava errada); o ajuste 3 fechou o parecido, com o "Fazer igual" incluído. O que
+  sobra é o cadastrado que não veio no PDF e recebe duas respostas "Atualizar"; fica com o Desfazer. Fechar
+  de vez pede tirar o "Atualizar" das perguntas seguintes sobre o mesmo cadastrado depois da primeira
+  resposta, o que muda os botões conforme a conversa anda.
 - **O de outra categoria compara com o primeiro ligado de mesmo nome.** Com o mesmo nome em três categorias
   (a pizza no PDF, um salgado antigo fora do PDF), ele pode pegar a pizza e não oferecer "Atualizar", mesmo
   com o salgado livre. "Cadastrar como novo" continua certo; mover o salgado fica na tela de Produtos.
@@ -411,7 +448,8 @@ e se confirmaram; todos foram corrigidos.
    comandas abertas do estabelecimento (escolhas e produtos do combo), junta com o uso direto de antes, e
    faz a opção do grupo de um produto que fica ficar junto, até não mudar mais. Quem tem grupo é apagado
    antes das opções: se o principal esbarrar numa referência desconhecida, ele e as opções dele ficam,
-   desligados. Prova: bloco 11 do cenário 109, visto falhando antes ("FALHOU: 11. o tamanho G vendido como
+   desligados. (Superado no ajuste 3: o Desfazer não confere mais uso e não apaga nada; todos os criados
+   ficam desligados. O bloco 11 continua provando que o tamanho vendido fica, desligado.) Prova: bloco 11 do cenário 109, visto falhando antes ("FALHOU: 11. o tamanho G vendido como
    escolha fica cadastrado, desligado"), com a escolha e o produto do combo numa venda e numa comanda
    aberta; a guarda SQL ("o usado dentro da venda ou da comanda conta", "a opção do grupo de um produto que
    fica, fica junto").
@@ -541,7 +579,8 @@ código, se confirmaram (as provas da revisão foram reproduzidas antes de corri
    `EXISTS (SELECT 1 FROM public.estoque e WHERE e.produto_id = v_id AND e.quantidade <> 0)` e `EXISTS
    (SELECT 1 FROM public.estoque_ajustes ea WHERE ea.tenant_id = v_tenant AND ea.produto_id = v_id)`. A
    linha de estoque com saldo zero e sem trilha (só o mínimo mudado, ou a que nasce com o produto) não é uso.
-   Prova: bloco 15 do cenário 109, visto falhando antes ("FALHOU: 15. o produto com entrada de estoque pela
+   (Superado no ajuste 3: a conferência de uso saiu, e todos os criados ficam desligados, com o saldo e a
+   trilha; o bloco 15 continua provando isso.) Prova: bloco 15 do cenário 109, visto falhando antes ("FALHOU: 15. o produto com entrada de estoque pela
    tela fica cadastrado, desligado, com o saldo de 50"), com a entrada de 50, a contagem que deu zero, o só
    mínimo e o sem estoque, e a trilha conferida apontando para produtos que existem; guarda SQL ("a entrada
    e a contagem da tela de Estoque contam como uso"), vista falhando.
@@ -593,3 +632,185 @@ os 3 do componente (o "Fazer igual" gravava sem perguntar as esfihas) e os 2 da 
 13 (7 no plano, 1 nos dados, 3 no componente e 2 na guarda); 8 conferências novas no cenário 109. `npm run
 lint` sem erro; `npm test` 534 arquivos e 7657 testes, verde; `npm run build` limpo; `npm run
 cenarios-banco` 1223 conferências, 0 falhas, com a migration aplicando de novo sem erro.
+
+## Ajuste 3 da revisão (2026-12-19)
+A revisão do ajuste 2 e a revisão de segurança devolveram oito pontos, cada um confirmado por um verificador
+adversarial. Os oito foram conferidos no código, as provas foram reproduzidas (vistas falhando pelo motivo
+certo) antes de corrigir, e os oito foram corrigidos. Decisão do dono (2026-12-19), que vale para os pontos
+5, 6 e 3: **o Desfazer só desliga os produtos que a importação criou, nunca apaga**; apagar de vez continua
+sendo na tela de Produtos, e os atualizados voltam ao que eram (só se ninguém mexeu depois).
+
+### Os pontos
+1. **O defeito do Obrigatório 1 voltava pelo caminho "parecido".** A regra "o cadastrado cujo par está no
+   PDF nunca é atualizado por outra linha" valia só para a pergunta "outra-categoria"; a "parecido"
+   oferecia "Atualizar o que já tem" em destaque e recebia "atualizar" pelo "Fazer igual". Reproduzido com as
+   funções reais: a pizzaria (Calabresa 45 e Mussarela 40 em Pizzas; o PDF com as duas pizzas e "Esfiha de
+   Calabresa" 8 e "Esfiha de Mussarela" 7) gravava as pizzas a R$ 8 e R$ 7 em Esfihas, sem nenhuma esfiha; a
+   lanchonete (X-Bacon 25 e X-Salada 20; o PDF com X-Bacon 27, X-Salada 22 e X-Bacon Duplo 35) levava o
+   X-Bacon a R$ 35 e o Duplo sumia; e sem "Fazer igual", com o X-Bacon idêntico no PDF, a única pergunta
+   (o Duplo) tinha "Atualizar" em destaque. Correção em três camadas, a mesma do ajuste 2 estendida:
+   `compararComCadastro` marca `existenteNoPdf` em toda pergunta que não é "igual" cujo cadastrado tem par no
+   PDF; `respostasPossiveis` oferece nela só "Cadastrar como novo" (em destaque) e "Manter como está", com a
+   frase "O que você já tem também veio no PDF."; e `montarGravacao` converte em produto novo qualquer
+   "atualizar" que não venha de pergunta "igual" sobre um cadastrado com par no PDF. Prova:
+   `planoDoCardapio.test.js` (6 testes, "ajuste 3 da revisão: o cadastrado que tem o seu par no PDF nunca é
+   atualizado por outra linha", com os três casos da revisão); componente ("a pizzaria...", "a
+   lanchonete..."), vistos falhando com o plano de 528459c. Um teste do ajuste 2 usava "Calabreza" (erro de
+   digitação da pizza que também veio no PDF) como o parecido que recebe "atualizar" pelo "Fazer igual":
+   esse é justamente o caso do defeito, então ele passou a usar "Portugueza" contra uma "Portuguesa" fora do
+   PDF. A frase do resíduo que dizia que o ajuste 2 "fechou o caso que estraga um produto que já vende" foi
+   corrigida.
+2. **"Fazer igual" com "Manter como está" engolia as perguntas com par no PDF.** As esfihas ficavam sem
+   cadastro e a tela dizia "Você deixou tudo como estava. Não precisei mudar nada.", sucesso falso com dado
+   perdido (reproduzido: respostas de p0 a p3 "manter", nada a criar). Das duas correções propostas, ficou a
+   primeira: o "Fazer igual" só aplica às perguntas com par no PDF a resposta "Cadastrar como novo";
+   "Manter" e "Atualizar" as deixam para uma a uma (`separadas`), com a nota que diz por quê. A alternativa
+   (o "Fazer igual" nunca responde pergunta de outro tipo) mudaria o critério 4, que hoje responde o igual e
+   o parecido sem par juntos, e não ganharia clareza. Prova: `planoDoCardapio.test.js` (3 testes, com o
+   mesmo nome em outra categoria e com o parecido); componente ("fazer igual com manter na pizza pergunta as
+   esfihas uma a uma, e cadastrar como novo as cria"), vistos falhando.
+3. **O Desfazer ficava lento com trilha de estoque grande.** Com a decisão do dono, a conferência de uso dos
+   criados deixou de existir: o Desfazer desliga todos de uma vez (`UPDATE ... WHERE id = ANY
+   (v_imp.criados) AND tenant_id = v_tenant`), sem laço com EXISTS e sem índice novo em tabela de outra
+   rodada. Medido no Postgres descartável: 5000 criados com 60 mil linhas de trilha, 57 ms (a revisão mediu
+   24,8 s antes). Prova: guarda SQL ("sem conferência de uso produto por produto"); bloco 19 do cenário 109
+   (cem criados e dez mil linhas de trilha, com `statement_timeout` de 8 s).
+4. **A leitura paga devolvia a pergunta do dia.** `respondeu = true` vinha só depois de a resposta trazer
+   itens; com `stop_reason` "max_tokens" ou "refusal", ou texto vazio, a função saía com 502 e o `finally`
+   devolvia a pergunta, e o app convidava a repetir. Agora `respondeu = true` vem logo depois de `if
+   (!resp.ok)`, antes de ler o conteúdo: a pergunta volta só quando a chamada não foi cobrada (resposta não
+   OK, falha de rede, exceção antes da resposta). A resposta cobrada sem itens vai com `pergunta_gasta` e o
+   `motivo` (recusou, grande-demais, sem-itens); o app diz "Essa leitura já usou 1 das perguntas de hoje do
+   Jarvas.", esconde "Pedir ao Jarvas para ler" para aquele arquivo e, no grande demais, "Escolher outro
+   PDF" diz "Mande só algumas páginas do cardápio por vez." A frase "A pergunta volta no servidor" saiu.
+   Prova: `leituraPeloJarvas.test.js` das regras, com o `index.ts` real carregado (o Deno, o `fetch` e o
+   supabase dublados, nenhuma chamada de verdade): max_tokens, refusal e texto vazio não devolvem (vistos
+   falhando: devolviam), e a resposta não OK e a falha de rede devolvem; `leituraPeloJarvas.test.js` dos dados
+   (`perguntaGasta` e `motivo`, visto falhando); componente ("grande demais...", "recusada..."), vistos
+   falhando.
+5. **A venda feita sem internet antes do Desfazer era recusada para sempre.** O Desfazer apagava o produto
+   que ninguém tinha usado no banco; a venda que chegava depois caía em 23503 em
+   `venda_itens_product_id_fkey`, inteira, com o pagamento. Pela decisão do dono, o Desfazer nunca apaga:
+   todos os criados ficam desligados. Conferido, só lendo, que o caixa (`produtoVendavel`, `active !==
+   false`) e o delivery (`cardapio_publico` mostra só `p.active`, e `criar_pedido_delivery` recusa produto e
+   escolha desligados, em 20270207) respeitam `products.active`; nada do delivery foi mexido. O resultado do
+   Desfazer não tem mais `removidos` (`{desligados, restaurados, mudados_depois, ja_removidos}`). Os tamanhos
+   criados ficam desligados; o grupo "Tamanho" fica guardado com o produto principal desligado, inteiro
+   (`grupos_escolha` não tem ligado e desligado próprio): ninguém o vê enquanto o principal está fora, e ele
+   volta junto quando o principal volta. **Reimportar depois do Desfazer** não vira uma pergunta por produto:
+   `buscarDesligadosPeloDesfazer` lê os criados das importações desfeitas do estabelecimento (em páginas, pela
+   RLS da tabela), e `compararComCadastro` põe em `voltam` o desligado que está lá e volta no PDF no mesmo nome
+   e categoria; `montarGravacao` grava como atualização com `religar` (e `voltou`), que entra no resumo
+   ("Trouxe de volta 3 produtos que o Desfazer tinha desligado", e o bloco "De volta ao cardápio") e no
+   registro da nova importação, para o novo Desfazer desligar de novo. Esse desligado não entra nas outras
+   comparações (parecido, outra categoria): foi a pessoa que desfez. Se a leitura dessa lista falha, a
+   conversa para com "Não consegui ler os produtos que você já tem", como a do cadastro. As frases: a
+   confirmação diz "Ao desfazer, os 3 produtos que entraram saem do caixa e do delivery e ficam desligados no
+   cadastro; os 2 que mudaram voltam ao que eram. Para apagar de vez, use a tela de Produtos." e o resultado
+   diz o mesmo no passado. Prova: cenário 109, bloco 17 (a esfiha importada, desfeita, e a venda da caixa
+   Carla que chega depois é gravada com o pagamento; visto falhando com a migration de 528459c: "23503 ...
+   venda_itens_product_id_fkey") e bloco 18 (reimportar religa o mesmo produto, o registro guarda que ele
+   estava desligado, e o novo Desfazer desliga de novo; visto falhando: o produto tinha sido apagado); blocos
+   2, 3, 9, 11, 15 e 16 ajustados para "fica desligado"; `planoDoCardapio.test.js` (5 testes, "o produto
+   desligado por um Desfazer volta sem pergunta"); `cardapioPeloJarvas.test.js`
+   (`buscarDesligadosPeloDesfazer`); `conversaDoCardapio.test.js`; componente ("reimportar depois do Desfazer
+   religa direto", "sem conseguir ler o que o Desfazer desligou, para"), vistos falhando.
+6. **Corrida entre uma venda e o Desfazer.** Com o ponto 5, o DELETE saiu, e a venda que termina durante o
+   Desfazer nunca perde o vínculo. Além disso, logo depois de ler e conferir o registro, o Desfazer trava de
+   uma vez, em ordem de id, os criados e os atualizados do estabelecimento (`PERFORM 1 FROM public.products
+   WHERE id = ANY (v_imp.criados || v_atualizados) AND tenant_id = v_tenant ORDER BY id FOR UPDATE`), para a
+   conferência "ninguém mudou depois" dos atualizados não correr com uma edição na tela de Produtos. Em uma
+   sessão só não dá para observar a trava de outra; o que o cenário prova em uma sessão é o resultado (blocos
+   3 e 17), e a guarda SQL cobra a trava e a posição dela (depois das recusas, antes de desligar). A corrida
+   de duas sessões fica descrita aqui, com a prova da revisão: sem a trava, uma edição de preço confirmada
+   entre a leitura do produto e a volta do preço antigo seria sobrescrita; com ela, a edição espera o
+   Desfazer terminar, e o Desfazer lê o preço já travado.
+7. **Fechar o painel no meio da leitura não cancelava.** Reproduzido com as dublês do teste de componente: a
+   leitura no aparelho e a leitura pelo Jarvas que terminavam depois de fechar ainda gravavam a importação.
+   Agora o gancho tem a conversa viva (`vivo`, posto em falso no cleanup de um `useEffect` e no `encerrar`
+   que o botão Fechar e o Concluir chamam), conferida depois de cada espera e antes de seguir, comparar,
+   gravar e guardar o jeito de cadastrar; o resultado que chega depois é descartado. O OCR recebe
+   `deveParar` e para antes da próxima página (a página que já está sendo lida termina, e o resultado é
+   ignorado); a aba Importar e Exportar não passa esse parâmetro e não muda. Na etapa "gravando", a
+   gravação já saiu: a tela diz "Se você fechar agora, o cadastro termina do mesmo jeito, e o Desfazer fica
+   na tela inicial." (e, desfazendo, "Se você fechar agora, o Desfazer termina do mesmo jeito."). **Um ponto
+   em que o ajuste diverge do pedido, com o motivo:** o pedido lista o `aoMudarCadastro` entre o que confere
+   a conversa viva; aqui ele é chamado sempre que a gravação ou o Desfazer terminaram no banco, mesmo com o
+   painel fechado, e só a tela deixa de ser mexida. A gravação que já saiu mudou o cadastro de verdade, e não
+   recarregar deixaria o caixa sem os produtos novos até a página ser recarregada. Prova: componente ("fechar
+   durante a leitura no aparelho", "fechar durante a leitura pelo Jarvas", "fechar sem desmontar", "enquanto
+   grava, a tela diz que fechar não cancela"), vistos falhando.
+8. **O Desfazer recusado pelo prazo ou por já ter sido desfeito oferecia "Tentar de novo".** As recusas
+   definitivas do Desfazer passaram a ter código próprio no banco, no molde dos GMxNN do projeto: GMJ01 (já
+   desfeita) e GMJ02 (prazo vencido), além do `no_data_found` (não encontrada). A camada de dados devolve
+   `definitiva: true` para os três, e a tela mostra a recusa sem "Tentar de novo", só com "Voltar ao começo";
+   a falha de conexão continua com "Tentar de novo". O cartão do Desfazer (na tela inicial e no resumo) some
+   sozinho quando o prazo vence com a tela aberta: um relógio acorda a tela no fim do prazo mais próximo.
+   Prova: blocos 2 e 4 do cenário 109 (os códigos), vistos falhando; guarda SQL; `cardapioPeloJarvas.test.js`;
+   componente ("o Desfazer recusado pelo prazo não oferece tentar de novo", "o cartão do Desfazer some quando
+   o prazo vence com a tela aberta", "no resumo, o Desfazer também some"), vistos falhando.
+
+### Critérios novos
+33. O cadastrado que tem o seu par no PDF nunca é atualizado por outra linha: nem pela de mesmo nome em outra
+    categoria, nem pela parecida. Nessas perguntas só "Cadastrar como novo" (em destaque) e "Manter como
+    está", e a gravação converte em novo qualquer "atualizar" de pergunta que não é "igual" sobre ele. Prova:
+    `planoDoCardapio.test.js`; componente.
+34. O "Fazer igual" só responde "Cadastrar como novo" nas perguntas com par no PDF; "Manter" e "Atualizar"
+    as deixam para uma a uma, e a tela nunca diz que tudo ficou como estava com produtos de fora. Prova:
+    `planoDoCardapio.test.js`; componente.
+35. A pergunta do dia volta só quando a chamada à IA não foi cobrada; a leitura cobrada sem itens diz que a
+    pergunta foi usada e não convida a repetir o mesmo arquivo (no grande demais, sugere mandar em partes).
+    Prova: `leituraPeloJarvas.test.js` (regras, com o handler real, e dados); componente.
+36. O Desfazer nunca apaga: desliga todos os criados de uma vez, no próprio estabelecimento, e volta os
+    atualizados que ninguém mudou; a venda feita sem internet antes dele, que chega depois, é gravada. Prova:
+    blocos 2, 3, 9, 11, 15, 16, 17 e 19 do cenário 109; guarda SQL; componente; `conversaDoCardapio.test.js`.
+37. O produto que um Desfazer desligou e volta no PDF, no mesmo nome e categoria, é religado e atualizado
+    direto, sem pergunta, entra no resumo e no registro, e o novo Desfazer desliga de novo. Prova: bloco 18 do
+    cenário 109; `planoDoCardapio.test.js`; `cardapioPeloJarvas.test.js`; componente.
+38. O Desfazer trava os criados e os atualizados logo depois de ler o registro, em ordem de id, antes de
+    mexer, e não confere uso produto por produto. Prova: guarda SQL; bloco 19 do cenário 109.
+39. Fechar o painel no meio da conversa encerra a conversa: nada é gravado depois, e o OCR para antes da
+    próxima página; enquanto grava, a tela diz que fechar não cancela. Prova: componente.
+40. As recusas definitivas do Desfazer (não encontrada, já desfeita, prazo vencido) têm código próprio e não
+    oferecem "Tentar de novo", e o Desfazer some da tela quando o prazo vence. Prova: blocos 2 e 4 do cenário
+    109; guarda SQL; `cardapioPeloJarvas.test.js`; componente.
+
+### Resíduos revistos
+- **O Desfazer lê a composição de todas as vendas**: saiu (não há mais conferência de uso).
+- **O mesmo cadastrado alvo de duas perguntas que não são "igual"**: reescrito; o caminho do parecido com o
+  par no PDF foi fechado, e sobra só o cadastrado que não veio no PDF e recebe duas respostas "Atualizar".
+- **Novo: o Desfazer deixa no cadastro os produtos que ninguém usou**, desligados (decisão do dono).
+- **Novo: a página do OCR que já está sendo lida termina** depois de fechar, e o resultado é ignorado;
+  encerrar o worker no meio da página pediria trocar o `Tesseract.recognize` pelo worker manual, que a aba
+  Importar e Exportar também usa.
+- **Novo: o gancho supõe que fechar tira o componente da tela** (seção 8). Se a rodada 217 só esconder o
+  painel, reabrir mostra a conversa encerrada; a ligação da seção 8 desmonta, e é ela que vale.
+
+### Por que continua intuitivo
+Onde "Atualizar" estragaria um produto que já vende, o botão não existe, em vez de existir e gravar outra
+coisa, e a frase curta diz por quê ("O que você já tem também veio no PDF."). O "Fazer igual" faz o que a
+pessoa espera com o que é seguro e devolve para ela, um a um, só o que pode ser outro produto; a tela nunca
+mais diz "deixei tudo como estava" com produtos de fora. O Desfazer diz em palavras do dia a dia o que
+acontece ("saem do caixa e do delivery e ficam desligados no cadastro") e onde apagar de vez, e ninguém perde
+venda por ter desfeito. Reimportar depois de desfazer não vira um interrogatório: o que voltou aparece em "De
+volta ao cardápio". O que gastou a pergunta do dia diz isso, e o botão que repetiria o mesmo gasto some. E
+nenhuma tela oferece "Tentar de novo" quando tentar de novo daria a mesma recusa.
+
+### Resultado do ajuste 3
+40 de 40 critérios em sim. Vistos falhando antes, pelo motivo certo: no plano, 12 dos 14 testes novos (os
+outros 2 são guardas do que já funcionava: o parecido sem par continua oferecendo "Atualizar", e o "Fazer
+igual" em "Cadastrar como novo" continua respondendo as de par no PDF); na função de borda, os 3 de resposta
+cobrada (devolviam a pergunta; os outros 3 provam que a não cobrada devolve); nos dados da leitura, 1 de 2;
+nos dados do cadastro, 3 de 4; nas frases, as 4 reescritas; no componente, 14 de 15 (3 deles conferidos com o
+plano de 528459c, porque o plano foi corrigido antes da tela; o outro é a guarda de que a falha de conexão no
+Desfazer continua com "Tentar de novo"); na guarda SQL, os 5 novos (saíram os 4 que cobravam a conferência
+de uso, que deixou de existir). No cenário 109, rodado contra a migration de 528459c: o bloco 2 ("FALHOU: 2.
+desfazer desliga os dois criados e volta o atualizado"), o 4 (o código GMJ02), o 17 ("23503 ...
+venda_itens_product_id_fkey" e "FALHOU: 17. a venda feita sem internet antes do Desfazer chega depois e é
+gravada"), o 18 ("FALHOU: 18. a reimportação religa o produto que o Desfazer desligou") e o 19 ("FALHOU: 19. o
+Desfazer desliga os cem de uma vez"). Testes novos: 47 (14 no plano, 6 na função de borda, 2 nos dados da
+leitura, 4 nos dados do cadastro, 1 nas frases, 15 no componente e 5 na guarda), 4 testes obsoletos da guarda
+removidos; 12 conferências novas no cenário 109 (107 no total). `npm run lint` sem erro; `npm test` 534
+arquivos e 7700 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1235 conferências, 0 falhas,
+com a migration aplicando de novo sem erro. A migration continua não aplicada e a função continua não
+publicada.

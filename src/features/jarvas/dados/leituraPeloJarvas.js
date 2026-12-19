@@ -11,12 +11,13 @@
 
 import { supabase } from "@/lib/supabase";
 import { normalizarItensIA } from "@/features/importacao/regras/pdfCardapio";
-import { lerCorpoDoErro } from "@/features/importacao/dados/iaCardapio";
 
 /** O mesmo teto da função de borda (MAX_BYTES_PDF). */
 export const MAX_BYTES_PDF_JARVAS = 6 * 1024 * 1024;
 
 const FALHOU = "O Jarvas não conseguiu ler o cardápio agora. Tente de novo em instantes.";
+const JA_GASTA = "Essa leitura já usou 1 das perguntas de hoje do Jarvas.";
+const MOTIVOS = new Set(["recusou", "grande-demais", "sem-itens"]);
 const PEDACO = 0x8000;
 
 /** Bytes em base64, em pedaços (String.fromCharCode estoura a pilha num PDF grande). */
@@ -28,12 +29,39 @@ export function emBase64(bytes) {
   return btoa(binario);
 }
 
-const falha = (mensagem) => ({ produtos: [], avisos: [{ linha: 0, mensagem }], falhou: true });
+const falha = (mensagem, extra = {}) => ({ produtos: [], avisos: [{ linha: 0, mensagem }], falhou: true, ...extra });
+
+/** O corpo que a função mandou junto com o erro, ou null. */
+async function corpoDoErro(error) {
+  try {
+    const ctx = error?.context;
+    if (!ctx || typeof ctx.json !== "function") return null;
+    const corpo = await ctx.json();
+    return corpo && typeof corpo === "object" && !Array.isArray(corpo) ? corpo : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A falha como a função contou. Com `pergunta_gasta` (ajuste 3 da revisão),
+ * a API respondeu e cobrou: a frase diz que a pergunta foi usada e o
+ * `motivo` (recusou, grande-demais, sem-itens) deixa a tela não convidar a
+ * repetir o mesmo arquivo.
+ */
+function falhaDaFuncao(corpo) {
+  if (!corpo?.erro) return falha(FALHOU);
+  const gasta = corpo.pergunta_gasta === true;
+  const mensagem = [String(corpo.erro), gasta ? JA_GASTA : "", corpo.dica ? String(corpo.dica) : ""].filter(Boolean).join(" ");
+  if (!gasta) return falha(mensagem);
+  return falha(mensagem, { perguntaGasta: true, ...(MOTIVOS.has(corpo.motivo) ? { motivo: corpo.motivo } : {}) });
+}
 
 /**
  * Lê o PDF do cardápio pelo Jarvas. Devolve os produtos no formato do
  * importador ({ name, price, category }), e `falhou` quando a leitura não
- * chegou (a pergunta do dia volta sozinha no servidor).
+ * chegou. A pergunta do dia só volta quando a chamada não foi cobrada; a
+ * leitura que a API respondeu sem itens vem com `perguntaGasta`.
  * @param {File} arquivo
  */
 export async function lerCardapioPeloJarvas(arquivo) {
@@ -43,8 +71,8 @@ export async function lerCardapioPeloJarvas(arquivo) {
   try {
     const bytes = new Uint8Array(await arquivo.arrayBuffer());
     const { data, error } = await supabase.functions.invoke("jarvas-ler-cardapio", { body: { pdf: emBase64(bytes) } });
-    if (error) return falha((await lerCorpoDoErro(error)) || FALHOU);
-    if (data?.erro) return falha(data.dica ? `${data.erro} ${data.dica}` : String(data.erro));
+    if (error) return falhaDaFuncao(await corpoDoErro(error));
+    if (data?.erro) return falhaDaFuncao(data);
     return { ...normalizarItensIA(data?.itens ?? data), falhou: false };
   } catch {
     return falha(FALHOU);

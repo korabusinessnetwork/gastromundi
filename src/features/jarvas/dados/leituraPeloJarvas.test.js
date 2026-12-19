@@ -62,4 +62,30 @@ describe("lerCardapioPeloJarvas", () => {
     expect(r.avisos[0].mensagem).toBe("O Jarvas não conseguiu ler o cardápio agora. Tente de novo em instantes.");
     expect(invoke).not.toHaveBeenCalled();
   });
+
+  it("a leitura que a função diz já cobrada avisa que a pergunta foi gasta, com o motivo (ajuste 3 da revisão)", async () => {
+    invoke.mockResolvedValue({
+      data: null,
+      error: { context: { json: async () => ({
+        erro: "O cardápio é grande demais para ler de uma vez.", dica: "Mande o PDF em partes, algumas páginas por vez.",
+        motivo: "grande-demais", pergunta_gasta: true,
+      }) } },
+    });
+    const r = await lerCardapioPeloJarvas(arquivoPdf());
+    expect(r).toMatchObject({ produtos: [], falhou: true, perguntaGasta: true, motivo: "grande-demais" });
+    expect(r.avisos[0].mensagem).toBe(
+      "O cardápio é grande demais para ler de uma vez. Essa leitura já usou 1 das perguntas de hoje do Jarvas. Mande o PDF em partes, algumas páginas por vez.",
+    );
+  });
+
+  it("a falha que não cobrou não diz que a pergunta foi gasta", async () => {
+    invoke.mockResolvedValue({
+      data: null,
+      error: { context: { json: async () => ({ erro: "O Jarvas não conseguiu ler o cardápio agora.", dica: "A pergunta de hoje não foi gasta. Tente de novo em instantes." }) } },
+    });
+    const r = await lerCardapioPeloJarvas(arquivoPdf());
+    expect(r.perguntaGasta).toBeFalsy();
+    expect(r.motivo).toBeUndefined();
+    expect(r.avisos[0].mensagem).toBe("O Jarvas não conseguiu ler o cardápio agora. A pergunta de hoje não foi gasta. Tente de novo em instantes.");
+  });
 });

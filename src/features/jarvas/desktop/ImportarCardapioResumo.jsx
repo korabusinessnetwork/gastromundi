@@ -6,10 +6,14 @@ const MOSTRAR_ATE = 8;
 
 /**
  * O resumo do que entrou no cardápio, com o Desfazer à vista (rodada 218).
- * @param {{ resumo: object, prazo: string, aoDesfazer: () => void, aoConcluir: () => void }} props
+ * Os que um Desfazer tinha desligado e voltaram no PDF aparecem à parte, em
+ * "De volta ao cardápio" (ajuste 3). O Desfazer some quando o prazo vence.
+ * @param {{ resumo: object, prazo: string, podeDesfazer?: boolean, aoDesfazer: () => void, aoConcluir: () => void }} props
  */
-export default function ImportarCardapioResumo({ resumo, prazo, aoDesfazer, aoConcluir }) {
-  const { criar, atualizar, repetidos, grupos, categoriasNovas } = resumo;
+export default function ImportarCardapioResumo({ resumo, prazo, podeDesfazer = true, aoDesfazer, aoConcluir }) {
+  const { criar, repetidos, grupos, categoriasNovas } = resumo;
+  const voltaram = resumo.atualizar.filter((a) => a.voltou);
+  const atualizar = resumo.atualizar.filter((a) => !a.voltou);
   return (
     <div className="cardapio-resumo">
       <p className="cardapio-resumo__frase" role="status">{fraseDoResumo(resumo)}</p>
@@ -40,6 +44,21 @@ export default function ImportarCardapioResumo({ resumo, prazo, aoDesfazer, aoCo
         </div>
       )}
 
+      {voltaram.length > 0 && (
+        <div className="cardapio-resumo__bloco">
+          <div className="cardapio-resumo__titulo">De volta ao cardápio</div>
+          <ul className="cardapio-resumo__lista">
+            {voltaram.slice(0, MOSTRAR_ATE).map((a) => (
+              <li key={a.id} className="cardapio-resumo__item">
+                <span>{a.nome}</span>
+                <span className="cardapio-resumo__valor">{formatarReais(a.preco)}</span>
+              </li>
+            ))}
+          </ul>
+          {voltaram.length > MOSTRAR_ATE && <div className="cardapio-resumo__mais">e mais {voltaram.length - MOSTRAR_ATE}</div>}
+        </div>
+      )}
+
       {atualizar.length > 0 && (
         <div className="cardapio-resumo__bloco">
           <div className="cardapio-resumo__titulo">Atualizados</div>
@@ -63,10 +82,12 @@ export default function ImportarCardapioResumo({ resumo, prazo, aoDesfazer, aoCo
         </p>
       )}
 
-      <div className="cardapio-resumo__desfazer">
-        <span>Algo não ficou certo? Pode desfazer {prazo}.</span>
-        <button type="button" className="cardapio-resumo__botao" onClick={aoDesfazer}>Desfazer esta importação</button>
-      </div>
+      {podeDesfazer && (
+        <div className="cardapio-resumo__desfazer">
+          <span>Algo não ficou certo? Pode desfazer {prazo}.</span>
+          <button type="button" className="cardapio-resumo__botao" onClick={aoDesfazer}>Desfazer esta importação</button>
+        </div>
+      )}
 
       <button type="button" className="cardapio-resumo__botao cardapio-resumo__botao--principal" onClick={aoConcluir}>
         Concluir

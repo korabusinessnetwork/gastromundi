@@ -108,24 +108,30 @@ export function montarPedidoLeitura(pdfBase64: string, modelo: string = MODELO_L
 type BlocoResposta = { type?: string; text?: string };
 type RespostaMensagens = { stop_reason?: string; content?: BlocoResposta[] } | null | undefined;
 
+/** Por que a leitura respondida não trouxe itens: o app decide o que oferecer depois. */
+export type MotivoLeitura = "recusou" | "grande-demais" | "sem-itens";
+
 /**
  * Tira o texto da resposta. Recusa por segurança, resposta cortada e
- * resposta vazia viram erro com frase para a tela; o texto segue cru para o
- * app normalizar (normalizarItensIA), que não confia no que a IA devolve.
+ * resposta vazia viram erro com frase para a tela e o `motivo`; o texto segue
+ * cru para o app normalizar (normalizarItensIA), que não confia no que a IA
+ * devolve. Nenhum desses casos convida a repetir o mesmo arquivo: a resposta
+ * já foi cobrada e daria o mesmo resultado.
  */
-export function lerRespostaLeitura(resposta: RespostaMensagens): { itens: string } | { erro: string; dica: string } {
+export function lerRespostaLeitura(resposta: RespostaMensagens):
+  { itens: string } | { erro: string; dica: string; motivo: MotivoLeitura } {
   if (resposta?.stop_reason === "refusal") {
-    return { erro: "O Jarvas não conseguiu ler este PDF.", dica: "Cadastre pela planilha na aba Importar e Exportar das Configurações." };
+    return { erro: "O Jarvas não conseguiu ler este PDF.", dica: "Cadastre pela planilha na aba Importar e Exportar das Configurações.", motivo: "recusou" };
   }
   if (resposta?.stop_reason === "max_tokens") {
-    return { erro: "O cardápio é grande demais para ler de uma vez.", dica: "Envie o PDF em partes, algumas páginas por vez." };
+    return { erro: "O cardápio é grande demais para ler de uma vez.", dica: "Mande o PDF em partes, algumas páginas por vez.", motivo: "grande-demais" };
   }
   const texto = (resposta?.content ?? [])
     .filter((b) => b?.type === "text" && typeof b.text === "string")
     .map((b) => b.text)
     .join("")
     .trim();
-  if (!texto) return { erro: "O Jarvas não achou itens com preço neste PDF.", dica: "Confira se o PDF é o cardápio." };
+  if (!texto) return { erro: "O Jarvas não achou itens com preço neste PDF.", dica: "Confira se o PDF é o cardápio.", motivo: "sem-itens" };
   return { itens: texto };
 }
 
