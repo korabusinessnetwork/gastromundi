@@ -32,8 +32,9 @@
 -- A coluna aceita até 16384 bytes (CHECK da 20270206). Composição maior fica
 -- nula, e a venda entra do mesmo jeito: a venda nunca pode ser recusada por
 -- causa da composição (mesma regra do app no balcão). No cancelamento, esse
--- item devolve só o principal. Com os tetos do pedido (100 escolhas por item)
--- e nomes de produto comuns, a composição fica bem abaixo disso.
+-- item devolve só o principal. O nome de cada produto vai cortado em 40
+-- caracteres; com o teto do pedido (100 escolhas por item), a composição
+-- fica abaixo de 14 mil bytes mesmo com nomes acentuados.
 --
 -- O QUE NÃO MUDA
 -- A outra metade do TD039, a venda do delivery entregue antes da 20270205
@@ -78,7 +79,10 @@ $dep$;
 -- nome, qtd}], ...}) e devolve a composição no formato da venda do balcão,
 -- ou nula quando não há produto do combo nem escolha, ou quando passa do teto
 -- da coluna. Os descartes são os mesmos da baixa no app: entrada sem produto
--- fica de fora.
+-- fica de fora. O nome vai cortado em 40 caracteres: ele só serve para a
+-- lista a conferir quando o produto saiu do cadastro, e o nome do produto não
+-- tem limite de tamanho no banco (100 escolhas de nome comprido estouravam o
+-- teto e anulavam a composição inteira).
 CREATE OR REPLACE FUNCTION public.delivery_composicao_do_item(p_linha jsonb)
 RETURNS jsonb
 LANGUAGE sql
@@ -100,7 +104,7 @@ AS $$
             (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                       'id',         a.p -> 'produto_id',
                       'quantidade', a.p -> 'quantidade',
-                      'nome',       COALESCE(a.p ->> 'nome', '')) ORDER BY a.n), '[]'::jsonb)
+                      'nome',       left(COALESCE(a.p ->> 'nome', ''), 40)) ORDER BY a.n), '[]'::jsonb)
                FROM jsonb_array_elements(
                       CASE WHEN jsonb_typeof(p_linha -> 'produtos') = 'array'
                            THEN p_linha -> 'produtos' ELSE '[]'::jsonb END) WITH ORDINALITY AS a(p, n)
@@ -108,7 +112,7 @@ AS $$
             (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                       'produtoId',  b.e -> 'produto_id',
                       'qtd',        b.e -> 'qtd',
-                      'nome',       COALESCE(b.e ->> 'nome', '')) ORDER BY b.n), '[]'::jsonb)
+                      'nome',       left(COALESCE(b.e ->> 'nome', ''), 40)) ORDER BY b.n), '[]'::jsonb)
                FROM jsonb_array_elements(
                       CASE WHEN jsonb_typeof(p_linha -> 'escolhas') = 'array'
                            THEN p_linha -> 'escolhas' ELSE '[]'::jsonb END) WITH ORDINALITY AS b(e, n)
@@ -438,6 +442,7 @@ BEGIN
 
   -- O que a 20270205 conferia continua valendo.
   IF position('INSERT INTO public.lancamentos' in v_def) = 0
+     OR position('''venda''' in v_def) = 0
      OR position('COALESCE(v_pedido.cartao_tipo, ''credito'')' in v_def) = 0
      OR position('public.assinatura_ativa(v_tenant) IS NOT TRUE' in v_def) = 0
      OR position('NOT IN (''caixa'', ''gerente'', ''admin'')' in v_def) = 0
@@ -476,8 +481,14 @@ BEGIN
     RAISE EXCEPTION 'Venda do delivery com composição: item sem combo nem escolha tem de ficar com a composição nula.';
   END IF;
   IF public.delivery_composicao_do_item(jsonb_build_object('escolhas',
-       (SELECT jsonb_agg(jsonb_build_object('produto_id', g, 'nome', repeat('x', 300), 'qtd', 1)) FROM generate_series(1, 100) g))) IS NOT NULL THEN
+       (SELECT jsonb_agg(jsonb_build_object('produto_id', g, 'nome', repeat('x', 300), 'qtd', 1)) FROM generate_series(1, 400) g))) IS NOT NULL THEN
     RAISE EXCEPTION 'Venda do delivery com composição: composição acima do teto da coluna tem de ficar nula.';
+  END IF;
+  v_comp := public.delivery_composicao_do_item(jsonb_build_object('escolhas',
+       (SELECT jsonb_agg(jsonb_build_object('produto_id', g, 'nome', repeat('ã', 300), 'qtd', 1000000)) FROM generate_series(1, 100) g)));
+  IF v_comp IS NULL OR jsonb_array_length(v_comp -> 'escolhas') <> 100
+     OR (SELECT max(char_length(e ->> 'nome')) FROM jsonb_array_elements(v_comp -> 'escolhas') e) <> 40 THEN
+    RAISE EXCEPTION 'Venda do delivery com composição: 100 escolhas de nome comprido têm de caber, com o nome cortado em 40.';
   END IF;
 
   IF has_function_privilege('public', 'public.registrar_venda_delivery(uuid)', 'EXECUTE')

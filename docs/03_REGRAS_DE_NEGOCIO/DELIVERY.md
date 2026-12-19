@@ -288,9 +288,11 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
 - **Desde 20270212 (TD039):** cada item da venda guarda a composição
   (`venda_itens.composicao`, os outros produtos do combo e as escolhas), no
   formato da venda do balcão e tirada da mesma lista que o aparelho usa para
-  baixar o estoque. Cancelar a venda no caixa devolve exatamente o que a
-  entrega baixou. Composição acima de 16384 bytes fica nula, e a venda entra
-  do mesmo jeito (o cancelamento desse item devolve só o principal).
+  baixar o estoque. Cancelar a venda no caixa devolve os mesmos produtos que a
+  entrega baixou (o produto, os outros produtos do combo e as escolhas); o
+  subproduto do combo não volta, como na venda do balcão. O nome na composição
+  vai cortado em 40 caracteres, e composição acima de 16384 bytes fica nula,
+  com a venda entrando do mesmo jeito.
 
 ## Confirmação no WhatsApp ao aceitar
 - Interruptor por estabelecimento (`config_delivery.whatsapp_no_aceite`), **nasce

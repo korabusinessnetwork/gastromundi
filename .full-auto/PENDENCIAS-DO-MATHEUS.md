@@ -65,6 +65,12 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 5. As partes 2 (sangria), 3 (estoque) e 4 (desconto e acréscimo) do TD036 vêm nas próximas rodadas, nesta
    ordem. A trava completa da comanda (apagar ou baixar item ativo pela API) ficou registrada como TD040.
 
+## K. Cancelar venda do delivery devolve tudo ao estoque (TD039, 2026-12-19)
+
+1. **Aplicar a migration `20270212_delivery_venda_com_composicao`** e conferir a função e as permissões. A
+   ordem é livre: o app não muda nesta rodada. Até aplicar, cancelar uma venda do delivery com combo ou
+   escolha devolve só o produto principal (hoje não há nenhuma venda do delivery em produção).
+
 ## J. Segurança do delivery, teste de intrusão de 2026-12-18 (outra sessão)
 
 1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; cada uma numa transação, sem erro;

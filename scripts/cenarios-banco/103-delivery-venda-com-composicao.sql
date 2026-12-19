@@ -22,9 +22,13 @@ EXCEPTION WHEN others THEN
 END $$;
 GRANT EXECUTE ON FUNCTION teste.recusa_103(text) TO anon, authenticated;
 
--- O que cada produto sai do estoque, pela conta do app (estoqueDaVenda):
--- o produto do item vezes a quantidade, mais os produtos do combo e as
--- escolhas, cada um vezes a quantidade do item.
+-- O que cada produto sai do estoque, numa aproximação da conta do app
+-- (estoqueDaVenda): o produto do item vezes a quantidade, mais os produtos do
+-- combo e as escolhas, cada um vezes a quantidade do item. Diferença
+-- conhecida: o app ignora os produtos de um combo sem principal, e estas
+-- ajudas os contam; como as duas contam igual, a comparação entre baixa e
+-- devolução continua valendo. A conta real do app sobre estes dados está em
+-- src/features/delivery/regras/vendaDoDeliveryCancelamento.test.js.
 -- Pela lista que volta ao aparelho (a baixa):
 CREATE OR REPLACE FUNCTION teste.baixa_103(p_resposta jsonb) RETURNS jsonb LANGUAGE sql AS $$
   SELECT COALESCE(jsonb_object_agg(pid, s ORDER BY pid), '{}'::jsonb) FROM (
@@ -111,7 +115,10 @@ SELECT teste.conferir((SELECT count(*) = 4 FROM public.venda_itens WHERE venda_i
   '2. o segundo clique não grava itens de novo');
 ROLLBACK;
 
--- 3. Composição acima do teto da coluna fica nula, e a venda entra.
+-- 3. Nomes compridos (o nome do produto não tem limite no banco): 100
+-- escolhas com nome de 200 caracteres cabem, com o nome cortado em 40, e a
+-- devolução continua igual à baixa. Acima do teto, a composição fica nula e a
+-- venda entra do mesmo jeito (conferido direto na função).
 BEGIN;
 SELECT teste.catalogo_da_venda();
 INSERT INTO public.products (id, name, price, category, tenant_id)
@@ -120,7 +127,7 @@ INSERT INTO public.grupos_escolha (id, produto_id, combo_id, nome, minimo, maxim
   ('9e000000-0000-0000-0000-000000000103', 101, NULL, 'Longos', 0, 0, 'categoria', 'Longos', :A);
 SELECT teste.pedido_em_rota('d1030000-0000-0000-0000-000000000002', :A, 'C2', 'pix', NULL, 40);
 INSERT INTO public.delivery_pedido_itens (tenant_id, pedido_id, produto_id, combo_id, nome, qtd, preco_unit, complementos)
-SELECT :A::uuid, 'd1030000-0000-0000-0000-000000000002'::uuid, 101, NULL::uuid, 'Hambúrguer A', 1, 10,
+SELECT :A::uuid, 'd1030000-0000-0000-0000-000000000002'::uuid, 101, NULL::uuid, 'Hambúrguer A', 2, 10,
        (SELECT jsonb_agg(jsonb_build_object('id', 'cat:' || (10300 + g), 'qtd', 1)) FROM generate_series(1, 100) g)
 UNION ALL
 SELECT :A::uuid, 'd1030000-0000-0000-0000-000000000002'::uuid, NULL, 'c0000000-0000-0000-0000-0000000000c1'::uuid, 'Combo A', 1, 20, '[]'::jsonb;
@@ -129,15 +136,17 @@ SELECT teste.como_funcionario('caixa', :A, 'da000000-0000-0000-0000-00000000000a
 CREATE TEMP TABLE r103b AS SELECT public.registrar_venda_delivery('d1030000-0000-0000-0000-000000000002') AS r;
 RESET ROLE;
 SELECT teste.conferir((SELECT (r ->> 'ok')::boolean FROM r103b),
-  '3. a venda com uma composição gigante entra mesmo assim');
-SELECT teste.conferir((SELECT composicao IS NULL FROM public.venda_itens
+  '3. a venda com 100 escolhas de nome comprido entra');
+SELECT teste.conferir((SELECT jsonb_array_length(composicao -> 'escolhas') = 100
+                              AND (SELECT max(char_length(e ->> 'nome')) FROM jsonb_array_elements(composicao -> 'escolhas') e) = 40
+                         FROM public.venda_itens
                         WHERE venda_id = (SELECT r ->> 'venda_id' FROM r103b) AND nome = 'Hambúrguer A'),
-  '3. o item que passaria do teto da coluna fica com a composição nula');
-SELECT teste.conferir((SELECT composicao IS NOT NULL FROM public.venda_itens
-                        WHERE venda_id = (SELECT r ->> 'venda_id' FROM r103b) AND nome = 'Combo A'),
-  '3. o outro item da mesma venda guarda a composição dele');
-SELECT teste.conferir((SELECT jsonb_array_length(teste.item_do_estoque(r, 'Hambúrguer A') -> 'escolhas') = 100 FROM r103b),
-  '3. a lista do aparelho continua trazendo as 100 escolhas para baixar');
+  '3. a composição guarda as 100 escolhas, com o nome cortado em 40 caracteres');
+SELECT teste.conferir((SELECT teste.devolucao_103(r ->> 'venda_id') = teste.baixa_103(r) FROM r103b),
+  '3. a devolução continua igual à baixa, produto a produto');
+SELECT teste.conferir(public.delivery_composicao_do_item(jsonb_build_object('escolhas',
+                        (SELECT jsonb_agg(jsonb_build_object('produto_id', g, 'nome', repeat('x', 300), 'qtd', 1)) FROM generate_series(1, 400) g))) IS NULL,
+  '3. acima do teto da coluna, a composição fica nula em vez de recusar a venda');
 ROLLBACK;
 
 -- 4. A função da composição fica fechada ao app.

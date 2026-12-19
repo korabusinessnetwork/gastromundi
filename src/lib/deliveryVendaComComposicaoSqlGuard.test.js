@@ -52,6 +52,9 @@ describe("registrar_venda_delivery grava a composição do item (TD039)", () => 
   it("a composição tem o formato da venda do balcão e respeita o teto da coluna", () => {
     expect(COMPOSICAO).toMatch(/'id',\s+a\.p -> 'produto_id',\s+'quantidade', a\.p -> 'quantidade'/);
     expect(COMPOSICAO).toMatch(/'produtoId',\s+b\.e -> 'produto_id',\s+'qtd',\s+b\.e -> 'qtd'/);
+    // O nome vai cortado: o nome do produto não tem limite no banco, e 100
+    // escolhas de nome comprido anulavam a composição inteira.
+    expect(COMPOSICAO.match(/left\(COALESCE\((a\.p|b\.e) ->> 'nome', ''\), 40\)/g)).toHaveLength(2);
     // O mesmo teto do CHECK da 20270206: acima dele, nula, e a venda entra.
     expect(COMPOSICAO).toMatch(/WHEN octet_length\(y\.c::text\) > 16384 THEN NULL/);
     const coluna = readFileSync(join(MIGRATIONS_DIR, "20270206_composicao_do_item_da_venda.sql"), "utf8");
