@@ -1,3 +1,22 @@
+## Rodada 213, TD046 e TD044: abrir e fechar o caixa pelo banco e a gaveta conferida, 2026-12-19
+- Merge da 215 antes desta: PR #304 na main, deploy da Vercel e a 20270217 aplicada com a autorização do dono
+  (conferido: a registrar_venda_completa igual à da migration, a coluna nova, as travas de venda_itens, vigia
+  sem diferença e a 20270217 registrada).
+- Rodada 213 (método paralelo, junto com a 214 e a 215): abrir_caixa e fechar_caixa pelo banco (hora do
+  servidor, uma transação, a trava do estabelecimento), o fechamento só pela função, a caixa sem escrita
+  direta das chaves do caixa; a retirada maior que a gaveta recusada no banco (GMC06) pela conta da janela.
+- Revisão independente aprovada; revisão de segurança com um médio confirmado (uma venda forjada pela API,
+  datada em 2099 com R$ 1.000.000,00 em dinheiro, inflava a gaveta para sempre) e dois baixos, corrigidos
+  num ajuste revisado de novo: a gaveta conta só venda até agora mais 10 minutos e no máximo o total de cada
+  venda, no banco e na janela; o fechamento com a resposta perdida relê os fechamentos e não nega o
+  registro; Abrir e Fechar Caixa só para quem o banco aceita. Os pontos menores da revisão do ajuste foram
+  para a spec e o backlog na integração.
+- Migration 20270215, cenário 106. Produção conferida só lendo: a registrar_movimento_caixa em uso é a da
+  20270214, as funções novas não existem, vigia sem diferença.
+- Verificação com a 215 junto: lint sem erro, suíte 528 arquivos e 7563 testes, build limpo, cenários 1264
+  conferências e 0 falhas. Spec: specs/abrir-e-fechar-caixa-pelo-banco.md.
+- TD046 e TD044 resolvidos no código; TD053 novo (gaveta do delivery e do Painel, para a sessão do delivery).
+- Falta o dono: aplicar a 20270215 depois do deploy e com cada caixa na versão nova (seção R das pendências).
 ## Rodada 215, TD041 e TD042: cancelamentos no relatório e quem autorizou, 2026-12-19
 - Primeira leva do método paralelo (decisão 052): as rodadas 213, 214 e 215 nasceram juntas da main de
   antes da 212, cada uma com território e números reservados; a 215 terminou primeiro e entrou por merge.

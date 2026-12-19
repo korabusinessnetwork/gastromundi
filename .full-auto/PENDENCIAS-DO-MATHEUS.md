@@ -3,9 +3,20 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## R. Abrir e fechar o caixa pelo banco e a gaveta conferida (rodada 213, TD046 e TD044)
+
+1. **Aplicar a migration `20270215_abrir_fechar_caixa_e_gaveta_no_banco` depois do deploy do app e com cada
+   caixa na versão nova** (recarregar, Atualizar, recarregar de novo). A aba velha da caixa não abre nem
+   fecha o caixa até recarregar, sem gravar nada pela metade.
+2. **Saber:** abrir e fechar o caixa passam a ser gravados pelo próprio sistema, com a hora do servidor; a
+   retirada maior que o dinheiro na gaveta é recusada também pelo sistema; Abrir e Fechar Caixa somem da
+   barra lateral para quem não pode usar.
+3. Ficaram no backlog: a gaveta da tela do delivery e a do Painel sem os limites novos (TD053) e a gravação
+   da venda que confia no aparelho (TD052).
+
 ## Q. Cancelamentos no relatório e quem autorizou (rodada 215, TD041 e TD042)
 
-1. **Aplicar a migration `20270217_venda_itens_cancelamento_autorizado_por` depois do deploy do app.** O app
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: a gravação da venda igual à da migration, a coluna nova, as travas de mudar e apagar item de venda, o vigia sem diferença e com a 20270217 registrada]** **Aplicar a migration `20270217_venda_itens_cancelamento_autorizado_por` depois do deploy do app.** O app
    novo funciona com e sem ela: sem ela, o nome de quem autorizou o item cancelado simplesmente não é gravado
    na venda.
 2. **Saber:** a aba Cancelamentos do Relatório passa a mostrar também as comandas canceladas inteiras. Enquanto
