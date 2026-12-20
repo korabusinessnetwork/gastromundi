@@ -1,0 +1,94 @@
+/* O resumo final do cadastro de cardápio pelo Jarvas, com o Desfazer (rodada 218). */
+
+.cardapio-resumo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cardapio-resumo__frase {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  color: var(--gm-text);
+}
+
+.cardapio-resumo__nota {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--gm-muted);
+}
+
+.cardapio-resumo__bloco {
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--gm-card);
+}
+
+.cardapio-resumo__titulo {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--gm-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cardapio-resumo__lista {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cardapio-resumo__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--fs-sm);
+  color: var(--gm-text);
+}
+
+.cardapio-resumo__valor {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.cardapio-resumo__mais {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--gm-muted);
+}
+
+.cardapio-resumo__desfazer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--gm-surface);
+  font-size: var(--fs-sm);
+  color: var(--gm-text);
+}
+
+.cardapio-resumo__botao {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cardapio-resumo__botao--principal {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: var(--gm-card);
+}
