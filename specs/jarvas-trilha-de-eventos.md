@@ -11,8 +11,9 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
 - **E-1, autor de verdade e trilha só de inserção.** Um gatilho no banco (`jarvas_eventos_autor_do_login`,
   BEFORE INSERT, no molde do `operator_logs_autor_do_login` da 20270113) preenche o autor pelo login de quem
   grava pelo app, a hora pela do banco e o número do evento (`id`) pelo próximo da sequência (ajuste 1 da
-  revisão, seção 12); o valor mandado pelo navegador é ignorado. A regra de UPDATE da
-  gerência sai, e duas regras RESTRICTIVE fecham UPDATE e DELETE. O payload ganha limite de 8192 bytes.
+  revisão, seção 12); o valor mandado pelo navegador é ignorado. Antes de criar o gatilho, a migration
+  confere que a sequência do número pertence à coluna e que o app pode usá-la, e para alto se não (ajuste 2
+  da revisão, seção 13). A regra de UPDATE da gerência sai, e duas regras RESTRICTIVE fecham UPDATE e DELETE. O payload ganha limite de 8192 bytes.
 - **E-5, o nome do cliente sai.** `cliente.criado` deixa de levar o nome (o `cliente_id` basta), no app e no
   banco. Anonimizar o cliente tira o nome de todos os eventos dele por uma função do banco
   (`jarvas_eventos_sem_nome_do_cliente`, chamada pelo gatilho `clientes_anonimizado_limpa_eventos`).
@@ -93,6 +94,15 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
     passou para diário (seção 12).
   - **Sem o pg_cron a migration não falha.** Só avisa como ligar (Database, Extensions, pg_cron, grátis) e
     reaplicar, como a do vigia.
+  - **A migration confere a sequência antes do gatilho, e para alto** (ajuste 2 da revisão). O gatilho tira
+    o número do evento da sequência da coluna; se ela não pertencer à coluna, ou se o app não puder usá-la,
+    toda gravação do app falharia calada. Falhar ao aplicar, com a frase do que conferir, é melhor do que um
+    gatilho que derruba cada gravação sem ninguém ver.
+  - **Ids plantados antes da migration ficam com uma conferência só de leitura e uma correção do dono, não
+    com a migration** (ajuste 2 da revisão). A migration não leva a contagem até o maior id sozinha: um id
+    plantado perto do fim do `bigint` faria a contagem acabar, e aí toda gravação de todos os
+    estabelecimentos falharia. A conferência mostra o número ao dono antes de qualquer escrita (seção 7 e
+    pendência 4).
   - **`excluirComanda` devolve erro próprio quando nenhuma linha sai** (`code: "comanda_nao_apagada"`,
     exportado como `COMANDA_NAO_APAGADA`). É a única forma de o resultado chegar à janela sem mudar o
     `ComandasProvider` (fora do território): `removePending` já devolve o `{ error }` de quem não é falha de
@@ -124,8 +134,8 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
 
 ## 4. Arquivos afetados
 - `supabase/migrations/20270220_jarvas_trilha_de_eventos.sql` (nova)
-- `scripts/cenarios-banco/111-jarvas-trilha-de-eventos.sql` (novo, 56 conferências: 49 na construção e 7 no ajuste 1)
-- `src/lib/jarvasTrilhaDeEventosSqlGuard.test.js` (novo, 20 testes: 19 na construção e 1 no ajuste 1)
+- `scripts/cenarios-banco/111-jarvas-trilha-de-eventos.sql` (novo, 65 conferências: 49 na construção, 7 no ajuste 1 e 9 no ajuste 2)
+- `src/lib/jarvasTrilhaDeEventosSqlGuard.test.js` (novo, 22 testes: 19 na construção, 1 no ajuste 1 e 2 no ajuste 2)
 - `src/types/database.ts` (só `jarvas_eventos`: sem `processado`)
 - `src/features/clientes/dados/clientes.js` e `clientes.test.js` (`cliente.criado` sem o nome)
 - `src/features/comandas/dados/comandas.js` e `comandas.test.js` (novo) (`excluirComanda` e
@@ -175,8 +185,8 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
    evento"; no guarda, "anonimizar o cliente tira o nome dele dos eventos..." e a prova da regex (sem o
    filtro do estabelecimento, rodando como quem chama).
 9. A limpeza apaga o que passou de 90 dias, em todos os estabelecimentos, e o registro de quem viu o
-   documento só depois de 1 ano. Prova: bloco 5, "5. a limpeza semanal roda como o agendamento chama (o
-   defeito: não havia limpeza)" (visto falhando: a função não existia), "5. o evento com mais de 90 dias
+   documento só depois de 1 ano. Prova: bloco 5, "5. a limpeza roda como o agendamento chama (o defeito:
+   não havia limpeza)" (visto falhando: a função não existia), "5. o evento com mais de 90 dias
    sai", "5. o de 89 dias fica", "5. quem viu o documento de um cliente há 200 dias continua registrado", "5.
    e o registro sai depois de 1 ano", "5. a limpeza vale para todos os estabelecimentos"; no guarda, "a
    limpeza apaga o que passou de 90 dias..." e a prova da regex.
@@ -230,6 +240,22 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
 22. **(Ajuste 1.)** A limpeza roda todo dia, não toda semana. Prova: no guarda, "o pg_cron agenda a limpeza
     todo dia e, sem ele, a migration só avisa" (visto falhando com o agendamento `30 7 * * 0`) e o mutante
     que volta ao semanal; no cenário, "6. o mais antigo primeiro; o resto fica para o dia seguinte".
+23. **(Ajuste 2.)** A migration para, alto, antes de criar o gatilho, quando a sequência da coluna `id` não
+    pertence à coluna ou quando quem grava pelo app não pode usá-la; com as duas certas, ela aplica. Prova:
+    cenário 111, bloco 10, "10. a migration para, alto, quando a sequência não pertence à coluna (o defeito)"
+    e "10. e também quando o app não pode usar a sequência" (as duas vistas falhando sem a correção), "10. com
+    a sequência da coluna e o app podendo usá-la, a migration aplica" e, o porquê, "10. sem a sequência da
+    coluna, o gatilho derrubaria toda gravação do app, até o registro de quem viu o CPF"; no guarda, "a
+    migration para alto, antes de criar o gatilho, se a sequência do número do evento não pertence à coluna
+    ou o app não pode usá-la" (visto falhando com "sem a conferência da sequência") e a prova da regex "a
+    conferência pega a migration sem a conferência da sequência, que só avisa, ou que confere depois do
+    gatilho".
+24. **(Ajuste 2.)** Ids plantados antes da migration são achados pela conferência só de leitura da seção 7, e
+    a correção da pendência 4 devolve a gravação sem puxar a contagem para trás. Prova: cenário 111, bloco
+    11, "11. antes da migration, a loja B planta ids à frente da contagem", "11. a conferência da seção 7
+    acha os ids plantados (o maior id passa da contagem)", "11. depois da correção, a conferência fica
+    limpa", "11. e a loja A grava de novo, sem chave repetida, inclusive quem viu o CPF" (vista falhando numa
+    cópia sem a correção) e "11. e a correção não mexe na contagem quando ela já está à frente".
 
 ## 6. Edge cases
 - **Aba aberta antes do deploy, depois da migration:** grava eventos com as mesmas colunas de sempre; o banco
@@ -259,8 +285,8 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
   UPDATE (resíduo 4).
 - **Evento com `cliente_id` de outro estabelecimento forjado no payload:** a limpeza do nome filtra pelo
   estabelecimento do cliente e não toca nele.
-- **Primeira limpeza na produção:** 246 dos 254 eventos de hoje saem no primeiro domingo depois da migration
-  (todos de julho a setembro). O motor lê 7 dias; nenhuma tela muda.
+- **Primeira limpeza na produção:** 246 dos 254 eventos de hoje saem na primeira limpeza, na madrugada
+  seguinte à migration (7h30 UTC, 4h30 de Brasília), todos de julho a setembro. O motor lê 7 dias; nenhuma tela muda.
 - **Volume grande:** 100 mil por dia somando todos os estabelecimentos (era por semana até o ajuste 1). Com
   1.200 eventos por dia por estabelecimento (200 vendas por dia, a conta do raio-x), dá para uns 80
   estabelecimentos; se a entrada passar disso, a limpeza fica para trás aos poucos (resíduo 3).
@@ -274,6 +300,13 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
   ramo de quem grava pelo app troca o número.
 - **(Ajuste 1.) Banco com a versão semanal do agendamento:** reaplicar a migration troca para o diário, pelo
   mesmo nome do agendamento.
+- **(Ajuste 2.) Ids plantados entre hoje e a migration:** até a migration, o banco aceita o id do navegador.
+  Ids plantados à frente da contagem nesse meio tempo continuam derrubando gravações depois dela (metade
+  delas, porque a contagem anda de dois em dois). A conferência da seção 7 acha; a correção é a pendência 4.
+  Lido na produção em 2026-12-20: o maior id é 254 e a contagem está em 254, nada plantado.
+- **(Ajuste 2.) Sequência que não pertence à coluna, ou que o app não pode usar:** a migration para ao
+  aplicar, com a frase do que conferir, e nada é aplicado. Na produção, lido em 2026-12-20, as duas estão
+  certas.
 
 ## 7. Ordem segura de publicação
 1. **Deploy do app.** O app novo funciona com o banco de hoje (seção 6). Mesclar na `main` antes da migration
@@ -287,9 +320,15 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
    SELECT count(*) AS coluna_processado FROM information_schema.columns
     WHERE table_schema = 'public' AND table_name = 'jarvas_eventos' AND column_name = 'processado';
    SELECT tgname FROM pg_trigger WHERE tgname IN ('jarvas_eventos_autor_do_login', 'clientes_anonimizado_limpa_eventos');
+   SELECT pg_get_serial_sequence('public.jarvas_eventos', 'id') AS sequencia,
+          has_sequence_privilege('authenticated', pg_get_serial_sequence('public.jarvas_eventos', 'id'), 'USAGE, UPDATE') AS app_usa,
+          (SELECT max(id) FROM public.jarvas_eventos) AS maior_id,
+          (SELECT last_value FROM public.jarvas_eventos_id_seq) AS contagem;
    ```
    Esperado: o agendamento `30 7 * * *` ativo; regras `insert_auth`, `select_gerencia`, `sem_delete`,
-   `sem_update` e `tenant_isolation` (as três últimas RESTRICTIVE), sem `update_gerencia`; 0; os dois gatilhos.
+   `sem_update` e `tenant_isolation` (as três últimas RESTRICTIVE), sem `update_gerencia`; 0; os dois gatilhos;
+   `public.jarvas_eventos_id_seq`, verdadeiro, e `maior_id` menor ou igual a `contagem` (ajuste 2 da
+   revisão). Se `maior_id` passar da `contagem`, há ids plantados antes da migration: pendência 4.
 4. **Recarregar as abas abertas** antes do deploy (caixa e celular), para a comanda virtual e a atividade do
    celular saírem do jeito novo.
 5. **Pendências do dono** (seção 9), se quiser limpar o passado.
@@ -324,7 +363,7 @@ migration reaplicada à mão sem erro. Migration ainda não aplicada no Supabase
    -- Conferir depois: esperado 0.
    SELECT count(*) FROM public.jarvas_eventos WHERE tipo = 'cliente.criado' AND payload ? 'nome';
    ```
-   Os 3 são de 2026-07-24 a 2026-08-10 e sairiam de qualquer jeito na primeira limpeza semanal; a consulta
+   Os 3 são de 2026-07-24 a 2026-08-10 e sairiam de qualquer jeito na primeira limpeza diária; a consulta
    só adianta.
 2. **As 49 atividades do celular gravadas com os argumentos trocados** (o autor ficou com o nome da ação, a
    ação com `[object Object]`, e os dados se perderam). O autor de verdade não dá para recuperar. A correção
@@ -347,6 +386,16 @@ migration reaplicada à mão sem erro. Migration ainda não aplicada no Supabase
    o UPDATE lá. A outra saída é apagar as 49 linhas.
 3. **Ligar o pg_cron** só se um dia aparecer desligado (hoje está ligado): Database, Extensions, pg_cron, e
    reaplicar a migration. É grátis.
+4. **(Ajuste 2.) Só se a conferência da seção 7 mostrar `maior_id` acima da `contagem`:** levar a contagem até
+   o maior id, só para a frente (não faz nada quando a contagem já está à frente):
+   ```sql
+   SELECT setval(pg_get_serial_sequence('public.jarvas_eventos', 'id'), max(id))
+     FROM public.jarvas_eventos
+   HAVING max(id) > (SELECT last_value FROM public.jarvas_eventos_id_seq);
+   ```
+   Antes, olhar o número: se o maior id for absurdo (perto de 9,2 quintilhões, o fim do `bigint`), não rodar
+   o `setval`, porque a contagem acabaria e toda gravação falharia; apagar as linhas plantadas, que são
+   forjadas. É o mesmo caminho conferido no bloco 11 do cenário 111. Em 2026-12-20 não havia nada plantado.
 
 ## 10. O que o integrador precisa acrescentar
 - **`scripts/cenarios-banco/rodar.sh`:** `20270220_jarvas_trilha_de_eventos` no fim da lista do `for m in`
@@ -369,6 +418,12 @@ migration reaplicada à mão sem erro. Migration ainda não aplicada no Supabase
     BY DEFAULT AS IDENTITY`, mas a produção tem `bigserial` (lido em 2026-12-20: `attidentity` vazio,
     sequência `public.jarvas_eventos_id_seq`), como a 20260703 criou. O gatilho funciona nos dois casos
     (`pg_get_serial_sequence` acha a sequência dos dois), mas o `schema.sql` deveria dizer `bigserial`.
+- **(Ajuste 2.) Backlog:** abrir a frente do resíduo 9 (o mesmo travamento entre estabelecimentos em
+  `operator_logs`, `products` e `users`), com prioridade alta.
+- **(Ajuste 2.) `supabase/schema.sql`, a mesma divergência em mais quatro tabelas, para conferir:** na produção
+  (lido em 2026-12-20, `attidentity` vazio), `operator_logs`, `products`, `users` e `fechamentos` têm
+  `bigserial`, e o `schema.sql` declara `GENERATED BY DEFAULT AS IDENTITY` nas quatro. Só `grupos_categoria`
+  é identity na produção (`ALWAYS`).
 - **Notas de atualização:** para quem usa, "o registro do Jarvas passa a mostrar quem fez de verdade e não pode
   ser reescrito; o nome do cliente removido sai do registro; o registro guarda 90 dias (1 ano para quem viu o
   CPF); cancelar uma comanda que ainda não foi salva só fecha a tela; o celular volta a mostrar quem abriu a
@@ -405,8 +460,40 @@ migration reaplicada à mão sem erro. Migration ainda não aplicada no Supabase
    eventos do próprio estabelecimento, e o número vem da sequência que todos os estabelecimentos dividem;
    pela diferença entre dois eventos, ele estima quantos eventos o sistema inteiro gravou no meio. Não há
    mais recusa que conte isso a quem não lê (o caixa), e a estimativa é grosseira (a contagem pula de dois
-   em dois). É o mesmo de toda tabela com `bigserial` no banco (vendas, pedidos, comandas); resolver é
-   decisão de plataforma (ids sem ordem, como `uuid`), não desta trilha.
+   em dois). É o mesmo das outras tabelas com chave numérica de uma sequência que todos os estabelecimentos
+   dividem: `operator_logs`, `products`, `users` e `fechamentos`. Venda, pedido e comanda
+   não entram: `sales`, `vendas` e `pending` têm chave `text`, e `delivery_pedidos` e `venda_itens`, `uuid`
+   (até o ajuste 2 este resíduo citava "vendas, pedidos, comandas", o que estava errado). Resolver é decisão
+   de plataforma (ids sem ordem, como `uuid`), não desta trilha.
+9. **(Ajuste 2, prioridade alta, vira frente própria.) O travamento entre estabelecimentos que o ajuste 1
+   fechou aqui continua aberto em `operator_logs`, `products` e `users`.** As três têm chave numérica de uma
+   sequência que todos os estabelecimentos dividem, e o banco aceita o `id` que o navegador manda. Na
+   produção, lido em 2026-12-20 só com SELECT de catálogo: as três são `bigserial`, `authenticated` tem
+   INSERT na coluna `id`, e cada uma tem uma regra de INSERT que deixa o app gravar. Prova no banco dos
+   cenários, com a 20270220 aplicada: um login da loja B grava ids logo à frente da contagem, sem recusa, e a
+   gravação seguinte da loja A falha com `23505 duplicate key value violates unique constraint`, nas três:
+   - `operator_logs` (o registro de atividades): qualquer login grava (regra `oplogs_insert_auth`), até o
+     caixa. Cada id plantado derruba uma gravação de outro estabelecimento, calada, porque `logAction` é
+     fire-and-forget: some do registro quem cancelou, quem fez sangria, quem deu desconto.
+   - `products`: gerente e admin gravam. Cada id plantado derruba o cadastro de um produto em outro
+     estabelecimento e um lote inteiro da importação de cardápio (`importar-dados`, que grava pelo servidor,
+     mas tira o número da mesma sequência).
+   - `users`: a admin grava. Cada id plantado derruba o cadastro de um funcionário em outro estabelecimento
+     e, pelo servidor, a criação do primeiro usuário de um estabelecimento novo (`provisionar-estabelecimento`
+     e `cadastro-self-service`): a entrada de clientes novos da plataforma.
+
+   Hoje nada está plantado (maior id e contagem: `operator_logs` 906 e 906, `users` 22 e 22, `products` 303
+   e 331). Fora do caso: `fechamentos` também aceita o id na permissão, mas o gatilho
+   `fechamento_so_pela_funcao` recusa toda gravação direta do app (conferido na produção) e só `fechar_caixa`
+   grava, sem mandar id; `grupos_categoria` é `GENERATED ALWAYS`, e a API não manda `OVERRIDING SYSTEM
+   VALUE`. A correção é a do ajuste 1: em `operator_logs`, uma linha no ramo `authenticated` do gatilho
+   `operator_logs_autor_do_login` (`NEW.id := nextval(pg_get_serial_sequence('public.operator_logs',
+   'id'));`), com a mesma conferência da sequência antes; em `products` e `users`, que não têm gatilho
+   BEFORE INSERT, um gatilho igual ou tirar do `authenticated` o INSERT da coluna `id`. Atenção: `REVOKE
+   INSERT (id)` sozinho não basta (conferido no banco dos cenários: a permissão de INSERT na tabela inteira
+   cobre a coluna); é preciso tirar o INSERT da tabela e devolver coluna por coluna, menos `id`, e conferir
+   antes se o app manda `id` em algum lugar. Ids plantados antes da correção pedem a mesma conferência e o
+   mesmo `setval` da pendência 4. Fora do território desta rodada (tabelas e gatilhos de outras frentes).
 
 ## 12. Ajuste 1 da revisão (2026-12-20)
 O revisor independente pediu um ponto obrigatório e dois menores. Os três foram confirmados no código e
@@ -468,3 +555,83 @@ do id. Testes novos: 1 no guarda (a prova da regex do id), mais a conferência d
 mutante do agendamento semanal no teste da regex do agendamento; 7 conferências no cenário 111. `npm run
 lint` sem erro; `npm test` 534 arquivos e 7676 testes, verde; `npm run build` limpo. Migration ainda não
 aplicada no Supabase.
+
+## 13. Ajuste 2 da revisão (2026-12-20)
+O revisor independente pediu um ponto obrigatório e três menores. Os quatro foram confirmados no código, no
+banco dos cenários e, só lendo, na produção. O menor 2 e o menor 3 foram corrigidos; o menor 1 ficou com uma
+conferência só de leitura e uma correção do dono, a primeira das duas saídas que o revisor deu (o porquê
+está abaixo); o obrigatório ficou registrado, porque consertar é fora do território. Não houve discordância.
+
+### Ponto obrigatório: o mesmo travamento em outras tabelas, e os exemplos errados do resíduo 8
+- **Confirmado, e maior do que o pedido.** No banco dos cenários, com a 20270220 aplicada, a sonda do
+  revisor se repete nas três tabelas, não só em `operator_logs`: um login da loja B (caixa em
+  `operator_logs`, gerente em `products`, admin em `users`) grava ids logo à frente da contagem, sem recusa,
+  e a gravação seguinte da loja A, do jeito do app (sem id), falha com `23505 duplicate key value violates
+  unique constraint "operator_logs_pkey"` (e `"products_pkey"`, `"users_pkey"`). Na produção, só lendo o
+  catálogo: as três são `bigserial`, `authenticated` tem INSERT na coluna `id`, e cada uma tem uma regra
+  permissiva de INSERT. Em `users`, o id plantado também derruba a criação do primeiro usuário de um
+  estabelecimento novo (`provisionar-estabelecimento` e `cadastro-self-service` gravam pelo servidor, sem
+  mandar id, e tiram o número da mesma sequência).
+- **`fechamentos` foi conferida e fica fora:** o gatilho `fechamento_so_pela_funcao` está ligado na produção
+  e recusa toda gravação direta do app, e `fechar_caixa` não manda id. `grupos_categoria` também fica fora
+  (`GENERATED ALWAYS`).
+- **Os exemplos do resíduo 8 estavam errados**, como o revisor disse: `sales`, `vendas` e `pending` têm chave
+  `text`, `delivery_pedidos` e `venda_itens` têm `uuid`, e não existe tabela `comandas` nem `pedidos`.
+- **Registrado:** o resíduo 8 com as tabelas certas; o resíduo 9, novo, com prioridade alta, a prova, o
+  alcance, o que fica fora e a correção sugerida (inclusive que `REVOKE INSERT (id)` sozinho não basta,
+  conferido no banco dos cenários); na seção 10, a frente no backlog para o integrador e a mesma divergência
+  do `schema.sql` (identity no arquivo, `bigserial` na produção) em mais quatro tabelas.
+
+### Menor 1: ids plantados antes da migration
+- **Confirmado.** No banco dos cenários, com o gatilho desligado (como antes da migration), a loja B planta 20
+  ids à frente da contagem; com o gatilho ligado, 10 de 20 gravações da loja A
+  (`cliente.documento_visualizado`) falham com chave repetida.
+- **Feito:** a conferência só de leitura entrou na seção 7, item 3, junto com a do menor 2, e a correção
+  ficou como pendência 4 do dono, só para a frente (`HAVING max(id) > last_value`). O bloco 11 do cenário 111
+  roda exatamente esses comandos: a conferência acha os ids plantados, a correção deixa a conferência
+  limpa, a loja A grava de novo, e rodar a correção com a contagem à frente não a puxa para trás. Sem a
+  correção, "11. e a loja A grava de novo..." falha.
+- **Por que não dentro da migration** (a outra saída que o revisor deu). O `setval` com
+  `GREATEST(last_value, max(id))` é idempotente, mas confia no maior id: um id plantado perto do fim do
+  `bigint` (9.223.372.036.854.775.807) levaria a contagem até lá, a gravação seguinte falharia com o fim da
+  sequência, e a trilha de todos os estabelecimentos pararia de vez. Sem o `setval`, um id desses só fica
+  parado na tabela. A conferência mostra o número ao dono antes de qualquer escrita. Lido na produção em
+  2026-12-20: maior id 254, contagem 254, nada plantado.
+
+### Menor 2: o gatilho derrubaria toda gravação se a sequência não fosse da coluna
+- **Confirmado.** Com `ALTER SEQUENCE public.jarvas_eventos_id_seq OWNED BY NONE`, toda gravação do app falha
+  com `23502 null value in column "id"`, inclusive a de quem viu o CPF (está no cenário: "10. sem a
+  sequência da coluna, o gatilho derrubaria toda gravação do app, até o registro de quem viu o CPF").
+- **Corrigido:** antes do gatilho, um bloco `DO` confere `pg_get_serial_sequence('public.jarvas_eventos',
+  'id')` e `has_sequence_privilege('authenticated', ..., 'USAGE, UPDATE')` (o `nextval` pede uma das duas) e
+  para a migration com a frase do que conferir. Aplicada à mão com a sequência solta, a migration para com
+  "A coluna id de jarvas_eventos não tem sequência própria, e o gatilho do autor não teria de onde tirar o
+  número do evento: toda gravação do app falharia. Confira a coluna id antes de aplicar esta migration.", e
+  nada é aplicado. O bloco 10 do cenário 111 aplica a migration lida do arquivo nos três casos (certa,
+  sequência solta, sem permissão do app); o guarda cobra o bloco antes do gatilho, com mutantes; a mesma
+  leitura está na conferência da seção 7. Na produção, lido em 2026-12-20: a sequência pertence à coluna
+  (`pg_depend` com `deptype` `a`) e `authenticated` tem USAGE nela.
+- O gatilho continua sem recusar nada: quem recusa é a migration, na hora de aplicar.
+
+### Menor 3: texto de quando a limpeza era semanal
+- **Confirmado e corrigido:** na seção 6, "no primeiro domingo depois da migration" virou "na primeira
+  limpeza, na madrugada seguinte à migration (7h30 UTC, 4h30 de Brasília)"; na pendência 1, "primeira
+  limpeza semanal" virou "primeira limpeza diária"; no cenário 111, o rótulo virou "5. a limpeza roda como o
+  agendamento chama (o defeito: não havia limpeza)", e o critério 9 cita o rótulo novo. As outras menções a
+  "semanal" no spec contam como era antes do ajuste 1 e ficam.
+
+### Critérios novos
+23 e 24 (seção 5). O critério 9 trocou o nome da conferência que o prova; os casos de borda ganharam os ids
+plantados antes da migration e a sequência que não pertence à coluna; a seção 7 ganhou a conferência da
+sequência e dos ids; as pendências ganharam a 4; os resíduos ganharam o 9, e o 8 foi corrigido.
+
+### Resultado (2026-12-20)
+Vistos falhando antes da correção, pelo motivo certo: no guarda, 2 de 22 ("sem a conferência da sequência",
+e a prova da regex sem o bloco para conferir); no cenário 111, "FALHOU: 10. a migration para, alto, quando a
+sequência não pertence à coluna (o defeito)" e, numa cópia sem parar no primeiro erro, "FALHOU: 10. e também
+quando o app não pode usar a sequência"; numa cópia sem a correção da pendência 4, "FALHOU: 11. e a loja A
+grava de novo, sem chave repetida, inclusive quem viu o CPF". Com a correção: guarda 22 de 22; cenário 111 com
+65 conferências (eram 56); `npm run cenarios-banco` 1460 conferências, 0 falhas (1451 antes do ajuste); a
+migration reaplicada duas vezes à mão sem erro e, com a sequência solta, parando com a frase certa. Testes
+novos: 2 no guarda; 9 conferências no cenário 111. `npm run lint` sem erro; `npm test` 534 arquivos e 7678
+testes, verde; `npm run build` limpo. Migration ainda não aplicada no Supabase.

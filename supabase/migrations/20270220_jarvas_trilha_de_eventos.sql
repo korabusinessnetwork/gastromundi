@@ -38,6 +38,9 @@
 --      dois para quem grava pelo app, sem efeito nenhum (bigint). O papel
 --      authenticated já usa a sequência no padrão da coluna (conferido na
 --      produção em 2026-12-20: USAGE e UPDATE em jarvas_eventos_id_seq).
+--      Antes de criar o gatilho, a migration confere que a sequência pertence
+--      à coluna e que o app pode usá-la, e para alto se não (ajuste 2 da
+--      revisão): sem isso, o gatilho derrubaria toda gravação do app, calado.
 --   2. Só inserção: a regra de UPDATE da gerência sai, e duas regras
 --      RESTRICTIVE (jarvas_eventos_sem_update e jarvas_eventos_sem_delete)
 --      fecham UPDATE e DELETE para quem não é dono do banco, mesmo que uma
@@ -79,6 +82,26 @@
 -- ══════════════════════════════════════════════════════════════════
 
 -- ── 1. O autor e a hora vêm do login ──────────────────────────────
+
+-- Antes do gatilho, a sequência (ajuste 2 da revisão): o gatilho tira o número
+-- do evento da sequência da coluna id. Se ela não pertencer à coluna
+-- (pg_get_serial_sequence devolve NULL) ou se quem grava pelo app não puder
+-- usá-la, toda gravação do app falharia, calada (emitir evento é
+-- fire-and-forget), inclusive o registro de quem viu o CPF de um cliente. A
+-- migration para aqui, alto, e nada é aplicado. Na produção, lido em
+-- 2026-12-20: a sequência é public.jarvas_eventos_id_seq, pertence à coluna, e
+-- authenticated tem USAGE nela.
+DO $$
+DECLARE
+  v_seq text := pg_get_serial_sequence('public.jarvas_eventos', 'id');
+BEGIN
+  IF v_seq IS NULL THEN
+    RAISE EXCEPTION 'A coluna id de jarvas_eventos não tem sequência própria, e o gatilho do autor não teria de onde tirar o número do evento: toda gravação do app falharia. Confira a coluna id antes de aplicar esta migration.';
+  END IF;
+  IF NOT has_sequence_privilege('authenticated', v_seq, 'USAGE, UPDATE') THEN
+    RAISE EXCEPTION 'Quem grava pelo app (authenticated) não pode usar a sequência do número do evento de jarvas_eventos: toda gravação do app falharia. Devolva o uso da sequência antes de aplicar esta migration.';
+  END IF;
+END $$;
 
 CREATE OR REPLACE FUNCTION public.jarvas_eventos_autor_do_login()
 RETURNS trigger

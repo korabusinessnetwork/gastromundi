@@ -26,7 +26,13 @@
 --   9. o número do evento (id) também é do banco para quem grava pelo app: um
 --      estabelecimento não trava a trilha dos outros mandando ids à frente da
 --      contagem, e a recusa de chave repetida não conta nada (ajuste 1 da
---      revisão).
+--      revisão);
+--  10. a migration para, alto, antes de criar o gatilho, quando a sequência
+--      do número do evento não pertence à coluna ou o app não pode usá-la
+--      (ajuste 2 da revisão);
+--  11. ids plantados antes da migration: a conferência da seção 7 do spec acha,
+--      só lendo, e a correção da pendência do dono devolve a gravação (ajuste 2
+--      da revisão).
 -- A 20270220 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -243,7 +249,7 @@ INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id, tenant_id
   ('cliente.documento_visualizado', 'clientes', '{"marca": "e5d-111"}', 'carla111', :A, now() - interval '366 days'),
   ('venda.finalizada', 'pdv', '{"marca": "e5e-111"}', 'beto111', :B, now() - interval '120 days');
 SELECT teste.conferir(public.limpar_jarvas_eventos(90, 365, 100000) >= 3,
-  '5. a limpeza semanal roda como o agendamento chama (o defeito: não havia limpeza)');
+  '5. a limpeza roda como o agendamento chama (o defeito: não havia limpeza)');
 SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e5a-111'),
   '5. o evento com mais de 90 dias sai');
 SELECT teste.conferir(EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e5b-111'),
@@ -352,4 +358,73 @@ SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE id =
   '9. o id que o navegador manda não vale: o evento entra com o número da contagem');
 SELECT teste.conferir((SELECT count(*) FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e9a-111' AND tenant_id = :B) = 3,
   '9. e os eventos da loja B também entraram, cada um com um número só dele');
+ROLLBACK;
+
+-- 10. A migration confere a sequência antes de criar o gatilho (ajuste 2 da
+-- revisão). O gatilho tira o número do evento da sequência da coluna id. Se a
+-- sequência não pertencer à coluna (pg_get_serial_sequence devolve NULL) ou se
+-- o app não puder usá-la, cada gravação do app falha, inclusive o registro de
+-- quem viu o CPF, e calada, porque emitir evento é fire-and-forget. O DEFEITO:
+-- a migration aplicava do mesmo jeito. Agora ela para, alto, na hora de aplicar.
+-- A migration é lida do arquivo e aplicada inteira, numa transação desfeita.
+BEGIN;
+SELECT teste.conferir(teste.recusa111(pg_read_file(:'raiz' || '/supabase/migrations/20270220_jarvas_trilha_de_eventos.sql')) IS NULL,
+  '10. com a sequência da coluna e o app podendo usá-la, a migration aplica');
+ROLLBACK;
+BEGIN;
+SELECT teste.funcionarios111();
+ALTER SEQUENCE public.jarvas_eventos_id_seq OWNED BY NONE;
+SELECT teste.como_funcionario111('gerente', :A, 'c1110000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         VALUES ('cliente.documento_visualizado', 'clientes', '{"marca": "e10a-111"}')$$) LIKE '23502%',
+  '10. sem a sequência da coluna, o gatilho derrubaria toda gravação do app, até o registro de quem viu o CPF');
+RESET ROLE;
+SELECT teste.conferir(teste.recusa111(pg_read_file(:'raiz' || '/supabase/migrations/20270220_jarvas_trilha_de_eventos.sql')) LIKE 'P0001%sequência%',
+  '10. a migration para, alto, quando a sequência não pertence à coluna (o defeito)');
+ROLLBACK;
+BEGIN;
+REVOKE ALL ON SEQUENCE public.jarvas_eventos_id_seq FROM authenticated;
+SELECT teste.conferir(teste.recusa111(pg_read_file(:'raiz' || '/supabase/migrations/20270220_jarvas_trilha_de_eventos.sql')) LIKE 'P0001%sequência%',
+  '10. e também quando o app não pode usar a sequência');
+ROLLBACK;
+
+-- 11. Ids plantados antes da migration (ajuste 2 da revisão). Até a migration,
+-- o banco aceita o id do navegador. Se alguém plantou ids à frente da contagem
+-- nesse meio tempo, o gatilho novo tira esses números e a gravação falha com
+-- chave repetida. A conferência da seção 7 do spec acha isso, só lendo, e a
+-- correção da pendência do dono (levar a contagem até o maior id, só para a
+-- frente) devolve a gravação.
+BEGIN;
+SELECT teste.funcionarios111();
+SELECT nextval(pg_get_serial_sequence('public.jarvas_eventos', 'id')) AS contagem111b \gset
+-- Antes da migration: sem o gatilho, a loja B planta ids logo à frente da contagem.
+ALTER TABLE public.jarvas_eventos DISABLE TRIGGER jarvas_eventos_autor_do_login;
+SELECT teste.como_funcionario111('gerente', :B, 'c1110000-0000-0000-0000-00000000000d'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111(format($$INSERT INTO public.jarvas_eventos (id, tipo, modulo, payload)
+                                                SELECT %s + g, 'venda.finalizada', 'pdv', '{"marca": "e11a-111"}' FROM generate_series(1, 6) g$$,
+                                              :contagem111b)) IS NULL,
+  '11. antes da migration, a loja B planta ids à frente da contagem');
+RESET ROLE;
+ALTER TABLE public.jarvas_eventos ENABLE TRIGGER jarvas_eventos_autor_do_login;
+-- A conferência da seção 7 do spec, só lendo.
+SELECT teste.conferir((SELECT (SELECT max(id) FROM public.jarvas_eventos) > last_value FROM public.jarvas_eventos_id_seq),
+  '11. a conferência da seção 7 acha os ids plantados (o maior id passa da contagem)');
+-- A correção da pendência do dono, como está no spec.
+SELECT setval(pg_get_serial_sequence('public.jarvas_eventos', 'id'), max(id))
+  FROM public.jarvas_eventos
+HAVING max(id) > (SELECT last_value FROM public.jarvas_eventos_id_seq);
+SELECT teste.conferir((SELECT (SELECT max(id) FROM public.jarvas_eventos) <= last_value FROM public.jarvas_eventos_id_seq),
+  '11. depois da correção, a conferência fica limpa');
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         SELECT 'cliente.documento_visualizado', 'clientes', '{"marca": "e11b-111"}' FROM generate_series(1, 6)$$) IS NULL,
+  '11. e a loja A grava de novo, sem chave repetida, inclusive quem viu o CPF');
+RESET ROLE;
+-- Rodar a correção de novo, com a contagem à frente do maior id, não a puxa para trás.
+SELECT nextval(pg_get_serial_sequence('public.jarvas_eventos', 'id')) AS contagem111c \gset
+SELECT setval(pg_get_serial_sequence('public.jarvas_eventos', 'id'), max(id))
+  FROM public.jarvas_eventos
+HAVING max(id) > (SELECT last_value FROM public.jarvas_eventos_id_seq);
+SELECT teste.conferir((SELECT last_value = :contagem111c FROM public.jarvas_eventos_id_seq),
+  '11. e a correção não mexe na contagem quando ela já está à frente');
 ROLLBACK;

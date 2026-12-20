@@ -78,6 +78,30 @@ function problemasDoAutor(sql) {
   return problemas;
 }
 
+/**
+ * A conferência da sequência, antes do gatilho (ajuste 2 da revisão). O gatilho
+ * tira o número do evento da sequência da coluna id. Se a sequência não pertencer
+ * à coluna (pg_get_serial_sequence devolve NULL) ou se o app não puder usá-la,
+ * cada gravação do app falharia, calada (emitir evento é fire-and-forget),
+ * inclusive o registro de quem viu o CPF. A migration tem de parar alto ao
+ * aplicar, antes de criar o gatilho.
+ */
+const CONFERE_SEQUENCIA = "DO $$ DECLARE v_seq text := pg_get_serial_sequence('public.jarvas_eventos', 'id'); BEGIN";
+function problemasDaSequencia(sql) {
+  const n = normalizar(sql);
+  const inicio = n.indexOf(CONFERE_SEQUENCIA);
+  if (inicio < 0) return ["sem a conferência da sequência"];
+  const bloco = n.slice(inicio, n.indexOf("END $$;", inicio) + 7);
+  const problemas = [];
+  if (!/IF v_seq IS NULL THEN RAISE EXCEPTION '[^']+'; END IF;/.test(bloco)) problemas.push("não para sem a sequência da coluna");
+  if (!/IF NOT has_sequence_privilege\('authenticated', v_seq, 'USAGE, UPDATE'\) THEN RAISE EXCEPTION '[^']+'; END IF;/.test(bloco)) {
+    problemas.push("não para sem o app poder usar a sequência");
+  }
+  const gatilho = n.indexOf("CREATE TRIGGER jarvas_eventos_autor_do_login");
+  if (gatilho < 0 || inicio > gatilho) problemas.push("confere depois de criar o gatilho");
+  return problemas;
+}
+
 /** A função que tira o nome do cliente anonimizado dos eventos dele. */
 function problemasDaAnonimizacao(sql) {
   const f = funcaoDe(sql, "jarvas_eventos_sem_nome_do_cliente");
@@ -121,6 +145,10 @@ describe(`trilha de eventos do Jarvas honesta (${NOME})`, () => {
 
   it("o autor, a hora e o número do evento vêm do banco para quem grava pelo app; o que o navegador manda não vale", () => {
     expect(problemasDoAutor(SQL)).toEqual([]);
+  });
+
+  it("a migration para alto, antes de criar o gatilho, se a sequência do número do evento não pertence à coluna ou o app não pode usá-la", () => {
+    expect(problemasDaSequencia(SQL)).toEqual([]);
   });
 
   it("o gatilho roda antes de cada gravação, para a aba velha também, e fica fora do alcance do visitante", () => {
@@ -224,6 +252,24 @@ describe(`trilha de eventos do Jarvas honesta (${NOME})`, () => {
     const soSemId = SQL.replace(linha, `IF NEW.id IS NULL THEN ${linha} END IF;`);
     expect(soSemId).not.toBe(SQL);
     expect(problemasDoAutor(soSemId)).toEqual(["o id do navegador ainda vale"]);
+  });
+
+  it("a conferência pega a migration sem a conferência da sequência, que só avisa, ou que confere depois do gatilho (prova da regex)", () => {
+    const bloco = (SQL.match(/DO \$\$\s+DECLARE\s+v_seq[\s\S]*?END \$\$;\n/) ?? [""])[0];
+    expect(bloco).not.toBe("");
+    const semConferencia = SQL.replace(bloco, "");
+    expect(problemasDaSequencia(semConferencia)).toEqual(["sem a conferência da sequência"]);
+    const soAvisa = SQL.replace(/IF v_seq IS NULL THEN\s+RAISE EXCEPTION/, "IF v_seq IS NULL THEN RAISE NOTICE");
+    expect(soAvisa).not.toBe(SQL);
+    expect(problemasDaSequencia(soAvisa)).toEqual(["não para sem a sequência da coluna"]);
+    const semPermissao = SQL.replace("'USAGE, UPDATE'", "'SELECT'");
+    expect(semPermissao).not.toBe(SQL);
+    expect(problemasDaSequencia(semPermissao)).toEqual(["não para sem o app poder usar a sequência"]);
+    const gatilho = "  FOR EACH ROW EXECUTE FUNCTION public.jarvas_eventos_autor_do_login();\n";
+    // Função na troca: numa string de troca, "$$" vira "$" e o bloco perderia o DO $$.
+    const depois = semConferencia.replace(gatilho, () => gatilho + bloco);
+    expect(depois).not.toBe(semConferencia);
+    expect(problemasDaSequencia(depois)).toEqual(["confere depois de criar o gatilho"]);
   });
 
   it("a conferência pega a anonimização sem o filtro do estabelecimento ou que apaga o evento (prova da regex)", () => {
