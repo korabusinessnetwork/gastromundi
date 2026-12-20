@@ -510,14 +510,20 @@ BEGIN
 
     -- FOR NO KEY UPDATE, e não FOR UPDATE: não briga com a venda que grava
     -- este produto ao mesmo tempo (ver AS TRAVAS NOS PRODUTOS, no topo).
+    -- O id veio do cadastro deste estabelecimento que o app leu: se não está
+    -- mais aqui, alguém o apagou enquanto a pessoa conversava com o Jarvas
+    -- (ajuste 5 da revisão). O id de outra loja cai no mesmo caminho, com a
+    -- mesma resposta, de propósito: procurar o id fora do estabelecimento
+    -- para dar outra frase diria a quem chama que ele existe em outra loja.
+    -- no_data_found diz à tela que tentar de novo não adianta.
     SELECT p.price, p.category, p.active INTO v_atual
       FROM public.products p
      WHERE p.id = v_id
        AND p.tenant_id = v_tenant
      FOR NO KEY UPDATE;
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Um dos produtos para atualizar não é deste estabelecimento.'
-        USING ERRCODE = 'invalid_parameter_value';
+      RAISE EXCEPTION 'Um dos produtos que eu ia atualizar foi apagado enquanto conversávamos. Mande o PDF de novo.'
+        USING ERRCODE = 'no_data_found';
     END IF;
 
     UPDATE public.products
@@ -660,6 +666,7 @@ DECLARE
   v_restaurados  integer := 0;
   v_desligados_de_novo integer := 0;
   v_mudados      integer := 0;
+  v_ficaram      bigint[] := '{}';
   v_ja_removidos integer := 0;
   v_resultado    jsonb;
 BEGIN
@@ -740,6 +747,7 @@ BEGIN
       END IF;
     ELSE
       v_mudados := v_mudados + 1;
+      v_ficaram := v_ficaram || v_id;
     END IF;
   END LOOP;
 
@@ -750,8 +758,13 @@ BEGIN
     'mudados_depois', v_mudados,
     'ja_removidos', v_ja_removidos
   );
+  -- O registro guarda também os atualizados que ficaram como estavam
+  -- (ajuste 5 da revisão): o religado que alguém mudou depois continua ligado,
+  -- e o app (idsDesligadosPeloDesfazer) precisa saber que ele não voltou a ser
+  -- "desligado pelo Desfazer". A resposta para a tela não muda.
   UPDATE public.jarvas_importacoes_cardapio
-     SET desfeita_em = now(), desfeita_por = v_usuario, resultado_desfazer = v_resultado
+     SET desfeita_em = now(), desfeita_por = v_usuario,
+         resultado_desfazer = v_resultado || jsonb_build_object('ficaram', to_jsonb(v_ficaram))
    WHERE id = v_imp.id;
 
   RETURN v_resultado;

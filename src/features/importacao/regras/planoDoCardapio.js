@@ -256,15 +256,24 @@ const mesmaCategoria = (a, b) => normalizarTexto(a) === normalizarTexto(b);
 
 const ligado = (e) => e.active !== false;
 
+/** Os atualizados que o Desfazer deixou como estavam (vazio quando o registro não diz). */
+function idsQueFicaram(resultado) {
+  const ids = objetoSimples(resultado) && Array.isArray(resultado.ficaram) ? resultado.ficaram : [];
+  return new Set(ids.map(Number).filter(Number.isFinite));
+}
+
 /**
  * Os produtos que um Desfazer desligou e que ninguém religou depois por outra
  * importação: os criados das importações desfeitas, menos os que uma
- * importação posterior ao Desfazer, e que não foi desfeita, religou (com
- * "religar" ou porque voltaram no PDF; no registro, o antes desligado e o
- * depois ligado). O religado que a pessoa desligou à mão depois é dela: ele
- * volta a ser perguntado, em vez de voltar calado com a frase "Trouxe de volta
- * ... que o Desfazer tinha desligado" (ajuste 4 da revisão).
- * @param {Array<{criados:number[], atualizados:Array, feita_em:string, desfeita_em:string|null}>} importacoes
+ * importação posterior ao Desfazer religou (com "religar" ou porque voltaram
+ * no PDF; no registro, o antes desligado e o depois ligado) e que ficaram
+ * ligados: a importação que não foi desfeita (ajuste 4 da revisão), ou a
+ * desfeita cujo Desfazer deixou o religado como estava, porque alguém o mudou
+ * depois (`resultado_desfazer.ficaram`, ajuste 5). O religado que a pessoa
+ * desligou à mão depois é dela: ele volta a ser perguntado, em vez de voltar
+ * calado com a frase "Trouxe de volta ... que o Desfazer tinha desligado". O
+ * religado que o Desfazer desligou de novo continua na lista.
+ * @param {Array<{criados:number[], atualizados:Array, feita_em:string, desfeita_em:string|null, resultado_desfazer?:{ficaram?:number[]}|null}>} importacoes
  * @returns {number[]}
  */
 export function idsDesligadosPeloDesfazer(importacoes) {
@@ -280,13 +289,17 @@ export function idsDesligadosPeloDesfazer(importacoes) {
       if (Number.isFinite(n) && !(desligadoEm.get(n) >= desfeitaEm)) desligadoEm.set(n, desfeitaEm);
     }
   }
-  // Religado depois do Desfazer por uma importação que ficou: sai da lista.
+  // Religado depois do Desfazer por uma importação, e que ficou ligado: sai
+  // da lista. Da importação desfeita, só os que o Desfazer dela deixou como
+  // estavam.
   for (const imp of lista) {
     const feitaEm = quando(imp.feita_em);
-    if (imp.desfeita_em || !Number.isFinite(feitaEm) || !Array.isArray(imp.atualizados)) continue;
+    if (!Number.isFinite(feitaEm) || !Array.isArray(imp.atualizados)) continue;
+    const ficaram = imp.desfeita_em ? idsQueFicaram(imp.resultado_desfazer) : null;
     for (const m of imp.atualizados) {
       if (m?.antes?.active !== false || m?.depois?.active !== true) continue;
       const n = Number(m.id);
+      if (ficaram && !ficaram.has(n)) continue;
       if (desligadoEm.get(n) < feitaEm) desligadoEm.delete(n);
     }
   }
@@ -445,6 +458,9 @@ export function faltamDepois(conversa) {
   return (conversa?.perguntas ?? []).filter((p, j) => j > conversa.atual && semResposta(conversa, p)).length;
 }
 
+/** O cadastrado da pergunta está desligado: atualizar ali também religa. */
+export const existenteDesligado = (pergunta) => pergunta?.existente?.active === false;
+
 /**
  * Responde a pergunta da vez e passa para a próxima sem resposta. Com
  * `fazerIgual`, a mesma resposta vale para as que faltam (o igual de nome que
@@ -455,7 +471,11 @@ export function faltamDepois(conversa) {
  *     a pizza;
  *   - na pergunta cujo cadastrado também veio no PDF (`existenteNoPdf`), só
  *     "Cadastrar como novo" vale (ajuste 3): "manter" a pizza não quer dizer
- *     deixar a esfiha de fora, e "atualizar" nem é oferecido ali.
+ *     deixar a esfiha de fora, e "atualizar" nem é oferecido ali;
+ *   - "atualizar" num ligado não vale para o cadastrado desligado (ajuste 5):
+ *     ali atualizar também religa, e o dono pode ter desligado de propósito.
+ *     Quando a pergunta da vez também é de um desligado, a pessoa tocou em
+ *     "Religar e atualizar", e aí vale para os outros desligados.
  */
 export function responder(conversa, resposta, fazerIgual = false) {
   const atual = conversa.perguntas[conversa.atual];
@@ -466,10 +486,12 @@ export function responder(conversa, resposta, fazerIgual = false) {
   const respostas = { ...conversa.respostas, [atual.id]: valida };
   const separadas = [...(conversa.separadas ?? [])];
   if (fazerIgual) {
+    const religouADaVez = existenteDesligado(atual);
     for (const p of conversa.perguntas.slice(conversa.atual + 1)) {
       if (!semResposta(conversa, p)) continue;
       const dela = respostaPara(p, resposta);
-      if (!dela || (dela === "atualizar" && p.tipo === "outra-categoria") || (p.existenteNoPdf && dela !== "novo")) {
+      if (!dela || (dela === "atualizar" && p.tipo === "outra-categoria") || (p.existenteNoPdf && dela !== "novo")
+          || (dela === "atualizar" && existenteDesligado(p) && !religouADaVez)) {
         if (!separadas.includes(p.id)) separadas.push(p.id);
         continue;
       }
@@ -487,7 +509,9 @@ export function responder(conversa, resposta, fazerIgual = false) {
  * cujo produto principal é novo. É o formato de jarvas_importar_cardapio.
  * Produto e grupo se acham pelo nome e pela categoria. Os que `voltam` (o
  * desligado pelo Desfazer que veio de novo no PDF) entram como atualização
- * com `religar` e `voltou`, e `voltaram` conta quantos (ajuste 3).
+ * com `religar` e `voltou`, e `voltaram` conta quantos (ajuste 3);
+ * `religados` conta os outros religados, os desligados que a pessoa mandou
+ * religar (ajuste 5), que o resumo mostra à parte.
  */
 export function montarGravacao({ novos, perguntas, respostas, identicos, voltam, grupos }) {
   const criar = [];
@@ -568,5 +592,13 @@ export function montarGravacao({ novos, perguntas, respostas, identicos, voltam,
   }
 
   const atualizar = [...atualizarPorId.values()];
-  return { criar, atualizar, grupos: gravarGrupos, mantidos, iguais, voltaram: atualizar.filter((a) => a.voltou).length };
+  return {
+    criar,
+    atualizar,
+    grupos: gravarGrupos,
+    mantidos,
+    iguais,
+    voltaram: atualizar.filter((a) => a.voltou).length,
+    religados: atualizar.filter((a) => a.religar && !a.voltou).length,
+  };
 }

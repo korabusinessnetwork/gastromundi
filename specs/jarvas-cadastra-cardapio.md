@@ -236,9 +236,10 @@ mudar, resumo e desfeita.
    cadastrado lado a lado, e cada resposta vale para um" (componente); "conversa um a um" e
    "compararComCadastro" (plano).
 4. "Fazer igual para os próximos" responde todos os que faltam, menos "Atualizar o que já tem" no mesmo
-   nome em outra categoria (ajuste 2, critério 27) e qualquer resposta que não seja "Cadastrar como novo"
-   na pergunta cujo cadastrado tem o par no PDF (ajuste 3, critérios 33 e 34), que ficam para ser
-   perguntadas uma a uma. Prova: "fazer igual para os próximos responde todos de uma vez" (componente) e
+   nome em outra categoria (ajuste 2, critério 27), qualquer resposta que não seja "Cadastrar como novo"
+   na pergunta cujo cadastrado tem o par no PDF (ajuste 3, critérios 33 e 34) e "Atualizar o que já tem"
+   num ligado sobre um cadastrado desligado (ajuste 5, critério 45), que ficam para ser perguntadas uma a
+   uma. Prova: "fazer igual para os próximos responde todos de uma vez" (componente) e
    "fazer igual para os próximos responde todas as que faltam" (plano).
 5. Tudo igual ao cadastrado não grava nada e diz por quê. Prova: "tudo já cadastrado igual" (componente);
    `fraseDoResumo` (conversa).
@@ -287,8 +288,8 @@ mudar, resumo e desfeita.
 17. Estados visíveis e textos sem travessão e sem emoji: carregando, sem acesso, ainda sendo ligado, lendo
     (barra), leitura confusa, erro com "Tentar de novo", nada a fazer, resumo, desfeita; arquivo errado
     recusado. Prova: os testes de componente ("mostra a barra de progresso enquanto lê", "com o banco ainda
-    sem a migration...", "recusa o arquivo que não é PDF...", "a gravação recusada mostra o motivo e deixa
-    tentar de novo"); "nenhuma frase tem travessão" (conversa e acesso); `travessaoGuard.test.js`,
+    sem a migration...", "recusa o arquivo que não é PDF...", "a gravação que falha pela conexão mostra o
+    motivo e deixa tentar de novo"); "nenhuma frase tem travessão" (conversa e acesso); `travessaoGuard.test.js`,
     `emojiGuard.test.js`, `botaoSoIconeGuard.test.js` e `inlineStyleGuard.test.js` na suíte.
 18. A aba Importar e Exportar não muda. Prova: "não muda o que a aba Importar e Exportar lê"
     (`leituraDoCardapio.test.js`); `pdfCardapio.test.js` e os testes da aba continuam passando.
@@ -315,11 +316,19 @@ mudar, resumo e desfeita.
   nome ou parecidas, cujo par está no PDF, são perguntadas uma a uma (ajuste 3; antes ficavam de fora e a
   tela dizia que tudo tinha ficado como estava).
 - **Produto do PDF igual a um desligado**: pergunta, com "Desligado" no lado do cadastrado e "Religar e
-  atualizar"; "Manter como está" deixa desligado.
+  atualizar"; "Manter como está" deixa desligado. "Fazer igual" em "Atualizar o que já tem" num ligado não
+  religa o desligado: ele fica para uma a uma, com a nota "Os desligados eu pergunto um a um, porque você
+  pode ter desligado de propósito." (ajuste 5). Se a pergunta da vez já é de um desligado ("Religar e
+  atualizar"), o "Fazer igual" vale para os outros desligados. Os religados aparecem no resumo em "Voltaram
+  ao caixa e ao delivery".
 - **Mais de 1000 produtos no cadastro** (varejo, ou muitos desligados): a comparação lê todos, em páginas.
 - **A conexão cai depois de gravar**: o "Tentar de novo" manda a mesma chave e recebe a mesma importação.
   Se, antes disso, a importação foi desfeita em outro aparelho, o banco recusa: "Esta importação já foi
   desfeita. Mande o PDF de novo.", e a tela não oferece "Tentar de novo", só "Voltar ao começo".
+- **Alguém apaga, na tela de Produtos, um produto que a pessoa mandou atualizar, enquanto ela conversa com o
+  Jarvas**: o banco recusa a importação inteira com "Um dos produtos que eu ia atualizar foi apagado
+  enquanto conversávamos. Mande o PDF de novo.", e a tela mostra só "Voltar ao começo" (ajuste 5). Toda
+  recusa de vez da gravação (a lista recusada, o acesso que caiu no meio) também vem sem "Tentar de novo".
 - **Produto importado com entrada ou contagem de estoque pela tela de Estoque**: o Desfazer não o apaga
   (não apaga nenhum); fica cadastrado, desligado, com o saldo e a trilha.
 - **O mesmo nome duas vezes na mesma categoria do cadastro, um ligado e um desligado antigo**: a comparação
@@ -355,7 +364,9 @@ mudar, resumo e desfeita.
 - **O produto que uma reimportação trouxe de volta e o dono depois desligou à mão**: é do dono. A importação
   A cria a Sopa e é desfeita; B religa a Sopa e fica (o prazo vence); o dono desliga a Sopa na tela de
   Produtos; na importação C com o mesmo PDF, a Sopa é perguntada ("igual", com "Desligado" e "Religar e
-  atualizar"), e não volta calada com a frase de que o Desfazer a tinha desligado (ajuste 4).
+  atualizar"), e não volta calada com a frase de que o Desfazer a tinha desligado (ajuste 4). Vale também
+  quando B foi desfeita e o Desfazer deixou a Sopa ligada porque o dono a mudou depois (ajuste 5: o registro
+  do Desfazer guarda os atualizados que ficaram como estavam).
 - **Preço editado na tela de Produtos depois da importação**: o Desfazer não volta esse produto e diz que
   ele foi mudado depois.
 - **Produto criado e apagado à mão antes do Desfazer**: contado como "já tinha sido apagado".
@@ -368,8 +379,9 @@ mudar, resumo e desfeita.
   importação, enquanto ela está no prazo.
 - **Limite de perguntas do dia esgotado**: a leitura pelo Jarvas mostra a frase do limite e a pessoa segue
   com o que foi entendido, ou tenta a leitura do Google.
-- **A leitura do Jarvas cortada por ser grande demais, recusada pela IA ou vazia**: a pergunta já foi usada
-  (a IA respondeu e cobrou), a tela diz isso, e "Pedir ao Jarvas para ler" some para aquele arquivo. Com o
+- **A leitura do Jarvas cortada por ser grande demais, recusada pela IA, vazia, ou com itens que o sistema
+  não aproveita**: a pergunta já foi usada (a IA respondeu e cobrou), a tela diz isso (o último caso, desde
+  o ajuste 5), e "Pedir ao Jarvas para ler" some para aquele arquivo. Com o
   grande demais, "Escolher outro PDF" diz "Mande só algumas páginas do cardápio por vez."
 - **O prazo do Desfazer vence com a tela aberta**: o botão some sozinho, na tela inicial e no resumo; quem
   já estava na confirmação recebe a recusa do banco sem "Tentar de novo".
@@ -613,7 +625,8 @@ código, se confirmaram (as provas da revisão foram reproduzidas antes de corri
 ### Menores
 1. **A mesma chave de uma importação já desfeita voltava como se valesse.** No 6.0, a importação achada pela
    chave com `desfeita_em` preenchido é recusada com "Esta importação já foi desfeita. Mande o PDF de novo."
-   (`no_data_found`, P0002). A camada de dados devolve `jaDesfeita: true` para esse código, e a tela mostra
+   (`no_data_found`, P0002). A camada de dados devolve `jaDesfeita: true` para esse código (desde o ajuste
+   5, `definitiva: true`, como as outras recusas de vez da gravação), e a tela mostra
    a frase sem "Tentar de novo" (daria a mesma recusa), só com "Voltar ao começo". Prova: bloco 16 do
    cenário 109, visto falhando antes; guarda SQL; `cardapioPeloJarvas.test.js` e componente ("a importação já
    desfeita em outro aparelho"), vistos falhando.
@@ -883,9 +896,11 @@ Desfazer só desliga os produtos criados, nunca apaga.
    desligado", o que era falso. Correção: `buscarDesligadosPeloDesfazer` lê o registro inteiro (os criados, o
    antes e o depois dos atualizados, quando foi feita e quando foi desfeita) e a regra pura
    `idsDesligadosPeloDesfazer` tira da lista o id que uma importação feita depois do Desfazer, e que não foi
-   desfeita, religou (no registro, o antes desligado e o depois ligado: o `religar` e o que voltou). A que
-   religou e também foi desfeita desligou de novo, e o id continua na lista; a que religou antes do Desfazer
-   não conta, porque o Desfazer desligou depois dela. Prova: `cardapioPeloJarvas.test.js` ("tira o que uma
+   desfeita, religou (no registro, o antes desligado e o depois ligado: o `religar` e o que voltou). O id
+   continua na lista quando o Desfazer da importação que o religou o desligou de novo, e não quando o
+   produto foi mudado depois e ficou ligado (esse caso ficou fechado no ajuste 5, pela lista `ficaram` do
+   registro do Desfazer); a que religou antes do Desfazer não conta, porque o Desfazer desligou depois
+   dela. Prova: `cardapioPeloJarvas.test.js` ("tira o que uma
    reimportação que ficou religou depois do Desfazer", visto falhando: devolvia `[10]`);
    `planoDoCardapio.test.js` (6 testes da regra, "ajuste 4 da revisão: idsDesligadosPeloDesfazer").
 4. **O Desfazer da reimportação dizia que os que voltaram ao cardápio "voltam ao que eram".** `pedirDesfazer`
@@ -952,5 +967,144 @@ cdd1baee, e as duas vendas gravadas depois da correção. Testes novos: 20 (2 na
 nos dados do cadastro, 3 nas frases, 2 no componente e 1 na guarda), mais 1 teste de dados e 2 da guarda
 reescritos; 1 conferência nova no cenário 109 e 7 ajustadas. `npm run lint` sem erro; `npm test` 534
 arquivos e 7720 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1236 conferências, 0 falhas,
+com a migration aplicando de novo sem erro. A migration continua não aplicada e a função continua não
+publicada.
+
+## Ajuste 5 da revisão (2026-12-20)
+A revisão de segurança final (commit 1b946089) devolveu três pontos confirmados por verificador adversarial,
+e a revisão do ajuste 4 deixou um registro. Cada um foi conferido no código de 1b946089 e visto falhando
+pelo motivo certo antes de corrigir. A decisão do dono continua valendo: o Desfazer só desliga os produtos
+criados, nunca apaga.
+
+### Os pontos
+1. **"Fazer igual" com "Atualizar o que já tem" religava, sem perguntar, o que o dono desligou à mão.** Na
+   pergunta "igual" (e no parecido) cujo cadastrado está desligado, atualizar também religa; o "Fazer igual"
+   aplicava "atualizar" a elas e a gravação mandava `religar`. Reproduzido com as funções de 1b946089: o
+   X-Bacon e o X-Salada ligados e o Suco e a Água desligados de propósito; um toque em "Atualizar" no X-Bacon,
+   com "Fazer igual", respondia as quatro e religava o Suco e a Água. Correção: em `responder`, com
+   `fazerIgual`, "atualizar" não vale para a pergunta cujo cadastrado está desligado (`existenteDesligado`);
+   ela vai para `separadas` e é perguntada uma a uma, com o aviso "Desligado", o botão "Religar e atualizar"
+   e a nota "Os desligados eu pergunto um a um, porque você pode ter desligado de propósito.". Quando a
+   pergunta da vez também é de um desligado, a pessoa tocou em "Religar e atualizar", e aí a resposta vale
+   para os outros desligados. "Manter" com "Fazer igual" continua valendo para eles (não religa nada). A nota
+   da separada sai de `notaDaSeparada`: o de outra categoria e o de par no PDF mantêm o motivo deles. No
+   resumo, os religados que não são "voltou" ficam num bloco próprio, "Voltaram ao caixa e ao delivery", e
+   a frase diz "Liguei de novo 1 produto que estava desligado" (`montarGravacao` devolve `religados`, e o
+   "Atualizados" deixa de mostrá-los). Prova: `planoDoCardapio.test.js` (5 testes, "ajuste 5 da revisão: o
+   Fazer igual não religa o que o dono desligou à mão"), `conversaDoCardapio.test.js` (1), componente (2,
+   "ajuste 5 da revisão: o desligado à mão não volta pelo Fazer igual").
+2. **A leitura pelo Jarvas que a IA respondeu sem itens aproveitáveis não dizia que a pergunta do dia foi
+   usada.** A função de borda já trata como cobrada a resposta sem itens; o que sobrava era a resposta com
+   itens que `normalizarItensIA` e `itensDaLeituraIA` descartam todos (sem nome, sem preço, preço fora do
+   razoável). `confirmarJarvas` mostrava a leitura ruim sem a frase. Agora ela vai com a mensagem
+   "Essa leitura já usou 1 das perguntas de hoje do Jarvas.", a mesma da leitura cobrada que falha (a frase
+   mora em `conversaDoCardapio.js`, `LEITURA_USOU_A_PERGUNTA`, e `leituraPeloJarvas.js` passou a usá-la), e
+   "Pedir ao Jarvas para ler" continua escondido para aquele arquivo. Prova: componente ("a leitura pelo
+   Jarvas que veio sem itens diz que a pergunta do dia foi usada e não oferece pedir de novo").
+3. **A gravação recusada de vez oferecia "Tentar de novo", e a frase do produto apagado falava em outro
+   estabelecimento.** Só a chave já desfeita (P0002) vinha marcada; a lista recusada (22023) e o acesso que
+   caiu no meio da conversa (42501) mostravam "Tentar de novo", que manda a mesma gravação e recebe a mesma
+   recusa. E o produto apagado na tela de Produtos enquanto a pessoa conversava recebia "Um dos produtos
+   para atualizar não é deste estabelecimento.". Correção: `gravarImportacaoDoCardapio` devolve `definitiva:
+   true` para P0002, 22023 e 42501 (o `jaDesfeita` saiu), e o gancho usa `mostrarErro(falha, definitiva ?
+   null : enviarGravacao)`; a falha de conexão continua com "Tentar de novo". Na migration (não aplicada,
+   editada no lugar), o produto que não está mais no estabelecimento é recusado com "Um dos produtos que eu
+   ia atualizar foi apagado enquanto conversávamos. Mande o PDF de novo." e `no_data_found`. **Um ponto em
+   que o ajuste diverge do pedido, com o motivo:** o pedido sugere separar o produto apagado da validação
+   do id de outro estabelecimento, que continuaria com a frase antiga. Separar os dois pede procurar o id
+   fora do estabelecimento (o produto apagado não existe em lugar nenhum; o de outra loja existe lá), e a
+   diferença de frase diria a quem chama que aquele id existe em alguma outra loja: um oráculo de
+   existência numa função `SECURITY DEFINER`, que o "sem revelar nada da outra loja" do pedido não aceita.
+   Então a função continua procurando só no próprio estabelecimento, e o id de outra loja recebe exatamente
+   a mesma resposta do id que não existe (para a pessoa de boa-fé, o id veio do cadastro dela e só some se
+   for apagado). O id malformado (que não é número) continua com "Um dos produtos para atualizar não é deste
+   estabelecimento.". Prova: `cardapioPeloJarvas.test.js` ("as recusas de vez da gravação vêm marcadas", com
+   os quatro códigos, e "a falha de conexão na gravação não é de vez"); componente ("o produto apagado
+   enquanto conversávamos", e "a importação já desfeita em outro aparelho" com `definitiva`); guarda SQL ("o
+   produto que sumiu do estabelecimento tem frase própria e nunca é procurado fora dele": todo comando que
+   lê `public.products` na importação filtra por `tenant_id = v_tenant`); cenário 109, bloco 7 (a recusa ao
+   id da loja A, vinda da loja B, é igual à do id 987654321, que não existe) e bloco 20 (o produto apagado,
+   e nada entra).
+4. **Registro da revisão do ajuste 4: o religado que o Desfazer deixou ligado voltava a contar como
+   desligado pelo Desfazer.** A importação A cria a Sopa e é desfeita; B religa a Sopa; o dono muda o preço
+   na tela de Produtos e desfaz B (o Desfazer vê a mudança, conta `mudados_depois` e deixa a Sopa como está,
+   ligada); o dono desliga a Sopa à mão; uma importação C religava a Sopa sem perguntar, porque
+   `idsDesligadosPeloDesfazer` ignorava toda importação desfeita no segundo laço. Era simples e seguro fechar
+   no código, e foi fechado: o Desfazer guarda em `resultado_desfazer.ficaram` os ids dos atualizados que
+   ficaram como estavam (a resposta para a tela não muda: a lista vai só para o registro, e os blocos que
+   conferem a resposta exata continuam iguais), `buscarDesligadosPeloDesfazer` lê `resultado_desfazer`, e a
+   regra tira da lista o religado de uma importação desfeita quando ele está em `ficaram`. O registro sem a
+   lista, ou com ela torta, conta como antes (o Desfazer desligou de novo). A frase do ponto 3 do ajuste 4
+   foi corrigida. Prova: `planoDoCardapio.test.js` (3 testes, "ajuste 5 da revisão: o Desfazer que deixou o
+   religado como estava"); `cardapioPeloJarvas.test.js` ("tira o religado que o Desfazer da reimportação
+   deixou como estava", e a leitura com `resultado_desfazer`); guarda SQL ("guarda no registro os atualizados
+   que ficaram como estavam, sem mudar a resposta"); cenário 109, bloco 21 (o caso inteiro no banco) e bloco
+   2 (o registro do Desfazer que voltou tudo guarda a lista vazia).
+
+### Critérios novos
+45. "Fazer igual para os próximos" em "Atualizar o que já tem" num ligado não religa o cadastrado desligado:
+    ele é perguntado um a um, com "Desligado", "Religar e atualizar" e a nota que diz por quê; quando a
+    pergunta da vez também é de um desligado, vale para os outros desligados. No resumo, os religados ficam
+    em "Voltaram ao caixa e ao delivery", e a frase diz "Liguei de novo". Prova: `planoDoCardapio.test.js`;
+    `conversaDoCardapio.test.js`; componente.
+46. A leitura pelo Jarvas que a IA respondeu sem itens aproveitáveis diz que a pergunta do dia foi usada e
+    não oferece pedir de novo com o mesmo arquivo. Prova: componente.
+47. Toda recusa de vez da gravação (já desfeita, produto apagado, lista recusada, acesso que caiu) vem sem
+    "Tentar de novo", só com "Voltar ao começo"; a falha de conexão continua com "Tentar de novo". Prova:
+    `cardapioPeloJarvas.test.js`; componente.
+48. O produto apagado enquanto a pessoa conversava é recusado com frase própria, que não fala em outro
+    estabelecimento; o id de outro estabelecimento recebe a mesma resposta do id que não existe, e a
+    importação nunca procura produto fora do estabelecimento. Prova: blocos 7 e 20 do cenário 109; guarda
+    SQL.
+49. O Desfazer guarda no registro os atualizados que ficaram como estavam, sem mudar a resposta, e o
+    religado que o Desfazer deixou ligado não conta mais como desligado pelo Desfazer: desligado à mão
+    depois, ele é perguntado. Prova: blocos 2 e 21 do cenário 109; guarda SQL; `planoDoCardapio.test.js`;
+    `cardapioPeloJarvas.test.js`.
+
+### Resíduos revistos
+- **O resíduo do ponto 3 do ajuste 4 (o religado que o Desfazer deixou ligado)**: fechado no código (ponto
+  4 acima).
+- **Continua: desligado à mão depois de religado na tela de Produtos** (e não por uma importação), como no
+  ajuste 4: o registro das importações não vê a tela de Produtos.
+- **Novo: a opção de tamanho que aponta para um produto apagado no meio da conversa** (com "um produto com a
+  escolha do tamanho", um tamanho já cadastrado e idêntico que alguém apaga enquanto a pessoa conversa)
+  continua recusada com "Um grupo de tamanhos veio num formato que o sistema não entende.". A recusa já é de
+  vez (22023, sem "Tentar de novo"), e "Voltar ao começo" resolve; a frase própria ficaria para quando o
+  caso aparecer.
+- **Novo: o de mesmo nome em outra categoria, desligado, separado pelo "Fazer igual" em "Atualizar"**, mostra
+  a nota do motivo dele ("podem ser outro produto"), que também vale ali; a tela mostra uma nota só.
+- **Novo: a mensalidade bloqueada no meio da conversa** (42501) agora é recusa de vez: depois de pagar, a
+  pessoa volta ao começo e manda o PDF de novo, em vez de tocar em "Tentar de novo".
+
+### Por que continua intuitivo
+Nenhum botão novo. O produto que o dono desligou de propósito nunca volta ao caixa por um toque pensado para
+outros produtos: ele aparece sozinho, com "Desligado" à vista, o botão que diz o que faz ("Religar e
+atualizar") e uma frase curta que explica por que ele foi separado. O resumo separa o que voltou ao caixa e
+ao delivery do que só mudou de preço. A tela nunca convida a repetir o que não vai dar certo, e a frase do
+produto apagado diz o que aconteceu e o que fazer, sem falar em outro estabelecimento. E quem gastou a
+pergunta do dia sabe disso, mesmo quando o Jarvas não achou nada que prestasse.
+
+### Resultado do ajuste 5
+49 de 49 critérios em sim. Vistos falhando antes, pelo motivo certo: no plano, 4 dos 8 novos (o "Fazer
+igual" respondia os desligados e a gravação os religava, no igual e no parecido; a contagem `religados` não
+existia; o religado que o Desfazer deixou ligado continuava na lista, `[10, 11]`); os outros 4 são guardas do
+que já valia (a pergunta da vez desligada continua valendo para os outros desligados, "Manter" com "Fazer
+igual" continua respondendo os desligados, o religado que o Desfazer desligou de novo continua na lista, e o
+registro sem a lista conta como antes). Nas frases, o 1 novo ("Pronto. Atualizei 2."). Nos dados, 3: as
+recusas de vez (reescrito do `jaDesfeita`; o P0002 vinha com `jaDesfeita`, e 22023 e 42501 sem marca), a
+leitura do registro com `resultado_desfazer` e o religado que o Desfazer deixou (devolvia `[10]`); o da
+falha de conexão é guarda. No componente, os 4 novos (o desligado não era perguntado e a gravação saía
+direto; sem o alerta da pergunta usada; "Tentar de novo" na recusa do produto apagado) e o reescrito da
+importação já desfeita (com `definitiva`, mostrava "Tentar de novo"). Na guarda SQL, os 2 novos. No cenário
+109, rodado sem parar contra a migration de 1b946089: "FALHOU: 2. o registro guarda quando, quem e o que o
+desfazer fez", "FALHOU: 7. nem atualiza um produto da loja A pela importação" (a frase antiga), "FALHOU: 20.
+o produto apagado enquanto conversávamos tem frase própria" e "FALHOU: 21. o registro guarda que a Sopa
+ficou como estava" (a primeira conferência do bloco 21, a resposta do Desfazer igual à de antes, passava, e
+é guarda). Testes novos: 17 (8 no plano, 1 nas frases, 2 nos dados, 4 no componente e 2 na guarda), mais 2
+reescritos (de `jaDesfeita` para `definitiva`, nos dados e no componente) e 4 ajustados (a leitura com
+`resultado_desfazer`, a recusa conferida com `toMatchObject`, o caminho feliz com `religados: 0`, e a
+gravação que falha pela conexão, que antes usava a frase da mensalidade, hoje uma recusa de vez); 6
+conferências novas no cenário 109 e 2 ajustadas (blocos 2 e 7). `npm run lint` sem erro; `npm test` 534
+arquivos e 7737 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1242 conferências, 0 falhas,
 com a migration aplicando de novo sem erro. A migration continua não aplicada e a função continua não
 publicada.

@@ -12,6 +12,12 @@ export function plural(n, um, varios) {
 }
 
 /**
+ * A leitura pelo Jarvas que a IA respondeu já contou a pergunta do dia, com ou
+ * sem itens (ajuste 3 e ajuste 5 da revisão). A tela diz isso.
+ */
+export const LEITURA_USOU_A_PERGUNTA = "Essa leitura já usou 1 das perguntas de hoje do Jarvas.";
+
+/**
  * O que o Jarvas diz quando a leitura grátis não bastou.
  * @param {{ nota: "vazia"|"confusa"|"boa", quantos: number, fonte: "texto"|"aparelho"|"google"|"jarvas" }} leitura
  */
@@ -67,10 +73,11 @@ const primeiraMaiuscula = (texto) => `${texto.charAt(0).toUpperCase()}${texto.sl
 
 /**
  * A frase do resumo final. `voltaram` são os produtos que um Desfazer tinha
- * desligado e que voltaram no PDF, religados sem pergunta (ajuste 3).
+ * desligado e que voltaram no PDF, religados sem pergunta (ajuste 3);
+ * `religados`, os desligados que a pessoa mandou religar (ajuste 5).
  */
-export function fraseDoResumo({ criados, atualizados, mantidos, iguais, voltaram = 0 }) {
-  if (!criados && !atualizados && !voltaram) {
+export function fraseDoResumo({ criados, atualizados, mantidos, iguais, voltaram = 0, religados = 0 }) {
+  if (!criados && !atualizados && !voltaram && !religados) {
     return mantidos
       ? "Você deixou tudo como estava. Não precisei mudar nada."
       : "Tudo o que está no PDF já está cadastrado igual. Não precisei mudar nada.";
@@ -78,6 +85,7 @@ export function fraseDoResumo({ criados, atualizados, mantidos, iguais, voltaram
   const partes = [];
   if (criados) partes.push(`cadastrei ${plural(criados, "produto novo", "produtos novos")}`);
   if (voltaram) partes.push(`trouxe de volta ${plural(voltaram, "produto que o Desfazer tinha desligado", "produtos que o Desfazer tinha desligado")}`);
+  if (religados) partes.push(`liguei de novo ${plural(religados, "produto que estava desligado", "produtos que estavam desligados")}`);
   if (atualizados) partes.push(`atualizei ${atualizados}`);
   if (mantidos) partes.push(`deixei ${mantidos} como ${mantidos === 1 ? "estava" : "estavam"}`);
   const lista = partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}` : partes[0];

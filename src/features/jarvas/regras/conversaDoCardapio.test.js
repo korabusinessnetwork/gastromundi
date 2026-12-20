@@ -86,6 +86,13 @@ describe("fraseDoResumo", () => {
       .toBe("Pronto. Cadastrei 2 produtos novos, trouxe de volta 1 produto que o Desfazer tinha desligado e atualizei 1.");
   });
 
+  it("conta à parte os que estavam desligados e a pessoa mandou religar (ajuste 5 da revisão)", () => {
+    expect(fraseDoResumo({ criados: 0, atualizados: 2, mantidos: 0, iguais: 0, religados: 1 }))
+      .toBe("Pronto. Liguei de novo 1 produto que estava desligado e atualizei 2.");
+    expect(fraseDoResumo({ criados: 0, atualizados: 0, mantidos: 1, iguais: 0, religados: 2 }))
+      .toBe("Pronto. Liguei de novo 2 produtos que estavam desligados e deixei 1 como estava.");
+  });
+
   it("sem nada para gravar, diz por quê", () => {
     expect(fraseDoResumo({ criados: 0, atualizados: 0, mantidos: 0, iguais: 5 }))
       .toBe("Tudo o que está no PDF já está cadastrado igual. Não precisei mudar nada.");

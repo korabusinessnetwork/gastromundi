@@ -826,3 +826,94 @@ describe("ajuste 4 da revisão: idsDesligadosPeloDesfazer", () => {
     expect(idsDesligadosPeloDesfazer([null, { criados: null, atualizados: "x", desfeita_em: "2026-12-10T11:00:00Z" }])).toEqual([]);
   });
 });
+
+describe("ajuste 5 da revisão: o Fazer igual não religa o que o dono desligou à mão", () => {
+  // O dono desligou o Suco e a Água de propósito (acabou o fornecedor). O PDF
+  // traz os dois com o preço de sempre e o X-Bacon com o preço novo.
+  const cadastro = [
+    { id: 1, name: "X-Bacon", price: 25, category: "Lanches", active: true },
+    { id: 2, name: "Suco", price: 9, category: "Bebidas", active: false },
+    { id: 3, name: "Água", price: 4, category: "Bebidas", active: false },
+    { id: 4, name: "X-Salada", price: 20, category: "Lanches", active: true },
+  ];
+  const doPdf = [
+    { chave: "x-bacon", nome: "X-Bacon", preco: 27, categoria: "Lanches" },
+    { chave: "suco", nome: "Suco", preco: 9, categoria: "Bebidas" },
+    { chave: "agua", nome: "Água", preco: 4, categoria: "Bebidas" },
+    { chave: "x-salada", nome: "X-Salada", preco: 22, categoria: "Lanches" },
+  ];
+
+  it("fazer igual com atualizar num ligado deixa os desligados para uma a uma (o defeito: religava o Suco e a Água sem perguntar)", () => {
+    const comp = compararComCadastro(doPdf, cadastro);
+    expect(comp.perguntas.map((p) => [p.id, p.existente.id, p.existente.active])).toEqual([["p0", 1, true], ["p1", 2, false], ["p2", 3, false], ["p3", 4, true]]);
+    const c = responder(novaConversa(comp.perguntas), "atualizar", true);
+    expect(c.respostas).toEqual({ p0: "atualizar", p3: "atualizar" });
+    expect(c.separadas).toEqual(["p1", "p2"]);
+    expect(c.atual).toBe(1);
+    const g = montarGravacao({ ...comp, respostas: c.respostas });
+    expect(g.atualizar.map((a) => [a.id, a.religar ?? false])).toEqual([[1, false], [4, false]]);
+  });
+
+  it("o desligado parecido também fica para uma a uma", () => {
+    const comp = compararComCadastro(
+      [{ chave: "x-bacon", nome: "X-Bacon", preco: 27, categoria: "Lanches" }, { chave: "coca 350", nome: "Coca 350", preco: 7.5, categoria: "Bebidas" }],
+      [{ id: 1, name: "X-Bacon", price: 25, category: "Lanches", active: true }, { id: 2, name: "Coca-Cola lata 350ml", price: 7, category: "Bebidas", active: false }],
+    );
+    expect(comp.perguntas.map((p) => [p.tipo, p.existente.id])).toEqual([["igual", 1], ["parecido", 2]]);
+    const c = responder(novaConversa(comp.perguntas), "atualizar", true);
+    expect(c.respostas).toEqual({ p0: "atualizar" });
+    expect(c.separadas).toEqual(["p1"]);
+  });
+
+  it("quando a pergunta da vez também é de um desligado, religar e atualizar vale para os outros desligados", () => {
+    const comp = compararComCadastro(doPdf.slice(1, 3), cadastro);
+    const c = responder(novaConversa(comp.perguntas), "atualizar", true);
+    expect(c.respostas).toEqual({ p0: "atualizar", p1: "atualizar" });
+    expect(c.separadas).toEqual([]);
+    expect(montarGravacao({ ...comp, respostas: c.respostas }).atualizar.map((a) => [a.id, a.religar])).toEqual([[2, true], [3, true]]);
+  });
+
+  it("manter com fazer igual continua valendo para os desligados: não religa nada", () => {
+    const comp = compararComCadastro(doPdf, cadastro);
+    const c = responder(novaConversa(comp.perguntas), "manter", true);
+    expect(c.respostas).toEqual({ p0: "manter", p1: "manter", p2: "manter", p3: "manter" });
+    expect(c.separadas).toEqual([]);
+  });
+
+  it("religados conta os que estavam desligados e a pessoa mandou religar, fora os que voltaram depois de um Desfazer", () => {
+    const comp = compararComCadastro(doPdf, cadastro, [3]);
+    expect(comp.voltam.map((v) => v.existente.id)).toEqual([3]);
+    const respostas = Object.fromEntries(comp.perguntas.map((p) => [p.id, "atualizar"]));
+    const g = montarGravacao({ ...comp, respostas });
+    expect(g.atualizar.map((a) => [a.id, a.religar ?? false, a.voltou ?? false])).toEqual([[3, true, true], [1, false, false], [2, true, false], [4, false, false]]);
+    expect([g.voltaram, g.religados]).toEqual([1, 1]);
+  });
+});
+
+describe("ajuste 5 da revisão: o Desfazer que deixou o religado como estava", () => {
+  // A cria a Sopa (10) e é desfeita; B religa a Sopa; o dono muda o preço na
+  // tela de Produtos e desfaz B: o Desfazer vê a mudança e deixa a Sopa como
+  // está, ligada (no registro, `resultado_desfazer.ficaram`). Desligada à mão
+  // depois disso, a Sopa é do dono.
+  const desfeitaA = { criados: [10, 11], atualizados: [], feita_em: "2026-12-10T10:00:00+00:00", desfeita_em: "2026-12-10T11:00:00+00:00" };
+  const religouEDesfez = (ficaram) => ({
+    criados: [],
+    atualizados: [{ id: 10, antes: { price: 10, category: "Sopas", active: false }, depois: { price: 12, category: "Sopas", active: true } }],
+    feita_em: "2026-12-11T09:00:00+00:00",
+    desfeita_em: "2026-12-11T09:30:00+00:00",
+    resultado_desfazer: { desligados: 0, restaurados: ficaram.length ? 0 : 1, desligados_de_novo: ficaram.length ? 0 : 1, mudados_depois: ficaram.length, ja_removidos: 0, ficaram },
+  });
+
+  it("o religado que o Desfazer deixou como estava sai da lista (o defeito: voltava calado na importação seguinte)", () => {
+    expect(idsDesligadosPeloDesfazer([desfeitaA, religouEDesfez([10])])).toEqual([11]);
+  });
+
+  it("o religado que o Desfazer desligou de novo continua na lista", () => {
+    expect(idsDesligadosPeloDesfazer([desfeitaA, religouEDesfez([])])).toEqual([10, 11]);
+  });
+
+  it("o registro sem a lista dos que ficaram, ou com ela torta, conta como se o Desfazer tivesse desligado de novo", () => {
+    expect(idsDesligadosPeloDesfazer([desfeitaA, { ...religouEDesfez([]), resultado_desfazer: null }])).toEqual([10, 11]);
+    expect(idsDesligadosPeloDesfazer([desfeitaA, { ...religouEDesfez([]), resultado_desfazer: { ficaram: "10" } }])).toEqual([10, 11]);
+  });
+});

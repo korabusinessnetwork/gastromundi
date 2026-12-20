@@ -19,9 +19,12 @@ const SEM_CONEXAO = "Não consegui falar com o sistema agora. Confira a internet
 const BANCO_SEM_A_MIGRATION = new Set(["PGRST202", "42883", "42P01", "PGRST205"]);
 // Recusas que o banco escreve para a pessoa ler (acesso, validação, prazo).
 const RECUSAS_COM_FRASE = new Set(["42501", "22023", "P0001", "P0002", "GMJ01", "GMJ02"]);
-// A gravação com a chave de uma importação que já foi desfeita (no_data_found,
-// ajuste 2 da revisão): tentar de novo dá a mesma recusa.
-const IMPORTACAO_JA_DESFEITA = "P0002";
+// As recusas de vez da gravação (ajuste 5 da revisão): a chave de uma
+// importação que já foi desfeita ou o produto apagado enquanto a pessoa
+// conversava (no_data_found, P0002), a lista que o banco recusou (22023) e o
+// acesso que caiu no meio da conversa (42501). Tentar de novo manda a mesma
+// gravação e dá a mesma recusa; o caminho é voltar ao começo.
+const GRAVACAO_DEFINITIVA = new Set(["P0002", "22023", "42501"]);
 // As recusas definitivas do Desfazer (ajuste 3 da revisão): a importação não
 // existe (P0002), já foi desfeita (GMJ01) ou o prazo acabou (GMJ02). Tentar de
 // novo dá a mesma recusa.
@@ -87,9 +90,9 @@ export async function buscarCadastroParaComparar() {
  * Grava a importação inteira (saída de montarGravacao). O nome do arquivo vai
  * só para o registro; o banco confere cada linha de novo. A `chave` é gerada
  * no aparelho uma vez por importação e vai igual no "Tentar de novo": se a
- * primeira chamada já gravou, o banco devolve a importação que existe; se ela
- * já foi desfeita, o banco recusa e `jaDesfeita` diz que tentar de novo não
- * adianta.
+ * primeira chamada já gravou, o banco devolve a importação que existe. A
+ * recusa de vez (já desfeita, produto apagado, lista recusada, acesso que
+ * caiu) vem com `definitiva`: tentar de novo não adianta.
  */
 export async function gravarImportacaoDoCardapio({ arquivo, chave, criar, atualizar, grupos }) {
   const { data, erro, codigo } = await chamar("jarvas_importar_cardapio", {
@@ -99,7 +102,7 @@ export async function gravarImportacaoDoCardapio({ arquivo, chave, criar, atuali
     p_grupos: grupos ?? [],
     p_chave: chave ?? null,
   });
-  return { resultado: erro ? null : data, erro, ...(codigo === IMPORTACAO_JA_DESFEITA ? { jaDesfeita: true } : {}) };
+  return { resultado: erro ? null : data, erro, ...(GRAVACAO_DEFINITIVA.has(codigo) ? { definitiva: true } : {}) };
 }
 
 /**
@@ -115,17 +118,19 @@ export async function desfazerImportacaoDoCardapio(id) {
 /**
  * Os produtos que um Desfazer desligou (ajuste 3 da revisão): os criados das
  * importações desfeitas do estabelecimento, menos os que uma importação
- * posterior, que não foi desfeita, religou (ajuste 4; a regra é
- * idsDesligadosPeloDesfazer). A comparação usa a lista para religar direto o
- * desligado por um Desfazer que volta no PDF, em vez de perguntar um por um.
- * Lê o registro inteiro (as importações que ficaram também, pelo que
- * religaram), em páginas; leitura pela metade nunca segue.
+ * posterior religou e que ficaram ligados (ajuste 4: a importação que não foi
+ * desfeita; ajuste 5: a desfeita cujo Desfazer deixou o religado como estava,
+ * em `resultado_desfazer.ficaram`; a regra é idsDesligadosPeloDesfazer). A
+ * comparação usa a lista para religar direto o desligado por um Desfazer que
+ * volta no PDF, em vez de perguntar um por um. Lê o registro inteiro (as
+ * importações que ficaram também, pelo que religaram), em páginas; leitura
+ * pela metade nunca segue.
  * @returns {Promise<{ ids: number[]|null, erro: string|null }>}
  */
 export async function buscarDesligadosPeloDesfazer() {
   try {
     const { data, error } = await lerEmPaginas((de, ate) =>
-      supabase.from("jarvas_importacoes_cardapio").select("criados, atualizados, feita_em, desfeita_em")
+      supabase.from("jarvas_importacoes_cardapio").select("criados, atualizados, feita_em, desfeita_em, resultado_desfazer")
         .order("id", { ascending: true }).range(de, ate));
     if (error) return { ids: null, erro: mensagemDoErroDoCardapio(error) };
     return { ids: idsDesligadosPeloDesfazer(data ?? []), erro: null };

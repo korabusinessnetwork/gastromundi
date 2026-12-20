@@ -11,12 +11,12 @@
 
 import { supabase } from "@/lib/supabase";
 import { normalizarItensIA } from "@/features/importacao/regras/pdfCardapio";
+import { LEITURA_USOU_A_PERGUNTA } from "../regras/conversaDoCardapio";
 
 /** O mesmo teto da função de borda (MAX_BYTES_PDF). */
 export const MAX_BYTES_PDF_JARVAS = 6 * 1024 * 1024;
 
 const FALHOU = "O Jarvas não conseguiu ler o cardápio agora. Tente de novo em instantes.";
-const JA_GASTA = "Essa leitura já usou 1 das perguntas de hoje do Jarvas.";
 const MOTIVOS = new Set(["recusou", "grande-demais", "sem-itens"]);
 const PEDACO = 0x8000;
 
@@ -52,7 +52,7 @@ async function corpoDoErro(error) {
 function falhaDaFuncao(corpo) {
   if (!corpo?.erro) return falha(FALHOU);
   const gasta = corpo.pergunta_gasta === true;
-  const mensagem = [String(corpo.erro), gasta ? JA_GASTA : "", corpo.dica ? String(corpo.dica) : ""].filter(Boolean).join(" ");
+  const mensagem = [String(corpo.erro), gasta ? LEITURA_USOU_A_PERGUNTA : "", corpo.dica ? String(corpo.dica) : ""].filter(Boolean).join(" ");
   if (!gasta) return falha(mensagem);
   return falha(mensagem, { perguntaGasta: true, ...(MOTIVOS.has(corpo.motivo) ? { motivo: corpo.motivo } : {}) });
 }

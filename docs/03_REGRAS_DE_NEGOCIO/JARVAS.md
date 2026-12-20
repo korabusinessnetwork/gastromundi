@@ -89,9 +89,9 @@ fecha. O banco confere tudo de novo, com a mensalidade em dia (`jarvas_quem_cada
 4. O Jarvas (Claude Haiku 5.5, função `jarvas-ler-cardapio`, chave só no servidor) só lê depois de a pessoa
    confirmar num botão que **conta 1 pergunta do dia** (a mesma cota do assistente). A pergunta volta só
    quando a chamada não foi cobrada (a IA recusou a chamada, a rede caiu); a resposta da IA já foi cobrada
-   mesmo quando não traz itens (cortada por ser grande demais, recusada ou vazia), e aí a tela diz que a
-   pergunta foi usada e não oferece pedir de novo com o mesmo arquivo (com o grande demais, sugere mandar o
-   PDF em partes).
+   mesmo quando não traz itens (cortada por ser grande demais, recusada, vazia, ou com itens que o sistema
+   não aproveita), e aí a tela diz que a pergunta foi usada e não oferece pedir de novo com o mesmo arquivo
+   (com o grande demais, sugere mandar o PDF em partes).
 
 **Igual, parecido ou novo, sem IA.** A comparação é uma função pura (`importacao/regras/semelhanca.js`):
 nome sem acento, caixa, pontuação, unidade depois de número e plural; igual é o mesmo nome assim
@@ -107,7 +107,12 @@ o mesmo nome repetido no PDF só conta como repetido dentro da mesma seção.
   do estabelecimento; com o cadastrado desligado o botão vira "Religar e atualizar"), "Manter como está" e
   "Cadastrar como novo" (este não aparece no igual de nome na mesma categoria, para não nascer um segundo
   produto igual), e "Fazer igual para os próximos". Com o mesmo nome duas vezes na categoria (o duplicado
-  antigo, desligado), a comparação usa o ligado, também no parecido.
+  antigo, desligado), a comparação usa o ligado, também no parecido. "Fazer igual para os próximos" em
+  "Atualizar o que já tem" num produto ligado não religa os desligados: eles são perguntados um a um, com o
+  aviso "Desligado", o botão "Religar e atualizar" e a frase "Os desligados eu pergunto um a um, porque você
+  pode ter desligado de propósito."; só quando a pergunta da vez também é de um desligado (a pessoa tocou em
+  "Religar e atualizar") a resposta vale para os outros desligados. No resumo, os religados ficam no bloco
+  "Voltaram ao caixa e ao delivery", e a frase diz "Liguei de novo 1 produto que estava desligado".
 - **Mesmo nome só em outra categoria**: a mesma conversa, com "Cadastrar como novo" primeiro e em destaque
   (atualizar ali mudaria o preço e a categoria de um produto que já vende). "Fazer igual para os próximos"
   em "Atualizar" não vale para estes: são perguntados um a um, e a tela diz por quê.
@@ -149,12 +154,14 @@ e uma vez só, e **nunca apaga** (decisão do dono, 2026-12-19):
   Desfazer some sozinho quando o prazo vence com a tela aberta.
 
 **Reimportar depois do Desfazer.** O produto que um Desfazer desligou (está nos criados de uma importação
-desfeita, nenhuma importação que ficou o religou depois, e continua desligado) e volta no PDF, no mesmo nome
-e na mesma categoria, é religado e atualizado direto, sem pergunta. Ele entra no resumo ("Trouxe de volta 3
+desfeita, nenhuma importação posterior o religou e o deixou ligado, e continua desligado) e volta no PDF, no
+mesmo nome e na mesma categoria, é religado e atualizado direto, sem pergunta. Ele entra no resumo ("Trouxe de volta 3
 produtos que o Desfazer tinha desligado") e no registro da nova importação, para o novo Desfazer desligar de
 novo. Ele não entra nas outras comparações (parecido, outra categoria): foi a pessoa que desfez. O que uma
 reimportação trouxe de volta e o dono desligou à mão depois é do dono: na próxima importação ele é
-perguntado, como qualquer desligado.
+perguntado, como qualquer desligado. Vale também quando essa reimportação foi desfeita e o Desfazer deixou o
+produto ligado, porque alguém o mudou depois: o registro do Desfazer guarda os atualizados que ficaram como
+estavam.
 
 **Fechar no meio.** Fechar o painel encerra a conversa: o que a leitura, o OCR ou o Jarvas devolverem depois é
 descartado e nada é gravado. A gravação que já saiu termina no banco; enquanto ela roda, a tela avisa que
@@ -163,6 +170,11 @@ fechar não cancela e que o Desfazer fica na tela inicial.
 **Gravar uma vez só.** Cada importação leva uma chave gerada no aparelho, a mesma no "Tentar de novo": se a
 conexão caiu depois de gravar, o banco devolve a importação que já existe, sem cadastrar tudo de novo. Se
 essa importação já foi desfeita (em outro aparelho), o banco recusa e a tela pede para mandar o PDF de novo.
+Toda recusa de vez da gravação (já desfeita, um produto apagado enquanto a pessoa conversava, a lista
+recusada, o acesso que caiu no meio) mostra só "Voltar ao começo", sem "Tentar de novo", que daria a mesma
+recusa. O produto apagado no meio da conversa tem frase própria ("Um dos produtos que eu ia atualizar foi
+apagado enquanto conversávamos. Mande o PDF de novo."), e o produto de outro estabelecimento recebe a mesma
+resposta, sem revelar que ele existe em outra loja.
 
 **Onde mora.** Motor em `src/features/importacao/regras/` (`semelhanca.js`, `leituraDoCardapio.js`,
 `planoDoCardapio.js`), dados em `src/features/importacao/dados/cardapioPeloJarvas.js` e

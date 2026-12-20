@@ -156,8 +156,9 @@ SELECT teste.conferir((teste.produto109('X-Bacon 109')).active IS FALSE AND (tes
   '2. os criados continuam no cadastro, desligados (fora do caixa e do delivery)');
 SELECT teste.conferir((teste.produto109('Hambúrguer A')).price = 30, '2. o Hambúrguer A voltou para R$ 30,00');
 SELECT teste.conferir((teste.importacao109(:'imp109') ->> 'desfeita_em')::timestamptz = now() AND teste.importacao109(:'imp109') ->> 'desfeita_por' = 'gil109'
-                      AND teste.importacao109(:'imp109') -> 'resultado_desfazer' = :'d109'::jsonb,
-  '2. o registro guarda quando, quem e o que o desfazer fez');
+                      AND (teste.importacao109(:'imp109') -> 'resultado_desfazer') - 'ficaram' = :'d109'::jsonb
+                      AND teste.importacao109(:'imp109') -> 'resultado_desfazer' -> 'ficaram' = '[]'::jsonb,
+  '2. o registro guarda quando, quem e o que o desfazer fez (e, desde o ajuste 5, os atualizados que ficaram como estavam: nenhum)');
 SELECT teste.conferir(:'d109b' = 'GMJ01 Esta importação já foi desfeita.',
   '2. desfazer de novo é recusado, com o código próprio (ajuste 3: a tela não oferece tentar de novo)');
 ROLLBACK;
@@ -296,10 +297,13 @@ RESET ROLE;
 SELECT teste.como109('gerente', :B, 'c1090000-0000-0000-0000-00000000000f'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT count(*) FROM public.jarvas_importacoes_cardapio) = 0, '7. o gerente da loja B não vê a importação da loja A');
 SELECT teste.conferir(teste.desfazer109(:'imp109') ->> 'erro' = 'P0002 Importação não encontrada.', '7. nem desfaz');
-SELECT teste.conferir(teste.json109($q$SELECT public.jarvas_importar_cardapio('b.pdf', '[]'::jsonb,
-    '[{"id": 101, "preco": 1, "categoria": "Lanches"}]'::jsonb, '[]'::jsonb)$q$) ->> 'erro'
-    = '22023 Um dos produtos para atualizar não é deste estabelecimento.',
+SELECT teste.json109($q$SELECT public.jarvas_importar_cardapio('b.pdf', '[]'::jsonb,
+    '[{"id": 101, "preco": 1, "categoria": "Lanches"}]'::jsonb, '[]'::jsonb)$q$) ->> 'erro' AS outra109 \gset
+SELECT teste.conferir(:'outra109' = 'P0002 Um dos produtos que eu ia atualizar foi apagado enquanto conversávamos. Mande o PDF de novo.',
   '7. nem atualiza um produto da loja A pela importação');
+SELECT teste.conferir(:'outra109' = teste.json109($q$SELECT public.jarvas_importar_cardapio('b.pdf', '[]'::jsonb,
+    '[{"id": 987654321, "preco": 1, "categoria": "Lanches"}]'::jsonb, '[]'::jsonb)$q$) ->> 'erro',
+  '7. e a recusa é a mesma de um produto que não existe: não diz que o id existe em outra loja (ajuste 5)');
 RESET ROLE;
 SELECT teste.conferir((teste.produto109('Hambúrguer A')).price = 32 AND teste.importacao109(:'imp109') ->> 'desfeita_em' IS NULL,
   '7. a loja A continua como estava');
@@ -718,3 +722,54 @@ SELECT teste.conferir((SELECT count(*) FROM public.products WHERE tenant_id = :A
   '19. nenhum produto foi apagado, e todos ficaram desligados');
 ROLLBACK;
 
+
+-- 20. Ajuste 5 da revisão: o produto apagado enquanto a pessoa conversava
+-- com o Jarvas é recusado com frase própria, que não fala em outro
+-- estabelecimento, com o código que diz à tela que tentar de novo não adianta,
+-- e nada entra.
+BEGIN;
+SELECT teste.funcionarios109();
+INSERT INTO public.products (id, name, price, category, active, tenant_id) VALUES (10995, 'Apagado 109', 12, 'Lanches', true, :A);
+DELETE FROM public.products WHERE id = 10995;
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.json109($q$SELECT public.jarvas_importar_cardapio('apagado-109.pdf',
+  '[{"nome": "Novo 109", "preco": 10, "categoria": "Lanches"}]'::jsonb,
+  '[{"id": 10995, "preco": 13, "categoria": "Lanches"}]'::jsonb, '[]'::jsonb)$q$) ->> 'erro' AS e109 \gset
+RESET ROLE;
+SELECT teste.conferir(:'e109' = 'P0002 Um dos produtos que eu ia atualizar foi apagado enquanto conversávamos. Mande o PDF de novo.',
+  '20. o produto apagado enquanto conversávamos tem frase própria, que não fala em outro estabelecimento (o defeito: "não é deste estabelecimento")');
+SELECT teste.conferir((teste.produto109('Novo 109')).id IS NULL AND NOT EXISTS (SELECT 1 FROM public.jarvas_importacoes_cardapio),
+  '20. e nada entrou');
+ROLLBACK;
+
+-- 21. Ajuste 5 da revisão: o Desfazer guarda no registro os atualizados que
+-- ficaram como estavam. A cria a Sopa e é desfeita; B religa a Sopa; o dono
+-- muda o preço na tela de Produtos e desfaz B, que deixa a Sopa como está,
+-- ligada. Sem a lista, o app achava que a Sopa ainda era "desligada pelo
+-- Desfazer" e, desligada à mão pelo dono, ela voltava calada na importação
+-- seguinte.
+BEGIN;
+SELECT teste.funcionarios109();
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT (teste.json109($q$SELECT public.jarvas_importar_cardapio('sopa-109.pdf',
+  '[{"nome": "Sopa 109", "preco": 10, "categoria": "Sopas"}]'::jsonb, '[]'::jsonb, '[]'::jsonb)$q$) ->> 'id') AS impa109 \gset
+SELECT teste.desfazer109(:'impa109') AS da109 \gset
+RESET ROLE;
+SELECT COALESCE((teste.produto109('Sopa 109')).id, 0) AS sopa109 \gset
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT (teste.json109(format($q$SELECT public.jarvas_importar_cardapio('sopa-109.pdf', '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object('id', %s, 'preco', 12, 'categoria', 'Sopas', 'religar', true)), '[]'::jsonb)$q$, :'sopa109')) ->> 'id') AS impb109 \gset
+RESET ROLE;
+-- O dono muda o preço da Sopa na tela de Produtos.
+UPDATE public.products SET price = 14 WHERE id = :sopa109;
+SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.desfazer109(:'impb109') AS db109 \gset
+RESET ROLE;
+SELECT teste.conferir(:'db109'::jsonb = '{"desligados": 0, "restaurados": 0, "desligados_de_novo": 0, "mudados_depois": 1, "ja_removidos": 0}'::jsonb
+                      AND (teste.produto109('Sopa 109')).active IS TRUE AND (teste.produto109('Sopa 109')).price = 14,
+  '21. o Desfazer da reimportação deixa como está a Sopa que o dono mudou depois, ligada, e a resposta continua a mesma');
+SELECT teste.conferir(teste.importacao109(:'impb109') -> 'resultado_desfazer' -> 'ficaram' = to_jsonb(ARRAY[:sopa109::bigint]),
+  '21. o registro guarda que a Sopa ficou como estava (o defeito: nada dizia isso, e o app a tratava como desligada pelo Desfazer)');
+SELECT teste.conferir(teste.importacao109(:'impa109') -> 'resultado_desfazer' -> 'ficaram' = '[]'::jsonb,
+  '21. o Desfazer que desligou tudo guarda a lista vazia');
+ROLLBACK;

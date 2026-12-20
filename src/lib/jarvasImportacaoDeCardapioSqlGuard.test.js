@@ -182,6 +182,19 @@ describe("20270218: importar", () => {
     expect(corpo().indexOf("v_ja_feita.desfeita_em IS NOT NULL")).toBeLessThan(corpo().indexOf("'repetida', true"));
   });
 
+  it("o produto que sumiu do estabelecimento tem frase própria e nunca é procurado fora dele (ajuste 5 da revisão)", () => {
+    // Apagado enquanto a pessoa conversava com o Jarvas: a frase diz isso, e não
+    // fala em outro estabelecimento.
+    expect(corpo()).toMatch(/AND p\.tenant_id = v_tenant\s+FOR NO KEY UPDATE;\s+IF NOT FOUND THEN\s+RAISE EXCEPTION 'Um dos produtos que eu ia atualizar foi apagado enquanto conversávamos\. Mande o PDF de novo\.'\s+USING ERRCODE = 'no_data_found';/);
+    // O id de outra loja cai no mesmo caminho do que não existe: procurar o id
+    // fora do estabelecimento diria a quem chama que ele existe em outra loja.
+    const comandos = corpo().split(";").filter((c) => /FROM public\.products\b/.test(c));
+    expect(comandos.length).toBeGreaterThan(0);
+    for (const c of comandos) expect(c).toMatch(/tenant_id = v_tenant/);
+    // O id malformado continua com a frase de antes.
+    expect(corpo()).toMatch(/\(v_item ->> 'id'\) !~ '\^\[0-9\]\{1,18\}\$' THEN\s+RAISE EXCEPTION 'Um dos produtos para atualizar não é deste estabelecimento\.'/);
+  });
+
   it("religar só quando a pessoa escolheu, guardando o ligado de antes", () => {
     expect(corpo()).toContain("jsonb_typeof(v_item -> 'religar') = 'boolean'");
     expect(corpo()).toContain("active = CASE WHEN v_religar THEN true ELSE active END");
@@ -237,6 +250,15 @@ describe("20270218: desfazer", () => {
     expect(volta).toBeGreaterThan(0);
     expect(conta).toBeGreaterThan(volta);
     expect(conta).toBeLessThan(corpo().indexOf("v_mudados := v_mudados + 1;"));
+  });
+
+  it("guarda no registro os atualizados que ficaram como estavam, sem mudar a resposta (ajuste 5 da revisão)", () => {
+    const fica = corpo().search(/ELSE\s+v_mudados := v_mudados \+ 1;\s+v_ficaram := v_ficaram \|\| v_id;/);
+    expect(fica).toBeGreaterThan(0);
+    expect(corpo()).toMatch(/SET desfeita_em = now\(\), desfeita_por = v_usuario,\s+resultado_desfazer = v_resultado \|\| jsonb_build_object\('ficaram', to_jsonb\(v_ficaram\)\)/);
+    expect(corpo()).toMatch(/RETURN v_resultado;/);
+    const resposta = corpo().slice(corpo().indexOf("v_resultado := jsonb_build_object("), corpo().indexOf("UPDATE public.jarvas_importacoes_cardapio"));
+    expect(resposta).not.toContain("ficaram");
   });
 
   it("o atualizado só volta se ninguém mudou depois", () => {

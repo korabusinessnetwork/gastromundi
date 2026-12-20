@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { respostasPossiveis, respostaEmDestaque } from "@/features/importacao/regras/planoDoCardapio";
+import { respostasPossiveis, respostaEmDestaque, existenteDesligado } from "@/features/importacao/regras/planoDoCardapio";
 import ImportarCardapioLado from "./ImportarCardapioLado";
 import "./ImportarCardapioComparacao.css";
 
@@ -28,6 +28,19 @@ const SEPARADA = {
   "outra-categoria": "Os de mesmo nome em outra categoria eu pergunto um a um, porque podem ser outro produto.",
   parecido: "Os parecidos com um produto que também veio no PDF eu pergunto um a um, porque podem ser outro produto.",
 };
+const SEPARADA_DESLIGADO = "Os desligados eu pergunto um a um, porque você pode ter desligado de propósito.";
+
+/**
+ * Por que o "Fazer igual" deixou esta pergunta para depois. O desligado só é
+ * separado pelo "atualizar" (que ali religa), e o de outra categoria e o de
+ * par no PDF têm o motivo deles; o resto é desligado (ajuste 5).
+ */
+function notaDaSeparada(pergunta) {
+  if (pergunta.tipo === "outra-categoria" || pergunta.existenteNoPdf || !existenteDesligado(pergunta)) {
+    return SEPARADA[pergunta.tipo] ?? SEPARADA["outra-categoria"];
+  }
+  return SEPARADA_DESLIGADO;
+}
 
 /**
  * Um produto do PDF igual ou parecido com um já cadastrado, lado a lado, com
@@ -41,19 +54,21 @@ const SEPARADA = {
  * perguntada uma a uma; e o "Fazer igual" só aparece com perguntas sem
  * resposta depois desta (`faltam`). Ajuste 3: o parecido cujo cadastrado
  * também veio no PDF (o X-Bacon Duplo contra o X-Bacon) segue a mesma regra.
+ * Ajuste 5: o desligado que o "Fazer igual" com "Atualizar" deixou para depois
+ * diz que é perguntado um a um porque pode ter sido desligado de propósito.
  * @param {{ pergunta: object, posicao: number, total: number, faltam: number, separada?: boolean, aoResponder: (resposta: string, fazerIgual: boolean) => void }} props
  */
 export default function ImportarCardapioComparacao({ pergunta, posicao, total, faltam, separada = false, aoResponder }) {
   const [fazerIgual, setFazerIgual] = useState(false);
   const { produto, existente, tipo } = pergunta;
-  const desligado = existente.active === false;
+  const desligado = existenteDesligado(pergunta);
   const destaque = respostaEmDestaque(pergunta);
   const texto = (r) => (r === "atualizar" && desligado ? "religar" : r);
   const frase = FRASE[tipo] ?? FRASE.parecido;
   return (
     <div className="cardapio-comparacao">
       <div className="cardapio-comparacao__contagem">Produto {posicao} de {total}</div>
-      {separada && <p className="cardapio-comparacao__nota">{SEPARADA[tipo] ?? SEPARADA["outra-categoria"]}</p>}
+      {separada && <p className="cardapio-comparacao__nota">{notaDaSeparada(pergunta)}</p>}
       <p className="cardapio-comparacao__frase">{pergunta.existenteNoPdf && JA_NO_PDF[tipo] ? `${frase} ${JA_NO_PDF[tipo]}` : frase}</p>
       <div className="cardapio-comparacao__lados">
         <ImportarCardapioLado titulo="No PDF" nome={produto.nome} preco={produto.preco} categoria={produto.categoria} destaque />

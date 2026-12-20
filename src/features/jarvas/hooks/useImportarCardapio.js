@@ -24,7 +24,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { acessoAoCadastroDeCardapio } from "../regras/acessoAoCardapio";
-import { categoriasNovas, podeDesfazer, contagemParaDesfazer } from "../regras/conversaDoCardapio";
+import { categoriasNovas, podeDesfazer, contagemParaDesfazer, LEITURA_USOU_A_PERGUNTA } from "../regras/conversaDoCardapio";
 import { novaChaveDeImportacao } from "../regras/chaveDaImportacao";
 import { lerCardapioPeloJarvas, MAX_BYTES_PDF_JARVAS } from "../dados/leituraPeloJarvas";
 import { extrairItensDoCardapio, itensDaLeituraIA, avaliarLeitura } from "@/features/importacao/regras/leituraDoCardapio";
@@ -265,7 +265,11 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
     setTentadas((x) => ({ ...x, jarvas: true }));
     const itens = itensDaLeituraIA(r.produtos);
     if (itens.length) { await seguir(itens); return; }
-    mostrarLeituraRuim({ nota: t.melhor.length ? "confusa" : "vazia", quantos: t.melhor.length, fonte: "jarvas" });
+    // A IA respondeu, então a pergunta do dia foi usada, mesmo sem itens
+    // (ajuste 5 da revisão): a tela diz isso, como na leitura cobrada que falha.
+    mostrarLeituraRuim({
+      nota: t.melhor.length ? "confusa" : "vazia", quantos: t.melhor.length, fonte: "jarvas", mensagem: LEITURA_USOU_A_PERGUNTA,
+    });
   }
 
   async function seguirComOQueEntendi() {
@@ -373,7 +377,12 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
     if (encerrada()) return;
     const g = t.gravacao;
     const contagem = {
-      criados: g.criar.length, atualizados: g.atualizar.length - g.voltaram, voltaram: g.voltaram, mantidos: g.mantidos, iguais: g.iguais,
+      criados: g.criar.length,
+      atualizados: g.atualizar.length - g.voltaram - g.religados,
+      voltaram: g.voltaram,
+      religados: g.religados,
+      mantidos: g.mantidos,
+      iguais: g.iguais,
     };
     if (!g.criar.length && !g.atualizar.length) {
       setResumo({ ...contagem, criar: [], atualizar: [] });
@@ -383,14 +392,15 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
     setProgresso({ rotulo: "Cadastrando os produtos", feito: 0, total: 0 });
     setEtapa("gravando");
     const arquivo = t.arquivo?.name ?? "";
-    const { resultado, erro: falha, jaDesfeita } = await gravarImportacaoDoCardapio({ arquivo, chave: t.chave, ...g });
+    const { resultado, erro: falha, definitiva } = await gravarImportacaoDoCardapio({ arquivo, chave: t.chave, ...g });
     // A gravação que saiu termina no banco mesmo com o painel fechado: o
     // catálogo é recarregado, e a tela não é mais mexida.
     if (!falha) aoMudarCadastro?.();
     if (encerrada()) return;
-    // Já desfeita em outro aparelho: tentar de novo daria a mesma recusa, e o
-    // caminho é mandar o PDF de novo (Voltar ao começo).
-    if (falha) { mostrarErro(falha, jaDesfeita ? null : enviarGravacao); return; }
+    // Recusa de vez (já desfeita em outro aparelho, produto apagado no meio
+    // da conversa, lista recusada, acesso que caiu): tentar de novo daria a
+    // mesma recusa, e o caminho é voltar ao começo (ajuste 5 da revisão).
+    if (falha) { mostrarErro(falha, definitiva ? null : enviarGravacao); return; }
     setResumo({
       ...contagem,
       id: resultado.id,

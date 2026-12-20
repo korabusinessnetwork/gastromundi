@@ -140,6 +140,7 @@ describe("o caminho feliz", () => {
       mantidos: 0,
       iguais: 0,
       voltaram: 0,
+      religados: 0,
     });
     expect(recarregarProdutos).toHaveBeenCalled();
     expect(screen.getByText("X-Bacon")).toBeInTheDocument();
@@ -486,13 +487,13 @@ describe("a leitura grátis primeiro, o Jarvas só se precisar", () => {
 });
 
 describe("erros e o Desfazer depois", () => {
-  it("a gravação recusada mostra o motivo e deixa tentar de novo", async () => {
+  it("a gravação que falha pela conexão mostra o motivo e deixa tentar de novo", async () => {
     dados.gravarImportacaoDoCardapio
-      .mockResolvedValueOnce({ resultado: null, erro: "O estabelecimento está bloqueado pela mensalidade." })
+      .mockResolvedValueOnce({ resultado: null, erro: "Não consegui falar com o sistema agora. Confira a internet e tente de novo." })
       .mockResolvedValueOnce({ resultado: { id: "imp-2", criados: 3, atualizados: 0, grupos: 0, ids: [], desfazer_ate: new Date(Date.now() + 3600000).toISOString() }, erro: null });
     render(<ImportarCardapio onFechar={() => {}} />);
     await enviar();
-    expect(await screen.findByRole("alert")).toHaveTextContent("O estabelecimento está bloqueado pela mensalidade.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não consegui falar com o sistema agora.");
     await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByText(/Pronto/)).toBeInTheDocument();
     expect(dados.gravarImportacaoDoCardapio).toHaveBeenCalledTimes(2);
@@ -503,7 +504,7 @@ describe("erros e o Desfazer depois", () => {
   });
 
   it("a importação já desfeita em outro aparelho: diz para mandar o PDF de novo, sem Tentar de novo (ajuste 2 da revisão)", async () => {
-    dados.gravarImportacaoDoCardapio.mockResolvedValue({ resultado: null, erro: "Esta importação já foi desfeita. Mande o PDF de novo.", jaDesfeita: true });
+    dados.gravarImportacaoDoCardapio.mockResolvedValue({ resultado: null, erro: "Esta importação já foi desfeita. Mande o PDF de novo.", definitiva: true });
     render(<ImportarCardapio onFechar={() => {}} />);
     await enviar();
     expect(await screen.findByRole("alert")).toHaveTextContent("Esta importação já foi desfeita. Mande o PDF de novo.");
@@ -820,5 +821,89 @@ describe("ajuste 4 da revisão: o Desfazer de uma reimportação diz à parte os
     render(<ImportarCardapio onFechar={() => {}} />);
     await userEvent.click(await screen.findByRole("button", { name: "Desfazer esta importação" }));
     expect(screen.getByText("Ao desfazer, os 2 produtos que entraram saem do caixa e do delivery e ficam desligados no cadastro; o que voltou ao cardápio sai de novo do caixa e do delivery; o que mudou volta ao que era. Para apagar de vez, use a tela de Produtos.")).toBeInTheDocument();
+  });
+});
+
+describe("ajuste 5 da revisão: o desligado à mão não volta pelo Fazer igual", () => {
+  beforeEach(() => {
+    dados.buscarMetodoDoCardapio.mockResolvedValue({ metodo: { categorias: "secoes", secoes: {} }, indisponivel: false, erro: null });
+    // O dono desligou o Suco de propósito.
+    dados.buscarCadastroParaComparar.mockResolvedValue({
+      data: [produto(1, "X-Bacon", 25, "Lanches"), produto(2, "X-Salada", 20, "Lanches"), produto(3, "Suco", 9, "Bebidas", false)],
+      error: null,
+    });
+    leitura.pdfParaLinhas.mockResolvedValue(["LANCHES", "X-Bacon 27,00", "X-Salada 22,00", "BEBIDAS", "Suco 9,00"]);
+  });
+
+  it("fazer igual com atualizar num ligado pergunta o desligado um a um, e manter deixa ele desligado (o defeito: religava sem perguntar)", async () => {
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+
+    expect(await screen.findByText("Produto 1 de 3")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Fazer igual para os próximos" }));
+    await userEvent.click(screen.getByRole("button", { name: /Atualizar o que já tem/ }));
+
+    expect(await screen.findByText("Produto 3 de 3")).toBeInTheDocument();
+    expect(dados.gravarImportacaoDoCardapio).not.toHaveBeenCalled();
+    expect(screen.getByText("Os desligados eu pergunto um a um, porque você pode ter desligado de propósito.")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Já cadastrado" })).getByText("Desligado")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Religar e atualizar/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Manter como está/ }));
+
+    await screen.findByText(/Pronto/);
+    const gravado = dados.gravarImportacaoDoCardapio.mock.calls[0][0];
+    expect(gravado.atualizar).toEqual([
+      { id: 1, nome: "X-Bacon", preco: 27, categoria: "Lanches", antes: { preco: 25, categoria: "Lanches" } },
+      { id: 2, nome: "X-Salada", preco: 22, categoria: "Lanches", antes: { preco: 20, categoria: "Lanches" } },
+    ]);
+    expect(gravado.mantidos).toBe(1);
+  });
+
+  it("religar e atualizar, escolhido um a um, religa; e o resumo mostra o religado num bloco próprio", async () => {
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+
+    await screen.findByText("Produto 1 de 3");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Fazer igual para os próximos" }));
+    await userEvent.click(screen.getByRole("button", { name: /Atualizar o que já tem/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Religar e atualizar/ }));
+
+    expect(await screen.findByText("Pronto. Liguei de novo 1 produto que estava desligado e atualizei 2.")).toBeInTheDocument();
+    expect(dados.gravarImportacaoDoCardapio.mock.calls[0][0].atualizar.map((a) => [a.id, a.religar ?? false])).toEqual([[1, false], [2, false], [3, true]]);
+    const religados = screen.getByText("Voltaram ao caixa e ao delivery").closest(".cardapio-resumo__bloco");
+    expect(within(religados).getByText("Suco")).toBeInTheDocument();
+    expect(within(religados).getByText("R$ 9,00")).toBeInTheDocument();
+    const atualizados = screen.getByText("Atualizados").closest(".cardapio-resumo__bloco");
+    expect(within(atualizados).queryByText("Suco")).not.toBeInTheDocument();
+    expect(within(atualizados).getByText("X-Bacon")).toBeInTheDocument();
+  });
+});
+
+describe("ajuste 5 da revisão: a leitura pelo Jarvas e a gravação recusada de vez", () => {
+  it("a leitura pelo Jarvas que veio sem itens diz que a pergunta do dia foi usada e não oferece pedir de novo", async () => {
+    leitura.pdfParaLinhas.mockResolvedValue([]);
+    leitura.pdfParaLinhasOCR.mockResolvedValue([]);
+    leitura.lerCardapioPeloJarvas.mockResolvedValue({ produtos: [], avisos: [], falhou: false });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    await userEvent.click(await screen.findByRole("button", { name: /Pedir ao Jarvas para ler/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar e usar 1 pergunta" }));
+
+    expect(await screen.findByText(/Não achei itens com preço nesse PDF/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Essa leitura já usou 1 das perguntas de hoje do Jarvas.");
+    expect(screen.queryByRole("button", { name: /Pedir ao Jarvas para ler/ })).not.toBeInTheDocument();
+    expect(dados.gravarImportacaoDoCardapio).not.toHaveBeenCalled();
+  });
+
+  it("o produto apagado enquanto conversávamos: diz para mandar o PDF de novo, sem Tentar de novo (o defeito: oferecia repetir a mesma recusa)", async () => {
+    dados.gravarImportacaoDoCardapio.mockResolvedValue({
+      resultado: null, erro: "Um dos produtos que eu ia atualizar foi apagado enquanto conversávamos. Mande o PDF de novo.", definitiva: true,
+    });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Um dos produtos que eu ia atualizar foi apagado enquanto conversávamos. Mande o PDF de novo.");
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Voltar ao começo" }));
+    expect(await screen.findByLabelText("Escolher o PDF do cardápio")).toBeInTheDocument();
   });
 });

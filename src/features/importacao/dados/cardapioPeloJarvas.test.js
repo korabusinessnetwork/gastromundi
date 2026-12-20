@@ -104,13 +104,27 @@ describe("gravarImportacaoDoCardapio", () => {
   it("a recusa vira frase e não há resultado", async () => {
     rpc.mockResolvedValue({ data: null, error: { code: "22023", message: "Um produto veio com preço inválido." } });
     expect(await gravarImportacaoDoCardapio({ arquivo: "", criar: [], atualizar: [], grupos: [] }))
-      .toEqual({ resultado: null, erro: "Um produto veio com preço inválido." });
+      .toMatchObject({ resultado: null, erro: "Um produto veio com preço inválido." });
   });
 
-  it("a mesma chave de uma importação já desfeita avisa, e marca que tentar de novo não adianta (ajuste 2 da revisão)", async () => {
-    rpc.mockResolvedValue({ data: null, error: { code: "P0002", message: "Esta importação já foi desfeita. Mande o PDF de novo." } });
-    expect(await gravarImportacaoDoCardapio({ arquivo: "", chave: "k", criar: [], atualizar: [], grupos: [] }))
-      .toEqual({ resultado: null, erro: "Esta importação já foi desfeita. Mande o PDF de novo.", jaDesfeita: true });
+  it("as recusas de vez da gravação vêm marcadas: tentar de novo daria a mesma recusa (ajuste 2 e ajuste 5 da revisão)", async () => {
+    for (const [code, message] of [
+      ["P0002", "Esta importação já foi desfeita. Mande o PDF de novo."],
+      ["P0002", "Um dos produtos que eu ia atualizar foi apagado enquanto conversávamos. Mande o PDF de novo."],
+      ["22023", "Um produto veio com preço inválido."],
+      ["42501", "Seu usuário não tem a permissão Jarvas. O administrador libera em Configurações, Usuários."],
+    ]) {
+      rpc.mockResolvedValueOnce({ data: null, error: { code, message } });
+      expect(await gravarImportacaoDoCardapio({ arquivo: "", chave: "k", criar: [], atualizar: [], grupos: [] }), code)
+        .toEqual({ resultado: null, erro: message, definitiva: true });
+    }
+  });
+
+  it("a falha de conexão na gravação não é de vez: tentar de novo pode dar certo", async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { code: "08006", message: "x" } });
+    const r = await gravarImportacaoDoCardapio({ arquivo: "", chave: "k", criar: [], atualizar: [], grupos: [] });
+    expect(r.erro).toMatch(/internet/);
+    expect(r.definitiva).toBeUndefined();
   });
 
   it("falha de rede (exceção) também vira frase", async () => {
@@ -202,7 +216,7 @@ describe("buscarDesligadosPeloDesfazer", () => {
     const r = await buscarDesligadosPeloDesfazer();
     expect(r).toEqual({ ids: [1, 2, 3], erro: null });
     expect(from).toHaveBeenCalledWith("jarvas_importacoes_cardapio");
-    expect(consulta.select).toHaveBeenCalledWith("criados, atualizados, feita_em, desfeita_em");
+    expect(consulta.select).toHaveBeenCalledWith("criados, atualizados, feita_em, desfeita_em, resultado_desfazer");
     expect(consulta.order).toHaveBeenCalledWith("id", { ascending: true });
   });
 
@@ -217,6 +231,26 @@ describe("buscarDesligadosPeloDesfazer", () => {
           atualizados: [{ id: 10, antes: { price: 10, category: "Sopas", active: false }, depois: { price: 10, category: "Sopas", active: true } }],
           feita_em: "2026-12-11T10:00:00+00:00",
           desfeita_em: null,
+        },
+      ],
+      error: null,
+    });
+    expect(await buscarDesligadosPeloDesfazer()).toEqual({ ids: [], erro: null });
+  });
+
+  it("tira o religado que o Desfazer da reimportação deixou como estava (ajuste 5 da revisão; o defeito: o dono desligava à mão e o produto voltava calado)", async () => {
+    // A cria a Sopa (10) e é desfeita; B religa a Sopa; o dono muda o preço
+    // na tela de Produtos e desfaz B, que deixa a Sopa como está, ligada; o
+    // dono desliga a Sopa à mão. Na importação C, a Sopa é dele.
+    consulta.range.mockResolvedValueOnce({
+      data: [
+        { criados: [10], atualizados: [], feita_em: "2026-12-10T10:00:00+00:00", desfeita_em: "2026-12-10T11:00:00+00:00", resultado_desfazer: { desligados: 1, ficaram: [] } },
+        {
+          criados: [],
+          atualizados: [{ id: 10, antes: { price: 10, category: "Sopas", active: false }, depois: { price: 12, category: "Sopas", active: true } }],
+          feita_em: "2026-12-11T10:00:00+00:00",
+          desfeita_em: "2026-12-11T12:00:00+00:00",
+          resultado_desfazer: { desligados: 0, restaurados: 0, desligados_de_novo: 0, mudados_depois: 1, ja_removidos: 0, ficaram: [10] },
         },
       ],
       error: null,
