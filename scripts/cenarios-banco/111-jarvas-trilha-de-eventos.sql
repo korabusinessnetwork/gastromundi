@@ -19,10 +19,14 @@
 --      eventos dele, só no estabelecimento dele;
 --   5. a limpeza apaga o que passou de 90 dias, menos o registro de quem viu o
 --      documento, que fica 1 ano; recusa prazos curtos; só o servidor chama;
---   6. a limpeza anda em lotes, do mais antigo para o mais novo;
+--   6. a limpeza anda em lotes, do mais antigo para o mais novo, todo dia;
 --   7. a coluna processado e o índice dela saíram;
 --   8. o gatilho do autor roda com o login de quem grava, e a limpeza do nome
---      roda como dono, as duas com o search_path fixo.
+--      roda como dono, as duas com o search_path fixo;
+--   9. o número do evento (id) também é do banco para quem grava pelo app: um
+--      estabelecimento não trava a trilha dos outros mandando ids à frente da
+--      contagem, e a recusa de chave repetida não conta nada (ajuste 1 da
+--      revisão).
 -- A 20270220 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -266,7 +270,8 @@ SELECT teste.conferir(teste.recusa111($$SELECT public.limpar_jarvas_eventos(90, 
 RESET ROLE;
 ROLLBACK;
 
--- 6. A limpeza anda em lotes, do mais antigo para o mais novo.
+-- 6. A limpeza anda em lotes, do mais antigo para o mais novo. O agendamento
+-- é diário (ajuste 1 da revisão): o que sobra de um lote sai no dia seguinte.
 BEGIN;
 INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id, tenant_id, created_at) VALUES
   ('venda.finalizada', 'pdv', '{"marca": "e6a-111"}', 'carla111', :A, now() - interval '300 days'),
@@ -277,7 +282,7 @@ SELECT teste.conferir(public.limpar_jarvas_eventos(90, 365, 1) = 1,
   '6. com lote de 1, apaga um evento só');
 SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e6a-111')
                   AND (SELECT count(*) FROM public.jarvas_eventos WHERE payload ->> 'marca' IN ('e6b-111', 'e6c-111')) = 2,
-  '6. o mais antigo primeiro; o resto fica para a próxima semana');
+  '6. o mais antigo primeiro; o resto fica para o dia seguinte');
 ROLLBACK;
 
 -- 7. A coluna processado e o índice dela saíram; os índices que o motor usa ficam.
@@ -305,4 +310,46 @@ SELECT teste.conferir((SELECT p.prosecdef AND p.proconfig = ARRAY['search_path=p
 SELECT teste.conferir(NOT has_function_privilege('authenticated', 'public.jarvas_eventos_sem_nome_do_cliente()', 'EXECUTE')
                   AND NOT has_function_privilege('anon', 'public.jarvas_eventos_autor_do_login()', 'EXECUTE'),
   '8. as funções dos gatilhos ficam fora do alcance de quem não precisa');
+ROLLBACK;
+
+-- 9. O número do evento também é do banco (ajuste 1 da revisão). A chave vem de
+-- uma sequência que todos os estabelecimentos dividem. O DEFEITO: o gatilho
+-- aceitava o id que o navegador manda; um login da loja B gravava eventos com
+-- ids logo à frente da contagem, e os próximos eventos de todos os outros
+-- estabelecimentos falhavam com chave repetida, calados (emitir evento é
+-- fire-and-forget), inclusive o registro de quem viu o CPF de um cliente. E a
+-- recusa servia de oráculo: até o caixa, que não lê a trilha, descobria em que
+-- ponto estava a contagem de eventos de todo mundo.
+BEGIN;
+SELECT teste.funcionarios111();
+SELECT nextval(pg_get_serial_sequence('public.jarvas_eventos', 'id')) AS contagem111 \gset
+SELECT teste.como_funcionario111('gerente', :B, 'c1110000-0000-0000-0000-00000000000d'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111(format($$INSERT INTO public.jarvas_eventos (id, tipo, modulo, payload)
+                                                SELECT %s + g, 'venda.finalizada', 'pdv', '{"marca": "e9a-111"}' FROM generate_series(1, 3) g$$,
+                                              :contagem111)) IS NULL,
+  '9. o gerente da loja B manda ids logo à frente da contagem e grava (o gatilho nunca recusa)');
+RESET ROLE;
+SELECT teste.como_funcionario111('gerente', :A, 'c1110000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id)
+                                         VALUES ('cliente.documento_visualizado', 'clientes',
+                                                 '{"cliente_id": "c1110000-0000-0000-0000-0000000000c1", "marca": "e9b-111"}', 'gil111')$$) IS NULL,
+  '9. o gerente da loja B grava com id explícito e o evento da loja A entra (o defeito)');
+RESET ROLE;
+SELECT teste.conferir((SELECT operator_id = 'gil111' AND tenant_id = :A FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e9b-111'),
+  '9. e o registro de quem viu o CPF fica na loja A, com o autor do login');
+-- O caixa da loja A não lê a trilha. Manda o id de um evento que existe (da loja B).
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111(format($$INSERT INTO public.jarvas_eventos (id, tipo, modulo, payload)
+                                                VALUES (%s + 1, 'venda.finalizada', 'pdv', '{"marca": "e9c-111"}')$$, :contagem111)) IS NULL,
+  '9. o caixa manda o id de um evento que já existe e grava: a chave repetida não conta nada a quem não lê a trilha');
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (id, tipo, modulo, payload)
+                                         VALUES (-111, 'venda.finalizada', 'pdv', '{"marca": "e9d-111"}')$$) IS NULL,
+  '9. com um id inventado também grava');
+RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE id = -111)
+                  AND (SELECT bool_and(id > :contagem111 + 3) AND count(*) = 2
+                         FROM public.jarvas_eventos WHERE payload ->> 'marca' IN ('e9c-111', 'e9d-111')),
+  '9. o id que o navegador manda não vale: o evento entra com o número da contagem');
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e9a-111' AND tenant_id = :B) = 3,
+  '9. e os eventos da loja B também entraram, cada um com um número só dele');
 ROLLBACK;

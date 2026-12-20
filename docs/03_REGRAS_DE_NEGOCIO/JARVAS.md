@@ -40,8 +40,10 @@ A trilha é prova: o alerta de cancelamentos por operador conta por ela, e é ne
 ou documento de um cliente. Regras (migration `20270220_jarvas_trilha_de_eventos.sql`):
 - **Só inserção.** O app grava, a gerência do estabelecimento lê, e ninguém do app reescreve nem apaga
   evento (regras RESTRICTIVE de UPDATE e DELETE). O isolamento por estabelecimento não muda.
-- **O autor e a hora são do banco.** Para quem grava pelo app, o autor (`operator_id`) é o usuário do
-  login e a hora (`created_at`) é a do banco; o que o navegador manda não vale. Login sem cadastro grava
+- **O autor, a hora e o número são do banco.** Para quem grava pelo app, o autor (`operator_id`) é o
+  usuário do login, a hora (`created_at`) é a do banco e o número do evento (`id`) é o próximo da
+  contagem; o que o navegador manda não vale. A contagem é uma só para todos os estabelecimentos: com o id
+  do navegador, um estabelecimento travaria os eventos dos outros. Login sem cadastro grava
   sem autor. O servidor grava o que mandar. A gravação nunca é recusada por isso: emitir evento continua
   fire-and-forget (decisão 010).
 - **Tamanho.** O payload tem no máximo 8192 bytes.
@@ -50,8 +52,8 @@ ou documento de um cliente. Regras (migration `20270220_jarvas_trilha_de_eventos
   daquele cliente, no estabelecimento dele, pelo próprio banco, no mesmo passo.
 - **Retenção (decisão do dono de 2026-12-20).** Evento sai sozinho depois de 90 dias. O registro de quem
   viu o documento de um cliente (`cliente.documento_visualizado`) fica 1 ano, para dar tempo de apurar
-  uma reclamação. A limpeza (`limpar_jarvas_eventos`) roda pelo pg_cron aos domingos às 4h30 de Brasília,
-  e só o servidor a chama. O motor lê os últimos 7 dias, então nada que ele usa some.
+  uma reclamação. A limpeza (`limpar_jarvas_eventos`) roda pelo pg_cron todo dia às 4h30 de Brasília, em
+  lotes de 100 mil eventos, e só o servidor a chama. O motor lê os últimos 7 dias, então nada que ele usa some.
 - **Sem a coluna `processado`.** Ninguém marcava evento como processado; a coluna e o índice saíram.
 - **Cancelamento de verdade.** A comanda aberta no quadrado vazio do PDV e cancelada antes de lançar item
   nunca existiu no banco: sair dela só fecha a tela, sem `pedido.cancelado`. Se a exclusão não tirar

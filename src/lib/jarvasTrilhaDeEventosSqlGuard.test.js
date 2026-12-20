@@ -14,8 +14,11 @@ import { describe, it, expect } from "vitest";
  *
  * O que este guarda cobra no texto do SQL (não há Postgres no CI; o
  * comportamento real está em scripts/cenarios-banco/111-jarvas-trilha-de-eventos.sql):
- * - o autor e a hora vêm do banco para quem grava pelo app, e o gatilho nunca
- *   recusa a gravação (a aba aberta antes do deploy continua gravando);
+ * - o autor, a hora e o número do evento (id) vêm do banco para quem grava pelo
+ *   app, e o gatilho nunca recusa a gravação (a aba aberta antes do deploy
+ *   continua gravando); sem o id do banco, um estabelecimento mandava ids à
+ *   frente da sequência que todos dividem e travava a trilha dos outros (ajuste
+ *   1 da revisão);
  * - cliente.criado entra sem o nome, mesmo vindo da aba velha;
  * - ninguém do app reescreve nem apaga evento: a regra de UPDATE da gerência
  *   sai, e duas regras RESTRICTIVE fecham UPDATE e DELETE;
@@ -23,8 +26,8 @@ import { describe, it, expect } from "vitest";
  * - a coluna processado e o índice dela saem, e o app não fala mais neles;
  * - anonimizar o cliente tira o nome dos eventos dele, só no estabelecimento dele;
  * - a limpeza apaga o que passou de 90 dias, menos o registro de quem viu o
- *   documento, que fica 1 ano; só o servidor chama; o pg_cron agenda toda
- *   semana e, sem ele, a migration só avisa;
+ *   documento, que fica 1 ano; só o servidor chama; o pg_cron agenda todo dia
+ *   (ajuste 1 da revisão) e, sem ele, a migration só avisa;
  * - a migration avisa o vigia.
  */
 
@@ -53,15 +56,20 @@ function funcaoDe(sql, nome) {
 const cabecalho = (funcao) => funcao.slice(0, funcao.indexOf("AS $$"));
 
 /**
- * O gatilho do autor: para quem grava pelo app, troca o autor pelo usuário do
- * login, sem condição (sem usuário, fica vazio; o que o navegador mandou nunca
- * vale), e a hora pela do banco. Devolve a lista de problemas; vazia é correta.
+ * O gatilho do autor: para quem grava pelo app, troca o número do evento pelo
+ * próximo da sequência, sem condição (o id que o navegador manda nunca vale), o
+ * autor pelo usuário do login, sem condição (sem usuário, fica vazio; o que o
+ * navegador mandou nunca vale), e a hora pela do banco. Devolve a lista de
+ * problemas; vazia é correta.
  */
 function problemasDoAutor(sql) {
   const f = funcaoDe(sql, "jarvas_eventos_autor_do_login");
   if (!f) return ["sem a função do autor"];
   const problemas = [];
   if (!/IF coalesce\(auth\.role\(\), ''\) <> 'authenticated' THEN RETURN NEW; END IF;/.test(f)) problemas.push("não separa quem grava pelo app");
+  if (!/<> 'authenticated' THEN RETURN NEW; END IF; NEW\.id := nextval\(pg_get_serial_sequence\('public\.jarvas_eventos', 'id'\)\);/.test(f)) {
+    problemas.push("o id do navegador ainda vale");
+  }
   if (!/SELECT u\.username INTO v_login FROM public\.users u WHERE u\.auth_id = auth\.uid\(\) LIMIT 1;/.test(f)) problemas.push("não lê o usuário do login");
   if (!/LIMIT 1; NEW\.operator_id := v_login; NEW\.created_at := now\(\); RETURN NEW;/.test(f)) problemas.push("o autor ou a hora do navegador ainda valem");
   if (/RAISE/.test(f)) problemas.push("o gatilho pode recusar a gravação");
@@ -100,8 +108,8 @@ function problemasDaLimpeza(sql) {
   return problemas;
 }
 
-/** O agendamento semanal, que só avisa quando o pg_cron não está ligado. */
-const AGENDA = /IF EXISTS \(SELECT 1 FROM pg_extension WHERE extname = 'pg_cron'\) THEN PERFORM cron\.schedule\('limpar-jarvas-eventos', '30 7 \* \* 0', 'SELECT public\.limpar_jarvas_eventos\(90, 365, 100000\)'\); ELSE RAISE NOTICE '[^']+'; END IF;/;
+/** O agendamento diário, que só avisa quando o pg_cron não está ligado. */
+const AGENDA = /IF EXISTS \(SELECT 1 FROM pg_extension WHERE extname = 'pg_cron'\) THEN PERFORM cron\.schedule\('limpar-jarvas-eventos', '30 7 \* \* \*', 'SELECT public\.limpar_jarvas_eventos\(90, 365, 100000\)'\); ELSE RAISE NOTICE '[^']+'; END IF;/;
 
 /** Toda regra que esta migration cria é RESTRICTIVE: nada se abre. */
 const regrasCriadas = (sql) => normalizar(sql).match(/CREATE POLICY [^;]*;/g) ?? [];
@@ -111,7 +119,7 @@ describe(`trilha de eventos do Jarvas honesta (${NOME})`, () => {
     expect(SQL).not.toBe("");
   });
 
-  it("o autor e a hora vêm do login de quem grava pelo app; o que o navegador manda não vale", () => {
+  it("o autor, a hora e o número do evento vêm do banco para quem grava pelo app; o que o navegador manda não vale", () => {
     expect(problemasDoAutor(SQL)).toEqual([]);
   });
 
@@ -184,7 +192,7 @@ describe(`trilha de eventos do Jarvas honesta (${NOME})`, () => {
     expect(n).toContain("GRANT EXECUTE ON FUNCTION public.limpar_jarvas_eventos(integer, integer, integer) TO service_role;");
   });
 
-  it("o pg_cron agenda a limpeza toda semana e, sem ele, a migration só avisa", () => {
+  it("o pg_cron agenda a limpeza todo dia e, sem ele, a migration só avisa", () => {
     expect(normalizar(SQL)).toMatch(AGENDA);
   });
 
@@ -208,6 +216,16 @@ describe(`trilha de eventos do Jarvas honesta (${NOME})`, () => {
     expect(problemasDoAutor(recusa)).toContain("o gatilho pode recusar a gravação");
   });
 
+  it("a conferência pega o id do navegador de volta, mesmo só quando ele não manda id (prova da regex)", () => {
+    const linha = "NEW.id := nextval(pg_get_serial_sequence('public.jarvas_eventos', 'id'));";
+    const semId = SQL.replace(linha, "");
+    expect(semId).not.toBe(SQL);
+    expect(problemasDoAutor(semId)).toEqual(["o id do navegador ainda vale"]);
+    const soSemId = SQL.replace(linha, `IF NEW.id IS NULL THEN ${linha} END IF;`);
+    expect(soSemId).not.toBe(SQL);
+    expect(problemasDoAutor(soSemId)).toEqual(["o id do navegador ainda vale"]);
+  });
+
   it("a conferência pega a anonimização sem o filtro do estabelecimento ou que apaga o evento (prova da regex)", () => {
     const semLoja = SQL.replace(/e\.tenant_id = NEW\.tenant_id\s+AND /, "");
     expect(semLoja).not.toBe(SQL);
@@ -226,12 +244,15 @@ describe(`trilha de eventos do Jarvas honesta (${NOME})`, () => {
     expect(problemasDaLimpeza(semMinimo)).toEqual(["sem o mínimo de 30 dias"]);
   });
 
-  it("a conferência pega a regra permissiva ou o agendamento que falha sem o pg_cron (prova da regex)", () => {
+  it("a conferência pega a regra permissiva, o agendamento que falha sem o pg_cron ou que volta a ser semanal (prova da regex)", () => {
     const permissiva = SQL.replace("jarvas_eventos_sem_update ON public.jarvas_eventos AS RESTRICTIVE FOR UPDATE", "jarvas_eventos_sem_update ON public.jarvas_eventos FOR UPDATE");
     expect(permissiva).not.toBe(SQL);
     expect(regrasCriadas(permissiva).every((r) => r.includes(" AS RESTRICTIVE "))).toBe(false);
     const falha = SQL.replace(/ELSE\s+RAISE NOTICE/, "ELSE RAISE EXCEPTION");
     expect(falha).not.toBe(SQL);
     expect(normalizar(falha)).not.toMatch(AGENDA);
+    const semanal = SQL.replace("'30 7 * * *'", "'30 7 * * 0'");
+    expect(semanal).not.toBe(SQL);
+    expect(normalizar(semanal)).not.toMatch(AGENDA);
   });
 });

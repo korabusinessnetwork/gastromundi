@@ -10,13 +10,14 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
 
 - **E-1, autor de verdade e trilha só de inserção.** Um gatilho no banco (`jarvas_eventos_autor_do_login`,
   BEFORE INSERT, no molde do `operator_logs_autor_do_login` da 20270113) preenche o autor pelo login de quem
-  grava pelo app e a hora pela do banco; o valor mandado pelo navegador é ignorado. A regra de UPDATE da
+  grava pelo app, a hora pela do banco e o número do evento (`id`) pelo próximo da sequência (ajuste 1 da
+  revisão, seção 12); o valor mandado pelo navegador é ignorado. A regra de UPDATE da
   gerência sai, e duas regras RESTRICTIVE fecham UPDATE e DELETE. O payload ganha limite de 8192 bytes.
 - **E-5, o nome do cliente sai.** `cliente.criado` deixa de levar o nome (o `cliente_id` basta), no app e no
   banco. Anonimizar o cliente tira o nome de todos os eventos dele por uma função do banco
   (`jarvas_eventos_sem_nome_do_cliente`, chamada pelo gatilho `clientes_anonimizado_limpa_eventos`).
 - **E-7, a tabela para de crescer para sempre.** `limpar_jarvas_eventos` apaga o que passou de 90 dias, menos
-  o registro de quem viu o documento, que fica 1 ano; o pg_cron roda toda semana. A coluna `processado` e o
+  o registro de quem viu o documento, que fica 1 ano; o pg_cron roda todo dia (ajuste 1 da revisão). A coluna `processado` e o
   índice dela saem, e `src/types/database.ts` acompanha.
 - **E-3, cancelamento de verdade.** A comanda aberta no quadrado vazio do PDV (a "virtual", que só existe na
   tela até alguém lançar item) só fecha a tela ao ser cancelada, sem apagar nada, sem registro de atividade e
@@ -87,8 +88,9 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
     (`e.tenant_id = NEW.tenant_id`). Reanonimizar limpa de novo (idempotente).
   - **Limpeza que apaga, no molde do arquivamento.** Mesmo formato de `arquivar_operator_logs`
     (`p_dias`, mínimo de 30, lote, só o servidor), com `p_dias_documento` (mínimo de 365) para a trilha do
-    CPF. Domingo às 7h30 UTC (4h30 de Brasília), meia hora depois do arquivamento. Lote de 100 mil por
-    semana, do mais antigo para o mais novo.
+    CPF. Todo dia às 7h30 UTC (4h30 de Brasília; aos domingos, meia hora depois do arquivamento). Lote de
+    100 mil por dia, do mais antigo para o mais novo. Na construção era semanal; o ajuste 1 da revisão
+    passou para diário (seção 12).
   - **Sem o pg_cron a migration não falha.** Só avisa como ligar (Database, Extensions, pg_cron, grátis) e
     reaplicar, como a do vigia.
   - **`excluirComanda` devolve erro próprio quando nenhuma linha sai** (`code: "comanda_nao_apagada"`,
@@ -96,7 +98,16 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
     `ComandasProvider` (fora do território): `removePending` já devolve o `{ error }` de quem não é falha de
     rede. Quem mais usa a exclusão foi conferido: depois da venda, a remoção que não tira linha agora avisa
     "não saiu da tela" em vez de passar calada (a comanda voltaria; é o aviso certo); na fila sem internet, a
-    exclusão sem linha sai da fila com registro de falha em vez de calada (resíduo 2).
+    exclusão sem linha sai da fila com registro de falha em vez de calada (resíduo 2); na transferência de
+    itens (`src/features/pdv/acoesTransferencia.js`), duas mensagens que antes não apareciam passam a
+    aparecer, e as duas dizem a verdade: a compensação da comanda nova que ainda está na fila sem internet
+    (a gravação da origem falhou e o desfazer não acha a comanda nova no banco) agora avisa "os itens podem
+    ter ficado duplicados. Confira as duas comandas." em vez de "Nada foi alterado", e é o caso, porque a
+    comanda nova entra quando a fila sobe; e a comanda de origem que ficou vazia, quando outro aparelho já
+    a tirou, agora avisa "a comanda de origem vazia não pôde ser removida" em vez de passar calada. Em
+    todos esses caminhos, `removePending` (no `ComandasProvider`, fora do território) trata o
+    `COMANDA_NAO_APAGADA` como falha comum: escreve no console, manda ao Sentry e devolve a comanda à lista
+    local até o tempo real chegar (resíduo 7).
   - **Comanda virtual sem motivo.** O motivo de um cancelamento que não fica registrado em lugar nenhum seria
     pergunta inútil; a janela diz o que acontece e o botão já vem ligado.
   - **A frase do celular igual à do computador** (`Comanda aberta: 12`, `Itens lançados na Comanda 12 · 1
@@ -113,8 +124,8 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
 
 ## 4. Arquivos afetados
 - `supabase/migrations/20270220_jarvas_trilha_de_eventos.sql` (nova)
-- `scripts/cenarios-banco/111-jarvas-trilha-de-eventos.sql` (novo, 49 conferências)
-- `src/lib/jarvasTrilhaDeEventosSqlGuard.test.js` (novo, 19 testes)
+- `scripts/cenarios-banco/111-jarvas-trilha-de-eventos.sql` (novo, 56 conferências: 49 na construção e 7 no ajuste 1)
+- `src/lib/jarvasTrilhaDeEventosSqlGuard.test.js` (novo, 20 testes: 19 na construção e 1 no ajuste 1)
 - `src/types/database.ts` (só `jarvas_eventos`: sem `processado`)
 - `src/features/clientes/dados/clientes.js` e `clientes.test.js` (`cliente.criado` sem o nome)
 - `src/features/comandas/dados/comandas.js` e `comandas.test.js` (novo) (`excluirComanda` e
@@ -173,10 +184,11 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
     1 ano para o registro do documento é recusado", "5. o servidor limpa", "5. quem está logado no app não
     limpa, nem a gerência", "5. nem o visitante"; no guarda, "só o servidor limpa".
 11. A limpeza anda em lotes, do mais antigo para o mais novo. Prova: bloco 6, "6. com lote de 1, apaga um
-    evento só" e "6. o mais antigo primeiro; o resto fica para a próxima semana".
-12. O pg_cron agenda a limpeza toda semana; sem ele, a migration aplica e só avisa. Prova: no guarda, "o
-    pg_cron agenda a limpeza toda semana e, sem ele, a migration só avisa" e o mutante que troca o aviso por
-    erro; o banco dos cenários não tem pg_cron, a montagem aplica a migration e o aviso "pg_cron não está
+    evento só" e "6. o mais antigo primeiro; o resto fica para o dia seguinte" (era "para a próxima semana"
+    até o ajuste 1).
+12. O pg_cron agenda a limpeza (todo dia desde o ajuste 1, critério 22); sem ele, a migration aplica e só
+    avisa. Prova: no guarda, "o pg_cron agenda a limpeza todo dia e, sem ele, a migration só avisa" e o
+    mutante que troca o aviso por erro; o banco dos cenários não tem pg_cron, a montagem aplica a migration e o aviso "pg_cron não está
     ligado: a limpeza dos eventos do Jarvas não vai rodar sozinha..." aparece. Na produção o pg_cron está
     ligado (lido em `pg_extension`), e o mesmo formato de agendamento já roda o vigia.
 13. A coluna `processado` e o índice dela saíram, os índices do motor ficam, e os tipos do app acompanham.
@@ -203,6 +215,21 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
     Prova: `useMobilePage.test.jsx`, os três de "registro de atividade do garçom no celular" (vistos falhando).
 20. O resto do PDV, do celular e da fila não muda. Prova: `npx vitest run src/features/pdv src/pages/mobile
     src/context` com 749 aprovados antes da correção (só os 6 novos falhando) e 755 depois.
+21. **(Ajuste 1.)** Para quem grava pelo app, o número do evento (`id`) é o próximo da sequência; o id que o
+    navegador manda não vale. Um estabelecimento não trava a trilha dos outros mandando ids à frente da
+    contagem, e a recusa de chave repetida não conta a ninguém em que ponto está a contagem. Prova: cenário
+    111, bloco 9, "9. o gerente da loja B grava com id explícito e o evento da loja A entra (o defeito)" e
+    "9. o caixa manda o id de um evento que já existe e grava: a chave repetida não conta nada a quem não lê a
+    trilha" (as duas vistas falhando sem a correção), "9. o gerente da loja B manda ids logo à frente da
+    contagem e grava (o gatilho nunca recusa)", "9. e o registro de quem viu o CPF fica na loja A, com o autor
+    do login", "9. com um id inventado também grava", "9. o id que o navegador manda não vale: o evento entra
+    com o número da contagem" e "9. e os eventos da loja B também entraram, cada um com um número só dele";
+    no guarda, "o autor, a hora e o número do evento vêm do banco para quem grava pelo app; o que o navegador
+    manda não vale" (visto falhando com "o id do navegador ainda vale") e a prova da regex "a conferência pega
+    o id do navegador de volta, mesmo só quando ele não manda id".
+22. **(Ajuste 1.)** A limpeza roda todo dia, não toda semana. Prova: no guarda, "o pg_cron agenda a limpeza
+    todo dia e, sem ele, a migration só avisa" (visto falhando com o agendamento `30 7 * * 0`) e o mutante
+    que volta ao semanal; no cenário, "6. o mais antigo primeiro; o resto fica para o dia seguinte".
 
 ## 6. Edge cases
 - **Aba aberta antes do deploy, depois da migration:** grava eventos com as mesmas colunas de sempre; o banco
@@ -234,8 +261,19 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
   estabelecimento do cliente e não toca nele.
 - **Primeira limpeza na produção:** 246 dos 254 eventos de hoje saem no primeiro domingo depois da migration
   (todos de julho a setembro). O motor lê 7 dias; nenhuma tela muda.
-- **Volume grande:** 100 mil por semana somando todos os estabelecimentos. Se a entrada passar disso, a
-  limpeza fica para trás aos poucos (resíduo 3).
+- **Volume grande:** 100 mil por dia somando todos os estabelecimentos (era por semana até o ajuste 1). Com
+  1.200 eventos por dia por estabelecimento (200 vendas por dia, a conta do raio-x), dá para uns 80
+  estabelecimentos; se a entrada passar disso, a limpeza fica para trás aos poucos (resíduo 3).
+- **(Ajuste 1.) Login que manda `id` na gravação** (pela API, à mão; o app nunca manda): grava, com o número
+  da contagem no lugar do que mandou. Ids logo à frente da contagem não travam os próximos eventos de
+  ninguém, e o id de um evento que já existe não dá recusa de chave repetida.
+- **(Ajuste 1.) A contagem pula de dois em dois para quem grava pelo app:** quando o app não manda `id`, o
+  padrão da coluna já tirou um número e o gatilho tira outro. Nada lê o `id` como contagem; `bigint` não
+  acaba.
+- **(Ajuste 1.) O servidor que manda `id`** (service role, SQL Editor): grava o que mandar, como antes; só o
+  ramo de quem grava pelo app troca o número.
+- **(Ajuste 1.) Banco com a versão semanal do agendamento:** reaplicar a migration troca para o diário, pelo
+  mesmo nome do agendamento.
 
 ## 7. Ordem segura de publicação
 1. **Deploy do app.** O app novo funciona com o banco de hoje (seção 6). Mesclar na `main` antes da migration
@@ -250,7 +288,7 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
     WHERE table_schema = 'public' AND table_name = 'jarvas_eventos' AND column_name = 'processado';
    SELECT tgname FROM pg_trigger WHERE tgname IN ('jarvas_eventos_autor_do_login', 'clientes_anonimizado_limpa_eventos');
    ```
-   Esperado: o agendamento `30 7 * * 0` ativo; regras `insert_auth`, `select_gerencia`, `sem_delete`,
+   Esperado: o agendamento `30 7 * * *` ativo; regras `insert_auth`, `select_gerencia`, `sem_delete`,
    `sem_update` e `tenant_isolation` (as três últimas RESTRICTIVE), sem `update_gerencia`; 0; os dois gatilhos.
 4. **Recarregar as abas abertas** antes do deploy (caixa e celular), para a comanda virtual e a atividade do
    celular saírem do jeito novo.
@@ -325,7 +363,12 @@ migration reaplicada à mão sem erro. Migration ainda não aplicada no Supabase
   - na lista de FUNÇÕES: `jarvas_eventos_autor_do_login()` (gatilho BEFORE INSERT: autor e hora do login),
     `jarvas_eventos_sem_nome_do_cliente()` (gatilho `clientes_anonimizado_limpa_eventos`) e
     `limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote)` (só service role; pg_cron
-    `limpar-jarvas-eventos` aos domingos às 7h30 UTC), todas da 20270220.
+    `limpar-jarvas-eventos` todo dia às 7h30 UTC), todas da 20270220; na descrição do gatilho do autor,
+    "autor, hora e id do login" (o id vem da sequência, ajuste 1);
+  - divergência achada no ajuste 1, para conferir: o `schema.sql` declara `id bigint PRIMARY KEY GENERATED
+    BY DEFAULT AS IDENTITY`, mas a produção tem `bigserial` (lido em 2026-12-20: `attidentity` vazio,
+    sequência `public.jarvas_eventos_id_seq`), como a 20260703 criou. O gatilho funciona nos dois casos
+    (`pg_get_serial_sequence` acha a sequência dos dois), mas o `schema.sql` deveria dizer `bigserial`.
 - **Notas de atualização:** para quem usa, "o registro do Jarvas passa a mostrar quem fez de verdade e não pode
   ser reescrito; o nome do cliente removido sai do registro; o registro guarda 90 dias (1 ano para quem viu o
   CPF); cancelar uma comanda que ainda não foi salva só fecha a tela; o celular volta a mostrar quem abriu a
@@ -338,11 +381,90 @@ migration reaplicada à mão sem erro. Migration ainda não aplicada no Supabase
    resposta se perdeu) volta com zero linhas e sai da fila com registro de falha, em vez de calado. O
    resultado é o mesmo (a op sai da fila); é só barulho no Sentry. Tratar `COMANDA_NAO_APAGADA` como já feito
    no reenvio de `delete` é uma linha em `src/app/useDrenoFilaOffline.js`, fora do território.
-3. **Lote de 100 mil por semana** para todos os estabelecimentos juntos. Com o volume de hoje sobra muito; se
-   a entrada passar de uns 14 mil eventos por dia, subir o lote ou rodar mais vezes.
+3. **Lote de 100 mil por dia** para todos os estabelecimentos juntos (era por semana até o ajuste 1). Com o
+   volume de hoje sobra muito; se a entrada passar de 100 mil eventos por dia (uns 80 estabelecimentos com
+   200 vendas por dia), subir o lote ou fazer a função repetir lotes com um teto de voltas.
 4. **Cliente apagado de vez** (DELETE em `clientes`, permitido à gerência pela regra antiga) não limpa o nome
    dos eventos; o app só anonimiza. Se um dia houver exclusão física, estender o gatilho.
 5. **Sem lista de tipos aceitos** nem limite para `tipo` e `modulo`; a limpeza de 90 dias e o limite do
    payload contêm o estrago.
 6. **Comanda salva sem item que é cancelada** continua emitindo `pedido.cancelado` com `itens: 0`; o raio-x
    sugeriu `pedido.descartado`. Fica com a rodada 219, que passa a ler os cancelamentos da fonte de verdade.
+7. **(Ajuste 1.) `removePending` trata o `COMANDA_NAO_APAGADA` como falha comum.** Cada vez que o toque em
+   cancelar vem depois de outro aparelho fechar a comanda (o caminho comum, não só a fila sem internet do
+   resíduo 2), o `ComandasProvider` escreve `removePending error` no console, manda ao Sentry com
+   `reportarFalha` e devolve a comanda à lista local até o aviso de exclusão do tempo real chegar. A tela
+   diz a coisa certa ("Nada foi cancelado, esta comanda já não está aberta..."); o que sobra é barulho no
+   Sentry e a comanda que volta à lista por um instante. A correção, para quem é dono do arquivo
+   (`src/context/ComandasProvider.jsx`, fora do território), é uma condição a mais no `console.error` e no
+   `reportarFalha`: com `error.code === COMANDA_NAO_APAGADA`, não escrever no console nem mandar ao Sentry,
+   e continuar restaurando a comanda e devolvendo `{ error }`. A restauração fica porque é certa quando a
+   comanda ainda está na fila sem internet (ela entra quando a fila subir) e some sozinha, com o tempo
+   real, quando outro aparelho já a tirou.
+8. **(Ajuste 1.) Quem lê a trilha ainda vê em que ponto está a contagem de todos.** O gerente lê os `id` dos
+   eventos do próprio estabelecimento, e o número vem da sequência que todos os estabelecimentos dividem;
+   pela diferença entre dois eventos, ele estima quantos eventos o sistema inteiro gravou no meio. Não há
+   mais recusa que conte isso a quem não lê (o caixa), e a estimativa é grosseira (a contagem pula de dois
+   em dois). É o mesmo de toda tabela com `bigserial` no banco (vendas, pedidos, comandas); resolver é
+   decisão de plataforma (ids sem ordem, como `uuid`), não desta trilha.
+
+## 12. Ajuste 1 da revisão (2026-12-20)
+O revisor independente pediu um ponto obrigatório e dois menores. Os três foram confirmados no código e
+corrigidos ou registrados; não houve discordância.
+
+### Ponto obrigatório: a trilha podia ser travada por outro estabelecimento
+- **O defeito.** O gatilho cuidava do autor, da hora e do nome, mas aceitava o `id` que o navegador manda. A
+  chave vem de uma sequência que todos os estabelecimentos dividem. Um login de um estabelecimento gravava,
+  pela API, eventos com ids logo à frente da sequência, e os próximos eventos de todos os outros
+  estabelecimentos falhavam com `23505` (chave repetida). Como `emitirEvento` é fire-and-forget, a falha
+  não aparecia em lugar nenhum, e valia também para `cliente.documento_visualizado`, o registro LGPD que
+  esta rodada quer honesto. A mesma recusa servia de oráculo: até o caixa, que não lê a trilha, descobria
+  em que ponto estava a contagem global. Já existia antes da rodada (a regra de INSERT não mudou), mas toca
+  o objeto da rodada e passa de um estabelecimento para outro.
+- **A correção.** No ramo de quem grava pelo app (`authenticated`), o gatilho troca o número:
+  `NEW.id := nextval(pg_get_serial_sequence('public.jarvas_eventos', 'id'));`. A aba velha nunca manda id e
+  continua gravando; o gatilho continua sem recusar nada. O servidor grava o id que mandar.
+- **Por que no gatilho, e não tirando a permissão de INSERT na coluna `id`.** As duas fecham o defeito. O
+  gatilho mantém a regra da rodada de que a gravação do app nunca é recusada (quem manda id grava, com o
+  número da contagem), cabe no objeto que a rodada já cria, e não depende de nenhuma migration futura não
+  devolver a permissão da tabela inteira (um `GRANT ALL ... TO authenticated` reabriria a coluna calado). O
+  preço é a contagem pular de dois em dois para quem grava pelo app (o padrão da coluna tira um número antes
+  do gatilho), sem efeito nenhum.
+- **A permissão que o gatilho usa já existia.** O gatilho roda como quem grava, e `nextval` pede uso da
+  sequência. Na produção, lido em 2026-12-20 só com SELECT de catálogo: `authenticated` tem USAGE e UPDATE
+  em `public.jarvas_eventos_id_seq`, a mesma permissão que o padrão da coluna (`bigserial`) já usa a cada
+  gravação do app. No banco dos cenários, o mesmo (`supabase-minimo.sql` dá tudo nas sequências a
+  `authenticated`, como o Supabase).
+
+### Menor 1: a limpeza ficava para trás com uns 12 estabelecimentos
+- Confirmado: 100 mil por semana somando todos os estabelecimentos, contra uns 1.200 eventos por dia por
+  estabelecimento com 200 vendas por dia, fica para trás a partir de uns 12 estabelecimentos, e a tabela
+  volta a crescer sem aviso, contra o alvo de vender em escala (decisão 017).
+- **Corrigido:** o agendamento passou a ser diário (`30 7 * * *`), com o mesmo lote; dá para uns 80
+  estabelecimentos nesse volume. Reaplicar troca o agendamento semanal pelo diário, pelo mesmo nome. A
+  outra saída (a função repetir lotes até apagar menos que o lote) fica no resíduo 3 para quando a conta
+  passar disso.
+
+### Menor 2: o que a exclusão sem linha muda fora da janela de cancelar
+- Confirmado: `removePending` trata o `COMANDA_NAO_APAGADA` como falha comum (console, Sentry e a comanda de
+  volta à lista local), no caminho comum de cancelar depois de outro aparelho fechar a comanda; e a
+  transferência de itens (`acoesTransferencia.js`) não estava na lista de quem usa a exclusão.
+- **Registrado** na seção 3 (a transferência, com as duas mensagens novas, que dizem a verdade) e no
+  resíduo 7 (o barulho no Sentry e a correção de uma linha no `ComandasProvider`, fora do território).
+
+### Critérios novos
+21 e 22 (seção 5). Os critérios 11 e 12 trocaram o nome da conferência e do teste que os prova; os casos de
+borda ganharam o id mandado pelo login, a contagem que pula de dois em dois, o servidor que manda id e o
+banco com o agendamento semanal; os resíduos ganharam o 7 e o 8.
+
+### Resultado (2026-12-20)
+Vistos falhando antes da correção, pelo motivo certo: no cenário 111, "FALHOU: 9. o gerente da loja B grava
+com id explícito e o evento da loja A entra (o defeito)" (1445 conferências e 1 falha na suíte inteira) e,
+numa cópia do bloco 9 sem essa conferência, "FALHOU: 9. o caixa manda o id de um evento que já existe e
+grava..."; no guarda, 4 de 20, com "o id do navegador ainda vale" e o agendamento `30 7 * * 0`. Com a
+correção: guarda 20 de 20; cenário 111 com 56 conferências (eram 49); `npm run cenarios-banco` 1451
+conferências, 0 falhas; a migration reaplicada duas vezes à mão sem erro, e o gatilho do banco com a linha
+do id. Testes novos: 1 no guarda (a prova da regex do id), mais a conferência do id no teste do autor e o
+mutante do agendamento semanal no teste da regex do agendamento; 7 conferências no cenário 111. `npm run
+lint` sem erro; `npm test` 534 arquivos e 7676 testes, verde; `npm run build` limpo. Migration ainda não
+aplicada no Supabase.

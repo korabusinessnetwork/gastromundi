@@ -20,12 +20,24 @@
 -- O que muda:
 --   1. Gatilho jarvas_eventos_autor_do_login (BEFORE INSERT), no molde do
 --      operator_logs_autor_do_login (20270113): para quem grava pelo app
---      (papel authenticated), o autor é o usuário do login, e a hora é a do
---      banco. Sem usuário para o login, o autor fica vazio: o que o navegador
---      mandou nunca vale. O servidor (service role, pg_cron, SQL Editor) grava o
---      que mandar. O gatilho nunca recusa a gravação: a aba aberta antes do
---      deploy manda as mesmas colunas de sempre e continua gravando. Também
---      tira o nome do payload de cliente.criado, para a aba velha também.
+--      (papel authenticated), o autor é o usuário do login, a hora é a do
+--      banco e o número do evento (id) é o próximo da sequência. Sem usuário
+--      para o login, o autor fica vazio: o que o navegador mandou nunca vale.
+--      O servidor (service role, pg_cron, SQL Editor) grava o que mandar. O
+--      gatilho nunca recusa a gravação: a aba aberta antes do deploy manda as
+--      mesmas colunas de sempre e continua gravando. Também tira o nome do
+--      payload de cliente.criado, para a aba velha também.
+--      O id (ajuste 1 da revisão): a sequência é uma só para todos os
+--      estabelecimentos. Aceitando o id do navegador, um login gravava eventos
+--      com ids logo à frente da contagem, e os próximos eventos de todos os
+--      outros estabelecimentos falhavam com chave repetida, calados (emitir
+--      evento é fire-and-forget), inclusive quem viu o CPF de um cliente; e a
+--      recusa contava a qualquer login, até ao caixa, em que ponto estava a
+--      contagem. O app nunca manda id. Quando ele não manda, o padrão da coluna
+--      já tirou um número e o gatilho tira outro: a sequência pula de dois em
+--      dois para quem grava pelo app, sem efeito nenhum (bigint). O papel
+--      authenticated já usa a sequência no padrão da coluna (conferido na
+--      produção em 2026-12-20: USAGE e UPDATE em jarvas_eventos_id_seq).
 --   2. Só inserção: a regra de UPDATE da gerência sai, e duas regras
 --      RESTRICTIVE (jarvas_eventos_sem_update e jarvas_eventos_sem_delete)
 --      fecham UPDATE e DELETE para quem não é dono do banco, mesmo que uma
@@ -48,10 +60,13 @@
 --      2026-12-20): sai o que passou de 90 dias, menos o registro de quem viu
 --      o documento de um cliente, que fica 1 ano para dar tempo de apurar uma
 --      reclamação. Recusa menos de 30 dias e menos de 1 ano para o documento.
---      Só o servidor chama. O pg_cron roda domingo às 4h30 de Brasília (7h30
---      UTC), meia hora depois do arquivamento do registro de atividades; cada
---      vez apaga até 100 mil eventos, do mais antigo para o mais novo, e o que
---      sobrar sai na semana seguinte. Sem o pg_cron (grátis no Supabase:
+--      Só o servidor chama. O pg_cron roda todo dia às 4h30 de Brasília (7h30
+--      UTC; aos domingos, meia hora depois do arquivamento do registro de
+--      atividades); cada vez apaga até 100 mil eventos, do mais antigo para o
+--      mais novo, e o que sobrar sai no dia seguinte. Diário, e não semanal
+--      (ajuste 1 da revisão): 100 mil por semana somando todos os
+--      estabelecimentos ficava para trás a partir de uns 12 estabelecimentos
+--      com 200 vendas por dia; por dia, dá para uns 80. Sem o pg_cron (grátis no Supabase:
 --      Database, Extensions, pg_cron), a migration aplica do mesmo jeito e só
 --      avisa; ligue e reaplique. Na produção ele está ligado (1.6.4).
 --
@@ -79,6 +94,7 @@ BEGIN
   IF coalesce(auth.role(), '') <> 'authenticated' THEN
     RETURN NEW;
   END IF;
+  NEW.id := nextval(pg_get_serial_sequence('public.jarvas_eventos', 'id'));
   SELECT u.username INTO v_login
     FROM public.users u
    WHERE u.auth_id = auth.uid()
@@ -178,11 +194,12 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.limpar_jarvas_eventos(integer, integer, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.limpar_jarvas_eventos(integer, integer, integer) TO service_role;
 
--- Agendamento semanal. Com o mesmo nome, reaplicar só atualiza o agendamento.
+-- Agendamento diário. Com o mesmo nome, reaplicar só atualiza o agendamento
+-- (inclusive o semanal de quem aplicou a versão anterior desta migration).
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
-    PERFORM cron.schedule('limpar-jarvas-eventos', '30 7 * * 0', 'SELECT public.limpar_jarvas_eventos(90, 365, 100000)');
+    PERFORM cron.schedule('limpar-jarvas-eventos', '30 7 * * *', 'SELECT public.limpar_jarvas_eventos(90, 365, 100000)');
   ELSE
     RAISE NOTICE 'pg_cron não está ligado: a limpeza dos eventos do Jarvas não vai rodar sozinha. Ligue em Database, Extensions, pg_cron (grátis) e reaplique esta migration.';
   END IF;
