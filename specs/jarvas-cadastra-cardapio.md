@@ -1108,3 +1108,21 @@ conferências novas no cenário 109 e 2 ajustadas (blocos 2 e 7). `npm run lint`
 arquivos e 7737 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1242 conferências, 0 falhas,
 com a migration aplicando de novo sem erro. A migration continua não aplicada e a função continua não
 publicada.
+
+## Integração da rodada (2026-12-20)
+A revisão do ajuste 5 aprovou com dois pontos menores, tratados na integração:
+
+1. **Recusa de vez depois de uma leitura paga** (registrado como resíduo). Com a recusa de vez (produto
+   apagado no meio da conversa, P0002, ou mensalidade bloqueada no meio da conversa, 42501), a tela
+   oferece só "Voltar ao começo", e o recomeço descarta os itens já lidos. Se a leitura que bastou foi a
+   do Jarvas, mandar o mesmo PDF de novo cai outra vez na leitura grátis, que não basta, e a pessoa pode
+   gastar mais uma pergunta paga do dia. O caso é raro (depende de alguém apagar um produto ou de a
+   mensalidade vencer no meio da conversa). Para fechar, se fizer falta: no P0002, oferecer "Comparar de
+   novo com o que já li", que recarrega o cadastro e refaz a comparação com os itens já lidos, sem ler o
+   PDF de novo.
+2. **O botão principal na pergunta de um desligado era "Religar e atualizar"** (corrigido). A nota pede
+   para pensar duas vezes ("Os desligados eu pergunto um a um, porque você pode ter desligado de
+   propósito."), mas a ação mais visível era religar. Agora `respostaEmDestaque` devolve "manter" quando o
+   cadastrado está desligado; a ordem dos botões não muda. Prova: o teste de componente "fazer igual com
+   atualizar num ligado pergunta o desligado um a um" confere que "Manter como está" é o botão principal e
+   "Religar e atualizar" não é (visto falhando antes).

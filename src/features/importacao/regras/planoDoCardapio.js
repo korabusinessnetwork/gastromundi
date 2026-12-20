@@ -429,7 +429,12 @@ export function respostasPossiveis(pergunta) {
 
 /** A resposta que a tela mostra em destaque: a primeira dos botões. */
 export function respostaEmDestaque(pergunta) {
-  return respostasPossiveis(pergunta)[0];
+  const possiveis = respostasPossiveis(pergunta);
+  // O cadastrado desligado pode ter sido desligado de propósito: a ação mais
+  // visível é manter, e religar fica como segunda opção (prevenção de erro,
+  // integração da rodada 218). A ordem dos botões não muda.
+  if (existenteDesligado(pergunta) && possiveis.includes("manter")) return "manter";
+  return possiveis[0];
 }
 
 function respostaPara(pergunta, resposta) {

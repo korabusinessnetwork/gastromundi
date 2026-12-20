@@ -3,6 +3,19 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## U. Cadastro do cardápio pelo PDF com o Jarvas (rodada 218)
+
+1. **Aplicar a migration `20270218_jarvas_importacao_de_cardapio` depois do deploy do app.** O app novo funciona
+   com e sem ela; sem ela, a importação recusa (falha fechada). Nada aparece para quem usa até a rodada 217
+   pôr o botão no painel do Jarvas.
+2. **Publicar a função `jarvas-ler-cardapio`** (`supabase functions deploy jarvas-ler-cardapio --no-verify-jwt`),
+   depois da migration, com a mesma chave `ANTHROPIC_API_KEY` do Jarvas (de preferência já a chave do
+   workspace só do Jarvas, seção T). Ela só lê um PDF depois que a pessoa confirma gastar 1 pergunta do dia.
+3. **Saber:** a tela de Usuários ganha a permissão "Jarvas, o assistente", ligada para admin e gerente. O Desfazer
+   de uma importação só desliga os produtos criados (sua decisão), por 24 horas e uma vez.
+4. Ficaram no backlog: o app escolher o número de cada produto novo (TD054, decisão sua) e os resíduos da
+   importação (TD055).
+
 ## T. Jarvas: avaliação, alerta, teto de gasto e frases de teste (rodadas 216, 217 e 221)
 
 1. **Rodar a avaliação de 19 perguntas da rodada 216** no seu computador, com a chave "jarvas-avaliacao"

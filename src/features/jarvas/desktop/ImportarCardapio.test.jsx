@@ -848,6 +848,10 @@ describe("ajuste 5 da revisão: o desligado à mão não volta pelo Fazer igual"
     expect(screen.getByText("Os desligados eu pergunto um a um, porque você pode ter desligado de propósito.")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Já cadastrado" })).getByText("Desligado")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Religar e atualizar/ })).toBeInTheDocument();
+    // Integração da rodada 218: no desligado, a ação mais visível é manter
+    // (prevenção de erro), e religar fica como segunda opção.
+    expect(screen.getByRole("button", { name: /Manter como está/ })).toHaveClass("cardapio-comparacao__resposta--principal");
+    expect(screen.getByRole("button", { name: /Religar e atualizar/ })).not.toHaveClass("cardapio-comparacao__resposta--principal");
     await userEvent.click(screen.getByRole("button", { name: /Manter como está/ }));
 
     await screen.findByText(/Pronto/);
