@@ -19,13 +19,19 @@
 // pizza Calabresa, "X-Bacon Duplo" contra o X-Bacon; ajuste 3). Essas
 // perguntas levam `existenteNoPdf`, oferecem só "Cadastrar como novo" (em
 // destaque) e "Manter como está", e o "Fazer igual" só responde nelas
-// "Cadastrar como novo"; qualquer outra resposta as deixa para uma a uma.
+// "Cadastrar como novo"; qualquer outra resposta as deixa para uma a uma. O
+// par se acha pela identidade (o nome e a categoria do cadastrado), e não pelo
+// id: com o mesmo nome duas vezes na categoria (o duplicado antigo), a
+// pergunta pode apontar para um e o PDF trazer o outro (ajuste 4).
 //
 // O PRODUTO DESLIGADO POR UM DESFAZER (está nos criados de uma importação
-// desfeita e continua desligado) que volta no PDF, no mesmo nome e na mesma
-// categoria, é religado e atualizado direto, sem pergunta, e entra no registro
-// da nova importação, para o novo Desfazer desligar de novo (ajuste 3). Ele
-// não entra nas outras comparações: foi a pessoa que desfez.
+// desfeita, nenhuma importação posterior que ficou o religou, e continua
+// desligado) que volta no PDF, no mesmo nome e na mesma categoria, é religado
+// e atualizado direto, sem pergunta, e entra no registro da nova importação,
+// para o novo Desfazer desligar de novo (ajuste 3). Ele não entra nas outras
+// comparações: foi a pessoa que desfez. O religado por uma importação que
+// ficou e depois desligado à mão é da pessoa, e volta a ser perguntado
+// (ajuste 4, idsDesligadosPeloDesfazer).
 //
 // O JEITO DE CADASTRAR (método) é do estabelecimento e fica guardado:
 //   categorias: "secoes"     as seções do PDF viram as categorias;
@@ -251,6 +257,43 @@ const mesmaCategoria = (a, b) => normalizarTexto(a) === normalizarTexto(b);
 const ligado = (e) => e.active !== false;
 
 /**
+ * Os produtos que um Desfazer desligou e que ninguém religou depois por outra
+ * importação: os criados das importações desfeitas, menos os que uma
+ * importação posterior ao Desfazer, e que não foi desfeita, religou (com
+ * "religar" ou porque voltaram no PDF; no registro, o antes desligado e o
+ * depois ligado). O religado que a pessoa desligou à mão depois é dela: ele
+ * volta a ser perguntado, em vez de voltar calado com a frase "Trouxe de volta
+ * ... que o Desfazer tinha desligado" (ajuste 4 da revisão).
+ * @param {Array<{criados:number[], atualizados:Array, feita_em:string, desfeita_em:string|null}>} importacoes
+ * @returns {number[]}
+ */
+export function idsDesligadosPeloDesfazer(importacoes) {
+  const lista = (Array.isArray(importacoes) ? importacoes : []).filter(objetoSimples);
+  const quando = (iso) => Date.parse(iso ?? "");
+  // Cada id criado por uma importação desfeita, com a hora do Desfazer.
+  const desligadoEm = new Map();
+  for (const imp of lista) {
+    const desfeitaEm = quando(imp.desfeita_em);
+    if (!Number.isFinite(desfeitaEm) || !Array.isArray(imp.criados)) continue;
+    for (const id of imp.criados) {
+      const n = Number(id);
+      if (Number.isFinite(n) && !(desligadoEm.get(n) >= desfeitaEm)) desligadoEm.set(n, desfeitaEm);
+    }
+  }
+  // Religado depois do Desfazer por uma importação que ficou: sai da lista.
+  for (const imp of lista) {
+    const feitaEm = quando(imp.feita_em);
+    if (imp.desfeita_em || !Number.isFinite(feitaEm) || !Array.isArray(imp.atualizados)) continue;
+    for (const m of imp.atualizados) {
+      if (m?.antes?.active !== false || m?.depois?.active !== true) continue;
+      const n = Number(m.id);
+      if (desligadoEm.get(n) < feitaEm) desligadoEm.delete(n);
+    }
+  }
+  return [...desligadoEm.keys()];
+}
+
+/**
  * Compara cada produto com o cadastro, pelo nome e pela categoria:
  *   - mesmo nome na mesma categoria, mesmo preço e ligado: idêntico, não
  *     precisa de nada;
@@ -264,7 +307,9 @@ const ligado = (e) => e.active !== false;
  * categoria dele (idêntico ou "igual"), a pergunta leva `existenteNoPdf` e não
  * oferece atualizar: o par dele já está no PDF, e atualizar daria à pizza o
  * preço e a categoria da esfiha (ajuste 2), ou ao X-Bacon o preço do X-Bacon
- * Duplo (ajuste 3).
+ * Duplo (ajuste 3). O par é conferido pelo nome e pela categoria, não pelo id:
+ * com dois X-Bacon em Lanches, a pergunta pode apontar para um e o PDF trazer
+ * o outro (ajuste 4).
  * Com o mesmo nome duas vezes na categoria (o duplicado antigo, desligado),
  * vale o ligado com o mesmo preço, depois o ligado, e só então o desligado
  * (ajuste 2).
@@ -333,20 +378,26 @@ export function compararComCadastro(produtos, existentes, desfeitos) {
   });
 
   // Depois de ler o PDF inteiro: a ordem das seções no PDF não muda a resposta.
-  const comParNoPdf = idsComParNoPdf(identicos, perguntas);
+  const comParNoPdf = produtosComParNoPdf(identicos, perguntas);
   for (const p of perguntas) {
-    if (p.tipo !== "igual" && comParNoPdf.has(p.existente.id)) p.existenteNoPdf = true;
+    if (p.tipo !== "igual" && temParNoPdf(comParNoPdf, p.existente)) p.existenteNoPdf = true;
   }
   return { novos, perguntas, identicos, voltam };
 }
 
-/** Os cadastrados que o PDF traz na própria categoria: os idênticos e os "igual". */
-function idsComParNoPdf(identicos, perguntas) {
+/**
+ * Os produtos (nome e categoria) que o PDF traz na própria categoria: os dos
+ * idênticos e os das perguntas "igual". Pela identidade e não pelo id: o
+ * duplicado de mesmo nome na mesma categoria é o mesmo produto (ajuste 4).
+ */
+function produtosComParNoPdf(identicos, perguntas) {
   return new Set([
-    ...(identicos ?? []).map((i) => i.existente.id),
-    ...(perguntas ?? []).filter((p) => p.tipo === "igual").map((p) => p.existente.id),
+    ...(identicos ?? []).map((i) => chaveDoProduto(i.existente.name, i.existente.category)),
+    ...(perguntas ?? []).filter((p) => p.tipo === "igual").map((p) => chaveDoProduto(p.existente.name, p.existente.category)),
   ]);
 }
+
+const temParNoPdf = (comParNoPdf, existente) => comParNoPdf.has(chaveDoProduto(existente?.name, existente?.category));
 
 /**
  * As respostas de cada pergunta, na ordem dos botões. O igual de nome na mesma
@@ -460,8 +511,9 @@ export function montarGravacao({ novos, perguntas, respostas, identicos, voltam,
   // O cadastrado que o PDF traz na própria categoria nunca é atualizado por
   // outra linha (a de mesmo nome em outra categoria, ajuste 2, ou a parecida,
   // ajuste 3): essa vira produto novo, em qualquer ordem das perguntas (a tela
-  // nem oferece essa resposta; é a última barreira).
-  const comParNoPdf = idsComParNoPdf(identicos, perguntas);
+  // nem oferece essa resposta; é a última barreira). Conferido pelo nome e pela
+  // categoria, para o duplicado de mesmo nome não escapar (ajuste 4).
+  const comParNoPdf = produtosComParNoPdf(identicos, perguntas);
 
   for (const { produto, existente } of voltam ?? []) {
     idPorChave.set(chaveDoProduto(produto.nome, produto.categoria), existente.id);
@@ -478,7 +530,7 @@ export function montarGravacao({ novos, perguntas, respostas, identicos, voltam,
 
   for (const p of perguntas ?? []) {
     let resposta = respostas?.[p.id] ?? "manter";
-    if (resposta === "atualizar" && p.tipo !== "igual" && comParNoPdf.has(p.existente.id)) resposta = "novo";
+    if (resposta === "atualizar" && p.tipo !== "igual" && temParNoPdf(comParNoPdf, p.existente)) resposta = "novo";
     if (resposta === "novo" && p.tipo !== "igual") {
       if (p.produto.ehBase) ehBase.add(chaveDoProduto(p.produto.nome, p.produto.categoria));
       criarProduto(p.produto);

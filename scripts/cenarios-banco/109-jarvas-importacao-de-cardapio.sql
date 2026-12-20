@@ -150,7 +150,7 @@ SELECT (teste.importar109() ->> 'id') AS imp109 \gset
 SELECT teste.desfazer109(:'imp109') AS d109 \gset
 SELECT teste.desfazer109(:'imp109') ->> 'erro' AS d109b \gset
 RESET ROLE;
-SELECT teste.conferir(:'d109'::jsonb = '{"desligados": 2, "restaurados": 1, "mudados_depois": 0, "ja_removidos": 0}'::jsonb,
+SELECT teste.conferir(:'d109'::jsonb = '{"desligados": 2, "restaurados": 1, "desligados_de_novo": 0, "mudados_depois": 0, "ja_removidos": 0}'::jsonb,
   '2. desfazer desliga os dois criados e volta o atualizado');
 SELECT teste.conferir((teste.produto109('X-Bacon 109')).active IS FALSE AND (teste.produto109('Suco 109')).active IS FALSE,
   '2. os criados continuam no cadastro, desligados (fora do caixa e do delivery)');
@@ -186,7 +186,7 @@ UPDATE public.products SET price = 99 WHERE id = 102;
 SELECT teste.como109('admin', :A, 'c1090000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
 SELECT teste.desfazer109(:'imp109') AS d109 \gset
 RESET ROLE;
-SELECT teste.conferir(:'d109'::jsonb = '{"desligados": 3, "restaurados": 1, "mudados_depois": 1, "ja_removidos": 1}'::jsonb,
+SELECT teste.conferir(:'d109'::jsonb = '{"desligados": 3, "restaurados": 1, "desligados_de_novo": 0, "mudados_depois": 1, "ja_removidos": 1}'::jsonb,
   '3. desfazer conta o que desligou, voltou, deixou e o que já não existia');
 SELECT teste.conferir((teste.produto109('Vendido 109')).active IS FALSE AND (teste.produto109('Na comanda 109')).active IS FALSE,
   '3. o vendido e o da comanda aberta ficam cadastrados, desligados');
@@ -457,7 +457,7 @@ SELECT teste.conferir((teste.produto109('Escolha venda 109')).active IS FALSE AN
 SELECT teste.conferir((teste.produto109('Escolha comanda 109')).active IS FALSE AND (teste.produto109('Combo comanda 109')).active IS FALSE,
   '11. a escolha e o produto do combo de uma comanda aberta ficam, desligados');
 SELECT teste.conferir((teste.produto109('Solto 109')).active IS FALSE, '11. o que ninguém usou também fica, desligado (ajuste 3)');
-SELECT teste.conferir(:'d109'::jsonb = '{"desligados": 8, "restaurados": 0, "mudados_depois": 0, "ja_removidos": 0}'::jsonb,
+SELECT teste.conferir(:'d109'::jsonb = '{"desligados": 8, "restaurados": 0, "desligados_de_novo": 0, "mudados_depois": 0, "ja_removidos": 0}'::jsonb,
   '11. desfazer conta oito desligados');
 ROLLBACK;
 
@@ -524,13 +524,16 @@ SELECT teste.conferir((:'k109c'::jsonb ->> 'id') IS DISTINCT FROM (:'k109a'::jso
 ROLLBACK;
 
 -- 14. Ajuste 1 da revisão: o produto desligado do cadastro pode ser religado
--- ao atualizar pelo Jarvas, e o Desfazer o desliga de novo.
+-- ao atualizar pelo Jarvas, e o Desfazer o desliga de novo. Ajuste 4: a
+-- resposta do Desfazer conta à parte, entre os que voltaram ao que eram, o que
+-- a importação tinha ligado (sai de novo do caixa e do delivery), e o
+-- Hambúrguer A (101), que só mudou de preço, não entra nessa conta.
 BEGIN;
 SELECT teste.funcionarios109();
 INSERT INTO public.products (id, name, price, category, active, tenant_id) VALUES (10991, 'Desligado 109', 12, 'Lanches', false, :A);
 SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
 SELECT (teste.json109($q$SELECT public.jarvas_importar_cardapio('r.pdf', '[]'::jsonb,
-  '[{"id": 10991, "preco": 12, "categoria": "Lanches", "religar": true}]'::jsonb, '[]'::jsonb)$q$) ->> 'id') AS imp109 \gset
+  '[{"id": 10991, "preco": 12, "categoria": "Lanches", "religar": true}, {"id": 101, "preco": 33, "categoria": "Lanches"}]'::jsonb, '[]'::jsonb)$q$) ->> 'id') AS imp109 \gset
 RESET ROLE;
 SELECT teste.conferir((SELECT active FROM public.products WHERE id = 10991) IS TRUE,
   '14. religar volta o produto para o caixa e o delivery (o defeito: ficava desligado)');
@@ -540,8 +543,11 @@ SELECT teste.conferir(teste.importacao109(:'imp109') -> 'atualizados' -> 0 -> 'a
 SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
 SELECT teste.desfazer109(:'imp109') AS d109 \gset
 RESET ROLE;
-SELECT teste.conferir((:'d109'::jsonb ->> 'restaurados')::int = 1 AND (SELECT active FROM public.products WHERE id = 10991) IS FALSE,
-  '14. desfazer desliga de novo');
+SELECT teste.conferir((:'d109'::jsonb ->> 'restaurados')::int = 2 AND (SELECT active FROM public.products WHERE id = 10991) IS FALSE
+                      AND (SELECT price FROM public.products WHERE id = 101) = 30,
+  '14. desfazer desliga de novo, e volta o preço do outro');
+SELECT teste.conferir((:'d109'::jsonb ->> 'desligados_de_novo')::int = 1,
+  '14. a resposta conta à parte o que saiu de novo do caixa e do delivery (ajuste 4; o defeito: entrava em "os que mudaram voltam ao que eram")');
 ROLLBACK;
 
 -- 15. Ajuste 2 da revisão: o produto importado que recebeu entrada ou
@@ -586,7 +592,7 @@ SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.estoque_ajustes ea
   '15. a trilha do estoque continua apontando para produtos que existem');
 SELECT teste.conferir((teste.produto109('Só o mínimo 109')).active IS FALSE AND (teste.produto109('Sem estoque 109')).active IS FALSE,
   '15. o que só teve o mínimo mudado, e o que não teve estoque nenhum, também ficam, desligados (ajuste 3)');
-SELECT teste.conferir(:'d109'::jsonb = '{"desligados": 4, "restaurados": 0, "mudados_depois": 0, "ja_removidos": 0}'::jsonb,
+SELECT teste.conferir(:'d109'::jsonb = '{"desligados": 4, "restaurados": 0, "desligados_de_novo": 0, "mudados_depois": 0, "ja_removidos": 0}'::jsonb,
   '15. desfazer conta quatro desligados');
 ROLLBACK;
 
@@ -638,7 +644,7 @@ SELECT teste.json109(format($q$SELECT to_jsonb(public.registrar_venda_completa('
   jsonb_build_array(jsonb_build_object('product_id', %s, 'nome', 'Esfiha Offline 109', 'preco', 8, 'qtd', 1)),
   '[{"metodo": "dinheiro", "valor": 8}]'::jsonb))$q$, :'esfiha109')) AS v109 \gset
 RESET ROLE;
-SELECT teste.conferir(:'d109'::jsonb = '{"desligados": 1, "restaurados": 0, "mudados_depois": 0, "ja_removidos": 0}'::jsonb,
+SELECT teste.conferir(:'d109'::jsonb = '{"desligados": 1, "restaurados": 0, "desligados_de_novo": 0, "mudados_depois": 0, "ja_removidos": 0}'::jsonb,
   '17. o Desfazer desliga a esfiha, sem apagar');
 SELECT teste.conferir((SELECT count(*) FROM public.products WHERE tenant_id = :A) = :produtos109,
   '17. o Desfazer não apagou nenhum produto');
@@ -678,9 +684,9 @@ SELECT teste.conferir(teste.importacao109(:'r109'::jsonb ->> 'id') -> 'atualizad
 SELECT teste.como109('gerente', :A, 'c1090000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
 SELECT teste.desfazer109(:'r109'::jsonb ->> 'id') AS d109b \gset
 RESET ROLE;
-SELECT teste.conferir(:'d109b'::jsonb = '{"desligados": 0, "restaurados": 1, "mudados_depois": 0, "ja_removidos": 0}'::jsonb
+SELECT teste.conferir(:'d109b'::jsonb = '{"desligados": 0, "restaurados": 1, "desligados_de_novo": 1, "mudados_depois": 0, "ja_removidos": 0}'::jsonb
                       AND (teste.produto109('Volta 109')).active IS FALSE AND (teste.produto109('Volta 109')).price = 10,
-  '18. o novo Desfazer desliga de novo, com o preço de antes');
+  '18. o novo Desfazer desliga de novo, com o preço de antes, e conta à parte o que saiu de novo do caixa (ajuste 4)');
 ROLLBACK;
 
 -- 19. Ajuste 3 da revisão: o Desfazer nunca apaga produto, nem o grupo, nem o

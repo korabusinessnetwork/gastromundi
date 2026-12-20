@@ -15,6 +15,7 @@ import {
   faltamDepois,
   CATEGORIA_SEM_SECAO,
   exemploDeTamanho,
+  idsDesligadosPeloDesfazer,
 } from "./planoDoCardapio";
 
 // Rodada 218: o motor do cadastro de cardápio pelo Jarvas. Tudo aqui é puro:
@@ -722,5 +723,106 @@ describe("ajuste 3 da revisão: o produto desligado por um Desfazer volta sem pe
     const comp = compararComCadastro([{ chave: "xbacon", nome: "X-Bacon", preco: 30, categoria: "Lanches" }], cadastro);
     expect(comp.voltam).toEqual([]);
     expect(comp.perguntas.map((p) => p.tipo)).toEqual(["igual"]);
+  });
+});
+
+describe("ajuste 4 da revisão: o duplicado antigo e desligado não abre a brecha do par no PDF", () => {
+  // O caso da revisão: o X-Bacon desligado a R$ 20 (id 1, o duplicado antigo)
+  // e o X-Bacon ligado a R$ 25 (id 3), os dois em Lanches; o PDF traz o
+  // X-Bacon a 25 e o X-Bacon Duplo a 35. O defeito: a pergunta do Duplo
+  // apontava para o id 1, sem a marca do par no PDF e com "Atualizar" em
+  // destaque, e um toque deixava o caixa com dois X-Bacon ligados e sem o Duplo.
+  const duplicado = [
+    { id: 1, name: "X-Bacon", price: 20, category: "Lanches", active: false },
+    { id: 3, name: "X-Bacon", price: 25, category: "Lanches", active: true },
+  ];
+  const comparar = (itens, existentes = duplicado) =>
+    compararComCadastro(aplicarMetodo({ itens, metodo: { categorias: "secoes" }, categoriasExistentes: ["Lanches"] }).produtos, existentes);
+  const xBaconDuplo = { chave: "xbaconduplo", nome: "X-Bacon Duplo", preco: 35, categoria: "Lanches" };
+
+  it("o Duplo é comparado com o X-Bacon ligado e leva a marca do par no PDF: só cadastrar como novo e manter", () => {
+    const comp = comparar([item("X-Bacon", 25), item("X-Bacon Duplo", 35)]);
+    expect(comp.identicos.map((i) => i.existente.id)).toEqual([3]);
+    expect(comp.perguntas.map((p) => [p.produto.nome, p.tipo, p.existente.id, p.existenteNoPdf ?? false])).toEqual([
+      ["X-Bacon Duplo", "parecido", 3, true],
+    ]);
+    expect(respostasPossiveis(comp.perguntas[0])).toEqual(["novo", "manter"]);
+    expect(respostaEmDestaque(comp.perguntas[0])).toBe("novo");
+  });
+
+  it("um toque em atualizar nunca religa o duplicado antigo: o Duplo nasce como produto novo", () => {
+    const comp = comparar([item("X-Bacon", 25), item("X-Bacon Duplo", 35)]);
+    const g = montarGravacao({ ...comp, respostas: { [comp.perguntas[0].id]: "atualizar" }, grupos: [] });
+    expect(g.atualizar).toEqual([]);
+    expect(g.criar).toEqual([{ nome: "X-Bacon Duplo", preco: 35, categoria: "Lanches" }]);
+  });
+
+  it("a marca vale pela identidade: com os dois duplicados ligados, a pergunta que aponta para o outro também é marcada", () => {
+    // O empate do parecido fica com o primeiro ligado (id 1), e o idêntico do
+    // PDF é o id 3: pelo id, a pergunta não levava a marca.
+    const doisLigados = [{ ...duplicado[0], active: true }, duplicado[1]];
+    const comp = comparar([item("X-Bacon", 25), item("X-Bacon Duplo", 35)], doisLigados);
+    expect(comp.identicos.map((i) => i.existente.id)).toEqual([3]);
+    expect(comp.perguntas.map((p) => [p.tipo, p.existente.id, p.existenteNoPdf ?? false])).toEqual([["parecido", 1, true]]);
+    const g = montarGravacao({ ...comp, respostas: { [comp.perguntas[0].id]: "atualizar" }, grupos: [] });
+    expect(g.atualizar).toEqual([]);
+    expect(g.criar).toEqual([{ nome: "X-Bacon Duplo", preco: 35, categoria: "Lanches" }]);
+  });
+
+  it("a última barreira da gravação também confere pela identidade: atualizar o duplicado desligado vira produto novo", () => {
+    const g = montarGravacao({
+      novos: [],
+      identicos: [{ produto: { nome: "X-Bacon", preco: 25, categoria: "Lanches" }, existente: duplicado[1] }],
+      perguntas: [{ id: "p1", tipo: "parecido", nota: 0.8, produto: xBaconDuplo, existente: duplicado[0] }],
+      respostas: { p1: "atualizar" },
+      grupos: [],
+    });
+    expect(g.atualizar).toEqual([]);
+    expect(g.criar).toEqual([{ nome: "X-Bacon Duplo", preco: 35, categoria: "Lanches" }]);
+  });
+
+  it("sem o X-Bacon no PDF, o Duplo continua podendo atualizar o ligado", () => {
+    const comp = comparar([item("X-Bacon Duplo", 35)]);
+    expect(comp.perguntas.map((p) => [p.tipo, p.existente.id, p.existenteNoPdf ?? false])).toEqual([["parecido", 3, false]]);
+    expect(respostasPossiveis(comp.perguntas[0])).toEqual(["atualizar", "manter", "novo"]);
+  });
+});
+
+describe("ajuste 4 da revisão: idsDesligadosPeloDesfazer", () => {
+  // O registro como a tabela devolve: os criados, o antes e o depois de cada
+  // atualizado, quando foi feita e quando foi desfeita.
+  const desfeitaA = { criados: [10, 11], atualizados: [], feita_em: "2026-12-10T10:00:00+00:00", desfeita_em: "2026-12-10T11:00:00.123456+00:00" };
+  const religou = (id, feitaEm, desfeitaEm = null) => ({
+    criados: [],
+    atualizados: [{ id, antes: { price: 10, category: "Sopas", active: false }, depois: { price: 12, category: "Sopas", active: true } }],
+    feita_em: feitaEm,
+    desfeita_em: desfeitaEm,
+  });
+
+  it("os criados das importações desfeitas", () => {
+    expect(idsDesligadosPeloDesfazer([desfeitaA, { criados: [12], atualizados: [], feita_em: "2026-12-11T10:00:00+00:00", desfeita_em: null }]))
+      .toEqual([10, 11]);
+  });
+
+  it("tira o que uma importação posterior, não desfeita, religou: quem desliga depois disso é a pessoa (o defeito: voltava sem pergunta)", () => {
+    expect(idsDesligadosPeloDesfazer([desfeitaA, religou(10, "2026-12-11T09:00:00+00:00")])).toEqual([11]);
+  });
+
+  it("a importação que religou e também foi desfeita desligou de novo: continua na lista", () => {
+    expect(idsDesligadosPeloDesfazer([desfeitaA, religou(10, "2026-12-11T09:00:00+00:00", "2026-12-11T09:30:00+00:00")])).toEqual([10, 11]);
+  });
+
+  it("a que religou antes do Desfazer não conta: o Desfazer desligou depois dela", () => {
+    expect(idsDesligadosPeloDesfazer([desfeitaA, religou(10, "2026-12-10T10:30:00+00:00")])).toEqual([10, 11]);
+  });
+
+  it("a atualização que não religou (só o preço) não tira da lista", () => {
+    const soPreco = { ...religou(10, "2026-12-11T09:00:00+00:00"), atualizados: [{ id: 10, antes: { price: 10, category: "Sopas", active: true }, depois: { price: 12, category: "Sopas", active: true } }] };
+    expect(idsDesligadosPeloDesfazer([desfeitaA, soPreco])).toEqual([10, 11]);
+  });
+
+  it("lista vazia ou ausente, e linha torta, não quebram", () => {
+    expect(idsDesligadosPeloDesfazer(null)).toEqual([]);
+    expect(idsDesligadosPeloDesfazer([null, { criados: null, atualizados: "x", desfeita_em: "2026-12-10T11:00:00Z" }])).toEqual([]);
   });
 });

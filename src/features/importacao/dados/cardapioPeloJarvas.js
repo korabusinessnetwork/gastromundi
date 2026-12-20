@@ -9,7 +9,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { lerEmPaginas } from "@/lib/dados/paginacao";
-import { metodoValido } from "../regras/planoDoCardapio";
+import { metodoValido, idsDesligadosPeloDesfazer } from "../regras/planoDoCardapio";
 
 export const CADASTRO_AINDA_SENDO_LIGADO =
   "O cadastro de cardápio pelo Jarvas ainda está sendo ligado. Tente de novo mais tarde.";
@@ -113,19 +113,22 @@ export async function desfazerImportacaoDoCardapio(id) {
 }
 
 /**
- * Os produtos que as importações desfeitas do estabelecimento criaram (ajuste
- * 3 da revisão). A comparação usa a lista para religar direto o desligado
- * por um Desfazer que volta no PDF, em vez de perguntar um por um. Lida em
- * páginas; leitura pela metade nunca segue.
+ * Os produtos que um Desfazer desligou (ajuste 3 da revisão): os criados das
+ * importações desfeitas do estabelecimento, menos os que uma importação
+ * posterior, que não foi desfeita, religou (ajuste 4; a regra é
+ * idsDesligadosPeloDesfazer). A comparação usa a lista para religar direto o
+ * desligado por um Desfazer que volta no PDF, em vez de perguntar um por um.
+ * Lê o registro inteiro (as importações que ficaram também, pelo que
+ * religaram), em páginas; leitura pela metade nunca segue.
  * @returns {Promise<{ ids: number[]|null, erro: string|null }>}
  */
 export async function buscarDesligadosPeloDesfazer() {
   try {
     const { data, error } = await lerEmPaginas((de, ate) =>
-      supabase.from("jarvas_importacoes_cardapio").select("criados").not("desfeita_em", "is", null)
+      supabase.from("jarvas_importacoes_cardapio").select("criados, atualizados, feita_em, desfeita_em")
         .order("id", { ascending: true }).range(de, ate));
     if (error) return { ids: null, erro: mensagemDoErroDoCardapio(error) };
-    return { ids: (data ?? []).flatMap((linha) => (Array.isArray(linha?.criados) ? linha.criados.map(Number) : [])), erro: null };
+    return { ids: idsDesligadosPeloDesfazer(data ?? []), erro: null };
   } catch {
     return { ids: null, erro: SEM_CONEXAO };
   }

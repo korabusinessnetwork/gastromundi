@@ -144,8 +144,12 @@ describe("20270218: importar", () => {
     expect(corpoDe(DESFAZER)).toContain(trava);
   });
 
-  it("só atualiza produto do próprio estabelecimento, travando a linha", () => {
-    expect(corpo()).toMatch(/FROM public\.products p\s+WHERE p\.id = v_id\s+AND p\.tenant_id = v_tenant\s+FOR UPDATE/);
+  it("só atualiza produto do próprio estabelecimento, travando a linha sem brigar com a venda (FOR NO KEY UPDATE, ajuste 4 da revisão)", () => {
+    expect(corpo()).toMatch(/FROM public\.products p\s+WHERE p\.id = v_id\s+AND p\.tenant_id = v_tenant\s+FOR NO KEY UPDATE;/);
+    // FOR UPDATE em products conflita com o FOR KEY SHARE que a chave
+    // estrangeira de venda_itens.product_id pega a cada item: a venda com dois
+    // produtos da lista, na ordem contrária, dava deadlock.
+    expect(corpo()).not.toMatch(/public\.products[^;]*FOR UPDATE/);
   });
 
   it("o grupo de tamanhos nasce como o cadastro de grupos de escolha grava", () => {
@@ -206,8 +210,9 @@ describe("20270218: desfazer", () => {
     expect(corpo()).not.toMatch(/FOREACH\s+v_id\s+IN\s+ARRAY\s+v_imp\.criados/);
   });
 
-  it("trava os criados e os atualizados logo depois de ler o registro, em ordem de id, antes de mexer (ajuste 3 da revisão)", () => {
-    const trava = corpo().search(/PERFORM 1\s+FROM public\.products\s+WHERE id = ANY \(v_imp\.criados \|\| v_atualizados\)\s+AND tenant_id = v_tenant\s+ORDER BY id\s+FOR UPDATE;/);
+  it("trava os criados e os atualizados logo depois de ler o registro, em ordem de id, antes de mexer (ajuste 3), sem brigar com a chave estrangeira da venda (FOR NO KEY UPDATE, ajuste 4)", () => {
+    expect(corpo()).not.toMatch(/public\.products[^;]*FOR UPDATE/);
+    const trava = corpo().search(/PERFORM 1\s+FROM public\.products\s+WHERE id = ANY \(v_imp\.criados \|\| v_atualizados\)\s+AND tenant_id = v_tenant\s+ORDER BY id\s+FOR NO KEY UPDATE;/);
     expect(trava).toBeGreaterThan(0);
     expect(trava).toBeGreaterThan(corpo().indexOf("now() > v_imp.desfazer_ate"));
     expect(trava).toBeLessThan(corpo().indexOf("SET active = false"));
@@ -223,6 +228,15 @@ describe("20270218: desfazer", () => {
   it("a resposta não fala mais em apagar", () => {
     expect(corpo()).not.toContain("'removidos'");
     expect(corpo()).toContain("'desligados', v_desligados");
+  });
+
+  it("conta à parte, entre os que voltaram ao que eram, os que a importação tinha ligado e saem de novo do caixa (ajuste 4 da revisão)", () => {
+    expect(corpo()).toContain("'desligados_de_novo', v_desligados_de_novo");
+    const volta = corpo().indexOf("v_restaurados := v_restaurados + 1;");
+    const conta = corpo().search(/IF v_mudanca -> 'antes' ->> 'active' = 'false'\s+AND v_mudanca -> 'depois' ->> 'active' = 'true' THEN\s+v_desligados_de_novo := v_desligados_de_novo \+ 1;/);
+    expect(volta).toBeGreaterThan(0);
+    expect(conta).toBeGreaterThan(volta);
+    expect(conta).toBeLessThan(corpo().indexOf("v_mudados := v_mudados + 1;"));
   });
 
   it("o atualizado só volta se ninguém mudou depois", () => {

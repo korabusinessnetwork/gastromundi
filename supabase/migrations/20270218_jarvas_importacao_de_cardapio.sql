@@ -50,6 +50,16 @@
 --      fica como está. As recusas definitivas (já desfeita, prazo vencido)
 --      têm código próprio, para a tela não oferecer tentar de novo.
 --
+-- AS TRAVAS NOS PRODUTOS (ajuste 4 da revisão)
+-- A importação e o Desfazer travam os produtos que vão mexer com FOR NO KEY
+-- UPDATE, a mesma trava que o UPDATE de preço, categoria e ligado pega. Ela
+-- espera a edição da tela de Produtos (que também é UPDATE), mas não briga
+-- com o FOR KEY SHARE que a chave estrangeira de venda_itens.product_id pega
+-- a cada item gravado. Com FOR UPDATE, uma venda com dois produtos da lista,
+-- em ordem contrária à da trava, dava deadlock e a venda era abortada
+-- (simulado no Postgres descartável), e toda venda desses produtos esperava
+-- a importação ou o Desfazer terminar.
+--
 -- TAMANHOS COM A ESCOLHA
 -- No sistema, cada opção de um grupo de escolha é um produto do cardápio
 -- (20261128). "Um produto com a escolha do tamanho" cria o produto principal
@@ -498,11 +508,13 @@ BEGIN
 
     v_religar := jsonb_typeof(v_item -> 'religar') = 'boolean' AND (v_item ->> 'religar')::boolean;
 
+    -- FOR NO KEY UPDATE, e não FOR UPDATE: não briga com a venda que grava
+    -- este produto ao mesmo tempo (ver AS TRAVAS NOS PRODUTOS, no topo).
     SELECT p.price, p.category, p.active INTO v_atual
       FROM public.products p
      WHERE p.id = v_id
        AND p.tenant_id = v_tenant
-     FOR UPDATE;
+     FOR NO KEY UPDATE;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Um dos produtos para atualizar não é deste estabelecimento.'
         USING ERRCODE = 'invalid_parameter_value';
@@ -625,6 +637,10 @@ GRANT EXECUTE ON FUNCTION public.jarvas_importar_cardapio(text, jsonb, jsonb, js
 -- volta inteiro quando o principal volta.
 -- Códigos das recusas: no_data_found (não encontrada), GMJ01 (já desfeita) e
 -- GMJ02 (prazo vencido), todas definitivas; a tela não oferece tentar de novo.
+-- A resposta conta, entre os `restaurados`, os `desligados_de_novo`: os que
+-- estavam desligados e a importação ligou (religados, ou de volta depois de
+-- um Desfazer anterior), que saem de novo do caixa e do delivery. A tela os
+-- diz à parte (ajuste 4 da revisão).
 CREATE OR REPLACE FUNCTION public.jarvas_desfazer_importacao_cardapio(p_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -642,6 +658,7 @@ DECLARE
   v_atualizados  bigint[];
   v_desligados   integer := 0;
   v_restaurados  integer := 0;
+  v_desligados_de_novo integer := 0;
   v_mudados      integer := 0;
   v_ja_removidos integer := 0;
   v_resultado    jsonb;
@@ -671,7 +688,9 @@ BEGIN
   -- 7.0 Trava, de uma vez e em ordem de id, os criados e os atualizados deste
   -- estabelecimento, antes de mexer: a conferência "ninguém mudou depois" dos
   -- atualizados não corre com uma edição na tela de Produtos, e duas
-  -- transações que travam os mesmos produtos não se cruzam.
+  -- transações que travam os mesmos produtos não se cruzam. FOR NO KEY
+  -- UPDATE, e não FOR UPDATE: a venda que grava um desses produtos ao mesmo
+  -- tempo não espera nem cai em deadlock (ver AS TRAVAS NOS PRODUTOS, no topo).
   SELECT COALESCE(array_agg((e.value ->> 'id')::bigint), '{}'::bigint[]) INTO v_atualizados
     FROM jsonb_array_elements(v_imp.atualizados) AS e;
   PERFORM 1
@@ -679,7 +698,7 @@ BEGIN
     WHERE id = ANY (v_imp.criados || v_atualizados)
       AND tenant_id = v_tenant
     ORDER BY id
-      FOR UPDATE;
+      FOR NO KEY UPDATE;
 
   -- 7.1 Os criados: todos desligados, de uma vez. O que alguém já apagou na
   -- tela de Produtos é contado.
@@ -714,6 +733,11 @@ BEGIN
                            ELSE active END
        WHERE id = v_id;
       v_restaurados := v_restaurados + 1;
+      -- Estava desligado e a importação o ligou: saiu de novo do caixa.
+      IF v_mudanca -> 'antes' ->> 'active' = 'false'
+         AND v_mudanca -> 'depois' ->> 'active' = 'true' THEN
+        v_desligados_de_novo := v_desligados_de_novo + 1;
+      END IF;
     ELSE
       v_mudados := v_mudados + 1;
     END IF;
@@ -722,6 +746,7 @@ BEGIN
   v_resultado := jsonb_build_object(
     'desligados', v_desligados,
     'restaurados', v_restaurados,
+    'desligados_de_novo', v_desligados_de_novo,
     'mudados_depois', v_mudados,
     'ja_removidos', v_ja_removidos
   );

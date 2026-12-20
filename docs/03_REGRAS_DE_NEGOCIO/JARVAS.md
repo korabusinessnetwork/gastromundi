@@ -107,7 +107,7 @@ o mesmo nome repetido no PDF só conta como repetido dentro da mesma seção.
   do estabelecimento; com o cadastrado desligado o botão vira "Religar e atualizar"), "Manter como está" e
   "Cadastrar como novo" (este não aparece no igual de nome na mesma categoria, para não nascer um segundo
   produto igual), e "Fazer igual para os próximos". Com o mesmo nome duas vezes na categoria (o duplicado
-  antigo, desligado), a comparação usa o ligado.
+  antigo, desligado), a comparação usa o ligado, também no parecido.
 - **Mesmo nome só em outra categoria**: a mesma conversa, com "Cadastrar como novo" primeiro e em destaque
   (atualizar ali mudaria o preço e a categoria de um produto que já vende). "Fazer igual para os próximos"
   em "Atualizar" não vale para estes: são perguntados um a um, e a tela diz por quê.
@@ -117,7 +117,9 @@ o mesmo nome repetido no PDF só conta como repetido dentro da mesma seção.
   "Cadastrar como novo" (em destaque) e "Manter como está", e a frase diz que o que a pessoa já tem também
   veio no PDF. "Fazer igual para os próximos" só responde nelas "Cadastrar como novo"; com "Manter" ou
   "Atualizar", elas ficam para ser perguntadas uma a uma (antes, "Manter" deixava as esfihas de fora e a tela
-  dizia que tudo tinha ficado como estava).
+  dizia que tudo tinha ficado como estava). O par se confere pelo nome e pela categoria, e não pelo
+  cadastro exato: com dois X-Bacon em Lanches (um duplicado antigo), o "X-Bacon Duplo" nunca atualiza
+  nenhum dos dois quando o X-Bacon veio no PDF.
 
 **O jeito de cadastrar, lembrado por estabelecimento** (`jarvas_metodo_cardapio`). Na primeira importação o
 Jarvas pergunta, com botões: as categorias (as seções do PDF ou as que já existem; com as que já existem, ele
@@ -137,15 +139,22 @@ e uma vez só, e **nunca apaga** (decisão do dono, 2026-12-19):
   desligado, inteiro: ninguém o vê enquanto o principal está fora, e ele volta junto quando o principal
   volta;
 - o atualizado volta ao preço, à categoria e ao ligado de antes, só se ninguém mudou depois; se mudou, fica
-  como está;
+  como está. O que estava desligado e a importação ligou (religado, ou de volta depois de um Desfazer) sai de
+  novo do caixa e do delivery, e a confirmação e o resultado dizem isso à parte ("os 3 que voltaram ao
+  cardápio saem de novo do caixa e do delivery");
+- a importação e o Desfazer travam os produtos sem brigar com a venda: a venda com produtos da importação,
+  feita ao mesmo tempo, é gravada normalmente, sem esperar; a edição na tela de Produtos ao mesmo tempo
+  espera;
 - já desfeita ou fora do prazo, a recusa é definitiva: a tela não oferece "Tentar de novo", e o botão do
   Desfazer some sozinho quando o prazo vence com a tela aberta.
 
 **Reimportar depois do Desfazer.** O produto que um Desfazer desligou (está nos criados de uma importação
-desfeita e continua desligado) e volta no PDF, no mesmo nome e na mesma categoria, é religado e atualizado
-direto, sem pergunta. Ele entra no resumo ("Trouxe de volta 3 produtos que o Desfazer tinha desligado") e no
-registro da nova importação, para o novo Desfazer desligar de novo. Ele não entra nas outras comparações
-(parecido, outra categoria): foi a pessoa que desfez.
+desfeita, nenhuma importação que ficou o religou depois, e continua desligado) e volta no PDF, no mesmo nome
+e na mesma categoria, é religado e atualizado direto, sem pergunta. Ele entra no resumo ("Trouxe de volta 3
+produtos que o Desfazer tinha desligado") e no registro da nova importação, para o novo Desfazer desligar de
+novo. Ele não entra nas outras comparações (parecido, outra categoria): foi a pessoa que desfez. O que uma
+reimportação trouxe de volta e o dono desligou à mão depois é do dono: na próxima importação ele é
+perguntado, como qualquer desligado.
 
 **Fechar no meio.** Fechar o painel encerra a conversa: o que a leitura, o OCR ou o Jarvas devolverem depois é
 descartado e nada é gravado. A gravação que já saiu termina no banco; enquanto ela roda, a tela avisa que

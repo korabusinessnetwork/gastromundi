@@ -154,11 +154,17 @@ export function semelhanca(a, b) {
   return arredondar((doMenor + emComum) / 2);
 }
 
+/** Ligado é o que não está marcado como desligado (sem a informação, conta como ligado). */
+const ligado = (e) => e?.active !== false;
+
 /**
  * Procura no cadastro o produto igual (mesma chave) ou o mais parecido
- * (nota a partir do limiar). O igual ganha sempre.
+ * (nota a partir do limiar). O igual ganha sempre. No empate (o mesmo nome
+ * duas vezes no cadastro, ou a mesma nota), fica o ligado: o duplicado antigo
+ * e desligado costuma ter o id menor e vir primeiro na lista (ajuste 4 da
+ * revisão da rodada 218).
  * @param {string} nome
- * @param {Array<{id:any, name:string}>} existentes
+ * @param {Array<{id:any, name:string, active?:boolean}>} existentes
  * @returns {{ tipo: "igual"|"parecido", existente: object, nota: number }|null}
  */
 export function acharNoCadastro(nome, existentes) {
@@ -166,13 +172,16 @@ export function acharNoCadastro(nome, existentes) {
   const chave = chaveDoNome(nome);
   if (!chave) return null;
 
-  const igual = lista.find((e) => chaveDoNome(e?.name) === chave);
+  const iguais = lista.filter((e) => chaveDoNome(e?.name) === chave);
+  const igual = iguais.find(ligado) ?? iguais[0];
   if (igual) return { tipo: "igual", existente: igual, nota: 1 };
 
   let melhor = null;
   for (const e of lista) {
     const nota = semelhanca(nome, e?.name);
-    if (nota >= LIMIAR_PARECIDO && (!melhor || nota > melhor.nota)) melhor = { tipo: "parecido", existente: e, nota };
+    if (nota < LIMIAR_PARECIDO) continue;
+    const ganha = !melhor || nota > melhor.nota || (nota === melhor.nota && ligado(e) && !ligado(melhor.existente));
+    if (ganha) melhor = { tipo: "parecido", existente: e, nota };
   }
   return melhor;
 }

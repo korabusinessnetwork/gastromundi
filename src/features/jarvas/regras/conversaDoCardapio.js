@@ -89,24 +89,52 @@ export function fraseDoResumo({ criados, atualizados, mantidos, iguais, voltaram
 const PARA_APAGAR = "Para apagar de vez, use a tela de Produtos.";
 
 /**
+ * O que o Desfazer faz com cada parte da importação, numa frase só, separada
+ * por ponto e vírgula. Na primeira parte vai a palavra "produto" ("o produto
+ * que mudou"); nas seguintes ela fica subentendida ("o que mudou").
+ * @param {Array<{n:number, um:(primeira:boolean)=>string, varios:(n:number, primeira:boolean)=>string}>} partes
+ */
+function juntarPartes(partes) {
+  const frases = [];
+  for (const { n, um, varios } of partes) {
+    if (!n) continue;
+    const primeira = frases.length === 0;
+    frases.push(n === 1 ? um(primeira) : varios(n, primeira));
+  }
+  return frases.join("; ");
+}
+
+const produtoSe = (primeira, palavra) => (primeira ? ` ${palavra}` : "");
+
+/**
  * A frase depois do Desfazer. O Desfazer nunca apaga (decisão do dono,
  * ajuste 3): os produtos que entraram ficam desligados no cadastro, fora do
- * caixa e do delivery, e os que mudaram voltam ao que eram.
+ * caixa e do delivery, e os que mudaram voltam ao que eram. Os que voltaram ao
+ * cardápio com a importação (religados, ou de volta depois de um Desfazer)
+ * saem de novo do caixa e do delivery: o banco os conta à parte, em
+ * `desligados_de_novo`, dentro dos `restaurados` (ajuste 4).
  */
-export function fraseDoDesfazer({ desligados, restaurados, mudados_depois: mudados, ja_removidos: jaRemovidos }) {
-  const feitos = [];
-  if (desligados) {
-    feitos.push(desligados === 1
-      ? "o produto que entrou saiu do caixa e do delivery e ficou desligado no cadastro"
-      : `os ${desligados} produtos que entraram saíram do caixa e do delivery e ficaram desligados no cadastro`);
-  }
-  if (restaurados) {
-    const quem = desligados ? "" : " produto";
-    const quens = desligados ? "" : " produtos";
-    feitos.push(restaurados === 1 ? `o${quem} que mudou voltou ao que era` : `os ${restaurados}${quens} que mudaram voltaram ao que eram`);
-  }
+export function fraseDoDesfazer({ desligados, restaurados, desligados_de_novo: deNovo = 0, mudados_depois: mudados, ja_removidos: jaRemovidos }) {
+  const voltaram = Math.min(deNovo || 0, restaurados || 0);
+  const feitos = juntarPartes([
+    {
+      n: desligados,
+      um: () => "o produto que entrou saiu do caixa e do delivery e ficou desligado no cadastro",
+      varios: (n) => `os ${n} produtos que entraram saíram do caixa e do delivery e ficaram desligados no cadastro`,
+    },
+    {
+      n: voltaram,
+      um: (p) => `o${produtoSe(p, "produto")} que voltou ao cardápio saiu de novo do caixa e do delivery`,
+      varios: (n, p) => `os ${n}${produtoSe(p, "produtos")} que voltaram ao cardápio saíram de novo do caixa e do delivery`,
+    },
+    {
+      n: (restaurados || 0) - voltaram,
+      um: (p) => `o${produtoSe(p, "produto")} que mudou voltou ao que era`,
+      varios: (n, p) => `os ${n}${produtoSe(p, "produtos")} que mudaram voltaram ao que eram`,
+    },
+  ]);
   let frase = "Importação desfeita.";
-  if (feitos.length) frase += ` ${primeiraMaiuscula(feitos.join("; "))}.`;
+  if (feitos) frase += ` ${primeiraMaiuscula(feitos)}.`;
   if (mudados) {
     frase += ` ${plural(mudados, "produto foi mudado", "produtos foram mudados")} depois da importação e ${mudados === 1 ? "ficou como está" : "ficaram como estão"}.`;
   }
@@ -129,20 +157,51 @@ export function rotuloDoMetodo(metodo) {
 }
 
 /**
+ * O atualizado que a importação ligou (religado, ou de volta depois de um
+ * Desfazer): o Desfazer o tira de novo do caixa e do delivery. Na gravação
+ * ele leva `religar`; no registro do banco, o antes desligado e o depois
+ * ligado.
+ */
+const voltouAoCardapio = (a) => a?.religar === true || (a?.antes?.active === false && a?.depois?.active === true);
+
+/**
+ * O que a confirmação do Desfazer conta: os criados, os que voltaram ao
+ * cardápio e os outros atualizados, a partir da gravação (o resumo) ou do
+ * registro (a tela inicial). Ajuste 4 da revisão.
+ * @returns {{ criados: number, atualizados: number, voltaram: number }}
+ */
+export function contagemParaDesfazer(criados, atualizados) {
+  const lista = Array.isArray(atualizados) ? atualizados : [];
+  const voltaram = lista.filter(voltouAoCardapio).length;
+  return { criados: Array.isArray(criados) ? criados.length : 0, atualizados: lista.length - voltaram, voltaram };
+}
+
+/**
  * A confirmação do Desfazer: o que sai do caixa e do delivery e o que volta.
  * O Desfazer nunca apaga (decisão do dono, ajuste 3): apagar de vez continua
- * sendo na tela de Produtos. A importação só com atualizações não fala em
- * desligar (nada entrou).
+ * sendo na tela de Produtos. A importação sem produto novo não fala em apagar
+ * (nada entrou). Os que voltaram ao cardápio com a importação saem de novo do
+ * caixa e do delivery, e a frase diz isso à parte (ajuste 4).
  */
-export function fraseDaConfirmacaoDoDesfazer({ criados, atualizados }) {
-  if (!criados) {
-    return atualizados === 1
-      ? "Ao desfazer, o produto que mudou volta ao que era."
-      : `Ao desfazer, os ${atualizados} produtos que mudaram voltam ao que eram.`;
-  }
-  let frase = criados === 1
-    ? "Ao desfazer, o produto que entrou sai do caixa e do delivery e fica desligado no cadastro"
-    : `Ao desfazer, os ${criados} produtos que entraram saem do caixa e do delivery e ficam desligados no cadastro`;
-  if (atualizados > 0) frase += atualizados === 1 ? "; o que mudou volta ao que era" : `; os ${atualizados} que mudaram voltam ao que eram`;
-  return `${frase}. ${PARA_APAGAR}`;
+export function fraseDaConfirmacaoDoDesfazer({ criados, atualizados, voltaram = 0 }) {
+  const partes = juntarPartes([
+    {
+      n: criados,
+      um: () => "o produto que entrou sai do caixa e do delivery e fica desligado no cadastro",
+      varios: (n) => `os ${n} produtos que entraram saem do caixa e do delivery e ficam desligados no cadastro`,
+    },
+    {
+      n: voltaram,
+      um: (p) => `o${produtoSe(p, "produto")} que voltou ao cardápio sai de novo do caixa e do delivery`,
+      varios: (n, p) => `os ${n}${produtoSe(p, "produtos")} que voltaram ao cardápio saem de novo do caixa e do delivery`,
+    },
+    {
+      n: atualizados,
+      um: (p) => `o${produtoSe(p, "produto")} que mudou volta ao que era`,
+      varios: (n, p) => `os ${n}${produtoSe(p, "produtos")} que mudaram voltam ao que eram`,
+    },
+  ]);
+  if (!partes) return "Ao desfazer, o cadastro volta ao que era antes desta importação.";
+  const frase = `Ao desfazer, ${partes}.`;
+  return criados ? `${frase} ${PARA_APAGAR}` : frase;
 }

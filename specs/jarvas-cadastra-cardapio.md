@@ -111,8 +111,11 @@ mudar, resumo e desfeita.
     (ajuste 2); o parecido também não (ajuste 3: a "Esfiha de Calabresa" contra a pizza Calabresa, o
     "X-Bacon Duplo" contra o X-Bacon). Com o mesmo nome duas vezes na mesma categoria do cadastro (o
     duplicado antigo, desligado), a comparação usa o ligado com o mesmo preço, depois o ligado, e só então o
-    desligado (ajuste 2). O produto que um Desfazer desligou e volta no PDF, no mesmo nome e categoria, é
-    religado e atualizado direto, sem pergunta, e não entra nas outras comparações (ajuste 3).
+    desligado (ajuste 2); o parecido também fica com o ligado no empate, e o "par no PDF" se confere pelo
+    nome e pela categoria do cadastrado, não pelo id, para o duplicado não abrir a brecha (ajuste 4). O
+    produto que um Desfazer desligou e volta no PDF, no mesmo nome e categoria, é religado e atualizado
+    direto, sem pergunta, e não entra nas outras comparações (ajuste 3); o que uma importação posterior, que
+    ficou, religou e alguém desligou à mão depois é da pessoa e volta a ser perguntado (ajuste 4).
   - **"Atualizar o que já tem" troca o preço e a categoria; o nome continua o do estabelecimento.** O nome
     curto do botão do PDV, os relatórios e as fichas técnicas usam o nome cadastrado; a pessoa que quer o
     nome do PDF escolhe "Cadastrar como novo". Atualizar o que não muda nada (mesmo preço e categoria) não
@@ -170,10 +173,19 @@ mudar, resumo e desfeita.
     desligado próprio) fica guardado com o produto principal desligado, inteiro: ninguém o vê enquanto o
     principal está fora, e ele volta junto quando o principal volta.
   - **O atualizado volta ao preço e à categoria de antes só se ninguém mudou depois** (o preço e a categoria
-    de agora ainda são os que a importação gravou). Se alguém mudou, fica como está, e a frase diz.
+    de agora ainda são os que a importação gravou). Se alguém mudou, fica como está, e a frase diz. O que
+    estava desligado e a importação ligou (religado, ou de volta depois de um Desfazer anterior) volta
+    desligado: a resposta do banco o conta à parte, em `desligados_de_novo` (dentro dos `restaurados`), e a
+    confirmação e o resultado dizem "os N que voltaram ao cardápio saem de novo do caixa e do delivery"
+    (ajuste 4).
   - **Uma importação ou um desfazer por vez no estabelecimento**: trava da transação
     (`pg_advisory_xact_lock` com a chave do estabelecimento), o molde das travas de 20270207 e 20270214. A
     loja B não espera a loja A.
+  - **As travas nos produtos são `FOR NO KEY UPDATE`** (ajuste 4): a importação trava cada atualizado e o
+    Desfazer trava os criados e os atualizados com a mesma trava que o `UPDATE` de preço, categoria e ligado
+    pega. Ela espera a edição da tela de Produtos (que também é `UPDATE`) e não briga com o `FOR KEY SHARE`
+    que a chave estrangeira de `venda_itens.product_id` pega a cada item gravado: a venda com produtos da
+    importação não espera a importação nem o Desfazer, e não cai em deadlock.
   - **Tudo numa transação**: qualquer linha errada (nome vazio ou com mais de 80 letras, preço que não é
     número, zero ou acima de um milhão, categoria vazia ou com mais de 40 letras, produto para atualizar de
     outro estabelecimento ou repetido, grupo que aponta para fora da lista ou para produto de outro
@@ -311,7 +323,11 @@ mudar, resumo e desfeita.
 - **Produto importado com entrada ou contagem de estoque pela tela de Estoque**: o Desfazer não o apaga
   (não apaga nenhum); fica cadastrado, desligado, com o saldo e a trilha.
 - **O mesmo nome duas vezes na mesma categoria do cadastro, um ligado e um desligado antigo**: a comparação
-  usa o ligado; o desligado não é oferecido para religar.
+  usa o ligado; o desligado não é oferecido para religar. Vale também para o parecido: com o X-Bacon
+  desligado a R$ 20 (id 1) e o ligado a R$ 25 (id 3), o "X-Bacon Duplo" do PDF é comparado com o ligado, e,
+  com o X-Bacon também no PDF, "Atualizar" nem aparece (ajuste 4; antes, um toque religava o duplicado
+  antigo a R$ 35 e o Duplo não era cadastrado). Com os dois duplicados ligados, a pergunta pode apontar
+  para um e o PDF trazer o outro: o par se confere pelo nome e pela categoria, e a regra vale igual.
 - **Dois itens do PDF parecidos com o mesmo cadastrado**: são duas perguntas; se as duas atualizarem, vale a
   última.
 - **"Coca" sozinha e "Coca-Cola lata 350ml"**: parecido (a pergunta custa um toque).
@@ -327,10 +343,19 @@ mudar, resumo e desfeita.
 - **Venda que termina enquanto o Desfazer roda**: o Desfazer não apaga, então a venda nunca perde o
   vínculo. O Desfazer trava os criados e os atualizados logo no começo, em ordem de id: uma edição de preço
   na tela de Produtos ao mesmo tempo espera, e a conferência "ninguém mudou depois" não corre com ela.
+- **Venda com dois ou mais produtos da importação ao mesmo tempo que a importação ou o Desfazer**, com os
+  itens em qualquer ordem: é gravada, sem esperar e sem deadlock (ajuste 4; com `FOR UPDATE`, a venda com os
+  itens em ordem de id decrescente caía em "deadlock detected" e era abortada).
 - **Reimportar o mesmo PDF depois do Desfazer**: os produtos que o Desfazer desligou e voltam no PDF, no
   mesmo nome e categoria, são religados e atualizados direto, sem uma pergunta por produto; o resumo diz
   "Trouxe de volta N produtos que o Desfazer tinha desligado", e o novo Desfazer desliga de novo. Com o jeito
   de cadastrar mudado (o produto em outra categoria), ele nasce novo, e o desligado antigo fica como está.
+  O Desfazer dessa reimportação diz à parte o que acontece com eles: "Ao desfazer, os 3 produtos que
+  voltaram ao cardápio saem de novo do caixa e do delivery." (ajuste 4).
+- **O produto que uma reimportação trouxe de volta e o dono depois desligou à mão**: é do dono. A importação
+  A cria a Sopa e é desfeita; B religa a Sopa e fica (o prazo vence); o dono desliga a Sopa na tela de
+  Produtos; na importação C com o mesmo PDF, a Sopa é perguntada ("igual", com "Desligado" e "Religar e
+  atualizar"), e não volta calada com a frase de que o Desfazer a tinha desligado (ajuste 4).
 - **Preço editado na tela de Produtos depois da importação**: o Desfazer não volta esse produto e diz que
   ele foi mudado depois.
 - **Produto criado e apagado à mão antes do Desfazer**: contado como "já tinha sido apagado".
@@ -694,7 +719,8 @@ sendo na tela de Produtos, e os atualizados voltam ao que eram (só se ninguém 
    todos os criados ficam desligados. Conferido, só lendo, que o caixa (`produtoVendavel`, `active !==
    false`) e o delivery (`cardapio_publico` mostra só `p.active`, e `criar_pedido_delivery` recusa produto e
    escolha desligados, em 20270207) respeitam `products.active`; nada do delivery foi mexido. O resultado do
-   Desfazer não tem mais `removidos` (`{desligados, restaurados, mudados_depois, ja_removidos}`). Os tamanhos
+   Desfazer não tem mais `removidos` (`{desligados, restaurados, mudados_depois, ja_removidos}`; o ajuste 4
+   acrescentou `desligados_de_novo`). Os tamanhos
    criados ficam desligados; o grupo "Tamanho" fica guardado com o produto principal desligado, inteiro
    (`grupos_escolha` não tem ligado e desligado próprio): ninguém o vê enquanto o principal está fora, e ele
    volta junto quando o principal volta. **Reimportar depois do Desfazer** não vira uma pergunta por produto:
@@ -718,7 +744,8 @@ sendo na tela de Produtos, e os atualizados voltam ao que eram (só se ninguém 
 6. **Corrida entre uma venda e o Desfazer.** Com o ponto 5, o DELETE saiu, e a venda que termina durante o
    Desfazer nunca perde o vínculo. Além disso, logo depois de ler e conferir o registro, o Desfazer trava de
    uma vez, em ordem de id, os criados e os atualizados do estabelecimento (`PERFORM 1 FROM public.products
-   WHERE id = ANY (v_imp.criados || v_atualizados) AND tenant_id = v_tenant ORDER BY id FOR UPDATE`), para a
+   WHERE id = ANY (v_imp.criados || v_atualizados) AND tenant_id = v_tenant ORDER BY id FOR UPDATE`; `FOR NO
+   KEY UPDATE` desde o ajuste 4, porque `FOR UPDATE` dava deadlock com a venda), para a
    conferência "ninguém mudou depois" dos atualizados não correr com uma edição na tela de Produtos. Em uma
    sessão só não dá para observar a trava de outra; o que o cenário prova em uma sessão é o resultado (blocos
    3 e 17), e a guarda SQL cobra a trava e a posição dela (depois das recusas, antes de desligar). A corrida
@@ -768,7 +795,8 @@ sendo na tela de Produtos, e os atualizados voltam ao que eram (só se ninguém 
     direto, sem pergunta, entra no resumo e no registro, e o novo Desfazer desliga de novo. Prova: bloco 18 do
     cenário 109; `planoDoCardapio.test.js`; `cardapioPeloJarvas.test.js`; componente.
 38. O Desfazer trava os criados e os atualizados logo depois de ler o registro, em ordem de id, antes de
-    mexer, e não confere uso produto por produto. Prova: guarda SQL; bloco 19 do cenário 109.
+    mexer, e não confere uso produto por produto. Prova: guarda SQL; bloco 19 do cenário 109. (A trava é
+    `FOR NO KEY UPDATE` desde o ajuste 4, critério 42.)
 39. Fechar o painel no meio da conversa encerra a conversa: nada é gravado depois, e o OCR para antes da
     próxima página; enquanto grava, a tela diz que fechar não cancela. Prova: componente.
 40. As recusas definitivas do Desfazer (não encontrada, já desfeita, prazo vencido) têm código próprio e não
@@ -812,5 +840,117 @@ Desfazer desliga os cem de uma vez"). Testes novos: 47 (14 no plano, 6 na funç�
 leitura, 4 nos dados do cadastro, 1 nas frases, 15 no componente e 5 na guarda), 4 testes obsoletos da guarda
 removidos; 12 conferências novas no cenário 109 (107 no total). `npm run lint` sem erro; `npm test` 534
 arquivos e 7700 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1235 conferências, 0 falhas,
+com a migration aplicando de novo sem erro. A migration continua não aplicada e a função continua não
+publicada.
+
+## Ajuste 4 da revisão (2026-12-20)
+A revisão independente do ajuste 3 aprovou e deixou quatro pontos menores. Cada um foi conferido no código
+de cdd1baee e visto falhando pelo motivo certo antes de corrigir. A decisão do dono continua valendo: o
+Desfazer só desliga os produtos criados, nunca apaga.
+
+### Os pontos
+1. **O duplicado antigo e desligado abria a brecha do par no PDF.** `idsComParNoPdf` comparava pelo id, e
+   `acharNoCadastro` desempatava pelo primeiro da lista, ligado ou não; o duplicado antigo costuma ter o id
+   menor. Reproduzido com as funções de cdd1baee: o X-Bacon desligado a R$ 20 (id 1) e o ligado a R$ 25
+   (id 3), os dois em Lanches, e o PDF com X-Bacon 25 e X-Bacon Duplo 35. A pergunta do Duplo apontava para
+   o id 1, sem `existenteNoPdf` e com "Atualizar" em destaque; um toque gravava `atualizar=[{id:1, preco:35,
+   religar:true}]` e `criar=[]`, e o caixa ficava com dois X-Bacon ligados (25 e 35) e sem o Duplo.
+   Correção em três camadas: `acharNoCadastro` fica com o ligado no empate (no igual e no parecido, como a
+   pergunta de outra categoria já fazia); `compararComCadastro` marca `existenteNoPdf` pela identidade (o
+   nome e a categoria do cadastrado, `chaveDoProduto`, entre os idênticos e as perguntas "igual"); e
+   `montarGravacao` usa a mesma conferência como última barreira. A identidade cobre o caso que o desempate
+   sozinho não cobre: com os dois duplicados ligados, o empate fica com o id 1, o idêntico do PDF é o id 3,
+   e pelo id a pergunta não levava a marca. Prova: `semelhanca.test.js` (2 testes, "no empate, fica com o
+   ligado..."), `planoDoCardapio.test.js` (5 testes, "ajuste 4 da revisão: o duplicado antigo e desligado
+   não abre a brecha do par no PDF", com o caso da revisão e os dois duplicados ligados), vistos falhando:
+   a pergunta apontava para o id 1 sem a marca, e a gravação devolvia `[{ id: 1, ... }]`.
+2. **A trava do Desfazer dava deadlock com a venda.** `FOR UPDATE` conflita com o `FOR KEY SHARE` que a
+   chave estrangeira de `venda_itens.product_id` pega a cada item gravado. Simulado no Postgres descartável,
+   em duas sessões: a venda grava o item do produto de id maior, espera, e grava o de id menor; no meio, o
+   Desfazer trava em ordem de id. Com a migration de cdd1baee: "ERROR: deadlock detected ... while locking
+   tuple ... SELECT 1 FROM ONLY "public"."products" x WHERE "id" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF
+   x", e a venda abortou ("venda: 0 itens gravados"). **A importação tinha o mesmo defeito**, no passo 6.2
+   (`SELECT ... FOR UPDATE` em cada atualizado, na ordem da lista): a mesma simulação com uma importação que
+   atualiza dois produtos deu o mesmo "deadlock detected", com a venda abortada. Por ser o mesmo defeito, na
+   mesma migration e no mesmo território, as duas travas viraram `FOR NO KEY UPDATE`. Depois: as duas vendas
+   gravadas com os 2 itens, sem esperar. E a trava continua serializando com a tela de Produtos: com uma
+   edição de preço de 2 s aberta, o Desfazer esperou 1,5 s, leu o preço novo e deixou o produto como estava
+   (`mudados_depois: 1`, preço 99). Em uma sessão só não dá para observar a trava de outra; a guarda SQL
+   cobra a forma (`FOR NO KEY UPDATE` nas duas, e nenhum `FOR UPDATE` em `public.products`), vista falhando.
+3. **"Desligado por um Desfazer" pegava o que o dono desligou à mão depois de uma reimportação.** A
+   importação A cria a Sopa e é desfeita; B religa a Sopa e o prazo vence; o dono desliga a Sopa; C, com o
+   mesmo PDF, religava a Sopa sem perguntar e dizia "Trouxe de volta 1 produto que o Desfazer tinha
+   desligado", o que era falso. Correção: `buscarDesligadosPeloDesfazer` lê o registro inteiro (os criados, o
+   antes e o depois dos atualizados, quando foi feita e quando foi desfeita) e a regra pura
+   `idsDesligadosPeloDesfazer` tira da lista o id que uma importação feita depois do Desfazer, e que não foi
+   desfeita, religou (no registro, o antes desligado e o depois ligado: o `religar` e o que voltou). A que
+   religou e também foi desfeita desligou de novo, e o id continua na lista; a que religou antes do Desfazer
+   não conta, porque o Desfazer desligou depois dela. Prova: `cardapioPeloJarvas.test.js` ("tira o que uma
+   reimportação que ficou religou depois do Desfazer", visto falhando: devolvia `[10]`);
+   `planoDoCardapio.test.js` (6 testes da regra, "ajuste 4 da revisão: idsDesligadosPeloDesfazer").
+4. **O Desfazer da reimportação dizia que os que voltaram ao cardápio "voltam ao que eram".** `pedirDesfazer`
+   contava `resumo.atualizar.length`, com os de "De volta ao cardápio" dentro, e no banco eles entram em
+   `restaurados`; a frase não dizia que eles saem de novo do caixa e do delivery. Correção: o banco conta à
+   parte, entre os restaurados, os `desligados_de_novo` (o antes desligado e o depois ligado);
+   `contagemParaDesfazer` separa os que voltaram ao cardápio, na gravação (a marca `religar`) e no registro
+   (o antes desligado e o depois ligado); e as frases dizem "Ao desfazer, os 3 produtos que voltaram ao
+   cardápio saem de novo do caixa e do delivery." e "Importação desfeita. Os 3 produtos que voltaram ao
+   cardápio saíram de novo do caixa e do delivery.". **Um ponto em que o ajuste diverge do pedido, com o
+   motivo:** o pedido diz para contar `resumo.voltaram`, que só tem os que voltaram depois de um Desfazer.
+   O produto desligado à mão que a pessoa mandou religar numa pergunta "igual" ("Religar e atualizar") também
+   volta desligado no Desfazer, e o banco o conta em `desligados_de_novo`; contando só `voltaram`, a
+   confirmação diria "voltam ao que eram" e o resultado diria "saíram de novo do caixa". Então a contagem é a
+   dos religados (a marca `religar`, que os de "De volta ao cardápio" também levam), a mesma regra do
+   registro e do banco. Prova: `conversaDoCardapio.test.js` (3 testes), componente ("pelo resumo: a
+   confirmação e o resultado dizem que os que voltaram saem de novo do caixa e do delivery", "pela tela
+   inicial: o registro conta à parte o que estava desligado e a importação ligou"), vistos falhando: a
+   confirmação dizia "Ao desfazer, os 3 produtos que mudaram voltam ao que eram."; cenário 109, blocos 14 e
+   18, e as respostas exatas dos blocos 2, 3, 11, 15 e 17 com `desligados_de_novo`, vistos falhando com a
+   migration de cdd1baee (a resposta não tinha a chave).
+
+### Critérios novos
+41. O duplicado de mesmo nome na mesma categoria não abre a brecha do par no PDF: o parecido fica com o
+    ligado no empate, o par se confere pelo nome e pela categoria do cadastrado, e a gravação converte em
+    novo o "atualizar" sobre qualquer duplicado de um produto que veio no PDF. Prova: `semelhanca.test.js`;
+    `planoDoCardapio.test.js`.
+42. A importação e o Desfazer travam os produtos com `FOR NO KEY UPDATE`, nunca `FOR UPDATE`: a venda com
+    produtos da importação, em qualquer ordem, não espera nem cai em deadlock, e a edição da tela de Produtos
+    continua sendo esperada. Prova: guarda SQL; a simulação em duas sessões descrita no ponto 2.
+43. O produto que uma importação posterior ao Desfazer, e que ficou, religou não conta mais como desligado
+    pelo Desfazer: desligado à mão depois, ele é perguntado. Prova: `cardapioPeloJarvas.test.js`;
+    `planoDoCardapio.test.js`.
+44. O Desfazer conta à parte os que voltaram ao cardápio com a importação (religados, ou de volta depois de
+    um Desfazer) e diz, na confirmação e no resultado, que eles saem de novo do caixa e do delivery. Prova:
+    blocos 14 e 18 do cenário 109; guarda SQL; `conversaDoCardapio.test.js`; componente.
+
+### Resíduos revistos
+- **Desligado à mão depois de religado na tela de Produtos** (e não por uma importação): o produto que um
+  Desfazer desligou, que alguém religa e depois desliga de novo na tela de Produtos, continua contando como
+  desligado pelo Desfazer, e volta calado na próxima importação. O registro das importações não vê a tela
+  de Produtos; saber disso pediria a data da última mudança do produto, que `products` não tem. O ponto da
+  revisão era a reimportação, e esse caminho está fechado.
+
+### Por que continua intuitivo
+Nenhum botão novo. A pessoa que tem um duplicado antigo no cadastro vê a mesma pergunta que veria sem ele, e
+um toque nunca mais religa o produto errado. A frase do Desfazer diz em palavras do dia a dia o que acontece
+com cada grupo ("os que entraram", "os que voltaram ao cardápio", "os que mudaram"), e ninguém confirma
+achando que um produto vai continuar no caixa. O produto que o dono desligou à mão nunca volta sem
+perguntar. E o caixa não perde venda porque alguém importou ou desfez ao mesmo tempo.
+
+### Resultado do ajuste 4
+44 de 44 critérios em sim. Vistos falhando antes, pelo motivo certo: na semelhança, os 2 novos (o empate
+ficava com o primeiro, desligado); no plano, os 5 do ponto 1 (a pergunta apontava para o id 1 sem a marca e
+a gravação atualizava o duplicado; o teste da identidade, na primeira versão, passou antes da correção
+porque não exercitava o caminho, e foi reescrito com os dois duplicados ligados, quando falhou); os 6 da
+regra `idsDesligadosPeloDesfazer` falharam porque ela não existia, e o defeito do ponto 3 aparece no teste
+dos dados (devolvia `[10]`; os outros 5 são guardas do que a lista já fazia); nas frases, os 3 novos (a
+confirmação dizia "os 3 produtos que mudaram voltam ao que eram"); no componente, os 2 novos; na guarda SQL,
+os 3 (2 reescritos para `FOR NO KEY UPDATE` e o de `desligados_de_novo`). No cenário 109, rodado sem parar
+contra a migration de cdd1baee, as 7 conferências que leem a resposta do Desfazer (blocos 2, 3, 11, 14, 15,
+17 e 18). O deadlock, nas duas simulações de duas sessões (Desfazer e importação), com a migration de
+cdd1baee, e as duas vendas gravadas depois da correção. Testes novos: 20 (2 na semelhança, 11 no plano, 1
+nos dados do cadastro, 3 nas frases, 2 no componente e 1 na guarda), mais 1 teste de dados e 2 da guarda
+reescritos; 1 conferência nova no cenário 109 e 7 ajustadas. `npm run lint` sem erro; `npm test` 534
+arquivos e 7720 testes, verde; `npm run build` limpo; `npm run cenarios-banco` 1236 conferências, 0 falhas,
 com a migration aplicando de novo sem erro. A migration continua não aplicada e a função continua não
 publicada.

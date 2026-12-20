@@ -142,6 +142,27 @@ describe("acharNoCadastro", () => {
     expect(acharNoCadastro("X-Bacon", [])).toBeNull();
     expect(acharNoCadastro("X-Bacon", null)).toBeNull();
   });
+
+  // Ajuste 4 da revisão: com o mesmo nome duas vezes no cadastro, o duplicado
+  // antigo e desligado costuma ter o id menor e vir primeiro na lista.
+  it("no empate, fica com o ligado, e não com o primeiro da lista (o defeito: o duplicado antigo e desligado)", () => {
+    const duplicado = [
+      { id: 1, name: "X-Bacon", price: 20, category: "Lanches", active: false },
+      { id: 3, name: "X-Bacon", price: 25, category: "Lanches", active: true },
+    ];
+    expect(acharNoCadastro("X-Bacon Duplo", duplicado)).toMatchObject({ tipo: "parecido", existente: { id: 3 } });
+    expect(acharNoCadastro("X Bacon", duplicado)).toMatchObject({ tipo: "igual", existente: { id: 3 } });
+  });
+
+  it("sem empate, a nota maior ganha mesmo desligada, e o produto sem a informação de ligado conta como ligado", () => {
+    const lista = [
+      { id: 1, name: "X Bacon Duplo", price: 35, category: "Lanches", active: false },
+      { id: 2, name: "X-Bacon Artesanal da Casa", price: 30, category: "Lanches", active: true },
+    ];
+    expect(acharNoCadastro("X-Bacon Duplo Especial", lista)).toMatchObject({ existente: { id: 1 } });
+    expect(acharNoCadastro("X-Salada", [{ id: 4, name: "X-Salada", active: false }, { id: 5, name: "X Salada" }]))
+      .toMatchObject({ tipo: "igual", existente: { id: 5 } });
+  });
 });
 
 describe("unidade e tamanho", () => {

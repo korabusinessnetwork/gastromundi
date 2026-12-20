@@ -191,13 +191,37 @@ describe("buscarCadastroParaComparar", () => {
 // importações desfeitas do estabelecimento (a RLS só mostra as dele).
 describe("buscarDesligadosPeloDesfazer", () => {
   it("junta os criados das importações desfeitas, em páginas", async () => {
-    consulta.range
-      .mockResolvedValueOnce({ data: [{ criados: [1, 2] }, { criados: [3] }], error: null });
+    consulta.range.mockResolvedValueOnce({
+      data: [
+        { criados: [1, 2], atualizados: [], feita_em: "2026-12-10T10:00:00+00:00", desfeita_em: "2026-12-10T11:00:00+00:00" },
+        { criados: [3], atualizados: [], feita_em: "2026-12-11T10:00:00+00:00", desfeita_em: "2026-12-11T11:00:00+00:00" },
+        { criados: [4], atualizados: [], feita_em: "2026-12-12T10:00:00+00:00", desfeita_em: null },
+      ],
+      error: null,
+    });
     const r = await buscarDesligadosPeloDesfazer();
     expect(r).toEqual({ ids: [1, 2, 3], erro: null });
     expect(from).toHaveBeenCalledWith("jarvas_importacoes_cardapio");
-    expect(consulta.select).toHaveBeenCalledWith("criados");
-    expect(consulta.not).toHaveBeenCalledWith("desfeita_em", "is", null);
+    expect(consulta.select).toHaveBeenCalledWith("criados, atualizados, feita_em, desfeita_em");
+    expect(consulta.order).toHaveBeenCalledWith("id", { ascending: true });
+  });
+
+  it("tira o que uma reimportação que ficou religou depois do Desfazer (ajuste 4 da revisão; o defeito: o dono desligava à mão e o produto voltava calado)", async () => {
+    // A cria a Sopa (10) e é desfeita; B religa a Sopa e fica (o prazo vence);
+    // o dono desliga a Sopa à mão. Na importação C, a Sopa é dele, não do Desfazer.
+    consulta.range.mockResolvedValueOnce({
+      data: [
+        { criados: [10], atualizados: [], feita_em: "2026-12-10T10:00:00+00:00", desfeita_em: "2026-12-10T11:00:00+00:00" },
+        {
+          criados: [],
+          atualizados: [{ id: 10, antes: { price: 10, category: "Sopas", active: false }, depois: { price: 10, category: "Sopas", active: true } }],
+          feita_em: "2026-12-11T10:00:00+00:00",
+          desfeita_em: null,
+        },
+      ],
+      error: null,
+    });
+    expect(await buscarDesligadosPeloDesfazer()).toEqual({ ids: [], erro: null });
   });
 
   it("a leitura que falha devolve o erro, sem lista pela metade", async () => {

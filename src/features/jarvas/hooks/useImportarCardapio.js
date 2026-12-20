@@ -24,7 +24,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { acessoAoCadastroDeCardapio } from "../regras/acessoAoCardapio";
-import { categoriasNovas, podeDesfazer } from "../regras/conversaDoCardapio";
+import { categoriasNovas, podeDesfazer, contagemParaDesfazer } from "../regras/conversaDoCardapio";
 import { novaChaveDeImportacao } from "../regras/chaveDaImportacao";
 import { lerCardapioPeloJarvas, MAX_BYTES_PDF_JARVAS } from "../dados/leituraPeloJarvas";
 import { extrairItensDoCardapio, itensDaLeituraIA, avaliarLeitura } from "@/features/importacao/regras/leituraDoCardapio";
@@ -408,11 +408,13 @@ export function useImportarCardapio({ usuario, moduloHabilitado, aoMudarCadastro
     setEtapa("resumo");
   }
 
+  // Os que voltaram ao cardápio com a importação são contados à parte: o
+  // Desfazer os tira de novo do caixa e do delivery (ajuste 4 da revisão).
   function pedirDesfazer(origem) {
     if (origem === "resumo" && resumo?.id) {
-      setADesfazer({ id: resumo.id, criados: resumo.criar.length, atualizados: resumo.atualizar.length, voltar: "resumo" });
+      setADesfazer({ id: resumo.id, ...contagemParaDesfazer(resumo.criar, resumo.atualizar), voltar: "resumo" });
     } else if (ultima?.id) {
-      setADesfazer({ id: ultima.id, criados: (ultima.criados ?? []).length, atualizados: (ultima.atualizados ?? []).length, voltar: "inicio" });
+      setADesfazer({ id: ultima.id, ...contagemParaDesfazer(ultima.criados, ultima.atualizados), voltar: "inicio" });
     } else {
       return;
     }

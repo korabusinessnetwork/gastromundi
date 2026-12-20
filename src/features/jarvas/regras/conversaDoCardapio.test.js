@@ -9,6 +9,7 @@ import {
   fraseDoDesfazer,
   rotuloDoMetodo,
   fraseDaConfirmacaoDoDesfazer,
+  contagemParaDesfazer,
 } from "./conversaDoCardapio";
 
 // Rodada 218: as frases que o Jarvas diz na conversa do cadastro de cardápio.
@@ -130,6 +131,8 @@ describe("nenhuma frase tem travessão", () => {
       fraseDoResumo({ criados: 2, atualizados: 1, mantidos: 1, iguais: 1 }),
       fraseDoDesfazer({ desligados: 1, restaurados: 1, mudados_depois: 1, ja_removidos: 1 }),
       fraseDaConfirmacaoDoDesfazer({ criados: 2, atualizados: 1 }),
+      fraseDaConfirmacaoDoDesfazer({ criados: 2, atualizados: 1, voltaram: 3 }),
+      fraseDoDesfazer({ desligados: 2, restaurados: 3, desligados_de_novo: 2, mudados_depois: 0, ja_removidos: 0 }),
       fraseDoResumo({ criados: 1, atualizados: 1, mantidos: 1, iguais: 0, voltaram: 2 }),
       rotuloDoMetodo({ categorias: "secoes", tamanhos: "um_por_tamanho" }),
     ];
@@ -151,5 +154,44 @@ describe("fraseDaConfirmacaoDoDesfazer", () => {
   it("importação só com atualizações: não fala em desligar nem apagar", () => {
     expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 1 })).toBe("Ao desfazer, o produto que mudou volta ao que era.");
     expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 3 })).toBe("Ao desfazer, os 3 produtos que mudaram voltam ao que eram.");
+  });
+});
+
+describe("ajuste 4 da revisão: o Desfazer de uma reimportação diz à parte os que voltaram ao cardápio", () => {
+  // O defeito: os que voltaram ao cardápio (religados, ou de volta depois de
+  // um Desfazer) entravam em "os 3 que mudaram voltam ao que eram", e a frase
+  // não dizia que eles saem de novo do caixa e do delivery.
+  it("a confirmação conta à parte os que voltaram ao cardápio e diz que eles saem de novo do caixa e do delivery", () => {
+    expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 0, voltaram: 3 }))
+      .toBe("Ao desfazer, os 3 produtos que voltaram ao cardápio saem de novo do caixa e do delivery.");
+    expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 0, voltaram: 1 }))
+      .toBe("Ao desfazer, o produto que voltou ao cardápio sai de novo do caixa e do delivery.");
+    expect(fraseDaConfirmacaoDoDesfazer({ criados: 2, atualizados: 1, voltaram: 3 }))
+      .toBe("Ao desfazer, os 2 produtos que entraram saem do caixa e do delivery e ficam desligados no cadastro; os 3 que voltaram ao cardápio saem de novo do caixa e do delivery; o que mudou volta ao que era. Para apagar de vez, use a tela de Produtos.");
+    expect(fraseDaConfirmacaoDoDesfazer({ criados: 0, atualizados: 2, voltaram: 1 }))
+      .toBe("Ao desfazer, o produto que voltou ao cardápio sai de novo do caixa e do delivery; os 2 que mudaram voltam ao que eram.");
+  });
+
+  it("o resultado também: o banco conta quantos dos que voltaram ao que eram saíram de novo do caixa", () => {
+    expect(fraseDoDesfazer({ desligados: 0, restaurados: 3, desligados_de_novo: 3, mudados_depois: 0, ja_removidos: 0 }))
+      .toBe("Importação desfeita. Os 3 produtos que voltaram ao cardápio saíram de novo do caixa e do delivery.");
+    expect(fraseDoDesfazer({ desligados: 2, restaurados: 2, desligados_de_novo: 1, mudados_depois: 0, ja_removidos: 0 }))
+      .toBe("Importação desfeita. Os 2 produtos que entraram saíram do caixa e do delivery e ficaram desligados no cadastro; o que voltou ao cardápio saiu de novo do caixa e do delivery; o que mudou voltou ao que era. Para apagar de vez, use a tela de Produtos.");
+    expect(fraseDoDesfazer({ desligados: 0, restaurados: 1, desligados_de_novo: 1, mudados_depois: 2, ja_removidos: 0 }))
+      .toBe("Importação desfeita. O produto que voltou ao cardápio saiu de novo do caixa e do delivery. 2 produtos foram mudados depois da importação e ficaram como estão.");
+  });
+
+  it("contagemParaDesfazer separa os que voltaram ao cardápio, no formato da gravação e no do registro", () => {
+    // Da gravação (o resumo): a marca religar, também nos que voltaram depois de um Desfazer.
+    expect(contagemParaDesfazer([1, 2], [
+      { id: 5, religar: true, voltou: true }, { id: 6, religar: true }, { id: 7, antes: { preco: 10, categoria: "Lanches" } },
+    ])).toEqual({ criados: 2, atualizados: 1, voltaram: 2 });
+    // Do registro (a tela inicial): o antes desligado e o depois ligado.
+    expect(contagemParaDesfazer([], [
+      { id: 5, antes: { price: 10, category: "Sopas", active: false }, depois: { price: 12, category: "Sopas", active: true } },
+      { id: 6, antes: { price: 10, category: "Sopas", active: true }, depois: { price: 12, category: "Sopas", active: true } },
+      { id: 7, antes: { price: 10, category: "Sopas", active: false }, depois: { price: 12, category: "Sopas", active: false } },
+    ])).toEqual({ criados: 0, atualizados: 2, voltaram: 1 });
+    expect(contagemParaDesfazer(null, null)).toEqual({ criados: 0, atualizados: 0, voltaram: 0 });
   });
 });

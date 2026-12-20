@@ -775,3 +775,50 @@ describe("ajuste 3 da revisão: fechar no meio não grava", () => {
     expect(await screen.findByText(/Se você fechar agora, o cadastro termina do mesmo jeito/)).toBeInTheDocument();
   });
 });
+
+describe("ajuste 4 da revisão: o Desfazer de uma reimportação diz à parte os que voltaram ao cardápio", () => {
+  it("pelo resumo: a confirmação e o resultado dizem que os que voltaram saem de novo do caixa e do delivery (o defeito: 'os 3 que mudaram voltam ao que eram')", async () => {
+    dados.buscarMetodoDoCardapio.mockResolvedValue({ metodo: { categorias: "secoes", secoes: {} }, indisponivel: false, erro: null });
+    dados.buscarCadastroParaComparar.mockResolvedValue({
+      data: [produto(31, "X-Bacon", 28, "Lanches", false), produto(32, "X-Salada", 24, "Lanches", false), produto(33, "Suco", 9, "Bebidas", false)],
+      error: null,
+    });
+    dados.buscarDesligadosPeloDesfazer.mockResolvedValue({ ids: [31, 32, 33], erro: null });
+    dados.gravarImportacaoDoCardapio.mockResolvedValue({
+      resultado: { id: "imp-2", criados: 0, atualizados: 3, grupos: 0, ids: [], desfazer_ate: new Date(Date.now() + 86400000).toISOString() }, erro: null,
+    });
+    dados.desfazerImportacaoDoCardapio.mockResolvedValue({
+      resultado: { desligados: 0, restaurados: 3, desligados_de_novo: 3, mudados_depois: 0, ja_removidos: 0 }, erro: null,
+    });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await enviar();
+    expect(await screen.findByText("Pronto. Trouxe de volta 3 produtos que o Desfazer tinha desligado.")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Desfazer esta importação" }));
+    expect(screen.getByText("Ao desfazer, os 3 produtos que voltaram ao cardápio saem de novo do caixa e do delivery.")).toBeInTheDocument();
+    expect(screen.queryByText(/mudaram/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Sim, desfazer" }));
+    expect(await screen.findByText("Importação desfeita. Os 3 produtos que voltaram ao cardápio saíram de novo do caixa e do delivery.")).toBeInTheDocument();
+  });
+
+  it("pela tela inicial: o registro conta à parte o que estava desligado e a importação ligou", async () => {
+    dados.buscarUltimaImportacaoDoCardapio.mockResolvedValue({
+      importacao: {
+        id: "imp-9",
+        arquivo: "menu.pdf",
+        criados: [1, 2],
+        atualizados: [
+          { id: 3, antes: { price: 10, category: "Sopas", active: false }, depois: { price: 12, category: "Sopas", active: true } },
+          { id: 4, antes: { price: 20, category: "Lanches", active: true }, depois: { price: 22, category: "Lanches", active: true } },
+        ],
+        feita_em: new Date().toISOString(),
+        desfazer_ate: new Date(Date.now() + 3600000).toISOString(),
+        desfeita_em: null,
+      },
+      erro: null,
+    });
+    render(<ImportarCardapio onFechar={() => {}} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Desfazer esta importação" }));
+    expect(screen.getByText("Ao desfazer, os 2 produtos que entraram saem do caixa e do delivery e ficam desligados no cadastro; o que voltou ao cardápio sai de novo do caixa e do delivery; o que mudou volta ao que era. Para apagar de vez, use a tela de Produtos.")).toBeInTheDocument();
+  });
+});
