@@ -38,6 +38,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Salvar um subproduto com a janela aberta enquanto uma venda baixava o estoque não volta mais a quantidade de antes." },
       { tipo: "melhoria", texto: "Com o estabelecimento bloqueado pela mensalidade, o estoque também não baixa nem soma." },
       { tipo: "interno", texto: "A senha para mudar a quantidade do subproduto e o estoque respeitando a mensalidade passaram a valer no banco em uso." },
+      { tipo: "interno", texto: "O Jarvas passou por um diagnóstico completo e ganhou o desenho do Jarvas econômico, com perguntas prontas sem custo e a IA só para o que foge delas, que guia as próximas melhorias." },
       { tipo: "corrigido", texto: "Se a gravação do subproduto falhar sem internet, a lista é relida quando a conexão volta, e a tela avisa quando não dá para saber se a gravação entrou." },
       { tipo: "melhoria", texto: "Com o estabelecimento bloqueado pela mensalidade, o que foi feito sem internet espera guardado no aparelho e sobe sozinho quando a mensalidade for paga." },
       { tipo: "melhoria", texto: "Com um garçom logado no aparelho, as vendas feitas sem internet esperam um caixa, gerente ou admin entrar para subir. As comandas continuam subindo." },

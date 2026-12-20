@@ -3,6 +3,21 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## T. Jarvas: avaliação, alerta, teto de gasto e frases de teste (rodadas 216, 217 e 221)
+
+1. **Rodar a avaliação de 19 perguntas da rodada 216** no seu computador, com a chave "jarvas-avaliacao"
+   (branch `claude/rodada-216-jarvas-assunto`, comando `node scripts/jarvas-avaliacao.mjs`). Sem 19 de 19,
+   a rodada não entra na `main` e a função não sobe. É o que segura a 221 e a 217.
+2. **Alerta por e-mail no Sentry** (I-07): criar a regra de "novo problema". É condição para publicar a
+   função nova do Jarvas, porque a tela vai dizer "A equipe de suporte já foi avisada".
+3. **Workspace e chave só do Jarvas no console da Anthropic**, com teto de US$ 50 por mês e alertas por
+   e-mail em US$ 10 e US$ 25. Trocar o segredo `ANTHROPIC_API_KEY` do Supabase pela chave nova. Apagar a
+   chave antiga.
+4. **Depois da rodada 221**: rodar uma vez a medição real de tokens (contagem gratuita e a avaliação com o
+   gasto impresso). Ela fecha os limites de 10 e 50 perguntas livres por dia.
+5. **Antes de a resposta direta ao texto digitado ligar (rodada 217)**: você, um gerente e um caixa
+   escrevem de 30 a 50 perguntas cada, do jeito que falam, para testar o reconhecimento.
+
 ## S. Quantidade do subproduto com a senha e o estoque respeitando a mensalidade (rodada 214, TD048 item 1)
 
 1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: as cinco funções iguais às da migration, uma versão de cada e só para quem está logado, o gatilho do saldo do subproduto ligado, a coluna e a regra de um item na trilha, a recusa da mensalidade nas três funções, o vigia sem diferença e com a 20270216 registrada. Agora: cada aparelho na versão nova]** **Aplicar a migration `20270216_estoque_de_subproduto_e_mensalidade` depois do deploy do app e com cada
