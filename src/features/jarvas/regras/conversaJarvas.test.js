@@ -4,6 +4,7 @@ import { join } from "path";
 import {
   AVISO_RESPOSTA_CORTADA,
   ERRO_FALHA_DA_IA,
+  ERRO_IA_FORA_DO_AR,
   ESFORCO_JARVAS,
   FIM_DADOS,
   FRASE_FORA_DO_ASSUNTO,
@@ -23,6 +24,7 @@ import {
 } from "../../../../supabase/functions/_shared/conversaJarvas.ts";
 import { MODELO_JARVAS_PADRAO } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
 import { sanitizarHistorico } from "../../../../supabase/functions/_shared/guardaEntrada.ts";
+import { lerDsnSentry, montarEnvelopeSentry } from "../../../../supabase/functions/_shared/sentry.ts";
 
 // Rodada 216: o Jarvas responde só sobre o negócio e o sistema, com o
 // Claude Haiku 5.5. Nenhum teste aqui chama a API de verdade: o fetch global
@@ -351,7 +353,7 @@ describe("leitura da resposta do Claude", () => {
   });
 
   it("frases de tela: curtas, sem travessão, sem emoji, e a recusa diz com o que ajuda", () => {
-    for (const f of [FRASE_FORA_DO_ASSUNTO, FRASE_RECUSA_DE_SEGURANCA, AVISO_RESPOSTA_CORTADA, FRASE_RESPOSTA_VAZIA, ERRO_FALHA_DA_IA]) {
+    for (const f of [FRASE_FORA_DO_ASSUNTO, FRASE_RECUSA_DE_SEGURANCA, AVISO_RESPOSTA_CORTADA, FRASE_RESPOSTA_VAZIA, ERRO_FALHA_DA_IA, ERRO_IA_FORA_DO_AR]) {
       expect(f).not.toContain("—");
       expect(f).not.toMatch(EMOJI);
       expect(f.length).toBeLessThanOrEqual(180);
@@ -394,14 +396,16 @@ describe("consultarJarvas com fetch falso", () => {
     expect(JSON.parse(chamadas[0].init.body)).toEqual(p);
   });
 
-  it("erro HTTP da API: frase genérica para a tela, status no log", async () => {
+  it("erro HTTP da API que passa sozinho (500): frase de tentar de novo, status no log", async () => {
+    // Ajuste da revisão (A-7): o 400 deste teste virou erro de configuração,
+    // coberto no bloco próprio abaixo; o caminho genérico segue com o 500.
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const fetchFalso = async () => respostaFalsa(400, '{"error":{"message":"role system is not supported"}}');
+      const fetchFalso = async () => respostaFalsa(500, '{"type":"error","error":{"type":"api_error","message":"Internal server error"}}');
       const r = await consultarJarvas({ fetch: fetchFalso, apiKey: "chave-falsa", pedido: pedido() });
       expect(r).toEqual({ ok: false, mensagem: ERRO_FALHA_DA_IA });
       expect(log).toHaveBeenCalled();
-      expect(String(log.mock.calls[0])).toMatch(/400/);
+      expect(String(log.mock.calls[0])).toMatch(/500/);
       expect(String(log.mock.calls[0])).not.toMatch(/chave-falsa/);
     } finally {
       log.mockRestore();
@@ -417,6 +421,178 @@ describe("consultarJarvas com fetch falso", () => {
   it("corpo de sucesso que não é JSON: frase genérica", async () => {
     const fetchFalso = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("x"); }, text: async () => "x" });
     expect(await consultarJarvas({ fetch: fetchFalso, apiKey: "k", pedido: pedido() })).toEqual({ ok: false, mensagem: ERRO_FALHA_DA_IA });
+  });
+});
+
+// Ajuste da revisão da rodada 216 (A-7, raio-x do Jarvas de 2026-12-20): em
+// 19/12 a chave da Anthropic caiu e ninguém soube, porque o erro HTTP só ia
+// para o log. Erro de configuração da conta (chave, crédito, permissão,
+// modelo, teto de gasto do mês) avisa a equipe pelo Sentry, só com o status e
+// o tipo; o que passa sozinho (limite por minuto, sobrecarga, falha interna)
+// não avisa e a tela continua pedindo para tentar de novo.
+describe("erro de configuração da API avisa a equipe (ajuste da revisão, A-7)", () => {
+  const CHAVE = "sk-ant-api03-chave-secreta-de-teste";
+  const PERGUNTA = "Quanto o cliente Joao Pereira gastou ontem?";
+  const ID_DO_PEDIDO = "req_011CSHoEeqs5C35K2UUqR7Fy";
+  const DSN = "https://chavepublica@o1.ingest.sentry.io/123";
+
+  function corpoDeErro(tipo, mensagem, extra = {}) {
+    return JSON.stringify({ type: "error", error: { type: tipo, message: mensagem, ...extra }, request_id: ID_DO_PEDIDO });
+  }
+  function resposta(status, corpo) {
+    return { ok: false, status, json: async () => JSON.parse(corpo), text: async () => corpo };
+  }
+  async function consultarCom(status, corpo, { comAviso = true } = {}) {
+    const avisarEquipe = vi.fn();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const r = await consultarJarvas({
+        fetch: async () => resposta(status, corpo),
+        apiKey: CHAVE,
+        pedido: pedido({ pergunta: PERGUNTA }),
+        ...(comAviso ? { avisarEquipe } : {}),
+      });
+      return { r, avisarEquipe };
+    } finally {
+      log.mockRestore();
+    }
+  }
+
+  const MENSAGEM_DE_CREDITO =
+    "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.";
+  const DE_CONFIGURACAO = [
+    ["401, chave inválida ou revogada", 401, "authentication_error", "invalid x-api-key"],
+    ["400, sem crédito", 400, "invalid_request_error", MENSAGEM_DE_CREDITO],
+    ["402, cobrança recusada", 402, "billing_error", "Your account has a billing issue."],
+    ["403, chave sem permissão", 403, "permission_error", "Your API key does not have permission to use the specified resource."],
+    ["404, modelo retirado", 404, "not_found_error", "model: claude-haiku-5-5"],
+  ];
+
+  it("a frase da tela diz que está fora do ar e que o suporte já sabe, sem pedir para tentar de novo", () => {
+    expect(ERRO_IA_FORA_DO_AR).toBe("O assistente está fora do ar no momento. A equipe de suporte já foi avisada.");
+    expect(ERRO_IA_FORA_DO_AR).not.toMatch(/\b(tente|tentar|novamente|de novo)\b/i);
+    // A falha que passa sozinha continua pedindo para tentar de novo.
+    expect(ERRO_FALHA_DA_IA).toMatch(/Tente novamente/);
+  });
+
+  it.each(DE_CONFIGURACAO)("%s: a tela diz fora do ar e a equipe recebe só o status e o tipo", async (_nome, status, tipo, mensagem) => {
+    const { r, avisarEquipe } = await consultarCom(status, corpoDeErro(tipo, mensagem));
+    // ok: false, então a função responde 502 e a pergunta do dia volta.
+    expect(r).toEqual({ ok: false, mensagem: ERRO_IA_FORA_DO_AR });
+    expect(avisarEquipe).toHaveBeenCalledTimes(1);
+    const [erro] = avisarEquipe.mock.calls[0];
+    expect(erro).toBeInstanceOf(Error);
+    expect(erro.name).toBe("ErroDeConfiguracaoDaIA");
+    expect(erro.message).toBe(`A API da IA recusou o pedido por configuração: status ${status}, tipo ${tipo}`);
+  });
+
+  it.each(DE_CONFIGURACAO)("%s: nada sensível no aviso nem no envelope que vai ao Sentry", async (_nome, status, tipo, mensagem) => {
+    const { avisarEquipe } = await consultarCom(status, corpoDeErro(tipo, mensagem));
+    const [erro] = avisarEquipe.mock.calls[0];
+    const envelope = montarEnvelopeSentry(lerDsnSentry(DSN), "jarvas-assistente", erro, { id: "a".repeat(32) });
+    for (const texto of [erro.message, erro.stack, envelope]) {
+      expect(texto).not.toContain(CHAVE);
+      expect(texto).not.toContain("chave-secreta");
+      expect(texto).not.toContain("Joao");
+      expect(texto).not.toContain("gastou");
+      expect(texto).not.toContain(mensagem);
+      expect(texto).not.toContain(ID_DO_PEDIDO);
+      expect(texto).not.toContain("Lanchonete Exemplo");
+    }
+    expect(envelope).toContain(`status ${status}, tipo ${tipo}`);
+    expect(envelope).toContain('"funcao":"jarvas-assistente"');
+  });
+
+  it("429 do teto de gasto do mês não passa sozinho: avisa, com o código, e a tela diz fora do ar", async () => {
+    const corpo = corpoDeErro("rate_limit_error", "You have reached your specified API usage limits.", {
+      details: { error_code: "enforced_spend_limit_reached" },
+    });
+    const { r, avisarEquipe } = await consultarCom(429, corpo);
+    expect(r).toEqual({ ok: false, mensagem: ERRO_IA_FORA_DO_AR });
+    expect(avisarEquipe).toHaveBeenCalledTimes(1);
+    expect(avisarEquipe.mock.calls[0][0].message).toBe(
+      "A API da IA recusou o pedido por configuração: status 429, tipo rate_limit_error, código enforced_spend_limit_reached",
+    );
+  });
+
+  it.each([
+    ["429, limite por minuto", 429, "rate_limit_error", "Number of request tokens has exceeded your per-minute rate limit"],
+    ["529, API sobrecarregada", 529, "overloaded_error", "Overloaded"],
+    ["500, falha interna da API", 500, "api_error", "Internal server error"],
+    ["504, demora da API", 504, "timeout_error", "Request timed out"],
+  ])("%s: passa sozinho, a tela pede para tentar de novo e ninguém é avisado", async (_nome, status, tipo, mensagem) => {
+    const { r, avisarEquipe } = await consultarCom(status, corpoDeErro(tipo, mensagem));
+    expect(r).toEqual({ ok: false, mensagem: ERRO_FALHA_DA_IA });
+    expect(avisarEquipe).not.toHaveBeenCalled();
+  });
+
+  it("corpo de erro que não é JSON, ou tipo e código estranhos: avisa pelo status, sem copiar o texto", async () => {
+    const casos = [
+      [401, `<html>401 Unauthorized ${CHAVE}</html>`],
+      [401, JSON.stringify({ error: { type: `${PERGUNTA} ${CHAVE}`, message: "x" } })],
+      [403, JSON.stringify({ error: { type: ["permission_error"], message: "x" } })],
+      [404, "null"],
+      [404, ""],
+    ];
+    for (const [status, corpo] of casos) {
+      const { r, avisarEquipe } = await consultarCom(status, corpo);
+      expect(r).toEqual({ ok: false, mensagem: ERRO_IA_FORA_DO_AR });
+      expect(avisarEquipe.mock.calls[0][0].message).toBe(`A API da IA recusou o pedido por configuração: status ${status}, tipo desconhecido`);
+    }
+    // Código que não é um nome simples não entra no aviso.
+    const comCodigoEstranho = corpoDeErro("authentication_error", "x", { details: { error_code: `${CHAVE}!` } });
+    const { avisarEquipe } = await consultarCom(401, comCodigoEstranho);
+    expect(avisarEquipe.mock.calls[0][0].message).toBe("A API da IA recusou o pedido por configuração: status 401, tipo authentication_error");
+  });
+
+  it("sem quem avisar (roteiro de avaliação), a leitura é a mesma e nada quebra", async () => {
+    const { r } = await consultarCom(401, corpoDeErro("authentication_error", "invalid x-api-key"), { comAviso: false });
+    expect(r).toEqual({ ok: false, mensagem: ERRO_IA_FORA_DO_AR });
+  });
+
+  it("resposta 200 não avisa ninguém", async () => {
+    const avisarEquipe = vi.fn();
+    const fetchFalso = async () => ({ ok: true, status: 200, json: async () => ({ stop_reason: "end_turn", content: [{ type: "text", text: "Ok." }] }), text: async () => "" });
+    await consultarJarvas({ fetch: fetchFalso, apiKey: CHAVE, pedido: pedido(), avisarEquipe });
+    expect(avisarEquipe).not.toHaveBeenCalled();
+  });
+});
+
+// O 400 agora quer dizer "configuração": nada que a pessoa digite pode
+// provocar um 400 e virar um falso "fora do ar" com aviso à equipe.
+describe("o pedido nunca leva texto que a API recusa com 400 (ajuste da revisão, A-7)", () => {
+  const meioEmoji = String.fromCodePoint(0x1f600).slice(0, 1);
+  const outraMetade = String.fromCodePoint(0x1f600).slice(1);
+  const emojiInteiro = String.fromCodePoint(0x1f600);
+
+  function textosDoPedido(p) {
+    const textos = [];
+    for (const m of p.messages) {
+      if (typeof m.content === "string") textos.push(m.content);
+      else for (const b of m.content) textos.push(b.text);
+    }
+    return textos;
+  }
+
+  it("metade de um emoji (cortada no histórico ou mandada de propósito) sai trocada, e o emoji inteiro fica", () => {
+    const p = pedido({
+      historico: [
+        { role: "user", content: `Oi ${meioEmoji}` },
+        { role: "assistant", content: `Resposta longa cortada no meio ${meioEmoji}` },
+        { role: "user", content: `${outraMetade} fim` },
+      ],
+      pergunta: `Vendas ${meioEmoji} de hoje ${emojiInteiro}`,
+    });
+    for (const t of textosDoPedido(p)) expect(t.isWellFormed()).toBe(true);
+    expect(JSON.stringify(p)).not.toMatch(/\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f])/i);
+    expect(p.messages.at(-2).content.at(-1).text).toBe(`Vendas \uFFFD de hoje ${emojiInteiro}`);
+    expect(p.messages[0].content).toBe("Oi \uFFFD");
+  });
+
+  it("texto bem formado passa igual", () => {
+    const p = pedido({ historico: [{ role: "user", content: "Café com pão" }], pergunta: "Quanto vendi?" });
+    expect(p.messages[0].content).toBe("Café com pão");
+    expect(p.messages.at(-2).content.at(-1).text).toBe("Quanto vendi?");
   });
 });
 
@@ -439,5 +615,16 @@ describe("jarvas-assistente usa o módulo da conversa", () => {
     expect(trecho).toMatch(/if \(!leitura\.ok\)/);
     expect(trecho).toMatch(/502/);
     expect(trecho).toMatch(/respondeu = true/);
+  });
+
+  it("a consulta recebe o aviso ao Sentry com o nome da função (ajuste da revisão, A-7)", () => {
+    expect(fonte).toMatch(/consultarJarvas\(\{[^}]*avisarEquipe: \(erro\) => avisarSentry\("jarvas-assistente", erro\)/);
+  });
+
+  it("pergunta só com espaços é recusada antes de gastar a pergunta do dia e de chamar a API (ajuste da revisão, A-7)", () => {
+    const validacao = fonte.indexOf("!pergunta.trim()");
+    expect(validacao).toBeGreaterThan(-1);
+    expect(validacao).toBeLessThan(fonte.indexOf("jarvas_consumir_pergunta"));
+    expect(validacao).toBeLessThan(fonte.indexOf("consultarJarvas("));
   });
 });

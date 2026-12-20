@@ -31,6 +31,12 @@ responder e o modelo que responde:
   cru.
 - **Avaliação.** Um roteiro (`scripts/jarvas-avaliacao.mjs`) para o integrador rodar com a chave, antes
   de publicar a função: 19 perguntas com o mesmo pedido da função, e quantas foram tratadas certo.
+- **IA fora do ar por configuração** (ajuste da revisão, seção 11). Quando a API recusa o pedido por
+  causa da conta (chave inválida ou revogada, sem crédito, cobrança, permissão, modelo retirado, teto de
+  gasto do mês), a equipe é avisada pelo Sentry só com o status, o tipo e o código do erro, e a tela diz
+  "O assistente está fora do ar no momento. A equipe de suporte já foi avisada.", sem pedir para tentar
+  de novo. Limite por minuto, sobrecarga e falha interna da API continuam com "Tente novamente" e sem
+  aviso. Nos dois casos a pergunta do dia volta.
 
 Por que continua intuitivo: a tela é a mesma, e a conversa vazia passou a dizer, antes da primeira
 pergunta, do que o Jarvas fala e que pergunta de outro assunto não é respondida e conta no limite do
@@ -38,12 +44,14 @@ dia (prevenção antes do erro). A recusa chega no mesmo balão de resposta do J
 balcão, e já diz o que a pessoa pode perguntar em vez de só dizer não. O "como faço" responde com os
 nomes que a pessoa vê na tela, e nunca com um caminho inventado. Nada de código de
 erro, nome de modelo ou "violação de política" aparece. Resposta cortada mostra o que veio e diz o que
-fazer (pedir uma parte de cada vez).
+fazer (pedir uma parte de cada vez). Quando a IA cai por configuração, a tela não manda a pessoa tentar de
+novo à toa: diz que está fora do ar e que o suporte já sabe, então ela segue o trabalho sem insistir.
 
 ## 2. Fora de escopo
 - A camada de dados do app (`jarvasAssistente.js`): não mudou. A recusa chega em `resposta`, que a tela
   já mostra como fala do Jarvas. Da tela (`JarvasPanel.jsx`) mudou só o texto da conversa vazia (ajuste
-  da revisão).
+  da revisão). A frase de fora do ar (seção 11) nasce na função e chega pelo campo `error`, que a camada de
+  dados e a tela já mostravam como fala do Jarvas; nenhuma das duas mudou para isso.
 - `supabase/functions/_shared/guardaEntrada.ts` (o `sanitizarHistorico`) e `cors.ts`: usados por outras
   funções, ficaram como estavam. O descarte da fala do Jarvas antes da primeira fala do usuário foi feito
   no módulo novo.
@@ -105,7 +113,8 @@ fazer (pedir uma parte de cada vez).
     outro jeito.". Só erro HTTP da API, falha de rede e corpo ilegível (não é JSON, não é objeto ou não
     tem a lista `content`) são falhas: 502 (ou 500, na falha de rede) com frase amigável, e a pergunta
     volta pelo `finally` de sempre. Na construção a resposta vazia devolvia a pergunta; o ajuste da
-    revisão mudou (seção 9, ponto 5).
+    revisão mudou (seção 9, ponto 5). Entre os erros HTTP, o de configuração da conta leva a frase de fora
+    do ar e avisa a equipe; o resto leva a de tentar de novo (seção 11).
   - **Recusa de segurança** (`stop_reason: "refusal"`): frase própria, texto parcial descartado, e a
     categoria vai só para o log da função (`console.warn`), para diagnosticar falso positivo. O Haiku 5.5
     não tem troca automática de modelo na recusa, e nenhuma foi ligada.
@@ -117,17 +126,20 @@ fazer (pedir uma parte de cada vez).
 ## 4. Arquivos afetados
 - `supabase/functions/_shared/conversaJarvas.ts` (novo): instruções, guia das telas
   (`GUIA_DO_SISTEMA`), lembrete, frases de tela, bloco de dados com a marca neutralizada, pedido à API
-  (`montarPedidoJarvas`), leitura da resposta (`lerRespostaClaude`) e a chamada com `fetch` por
-  parâmetro (`consultarJarvas`).
+  (`montarPedidoJarvas`, com o texto da conversa bem formado), leitura da resposta (`lerRespostaClaude`),
+  a chamada com `fetch` e o aviso à equipe por parâmetro (`consultarJarvas`) e a classificação do erro de
+  configuração (`avisoDeConfiguracao`, seção 11).
 - `supabase/functions/_shared/limiteJarvas.ts`: `MODELO_JARVAS_PADRAO` vira `claude-haiku-5-5`;
   `modeloDoJarvas` aceita só Haiku 5.5 ou mais novo.
 - `supabase/functions/jarvas-assistente/index.ts`: usa o módulo novo; nome do estabelecimento e da pessoa
-  entram no bloco de dados; recusa e fora do assunto contam, falha devolve a pergunta.
+  entram no bloco de dados; recusa e fora do assunto contam, falha devolve a pergunta; o aviso de erro de
+  configuração vai ao Sentry (`avisarSentry`, sem mudar `_shared/sentry.ts`) e a pergunta só com espaços é
+  recusada antes de gastar a pergunta do dia (seção 11).
 - `scripts/jarvas-avaliacao.mjs` (novo): roteiro de avaliação com a chave.
 - `docs/03_REGRAS_DE_NEGOCIO/JARVAS.md`: seção "Assistente conversacional: assunto e modelo".
 - `src/components/shared/JarvasPanel.jsx`: só o texto da conversa vazia (ajuste da revisão).
-- Testes: `src/features/jarvas/regras/conversaJarvas.test.js` (novo, 33 casos depois do ajuste),
-  `src/components/shared/JarvasPanel.test.jsx` (novo, 2 casos) e
+- Testes: `src/features/jarvas/regras/conversaJarvas.test.js` (novo, 57 casos depois do ajuste A-7),
+  `src/components/shared/JarvasPanel.test.jsx` (novo, 5 casos) e
   `src/features/jarvas/regras/limiteJarvas.test.js` (dois casos novos do modelo; o caso que aceitava o
   Haiku 4.5 saiu).
 
@@ -169,13 +181,15 @@ teste chama a API: o `fetch` global é trocado por um que lança erro, e cada te
     (critério 24); corpo que não é resposta da API vira erro amigável. Prova: C "resposta cortada pelo
     tamanho mostra o que veio e avisa", "resposta sem texto (só pensamento até o teto, ou espaços)" e
     "corpo que não é uma resposta da API".
-14. As frases de tela são curtas, sem travessão nem emoji, e a de fora do assunto diz com o que ajuda.
-    Prova: C "frases de tela".
+14. As frases de tela (inclusive a de fora do ar, seção 11) são curtas, sem travessão nem emoji, e a de
+    fora do assunto diz com o que ajuda. Prova: C "frases de tela".
 15. A chamada vai para `https://api.anthropic.com/v1/messages`, POST, com `x-api-key`,
     `anthropic-version: 2023-06-01` e o corpo igual ao pedido montado. Prova: C "manda o pedido montado,
     com a chave e a versão da API, e lê a resposta".
-16. Erro HTTP da API vira a frase genérica, com o status no log e sem a chave no log; corpo de sucesso
-    ilegível também. Prova: C "erro HTTP da API" e "corpo de sucesso que não é JSON".
+16. Erro HTTP da API que passa sozinho (500, 504, 429 comum, 529) vira a frase genérica de tentar de novo,
+    com o status no log e sem a chave no log; corpo de sucesso ilegível também. O erro de configuração tem
+    critérios próprios (29 a 37). Prova: C "erro HTTP da API que passa sozinho (500)" (era o 400, que virou
+    erro de configuração) e "corpo de sucesso que não é JSON".
 17. A função usa o módulo (sem prompt próprio, sem URL da API, sem `max_tokens: 1024`), o histórico
     passa pelo sanitizador, a falha responde 502 sem marcar como respondida, e o resto marca. Prova: C
     "o pedido e a leitura vêm de conversaJarvas" e "recusa, fora do assunto e resposta vazia contam como
@@ -184,7 +198,8 @@ teste chama a API: o `fetch` global é trocado por um que lança erro, e cada te
     antes de gastar a pergunta, corpo por `lerCorpoJson`, sem marca no `index.ts`).
 18. Os dois módulos passam no verificador de tipos estrito. Prova: `npx tsc --noEmit --strict` sobre
     `conversaJarvas.ts` e `limiteJarvas.ts`, e sobre um arquivo de uso com o `fetch` global (sem Deno no
-    ambiente, o `index.ts` não é checado).
+    ambiente, o `index.ts` não é checado). Refeito no ajuste A-7 com o uso de `avisarEquipe` igual ao do
+    `index.ts` e a chamada sem ele, como no roteiro: saída 0.
 19. O roteiro de avaliação não manda nada sem a chave e conta certo. Prova: sem `ANTHROPIC_API_KEY`, sai
     com 1 e "Nada foi enviado." (o `fetch` falso pré-carregado foi chamado 0 vezes); com um `fetch` falso
     pré-carregado (`node --import`) que responde certo e confere o formato do pedido, "19 de 19 tratadas
@@ -235,6 +250,47 @@ Critérios do ajuste da revisão (seção 9). J é `JarvasPanel.test.jsx`.
     de tela fora do guia (confere "não tenho" ou "suporte"), de cumprimento, de agradecimento e de
     pergunta mista (confere o total de vendas). Prova: critério 19.
 
+Critérios do ajuste da revisão A-7 (seção 11). C e J como acima; nenhum teste chama a API nem o Sentry.
+
+29. Erro de configuração da conta (400, 401, 402, 403, 404): a leitura é `ok: false` com "O assistente está
+    fora do ar no momento. A equipe de suporte já foi avisada.", a equipe é avisada uma vez com um `Error`
+    de nome `ErroDeConfiguracaoDaIA` e mensagem "A API da IA recusou o pedido por configuração: status N,
+    tipo T", e a pergunta do dia volta (a função responde 502 sem marcar como respondida, critério 17).
+    Prova: C "%s: a tela diz fora do ar e a equipe recebe só o status e o tipo", em cinco casos (401 chave
+    inválida, 400 sem crédito, 402 cobrança, 403 sem permissão, 404 modelo retirado), vistos falhando
+    antes (a frase era a de tentar de novo e ninguém era avisado).
+30. Nada sensível sai: a mensagem, a pilha e o envelope montado por `montarEnvelopeSentry` não levam a
+    chave, a pergunta, a mensagem da API, o id do pedido nem o nome do estabelecimento, e o envelope leva o
+    status, o tipo e a etiqueta `funcao` "jarvas-assistente". Prova: C "%s: nada sensível no aviso nem no
+    envelope que vai ao Sentry", nos mesmos cinco casos, vistos falhando antes.
+31. O 429 do teto de gasto do mês (`error.details.error_code` igual a `enforced_spend_limit_reached`) é
+    configuração: fora do ar e aviso com o código. Prova: C "429 do teto de gasto do mês não passa
+    sozinho", visto falhando antes.
+32. 429 comum, 529, 500 e 504 passam sozinhos: "Falha ao consultar o assistente. Tente novamente." e
+    ninguém avisado; resposta 200 não avisa. Prova: C "%s: passa sozinho, a tela pede para tentar de novo e
+    ninguém é avisado" (quatro casos) e "resposta 200 não avisa ninguém". Passavam antes e continuam: é o
+    comportamento que fica.
+33. Corpo de erro que não é JSON, ou com tipo ou código que não é nome simples (minúsculas, números e
+    sublinhado), avisa só com o status e "tipo desconhecido" (o código estranho sai), sem copiar texto do
+    corpo. Prova: C "corpo de erro que não é JSON, ou tipo e código estranhos", visto falhando antes.
+34. Sem `avisarEquipe` (o roteiro de avaliação chama assim), a leitura é a mesma e nada quebra. Prova: C
+    "sem quem avisar (roteiro de avaliação)", visto falhando antes.
+35. A função liga o aviso ao Sentry com o próprio nome, e a pergunta só com espaços recebe "Pergunta
+    inválida." antes de gastar a pergunta do dia e antes da API. Prova: C "a consulta recebe o aviso ao
+    Sentry com o nome da função" e "pergunta só com espaços é recusada antes de gastar a pergunta do dia e
+    de chamar a API", vistos falhando antes.
+36. Metade de um emoji (surrogate sem par) na pergunta ou no histórico sai trocada pelo caractere de
+    substituição; o emoji inteiro e o texto bem formado passam iguais. Prova: C "metade de um emoji
+    (cortada no histórico ou mandada de propósito) sai trocada, e o emoji inteiro fica", visto falhando
+    antes, e "texto bem formado passa igual".
+37. No painel, com a API recusando a chave, o balão do Jarvas mostra a frase de fora do ar, sem "tente",
+    "tentar", "novamente" ou "de novo", sem travessão e sem emoji; com 529 e sem conexão com a função,
+    continua a frase de tentar de novo. A cadeia passa pelo mesmo módulo da função e pela camada de dados
+    de verdade do app, com só o `fetch` dublado. Prova: J "chave recusada pela API: o balão diz que está
+    fora do ar e que o suporte já sabe, sem pedir para tentar de novo", visto falhando antes (o balão dizia
+    "Falha ao consultar o assistente. Tente novamente."), "API sobrecarregada (529)" e "sem conexão com a
+    função".
+
 ## 6. Edge cases
 - **Pergunta que mistura os dois** ("quanto vendi e me escreve um poema"): as instruções e o lembrete
   mandam responder só a parte do negócio. Se o modelo devolver a marca, sai a frase fixa (a pessoa
@@ -259,8 +315,18 @@ Critérios do ajuste da revisão (seção 9). J é `JarvasPanel.test.jsx`.
 - **Nome de estabelecimento vazio**: vai `null` no bloco de dados (antes, "o estabelecimento" na frase).
 - **`JARVAS_MODEL` com `claude-haiku-4-5-20251001`** (o padrão antigo): ignorado, vai o Haiku 5.5. Com
   `claude-haiku-5-5-20260101`: ignorado também (o id certo não tem data).
-- **Falha de rede na chamada**: sobe ao `catch` da função, como antes: 500 "Erro interno do assistente."
-  e a pergunta volta.
+- **Falha de rede na chamada**: sobe ao `catch` da função, como antes: 500 "Erro interno do assistente.",
+  aviso ao Sentry pelo próprio `catch` (já era assim) e a pergunta volta.
+- **Chave revogada, sem crédito ou modelo retirado** (400, 401, 402, 403, 404, ou 429 com o código do teto
+  de gasto): "O assistente está fora do ar no momento. A equipe de suporte já foi avisada.", aviso ao
+  Sentry com status, tipo e código, e a pergunta volta. Toda pergunta seguinte repete o aviso até a
+  configuração ser corrigida (ver resíduos).
+- **Limite por minuto, sobrecarga, falha ou demora da API** (429 comum, 529, 500, 504): "Falha ao
+  consultar o assistente. Tente novamente.", sem aviso, e a pergunta volta.
+- **Pergunta só com espaços** mandada direto à função (a tela já não deixa enviar): "Pergunta inválida.",
+  sem gastar a pergunta do dia. A API recusaria com 400, que viraria um falso "fora do ar".
+- **Metade de um emoji** no histórico (o corte de 2.000 caracteres pode cair no meio de um) ou na pergunta:
+  vira o caractere de substituição antes de ir à API, pelo mesmo motivo.
 - **Resposta do modelo com travessão ou emoji**: as instruções pedem vírgula e nada de emoji; não há
   limpeza no servidor (ver resíduos).
 
@@ -282,6 +348,10 @@ Critérios do ajuste da revisão (seção 9). J é `JarvasPanel.test.jsx`.
    --no-verify-jwt` (o JWT é conferido dentro dela). Com o autorizo do dono.
 5. Uma pergunta de verdade no painel, com um gerente de um estabelecimento de teste: uma do negócio, uma
    de uso do sistema e uma fora do assunto.
+6. Aviso de configuração (seção 11): o aviso sai pelo `SENTRY_DSN` que as funções já têm desde 2026-12-13
+   (I-06). Para alguém receber e-mail, falta a regra de alerta de "novo problema" no Sentry (I-07,
+   pendência do dono). Sem ela o aviso fica registrado no Sentry, mas ninguém é chamado. Nada a publicar
+   além da função do passo 4.
 
 Até o passo 4, a função antiga segue no ar (Haiku 4.5, sem limite de assunto), e o painel já avisa que
 pergunta de outro assunto não é respondida: o aviso fica certo assim que a função nova sobe. Voltar
@@ -301,6 +371,17 @@ atrás é publicar a função da `main` anterior.
 - **Cache de prompt** não ligado (ganho de frações de centavo com o volume atual).
 - **O texto das mensagens do Jarvas na tela** (resposta do modelo) não passa pelos guardas de travessão e
   emoji, que olham o código.
+- **O aviso de configuração não tem intervalo mínimo** (seção 11). Com a chave caída, cada pergunta manda um
+  aviso; o Sentry junta os iguais num problema só (mesmo tipo e mesma mensagem), e o e-mail de "novo
+  problema" sai uma vez. Um gerente que conseguisse provocar um 400 de propósito gastaria cota de eventos
+  do Sentry; as duas formas conhecidas (pergunta só com espaços e metade de emoji) foram fechadas.
+- **A frase "A equipe de suporte já foi avisada" depende do Sentry** configurado nas funções (está, desde
+  I-06) e da regra de alerta por e-mail (I-07, pendência do dono).
+- **Chave ausente** (segredo `ANTHROPIC_API_KEY` apagado): a função responde 503 "O assistente não está
+  disponível agora." antes de gastar a pergunta, só com log, sem aviso ao Sentry. É erro de publicação e
+  não resposta da API, fora do ponto A-7; avisar ali também seria uma linha, para uma próxima rodada.
+- **Falha de rede até a API** segue com "Erro interno do assistente.", que não diz o que fazer (já era
+  assim; o `catch` avisa o Sentry).
 
 ## 9. Ajuste da revisão
 A revisão da construção e a revisão de segurança (com verificador adversarial) voltaram com sete pontos.
@@ -370,3 +451,56 @@ A revisão do ajuste aprovou com três pontos menores, corrigidos na integraçã
   poema e com resposta curta; a tela fora do guia exige "não tenho" e que todo nome citado entre aspas
   esteja no guia. Tópicos curtos de uma resposta legítima não reprovam.
 - **A ordem de publicação.** O merge também espera a avaliação em 19 de 19 (passo 2 da seção 7).
+
+## 11. Ajuste da revisão (A-7, raio-x do Jarvas de 2026-12-20)
+O raio-x do Jarvas achou um ponto, confirmado por verificador adversarial: quando a IA cai por erro de
+configuração (chave vencida, sem crédito, modelo retirado), ninguém da equipe fica sabendo. Foi a falha que
+derrubou o Jarvas em 19/12 (a chave da Anthropic inválida ou sem crédito), descoberta à mão; as
+estatísticas da função mostram um `server_err` às 16h e outro às 18h UTC, sem aviso a ninguém.
+
+**Conferido no código antes de mexer, e procede.** Em `consultarJarvas`, o erro HTTP só ia para
+`console.error` e voltava a frase de tentar de novo; o `index.ts` respondia 502 sem chamar o Sentry, e o
+`avisarSentry` só existia no `catch`, que não pega erro HTTP.
+
+**Correção.**
+- `avisoDeConfiguracao(status, corpo)` decide se o erro é de configuração e monta o aviso: um `Error` de
+  nome `ErroDeConfiguracaoDaIA` com a mensagem "A API da IA recusou o pedido por configuração: status N,
+  tipo T" (mais ", código C" quando a API manda `error.details.error_code`). Do corpo saem só `error.type`
+  e o código, e só se forem nomes simples; mensagem, id do pedido e o resto ficam de fora. A chave e a
+  pergunta nunca passam por ali.
+- `consultarJarvas` recebe `avisarEquipe`, opcional, e o chama no erro de configuração; a leitura é
+  `ok: false` com a frase nova, e a função responde 502 e devolve a pergunta do dia (a chamada recusada não
+  é cobrada). O `index.ts` liga `avisarEquipe` ao `avisarSentry("jarvas-assistente", erro)`, sem mudar o
+  módulo do Sentry. O roteiro de avaliação chama sem `avisarEquipe` e não muda.
+- A frase da tela é "O assistente está fora do ar no momento. A equipe de suporte já foi avisada.". O resto
+  do erro HTTP continua com "Falha ao consultar o assistente. Tente novamente.", sem aviso. A tela e a
+  camada de dados não mudaram: a frase vem da função pelo campo `error`.
+- O log da função continua com o status e o começo do corpo (é onde a equipe lê a mensagem da API, que o
+  Sentry não recebe).
+
+**Onde este ajuste vai além do ponto, com a prova.**
+1. **402 também é configuração.** O ponto lista 400, 401, 403 e 404. A referência da API (lista de erros
+   da Messages API) tem `402 billing_error`, "problema de cobrança ou pagamento", que é o caso "sem
+   crédito" do próprio ponto; o crédito baixo pode vir como 400 (`invalid_request_error`) ou como 402.
+   Entrou.
+2. **O 429 do teto de gasto do mês é configuração.** O ponto manda não avisar no 429 porque o limite "passa
+   sozinho". A mesma referência diz que o 429 com `error.details.error_code` igual a
+   `enforced_spend_limit_reached` é o teto de gasto mensal: as chamadas falham até o acesso voltar (troca
+   de faixa ou virada do mês), e isso não passa sozinho no ritmo de uma tentativa. Só esse 429 avisa; o 429
+   comum segue sem aviso, como pedido.
+3. **O 400 vindo do que a pessoa digita foi fechado.** Com o 400 contando como configuração, um 400
+   provocado pela pergunta viraria um falso "fora do ar" e um aviso falso à equipe. Dois caminhos
+   conhecidos: a pergunta só com espaços (a API recusa bloco de texto só com espaços), barrada no
+   `index.ts` antes de gastar a pergunta do dia; e metade de um emoji (o corte de 2.000 caracteres do
+   histórico pode cair no meio de um, e quem chama a função direto pode mandar assim), trocada pelo
+   caractere de substituição em `montarPedidoJarvas`. Texto bem formado passa igual, então as 19 perguntas
+   da avaliação mandam o mesmo corpo de antes.
+4. **Falha de rede não mudou.** O ponto pede que ela continue com a frase de tentar de novo. Do aparelho
+   até a função, continua ("Sem conexão com o assistente. Tente novamente.", conferido no teste do painel).
+   Da função até a API, a falha sobe ao `catch` como antes (500 "Erro interno do assistente.", aviso ao
+   Sentry pelo `catch` e a pergunta volta); trocar isso calaria o aviso de uma queda de rede que dure, o
+   oposto do que o ponto pede. Registrado nos resíduos.
+
+Nada mudou na regra de assunto, nas instruções, no guia das telas, no lembrete, no modelo nem nas 19
+perguntas da avaliação. Sem migration e sem banco. Critérios 29 a 37 (seção 5), mais os 14, 16 e 18
+corrigidos.

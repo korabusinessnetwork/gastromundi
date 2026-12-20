@@ -35,6 +35,16 @@
  *    no mesmo canal das instruções.
  * 7. Resposta sem texto com a API respondendo 200 conta no limite do dia, com
  *    frase própria. Só erro HTTP, de rede ou corpo ilegível devolvem a pergunta.
+ *
+ * AJUSTE DA REVISÃO DA RODADA 216 (A-7, raio-x do Jarvas de 2026-12-20)
+ * 8. Erro de configuração da conta da API (chave, crédito, permissão, modelo,
+ *    teto de gasto do mês) avisa a equipe pelo Sentry, com o status, o tipo e
+ *    o código do erro e mais nada, e a tela diz que o assistente está fora do
+ *    ar. Em 19/12 a chave caiu e ninguém soube: o erro só ia para o log.
+ * 9. Como o 400 passou a querer dizer "configuração", o pedido nunca leva
+ *    texto que a API recusaria por causa do que a pessoa digitou: metade de
+ *    um emoji vira o caractere de substituição (a pergunta só com espaços é
+ *    barrada antes, no index.ts).
  */
 
 /** Marca que o modelo devolve quando a pergunta é de outro assunto. */
@@ -48,6 +58,8 @@ export const FRASE_RECUSA_DE_SEGURANCA =
 export const AVISO_RESPOSTA_CORTADA = "A resposta ficou longa e foi cortada. Peça uma parte de cada vez.";
 export const FRASE_RESPOSTA_VAZIA = "Não consegui montar a resposta agora. Tente perguntar de outro jeito.";
 export const ERRO_FALHA_DA_IA = "Falha ao consultar o assistente. Tente novamente.";
+/** Erro de configuração: não adianta tentar de novo, e a equipe já foi avisada. */
+export const ERRO_IA_FORA_DO_AR = "O assistente está fora do ar no momento. A equipe de suporte já foi avisada.";
 
 export const URL_API_CLAUDE = "https://api.anthropic.com/v1/messages";
 export const VERSAO_API_CLAUDE = "2023-06-01";
@@ -187,6 +199,17 @@ export function blocoDeDados(dados: unknown): string {
 }
 
 /**
+ * Metade de um emoji (um surrogate sem o par) vira U+FFFD. Acontece quando o
+ * histórico é cortado no teto de tamanho bem no meio de um emoji, ou quando
+ * alguém manda assim de propósito; a API recusaria o corpo com 400, e o 400
+ * conta como erro de configuração (avisa a equipe e diz fora do ar). Texto
+ * bem formado passa igual.
+ */
+function bemFormado(texto: string): string {
+  return texto.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
+}
+
+/**
  * Histórico + (dados e pergunta) + lembrete. Fala do Jarvas antes da primeira
  * fala do usuário sai (a conversa enviada começa pelo usuário). A última fala
  * do usuário leva o bloco de dados e depois a pergunta, em dois blocos de
@@ -198,13 +221,13 @@ function montarMensagens(historico: readonly Turno[], dados: unknown, pergunta: 
     if (t?.role !== "user" && t?.role !== "assistant") continue;
     if (typeof t.content !== "string" || !t.content.trim()) continue;
     if (turnos.length === 0 && t.role !== "user") continue;
-    turnos.push({ role: t.role, content: t.content });
+    turnos.push({ role: t.role, content: bemFormado(t.content) });
   }
   const ultima: MensagemClaude = {
     role: "user",
     content: [
       { type: "text", text: blocoDeDados(dados) },
-      { type: "text", text: pergunta },
+      { type: "text", text: bemFormado(pergunta) },
     ],
   };
   return [...turnos, ultima, { role: "system", content: LEMBRETE_JARVAS }];
@@ -266,12 +289,68 @@ type RespostaHttp = { ok: boolean; status: number; json(): Promise<unknown>; tex
 type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<RespostaHttp>;
 
 /**
- * Manda o pedido à API do Claude e lê a resposta. Erro HTTP vira a frase
- * genérica para a tela, com o status e o começo do corpo no log da função
- * (o corpo de erro da API não traz a chave). Falha de rede sobe como exceção,
- * para o catch da borda, como antes.
+ * Status em que a API recusa o pedido por causa da conta ou da configuração,
+ * e não passa sozinho: 400 (inclusive crédito insuficiente), 401 (chave
+ * inválida ou revogada), 402 (cobrança), 403 (sem permissão) e 404 (modelo
+ * retirado ou não liberado). O 429 só entra com o código do teto de gasto do
+ * mês; o 429 comum (limite por minuto), o 529 (sobrecarga), o 500 e o 504
+ * passam sozinhos e não avisam ninguém.
  */
-export async function consultarJarvas(p: { fetch: FetchLike; apiKey: string; pedido: PedidoJarvas }): Promise<LeituraJarvas> {
+const STATUS_DE_CONFIGURACAO = new Set([400, 401, 402, 403, 404]);
+const CODIGO_TETO_DE_GASTO = "enforced_spend_limit_reached";
+
+/** Só nome simples (letra minúscula, número e sublinhado) entra no aviso. */
+const NOME_SIMPLES = /^[a-z][a-z0-9_]{0,59}$/;
+function nomeSimples(valor: unknown): string | null {
+  return typeof valor === "string" && NOME_SIMPLES.test(valor) ? valor : null;
+}
+
+type CorpoDeErro = { type?: unknown; details?: { error_code?: unknown } | null };
+
+/**
+ * Se o erro HTTP é de configuração, devolve o aviso para a equipe; senão,
+ * null. Do corpo de erro da API saem só `error.type` e
+ * `error.details.error_code`, e só se forem nomes simples: a mensagem, o id do
+ * pedido e qualquer outro texto ficam de fora. A chave e a pergunta nunca
+ * passam por aqui.
+ */
+export function avisoDeConfiguracao(status: number, corpo: string): Error | null {
+  let erro: CorpoDeErro | null = null;
+  try {
+    const lido = JSON.parse(corpo) as { error?: unknown } | null;
+    const e = lido && typeof lido === "object" ? lido.error : null;
+    if (e && typeof e === "object") erro = e as CorpoDeErro;
+  } catch {
+    erro = null;
+  }
+  const tipo = nomeSimples(erro?.type);
+  const detalhes = erro?.details;
+  const codigo = nomeSimples(detalhes && typeof detalhes === "object" ? detalhes.error_code : null);
+  const deConfiguracao = STATUS_DE_CONFIGURACAO.has(status) || (status === 429 && codigo === CODIGO_TETO_DE_GASTO);
+  if (!deConfiguracao) return null;
+  const aviso = new Error(
+    `A API da IA recusou o pedido por configuração: status ${status}, tipo ${tipo ?? "desconhecido"}${codigo ? `, código ${codigo}` : ""}`,
+  );
+  aviso.name = "ErroDeConfiguracaoDaIA";
+  return aviso;
+}
+
+/**
+ * Manda o pedido à API do Claude e lê a resposta. Erro HTTP vai para o log da
+ * função, com o status e o começo do corpo (o corpo de erro da API não traz a
+ * chave). Erro de configuração (ver `avisoDeConfiguracao`) também chama
+ * `avisarEquipe`, que o index.ts liga ao Sentry, e a tela recebe a frase de
+ * fora do ar; o resto recebe a frase de tentar de novo. Nos dois casos a
+ * leitura é `ok: false` e a pergunta do dia volta (a chamada recusada não é
+ * cobrada). Sem `avisarEquipe` (o roteiro de avaliação), só não avisa. Falha
+ * de rede sobe como exceção, para o catch da borda, como antes.
+ */
+export async function consultarJarvas(p: {
+  fetch: FetchLike;
+  apiKey: string;
+  pedido: PedidoJarvas;
+  avisarEquipe?: (erro: Error) => void;
+}): Promise<LeituraJarvas> {
   const resp = await p.fetch(URL_API_CLAUDE, {
     method: "POST",
     headers: {
@@ -285,7 +364,10 @@ export async function consultarJarvas(p: { fetch: FetchLike; apiKey: string; ped
   if (!resp.ok) {
     const corpo = await resp.text().catch(() => "");
     console.error("[jarvas-assistente] API do Claude respondeu", resp.status, corpo.slice(0, 300));
-    return { ok: false, mensagem: ERRO_FALHA_DA_IA };
+    const aviso = avisoDeConfiguracao(resp.status, corpo);
+    if (!aviso) return { ok: false, mensagem: ERRO_FALHA_DA_IA };
+    p.avisarEquipe?.(aviso);
+    return { ok: false, mensagem: ERRO_IA_FORA_DO_AR };
   }
 
   let resultado: unknown;

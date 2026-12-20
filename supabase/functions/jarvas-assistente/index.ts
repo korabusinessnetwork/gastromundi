@@ -86,7 +86,9 @@ Deno.serve(async (req) => {
     const corpo = await lerCorpoJson(req);
     if (!corpo) return json({ error: "Pedido inválido." }, 400);
     const { pergunta, historico } = corpo as { pergunta?: unknown; historico?: unknown };
-    if (!pergunta || typeof pergunta !== "string" || pergunta.length > 1000) {
+    // Só espaços a API recusa com 400, e o 400 agora avisa a equipe como erro
+    // de configuração: barrar aqui, antes de gastar a pergunta do dia (A-7).
+    if (!pergunta || typeof pergunta !== "string" || !pergunta.trim() || pergunta.length > 1000) {
       return json({ error: "Pergunta inválida." }, 400);
     }
 
@@ -164,7 +166,15 @@ Deno.serve(async (req) => {
       historico: sanitizarHistorico(historico),
       pergunta,
     });
-    const leitura = await consultarJarvas({ fetch, apiKey, pedido });
+    // Erro de configuração da conta da API (chave, crédito, permissão, modelo,
+    // teto de gasto) avisa a equipe pelo Sentry, só com status, tipo e código,
+    // e a tela diz que o assistente está fora do ar (A-7, raio-x de 2026-12-20).
+    const leitura = await consultarJarvas({
+      fetch,
+      apiKey,
+      pedido,
+      avisarEquipe: (erro) => avisarSentry("jarvas-assistente", erro),
+    });
     // Só a falha (erro HTTP da API, corpo ilegível) devolve a pergunta do dia,
     // pelo finally; falha de rede sobe ao catch e devolve também. A API que
     // respondeu 200 cobrou: fora do assunto, recusa de segurança e resposta
