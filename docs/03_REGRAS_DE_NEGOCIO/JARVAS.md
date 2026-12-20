@@ -91,9 +91,10 @@ gerente abre o sino. O INSERT livre em `jarvas_insights` continua só da gerênc
    cancelou e de quem autorizou.
 
 Produto em alta, produto em queda e previsão de faturamento deixam de ser avisos diários e viram **um resumo da
-semana**, no máximo um por semana por estabelecimento. A previsão de faturamento é a média das 4 semanas fechadas,
-contando a semana sem venda (a casa que começou a vender há menos de 4 semanas divide pelas semanas desde a
-primeira venda). Venda cancelada não entra em nenhuma conta do motor.
+semana**, no máximo um por semana por estabelecimento, e **um aberto por vez**: o da semana nova substitui o da
+anterior, e sem resumo na semana o da anterior se encerra (ele falaria de uma semana que acabou). A previsão de
+faturamento é a média das 4 semanas fechadas, contando a semana sem venda (a casa que começou a vender há menos de
+4 semanas divide pelas semanas desde a primeira venda). Venda cancelada não entra em nenhuma conta do motor.
 
 **Controla estoque** o produto que já teve entrada de nota, contagem, ajuste ou importação de estoque
 (`estoque_entradas` e `estoque_ajustes`), e o subproduto marcado "controla estoque". O resto (o prato montado na
@@ -113,8 +114,19 @@ cópia com o dia na chave que uma aba ainda não atualizada gravar se fecha na a
 Executado ou descartado seguram:
 - situação que dura (estoque, previsão, contas vencidas, recorrência no caixa): 7 dias, o ciclo de compra de um
   restaurante; item novo na situação fura o prazo na hora;
-- fato (a diferença de um fechamento, os cancelamentos de uma semana) e o convite: para sempre;
+- fato (a diferença de um fechamento, os cancelamentos de uma semana): para sempre enquanto nada mudar; um
+  cancelamento novo na mesma semana fura a espera e o aviso volta com a conta atual (descartar uma vez não cala a
+  semana);
+- o convite: para sempre;
 - alertas imediatos por produto: 24 horas, porque são de evento, e uma venda nova no dia seguinte já é notícia.
+
+**Os alertas imediatos por produto se encerram com a situação** (status `resolvido`, na análise do motor): o de
+estoque no mínimo quando o produto sai de sem estoque e de estoque baixo, e os três (mínimo, venda sem estoque e
+baixa recusada) quando o produto não controla estoque. A venda sem estoque e a baixa recusada de produto controlado
+ficam até alguém agir, porque falam de uma diferença na contagem que repor não resolve.
+
+**Mensalidade vencida.** O banco esconde produtos, saldos, vendas e lançamentos sem dar erro; com a mensalidade
+vencida o motor não analisa, para não ler "nada vencido, nada faltando" e encerrar os avisos abertos.
 
 O banco garante um aviso aberto por chave em cada estabelecimento (índice único parcial
 `jarvas_insights_aberto_por_chave`), o que resolve a corrida entre dois aparelhos. A repetição lê só a chave, a

@@ -15,8 +15,10 @@
 //     descartado), segura PRAZO_QUE_SEGURA_MS, a não ser que a situação traga
 //     item novo; e quando a situação some, o aviso aberto se encerra sozinho;
 //   - fato (a diferença de UM fechamento, os cancelamentos de um operador numa
-//     semana): aberto, atualiza a conta; resolvido, não volta nunca;
-//   - semanal (o resumo da semana): sai no máximo uma vez por semana;
+//     semana): aberto, atualiza a conta; resolvido, não volta mais, a não ser
+//     que a conta ganhe item novo (mais um cancelamento na mesma semana);
+//   - semanal (o resumo da semana): sai no máximo uma vez por semana, e o
+//     motor fecha o da semana anterior (um resumo aberto por vez);
 //   - único (o convite para começar a controlar o estoque): aceito ou
 //     descartado, não volta.
 //
@@ -95,7 +97,11 @@ export function decidirGravacao(candidato, existentes, agora = Date.now()) {
 
   const resolvido = resolvidoMaisRecente(mesmos);
   if (resolvido) {
-    if (tipo === "fato" || tipo === "unico") return nada("segurado");
+    if (tipo === "unico") return nada("segurado");
+    // Fato resolvido segura para sempre, menos quando chega item novo: o
+    // cancelamento novo na mesma semana é notícia (ajuste 1 da revisão). Sem
+    // isso, quem descartava o aviso uma vez calava a semana inteira.
+    if (tipo === "fato") return temNovidade(candidato.itens, resolvido.itens) ? { acao: "inserir" } : nada("segurado");
     const quando = momento(resolvido.status_em);
     const dentroDoPrazo = quando !== null && agora - quando < PRAZO_QUE_SEGURA_MS;
     if (dentroDoPrazo && !temNovidade(candidato.itens, resolvido.itens)) return nada("segurado");
@@ -105,7 +111,9 @@ export function decidirGravacao(candidato, existentes, agora = Date.now()) {
 
 /**
  * A situação sumiu (repuseram, pagaram, começaram a controlar): os avisos
- * abertos dela que se encerram. Fato e resumo não se encerram sozinhos.
+ * abertos dela que se encerram. Fato e resumo não se encerram pela chave
+ * deles; o resumo da semana anterior é fechado pela família
+ * (`abertosQueSumiram`, em regraResumoDaSemana).
  *
  * @returns {Array} ids
  */

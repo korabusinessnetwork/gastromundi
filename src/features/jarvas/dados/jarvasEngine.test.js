@@ -772,3 +772,154 @@ describe("executarAnaliseJarvas: repetição entre dias e depois de executado (S
     expect(jarvas.buscarAvisosParaRepeticao).toHaveBeenCalledWith({ desdeIso: "2026-12-13T15:00:00.000Z" });
   });
 });
+
+// Ajuste 1 da revisão da rodada 219: cada caso nasceu falhando no motor da
+// construção, pelo comportamento descrito no nome.
+describe("ajuste 1 da revisão: o que a revisão achou", () => {
+  const AGORA = Date.parse("2026-12-23T15:00:00.000Z"); // quarta-feira, semana 2026-W52
+  const antesDeAgora = (n) => new Date(AGORA - n * DIA).toISOString();
+  const encerradosComo = (status) => jarvas.encerrarAvisos.mock.calls
+    .filter(([, s]) => (s ?? "resolvido") === status)
+    .flatMap(([ids]) => ids);
+
+  describe("cancelamentos: o cancelamento novo fura a espera do aviso resolvido", () => {
+    const responder = ({ vendas = [], comandas = [] }) => {
+      supabase.setTableHandler("vendas", () => ({ data: vendas, error: null }));
+      supabase.setTableHandler("comandas_arquivadas", () => ({ data: comandas, error: null }));
+    };
+    const quando = "2026-12-22T15:00:00.000Z";
+    const comanda = (id) => ({ id, cancelada_por: "Carla", autorizada_por: "Gil", cancelada_em: quando, arquivada_em: quando });
+    const venda = (id) => ({ id, cancelada_por: "Carla", cancelamento_autorizado_por: "Gil", cancelada_em: quando });
+    const chave = `pedidos:cancelamentos:Carla:${semanaISO(diaLocalISO(new Date(quando)))}`;
+    const cincoComandas = [1, 2, 3, 4, 5].map((i) => comanda(String(i)));
+    const descartado = {
+      id: "c1", status: "descartado", status_em: "2026-12-22T18:00:00.000Z", chave,
+      itens: cincoComandas.map((c) => `c:${c.id}`), titulo: "5 cancelamentos em 7 dias por Carla", descricao: "x", severidade: "warning",
+    };
+
+    it("o defeito: descartado com 5, mais 10 vendas pagas canceladas na mesma semana, o aviso volta com 15", async () => {
+      responder({ comandas: cincoComandas, vendas: Array.from({ length: 10 }, (_, i) => venda(`v${i + 1}`)) });
+      await regraCancelamentos({ gravar: criarGravador([descartado], AGORA), agora: AGORA });
+      expect(jarvas.registrarInsight).toHaveBeenCalledTimes(1);
+      const aviso = jarvas.registrarInsight.mock.calls[0][0];
+      expect(aviso.titulo).toBe("15 cancelamentos em 7 dias por Carla");
+      expect(aviso.origem.chave).toBe(chave);
+      expect(aviso.origem.itens).toHaveLength(15);
+    });
+
+    it("sem cancelamento novo, o descartado continua segurado", async () => {
+      responder({ comandas: cincoComandas });
+      await regraCancelamentos({ gravar: criarGravador([descartado], AGORA), agora: AGORA });
+      expect(jarvas.registrarInsight).not.toHaveBeenCalled();
+    });
+
+    it("o texto leva ao caminho que existe: o Relatório, aba Cancelamentos", async () => {
+      responder({ comandas: cincoComandas });
+      const g = gravadorDeTeste();
+      await regraCancelamentos({ gravar: g, agora: AGORA });
+      expect(g.aviso.mock.calls[0][0].descricao).toContain("Confira os motivos no Relatório, aba Cancelamentos.");
+    });
+  });
+
+  describe("resumo da semana: um aberto por vez", () => {
+    const vendasDeDuasSemanas = [
+      { at: antesDeAgora(8), total: 300, items: [] },
+      { at: antesDeAgora(15), total: 200, items: [] },
+    ];
+    const resumo = (id, semana, status = "novo") => ({
+      id, status, chave: `resumo:semana:${semana}`, titulo: "Resumo da semana",
+      descricao: "Faturamento previsto para esta semana: R$ 500,00.", severidade: "info",
+    });
+
+    it("o defeito: com o resumo de W50 aberto, a análise de W52 grava o novo e fecha o de W50 como substituído", async () => {
+      await regraResumoDaSemana({ sales: vendasDeDuasSemanas, gravar: criarGravador([resumo("r50", "2026-W50")], AGORA), agora: AGORA });
+      expect(jarvas.registrarInsight.mock.calls[0][0].origem.chave).toBe("resumo:semana:2026-W52");
+      expect(jarvas.encerrarAvisos).toHaveBeenCalledWith(["r50"], "substituido");
+    });
+
+    it("com o resumo desta semana já dado, o da semana anterior que ficou aberto também se fecha", async () => {
+      await regraResumoDaSemana({
+        sales: vendasDeDuasSemanas,
+        gravar: criarGravador([resumo("r52", "2026-W52"), resumo("r51", "2026-W51", "lido")], AGORA),
+        agora: AGORA,
+      });
+      expect(jarvas.registrarInsight).not.toHaveBeenCalled();
+      expect(jarvas.encerrarAvisos).toHaveBeenCalledWith(["r51"], "substituido");
+    });
+
+    it("sem resumo nesta semana, o da semana passada não fica no sino falando de uma semana que acabou", async () => {
+      await regraResumoDaSemana({ sales: [], gravar: criarGravador([resumo("r51", "2026-W51")], AGORA), agora: AGORA });
+      expect(jarvas.registrarInsight).not.toHaveBeenCalled();
+      expect(encerradosComo("resolvido")).toEqual(["r51"]);
+    });
+  });
+
+  describe("alertas imediatos por produto: fecham com a situação", () => {
+    const aberto = (id, chave, status = "novo") => ({ id, status, chave, titulo: "x", descricao: "y" });
+    const imediatos = [
+      aberto("min1", "estoque:minimo:produto:1"),          // Coca, controlada e ainda baixa: fica
+      aberto("min3", "estoque:minimo:produto:3", "lido"),  // Água, controlada e reposta: fecha
+      aberto("min2", "estoque:minimo:produto:2"),          // Prato, não controla: fecha
+      aberto("over2", "estoque:oversell:produto:2"),       // não controla: fecha
+      aberto("over1", "estoque:oversell:produto:1"),       // controlada: fica até alguém conferir a contagem
+      aberto("falhou2", "estoque:baixa-falhou:produto:2"), // não controla: fecha
+      aberto("falhou3", "estoque:baixa-falhou:produto:3"), // controlada: fica
+      aberto("sist", "estoque:baixa-falhou:sistemica"),    // é do sistema: fica
+      aberto("sub", "estoque:baixa-falhou:subproduto:5a110000-0000-0000-0000-000000000001"),
+      aberto("desc3", "estoque:minimo:produto:3", "descartado"),
+    ];
+    const cenario = {
+      products: [{ id: 1, name: "Coca" }, { id: 2, name: "Prato do dia" }, { id: 3, name: "Água" }],
+      estoque: { 1: 2, 2: 0, 3: 20 },
+      estoqueMinimos: { 1: 5, 3: 5 },
+    };
+
+    it("o defeito: o mínimo da Água reposta e os imediatos do produto que não controla estoque se encerram como resolvidos", async () => {
+      await regraEstoque({ ...cenario, controle: controle([1, 3]), gravar: criarGravador(imediatos, AGORA) });
+      expect(encerradosComo("resolvido").sort()).toEqual(["falhou2", "min2", "min3", "over2"]);
+    });
+
+    it("sem nenhum produto controlado, os imediatos de produto se encerram e o convite entra", async () => {
+      await regraEstoque({ ...cenario, controle: controle([]), gravar: criarGravador(imediatos, AGORA) });
+      expect(encerradosComo("resolvido").sort()).toEqual(["falhou2", "falhou3", "min1", "min2", "min3", "over1", "over2"]);
+      expect(jarvas.registrarInsight.mock.calls.map(([l]) => l.origem.chave)).toEqual([CHAVE_CONVITE]);
+    });
+
+    it("sem saber o que é controlado, nenhum imediato é tocado", async () => {
+      await regraEstoque({ ...cenario, controle: null, gravar: criarGravador(imediatos, AGORA) });
+      expect(jarvas.encerrarAvisos).not.toHaveBeenCalled();
+    });
+
+    it("sem os saldos carregados, nenhum imediato é tocado", async () => {
+      await regraEstoque({ ...cenario, estoque: {}, controle: controle([1, 3]), gravar: criarGravador(imediatos, AGORA) });
+      expect(jarvas.encerrarAvisos).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("mensalidade vencida: o banco esconde as tabelas sem erro", () => {
+    const GERENTE = { id: 1, role: "gerente", permissions: {} };
+    const ctx = { products: [], estoque: {}, estoqueMinimos: {}, sales: [], fechamentos: [], currentUser: GERENTE, tenantId: "M" };
+
+    it("o defeito: com a mensalidade vencida, o motor não analisa, não encerra nada e tenta de novo na próxima carga", async () => {
+      supabase.setRpcResult("assinatura_atual_ativa", { data: false, error: null });
+      jarvas.buscarAvisosParaRepeticao.mockResolvedValue({
+        data: [{ id: "venc", status: "novo", chave: "financeiro:vencidas", titulo: "2 contas vencidas", descricao: "x" }],
+        error: null,
+      });
+      await executarAnaliseJarvas(ctx);
+      expect(jarvas.encerrarAvisos).not.toHaveBeenCalled();
+      expect(jarvas.registrarInsight).not.toHaveBeenCalled();
+      expect(localStorage.getItem("jarvas_ultima_analise:M")).toBeNull();
+    });
+
+    it("com a mensalidade em dia, a conta vencida que foi paga encerra o aviso", async () => {
+      supabase.setRpcResult("assinatura_atual_ativa", { data: true, error: null });
+      jarvas.buscarAvisosParaRepeticao.mockResolvedValue({
+        data: [{ id: "venc", status: "novo", chave: "financeiro:vencidas", titulo: "2 contas vencidas", descricao: "x" }],
+        error: null,
+      });
+      await executarAnaliseJarvas(ctx);
+      expect(jarvas.encerrarAvisos).toHaveBeenCalledWith(["venc"]);
+    });
+  });
+});

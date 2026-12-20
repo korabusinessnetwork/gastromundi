@@ -16,7 +16,7 @@
 --   4. recusas: outro estabelecimento, tipo desconhecido, texto mandado pelo
 --      aparelho, cadastro inativo, login sem cadastro, cargo desconhecido,
 --      visitante e quantidade estranha;
---   5. o alerta sistêmico nomeia só os itens do próprio estabelecimento;
+--   5. o alerta sistêmico nomeia e conta só os itens do próprio estabelecimento;
 --   6. o índice único: um aberto por chave em cada estabelecimento;
 --   7. a migration fecha as cópias abertas repetidas de hoje, mantendo a mais
 --      recente com a chave estável, e aplicar de novo não muda nada;
@@ -248,19 +248,28 @@ SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11004, "vendid
   '4. e grava o dela no próprio estabelecimento');
 ROLLBACK;
 
--- 5. Falha sistêmica: só os itens do próprio estabelecimento ganham nome.
+-- 5. Falha sistêmica: só os itens do próprio estabelecimento ganham nome e
+--    entram na conta (ajuste 1: antes o título contava o item inventado).
 BEGIN;
 SELECT teste.dados110();
 SELECT teste.como_funcionario110('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.alerta110('baixa_sistemica', '{"itens": [{"produto_id": 11001, "quantidade": 1}, {"subproduto_id": "5a110000-0000-0000-0000-000000000002", "quantidade": 2}, {"produto_id": 11004, "quantidade": 3}], "erro": "rls"}') = 'gravado',
-  '5. três baixas recusadas na mesma venda viram um alerta, mesmo sem controle de estoque');
+SELECT teste.conferir(teste.alerta110('baixa_sistemica', '{"itens": [{"produto_id": 11001, "quantidade": 1}, {"subproduto_id": "5a110000-0000-0000-0000-000000000002", "quantidade": 2}, {"produto_id": 11004, "quantidade": 3}], "erro": "rls"}') = 'item_desconhecido',
+  '5. ajuste 1: com o item da loja B, sobram dois desta loja, e o alerta sistêmico não nasce');
+SELECT teste.conferir(teste.alerta110('baixa_sistemica', jsonb_build_object('itens',
+                        (SELECT jsonb_agg(jsonb_build_object('produto_id', 99000000 + g, 'quantidade', 1)) FROM generate_series(1, 198) g)
+                        || '[{"produto_id": 11001, "quantidade": 1}, {"produto_id": 11003, "quantidade": 1}]'::jsonb)) = 'item_desconhecido',
+  '5. ajuste 1: 198 itens inventados e dois de verdade não viram "200 itens"');
+SELECT teste.conferir(teste.avisos110(:A, 'estoque:baixa-falhou:sistemica') = 0, '5. e nenhuma das duas tentativas gravou aviso');
+SELECT teste.conferir(teste.alerta110('baixa_sistemica', '{"itens": [{"produto_id": 11001, "quantidade": 1}, {"subproduto_id": "5a110000-0000-0000-0000-000000000002", "quantidade": 2}, {"produto_id": 11004, "quantidade": 3}, {"produto_id": 11003, "quantidade": 1}], "erro": "rls"}') = 'gravado',
+  '5. três baixas recusadas desta loja na mesma venda viram um alerta, mesmo sem controle de estoque');
 SELECT teste.conferir((teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).titulo = 'Estoque não está sendo descontado (3 itens)',
-  '5. o título conta os itens');
-SELECT teste.conferir((teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).descricao LIKE '%Itens afetados: Chopp 110, Batata 110. Chame o suporte. Venda registrada por Carla do Caixa 110.',
+  '5. o título conta só os itens desta loja');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).descricao LIKE '%Itens afetados: Chopp 110, Batata 110, Água 110. Chame o suporte. Venda registrada por Carla do Caixa 110.',
   '5. a descrição nomeia só os itens da loja A');
 SELECT teste.conferir((teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).descricao NOT LIKE '%Produto B 110%'
-                      AND (teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).acao -> 'params' -> 'produto_ids' = '[11001]'::jsonb,
-  '5. o produto da loja B não aparece nem no nome nem na ação');
+                      AND (teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).acao -> 'params' -> 'produto_ids' = '[11001, 11003]'::jsonb
+                      AND ((teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).origem -> 'dados' ->> 'total')::int = 3,
+  '5. o produto da loja B não aparece nem no nome, nem na ação, nem no total do diagnóstico');
 ROLLBACK;
 
 -- 6. O índice único: um aviso aberto por chave em cada estabelecimento.

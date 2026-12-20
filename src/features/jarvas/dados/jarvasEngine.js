@@ -8,6 +8,7 @@ import { classificarEstoque, situacaoDoSaldo, minimoDoProduto, MINIMO_PADRAO } f
 import { isRpcAusente } from "@/features/estoque/regras/estoque";
 import { consumoParaEstoque } from "@/utils/conversaoUnidades";
 import { ehGerencia } from "@/constants/roles";
+import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { formatarReais } from "@/lib/dinheiro";
 import {
   CHAVE_CONVITE,
@@ -46,7 +47,12 @@ import {
  *      do estoque.
  *   5. Contas vencidas, pela data de vencimento.
  *   6. Um resumo da semana (produto em alta, em queda e faturamento previsto),
- *      no máximo um por semana. Antes eram três avisos diários.
+ *      no máximo um por semana e um aberto por vez. Antes eram três avisos
+ *      diários.
+ *
+ * O motor também encerra os alertas imediatos por produto cuja situação sumiu
+ * (reposto, ou produto que não controla estoque), e não analisa com a
+ * mensalidade vencida, quando o banco esconde as tabelas sem dar erro.
  *
  * Repetição: cada aviso tem a chave da situação, sem o dia. As regras puras de
  * src/features/jarvas/regras/avisosJarvas.js decidem se ele entra, se atualiza
@@ -86,6 +92,14 @@ export async function executarAnaliseJarvas({ products, estoque, estoqueMinimos,
     const ultima = Number(localStorage.getItem(pausa) ?? 0);
     if (Date.now() - ultima < THROTTLE_MS) return;
     localStorage.setItem(pausa, String(Date.now()));
+
+    // Com a mensalidade vencida, as regras do banco escondem produtos, saldos,
+    // vendas e lançamentos SEM erro: a leitura volta vazia, e o motor lia "nada
+    // vencido, nada faltando" e encerrava os avisos abertos (ajuste 1 da
+    // revisão). Só o "não" explícito do banco para a análise; a pausa sai, e a
+    // próxima carga depois da renovação analisa.
+    const { data: assinaturaAtiva } = await assinaturaAtivaNoBanco();
+    if (assinaturaAtiva === false) { localStorage.removeItem(pausa); return; }
 
     const agora = Date.now();
     const { data: existentes, error } = await buscarAvisosParaRepeticao({
@@ -228,6 +242,31 @@ function avisoConvite(ativos, comSaldo) {
   };
 }
 
+// Os alertas imediatos por produto que a venda grava pela função do banco
+// (src/features/estoque/regras/estoque.js), com o id do produto no fim da chave.
+const IMEDIATO_MINIMO = "estoque:minimo:produto:";
+const IMEDIATOS_DE_PRODUTO = [IMEDIATO_MINIMO, "estoque:oversell:produto:", "estoque:baixa-falhou:produto:"];
+
+/**
+ * Ajuste 1 da revisão: o alerta imediato por produto ficava aberto até alguém
+ * agir, mesmo depois da reposição, com o número velho no texto. Agora:
+ *   - o de produto que não controla estoque se encerra (mínimo, venda sem
+ *     estoque e baixa recusada), inclusive os gravados antes desta rodada;
+ *   - o de mínimo (o "Estoque baixo: Água (3 de 5)" e o "Ruptura de estoque"
+ *     da venda) se encerra quando o produto saiu de sem estoque e de estoque
+ *     baixo.
+ * A venda sem estoque e a baixa recusada de produto controlado ficam: falam de
+ * uma diferença na contagem, que repor não resolve. Quem chama garante que a
+ * avaliação foi completa (o que controla e os saldos).
+ */
+async function encerrarImediatosSemSituacao(gravar, controle, emFalta) {
+  const controlados = [...controle.produtos];
+  for (const prefixo of IMEDIATOS_DE_PRODUTO) {
+    const vivos = prefixo === IMEDIATO_MINIMO ? emFalta : controlados;
+    await gravar.semAbertosDaFamilia(prefixo, vivos.map((id) => `${prefixo}${id}`));
+  }
+}
+
 export async function regraEstoque({ products, estoque, estoqueMinimos, controle, gravar }) {
   if (!controle) return;
   const ativos = (products ?? []).filter((p) => p && p.active !== false);
@@ -241,6 +280,7 @@ export async function regraEstoque({ products, estoque, estoqueMinimos, controle
     }
     await gravar.semSituacao("estoque:ruptura");
     await gravar.semSituacao("estoque:baixo");
+    await encerrarImediatosSemSituacao(gravar, controle, []);
     return;
   }
   await gravar.semSituacao(CHAVE_CONVITE);
@@ -299,6 +339,11 @@ export async function regraEstoque({ products, estoque, estoqueMinimos, controle
     });
   } else if (avaliouTudo) {
     await gravar.semSituacao("estoque:baixo");
+  }
+
+  if (avaliouTudo) {
+    const emFalta = [...semEstoque, ...baixos].filter((l) => l.item.startsWith("p:")).map((l) => String(l.id));
+    await encerrarImediatosSemSituacao(gravar, controle, emFalta);
   }
 }
 
@@ -446,7 +491,7 @@ export async function regraCancelamentos({ gravar, agora = Date.now() }) {
       visibilidade: "estrategico",
       modulo: "pedidos",
       titulo: `${linhas.length} cancelamentos em 7 dias por ${quem}`,
-      descricao: `${quem} cancelou ${partes.join(" e ")} nos últimos 7 dias${autorizadores.length ? `, com a senha de ${juntarNomes(autorizadores)}` : ""}. Confira os motivos no relatório de cancelamentos.`,
+      descricao: `${quem} cancelou ${partes.join(" e ")} nos últimos 7 dias${autorizadores.length ? `, com a senha de ${juntarNomes(autorizadores)}` : ""}. Confira os motivos no Relatório, aba Cancelamentos.`,
       acao: { label: "Ver cancelamentos", tipo: "abrir_relatorio", params: { aba: "cancelamentos" } },
       itens: idsComTeto(linhas.map((l) => l.item)),
       dados: { operador: quem, quantidade: linhas.length, comandas: nComandas, vendas: nVendas, autorizado_por: autorizadores },
@@ -568,9 +613,17 @@ function previsaoDeFaturamento(sales, agora) {
 }
 
 export async function regraResumoDaSemana({ sales, gravar, agora = Date.now() }) {
+  const chave = `resumo:semana:${semanaISO(hojeLocalISO(agora))}`;
   const { alta, queda } = tendencias(sales, agora);
   const previsao = previsaoDeFaturamento(sales, agora);
-  if (!alta && !queda && !previsao) return;
+  // Um resumo aberto por vez (ajuste 1 da revisão): o de uma semana que já
+  // acabou dizia "previsto para esta semana" sobre ela, e eles se acumulavam
+  // no sino, um por semana. Sem resumo nesta semana, o velho se encerra; com
+  // resumo, o novo o substitui.
+  if (!alta && !queda && !previsao) {
+    await gravar.semAbertosDaFamilia("resumo:semana:", [chave]);
+    return;
+  }
 
   const frases = [];
   if (previsao) {
@@ -582,7 +635,7 @@ export async function regraResumoDaSemana({ sales, gravar, agora = Date.now() })
   if (previsao) frases.push("Os números são estimativas feitas com as vendas registradas, sem as canceladas.");
 
   await gravar.aviso({
-    chave: `resumo:semana:${semanaISO(hojeLocalISO(agora))}`,
+    chave,
     tipo: "insight",
     severidade: "info",
     visibilidade: "estrategico",
@@ -592,6 +645,7 @@ export async function regraResumoDaSemana({ sales, gravar, agora = Date.now() })
     acao: { label: "Ver relatório de vendas", tipo: "abrir_relatorio", params: {} },
     dados: { previsao, alta, queda },
   });
+  await gravar.semAbertosDaFamilia("resumo:semana:", [chave], "substituido");
 }
 
 // ── 6. Contas vencidas (financeiro) ────────────────────────────────

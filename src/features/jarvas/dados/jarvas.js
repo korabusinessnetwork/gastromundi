@@ -117,9 +117,19 @@ export async function buscarInsights({ status = ["novo", "lido"], modulo, limite
   return { data, error };
 }
 
+/** O aviso que ainda está no sino; os outros status já foram resolvidos. */
+const STATUS_ABERTOS = ["novo", "lido"];
+
 /**
  * Atualiza o status de um insight (lido | descartado | executado),
  * registrando quem e quando (auditoria da spec).
+ *
+ * Só mexe em aviso ainda aberto (ajuste 1 da revisão da rodada 219): o painel
+ * pode estar mostrando um aviso que o Jarvas já encerrou ("resolvido" ou
+ * "substituido"). Sem o filtro, "Marcar como lido" reabria o aviso, ou batia
+ * no índice de um aberto por situação (23505); e "descartar" punha a espera
+ * de 7 dias num aviso que já não existia. Com 0 linhas, devolve `data` nulo e
+ * nenhum erro.
  *
  * @param {string} id
  * @param {"lido"|"descartado"|"executado"} status
@@ -135,8 +145,9 @@ export async function atualizarStatusInsight(id, status, operatorId) {
       status_em: new Date().toISOString(),
     })
     .eq("id", id)
+    .in("status", STATUS_ABERTOS)
     .select("id, status")
-    .single();
+    .maybeSingle();
   return { data, error };
 }
 
@@ -144,8 +155,6 @@ export async function atualizarStatusInsight(id, status, operatorId) {
 // O motor decide em src/features/jarvas/regras/avisosJarvas.js se cada aviso
 // entra, atualiza o que já está aberto ou fica quieto. Estas funções só leem e
 // gravam.
-
-const STATUS_ABERTOS = ["novo", "lido"];
 
 /**
  * O que a decisão de repetição precisa saber dos avisos: os abertos, os

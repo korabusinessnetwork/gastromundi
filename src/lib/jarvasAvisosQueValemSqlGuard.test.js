@@ -145,6 +145,16 @@ describe("20270219: a função dos alertas imediatos", () => {
     expect(corpo).toContain("LEFT JOIN public.subprodutos s ON s.tenant_id = v_tenant AND s.id = CASE WHEN");
   });
 
+  it("ajuste 1: o alerta sistêmico conta só os itens deste estabelecimento, e pede três deles", () => {
+    const corpo = normal(ALERTA);
+    expect(corpo).not.toContain("v_total := jsonb_array_length(v_itens);");
+    expect(corpo).toContain("WHERE p.id IS NOT NULL OR s.id IS NOT NULL");
+    expect(corpo).toContain("IF v_total < 3 THEN RETURN 'item_desconhecido'; END IF;");
+    const contagem = corpo.indexOf("IF v_total < 3 THEN");
+    expect(contagem).toBeGreaterThan(corpo.indexOf("WHERE p.id IS NOT NULL OR s.id IS NOT NULL"));
+    expect(contagem).toBeLessThan(corpo.indexOf("v_chave := 'estoque:baixa-falhou:sistemica';"));
+  });
+
   it("qualquer login executa, o visitante não", () => {
     expect(N).toContain("REVOKE ALL ON FUNCTION public.jarvas_registrar_alerta_estoque(text, jsonb) FROM PUBLIC, anon;");
     expect(N).toContain("GRANT EXECUTE ON FUNCTION public.jarvas_registrar_alerta_estoque(text, jsonb) TO authenticated;");
@@ -158,6 +168,14 @@ describe("20270219: a função dos alertas imediatos", () => {
     }
     expect(ALERTA).toContain("'estoque:baixa-falhou:' || v_alvo || ':'");
     expect(js).toContain("estoque:baixa-falhou:${alvo}:${id}");
+  });
+
+  it("ajuste 1: o motor encerra os imediatos por produto pelas mesmas chaves do banco", () => {
+    const motor = readFileSync(join(RAIZ, "src", "features", "jarvas", "dados", "jarvasEngine.js"), "utf8");
+    for (const prefixo of ["estoque:minimo:produto:", "estoque:oversell:produto:", "estoque:baixa-falhou:produto:"]) {
+      expect(motor).toContain(`"${prefixo}"`);
+    }
+    expect(ALERTA).toContain("v_alvo := 'produto';");
   });
 });
 

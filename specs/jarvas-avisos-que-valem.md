@@ -60,7 +60,8 @@ motor), com as decisões do dono do mesmo dia:
   - **Os prazos de espera**: situação que dura (estoque, previsão, contas vencidas, recorrência no caixa), 7 dias,
     porque a compra de um restaurante é semanal: quem descartou "sem estoque: Coca e Suco" não quer a mesma frase
     amanhã, e se ninguém repôs em uma semana o lembrete volta uma vez. Produto novo na situação fura o prazo na
-    hora. Fato (a diferença de um fechamento, os cancelamentos de uma semana) e convite: para sempre. Alertas
+    hora. Fato (a diferença de um fechamento, os cancelamentos de uma semana): para sempre enquanto nada mudar, e o
+    cancelamento novo na mesma semana fura a espera (ajuste 1). Convite: para sempre. Alertas
     imediatos por produto (no banco): 24 horas, porque são de evento, e uma venda nova sem estoque no dia seguinte
     é notícia; o aviso de situação do motor cobre o resto.
   - **Dois status do próprio Jarvas** na CHECK: `resolvido` (a situação sumiu e o motor fechou) e `substituido`
@@ -74,6 +75,7 @@ motor), com as decisões do dono do mesmo dia:
     anterior do mesmo operador.
   - **O resumo da semana** junta faturamento previsto, produto em alta e em queda num aviso só, com a chave da
     semana ISO no fuso do estabelecimento, e não é atualizado depois de gravado ("no máximo uma vez por semana").
+    Fica um aberto por vez: o da semana nova substitui o da anterior (ajuste 1).
   - **A previsão de faturamento (M-7)** divide pelas 4 semanas fechadas, com a semana zerada contando, e diz quantas
     tiveram venda. O estabelecimento que começou a vender há menos de 4 semanas divide pelas semanas desde a
     primeira venda, para a casa nova não ler um previsto pela metade. Pede pelo menos 2 semanas.
@@ -191,7 +193,8 @@ motor), com as decisões do dono do mesmo dia:
     quem cancelou e de quem autorizou, nunca leem `jarvas_eventos`, a chave não muda sem cancelamento novo, e na
     virada da semana o aviso novo substitui o aberto da semana anterior do mesmo operador. Prova:
     `jarvasEngine.test.js` "regraCancelamentos: pela fonte de verdade" (7 casos; "E-2: na virada da semana..."
-    visto falhando antes) e "a família que trocou de chave fecha a cópia anterior com o status pedido".
+    visto falhando antes) e "a família que trocou de chave fecha a cópia anterior com o status pedido". Ajuste 1: o
+    aviso resolvido volta com a conta atual quando chega cancelamento novo na mesma semana (critério 25).
 18. Conta vencida pela data, sem depender de alguém ter aberto o Financeiro. Prova: `jarvasEngine.test.js`
     "regraContasVencidas: pela data (M-10)" (4 casos).
 19. A repetição não baixa o JSON dos avisos, e o painel não recebe mais a `origem`. Prova: `jarvas.test.js`
@@ -242,6 +245,14 @@ motor), com as decisões do dono do mesmo dia:
 - **Um aviso aberto repetido gravado no meio da migration** (o motor de antes, numa aba velha, entre o passo de
   fechar as cópias e o índice): o índice não nasce e o SQL Editor desfaz a migration inteira; rodar de novo fecha a
   cópia nova e cria o índice.
+
+- **Mensalidade vencida** (ajuste 1): as regras do banco escondem produtos, saldos, vendas e lançamentos sem erro.
+  O motor pergunta `assinatura_atual_ativa` antes de ler qualquer coisa e, com o "não" do banco, não analisa e não
+  grava a pausa (a primeira carga depois da renovação analisa). Se a pergunta falhar, o motor segue como antes:
+  cada leitura trata o próprio erro.
+- **Alerta imediato de produto que deixou de estar à venda** (inativo): o de mínimo se encerra (o produto não está
+  em sem estoque nem em estoque baixo); a venda sem estoque e a baixa recusada, se ele controla estoque, ficam até
+  alguém agir.
 
 ## 7. Ordem segura de publicação
 1. **Deploy do app primeiro.** Com o banco de antes: as duas funções não existem (PGRST202) e o app cai no caminho
@@ -305,6 +316,106 @@ motor), com as decisões do dono do mesmo dia:
     só da gerência" e "jarvas_estoque_controlado(), SECURITY INVOKER, o que controla estoque para o motor".
 - `src/types/database.ts` (rodada 220): regenerar com as duas funções, se o integrador regenerar os tipos.
 
+## Ajuste 1 da revisão (2026-12-20)
+
+A revisão independente da construção achou três pontos importantes e cinco menores. Os oito conferem no código;
+todos foram corrigidos, menos o índice do quinto menor, que é de outra tabela e fica com o dono.
+
+**Importantes**
+1. **Cancelamentos: descartar uma vez calava a semana.** A chave `pedidos:cancelamentos:<operador>:<semana>` é de
+   fato, e `decidirGravacao` segurava o fato resolvido sem olhar item novo. Sonda da revisão: descartado com 5,
+   mais 10 vendas pagas canceladas na mesma semana, e a decisão era `segurado`. O gerente que autorizava os
+   cancelamentos com a senha dele podia descartar o aviso e silenciar o resto da semana para a admin. Agora o fato
+   resolvido continua segurado para sempre quando nada mudou, e o item novo fura: o aviso volta com a conta atual.
+   A diferença de um fechamento não tem itens e não muda.
+2. **O resumo da semana se acumulava no sino.** Cada semana entrava um resumo com chave nova e o da anterior nunca
+   fechava, dizendo "Faturamento previsto para esta semana" sobre uma semana que acabou. Agora, depois de gravar (ou
+   de achar já dado) o resumo da semana, o motor fecha como `substituido` os resumos abertos das outras semanas. Sem
+   resumo na semana (sem histórico nem tendência), o da anterior se encerra como `resolvido`, pelo mesmo motivo do
+   texto velho; isso vai um passo além da correção pedida, que só falava do caso com resumo novo.
+3. **Os alertas imediatos por produto não fechavam.** `estoque:minimo:produto:<id>` e `estoque:oversell:produto:<id>`
+   ficavam abertos até alguém agir; depois da reposição, o aviso do motor virava `resolvido` e o imediato ficava com
+   o número velho. E nada fechava os imediatos de produto que agora conta como não controlado (as vendas sem estoque
+   de julho em produção). Agora, em `regraEstoque`, só com o que controla estoque conhecido e a avaliação completa
+   (`avaliouTudo`, ou nenhum produto controlado):
+   - o de mínimo se encerra como `resolvido` quando o produto não está mais em sem estoque nem em estoque baixo;
+   - os três (mínimo, venda sem estoque e baixa recusada) se encerram como `resolvido` quando o produto não
+     controla estoque, inclusive os gravados antes desta rodada;
+   - a venda sem estoque e a baixa recusada de produto controlado ficam até alguém agir: falam de uma diferença na
+     contagem, que repor não resolve; o alerta sistêmico e o de subproduto também ficam.
+   Enquanto a situação dura, o imediato de mínimo e o aviso agregado do motor continuam convivendo (resíduo 8).
+
+**Menores**
+4. **"Ver cancelamentos" abria o Relatório na aba padrão.** Nenhuma tela lê `location.state.jarvas`. O texto passa a
+   dizer o caminho real: "Confira os motivos no Relatório, aba Cancelamentos." Abrir a aba pelo parâmetro fica para
+   a rodada 217 (resíduo 7), porque o painel e o relatório estão fora do território.
+5. **"Marcar como lido" reabria o aviso que o Jarvas fechou.** `atualizarStatusInsight` atualizava pelo id sem
+   olhar o status: no aviso `resolvido` ou `substituido` que o painel ainda mostra, "lido" o reabria (ou batia no
+   índice com 23505, sem erro na tela), e "descartar" punha a espera de 7 dias num aviso já encerrado. Agora filtra
+   `status in ('novo', 'lido')`, como `atualizarAviso`, com `maybeSingle()` (0 linhas devolve nulo, sem erro).
+6. **Contas vencidas se encerravam com a mensalidade vencida.** `lancamentos` tem a regra RESTRICTIVE de
+   mensalidade, e a leitura voltava vazia sem erro. Corrigido no começo do motor, e não só nas contas vencidas: com
+   o "não" de `assinatura_atual_ativa` o motor não analisa, porque produtos, saldos e vendas também somem (e o
+   encerramento dos imediatos do ponto 3 leria tudo como "não controlado").
+7. **O alerta sistêmico contava item inventado.** Qualquer cargo podia mandar até 200 itens que não existem, e o
+   título dizia "Estoque não está sendo descontado (200 itens)", com "Chame o suporte". Agora só o item deste
+   estabelecimento entra na conta, no nome e no detalhe, e sem pelo menos 3 deles a função devolve
+   `item_desconhecido` sem gravar. Risco aceito, registrado também no cabeçalho da função: a baixa recusada (de um
+   item ou sistêmica) não tem como ser conferida no banco, porque a recusa aconteceu no aparelho; qualquer cargo
+   pode gravá-la para um item real do estabelecimento, com o nome de quem gravou (tirado do login) no texto e um
+   aberto por chave. O mesmo item repetido na lista conta mais de uma vez (resíduo 10).
+8. **A consulta de "controla estoque" percorre a trilha inteira.** O `EXISTS` em `estoque_ajustes` por
+   `(tenant_id, produto_id)` não tem índice, e a venda de produto que não controla estoque chama a função a cada
+   item vendido. `estoque_entradas` já tem índice em `product_id`. O índice que falta é de outra tabela, fora desta
+   migration (só de `jarvas_insights`): fica listado para o dono e o integrador (resíduo 9).
+
+### Critérios de aceite do ajuste 1
+25. O aviso de cancelamentos resolvido (executado ou descartado) volta com a conta atual quando chega cancelamento
+    novo na mesma semana, e continua segurado sem cancelamento novo, mesmo com a conta menor. Prova:
+    `avisosJarvas.test.js` "ajuste 1: fato descartado com 5 cancelamentos, e chegam mais 10..." (visto falhando:
+    `segurado`) e "fato resolvido sem cancelamento novo continua segurado..."; `jarvasEngine.test.js` "o defeito:
+    descartado com 5, mais 10 vendas pagas canceladas na mesma semana, o aviso volta com 15" (visto falhando) e "sem
+    cancelamento novo, o descartado continua segurado".
+26. Fica um resumo da semana aberto por vez: o da semana nova substitui o da anterior, o da anterior aberto ao lado
+    do desta semana já dado também se fecha, e sem resumo na semana o da anterior se encerra. Prova:
+    `jarvasEngine.test.js` "o defeito: com o resumo de W50 aberto, a análise de W52 grava o novo e fecha o de W50
+    como substituído", "com o resumo desta semana já dado..." e "sem resumo nesta semana..." (os três vistos
+    falhando).
+27. O alerta imediato de mínimo se encerra quando o produto sai de sem estoque e de estoque baixo; os imediatos de
+    produto que não controla estoque se encerram; a venda sem estoque e a baixa recusada de produto controlado, o
+    sistêmico e o de subproduto ficam; sem saber o que é controlado, ou sem os saldos, nada é tocado. Prova:
+    `jarvasEngine.test.js` "o defeito: o mínimo da Água reposta e os imediatos do produto que não controla
+    estoque..." e "sem nenhum produto controlado, os imediatos de produto se encerram..." (vistos falhando), "sem
+    saber o que é controlado, nenhum imediato é tocado" e "sem os saldos carregados, nenhum imediato é tocado";
+    guarda SQL "ajuste 1: o motor encerra os imediatos por produto pelas mesmas chaves do banco".
+28. O aviso de cancelamentos diz o caminho que existe: "Confira os motivos no Relatório, aba Cancelamentos." Prova:
+    `jarvasEngine.test.js` "o texto leva ao caminho que existe..." (visto falhando).
+29. Marcar como lido, executar ou descartar só mexe em aviso aberto; o encerrado pelo Jarvas não reabre e não vira
+    erro. Prova: `jarvas.test.js` "ajuste 1 da rodada 219: só mexe em aviso aberto..." (visto falhando).
+30. Com a mensalidade vencida o motor não analisa, não encerra nada e não grava a pausa; com ela em dia, a conta
+    paga encerra o aviso. Prova: `jarvasEngine.test.js` "o defeito: com a mensalidade vencida, o motor não
+    analisa..." (visto falhando: encerrava o aviso de contas vencidas) e "com a mensalidade em dia...".
+31. O alerta sistêmico conta e nomeia só os itens do estabelecimento e pede três deles: com um item de outra loja
+    sobram dois e nada nasce; 198 itens inventados e dois de verdade não viram "200 itens"; com três desta loja e um
+    de outra, o título diz 3 itens, o texto nomeia os três e o total do diagnóstico é 3. Prova: cenário 110, bloco 5
+    (visto falhando com a função da construção: gravava com dois itens desta loja); guarda SQL "ajuste 1: o alerta
+    sistêmico conta só os itens deste estabelecimento, e pede três deles" (vista falhando).
+
+### Resultado do ajuste 1
+- Testes vistos falhando antes, pelo motivo certo: `avisosJarvas.test.js` 1 caso (`segurado` em vez de `inserir`);
+  `jarvasEngine.test.js` 8 casos (cancelamento novo não voltava, texto antigo, resumos não fechavam nos três casos,
+  imediatos não fechavam nos dois casos, a análise com a mensalidade vencida encerrava o aviso); `jarvas.test.js` 1
+  caso (o filtro de status não existia); guarda SQL 1 caso (`v_total := jsonb_array_length(v_itens)`); cenário 110,
+  bloco 5 ("FALHOU: 5. ajuste 1: com o item da loja B, sobram dois desta loja..."). A guarda das chaves do motor
+  nasceu junto com a mudança no motor; o motor da construção não tinha os três prefixos, então ela falharia ali.
+  Os casos de controle (sem cancelamento novo, sem saber o que é controlado, sem saldos, mensalidade em dia)
+  passavam antes e continuam passando.
+- `npm run lint` limpo; `npm test`: 533 arquivos, 7774 testes (17 novos); `npm run build` limpo.
+- `npm run cenarios-banco` (Postgres próprio do ajuste, porta 55195): 1471 conferências, 0 falhas, com as 76 do
+  cenário 110 (o bloco 5 passou de 4 para 7 conferências).
+- Nada muda para o integrador além do que já estava listado: a função mudou dentro da mesma migration, e a
+  `20270219` continua entrando na lista de reaplicação do `rodar.sh`. O índice do resíduo 9 é pendência do dono.
+
 ## Resíduos (registrados, fora deste item)
 1. **Saldo lançado antes da trilha** não conta como controlado. Na 70a98f27 são 11 produtos com saldo e sem
    contagem; somem dos avisos de estoque até uma contagem. Decidir se uma contagem guiada pelo convite basta ou se
@@ -318,3 +429,21 @@ motor), com as decisões do dono do mesmo dia:
    servidor).
 5. **Cancelamento de item** com a senha não entra na conta por operador (só comanda inteira e venda paga).
 6. **As 21 mensagens de `RAISE EXCEPTION` com travessão** de migrations antigas seguem como estão (decisão do dono).
+7. **Abrir a aba Cancelamentos pelo aviso** (ajuste 1, menor 4): o aviso manda `params: {aba: "cancelamentos"}`, mas
+   nenhuma tela lê `location.state.jarvas`. Para a rodada 217: o painel passar o parâmetro e o Relatório abrir a aba
+   (`ABAS_BASE` tem "Cancelamentos"). Até lá o texto diz o caminho.
+8. **O imediato de mínimo e o aviso agregado convivem enquanto a situação dura** (ajuste 1, importante 3): para o
+   mesmo produto, "Estoque baixo: Água 110 (3 de 5)", da venda, e "Estoque baixo: Água 110", do motor. O imediato é
+   o evento (o número da hora e quem vendeu) e o agregado, a lista; os dois fecham juntos quando a situação some.
+   Juntar enquanto dura (fechar o imediato como `substituido` quando o agregado do motor está aberto e o contém) é o
+   próximo passo; ficou fora porque a correção pedida foi o encerramento. A venda sem estoque não pode ser juntada
+   assim: ela dispara a cada venda com saldo zero, e fechada renasceria na venda seguinte.
+9. **Índice para a pergunta "controla estoque"** (ajuste 1, menor 8), para o dono e o integrador, numa migration do
+   estoque (não desta, que é só de `jarvas_insights`):
+   `CREATE INDEX IF NOT EXISTS estoque_ajustes_tenant_produto_idx ON public.estoque_ajustes (tenant_id, produto_id);`
+   Sem ele, cada item vendido de produto que não controla estoque percorre a trilha de ajustes do estabelecimento
+   para responder `nao_controlado`. Outra saída, no app: pular a chamada da venda sem estoque quando o produto não
+   tem trilha conhecida no aparelho (pede a lista do que é controlado também para o caixa).
+10. **O mesmo item repetido no alerta sistêmico conta mais de uma vez** (ajuste 1, menor 7): uma venda pode ter o
+    mesmo produto em duas linhas, cada uma com a sua baixa recusada, então contar distinto esconderia falha real.
+    Quem forjar a lista com um item real repetido continua conseguindo "N itens", com o nome dele no texto.

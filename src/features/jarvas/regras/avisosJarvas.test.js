@@ -148,6 +148,22 @@ describe("decidirGravacao: um aviso por situação", () => {
     expect(decidirGravacao(fechamento, [descartado], AGORA)).toEqual({ acao: "nada", motivo: "segurado" });
   });
 
+  it("ajuste 1: fato descartado com 5 cancelamentos, e chegam mais 10 na mesma semana, o aviso volta com os 15", () => {
+    const chave = "pedidos:cancelamentos:Carla:2026-W51";
+    const cinco = ["c:1", "c:2", "c:3", "c:4", "c:5"];
+    const descartado = { id: "c1", chave, status: "descartado", status_em: ha(2 * HORA), itens: cinco };
+    const quinze = [...cinco, ...Array.from({ length: 10 }, (_, i) => `v:${i + 1}`)];
+    const candidato = { chave, titulo: "15 cancelamentos em 7 dias por Carla", descricao: "x", severidade: "warning", itens: quinze };
+    expect(decidirGravacao(candidato, [descartado], AGORA)).toEqual({ acao: "inserir" });
+  });
+
+  it("fato resolvido sem cancelamento novo continua segurado, mesmo com a conta menor", () => {
+    const chave = "pedidos:cancelamentos:Carla:2026-W51";
+    const executado = { id: "c1", chave, status: "executado", status_em: ha(6 * DIA), itens: ["c:1", "c:2", "c:3", "c:4", "c:5", "c:6"] };
+    const candidato = { chave, titulo: "5 cancelamentos", descricao: "x", severidade: "warning", itens: ["c:2", "c:3", "c:4", "c:5", "c:6"] };
+    expect(decidirGravacao(candidato, [executado], AGORA)).toEqual({ acao: "nada", motivo: "segurado" });
+  });
+
   it("fato aberto com conta nova (mais um cancelamento na semana) atualiza", () => {
     const aberto = { id: "c1", chave: "pedidos:cancelamentos:Carla:2026-W51", status: "novo", titulo: "5 cancelamentos", descricao: "a", severidade: "warning", itens: ["v:1"] };
     const candidato = { chave: aberto.chave, titulo: "6 cancelamentos", descricao: "b", severidade: "warning", itens: ["v:1", "v:2"] };

@@ -229,6 +229,17 @@ describe("atualizarStatusInsight", () => {
     vi.useRealTimers();
   });
 
+  it("ajuste 1 da rodada 219: só mexe em aviso aberto, e o que o Jarvas já encerrou não reabre nem vira erro", async () => {
+    supabase.setTableResult("jarvas_insights", { data: null, error: null });
+    const { data, error } = await atualizarStatusInsight("i1", "lido", "ana");
+    const chamadas = (metodo) => supabase.calls.filter((c) => c.method === metodo).map((c) => c.args);
+    expect(chamadas("in")).toEqual([["status", ["novo", "lido"]]]);
+    expect(chamadas("maybeSingle")).toHaveLength(1);
+    expect(chamadas("single")).toHaveLength(0);
+    expect(data).toBeNull();
+    expect(error).toBeNull();
+  });
+
   it("sem operador, grava nulo em vez da string 'undefined'", async () => {
     await atualizarStatusInsight("i1", "descartado");
     expect(payloadDe("jarvas_insights", "update")).toMatchObject({ status_por: null });

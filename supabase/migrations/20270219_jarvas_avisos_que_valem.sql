@@ -148,9 +148,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS jarvas_insights_aberto_por_chave
 --   baixa_falhou    {"produto_id" ou "subproduto_id", "quantidade", "erro"}
 --                   (o erro técnico, até 200 letras, fica só em origem.dados)
 --   baixa_sistemica {"itens": [{"produto_id" ou "subproduto_id", "quantidade"}, ...]}
---                   (de 3 a 200 itens)
+--                   (de 3 a 200 itens; só os deste estabelecimento entram na
+--                   conta e no texto, e sem pelo menos 3 deles não há aviso)
 -- Devolve o que fez: 'gravado', 'ja_aberto', 'segurado', 'nao_controlado',
 -- 'item_desconhecido', 'sem_falta' ou 'fora_do_minimo'.
+-- O que o banco não tem como conferir: que a baixa foi mesmo recusada no
+-- aparelho (baixa_falhou e baixa_sistemica). Qualquer cargo pode gravar esses
+-- dois para um item real do estabelecimento; o aviso leva o nome de quem
+-- gravou, tirado do login, e fica um aberto por chave (risco aceito na
+-- rodada 219, ajuste 1).
 CREATE OR REPLACE FUNCTION public.jarvas_registrar_alerta_estoque(p_tipo text, p_dados jsonb DEFAULT '{}'::jsonb)
 RETURNS text
 LANGUAGE plpgsql
@@ -314,17 +320,19 @@ BEGIN
       RAISE EXCEPTION 'Lista de itens inválida no aviso de estoque.'
         USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    v_total := jsonb_array_length(v_itens);
-
-    -- Os itens com o nome do banco, só os deste estabelecimento. O CASE vem
-    -- antes do cast: texto que não é id não chega a ser convertido.
-    SELECT array_agg(d.nome ORDER BY d.ord) FILTER (WHERE d.nome IS NOT NULL),
+    -- Os itens com o nome do banco, só os deste estabelecimento: o item que
+    -- não existe aqui (de outra loja ou inventado) não entra no nome, no
+    -- detalhe nem na conta do título. O CASE vem antes do cast: texto que não
+    -- é id não chega a ser convertido.
+    SELECT count(*)::integer,
+           array_agg(d.nome ORDER BY d.ord),
            coalesce(jsonb_agg(jsonb_build_object('produto_id', d.produto_id, 'subproduto_id', d.subproduto_id,
                                                  'nome', d.nome, 'quantidade', d.quantidade) ORDER BY d.ord)
-                      FILTER (WHERE d.ord <= 50), '[]'::jsonb)
-      INTO v_nomes, v_detalhe
+                      FILTER (WHERE d.n <= 50), '[]'::jsonb)
+      INTO v_total, v_nomes, v_detalhe
       FROM (
-        SELECT x.ord, p.id AS produto_id, s.id AS subproduto_id, coalesce(p.name, s.nome) AS nome,
+        SELECT x.ord, row_number() OVER (ORDER BY x.ord) AS n,
+               p.id AS produto_id, s.id AS subproduto_id, coalesce(p.name, s.nome) AS nome,
                CASE WHEN jsonb_typeof(x.e -> 'quantidade') = 'number' THEN (x.e ->> 'quantidade')::numeric END AS quantidade
           FROM jsonb_array_elements(v_itens) WITH ORDINALITY AS x(e, ord)
           LEFT JOIN public.products p
@@ -334,12 +342,17 @@ BEGIN
             ON s.tenant_id = v_tenant
            AND s.id = CASE WHEN (x.e ->> 'subproduto_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                            THEN (x.e ->> 'subproduto_id')::uuid END
+         WHERE p.id IS NOT NULL OR s.id IS NOT NULL
       ) d;
 
-    IF coalesce(array_length(v_nomes, 1), 0) > 0 THEN
-      v_lista := ' Itens afetados: ' || array_to_string(v_nomes[1:5], ', ')
-        || CASE WHEN array_length(v_nomes, 1) > 5 THEN ' e mais ' || (array_length(v_nomes, 1) - 5) ELSE '' END || '.';
+    -- Sem três itens deste estabelecimento não é a falha "de vários itens de
+    -- uma vez" que o alerta descreve.
+    IF v_total < 3 THEN
+      RETURN 'item_desconhecido';
     END IF;
+
+    v_lista := ' Itens afetados: ' || array_to_string(v_nomes[1:5], ', ')
+      || CASE WHEN v_total > 5 THEN ' e mais ' || (v_total - 5) ELSE '' END || '.';
     v_chave := 'estoque:baixa-falhou:sistemica';
     v_titulo := 'Estoque não está sendo descontado (' || v_total || ' itens)';
     v_descricao := 'A venda foi registrada, mas o sistema não conseguiu descontar ' || v_total
