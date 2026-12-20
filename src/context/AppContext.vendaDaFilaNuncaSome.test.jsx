@@ -79,9 +79,13 @@ const mockSupabase = vi.hoisted(() => {
         return b;
       },
       delete: () => {
+        // Rodada 220: a exclusão da comanda pede de volta a linha apagada. A
+        // regra RESTRICTIVE da mensalidade esconde a linha: zero linhas, sem erro.
         const b = resposta(() => {
-          if (tabela === "pending" && !banco.mensalidadeBloqueada) banco.gravacoes.push(`comanda-apagada:${b.__id}`);
-          return { data: null, error: null };
+          if (tabela !== "pending") return { data: null, error: null };
+          if (banco.mensalidadeBloqueada) return { data: [], error: null };
+          banco.gravacoes.push(`comanda-apagada:${b.__id}`);
+          return { data: [{ id: b.__id }], error: null };
         });
         const eqOriginal = b.eq;
         b.eq = (coluna, valor) => { b.__id = valor; return eqOriginal(coluna, valor); };

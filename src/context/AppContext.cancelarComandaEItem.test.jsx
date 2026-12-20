@@ -215,6 +215,8 @@ describe("cancelar a comanda inteira pela função do banco", () => {
   it("banco sem a função: confere a senha à parte, marca e tira a comanda, como antes", async () => {
     respostas.cancelar_comanda = SEM_MIGRATION;
     respostas.verificar_senha_admin = { data: true, error: null };
+    // Rodada 220: a exclusão pede de volta a linha apagada, e o banco devolve.
+    escritaPorMetodo.delete = { data: [{ id: "c1" }], error: null };
     const app = montar();
     await comComanda(app);
 

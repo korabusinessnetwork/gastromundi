@@ -4,13 +4,21 @@ import { createPortal } from "react-dom";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { COMANDA_NAO_APAGADA } from "@/features/comandas/dados/comandas";
 
 // Confirmação antes de cancelar o pedido em andamento.
+//
+// Rodada 220 (E-3 do raio-x do Jarvas): a comanda aberta no quadrado vazio só
+// existe na tela até alguém lançar item (`_virtual`). Cancelar essa comanda só
+// fecha a tela: não há o que apagar no banco, nem motivo a guardar, nem
+// cancelamento a registrar. Antes ela virava "comanda:cancelar" e
+// "pedido.cancelado", e o Jarvas contava como cancelamento do operador.
 export default function ConfirmarCancelarPedido({ tela }) {
   const {
     selected, currentUser, removePending, setConfirmCancelar, confirmCancelarMotivo,
     setConfirmCancelarMotivo, cancelandoComanda, setCancelandoComanda, handleBack, notify,
   } = tela;
+  const soNaTela = selected?._virtual === true;
   return createPortal(
         <div
           {...fecharAoClicarFora(() => setConfirmCancelar(false))}
@@ -30,24 +38,28 @@ export default function ConfirmarCancelarPedido({ tela }) {
             </div>
 
             <div className="pdv__modal-aviso pdv__confirm-aviso">
-              Nada foi lançado ainda, então não precisa de senha. A comanda some da lista e isso não pode ser desfeito.
+              {soNaTela
+                ? "Esta comanda ainda não foi salva e nada foi lançado nela. Ela só sai da tela."
+                : "Nada foi lançado ainda, então não precisa de senha. A comanda some da lista e isso não pode ser desfeito."}
             </div>
 
-            <div className="pdv__confirm-campo">
-              <label className="pdv__modal-label" htmlFor="pdv-cancelar-pedido-motivo">
-                Motivo do cancelamento <span className="pdv__modal-vermelho">*</span>
-              </label>
-              <input
-                id="pdv-cancelar-pedido-motivo"
-                autoFocus
-                type="text"
-                value={confirmCancelarMotivo}
-                onChange={e => setConfirmCancelarMotivo(e.target.value)}
-                placeholder="Ex: cliente desistiu, erro no pedido..."
-                maxLength={120}
-                className={`pdv__modal-input pdv__confirm-input${confirmCancelarMotivo.trim() ? " pdv__confirm-input--preenchido" : ""}`}
-              />
-            </div>
+            {!soNaTela && (
+              <div className="pdv__confirm-campo">
+                <label className="pdv__modal-label" htmlFor="pdv-cancelar-pedido-motivo">
+                  Motivo do cancelamento <span className="pdv__modal-vermelho">*</span>
+                </label>
+                <input
+                  id="pdv-cancelar-pedido-motivo"
+                  autoFocus
+                  type="text"
+                  value={confirmCancelarMotivo}
+                  onChange={e => setConfirmCancelarMotivo(e.target.value)}
+                  placeholder="Ex: cliente desistiu, erro no pedido..."
+                  maxLength={120}
+                  className={`pdv__modal-input pdv__confirm-input${confirmCancelarMotivo.trim() ? " pdv__confirm-input--preenchido" : ""}`}
+                />
+              </div>
+            )}
 
             <div className="pdv__confirm-acoes">
               <button
@@ -60,12 +72,25 @@ export default function ConfirmarCancelarPedido({ tela }) {
                 onClick={async () => {
                   if (cancelandoComanda) return;
                   setConfirmCancelar(false);
+                  if (soNaTela) {
+                    handleBack();
+                    return;
+                  }
                   setCancelandoComanda(true);
                   try {
                     const itensComanda = Array.isArray(selected?.items) ? selected.items : [];
                     // Remove primeiro: log e evento só depois do banco confirmar,
                     // senão a trilha registra um cancelamento que não aconteceu.
                     const { error } = await removePending(selected.id);
+                    // Nenhuma linha saiu do banco: a comanda já não estava
+                    // aberta (outro aparelho fechou ou cancelou). Não é
+                    // cancelamento deste operador; volta para a lista, como na
+                    // janela com senha.
+                    if (error?.code === COMANDA_NAO_APAGADA) {
+                      notify?.("Nada foi cancelado, esta comanda já não está aberta. Ela pode ter sido fechada ou cancelada em outro aparelho.", "err");
+                      handleBack();
+                      return;
+                    }
                     if (error) {
                       notify?.("Não foi possível cancelar a comanda. Tente novamente.", "err");
                       return;
@@ -77,7 +102,7 @@ export default function ConfirmarCancelarPedido({ tela }) {
                     setCancelandoComanda(false);
                   }
                 }}
-                disabled={!confirmCancelarMotivo.trim()}
+                disabled={!soNaTela && !confirmCancelarMotivo.trim()}
                 className="pdv__modal-btn pdv__modal-btn--primario pdv__confirm-btn pdv__confirm-btn-sim"
               >
                 Sim, cancelar

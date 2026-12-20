@@ -1221,7 +1221,6 @@ export type Database = {
           modulo: string
           operator_id: string | null
           payload: Json
-          processado: boolean
           tenant_id: string
           tipo: string
         }
@@ -1231,7 +1230,6 @@ export type Database = {
           modulo: string
           operator_id?: string | null
           payload?: Json
-          processado?: boolean
           tenant_id?: string
           tipo: string
         }
@@ -1241,7 +1239,6 @@ export type Database = {
           modulo?: string
           operator_id?: string | null
           payload?: Json
-          processado?: boolean
           tenant_id?: string
           tipo?: string
         }

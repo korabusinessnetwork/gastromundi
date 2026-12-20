@@ -1,0 +1,191 @@
+-- ══════════════════════════════════════════════════════════════════
+-- 20270220 · Trilha de eventos do Jarvas honesta (rodada 220, frente 4 do
+--            raio-x do Jarvas de 2026-12-20: E-1, E-5 e E-7)
+--
+-- jarvas_eventos é prova em dois lugares: o alerta "N cancelamentos em 7 dias
+-- por X" e o registro de quem viu o CPF ou documento de um cliente
+-- (cliente.documento_visualizado, LGPD). Até aqui:
+--   - o autor (operator_id) era o texto que o navegador mandava, e qualquer
+--     pessoa logada gravava evento em nome de outra;
+--   - a regra jarvas_eventos_update_gerencia, que existia por causa da coluna
+--     processado, deixava gerente e admin reescreverem tipo, payload e autor de
+--     qualquer evento do estabelecimento;
+--   - o payload não tinha limite de tamanho;
+--   - cliente.criado guardava o nome do cliente, e anonimizar o cliente
+--     (pedido de remoção) não alcançava os eventos;
+--   - a tabela crescia sem limite, e carregava a coluna processado (false em
+--     254 de 254 linhas na produção) e o índice dela (0 leituras), que cada
+--     gravação ainda pagava.
+--
+-- O que muda:
+--   1. Gatilho jarvas_eventos_autor_do_login (BEFORE INSERT), no molde do
+--      operator_logs_autor_do_login (20270113): para quem grava pelo app
+--      (papel authenticated), o autor é o usuário do login, e a hora é a do
+--      banco. Sem usuário para o login, o autor fica vazio: o que o navegador
+--      mandou nunca vale. O servidor (service role, pg_cron, SQL Editor) grava o
+--      que mandar. O gatilho nunca recusa a gravação: a aba aberta antes do
+--      deploy manda as mesmas colunas de sempre e continua gravando. Também
+--      tira o nome do payload de cliente.criado, para a aba velha também.
+--   2. Só inserção: a regra de UPDATE da gerência sai, e duas regras
+--      RESTRICTIVE (jarvas_eventos_sem_update e jarvas_eventos_sem_delete)
+--      fecham UPDATE e DELETE para quem não é dono do banco, mesmo que uma
+--      regra permissiva apareça depois. A leitura (só gerência) e o isolamento
+--      por estabelecimento (jarvas_eventos_tenant_isolation, RESTRICTIVE) não
+--      mudam.
+--   3. CHECK jarvas_eventos_payload_tamanho: até 8192 bytes. O maior payload
+--      da produção tem 145; um erro longo do banco cabe com folga.
+--   4. A coluna processado e o índice jarvas_eventos_processado_idx saem.
+--      Conferido na produção, só lendo, em 2026-12-20: nenhuma função, visão
+--      ou regra usa a coluna, e o app nunca a escreveu nem leu.
+--   5. Anonimizar o cliente tira o nome dos eventos dele: gatilho
+--      clientes_anonimizado_limpa_eventos (AFTER UPDATE OF anonimizado, quando
+--      fica true), que chama jarvas_eventos_sem_nome_do_cliente. A função roda
+--      como dono porque ninguém mais tem UPDATE na trilha; ela só tira a chave
+--      nome, só dos eventos com aquele cliente_id e só no estabelecimento do
+--      cliente. Vale também para a aba velha, que anonimiza pelo mesmo UPDATE.
+--   6. limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote), no molde do
+--      arquivar_operator_logs (20270101), mas apagando (decisão do dono de
+--      2026-12-20): sai o que passou de 90 dias, menos o registro de quem viu
+--      o documento de um cliente, que fica 1 ano para dar tempo de apurar uma
+--      reclamação. Recusa menos de 30 dias e menos de 1 ano para o documento.
+--      Só o servidor chama. O pg_cron roda domingo às 4h30 de Brasília (7h30
+--      UTC), meia hora depois do arquivamento do registro de atividades; cada
+--      vez apaga até 100 mil eventos, do mais antigo para o mais novo, e o que
+--      sobrar sai na semana seguinte. Sem o pg_cron (grátis no Supabase:
+--      Database, Extensions, pg_cron), a migration aplica do mesmo jeito e só
+--      avisa; ligue e reaplique. Na produção ele está ligado (1.6.4).
+--
+-- Fora daqui, e com o dono: limpar as linhas antigas que já existem (os
+-- eventos cliente.criado com nome e as atividades do celular gravadas com os
+-- argumentos trocados) é escrita em produção. As consultas prontas estão em
+-- specs/jarvas-trilha-de-eventos.md.
+--
+-- Idempotente.
+-- ══════════════════════════════════════════════════════════════════
+
+-- ── 1. O autor e a hora vêm do login ──────────────────────────────
+
+CREATE OR REPLACE FUNCTION public.jarvas_eventos_autor_do_login()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  v_login text;
+BEGIN
+  IF NEW.tipo = 'cliente.criado' AND jsonb_typeof(NEW.payload) = 'object' THEN
+    NEW.payload := NEW.payload - 'nome';
+  END IF;
+  IF coalesce(auth.role(), '') <> 'authenticated' THEN
+    RETURN NEW;
+  END IF;
+  SELECT u.username INTO v_login
+    FROM public.users u
+   WHERE u.auth_id = auth.uid()
+   LIMIT 1;
+  NEW.operator_id := v_login;
+  NEW.created_at := now();
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.jarvas_eventos_autor_do_login() FROM PUBLIC, anon;
+
+DROP TRIGGER IF EXISTS jarvas_eventos_autor_do_login ON public.jarvas_eventos;
+CREATE TRIGGER jarvas_eventos_autor_do_login
+  BEFORE INSERT ON public.jarvas_eventos
+  FOR EACH ROW EXECUTE FUNCTION public.jarvas_eventos_autor_do_login();
+
+-- ── 2. Só inserção: ninguém do app reescreve nem apaga ────────────
+
+DROP POLICY IF EXISTS "jarvas_eventos_update_gerencia" ON public.jarvas_eventos;
+
+DROP POLICY IF EXISTS jarvas_eventos_sem_update ON public.jarvas_eventos;
+CREATE POLICY jarvas_eventos_sem_update ON public.jarvas_eventos AS RESTRICTIVE FOR UPDATE USING (false);
+
+DROP POLICY IF EXISTS jarvas_eventos_sem_delete ON public.jarvas_eventos;
+CREATE POLICY jarvas_eventos_sem_delete ON public.jarvas_eventos AS RESTRICTIVE FOR DELETE USING (false);
+
+-- ── 3. Limite de tamanho do payload ───────────────────────────────
+
+ALTER TABLE public.jarvas_eventos DROP CONSTRAINT IF EXISTS jarvas_eventos_payload_tamanho;
+ALTER TABLE public.jarvas_eventos ADD CONSTRAINT jarvas_eventos_payload_tamanho CHECK (octet_length(payload::text) <= 8192);
+
+-- ── 4. A coluna processado e o índice dela, sem uso ───────────────
+
+DROP INDEX IF EXISTS public.jarvas_eventos_processado_idx;
+ALTER TABLE public.jarvas_eventos DROP COLUMN IF EXISTS processado;
+
+-- ── 5. Anonimizar o cliente tira o nome dele dos eventos ──────────
+
+CREATE OR REPLACE FUNCTION public.jarvas_eventos_sem_nome_do_cliente()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE public.jarvas_eventos e
+     SET payload = e.payload - 'nome'
+   WHERE e.tenant_id = NEW.tenant_id
+     AND jsonb_typeof(e.payload) = 'object'
+     AND e.payload ->> 'cliente_id' = NEW.id::text
+     AND e.payload ? 'nome';
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.jarvas_eventos_sem_nome_do_cliente() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS clientes_anonimizado_limpa_eventos ON public.clientes;
+CREATE TRIGGER clientes_anonimizado_limpa_eventos
+  AFTER UPDATE OF anonimizado ON public.clientes
+  FOR EACH ROW WHEN (NEW.anonimizado IS TRUE)
+  EXECUTE FUNCTION public.jarvas_eventos_sem_nome_do_cliente();
+
+-- ── 6. Limpeza: 90 dias, e 1 ano para quem viu o documento ────────
+
+CREATE OR REPLACE FUNCTION public.limpar_jarvas_eventos(p_dias integer DEFAULT 90, p_dias_documento integer DEFAULT 365, p_lote integer DEFAULT 100000)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_apagados integer;
+BEGIN
+  IF p_dias IS NULL OR p_dias < 30 THEN
+    RAISE EXCEPTION 'Limpar exige pelo menos 30 dias de eventos na tabela.';
+  END IF;
+  IF p_dias_documento IS NULL OR p_dias_documento < 365 THEN
+    RAISE EXCEPTION 'O registro de quem viu o documento de um cliente fica pelo menos 1 ano.';
+  END IF;
+
+  DELETE FROM public.jarvas_eventos
+   WHERE id IN (
+     SELECT e.id FROM public.jarvas_eventos e
+      WHERE (e.tipo <> 'cliente.documento_visualizado' AND e.created_at < now() - make_interval(days => p_dias))
+         OR (e.tipo = 'cliente.documento_visualizado' AND e.created_at < now() - make_interval(days => p_dias_documento))
+      ORDER BY e.created_at
+      LIMIT GREATEST(coalesce(p_lote, 1), 1)
+   );
+
+  GET DIAGNOSTICS v_apagados = ROW_COUNT;
+  RETURN v_apagados;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.limpar_jarvas_eventos(integer, integer, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.limpar_jarvas_eventos(integer, integer, integer) TO service_role;
+
+-- Agendamento semanal. Com o mesmo nome, reaplicar só atualiza o agendamento.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
+    PERFORM cron.schedule('limpar-jarvas-eventos', '30 7 * * 0', 'SELECT public.limpar_jarvas_eventos(90, 365, 100000)');
+  ELSE
+    RAISE NOTICE 'pg_cron não está ligado: a limpeza dos eventos do Jarvas não vai rodar sozinha. Ligue em Database, Extensions, pg_cron (grátis) e reaplique esta migration.';
+  END IF;
+END $$;
+
+SELECT public.vigia_aceitar('20270220_jarvas_trilha_de_eventos');

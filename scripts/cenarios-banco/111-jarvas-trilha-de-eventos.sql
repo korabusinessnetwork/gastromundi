@@ -1,0 +1,308 @@
+-- Cenários da 20270220 (rodada 220, frente 4 do raio-x do Jarvas de
+-- 2026-12-20): a trilha de eventos do Jarvas honesta.
+--
+-- OS DEFEITOS: qualquer pessoa logada gravava evento com qualquer autor (o
+-- operator_id era o texto do navegador); a gerência podia reescrever tipo,
+-- payload e autor de qualquer evento, inclusive o registro de quem viu o CPF de
+-- um cliente; o payload não tinha limite; o nome do cliente ficava nos eventos
+-- para sempre, e anonimizar o cliente não alcançava; a tabela crescia sem
+-- limite e carregava a coluna processado e o índice dela, sem uso.
+--
+-- O que se confere aqui:
+--   1. o autor e a hora vêm do login de quem grava pelo app; quem não tem
+--      cadastro grava sem autor; o servidor grava o que mandar; o gatilho
+--      nunca recusa a gravação da aba velha;
+--   2. ninguém do app reescreve nem apaga evento (gerente e admin), e são as
+--      RESTRICTIVE que recusam; o isolamento por estabelecimento continua;
+--   3. o payload tem limite de 8192 bytes;
+--   4. cliente.criado entra sem o nome, e anonimizar o cliente tira o nome dos
+--      eventos dele, só no estabelecimento dele;
+--   5. a limpeza apaga o que passou de 90 dias, menos o registro de quem viu o
+--      documento, que fica 1 ano; recusa prazos curtos; só o servidor chama;
+--   6. a limpeza anda em lotes, do mais antigo para o mais novo;
+--   7. a coluna processado e o índice dela saíram;
+--   8. o gatilho do autor roda com o login de quem grava, e a limpeza do nome
+--      roda como dono, as duas com o search_path fixo.
+-- A 20270220 aplicar duas vezes é conferido no fim do rodar.sh.
+\set ON_ERROR_STOP 1
+\set A '''aaaaaaaa-0000-0000-0000-000000000001'''
+\set B '''bbbbbbbb-0000-0000-0000-000000000002'''
+
+-- JWT de um funcionário com conta de login (sub), como o PostgREST monta.
+CREATE OR REPLACE FUNCTION teste.como_funcionario111(p_papel text, p_tenant uuid, p_sub uuid) RETURNS void LANGUAGE sql AS $$
+  SELECT set_config('request.jwt.claims', json_build_object(
+    'sub', p_sub, 'role', 'authenticated',
+    'app_metadata', json_build_object('gastro_role', p_papel, 'tenant_id', p_tenant)
+  )::text, true);
+$$;
+-- Sem JWT: quem grava é o dono do banco (o servidor, o pg_cron, o SQL Editor).
+CREATE OR REPLACE FUNCTION teste.como_servidor111() RETURNS void LANGUAGE sql AS $$
+  SELECT set_config('request.jwt.claims', '', true);
+$$;
+-- Executa como quem chama e devolve 'SQLSTATE mensagem' da recusa, ou NULL.
+CREATE OR REPLACE FUNCTION teste.recusa111(p_sql text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE p_sql;
+  RETURN NULL;
+EXCEPTION WHEN others THEN
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+-- Executa como quem chama e devolve quantas linhas o comando pegou.
+CREATE OR REPLACE FUNCTION teste.linhas111(p_sql text) RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE
+  v_linhas integer;
+BEGIN
+  EXECUTE p_sql;
+  GET DIAGNOSTICS v_linhas = ROW_COUNT;
+  RETURN v_linhas;
+END $$;
+GRANT EXECUTE ON FUNCTION teste.como_funcionario111(text, uuid, uuid), teste.como_servidor111(),
+  teste.recusa111(text), teste.linhas111(text) TO anon, authenticated;
+
+-- Funcionários. Loja A: Carla (caixa), Gil (gerente) e Ana (admin). Loja B:
+-- Beto (gerente). O login c111...0f não tem cadastro em users.
+CREATE OR REPLACE FUNCTION teste.funcionarios111() RETURNS void LANGUAGE sql AS $$
+  INSERT INTO auth.users (id, email, encrypted_password) VALUES
+    ('c1110000-0000-0000-0000-00000000000a', 'caixa111@loja.test', extensions.crypt('senha-da-carla-111', extensions.gen_salt('bf'))),
+    ('c1110000-0000-0000-0000-00000000000b', 'gerente111@loja.test', extensions.crypt('senha-do-gil-111', extensions.gen_salt('bf'))),
+    ('c1110000-0000-0000-0000-00000000000c', 'admin111@loja.test', extensions.crypt('senha-da-ana-111', extensions.gen_salt('bf'))),
+    ('c1110000-0000-0000-0000-00000000000d', 'gerenteb111@loja.test', extensions.crypt('senha-do-beto-111', extensions.gen_salt('bf')));
+  INSERT INTO public.users (id, name, username, role, active, tenant_id, auth_id) VALUES
+    (11101, 'Carla do Caixa 111', 'carla111', 'caixa', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c1110000-0000-0000-0000-00000000000a'),
+    (11102, 'Gil Gerente 111', 'gil111', 'gerente', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c1110000-0000-0000-0000-00000000000b'),
+    (11103, 'Ana Admin 111', 'ana111', 'admin', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c1110000-0000-0000-0000-00000000000c'),
+    (11104, 'Beto Gerente B 111', 'beto111', 'gerente', true, 'bbbbbbbb-0000-0000-0000-000000000002', 'c1110000-0000-0000-0000-00000000000d');
+$$;
+GRANT EXECUTE ON FUNCTION teste.funcionarios111() TO anon, authenticated;
+
+-- 1. O defeito: o caixa grava um cancelamento em nome do gerente. O autor
+-- gravado é o do login, e a hora é a do banco. Gravações com as mesmas colunas
+-- que o app manda hoje (tipo, modulo, payload, operator_id), como a aba velha.
+BEGIN;
+SELECT teste.funcionarios111();
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id)
+  VALUES ('pedido.cancelado', 'pedidos', '{"marca": "e1a-111", "itens": 2}', 'gil111');
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id, created_at)
+  VALUES ('pedido.cancelado', 'pedidos', '{"marca": "e1b-111", "itens": 1}', NULL, now() + interval '10 years');
+RESET ROLE;
+SELECT teste.conferir((SELECT operator_id FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e1a-111') = 'carla111',
+  '1. o autor gravado é o do login, não o que o navegador mandou (o defeito)');
+SELECT teste.conferir((SELECT operator_id FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e1b-111') = 'carla111',
+  '1. sem autor mandado, o banco preenche pelo login');
+SELECT teste.conferir((SELECT created_at = now() FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e1b-111'),
+  '1. a hora é a do banco: a data mandada pelo navegador não vale, e a limpeza não é driblada');
+-- Login sem cadastro em users: grava (o gatilho não recusa), sem o autor que mandou.
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000f'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id)
+                                         VALUES ('venda.finalizada', 'pdv', '{"marca": "e1c-111"}', 'gil111')$$) IS NULL,
+  '1. quem não tem cadastro grava, o gatilho nunca recusa');
+RESET ROLE;
+SELECT teste.conferir((SELECT operator_id IS NULL FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e1c-111'),
+  '1. e o autor fica vazio, não o que o navegador mandou');
+-- O servidor (sem o papel do app) grava o autor e a hora que mandar, como antes.
+SELECT teste.como_servidor111();
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id, tenant_id, created_at)
+  VALUES ('financeiro.conta.vencida', 'financeiro', '{"marca": "e1d-111"}', 'motor-111', :A, now() - interval '3 days');
+SELECT teste.conferir((SELECT operator_id = 'motor-111' AND created_at = now() - interval '3 days'
+                         FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e1d-111'),
+  '1. o servidor grava o autor e a hora que mandar, como antes');
+ROLLBACK;
+
+-- 2. Ninguém do app reescreve nem apaga evento. A regra de UPDATE da gerência
+-- saiu, e as RESTRICTIVE jarvas_eventos_sem_update e jarvas_eventos_sem_delete
+-- recusam mesmo com uma regra permissiva nova para tudo.
+BEGIN;
+SELECT teste.funcionarios111();
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id, tenant_id) VALUES
+  ('cliente.documento_visualizado', 'clientes', '{"cliente_id": "c1110000-0000-0000-0000-0000000000c1", "marca": "e2a-111"}', 'carla111', :A),
+  ('pedido.cancelado', 'pedidos', '{"marca": "e2b-111", "itens": 3}', 'carla111', :A);
+SELECT teste.como_funcionario111('gerente', :A, 'c1110000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_eventos WHERE payload ->> 'marca' LIKE 'e2_-111') = 2,
+  '2. o gerente lê os eventos do estabelecimento, como antes');
+SELECT teste.conferir(teste.linhas111($$UPDATE public.jarvas_eventos SET operator_id = 'gil111' WHERE payload ->> 'marca' = 'e2a-111'$$) = 0,
+  '2. o gerente não troca quem viu o CPF de um cliente (o defeito)');
+SELECT teste.conferir(teste.linhas111($$UPDATE public.jarvas_eventos SET tipo = 'cliente.atualizado', payload = '{}' WHERE payload ->> 'marca' LIKE 'e2_-111'$$) = 0,
+  '2. nem o tipo nem o payload de evento nenhum');
+SELECT teste.conferir(teste.linhas111($$DELETE FROM public.jarvas_eventos WHERE payload ->> 'marca' LIKE 'e2_-111'$$) = 0,
+  '2. nem apaga evento');
+RESET ROLE;
+SELECT teste.como_funcionario111('admin', :A, 'c1110000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas111($$UPDATE public.jarvas_eventos SET operator_id = 'ana111', payload = payload - 'itens' WHERE payload ->> 'marca' LIKE 'e2_-111'$$) = 0
+                  AND teste.linhas111($$DELETE FROM public.jarvas_eventos WHERE payload ->> 'marca' LIKE 'e2_-111'$$) = 0,
+  '2. a admin também não reescreve nem apaga');
+RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'jarvas_eventos' AND policyname = 'jarvas_eventos_update_gerencia'),
+  '2. a regra de UPDATE da gerência saiu');
+SELECT teste.conferir((SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'jarvas_eventos'
+                        AND permissive = 'RESTRICTIVE' AND qual = 'false'
+                        AND policyname IN ('jarvas_eventos_sem_update', 'jarvas_eventos_sem_delete')) = 2,
+  '2. as travas de UPDATE e DELETE são RESTRICTIVE');
+-- Prova de que são as RESTRICTIVE que recusam: com uma permissiva para tudo, nada muda.
+CREATE POLICY teste_tudo111 ON public.jarvas_eventos FOR ALL USING (true) WITH CHECK (true);
+SELECT teste.como_funcionario111('gerente', :A, 'c1110000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas111($$UPDATE public.jarvas_eventos SET operator_id = 'gil111' WHERE payload ->> 'marca' LIKE 'e2_-111'$$) = 0
+                  AND teste.linhas111($$DELETE FROM public.jarvas_eventos WHERE payload ->> 'marca' LIKE 'e2_-111'$$) = 0,
+  '2. mesmo com uma regra permissiva nova para tudo, as RESTRICTIVE recusam UPDATE e DELETE');
+RESET ROLE;
+DROP POLICY teste_tudo111 ON public.jarvas_eventos;
+SELECT teste.conferir((SELECT bool_and(operator_id = 'carla111') AND count(*) = 2
+                         FROM public.jarvas_eventos WHERE payload ->> 'marca' LIKE 'e2_-111'),
+  '2. e os eventos continuam como foram gravados');
+-- O isolamento por estabelecimento continua.
+SELECT teste.como_funcionario111('gerente', :B, 'c1110000-0000-0000-0000-00000000000d'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_eventos WHERE payload ->> 'marca' LIKE 'e2_-111') = 0,
+  '2. o gerente da loja B não lê os eventos da loja A');
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload, tenant_id)
+                                         VALUES ('venda.finalizada', 'pdv', '{"marca": "e2c-111"}', 'aaaaaaaa-0000-0000-0000-000000000001')$$) LIKE '42501%',
+  '2. nem grava evento na loja A');
+RESET ROLE;
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_eventos WHERE payload ->> 'marca' LIKE 'e2_-111') = 0,
+  '2. o caixa continua sem ler a trilha');
+RESET ROLE;
+ROLLBACK;
+
+-- 3. O payload tem limite: '{"x": "' + n letras + '"}' tem n + 9 bytes.
+BEGIN;
+SELECT teste.funcionarios111();
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         VALUES ('venda.finalizada', 'pdv', jsonb_build_object('x', repeat('a', 8184)))$$) LIKE '23514%',
+  '3. o payload com 8193 bytes é recusado (o defeito)');
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         VALUES ('venda.finalizada', 'pdv', jsonb_build_object('x', repeat('a', 8183)))$$) IS NULL,
+  '3. o de 8192 bytes entra');
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id)
+                                         VALUES ('venda.gravacao.incompleta', 'pdv',
+                                                 jsonb_build_object('venda_id', 'v-111', 'etapa', 'vendas', 'erro', repeat('erro longo ', 200)), 'carla111')$$) IS NULL,
+  '3. o maior evento de verdade (um erro longo do banco) entra com folga');
+RESET ROLE;
+ROLLBACK;
+
+-- 4. O nome do cliente. cliente.criado entra sem o nome, mesmo da aba velha.
+-- Anonimizar o cliente tira o nome dos eventos dele, só no estabelecimento dele.
+BEGIN;
+SELECT teste.funcionarios111();
+INSERT INTO public.clientes (id, nome, telefone, tenant_id) VALUES
+  ('c1110000-0000-0000-0000-0000000000c1', 'Cliente Um 111', '11911110001', :A),
+  ('c1110000-0000-0000-0000-0000000000c2', 'Cliente Dois 111', '11911110002', :A);
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id)
+  VALUES ('cliente.criado', 'clientes', '{"cliente_id": "c1110000-0000-0000-0000-0000000000c1", "nome": "Cliente Um 111", "marca": "e4n-111"}', 'carla111');
+RESET ROLE;
+SELECT teste.conferir((SELECT NOT (payload ? 'nome') AND payload ->> 'cliente_id' = 'c1110000-0000-0000-0000-0000000000c1'
+                         FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e4n-111'),
+  '4. cliente.criado entra sem o nome, mesmo vindo da aba velha, e com o cliente_id (o defeito)');
+-- Eventos de antes da migration, com o nome (como os 3 de produção), e um da
+-- loja B com o mesmo cliente_id, forjado: o dono do banco põe o nome por fora.
+SELECT teste.como_servidor111();
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id, tenant_id) VALUES
+  ('cliente.criado', 'clientes', '{"cliente_id": "c1110000-0000-0000-0000-0000000000c1", "marca": "e4a-111"}', 'carla111', :A),
+  ('cliente.criado', 'clientes', '{"cliente_id": "c1110000-0000-0000-0000-0000000000c2", "marca": "e4b-111"}', 'carla111', :A),
+  ('cliente.atualizado', 'clientes', '{"cliente_id": "c1110000-0000-0000-0000-0000000000c1", "marca": "e4c-111"}', 'carla111', :A),
+  ('cliente.criado', 'clientes', '{"cliente_id": "c1110000-0000-0000-0000-0000000000c1", "marca": "e4d-111"}', 'beto111', :B);
+UPDATE public.jarvas_eventos SET payload = payload || '{"nome": "Nome Antigo 111"}' WHERE payload ->> 'marca' IN ('e4a-111', 'e4b-111', 'e4c-111', 'e4d-111');
+-- Editar outro cliente (sem anonimizar) não mexe nos eventos.
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas111($$UPDATE public.clientes SET telefone = '11911119999', updated_at = now() WHERE id = 'c1110000-0000-0000-0000-0000000000c2'$$) = 1,
+  '4. o caixa edita outro cliente, como o app faz');
+RESET ROLE;
+-- O gerente anonimiza o Cliente Um exatamente como o app (anonimizarCliente).
+SELECT teste.como_funcionario111('gerente', :A, 'c1110000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas111($$UPDATE public.clientes SET anonimizado = true, nome = 'Cliente removido', telefone = NULL, documento = NULL,
+                                          documento_tipo = NULL, endereco = NULL, observacoes = NULL, updated_at = now()
+                                        WHERE id = 'c1110000-0000-0000-0000-0000000000c1'$$) = 1,
+  '4. a gerência anonimiza o cliente, como o app faz');
+RESET ROLE;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.jarvas_eventos
+                                   WHERE tenant_id = :A AND payload ->> 'cliente_id' = 'c1110000-0000-0000-0000-0000000000c1' AND payload ? 'nome'),
+  '4. o nome do cliente anonimizado sai dos eventos dele (o defeito)');
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_eventos WHERE payload ->> 'marca' IN ('e4a-111', 'e4c-111', 'e4n-111')
+                         AND payload ->> 'cliente_id' = 'c1110000-0000-0000-0000-0000000000c1') = 3,
+  '4. os eventos continuam, com o cliente_id, só sem o nome');
+SELECT teste.conferir((SELECT payload ->> 'nome' = 'Nome Antigo 111' FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e4b-111'),
+  '4. o nome de outro cliente, editado sem anonimizar, fica');
+SELECT teste.conferir((SELECT payload ->> 'nome' = 'Nome Antigo 111' FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e4d-111'),
+  '4. o evento de outro estabelecimento não é tocado, nem com o mesmo cliente_id');
+SELECT teste.conferir((SELECT operator_id = 'carla111' FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e4a-111'),
+  '4. tirar o nome não troca o autor do evento');
+ROLLBACK;
+
+-- 5. A limpeza: 90 dias, e 1 ano para o registro de quem viu o documento.
+BEGIN;
+SELECT teste.funcionarios111();
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id, tenant_id, created_at) VALUES
+  ('venda.finalizada', 'pdv', '{"marca": "e5a-111"}', 'carla111', :A, now() - interval '91 days'),
+  ('venda.finalizada', 'pdv', '{"marca": "e5b-111"}', 'carla111', :A, now() - interval '89 days'),
+  ('cliente.documento_visualizado', 'clientes', '{"marca": "e5c-111"}', 'carla111', :A, now() - interval '200 days'),
+  ('cliente.documento_visualizado', 'clientes', '{"marca": "e5d-111"}', 'carla111', :A, now() - interval '366 days'),
+  ('venda.finalizada', 'pdv', '{"marca": "e5e-111"}', 'beto111', :B, now() - interval '120 days');
+SELECT teste.conferir(public.limpar_jarvas_eventos(90, 365, 100000) >= 3,
+  '5. a limpeza semanal roda como o agendamento chama (o defeito: não havia limpeza)');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e5a-111'),
+  '5. o evento com mais de 90 dias sai');
+SELECT teste.conferir(EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e5b-111'),
+  '5. o de 89 dias fica');
+SELECT teste.conferir(EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e5c-111'),
+  '5. quem viu o documento de um cliente há 200 dias continua registrado');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e5d-111'),
+  '5. e o registro sai depois de 1 ano');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e5e-111'),
+  '5. a limpeza vale para todos os estabelecimentos');
+SELECT teste.conferir(teste.recusa111($$SELECT public.limpar_jarvas_eventos(10, 365, 100)$$) LIKE 'P0001%',
+  '5. menos de 30 dias é recusado');
+SELECT teste.conferir(teste.recusa111($$SELECT public.limpar_jarvas_eventos(90, 100, 100)$$) LIKE 'P0001%',
+  '5. menos de 1 ano para o registro do documento é recusado');
+SELECT teste.conferir(has_function_privilege('service_role', 'public.limpar_jarvas_eventos(integer, integer, integer)', 'EXECUTE'),
+  '5. o servidor limpa');
+SELECT teste.como_funcionario111('gerente', :A, 'c1110000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111($$SELECT public.limpar_jarvas_eventos(90, 365, 100)$$) LIKE '42501%',
+  '5. quem está logado no app não limpa, nem a gerência');
+RESET ROLE;
+SET LOCAL ROLE anon;
+SELECT teste.conferir(teste.recusa111($$SELECT public.limpar_jarvas_eventos(90, 365, 100)$$) LIKE '42501%',
+  '5. nem o visitante');
+RESET ROLE;
+ROLLBACK;
+
+-- 6. A limpeza anda em lotes, do mais antigo para o mais novo.
+BEGIN;
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id, tenant_id, created_at) VALUES
+  ('venda.finalizada', 'pdv', '{"marca": "e6a-111"}', 'carla111', :A, now() - interval '300 days'),
+  ('venda.finalizada', 'pdv', '{"marca": "e6b-111"}', 'carla111', :A, now() - interval '200 days'),
+  ('venda.finalizada', 'pdv', '{"marca": "e6c-111"}', 'carla111', :A, now() - interval '100 days');
+DELETE FROM public.jarvas_eventos WHERE created_at < now() - interval '90 days' AND payload ->> 'marca' NOT LIKE 'e6_-111';
+SELECT teste.conferir(public.limpar_jarvas_eventos(90, 365, 1) = 1,
+  '6. com lote de 1, apaga um evento só');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e6a-111')
+                  AND (SELECT count(*) FROM public.jarvas_eventos WHERE payload ->> 'marca' IN ('e6b-111', 'e6c-111')) = 2,
+  '6. o mais antigo primeiro; o resto fica para a próxima semana');
+ROLLBACK;
+
+-- 7. A coluna processado e o índice dela saíram; os índices que o motor usa ficam.
+BEGIN;
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM information_schema.columns
+                                   WHERE table_schema = 'public' AND table_name = 'jarvas_eventos' AND column_name = 'processado'),
+  '7. a coluna processado saiu');
+SELECT teste.conferir(to_regclass('public.jarvas_eventos_processado_idx') IS NULL,
+  '7. e o índice dela também');
+SELECT teste.conferir(to_regclass('public.jarvas_eventos_created_at_idx') IS NOT NULL AND to_regclass('public.jarvas_eventos_tipo_idx') IS NOT NULL,
+  '7. os índices que o motor usa continuam');
+ROLLBACK;
+
+-- 8. Como as funções rodam.
+BEGIN;
+SELECT teste.conferir((SELECT NOT p.prosecdef AND p.proconfig = ARRAY['search_path=public']
+                         FROM pg_proc p WHERE p.oid = 'public.jarvas_eventos_autor_do_login()'::regprocedure),
+  '8. o gatilho do autor roda com o login de quem grava, com o search_path fixo');
+SELECT teste.conferir((SELECT p.prosecdef AND p.proconfig = ARRAY['search_path=public']
+                         FROM pg_proc p WHERE p.oid = 'public.jarvas_eventos_sem_nome_do_cliente()'::regprocedure),
+  '8. tirar o nome roda como dono, porque ninguém mais tem UPDATE, com o search_path fixo');
+SELECT teste.conferir((SELECT p.prosecdef AND p.proconfig = ARRAY['search_path=public']
+                         FROM pg_proc p WHERE p.oid = 'public.limpar_jarvas_eventos(integer, integer, integer)'::regprocedure),
+  '8. a limpeza roda como dono, com o search_path fixo');
+SELECT teste.conferir(NOT has_function_privilege('authenticated', 'public.jarvas_eventos_sem_nome_do_cliente()', 'EXECUTE')
+                  AND NOT has_function_privilege('anon', 'public.jarvas_eventos_autor_do_login()', 'EXECUTE'),
+  '8. as funções dos gatilhos ficam fora do alcance de quem não precisa');
+ROLLBACK;

@@ -29,6 +29,7 @@ import {
 beforeEach(() => {
   vi.clearAllMocks();
   mockSupabase.current?.calls?.splice(0);
+  mockSupabase.current?.setTableHandler("clientes", () => undefined);
 });
 
 describe("validarCadastroCliente", () => {
@@ -67,6 +68,19 @@ describe("cadastrarCliente", () => {
 
     const select = mockSupabase.current.calls.find((c) => c.table === "clientes" && c.method === "select");
     expect(select).toBeDefined();
+  });
+
+  // Rodada 220 (E-5 do raio-x do Jarvas): o nome do cliente ficava no evento
+  // para sempre, e anonimizar não alcançava. O cliente_id basta.
+  it("o evento cliente.criado leva só o cliente_id, sem o nome", async () => {
+    mockSupabase.current.setTableHandler("clientes", ({ method }) => (
+      method === "insert" ? { data: { id: "c9", nome: "João" }, error: null } : { data: [], error: null }
+    ));
+
+    await cadastrarCliente({ nome: "João", telefone: "11988887777" }, "maria");
+
+    expect(emitirEvento).toHaveBeenCalledWith("cliente.criado", "clientes", { cliente_id: "c9" }, "maria");
+    expect(JSON.stringify(emitirEvento.mock.calls)).not.toMatch(/João/);
   });
 
   it("recusa e sugere o existente quando o telefone já está cadastrado", async () => {
