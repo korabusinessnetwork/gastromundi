@@ -348,10 +348,12 @@ Critérios do ajuste da revisão A-7 (seção 11). C e J como acima; nenhum test
    --no-verify-jwt` (o JWT é conferido dentro dela). Com o autorizo do dono.
 5. Uma pergunta de verdade no painel, com um gerente de um estabelecimento de teste: uma do negócio, uma
    de uso do sistema e uma fora do assunto.
-6. Aviso de configuração (seção 11): o aviso sai pelo `SENTRY_DSN` que as funções já têm desde 2026-12-13
-   (I-06). Para alguém receber e-mail, falta a regra de alerta de "novo problema" no Sentry (I-07,
-   pendência do dono). Sem ela o aviso fica registrado no Sentry, mas ninguém é chamado. Nada a publicar
-   além da função do passo 4.
+6. Aviso de configuração (seção 11), CONDIÇÃO para o passo 4 (integração, revisão do ajuste A-7): a
+   regra de alerta de "novo problema" criada no Sentry (I-07, pendência do dono) e um evento real de uma
+   função conferido chegando no e-mail. O aviso sai pelo `SENTRY_DSN` que as funções têm desde
+   2026-12-13 (I-06), mas a entrega a partir das funções nunca foi confirmada com um evento real (o LOG da
+   onda 5 registra que não deu para disparar um evento de teste). Sem isso, a tela diria "A equipe de
+   suporte já foi avisada" sem ninguém ter sido avisado, e a próxima queda repetiria a de 19/12.
 
 Até o passo 4, a função antiga segue no ar (Haiku 4.5, sem limite de assunto), e o painel já avisa que
 pergunta de outro assunto não é respondida: o aviso fica certo assim que a função nova sobe. Voltar
@@ -371,15 +373,13 @@ atrás é publicar a função da `main` anterior.
 - **Cache de prompt** não ligado (ganho de frações de centavo com o volume atual).
 - **O texto das mensagens do Jarvas na tela** (resposta do modelo) não passa pelos guardas de travessão e
   emoji, que olham o código.
-- **O aviso de configuração não tem intervalo mínimo** (seção 11). Com a chave caída, cada pergunta manda um
-  aviso; o Sentry junta os iguais num problema só (mesmo tipo e mesma mensagem), e o e-mail de "novo
-  problema" sai uma vez. Um gerente que conseguisse provocar um 400 de propósito gastaria cota de eventos
-  do Sentry; as duas formas conhecidas (pergunta só com espaços e metade de emoji) foram fechadas.
+- **Intervalo do aviso por isolate** (seção 12): no máximo um aviso de configuração por minuto em cada
+  isolate da função. Isolates diferentes, ao mesmo tempo, mandam um cada um; o Sentry junta os iguais num
+  problema só.
 - **A frase "A equipe de suporte já foi avisada" depende do Sentry** configurado nas funções (está, desde
   I-06) e da regra de alerta por e-mail (I-07, pendência do dono).
-- **Chave ausente** (segredo `ANTHROPIC_API_KEY` apagado): a função responde 503 "O assistente não está
-  disponível agora." antes de gastar a pergunta, só com log, sem aviso ao Sentry. É erro de publicação e
-  não resposta da API, fora do ponto A-7; avisar ali também seria uma linha, para uma próxima rodada.
+- **Chave ausente** (segredo `ANTHROPIC_API_KEY` apagado): fechado na integração (seção 12); a função
+  responde 503 antes de gastar a pergunta e avisa a equipe com o mesmo intervalo.
 - **Falha de rede até a API** segue com "Erro interno do assistente.", que não diz o que fazer (já era
   assim; o `catch` avisa o Sentry).
 
@@ -504,3 +504,21 @@ estatísticas da função mostram um `server_err` às 16h e outro às 18h UTC, s
 Nada mudou na regra de assunto, nas instruções, no guia das telas, no lembrete, no modelo nem nas 19
 perguntas da avaliação. Sem migration e sem banco. Critérios 29 a 37 (seção 5), mais os 14, 16 e 18
 corrigidos.
+
+## 12. Integração do ajuste A-7 (2026-12-20)
+A revisão independente do ajuste A-7 aprovou com quatro pontos menores, fechados na integração, cada um com
+teste visto falhando antes (`conversaJarvas.test.js`, 7 falhas pelo motivo certo, depois 148 de 148 nos
+testes do Jarvas):
+
+1. **A frase "a equipe de suporte já foi avisada" dependia de algo não conferido.** O passo 6 da seção 7
+   virou condição para publicar a função: a regra de alerta do Sentry (I-07) e um evento real de uma
+   função conferido no e-mail.
+2. **Ainda dava para provocar um 400 pelo que se digita.** O `trim()` do JavaScript mantém `\x1c` a `\x1f`
+   e `\x85`, que a API pode ler como espaço. Agora a pergunta precisa ter ao menos uma letra ou número
+   (`temConteudo`, `/[\p{L}\p{N}]/u`), na validação do `index.ts` e nas falas do histórico em
+   `montarMensagens`. As 19 perguntas da avaliação têm letras e mandam o mesmo corpo de antes.
+3. **Aviso sem intervalo.** `criarAvisoComIntervalo` segura os repetidos por um minuto por isolate; o
+   `index.ts` usa um só `avisarConfiguracao` para a consulta e para a chave ausente.
+4. **Chave ausente sem aviso.** O `index.ts` chama `avisarConfiguracao(chaveDaIaAusente())` antes do 503; o
+   aviso não leva o nome da variável nem valor nenhum.
+

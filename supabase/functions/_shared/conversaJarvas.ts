@@ -205,6 +205,47 @@ export function blocoDeDados(dados: unknown): string {
  * conta como erro de configuração (avisa a equipe e diz fora do ar). Texto
  * bem formado passa igual.
  */
+/**
+ * Pergunta ou fala do histórico sem nenhuma letra nem número não vai à API. O
+ * trim() do JavaScript mantém separadores como \x1c a \x1f e \x85, que a API
+ * pode ler como espaço e recusar com 400; o 400 conta como erro de
+ * configuração e avisaria a equipe à toa (integração da rodada 216).
+ */
+export function temConteudo(texto: string): boolean {
+  return /[\p{L}\p{N}]/u.test(texto);
+}
+
+/**
+ * Embrulha o aviso à equipe para mandar no máximo um a cada `intervaloMs`.
+ * Com a chave caída, cada pergunta de cada estabelecimento geraria um evento
+ * na mesma cota do Sentry que o resto do sistema usa. O isolate da função é
+ * reaproveitado entre pedidos, então o intervalo segura quase todos os
+ * repetidos (integração da rodada 216).
+ */
+export function criarAvisoComIntervalo(
+  avisar: (erro: Error) => void,
+  intervaloMs = 60_000,
+  agora: () => number = () => Date.now(),
+): (erro: Error) => void {
+  let ultimo = -Infinity;
+  return (erro: Error) => {
+    const t = agora();
+    if (t - ultimo < intervaloMs) return;
+    ultimo = t;
+    avisar(erro);
+  };
+}
+
+/**
+ * O segredo da chave da IA apagado também é queda por configuração. O aviso
+ * não leva o nome da variável nem valor nenhum (integração da rodada 216).
+ */
+export function chaveDaIaAusente(): Error {
+  const aviso = new Error("A chave da IA não está configurada na função.");
+  aviso.name = "ErroDeConfiguracaoDaIA";
+  return aviso;
+}
+
 function bemFormado(texto: string): string {
   return texto.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
 }
@@ -219,7 +260,7 @@ function montarMensagens(historico: readonly Turno[], dados: unknown, pergunta: 
   const turnos: Turno[] = [];
   for (const t of historico ?? []) {
     if (t?.role !== "user" && t?.role !== "assistant") continue;
-    if (typeof t.content !== "string" || !t.content.trim()) continue;
+    if (typeof t.content !== "string" || !temConteudo(t.content)) continue;
     if (turnos.length === 0 && t.role !== "user") continue;
     turnos.push({ role: t.role, content: bemFormado(t.content) });
   }

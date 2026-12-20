@@ -18,9 +18,12 @@ import {
   MAX_TOKENS_JARVAS,
   URL_API_CLAUDE,
   blocoDeDados,
+  chaveDaIaAusente,
   consultarJarvas,
+  criarAvisoComIntervalo,
   lerRespostaClaude,
   montarPedidoJarvas,
+  temConteudo,
 } from "../../../../supabase/functions/_shared/conversaJarvas.ts";
 import { MODELO_JARVAS_PADRAO } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
 import { sanitizarHistorico } from "../../../../supabase/functions/_shared/guardaEntrada.ts";
@@ -617,14 +620,70 @@ describe("jarvas-assistente usa o módulo da conversa", () => {
     expect(trecho).toMatch(/respondeu = true/);
   });
 
-  it("a consulta recebe o aviso ao Sentry com o nome da função (ajuste da revisão, A-7)", () => {
-    expect(fonte).toMatch(/consultarJarvas\(\{[^}]*avisarEquipe: \(erro\) => avisarSentry\("jarvas-assistente", erro\)/);
+  it("a consulta recebe o aviso ao Sentry com o nome da função, com intervalo mínimo (A-7 e integração)", () => {
+    expect(fonte).toMatch(/const avisarConfiguracao = criarAvisoComIntervalo\(\(erro\) => avisarSentry\("jarvas-assistente", erro\)\)/);
+    expect(fonte).toMatch(/consultarJarvas\(\{[^}]*avisarEquipe: avisarConfiguracao/);
   });
 
-  it("pergunta só com espaços é recusada antes de gastar a pergunta do dia e de chamar a API (ajuste da revisão, A-7)", () => {
-    const validacao = fonte.indexOf("!pergunta.trim()");
+  it("a chave da IA ausente também avisa a equipe, sem o nome da variável (integração da rodada 216)", () => {
+    const i = fonte.indexOf("if (!apiKey)");
+    expect(i).toBeGreaterThan(-1);
+    const trecho = fonte.slice(i, i + 300);
+    expect(trecho).toContain("avisarConfiguracao(chaveDaIaAusente())");
+    expect(trecho).toContain("503");
+  });
+
+  it("pergunta sem letra nem número é recusada antes de gastar a pergunta do dia e de chamar a API (A-7 e integração)", () => {
+    const validacao = fonte.indexOf("!temConteudo(pergunta)");
     expect(validacao).toBeGreaterThan(-1);
     expect(validacao).toBeLessThan(fonte.indexOf("jarvas_consumir_pergunta"));
     expect(validacao).toBeLessThan(fonte.indexOf("consultarJarvas("));
+  });
+});
+
+describe("integração da rodada 216: pergunta sem conteúdo, aviso com intervalo e chave ausente", () => {
+  it("temConteudo exige ao menos uma letra ou número", () => {
+    expect(temConteudo("Quanto vendi?")).toBe(true);
+    expect(temConteudo("Café")).toBe(true);
+    expect(temConteudo("10")).toBe(true);
+    expect(temConteudo("   ")).toBe(false);
+    expect(temConteudo("?!")).toBe(false);
+    // Separadores que o trim() do JavaScript mantém e a API pode ler como espaço.
+    expect(temConteudo("\x1c\x1d\x1e\x1f\x85")).toBe(false);
+  });
+
+  it("fala do histórico sem letra nem número não vai para a API", () => {
+    const p = montarPedidoJarvas({
+      modelo: MODELO_JARVAS_PADRAO,
+      dados: DADOS,
+      historico: [
+        { role: "user", content: "\x1c\x85" },
+        { role: "assistant", content: "\x1e" },
+        { role: "user", content: "Quanto vendi ontem?" },
+        { role: "assistant", content: "R$ 640,50." },
+      ],
+      pergunta: "E hoje?",
+    });
+    const textos = p.messages.flatMap((m) => (typeof m.content === "string" ? [m.content] : m.content.map((b) => b.text)));
+    expect(textos.some((t) => /^[\x1c-\x1f\x85]+$/.test(t))).toBe(false);
+    expect(p.messages[0]).toEqual({ role: "user", content: "Quanto vendi ontem?" });
+  });
+
+  it("o aviso com intervalo manda o primeiro e segura os repetidos por um minuto", () => {
+    let agora = 1_000_000;
+    const avisos = [];
+    const avisar = criarAvisoComIntervalo((e) => avisos.push(e.message), 60_000, () => agora);
+    avisar(new Error("um"));
+    agora += 30_000;
+    avisar(new Error("dois"));
+    agora += 31_000;
+    avisar(new Error("três"));
+    expect(avisos).toEqual(["um", "três"]);
+  });
+
+  it("a chave ausente vira um erro de configuração sem o nome da variável nem valor", () => {
+    const e = chaveDaIaAusente();
+    expect(e.name).toBe("ErroDeConfiguracaoDaIA");
+    expect(e.message).not.toMatch(/ANTHROPIC|API_KEY|sk-/);
   });
 });

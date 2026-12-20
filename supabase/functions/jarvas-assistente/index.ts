@@ -34,12 +34,18 @@ import {
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import { decidirCotaJarvas, devolucaoDaPergunta, estoqueParaJarvas, modeloDoJarvas } from "../_shared/limiteJarvas.ts";
-import { consultarJarvas, montarPedidoJarvas } from "../_shared/conversaJarvas.ts";
+import { chaveDaIaAusente, consultarJarvas, criarAvisoComIntervalo, montarPedidoJarvas, temConteudo } from "../_shared/conversaJarvas.ts";
 import { avisarSentry } from "../_shared/sentry.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
 const ORIGENS_PERMITIDAS = lerOrigensPermitidas(Deno.env.get("ORIGENS_PERMITIDAS"));
+
+// Aviso de configuração da IA (chave, crédito, modelo, teto de gasto) ao
+// Sentry, no máximo um por minuto por isolate: com a chave caída, cada
+// pergunta geraria um evento na cota que o resto do sistema também usa
+// (integração da rodada 216).
+const avisarConfiguracao = criarAvisoComIntervalo((erro) => avisarSentry("jarvas-assistente", erro));
 
 Deno.serve(async (req) => {
   const corsHeaders = montarCorsHeaders(req.headers.get("Origin"), ORIGENS_PERMITIDAS);
@@ -86,9 +92,10 @@ Deno.serve(async (req) => {
     const corpo = await lerCorpoJson(req);
     if (!corpo) return json({ error: "Pedido inválido." }, 400);
     const { pergunta, historico } = corpo as { pergunta?: unknown; historico?: unknown };
-    // Só espaços a API recusa com 400, e o 400 agora avisa a equipe como erro
-    // de configuração: barrar aqui, antes de gastar a pergunta do dia (A-7).
-    if (!pergunta || typeof pergunta !== "string" || !pergunta.trim() || pergunta.length > 1000) {
+    // Pergunta sem letra nem número (só espaços ou separadores) a API pode
+    // recusar com 400, e o 400 avisa a equipe como erro de configuração:
+    // barrar aqui, antes de gastar a pergunta do dia (A-7 e integração).
+    if (!pergunta || typeof pergunta !== "string" || !temConteudo(pergunta) || pergunta.length > 1000) {
       return json({ error: "Pergunta inválida." }, 400);
     }
 
@@ -97,6 +104,7 @@ Deno.serve(async (req) => {
     const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
     if (!apiKey) {
       console.error("[jarvas-assistente] ANTHROPIC_API_KEY ausente.");
+      avisarConfiguracao(chaveDaIaAusente());
       return json({ error: "O assistente não está disponível agora." }, 503);
     }
 
@@ -173,7 +181,7 @@ Deno.serve(async (req) => {
       fetch,
       apiKey,
       pedido,
-      avisarEquipe: (erro) => avisarSentry("jarvas-assistente", erro),
+      avisarEquipe: avisarConfiguracao,
     });
     // Só a falha (erro HTTP da API, corpo ilegível) devolve a pergunta do dia,
     // pelo finally; falha de rede sobe ao catch e devolve também. A API que

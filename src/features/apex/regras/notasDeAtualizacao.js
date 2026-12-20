@@ -35,6 +35,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Se a internet cair no meio do fechamento do caixa, a tela não afirma mais que o fechamento não foi registrado: ela confere e manda ver em Relatório, Fechamentos." },
       { tipo: "melhoria", texto: "O Jarvas passa a responder só sobre o seu estabelecimento e sobre como usar o sistema. Pergunta de outro assunto não é respondida e conta no limite do dia, e o painel avisa isso antes." },
       { tipo: "melhoria", texto: "Quando a pergunta é sobre uma tela do sistema, o Jarvas explica o caminho com os nomes que aparecem na tela." },
+      { tipo: "melhoria", texto: "Quando o Jarvas fica fora do ar por um problema na conta da IA, a tela diz isso, sem pedir para tentar de novo, e a equipe de suporte é avisada." },
       { tipo: "interno", texto: "O Jarvas passou a usar um modelo de IA mais novo e mais barato." },
       { tipo: "interno", texto: "Abrir e fechar o caixa pelo próprio sistema e a gaveta conferida passaram a valer no banco em uso." },
       { tipo: "melhoria", texto: "Mudar a quantidade em estoque de um subproduto passa a pedir a senha de um gerente ou admin, a mesma da tela de Estoque, e fica registrado quem liberou. Mudar nome, preço ou mínimo continua sem senha." },
