@@ -1,0 +1,202 @@
+import { existsSync, readFileSync } from "fs";
+import { join } from "path";
+import { describe, it, expect } from "vitest";
+
+/**
+ * Guarda da 20270219 (rodada 219, avisos do Jarvas que valem a pena).
+ *
+ * 1. Um aviso aberto por situação: a CHECK de status ganha "resolvido" e
+ *    "substituido" (o Jarvas fechando, que não segura a próxima vez), as cópias
+ *    abertas repetidas de hoje se fecham ANTES do índice único parcial nascer,
+ *    e o índice é por estabelecimento e chave, só nos abertos.
+ * 2. Os alertas imediatos de estoque pela função jarvas_registrar_alerta_estoque:
+ *    roda como dono com search_path fixo, aceita qualquer cargo do
+ *    estabelecimento com cadastro ativo, só os quatro tipos conhecidos, monta
+ *    o texto no banco, filtra cada leitura pelo estabelecimento do login e
+ *    grava o aviso nele. O INSERT livre da tabela continua só da gerência:
+ *    nenhuma regra de acesso nova.
+ * 3. A leitura do que controla estoque (jarvas_estoque_controlado) roda como
+ *    quem chama: não abre nada que a pessoa já não lesse.
+ * 4. Texto que vai para a tela sem travessão e sem emoji, e as chaves iguais às
+ *    do aparelho (src/features/estoque/regras/estoque.js).
+ *
+ * Comportamento real em scripts/cenarios-banco/110-jarvas-avisos-que-valem.sql.
+ */
+
+const RAIZ = process.cwd();
+const NOME = "20270219_jarvas_avisos_que_valem";
+const CAMINHO = join(RAIZ, "supabase", "migrations", `${NOME}.sql`);
+const CRU = existsSync(CAMINHO) ? readFileSync(CAMINHO, "utf8").replace(/\r/g, "") : "";
+const semComentario = (sql) => sql.split("\n").map((l) => l.replace(/--.*$/, "")).join("\n");
+const SQL = semComentario(CRU);
+const normal = (t) => t.replace(/\s+/g, " ").trim();
+const N = normal(SQL);
+
+const corpoDe = (cabecalho) => {
+  const inicio = SQL.indexOf(`CREATE OR REPLACE FUNCTION ${cabecalho}`);
+  if (inicio < 0) return "";
+  const fim = SQL.indexOf("$$;", inicio);
+  return SQL.slice(inicio, fim < 0 ? undefined : fim);
+};
+const ALERTA = corpoDe("public.jarvas_registrar_alerta_estoque(");
+const CONTROLADO = corpoDe("public.jarvas_estoque_controlado(");
+const literais = (sql) => [...sql.matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1]);
+
+describe("20270219: a migration existe e avisa o vigia no fim", () => {
+  it("o arquivo existe", () => {
+    expect(existsSync(CAMINHO)).toBe(true);
+  });
+
+  it("termina aceitando a referência do vigia do banco", () => {
+    expect(SQL.trim().endsWith(`SELECT public.vigia_aceitar('${NOME}');`)).toBe(true);
+  });
+});
+
+describe("20270219: um aviso aberto por situação", () => {
+  it("a CHECK de status é recriada a cada aplicação, com os dois status do próprio Jarvas", () => {
+    expect(N).toContain("ALTER TABLE public.jarvas_insights DROP CONSTRAINT IF EXISTS jarvas_insights_status_check;");
+    expect(N).toContain("ALTER TABLE public.jarvas_insights ADD CONSTRAINT jarvas_insights_status_check CHECK (status IN ('novo', 'lido', 'descartado', 'executado', 'resolvido', 'substituido'));");
+  });
+
+  it("o índice único parcial: por estabelecimento e chave, só nos abertos", () => {
+    expect(N).toContain(
+      "CREATE UNIQUE INDEX IF NOT EXISTS jarvas_insights_aberto_por_chave ON public.jarvas_insights (tenant_id, (origem ->> 'chave')) WHERE status IN ('novo', 'lido') AND (origem ->> 'chave') IS NOT NULL;",
+    );
+  });
+
+  it("as cópias abertas repetidas se fecham antes de o índice nascer, como substituídas pelo Jarvas", () => {
+    const indice = N.indexOf("CREATE UNIQUE INDEX IF NOT EXISTS jarvas_insights_aberto_por_chave");
+    const fechamentos = [...N.matchAll(/UPDATE public\.jarvas_insights i SET status = (?:CASE WHEN o\.n = 1 THEN i\.status ELSE )?'substituido'/g)];
+    expect(fechamentos.length).toBe(3);
+    for (const f of fechamentos) expect(f.index).toBeLessThan(indice);
+    expect(N).toMatch(/status_por = (?:CASE WHEN o\.n = 1 THEN i\.status_por ELSE )?'Jarvas'/);
+  });
+
+  it("das situações que ficam (estoque e contas vencidas), continua aberta a cópia com a chave estável, ou a mais recente renomeada para ela", () => {
+    expect(N).toContain("'^(estoque:ruptura|estoque:baixo|estoque:previsao_ruptura|financeiro:vencidas)(:[0-9]{4}-[0-9]{2}-[0-9]{2})?$'");
+    // A estável primeiro: é a do motor novo (o app é publicado antes), e só
+    // se renomeia quando nenhuma aberta tem a chave estável, o que também
+    // impede o índice de recusar a renomeação ao aplicar de novo.
+    expect(N).toContain("row_number() OVER (PARTITION BY i.tenant_id, regexp_replace(i.origem ->> 'chave', ':[0-9]{4}-[0-9]{2}-[0-9]{2}$', '') ORDER BY (i.origem ->> 'chave' !~ ':[0-9]{4}-[0-9]{2}-[0-9]{2}$') DESC, i.created_at DESC, i.id DESC)");
+    expect(N).toContain("jsonb_set(i.origem, '{chave}', to_jsonb(o.familia))");
+  });
+
+  it("os avisos diários que viram o resumo da semana, e os cancelamentos contados pelo evento, se fecham todos", () => {
+    expect(N).toContain("'^(vendas:alta|vendas:queda|financeiro:previsao_semana):[0-9]{4}-[0-9]{2}-[0-9]{2}$'");
+    expect(N).toContain("'^pedidos:cancelamentos:.+:[0-9]{4}-[0-9]{2}-[0-9]{2}$'");
+  });
+
+  it("qualquer outra chave aberta repetida fica só com a mais recente", () => {
+    expect(N).toContain("row_number() OVER (PARTITION BY i.tenant_id, i.origem ->> 'chave' ORDER BY i.created_at DESC, i.id DESC)");
+  });
+});
+
+describe("20270219: a função dos alertas imediatos", () => {
+  it("existe, roda como dono e com o search_path fixo", () => {
+    expect(ALERTA).not.toBe("");
+    expect(normal(ALERTA)).toContain("RETURNS text LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public AS $$");
+  });
+
+  it("aceita qualquer cargo do estabelecimento, com o teste que falha fechado", () => {
+    expect(normal(ALERTA)).toContain("IF (v_cargo IN ('admin', 'gerente', 'caixa', 'garcom')) IS NOT TRUE OR v_tenant IS NULL THEN");
+    expect(ALERTA).not.toMatch(/IF NOT \(?v_cargo/);
+  });
+
+  it("quem vende precisa ter cadastro ativo no estabelecimento, e o nome no aviso vem dele", () => {
+    expect(normal(ALERTA)).toContain("WHERE u.auth_id = auth.uid() AND u.tenant_id = v_tenant AND u.active IS TRUE");
+    expect(normal(ALERTA)).toContain("v_frase := ' Venda registrada por ' || v_quem || '.';");
+  });
+
+  it("só os quatro tipos conhecidos", () => {
+    expect(normal(ALERTA)).toContain("IF p_tipo IS NULL OR p_tipo NOT IN ('oversell', 'minimo', 'baixa_falhou', 'baixa_sistemica') THEN");
+  });
+
+  it("cada leitura de tabela é filtrada pelo estabelecimento do login", () => {
+    const leituras = [...normal(ALERTA).matchAll(/FROM public\.(\w+) (\w+)(?: LEFT JOIN [^W]*)? WHERE ([^;]*?)(?:;|\) THEN| ORDER BY| LIMIT)/g)];
+    expect(leituras.length).toBeGreaterThanOrEqual(8);
+    for (const [, tabela, apelido, onde] of leituras) {
+      expect(onde, `leitura de ${tabela}`).toMatch(new RegExp(`${apelido}\\.tenant_id = v_tenant`));
+    }
+  });
+
+  it("grava o aviso no estabelecimento do login, pelo índice único, sem duplicar", () => {
+    expect(normal(ALERTA)).toContain("INSERT INTO public.jarvas_insights (tipo, severidade, visibilidade, modulo, titulo, descricao, acao, origem, tenant_id) VALUES ('alerta', v_severidade, 'operacional', 'estoque', v_titulo, v_descricao, v_acao, v_origem, v_tenant) ON CONFLICT (tenant_id, (origem ->> 'chave')) WHERE status IN ('novo', 'lido') AND (origem ->> 'chave') IS NOT NULL DO NOTHING;");
+  });
+
+  it("o aviso que alguém resolveu segura 24 horas", () => {
+    expect(normal(ALERTA)).toContain("AND i.status IN ('executado', 'descartado') AND i.status_em > now() - interval '24 hours'");
+  });
+
+  it("produto que não controla estoque não gera aviso de venda sem estoque, de mínimo nem de baixa recusada", () => {
+    const corpo = normal(ALERTA);
+    const bloco = corpo.indexOf("IF p_tipo <> 'baixa_sistemica' THEN");
+    const recusa = corpo.indexOf("IF v_controlado IS NOT TRUE THEN RETURN 'nao_controlado'; END IF;");
+    const primeiroTipo = corpo.indexOf("IF p_tipo = 'oversell' THEN");
+    expect(bloco).toBeGreaterThan(0);
+    expect(recusa).toBeGreaterThan(bloco);
+    expect(recusa).toBeLessThan(primeiroTipo);
+    expect(corpo).toContain("v_controlado := EXISTS (SELECT 1 FROM public.estoque_ajustes a WHERE a.tenant_id = v_tenant AND a.produto_id = v_produto) OR EXISTS (SELECT 1 FROM public.estoque_entradas en WHERE en.tenant_id = v_tenant AND en.product_id = v_produto);");
+    expect(corpo).toContain("SELECT s.nome, s.controla_estoque INTO v_nome, v_controlado FROM public.subprodutos s WHERE s.id = v_sub AND s.tenant_id = v_tenant;");
+  });
+
+  it("os itens do alerta sistêmico só ganham nome se forem deste estabelecimento", () => {
+    const corpo = normal(ALERTA);
+    expect(corpo).toContain("LEFT JOIN public.products p ON p.tenant_id = v_tenant AND p.id = CASE WHEN");
+    expect(corpo).toContain("LEFT JOIN public.subprodutos s ON s.tenant_id = v_tenant AND s.id = CASE WHEN");
+  });
+
+  it("qualquer login executa, o visitante não", () => {
+    expect(N).toContain("REVOKE ALL ON FUNCTION public.jarvas_registrar_alerta_estoque(text, jsonb) FROM PUBLIC, anon;");
+    expect(N).toContain("GRANT EXECUTE ON FUNCTION public.jarvas_registrar_alerta_estoque(text, jsonb) TO authenticated;");
+  });
+
+  it("as chaves são as mesmas do aparelho, para os dois caminhos não duplicarem o aviso", () => {
+    const js = readFileSync(join(RAIZ, "src", "features", "estoque", "regras", "estoque.js"), "utf8");
+    for (const chave of ["estoque:oversell:produto:", "estoque:minimo:produto:", "estoque:baixa-falhou:sistemica"]) {
+      expect(ALERTA).toContain(`'${chave}`);
+      expect(js).toContain(chave.replace(/:$/, ""));
+    }
+    expect(ALERTA).toContain("'estoque:baixa-falhou:' || v_alvo || ':'");
+    expect(js).toContain("estoque:baixa-falhou:${alvo}:${id}");
+  });
+});
+
+describe("20270219: a leitura do que controla estoque", () => {
+  it("roda como quem chama: não abre nada que a pessoa já não lesse", () => {
+    expect(CONTROLADO).not.toBe("");
+    expect(normal(CONTROLADO)).toContain("RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public AS $$");
+  });
+
+  it("lê a trilha (entrada de nota, contagem, ajuste e importação) e os subprodutos marcados, do estabelecimento do login", () => {
+    const corpo = normal(CONTROLADO);
+    expect(corpo).toContain("FROM public.estoque_ajustes a WHERE a.tenant_id = public.tenant_atual_id() AND a.produto_id IS NOT NULL");
+    expect(corpo).toContain("FROM public.estoque_entradas e WHERE e.tenant_id = public.tenant_atual_id() AND e.product_id IS NOT NULL");
+    expect(corpo).toContain("WHERE s.tenant_id = public.tenant_atual_id() AND s.controla_estoque IS TRUE AND s.ativo IS TRUE");
+  });
+
+  it("qualquer login executa, o visitante não", () => {
+    expect(N).toContain("REVOKE ALL ON FUNCTION public.jarvas_estoque_controlado() FROM PUBLIC, anon;");
+    expect(N).toContain("GRANT EXECUTE ON FUNCTION public.jarvas_estoque_controlado() TO authenticated;");
+  });
+});
+
+describe("20270219: o que não muda", () => {
+  it("nenhuma regra de acesso nova nem permissão de tabela: o INSERT livre continua só da gerência", () => {
+    expect(SQL).not.toMatch(/CREATE POLICY|DROP POLICY|ALTER POLICY/);
+    expect(SQL).not.toMatch(/GRANT [^;]* ON (TABLE )?public\.\w+ TO/);
+  });
+
+  it("não mexe nas tabelas de produto, estoque e eventos (rodada 220)", () => {
+    expect(SQL).not.toMatch(/ALTER TABLE public\.(products|estoque|estoque_subprodutos|jarvas_eventos)\b/);
+  });
+});
+
+describe("20270219: o texto que vai para a tela", () => {
+  it("sem travessão", () => {
+    for (const texto of literais(SQL)) expect(texto, texto).not.toContain("—");
+  });
+
+  it("sem emoji", () => {
+    for (const texto of literais(SQL)) expect(texto, texto).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+});

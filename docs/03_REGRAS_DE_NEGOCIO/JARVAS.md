@@ -66,3 +66,60 @@ Jarvas é uma **camada transversal de IA** (decisão 010), não um módulo isola
 | 3 | Motor de regras (`src/features/jarvas/dados/jarvasEngine.js`): ruptura/estoque baixo, divergência de caixa, produto em alta/queda (7d vs 7d), cancelamentos recorrentes por operador. Dedupe por `origem.chave`, throttle 6h, roda pós-login de gerente/admin (fire-and-forget no `AppContext`) | ✅ 2026-07-03 |
 | 4 | UI: `src/components/shared/JarvasPanel.jsx` — sino flutuante com badge de não lidos + painel lateral no `DesktopLayout`; severidade por cor do Design System, ação de um toque (navega e marca `executado`), marcar lido/descartar com auditoria; painel atualiza em tempo real (canal `jarvas-insights-realtime`, respeitando RLS) | ✅ 2026-07-03 |
 | 5 | Previsões e assistente conversacional: (a) previsão de ruptura por consumo médio 14d e previsão de faturamento semanal por média móvel, no `jarvasEngine.js` (determinísticas, declaradas como estimativa); (b) Edge Function `jarvas-assistente` (agrega vendas 30d/estoque/fechamentos/insights no servidor e consulta a API Anthropic — chave só no Supabase, acesso só admin/gerente) + aba "Perguntar ao Jarvas" no `JarvasPanel`. Requer `supabase secrets set ANTHROPIC_API_KEY=...` e `supabase functions deploy jarvas-assistente --no-verify-jwt` | ✅ 2026-07-03 |
+
+## Avisos que valem a pena (rodada 219, 2026-12-20)
+
+Decisões do dono de 2026-12-20, sobre o raio-x do Jarvas (frente 1). Spec: `specs/jarvas-avisos-que-valem.md`.
+Esta seção vale por cima da linha "Motor de regras" da tabela acima no que as duas divergirem.
+
+**Onde e quando o motor roda.** No aparelho do gerente ou da admin, quando a carga do app termina
+(`src/app/CoordenacaoDaCarga.jsx`), no máximo uma vez a cada 6 horas por aparelho e estabelecimento. Não é
+periódico. Entre duas análises, quem avisa são os três alertas imediatos da venda (venda sem estoque, estoque no
+mínimo, baixa recusada, em `src/features/estoque/regras/estoque.js`), que agora são gravados pela função do banco
+`jarvas_registrar_alerta_estoque` para qualquer cargo do estabelecimento: o caixa vende e o aviso existe quando o
+gerente abre o sino. O INSERT livre em `jarvas_insights` continua só da gerência.
+
+**Quais avisos ficam no sino** (os que pedem ação):
+1. Sem estoque e estoque baixo, só dos produtos que controlam estoque.
+2. Previsão de ruptura em até 3 dias, pelo consumo de 14 dias convertido para a unidade do estoque.
+3. Diferença de caixa: um aviso por fechamento da última semana, e um de recorrência quando o mesmo operador tem
+   3 fechamentos com diferença em 30 dias.
+4. Contas vencidas, pela data de vencimento (a prevista com vencimento antes de hoje conta, sem depender de alguém
+   ter aberto o Financeiro), separando a pagar e a receber.
+5. Cancelamentos por operador: 5 ou mais em 7 dias, contando a comanda cancelada com a senha do gerente e a venda
+   já paga cancelada, pelo que o banco gravou (nunca pelo evento gravado pelo navegador), com o nome de quem
+   cancelou e de quem autorizou.
+
+Produto em alta, produto em queda e previsão de faturamento deixam de ser avisos diários e viram **um resumo da
+semana**, no máximo um por semana por estabelecimento. A previsão de faturamento é a média das 4 semanas fechadas,
+contando a semana sem venda (a casa que começou a vender há menos de 4 semanas divide pelas semanas desde a
+primeira venda). Venda cancelada não entra em nenhuma conta do motor.
+
+**Controla estoque** o produto que já teve entrada de nota, contagem, ajuste ou importação de estoque
+(`estoque_entradas` e `estoque_ajustes`), e o subproduto marcado "controla estoque". O resto (o prato montado na
+hora, o produto importado do cardápio, a linha de saldo zero que a primeira venda cria) não entra em sem estoque,
+estoque baixo, previsão nem venda sem estoque. Quando nenhum produto é controlado, o Jarvas mostra **um convite**
+para começar a acompanhar o estoque (informativo, nunca o alerta vermelho), que se atualiza e, aceito ou
+descartado, não volta.
+
+**Um aviso por situação.** A chave de repetição é a da situação, sem o dia: `estoque:ruptura`, `estoque:baixo`,
+`estoque:previsao_ruptura`, `financeiro:vencidas`, `caixa:divergencia_recorrente:<operador>`,
+`caixa:divergencia:<fechamento>`, `pedidos:cancelamentos:<operador>:<semana do cancelamento mais recente>` e
+`resumo:semana:<semana>`. O aviso aberto é atualizado em vez de duplicado, e volta a "novo" quando a situação ganha
+um item que não estava nele. Quando a situação some, o aviso aberto se encerra sozinho (status `resolvido`). Na
+virada da semana, o aviso de cancelamentos da semana nova substitui o aberto da anterior do mesmo operador, e a
+cópia com o dia na chave que uma aba ainda não atualizada gravar se fecha na análise seguinte (status
+`substituido`).
+Executado ou descartado seguram:
+- situação que dura (estoque, previsão, contas vencidas, recorrência no caixa): 7 dias, o ciclo de compra de um
+  restaurante; item novo na situação fura o prazo na hora;
+- fato (a diferença de um fechamento, os cancelamentos de uma semana) e o convite: para sempre;
+- alertas imediatos por produto: 24 horas, porque são de evento, e uma venda nova no dia seguinte já é notícia.
+
+O banco garante um aviso aberto por chave em cada estabelecimento (índice único parcial
+`jarvas_insights_aberto_por_chave`), o que resolve a corrida entre dois aparelhos. A repetição lê só a chave, a
+lista de ids e o texto dos avisos, nunca o detalhe de cada produto; o aviso guarda até 50 itens com nome e o total.
+
+| Fase | Descrição | Status |
+|------|-----------|--------|
+| 219 | Avisos que valem a pena: estoque só do que é controlado e convite, um aviso por situação com prazo de espera, alertas imediatos de qualquer cargo, cancelamentos pela fonte de verdade, resumo da semana, contas vencidas pela data, divergência de todos os fechamentos e recorrência (migration `20270219_jarvas_avisos_que_valem.sql`) | construída, migration a aplicar |

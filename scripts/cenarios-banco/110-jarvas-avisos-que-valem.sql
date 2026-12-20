@@ -1,0 +1,381 @@
+-- Cenários da 20270219 (rodada 219): avisos do Jarvas que valem a pena.
+--
+-- O DEFEITO (M-3 do raio-x): os alertas imediatos de estoque rodam no aparelho
+-- de quem vende, e a única regra de INSERT em jarvas_insights é a da gerência.
+-- Quando quem vende é o caixa, o banco recusava e o alerta sumia. E nada no
+-- banco impedia dois avisos abertos da mesma situação (M-2).
+--
+-- O que se confere aqui:
+--   1. o caixa e o garçom gravam o alerta imediato pela função (o defeito),
+--      com o texto montado no banco e o nome de quem vendeu tirado do login; o
+--      INSERT livre continua recusado para eles;
+--   2. só o que controla estoque gera aviso (produto com entrada ou contagem,
+--      subproduto marcado), e o banco confere o saldo antes de avisar;
+--   3. repetição: o aberto não duplica, o executado segura 24 horas, e depois
+--      disso a mesma situação volta uma vez;
+--   4. recusas: outro estabelecimento, tipo desconhecido, texto mandado pelo
+--      aparelho, cadastro inativo, login sem cadastro, cargo desconhecido,
+--      visitante e quantidade estranha;
+--   5. o alerta sistêmico nomeia só os itens do próprio estabelecimento;
+--   6. o índice único: um aberto por chave em cada estabelecimento;
+--   7. a migration fecha as cópias abertas repetidas de hoje, mantendo a mais
+--      recente com a chave estável, e aplicar de novo não muda nada;
+--   8. a leitura do que controla estoque, por estabelecimento e cargo;
+--   9. os dois status novos do Jarvas.
+-- A 20270219 aplicar duas vezes é conferido no bloco 7 e no fim do rodar.sh.
+\set ON_ERROR_STOP 1
+\set A '''aaaaaaaa-0000-0000-0000-000000000001'''
+\set B '''bbbbbbbb-0000-0000-0000-000000000002'''
+\set CARLA '''c1100000-0000-0000-0000-00000000000a'''
+\set GIL '''c1100000-0000-0000-0000-00000000000b'''
+\set GABI '''c1100000-0000-0000-0000-00000000000c'''
+\set IVO '''c1100000-0000-0000-0000-00000000000d'''
+\set BIA '''c1100000-0000-0000-0000-00000000000e'''
+\set BETO '''c1100000-0000-0000-0000-00000000000f'''
+\set MOLHO '''5a110000-0000-0000-0000-000000000001'''
+\set BATATA '''5a110000-0000-0000-0000-000000000002'''
+
+-- JWT de um funcionário com conta de login (sub), como o PostgREST monta.
+CREATE OR REPLACE FUNCTION teste.como_funcionario110(p_papel text, p_tenant uuid, p_sub uuid) RETURNS void LANGUAGE sql AS $$
+  SELECT set_config('request.jwt.claims', json_build_object(
+    'sub', p_sub, 'role', 'authenticated',
+    'app_metadata', json_build_object('gastro_role', p_papel, 'tenant_id', p_tenant)
+  )::text, true);
+$$;
+-- Executa como quem chama e devolve 'SQLSTATE mensagem' da recusa, ou NULL.
+CREATE OR REPLACE FUNCTION teste.recusa110(p_sql text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE p_sql;
+  RETURN NULL;
+EXCEPTION WHEN others THEN
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+-- O alerta como quem está logado: o que a função devolveu, ou a recusa.
+CREATE OR REPLACE FUNCTION teste.alerta110(p_tipo text, p_dados jsonb) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN public.jarvas_registrar_alerta_estoque(p_tipo, p_dados);
+EXCEPTION WHEN others THEN
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+-- Quantos avisos de uma chave num estabelecimento (como dono, sem RLS), e
+-- quantos abertos.
+CREATE OR REPLACE FUNCTION teste.avisos110(p_tenant uuid, p_chave text) RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  SELECT count(*)::integer FROM public.jarvas_insights WHERE tenant_id = p_tenant AND origem ->> 'chave' = p_chave;
+$$;
+CREATE OR REPLACE FUNCTION teste.abertos110(p_tenant uuid, p_chave text) RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  SELECT count(*)::integer FROM public.jarvas_insights WHERE tenant_id = p_tenant AND origem ->> 'chave' = p_chave AND status IN ('novo', 'lido');
+$$;
+CREATE OR REPLACE FUNCTION teste.aviso110(p_tenant uuid, p_chave text) RETURNS public.jarvas_insights LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  SELECT * FROM public.jarvas_insights WHERE tenant_id = p_tenant AND origem ->> 'chave' = p_chave ORDER BY created_at DESC LIMIT 1;
+$$;
+GRANT EXECUTE ON FUNCTION teste.como_funcionario110(text, uuid, uuid), teste.recusa110(text), teste.alerta110(text, jsonb),
+  teste.avisos110(uuid, text), teste.abertos110(uuid, text), teste.aviso110(uuid, text) TO anon, authenticated;
+
+-- Loja A: Carla (caixa), Gil (gerente), Gabi (garçom), Ivo (caixa inativo).
+-- Loja B: Bia (caixa) e Beto (gerente).
+-- Produtos da loja A: Chopp 110 (contado, saldo 0), Prato 110 (nunca contado,
+-- saldo 0, a linha que a venda cria), Água 110 (entrada de nota, saldo 3 com
+-- mínimo 5). Loja B: Produto B 110. Subprodutos da loja A: Molho 110 (controla
+-- estoque, saldo 0) e Batata 110 (não controla).
+CREATE OR REPLACE FUNCTION teste.dados110() RETURNS void LANGUAGE sql AS $$
+  INSERT INTO auth.users (id, email) VALUES
+    ('c1100000-0000-0000-0000-00000000000a', 'caixa110@loja.test'),
+    ('c1100000-0000-0000-0000-00000000000b', 'gerente110@loja.test'),
+    ('c1100000-0000-0000-0000-00000000000c', 'garcom110@loja.test'),
+    ('c1100000-0000-0000-0000-00000000000d', 'inativo110@loja.test'),
+    ('c1100000-0000-0000-0000-00000000000e', 'caixab110@loja.test'),
+    ('c1100000-0000-0000-0000-00000000000f', 'gerenteb110@loja.test');
+  INSERT INTO public.users (id, name, username, role, active, tenant_id, auth_id) VALUES
+    (11001, 'Carla do Caixa 110', 'carla110', 'caixa', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c1100000-0000-0000-0000-00000000000a'),
+    (11002, 'Gil Gerente 110', 'gil110', 'gerente', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c1100000-0000-0000-0000-00000000000b'),
+    (11003, 'Gabi Garçom 110', 'gabi110', 'garcom', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c1100000-0000-0000-0000-00000000000c'),
+    (11004, 'Ivo Inativo 110', 'ivo110', 'caixa', false, 'aaaaaaaa-0000-0000-0000-000000000001', 'c1100000-0000-0000-0000-00000000000d'),
+    (11005, 'Bia do Caixa B 110', 'bia110', 'caixa', true, 'bbbbbbbb-0000-0000-0000-000000000002', 'c1100000-0000-0000-0000-00000000000e'),
+    (11006, 'Beto Gerente B 110', 'beto110', 'gerente', true, 'bbbbbbbb-0000-0000-0000-000000000002', 'c1100000-0000-0000-0000-00000000000f');
+  INSERT INTO public.products (id, name, price, category, tenant_id) VALUES
+    (11001, 'Chopp 110', 12, 'Bebidas', 'aaaaaaaa-0000-0000-0000-000000000001'),
+    (11002, 'Prato 110', 40, 'Pratos', 'aaaaaaaa-0000-0000-0000-000000000001'),
+    (11003, 'Água 110', 5, 'Bebidas', 'aaaaaaaa-0000-0000-0000-000000000001'),
+    (11004, 'Produto B 110', 9, 'Bebidas', 'bbbbbbbb-0000-0000-0000-000000000002');
+  INSERT INTO public.estoque (produto_id, quantidade, minimo, tenant_id) VALUES
+    (11001, 0, 10, 'aaaaaaaa-0000-0000-0000-000000000001'),
+    (11002, 0, 10, 'aaaaaaaa-0000-0000-0000-000000000001'),
+    (11003, 3, 5, 'aaaaaaaa-0000-0000-0000-000000000001'),
+    (11004, 0, 10, 'bbbbbbbb-0000-0000-0000-000000000002');
+  INSERT INTO public.estoque_ajustes (tenant_id, produto_id, produto_nome, modo, quantidade, saldo_antes, saldo_depois, ajustado_por, autorizado_por) VALUES
+    ('aaaaaaaa-0000-0000-0000-000000000001', 11001, 'Chopp 110', 'saldo', 4, 0, 4, 'Gil Gerente 110', 'Gil Gerente 110'),
+    ('bbbbbbbb-0000-0000-0000-000000000002', 11004, 'Produto B 110', 'saldo', 4, 0, 4, 'Beto Gerente B 110', 'Beto Gerente B 110');
+  INSERT INTO public.estoque_entradas (product_id, quantidade, tenant_id) VALUES
+    (11003, 3, 'aaaaaaaa-0000-0000-0000-000000000001');
+  INSERT INTO public.subprodutos (id, nome, controla_estoque, tenant_id) VALUES
+    ('5a110000-0000-0000-0000-000000000001', 'Molho 110', true, 'aaaaaaaa-0000-0000-0000-000000000001'),
+    ('5a110000-0000-0000-0000-000000000002', 'Batata 110', false, 'aaaaaaaa-0000-0000-0000-000000000001');
+  INSERT INTO public.estoque_subprodutos (subproduto_id, quantidade, minimo, tenant_id) VALUES
+    ('5a110000-0000-0000-0000-000000000001', 0, 2, 'aaaaaaaa-0000-0000-0000-000000000001');
+$$;
+GRANT EXECUTE ON FUNCTION teste.dados110() TO anon, authenticated;
+
+-- 1. O defeito: o caixa grava o alerta imediato.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.como_funcionario110('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": 3, "disponivel": 1}') = 'gravado',
+  '1. o caixa grava o alerta de venda sem estoque (o defeito: antes o banco recusava)');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:oversell:produto:11001')).titulo = 'Venda sem estoque: Chopp 110',
+  '1. o título é montado no banco com o nome do produto');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:oversell:produto:11001')).descricao
+                      = 'Uma venda baixou 3 de Chopp 110, mas o estoque tinha só 1. O saldo foi zerado e a diferença não existe no sistema, confira a contagem e a reposição. Venda registrada por Carla do Caixa 110.',
+  '1. a descrição diz quanto e quem vendeu, com o nome tirado do login');
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_insights WHERE origem ->> 'chave' = 'estoque:oversell:produto:11001') = 1,
+  '1. o caixa lê o aviso operacional que acabou de nascer');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:oversell:produto:11001')).tenant_id = :A
+                      AND (teste.aviso110(:A, 'estoque:oversell:produto:11001')).visibilidade = 'operacional'
+                      AND (teste.aviso110(:A, 'estoque:oversell:produto:11001')).status = 'novo',
+  '1. no estabelecimento de quem vendeu, operacional e novo');
+SELECT teste.conferir(teste.recusa110($$INSERT INTO public.jarvas_insights (tipo, modulo, titulo, descricao, origem) VALUES ('alerta', 'estoque', 'Inventado', 'x', '{"chave": "estoque:inventado"}')$$) LIKE '42501%',
+  '1. o INSERT livre na tabela continua recusado para o caixa');
+SELECT teste.como_funcionario110('garcom', :A, :GABI);
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"subproduto_id": "5a110000-0000-0000-0000-000000000001", "quantidade": 0.5, "erro": "new row violates row-level security policy"}') = 'gravado',
+  '1. o garçom grava o alerta de baixa recusada do subproduto');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:baixa-falhou:subproduto:5a110000-0000-0000-0000-000000000001')).descricao LIKE 'Uma venda saiu com 0,5 de Molho 110,%Venda registrada por Gabi Garçom 110.'
+                      AND (teste.aviso110(:A, 'estoque:baixa-falhou:subproduto:5a110000-0000-0000-0000-000000000001')).descricao NOT LIKE '%row-level%',
+  '1. o número sai com vírgula, e o erro técnico não vai para o texto');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:baixa-falhou:subproduto:5a110000-0000-0000-0000-000000000001')).origem -> 'dados' ->> 'erro' = 'new row violates row-level security policy',
+  '1. o erro técnico fica só no diagnóstico');
+ROLLBACK;
+
+-- 2. Só o que controla estoque, e o banco confere o saldo.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.como_funcionario110('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11002, "vendido": 1, "disponivel": 0}') = 'nao_controlado',
+  '2. o prato que nunca teve entrada nem contagem não vira venda sem estoque');
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11002}') = 'nao_controlado',
+  '2. nem estoque no mínimo');
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"subproduto_id": "5a110000-0000-0000-0000-000000000002", "quantidade": 1}') = 'nao_controlado',
+  '2. o subproduto que não controla estoque não vira baixa recusada');
+SELECT teste.conferir(teste.avisos110(:A, 'estoque:oversell:produto:11002') + teste.avisos110(:A, 'estoque:minimo:produto:11002') = 0,
+  '2. e nada foi gravado');
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11003}') = 'gravado',
+  '2. a água com entrada de nota, abaixo do mínimo, vira estoque baixo');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:minimo:produto:11003')).titulo = 'Estoque baixo: Água 110 (3 de 5)'
+                      AND (teste.aviso110(:A, 'estoque:minimo:produto:11003')).severidade = 'warning',
+  '2. com o saldo e o mínimo lidos do banco');
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11001}') = 'gravado'
+                      AND (teste.aviso110(:A, 'estoque:minimo:produto:11001')).titulo = 'Ruptura de estoque: Chopp 110'
+                      AND (teste.aviso110(:A, 'estoque:minimo:produto:11001')).severidade = 'danger',
+  '2. o chopp contado e zerado vira ruptura');
+-- Alguém repôs no banco depois da venda: o aparelho com o número velho não
+-- consegue mais gravar o aviso.
+RESET ROLE;
+UPDATE public.estoque SET quantidade = 20 WHERE produto_id = 11003;
+UPDATE public.estoque SET quantidade = 2 WHERE produto_id = 11001;
+DELETE FROM public.jarvas_insights WHERE origem ->> 'chave' = 'estoque:minimo:produto:11003';
+SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11003}') = 'fora_do_minimo',
+  '2. com o saldo acima do mínimo no banco, o aparelho não consegue gravar estoque baixo');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": 3, "disponivel": 1}') = 'sem_falta',
+  '2. com saldo no banco, não houve venda sem estoque');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": 1, "disponivel": 1}') = 'sem_falta',
+  '2. vender o que havia não é venda sem estoque');
+ROLLBACK;
+
+-- 3. Repetição: um aberto por situação, e o executado segura 24 horas.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.como_funcionario110('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": 3, "disponivel": 1}') = 'gravado', '3. primeira venda sem estoque');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": 2, "disponivel": 0}') = 'ja_aberto', '3. a segunda, com o aviso aberto, não duplica');
+SELECT teste.conferir(teste.avisos110(:A, 'estoque:oversell:produto:11001') = 1, '3. continua um aviso só');
+SELECT teste.como_funcionario110('gerente', :A, :GIL);
+UPDATE public.jarvas_insights SET status = 'executado', status_por = 'gil110', status_em = now()
+ WHERE origem ->> 'chave' = 'estoque:oversell:produto:11001';
+SELECT teste.como_funcionario110('caixa', :A, :CARLA);
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": 1, "disponivel": 0}') = 'segurado',
+  '3. o gerente clicou na ação: a próxima venda sem estoque do mesmo produto não traz o aviso de volta (o defeito M-2)');
+SELECT teste.conferir(teste.avisos110(:A, 'estoque:oversell:produto:11001') = 1, '3. e nada foi gravado');
+RESET ROLE;
+UPDATE public.jarvas_insights SET status_em = now() - interval '25 hours' WHERE origem ->> 'chave' = 'estoque:oversell:produto:11001';
+SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": 1, "disponivel": 0}') = 'gravado',
+  '3. passadas 24 horas, uma venda nova sem estoque é notícia de novo');
+SELECT teste.conferir(teste.avisos110(:A, 'estoque:oversell:produto:11001') = 2 AND teste.abertos110(:A, 'estoque:oversell:produto:11001') = 1,
+  '3. dois avisos na história, um aberto');
+ROLLBACK;
+
+-- 4. Recusas.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.como_funcionario110('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11004, "vendido": 3, "disponivel": 1}') = 'item_desconhecido',
+  '4. produto de outro estabelecimento responde como o que não existe');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 99999110, "vendido": 3, "disponivel": 1}') = 'item_desconhecido',
+  '4. produto que não existe');
+SELECT teste.conferir(teste.avisos110(:B, 'estoque:oversell:produto:11004') = 0, '4. e nada nasceu na loja B');
+SELECT teste.conferir(teste.alerta110('ruptura_inventada', '{"produto_id": 11001}') LIKE '22023%', '4. tipo desconhecido é recusado');
+SELECT teste.conferir(teste.alerta110('minimo', '{}') LIKE '22023%', '4. sem produto é recusado');
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": "11001; drop"}') LIKE '22023%', '4. id que não é número é recusado');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": "muito", "disponivel": 1}') LIKE '22023%',
+  '4. quantidade que não é número é recusada');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": -3, "disponivel": 1}') LIKE '22023%',
+  '4. quantidade negativa é recusada');
+SELECT teste.conferir(teste.alerta110('baixa_sistemica', '{"itens": [{"produto_id": 11001, "quantidade": 1}, {"produto_id": 11003, "quantidade": 1}]}') LIKE '22023%',
+  '4. falha sistêmica com menos de três itens é recusada');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": 3, "disponivel": 1, "titulo": "Feche a loja"}') = 'gravado'
+                      AND (teste.aviso110(:A, 'estoque:oversell:produto:11001')).titulo = 'Venda sem estoque: Chopp 110',
+  '4. texto mandado pelo aparelho é ignorado: o título é sempre o do banco');
+SELECT teste.como_funcionario110('caixa', :A, :IVO);
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11003}') LIKE '42501%', '4. cadastro inativo é recusado');
+SELECT teste.como_funcionario110('caixa', :A, '9e110000-0000-0000-0000-000000000099');
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11003}') LIKE '42501%', '4. login sem cadastro no estabelecimento é recusado');
+SELECT teste.como_funcionario110('caixa', :B, :CARLA);
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11003}') LIKE '42501%',
+  '4. o login de uma loja com o estabelecimento de outra no token é recusado');
+SELECT teste.como_funcionario110('entregador', :A, :CARLA);
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11003}') LIKE '42501%', '4. cargo desconhecido é recusado');
+SELECT teste.conferir(teste.avisos110(:A, 'estoque:minimo:produto:11003') = 0, '4. e nenhuma recusa gravou aviso');
+RESET ROLE;
+SELECT set_config('request.jwt.claims', '{"role": "anon"}', true);
+SET LOCAL ROLE anon;
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11003}') LIKE '42501%', '4. o visitante não executa a função');
+RESET ROLE;
+-- A loja B não lê o aviso da loja A.
+SELECT teste.como_funcionario110('caixa', :B, :BIA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_insights WHERE origem ->> 'chave' = 'estoque:oversell:produto:11001') = 0,
+  '4. a loja B não lê o aviso da loja A');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11004, "vendido": 3, "disponivel": 1}') = 'gravado'
+                      AND (teste.aviso110(:B, 'estoque:oversell:produto:11004')).tenant_id = :B,
+  '4. e grava o dela no próprio estabelecimento');
+ROLLBACK;
+
+-- 5. Falha sistêmica: só os itens do próprio estabelecimento ganham nome.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.como_funcionario110('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('baixa_sistemica', '{"itens": [{"produto_id": 11001, "quantidade": 1}, {"subproduto_id": "5a110000-0000-0000-0000-000000000002", "quantidade": 2}, {"produto_id": 11004, "quantidade": 3}], "erro": "rls"}') = 'gravado',
+  '5. três baixas recusadas na mesma venda viram um alerta, mesmo sem controle de estoque');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).titulo = 'Estoque não está sendo descontado (3 itens)',
+  '5. o título conta os itens');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).descricao LIKE '%Itens afetados: Chopp 110, Batata 110. Chame o suporte. Venda registrada por Carla do Caixa 110.',
+  '5. a descrição nomeia só os itens da loja A');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).descricao NOT LIKE '%Produto B 110%'
+                      AND (teste.aviso110(:A, 'estoque:baixa-falhou:sistemica')).acao -> 'params' -> 'produto_ids' = '[11001]'::jsonb,
+  '5. o produto da loja B não aparece nem no nome nem na ação');
+ROLLBACK;
+
+-- 6. O índice único: um aviso aberto por chave em cada estabelecimento.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.como_funcionario110('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa110($$INSERT INTO public.jarvas_insights (tipo, modulo, titulo, descricao, origem) VALUES ('alerta', 'estoque', 'Sem estoque: Chopp 110', 'x', '{"chave": "estoque:ruptura"}')$$) IS NULL,
+  '6. a gerência grava o aviso da situação (o INSERT livre da gerência continua)');
+SELECT teste.conferir(teste.recusa110($$INSERT INTO public.jarvas_insights (tipo, modulo, titulo, descricao, origem) VALUES ('alerta', 'estoque', 'Sem estoque: Chopp 110', 'x', '{"chave": "estoque:ruptura"}')$$) LIKE '23505%',
+  '6. o segundo aparelho gravando a mesma situação ao mesmo tempo é recusado (o defeito M-2)');
+SELECT teste.como_funcionario110('gerente', :B, :BETO);
+SELECT teste.conferir(teste.recusa110($$INSERT INTO public.jarvas_insights (tipo, modulo, titulo, descricao, origem) VALUES ('alerta', 'estoque', 'Sem estoque', 'x', '{"chave": "estoque:ruptura"}')$$) IS NULL,
+  '6. a mesma chave em outro estabelecimento é outra situação');
+SELECT teste.como_funcionario110('gerente', :A, :GIL);
+UPDATE public.jarvas_insights SET status = 'descartado' WHERE origem ->> 'chave' = 'estoque:ruptura';
+SELECT teste.conferir(teste.recusa110($$INSERT INTO public.jarvas_insights (tipo, modulo, titulo, descricao, origem) VALUES ('alerta', 'estoque', 'Sem estoque: Chopp 110', 'x', '{"chave": "estoque:ruptura"}')$$) IS NULL,
+  '6. depois de descartado, a situação pode ter um aviso aberto de novo (o prazo é decisão do motor)');
+SELECT teste.conferir(teste.recusa110($$INSERT INTO public.jarvas_insights (tipo, modulo, titulo, descricao) VALUES ('insight', 'pdv', 'Sem chave', 'x')$$) IS NULL
+                      AND teste.recusa110($$INSERT INTO public.jarvas_insights (tipo, modulo, titulo, descricao) VALUES ('insight', 'pdv', 'Sem chave', 'x')$$) IS NULL,
+  '6. aviso sem chave não entra no índice');
+ROLLBACK;
+
+-- 7. A migration fecha as cópias abertas repetidas de hoje.
+BEGIN;
+DROP INDEX public.jarvas_insights_aberto_por_chave;
+INSERT INTO public.jarvas_insights (tipo, modulo, titulo, descricao, origem, status, status_em, created_at, tenant_id) VALUES
+  ('alerta', 'estoque', 'Ruptura 17', 'x', '{"chave": "estoque:ruptura:2026-12-17"}', 'novo', NULL, '2026-12-17 12:00Z', :A),
+  ('alerta', 'estoque', 'Ruptura 18', 'x', '{"chave": "estoque:ruptura:2026-12-18"}', 'lido', NULL, '2026-12-18 12:00Z', :A),
+  ('alerta', 'estoque', 'Ruptura 19', 'x', '{"chave": "estoque:ruptura:2026-12-19"}', 'novo', NULL, '2026-12-19 12:00Z', :A),
+  ('alerta', 'estoque', 'Ruptura 16', 'x', '{"chave": "estoque:ruptura:2026-12-16"}', 'executado', '2026-12-16 13:00Z', '2026-12-16 12:00Z', :A),
+  ('sugestao', 'estoque', 'Baixo 19', 'x', '{"chave": "estoque:baixo:2026-12-19"}', 'novo', NULL, '2026-12-19 12:00Z', :A),
+  ('insight', 'pdv', 'Alta 18', 'x', '{"chave": "vendas:alta:2026-12-18"}', 'novo', NULL, '2026-12-18 12:00Z', :A),
+  ('insight', 'pdv', 'Alta 19', 'x', '{"chave": "vendas:alta:2026-12-19"}', 'novo', NULL, '2026-12-19 12:00Z', :A),
+  ('insight', 'financeiro', 'Faturamento 19', 'x', '{"chave": "financeiro:previsao_semana:2026-12-19"}', 'lido', NULL, '2026-12-19 12:00Z', :A),
+  ('alerta', 'pedidos', 'Cancelamentos', 'x', '{"chave": "pedidos:cancelamentos:joao:2026-08-04"}', 'novo', NULL, '2026-08-04 12:00Z', :A),
+  ('alerta', 'estoque', 'Venda sem estoque 1', 'x', '{"chave": "estoque:oversell:produto:7"}', 'novo', NULL, '2026-12-18 12:00Z', :A),
+  ('alerta', 'estoque', 'Venda sem estoque 2', 'x', '{"chave": "estoque:oversell:produto:7"}', 'novo', NULL, '2026-12-19 12:00Z', :A),
+  ('alerta', 'estoque', 'Ruptura B', 'x', '{"chave": "estoque:ruptura:2026-12-15"}', 'novo', NULL, '2026-12-15 12:00Z', :B),
+  -- O app é publicado antes da migration: o motor novo já gravou a previsão com
+  -- a chave estável, e uma aba velha gravou depois a mesma situação com o dia.
+  ('sugestao', 'estoque', 'Previsão do motor novo', 'x', '{"chave": "estoque:previsao_ruptura", "itens": ["p:7"]}', 'novo', NULL, '2026-12-19 10:00Z', :A),
+  ('sugestao', 'estoque', 'Previsão da aba velha', 'x', '{"chave": "estoque:previsao_ruptura:2026-12-19"}', 'novo', NULL, '2026-12-19 18:00Z', :A);
+\i :raiz/supabase/migrations/20270219_jarvas_avisos_que_valem.sql
+SELECT teste.conferir(teste.abertos110(:A, 'estoque:ruptura') = 1
+                      AND (SELECT titulo FROM public.jarvas_insights WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:ruptura' AND status IN ('novo', 'lido')) = 'Ruptura 19',
+  '7. das rupturas abertas fica a mais recente, com a chave estável');
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_insights WHERE tenant_id = :A AND titulo IN ('Ruptura 17', 'Ruptura 18') AND status = 'substituido' AND status_por = 'Jarvas' AND status_em IS NOT NULL) = 2,
+  '7. as outras duas se fecham como substituídas pelo Jarvas');
+SELECT teste.conferir((SELECT status FROM public.jarvas_insights WHERE tenant_id = :A AND titulo = 'Ruptura 16') = 'executado'
+                      AND (SELECT origem ->> 'chave' FROM public.jarvas_insights WHERE tenant_id = :A AND titulo = 'Ruptura 16') = 'estoque:ruptura:2026-12-16',
+  '7. o que alguém já resolveu fica como estava');
+SELECT teste.conferir(teste.abertos110(:A, 'estoque:baixo') = 1, '7. o estoque baixo único também ganha a chave estável');
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_insights WHERE tenant_id = :A AND titulo IN ('Alta 18', 'Alta 19', 'Faturamento 19', 'Cancelamentos') AND status = 'substituido') = 4,
+  '7. os avisos diários que viraram o resumo da semana e os cancelamentos pelo evento se fecham todos');
+SELECT teste.conferir(teste.abertos110(:A, 'estoque:oversell:produto:7') = 1
+                      AND (SELECT titulo FROM public.jarvas_insights WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:oversell:produto:7' AND status = 'novo') = 'Venda sem estoque 2',
+  '7. a chave aberta repetida fica só com a mais recente');
+SELECT teste.conferir(teste.abertos110(:B, 'estoque:ruptura') = 1, '7. a loja B é contada à parte');
+SELECT teste.conferir(teste.abertos110(:A, 'estoque:previsao_ruptura') = 1
+                      AND (SELECT titulo FROM public.jarvas_insights WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:previsao_ruptura' AND status IN ('novo', 'lido')) = 'Previsão do motor novo'
+                      AND (SELECT status FROM public.jarvas_insights WHERE tenant_id = :A AND titulo = 'Previsão da aba velha') = 'substituido',
+  '7. a cópia com a chave estável, do motor novo, fica aberta mesmo sendo mais antiga que a da aba velha');
+SELECT teste.conferir(EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'jarvas_insights_aberto_por_chave'), '7. e o índice nasce em seguida');
+\i :raiz/supabase/migrations/20270219_jarvas_avisos_que_valem.sql
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_insights WHERE tenant_id IN (:A, :B) AND status = 'substituido') = 8
+                      AND teste.abertos110(:A, 'estoque:ruptura') = 1,
+  '7. aplicar de novo não fecha nem renomeia mais nada');
+-- Depois da migration, uma aba que ainda não atualizou grava a ruptura do dia
+-- ao lado da estável (o índice aceita, cada dia é uma chave). Aplicar de novo
+-- não pode tropeçar no índice ao renomear.
+INSERT INTO public.jarvas_insights (tipo, modulo, titulo, descricao, origem, status, created_at, tenant_id) VALUES
+  ('alerta', 'estoque', 'Ruptura 21 da aba velha', 'x', '{"chave": "estoque:ruptura:2026-12-21"}', 'novo', '2026-12-21 12:00Z', :A);
+\i :raiz/supabase/migrations/20270219_jarvas_avisos_que_valem.sql
+SELECT teste.conferir(teste.abertos110(:A, 'estoque:ruptura') = 1
+                      AND (SELECT titulo FROM public.jarvas_insights WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:ruptura' AND status IN ('novo', 'lido')) = 'Ruptura 19'
+                      AND (SELECT status FROM public.jarvas_insights WHERE tenant_id = :A AND titulo = 'Ruptura 21 da aba velha') = 'substituido',
+  '7. reaplicar com a ruptura do dia gravada pela aba velha fecha a cópia e mantém a estável, sem tropeçar no índice');
+ROLLBACK;
+
+-- 8. O que controla estoque, por estabelecimento e cargo.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.como_funcionario110('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(public.jarvas_estoque_controlado() -> 'produtos' @> '[11001, 11003]'::jsonb
+                      AND NOT (public.jarvas_estoque_controlado() -> 'produtos' @> '[11002]'::jsonb),
+  '8. a gerência lê os produtos contados e os com entrada de nota, e não o prato nunca contado');
+SELECT teste.conferir(NOT (public.jarvas_estoque_controlado() -> 'produtos' @> '[11004]'::jsonb),
+  '8. nem o produto contado da loja B');
+SELECT teste.conferir(public.jarvas_estoque_controlado() -> 'subprodutos' @> '[{"nome": "Molho 110", "quantidade": 0, "minimo": 2}]'::jsonb
+                      AND NOT (public.jarvas_estoque_controlado()::text LIKE '%Batata 110%'),
+  '8. o subproduto marcado vem com o saldo e o mínimo, o outro não');
+SELECT teste.como_funcionario110('caixa', :A, :CARLA);
+SELECT teste.conferir(public.jarvas_estoque_controlado() -> 'produtos' = '[]'::jsonb,
+  '8. o caixa não lê a trilha de estoque, como na tabela (a função roda como quem chama)');
+SELECT teste.como_funcionario110('gerente', :B, :BETO);
+SELECT teste.conferir(public.jarvas_estoque_controlado() -> 'produtos' @> '[11004]'::jsonb
+                      AND NOT (public.jarvas_estoque_controlado() -> 'produtos' @> '[11001]'::jsonb)
+                      AND NOT (public.jarvas_estoque_controlado() -> 'produtos' @> '[11003]'::jsonb)
+                      AND public.jarvas_estoque_controlado()::text NOT LIKE '%Molho 110%',
+  '8. a loja B lê só o dela');
+RESET ROLE;
+SELECT set_config('request.jwt.claims', '{"role": "anon"}', true);
+SET LOCAL ROLE anon;
+SELECT teste.conferir(teste.recusa110('SELECT public.jarvas_estoque_controlado()') LIKE '42501%', '8. o visitante não executa');
+ROLLBACK;
+
+-- 9. Os dois status do próprio Jarvas.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.como_funcionario110('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+INSERT INTO public.jarvas_insights (tipo, modulo, titulo, descricao, origem) VALUES ('alerta', 'estoque', 'Sem estoque', 'x', '{"chave": "estoque:ruptura"}');
+SELECT teste.conferir(teste.recusa110($$UPDATE public.jarvas_insights SET status = 'resolvido', status_por = 'Jarvas', status_em = now() WHERE origem ->> 'chave' = 'estoque:ruptura'$$) IS NULL,
+  '9. o motor encerra como resolvido a situação que sumiu');
+SELECT teste.conferir(teste.recusa110($$UPDATE public.jarvas_insights SET status = 'substituido' WHERE origem ->> 'chave' = 'estoque:ruptura'$$) IS NULL,
+  '9. substituído também é aceito');
+SELECT teste.conferir(teste.recusa110($$UPDATE public.jarvas_insights SET status = 'apagado' WHERE origem ->> 'chave' = 'estoque:ruptura'$$) LIKE '23514%',
+  '9. outro status continua recusado');
+ROLLBACK;

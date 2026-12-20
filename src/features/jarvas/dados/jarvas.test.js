@@ -4,8 +4,13 @@ vi.mock("@/lib/supabase", async () => {
   const { createMockSupabase } = await import("@/test/mockSupabase");
   return { supabase: createMockSupabase() };
 });
+const { reportarFalha } = vi.hoisted(() => ({ reportarFalha: vi.fn() }));
+vi.mock("@/lib/observabilidade", () => ({ reportarFalha }));
 
-import { emitirEvento, registrarInsight, buscarInsights, atualizarStatusInsight } from "./jarvas";
+import {
+  emitirEvento, registrarInsight, buscarInsights, atualizarStatusInsight,
+  buscarAvisosParaRepeticao, atualizarAviso, encerrarAvisos, registrarAlertaEstoqueNoBanco, buscarAvisoAbertoPorChave,
+} from "./jarvas";
 import { supabase } from "@/lib/supabase";
 
 /** Deixa as promises pendentes rodarem (emitirEvento é fire-and-forget). */
@@ -62,6 +67,47 @@ describe("emitirEvento", () => {
 
     process.off("unhandledRejection", naUltimaRejeicao);
     expect(naUltimaRejeicao).not.toHaveBeenCalled();
+  });
+
+  // E-6 do raio-x: o supabase-js não lança quando o banco recusa, ele devolve
+  // `{ error }`. Sem olhar o error, a recusa sumia sem rastro.
+  it("recusa do banco vai para o relato de falhas, sem o payload do evento", async () => {
+    supabase.setTableError("jarvas_eventos", { code: "42501", message: "new row violates row-level security policy", details: "Failing row contains (segredo)" });
+    emitirEvento("teste.recusa.um", "pdv", { total: 120, cartao: "segredo" }, "ana");
+    await cederOTurno();
+
+    expect(reportarFalha).toHaveBeenCalledTimes(1);
+    const [erro, contexto] = reportarFalha.mock.calls[0];
+    expect(erro).toEqual({ code: "42501", message: "new row violates row-level security policy" });
+    expect(contexto).toEqual({ acao: "emitirEvento", tipo: "teste.recusa.um" });
+    expect(JSON.stringify(reportarFalha.mock.calls)).not.toContain("segredo");
+  });
+
+  it("a mesma recusa é relatada uma vez por sessão, não a cada evento", async () => {
+    supabase.setTableError("jarvas_eventos", { code: "42501", message: "rls" });
+    emitirEvento("teste.recusa.dois", "pdv");
+    emitirEvento("teste.recusa.dois", "pdv");
+    emitirEvento("teste.recusa.dois", "pdv");
+    await cederOTurno();
+
+    expect(reportarFalha).toHaveBeenCalledTimes(1);
+  });
+
+  it("outro tipo de evento com a mesma recusa é relatado à parte", async () => {
+    supabase.setTableError("jarvas_eventos", { code: "42501", message: "rls" });
+    emitirEvento("teste.recusa.tres", "pdv");
+    emitirEvento("teste.recusa.quatro", "pdv");
+    await cederOTurno();
+
+    expect(reportarFalha).toHaveBeenCalledTimes(2);
+  });
+
+  it("falha de rede não é bug e não vira relato", async () => {
+    supabase.setTableError("jarvas_eventos", { message: "TypeError: Failed to fetch" });
+    emitirEvento("teste.rede", "pdv");
+    await cederOTurno();
+
+    expect(reportarFalha).not.toHaveBeenCalled();
   });
 });
 
@@ -127,6 +173,15 @@ describe("buscarInsights", () => {
     return supabase.calls.filter((c) => c.method === metodo).map((c) => c.args);
   }
 
+  // M-6: o painel lia a origem (o JSON com a lista de produtos) de 50 avisos a
+  // cada abertura, e não usa a origem para nada.
+  it("não traz a origem: o painel não usa, e ela era o que pesava", async () => {
+    await buscarInsights();
+    const colunas = chamadasDe("select")[0][0];
+    expect(colunas).not.toMatch(/origem/);
+    expect(colunas).toMatch(/acao/);
+  });
+
   it("sem filtros, traz os não resolvidos, mais novos primeiro, no teto de 50", async () => {
     await buscarInsights();
 
@@ -184,5 +239,99 @@ describe("atualizarStatusInsight", () => {
     const { data, error } = await atualizarStatusInsight("i1", "executado", "ana");
     expect(data).toBeNull();
     expect(error).toBeInstanceOf(Error);
+  });
+});
+
+// Rodada 219 (M-2 e M-6): a repetição lê só o que decide, e não o JSON inteiro.
+describe("buscarAvisosParaRepeticao", () => {
+  const chamadas = (metodo) => supabase.calls.filter((c) => c.method === metodo).map((c) => c.args);
+
+  it("lê a chave e a lista de ids, sem o detalhe de cada produto", async () => {
+    await buscarAvisosParaRepeticao({ desdeIso: "2026-12-13T15:00:00.000Z" });
+    for (const [colunas] of chamadas("select")) {
+      expect(colunas).toContain("chave:origem->>chave");
+      expect(colunas).toContain("itens:origem->itens");
+      expect(colunas).not.toMatch(/origem,|origem$|dados|acao/);
+    }
+  });
+
+  it("traz os abertos, os resolvidos dentro do prazo e o convite de sempre, com filtros simples", async () => {
+    await buscarAvisosParaRepeticao({ desdeIso: "2026-12-13T15:00:00.000Z" });
+    expect(chamadas("select")).toHaveLength(3);
+    expect(chamadas("in")).toEqual([["status", ["novo", "lido"]]]);
+    expect(chamadas("gte")).toEqual([["status_em", "2026-12-13T15:00:00.000Z"]]);
+    expect(chamadas("eq")).toEqual([["origem->>chave", "estoque:convite"]]);
+    expect(chamadas("or")).toEqual([]);
+  });
+
+  it("junta as três leituras sem repetir o mesmo aviso", async () => {
+    supabase.setTableResult("jarvas_insights", { data: [{ id: "i1", chave: "estoque:ruptura" }], error: null });
+    const { data, error } = await buscarAvisosParaRepeticao({ desdeIso: "x" });
+    expect(error).toBeNull();
+    expect(data).toEqual([{ id: "i1", chave: "estoque:ruptura" }]);
+  });
+
+  it("devolve o erro para o motor não analisar às cegas", async () => {
+    supabase.setTableError("jarvas_insights", { message: "rede" });
+    const { data, error } = await buscarAvisosParaRepeticao({ desdeIso: "x" });
+    expect(data).toBeNull();
+    expect(error).toEqual({ message: "rede" });
+  });
+});
+
+describe("atualizarAviso e encerrarAvisos", () => {
+  const chamadas = (metodo) => supabase.calls.filter((c) => c.method === metodo).map((c) => c.args);
+
+  it("atualiza só o aviso ainda aberto: o que alguém acabou de resolver fica resolvido", async () => {
+    await atualizarAviso("i1", { titulo: "T" });
+    expect(payloadDe("jarvas_insights", "update")).toEqual({ titulo: "T" });
+    expect(chamadas("eq")).toEqual([["id", "i1"]]);
+    expect(chamadas("in")).toEqual([["status", ["novo", "lido"]]]);
+  });
+
+  it("encerra como resolvido pelo Jarvas, com a hora", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-20T15:00:00.000Z"));
+    await encerrarAvisos(["i1", "i2"]);
+    expect(payloadDe("jarvas_insights", "update")).toEqual({
+      status: "resolvido", status_por: "Jarvas", status_em: "2026-12-20T15:00:00.000Z",
+    });
+    expect(chamadas("in")).toEqual([["id", ["i1", "i2"]], ["status", ["novo", "lido"]]]);
+    vi.useRealTimers();
+  });
+
+  it("lista vazia não chama o banco", async () => {
+    await encerrarAvisos([]);
+    expect(supabase.calls).toHaveLength(0);
+  });
+});
+
+describe("registrarAlertaEstoqueNoBanco (M-3)", () => {
+  it("chama a função do banco com o tipo e os dados, sem texto montado no aparelho", async () => {
+    supabase.setRpcResult("jarvas_registrar_alerta_estoque", { data: "gravado", error: null });
+    const r = await registrarAlertaEstoqueNoBanco("oversell", { produto_id: 7, vendido: 3, disponivel: 1 });
+    expect(supabase.rpc).toHaveBeenCalledWith("jarvas_registrar_alerta_estoque", {
+      p_tipo: "oversell", p_dados: { produto_id: 7, vendido: 3, disponivel: 1 },
+    });
+    expect(r).toEqual({ data: "gravado", error: null });
+  });
+});
+
+describe("buscarAvisoAbertoPorChave (caminho de antes da 20270219)", () => {
+  const chamadas = (metodo) => supabase.calls.filter((c) => c.method === metodo).map((c) => c.args);
+
+  it("procura um aviso aberto pela chave, lendo só o id", async () => {
+    supabase.setTableResult("jarvas_insights", { data: [{ id: "i1" }], error: null });
+    const r = await buscarAvisoAbertoPorChave("estoque:oversell:produto:7");
+    expect(chamadas("select")).toEqual([["id"]]);
+    expect(chamadas("eq")).toEqual([["origem->>chave", "estoque:oversell:produto:7"]]);
+    expect(chamadas("in")).toEqual([["status", ["novo", "lido"]]]);
+    expect(r).toEqual({ existe: true, error: null });
+  });
+
+  it("sem resposta do banco, diz que não sabe", async () => {
+    supabase.setTableError("jarvas_insights", { message: "rede" });
+    const r = await buscarAvisoAbertoPorChave("x");
+    expect(r).toEqual({ existe: false, error: { message: "rede" } });
   });
 });

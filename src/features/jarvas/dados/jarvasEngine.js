@@ -1,339 +1,639 @@
 import { supabase } from "@/lib/supabase";
-import { registrarInsight, buscarInsights } from "./jarvas";
-// As chaves de deduplicação são "o dia de hoje". Com o dia UTC, às 21h de
-// Brasília a chave já virava para amanhã e o mesmo alerta era registrado duas
-// vezes na mesma noite de operação — justo no horário de pico.
-import { hojeLocalISO } from "@/utils/datas";
+import { registrarInsight, buscarAvisosParaRepeticao, atualizarAviso, encerrarAvisos } from "./jarvas";
+// Dia e semana no fuso do estabelecimento: com o dia UTC, às 21h de Brasília a
+// semana do cancelamento e o "hoje" das contas vencidas já viravam.
+import { hojeLocalISO, diaLocalISO } from "@/utils/datas";
 import { esperadoEmCaixa, diferencaCaixa } from "@/features/caixa/regras/caixa";
+import { classificarEstoque, situacaoDoSaldo, minimoDoProduto, MINIMO_PADRAO } from "@/features/estoque/regras/estoqueSituacao";
+import { isRpcAusente } from "@/features/estoque/regras/estoque";
+import { consumoParaEstoque } from "@/utils/conversaoUnidades";
 import { ehGerencia } from "@/constants/roles";
-
 import { formatarReais } from "@/lib/dinheiro";
+import {
+  CHAVE_CONVITE,
+  DIA_MS,
+  PRAZO_QUE_SEGURA_MS,
+  TETO_DO_DETALHE,
+  decidirGravacao,
+  decidirEncerramento,
+  abertosQueSumiram,
+  abertosDoFormatoAntigo,
+  semanaISO,
+  idsComTeto,
+  juntarNomes,
+  plural,
+} from "@/features/jarvas/regras/avisosJarvas";
+
 /**
- * Jarvas — motor de regras (fase 3).
- * Spec: docs/03_REGRAS_DE_NEGOCIO/JARVAS.md.
+ * Jarvas, motor de regras.
+ * Spec: docs/03_REGRAS_DE_NEGOCIO/JARVAS.md (seção "Avisos que valem a pena").
  *
- * Analisa dados já carregados pelo AppContext + eventos do jarvas_eventos e
- * registra insights/alertas/sugestões. Regras desta fase:
- *   1. Ruptura/estoque baixo            → alerta + sugestão de reposição
- *   2. Divergência de caixa             → alerta (estratégico)
- *   3. Produto em alta/queda (7d vs 7d) → insight (estratégico)
- *   4. Cancelamentos recorrentes (7d)   → alerta (estratégico)
- *   5. Previsão de ruptura (consumo médio 14d vs estoque)  → sugestão
- *   6. Previsão de faturamento semanal (média das 4 últimas semanas) → insight (estratégico)
- *   7. Contas vencidas (financeiro fase 1)  → alerta agregado (estratégico)
+ * Roda no aparelho do gerente ou da admin quando a carga do app termina
+ * (src/app/CoordenacaoDaCarga.jsx), no máximo uma vez a cada 6 horas por
+ * aparelho e estabelecimento. Não é periódico: quem cobre o que acontece entre
+ * duas análises são os alertas imediatos da venda (src/features/estoque/regras/
+ * estoque.js), gravados pela função do banco para qualquer cargo.
  *
- * Previsões são estimativas determinísticas calculadas dos dados-fonte
- * (médias móveis) e sempre se declaram como estimativa na descrição.
+ * Avisos que ficam no sino (rodada 219, decisão do dono de 2026-12-20):
+ *   1. Sem estoque e estoque baixo, só do que é controlado (teve entrada,
+ *      contagem ou importação, ou é subproduto marcado); sem nada controlado,
+ *      um convite único para começar.
+ *   2. Diferença de caixa, um aviso por fechamento da última semana, e a
+ *      recorrência por operador em 30 dias.
+ *   3. Cancelamentos por operador em 7 dias, pela venda e pela comanda
+ *      cancelada no banco (nunca pelo evento gravado pelo navegador).
+ *   4. Previsão de ruptura, pelo consumo de 14 dias convertido para a unidade
+ *      do estoque.
+ *   5. Contas vencidas, pela data de vencimento.
+ *   6. Um resumo da semana (produto em alta, em queda e faturamento previsto),
+ *      no máximo um por semana. Antes eram três avisos diários.
+ *
+ * Repetição: cada aviso tem a chave da situação, sem o dia. As regras puras de
+ * src/features/jarvas/regras/avisosJarvas.js decidem se ele entra, se atualiza
+ * o aberto ou se fica quieto, e quanto tempo o executado e o descartado seguram.
  *
  * Princípios:
- * - Roda apenas para gerente/admin (RLS bloqueia insert para os demais).
- * - Nunca bloqueia a operação: chamador usa fire-and-forget; qualquer erro é engolido.
- * - Não inventa números: toda métrica sai dos dados-fonte, referenciados em `origem`.
- * - Deduplicação por `origem.chave` contra insights abertos recentes.
+ * - Venda cancelada não conta em nada (tendência, previsões).
+ * - Nunca bloqueia a operação: chamador usa fire-and-forget; erro é engolido.
+ * - Não inventa números: toda métrica sai dos dados-fonte, guardados em `origem`.
  */
 
-const MINIMO_ESTOQUE_FALLBACK = 10;   // usado quando o produto não tem mínimo cadastrado (mesmo fallback da EstoqueView)
-const TOLERANCIA_CAIXA = 1;           // R$ — divergência acima disso gera alerta
+const TOLERANCIA_CAIXA = 1;           // R$; diferença acima disso gera aviso
+const DIFERENCA_GRAVE = 50;           // R$; acima disso o aviso de caixa é grave
+const FECHAMENTOS_NA_RECORRENCIA = 3; // fechamentos com diferença em 30 dias
 const VARIACAO_RELEVANTE = 0.3;       // ±30% em vendas 7d vs 7d anteriores
 const MIN_UNIDADES_TENDENCIA = 10;    // volume mínimo para tendência ser relevante
 const CANCELAMENTOS_LIMITE = 5;       // por operador em 7 dias
-const THROTTLE_MS = 6 * 60 * 60 * 1000; // roda no máximo a cada 6h por dispositivo e estabelecimento
+const DIAS_ATE_ACABAR = 3;            // previsão de ruptura
+const THROTTLE_MS = 6 * 60 * 60 * 1000; // no máximo a cada 6h por aparelho e estabelecimento
 // D-21: a chave leva o estabelecimento, senão a análise de um cala a do outro
 // no mesmo computador.
 const chaveDaPausa = (tenantId) => `jarvas_ultima_analise:${tenantId ?? "sem"}`;
 
-const dias = (n) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
+const antesDe = (agora, n) => agora - n * DIA_MS;
+const dadosDaVenda = (s) => s?.data ?? s;
+const momentoDaVenda = (s) => new Date(dadosDaVenda(s)?.at ?? s?.at ?? 0).getTime();
+
+/** M-5 do raio-x: a venda cancelada fica na tabela, marcada, e não conta. */
+export const vendaValida = (s) => Boolean(s) && dadosDaVenda(s)?.cancelada !== true;
 
 /** Executa todas as regras. Chamar como fire-and-forget: `void executarAnaliseJarvas(ctx)`. */
 export async function executarAnaliseJarvas({ products, estoque, estoqueMinimos, sales, fechamentos, currentUser, tenantId }) {
   try {
     if (!currentUser || !ehGerencia(currentUser)) return;
 
-    // throttle por dispositivo
-    const chave = chaveDaPausa(tenantId);
-    const ultima = Number(localStorage.getItem(chave) ?? 0);
+    const pausa = chaveDaPausa(tenantId);
+    const ultima = Number(localStorage.getItem(pausa) ?? 0);
     if (Date.now() - ultima < THROTTLE_MS) return;
-    localStorage.setItem(chave, String(Date.now()));
+    localStorage.setItem(pausa, String(Date.now()));
 
-    // chaves de insights ainda abertos (novo/lido) nos últimos 7 dias → dedupe
-    const { data: abertos, error: erroAbertos } = await buscarInsights({ status: ["novo", "lido"], limite: 200 });
-    // D-18: sem a lista dos avisos abertos não dá para evitar repetição; a
-    // análise fica para a próxima vez, e a pausa não é gravada.
-    if (erroAbertos) { localStorage.removeItem(chave); return; }
-    const chavesAbertas = new Set((abertos ?? []).map((i) => i?.origem?.chave).filter(Boolean));
-    const jaExiste = (chave) => chavesAbertas.has(chave);
+    const agora = Date.now();
+    const { data: existentes, error } = await buscarAvisosParaRepeticao({
+      desdeIso: new Date(agora - PRAZO_QUE_SEGURA_MS).toISOString(),
+    });
+    // D-18: sem a lista dos avisos não dá para evitar repetição; a análise
+    // fica para a próxima vez, e a pausa não é gravada.
+    if (error) { localStorage.removeItem(pausa); return; }
+
+    // Cópias com o dia na chave, gravadas por uma aba que ainda roda o motor
+    // de antes: a situação de cada uma é avisada aqui com a chave estável.
+    const formatoAntigo = abertosDoFormatoAntigo(existentes);
+    if (formatoAntigo.length > 0) await encerrarAvisos(formatoAntigo, "substituido");
+
+    const gravar = criarGravador(existentes ?? [], agora);
+    const vendas = (sales ?? []).filter(vendaValida);
+    const controle = await lerEstoqueControlado();
 
     await Promise.all([
-      regraEstoque({ products, estoque, estoqueMinimos, jaExiste }),
-      regraDivergenciaCaixa({ fechamentos, jaExiste }),
-      regraTendenciaVendas({ sales, jaExiste }),
-      regraCancelamentos({ jaExiste }),
-      regraPrevisaoRuptura({ products, estoque, sales, jaExiste }),
-      regraPrevisaoFaturamento({ sales, jaExiste }),
-      regraContasVencidas({ jaExiste }),
+      regraEstoque({ products, estoque, estoqueMinimos, controle, gravar }),
+      regraDivergenciaCaixa({ fechamentos, gravar, agora }),
+      regraCancelamentos({ gravar, agora }),
+      regraPrevisaoRuptura({ products, estoque, controle, sales: vendas, gravar, agora }),
+      regraResumoDaSemana({ sales: vendas, gravar, agora }),
+      regraContasVencidas({ gravar, agora }),
     ]);
   } catch {
-    // intencionalmente silencioso — falha do Jarvas nunca afeta a operação
+    // intencionalmente silencioso: falha do Jarvas nunca afeta a operação
   }
 }
 
-// ── 1. Ruptura / estoque baixo ─────────────────────────────────────
-export async function regraEstoque({ products, estoque, estoqueMinimos, jaExiste }) {
-  const ativos = (products ?? []).filter((p) => p.active !== false);
-  const zerados = ativos.filter((p) => (estoque?.[p.id] ?? 0) === 0 && p.id in (estoque ?? {}));
-  const baixos = ativos.filter((p) => {
-    const q = estoque?.[p.id] ?? 0;
-    const min = estoqueMinimos?.[p.id] ?? MINIMO_ESTOQUE_FALLBACK;
-    return q > 0 && q <= min;
-  });
+// ── Gravação: um aviso por situação ────────────────────────────────
 
-  const hoje = hojeLocalISO();
+function origemDo(candidato) {
+  return {
+    chave: candidato.chave,
+    ...(Array.isArray(candidato.itens) ? { itens: candidato.itens } : {}),
+    dados: candidato.dados ?? {},
+  };
+}
 
-  if (zerados.length > 0 && !jaExiste(`estoque:ruptura:${hoje}`)) {
-    const nomes = zerados.slice(0, 10).map((p) => p.name);
-    await registrarInsight({
+/**
+ * O que as regras usam para avisar. `existentes` é a leitura de
+ * `buscarAvisosParaRepeticao`, feita uma vez por análise.
+ */
+export function criarGravador(existentes, agora = Date.now()) {
+  return {
+    async aviso(candidato) {
+      const decisao = decidirGravacao(candidato, existentes, agora);
+      if (decisao.acao === "inserir") {
+        // 23505: outro aparelho gravou a mesma situação ao mesmo tempo e o
+        // índice único do banco (20270219) recusou a cópia. É o certo.
+        await registrarInsight({
+          tipo: candidato.tipo,
+          severidade: candidato.severidade,
+          visibilidade: candidato.visibilidade,
+          modulo: candidato.modulo,
+          titulo: candidato.titulo,
+          descricao: candidato.descricao,
+          acao: candidato.acao,
+          origem: origemDo(candidato),
+        });
+      } else if (decisao.acao === "atualizar") {
+        await atualizarAviso(decisao.id, {
+          titulo: candidato.titulo,
+          descricao: candidato.descricao,
+          severidade: candidato.severidade,
+          acao: candidato.acao,
+          origem: origemDo(candidato),
+          ...(decisao.voltaParaNovo ? { status: "novo" } : {}),
+        });
+      }
+      return decisao;
+    },
+    async semSituacao(chave) {
+      const ids = decidirEncerramento(chave, existentes);
+      if (ids.length > 0) await encerrarAvisos(ids);
+    },
+    /** "resolvido" quando a situação sumiu; "substituido" quando outra chave a contém. */
+    async semAbertosDaFamilia(prefixo, chavesDeAgora, status = "resolvido") {
+      const ids = abertosQueSumiram(prefixo, chavesDeAgora, existentes);
+      if (ids.length > 0) await encerrarAvisos(ids, status);
+    },
+  };
+}
+
+// ── O que controla estoque (M-1) ───────────────────────────────────
+
+/**
+ * Produtos que já tiveram entrada de nota, contagem, ajuste ou importação de
+ * estoque, e os subprodutos marcados "controla estoque" com o saldo. Devolve
+ * null quando não dá para saber: aí o motor não avisa nada de estoque nesta
+ * análise, em vez de avisar errado.
+ *
+ * @returns {Promise<{produtos: Set<string>, subprodutos: Array}|null>}
+ */
+export async function lerEstoqueControlado() {
+  const { data, error } = await supabase.rpc("jarvas_estoque_controlado");
+  if (!error) {
+    return {
+      produtos: new Set((data?.produtos ?? []).map(String)),
+      subprodutos: Array.isArray(data?.subprodutos) ? data.subprodutos : [],
+    };
+  }
+  if (!isRpcAusente(error)) return null;
+
+  // Banco antes da 20270219 (o app é publicado antes da migration): a trilha
+  // lida direto, a mais recente primeiro, até o teto do PostgREST. Os
+  // subprodutos ficam de fora nessa janela, como sempre ficaram.
+  const [ajustes, entradas] = await Promise.all([
+    supabase.from("estoque_ajustes").select("produto_id").not("produto_id", "is", null).order("created_at", { ascending: false }).limit(1000),
+    supabase.from("estoque_entradas").select("product_id").order("created_at", { ascending: false }).limit(1000),
+  ]);
+  if (ajustes.error || entradas.error) return null;
+  return {
+    produtos: new Set([
+      ...(ajustes.data ?? []).map((l) => l.produto_id),
+      ...(entradas.data ?? []).map((l) => l.product_id),
+    ].filter((id) => id != null).map(String)),
+    subprodutos: [],
+  };
+}
+
+// ── 1. Sem estoque e estoque baixo ─────────────────────────────────
+
+function avisoConvite(ativos, comSaldo) {
+  const saldoSemContagem = comSaldo > 0
+    ? ` ${comSaldo === 1 ? "1 produto tem" : `${comSaldo} produtos têm`} saldo na tela sem contagem registrada: contar ${comSaldo === 1 ? "esse" : "esses"} já basta para começar.`
+    : "";
+  return {
+    chave: CHAVE_CONVITE,
+    tipo: "sugestao",
+    severidade: "info",
+    visibilidade: "estrategico",
+    modulo: "estoque",
+    titulo: "Comece a acompanhar o estoque",
+    descricao: `${ativos === 1 ? "O seu produto não tem" : `Nenhum dos seus ${ativos} produtos tem`} entrada, contagem ou importação de estoque registrada, então o Jarvas ainda não sabe o que pode acabar. Para receber os avisos de estoque, faça a contagem ou dê entrada dos produtos que você quer acompanhar, na tela de Estoque.${saldoSemContagem}`,
+    acao: { label: "Abrir o estoque", tipo: "abrir_estoque", params: {} },
+    dados: { produtos_ativos: ativos, com_saldo_sem_contagem: comSaldo },
+  };
+}
+
+export async function regraEstoque({ products, estoque, estoqueMinimos, controle, gravar }) {
+  if (!controle) return;
+  const ativos = (products ?? []).filter((p) => p && p.active !== false);
+  const controlados = ativos.filter((p) => controle.produtos.has(String(p.id)));
+  const subprodutos = (controle.subprodutos ?? []).filter((s) => s && s.ativo !== false);
+
+  if (controlados.length === 0 && subprodutos.length === 0) {
+    if (ativos.length > 0) {
+      const comSaldo = ativos.filter((p) => Number(estoque?.[p.id]) > 0).length;
+      await gravar.aviso(avisoConvite(ativos.length, comSaldo));
+    }
+    await gravar.semSituacao("estoque:ruptura");
+    await gravar.semSituacao("estoque:baixo");
+    return;
+  }
+  await gravar.semSituacao(CHAVE_CONVITE);
+
+  // Sem os saldos carregados não dá para dizer nada dos produtos: nem que
+  // acabaram, nem que voltaram.
+  const temSaldos = Boolean(estoque) && Object.keys(estoque).length > 0;
+  const avaliouTudo = temSaldos || controlados.length === 0;
+
+  const semEstoque = [];
+  const baixos = [];
+  if (temSaldos) {
+    const porProduto = classificarEstoque(controlados, estoque, estoqueMinimos);
+    for (const p of porProduto.semEstoque) semEstoque.push({ item: `p:${p.id}`, id: p.id, nome: p.name, qtd: Number(estoque[p.id]) || 0 });
+    for (const p of porProduto.baixos) baixos.push({ item: `p:${p.id}`, id: p.id, nome: p.name, qtd: Number(estoque[p.id]), minimo: minimoDoProduto(estoqueMinimos, p.id) });
+  }
+  for (const s of subprodutos) {
+    const minimo = s.minimo != null ? Number(s.minimo) : MINIMO_PADRAO;
+    const situacao = situacaoDoSaldo(s.quantidade ?? 0, minimo, true);
+    const linha = { item: `s:${s.id}`, id: s.id, nome: s.nome, qtd: Number(s.quantidade) || 0, minimo };
+    if (situacao === "sem_estoque") semEstoque.push(linha);
+    else if (situacao === "baixo") baixos.push(linha);
+  }
+
+  if (semEstoque.length > 0) {
+    const n = semEstoque.length;
+    await gravar.aviso({
+      chave: "estoque:ruptura",
       tipo: "alerta",
       severidade: "danger",
       visibilidade: "operacional",
       modulo: "estoque",
-      titulo: `Ruptura de estoque: ${zerados.length} produto(s) zerado(s)`,
-      descricao: `Sem estoque: ${nomes.join(", ")}${zerados.length > 10 ? "…" : ""}. Vendas destes itens podem ser perdidas.`,
-      acao: { label: "Repor estoque", tipo: "abrir_estoque", params: { produto_ids: zerados.map((p) => p.id) } },
-      origem: { chave: `estoque:ruptura:${hoje}`, dados: { produtos: zerados.map((p) => ({ id: p.id, nome: p.name })) } },
+      titulo: n === 1 ? `Sem estoque: ${semEstoque[0].nome}` : `Sem estoque: ${n} produtos`,
+      descricao: `Acabou o estoque de ${juntarNomes(semEstoque.map((p) => p.nome))}. Reponha ou registre a entrada para não perder vendas.`,
+      acao: { label: "Repor estoque", tipo: "abrir_estoque", params: {} },
+      itens: idsComTeto(semEstoque.map((p) => p.item)),
+      dados: { total: n, produtos: semEstoque.slice(0, TETO_DO_DETALHE).map(({ id, nome, qtd }) => ({ id, nome, qtd })) },
     });
+  } else if (avaliouTudo) {
+    await gravar.semSituacao("estoque:ruptura");
   }
 
-  if (baixos.length > 0 && !jaExiste(`estoque:baixo:${hoje}`)) {
-    const lista = baixos.slice(0, 10).map((p) => `${p.name} (${estoque[p.id]}/${estoqueMinimos?.[p.id] ?? MINIMO_ESTOQUE_FALLBACK})`);
-    await registrarInsight({
+  if (baixos.length > 0) {
+    const n = baixos.length;
+    await gravar.aviso({
+      chave: "estoque:baixo",
       tipo: "sugestao",
       severidade: "warning",
       visibilidade: "operacional",
       modulo: "estoque",
-      titulo: `Estoque baixo em ${baixos.length} produto(s)`,
-      descricao: `Abaixo do mínimo cadastrado: ${lista.join(", ")}${baixos.length > 10 ? "…" : ""}.`,
-      acao: { label: "Planejar reposição", tipo: "abrir_estoque", params: { produto_ids: baixos.map((p) => p.id) } },
-      origem: { chave: `estoque:baixo:${hoje}`, dados: { produtos: baixos.map((p) => ({ id: p.id, nome: p.name, qtd: estoque[p.id], minimo: estoqueMinimos?.[p.id] ?? MINIMO_ESTOQUE_FALLBACK })) } },
+      titulo: n === 1 ? `Estoque baixo: ${baixos[0].nome}` : `Estoque baixo em ${n} produtos`,
+      descricao: `Abaixo do mínimo cadastrado: ${juntarNomes(baixos.map((p) => `${p.nome} (${numero(p.qtd)} de ${numero(p.minimo)})`))}. Planeje a reposição.`,
+      acao: { label: "Planejar reposição", tipo: "abrir_estoque", params: {} },
+      itens: idsComTeto(baixos.map((p) => p.item)),
+      dados: { total: n, produtos: baixos.slice(0, TETO_DO_DETALHE).map(({ id, nome, qtd, minimo }) => ({ id, nome, qtd, minimo })) },
     });
+  } else if (avaliouTudo) {
+    await gravar.semSituacao("estoque:baixo");
   }
 }
 
-// ── 2. Divergência de caixa ────────────────────────────────────────
-export async function regraDivergenciaCaixa({ fechamentos, jaExiste }) {
-  const ultimo = (fechamentos ?? [])[0];
-  const d = ultimo?.data ?? ultimo;
-  if (!d || typeof d.totalVendas !== "number" || typeof d.totalConferido !== "number") return;
+const numero = (n) => {
+  const v = Number(n) || 0;
+  return Number.isInteger(v) ? String(v) : String(+v.toFixed(3)).replace(".", ",");
+};
 
-  // Crítico 8 — o conferido inclui o fundo de caixa (o dinheiro contado na
-  // gaveta começa com o fundo dentro), então a divergência é contra o esperado,
-  // não contra as vendas. Run 1 — o esperado vem de @/lib/caixa: só o que tinha
-  // linha de conferência. Com `vendas + fundo`, todo fechamento que teve fiado
-  // ou voucher gerava alerta de falta que não existia.
-  const esperado = esperadoEmCaixa(d);
-  const diff = diferencaCaixa(d);
-  const chave = `caixa:divergencia:${ultimo.id ?? ultimo.created_at ?? "ultimo"}`;
-  if (Math.abs(diff) <= TOLERANCIA_CAIXA || jaExiste(chave)) return;
+// ── 2. Diferença de caixa ──────────────────────────────────────────
 
-  await registrarInsight({
-    tipo: "alerta",
-    severidade: Math.abs(diff) > 50 ? "danger" : "warning",
-    visibilidade: "estrategico",
-    modulo: "caixa",
-    titulo: `Divergência de caixa: ${formatarReais(diff)}`,
-    descricao: `Último fechamento: esperado ${formatarReais(esperado)} em caixa vs conferido ${formatarReais(d.totalConferido)} (${diff > 0 ? "sobra" : "falta"}).`,
-    acao: { label: "Revisar fechamento", tipo: "abrir_fechamentos", params: {} },
-    origem: { chave, dados: { fechamento_id: ultimo.id ?? null, totalVendas: d.totalVendas, totalEsperado: esperado, totalConferido: d.totalConferido, fundo: d.fundo ?? 0 } },
-  });
+function momentoDoFechamento(d) {
+  const t = Date.parse(d?.at ?? "");
+  if (Number.isFinite(t)) return t;
+  const id = Number(d?.id); // o id do fechamento é o Date.now() de quando fechou
+  return Number.isFinite(id) && id > 1e12 ? id : null;
 }
 
-// ── 3. Produto em alta / queda (7d vs 7d anteriores) ───────────────
-export async function regraTendenciaVendas({ sales, jaExiste }) {
-  const corte7 = dias(7);
-  const corte14 = dias(14);
-  const porProduto = {}; // nome → { rec, ant }
+const quandoNoTexto = (t) => {
+  const dia = diaLocalISO(new Date(t));
+  return dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : "";
+};
 
-  for (const s of sales ?? []) {
-    const venda = s?.data ?? s;
-    const em = new Date(venda?.at ?? s?.at ?? 0);
-    if (em < corte14) continue;
-    const janela = em >= corte7 ? "rec" : "ant";
-    for (const it of venda?.items ?? []) {
-      if (it?.cancelado || !it?.name) continue;
-      porProduto[it.name] = porProduto[it.name] ?? { rec: 0, ant: 0 };
-      porProduto[it.name][janela] += it.qty ?? 1;
-    }
+export async function regraDivergenciaCaixa({ fechamentos, gravar, agora = Date.now() }) {
+  const comDiferenca = [];
+  for (const f of fechamentos ?? []) {
+    const d = f?.data ?? f;
+    if (!d || typeof d.totalVendas !== "number" || typeof d.totalConferido !== "number") continue;
+    const quando = momentoDoFechamento(d);
+    if (quando === null || quando < antesDe(agora, 30)) continue;
+    // Crítico 8 e Run 1: a diferença é contra o esperado na gaveta (com o
+    // fundo e sem o que não tinha linha de conferência), de @/features/caixa.
+    const diff = diferencaCaixa(d);
+    if (Math.abs(diff) <= TOLERANCIA_CAIXA) continue;
+    comDiferenca.push({ d, quando, diff, esperado: esperadoEmCaixa(d), quem: (typeof d.user === "string" && d.user.trim()) || null });
   }
 
-  const semana = hojeLocalISO();
-  let melhor = null, pior = null;
-  for (const [nome, { rec, ant }] of Object.entries(porProduto)) {
-    if (rec + ant < MIN_UNIDADES_TENDENCIA || ant === 0) continue;
-    const varia = (rec - ant) / ant;
-    if (varia >= VARIACAO_RELEVANTE && (!melhor || varia > melhor.varia)) melhor = { nome, rec, ant, varia };
-    if (varia <= -VARIACAO_RELEVANTE && (!pior || varia < pior.varia)) pior = { nome, rec, ant, varia };
-  }
-
-  if (melhor && !jaExiste(`vendas:alta:${semana}`)) {
-    await registrarInsight({
-      tipo: "insight",
-      severidade: "info",
+  // M-12 do raio-x: cada fechamento da última semana é avaliado, com a chave
+  // dele. Antes só o último contava, e o de antes de ontem passava sem aviso.
+  for (const { d, quando, diff, esperado, quem } of comDiferenca) {
+    if (quando < antesDe(agora, 7)) continue;
+    const id = d.id ?? d.at;
+    const tipoDaDiferenca = diff > 0 ? "Sobra" : "Falta";
+    await gravar.aviso({
+      chave: `caixa:divergencia:${id}`,
+      tipo: "alerta",
+      severidade: Math.abs(diff) > DIFERENCA_GRAVE ? "danger" : "warning",
       visibilidade: "estrategico",
-      modulo: "pdv",
-      titulo: `${melhor.nome} em alta: +${Math.round(melhor.varia * 100)}% na semana`,
-      descricao: `${melhor.rec} unidade(s) nos últimos 7 dias vs ${melhor.ant} nos 7 anteriores. Garanta estoque e considere destacar o item.`,
-      acao: { label: "Ver relatório de vendas", tipo: "abrir_relatorio", params: { produto: melhor.nome } },
-      origem: { chave: `vendas:alta:${semana}`, dados: melhor },
+      modulo: "caixa",
+      titulo: `${tipoDaDiferenca} de ${formatarReais(Math.abs(diff))} no fechamento do caixa`,
+      descricao: `Fechamento${quem ? ` de ${quem}` : ""} em ${quandoNoTexto(quando)}: o sistema esperava ${formatarReais(esperado)} na gaveta e foram contados ${formatarReais(d.totalConferido)}. Confira a contagem e as retiradas desse turno.`,
+      acao: { label: "Revisar fechamento", tipo: "abrir_fechamentos", params: {} },
+      dados: { fechamento_id: d.id ?? null, operador: quem, totalVendas: d.totalVendas, totalEsperado: esperado, totalConferido: d.totalConferido, fundo: d.fundo ?? 0 },
     });
   }
 
-  if (pior && !jaExiste(`vendas:queda:${semana}`)) {
-    await registrarInsight({
-      tipo: "insight",
+  // Recorrência por operador em 30 dias (caso de uso da spec, JARVAS.md).
+  const porOperador = new Map();
+  for (const linha of comDiferenca) {
+    if (!linha.quem) continue;
+    porOperador.set(linha.quem, [...(porOperador.get(linha.quem) ?? []), linha]);
+  }
+  const chavesDeAgora = [];
+  for (const [quem, linhas] of porOperador) {
+    if (linhas.length < FECHAMENTOS_NA_RECORRENCIA) continue;
+    const chave = `caixa:divergencia_recorrente:${quem}`;
+    chavesDeAgora.push(chave);
+    const falta = linhas.filter((l) => l.diff < 0).reduce((s, l) => s - l.diff, 0);
+    const sobra = linhas.filter((l) => l.diff > 0).reduce((s, l) => s + l.diff, 0);
+    const partes = [falta > 0 ? `falta de ${formatarReais(falta)}` : null, sobra > 0 ? `sobra de ${formatarReais(sobra)}` : null].filter(Boolean);
+    const ordenadas = [...linhas].sort((a, b) => a.quando - b.quando);
+    await gravar.aviso({
+      chave,
+      tipo: "alerta",
       severidade: "warning",
       visibilidade: "estrategico",
-      modulo: "pdv",
-      titulo: `${pior.nome} em queda: ${Math.round(pior.varia * 100)}% na semana`,
-      descricao: `${pior.rec} unidade(s) nos últimos 7 dias vs ${pior.ant} nos 7 anteriores. Avalie preço, exposição ou promoção.`,
-      acao: { label: "Ver relatório de vendas", tipo: "abrir_relatorio", params: { produto: pior.nome } },
-      origem: { chave: `vendas:queda:${semana}`, dados: pior },
+      modulo: "caixa",
+      titulo: `Diferença no caixa de ${quem} em ${linhas.length} fechamentos`,
+      descricao: `Nos últimos 30 dias, ${linhas.length} fechamentos de ${quem} tiveram diferença na gaveta, somando ${partes.join(" e ")}. Vale acompanhar os próximos fechamentos desse operador.`,
+      acao: { label: "Revisar fechamentos", tipo: "abrir_fechamentos", params: {} },
+      itens: idsComTeto(ordenadas.map((l) => `f:${l.d.id ?? l.d.at}`)),
+      dados: { operador: quem, fechamentos: linhas.length, falta: +falta.toFixed(2), sobra: +sobra.toFixed(2) },
     });
+  }
+  await gravar.semAbertosDaFamilia("caixa:divergencia_recorrente:", chavesDeAgora);
+}
+
+// ── 3. Cancelamentos por operador (7 dias) ─────────────────────────
+
+/**
+ * M-8 e E-4 do raio-x, caminho (a): a conta sai do banco, não do evento
+ * `pedido.cancelado` que o navegador gravava (qualquer login forjava, sem
+ * internet não existia, e a venda já paga cancelada nunca entrava). Lê as
+ * vendas canceladas (`vendas.cancelada_por` e quem autorizou, gravados pela
+ * `cancelar_venda_fechada`) e as comandas canceladas inteiras com a senha do
+ * gerente (o arquivo da `cancelar_comanda`, rodadas 207 e 215).
+ *
+ * A chave é a semana do cancelamento mais recente (E-2): sem cancelamento novo,
+ * a mesma conta não vira outro aviso no dia seguinte nem na virada da semana.
+ */
+export async function regraCancelamentos({ gravar, agora = Date.now() }) {
+  const desde = new Date(antesDe(agora, 7)).toISOString();
+  const [vendas, comandas] = await Promise.all([
+    supabase.from("vendas")
+      .select("id, cancelada_por, cancelamento_autorizado_por, cancelada_em")
+      .eq("cancelada", true)
+      .gte("cancelada_em", desde)
+      .limit(1000),
+    supabase.from("comandas_arquivadas")
+      .select("id, cancelada_por, autorizada_por, cancelada_em, arquivada_em")
+      .eq("dados->>status", "cancelada")
+      .gte("arquivada_em", desde)
+      .limit(1000),
+  ]);
+  if (vendas.error || comandas.error) return;
+
+  const porOperador = new Map();
+  const somar = (quem, linha) => {
+    const nome = typeof quem === "string" ? quem.trim() : "";
+    if (!nome || !Number.isFinite(linha.quando) || linha.quando < antesDe(agora, 7)) return;
+    porOperador.set(nome, [...(porOperador.get(nome) ?? []), linha]);
+  };
+  for (const v of vendas.data ?? []) {
+    somar(v.cancelada_por, { item: `v:${v.id}`, tipo: "venda", autorizou: v.cancelamento_autorizado_por, quando: Date.parse(v.cancelada_em) });
+  }
+  for (const c of comandas.data ?? []) {
+    somar(c.cancelada_por, { item: `c:${c.id}`, tipo: "comanda", autorizou: c.autorizada_por, quando: Date.parse(c.cancelada_em ?? c.arquivada_em) });
+  }
+
+  for (const [quem, linhas] of porOperador) {
+    if (linhas.length < CANCELAMENTOS_LIMITE) continue;
+    const ultima = Math.max(...linhas.map((l) => l.quando));
+    const semana = semanaISO(diaLocalISO(new Date(ultima)));
+    const nComandas = linhas.filter((l) => l.tipo === "comanda").length;
+    const nVendas = linhas.length - nComandas;
+    const partes = [
+      nComandas > 0 ? plural(nComandas, "comanda", "comandas") : null,
+      nVendas > 0 ? (nVendas === 1 ? "1 venda já paga" : `${nVendas} vendas já pagas`) : null,
+    ].filter(Boolean);
+    const autorizadores = [...new Set(linhas.map((l) => l.autorizou).filter((a) => typeof a === "string" && a.trim()))].sort();
+    const chave = `pedidos:cancelamentos:${quem}:${semana}`;
+    await gravar.aviso({
+      chave,
+      tipo: "alerta",
+      severidade: "warning",
+      visibilidade: "estrategico",
+      modulo: "pedidos",
+      titulo: `${linhas.length} cancelamentos em 7 dias por ${quem}`,
+      descricao: `${quem} cancelou ${partes.join(" e ")} nos últimos 7 dias${autorizadores.length ? `, com a senha de ${juntarNomes(autorizadores)}` : ""}. Confira os motivos no relatório de cancelamentos.`,
+      acao: { label: "Ver cancelamentos", tipo: "abrir_relatorio", params: { aba: "cancelamentos" } },
+      itens: idsComTeto(linhas.map((l) => l.item)),
+      dados: { operador: quem, quantidade: linhas.length, comandas: nComandas, vendas: nVendas, autorizado_por: autorizadores },
+    });
+    // Na virada da semana, o aviso aberto da semana anterior do mesmo operador
+    // conta os mesmos cancelamentos (a janela é de 7 dias): o novo o substitui.
+    await gravar.semAbertosDaFamilia(`pedidos:cancelamentos:${quem}:`, [chave], "substituido");
   }
 }
 
-// ── 5. Previsão de ruptura (consumo médio 14d vs estoque atual) ────
-export async function regraPrevisaoRuptura({ products, estoque, sales, jaExiste }) {
-  const corte14 = dias(14);
-  const consumo = {}; // produtoId → unidades vendidas em 14d
+// ── 4. Previsão de ruptura (consumo médio 14d vs estoque atual) ────
+
+export async function regraPrevisaoRuptura({ products, estoque, controle, sales, gravar, agora = Date.now() }) {
+  if (!controle) return;
+  if (!estoque || Object.keys(estoque).length === 0) return;
+  const porId = new Map((products ?? []).filter(Boolean).map((p) => [String(p.id), p]));
+  const consumo = {}; // produtoId → unidades de ESTOQUE consumidas em 14d
 
   for (const s of sales ?? []) {
-    const venda = s?.data ?? s;
-    if (new Date(venda?.at ?? s?.at ?? 0) < corte14) continue;
-    for (const it of venda?.items ?? []) {
-      if (it?.cancelado || !it?.id) continue;
-      consumo[it.id] = (consumo[it.id] ?? 0) + (it.qty ?? 1);
+    if (!vendaValida(s) || momentoDaVenda(s) < antesDe(agora, 14)) continue;
+    for (const it of dadosDaVenda(s)?.items ?? []) {
+      if (it?.cancelado || it?.id == null) continue;
+      const produto = porId.get(String(it.id));
+      // M-11 do raio-x: a venda está em unidade de consumo; o saldo, em
+      // unidade de estoque. A baixa converte, e a previsão converte igual.
+      const qtd = produto ? consumoParaEstoque(it.qty ?? 1, produto) : Number(it.qty ?? 1);
+      consumo[it.id] = (consumo[it.id] ?? 0) + (Number(qtd) || 0);
     }
   }
 
   const emRisco = [];
   for (const p of products ?? []) {
-    if (p.active === false) continue;
-    const qtd = estoque?.[p.id] ?? 0;
+    if (!p || p.active === false || !controle.produtos.has(String(p.id))) continue;
+    if (!(p.id in estoque)) continue;
+    const qtd = Number(estoque[p.id]) || 0;
     const porDia = (consumo[p.id] ?? 0) / 14;
-    if (qtd <= 0 || porDia <= 0) continue; // zerados já são cobertos pela regra 1
+    if (qtd <= 0 || porDia <= 0) continue; // sem saldo já é o aviso de sem estoque
     const diasRestantes = qtd / porDia;
-    if (diasRestantes <= 3) emRisco.push({ id: p.id, nome: p.name, qtd, porDia: +porDia.toFixed(2), diasRestantes: +diasRestantes.toFixed(1) });
+    if (diasRestantes <= DIAS_ATE_ACABAR) emRisco.push({ id: p.id, nome: p.name, qtd, porDia: +porDia.toFixed(2), diasRestantes: +diasRestantes.toFixed(1) });
   }
-  if (emRisco.length === 0) return;
+  if (emRisco.length === 0) {
+    await gravar.semSituacao("estoque:previsao_ruptura");
+    return;
+  }
 
   emRisco.sort((a, b) => a.diasRestantes - b.diasRestantes);
-  const hoje = hojeLocalISO();
-  const chave = `estoque:previsao_ruptura:${hoje}`;
-  if (jaExiste(chave)) return;
-
-  const lista = emRisco.slice(0, 5).map((p) => `${p.nome} (~${p.diasRestantes}d)`);
-  await registrarInsight({
+  const emDias = (d) => (d < 1 ? "menos de 1 dia" : d < 2 ? "cerca de 1 dia" : `cerca de ${Math.floor(d)} dias`);
+  await gravar.aviso({
+    chave: "estoque:previsao_ruptura",
     tipo: "sugestao",
     severidade: "warning",
     visibilidade: "operacional",
     modulo: "estoque",
-    titulo: `Ruptura prevista em até 3 dias: ${emRisco.length} produto(s)`,
-    descricao: `Estimativa pelo consumo médio dos últimos 14 dias: ${lista.join(", ")}${emRisco.length > 5 ? "…" : ""}. Reponha antes de esgotar.`,
-    acao: { label: "Planejar reposição", tipo: "abrir_estoque", params: { produto_ids: emRisco.map((p) => p.id) } },
-    origem: { chave, dados: { metodo: "consumo médio 14d", produtos: emRisco } },
+    titulo: emRisco.length === 1 ? `Pode acabar em até ${DIAS_ATE_ACABAR} dias: ${emRisco[0].nome}` : `Podem acabar em até ${DIAS_ATE_ACABAR} dias: ${emRisco.length} produtos`,
+    descricao: `Pelo ritmo de venda dos últimos 14 dias: ${juntarNomes(emRisco.map((p) => `${p.nome} (${emDias(p.diasRestantes)})`), 5)}. É uma estimativa, reponha antes de acabar.`,
+    acao: { label: "Planejar reposição", tipo: "abrir_estoque", params: {} },
+    itens: idsComTeto(emRisco.map((p) => `p:${p.id}`)),
+    dados: { metodo: "consumo médio 14d", total: emRisco.length, produtos: emRisco.slice(0, TETO_DO_DETALHE) },
   });
 }
 
-// ── 6. Previsão de faturamento semanal (média das 4 últimas) ───────
-export async function regraPrevisaoFaturamento({ sales, jaExiste }) {
-  const somaSemana = [0, 0, 0, 0]; // 0 = semana passada … 3 = 4 semanas atrás
+// ── 5. Resumo da semana (alta, queda e faturamento previsto) ───────
+
+/** Produto em alta e em queda: 7 dias contra os 7 anteriores. */
+function tendencias(sales, agora) {
+  const porProduto = {}; // nome → { rec, ant }
   for (const s of sales ?? []) {
-    const venda = s?.data ?? s;
-    const em = new Date(venda?.at ?? s?.at ?? 0).getTime();
-    const idade = Date.now() - em;
-    const semana = Math.floor(idade / (7 * 24 * 60 * 60 * 1000)) - 1; // ignora a semana corrente (parcial)
-    if (semana < 0 || semana > 3) continue;
-    somaSemana[semana] += Number(venda?.total ?? 0);
+    if (!vendaValida(s)) continue;
+    const em = momentoDaVenda(s);
+    if (em < antesDe(agora, 14)) continue;
+    const janela = em >= antesDe(agora, 7) ? "rec" : "ant";
+    for (const it of dadosDaVenda(s)?.items ?? []) {
+      if (it?.cancelado || !it?.name) continue;
+      porProduto[it.name] = porProduto[it.name] ?? { rec: 0, ant: 0 };
+      porProduto[it.name][janela] += Number(it.qty ?? 1) || 0;
+    }
   }
+  let alta = null, queda = null;
+  for (const [nome, { rec, ant }] of Object.entries(porProduto)) {
+    if (rec + ant < MIN_UNIDADES_TENDENCIA || ant === 0) continue;
+    const varia = (rec - ant) / ant;
+    if (varia >= VARIACAO_RELEVANTE && (!alta || varia > alta.varia)) alta = { nome, rec, ant, varia };
+    if (varia <= -VARIACAO_RELEVANTE && (!queda || varia < queda.varia)) queda = { nome, rec, ant, varia };
+  }
+  return { alta, queda };
+}
 
-  const semanasComVenda = somaSemana.filter((v) => v > 0).length;
-  if (semanasComVenda < 2) return; // histórico insuficiente para estimar
+/**
+ * Faturamento previsto: a média das 4 semanas fechadas (a corrente, pela
+ * metade, fica de fora). M-7 do raio-x: a semana sem venda entra na conta;
+ * antes a média era só das semanas boas, e um estabelecimento com R$ 68 na
+ * semana passada lia "previsto R$ 687". O estabelecimento que começou a vender
+ * há menos de 4 semanas divide pelas semanas desde a primeira venda, para a
+ * casa nova não ler um previsto pela metade.
+ */
+function previsaoDeFaturamento(sales, agora) {
+  const somaSemana = [0, 0, 0, 0]; // 0 = semana passada … 3 = 4 semanas atrás
+  let vendiaAntes = false; // alguma venda antes das 4 semanas
+  for (const s of sales ?? []) {
+    const em = momentoDaVenda(s);
+    if (!vendaValida(s) || !(em > 0)) continue; // venda sem data não diz nada da semana
+    const semana = Math.floor((agora - em) / (7 * DIA_MS)) - 1;
+    if (semana > 3) vendiaAntes = true;
+    if (semana < 0 || semana > 3) continue;
+    somaSemana[semana] += Number(dadosDaVenda(s)?.total ?? 0) || 0;
+  }
+  const maisAntiga = vendiaAntes ? 3 : somaSemana.reduce((ultima, v, i) => (v > 0 ? i : ultima), -1);
+  const semanas = maisAntiga + 1;
+  if (semanas < 2) return null; // histórico insuficiente para estimar
+  const considerado = somaSemana.slice(0, semanas);
+  const media = considerado.reduce((a, b) => a + b, 0) / semanas;
+  return {
+    somaSemana: somaSemana.map((v) => +v.toFixed(2)),
+    media: +media.toFixed(2),
+    semanas,
+    semanasComVenda: considerado.filter((v) => v > 0).length,
+    ultima: +somaSemana[0].toFixed(2),
+  };
+}
 
-  const media = somaSemana.reduce((a, b) => a + b, 0) / semanasComVenda;
-  const chaveSemana = hojeLocalISO();
-  const chave = `financeiro:previsao_semana:${chaveSemana}`;
-  if (jaExiste(chave)) return;
+export async function regraResumoDaSemana({ sales, gravar, agora = Date.now() }) {
+  const { alta, queda } = tendencias(sales, agora);
+  const previsao = previsaoDeFaturamento(sales, agora);
+  if (!alta && !queda && !previsao) return;
 
-  const ultima = somaSemana[0];
-  const tendencia = ultima > 0 && media > 0 ? ((ultima - media) / media) * 100 : 0;
-  await registrarInsight({
+  const frases = [];
+  if (previsao) {
+    const comVenda = previsao.semanasComVenda < previsao.semanas ? ` (${previsao.semanasComVenda} com venda)` : "";
+    frases.push(`Faturamento previsto para esta semana: ${formatarReais(previsao.media)}, pela média das últimas ${previsao.semanas} semanas${comVenda}. Semana passada: ${formatarReais(previsao.ultima)}.`);
+  }
+  if (alta) frases.push(`Em alta: ${alta.nome}, ${numero(alta.rec)} unidades nos últimos 7 dias contra ${numero(alta.ant)} nos 7 anteriores (+${Math.round(alta.varia * 100)}%). Garanta o estoque e considere destacar o item.`);
+  if (queda) frases.push(`Em queda: ${queda.nome}, ${numero(queda.rec)} unidades contra ${numero(queda.ant)} (${Math.round(queda.varia * 100)}%). Avalie preço, exposição ou uma promoção.`);
+  if (previsao) frases.push("Os números são estimativas feitas com as vendas registradas, sem as canceladas.");
+
+  await gravar.aviso({
+    chave: `resumo:semana:${semanaISO(hojeLocalISO(agora))}`,
     tipo: "insight",
     severidade: "info",
     visibilidade: "estrategico",
-    modulo: "financeiro",
-    titulo: `Faturamento previsto para a semana: ${formatarReais(media)}`,
-    descricao: `Estimativa pela média das últimas ${semanasComVenda} semana(s) com venda. Semana passada: ${formatarReais(ultima)} (${tendencia >= 0 ? "+" : ""}${tendencia.toFixed(0)}% vs média).`,
+    modulo: "vendas",
+    titulo: "Resumo da semana",
+    descricao: frases.join(" "),
     acao: { label: "Ver relatório de vendas", tipo: "abrir_relatorio", params: {} },
-    origem: { chave, dados: { metodo: "média móvel 4 semanas (sem a corrente)", somaSemana, media: +media.toFixed(2) } },
+    dados: { previsao, alta, queda },
   });
 }
 
-// ── 7. Contas vencidas (financeiro fase 1) ─────────────────────────
-export async function regraContasVencidas({ jaExiste }) {
-  const { data: vencidas, error } = await supabase
+// ── 6. Contas vencidas (financeiro) ────────────────────────────────
+
+/**
+ * M-10 do raio-x: vencida é a marcada `vencido` OU a `previsto` com
+ * vencimento antes de hoje, a mesma conta de `marcarVencidos` do Financeiro.
+ * Antes só a marcada contava, e a marca só era gravada quando alguém abria a
+ * tela do Financeiro.
+ */
+export async function regraContasVencidas({ gravar, agora = Date.now() }) {
+  const hoje = hojeLocalISO(agora);
+  const { data, error } = await supabase
     .from("lancamentos")
-    .select("id, valor")
-    .eq("status", "vencido")
+    .select("id, tipo, valor")
+    .or(`status.eq.vencido,and(status.eq.previsto,vencimento.lt.${hoje})`)
     .limit(500);
-  if (error || !vencidas?.length) return;
+  if (error) return;
+  const vencidas = data ?? [];
+  if (vencidas.length === 0) {
+    await gravar.semSituacao("financeiro:vencidas");
+    return;
+  }
 
-  const hoje = hojeLocalISO();
-  const chave = `financeiro:vencidas:${hoje}`;
-  if (jaExiste(chave)) return;
+  const somar = (lista) => lista.reduce((s, l) => s + (Number(l.valor) || 0), 0);
+  const pagar = vencidas.filter((l) => l.tipo !== "receita");
+  const receber = vencidas.filter((l) => l.tipo === "receita");
+  const partes = [
+    pagar.length ? `${pagar.length} a pagar, somando ${formatarReais(somar(pagar))}` : null,
+    receber.length ? `${receber.length} a receber, somando ${formatarReais(somar(receber))}` : null,
+  ].filter(Boolean);
 
-  const total = vencidas.reduce((s, l) => s + (Number(l.valor) || 0), 0);
-  await registrarInsight({
+  await gravar.aviso({
+    chave: "financeiro:vencidas",
     tipo: "alerta",
     severidade: "warning",
     visibilidade: "estrategico",
     modulo: "financeiro",
-    titulo: `${vencidas.length} conta(s) vencida(s) somando ${formatarReais(total)}`,
-    descricao: `Há ${vencidas.length} lançamento(s) vencido(s) no financeiro, totalizando ${formatarReais(total)}. Regularize para manter o fluxo de caixa em dia.`,
+    titulo: vencidas.length === 1 ? "1 conta vencida" : `${vencidas.length} contas vencidas`,
+    descricao: `Passaram do vencimento: ${partes.join("; ")}. Regularize no Financeiro para manter o caixa em dia.`,
     acao: { label: "Ver financeiro", tipo: "abrir_financeiro", params: {} },
-    origem: { chave, dados: { quantidade: vencidas.length, total: +total.toFixed(2), lancamento_ids: vencidas.map((l) => l.id) } },
+    itens: idsComTeto(vencidas.map((l) => l.id)),
+    dados: { quantidade: vencidas.length, a_pagar: +somar(pagar).toFixed(2), a_receber: +somar(receber).toFixed(2) },
   });
-}
-
-// ── 4. Cancelamentos recorrentes por operador (7 dias) ─────────────
-export async function regraCancelamentos({ jaExiste }) {
-  const { data: eventos, error } = await supabase
-    .from("jarvas_eventos")
-    .select("id, operator_id, payload, created_at")
-    .eq("tipo", "pedido.cancelado")
-    .gte("created_at", dias(7).toISOString())
-    .limit(500);
-  if (error || !eventos?.length) return;
-
-  const porOperador = {};
-  for (const e of eventos) {
-    const op = e.operator_id ?? "desconhecido";
-    porOperador[op] = porOperador[op] ?? [];
-    porOperador[op].push(e.id);
-  }
-
-  const semana = hojeLocalISO();
-  for (const [op, ids] of Object.entries(porOperador)) {
-    if (ids.length < CANCELAMENTOS_LIMITE) continue;
-    const chave = `pedidos:cancelamentos:${op}:${semana}`;
-    if (jaExiste(chave)) continue;
-    await registrarInsight({
-      tipo: "alerta",
-      severidade: "warning",
-      visibilidade: "estrategico",
-      modulo: "pedidos",
-      titulo: `${ids.length} cancelamentos em 7 dias por ${op}`,
-      descricao: `O operador "${op}" registrou ${ids.length} cancelamento(s) de comanda na última semana. Vale revisar os motivos nos logs.`,
-      acao: { label: "Ver logs do operador", tipo: "abrir_logs", params: { operador: op } },
-      origem: { chave, evento_ids: ids, dados: { operador: op, quantidade: ids.length } },
-    });
-  }
 }
