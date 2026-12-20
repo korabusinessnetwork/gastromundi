@@ -20,6 +20,16 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-20",
+    titulo: "Permissão do Jarvas na tela de Usuários e diagnósticos completos do Jarvas e da nota fiscal",
+    itens: [
+      { tipo: "novo", texto: "A tela de Usuários ganhou a permissão Jarvas, o assistente, ligada para admin e gerente. Ela define quem vai poder cadastrar o cardápio pelo PDF com o Jarvas." },
+      { tipo: "interno", texto: "O cadastro do cardápio a partir de um PDF pelo Jarvas ficou pronto por dentro: lê o PDF de graça primeiro, pergunta um a um sobre os produtos parecidos, cadastra os novos e permite desfazer. O botão para usar aparece no painel do Jarvas numa próxima atualização." },
+      { tipo: "interno", texto: "O Jarvas passou por um diagnóstico completo e ganhou o desenho do Jarvas econômico, com perguntas prontas sem custo e a IA só para o que foge delas, que guia as próximas melhorias." },
+      { tipo: "interno", texto: "A emissão de nota fiscal passou por um diagnóstico completo, com o caminho até a primeira nota e o que fica com o estabelecimento e com o contador." },
+    ],
+  },
+  {
     data: "2026-12-19",
     titulo: "Venda feita sem internet que nunca some, desconto e limite de retirada mais seguros, e cancelar venda do delivery devolve tudo ao estoque",
     itens: [
@@ -38,9 +48,6 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Salvar um subproduto com a janela aberta enquanto uma venda baixava o estoque não volta mais a quantidade de antes." },
       { tipo: "melhoria", texto: "Com o estabelecimento bloqueado pela mensalidade, o estoque também não baixa nem soma." },
       { tipo: "interno", texto: "A senha para mudar a quantidade do subproduto e o estoque respeitando a mensalidade passaram a valer no banco em uso." },
-      { tipo: "novo", texto: "A tela de Usuários ganhou a permissão Jarvas, o assistente, ligada para admin e gerente. Ela define quem vai poder cadastrar o cardápio pelo PDF com o Jarvas." },
-      { tipo: "interno", texto: "O cadastro do cardápio a partir de um PDF pelo Jarvas ficou pronto por dentro: lê o PDF de graça primeiro, pergunta um a um sobre os produtos parecidos, cadastra os novos e permite desfazer. O botão para usar aparece no painel do Jarvas numa próxima atualização." },
-      { tipo: "interno", texto: "O Jarvas passou por um diagnóstico completo e ganhou o desenho do Jarvas econômico, com perguntas prontas sem custo e a IA só para o que foge delas, que guia as próximas melhorias." },
       { tipo: "corrigido", texto: "Se a gravação do subproduto falhar sem internet, a lista é relida quando a conexão volta, e a tela avisa quando não dá para saber se a gravação entrou." },
       { tipo: "melhoria", texto: "Com o estabelecimento bloqueado pela mensalidade, o que foi feito sem internet espera guardado no aparelho e sobe sozinho quando a mensalidade for paga." },
       { tipo: "melhoria", texto: "Com um garçom logado no aparelho, as vendas feitas sem internet esperam um caixa, gerente ou admin entrar para subir. As comandas continuam subindo." },
