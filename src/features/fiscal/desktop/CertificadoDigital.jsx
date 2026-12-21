@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { LuShieldCheck, LuFileKey, LuTriangleAlert, LuRefreshCw, LuTrash2, LuKeyRound, LuChevronDown } from "react-icons/lu";
+import { LuShieldCheck, LuFileKey, LuTriangleAlert, LuRefreshCw, LuTrash2, LuKeyRound, LuChevronDown, LuPlugZap } from "react-icons/lu";
 import {
-  lerFichaCertificado, enviarCertificado, enviarCsc, removerCertificado, arquivoParaBase64,
+  lerFichaCertificado, enviarCertificado, enviarCsc, removerCertificado, arquivoParaBase64, testarConexaoSefaz,
 } from "@/features/fiscal/dados/certificadoFiscal";
 import { situacaoDoCertificado, formatarCnpj } from "@/features/fiscal/regras/certificadoA1";
 import "./CertificadoDigital.css";
@@ -23,6 +23,9 @@ export default function CertificadoDigital({ podeEditar, aoMudar, aoSalvar }) {
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
   const [confirmarRemover, setConfirmarRemover] = useState(false);
+  // Teste de conexão com a Sefaz: null antes de testar; depois, { tom, mensagem }.
+  const [testando, setTestando] = useState(false);
+  const [teste, setTeste] = useState(null);
   const campoArquivo = useRef(null);
   // A tela de cima quer saber da ficha; a referência evita recarregar de novo
   // a cada desenho só porque a função mudou de identidade.
@@ -54,6 +57,7 @@ export default function CertificadoDigital({ podeEditar, aoMudar, aoSalvar }) {
     if (!r.ok) { setErro(r.erro); return; }
     limparFormulario();
     setTrocando(false);
+    setTeste(null);
     // Confere de verdade: só diz que guardou se o certificado aparece
     // gravado. Sem isso, um envio que não terminou passaria calado.
     const gravado = await recarregar();
@@ -83,8 +87,18 @@ export default function CertificadoDigital({ podeEditar, aoMudar, aoSalvar }) {
     setEnviando(false);
     setConfirmarRemover(false);
     if (!r.ok) { setErro(r.erro); return; }
+    setTeste(null);
     setAviso("Certificado removido. O estabelecimento não emite nota até enviar outro.");
     recarregar();
+  };
+
+  const testarConexao = async () => {
+    if (testando || enviando) return;
+    setTestando(true); setTeste(null);
+    const r = await testarConexaoSefaz();
+    setTestando(false);
+    if (!r.ok) { setTeste({ tom: "erro", mensagem: r.erro }); return; }
+    setTeste({ tom: r.tom ?? (r.conectou ? "sucesso" : "erro"), mensagem: r.mensagem ?? "" });
   };
 
   if (ficha === undefined) {
@@ -188,6 +202,38 @@ export default function CertificadoDigital({ podeEditar, aoMudar, aoSalvar }) {
             </ol>
             <p>Se a opção de exportar a chave privada estiver apagada, o certificado foi instalado sem permitir exportação. Use o arquivo original que a certificadora enviou.</p>
           </details>
+        </div>
+      )}
+
+      {ficha && podeEditar && !trocando && (
+        <div className="certificado-digital__conexao">
+          <div className="certificado-digital__conexao-topo">
+            <LuPlugZap size={16} aria-hidden="true" />
+            <span className="certificado-digital__rotulo">Conexão com a Sefaz</span>
+          </div>
+          <p className="certificado-digital__ajuda">
+            Antes da primeira venda com nota, confira se o sistema consegue falar com a Sefaz usando este certificado.
+            O teste não emite nota.
+          </p>
+          <div className="certificado-digital__acoes">
+            <button
+              type="button" className="certificado-digital__btn certificado-digital__btn--principal"
+              onClick={testarConexao} disabled={testando || enviando} aria-busy={testando}
+            >
+              <LuPlugZap size={15} aria-hidden="true" /> {testando ? "Testando a conexão..." : "Testar conexão com a Sefaz"}
+            </button>
+          </div>
+          {testando && (
+            <p className="certificado-digital__ajuda" role="status">Falando com a Sefaz. Pode levar alguns segundos.</p>
+          )}
+          {teste && (
+            <div
+              className={`certificado-digital__teste certificado-digital__teste--${teste.tom}`}
+              role={teste.tom === "erro" ? "alert" : "status"}
+            >
+              {teste.mensagem}
+            </div>
+          )}
         </div>
       )}
 

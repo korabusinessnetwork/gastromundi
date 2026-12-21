@@ -10,9 +10,15 @@
  *
  * Multi-tenant / white-label: nada de URL/UF de um estabelecimento aqui —
  * a URL do webservice vem de tenant_fiscal_config, na Edge.
+ *
+ * Exceção controlada (rodada 233, E-10 e E-9): `enviarSoapSefaz` é o miolo do
+ * POST à Sefaz, mas sem nenhuma dependência de rede própria. O `fetch` e a
+ * fábrica do cliente TLS entram por parâmetro (na Edge, o fetch do Deno e o
+ * Deno.createHttpClient; no teste, falsos). Assim a regra "resposta fora do
+ * normal é erro de transmissão" tem teste, e a Edge só liga os fios.
  */
 
-const NFE_NS = "http://www.portalfiscal.inf.br/nfe";
+export const NFE_NS = "http://www.portalfiscal.inf.br/nfe";
 const SOAP_NS = "http://www.w3.org/2003/05/soap-envelope";
 const WSDL_NS = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4";
 // Serviço de EVENTOS (cancelamento — Leva 10). Serviço distinto do de
@@ -75,14 +81,14 @@ function nomeDeTag(nome) {
 }
 
 /** Conteúdo textual de uma tag (tolerante a prefixo de namespace). */
-function tagTexto(xml, nome) {
+export function tagTexto(xml, nome) {
   const t = nomeDeTag(nome);
   const m = String(xml ?? "").match(new RegExp(`<(?:\\w+:)?${t}\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?${t}>`));
   return m ? m[1].trim() : null;
 }
 
 /** Elemento inteiro (com as tags) — usado para recortar o protNFe. */
-function tagBloco(xml, nome) {
+export function tagBloco(xml, nome) {
   const t = nomeDeTag(nome);
   const m = String(xml ?? "").match(new RegExp(`<(?:\\w+:)?${t}\\b[^>]*>[\\s\\S]*?</(?:\\w+:)?${t}>`));
   return m ? m[0] : null;
@@ -270,4 +276,173 @@ export function interpretarRetornoInutilizacao(xmlResposta, { xmlInutAssinado, v
   }
 
   return { homologada, cStat, xMotivo, protocolo: nProt, procInutNFe };
+}
+
+// ── Envelope genérico (status do serviço, consulta de protocolo) ───────
+
+/**
+ * Envelope SOAP 1.2 com a mensagem dentro do nfeDadosMsg do serviço. Usado
+ * pelos serviços novos (status e consulta de protocolo, rodada 233); os três
+ * antigos continuam com o próprio montador, sem mudança.
+ *
+ * @param {string} wsdlNs namespace do WSDL do serviço
+ * @param {string} mensagem XML da mensagem (consStatServ, consSitNFe...)
+ */
+export function envelopeSoap12(wsdlNs, mensagem) {
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<soap12:Envelope xmlns:soap12="${SOAP_NS}">` +
+    `<soap12:Body>` +
+    `<nfeDadosMsg xmlns="${wsdlNs}">` +
+    String(mensagem ?? "") +
+    `</nfeDadosMsg>` +
+    `</soap12:Body>` +
+    `</soap12:Envelope>`
+  );
+}
+
+// ── Envio à Sefaz (rodada 233, E-10 e E-9) ──────────────────────────────
+
+/**
+ * Falha de comunicação com a Sefaz: o pedido não chegou, não voltou a tempo ou
+ * voltou sem a resposta do serviço. Quem chama (emitir, reenviar, cancelar,
+ * inutilizar) já trata qualquer exceção do envio como erro de transmissão:
+ * vai para contingência ou fica pendente, e NUNCA vira nota rejeitada.
+ *
+ * `tipo`:
+ * - "timeout": passou do tempo;
+ * - "http": a Sefaz respondeu com status diferente de 200 (página de erro,
+ *   SOAP Fault, 403 do certificado);
+ * - "sem_cstat": status 200, mas sem cStat no corpo;
+ * - "tls_indisponivel": o servidor não conseguiu montar o cliente com o
+ *   certificado (API ausente ou opção recusada);
+ * - "tls_servidor": o certificado do servidor da Sefaz não fechou na cadeia
+ *   de confiança do servidor;
+ * - "tls": o aperto de mão TLS falhou (em geral, o certificado do cliente);
+ * - "rede": qualquer outra falha de rede.
+ *
+ * A mensagem nunca leva o certificado, a chave nem a senha.
+ */
+export class ErroTransmissaoSefaz extends Error {
+  constructor(tipo, mensagem, { status = null } = {}) {
+    super(mensagem);
+    this.name = "ErroTransmissaoSefaz";
+    this.tipo = tipo;
+    this.status = status;
+  }
+}
+
+/** Tempo padrão do pedido à Sefaz (o mesmo da Leva 14). */
+export const TIMEOUT_SEFAZ_MS_PADRAO = 12000;
+
+/**
+ * Confere a resposta crua da Sefaz. Só passa HTTP 200 com cStat no corpo;
+ * o resto é erro de transmissão, não rejeição de negócio (E-10).
+ *
+ * @param {{ status:number, corpo:string }} p
+ * @returns {string} o corpo, quando a resposta é do serviço
+ */
+export function conferirRespostaSefaz({ status, corpo }) {
+  if (Number(status) !== 200) {
+    throw new ErroTransmissaoSefaz(
+      "http",
+      `Falha de comunicação com a Sefaz: resposta HTTP ${status}, sem o resultado do serviço.`,
+      { status: Number(status) || null },
+    );
+  }
+  if (tagTexto(corpo, "cStat") == null) {
+    throw new ErroTransmissaoSefaz(
+      "sem_cstat",
+      "Falha de comunicação com a Sefaz: a resposta veio sem o código de situação (cStat).",
+      { status: 200 },
+    );
+  }
+  return String(corpo);
+}
+
+/** Tira de um texto de erro qualquer pedaço de PEM e os segredos dados. */
+function limparDetalhe(texto, segredos) {
+  let t = String(texto ?? "");
+  for (const s of segredos) {
+    if (s) t = t.split(String(s)).join("[omitido]");
+  }
+  t = t.replace(/-----BEGIN[\s\S]*/g, "[omitido]");
+  return t.slice(0, 160);
+}
+
+function classificarFalhaDeRede(erro) {
+  const nome = String(erro?.name ?? "");
+  const msg = String(erro?.message ?? erro ?? "");
+  if (nome === "AbortError" || nome === "TimeoutError" || /\babort/i.test(msg)) return "timeout";
+  if (/UnknownIssuer|invalid peer certificate|certificate verify failed|self[- ]signed|unable to get local issuer|NotValidForName|CertExpired/i.test(msg)) {
+    return "tls_servidor";
+  }
+  if (/tls|ssl|handshake|fatal alert|certificate|bad record/i.test(msg)) return "tls";
+  return "rede";
+}
+
+const MENSAGEM_POR_TIPO = {
+  timeout: "Falha de comunicação com a Sefaz: passou do tempo de espera.",
+  tls_servidor: "Falha de comunicação com a Sefaz: o certificado do servidor da Sefaz não foi reconhecido.",
+  tls: "Falha de comunicação com a Sefaz: a conexão segura com o certificado foi recusada.",
+  rede: "Falha de comunicação com a Sefaz: não deu para chegar ao endereço.",
+};
+
+/**
+ * POST SOAP à Sefaz com TLS mútuo, tempo máximo e conferência da resposta.
+ * Sem rede própria: `fetch` e `criarCliente` entram por parâmetro.
+ *
+ * - Cria o cliente TLS com o certificado (cadeia inteira) e a chave; sem a
+ *   fábrica, ou se ela falhar, lança tls_indisponivel antes do fetch (F-12).
+ * - Fecha o cliente sempre, também na falha (E-9).
+ * - HTTP diferente de 200 ou corpo sem cStat: erro de transmissão (E-10).
+ *
+ * @param {{ url:string, envelope:string, tls:{cert:string,key:string,caCerts?:string[]},
+ *   fetch:Function, criarCliente:Function|null, timeoutMs?:number }} p
+ * @returns {Promise<string>} corpo da resposta do serviço
+ */
+export async function enviarSoapSefaz({ url, envelope, tls, fetch, criarCliente, timeoutMs = TIMEOUT_SEFAZ_MS_PADRAO }) {
+  const segredos = [tls?.key, tls?.cert];
+  if (typeof criarCliente !== "function") {
+    throw new ErroTransmissaoSefaz("tls_indisponivel", "Falha de comunicação com a Sefaz: o servidor não oferece conexão com certificado.");
+  }
+  let cliente;
+  try {
+    cliente = criarCliente(tls);
+  } catch (e) {
+    throw new ErroTransmissaoSefaz(
+      "tls_indisponivel",
+      `Falha de comunicação com a Sefaz: o servidor não abriu a conexão com o certificado (${limparDetalhe(e?.message ?? e, segredos)}).`,
+    );
+  }
+
+  const controle = new AbortController();
+  const timer = setTimeout(() => controle.abort(), timeoutMs);
+  try {
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method: "POST",
+        client: cliente,
+        headers: { "Content-Type": "application/soap+xml; charset=utf-8" },
+        body: envelope,
+        signal: controle.signal,
+      });
+    } catch (e) {
+      const tipo = controle.signal.aborted ? "timeout" : classificarFalhaDeRede(e);
+      const detalhe = tipo === "timeout" ? "" : ` (${limparDetalhe(e?.message ?? e, segredos)})`;
+      throw new ErroTransmissaoSefaz(tipo, `${MENSAGEM_POR_TIPO[tipo]}${detalhe}`);
+    }
+    let corpo;
+    try {
+      corpo = await resp.text();
+    } catch (e) {
+      const tipo = controle.signal.aborted ? "timeout" : "rede";
+      throw new ErroTransmissaoSefaz(tipo, `${MENSAGEM_POR_TIPO[tipo]} (${limparDetalhe(e?.message ?? e, segredos)})`);
+    }
+    return conferirRespostaSefaz({ status: resp.status, corpo });
+  } finally {
+    clearTimeout(timer);
+    try { cliente?.close?.(); } catch { /* fechar não pode esconder a resposta */ }
+  }
 }
