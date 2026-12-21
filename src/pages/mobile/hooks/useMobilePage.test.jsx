@@ -17,6 +17,8 @@ vi.mock("@/lib/supabase", async () => {
   const { createMockSupabase } = await import("@/test/mockSupabase");
   return { supabase: createMockSupabase() };
 });
+// O registro de atividade é conferido na rodada 220 (E-10).
+vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 // A carga dos combos e dos grupos de escolha é a mesma do PDV
 // (useOpcoesDeVenda); aqui o teste decide o que ela devolve.
 const listarCombosParaVenda = vi.hoisted(() => vi.fn());
@@ -31,6 +33,7 @@ vi.mock("@/features/cardapio/dados/gruposEscolha", async (original) => ({
 }));
 
 import { setAppMock } from "@/test/mockApp";
+import { logAction } from "@/features/auditoria/dados/logger";
 import { guardarTokenDeTeste } from "@/test/sessaoDeTeste";
 import { CHAVE_COPIA_GRUPOS_DE_ESCOLHA } from "@/features/cardapio/dados/copiaDosGruposDeEscolha";
 import { montarItemProdutoEscolhas } from "@/features/cardapio/regras/combos";
@@ -292,5 +295,43 @@ describe("opções de escolha sem internet", () => {
     await montarCarregado();
     const copia = JSON.parse(window.localStorage.getItem(CHAVE_COPIA_GRUPOS_DE_ESCOLHA));
     expect(copia.gruposPorProduto).toEqual({ [REFRI.id]: [GRUPO_SABOR] });
+  });
+});
+
+// Rodada 220 (E-10 do raio-x do Jarvas): o celular chamava o registro de
+// atividade sem o usuário na frente. O banco gravava "comanda:abrir" como o
+// autor e "[object Object]" como a ação, sem os dados: 49 linhas assim na
+// produção. Agora vai como o computador grava: quem fez, a ação e a frase.
+describe("registro de atividade do garçom no celular", () => {
+  const ITEM = { id: BURGUER.id, name: BURGUER.name, price: 30, qty: 2, _key: "k1" };
+
+  it("abrir a comanda registra quem abriu, a ação e a frase da tela de registros", async () => {
+    const { result } = await montarCarregado();
+    await act(async () => { await result.current.persistirLancamento("12", "3", [ITEM]); });
+
+    expect(logAction).toHaveBeenCalledWith("garcom1", "comanda:abrir", expect.objectContaining({
+      msg: "Comanda aberta: 12", name: "Garçom", role: "garcom", comanda: "12", mesa: "3",
+    }));
+  });
+
+  it("lançar itens registra quem lançou, a ação e a frase da tela de registros", async () => {
+    const { result } = await montarCarregado();
+    await act(async () => { await result.current.persistirLancamento("12", "3", [ITEM]); });
+
+    expect(logAction).toHaveBeenCalledWith("garcom1", "itens:lancar", expect.objectContaining({
+      msg: "Itens lançados na Comanda 12 · 1 tipo(s) · R$ 60,00", name: "Garçom", role: "garcom", comanda: "12", qtd: 1,
+    }));
+  });
+
+  it("nenhuma chamada fica sem o usuário na frente", async () => {
+    const { result } = await montarCarregado();
+    await act(async () => { await result.current.persistirLancamento("12", "3", [ITEM]); });
+
+    expect(logAction).toHaveBeenCalledTimes(2);
+    for (const [autor, acao, dados] of logAction.mock.calls) {
+      expect(autor).toBe("garcom1");
+      expect(typeof acao).toBe("string");
+      expect(dados).toEqual(expect.any(Object));
+    }
   });
 });

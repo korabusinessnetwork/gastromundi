@@ -423,6 +423,9 @@ export default function ClientesView() {
         <ClienteEdicao
           cliente={clienteEditando}
           usuario={currentUser?.username}
+          // A mesma régua do detalhe: na edição, o CPF também abre por inteiro
+          // só para a gerência, pelo Ver, e fica registrado.
+          podeVerDocumento={ehGerencia(currentUser)}
           onClose={() => setClienteEditando(null)}
           onSalvo={(atualizado) => {
             setClienteEditando(null);

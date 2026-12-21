@@ -224,6 +224,115 @@ describe("ClientesView", () => {
       expect(screen.queryByText("529.982.247-25")).not.toBeInTheDocument();
       expect(screen.getAllByText("***.982.247-**").length).toBeGreaterThan(0);
     });
+
+    // Ajuste da revisão de segurança da rodada 220 (B-2): o Editar aparece para
+    // todo cargo e abria o campo já preenchido com o CPF inteiro, sem deixar o
+    // registro de quem viu. O caixa lia o número, e a gerência podia usar o
+    // Editar em vez do Ver para não deixar rastro.
+    const abrirEdicao = async (user) => {
+      await waitFor(() => expect(screen.getByText("João Silva")).toBeInTheDocument());
+      await user.click(screen.getByText("João Silva"));
+      await user.click(await screen.findByRole("button", { name: /editar/i }));
+      await screen.findByText("Editar cliente");
+    };
+    // A trilha de chamadas do banco falso vale para o arquivo inteiro: sem
+    // zerar, o update e o Ver dos testes de cima contariam aqui.
+    beforeEach(() => { mockSupabase.current.calls.length = 0; });
+    const eventosDeDocumento = () => mockSupabase.current.calls.filter(
+      (c) => c.table === "jarvas_eventos" && c.method === "insert" && c.args[0]?.tipo === "cliente.documento_visualizado",
+    );
+
+    it("o caixa abre a edição e o CPF continua oculto, sem o número inteiro em lugar nenhum", async () => {
+      const user = userEvent.setup();
+      prepararLista();
+      renderWithProviders(<ClientesView />);
+      await abrirEdicao(user);
+
+      expect(screen.queryByDisplayValue("529.982.247-25")).not.toBeInTheDocument();
+      expect(screen.queryByText("529.982.247-25")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^ver$/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Trocar CPF" })).toBeInTheDocument();
+    });
+
+    it("salvar sem trocar o CPF não mexe no documento", async () => {
+      const user = userEvent.setup();
+      prepararLista();
+      renderWithProviders(<ClientesView />);
+      await abrirEdicao(user);
+
+      const nome = screen.getByPlaceholderText("Nome do cliente");
+      await user.clear(nome);
+      await user.type(nome, "João da Silva");
+      mockSupabase.current.setTableResult("clientes", { data: { ...clienteComCpf, nome: "João da Silva" }, error: null });
+      await user.click(screen.getByRole("button", { name: /^salvar$/i }));
+
+      await waitFor(() => {
+        expect(mockSupabase.current.calls.find((c) => c.table === "clientes" && c.method === "update")).toBeDefined();
+      });
+      const updateCall = mockSupabase.current.calls.find((c) => c.table === "clientes" && c.method === "update");
+      expect(updateCall.args[0]).toMatchObject({ nome: "João da Silva" });
+      expect(updateCall.args[0]).not.toHaveProperty("documento");
+      expect(updateCall.args[0]).not.toHaveProperty("documento_tipo");
+    });
+
+    it("Trocar CPF abre o campo vazio, e o CPF novo é o que vai para o banco", async () => {
+      const user = userEvent.setup();
+      prepararLista();
+      renderWithProviders(<ClientesView />);
+      await abrirEdicao(user);
+
+      await user.click(screen.getByRole("button", { name: "Trocar CPF" }));
+      const campo = screen.getByPlaceholderText("000.000.000-00");
+      expect(campo).toHaveValue("");
+      expect(screen.getByText("Digite o documento novo. Em branco, o documento sai do cadastro ao salvar.")).toBeInTheDocument();
+      await user.type(campo, "11144477735");
+      mockSupabase.current.setTableResult("clientes", { data: { ...clienteComCpf, documento: "11144477735" }, error: null });
+      await user.click(screen.getByRole("button", { name: /^salvar$/i }));
+
+      await waitFor(() => {
+        expect(mockSupabase.current.calls.find((c) => c.table === "clientes" && c.method === "update")).toBeDefined();
+      });
+      const updateCall = mockSupabase.current.calls.find((c) => c.table === "clientes" && c.method === "update");
+      expect(updateCall.args[0]).toMatchObject({ documento: "11144477735", documento_tipo: "cpf" });
+    });
+
+    it("Manter o atual desiste da troca, e o documento não vai para o banco", async () => {
+      const user = userEvent.setup();
+      prepararLista();
+      renderWithProviders(<ClientesView />);
+      await abrirEdicao(user);
+
+      await user.click(screen.getByRole("button", { name: "Trocar CPF" }));
+      await user.click(screen.getByRole("button", { name: "Manter o atual" }));
+      expect(screen.queryByPlaceholderText("000.000.000-00")).not.toBeInTheDocument();
+      mockSupabase.current.setTableResult("clientes", { data: clienteComCpf, error: null });
+      await user.click(screen.getByRole("button", { name: /^salvar$/i }));
+
+      await waitFor(() => {
+        expect(mockSupabase.current.calls.find((c) => c.table === "clientes" && c.method === "update")).toBeDefined();
+      });
+      const updateCall = mockSupabase.current.calls.find((c) => c.table === "clientes" && c.method === "update");
+      expect(updateCall.args[0]).not.toHaveProperty("documento");
+    });
+
+    it("na edição, o gerente vê o CPF inteiro só pelo Ver, e o acesso vai para o log", async () => {
+      const user = userEvent.setup();
+      setAppMock({ currentUser: { name: "Gerente Teste", username: "gerente1", role: "gerente" } });
+      prepararLista();
+      renderWithProviders(<ClientesView />);
+      await abrirEdicao(user);
+
+      expect(screen.queryByDisplayValue("529.982.247-25")).not.toBeInTheDocument();
+      expect(screen.queryByText("529.982.247-25")).not.toBeInTheDocument();
+      expect(eventosDeDocumento()).toHaveLength(0);
+
+      // O Ver da edição é o último na tela (o do detalhe fica atrás).
+      const botoesVer = screen.getAllByRole("button", { name: /^ver$/i });
+      await user.click(botoesVer[botoesVer.length - 1]);
+      expect(screen.getByText("529.982.247-25")).toBeInTheDocument();
+      await waitFor(() => expect(eventosDeDocumento()).toHaveLength(1));
+      expect(eventosDeDocumento()[0].args[0]).toMatchObject({ payload: { cliente_id: "c1" } });
+    });
   });
 
   describe("origem e filtros", () => {

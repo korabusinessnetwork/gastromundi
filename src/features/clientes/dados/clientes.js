@@ -107,8 +107,10 @@ export async function cadastrarCliente(dados, usuario) {
   };
 
   const { data, error } = await supabase.from("clientes").insert(payload).select(COLUNAS_CLIENTE).single();
+  // Só o cliente_id (rodada 220): o nome no evento ficava lá para sempre, e
+  // anonimizar o cliente não alcançava a trilha do Jarvas.
   if (!error) {
-    emitirEvento("cliente.criado", "clientes", { cliente_id: data?.id, nome }, usuario);
+    emitirEvento("cliente.criado", "clientes", { cliente_id: data?.id }, usuario);
   }
   return { data, error };
 }
