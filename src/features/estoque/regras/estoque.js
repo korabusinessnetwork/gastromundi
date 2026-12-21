@@ -1,4 +1,4 @@
-import { registrarInsight, buscarInsights } from "@/features/jarvas/dados/jarvas";
+import { registrarInsight, buscarAvisoAbertoPorChave, registrarAlertaEstoqueNoBanco } from "@/features/jarvas/dados/jarvas";
 
 /**
  * Estoque — F008: baixa automática + alertas de mínimo
@@ -8,11 +8,24 @@ import { registrarInsight, buscarInsights } from "@/features/jarvas/dados/jarvas
  * reposição é sempre confirmada por humano (docs/03_REGRAS_DE_NEGOCIO/
  * JARVAS.md, decisão 010).
  *
- * Complementar à regra periódica em src/features/jarvas/dados/jarvasEngine.js
- * (regraEstoque, que varre todos os produtos a cada 6h e agrega vários
- * itens num único insight): este alerta é imediato, por produto, e
- * dispara no instante em que a baixa de uma venda cruza o mínimo —
- * não espera a próxima rodada da análise periódica.
+ * Complementar à análise do motor em src/features/jarvas/dados/jarvasEngine.js
+ * (regraEstoque, que agrega vários itens num único aviso). O motor não é
+ * periódico: roda quando a carga do app termina no aparelho do gerente ou da
+ * admin, no máximo uma vez a cada 6 horas. Estes alertas cobrem o intervalo:
+ * são imediatos, por produto, e disparam no instante em que a baixa de uma
+ * venda cruza o mínimo, zera sem saldo ou é recusada.
+ *
+ * Rodada 219 (M-3 do raio-x): os três vão pela função do banco
+ * jarvas_registrar_alerta_estoque (migration 20270219), que aceita qualquer
+ * cargo do estabelecimento, só com os tipos conhecidos, e monta o texto no
+ * banco. Antes o INSERT direto era recusado quando quem vendia era o caixa (a
+ * regra da tabela só deixa a gerência gravar), e o alerta sumia. A função
+ * também ignora o produto que não controla estoque (nunca teve entrada,
+ * contagem nem importação), recusa com a mensalidade bloqueada e segura 24
+ * horas o aviso que alguém resolveu (na baixa recusada, que o banco não
+ * confere, só para quem a relatou, com limite por hora para o caixa e o
+ * garçom). Com o banco antes da 20270219, cai no caminho de antes, que só grava
+ * para a gerência.
  */
 
 /**
@@ -50,6 +63,20 @@ export function verificarOversell(quantidadeAnterior, qtdBaixa) {
 
 const chaveOversell = (produtoId) => `estoque:oversell:produto:${produtoId}`;
 
+/**
+ * Pede o alerta à função do banco. Devolve false só quando o banco ainda não
+ * tem a função (migration 20270219 não aplicada): aí quem chama segue o caminho
+ * de antes. Recusa de verdade vai para o console com o código e a mensagem, e
+ * não cai no INSERT da tabela, que seria recusado pelo mesmo motivo ou pior.
+ */
+async function alertarPeloBanco(tipo, dados, rotulo) {
+  const { error } = (await registrarAlertaEstoqueNoBanco(tipo, dados)) ?? {};
+  if (!error) return true;
+  if (isRpcAusente(error)) return false;
+  console.error(`[estoque] alerta de ${rotulo} não registrado:`, { code: error.code ?? null, message: error.message ?? null });
+  return true;
+}
+
 // Quem estava operando (TD021), no padrão do alerta de cancelamentos do
 // Jarvas: `origem.dados.operador` para o diagnóstico e uma frase no texto que o
 // gestor lê. Sem operador conhecido, grava nulo e não inventa nome.
@@ -67,10 +94,12 @@ const fraseDoOperador = (operador) => (operador ? ` Venda registrada por ${opera
  */
 export async function gerarAlertaOversell({ produtoId, nome, vendido, disponivel }, usuario) {
   try {
+    const dados = { produto_id: produtoId, vendido: Number(vendido), disponivel: Number(disponivel) };
+    if (await alertarPeloBanco("oversell", dados, "venda sem estoque")) return;
+
+    // Banco antes da 20270219: o caminho de antes (só a gerência grava).
     const chave = chaveOversell(produtoId);
-    const { data: abertos } = await buscarInsights({ status: ["novo", "lido"], limite: 200 });
-    const jaExiste = (abertos ?? []).some((i) => i?.origem?.chave === chave);
-    if (jaExiste) return;
+    if ((await buscarAvisoAbertoPorChave(chave)).existe) return;
 
     // `registrarInsight` devolve `{ data, error }` e o supabase-js não lança
     // quando a RLS recusa: sem olhar o `.error` o alerta some em silêncio e a
@@ -110,10 +139,13 @@ const fmtNum = (n) => {
  */
 export async function gerarAlertaEstoque({ produtoId, nome, quantidade, minimo }, usuario) {
   try {
+    // O banco lê o saldo e o mínimo dele, e confere que o produto está mesmo
+    // no mínimo: o aparelho não escolhe o número que vai para o aviso.
+    if (await alertarPeloBanco("minimo", { produto_id: produtoId }, "estoque mínimo")) return;
+
+    // Banco antes da 20270219: o caminho de antes (só a gerência grava).
     const chave = chaveAlerta(produtoId);
-    const { data: abertos } = await buscarInsights({ status: ["novo", "lido"], limite: 200 });
-    const jaExiste = (abertos ?? []).some((i) => i?.origem?.chave === chave);
-    if (jaExiste) return;
+    if ((await buscarAvisoAbertoPorChave(chave)).existe) return;
 
     const zerado = Number(quantidade) === 0;
     const { error } = (await registrarInsight({
@@ -121,7 +153,9 @@ export async function gerarAlertaEstoque({ produtoId, nome, quantidade, minimo }
       severidade: zerado ? "danger" : "warning",
       visibilidade: "operacional",
       modulo: "estoque",
-      titulo: zerado ? `Ruptura de estoque: ${nome}` : `Estoque baixo: ${nome} (${quantidade}/${minimo})`,
+      // "Sem estoque", o nome do aviso do motor e da tela de Estoque (A-2 da
+      // revisão de segurança da rodada 219), igual à função do banco.
+      titulo: zerado ? `Sem estoque: ${nome}` : `Estoque baixo: ${nome} (${quantidade}/${minimo})`,
       descricao: (zerado
         ? `${nome} zerou o estoque após uma venda. Vendas deste item podem ser perdidas.`
         : `${nome} caiu para ${quantidade} unidade(s) após uma venda, abaixo do mínimo de ${minimo}.`)
@@ -177,10 +211,12 @@ async function registrarAlertaBaixaFalhou({ produtoId, subprodutoId, nome, quant
   try {
     const alvo = produtoId != null ? "produto" : "subproduto";
     const id = produtoId != null ? produtoId : subprodutoId;
+    const dados = { [`${alvo}_id`]: id, quantidade: Number(quantidade), erro: textoDoErro(erro) };
+    if (await alertarPeloBanco("baixa_falhou", dados, "baixa recusada")) return;
+
+    // Banco antes da 20270219: o caminho de antes (só a gerência grava).
     const chave = chaveBaixaFalhou(alvo, id);
-    const { data: abertos } = await buscarInsights({ status: ["novo", "lido"], limite: 200 });
-    const jaExiste = (abertos ?? []).some((i) => i?.origem?.chave === chave);
-    if (jaExiste) return;
+    if ((await buscarAvisoAbertoPorChave(chave)).existe) return;
 
     const item = nome || (alvo === "produto" ? `Produto ${id}` : `Item ${id}`);
     const { error } = (await registrarInsight({
@@ -293,6 +329,8 @@ export async function fecharLoteDeBaixas(usuario) {
 const CHAVE_BAIXA_SISTEMICA = "estoque:baixa-falhou:sistemica";
 
 const NOMES_NA_DESCRICAO = 5;
+/** O teto de itens que a função do banco aceita no alerta de falha sistêmica. */
+const ITENS_NO_ALERTA_SISTEMICO = 200;
 
 /**
  * Alerta único de "o sistema não está conseguindo descontar do estoque".
@@ -304,9 +342,14 @@ const NOMES_NA_DESCRICAO = 5;
  */
 async function gerarAlertaBaixaSistemica(itens, usuario) {
   try {
-    const { data: abertos } = await buscarInsights({ status: ["novo", "lido"], limite: 200 });
-    const jaExiste = (abertos ?? []).some((i) => i?.origem?.chave === CHAVE_BAIXA_SISTEMICA);
-    if (jaExiste) return;
+    const paraOBanco = itens.slice(0, ITENS_NO_ALERTA_SISTEMICO).map((i) => (i?.produtoId != null
+      ? { produto_id: i.produtoId, quantidade: Number(i.quantidade) }
+      : { subproduto_id: i?.subprodutoId ?? null, quantidade: Number(i?.quantidade) }));
+    const erroDoLote = textoDoErro(itens.find((i) => i?.erro)?.erro);
+    if (await alertarPeloBanco("baixa_sistemica", { itens: paraOBanco, erro: erroDoLote }, "falha sistêmica")) return;
+
+    // Banco antes da 20270219: o caminho de antes (só a gerência grava).
+    if ((await buscarAvisoAbertoPorChave(CHAVE_BAIXA_SISTEMICA)).existe) return;
 
     const produtoIds = itens.filter((i) => i?.produtoId != null).map((i) => i.produtoId);
     const subprodutoIds = itens.filter((i) => i?.produtoId == null && i?.subprodutoId != null).map((i) => i.subprodutoId);

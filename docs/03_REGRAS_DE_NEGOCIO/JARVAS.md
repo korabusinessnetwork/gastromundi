@@ -216,3 +216,100 @@ resposta, sem revelar que ele existe em outra loja.
 `planoDoCardapio.js`), dados em `src/features/importacao/dados/cardapioPeloJarvas.js` e
 `src/features/jarvas/dados/leituraPeloJarvas.js`, a conversa em `src/features/jarvas/hooks/useImportarCardapio.js`
 e a tela em `src/features/jarvas/desktop/ImportarCardapio.jsx` (montada no painel do Jarvas pela rodada 217).
+
+## Avisos que valem a pena (rodada 219, 2026-12-20)
+
+Decisões do dono de 2026-12-20, sobre o raio-x do Jarvas (frente 1). Spec: `specs/jarvas-avisos-que-valem.md`.
+Esta seção vale por cima da linha "Motor de regras" da tabela acima no que as duas divergirem.
+
+**Onde e quando o motor roda.** No aparelho do gerente ou da admin, quando a carga do app termina
+(`src/app/CoordenacaoDaCarga.jsx`), no máximo uma vez a cada 6 horas por aparelho e estabelecimento. Não é
+periódico. Entre duas análises, quem avisa são os três alertas imediatos da venda (venda sem estoque, estoque no
+mínimo, baixa recusada, em `src/features/estoque/regras/estoque.js`), que agora são gravados pela função do banco
+`jarvas_registrar_alerta_estoque` para qualquer cargo do estabelecimento com a mensalidade em dia: o caixa vende e
+o aviso existe quando o gerente abre o sino. O INSERT livre em `jarvas_insights` continua só da gerência.
+
+**A baixa recusada, que o banco não tem como conferir** (a recusa acontece no aparelho), e **a venda sem estoque**,
+de que ele confere só o saldo zerado (não a venda nem os números), têm duas proteções contra o aviso inventado: o
+descarte segura 24 horas só quem a relatou (o aviso falso descartado não cala a situação de verdade de outra
+pessoa); e, aberto por uma pessoa, a mesma situação relatada por outra entra no mesmo aviso, com o nome ("Também
+relatado por"), em vez de sumir dentro dele. A baixa recusada de um item tem ainda um limite por hora para o caixa
+e o garçom, 5 avisos por pessoa e 10 abertos no estabelecimento, para não empurrar os outros avisos para fora da
+lista do sino; o que passa do limite não some, entra num aviso agrupado da loja ("Estoque não descontado em mais
+itens") com o item, a quantidade e o nome de cada relato ("Também relatado por Carla do Caixa: 2 de Suco."), até 50
+itens. No agrupado, cada pessoa entra com até 5 itens por hora, contando os avisos de item dela e os itens dela pela
+hora em que cada um entrou no agrupado, e não pela hora em que ele nasceu (quem já passou disso entra com um); a mesma
+pessoa com mais um item aparece como "Mais uma venda de Carla do Caixa: 1 de Chopp.". O descarte segura só quem passou
+do próprio limite: quem chegou ali porque o limite da loja estava cheio com os avisos dos outros continua sendo
+ouvido. Um relato por vez no estabelecimento passa pela conta do limite, então chamadas ao mesmo tempo não furam o
+limite de ninguém nem perdem o item de quem chega no instante em que o agrupado nasce. Assim, abaixo do teto de 50, o
+aviso inventado não esconde o item de outra pessoa. O teto pode encher: a 5 itens por pessoa por hora, pede 10 logins
+relatando na mesma hora, ou menos logins ao longo de várias horas com o agrupado aberto sem ninguém olhar, e o relato
+que chega depois dele não entra em aviso nenhum até alguém agir no agrupado. O estoque no mínimo, que o banco confere
+inteiro, segura o aviso para todos.
+
+**Quais avisos ficam no sino** (os que pedem ação):
+1. Sem estoque e estoque baixo, só dos produtos que controlam estoque.
+2. Previsão de ruptura em até 3 dias, pelo consumo de 14 dias convertido para a unidade do estoque.
+3. Diferença de caixa: um aviso por fechamento da última semana, e um de recorrência quando o mesmo operador tem
+   3 fechamentos com diferença em 30 dias.
+4. Contas vencidas, pela data de vencimento (a prevista com vencimento antes de hoje conta, sem depender de alguém
+   ter aberto o Financeiro), separando a pagar e a receber.
+5. Cancelamentos por operador: 5 ou mais em 7 dias, contando a comanda cancelada com a senha do gerente e a venda
+   já paga cancelada, pelo que o banco gravou (nunca pelo evento gravado pelo navegador), com o nome de quem
+   cancelou e de quem autorizou.
+
+Produto em alta, produto em queda e previsão de faturamento deixam de ser avisos diários e viram **um resumo da
+semana**, no máximo um por semana por estabelecimento, e **um aberto por vez**: o da semana nova substitui o da
+anterior, e sem resumo na semana o da anterior se encerra (ele falaria de uma semana que acabou). A previsão de
+faturamento é a média das 4 semanas fechadas, contando a semana sem venda (a casa que começou a vender há menos de
+4 semanas divide pelas semanas desde a primeira venda). Venda cancelada não entra em nenhuma conta do motor.
+
+**Controla estoque** o produto que já teve entrada de nota, contagem, ajuste ou importação de estoque
+(`estoque_entradas` e `estoque_ajustes`), e o subproduto marcado "controla estoque". O resto (o prato montado na
+hora, o produto importado do cardápio, a linha de saldo zero que a primeira venda cria) não entra em sem estoque,
+estoque baixo, previsão nem venda sem estoque. Quando nenhum produto é controlado, o Jarvas mostra **um convite**
+para começar a acompanhar o estoque (informativo, nunca o alerta vermelho), que se atualiza e, aceito ou
+descartado, não volta.
+
+**Um aviso por situação.** A chave de repetição é a da situação, sem o dia: `estoque:ruptura`, `estoque:baixo`,
+`estoque:previsao_ruptura`, `financeiro:vencidas`, `caixa:divergencia_recorrente:<operador>`,
+`caixa:divergencia:<fechamento>`, `pedidos:cancelamentos:<operador>:<semana do cancelamento mais recente>` e
+`resumo:semana:<semana>`. O aviso aberto é atualizado em vez de duplicado, e volta a "novo" quando a situação ganha
+um item que não estava nele. Quando a situação some, o aviso aberto se encerra sozinho (status `resolvido`). Na
+virada da semana, o aviso de cancelamentos da semana nova substitui o aberto da anterior do mesmo operador, e a
+cópia com o dia na chave que uma aba ainda não atualizada gravar se fecha na análise seguinte (status
+`substituido`).
+Executado ou descartado seguram:
+- situação que dura (estoque, previsão, contas vencidas, recorrência no caixa): 7 dias, o ciclo de compra de um
+  restaurante; item novo na situação fura o prazo na hora;
+- fato (a diferença de um fechamento, os cancelamentos de uma semana): para sempre enquanto nada mudar; um
+  cancelamento novo na mesma semana fura a espera e o aviso volta com a conta atual (descartar uma vez não cala a
+  semana);
+- o convite: para sempre;
+- alertas imediatos por produto: 24 horas, porque são de evento, e uma venda nova no dia seguinte já é notícia;
+  na baixa recusada e na venda sem estoque, só para quem a relatou.
+
+**Os alertas imediatos por produto se encerram com a situação** (status `resolvido`, na análise do motor): o de
+estoque no mínimo quando o produto sai de sem estoque e de estoque baixo, e os três (mínimo, venda sem estoque e
+baixa recusada) quando o produto não controla estoque. A venda sem estoque e a baixa recusada de produto controlado
+ficam até alguém agir, porque falam de uma diferença na contagem que repor não resolve. Só se encerra o alerta do
+produto que está na lista carregada, e sem a lista de produtos o motor não encerra nada de estoque: o que ele não
+conseguiu ler não vira "resolvido".
+
+**Um aviso por produto e situação.** O alerta de mínimo da venda zerado se chama "Sem estoque", como o aviso do
+motor e a tela de Estoque. Com o aviso do motor de sem estoque ou de estoque baixo aberto e nomeando o produto no
+texto (os 10 primeiros, antes do "e mais"), o alerta de mínimo da venda do mesmo produto se fecha (status
+`substituido`); com o do motor descartado há pouco, ou com o produto no "e mais", o da venda fica, porque é o único
+aviso com o nome do produto.
+
+**Mensalidade vencida.** O banco esconde produtos, saldos, vendas e lançamentos sem dar erro; com a mensalidade
+vencida o motor não analisa, para não ler "nada vencido, nada faltando" e encerrar os avisos abertos.
+
+O banco garante um aviso aberto por chave em cada estabelecimento (índice único parcial
+`jarvas_insights_aberto_por_chave`), o que resolve a corrida entre dois aparelhos. A repetição lê só a chave, a
+lista de ids e o texto dos avisos, nunca o detalhe de cada produto; o aviso guarda até 50 itens com nome e o total.
+
+| Fase | Descrição | Status |
+|------|-----------|--------|
+| 219 | Avisos que valem a pena: estoque só do que é controlado e convite, um aviso por situação com prazo de espera, alertas imediatos de qualquer cargo, cancelamentos pela fonte de verdade, resumo da semana, contas vencidas pela data, divergência de todos os fechamentos e recorrência (migration `20270219_jarvas_avisos_que_valem.sql`) | construída, migration a aplicar |
