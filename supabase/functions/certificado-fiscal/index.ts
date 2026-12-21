@@ -6,6 +6,9 @@
  *   { acao: "salvar", pfxBase64, senha }  abre, confere e guarda no cofre
  *   { acao: "salvar_csc", csc }           guarda a senha do CSC
  *   { acao: "remover" }                   apaga certificado e CSC do cofre
+ *   { acao: "testar_conexao" }            consulta o status do serviço da
+ *                                         Sefaz com o certificado do cofre
+ *                                         (não emite nota, não gasta número)
  *
  * Regras de segurança:
  * - só o papel admin (o dono), ativo;
@@ -22,15 +25,22 @@
  *   estabelecimento, e se estiver na validade (certificadoA1.js);
  * - um CNPJ só pode estar em um estabelecimento (índice único no banco);
  * - a resposta traz só dados públicos (titular, CNPJ, validade). O arquivo, a
- *   senha e o CSC nunca voltam e nunca vão para log.
+ *   senha e o CSC nunca voltam e nunca vão para log;
+ * - enviar, trocar e remover o certificado e guardar o CSC deixam registro em
+ *   operator_logs: quem fez, quando e a ficha pública (rodada 233, S-11). O
+ *   registro nunca trava a ação: se falhar, a ação segue.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import forge from "https://esm.sh/node-forge@1.3.1";
-import { clienteServico } from "../_shared/credenciaisFiscais.ts";
+import { clienteServico, carregarCredenciaisDoEmitente } from "../_shared/credenciaisFiscais.ts";
+import { consultarStatusServicoSefazRS } from "../_shared/nfceTransmissao.ts";
 import { decidirAcesso, mensagemRecusa, PAPEIS_ADMIN, registrarFalhaInterna } from "../_shared/guardaEntrada.ts";
-import { lerDadosDoCertificado, conferirCertificadoDoEmitente } from "../../../src/features/fiscal/regras/certificadoA1.js";
+import {
+  lerDadosDoCertificado, conferirCertificadoDoEmitente, registroDoCertificado,
+} from "../../../src/features/fiscal/regras/certificadoA1.js";
 import { camposDaConsultaCnpj, camposParaPreencher } from "../../../src/features/fiscal/regras/preenchimentoFiscal.js";
-import { enderecosDaSefaz } from "../../../src/features/fiscal/regras/enderecosSefaz.js";
+import { enderecosDaSefaz, enderecosDeConsultaDaSefaz } from "../../../src/features/fiscal/regras/enderecosSefaz.js";
+import { resultadoDoTesteDeConexao } from "../../../src/features/fiscal/regras/nfceStatusServico.js";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 
 const ORIGENS_PERMITIDAS = lerOrigensPermitidas(Deno.env.get("ORIGENS_PERMITIDAS"));
@@ -68,6 +78,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
 
+  let acaoDoPedido = "";
   try {
     // ── 1. Quem chamou, e se pode ─────────────────────────────────────
     const authHeader = req.headers.get("Authorization");
@@ -82,7 +93,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: perfil } = await supabase
       .from("users")
-      .select("id, role, active, tenant_id")
+      .select("id, role, active, tenant_id, username, name")
       .eq("auth_id", user.id)
       .single();
     const acesso = decidirAcesso(perfil, PAPEIS_ADMIN);
@@ -94,7 +105,29 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => null);
     const acao = String(body?.acao ?? "");
+    acaoDoPedido = acao;
     const admin = clienteServico();
+
+    // S-11: registro de quem mexeu no certificado. Só a ficha pública entra
+    // (registroDoCertificado tem lista fechada de campos). Nunca trava a ação.
+    const usuarioDoRegistro = { username: perfil?.username, name: perfil?.name, role: perfil?.role };
+    const registrar = async (acaoDoRegistro: string, ficha: unknown, anterior: unknown) => {
+      try {
+        const linha = registroDoCertificado({ acao: acaoDoRegistro, usuario: usuarioDoRegistro, ficha, anterior, tenantId });
+        const { error: eLog } = await admin.from("operator_logs").insert(linha);
+        if (eLog) console.error(`[certificado-fiscal] registro não gravado (${acaoDoRegistro}): ${eLog.message}`);
+      } catch (eLog) {
+        console.error(`[certificado-fiscal] registro não gravado (${acaoDoRegistro}): ${String((eLog as Error)?.message ?? eLog)}`);
+      }
+    };
+    // A ficha pública que está guardada agora (para dizer o que foi trocado ou removido).
+    const fichaAtual = async () => {
+      const { data } = await admin.from("tenant_certificado_fiscal")
+        .select("titular, cnpj, valido_ate")
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      return data ?? null;
+    };
 
     // ── 2. A configuração fiscal do estabelecimento de quem chamou ────
     const { data: configLida, error: cfgError } = await admin
@@ -135,6 +168,7 @@ Deno.serve(async (req: Request) => {
         config = criada as unknown as Record<string, unknown>;
       }
 
+      const anterior = await fichaAtual();
       const { error } = await admin.rpc("fiscal_gravar_certificado", {
         p_tenant: tenantId,
         p_cert: pfxBase64,
@@ -151,6 +185,7 @@ Deno.serve(async (req: Request) => {
         }
         throw new Error(`gravar certificado: ${error.message}`);
       }
+      await registrar(anterior ? "trocar" : "enviar", { titular: dados.titular, cnpj: dados.cnpj, valido_ate: dados.validoAte }, anterior);
       // Preenche o que estiver vazio: CNPJ e razão social do certificado,
       // endereço e regime da Receita, endereços da Sefaz da UF.
       const receita = camposDaConsultaCnpj(await consultarCnpj(dados.cnpj));
@@ -190,19 +225,63 @@ Deno.serve(async (req: Request) => {
         if (/sem certificado/i.test(error.message ?? "")) return json({ error: "Envie o certificado digital antes da senha do CSC." }, 412);
         throw new Error(`gravar csc: ${error.message}`);
       }
+      await registrar("csc", null, null);
       return json({ status: "csc_salvo" });
     }
 
     // ── 3c. Remover ───────────────────────────────────────────────────
     if (acao === "remover") {
+      const anterior = await fichaAtual();
       const { error } = await admin.rpc("fiscal_remover_certificado", { p_tenant: tenantId });
       if (error) throw new Error(`remover certificado: ${error.message}`);
+      await registrar("remover", null, anterior);
       return json({ status: "removido" });
+    }
+
+    // ── 3d. Testar a conexão com a Sefaz (rodada 233, F-12 e E-9) ─────
+    // Consulta de status do serviço com o certificado do cofre: prova que o
+    // servidor abre o TLS mútuo com o A1 e fala com a Sefaz da UF, no ambiente
+    // da configuração. Não emite nota e não gasta número. Falha de conexão é
+    // RESULTADO do teste (200 com conectou false), não erro da função.
+    if (acao === "testar_conexao") {
+      const uf = String(config!.uf ?? "").trim().toUpperCase();
+      const ambiente = Number(config!.ambiente) === 1 ? 1 : 2;
+      const urlStatusServico = enderecosDeConsultaDaSefaz(uf, ambiente)?.url_status_servico;
+      if (!urlStatusServico) {
+        return json({ error: "Os endereços da Sefaz do seu estado ainda não estão no sistema. Fale com o suporte da Kora." }, 412);
+      }
+      const cred = await carregarCredenciaisDoEmitente({ tenant_id: tenantId, cnpj: (config!.cnpj as string | null) ?? null });
+      if (!cred.ok) {
+        if (cred.motivo === "sem_certificado") return json({ error: "Envie o certificado digital primeiro." }, 412);
+        return json({ error: cred.mensagem }, 422);
+      }
+      let retorno: Awaited<ReturnType<typeof consultarStatusServicoSefazRS>> | null = null;
+      let erroConexao: unknown = null;
+      try {
+        retorno = await consultarStatusServicoSefazRS({
+          urlStatusServico, uf, tpAmb: ambiente, certBase64: cred.certBase64, certSenha: cred.certSenha,
+        });
+      } catch (e) {
+        erroConexao = e;
+        // A mensagem do erro de transmissão já sai sem segredo (nfceSoap.js).
+        const tipo = (e as { tipo?: string })?.tipo ?? "desconhecido";
+        console.warn(`[certificado-fiscal] teste de conexão falhou (${tipo}): ${String((e as Error)?.message ?? e).slice(0, 300)}`);
+      }
+      const resultado = resultadoDoTesteDeConexao({ retorno, erro: erroConexao, ambiente });
+      return json({
+        status: "testado",
+        ...resultado,
+        ambiente,
+        cStat: retorno?.cStat ?? null,
+        xMotivo: retorno?.xMotivo ?? null,
+        tipoFalha: (erroConexao as { tipo?: string } | null)?.tipo ?? null,
+      });
     }
 
     return json({ error: "Ação inválida." }, 400);
   } catch (e) {
     // Nunca vaza segredo na mensagem de erro.
-    return json({ error: "Falha ao guardar o certificado.", detalhe: registrarFalhaInterna("certificado-fiscal", e) }, 500);
+    const falha = acaoDoPedido === "testar_conexao" ? "Falha ao testar a conexão com a Sefaz." : "Falha ao guardar o certificado.";
+    return json({ error: falha, detalhe: registrarFalhaInterna("certificado-fiscal", e) }, 500);
   }
 });

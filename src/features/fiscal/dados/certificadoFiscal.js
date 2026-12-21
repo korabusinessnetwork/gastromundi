@@ -64,3 +64,12 @@ export function enviarCsc(csc) {
 export function removerCertificado() {
   return chamar({ acao: "remover" });
 }
+
+/**
+ * Testa a conexão com a Sefaz com o certificado guardado (consulta de status
+ * do serviço, sem emitir nota). Só o dono. O resultado vem pronto para a
+ * tela: `{ ok:true, conectou, tom, mensagem }` ou `{ ok:false, erro }`.
+ */
+export function testarConexaoSefaz() {
+  return chamar({ acao: "testar_conexao" });
+}
