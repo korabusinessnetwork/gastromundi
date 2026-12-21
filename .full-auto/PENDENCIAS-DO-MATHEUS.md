@@ -5,7 +5,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## X. Avisos do Jarvas que valem a pena (rodada 219)
 
-1. **Aplicar a migration `20270219_jarvas_avisos_que_valem` depois do deploy do app.** O app novo funciona com e sem ela.
+1. **[feito em 2026-12-21, com a sua autorização, depois do deploy do app; conferido: as duas funções iguais às da migration, uma versão de cada, a de alertas como dono e a do que controla estoque como quem chama, as duas só para quem está logado, a CHECK com resolvido e substituido, o índice de um aviso aberto por situação, o vigia sem diferença e com a 20270219 registrada; o sino foi de 87 avisos abertos para 8, com 79 cópias fechadas pelo Jarvas]** **Aplicar a migration `20270219_jarvas_avisos_que_valem` depois do deploy do app.** O app novo funciona com e sem ela.
    Ela fecha as cópias abertas repetidas dos avisos (hoje 87 abertos em 80 situações) e os avisos diários que viram o
    resumo da semana, e cria o índice de um aviso aberto por situação.
 2. **Decidir (resíduo 14 da spec):** tirar o garçom da baixa recusada? Ele nunca baixa estoque no app, e com o limite

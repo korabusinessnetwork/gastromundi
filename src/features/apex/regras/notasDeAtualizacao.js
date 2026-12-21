@@ -38,6 +38,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "O aviso de estoque que acabou na venda chega também quando quem vende é o caixa, e um aviso inventado não esconde a falha de verdade de outra pessoa." },
       { tipo: "corrigido", texto: "Venda cancelada não conta mais nas tendências e nas previsões do Jarvas, e o aviso de cancelamentos por pessoa passa a contar a venda paga cancelada." },
       { tipo: "corrigido", texto: "Contas vencidas aparecem no sino pela data de vencimento, sem precisar abrir o Financeiro antes." },
+      { tipo: "interno", texto: "Os avisos do Jarvas por situação passaram a valer no banco em uso, e as cópias repetidas que estavam abertas foram fechadas." },
       { tipo: "interno", texto: "A emissão de nota fiscal passou por um diagnóstico completo, com o caminho até a primeira nota e o que fica com o estabelecimento e com o contador." },
     ],
   },

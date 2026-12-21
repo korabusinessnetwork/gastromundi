@@ -1,3 +1,11 @@
+## Merge da rodada 219 e migration 20270219 aplicada em produção, 2026-12-21
+- PR #311 mesclado na main depois do CI verde; a Vercel publicou o app e só então, com a autorização do dono, a
+  20270219 foi aplicada. Antes: CHECK de status antiga, sem o índice e sem as funções, 87 avisos abertos em 80
+  situações, vigia sem diferença, último aceite a 20270220. Depois: jarvas_registrar_alerta_estoque (SECURITY
+  DEFINER) e jarvas_estoque_controlado (SECURITY INVOKER) iguais às da migration, uma versão de cada, só para quem
+  está logado; a CHECK com resolvido e substituido; o índice jarvas_insights_aberto_por_chave; 8 avisos abertos e
+  79 fechados pelo Jarvas; vigia sem diferença e a 20270219 registrada.
+- Falta o dono: decidir o garçom na baixa recusada (seção X das pendências).
 ## Rodada 219, avisos do Jarvas que valem a pena, 2026-12-21
 - Frente 1 do raio-x do Jarvas. Decisões do dono: estoque não controlado decidido automaticamente (convite quando nada
   é controlado); no sino só os avisos que pedem ação, alta, queda e previsão de faturamento num resumo semanal; o
