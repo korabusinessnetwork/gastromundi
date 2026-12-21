@@ -1,8 +1,9 @@
 
-export default function FPct({ value, onChange, placeholder = "0,00" }) {
+export default function FPct({ id, value, onChange, placeholder = "0,00" }) {
   return (
     <div className="impostos-admin__pct-wrap">
       <input
+        id={id}
         type="number"
         min="0"
         max="100"
