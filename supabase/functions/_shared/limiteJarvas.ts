@@ -89,6 +89,8 @@ export const LIMITES_DO_CONTEXTO = {
   contas: 10,
   estoque: 30,
   metodos: 10,
+  /** Ids de forma de pagamento lidos por janela: o retrato manda até 30, para somar pelo nome antes de cortar em 10. */
+  metodosLidos: 30,
   maisVendidosHoje: 5,
   maisVendidosMes: 10,
   maisVendidos30Dias: 15,
@@ -198,6 +200,19 @@ function somarPorNome(pares: Array<[string, number | null]>): Objeto {
     }
   }
   return Object.fromEntries(soma);
+}
+
+/**
+ * As `quantas` formas que mais entraram, pelo nome que vai à IA, e quantos
+ * nomes ficaram de fora (ajuste da revisão de segurança, ponto 4). Soma pelo
+ * nome antes de cortar: o id antigo de uma forma recriada, que no retrato
+ * vinha depois da 10ª, soma no nome dela em vez de contar como uma forma de
+ * fora. O valor que não é número vai por último.
+ */
+function formasPorNome(pares: Array<[string, number | null]>, quantas: number): { formas: Objeto; fora: number } {
+  const valor = (v: unknown) => (typeof v === "number" ? v : -Infinity);
+  const somadas = Object.entries(somarPorNome(pares)).sort((a, b) => (valor(a[1]) === valor(b[1]) ? 0 : valor(b[1]) > valor(a[1]) ? 1 : -1));
+  return { formas: Object.fromEntries(somadas.slice(0, quantas)), fora: Math.max(0, somadas.length - quantas) };
 }
 
 const DIAS_DA_SEMANA = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
@@ -342,11 +357,14 @@ export function resumoDosAlertas(linhas: unknown, total: unknown) {
   return saida;
 }
 
-/** Até 10 formas de pagamento de um objeto { metodo: valor }, com o nome da tela, somadas pelo nome. */
+/**
+ * As 10 formas de pagamento que mais entraram, de um objeto { metodo: valor },
+ * com o nome da tela, somadas pelo nome antes do corte (lê até 30 ids).
+ */
 function formasDePagamento(v: unknown, rotulos: unknown): Objeto | null {
   if (!ehObjeto(v)) return null;
-  return somarPorNome(Object.entries(v).slice(0, LIMITES_DO_CONTEXTO.metodos)
-    .map(([metodo, valor]) => [nomeDoMetodo(metodo, rotulos), n2OuNulo(valor)]));
+  return formasPorNome(Object.entries(v).slice(0, LIMITES_DO_CONTEXTO.metodosLidos)
+    .map(([metodo, valor]) => [nomeDoMetodo(metodo, rotulos), n2OuNulo(valor)]), LIMITES_DO_CONTEXTO.metodos).formas;
 }
 
 /**
@@ -391,11 +409,16 @@ function periodoParaJarvas(p: unknown, comparacao: unknown, rotulo: string | nul
     saida[rotulo] = { faturamento: n2(comparacao.faturamento), vendas: inteiro(comparacao.numero_vendas) };
   }
   if (!opcoes.curto) {
-    const metodos = lista(p.por_metodo).slice(0, LIMITES_DO_CONTEXTO.metodos);
-    saida.por_forma_de_pagamento = somarPorNome(metodos.map((m) => [nomeDoMetodo(m.metodo, opcoes.rotulos), n2(m.total)]));
-    // O retrato lista as 10 formas que mais entraram e diz quantas houve.
-    const formas = inteiro(p.formas_de_pagamento);
-    if (formas > metodos.length) saida.formas_de_pagamento_fora_da_lista = formas - metodos.length;
+    // O retrato lista até 30 ids, dos que mais entraram, e diz quantos houve.
+    // Vão à IA os 10 nomes que mais entraram, já somados, e quantos nomes
+    // ficaram de fora; cada id que o retrato não mandou conta um nome, para
+    // nunca dizer menos do que ficou de fora (ajuste da revisão de segurança,
+    // ponto 4: antes a conta era de ids, e a lista ia somada pelo nome).
+    const metodos = lista(p.por_metodo).slice(0, LIMITES_DO_CONTEXTO.metodosLidos);
+    const { formas, fora } = formasPorNome(metodos.map((m) => [nomeDoMetodo(m.metodo, opcoes.rotulos), n2(m.total)]), LIMITES_DO_CONTEXTO.metodos);
+    saida.por_forma_de_pagamento = formas;
+    const naoLidas = Math.max(0, inteiro(p.formas_de_pagamento) - metodos.length);
+    if (fora + naoLidas > 0) saida.formas_de_pagamento_fora_da_lista = fora + naoLidas;
     const origens: Objeto = {};
     for (const o of lista(p.por_origem).slice(0, 5)) {
       origens[ORIGENS[String(o.origem)] ?? cortarTexto(o.origem, 20)] = { vendas: inteiro(o.quantidade), faturamento: n2(o.total) };
@@ -493,10 +516,47 @@ function estoqueCriticoParaJarvas(e: unknown) {
 type LeituraSecundaria = { linhas: unknown; erro: unknown };
 
 /**
+ * As telas cuja permissão o retrato confere, com o rótulo da tela de
+ * Usuários (PERMISSION_LABELS de src/constants/roles.js). Ajuste da revisão de
+ * segurança (A-1): o gerente com o Financeiro desligado lia as contas pela
+ * conversa do Jarvas.
+ */
+const TELAS_COM_PERMISSAO = {
+  relatorio: "Relatórios",
+  financeiro: "Financeiro",
+  estoque: "Estoque",
+  pdv: "Frente de Caixa (PDV)",
+} as const;
+type TelaComPermissao = keyof typeof TELAS_COM_PERMISSAO;
+
+/**
+ * O que vai no lugar de um bloco que a pessoa não pode ver: diz à IA que é
+ * falta de permissão, e onde o administrador libera, e não que a leitura
+ * falhou (sem travessão nem emoji, porque a IA repete).
+ */
+export function semPermissao(tela: TelaComPermissao): string {
+  return `sem permissão: quem pergunta não tem a permissão ${TELAS_COM_PERMISSAO[tela]}, que o administrador libera em Configurações, Usuários`;
+}
+
+/**
+ * Se o bloco pode ir à IA: a permissão lida pelo retrato no cadastro do login
+ * (`permissoes`, só `true` vale sim) e o bloco sem a marca do banco. As duas
+ * conferências valem, e a falta de qualquer uma fecha: retrato sem
+ * `permissoes` não libera nada.
+ */
+function liberado(r: Objeto, tela: TelaComPermissao, ...blocos: unknown[]): boolean {
+  if (!ehObjeto(r.permissoes) || r.permissoes[tela] !== true) return false;
+  return !blocos.some((b) => ehObjeto(b) && b.sem_permissao === true);
+}
+
+/**
  * O contexto enxuto da pergunta paga, montado a partir do retrato do negócio
  * e das duas leituras secundárias (fechamentos e alertas). Leitura que falhou
  * vai como SEM_LEITURA, nunca como zero. Banco sem o retrato: vendas, caixa,
- * contas e estoque vão como não lidos, e o resto segue.
+ * contas, estoque e fechamentos vão como não lidos, e o resto segue. Cada
+ * bloco só vai com a permissão da tela (ajuste da revisão de segurança, A-1):
+ * vendas e fechamentos com Relatórios, caixa com Frente de Caixa, contas com
+ * Financeiro e estoque com Estoque; sem ela, vai `semPermissao`.
  */
 export function montarContextoJarvas(p: {
   estabelecimento: unknown;
@@ -519,12 +579,20 @@ export function montarContextoJarvas(p: {
     agora: `${quando.legivel}, no horário do estabelecimento`,
     hoje: quando.hoje,
     ontem: quando.ontem,
-    vendas: r ? vendasParaJarvas(r, rotulos) : SEM_LEITURA,
-    caixa: r ? caixaParaJarvas(r.caixa, quando.fuso) : SEM_LEITURA,
-    contas: r && ehObjeto(r.contas) ? contasParaJarvas(r.contas) : SEM_LEITURA,
-    estoque_critico: r ? estoqueCriticoParaJarvas(r.estoque_critico) : SEM_LEITURA,
-    ultimos_fechamentos: p.fechamentos.erro || !Array.isArray(p.fechamentos.linhas)
-      ? SEM_LEITURA
+    vendas: !r ? SEM_LEITURA
+      : !liberado(r, "relatorio", r.periodos, r.por_dia_do_mes) ? semPermissao("relatorio")
+      : vendasParaJarvas(r, rotulos),
+    caixa: !r ? SEM_LEITURA : !liberado(r, "pdv", r.caixa) ? semPermissao("pdv") : caixaParaJarvas(r.caixa, quando.fuso),
+    contas: !r ? SEM_LEITURA
+      : !liberado(r, "financeiro", r.contas) ? semPermissao("financeiro")
+      : ehObjeto(r.contas) ? contasParaJarvas(r.contas) : SEM_LEITURA,
+    estoque_critico: !r ? SEM_LEITURA
+      : !liberado(r, "estoque", r.estoque_critico) ? semPermissao("estoque")
+      : estoqueCriticoParaJarvas(r.estoque_critico),
+    // Os fechamentos não vêm do retrato, mas a tela deles é a do Relatório:
+    // sem o retrato, a permissão não pôde ser conferida, e eles não vão.
+    ultimos_fechamentos: !r || p.fechamentos.erro || !Array.isArray(p.fechamentos.linhas) ? SEM_LEITURA
+      : !liberado(r, "relatorio") ? semPermissao("relatorio")
       : fechamentosParaJarvas(p.fechamentos.linhas, quando.fuso, rotulos),
     alertas_abertos: p.alertas.erro || !Array.isArray(p.alertas.linhas)
       ? SEM_LEITURA
@@ -666,4 +734,25 @@ export function avisoDeLeitura(nome: string, erro: unknown): Error {
   const aviso = new Error(`A leitura ${nome} falhou: código ${codigo ?? "desconhecido"}`);
   aviso.name = "ErroDeLeituraDoJarvas";
   return aviso;
+}
+
+type Aviso = (erro: Error) => void;
+
+/**
+ * Avisa a equipe das leituras do contexto que deram errado, cada assunto no
+ * seu intervalo de um minuto (ajuste da revisão de segurança, A-2): o retrato
+ * ausente (banco sem a migration 20270221) no dele, os fechamentos e os avisos
+ * que falharam no de leitura. Nenhum dos dois usa o da configuração da IA, que
+ * fica livre para a chave caída, o crédito e o modelo: antes o retrato ausente
+ * usava esse e, vindo antes em toda pergunta, calava o aviso da chave. Recebe
+ * os três intervalos da função para o teste ver que nenhum aviso de leitura
+ * sai pelo da configuração.
+ */
+export function avisarLeiturasDoContexto(
+  avisos: { configuracao: Aviso; leitura: Aviso; retratoAusente: Aviso },
+  p: { retrato: LeituraDoRetrato; erroDoRetrato: unknown; erroDosFechamentos: unknown; erroDosAlertas: unknown },
+): void {
+  if (p.retrato.estado === "ausente") avisos.retratoAusente(avisoDeLeitura("retrato do negócio (migration 20270221 pendente)", p.erroDoRetrato));
+  if (p.erroDosFechamentos) avisos.leitura(avisoDeLeitura("fechamentos", p.erroDosFechamentos));
+  if (p.erroDosAlertas) avisos.leitura(avisoDeLeitura("alertas", p.erroDosAlertas));
 }

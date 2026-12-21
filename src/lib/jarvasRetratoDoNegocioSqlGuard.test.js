@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { describe, it, expect } from "vitest";
+import { ROLES } from "@/constants/roles";
 
 /**
  * Guard da 20270221 (rodada 221): o assistente do Jarvas com números certos.
@@ -116,7 +117,7 @@ describe("20270221: o retrato do negócio", () => {
   });
 
   it("toda leitura filtra o estabelecimento além da RLS", () => {
-    for (const tabela of ["vendas", "venda_pagamentos", "venda_itens", "config", "caixa_movimentos", "lancamentos", "estoque", "products", "config_delivery"]) {
+    for (const tabela of ["vendas", "venda_pagamentos", "venda_itens", "config", "caixa_movimentos", "lancamentos", "estoque", "products", "config_delivery", "users", "role_permissions"]) {
       const usos = [...corpo().matchAll(new RegExp(`(?:FROM|JOIN) public\\.${tabela} (\\w+)`, "g"))];
       expect(usos.length, tabela).toBeGreaterThan(0);
       for (const [, alias] of usos) expect(corpo(), `${tabela} ${alias}`).toContain(`${alias}.tenant_id = v_tenant`);
@@ -132,8 +133,9 @@ describe("20270221: o retrato do negócio", () => {
     expect(corpo()).toContain("date_trunc('day', v_local) AT TIME ZONE v_fuso");
   });
 
-  it("contas só para a gerência; para o resto vão vazias, nunca zeradas", () => {
-    expect(corpo()).toMatch(/IF v_papel IN \('admin', 'gerente'\) THEN/);
+  it("contas só para a gerência com a permissão Financeiro; para o resto vão marcadas sem permissão, nunca zeradas (A-1)", () => {
+    expect(corpo()).toMatch(/IF v_papel IN \('admin', 'gerente'\) AND v_pode_financeiro IS TRUE THEN/);
+    expect(corpo()).toMatch(/ELSE\s+v_contas := '\{"sem_permissao": true\}'::jsonb;\s+END IF;/);
     expect(corpo()).toContain("l.status IN ('previsto', 'vencido')");
     expect(corpo()).toContain("l.status = 'vencido' OR (l.status = 'previsto' AND l.vencimento < v_dia)");
   });
@@ -162,7 +164,9 @@ describe("20270221: o retrato do negócio", () => {
     expect(corpo()).not.toMatch(/left\(p\.metodo/);
     expect(corpo()).toMatch(/GROUP BY p\.metodo\b/);
     expect(corpo()).toContain("'formas_de_pagamento', (SELECT count(*) FROM pm)");
-    expect(corpo()).toMatch(/FROM pm ORDER BY pm\.total DESC, pm\.metodo LIMIT 10/);
+    // Até 30 ids, para a função de borda somar pelo nome antes de cortar em
+    // 10 (ajuste da revisão de segurança, ponto 4).
+    expect(corpo()).toMatch(/FROM pm ORDER BY pm\.total DESC, pm\.metodo LIMIT 30/);
   });
 
   it("os nomes que o estabelecimento deu às formas de pagamento vêm junto, só os dele, cortados e com teto", () => {
@@ -171,6 +175,58 @@ describe("20270221: o retrato do negócio", () => {
     expect(corpo()).toMatch(/jsonb_typeof\(c\.value\) = 'array'/);
     expect(corpo()).toMatch(/LIMIT 100\) g/);
     expect(corpo()).toContain("'rotulos_de_pagamento', v_rotulos");
+  });
+});
+
+// Ajuste da revisão de segurança (A-1): o gerente com o Financeiro desligado
+// lia as contas pela conversa do Jarvas. Cada bloco do retrato sai só para
+// quem tem a permissão da tela, lida no cadastro do login como o app lê
+// (mesclarPermissoes) e como a estoque_quem_ajusta confere (20270211).
+const TELAS_DO_RETRATO = { relatorio: ["v_periodos", "v_por_dia"], pdv: ["v_caixa"], financeiro: ["v_contas"], estoque: ["v_estoque"] };
+
+describe("20270221: cada bloco do retrato com a permissão da tela (A-1)", () => {
+  const corpo = () => corpoDe(RETRATO);
+
+  it("lê o cadastro ativo do login neste estabelecimento: sem ele, nenhuma permissão", () => {
+    const quem = corpo().match(/SELECT u\.role, u\.permissions\s+INTO v_cargo, v_pessoa\s+FROM public\.users u\s+WHERE ([^;]*);/)?.[1] ?? "";
+    expect(quem).toMatch(/u\.auth_id = auth\.uid\(\)/);
+    expect(quem).toMatch(/u\.tenant_id = v_tenant/);
+    expect(quem).toMatch(/u\.active IS TRUE/);
+    expect(corpo()).toMatch(/FROM public\.role_permissions rp\s+WHERE rp\.tenant_id = v_tenant\s+AND rp\.role = v_cargo;/);
+    expect(corpo()).toMatch(/WHEN v_cargo IS NULL THEN false/);
+  });
+
+  it("a permissão é a do funcionário, senão a do cargo neste estabelecimento, senão o padrão do cargo; só true vale sim", () => {
+    expect(corpo()).toMatch(new RegExp([
+      "WHEN v_cargo IS NULL THEN false\\s+",
+      "WHEN jsonb_typeof\\(v_pessoa\\) = 'object' AND v_pessoa \\? t\\.chave THEN COALESCE\\(v_pessoa ->> t\\.chave = 'true', false\\)\\s+",
+      "WHEN jsonb_typeof\\(v_matriz\\) = 'object' AND v_matriz \\? t\\.chave THEN COALESCE\\(v_matriz ->> t\\.chave = 'true', false\\)\\s+",
+      "ELSE v_cargo = ANY \\(t\\.padrao\\)",
+    ].join("")));
+  });
+
+  it("o padrão de cada cargo é o do app (roles.js)", () => {
+    const valores = corpo().match(/FROM \(VALUES ([\s\S]*?)\) AS t\(chave, padrao\)/)?.[1] ?? "";
+    const lidos = Object.fromEntries([...valores.matchAll(/\('(\w+)', ARRAY\[([^\]]*)\]\)/g)]
+      .map((m) => [m[1], [...m[2].matchAll(/'(\w+)'/g)].map((c) => c[1]).sort().join()]));
+    expect(Object.keys(lidos).sort()).toEqual(Object.keys(TELAS_DO_RETRATO).sort());
+    for (const chave of Object.keys(TELAS_DO_RETRATO)) {
+      const doApp = Object.keys(ROLES).filter((cargo) => ROLES[cargo].permissions[chave] === true).sort().join();
+      expect(lidos[chave], chave).toBe(doApp);
+    }
+  });
+
+  it("sem a permissão, o bloco vai marcado sem permissão, nunca vazio nem zerado", () => {
+    const condicao = { relatorio: "v_pode_relatorio IS TRUE", pdv: "v_pode_pdv IS NOT TRUE", estoque: "v_pode_estoque IS TRUE" };
+    for (const [chave, blocos] of Object.entries(TELAS_DO_RETRATO)) {
+      expect(corpo(), chave).toContain(`v_pode_${chave} := (v_permissoes ->> '${chave}')::boolean;`);
+      for (const bloco of blocos) expect(corpo(), bloco).toMatch(new RegExp(`${bloco} := '\\{"sem_permissao": true\\}'::jsonb;`));
+      if (condicao[chave]) expect(corpo(), chave).toContain(`IF ${condicao[chave]} THEN`);
+    }
+  });
+
+  it("devolve as permissões lidas, para a função de borda e a rodada 217", () => {
+    expect(corpo()).toContain("'permissoes', v_permissoes");
   });
 });
 

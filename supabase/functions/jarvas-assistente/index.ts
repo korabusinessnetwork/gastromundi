@@ -37,6 +37,7 @@ import {
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import {
   aplicarTetoDoBloco,
+  avisarLeiturasDoContexto,
   avisoDeLeitura,
   decidirCotaJarvas,
   devolucaoDaPergunta,
@@ -61,6 +62,10 @@ const avisarConfiguracao = criarAvisoComIntervalo((erro) => avisarSentry("jarvas
 // Leitura do banco que falhou (rodada 221, A-3): outro intervalo, para um
 // aviso de leitura não calar o de configuração.
 const avisarLeitura = criarAvisoComIntervalo((erro) => avisarSentry("jarvas-assistente", erro));
+// Banco sem a migration 20270221 (retrato ausente): o terceiro intervalo. Ele
+// dispara em toda pergunta, antes da IA; no intervalo da configuração, calava
+// o aviso da chave caída (ajuste da revisão de segurança da rodada 221, A-2).
+const avisarRetratoAusente = criarAvisoComIntervalo((erro) => avisarSentry("jarvas-assistente", erro));
 
 Deno.serve(async (req) => {
   const corsHeaders = montarCorsHeaders(req.headers.get("Origin"), ORIGENS_PERMITIDAS);
@@ -159,12 +164,17 @@ Deno.serve(async (req) => {
       avisarLeitura(avisoDeLeitura("retrato do negócio", retratoRes.error));
       return json({ error: "Não consegui ler os números do estabelecimento agora. Tente de novo em instantes." }, 503);
     }
-    if (retrato.estado === "ausente") avisarConfiguracao(avisoDeLeitura("retrato do negócio (migration 20270221 pendente)", retratoRes.error));
-    if (fechRes.error) avisarLeitura(avisoDeLeitura("fechamentos", fechRes.error));
-    if (alertasRes.error) avisarLeitura(avisoDeLeitura("alertas", alertasRes.error));
+    avisarLeiturasDoContexto(
+      { configuracao: avisarConfiguracao, leitura: avisarLeitura, retratoAusente: avisarRetratoAusente },
+      { retrato, erroDoRetrato: retratoRes.error, erroDosFechamentos: fechRes.error, erroDosAlertas: alertasRes.error },
+    );
 
     // Nome do estabelecimento e da pessoa entram como DADO, no bloco
-    // delimitado, e não mais na frase das regras (rodada 216).
+    // delimitado, e não mais na frase das regras (rodada 216). Cada bloco só
+    // vai com a permissão da tela que o retrato leu no cadastro do login:
+    // vendas e fechamentos com Relatórios, caixa com Frente de Caixa, contas
+    // com Financeiro e estoque com Estoque (ajuste da revisão de segurança da
+    // rodada 221, A-1).
     const contexto = aplicarTetoDoBloco(montarContextoJarvas({
       estabelecimento: tenantRes.error ? null : tenantRes.data?.nome,
       pessoa: { nome: callerData.name ?? null, cargo: callerData.role ?? null },

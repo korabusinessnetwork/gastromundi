@@ -33,6 +33,21 @@ CREATE OR REPLACE FUNCTION teste.como_funcionario112(p_papel text, p_tenant uuid
     'app_metadata', json_build_object('gastro_role', p_papel, 'tenant_id', p_tenant)
   )::text, true);
 $$;
+-- JWT de um funcionário com cadastro ativo no estabelecimento, criado na
+-- transação se ainda não existir (ajuste da revisão de segurança: o retrato
+-- confere no cadastro do login a permissão de cada tela, e login sem cadastro
+-- não vê bloco nenhum).
+CREATE OR REPLACE FUNCTION teste.como112(p_papel text, p_tenant uuid) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  v_sub uuid := md5('cenario 112 ' || p_papel || ' ' || p_tenant)::uuid;
+BEGIN
+  INSERT INTO auth.users (id, email) VALUES (v_sub, 'c112-' || p_papel || '-' || left(p_tenant::text, 8) || '@loja.test')
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.users (name, username, role, active, tenant_id, auth_id)
+  VALUES ('Cadastro ' || p_papel, 'c112_' || p_papel || '_' || left(p_tenant::text, 8), p_papel, true, p_tenant, v_sub)
+  ON CONFLICT (auth_id) DO NOTHING;
+  PERFORM teste.como_funcionario112(p_papel, p_tenant, v_sub);
+END $$;
 -- O retrato como quem está logado: o json, ou {"erro": "SQLSTATE mensagem"}.
 CREATE OR REPLACE FUNCTION teste.retrato112(p_agora timestamptz, p_limite_estoque integer DEFAULT 30) RETURNS jsonb LANGUAGE plpgsql AS $$
 BEGIN
@@ -130,7 +145,7 @@ $$;
 BEGIN;
 SELECT teste.vendas112();
 SELECT teste.fuso112(:A, 'America/Sao_Paulo');
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE r112 ON COMMIT DROP AS SELECT teste.retrato112(:AGORA) AS r;
 RESET ROLE;
 SELECT teste.conferir((SELECT r ->> 'erro' IS NULL AND (r ->> 'versao')::int = 1 FROM r112),
@@ -185,21 +200,21 @@ BEGIN;
 SELECT teste.vendas112();
 SELECT teste.venda112('v112-a9', :A, '2026-12-20 00:10-03', 12, 'pix');
 SELECT teste.fuso112(:A, 'America/Manaus');
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE r112 ON COMMIT DROP AS SELECT teste.retrato112('2026-12-20 00:30-03') AS r;
 RESET ROLE;
 SELECT teste.conferir((SELECT r ->> 'fuso' = 'America/Manaus' AND r ->> 'hoje' = '2026-12-19'
                               AND (teste.periodo112(r, 'hoje') ->> 'faturamento')::numeric = 162 FROM r112),
   '2. em Manaus, 0h30 de Brasília ainda é dia 19, e a venda das 23h10 locais conta em hoje');
 UPDATE public.config_delivery SET fuso = 'Lua/Base' WHERE tenant_id = :A;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE r112b ON COMMIT DROP AS SELECT teste.retrato112('2026-12-20 00:30-03') AS r;
 RESET ROLE;
 SELECT teste.conferir((SELECT r ->> 'fuso' = 'America/Sao_Paulo' AND r ->> 'hoje' = '2026-12-20'
                               AND (teste.periodo112(r, 'hoje') ->> 'faturamento')::numeric = 12 FROM r112b),
   '2. fuso que não existe cai em America/Sao_Paulo, sem quebrar');
 DELETE FROM public.config_delivery WHERE tenant_id = :A;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.retrato112('2026-12-20 00:30-03') ->> 'fuso' = 'America/Sao_Paulo',
   '2. sem a config do delivery, o fuso padrão');
 RESET ROLE;
@@ -208,7 +223,7 @@ ROLLBACK;
 -- 3. As janelas no fim do mês e na virada da semana, como o Painel.
 BEGIN;
 SELECT teste.fuso112(:A, 'America/Sao_Paulo');
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE r112 ON COMMIT DROP AS SELECT teste.retrato112('2027-03-31 15:00-03') AS r;
 RESET ROLE;
 SELECT teste.conferir((SELECT (teste.periodo112(r, 'mes_comparacao') ->> 'inicio')::timestamptz = '2027-02-01 00:00-03'
@@ -273,7 +288,7 @@ SELECT teste.conferir(teste.retrato112(NULL) -> 'caixa' = '{"aberto": false}'::j
 RESET ROLE;
 ROLLBACK;
 
--- 5. Contas vencidas e da semana, só para a gerência.
+-- 5. Contas vencidas e da semana, só para a gerência com a permissão Financeiro.
 BEGIN;
 SELECT teste.fuso112(:A, 'America/Sao_Paulo');
 INSERT INTO public.lancamentos (tenant_id, tipo, categoria, descricao, valor, competencia, vencimento, status) VALUES
@@ -286,7 +301,7 @@ INSERT INTO public.lancamentos (tenant_id, tipo, categoria, descricao, valor, co
   (:A, 'receita', 'Fiado', 'Cliente do fiado', 45, '2026-12-01', '2026-12-17', 'previsto'),
   (:A, 'despesa', 'Outros', 'Sem vencimento', 90, '2026-12-01', NULL, 'previsto'),
   (:B, 'despesa', 'Energia', 'Da loja B', 900, '2026-12-01', '2026-12-18', 'previsto');
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE r112 ON COMMIT DROP AS SELECT teste.retrato112(:AGORA) AS r;
 RESET ROLE;
 SELECT teste.conferir((SELECT r -> 'contas' -> 'a_pagar' = '{"vencidas": {"quantidade": 2, "total": 400}, "vencem_em_7_dias": {"quantidade": 1, "total": 80}}'::jsonb
@@ -295,9 +310,9 @@ SELECT teste.conferir((SELECT r -> 'contas' -> 'a_pagar' = '{"vencidas": {"quant
 SELECT teste.conferir((SELECT jsonb_path_query_array(r -> 'contas' -> 'lista', '$[*].valor') = '[100, 45, 300, 80]'::jsonb
                               AND (r -> 'contas' -> 'lista' -> 3 ->> 'vencida')::boolean IS FALSE FROM r112),
   '5. a lista começa pelas vencidas, da mais antiga à mais nova, e depois as da semana');
-SELECT teste.como('caixa', :A); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.retrato112(:AGORA) -> 'contas' = 'null'::jsonb,
-  '5. para o caixa as contas vão vazias, nunca zeradas');
+SELECT teste.como112('caixa', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.retrato112(:AGORA) -> 'contas' = '{"sem_permissao": true}'::jsonb,
+  '5. para o caixa as contas vão marcadas sem permissão, nunca zeradas');
 RESET ROLE;
 ROLLBACK;
 
@@ -321,7 +336,7 @@ INSERT INTO public.estoque (produto_id, quantidade, minimo, tenant_id) VALUES
   (112005, 0, 10, :A), (112006, 50, 10, :A), (112007, 2, 4, :A), (112099, 0, 10, :B);
 INSERT INTO public.estoque (produto_id, quantidade, minimo, tenant_id)
 SELECT 112010 + g, 3, 5, :A FROM generate_series(0, 29) g;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE r112 ON COMMIT DROP AS SELECT teste.retrato112(:AGORA) AS r, teste.retrato112(:AGORA, 100) AS todos;
 RESET ROLE;
 SELECT teste.conferir((SELECT (r -> 'estoque_critico' ->> 'total')::int = 35 AND jsonb_array_length(r -> 'estoque_critico' -> 'itens') = 30 FROM r112),
@@ -350,14 +365,14 @@ SELECT set_config('request.jwt.claims', '{"role": "authenticated", "sub": "c1120
 SELECT teste.conferir(teste.retrato112(:AGORA) ->> 'erro' = '42501 O retrato do negócio só sai dentro de um estabelecimento.',
   '7. sem estabelecimento no login, recusa em vez de devolver zero');
 RESET ROLE;
-SELECT teste.como('gerente', :B); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :B); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((teste.periodo112(teste.retrato112(:AGORA), 'hoje') ->> 'faturamento')::numeric = 500,
   '7. a gerência da loja B vê só a venda da loja B');
 RESET ROLE;
 INSERT INTO public.assinaturas (tenant_id, status, data_vencimento, carencia_dias)
 VALUES (:A, 'cancelado', current_date + 30, 3)
 ON CONFLICT (tenant_id) DO UPDATE SET status = 'cancelado';
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.retrato112(:AGORA) ->> 'erro' = '42501 O estabelecimento está bloqueado pela mensalidade, os números não podem ser lidos agora.',
   '7. com a mensalidade bloqueada, recusa em vez de dizer que não houve venda (A-3)');
 RESET ROLE;
@@ -391,7 +406,7 @@ SELECT teste.conferir(teste.contar112(:A, '2026-12-19', 'menu', 'Quanto vendi ho
 SELECT teste.conferir(teste.contar112(NULL, '2026-12-19', 'ia') = '22023 A contagem de uso precisa do estabelecimento e do dia.',
   '8. sem estabelecimento não grava');
 RESET ROLE;
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.contar112(:A, '2026-12-19', 'ia', NULL, 1, 1) LIKE '42501 permission denied%',
   '8. quem está logado não grava a contagem, nem a gerência');
 SELECT teste.conferir((SELECT count(*) FROM public.jarvas_contagem_de_uso) = 1,
@@ -401,11 +416,11 @@ SELECT teste.conferir(teste.recusa112($$INSERT INTO public.jarvas_contagem_de_us
                   AND teste.recusa112($$DELETE FROM public.jarvas_contagem_de_uso$$) LIKE '42501 permission denied%',
   '8. ninguém logado escreve direto na tabela');
 RESET ROLE;
-SELECT teste.como('caixa', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('caixa', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT count(*) FROM public.jarvas_contagem_de_uso) = 0,
   '8. o caixa não lê a contagem');
 RESET ROLE;
-SELECT teste.como('gerente', :B); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :B); SET LOCAL ROLE authenticated;
 SELECT teste.conferir((SELECT count(*) FROM public.jarvas_contagem_de_uso) = 0,
   '8. a gerência da loja B não lê a contagem da loja A');
 RESET ROLE;
@@ -427,7 +442,7 @@ SELECT teste.conferir(teste.recusa112($$SELECT public.limpar_jarvas_contagem_de_
 RESET ROLE;
 SELECT teste.conferir((SELECT array_agg((now() AT TIME ZONE 'America/Sao_Paulo')::date - dia ORDER BY dia DESC) FROM public.jarvas_contagem_de_uso WHERE tenant_id = :A) = ARRAY[0, 89, 90],
   '9. ficam os últimos 90 dias');
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa112($$SELECT public.limpar_jarvas_contagem_de_uso(90)$$) LIKE '42501 permission denied%',
   '9. quem está logado não chama a limpeza');
 RESET ROLE;
@@ -438,12 +453,14 @@ ROLLBACK;
 
 -- 10. Formas de pagamento pelo id inteiro, com quantas houve e o nome que o
 -- estabelecimento deu (ajuste 1 da revisão). Hoje: uma forma personalizada
--- com nome comprido (id de 80 caracteres) e mais 10 formas, 11 ao todo.
+-- com nome comprido (id de 80 caracteres) e mais 30 formas, 31 ao todo. A
+-- lista vai até 30, para a função de borda somar pelo nome antes de cortar
+-- em 10 (ajuste da revisão de segurança, ponto 4).
 BEGIN;
 SELECT teste.fuso112(:A, 'America/Sao_Paulo');
 SELECT teste.venda112('v112-f0', :A, '2026-12-19 09:00-03', 100, 'custom_' || repeat('cartao_da_loja_', 4) || '1783529650712');
 SELECT teste.venda112('v112-f' || g, :A, '2026-12-19 10:00-03'::timestamptz + make_interval(mins => g), 10 + g, 'forma112_' || lpad(g::text, 2, '0'))
-  FROM generate_series(1, 10) g;
+  FROM generate_series(1, 30) g;
 DELETE FROM public.config WHERE tenant_id IN (:A, :B) AND key = 'metodos_custom';
 INSERT INTO public.config (tenant_id, key, value) VALUES
   (:A, 'metodos_custom', jsonb_build_array(
@@ -453,16 +470,17 @@ INSERT INTO public.config (tenant_id, key, value) VALUES
     jsonb_build_object('id', 42, 'label', 'Id que não é texto'),
     '"lixo"'::jsonb)),
   (:B, 'metodos_custom', '[{"id": "custom_da_loja_b_112", "label": "Da loja B"}]');
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE r112 ON COMMIT DROP AS SELECT teste.retrato112(:AGORA) AS r;
 RESET ROLE;
 SELECT teste.conferir((SELECT teste.periodo112(r, 'hoje') -> 'por_metodo' -> 0
                               = jsonb_build_object('metodo', 'custom_' || repeat('cartao_da_loja_', 4) || '1783529650712', 'total', 100) FROM r112),
   '10. o id da forma de pagamento vem inteiro (80 caracteres), para achar o nome que o estabelecimento deu');
-SELECT teste.conferir((SELECT jsonb_array_length(teste.periodo112(r, 'hoje') -> 'por_metodo') = 10
-                              AND (teste.periodo112(r, 'hoje') ->> 'formas_de_pagamento')::int = 11
-                              AND NOT (teste.periodo112(r, 'hoje') -> 'por_metodo')::text LIKE '%forma112_01%' FROM r112),
-  '10. a lista vai até 10 formas, da que mais entrou, e diz que houve 11');
+SELECT teste.conferir((SELECT jsonb_array_length(teste.periodo112(r, 'hoje') -> 'por_metodo') = 30
+                              AND (teste.periodo112(r, 'hoje') ->> 'formas_de_pagamento')::int = 31
+                              AND NOT (teste.periodo112(r, 'hoje') -> 'por_metodo')::text LIKE '%forma112_01%'
+                              AND (teste.periodo112(r, 'hoje') -> 'por_metodo')::text LIKE '%forma112_02%' FROM r112),
+  '10. a lista vai até 30 formas, da que mais entrou, e diz que houve 31 (a função de borda soma pelo nome antes de cortar em 10)');
 SELECT teste.conferir((SELECT (teste.periodo112(r, 'ontem') ->> 'formas_de_pagamento')::int = 0
                               AND teste.periodo112(r, 'ontem') -> 'por_metodo' = '[]'::jsonb FROM r112),
   '10. sem venda na janela, zero formas e a lista vazia');
@@ -473,8 +491,87 @@ SELECT teste.conferir((SELECT r -> 'rotulos_de_pagamento' = jsonb_build_object(
 SELECT teste.conferir(NOT (SELECT r::text LIKE '%Da loja B%' FROM r112),
   '10. o nome que a loja B deu às formas dela não vai para a loja A');
 UPDATE public.config SET value = '{"id": "custom_x"}' WHERE tenant_id = :A AND key = 'metodos_custom';
-SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.como112('gerente', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.retrato112(:AGORA) -> 'rotulos_de_pagamento' = '{}'::jsonb,
   '10. metodos_custom fora do formato (não é lista) não quebra o retrato: nenhum nome');
+RESET ROLE;
+ROLLBACK;
+
+-- 11. Cada bloco do retrato só para quem tem a permissão da tela, lida no
+-- cadastro do login como o app lê (ajuste da revisão de segurança, A-1): as
+-- contas com Financeiro, as vendas e o dia a dia com Relatórios, o caixa com
+-- Frente de Caixa e o estoque com Estoque. A exceção do funcionário vale por
+-- cima do cargo do estabelecimento, que vale por cima do padrão do cargo.
+-- Antes, o gerente com o Financeiro desligado lia as contas pela conversa do
+-- Jarvas, com a tela Financeiro escondida para ele.
+BEGIN;
+SELECT teste.vendas112();
+SELECT teste.fuso112(:A, 'America/Sao_Paulo');
+SELECT teste.funcionarios112();
+DELETE FROM public.role_permissions WHERE tenant_id IN (:A, :B);
+INSERT INTO public.lancamentos (tenant_id, tipo, categoria, descricao, valor, competencia, vencimento, status) VALUES
+  (:A, 'despesa', 'Aluguel', 'Aluguel do salão', 750, '2026-12-01', '2026-12-22', 'previsto');
+-- Gil, gerente, com o Financeiro desligado só para ele.
+UPDATE public.users SET permissions = '{"financeiro": false}' WHERE id = 11202;
+SELECT teste.como_funcionario112('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE r112 ON COMMIT DROP AS SELECT teste.retrato112(:AGORA) AS r;
+RESET ROLE;
+SELECT teste.conferir((SELECT r -> 'contas' = '{"sem_permissao": true}'::jsonb AND NOT r::text LIKE '%Aluguel do salão%' FROM r112),
+  '11. o gerente com o Financeiro desligado não recebe as contas, nem a descrição de nenhuma (A-1)');
+SELECT teste.conferir((SELECT r -> 'permissoes' = '{"relatorio": true, "financeiro": false, "estoque": true, "pdv": true}'::jsonb
+                              AND (teste.periodo112(r, 'hoje') ->> 'faturamento')::numeric = 150
+                              AND r -> 'caixa' ? 'aberto' AND r -> 'estoque_critico' ? 'total' FROM r112),
+  '11. o resto do retrato continua, e ele diz o que a pessoa pode ver');
+-- O cargo gerente do estabelecimento com as quatro telas desligadas.
+UPDATE public.users SET permissions = NULL WHERE id = 11202;
+INSERT INTO public.role_permissions (tenant_id, role, permissions)
+VALUES (:A, 'gerente', '{"relatorio": false, "financeiro": false, "estoque": false, "pdv": false}');
+SELECT teste.como_funcionario112('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE r112b ON COMMIT DROP AS SELECT teste.retrato112(:AGORA) AS r;
+RESET ROLE;
+SELECT teste.conferir((SELECT r -> 'periodos' = '{"sem_permissao": true}'::jsonb AND r -> 'por_dia_do_mes' = '{"sem_permissao": true}'::jsonb
+                              AND r -> 'caixa' = '{"sem_permissao": true}'::jsonb AND r -> 'contas' = '{"sem_permissao": true}'::jsonb
+                              AND r -> 'estoque_critico' = '{"sem_permissao": true}'::jsonb
+                              AND NOT r::text LIKE '%Aluguel%' AND NOT r::text LIKE '%Hambúrguer%' FROM r112b),
+  '11. com Relatórios, Frente de Caixa, Financeiro e Estoque desligados no cargo, nenhum bloco sai, e nada vira zero');
+-- A exceção do funcionário vale por cima do cargo.
+UPDATE public.users SET permissions = '{"financeiro": true}' WHERE id = 11202;
+SELECT teste.como_funcionario112('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE r112c ON COMMIT DROP AS SELECT teste.retrato112(:AGORA) AS r;
+RESET ROLE;
+SELECT teste.conferir((SELECT r -> 'contas' -> 'lista' -> 0 ->> 'descricao' = 'Aluguel do salão'
+                              AND r -> 'periodos' = '{"sem_permissao": true}'::jsonb FROM r112c),
+  '11. com o Financeiro liberado só para ele, as contas voltam, e o resto segue o cargo');
+-- O cargo de outro estabelecimento não vale aqui.
+DELETE FROM public.role_permissions WHERE tenant_id = :A;
+UPDATE public.users SET permissions = NULL WHERE id = 11202;
+INSERT INTO public.role_permissions (tenant_id, role, permissions) VALUES (:B, 'gerente', '{"financeiro": false}');
+SELECT teste.como_funcionario112('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir((teste.retrato112(:AGORA) -> 'permissoes' ->> 'financeiro')::boolean IS TRUE,
+  '11. o cargo gerente da loja B, com o Financeiro desligado, não muda o gerente da loja A');
+RESET ROLE;
+-- Login sem cadastro neste estabelecimento, cadastro desativado e cargo rebaixado.
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.retrato112(:AGORA) -> 'permissoes' = '{"relatorio": false, "financeiro": false, "estoque": false, "pdv": false}'::jsonb
+                      AND teste.retrato112(:AGORA) -> 'contas' = '{"sem_permissao": true}'::jsonb
+                      AND teste.retrato112(:AGORA) -> 'periodos' = '{"sem_permissao": true}'::jsonb,
+  '11. login de gerente sem cadastro no estabelecimento não vê bloco nenhum');
+RESET ROLE;
+UPDATE public.users SET active = false WHERE id = 11202;
+SELECT teste.como_funcionario112('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.retrato112(:AGORA) -> 'permissoes' = '{"relatorio": false, "financeiro": false, "estoque": false, "pdv": false}'::jsonb,
+  '11. o cadastro desativado, com o token ainda valendo, não vê bloco nenhum');
+RESET ROLE;
+UPDATE public.users SET active = true, role = 'caixa' WHERE id = 11202;
+SELECT teste.como_funcionario112('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.retrato112(:AGORA) -> 'permissoes' = '{"relatorio": false, "financeiro": false, "estoque": false, "pdv": true}'::jsonb,
+  '11. rebaixado a caixa com o token de gerente ainda valendo: vale o cargo do cadastro');
+RESET ROLE;
+-- O caixa com o Financeiro liberado: a regra de lancamentos no banco é só da
+-- gerência, então as contas vão marcadas sem permissão, nunca zeradas.
+UPDATE public.users SET permissions = '{"financeiro": true}' WHERE id = 11201;
+SELECT teste.como_funcionario112('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.retrato112(:AGORA) -> 'contas' = '{"sem_permissao": true}'::jsonb,
+  '11. o caixa com o Financeiro liberado não recebe contas zeradas: vão marcadas sem permissão');
 RESET ROLE;
 ROLLBACK;

@@ -150,6 +150,8 @@ function retrato(extra = {}) {
         { produto_id: 8, nome: "Pão", quantidade: 3, minimo: 10 },
       ],
     },
+    // As permissões de tela de quem pergunta (ajuste da revisão de segurança, A-1).
+    permissoes: { relatorio: true, financeiro: true, estoque: true, pdv: true },
     ...extra,
   };
 }
@@ -420,14 +422,20 @@ describe("rodada 221: contexto enxuto da pergunta paga", () => {
     expect(SEM_LEITURA).toBe("não foi possível ler agora");
   });
 
-  it("banco sem o retrato: vendas, caixa, contas e estoque vão como não lidos, e o resto segue", () => {
-    const c = contexto({ retrato: { estado: "ausente" }, alertas: { linhas: [{ severidade: "danger", titulo: "Leite acabando" }], total: 1, erro: null } });
-    for (const k of ["vendas", "caixa", "contas", "estoque_critico"]) expect(c[k]).toBe(SEM_LEITURA);
+  it("banco sem o retrato: vendas, caixa, contas, estoque e fechamentos vão como não lidos, e o resto segue", () => {
+    const c = contexto({
+      retrato: { estado: "ausente" },
+      fechamentos: { linhas: [{ created_at: "2026-12-18T23:00:00Z", total_vendas: 1 }], erro: null },
+      alertas: { linhas: [{ severidade: "danger", titulo: "Leite acabando" }], total: 1, erro: null },
+    });
+    // Os fechamentos também: sem o retrato, a permissão Relatórios não pôde ser
+    // conferida (ajuste da revisão de segurança, A-1).
+    for (const k of ["vendas", "caixa", "contas", "estoque_critico", "ultimos_fechamentos"]) expect(c[k], k).toBe(SEM_LEITURA);
     expect(c.alertas_abertos.mais_graves).toEqual(["Leite acabando"]);
     expect(c.hoje).toBe("19/12/2026");
   });
 
-  it("contas sem permissão do cargo (o banco devolve vazio) não viram zero", () => {
+  it("contas fora do formato no retrato não viram zero", () => {
     const c = contexto({ retrato: { estado: "ok", retrato: retrato({ contas: null }) } });
     expect(c.contas).toBe(SEM_LEITURA);
   });
@@ -448,7 +456,7 @@ describe("rodada 221: teto do bloco de dados", () => {
     const nome = (i) => `${"Produto com nome bem comprido".padEnd(60, "x").slice(0, 55)} ${i}`;
     const top = Array.from({ length: 15 }, (_, i) => ({ produto_id: i, nome: nome(i), unidades: 999, receita: 99999.99 }));
     const horas = Array.from({ length: 24 }, (_, h) => ({ hora: h, quantidade: 99, total: 9999.99 }));
-    const metodos = Array.from({ length: 10 }, (_, i) => ({ metodo: `custom_${"forma".repeat(10)}_${i}`, total: 9999.99 }));
+    const metodos = formasDistintasNoMaximo();
     const p = periodo({ top_produtos: top, por_hora: horas, por_metodo: metodos });
     const dias = Array.from({ length: 31 }, (_, i) => ({ dia: `2026-12-${String(i + 1).padStart(2, "0")}`, total: 99999.99, quantidade: 999 }));
     const itens = Array.from({ length: 30 }, (_, i) => ({ produto_id: i, nome: nome(i), quantidade: 0, minimo: 10 }));
@@ -477,18 +485,29 @@ describe("rodada 221: teto do bloco de dados", () => {
     expect(limitado.estoque_critico.total).toBe(273);
   });
 
-  it("com os dados do estabelecimento no máximo, o estoque crítico e as contas chegam inteiros: sai antes o detalhe de ontem e da semana", () => {
+  it("com os dados do estabelecimento no máximo, sai antes o detalhe de ontem e da semana; as contas e o estoque encolhem depois, sempre com o total", () => {
     // Nome do estabelecimento e alertas normais; vendas, contas e estoque no
-    // máximo que o banco devolve (as 30 linhas do estoque crítico, as 10 contas).
+    // máximo que o banco devolve (as 30 linhas do estoque crítico, as 10 contas,
+    // 10 formas de pagamento de nome distinto em 60 letras). Ajuste da revisão
+    // de segurança: com as 10 formas virando um nome só, este teste dizia que
+    // as contas e o estoque chegavam inteiros; com 10 nomes distintos, não chegam.
     const limitado = aplicarTetoDoBloco(contexto({ retrato: { estado: "ok", retrato: noTeto() } }));
     expect(JSON.stringify(limitado).length).toBeLessThanOrEqual(LIMITES_DO_CONTEXTO.tetoDoBloco);
-    expect(limitado.estoque_critico.linhas).toHaveLength(30);
-    expect(limitado.contas.lista.linhas).toHaveLength(10);
-    expect(limitado.resumido_por_tamanho).toContain("formas de pagamento e origem de ontem e da semana");
-    expect(limitado.resumido_por_tamanho).not.toContain("estoque crítico, só os 10 mais críticos");
+    expect(Object.keys(limitado.vendas.hoje.por_forma_de_pagamento)).toHaveLength(10);
+    expect(limitado.resumido_por_tamanho.slice(0, 4)).toEqual([
+      "por hora do mês",
+      "mais vendidos de hoje e de ontem",
+      "formas de pagamento e origem de ontem e da semana",
+      "mais vendidos do mês e dos 30 dias, só os 5 primeiros",
+    ]);
+    // As contas e o estoque encolhem só depois, e dizem quantos são ao todo.
+    expect(limitado.contas.lista).toMatchObject({ total: 11, mostrando: 5 });
+    expect(limitado.contas.lista.linhas).toHaveLength(5);
+    expect(limitado.estoque_critico).toMatchObject({ total: 273, mostrando: 10 });
+    expect(limitado.estoque_critico.observacao).toMatch(/Os 10 mais críticos de 273/);
     // O que fica sempre: hoje com as formas de pagamento, o caixa e o dia a dia do mês.
-    expect(limitado.vendas.hoje.por_forma_de_pagamento).toBeDefined();
     expect(limitado.vendas.este_mes.por_dia).toBeDefined();
+    expect(limitado.caixa.esperado_na_gaveta).toBe(140);
   });
 
   it("dentro do teto, o bloco passa sem mudança", () => {
@@ -633,6 +652,7 @@ describe("ajuste 1 da rodada 221: o teto do bloco vale também no pior caso de t
       },
       estoque_critico: { total: CONTAGEM, itens: Array.from({ length: 30 }, (_, i) => ({ produto_id: i, nome: t(60) + i, quantidade: DINHEIRO, minimo: DINHEIRO })) },
       rotulos_de_pagamento: Object.fromEntries(metodos.map((m, i) => [m.metodo, t(59) + i])),
+      permissoes: { relatorio: true, financeiro: true, estoque: true, pdv: true },
     };
     const fechamentos = Array.from({ length: 5 }, () => ({
       created_at: "2026-12-18T23:00:00Z", total_vendas: DINHEIRO, total_esperado: DINHEIRO, total_conferido: DINHEIRO, diferenca: DINHEIRO,
@@ -668,11 +688,35 @@ describe("ajuste 1 da rodada 221: o teto do bloco vale também no pior caso de t
   });
 
   it("com os dados reais no máximo, nenhum dos dois passos novos entra", () => {
-    const limitado = aplicarTetoDoBloco(contexto({ retrato: { estado: "ok", retrato: noTetoDoAjuste() } }));
+    // Ajuste da revisão de segurança, ponto 3: as 10 formas de pagamento com
+    // nomes distintos (antes viravam um nome só e o teste ficava mais leve que
+    // o máximo), 5 fechamentos com as 10 formas e 30 avisos abertos.
+    const metodos = formasDistintasNoMaximo();
+    const limitado = aplicarTetoDoBloco(contexto({
+      retrato: { estado: "ok", retrato: noTetoDoAjuste() },
+      fechamentos: {
+        linhas: Array.from({ length: 5 }, () => ({
+          created_at: "2026-12-18T23:00:00Z", total_vendas: 9999.99, total_esperado: 9999.99, total_conferido: 9999.99, diferenca: 0,
+          conferido_por_metodo: Object.fromEntries(metodos.map((m) => [m.metodo, 999.99])),
+        })),
+        erro: null,
+      },
+      alertas: { linhas: Array.from({ length: 30 }, (_, i) => ({ severidade: "warning", titulo: `Estoque de ${"Produto com nome bem comprido".padEnd(55, "x")} ${i} abaixo do mínimo` })), total: 30, erro: null },
+    }));
+    expect(JSON.stringify(limitado).length).toBeLessThanOrEqual(LIMITES_DO_CONTEXTO.tetoDoBloco);
+    expect(Object.keys(limitado.vendas.hoje.por_forma_de_pagamento)).toHaveLength(10);
+    expect(Object.keys(limitado.ultimos_fechamentos.ultimo_conferido_por_forma_de_pagamento)).toHaveLength(10);
     expect(limitado.resumido_por_tamanho ?? []).not.toContain("só os totais, sem as listas");
     expect(limitado.resumido_por_tamanho ?? []).not.toContain("nomes em 30 letras e as listas que restaram em 5 linhas");
   });
 });
+
+// 10 formas de pagamento com nomes distintos de 60 letras, o máximo que vai
+// à IA (ajuste da revisão de segurança, ponto 3: antes os 10 ids viravam o
+// mesmo nome ao tirar o número do fim e eram somados numa forma só).
+function formasDistintasNoMaximo() {
+  return Array.from({ length: 10 }, (_, i) => ({ metodo: `custom_forma_${"abcdefghij"[i]}_${"x".repeat(60)}_178352965071${i}`, total: 9999.99 }));
+}
 
 // O mesmo "no máximo" do teste do teto da construção: os nomes de 60 letras
 // comuns que um estabelecimento de verdade usa.
@@ -680,7 +724,7 @@ function noTetoDoAjuste() {
   const nome = (i) => `${"Produto com nome bem comprido".padEnd(60, "x").slice(0, 55)} ${i}`;
   const top = Array.from({ length: 15 }, (_, i) => ({ produto_id: i, nome: nome(i), unidades: 999, receita: 99999.99 }));
   const horas = Array.from({ length: 24 }, (_, h) => ({ hora: h, quantidade: 99, total: 9999.99 }));
-  const metodos = Array.from({ length: 10 }, (_, i) => ({ metodo: `custom_${"forma".repeat(10)}_${i}`, total: 9999.99 }));
+  const metodos = formasDistintasNoMaximo();
   const p = periodo({ top_produtos: top, por_hora: horas, por_metodo: metodos });
   const dias = Array.from({ length: 31 }, (_, i) => ({ dia: `2026-12-${String(i + 1).padStart(2, "0")}`, total: 99999.99, quantidade: 999 }));
   const itens = Array.from({ length: 30 }, (_, i) => ({ produto_id: i, nome: nome(i), quantidade: 0, minimo: 10 }));
@@ -692,3 +736,197 @@ function noTetoDoAjuste() {
     contas: { a_pagar: { vencidas: { quantidade: 10, total: 1 }, vencem_em_7_dias: { quantidade: 1, total: 1 } }, a_receber: { vencidas: { quantidade: 0, total: 0 }, vencem_em_7_dias: { quantidade: 0, total: 0 } }, lista },
   });
 }
+
+// ── Ajuste da revisão de segurança da rodada 221 ─────────────────────────
+// A-1: o gerente com o Financeiro desligado lia as contas pela conversa do
+// Jarvas. Cada bloco só vai à IA com a permissão da tela, que o retrato lê no
+// cadastro do login (permissoes) e marca no bloco ({"sem_permissao": true}).
+// A-2: com a migration pendente, o aviso do retrato ausente tomava o intervalo
+// do aviso de configuração da IA, e a chave caída nunca chegava à equipe.
+// Ponto 4: a contagem das formas fora da lista era de ids, e a lista vai
+// somada pelo nome.
+import { avisarLeiturasDoContexto, semPermissao } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
+import { consultarJarvas, criarAvisoComIntervalo, montarPedidoJarvas } from "../../../../supabase/functions/_shared/conversaJarvas.ts";
+import { vi } from "vitest";
+import { PERMISSION_LABELS } from "@/constants/roles";
+
+const SEM_NADA = { relatorio: false, financeiro: false, estoque: false, pdv: false };
+const comPermissoes = (permissoes, extra = {}) => contexto({ retrato: { estado: "ok", retrato: retrato({ permissoes, ...extra }) } });
+const MARCA = { sem_permissao: true };
+
+describe("ajuste da revisão de segurança da rodada 221: cada bloco com a permissão da tela (A-1)", () => {
+  it("o gerente sem a permissão Financeiro não recebe as contas, nem a descrição de nenhuma", () => {
+    const c = comPermissoes({ relatorio: true, financeiro: false, estoque: true, pdv: true }, { contas: MARCA });
+    expect(c.contas).toBe(semPermissao("financeiro"));
+    expect(JSON.stringify(c)).not.toContain("Conta de luz");
+    // O resto segue.
+    expect(c.vendas.hoje.faturamento).toBe(150);
+    expect(c.caixa.esperado_na_gaveta).toBe(140);
+    expect(c.estoque_critico.total).toBe(2);
+  });
+
+  it("diz à IA que é falta de permissão, e onde o administrador libera, e não que a leitura falhou", () => {
+    expect(semPermissao("financeiro")).toBe("sem permissão: quem pergunta não tem a permissão Financeiro, que o administrador libera em Configurações, Usuários");
+    expect(semPermissao("relatorio")).toContain("Relatórios");
+    expect(semPermissao("estoque")).toContain("Estoque");
+    expect(semPermissao("pdv")).toContain("Frente de Caixa (PDV)");
+    for (const chave of ["relatorio", "financeiro", "estoque", "pdv"]) {
+      expect(semPermissao(chave)).not.toBe(SEM_LEITURA);
+      expect(semPermissao(chave)).not.toMatch(/\u2014/);
+    }
+  });
+
+  it("o nome de cada tela é o mesmo da tela de Usuários (PERMISSION_LABELS do roles.js)", () => {
+    for (const chave of ["relatorio", "financeiro", "estoque", "pdv"]) {
+      expect(semPermissao(chave), chave).toContain(`a permissão ${PERMISSION_LABELS[chave]},`);
+    }
+  });
+
+  it("sem Relatórios, nem as vendas nem os fechamentos vão; sem Frente de Caixa, nem o caixa; sem Estoque, nem o estoque", () => {
+    const c = contexto({
+      retrato: { estado: "ok", retrato: retrato({ permissoes: SEM_NADA, periodos: MARCA, por_dia_do_mes: MARCA, caixa: MARCA, contas: MARCA, estoque_critico: MARCA }) },
+      fechamentos: { linhas: [{ created_at: "2026-12-18T23:00:00Z", total_vendas: 702.1, conferido_por_metodo: { pix: 400 } }], erro: null },
+    });
+    expect(c.vendas).toBe(semPermissao("relatorio"));
+    expect(c.ultimos_fechamentos).toBe(semPermissao("relatorio"));
+    expect(c.caixa).toBe(semPermissao("pdv"));
+    expect(c.contas).toBe(semPermissao("financeiro"));
+    expect(c.estoque_critico).toBe(semPermissao("estoque"));
+    expect(JSON.stringify(c)).not.toMatch(/702|400|Leite|Pão/);
+  });
+
+  it("mesmo com o bloco no retrato, sem a permissão lida nada vai (as duas conferências valem)", () => {
+    const c = comPermissoes(SEM_NADA);
+    expect(c.vendas).toBe(semPermissao("relatorio"));
+    expect(c.caixa).toBe(semPermissao("pdv"));
+    expect(c.contas).toBe(semPermissao("financeiro"));
+    expect(c.estoque_critico).toBe(semPermissao("estoque"));
+    expect(JSON.stringify(c)).not.toContain("Conta de luz");
+  });
+
+  it("o bloco marcado sem permissão nunca vira zero, mesmo com a permissão lida como sim", () => {
+    // O cadastro diz gerente e o token ainda diz caixa: a regra das contas no
+    // banco é da gerência, e o retrato marca as contas.
+    const c = comPermissoes({ relatorio: true, financeiro: true, estoque: true, pdv: true }, { contas: MARCA, estoque_critico: MARCA, caixa: MARCA });
+    expect(c.contas).toBe(semPermissao("financeiro"));
+    expect(c.estoque_critico).toBe(semPermissao("estoque"));
+    expect(c.caixa).toBe(semPermissao("pdv"));
+  });
+
+  it("sem as permissões no retrato, nenhum bloco nem os fechamentos vão (falha fechada)", () => {
+    const r = retrato();
+    delete r.permissoes;
+    const c = contexto({
+      retrato: { estado: "ok", retrato: r },
+      fechamentos: { linhas: [{ created_at: "2026-12-18T23:00:00Z", total_vendas: 702.1 }], erro: null },
+    });
+    for (const k of ["vendas", "caixa", "contas", "estoque_critico", "ultimos_fechamentos"]) expect(typeof c[k], k).toBe("string");
+    expect(c.contas).toBe(semPermissao("financeiro"));
+    expect(JSON.stringify(c)).not.toMatch(/702|Conta de luz/);
+  });
+
+  it("só true vale sim: texto, número ou nulo na permissão não liberam", () => {
+    for (const valor of ["true", 1, null, undefined, {}]) {
+      const c = comPermissoes({ relatorio: valor, financeiro: valor, estoque: valor, pdv: valor });
+      expect(c.contas, String(valor)).toBe(semPermissao("financeiro"));
+      expect(c.vendas, String(valor)).toBe(semPermissao("relatorio"));
+    }
+  });
+
+  it("o teto do bloco não quebra com os blocos sem permissão", () => {
+    const c = comPermissoes(SEM_NADA, { periodos: MARCA, por_dia_do_mes: MARCA, caixa: MARCA, contas: MARCA, estoque_critico: MARCA });
+    expect(aplicarTetoDoBloco(c)).toEqual(c);
+    expect(aplicarTetoDoBloco(c, 10).contas).toBe(semPermissao("financeiro"));
+  });
+});
+
+describe("ajuste da revisão de segurança da rodada 221: as formas fora da lista contadas pelo nome (ponto 4)", () => {
+  const dezNomes = Array.from({ length: 10 }, (_, i) => ({ metodo: `custom_forma_${"abcdefghij"[i]}_17835296507${i}`, total: 100 - i }));
+
+  it("o id antigo de uma forma recriada, além das 10 primeiras, soma no nome dela e não conta como fora da lista", () => {
+    // 11 ids na janela; o 11º é o id antigo da "Forma A", que está na lista.
+    const p = hojeCom([...dezNomes, { metodo: "custom_forma_a_1700000000000", total: 5 }], { formas_de_pagamento: 11 });
+    expect(Object.keys(p.por_forma_de_pagamento)).toHaveLength(10);
+    expect(p.por_forma_de_pagamento["Forma A"]).toBe(105);
+    expect(p).not.toHaveProperty("formas_de_pagamento_fora_da_lista");
+  });
+
+  it("com mais de 10 nomes, vão os 10 que mais entraram, já somados, e o resto conta como fora", () => {
+    // "Vale" vem em dois ids de 50: cada um sozinho ficaria abaixo da 10ª
+    // (91), somados (100) entram, e a "Forma J" sai.
+    const p = hojeCom([
+      ...dezNomes,
+      { metodo: "custom_vale_1", total: 50 },
+      { metodo: "custom_vale_2", total: 50 },
+      { metodo: "custom_nova_um_1", total: 1 },
+    ], { formas_de_pagamento: 13 });
+    expect(Object.keys(p.por_forma_de_pagamento)).toHaveLength(10);
+    expect(p.por_forma_de_pagamento.Vale).toBe(100);
+    expect(p.formas_de_pagamento_fora_da_lista).toBe(2);
+    expect(p.por_forma_de_pagamento).not.toHaveProperty("Forma J");
+    expect(p.por_forma_de_pagamento).not.toHaveProperty("Nova Um");
+  });
+
+  it("ids que o retrato não mandou contam um nome cada, para nunca dizer menos do que ficou de fora", () => {
+    const p = hojeCom(dezNomes, { formas_de_pagamento: 33 });
+    expect(p.formas_de_pagamento_fora_da_lista).toBe(23);
+  });
+
+  it("lê até 30 ids do retrato, como ele manda", () => {
+    const trinta = Array.from({ length: 31 }, (_, i) => ({ metodo: `custom_vale_${i}`, total: 1 }));
+    const p = hojeCom(trinta, { formas_de_pagamento: 31 });
+    expect(p.por_forma_de_pagamento).toEqual({ Vale: 30 });
+    expect(p.formas_de_pagamento_fora_da_lista).toBe(1);
+  });
+
+  it("no último fechamento, as formas também somam pelo nome antes de cortar em 10", () => {
+    const conferido = Object.fromEntries([...dezNomes.map((m) => [m.metodo, m.total]), ["custom_forma_a_1700000000000", 5]]);
+    const f = fechamentosParaJarvas([{ created_at: "2026-12-18T23:00:00Z", conferido_por_metodo: conferido }], "America/Sao_Paulo");
+    expect(Object.keys(f.ultimo_conferido_por_forma_de_pagamento)).toHaveLength(10);
+    expect(f.ultimo_conferido_por_forma_de_pagamento["Forma A"]).toBe(105);
+  });
+});
+
+describe("ajuste da revisão de segurança da rodada 221: o retrato ausente não cala o aviso de configuração da IA (A-2)", () => {
+  const pedido = montarPedidoJarvas({ modelo: "claude-haiku-5-5", dados: { vendas: SEM_LEITURA }, historico: [], pergunta: "Quanto vendi hoje?" });
+  const chaveCaida = async () => ({
+    ok: false, status: 401, json: async () => ({}),
+    text: async () => JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }),
+  });
+
+  it("com a migration pendente e a chave da IA caída, os dois avisos chegam à equipe, cada um no seu intervalo", async () => {
+    const erro = vi.spyOn(console, "error").mockImplementation(() => {});
+    let agora = 0;
+    const enviados = [];
+    const novo = () => criarAvisoComIntervalo((e) => enviados.push(e.message), 60_000, () => agora);
+    const avisos = { configuracao: novo(), leitura: novo(), retratoAusente: novo() };
+    // Uma pergunta a cada 20 s durante 5 minutos, na ordem do index.ts: as
+    // leituras do contexto, e depois a consulta à IA.
+    for (agora = 0; agora < 5 * 60_000; agora += 20_000) {
+      const erroDoRetrato = { code: "PGRST202" };
+      avisarLeiturasDoContexto(avisos, { retrato: lerRetrato(null, erroDoRetrato), erroDoRetrato, erroDosFechamentos: null, erroDosAlertas: null });
+      const leitura = await consultarJarvas({ fetch: chaveCaida, apiKey: "chave-falsa", pedido, avisarEquipe: avisos.configuracao });
+      expect(leitura.ok).toBe(false);
+    }
+    erro.mockRestore();
+    const daMigration = enviados.filter((m) => m.includes("migration 20270221 pendente"));
+    const daIa = enviados.filter((m) => m.startsWith("A API da IA recusou o pedido por configuração"));
+    expect(daMigration).toHaveLength(5);
+    expect(daIa).toHaveLength(5);
+  });
+
+  it("leitura de fechamentos ou de avisos que falhou usa o intervalo de leitura, e não o da IA nem o da migration", () => {
+    const chamadas = { configuracao: [], leitura: [], retratoAusente: [] };
+    const avisos = Object.fromEntries(Object.keys(chamadas).map((k) => [k, (e) => chamadas[k].push(e.message)]));
+    avisarLeiturasDoContexto(avisos, { retrato: { estado: "ok", retrato: retrato() }, erroDoRetrato: null, erroDosFechamentos: { code: "57014" }, erroDosAlertas: { code: "42P01" } });
+    expect(chamadas.leitura).toEqual(["A leitura fechamentos falhou: código 57014", "A leitura alertas falhou: código 42P01"]);
+    expect(chamadas.configuracao).toEqual([]);
+    expect(chamadas.retratoAusente).toEqual([]);
+  });
+
+  it("tudo lido, nenhum aviso", () => {
+    const avisar = vi.fn();
+    avisarLeiturasDoContexto({ configuracao: avisar, leitura: avisar, retratoAusente: avisar }, { retrato: { estado: "ok", retrato: retrato() }, erroDoRetrato: null, erroDosFechamentos: null, erroDosAlertas: null });
+    expect(avisar).not.toHaveBeenCalled();
+  });
+});

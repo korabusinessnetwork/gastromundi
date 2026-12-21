@@ -141,6 +141,15 @@ do banco, com as regras do Painel e do Relatório:
   até 30, sempre com o total.
 A mesma função serve às perguntas prontas do menu (rodada 217), sem a IA.
 
+**Cada parte só para quem pode ver a tela dela** (ajuste da revisão de segurança da rodada 221). O Jarvas
+nunca mostra pela conversa o que a tela esconde da pessoa: as vendas e os fechamentos exigem a permissão
+Relatórios, o caixa a Frente de Caixa, as contas a Financeiro (e o cargo de gerência) e o estoque a
+Estoque. A permissão é lida pelo banco no cadastro da pessoa, como o app lê em Configurações, Usuários: a
+exceção do funcionário, senão a do cargo no estabelecimento, senão o padrão do cargo. Sem ela, a parte não
+sai do banco, e o Jarvas responde que a pessoa não tem a permissão e que o administrador libera em
+Configurações, Usuários, nunca que não houve conta ou venda. Login sem cadastro ativo no estabelecimento
+não vê parte nenhuma.
+
 **Pergunta paga enxuta.** O que vai à IA leva a data e a hora local por extenso com hoje e ontem prontos,
 os avisos abertos só em contagem por gravidade mais o título dos 5 mais graves, os últimos fechamentos
 sem o nome nem o cargo de quem fechou, as listas com o total quando cortadas, cada texto de terceiro
@@ -148,13 +157,15 @@ cortado no servidor (60 caracteres por nome, 120 por título de aviso, sem carac
 teto para o bloco inteiro, que, quando passa, resume primeiro o que menos faz falta e diz o que resumiu; o
 último passo deixa só os totais, e com ele o teto vale para qualquer dado. **As formas de pagamento vão com
 o nome da tela**: o que o estabelecimento deu (o renomear vale), o do sistema ou o derivado do id, como o
-Relatório; duas com o mesmo nome (uma forma apagada e criada de novo, por exemplo) somam, e com mais de 10
-formas o bloco diz quantas ficaram de fora. As instruções ficam no
+Relatório; duas com o mesmo nome (uma forma apagada e criada de novo, por exemplo) somam antes de a lista
+ser cortada nas 10 que mais entraram, e o bloco diz quantas formas, pelo nome, ficaram de fora. As instruções ficam no
 cache de 5 minutos (iguais para todo estabelecimento); os dados nunca. **Leitura que falha nunca vira
 zero**: se o retrato não puder ser lido, a pergunta não é respondida, volta ao limite do dia e a tela
 diz "Não consegui ler os números do estabelecimento agora. Tente de novo em instantes."; se falhar uma
 leitura secundária (fechamentos, avisos), ela vai como "não foi possível ler agora" e a equipe é avisada
-pelo Sentry só com o nome da leitura e o código do erro.
+pelo Sentry só com o nome da leitura e o código do erro. Os avisos à equipe têm um intervalo de um minuto
+por assunto (configuração da IA, leitura que falhou, banco sem a migration do retrato), para um não calar o
+outro.
 
 **Perguntas que restam.** A resposta da função passa quantas perguntas livres restam no dia (o limite do
 plano menos as usadas), para a tela mostrar (rodada 217).

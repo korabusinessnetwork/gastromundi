@@ -832,3 +832,25 @@ describe("rodada 221: medida do pedido e contagem de tokens", () => {
     expect(await contarTokensDoPedido({ fetch: semNumero, apiKey: "k", pedido: pedido() })).toEqual({ ok: false, status: 200 });
   });
 });
+
+// Ajuste da revisão de segurança da rodada 221 (A-2): com a migration
+// pendente, o aviso do retrato ausente usava o intervalo do aviso de
+// configuração da IA e, vindo antes em toda pergunta, calava a chave caída. O
+// comportamento está em limiteJarvas.test.js (avisarLeiturasDoContexto); aqui,
+// que o index.ts liga cada assunto ao seu intervalo.
+describe("ajuste da revisão de segurança da rodada 221: cada aviso com o seu intervalo (A-2)", () => {
+  const fonte = readFileSync(join(__dirname, "../../../../supabase/functions/jarvas-assistente/index.ts"), "utf8")
+    .split("\n").filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join("\n");
+
+  it("três intervalos: configuração da IA, leitura que falhou e retrato ausente", () => {
+    for (const nome of ["avisarConfiguracao", "avisarLeitura", "avisarRetratoAusente"]) {
+      expect(fonte, nome).toMatch(new RegExp(`const ${nome} = criarAvisoComIntervalo\\(\\(erro\\) => avisarSentry\\("jarvas-assistente", erro\\)\\);`));
+    }
+  });
+
+  it("as leituras do contexto avisam pela regra testada, cada assunto no seu intervalo", () => {
+    expect(fonte).toMatch(/avisarLeiturasDoContexto\(\s*\{ configuracao: avisarConfiguracao, leitura: avisarLeitura, retratoAusente: avisarRetratoAusente \}/);
+    expect(fonte).not.toMatch(/avisarConfiguracao\(avisoDeLeitura\(/);
+    expect(fonte).toMatch(/consultarJarvas\(\{[^}]*avisarEquipe: avisarConfiguracao/);
+  });
+});

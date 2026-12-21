@@ -42,15 +42,26 @@
 --      local);
 --    - as contas a pagar e a receber vencidas e que vencem nos próximos 7
 --      dias, com a lista (até 10), só para admin e gerente (a RLS de
---      lancamentos já é dessa gente; para outro cargo vão vazias, nunca
---      zeradas), com a regra do Financeiro (resumirContasEmAberto);
+--      lancamentos já é dessa gente) com a permissão Financeiro, com a regra
+--      do Financeiro (resumirContasEmAberto);
 --    - o estoque crítico (no mínimo ou abaixo), só de produto ativo, já com o
 --      nome, do zerado à maior falta em relação ao mínimo, cortado em 30, com
 --      o total;
---    - as formas de pagamento pelo id inteiro, até 10 por janela com quantas
+--    - as formas de pagamento pelo id inteiro, até 30 por janela com quantas
 --      houve, e os nomes que o estabelecimento deu às personalizadas
 --      (config.metodos_custom), para o Jarvas usar o mesmo nome da tela
---      (ajuste 1 da revisão).
+--      (ajuste 1 da revisão; 30 desde o ajuste da revisão de segurança, para
+--      a função de borda somar pelo nome antes de cortar em 10);
+--    - cada bloco só para quem tem a permissão da tela (ajuste da revisão de
+--      segurança, A-1: o gerente com o Financeiro desligado lia as contas
+--      pela conversa do Jarvas): vendas e dia a dia com Relatórios, caixa com
+--      Frente de Caixa, contas com Financeiro e estoque com Estoque. A
+--      permissão é lida no cadastro ativo do login neste estabelecimento, como
+--      o app lê (mesclarPermissoes) e como a estoque_quem_ajusta confere
+--      (20270211): a do funcionário, senão a do cargo no estabelecimento,
+--      senão o padrão do cargo (roles.js). Sem a permissão, o bloco vem como
+--      {"sem_permissao": true}, nunca vazio nem zerado; sem cadastro, nenhuma.
+--      O retrato devolve as permissões lidas (permissoes).
 --    O formato está em specs/jarvas-numeros-certos.md; a rodada 217 usa a
 --    mesma função nas respostas prontas. A jarvas_resumo_vendas fica: a função
 --    de borda publicada ainda a chama até o deploy da nova, e só sai numa
@@ -110,6 +121,14 @@ DECLARE
   v_contas   jsonb;
   v_estoque  jsonb;
   v_rotulos  jsonb;
+  v_cargo    text;
+  v_pessoa   jsonb;
+  v_matriz   jsonb;
+  v_permissoes jsonb;
+  v_pode_relatorio  boolean;
+  v_pode_financeiro boolean;
+  v_pode_estoque    boolean;
+  v_pode_pdv        boolean;
   v_aberto_cfg jsonb;
   v_sessao_cfg jsonb;
   v_fundo_cfg  jsonb;
@@ -150,187 +169,236 @@ BEGIN
   v_dia_ant := least(extract(day FROM v_local)::int, extract(day FROM (v_mes - interval '1 day'))::int);
   v_dia     := v_local::date;
 
-  FOR r IN
-    SELECT j.nome, j.inicio, j.fim, j.completo
-      FROM (VALUES
-        ('hoje',              v_hoje AT TIME ZONE v_fuso,                         v_agora,                                                              true),
-        ('hoje_comparacao',  (v_hoje - interval '7 days') AT TIME ZONE v_fuso,  (v_local - interval '7 days') AT TIME ZONE v_fuso,                  false),
-        ('ontem',            (v_hoje - interval '1 day') AT TIME ZONE v_fuso,    v_hoje AT TIME ZONE v_fuso,                                          true),
-        ('ontem_comparacao', (v_hoje - interval '8 days') AT TIME ZONE v_fuso,  (v_hoje - interval '7 days') AT TIME ZONE v_fuso,                    false),
-        ('semana',            v_semana AT TIME ZONE v_fuso,                       v_agora,                                                              true),
-        ('semana_comparacao',(v_semana - interval '7 days') AT TIME ZONE v_fuso,(v_local - interval '7 days') AT TIME ZONE v_fuso,                  false),
-        ('mes',               v_mes AT TIME ZONE v_fuso,                          v_agora,                                                              true),
-        ('mes_comparacao',    v_mes_ant AT TIME ZONE v_fuso,                     (v_mes_ant + make_interval(days => v_dia_ant - 1) + v_corrido) AT TIME ZONE v_fuso, false),
-        ('ultimos_30_dias',   v_agora - interval '30 days',                       v_agora,                                                              true)
-      ) AS j(nome, inicio, fim, completo)
-  LOOP
-    IF r.completo THEN
-      WITH v AS (
-        SELECT x.id, x.total, x.at, x.origem, x.valor_ajuste
+  -- A permissão de cada tela, como o app lê (mesclarPermissoes) e como a
+  -- estoque_quem_ajusta confere (20270211): a do funcionário, quando a chave
+  -- existe; senão a do cargo neste estabelecimento; senão o padrão do cargo
+  -- (roles.js). Só true vale sim. Do cadastro ativo do login neste
+  -- estabelecimento: o funcionário desligado ou rebaixado, com o token ainda
+  -- valendo, não leva o que o cadastro não dá; sem cadastro, nenhuma (ajuste
+  -- da revisão de segurança, A-1).
+  SELECT u.role, u.permissions
+    INTO v_cargo, v_pessoa
+    FROM public.users u
+   WHERE u.auth_id = auth.uid()
+     AND u.tenant_id = v_tenant
+     AND u.active IS TRUE
+   ORDER BY u.id
+   LIMIT 1;
+  SELECT rp.permissions INTO v_matriz
+    FROM public.role_permissions rp
+   WHERE rp.tenant_id = v_tenant
+     AND rp.role = v_cargo;
+  SELECT jsonb_object_agg(t.chave, CASE
+           WHEN v_cargo IS NULL THEN false
+           WHEN jsonb_typeof(v_pessoa) = 'object' AND v_pessoa ? t.chave THEN COALESCE(v_pessoa ->> t.chave = 'true', false)
+           WHEN jsonb_typeof(v_matriz) = 'object' AND v_matriz ? t.chave THEN COALESCE(v_matriz ->> t.chave = 'true', false)
+           ELSE v_cargo = ANY (t.padrao)
+         END)
+    INTO v_permissoes
+    FROM (VALUES ('relatorio', ARRAY['admin', 'gerente']),
+                 ('financeiro', ARRAY['admin', 'gerente']),
+                 ('estoque', ARRAY['admin', 'gerente']),
+                 ('pdv', ARRAY['admin', 'gerente', 'caixa'])) AS t(chave, padrao);
+  v_pode_relatorio := (v_permissoes ->> 'relatorio')::boolean;
+  v_pode_financeiro := (v_permissoes ->> 'financeiro')::boolean;
+  v_pode_estoque := (v_permissoes ->> 'estoque')::boolean;
+  v_pode_pdv := (v_permissoes ->> 'pdv')::boolean;
+
+  -- As vendas e o dia a dia são das telas Painel e Relatório (Relatórios).
+  IF v_pode_relatorio IS TRUE THEN
+    FOR r IN
+      SELECT j.nome, j.inicio, j.fim, j.completo
+        FROM (VALUES
+          ('hoje',              v_hoje AT TIME ZONE v_fuso,                         v_agora,                                                              true),
+          ('hoje_comparacao',  (v_hoje - interval '7 days') AT TIME ZONE v_fuso,  (v_local - interval '7 days') AT TIME ZONE v_fuso,                  false),
+          ('ontem',            (v_hoje - interval '1 day') AT TIME ZONE v_fuso,    v_hoje AT TIME ZONE v_fuso,                                          true),
+          ('ontem_comparacao', (v_hoje - interval '8 days') AT TIME ZONE v_fuso,  (v_hoje - interval '7 days') AT TIME ZONE v_fuso,                    false),
+          ('semana',            v_semana AT TIME ZONE v_fuso,                       v_agora,                                                              true),
+          ('semana_comparacao',(v_semana - interval '7 days') AT TIME ZONE v_fuso,(v_local - interval '7 days') AT TIME ZONE v_fuso,                  false),
+          ('mes',               v_mes AT TIME ZONE v_fuso,                          v_agora,                                                              true),
+          ('mes_comparacao',    v_mes_ant AT TIME ZONE v_fuso,                     (v_mes_ant + make_interval(days => v_dia_ant - 1) + v_corrido) AT TIME ZONE v_fuso, false),
+          ('ultimos_30_dias',   v_agora - interval '30 days',                       v_agora,                                                              true)
+        ) AS j(nome, inicio, fim, completo)
+    LOOP
+      IF r.completo THEN
+        WITH v AS (
+          SELECT x.id, x.total, x.at, x.origem, x.valor_ajuste
+            FROM public.vendas x
+           WHERE x.tenant_id = v_tenant
+             AND x.at >= r.inicio AND x.at < r.fim
+             AND x.cancelada IS NOT TRUE
+        ), pm AS (
+          -- Por forma de pagamento, pelo id inteiro (ajuste 1 da revisão: o id
+          -- cortado em 60 não achava o nome em metodos_custom). O corte do que
+          -- vai para a IA é feito na função de borda.
+          SELECT p.metodo, sum(p.valor) AS total
+            FROM public.venda_pagamentos p
+            JOIN v ON v.id = p.venda_id
+           WHERE p.tenant_id = v_tenant
+           GROUP BY p.metodo
+        )
+        SELECT jsonb_build_object(
+          'inicio', r.inicio,
+          'fim', r.fim,
+          'faturamento', COALESCE((SELECT sum(v.total) FROM v), 0),
+          'numero_vendas', (SELECT count(*) FROM v),
+          'ticket_medio', COALESCE((SELECT round(sum(v.total) / NULLIF(count(*), 0), 2) FROM v), 0),
+          'por_metodo', COALESCE((
+            SELECT jsonb_agg(jsonb_build_object('metodo', m.metodo, 'total', m.total) ORDER BY m.total DESC, m.metodo)
+              FROM (SELECT pm.metodo, pm.total FROM pm ORDER BY pm.total DESC, pm.metodo LIMIT 30) m), '[]'::jsonb),
+          -- Quantas formas houve na janela: a lista vai até 30, e a 31ª não
+          -- some sem aviso. A função de borda soma os ids pelo nome da tela e
+          -- leva à IA os 10 nomes que mais entraram (ajuste da revisão de
+          -- segurança, ponto 4).
+          'formas_de_pagamento', (SELECT count(*) FROM pm),
+          'por_origem', COALESCE((
+            SELECT jsonb_agg(jsonb_build_object('origem', o.origem, 'quantidade', o.quantidade, 'total', o.total) ORDER BY o.total DESC, o.origem)
+              FROM (SELECT left(v.origem, 20) AS origem, count(*) AS quantidade, sum(v.total) AS total
+                      FROM v GROUP BY left(v.origem, 20)) o), '[]'::jsonb),
+          'por_hora', COALESCE((
+            SELECT jsonb_agg(jsonb_build_object('hora', h.hora, 'quantidade', h.quantidade, 'total', h.total) ORDER BY h.hora)
+              FROM (SELECT extract(hour FROM v.at AT TIME ZONE v_fuso)::int AS hora, count(*) AS quantidade, sum(v.total) AS total
+                      FROM v GROUP BY 1) h), '[]'::jsonb),
+          'descontos', (SELECT jsonb_build_object('quantidade', count(*), 'total', COALESCE(sum(-v.valor_ajuste), 0))
+                          FROM v WHERE v.valor_ajuste < 0),
+          'itens_cancelados', (SELECT jsonb_build_object('quantidade', COALESCE(sum(i.qtd), 0), 'valor', COALESCE(round(sum(i.preco * i.qtd), 2), 0))
+                                 FROM public.venda_itens i
+                                 JOIN v ON v.id = i.venda_id
+                                WHERE i.tenant_id = v_tenant
+                                  AND i.cancelado IS TRUE),
+          'vendas_canceladas', (SELECT jsonb_build_object('quantidade', count(*), 'total', COALESCE(sum(c.total), 0))
+                                  FROM public.vendas c
+                                 WHERE c.tenant_id = v_tenant
+                                   AND c.cancelada IS TRUE
+                                   AND COALESCE(c.cancelada_em, c.at) >= r.inicio
+                                   AND COALESCE(c.cancelada_em, c.at) < r.fim),
+          'top_produtos', COALESCE((
+            SELECT jsonb_agg(jsonb_build_object('produto_id', t.produto_id, 'nome', t.nome, 'unidades', t.unidades, 'receita', t.receita) ORDER BY t.receita DESC, t.nome)
+              FROM (SELECT i.product_id AS produto_id, left(i.nome, 60) AS nome,
+                           sum(i.qtd) AS unidades, round(sum(i.preco * i.qtd), 2) AS receita
+                      FROM public.venda_itens i
+                      JOIN v ON v.id = i.venda_id
+                     WHERE i.tenant_id = v_tenant
+                       AND i.cancelado IS NOT TRUE
+                     GROUP BY i.product_id, i.nome
+                     ORDER BY receita DESC, nome
+                     LIMIT v_produtos) t), '[]'::jsonb)
+        ) INTO v_periodo;
+      ELSE
+        SELECT jsonb_build_object(
+          'inicio', r.inicio,
+          'fim', r.fim,
+          'faturamento', COALESCE(sum(x.total), 0),
+          'numero_vendas', count(*),
+          'ticket_medio', COALESCE(round(sum(x.total) / NULLIF(count(*), 0), 2), 0)
+        ) INTO v_periodo
           FROM public.vendas x
          WHERE x.tenant_id = v_tenant
            AND x.at >= r.inicio AND x.at < r.fim
-           AND x.cancelada IS NOT TRUE
-      ), pm AS (
-        -- Por forma de pagamento, pelo id inteiro (ajuste 1 da revisão: o id
-        -- cortado em 60 não achava o nome em metodos_custom). O corte do que
-        -- vai para a IA é feito na função de borda.
-        SELECT p.metodo, sum(p.valor) AS total
-          FROM public.venda_pagamentos p
-          JOIN v ON v.id = p.venda_id
-         WHERE p.tenant_id = v_tenant
-         GROUP BY p.metodo
-      )
-      SELECT jsonb_build_object(
-        'inicio', r.inicio,
-        'fim', r.fim,
-        'faturamento', COALESCE((SELECT sum(v.total) FROM v), 0),
-        'numero_vendas', (SELECT count(*) FROM v),
-        'ticket_medio', COALESCE((SELECT round(sum(v.total) / NULLIF(count(*), 0), 2) FROM v), 0),
-        'por_metodo', COALESCE((
-          SELECT jsonb_agg(jsonb_build_object('metodo', m.metodo, 'total', m.total) ORDER BY m.total DESC, m.metodo)
-            FROM (SELECT pm.metodo, pm.total FROM pm ORDER BY pm.total DESC, pm.metodo LIMIT 10) m), '[]'::jsonb),
-        -- Quantas formas houve na janela: a lista vai até 10, e a 11ª não
-        -- some sem aviso.
-        'formas_de_pagamento', (SELECT count(*) FROM pm),
-        'por_origem', COALESCE((
-          SELECT jsonb_agg(jsonb_build_object('origem', o.origem, 'quantidade', o.quantidade, 'total', o.total) ORDER BY o.total DESC, o.origem)
-            FROM (SELECT left(v.origem, 20) AS origem, count(*) AS quantidade, sum(v.total) AS total
-                    FROM v GROUP BY left(v.origem, 20)) o), '[]'::jsonb),
-        'por_hora', COALESCE((
-          SELECT jsonb_agg(jsonb_build_object('hora', h.hora, 'quantidade', h.quantidade, 'total', h.total) ORDER BY h.hora)
-            FROM (SELECT extract(hour FROM v.at AT TIME ZONE v_fuso)::int AS hora, count(*) AS quantidade, sum(v.total) AS total
-                    FROM v GROUP BY 1) h), '[]'::jsonb),
-        'descontos', (SELECT jsonb_build_object('quantidade', count(*), 'total', COALESCE(sum(-v.valor_ajuste), 0))
-                        FROM v WHERE v.valor_ajuste < 0),
-        'itens_cancelados', (SELECT jsonb_build_object('quantidade', COALESCE(sum(i.qtd), 0), 'valor', COALESCE(round(sum(i.preco * i.qtd), 2), 0))
-                               FROM public.venda_itens i
-                               JOIN v ON v.id = i.venda_id
-                              WHERE i.tenant_id = v_tenant
-                                AND i.cancelado IS TRUE),
-        'vendas_canceladas', (SELECT jsonb_build_object('quantidade', count(*), 'total', COALESCE(sum(c.total), 0))
-                                FROM public.vendas c
-                               WHERE c.tenant_id = v_tenant
-                                 AND c.cancelada IS TRUE
-                                 AND COALESCE(c.cancelada_em, c.at) >= r.inicio
-                                 AND COALESCE(c.cancelada_em, c.at) < r.fim),
-        'top_produtos', COALESCE((
-          SELECT jsonb_agg(jsonb_build_object('produto_id', t.produto_id, 'nome', t.nome, 'unidades', t.unidades, 'receita', t.receita) ORDER BY t.receita DESC, t.nome)
-            FROM (SELECT i.product_id AS produto_id, left(i.nome, 60) AS nome,
-                         sum(i.qtd) AS unidades, round(sum(i.preco * i.qtd), 2) AS receita
-                    FROM public.venda_itens i
-                    JOIN v ON v.id = i.venda_id
-                   WHERE i.tenant_id = v_tenant
-                     AND i.cancelado IS NOT TRUE
-                   GROUP BY i.product_id, i.nome
-                   ORDER BY receita DESC, nome
-                   LIMIT v_produtos) t), '[]'::jsonb)
-      ) INTO v_periodo;
-    ELSE
-      SELECT jsonb_build_object(
-        'inicio', r.inicio,
-        'fim', r.fim,
-        'faturamento', COALESCE(sum(x.total), 0),
-        'numero_vendas', count(*),
-        'ticket_medio', COALESCE(round(sum(x.total) / NULLIF(count(*), 0), 2), 0)
-      ) INTO v_periodo
-        FROM public.vendas x
-       WHERE x.tenant_id = v_tenant
-         AND x.at >= r.inicio AND x.at < r.fim
-         AND x.cancelada IS NOT TRUE;
-    END IF;
-    v_periodos := v_periodos || jsonb_build_object(r.nome, v_periodo);
-  END LOOP;
+           AND x.cancelada IS NOT TRUE;
+      END IF;
+      v_periodos := v_periodos || jsonb_build_object(r.nome, v_periodo);
+    END LOOP;
 
-  -- O dia a dia do mês, no fuso do estabelecimento.
-  SELECT COALESCE(jsonb_agg(jsonb_build_object('dia', d.dia, 'total', d.total, 'quantidade', d.quantidade) ORDER BY d.dia), '[]'::jsonb)
-    INTO v_por_dia
-    FROM (SELECT to_char(x.at AT TIME ZONE v_fuso, 'YYYY-MM-DD') AS dia, sum(x.total) AS total, count(*) AS quantidade
-            FROM public.vendas x
-           WHERE x.tenant_id = v_tenant
-             AND x.at >= v_mes AT TIME ZONE v_fuso AND x.at < v_agora
-             AND x.cancelada IS NOT TRUE
-           GROUP BY 1) d;
+    -- O dia a dia do mês, no fuso do estabelecimento.
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('dia', d.dia, 'total', d.total, 'quantidade', d.quantidade) ORDER BY d.dia), '[]'::jsonb)
+      INTO v_por_dia
+      FROM (SELECT to_char(x.at AT TIME ZONE v_fuso, 'YYYY-MM-DD') AS dia, sum(x.total) AS total, count(*) AS quantidade
+              FROM public.vendas x
+             WHERE x.tenant_id = v_tenant
+               AND x.at >= v_mes AT TIME ZONE v_fuso AND x.at < v_agora
+               AND x.cancelada IS NOT TRUE
+             GROUP BY 1) d;
+  ELSE
+    v_periodos := '{"sem_permissao": true}'::jsonb;
+    v_por_dia := '{"sem_permissao": true}'::jsonb;
+  END IF;
 
-  -- O caixa, com a conta da registrar_movimento_caixa (20270215).
-  SELECT c.value INTO v_aberto_cfg
-    FROM public.config c
-   WHERE c.tenant_id = v_tenant
-     AND c.key = 'caixa_aberto';
-  IF v_aberto_cfg IS NOT DISTINCT FROM 'true'::jsonb OR v_aberto_cfg IS NOT DISTINCT FROM '"true"'::jsonb THEN
-    SELECT c.value INTO v_sessao_cfg
+  -- O caixa, com a conta da registrar_movimento_caixa (20270215). É da
+  -- Frente de Caixa, onde fica o fechamento com o esperado na gaveta.
+  IF v_pode_pdv IS NOT TRUE THEN
+    v_caixa := '{"sem_permissao": true}'::jsonb;
+  ELSE
+    SELECT c.value INTO v_aberto_cfg
       FROM public.config c
      WHERE c.tenant_id = v_tenant
-       AND c.key = 'sessao_aberta_em';
-    IF jsonb_typeof(v_sessao_cfg) = 'string'
-       AND (v_sessao_cfg #>> '{}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:?[0-9]{2})$' THEN
-      BEGIN
-        v_sessao := (v_sessao_cfg #>> '{}')::timestamptz;
-      EXCEPTION WHEN OTHERS THEN
-        v_sessao := NULL;
-      END;
-    END IF;
-    SELECT c.value INTO v_fundo_cfg
-      FROM public.config c
-     WHERE c.tenant_id = v_tenant
-       AND c.key = 'fundo_atual';
-    IF jsonb_typeof(v_fundo_cfg) = 'number' THEN
-      v_fundo := (v_fundo_cfg #>> '{}')::numeric;
-    ELSIF jsonb_typeof(v_fundo_cfg) = 'string' THEN
-      v_texto := regexp_replace(v_fundo_cfg #>> '{}', '^[[:space:]]+|[[:space:]]+$', '', 'g');
-      IF v_texto ~ '^[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?$' THEN
+       AND c.key = 'caixa_aberto';
+    IF v_aberto_cfg IS NOT DISTINCT FROM 'true'::jsonb OR v_aberto_cfg IS NOT DISTINCT FROM '"true"'::jsonb THEN
+      SELECT c.value INTO v_sessao_cfg
+        FROM public.config c
+       WHERE c.tenant_id = v_tenant
+         AND c.key = 'sessao_aberta_em';
+      IF jsonb_typeof(v_sessao_cfg) = 'string'
+         AND (v_sessao_cfg #>> '{}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:?[0-9]{2})$' THEN
         BEGIN
-          v_fundo := v_texto::numeric;
+          v_sessao := (v_sessao_cfg #>> '{}')::timestamptz;
         EXCEPTION WHEN OTHERS THEN
-          v_fundo := 0;
+          v_sessao := NULL;
         END;
       END IF;
+      SELECT c.value INTO v_fundo_cfg
+        FROM public.config c
+       WHERE c.tenant_id = v_tenant
+         AND c.key = 'fundo_atual';
+      IF jsonb_typeof(v_fundo_cfg) = 'number' THEN
+        v_fundo := (v_fundo_cfg #>> '{}')::numeric;
+      ELSIF jsonb_typeof(v_fundo_cfg) = 'string' THEN
+        v_texto := regexp_replace(v_fundo_cfg #>> '{}', '^[[:space:]]+|[[:space:]]+$', '', 'g');
+        IF v_texto ~ '^[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?$' THEN
+          BEGIN
+            v_fundo := v_texto::numeric;
+          EXCEPTION WHEN OTHERS THEN
+            v_fundo := 0;
+          END;
+        END IF;
+      END IF;
+      v_inicio := COALESCE(v_sessao, date_trunc('day', v_local) AT TIME ZONE v_fuso);
+
+      SELECT COALESCE(sum(d.dinheiro), 0) INTO v_dinheiro
+        FROM (SELECT least(sum(p.valor), v.total) AS dinheiro
+                FROM public.venda_pagamentos p
+                JOIN public.vendas v ON v.id = p.venda_id
+               WHERE v.tenant_id = v_tenant
+                 AND p.tenant_id = v_tenant
+                 AND p.metodo = 'dinheiro'
+                 AND v.cancelada IS NOT TRUE
+                 AND v.at >= v_inicio
+                 AND v.at <= v_agora + interval '10 minutes'
+               GROUP BY v.id, v.total) d;
+      SELECT COALESCE(sum(CASE WHEN m.tipo = 'suprimento' THEN m.valor END), 0),
+             COALESCE(sum(CASE WHEN m.tipo = 'sangria' THEN m.valor END), 0)
+        INTO v_reforcos, v_retiradas
+        FROM public.caixa_movimentos m
+       WHERE m.tenant_id = v_tenant
+         AND m.tipo IN ('sangria', 'suprimento')
+         AND m.created_at >= v_inicio;
+
+      v_caixa := jsonb_build_object(
+        'aberto', true,
+        'aberto_desde', v_sessao,
+        'contado_desde', v_inicio,
+        'fundo', round(v_fundo, 2),
+        'vendas_em_dinheiro', v_dinheiro,
+        'reforcos', v_reforcos,
+        'retiradas', v_retiradas,
+        'esperado_na_gaveta', round(v_fundo, 2) + v_dinheiro + v_reforcos - v_retiradas,
+        'vendas_desde_a_abertura', (
+          SELECT jsonb_build_object('quantidade', count(*), 'total', COALESCE(sum(s.total), 0))
+            FROM public.vendas s
+           WHERE s.tenant_id = v_tenant
+             AND s.cancelada IS NOT TRUE
+             AND s.at >= v_inicio
+             AND s.at <= v_agora + interval '10 minutes'));
+    ELSE
+      v_caixa := jsonb_build_object('aberto', false);
     END IF;
-    v_inicio := COALESCE(v_sessao, date_trunc('day', v_local) AT TIME ZONE v_fuso);
-
-    SELECT COALESCE(sum(d.dinheiro), 0) INTO v_dinheiro
-      FROM (SELECT least(sum(p.valor), v.total) AS dinheiro
-              FROM public.venda_pagamentos p
-              JOIN public.vendas v ON v.id = p.venda_id
-             WHERE v.tenant_id = v_tenant
-               AND p.tenant_id = v_tenant
-               AND p.metodo = 'dinheiro'
-               AND v.cancelada IS NOT TRUE
-               AND v.at >= v_inicio
-               AND v.at <= v_agora + interval '10 minutes'
-             GROUP BY v.id, v.total) d;
-    SELECT COALESCE(sum(CASE WHEN m.tipo = 'suprimento' THEN m.valor END), 0),
-           COALESCE(sum(CASE WHEN m.tipo = 'sangria' THEN m.valor END), 0)
-      INTO v_reforcos, v_retiradas
-      FROM public.caixa_movimentos m
-     WHERE m.tenant_id = v_tenant
-       AND m.tipo IN ('sangria', 'suprimento')
-       AND m.created_at >= v_inicio;
-
-    v_caixa := jsonb_build_object(
-      'aberto', true,
-      'aberto_desde', v_sessao,
-      'contado_desde', v_inicio,
-      'fundo', round(v_fundo, 2),
-      'vendas_em_dinheiro', v_dinheiro,
-      'reforcos', v_reforcos,
-      'retiradas', v_retiradas,
-      'esperado_na_gaveta', round(v_fundo, 2) + v_dinheiro + v_reforcos - v_retiradas,
-      'vendas_desde_a_abertura', (
-        SELECT jsonb_build_object('quantidade', count(*), 'total', COALESCE(sum(s.total), 0))
-          FROM public.vendas s
-         WHERE s.tenant_id = v_tenant
-           AND s.cancelada IS NOT TRUE
-           AND s.at >= v_inicio
-           AND s.at <= v_agora + interval '10 minutes'));
-  ELSE
-    v_caixa := jsonb_build_object('aberto', false);
   END IF;
 
   -- Contas em aberto, com a regra do Financeiro: vencida é a marcada
   -- 'vencido' ou a 'previsto' com a data passada; da semana, a que vence de
-  -- hoje até daqui a 6 dias. Só a gerência (a RLS de lancamentos também).
-  IF v_papel IN ('admin', 'gerente') THEN
+  -- hoje até daqui a 6 dias. Só a gerência (a RLS de lancamentos também) com
+  -- a permissão Financeiro (A-1); para o resto, marcadas, nunca zeradas.
+  IF v_papel IN ('admin', 'gerente') AND v_pode_financeiro IS TRUE THEN
     WITH a AS (
       SELECT l.tipo, left(l.categoria, 60) AS categoria, left(l.descricao, 80) AS descricao, l.valor, l.vencimento,
              (l.status = 'vencido' OR (l.status = 'previsto' AND l.vencimento < v_dia)) AS vencida
@@ -356,31 +424,37 @@ BEGIN
                  ORDER BY a.vencida DESC, a.vencimento NULLS LAST, a.tipo, a.valor DESC
                  LIMIT 10) q), '[]'::jsonb)
     ) INTO v_contas;
+  ELSE
+    v_contas := '{"sem_permissao": true}'::jsonb;
   END IF;
 
   -- O estoque crítico: no mínimo ou abaixo, só de produto ativo, já com o
-  -- nome, do zerado à maior falta em relação ao mínimo (A-4).
-  SELECT jsonb_build_object(
-    'total', (SELECT count(*)
-                FROM public.estoque e
-                JOIN public.products p ON p.id = e.produto_id
-               WHERE e.tenant_id = v_tenant
-                 AND p.tenant_id = v_tenant
-                 AND p.active IS TRUE
-                 AND e.quantidade <= e.minimo),
-    'itens', COALESCE((
-      SELECT jsonb_agg(jsonb_build_object('produto_id', s.produto_id, 'nome', s.nome, 'quantidade', s.quantidade, 'minimo', s.minimo) ORDER BY s.ordem)
-        FROM (SELECT e.produto_id, left(p.name, 60) AS nome, e.quantidade, e.minimo,
-                     row_number() OVER (ORDER BY (e.quantidade <= 0) DESC, e.quantidade / NULLIF(e.minimo, 0) NULLS FIRST, p.name, e.produto_id) AS ordem
-                FROM public.estoque e
-                JOIN public.products p ON p.id = e.produto_id
-               WHERE e.tenant_id = v_tenant
-                 AND p.tenant_id = v_tenant
-                 AND p.active IS TRUE
-                 AND e.quantidade <= e.minimo
-               ORDER BY (e.quantidade <= 0) DESC, e.quantidade / NULLIF(e.minimo, 0) NULLS FIRST, p.name, e.produto_id
-               LIMIT v_limite_estoque) s), '[]'::jsonb)
-  ) INTO v_estoque;
+  -- nome, do zerado à maior falta em relação ao mínimo (A-4). Da tela Estoque.
+  IF v_pode_estoque IS TRUE THEN
+    SELECT jsonb_build_object(
+      'total', (SELECT count(*)
+                  FROM public.estoque e
+                  JOIN public.products p ON p.id = e.produto_id
+                 WHERE e.tenant_id = v_tenant
+                   AND p.tenant_id = v_tenant
+                   AND p.active IS TRUE
+                   AND e.quantidade <= e.minimo),
+      'itens', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('produto_id', s.produto_id, 'nome', s.nome, 'quantidade', s.quantidade, 'minimo', s.minimo) ORDER BY s.ordem)
+          FROM (SELECT e.produto_id, left(p.name, 60) AS nome, e.quantidade, e.minimo,
+                       row_number() OVER (ORDER BY (e.quantidade <= 0) DESC, e.quantidade / NULLIF(e.minimo, 0) NULLS FIRST, p.name, e.produto_id) AS ordem
+                  FROM public.estoque e
+                  JOIN public.products p ON p.id = e.produto_id
+                 WHERE e.tenant_id = v_tenant
+                   AND p.tenant_id = v_tenant
+                   AND p.active IS TRUE
+                   AND e.quantidade <= e.minimo
+                 ORDER BY (e.quantidade <= 0) DESC, e.quantidade / NULLIF(e.minimo, 0) NULLS FIRST, p.name, e.produto_id
+                 LIMIT v_limite_estoque) s), '[]'::jsonb)
+    ) INTO v_estoque;
+  ELSE
+    v_estoque := '{"sem_permissao": true}'::jsonb;
+  END IF;
 
   -- Os nomes que o estabelecimento deu às formas de pagamento personalizadas
   -- (config.metodos_custom, a mesma lista que a tela lê), para o Jarvas dizer o
@@ -412,7 +486,8 @@ BEGIN
     'caixa', v_caixa,
     'contas', v_contas,
     'estoque_critico', v_estoque,
-    'rotulos_de_pagamento', v_rotulos
+    'rotulos_de_pagamento', v_rotulos,
+    'permissoes', v_permissoes
   );
 END;
 $$;
