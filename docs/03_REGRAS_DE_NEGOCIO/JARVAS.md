@@ -86,8 +86,11 @@ pessoa); e, aberto por uma pessoa, a mesma situação relatada por outra entra n
 relatado por"), em vez de sumir dentro dele. A baixa recusada de um item tem ainda um limite por hora para o caixa
 e o garçom, 5 avisos por pessoa e 10 abertos no estabelecimento, para não empurrar os outros avisos para fora da
 lista do sino; o que passa do limite não some, entra num aviso agrupado da loja ("Estoque não descontado em mais
-itens") com o primeiro item e o nome de cada pessoa que relatou. O estoque no mínimo, que o banco confere inteiro,
-segura o aviso para todos.
+itens") com o item, a quantidade e o nome de cada relato ("Também relatado por Carla do Caixa: 2 de Suco."), até 50
+itens. No agrupado, cada pessoa entra com até 5 itens por hora, contando os avisos de item dela (quem já passou disso
+entra com um), e o descarte segura só quem passou do próprio limite: quem chegou ali porque o limite da loja estava
+cheio com os avisos dos outros continua sendo ouvido. Assim o aviso inventado não esconde o item de outra pessoa. O
+estoque no mínimo, que o banco confere inteiro, segura o aviso para todos.
 
 **Quais avisos ficam no sino** (os que pedem ação):
 1. Sem estoque e estoque baixo, só dos produtos que controlam estoque.
@@ -129,7 +132,7 @@ Executado ou descartado seguram:
   semana);
 - o convite: para sempre;
 - alertas imediatos por produto: 24 horas, porque são de evento, e uma venda nova no dia seguinte já é notícia;
-  na baixa recusada, só para quem a relatou.
+  na baixa recusada e na venda sem estoque, só para quem a relatou.
 
 **Os alertas imediatos por produto se encerram com a situação** (status `resolvido`, na análise do motor): o de
 estoque no mínimo quando o produto sai de sem estoque e de estoque baixo, e os três (mínimo, venda sem estoque e

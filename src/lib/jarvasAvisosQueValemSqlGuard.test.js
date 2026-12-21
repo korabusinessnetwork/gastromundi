@@ -227,13 +227,42 @@ describe("20270219: ajuste da revisão de segurança da rodada 219", () => {
     const corpo = normal(ALERTA);
     expect(corpo).not.toContain("'limite'");
     expect(corpo).toContain("v_agrupado := true; v_chave := 'estoque:baixa-falhou:varias'; v_titulo := 'Estoque não descontado em mais itens';");
-    expect(corpo).toContain("v_origem := v_origem || jsonb_build_object('chave', v_chave); END LOOP;");
+    expect(corpo).toContain("v_agrupado := true; v_chave := 'estoque:baixa-falhou:varias';");
     // A segunda volta passa pelas mesmas esperas: a conferência do aberto e do
     // segurado está dentro do LOOP, antes do limite.
     const volta = corpo.indexOf("LOOP SELECT i.id,");
     expect(volta).toBeGreaterThan(0);
     expect(volta).toBeLessThan(corpo.indexOf("RETURN 'segurado';"));
     expect(corpo).toContain("RETURN CASE WHEN v_gravados = 0 THEN 'ja_aberto' WHEN v_agrupado THEN 'agrupado' ELSE 'gravado' END;");
+  });
+
+  it("terceiro ajuste: no aviso agrupado, cada relato entra com o item e a quantidade, numa lista com teto que o Ver estoque abre", () => {
+    const corpo = normal(ALERTA);
+    // O agrupado nasce com o item de quem o abriu na lista.
+    expect(corpo).toContain("v_origem := jsonb_build_object('chave', v_chave, 'dados', (v_origem -> 'dados') || jsonb_build_object('itens', jsonb_build_array(");
+    // Quem entra depois entra com o item e a quantidade no texto e na lista,
+    // e o Ver estoque passa a abrir os itens da lista.
+    expect(corpo).toContain("descricao = i.descricao || ' Também relatado por ' || v_quem || ': ' || replace(trim_scale(round(v_qtd, 3))::text, '.', ',') || ' de ' || v_nome || '.'");
+    expect(corpo).toContain("AND jsonb_array_length(v_itens_ag) < 50 THEN");
+    expect(corpo).toContain("'itens', v_itens_ag)");
+    expect(corpo).toContain("'produto_ids', coalesce((SELECT jsonb_agg(DISTINCT x.e -> 'produto_id') FROM jsonb_array_elements(v_itens_ag) AS x(e) WHERE x.e ? 'produto_id'), '[]'::jsonb)");
+    expect(corpo).toContain("'subproduto_ids', coalesce((SELECT jsonb_agg(DISTINCT x.e -> 'subproduto_id') FROM jsonb_array_elements(v_itens_ag) AS x(e) WHERE x.e ? 'subproduto_id'), '[]'::jsonb)");
+    // A leitura trava o aviso aberto: sem isso, dois relatos ao mesmo tempo
+    // gravavam cada um a lista que leu, e o item do primeiro sumia dela.
+    expect(corpo).toContain("AND i.status IN ('novo', 'lido') LIMIT 1 FOR UPDATE;");
+    // O agrupado é tratado antes do "Também relatado por" do aviso de item.
+    const agrupado = corpo.indexOf("IF v_aberto IS NOT NULL AND v_agrupado THEN");
+    expect(agrupado).toBeGreaterThan(0);
+    expect(agrupado).toBeLessThan(corpo.indexOf("IF NOT v_confere_no_banco AND NOT (v_relatores @> jsonb_build_array(v_quem_id)) THEN"));
+  });
+
+  it("terceiro ajuste: o descarte do agrupado segura só quem passou do próprio limite, e os itens da pessoa nos agrupados da hora contam no limite dela", () => {
+    const corpo = normal(ALERTA);
+    expect(corpo).toContain("IF v_aberto IS NOT NULL AND NOT v_agrupado AND (v_confere_no_banco OR v_relatores @> jsonb_build_array(v_quem_id)) THEN RETURN 'ja_aberto';");
+    expect(corpo).toContain("IF (NOT v_agrupado OR v_da_pessoa >= 5) AND EXISTS (SELECT 1 FROM public.jarvas_insights i");
+    expect(corpo).toContain("AND (NOT (v_relatores @> jsonb_build_array(v_quem_id)) OR v_da_pessoa < 5)");
+    expect(corpo).toContain("v_da_pessoa := v_da_pessoa + (");
+    expect(corpo).toContain("AND i.origem ->> 'chave' = 'estoque:baixa-falhou:varias' AND x.e -> 'relatado_por' = to_jsonb(v_quem_id));");
   });
 
   it("A-2: o mínimo zerado se chama \"Sem estoque\", como o aviso do motor e a tela de Estoque", () => {
