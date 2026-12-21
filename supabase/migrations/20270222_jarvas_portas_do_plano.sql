@@ -253,7 +253,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.jarvas_perguntas_restantes() FROM PUBLIC, anon;
+-- O servidor (service_role) não tem estabelecimento: as portas recusariam, e o
+-- privilégio padrão do Supabase daria a execução a ele sem precisar.
+REVOKE ALL ON FUNCTION public.jarvas_perguntas_restantes() FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.jarvas_perguntas_restantes() TO authenticated;
 
 -- ── 5. A contagem do painel ─────────────────────────────────────────
@@ -311,7 +313,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.jarvas_contar_uso_do_painel(text, text) FROM PUBLIC, anon;
+-- Como as perguntas que restam: só o painel, de quem está logado.
+REVOKE ALL ON FUNCTION public.jarvas_contar_uso_do_painel(text, text) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.jarvas_contar_uso_do_painel(text, text) TO authenticated;
 
 SELECT public.vigia_aceitar('20270222_jarvas_portas_do_plano');

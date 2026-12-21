@@ -91,7 +91,8 @@ Por dentro:
 ## 4. Arquivos afetados
 - `supabase/migrations/20270222_jarvas_portas_do_plano.sql` (novo): planos, CHECK, as portas, o consumo, as
   perguntas que restam e a contagem do painel; termina com `vigia_aceitar('20270222_jarvas_portas_do_plano')`.
-- `scripts/cenarios-banco/113-jarvas-portas-do-plano.sql` (novo): 65 conferências.
+- `scripts/cenarios-banco/113-jarvas-portas-do-plano.sql` (novo): 66 conferências (65 da construção e 1 do
+  ajuste 1).
 - `scripts/cenarios-banco/rodar.sh`: só a 20270222 na lista de reaplicação.
 - `supabase/schema.sql`: o CHECK nomeado em `planos` e as quatro funções no índice de funções.
 - `supabase/functions/_shared/guardaEntrada.ts`: as frases das portas, `permissaoJarvasEfetiva`,
@@ -110,7 +111,8 @@ As duas funções existem só depois desta migration; até lá a 217 as trata co
 `42883`). Ambas tiram o estabelecimento do login (`tenant_atual_id()`) e o dia de Brasília
 (`(now() AT TIME ZONE 'America/Sao_Paulo')::date`, o mesmo do consumo), nunca de parâmetro.
 
-**`public.jarvas_perguntas_restantes() RETURNS jsonb`**, só para `authenticated`, só lê:
+**`public.jarvas_perguntas_restantes() RETURNS jsonb`**, só para `authenticated` (nem `anon` nem
+`service_role`, ajuste 1), só lê:
 
 ```json
 { "liberado": true, "limite": 50, "usadas": 2, "restantes": 48, "motivo": null }
@@ -131,7 +133,7 @@ As duas funções existem só depois desta migration; até lá a 217 as trata co
   menu continua.
 
 **`public.jarvas_contar_uso_do_painel(p_canal text, p_pergunta text DEFAULT NULL) RETURNS void`**, só para
-`authenticated`:
+`authenticated` (nem `anon` nem `service_role`, ajuste 1):
 
 - `p_canal`: `menu`, `sugestao` ou `recusa`. `ia` e os tokens são só do servidor. Outro canal: erro
   `22023`.
@@ -183,8 +185,11 @@ e Cen1 a Cen6 são os blocos do cenário 113. Nenhum teste chama a API nem o Sen
 11. Um estabelecimento nunca conta nem lê no outro: consumo, perguntas que restam e contagem do painel ficam
     no estabelecimento do login, e a gerência da loja B lê só a contagem da loja B. Prova: Cen3, Cen4 e Cen5.
 12. Quem chama: as portas fechadas a todos; as perguntas que restam, a contagem do painel e o consumo só para
-    quem está logado; a contagem com estabelecimento por parâmetro só do servidor; as quatro SECURITY
-    DEFINER com `search_path` fixo. Prova: Cen6; G "é fechada a todos", "só para quem está logado".
+    quem está logado; as perguntas que restam e a contagem do painel também fechadas ao `service_role`
+    (ajuste 1, seção 15); a contagem com estabelecimento por parâmetro só do servidor; as quatro SECURITY
+    DEFINER com `search_path` fixo. Prova: Cen6; G "é fechada a todos", "só para quem está logado, nem o
+    servidor chama (ajuste 1)", "existe, RETURNS void, SECURITY DEFINER, search_path fixo, só para quem está
+    logado".
 13. A função de borda confere, além do cargo, o módulo do plano e a permissão Jarvas efetiva antes de gastar
     a pergunta, de ler o retrato e de chamar a IA, com a frase de cada recusa; a leitura que falha não
     libera. O pedido à IA não muda: `JARVAS_SO_MEDIR=1 node scripts/jarvas-avaliacao.mjs` sai idêntico ao da
@@ -222,7 +227,15 @@ logado, com a RLS valendo, como no app; EXPLAIN ANALYZE 5 vezes cada. Reproduzir
 | `relatorio_vendas` de um ano | 29.852 ms | 33.097 ms | 36.862 ms |
 
 Uma primeira rodada da mesma medida deu números do mesmo tamanho (retrato 4.465 ms, mês 1.564 ms, ano
-29.486 ms de mediana).
+29.486 ms de mediana). O revisor rodou o script de novo e achou o mesmo tamanho: retrato 4,5 s, mês 1,5 s,
+90 dias 6,9 s e um ano 27 s.
+
+**Acima de 15 segundos a leitura não fica lenta, ela falha** (ajuste 1). Em produção o papel `authenticated`
+tem `statement_timeout` de 15 s (20270118, `ALTER ROLE authenticated SET statement_timeout = '15s'`), e o
+Postgres corta a consulta que passa disso. A medição roda com `SET LOCAL ROLE`, que não aplica a
+configuração do papel, por isso os 27 a 37 s apareceram em vez do corte. Nesse volume (300 vendas por dia),
+o Relatório com o período de um ano dá erro na tela; o de 90 dias (uns 7 s) e o retrato (uns 5 s) passam,
+lentos. O defeito já existia e é da RLS das vendas (abaixo), fora do escopo desta rodada.
 
 **A causa é a RLS, não as funções.** As regras de leitura de `vendas`, `venda_itens` e `venda_pagamentos`
 chamam `assinatura_atual_ativa()`, `tenant_atual_id()` e `auth.jwt()` direto na condição, e o Postgres as
@@ -240,7 +253,8 @@ no mesmo banco:
   na primeira pergunta) e responde as perguntas prontas com ele por alguns minutos, nunca uma leitura por
   toque. A `relatorio_vendas` só para hoje e ontem (até 35 ms);
 - hoje a produção tem 70 vendas e tudo responde rápido; a lentidão aparece com o volume de um restaurante
-  movimentado, e vale também para a tela de Relatório com período longo.
+  movimentado, e vale também para a tela de Relatório com período longo, que com um ano passa dos 15 s do
+  tempo máximo do banco e dá erro (ver acima). Nenhuma leitura do menu pode passar de 15 s.
 
 ## 8. Edge cases
 - **Plano com o módulo e 0 perguntas** (configuração errada): a porta abre (`liberado` `true`) e o consumo
@@ -272,7 +286,8 @@ no mesmo banco:
 - `jarvas_portas_do_login` é fechada a todos (`anon`, `authenticated` e `service_role`); só as funções do
   Jarvas desta migration a chamam, rodando como dono.
 - As perguntas que restam e a contagem do painel só para `authenticated`; o visitante sem login é recusado
-  (Cen4 e Cen5).
+  (Cen4 e Cen5). O `service_role` também fica de fora (ajuste 1): ele não tem estabelecimento, as portas
+  recusariam, e o privilégio padrão do Supabase daria a execução a ele sem precisar (Cen6).
 - Nenhuma mensagem leva dado de outro estabelecimento: as frases são fixas.
 - A contagem do painel não aceita a IA nem tokens, e guarda só o código do catálogo; a gravação com
   estabelecimento por parâmetro (`jarvas_contar_uso`) continua só do servidor.
@@ -290,9 +305,11 @@ no mesmo banco:
 3. **Conferir só lendo:** `SELECT codigo, jarvas_perguntas_dia FROM planos ORDER BY ordem` (0, 0, 0, 0, 50,
    50); `SELECT plano_codigo FROM planos_modulos WHERE modulo_codigo = 'jarvas'` (avancado e completo); a
    restrição `planos_jarvas_perguntas_dia_faixa` em `pg_constraint`; `has_function_privilege` falso para
-   `jarvas_portas_do_login()` em `anon`, `authenticated` e `service_role`, e verdadeiro só para
-   `authenticated` em `jarvas_perguntas_restantes()` e `jarvas_contar_uso_do_painel(text, text)`;
-   `prosecdef` verdadeiro e `search_path=public` nas quatro.
+   `jarvas_portas_do_login()` em `anon`, `authenticated` e `service_role`; em
+   `jarvas_perguntas_restantes()` e `jarvas_contar_uso_do_painel(text, text)`, verdadeiro para
+   `authenticated` e falso para `anon` e para `service_role` (o `service_role` saiu no ajuste 1; sem ele, a
+   conferência daria verdadeiro também para o `service_role`); `prosecdef` verdadeiro e `search_path=public`
+   nas quatro.
 4. **Publicar a função** `supabase functions deploy jarvas-assistente --no-verify-jwt`, com o autorizo do
    dono. A ordem inversa também é segura (a função nova fecha as portas sozinha com o banco de antes), mas
    tiraria o Jarvas do Completo até a migration, porque hoje o Completo não tem o módulo.
@@ -310,12 +327,27 @@ planos, `UPDATE public.planos SET jarvas_perguntas_dia = 30` (o CHECK aceita).
   perguntas livres por dia, e só para quem tem a permissão Jarvas. Pergunta recusada não gasta a pergunta
   do dia."
 - `docs/03_REGRAS_DE_NEGOCIO/JARVAS.md`: os planos com o Jarvas e as portas.
+- **A linha 272 do cenário 109** (seção 13): trocar `'completo'` por `'alto'`. Sem ela, a suíte de cenários
+  reprova na branch.
+- **Na junção com a 217**, conferir na versão final dela que o painel só aparece para administrador ou
+  gerente e que a frase do `motivo` chega à tela como vem (seção 15, ponto 4).
+- **Pendência do texto do pacote** (seção 12): `supabase/functions/_shared/pacoteKora.js` e a página de venda
+  dizem que o Completo vem sem o Jarvas; agora ele inclui o Jarvas com 50 perguntas livres por dia.
+- **Backlog**: o erro do Relatório com período de um ano em volume alto (seção 7), junto com a correção da
+  RLS das vendas.
 
 ## 12. Resíduos
 - **A lentidão da RLS das vendas** (seção 7) é a maior: o retrato leva uns 5 segundos com 300 vendas por
-  dia, e o Relatório com período longo também sofre. A correção (cada função da regra dentro de um
-  subselect, nas regras de `vendas`, `venda_itens` e `venda_pagamentos`) mexe em RLS: rodada própria, com
-  revisão de segurança, cenário de isolamento e a medição de novo.
+  dia, e o Relatório com período longo também sofre; com um ano, passa dos 15 s do tempo máximo do banco
+  para quem está logado e dá erro na tela. A correção (cada função da regra dentro de um subselect, nas
+  regras de `vendas`, `venda_itens` e `venda_pagamentos`) mexe em RLS: rodada própria, com revisão de
+  segurança, cenário de isolamento e a medição de novo.
+- **Códigos inventados na contagem do painel** (ajuste 1): a `jarvas_contar_uso_do_painel` confere só o
+  formato do código, e a `jarvas_contar_uso` da 221 guarda no máximo 200 códigos por dia. Um gerente que
+  chame a função direto com 200 códigos inventados ocupa as 200 vagas do dia, e os códigos verdadeiros do
+  catálogo deixam de ser contados por pergunta (o total do menu continua subindo). Fica só no próprio
+  estabelecimento, abaixo do limite de 16 KB da linha, sem vazamento nem travamento. A correção é conferir o
+  código contra o catálogo no banco, quando a 217 fixar o catálogo; hoje o catálogo mora no app da 217.
 - **O Completo agora tem o Jarvas**, pela decisão do dono, mas `supabase/functions/_shared/pacoteKora.js` e
   a página de venda ainda dizem que o pacote é "sem o Jarvas", e todo estabelecimento novo do cadastro
   sozinho nasce no Completo: cada um pode custar até R$ 37,20 por mês de IA no pior caso (50 perguntas, 31
@@ -334,7 +366,8 @@ planos, `UPDATE public.planos SET jarvas_perguntas_dia = 30` (o CHECK aceita).
 Jarvas" (`UPDATE public.tenants SET plano_codigo = 'completo' WHERE id = :A;`). Com a decisão do dono, o
 Completo passa a ter o Jarvas, e o bloco 6 da 109 reprova ("6. no plano sem o Jarvas, ninguém importa").
 A correção é trocar `'completo'` por `'alto'` nessa linha. Não foi feita aqui (arquivo de outra rodada);
-foi conferida numa cópia local: com ela, a suíte inteira passa, 1876 de 1876.
+foi conferida numa cópia local: com ela, a suíte inteira passa, 1876 de 1876 na construção e 1877 de 1877
+depois do ajuste 1 (seção 15).
 
 ## 14. Resultado da construção (2026-12-21)
 - `npm run lint`: limpo.
@@ -343,3 +376,59 @@ foi conferida numa cópia local: com ela, a suíte inteira passa, 1876 de 1876.
 - `npm run cenarios-banco` (Postgres local): 1792 passaram e 1 reprovou, o bloco 6 da 109 (seção 13); com a
   linha da 109 trocada numa cópia local, 1876 de 1876. O cenário 113 tem 65 conferências, e a 20270222
   aplica duas vezes sem erro.
+
+## 15. Ajuste 1 da revisão (2026-12-21)
+A revisão independente pediu um ponto obrigatório e cinco menores. Cada um foi conferido no código.
+
+1. **Obrigatório: a suíte de cenários reprova na branch, no bloco 6 da 109.** Confirmado: na branch, 1792
+   conferências passavam e 1 reprovava ("6. no plano sem o Jarvas, ninguém importa"), e depois do ajuste são
+   1793 e a mesma 1; o resto da 109 deixa de rodar. A causa é a decisão do dono (o Completo ganha o Jarvas), não defeito desta rodada. A
+   correção é uma linha na 109, `UPDATE public.tenants SET plano_codigo = 'alto' WHERE id = :A;` no lugar de
+   `'completo'`, e a 109 é da rodada 218, fora do território desta frente; o próprio revisor deu a
+   integração como caminho. **Não foi feita aqui**: fica com o integrador (seções 11 e 13). Conferido numa
+   cópia de trabalho, sem commit e desfeito em seguida: com a troca, 1877 de 1877.
+2. **Menor: códigos inventados ocupam as 200 vagas de código do dia.** Confirmado pela leitura da
+   `jarvas_contar_uso` (20270221, o teto de 200 chaves em `perguntas_prontas`). Não há correção barata sem
+   o catálogo no banco, e o catálogo é da 217. **Registrado como resíduo** (seção 12). O que a tarefa pediu,
+   só o formato do código, está cumprido.
+3. **Menor: a conferência de produção dizia "verdadeiro só para authenticated", e o `service_role` também
+   executava.** Confirmado no banco local antes do ajuste. **Corrigido no banco**, não só no texto: a
+   migration tira a execução do `service_role` nas duas funções do painel (`REVOKE ALL ... FROM PUBLIC,
+   anon, service_role`). O servidor não tem estabelecimento, as portas recusariam, e a 217 chama as duas
+   pelo navegador, como `authenticated` (`painelDoJarvas.js`, lido na branch dela). A seção 10, passo 3,
+   agora diz o que a conferência vai achar.
+4. **Menor: a porta do cargo é a quarta, além das três do contrato.** A decisão está na seção 3.1 e bate com
+   a função de borda. Conferido só lendo na branch `rodada-217` (commit `ba20fdd2`): o painel aparece só com
+   `podeVerOJarvas`, que exige administrador ou gerente (`ehGerencia`), a permissão Jarvas e o módulo, então
+   o caixa com a permissão ligada nunca vê o painel nem dispara a contagem; e o `motivo` vai para a tela
+   como chega (`fraseDaTrava = cota.motivo`), o que cobre a frase do cargo. **Fica para a junção**
+   reconferir na versão final da 217 (seção 11).
+5. **Menor: acima de 15 s a leitura falha, não fica lenta.** Confirmado: `ALTER ROLE authenticated SET
+   statement_timeout = '15s'` na 20270118, e a medição usa `SET LOCAL ROLE`, que não aplica esse tempo.
+   **Corrigido no texto** das seções 7, 11 e 12: com 300 vendas por dia, o Relatório de um ano dá erro na
+   tela; levar ao backlog junto com a correção da RLS das vendas.
+6. **Menor: o texto do pacote diz que o Completo vem sem o Jarvas.** Confirmado em
+   `supabase/functions/_shared/pacoteKora.js`, fora do território. **Pendência do integrador** (seção 11).
+
+### Critérios novos
+16. As perguntas que restam e a contagem do painel não executam para o `service_role`, e continuam
+    executando para `authenticated` e não para `anon`. Prova: Cen6 "6. as perguntas que restam e a contagem
+    do painel não abrem para o servidor, que não tem estabelecimento"; G "só para quem está logado, nem o
+    servidor chama (ajuste 1)" e "existe, RETURNS void, SECURITY DEFINER, search_path fixo, só para quem
+    está logado".
+17. A medição registra o tempo máximo do banco: nenhuma leitura do menu da 217 pode passar de 15 s, e o
+    Relatório de um ano, que passa desse tempo nesse volume, está no resíduo. Prova: seções 7 e 12.
+18. Com a linha 272 da 109 trocada pelo integrador, a suíte de cenários passa inteira. Prova: 1877 de 1877
+    numa cópia de trabalho (item 1).
+
+**Vistos falhando antes:** G reprovou nos 2 casos de privilégio (faltava o `service_role` no REVOKE); o
+cenário 113 reprovou em "6. as perguntas que restam e a contagem do painel não abrem para o servidor, que
+não tem estabelecimento" com a migration da construção. Os dois passaram depois do REVOKE.
+
+### Resultado do ajuste 1
+- `npm run lint`: limpo.
+- `npm test`: 553 arquivos, 8401 testes, todos passando.
+- `npm run build`: limpo.
+- `npm run cenarios-banco` (Postgres local): 1793 passaram e 1 reprovou, o bloco 6 da 109 (item 1); com a
+  linha da 109 trocada numa cópia de trabalho, 1877 de 1877. O cenário 113 tem 66 conferências, e a
+  20270222 aplica duas vezes sem erro.

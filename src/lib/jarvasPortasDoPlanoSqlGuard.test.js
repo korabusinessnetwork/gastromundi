@@ -200,8 +200,8 @@ describe("20270222: as perguntas que restam, sem gastar (contrato com a rodada 2
     expect(corpo()).toContain("public.jarvas_portas_do_login()");
   });
 
-  it("só para quem está logado", () => {
-    expect(SQL).toContain(`REVOKE ALL ON FUNCTION ${RESTANTES} FROM PUBLIC, anon;`);
+  it("só para quem está logado, nem o servidor chama (ajuste 1)", () => {
+    expect(SQL).toContain(`REVOKE ALL ON FUNCTION ${RESTANTES} FROM PUBLIC, anon, service_role;`);
     expect(SQL).toContain(`GRANT EXECUTE ON FUNCTION ${RESTANTES} TO authenticated;`);
   });
 
@@ -225,7 +225,7 @@ describe("20270222: a contagem do painel (contrato com a rodada 217)", () => {
 
   it("existe, RETURNS void, SECURITY DEFINER, search_path fixo, só para quem está logado", () => {
     expect(corpo()).toMatch(/RETURNS void\s+LANGUAGE plpgsql\s+SECURITY DEFINER\s+SET search_path = public\s+AS \$\$/);
-    expect(SQL).toContain(`REVOKE ALL ON FUNCTION ${assinatura(PAINEL)} FROM PUBLIC, anon;`);
+    expect(SQL).toContain(`REVOKE ALL ON FUNCTION ${assinatura(PAINEL)} FROM PUBLIC, anon, service_role;`);
     expect(SQL).toContain(`GRANT EXECUTE ON FUNCTION ${assinatura(PAINEL)} TO authenticated;`);
   });
 

@@ -426,6 +426,9 @@ SELECT teste.conferir(has_function_privilege('authenticated', 'public.jarvas_per
                       AND has_function_privilege('authenticated', 'public.jarvas_consumir_pergunta()', 'execute')
                       AND NOT has_function_privilege('anon', 'public.jarvas_consumir_pergunta()', 'execute'),
   '6. as perguntas que restam, a contagem do painel e o consumo só para quem está logado');
+SELECT teste.conferir(NOT has_function_privilege('service_role', 'public.jarvas_perguntas_restantes()', 'execute')
+                      AND NOT has_function_privilege('service_role', 'public.jarvas_contar_uso_do_painel(text, text)', 'execute'),
+  '6. as perguntas que restam e a contagem do painel não abrem para o servidor, que não tem estabelecimento');
 SELECT teste.conferir(NOT has_function_privilege('authenticated', 'public.jarvas_contar_uso(uuid, date, text, text, bigint, bigint, bigint, bigint)', 'execute'),
   '6. a contagem com estabelecimento por parâmetro continua só do servidor');
 SELECT teste.conferir((SELECT bool_and(p.prosecdef AND p.proconfig @> ARRAY['search_path=public'])
