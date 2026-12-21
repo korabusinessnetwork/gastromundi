@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270230 · O caixa lê o cadastro fiscal e o banco fiscal fechado.
+-- 20270225 · O caixa lê o cadastro fiscal e o banco fiscal fechado.
 --            Rodada 231, frente 2 do raio-x da nota fiscal de 2026-12-20.
 --
 -- OS DEFEITOS
@@ -307,4 +307,4 @@ $function$;
 REVOKE EXECUTE ON FUNCTION public.apagar_dados_estabelecimento(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.apagar_dados_estabelecimento(uuid, text) TO authenticated, service_role;
 
-SELECT public.vigia_aceitar('20270230_nfce_caixa_le_cadastro_fiscal');
+SELECT public.vigia_aceitar('20270225_nfce_caixa_le_cadastro_fiscal');
