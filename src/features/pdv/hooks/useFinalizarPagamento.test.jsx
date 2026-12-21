@@ -335,7 +335,8 @@ describe("useFinalizarPagamento, receita automática (Financeiro fase 1)", () =>
 });
 
 describe("useFinalizarPagamento, add-ons pagos (Fase 3, decisão 019)", () => {
-  it("SEM add-on habilitado (padrão hoje): não dispara nem NF-e nem TEF, pagamento segue idêntico", async () => {
+  it("emissão desligada e sem o add-on tef: não dispara nem NF-e nem TEF, pagamento segue idêntico", async () => {
+    emissaoFiscalLigadaMock.mockResolvedValueOnce(false);
     const { finalizarPagamento } = setup({ addonHabilitado: () => false });
 
     await finalizarPagamento(selectedComanda, [], { ...payload, pagamentos: [{ metodo: "credito", valor: 30 }] });
@@ -484,14 +485,27 @@ describe("useFinalizarPagamento, add-ons pagos (Fase 3, decisão 019)", () => {
     );
   });
 
-  it("Leva 7: SEM o add-on nfe, onNfce nunca é chamado (comportamento idêntico a hoje)", async () => {
+  it("Leva 7: com a emissão desligada, onNfce nunca é chamado (comportamento idêntico a hoje)", async () => {
+    emissaoFiscalLigadaMock.mockResolvedValueOnce(false);
     const { finalizarPagamento } = setup({ addonHabilitado: () => false });
     const onNfce = vi.fn();
 
     await finalizarPagamento(selectedComanda, [], payload, { onNfce });
 
     await waitFor(() => expect(criarLancamentoMock).toHaveBeenCalled());
+    await waitFor(() => expect(emissaoFiscalLigadaMock).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
     expect(onNfce).not.toHaveBeenCalled();
+  });
+
+  // Decisão 054: o pacote libera a NFC-e. O caixa olha a emissão ligada, não
+  // o adicional `nfe`.
+  it("decisão 054: com a emissão ligada, emite mesmo sem o adicional nfe", async () => {
+    const { finalizarPagamento } = setup({ addonHabilitado: () => false });
+
+    await finalizarPagamento(selectedComanda, [], payload);
+
+    await waitFor(() => expect(emitirDocumentoFiscalMock).toHaveBeenCalledTimes(1));
   });
 
   it("falha do add-on (fiscal ou TEF) nunca quebra a finalização da venda", async () => {
@@ -524,6 +538,55 @@ describe("useFinalizarPagamento, add-ons pagos (Fase 3, decisão 019)", () => {
       ),
     );
     expect(appMock.enfileirarOffline).not.toHaveBeenCalledWith(expect.objectContaining({ tipo: "emitir_nfce" }));
+  });
+});
+
+// Frente 5 do raio-x da nota fiscal: só a falha de conexão (e as pendências
+// que se resolvem sozinhas) entram na fila; a recusa que tentar de novo não
+// resolve vai só para a tela.
+describe("useFinalizarPagamento, a nota diz o que aconteceu (frente 5)", () => {
+  const concluiCom = async (resultado) => {
+    emitirDocumentoFiscalMock.mockResolvedValueOnce(resultado);
+    const { appMock, finalizarPagamento } = setup();
+    const onNfce = vi.fn();
+    await finalizarPagamento(selectedComanda, [], payload, { onNfce });
+    await waitFor(() => expect(onNfce).toHaveBeenCalledWith(expect.objectContaining({ estado: "concluido" })));
+    const notaNaFila = appMock.enfileirarOffline.mock.calls.map((c) => c[0]).filter((op) => op?.tipo === "emitir_nfce");
+    return { onNfce, notaNaFila, resultadoNaTela: onNfce.mock.calls.at(-1)[0].resultado };
+  };
+
+  it("C-3 e S-2: certificado recusado abre o aviso e a nota fica pendente na fila", async () => {
+    const { notaNaFila, resultadoNaTela } = await concluiCom({ status: "certificado", vendaId: "v1", detalhe: "Este certificado venceu em 16/12/2026." });
+    expect(notaNaFila).toHaveLength(1);
+    expect(resultadoNaTela).toMatchObject({ status: "certificado", naFila: true });
+  });
+
+  it("T-1: produto sem imposto não entra na fila", async () => {
+    const { notaNaFila, resultadoNaTela } = await concluiCom({
+      status: "cadastro_fiscal", vendaId: "v1", cadastroFiscalPendente: [{ cProd: "1", xProd: "Hambúrguer" }],
+    });
+    expect(notaNaFila).toHaveLength(0);
+    expect(resultadoNaTela).toMatchObject({ status: "cadastro_fiscal", naFila: false });
+  });
+
+  it("T-11: sem permissão e venda cancelada não entram na fila", async () => {
+    for (const status of ["sem_permissao", "venda_cancelada", "nao_confere", "recusada"]) {
+      vi.clearAllMocks();
+      const { notaNaFila } = await concluiCom({ status, vendaId: "v1" });
+      expect(notaNaFila, status).toHaveLength(0);
+    }
+  });
+
+  it("C-5: a falha com número reservado entra na fila já contada, com o número", async () => {
+    const { notaNaFila, resultadoNaTela } = await concluiCom({ status: "numero_reservado", vendaId: "v1", numero: 57 });
+    expect(notaNaFila).toEqual([expect.objectContaining({ falhasComNumero: 1, numerosReservados: [57] })]);
+    expect(resultadoNaTela.naFila).toBe(true);
+  });
+
+  it("a falha de conexão continua indo para a fila", async () => {
+    const { notaNaFila } = await concluiCom({ status: "erro", causa: "rede", vendaId: "v1" });
+    expect(notaNaFila).toHaveLength(1);
+    expect(notaNaFila[0]).not.toHaveProperty("falhasComNumero");
   });
 });
 

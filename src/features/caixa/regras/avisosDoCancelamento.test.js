@@ -7,6 +7,16 @@ describe("avisosDoCancelamento", () => {
     expect(avisosDoCancelamento({})).toEqual([]);
   });
 
+  // C-4 do raio-x da nota fiscal: a nota de contingência ainda vai ser
+  // autorizada pela SEFAZ, e quem cancela a venda precisa saber disso.
+  it("nota de contingência esperando a SEFAZ vira aviso, com o prazo do cancelamento", () => {
+    const [aviso] = avisosDoCancelamento({ notaAutorizada: "pendente" });
+    expect(aviso).toMatch(/^A nota fiscal desta venda está esperando a SEFAZ/);
+    expect(aviso).toMatch(/cancele a nota/);
+    expect(aviso).toMatch(/30 minutos/);
+    expect(aviso).not.toContain("—");
+  });
+
   it("nota autorizada, nota que não deu para conferir, Financeiro e estoque viram um aviso cada", () => {
     expect(avisosDoCancelamento({ notaAutorizada: true })[0]).toMatch(/^Esta venda tem nota fiscal emitida/);
     expect(avisosDoCancelamento({ notaAutorizada: null })[0]).toMatch(/^Não deu para conferir se esta venda tinha nota fiscal/);

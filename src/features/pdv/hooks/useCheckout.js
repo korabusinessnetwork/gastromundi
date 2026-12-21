@@ -1,10 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { LuWallet } from "react-icons/lu";
 import { useSessao, useOffline, useConfig } from "@/context/AppContext";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { buscarClientePorId } from "@/features/clientes/dados/clientes";
+import { emissaoFiscalLigada } from "@/features/fiscal/dados/fiscal";
 import { ajusteExigeSenha, round2, validarAjuste } from "@/features/caixa/regras/vendas";
 import { autorizarDescontoNoBanco } from "@/features/caixa/dados/vendas";
 import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
@@ -82,9 +83,13 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     return () => { ativo = false; };
   }, [comanda?.cliente_id]);
 
-  // Etapa "CPF na nota" — em toda venda com nota (add-on nfe), antes de emitir
-  // a NFC-e o operador informa o CPF/CNPJ do cliente ou deixa em branco.
+  // Etapa "CPF na nota": em toda venda com nota, antes de emitir a NFC-e o
+  // operador informa o CPF/CNPJ do cliente ou deixa em branco. Decisão 054:
+  // "com nota" é a emissão ligada, não mais o adicional `nfe`.
   const [cpfNotaAberto, setCpfNotaAberto] = useState(false);
+  // Enquanto confere se a emissão está ligada, um segundo toque no Receber
+  // não abre a pergunta duas vezes nem finaliza por baixo dela.
+  const conferindoNotaRef = useRef(false);
 
   const {
     modoRemocao, setModoRemocao, remocao, setRemocao, remSenha, setRemSenha, remSenhaErro,
@@ -372,15 +377,26 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     }
   };
 
-  const handleConfirm = () => {
-    if (!podeConfirmar || confirmando || cpfNotaAberto) return;
+  const handleConfirm = async () => {
+    if (!podeConfirmar || confirmando || cpfNotaAberto || conferindoNotaRef.current) return;
     setErroConfirmar("");
-    // Toda venda com nota (add-on nfe) passa pela etapa "CPF na nota" antes de
-    // emitir — inclusive cartão/TEF. O operador informa o documento do cliente
-    // ou deixa em branco (nota anônima); só então a venda é finalizada.
-    if (addonHabilitado?.("nfe")) {
-      setCpfNotaAberto(true);
-      return;
+    // Toda venda com nota passa pela etapa "CPF na nota" antes de emitir,
+    // inclusive cartão/TEF. O operador informa o documento do cliente ou deixa
+    // em branco (nota anônima); só então a venda é finalizada.
+    // T-18: sem valor a pagar não sai nota, então não há CPF a perguntar.
+    // T-2 e decisão 054: a pergunta só aparece com a emissão ligada.
+    if (total > 0) {
+      conferindoNotaRef.current = true;
+      let ligada;
+      try {
+        ligada = await emissaoFiscalLigada();
+      } finally {
+        conferindoNotaRef.current = false;
+      }
+      if (ligada) {
+        setCpfNotaAberto(true);
+        return;
+      }
     }
     // Sem NFC-e: finaliza direto (fluxo idêntico a antes desta etapa existir).
     finalizar(undefined);

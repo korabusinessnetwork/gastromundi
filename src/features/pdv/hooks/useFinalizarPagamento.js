@@ -4,6 +4,7 @@ import { logAction } from "@/features/auditoria/dados/logger";
 import { criarLancamento } from "@/features/financeiro/dados/financeiro";
 import { emitirDocumentoFiscal, emissaoFiscalLigada } from "@/features/fiscal/dados/fiscal";
 import { destDoCliente } from "@/features/fiscal/regras/nfceVenda";
+import { notaFicaNaFila } from "@/features/fiscal/regras/nfceMensagem";
 import { processarPagamentoTef, metodoUsaTef } from "@/features/pdv/regras/tef";
 import { consumoParaEstoque } from "@/utils/conversaoUnidades";
 import { calcularBaixasSubprodutos } from "@/features/cardapio/regras/combos";
@@ -33,13 +34,11 @@ const isFiado = (metodo) => String(metodo ?? "").trim().toLowerCase() === "fiado
  * Pagamentos normais viram receita 'recebido'; pagamentos 'fiado'
  * viram conta a receber ('previsto', vencimento em 30 dias).
  *
- * Add-ons pagos (Fase 3 da camada de comercialização, decisão 019):
- * NF-e (`@/features/fiscal/dados/fiscal`) e TEF (`@/lib/tef`) são chamados aqui, também
- * fire-and-forget, só quando `addonHabilitado('nfe'|'tef')` — sem o
- * add-on ativo, nenhum dos dois módulos roda e o pagamento é idêntico
- * a antes desta fase existir. Hoje ambos são STUBS (nenhum provedor
- * fiscal/TEF pago integrado); o provedor real entra trocando o corpo
- * de `emitirDocumentoFiscal`/`processarPagamentoTef`, sem mexer aqui.
+ * NFC-e (`@/features/fiscal/dados/fiscal`) e TEF (`@/lib/tef`) são chamados
+ * aqui, também fire-and-forget. A nota sai quando a emissão está ligada
+ * (decisão 054: o pacote libera a NFC-e, o adicional `nfe` saiu do caminho);
+ * o TEF, só com o add-on `tef`. Sem nenhum dos dois, o pagamento é idêntico
+ * a antes desta fase existir.
  *
  * O chamador (PDVView) continua responsável por setSalvando/try-catch
  * e por voltar para a grade de comandas (handleBack) após concluir.
@@ -167,29 +166,37 @@ export function useFinalizarPagamento() {
       }
     })();
 
-    // Add-ons pagos (Fase 3, decisão 019): fire-and-forget — nunca bloqueiam
-    // nem quebram a venda. Só disparam quando o tenant tem o add-on ativo;
-    // sem o add-on, o pagamento segue idêntico a hoje (nenhum código extra roda).
-    if (addonHabilitado?.("nfe")) void (async () => {
-      // Sem certificado ou com a emissão desligada, a venda sai sem nota:
-      // nada de aviso nem de fila (regra do dono, 2026-12-03).
+    // NFC-e: fire-and-forget, nunca bloqueia nem quebra a venda. Decisão 054:
+    // o caixa olha só se a emissão está ligada (e o certificado vale, ver
+    // emitirDocumentoFiscal); o adicional `nfe` saiu do caminho.
+    void (async () => {
+      // Com a emissão desligada, a venda sai sem nota: nada de aviso nem de
+      // fila (regra do dono, 2026-12-03).
       if (!(await emissaoFiscalLigada())) return;
       // Leva 7: a modal do cupom abre JÁ em 'emitindo' (logo aqui, antes do
       // round-trip) e se atualiza para 'concluido' quando a promise resolve —
       // sem NUNCA dar await (a venda não pode esperar a SEFAZ). Sem callback
       // (ex.: chamador sem UI de cupom) o comportamento é idêntico a antes.
       onNfce?.({ estado: "emitindo", resultado: null, venda: sale });
-      // Nota que não saiu não pode sumir: a venda está registrada e a
-      // obrigação fiscal continua de pé. Vai para a fila local e o sistema
-      // reemite sozinho quando a conexão voltar — seguro repetir porque a
+      // Nota que não saiu por falha de conexão (ou por uma pendência que se
+      // resolve sozinha, como o certificado trocado) não pode sumir: vai para
+      // a fila local e o sistema reemite sozinho. Seguro repetir porque a
       // emissão é idempotente por vendaId no servidor (ver nfceIdempotencia).
-      const enfileirarNota = () =>
-        enfileirarOffline({ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: currentUser?.username });
+      // Recusa que tentar de novo não resolve (produto sem imposto, sem
+      // permissão, venda cancelada) não entra na fila (T-1, T-11, C-4).
+      const enfileirarNota = (extra = {}) =>
+        enfileirarOffline({ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: currentUser?.username, ...extra });
       emitirDocumentoFiscal(sale, { usuario: currentUser?.username })
         .then((resultado) => {
           if (resultado?.status === "desligada") { onNfce?.({ estado: "desligada", resultado, venda: sale }); return; }
-          const naFila = resultado?.status === "erro";
-          if (naFila) enfileirarNota();
+          const naFila = notaFicaNaFila(resultado);
+          // C-5: a falha com número reservado conta, para o aparelho parar de
+          // pedir a nota (e gastar número) depois de algumas.
+          if (naFila) {
+            enfileirarNota(resultado.status === "numero_reservado"
+              ? { falhasComNumero: 1, numerosReservados: resultado.numero != null ? [resultado.numero] : [] }
+              : {});
+          }
           onNfce?.({ estado: "concluido", resultado: { ...resultado, naFila }, venda: sale });
         })
         .catch((err) => {

@@ -138,7 +138,11 @@ function comoConferir(um, todosComQuantidade, podeAbrirEstoque) {
  * Estoque no plano (`estoqueNoPlano` falso) ninguém abre a tela, nem o
  * gerente, e os avisos do estoque não aparecem.
  *
- * @param {{ error?: { code?: string }|null, notaAutorizada?: boolean|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }>, estoqueAConferir?: Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }> } }} retorno
+ * `notaAutorizada` vem de vendaTemNotaAutorizada: true, false, null (não deu
+ * para conferir) ou "pendente", a nota de contingência que ainda vai ser
+ * autorizada pela SEFAZ (C-4 do raio-x da nota fiscal).
+ *
+ * @param {{ error?: { code?: string }|null, notaAutorizada?: boolean|"pendente"|null, pendencias?: { financeiroNaoCancelado?: boolean, estoqueNaoDevolvido?: Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }>, estoqueAConferir?: Array<{ nome?: string|null, produto_id?: string|number, quantidade?: number, unidade?: string|null }> } }} retorno
  * @param {{ podeAbrirEstoque?: boolean, estoqueNoPlano?: boolean }} [quem]
  * @returns {string[]}
  */
@@ -149,6 +153,8 @@ export function avisosDoCancelamento({ error, notaAutorizada, pendencias } = {},
   if (jaCancelada) avisos.push(VENDA_JA_CANCELADA);
   if (notaAutorizada === true) {
     avisos.push(`Esta venda tem nota fiscal emitida, e a nota continua valendo. Cancele a nota em Gestão, Notas emitidas. ${PRAZO_SEFAZ}`);
+  } else if (notaAutorizada === "pendente") {
+    avisos.push(`A nota fiscal desta venda está esperando a SEFAZ e vai ser autorizada. Assim que ela aparecer autorizada em Gestão, Notas emitidas, cancele a nota. ${PRAZO_SEFAZ}`);
   } else if (notaAutorizada === null) {
     avisos.push(`Não deu para conferir se esta venda tinha nota fiscal. Confira em Gestão, Notas emitidas e, se tiver, cancele a nota. ${PRAZO_SEFAZ}`);
   }
