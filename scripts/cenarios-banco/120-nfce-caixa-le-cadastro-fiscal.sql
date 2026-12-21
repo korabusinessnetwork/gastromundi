@@ -205,6 +205,10 @@ SELECT teste.conferir((SELECT bool_and(has_column_privilege('authenticated', 'pu
   '4. e continua com UPDATE em todas as outras colunas da configuração fiscal');
 SELECT teste.conferir(has_column_privilege('service_role', 'public.tenant_fiscal_config', 'proximo_numero', 'UPDATE'),
   '4. o servidor continua podendo corrigir o contador');
+SELECT teste.conferir(NOT has_table_privilege('authenticated', 'public.tenant_fiscal_config', 'DELETE'),
+  '4. o usuário logado não apaga a configuração fiscal (apagar e criar de novo voltaria o contador)');
+SELECT teste.conferir(NOT has_column_privilege('authenticated', 'public.tenant_fiscal_config', 'proximo_numero', 'INSERT'),
+  '4. nem cria a configuração já com o contador escolhido');
 BEGIN;
 SELECT teste.dados_fiscais_nf2();
 SELECT teste.como('admin', :A); SET LOCAL ROLE authenticated;
@@ -220,6 +224,12 @@ SELECT teste.conferir(teste.recusa_nf2($$INSERT INTO public.tenant_fiscal_config
                                            SET razao_social = EXCLUDED.razao_social, csc_id = EXCLUDED.csc_id,
                                                updated_at = EXCLUDED.updated_at$$) IS NULL,
   '4. e o salvar da tela (upsert sem proximo_numero) continua passando');
+SELECT teste.conferir(teste.recusa_nf2('DELETE FROM public.tenant_fiscal_config') LIKE '42501%',
+  '4. o admin não apaga a própria configuração para recriar o contador');
+SELECT teste.conferir(teste.recusa_nf2($$INSERT INTO public.tenant_fiscal_config (tenant_id, razao_social, proximo_numero)
+                                         VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'Loja A nf2', 1)
+                                         ON CONFLICT (tenant_id) DO UPDATE SET razao_social = EXCLUDED.razao_social$$) LIKE '42501%',
+  '4. nem manda o contador junto no salvar');
 RESET ROLE;
 SELECT teste.como('caixa', :A); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(public.proximo_numero_nfce(:A) = 10 AND public.proximo_numero_nfce(:A) = 11,

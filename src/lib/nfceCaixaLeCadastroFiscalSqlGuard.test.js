@@ -94,14 +94,15 @@ describe(`o caixa lê o cadastro fiscal e o banco fiscal fechado (${NOME})`, () 
     for (const t of TABELAS) expect(SQL).toContain(`REVOKE ALL ON public.${t} FROM anon;`);
   });
 
-  it("S-7: authenticated sem UPDATE em proximo_numero, com UPDATE em todas as outras colunas", () => {
-    const revoga = SQL.indexOf("REVOKE UPDATE ON public.tenant_fiscal_config FROM authenticated;");
+  it("S-7: authenticated sem UPDATE, INSERT nem DELETE que mexa em proximo_numero, com UPDATE e INSERT nas outras colunas", () => {
+    const revoga = SQL.indexOf("REVOKE UPDATE, INSERT, DELETE ON public.tenant_fiscal_config FROM authenticated;");
     const devolve = SQL.indexOf("GRANT UPDATE (%s) ON public.tenant_fiscal_config TO authenticated");
     expect(revoga).toBeGreaterThan(-1);
     expect(devolve).toBeGreaterThan(revoga);
     expect(SQL).toContain("WHERE a.attrelid = 'public.tenant_fiscal_config'::regclass AND a.attnum > 0 AND NOT a.attisdropped AND a.attname <> 'proximo_numero';");
-    expect(SQL).toContain("REVOKE UPDATE (proximo_numero) ON public.tenant_fiscal_config FROM authenticated;");
-    expect(SQL).not.toMatch(/GRANT (ALL|UPDATE) ON (TABLE )?public\.tenant_fiscal_config TO/i);
+    expect(SQL.indexOf("GRANT INSERT (%s) ON public.tenant_fiscal_config TO authenticated")).toBeGreaterThan(revoga);
+    expect(SQL).toContain("REVOKE UPDATE (proximo_numero), INSERT (proximo_numero) ON public.tenant_fiscal_config FROM authenticated;");
+    expect(SQL).not.toMatch(/GRANT (ALL|UPDATE|INSERT|DELETE) ON (TABLE )?public\.tenant_fiscal_config TO/i);
   });
 
   it("S-10: apagar_dados_estabelecimento é a da 20270111 linha a linha, mais o cofre", () => {
@@ -151,7 +152,8 @@ describe(`o caixa lê o cadastro fiscal e o banco fiscal fechado (${NOME})`, () 
       for (const t of TABELAS) {
         expect(sql, m).not.toMatch(new RegExp(`GRANT [^;]* ON (TABLE )?public\\.${t} TO [^;]*\\banon\\b`, "i"));
       }
-      expect(sql, m).not.toMatch(/GRANT (ALL|UPDATE)( PRIVILEGES)? ON (TABLE )?public\.tenant_fiscal_config TO [^;]*authenticated/i);
+      expect(sql, m).not.toMatch(/GRANT (ALL|UPDATE|INSERT|DELETE)( PRIVILEGES)? ON (TABLE )?public\.tenant_fiscal_config TO [^;]*authenticated/i);
+      expect(sql, m).not.toMatch(/GRANT (UPDATE|INSERT) \([^)]*\bproximo_numero\b[^)]*\) ON public\.tenant_fiscal_config/i);
       expect(sql, m).not.toMatch(/GRANT UPDATE \([^)]*\bproximo_numero\b[^)]*\) ON public\.tenant_fiscal_config/i);
       expect(sql, m).not.toMatch(/DROP POLICY (IF EXISTS )?"?itens_fiscal_select_caixa"?/i);
       if (/CREATE POLICY "?nfce_emitidas_select"?/.test(sql)) expect(sql, m).toMatch(/nfce_emitidas_select[^;]*IN \('caixa', 'gerente', 'admin'\)/);
@@ -160,13 +162,14 @@ describe(`o caixa lê o cadastro fiscal e o banco fiscal fechado (${NOME})`, () 
     }
   });
 
-  it("coluna nova em tenant_fiscal_config, numa migration posterior, vem com o UPDATE dela para authenticated", () => {
-    // Desde a 20270225 o UPDATE é coluna a coluna: coluna nova sem GRANT fica
+  it("coluna nova em tenant_fiscal_config, numa migration posterior, vem com o UPDATE e o INSERT dela para authenticated", () => {
+    // Desde a 20270225 o UPDATE e o INSERT são coluna a coluna: coluna nova sem GRANT fica
     // fora do salvar da tela do admin, calada.
     for (const m of posteriores()) {
       const sql = normalizar(semComentario(lerCru(m)));
       for (const c of sql.matchAll(/ALTER TABLE (?:ONLY )?public\.tenant_fiscal_config ADD COLUMN (?:IF NOT EXISTS )?(\w+)/gi)) {
         expect(sql, `${m}: ${c[1]}`).toMatch(new RegExp(`GRANT UPDATE \\([^)]*\\b${c[1]}\\b[^)]*\\) ON public\\.tenant_fiscal_config TO [^;]*authenticated`, "i"));
+        expect(sql, `${m}: ${c[1]}`).toMatch(new RegExp(`GRANT INSERT \\([^)]*\\b${c[1]}\\b[^)]*\\) ON public\\.tenant_fiscal_config TO [^;]*authenticated`, "i"));
       }
     }
   });

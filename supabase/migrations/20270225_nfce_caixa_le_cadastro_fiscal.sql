@@ -34,7 +34,7 @@
 --    recebe UPDATE coluna a coluna, de todas menos proximo_numero. O número
 --    continua andando pela proximo_numero_nfce (SECURITY DEFINER) e pelo
 --    servidor (service_role). Coluna nova nesta tabela que a tela grave
---    precisa de GRANT UPDATE (coluna) TO authenticated na própria migration;
+--    precisa de GRANT UPDATE (coluna) e GRANT INSERT (coluna) TO authenticated na própria migration;
 --    aplicar esta de novo também resolve.
 -- 5. apagar_dados_estabelecimento: a vigente (20270111) linha a linha, mais a
 --    leitura dos três ids de segredo antes da varredura e o DELETE deles em
@@ -96,7 +96,10 @@ REVOKE ALL ON public.tenant_fiscal_config FROM anon;
 -- Tirar o UPDATE da tabela tira também o de cada coluna; depois devolve o de
 -- todas as colunas, menos o contador. Lido do catálogo, para cobrir as colunas
 -- que já existem sem lista escrita à mão.
-REVOKE UPDATE ON public.tenant_fiscal_config FROM authenticated;
+-- Apagar a linha e criar de novo, ou criar já com o contador, também voltaria
+-- ou pularia a numeração; por isso o INSERT é coluna a coluna, sem o contador,
+-- e o DELETE sai (o app nunca apaga a configuração; a ficha é do servidor).
+REVOKE UPDATE, INSERT, DELETE ON public.tenant_fiscal_config FROM authenticated;
 DO $grant$
 DECLARE
   v_colunas text;
@@ -109,9 +112,10 @@ BEGIN
      AND NOT a.attisdropped
      AND a.attname <> 'proximo_numero';
   EXECUTE format('GRANT UPDATE (%s) ON public.tenant_fiscal_config TO authenticated', v_colunas);
+  EXECUTE format('GRANT INSERT (%s) ON public.tenant_fiscal_config TO authenticated', v_colunas);
 END;
 $grant$;
-REVOKE UPDATE (proximo_numero) ON public.tenant_fiscal_config FROM authenticated;
+REVOKE UPDATE (proximo_numero), INSERT (proximo_numero) ON public.tenant_fiscal_config FROM authenticated;
 
 -- ── 5. S-10: apagar o estabelecimento apaga os segredos dele no cofre ─
 -- A vigente é a da 20270111 (espelho da produção). Esta é ela linha a linha,

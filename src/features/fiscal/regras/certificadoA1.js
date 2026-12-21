@@ -93,7 +93,8 @@ function ordenarCadeia(titular, certs) {
   let atual = titular;
   while (resto.length > 0) {
     const i = resto.findIndex((c) => {
-      try { return c.isIssuer(atual); } catch { return false; }
+      // forge: x.isIssuer(y) é "y emitiu x"; aqui se procura quem emitiu o atual.
+      try { return atual.isIssuer(c); } catch { return false; }
     });
     if (i < 0) break;
     atual = resto.splice(i, 1)[0];

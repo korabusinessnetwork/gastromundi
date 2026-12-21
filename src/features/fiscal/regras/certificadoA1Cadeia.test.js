@@ -54,6 +54,48 @@ describe("abrirPfxA1, E-4: certificado escolhido pela chave privada", () => {
     expect(r.cadeia.map(cn)).toEqual([cn(CADEIA.titular), "AC TESTE"]);
   });
 
+  it("com raiz, intermediária e titular fora de ordem, a cadeia sai do titular até a raiz", () => {
+    // Revisão de segurança do PR 316: ordenarCadeia procurava o filho do
+    // atual, e não quem o emitiu; com três certificados fora de ordem a
+    // cadeia do TLS saía desordenada.
+    const chavesRaiz = forge.pki.rsa.generateKeyPair(1024);
+    const raiz = forge.pki.createCertificate();
+    raiz.publicKey = chavesRaiz.publicKey;
+    raiz.serialNumber = "0C";
+    raiz.validity.notBefore = new Date("2025-01-01T00:00:00Z");
+    raiz.validity.notAfter = new Date("2035-01-01T00:00:00Z");
+    raiz.setSubject([{ name: "commonName", value: "RAIZ TESTE" }]);
+    raiz.setIssuer([{ name: "commonName", value: "RAIZ TESTE" }]);
+    raiz.sign(chavesRaiz.privateKey, forge.md.sha256.create());
+
+    const chavesInt = forge.pki.rsa.generateKeyPair(1024);
+    const intermediaria = forge.pki.createCertificate();
+    intermediaria.publicKey = chavesInt.publicKey;
+    intermediaria.serialNumber = "0D";
+    intermediaria.validity.notBefore = new Date("2025-01-01T00:00:00Z");
+    intermediaria.validity.notAfter = new Date("2035-01-01T00:00:00Z");
+    intermediaria.setSubject([{ name: "commonName", value: "INTERMEDIARIA TESTE" }]);
+    intermediaria.setIssuer(raiz.subject.attributes);
+    intermediaria.sign(chavesRaiz.privateKey, forge.md.sha256.create());
+
+    const chaves = forge.pki.rsa.generateKeyPair(1024);
+    const titular = forge.pki.createCertificate();
+    titular.publicKey = chaves.publicKey;
+    titular.serialNumber = "0E";
+    titular.validity.notBefore = new Date("2026-01-01T00:00:00Z");
+    titular.validity.notAfter = new Date("2027-01-01T00:00:00Z");
+    titular.setSubject([{ name: "commonName", value: `CASA COFFEE COLAB LTDA:${CNPJ}` }]);
+    titular.setIssuer(intermediaria.subject.attributes);
+    titular.sign(chavesInt.privateKey, forge.md.sha256.create());
+
+    const esperado = [cn(titular), "INTERMEDIARIA TESTE", "RAIZ TESTE"];
+    for (const ordem of [[raiz, titular, intermediaria], [titular, raiz, intermediaria], [intermediaria, raiz, titular]]) {
+      const r = abrirPfxA1(forge, empacotar(chaves.privateKey, ordem), "1234");
+      expect(r.ok).toBe(true);
+      expect(r.cadeia.map(cn)).toEqual(esperado);
+    }
+  });
+
   it("o certificado escolhido verifica uma assinatura feita com a chave entregue", () => {
     const r = abrirPfxA1(forge, empacotar(CADEIA.chave, [CADEIA.titular, CADEIA.ac]), "1234");
     const md = forge.md.sha1.create();
