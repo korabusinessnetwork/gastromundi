@@ -1,0 +1,270 @@
+// Estado da conversa do Jarvas (rodada 217): o menu de perguntas prontas, o
+// texto livre que procura antes de perguntar ao Jarvas e a pergunta paga só
+// depois de confirmar. Não lê contexto nenhum: quem monta (o painel do
+// computador hoje, o celular depois) passa a pessoa, o plano e o que o app já
+// carregou. As contas e as frases são das regras puras; o banco, da camada de
+// dados.
+//
+// Por que é assim:
+// - Uma leitura do retrato por abertura do menu ou troca de período, nunca por
+//   pergunta: o retrato já traz todos os períodos.
+// - O período e o dia vêm do retrato (fuso do estabelecimento), nunca do
+//   relógio do aparelho.
+// - A conversa é da pessoa: o computador do restaurante é compartilhado, então
+//   trocar de pessoa (ou sair) limpa tudo na mesma hora, e a resposta que
+//   chegar depois é jogada fora.
+// - Só a pergunta confirmada vai à IA. O histórico mandado leva só as falas
+//   que foram e voltaram da IA, nunca as respostas do menu nem os erros.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lerRetratoDoNegocio, lerPerguntasRestantes, contarUsoDoPainel } from "../dados/painelDoJarvas";
+import { perguntarAoJarvas } from "../dados/jarvasAssistente";
+import { CATALOGO, perguntaDoCatalogo, rotuloDaPergunta } from "../regras/catalogoPerguntas";
+import { perguntasVisiveis, assuntosVisiveis } from "../regras/acessoAoJarvas";
+import { reconhecerPergunta, lerContinuacao } from "../regras/reconhecerPergunta";
+import { decidirSaida } from "../regras/saidaDaPergunta";
+import { montarResposta, precisaDoRetrato } from "../regras/respostasProntas";
+import { periodoDoMenu, PERIODOS_DO_MENU } from "../regras/periodosDoMenu";
+import {
+  historicoParaIA, podeTentarDeNovo, textoDaConfirmacao, fraseDoLimite, FRASE_RECUSA_LOCAL, frasesDoCumprimento,
+} from "../regras/conversaDoPainel";
+import { novoUid } from "@/lib/uidLista";
+
+const COTA_INICIAL = Object.freeze({ estado: "desconhecido", liberado: true, limite: null, restantes: null, motivo: null });
+const RETRATO_INICIAL = Object.freeze({ estado: "parado", dados: null });
+const MOTIVO_PADRAO_DO_BLOQUEIO = "O Jarvas não está liberado para perguntas livres agora.";
+
+/**
+ * @param {{
+ *   usuario: { id: any, permissions?: Record<string, boolean> }|null,
+ *   tenantId?: string|null,
+ *   moduloHabilitado?: (m: string) => boolean,
+ *   produtos?: Array<{id: any, name: string}>,   // cadastro já carregado, para achar o produto citado
+ *   insights?: object[],                          // avisos que o painel já carregou
+ *   comandas?: object[],                          // comandas que o app já carregou
+ *   ativo: boolean,                               // a conversa está na tela
+ * }} opcoes
+ */
+export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado, produtos = [], insights = [], comandas = [], ativo }) {
+  const pessoa = `${tenantId ?? ""}:${usuario?.id ?? ""}`;
+
+  const [periodo, setPeriodo] = useState("hoje");
+  const [assunto, setAssunto] = useState(null);
+  const [retrato, setRetrato] = useState(RETRATO_INICIAL);
+  const [cota, setCota] = useState(COTA_INICIAL);
+  const [travadoPelaFuncao, setTravadoPelaFuncao] = useState(false);
+  const [mensagens, setMensagens] = useState([]);
+  const [perguntando, setPerguntando] = useState(false);
+  const [ultima, setUltima] = useState(null);
+
+  // A conversa é da pessoa: trocar de pessoa limpa tudo já neste desenho, sem
+  // mostrar a conversa da anterior nem por um instante.
+  const [dono, setDono] = useState(pessoa);
+  if (dono !== pessoa) {
+    setDono(pessoa);
+    setPeriodo("hoje");
+    setAssunto(null);
+    setRetrato(RETRATO_INICIAL);
+    setCota(COTA_INICIAL);
+    setTravadoPelaFuncao(false);
+    setMensagens([]);
+    setPerguntando(false);
+    setUltima(null);
+  }
+  // Para jogar fora o que chegar depois de a pessoa mudar.
+  const pessoaAtual = useRef(pessoa);
+  useEffect(() => {
+    pessoaAtual.current = pessoa;
+  }, [pessoa]);
+  const leituraDoRetrato = useRef(0);
+
+  const carregarRetrato = useCallback(async () => {
+    const minha = ++leituraDoRetrato.current;
+    setRetrato((r) => ({ estado: "carregando", dados: r.dados }));
+    const r = await lerRetratoDoNegocio();
+    if (minha !== leituraDoRetrato.current) return;
+    setRetrato(r.estado === "ok" ? { estado: "ok", dados: r.retrato } : { estado: r.estado, dados: null });
+  }, []);
+
+  // Uma leitura por abertura do menu e por troca de período.
+  useEffect(() => {
+    if (ativo) carregarRetrato();
+  }, [ativo, periodo, pessoa, carregarRetrato]);
+
+  // Quantas perguntas livres restam: só lê, ao abrir a conversa.
+  useEffect(() => {
+    if (!ativo) return undefined;
+    let vivo = true;
+    lerPerguntasRestantes().then((r) => {
+      if (!vivo) return;
+      setCota(r.estado === "ok" ? { estado: "ok", liberado: r.liberado, limite: r.limite, restantes: r.restantes, motivo: r.motivo } : COTA_INICIAL);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [ativo, pessoa]);
+
+  const visiveis = useMemo(
+    () => perguntasVisiveis(CATALOGO, { permissoes: usuario?.permissions, moduloHabilitado, permissoesDoRetrato: retrato.dados?.permissoes ?? null }),
+    [usuario?.permissions, moduloHabilitado, retrato.dados],
+  );
+  const assuntos = useMemo(() => assuntosVisiveis(visiveis), [visiveis]);
+  const assuntoAtivo = assuntos.some((a) => a.id === assunto) ? assunto : assuntos[0]?.id ?? null;
+  const doAssunto = visiveis.filter((c) => c.menu && c.assunto === assuntoAtivo);
+  const buscandoNumeros = retrato.estado === "parado" || retrato.estado === "carregando";
+  const chaveNoMenu = (item) => (item.periodos.includes(periodo) ? periodo : item.periodos[0]);
+  const perguntasDoMenu = doAssunto.map((c) => ({
+    id: c.id,
+    rotulo: rotuloDaPergunta(c, c.periodo === "usa" ? periodoDoMenu(chaveNoMenu(c), retrato.dados) : null),
+    esperando: precisaDoRetrato(c.id) && buscandoNumeros,
+  }));
+
+  const semLiberacao = cota.estado === "ok" && !cota.liberado;
+  const travado = travadoPelaFuncao || semLiberacao || (cota.estado === "ok" && cota.restantes === 0);
+  const fraseDaTrava = semLiberacao ? cota.motivo ?? MOTIVO_PADRAO_DO_BLOQUEIO : fraseDoLimite(cota.limite);
+
+  const adicionar = (...novas) => setMensagens((prev) => [...prev, ...novas.map((m) => ({ uid: novoUid(), ...m }))]);
+  const resolver = (uid, extra = {}) => setMensagens((prev) => prev.map((m) => (m.uid === uid ? { ...m, resolvida: true, ...extra } : m)));
+
+  /** Responde uma pergunta pronta, tocada no menu ou escolhida no Você quis dizer. */
+  function responder({ id, chavePeriodo = null, produto = null }, rotulo) {
+    const item = perguntaDoCatalogo(id);
+    // Pergunta da tela que a pessoa não abre nunca é respondida, venha de onde vier.
+    if (!item || !visiveis.some((c) => c.id === id)) return;
+    const r = montarResposta(item, {
+      retrato: retrato.dados,
+      leituraDoRetrato: retrato.estado === "parado" ? "carregando" : retrato.estado,
+      chavePeriodo,
+      insights,
+      comandas,
+      assuntos,
+    });
+    adicionar({ papel: "usuario", texto: rotulo }, { papel: "jarvas", tipo: "resposta", texto: r.texto, destino: r.destino, perguntaId: id });
+    setUltima({ id, chavePeriodo, produto });
+    void contarUsoDoPainel("menu", id);
+  }
+
+  function tocarPergunta(id) {
+    const opcao = perguntasDoMenu.find((p) => p.id === id);
+    const item = perguntaDoCatalogo(id);
+    if (!opcao || !item || opcao.esperando) return;
+    responder({ id, chavePeriodo: item.periodo === "usa" ? chaveNoMenu(item) : null }, opcao.rotulo);
+  }
+
+  function escolherSugestao(uid, opcao) {
+    resolver(uid);
+    responder(opcao, opcao.rotulo);
+  }
+
+  /** O texto digitado procura primeiro nas perguntas prontas; a IA só depois de confirmar. */
+  function enviarTexto(texto) {
+    const t = String(texto ?? "").trim();
+    if (!t) return;
+    const contexto = { catalogo: visiveis, produtos, hoje: retrato.dados?.hoje ?? null };
+    const continuacao = lerContinuacao(t, ultima, contexto);
+    const saida = continuacao
+      ? decidirSaida({ faixa: "responder", resposta: continuacao, sugestoes: [continuacao] })
+      : decidirSaida(reconhecerPergunta(t, contexto));
+    if (saida.tipo === "nada") return;
+    adicionar({ papel: "usuario", texto: t });
+    if (saida.tipo === "cumprimento") {
+      adicionar({ papel: "jarvas", tipo: "cumprimento", texto: frasesDoCumprimento[saida.variante] ?? frasesDoCumprimento.saudacao });
+    } else if (saida.tipo === "sugestoes") {
+      adicionar({ papel: "jarvas", tipo: "sugestoes", sugestoes: saida.sugestoes, pergunta: t });
+      void contarUsoDoPainel("sugestao", saida.sugestoes[0].id);
+    } else if (saida.tipo === "entendi") {
+      // Resposta direta (desligada nesta rodada): mostra o que entendeu e guarda
+      // as outras opções para o "Não era isso?".
+      const item = perguntaDoCatalogo(saida.resposta.id);
+      const r = montarResposta(item, { retrato: retrato.dados, leituraDoRetrato: retrato.estado === "parado" ? "carregando" : retrato.estado, chavePeriodo: saida.resposta.chavePeriodo, insights, comandas, assuntos });
+      adicionar({ papel: "jarvas", tipo: "entendi", entendido: saida.resposta.rotulo, texto: r.texto, destino: r.destino, alternativas: saida.alternativas, pergunta: t });
+      setUltima({ id: saida.resposta.id, chavePeriodo: saida.resposta.chavePeriodo, produto: saida.resposta.produto ?? null });
+    } else if (saida.tipo === "recusa") {
+      adicionar({ papel: "jarvas", tipo: "recusa", texto: FRASE_RECUSA_LOCAL, pergunta: t });
+      void contarUsoDoPainel("recusa");
+    } else {
+      adicionar({ papel: "jarvas", tipo: "confirmacao", pergunta: t });
+    }
+  }
+
+  /** "Não era isso?" da resposta direta: mostra as outras opções. */
+  function naoEraIsso(uid, mensagem) {
+    resolver(uid);
+    adicionar({ papel: "jarvas", tipo: "sugestoes", sugestoes: mensagem.alternativas ?? [], pergunta: mensagem.pergunta });
+  }
+
+  /** "Nenhuma destas" e "Era sobre o seu negócio?": pede a confirmação antes de gastar. */
+  function oferecerIA(uid, pergunta) {
+    if (travado) return;
+    resolver(uid);
+    adicionar({ papel: "jarvas", tipo: "confirmacao", pergunta });
+  }
+
+  function desistirDaIA(uid) {
+    resolver(uid, { cancelada: true });
+  }
+
+  async function perguntarIA(pergunta) {
+    if (travado || perguntando) return;
+    const doPedido = pessoaAtual.current;
+    setPerguntando(true);
+    const r = await perguntarAoJarvas(pergunta, historicoParaIA(mensagens));
+    if (pessoaAtual.current !== doPedido) return;
+    setPerguntando(false);
+    if (r.error) {
+      if (r.status === 429) setTravadoPelaFuncao(true);
+      adicionar({ papel: "jarvas", tipo: "erro", texto: r.error, pergunta, podeTentar: podeTentarDeNovo({ status: r.status, mensagem: r.error }) });
+      return;
+    }
+    adicionar({ papel: "jarvas", tipo: "ia", texto: r.resposta ?? "Não consegui responder agora.", pergunta });
+    // O número da função vale; sem ele, não se inventa um.
+    setCota((c) => (r.restantes === null || r.restantes === undefined
+      ? { ...c, estado: c.estado === "ok" ? "desconhecido" : c.estado, restantes: null }
+      : { ...c, estado: "ok", liberado: true, restantes: r.restantes }));
+  }
+
+  function confirmarIA(uid, pergunta) {
+    if (travado || perguntando) return;
+    resolver(uid);
+    perguntarIA(pergunta);
+  }
+
+  function tentarDeNovo(uid, pergunta) {
+    if (travado || perguntando) return;
+    resolver(uid);
+    perguntarIA(pergunta);
+  }
+
+  function escolherPeriodo(id) {
+    if (PERIODOS_DO_MENU.some((p) => p.id === id) && id !== periodo) setPeriodo(id);
+  }
+
+  return {
+    // menu
+    assuntos,
+    assunto: assuntoAtivo,
+    escolherAssunto: setAssunto,
+    periodos: PERIODOS_DO_MENU,
+    periodo,
+    escolherPeriodo,
+    usaPeriodo: doAssunto.some((c) => c.periodo === "usa"),
+    perguntasDoMenu,
+    estadoDosNumeros: retrato.estado,
+    recarregarNumeros: carregarRetrato,
+    tocarPergunta,
+    // conversa
+    mensagens,
+    perguntando,
+    enviarTexto,
+    escolherSugestao,
+    naoEraIsso,
+    oferecerIA,
+    desistirDaIA,
+    confirmarIA,
+    tentarDeNovo,
+    // pergunta paga
+    travado,
+    fraseDaTrava,
+    textoDaConfirmacao: textoDaConfirmacao(cota.estado === "ok" ? cota : null),
+  };
+}
