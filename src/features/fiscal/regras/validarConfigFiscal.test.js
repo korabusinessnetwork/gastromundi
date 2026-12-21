@@ -53,11 +53,30 @@ describe("validarConfigFiscal, obrigatórios e formatos", () => {
     expect(validarConfigFiscal({ ...base(), cnpj: "11222333000182" }).erros.cnpj).toBeTruthy();
   });
 
-  it("IE aceita ISENTO ou dígitos; rejeita lixo", () => {
-    expect(validarConfigFiscal({ ...base(), ie: "ISENTO" }).ok).toBe(true);
-    expect(validarConfigFiscal({ ...base(), ie: "isento" }).ok).toBe(true);
+  it("IE aceita dígitos (com ou sem máscara); rejeita lixo e vazio", () => {
+    expect(validarConfigFiscal({ ...base(), ie: "1234567" }).ok).toBe(true);
+    expect(validarConfigFiscal({ ...base(), ie: "096/3376393" }).ok).toBe(true);
     expect(validarConfigFiscal({ ...base(), ie: "abc" }).erros.ie).toBeTruthy();
     expect(validarConfigFiscal({ ...base(), ie: "" }).erros.ie).toBeTruthy();
+  });
+
+  // E-14: quem emite NFC-e precisa de Inscrição Estadual. ISENTO virava IE
+  // vazia no XML (o montador só deixa dígitos), e a Sefaz recusa no esquema.
+  it("IE ISENTO é recusada para o emitente de NFC-e, com o motivo", () => {
+    for (const ie of ["ISENTO", "isento", " Isento "]) {
+      const r = validarConfigFiscal({ ...base(), ie });
+      expect(r.ok).toBe(false);
+      expect(r.erros.ie).toMatch(/Inscrição Estadual/);
+    }
+  });
+
+  // E-16 e F-13: CRT 4 (MEI) existe no leiaute 4.00.
+  it("CRT aceita 1, 2, 3 e 4 (MEI); recusa o resto", () => {
+    for (const crt of [1, 2, 3, 4, "4"]) {
+      expect(validarConfigFiscal({ ...base(), crt }).erros.crt).toBeUndefined();
+    }
+    expect(validarConfigFiscal({ ...base(), crt: 5 }).erros.crt).toBeTruthy();
+    expect(validarConfigFiscal({ ...base(), crt: 0 }).erros.crt).toBeTruthy();
   });
 
   it("série fora de 1–999 (ou não-inteira) acusa erro", () => {
