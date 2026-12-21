@@ -36,6 +36,20 @@ const caixaFechado = (contexto) => contexto.route(/\/rest\/v1\/config\?.*caixa_a
 ]));
 const semComandas = (contexto) => contexto.route(/\/rest\/v1\/pending/, soGet([]));
 
+// Abrir e fechar o caixa são funções do banco desde a migration 20270215
+// (TD046): abrir_caixa grava fundo, sessão e caixa aberto numa transação só, e
+// fechar_caixa grava o fechamento e o caixa fechado juntos. A tela só muda com
+// a confirmação do banco, então o Supabase falso responde como a função de
+// verdade (sem a confirmação, a janela fica aberta com o aviso de falha).
+const abrirCaixaResponde = (contexto) => contexto.route(/\/rest\/v1\/rpc\/abrir_caixa/, (route) => {
+  const { p_fundo: fundo } = JSON.parse(route.request().postData() || "{}");
+  return responderJson({ aberto: true, fundo, sessao_aberta_em: AGORA.toISOString() })(route);
+});
+const fecharCaixaResponde = (contexto) => contexto.route(/\/rest\/v1\/rpc\/fechar_caixa/, (route) => {
+  const { p_fechamento: fechamento } = JSON.parse(route.request().postData() || "{}");
+  return responderJson({ fechado: true, fechamento: { id: 99, created_at: AGORA.toISOString(), data: fechamento } })(route);
+});
+
 // Confere que saiu pelo menos uma gravação para o alvo (tabela, "rpc/<função>" ou
 // "funcao:<borda>"), e que o corpo de uma delas satisfaz `conferir`, se houver.
 const grava = (alvo, conferir = () => true, descricao = "") => ({ gravacoes }) => {
@@ -44,6 +58,8 @@ const grava = (alvo, conferir = () => true, descricao = "") => ({ gravacoes }) =
   if (!doAlvo.some((g) => conferir(g.corpo, g))) return `gravou em ${alvo}, mas sem ${descricao || "o dado esperado"}`;
   return null;
 };
+// Confere que um botão aparece na tela no fim do fluxo.
+const mostraBotao = (nome) => async ({ page }) => ((await page.getByRole("button", { name: nome }).first().isVisible().catch(() => false)) ? null : `a tela não mostra o botão ${nome}`);
 // Confere que um texto aparece na tela no fim do fluxo.
 const mostra = (texto) => async ({ page }) => ((await page.getByText(texto).first().isVisible().catch(() => false)) ? null : `a tela não mostra "${texto}"`);
 
@@ -105,15 +121,18 @@ const XML_NOTA = `<?xml version="1.0" encoding="UTF-8"?>
 
 const FLUXOS = [
   {
-    nome: "caixa-abrir", largura: "computador", perfil: "dono", caminho: "/app/pdv", preparar: caixaFechado,
+    nome: "caixa-abrir", largura: "computador", perfil: "dono", caminho: "/app/pdv",
+    preparar: async (contexto) => { await caixaFechado(contexto); await abrirCaixaResponde(contexto); },
     passos: async (page) => {
       await page.getByRole("button", { name: /Abrir Caixa/ }).first().click({ timeout: 5000 });
       await page.getByPlaceholder("0,00").fill("150", { timeout: 5000 });
       await page.locator(".abertura-caixa__botao-confirmar").click({ timeout: 5000 });
     },
     espera: [
-      grava("config", (c) => c?.key === "fundo_atual" && c.value === 150, "o fundo de R$ 150"),
-      grava("config", (c) => c?.key === "caixa_aberto" && c.value === true, "o caixa aberto"),
+      grava("rpc/abrir_caixa", (c) => c?.p_fundo === 150, "o fundo de R$ 150"),
+      ({ gravacoes }) => (gravacoes.some((g) => g.alvo === "config") ? "gravou a config direto, sem a função abrir_caixa" : null),
+      // Com o caixa aberto, a janela sai e a barra lateral passa a oferecer o fechamento.
+      mostraBotao(/Fechar Caixa/),
     ],
   },
   {
@@ -131,10 +150,14 @@ const FLUXOS = [
       grava(VENDA, (c) => Array.isArray(c?.p_pagamentos) && c.p_pagamentos.some((p) => p.metodo === "dinheiro" && p.valor === 32), "o pagamento em dinheiro"),
       grava("lancamentos", (c) => c?.origem === "venda" && c.valor === 32, "a receita no financeiro"),
       ({ gravacoes }) => (gravacoes.filter((g) => g.alvo === VENDA).length === 1 ? null : "gravou a venda mais de uma vez"),
+      // Vendida, a comanda sai da grade.
+      grava("pending", (c, g) => g.metodo === "DELETE", "a comanda saindo da grade"),
+      ({ gravacoes }) => (gravacoes.some((g) => g.alvo === "operator_logs" && /remocao_falhou/.test(g.corpo?.action_type ?? "")) ? "a comanda vendida ficou na grade" : null),
     ],
   },
   {
-    nome: "caixa-fechar", largura: "computador", perfil: "dono", caminho: "/app/pdv", preparar: semComandas,
+    nome: "caixa-fechar", largura: "computador", perfil: "dono", caminho: "/app/pdv",
+    preparar: async (contexto) => { await semComandas(contexto); await fecharCaixaResponde(contexto); },
     passos: async (page) => {
       await page.getByRole("button", { name: /Fechar Caixa/ }).first().click({ timeout: 5000 });
       // O fechamento só confirma com cada forma de pagamento contada: aqui o
@@ -150,8 +173,11 @@ const FLUXOS = [
       await page.locator(".fechamento-modal__btn-confirmar").click({ timeout: 5000 });
     },
     espera: [
-      grava("fechamentos", (c) => typeof c?.data?.totalConferido === "number", "o total conferido"),
-      grava("config", (c) => c?.key === "caixa_aberto" && c.value === false, "o caixa fechado"),
+      grava("rpc/fechar_caixa", (c) => typeof c?.p_fechamento?.totalConferido === "number"
+        && c.p_fechamento.totalConferido === c.p_fechamento.totalEsperado, "o total conferido igual ao esperado"),
+      ({ gravacoes }) => (gravacoes.some((g) => g.alvo === "fechamentos" || g.alvo === "config") ? "gravou direto nas tabelas, sem a função fechar_caixa" : null),
+      // O fechamento gravado vira o comprovante na própria janela.
+      mostra("Caixa fechado"),
     ],
   },
   {

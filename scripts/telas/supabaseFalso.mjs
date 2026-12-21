@@ -448,6 +448,10 @@ async function responder(route) {
         const mudanca = JSON.parse(req.postData() || "{}");
         return json(route, 200, filtrar(tabelas[tabela] ?? [], url.searchParams).map((l) => ({ ...l, ...mudanca })));
       }
+      // O DELETE que pede as linhas apagadas de volta (a comanda finalizada sai
+      // da grade assim) recebe as linhas que o filtro pega, como o banco. Com a
+      // lista vazia, o PDV lia "a comanda não saiu do banco".
+      if (metodo === "DELETE" && querDeVolta) return json(route, 200, filtrar(tabelas[tabela] ?? [], url.searchParams));
       return json(route, 201, []);
     }
     const linhas = filtrar(tabelas[tabela] ?? [], url.searchParams);
