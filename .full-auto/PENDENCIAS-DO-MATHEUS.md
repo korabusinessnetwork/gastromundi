@@ -3,9 +3,25 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## V. Nota fiscal (NFC-e): o caminho até a primeira nota (raio-x de 2026-12-20)
+
+Relatório completo em `docs/09_BACKLOG/raio-x-nota-fiscal-2026-12-20.md` (caminho de 13 passos, 14 frentes, perguntas
+ao contador e custo) e os 76 achados em `raio-x-nota-fiscal-2026-12-20-achados.md`.
+
+1. **Decidido (2026-12-21):** o pacote libera a nota (o adicional `nfe` sai do caminho); sem internet, a nota sai
+   depois, com a hora do envio; **nenhuma nota de teste é emitida até haver um cliente real**.
+2. **Quando houver o cliente real:** o certificado A1 e-CNPJ dele (pago por ele), a Inscrição Estadual, o
+   credenciamento como emissor de NFC-e e o CSC no portal da Receita Estadual (gratuitos).
+3. **Mandar ao contador** as 12 perguntas da seção "Perguntas ao contador" do relatório (Inscrição Estadual e
+   regime, sequência de numeração, tabela de impostos por grupo de produto, IBS e CBS para o Simples em 2027,
+   taxa de serviço, cortesia, nota sem internet, inutilização, série de teste, cancelamento, tributos
+   aproximados, cartão e vale refeição).
+4. **Decidir depois:** reenvio das notas pelo servidor com pg_cron; CNPJ da Kora como responsável técnico;
+   travar a nota para o regime normal até IBS e CBS; nota fiscal no delivery (sessão do delivery).
+
 ## U. Cadastro do cardápio pelo PDF com o Jarvas (rodada 218)
 
-1. **Aplicar a migration `20270218_jarvas_importacao_de_cardapio` depois do deploy do app.** O app novo funciona
+1. **[feito em 2026-12-21, com a sua autorização, depois do deploy do app; conferido: as cinco funções iguais às da migration, uma versão de cada, só para quem está logado (a de quem pode cadastrar, nem isso), as duas tabelas com RLS e a regra de isolamento, só leitura para quem está logado, o vigia sem diferença e com a 20270218 registrada]** **Aplicar a migration `20270218_jarvas_importacao_de_cardapio` depois do deploy do app.** O app novo funciona
    com e sem ela; sem ela, a importação recusa (falha fechada). Nada aparece para quem usa até a rodada 217
    pôr o botão no painel do Jarvas.
 2. **Publicar a função `jarvas-ler-cardapio`** (`supabase functions deploy jarvas-ler-cardapio --no-verify-jwt`),

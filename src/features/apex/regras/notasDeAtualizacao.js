@@ -26,6 +26,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "novo", texto: "A tela de Usuários ganhou a permissão Jarvas, o assistente, ligada para admin e gerente. Ela define quem vai poder cadastrar o cardápio pelo PDF com o Jarvas." },
       { tipo: "interno", texto: "O cadastro do cardápio a partir de um PDF pelo Jarvas ficou pronto por dentro: lê o PDF de graça primeiro, pergunta um a um sobre os produtos parecidos, cadastra os novos e permite desfazer. O botão para usar aparece no painel do Jarvas numa próxima atualização." },
       { tipo: "interno", texto: "O Jarvas passou por um diagnóstico completo e ganhou o desenho do Jarvas econômico, com perguntas prontas sem custo e a IA só para o que foge delas, que guia as próximas melhorias." },
+      { tipo: "interno", texto: "O cadastro do cardápio pelo PDF com o Jarvas passou a valer no banco em uso." },
       { tipo: "interno", texto: "A emissão de nota fiscal passou por um diagnóstico completo, com o caminho até a primeira nota e o que fica com o estabelecimento e com o contador." },
     ],
   },

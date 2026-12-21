@@ -1,3 +1,13 @@
+## Merge da rodada 218 e migration 20270218 aplicada em produção, 2026-12-21
+- PR #307 mesclado na main depois do CI verde (com o raio-x do Jarvas, o desenho do Jarvas econômico, o
+  protótipo do reconhecimento, a decisão 053 e o raio-x da nota fiscal); a Vercel publicou o app e só então, com
+  a autorização do dono, a 20270218 foi aplicada. Antes: tabelas e funções inexistentes, vigia sem diferença,
+  último aceite a 20270216. Depois: as cinco funções iguais às da migration, uma versão de cada, SECURITY DEFINER
+  com o search_path fixo, só para quem está logado (a jarvas_quem_cadastra_cardapio fechada a todos), as duas
+  tabelas com RLS, a regra de leitura da gerência e a RESTRICTIVE de isolamento, sem gravação direta, vigia sem
+  diferença e a 20270218 registrada.
+- A função jarvas-ler-cardapio fica para quando a rodada 217 puser o botão no painel.
+- Decisões do dono sobre a nota fiscal registradas (decisão 054, seção V das pendências).
 ## Rodada 218, o Jarvas cadastra o cardápio a partir de um PDF, 2026-12-20
 - Pedido do dono: importar o PDF do cardápio no Jarvas, que entende e cadastra os produtos; o que for igual ou
   parecido com o que já existe vira conversa. Decisões: leitura grátis primeiro e o Claude só se precisar, com
