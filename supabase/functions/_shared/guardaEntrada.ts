@@ -87,6 +87,81 @@ export function decidirAcesso(
 export const ERRO_INATIVO =
   "Sua conta foi desativada neste estabelecimento. Fale com o administrador.";
 
+// ── As portas do Jarvas (rodada 222) ───────────────────────────────
+//
+// O FURO QUE ISTO FECHA (S-1 do raio-x do Jarvas de 2026-12-20)
+// A jarvas-assistente conferia só o cargo. O gerente com a permissão Jarvas
+// desligada em Configurações, Usuários, perguntava à IA, e o estabelecimento
+// num plano sem o módulo jarvas também, enquanto o plano tivesse perguntas no
+// dia. Agora, além do cargo (decidirAcesso), o módulo do plano e a permissão
+// Jarvas efetiva, antes de gastar a pergunta do dia e de chamar a IA. O banco
+// confere as mesmas portas no consumo (jarvas_portas_do_login, 20270222), com
+// as mesmas frases; src/lib/jarvasPortasDoPlanoSqlGuard.test.js cobra que as
+// frases dos dois lados são iguais.
+
+export const ERRO_SEM_ESTABELECIMENTO_JARVAS = "O assistente só responde dentro de um estabelecimento.";
+export const ERRO_PLANO_SEM_JARVAS = "O plano do estabelecimento não inclui o Jarvas.";
+export const ERRO_MENSALIDADE_JARVAS = "O estabelecimento está bloqueado pela mensalidade.";
+export const ERRO_CARGO_JARVAS = "Só o administrador ou o gerente conversam com o Jarvas.";
+export const ERRO_SEM_PERMISSAO_JARVAS =
+  "Seu usuário não tem a permissão Jarvas. O administrador libera em Configurações, Usuários.";
+const ERRO_PORTAS_SEM_LEITURA = "Não deu para conferir o acesso ao Jarvas agora. Tente de novo em instantes.";
+
+/** Cargos com a permissão Jarvas ligada por padrão (src/constants/roles.js). */
+export const CARGOS_COM_JARVAS_POR_PADRAO = ["admin", "gerente"] as const;
+
+const ehObjetoSimples = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+const temChave = (o: Record<string, unknown>, chave: string) => Object.prototype.hasOwnProperty.call(o, chave);
+// Como o banco lê (`->> 'jarvas' = 'true'`): o true do JSON ou o texto "true".
+const ehSim = (v: unknown) => v === true || v === "true";
+
+/**
+ * A permissão Jarvas efetiva, como o app lê (mesclarPermissoes) e como o
+ * banco confere (20270218, 20270221, 20270222): a do funcionário, quando a
+ * chave existe; senão a do cargo neste estabelecimento; senão o padrão do
+ * cargo. Permissões fora do formato de objeto contam como ausentes
+ * (`jsonb_typeof = 'object'` no banco). Só "sim" libera.
+ */
+export function permissaoJarvasEfetiva(
+  perfil: (PerfilChamador & { permissions?: unknown }) | null | undefined,
+  matrizDoCargo: unknown,
+): boolean {
+  const pessoa = perfil?.permissions;
+  if (ehObjetoSimples(pessoa) && temChave(pessoa, "jarvas")) return ehSim(pessoa.jarvas);
+  if (ehObjetoSimples(matrizDoCargo) && temChave(matrizDoCargo, "jarvas")) return ehSim(matrizDoCargo.jarvas);
+  const papel = typeof perfil?.role === "string" ? perfil.role : "";
+  return (CARGOS_COM_JARVAS_POR_PADRAO as readonly string[]).includes(papel);
+}
+
+export type DecisaoDasPortas = { segue: true } | { segue: false; status: number; mensagem: string };
+
+/**
+ * Decide as portas do Jarvas na função de borda, depois do cargo
+ * (decidirAcesso): o plano do estabelecimento com o módulo jarvas
+ * (`tenant_atual_tem_modulo('jarvas')`) e a permissão Jarvas efetiva. Falha
+ * fechado: a leitura que falha não libera (503, sem gastar a pergunta), e só
+ * o `true` da leitura do plano abre a porta. A leitura da permissão do cargo
+ * só pesa quando é ela que decide (o funcionário sem a chave).
+ */
+export function decidirPortasDoJarvas(p: {
+  perfil: (PerfilChamador & { permissions?: unknown }) | null | undefined;
+  planoTemJarvas: unknown;
+  erroDoPlano: unknown;
+  matrizDoCargo: unknown;
+  erroDaMatriz: unknown;
+}): DecisaoDasPortas {
+  if (p.erroDoPlano) return { segue: false, status: 503, mensagem: ERRO_PORTAS_SEM_LEITURA };
+  if (p.planoTemJarvas !== true) return { segue: false, status: 403, mensagem: ERRO_PLANO_SEM_JARVAS };
+  const pessoa = p.perfil?.permissions;
+  const decidePelaPessoa = ehObjetoSimples(pessoa) && temChave(pessoa, "jarvas");
+  if (!decidePelaPessoa && p.erroDaMatriz) return { segue: false, status: 503, mensagem: ERRO_PORTAS_SEM_LEITURA };
+  if (!permissaoJarvasEfetiva(p.perfil, p.matrizDoCargo)) {
+    return { segue: false, status: 403, mensagem: ERRO_SEM_PERMISSAO_JARVAS };
+  }
+  return { segue: true };
+}
+
 /**
  * Mensagem pronta a partir da decisão: `inativo` tem causa própria (a pessoa
  * precisa saber que foi desativada, não que "não é admin"), o resto usa a
