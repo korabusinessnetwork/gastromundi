@@ -144,8 +144,12 @@ A mesma função serve às perguntas prontas do menu (rodada 217), sem a IA.
 **Pergunta paga enxuta.** O que vai à IA leva a data e a hora local por extenso com hoje e ontem prontos,
 os avisos abertos só em contagem por gravidade mais o título dos 5 mais graves, os últimos fechamentos
 sem o nome nem o cargo de quem fechou, as listas com o total quando cortadas, cada texto de terceiro
-cortado no servidor (60 caracteres por nome, 120 por título de aviso) e um teto para o bloco inteiro,
-que, quando passa, resume primeiro o que menos faz falta e diz o que resumiu. As instruções ficam no
+cortado no servidor (60 caracteres por nome, 120 por título de aviso, sem caractere de controle) e um
+teto para o bloco inteiro, que, quando passa, resume primeiro o que menos faz falta e diz o que resumiu; o
+último passo deixa só os totais, e com ele o teto vale para qualquer dado. **As formas de pagamento vão com
+o nome da tela**: o que o estabelecimento deu (o renomear vale), o do sistema ou o derivado do id, como o
+Relatório; duas com o mesmo nome (uma forma apagada e criada de novo, por exemplo) somam, e com mais de 10
+formas o bloco diz quantas ficaram de fora. As instruções ficam no
 cache de 5 minutos (iguais para todo estabelecimento); os dados nunca. **Leitura que falha nunca vira
 zero**: se o retrato não puder ser lido, a pergunta não é respondida, volta ao limite do dia e a tela
 diz "Não consegui ler os números do estabelecimento agora. Tente de novo em instantes."; se falhar uma

@@ -130,7 +130,9 @@ mais capacidade. Só vale quando um cliente grande, como uma rede, exigir isso e
   - pergunta típica: cerca de 4.400 tokens de entrada (11 mil caracteres), dos quais cerca de
     2.600 são as instruções, iguais para todos e guardadas no cache de 5 minutos; com uns 700 de
     saída, perto de US$ 0,0008 por pergunta sem cache e US$ 0,0006 com;
-  - pior caso: o bloco de dados tem teto de 8 mil caracteres, então a entrada fica em no máximo
+  - pior caso: o bloco de dados tem teto de 8 mil caracteres, que vale para qualquer dado (o último
+    passo deixa só os totais; com todo texto no máximo e cheio de aspas, emoji ou caractere de
+    controle, o bloco fica em cerca de 4.800, medido no teste), então a entrada fica em no máximo
     cerca de 6.500 tokens sem histórico e 11.300 com o histórico cheio; com a saída no teto (4.096
     tokens), cerca de US$ 0,0032 por pergunta.
   Por cliente e por mês (31 dias): 10 perguntas livres por dia custam perto de US$ 0,25; o pior

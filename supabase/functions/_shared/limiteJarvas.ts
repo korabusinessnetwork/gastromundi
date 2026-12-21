@@ -124,21 +124,80 @@ function inteiro(v: unknown): number {
  * Corta um texto de terceiros (nome de produto, título de alerta) no tamanho,
  * juntando os espaços. Conta por caractere, para não partir um emoji ao meio;
  * o corte termina em reticências. O banco não limita o tamanho do nome de
- * produto, só a tela.
+ * produto, só a tela. Ajuste 1 da revisão: tira caractere de controle (o JSON
+ * escapa cada um em 6 caracteres, e o bloco passava do teto) e metade de emoji
+ * solta.
  */
 export function cortarTexto(valor: unknown, max: number): string {
   if (typeof valor !== "string" && typeof valor !== "number") return "";
-  const texto = String(valor).replace(/\s+/g, " ").trim();
+  const texto = String(valor).replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cs}]/gu, "").replace(/ {2,}/g, " ").trim();
   const letras = Array.from(texto);
   if (letras.length <= max) return texto;
   return letras.slice(0, max - 1).join("").trimEnd() + "…";
 }
 
-/** Forma de pagamento personalizada ("custom_crédito_cielo_1783...") vira nome legível. */
-export function nomeDoMetodo(metodo: unknown): string {
-  const id = cortarTexto(metodo, 200);
-  const nome = id.startsWith("custom_") ? id.slice("custom_".length).replace(/_\d+$/, "").replace(/_/g, " ").trim() : id;
-  return cortarTexto(nome || id, LIMITES_DO_CONTEXTO.nome);
+/**
+ * Os nomes que a tela dá às formas de pagamento do sistema. Cópia de
+ * ROTULOS_METODO_BASE (src/utils/pagamentos.js), que a função de borda não
+ * importa; o teste confere que as duas dão o mesmo nome.
+ */
+const NOMES_DA_TELA: Record<string, string> = {
+  dinheiro: "Dinheiro",
+  credito: "Crédito",
+  debito: "Débito",
+  cartao: "Cartão",
+  pix: "Pix",
+  fiado: "Fiado",
+  voucher: "Voucher",
+  vale: "Vale",
+};
+
+/**
+ * O nome de uma forma de pagamento, o mesmo que a tela mostra (rotuloMetodo,
+ * src/utils/pagamentos.js): o que o estabelecimento deu (config.metodos_custom,
+ * que vem no retrato; o renomear mantém o id), o do sistema ("pix" é "Pix"), ou
+ * o derivado do id ("custom_crédito_cielo_1783..." é "Crédito Cielo").
+ * Ajuste 1 da revisão: antes era só o derivado do id, e uma forma renomeada ia
+ * para a IA com o nome antigo.
+ */
+export function nomeDoMetodo(metodo: unknown, rotulos: unknown = null): string {
+  if (typeof metodo !== "string" && typeof metodo !== "number") return "";
+  const bruto = String(metodo);
+  if (ehObjeto(rotulos) && Object.hasOwn(rotulos, bruto)) {
+    const doEstabelecimento = cortarTexto(rotulos[bruto], LIMITES_DO_CONTEXTO.nome);
+    if (doEstabelecimento) return doEstabelecimento;
+  }
+  if (Object.hasOwn(NOMES_DA_TELA, bruto)) return NOMES_DA_TELA[bruto];
+  // O banco não limita o tamanho do id; o nome sai cortado em 60 de qualquer jeito.
+  const id = bruto.length > 500 ? bruto.slice(0, 500) : bruto;
+  if (id.startsWith("custom_")) {
+    const nome = id.slice("custom_".length).replace(/_\d+$/, "").replace(/_/g, " ").trim();
+    if (nome) {
+      return cortarTexto(nome.split(" ").filter(Boolean).map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" "), LIMITES_DO_CONTEXTO.nome);
+    }
+  }
+  return cortarTexto(id, LIMITES_DO_CONTEXTO.nome);
+}
+
+/**
+ * Junta valores por forma de pagamento pelo nome que vai para a IA. Duas
+ * formas com o mesmo nome somam (ajuste 1 da revisão): uma forma apagada e
+ * criada de novo com o mesmo nome deixa as vendas antigas com o id antigo, e o
+ * Relatório mostra as duas linhas; antes a segunda apagava a primeira. Valor
+ * que não é número não apaga o que é. Num Map, para um nome como "__proto__"
+ * não sumir.
+ */
+function somarPorNome(pares: Array<[string, number | null]>): Objeto {
+  const soma = new Map<string, number | null>();
+  for (const [nome, valor] of pares) {
+    const antes = soma.get(nome);
+    if (valor === null) {
+      if (!soma.has(nome)) soma.set(nome, null);
+    } else {
+      soma.set(nome, antes == null ? valor : Math.round((antes + valor) * 100) / 100);
+    }
+  }
+  return Object.fromEntries(soma);
 }
 
 const DIAS_DA_SEMANA = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
@@ -283,22 +342,20 @@ export function resumoDosAlertas(linhas: unknown, total: unknown) {
   return saida;
 }
 
-/** Até 10 formas de pagamento de um objeto { metodo: valor }, com nome legível. */
-function formasDePagamento(v: unknown): Objeto | null {
+/** Até 10 formas de pagamento de um objeto { metodo: valor }, com o nome da tela, somadas pelo nome. */
+function formasDePagamento(v: unknown, rotulos: unknown): Objeto | null {
   if (!ehObjeto(v)) return null;
-  const saida: Objeto = {};
-  for (const [metodo, valor] of Object.entries(v).slice(0, LIMITES_DO_CONTEXTO.metodos)) {
-    saida[nomeDoMetodo(metodo)] = n2OuNulo(valor);
-  }
-  return saida;
+  return somarPorNome(Object.entries(v).slice(0, LIMITES_DO_CONTEXTO.metodos)
+    .map(([metodo, valor]) => [nomeDoMetodo(metodo, rotulos), n2OuNulo(valor)]));
 }
 
 /**
  * Os últimos fechamentos sem id, sem o nome e sem o cargo de quem fechou (dado
  * pessoal de terceiro que ia para a Anthropic sem necessidade), com o valor
- * conferido por forma de pagamento só do último.
+ * conferido por forma de pagamento só do último. `rotulos` são os nomes que o
+ * estabelecimento deu às formas de pagamento (rotulos_de_pagamento do retrato).
  */
-export function fechamentosParaJarvas(linhas: unknown, fuso: unknown) {
+export function fechamentosParaJarvas(linhas: unknown, fuso: unknown, rotulos: unknown = null) {
   const f = fusoValido(fuso);
   const fechamentos = lista(linhas).slice(0, LIMITES_DO_CONTEXTO.fechamentos);
   const saida: Objeto = {
@@ -311,7 +368,7 @@ export function fechamentosParaJarvas(linhas: unknown, fuso: unknown) {
       n2OuNulo(x.diferenca),
     ]),
   };
-  const ultimo = formasDePagamento(fechamentos[0]?.conferido_por_metodo);
+  const ultimo = formasDePagamento(fechamentos[0]?.conferido_por_metodo, rotulos);
   if (ultimo) saida.ultimo_conferido_por_forma_de_pagamento = ultimo;
   return saida;
 }
@@ -325,7 +382,7 @@ function maisVendidos(v: unknown, quantos: number) {
   };
 }
 
-type OpcoesDoPeriodo = { porHora?: boolean; maisVendidos?: number; curto?: boolean };
+type OpcoesDoPeriodo = { porHora?: boolean; maisVendidos?: number; curto?: boolean; rotulos?: unknown };
 
 function periodoParaJarvas(p: unknown, comparacao: unknown, rotulo: string | null, opcoes: OpcoesDoPeriodo) {
   if (!ehObjeto(p)) return SEM_LEITURA;
@@ -334,9 +391,11 @@ function periodoParaJarvas(p: unknown, comparacao: unknown, rotulo: string | nul
     saida[rotulo] = { faturamento: n2(comparacao.faturamento), vendas: inteiro(comparacao.numero_vendas) };
   }
   if (!opcoes.curto) {
-    const pagamentos: Objeto = {};
-    for (const m of lista(p.por_metodo).slice(0, LIMITES_DO_CONTEXTO.metodos)) pagamentos[nomeDoMetodo(m.metodo)] = n2(m.total);
-    saida.por_forma_de_pagamento = pagamentos;
+    const metodos = lista(p.por_metodo).slice(0, LIMITES_DO_CONTEXTO.metodos);
+    saida.por_forma_de_pagamento = somarPorNome(metodos.map((m) => [nomeDoMetodo(m.metodo, opcoes.rotulos), n2(m.total)]));
+    // O retrato lista as 10 formas que mais entraram e diz quantas houve.
+    const formas = inteiro(p.formas_de_pagamento);
+    if (formas > metodos.length) saida.formas_de_pagamento_fora_da_lista = formas - metodos.length;
     const origens: Objeto = {};
     for (const o of lista(p.por_origem).slice(0, 5)) {
       origens[ORIGENS[String(o.origem)] ?? cortarTexto(o.origem, 20)] = { vendas: inteiro(o.quantidade), faturamento: n2(o.total) };
@@ -360,19 +419,19 @@ function periodoParaJarvas(p: unknown, comparacao: unknown, rotulo: string | nul
   return saida;
 }
 
-function vendasParaJarvas(r: Objeto) {
+function vendasParaJarvas(r: Objeto, rotulos: unknown) {
   const p = ehObjeto(r.periodos) ? r.periodos : {};
   const porDia: Objeto = {};
   for (const d of lista(r.por_dia_do_mes).slice(0, 31)) {
     const data = dataDoBanco(d.dia);
     if (data) porDia[data.slice(0, 5)] = n2(d.total);
   }
-  const mes = periodoParaJarvas(p.mes, p.mes_comparacao, "mes_passado_ate_o_mesmo_dia", { porHora: true, maisVendidos: LIMITES_DO_CONTEXTO.maisVendidosMes });
+  const mes = periodoParaJarvas(p.mes, p.mes_comparacao, "mes_passado_ate_o_mesmo_dia", { porHora: true, maisVendidos: LIMITES_DO_CONTEXTO.maisVendidosMes, rotulos });
   return {
     observacao: "Valores em R$, sem as vendas canceladas, que aparecem só em cancelamentos. Horas no horário do estabelecimento.",
-    hoje: periodoParaJarvas(p.hoje, p.hoje_comparacao, "mesmo_horario_da_semana_passada", { porHora: true, maisVendidos: LIMITES_DO_CONTEXTO.maisVendidosHoje }),
-    ontem: periodoParaJarvas(p.ontem, p.ontem_comparacao, "mesmo_dia_da_semana_anterior", { maisVendidos: LIMITES_DO_CONTEXTO.maisVendidosHoje }),
-    esta_semana: periodoParaJarvas(p.semana, p.semana_comparacao, "semana_passada_ate_o_mesmo_ponto", {}),
+    hoje: periodoParaJarvas(p.hoje, p.hoje_comparacao, "mesmo_horario_da_semana_passada", { porHora: true, maisVendidos: LIMITES_DO_CONTEXTO.maisVendidosHoje, rotulos }),
+    ontem: periodoParaJarvas(p.ontem, p.ontem_comparacao, "mesmo_dia_da_semana_anterior", { maisVendidos: LIMITES_DO_CONTEXTO.maisVendidosHoje, rotulos }),
+    esta_semana: periodoParaJarvas(p.semana, p.semana_comparacao, "semana_passada_ate_o_mesmo_ponto", { rotulos }),
     este_mes: typeof mes === "string" ? mes : { ...mes, por_dia: porDia },
     ultimos_30_dias: periodoParaJarvas(p.ultimos_30_dias, null, null, { curto: true, maisVendidos: LIMITES_DO_CONTEXTO.maisVendidos30Dias }),
   };
@@ -449,6 +508,8 @@ export function montarContextoJarvas(p: {
 }) {
   const r = p.retrato.estado === "ok" ? p.retrato.retrato : null;
   const quando = dataHoraLocal(instanteValido(r?.agora) ?? p.agora, r?.fuso);
+  // Os nomes que o estabelecimento deu às formas de pagamento (ajuste 1).
+  const rotulos = r && ehObjeto(r.rotulos_de_pagamento) ? r.rotulos_de_pagamento : null;
   return {
     estabelecimento: cortarTexto(p.estabelecimento, LIMITES_DO_CONTEXTO.nome) || null,
     pessoa: {
@@ -458,13 +519,13 @@ export function montarContextoJarvas(p: {
     agora: `${quando.legivel}, no horário do estabelecimento`,
     hoje: quando.hoje,
     ontem: quando.ontem,
-    vendas: r ? vendasParaJarvas(r) : SEM_LEITURA,
+    vendas: r ? vendasParaJarvas(r, rotulos) : SEM_LEITURA,
     caixa: r ? caixaParaJarvas(r.caixa, quando.fuso) : SEM_LEITURA,
     contas: r && ehObjeto(r.contas) ? contasParaJarvas(r.contas) : SEM_LEITURA,
     estoque_critico: r ? estoqueCriticoParaJarvas(r.estoque_critico) : SEM_LEITURA,
     ultimos_fechamentos: p.fechamentos.erro || !Array.isArray(p.fechamentos.linhas)
       ? SEM_LEITURA
-      : fechamentosParaJarvas(p.fechamentos.linhas, quando.fuso),
+      : fechamentosParaJarvas(p.fechamentos.linhas, quando.fuso, rotulos),
     alertas_abertos: p.alertas.erro || !Array.isArray(p.alertas.linhas)
       ? SEM_LEITURA
       : resumoDosAlertas(p.alertas.linhas, p.alertas.total),
@@ -497,7 +558,7 @@ const PASSOS_DO_TETO: Array<[string, (c: Objeto) => boolean]> = [
   ["mais vendidos de hoje e de ontem", (c) => [apagar((c.vendas as Objeto)?.hoje, "mais_vendidos"), apagar((c.vendas as Objeto)?.ontem, "mais_vendidos")].some(Boolean)],
   ["formas de pagamento e origem de ontem e da semana", (c) => ["ontem", "esta_semana"].map((k) => {
     const per = (c.vendas as Objeto)?.[k];
-    return [apagar(per, "por_forma_de_pagamento"), apagar(per, "por_origem")].some(Boolean);
+    return [apagar(per, "por_forma_de_pagamento"), apagar(per, "formas_de_pagamento_fora_da_lista"), apagar(per, "por_origem")].some(Boolean);
   }).some(Boolean)],
   ["mais vendidos do mês e dos 30 dias, só os 5 primeiros", (c) => [
     cortarLinhas(((c.vendas as Objeto)?.este_mes as Objeto)?.mais_vendidos, 5),
@@ -507,12 +568,81 @@ const PASSOS_DO_TETO: Array<[string, (c: Objeto) => boolean]> = [
   ["estoque crítico, só os 10 mais críticos", (c) => cortarLinhas(c.estoque_critico, 10)],
   ["por hora de hoje", (c) => apagar((c.vendas as Objeto)?.hoje, "por_hora")],
   ["dia a dia do mês", (c) => apagar((c.vendas as Objeto)?.este_mes, "por_dia")],
+  // Ajuste 1 da revisão: os dois passos abaixo garantem o teto. Até aqui, um
+  // bloco com os textos no máximo feitos de aspas, emoji ou números longos
+  // ainda passava (o JSON escreve cada aspa em 2 caracteres).
+  ["nomes em 30 letras e as listas que restaram em 5 linhas", encolherNomesEListas],
+  ["só os totais, sem as listas", soOsTotais],
 ];
+
+const PERIODOS_DO_BLOCO = ["hoje", "ontem", "esta_semana", "este_mes", "ultimos_30_dias"];
+const periodosDe = (c: Objeto) => PERIODOS_DO_BLOCO.map((k) => (c.vendas as Objeto)?.[k]).filter(ehObjeto);
+
+/** Corta as linhas da tabela em `quantas` e cada texto das linhas em `letras`. */
+function encolherTabela(tabela: unknown, quantas: number, letras: number): boolean {
+  if (!ehObjeto(tabela) || !Array.isArray(tabela.linhas)) return false;
+  let mudou = cortarLinhas(tabela, quantas);
+  tabela.linhas = tabela.linhas.map((linha) => !Array.isArray(linha) ? linha : linha.map((x) => {
+    if (typeof x !== "string" || Array.from(x).length <= letras) return x;
+    mudou = true;
+    return cortarTexto(x, letras);
+  }));
+  return mudou;
+}
+
+/** Os nomes das formas de pagamento em `letras`, somando os que ficarem iguais. */
+function encolherFormas(dono: unknown, chave: string, letras: number): boolean {
+  if (!ehObjeto(dono) || !ehObjeto(dono[chave])) return false;
+  const antes = dono[chave] as Objeto;
+  if (Object.keys(antes).every((nome) => Array.from(nome).length <= letras)) return false;
+  dono[chave] = somarPorNome(Object.entries(antes).map(([nome, valor]) => [cortarTexto(nome, letras), typeof valor === "number" ? valor : null]));
+  return true;
+}
+
+function encolherNomesEListas(c: Objeto): boolean {
+  const mudou: boolean[] = [];
+  for (const per of periodosDe(c)) {
+    mudou.push(encolherTabela(per.mais_vendidos, 5, 30), encolherFormas(per, "por_forma_de_pagamento", 30));
+  }
+  mudou.push(
+    encolherTabela((c.contas as Objeto)?.lista, 5, 30),
+    encolherTabela(c.estoque_critico, 5, 30),
+    encolherTabela(c.ultimos_fechamentos, 5, 30),
+    encolherFormas(c.ultimos_fechamentos, "ultimo_conferido_por_forma_de_pagamento", 30),
+  );
+  const alertas = c.alertas_abertos;
+  if (ehObjeto(alertas) && Array.isArray(alertas.mais_graves)) {
+    const curtos = alertas.mais_graves.slice(0, 3).map((t) => cortarTexto(t, 30));
+    mudou.push(JSON.stringify(curtos) !== JSON.stringify(alertas.mais_graves));
+    alertas.mais_graves = curtos;
+  }
+  return mudou.some(Boolean);
+}
+
+/**
+ * O último recurso: ficam só os totais (faturamento, vendas, comparações,
+ * descontos, cancelamentos, o caixa, as contas em quantidade e valor, o total
+ * do estoque crítico e dos avisos e os fechamentos em números). Tudo o que
+ * sobra tem tamanho fixo ou é texto já cortado em 60, então o bloco cabe no
+ * teto qualquer que seja o dado.
+ */
+function soOsTotais(c: Objeto): boolean {
+  const mudou: boolean[] = [];
+  for (const per of periodosDe(c)) {
+    for (const k of ["mais_vendidos", "por_forma_de_pagamento", "formas_de_pagamento_fora_da_lista", "por_origem", "por_hora", "por_dia"]) mudou.push(apagar(per, k));
+  }
+  mudou.push(apagar(c.contas, "lista"));
+  for (const k of ["colunas", "linhas", "mostrando", "observacao"]) mudou.push(apagar(c.estoque_critico, k));
+  mudou.push(apagar(c.ultimos_fechamentos, "ultimo_conferido_por_forma_de_pagamento"), apagar(c.alertas_abertos, "mais_graves"));
+  return mudou.some(Boolean);
+}
 
 /**
  * O bloco inteiro tem um teto de caracteres. Com cada texto e cada lista já
  * cortados, ele só passa do teto quando tudo está no máximo; aí sai primeiro
- * o que menos faz falta, e o bloco diz o que foi resumido.
+ * o que menos faz falta, e o bloco diz o que foi resumido. O último passo
+ * deixa só os totais, e com ele o teto padrão vale para qualquer dado (ajuste
+ * 1 da revisão; o pior caso está no teste).
  */
 export function aplicarTetoDoBloco<T extends Contexto | Objeto>(contexto: T, teto: number = LIMITES_DO_CONTEXTO.tetoDoBloco): T {
   if (JSON.stringify(contexto).length <= teto) return contexto;

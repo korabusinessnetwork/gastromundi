@@ -46,7 +46,11 @@
 --      zeradas), com a regra do Financeiro (resumirContasEmAberto);
 --    - o estoque crítico (no mínimo ou abaixo), só de produto ativo, já com o
 --      nome, do zerado à maior falta em relação ao mínimo, cortado em 30, com
---      o total.
+--      o total;
+--    - as formas de pagamento pelo id inteiro, até 10 por janela com quantas
+--      houve, e os nomes que o estabelecimento deu às personalizadas
+--      (config.metodos_custom), para o Jarvas usar o mesmo nome da tela
+--      (ajuste 1 da revisão).
 --    O formato está em specs/jarvas-numeros-certos.md; a rodada 217 usa a
 --    mesma função nas respostas prontas. A jarvas_resumo_vendas fica: a função
 --    de borda publicada ainda a chama até o deploy da nova, e só sai numa
@@ -105,6 +109,7 @@ DECLARE
   v_caixa    jsonb;
   v_contas   jsonb;
   v_estoque  jsonb;
+  v_rotulos  jsonb;
   v_aberto_cfg jsonb;
   v_sessao_cfg jsonb;
   v_fundo_cfg  jsonb;
@@ -166,6 +171,15 @@ BEGIN
          WHERE x.tenant_id = v_tenant
            AND x.at >= r.inicio AND x.at < r.fim
            AND x.cancelada IS NOT TRUE
+      ), pm AS (
+        -- Por forma de pagamento, pelo id inteiro (ajuste 1 da revisão: o id
+        -- cortado em 60 não achava o nome em metodos_custom). O corte do que
+        -- vai para a IA é feito na função de borda.
+        SELECT p.metodo, sum(p.valor) AS total
+          FROM public.venda_pagamentos p
+          JOIN v ON v.id = p.venda_id
+         WHERE p.tenant_id = v_tenant
+         GROUP BY p.metodo
       )
       SELECT jsonb_build_object(
         'inicio', r.inicio,
@@ -175,13 +189,10 @@ BEGIN
         'ticket_medio', COALESCE((SELECT round(sum(v.total) / NULLIF(count(*), 0), 2) FROM v), 0),
         'por_metodo', COALESCE((
           SELECT jsonb_agg(jsonb_build_object('metodo', m.metodo, 'total', m.total) ORDER BY m.total DESC, m.metodo)
-            FROM (SELECT left(p.metodo, 60) AS metodo, sum(p.valor) AS total
-                    FROM public.venda_pagamentos p
-                    JOIN v ON v.id = p.venda_id
-                   WHERE p.tenant_id = v_tenant
-                   GROUP BY left(p.metodo, 60)
-                   ORDER BY sum(p.valor) DESC, left(p.metodo, 60)
-                   LIMIT 10) m), '[]'::jsonb),
+            FROM (SELECT pm.metodo, pm.total FROM pm ORDER BY pm.total DESC, pm.metodo LIMIT 10) m), '[]'::jsonb),
+        -- Quantas formas houve na janela: a lista vai até 10, e a 11ª não
+        -- some sem aviso.
+        'formas_de_pagamento', (SELECT count(*) FROM pm),
         'por_origem', COALESCE((
           SELECT jsonb_agg(jsonb_build_object('origem', o.origem, 'quantidade', o.quantidade, 'total', o.total) ORDER BY o.total DESC, o.origem)
             FROM (SELECT left(v.origem, 20) AS origem, count(*) AS quantidade, sum(v.total) AS total
@@ -371,6 +382,23 @@ BEGIN
                LIMIT v_limite_estoque) s), '[]'::jsonb)
   ) INTO v_estoque;
 
+  -- Os nomes que o estabelecimento deu às formas de pagamento personalizadas
+  -- (config.metodos_custom, a mesma lista que a tela lê), para o Jarvas dizer o
+  -- mesmo nome da tela; o renomear mantém o id (ajuste 1 da revisão). Até 100,
+  -- o nome cortado em 60; o que estiver fora do formato fica de fora.
+  SELECT COALESCE(jsonb_object_agg(g.id, g.rotulo), '{}'::jsonb)
+    INTO v_rotulos
+    FROM (SELECT f.m ->> 'id' AS id, left(btrim(f.m ->> 'label'), 60) AS rotulo
+            FROM public.config c
+            CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.value) = 'array' THEN c.value ELSE '[]'::jsonb END) AS f(m)
+           WHERE c.tenant_id = v_tenant
+             AND c.key = 'metodos_custom'
+             AND jsonb_typeof(f.m -> 'id') = 'string'
+             AND jsonb_typeof(f.m -> 'label') = 'string'
+             AND char_length(f.m ->> 'id') BETWEEN 1 AND 200
+             AND btrim(f.m ->> 'label') <> ''
+           LIMIT 100) g;
+
   RETURN jsonb_build_object(
     'versao', 1,
     'fuso', v_fuso,
@@ -383,7 +411,8 @@ BEGIN
     'por_dia_do_mes', v_por_dia,
     'caixa', v_caixa,
     'contas', v_contas,
-    'estoque_critico', v_estoque
+    'estoque_critico', v_estoque,
+    'rotulos_de_pagamento', v_rotulos
   );
 END;
 $$;

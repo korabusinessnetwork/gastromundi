@@ -155,6 +155,23 @@ describe("20270221: o retrato do negócio", () => {
   it("devolve a versão do formato, para a rodada 217", () => {
     expect(corpo()).toContain("'versao', 1");
   });
+
+  // Ajuste 1 da revisão: o id cortado em 60 não achava o nome em
+  // metodos_custom, e a 11ª forma de pagamento sumia sem aviso.
+  it("as formas de pagamento vão pelo id inteiro, com quantas houve na janela", () => {
+    expect(corpo()).not.toMatch(/left\(p\.metodo/);
+    expect(corpo()).toMatch(/GROUP BY p\.metodo\b/);
+    expect(corpo()).toContain("'formas_de_pagamento', (SELECT count(*) FROM pm)");
+    expect(corpo()).toMatch(/FROM pm ORDER BY pm\.total DESC, pm\.metodo LIMIT 10/);
+  });
+
+  it("os nomes que o estabelecimento deu às formas de pagamento vêm junto, só os dele, cortados e com teto", () => {
+    expect(corpo()).toContain("c.key = 'metodos_custom'");
+    expect(corpo()).toContain("left(btrim(f.m ->> 'label'), 60)");
+    expect(corpo()).toMatch(/jsonb_typeof\(c\.value\) = 'array'/);
+    expect(corpo()).toMatch(/LIMIT 100\) g/);
+    expect(corpo()).toContain("'rotulos_de_pagamento', v_rotulos");
+  });
 });
 
 describe("20270221: a contagem de uso", () => {

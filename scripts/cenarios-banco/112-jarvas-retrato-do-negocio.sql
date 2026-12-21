@@ -435,3 +435,46 @@ SELECT teste.conferir(CASE WHEN NOT EXISTS (SELECT 1 FROM pg_extension WHERE ext
                            ELSE teste.linhas112($$SELECT 1 FROM cron.job WHERE jobname = 'limpar-jarvas-contagem-de-uso'$$) = 1 END,
   '9. com o pg_cron ligado a limpeza fica agendada; sem ele, a migration aplica do mesmo jeito e só avisa');
 ROLLBACK;
+
+-- 10. Formas de pagamento pelo id inteiro, com quantas houve e o nome que o
+-- estabelecimento deu (ajuste 1 da revisão). Hoje: uma forma personalizada
+-- com nome comprido (id de 80 caracteres) e mais 10 formas, 11 ao todo.
+BEGIN;
+SELECT teste.fuso112(:A, 'America/Sao_Paulo');
+SELECT teste.venda112('v112-f0', :A, '2026-12-19 09:00-03', 100, 'custom_' || repeat('cartao_da_loja_', 4) || '1783529650712');
+SELECT teste.venda112('v112-f' || g, :A, '2026-12-19 10:00-03'::timestamptz + make_interval(mins => g), 10 + g, 'forma112_' || lpad(g::text, 2, '0'))
+  FROM generate_series(1, 10) g;
+DELETE FROM public.config WHERE tenant_id IN (:A, :B) AND key = 'metodos_custom';
+INSERT INTO public.config (tenant_id, key, value) VALUES
+  (:A, 'metodos_custom', jsonb_build_array(
+    jsonb_build_object('id', 'custom_' || repeat('cartao_da_loja_', 4) || '1783529650712', 'label', 'Cartão da Loja'),
+    jsonb_build_object('id', 'custom_vale_112', 'label', repeat('V', 100)),
+    jsonb_build_object('id', 'custom_sem_nome_112', 'label', '   '),
+    jsonb_build_object('id', 42, 'label', 'Id que não é texto'),
+    '"lixo"'::jsonb)),
+  (:B, 'metodos_custom', '[{"id": "custom_da_loja_b_112", "label": "Da loja B"}]');
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE r112 ON COMMIT DROP AS SELECT teste.retrato112(:AGORA) AS r;
+RESET ROLE;
+SELECT teste.conferir((SELECT teste.periodo112(r, 'hoje') -> 'por_metodo' -> 0
+                              = jsonb_build_object('metodo', 'custom_' || repeat('cartao_da_loja_', 4) || '1783529650712', 'total', 100) FROM r112),
+  '10. o id da forma de pagamento vem inteiro (80 caracteres), para achar o nome que o estabelecimento deu');
+SELECT teste.conferir((SELECT jsonb_array_length(teste.periodo112(r, 'hoje') -> 'por_metodo') = 10
+                              AND (teste.periodo112(r, 'hoje') ->> 'formas_de_pagamento')::int = 11
+                              AND NOT (teste.periodo112(r, 'hoje') -> 'por_metodo')::text LIKE '%forma112_01%' FROM r112),
+  '10. a lista vai até 10 formas, da que mais entrou, e diz que houve 11');
+SELECT teste.conferir((SELECT (teste.periodo112(r, 'ontem') ->> 'formas_de_pagamento')::int = 0
+                              AND teste.periodo112(r, 'ontem') -> 'por_metodo' = '[]'::jsonb FROM r112),
+  '10. sem venda na janela, zero formas e a lista vazia');
+SELECT teste.conferir((SELECT r -> 'rotulos_de_pagamento' = jsonb_build_object(
+                                'custom_' || repeat('cartao_da_loja_', 4) || '1783529650712', 'Cartão da Loja',
+                                'custom_vale_112', repeat('V', 60)) FROM r112),
+  '10. os nomes que o estabelecimento deu às formas, cortados em 60; sem nome, id que não é texto e lixo ficam de fora');
+SELECT teste.conferir(NOT (SELECT r::text LIKE '%Da loja B%' FROM r112),
+  '10. o nome que a loja B deu às formas dela não vai para a loja A');
+UPDATE public.config SET value = '{"id": "custom_x"}' WHERE tenant_id = :A AND key = 'metodos_custom';
+SELECT teste.como('gerente', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.retrato112(:AGORA) -> 'rotulos_de_pagamento' = '{}'::jsonb,
+  '10. metodos_custom fora do formato (não é lista) não quebra o retrato: nenhum nome');
+RESET ROLE;
+ROLLBACK;

@@ -18,14 +18,18 @@ rodada 216). O que muda é o que ele sabe e como conta:
   possível ler agora", e a equipe é avisada.
 - **A pergunta paga fica mais enxuta**: avisos em contagem com os 5 títulos mais graves, fechamentos sem o
   nome de quem fechou, listas com o total quando cortadas, cada texto cortado no servidor e um teto para o
-  bloco de dados. As instruções, iguais para todo estabelecimento, vão para o cache de 5 minutos.
+  bloco de dados, que vale para qualquer dado (ajuste 1). As instruções, iguais para todo estabelecimento,
+  vão para o cache de 5 minutos.
+- **As formas de pagamento chegam à IA com o nome da tela** (o que o estabelecimento deu, ou o do sistema),
+  e duas com o mesmo nome somam (ajuste 1).
 - **A resposta da função passa quantas perguntas livres restam no dia** (`restantes`), para a tela da
   rodada 217 mostrar.
 - **Contagem de uso por estabelecimento e por dia**, sem o texto da pergunta, com os tokens de verdade de
   cada pergunta paga, gravada só pelo servidor e apagada depois de 90 dias.
 - **A avaliação** (`scripts/jarvas-avaliacao.mjs`) imprime o uso de tokens de cada caso e o total, mede o
-  pedido sem rede e conta os tokens pela API sem cobrança, e ganha 7 casos: as 4 perguntas de todo dia e 3
-  no teto (dados no máximo e histórico cheio).
+  pedido sem rede e conta os tokens pela API sem cobrança, e ganha 8 casos: as 4 perguntas de todo dia, 1
+  de forma de pagamento apagada e criada de novo com o mesmo nome (ajuste 1) e 3 no teto (dados no máximo e
+  histórico cheio).
 
 Tudo isso sai de uma função só do banco, `jarvas_retrato_do_negocio`, que a rodada 217 usa para as
 perguntas prontas sem IA (formato na seção 5).
@@ -80,7 +84,8 @@ perguntas prontas sem IA (formato na seção 5).
   - **Teto do bloco em 8.000 caracteres de JSON.** Os passos para caber, do que menos faz falta ao que
     mais faz: por hora do mês, mais vendidos de hoje e de ontem, formas de pagamento e origem de ontem e da
     semana, mais vendidos do mês e dos 30 dias (5), lista de contas (5), estoque crítico (10), por hora de
-    hoje, dia a dia do mês. O bloco diz o que foi resumido.
+    hoje, dia a dia do mês e, no ajuste 1, nomes em 30 letras com as listas que restaram em 5 linhas e, por
+    último, só os totais. O bloco diz o que foi resumido.
   - **A gravação da contagem não segura a resposta** (`EdgeRuntime.waitUntil` quando existe) e nunca a
     derruba; banco sem a migration não gera aviso.
   - **Banco sem a migration** (função nova publicada antes da hora): a pergunta segue, com vendas, caixa,
@@ -91,8 +96,8 @@ perguntas prontas sem IA (formato na seção 5).
   a tabela `jarvas_contagem_de_uso` com RLS, `jarvas_contar_uso` (só `service_role`),
   `limpar_jarvas_contagem_de_uso` (só `service_role`) e o agendamento no pg_cron, sem falhar se ele não
   estiver ligado; termina com `vigia_aceitar`.
-- `scripts/cenarios-banco/112-jarvas-retrato-do-negocio.sql` (novo, 56 conferências, sufixo 112).
-- `src/lib/jarvasRetratoDoNegocioSqlGuard.test.js` (novo, guarda SQL da migration, 23 casos).
+- `scripts/cenarios-banco/112-jarvas-retrato-do-negocio.sql` (novo, 62 conferências, sufixo 112).
+- `src/lib/jarvasRetratoDoNegocioSqlGuard.test.js` (novo, guarda SQL da migration, 25 casos).
 - `supabase/functions/_shared/limiteJarvas.ts`: sai `estoqueParaJarvas`; entram o contexto enxuto
   (`montarContextoJarvas`, `aplicarTetoDoBloco`, `dataHoraLocal`, `cortarTexto`, `nomeDoMetodo`,
   `resumoDosAlertas`, `fechamentosParaJarvas`), a leitura do retrato (`lerRetrato`), as perguntas que
@@ -104,7 +109,7 @@ perguntas prontas sem IA (formato na seção 5).
   nome) e os avisos (gravidade e título); confere o erro de cada leitura; devolve `restantes`; grava a
   contagem pelo servidor.
 - `scripts/jarvas-avaliacao.mjs`: os dados passam pelo mesmo `montarContextoJarvas` a partir de um retrato
-  fictício; 26 casos; uso por caso e total; modos `JARVAS_SO_MEDIR=1` e `JARVAS_SO_CONTAR=1`.
+  fictício; 27 casos; uso por caso e total; modos `JARVAS_SO_MEDIR=1` e `JARVAS_SO_CONTAR=1`.
 - Testes: `src/features/jarvas/regras/limiteJarvas.test.js` e `conversaJarvas.test.js`.
 - `docs/03_REGRAS_DE_NEGOCIO/JARVAS.md`: seção nova "Assistente com números certos e contagem de uso
   (rodada 221)". `docs/01_ARQUITETURA/capacidade-e-custos.md`: o custo do Jarvas refeito.
@@ -160,11 +165,15 @@ do estabelecimento. Lista vazia é `[]`, zero é `0`, nunca nulo, exceto onde es
               "lista": [ { "tipo": "despesa", "categoria": "Energia", "descricao": "Conta de luz",
                            "valor": 300, "vencimento": "2026-12-18", "vencida": true } ] },  // até 10
   "estoque_critico": { "total": 35,
-                       "itens": [ { "produto_id": 1, "nome": "Leite", "quantidade": 0, "minimo": 10 } ] }
+                       "itens": [ { "produto_id": 1, "nome": "Leite", "quantidade": 0, "minimo": 10 } ] },
+  "rotulos_de_pagamento": { "custom_crédito_cielo_1783529650712": "Maquininha Azul" }
+                                     // ajuste 1: o nome que o estabelecimento deu a cada forma
+                                     // personalizada (config.metodos_custom), até 100, nome em 60
 }
 
 PERIODO = { "inicio", "fim", "faturamento", "numero_vendas", "ticket_medio",
-            "por_metodo":  [ { "metodo": "pix", "total": 100 } ],                 // até 10, do maior
+            "por_metodo":  [ { "metodo": "pix", "total": 100 } ],                 // até 10, do maior, id inteiro
+            "formas_de_pagamento": 1,                                              // quantas houve na janela
             "por_origem":  [ { "origem": "pdv" | "delivery", "quantidade", "total" } ],
             "por_hora":    [ { "hora": 22, "quantidade", "total" } ],              // hora local
             "descontos":         { "quantidade", "total" },        // vendas com ajuste negativo
@@ -176,8 +185,14 @@ CURTO   = { "inicio", "fim", "faturamento", "numero_vendas", "ticket_medio" }
 
 Regras de cada parte:
 - **Vendas**: só as do estabelecimento do login, `cancelada IS NOT TRUE`, `at` na janela `[inicio, fim)`.
-  Formas de pagamento somam `venda_pagamentos.valor` das vendas da janela, como o Relatório. Mais vendidos
-  sem item cancelado, agrupados por `product_id` e nome, nome cortado em 60.
+  Formas de pagamento somam `venda_pagamentos.valor` das vendas da janela, como o Relatório, agrupadas pelo
+  id inteiro (o mesmo que a venda guardou, para achar o nome em `metodos_custom` ou em
+  `rotulos_de_pagamento`); a lista vai até as 10 que mais entraram e `formas_de_pagamento` diz quantas
+  houve. Mais vendidos sem item cancelado, agrupados por `product_id` e nome, nome cortado em 60.
+- **Nomes das formas de pagamento** (ajuste 1): `rotulos_de_pagamento` traz, de `config.metodos_custom` do
+  estabelecimento, o id e o nome de cada forma personalizada (até 100, nome cortado em 60; item sem id em
+  texto, sem nome ou fora do formato fica de fora; `metodos_custom` que não é lista dá `{}`). O id de uma
+  venda antiga cuja forma foi apagada não está aí: o nome sai do id, como na tela (`rotuloMetodo`).
 - **Contas** (como `resumirContasEmAberto` do Financeiro): só `previsto` e `vencido`; vencida é a marcada
   `vencido` ou a `previsto` com vencimento antes de hoje; da semana, a que vence de hoje até daqui a 6
   dias. A lista começa pelas vencidas, da mais antiga, e depois as da semana. Descrição cortada em 80.
@@ -212,8 +227,11 @@ Regras de cada parte:
 }
 ```
 Leitura que falhou vai como o texto "não foi possível ler agora" no lugar da parte. Listas vão como
-`colunas` e `linhas`, sem repetir chaves. Forma de pagamento personalizada (`custom_crédito_cielo_178...`)
-vira o nome legível ("crédito cielo").
+`colunas` e `linhas`, sem repetir chaves. Forma de pagamento vai com o nome da tela (`rotuloMetodo`): o que
+o estabelecimento deu (`rotulos_de_pagamento`), o do sistema ("pix" é "Pix") ou o derivado do id
+(`custom_crédito_cielo_178...` é "Crédito Cielo"), cortado em 60; duas com o mesmo nome somam, nas vendas e
+no último fechamento (ajuste 1). Com mais de 10 formas na janela, o período leva
+`formas_de_pagamento_fora_da_lista` com quantas ficaram de fora.
 
 ## 7. Medida do pedido, antes e depois
 Medido com `montarPedidoJarvas` e `caracteresDoPedido` (texto do `system`, das falas, dos dados, da
@@ -225,9 +243,16 @@ Fixo em todos: instruções com o guia 6.495 caracteres (cerca de 2.598 tokens, 
 | Pedido | Antes (216) | Depois (221) |
 | --- | --- | --- |
 | Típico (os dados da avaliação) | 7.930 caracteres, 3.172 tokens, bloco de 780 (só vendas de 30 dias, 1 aviso, 1 item de estoque) | 10.966 caracteres, 4.387 tokens, bloco de 3.761 (hoje, ontem, semana, mês, caixa, contas, estoque, fechamentos e avisos) |
-| Dados no teto, primeira pergunta | 17.979 caracteres, 7.192 tokens (`tools/prototipos/jarvas-economico/critica/m3.mjs`: 20 avisos inteiros com 6.314 caracteres, 5 fechamentos com o nome, 30 itens de estoque) | 14.459 caracteres, 5.784 tokens, 20% menos, com todas as listas no máximo e 86 avisos abertos (bloco de 7.254, resumido pelo teto) |
+| Dados no teto, primeira pergunta | 17.979 caracteres, 7.192 tokens (`tools/prototipos/jarvas-economico/critica/m3.mjs`: 20 avisos inteiros com 6.314 caracteres, 5 fechamentos com o nome, 30 itens de estoque) | 14.451 caracteres, 5.781 tokens, 20% menos, com todas as listas no máximo e 86 avisos abertos (bloco resumido pelo teto) |
 | Pior caso garantido, sem histórico | sem teto (o nome do produto não tem limite no banco) | 16.169 caracteres, 6.468 tokens (bloco no teto de 8.000 e pergunta de 1.000) |
 | Pior caso garantido, histórico cheio | sem teto | 28.169 caracteres, 11.268 tokens |
+
+O teto de 8.000 do bloco é garantido pelo último passo, "só os totais" (ajuste 1): depois dele sobram só
+números, textos de tamanho fixo e os nomes do estabelecimento e da pessoa, já cortados em 60 e limpos de
+caractere de controle. Medido com todo texto no máximo e todo número com a maior escrita possível em JSON:
+o pior bloco depois de todos os passos tem 4.796 caracteres (aspas, barra invertida ou emoji em todo
+texto); com letras comuns, o passo 9 já basta (7.547). Antes do ajuste, o mesmo pior caso passava de
+20 mil.
 
 Em dinheiro: o típico vai de cerca de US$ 0,00067 para US$ 0,00079 por pergunta sem cache, porque o bloco
 passou a levar o dado das perguntas de todo dia; com as instruções lidas do cache (pergunta a menos de 5
@@ -237,13 +262,15 @@ Leitura do banco por pergunta: antes, todos os produtos ativos e o estoque intei
 30 linhas (cerca de 42 KB no estabelecimento com 273 itens); agora, o retrato agregado, 5 fechamentos em
 colunas e gravidade e título dos avisos.
 
-Reproduzir: `JARVAS_SO_MEDIR=1 node scripts/jarvas-avaliacao.mjs` (depois) e `node
+Reproduzir: `JARVAS_SO_MEDIR=1 node scripts/jarvas-avaliacao.mjs` (depois; 27 pedidos, o típico em 10.966
+caracteres e o maior em 10.581 tokens estimados) e `node
 tools/prototipos/jarvas-economico/critica/m3.mjs` (antes, pela forma da 216). A contagem real sai na
 máquina do dono (seção 10, passo 3), sem custo, com `JARVAS_SO_CONTAR=1`.
 
 ## 8. Critérios de aceite
 L é `src/features/jarvas/regras/limiteJarvas.test.js`, C é `conversaJarvas.test.js`, G é
-`src/lib/jarvasRetratoDoNegocioSqlGuard.test.js` e Cen1 a Cen9 são os blocos do cenário 112. Nenhum teste chama a API.
+`src/lib/jarvasRetratoDoNegocioSqlGuard.test.js` e Cen1 a Cen10 são os blocos do cenário 112. Nenhum teste
+chama a API. Os critérios 26 a 31 são do ajuste 1 da revisão (seção 14).
 
 1. O dia é o do estabelecimento: às 23h04 de sábado em Brasília (02h04 UTC de domingo), hoje é 19/12, a
    venda das 22h conta em hoje e a das 21h30 de ontem em ontem; por hora sai 10h e 22h, nunca 13h e 1h.
@@ -262,7 +289,8 @@ L é `src/features/jarvas/regras/limiteJarvas.test.js`, C é `conversaJarvas.tes
    que o anterior. Prova: Cen1 (comparações), Cen3 ("em 31/03 às 15h, o mês passado vai até 28/02 às 15h", a
    semana desde segunda); G "as janelas do Painel".
 5. Formas de pagamento, salão e delivery, por hora, descontos, itens cancelados e vendas canceladas.
-   Prova: Cen1; L "por forma de pagamento, por origem e por hora, com nomes legíveis".
+   Prova: Cen1; L "por forma de pagamento, por origem e por hora, com nomes legíveis" (com o nome da tela
+   desde o ajuste 1).
 6. O caixa aberto com fundo, dinheiro, reforços, retiradas e o esperado na gaveta igual ao que a retirada
    confere no banco; fechado diz só que está fechado; sessão fora do formato conta desde o começo do dia
    local. Prova: Cen4 (140, e a `registrar_movimento_caixa` recusa 140,01 com "A gaveta tem R$ 140,00"); G
@@ -295,8 +323,8 @@ L é `src/features/jarvas/regras/limiteJarvas.test.js`, C é `conversaJarvas.tes
     não diz que foi cortada", "mais vendidos em lista, sem chaves repetidas".
 17. Textos cortados no servidor sem partir emoji; nome do estabelecimento e da pessoa também. Prova: L
     "textos cortados no servidor" (3 casos), "nome do estabelecimento e da pessoa também vêm cortados".
-18. O bloco tem teto de 8.000 caracteres; passando, resume primeiro o que menos faz falta e diz o que
-    resumiu; o estoque crítico e as contas são dos últimos a encolher. Prova: L "com tudo no máximo",
+18. O bloco tem teto de 8.000 caracteres, para qualquer dado (critério 29); passando, resume primeiro o que
+    menos faz falta e diz o que resumiu; o estoque crítico e as contas são dos últimos a encolher. Prova: L "com tudo no máximo",
     "com os dados do estabelecimento no máximo, o estoque crítico e as contas chegam inteiros" (visto
     falhando antes da reordenação: a lista de contas chegava com 5), "dentro do teto, o bloco passa sem
     mudança".
@@ -315,14 +343,44 @@ L é `src/features/jarvas/regras/limiteJarvas.test.js`, C é `conversaJarvas.tes
     "a contagem de uso" (5 casos); Cen8.
 23. Limpeza dos 90 dias só pelo servidor, recusando menos de 30, agendada no pg_cron quando ligado e sem
     derrubar a migration quando não. Prova: Cen9; G "a limpeza guarda 90 dias".
-24. A avaliação monta um pedido válido para os 26 casos sem chave (`JARVAS_SO_MEDIR=1`), conta os tokens
+24. A avaliação monta um pedido válido para os 27 casos sem chave (`JARVAS_SO_MEDIR=1`), conta os tokens
     pela API sem cobrança (`JARVAS_SO_CONTAR=1`) e, na avaliação completa, imprime o uso de cada caso, o
     total, a maior saída, as respostas cortadas e o custo. Prova: `JARVAS_SO_MEDIR=1 node
-    scripts/jarvas-avaliacao.mjs` (26 pedidos medidos, maior de 10.581 tokens estimados); C "medida do
+    scripts/jarvas-avaliacao.mjs` (27 pedidos medidos, maior de 10.581 tokens estimados); C "medida do
     pedido e contagem de tokens" (4 casos, com fetch falso).
 25. Mensagens do banco em português, sem travessão e sem emoji; a migration termina com `vigia_aceitar` e
     aplica duas vezes sem erro. Prova: G "frases", "termina aceitando a referência do vigia"; reaplicada
-    duas vezes no banco do cenário (seção 12).
+    duas vezes no banco do cenário (seções 12 e 14).
+26. Duas formas de pagamento com o mesmo nome somam, nunca uma apaga a outra: a forma personalizada com o
+    nome de uma do sistema ("pix" R$ 100 e "custom_pix_..." R$ 40 dão "Pix" R$ 140), a forma apagada e criada
+    de novo com o mesmo nome, nas vendas e no último fechamento; valor que não é número não apaga o que é.
+    Prova: L "forma personalizada com o nome de uma do sistema soma com ela", "forma apagada e criada de
+    novo", "nos fechamentos também", "nos fechamentos, valor que não é número". **Visto falhando**: saía
+    `{"pix": 40}` e `{"crédito cielo": 50}`.
+27. O nome de cada forma de pagamento é o mesmo da tela (`rotuloMetodo`): o que o estabelecimento deu,
+    inclusive depois de renomear (o id não muda), o do sistema e o derivado do id; nome de propriedade do
+    JavaScript não some. Prova: L "forma renomeada aparece com o nome que o estabelecimento deu", "o nome é
+    o mesmo que a tela mostra", "o nome dado pelo estabelecimento chega cortado e limpo", "uma forma com
+    nome de propriedade do JavaScript não some"; Cen10 ("os nomes que o estabelecimento deu às formas",
+    "o nome que a loja B deu às formas dela não vai para a loja A", "metodos_custom fora do formato");
+    G "os nomes que o estabelecimento deu às formas de pagamento vêm junto". **Visto falhando**: o nome era
+    "pix" e "crédito cielo", e o renomeado ia com o nome antigo.
+28. O retrato devolve o id inteiro de cada forma de pagamento e quantas houve na janela; o contexto diz à IA
+    quantas ficaram fora da lista de 10. Prova: Cen10 ("o id da forma de pagamento vem inteiro (80
+    caracteres)", "a lista vai até 10 formas ... e diz que houve 11", "sem venda na janela, zero formas"); G
+    "as formas de pagamento vão pelo id inteiro"; L "mais formas na janela do que na lista". **Visto
+    falhando**: o cenário reprovou em "10. o id da forma de pagamento vem inteiro".
+29. O teto de 8.000 vale para qualquer dado: com todo texto no máximo em letras comuns, aspas, barra
+    invertida, emoji, caractere de controle e controle com aspas, e todo número com a maior escrita em JSON,
+    o bloco cabe e guarda os totais de hoje, do mês, do caixa, do estoque, dos avisos e das contas. Prova: L
+    "com todo texto no máximo em ..." (6 casos). **Visto falhando**: 10.016, 12.369, 21.781 e 17.121
+    caracteres.
+30. Os dois passos novos só entram quando os anteriores não bastam: com os dados reais no máximo, nenhum
+    entra; com letras comuns no extremo, "só os totais" não entra. Prova: L "com os dados reais no máximo,
+    nenhum dos dois passos novos entra", "o último recurso (só os totais) não entra quando cortar nomes e
+    listas já basta".
+31. Caractere de controle e metade de emoji solta saem de todo texto cortado no servidor. Prova: L "tira
+    caractere de controle". **Visto falhando**: "Pão  de queijo" com os controles no meio.
 
 ## 9. Edge cases
 - **Venda depois da meia-noite UTC e antes da meia-noite local** (21h a 23h59 em Brasília): é de hoje.
@@ -358,6 +416,19 @@ L é `src/features/jarvas/regras/limiteJarvas.test.js`, C é `conversaJarvas.tes
 - **Dois isolates gravando a contagem ao mesmo tempo**: o `INSERT ... ON CONFLICT DO UPDATE` soma os dois.
 - **Mais de 200 códigos de pergunta pronta num dia**: o 201º em diante deixa de ser listado, os
   contadores seguem.
+- **Forma de pagamento apagada e criada de novo com o mesmo nome** (ajuste 1): as vendas antigas guardam o
+  id antigo, cujo nome sai do id; o novo tem o nome do estabelecimento; os dois são o mesmo nome na tela e
+  somam no que vai à IA.
+- **Forma personalizada renomeada**: o id não muda; a IA usa o nome novo, como a tela.
+- **Forma personalizada com o nome de uma do sistema** (só se criada antes de a tela recusar o nome
+  repetido, ou apagada e recriada): soma com a do sistema.
+- **Mais de 10 formas de pagamento na janela**: vão as 10 que mais entraram e `formas_de_pagamento_fora_da_lista`.
+- **Id de forma com mais de 60 caracteres** (nome com mais de 39 letras): vem inteiro do banco; o nome que
+  vai à IA é cortado em 60.
+- **`metodos_custom` fora do formato** (objeto em vez de lista, item sem id em texto ou sem nome): os itens
+  fora do formato são ignorados, e o nome sai do id.
+- **Texto com caractere de controle** (nome de produto, de forma de pagamento, título de aviso): o
+  caractere sai; o JSON o escaparia em 6 caracteres.
 
 ## 10. Ordem segura de publicação
 1. **A 216 entra antes** (esta rodada nasce dela). Depois, mesclar esta rodada na `main`. O app não muda
@@ -370,10 +441,10 @@ L é `src/features/jarvas/regras/limiteJarvas.test.js`, C é `conversaJarvas.tes
    `limpar-jarvas-contagem-de-uso` em `cron.job`.
 3. **Avaliação com a chave, na máquina do dono, ANTES de publicar a função**:
    `JARVAS_SO_CONTAR=1 ANTHROPIC_API_KEY=... node scripts/jarvas-avaliacao.mjs` (conta os tokens, de
-   graça) e `ANTHROPIC_API_KEY=... node scripts/jarvas-avaliacao.mjs` (26 perguntas, perto de um
-   centavo de dólar). Esperado: 26 de 26, com as 19 da 216. Guardar o uso impresso: ele refaz as tabelas de
+   graça) e `ANTHROPIC_API_KEY=... node scripts/jarvas-avaliacao.mjs` (27 perguntas, perto de um
+   centavo de dólar). Esperado: 27 de 27, com as 19 da 216. Guardar o uso impresso: ele refaz as tabelas de
    custo e define o `max_tokens` (cerca de 3 vezes a maior saída). Se errar alguma, não publicar.
-4. **Publicar a função**, só com o passo 3 em 26 de 26 e o passo 2 aplicado: `supabase functions deploy
+4. **Publicar a função**, só com o passo 3 em 27 de 27 e o passo 2 aplicado: `supabase functions deploy
    jarvas-assistente --no-verify-jwt`. Com o autorizo do dono.
 5. Uma pergunta de verdade com um gerente de um estabelecimento de teste: "Quanto vendi hoje?" depois das
    21h, "Quanto tem na gaveta?" e "O que vence esta semana?", conferindo com o Painel, a janela da gaveta e
@@ -420,8 +491,9 @@ Voltar atrás: publicar a função anterior. A migration pode ficar (só acresce
     -- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221
     --   (SECURITY INVOKER, a RLS de quem chama vale: o retrato do negócio no fuso do estabelecimento e sem
     --    venda cancelada, com hoje, ontem, semana e mês contra as comparações do Painel, por forma de
-    --    pagamento, origem e hora, o caixa com o esperado na gaveta, as contas vencidas e da semana (só
-    --    gerência) e o estoque crítico com o nome; recusa sem estabelecimento e com a mensalidade bloqueada.
+    --    pagamento (pelo id inteiro, com quantas houve e os nomes que o estabelecimento deu), origem e hora,
+    --    o caixa com o esperado na gaveta, as contas vencidas e da semana (só gerência) e o estoque crítico
+    --    com o nome; recusa sem estabelecimento e com a mensalidade bloqueada.
     --    O assistente do Jarvas e as perguntas prontas da rodada 217 leem daqui. Formato em
     --    specs/jarvas-numeros-certos.md. A jarvas_resumo_vendas acima sai depois do deploy da função nova.)
     -- jarvas_contar_uso(p_tenant uuid, p_dia date, p_canal text, p_pergunta text, p_tokens_*) → 20270221
@@ -456,9 +528,15 @@ Voltar atrás: publicar a função anterior. A migration pode ficar (só acresce
 ## 13. Resíduos
 - **Os tokens são estimativa até a avaliação com a chave.** 2,5 caracteres por token; o Haiku 5.5 pode
   contar diferente. O número real sai do passo 3 da seção 10 e da própria contagem de uso.
-- **O tempo do retrato com volume grande não foi medido.** São nove janelas sobre `vendas`, que tem índice
-  por `at` e não por `(tenant_id, at)`. A 217, que chama o retrato a cada toque no menu, mede com EXPLAIN
-  ANALYZE num cenário local com volume sintético (nunca em produção) e decide o índice.
+- **O retrato fica lento com volume grande, por causa da RLS, e não por falta de índice** (corrigido no
+  ajuste 1; a construção dizia, errado, que faltava o índice por `(tenant_id, at)`). O índice composto
+  `vendas_tenant_at_idx (tenant_id, at DESC)` existe desde a `20261201_indices_tenant_id.sql`. A revisão
+  mediu num Postgres próprio, com 300 mil vendas por estabelecimento em um ano (cerca de 820 por dia), em
+  transação desfeita depois: o retrato levou 9,1 s como gerente (`authenticated`, com a RLS) e 0,68 s sem a
+  RLS; a `relatorio_vendas` de 30 dias levou 5,6 s no mesmo banco. O custo é a RLS avaliada linha a linha.
+  Fica abaixo do `statement_timeout` de 15 s do `authenticated`, mas a 217, que chama o retrato a cada
+  toque no menu, mede como `authenticated`, com as regras de assinatura e de isolamento ligadas, num
+  cenário local com volume sintético (nunca em produção), e decide o que fazer com esse gargalo.
 - **A `jarvas_resumo_vendas` ainda existe** e soma venda cancelada no dia UTC; só a função publicada antiga
   a usa. Sai numa migration depois do passo 4 da seção 10.
 - **O motor de avisos ainda soma venda cancelada** (S-2, parte do app): rodada 219.
@@ -469,10 +547,75 @@ Voltar atrás: publicar a função anterior. A migration pode ficar (só acresce
   estabelecimento em outro fuso, a contagem do dia e o limite mudam de dia à meia-noite de Brasília.
 - **No limite extremo de dados** (todas as listas no máximo, nomes compridos e dezenas de avisos), o teto
   do bloco reduz o estoque crítico a 10 linhas, sempre com o total e a observação; só acontece quando todo
-  o resto já foi resumido.
+  o resto já foi resumido. Com todo texto no máximo e cheio de aspas, emoji ou números enormes (ajuste 1),
+  os nomes caem para 30 letras e as listas para 5 linhas, e no último caso ficam só os totais: o bloco cabe,
+  mas a IA responde sem as listas.
+- **O último fechamento leva até 10 formas de pagamento**, sem dizer quantas ficaram de fora; um fechamento
+  com mais de 10 formas conferidas é raro, e a revisão não pediu.
 - **O cache das instruções** depende do mínimo de 512 tokens do Haiku 5.5 (referência da API, a conferir na
   documentação) e de outra pergunta paga chegar a menos de 5 minutos; o ganho aparece em
   `tokens_cache_lidos`.
 - **`restantes` ainda não aparece na tela** (rodada 217).
 - **Mensalidade bloqueada vira "não consegui ler os números"**, e não uma frase sobre a mensalidade; a tela
   de assinatura bloqueada vem antes, então só acontece com a aba aberta no momento do bloqueio.
+
+## 14. Ajuste 1 da revisão (2026-12-21)
+A revisão independente da construção pediu um ponto obrigatório e três menores. Os quatro foram
+confirmados no código e corrigidos; nenhum foi contestado.
+
+**Obrigatório: o resumo das formas de pagamento perdia valores.** Confirmado: em `periodoParaJarvas` e em
+`formasDePagamento` a chave era o nome tirado do id e o código fazia `pagamentos[nome] = total`. Com
+`por_metodo` `[pix 100, custom_pix_1783529650712 40]` saía `{"pix": 40}`; nos fechamentos,
+`{custom_crédito_cielo_1700...: 50, custom_crédito_cielo_1790...: 70}` virava `{"crédito cielo": 70}`.
+Correção:
+- `somarPorNome` junta os valores pelo nome que vai à IA, num `Map` (um nome como "__proto__" não some);
+  valor que não é número não apaga o que é.
+- O nome é o da tela, a mesma regra de `rotuloMetodo` (`src/utils/pagamentos.js`): o que o estabelecimento
+  deu, depois o do sistema, depois o derivado do id com as iniciais maiúsculas. O teste compara as duas
+  funções com 14 ids, com e sem nomes do estabelecimento, para não divergirem.
+- O nome do estabelecimento vem do retrato (`rotulos_de_pagamento`, de `config.metodos_custom`, SECURITY
+  INVOKER, filtrado pelo estabelecimento do login, até 100, nome em 60). A forma renomeada passa a ir com o
+  nome novo. Uma leitura a mais dentro da mesma função, em vez de outra chamada da função de borda; a 217
+  também recebe os nomes.
+- A avaliação ganhou o caso "forma de pagamento recriada com o mesmo nome" (R$ 215,50 do id antigo e R$
+  124,50 do novo, esperado R$ 340,00).
+
+**Menor: o teto de 8.000 não era garantido.** Confirmado: depois dos 8 passos, o bloco ficava como estava;
+no pior caso medido aqui passava de 20 mil (caractere de controle) e de 12 mil (aspas, emoji). Correção:
+- `cortarTexto` tira caractere de controle e metade de emoji solta.
+- Dois passos novos no fim: "nomes em 30 letras e as listas que restaram em 5 linhas" (os mais vendidos, a
+  lista de contas, o estoque crítico, os nomes das formas de pagamento, somando os que ficarem iguais, e os
+  avisos mais graves em 3) e "só os totais, sem as listas".
+- Depois do último, sobram só números, textos de tamanho fixo e os dois nomes já cortados; o pior caso,
+  com todo texto no máximo e todo número com a maior escrita em JSON, fica em 4.796 caracteres. Teste com
+  seis tipos de texto (seção 8, critério 29). A tabela da seção 7 e `capacidade-e-custos.md` agora
+  descrevem um limite que o código cumpre.
+
+**Menor: o resíduo do índice estava errado.** Confirmado: `vendas_tenant_at_idx (tenant_id, at DESC)` existe
+desde a `20261201_indices_tenant_id.sql`. O resíduo da seção 13 foi reescrito com a medida da revisão (9,1 s
+com a RLS e 0,68 s sem ela, para cerca de 820 vendas por dia em um ano) e o pedido para a 217 medir como
+`authenticated`. Não foi refeita a medição: ela é da revisão, e esta rodada não mudou o custo das janelas
+(a lista de formas de pagamento virou um passo agrupado usado duas vezes, para a lista e para a contagem).
+
+**Menor: o id da forma de pagamento chegava cortado, e a 11ª sumia.** Confirmado: `left(p.metodo, 60)` e
+`LIMIT 10` sem o total. Correção: o retrato agrupa pelo id inteiro (o corte em 60 do que vai à IA já é
+feito em `nomeDoMetodo`), devolve `formas_de_pagamento` (quantas houve na janela) em cada período completo,
+e o contexto diz `formas_de_pagamento_fora_da_lista` quando passa de 10. O formato continua na versão 1:
+nada dele chegou à produção.
+
+**Território.** Mudaram só a migration 20270221, o cenário 112, a guarda SQL, `limiteJarvas.ts`, o teste
+dele, a avaliação, este spec, a seção da rodada em `JARVAS.md` e `capacidade-e-custos.md`.
+`jarvas-assistente/index.ts` e `conversaJarvas.ts` não precisaram mudar: o contexto continua montado por
+`montarContextoJarvas` a partir do retrato. Instruções, guia, lembrete e as 19 perguntas da 216 não mudaram.
+
+**Visto falhando antes, pelo motivo certo.** 19 casos de `limiteJarvas.test.js` reprovaram antes da
+correção (nome derivado do id, valor apagado, controle no texto, teto estourado em 10.016, 12.369, 21.781 e
+17.121 caracteres); os 2 casos novos da guarda SQL reprovaram com a migration antiga; o cenário 112
+reprovou em "10. o id da forma de pagamento vem inteiro (80 caracteres)".
+
+**Resultado.** Lint limpo. Build limpo. Suíte: 8.111 passaram e 2 reprovaram, os mesmos dois do
+`schemaSqlGuard`, que pedem a tabela nova no `supabase/schema.sql` (seção 11, com o integrador). Cenários:
+1.572 conferências passaram, 0 falharam (62 do cenário 112, 6 delas novas). A migration aplicada duas vezes
+sem erro no banco do cenário, e a função continua SECURITY INVOKER. `JARVAS_SO_MEDIR=1 node
+scripts/jarvas-avaliacao.mjs`: 27 pedidos válidos, o típico em 10.966 caracteres e o maior em 10.581 tokens
+estimados.

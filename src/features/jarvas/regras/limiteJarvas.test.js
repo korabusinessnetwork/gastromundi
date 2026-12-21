@@ -259,10 +259,16 @@ describe("rodada 221: textos cortados no servidor", () => {
     expect(t).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   });
 
-  it("forma de pagamento personalizada vira nome legível", () => {
-    expect(nomeDoMetodo("pix")).toBe("pix");
-    expect(nomeDoMetodo("custom_crédito_cielo_1783529650712")).toBe("crédito cielo");
+  it("forma de pagamento personalizada vira nome legível, o mesmo da tela", () => {
+    expect(nomeDoMetodo("pix")).toBe("Pix");
+    expect(nomeDoMetodo("custom_crédito_cielo_1783529650712")).toBe("Crédito Cielo");
     expect(nomeDoMetodo("x".repeat(200))).toHaveLength(LIMITES_DO_CONTEXTO.nome);
+  });
+
+  it("tira caractere de controle, que o JSON escaparia em 6 caracteres cada (ajuste 1)", () => {
+    expect(cortarTexto("Pão\u0000\u0001 de\u007f queijo\u001b", 60)).toBe("Pão de queijo");
+    expect(cortarTexto("\u0001".repeat(500) + "Leite", 60)).toBe("Leite");
+    expect(cortarTexto("a\uD800b", 60)).toBe("ab");
   });
 });
 
@@ -310,7 +316,7 @@ describe("rodada 221: fechamentos sem o nome de quem fechou", () => {
         ["19/12/2026 23:10", 702.1, 802.1, 800, -2.1],
         ["18/12/2026 20:00", 640.5, 740.5, 740.5, 0],
       ],
-      ultimo_conferido_por_forma_de_pagamento: { dinheiro: 150, pix: 650, "vale refeicao": 0 },
+      ultimo_conferido_por_forma_de_pagamento: { Dinheiro: 150, Pix: 650, "Vale Refeicao": 0 },
     });
   });
 
@@ -347,7 +353,7 @@ describe("rodada 221: contexto enxuto da pergunta paga", () => {
 
   it("por forma de pagamento, por origem e por hora, com nomes legíveis", () => {
     const h = contexto().vendas.hoje;
-    expect(h.por_forma_de_pagamento).toEqual({ pix: 100, "crédito cielo": 50 });
+    expect(h.por_forma_de_pagamento).toEqual({ Pix: 100, "Crédito Cielo": 50 });
     expect(h.por_origem).toEqual({ salao: { vendas: 1, faturamento: 50 }, delivery: { vendas: 1, faturamento: 100 } });
     expect(h.por_hora).toEqual({ "10h": 50, "22h": 100 });
     expect(h.descontos).toEqual({ vendas: 1, total: 5 });
@@ -509,3 +515,180 @@ describe("rodada 221: aviso de leitura que falhou", () => {
     expect(avisoDeLeitura("alertas", { code: "<script>" }).message).toBe("A leitura alertas falhou: código desconhecido");
   });
 });
+
+// ── Ajuste 1 da revisão da rodada 221 ──────────────────────────────────
+// Formas de pagamento: o nome é o mesmo da tela (o que o estabelecimento deu,
+// vindo do retrato, ou o derivado do id como o Relatório faz), e duas formas
+// com o mesmo nome somam, em vez de a segunda apagar a primeira. E o teto do
+// bloco vale também no pior caso de texto (aspas, emoji, caractere de controle).
+import { rotuloMetodo } from "../../../utils/pagamentos.js";
+
+function hojeCom(porMetodo, extraPeriodo = {}, extraRetrato = {}) {
+  const r = retrato(extraRetrato);
+  r.periodos.hoje = periodo({ por_metodo: porMetodo, ...extraPeriodo });
+  return contexto({ retrato: { estado: "ok", retrato: r } }).vendas.hoje;
+}
+
+describe("ajuste 1 da rodada 221: formas de pagamento com o nome da tela, somadas quando o nome repete", () => {
+  it("forma personalizada com o nome de uma do sistema soma com ela, nunca apaga a outra", () => {
+    expect(hojeCom([{ metodo: "pix", total: 100 }, { metodo: "custom_pix_1783529650712", total: 40 }]).por_forma_de_pagamento)
+      .toEqual({ Pix: 140 });
+  });
+
+  it("forma apagada e criada de novo com o mesmo nome (as vendas antigas guardam o id antigo) soma as duas", () => {
+    expect(hojeCom([
+      { metodo: "custom_crédito_cielo_1790000000000", total: 70 },
+      { metodo: "custom_crédito_cielo_1700000000000", total: 50 },
+      { metodo: "dinheiro", total: 10 },
+    ]).por_forma_de_pagamento).toEqual({ "Crédito Cielo": 120, Dinheiro: 10 });
+  });
+
+  it("nos fechamentos também: o conferido de duas formas com o mesmo nome soma", () => {
+    const f = fechamentosParaJarvas([{
+      created_at: "2026-12-18T23:00:00Z",
+      conferido_por_metodo: { "custom_crédito_cielo_1700000000000": 50, "custom_crédito_cielo_1790000000000": 70.25, dinheiro: 10 },
+    }], "America/Sao_Paulo");
+    expect(f.ultimo_conferido_por_forma_de_pagamento).toEqual({ "Crédito Cielo": 120.25, Dinheiro: 10 });
+  });
+
+  it("nos fechamentos, valor que não é número não apaga o que é, e sozinho vai vazio", () => {
+    const f = fechamentosParaJarvas([{
+      created_at: "2026-12-18T23:00:00Z",
+      conferido_por_metodo: { custom_vale_1: "abc", custom_vale_2: 5, custom_ticket_3: null },
+    }], "America/Sao_Paulo");
+    expect(f.ultimo_conferido_por_forma_de_pagamento).toEqual({ Vale: 5, Ticket: null });
+  });
+
+  it("forma renomeada aparece com o nome que o estabelecimento deu (o renomear mantém o id), em vendas e fechamentos", () => {
+    const r = retrato({ rotulos_de_pagamento: { custom_crédito_cielo_1783529650712: "Maquininha Azul" } });
+    const c = contexto({
+      retrato: { estado: "ok", retrato: r },
+      fechamentos: { linhas: [{ created_at: "2026-12-18T23:00:00Z", conferido_por_metodo: { custom_crédito_cielo_1783529650712: 30, pix: 5 } }], erro: null },
+    });
+    expect(c.vendas.hoje.por_forma_de_pagamento).toEqual({ Pix: 100, "Maquininha Azul": 50 });
+    expect(c.ultimos_fechamentos.ultimo_conferido_por_forma_de_pagamento).toEqual({ "Maquininha Azul": 30, Pix: 5 });
+  });
+
+  it("o nome é o mesmo que a tela mostra (rotuloMetodo do Relatório e do PDV)", () => {
+    const ids = ["pix", "dinheiro", "credito", "debito", "cartao", "fiado", "voucher", "vale", "ifood",
+      "custom_crédito_cielo_1783529650712", "custom_vale_refeicao_123", "custom_pix_1783529650712", "custom__123", "custom_sem_data"];
+    const rotulos = { custom_crédito_cielo_1783529650712: "Maquininha Azul", pix: "Pix da casa" };
+    for (const id of ids) {
+      expect(nomeDoMetodo(id), id).toBe(rotuloMetodo(id));
+      expect(nomeDoMetodo(id, rotulos), id).toBe(rotuloMetodo(id, rotulos));
+    }
+  });
+
+  it("o nome dado pelo estabelecimento chega cortado e limpo; rótulo que não é texto é ignorado", () => {
+    expect(nomeDoMetodo("custom_vale_1", { custom_vale_1: "\u0001" + "V".repeat(100) })).toHaveLength(LIMITES_DO_CONTEXTO.nome);
+    expect(nomeDoMetodo("custom_vale_1", { custom_vale_1: { a: 1 } })).toBe("Vale");
+    expect(nomeDoMetodo("custom_vale_1", "lixo")).toBe("Vale");
+  });
+
+  it("uma forma com nome de propriedade do JavaScript não some nem pega nome de outra", () => {
+    expect(JSON.stringify(hojeCom([{ metodo: "__proto__", total: 5 }, { metodo: "constructor", total: 3 }]).por_forma_de_pagamento))
+      .toBe('{"__proto__":5,"constructor":3}');
+  });
+
+  it("mais formas na janela do que na lista: diz quantas ficaram de fora", () => {
+    const dez = Array.from({ length: 10 }, (_, i) => ({ metodo: `forma${i}`, total: 100 - i }));
+    expect(hojeCom(dez, { formas_de_pagamento: 12 })).toMatchObject({ formas_de_pagamento_fora_da_lista: 2 });
+    expect(hojeCom(dez.slice(0, 2), { formas_de_pagamento: 2 })).not.toHaveProperty("formas_de_pagamento_fora_da_lista");
+    expect(hojeCom(dez.slice(0, 2))).not.toHaveProperty("formas_de_pagamento_fora_da_lista");
+  });
+});
+
+describe("ajuste 1 da rodada 221: o teto do bloco vale também no pior caso de texto", () => {
+  // Todo texto no tamanho máximo que o contexto aceita, feito de um caractere
+  // só; toda lista no máximo que o banco devolve; todo número com a maior
+  // escrita possível em JSON.
+  const DINHEIRO = -1.2345678901234567e300;
+  const CONTAGEM = 1.2345678901234567e300;
+  function piorCaso(letra) {
+    const t = (n) => letra.repeat(n);
+    const top = Array.from({ length: 15 }, (_, i) => ({ produto_id: i, nome: t(60) + i, unidades: DINHEIRO, receita: DINHEIRO }));
+    const horas = Array.from({ length: 24 }, (_, h) => ({ hora: h, quantidade: CONTAGEM, total: DINHEIRO }));
+    const metodos = Array.from({ length: 10 }, (_, i) => ({ metodo: `custom_forma${i}_1783529650712`, total: DINHEIRO }));
+    const origens = Array.from({ length: 5 }, (_, i) => ({ origem: t(20) + i, quantidade: CONTAGEM, total: DINHEIRO }));
+    const p = {
+      faturamento: DINHEIRO, numero_vendas: CONTAGEM, ticket_medio: DINHEIRO, formas_de_pagamento: CONTAGEM,
+      por_metodo: metodos, por_origem: origens, por_hora: horas, top_produtos: top,
+      descontos: { quantidade: CONTAGEM, total: DINHEIRO },
+      itens_cancelados: { quantidade: DINHEIRO, valor: DINHEIRO },
+      vendas_canceladas: { quantidade: CONTAGEM, total: DINHEIRO },
+    };
+    const cmp = { faturamento: DINHEIRO, numero_vendas: CONTAGEM };
+    const r = {
+      versao: 1, fuso: "America/Sao_Paulo", agora: "2026-12-20T02:04:00Z",
+      periodos: { hoje: p, hoje_comparacao: cmp, ontem: p, ontem_comparacao: cmp, semana: p, semana_comparacao: cmp, mes: p, mes_comparacao: cmp, ultimos_30_dias: p },
+      por_dia_do_mes: Array.from({ length: 31 }, (_, i) => ({ dia: `2026-12-${String(i + 1).padStart(2, "0")}`, total: DINHEIRO })),
+      caixa: {
+        aberto: true, aberto_desde: "2026-12-19T11:00:00Z", fundo: DINHEIRO, vendas_em_dinheiro: DINHEIRO, reforcos: DINHEIRO,
+        retiradas: DINHEIRO, esperado_na_gaveta: DINHEIRO, vendas_desde_a_abertura: { quantidade: CONTAGEM, total: DINHEIRO },
+      },
+      contas: {
+        a_pagar: { vencidas: { quantidade: CONTAGEM, total: DINHEIRO }, vencem_em_7_dias: { quantidade: CONTAGEM, total: DINHEIRO } },
+        a_receber: { vencidas: { quantidade: CONTAGEM, total: DINHEIRO }, vencem_em_7_dias: { quantidade: CONTAGEM, total: DINHEIRO } },
+        lista: Array.from({ length: 10 }, () => ({ tipo: "despesa", categoria: t(60), descricao: t(80), valor: DINHEIRO, vencimento: "2026-12-15", vencida: true })),
+      },
+      estoque_critico: { total: CONTAGEM, itens: Array.from({ length: 30 }, (_, i) => ({ produto_id: i, nome: t(60) + i, quantidade: DINHEIRO, minimo: DINHEIRO })) },
+      rotulos_de_pagamento: Object.fromEntries(metodos.map((m, i) => [m.metodo, t(59) + i])),
+    };
+    const fechamentos = Array.from({ length: 5 }, () => ({
+      created_at: "2026-12-18T23:00:00Z", total_vendas: DINHEIRO, total_esperado: DINHEIRO, total_conferido: DINHEIRO, diferenca: DINHEIRO,
+      conferido_por_metodo: Object.fromEntries(metodos.map((m) => [m.metodo, DINHEIRO])),
+    }));
+    return montarContextoJarvas({
+      estabelecimento: t(60),
+      pessoa: { nome: t(60), cargo: t(20) },
+      agora: new Date("2026-12-20T02:04:00Z"),
+      retrato: { estado: "ok", retrato: r },
+      fechamentos: { linhas: fechamentos, erro: null },
+      alertas: { linhas: Array.from({ length: 300 }, (_, i) => ({ severidade: ["danger", "warning", "info", "outra"][i % 4], titulo: t(120) + i })), total: CONTAGEM, erro: null },
+    });
+  }
+
+  for (const [nome, letra] of [["letras comuns", "x"], ["aspas", '"'], ["barra invertida", "\\"], ["emoji", "\u{1F600}"], ["caractere de controle", "\u0001"], ["controle e aspas", "\u0001\""]]) {
+    it(`com todo texto no máximo em ${nome}, o bloco fica dentro do teto e guarda os totais`, () => {
+      const limitado = aplicarTetoDoBloco(piorCaso(letra));
+      expect(JSON.stringify(limitado).length).toBeLessThanOrEqual(LIMITES_DO_CONTEXTO.tetoDoBloco);
+      expect(limitado.resumido_por_tamanho.length).toBeGreaterThan(0);
+      expect(typeof limitado.vendas.hoje.faturamento).toBe("number");
+      expect(typeof limitado.vendas.este_mes.faturamento).toBe("number");
+      expect(typeof limitado.caixa.esperado_na_gaveta).toBe("number");
+      expect(typeof limitado.estoque_critico.total).toBe("number");
+      expect(typeof limitado.alertas_abertos.total).toBe("number");
+      expect(limitado.contas.a_pagar.vencidas).toHaveProperty("total");
+    });
+  }
+
+  it("o último recurso (só os totais) não entra quando cortar nomes e listas já basta", () => {
+    const limitado = aplicarTetoDoBloco(piorCaso("x"));
+    expect(limitado.resumido_por_tamanho).not.toContain("só os totais, sem as listas");
+  });
+
+  it("com os dados reais no máximo, nenhum dos dois passos novos entra", () => {
+    const limitado = aplicarTetoDoBloco(contexto({ retrato: { estado: "ok", retrato: noTetoDoAjuste() } }));
+    expect(limitado.resumido_por_tamanho ?? []).not.toContain("só os totais, sem as listas");
+    expect(limitado.resumido_por_tamanho ?? []).not.toContain("nomes em 30 letras e as listas que restaram em 5 linhas");
+  });
+});
+
+// O mesmo "no máximo" do teste do teto da construção: os nomes de 60 letras
+// comuns que um estabelecimento de verdade usa.
+function noTetoDoAjuste() {
+  const nome = (i) => `${"Produto com nome bem comprido".padEnd(60, "x").slice(0, 55)} ${i}`;
+  const top = Array.from({ length: 15 }, (_, i) => ({ produto_id: i, nome: nome(i), unidades: 999, receita: 99999.99 }));
+  const horas = Array.from({ length: 24 }, (_, h) => ({ hora: h, quantidade: 99, total: 9999.99 }));
+  const metodos = Array.from({ length: 10 }, (_, i) => ({ metodo: `custom_${"forma".repeat(10)}_${i}`, total: 9999.99 }));
+  const p = periodo({ top_produtos: top, por_hora: horas, por_metodo: metodos });
+  const dias = Array.from({ length: 31 }, (_, i) => ({ dia: `2026-12-${String(i + 1).padStart(2, "0")}`, total: 99999.99, quantidade: 999 }));
+  const itens = Array.from({ length: 30 }, (_, i) => ({ produto_id: i, nome: nome(i), quantidade: 0, minimo: 10 }));
+  const lista = Array.from({ length: 10 }, () => ({ tipo: "despesa", categoria: "C".repeat(60), descricao: "D".repeat(80), valor: 99999.99, vencimento: "2026-12-15", vencida: true }));
+  return retrato({
+    periodos: { hoje: p, hoje_comparacao: comparacao(1, 1), ontem: p, ontem_comparacao: comparacao(1, 1), semana: p, semana_comparacao: comparacao(1, 1), mes: p, mes_comparacao: comparacao(1, 1), ultimos_30_dias: p },
+    por_dia_do_mes: dias,
+    estoque_critico: { total: 273, itens },
+    contas: { a_pagar: { vencidas: { quantidade: 10, total: 1 }, vencem_em_7_dias: { quantidade: 1, total: 1 } }, a_receber: { vencidas: { quantidade: 0, total: 0 }, vencem_em_7_dias: { quantidade: 0, total: 0 } }, lista },
+  });
+}
