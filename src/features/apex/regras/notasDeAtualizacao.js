@@ -27,6 +27,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "O Jarvas novo ficou pronto por dentro: só fala do estabelecimento e do sistema, usa um modelo de IA mais novo e mais barato, traz os números certos do dia e respeita as permissões de cada pessoa. Ele entra no ar numa próxima atualização, depois de um teste final." },
       { tipo: "interno", texto: "Os números do Jarvas novo e a contagem de uso por dia, sem o texto das perguntas, passaram a valer no banco em uso." },
       { tipo: "interno", texto: "No teste final, o Jarvas novo trocava a pergunta sobre o que vence pelo estoque quando a pessoa não tinha a permissão Financeiro. Agora ele avisa que falta essa permissão e onde o administrador libera." },
+      { tipo: "interno", texto: "O e-mail de confirmação do cadastro ganhou um modelo em português e o passo a passo para sair pelo e-mail próprio da Kora, junto com o captcha do login e o aviso de erros, todos no plano grátis e desligados até serem ativados." },
     ],
   },
   {

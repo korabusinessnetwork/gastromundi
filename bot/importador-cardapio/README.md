@@ -20,6 +20,14 @@ duplica". Ele só troca o transporte — lê do disco e grava com o próprio log
   senha. Recomendado: criar um **usuário dedicado só para importação**.
 - Nenhum segredo no código: tudo vem de variável de ambiente (`.env`).
 
+## Captcha do login
+
+Quando o captcha do login for ligado no Supabase (Authentication, Attack
+Protection), o bot **para de entrar**: ele faz login fora do navegador e não
+consegue passar pelo desafio do Turnstile. Nesse caso a importação da planilha
+continua pelo próprio sistema, que usa a mesma validação. Detalhes em
+`docs/05_FLUXOS/email-captcha-e-alerta-de-erros.md`.
+
 ## Instalação
 
 Pré-requisito: Node.js 22.22 ou mais novo instalado (o vigia de pasta pede essa versão). Dentro desta pasta:
