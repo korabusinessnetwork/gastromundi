@@ -219,6 +219,11 @@
   line-height: 1.5;
 }
 
+.apex-porta__aviso a {
+  color: var(--kora-link);
+  font-weight: 600;
+}
+
 /* ── Escolha de plano ──────────────────────────────────────────── */
 .apex-porta__planos {
   display: flex;
