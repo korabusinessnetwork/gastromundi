@@ -225,7 +225,8 @@ function clienteDoServidor() {
 
 /**
  * Deixa a gravação terminar depois da resposta, quando o runtime permite
- * (EdgeRuntime.waitUntil); senão, espera ela aqui. Nos dois casos o erro já
+ * (EdgeRuntime.waitUntil); senão, ela corre solta, sem segurar a resposta
+ * (fire-and-forget, como o registro de atividades). Nos dois casos o erro já
  * foi tratado dentro da gravação.
  */
 function depoisDaResposta(tarefa: Promise<void>) {

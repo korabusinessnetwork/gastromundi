@@ -495,16 +495,16 @@ function apagar(obj: unknown, chave: string): boolean {
 const PASSOS_DO_TETO: Array<[string, (c: Objeto) => boolean]> = [
   ["por hora do mês", (c) => apagar((c.vendas as Objeto)?.este_mes, "por_hora")],
   ["mais vendidos de hoje e de ontem", (c) => [apagar((c.vendas as Objeto)?.hoje, "mais_vendidos"), apagar((c.vendas as Objeto)?.ontem, "mais_vendidos")].some(Boolean)],
+  ["formas de pagamento e origem de ontem e da semana", (c) => ["ontem", "esta_semana"].map((k) => {
+    const per = (c.vendas as Objeto)?.[k];
+    return [apagar(per, "por_forma_de_pagamento"), apagar(per, "por_origem")].some(Boolean);
+  }).some(Boolean)],
   ["mais vendidos do mês e dos 30 dias, só os 5 primeiros", (c) => [
     cortarLinhas(((c.vendas as Objeto)?.este_mes as Objeto)?.mais_vendidos, 5),
     cortarLinhas(((c.vendas as Objeto)?.ultimos_30_dias as Objeto)?.mais_vendidos, 5),
   ].some(Boolean)],
   ["lista de contas, só as 5 primeiras", (c) => cortarLinhas((c.contas as Objeto)?.lista, 5)],
   ["estoque crítico, só os 10 mais críticos", (c) => cortarLinhas(c.estoque_critico, 10)],
-  ["formas de pagamento e origem de ontem e da semana", (c) => ["ontem", "esta_semana"].map((k) => {
-    const per = (c.vendas as Objeto)?.[k];
-    return [apagar(per, "por_forma_de_pagamento"), apagar(per, "por_origem")].some(Boolean);
-  }).some(Boolean)],
   ["por hora de hoje", (c) => apagar((c.vendas as Objeto)?.hoje, "por_hora")],
   ["dia a dia do mês", (c) => apagar((c.vendas as Objeto)?.este_mes, "por_dia")],
 ];

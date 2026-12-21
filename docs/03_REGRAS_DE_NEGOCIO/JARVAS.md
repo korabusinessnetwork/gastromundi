@@ -121,6 +121,47 @@ cumprimento, agradecimento, pergunta mista e fora do assunto, com histórico for
 escondida em nome de produto e de estabelecimento) com o mesmo pedido da função, falando direto com a
 API, e diz quantas foram tratadas certo. A função só é publicada com todas certas.
 
+## Assistente com números certos e contagem de uso (rodada 221)
+
+**Os números vêm do retrato do negócio** (`jarvas_retrato_do_negocio`, migration
+`20270221_jarvas_retrato_do_negocio.sql`, formato em `specs/jarvas-numeros-certos.md`), uma leitura só
+do banco, com as regras do Painel e do Relatório:
+- **o dia é o do estabelecimento** (o fuso de `config_delivery.fuso`; sem ele, `America/Sao_Paulo`),
+  nunca o do relógio do servidor: a venda das 22h de Brasília é de hoje, não de amanhã;
+- **venda cancelada não entra** no faturamento, na contagem, no dia a dia, nas formas de pagamento nem
+  nos mais vendidos; aparece só em cancelamentos;
+- **as janelas do Painel**: hoje até agora contra o mesmo dia da semana passada até a mesma hora, ontem
+  contra o mesmo dia da semana anterior, a semana desde segunda contra a passada até o mesmo ponto, o mês
+  contra o mês passado até o mesmo dia e hora, e os últimos 30 dias; com forma de pagamento, salão ou
+  delivery, por hora, descontos e cancelamentos;
+- **o caixa agora**: aberto ou fechado, desde quando, fundo, dinheiro das vendas, reforços, retiradas e o
+  esperado na gaveta, com a mesma conta que a retirada confere no banco;
+- **as contas** a pagar e a receber vencidas e que vencem nos próximos 7 dias, só para a gerência;
+- **o estoque crítico** (no mínimo ou abaixo, só de produto ativo) já com o nome, do zerado à maior falta,
+  até 30, sempre com o total.
+A mesma função serve às perguntas prontas do menu (rodada 217), sem a IA.
+
+**Pergunta paga enxuta.** O que vai à IA leva a data e a hora local por extenso com hoje e ontem prontos,
+os avisos abertos só em contagem por gravidade mais o título dos 5 mais graves, os últimos fechamentos
+sem o nome nem o cargo de quem fechou, as listas com o total quando cortadas, cada texto de terceiro
+cortado no servidor (60 caracteres por nome, 120 por título de aviso) e um teto para o bloco inteiro,
+que, quando passa, resume primeiro o que menos faz falta e diz o que resumiu. As instruções ficam no
+cache de 5 minutos (iguais para todo estabelecimento); os dados nunca. **Leitura que falha nunca vira
+zero**: se o retrato não puder ser lido, a pergunta não é respondida, volta ao limite do dia e a tela
+diz "Não consegui ler os números do estabelecimento agora. Tente de novo em instantes."; se falhar uma
+leitura secundária (fechamentos, avisos), ela vai como "não foi possível ler agora" e a equipe é avisada
+pelo Sentry só com o nome da leitura e o código do erro.
+
+**Perguntas que restam.** A resposta da função passa quantas perguntas livres restam no dia (o limite do
+plano menos as usadas), para a tela mostrar (rodada 217).
+
+**Contagem de uso** (decisão do dono de 2026-12-20, decisão 053). Por estabelecimento e por dia:
+quantas perguntas foram resolvidas pelo menu, pela sugestão, recusadas e pela IA, o código de cada
+pergunta pronta tocada e os tokens de entrada, de saída e do cache. **Nunca o texto da pergunta.** Só o
+servidor grava (`jarvas_contar_uso`, com a chave de serviço); a gerência do estabelecimento lê a dele;
+a contagem sai sozinha depois de 90 dias (`limpar_jarvas_contagem_de_uso`, pg_cron todo dia às 4h40 de
+Brasília). A gravação nunca segura nem derruba a resposta.
+
 ## Cadastro de cardápio pelo PDF (rodada 218)
 
 Pedido do dono: a pessoa manda o PDF do cardápio para o Jarvas; ele entende o cardápio, cadastra direto o

@@ -446,7 +446,7 @@ describe("rodada 221: teto do bloco de dados", () => {
     const p = periodo({ top_produtos: top, por_hora: horas, por_metodo: metodos });
     const dias = Array.from({ length: 31 }, (_, i) => ({ dia: `2026-12-${String(i + 1).padStart(2, "0")}`, total: 99999.99, quantidade: 999 }));
     const itens = Array.from({ length: 30 }, (_, i) => ({ produto_id: i, nome: nome(i), quantidade: 0, minimo: 10 }));
-    const lista = Array.from({ length: 10 }, (_, i) => ({ tipo: "despesa", categoria: "C".repeat(60), descricao: "D".repeat(80), valor: 99999.99, vencimento: "2026-12-15", vencida: true }));
+    const lista = Array.from({ length: 10 }, () => ({ tipo: "despesa", categoria: "C".repeat(60), descricao: "D".repeat(80), valor: 99999.99, vencimento: "2026-12-15", vencida: true }));
     return retrato({
       periodos: { hoje: p, hoje_comparacao: comparacao(1, 1), ontem: p, ontem_comparacao: comparacao(1, 1), semana: p, semana_comparacao: comparacao(1, 1), mes: p, mes_comparacao: comparacao(1, 1), ultimos_30_dias: p },
       por_dia_do_mes: dias,
@@ -469,6 +469,20 @@ describe("rodada 221: teto do bloco de dados", () => {
     expect(limitado.vendas.hoje.faturamento).toBe(150);
     expect(limitado.caixa.esperado_na_gaveta).toBe(140);
     expect(limitado.estoque_critico.total).toBe(273);
+  });
+
+  it("com os dados do estabelecimento no máximo, o estoque crítico e as contas chegam inteiros: sai antes o detalhe de ontem e da semana", () => {
+    // Nome do estabelecimento e alertas normais; vendas, contas e estoque no
+    // máximo que o banco devolve (as 30 linhas do estoque crítico, as 10 contas).
+    const limitado = aplicarTetoDoBloco(contexto({ retrato: { estado: "ok", retrato: noTeto() } }));
+    expect(JSON.stringify(limitado).length).toBeLessThanOrEqual(LIMITES_DO_CONTEXTO.tetoDoBloco);
+    expect(limitado.estoque_critico.linhas).toHaveLength(30);
+    expect(limitado.contas.lista.linhas).toHaveLength(10);
+    expect(limitado.resumido_por_tamanho).toContain("formas de pagamento e origem de ontem e da semana");
+    expect(limitado.resumido_por_tamanho).not.toContain("estoque crítico, só os 10 mais críticos");
+    // O que fica sempre: hoje com as formas de pagamento, o caixa e o dia a dia do mês.
+    expect(limitado.vendas.hoje.por_forma_de_pagamento).toBeDefined();
+    expect(limitado.vendas.este_mes.por_dia).toBeDefined();
   });
 
   it("dentro do teto, o bloco passa sem mudança", () => {
