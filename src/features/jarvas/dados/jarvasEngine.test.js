@@ -36,6 +36,7 @@ function gravadorDeTeste() {
   const g = {
     aviso: vi.fn(async () => ({ acao: "inserir" })),
     semSituacao: vi.fn(async () => {}),
+    semSituacaoNas: vi.fn(async () => {}),
     semAbertosDaFamilia: vi.fn(async () => {}),
   };
   g.chaves = () => g.aviso.mock.calls.map(([c]) => c.chave);
@@ -920,6 +921,110 @@ describe("ajuste 1 da revisão: o que a revisão achou", () => {
       });
       await executarAnaliseJarvas(ctx);
       expect(jarvas.encerrarAvisos).toHaveBeenCalledWith(["venc"]);
+    });
+  });
+});
+
+// Ajuste da revisão de segurança da rodada 219 (A-1, A-2 e o menor da revisão
+// final): cada caso marcado "o defeito" nasceu falhando no motor do ajuste 1.
+describe("ajuste da revisão de segurança: falha de leitura não vira resolvido, e um aviso por produto e situação", () => {
+  const AGORA = Date.parse("2026-12-23T15:00:00.000Z");
+  const aberto = (id, chave) => ({ id, status: "novo", chave, titulo: "x", descricao: "y" });
+  const encerradosComo = (status) => jarvas.encerrarAvisos.mock.calls
+    .filter(([, s]) => (s ?? "resolvido") === status)
+    .flatMap(([ids]) => ids);
+
+  describe("A-1: a lista de produtos que não carregou não fecha aviso de estoque", () => {
+    const abertos = [
+      aberto("r1", "estoque:ruptura"),
+      aberto("b1", "estoque:baixo"),
+      aberto("pr1", "estoque:previsao_ruptura"),
+      aberto("m1", "estoque:minimo:produto:1"),
+      aberto("o2", "estoque:oversell:produto:2"),
+    ];
+
+    it("o defeito: sem a lista de produtos e com o que é controlado conhecido, nada de estoque se encerra nem entra", async () => {
+      await regraEstoque({
+        products: [], estoque: { 1: 0, 2: 3 }, estoqueMinimos: { 2: 5 }, controle: controle([1, 2]),
+        gravar: criarGravador(abertos, AGORA),
+      });
+      expect(jarvas.encerrarAvisos).not.toHaveBeenCalled();
+      expect(jarvas.registrarInsight).not.toHaveBeenCalled();
+    });
+
+    it("o defeito: a previsão de ruptura também não se encerra sem a lista de produtos", async () => {
+      await regraPrevisaoRuptura({
+        products: [], estoque: { 1: 3 }, controle: controle([1]), sales: [],
+        gravar: criarGravador(abertos, AGORA), agora: AGORA,
+      });
+      expect(jarvas.encerrarAvisos).not.toHaveBeenCalled();
+    });
+
+    it("o defeito, pela análise inteira: o Suco continua controlado e zerado, e nenhum aviso de estoque dele se fecha", async () => {
+      supabase.setRpcResult("jarvas_estoque_controlado", { data: { produtos: [1, 2], subprodutos: [] }, error: null });
+      jarvas.buscarAvisosParaRepeticao.mockResolvedValue({ data: abertos, error: null });
+      await executarAnaliseJarvas({
+        products: [], estoque: { 1: 0, 2: 3 }, estoqueMinimos: { 2: 5 }, sales: [], fechamentos: [],
+        currentUser: { id: 1, role: "gerente", permissions: {} }, tenantId: "A1",
+      });
+      expect(encerradosComo("resolvido")).toEqual([]);
+    });
+
+    it("o menor da revisão final: produto controlado fora da lista carregada não tem o alerta da venda encerrado", async () => {
+      const existentes = [
+        aberto("m1", "estoque:minimo:produto:1"),   // Coca, controlada, fora da lista, zerada: fica
+        aberto("m2", "estoque:minimo:produto:2"),   // Água, na lista e reposta: fecha
+        aberto("o9", "estoque:oversell:produto:9"), // fora da lista: não dá para dizer que não controla
+      ];
+      await regraEstoque({
+        products: [{ id: 2, name: "Água" }], estoque: { 1: 0, 2: 50 }, estoqueMinimos: {}, controle: controle([1, 2]),
+        gravar: criarGravador(existentes, AGORA),
+      });
+      expect(encerradosComo("resolvido")).toEqual(["m2"]);
+    });
+
+    it("com a lista carregada, o produto que não controla estoque continua tendo os alertas da venda encerrados", async () => {
+      const existentes = [aberto("o3", "estoque:oversell:produto:3"), aberto("f3", "estoque:baixa-falhou:produto:3")];
+      await regraEstoque({
+        products: [{ id: 2, name: "Água" }, { id: 3, name: "Prato do dia" }], estoque: { 2: 50, 3: 0 }, estoqueMinimos: {},
+        controle: controle([2]), gravar: criarGravador(existentes, AGORA),
+      });
+      expect(encerradosComo("resolvido").sort()).toEqual(["f3", "o3"]);
+    });
+  });
+
+  describe("A-2: um aviso só por produto e situação", () => {
+    it("o defeito: com o aviso do motor aberto, o alerta da venda do mesmo produto se fecha como substituído", async () => {
+      const existentes = [aberto("m1", "estoque:minimo:produto:1"), aberto("m9", "estoque:minimo:produto:9")];
+      await regraEstoque({
+        products: [{ id: 1, name: "Suco" }, { id: 9, name: "Coca" }], estoque: { 1: 0, 9: 2 }, estoqueMinimos: { 9: 5 },
+        controle: controle([1, 9]), gravar: criarGravador(existentes, AGORA),
+      });
+      expect(jarvas.registrarInsight.mock.calls.map(([l]) => l.titulo).sort()).toEqual(["Estoque baixo: Coca", "Sem estoque: Suco"]);
+      expect(encerradosComo("substituido").sort()).toEqual(["m1", "m9"]);
+    });
+
+    it("com o aviso do motor segurado (alguém descartou ontem), o alerta da venda fica: é o único aviso do produto", async () => {
+      const existentes = [
+        aberto("m1", "estoque:minimo:produto:1"),
+        { id: "r1", status: "descartado", status_em: new Date(AGORA - DIA).toISOString(), chave: "estoque:ruptura",
+          itens: ["p:1"], titulo: "Sem estoque: Suco", descricao: "x", severidade: "danger" },
+      ];
+      await regraEstoque({
+        products: [{ id: 1, name: "Suco" }], estoque: { 1: 0 }, estoqueMinimos: {}, controle: controle([1]),
+        gravar: criarGravador(existentes, AGORA),
+      });
+      expect(jarvas.registrarInsight).not.toHaveBeenCalled();
+      expect(jarvas.encerrarAvisos).not.toHaveBeenCalled();
+    });
+
+    it("a venda sem estoque do mesmo produto continua: é outra situação (a diferença na contagem)", async () => {
+      const existentes = [aberto("o1", "estoque:oversell:produto:1")];
+      await regraEstoque({
+        products: [{ id: 1, name: "Suco" }], estoque: { 1: 0 }, estoqueMinimos: {}, controle: controle([1]),
+        gravar: criarGravador(existentes, AGORA),
+      });
+      expect(jarvas.encerrarAvisos).not.toHaveBeenCalled();
     });
   });
 });

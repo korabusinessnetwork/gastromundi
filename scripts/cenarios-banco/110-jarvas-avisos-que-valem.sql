@@ -21,7 +21,10 @@
 --   7. a migration fecha as cópias abertas repetidas de hoje, mantendo a mais
 --      recente com a chave estável, e aplicar de novo não muda nada;
 --   8. a leitura do que controla estoque, por estabelecimento e cargo;
---   9. os dois status novos do Jarvas.
+--   9. os dois status novos do Jarvas;
+--  10. o ajuste da revisão de segurança: a mensalidade bloqueada não grava nem
+--      lê produto (S-1); a baixa recusada, que o banco não confere, não deixa o
+--      aviso inventado ocupar a chave do verdadeiro e tem limite por hora (B-1).
 -- A 20270219 aplicar duas vezes é conferido no bloco 7 e no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -162,9 +165,9 @@ SELECT teste.conferir((teste.aviso110(:A, 'estoque:minimo:produto:11003')).titul
                       AND (teste.aviso110(:A, 'estoque:minimo:produto:11003')).severidade = 'warning',
   '2. com o saldo e o mínimo lidos do banco');
 SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11001}') = 'gravado'
-                      AND (teste.aviso110(:A, 'estoque:minimo:produto:11001')).titulo = 'Ruptura de estoque: Chopp 110'
+                      AND (teste.aviso110(:A, 'estoque:minimo:produto:11001')).titulo = 'Sem estoque: Chopp 110'
                       AND (teste.aviso110(:A, 'estoque:minimo:produto:11001')).severidade = 'danger',
-  '2. o chopp contado e zerado vira ruptura');
+  '2. o chopp contado e zerado vira sem estoque, o mesmo nome do aviso do motor e da tela de Estoque (A-2 da revisão de segurança)');
 -- Alguém repôs no banco depois da venda: o aparelho com o número velho não
 -- consegue mais gravar o aviso.
 RESET ROLE;
@@ -387,4 +390,142 @@ SELECT teste.conferir(teste.recusa110($$UPDATE public.jarvas_insights SET status
   '9. substituído também é aceito');
 SELECT teste.conferir(teste.recusa110($$UPDATE public.jarvas_insights SET status = 'apagado' WHERE origem ->> 'chave' = 'estoque:ruptura'$$) LIKE '23514%',
   '9. outro status continua recusado');
+ROLLBACK;
+
+-- 10. Ajuste da revisão de segurança da rodada 219.
+-- A mensalidade como o app a guarda (status 'cancelado' bloqueia), e quinze
+-- itens contados a mais na loja A para o limite por hora, com a Duda, outra
+-- caixa da loja A.
+CREATE OR REPLACE FUNCTION teste.mensalidade110(p_tenant uuid, p_bloqueada boolean) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO public.assinaturas (tenant_id, status, data_vencimento, carencia_dias)
+  VALUES (p_tenant, CASE WHEN p_bloqueada THEN 'cancelado' ELSE 'ativo' END, current_date + 30, 3)
+  ON CONFLICT (tenant_id) DO UPDATE SET status = EXCLUDED.status, data_vencimento = EXCLUDED.data_vencimento;
+$$;
+CREATE OR REPLACE FUNCTION teste.mais_itens110() RETURNS void LANGUAGE sql AS $$
+  INSERT INTO public.products (id, name, price, category, tenant_id)
+    SELECT 11100 + g, 'Item ' || g || ' 110', 1, 'Bebidas', 'aaaaaaaa-0000-0000-0000-000000000001' FROM generate_series(1, 15) g;
+  INSERT INTO public.estoque (produto_id, quantidade, minimo, tenant_id)
+    SELECT 11100 + g, 50, 5, 'aaaaaaaa-0000-0000-0000-000000000001' FROM generate_series(1, 15) g;
+  INSERT INTO public.estoque_ajustes (tenant_id, produto_id, produto_nome, modo, quantidade, saldo_antes, saldo_depois, ajustado_por, autorizado_por)
+    SELECT 'aaaaaaaa-0000-0000-0000-000000000001', 11100 + g, 'Item ' || g || ' 110', 'saldo', 50, 0, 50, 'Gil Gerente 110', 'Gil Gerente 110'
+      FROM generate_series(1, 15) g;
+  INSERT INTO auth.users (id, email) VALUES ('c1100000-0000-0000-0000-000000000010', 'duda110@loja.test');
+  INSERT INTO public.users (id, name, username, role, active, tenant_id, auth_id) VALUES
+    (11007, 'Duda do Caixa 110', 'duda110', 'caixa', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c1100000-0000-0000-0000-000000000010');
+$$;
+-- Quantos dos tipos pedidos responderam cada coisa, como quem está logado.
+CREATE OR REPLACE FUNCTION teste.baixas110(p_de integer, p_ate integer, p_resposta text) RETURNS integer LANGUAGE sql AS $$
+  SELECT count(*)::integer FROM (
+    SELECT teste.alerta110('baixa_falhou', jsonb_build_object('produto_id', 11100 + g, 'quantidade', 1)) AS r
+      FROM generate_series(p_de, p_ate) g
+  ) x WHERE x.r = p_resposta;
+$$;
+-- O aviso aberto de uma chave (dentro da mesma transação o created_at empata,
+-- e o "mais recente" de aviso110 pode ser o descartado).
+CREATE OR REPLACE FUNCTION teste.aberto110(p_tenant uuid, p_chave text) RETURNS public.jarvas_insights LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  SELECT * FROM public.jarvas_insights WHERE tenant_id = p_tenant AND origem ->> 'chave' = p_chave AND status IN ('novo', 'lido');
+$$;
+GRANT EXECUTE ON FUNCTION teste.baixas110(integer, integer, text), teste.aberto110(uuid, text) TO authenticated;
+
+-- 10a. S-1: com a mensalidade bloqueada, a função não lê produto nem saldo e
+--      não grava nada. O app nunca chega aqui (a venda e a baixa são recusadas
+--      antes); quem chega é a chamada montada à mão.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.mensalidade110(:A, true);
+SELECT teste.como_funcionario110('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11003}') = '42501 O estabelecimento está bloqueado pela mensalidade.',
+  '10a. S-1: com a mensalidade bloqueada, o estoque no mínimo é recusado (o defeito: gravava com o nome, o saldo e o mínimo lidos do banco)');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": 3, "disponivel": 1}') LIKE '42501 %mensalidade%'
+                      AND teste.alerta110('baixa_falhou', '{"produto_id": 11001, "quantidade": 1}') LIKE '42501 %mensalidade%'
+                      AND teste.alerta110('baixa_sistemica', '{"itens": [{"produto_id": 11001, "quantidade": 1}, {"produto_id": 11002, "quantidade": 1}, {"produto_id": 11003, "quantidade": 1}]}') LIKE '42501 %mensalidade%',
+  '10a. S-1: os outros três tipos também');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 99999110, "vendido": 3, "disponivel": 1}') LIKE '42501 %mensalidade%'
+                      AND teste.alerta110('minimo', '{"produto_id": 11002}') LIKE '42501 %mensalidade%',
+  '10a. S-1: a resposta não diz se o produto existe nem se ele controla estoque');
+RESET ROLE;
+-- Outro cenário deixa um aviso sem chave na loja A, fora de transação: conta
+-- só o que nasceu nesta.
+SELECT teste.conferir((SELECT count(*) FROM public.jarvas_insights WHERE tenant_id = :A AND created_at >= now()) = 0, '10a. S-1: e nada foi gravado');
+SELECT teste.mensalidade110(:A, false);
+SELECT teste.como_funcionario110('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('minimo', '{"produto_id": 11003}') = 'gravado', '10a. S-1: com a mensalidade em dia, grava');
+ROLLBACK;
+
+-- 10b. B-1: o aviso inventado não ocupa a chave do verdadeiro. A Gabi (garçom,
+--      que nunca baixa estoque) grava baixas recusadas que o banco não tem como
+--      conferir; o gerente descarta; a baixa recusada de verdade da Carla chega.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.como_funcionario110('garcom', :A, :GABI); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11003, "quantidade": 1}') = 'gravado'
+                      AND teste.alerta110('baixa_sistemica', '{"itens": [{"produto_id": 11001, "quantidade": 1}, {"produto_id": 11002, "quantidade": 1}, {"produto_id": 11003, "quantidade": 1}]}') = 'gravado',
+  '10b. B-1: o garçom grava a baixa recusada de um item e a falha sistêmica, sem nenhuma venda');
+RESET ROLE;
+UPDATE public.jarvas_insights SET status = 'descartado', status_por = 'gil110', status_em = now()
+ WHERE tenant_id = :A AND origem ->> 'chave' IN ('estoque:baixa-falhou:produto:11003', 'estoque:baixa-falhou:sistemica');
+SELECT teste.como_funcionario110('garcom', :A, :GABI); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11003, "quantidade": 1}') = 'segurado',
+  '10b. B-1: descartado, o mesmo garçom fica segurado 24 horas, como antes');
+SELECT teste.como_funcionario110('caixa', :A, :CARLA);
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11003, "quantidade": 2}') = 'gravado',
+  '10b. B-1: a baixa recusada de verdade da caixa chega (o defeito: segurada 24 horas pelo descarte do aviso do garçom)');
+SELECT teste.conferir(teste.alerta110('baixa_sistemica', '{"itens": [{"produto_id": 11001, "quantidade": 1}, {"produto_id": 11002, "quantidade": 1}, {"produto_id": 11003, "quantidade": 1}]}') = 'gravado',
+  '10b. B-1: a falha sistêmica de verdade também (o defeito: uma chave só, segurada para o estabelecimento inteiro)');
+SELECT teste.conferir((teste.aberto110(:A, 'estoque:baixa-falhou:produto:11003')).descricao LIKE '%Venda registrada por Carla do Caixa 110.',
+  '10b. B-1: e o aviso novo é o da caixa');
+SELECT teste.como_funcionario110('garcom', :A, :GABI);
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11003, "quantidade": 1}') = 'segurado',
+  '10b. B-1: o garçom que teve o aviso descartado também não entra no aviso aberto da caixa');
+-- Aberto por uma pessoa, a baixa recusada de outra entra nele, com o nome.
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11001, "quantidade": 1}') = 'gravado', '10b. B-1: o garçom abre um aviso do chopp');
+SELECT teste.como_funcionario110('caixa', :A, :CARLA);
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11001, "quantidade": 3}') = 'somado',
+  '10b. B-1: a caixa relatando a mesma situação entra no aviso aberto (o defeito: sumia dentro do aviso do garçom)');
+SELECT teste.conferir((teste.aviso110(:A, 'estoque:baixa-falhou:produto:11001')).descricao
+                        LIKE '%Venda registrada por Gabi Garçom 110. Também relatado por Carla do Caixa 110.'
+                      AND (teste.aviso110(:A, 'estoque:baixa-falhou:produto:11001')).origem -> 'dados' -> 'relatado_por' = '[11003, 11001]'::jsonb
+                      AND (teste.aviso110(:A, 'estoque:baixa-falhou:produto:11001')).status = 'novo'
+                      AND teste.abertos110(:A, 'estoque:baixa-falhou:produto:11001') = 1,
+  '10b. B-1: o gerente lê as duas pessoas no mesmo aviso, que continua um só');
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11001, "quantidade": 1}') = 'ja_aberto'
+                      AND (teste.aviso110(:A, 'estoque:baixa-falhou:produto:11001')).descricao NOT LIKE '%Carla do Caixa 110. Também relatado por Carla%',
+  '10b. B-1: a mesma pessoa de novo não repete o nome');
+RESET ROLE;
+UPDATE public.jarvas_insights SET status = 'descartado', status_por = 'gil110', status_em = now()
+ WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:baixa-falhou:produto:11001';
+SELECT teste.como_funcionario110('caixa', :A, :CARLA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11001, "quantidade": 1}') = 'segurado',
+  '10b. B-1: o aviso com as duas pessoas, descartado, segura as duas');
+-- A venda sem estoque e o mínimo, que o banco confere pelo saldo, continuam
+-- segurando a chave inteira (bloco 3).
+ROLLBACK;
+
+-- 10c. B-1: a baixa recusada de um item, vinda do caixa e do garçom, tem limite
+--      por hora: 5 por pessoa e 10 por estabelecimento. A gerência, que já grava
+--      direto na tabela, não tem limite aqui.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.mais_itens110();
+SELECT teste.como_funcionario110('garcom', :A, :GABI); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.baixas110(1, 6, 'gravado') = 5,
+  '10c. B-1: o garçom grava cinco baixas recusadas na hora (o defeito: 60 de 60)');
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11107, "quantidade": 1}') = 'limite'
+                      AND teste.avisos110(:A, 'estoque:baixa-falhou:produto:11107') = 0,
+  '10c. B-1: a seguinte responde limite e não grava');
+SELECT teste.como_funcionario110('caixa', :A, :CARLA);
+SELECT teste.conferir(teste.baixas110(8, 12, 'gravado') = 5, '10c. B-1: a caixa tem os cinco dela');
+SELECT teste.como_funcionario110('caixa', :A, 'c1100000-0000-0000-0000-000000000010');
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11113, "quantidade": 1}') = 'limite',
+  '10c. B-1: com dez na última hora, a loja não recebe mais de ninguém do caixa nem do garçom');
+SELECT teste.conferir(teste.alerta110('oversell', '{"produto_id": 11001, "vendido": 3, "disponivel": 1}') = 'gravado'
+                      AND teste.alerta110('baixa_sistemica', '{"itens": [{"produto_id": 11001, "quantidade": 1}, {"produto_id": 11002, "quantidade": 1}, {"produto_id": 11003, "quantidade": 1}]}') = 'gravado',
+  '10c. B-1: o limite é só da baixa recusada de um item; a venda sem estoque, conferida no saldo, e a falha sistêmica, uma chave só, passam');
+SELECT teste.como_funcionario110('gerente', :A, :GIL);
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11114, "quantidade": 1}') = 'gravado', '10c. B-1: a gerência não tem limite aqui');
+RESET ROLE;
+UPDATE public.jarvas_insights SET created_at = now() - interval '61 minutes' WHERE tenant_id = :A;
+SELECT teste.como_funcionario110('garcom', :A, :GABI); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11107, "quantidade": 1}') = 'gravado',
+  '10c. B-1: passada a hora, volta a gravar');
 ROLLBACK;

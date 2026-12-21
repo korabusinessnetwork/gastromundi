@@ -137,6 +137,14 @@ describe("gerarAlertaEstoque", () => {
     expect(registrarInsight).toHaveBeenCalledWith(expect.objectContaining({ severidade: "danger" }));
   });
 
+  it("A-2 da revisão de segurança: zerado, o título é \"Sem estoque\", o mesmo nome do motor e da tela de Estoque", async () => {
+    buscarInsights.mockResolvedValue({ data: [], error: null });
+
+    await gerarAlertaEstoque({ produtoId: 2, nome: "Água", quantidade: 0, minimo: 10 }, "maria");
+
+    expect(registrarInsight.mock.calls[0][0].titulo).toBe("Sem estoque: Água");
+  });
+
   it("dedupe: não registra se já existe alerta aberto (novo/lido) para o mesmo produto", async () => {
     buscarInsights.mockResolvedValue({
       data: [{ id: "x", status: "novo", origem: { chave: "estoque:minimo:produto:1" } }],

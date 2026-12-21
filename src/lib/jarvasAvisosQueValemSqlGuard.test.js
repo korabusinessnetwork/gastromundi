@@ -179,6 +179,48 @@ describe("20270219: a função dos alertas imediatos", () => {
   });
 });
 
+describe("20270219: ajuste da revisão de segurança da rodada 219", () => {
+  it("S-1: confere a mensalidade com IS NOT TRUE logo depois do cadastro, antes de ler produto, saldo ou aviso", () => {
+    const corpo = normal(ALERTA);
+    const trecho = "IF public.assinatura_ativa(v_tenant) IS NOT TRUE THEN RAISE EXCEPTION 'O estabelecimento está bloqueado pela mensalidade.' USING ERRCODE = 'insufficient_privilege'; END IF;";
+    const mensalidade = corpo.indexOf(trecho);
+    expect(mensalidade).toBeGreaterThan(corpo.indexOf("FROM public.users u"));
+    for (const tabela of ["products", "estoque", "estoque_ajustes", "estoque_entradas", "subprodutos", "jarvas_insights"]) {
+      const leitura = corpo.indexOf(`public.${tabela} `);
+      expect(leitura, tabela).toBeGreaterThan(mensalidade);
+    }
+  });
+
+  it("B-1: a espera de 24 horas da baixa recusada segura só quem já relatou aquela situação", () => {
+    const corpo = normal(ALERTA);
+    expect(corpo).toContain("v_confere_no_banco boolean := p_tipo IN ('oversell', 'minimo');");
+    expect(corpo).toContain("AND i.status IN ('executado', 'descartado') AND i.status_em > now() - interval '24 hours' AND (v_confere_no_banco OR coalesce(i.origem -> 'dados' -> 'relatado_por', '[]'::jsonb) @> jsonb_build_array(v_quem_id))");
+  });
+
+  it("B-1: outra pessoa relatando a mesma baixa recusada entra no aviso aberto, com o nome dela, em vez de sumir nele", () => {
+    const corpo = normal(ALERTA);
+    expect(corpo).toContain("IF NOT v_confere_no_banco AND NOT (v_relatores @> jsonb_build_array(v_quem_id)) THEN");
+    expect(corpo).toContain("descricao = i.descricao || ' Também relatado por ' || v_quem || '.'");
+    expect(corpo).toContain("WHERE i.id = v_aberto AND i.tenant_id = v_tenant AND i.status IN ('novo', 'lido');");
+  });
+
+  it("B-1: a baixa recusada de um item, vinda do caixa e do garçom, tem limite por pessoa e por estabelecimento na última hora", () => {
+    const corpo = normal(ALERTA);
+    expect(corpo).toContain("IF p_tipo = 'baixa_falhou' AND v_cargo IN ('caixa', 'garcom') THEN");
+    expect(corpo).toContain("WHERE i.tenant_id = v_tenant AND i.created_at > now() - interval '1 hour' AND i.origem ->> 'chave' ~ '^estoque:baixa-falhou:(produto|subproduto):';");
+    expect(corpo).toContain("IF v_da_pessoa >= 5 OR v_da_loja >= 10 THEN RETURN 'limite'; END IF;");
+    // O limite vem depois das duas esperas e antes de gravar.
+    const limite = corpo.indexOf("RETURN 'limite';");
+    expect(limite).toBeGreaterThan(corpo.indexOf("RETURN 'segurado';"));
+    expect(limite).toBeLessThan(corpo.indexOf("INSERT INTO public.jarvas_insights"));
+  });
+
+  it("A-2: o mínimo zerado se chama \"Sem estoque\", como o aviso do motor e a tela de Estoque", () => {
+    expect(normal(ALERTA)).toContain("v_titulo := 'Sem estoque: ' || v_nome;");
+    expect(ALERTA).not.toContain("Ruptura de estoque");
+  });
+});
+
 describe("20270219: a leitura do que controla estoque", () => {
   it("roda como quem chama: não abre nada que a pessoa já não lesse", () => {
     expect(CONTROLADO).not.toBe("");

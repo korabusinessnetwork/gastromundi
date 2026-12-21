@@ -76,8 +76,15 @@ Esta seção vale por cima da linha "Motor de regras" da tabela acima no que as 
 (`src/app/CoordenacaoDaCarga.jsx`), no máximo uma vez a cada 6 horas por aparelho e estabelecimento. Não é
 periódico. Entre duas análises, quem avisa são os três alertas imediatos da venda (venda sem estoque, estoque no
 mínimo, baixa recusada, em `src/features/estoque/regras/estoque.js`), que agora são gravados pela função do banco
-`jarvas_registrar_alerta_estoque` para qualquer cargo do estabelecimento: o caixa vende e o aviso existe quando o
-gerente abre o sino. O INSERT livre em `jarvas_insights` continua só da gerência.
+`jarvas_registrar_alerta_estoque` para qualquer cargo do estabelecimento com a mensalidade em dia: o caixa vende e
+o aviso existe quando o gerente abre o sino. O INSERT livre em `jarvas_insights` continua só da gerência.
+
+**A baixa recusada, que o banco não tem como conferir** (a recusa acontece no aparelho), tem três proteções
+contra o aviso inventado: o descarte segura 24 horas só quem a relatou (o aviso falso descartado não cala a falha
+de verdade de outra pessoa); aberto por uma pessoa, a falha relatada por outra entra no mesmo aviso, com o nome
+("Também relatado por"), em vez de sumir dentro dele; e o caixa e o garçom gravam no máximo 5 avisos de baixa
+recusada de um item por pessoa e 10 por estabelecimento por hora, para não empurrar os outros avisos para fora da
+lista do sino.
 
 **Quais avisos ficam no sino** (os que pedem ação):
 1. Sem estoque e estoque baixo, só dos produtos que controlam estoque.
@@ -118,12 +125,20 @@ Executado ou descartado seguram:
   cancelamento novo na mesma semana fura a espera e o aviso volta com a conta atual (descartar uma vez não cala a
   semana);
 - o convite: para sempre;
-- alertas imediatos por produto: 24 horas, porque são de evento, e uma venda nova no dia seguinte já é notícia.
+- alertas imediatos por produto: 24 horas, porque são de evento, e uma venda nova no dia seguinte já é notícia;
+  na baixa recusada, só para quem a relatou.
 
 **Os alertas imediatos por produto se encerram com a situação** (status `resolvido`, na análise do motor): o de
 estoque no mínimo quando o produto sai de sem estoque e de estoque baixo, e os três (mínimo, venda sem estoque e
 baixa recusada) quando o produto não controla estoque. A venda sem estoque e a baixa recusada de produto controlado
-ficam até alguém agir, porque falam de uma diferença na contagem que repor não resolve.
+ficam até alguém agir, porque falam de uma diferença na contagem que repor não resolve. Só se encerra o alerta do
+produto que está na lista carregada, e sem a lista de produtos o motor não encerra nada de estoque: o que ele não
+conseguiu ler não vira "resolvido".
+
+**Um aviso por produto e situação.** O alerta de mínimo da venda zerado se chama "Sem estoque", como o aviso do
+motor e a tela de Estoque. Com o aviso do motor de sem estoque ou de estoque baixo aberto e contendo o produto, o
+alerta de mínimo da venda do mesmo produto se fecha (status `substituido`); com o do motor descartado há pouco, o
+da venda fica, porque é o único aviso do produto.
 
 **Mensalidade vencida.** O banco esconde produtos, saldos, vendas e lançamentos sem dar erro; com a mensalidade
 vencida o motor não analisa, para não ler "nada vencido, nada faltando" e encerrar os avisos abertos.

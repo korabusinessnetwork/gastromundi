@@ -51,8 +51,11 @@ import {
  *      diários.
  *
  * O motor também encerra os alertas imediatos por produto cuja situação sumiu
- * (reposto, ou produto que não controla estoque), e não analisa com a
- * mensalidade vencida, quando o banco esconde as tabelas sem dar erro.
+ * (reposto, ou produto que não controla estoque), junta o de estoque no mínimo
+ * ao aviso de sem estoque ou de estoque baixo do mesmo produto (um aviso por
+ * produto e situação), e não analisa com a mensalidade vencida, quando o banco
+ * esconde as tabelas sem dar erro. O que ele não conseguiu ler (os saldos, o
+ * que é controlado, a lista de produtos) não vira "resolvido".
  *
  * Repetição: cada aviso tem a chave da situação, sem o dia. As regras puras de
  * src/features/jarvas/regras/avisosJarvas.js decidem se ele entra, se atualiza
@@ -149,10 +152,11 @@ export function criarGravador(existentes, agora = Date.now()) {
   return {
     async aviso(candidato) {
       const decisao = decidirGravacao(candidato, existentes, agora);
+      let resultado = null;
       if (decisao.acao === "inserir") {
         // 23505: outro aparelho gravou a mesma situação ao mesmo tempo e o
         // índice único do banco (20270219) recusou a cópia. É o certo.
-        await registrarInsight({
+        resultado = await registrarInsight({
           tipo: candidato.tipo,
           severidade: candidato.severidade,
           visibilidade: candidato.visibilidade,
@@ -163,7 +167,7 @@ export function criarGravador(existentes, agora = Date.now()) {
           origem: origemDo(candidato),
         });
       } else if (decisao.acao === "atualizar") {
-        await atualizarAviso(decisao.id, {
+        resultado = await atualizarAviso(decisao.id, {
           titulo: candidato.titulo,
           descricao: candidato.descricao,
           severidade: candidato.severidade,
@@ -172,11 +176,20 @@ export function criarGravador(existentes, agora = Date.now()) {
           ...(decisao.voltaParaNovo ? { status: "novo" } : {}),
         });
       }
-      return decisao;
+      const { error } = resultado ?? {};
+      // `falhou`: a gravação foi recusada (o 23505 não conta, a situação
+      // está aberta do mesmo jeito). Quem junta outro aviso a este precisa
+      // saber que ele existe.
+      return { ...decisao, falhou: Boolean(error) && error.code !== "23505" };
     },
     async semSituacao(chave) {
       const ids = decidirEncerramento(chave, existentes);
       if (ids.length > 0) await encerrarAvisos(ids);
+    },
+    /** As chaves avaliadas uma a uma, numa chamada só ao banco. */
+    async semSituacaoNas(chaves, status = "resolvido") {
+      const ids = [...new Set(chaves)].flatMap((chave) => decidirEncerramento(chave, existentes));
+      if (ids.length > 0) await encerrarAvisos(ids, status);
     },
     /** "resolvido" quando a situação sumiu; "substituido" quando outra chave a contém. */
     async semAbertosDaFamilia(prefixo, chavesDeAgora, status = "resolvido") {
@@ -252,24 +265,47 @@ const IMEDIATOS_DE_PRODUTO = [IMEDIATO_MINIMO, "estoque:oversell:produto:", "est
  * agir, mesmo depois da reposição, com o número velho no texto. Agora:
  *   - o de produto que não controla estoque se encerra (mínimo, venda sem
  *     estoque e baixa recusada), inclusive os gravados antes desta rodada;
- *   - o de mínimo (o "Estoque baixo: Água (3 de 5)" e o "Ruptura de estoque"
- *     da venda) se encerra quando o produto saiu de sem estoque e de estoque
+ *   - o de mínimo (o "Estoque baixo: Água (3 de 5)" e o "Sem estoque" da
+ *     venda) se encerra quando o produto saiu de sem estoque e de estoque
  *     baixo.
  * A venda sem estoque e a baixa recusada de produto controlado ficam: falam de
  * uma diferença na contagem, que repor não resolve. Quem chama garante que a
  * avaliação foi completa (o que controla e os saldos).
+ *
+ * Ajuste da revisão de segurança (A-1 e o menor da revisão final): só o
+ * produto que o motor avaliou, o que está na lista carregada. O produto fora
+ * da lista (a lista não veio inteira, ou o produto foi apagado) não é tocado:
+ * não dá para dizer que ele foi reposto nem que deixou de controlar estoque.
  */
-async function encerrarImediatosSemSituacao(gravar, controle, emFalta) {
-  const controlados = [...controle.produtos];
-  for (const prefixo of IMEDIATOS_DE_PRODUTO) {
-    const vivos = prefixo === IMEDIATO_MINIMO ? emFalta : controlados;
-    await gravar.semAbertosDaFamilia(prefixo, vivos.map((id) => `${prefixo}${id}`));
+async function encerrarImediatosSemSituacao(gravar, controle, lista, emFalta) {
+  const falta = new Set(emFalta.map(String));
+  const chaves = [];
+  for (const p of lista) {
+    const id = String(p.id);
+    if (!controle.produtos.has(id)) chaves.push(...IMEDIATOS_DE_PRODUTO.map((prefixo) => `${prefixo}${id}`));
+    else if (!falta.has(id)) chaves.push(`${IMEDIATO_MINIMO}${id}`);
   }
+  await gravar.semSituacaoNas(chaves);
 }
+
+/** O aviso do motor está aberto agora (gravado, atualizado ou igual ao aberto)? */
+const ficouAberto = (decisao) => !decisao?.falhou && (decisao?.acao !== "nada" || decisao?.motivo === "igual");
+
+/**
+ * A lista de produtos não carregou (uma falha que não é de rede deixa a lista
+ * vazia, e o motor roda do mesmo jeito) mas o banco diz que há produto
+ * controlado: não dá para avaliar estoque nenhum nesta análise. Sem isso, o
+ * motor lia "nada controlado" e fechava como resolvido o sem estoque, o estoque
+ * baixo, a previsão e os alertas da venda que continuavam valendo (A-1 da
+ * revisão de segurança).
+ */
+const semAListaDeProdutos = (lista, controle) => lista.length === 0 && controle.produtos.size > 0;
 
 export async function regraEstoque({ products, estoque, estoqueMinimos, controle, gravar }) {
   if (!controle) return;
-  const ativos = (products ?? []).filter((p) => p && p.active !== false);
+  const lista = (products ?? []).filter(Boolean);
+  if (semAListaDeProdutos(lista, controle)) return;
+  const ativos = lista.filter((p) => p.active !== false);
   const controlados = ativos.filter((p) => controle.produtos.has(String(p.id)));
   const subprodutos = (controle.subprodutos ?? []).filter((s) => s && s.ativo !== false);
 
@@ -280,7 +316,7 @@ export async function regraEstoque({ products, estoque, estoqueMinimos, controle
     }
     await gravar.semSituacao("estoque:ruptura");
     await gravar.semSituacao("estoque:baixo");
-    await encerrarImediatosSemSituacao(gravar, controle, []);
+    await encerrarImediatosSemSituacao(gravar, controle, lista, []);
     return;
   }
   await gravar.semSituacao(CHAVE_CONVITE);
@@ -305,9 +341,11 @@ export async function regraEstoque({ products, estoque, estoqueMinimos, controle
     else if (situacao === "baixo") baixos.push(linha);
   }
 
+  // Os produtos que ficam num aviso do motor aberto nesta análise.
+  const noAvisoDoMotor = [];
   if (semEstoque.length > 0) {
     const n = semEstoque.length;
-    await gravar.aviso({
+    const decisao = await gravar.aviso({
       chave: "estoque:ruptura",
       tipo: "alerta",
       severidade: "danger",
@@ -319,13 +357,14 @@ export async function regraEstoque({ products, estoque, estoqueMinimos, controle
       itens: idsComTeto(semEstoque.map((p) => p.item)),
       dados: { total: n, produtos: semEstoque.slice(0, TETO_DO_DETALHE).map(({ id, nome, qtd }) => ({ id, nome, qtd })) },
     });
+    if (ficouAberto(decisao)) noAvisoDoMotor.push(...semEstoque);
   } else if (avaliouTudo) {
     await gravar.semSituacao("estoque:ruptura");
   }
 
   if (baixos.length > 0) {
     const n = baixos.length;
-    await gravar.aviso({
+    const decisao = await gravar.aviso({
       chave: "estoque:baixo",
       tipo: "sugestao",
       severidade: "warning",
@@ -337,14 +376,24 @@ export async function regraEstoque({ products, estoque, estoqueMinimos, controle
       itens: idsComTeto(baixos.map((p) => p.item)),
       dados: { total: n, produtos: baixos.slice(0, TETO_DO_DETALHE).map(({ id, nome, qtd, minimo }) => ({ id, nome, qtd, minimo })) },
     });
+    if (ficouAberto(decisao)) noAvisoDoMotor.push(...baixos);
   } else if (avaliouTudo) {
     await gravar.semSituacao("estoque:baixo");
   }
 
   if (avaliouTudo) {
     const emFalta = [...semEstoque, ...baixos].filter((l) => l.item.startsWith("p:")).map((l) => String(l.id));
-    await encerrarImediatosSemSituacao(gravar, controle, emFalta);
+    await encerrarImediatosSemSituacao(gravar, controle, lista, emFalta);
   }
+
+  // Um aviso por produto e situação (A-2 da revisão de segurança): o alerta da
+  // venda "Sem estoque: Suco" ou "Estoque baixo: Água (3 de 5)" ficava no sino
+  // ao lado do aviso do motor que já fala do mesmo produto. Com o aviso do
+  // motor aberto, o da venda se fecha como substituído. Com o do motor
+  // segurado (alguém descartou), o da venda fica: é o único aviso do produto.
+  // A venda sem estoque não entra: é outra situação (a diferença na contagem).
+  const cobertos = noAvisoDoMotor.filter((l) => l.item.startsWith("p:")).map((l) => `${IMEDIATO_MINIMO}${l.id}`);
+  if (cobertos.length > 0) await gravar.semSituacaoNas(cobertos, "substituido");
 }
 
 const numero = (n) => {
@@ -507,6 +556,7 @@ export async function regraCancelamentos({ gravar, agora = Date.now() }) {
 export async function regraPrevisaoRuptura({ products, estoque, controle, sales, gravar, agora = Date.now() }) {
   if (!controle) return;
   if (!estoque || Object.keys(estoque).length === 0) return;
+  if (semAListaDeProdutos((products ?? []).filter(Boolean), controle)) return;
   const porId = new Map((products ?? []).filter(Boolean).map((p) => [String(p.id), p]));
   const consumo = {}; // produtoId → unidades de ESTOQUE consumidas em 14d
 

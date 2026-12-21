@@ -21,8 +21,11 @@ import { registrarInsight, buscarAvisoAbertoPorChave, registrarAlertaEstoqueNoBa
  * banco. Antes o INSERT direto era recusado quando quem vendia era o caixa (a
  * regra da tabela só deixa a gerência gravar), e o alerta sumia. A função
  * também ignora o produto que não controla estoque (nunca teve entrada,
- * contagem nem importação) e segura 24 horas o aviso que alguém resolveu. Com o
- * banco antes da 20270219, cai no caminho de antes, que só grava para a gerência.
+ * contagem nem importação), recusa com a mensalidade bloqueada e segura 24
+ * horas o aviso que alguém resolveu (na baixa recusada, que o banco não
+ * confere, só para quem a relatou, com limite por hora para o caixa e o
+ * garçom). Com o banco antes da 20270219, cai no caminho de antes, que só grava
+ * para a gerência.
  */
 
 /**
@@ -150,7 +153,9 @@ export async function gerarAlertaEstoque({ produtoId, nome, quantidade, minimo }
       severidade: zerado ? "danger" : "warning",
       visibilidade: "operacional",
       modulo: "estoque",
-      titulo: zerado ? `Ruptura de estoque: ${nome}` : `Estoque baixo: ${nome} (${quantidade}/${minimo})`,
+      // "Sem estoque", o nome do aviso do motor e da tela de Estoque (A-2 da
+      // revisão de segurança da rodada 219), igual à função do banco.
+      titulo: zerado ? `Sem estoque: ${nome}` : `Estoque baixo: ${nome} (${quantidade}/${minimo})`,
       descricao: (zerado
         ? `${nome} zerou o estoque após uma venda. Vendas deste item podem ser perdidas.`
         : `${nome} caiu para ${quantidade} unidade(s) após uma venda, abaixo do mínimo de ${minimo}.`)
