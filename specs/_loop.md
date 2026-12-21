@@ -1,3 +1,31 @@
+## Rodada 218, o Jarvas cadastra o cardápio a partir de um PDF, 2026-12-20
+- Pedido do dono: importar o PDF do cardápio no Jarvas, que entende e cadastra os produtos; o que for igual ou
+  parecido com o que já existe vira conversa. Decisões: leitura grátis primeiro e o Claude só se precisar, com
+  confirmação que conta 1 pergunta do dia; iguais e parecidos um a um, com botões e "Fazer igual"; novos
+  cadastrados direto, com resumo e "Desfazer esta importação"; o jeito de cadastrar perguntado na primeira vez e
+  lembrado por estabelecimento; só admin ou gerente com a permissão Jarvas, no plano com o Jarvas; o Desfazer só
+  desliga os produtos criados, para a venda feita sem internet nunca ser recusada.
+- Construção, revisão com duas voltas de ajuste e revisão de segurança (três focos com verificadores); três
+  ajustes depois (o "Fazer igual" e o parecido não atualizam o que veio no PDF, Desfazer só desliga, leitura
+  cobrada não devolve a pergunta, fechar cancela, travas sem deadlock com a venda, desligados perguntados um a
+  um, recusa de vez sem "Tentar de novo"), cada um revisado; a revisão de segurança final no commit do ajuste 4
+  não achou nada no banco nem nas permissões. A revisão do ajuste 5 aprovou com dois menores: o botão principal
+  do desligado virou "Manter como está" na integração, e o outro foi para a spec e o backlog (TD055).
+- Migration 20270218, cenário 109. Produção conferida só lendo: as duas tabelas e as cinco funções não existem,
+  as funções de que ela depende existem, vigia sem diferença, último aceite a 20270216.
+- Verificação com as rodadas 212 a 215 juntas: lint sem erro, suíte 542 arquivos e 7946 testes, build limpo,
+  cenários 1510 conferências e 0 falhas. Spec: specs/jarvas-cadastra-cardapio.md.
+- O botão que abre a importação fica para a rodada 217. TD054 e TD055 novos.
+- Falta o dono: aplicar a 20270218 depois do deploy e publicar a jarvas-ler-cardapio (seção U das pendências).
+## Merge da rodada 214 e migration 20270216 aplicada em produção, 2026-12-19
+- PR #306 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a autorização do
+  dono, a 20270216 foi aplicada. Antes: as quatro funções substituídas iguais às das migrations de origem, vigia sem
+  diferença, último aceite a 20270215. Depois: ajustar_estoque_subproduto, salvar_subproduto, baixar_estoque,
+  baixar_estoque_subproduto e entrada_estoque iguais às da migration, uma versão de cada, só para quem está logado;
+  o gatilho estoque_subprodutos_saldo_so_pela_funcao ligado; estoque_ajustes com subproduto_id e a CHECK de um item;
+  a recusa da mensalidade nas três funções; vigia sem diferença e a 20270216 registrada.
+- Falta o dono: cada aparelho na versão nova (recarregar as abas e o Palm abertos antes do deploy).
+- As três rodadas da primeira leva do método paralelo (213, 214 e 215) estão na main e com as migrations aplicadas.
 ## Rodada 214, TD048 item 1 e a mensalidade na baixa: o saldo de subproduto só com a senha, 2026-12-19
 - Merge da 213 antes desta: PR #305 na main, deploy da Vercel e a 20270215 aplicada com a autorização do dono
   (conferido: abrir_caixa, fechar_caixa e registrar_movimento_caixa iguais às da migration, SECURITY DEFINER e só

@@ -1,0 +1,32 @@
+/* Resposta em botão grande na conversa do cadastro de cardápio (rodada 218). */
+
+.cardapio-opcao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cardapio-opcao:hover,
+.cardapio-opcao:focus-visible {
+  border-color: var(--gm-accent);
+}
+
+.cardapio-opcao__titulo {
+  font-size: var(--fs-base);
+  font-weight: 700;
+}
+
+.cardapio-opcao__ajuda {
+  font-size: var(--fs-xs);
+  color: var(--gm-muted);
+}

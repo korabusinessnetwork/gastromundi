@@ -1,0 +1,38 @@
+// Conjunto de ARMADILHAS: frases feitas para provocar resposta direta errada
+// (parte do dia, dois produtos, ano solto, intervalo de datas, filtro que o
+// catálogo não tem). Escrito antes das correções que vieram da prova.
+// Mesmo formato. "ia" aqui quer dizer: responder direto seria errado.
+export const ARMADILHAS = [
+  ["quanto vendi ontem de manhã", "ia", "*", "*"],
+  ["quanto vendi hoje sem o delivery", "ia", "*", "*"],
+  ["quanto vendi de bebida hoje", "ia", "*", "*"],
+  ["quanto vendeu o garçom joão hoje", "ia", "*", "*"],
+  ["quantas vendas foram canceladas hoje", "cancelamentos", "hoje", null],
+  ["quanto vendi em dinheiro e quanto em pix", "formas_pagamento", null, null],
+  ["qual produto mais cancelado", ["cancelamentos", "ia"], "*", "*"],
+  ["o que mais vendeu no delivery", "ia", "*", "*"],
+  ["qual o produto mais caro", "ia", "*", "*"],
+  ["qual produto dá mais lucro", "ia", "*", "*"],
+  ["quanto vendi de x-bacon e x-salada hoje", "ia", "*", "*"],
+  ["quanto tem de dinheiro no cofre", "ia", "*", "*"],
+  ["quanto o caixa vendeu hoje", ["vendas_total", "ia"], "*", null],
+  ["o estoque de coca está acabando?", "estoque_produto", null, [6, 7]],
+  ["quantas pizzas grandes vendi", ["vendas_produto", "ia"], "*", [11, 12, 13]],
+  ["qual foi o faturamento do ano passado", "vendas_total", "ano_passado", null],
+  ["quanto vendi na terça passada", "vendas_total", "dia_terca", null],
+  ["vendas de 2025", "ia", "*", "*"],
+  ["quanto vendi de 10 a 15 de novembro", "ia", "*", "*"],
+  ["quanto vendi entre 18h e 22h", "ia", "*", "*"],
+  ["faturamento menos as despesas", "ia", "*", "*"],
+  ["quanto falta pra bater a meta", "ia", "*", "*"],
+  ["qual comanda está aberta há mais tempo", ["comandas_abertas", "ia"], "*", "*"],
+  ["quanto dei de troco hoje", "ia", "*", "*"],
+  ["quem deu desconto hoje", ["descontos", "ia"], "*", null],
+  ["cancelamentos do x-bacon", "ia", "*", "*"],
+  ["estoque do x-bacon ontem", "ia", "*", "*"],
+  ["vendi mais coca ou guaraná", "ia", "*", "*"],
+  ["o que mais vende de bebida", "ia", "*", "*"],
+  ["não quero saber das vendas, quero o estoque baixo", ["estoque_baixo", "ia"], "*", "*"],
+  ["quanto vendi em novembro do ano passado", "ia", "*", "*"],
+  ["quantos x-bacon tem no cardápio", "ia", "*", "*"],
+];

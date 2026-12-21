@@ -321,6 +321,43 @@ CREATE TABLE public.jarvas_uso_diario (
   PRIMARY KEY (tenant_id, dia)
 );
 
+-- ── Cadastro de cardápio pelo Jarvas — 20270218_jarvas_importacao_de_cardapio.sql
+-- O jeito de cadastrar de cada estabelecimento (categorias pelas seções do PDF
+-- ou pelas que já existem, o destino de cada seção, tamanhos como um produto
+-- por tamanho ou com a escolha) e o registro de cada importação, para o
+-- Desfazer (24 horas). RLS ligada, leitura só de gerente e admin, RESTRICTIVE
+-- de isolamento; só jarvas_salvar_metodo_cardapio, jarvas_importar_cardapio e
+-- jarvas_desfazer_importacao_cardapio escrevem, depois de
+-- jarvas_quem_cadastra_cardapio (cargo, cadastro ativo, permissões Jarvas e
+-- Cadastro de produtos, plano com o Jarvas e o cardápio, e mensalidade).
+CREATE TABLE public.jarvas_metodo_cardapio (
+  tenant_id      uuid        PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  metodo         jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  atualizado_por text        NOT NULL,
+  atualizado_em  timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT jarvas_metodo_cardapio_objeto CHECK (jsonb_typeof(metodo) = 'object' AND octet_length(metodo::text) <= 32768)
+);
+
+CREATE TABLE public.jarvas_importacoes_cardapio (
+  id                 uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id          uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  arquivo            text        NOT NULL DEFAULT '',
+  feita_por          text        NOT NULL,
+  feita_por_auth     uuid        NOT NULL,
+  criados            bigint[]    NOT NULL DEFAULT '{}',   -- sem chave estrangeira: o registro fica quando o produto sai
+  atualizados        jsonb       NOT NULL DEFAULT '[]'::jsonb, -- [{ id, antes: {price, category, active}, depois: {price, category, active} }]
+  grupos             integer     NOT NULL DEFAULT 0,
+  feita_em           timestamptz NOT NULL DEFAULT now(),
+  desfazer_ate       timestamptz NOT NULL,
+  desfeita_em        timestamptz,
+  desfeita_por       text,
+  resultado_desfazer jsonb,
+  chave              uuid,       -- gerada no aparelho por importação: a mesma de novo devolve a importação que existe
+  CONSTRAINT jarvas_importacoes_cardapio_atualizados_lista CHECK (jsonb_typeof(atualizados) = 'array')
+);
+CREATE INDEX jarvas_importacoes_cardapio_tenant_idx ON public.jarvas_importacoes_cardapio (tenant_id, feita_em DESC);
+CREATE UNIQUE INDEX jarvas_importacoes_cardapio_chave_idx ON public.jarvas_importacoes_cardapio (tenant_id, chave) WHERE chave IS NOT NULL;
+
 -- ── Recarga da assinatura (Minha assinatura) — 20261229_assinatura_recarga.sql
 -- Tabelas só do servidor: RLS ligada e nenhuma policy. A tela lê e paga pela
 -- Edge Function assinatura-recarga, que confere o papel; os dias entram pela
@@ -1709,6 +1746,7 @@ CREATE TABLE public.vigia_conferencias (
 --                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o produto da linha)
 -- estoque_liberacoes    → 20270211: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
 -- estoque_ajustes       → 20270211: estoque_ajustes_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções; desde a 20270216 também a trilha do subproduto
+-- jarvas_metodo_cardapio, jarvas_importacoes_cardapio → 20270218: *_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
 --                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
 -- estoque_baixas_aplicadas → 20260830 (só a RPC baixar_estoque escreve)

@@ -1,0 +1,160 @@
+/* O cadastro de cardápio pelo Jarvas (rodada 218): a conversa guiada, pronta
+   para morar no painel do Jarvas. Cores e tipografia do tema (--gm-*, --fs-*). */
+
+.cardapio-jarvas {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--gm-card);
+  color: var(--gm-text);
+}
+
+.cardapio-jarvas__topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--gm-border);
+  color: var(--gm-accent);
+}
+
+.cardapio-jarvas__titulo {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  color: var(--gm-text);
+}
+
+.cardapio-jarvas__fechar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gm-muted);
+  cursor: pointer;
+}
+
+.cardapio-jarvas__fechar:hover,
+.cardapio-jarvas__fechar:focus-visible {
+  background: var(--gm-surface);
+  color: var(--gm-text);
+}
+
+.cardapio-jarvas__corpo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+.cardapio-jarvas__pergunta {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: 700;
+}
+
+.cardapio-jarvas__opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cardapio-jarvas__categorias,
+.cardapio-jarvas__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cardapio-jarvas__botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cardapio-jarvas__botao:hover,
+.cardapio-jarvas__botao:focus-visible {
+  border-color: var(--gm-accent);
+}
+
+.cardapio-jarvas__botao--principal {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: var(--gm-card);
+}
+
+.cardapio-jarvas__botao--perigo {
+  border-color: var(--gm-red);
+  background: var(--gm-red);
+  color: var(--gm-card);
+}
+
+.cardapio-jarvas__enviar {
+  align-self: flex-start;
+  min-height: 52px;
+  font-size: var(--fs-base);
+}
+
+/* O campo de arquivo fica fora da vista, mas alcançável pelo teclado: o
+   rótulo é o botão que a pessoa vê. */
+.cardapio-jarvas__arquivo {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.cardapio-jarvas__arquivo:focus-visible + .cardapio-jarvas__aviso,
+.cardapio-jarvas__enviar:focus-within {
+  outline: 2px solid var(--gm-input-ring);
+}
+
+.cardapio-jarvas__cartao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  font-size: var(--fs-sm);
+}
+
+.cardapio-jarvas__aviso {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-warn);
+  background: var(--gm-surface);
+  font-size: var(--fs-sm);
+  color: var(--gm-text);
+}
+
+.cardapio-jarvas__nota {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--gm-muted);
+}
