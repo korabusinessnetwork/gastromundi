@@ -155,17 +155,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS jarvas_insights_aberto_por_chave
 --   baixa_sistemica {"itens": [{"produto_id" ou "subproduto_id", "quantidade"}, ...]}
 --                   (de 3 a 200 itens; só os deste estabelecimento entram na
 --                   conta e no texto, e sem pelo menos 3 deles não há aviso)
--- Devolve o que fez: 'gravado', 'ja_aberto', 'somado' (outra pessoa entrou no
--- aviso aberto), 'segurado', 'limite', 'nao_controlado', 'item_desconhecido',
--- 'sem_falta' ou 'fora_do_minimo'.
+-- Devolve o que fez: 'gravado', 'agrupado' (abriu o aviso agrupado da loja,
+-- da baixa recusada que passou do limite da hora), 'ja_aberto', 'somado'
+-- (outra pessoa entrou no aviso aberto), 'segurado', 'nao_controlado',
+-- 'item_desconhecido', 'sem_falta' ou 'fora_do_minimo'.
 -- O que o banco não tem como conferir: que a baixa foi mesmo recusada no
--- aparelho (baixa_falhou e baixa_sistemica). Qualquer cargo pode gravar esses
--- dois para um item real do estabelecimento; o aviso leva o nome de quem
--- gravou, tirado do login, e fica um aberto por chave (risco aceito na
--- rodada 219, ajuste 1). Ajuste da revisão de segurança (B-1): o inventado não
--- ocupa a chave do verdadeiro (aberto, a outra pessoa entra nele; descartado,
--- segura só quem relatou) e o de um item tem limite por hora para o caixa e o
--- garçom, para não empurrar os outros avisos para fora da lista do sino.
+-- aparelho (baixa_falhou e baixa_sistemica), e que houve a venda sem estoque
+-- com aqueles números (oversell: o banco confere só que o saldo está zerado).
+-- Qualquer cargo pode gravar esses três para um item real do estabelecimento;
+-- o aviso leva o nome de quem gravou, tirado do login, e fica um aberto por
+-- chave (risco aceito na rodada 219, ajuste 1). Ajuste da revisão de
+-- segurança (B-1) e segundo ajuste da revisão: o inventado não ocupa a chave
+-- do verdadeiro (aberto, a outra pessoa entra nele; descartado, segura só quem
+-- relatou), e a baixa recusada de um item tem limite por hora para o caixa e o
+-- garçom, para não empurrar os outros avisos para fora da lista do sino; o que
+-- passa do limite entra num aviso agrupado da loja, com o nome de quem relatou,
+-- em vez de sumir.
 CREATE OR REPLACE FUNCTION public.jarvas_registrar_alerta_estoque(p_tipo text, p_dados jsonb DEFAULT '{}'::jsonb)
 RETURNS text
 LANGUAGE plpgsql
@@ -201,13 +206,16 @@ DECLARE
   v_acao       jsonb;
   v_origem     jsonb;
   v_gravados   integer;
-  -- A venda sem estoque e o mínimo o banco confere pelo saldo; a baixa
-  -- recusada (de um item ou sistêmica) não tem como ser conferida aqui.
-  v_confere_no_banco boolean := p_tipo IN ('oversell', 'minimo');
+  -- O mínimo o banco confere inteiro (o saldo e o mínimo são lidos aqui). A
+  -- venda sem estoque ele confere só pelo saldo zerado, não a venda nem os
+  -- números; a baixa recusada (de um item ou sistêmica) não tem como ser
+  -- conferida aqui (segundo ajuste da revisão da rodada 219).
+  v_confere_no_banco boolean := p_tipo = 'minimo';
   v_aberto     uuid;
   v_relatores  jsonb;
   v_da_pessoa  integer;
   v_da_loja    integer;
+  v_agrupado   boolean := false;
 BEGIN
   -- Quem: um login de cargo conhecido, com cadastro ativo no estabelecimento.
   IF (v_cargo IN ('admin', 'gerente', 'caixa', 'garcom')) IS NOT TRUE OR v_tenant IS NULL THEN
@@ -300,7 +308,8 @@ BEGIN
       || ', mas o estoque tinha só ' || replace(trim_scale(round(v_disponivel, 3))::text, '.', ',')
       || '. O saldo foi zerado e a diferença não existe no sistema, confira a contagem e a reposição.' || v_frase;
     v_origem := jsonb_build_object('chave', v_chave, 'dados', jsonb_build_object(
-      'produto_id', v_produto, 'nome', v_nome, 'vendido', v_vendido, 'disponivel', v_disponivel, 'operador', v_quem));
+      'produto_id', v_produto, 'nome', v_nome, 'vendido', v_vendido, 'disponivel', v_disponivel, 'operador', v_quem,
+      'relatado_por', jsonb_build_array(v_quem_id)));
 
   ELSIF p_tipo = 'minimo' THEN
     SELECT e.quantidade, e.minimo INTO v_qtd, v_min FROM public.estoque e WHERE e.produto_id = v_produto AND e.tenant_id = v_tenant;
@@ -393,64 +402,80 @@ BEGIN
   END IF;
 
   -- Um aviso aberto por situação, e o que alguém resolveu segura 24 horas.
-  -- Na baixa recusada, que o banco não confere, os dois valem por pessoa
-  -- (ajuste da revisão de segurança, B-1): um aviso inventado, aberto ou
-  -- descartado, não pode ocupar a chave da falha de verdade de outra pessoa.
-  -- Quem relatou cada aviso fica em origem.dados.relatado_por (ids de users).
-  SELECT i.id, CASE WHEN jsonb_typeof(i.origem -> 'dados' -> 'relatado_por') = 'array'
-                    THEN i.origem -> 'dados' -> 'relatado_por' ELSE '[]'::jsonb END
-    INTO v_aberto, v_relatores
-    FROM public.jarvas_insights i
-   WHERE i.tenant_id = v_tenant AND i.origem ->> 'chave' = v_chave AND i.status IN ('novo', 'lido')
-   LIMIT 1;
-  IF v_aberto IS NOT NULL AND (v_confere_no_banco OR v_relatores @> jsonb_build_array(v_quem_id)) THEN
-    RETURN 'ja_aberto';
-  END IF;
-  IF EXISTS (SELECT 1 FROM public.jarvas_insights i WHERE i.tenant_id = v_tenant AND i.origem ->> 'chave' = v_chave
-               AND i.status IN ('executado', 'descartado') AND i.status_em > now() - interval '24 hours'
-               AND (v_confere_no_banco OR coalesce(i.origem -> 'dados' -> 'relatado_por', '[]'::jsonb) @> jsonb_build_array(v_quem_id))) THEN
-    RETURN 'segurado';
-  END IF;
-
-  -- Aberto por outra pessoa: quem relata a mesma baixa recusada entra no
-  -- aviso, com o nome no texto, em vez de sumir dentro dele. O gerente lê as
-  -- duas pessoas antes de decidir descartar. Cada pessoa entra uma vez.
-  IF v_aberto IS NOT NULL THEN
-    IF NOT v_confere_no_banco AND NOT (v_relatores @> jsonb_build_array(v_quem_id)) THEN
-      UPDATE public.jarvas_insights i
-         SET descricao = i.descricao || ' Também relatado por ' || v_quem || '.',
-             origem = jsonb_set(i.origem, '{dados}', coalesce(i.origem -> 'dados', '{}'::jsonb)
-                        || jsonb_build_object('relatado_por', v_relatores || jsonb_build_array(v_quem_id))),
-             status = 'novo'
-       WHERE i.id = v_aberto AND i.tenant_id = v_tenant AND i.status IN ('novo', 'lido');
-      GET DIAGNOSTICS v_gravados = ROW_COUNT;
-      RETURN CASE WHEN v_gravados = 1 THEN 'somado' ELSE 'ja_aberto' END;
+  -- Na baixa recusada e na venda sem estoque, que o banco não confere
+  -- inteiras, os dois valem por pessoa (ajuste da revisão de segurança, B-1,
+  -- e segundo ajuste da revisão): um aviso inventado, aberto ou descartado,
+  -- não pode ocupar a chave da situação de verdade de outra pessoa. Quem
+  -- relatou cada aviso fica em origem.dados.relatado_por (ids de users). A
+  -- mesma conferência vale, numa segunda volta, para o aviso agrupado da loja.
+  LOOP
+    SELECT i.id, CASE WHEN jsonb_typeof(i.origem -> 'dados' -> 'relatado_por') = 'array'
+                      THEN i.origem -> 'dados' -> 'relatado_por' ELSE '[]'::jsonb END
+      INTO v_aberto, v_relatores
+      FROM public.jarvas_insights i
+     WHERE i.tenant_id = v_tenant AND i.origem ->> 'chave' = v_chave AND i.status IN ('novo', 'lido')
+     LIMIT 1;
+    IF v_aberto IS NOT NULL AND (v_confere_no_banco OR v_relatores @> jsonb_build_array(v_quem_id)) THEN
+      RETURN 'ja_aberto';
     END IF;
-    RETURN 'ja_aberto';
-  END IF;
+    IF EXISTS (SELECT 1 FROM public.jarvas_insights i WHERE i.tenant_id = v_tenant AND i.origem ->> 'chave' = v_chave
+                 AND i.status IN ('executado', 'descartado') AND i.status_em > now() - interval '24 hours'
+                 AND (v_confere_no_banco OR coalesce(i.origem -> 'dados' -> 'relatado_por', '[]'::jsonb) @> jsonb_build_array(v_quem_id))) THEN
+      RETURN 'segurado';
+    END IF;
 
-  -- A baixa recusada de um item vinda do caixa e do garçom, que o banco não
-  -- confere: no máximo 5 avisos novos por pessoa e 10 por estabelecimento na
-  -- última hora (B-1: antes, um login gravava um aviso por item controlado e
-  -- empurrava os outros avisos para fora da lista do sino). A falha sistêmica
-  -- é uma chave só; a venda sem estoque e o mínimo, o saldo confere. A
-  -- gerência já grava direto na tabela.
-  IF p_tipo = 'baixa_falhou' AND v_cargo IN ('caixa', 'garcom') THEN
-    SELECT count(*) FILTER (WHERE i.origem -> 'dados' -> 'relatado_por' -> 0 = to_jsonb(v_quem_id)), count(*)
+    -- Aberto por outra pessoa: quem relata a mesma situação entra no aviso,
+    -- com o nome no texto, em vez de sumir dentro dele. O gerente lê as
+    -- pessoas antes de decidir descartar. Cada pessoa entra uma vez.
+    IF v_aberto IS NOT NULL THEN
+      IF NOT v_confere_no_banco AND NOT (v_relatores @> jsonb_build_array(v_quem_id)) THEN
+        UPDATE public.jarvas_insights i
+           SET descricao = i.descricao || ' Também relatado por ' || v_quem || '.',
+               origem = jsonb_set(i.origem, '{dados}', coalesce(i.origem -> 'dados', '{}'::jsonb)
+                          || jsonb_build_object('relatado_por', v_relatores || jsonb_build_array(v_quem_id))),
+               status = 'novo'
+         WHERE i.id = v_aberto AND i.tenant_id = v_tenant AND i.status IN ('novo', 'lido');
+        GET DIAGNOSTICS v_gravados = ROW_COUNT;
+        RETURN CASE WHEN v_gravados = 1 THEN 'somado' ELSE 'ja_aberto' END;
+      END IF;
+      RETURN 'ja_aberto';
+    END IF;
+
+    -- A baixa recusada de um item vinda do caixa e do garçom, que o banco não
+    -- confere: no máximo 5 avisos novos por pessoa, contando os já
+    -- descartados, e 10 abertos no estabelecimento, nascidos na última hora
+    -- (B-1: antes, um login gravava um aviso por item controlado e empurrava
+    -- os outros avisos para fora da lista do sino). A falha sistêmica é uma
+    -- chave só; a venda sem estoque e o mínimo pedem o saldo zerado ou no
+    -- mínimo. A gerência já grava direto na tabela.
+    EXIT WHEN v_agrupado OR p_tipo <> 'baixa_falhou' OR v_cargo NOT IN ('caixa', 'garcom');
+    SELECT count(*) FILTER (WHERE i.origem -> 'dados' -> 'relatado_por' -> 0 = to_jsonb(v_quem_id)),
+           count(*) FILTER (WHERE i.status IN ('novo', 'lido'))
       INTO v_da_pessoa, v_da_loja
       FROM public.jarvas_insights i
      WHERE i.tenant_id = v_tenant AND i.created_at > now() - interval '1 hour' AND i.origem ->> 'chave' ~ '^estoque:baixa-falhou:(produto|subproduto):';
-    IF v_da_pessoa >= 5 OR v_da_loja >= 10 THEN
-      RETURN 'limite';
-    END IF;
-  END IF;
+    EXIT WHEN v_da_pessoa < 5 AND v_da_loja < 10;
+
+    -- Passou do limite: o relato não vira silêncio (segundo ajuste da
+    -- revisão). Entra no aviso agrupado da loja, um aberto só, com o nome de
+    -- quem relatou e o mesmo por pessoa de cima. Antes respondia 'limite' e o
+    -- aviso inventado de outra pessoa calava a falha de verdade.
+    v_agrupado := true;
+    v_chave := 'estoque:baixa-falhou:varias';
+    v_titulo := 'Estoque não descontado em mais itens';
+    v_descricao := 'Mais vendas desta última hora saíram sem descontar do estoque, além dos avisos de cada item. A primeira delas foi de '
+      || replace(trim_scale(round(v_qtd, 3))::text, '.', ',') || ' de ' || v_nome
+      || '. Quando a falha se repete em vários itens, costuma ser o sistema, e não o produto. Confira a contagem e, se continuar, chame o suporte.'
+      || v_frase;
+    v_origem := v_origem || jsonb_build_object('chave', v_chave);
+  END LOOP;
 
   INSERT INTO public.jarvas_insights (tipo, severidade, visibilidade, modulo, titulo, descricao, acao, origem, tenant_id)
   VALUES ('alerta', v_severidade, 'operacional', 'estoque', v_titulo, v_descricao, v_acao, v_origem, v_tenant)
   ON CONFLICT (tenant_id, (origem ->> 'chave')) WHERE status IN ('novo', 'lido') AND (origem ->> 'chave') IS NOT NULL
   DO NOTHING;
   GET DIAGNOSTICS v_gravados = ROW_COUNT;
-  RETURN CASE WHEN v_gravados = 1 THEN 'gravado' ELSE 'ja_aberto' END;
+  RETURN CASE WHEN v_gravados = 0 THEN 'ja_aberto' WHEN v_agrupado THEN 'agrupado' ELSE 'gravado' END;
 END;
 $$;
 
@@ -458,7 +483,7 @@ REVOKE ALL ON FUNCTION public.jarvas_registrar_alerta_estoque(text, jsonb) FROM 
 GRANT EXECUTE ON FUNCTION public.jarvas_registrar_alerta_estoque(text, jsonb) TO authenticated;
 
 COMMENT ON FUNCTION public.jarvas_registrar_alerta_estoque(text, jsonb) IS
-  'Alertas imediatos de estoque do Jarvas para qualquer cargo do estabelecimento com a mensalidade em dia (rodada 219): só os tipos conhecidos, texto montado no banco, sem produto que não controla estoque, um aberto por chave e 24 horas de espera depois de resolvido; na baixa recusada, por pessoa e com limite por hora para o caixa e o garçom.';
+  'Alertas imediatos de estoque do Jarvas para qualquer cargo do estabelecimento com a mensalidade em dia (rodada 219): só os tipos conhecidos, texto montado no banco, sem produto que não controla estoque, um aberto por chave e 24 horas de espera depois de resolvido; na baixa recusada e na venda sem estoque, por pessoa; na baixa recusada de um item, limite por hora para o caixa e o garçom, e o que passa dele entra no aviso agrupado da loja.';
 
 -- ── 5. O que controla estoque, para o motor do Jarvas ──────────────
 -- {"produtos": [ids com entrada de nota, contagem, ajuste ou importação],

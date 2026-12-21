@@ -191,9 +191,12 @@ describe("20270219: ajuste da revisão de segurança da rodada 219", () => {
     }
   });
 
-  it("B-1: a espera de 24 horas da baixa recusada segura só quem já relatou aquela situação", () => {
+  it("B-1 e segundo ajuste: a espera de 24 horas da baixa recusada e da venda sem estoque segura só quem já relatou aquela situação; só o mínimo segura a chave inteira", () => {
     const corpo = normal(ALERTA);
-    expect(corpo).toContain("v_confere_no_banco boolean := p_tipo IN ('oversell', 'minimo');");
+    // A venda sem estoque o banco confere só pelo saldo zerado, não a venda
+    // nem os números (segundo ajuste da revisão da rodada 219).
+    expect(corpo).toContain("v_confere_no_banco boolean := p_tipo = 'minimo';");
+    expect(corpo).toContain("'disponivel', v_disponivel, 'operador', v_quem, 'relatado_por', jsonb_build_array(v_quem_id)));");
     expect(corpo).toContain("AND i.status IN ('executado', 'descartado') AND i.status_em > now() - interval '24 hours' AND (v_confere_no_banco OR coalesce(i.origem -> 'dados' -> 'relatado_por', '[]'::jsonb) @> jsonb_build_array(v_quem_id))");
   });
 
@@ -206,13 +209,31 @@ describe("20270219: ajuste da revisão de segurança da rodada 219", () => {
 
   it("B-1: a baixa recusada de um item, vinda do caixa e do garçom, tem limite por pessoa e por estabelecimento na última hora", () => {
     const corpo = normal(ALERTA);
-    expect(corpo).toContain("IF p_tipo = 'baixa_falhou' AND v_cargo IN ('caixa', 'garcom') THEN");
+    expect(corpo).toContain("EXIT WHEN v_agrupado OR p_tipo <> 'baixa_falhou' OR v_cargo NOT IN ('caixa', 'garcom');");
     expect(corpo).toContain("WHERE i.tenant_id = v_tenant AND i.created_at > now() - interval '1 hour' AND i.origem ->> 'chave' ~ '^estoque:baixa-falhou:(produto|subproduto):';");
-    expect(corpo).toContain("IF v_da_pessoa >= 5 OR v_da_loja >= 10 THEN RETURN 'limite'; END IF;");
+    expect(corpo).toContain("EXIT WHEN v_da_pessoa < 5 AND v_da_loja < 10;");
     // O limite vem depois das duas esperas e antes de gravar.
-    const limite = corpo.indexOf("RETURN 'limite';");
+    const limite = corpo.indexOf("EXIT WHEN v_da_pessoa < 5");
     expect(limite).toBeGreaterThan(corpo.indexOf("RETURN 'segurado';"));
     expect(limite).toBeLessThan(corpo.indexOf("INSERT INTO public.jarvas_insights"));
+  });
+
+  it("segundo ajuste: o limite da loja conta só os avisos abertos; o da pessoa conta também os que ela teve descartados", () => {
+    const corpo = normal(ALERTA);
+    expect(corpo).toContain("SELECT count(*) FILTER (WHERE i.origem -> 'dados' -> 'relatado_por' -> 0 = to_jsonb(v_quem_id)), count(*) FILTER (WHERE i.status IN ('novo', 'lido')) INTO v_da_pessoa, v_da_loja");
+  });
+
+  it("segundo ajuste: o relato que passa do limite não vira silêncio, entra no aviso agrupado da loja pela mesma conferência por pessoa", () => {
+    const corpo = normal(ALERTA);
+    expect(corpo).not.toContain("'limite'");
+    expect(corpo).toContain("v_agrupado := true; v_chave := 'estoque:baixa-falhou:varias'; v_titulo := 'Estoque não descontado em mais itens';");
+    expect(corpo).toContain("v_origem := v_origem || jsonb_build_object('chave', v_chave); END LOOP;");
+    // A segunda volta passa pelas mesmas esperas: a conferência do aberto e do
+    // segurado está dentro do LOOP, antes do limite.
+    const volta = corpo.indexOf("LOOP SELECT i.id,");
+    expect(volta).toBeGreaterThan(0);
+    expect(volta).toBeLessThan(corpo.indexOf("RETURN 'segurado';"));
+    expect(corpo).toContain("RETURN CASE WHEN v_gravados = 0 THEN 'ja_aberto' WHEN v_agrupado THEN 'agrupado' ELSE 'gravado' END;");
   });
 
   it("A-2: o mínimo zerado se chama \"Sem estoque\", como o aviso do motor e a tela de Estoque", () => {

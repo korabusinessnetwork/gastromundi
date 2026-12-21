@@ -79,12 +79,15 @@ mínimo, baixa recusada, em `src/features/estoque/regras/estoque.js`), que agora
 `jarvas_registrar_alerta_estoque` para qualquer cargo do estabelecimento com a mensalidade em dia: o caixa vende e
 o aviso existe quando o gerente abre o sino. O INSERT livre em `jarvas_insights` continua só da gerência.
 
-**A baixa recusada, que o banco não tem como conferir** (a recusa acontece no aparelho), tem três proteções
-contra o aviso inventado: o descarte segura 24 horas só quem a relatou (o aviso falso descartado não cala a falha
-de verdade de outra pessoa); aberto por uma pessoa, a falha relatada por outra entra no mesmo aviso, com o nome
-("Também relatado por"), em vez de sumir dentro dele; e o caixa e o garçom gravam no máximo 5 avisos de baixa
-recusada de um item por pessoa e 10 por estabelecimento por hora, para não empurrar os outros avisos para fora da
-lista do sino.
+**A baixa recusada, que o banco não tem como conferir** (a recusa acontece no aparelho), e **a venda sem estoque**,
+de que ele confere só o saldo zerado (não a venda nem os números), têm duas proteções contra o aviso inventado: o
+descarte segura 24 horas só quem a relatou (o aviso falso descartado não cala a situação de verdade de outra
+pessoa); e, aberto por uma pessoa, a mesma situação relatada por outra entra no mesmo aviso, com o nome ("Também
+relatado por"), em vez de sumir dentro dele. A baixa recusada de um item tem ainda um limite por hora para o caixa
+e o garçom, 5 avisos por pessoa e 10 abertos no estabelecimento, para não empurrar os outros avisos para fora da
+lista do sino; o que passa do limite não some, entra num aviso agrupado da loja ("Estoque não descontado em mais
+itens") com o primeiro item e o nome de cada pessoa que relatou. O estoque no mínimo, que o banco confere inteiro,
+segura o aviso para todos.
 
 **Quais avisos ficam no sino** (os que pedem ação):
 1. Sem estoque e estoque baixo, só dos produtos que controlam estoque.
@@ -136,9 +139,10 @@ produto que está na lista carregada, e sem a lista de produtos o motor não enc
 conseguiu ler não vira "resolvido".
 
 **Um aviso por produto e situação.** O alerta de mínimo da venda zerado se chama "Sem estoque", como o aviso do
-motor e a tela de Estoque. Com o aviso do motor de sem estoque ou de estoque baixo aberto e contendo o produto, o
-alerta de mínimo da venda do mesmo produto se fecha (status `substituido`); com o do motor descartado há pouco, o
-da venda fica, porque é o único aviso do produto.
+motor e a tela de Estoque. Com o aviso do motor de sem estoque ou de estoque baixo aberto e nomeando o produto no
+texto (os 10 primeiros, antes do "e mais"), o alerta de mínimo da venda do mesmo produto se fecha (status
+`substituido`); com o do motor descartado há pouco, ou com o produto no "e mais", o da venda fica, porque é o único
+aviso com o nome do produto.
 
 **Mensalidade vencida.** O banco esconde produtos, saldos, vendas e lançamentos sem dar erro; com a mensalidade
 vencida o motor não analisa, para não ler "nada vencido, nada faltando" e encerrar os avisos abertos.

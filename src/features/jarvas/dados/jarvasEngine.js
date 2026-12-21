@@ -22,6 +22,7 @@ import {
   semanaISO,
   idsComTeto,
   juntarNomes,
+  NOMES_NO_TEXTO,
   plural,
 } from "@/features/jarvas/regras/avisosJarvas";
 
@@ -288,6 +289,14 @@ async function encerrarImediatosSemSituacao(gravar, controle, lista, emFalta) {
   await gravar.semSituacaoNas(chaves);
 }
 
+/**
+ * As linhas que o texto do aviso do motor nomeia: as primeiras que têm nome,
+ * até o "e mais K" de juntarNomes (segundo ajuste da revisão da rodada 219).
+ * Do produto que o texto não nomeia, o alerta da venda é o único lugar com o
+ * nome dele, e por isso não se junta ao aviso do motor.
+ */
+const nomeadasNoTexto = (linhas, nomeNoTexto) => linhas.filter((l) => Boolean(nomeNoTexto(l))).slice(0, NOMES_NO_TEXTO);
+
 /** O aviso do motor está aberto agora (gravado, atualizado ou igual ao aberto)? */
 const ficouAberto = (decisao) => !decisao?.falhou && (decisao?.acao !== "nada" || decisao?.motivo === "igual");
 
@@ -345,6 +354,7 @@ export async function regraEstoque({ products, estoque, estoqueMinimos, controle
   const noAvisoDoMotor = [];
   if (semEstoque.length > 0) {
     const n = semEstoque.length;
+    const nomeDoSemEstoque = (p) => p.nome;
     const decisao = await gravar.aviso({
       chave: "estoque:ruptura",
       tipo: "alerta",
@@ -352,18 +362,19 @@ export async function regraEstoque({ products, estoque, estoqueMinimos, controle
       visibilidade: "operacional",
       modulo: "estoque",
       titulo: n === 1 ? `Sem estoque: ${semEstoque[0].nome}` : `Sem estoque: ${n} produtos`,
-      descricao: `Acabou o estoque de ${juntarNomes(semEstoque.map((p) => p.nome))}. Reponha ou registre a entrada para não perder vendas.`,
+      descricao: `Acabou o estoque de ${juntarNomes(semEstoque.map(nomeDoSemEstoque))}. Reponha ou registre a entrada para não perder vendas.`,
       acao: { label: "Repor estoque", tipo: "abrir_estoque", params: {} },
       itens: idsComTeto(semEstoque.map((p) => p.item)),
       dados: { total: n, produtos: semEstoque.slice(0, TETO_DO_DETALHE).map(({ id, nome, qtd }) => ({ id, nome, qtd })) },
     });
-    if (ficouAberto(decisao)) noAvisoDoMotor.push(...semEstoque);
+    if (ficouAberto(decisao)) noAvisoDoMotor.push(...nomeadasNoTexto(semEstoque, nomeDoSemEstoque));
   } else if (avaliouTudo) {
     await gravar.semSituacao("estoque:ruptura");
   }
 
   if (baixos.length > 0) {
     const n = baixos.length;
+    const nomeDoBaixo = (p) => `${p.nome} (${numero(p.qtd)} de ${numero(p.minimo)})`;
     const decisao = await gravar.aviso({
       chave: "estoque:baixo",
       tipo: "sugestao",
@@ -371,12 +382,12 @@ export async function regraEstoque({ products, estoque, estoqueMinimos, controle
       visibilidade: "operacional",
       modulo: "estoque",
       titulo: n === 1 ? `Estoque baixo: ${baixos[0].nome}` : `Estoque baixo em ${n} produtos`,
-      descricao: `Abaixo do mínimo cadastrado: ${juntarNomes(baixos.map((p) => `${p.nome} (${numero(p.qtd)} de ${numero(p.minimo)})`))}. Planeje a reposição.`,
+      descricao: `Abaixo do mínimo cadastrado: ${juntarNomes(baixos.map(nomeDoBaixo))}. Planeje a reposição.`,
       acao: { label: "Planejar reposição", tipo: "abrir_estoque", params: {} },
       itens: idsComTeto(baixos.map((p) => p.item)),
       dados: { total: n, produtos: baixos.slice(0, TETO_DO_DETALHE).map(({ id, nome, qtd, minimo }) => ({ id, nome, qtd, minimo })) },
     });
-    if (ficouAberto(decisao)) noAvisoDoMotor.push(...baixos);
+    if (ficouAberto(decisao)) noAvisoDoMotor.push(...nomeadasNoTexto(baixos, nomeDoBaixo));
   } else if (avaliouTudo) {
     await gravar.semSituacao("estoque:baixo");
   }
@@ -389,8 +400,9 @@ export async function regraEstoque({ products, estoque, estoqueMinimos, controle
   // Um aviso por produto e situação (A-2 da revisão de segurança): o alerta da
   // venda "Sem estoque: Suco" ou "Estoque baixo: Água (3 de 5)" ficava no sino
   // ao lado do aviso do motor que já fala do mesmo produto. Com o aviso do
-  // motor aberto, o da venda se fecha como substituído. Com o do motor
-  // segurado (alguém descartou), o da venda fica: é o único aviso do produto.
+  // motor aberto e o produto nomeado no texto dele, o da venda se fecha como
+  // substituído. Com o do motor segurado (alguém descartou), ou com o produto
+  // no "e mais K", o da venda fica: é o único aviso com o nome do produto.
   // A venda sem estoque não entra: é outra situação (a diferença na contagem).
   const cobertos = noAvisoDoMotor.filter((l) => l.item.startsWith("p:")).map((l) => `${IMEDIATO_MINIMO}${l.id}`);
   if (cobertos.length > 0) await gravar.semSituacaoNas(cobertos, "substituido");

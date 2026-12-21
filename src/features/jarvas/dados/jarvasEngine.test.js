@@ -1026,5 +1026,22 @@ describe("ajuste da revisão de segurança: falha de leitura não vira resolvido
       });
       expect(jarvas.encerrarAvisos).not.toHaveBeenCalled();
     });
+
+    // Segundo ajuste da revisão da rodada 219: o texto do aviso do motor nomeia
+    // só os 10 primeiros ("e mais 2"). O alerta da venda do produto que o texto
+    // não nomeia é o único lugar onde o nome dele aparece, então fica.
+    it("o defeito: com doze produtos sem estoque, só os dez que o texto do motor nomeia têm o alerta da venda substituído", async () => {
+      const ids = Array.from({ length: 12 }, (_, i) => i + 1);
+      const existentes = ids.map((id) => aberto(`m${id}`, `estoque:minimo:produto:${id}`));
+      await regraEstoque({
+        products: ids.map((id) => ({ id, name: `Produto ${id}` })),
+        estoque: Object.fromEntries(ids.map((id) => [id, 0])), estoqueMinimos: {},
+        controle: controle(ids), gravar: criarGravador(existentes, AGORA),
+      });
+      const [aviso] = jarvas.registrarInsight.mock.calls.map(([l]) => l);
+      expect(aviso.descricao).toContain("Produto 10 e mais 2.");
+      expect(aviso.descricao).not.toContain("Produto 11");
+      expect(encerradosComo("substituido").sort()).toEqual(ids.slice(0, 10).map((id) => `m${id}`).sort());
+    });
   });
 });

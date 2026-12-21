@@ -176,8 +176,11 @@ export function idsComTeto(ids, teto = TETO_DE_ITENS) {
   return [...new Set((ids ?? []).filter((id) => id != null).map(String))].slice(0, teto);
 }
 
+/** Quantos nomes o texto de um aviso diz antes do "e mais K". */
+export const NOMES_NO_TEXTO = 10;
+
 /** "Coca, Suco e Água", ou "Coca, Suco e mais 3" quando passa do limite. */
-export function juntarNomes(nomes, limite = 10) {
+export function juntarNomes(nomes, limite = NOMES_NO_TEXTO) {
   const lista = (nomes ?? []).filter(Boolean);
   if (lista.length === 0) return "";
   if (lista.length > limite) return `${lista.slice(0, limite).join(", ")} e mais ${lista.length - limite}`;

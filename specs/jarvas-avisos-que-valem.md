@@ -63,8 +63,9 @@ motor), com as decisões do dono do mesmo dia:
     hora. Fato (a diferença de um fechamento, os cancelamentos de uma semana): para sempre enquanto nada mudar, e o
     cancelamento novo na mesma semana fura a espera (ajuste 1). Convite: para sempre. Alertas
     imediatos por produto (no banco): 24 horas, porque são de evento, e uma venda nova sem estoque no dia seguinte
-    é notícia; o aviso de situação do motor cobre o resto. Na baixa recusada, que o banco não confere, as 24 horas
-    seguram só quem a relatou (ajuste da revisão de segurança, B-1).
+    é notícia; o aviso de situação do motor cobre o resto. Na baixa recusada, que o banco não confere, e na venda
+    sem estoque, de que ele confere só o saldo zerado, as 24 horas seguram só quem a relatou (ajuste da revisão de
+    segurança, B-1, e segundo ajuste da revisão).
   - **Dois status do próprio Jarvas** na CHECK: `resolvido` (a situação sumiu e o motor fechou) e `substituido`
     (cópia repetida fechada em favor da mais recente). Não são de gente e não seguram a próxima vez. `status_por`
     fica "Jarvas".
@@ -89,8 +90,10 @@ motor), com as decisões do dono do mesmo dia:
     e a mensalidade em dia; lê o nome do produto e do operador no banco; confere o saldo (a venda sem estoque só
     com o saldo zerado, o mínimo só com o saldo no mínimo); ignora o item não controlado (menos a falha sistêmica,
     que é do sistema); guarda o erro técnico só no diagnóstico, até 200 letras; e grava com `ON CONFLICT DO
-    NOTHING` no índice. Na baixa recusada, que ela não tem como conferir, a repetição é por pessoa e o caixa e o
-    garçom têm limite por hora (ajuste da revisão de segurança).
+    NOTHING` no índice. Na baixa recusada, que ela não tem como conferir, e na venda sem estoque, de que ela
+    confere só o saldo zerado, a repetição é por pessoa; na baixa recusada de um item, o caixa e o garçom têm
+    limite por hora, e o que passa dele entra no aviso agrupado da loja, com o nome de quem relatou, em vez de
+    sumir (ajuste da revisão de segurança e segundo ajuste da revisão).
   - **A leitura do que é controlado** é outra função, `SECURITY INVOKER`: não abre nada que a pessoa já não lesse
     (o caixa recebe a lista vazia de produtos, e o motor nem roda para ele). Com o banco antes da migration, o motor
     lê a trilha direto (até 1000 linhas de cada, a mais recente primeiro), sem os subprodutos.
@@ -266,9 +269,13 @@ motor), com as decisões do dono do mesmo dia:
   recusa com a frase e o código da `baixar_estoque` (42501), antes de ler produto, saldo ou aviso. O app nem chega
   lá (a venda e a baixa são recusadas antes); se chegar, `alertarPeloBanco` trata a recusa como recusa de verdade,
   registra no console e não cai no INSERT direto.
-- **A mesma baixa recusada relatada por duas pessoas**: aberto por uma, a outra entra no aviso ("Também relatado
-  por Carla do Caixa.") e ele volta a "novo"; descartado, segura as duas; quem teve o aviso descartado não entra no
-  aviso aberto de outra pessoa.
+- **A mesma baixa recusada (ou venda sem estoque) relatada por duas pessoas**: aberto por uma, a outra entra no
+  aviso ("Também relatado por Carla do Caixa.") e ele volta a "novo"; descartado, segura as duas; quem teve o aviso
+  descartado não entra no aviso aberto de outra pessoa.
+- **A baixa recusada que passa do limite da hora** (5 avisos por pessoa, contando os descartados, ou 10 abertos no
+  estabelecimento): entra no aviso agrupado da loja, "Estoque não descontado em mais itens", com o primeiro item e o
+  nome de quem relatou; quem passa do limite depois entra nele com o nome. Ninguém fica sem aviso por causa do aviso
+  de outra pessoa (segundo ajuste da revisão).
 
 ## 7. Ordem segura de publicação
 1. **Deploy do app primeiro.** Com o banco de antes: as duas funções não existem (PGRST202) e o app cai no caminho
@@ -454,10 +461,13 @@ foram vistos falhando antes da correção.
      (ids de `users`). Descartado ou executado, o aviso segura 24 horas só quem o relatou: o descarte do aviso do
      garçom não segura a caixa. Aberto por uma pessoa, a baixa recusada de outra entra no mesmo aviso ("Também
      relatado por Carla do Caixa 110."), que volta a "novo"; antes ela sumia dentro dele (`ja_aberto`). Quem teve o
-     aviso descartado não entra no aviso aberto de outra pessoa. A venda sem estoque e o mínimo, que o saldo
-     confere, continuam segurando a chave inteira;
+     aviso descartado não entra no aviso aberto de outra pessoa. O mínimo, que o banco confere inteiro, continua
+     segurando a chave inteira. A venda sem estoque também continuava, com a justificativa de que o saldo a
+     conferia; estava errado, o banco confere só o saldo zerado, não a venda nem os números, e ela passou a valer
+     por pessoa no segundo ajuste da revisão;
    - **limite por hora para o que vem do caixa e do garçom**: a baixa recusada de um item grava no máximo 5 avisos
-     novos por pessoa e 10 por estabelecimento na última hora; passou disso, a função devolve `limite` sem gravar.
+     novos por pessoa e 10 por estabelecimento na última hora; passou disso, a função devolvia `limite` sem gravar
+     (trocado no segundo ajuste da revisão pelo aviso agrupado da loja, porque o `limite` calava a falha de verdade).
      A falha sistêmica é uma chave só e não entra. A gerência não tem limite aqui (já grava direto na tabela).
      Numa queda real que falha um ou dois itens por venda, os itens além do limite voltam na primeira venda com
      falha da hora seguinte, e com dez avisos abertos o gerente já sabe que é o sistema.
@@ -473,7 +483,10 @@ foram vistos falhando antes da correção.
      `src/features/caixa/regras/esperaDaFila.js`; e a `registrar_venda_delivery` recusa o garçom antes da lista do
      estoque, 20270205 linha 129). Nenhum fluxo do app grava baixa recusada pelo garçom. Mas isso estreita a decisão
      do dono de 2026-12-20 ("qualquer cargo"), e `roles.js` está fora do território: fica com o dono (resíduo 14).
-     Com o limite e a espera por pessoa, o garçom continua podendo gravar, mas não soterra o sino nem cala ninguém.
+     Com o limite e a espera por pessoa, o garçom continua podendo gravar e não soterra o sino. Esta frase dizia
+     também que ele não calava ninguém, e estava errada: o limite da loja, esgotado por avisos inventados (e pelos
+     já descartados), respondia `limite` à falha de verdade da caixa, e o app não registrava nada. Corrigido no
+     segundo ajuste da revisão.
 2. **S-1 (baixa): a função não conferia a mensalidade.** Ela roda como dono e lê `products`, `estoque`, a trilha e
    `subprodutos`, que têm a regra RESTRICTIVE da mensalidade. Com a loja bloqueada, a caixa lia pelo aviso o nome, o
    saldo e o mínimo, e as respostas `item_desconhecido` e `nao_controlado` diziam se o produto existe e se controla
@@ -495,8 +508,8 @@ foram vistos falhando antes da correção.
 4. **A-2 (baixa): o sino mostrava "Ruptura de estoque" e "Sem estoque" juntos para o mesmo produto.** Dois nomes
    para a mesma coisa, e "ruptura" é jargão. Agora o mínimo zerado se chama "Sem estoque: X" na função do banco e no
    caminho de antes do app (`estoque.js`), o nome do motor e da tela de Estoque. E um aviso só por produto e
-   situação: com o aviso do motor de sem estoque ou de estoque baixo aberto e contendo o produto, o alerta de mínimo
-   da venda do mesmo produto se fecha como `substituido` (o resíduo 8 do ajuste 1, que era o próximo passo). Com o
+   situação: com o aviso do motor de sem estoque ou de estoque baixo aberto e nomeando o produto no texto (os 10
+   primeiros, no segundo ajuste da revisão), o alerta de mínimo da venda do mesmo produto se fecha como `substituido` (o resíduo 8 do ajuste 1, que era o próximo passo). Com o
    aviso do motor segurado (alguém descartou), o alerta da venda fica, porque é o único aviso do produto; e se a
    gravação do aviso do motor falhar, o da venda também fica (o gravador passou a dizer `falhou`). A venda sem
    estoque não é juntada: é outra situação, a diferença na contagem.
@@ -511,14 +524,16 @@ foram vistos falhando antes da correção.
     garçom, a baixa recusada de verdade da caixa e a falha sistêmica de verdade chegam, e o garçom continua
     segurado. Prova: cenário 110, bloco 10b ("a baixa recusada de verdade da caixa chega", visto falhando:
     `segurado`); guarda SQL "B-1: a espera de 24 horas da baixa recusada segura só quem já relatou..." (vista
-    falhando). A venda sem estoque segura a chave inteira como antes: bloco 3.
+    falhando). O mínimo segura a chave inteira (bloco 10e); a venda sem estoque, que segurava, vale por pessoa
+    desde o segundo ajuste da revisão (critério 40).
 34. Aberto por uma pessoa, a baixa recusada de outra entra no mesmo aviso (`somado`), com "Também relatado por" e o
     id em `relatado_por`, e ele volta a "novo"; a mesma pessoa de novo não repete o nome; quem teve o aviso
     descartado não entra no aberto de outra pessoa; descartado com as duas, segura as duas. Prova: cenário 110,
     bloco 10b (antes da correção, a sonda descartável respondeu `ja_aberto` e o texto só nomeava o garçom); guarda
     SQL "B-1: outra pessoa relatando a mesma baixa recusada entra no aviso aberto..." (vista falhando).
 35. A baixa recusada de um item vinda do caixa e do garçom grava no máximo 5 por pessoa e 10 por estabelecimento
-    na última hora (`limite`, sem gravar); a gerência não tem limite; a venda sem estoque e a falha sistêmica não
+    na última hora (passou disso, `limite`, sem gravar; trocado no segundo ajuste da revisão pelo aviso agrupado,
+    critério 39); a gerência não tem limite; a venda sem estoque e a falha sistêmica não
     entram no limite; passada a hora, volta a gravar. Prova: cenário 110, bloco 10c ("o garçom grava cinco baixas
     recusadas na hora", visto falhando: gravava as seis); guarda SQL "B-1: a baixa recusada de um item... tem
     limite..." (vista falhando).
@@ -556,6 +571,85 @@ foram vistos falhando antes da correção.
 - Para o integrador nada muda além do que já estava listado: a função mudou dentro da mesma migration (ainda não
   aplicada), e a frase da linha do `schema.sql` ganhou "com a mensalidade em dia".
 
+## Segundo ajuste da revisão (2026-12-21)
+
+A revisão independente do ajuste da revisão de segurança (commit `043adece`) achou um ponto importante e dois
+menores. Os três conferem no código e foram vistos falhando antes da correção; não discordei de nenhum.
+
+1. **Importante: o limite da loja deixava o aviso inventado calar a falha de verdade.** A contagem do limite por
+   estabelecimento (10 baixas recusadas de um item por hora, somando o caixa e o garçom) olhava só o `created_at`:
+   entravam os avisos inventados e também os que o gerente já tinha descartado. Dois garçons gravando 5 cada, sem
+   venda nenhuma, esgotavam a loja, e a caixa, sem aviso nenhum dela, recebia `limite` para a falha de verdade;
+   depois de o gerente descartar os 10, continuava recebendo `limite` até a hora passar. O app trata qualquer
+   resposta sem erro como feita (`alertarPeloBanco` devolve `true`), então a perda era silenciosa. Sonda no
+   Postgres descartável do ajuste, com a função anterior: "caixa, item 11111: limite" e "caixa, chopp: limite";
+   com a nova: `agrupado` e `ja_aberto` (o chopp entrou no mesmo aviso agrupado dela). Corrigido na função:
+   - **o relato que passa do limite não some**: entra no aviso agrupado da loja, chave
+     `estoque:baixa-falhou:varias`, "Estoque não descontado em mais itens", um aberto só, com o primeiro item, o
+     nome de quem relatou e o "Ver estoque" do item. Quem passa do limite depois entra nele com o nome ("Também
+     relatado por"), pela mesma conferência por pessoa dos outros (numa segunda volta do mesmo `LOOP`): o descarte
+     segura 24 horas só quem estava no aviso, e quem teve o agrupado descartado não entra no de outra pessoa. A
+     função devolve `agrupado` quando abre esse aviso e nunca mais `limite`;
+   - **o limite da loja conta só os avisos abertos**: o que o gerente já descartou não ocupa vaga. O da pessoa
+     continua contando os descartados, para o descarte não devolver os cinco da hora a quem inventou.
+   Das três saídas que a revisão deu, fiquei com a primeira. Tirar o teto da loja deixaria 5 por hora por login no
+   sino (dez garçons enchem a lista de 50 do painel), e não contar o garçom no teto estreita "qualquer cargo", que é
+   decisão do dono (resíduo 14), sem resolver o caixa que inventa. Com o agrupado, o sino continua com no máximo 10
+   avisos de item por hora mais um agrupado, e ninguém fica calado pelo aviso de outra pessoa. O app não muda:
+   `agrupado` é uma resposta sem erro, como `gravado`.
+2. **Menor: a venda sem estoque inventada, descartada, calava a verdadeira por 24 horas.** O ajuste anterior deixou
+   a venda sem estoque segurando a chave inteira dizendo que o saldo a conferia, mas o banco confere só que o saldo
+   está zerado, não que houve a venda nem o vendido e o disponível. Sonda da revisão: o garçom, que nunca vende,
+   gravou "Venda sem estoque: Chopp 110" sem venda nenhuma; o gerente descartou; a de verdade da caixa respondeu
+   `segurado`. Agora a venda sem estoque vale por pessoa, como a baixa recusada: guarda `relatado_por`, o descarte
+   segura só quem a relatou e, aberta por uma pessoa, a de outra entra no mesmo aviso com o nome. Só o mínimo, que o
+   banco confere inteiro (o saldo e o mínimo são lidos lá), segura a chave inteira. A venda sem estoque não ganhou
+   limite por hora: o banco continua pedindo o saldo zerado, então um login grava no máximo um aviso por produto
+   controlado zerado, o mesmo teto do mínimo (resíduo 15).
+3. **Menor: o A-2 juntava produto que o texto do motor não nomeia.** O texto do aviso do motor diz os 10 primeiros
+   produtos e "e mais K" (`juntarNomes`), mas o alerta da venda se fechava como `substituido` para todo produto do
+   aviso; do 11º em diante, "Sem estoque: Suco", que diz o nome, sumia do sino, e o aviso que sobrava não dizia o
+   nome do produto. Agora só o produto que o texto nomeia tem o alerta da venda juntado; o número vem de
+   `NOMES_NO_TEXTO`, o mesmo que `juntarNomes` usa, em `avisosJarvas.js`. Os outros ficam com o alerta da venda.
+
+### Critérios de aceite do segundo ajuste da revisão
+39. Dois garçons gravam 5 baixas recusadas cada, sem venda: a falha de verdade da caixa chega no aviso agrupado da
+    loja, com o item, a quantidade, o nome dela e o "Ver estoque"; a seguinte dela na mesma hora fica no mesmo aviso;
+    o garçom que teve o agrupado descartado não entra no da caixa; o outro garçom entra com o nome; descartados os 10
+    inventados, a falha seguinte da caixa volta a ter o aviso do item. Com um garçom e a caixa no limite, a sexta do
+    garçom e a outra caixa entram no agrupado com o nome, o descarte dos avisos do garçom abre o limite da loja e não
+    devolve o dele; a gerência continua sem limite, e passada a hora volta a gravar. Prova: cenário 110, blocos 10d
+    (visto falhando com a função anterior: "FALHOU: 10d. a sexta da Gabi abre o aviso agrupado da loja"; a sonda
+    respondeu `limite` às duas falhas da caixa) e 10c (visto falhando: "FALHOU: 10c. a sexta não abre aviso próprio:
+    entra no aviso agrupado da loja..."); guarda SQL "segundo ajuste: o relato que passa do limite não vira
+    silêncio..." e "segundo ajuste: o limite da loja conta só os avisos abertos..." (vistas falhando).
+40. A venda sem estoque vale por pessoa: descartada a do garçom, ele fica segurado e a de verdade da caixa chega com
+    o nome dela; aberta pela caixa, a do gerente entra no mesmo aviso com o nome; o mínimo continua segurando a chave
+    inteira. Prova: cenário 110, bloco 10e (visto falhando: "FALHOU: 10e. a venda sem estoque de verdade da caixa
+    chega...", respondia `segurado`); guarda SQL "B-1 e segundo ajuste: a espera de 24 horas da baixa recusada e da
+    venda sem estoque..." (vista falhando); o bloco 3 (a mesma pessoa continua `ja_aberto` e `segurado`) é o
+    controle.
+41. Com 12 produtos sem estoque, só os 10 que o texto do aviso do motor nomeia têm o alerta da venda fechado como
+    `substituido`; o 11º e o 12º ficam. Prova: `jarvasEngine.test.js` "o defeito: com doze produtos sem estoque, só
+    os dez que o texto do motor nomeia têm o alerta da venda substituído" (visto falhando: fechava também `m11` e
+    `m12`).
+
+### Resultado do segundo ajuste da revisão
+- Vistos falhando antes, pelo motivo certo: cenário 110 com a função do ajuste anterior, no Postgres descartável do
+  ajuste: o bloco 10c parou em "FALHOU: 10c. a sexta não abre aviso próprio...", e os blocos 10d e 10e rodados à
+  parte pararam em "FALHOU: 10d. a sexta da Gabi abre o aviso agrupado da loja" e "FALHOU: 10e. a venda sem estoque
+  de verdade da caixa chega..."; a sonda do caso da revisão (dois garçons e a caixa) respondeu `limite` às duas
+  falhas da caixa. Guarda SQL: 4 casos falhando contra a migration anterior. `jarvasEngine.test.js`: 1 caso
+  (fechava também `m11` e `m12`). Os controles (bloco 3, o mínimo no 10e, a gerência sem limite) passavam antes e
+  continuam passando.
+- `npm run lint` limpo; `npm test`: 533 arquivos, 7791 testes (3 novos: 1 no motor e 2 na guarda SQL, mais 2
+  casos da guarda reescritos); `npm run build` limpo.
+- `npm run cenarios-banco` (Postgres próprio do ajuste, porta 55693, desligado e apagado no fim): 1512
+  conferências, 0 falhas; o cenário 110 tem 117, contra 99 antes (10c reescrito, 10d com 9 e 10e com 6).
+- Para o integrador nada muda além do que já estava listado: a função mudou dentro da mesma migration (ainda não
+  aplicada), com uma chave nova só do banco (`estoque:baixa-falhou:varias`) e a resposta `agrupado` no lugar de
+  `limite`; a frase da linha do `schema.sql` continua valendo.
+
 ## Resíduos (registrados, fora deste item)
 1. **Saldo lançado antes da trilha** não conta como controlado. Na 70a98f27 são 11 produtos com saldo e sem
    contagem; somem dos avisos de estoque até uma contagem. Decidir se uma contagem guiada pelo convite basta ou se
@@ -573,8 +667,8 @@ foram vistos falhando antes da correção.
    nenhuma tela lê `location.state.jarvas`. Para a rodada 217: o painel passar o parâmetro e o Relatório abrir a aba
    (`ABAS_BASE` tem "Cancelamentos"). Até lá o texto diz o caminho.
 8. **O imediato de mínimo e o aviso agregado conviviam enquanto a situação dura** (ajuste 1, importante 3).
-   Resolvido no ajuste da revisão de segurança (A-2): com o aviso do motor aberto e contendo o produto, o imediato
-   de mínimo se fecha como `substituido`, e o zerado passou a se chamar "Sem estoque", como o do motor. Entre duas
+   Resolvido no ajuste da revisão de segurança (A-2): com o aviso do motor aberto e nomeando o produto no texto, o
+   imediato de mínimo se fecha como `substituido`, e o zerado passou a se chamar "Sem estoque", como o do motor. Entre duas
    análises do motor (até 6 horas), o imediato aparece sozinho, que é o papel dele. Continua de fora a venda sem
    estoque: ela dispara a cada venda com saldo zero, fechada renasceria na venda seguinte, e fala de outra
    situação (a diferença na contagem).
@@ -604,10 +698,22 @@ foram vistos falhando antes da correção.
     baixa até a frente de caixa, o delivery o recusa antes da lista do estoque, e a `baixar_estoque` o recusa).
     Tirá-lo dos tipos `baixa_falhou` e `baixa_sistemica` fecha essa superfície inteira sem perder alerta legítimo,
     mas estreita a decisão de 2026-12-20 ("qualquer cargo"). Com o limite e a espera por pessoa, o risco que sobra
-    é o garçom gravar até 5 avisos falsos por hora, com o nome dele no texto.
-15. **A venda sem estoque e o mínimo, que o saldo confere, não têm limite por hora**: um login pode gravar um aviso
-    por produto controlado zerado (ou no mínimo), um aberto por chave, com o nome de quem gravou. Na venda sem
-    estoque, o "vendido" e o "disponível" do texto vêm do aparelho (o banco confere só que o saldo está zerado).
+    é o garçom gravar até 5 avisos falsos por hora e entrar uma vez no aviso agrupado da loja, sempre com o nome
+    dele no texto; desde o segundo ajuste da revisão, isso não cala a falha de verdade de ninguém.
+15. **A venda sem estoque e o mínimo, que pedem o saldo zerado ou no mínimo, não têm limite por hora**: um login
+    pode gravar um aviso por produto controlado zerado (ou no mínimo), um aberto por chave, com o nome de quem
+    gravou. Na venda sem estoque, o "vendido" e o "disponível" do texto vêm do aparelho (o banco confere só que o
+    saldo está zerado), e nada prova que houve a venda. Até o segundo ajuste da revisão, descartar a venda sem
+    estoque inventada calava a verdadeira daquele produto por 24 horas; agora o descarte segura só quem a gravou.
 16. **Duas pessoas relatando a mesma baixa recusada no mesmo instante**, sem aviso aberto: as duas passam pela
     leitura, o índice recusa a segunda cópia e ela responde `ja_aberto` sem entrar no aviso. A próxima falha dela
     entra (`somado`).
+17. **O aviso agrupado diz o primeiro item e o nome de cada pessoa** (segundo ajuste da revisão): os outros itens que
+    a mesma pessoa relata na mesma hora não entram no texto nem no "Ver estoque" (`ja_aberto`). O aviso manda
+    conferir a contagem e, se continuar, chamar o suporte; listar cada item faria o agrupado crescer sem teto, que
+    é o que o limite evita.
+18. **Quem teve o aviso agrupado descartado fica 24 horas fora dele**: no resto da hora em que passou do limite, a
+    falha dela responde `segurado`; na hora seguinte, os 5 avisos por item voltam. É a mesma espera por pessoa de
+    qualquer aviso que o banco não confere.
+19. **O texto do agrupado fala "desta última hora"** e fica aberto até alguém agir: aberto por mais de uma hora, a
+    frase envelhece (o painel mostra quando ele nasceu).
