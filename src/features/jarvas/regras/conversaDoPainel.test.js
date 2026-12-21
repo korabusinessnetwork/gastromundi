@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   historicoParaIA, textoDaConfirmacao, fraseDoLimite, podeTentarDeNovo, TEXTO_DE_AJUDA,
-  FRASE_RECUSA_LOCAL, frasesDoCumprimento, MAX_FALAS_DO_HISTORICO, MAX_TEXTO_DA_RESPOSTA_NO_HISTORICO,
+  FRASE_RECUSA_LOCAL, FRASE_SEM_PALAVRAS, frasesDoCumprimento, MAX_FALAS_DO_HISTORICO, MAX_TEXTO_DA_RESPOSTA_NO_HISTORICO,
 } from "./conversaDoPainel";
 import { ERRO_IA_FORA_DO_AR, ERRO_FALHA_DA_IA, FRASE_FORA_DO_ASSUNTO } from "../../../../supabase/functions/_shared/conversaJarvas.ts";
 
@@ -71,11 +71,21 @@ describe("Tentar de novo só quando adianta", () => {
     expect(podeTentarDeNovo({ status: 502, mensagem: ERRO_IA_FORA_DO_AR })).toBe(false);
     for (const status of [400, 401, 403, 429]) expect(podeTentarDeNovo({ status, mensagem: "x" }), String(status)).toBe(false);
   });
+
+  it("sem a chave da IA na função (503, não está disponível agora) não oferece: é configuração e não passa sozinha (ajuste 1)", () => {
+    // A frase de supabase/functions/jarvas-assistente/index.ts quando falta a ANTHROPIC_API_KEY.
+    expect(podeTentarDeNovo({ status: 503, mensagem: "O assistente não está disponível agora." })).toBe(false);
+  });
 });
 
 describe("frases da tela", () => {
-  it("o texto de ajuda diz que as perguntas prontas são livres e que a digitada que vai ao Jarvas usa uma pergunta livre do dia", () => {
-    expect(TEXTO_DE_AJUDA).toBe("Os números vêm dos seus dados reais. As perguntas prontas são livres e não têm limite. A pergunta que você escreve e vai ao Jarvas usa uma das perguntas livres do dia.");
+  it("o texto de ajuda diz que as perguntas prontas são de graça e que a digitada que vai ao Jarvas usa uma pergunta livre do dia", () => {
+    // Ajuste 1: "livres" fica só para a cota do dia; a pergunta pronta é "de graça".
+    expect(TEXTO_DE_AJUDA).toBe("Os números vêm dos seus dados reais. As perguntas prontas são de graça e não têm limite. A pergunta que você escreve e vai ao Jarvas usa uma das perguntas livres do dia.");
+  });
+
+  it("texto sem palavras para ler (só emoji, só pontuação, outra escrita) tem frase fixa, sem gastar (ajuste 1)", () => {
+    expect(FRASE_SEM_PALAVRAS).toBe("Não entendi. Escreva a sua pergunta com palavras, em português, ou toque numa pergunta pronta acima.");
   });
 
   it("a recusa local é a mesma frase que a IA devolve, para a pessoa ler uma recusa só", () => {
@@ -83,7 +93,7 @@ describe("frases da tela", () => {
   });
 
   it("nenhuma tem travessão nem emoji", () => {
-    const todas = [TEXTO_DE_AJUDA, FRASE_RECUSA_LOCAL, ...Object.values(frasesDoCumprimento), textoDaConfirmacao(null), textoDaConfirmacao({ restantes: 5 }), fraseDoLimite(30), fraseDoLimite(null)];
+    const todas = [TEXTO_DE_AJUDA, FRASE_RECUSA_LOCAL, FRASE_SEM_PALAVRAS, ...Object.values(frasesDoCumprimento), textoDaConfirmacao(null), textoDaConfirmacao({ restantes: 5 }), fraseDoLimite(30), fraseDoLimite(null)];
     for (const f of todas) {
       expect(f).not.toContain("—");
       expect(f).not.toMatch(EMOJI);

@@ -18,10 +18,15 @@ import { acessoAoCadastroDeCardapio } from "./acessoAoCardapio";
 import { ASSUNTOS } from "./catalogoPerguntas";
 
 /**
+ * Enquanto o estabelecimento não carregou, ninguém vê (ajuste 1 da revisão): o
+ * SessaoProvider responde que todo módulo está no plano até saber o plano, e o
+ * sino piscaria no plano sem o módulo (e ficaria, se a leitura falhasse).
  * @param {{ role?: string, permissions?: Record<string, boolean> }|null} usuario
  * @param {(modulo: string) => boolean} [moduloHabilitado]
+ * @param {object|null} [tenant] o estabelecimento carregado (null enquanto carrega)
  */
-export function podeVerOJarvas(usuario, moduloHabilitado) {
+export function podeVerOJarvas(usuario, moduloHabilitado, tenant) {
+  if (!tenant) return false;
   if (!usuario || !ehGerencia(usuario)) return false;
   if (usuario.permissions?.jarvas !== true) return false;
   return typeof moduloHabilitado === "function" && moduloHabilitado(MODULOS.JARVAS) === true;

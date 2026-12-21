@@ -13,9 +13,11 @@ export const MAX_TEXTO_DA_RESPOSTA_NO_HISTORICO = 800;
  * Texto de ajuda da conversa vazia. Até a rodada 216 dizia que a pergunta de
  * outro assunto contava no limite do dia; agora o menu e a recusa local são de
  * graça, e só a pergunta escrita que vai ao Jarvas usa uma pergunta livre.
+ * "Livre" quer dizer só a cota do dia (ajuste 1 da revisão): a pergunta pronta
+ * é "de graça", para ninguém achar que tocar nela gasta da cota.
  */
 export const TEXTO_DE_AJUDA =
-  "Os números vêm dos seus dados reais. As perguntas prontas são livres e não têm limite. A pergunta que você escreve e vai ao Jarvas usa uma das perguntas livres do dia.";
+  "Os números vêm dos seus dados reais. As perguntas prontas são de graça e não têm limite. A pergunta que você escreve e vai ao Jarvas usa uma das perguntas livres do dia.";
 
 /**
  * Recusa feita no aparelho, sem gastar: a mesma frase que a IA devolve
@@ -25,6 +27,14 @@ export const TEXTO_DE_AJUDA =
  */
 export const FRASE_RECUSA_LOCAL =
   "Só consigo ajudar com o seu estabelecimento e com o sistema, como vendas, caixa, estoque, cardápio, equipe e o uso das telas. Pergunte sobre isso que eu respondo.";
+
+/**
+ * Texto que não tem palavra para ler (só emoji, só pontuação, outra escrita):
+ * frase fixa no aparelho, sem gastar e sem contar (ajuste 1 da revisão). Antes,
+ * o campo limpava e nada aparecia.
+ */
+export const FRASE_SEM_PALAVRAS =
+  "Não entendi. Escreva a sua pergunta com palavras, em português, ou toque numa pergunta pronta acima.";
 
 /** Cumprimento e agradecimento: frase fixa no aparelho, sem chamar a IA. */
 export const frasesDoCumprimento = Object.freeze({
@@ -76,11 +86,13 @@ export function fraseDoLimite(limite) {
 /**
  * "Tentar de novo" só quando adianta: sem conexão ou falha que passa sozinha
  * (5xx). Fora do ar por configuração (a equipe já foi avisada), limite do dia,
- * acesso e pergunta inválida não oferecem.
+ * acesso e pergunta inválida não oferecem. A configuração chega com duas
+ * frases: a da API que recusou a chave ("fora do ar", 502) e a da função sem
+ * a chave da IA ("não está disponível agora", 503, ajuste 1 da revisão).
  * @param {{ status: number|null, mensagem?: string }} erro
  */
 export function podeTentarDeNovo({ status, mensagem } = {}) {
-  if (typeof mensagem === "string" && /fora do ar/i.test(mensagem)) return false;
+  if (typeof mensagem === "string" && /fora do ar|não está disponível agora/i.test(mensagem)) return false;
   if (status === null || status === undefined) return true;
   return status >= 500;
 }

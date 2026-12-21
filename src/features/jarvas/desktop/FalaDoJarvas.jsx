@@ -11,6 +11,7 @@ import "./FalaDoJarvas.css";
  *   recusa        outro assunto, recusado no aparelho, com o caminho de volta
  *   confirmacao   "Perguntar ao Jarvas? Restam N perguntas livres hoje."
  *   ia, cumprimento, erro   o texto (o erro com "Tentar de novo" quando adianta)
+ *   sem_palavras  o texto sem palavra para ler: pede para escrever com palavras
  *
  * Por que é intuitivo: cada fala diz o que aconteceu e já traz o próximo passo
  * como botão; o que gasta uma pergunta livre é perguntado antes, nunca avisado
@@ -27,7 +28,7 @@ export default function FalaDoJarvas({ mensagem: m, conversa, onDestino }) {
       <div className={`jarvas-message jarvas-fala jarvas-fala--${m.tipo}`}>
         {m.tipo === "entendi" && <p className="jarvas-fala__entendi">Entendi: {m.entendido}</p>}
 
-        {["resposta", "entendi", "ia", "cumprimento", "recusa", "erro"].includes(m.tipo) && texto(m.texto)}
+        {["resposta", "entendi", "ia", "cumprimento", "sem_palavras", "recusa", "erro"].includes(m.tipo) && texto(m.texto)}
 
         {(m.tipo === "resposta" || m.tipo === "entendi") && m.destino && (
           <button type="button" className="jarvas-fala__destino" onClick={() => onDestino(m.destino)}>

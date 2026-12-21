@@ -21,7 +21,8 @@ import "./JarvasPanel.css";
  * bloqueado). A aba "Perguntar ao Jarvas" abre com o menu de perguntas
  * prontas, de graça e sem limite; o texto digitado procura antes nas perguntas
  * prontas, e só vai à IA depois de a pessoa confirmar. O cadastro do cardápio
- * pelo PDF (rodada 218) abre daqui, para quem pode cadastrar.
+ * pelo PDF (rodada 218) abre daqui, para quem pode cadastrar. Enquanto o
+ * estabelecimento carrega, o sino não aparece (ajuste 1 da revisão).
  */
 
 // A cor de cada severidade mora em JarvasPanel.css (jarvas-insight--<severidade>).
@@ -54,7 +55,7 @@ export default function JarvasPanel() {
   const [carregando, setCarregando] = useState(false);
   const [aba, setAba] = useState("insights");
   const [cadastrandoCardapio, setCadastrandoCardapio] = useState(false);
-  const pode = podeVerOJarvas(currentUser, moduloHabilitado);
+  const pode = podeVerOJarvas(currentUser, moduloHabilitado, tenant);
   const podeCadastrar = pode && podeCadastrarCardapio(currentUser, moduloHabilitado);
 
   // O computador do restaurante é compartilhado: quem entra depois não abre o

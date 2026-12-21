@@ -26,7 +26,7 @@ import { decidirSaida } from "../regras/saidaDaPergunta";
 import { montarResposta, precisaDoRetrato } from "../regras/respostasProntas";
 import { periodoDoMenu, PERIODOS_DO_MENU } from "../regras/periodosDoMenu";
 import {
-  historicoParaIA, podeTentarDeNovo, textoDaConfirmacao, fraseDoLimite, FRASE_RECUSA_LOCAL, frasesDoCumprimento,
+  historicoParaIA, podeTentarDeNovo, textoDaConfirmacao, fraseDoLimite, FRASE_RECUSA_LOCAL, FRASE_SEM_PALAVRAS, frasesDoCumprimento,
 } from "../regras/conversaDoPainel";
 import { novoUid } from "@/lib/uidLista";
 
@@ -57,11 +57,18 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
   const [perguntando, setPerguntando] = useState(false);
   const [ultima, setUltima] = useState(null);
 
+  // Para jogar fora a leitura do retrato que chegar depois de outra começar
+  // ou de a pessoa mudar.
+  const leituraDoRetrato = useRef(0);
+
   // A conversa é da pessoa: trocar de pessoa limpa tudo já neste desenho, sem
-  // mostrar a conversa da anterior nem por um instante.
+  // mostrar a conversa da anterior nem por um instante. A leitura do retrato
+  // em voo também fica para trás (ajuste 1 da revisão): sem isso, o retrato de
+  // quem saiu caía no estado de quem entrou, com as permissões dele.
   const [dono, setDono] = useState(pessoa);
   if (dono !== pessoa) {
     setDono(pessoa);
+    leituraDoRetrato.current += 1;
     setPeriodo("hoje");
     setAssunto(null);
     setRetrato(RETRATO_INICIAL);
@@ -76,7 +83,6 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
   useEffect(() => {
     pessoaAtual.current = pessoa;
   }, [pessoa]);
-  const leituraDoRetrato = useRef(0);
 
   const carregarRetrato = useCallback(async () => {
     const minha = ++leituraDoRetrato.current;
@@ -91,12 +97,16 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
     if (ativo) carregarRetrato();
   }, [ativo, periodo, pessoa, carregarRetrato]);
 
-  // Quantas perguntas livres restam: só lê, ao abrir a conversa.
+  // Quantas perguntas livres restam: só lê, ao abrir a conversa. Quando o banco
+  // responde, o número dele decide, e a trava do 429 sai (ajuste 1 da revisão):
+  // virou o dia ou o limite subiu sem a pessoa precisar sair e entrar. Sem o
+  // número, a trava fica, porque não se adivinha que liberou.
   useEffect(() => {
     if (!ativo) return undefined;
     let vivo = true;
     lerPerguntasRestantes().then((r) => {
       if (!vivo) return;
+      if (r.estado === "ok") setTravadoPelaFuncao(false);
       setCota(r.estado === "ok" ? { estado: "ok", liberado: r.liberado, limite: r.limite, restantes: r.restantes, motivo: r.motivo } : COTA_INICIAL);
     });
     return () => {
@@ -165,9 +175,12 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
     const saida = continuacao
       ? decidirSaida({ faixa: "responder", resposta: continuacao, sugestoes: [continuacao] })
       : decidirSaida(reconhecerPergunta(t, contexto));
-    if (saida.tipo === "nada") return;
     adicionar({ papel: "usuario", texto: t });
-    if (saida.tipo === "cumprimento") {
+    if (saida.tipo === "nada") {
+      // Sobrou nada para ler (só emoji, pontuação ou outra escrita): o campo já
+      // limpou, então a tela diz o que fazer, sem gastar (ajuste 1 da revisão).
+      adicionar({ papel: "jarvas", tipo: "sem_palavras", texto: FRASE_SEM_PALAVRAS });
+    } else if (saida.tipo === "cumprimento") {
       adicionar({ papel: "jarvas", tipo: "cumprimento", texto: frasesDoCumprimento[saida.variante] ?? frasesDoCumprimento.saudacao });
     } else if (saida.tipo === "sugestoes") {
       adicionar({ papel: "jarvas", tipo: "sugestoes", sugestoes: saida.sugestoes, pergunta: t });

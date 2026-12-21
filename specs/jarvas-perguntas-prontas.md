@@ -36,8 +36,9 @@ deixa de ser só uma caixa de texto que gasta uma pergunta paga a cada envio:
   pode abrir a tela dela, e some também quando o retrato diz que o banco não deixou ler.
 - **A conversa é da pessoa**: trocar a pessoa logada (ou sair) fecha o painel e limpa a conversa, e a
   resposta que chegar depois é jogada fora. O computador do restaurante é compartilhado.
-- **Texto de ajuda novo**: "Os números vêm dos seus dados reais. As perguntas prontas são livres e não têm
-  limite. A pergunta que você escreve e vai ao Jarvas usa uma das perguntas livres do dia."
+- **Texto de ajuda novo**: "Os números vêm dos seus dados reais. As perguntas prontas são de graça e não têm
+  limite. A pergunta que você escreve e vai ao Jarvas usa uma das perguntas livres do dia." ("de graça" desde o
+  ajuste 1; "livres" ficou só para a cota do dia.)
 - **O guia das telas** saiu de `conversaJarvas.ts` para `supabase/functions/_shared/guiaDoSistema.js`
   (JavaScript puro, no padrão do `pacoteKora.js`), com o mesmo texto: a tela responde "Como usar" com a
   mesma linha que vai à IA, e o pedido à IA continua byte a byte igual. A frase de IA fora do ar ganhou "As
@@ -188,7 +189,7 @@ Mudados:
 13. A conversa fica limpa quando a pessoa logada muda ou sai. Prova: `JarvasPanel.test.jsx` (bloco
     "computador compartilhado"; a mutação que tira a limpeza reprova o teste).
 14. O texto de ajuda novo. Prova: `conversaDoPainel.test.js` ("o texto de ajuda diz..."); `JarvasPanel.test.jsx`
-    ("diz do que o Jarvas fala e que as perguntas prontas são livres...", que também confere que o texto
+    ("diz do que o Jarvas fala e que as perguntas prontas são de graça...", que também confere que o texto
     antigo saiu).
 15. O guia das telas mora em `guiaDoSistema.js`, `conversaJarvas.ts` só importa, e o pedido à IA é byte a
     byte o de antes. Prova: `guiaDoSistema.test.js` (hash SHA-256 do guia e das instruções da main
@@ -233,6 +234,16 @@ Mudados:
 - **Pergunta escrita antes de o retrato chegar**: o reconhecedor trabalha sem data (rótulos sem o dia) e a
   resposta tocada espera os números.
 - **Pessoa muda com uma pergunta paga em voo**: a resposta é descartada, sem cair na conversa de quem entrou.
+- **Pessoa muda com o retrato em voo** (ajuste 1): a leitura de quem saiu é descartada, mesmo chegando antes de
+  quem entrou abrir a conversa; nem os números nem as permissões do retrato dela valem para quem entrou.
+- **Texto sem palavra para ler** (só emoji, só pontuação, outra escrita; ajuste 1): o texto aparece na conversa
+  com "Não entendi. Escreva a sua pergunta com palavras, em português, ou toque numa pergunta pronta acima.",
+  sem gastar e sem contar uso.
+- **Virou o dia depois do 429** (ajuste 1): ao abrir a conversa de novo, o número do banco decide e a trava sai;
+  sem o número do banco (rodada 222 ainda não aplicada), a trava continua até a pessoa sair.
+- **Função sem a chave da IA** (503, "O assistente não está disponível agora."; ajuste 1): sem "Tentar de novo".
+- **Estabelecimento ainda carregando** (ajuste 1): o sino não aparece até o plano ser conhecido; se a leitura do
+  estabelecimento falhar, o Jarvas não aparece.
 - **Função de borda sem o `restantes`**: a confirmação volta a dizer só que usa uma pergunta livre.
 - **Limite no banco zerado na abertura**: "As 30 perguntas livres de hoje acabaram..." já na abertura, e
   "Nenhuma destas" e "Era sobre o seu negócio?" ficam desabilitados.
@@ -295,8 +306,8 @@ conhecidas.
 - **Períodos fora do retrato vão à IA**: "quanto vendi no sábado" ou "semana passada" poderiam sair do
   `por_dia_do_mes` (dentro do mês) ou de um retrato com `p_agora`, sem IA. Fica para a 225.
 - **A descrição da permissão Jarvas** em `src/constants/roles.js` ainda diz só "Cadastrar o cardápio pelo PDF
-  com o Jarvas..."; com o painel ligado, ela devia falar também do sino e da conversa. Arquivo só de leitura
-  nesta rodada: fica para o integrador ou a próxima rodada que puder mexer nele.
+  com o Jarvas..."; com o painel ligado, ela devia falar também do sino e da conversa. A revisão subiu o ponto a
+  obrigatório antes do merge (seção 10): é do integrador, porque o arquivo é só de leitura nesta rodada.
 - **A contagem chama a função da 222 a cada toque** enquanto ela não existe (o erro é ignorado). Some com a
   migration da 222.
 - **Resposta direta, quando ligada, não conta uso**: nenhum dos três canais do contrato descreve "reconhecido
@@ -309,3 +320,76 @@ conhecidas.
 - **Dois "X" de fechar** aparecem quando a importação está aberta (o do painel e o da importação): o de cima
   fecha o painel, o de dentro volta ao painel. Se confundir no uso, o painel pode esconder o próprio
   cabeçalho durante a importação.
+
+## 10. Ajuste 1 da revisão (2026-12-21)
+Os sete pontos do revisor independente foram conferidos no código; todos procedem.
+
+### O obrigatório fica com o integrador (fora do território)
+**A permissão Jarvas agora esconde o Jarvas inteiro, e a descrição dela na tela de Usuários continua falando só
+do cardápio.** Confere: `podeVerOJarvas` exige `permissions.jarvas === true` para o sino, os avisos, as perguntas
+prontas, a pergunta ao Jarvas e o botão do cardápio, e `PERMISSION_DESCRICOES.jarvas` diz "Cadastrar o cardápio
+pelo PDF com o Jarvas. Vale para gerente e administrador que também tenham Cadastro de produtos." Um
+administrador que desliga a chave de um gerente para bloquear só o PDF apaga todos os avisos dele sem saber.
+`src/constants/roles.js` é só de leitura nesta rodada, e o teste que fixa o texto (`src/constants/roles.test.js`,
+"a descrição diz só o que a permissão faz hoje...") também é de fora; este ajuste não mexeu em nenhum dos dois.
+**Antes do merge, o integrador troca:**
+- em `roles.js`, `PERMISSION_DESCRICOES.jarvas` para "Ver o Jarvas: avisos, perguntas prontas e perguntas ao
+  assistente. Com Cadastro de produtos, também cadastra o cardápio pelo PDF. Vale para gerente e administrador."
+  (sem travessão; o `travessaoGuard` cobra), e o comentário do cargo gerente ("A conversa do painel passa a usar
+  a permissão na rodada 217") para dizer que a permissão já mostra o Jarvas;
+- em `roles.test.js`, o `toBe` do teste acima para o texto novo (o `toMatch(/cardápio/)` e o
+  `not.toMatch(/Conversar/)` continuam passando).
+
+### Os menores, todos corrigidos
+1. **A trava do 429 sai quando o banco libera.** Ao abrir a conversa, quando `jarvas_perguntas_restantes` responde,
+   o número dele decide e a trava da função sai (virou o dia ou o limite subiu); se o banco diz 0 ou não
+   liberado, a trava continua pela cota. Sem o número do banco, a trava fica: não se adivinha que liberou.
+2. **O retrato em voo é descartado quando a pessoa muda.** O bloco que limpa a conversa ao trocar de pessoa
+   também avança o contador de leituras, e a conferência que já existia joga fora a leitura antiga.
+3. **"Tentar de novo" não aparece sem a chave da IA.** `podeTentarDeNovo` trata "não está disponível agora" (503
+   da função sem a `ANTHROPIC_API_KEY`) como configuração, igual a "fora do ar". O 503 do retrato que falhou
+   ("Não consegui ler os números... Tente de novo em instantes.") continua oferecendo.
+4. **Texto sem palavra para ler não some mais.** O texto aparece na conversa com a frase fixa
+   `FRASE_SEM_PALAVRAS`, sem chamar a IA e sem contar uso. Escolhi a frase em vez da oferta da IA porque emoji e
+   pontuação não têm pergunta, e a IA responde em português de qualquer jeito: gastar uma pergunta livre ali não
+   ajuda ninguém.
+5. **O sino espera o estabelecimento carregar.** `podeVerOJarvas(usuario, moduloHabilitado, tenant)` devolve
+   falso sem o estabelecimento; o painel passa o `tenant` da sessão. Com isso, a troca da chave da pessoa de
+   ":id" para "tenant:id" não fecha mais um painel aberto, porque o painel não abre antes. Se a leitura do
+   estabelecimento falhar, o Jarvas não aparece (falha fechada).
+6. **"Livres" ficou só para a cota.** O texto de ajuda diz "As perguntas prontas são de graça e não têm
+   limite." A palavra veio do pedido da rodada, então a escolha final é do dono (pendência abaixo); voltar é
+   trocar uma frase e os dois testes que a conferem.
+
+### Critérios de aceite do ajuste
+22. A trava do 429 sai ao reabrir a conversa quando o banco diz que restam perguntas, e continua quando o banco
+    não dá o número. Prova: `JarvasPanel.test.jsx` (bloco "a trava do limite sai quando o banco libera"; a
+    mutação que tira a destrava reprova o primeiro teste).
+23. O retrato de quem saiu, chegando depois da troca de pessoa, nunca entra no estado de quem entrou, nem com as
+    permissões dele. Prova: `useConversaDoJarvas.test.js` ("o retrato de quem saiu...").
+24. A falha de configuração da função (503 sem a chave da IA) não oferece "Tentar de novo"; o 503 do retrato
+    continua oferecendo. Prova: `conversaDoPainel.test.js` ("sem a chave da IA na função..."), `JarvasPanel.test.jsx`
+    ("sem a chave da IA na função (503)...").
+25. Texto que não tem palavra para ler aparece na conversa com a frase fixa, sem IA e sem contagem. Prova:
+    `conversaDoPainel.test.js` ("texto sem palavras para ler..."), `JarvasPanel.test.jsx` ("texto sem palavras
+    para ler...", com emoji, pontuação e cirílico).
+26. O sino não aparece enquanto o estabelecimento carrega, e aparece quando ele chega. Prova:
+    `acessoAoJarvas.test.js` ("enquanto o estabelecimento não carregou..."), `JarvasPanel.test.jsx` ("enquanto o
+    estabelecimento carrega...").
+27. O texto de ajuda diz "de graça" para as perguntas prontas e "livres" só para a cota. Prova:
+    `conversaDoPainel.test.js` e `JarvasPanel.test.jsx` (os testes do texto de ajuda).
+28. A descrição da permissão Jarvas diz o que a chave faz agora. Fica com o integrador (acima); não está provado
+    nesta branch.
+
+### Resultado do ajuste
+Vistos falhando antes, pelo motivo certo: 11 testes (o 503 e o texto de ajuda em `conversaDoPainel.test.js`, a
+frase nova inexistente e a lista sem travessão que a usa; o estabelecimento nulo em `acessoAoJarvas.test.js`; o
+retrato de quem saiu, com "ok" no lugar de "parado"; e, no painel, o texto de ajuda, o texto sem palavras, a
+destrava do 429, o 503 com "Tentar de novo" e o sino sem estabelecimento). O teste "sem o número do banco, a trava
+do 429 continua" já passava e fica como proteção. Testes novos: 9. `npm run lint` sem erro; `npm test` 564
+arquivos e 8541 testes, verde; `npm run build` limpo. Sem migration e sem cenário de banco.
+
+### Pendências do dono
+- Confirmar "de graça" no texto de ajuda (o pedido usava "livres").
+- A descrição da permissão Jarvas é trocada pelo integrador antes do merge; o texto acima é sugestão e pode ser
+  ajustado pelo dono.

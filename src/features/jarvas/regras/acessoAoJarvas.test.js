@@ -7,26 +7,36 @@ const TUDO = { pdv: true, produtos: true, relatorio: true, configuracoes: true, 
 const gerente = (permissions = TUDO) => ({ id: 2, role: "gerente", permissions });
 const todosOsModulos = () => true;
 const semModulo = (fora) => (m) => m !== fora;
+const ESTABELECIMENTO = { id: "t1" };
 
 describe("quem vê o Jarvas (sino e painel)", () => {
   it("admin ou gerente com a permissão Jarvas, no plano com o módulo jarvas", () => {
-    expect(podeVerOJarvas(gerente(), todosOsModulos)).toBe(true);
-    expect(podeVerOJarvas({ ...gerente(), role: "admin" }, todosOsModulos)).toBe(true);
+    expect(podeVerOJarvas(gerente(), todosOsModulos, ESTABELECIMENTO)).toBe(true);
+    expect(podeVerOJarvas({ ...gerente(), role: "admin" }, todosOsModulos, ESTABELECIMENTO)).toBe(true);
   });
 
   it("sem a permissão Jarvas efetiva, não vê (nem bloqueado)", () => {
-    expect(podeVerOJarvas(gerente({ ...TUDO, jarvas: false }), todosOsModulos)).toBe(false);
-    expect(podeVerOJarvas(gerente({ ...TUDO, jarvas: undefined }), todosOsModulos)).toBe(false);
+    expect(podeVerOJarvas(gerente({ ...TUDO, jarvas: false }), todosOsModulos, ESTABELECIMENTO)).toBe(false);
+    expect(podeVerOJarvas(gerente({ ...TUDO, jarvas: undefined }), todosOsModulos, ESTABELECIMENTO)).toBe(false);
   });
 
   it("plano sem o módulo jarvas, ou sem saber o plano, não vê", () => {
-    expect(podeVerOJarvas(gerente(), semModulo(MODULOS.JARVAS))).toBe(false);
-    expect(podeVerOJarvas(gerente(), undefined)).toBe(false);
+    expect(podeVerOJarvas(gerente(), semModulo(MODULOS.JARVAS), ESTABELECIMENTO)).toBe(false);
+    expect(podeVerOJarvas(gerente(), undefined, ESTABELECIMENTO)).toBe(false);
+  });
+
+  it("enquanto o estabelecimento não carregou, não vê: o plano ainda não é conhecido (ajuste 1)", () => {
+    // O SessaoProvider responde que todo módulo está no plano enquanto o
+    // estabelecimento carrega; sem esta conferência o sino piscaria no plano
+    // sem o módulo, e ficaria para sempre se a leitura falhasse.
+    expect(podeVerOJarvas(gerente(), todosOsModulos, null)).toBe(false);
+    expect(podeVerOJarvas(gerente(), todosOsModulos, undefined)).toBe(false);
+    expect(podeVerOJarvas(gerente(), todosOsModulos)).toBe(false);
   });
 
   it("caixa e garçom não veem, mesmo com a chave ligada (o Jarvas é da gerência)", () => {
-    expect(podeVerOJarvas({ id: 3, role: "caixa", permissions: TUDO }, todosOsModulos)).toBe(false);
-    expect(podeVerOJarvas(null, todosOsModulos)).toBe(false);
+    expect(podeVerOJarvas({ id: 3, role: "caixa", permissions: TUDO }, todosOsModulos, ESTABELECIMENTO)).toBe(false);
+    expect(podeVerOJarvas(null, todosOsModulos, ESTABELECIMENTO)).toBe(false);
   });
 });
 

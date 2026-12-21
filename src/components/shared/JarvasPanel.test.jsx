@@ -104,10 +104,10 @@ beforeEach(() => {
 });
 
 describe("JarvasPanel, conversa vazia", () => {
-  it("diz do que o Jarvas fala e que as perguntas prontas são livres (texto da rodada 216 atualizado na 217)", () => {
+  it("diz do que o Jarvas fala e que as perguntas prontas são de graça (texto da rodada 216 atualizado na 217 e no ajuste 1)", () => {
     abrirConversa();
     expect(screen.getByText(/Pergunte sobre o seu estabelecimento e o sistema: vendas, caixa, estoque, cardápio, equipe\./)).toBeInTheDocument();
-    expect(screen.getByText("Os números vêm dos seus dados reais. As perguntas prontas são livres e não têm limite. A pergunta que você escreve e vai ao Jarvas usa uma das perguntas livres do dia.")).toBeInTheDocument();
+    expect(screen.getByText("Os números vêm dos seus dados reais. As perguntas prontas são de graça e não têm limite. A pergunta que você escreve e vai ao Jarvas usa uma das perguntas livres do dia.")).toBeInTheDocument();
     expect(screen.queryByText(/Pergunta de outro assunto não é respondida e conta no limite do dia/)).not.toBeInTheDocument();
   });
 
@@ -205,6 +205,20 @@ describe("JarvasPanel, o texto digitado procura antes de perguntar ao Jarvas", (
     expect(await screen.findByText("Perguntar ao Jarvas? Restam 27 perguntas livres hoje.")).toBeInTheDocument();
   });
 
+  it("texto sem palavras para ler (só emoji, só pontuação, outra escrita) mostra o texto e pede palavras, sem gastar (ajuste 1)", async () => {
+    abrirConversa();
+    const frase = "Não entendi. Escreva a sua pergunta com palavras, em português, ou toque numa pergunta pronta acima.";
+    const textos = ["\u{1F44D}\u{1F44D}", "???", "\u043F\u0440\u0438\u0432\u0435\u0442"];
+    for (const [i, texto] of textos.entries()) {
+      escrever(texto);
+      expect(await screen.findByText(texto, { selector: ".jarvas-chat__linha--usuario .jarvas-message" })).toBeInTheDocument();
+      expect(await screen.findAllByText(frase)).toHaveLength(i + 1);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    expect(chamadas("jarvas_contar_uso_do_painel")).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Sim, perguntar" })).not.toBeInTheDocument();
+  });
+
   it("cumprimento tem resposta fixa no aparelho", async () => {
     abrirConversa();
     escrever("bom dia");
@@ -273,6 +287,40 @@ describe("JarvasPanel, a pergunta paga só depois de confirmar", () => {
   });
 });
 
+describe("JarvasPanel, a trava do limite sai quando o banco libera (ajuste 1)", () => {
+  it("depois do 429, reabrir a conversa com perguntas restantes no banco destrava o botão de perguntar", async () => {
+    fetch.mockImplementation(async () => ({ ok: false, status: 429, json: async () => ({ error: "O estabelecimento já fez as 30 perguntas de hoje que o plano inclui. Amanhã libera de novo." }) }));
+    abrirConversa();
+    escrever(PERGUNTA_LIVRE);
+    fireEvent.click(await screen.findByRole("button", { name: "Sim, perguntar" }));
+    await screen.findByText("O estabelecimento já fez as 30 perguntas de hoje que o plano inclui. Amanhã libera de novo.");
+    expect(await screen.findAllByText(/perguntas livres de hoje acabaram/)).not.toHaveLength(0);
+
+    // virou o dia (ou o limite subiu): o banco diz que restam 5
+    supabase.setRpcResult("jarvas_perguntas_restantes", { data: { ...RESTANTES, usadas: 0, restantes: 5 }, error: null });
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    fireEvent.click(screen.getByTitle("Jarvas, avisos e sugestões"));
+    await waitFor(() => expect(screen.queryByText(/perguntas livres de hoje acabaram/)).not.toBeInTheDocument());
+    escrever("E para o domingo, que promoção?");
+    expect(await screen.findByText("Perguntar ao Jarvas? Restam 5 perguntas livres hoje.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sim, perguntar" })).toBeEnabled();
+  });
+
+  it("sem o número do banco, a trava do 429 continua (não se adivinha que liberou)", async () => {
+    fetch.mockImplementation(async () => ({ ok: false, status: 429, json: async () => ({ error: "O estabelecimento já fez as 30 perguntas de hoje que o plano inclui. Amanhã libera de novo." }) }));
+    supabase.setRpcError("jarvas_perguntas_restantes", { code: "PGRST202", message: "Could not find the function" });
+    abrirConversa();
+    escrever(PERGUNTA_LIVRE);
+    fireEvent.click(await screen.findByRole("button", { name: "Sim, perguntar" }));
+    await screen.findByText("O estabelecimento já fez as 30 perguntas de hoje que o plano inclui. Amanhã libera de novo.");
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    fireEvent.click(screen.getByTitle("Jarvas, avisos e sugestões"));
+    escrever("E para o domingo, que promoção?");
+    expect(await screen.findAllByText(/perguntas livres de hoje acabaram/)).not.toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Sim, perguntar" })).not.toBeInTheDocument();
+  });
+});
+
 // Ajuste da revisão da rodada 216 (A-7), agora atrás da confirmação da 217. A
 // resposta dublada da Anthropic passa pelo mesmo módulo da função
 // (consultarJarvas), a resposta da função tem a forma do index.ts e a camada
@@ -310,6 +358,13 @@ describe("JarvasPanel, a IA fora do ar e a falha que passa sozinha", () => {
     expect(balao.textContent).not.toMatch(/\b(tente|tentar|novamente|de novo)\b/i);
     expect(balao.textContent).not.toContain("—");
     expect(balao.textContent).not.toMatch(EMOJI);
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+  });
+
+  it("sem a chave da IA na função (503): diz que não está disponível e não oferece tentar de novo (ajuste 1)", async () => {
+    fetch.mockImplementation(async () => ({ ok: false, status: 503, json: async () => ({ error: "O assistente não está disponível agora." }) }));
+    await perguntarConfirmando();
+    expect(await screen.findByText("O assistente não está disponível agora.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
   });
 
@@ -393,6 +448,22 @@ describe("JarvasPanel, quem vê o Jarvas", () => {
     setAppMock({ currentUser: gerente, moduloHabilitado: (m) => m !== MODULOS.JARVAS });
     montar();
     expect(screen.queryByTitle("Jarvas, avisos e sugestões")).not.toBeInTheDocument();
+  });
+
+  it("enquanto o estabelecimento carrega, o sino não aparece; aparece quando ele chega (ajuste 1)", () => {
+    // O SessaoProvider diz que todo módulo está no plano enquanto o
+    // estabelecimento não carregou; o sino não pode aparecer antes de saber.
+    setAppMock({ currentUser: gerente, tenant: null, moduloHabilitado: () => true });
+    const { rerender } = montar();
+    expect(screen.queryByTitle("Jarvas, avisos e sugestões")).not.toBeInTheDocument();
+
+    setAppMock({ currentUser: gerente, moduloHabilitado: () => true });
+    rerender(
+      <MemoryRouter initialEntries={["/app"]}>
+        <Routes><Route path="/app" element={<JarvasPanel />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTitle("Jarvas, avisos e sugestões")).toBeInTheDocument();
   });
 
   it("o caixa não vê o Jarvas", () => {
