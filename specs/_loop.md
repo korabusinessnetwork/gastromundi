@@ -1,3 +1,21 @@
+## Rodada 219, avisos do Jarvas que valem a pena, 2026-12-21
+- Frente 1 do raio-x do Jarvas. Decisões do dono: estoque não controlado decidido automaticamente (convite quando nada
+  é controlado); no sino só os avisos que pedem ação, alta, queda e previsão de faturamento num resumo semanal; o
+  sino só para quem tem a permissão Jarvas (tela na 217).
+- Um aviso por situação com chave estável e índice único parcial (a migration fecha as cópias abertas repetidas),
+  executado ou descartado seguram; alertas imediatos de estoque gravados por função do banco também quando quem vende
+  é o caixa, com mensalidade, limite por pessoa e aviso agrupado que guarda o item e a quantidade de cada relato;
+  venda cancelada fora da tendência e das previsões; cancelamentos pela fonte de verdade; conta vencida pela data.
+- Construção (parou no limite de uso e foi continuada do commit parcial), revisão com uma volta de ajuste, revisão de
+  segurança com três focos e verificadores (um médio: o aviso inventado calava a falha de verdade; três baixos) e
+  quatro ajustes seguidos, cada um revisado, até a aprovação; o menor da última revisão (a trava antes da leitura do
+  aviso aberto) foi feito na integração, com a guarda vista falhando antes.
+- Migration 20270219, cenário 110. Produção conferida só lendo: CHECK antiga, sem o índice e sem as funções, 87
+  avisos abertos em 80 situações, vigia sem diferença, último aceite a 20270220.
+- Verificação com a 218 e a 220 juntas: lint sem erro, suíte 548 arquivos e 8154 testes, build limpo, cenários 1738
+  conferências e 0 falhas. Spec: specs/jarvas-avisos-que-valem.md.
+- TD058 novo (resíduos).
+- Falta o dono: aplicar a 20270219 depois do deploy e decidir o garçom na baixa recusada (seção X das pendências).
 ## Merge da rodada 220 e migration 20270220 aplicada em produção, 2026-12-21
 - PR #310 mesclado na main depois do CI verde; a Vercel publicou o app e só então, com a autorização do dono, a
   20270220 foi aplicada. Antes: a coluna processado e as regras antigas, funções novas inexistentes, pg_cron e

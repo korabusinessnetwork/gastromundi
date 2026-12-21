@@ -1303,7 +1303,7 @@ CREATE TABLE public.jarvas_insights (
   descricao    text NOT NULL,
   acao         jsonb,
   origem       jsonb NOT NULL DEFAULT '{}',
-  status       text NOT NULL DEFAULT 'novo' CHECK (status IN ('novo', 'lido', 'descartado', 'executado')),
+  status       text NOT NULL DEFAULT 'novo' CHECK (status IN ('novo', 'lido', 'descartado', 'executado', 'resolvido', 'substituido')), -- 20270219: resolvido e substituido são o próprio Jarvas fechando
   status_por   text,
   status_em    timestamptz,
   created_at   timestamptz NOT NULL DEFAULT now(),
@@ -1312,6 +1312,7 @@ CREATE TABLE public.jarvas_insights (
 CREATE INDEX jarvas_insights_status_idx     ON public.jarvas_insights (status, created_at DESC);
 CREATE INDEX jarvas_insights_tipo_idx       ON public.jarvas_insights (tipo);
 CREATE INDEX jarvas_insights_created_at_idx ON public.jarvas_insights (created_at DESC);
+CREATE UNIQUE INDEX jarvas_insights_aberto_por_chave ON public.jarvas_insights (tenant_id, (origem ->> 'chave')) WHERE status IN ('novo', 'lido') AND (origem ->> 'chave') IS NOT NULL; -- 20270219
 
 -- =============================================================
 -- DELIVERY (F016 — 20260804_delivery_fundacao.sql e sucessoras)
@@ -1763,6 +1764,7 @@ CREATE TABLE public.vigia_conferencias (
 -- login_tentativas     → sem policy: só as funções login_tentativas_* (SECURITY DEFINER) escrevem (TD008, 20260927)
 -- jarvas_eventos        → jarvas_eventos_insert_auth ; jarvas_eventos_select_gerencia ; RESTRICTIVE jarvas_eventos_sem_update e jarvas_eventos_sem_delete (20270220; a update_gerencia saiu)
 -- jarvas_insights       → jarvas_insights_select_{operacional,estrategico} ; jarvas_insights_{insert,update}_gerencia
+--                         (20270219: jarvas_registrar_alerta_estoque(text, jsonb), SECURITY DEFINER, grava os alertas imediatos de estoque para qualquer cargo do estabelecimento com a mensalidade em dia; o INSERT livre continua só da gerência. jarvas_estoque_controlado(), SECURITY INVOKER, o que controla estoque para o motor)
 -- ia_uso                → sem policy de escrita: só a Edge Function do Jarvas incrementa
 -- lancamentos           → lancamentos_all_gerencia ; lancamentos_insert_venda_caixa (Financeiro fase 1)
 -- clientes              → clientes_select_auth ; clientes_insert_update_operacional (garcom/caixa/gerente/admin) ; clientes_delete_gerencia (F010, 20260713_clientes.sql)

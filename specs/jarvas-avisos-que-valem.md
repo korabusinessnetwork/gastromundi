@@ -943,3 +943,16 @@ Um caso de borda novo descreve os relatos simultâneos.
     avisos de outros, um login abaixo do próprio limite não é segurado pelo descarte e reabre o agrupado, com até 5
     itens dele por hora, um aberto por vez e sempre com o nome no texto. É o preço de não calar quem só chegou ao
     agrupado pelo limite da loja; quem passou do próprio limite continua segurado.
+
+## Integração da rodada (2026-12-21)
+A revisão do quarto ajuste aprovou com um ponto menor, fechado na integração: a trava por estabelecimento
+(`pg_advisory_xact_lock`) entrava depois da leitura do aviso aberto do item, e o resíduo 16 tinha ficado mais
+largo (dois relatos da mesma baixa recusada com meio segundo de diferença liam "sem aviso aberto" antes da
+trava, e o segundo caía no `ON CONFLICT DO NOTHING` e respondia `ja_aberto`, sem o nome e sem a quantidade). Agora a
+trava é tomada uma vez só, antes do `LOOP`, quando `p_tipo = 'baixa_falhou'` e o cargo é caixa ou garçom; quem
+chega depois já lê o aviso que o outro gravou e entra nele com "Também relatado por". Com isso, o resíduo 16 se
+fecha para a baixa recusada do caixa e do garçom; continua só para a gerência, que não passa pela trava e grava
+direto. Prova: a guarda SQL "quarto ajuste e integração: um relato por vez no estabelecimento, da leitura do aviso
+aberto até gravar" confere uma trava só, dentro da condição, antes do `LOOP`, da leitura `FOR UPDATE` e da conta
+do limite (vista falhando antes).
+

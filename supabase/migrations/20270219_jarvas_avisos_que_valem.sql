@@ -420,6 +420,18 @@ BEGIN
   -- mesma conferência vale, numa segunda volta, para o aviso agrupado da loja.
   -- A leitura trava o aviso aberto (FOR UPDATE): dois relatos ao mesmo tempo
   -- entram um depois do outro, sem um apagar o item ou o nome do outro.
+  --
+  -- Na baixa recusada do caixa e do garçom, um relato por vez no
+  -- estabelecimento, da leitura do aviso aberto até gravar (quarto ajuste da
+  -- revisão, e a trava antes do LOOP na integração da rodada 219). Sem a trava,
+  -- duas chamadas ao mesmo tempo contavam antes de a outra confirmar: a mesma
+  -- pessoa passava do limite de 5, e o relato de outra pessoa batia no índice,
+  -- respondia ja_aberto e o item ou o nome dela sumia. Com a trava antes da
+  -- leitura, quem chega depois já vê o aviso que a outra gravou e entra nele.
+  -- Solta no fim da transação.
+  IF p_tipo = 'baixa_falhou' AND v_cargo IN ('caixa', 'garcom') THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('jarvas_baixa_recusada:' || v_tenant::text, 0));
+  END IF;
   LOOP
     SELECT i.id, CASE WHEN jsonb_typeof(i.origem -> 'dados' -> 'relatado_por') = 'array'
                       THEN i.origem -> 'dados' -> 'relatado_por' ELSE '[]'::jsonb END,
@@ -503,15 +515,7 @@ BEGIN
     -- chave só; a venda sem estoque e o mínimo pedem o saldo zerado ou no
     -- mínimo. A gerência já grava direto na tabela.
     EXIT WHEN v_agrupado OR p_tipo <> 'baixa_falhou' OR v_cargo NOT IN ('caixa', 'garcom');
-    -- Um relato por vez no estabelecimento, da conta do limite até gravar
-    -- (quarto ajuste da revisão). Sem a trava, duas chamadas ao mesmo tempo
-    -- contavam antes de a outra confirmar: a mesma pessoa passava do limite de
-    -- 5, e, no instante em que o agrupado nascia, o relato de outra pessoa batia
-    -- no índice, respondia ja_aberto e o item dela não entrava em aviso nenhum.
-    -- Com a trava, a leitura do agrupado que vem depois já vê o que a outra
-    -- gravou. A trava só vale aqui, na baixa recusada do caixa e do garçom sem
-    -- aviso aberto do item, e solta no fim da transação.
-    PERFORM pg_advisory_xact_lock(hashtextextended('jarvas_baixa_recusada:' || v_tenant::text, 0));
+    -- A trava de um relato por vez já foi tomada antes do LOOP (integração).
     SELECT count(*) FILTER (WHERE i.origem -> 'dados' -> 'relatado_por' -> 0 = to_jsonb(v_quem_id)),
            count(*) FILTER (WHERE i.status IN ('novo', 'lido'))
       INTO v_da_pessoa, v_da_loja

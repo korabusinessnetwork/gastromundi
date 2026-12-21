@@ -3,6 +3,15 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## X. Avisos do Jarvas que valem a pena (rodada 219)
+
+1. **Aplicar a migration `20270219_jarvas_avisos_que_valem` depois do deploy do app.** O app novo funciona com e sem ela.
+   Ela fecha as cópias abertas repetidas dos avisos (hoje 87 abertos em 80 situações) e os avisos diários que viram o
+   resumo da semana, e cria o índice de um aviso aberto por situação.
+2. **Decidir (resíduo 14 da spec):** tirar o garçom da baixa recusada? Ele nunca baixa estoque no app, e com o limite
+   por pessoa e o aviso agrupado não consegue mais esconder a falha de verdade. Recomendação: tirar, junto com a 217.
+3. **Saber:** o sino continua aparecendo para todos até a rodada 217, que o deixa só para quem tem a permissão Jarvas.
+
 ## W. Trilha de eventos do Jarvas honesta (rodada 220)
 
 1. **[feito em 2026-12-21, com a sua autorização, depois do deploy do app; conferido: as três funções iguais às da migration, uma versão de cada, a limpeza e a do nome fechadas a quem está logado, a coluna do login, a coluna processado fora, a gerência sem alterar nem apagar, os dois limites de tamanho, os dois gatilhos ligados, a limpeza agendada todo dia às 7h30 UTC, o vigia sem diferença e com a 20270220 registrada. Agora: recarregar as abas do caixa e do celular]** **Aplicar a migration `20270220_jarvas_trilha_de_eventos` depois do deploy do app** e recarregar as abas do caixa e do

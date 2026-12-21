@@ -280,13 +280,19 @@ describe("20270219: ajuste da revisão de segurança da rodada 219", () => {
     expect(conta).not.toContain("status");
   });
 
-  it("quarto ajuste: um relato por vez no estabelecimento passa pela conta do limite, e o agrupado que nasce ao mesmo tempo não perde o item de outra pessoa", () => {
+  it("quarto ajuste e integração: um relato por vez no estabelecimento, da leitura do aviso aberto até gravar, na baixa recusada do caixa e do garçom", () => {
     const corpo = normal(ALERTA);
     const trava = "PERFORM pg_advisory_xact_lock(hashtextextended('jarvas_baixa_recusada:' || v_tenant::text, 0));";
-    expect(corpo).toContain(trava);
-    // Depois de sair quem não tem limite e antes de contar: a conta e a leitura
-    // do agrupado que vem depois já veem o que a outra chamada gravou.
-    expect(corpo.indexOf(trava)).toBeGreaterThan(corpo.indexOf("EXIT WHEN v_agrupado OR p_tipo <> 'baixa_falhou' OR v_cargo NOT IN ('caixa', 'garcom');"));
+    // Uma trava só, tomada antes do LOOP (integração da rodada 219, revisão do
+    // quarto ajuste): com ela depois da leitura do aviso aberto do item, dois
+    // relatos com meio segundo de diferença liam "sem aviso aberto", e o
+    // segundo caía no ON CONFLICT e perdia o nome e a quantidade.
+    expect(corpo.split(trava).length - 1).toBe(1);
+    const condicao = corpo.indexOf("IF p_tipo = 'baixa_falhou' AND v_cargo IN ('caixa', 'garcom') THEN");
+    expect(condicao).toBeGreaterThan(-1);
+    expect(corpo.indexOf(trava)).toBeGreaterThan(condicao);
+    expect(corpo.indexOf(trava)).toBeLessThan(corpo.indexOf("LOOP"));
+    expect(corpo.indexOf(trava)).toBeLessThan(corpo.indexOf("FOR UPDATE;"));
     expect(corpo.indexOf(trava)).toBeLessThan(corpo.indexOf("SELECT count(*) FILTER (WHERE i.origem -> 'dados' -> 'relatado_por' -> 0 = to_jsonb(v_quem_id))"));
   });
 
