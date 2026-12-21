@@ -73,7 +73,10 @@ jobs:
           esac
           exit $falta
 
-      - uses: supabase/setup-cli@v1
+      # Ação de terceiro presa num commit exato (v1.7.3), não numa etiqueta que
+      # pode ser movida: este passo roda com o endereço e a senha do banco no
+      # ambiente.
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: ${{ env.SUPABASE_CLI_VERSAO }}
 
