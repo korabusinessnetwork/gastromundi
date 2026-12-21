@@ -31,6 +31,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "A edição do cliente e o cliente no celular mostram o CPF oculto. Só a gerência abre o número inteiro, e isso fica registrado. Para corrigir o CPF, use Trocar CPF." },
       { tipo: "corrigido", texto: "Cancelar uma comanda que ainda não foi salva só fecha a tela, sem contar como cancelamento, e avisa quantos itens do carrinho somem antes de confirmar." },
       { tipo: "corrigido", texto: "O celular volta a mostrar quem abriu a comanda e quem lançou os itens no registro de atividades." },
+      { tipo: "interno", texto: "O registro honesto do Jarvas e a limpeza diária passaram a valer no banco em uso." },
       { tipo: "interno", texto: "A emissão de nota fiscal passou por um diagnóstico completo, com o caminho até a primeira nota e o que fica com o estabelecimento e com o contador." },
     ],
   },

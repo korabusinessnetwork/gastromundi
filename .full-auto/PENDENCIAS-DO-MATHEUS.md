@@ -5,7 +5,7 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 
 ## W. Trilha de eventos do Jarvas honesta (rodada 220)
 
-1. **Aplicar a migration `20270220_jarvas_trilha_de_eventos` depois do deploy do app** e recarregar as abas do caixa e do
+1. **[feito em 2026-12-21, com a sua autorização, depois do deploy do app; conferido: as três funções iguais às da migration, uma versão de cada, a limpeza e a do nome fechadas a quem está logado, a coluna do login, a coluna processado fora, a gerência sem alterar nem apagar, os dois limites de tamanho, os dois gatilhos ligados, a limpeza agendada todo dia às 7h30 UTC, o vigia sem diferença e com a 20270220 registrada. Agora: recarregar as abas do caixa e do celular]** **Aplicar a migration `20270220_jarvas_trilha_de_eventos` depois do deploy do app** e recarregar as abas do caixa e do
    celular abertas antes do deploy. O app novo funciona com e sem ela.
 2. **Saber:** a limpeza roda todo dia às 4h30 de Brasília e apaga os eventos com mais de 90 dias (o registro de quem viu
    o CPF fica 1 ano). Na primeira vez, apaga quase todos os eventos de hoje, que são de julho a setembro; o motor do

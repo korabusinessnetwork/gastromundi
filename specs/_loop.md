@@ -1,3 +1,12 @@
+## Merge da rodada 220 e migration 20270220 aplicada em produção, 2026-12-21
+- PR #310 mesclado na main depois do CI verde; a Vercel publicou o app e só então, com a autorização do dono, a
+  20270220 foi aplicada. Antes: a coluna processado e as regras antigas, funções novas inexistentes, pg_cron e
+  pg_net instalados, vigia sem diferença, último aceite a 20270218. Depois: as três funções iguais às da migration,
+  uma versão de cada (limpar_jarvas_eventos e a do nome SECURITY DEFINER e fechadas a quem está logado), a coluna
+  operator_auth_id, sem a processado, as RESTRICTIVE sem update e sem delete, os CHECK de tamanho, os gatilhos
+  jarvas_eventos_autor_do_login e clientes_anonimizado_limpa_eventos ligados, o agendamento limpar-jarvas-eventos
+  ativo às 7h30 UTC, vigia sem diferença e a 20270220 registrada.
+- Falta o dono: recarregar as abas do caixa e do celular abertas antes do deploy.
 ## Rodada 220, trilha de eventos do Jarvas honesta, 2026-12-21
 - Frente 4 do raio-x do Jarvas (E-1, E-3, E-5, E-7, E-10). Decisão do dono: eventos apagados depois de 90 dias, o
   registro de quem viu o CPF fica 1 ano, o nome do cliente sai na anonimização.
