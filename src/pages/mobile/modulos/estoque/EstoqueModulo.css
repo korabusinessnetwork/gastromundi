@@ -168,3 +168,25 @@
     transition: none;
   }
 }
+
+/* ── Quem liberou a contagem (TD036, rodada 209) ──────────────── */
+
+.estoque-modulo__liberado {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-sm, 0.875rem);
+  font-weight: 600;
+  color: var(--gm-green);
+}
+
+.estoque-modulo__liberado svg {
+  flex-shrink: 0;
+}
+
+/* ── A seta do cabeçalho parada enquanto grava (revisão de segurança, rodada 209) ── */
+
+.estoque-modulo .mod-header__voltar:disabled {
+  opacity: 0.5;
+}

@@ -503,9 +503,8 @@
   line-height: var(--lh-base);
 }
 
-/* Feedback de senha incorreta/autorizada (eram 14px literais). */
-.cart-panel__senha-erro,
-.cart-panel__senha-ok {
+/* Feedback de senha incorreta e da recusa do banco (eram 14px literais). */
+.cart-panel__senha-erro {
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
 }
@@ -873,18 +872,12 @@
   color: var(--gm-text);
 }
 
-.cart-panel__senha-input--ok { border-color: var(--gm-green); }
 .cart-panel__senha-input[aria-invalid="true"] { border-color: var(--gm-red); }
 
 .cart-panel__senha-olho { color: var(--gm-muted); }
 
 .cart-panel__senha-erro {
   color: var(--gm-red);
-  font-weight: 600;
-}
-
-.cart-panel__senha-ok {
-  color: var(--gm-green);
   font-weight: 600;
 }
 

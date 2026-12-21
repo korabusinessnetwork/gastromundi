@@ -22,7 +22,23 @@ vi.mock("@/context/AppContext", async () => {
   return { ...ganchosDoMock, AppProvider: ({ children }) => children };
 });
 
+// A contagem pede a senha de um gerente ou admin antes de contar, conferida no
+// banco (liberar_estoque, TD036 parte 3, rodada 209).
+vi.mock("@/features/estoque/dados/saldos", () => ({
+  liberarEstoqueNoBanco: vi.fn(),
+  bloquearEstoqueNoBanco: vi.fn(() => Promise.resolve({ data: null, error: null })),
+}));
+vi.mock("@/features/sessao/dados/adminAuth", () => ({
+  verificarSenhaAdmin: vi.fn(() => Promise.resolve({ ok: true, erro: null })),
+}));
+
 import { setAppMock } from "@/test/mockApp";
+import { liberarEstoqueNoBanco, bloquearEstoqueNoBanco } from "@/features/estoque/dados/saldos";
+import {
+  LIBERACAO_VENCIDA,
+  ESTOQUE_SEM_INTERNET,
+  SENHA_RECUSADA_NO_ESTOQUE,
+} from "@/features/estoque/regras/liberacaoEstoque";
 import EstoqueModulo, { controlaEstoque } from "./EstoqueModulo";
 
 /** Insumo: tem linha na tabela `estoque`, controla saldo. */
@@ -32,10 +48,20 @@ const FEIJOADA = { id: 2, name: "Feijoada", unidade_estoque: "un" };
 
 let updateEstoque;
 
+const LIBEROU = { data: { liberado: true, autorizado_por: "Gil Gerente", ate: "2026-12-18T22:00:00Z" }, error: null };
+
 beforeEach(() => {
   vi.clearAllMocks();
   updateEstoque = vi.fn(() => Promise.resolve({ error: null }));
+  liberarEstoqueNoBanco.mockResolvedValue(LIBEROU);
 });
+
+/** Iniciar contagem pede a senha: digita a do gerente e libera. */
+async function iniciarContagemLiberada(senha = "senha-do-gil") {
+  fireEvent.click(screen.getByRole("button", { name: /Iniciar contagem/ }));
+  fireEvent.change(screen.getByLabelText(/Senha do gerente ou admin/), { target: { value: senha } });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Liberar" })); });
+}
 
 function montar({ products = [CAFE, FEIJOADA], estoque = { 1: 0 }, estoqueMinimos = { 1: 5 } } = {}) {
   setAppMock({ products, estoque, estoqueMinimos, updateEstoque, loading: false });
@@ -134,7 +160,7 @@ describe("EstoqueModulo, ordem alfabética dentro do mesmo grupo", () => {
  */
 describe("EstoqueModulo, contagem de produto que não controlava estoque", () => {
   async function contar(nome, valor) {
-    fireEvent.click(screen.getByRole("button", { name: /Iniciar contagem/ }));
+    await iniciarContagemLiberada();
     fireEvent.change(screen.getByLabelText(`Quantidade contada de ${nome}`), { target: { value: valor } });
   }
 
@@ -201,8 +227,8 @@ describe("EstoqueModulo, contagem não muda debaixo do operador", () => {
     view.rerender(<EstoqueModulo onVoltar={vi.fn()} />);
   }
 
-  const contar = (nome, valor) => {
-    fireEvent.click(screen.getByRole("button", { name: /Iniciar contagem/ }));
+  const contar = async (nome, valor) => {
+    await iniciarContagemLiberada();
     fireEvent.change(screen.getByLabelText(`Quantidade contada de ${nome}`), { target: { value: valor } });
   };
 
@@ -211,7 +237,7 @@ describe("EstoqueModulo, contagem não muda debaixo do operador", () => {
 
   it("venda no meio da contagem não muda a diferença já revisada", async () => {
     const view = montar({ estoque: { 1: 20 }, estoqueMinimos: { 1: 5 } });
-    contar("Café", "18");
+    await contar("Café", "18");
     fireEvent.click(screen.getByRole("button", { name: /Revisar ajustes/ }));
     expect(cartao("Café")).toHaveTextContent("Diferença-2 kg");
 
@@ -228,7 +254,7 @@ describe("EstoqueModulo, contagem não muda debaixo do operador", () => {
 
   it("item não desaparece da lista de ajustes quando o saldo bate no valor contado", async () => {
     const view = montar({ estoque: { 1: 20 }, estoqueMinimos: { 1: 5 } });
-    contar("Café", "18");
+    await contar("Café", "18");
     fireEvent.click(screen.getByRole("button", { name: /Revisar ajustes/ }));
 
     // O saldo do sistema caiu para exatamente 18 — a diferença "some".
@@ -242,13 +268,13 @@ describe("EstoqueModulo, contagem não muda debaixo do operador", () => {
     expect(updateEstoque).toHaveBeenCalledWith(1, 18);
   });
 
-  it("lista não se reordena no meio da contagem", () => {
+  it("lista não se reordena no meio da contagem", async () => {
     const view = montar({
       products: [CAFE, ARROZ],
       estoque: { 1: 20, 5: 30 },
       estoqueMinimos: { 1: 5, 5: 5 },
     });
-    contar("Café", "18");
+    await contar("Café", "18");
     expect(nomesNaOrdem()).toEqual(["Arroz", "Café"]);
 
     // O café zerou no sistema: sem a foto, ele viraria "Ruptura" e pularia para
@@ -266,7 +292,7 @@ describe("EstoqueModulo, contagem não muda debaixo do operador", () => {
 
   it("depois de gravar, a tela volta a mostrar o saldo ao vivo", async () => {
     const view = montar({ estoque: { 1: 20 }, estoqueMinimos: { 1: 5 } });
-    contar("Café", "18");
+    await contar("Café", "18");
     fireEvent.click(screen.getByRole("button", { name: /Revisar ajustes/ }));
     await gravar();
 
@@ -275,9 +301,9 @@ describe("EstoqueModulo, contagem não muda debaixo do operador", () => {
     expect(cartao("Café").querySelector(".estoque-modulo__qtd")).toHaveTextContent("17");
   });
 
-  it("cancelar a contagem também solta a foto", () => {
+  it("cancelar a contagem também solta a foto", async () => {
     const view = montar({ estoque: { 1: 20 }, estoqueMinimos: { 1: 5 } });
-    contar("Café", "18");
+    await contar("Café", "18");
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
     chegaDoRealtime(view, { estoque: { 1: 17 } });
@@ -293,12 +319,182 @@ describe("EstoqueModulo, as mesmas regras do computador", () => {
     expect(cartao("Café")).toHaveTextContent("Ruptura");
   });
 
-  it("número negativo na contagem não vira ajuste de saldo", () => {
+  it("número negativo na contagem não vira ajuste de saldo", async () => {
     montar({ estoque: { 1: 20 }, estoqueMinimos: { 1: 5 } });
-    fireEvent.click(screen.getByRole("button", { name: /Iniciar contagem/ }));
+    await iniciarContagemLiberada();
     fireEvent.change(screen.getByLabelText("Quantidade contada de Café"), { target: { value: "-5" } });
 
     // Antes "-5" virava zero e o saldo de 20 ia para 0 na revisão.
     expect(screen.getByRole("button", { name: /Revisar ajustes/ })).toBeDisabled();
+  });
+});
+
+/**
+ * TD036, terceira parte (rodada 209): a contagem pelo celular gravava o saldo
+ * absoluto sem senha nenhuma. Agora pede a senha de um gerente ou admin antes
+ * de contar, a mesma liberação do computador, conferida no banco; a contagem
+ * grava pela função que só aceita com a liberação no prazo.
+ */
+describe("EstoqueModulo, a contagem pede a senha antes de contar", () => {
+  it("Iniciar contagem pede a senha primeiro, e só depois abre os campos", async () => {
+    montar({ estoque: { 1: 20 }, estoqueMinimos: { 1: 5 } });
+    fireEvent.click(screen.getByRole("button", { name: /Iniciar contagem/ }));
+
+    expect(screen.getByLabelText(/Senha do gerente ou admin/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Quantidade contada de Café")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Liberar" })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText(/Senha do gerente ou admin/), { target: { value: "senha-do-gil" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Liberar" })); });
+
+    expect(liberarEstoqueNoBanco).toHaveBeenCalledWith("senha-do-gil");
+    expect(screen.getByLabelText("Quantidade contada de Café")).toBeInTheDocument();
+    expect(screen.getByText(/Liberado por Gil Gerente/)).toBeInTheDocument();
+  });
+
+  it("senha errada fica no campo da senha e não abre a contagem", async () => {
+    liberarEstoqueNoBanco.mockResolvedValue({ data: { liberado: false, recusa: "senha_incorreta" }, error: null });
+    montar();
+    await iniciarContagemLiberada("errada");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(SENHA_RECUSADA_NO_ESTOQUE);
+    expect(screen.queryByLabelText("Quantidade contada de Café")).not.toBeInTheDocument();
+  });
+
+  it("sem internet diz que precisa de conexão", async () => {
+    liberarEstoqueNoBanco.mockResolvedValue({ data: null, error: { message: "TypeError: Failed to fetch" } });
+    montar();
+    await iniciarContagemLiberada();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(ESTOQUE_SEM_INTERNET);
+  });
+
+  it("Cancelar na senha volta para a lista", () => {
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: /Iniciar contagem/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByLabelText(/Senha do gerente ou admin/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Iniciar contagem/ })).toBeInTheDocument();
+  });
+
+  it("gravou a contagem: a liberação acaba junto", async () => {
+    montar({ estoque: { 1: 20 }, estoqueMinimos: { 1: 5 } });
+    await iniciarContagemLiberada();
+    fireEvent.change(screen.getByLabelText("Quantidade contada de Café"), { target: { value: "18" } });
+    fireEvent.click(screen.getByRole("button", { name: /Revisar ajustes/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Confirmar e gravar/ })); });
+
+    expect(updateEstoque).toHaveBeenCalledWith(1, 18);
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancelar a contagem também acaba com a liberação", async () => {
+    montar();
+    await iniciarContagemLiberada();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+
+  it("sair da tela no meio da contagem acaba com a liberação", async () => {
+    const { unmount } = montar();
+    await iniciarContagemLiberada();
+    unmount();
+
+    expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1);
+  });
+
+  it("a liberação vencida na gravação pede a senha de novo e grava o que faltou", async () => {
+    const PAO = { id: 8, name: "Pão", unidade_estoque: "un" };
+    updateEstoque = vi.fn()
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: { code: "liberacao_vencida", message: LIBERACAO_VENCIDA } })
+      .mockResolvedValue({ error: null });
+    montar({ products: [CAFE, PAO], estoque: { 1: 20, 8: 10 }, estoqueMinimos: { 1: 5, 8: 5 } });
+    await iniciarContagemLiberada();
+    fireEvent.change(screen.getByLabelText("Quantidade contada de Café"), { target: { value: "18" } });
+    fireEvent.change(screen.getByLabelText("Quantidade contada de Pão"), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: /Revisar ajustes/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Confirmar e gravar/ })); });
+
+    // Parou no que venceu e pediu a senha de novo, dizendo por quê.
+    expect(updateEstoque).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText(/Senha do gerente ou admin/)).toBeInTheDocument();
+    expect(screen.getByText(LIBERACAO_VENCIDA)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Senha do gerente ou admin/), { target: { value: "senha-do-gil" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Liberar" })); });
+
+    // De volta à revisão, só com o que não gravou.
+    const botao = screen.getByRole("button", { name: /Confirmar e gravar/ });
+    expect(botao).toHaveTextContent("(1)");
+    await act(async () => { fireEvent.click(botao); });
+    expect(updateEstoque).toHaveBeenLastCalledWith(8, 7);
+    expect(screen.getByText(/Contagem gravada/)).toBeInTheDocument();
+  });
+
+  it("sem internet na gravação, a frase diz que precisa de conexão e os itens ficam para tentar de novo", async () => {
+    updateEstoque = vi.fn(() => Promise.resolve({ error: { code: "sem_conexao", message: ESTOQUE_SEM_INTERNET } }));
+    montar({ estoque: { 1: 20 }, estoqueMinimos: { 1: 5 } });
+    await iniciarContagemLiberada();
+    fireEvent.change(screen.getByLabelText("Quantidade contada de Café"), { target: { value: "18" } });
+    fireEvent.click(screen.getByRole("button", { name: /Revisar ajustes/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Confirmar e gravar/ })); });
+
+    expect(screen.getByText(ESTOQUE_SEM_INTERNET)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Confirmar e gravar/ })).toHaveTextContent("(1)");
+  });
+});
+
+/**
+ * Revisão de segurança da rodada 209 (A-2): durante "Gravando…" só o Voltar do
+ * rodapé ficava desabilitado. A seta do cabeçalho saía da tela, a saída apagava
+ * a liberação no banco (bloquear_estoque) e os ajustes seguintes do laço caíam
+ * em liberação vencida: a contagem ficava gravada pela metade, sem aviso.
+ */
+describe("EstoqueModulo, sair da tela no meio da gravação (revisão de segurança da rodada 209)", () => {
+  const PAO = { id: 8, name: "Pão", unidade_estoque: "un" };
+
+  /** Conta Café e Pão e manda gravar, com a gravação do Café a caminho. */
+  async function gravarComOPrimeiroACaminho() {
+    let chegar;
+    updateEstoque = vi.fn()
+      .mockReturnValueOnce(new Promise((resolve) => { chegar = resolve; }))
+      .mockResolvedValue({ error: null });
+    const r = montar({ products: [CAFE, PAO], estoque: { 1: 20, 8: 10 }, estoqueMinimos: { 1: 5, 8: 5 } });
+    await iniciarContagemLiberada();
+    fireEvent.change(screen.getByLabelText("Quantidade contada de Café"), { target: { value: "18" } });
+    fireEvent.change(screen.getByLabelText("Quantidade contada de Pão"), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: /Revisar ajustes/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Confirmar e gravar/ })); });
+    expect(screen.getByRole("button", { name: /Gravando/ })).toBeDisabled();
+    return { ...r, chegar: (resposta) => act(async () => { chegar(resposta); }) };
+  }
+
+  const setaDoCabecalho = () => document.querySelector(".mod-header__voltar");
+
+  it("enquanto grava, a seta do cabeçalho fica desabilitada, como o Voltar do rodapé", async () => {
+    const { chegar } = await gravarComOPrimeiroACaminho();
+
+    expect(setaDoCabecalho()).toBeDisabled();
+
+    await chegar({ error: null });
+    expect(screen.getByText(/Contagem gravada: 2 itens ajustados/)).toBeInTheDocument();
+    expect(setaDoCabecalho()).not.toBeDisabled();
+  });
+
+  it("saiu da tela com a gravação a caminho: o resto da contagem grava, e só depois a liberação sai do banco", async () => {
+    const { chegar, unmount } = await gravarComOPrimeiroACaminho();
+
+    unmount();
+    expect(bloquearEstoqueNoBanco).not.toHaveBeenCalled();
+
+    await chegar({ error: null });
+    await vi.waitFor(() => expect(bloquearEstoqueNoBanco).toHaveBeenCalledTimes(1));
+    expect(updateEstoque).toHaveBeenCalledTimes(2);
+    expect(updateEstoque).toHaveBeenLastCalledWith(8, 7);
+    // A liberação saiu do banco depois do último ajuste, não no meio do laço.
+    expect(bloquearEstoqueNoBanco.mock.invocationCallOrder[0]).toBeGreaterThan(updateEstoque.mock.invocationCallOrder[1]);
   });
 });

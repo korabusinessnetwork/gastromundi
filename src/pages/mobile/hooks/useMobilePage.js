@@ -25,6 +25,8 @@ import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
+import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { formatarReais } from "@/lib/dinheiro";
 import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
@@ -41,7 +43,7 @@ export function useMobilePage() {
   const { redeOnline } = useOffline();
   const { ponteEndereco } = useConfig();
   const { products, categoriaGrupoMap } = useCatalogo();
-  const { pending, addPending, updatePending, lancadas, addLancada } = useComandas();
+  const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha } = useComandas();
   const { caixaAberto, sales, sessaoAbertaEm } = useCaixa();
   // Grupos de escolha (sabor, ponto, tamanho), pela mesma carga do PDV do
   // computador (rodada 195, C8), com a última carga boa guardada no aparelho
@@ -249,7 +251,12 @@ export function useMobilePage() {
       };
       const { error } = await addPending(order);
       if (error) throw error;
-      logAction("comanda:abrir", { comanda: nomeComanda, mesa });
+      // Rodada 220 (E-10): o usuário vem na frente, como no computador. Sem ele,
+      // o banco gravava a ação como autor e "[object Object]" como a ação.
+      logAction(currentUser?.username, "comanda:abrir", {
+        msg: `Comanda aberta: ${nomeComanda}`, name: currentUser?.name, role: currentUser?.role,
+        comanda: nomeComanda, mesa,
+      });
     } else {
       // Preenche mesa/apelido só se ainda estiverem vazios na comanda — não
       // sobrescreve o que já foi definido antes (mesmo critério dos dois).
@@ -288,9 +295,10 @@ export function useMobilePage() {
       // da fila para sempre.
       if (error) throw error;
       addLancada(order.id);
-      logAction("itens:lancar", {
-        comanda: nomeComanda,
-        qtd: novos.length,
+      logAction(currentUser?.username, "itens:lancar", {
+        msg: `Itens lançados na ${fmtComanda(nomeComanda)} · ${novos.length} tipo(s) · ${formatarReais(novoTotal)}`,
+        name: currentUser?.name, role: currentUser?.role,
+        comanda: nomeComanda, qtd: novos.length, total: novoTotal,
       });
       updatedOrder = {
         ...order,
@@ -427,7 +435,7 @@ export function useMobilePage() {
     buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas,
     setShowEsperas, detalheComanda, setDetalheComanda, detalheVisible, setDetalheVisible,
     currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco,
-    products, categoriaGrupoMap, pending, addPending, updatePending, lancadas, addLancada,
+    products, categoriaGrupoMap, pending, addPending, updatePending, cancelarItensComSenha, lancadas, addLancada,
     caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda,
     lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio,
     navigate, detalheTimer, abrirDetalhe, fecharDetalhe, abertas, mapa, comandaEmEdicao,

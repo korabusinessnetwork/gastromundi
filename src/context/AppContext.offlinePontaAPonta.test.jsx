@@ -67,8 +67,13 @@ const mockSupabase = vi.hoisted(() => {
       upsert: () => resposta(() => ({ data: null, error: null })),
       update: () => resposta(() => ({ data: [], error: null })),
       delete: () => {
+        // Rodada 220: a exclusão da comanda pede de volta a linha apagada, e o
+        // banco devolve, como o PostgREST com select("id").
         const b = resposta(() => {
-          if (tabela === "pending") banco.comandasApagadas.push(b.__id);
+          if (tabela === "pending") {
+            banco.comandasApagadas.push(b.__id);
+            return { data: [{ id: b.__id }], error: null };
+          }
           return { data: null, error: null };
         });
         const eqOriginal = b.eq;
@@ -261,6 +266,37 @@ describe("fila offline de ponta a ponta (tarefa 2.9)", () => {
     expect(banco.saldo.get(1)).toBe(48);
     expect(banco.saldo.get(4)).toBe(37);
     expect(banco.comandasApagadas).toEqual(["comanda-12"]);
+  });
+
+  // TD038 (rodada 206): a venda guardada na fila leva o combo de cada item, e
+  // a gravação depois manda a composição, como a gravação com internet.
+  it("a venda com combo feita sem internet grava a composição do item quando a rede volta", async () => {
+    const app = montar();
+    await act(async () => {});
+    const comCombo = {
+      ...VENDA,
+      id: "venda-offline-combo",
+      items: [{ id: 1, name: "Combo café", price: 12, qty: 1, combo: {
+        comboId: "c1",
+        produtos: [{ id: 4, nome: "Pão de queijo", quantidade: 2 }],
+        escolhas: [{ produtoId: 5, nome: "Leite", qtd: 1, preco: 0, grupoId: "g1", regra: "soma" }],
+      } }],
+    };
+
+    await rede(false);
+    await act(async () => { await app.current.addSale(comCombo); });
+    expect(banco.vendaItens).toHaveLength(0);
+
+    await rede(true);
+
+    expect(banco.vendaItens).toEqual([expect.objectContaining({
+      product_id: 1,
+      composicao: {
+        produtos: [{ id: 4, quantidade: 2, nome: "Pão de queijo" }],
+        escolhas: [{ produtoId: 5, qtd: 1, nome: "Leite" }],
+      },
+    })]);
+    expect(app.current.pendenciasOffline).toBe(0);
   });
 
   it("a baixa que chegou ao banco mas perdeu a resposta não desconta duas vezes", async () => {

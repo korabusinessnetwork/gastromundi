@@ -3,6 +3,273 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## X. Avisos do Jarvas que valem a pena (rodada 219)
+
+1. **Aplicar a migration `20270219_jarvas_avisos_que_valem` depois do deploy do app.** O app novo funciona com e sem ela.
+   Ela fecha as cópias abertas repetidas dos avisos (hoje 87 abertos em 80 situações) e os avisos diários que viram o
+   resumo da semana, e cria o índice de um aviso aberto por situação.
+2. **Decidir (resíduo 14 da spec):** tirar o garçom da baixa recusada? Ele nunca baixa estoque no app, e com o limite
+   por pessoa e o aviso agrupado não consegue mais esconder a falha de verdade. Recomendação: tirar, junto com a 217.
+3. **Saber:** o sino continua aparecendo para todos até a rodada 217, que o deixa só para quem tem a permissão Jarvas.
+
+## W. Trilha de eventos do Jarvas honesta (rodada 220)
+
+1. **[feito em 2026-12-21, com a sua autorização, depois do deploy do app; conferido: as três funções iguais às da migration, uma versão de cada, a limpeza e a do nome fechadas a quem está logado, a coluna do login, a coluna processado fora, a gerência sem alterar nem apagar, os dois limites de tamanho, os dois gatilhos ligados, a limpeza agendada todo dia às 7h30 UTC, o vigia sem diferença e com a 20270220 registrada. Agora: recarregar as abas do caixa e do celular]** **Aplicar a migration `20270220_jarvas_trilha_de_eventos` depois do deploy do app** e recarregar as abas do caixa e do
+   celular abertas antes do deploy. O app novo funciona com e sem ela.
+2. **Saber:** a limpeza roda todo dia às 4h30 de Brasília e apaga os eventos com mais de 90 dias (o registro de quem viu
+   o CPF fica 1 ano). Na primeira vez, apaga quase todos os eventos de hoje, que são de julho a setembro; o motor do
+   Jarvas lê só 7 dias e nenhuma tela muda.
+3. **Opcional, escrita em produção:** limpar o nome dos 3 eventos de cliente antigos e corrigir as 49 atividades do
+   celular gravadas com os argumentos trocados, com as consultas prontas da seção 9 de `specs/jarvas-trilha-de-eventos.md`.
+4. **Ficaram no backlog:** um estabelecimento fazer as gravações de outro falharem plantando números (TD054, agora
+   alto, provado na rodada 220), o CPF inteiro no "CPF na nota" e pela API (TD056) e o usuário de acesso trocável
+   (TD057).
+
+## V. Nota fiscal (NFC-e): o caminho até a primeira nota (raio-x de 2026-12-20)
+
+Relatório completo em `docs/09_BACKLOG/raio-x-nota-fiscal-2026-12-20.md` (caminho de 13 passos, 14 frentes, perguntas
+ao contador e custo) e os 76 achados em `raio-x-nota-fiscal-2026-12-20-achados.md`.
+
+1. **Decidido (2026-12-21):** o pacote libera a nota (o adicional `nfe` sai do caminho); sem internet, a nota sai
+   depois, com a hora do envio; **nenhuma nota de teste é emitida até haver um cliente real**.
+2. **Quando houver o cliente real:** o certificado A1 e-CNPJ dele (pago por ele), a Inscrição Estadual, o
+   credenciamento como emissor de NFC-e e o CSC no portal da Receita Estadual (gratuitos).
+3. **Mandar ao contador** as 12 perguntas da seção "Perguntas ao contador" do relatório (Inscrição Estadual e
+   regime, sequência de numeração, tabela de impostos por grupo de produto, IBS e CBS para o Simples em 2027,
+   taxa de serviço, cortesia, nota sem internet, inutilização, série de teste, cancelamento, tributos
+   aproximados, cartão e vale refeição).
+4. **Decidir depois:** reenvio das notas pelo servidor com pg_cron; CNPJ da Kora como responsável técnico;
+   travar a nota para o regime normal até IBS e CBS; nota fiscal no delivery (sessão do delivery).
+
+## U. Cadastro do cardápio pelo PDF com o Jarvas (rodada 218)
+
+1. **[feito em 2026-12-21, com a sua autorização, depois do deploy do app; conferido: as cinco funções iguais às da migration, uma versão de cada, só para quem está logado (a de quem pode cadastrar, nem isso), as duas tabelas com RLS e a regra de isolamento, só leitura para quem está logado, o vigia sem diferença e com a 20270218 registrada]** **Aplicar a migration `20270218_jarvas_importacao_de_cardapio` depois do deploy do app.** O app novo funciona
+   com e sem ela; sem ela, a importação recusa (falha fechada). Nada aparece para quem usa até a rodada 217
+   pôr o botão no painel do Jarvas.
+2. **Publicar a função `jarvas-ler-cardapio`** (`supabase functions deploy jarvas-ler-cardapio --no-verify-jwt`),
+   depois da migration, com a mesma chave `ANTHROPIC_API_KEY` do Jarvas (de preferência já a chave do
+   workspace só do Jarvas, seção T). Ela só lê um PDF depois que a pessoa confirma gastar 1 pergunta do dia.
+3. **Saber:** a tela de Usuários ganha a permissão "Jarvas, o assistente", ligada para admin e gerente. O Desfazer
+   de uma importação só desliga os produtos criados (sua decisão), por 24 horas e uma vez.
+4. Ficaram no backlog: o app escolher o número de cada produto novo (TD054, decisão sua) e os resíduos da
+   importação (TD055).
+
+## T. Jarvas: avaliação, alerta, teto de gasto e frases de teste (rodadas 216, 217 e 221)
+
+1. **Rodar a avaliação do Jarvas (28 perguntas, rodadas 216 e 221)** no seu computador, com a chave
+   "jarvas-avaliacao". Na `main` atualizada:
+   - primeiro `JARVAS_SO_CONTAR=1 node scripts/jarvas-avaliacao.mjs`, a contagem gratuita;
+   - depois `node scripts/jarvas-avaliacao.mjs`, a avaliação completa.
+
+   As rodadas já estão na `main` (decisão de 2026-12-21). Sem 28 de 28, só a função nova do Jarvas não sobe.
+2. **Alerta por e-mail no Sentry** (I-07): criar a regra de "novo problema". É condição para publicar a
+   função nova do Jarvas, porque a tela vai dizer "A equipe de suporte já foi avisada".
+3. **Workspace e chave só do Jarvas no console da Anthropic**, com teto de US$ 50 por mês e alertas por
+   e-mail em US$ 10 e US$ 25. Trocar o segredo `ANTHROPIC_API_KEY` do Supabase pela chave nova. Apagar a
+   chave antiga.
+4. **Depois da rodada 221**: rodar uma vez a medição real de tokens (contagem gratuita e a avaliação com o
+   gasto impresso). Ela fecha os limites de 10 e 50 perguntas livres por dia.
+5. **Antes de a resposta direta ao texto digitado ligar (rodada 217)**: você, um gerente e um caixa
+   escrevem de 30 a 50 perguntas cada, do jeito que falam, para testar o reconhecimento.
+
+## S. Quantidade do subproduto com a senha e o estoque respeitando a mensalidade (rodada 214, TD048 item 1)
+
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: as cinco funções iguais às da migration, uma versão de cada e só para quem está logado, o gatilho do saldo do subproduto ligado, a coluna e a regra de um item na trilha, a recusa da mensalidade nas três funções, o vigia sem diferença e com a 20270216 registrada. Agora: cada aparelho na versão nova]** **Aplicar a migration `20270216_estoque_de_subproduto_e_mensalidade` depois do deploy do app e com cada
+   aparelho na versão nova** (recarregar as abas e o Palm abertos antes do deploy). O app novo funciona com e sem
+   ela. A janela de subproduto de uma aba velha, depois da migration, não muda a quantidade até recarregar.
+2. **Saber:** mudar a quantidade em estoque de um subproduto (Cardápio, Subprodutos) passa a pedir a senha de um
+   gerente ou admin, a mesma liberação da tela de Estoque, e fica registrado quem liberou. Mudar nome, preço ou
+   mínimo não pede senha. Com a mensalidade bloqueada, o estoque também não baixa nem soma.
+3. Ficaram no backlog: pela API, a caixa ainda zera qualquer saldo com uma baixa grande (TD037), e as baixas não
+   limitam as casas decimais (TD048 item 4).
+
+## R. Abrir e fechar o caixa pelo banco e a gaveta conferida (rodada 213, TD046 e TD044)
+
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: abrir, fechar e a retirada iguais às da migration, só para quem está logado, o fechamento só pela função, a regra da caixa só com o endereço da ponte, o vigia sem diferença e com a 20270215 registrada. Agora: cada caixa na versão nova]** **Aplicar a migration `20270215_abrir_fechar_caixa_e_gaveta_no_banco` depois do deploy do app e com cada
+   caixa na versão nova** (recarregar, Atualizar, recarregar de novo). A aba velha da caixa não abre nem
+   fecha o caixa até recarregar, sem gravar nada pela metade.
+2. **Saber:** abrir e fechar o caixa passam a ser gravados pelo próprio sistema, com a hora do servidor; a
+   retirada maior que o dinheiro na gaveta é recusada também pelo sistema; Abrir e Fechar Caixa somem da
+   barra lateral para quem não pode usar.
+3. Ficaram no backlog: a gaveta da tela do delivery e a do Painel sem os limites novos (TD053) e a gravação
+   da venda que confia no aparelho (TD052).
+
+## Q. Cancelamentos no relatório e quem autorizou (rodada 215, TD041 e TD042)
+
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: a gravação da venda igual à da migration, a coluna nova, as travas de mudar e apagar item de venda, o vigia sem diferença e com a 20270217 registrada]** **Aplicar a migration `20270217_venda_itens_cancelamento_autorizado_por` depois do deploy do app.** O app
+   novo funciona com e sem ela: sem ela, o nome de quem autorizou o item cancelado simplesmente não é gravado
+   na venda.
+2. **Saber:** a aba Cancelamentos do Relatório passa a mostrar também as comandas canceladas inteiras. Enquanto
+   elas carregam, ou se a leitura falhar, os números do topo avisam e o PDF e a planilha esperam, para não
+   sair um total menor.
+3. Ficou no backlog (TD052): a gravação da venda ainda aceita, pela API, a data, os pagamentos e o nome de
+   quem autorizou que o aparelho manda. Fecha com o fechamento de conta pelo banco.
+
+## P. Venda paga da fila sem internet nunca some (rodada 212, TD050)
+
+1. **Sem migration**: o merge na main publica a correção. Depois do deploy, cada aba de cada caixa na versão
+   nova (recarregar, esperar o aviso "Versão nova do sistema pronta", tocar em Atualizar e recarregar de
+   novo). A aba velha continua descartando o que o sistema recusa, inclusive o que a aba nova deixou
+   esperando no mesmo aparelho, e mostra a venda recusada com a frase da conta que não fecha.
+2. **Saber:** com a mensalidade bloqueada, o que foi feito sem internet espera no aparelho e sobe sozinho
+   quando a mensalidade é paga; com um garçom logado, as vendas esperam um caixa, gerente ou admin entrar; a
+   venda recusada por outro motivo fica no aviso com "Tentar de novo". O rodapé diz o que está esperando.
+3. Ficou no backlog (TD051): o banco não confere o estabelecimento das gravações; com duas abas de
+   estabelecimentos diferentes no mesmo endereço, sobra uma janela curta em que a gravação de uma vai para o
+   outro.
+
+## O. Limite de retirada pela soma do caixa aberto (rodada 211, TD047)
+
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: a função de retirada
+   igual à da migration, uma versão só, só para quem está logado, a conferência da senha fechada a todos os
+   logins, a trava de movimentos ligada, o vigia sem diferença e com a 20270214 registrada. Agora: cada caixa
+   na versão nova]** **Aplicar a migration `20270214_limite_de_retirada_por_caixa_aberto` só depois que o app novo estiver no
+   ar** (o merge na main publica o app) **e cada caixa na versão nova** (recarregar, esperar o aviso "Versão
+   nova do sistema pronta", tocar em Atualizar e recarregar de novo). Logo depois disso, de preferência com o
+   caixa fechado. O app novo funciona com e sem ela.
+2. **Saber:** até a migration, e no caixa que estiver aberto quando ela for aplicada, o pagamento de
+   entregador conta na soma da caixa, e ela pode precisar da senha do gerente depois de alguns pagamentos.
+   Some no próximo caixa aberto.
+3. **Saber:** a retirada sem senha de gerente ou admin passa a aparecer como autorizada por ele mesmo, e não
+   gasta o limite da caixa. Na janela, gerente e admin continuam digitando a senha quando a soma passa do
+   limite.
+4. Ficou no backlog (TD046): pela API, gravar uma data de abertura nova do caixa ainda zera a soma.
+
+## N. Desconto com a autorização registrada no banco (rodada 210, TD036 parte 4)
+
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: as três funções iguais
+   às da migration, a de autorizar só para quem está logado, a consulta do gatilho fechada ao visitante e ao
+   servidor, a tabela com isolamento por estabelecimento e leitura só da gerência, o gatilho da venda ligado,
+   o vigia sem diferença e com a 20270213 registrada. O número mudou de 20270212 para 20270213 porque a sessão
+   do delivery usou o 20270212]** **Aplicar a migration `20270213_desconto_com_autorizacao` só depois que o app novo estiver no ar** (o
+   merge na main publica o app). O app novo funciona com e sem ela.
+2. **Agora: cada caixa na versão nova** (a migration já vale). Em cada computador e celular de caixa, e em cada aba do
+   sistema aberta nele: recarregar a página, esperar o aviso "Versão nova do sistema pronta" e tocar em
+   Atualizar; depois recarregar mais uma vez, com internet, e conferir que o aviso não volta. Se o aviso não
+   aparecer em meio minuto, a aba já está na versão nova. Recarregar sozinho não troca a versão. A aba velha
+   deixa de gravar venda com desconto depois da migration, e, se for ela que reenviar a fila, descarta a
+   venda com desconto que ficou guardada. Conferido em produção, só lendo: a última venda gravada é de
+   2026-08-10, então hoje não há venda na fila em risco.
+3. **Saber:** a venda com desconto feita sem internet que o sistema recusar fica guardada no aparelho, com um
+   aviso no canto de cima, até um gerente ou admin digitar a senha ali. Ela não entra no faturamento até
+   isso, e a receita no Financeiro espera junto.
+4. Ficaram no backlog: o preço calculado no servidor, sem o qual baixar o preço de um item pela API ainda dá
+   desconto sem senha (TD049), e a venda da fila descartada quando a mensalidade está bloqueada ou um garçom
+   está logado no aparelho (TD050).
+
+## M. Estoque com a senha conferida no banco (rodada 209, TD036 parte 3)
+
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: as sete funções iguais
+   às da migration, as duas internas fechadas para todos os logins, as quatro do app só para quem está
+   logado, a trava do saldo ligada, as quatro travas de saldo não numérico validadas, as duas tabelas com
+   isolamento por estabelecimento e o app só lendo a trilha, o vigia sem diferença e com a 20270211
+   registrada]** **Aplicar a migration `20270211_estoque_com_autorizacao` só depois que o app novo estiver no ar** (o
+   merge na main publica o app). O app novo funciona com e sem ela.
+2. **Agora: pedir para recarregarem as abas e os celulares abertos.** Até recarregar, a aba
+   velha não ajusta o saldo, o celular velho não grava a contagem e a planilha de estoque não importa (a
+   entrada da tela velha continua, sem trilha).
+3. **Confirmar:** a planilha de estoque, que só a admin importa, entra sem pedir senha, com a trilha
+   registrando a admin como quem importou e quem autorizou. A admin é quem cadastra as senhas, por isso a
+   senha ali seria só um passo a mais.
+4. Ficou no backlog (TD048): o saldo de subproduto ainda sem senha, a importação pela plataforma sem trilha,
+   o histórico de ajustes sem tela, e o teto fora da função nova. A soma e a baixa pelas funções da
+   devolução do cancelamento e da venda ficam no TD037.
+
+## L. Sangria com a senha conferida no banco e o limite de tentativas (rodada 208, TD036 parte 2 e TD043)
+
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: as quatro funções iguais
+   às da migration, a de registrar movimento só para quem está logado, o autorizador fechado para todos os
+   logins, a trava de caixa_movimentos ligada, a tabela de tentativas sem regra, o vigia sem diferença e com a
+   20270210 registrada]** **Aplicar a migration `20270210_sangria_com_autorizacao` só depois que o app novo estiver no ar** (o
+   merge na main publica o app). O app novo funciona com e sem ela.
+2. **Agora: pedir para recarregarem as abas abertas no caixa.** Até recarregar, a aba velha
+   não registra sangria, suprimento nem pagamento de entregador (o banco passa a recusar a gravação direta).
+3. **Saber:** no banco, gerente e admin passam sem senha acima do limite, com o próprio nome em "autorizado
+   por", porque o pagamento de entregador, na tela do delivery, não pede senha. Na janela de Movimento de
+   caixa a gerência digita a senha, como você decidiu. Fechar de vez depende de uma mudança no delivery
+   (TD045).
+4. Ficaram no backlog: a conta da gaveta no banco (TD044) e abrir e fechar o caixa por função do banco
+   (TD046).
+5. **[decidido em 2026-12-19: soma só das retiradas sem senha, por caixa aberto; feito na rodada 211, seção O]** **Decidir (TD047):** o limite da sangria vale por retirada. O caixa pode fazer várias retiradas abaixo do
+   limite, sem senha, e somar qualquer valor (fica registrado quem fez e o motivo). Quer que o banco some as
+   retiradas sem autorização da sessão e peça a senha quando a soma passar do limite? Minha recomendação:
+   sim, numa rodada curta depois do TD036, porque é o caminho comum para chegar ao que a senha quer impedir.
+
+## K. Cancelar comanda, item e venda com a senha conferida no banco (rodada 207, TD036 parte 1)
+
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: as onze funções iguais
+   às da migration, o autorizador fechado para todos os logins, as três de cancelar só para quem está logado,
+   a trava de `pending` e as duas da venda ligadas, as cinco colunas novas, o arquivo de comandas sem regra
+   de gravar, o vigia sem diferença e com a 20270209 registrada]** **Aplicar a migration
+   `20270209_cancelar_comanda_e_item_com_autorizacao` só depois que o app novo estiver no ar** (o merge na main publica o app). Era 20270207; mudou de número porque a segurança do delivery
+   entrou na main com a 20270207 e a 20270208. O app novo funciona com e sem ela: sem as funções no banco,
+   cancela pelo caminho de antes, sem a fila.
+2. **Agora: pedir para recarregarem as abas abertas** (havia 13 comandas abertas na hora de aplicar) no caixa e nos celulares dos garçons.
+   Até recarregar, a aba velha não cancela item (a tela avisa que não foi possível), e no cancelamento da
+   comanda inteira ela apaga a comanda sem a marca de cancelada no arquivo. Cancelar venda fechada continua
+   funcionando na aba velha.
+3. **Decidir:** chavear o arquivo de comandas (`comandas_arquivadas`) por estabelecimento e id. Hoje a cópia
+   de uma comanda que sai com o id já usado ganha um sufixo, e isso fecha os casos achados na revisão; a
+   chave por estabelecimento fecharia de vez, ao custo de uma mudança de esquema.
+4. **[decidido em 2026-12-18: corrigir agora; feito no código na rodada 208, seção L]** **Decidir (TD043):** hoje acertar a senha de gerente zera o contador de tentativas erradas, em todas as
+   telas. Quem já sabe uma senha de gerência pode intercalar acertos e chutes para descobrir a senha de
+   outro gerente ou do admin, sem nunca ser bloqueado. A correção é o acerto não zerar as falhas do minuto;
+   o custo é um gerente que errou quatro vezes e acertou ficar a um erro do bloqueio até o minuto passar.
+   Minha recomendação: corrigir agora, junto com a parte 2 (sangria), que mexe na mesma conferência.
+5. As partes 2 (sangria), 3 (estoque) e 4 (desconto e acréscimo) do TD036 vêm nas próximas rodadas, nesta
+   ordem. A trava completa da comanda (apagar ou baixar item ativo pela API) ficou registrada como TD040.
+
+## K. Cancelar venda do delivery devolve tudo ao estoque (TD039, 2026-12-19)
+
+1. **[feito em 2026-12-19, com a sua autorização, depois do deploy do app; conferido: vigia sem diferença e com a
+   20270212 registrada, a venda do delivery usa a composição, a função nova fechada ao app]** **Aplicar a migration `20270212_delivery_venda_com_composicao`** e conferir a função e as permissões. A
+   ordem é livre: o app não muda nesta rodada. Até aplicar, cancelar uma venda do delivery com combo ou
+   escolha devolve só o produto principal (hoje não há nenhuma venda do delivery em produção).
+
+## J. Segurança do delivery, teste de intrusão de 2026-12-18 (outra sessão)
+
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; cada uma numa transação, sem erro;
+   conferido: vigia sem diferença e com a 20270208 registrada, funções públicas abertas ao visitante e
+   auxiliares fechadas, funcionário só lê e atualiza o pedido, gatilhos novos ligados, cardápio das duas lojas
+   abrindo como visitante]** **Aplicar no Supabase, nesta ordem, depois do deploy do app:** `20270204_delivery_revisao_pedido`,
+   `20270205_delivery_venda_completa`, `20270207_delivery_seguranca_pedido` e
+   `20270208_seguranca_referencias_e_login`. A 20270207 recusa aplicar sem a 20270204 e a 20270205, e a
+   20270208 recusa sem a 20270207. O app funciona antes e depois delas.
+2. **[feito em 2026-12-18: tudo zero, nenhum dado ruim, nenhuma referência entre estabelecimentos, nenhum
+   grupo em círculo e nenhum cardápio perto do saldo]** Ao aplicar, ler os avisos do fim de cada uma: a 20270207 conta pedidos com cidade gigante e escolhas fora
+   da forma já gravados (`SELECT public.delivery_gravados_fora_do_teto();`); a 20270208 conta referências
+   entre estabelecimentos, grupos em círculo (`SELECT public.referencias_entre_estabelecimentos();`) e
+   estabelecimentos com cardápio perto do saldo de 10000 subgrupos
+   (`SELECT * FROM public.cardapio_subgrupos_por_abertura();`). Nada é apagado; apagar é decisão sua.
+3. **Decidir:** exigir senha de gerente para cancelar pedido do delivery que já saiu para entrega (hoje o
+   caixa cancela sem autorização, e poderia ficar com o dinheiro de uma entrega paga em espécie).
+4. **Decidir:** ligar o desafio gratuito do Turnstile (Cloudflare) antes do pedido e da avaliação do cardápio
+   online. É a única barreira forte contra quem troca de endereço (vários IPv4, ou blocos /64 de um mesmo
+   /56) para ocupar o limite de pedidos da loja.
+5. **Decidir:** contar as opções, e não só os subgrupos, no saldo do cardápio online. Hoje um gerente que
+   monta muitos grupos ligados entre si com muitas opções ainda deixa o cardápio da própria loja pesado.
+6. **Decidir:** trocar o id do aparelho guardado no navegador do cliente. É a única forma de invalidar um id
+   que um funcionário tenha copiado antes da correção, ao custo do histórico de Meus pedidos.
+
+## I. Estoque do combo no cancelamento (rodada 206, TD038)
+
+1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app; conferido: a coluna e a trava
+   de tipo e tamanho, a gravação da venda igual com a coluna a mais, as regras de venda_itens, o vigia sem
+   diferença]** **Aplicar a migration `20270206_composicao_do_item_da_venda` (era 20270204; mudou de número porque a
+   revisão do delivery entrou na main com a 20270204 e a 20270205) logo depois que o app novo estiver no ar.**
+   O app funciona com e sem ela, mas cada venda feita antes de aplicar fica sem a composição do combo e, se
+   for cancelada, devolve ao estoque só o produto principal. As vendas antigas não têm como ser
+   recuperadas.
+2. **[sem decisão necessária, conferido em 2026-12-19: produção não tem nenhuma venda do delivery, e desde a
+   20270205 toda venda do delivery baixa o estoque. A outra metade, a função do delivery gravar a composição,
+   foi corrigida na migration 20270212]** **Decidir (TD039, fica com a sessão do delivery, pedido seu de 2026-12-18):** a venda do delivery entregue antes da migration 20270205 (revisão do delivery)
+   nunca baixou estoque, e cancelar uma delas devolve ao estoque o que nunca saiu. O cancelamento dessas
+   vendas antigas deve deixar de devolver? (As vendas do delivery novas baixam estoque; falta só a função do
+   delivery gravar a composição do combo, que é correção minha, sem decisão sua.)
+3. **[feito em 2026-12-18, pela outra sessão, com a sua autorização (seção J)]** As migrations do delivery
+   (20270204 e 20270205), da outra sessão, ainda não estavam em produção. A 20270206 não depende delas, nem
+   elas dela.
+
 ## H. Cancelar venda com a senha conferida no banco (rodada 205, TD035)
 
 1. **[feito em 2026-12-18, com a sua autorização, depois do deploy do app]** **Aplicar a migration

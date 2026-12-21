@@ -3,15 +3,19 @@ import { createPortal } from "react-dom";
 import {
   LuLock, LuLockOpen, LuEye, LuEyeOff, LuKeyRound
 } from "react-icons/lu";
+import { PRAZO_DA_LIBERACAO_MINUTOS } from "@/features/estoque/regras/liberacaoEstoque";
 
-// Janela que pede a senha para liberar a entrada no estoque.
+// Janela que pede a senha para liberar a entrada e o ajuste do estoque. A senha
+// é conferida no banco, que registra o gerente ou admin dono dela. Enquanto
+// confere, Cancelar e o clique fora ficam parados, como no celular: a resposta
+// que chega depois decide (revisão de segurança da rodada 209).
 export default function PopupAutorizacaoEstoque({ tela }) {
   const {
-    setShowAuth, senha, setSenha, senhaErro, setSenhaErro, senhaVis, setSenhaVis, verificando, confirmarSenha,
+    fecharAuth, senha, setSenha, senhaErro, setSenhaErro, senhaVis, setSenhaVis, verificando, confirmarSenha,
   } = tela;
   return createPortal(
         <div
-          {...fecharAoClicarFora(() => setShowAuth(false))}
+          {...fecharAoClicarFora(fecharAuth, !verificando)}
           className="estoque-view__auth-overlay"
         >
           <div className="estoque-view__auth-modal">
@@ -22,7 +26,9 @@ export default function PopupAutorizacaoEstoque({ tela }) {
               </div>
               <div>
                 <div className="estoque-view__auth-titulo">Liberar Entrada de Estoque</div>
-                <div className="estoque-view__auth-ajuda">Requer senha de administrador ou gerente</div>
+                <div className="estoque-view__auth-ajuda">
+                  Peça a senha de um gerente ou admin. Fica liberado até você bloquear, sair da tela ou passar {PRAZO_DA_LIBERACAO_MINUTOS} minutos sem gravar.
+                </div>
               </div>
             </div>
 
@@ -46,6 +52,7 @@ export default function PopupAutorizacaoEstoque({ tela }) {
                   type="button"
                   onClick={() => setSenhaVis(v => !v)}
                   className="estoque-view__senha-olho"
+                  aria-label={senhaVis ? "Ocultar senha" : "Mostrar senha"}
                 >
                   {senhaVis ? <LuEyeOff size={16} /> : <LuEye size={16} />}
                 </button>
@@ -60,7 +67,8 @@ export default function PopupAutorizacaoEstoque({ tela }) {
             {/* Botões */}
             <div className="estoque-view__auth-botoes">
               <button
-                onClick={() => setShowAuth(false)}
+                onClick={fecharAuth}
+                disabled={verificando}
                 className="estoque-view__auth-cancelar"
               >
                 Cancelar

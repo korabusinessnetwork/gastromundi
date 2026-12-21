@@ -1,11 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { registrarInsight, buscarInsights } = vi.hoisted(() => ({
-  registrarInsight: vi.fn(),
-  buscarInsights: vi.fn(),
-}));
+// Rodada 219 (M-3 do raio-x): os alertas imediatos passam pela função do banco
+// jarvas_registrar_alerta_estoque, que aceita qualquer cargo do estabelecimento.
+// Por padrão estes testes simulam o banco ANTES da 20270219 (a função não
+// existe), e o alerta cai no caminho de antes: a repetição pela chave e o
+// INSERT da tabela. `buscarInsights` continua sendo a lista de avisos abertos
+// que cada teste monta; a busca pela chave responde a partir dela.
+const FUNCAO_AUSENTE = { code: "PGRST202", message: "Could not find the function public.jarvas_registrar_alerta_estoque" };
+const { registrarInsight, buscarInsights, buscarAvisoAbertoPorChave, registrarAlertaEstoqueNoBanco } = vi.hoisted(() => {
+  const buscarInsights = vi.fn();
+  return {
+    registrarInsight: vi.fn(),
+    buscarInsights,
+    buscarAvisoAbertoPorChave: vi.fn(async (chave) => {
+      const { data } = (await buscarInsights()) ?? {};
+      return { existe: (data ?? []).some((i) => i?.origem?.chave === chave), error: null };
+    }),
+    registrarAlertaEstoqueNoBanco: vi.fn(async () => ({
+      data: null,
+      error: { code: "PGRST202", message: "Could not find the function public.jarvas_registrar_alerta_estoque" },
+    })),
+  };
+});
 
-vi.mock("@/features/jarvas/dados/jarvas", () => ({ registrarInsight, buscarInsights }));
+vi.mock("@/features/jarvas/dados/jarvas", () => ({ registrarInsight, buscarAvisoAbertoPorChave, registrarAlertaEstoqueNoBanco }));
 
 import { verificarEstoqueMinimo, verificarOversell, gerarAlertaEstoque, gerarAlertaOversell, gerarAlertaBaixaFalhou, decidirAlertaDeLote, iniciarLoteDeBaixas, fecharLoteDeBaixas, LIMIAR_FALHA_SISTEMICA, processarBaixaEstoque, isRpcAusente } from "./estoque";
 
@@ -117,6 +135,14 @@ describe("gerarAlertaEstoque", () => {
     await gerarAlertaEstoque({ produtoId: 2, nome: "Água", quantidade: 0, minimo: 10 }, "maria");
 
     expect(registrarInsight).toHaveBeenCalledWith(expect.objectContaining({ severidade: "danger" }));
+  });
+
+  it("A-2 da revisão de segurança: zerado, o título é \"Sem estoque\", o mesmo nome do motor e da tela de Estoque", async () => {
+    buscarInsights.mockResolvedValue({ data: [], error: null });
+
+    await gerarAlertaEstoque({ produtoId: 2, nome: "Água", quantidade: 0, minimo: 10 }, "maria");
+
+    expect(registrarInsight.mock.calls[0][0].titulo).toBe("Sem estoque: Água");
   });
 
   it("dedupe: não registra se já existe alerta aberto (novo/lido) para o mesmo produto", async () => {
@@ -594,5 +620,111 @@ describe("alertas de estoque dizem quem estava operando (TD021)", () => {
     await gerarAlertaBaixaFalhou({ produtoId: 1, nome: "Chopp", quantidade: 1, erro: null }, "joao");
     await fecharLoteDeBaixas("maria");
     expect(ultimo().origem.dados.operador).toBe("joao");
+  });
+});
+
+// Rodada 219, M-3 do raio-x: quando quem vende é o caixa, a regra do banco
+// recusava o INSERT do alerta (só gerente e admin gravam em jarvas_insights) e
+// o alerta sumia com um console.error. Agora o alerta vai pela função do banco,
+// que aceita qualquer cargo do estabelecimento, só com os tipos conhecidos, e
+// monta o texto lá, com o nome do produto e de quem vendeu tirados do banco. O
+// aparelho manda só ids e quantidades.
+describe("alertas imediatos pela função do banco (20270219)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    registrarAlertaEstoqueNoBanco.mockResolvedValue({ data: "gravado", error: null });
+  });
+
+  it("venda sem estoque: manda o produto e as quantidades, e não grava pela tabela", async () => {
+    await gerarAlertaOversell({ produtoId: 7, nome: "Chopp", vendido: 5, disponivel: 2 }, "carla");
+
+    expect(registrarAlertaEstoqueNoBanco).toHaveBeenCalledWith("oversell", { produto_id: 7, vendido: 5, disponivel: 2 });
+    expect(registrarInsight).not.toHaveBeenCalled();
+    expect(buscarAvisoAbertoPorChave).not.toHaveBeenCalled();
+  });
+
+  it("estoque no mínimo: manda só o produto, o banco lê o saldo e o mínimo dele", async () => {
+    await gerarAlertaEstoque({ produtoId: 1, nome: "Suco", quantidade: 5, minimo: 10 }, "carla");
+
+    expect(registrarAlertaEstoqueNoBanco).toHaveBeenCalledWith("minimo", { produto_id: 1 });
+    expect(registrarInsight).not.toHaveBeenCalled();
+  });
+
+  it("baixa recusada de produto e de subproduto, com o erro técnico só para o diagnóstico", async () => {
+    await gerarAlertaBaixaFalhou({ produtoId: 9, nome: "Chopp", quantidade: 3, erro: { message: "rls" } }, "carla");
+    await gerarAlertaBaixaFalhou({ subprodutoId: "s-9", nome: "Molho", quantidade: 0.5, erro: { code: "42501" } }, "carla");
+
+    expect(registrarAlertaEstoqueNoBanco).toHaveBeenNthCalledWith(1, "baixa_falhou", { produto_id: 9, quantidade: 3, erro: "rls" });
+    expect(registrarAlertaEstoqueNoBanco).toHaveBeenNthCalledWith(2, "baixa_falhou", { subproduto_id: "s-9", quantidade: 0.5, erro: "42501" });
+    expect(registrarInsight).not.toHaveBeenCalled();
+  });
+
+  it("falha sistêmica: um alerta, com os itens do lote", async () => {
+    iniciarLoteDeBaixas();
+    void gerarAlertaBaixaFalhou({ produtoId: 1, nome: "A", quantidade: 1 }, "carla");
+    void gerarAlertaBaixaFalhou({ produtoId: 2, nome: "B", quantidade: 2 }, "carla");
+    void gerarAlertaBaixaFalhou({ subprodutoId: "s-3", nome: "C", quantidade: 3 }, "carla");
+    await fecharLoteDeBaixas("carla");
+
+    expect(registrarAlertaEstoqueNoBanco).toHaveBeenCalledTimes(1);
+    expect(registrarAlertaEstoqueNoBanco).toHaveBeenCalledWith("baixa_sistemica", {
+      itens: [{ produto_id: 1, quantidade: 1 }, { produto_id: 2, quantidade: 2 }, { subproduto_id: "s-3", quantidade: 3 }],
+      erro: null,
+    });
+  });
+
+  it("o banco dizer que o produto não controla estoque não é erro: nada a fazer", async () => {
+    registrarAlertaEstoqueNoBanco.mockResolvedValue({ data: "nao_controlado", error: null });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await gerarAlertaOversell({ produtoId: 7, nome: "Prato do dia", vendido: 1, disponivel: 0 }, "carla");
+
+    expect(spy).not.toHaveBeenCalled();
+    expect(registrarInsight).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("recusa da função vai para o console só com o código e a mensagem, sem cair no INSERT da tabela", async () => {
+    registrarAlertaEstoqueNoBanco.mockResolvedValue({
+      data: null,
+      error: { code: "42501", message: "Seu usuário não pode registrar avisos de estoque.", details: "linha com dado" },
+    });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await gerarAlertaOversell({ produtoId: 7, nome: "Chopp", vendido: 5, disponivel: 2 }, "carla");
+
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining("não registrado"), {
+      code: "42501", message: "Seu usuário não pode registrar avisos de estoque.",
+    });
+    expect(registrarInsight).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("banco antes da 20270219: cai no caminho de antes, que lê só a chave", async () => {
+    registrarAlertaEstoqueNoBanco.mockResolvedValue({ data: null, error: FUNCAO_AUSENTE });
+    buscarInsights.mockResolvedValue({ data: [], error: null });
+
+    await gerarAlertaOversell({ produtoId: 7, nome: "Chopp", vendido: 5, disponivel: 2 }, "carla");
+
+    expect(buscarAvisoAbertoPorChave).toHaveBeenCalledWith("estoque:oversell:produto:7");
+    expect(registrarInsight).toHaveBeenCalledWith(expect.objectContaining({ titulo: "Venda sem estoque: Chopp" }));
+  });
+
+  it("a função que lança não quebra a venda", async () => {
+    registrarAlertaEstoqueNoBanco.mockRejectedValue(new Error("rede caiu"));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(gerarAlertaEstoque({ produtoId: 1, nome: "Suco", quantidade: 5, minimo: 10 })).resolves.toBeUndefined();
+    spy.mockRestore();
+  });
+
+  it("a venda que cruza o mínimo chega à função do banco (integração da baixa)", async () => {
+    await processarBaixaEstoque({
+      produtoId: 3, qty: 2, quantidadeAnterior: 11, nomeProduto: "Água", usuario: "carla",
+      chamarRpc: async () => ({ data: [{ quantidade: 9, minimo: 10 }], error: null }),
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(registrarAlertaEstoqueNoBanco).toHaveBeenCalledWith("minimo", { produto_id: 3 });
   });
 });

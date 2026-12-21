@@ -269,3 +269,42 @@ describe("Sidebar, relatório pede senha para quem não tem a permissão", () =>
     expect(screen.getByPlaceholderText("nome de usuário")).toBeInTheDocument();
   });
 });
+
+// Ajuste A-02 da revisão de segurança da rodada 213: o garçom chega ao /app
+// pela permissão da cozinha, e via Abrir Caixa e Fechar Caixa, fazia a contagem
+// inteira e só no fim lia "Seu usuário não pode abrir nem fechar o caixa.".
+// Os botões aparecem só para os cargos que as funções do banco aceitam
+// (CARGOS_MOVIMENTO_CAIXA); os outros veem só o selo Aberto ou Fechado.
+describe("Sidebar, Abrir e Fechar Caixa só para quem opera o caixa", () => {
+  const GARCOM = { id: 3, name: "Gabi Garçom", username: "gabi", role: "garcom", permissions: { cozinha: true } };
+  const CAIXA = { id: 2, name: "Carla do Caixa", username: "carla", role: "caixa", permissions: { pdv: true } };
+
+  function montar(currentUser, caixaAberto) {
+    setAppMock({ currentUser, pending: [], sales: [], users: [] });
+    return renderWithProviders(
+      <Sidebar caixaAberto={caixaAberto} onFechamento={vi.fn()} onAbertura={vi.fn()} onMovimentoCaixa={vi.fn()} onLogout={vi.fn()} />,
+    );
+  }
+
+  it("o garçom com o caixa aberto vê o selo Aberto, sem Fechar Caixa nem Retirar / Colocar Dinheiro", () => {
+    montar(GARCOM, true);
+    expect(screen.getByText("Aberto")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /fechar caixa/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /retirar \/ colocar dinheiro/i })).toBeNull();
+  });
+
+  it("o garçom com o caixa fechado vê o selo Fechado, sem Abrir Caixa", () => {
+    montar(GARCOM, false);
+    expect(screen.getByText("Fechado")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /abrir caixa/i })).toBeNull();
+  });
+
+  it("a caixa vê Abrir Caixa com o caixa fechado, e Fechar Caixa com ele aberto", () => {
+    const { unmount } = montar(CAIXA, false);
+    expect(screen.getByRole("button", { name: /abrir caixa/i })).toBeInTheDocument();
+    unmount();
+    montar(CAIXA, true);
+    expect(screen.getByRole("button", { name: /fechar caixa/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /retirar \/ colocar dinheiro/i })).toBeInTheDocument();
+  });
+});

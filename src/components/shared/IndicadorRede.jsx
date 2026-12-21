@@ -4,19 +4,28 @@ import "./IndicadorRede.css";
 // Recebe tudo por props (montado dentro do AppProvider, não consome o
 // contexto). Some quando está online e sem pendências — presença na tela
 // só quando há algo que o operador precisa saber.
-export default function IndicadorRede({ online, pendencias = 0, visivel = true }) {
+//
+// Rodada 212 (TD050): `aviso` é o que espera na fila sem estar saindo (a
+// mensalidade bloqueada, ou alguém do caixa entrar no aparelho), com o número de
+// registros. Aparece online, quando nada está sendo enviado; sem internet, vale
+// a frase da internet.
+export default function IndicadorRede({ online, pendencias = 0, aviso = null, visivel = true }) {
   if (!visivel) return null;
-  if (online && pendencias === 0) return null;
+  const esperando = online && pendencias === 0 && Boolean(aviso);
+  if (online && pendencias === 0 && !esperando) return null;
 
   const texto = !online
     ? pendencias > 0
       ? `Sem internet, ${pendencias} ${pendencias === 1 ? "pedido guardado" : "pedidos guardados"} para enviar`
       : "Sem internet, os pedidos ficam guardados aqui"
-    : `Enviando ${pendencias} ${pendencias === 1 ? "pedido guardado" : "pedidos guardados"}...`;
+    : esperando
+      ? aviso
+      : `Enviando ${pendencias} ${pendencias === 1 ? "pedido guardado" : "pedidos guardados"}...`;
 
+  const variante = !online ? "offline" : esperando ? "esperando" : "sincronizando";
   return (
     <div
-      className={`indicador-rede ${online ? "indicador-rede--sincronizando" : "indicador-rede--offline"}`}
+      className={`indicador-rede indicador-rede--${variante}`}
       role="status"
       aria-live="polite"
     >

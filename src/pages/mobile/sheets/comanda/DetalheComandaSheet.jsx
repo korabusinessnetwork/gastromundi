@@ -4,7 +4,7 @@ import {
   LuTrash2, LuEye, LuEyeOff, LuLoaderCircle, LuTriangleAlert,
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
-import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
+import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import "./DetalheComandaSheet.css";
 
 /**
@@ -15,9 +15,10 @@ import "./DetalheComandaSheet.css";
  *
  * Exclusão de item (sensível → prevenção de erro, Princípio nº 1): cada item
  * lançado tem um botão de lixeira que abre um pop-up pedindo MOTIVO + SENHA de
- * administrador/gerente. Só quem tem a senha autoriza — verificada no servidor
- * (verificarSenhaAdmin), sem derrubar a sessão do garçom. O item não é apagado
- * de fato: fica cancelado (riscado) para a trilha de auditoria, igual ao PDV.
+ * administrador/gerente. Só quem tem a senha autoriza: desde a rodada 207
+ * (TD036) o banco confere a senha no mesmo passo em que cancela, sem derrubar a
+ * sessão do garçom, e guarda quem autorizou. O item não é apagado de fato:
+ * fica cancelado (riscado) para a trilha de auditoria, igual ao PDV.
  * Com a comanda travada por outro dispositivo, a lixeira some (não dá pra
  * excluir o que outro está editando).
  *
@@ -50,7 +51,7 @@ function formatHora(iso) {
 }
 
 function LinhaItem({ item, podeExcluir, onExcluir }) {
-  const { name, qty, price, launched_at, cancelado, motivoCancelamento } = item;
+  const { name, qty, price, launched_at, cancelado, motivoCancelamento, autorizadoPor } = item;
 
   return (
     <li
@@ -72,7 +73,7 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
         <div className="detalhe-comanda-sheet__item-sub">
           {cancelado ? (
             <span className="detalhe-comanda-sheet__item-badge-cancelado">
-              Cancelado{motivoCancelamento ? ` · ${motivoCancelamento}` : ""}
+              Cancelado{motivoCancelamento ? ` · ${motivoCancelamento}` : ""}{autorizadoPor ? ` · autorizado por ${autorizadoPor}` : ""}
             </span>
           ) : (
             <>
@@ -128,6 +129,8 @@ export default function DetalheComandaSheet({
   const [senhaVis, setSenhaVis] = useState(false);
   // Texto: "senha errada" e "não deu para verificar agora" são coisas diferentes.
   const [senhaErro, setSenhaErro] = useState("");
+  // A recusa que não é da senha (sem internet, mensalidade, falha).
+  const [erroGeral, setErroGeral] = useState("");
   const [verificando, setVerificando] = useState(false);
 
   // Ao fechar a folha, descarta qualquer confirmação pela metade — abrir
@@ -139,6 +142,7 @@ export default function DetalheComandaSheet({
       setSenha("");
       setSenhaVis(false);
       setSenhaErro("");
+      setErroGeral("");
       setVerificando(false);
     }
   }, [visivel]);
@@ -154,6 +158,7 @@ export default function DetalheComandaSheet({
     setSenha("");
     setSenhaVis(false);
     setSenhaErro("");
+    setErroGeral("");
     setVerificando(false);
   };
 
@@ -165,21 +170,29 @@ export default function DetalheComandaSheet({
   const motivoValido = motivo.trim().length > 0;
   const confirmarDesabilitado = verificando || !motivoValido || senha.length === 0;
 
+  // A senha vai junto e o banco confere no mesmo passo em que cancela (TD036).
+  // Recusa da senha fica no campo da senha; sem internet e as outras recusas,
+  // no pop-up, que continua aberto; o item que mudou em outro aparelho fecha o
+  // pop-up, e o aviso sai pela tela.
   const confirmarExclusao = async () => {
     if (!excluindo || confirmarDesabilitado) return;
     setVerificando(true);
-    const { ok, erro } = await verificarSenhaAdmin(senha);
-    if (!ok) {
-      setSenhaErro(erro || "Senha incorreta. Só admin ou gerente pode excluir itens.");
-      setVerificando(false);
-      return;
-    }
+    setErroGeral("");
+    let resultado;
     try {
-      await onExcluirItem(excluindo.indice, motivo.trim());
+      resultado = await onExcluirItem(excluindo.indice, motivo.trim(), senha);
+    } catch {
+      resultado = { error: { message: "Não foi possível excluir o item. Tente de novo." } };
     } finally {
       setVerificando(false);
-      setExcluindo(null);
     }
+    const error = resultado?.error;
+    if (error && RECUSAS_DA_SENHA.includes(error.code)) { setSenhaErro(error.message); return; }
+    if (error && !["item_mudou", "comanda_fechada"].includes(error.code)) {
+      setErroGeral(error.message || "Não foi possível excluir o item. Tente de novo.");
+      return;
+    }
+    setExcluindo(null);
   };
 
   return (
@@ -343,7 +356,8 @@ export default function DetalheComandaSheet({
                       : "detalhe-comanda-sheet__excluir-input"
                   }
                   value={senha}
-                  onChange={(e) => { setSenha(e.target.value); setSenhaErro(""); }}
+                  onChange={(e) => { setSenha(e.target.value); setSenhaErro(""); setErroGeral(""); }}
+                  aria-invalid={senhaErro ? true : undefined}
                   autoComplete="off"
                 />
                 <button
@@ -358,6 +372,11 @@ export default function DetalheComandaSheet({
               {senhaErro ? (
                 <p className="detalhe-comanda-sheet__excluir-erro" role="alert">
                   {senhaErro}
+                </p>
+              ) : null}
+              {erroGeral ? (
+                <p className="detalhe-comanda-sheet__excluir-erro" role="alert">
+                  {erroGeral}
                 </p>
               ) : null}
 

@@ -54,7 +54,11 @@ const RODIZIO_CANCELADO = {
   cancelado: true, motivoCancelamento: "lançado errado", canceladoPor: "Ana",
 };
 
-let notify, updatePending, addPending, removePending;
+let notify, updatePending, addPending, removePending, cancelarItensComSenha, appMock;
+
+// O banco cancela e devolve a lista e o total (TD036). Aqui ele faz a mesma
+// conta da função: o item pedido sai da conta e o total é o dos ativos.
+const BATATA_CANCELADA = { ...BATATA, cancelado: true, motivoCancelamento: "cliente desistiu", canceladoPor: "Operador Teste", autorizadoPor: "Gil Gerente" };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -62,6 +66,13 @@ beforeEach(() => {
   updatePending = vi.fn(() => Promise.resolve({ error: null }));
   addPending    = vi.fn(() => Promise.resolve({ error: null }));
   removePending = vi.fn(() => Promise.resolve({ error: null }));
+  // Como o contexto de verdade: o que o banco devolve entra na lista de
+  // comandas na hora (é dela que a tela do PDV relê a comanda aberta).
+  cancelarItensComSenha = vi.fn(async (comanda) => {
+    const resposta = { error: null, items: [CERVEJA_3, BATATA_CANCELADA], total: 48.3, autorizadoPor: "Gil Gerente" };
+    appMock.pending = appMock.pending.map((o) => (o.id === comanda.id ? { ...o, items: resposta.items, total: resposta.total } : o));
+    return resposta;
+  });
 });
 
 const comanda = (id, numero, items, total = 0) => ({
@@ -70,9 +81,9 @@ const comanda = (id, numero, items, total = 0) => ({
 });
 
 function montar(pending) {
-  setAppMock({
+  appMock = setAppMock({
     caixaAberto: true, pending, products: [PRODUTO_CERVEJA],
-    updatePending, addPending, removePending,
+    updatePending, addPending, removePending, cancelarItensComSenha,
   });
   render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
 }
@@ -132,7 +143,7 @@ describe("PDVView, total gravado em cada caminho", () => {
     expect(mudancas.total).toBe(48.3);
   });
 
-  it("cancelar item no checkout: o total desconta o item cancelado", async () => {
+  it("cancelar item no checkout: o banco recebe o item e a senha, e a conta mostra o total que ele devolveu", async () => {
     montar([comanda("ORDEM7", "7", [CERVEJA_3, BATATA], 68.3)]);
 
     entrarNaComandaSete();
@@ -149,14 +160,18 @@ describe("PDVView, total gravado em cada caminho", () => {
     fireEvent.change(screen.getByPlaceholderText("Digite a senha"), { target: { value: "1234" } });
     await clicar("Remover");
 
-    const [id, mudancas] = updatePending.mock.calls[0];
-    expect(id).toBe("ORDEM7");
-    expect(mudancas.items[1]).toMatchObject({ name: "Batata", cancelado: true });
-    // Sem a Batata de R$ 20 a conta é 48.30, não 68.30 nem 48.300000000000004.
-    expect(mudancas.total).toBe(48.3);
+    expect(cancelarItensComSenha).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "ORDEM7" }),
+      [{ uid: "i2", qty: 1 }],
+      { motivo: "cliente desistiu", senha: "1234" },
+    );
+    // A gravação é do banco: a tela não grava a lista por conta própria.
+    expect(updatePending).not.toHaveBeenCalled();
+    // Sem a Batata de R$ 20 a conta é 48,30.
+    expect(screen.getAllByText(/48,30/).length).toBeGreaterThan(0);
   });
 
-  it("cancelar item lançado no carrinho: o total desconta o item cancelado", async () => {
+  it("cancelar item lançado no carrinho: o banco recebe o item e a senha, e a conta mostra o total que ele devolveu", async () => {
     montar([comanda("ORDEM7", "7", [CERVEJA_3, BATATA], 68.3)]);
 
     entrarNaComandaSete();
@@ -168,10 +183,15 @@ describe("PDVView, total gravado em cada caminho", () => {
     fireEvent.change(screen.getByPlaceholderText("Digite a senha..."), { target: { value: "1234" } });
     await clicar("Cancelar tudo");
 
-    const [id, mudancas] = updatePending.mock.calls[0];
-    expect(id).toBe("ORDEM7");
-    expect(mudancas.items[1]).toMatchObject({ name: "Batata", cancelado: true });
-    expect(mudancas.total).toBe(48.3);
+    expect(cancelarItensComSenha).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "ORDEM7" }),
+      [{ uid: "i2", qty: 1 }],
+      { motivo: "cliente desistiu", senha: "1234" },
+    );
+    expect(updatePending).not.toHaveBeenCalled();
+    expect(document.querySelector(".cart-panel__total-valor")).toHaveTextContent("48,30");
+    // Quem autorizou aparece junto do motivo, no item cancelado.
+    expect(screen.getByText(/Autorizado por Gil Gerente/)).toBeInTheDocument();
   });
 
   it("transferir para comanda nova: a comanda criada nasce com o total arredondado", async () => {
@@ -188,7 +208,9 @@ describe("PDVView, total gravado em cada caminho", () => {
 
     const [nova] = addPending.mock.calls[0];
     expect(nova.comanda).toBe("99");
-    expect(nova.items).toEqual([{ ...CERVEJA_3, qty: 3 }]);
+    // A linha ganha uid próprio na comanda nova (ajuste 2 da revisão da rodada 207).
+    expect(nova.items).toEqual([{ ...CERVEJA_3, qty: 3, uid: expect.any(String) }]);
+    expect(nova.items[0].uid).not.toBe("i1");
     expect(nova.total).toBe(48.3);
   });
 
@@ -206,7 +228,8 @@ describe("PDVView, total gravado em cada caminho", () => {
 
     const [idDestino, mudancasDestino] = updatePending.mock.calls[0];
     expect(idDestino).toBe("ORDEM8");
-    expect(mudancasDestino.items).toEqual([RODIZIO_CANCELADO, { ...CERVEJA_3, qty: 3 }]);
+    expect(mudancasDestino.items).toEqual([RODIZIO_CANCELADO, { ...CERVEJA_3, qty: 3, uid: expect.any(String) }]);
+    expect(mudancasDestino.items[1].uid).not.toBe("i1");
     // O Rodízio cancelado de R$ 99 que já estava no destino não entra.
     expect(mudancasDestino.total).toBe(48.3);
   });

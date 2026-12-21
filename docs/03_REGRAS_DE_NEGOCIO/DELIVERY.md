@@ -52,7 +52,7 @@ confiável):
 | `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos (com foto, descrição, o que vem neles e grupos de escolha), status aberto/fechado e `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) |
 | `calcular_taxa_entrega(slug, cep)` | slug + CEP | bairro (ViaCEP), taxa da faixa, tempo estimado — ou "fora da área de entrega" |
 | `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
-| `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho | os pedidos DAQUELE aparelho (máx. 20), com status — o acompanhamento sem conta |
+| `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho (um por loja desde 20270207) | os pedidos DAQUELE aparelho naquela loja (máx. 20), com status; o banco compara pela impressão do aparelho por estabelecimento e nunca guarda o id cru |
 
 - As RPCs são `SECURITY DEFINER`, com `REVOKE FROM PUBLIC/anon` no que for tabela e
   `GRANT EXECUTE` só nas próprias funções.
@@ -283,7 +283,16 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
     `cartao_tipo`. Pedido antigo com cartão e sem o tipo entra como crédito.
   - O comprovante de venda com origem delivery escreve **Taxa de entrega**.
   - Vendas entregues antes da 20270205 continuam sem baixa e sem receita;
-    corrigir o histórico é decisão do dono.
+    corrigir o histórico é decisão do dono. Em produção não existe nenhuma
+    (conferido em 2026-12-19).
+- **Desde 20270212 (TD039):** cada item da venda guarda a composição
+  (`venda_itens.composicao`, os outros produtos do combo e as escolhas), no
+  formato da venda do balcão e tirada da mesma lista que o aparelho usa para
+  baixar o estoque. Cancelar a venda no caixa devolve os mesmos produtos que a
+  entrega baixou (o produto, os outros produtos do combo e as escolhas); o
+  subproduto do combo não volta, como na venda do balcão. O nome na composição
+  vai cortado em 40 caracteres, e composição acima de 16384 bytes fica nula,
+  com a venda entrando do mesmo jeito. Aplicada em produção em 2026-12-19.
 
 ## Confirmação no WhatsApp ao aceitar
 - Interruptor por estabelecimento (`config_delivery.whatsapp_no_aceite`), **nasce
@@ -352,9 +361,49 @@ forma é dinheiro (calcula o troco a levar).
   esse texto e nunca mostram id.
 - **Ordem de deploy:** o painel lê `cartao_tipo` e `escolhas_texto`; se o banco
   ainda não tem a 20270204, a leitura é refeita sem as duas colunas, e o painel
-  segue funcionando como antes.
+  segue funcionando como antes. As quatro migrations (20270204, 20270205, 20270207
+  e 20270208) foram aplicadas em produção em 2026-12-18, depois do deploy do app.
 
-## Combos no cardápio online (migration 20270206)
+## Segurança, teste de intrusão de 2026-12-18 (migrations 20270207 e 20270208)
+Teste de intrusão defensivo feito só em banco local. Nenhuma tentativa de injeção
+de SQL nem de código na tela funcionou. Os achados confirmados foram corrigidos no
+banco, que é onde o atacante chama direto:
+
+- **Pedido anônimo com teto em tudo:** cidade até 120 caracteres; a lista de
+  escolhas só aceita a forma esperada (id solto ou objeto com id e qtd). O id da
+  opção é canonizado antes de cobrar e de aplicar teto, e o item guarda a lista
+  que o servidor cobrou, já normalizada (`[{id, qtd}]`), que é o que a entrega
+  baixa do estoque.
+- **Aparelho só como impressão:** `delivery_pedidos.dispositivo_hash` guarda
+  sha256 de "aparelho:estabelecimento"; `dispositivo_id` fica sempre vazio. O
+  funcionário de uma loja não vê nem consegue usar o aparelho do cliente em
+  outra. A vitrine usa um id por loja (o id antigo, quando existe, é o valor
+  inicial, para o cliente não perder o histórico).
+- **Funcionário não reescreve pedido:** nenhum cargo insere nem apaga pedido ou
+  item direto; no pedido só mudam status, entregador, valor e pagamento do
+  entregador. Entregue exige a venda registrada pelo servidor
+  (`registrar_venda_delivery`), e venda ligada a pedido do delivery só nasce por
+  ela. Pedido com venda não volta a cancelado.
+- **Uma loja não mexe no cadastro de outra:** estoque, ligações de grupo, combo e
+  fiscal só aceitam referência ao mesmo estabelecimento. Subgrupo em círculo é
+  recusado, e a abertura do cardápio tem saldo de 10000 subgrupos.
+- **Freios:** IPv6 conta pelo bloco /64, cabeçalho com lixo cai para o próximo,
+  pedido sem aparelho conta num balde comum por origem, e pedido e avaliação são
+  atendidos um de cada vez por estabelecimento. Avaliação só para loja com
+  delivery, 5 por hora por origem. O bloqueio do login conta por quem digita e,
+  com teto maior, pela conta (IPv6 pelo /48).
+- **Coordenada e distância** da entrega ficam no pedido (`entrega_lat`,
+  `entrega_lng`, `entrega_km`).
+- **Tela:** sem login não abre conexão de tempo real; a planilha CSV exportada
+  neutraliza fórmula também depois de espaço, quebra de linha e separador.
+
+**Fica para o dono** (registrado no cabeçalho das duas migrations): exigir senha
+de gerente para cancelar pedido que já saiu para entrega; o desafio gratuito do
+Turnstile contra rodízio de endereços (IPv4 ou blocos /64 de um /56); contar as
+opções no saldo do cardápio; e trocar o id antigo do aparelho, a única forma de
+invalidar um id que já tenha vazado antes da correção.
+
+## Combos no cardápio online (migration 20270222)
 - **Subproduto desativado tira o combo do ar:** `combo_indisponivel` passa a
   conferir `combo_subprodutos`, como já conferia os produtos. Subproduto sumido
   ou com `ativo` falso esconde o combo da vitrine, e o envio recusa pelo nome
@@ -369,7 +418,7 @@ forma é dinheiro (calcula o troco a levar).
 - **Onde o dono mexe:** aba Delivery, seção **Combos**, logo abaixo dos produtos.
   Lista só combos ativos; nome, preço e composição continuam no Cadastro de
   Combos. Gravam gerente e administrador, pela RLS que `combos` já tinha.
-- **Ordem de deploy:** a seção Combos lê as três colunas novas. Sem a 20270206 no
+- **Ordem de deploy:** a seção Combos lê as três colunas novas. Sem a 20270222 no
   banco, só essa seção mostra o erro de carregar, com Tentar de novo; a vitrine e
   o resto da aba seguem funcionando.
 

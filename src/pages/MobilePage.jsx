@@ -25,7 +25,7 @@ import {
   removerEspera, totalEspera, resumoEsperas
 } from "@/features/comandas/regras/pedidosEmEspera";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
-import { cancelarItemComanda, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
 
 import { fmtComanda, fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
 import { BottomNav, Guarda, Toast } from "@/pages/mobile/chrome";
@@ -50,7 +50,7 @@ import { nomeBateComBusca } from "@/lib/busca";
 export default function MobilePage() {
   const tela = useMobilePage();
   const {
-    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, updatePending, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto,
+    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto,
   } = tela;
 
   // ── Guardas de tela cheia ─────────────────────────────────────
@@ -420,32 +420,35 @@ export default function MobilePage() {
             setAba("pedido");
           }, 320);
         }}
-        onExcluirItem={async (indice, motivo) => {
-          // A comanda viva (mapa) é a fonte — o snapshot detalheComanda pode
+        onExcluirItem={async (indice, motivo, senha) => {
+          // A comanda viva (mapa) é a fonte: o snapshot detalheComanda pode
           // estar defasado de lançamentos de outro dispositivo.
           const o = orderDetalhe;
-          if (!o) return;
+          if (!o) return { error: null };
           const anteriores = Array.isArray(o.items) ? o.items : [];
           const alvo = anteriores[indice];
-          const por = currentUser?.name || currentUser?.username || "";
-          const novos = cancelarItemComanda(anteriores, indice, { motivo, por });
-          if (novos === anteriores) return; // nada mudou (índice/estado inválido)
-          const { error } = await updatePending(
-            o.id,
-            { items: novos, total: totalItensAtivos(novos) },
-            { baseItems: anteriores }
-          );
-          if (error) {
-            setToast("Não foi possível excluir o item. Tente de novo.");
-            return;
+          const pedido = pedidoDoItem(anteriores, indice);
+          if (!pedido || alvo?.cancelado) return { error: null }; // nada a cancelar
+          // TD036: o banco confere a senha e cancela no mesmo passo, guarda
+          // quem autorizou e devolve a lista, que a folha mostra já.
+          const resultado = await cancelarItensComSenha(o, [pedido], { motivo, senha });
+          if (resultado.error) {
+            // Outro aparelho mexeu no item ou fechou a comanda: o aviso sai
+            // aqui, porque o pop-up fecha. As outras recusas o pop-up mostra.
+            if (["item_mudou", "comanda_fechada"].includes(resultado.error.code)) setToast(resultado.error.message);
+            return { error: resultado.error };
           }
           logAction(currentUser?.username, "item:cancelar", {
             comanda: o.comanda,
             item: alvo?.name,
             motivo: motivo.trim(),
-            por,
+            por: currentUser?.name || currentUser?.username || "",
+            autorizadoPor: resultado.autorizadoPor ?? null,
           });
-          setToast("Item excluído da comanda.");
+          setToast(resultado.autorizadoPor
+            ? `Item excluído da comanda, autorizado por ${resultado.autorizadoPor}.`
+            : "Item excluído da comanda.");
+          return { error: null };
         }}
         travada={!!(bloqueio || (orderDetalhe && emUsoPorOutro(orderDetalhe)))}
         nomeTrava={

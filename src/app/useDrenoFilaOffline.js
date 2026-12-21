@@ -9,12 +9,26 @@ import { criarLancamento } from "@/features/financeiro/dados/financeiro";
 import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
 import { gerarAlertaBaixaFalhou, iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { isErroDeRede } from "@/lib/offline/rede";
+import {
+  motivoParaGuardar,
+  vendaGuardadaDaOp,
+  MOTIVO_CONTA_NAO_FECHA,
+  MOTIVO_VENDA_GUARDADA,
+} from "@/features/caixa/regras/descontoNoBanco";
+import {
+  opEsperaQuemGrava,
+  recusaPelaMensalidade,
+  cargoQueOBancoLe,
+  marcaDaMensalidadeDepoisDaPassada,
+  MOTIVO_VENDA_RECUSADA,
+} from "@/features/caixa/regras/esperaDaFila";
+import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { reportarFalha } from "@/lib/observabilidade";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { drenarFila } from "@/lib/offline/fila";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { comTravaEntreAbas } from "@/lib/offline/travaEntreAbas";
-import { lerTokenAuthLocal } from "@/utils/session";
+import { lerCargoDoTokenLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
 
 // Rodada 0.4 da revisão (D-07): com o link do provedor caído e o roteador
 // ligado, o navegador segue "online" e o reenvio não tinha gatilho para
@@ -27,6 +41,19 @@ const REENVIO_PERIODICO_MS = 60_000;
 export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, pendenciasOffline, products, redeOnline, tenantIdRef }) {
   const drenandoRef = useRef(false);
   const logado = Boolean(currentUser);
+  // Rodada 212 (TD050): o cargo de quem está logado decide o que espera na fila
+  // (a venda espera alguém que a grave). Lido na hora da passada: o reenvio de
+  // cada minuto guarda a função da renderização em que foi armado.
+  // Ajuste 1 da revisão: o banco decide pelo cargo do token guardado (o mesmo
+  // para todas as abas, o do último login), lido a cada op; o cadastro da aba
+  // é só a reserva. Ajuste 2: só o cargo do token do estabelecimento da sessão.
+  const cargoRef = useRef(null);
+  cargoRef.current = currentUser?.role ?? null;
+  const cargoDaFila = () => cargoQueOBancoLe(lerCargoDoTokenLocal(tenantIdRef.current), cargoRef.current);
+  // Quem está logado nesta aba, lido na hora (ajuste 1 da revisão): a passada
+  // para assim que a sessão acaba ou muda.
+  const sessaoRef = useRef(null);
+  sessaoRef.current = currentUser ? String(currentUser.id ?? currentUser.username ?? "") : null;
 
   // Rodada 193 (C9): a fila só sai com alguém logado, com o estabelecimento da
   // sessão conhecido e com o token do Supabase guardado neste navegador, que é
@@ -34,14 +61,40 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   // internet, por exemplo) cada operação iria como visitante, o banco recusaria,
   // e a recusa, que não é erro de rede, tiraria a venda da fila de vez. A fila
   // espera guardada o próximo login do mesmo estabelecimento.
+  // Ajuste 2 da revisão da rodada 212: o token tem de ser do estabelecimento da
+  // sessão. Ele é um só para as abas da mesma origem (o do último login), a
+  // gravação vai com ele, e o banco grava no estabelecimento dele: com o token
+  // de B guardado por outra aba, a venda paga de A entraria no caixa de B e
+  // sumiria da fila de A. Com o token de outro estabelecimento, ou sem
+  // estabelecimento (o Console), a fila espera.
   const temSessaoParaDrenar = () =>
-    logado && Boolean(tenantIdRef.current) && lerTokenAuthLocal() !== null;
+    logado && Boolean(tenantIdRef.current) && tokenLocalDoEstabelecimento(tenantIdRef.current);
 
   // ── Offline-first (Leva 11): reenvio da fila local ───────────
   // Replay de uma operação guardada. Insert vira UPSERT por id: se a
   // primeira tentativa gravou mas a resposta se perdeu na queda de rede,
   // reenviar não duplica nem estoura chave única.
-  const executarOpOffline = (op) => {
+  // Rodada 212 (TD050): o estabelecimento bloqueado pela mensalidade para a
+  // fila inteira, com tudo guardado, em vez de descartar o que o banco recusa.
+  // Só pelo que o banco diz (a regra da mensalidade, pelo nome, ou a frase das
+  // funções): uma recusa desconhecida não para a fila.
+  const executarOpOffline = async (op) => {
+    const resposta = await executarOpNoBanco(op);
+    const error = resposta?.error;
+    if (error && !error.guardarNaFila && !error.manterNaFila && recusaPelaMensalidade(error)) {
+      return { error: { code: error.code, message: error.message, pararNaMensalidade: true } };
+    }
+    return resposta;
+  };
+
+  const executarOpNoBanco = (op) => {
+    // Ajuste 1 da revisão (rodada 210): a receita e a nota fiscal de uma venda
+    // guardada esperam com ela. A receita bateria na chave estrangeira da
+    // venda e sairia da fila de vez; a nota seria recusada a cada minuto.
+    const vendaGuardada = vendaGuardadaDaOp(op, filaOffline.listar());
+    if (vendaGuardada) {
+      return Promise.resolve({ error: { guardarNaFila: true, motivoGuardada: MOTIVO_VENDA_GUARDADA, vendaId: vendaGuardada } });
+    }
     if (op.tipo === "insert") return regravarComanda(op.payload);
     // A operação dormiu no localStorage até a rede voltar, e o navegador deixa
     // qualquer um editar o localStorage. Filtrar de novo na saída custa nada e
@@ -122,33 +175,43 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
   // mesma venda várias vezes. Agora o evento só sai quando a venda foi
   // gravada de fato.
   const reenviarVendaOffline = async (op) => {
-    const sale = op.payload.data;
-    const resultado = await gravarVendaNormalizada(sale, {
-      onFalha: ({ etapa, error: e, venda_id }) => {
-        // Rede caiu no meio do dreno: a op fica na fila e volta na próxima
-        // passada. Isso é o dreno funcionando, não inconsistência de dado.
-        if (isErroDeRede(e)) return;
-        console.error(`gravação de venda (${etapa}) venda ${venda_id}:`, e);
-        reportarFalha(e, { acao: "persistirVendaNormalizada", etapa, tabela: "vendas", venda_id, origem: "reenvioOffline" });
-        emitirEvento("venda.gravacao.incompleta", "pdv", {
-          venda_id,
-          etapa,
-          erro: e?.message ?? e?.code ?? String(e),
-        }, currentUser?.username);
-      },
-    });
+    const sale = op?.payload?.data;
+    // Ajuste 1 da revisão: a venda sem os dados (fila corrompida ou editada à
+    // mão) não tem o que mandar ao banco. Fica guardada com o aviso, como toda
+    // venda recusada, em vez de quebrar a passada.
+    if (!sale || typeof sale !== "object") {
+      return { error: {
+        code: null, message: "a venda da fila está sem os dados", guardarNaFila: true,
+        motivoGuardada: MOTIVO_VENDA_RECUSADA, vendaId: op?.payload?.id ?? null,
+      } };
+    }
+    // A gravação é uma transação só (registrar_venda_completa): a falha é sempre
+    // da venda inteira, que não entrou. Rodada 212: o registro da falha não sai
+    // mais daqui, a cada tentativa; sai uma vez, quando a venda é guardada
+    // (drenarUmaVez). A rede, a mensalidade e o desconto da aba antiga não são
+    // falha do sistema e não vão ao suporte.
+    const resultado = await gravarVendaNormalizada(sale);
 
-    // Cabeçalho não gravou = a venda não existe. Devolve o erro para o dreno
-    // decidir: erro de rede para a fila inteira e preserva a venda; erro
-    // definitivo (RLS, constraint) tira a op e vira aviso na tela.
+    // Cabeçalho não gravou = a venda não existe.
+    // Rodada 210 (TD036, quarta parte): o desconto sem autorização (GMD01) e a
+    // conta que não fecha (GMD02) NÃO descartam a venda, que já foi paga: ela
+    // fica guardada neste aparelho, sem subir sozinha, até um gerente conferir
+    // no aviso do caixa (decisão do dono).
+    //
+    // Rodada 212 (TD050): nenhuma recusa descarta mais a venda paga. A rede para
+    // a fila; a mensalidade para a fila inteira até regularizar; qualquer outra
+    // recusa definitiva guarda a venda no aparelho com o aviso e o "Tentar de
+    // novo" (decisão do dono), e a receita e a nota esperam com ela.
     if (!resultado.cabecalhoGravado) {
-      return { error: resultado.falhas[0]?.error ?? { message: "falha ao gravar a venda reenviada" } };
+      const error = resultado.falhas[0]?.error ?? { message: "falha ao gravar a venda reenviada" };
+      if (isErroDeRede(error)) return { error };
+      if (recusaPelaMensalidade(error)) return { error: { code: error.code, message: error.message, pararNaMensalidade: true } };
+      const motivo = motivoParaGuardar(error) ?? MOTIVO_VENDA_RECUSADA;
+      return { error: { code: error?.code ?? null, message: error?.message ?? String(error), guardarNaFila: true, motivoGuardada: motivo, vendaId: sale.id ?? op.payload.id ?? null } };
     }
 
-    // Cabeçalho gravou e alguma filha falhou: a venda EXISTE e está
-    // incompleta. Manter na fila reprocessaria só o cabeçalho (unicidade),
-    // sem nunca consertar a filha — então a op sai e a inconsistência já
-    // foi registrada pelo onFalha acima.
+    // Gravou (ou já estava no banco, `ja_existia`): a op sai da fila. O evento
+    // da venda só sai na gravação de fato.
     if (!resultado.jaExistia) {
       emitirEvento("venda.finalizada", "pdv", {
         venda_id: sale.id,
@@ -170,12 +233,85 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     } finally {
       drenandoRef.current = false;
       cargaOffline.definirPendencias(filaOffline.tamanho());
+      // A passada pode ter guardado uma venda (rodada 210): o aviso relê a fila.
+      cargaOffline.atualizarVendasGuardadas?.();
     }
+  };
+
+  // Ajuste 1 da revisão: a op que faz o reenvio lançar vira a recusa dela, para
+  // nunca envenenar a fila. A venda fica guardada com o aviso; as outras têm o
+  // destino de hoje (a recusa definitiva). A rede continua sendo a rede.
+  const recusaDaExcecao = (op, erro) => {
+    const error = { code: erro?.code ?? null, message: typeof erro?.message === "string" ? erro.message : String(erro) };
+    if (op?.tipo !== "insert_venda" || isErroDeRede(error)) return error;
+    return { ...error, guardarNaFila: true, motivoGuardada: MOTIVO_VENDA_RECUSADA, vendaId: op?.payload?.id ?? op?.payload?.data?.id ?? null };
   };
 
   const drenarUmaVez = async () => {
     {
-      const { falhas } = await drenarFila({ fila: filaOffline, executar: executarOpOffline, isErroDeRede, tenantAtual: tenantIdRef.current });
+      const tenantAtual = tenantIdRef.current;
+      // Ajuste 1 da revisão (P-01): a sessão era conferida só no começo da
+      // passada. Se a caixa saía no meio (o botão Sair, a inatividade, o fim do
+      // turno), o resto da fila ia ao banco sem o login: a receita da venda que
+      // acabou de subir era descartada e a venda seguinte ficava recusada. Agora
+      // a passada para, sem carimbo e sem descarte, assim que a sessão acaba ou
+      // muda; tudo sobe no próximo login do mesmo estabelecimento.
+      // Ajuste 2: também quando o token guardado deixa de ser do estabelecimento
+      // da passada (outra aba entrou em outro estabelecimento, ou no Console).
+      const sessaoDaPassada = sessaoRef.current;
+      const continuar = () => sessaoRef.current !== null && sessaoRef.current === sessaoDaPassada
+        && tenantIdRef.current === tenantAtual && tokenLocalDoEstabelecimento(tenantAtual);
+      // Rodada 212 (TD050): antes da primeira gravação da passada, a mesma
+      // pergunta que as regras do banco fazem. Com o estabelecimento bloqueado,
+      // a alteração e a exclusão de comanda passam sem erro e sem gravar, e a
+      // fila as daria por enviadas: com o "não" do banco, nada sai. Sem
+      // resposta (a função não existe, outra falha), a fila segue como antes,
+      // e a recusa da mensalidade ainda a para.
+      let mensalidadeEmDia = null;
+      const conferirMensalidade = async () => {
+        const { data, error } = await assinaturaAtivaNoBanco();
+        if (error) return { error: isErroDeRede(error) ? error : null };
+        if (data === false) return { error: { pararNaMensalidade: true } };
+        if (data === true) mensalidadeEmDia = true;
+        return { error: null };
+      };
+      const { falhas, guardadas, enviadas, esperando, esperandoMensalidade, conferiu } = await drenarFila({
+        fila: filaOffline,
+        executar: executarOpOffline,
+        isErroDeRede,
+        tenantAtual,
+        // O garçom (e outro cargo que não grava venda) logado: a venda, a
+        // baixa, a receita e a nota esperam alguém do caixa, sem ir ao banco;
+        // as comandas, que ele grava, sobem.
+        esperar: (op, ops) => opEsperaQuemGrava(op, ops, cargoDaFila()),
+        conferirAntes: conferirMensalidade,
+        continuar,
+        recusaDaExcecao,
+      });
+      // A marca da mensalidade só muda com a mesma sessão de quem começou a
+      // passada: a troca de login já a limpou (OfflineProvider).
+      if (continuar()) {
+        const marca = marcaDaMensalidadeDepoisDaPassada({
+          esperandoMensalidade, mensalidadeEmDia, enviadas, conferiu, esperando: esperando?.length ?? 0, tenant: tenantAtual,
+        });
+        if (marca !== undefined) cargaOffline.definirMensalidadeBloqueada?.(marca);
+      }
+
+      // A venda paga guardada por uma recusa que não devia acontecer vai ao
+      // suporte uma vez por motivo, na primeira guarda daquele motivo, e não a
+      // cada "Tentar de novo" (ajuste 1 da revisão: a guarda do desconto não
+      // conta). O desconto da aba antiga é o caso previsto da transição, e a
+      // receita e a nota que esperam a venda não são falha nenhuma.
+      for (const { op, error, primeiraVez } of guardadas) {
+        if (!primeiraVez || op?.tipo !== "insert_venda") continue;
+        if (error?.motivoGuardada !== MOTIVO_VENDA_RECUSADA && error?.motivoGuardada !== MOTIVO_CONTA_NAO_FECHA) continue;
+        reportarFalha(error, { acao: "drenarPendenciasOffline", op: op.tipo, destino: "guardada", venda_id: error.vendaId ?? null });
+        emitirEvento("venda.gravacao.incompleta", "pdv", {
+          venda_id: error.vendaId ?? null,
+          etapa: "vendas",
+          erro: error?.message ?? error?.code ?? "recusada",
+        }, currentUser?.username);
+      }
       // Um drain que descarta várias baixas de uma vez é a cara da falha
       // sistêmica: o lote junta tudo num alerta só em vez de encher o painel
       // do Jarvas com um cartão por produto da fila.
@@ -226,4 +362,8 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [redeOnline, loading, logado]);
+
+  // Rodada 210: o aviso das vendas guardadas pede uma passada logo depois que
+  // um gerente autoriza, sem esperar o minuto do reenvio periódico.
+  return { drenarAgora: drenarPendenciasOffline };
 }

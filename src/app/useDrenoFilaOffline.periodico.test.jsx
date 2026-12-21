@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 
 const fila = vi.hoisted(() => ({ tamanho: 2 }));
-const drenarFila = vi.hoisted(() => vi.fn(() => Promise.resolve({ falhas: [] })));
+const drenarFila = vi.hoisted(() => vi.fn(() => Promise.resolve({ enviadas: 0, falhas: [], guardadas: [], esperando: [], esperandoMensalidade: false, restantes: 0 })));
 
 vi.mock("@/lib/offline/filaApp", () => ({ filaOffline: { tamanho: () => fila.tamanho } }));
 vi.mock("@/lib/offline/fila", () => ({ drenarFila }));
@@ -23,7 +23,7 @@ vi.mock("@/features/estoque/regras/estoque", () => ({ gerarAlertaBaixaFalhou: vi
 vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn() }));
 
 import { useDrenoFilaOffline } from "./useDrenoFilaOffline";
-import { guardarTokenDeTeste } from "@/test/sessaoDeTeste";
+import { guardarTokenDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 
 const props = (extra = {}) => ({
   cargaOffline: { definirPendencias: vi.fn() },
@@ -32,7 +32,8 @@ const props = (extra = {}) => ({
   pendenciasOffline: 2,
   products: [],
   redeOnline: true,
-  tenantIdRef: { current: "t1" },
+  // O estabelecimento da sessão sai do token guardado (ajuste 2 da revisão da rodada 212).
+  tenantIdRef: { current: TENANT_DE_TESTE },
   ...extra,
 });
 

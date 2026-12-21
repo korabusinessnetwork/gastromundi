@@ -16,6 +16,7 @@
 //     — nunca a taxa, nunca coordenada.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
+  chaveDoDispositivo,
   ehUuid,
   entregaLembrada,
   entregaLembravel,
@@ -50,21 +51,21 @@ describe("ehUuid", () => {
 
 describe("idDoDispositivo", () => {
   it("cria um UUID na primeira visita e devolve o MESMO nas seguintes", () => {
-    const primeiro = idDoDispositivo();
+    const primeiro = idDoDispositivo("loja-a");
 
     expect(ehUuid(primeiro)).toBe(true);
     // Sem isto o histórico começaria vazio a cada abertura da página, que é
     // exatamente o que esta identidade existe para evitar.
-    expect(idDoDispositivo()).toBe(primeiro);
+    expect(idDoDispositivo("loja-a")).toBe(primeiro);
   });
 
   it("valor estragado no armazenamento é substituído, não fica travando para sempre", () => {
-    localStorage.setItem("kora.delivery.dispositivo", "isso-não-é-uuid");
+    localStorage.setItem("kora.delivery.dispositivo:loja-a", "isso-não-é-uuid");
 
-    const id = idDoDispositivo();
+    const id = idDoDispositivo("loja-a");
 
     expect(ehUuid(id)).toBe(true);
-    expect(localStorage.getItem("kora.delivery.dispositivo")).toBe(id);
+    expect(localStorage.getItem("kora.delivery.dispositivo:loja-a")).toBe(id);
   });
 
   it("sem crypto.randomUUID (Safari antigo), ainda sai um UUID v4 válido", () => {
@@ -76,7 +77,7 @@ describe("idDoDispositivo", () => {
     // O spy acima lança se for chamado; o caminho reserva não deve chamá-lo.
     globalThis.crypto.randomUUID = undefined;
 
-    const id = idDoDispositivo();
+    const id = idDoDispositivo("loja-a");
 
     expect(ehUuid(id)).toBe(true);
     expect(id[14]).toBe("4"); // versão 4
@@ -88,7 +89,7 @@ describe("idDoDispositivo", () => {
       throw new Error("acesso negado");
     });
 
-    const id = idDoDispositivo();
+    const id = idDoDispositivo("loja-a");
 
     expect(ehUuid(id)).toBe(true);
   });
@@ -96,14 +97,77 @@ describe("idDoDispositivo", () => {
 
 describe("esquecerDispositivo", () => {
   it("apaga a identidade E os dados guardados — a saída de quem pediu no celular alheio", () => {
-    const antigo = idDoDispositivo();
+    const antigo = idDoDispositivo("loja-a");
     lembrarEntrega({ nome: "Ana", endereco: "Rua X, 10" });
 
     esquecerDispositivo();
 
     expect(entregaLembrada()).toEqual({});
     // Um id novo entra no lugar: o próximo pedido volta a ter acompanhamento.
-    expect(idDoDispositivo()).not.toBe(antigo);
+    expect(idDoDispositivo("loja-a")).not.toBe(antigo);
+  });
+
+  it("vale para todas as lojas e leva junto o id antigo, que senão voltaria como valor inicial", () => {
+    const antigo = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    localStorage.setItem("kora.delivery.dispositivo", antigo);
+    const idA = idDoDispositivo("loja-a");
+    const idB = idDoDispositivo("loja-b");
+    localStorage.setItem("outra.coisa", "fica");
+
+    esquecerDispositivo();
+
+    expect(localStorage.getItem("kora.delivery.dispositivo")).toBeNull();
+    expect(localStorage.getItem("kora.delivery.dispositivo:loja-a")).toBeNull();
+    expect(localStorage.getItem("kora.delivery.dispositivo:loja-b")).toBeNull();
+    expect(localStorage.getItem("outra.coisa")).toBe("fica");
+    expect(idDoDispositivo("loja-a")).not.toBe(idA);
+    expect(idDoDispositivo("loja-b")).not.toBe(idB);
+    expect(idDoDispositivo("loja-a")).not.toBe(antigo);
+  });
+});
+
+// Teste de intrusão (frente de isolamento): "Funcionário de um
+// estabelecimento lê os pedidos que o mesmo cliente fez em outro". Com uma
+// chave só, o mesmo navegador mandava o mesmo id a todas as lojas servidas
+// na mesma origem, e o funcionário que via o id no pedido da própria loja
+// lia com ele os pedidos do cliente na concorrente.
+describe("um id por estabelecimento", () => {
+  it("lojas diferentes recebem ids diferentes no mesmo navegador", () => {
+    const idA = idDoDispositivo("loja-a");
+    const idB = idDoDispositivo("loja-b");
+
+    expect(ehUuid(idA)).toBe(true);
+    expect(ehUuid(idB)).toBe(true);
+    expect(idA).not.toBe(idB);
+    expect(localStorage.getItem("kora.delivery.dispositivo:loja-a")).toBe(idA);
+    expect(localStorage.getItem("kora.delivery.dispositivo:loja-b")).toBe(idB);
+    // Ninguém grava mais na chave única.
+    expect(localStorage.getItem("kora.delivery.dispositivo")).toBeNull();
+  });
+
+  it("quem já tinha o id antigo começa com ele, e o histórico de Meus pedidos continua", () => {
+    const antigo = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    localStorage.setItem("kora.delivery.dispositivo", antigo);
+
+    expect(idDoDispositivo("loja-a")).toBe(antigo);
+    expect(localStorage.getItem("kora.delivery.dispositivo:loja-a")).toBe(antigo);
+    // O valor da loja manda daqui em diante, mesmo que a chave antiga mude.
+    localStorage.setItem("kora.delivery.dispositivo", "9b2d1f3e-1111-4222-8333-444455556666");
+    expect(idDoDispositivo("loja-a")).toBe(antigo);
+  });
+
+  it("id antigo estragado não é herdado", () => {
+    localStorage.setItem("kora.delivery.dispositivo", "isso-não-é-uuid");
+
+    const id = idDoDispositivo("loja-a");
+
+    expect(ehUuid(id)).toBe(true);
+    expect(id).not.toBe("isso-não-é-uuid");
+  });
+
+  it("a chave é a mesma para o slug em qualquer caixa ou com espaço", () => {
+    expect(chaveDoDispositivo("Loja-A ")).toBe("kora.delivery.dispositivo:loja-a");
+    expect(chaveDoDispositivo("loja-a")).toBe(chaveDoDispositivo("LOJA-A"));
   });
 });
 

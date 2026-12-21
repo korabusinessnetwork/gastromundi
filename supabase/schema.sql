@@ -321,6 +321,66 @@ CREATE TABLE public.jarvas_uso_diario (
   PRIMARY KEY (tenant_id, dia)
 );
 
+-- ── Contagem de uso do Jarvas, 20270221_jarvas_retrato_do_negocio.sql
+-- Por estabelecimento e por dia (rodada 221, decisão 053): perguntas resolvidas
+-- pelo menu, pela sugestão, recusadas e pela IA, o código das perguntas prontas
+-- tocadas e os tokens de entrada, saída e cache. Nunca o texto da pergunta. RLS
+-- ligada, leitura só de gerente e admin, RESTRICTIVE de isolamento; ninguém
+-- logado escreve: só jarvas_contar_uso (servidor) grava e
+-- limpar_jarvas_contagem_de_uso (pg_cron, 90 dias) apaga.
+CREATE TABLE public.jarvas_contagem_de_uso (
+  tenant_id             uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  dia                   date        NOT NULL,
+  pelo_menu             integer     NOT NULL DEFAULT 0 CHECK (pelo_menu >= 0),
+  pela_sugestao         integer     NOT NULL DEFAULT 0 CHECK (pela_sugestao >= 0),
+  recusadas             integer     NOT NULL DEFAULT 0 CHECK (recusadas >= 0),
+  pela_ia               integer     NOT NULL DEFAULT 0 CHECK (pela_ia >= 0),
+  perguntas_prontas     jsonb       NOT NULL DEFAULT '{}'::jsonb,  -- { codigo_da_pergunta: vezes }, até 200 códigos e 16 KB
+  tokens_entrada        bigint      NOT NULL DEFAULT 0 CHECK (tokens_entrada >= 0),
+  tokens_saida          bigint      NOT NULL DEFAULT 0 CHECK (tokens_saida >= 0),
+  tokens_cache_lidos    bigint      NOT NULL DEFAULT 0 CHECK (tokens_cache_lidos >= 0),
+  tokens_cache_gravados bigint      NOT NULL DEFAULT 0 CHECK (tokens_cache_gravados >= 0),
+  atualizado_em         timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, dia)
+);
+
+-- ── Cadastro de cardápio pelo Jarvas — 20270218_jarvas_importacao_de_cardapio.sql
+-- O jeito de cadastrar de cada estabelecimento (categorias pelas seções do PDF
+-- ou pelas que já existem, o destino de cada seção, tamanhos como um produto
+-- por tamanho ou com a escolha) e o registro de cada importação, para o
+-- Desfazer (24 horas). RLS ligada, leitura só de gerente e admin, RESTRICTIVE
+-- de isolamento; só jarvas_salvar_metodo_cardapio, jarvas_importar_cardapio e
+-- jarvas_desfazer_importacao_cardapio escrevem, depois de
+-- jarvas_quem_cadastra_cardapio (cargo, cadastro ativo, permissões Jarvas e
+-- Cadastro de produtos, plano com o Jarvas e o cardápio, e mensalidade).
+CREATE TABLE public.jarvas_metodo_cardapio (
+  tenant_id      uuid        PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  metodo         jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  atualizado_por text        NOT NULL,
+  atualizado_em  timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT jarvas_metodo_cardapio_objeto CHECK (jsonb_typeof(metodo) = 'object' AND octet_length(metodo::text) <= 32768)
+);
+
+CREATE TABLE public.jarvas_importacoes_cardapio (
+  id                 uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id          uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  arquivo            text        NOT NULL DEFAULT '',
+  feita_por          text        NOT NULL,
+  feita_por_auth     uuid        NOT NULL,
+  criados            bigint[]    NOT NULL DEFAULT '{}',   -- sem chave estrangeira: o registro fica quando o produto sai
+  atualizados        jsonb       NOT NULL DEFAULT '[]'::jsonb, -- [{ id, antes: {price, category, active}, depois: {price, category, active} }]
+  grupos             integer     NOT NULL DEFAULT 0,
+  feita_em           timestamptz NOT NULL DEFAULT now(),
+  desfazer_ate       timestamptz NOT NULL,
+  desfeita_em        timestamptz,
+  desfeita_por       text,
+  resultado_desfazer jsonb,
+  chave              uuid,       -- gerada no aparelho por importação: a mesma de novo devolve a importação que existe
+  CONSTRAINT jarvas_importacoes_cardapio_atualizados_lista CHECK (jsonb_typeof(atualizados) = 'array')
+);
+CREATE INDEX jarvas_importacoes_cardapio_tenant_idx ON public.jarvas_importacoes_cardapio (tenant_id, feita_em DESC);
+CREATE UNIQUE INDEX jarvas_importacoes_cardapio_chave_idx ON public.jarvas_importacoes_cardapio (tenant_id, chave) WHERE chave IS NOT NULL;
+
 -- ── Recarga da assinatura (Minha assinatura) — 20261229_assinatura_recarga.sql
 -- Tabelas só do servidor: RLS ligada e nenhuma policy. A tela lê e paga pela
 -- Edge Function assinatura-recarga, que confere o papel; os dias entram pela
@@ -487,8 +547,22 @@ CREATE TABLE public.comandas_arquivadas (
   criada_em    timestamptz,
   arquivada_em timestamptz NOT NULL DEFAULT now(),
   dados        jsonb       NOT NULL,
-  tenant_id    uuid        NOT NULL REFERENCES public.tenants(id)
+  tenant_id    uuid        NOT NULL REFERENCES public.tenants(id),
+  -- 20270209 (TD036): a comanda cancelada pela função cancelar_comanda, com a
+  -- senha do gerente conferida no banco. Só a função grava (sem regra de
+  -- INSERT nem de UPDATE). O arquivo de comanda cancelada, ou com item
+  -- cancelado (onde fica quem autorizou), não é reescrito; outra comanda que
+  -- sai com o mesmo id (ou com o id do arquivo de outro estabelecimento) ganha
+  -- cópia própria, com o id seguido de ':' e um uuid.
+  motivo_cancelamento text,
+  cancelada_por       text,
+  autorizada_por      text,          -- o gerente ou admin dono da senha
+  cancelada_em        timestamptz
 );
+-- 20270209 (TD036): cancelar_comanda e cancelar_itens_comanda conferem a senha
+-- (autorizador_pela_senha, só para elas) e cancelam no mesmo passo; o gatilho
+-- pending_cancelamento_so_pela_funcao recusa o cancelamento direto em pending
+-- e a troca do id da comanda.
 CREATE INDEX comandas_arquivadas_tenant_idx  ON public.comandas_arquivadas (tenant_id);
 CREATE INDEX comandas_arquivadas_data_idx    ON public.comandas_arquivadas (arquivada_em DESC);
 CREATE INDEX comandas_arquivadas_comanda_idx ON public.comandas_arquivadas (comanda);
@@ -529,7 +603,11 @@ CREATE TABLE public.vendas (
   cancelada            boolean     NOT NULL DEFAULT false,
   motivo_cancelamento  text,
   cancelada_por        text,
-  cancelada_em         timestamptz
+  cancelada_em         timestamptz,
+  -- 20270209 (TD035 completo): o gerente ou admin dono da senha que autorizou
+  -- o cancelamento. Só cancelar_venda_fechada grava; as travas
+  -- venda_so_cancelamento e venda_nasce_sem_cancelamento recusam ao usuário comum.
+  cancelamento_autorizado_por text
 );
 
 CREATE TABLE public.venda_itens (
@@ -542,7 +620,21 @@ CREATE TABLE public.venda_itens (
   cancelado           boolean NOT NULL DEFAULT false,
   motivo_cancelamento text,
   cancelado_por       text,
-  tenant_id           uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
+  tenant_id           uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
+  -- 20270206 (TD038): o combo do item como a baixa de estoque o usou,
+  -- {"produtos": [{"id", "quantidade", "nome"}], "escolhas": [{"produtoId", "qtd", "nome"}]}.
+  -- Nula sem combo e nas vendas anteriores. Só objeto, até 16384 bytes.
+  -- A venda do delivery grava a composição desde 20270212 (TD039).
+  composicao          jsonb,
+  -- 20270217 (TD041): o gerente ou admin dono da senha que autorizou o
+  -- cancelamento do item, como a cancelar_itens_comanda gravou no item da
+  -- comanda. registrar_venda_completa grava só no item cancelado (nulo no
+  -- ativo); nula nas vendas anteriores. Fora da gravação, venda_itens_sem_update
+  -- e filha_so_na_gravacao recusam ao usuário comum, como nas outras colunas.
+  cancelamento_autorizado_por text,
+  CONSTRAINT venda_itens_composicao_valida CHECK (
+    composicao IS NULL OR (jsonb_typeof(composicao) = 'object' AND octet_length(composicao::text) <= 16384)
+  )
 );
 CREATE INDEX venda_itens_venda_id_idx   ON public.venda_itens (venda_id);
 CREATE INDEX venda_itens_product_id_idx ON public.venda_itens (product_id);
@@ -557,6 +649,35 @@ CREATE TABLE public.venda_pagamentos (
 CREATE INDEX venda_pagamentos_venda_id_idx ON public.venda_pagamentos (venda_id);
 CREATE INDEX venda_pagamentos_metodo_idx   ON public.venda_pagamentos (metodo);
 CREATE INDEX vendas_at_idx ON public.vendas (at DESC);
+
+-- 20270213 (TD036, quarta parte): o gatilho venda_desconto_com_autorizacao
+-- (BEFORE INSERT) recusa ao usuário comum a taxa de serviço negativa e a
+-- venda cujo total não fecha com greatest(0, round(subtotal + valor_taxa +
+-- valor_ajuste, 2)), com 1 centavo de folga (GMD02), e a venda com desconto
+-- (valor_ajuste negativo) sem a autorização registrada para ela em
+-- autorizacoes_desconto (GMD01). O acréscimo passa livre. A venda já gravada
+-- segue para a chave única ('ja_existia'). A venda do delivery
+-- (registrar_venda_delivery, que roda como dono), o servidor e o dono do
+-- banco passam.
+
+-- ── autorizacoes_desconto — 20270213_desconto_com_autorizacao.sql ──
+-- A autorização do desconto de cada venda, gravada pela autorizar_desconto
+-- com a senha de um gerente ou admin conferida no banco, antes de a venda
+-- existir (ela pode subir horas depois pela fila sem internet). Uma por venda:
+-- a última vale. RLS ligada, com a RESTRICTIVE de isolamento; gerente e admin
+-- leem; ninguém escreve direto. venda_id sem chave estrangeira de propósito.
+CREATE TABLE public.autorizacoes_desconto (
+  id             bigserial   PRIMARY KEY,
+  tenant_id      uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  venda_id       text        NOT NULL,
+  modo           text        NOT NULL CHECK (modo IN ('percentual', 'fixo')),
+  valor          numeric(14,4) NOT NULL CHECK (valor > 0 AND valor NOT IN ('NaN'::numeric, 'Infinity'::numeric)),
+  base           numeric(12,2),
+  solicitado_por text        NOT NULL,
+  autorizado_por text        NOT NULL,
+  autorizado_em  timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT autorizacoes_desconto_uma_por_venda UNIQUE (tenant_id, venda_id)
+);
 
 -- ── lancamentos (Financeiro fase 1 — docs/03_REGRAS_DE_NEGOCIO/FINANCEIRO.md) ──
 -- Receita automática nasce de venda.finalizada (por pagamento); fiado
@@ -713,6 +834,33 @@ CREATE TABLE public.caixa_movimentos (
   created_at       timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX caixa_movimentos_sessao_idx ON public.caixa_movimentos (tenant_id, created_at DESC);
+-- 20270210 (TD036, segunda parte): só a função registrar_movimento_caixa grava.
+-- Ela confere cargo, mensalidade, tipo, valor, motivo (até 60 letras), caixa
+-- aberto e limite_sangria lidos de `config`, e acima do limite a senha do
+-- gerente ou admin (autorizador_pela_senha); grava o autor pelo login, quem
+-- autorizou pelo dono da senha (gerência sem senha: o próprio nome) e a sessão
+-- que o banco tem. O gatilho caixa_movimento_so_pela_funcao recusa o INSERT
+-- direto ao usuário comum.
+-- 20270214 (TD047): o limite_sangria vale para a soma das retiradas sem quem
+-- autorizou da sessão do caixa aberto (sessao_aberta_em igual à da config; sem
+-- sessão válida, as das últimas 24 horas; a sessão só vale como data com
+-- fuso), e não para cada retirada. As retiradas do estabelecimento passam uma
+-- de cada vez (pg_advisory_xact_lock pelo estabelecimento). A recusa
+-- senha_necessaria diz em limite o que ainda cabe sem senha, em limite_total o
+-- limite inteiro e em ja_retirado o que já saiu. A gerência ativa sem senha
+-- grava sempre o próprio nome em autorizado_por, e por isso não entra na soma.
+-- 20270215 (TD044 e TD046): a trava do estabelecimento vale para a retirada e
+-- o reforço, antes de ler o caixa aberto, e é a mesma da abrir_caixa e da
+-- fechar_caixa. A retirada maior que o dinheiro na gaveta da sessão é recusada
+-- (GMC06), com a conta da janela: fundo_atual + pagamentos em dinheiro das
+-- vendas não canceladas da sessão (por vendas.at) + reforços − retiradas (por
+-- created_at), desde a abertura (sem sessão válida, desde o começo do dia no
+-- fuso do estabelecimento). Das vendas, entra só a de vendas.at até agora mais
+-- 10 minutos (relógio de aparelho adiantado) e, de cada venda, no máximo o
+-- total dela: least(soma do dinheiro da venda, vendas.total). abrir_caixa(fundo) grava fundo, sessão (hora do
+-- servidor) e caixa aberto juntos e recusa o caixa já aberto (GMC05);
+-- fechar_caixa(fechamento) grava o fechamento (quem fechou pelo login, hora do
+-- servidor) e o caixa fechado juntos e recusa o caixa já fechado (GMC04).
 
 -- ── operator_logs (auditoria fire-and-forget) ─────────────────
 CREATE TABLE public.operator_logs (
@@ -992,8 +1140,65 @@ CREATE TABLE public.estoque (
   quantidade numeric NOT NULL DEFAULT 0 CHECK (quantidade >= 0),
   minimo     numeric NOT NULL DEFAULT 10 CHECK (minimo >= 0),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  tenant_id  uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
+  tenant_id  uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
+  -- 20270211 (revisão de segurança da rodada 209): o numeric aceita NaN e
+  -- infinito, e o NaN passava pelo >= 0. Saldo e mínimo só com número de verdade.
+  CONSTRAINT estoque_quantidade_finita CHECK (quantidade NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)),
+  CONSTRAINT estoque_minimo_finito CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric))
 );
+
+-- 20270211 (TD036, terceira parte): o saldo só muda pelas funções do banco.
+-- O gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum criar linha
+-- com saldo, alterar o saldo, trocar o produto da linha (levaria o saldo de um
+-- produto para outro) e apagar linha com saldo; o mínimo continua livre e a
+-- linha nasce com zero. Entrada e ajuste da tela de Estoque e da contagem do
+-- celular vão pela ajustar_estoque, com a liberação dada pela senha de um
+-- gerente ou admin (liberar_estoque); a planilha da admin pela importar_estoque.
+-- Venda, fila, delivery, nota fiscal e a devolução do cancelamento seguem pela
+-- baixar_estoque e pela entrada_estoque (abertas ao caixa até o TD037).
+
+-- ── estoque_liberacoes — 20270211_estoque_com_autorizacao.sql ──
+-- Quem liberou o estoque para cada login (o gerente ou admin dono da senha, o
+-- nome e o login dele) e até quando (15 minutos sem gravar). Cada ajuste
+-- confere de novo que o login de quem liberou ainda pode liberar. RLS ligada,
+-- só a RESTRICTIVE de isolamento: só liberar_estoque, ajustar_estoque e
+-- bloquear_estoque leem e escrevem.
+CREATE TABLE public.estoque_liberacoes (
+  tenant_id           uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  auth_id             uuid        NOT NULL,
+  autorizado_por      text        NOT NULL,
+  autorizador_auth_id uuid        NOT NULL,
+  liberado_em         timestamptz NOT NULL DEFAULT now(),
+  liberado_ate        timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, auth_id)
+);
+
+-- ── estoque_ajustes — 20270211_estoque_com_autorizacao.sql ─────
+-- A trilha de cada entrada e ajuste do saldo pela tela, pela contagem e pela
+-- planilha: quem ajustou (o login) e quem liberou (o dono da senha). Só as
+-- funções escrevem; gerente e admin leem no próprio estabelecimento.
+-- produto_id sem chave estrangeira: a trilha fica quando o produto sai.
+-- 20270216 (rodada 214): o saldo de subproduto usa a mesma trilha. Cada linha
+-- tem o produto OU o subproduto (estoque_ajustes_um_item), e produto_nome
+-- guarda o nome do item, produto ou subproduto.
+CREATE TABLE public.estoque_ajustes (
+  id             bigserial   PRIMARY KEY,
+  tenant_id      uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  produto_id     bigint,                -- NOT NULL até a 20270216
+  subproduto_id  uuid,                  -- 20270216, sem chave estrangeira, como produto_id
+  produto_nome   text        NOT NULL,
+  modo           text        NOT NULL CHECK (modo IN ('entrada', 'saldo', 'importacao')),
+  quantidade     numeric     NOT NULL,
+  saldo_antes    numeric     NOT NULL,
+  saldo_depois   numeric     NOT NULL,
+  ajustado_por   text        NOT NULL,
+  autorizado_por text        NOT NULL,
+  op_id          uuid,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT estoque_ajustes_um_item CHECK (num_nonnulls(produto_id, subproduto_id) = 1)  -- 20270216
+);
+CREATE UNIQUE INDEX estoque_ajustes_op_idx ON public.estoque_ajustes (tenant_id, op_id);
+CREATE INDEX estoque_ajustes_tenant_data_idx ON public.estoque_ajustes (tenant_id, created_at DESC);
 
 -- ── estoque_subprodutos — 20260748_estoque_subprodutos.sql ────
 -- O espelho de `estoque` para o que não é produto de catálogo.
@@ -1002,8 +1207,21 @@ CREATE TABLE public.estoque_subprodutos (
   quantidade    numeric NOT NULL DEFAULT 0 CHECK (quantidade >= 0),
   minimo        numeric NOT NULL DEFAULT 10 CHECK (minimo >= 0),
   tenant_id     uuid    NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id),
-  updated_at    timestamptz NOT NULL DEFAULT now()
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  -- 20270211: as mesmas CHECKs de número de public.estoque.
+  CONSTRAINT estoque_subprodutos_quantidade_finita CHECK (quantidade NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)),
+  CONSTRAINT estoque_subprodutos_minimo_finito CHECK (minimo NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric))
 );
+
+-- 20270216 (TD048 item 1, rodada 214): o saldo de subproduto também só muda
+-- pelas funções do banco. O gatilho estoque_subprodutos_saldo_so_pela_funcao
+-- (o estoque_saldo_so_pela_funcao com subproduto_id) recusa ao usuário comum
+-- criar linha com saldo, alterar o saldo, trocar o subproduto da linha e apagar
+-- linha com saldo; o mínimo continua livre e a linha nasce com zero. O ajuste
+-- vai pela ajustar_estoque_subproduto, com a mesma liberação da senha
+-- (liberar_estoque) e a trilha em estoque_ajustes; o cadastro de subproduto
+-- (salvar_subproduto) só mexe no saldo por ela, quando a quantidade muda. A
+-- venda segue pela baixar_estoque_subproduto.
 
 -- ── estoque_baixas_aplicadas — 20260830_idempotencia_baixa_estoque.sql ──
 -- Idempotência da baixa: op_id é a PK, então reenviar a mesma operação
@@ -1082,17 +1300,20 @@ CREATE TABLE public.nfce_emissao_trava (
 
 -- ── Jarvas (eventos + insights — migração 20260703) ───────────
 CREATE TABLE public.jarvas_eventos (
-  id          bigint PRIMARY KEY GENERATED BY DEFAULT AS IDENTITY,
+  id          bigserial PRIMARY KEY, -- em produção é bigserial (sequência jarvas_eventos_id_seq), como a 20260703 criou
   tipo        text   NOT NULL,
   modulo      text   NOT NULL,
   payload     jsonb  NOT NULL DEFAULT '{}',
   operator_id text,
-  processado  boolean NOT NULL DEFAULT false,
+  operator_auth_id uuid, -- 20270220: login de quem gravou pelo app (sem chave estrangeira, para o registro de 1 ano não perder o login)
   created_at  timestamptz NOT NULL DEFAULT now(),
-  tenant_id   uuid   NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
+  tenant_id   uuid   NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id), -- 20260724
+  CONSTRAINT jarvas_eventos_payload_tamanho CHECK (octet_length(payload::text) <= 8192), -- 20270220
+  CONSTRAINT jarvas_eventos_tipo_modulo_tamanho CHECK (octet_length(tipo) <= 100 AND octet_length(modulo) <= 50) -- 20270220
 );
+-- 20270220: a coluna processado e o índice dela saíram (ninguém usava). O gatilho BEFORE INSERT
+-- jarvas_eventos_autor_do_login preenche autor, login, hora e id pelo login de quem grava pelo app.
 CREATE INDEX jarvas_eventos_tipo_idx       ON public.jarvas_eventos (tipo);
-CREATE INDEX jarvas_eventos_processado_idx ON public.jarvas_eventos (processado, created_at);
 CREATE INDEX jarvas_eventos_created_at_idx ON public.jarvas_eventos (created_at DESC);
 
 CREATE TABLE public.jarvas_insights (
@@ -1105,7 +1326,7 @@ CREATE TABLE public.jarvas_insights (
   descricao    text NOT NULL,
   acao         jsonb,
   origem       jsonb NOT NULL DEFAULT '{}',
-  status       text NOT NULL DEFAULT 'novo' CHECK (status IN ('novo', 'lido', 'descartado', 'executado')),
+  status       text NOT NULL DEFAULT 'novo' CHECK (status IN ('novo', 'lido', 'descartado', 'executado', 'resolvido', 'substituido')), -- 20270219: resolvido e substituido são o próprio Jarvas fechando
   status_por   text,
   status_em    timestamptz,
   created_at   timestamptz NOT NULL DEFAULT now(),
@@ -1114,6 +1335,7 @@ CREATE TABLE public.jarvas_insights (
 CREATE INDEX jarvas_insights_status_idx     ON public.jarvas_insights (status, created_at DESC);
 CREATE INDEX jarvas_insights_tipo_idx       ON public.jarvas_insights (tipo);
 CREATE INDEX jarvas_insights_created_at_idx ON public.jarvas_insights (created_at DESC);
+CREATE UNIQUE INDEX jarvas_insights_aberto_por_chave ON public.jarvas_insights (tenant_id, (origem ->> 'chave')) WHERE status IN ('novo', 'lido') AND (origem ->> 'chave') IS NOT NULL; -- 20270219
 
 -- =============================================================
 -- DELIVERY (F016 — 20260804_delivery_fundacao.sql e sucessoras)
@@ -1179,7 +1401,12 @@ CREATE TABLE public.delivery_pedidos (
   entregador_pago_em   timestamptz,  -- 20261130 — carimbo do pagamento (sangria); NULL = a pagar
   tipo_entrega         text NOT NULL DEFAULT 'entrega',  -- 20261206 — 'entrega' | 'retirada' (CHECK na migração)
   cidade               text,  -- 20261207 — quem não sabe o CEP informa cidade + bairro
-  dispositivo_id       uuid   -- 20261207 — identidade anônima do navegador (histórico sem conta)
+  dispositivo_id       uuid,  -- 20261207; sempre NULL desde 20270207 (CHECK delivery_pedidos_dispositivo_id_vazio)
+  cartao_tipo          text CHECK (cartao_tipo IN ('credito', 'debito')),  -- 20270204: crédito ou débito no cartão
+  -- 20270207: só a impressão do aparelho por estabelecimento,
+  -- sha256("<dispositivo>:<estabelecimento>") em hexadecimal; o id cru não fica gravado.
+  dispositivo_hash     text CHECK (dispositivo_hash ~ '^[0-9a-f]{64}$'),
+  entrega_km           numeric  -- 20270207: distância usada na taxa, da origem da loja até a coordenada declarada
 );
 
 CREATE TABLE public.delivery_pedido_itens (
@@ -1191,8 +1418,9 @@ CREATE TABLE public.delivery_pedido_itens (
   nome         text NOT NULL,
   qtd          integer NOT NULL DEFAULT 1,
   preco_unit   numeric(12,2) NOT NULL,
-  complementos jsonb NOT NULL DEFAULT '[]',
-  obs          text
+  complementos jsonb NOT NULL DEFAULT '[]',  -- desde 20270207: [{id, qtd}] já normalizado, o que o servidor cobrou
+  obs          text,
+  escolhas_texto text  -- 20270204: as escolhas por nome, como o servidor resolveu
 );
 
 -- Vitrine do produto no delivery: foto, descrição e disponibilidade
@@ -1374,7 +1602,8 @@ CREATE TABLE public.delivery_origens (
   id           bigserial   PRIMARY KEY,
   tenant_id    uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   origem_hash  text        NOT NULL,   -- md5(tenant_id | endereço de rede)
-  criado_em    timestamptz NOT NULL DEFAULT now()
+  criado_em    timestamptz NOT NULL DEFAULT now(),
+  sem_aparelho boolean     NOT NULL DEFAULT false  -- 20270207: pedido sem aparelho conta num balde comum por origem
 );
 
 -- =============================================================
@@ -1436,7 +1665,9 @@ CREATE TABLE public.vigia_conferencias (
 -- vigia_evento_sentry(dsn, abertas, objetos) / vigia_avisar_sentry(abertas, objetos) → 20270126_vigia_avisa_sentry.sql
 --   (divergência nova manda evento ao Sentry pelo pg_net, com o DSN do Vault 'vigia_sentry_dsn'; nenhuma é chamável pela API)
 -- verificar_senha_admin(p_password text, p_username text)  → 20240106_rpc_verificar_senha.sql
---   (rate limit por auth_id em senha_admin_tentativas — 20260802)
+--   (rate limit por auth_id em senha_admin_tentativas — 20260802; desde a 20270210,
+--    TD043, o acerto não apaga as falhas: a janela de 1 minuto só recomeça quando vence,
+--    também na autorizador_pela_senha)
 -- login_tentativas_estado(p_chave text)                    → 20260927_login_tentativas_servidor.sql
 --   (consulta o bloqueio do login antes do signInWithPassword; `anon`, porque é pré-sessão)
 -- login_tentativas_falha(p_chave text)                     → 20260927_login_tentativas_servidor.sql
@@ -1453,8 +1684,44 @@ CREATE TABLE public.vigia_conferencias (
 --   Idempotente por op_id desde 20260830 (estoque_baixas_aplicadas)
 --   Cria a linha de `estoque` do produto antes de descontar desde 20260919 —
 --   antes, produto sem linha era vendido sem baixa nenhuma, em silêncio
+--   Desde 20270216 recusa a loja bloqueada pela mensalidade (42501, "O estabelecimento
+--   está bloqueado pela mensalidade."), como a baixar_estoque_subproduto e a entrada_estoque
+--   Desde 20270216 (ajuste da revisão), ela e a baixar_estoque_subproduto recusam, logo depois
+--   da mensalidade, a quantidade vazia, NaN, infinita ou negativa (22023, "A quantidade da baixa
+--   do estoque precisa ser um número igual ou maior que zero."); a baixa zero devolve o saldo de
+--   agora sem gravar e sem marcar a chave (na do produto, depois de garantir a linha)
+-- liberar_estoque(p_senha text) / bloquear_estoque()      → 20270211_estoque_com_autorizacao.sql
+--   (TD036, terceira parte: confere cargo, cadastro ativo, permissão Estoque e mensalidade
+--    pela estoque_quem_ajusta, e a senha por último pela estoque_autorizador_pela_senha, que
+--    só aceita gerente ou admin com a permissão Estoque; a errada, e a de quem não tem a
+--    permissão, volta como resposta e conta como falha; guarda quem liberou, nome e login,
+--    por 15 minutos em estoque_liberacoes)
+-- ajustar_estoque(p_produto_id bigint, p_modo text, p_quantidade numeric, p_op_id uuid) → 20270211
+--   (entrada soma, saldo grava o absoluto; quantidade até 1 bilhão; só com a liberação do login no prazo
+--    e quem liberou ainda ativo, gerente ou admin, no estabelecimento e com a permissão Estoque, senão GME01;
+--    idempotente por op_id; trilha em estoque_ajustes; renova o prazo)
+-- importar_estoque(p_itens jsonb)                          → 20270211 (a planilha, só a admin, com a trilha)
+-- ajustar_estoque_subproduto(p_subproduto_id uuid, p_modo text, p_quantidade numeric, p_op_id uuid) → 20270216
+--   (a ajustar_estoque com o saldo de subproduto: a mesma liberação, os mesmos limites e a trilha em
+--    estoque_ajustes com subproduto_id; a salvar_subproduto a chama quando a quantidade do cadastro muda)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
+-- jarvas_eventos_autor_do_login() (gatilho BEFORE INSERT em jarvas_eventos: autor, login, hora e id pelo login) → 20270220
+-- jarvas_eventos_sem_nome_do_cliente() (gatilho clientes_anonimizado_limpa_eventos: tira o nome do cliente anonimizado dos eventos) → 20270220
+-- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
+-- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221
+--   (SECURITY INVOKER, a RLS de quem chama vale: o retrato do negócio no fuso do estabelecimento e sem
+--    venda cancelada, com hoje, ontem, semana e mês contra as comparações do Painel, por forma de
+--    pagamento (pelo id inteiro, com quantas houve e os nomes que o estabelecimento deu), origem e hora,
+--    o caixa com o esperado na gaveta, as contas vencidas e da semana (só gerência) e o estoque crítico
+--    com o nome; cada parte só com a permissão da tela, lida no cadastro do login (vendas com
+--    Relatórios, caixa com Frente de Caixa, contas com Financeiro, estoque com Estoque; sem ela,
+--    {"sem_permissao": true}); recusa sem estabelecimento e com a mensalidade bloqueada.
+--    O assistente do Jarvas e as perguntas prontas da rodada 217 leem daqui. Formato em
+--    specs/jarvas-numeros-certos.md. A jarvas_resumo_vendas acima sai depois do deploy da função nova.)
+-- jarvas_contar_uso(p_tenant uuid, p_dia date, p_canal text, p_pergunta text, p_tokens_*) → 20270221
+--   (só service_role; soma na jarvas_contagem_de_uso; código da pergunta pronta só no menu e na sugestão)
+-- limpar_jarvas_contagem_de_uso(p_dias int)                 → 20270221 (só service_role; pg_cron às 7h40 UTC)
 -- relatorio_vendas(p_inicio timestamptz, p_fim timestamptz, p_limite_produtos int) → 20260714_relatorio_vendas.sql
 --   (faturamento/nº vendas/série diária/por método/top produtos por período — F011, Relatórios)
 --
@@ -1500,9 +1767,9 @@ CREATE TABLE public.vigia_conferencias (
 -- vendas                → vendas_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
 -- venda_itens           → venda_itens_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
 -- venda_pagamentos      → venda_pagamentos_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
--- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin)
+-- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin) ; gatilho fechamento_so_pela_funcao: INSERT só pela fechar_caixa (20270215)
 -- caixa_movimentos      → caixa_movimentos_select_auth ; caixa_movimentos_insert_operacao (admin/gerente/caixa) ; caixa_movimentos_tenant_isolation (RESTRICTIVE) — 20260916 (F005). SEM policy de UPDATE/DELETE: razão append-only, a trilha da sangria não se apaga.
--- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só fundo_atual/caixa_aberto/sessao_aberta_em — 20260744)
+-- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
 -- operator_logs         → oplogs_insert_auth ; oplogs_select_gerente_admin
 -- unidades_medida       → unidades_select_auth ; unidades_write_admin
 -- notas_fiscais         → nf_all_gerente_admin
@@ -1519,15 +1786,21 @@ CREATE TABLE public.vigia_conferencias (
 -- trabalhos_impressao   → 20260824 (a Ponte KORA consome com o próprio login do tenant)
 -- mesas                 → mesas_select_auth ; mesas_write_gerente_admin
 -- estoque               → estoque_select_auth ; estoque_{insert,update}_caixa_gerencia ; estoque_delete_gerencia
+--                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o produto da linha)
+-- estoque_liberacoes    → 20270211: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
+-- estoque_ajustes       → 20270211: estoque_ajustes_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções; desde a 20270216 também a trilha do subproduto
+-- jarvas_metodo_cardapio, jarvas_importacoes_cardapio → 20270218: *_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
+--                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
 -- estoque_baixas_aplicadas → 20260830 (só a RPC baixar_estoque escreve)
 -- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743
 -- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743
 -- role_permissions      → 20260828 (leitura auth do próprio tenant, escrita admin)
 -- senha_admin_tentativas → sem policy: só a RPC verificar_senha_admin (SECURITY DEFINER) escreve
 -- login_tentativas     → sem policy: só as funções login_tentativas_* (SECURITY DEFINER) escrevem (TD008, 20260927)
--- jarvas_eventos        → jarvas_eventos_insert_auth ; jarvas_eventos_{select,update}_gerencia
+-- jarvas_eventos        → jarvas_eventos_insert_auth ; jarvas_eventos_select_gerencia ; RESTRICTIVE jarvas_eventos_sem_update e jarvas_eventos_sem_delete (20270220; a update_gerencia saiu)
 -- jarvas_insights       → jarvas_insights_select_{operacional,estrategico} ; jarvas_insights_{insert,update}_gerencia
+--                         (20270219: jarvas_registrar_alerta_estoque(text, jsonb), SECURITY DEFINER, grava os alertas imediatos de estoque para qualquer cargo do estabelecimento com a mensalidade em dia; o INSERT livre continua só da gerência. jarvas_estoque_controlado(), SECURITY INVOKER, o que controla estoque para o motor)
 -- ia_uso                → sem policy de escrita: só a Edge Function do Jarvas incrementa
 -- lancamentos           → lancamentos_all_gerencia ; lancamentos_insert_venda_caixa (Financeiro fase 1)
 -- clientes              → clientes_select_auth ; clientes_insert_update_operacional (garcom/caixa/gerente/admin) ; clientes_delete_gerencia (F010, 20260713_clientes.sql)

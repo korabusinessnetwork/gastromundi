@@ -6,6 +6,9 @@ import { useSessao, useOffline, useConfig } from "@/context/AppContext";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { buscarClientePorId } from "@/features/clientes/dados/clientes";
 import { ajusteExigeSenha, round2, validarAjuste } from "@/features/caixa/regras/vendas";
+import { autorizarDescontoNoBanco } from "@/features/caixa/dados/vendas";
+import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
+import { recusaDoDesconto, falhaAoConfirmarVenda } from "@/features/caixa/regras/descontoNoBanco";
 import { montarComprovantePagamento, buscarConfigImpressao } from "@/features/impressao/dados/impressao";
 import { imprimirDocumento } from "@/features/impressao/regras/drivers";
 // TD015: no split, cada entrada de pagamento é adicionada e removida do meio da
@@ -21,6 +24,7 @@ import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 import { useEstadoAjusteCheckout } from "./useEstadoAjusteCheckout";
 import { useEstadoRemocaoCheckout } from "./useEstadoRemocaoCheckout";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 
 // Estado e ações da finalização da comanda: pagamentos, divisão, taxa de serviço,
 // desconto e acréscimo, cliente, CPF na nota e remoção de item.
@@ -46,6 +50,12 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   // Venda confirmada: o checkout vira a tela de sucesso, com imprimir
   // comprovante, e só sai no Concluir (o mesmo que o Palm faz).
   const [vendaConcluida,  setVendaConcluida]  = useState(null);
+  // TD036, quarta parte (rodada 210): o id da venda nasce aqui, uma vez por
+  // fechamento. A autorização do desconto fica registrada no banco com ele, e
+  // a venda vai com o mesmo id, pela internet ou pela fila. Repetir o Receber
+  // depois de uma falha manda o mesmo id: o banco devolve "ja_existia" em vez
+  // de gravar a venda duas vezes.
+  const [vendaId] = useState(() => crypto.randomUUID());
   const [statusImpressao, setStatusImpressao] = useState(null); // null | "imprimindo" | "erro" | "sucesso"
   const [erroImpressao,   setErroImpressao]   = useState("");
 
@@ -236,6 +246,9 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
 
   // Aplica o desconto/acréscimo. No desconto, a senha é conferida ANTES —
   // se não confere, o popup continua aberto com o motivo e nada é aplicado.
+  // TD036, quarta parte (rodada 210): a senha vai para o banco, que registra a
+  // autorização ligada ao id desta venda e devolve o dono da senha. Sem a
+  // autorização registrada, o banco recusa a venda com desconto.
   const aplicarAjuste = async () => {
     if (!podeConfirmarAjuste) return;
     const ajuste = { tipo: ajusteTipo, mode: ajusteMode, valor: ajusteValor };
@@ -249,12 +262,30 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     setAplicandoAjuste(true);
     setAjusteSenhaErro("");
     try {
-      const { ok, erro } = await verificarSenhaAdmin(ajusteSenha);
-      if (!ok) {
-        setAjusteSenhaErro(erro || "Senha incorreta. Apenas admin ou gerente pode dar desconto.");
+      const resposta = await autorizarDescontoNoBanco(vendaId, {
+        modo: ajusteMode,
+        valor: Number.parseFloat(ajusteValor),
+        base: baseComTaxa,
+        senha: ajusteSenha,
+      });
+      // Banco ainda sem a migration 20270213: a senha é conferida à parte,
+      // como antes, e não há dono da senha para mostrar.
+      if (funcaoAindaNaoExiste(resposta.error)) {
+        const { ok, erro } = await verificarSenhaAdmin(ajusteSenha);
+        if (!ok) {
+          setAjusteSenhaErro(erro || "Senha incorreta. Apenas admin ou gerente pode dar desconto.");
+          return;
+        }
+        setAjusteAplicado(ajuste);
+        fecharAjuste();
         return;
       }
-      setAjusteAplicado(ajuste);
+      const recusa = recusaDoDesconto(resposta);
+      if (recusa) {
+        setAjusteSenhaErro(recusa.message);
+        return;
+      }
+      setAjusteAplicado({ ...ajuste, autorizadoPor: resposta.data?.autorizado_por ?? null });
       fecharAjuste();
     } finally {
       setAplicandoAjuste(false);
@@ -270,24 +301,26 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     setRemErro("");
   };
 
+  // TD036 (rodada 207): a senha vai junto e o banco confere no mesmo passo em
+  // que cancela. Recusa da senha fica no campo da senha; sem internet e as
+  // outras recusas, na janela; o item que mudou em outro aparelho fecha a
+  // janela (a conta é atualizada e o aviso sai pela tela do PDV).
   const confirmarRemocao = async () => {
     if (!remocao || removendo) return;
     if (!remocao.motivo.trim() || !remSenha.trim()) return;
     setRemovendo(true);
     setRemErro("");
     try {
-      const { ok, erro } = await verificarSenhaAdmin(remSenha);
-      if (!ok) {
-        setRemSenhaErro(erro || "Senha incorreta. Apenas admin ou gerente pode cancelar itens.");
-        return;
-      }
       const { error } = await onRemoverItem(
         { name: remocao.item.name, price: remocao.item.price },
         remocao.qtySel,
-        remocao.motivo.trim()
+        remocao.motivo.trim(),
+        remSenha,
       );
       if (error) {
-        setRemErro("Não foi possível remover o item. Tente novamente.");
+        if (RECUSAS_DA_SENHA.includes(error.code)) { setRemSenhaErro(error.message); return; }
+        if (error.code === "item_mudou" || error.code === "comanda_fechada") { setRemocao(null); return; }
+        setRemErro(error.code && error.message ? error.message : "Não foi possível remover o item. Tente novamente.");
         return;
       }
       // Removeu tudo que estava na lista? Sai do modo de remoção.
@@ -320,9 +353,12 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
       // o objeto completo, usado só para puxar o CPF/CNPJ do destinatário da
       // NFC-e automaticamente (destDoCliente). Quando não há cliente, ambos
       // ficam nulos e a nota sai anônima, como antes.
-      const resultado = await onConfirm({ pagamentos: payloadPagamentos, total, taxaServico: aplicarTaxa, valorTaxa, ajuste: ajusteAplicado, valorAjuste, clienteId: clienteFiado?.id ?? null, cliente: clienteFiado ?? null, dest });
+      const resultado = await onConfirm({ vendaId, pagamentos: payloadPagamentos, total, taxaServico: aplicarTaxa, valorTaxa, ajuste: ajusteAplicado, valorAjuste, clienteId: clienteFiado?.id ?? null, cliente: clienteFiado ?? null, dest });
       if (resultado?.error) {
-        setErroConfirmar(mensagemDeFalha(resultado.error, "Não foi possível registrar o pagamento. Tente novamente."));
+        // O banco recusou o desconto sem autorização ou a conta que não fecha:
+        // a frase diz o que fazer (rodada 210).
+        setErroConfirmar(falhaAoConfirmarVenda(resultado.error)
+          ?? mensagemDeFalha(resultado.error, "Não foi possível registrar o pagamento. Tente novamente."));
       } else {
         setVendaConcluida(vendaCongelada);
       }
@@ -420,5 +456,6 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     buildPayloadPagamentos, finalizar, handleConfirm, confirmarCpfNota, buildPrintPagamentos,
     montarVendaParaImpressao, vendaConcluida, statusImpressao, erroImpressao,
     imprimirComprovanteConcluido, concluir, isMob, comanda, items, onConfirm, onBack, onRemoverItem,
+    vendaId,
   };
 }

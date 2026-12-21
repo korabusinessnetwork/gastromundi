@@ -5,19 +5,22 @@ import { getSizes } from "@/constants/sizes";
 import {
   compraParaEstoque, getUnidadesCompra
 } from "@/utils/conversaoUnidades";
-import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { normalizarTexto } from "@/features/importacao/regras/planilha";
 import {
   classificarEstoque, MINIMO_PADRAO as MINIMO_FALLBACK,
 } from "@/features/estoque/regras/estoqueSituacao";
 import { lerQuantidade } from "@/features/estoque/regras/quantidade";
-import { useEstadoAutorizacaoEstoque } from "./useEstadoAutorizacaoEstoque";
+import { useLiberacaoEstoque } from "./useLiberacaoEstoque";
+
+// Recusas da gravação que têm frase própria: a tela mostra a frase, e não o
+// recado genérico de conexão.
+const RECUSAS_COM_FRASE = ["liberacao_vencida", "sem_conexao", "mensalidade_atrasada", "recusado", "resposta_inesperada", "senha_nao_verificada"];
 
 // Estado e ações da tela de Estoque: filtros, ordenação, entradas, rascunhos dos campos
-// e a autorização de entrada.
+// e a liberação de entrada e ajuste (a senha conferida no banco, rodada 209).
 export function useEstoque() {
   const { loading } = useSessao();
-  const { products, estoque, estoqueMinimos, updateEstoque, entradaEstoque, setMinimoEstoque } = useCatalogo();
+  const { products, estoque, estoqueMinimos, updateEstoque, registrarEntradaNoEstoque, setMinimoEstoque } = useCatalogo();
 
   // O bootstrap ainda está em voo e nada chegou: a tela mostrava "0 Total em
   // estoque · 0 Sem estoque" e uma lista vazia, ou seja, anunciava um estoque
@@ -50,10 +53,17 @@ export function useEstoque() {
   // e o operador achava que tinha salvo.
   const [erro, setErro] = useState(null);
 
+  // A janela da senha. A senha mora no gancho da liberação, que a esquece
+  // depois de liberar.
+  const [showAuth, setShowAuth] = useState(false);
+  const [senhaVis, setSenhaVis] = useState(false);
+
+  // A liberação vencida (15 minutos sem gravar, ou o banco dizendo) volta a
+  // tela para bloqueada, com o aviso no mesmo lugar dos erros de gravação.
+  const liberacao = useLiberacaoEstoque({ aoVencer: setErro });
   const {
-    autorizado, setAutorizado, showAuth, setShowAuth, senha, setSenha, senhaErro, setSenhaErro,
-    senhaVis, setSenhaVis, verificando, setVerificando,
-  } = useEstadoAutorizacaoEstoque();
+    liberado: autorizado, autorizadoPor, senha, setSenha, senhaErro, setSenhaErro, verificando,
+  } = liberacao;
 
   const categorias = useMemo(() => {
     // Só entra chip de categoria que existe no catálogo deste estabelecimento.
@@ -122,22 +132,35 @@ export function useEstoque() {
   const limparRascunho = (setter, id) =>
     setter(prev => { const proximo = { ...prev }; delete proximo[id]; return proximo; });
 
-  /** Grava e diz na tela o que aconteceu. Devolve true quando salvou de verdade. */
-  const gravar = async (productId, oQue, escrever) => {
+  /**
+   * Grava e diz na tela o que aconteceu. Devolve true quando salvou de verdade.
+   * `comLiberacao`: a gravação é do saldo (entrada ou ajuste), que vale com a
+   * liberação; a do mínimo não é.
+   */
+  const gravar = async (productId, oQue, escrever, { comLiberacao = false } = {}) => {
     setSalvando(prev => ({ ...prev, [productId]: true }));
-    const { error } = (await escrever()) ?? {};
+    // Com a liberação, sair da tela no meio não apaga a liberação antes de a
+    // gravação terminar (integração da rodada 209, como na contagem do celular).
+    const { error } = (await (comLiberacao ? liberacao.enquantoGrava(escrever) : escrever())) ?? {};
     setSalvando(prev => ({ ...prev, [productId]: false }));
     if (error) {
-      setErro(`Não foi possível salvar ${oQue}. Confira a conexão e tente de novo.`);
+      if (error.code === "liberacao_vencida") {
+        liberacao.venceu();
+        return false;
+      }
+      setErro(RECUSAS_COM_FRASE.includes(error.code) && error.message
+        ? error.message
+        : `Não foi possível salvar ${oQue}. Confira a conexão e tente de novo.`);
       return false;
     }
     setErro(null);
+    if (comLiberacao) liberacao.renovar();
     return true;
   };
 
   const handleDireto = async (p, novaQty) => {
     if (!Number.isFinite(novaQty) || novaQty < 0) return false;
-    return gravar(p.id, `o saldo de ${p.name}`, () => updateEstoque(p.id, novaQty));
+    return gravar(p.id, `o saldo de ${p.name}`, () => updateEstoque(p.id, novaQty), { comLiberacao: true });
   };
 
   /** Operador saiu do campo de saldo (ou apertou Enter): grava o que ele digitou. */
@@ -176,7 +199,7 @@ export function useEstoque() {
     // Manda o QUANTO ENTROU, nunca o saldo total. Antes esta função lia o
     // saldo da memória da tela, somava e gravava o total: duas pessoas
     // conferindo a mesma nota ao mesmo tempo apagavam a entrada uma da
-    // outra. Quem soma agora é o banco (entradaEstoque → RPC atômica).
+    // outra. Quem soma agora é o banco (ajustar_estoque, com a liberação).
     const delta = modo === "estoque" ? raw : compraParaEstoque(raw, units[modo]);
     // A conversão pode zerar o que o operador digitou: a unidade de compra que
     // estava selecionada deixou de existir (produto editado em outro aparelho),
@@ -187,7 +210,7 @@ export function useEstoque() {
       setErro(`A entrada de ${p.name} ficou em 0 depois da conversão. Confira a unidade de compra do produto e a quantidade digitada.`);
       return;
     }
-    if (await gravar(p.id, `a entrada de ${p.name}`, () => entradaEstoque(p.id, delta))) setQtd(p.id, "");
+    if (await gravar(p.id, `a entrada de ${p.name}`, () => registrarEntradaNoEstoque(p.id, delta), { comLiberacao: true })) setQtd(p.id, "");
   };
 
   const abrirAuth = () => {
@@ -195,21 +218,24 @@ export function useEstoque() {
     setShowAuth(true);
   };
 
+  // Com a senha a caminho do banco, a resposta que chegar não libera a tela
+  // (a janela já trava o Cancelar enquanto confere; isto é o segundo cinto).
+  const fecharAuth = () => {
+    liberacao.desistir();
+    setSenha("");
+    setShowAuth(false);
+  };
+
+  // A senha vai para o banco, que guarda quem liberou (liberar_estoque).
   const confirmarSenha = async () => {
-    if (!senha || verificando) return;
-    setVerificando(true);
-    const { ok, erro } = await verificarSenhaAdmin(senha);
-    setVerificando(false);
-    if (ok) {
-      setAutorizado(true);
+    if (await liberacao.liberar()) {
+      setErro(null);
       setShowAuth(false);
-    } else {
-      setSenhaErro(erro || "Senha incorreta. Apenas administrador ou gerente pode liberar.");
     }
   };
 
   const bloquear = () => {
-    setAutorizado(false);
+    liberacao.bloquear();
     setModoEntrada({});
     setQtdEntrada({});
   };
@@ -218,9 +244,9 @@ export function useEstoque() {
     busca, setBusca, categoria, setCategoria, salvando, setSalvando, sortKey, setSortKey,
     sortDir, setSortDir, modoEntrada, setModoEntrada, qtdEntrada, setQtdEntrada, rascunhoSaldo,
     setRascunhoSaldo, rascunhoMinimo, setRascunhoMinimo, erro, setErro, loading, products,
-    estoque, estoqueMinimos, updateEstoque, entradaEstoque, setMinimoEstoque, width, autorizado,
-    setAutorizado, showAuth, setShowAuth, senha, setSenha, senhaErro, setSenhaErro, senhaVis,
-    setSenhaVis, verificando, setVerificando, carregando, sz, categorias, lista, toggleSort,
+    estoque, estoqueMinimos, updateEstoque, registrarEntradaNoEstoque, setMinimoEstoque, width, autorizado,
+    autorizadoPor, showAuth, setShowAuth, fecharAuth, senha, setSenha, senhaErro, setSenhaErro, senhaVis,
+    setSenhaVis, verificando, carregando, sz, categorias, lista, toggleSort,
     produtosComEstoque, situacao, semEstoque, estoqueBaixo, getModo, setModo, getQtd, setQtd,
     limparRascunho, gravar, handleDireto, confirmarSaldo, confirmarMinimo, handleAdicionar,
     abrirAuth, confirmarSenha, bloquear,

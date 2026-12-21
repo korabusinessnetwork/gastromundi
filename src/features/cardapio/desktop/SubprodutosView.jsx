@@ -1,12 +1,17 @@
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   listarSubprodutos, listarUsosEmCombos, salvarSubproduto, alterarSituacaoSubproduto, excluirSubproduto,
 } from "@/features/cardapio/dados/subprodutos";
 import {
-  LuPlus, LuPencil, LuX, LuTriangleAlert, LuPackage, LuTrash2,
+  LuPlus, LuPencil, LuX, LuTriangleAlert, LuPackage, LuTrash2, LuLock, LuLockOpen,
 } from "react-icons/lu";
+import { useLiberacaoEstoque } from "@/features/estoque/hooks/useLiberacaoEstoque";
+import {
+  CODIGO_LIBERACAO_VENCIDA_NO_BANCO, PRAZO_DA_LIBERACAO_MINUTOS, SENHA_NECESSARIA_NO_ESTOQUE,
+} from "@/features/estoque/regras/liberacaoEstoque";
+import { lerQuantidade, quantidadeParaGravar } from "@/features/cardapio/regras/saldoDoSubproduto";
 import "./SubprodutosView.css";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -26,10 +31,12 @@ const estoqueDe = (s) => {
   return Array.isArray(e) ? (e[0] ?? null) : (e ?? null);
 };
 
-function Toggle({ value, onChange }) {
+function Toggle({ value, onChange, rotulo }) {
   return (
     <button
       type="button"
+      aria-label={rotulo}
+      aria-pressed={value}
       onClick={() => onChange(!value)}
       className={`subprodutos-view__toggle${value ? " subprodutos-view__toggle--ligado" : ""}`}
     >
@@ -38,7 +45,12 @@ function Toggle({ value, onChange }) {
   );
 }
 
-function ModalSubproduto({ item, onClose, onSalvo }) {
+// Rodada 214 (TD048 item 1): mudar a quantidade em estoque pede a senha de um
+// gerente ou admin, conferida no banco (a mesma liberação da tela de Estoque,
+// que mora na tela de subprodutos e vale para as próximas janelas até sair da
+// tela ou passar 15 minutos sem gravar). O campo da senha só aparece quando a
+// quantidade muda: salvar o nome, o preço ou o mínimo não pede senha.
+function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avisoLiberacao, limparAviso }) {
   const [form, setForm]       = useState(item ? {
     nome:             item.nome,
     categoria:        item.categoria ?? "Acompanhamentos",
@@ -54,19 +66,35 @@ function ModalSubproduto({ item, onClose, onSalvo }) {
 
   const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
+  // O saldo de quando a janela abriu: a quantidade só vai ao banco se mudar.
+  const quantidadeDeAntes = Number(estoqueDe(item)?.quantidade ?? 0);
+  const novaQuantidade = quantidadeParaGravar({ controlaEstoque: form.controla_estoque, texto: form.quantidade, deAntes: quantidadeDeAntes });
+  const mexeNoSaldo = novaQuantidade !== null;
+  const pedeSenha = mexeNoSaldo && !liberacao.liberado;
+  // Enquanto a senha é conferida ou a gravação está a caminho, a janela não
+  // fecha: a resposta que chega depois é que decide (como na tela de Estoque).
+  const ocupado = salvando || liberacao.verificando;
+  const erroSenha = liberacao.senhaErro || avisoLiberacao;
+
   const salvar = async () => {
+    if (ocupado) return;
     const nome = form.nome.trim();
     if (!nome)                       { setErro("Informe o nome.");           return; }
     const preco = parseFloat(String(form.preco).replace(",", "."));
     if (isNaN(preco) || preco < 0)   { setErro("Preço inválido.");           return; }
-    const quantidade = form.controla_estoque ? parseFloat(String(form.quantidade || "0").replace(",", ".")) : null;
-    const minimo     = form.controla_estoque ? parseFloat(String(form.minimo || "0").replace(",", "."))     : null;
-    if (form.controla_estoque && (isNaN(quantidade) || quantidade < 0)) { setErro("Quantidade em estoque inválida."); return; }
-    if (form.controla_estoque && (isNaN(minimo) || minimo < 0))         { setErro("Estoque mínimo inválido.");        return; }
-    setSalvando(true);
+    const quantidade = form.controla_estoque ? lerQuantidade(form.quantidade) : null;
+    const minimo     = form.controla_estoque ? lerQuantidade(form.minimo)     : null;
+    if (form.controla_estoque && (!Number.isFinite(quantidade) || quantidade < 0)) { setErro("Quantidade em estoque inválida."); return; }
+    if (form.controla_estoque && (!Number.isFinite(minimo) || minimo < 0))         { setErro("Estoque mínimo inválido.");        return; }
     setErro("");
+    if (pedeSenha) {
+      if (!liberacao.senha) { liberacao.setSenhaErro(SENHA_NECESSARIA_NO_ESTOQUE); return; }
+      limparAviso();
+      if (!(await liberacao.liberar())) return;
+    }
+    setSalvando(true);
     try {
-      await salvarSubproduto({
+      await liberacao.enquantoGrava(() => salvarSubproduto({
         id:              item?.id,
         nome,
         categoria:       form.categoria,
@@ -74,27 +102,39 @@ function ModalSubproduto({ item, onClose, onSalvo }) {
         unidadeMedida:   form.unidade_medida,
         controlaEstoque: form.controla_estoque,
         ativo:           form.ativo,
-        quantidade,
+        quantidade:      novaQuantidade,
+        quantidadeDeAntes,
         minimo,
-      });
+      }));
+      if (mexeNoSaldo) liberacao.renovar();
       onSalvo();
     } catch (e) {
-      setErro(e.message ?? "Erro ao salvar.");
+      // A liberação venceu no banco: a janela continua aberta, com o que foi
+      // digitado, e pede a senha de novo (o aviso vem do gancho).
+      if (e?.code === CODIGO_LIBERACAO_VENCIDA_NO_BANCO) liberacao.venceu();
+      else setErro(e.message ?? "Erro ao salvar.");
+      if (e?.semInternet) onSemInternet();
     } finally {
       setSalvando(false);
     }
   };
 
+  const fechar = () => { if (!ocupado) onClose(); };
+  const textoDoBotao = salvando ? "Salvando…"
+    : liberacao.verificando ? "Verificando…"
+    : pedeSenha ? (item ? "Liberar e salvar" : "Liberar e criar")
+    : item ? "Salvar alterações" : "Criar subproduto";
+
   return createPortal(
     <div
-      {...fecharAoClicarFora(onClose)}
+      {...fecharAoClicarFora(fechar, !ocupado)}
       className="subprodutos-view__modal-overlay"
     >
       <div className="subprodutos-view__modal">
 
         <div className="subprodutos-view__modal-topo">
           <div className="subprodutos-view__modal-titulo">{item ? "Editar Subproduto" : "Novo Subproduto"}</div>
-          <button aria-label="Fechar" onClick={onClose} className="subprodutos-view__modal-fechar"><LuX size={20} /></button>
+          <button aria-label="Fechar" onClick={fechar} disabled={ocupado} className="subprodutos-view__modal-fechar"><LuX size={20} /></button>
         </div>
 
         {/* Nome */}
@@ -148,13 +188,14 @@ function ModalSubproduto({ item, onClose, onSalvo }) {
               <div className="subprodutos-view__toggle-titulo">Controlar estoque</div>
               <div className="subprodutos-view__toggle-ajuda">Baixa estoque ao vender</div>
             </div>
-            <Toggle value={form.controla_estoque} onChange={v => setF("controla_estoque", v)} />
+            <Toggle value={form.controla_estoque} onChange={v => setF("controla_estoque", v)} rotulo="Controlar estoque" />
           </div>
           {form.controla_estoque && (
             <div className="subprodutos-view__grid-dupla">
               <div>
-                <div className="subprodutos-view__label">Qtd. em estoque</div>
+                <label htmlFor="subproduto-quantidade" className="subprodutos-view__label">Qtd. em estoque</label>
                 <input
+                  id="subproduto-quantidade"
                   type="number"
                   min="0"
                   step="1"
@@ -165,8 +206,9 @@ function ModalSubproduto({ item, onClose, onSalvo }) {
                 />
               </div>
               <div>
-                <div className="subprodutos-view__label">Estoque mínimo</div>
+                <label htmlFor="subproduto-minimo" className="subprodutos-view__label">Estoque mínimo</label>
                 <input
+                  id="subproduto-minimo"
                   type="number"
                   min="0"
                   step="1"
@@ -178,18 +220,56 @@ function ModalSubproduto({ item, onClose, onSalvo }) {
               </div>
             </div>
           )}
+          {mexeNoSaldo && (pedeSenha ? (
+            <div className="subprodutos-view__senha">
+              <label htmlFor="subproduto-senha" className="subprodutos-view__label">
+                <LuLock size={12} aria-hidden="true" /> Senha de um gerente ou admin
+              </label>
+              <input
+                id="subproduto-senha"
+                type="password"
+                autoComplete="off"
+                value={liberacao.senha}
+                onChange={e => { liberacao.setSenha(e.target.value); liberacao.setSenhaErro(""); limparAviso(); }}
+                onKeyDown={e => e.key === "Enter" && salvar()}
+                disabled={ocupado}
+                placeholder="Digite a senha..."
+                aria-invalid={!!erroSenha}
+                aria-describedby="subproduto-senha-ajuda"
+                className="subprodutos-view__input"
+              />
+              <div id="subproduto-senha-ajuda" className="subprodutos-view__senha-ajuda">
+                Mudar a quantidade em estoque pede a senha. Fica liberado até você sair desta tela ou passar {PRAZO_DA_LIBERACAO_MINUTOS} minutos sem gravar.
+              </div>
+              {erroSenha && <div role="alert" className="subprodutos-view__erro">{erroSenha}</div>}
+            </div>
+          ) : (
+            <div className="subprodutos-view__liberado">
+              <LuLockOpen size={14} aria-hidden="true" />
+              <span>{liberacao.autorizadoPor ? `Estoque liberado por ${liberacao.autorizadoPor}` : "Estoque liberado"}</span>
+              {/* Bloquear aqui volta a pedir a senha nesta mesma janela. */}
+              <button
+                type="button"
+                onClick={liberacao.bloquear}
+                disabled={ocupado}
+                className="subprodutos-view__btn-bloquear"
+              >
+                Bloquear
+              </button>
+            </div>
+          ))}
           <div className="subprodutos-view__toggle-linha">
             <div className="subprodutos-view__toggle-titulo">Ativo</div>
-            <Toggle value={form.ativo} onChange={v => setF("ativo", v)} />
+            <Toggle value={form.ativo} onChange={v => setF("ativo", v)} rotulo="Ativo" />
           </div>
         </div>
 
         {erro && <div className="subprodutos-view__erro"><LuTriangleAlert size={14} className="gm-icone-texto" aria-hidden="true" /> {erro}</div>}
 
         <div className="subprodutos-view__modal-botoes">
-          <button onClick={onClose} className="subprodutos-view__btn-cancelar">Cancelar</button>
-          <button onClick={salvar} disabled={salvando} className="subprodutos-view__btn-salvar">
-            {salvando ? "Salvando…" : item ? "Salvar alterações" : "Criar subproduto"}
+          <button onClick={fechar} disabled={ocupado} className="subprodutos-view__btn-cancelar">Cancelar</button>
+          <button onClick={salvar} disabled={ocupado} className="subprodutos-view__btn-salvar">
+            {textoDoBotao}
           </button>
         </div>
       </div>
@@ -213,6 +293,16 @@ export default function SubprodutosView({ sz }) {
   const [erroTela,  setErroTela]  = useState("");
   const [usoCombo,  setUsoCombo]  = useState({});   // { subproduto_id: qtd de combos que o usam }
   const [usoComboOk, setUsoComboOk] = useState(false); // a contagem acima é confiável?
+  // Rodada 214: a liberação do estoque para mudar a quantidade em estoque dos
+  // subprodutos. Vale até sair desta tela ou 15 minutos sem gravar.
+  const [avisoLiberacao, setAvisoLiberacao] = useState("");
+  const liberacao = useLiberacaoEstoque({ aoVencer: setAvisoLiberacao });
+  // Ajuste da revisão do ajuste da rodada 214 (ponto 1): uma gravação caiu
+  // sem internet, e o pedido pode ter chegado ao banco antes de a conexão
+  // cair. A janela manda conferir a lista antes de criar de novo, e a tela
+  // não tem tempo real: a lista volta do banco ao fechar a janela, ou quando
+  // a rede voltar, até uma leitura dar certo.
+  const listaDesatualizadaRef = useRef(false);
 
   const carregar = async () => {
     setLoading(true);
@@ -231,6 +321,7 @@ export default function SubprodutosView({ sz }) {
       setErroTela("Não deu para carregar os subprodutos. Recarregue a página, a lista abaixo pode estar incompleta.");
     } else {
       setLista(data ?? []);
+      listaDesatualizadaRef.current = false;
     }
     // Sem a contagem de uso em combos, a trava de exclusão cai e o banco
     // recusaria o delete com erro de FK. Melhor avisar e manter a trava.
@@ -246,10 +337,24 @@ export default function SubprodutosView({ sz }) {
 
   useEffect(() => { carregar(); }, []);
 
+  useEffect(() => {
+    const aoVoltarARede = () => { if (listaDesatualizadaRef.current) carregar(); };
+    window.addEventListener("online", aoVoltarARede);
+    return () => window.removeEventListener("online", aoVoltarARede);
+  }, []);
+
   const abrirNovo    = () => { setEditando(null); setModal(true); };
   const abrirEditar  = (s) => { setEditando(s); setModal(true); };
-  const fecharModal  = () => { setModal(false); setEditando(null); };
-  const aoSalvar     = () => { fecharModal(); carregar(); };
+  // A senha digitada não fica guardada para a próxima janela.
+  const fecharModal  = () => {
+    setModal(false);
+    setEditando(null);
+    liberacao.setSenha("");
+    liberacao.setSenhaErro("");
+    setAvisoLiberacao("");
+    if (listaDesatualizadaRef.current) carregar();
+  };
+  const aoSalvar     = () => { listaDesatualizadaRef.current = false; fecharModal(); carregar(); };
 
   // Otimista com desfazer: a gravação não era conferida, então o badge virava
   // "Inativo" na tela e o subproduto continuava à venda no cardápio.
@@ -295,12 +400,28 @@ export default function SubprodutosView({ sz }) {
         <div className="subprodutos-view__contagem">
           {lista.length} subproduto{lista.length !== 1 ? "s" : ""}
         </div>
-        <button
-          onClick={abrirNovo}
-          className="subprodutos-view__btn-novo"
-        >
-          <LuPlus size={15} /> Novo Subproduto
-        </button>
+        <div className="subprodutos-view__header-acoes">
+          {/* Ajuste da revisão de segurança da rodada 214 (A-2): liberada, a
+              tela diz quem liberou e tem o Bloquear, como a tela de Estoque.
+              Sem isso, a liberação ficava aberta sem ninguém ver. No Cardápio
+              diz "Estoque liberado", como a janela: "Liberado" sozinho não diz
+              o que foi liberado (ajuste da revisão do ajuste, ponto 5). */}
+          {liberacao.liberado && (
+            <button
+              type="button"
+              onClick={liberacao.bloquear}
+              className="subprodutos-view__btn-liberado"
+            >
+              <LuLockOpen size={15} aria-hidden="true" /> {liberacao.autorizadoPor ? `Estoque liberado por ${liberacao.autorizadoPor}` : "Estoque liberado"} · Bloquear
+            </button>
+          )}
+          <button
+            onClick={abrirNovo}
+            className="subprodutos-view__btn-novo"
+          >
+            <LuPlus size={15} /> Novo Subproduto
+          </button>
+        </div>
       </div>
 
       {/* Filtros */}
@@ -412,7 +533,16 @@ export default function SubprodutosView({ sz }) {
       </div>
 
       {modal && (
-        <ModalSubproduto item={editando} onClose={fecharModal} onSalvo={aoSalvar} sz={sz} />
+        <ModalSubproduto
+          item={editando}
+          onClose={fecharModal}
+          onSalvo={aoSalvar}
+          onSemInternet={() => { listaDesatualizadaRef.current = true; }}
+          liberacao={liberacao}
+          avisoLiberacao={avisoLiberacao}
+          limparAviso={() => setAvisoLiberacao("")}
+          sz={sz}
+        />
       )}
 
       {/* Confirmação de exclusão */}

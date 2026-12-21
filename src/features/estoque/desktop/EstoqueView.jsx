@@ -19,7 +19,7 @@ import { formatarReais } from "@/lib/dinheiro";
 export default function EstoqueView() {
   const tela = useEstoque();
   const {
-    busca, setBusca, categoria, setCategoria, salvando, sortKey, sortDir, rascunhoSaldo, setRascunhoSaldo, rascunhoMinimo, setRascunhoMinimo, erro, setErro, estoque, estoqueMinimos, width, autorizado, showAuth, carregando, sz, categorias, lista, toggleSort, produtosComEstoque, semEstoque, estoqueBaixo, getModo, setModo, getQtd, setQtd, handleDireto, confirmarSaldo, confirmarMinimo, handleAdicionar, abrirAuth, bloquear,
+    busca, setBusca, categoria, setCategoria, salvando, sortKey, sortDir, rascunhoSaldo, setRascunhoSaldo, rascunhoMinimo, setRascunhoMinimo, erro, setErro, estoque, estoqueMinimos, width, autorizado, autorizadoPor, showAuth, carregando, sz, categorias, lista, toggleSort, produtosComEstoque, semEstoque, estoqueBaixo, getModo, setModo, getQtd, setQtd, handleDireto, confirmarSaldo, confirmarMinimo, handleAdicionar, abrirAuth, bloquear,
   } = tela;
 
   // Escolher no menu uma categoria que está fora da linha (ela rola para o
@@ -43,13 +43,14 @@ export default function EstoqueView() {
           <div className="estoque-view__subtitulo">Controle de quantidade dos produtos</div>
         </div>
 
-        {/* Botão de liberar / bloquear entrada */}
+        {/* Botão de liberar / bloquear entrada. Liberado, diz quem liberou: é
+            o gerente ou admin dono da senha, que o banco registra. */}
         {autorizado ? (
           <button
             onClick={bloquear}
             className="estoque-view__btn-liberar estoque-view__btn-liberar--liberado"
           >
-            <LuLockOpen size={15} /> Entrada liberada · Bloquear
+            <LuLockOpen size={15} /> {autorizadoPor ? `Liberado por ${autorizadoPor}` : "Entrada liberada"} · Bloquear
           </button>
         ) : (
           <button

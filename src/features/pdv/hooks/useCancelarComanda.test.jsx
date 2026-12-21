@@ -31,104 +31,54 @@ beforeEach(() => {
 
 function setup(overrides = {}) {
   const appMock = setAppMock({
-    removePending: vi.fn(() => Promise.resolve({ error: null })),
-    updatePending: vi.fn(() => Promise.resolve({ error: null })),
-    currentUser: { name: "Maria", username: "maria", role: "gerente" },
+    cancelarComandaComSenha: vi.fn(() => Promise.resolve({ error: null, itensCancelados: 1, autorizadoPor: "Gil Gerente" })),
+    currentUser: { name: "Maria", username: "maria", role: "caixa" },
     ...overrides,
   });
   const { result } = renderHook(() => useCancelarComanda());
   return { appMock, cancelarComanda: result.current.cancelarComanda };
 }
 
-describe("useCancelarComanda", () => {
-  it("remove a pending, registra o log e emite o evento com o motivo", async () => {
+describe("useCancelarComanda (TD036: a senha vai junto e o banco cancela num passo só)", () => {
+  it("manda a comanda, o motivo sem espaços e a senha para o banco", async () => {
     const { appMock, cancelarComanda } = setup();
 
-    await cancelarComanda(selectedComanda, "  Cliente desistiu  ");
+    await cancelarComanda(selectedComanda, "  Cliente desistiu  ", "1234");
 
-    expect(appMock.removePending).toHaveBeenCalledWith("pend-1");
+    expect(appMock.cancelarComandaComSenha).toHaveBeenCalledWith(selectedComanda, { motivo: "Cliente desistiu", senha: "1234" });
+    // A marca e a saída da comanda são do banco, não mais duas gravações do app.
+    expect(appMock.updatePending).not.toHaveBeenCalled();
+    expect(appMock.removePending).not.toHaveBeenCalled();
+  });
 
+  it("com o banco confirmando, registra a atividade com quem autorizou e emite o evento", async () => {
+    const { cancelarComanda } = setup();
+
+    const resultado = await cancelarComanda(selectedComanda, "Cliente desistiu", "1234");
+
+    expect(resultado).toMatchObject({ error: null, autorizadoPor: "Gil Gerente" });
     expect(logActionMock).toHaveBeenCalledWith(
       "maria",
       "comanda:cancelar",
-      expect.objectContaining({ comanda: "5", motivo: "Cliente desistiu" }),
+      expect.objectContaining({ comanda: "5", motivo: "Cliente desistiu", autorizadoPor: "Gil Gerente", msg: expect.stringContaining("autorizado por Gil Gerente") }),
     );
-
     expect(emitirEventoMock).toHaveBeenCalledWith(
       "pedido.cancelado",
       "pedidos",
-      { pedido_id: "pend-1", comanda: "5", motivo: "Cliente desistiu", itens: 2 },
+      { pedido_id: "pend-1", comanda: "5", motivo: "Cliente desistiu", itens: 1 },
       "maria",
     );
   });
 
-  it("marca todos os itens ainda ativos como cancelados, preservando os já cancelados", async () => {
-    const { cancelarComanda } = setup();
-
-    const novosItens = await cancelarComanda(selectedComanda, "Motivo qualquer");
-
-    expect(novosItens).toEqual([
-      { id: 1, name: "Hambúrguer", price: 30, qty: 1, cancelado: true, motivoCancelamento: "Motivo qualquer", canceladoPor: "Maria" },
-      { id: 2, name: "Já cancelado antes", price: 10, qty: 1, cancelado: true, motivoCancelamento: "outro motivo" },
-    ]);
-  });
-
-  // ── Integridade e rastreabilidade ────────────────────────────────
-  // O que o cliente pediu não pode sumir. Antes, os itens cancelados eram
-  // montados aqui e a comanda era apagada em seguida SEM nunca receber a
-  // marcação — o único rastro era o payload de um log fire-and-forget.
-  describe("o cancelamento fica registrado antes de a comanda sair", () => {
-    it("grava motivo e responsável na comanda antes de removê-la", async () => {
-      const { appMock, cancelarComanda } = setup();
-
-      await cancelarComanda(selectedComanda, "Cliente desistiu");
-
-      expect(appMock.updatePending).toHaveBeenCalledWith(
-        "pend-1",
-        expect.objectContaining({
-          status: "cancelada",
-          note: "Cancelada: Cliente desistiu",
-          items: expect.arrayContaining([
-            expect.objectContaining({ cancelado: true, motivoCancelamento: "Cliente desistiu", canceladoPor: "Maria" }),
-          ]),
-        }),
-        expect.objectContaining({ baseItems: selectedComanda.items }),
-      );
+  it("recusa do banco volta para a janela e não registra um cancelamento que não aconteceu", async () => {
+    const { cancelarComanda } = setup({
+      cancelarComandaComSenha: vi.fn(() => Promise.resolve({ error: { code: "senha_incorreta", message: "Senha incorreta." } })),
     });
 
-    it("a ordem importa: grava PRIMEIRO, remove depois", async () => {
-      // Invertido, o gatilho arquivaria a comanda sem o porquê — e o
-      // porquê é justamente o que se quer guardar de um cancelamento.
-      const ordem = [];
-      const { cancelarComanda } = setup({
-        updatePending: vi.fn(() => { ordem.push("gravou"); return Promise.resolve({ error: null }); }),
-        removePending: vi.fn(() => { ordem.push("removeu"); return Promise.resolve({ error: null }); }),
-      });
+    const resultado = await cancelarComanda(selectedComanda, "Cliente desistiu", "0000");
 
-      await cancelarComanda(selectedComanda, "Cliente desistiu");
-
-      expect(ordem).toEqual(["gravou", "removeu"]);
-    });
-
-    it("se a marcação falhar, o cancelamento segue — a comanda não fica cobrável na grade", async () => {
-      // Perder detalhe do arquivo é ruim; deixar uma comanda cancelada
-      // aberta e cobrável é pior. O gatilho arquiva a linha de qualquer jeito.
-      const { appMock, cancelarComanda } = setup({
-        updatePending: vi.fn(() => Promise.resolve({ error: new Error("sem rede") })),
-      });
-
-      await expect(cancelarComanda(selectedComanda, "Cliente desistiu")).resolves.toBeDefined();
-      expect(appMock.removePending).toHaveBeenCalledWith("pend-1");
-    });
-
-    it("se a remoção falhar, não registra um cancelamento que não aconteceu", async () => {
-      const { cancelarComanda } = setup({
-        removePending: vi.fn(() => Promise.resolve({ error: new Error("sem rede") })),
-      });
-
-      await expect(cancelarComanda(selectedComanda, "Cliente desistiu")).rejects.toThrow(/não foi possível/i);
-      expect(logActionMock).not.toHaveBeenCalled();
-      expect(emitirEventoMock).not.toHaveBeenCalled();
-    });
+    expect(resultado.error.code).toBe("senha_incorreta");
+    expect(logActionMock).not.toHaveBeenCalled();
+    expect(emitirEventoMock).not.toHaveBeenCalled();
   });
 });

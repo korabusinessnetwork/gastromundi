@@ -17,6 +17,8 @@ import {
   exigeAutorizacao,
   limiteSangriaValido,
   validarMovimento,
+  totalRetiradoSemSenha,
+  fraseDoJaRetirado,
 } from "./caixaMovimentos";
 
 const t = (iso) => new Date(iso).toISOString();
@@ -159,6 +161,90 @@ describe("exigeAutorizacao", () => {
   it("valor ilegível não pede senha (a validação já barra antes)", () => {
     expect(exigeAutorizacao({ tipo: "sangria", valor: NaN, limite: 200 })).toBe(false);
     expect(exigeAutorizacao()).toBe(false);
+  });
+});
+
+// TD047 (rodada 211): o limite vale para a soma das retiradas sem senha deste
+// caixa aberto, e não para cada uma. Decisões do dono: entram na soma só as
+// retiradas sem senha (sem quem autorizou), e o reforço de troco não desconta.
+describe("totalRetiradoSemSenha (TD047)", () => {
+  it("soma só as retiradas sem quem autorizou", () => {
+    const movs = [
+      { tipo: "sangria", valor: 100, autorizado_por: null },
+      { tipo: "sangria", valor: 50 },
+      { tipo: "sangria", valor: 60, autorizado_por: "Gil Gerente" },
+    ];
+    expect(totalRetiradoSemSenha(movs)).toBe(150);
+  });
+
+  it("o pagamento de entregador da gerência, que o banco grava com o nome dela, fica fora da soma da caixa (ajuste 1 da revisão)", () => {
+    // O exemplo do revisor: três pagamentos de 60 pela gerência e depois a
+    // caixa tira 30. Os pagamentos têm quem autorizou (a própria gerência), e
+    // a de 30 passa sem senha.
+    const movs = [
+      { tipo: "sangria", valor: 60, autorizado_por: "Gil Gerente" },
+      { tipo: "sangria", valor: 60, autorizado_por: "Gil Gerente" },
+      { tipo: "sangria", valor: 60, autorizado_por: "Gil Gerente" },
+    ];
+    expect(totalRetiradoSemSenha(movs)).toBe(0);
+    expect(exigeAutorizacao({ tipo: "sangria", valor: 30, limite: 200, jaRetirado: totalRetiradoSemSenha(movs) })).toBe(false);
+  });
+
+  it("quem autorizou em branco conta como sem senha, como no banco", () => {
+    expect(totalRetiradoSemSenha([{ tipo: "sangria", valor: 40, autorizado_por: "  " }, { tipo: "sangria", valor: 10, autorizado_por: "" }])).toBe(50);
+  });
+
+  it("o reforço de troco não desconta da soma (senão um reforço falso liberaria o limite)", () => {
+    const movs = [
+      { tipo: "sangria", valor: 150, autorizado_por: null },
+      { tipo: "suprimento", valor: 300, autorizado_por: null },
+    ];
+    expect(totalRetiradoSemSenha(movs)).toBe(150);
+  });
+
+  it("soma em centavos, ignora valor corrompido e aceita lista vazia", () => {
+    expect(totalRetiradoSemSenha([{ tipo: "sangria", valor: 0.1 }, { tipo: "sangria", valor: 0.2 }])).toBe(0.3);
+    expect(totalRetiradoSemSenha([{ tipo: "sangria", valor: "abc" }, null, { tipo: "sangria", valor: 10 }])).toBe(10);
+    expect(totalRetiradoSemSenha([])).toBe(0);
+    expect(totalRetiradoSemSenha(null)).toBe(0);
+  });
+});
+
+describe("exigeAutorizacao pela soma do caixa aberto (TD047)", () => {
+  it("o exemplo do dono: limite 200, já saíram 150 sem senha, a de 60 pede a senha e a de 30 não", () => {
+    expect(exigeAutorizacao({ tipo: "sangria", valor: 60, limite: 200, jaRetirado: 150 })).toBe(true);
+    expect(exigeAutorizacao({ tipo: "sangria", valor: 30, limite: 200, jaRetirado: 150 })).toBe(false);
+  });
+
+  it("somando exatamente o limite não pede, um centavo a mais pede", () => {
+    expect(exigeAutorizacao({ tipo: "sangria", valor: 50, limite: 200, jaRetirado: 150 })).toBe(false);
+    expect(exigeAutorizacao({ tipo: "sangria", valor: 50.01, limite: 200, jaRetirado: 150 })).toBe(true);
+    expect(exigeAutorizacao({ tipo: "sangria", valor: 0.2, limite: 0.3, jaRetirado: 0.1 })).toBe(false);
+  });
+
+  it("já retirado torto conta como zero: vale a regra de cada retirada, e o banco confere a soma de novo", () => {
+    for (const jaRetirado of [undefined, null, NaN, -50, "abc"]) {
+      expect(exigeAutorizacao({ tipo: "sangria", valor: 150, limite: 200, jaRetirado })).toBe(false);
+      expect(exigeAutorizacao({ tipo: "sangria", valor: 250, limite: 200, jaRetirado })).toBe(true);
+    }
+  });
+
+  it("o reforço de troco continua sem senha, com qualquer soma", () => {
+    expect(exigeAutorizacao({ tipo: "suprimento", valor: 100, limite: 200, jaRetirado: 500 })).toBe(false);
+  });
+});
+
+describe("fraseDoJaRetirado (TD047)", () => {
+  it("diz quanto já saiu sem senha neste caixa e o limite", () => {
+    expect(fraseDoJaRetirado({ jaRetirado: 150, limite: 200 })).toBe("Já saíram R$ 150,00 sem senha neste caixa, o limite é R$ 200,00.");
+  });
+
+  it("limite torto aparece como o padrão, o mesmo que a conta usa", () => {
+    expect(fraseDoJaRetirado({ jaRetirado: 50, limite: 0 })).toBe("Já saíram R$ 50,00 sem senha neste caixa, o limite é R$ 200,00.");
+  });
+
+  it("não tem travessão", () => {
+    expect(fraseDoJaRetirado({ jaRetirado: 1, limite: 2 })).not.toMatch(/—/);
   });
 });
 

@@ -6,7 +6,7 @@ import { totalPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
 import { getSizes } from "@/constants/sizes";
 import { LuLock, LuX, LuChartBar, LuEye, LuEyeOff } from "react-icons/lu";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
-import { listarCancelamentosDeComandaDesde } from "@/features/auditoria/dados/logsOperador";
+import { listarComandasCanceladasDesde } from "@/features/comandas/dados/comandas";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 
@@ -19,14 +19,27 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
   const isNarrow = width < 540;
   // R-14: "hoje" é o dia no fuso do estabelecimento, não o do aparelho.
   const hoje = hojeLocalISO();
-  const [logsComandaCancelada, setLogsComandaCancelada] = useState([]);
+  const [comandasCanceladas, setComandasCanceladas] = useState([]);
+  const [erroCanceladas, setErroCanceladas] = useState(false);
   const [showCancelList, setShowCancelList] = useState(false);
 
+  // Rodada 207: as comandas inteiras canceladas hoje vêm do arquivo das
+  // comandas, que todo login do estabelecimento lê (só o próprio). Antes vinham
+  // do registro de atividades, que só gerente e admin leem pelo banco: com o
+  // caixa logado a lista voltava vazia, e o saldo mostrava menos
+  // cancelamentos do que houve.
   useEffect(() => {
     if (!autorizado) return;
+    let ativo = true;
     const inicioDia = new Date(inicioDoDiaNoFuso(hojeLocalISO())).toISOString();
-    listarCancelamentosDeComandaDesde(inicioDia)
-      .then(({ data }) => setLogsComandaCancelada(data ?? []));
+    Promise.resolve(listarComandasCanceladasDesde(inicioDia))
+      .then(({ data, error }) => {
+        if (!ativo) return;
+        setErroCanceladas(!!error);
+        setComandasCanceladas(error ? [] : (data ?? []));
+      })
+      .catch(() => { if (ativo) setErroCanceladas(true); });
+    return () => { ativo = false; };
   }, [autorizado]);
 
   // Leva 15.3 — vendas canceladas não contam no saldo do dia
@@ -47,13 +60,11 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
   const canceladosFechados = vendasHoje.flatMap(v =>
     (Array.isArray(v.items) ? v.items : []).filter(i => i.cancelado)
   );
-  // Itens de comandas inteiras canceladas (vindos dos logs)
-  const canceladosComanda = logsComandaCancelada.flatMap(log => {
-    const items = Array.isArray(log.payload?.items) ? log.payload.items : [];
-    const motivo = log.payload?.motivo || "";
-    const canceladoPor = log.payload?.name || "";
-    const comanda = log.payload?.comanda || "—";
-    return items.map(i => ({ ...i, motivoCancelamento: motivo, canceladoPor, _comanda: comanda, _comandaCancelada: true }));
+  // Itens das comandas inteiras canceladas hoje. Cada item já guarda o
+  // motivo, quem cancelou e quem autorizou (o dono da senha).
+  const canceladosComanda = comandasCanceladas.flatMap(c => {
+    const items = Array.isArray(c.itens) ? c.itens : [];
+    return items.map(i => ({ ...i, _comanda: fmtComanda(c.comanda), _comandaCancelada: true }));
   });
   const todosCancelados = [...canceladosAbertos, ...canceladosFechados, ...canceladosComanda];
   const totalCancelado  = todosCancelados.reduce((s, i) => s + (i.price ?? 0) * (i.qty ?? 1), 0);
@@ -188,7 +199,7 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
                     )}
                     {canceladosComanda.length > 0 && (
                       <span className="pdv__saldo-pill pdv__saldo-pill--comanda">
-                        {canceladosComanda.reduce((s,i)=>s+(i.qty??1),0)} de comanda{logsComandaCancelada.length !== 1 ? "s" : ""} cancelada{logsComandaCancelada.length !== 1 ? "s" : ""} ({logsComandaCancelada.length})
+                        {canceladosComanda.reduce((s,i)=>s+(i.qty??1),0)} de comanda{comandasCanceladas.length !== 1 ? "s" : ""} cancelada{comandasCanceladas.length !== 1 ? "s" : ""} ({comandasCanceladas.length})
                       </span>
                     )}
                   </div>
@@ -197,6 +208,11 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
                   {totalCancelado > 0 ? `- ${formatarReais(totalCancelado)}` : "R$ 0,00"}
                 </div>
               </div>
+              {erroCanceladas && (
+                <div role="alert" className="pdv__saldo-kpi-sub">
+                  Não deu para carregar as comandas canceladas hoje. Feche e abra o saldo de novo para tentar.
+                </div>
+              )}
             </div>
 
             {/* Total geral */}
@@ -281,11 +297,12 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
                               </span>
                             )}
                           </div>
-                          {(item.motivoCancelamento || item.canceladoPor || item._comanda) && (
+                          {(item.motivoCancelamento || item.canceladoPor || item.autorizadoPor || item._comanda) && (
                             <div className="pdv__saldo-item-meta">
                               {item._comanda ? `${item._comanda} · ` : ""}
                               {item.canceladoPor || ""}
                               {item.motivoCancelamento && item.motivoCancelamento !== "—" ? `, ${item.motivoCancelamento}` : ""}
+                              {item.autorizadoPor ? `, autorizado por ${item.autorizadoPor}` : ""}
                             </div>
                           )}
                         </div>

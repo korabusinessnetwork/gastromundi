@@ -56,6 +56,14 @@ export const ganchosDoMock = {
 };
 
 export function createAppMockValue(overrides = {}) {
+  const valor = criarValorDoMock(overrides);
+  // Ajuste 2 da revisão da rodada 212: o cargo com que a fila e o aviso das
+  // vendas guardadas decidem. Sem token nos testes de tela, é o da aba, como no
+  // OfflineProvider; o teste que quer o token de outro cargo o passa.
+  return "cargoDaSessao" in overrides ? valor : { ...valor, cargoDaSessao: valor.currentUser?.role ?? null };
+}
+
+function criarValorDoMock(overrides) {
   return {
     loading: false,
     products: [],
@@ -91,6 +99,9 @@ export function createAppMockValue(overrides = {}) {
     addPending: vi.fn(() => Promise.resolve({ error: null })),
     removePending: vi.fn(() => Promise.resolve({ error: null })),
     updatePending: vi.fn(() => Promise.resolve({ error: null })),
+    // TD036 (rodada 207): cancelar comanda e item com a senha conferida no banco.
+    cancelarComandaComSenha: vi.fn(() => Promise.resolve({ error: null, itensCancelados: 0, autorizadoPor: null })),
+    cancelarItensComSenha: vi.fn(() => Promise.resolve({ error: null, items: [], total: 0, autorizadoPor: null })),
     // Leva 14 — trava de edição de comanda: por padrão os testes adquirem
     // a trava com sucesso (sem bloqueio) — sobrescreva nos testes da trava.
     adquirirTrava: vi.fn(() => Promise.resolve({ ok: true })),
@@ -113,6 +124,7 @@ export function createAppMockValue(overrides = {}) {
     updateEstoque: vi.fn(() => Promise.resolve({ error: null })),
     baixarEstoque: vi.fn(() => Promise.resolve({ error: null })),
     entradaEstoque: vi.fn(() => Promise.resolve({ error: null })),
+    registrarEntradaNoEstoque: vi.fn(() => Promise.resolve({ error: null })),
     recarregarEstoque: vi.fn(() => Promise.resolve()),
     setMinimoEstoque: vi.fn(() => Promise.resolve({ error: null })),
     taxaServico: false,
@@ -132,6 +144,12 @@ export function createAppMockValue(overrides = {}) {
     setMetodosTef: vi.fn(() => Promise.resolve({ error: null })),
     enfileirarOffline: vi.fn(),
     pendenciasOffline: 0,
+    // Rodada 210: nenhuma venda guardada esperando um gerente.
+    vendasGuardadas: [],
+    opsGuardadas: 0,
+    esperaDaFila: { motivo: null, quantidade: 0 },
+    pendenciasDaSessao: 0,
+    liberarVendaGuardada: vi.fn(),
     // F005 — sangria/suprimento: por padrão nenhum movimento na sessão e o
     // limite padrão de retirada sem autorização.
     movimentosCaixa: [],

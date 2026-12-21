@@ -124,10 +124,40 @@ describe("assinarMudancas", () => {
     expect(unsubscribe).toHaveBeenCalled();
   });
 
-  it("sem estabelecimento na sessão, assina com o nome e o formato de antes", async () => {
+  it("sem estabelecimento no token (super-admin), assina com o nome e o formato de antes", async () => {
+    supa().auth.getSession.mockResolvedValue(sessao(null, null));
     assinarMudancas("pending-realtime", { table: "pending" }, vi.fn());
     await esperar();
     expect(ligacoesDe("pending-realtime")).toEqual([{ event: "*", schema: "public", table: "pending" }]);
+  });
+
+  // Achado do teste de intrusão (frente de abuso): o visitante anônimo da
+  // vitrine abria um canal sem filtro por tabela assinada, gastando a cota de
+  // conexões do Realtime que é do projeto inteiro.
+  it("sem sessão não abre canal nenhum", async () => {
+    assinarMudancas("pending-realtime", { table: "pending" }, vi.fn());
+    assinarMudancas("vendas-realtime", { table: "vendas" }, vi.fn());
+    await esperar();
+    expect(supa().channel).not.toHaveBeenCalled();
+  });
+
+  it("sem sessão no começo, abre o canal quando o login chega e fecha no logout", async () => {
+    let avisar;
+    supa().auth.onAuthStateChange.mockImplementation((cb) => { avisar = cb; return { data: { subscription: { unsubscribe: vi.fn() } } }; });
+    assinarMudancas("mesas-realtime", { table: "mesas" }, vi.fn());
+    await esperar();
+    avisar("INITIAL_SESSION", null);
+    expect(supa().channel).not.toHaveBeenCalled();
+
+    avisar("SIGNED_IN", { access_token: token(LOJA_A) });
+    expect(ligacoesDe(`mesas-realtime:${LOJA_A}`)).toEqual(ligacoesDoCanal({ table: "mesas" }, LOJA_A));
+
+    avisar("SIGNED_OUT", null);
+    expect(supa().removeChannel).toHaveBeenCalledTimes(1);
+    expect(supa().channel).toHaveBeenCalledTimes(1);
+
+    avisar("SIGNED_IN", { access_token: token(LOJA_A) });
+    expect(supa().channel).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -180,6 +210,13 @@ describe("Broadcast privado (VITE_TEMPO_REAL_BROADCAST=1)", () => {
     expect(topicosDaTabela("jarvas_insights", LOJA_A, "gerente")).toEqual([`gm:${LOJA_A}`, `gm:${LOJA_A}:gestao`]);
   });
 
+  it("sem sessão não entra em canal privado nenhum", async () => {
+    assinarMudancas("vendas-realtime", { table: "vendas" }, vi.fn());
+    assinarMudancas("mesas-realtime", { table: "mesas" }, vi.fn());
+    await esperar();
+    expect(supa().channel).not.toHaveBeenCalled();
+  });
+
   it("garçom não entra no canal das vendas; gerente entra e recebe", async () => {
     supa().auth.getSession.mockResolvedValue(sessao(LOJA_A, "garcom"));
     assinarMudancas("sales-realtime", { table: "sales" }, vi.fn());
@@ -195,6 +232,7 @@ describe("Broadcast privado (VITE_TEMPO_REAL_BROADCAST=1)", () => {
   });
 
   it("sem estabelecimento no token (super-admin), fica no modo antigo", async () => {
+    supa().auth.getSession.mockResolvedValue(sessao(null, null));
     assinarMudancas("pending-realtime", { table: "pending" }, vi.fn());
     await esperar();
     expect(ligacoesDe("pending-realtime")).toEqual([{ event: "*", schema: "public", table: "pending" }]);

@@ -4,15 +4,15 @@ import {
   LuSearch,
   LuUsers,
   LuPhone,
-  LuFileText,
   LuMapPin,
   LuBadgeCheck,
   LuTriangleAlert,
   LuCheck,
 } from "react-icons/lu";
 import { useSessao } from "@/context/AppContext";
+import { ehGerencia } from "@/constants/roles";
 import { listarFiadoEmAberto } from "@/features/financeiro/dados/lancamentos";
-import { formatarDocumento } from "@/lib/documento";
+import DocumentoProtegido from "@/components/shared/DocumentoProtegido";
 import { formatarTelefone } from "@/features/delivery/dados/deliveryPedidos";
 import { fmtDinheiro } from "@/pages/mobile/fmt";
 import {
@@ -22,6 +22,7 @@ import {
   contasDeFiadoEmAberto,
   sanitizarTermoBusca,
   registrarPagamentoFiado,
+  registrarAcessoDocumento,
 } from "@/features/clientes/dados/clientes";
 import "../modulos.css";
 import "./ClientesModulo.css";
@@ -137,6 +138,8 @@ export default function ClientesModulo({ onVoltar }) {
       <DetalheCliente
         cliente={clienteSelecionado}
         usuario={currentUser?.username}
+        // Como no computador: só a gerência abre o CPF inteiro, e fica registrado.
+        podeVerDocumento={ehGerencia(currentUser)}
         onVoltar={() => setClienteSelecionado(null)}
         onPagamentoRegistrado={carregarEstatisticas}
       />
@@ -244,7 +247,7 @@ function CartaoCliente({ cliente, saldo, onAbrir }) {
   );
 }
 
-function DetalheCliente({ cliente, usuario, onVoltar, onPagamentoRegistrado }) {
+function DetalheCliente({ cliente, usuario, podeVerDocumento, onVoltar, onPagamentoRegistrado }) {
   const [vendas, setVendas] = useState([]);
   const [lancamentosFiado, setLancamentosFiado] = useState([]);
   const [carregando, setCarregando] = useState(true);
@@ -320,13 +323,19 @@ function DetalheCliente({ cliente, usuario, onVoltar, onPagamentoRegistrado }) {
       ) : (
         <>
           <div className="mod-cartao">
+            {/* O CPF aparecia inteiro aqui para qualquer cargo, sem deixar o
+                registro de quem viu (ajuste da revisão de segurança da rodada
+                220). Agora é o mesmo componente do computador: oculto, e o Ver
+                da gerência fica registrado. */}
             {cliente.documento ? (
               <div className="mod-linha">
-                <span>
-                  <LuFileText aria-hidden="true" className="clientes-modulo__iconeLinha" />
-                  {cliente.documento_tipo === "cnpj" ? "CNPJ" : "CPF"}
-                </span>
-                <strong>{formatarDocumento(cliente.documento, cliente.documento_tipo)}</strong>
+                <DocumentoProtegido
+                  documento={cliente.documento}
+                  tipo={cliente.documento_tipo}
+                  tamanhoIcone={14}
+                  podeRevelar={podeVerDocumento}
+                  onRevelar={() => registrarAcessoDocumento(cliente.id, usuario)}
+                />
               </div>
             ) : null}
             {cliente.endereco ? (

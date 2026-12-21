@@ -5,11 +5,12 @@ import {
   LuX
 } from "react-icons/lu";
 import {
-  atualizarCliente, validarCadastroCliente
+  atualizarCliente, validarCadastroCliente, registrarAcessoDocumento
 } from "@/features/clientes/dados/clientes";
 import { apenasDigitos, validarDocumento, formatarDocumento } from "@/lib/documento";
 import { mascararTelefone, telefoneValido } from "@/lib/telefone";
 import CampoDocumento from "@/components/shared/CampoDocumento";
+import DocumentoProtegido from "@/components/shared/DocumentoProtegido";
 
 /**
  * Edição de um cliente já cadastrado — mesmos campos do cadastro rápido
@@ -17,13 +18,23 @@ import CampoDocumento from "@/components/shared/CampoDocumento";
  * Abre por cima do detalhe e, ao salvar, devolve a linha atualizada via
  * `onSalvo` para a tela refletir na hora, sem recarregar a lista. Botão
  * "Salvar" só habilita quando o cadastro é válido (previne erro, princípio nº 1).
+ *
+ * CPF já cadastrado não abre no campo (ajuste da revisão de segurança da rodada
+ * 220): o Editar aparece para todo cargo, e o campo vinha preenchido com o CPF
+ * inteiro, sem deixar o registro de quem viu. Agora o CPF aparece oculto, como
+ * no detalhe; a gerência abre o número inteiro pelo Ver, que fica registrado, e
+ * quem precisa corrigir toca em "Trocar CPF" e digita o novo. Sem a troca, o
+ * documento nem vai para o banco ao salvar. CNPJ é de empresa e continua no
+ * campo, como o DocumentoProtegido já mostra.
  */
-export default function ClienteEdicao({ cliente, usuario, onClose, onSalvo }) {
+export default function ClienteEdicao({ cliente, usuario, podeVerDocumento = false, onClose, onSalvo }) {
+  const cpfProtegido = Boolean(cliente.documento) && cliente.documento_tipo !== "cnpj";
   const [nome, setNome] = useState(cliente.nome ?? "");
   const [telefone, setTelefone] = useState(mascararTelefone(cliente.telefone ?? ""));
   const [docTipo, setDocTipo] = useState(cliente.documento_tipo === "cnpj" ? "cnpj" : "cpf");
+  const [trocandoDocumento, setTrocandoDocumento] = useState(!cpfProtegido);
   const [documento, setDocumento] = useState(
-    cliente.documento ? formatarDocumento(cliente.documento, cliente.documento_tipo) : "",
+    !cpfProtegido && cliente.documento ? formatarDocumento(cliente.documento, cliente.documento_tipo) : "",
   );
   const [endereco, setEndereco] = useState(cliente.endereco ?? "");
   const [obs, setObs] = useState(cliente.observacoes ?? "");
@@ -39,6 +50,13 @@ export default function ClienteEdicao({ cliente, usuario, onClose, onSalvo }) {
     setDocumento((atual) => formatarDocumento(atual, tipo));
   };
 
+  // Desistir da troca: volta ao CPF oculto, e o campo digitado se perde.
+  const manterDocumento = () => {
+    setTrocandoDocumento(false);
+    setDocumento("");
+    setDocTipo("cpf");
+  };
+
   const docInvalido = apenasDigitos(documento).length > 0 && !validarDocumento(documento, docTipo);
   const telefoneInvalido = telefone.trim().length > 0 && !telefoneValido(telefone);
   const { valido } = validarCadastroCliente({ nome, telefone, documento, documentoTipo: docTipo });
@@ -48,11 +66,13 @@ export default function ClienteEdicao({ cliente, usuario, onClose, onSalvo }) {
     if (bloqueado) return;
     setSalvando(true);
     setErro(null);
-    const { data, error } = await atualizarCliente(
-      cliente.id,
-      { nome, telefone, documento, documentoTipo: docTipo, endereco, observacoes: obs, dataNascimento: nascimento },
-      usuario,
-    );
+    const dados = { nome, telefone, endereco, observacoes: obs, dataNascimento: nascimento };
+    // Sem a troca, o documento não vai: o banco fica com o que já tinha.
+    if (trocandoDocumento) {
+      dados.documento = documento;
+      dados.documentoTipo = docTipo;
+    }
+    const { data, error } = await atualizarCliente(cliente.id, dados, usuario);
     setSalvando(false);
     if (error) { setErro(error.message ?? "Não foi possível salvar as alterações."); return; }
     onSalvo(data);
@@ -93,13 +113,47 @@ export default function ClienteEdicao({ cliente, usuario, onClose, onSalvo }) {
               <div className="clientes-view__hint-campo">Telefone incompleto, informe DDD e número.</div>
             )}
           </div>
-          <CampoDocumento
-            tipo={docTipo}
-            valor={documento}
-            onTipo={trocarDocTipo}
-            onValor={setDocumento}
-            invalido={docInvalido}
-          />
+          {trocandoDocumento ? (
+            <div>
+              <CampoDocumento
+                tipo={docTipo}
+                valor={documento}
+                onTipo={trocarDocTipo}
+                onValor={setDocumento}
+                invalido={docInvalido}
+                autoFocus={cpfProtegido}
+              />
+              {cpfProtegido && (
+                <div className="clientes-view__documento-troca">
+                  <span className="clientes-view__ajuda-campo">
+                    Digite o documento novo. Em branco, o documento sai do cadastro ao salvar.
+                  </span>
+                  <button type="button" onClick={manterDocumento} className="clientes-view__btn-documento">
+                    Manter o atual
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div>
+              <div className="clientes-view__label">CPF / CNPJ</div>
+              <div className="clientes-view__documento-atual">
+                <DocumentoProtegido
+                  documento={cliente.documento}
+                  tipo={cliente.documento_tipo}
+                  podeRevelar={podeVerDocumento}
+                  onRevelar={() => registrarAcessoDocumento(cliente.id, usuario)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setTrocandoDocumento(true)}
+                  className="clientes-view__btn-documento"
+                >
+                  Trocar CPF
+                </button>
+              </div>
+            </div>
+          )}
           <div>
             <label className="clientes-view__label">Data de nascimento <span className="clientes-view__label-opcional">(opcional)</span></label>
             <input

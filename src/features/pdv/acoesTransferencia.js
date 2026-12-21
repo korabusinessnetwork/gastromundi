@@ -81,9 +81,13 @@ export function acoesTransferencia({
       // prejuízo). Por isso as escritas são SEQUENCIAIS e o DESTINO é
       // confirmado ANTES da remoção na ORIGEM: se algo falhar, no pior caso
       // os itens ficam duplicados (visível/recuperável), nunca sumidos.
+      // A linha que entra no destino ganha uid próprio. Com o uid da origem, a
+      // cerveja transferida, cancelada no destino e transferida de novo deixava
+      // lá a cancelada e a ativa de mesmo uid, e a ativa não era mais cancelada
+      // (ajuste 2 da revisão da rodada 207).
       if (transMode === "nova") {
         // Cria nova comanda com os itens transferidos.
-        const itensNova = aTransferir.map(({ it, qty }) => ({ ...it, qty }));
+        const itensNova = aTransferir.map(({ it, qty }) => ({ ...it, qty, uid: crypto.randomUUID() }));
         const totalNova = totalItensAtivos(itensNova);
         const novaOrder = {
           id:         crypto.randomUUID(),
@@ -138,7 +142,7 @@ export function acoesTransferencia({
           if (existIdx >= 0) {
             novosDestino[existIdx] = { ...novosDestino[existIdx], qty: (novosDestino[existIdx].qty ?? 1) + qty };
           } else {
-            novosDestino.push({ ...it, qty });
+            novosDestino.push({ ...it, qty, uid: crypto.randomUUID() });
           }
         });
         const totalDestino = totalItensAtivos(novosDestino);

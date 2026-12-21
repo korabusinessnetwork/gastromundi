@@ -1,11 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CaixaContext } from "./CaixaContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { gravarConfig } from "./gravarConfig";
 import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
-import { gravarFechamento, registrarMovimento, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa } from "@/features/caixa/dados/caixa";
+import { gravarFechamento, registrarMovimento, registrarMovimentoNoBanco, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa, abrirCaixaNoBanco, fecharCaixaNoBanco, listarFechamentos } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import {
   SENHA_RECUSADA_NO_CANCELAMENTO,
@@ -19,7 +19,24 @@ import {
 } from "@/features/caixa/regras/avisosDoCancelamento";
 import { estadoDoCaixaDaConfig } from "@/features/caixa/regras/caixa";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
-import { lerValor, validarMovimento } from "@/features/caixa/regras/caixaMovimentos";
+import { lerValor, validarMovimento, MOTIVO_MAX } from "@/features/caixa/regras/caixaMovimentos";
+import {
+  SENHA_RECUSADA_NA_RETIRADA,
+  CAIXA_FECHADO,
+  MOVIMENTO_SEM_CONFIRMACAO,
+  MOVIMENTO_NAO_REGISTRADO,
+  AUTORIZADO_PELA_SENHA_SEM_NOME,
+  senhaNecessaria,
+  recusaDoMovimento,
+} from "@/features/caixa/regras/movimentoNoBanco";
+import {
+  ABERTURA_NAO_REGISTRADA,
+  FECHAMENTO_NAO_REGISTRADO,
+  CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR,
+  ABERTURA_SEM_CONFIRMACAO,
+  FECHAMENTO_SEM_CONFIRMACAO,
+  recusaDoCaixa,
+} from "@/features/caixa/regras/caixaNoBanco";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -29,6 +46,7 @@ import { sanitizeInput } from "@/utils/crypto";
 import { formatarReais } from "@/lib/dinheiro";
 import { useCatalogo } from "./CatalogoContext";
 import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
+import { nomeDoProdutoNaVenda } from "@/features/caixa/regras/composicaoDoItem";
 import { consumoParaEstoque, labelEstoque } from "@/utils/conversaoUnidades";
 import { vendaTemNotaAutorizada } from "@/features/fiscal/dados/fiscal";
 import { normalizarPagamentos } from "@/utils/pagamentos";
@@ -76,7 +94,10 @@ export function CaixaProvider({ children }) {
   // fire-and-forget; invertida a fonte, o contrato inverteu junto: aqui se
   // espera o resultado e se decide a partir dele.
   const addSale = async (sale) => {
-    setSalesLocal(prev => [sale, ...prev]);
+    // Rodada 210: o Receber repetido manda o mesmo id (o do checkout), e a
+    // venda não pode aparecer duas vezes na tela enquanto o banco responde
+    // "ja_existia".
+    setSalesLocal(prev => [sale, ...prev.filter(v => v.id !== sale.id)]);
 
     const resultado = await gravarVendaNormalizada(sale, {
       onFalha: ({ etapa, error, venda_id }) => {
@@ -167,9 +188,15 @@ export function CaixaProvider({ children }) {
     }
     if (data?.cancelada !== true) {
       reportarInconsistencia("cancelamento sem resposta do banco", { acao: "cancelarVendaFechada", tabela: "vendas", venda_id: vendaId });
-      return { error: { code: "resposta_inesperada", message: "O banco não confirmou o cancelamento." } };
+      return { error: { code: "resposta_inesperada", message: "O sistema não confirmou o cancelamento." } };
     }
-    return { error: null, erroLancamentos: null, lancamentosCancelados: Number(data.lancamentos_cancelados ?? 0) };
+    // Desde a 20270209 o banco devolve o gerente ou admin dono da senha.
+    return {
+      error: null,
+      erroLancamentos: null,
+      lancamentosCancelados: Number(data.lancamentos_cancelados ?? 0),
+      autorizadoPor: data.autorizado_por ?? null,
+    };
   };
 
   // O caminho de antes da 20270203: a senha conferida à parte, a venda marcada
@@ -215,26 +242,25 @@ export function CaixaProvider({ children }) {
   // O que a venda tirou do estoque, produto a produto, na unidade do estoque e
   // com o nome: a conta da baixa (estoqueDaVenda), para devolver no
   // cancelamento ou para pedir que confiram. O nome e a unidade vêm do
-  // cadastro; quando o produto saiu do cadastro, o nome é o da própria venda e
-  // a quantidade é a vendida, em unidades.
+  // cadastro; quando o produto saiu do cadastro, o nome é o da própria venda
+  // (a linha do item, ou o produto do combo e a escolha) e a quantidade é a
+  // vendida, em unidades.
   //
-  // Venda relida do banco (a carga ou o tempo real, buscarVendaCompleta) só
-  // tem o produto de cada linha: `venda_itens` não guarda o combo nem as
-  // escolhas. Nesse caso a conta pega só o produto principal, na devolução e
-  // na lista a conferir. E a relida é quase sempre a que está aqui: o tempo
-  // real avisa também o aparelho que gravou a venda, e o tratador troca a
-  // cópia local pela relida segundos depois de gravar. Na prática, cancelar
-  // venda com combo ou com escolha devolve só o produto principal (TD038).
-  // Completar pelo cadastro não dá: os combos não moram no cadastro deste
-  // provider, a linha não diz de qual combo veio, e as escolhas feitas na
-  // venda não ficam em lugar nenhum. Produto com quantidade zero (fator de
-  // conversão muito pequeno) não tem nada a voltar e fica de fora.
+  // Venda relida do banco (a carga ou o tempo real, buscarVendaCompleta) é
+  // quase sempre a que está aqui: o tempo real avisa também o aparelho que
+  // gravou a venda, e o tratador troca a cópia local pela relida segundos
+  // depois de gravar. Desde a 20270206 (TD038, rodada 206) o item guarda a
+  // composição do combo, e a relida volta com os outros produtos do combo e as
+  // escolhas: a devolução e a lista a conferir pegam todos. Venda gravada antes
+  // da 20270206, ou lida de um banco que ainda não a tem, continua só com o
+  // produto de cada linha, e aí volta só o principal; não há de onde recuperar
+  // a composição dela. Produto com quantidade zero (fator de conversão muito
+  // pequeno) não tem nada a voltar e fica de fora.
   const estoqueDaVendaComNomes = (alvo) => Object.entries(estoqueDaVenda(alvo.items)).map(([prodId, qtd]) => {
     const produto = (products ?? []).find((p) => String(p.id) === String(prodId));
-    const naVenda = (alvo.items ?? []).find((i) => i && String(i.id) === String(prodId));
     return {
       produto_id: prodId,
-      nome: produto?.name ?? naVenda?.name ?? null,
+      nome: produto?.name ?? nomeDoProdutoNaVenda(alvo.items, prodId),
       quantidade: produto ? consumoParaEstoque(qtd, produto) : qtd,
       unidade: produto ? labelEstoque(produto) : "un",
     };
@@ -318,7 +344,7 @@ export function CaixaProvider({ children }) {
     // O banco já tinha cancelado a venda e os lançamentos dela (GMC01).
     if (resultado.jaCanceladaNoBanco) return respostaDaVendaJaCancelada(alvo, motivo);
     if (resultado.error) return { error: resultado.error };
-    const { erroLancamentos: eLanc, lancamentosCancelados } = resultado;
+    const { erroLancamentos: eLanc, lancamentosCancelados, autorizadoPor = null } = resultado;
 
     // O lançamento vira cancelado em vez de sumir: a conta a receber de um
     // fiado desfeito precisa continuar aparecendo no Financeiro como desfeita.
@@ -340,11 +366,11 @@ export function CaixaProvider({ children }) {
     setSalesLocal(prev => prev.map(s => (s && s.id === vendaId ? cancelada : s)));
 
     // R-07: o que a venda tirou do estoque volta. A conta é a mesma da baixa
-    // (estoqueDaVenda). Venda relida do banco só tem o produto de cada linha,
-    // sem a composição de combo nem as escolhas: nesse caso, que é quase
-    // sempre, volta só o produto principal (ver estoqueDaVendaComNomes e o
-    // TD038). Subproduto de combo não volta
-    // (não há entrada de subproduto no banco).
+    // (estoqueDaVenda). A venda relida do banco traz a composição do combo e
+    // as escolhas desde a 20270206 (TD038); a gravada antes dela, ou lida de
+    // um banco sem ela, devolve só o produto principal (ver
+    // estoqueDaVendaComNomes). Subproduto de combo não volta (não há entrada
+    // de subproduto no banco).
     const estoqueNaoDevolvido = [];
     for (const linha of estoqueDaVendaComNomes(alvo)) {
       const { error: eEntrada } = (await entradaEstoque?.(linha.produto_id, linha.quantidade)) ?? {};
@@ -359,15 +385,15 @@ export function CaixaProvider({ children }) {
     const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
 
     logAction(currentUser?.username, "venda:cancelar", {
-      msg: `Venda cancelada · ${alvo.comanda ?? vendaId} · ${formatarReais(Number(alvo.total ?? 0))} · motivo: ${motivo}`,
-      name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo,
+      msg: `Venda cancelada · ${alvo.comanda ?? vendaId} · ${formatarReais(Number(alvo.total ?? 0))} · motivo: ${motivo}${autorizadoPor ? ` · autorizado por ${autorizadoPor}` : ""}`,
+      name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo, autorizadoPor,
     });
     emitirEvento("venda.cancelada", "pdv", {
       venda_id: vendaId, total: alvo.total ?? null, motivo,
     }, currentUser?.username);
     // O que ficou pendente volta para a tela, que avisa em vez de fechar
     // como sucesso total (varredura de 2026-12-16, item 4).
-    return { error: null, notaAutorizada, pendencias: { financeiroNaoCancelado, estoqueNaoDevolvido } };
+    return { error: null, notaAutorizada, autorizadoPor, pendencias: { financeiroNaoCancelado, estoqueNaoDevolvido } };
   };
 
   // ── Actions: Fechamentos ──────────────────────────────────────
@@ -415,52 +441,129 @@ export function CaixaProvider({ children }) {
   // Sangria (dinheiro sai) e suprimento (troco entra). Sem otimismo: só
   // entra no estado local depois que o banco confirmou — um movimento que
   // "existe" só na tela mudaria o valor esperado do fechamento sem lastro.
-  const registrarMovimentoCaixa = async ({ tipo, valor, motivo, autorizadoPor, disponivel } = {}) => {
+  //
+  // TD036, segunda parte (rodada 208): quem registra é a função do banco
+  // registrar_movimento_caixa (20270210). Ela confere cargo, caixa aberto,
+  // limite e, acima do limite, a senha do gerente ou admin, grava o autor pelo
+  // login e quem autorizou pelo dono da senha, e devolve a linha gravada, que
+  // vai para a lista e para o comprovante. `senha` vem da janela de Movimentar
+  // dinheiro. `autorizadoPor` continua aceito porque o pagamento de entregador
+  // do delivery o manda (gerência, sem senha); o banco ignora e grava o nome do
+  // login, e ele só vale no caminho de antes, com o banco ainda sem a função.
+  // Sem internet não registra nem guarda na fila: a janela diz que precisa de
+  // conexão.
+
+  // A linha que o banco gravou entra na lista, e a atividade registra o que
+  // ficou gravado (quem autorizou inclusive).
+  const aplicarMovimento = (movimento, tipo) => {
+    setMovimentosCaixaLocal(prev => [movimento, ...prev]);
+    emitirEvento(tipo === "sangria" ? "caixa.sangria" : "caixa.suprimento", "caixa", {
+      valor: movimento.valor,
+      autorizado: !!movimento.autorizado_por,
+    }, currentUser?.username);
+    logAction(currentUser?.username, `caixa:${tipo}`, {
+      msg: `${tipo === "sangria" ? "Sangria" : "Suprimento"} de ${formatarReais(Number(movimento.valor))} · ${movimento.motivo}`,
+      name: currentUser?.name,
+      role: currentUser?.role,
+      autorizado_por: movimento.autorizado_por,
+    });
+    return { error: null, movimento };
+  };
+
+  // A recusa do banco como a janela mostra; o que não é recusa conhecida vira
+  // o recado genérico e fica registrado como falha. Sem internet não é falha
+  // do sistema.
+  const falhaNoMovimento = (error, tipo) => {
+    const recusa = recusaDoMovimento(error);
+    // Fechado em outro aparelho: a tela passa a mostrar o caixa fechado.
+    if (recusa?.code === "caixa_fechado") setCaixaAbertoLocal(false);
+    if (recusa) return recusa;
+    reportarFalha(error, { acao: "registrarMovimentoCaixa", tabela: "caixa_movimentos", tipo });
+    return { code: "falha", message: MOVIMENTO_NAO_REGISTRADO };
+  };
+
+  // O caminho de antes da 20270210, enquanto o banco não tem a função: a
+  // senha conferida à parte e o INSERT direto. A janela não tem mais a lista
+  // de gerentes, e a verificar_senha_admin diz só se a senha é de algum
+  // gerente ou admin; "autorizado por" fica com AUTORIZADO_PELA_SENHA_SEM_NOME,
+  // que é verdade, em vez de um nome que pode não ser o dono da senha. Sem
+  // senha (o pagamento de entregador), grava o que o chamador mandou, como
+  // antes.
+  const registrarSemAFuncao = async ({ tipo, valor, motivo, senha }, { autorizadoPor }) => {
+    let autorizado = autorizadoPor ? sanitizeInput(String(autorizadoPor)) : null;
+    if (senha) {
+      const { ok, erro } = await verificarSenhaAdmin(senha);
+      if (!ok) {
+        return { error: erro
+          ? { code: "senha_nao_verificada", message: erro }
+          : { code: "senha_incorreta", message: SENHA_RECUSADA_NA_RETIRADA } };
+      }
+      autorizado = AUTORIZADO_PELA_SENHA_SEM_NOME;
+    }
+    const { data, error } = await registrarMovimento({
+      tipo,
+      valor,
+      motivo,
+      autor: currentUser?.username ?? "",
+      autorizado_por: autorizado,
+      sessao_aberta_em: sessaoAbertaEm ?? null,
+    });
+    if (error) return { error: falhaNoMovimento(error, tipo) };
+    return aplicarMovimento(data, tipo);
+  };
+
+  const registrarMovimentoCaixa = async ({ tipo, valor, motivo, senha, autorizadoPor, disponivel } = {}) => {
     // O botão só aparece com o caixa aberto, mas outro dispositivo pode ter
     // fechado o caixa com este modal já na tela: o movimento entraria numa
     // sessão que o fechamento não vai mais somar. Rodada 1.3 da revisão
-    // (D-12): confere no banco, porque o estado da tela pode estar velho.
+    // (D-12): confere no banco, porque o estado da tela pode estar velho. A
+    // função do banco confere de novo, no mesmo passo da gravação.
     const doBanco = await sincronizarCaixa();
     if (doBanco.caixaAberto === false || (doBanco.caixaAberto === undefined && !caixaAberto)) {
-      return { error: { message: "O caixa está fechado, abra o caixa antes de movimentar dinheiro." } };
+      return { error: { code: "caixa_fechado", message: CAIXA_FECHADO } };
     }
 
     const { ok, erro } = validarMovimento({ tipo, valor, motivo, disponivel });
     if (!ok) return { error: { message: erro } };
 
-    const linha = {
+    const dados = {
       tipo,
       // O mesmo parser da validação: `validarMovimento` aceita "50,00" via
-      // `lerValor`, e gravar com `Number` transformaria isso em NaN (→ null
-      // no JSON → violação de NOT NULL). Também garante que o que persiste é
-      // o valor arredondado que o usuário confirmou na tela.
+      // `lerValor`, e o que vai ao banco é o valor arredondado que o usuário
+      // confirmou na tela.
       valor: lerValor(valor),
-      motivo: sanitizeInput(String(motivo).trim()),
-      autor: currentUser?.username ?? "",
-      autorizado_por: autorizadoPor ? sanitizeInput(String(autorizadoPor)) : null,
-      sessao_aberta_em: sessaoAbertaEm ?? null,
+      // O corte de sempre (60 letras), que é também o teto do banco: o motivo
+      // longo do pagamento de entregador continua cabendo.
+      motivo: sanitizeInput(String(motivo).trim(), MOTIVO_MAX),
+      senha: senha ? String(senha) : null,
     };
 
-    const { data, error } = await registrarMovimento(linha);
-
-    if (error) {
-      console.error("registrarMovimentoCaixa error:", error);
-      reportarFalha(error, { acao: "registrarMovimentoCaixa", tabela: "caixa_movimentos", tipo });
-      return { error };
+    const { data, error } = await registrarMovimentoNoBanco(dados);
+    if (funcaoAindaNaoExiste(error)) return registrarSemAFuncao(dados, { autorizadoPor });
+    if (error) return { error: falhaNoMovimento(error, tipo) };
+    // A senha errada volta sem erro, para a tentativa contada no banco valer.
+    if (data?.recusa === "senha_incorreta") {
+      return { error: { code: "senha_incorreta", message: SENHA_RECUSADA_NA_RETIRADA } };
     }
-
-    setMovimentosCaixaLocal(prev => [data, ...prev]);
-    emitirEvento(tipo === "sangria" ? "caixa.sangria" : "caixa.suprimento", "caixa", {
-      valor: data.valor,
-      autorizado: !!data.autorizado_por,
-    }, currentUser?.username);
-    logAction(currentUser?.username, `caixa:${tipo}`, {
-      msg: `${tipo === "sangria" ? "Sangria" : "Suprimento"} de ${formatarReais(Number(data.valor))} · ${data.motivo}`,
-      name: currentUser?.name,
-      role: currentUser?.role,
-      autorizado_por: data.autorizado_por,
-    });
-    return { error: null, movimento: data };
+    // Sem senha, e o banco achou que precisa: o limite mudou em outro
+    // aparelho, ou, desde o TD047 (20270214), as retiradas sem senha deste
+    // caixa aberto somam mais do que a janela sabia (outro aparelho retirou).
+    // A janela abre o campo da senha com o limite e o já retirado do banco.
+    // Desde o ajuste 1 da revisão, 'limite' é o que ainda cabe sem senha (para
+    // a janela de antes abrir o campo da senha) e o limite inteiro vem em
+    // 'limite_total'. O banco ainda na 20270210 manda só 'limite', o inteiro,
+    // e não manda o já retirado: o app não inventa.
+    if (data?.recusa === "senha_necessaria") {
+      const limite = Number(data.limite_total ?? data.limite);
+      const jaRetirado = Number(data.ja_retirado);
+      const doBanco = data.ja_retirado != null && Number.isFinite(jaRetirado) ? { jaRetirado } : {};
+      return { error: { code: "senha_necessaria", message: senhaNecessaria(limite, doBanco.jaRetirado) }, limite, ...doBanco };
+    }
+    if (data?.registrado !== true || !data.movimento) {
+      reportarInconsistencia("movimento de caixa sem resposta do banco", { acao: "registrarMovimentoCaixa", tabela: "caixa_movimentos", tipo });
+      return { error: { code: "resposta_inesperada", message: MOVIMENTO_SEM_CONFIRMACAO } };
+    }
+    return aplicarMovimento(data.movimento, tipo);
   };
 
   // ── Actions: Caixa em config (fundo, abertura, sessão) ─────────
@@ -482,6 +585,129 @@ export function CaixaProvider({ children }) {
     const anterior = sessaoAbertaEm;
     setSessaoAbertaEmLocal(val);
     return gravarConfig("sessao_aberta_em", val, () => setSessaoAbertaEmLocal(anterior));
+  };
+
+  // ── Actions: Abrir e fechar o caixa pelo banco (TD046, rodada 213) ──
+  // Quem abre e fecha são as funções abrir_caixa e fechar_caixa (migration
+  // 20270215): conferem cargo, cadastro e mensalidade, gravam tudo numa
+  // transação só (a sessão com a hora do servidor) e recusam o caixa já
+  // aberto ou já fechado. Sem otimismo: a tela só muda com o que o banco
+  // gravou. Com o banco ainda sem as funções (PGRST202/42883), o caminho de
+  // antes, que grava a config e o fechamento direto. Sem internet não abre,
+  // não fecha nem guarda na fila: a tela diz que precisa de conexão.
+
+  // A recusa do banco como a tela mostra; o que não é recusa conhecida vira o
+  // recado de sempre e fica registrado como falha.
+  const falhaNoCaixa = (error, acao, recado) => {
+    const recusa = recusaDoCaixa(error);
+    if (recusa) return recusa;
+    reportarFalha(error, { acao, tabela: acao === "abrirCaixa" ? "config" : "fechamentos" });
+    return { code: "falha", message: recado };
+  };
+
+  // O caminho de antes da 20270215: as três chaves gravadas direto, com a
+  // hora do aparelho, como o botão Abrir caixa fazia.
+  const abrirSemAFuncao = async (fundo) => {
+    const agora = new Date().toISOString();
+    const resultados = await Promise.all([
+      setFundoAtual(fundo),
+      setSessaoAbertaEm(agora),
+      setCaixaAberto(true),
+    ]);
+    if (resultados.some(r => r?.error)) return { error: { code: "falha", message: ABERTURA_NAO_REGISTRADA } };
+    return { error: null };
+  };
+
+  const abrirCaixa = async (fundo) => {
+    const { data, error } = await abrirCaixaNoBanco(fundo);
+    if (funcaoAindaNaoExiste(error)) return abrirSemAFuncao(fundo);
+    if (error) {
+      const recusa = falhaNoCaixa(error, "abrirCaixa", ABERTURA_NAO_REGISTRADA);
+      // Aberto em outro aparelho: a tela passa a mostrar o caixa do banco.
+      if (recusa.code === "caixa_ja_aberto") await sincronizarCaixa();
+      return { error: recusa };
+    }
+    if (data?.aberto !== true) {
+      reportarInconsistencia("abertura do caixa sem resposta do banco", { acao: "abrirCaixa", tabela: "config" });
+      await sincronizarCaixa();
+      return { error: { code: "resposta_inesperada", message: ABERTURA_SEM_CONFIRMACAO } };
+    }
+    setFundoAtualLocal(Number(data.fundo) || 0);
+    setSessaoAbertaEmLocal(data.sessao_aberta_em ?? null);
+    setCaixaAbertoLocal(true);
+    fechamentoSemResposta.current = false;
+    emitirEvento("caixa.aberto", "caixa", {}, currentUser?.username);
+    return { error: null };
+  };
+
+  // O caminho de antes da 20270215: o fechamento e depois o caixa fechado,
+  // em duas gravações. `statusNaoMudou` é o fechamento gravado com o caixa
+  // ainda aberto, que a tela avisa.
+  const fecharSemAFuncao = async (fechamento) => {
+    const { error } = await addFechamento(fechamento);
+    if (error) return { error: { code: "falha", message: FECHAMENTO_NAO_REGISTRADO } };
+    const fechou = await setCaixaAberto(false);
+    return { error: null, fechamento, statusNaoMudou: !!fechou?.error };
+  };
+
+  // Ajuste A-01 da revisão de segurança: a última tentativa de fechar deste
+  // aparelho ficou sem resposta (o prazo de 20 s, ou a função respondeu sem
+  // confirmar). Ela pode ter fechado o caixa: se a próxima encontrar o caixa já
+  // fechado, a frase não nega o registro. Vale até um fechamento confirmado ou
+  // a próxima abertura deste aparelho.
+  const fechamentoSemResposta = useRef(false);
+
+  // A lista do Relatório, aba Fechamentos, como o banco tem agora: o fechamento
+  // que outro aparelho gravou, ou o desta tentativa que ficou sem resposta. Se
+  // a releitura falhar, a lista fica como estava (a carga seguinte traz).
+  const relerFechamentos = async () => {
+    const { data, error } = await listarFechamentos();
+    if (error || !Array.isArray(data)) return;
+    setFechamentosLocal(data.map(r => r.data));
+  };
+
+  const fecharCaixa = async (contagem) => {
+    // Os mesmos campos que o fechamento sempre gravou. Quem fechou e a hora,
+    // o banco troca pelos dele (o login e o relógio do servidor).
+    const fechamento = {
+      id: Date.now(),
+      at: new Date().toISOString(),
+      user: currentUser?.name,
+      role: currentUser?.role,
+      fundo: fundoAtual,
+      ...contagem,
+    };
+    const { data, error } = await fecharCaixaNoBanco(fechamento);
+    if (funcaoAindaNaoExiste(error)) return fecharSemAFuncao(fechamento);
+    if (error) {
+      const recusa = falhaNoCaixa(error, "fecharCaixa", FECHAMENTO_NAO_REGISTRADO);
+      if (recusa.code === "sem_conexao") fechamentoSemResposta.current = true;
+      if (recusa.code === "caixa_ja_fechado") {
+        // Fechado em outro aparelho, ou por esta mesma tentativa que ficou sem
+        // resposta: a tela passa a mostrar o caixa fechado e a lista do banco.
+        setCaixaAbertoLocal(false);
+        await relerFechamentos();
+        if (fechamentoSemResposta.current) {
+          fechamentoSemResposta.current = false;
+          return { error: { code: recusa.code, message: CAIXA_JA_FECHADO_TENTATIVA_ANTERIOR } };
+        }
+      }
+      return { error: recusa };
+    }
+    const gravado = data?.fechado === true ? data.fechamento?.data : null;
+    if (!gravado) {
+      reportarInconsistencia("fechamento do caixa sem resposta do banco", { acao: "fecharCaixa", tabela: "fechamentos" });
+      fechamentoSemResposta.current = true;
+      return { error: { code: "resposta_inesperada", message: FECHAMENTO_SEM_CONFIRMACAO } };
+    }
+    fechamentoSemResposta.current = false;
+    setFechamentosLocal(prev => [gravado, ...prev]);
+    setCaixaAbertoLocal(false);
+    emitirEvento("caixa.fechado", "caixa", {
+      total_vendas: gravado.totalVendas ?? null,
+      total_conferido: gravado.totalConferido ?? null,
+    }, currentUser?.username);
+    return { error: null, fechamento: gravado };
   };
 
   // ── Realtime: vendas fechadas (saldo do dia entre dispositivos) ──
@@ -532,16 +758,23 @@ export function CaixaProvider({ children }) {
   const setCaixaAbertoEstavel          = useFuncaoEstavel(setCaixaAberto);
   const setSessaoAbertaEmEstavel       = useFuncaoEstavel(setSessaoAbertaEm);
   const conferirCaixaAbertoEstavel     = useFuncaoEstavel(sincronizarCaixa);
+  const abrirCaixaEstavel              = useFuncaoEstavel(abrirCaixa);
+  const fecharCaixaEstavel             = useFuncaoEstavel(fecharCaixa);
   const valorCaixa = useMemo(() => ({
     sales, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
     addSale: addSaleEstavel, cancelarVendaFechada: cancelarVendaFechadaEstavel,
+    // TD046: abrir e fechar o caixa pelo banco. As quatro escritas diretas
+    // abaixo ficam para o caminho de antes da 20270215 (e para os testes da
+    // cópia offline); tela nenhuma as chama.
+    abrirCaixa: abrirCaixaEstavel, fecharCaixa: fecharCaixaEstavel,
     addFechamento: addFechamentoEstavel, registrarMovimentoCaixa: registrarMovimentoCaixaEstavel,
     setFundoAtual: setFundoAtualEstavel, setCaixaAberto: setCaixaAbertoEstavel,
     setSessaoAbertaEm: setSessaoAbertaEmEstavel,
     // D-12: relê o estado do caixa no banco (antes de fechar uma venda).
     conferirCaixaAberto: conferirCaixaAbertoEstavel,
   }), [sales, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
-    addSaleEstavel, cancelarVendaFechadaEstavel, addFechamentoEstavel, registrarMovimentoCaixaEstavel,
+    addSaleEstavel, cancelarVendaFechadaEstavel, abrirCaixaEstavel, fecharCaixaEstavel,
+    addFechamentoEstavel, registrarMovimentoCaixaEstavel,
     setFundoAtualEstavel, setCaixaAbertoEstavel, setSessaoAbertaEmEstavel, conferirCaixaAbertoEstavel]);
 
   return (

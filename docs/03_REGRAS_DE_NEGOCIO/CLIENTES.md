@@ -37,9 +37,10 @@ Garçom e clientes (X-09, LGPD, 2026-12-12): por padrão o garçom não vê o ca
 - O **CPF nunca é exibido por extenso por padrão**, nem na lista nem no cadastro: aparece como `***.982.247-**`, mantendo só o miolo para conferência de identidade. CPF com quantidade de dígitos inesperada é ocultado por inteiro.
 - **CNPJ é mostrado completo** e sem botão de revelar: documento de empresa é público, ocultá-lo custaria usabilidade sem proteger ninguém.
 - Só **gerente e admin** podem revelar o CPF completo — mesma régua de quem pode excluir/anonimizar, porque é quem responde pelo cadastro.
-- Garçom e caixa **continuam com acesso ao cliente** (precisam para delivery e fiado), mas veem o documento sempre oculto. Por isso a permissão `clientes` em `roles.js` não foi restringida: o corte é no dado sensível, não no módulo.
+- Garçom e caixa **continuam com acesso ao cliente** (precisam para delivery e fiado), mas veem o documento sempre oculto (na tela; pela API, quem passa em `pode_ver_clientes` ainda lê o documento, resíduo 10 de `specs/jarvas-trilha-de-eventos.md`). Por isso a permissão `clientes` em `roles.js` não foi restringida: o corte é no dado sensível, não no módulo.
 - Na **lista** não existe botão de revelar — quem precisa do número completo abre o cadastro e clica em "Ver", e aí o acesso fica registrado.
-- O **campo de edição** do documento continua legível (é o próprio operador digitando/corrigindo o dado).
+- Na **edição**, o CPF já cadastrado aparece oculto, como no detalhe; a gerência abre pelo Ver, que fica registrado, e quem precisa corrigir toca em Trocar CPF e digita o novo. Sem a troca, o documento não vai para o banco ao salvar.
+- No **celular**, o detalhe do cliente segue a mesma regra.
 
 ## Auditoria
 - Registrar criação/edição/mesclagem/anonimização com autor e data.

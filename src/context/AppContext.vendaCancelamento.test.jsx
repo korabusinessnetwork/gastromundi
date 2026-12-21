@@ -77,7 +77,7 @@ function montarSupabase() {
 
     const criarBuilder = (resposta) => {
       const builder = {};
-      for (const m of ["select", "eq", "neq", "order", "limit", "in", "single", "maybeSingle", "gte", "lte", "not", "or"]) {
+      for (const m of ["select", "eq", "neq", "order", "limit", "in", "single", "maybeSingle", "gte", "lte", "not", "or", "range"]) {
         builder[m] = vi.fn(() => builder);
       }
       builder.then = (ok, falha) => Promise.resolve(resposta()).then(ok, falha);
@@ -140,6 +140,20 @@ function montar() {
   return app;
 }
 
+/**
+ * Monta o app com alguém logado (abrirSessaoDeTeste no beforeEach) e espera a
+ * carga do login terminar. Sem a espera, a carga das vendas chegava depois da
+ * venda semeada e trocava a lista local pela do banco, vazia no teste.
+ */
+async function montarLogado() {
+  const app = montar();
+  await waitFor(() => {
+    expect(app.current.currentUser).toBeTruthy();
+    expect(app.current.loading).toBe(false);
+  });
+  return app;
+}
+
 const venda = { id: "venda-1", comanda: "5", total: 30, items: [{ id: 1, name: "X", price: 30, qty: 1 }] };
 
 /** Semeia a venda no estado local pelo caminho normal, sem tocar no banco. */
@@ -182,7 +196,7 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     await act(async () => {
       retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
     });
-    expect(retorno).toEqual({ error: null, notaAutorizada: false, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } });
+    expect(retorno).toEqual({ error: null, notaAutorizada: false, autorizadoPor: null, pendencias: { financeiroNaoCancelado: false, estoqueNaoDevolvido: [] } });
     expect(chamadas.some((c) => c.tabela === "nfce_emitidas" && c.metodo === "select")).toBe(true);
   });
 
@@ -211,6 +225,41 @@ describe("cancelarVendaFechada, cancelar é marcar, não apagar (TD009 etapa 3)"
     expect(nomes).not.toContain("cancelar_lancamentos_da_venda");
     expect(chamadas.filter((c) => c.tabela === "vendas" && c.metodo === "update")).toEqual([]);
     expect(chamadas.filter((c) => c.tabela === "lancamentos")).toEqual([]);
+  });
+
+  // TD035 completo (rodada 207): o banco devolve o gerente ou admin dono da
+  // senha, e o nome vai para o retorno e para o registro de atividade.
+  it("quem autorizou, devolvido pelo banco, volta no retorno e entra no registro de atividade", async () => {
+    respostas["rpc.cancelar_venda_fechada"] = {
+      data: { cancelada: true, lancamentos_cancelados: 0, autorizado_por: "Gil Gerente" }, error: null,
+    };
+    const app = montar();
+    await comVendaFechada(app);
+    vi.mocked(logAction).mockClear();
+
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+
+    expect(retorno).toMatchObject({ error: null, autorizadoPor: "Gil Gerente" });
+    const registros = vi.mocked(logAction).mock.calls.filter((c) => c[1] === "venda:cancelar");
+    expect(registros).toHaveLength(1);
+    expect(registros[0][2]).toMatchObject({ autorizadoPor: "Gil Gerente", motivo: "cliente desistiu" });
+    expect(registros[0][2].msg).toMatch(/motivo: cliente desistiu · autorizado por Gil Gerente$/);
+  });
+
+  it("resposta sem a confirmação: a janela diz que o sistema não confirmou, sem falar em banco", async () => {
+    respostas["rpc.cancelar_venda_fechada"] = { data: { cancelada: false }, error: null };
+    const app = montar();
+    await comVendaFechada(app);
+
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+
+    expect(retorno).toEqual({ error: { code: "resposta_inesperada", message: "O sistema não confirmou o cancelamento." } });
   });
 
   it("senha errada não cancela nada e volta como erro da senha, com a frase da janela", async () => {
@@ -505,6 +554,10 @@ describe("cancelarVendaFechada, venda que o banco já tinha cancelado (GMC01)", 
 // A nova tentativa não chega ao banco: a venda já consta cancelada aqui. Antes
 // ela voltava só "Esta venda já foi cancelada.", sem a nota e sem o estoque.
 describe("cancelarVendaFechada, a venda que o tempo real marcou como cancelada", () => {
+  // Sem sessão nenhum canal de tempo real abre (teste de intrusão de
+  // 18/12/2026): o aviso da venda relida só chega a quem está logado.
+  beforeEach(() => abrirSessaoDeTeste(mockSupabase));
+
   const vendaDeDois = {
     id: "venda-1", comanda: "5", total: 13,
     items: [{ id: 1, name: "Coxinha", price: 4, qty: 2 }, { id: 2, name: "Refrigerante", price: 5, qty: 1 }],
@@ -520,7 +573,7 @@ describe("cancelarVendaFechada, a venda que o tempo real marcou como cancelada",
   };
 
   it("a nova tentativa mostra \"Esta venda já foi cancelada.\" com o aviso do estoque, sem chamar o banco de novo", async () => {
-    const app = montar();
+    const app = await montarLogado();
     await comVendaFechada(app, vendaDeDois);
     respostas["rpc.cancelar_venda_fechada"] = { data: null, error: { message: "TypeError: Failed to fetch" } };
 
@@ -862,5 +915,143 @@ describe("cancelarVendaFechada, lançamento que o banco não deixou cancelar", (
     const retorno = await cancelar(app);
     expect(retorno.pendencias.financeiroNaoCancelado).toBe(false);
     expect(avisosDoCancelamento(retorno)).toEqual([]);
+  });
+});
+
+// TD038 (rodada 206). A venda relida do banco (o tempo real troca a cópia
+// local pela relida segundos depois de gravar, e a carga do caixa só tem a
+// relida) não trazia o combo: `venda_itens` guardava só o produto de cada
+// linha. Cancelar uma venda com combo de vários produtos ou com escolha
+// devolvia ao estoque só o principal, sem aviso. Desde a 20270206 o item guarda
+// a composição (venda_itens.composicao), e a relida volta com ela.
+describe("cancelarVendaFechada, venda relida do banco com combo e escolha (TD038)", () => {
+  // Sem sessão nenhum canal de tempo real abre (teste de intrusão de
+  // 18/12/2026): a venda relida só chega a quem está logado.
+  beforeEach(() => abrirSessaoDeTeste(mockSupabase));
+
+  const COMPOSICAO_DO_COMBO = {
+    produtos: [{ id: 2, quantidade: 2, nome: "Refrigerante" }],
+    escolhas: [{ produtoId: 3, qtd: 1, nome: "Cheddar" }],
+  };
+  const COMPOSICAO_DO_PASTEL = { produtos: [], escolhas: [{ produtoId: 4, qtd: 2, nome: "Pastel de carne" }] };
+  /** Como o PDV vende: combo com principal, outro produto e escolha, e um combo flexível só de escolhas. */
+  const vendaComCombo = {
+    id: "venda-1", comanda: "5", total: 58,
+    items: [
+      { id: 1, name: "Combo Casal", price: 54, qty: 1, combo: {
+        comboId: "c1",
+        produtos: [{ id: 2, nome: "Refrigerante", quantidade: 2 }],
+        escolhas: [{ produtoId: 3, nome: "Cheddar", qtd: 1, preco: 4, grupoId: "g1", regra: "soma" }],
+      } },
+      { id: null, name: "Monte seu pastel", price: 4, qty: 1, combo: {
+        comboId: "c2", escolhas: [{ produtoId: 4, nome: "Pastel de carne", qtd: 2, preco: 2, grupoId: "g2", regra: "soma" }],
+      } },
+    ],
+  };
+  const cabecalho = (extra = {}) => ({ id: "venda-1", comanda: "5", total: 58, at: new Date().toISOString(), ...extra });
+  const linhasDosItens = (comComposicao) => [
+    { venda_id: "venda-1", product_id: 1, nome: "Combo Casal", preco: 54, qtd: 1, composicao: comComposicao ? COMPOSICAO_DO_COMBO : null },
+    { venda_id: "venda-1", product_id: null, nome: "Monte seu pastel", preco: 4, qtd: 1, composicao: comComposicao ? COMPOSICAO_DO_PASTEL : null },
+  ];
+
+  /** O aviso do tempo real de `vendas`, como o canal entrega. */
+  const tempoRealDeVendas = () => {
+    for (const { value: canal } of mockSupabase.channel.mock.results) {
+      const ligacao = canal?.on?.mock.calls.find(([, filtro]) => filtro?.table === "vendas");
+      if (ligacao) return ligacao[2];
+    }
+    return null;
+  };
+
+  /**
+   * A venda gravada aqui volta pelo tempo real, relida do banco, e entra no
+   * lugar da cópia local (que tinha o combo inteiro, com o comboId).
+   */
+  async function trocarPelaRelida(app, { comComposicao = true, cancelada = false } = {}) {
+    respostas["vendas.select"] = { data: cabecalho(cancelada ? {
+      cancelada: true, motivo_cancelamento: "cliente desistiu", cancelada_por: "Gil Gerente", cancelada_em: new Date().toISOString(),
+    } : {}), error: null };
+    respostas["venda_itens.select"] = { data: linhasDosItens(comComposicao), error: null };
+    const aoMudar = tempoRealDeVendas();
+    expect(aoMudar).toEqual(expect.any(Function));
+    await act(async () => { aoMudar({ eventType: cancelada ? "UPDATE" : "INSERT", new: { id: "venda-1" } }); });
+    await waitFor(() => {
+      const naTela = app.current.sales.find((s) => s.id === "venda-1");
+      expect(naTela.items[0].combo?.comboId).toBeUndefined();
+      expect(!!naTela.cancelada).toBe(cancelada);
+    });
+  }
+
+  const cancelar = async (app) => {
+    let retorno;
+    await act(async () => {
+      retorno = await app.current.cancelarVendaFechada("venda-1", "cliente desistiu", SENHA);
+    });
+    return retorno;
+  };
+  const entradas = () => mockSupabase.rpc.mock.calls
+    .filter(([nome]) => nome === "entrada_estoque")
+    .map(([, args]) => [args.p_produto_id, args.p_delta]);
+
+  it("devolve ao estoque o principal, o outro produto do combo e as escolhas", async () => {
+    const app = await montarLogado();
+    await comVendaFechada(app, vendaComCombo);
+    await trocarPelaRelida(app);
+    mockSupabase.rpc.mockClear();
+
+    const retorno = await cancelar(app);
+
+    expect(retorno.error).toBeNull();
+    expect(entradas()).toEqual([["1", 1], ["2", 2], ["3", 1], ["4", 2]]);
+    expect(retorno.pendencias.estoqueNaoDevolvido).toEqual([]);
+  });
+
+  it("a venda que já estava cancelada pede para conferir todos os produtos, pelo nome", async () => {
+    const app = await montarLogado();
+    await comVendaFechada(app, vendaComCombo);
+    await trocarPelaRelida(app, { cancelada: true });
+    mockSupabase.rpc.mockClear();
+
+    const retorno = await cancelar(app);
+
+    expect(entradas()).toEqual([]);
+    expect(retorno.error).toEqual({ code: "ja_cancelada", message: "Esta venda já foi cancelada." });
+    expect(retorno.pendencias.estoqueAConferir).toEqual([
+      { produto_id: "1", nome: "Combo Casal", quantidade: 1, unidade: "un" },
+      { produto_id: "2", nome: "Refrigerante", quantidade: 2, unidade: "un" },
+      { produto_id: "3", nome: "Cheddar", quantidade: 1, unidade: "un" },
+      { produto_id: "4", nome: "Pastel de carne", quantidade: 2, unidade: "un" },
+    ]);
+    expect(avisosDoCancelamento(retorno)[1]).toBe(
+      "Estes produtos podem não ter voltado ao estoque: 1 un de Combo Casal, 2 un de Refrigerante, 1 un de Cheddar, 2 un de Pastel de carne. Conte cada um na prateleira e compare com o saldo no Estoque: se a contagem passar do saldo em cerca da quantidade da lista, dê entrada dela, na mesma unidade.",
+    );
+  });
+
+  it("venda antiga, gravada sem a composição, continua devolvendo só o principal", async () => {
+    const app = await montarLogado();
+    await comVendaFechada(app, vendaComCombo);
+    await trocarPelaRelida(app, { comComposicao: false });
+    mockSupabase.rpc.mockClear();
+
+    const retorno = await cancelar(app);
+
+    expect(retorno.error).toBeNull();
+    expect(entradas()).toEqual([["1", 1]]);
+  });
+
+  it("a venda da carga do caixa, relida do banco ao abrir o app, também devolve todos os produtos", async () => {
+    abrirSessaoDeTeste(mockSupabase);
+    respostas["vendas.select"] = { data: [cabecalho()], error: null };
+    respostas["venda_itens.select"] = { data: linhasDosItens(true), error: null };
+    const app = await montarLogado();
+    await waitFor(() => expect(app.current.sales.map((s) => s.id)).toEqual(["venda-1"]));
+    mockSupabase.rpc.mockClear();
+
+    const retorno = await cancelar(app);
+
+    expect(retorno.error).toBeNull();
+    expect(entradas()).toEqual([["1", 1], ["2", 2], ["3", 1], ["4", 2]]);
+    const leituraDosItens = chamadas.find((c) => c.tabela === "venda_itens" && c.metodo === "select");
+    expect(leituraDosItens.payload).toMatch(/(^|,)composicao(,|$)/);
   });
 });

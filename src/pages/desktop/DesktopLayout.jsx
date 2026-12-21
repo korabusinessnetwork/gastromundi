@@ -11,20 +11,18 @@ import JarvasPanel from "@/components/shared/JarvasPanel";
 import FechamentoModal from "@/features/caixa/desktop/FechamentoModal";
 import AberturaCaixaModal from "@/features/caixa/desktop/AberturaCaixaModal";
 import MovimentoCaixaModal from "@/features/caixa/desktop/MovimentoCaixaModal";
-import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
-import { movimentosDaSessao, dinheiroDisponivel, ROTULO_TIPO } from "@/features/caixa/regras/caixaMovimentos";
-import { totalPorMetodo } from "@/utils/pagamentos";
+import { inicioSessao, dinheiroDasVendasDaSessao } from "@/features/caixa/regras/sessao";
+import { movimentosDaSessao, dinheiroDisponivel, totalRetiradoSemSenha, ROTULO_TIPO } from "@/features/caixa/regras/caixaMovimentos";
 import { marcaDoCabecalho } from "@/lib/tema";
 import { lerBrandingCache } from "@/lib/brandingCache";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import "./DesktopLayout.css";
-import { ehGerencia } from "@/constants/roles";
 
 import { formatarReais } from "@/lib/dinheiro";
 export default function DesktopLayout() {
-  const { currentUser, logout, tenant, users } = useSessao();
+  const { currentUser, logout, tenant } = useSessao();
   const { limiteSangria } = useConfig();
-  const { caixaAberto, setCaixaAberto, setSessaoAbertaEm, sessaoAbertaEm, addFechamento, setFundoAtual, fundoAtual, sales, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
+  const { caixaAberto, sessaoAbertaEm, abrirCaixa, fecharCaixa, fundoAtual, sales, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
   // tema.nome_exibicao → nome cadastrado do estabelecimento → cache de marca
   // desta origem (enquanto o bootstrap não responde) → marca neutra da
   // plataforma. Nunca a marca de outro cliente (decisão 017). Sem
@@ -40,27 +38,29 @@ export default function DesktopLayout() {
   const [showMovimento,  setShowMovimento]  = useState(false);
   const [menuAberto,     setMenuAberto]     = useState(false);
 
+  // Os movimentos deste caixa aberto: a mesma janela de sessão do fechamento.
+  const movimentosDoCaixaAberto = useMemo(
+    () => movimentosDaSessao(movimentosCaixa, inicioSessao(sessaoAbertaEm)),
+    [movimentosCaixa, sessaoAbertaEm],
+  );
+
   // F005 — quanto existe fisicamente na gaveta agora: fundo + o que entrou em
-  // dinheiro nesta sessão + reforços − retiradas. É o teto da sangria, então
-  // usa a mesma janela de sessão do fechamento.
+  // dinheiro nesta sessão + reforços − retiradas. É o teto da sangria. As
+  // vendas com a conta do banco (ajuste B-01 da rodada 213): só até agora mais
+  // a folga do relógio, e de cada venda no máximo o total dela.
   const dinheiroNaGaveta = useMemo(() => {
-    const inicio = inicioSessao(sessaoAbertaEm);
-    const vendasDinheiro = vendasDaSessao(sales, sessaoAbertaEm)
-      .reduce((soma, v) => soma + (totalPorMetodo(v).dinheiro ?? 0), 0);
+    const vendasDinheiro = dinheiroDasVendasDaSessao(sales, sessaoAbertaEm);
     return dinheiroDisponivel({
       fundo: fundoAtual,
       vendasDinheiro,
-      movimentos: movimentosDaSessao(movimentosCaixa, inicio),
+      movimentos: movimentosDoCaixaAberto,
     });
-  }, [sales, fundoAtual, sessaoAbertaEm, movimentosCaixa]);
+  }, [sales, fundoAtual, sessaoAbertaEm, movimentosDoCaixaAberto]);
 
-  // Só admin/gerente autorizam sangria acima do limite — e autorizam a si
-  // mesmos, sem digitar a própria senha.
-  const autorizadores = useMemo(
-    () => (users ?? []).filter(u => ehGerencia(u) && u.active !== false),
-    [users]
-  );
-  const podeAutorizarSozinho = ehGerencia(currentUser);
+  // TD047: quanto já saiu sem senha neste caixa aberto, a soma que o limite
+  // de retirada olha. O banco soma de novo na hora de gravar e, se achar mais
+  // (outro aparelho retirou), a janela pede a senha com o número dele.
+  const retiradoSemSenha = useMemo(() => totalRetiradoSemSenha(movimentosDoCaixaAberto), [movimentosDoCaixaAberto]);
 
   const isMob = width < 768;
   const [sidebarRecolhida, setSidebarRecolhida] = useState(false);
@@ -161,19 +161,25 @@ export default function DesktopLayout() {
           fundoAtual={fundoAtual}
           sessaoAbertaEm={sessaoAbertaEm}
           onConfirm={async (data) => {
-            const { error } = await addFechamento({ id: Date.now(), at: new Date().toISOString(), user: currentUser.name, role: currentUser.role, fundo: fundoAtual, ...data });
+            // TD046: o banco grava o fechamento e fecha o caixa juntos
+            // (fechar_caixa), com quem fechou pelo login.
+            const { error, statusNaoMudou } = await fecharCaixa(data);
             if (error) {
-              // Mantém o modal aberto: o operador precisa saber que o
-              // fechamento NÃO foi registrado (antes falhava em silêncio).
-              notify("Não foi possível registrar o fechamento, verifique sua permissão e tente novamente.", "err");
+              notify(error.message, "err");
+              // Caixa já fechado: a tela já mostra o caixa fechado e a janela
+              // sai. O aviso diz que este fechamento não foi registrado ou,
+              // depois de uma tentativa sem resposta neste aparelho, que a
+              // anterior pode ter sido (confira em Relatório, Fechamentos). No
+              // resto, a janela fica aberta com a contagem: o operador precisa
+              // saber que o fechamento NÃO foi registrado.
+              if (error.code === "caixa_ja_fechado") setShowFechamento(false);
               return { error };
             }
             logAction(currentUser.username, "caixa:fechar", { msg: `Caixa fechado · vendas ${formatarReais(data.totalVendas)} · conferido ${formatarReais(data.totalConferido)}`, name: currentUser.name, role: currentUser.role, conferido: data.totalConferido, totalVendas: data.totalVendas });
-            const fechou = await setCaixaAberto(false);
-            if (fechou?.error) notify("Fechamento registrado, mas o status do caixa não mudou, tente fechar de novo.", "err");
+            // Só no caminho de antes da 20270215 (duas gravações).
+            if (statusNaoMudou) notify("Fechamento registrado, mas o status do caixa não mudou, tente fechar de novo.", "err");
             // O fechamento FOI gravado: o modal avança para o comprovante e
-            // fecha sozinho no "Concluir" (via onClose). Um tropeço no status
-            // do caixa acima já foi avisado, mas não desfaz o registro.
+            // fecha sozinho no "Concluir" (via onClose).
             return { error: null };
           }}
           onClose={() => setShowFechamento(false)}
@@ -183,16 +189,15 @@ export default function DesktopLayout() {
       {showAbertura && (
         <AberturaCaixaModal
           onConfirm={async (fundo) => {
-            const agora = new Date().toISOString();
-            const resultados = await Promise.all([
-              setFundoAtual(fundo),
-              setSessaoAbertaEm(agora),
-              setCaixaAberto(true),
-            ]);
-            if (resultados.some(r => r?.error)) {
-              // Mantém o modal aberto: sem persistir, outro dispositivo
-              // continuaria vendo o caixa fechado (antes falhava em silêncio).
-              notify("Não foi possível abrir o caixa, verifique sua permissão e tente novamente.", "err");
+            // TD046: o banco grava o fundo, a sessão (a hora do servidor) e o
+            // caixa aberto juntos (abrir_caixa).
+            const { error } = await abrirCaixa(fundo);
+            if (error) {
+              notify(error.message, "err");
+              // Aberto em outro aparelho: a tela já mostra o caixa aberto, e a
+              // janela sai. No resto, a janela fica aberta para tentar de novo:
+              // sem gravar, outro aparelho continuaria vendo o caixa fechado.
+              if (error.code === "caixa_ja_aberto") setShowAbertura(false);
               return;
             }
             logAction(currentUser.username, "caixa:abrir", { msg: `Caixa aberto · fundo ${formatarReais(fundo)}`, name: currentUser.name, role: currentUser.role, fundo });
@@ -206,8 +211,7 @@ export default function DesktopLayout() {
         <MovimentoCaixaModal
           disponivel={dinheiroNaGaveta}
           limite={limiteSangria}
-          autorizadores={autorizadores}
-          podeAutorizarSozinho={podeAutorizarSozinho}
+          retiradoSemSenha={retiradoSemSenha}
           onConfirm={async (dados) => {
             const resultado = await registrarMovimentoCaixa(dados);
             // O modal fica aberto no erro e mostra a mensagem — aqui só

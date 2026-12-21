@@ -122,8 +122,9 @@ SELECT teste.como_usuario('caixa', :A, 'cb000000-0000-0000-0000-00000000000a'); 
 SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada = true, motivo_cancelamento = 'sem gerente' WHERE id = 'v-a1'$$)),
   '1. o caixa, direto na tabela, não cancela a venda sem a senha do gerente (o defeito)');
 SELECT teste.conferir(teste.venda_a1_intacta(), '1. a tentativa direta não mudou nada');
+-- Desde a 20270209 (TD035 completo) a resposta traz também quem autorizou.
 SELECT teste.conferir(teste.cancelar_venda('v-a1', '  cliente desistiu  ', 'senha-do-gil')::jsonb
-  = '{"cancelada": true, "lancamentos_cancelados": 2}'::jsonb,
+  = '{"cancelada": true, "lancamentos_cancelados": 2, "autorizado_por": "Gil Gerente"}'::jsonb,
   '1. com a senha do gerente, a função cancela a venda e devolve quantos lançamentos cancelou');
 RESET ROLE;
 SELECT teste.conferir((SELECT cancelada AND motivo_cancelamento = 'cliente desistiu' AND cancelada_por = 'Carla do Caixa'
@@ -252,25 +253,25 @@ BEGIN;
 SELECT teste.funcionarios_da_autorizacao();
 SELECT teste.vendas_da_autorizacao();
 SELECT teste.como_usuario('caixa', :A, 'cb000000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
-SELECT teste.conferir(teste.recusa_do_gatilho_do_insert(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada)
-                                                       VALUES ('v-a1', 30, 'aaaaaaaa-0000-0000-0000-000000000001', true)
+SELECT teste.conferir(teste.recusa_do_gatilho_do_insert(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, subtotal, total, tenant_id, cancelada)
+                                                       VALUES ('v-a1', 30, 30, 'aaaaaaaa-0000-0000-0000-000000000001', true)
                                                        ON CONFLICT (id) DO UPDATE SET cancelada = EXCLUDED.cancelada$$)),
   '6. o upsert do caixa não cancela a venda');
-SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id)
-                                                       VALUES ('v-a1', 30, 'aaaaaaaa-0000-0000-0000-000000000001')
+SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, subtotal, total, tenant_id)
+                                                       VALUES ('v-a1', 30, 30, 'aaaaaaaa-0000-0000-0000-000000000001')
                                                        ON CONFLICT (id) DO UPDATE SET cancelada = true, motivo_cancelamento = 'sem gerente'$$)),
   '6. nem pelo lado do UPDATE do upsert');
-SELECT teste.conferir(teste.recusa_do_gatilho_do_insert(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada, motivo_cancelamento, cancelada_por, cancelada_em)
-                                                       VALUES ('v-a9', 10, 'aaaaaaaa-0000-0000-0000-000000000001', true, 'sem gerente', 'Carla do Caixa', now())$$)),
+SELECT teste.conferir(teste.recusa_do_gatilho_do_insert(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, subtotal, total, tenant_id, cancelada, motivo_cancelamento, cancelada_por, cancelada_em)
+                                                       VALUES ('v-a9', 10, 10, 'aaaaaaaa-0000-0000-0000-000000000001', true, 'sem gerente', 'Carla do Caixa', now())$$)),
   '6. o caixa não insere uma venda já cancelada');
-SELECT teste.conferir(teste.recusa_do_gatilho_do_insert(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, total, tenant_id, cancelada_por)
-                                                       VALUES ('v-a9', 10, 'aaaaaaaa-0000-0000-0000-000000000001', 'Gil Gerente')$$)),
+SELECT teste.conferir(teste.recusa_do_gatilho_do_insert(teste.recusa_do_cancelamento($$INSERT INTO public.vendas (id, subtotal, total, tenant_id, cancelada_por)
+                                                       VALUES ('v-a9', 10, 10, 'aaaaaaaa-0000-0000-0000-000000000001', 'Gil Gerente')$$)),
   '6. nem uma venda que vale com a trilha do cancelamento preenchida');
 SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$UPDATE public.vendas SET motivo_cancelamento = 'reescrito' WHERE id = 'v-a2'$$)),
   '6. o caixa não reescreve o motivo de uma venda já cancelada');
 SELECT teste.conferir(teste.recusa_do_gatilho_do_update(teste.recusa_do_cancelamento($$UPDATE public.vendas SET cancelada_por = 'Carla do Caixa', cancelada_em = now() WHERE id = 'v-a2'$$)),
   '6. nem quem cancelou e a hora');
-SELECT teste.conferir(public.registrar_venda_completa('{"id": "v-a8", "total": 12}'::jsonb) = 'gravada',
+SELECT teste.conferir(public.registrar_venda_completa('{"id": "v-a8", "subtotal": 12, "total": 12}'::jsonb) = 'gravada',
   '6. a venda nova continua entrando pela gravação do app');
 RESET ROLE;
 SELECT teste.conferir(teste.venda_a1_intacta(), '6. o upsert não mudou a venda nem os lançamentos');
@@ -293,7 +294,7 @@ SELECT teste.funcionarios_da_autorizacao();
 SELECT teste.vendas_da_autorizacao();
 SELECT teste.como_usuario('admin', :A, 'cb000000-0000-0000-0000-00000000000e'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.cancelar_venda('v-a1', 'pedido do dono', 'senha-do-gil')::jsonb
-  = '{"cancelada": true, "lancamentos_cancelados": 2}'::jsonb,
+  = '{"cancelada": true, "lancamentos_cancelados": 2, "autorizado_por": "Gil Gerente"}'::jsonb,
   '7. a admin cancela pela função com a senha do gerente');
 RESET ROLE;
 SELECT teste.conferir((SELECT cancelada AND cancelada_por = 'Ana Admin' AND motivo_cancelamento = 'pedido do dono'

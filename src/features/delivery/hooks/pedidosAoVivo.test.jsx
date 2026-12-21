@@ -32,6 +32,7 @@ const listarPedidosDelivery = vi.hoisted(() => vi.fn());
 vi.mock("@/features/delivery/dados/deliveryPedidos", () => ({ listarPedidosDelivery }));
 
 import { usePedidosDelivery } from "./usePedidosDelivery";
+import { TENANT_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
 import { usePedidosCozinha } from "@/features/cozinha/hooks/usePedidosCozinha";
 
 const supa = () => mockSupabase.atual;
@@ -91,6 +92,9 @@ async function montar(Tela) {
 
 beforeEach(() => {
   supa().reset();
+  // O tempo real só abre com alguém logado (teste de intrusão de 18/12/2026),
+  // e o canal leva o estabelecimento do token no nome.
+  supa().auth.getSession.mockResolvedValue({ data: { session: { access_token: TOKEN_DE_TESTE } } });
   listarPedidosDelivery.mockReset();
 });
 
@@ -169,7 +173,7 @@ describe("usePedidosDelivery, falha ao atualizar não pode apagar a lista (Run 6
 
     listarPedidosDelivery.mockResolvedValue({ data: [OUTRO, PEDIDO], error: null });
     await act(async () => {
-      const ouvintes = supa().emitRealtime("delivery-pending-espelho", {
+      const ouvintes = supa().emitRealtime(`delivery-pending-espelho:${TENANT_DE_TESTE}`, {
         eventType: "INSERT",
         new: { id: "dlv_x", created_by: "delivery" },
       });
@@ -197,7 +201,7 @@ describe("usePedidosCozinha, o DELETE do espelho tira a comanda do painel (Run 6
     expect(comandasNaTela()).toEqual(["Delivery 1", "Delivery 2"]);
 
     await act(async () => {
-      const ouvintes = supa().emitRealtime("cozinha-pedidos-realtime", {
+      const ouvintes = supa().emitRealtime(`cozinha-pedidos-realtime:${TENANT_DE_TESTE}`, {
         eventType: "DELETE",
         old: { id: "dlv_1" },
       });

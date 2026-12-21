@@ -6,7 +6,37 @@ import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { lerEmPaginas, lerEmLotes } from "@/lib/dados/paginacao";
 import { montarVendaLegada, persistirVendaNormalizada } from "@/features/caixa/regras/vendas";
 
-const COLUNAS_ITEM = "venda_id,product_id,nome,preco,qtd,cancelado,motivo_cancelamento,cancelado_por";
+const COLUNAS_ITEM_SEM_COMPOSICAO = "venda_id,product_id,nome,preco,qtd,cancelado,motivo_cancelamento,cancelado_por";
+// TD038 (rodada 206): a composição do item (o combo que a conta do estoque usa)
+// volta junto, para o cancelamento da venda relida devolver todos os produtos.
+const COLUNAS_ITEM_COM_COMPOSICAO = `${COLUNAS_ITEM_SEM_COMPOSICAO},composicao`;
+// TD041 (rodada 215): quem autorizou o item cancelado (migration 20270217).
+const COLUNAS_ITEM = `${COLUNAS_ITEM_COM_COMPOSICAO},cancelamento_autorizado_por`;
+
+/**
+ * Banco sem a migration de uma coluna nova (a 20270217 ou a 20270206). O
+ * Postgres recusa a coluna desconhecida com 42703, e o PostgREST, quando a
+ * recusa vem do cache dele, com PGRST204.
+ */
+function semAColunaNoBanco(error) {
+  return error?.code === "42703" || error?.code === "PGRST204";
+}
+
+/**
+ * Lê os itens com todas as colunas e, no banco sem uma migration, de novo com
+ * as colunas de antes dela, para a tela não quebrar: sem a 20270217, a venda
+ * volta sem quem autorizou; sem a 20270206 também, sem a composição (no
+ * cancelamento, só o principal).
+ */
+async function lerItens(ler) {
+  let resposta = await ler(COLUNAS_ITEM);
+  for (const colunas of [COLUNAS_ITEM_COM_COMPOSICAO, COLUNAS_ITEM_SEM_COMPOSICAO]) {
+    if (!semAColunaNoBanco(resposta.error)) return resposta;
+    resposta = await ler(colunas);
+  }
+  return resposta;
+}
+
 const COLUNAS_PAGAMENTO = "venda_id,metodo,valor";
 /** Cabeçalho completo da venda, o mesmo da carga inicial. */
 export const COLUNAS_VENDA =
@@ -24,8 +54,8 @@ export function listarVendasDesde(colunas, desdeIso) {
 }
 
 export function listarItensDasVendas(vendaIds) {
-  return lerEmLotes(vendaIds, (lote) => lerEmPaginas((de, ate) =>
-    supabase.from("venda_itens").select(COLUNAS_ITEM).in("venda_id", lote).order("id", { ascending: true }).range(de, ate)));
+  return lerItens((colunas) => lerEmLotes(vendaIds, (lote) => lerEmPaginas((de, ate) =>
+    supabase.from("venda_itens").select(colunas).in("venda_id", lote).order("id", { ascending: true }).range(de, ate))));
 }
 
 export function listarPagamentosDasVendas(vendaIds) {
@@ -41,7 +71,7 @@ export function listarPagamentosDasVendas(vendaIds) {
 export async function buscarVendaCompleta(vendaId) {
   const [cab, itens, pags] = await Promise.all([
     supabase.from("vendas").select(COLUNAS_VENDA).eq("id", vendaId).maybeSingle(),
-    supabase.from("venda_itens").select(COLUNAS_ITEM).eq("venda_id", vendaId),
+    lerItens((colunas) => supabase.from("venda_itens").select(colunas).eq("venda_id", vendaId)),
     supabase.from("venda_pagamentos").select(COLUNAS_PAGAMENTO).eq("venda_id", vendaId),
   ]);
   const error = cab.error ?? itens.error ?? pags.error ?? null;
@@ -52,6 +82,31 @@ export async function buscarVendaCompleta(vendaId) {
 /** Grava venda, itens e pagamentos nas tabelas normalizadas (ver `src/features/caixa/regras/vendas.js`). */
 export function gravarVendaNormalizada(venda, opcoes) {
   return persistirVendaNormalizada(supabase, venda, opcoes);
+}
+
+/**
+ * TD036, quarta parte (rodada 210): registra no banco a autorização do
+ * desconto da venda `vendaId`, que ainda não foi gravada. A função confere
+ * cargo, cadastro, mensalidade, os parâmetros como o validarAjuste e a senha
+ * de gerente ou admin por último (com o limite de tentativas). Em `data`:
+ * `{ autorizado: true, autorizado_por }`, ou, com a senha errada ou vazia,
+ * `{ autorizado: false, recusa, mensagem }` (sem erro, para a tentativa contada
+ * não ser desfeita). As outras recusas vêm em `error`. A venda com desconto só
+ * é aceita pelo banco com esta autorização (migration 20270213).
+ */
+export async function autorizarDescontoNoBanco(vendaId, { modo, valor, base, senha }) {
+  try {
+    return await supabase.rpc("autorizar_desconto", {
+      p_venda_id: vendaId,
+      p_modo: modo,
+      p_valor: valor,
+      p_base: base,
+      p_senha: senha,
+    });
+  } catch (error) {
+    // O supabase-js resolve o erro em vez de rejeitar; se rejeitar, é recusa.
+    return { data: null, error };
+  }
 }
 
 /** Devolve as linhas marcadas: zero linhas é a RLS recusando em silêncio. */

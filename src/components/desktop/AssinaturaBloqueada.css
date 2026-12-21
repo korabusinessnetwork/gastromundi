@@ -1,16 +1,28 @@
 /* ADR-007 — CSS separado do JSX (decisão 018) */
 
+/* O documento não rola (html e body travados em tema.css: quem rola é sempre
+   um painel de dentro). Esta tela é o painel: com a compra de dias ela fica
+   mais alta que muitas janelas, e sem rolagem própria o fim dela (Boleto, o
+   botão de pagar, "Já paguei" e "Sair") ficava cortado e inalcançável. */
 .assinatura-bloqueada {
-  flex: 1;
-  min-height: 100dvh;
+  box-sizing: border-box;
+  height: 100dvh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 16px;
-  padding: 60px 24px;
+  padding: clamp(24px, 6vh, 60px) 24px;
   text-align: center;
 }
+/* Centraliza quando cabe e começa do topo quando não cabe. Com
+   justify-content: center, o que passasse da altura sumia também em cima,
+   fora do alcance da rolagem. */
+.assinatura-bloqueada > :first-child { margin-top: auto; }
+.assinatura-bloqueada > :last-child { margin-bottom: auto; }
+/* Com a rolagem, nada encolhe para caber na altura: o ícone e os blocos
+   mantêm o tamanho e quem sobra rola. */
+.assinatura-bloqueada > * { flex-shrink: 0; }
 
 .assinatura-bloqueada__icone {
   width: 72px;

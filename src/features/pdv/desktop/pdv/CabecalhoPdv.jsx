@@ -6,7 +6,7 @@ import AvisoFaltaConfigurar from "@/features/configuracoes/desktop/AvisoFaltaCon
 // Cabeçalho da Frente de Caixa: título, saldo do dia, nova comanda, alertas e abas.
 export default function CabecalhoPdv({ tela }) {
   const {
-    mode, selected, cartItems, toast, barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback, setBarcodeFeedback, caixaAberto, setShowNova, setNomeComanda, setConfirmCancelar, setConfirmCancelarMotivo, setShowSaldo, setSaldoSenha, setSaldoSenhaErro, setSaldoAutorizado, setSaldoSenhaVis, setShowCancelarComanda, setCancelarSenha, setCancelarSenhaErro, setCancelarAutorizado, setCancelarMotivo, abrirTransferir, sz, isCel, emPainel, abertas, abrirEditarMesa, abrirClienteComanda, pedirVoltar, handleBarcodeScan,
+    mode, selected, cartItems, toast, barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback, setBarcodeFeedback, caixaAberto, setShowNova, setNomeComanda, setConfirmCancelar, setConfirmCancelarMotivo, setShowSaldo, setSaldoSenha, setSaldoSenhaErro, setSaldoAutorizado, setSaldoSenhaVis, setShowCancelarComanda, setCancelarSenha, setCancelarSenhaErro, setCancelarErro, setCancelarMotivo, abrirTransferir, sz, isCel, emPainel, abertas, abrirEditarMesa, abrirClienteComanda, pedirVoltar, handleBarcodeScan,
   } = tela;
   const qtdALancar = cartItems.reduce((soma, item) => soma + (Number(item.qty) || 0), 0);
   return (
@@ -155,7 +155,7 @@ export default function CabecalhoPdv({ tela }) {
                     <LuArrowLeftRight size={sz.fontBase - 1} /> Transferir
                   </button>
                   <button
-                    onClick={() => { setShowCancelarComanda(true); setCancelarSenha(""); setCancelarSenhaErro(""); setCancelarAutorizado(false); setCancelarMotivo(""); }}
+                    onClick={() => { setShowCancelarComanda(true); setCancelarSenha(""); setCancelarSenhaErro(""); setCancelarErro(""); setCancelarMotivo(""); }}
                     className="pdv__acao-btn pdv__acao-btn--cancelar"
                   >
                     <LuX size={sz.fontBase - 1} /> Cancelar comanda

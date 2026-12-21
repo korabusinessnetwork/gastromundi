@@ -1,6 +1,7 @@
 import { normalizarPagamentos } from "@/utils/pagamentos";
 
 import { formatarReais } from "@/lib/dinheiro";
+import { composicaoDoItem, comboDaComposicao } from "./composicaoDoItem";
 /**
  * Ticket médio: quanto entra, em média, por venda. Sem venda no período, zero
  * (e não "NaN" na tela). Refatoração 4.7: a conta estava escrita seis vezes, nos
@@ -142,6 +143,15 @@ export function mapearVendaParaLinhas(sale) {
     cancelado: !!item.cancelado,
     motivo_cancelamento: item.motivoCancelamento ?? null,
     cancelado_por: item.canceladoPor ?? null,
+    // TD038 (rodada 206): a parte do combo que a conta do estoque usa, para a
+    // venda relida do banco devolver no cancelamento o mesmo que tirou. Banco
+    // antes da 20270206 ignora a chave: a função lê só as colunas declaradas.
+    composicao: composicaoDoItem(item),
+    // TD041 (rodada 215): o gerente ou admin dono da senha que autorizou o
+    // cancelamento, como a cancelar_itens_comanda gravou no item. Só o item
+    // cancelado leva a chave (o banco também grava nulo no item ativo); banco
+    // antes da 20270217 ignora a chave, como a composição acima.
+    ...(item.cancelado ? { cancelamento_autorizado_por: item.autorizadoPor ?? null } : {}),
   }));
 
   const pagamentos = normalizarPagamentos(sale)
@@ -206,15 +216,25 @@ export function montarVendaLegada({ venda, itens, pagamentos }) {
           canceladaEm: venda.cancelada_em ?? null,
         }
       : {}),
-    items: (itens ?? []).map((item) => ({
-      id: item.product_id ?? null,
-      name: item.nome,
-      price: item.preco,
-      qty: item.qtd,
-      cancelado: !!item.cancelado,
-      motivoCancelamento: item.motivo_cancelamento ?? null,
-      canceladoPor: item.cancelado_por ?? null,
-    })),
+    items: (itens ?? []).map((item) => {
+      // TD038 (rodada 206): o combo volta da composição gravada no item. Sem
+      // ela (venda antiga, item sem combo, banco antes da 20270206) o item
+      // fica sem combo, como sempre foi, e no cancelamento volta só o principal.
+      const combo = comboDaComposicao(item.composicao);
+      return {
+        id: item.product_id ?? null,
+        name: item.nome,
+        price: item.preco,
+        qty: item.qtd,
+        cancelado: !!item.cancelado,
+        motivoCancelamento: item.motivo_cancelamento ?? null,
+        canceladoPor: item.cancelado_por ?? null,
+        // TD041 (rodada 215): quem autorizou, no item cancelado que tem o nome.
+        // Venda antiga e item ativo ficam sem a chave, como o item da comanda.
+        ...(item.cancelado && item.cancelamento_autorizado_por ? { autorizadoPor: item.cancelamento_autorizado_por } : {}),
+        ...(combo ? { combo } : {}),
+      };
+    }),
     pagamentos: (pagamentos ?? []).map((p) => ({
       metodo: p.metodo,
       valor: p.valor,

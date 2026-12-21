@@ -1,3 +1,416 @@
+## Rodadas 216 e 221, o Jarvas só fala do negócio e com os números certos, 2026-12-21
+- 216: o assistente responde só sobre o estabelecimento e o sistema, recusa outro assunto contando no limite do
+  dia, trata histórico forjado e instrução escondida em nome como dado, passa ao Haiku 5.5 e diz quando a IA está
+  fora do ar por configuração, avisando o suporte com intervalo. Spec: specs/jarvas-so-fala-do-negocio.md.
+- 221, construída sobre a 216 por decisão do dono: `jarvas_retrato_do_negocio` (dia no horário de Brasília, venda
+  cancelada fora, gaveta, Pix, contas da semana, semana contra a passada, cada bloco só para quem vê a tela dele),
+  contexto enxuto para a IA e contagem de uso por estabelecimento e por dia sem o texto da pergunta, apagada em 90
+  dias. Spec: specs/jarvas-numeros-certos.md.
+- Construção, revisão e revisão de segurança com três focos e verificadores nas duas, com os ajustes revisados até a
+  aprovação. Na integração, o login com o cargo antigo passou a pedir para entrar de novo, com o teste visto falhando
+  antes.
+- Migration 20270221, cenário 112. Produção conferida só lendo: nenhum objeto da 20270221, vigia sem diferença,
+  último aceite a 20270219.
+- Verificação com a main junta (218, 219 e 220): lint sem erro, suíte 551 arquivos e 8347 testes, build limpo,
+  cenários 1810 conferências e 0 falhas. CI do PR #312 verde.
+- Decisão do dono: mesclar sem esperar a avaliação com a chave; a função nova espera a avaliação (28 de 28) e a
+  regra de alerta do Sentry.
+## Rodada 219, avisos do Jarvas que valem a pena, 2026-12-21
+- Frente 1 do raio-x do Jarvas. Decisões do dono: estoque não controlado decidido automaticamente (convite quando nada
+  é controlado); no sino só os avisos que pedem ação, alta, queda e previsão de faturamento num resumo semanal; o
+  sino só para quem tem a permissão Jarvas (tela na 217).
+- Um aviso por situação com chave estável e índice único parcial (a migration fecha as cópias abertas repetidas),
+  executado ou descartado seguram; alertas imediatos de estoque gravados por função do banco também quando quem vende
+  é o caixa, com mensalidade, limite por pessoa e aviso agrupado que guarda o item e a quantidade de cada relato;
+  venda cancelada fora da tendência e das previsões; cancelamentos pela fonte de verdade; conta vencida pela data.
+- Construção (parou no limite de uso e foi continuada do commit parcial), revisão com uma volta de ajuste, revisão de
+  segurança com três focos e verificadores (um médio: o aviso inventado calava a falha de verdade; três baixos) e
+  quatro ajustes seguidos, cada um revisado, até a aprovação; o menor da última revisão (a trava antes da leitura do
+  aviso aberto) foi feito na integração, com a guarda vista falhando antes.
+- Migration 20270219, cenário 110. Produção conferida só lendo: CHECK antiga, sem o índice e sem as funções, 87
+  avisos abertos em 80 situações, vigia sem diferença, último aceite a 20270220.
+- Verificação com a 218 e a 220 juntas: lint sem erro, suíte 548 arquivos e 8154 testes, build limpo, cenários 1738
+  conferências e 0 falhas. Spec: specs/jarvas-avisos-que-valem.md.
+- TD058 novo (resíduos).
+- Falta o dono: aplicar a 20270219 depois do deploy e decidir o garçom na baixa recusada (seção X das pendências).
+## Merge da rodada 220 e migration 20270220 aplicada em produção, 2026-12-21
+- PR #310 mesclado na main depois do CI verde; a Vercel publicou o app e só então, com a autorização do dono, a
+  20270220 foi aplicada. Antes: a coluna processado e as regras antigas, funções novas inexistentes, pg_cron e
+  pg_net instalados, vigia sem diferença, último aceite a 20270218. Depois: as três funções iguais às da migration,
+  uma versão de cada (limpar_jarvas_eventos e a do nome SECURITY DEFINER e fechadas a quem está logado), a coluna
+  operator_auth_id, sem a processado, as RESTRICTIVE sem update e sem delete, os CHECK de tamanho, os gatilhos
+  jarvas_eventos_autor_do_login e clientes_anonimizado_limpa_eventos ligados, o agendamento limpar-jarvas-eventos
+  ativo às 7h30 UTC, vigia sem diferença e a 20270220 registrada.
+- Falta o dono: recarregar as abas do caixa e do celular abertas antes do deploy.
+## Rodada 220, trilha de eventos do Jarvas honesta, 2026-12-21
+- Frente 4 do raio-x do Jarvas (E-1, E-3, E-5, E-7, E-10). Decisão do dono: eventos apagados depois de 90 dias, o
+  registro de quem viu o CPF fica 1 ano, o nome do cliente sai na anonimização.
+- O banco preenche autor, login, hora e id de quem grava pelo app (o que o navegador manda não vale), sem UPDATE
+  nem DELETE pela gerência, tamanho limitado de payload, tipo e modulo, sem a coluna processado; a anonimização
+  limpa o nome dos eventos do cliente; limpeza diária pelo pg_cron. No app: cliente.criado sem o nome, a comanda
+  virtual só fecha a tela e avisa quantos itens somem, excluirComanda confere se apagou, o celular grava a
+  atividade com o usuário certo, e a edição do cliente e o celular mostram o CPF oculto com o Ver registrado.
+- Construção, revisão com duas voltas de ajuste (a chave repetida entre estabelecimentos fechada em jarvas_eventos)
+  e revisão de segurança com três focos e verificadores (dois médios, o autor trocado pela tela de Usuários e o CPF
+  inteiro sem registro, e dois baixos), corrigidos num ajuste revisado de novo; o menor dessa revisão (a consulta
+  de quem viu o CPF com o e-mail de entrada) foi feito na integração.
+- Migration 20270220, cenário 111. Produção conferida só lendo: a coluna processado e as regras antigas ainda lá,
+  as três funções novas não existem, pg_cron e pg_net instalados, vigia sem diferença, último aceite a 20270218.
+- Verificação com a 218 junto: lint sem erro, suíte 546 arquivos e 7999 testes, build limpo, cenários 1599
+  conferências e 0 falhas. Spec: specs/jarvas-trilha-de-eventos.md.
+- TD054 virou alto (provado aqui nas três tabelas); TD056 e TD057 novos.
+- Falta o dono: aplicar a 20270220 depois do deploy (seção W das pendências).
+## Merge da rodada 218 e migration 20270218 aplicada em produção, 2026-12-21
+- PR #307 mesclado na main depois do CI verde (com o raio-x do Jarvas, o desenho do Jarvas econômico, o
+  protótipo do reconhecimento, a decisão 053 e o raio-x da nota fiscal); a Vercel publicou o app e só então, com
+  a autorização do dono, a 20270218 foi aplicada. Antes: tabelas e funções inexistentes, vigia sem diferença,
+  último aceite a 20270216. Depois: as cinco funções iguais às da migration, uma versão de cada, SECURITY DEFINER
+  com o search_path fixo, só para quem está logado (a jarvas_quem_cadastra_cardapio fechada a todos), as duas
+  tabelas com RLS, a regra de leitura da gerência e a RESTRICTIVE de isolamento, sem gravação direta, vigia sem
+  diferença e a 20270218 registrada.
+- A função jarvas-ler-cardapio fica para quando a rodada 217 puser o botão no painel.
+- Decisões do dono sobre a nota fiscal registradas (decisão 054, seção V das pendências).
+## Rodada 218, o Jarvas cadastra o cardápio a partir de um PDF, 2026-12-20
+- Pedido do dono: importar o PDF do cardápio no Jarvas, que entende e cadastra os produtos; o que for igual ou
+  parecido com o que já existe vira conversa. Decisões: leitura grátis primeiro e o Claude só se precisar, com
+  confirmação que conta 1 pergunta do dia; iguais e parecidos um a um, com botões e "Fazer igual"; novos
+  cadastrados direto, com resumo e "Desfazer esta importação"; o jeito de cadastrar perguntado na primeira vez e
+  lembrado por estabelecimento; só admin ou gerente com a permissão Jarvas, no plano com o Jarvas; o Desfazer só
+  desliga os produtos criados, para a venda feita sem internet nunca ser recusada.
+- Construção, revisão com duas voltas de ajuste e revisão de segurança (três focos com verificadores); três
+  ajustes depois (o "Fazer igual" e o parecido não atualizam o que veio no PDF, Desfazer só desliga, leitura
+  cobrada não devolve a pergunta, fechar cancela, travas sem deadlock com a venda, desligados perguntados um a
+  um, recusa de vez sem "Tentar de novo"), cada um revisado; a revisão de segurança final no commit do ajuste 4
+  não achou nada no banco nem nas permissões. A revisão do ajuste 5 aprovou com dois menores: o botão principal
+  do desligado virou "Manter como está" na integração, e o outro foi para a spec e o backlog (TD055).
+- Migration 20270218, cenário 109. Produção conferida só lendo: as duas tabelas e as cinco funções não existem,
+  as funções de que ela depende existem, vigia sem diferença, último aceite a 20270216.
+- Verificação com as rodadas 212 a 215 juntas: lint sem erro, suíte 542 arquivos e 7946 testes, build limpo,
+  cenários 1510 conferências e 0 falhas. Spec: specs/jarvas-cadastra-cardapio.md.
+- O botão que abre a importação fica para a rodada 217. TD054 e TD055 novos.
+- Falta o dono: aplicar a 20270218 depois do deploy e publicar a jarvas-ler-cardapio (seção U das pendências).
+## Merge da rodada 214 e migration 20270216 aplicada em produção, 2026-12-19
+- PR #306 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a autorização do
+  dono, a 20270216 foi aplicada. Antes: as quatro funções substituídas iguais às das migrations de origem, vigia sem
+  diferença, último aceite a 20270215. Depois: ajustar_estoque_subproduto, salvar_subproduto, baixar_estoque,
+  baixar_estoque_subproduto e entrada_estoque iguais às da migration, uma versão de cada, só para quem está logado;
+  o gatilho estoque_subprodutos_saldo_so_pela_funcao ligado; estoque_ajustes com subproduto_id e a CHECK de um item;
+  a recusa da mensalidade nas três funções; vigia sem diferença e a 20270216 registrada.
+- Falta o dono: cada aparelho na versão nova (recarregar as abas e o Palm abertos antes do deploy).
+- As três rodadas da primeira leva do método paralelo (213, 214 e 215) estão na main e com as migrations aplicadas.
+## Rodada 214, TD048 item 1 e a mensalidade na baixa: o saldo de subproduto só com a senha, 2026-12-19
+- Merge da 213 antes desta: PR #305 na main, deploy da Vercel e a 20270215 aplicada com a autorização do dono
+  (conferido: abrir_caixa, fechar_caixa e registrar_movimento_caixa iguais às da migration, SECURITY DEFINER e só
+  para quem está logado, o gatilho do fechamento ligado, a regra da caixa só com ponte_endereco, vigia sem
+  diferença e a 20270215 registrada).
+- Rodada 214 (método paralelo, junto com a 213 e a 215): mudar a quantidade do subproduto pede a liberação por
+  senha da tela de Estoque (a liberar_estoque da rodada 209), pela função nova ajustar_estoque_subproduto, com a
+  trilha em estoque_ajustes (coluna subproduto_id); um gatilho recusa a gravação direta do saldo; salvar nome, preço
+  ou mínimo não pede senha e não volta mais o saldo de antes. As baixas e a entrada recusam a loja bloqueada pela
+  mensalidade (42501, a frase que o app já reconhece).
+- Revisão independente e revisão de segurança (dois baixos confirmados: a falha sem internet mostrava o texto do
+  navegador; a tela liberada não dizia que estava liberada) mais a decisão do integrador de recusar a baixa com
+  quantidade vazia, NaN, infinita ou negativa, corrigidos num ajuste; a revisão do ajuste aprovou com cinco menores,
+  corrigidos num segundo ajuste, e a revisão dele com três menores, dois corrigidos na integração e uma corrida rara
+  registrada na spec.
+- Migration 20270216, cenário 107. Produção conferida só lendo: as quatro funções que ela substitui iguais às das
+  migrations de origem (três diferem só no fim de linha, de quando foram aplicadas pelo painel), a função nova, a
+  coluna e o gatilho não existem, vigia sem diferença, último aceite a 20270215.
+- Verificação com a 212, a 213 e a 215 juntas: lint sem erro, suíte 531 arquivos e 7641 testes, build limpo,
+  cenários 1395 conferências e 0 falhas. Spec: specs/estoque-de-subproduto-e-mensalidade.md.
+- TD048 item 1 resolvido no código; TD037 reescrito (fechou a baixa vazia e negativa, fica o zerar); TD044 e TD046
+  aplicados.
+- Falta o dono: aplicar a 20270216 depois do deploy, com cada aparelho na versão nova (seção S das pendências).
+## Rodada 213, TD046 e TD044: abrir e fechar o caixa pelo banco e a gaveta conferida, 2026-12-19
+- Merge da 215 antes desta: PR #304 na main, deploy da Vercel e a 20270217 aplicada com a autorização do dono
+  (conferido: a registrar_venda_completa igual à da migration, a coluna nova, as travas de venda_itens, vigia
+  sem diferença e a 20270217 registrada).
+- Rodada 213 (método paralelo, junto com a 214 e a 215): abrir_caixa e fechar_caixa pelo banco (hora do
+  servidor, uma transação, a trava do estabelecimento), o fechamento só pela função, a caixa sem escrita
+  direta das chaves do caixa; a retirada maior que a gaveta recusada no banco (GMC06) pela conta da janela.
+- Revisão independente aprovada; revisão de segurança com um médio confirmado (uma venda forjada pela API,
+  datada em 2099 com R$ 1.000.000,00 em dinheiro, inflava a gaveta para sempre) e dois baixos, corrigidos
+  num ajuste revisado de novo: a gaveta conta só venda até agora mais 10 minutos e no máximo o total de cada
+  venda, no banco e na janela; o fechamento com a resposta perdida relê os fechamentos e não nega o
+  registro; Abrir e Fechar Caixa só para quem o banco aceita. Os pontos menores da revisão do ajuste foram
+  para a spec e o backlog na integração.
+- Migration 20270215, cenário 106. Produção conferida só lendo: a registrar_movimento_caixa em uso é a da
+  20270214, as funções novas não existem, vigia sem diferença.
+- Verificação com a 215 junto: lint sem erro, suíte 528 arquivos e 7563 testes, build limpo, cenários 1264
+  conferências e 0 falhas. Spec: specs/abrir-e-fechar-caixa-pelo-banco.md.
+- TD046 e TD044 resolvidos no código; TD053 novo (gaveta do delivery e do Painel, para a sessão do delivery).
+- Falta o dono: aplicar a 20270215 depois do deploy e com cada caixa na versão nova (seção R das pendências).
+## Rodada 215, TD041 e TD042: cancelamentos no relatório e quem autorizou, 2026-12-19
+- Primeira leva do método paralelo (decisão 052): as rodadas 213, 214 e 215 nasceram juntas da main de
+  antes da 212, cada uma com território e números reservados; a 215 terminou primeiro e entrou por merge.
+- TD041: a venda fechada guarda quem autorizou cada item cancelado (coluna venda_itens.cancelamento_autorizado_por,
+  gravada pela registrar_venda_completa da 20270206 com só três mudanças, só no item cancelado). TD042: a aba
+  Cancelamentos lê também as comandas canceladas inteiras do arquivo, no período, sem contar duas vezes.
+- Revisão independente aprovada; revisão de segurança com dois médios confirmados (uma linha "fechada" criada
+  pela API com o id da comanda cancelada a escondia do relatório para sempre; a exportação saía com o total
+  menor sem aviso enquanto a leitura não chegava ou falhava) e uma baixa, corrigidos num ajuste revisado de
+  novo. Os três pontos menores dessa revisão (a releitura por trás dizendo "Nenhum cancelamento", a regra de
+  exportar em dois lugares e a barra de exportar cortada em tela estreita) foram corrigidos na integração.
+- Migration 20270217, cenário 108. Produção conferida só lendo: a registrar_venda_completa em uso é a da
+  20270206, vigia sem diferença, a coluna nova não existe.
+- Verificação: lint sem erro, suíte 525 arquivos e 7495 testes, build limpo, cenários 1169 conferências e
+  0 falhas. Spec: specs/cancelamentos-no-relatorio-e-quem-autorizou.md.
+- TD041 e TD042 resolvidos no código; TD052 novo (a gravação da venda confia no aparelho).
+- Falta o dono: aplicar a 20270217 depois do deploy (seção Q das pendências).
+## Rodada 212, TD050: a venda paga da fila sem internet nunca some, 2026-12-19
+- Decisões do dono: com a mensalidade bloqueada, a fila espera e sobe sozinha quando a mensalidade é paga;
+  com um cargo que não grava venda logado, a venda espera um caixa, gerente ou admin entrar; qualquer outra
+  recusa da venda paga fica guardada com aviso e "Tentar de novo", sem descarte pela tela. Contexto do dono:
+  o sistema inteiro está em teste e todos os clientes são fictícios.
+- Uma frente em worktree isolada, revisão independente (aprovada com seis menores) e revisão de segurança
+  com três focos e verificadores (nenhum crítico ou alto; uma média confirmada, a contagem por motivo, e
+  duas baixas). Um ajuste com oito pontos (contagem por motivo, marca da mensalidade velha, cabeçalho do
+  aviso, sair no meio da passada, op corrompida travando a fila, op de outro estabelecimento escondendo o
+  aviso, cargo lido do login guardado, aba velha), revisado: um importante (o cargo do login guardado abria
+  caminho para a venda de um estabelecimento subir no outro), corrigido no ajuste 2, que só deixa a fila sair
+  com o login do estabelecimento da sessão. A revisão do ajuste 2 aprovou com três menores: dois corrigidos
+  na integração (o indicador e o aviso sem o login do estabelecimento) e um no backlog (TD051).
+- Sem migration. A matriz de quem grava cada operação da fila foi conferida nas regras e funções do banco.
+- Verificação: lint sem erro, suíte 523 arquivos e 7432 testes, build limpo. Spec: specs/venda-da-fila-nunca-some.md.
+- Método: esta foi a primeira rodada integrada depois da decisão 052 (o paralelismo como método); as
+  rodadas 213, 214 e 215 rodam ao mesmo tempo, cada uma com território e números reservados.
+- TD050 resolvido no código; TD051 novo.
+- Falta o dono: atualizar as abas de cada caixa depois do deploy (seção P das pendências).
+## Merge da rodada 211 e migration 20270214 aplicada em produção, 2026-12-19
+- PR #300 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
+  autorização do dono, a 20270214 foi aplicada. Antes: vigia sem diferença, último aceite a 20270213 e a
+  registrar_movimento_caixa idêntica à da 20270210, em que a nova se baseia. Depois: a função igual à da
+  migration, uma versão só, SECURITY DEFINER com o search_path fixo, só para quem está logado, a
+  autorizador_pela_senha fechada a todos os logins, a trava de caixa_movimentos ligada, vigia sem diferença e a
+  20270214 registrada.
+- Falta o dono: pedir para cada caixa ficar na versão nova (recarregar, Atualizar, recarregar de novo).
+- Próximo item recomendado: TD050, venda paga que some da fila sem aviso.
+## Rodada 211, TD047: limite de retirada pela soma das retiradas sem senha do caixa aberto, 2026-12-19
+- Decisões do dono: entram na soma só as retiradas sem senha (a autorizada pela senha não gasta o limite); a
+  soma vale por caixa aberto (abrir de novo começa do zero); reabrir o caixa pela API e zerar a soma fica no
+  TD046. Decisão do integrador: a retirada sem senha de gerente ou admin grava sempre o próprio nome como
+  quem autorizou e nunca entra na soma, para o pagamento de entregador não gastar o limite da caixa conforme
+  a ordem (sem mexer no delivery).
+- Uma frente em worktree isolada e revisão independente, aprovada com cinco pontos menores, todos corrigidos
+  num ajuste revisado de novo: a abertura do caixa gravada como "now" zerava a soma a cada retirada (o banco
+  passa a aceitar só data com fuso; produção conferida só lendo, as datas gravadas casam); a aba velha
+  travava sem aviso (a recusa passa a mandar no limite o que ainda cabe, e a janela antiga abre o campo da
+  senha); o pagamento de entregador gastava o limite conforme a ordem; a tabela de permissões do CAIXA.md; o
+  foco no campo da senha.
+- Migration 20270214: a registrar_movimento_caixa com o corpo da 20270210 e só estas mudanças: uma retirada
+  por vez no estabelecimento (trava da transação), a soma das retiradas sem quem autorizou da sessão do caixa
+  aberto (sem sessão válida, das últimas 24 horas), a senha pedida quando a soma com esta passa do limite, a
+  recusa com o que ainda cabe, o limite cheio e o já retirado, e a gerência sem senha sempre com o próprio
+  nome. A corrida foi provada com duas conexões no cenário 105.
+- Revisão de segurança (security-review e security-audit no modo guia, mais tentativa de burla no Postgres
+  descartável e revisão do app, cada uma com verificador adversarial): nenhum achado crítico, alto ou médio.
+  Um baixo confirmado e documentado (A-1: na transição, o pagamento de entregador conta na soma da caixa até a
+  migration e no caixa que estiver aberto quando ela for aplicada).
+- Verificação: lint sem erro, suíte 520 arquivos e 7344 testes, build limpo, cenários de banco 1127
+  conferências e 0 falhas. Spec: specs/limite-de-retirada-por-caixa-aberto.md.
+- TD047 resolvido no código; TD046 atualizado (gravar uma data de abertura nova pela API ainda zera a soma).
+- Falta o dono: aplicar a 20270214 depois do deploy e com cada caixa na versão nova (seção O das pendências).
+- Próximo item recomendado: TD050, venda paga que some da fila sem aviso.
+## Merge da rodada 210 e migration 20270213 aplicada em produção, 2026-12-19
+- Antes do merge, a main tinha recebido a 20270212 do delivery (TD039, outra sessão), já aplicada em produção,
+  e o cenário 103. A main entrou na branch por merge, sem reescrever histórico; a migration do desconto passou a
+  ser a 20270213 e o cenário a 104, com os ids de teste trocados para não esbarrar no cenário do delivery. Depois
+  do merge: lint sem erro, suíte 519 arquivos e 7299 testes, build limpo, cenários 1057 conferências e 0 falhas.
+- PR #296 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a autorização
+  do dono, a 20270213 foi aplicada. Antes: vigia sem diferença, último aceite a 20270212 do delivery, nada da
+  20270213 existente, a função do delivery ainda SECURITY DEFINER e a última venda gravada em 2026-08-10.
+  Depois: as três funções iguais às da migration, a de autorizar só para quem está logado, a consulta do gatilho
+  fechada ao visitante e ao servidor, a função do gatilho fechada aos logins, a tabela com RLS, a regra
+  restritiva por estabelecimento e só leitura da gerência, o gatilho da venda ligado, vigia sem diferença e a
+  20270213 registrada.
+- Com isso o TD036 está resolvido nas quatro partes.
+- Falta o dono: pedir para cada caixa ficar na versão nova (recarregar, Atualizar, recarregar de novo); decidir o
+  TD047.
+- Próximo item recomendado: TD050, venda paga que some da fila sem aviso.
+## Rodada 210, TD036 parte 4: desconto com a autorização registrada no banco, 2026-12-19
+- Decisões do dono: todo desconto pede a senha de gerente ou admin, também para gerente e admin logados; a
+  janela pede só a senha e o banco registra o dono; o banco recusa a venda com desconto sem autorização
+  registrada; a venda da fila recusada por isso fica guardada no aparelho, com aviso, e nunca é descartada; o
+  banco confere o total com 1 centavo de folga. Decisões do integrador: taxa de serviço desligada e acréscimo
+  livres; sem internet o desconto fica indisponível.
+- Uma frente em worktree isolada, revisão independente e dois ajustes. A primeira revisão achou três pontos
+  importantes (a venda com desconto já gravada que voltava pela fila ficava presa para sempre; a receita do
+  Financeiro da venda guardada era descartada; a ordem de publicação não garantia a versão nova em cada aba)
+  e três menores (taxa negativa como desconto sem senha, o aviso sem recolher e para qualquer cargo, a frase
+  do botão), todos corrigidos. A segunda achou a ordem de publicação ainda incompleta e a venda já gravada
+  presa com a mensalidade bloqueada, corrigidos. A terceira aprovou com dois menores: a frase da ordem de
+  publicação, corrigida na integração, e a venda da fila descartada com a mensalidade bloqueada ou garçom
+  logado, que já existia antes e foi para o TD050.
+- Migration 20270213: autorizacoes_desconto (uma por venda e estabelecimento, RLS, leitura só da gerência,
+  escrita só pela função), autorizar_desconto (cargo, cadastro ativo, mensalidade, parâmetros, venda ainda
+  não gravada e a senha por último, pela autorizador_pela_senha), desconto_autorizado_da_venda (só sim ou
+  não, só dentro do gatilho) e o gatilho da venda (venda já gravada passa para o ja_existia; taxa negativa e
+  conta que não fecha recusadas com GMD02; desconto sem autorização com GMD01; delivery e servidor passam).
+  Produção conferida só lendo: toda venda gravada com subtotal fecha a conta; as 21 que não fecham são de
+  junho, sem subtotal, e a trava só vale para venda nova.
+- Revisão de segurança (security-review e security-audit no modo guia, mais tentativa de burla no Postgres
+  descartável e revisão do app, cada uma com verificador adversarial): nenhum achado crítico ou alto. Um médio
+  confirmado e corrigido (A-01: depois de sair e entrar com outro estabelecimento na mesma aba, o aviso mostrava
+  durante a carga a venda guardada do anterior e deixava digitar a senha; o banco não misturava nada, mas um
+  estabelecimento via dado de outro), com revisão independente da correção; o ponto menor dela (a venda guardada
+  ficava fora do aviso ao recarregar sem internet, já acontecia antes) corrigido na integração, com teste. Um
+  médio refutado pelo verificador (B-1: a autorização que ficou sem venda pode ser usada pela API noutra venda
+  maior com o mesmo id; não passa do subtotal informado pelo aparelho, que dá o mesmo sem senha), documentado
+  na spec e no TD049.
+- Verificação: lint sem erro, suíte 517 arquivos e 7291 testes, build limpo, cenários de banco 1039
+  conferências e 0 falhas. Spec: specs/desconto-com-autorizacao.md.
+- Novo no backlog: TD049 (preço calculado no servidor) e TD050 (venda da fila descartada com a mensalidade
+  bloqueada ou garçom logado). TD036 resolvido no código nas quatro partes.
+- Falta o dono: aplicar a 20270213 depois do deploy e com cada caixa na versão nova (seção N das pendências).
+- Próximo item recomendado: TD050, porque é venda paga que some da fila sem aviso.
+## Merge da rodada 209 e migration 20270211 aplicada em produção, 2026-12-18
+- PR #294 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
+  autorização do dono, a 20270211 foi aplicada. Antes: vigia sem diferença, nenhum objeto da migration
+  existente (ela só cria) e nenhum saldo ou mínimo não numérico em estoque e estoque_subprodutos. Depois: as
+  sete funções iguais às da migration, as duas internas fechadas para todos os logins, as quatro do app só
+  para quem está logado, o gatilho do saldo ligado, as quatro CHECKs validadas, as duas tabelas com RLS e a
+  regra restritiva por estabelecimento, o app só lendo a trilha, vigia sem diferença e a 20270211 registrada.
+- Falta o dono: pedir para recarregarem abas e celulares; confirmar a planilha da admin sem senha; decidir o
+  TD047.
+- Próximo item recomendado: TD036 parte 4, desconto e acréscimo com a autorização registrada no banco.
+## Rodada 209, TD036 parte 3: estoque com a senha conferida no banco, 2026-12-18
+- Decisões do dono: gerente e admin também digitam a senha; a janela pede só a senha e o banco registra o
+  dono; o caixa com a permissão Estoque continua ajustando com a senha; a contagem pelo celular pede a
+  senha; a liberação vale até Bloquear, sair da tela ou 15 minutos sem gravar, renovada a cada gravação; a
+  soma e a baixa pelas funções da devolução do cancelamento e da venda ficam no TD037; e, na integração, a
+  permissão Estoque vale também para quem dá a senha. Decisões do integrador: o mínimo sem senha; sem
+  internet indisponível; a planilha da admin sem senha, com trilha (para o dono confirmar).
+- Uma frente em worktree isolada, revisão independente e um ajuste: a revisão achou um ponto importante
+  (trocar o produto da linha mudava o saldo sem senha), corrigido e provado; a segunda aprovou com dois
+  menores. Na integração, com a decisão nova do dono: a senha de quem não tem a permissão Estoque não
+  libera e conta como falha, igual à errada (sem oráculo); cada ajuste confere de novo se quem liberou segue
+  ativo e com a permissão; a frase do teto fala do número digitado.
+- Migration 20270211: estoque_liberacoes e estoque_ajustes (RLS, só as funções escrevem, a trilha legível
+  pela gerência), liberar_estoque, bloquear_estoque, ajustar_estoque, importar_estoque, as funções internas
+  de permissão e de senha do estoque, o gatilho que recusa ao usuário comum mudar o saldo direto (inclusive
+  trocando o produto da linha ou apagando linha com saldo), e CHECKs que recusam saldo e mínimo não
+  numéricos em estoque e estoque_subprodutos (produção conferida só lendo: 291 linhas, nenhuma inválida).
+- Revisão de segurança (security-review e security-audit no modo guia, mais tentativa de burla no Postgres
+  descartável e revisão do app, cada uma com verificador adversarial): nenhum achado crítico, alto ou médio.
+  Três baixos confirmados e corrigidos (saldo NaN ou infinito pela baixa da venda, a resposta da senha
+  depois de desistir liberando a tela, a contagem do celular cortada ao sair gravando), com verificação
+  independente aprovada; dos cinco pontos menores dela, quatro corrigidos na integração (a tela que saiu
+  apagava a liberação nova, o caminho antigo sem teste, a resposta perdida na rede, salvar e sair no
+  computador) e um registrado no TD037 (baixa com quantidade nula ou negativa).
+- Verificação: lint sem erro, suíte 513 arquivos e 7207 testes, build limpo, cenários de banco no estado
+  final 935 conferências e 0 falhas. Spec: specs/estoque-com-autorizacao.md.
+- Novo no backlog: TD048 (saldo de subproduto sem senha, importação pela plataforma sem trilha, histórico de
+  ajustes sem tela, teto fora da função nova, linha zerada apagável). TD037 ampliado.
+- Falta o dono: aplicar a 20270211 depois do deploy, pedir para recarregarem abas e celulares, e confirmar a
+  planilha da admin sem senha (seção M das pendências).
+- Próximo item recomendado: TD036 parte 4, desconto e acréscimo com a autorização registrada no banco.
+## Merge da rodada 208 e migration 20270210 aplicada em produção, 2026-12-18
+- PR #292 mesclado na main depois do CI verde no GitHub (a primeira execução caiu por falha de rede do
+  GitHub ao baixar o repositório; a nova passou); a Vercel publicou o app e só então, com a autorização do
+  dono, a 20270210 foi aplicada. Antes: vigia sem diferença, verificar_senha_admin e autorizador_pela_senha
+  idênticas às versões em que ela se baseia, e a função e o gatilho novos inexistentes. Depois: as quatro
+  funções iguais às da migration, registrar_movimento_caixa só para quem está logado, o autorizador fechado
+  para todos os logins, a trava de caixa_movimentos ligada, a tabela de tentativas com RLS e sem regra, vigia
+  sem diferença e a 20270210 registrada.
+- Falta o dono: pedir para recarregarem as abas do caixa; decidir o TD047.
+- Próximo item recomendado: TD036 parte 3, o estoque com a senha conferida no banco.
+## Rodada 208, TD036 parte 2 e TD043: sangria com a senha conferida no banco e limite de tentativas, 2026-12-18
+- Decisões do dono: a janela pede só a senha (a lista de gerentes sai) e o banco registra o dono dela;
+  gerente e admin logados também digitam a senha acima do limite; o banco recusa com o caixa fechado; a
+  conta da gaveta fica só na tela; sem fila; o TD043 corrigido agora.
+- Uma frente em worktree isolada e revisão independente: aprovada de primeira, com cinco pontos menores.
+  Na integração: a corrida da primeira rajada (chamadas ao mesmo tempo passavam do limite de tentativas,
+  desde a 20260802) fechada com a linha criada antes da conferência; o funcionário desligado deixou de
+  registrar movimento; a frase do limite em formato torto corrigida no spec; a decisão da gerência sem senha
+  no banco registrada.
+- Migration 20270210: registrar_movimento_caixa (cargo e cadastro ativo, mensalidade, tipo, valor, motivo,
+  caixa aberto, sessão e limite lidos do banco, e a senha por último pelo autorizador_pela_senha), gatilho
+  que recusa o INSERT direto do usuário comum, e verificar_senha_admin e autorizador_pela_senha iguais às
+  vigentes exceto o acerto não apagar as falhas e a linha criada antes. Decisão do integrador: no banco,
+  gerente e admin passam sem senha acima do limite, com o próprio nome, porque o pagamento de entregador
+  (delivery, outra sessão) não pede senha; a senha da gerência é cobrada na janela (TD045).
+- Revisão de segurança (security-review e security-audit no modo guia, mais tentativa de burla no Postgres
+  descartável e revisão do app, cada uma com verificador adversarial): nenhum achado crítico, alto ou médio.
+  Quatro baixos confirmados: o funcionário rebaixado com o token velho registrava movimento (corrigido); a
+  senha pedida pela aba com limite menor que o do banco era ignorada (corrigido: a senha que vem é sempre
+  conferida); a frase da trava para a aba antiga (corrigida: pede para recarregar); o limite vale por
+  retirada e dá para fracionar (TD047, decisão do dono).
+- Verificação: lint sem erro, suíte 509 arquivos e 7095 testes, build limpo, cenários de banco 785
+  conferências e 0 falhas. Spec: specs/sangria-com-autorizacao.md.
+- Novo no backlog: TD044 (a gaveta no banco), TD045 (a gerência sem senha no banco), TD046 (abrir e fechar o
+  caixa por função do banco) e TD047 (limite por retirada). TD043 resolvido no código.
+- Falta o dono: aplicar a 20270210 depois do deploy e pedir para recarregarem as abas do caixa (seção L das
+  pendências); decidir o TD047.
+- Próximo item recomendado: TD036 parte 3, o estoque com a senha conferida no banco.
+## Merge da rodada 207 e migration 20270209 aplicada em produção, 2026-12-18
+- PR #290 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
+  autorização do dono, a 20270209 foi aplicada. Antes: vigia sem diferença, as cinco funções que ela
+  substitui idênticas às versões em que se baseia (20261202, 20261217 e 20270203), e as funções e colunas
+  novas inexistentes. Depois: as onze funções iguais às da migration, o autorizador fechado para todos os
+  logins, as três de cancelar só para quem está logado, a trava de pending e as duas da venda ligadas, as
+  cinco colunas novas, o arquivo de comandas sem regra de gravar, vigia sem diferença e a 20270209
+  registrada.
+- Falta o dono: pedir para recarregarem as abas abertas no caixa e nos celulares; decidir o TD043.
+- Próximo item recomendado: TD036 parte 2, sangria acima do limite com a senha conferida no banco (com o
+  TD043, se o dono decidir corrigir).
+## Rodada 207, TD036 parte 1: cancelar comanda, item e venda com a senha conferida no banco, 2026-12-18
+- Decisões do dono para o TD036: quatro rodadas, nesta ordem (cancelar comanda e item, sangria, estoque,
+  desconto); a janela pede só a senha e o banco registra qual gerente é o dono dela; gerente e admin logados
+  continuam digitando a senha; o Saldo do dia sai do TD036 (a senha só libera ver), fora a lista de comandas
+  canceladas que o caixa não via; no desconto, o banco vai recusar a venda sem autorização registrada.
+  Delivery fica com a outra sessão (TD039 incluído).
+- Uma frente em worktree isolada, três revisões independentes e dois ajustes: a primeira pediu que nenhuma
+  comanda saísse sem cópia no arquivo e que o id não mudasse; a segunda, que o item transferido continuasse
+  cancelável e que o arquivo com item cancelado não fosse reescrito; a terceira aprovou com dois pontos
+  menores, corrigidos na integração.
+- Migration 20270209 (era 20270207; a segurança do delivery entrou na main com a 20270207 e a 20270208, e o
+  cenário passou a ser o 100, com o rodar.sh lendo também os de três dígitos): autorizador_pela_senha (o nome
+  do dono da senha, mesmo limite de tentativas, fechado para o app), cancelar_comanda e
+  cancelar_itens_comanda (cargo, mensalidade, motivo, comanda travada, item, senha por último), gatilho que
+  recusa ao usuário comum cancelar ou reescrever cancelamento e trocar o id da comanda, gravar_itens_comanda
+  que não desfaz cancelamento com lista velha, arquivar_comanda que sempre deixa cópia. Na integração, a
+  pedido do dono, a seção 6: cancelar_venda_fechada passa a conferir pelo autorizador e a gravar
+  vendas.cancelamento_autorizado_por, protegida pelas duas travas da venda.
+- Verificação: lint sem erro, suíte 506 arquivos e 7044 testes, build limpo, cenários de banco 685
+  conferências e 0 falhas; sem a seção 6, caem as duas conferências do cancelamento de venda. Spec:
+  specs/cancelar-comanda-e-item-com-autorizacao.md.
+- Revisão de segurança (security-review e security-audit no modo guia, mais tentativa de burla no Postgres
+  descartável e revisão do app, cada uma com verificador adversarial): nenhum achado crítico, alto ou médio.
+  Dois baixos confirmados: o recuo do app apagava a comanda quando o gatilho recusava a marca de cancelada
+  (corrigido, com teste visto falhando), e a senha certa zera o contador de tentativas, herdado da
+  verificar_senha_admin (TD043, decisão do dono; o cabeçalho da migration foi corrigido).
+- Novo no backlog: TD040 (a trava completa: apagar ou baixar item ativo e apagar comanda pela API), TD041
+  (a venda fechada não guarda quem autorizou o item cancelado), TD042 (a aba Cancelamentos não lista a
+  comanda inteira cancelada) e TD043 (a senha certa zera o limite de tentativas).
+- Falta o dono: aplicar a 20270209 depois do deploy e pedir para recarregarem as abas (seção K das
+  pendências).
+- Próximo item recomendado: TD036 parte 2, sangria acima do limite com a senha conferida no banco.
+## Merge da rodada 206 e migration 20270206 aplicada em produção, 2026-12-18
+- PR #284 mesclado na main depois do CI verde no GitHub; a Vercel publicou o app e só então, com a
+  autorização do dono, a 20270206 foi aplicada. Antes: vigia sem diferença, a coluna inexistente e a
+  registrar_venda_completa de produção idêntica à da 20270110 (base da nova). Depois: coluna e trava
+  validadas, a função grava a composição com SECURITY INVOKER e search_path fixos, as regras de
+  venda_itens intactas, vigia sem diferença e a 20270206 registrada.
+- As migrations do delivery (20270204 e 20270205), da outra sessão, continuam fora de produção.
+- Próximo item recomendado: a parte do TD039 que não depende do dono (a função do delivery gravar a
+  composição), depois o TD036.
+## Rodada 206, TD038: cancelar venda com combo devolve todos os produtos ao estoque, 2026-12-18
+- Uma frente em worktree isolada e revisão independente: aprovada, com quatro pontos menores corrigidos na
+  integração (quantidade com expoente fora da composição, ida e volta de combo cancelado e flexível, guarda
+  de ALTER e DROP, comentário da migration). Lint sem erro, suíte 476 arquivos e 6614 testes, build limpo,
+  cenários de banco 281 conferências e 0 falhas. Spec: specs/composicao-do-item-da-venda.md.
+- Migration 20270206: coluna venda_itens.composicao (objeto, até 16384 bytes) e registrar_venda_completa
+  igual à da 20270110 com a coluna a mais. O app manda em cada item só o que a conta do estoque usa e lê
+  de volta como o combo do item; sem a migration, a função antiga ignora a chave e a leitura volta às
+  colunas de antes, então a ordem de merge é segura.
+- Na integração, a revisão do delivery (outra sessão) entrou na main com as migrations 20270204 e 20270205:
+  merge da main na branch, a desta rodada passou para 20270206 e o cenário para o 97. As duas frentes não
+  se cruzam no banco (funções e colunas diferentes). Depois do merge: lint sem erro, suíte 497 arquivos e
+  6870 testes, build limpo, cenários de banco 364 conferências e 0 falhas.
+- Novo no backlog: TD039 (cancelamento de venda do delivery: a antiga devolve o que nunca saiu; a nova, com
+  combo, devolve só o principal enquanto a função do delivery não gravar a composição).
+- Falta o dono: aplicar a 20270206 logo depois do deploy (seção I das pendências); decidir o TD039.
+- Próximo item recomendado: TD036 (as outras ações com senha de gerente só na tela), segurança.
 ## Merge da rodada 205 e migration 20270203 aplicada em produção, 2026-12-18
 - PR #282 mesclado na main; a Vercel publicou o app (deploy de produção com sucesso) e só então, com a
   autorização do dono, a 20270203 foi aplicada pela API de administração do Supabase. Antes: vigia sem

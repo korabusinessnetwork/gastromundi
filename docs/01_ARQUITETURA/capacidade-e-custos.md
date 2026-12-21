@@ -117,13 +117,32 @@ mais capacidade. Só vale quando um cliente grande, como uma rede, exigir isso e
 
 ## Custos que crescem com o uso, fora da infraestrutura
 
-- **Jarvas (IA da Anthropic):** cobra por pergunta. Desde 2026-12-06 há limite diário por plano,
-  30 perguntas por estabelecimento (`planos.jarvas_perguntas_dia`, migration
-  `20261230_jarvas_limite_diario.sql`). Com o modelo Haiku, cada conversa custa
-  perto de US$ 0,005. Se cada cliente fizer 10 perguntas por dia, são cerca de US$ 300 por mês
-  com 200 clientes e US$ 750 com 500, mais que toda a infraestrutura. Recomendação: limitar
-  perguntas por dia conforme o plano do cliente antes de vender em escala, e conferir o preço
-  vigente do modelo antes.
+- **Jarvas (IA da Anthropic):** cobra só a pergunta livre que a pessoa manda à IA. As perguntas
+  prontas do menu, a busca, a recusa feita no aparelho e os avisos do motor não chamam a IA (rodada
+  217, decisão 053). O limite diário vem do plano (`planos.jarvas_perguntas_dia`, migration
+  `20261230_jarvas_limite_diario.sql`): decisão do dono de 2026-12-20, plano simples com 10
+  perguntas livres por dia e forte com 50, o forte no Avançado e no Completo e os outros planos
+  sem Jarvas (a conferência do plano entra na rodada 217).
+  Modelo Claude Haiku 5.5, a US$ 0,10 por milhão de tokens de entrada e US$ 0,50 de saída (preço
+  conferido em 2026-11-03; leitura do cache a 0,1 vez e gravação a 1,25 vez da entrada). Medido
+  com `montarPedidoJarvas` depois da rodada 221, a 2,5 caracteres por token (estimativa; a
+  contagem real sai da avaliação com a chave, `specs/jarvas-numeros-certos.md`):
+  - pergunta típica: cerca de 4.400 tokens de entrada (11 mil caracteres), dos quais cerca de
+    2.600 são as instruções, iguais para todos e guardadas no cache de 5 minutos; com uns 700 de
+    saída, perto de US$ 0,0008 por pergunta sem cache e US$ 0,0006 com;
+  - pior caso: o bloco de dados tem teto de 8 mil caracteres, que vale para qualquer dado (o último
+    passo deixa só os totais; com todo texto no máximo e cheio de aspas, emoji ou caractere de
+    controle, o bloco fica em cerca de 4.800, medido no teste), então a entrada fica em no máximo
+    cerca de 6.500 tokens sem histórico e 11.300 com o histórico cheio; com a saída no teto (4.096
+    tokens), cerca de US$ 0,0032 por pergunta.
+  Por cliente e por mês (31 dias): 10 perguntas livres por dia custam perto de US$ 0,25; o pior
+  caso garantido do plano forte (50 por dia, todas no teto prudente de US$ 0,004) é US$ 6,20, e
+  o do simples (10 por dia) é US$ 1,24. Com 200 clientes fazendo 10 perguntas livres por dia, são
+  cerca de US$ 50 por mês; com 500, cerca de US$ 125. A contagem de uso por estabelecimento e por
+  dia (`jarvas_contagem_de_uso`, rodada 221) guarda os tokens de verdade, sem o texto da pergunta,
+  por 90 dias. Proteção na conta da Anthropic (ação do dono): chave só do Jarvas, teto mensal de
+  US$ 50 e alertas por e-mail em US$ 10 e US$ 25, subindo o teto conforme entram clientes do plano
+  forte. Conferir o preço vigente do modelo antes de fechar o preço dos planos.
 - **Leitura de cardápio por foto (Gemini):** a camada grátis tem limite por minuto e por dia e
   pode travar num dia de muitos cadastros. A camada paga custa centavos por cardápio. Passar
   para a paga quando os cadastros começarem a falhar por limite.

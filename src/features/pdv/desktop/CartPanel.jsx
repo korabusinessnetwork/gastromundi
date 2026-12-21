@@ -5,12 +5,12 @@ import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
-import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { LuMinus, LuPlus, LuFileText, LuTrash2, LuCheck, LuWallet, LuUser, LuX, LuLock, LuEye, LuEyeOff } from "react-icons/lu";
 import BotaoReimprimirVia from "./BotaoReimprimirVia";
 import "./CartPanel.css";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { formatarReais } from "@/lib/dinheiro";
 
 
@@ -41,7 +41,11 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   // Texto: "senha errada" e "não deu para verificar agora" são coisas diferentes.
   const [itemSenhaErro, setItemSenhaErro] = useState("");
   const [itemSenhaVis, setItemSenhaVis] = useState(false);
-  const [itemSenhaOk,  setItemSenhaOk]  = useState(false);
+  // TD036: a senha é conferida no banco no mesmo passo do cancelamento. Enquanto
+  // ele responde o botão espera; a recusa que não é da senha (sem internet,
+  // mensalidade, falha) aparece na própria janela.
+  const [cancelandoItem, setCancelandoItem] = useState(false);
+  const [itemErro,       setItemErro]       = useState("");
 
   const getObs = (item) => Array.isArray(item.obs) ? item.obs : (item.obs ? [item.obs] : []);
 
@@ -80,7 +84,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
     if (tipo === "carrinho" && qtyMax <= 1) { onChangeQty(idx, 0); return; }
     setConfirmExcluir({ tipo, idx, qtyMax, qtySel: 1, motivo: "", item });
     setQtyInputStr("1");
-    setItemSenha(""); setItemSenhaErro(""); setItemSenhaVis(false); setItemSenhaOk(false);
+    setItemSenha(""); setItemSenhaErro(""); setItemSenhaVis(false); setItemErro("");
   };
 
   const confirmarExclusao = async () => {
@@ -91,16 +95,28 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
       setConfirmExcluir(null);
       return;
     }
-    // Itens lançados: motivo e senha obrigatórios
-    if (!motivo.trim()) return;
-    if (!itemSenhaOk) {
-      if (!itemSenha) return;
-      const { ok, erro } = await verificarSenhaAdmin(itemSenha);
-      if (!ok) { setItemSenhaErro(erro || "Senha incorreta. Apenas admin ou gerente pode cancelar itens."); return; }
-      setItemSenhaOk(true);
-      setItemSenhaErro("");
+    // Itens lançados: motivo e senha obrigatórios, e o banco confere a senha
+    // no mesmo passo em que cancela (TD036).
+    if (!motivo.trim() || !itemSenha || cancelandoItem) return;
+    setCancelandoItem(true);
+    setItemErro("");
+    let resultado;
+    try {
+      resultado = await onRemoveAcumulado(idx, qtySel, motivo.trim(), itemSenha);
+    } catch {
+      resultado = { error: { message: "Não foi possível cancelar o item. Tente novamente." } };
+    } finally {
+      setCancelandoItem(false);
     }
-    onRemoveAcumulado(idx, qtySel, motivo.trim());
+    const error = resultado?.error;
+    if (error) {
+      if (RECUSAS_DA_SENHA.includes(error.code)) { setItemSenhaErro(error.message); return; }
+      // A comanda mudou ou saiu em outro aparelho: a tela de fora avisa e
+      // mostra como ela está agora; esta janela já não aponta o item certo.
+      if (error.code === "item_mudou" || error.code === "comanda_fechada") { setConfirmExcluir(null); return; }
+      setItemErro(error.message || "Não foi possível cancelar o item. Tente novamente.");
+      return;
+    }
     setConfirmExcluir(null);
   };
 
@@ -175,6 +191,11 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                         {cancelado && item.motivoCancelamento && (
                           <div className="cart-panel__motivo-cancelado">
                             Motivo: {item.motivoCancelamento}
+                          </div>
+                        )}
+                        {cancelado && item.autorizadoPor && (
+                          <div className="cart-panel__motivo-cancelado">
+                            Autorizado por {item.autorizadoPor}
                           </div>
                         )}
                       </div>
@@ -349,7 +370,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
       {/* ── Popup: Confirmar exclusão / cancelamento ──────────────── */}
       {confirmExcluir && createPortal(
         <div
-          {...fecharAoClicarFora(() => { setConfirmExcluir(null); setItemSenha(""); setItemSenhaErro(""); setItemSenhaOk(false); })}
+          {...fecharAoClicarFora(() => { setConfirmExcluir(null); setItemSenha(""); setItemSenhaErro(""); setItemErro(""); }, !cancelandoItem)}
           className="cart-panel__overlay cart-panel__overlay--acima"
         >
           <div className="cart-panel__modal">
@@ -452,10 +473,10 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   <input
                     type={itemSenhaVis ? "text" : "password"}
                     value={itemSenha}
-                    onChange={e => { setItemSenha(e.target.value); setItemSenhaErro(""); setItemSenhaOk(false); }}
+                    onChange={e => { setItemSenha(e.target.value); setItemSenhaErro(""); setItemErro(""); }}
                     onKeyDown={e => { if (e.key === "Enter") confirmarExclusao(); }}
                     placeholder="Digite a senha..."
-                    className={`cart-panel__senha-input${itemSenhaOk ? " cart-panel__senha-input--ok" : ""}`}
+                    className="cart-panel__senha-input"
                     aria-invalid={!!itemSenhaErro}
                   />
                   <button type="button" onClick={() => setItemSenhaVis(v => !v)} aria-label={itemSenhaVis ? "Esconder senha" : "Mostrar senha"} className="cart-panel__senha-olho">
@@ -465,28 +486,30 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                 {itemSenhaErro && (
                   <div role="alert" className="cart-panel__senha-erro">{itemSenhaErro}</div>
                 )}
-                {itemSenhaOk && (
-                  <div className="cart-panel__senha-ok">✓ Autorizado</div>
-                )}
               </div>
+            )}
+
+            {itemErro && (
+              <div role="alert" className="cart-panel__senha-erro">{itemErro}</div>
             )}
 
             {/* Botões */}
             <div className="cart-panel__modal-botoes">
               <button
                 onClick={() => setConfirmExcluir(null)}
+                disabled={cancelandoItem}
                 className="cart-panel__modal-botao"
               >
                 Cancelar
               </button>
               <button
                 onClick={confirmarExclusao}
-                disabled={confirmExcluir.tipo === "lancado" && (!confirmExcluir.motivo.trim() || !itemSenha)}
+                disabled={confirmExcluir.tipo === "lancado" && (!confirmExcluir.motivo.trim() || !itemSenha || cancelandoItem)}
                 className="cart-panel__modal-botao cart-panel__modal-botao--primario"
               >
                 <LuTrash2 size={15} />
                 {confirmExcluir.tipo === "lancado"
-                  ? (confirmExcluir.qtyMax === 1 || confirmExcluir.qtySel === confirmExcluir.qtyMax ? "Cancelar tudo" : `Cancelar ${confirmExcluir.qtySel}`)
+                  ? (cancelandoItem ? "Cancelando..." : confirmExcluir.qtyMax === 1 || confirmExcluir.qtySel === confirmExcluir.qtyMax ? "Cancelar tudo" : `Cancelar ${confirmExcluir.qtySel}`)
                   : (confirmExcluir.qtyMax === 1 || confirmExcluir.qtySel === confirmExcluir.qtyMax ? "Remover tudo" : `Remover ${confirmExcluir.qtySel}`)}
               </button>
             </div>
