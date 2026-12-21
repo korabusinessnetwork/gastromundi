@@ -242,7 +242,7 @@ describe("20270219: ajuste da revisão de segurança da rodada 219", () => {
     expect(corpo).toContain("v_origem := jsonb_build_object('chave', v_chave, 'dados', (v_origem -> 'dados') || jsonb_build_object('itens', jsonb_build_array(");
     // Quem entra depois entra com o item e a quantidade no texto e na lista,
     // e o Ver estoque passa a abrir os itens da lista.
-    expect(corpo).toContain("descricao = i.descricao || ' Também relatado por ' || v_quem || ': ' || replace(trim_scale(round(v_qtd, 3))::text, '.', ',') || ' de ' || v_nome || '.'");
+    expect(corpo).toContain("|| v_quem || ': ' || replace(trim_scale(round(v_qtd, 3))::text, '.', ',') || ' de ' || v_nome || '.'");
     expect(corpo).toContain("AND jsonb_array_length(v_itens_ag) < 50 THEN");
     expect(corpo).toContain("'itens', v_itens_ag)");
     expect(corpo).toContain("'produto_ids', coalesce((SELECT jsonb_agg(DISTINCT x.e -> 'produto_id') FROM jsonb_array_elements(v_itens_ag) AS x(e) WHERE x.e ? 'produto_id'), '[]'::jsonb)");
@@ -262,7 +262,36 @@ describe("20270219: ajuste da revisão de segurança da rodada 219", () => {
     expect(corpo).toContain("IF (NOT v_agrupado OR v_da_pessoa >= 5) AND EXISTS (SELECT 1 FROM public.jarvas_insights i");
     expect(corpo).toContain("AND (NOT (v_relatores @> jsonb_build_array(v_quem_id)) OR v_da_pessoa < 5)");
     expect(corpo).toContain("v_da_pessoa := v_da_pessoa + (");
-    expect(corpo).toContain("AND i.origem ->> 'chave' = 'estoque:baixa-falhou:varias' AND x.e -> 'relatado_por' = to_jsonb(v_quem_id));");
+    expect(corpo).toContain("WHERE i.tenant_id = v_tenant AND i.origem ->> 'chave' = 'estoque:baixa-falhou:varias' AND x.e -> 'relatado_por' = to_jsonb(v_quem_id)");
+  });
+
+  it("quarto ajuste: os itens da pessoa no agrupado contam pela hora em que cada um entrou, e não pela hora em que o agrupado nasceu", () => {
+    const corpo = normal(ALERTA);
+    // Cada item guarda quando entrou: o do nascimento e o de cada relato seguinte.
+    expect(corpo).toContain("'nome', v_nome, 'quantidade', v_qtd, 'em', extract(epoch FROM now())))));");
+    expect(corpo).toContain("v_entrada || jsonb_build_object('nome', v_nome, 'quantidade', v_qtd, 'em', extract(epoch FROM now()))");
+    // A conta olha a entrada de cada item (o CASE antes do cast), em agrupado
+    // aberto ou já descartado, sem filtrar o agrupado pela hora em que nasceu:
+    // aberto há mais de uma hora, ele deixava de contar e um login punha 49 itens.
+    expect(corpo).toContain("AND CASE WHEN jsonb_typeof(x.e -> 'em') = 'number' THEN (x.e ->> 'em')::numeric END > extract(epoch FROM now() - interval '1 hour'));");
+    const conta = corpo.slice(corpo.indexOf("v_da_pessoa := v_da_pessoa + ("), corpo.indexOf("EXIT WHEN v_da_pessoa < 5 AND v_da_loja < 10;"));
+    expect(conta).toContain("'estoque:baixa-falhou:varias'");
+    expect(conta).not.toContain("created_at");
+    expect(conta).not.toContain("status");
+  });
+
+  it("quarto ajuste: um relato por vez no estabelecimento passa pela conta do limite, e o agrupado que nasce ao mesmo tempo não perde o item de outra pessoa", () => {
+    const corpo = normal(ALERTA);
+    const trava = "PERFORM pg_advisory_xact_lock(hashtextextended('jarvas_baixa_recusada:' || v_tenant::text, 0));";
+    expect(corpo).toContain(trava);
+    // Depois de sair quem não tem limite e antes de contar: a conta e a leitura
+    // do agrupado que vem depois já veem o que a outra chamada gravou.
+    expect(corpo.indexOf(trava)).toBeGreaterThan(corpo.indexOf("EXIT WHEN v_agrupado OR p_tipo <> 'baixa_falhou' OR v_cargo NOT IN ('caixa', 'garcom');"));
+    expect(corpo.indexOf(trava)).toBeLessThan(corpo.indexOf("SELECT count(*) FILTER (WHERE i.origem -> 'dados' -> 'relatado_por' -> 0 = to_jsonb(v_quem_id))"));
+  });
+
+  it("quarto ajuste: quem já está no agrupado entra com \"Mais uma venda de\", e não com \"Também relatado por\" o próprio nome", () => {
+    expect(normal(ALERTA)).toContain("SET descricao = i.descricao || CASE WHEN v_relatores @> jsonb_build_array(v_quem_id) THEN ' Mais uma venda de ' ELSE ' Também relatado por ' END || v_quem || ': '");
   });
 
   it("A-2: o mínimo zerado se chama \"Sem estoque\", como o aviso do motor e a tela de Estoque", () => {

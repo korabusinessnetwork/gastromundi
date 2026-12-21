@@ -94,7 +94,9 @@ motor), com as decisões do dono do mesmo dia:
     NOTHING` no índice. Na baixa recusada, que ela não tem como conferir, e na venda sem estoque, de que ela
     confere só o saldo zerado, a repetição é por pessoa; na baixa recusada de um item, o caixa e o garçom têm
     limite por hora, e o que passa dele entra no aviso agrupado da loja, com o item, a quantidade e o nome de cada
-    relato, em vez de sumir (ajuste da revisão de segurança e segundo e terceiro ajustes da revisão).
+    relato, em vez de sumir; no agrupado, os itens de cada pessoa contam no limite dela pela hora em que cada um
+    entrou, e um relato por vez no estabelecimento passa pela conta do limite (ajuste da revisão de segurança e
+    segundo, terceiro e quarto ajustes da revisão).
   - **A leitura do que é controlado** é outra função, `SECURITY INVOKER`: não abre nada que a pessoa já não lesse
     (o caixa recebe a lista vazia de produtos, e o motor nem roda para ele). Com o banco antes da migration, o motor
     lê a trilha direto (até 1000 linhas de cada, a mais recente primeiro), sem os subprodutos.
@@ -274,13 +276,24 @@ motor), com as decisões do dono do mesmo dia:
   aviso ("Também relatado por Carla do Caixa.") e ele volta a "novo"; descartado, segura as duas; quem teve o aviso
   descartado não entra no aviso aberto de outra pessoa.
 - **A baixa recusada que passa do limite da hora** (5 por pessoa, contando os avisos de item já descartados e os
-  itens dela nos agrupados da hora, ou 10 avisos de item abertos no estabelecimento): entra no aviso agrupado da
-  loja, "Estoque não descontado em mais itens", com o item, a quantidade e o nome de quem relatou; cada relato
-  seguinte entra nele com o item e a quantidade ("Também relatado por Carla do Caixa 110: 2 de Item 12 110."), até
-  50 itens, e o mesmo item da mesma pessoa entra uma vez. Quem passou do próprio limite entra com um item; quem
-  chegou ali porque o limite da loja estava cheio entra com cada item até completar o próprio limite, e o descarte
-  do agrupado não o segura. O aviso inventado não esconde o item de outra pessoa (segundo e terceiro ajustes da
-  revisão; esta frase dizia "ninguém fica sem aviso" desde o segundo, e só passou a ser verdade no terceiro).
+  itens dela que entraram nos agrupados na última hora, ou 10 avisos de item abertos no estabelecimento): entra no
+  aviso agrupado da loja, "Estoque não descontado em mais itens", com o item, a quantidade e o nome de quem
+  relatou; cada relato seguinte entra nele com o item e a quantidade ("Também relatado por Carla do Caixa 110: 2 de
+  Item 12 110."; a mesma pessoa com mais um item, "Mais uma venda de Carla do Caixa 110: 1 de Chopp 110."), até 50
+  itens, e o mesmo item da mesma pessoa entra uma vez. Quem passou do próprio limite entra com um item; quem chegou
+  ali porque o limite da loja estava cheio entra com até 5 itens por hora, contados pela hora em que cada item dele
+  entrou no agrupado (e não pela hora em que o agrupado nasceu), e o descarte do agrupado não o segura. Abaixo do
+  teto de 50, o aviso inventado não esconde o item de outra pessoa. O teto pode encher: a 5 itens por pessoa por
+  hora, pede 10 logins relatando na mesma hora, ou menos logins ao longo de várias horas com o agrupado aberto sem
+  ninguém olhar; o relato que chega depois dele responde `ja_aberto` e não entra em aviso nenhum (resíduo 17).
+  Segundo, terceiro e quarto ajustes da revisão: esta frase dizia "ninguém fica sem aviso" desde o segundo, e no
+  terceiro passou a dizer "entra com cada item até completar o próprio limite" e "o aviso inventado não esconde o
+  item de outra pessoa" sem ressalva, o que era falso com o agrupado aberto há mais de uma hora (a revisão viu 49
+  itens da mesma pessoa e a falha de verdade seguinte fora de qualquer aviso).
+- **Dois relatos de baixa recusada do caixa e do garçom ao mesmo tempo**, sem aviso aberto do item: passam um por
+  vez pela conta do limite e pela gravação (trava por estabelecimento, quarto ajuste da revisão). A mesma pessoa
+  não passa do limite com chamadas simultâneas, e o relato que chega no instante em que o agrupado nasce entra nele
+  com o item. Dois relatos do mesmo item por pessoas diferentes ainda perdem o nome do segundo (resíduo 16).
 
 ## 7. Ordem segura de publicação
 1. **Deploy do app primeiro.** Com o banco de antes: as duas funções não existem (PGRST202) e o app cai no caminho
@@ -757,6 +770,93 @@ resíduos 14, 17 e 18, e as decisões da espera e da função. O resíduo 20 é 
 - Para o integrador nada muda além do que já estava listado: a função mudou dentro da mesma migration (ainda não
   aplicada), o app não muda (as respostas são as mesmas) e a frase da linha do `schema.sql` continua valendo.
 
+## Quarto ajuste da revisão (2026-12-21)
+
+A revisão independente do terceiro ajuste (commit `5db76f1c`) achou um ponto importante e dois menores. O fluxo de
+ajuste chama esta volta de "segundo ajuste da revisão"; aqui ela é a quarta, porque este spec já tem uma seção com
+aquele nome. Os três conferem no código e foram vistos falhando antes da correção; não discordei de nenhum. A branch
+é `rodada-219-ajuste3b`, porque `rodada-219-ajuste-b` e `rodada-219-ajuste3` já estavam presas a outras worktrees.
+
+1. **Importante: com o agrupado aberto há mais de uma hora, o limite de 5 itens por pessoa não valia.** A conta que
+   soma ao limite da pessoa os itens dela nos agrupados filtrava o agrupado pela hora em que ele nasceu
+   (`i.created_at > now() - interval '1 hour'`). Aberto há mais de uma hora e com o limite da loja cheio, ele
+   deixava de contar. No bloco 10g, com a função do terceiro ajuste, a Duda, caixa sem nenhum aviso dela, relatou 55
+   itens inventados: 49 responderam `somado` e a lista chegou a 50. A falha de verdade seguinte, da Carla, 2 de
+   Item 12, respondeu `ja_aberto`, e nenhum aviso tinha o Item 12 (os números da sonda da revisão). Corrigido na
+   função:
+   - **cada item do agrupado guarda quando entrou** (`em`, em segundos desde 1970, no item com que o agrupado nasce e
+     em cada relato seguinte), e a conta do limite olha esse horário, em agrupado aberto ou já descartado, sem
+     filtrar o agrupado pela hora em que nasceu. Guardei em segundos, e não como data, porque a conta converte o
+     valor: com o `CASE` antes do cast, o que não for número fica de fora em vez de virar erro. A gerência grava
+     direto na tabela, e um texto que não fosse data derrubaria a função para o estabelecimento inteiro;
+   - **um relato por vez no estabelecimento passa pela conta do limite** (`pg_advisory_xact_lock` por
+     estabelecimento, o mesmo padrão da 20270207 e da 20270214), na baixa recusada do caixa e do garçom sem aviso
+     aberto do item. Fui além da correção sugerida aqui, visto falhando antes: numa sonda com duas sessões, a Duda
+     com 4 itens no agrupado manda duas falhas ao mesmo tempo e, com a função do terceiro ajuste, as duas respondem
+     `somado` e ela fica com 6; cada chamada simultânea a mais passava mais uma. Com a trava, a segunda responde
+     `ja_aberto` e ela fica com 5. A mesma trava resolve o menor 2.
+2. **Menor: o relato que chegava no instante em que o agrupado nascia perdia o item.** As duas leituras não achavam
+   agrupado aberto, as duas chegavam ao INSERT, e o `ON CONFLICT DO NOTHING` da segunda não gravava nada: ela
+   respondia `ja_aberto` e o item sumia (no aviso de item perde-se só o nome, resíduo 16; no agrupado, o item
+   inteiro). Sonda com duas sessões e a função do terceiro ajuste, com o limite da loja cheio, a sexta da Gabi
+   (Item 11) segurando a transação 3 segundos e a Carla (Item 12) chamando no meio: Gabi `agrupado`, Carla
+   `ja_aberto`, o agrupado com 1 item e `relatado_por` [11003], e o Item 12 em nenhum aviso. Com a trava: Carla
+   `somado`, 2 itens, `relatado_por` [11003, 11001] e o Item 12 no agrupado. Não fiquei com nenhuma das duas saídas
+   que a revisão deu: voltar ao LOOP uma vez depois do INSERT pedia um segundo laço em volta do primeiro (ou repetir
+   o INSERT), e estender o resíduo 16 deixava o item sumir. A trava fecha o caso com uma linha, no padrão do
+   projeto, e fecha também a rajada do ponto 1.
+3. **Menor: "Também relatado por" a própria pessoa.** No agrupado, a mesma pessoa com mais um item gerava "Venda
+   registrada por Carla do Caixa 110. Também relatado por Carla do Caixa 110: 1 de Chopp 110.", que parece repetição
+   ou erro. Agora quem já está no agrupado entra com "Mais uma venda de Carla do Caixa 110: 1 de Chopp 110.", que
+   diz o que aconteceu: mais uma venda dela saiu sem descontar. Escolhi "Mais uma venda de", e não o "Mais uma de"
+   sugerido, porque o aviso fala de vendas ("Mais vendas desta última hora", "Venda registrada por") e "mais uma de
+   Carla" sozinho não diz do quê. Os blocos 10d e 10f conferem o texto novo.
+
+Frases corrigidas: o resíduo 17 ("aberto há mais de uma hora, ele aceita de novo até 5 de cada pessoa"; aceitava 49
+da mesma pessoa), a frase do caso de borda ("entra com cada item até completar o próprio limite" e "o aviso inventado
+não esconde o item de outra pessoa", sem a ressalva do teto), o parágrafo do agrupado no JARVAS.md ("cada pessoa
+entra com até 5 itens por hora" e "assim o aviso inventado não esconde o item de outra pessoa", também sem a
+ressalva), o resíduo 16 (o agrupado não perde mais o item) e a decisão da função. Sobre o teto, a revisão pediu
+dizer que ele "só enche com vários logins ao longo de horas"; a conta exata é um pouco diferente, e foi o que
+escrevi: a 5 itens por pessoa por hora, 10 logins enchem na mesma hora, e um login sozinho leva pelo menos 10 horas.
+Um caso de borda novo descreve os relatos simultâneos.
+
+### Critérios de aceite do quarto ajuste da revisão
+45. No agrupado, os itens de cada pessoa contam no limite de 5 dela pela hora em que cada um entrou, e não pela hora
+    em que o agrupado nasceu: com o agrupado aberto há duas horas e o limite da loja cheio, uma caixa sem aviso dela
+    entra com 5 itens inventados e não mais; a falha de verdade seguinte de outra pessoa aparece no agrupado com o
+    item e no "Ver estoque"; passada uma hora da entrada dos itens dela, ela volta a ter 5, e não mais. Prova:
+    cenário 110, bloco 10g (as três conferências vistas falhando: 49 itens da Duda e a lista com 50, a Carla
+    `ja_aberto` sem o Item 12 em aviso nenhum, e a hora seguinte) e bloco 10d (o item com que o agrupado nasce
+    guarda quando entrou, visto falhando); guarda SQL "quarto ajuste: os itens da pessoa no agrupado contam pela
+    hora em que cada um entrou..." e o caso reescrito "terceiro ajuste: o descarte do agrupado segura só quem passou
+    do próprio limite..." (vistos falhando).
+46. Um relato de baixa recusada do caixa e do garçom por vez no estabelecimento passa pela conta do limite: a mesma
+    pessoa não passa do limite com chamadas simultâneas, e o relato que chega no instante em que o agrupado nasce
+    entra nele com o item. Prova: duas sondas descartáveis com duas sessões no Postgres do ajuste (nascimento: Carla
+    `ja_aberto` e 1 item antes, `somado` e 2 itens depois; rajada: a Duda com 6 itens antes, 5 depois); guarda SQL
+    "quarto ajuste: um relato por vez no estabelecimento..." (vista falhando).
+47. No agrupado, a mesma pessoa com mais um item entra com "Mais uma venda de Carla do Caixa 110: 1 de Chopp 110.",
+    e não com "Também relatado por" o próprio nome. Prova: cenário 110, blocos 10d ("a falha seguinte da caixa na
+    mesma hora...", visto falhando) e 10f ("a seguinte da caixa, abaixo do limite dela..." e "o subproduto também
+    entra com o item...", vistos falhando); guarda SQL "quarto ajuste: quem já está no agrupado entra com..." (vista
+    falhando).
+
+### Resultado do quarto ajuste da revisão
+- Vistos falhando antes, pelo motivo certo: o cenário 110 com a função do terceiro ajuste parou em "FALHOU: 10d. o
+  aviso agrupado diz o item..." (o item sem `em`); numa cópia descartável que não para no erro, falharam as 7
+  conferências novas ou reescritas (2 no 10d, 2 no 10f e 3 no 10g), e o 10g repetiu os números da sonda da revisão
+  (Duda com 49 `somado`, a lista com 50, Carla `ja_aberto`, o Item 12 em 0 avisos). Guarda SQL: 4 casos falhando
+  contra a migration do terceiro ajuste (os 3 novos e 1 reescrito). As duas sondas de duas sessões, antes e
+  depois, como no critério 46.
+- `npm run lint` limpo; `npm test`: 533 arquivos, 7796 testes (3 novos na guarda SQL, 2 casos dela reescritos);
+  `npm run build` limpo.
+- `npm run cenarios-banco` (Postgres próprio do ajuste, porta 55693, desligado e apagado no fim): 1533
+  conferências, 0 falhas; o cenário 110 tem 138, contra 132 antes (o bloco 10g, novo, com 6).
+- Para o integrador nada muda além do que já estava listado: a função mudou dentro da mesma migration (ainda não
+  aplicada), o app não muda (as respostas são as mesmas, `somado`, `agrupado` e `ja_aberto`), e a frase da linha do
+  `schema.sql` continua valendo.
+
 ## Resíduos (registrados, fora deste item)
 1. **Saldo lançado antes da trilha** não conta como controlado. Na 70a98f27 são 11 produtos com saldo e sem
    contagem; somem dos avisos de estoque até uma contagem. Decidir se uma contagem guiada pelo convite basta ou se
@@ -816,12 +916,23 @@ resíduos 14, 17 e 18, e as decisões da espera e da função. O resíduo 20 é 
     estoque inventada calava a verdadeira daquele produto por 24 horas; agora o descarte segura só quem a gravou.
 16. **Duas pessoas relatando a mesma baixa recusada no mesmo instante**, sem aviso aberto: as duas passam pela
     leitura, o índice recusa a segunda cópia e ela responde `ja_aberto` sem entrar no aviso. A próxima falha dela
-    entra (`somado`).
-17. **O aviso agrupado tem teto** (terceiro ajuste da revisão; antes dizia só o primeiro item de cada pessoa): cada
-    pessoa entra com até 5 itens por hora, contando os avisos de item dela, e quem já passou disso entra com um; o
-    texto e a lista param em 50 itens, e quem relata depois responde `ja_aberto`. Os itens contam pelo agrupado
-    nascido na última hora: aberto há mais de uma hora, ele aceita de novo até 5 de cada pessoa. Encher os 50 pede
-    vários logins relatando sem parar, sempre com o nome no texto, e o aviso com 50 itens já diz que é o sistema.
+    entra (`somado`). No aviso de item perde-se só o nome, porque o item é o mesmo. No aviso agrupado, em que cada
+    relato é de um item diferente, perdia-se o item inteiro; desde o quarto ajuste da revisão isso não acontece: a
+    trava por estabelecimento põe um relato por vez na conta do limite, e a leitura do agrupado que vem depois já vê
+    o que nasceu. Para o dono: tomar a mesma trava antes da leitura do aviso do item fecharia também este caso, ao
+    custo de pôr em fila todo relato de baixa recusada do estabelecimento; ficou de fora por ser um resíduo aceito
+    e de efeito pequeno.
+17. **O aviso agrupado tem teto, e o teto pode encher** (terceiro ajuste da revisão; antes dizia só o primeiro item
+    de cada pessoa): cada pessoa entra com até 5 itens por hora, contando os avisos de item dela e os itens dela que
+    entraram no agrupado na última hora, e quem já passou disso entra com um; o texto e a lista param em 50 itens, e
+    quem relata depois responde `ja_aberto`, sem o item em aviso nenhum. Até o quarto ajuste da revisão, a conta
+    olhava a hora em que o agrupado nasceu, e este resíduo dizia que, aberto há mais de uma hora, ele aceitava de
+    novo até 5 de cada pessoa: era falso, aceitava 49 da mesma pessoa (sonda da revisão e bloco 10g). Agora cada
+    item guarda quando entrou, e a conta olha isso. Dito com todas as letras: a 5 itens por pessoa por hora, encher
+    os 50 pede 10 logins relatando na mesma hora, ou menos logins ao longo de várias horas com o agrupado aberto sem
+    ninguém olhar (um login sozinho leva pelo menos 10 horas, e só enquanto o limite da loja estiver cheio). Cada um
+    com o nome no texto, e o aviso com 50 itens já diz que é o sistema. Cheio o teto, a falha de verdade de quem
+    relata depois não aparece em aviso nenhum até alguém agir no agrupado.
 18. **Quem passou do próprio limite e teve o aviso agrupado descartado** responde `segurado` no resto da hora: a
     espera de 24 horas do agrupado vale só enquanto a pessoa está no limite dela, e na hora seguinte os 5 avisos por
     item voltam. Quem chegou ao agrupado só porque o limite da loja estava cheio não é segurado pelo descarte

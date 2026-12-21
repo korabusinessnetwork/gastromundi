@@ -30,7 +30,11 @@
 --      estoque, que o banco confere só pelo saldo zerado, também vale por
 --      pessoa (10e); e o terceiro ajuste: no agrupado, cada relato entra com o
 --      item e a quantidade, o descarte segura só quem passou do próprio limite,
---      e os itens de cada pessoa nele contam no limite dela (10c, 10d e 10f).
+--      e os itens de cada pessoa nele contam no limite dela (10c, 10d e 10f);
+--      e o quarto: o limite de cada pessoa no agrupado conta pela hora em que
+--      cada item entrou, e não pela hora em que o agrupado nasceu (10g), e a
+--      mesma pessoa com mais um item não aparece como "também relatado por"
+--      ela mesma (10d e 10f).
 -- A 20270219 aplicar duas vezes é conferido no bloco 7 e no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -586,15 +590,18 @@ SELECT teste.conferir((teste.aberto110(:A, 'estoque:baixa-falhou:varias')).titul
                       AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).descricao
                           = 'Mais vendas desta última hora saíram sem descontar do estoque, além dos avisos de cada item. A primeira delas foi de 2 de Item 12 110. Quando a falha se repete em vários itens, costuma ser o sistema, e não o produto. Confira a contagem e, se continuar, chame o suporte. Venda registrada por Carla do Caixa 110.'
                       AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'relatado_por' = '[11001]'::jsonb
-                      AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'itens'
-                          = '[{"produto_id": 11112, "nome": "Item 12 110", "quantidade": 2, "relatado_por": 11001}]'::jsonb
+                      AND jsonb_array_length((teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'itens') = 1
+                      AND ((teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'itens' -> 0) - 'em'
+                          = '{"produto_id": 11112, "nome": "Item 12 110", "quantidade": 2, "relatado_por": 11001}'::jsonb
+                      AND jsonb_typeof((teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'itens' -> 0 -> 'em') = 'number'
                       AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).acao -> 'params' -> 'produto_ids' = '[11112]'::jsonb,
   '10d. o aviso agrupado diz o item, quem relatou e abre o estoque dele; o descartado do garçom não segurou a caixa');
 SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11001, "quantidade": 1}') = 'somado'
                       AND teste.abertos110(:A, 'estoque:baixa-falhou:varias') = 1
-                      AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).descricao LIKE '%Venda registrada por Carla do Caixa 110. Também relatado por Carla do Caixa 110: 1 de Chopp 110.'
+                      AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).descricao LIKE '%Venda registrada por Carla do Caixa 110. Mais uma venda de Carla do Caixa 110: 1 de Chopp 110.'
+                      AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).descricao NOT LIKE '%Também relatado por Carla%'
                       AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'relatado_por' = '[11001]'::jsonb,
-  '10d. a falha seguinte da caixa na mesma hora entra no mesmo aviso agrupado com o item, sem repetir a pessoa na lista (terceiro ajuste: ja_aberto, e o chopp sumia)');
+  '10d. a falha seguinte da caixa na mesma hora entra no mesmo aviso agrupado com o item, sem repetir a pessoa na lista nem dizer que ela foi "também relatada" por ela mesma (terceiro ajuste: ja_aberto, e o chopp sumia; quarto: o texto dizia "Também relatado por Carla" logo depois de "Venda registrada por Carla")');
 SELECT teste.como_funcionario110('garcom', :A, :GABI);
 SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11113, "quantidade": 1}') = 'segurado',
   '10d. a Gabi, que teve o agrupado descartado, não entra no aviso agrupado da caixa');
@@ -674,7 +681,7 @@ SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11112, "qu
   '10f. a falha de verdade da caixa entra no agrupado inventado com o item e a quantidade dela, e no Ver estoque (o defeito: só o nome, e o Item 12 não aparecia em aviso nenhum)');
 SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11113, "quantidade": 1}') = 'somado'
                       AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).descricao
-                          LIKE '%Carla do Caixa 110: 2 de Item 12 110. Também relatado por Carla do Caixa 110: 1 de Item 13 110.'
+                          LIKE '%Carla do Caixa 110: 2 de Item 12 110. Mais uma venda de Carla do Caixa 110: 1 de Item 13 110.'
                       AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'relatado_por' = '[11003, 11001]'::jsonb,
   '10f. a seguinte da caixa, abaixo do limite dela, também entra com o item (o defeito: ja_aberto, e o Item 13 sumia)');
 SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11113, "quantidade": 1}') = 'ja_aberto'
@@ -694,7 +701,7 @@ SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11114, "qu
                           LIKE '%A primeira delas foi de 1 de Item 14 110.%Venda registrada por Carla do Caixa 110.',
   '10f. descartado o agrupado inventado, a falha seguinte da caixa chega num agrupado novo, com o item (o defeito: segurado, e nenhum aviso tinha o Item 14)');
 SELECT teste.conferir(teste.alerta110('baixa_falhou', jsonb_build_object('subproduto_id', :MOLHO, 'quantidade', 0.5)) = 'somado'
-                      AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).descricao LIKE '%Também relatado por Carla do Caixa 110: 0,5 de Molho 110.'
+                      AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).descricao LIKE '%Venda registrada por Carla do Caixa 110. Mais uma venda de Carla do Caixa 110: 0,5 de Molho 110.'
                       AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).acao -> 'params' -> 'produto_ids' = '[11114]'::jsonb
                       AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).acao -> 'params' -> 'subproduto_ids' = jsonb_build_array(:MOLHO::text),
   '10f. o subproduto também entra com o item, e o Ver estoque abre os dois');
@@ -724,4 +731,56 @@ SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11112, "qu
                       AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).descricao = 'Texto cheio.'
                       AND jsonb_array_length((teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'itens') = 50,
   '10f. com 50 itens no agrupado, quem relata depois não aumenta o texto nem a lista');
+ROLLBACK;
+
+-- 10g. Quarto ajuste da revisão, o caso que ela achou: a conta dos itens de
+--      cada pessoa no agrupado olhava a hora em que o agrupado nasceu. Aberto
+--      há mais de uma hora e com o limite da loja cheio, ele deixava de contar,
+--      uma caixa sem nenhum aviso dela punha item inventado atrás de item até
+--      o teto de 50, e a falha de verdade de outra pessoa respondia ja_aberto,
+--      sem o item em aviso nenhum. A conta passa a olhar a hora em que cada
+--      item entrou no agrupado.
+BEGIN;
+SELECT teste.dados110();
+SELECT teste.mais_itens110();
+-- Mais 55 itens contados (Item 16 a Item 70), para a Duda ter o que inventar.
+INSERT INTO public.products (id, name, price, category, tenant_id)
+  SELECT 11100 + g, 'Item ' || g || ' 110', 1, 'Bebidas', :A FROM generate_series(16, 70) g;
+INSERT INTO public.estoque (produto_id, quantidade, minimo, tenant_id)
+  SELECT 11100 + g, 50, 5, :A FROM generate_series(16, 70) g;
+INSERT INTO public.estoque_ajustes (tenant_id, produto_id, produto_nome, modo, quantidade, saldo_antes, saldo_depois, ajustado_por, autorizado_por)
+  SELECT :A, 11100 + g, 'Item ' || g || ' 110', 'saldo', 50, 0, 50, 'Gil Gerente 110', 'Gil Gerente 110' FROM generate_series(16, 70) g;
+SELECT teste.como_funcionario110('garcom', :A, :GABI); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.baixas110(1, 5, 'gravado') = 5, '10g. a Gabi, garçom, grava cinco baixas recusadas sem nenhuma venda');
+SELECT teste.como_funcionario110('garcom', :A, 'c1100000-0000-0000-0000-000000000011');
+SELECT teste.conferir(teste.baixas110(6, 10, 'gravado') = 5, '10g. o Gui, outro garçom, grava outras cinco, e o limite da loja enche');
+SELECT teste.como_funcionario110('garcom', :A, :GABI);
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11111, "quantidade": 1}') = 'agrupado',
+  '10g. a sexta da Gabi abre o aviso agrupado da loja');
+-- Ninguém olha o agrupado por duas horas; os avisos de item continuam na hora.
+RESET ROLE;
+UPDATE public.jarvas_insights SET created_at = now() - interval '2 hours'
+ WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:baixa-falhou:varias';
+SELECT teste.como_funcionario110('caixa', :A, 'c1100000-0000-0000-0000-000000000010'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.baixas110(16, 70, 'somado') = 5
+                      AND jsonb_array_length((teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'itens') = 6,
+  '10g. com o agrupado aberto há duas horas, a Duda, sem aviso dela, entra com 5 itens inventados e não mais (o defeito: 49, e a lista chegava a 50)');
+SELECT teste.como_funcionario110('caixa', :A, :CARLA);
+SELECT teste.conferir(teste.alerta110('baixa_falhou', '{"produto_id": 11112, "quantidade": 2}') = 'somado'
+                      AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).descricao LIKE '%Também relatado por Carla do Caixa 110: 2 de Item 12 110.'
+                      AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'itens' @> '[{"produto_id": 11112, "relatado_por": 11001}]'::jsonb
+                      AND (teste.aberto110(:A, 'estoque:baixa-falhou:varias')).acao -> 'params' -> 'produto_ids' @> '[11112]'::jsonb,
+  '10g. a falha de verdade seguinte, da caixa, aparece no agrupado com o item e no Ver estoque (o defeito: ja_aberto, e nenhum aviso tinha o Item 12)');
+-- Passada uma hora da entrada dos itens (cada um guarda quando entrou), a Duda
+-- volta a ter 5 na hora seguinte: o limite é por hora, pela entrada de cada item.
+RESET ROLE;
+UPDATE public.jarvas_insights
+   SET origem = jsonb_set(origem, '{dados,itens}', (
+         SELECT jsonb_agg(x.e || jsonb_build_object('em', (x.e ->> 'em')::numeric - 7200) ORDER BY x.n)
+           FROM jsonb_array_elements(origem -> 'dados' -> 'itens') WITH ORDINALITY AS x(e, n)))
+ WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:baixa-falhou:varias';
+SELECT teste.como_funcionario110('caixa', :A, 'c1100000-0000-0000-0000-000000000010'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.baixas110(21, 30, 'somado') = 5
+                      AND jsonb_array_length((teste.aberto110(:A, 'estoque:baixa-falhou:varias')).origem -> 'dados' -> 'itens') = 12,
+  '10g. passada uma hora da entrada dos itens dela, a Duda volta a ter 5 na hora seguinte, e não mais');
 ROLLBACK;

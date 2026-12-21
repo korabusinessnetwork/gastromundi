@@ -87,10 +87,16 @@ relatado por"), em vez de sumir dentro dele. A baixa recusada de um item tem ain
 e o garçom, 5 avisos por pessoa e 10 abertos no estabelecimento, para não empurrar os outros avisos para fora da
 lista do sino; o que passa do limite não some, entra num aviso agrupado da loja ("Estoque não descontado em mais
 itens") com o item, a quantidade e o nome de cada relato ("Também relatado por Carla do Caixa: 2 de Suco."), até 50
-itens. No agrupado, cada pessoa entra com até 5 itens por hora, contando os avisos de item dela (quem já passou disso
-entra com um), e o descarte segura só quem passou do próprio limite: quem chegou ali porque o limite da loja estava
-cheio com os avisos dos outros continua sendo ouvido. Assim o aviso inventado não esconde o item de outra pessoa. O
-estoque no mínimo, que o banco confere inteiro, segura o aviso para todos.
+itens. No agrupado, cada pessoa entra com até 5 itens por hora, contando os avisos de item dela e os itens dela pela
+hora em que cada um entrou no agrupado, e não pela hora em que ele nasceu (quem já passou disso entra com um); a mesma
+pessoa com mais um item aparece como "Mais uma venda de Carla do Caixa: 1 de Chopp.". O descarte segura só quem passou
+do próprio limite: quem chegou ali porque o limite da loja estava cheio com os avisos dos outros continua sendo
+ouvido. Um relato por vez no estabelecimento passa pela conta do limite, então chamadas ao mesmo tempo não furam o
+limite de ninguém nem perdem o item de quem chega no instante em que o agrupado nasce. Assim, abaixo do teto de 50, o
+aviso inventado não esconde o item de outra pessoa. O teto pode encher: a 5 itens por pessoa por hora, pede 10 logins
+relatando na mesma hora, ou menos logins ao longo de várias horas com o agrupado aberto sem ninguém olhar, e o relato
+que chega depois dele não entra em aviso nenhum até alguém agir no agrupado. O estoque no mínimo, que o banco confere
+inteiro, segura o aviso para todos.
 
 **Quais avisos ficam no sino** (os que pedem ação):
 1. Sem estoque e estoque baixo, só dos produtos que controlam estoque.

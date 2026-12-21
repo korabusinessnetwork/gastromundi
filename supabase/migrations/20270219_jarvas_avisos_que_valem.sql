@@ -73,7 +73,9 @@
 --        relatado); na baixa recusada de um item, o caixa e o garçom gravam no
 --        máximo 5 avisos por pessoa e 10 abertos por estabelecimento por hora,
 --        e o que passa disso entra no aviso agrupado da loja com o item, a
---        quantidade e o nome de quem relatou;
+--        quantidade e o nome de quem relatou; no agrupado, os itens de cada
+--        pessoa contam no limite dela pela hora em que entraram, e um relato
+--        por vez no estabelecimento passa pela conta do limite;
 --      - grava no estabelecimento do login, pelo índice único (ON CONFLICT DO
 --        NOTHING).
 --    O INSERT livre da tabela continua só da gerência: nenhuma regra de acesso
@@ -175,7 +177,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS jarvas_insights_aberto_por_chave
 -- lista do sino; o que passa do limite entra num aviso agrupado da loja, com o
 -- item, a quantidade e o nome de cada relato, em vez de sumir. No agrupado, o
 -- descarte segura só quem passou do próprio limite, e os itens de cada pessoa
--- nele contam no limite dela.
+-- nele contam no limite dela pela hora em que cada um entrou (quarto ajuste da
+-- revisão).
 CREATE OR REPLACE FUNCTION public.jarvas_registrar_alerta_estoque(p_tipo text, p_dados jsonb DEFAULT '{}'::jsonb)
 RETURNS text
 LANGUAGE plpgsql
@@ -446,16 +449,20 @@ BEGIN
     -- outra pessoa (terceiro ajuste da revisão). O primeiro item de cada
     -- pessoa entra sempre; os seguintes, enquanto ela está abaixo do limite de
     -- 5 da hora (que conta os itens dela nos agrupados); o mesmo item da mesma
-    -- pessoa entra uma vez; e a lista para em 50 itens.
+    -- pessoa entra uma vez; e a lista para em 50 itens. Cada item guarda quando
+    -- entrou ("em", em segundos), que é o que a conta do limite olha.
     IF v_aberto IS NOT NULL AND v_agrupado THEN
       v_entrada := jsonb_build_object(v_alvo || '_id', coalesce(to_jsonb(v_produto), to_jsonb(v_sub)), 'relatado_por', v_quem_id);
       IF NOT (v_itens_ag @> jsonb_build_array(v_entrada))
          AND (NOT (v_relatores @> jsonb_build_array(v_quem_id)) OR v_da_pessoa < 5)
          AND jsonb_array_length(v_itens_ag) < 50 THEN
-        v_itens_ag := v_itens_ag || jsonb_build_array(v_entrada || jsonb_build_object('nome', v_nome, 'quantidade', v_qtd));
+        v_itens_ag := v_itens_ag || jsonb_build_array(v_entrada || jsonb_build_object('nome', v_nome, 'quantidade', v_qtd, 'em', extract(epoch FROM now())));
+        -- Quem já está no agrupado entra com "Mais uma venda de", e não com
+        -- "Também relatado por" o próprio nome (quarto ajuste da revisão).
         UPDATE public.jarvas_insights i
-           SET descricao = i.descricao || ' Também relatado por ' || v_quem || ': '
-                 || replace(trim_scale(round(v_qtd, 3))::text, '.', ',') || ' de ' || v_nome || '.',
+           SET descricao = i.descricao
+                 || CASE WHEN v_relatores @> jsonb_build_array(v_quem_id) THEN ' Mais uma venda de ' ELSE ' Também relatado por ' END
+                 || v_quem || ': ' || replace(trim_scale(round(v_qtd, 3))::text, '.', ',') || ' de ' || v_nome || '.',
                acao = jsonb_build_object('label', 'Ver estoque', 'tipo', 'abrir_estoque', 'params', jsonb_build_object(
                  'produto_ids', coalesce((SELECT jsonb_agg(DISTINCT x.e -> 'produto_id') FROM jsonb_array_elements(v_itens_ag) AS x(e) WHERE x.e ? 'produto_id'), '[]'::jsonb),
                  'subproduto_ids', coalesce((SELECT jsonb_agg(DISTINCT x.e -> 'subproduto_id') FROM jsonb_array_elements(v_itens_ag) AS x(e) WHERE x.e ? 'subproduto_id'), '[]'::jsonb))),
@@ -496,21 +503,35 @@ BEGIN
     -- chave só; a venda sem estoque e o mínimo pedem o saldo zerado ou no
     -- mínimo. A gerência já grava direto na tabela.
     EXIT WHEN v_agrupado OR p_tipo <> 'baixa_falhou' OR v_cargo NOT IN ('caixa', 'garcom');
+    -- Um relato por vez no estabelecimento, da conta do limite até gravar
+    -- (quarto ajuste da revisão). Sem a trava, duas chamadas ao mesmo tempo
+    -- contavam antes de a outra confirmar: a mesma pessoa passava do limite de
+    -- 5, e, no instante em que o agrupado nascia, o relato de outra pessoa batia
+    -- no índice, respondia ja_aberto e o item dela não entrava em aviso nenhum.
+    -- Com a trava, a leitura do agrupado que vem depois já vê o que a outra
+    -- gravou. A trava só vale aqui, na baixa recusada do caixa e do garçom sem
+    -- aviso aberto do item, e solta no fim da transação.
+    PERFORM pg_advisory_xact_lock(hashtextextended('jarvas_baixa_recusada:' || v_tenant::text, 0));
     SELECT count(*) FILTER (WHERE i.origem -> 'dados' -> 'relatado_por' -> 0 = to_jsonb(v_quem_id)),
            count(*) FILTER (WHERE i.status IN ('novo', 'lido'))
       INTO v_da_pessoa, v_da_loja
       FROM public.jarvas_insights i
      WHERE i.tenant_id = v_tenant AND i.created_at > now() - interval '1 hour' AND i.origem ->> 'chave' ~ '^estoque:baixa-falhou:(produto|subproduto):';
-    -- Os itens que a pessoa já pôs nos agrupados da última hora, abertos ou já
+    -- Os itens que a pessoa pôs nos agrupados na última hora, abertos ou já
     -- descartados, contam no limite dela, como os avisos de item (terceiro
-    -- ajuste da revisão): o agrupado não vira um caminho sem limite.
+    -- ajuste da revisão): o agrupado não vira um caminho sem limite. A hora é
+    -- a de entrada de cada item, e não a de nascimento do agrupado (quarto
+    -- ajuste da revisão): aberto há mais de uma hora, ele deixava de contar, e
+    -- um login sem aviso dele punha item atrás de item até o teto de 50. O CASE
+    -- vem antes do cast: o que não é número não chega a ser convertido.
     v_da_pessoa := v_da_pessoa + (
       SELECT count(*)
         FROM public.jarvas_insights i
        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.origem -> 'dados' -> 'itens') = 'array'
                                                     THEN i.origem -> 'dados' -> 'itens' ELSE '[]'::jsonb END) AS x(e)
-       WHERE i.tenant_id = v_tenant AND i.created_at > now() - interval '1 hour'
-         AND i.origem ->> 'chave' = 'estoque:baixa-falhou:varias' AND x.e -> 'relatado_por' = to_jsonb(v_quem_id));
+       WHERE i.tenant_id = v_tenant AND i.origem ->> 'chave' = 'estoque:baixa-falhou:varias'
+         AND x.e -> 'relatado_por' = to_jsonb(v_quem_id)
+         AND CASE WHEN jsonb_typeof(x.e -> 'em') = 'number' THEN (x.e ->> 'em')::numeric END > extract(epoch FROM now() - interval '1 hour'));
     EXIT WHEN v_da_pessoa < 5 AND v_da_loja < 10;
 
     -- Passou do limite: o relato não vira silêncio (segundo ajuste da
@@ -527,7 +548,7 @@ BEGIN
       || v_frase;
     v_origem := jsonb_build_object('chave', v_chave, 'dados', (v_origem -> 'dados') || jsonb_build_object('itens', jsonb_build_array(
                   jsonb_build_object(v_alvo || '_id', coalesce(to_jsonb(v_produto), to_jsonb(v_sub)), 'relatado_por', v_quem_id,
-                                     'nome', v_nome, 'quantidade', v_qtd))));
+                                     'nome', v_nome, 'quantidade', v_qtd, 'em', extract(epoch FROM now())))));
   END LOOP;
 
   INSERT INTO public.jarvas_insights (tipo, severidade, visibilidade, modulo, titulo, descricao, acao, origem, tenant_id)
@@ -543,7 +564,7 @@ REVOKE ALL ON FUNCTION public.jarvas_registrar_alerta_estoque(text, jsonb) FROM 
 GRANT EXECUTE ON FUNCTION public.jarvas_registrar_alerta_estoque(text, jsonb) TO authenticated;
 
 COMMENT ON FUNCTION public.jarvas_registrar_alerta_estoque(text, jsonb) IS
-  'Alertas imediatos de estoque do Jarvas para qualquer cargo do estabelecimento com a mensalidade em dia (rodada 219): só os tipos conhecidos, texto montado no banco, sem produto que não controla estoque, um aberto por chave e 24 horas de espera depois de resolvido; na baixa recusada e na venda sem estoque, por pessoa; na baixa recusada de um item, limite por hora para o caixa e o garçom, e o que passa dele entra no aviso agrupado da loja com o item e a quantidade de cada relato.';
+  'Alertas imediatos de estoque do Jarvas para qualquer cargo do estabelecimento com a mensalidade em dia (rodada 219): só os tipos conhecidos, texto montado no banco, sem produto que não controla estoque, um aberto por chave e 24 horas de espera depois de resolvido; na baixa recusada e na venda sem estoque, por pessoa; na baixa recusada de um item, limite por hora para o caixa e o garçom, e o que passa dele entra no aviso agrupado da loja com o item e a quantidade de cada relato, contando no limite de cada pessoa pela hora em que cada item entrou.';
 
 -- ── 5. O que controla estoque, para o motor do Jarvas ──────────────
 -- {"produtos": [ids com entrada de nota, contagem, ajuste ou importação],
