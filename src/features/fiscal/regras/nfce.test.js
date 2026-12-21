@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { codigoUf, calcularDigitoVerificador, montarChaveAcesso } from "./nfce";
+import { describe, it, expect, afterEach } from "vitest";
+import { codigoUf, calcularDigitoVerificador, montarChaveAcesso, offsetDaUf } from "./nfce";
 
 describe("nfce, codigoUf", () => {
   it("resolve o RS (cliente-alvo) para 43", () => {
@@ -77,5 +77,49 @@ describe("nfce, montarChaveAcesso", () => {
   it("recusa dataEmissao inválida", () => {
     expect(() => montarChaveAcesso({ ...base, dataEmissao: "não-é-data" }))
       .toThrow(/dataEmissao inválida/);
+  });
+});
+
+// E-15: o AAMM da chave é o mês da emissão no fuso do dhEmi, e não o mês no
+// fuso do processo. As Edge Functions rodam em UTC; das 21h à meia-noite do
+// último dia do mês (em -03:00) o UTC já virou o mês.
+describe("nfce, montarChaveAcesso no fuso do dhEmi (E-15)", () => {
+  const tzOriginal = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = tzOriginal;
+  });
+  const base = {
+    uf: "RS",
+    cnpj: "12.345.678/0001-95",
+    serie: 1,
+    numero: 1,
+    codigoNumerico: 12345678,
+  };
+
+  it("com o processo em UTC, 31/12 às 22h30 em -03:00 sai com AAMM 2612", () => {
+    process.env.TZ = "UTC";
+    const chave = montarChaveAcesso({ ...base, dataEmissao: new Date("2027-01-01T01:30:00Z") });
+    expect(chave.slice(2, 6)).toBe("2612");
+  });
+
+  it("o offset informado manda: 03h30 UTC do dia 1º no Acre (-05:00) ainda é dezembro", () => {
+    const chave = montarChaveAcesso({
+      ...base, uf: "AC", dataEmissao: new Date("2027-01-01T03:30:00Z"), offsetMin: -300,
+    });
+    expect(chave.slice(2, 6)).toBe("2612");
+  });
+
+  it("sem offset informado, usa o fuso da UF (AC é -05:00, RS é -03:00)", () => {
+    const instante = new Date("2027-01-01T04:30:00Z"); // RS 01h30 de janeiro, AC 23h30 de dezembro
+    expect(montarChaveAcesso({ ...base, dataEmissao: instante }).slice(2, 6)).toBe("2701");
+    expect(montarChaveAcesso({ ...base, uf: "AC", dataEmissao: instante }).slice(2, 6)).toBe("2612");
+  });
+
+  it("fuso padrão por UF: -03:00 no RS, -04:00 no AM e no MT, -05:00 no AC", () => {
+    expect(offsetDaUf("RS")).toBe(-180);
+    expect(offsetDaUf("rs")).toBe(-180);
+    expect(offsetDaUf("AM")).toBe(-240);
+    expect(offsetDaUf("MT")).toBe(-240);
+    expect(offsetDaUf("AC")).toBe(-300);
   });
 });
