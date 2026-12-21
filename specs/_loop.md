@@ -1,3 +1,58 @@
+## Rodada 219, avisos do Jarvas que valem a pena, 2026-12-21
+- Frente 1 do raio-x do Jarvas. Decisões do dono: estoque não controlado decidido automaticamente (convite quando nada
+  é controlado); no sino só os avisos que pedem ação, alta, queda e previsão de faturamento num resumo semanal; o
+  sino só para quem tem a permissão Jarvas (tela na 217).
+- Um aviso por situação com chave estável e índice único parcial (a migration fecha as cópias abertas repetidas),
+  executado ou descartado seguram; alertas imediatos de estoque gravados por função do banco também quando quem vende
+  é o caixa, com mensalidade, limite por pessoa e aviso agrupado que guarda o item e a quantidade de cada relato;
+  venda cancelada fora da tendência e das previsões; cancelamentos pela fonte de verdade; conta vencida pela data.
+- Construção (parou no limite de uso e foi continuada do commit parcial), revisão com uma volta de ajuste, revisão de
+  segurança com três focos e verificadores (um médio: o aviso inventado calava a falha de verdade; três baixos) e
+  quatro ajustes seguidos, cada um revisado, até a aprovação; o menor da última revisão (a trava antes da leitura do
+  aviso aberto) foi feito na integração, com a guarda vista falhando antes.
+- Migration 20270219, cenário 110. Produção conferida só lendo: CHECK antiga, sem o índice e sem as funções, 87
+  avisos abertos em 80 situações, vigia sem diferença, último aceite a 20270220.
+- Verificação com a 218 e a 220 juntas: lint sem erro, suíte 548 arquivos e 8154 testes, build limpo, cenários 1738
+  conferências e 0 falhas. Spec: specs/jarvas-avisos-que-valem.md.
+- TD058 novo (resíduos).
+- Falta o dono: aplicar a 20270219 depois do deploy e decidir o garçom na baixa recusada (seção X das pendências).
+## Merge da rodada 220 e migration 20270220 aplicada em produção, 2026-12-21
+- PR #310 mesclado na main depois do CI verde; a Vercel publicou o app e só então, com a autorização do dono, a
+  20270220 foi aplicada. Antes: a coluna processado e as regras antigas, funções novas inexistentes, pg_cron e
+  pg_net instalados, vigia sem diferença, último aceite a 20270218. Depois: as três funções iguais às da migration,
+  uma versão de cada (limpar_jarvas_eventos e a do nome SECURITY DEFINER e fechadas a quem está logado), a coluna
+  operator_auth_id, sem a processado, as RESTRICTIVE sem update e sem delete, os CHECK de tamanho, os gatilhos
+  jarvas_eventos_autor_do_login e clientes_anonimizado_limpa_eventos ligados, o agendamento limpar-jarvas-eventos
+  ativo às 7h30 UTC, vigia sem diferença e a 20270220 registrada.
+- Falta o dono: recarregar as abas do caixa e do celular abertas antes do deploy.
+## Rodada 220, trilha de eventos do Jarvas honesta, 2026-12-21
+- Frente 4 do raio-x do Jarvas (E-1, E-3, E-5, E-7, E-10). Decisão do dono: eventos apagados depois de 90 dias, o
+  registro de quem viu o CPF fica 1 ano, o nome do cliente sai na anonimização.
+- O banco preenche autor, login, hora e id de quem grava pelo app (o que o navegador manda não vale), sem UPDATE
+  nem DELETE pela gerência, tamanho limitado de payload, tipo e modulo, sem a coluna processado; a anonimização
+  limpa o nome dos eventos do cliente; limpeza diária pelo pg_cron. No app: cliente.criado sem o nome, a comanda
+  virtual só fecha a tela e avisa quantos itens somem, excluirComanda confere se apagou, o celular grava a
+  atividade com o usuário certo, e a edição do cliente e o celular mostram o CPF oculto com o Ver registrado.
+- Construção, revisão com duas voltas de ajuste (a chave repetida entre estabelecimentos fechada em jarvas_eventos)
+  e revisão de segurança com três focos e verificadores (dois médios, o autor trocado pela tela de Usuários e o CPF
+  inteiro sem registro, e dois baixos), corrigidos num ajuste revisado de novo; o menor dessa revisão (a consulta
+  de quem viu o CPF com o e-mail de entrada) foi feito na integração.
+- Migration 20270220, cenário 111. Produção conferida só lendo: a coluna processado e as regras antigas ainda lá,
+  as três funções novas não existem, pg_cron e pg_net instalados, vigia sem diferença, último aceite a 20270218.
+- Verificação com a 218 junto: lint sem erro, suíte 546 arquivos e 7999 testes, build limpo, cenários 1599
+  conferências e 0 falhas. Spec: specs/jarvas-trilha-de-eventos.md.
+- TD054 virou alto (provado aqui nas três tabelas); TD056 e TD057 novos.
+- Falta o dono: aplicar a 20270220 depois do deploy (seção W das pendências).
+## Merge da rodada 218 e migration 20270218 aplicada em produção, 2026-12-21
+- PR #307 mesclado na main depois do CI verde (com o raio-x do Jarvas, o desenho do Jarvas econômico, o
+  protótipo do reconhecimento, a decisão 053 e o raio-x da nota fiscal); a Vercel publicou o app e só então, com
+  a autorização do dono, a 20270218 foi aplicada. Antes: tabelas e funções inexistentes, vigia sem diferença,
+  último aceite a 20270216. Depois: as cinco funções iguais às da migration, uma versão de cada, SECURITY DEFINER
+  com o search_path fixo, só para quem está logado (a jarvas_quem_cadastra_cardapio fechada a todos), as duas
+  tabelas com RLS, a regra de leitura da gerência e a RESTRICTIVE de isolamento, sem gravação direta, vigia sem
+  diferença e a 20270218 registrada.
+- A função jarvas-ler-cardapio fica para quando a rodada 217 puser o botão no painel.
+- Decisões do dono sobre a nota fiscal registradas (decisão 054, seção V das pendências).
 ## Rodada 218, o Jarvas cadastra o cardápio a partir de um PDF, 2026-12-20
 - Pedido do dono: importar o PDF do cardápio no Jarvas, que entende e cadastra os produtos; o que for igual ou
   parecido com o que já existe vira conversa. Decisões: leitura grátis primeiro e o Claude só se precisar, com

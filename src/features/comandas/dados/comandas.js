@@ -27,8 +27,28 @@ export function atualizarComanda(id, campos) {
   return supabase.from("pending").update(campos).eq("id", id);
 }
 
-export function excluirComanda(id) {
-  return supabase.from("pending").delete().eq("id", id);
+/** Código do erro da exclusão que não tirou nenhuma linha do banco. */
+export const COMANDA_NAO_APAGADA = "comanda_nao_apagada";
+
+/**
+ * Apaga a comanda e confere se alguma linha saiu (rodada 220, E-3 do raio-x do
+ * Jarvas). É a exceção do "sem interpretar" deste arquivo: o DELETE de um id
+ * que o banco não tem (a comanda do quadrado vazio, que só existe na tela; a
+ * que outro aparelho já tirou; a barrada pela regra da mensalidade) volta sem
+ * erro e sem linha, e quem chamava registrava um cancelamento que não
+ * aconteceu. Zero linhas volta com `error.code === COMANDA_NAO_APAGADA`; a
+ * recusa do banco e a falha de rede passam como vieram.
+ */
+export async function excluirComanda(id) {
+  const { data, error } = await supabase.from("pending").delete().eq("id", id).select("id");
+  if (error) return { data, error };
+  if (!Array.isArray(data) || data.length === 0) {
+    return {
+      data: [],
+      error: { code: COMANDA_NAO_APAGADA, message: "A comanda não saiu do banco: ela já não estava aberta, ou o banco não deixou apagar." },
+    };
+  }
+  return { data, error: null };
 }
 
 /**

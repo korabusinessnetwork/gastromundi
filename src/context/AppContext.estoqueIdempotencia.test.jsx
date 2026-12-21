@@ -53,12 +53,16 @@ const mockSupabase = vi.hoisted(() => {
 vi.mock("@/lib/supabase", () => ({ supabase: mockSupabase }));
 
 // Folhas com efeito colateral, sem relação com o defeito. `registrarInsight`
-// e `buscarInsights` entram porque a baixa de estoque gera alerta de mínimo
-// pelo Jarvas (src/features/estoque/regras/estoque.js).
+// entra porque a baixa de estoque gera alerta pelo Jarvas
+// (src/features/estoque/regras/estoque.js). Desde a rodada 219 o alerta vai
+// primeiro pela função do banco; aqui o banco é o de antes da 20270219 (a
+// função não existe), e o alerta cai no INSERT que estes testes conferem.
 vi.mock("@/features/jarvas/dados/jarvas", () => ({
   emitirEvento: vi.fn(),
   registrarInsight: vi.fn(() => Promise.resolve({ error: null })),
   buscarInsights: vi.fn(() => Promise.resolve({ data: [], error: null })),
+  buscarAvisoAbertoPorChave: vi.fn(() => Promise.resolve({ existe: false, error: null })),
+  registrarAlertaEstoqueNoBanco: vi.fn(() => Promise.resolve({ data: null, error: { code: "PGRST202", message: "Could not find the function" } })),
 }));
 vi.mock("@/features/jarvas/dados/jarvasEngine", () => ({ executarAnaliseJarvas: vi.fn() }));
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));

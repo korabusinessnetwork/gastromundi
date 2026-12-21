@@ -67,8 +67,13 @@ const mockSupabase = vi.hoisted(() => {
       upsert: () => resposta(() => ({ data: null, error: null })),
       update: () => resposta(() => ({ data: [], error: null })),
       delete: () => {
+        // Rodada 220: a exclusão da comanda pede de volta a linha apagada, e o
+        // banco devolve, como o PostgREST com select("id").
         const b = resposta(() => {
-          if (tabela === "pending") banco.comandasApagadas.push(b.__id);
+          if (tabela === "pending") {
+            banco.comandasApagadas.push(b.__id);
+            return { data: [{ id: b.__id }], error: null };
+          }
           return { data: null, error: null };
         });
         const eqOriginal = b.eq;

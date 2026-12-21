@@ -3,9 +3,47 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## X. Avisos do Jarvas que valem a pena (rodada 219)
+
+1. **Aplicar a migration `20270219_jarvas_avisos_que_valem` depois do deploy do app.** O app novo funciona com e sem ela.
+   Ela fecha as cópias abertas repetidas dos avisos (hoje 87 abertos em 80 situações) e os avisos diários que viram o
+   resumo da semana, e cria o índice de um aviso aberto por situação.
+2. **Decidir (resíduo 14 da spec):** tirar o garçom da baixa recusada? Ele nunca baixa estoque no app, e com o limite
+   por pessoa e o aviso agrupado não consegue mais esconder a falha de verdade. Recomendação: tirar, junto com a 217.
+3. **Saber:** o sino continua aparecendo para todos até a rodada 217, que o deixa só para quem tem a permissão Jarvas.
+
+## W. Trilha de eventos do Jarvas honesta (rodada 220)
+
+1. **[feito em 2026-12-21, com a sua autorização, depois do deploy do app; conferido: as três funções iguais às da migration, uma versão de cada, a limpeza e a do nome fechadas a quem está logado, a coluna do login, a coluna processado fora, a gerência sem alterar nem apagar, os dois limites de tamanho, os dois gatilhos ligados, a limpeza agendada todo dia às 7h30 UTC, o vigia sem diferença e com a 20270220 registrada. Agora: recarregar as abas do caixa e do celular]** **Aplicar a migration `20270220_jarvas_trilha_de_eventos` depois do deploy do app** e recarregar as abas do caixa e do
+   celular abertas antes do deploy. O app novo funciona com e sem ela.
+2. **Saber:** a limpeza roda todo dia às 4h30 de Brasília e apaga os eventos com mais de 90 dias (o registro de quem viu
+   o CPF fica 1 ano). Na primeira vez, apaga quase todos os eventos de hoje, que são de julho a setembro; o motor do
+   Jarvas lê só 7 dias e nenhuma tela muda.
+3. **Opcional, escrita em produção:** limpar o nome dos 3 eventos de cliente antigos e corrigir as 49 atividades do
+   celular gravadas com os argumentos trocados, com as consultas prontas da seção 9 de `specs/jarvas-trilha-de-eventos.md`.
+4. **Ficaram no backlog:** um estabelecimento fazer as gravações de outro falharem plantando números (TD054, agora
+   alto, provado na rodada 220), o CPF inteiro no "CPF na nota" e pela API (TD056) e o usuário de acesso trocável
+   (TD057).
+
+## V. Nota fiscal (NFC-e): o caminho até a primeira nota (raio-x de 2026-12-20)
+
+Relatório completo em `docs/09_BACKLOG/raio-x-nota-fiscal-2026-12-20.md` (caminho de 13 passos, 14 frentes, perguntas
+ao contador e custo) e os 76 achados em `raio-x-nota-fiscal-2026-12-20-achados.md`.
+
+1. **Decidido (2026-12-21):** o pacote libera a nota (o adicional `nfe` sai do caminho); sem internet, a nota sai
+   depois, com a hora do envio; **nenhuma nota de teste é emitida até haver um cliente real**.
+2. **Quando houver o cliente real:** o certificado A1 e-CNPJ dele (pago por ele), a Inscrição Estadual, o
+   credenciamento como emissor de NFC-e e o CSC no portal da Receita Estadual (gratuitos).
+3. **Mandar ao contador** as 12 perguntas da seção "Perguntas ao contador" do relatório (Inscrição Estadual e
+   regime, sequência de numeração, tabela de impostos por grupo de produto, IBS e CBS para o Simples em 2027,
+   taxa de serviço, cortesia, nota sem internet, inutilização, série de teste, cancelamento, tributos
+   aproximados, cartão e vale refeição).
+4. **Decidir depois:** reenvio das notas pelo servidor com pg_cron; CNPJ da Kora como responsável técnico;
+   travar a nota para o regime normal até IBS e CBS; nota fiscal no delivery (sessão do delivery).
+
 ## U. Cadastro do cardápio pelo PDF com o Jarvas (rodada 218)
 
-1. **Aplicar a migration `20270218_jarvas_importacao_de_cardapio` depois do deploy do app.** O app novo funciona
+1. **[feito em 2026-12-21, com a sua autorização, depois do deploy do app; conferido: as cinco funções iguais às da migration, uma versão de cada, só para quem está logado (a de quem pode cadastrar, nem isso), as duas tabelas com RLS e a regra de isolamento, só leitura para quem está logado, o vigia sem diferença e com a 20270218 registrada]** **Aplicar a migration `20270218_jarvas_importacao_de_cardapio` depois do deploy do app.** O app novo funciona
    com e sem ela; sem ela, a importação recusa (falha fechada). Nada aparece para quem usa até a rodada 217
    pôr o botão no painel do Jarvas.
 2. **Publicar a função `jarvas-ler-cardapio`** (`supabase functions deploy jarvas-ler-cardapio --no-verify-jwt`),
