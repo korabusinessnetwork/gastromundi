@@ -877,8 +877,27 @@ pronto.
   desligada continua mandando ao administrador. Prova: `limiteJarvas.test.js`, "integração da rodada 221: o login
   com o cargo antigo" (visto falhando antes), e o teste "o bloco marcado sem permissão nunca vira zero" passou a
   esperar o texto novo, sem deixar de conferir que nada das contas vai.
-- **Ordem de publicação** (seção 10): a 216 e a 221 entram juntas na main depois da avaliação com a chave na
-  máquina do dono (agora 28 casos, com `JARVAS_SO_CONTAR=1` antes para a contagem gratuita); depois do deploy do
-  app, a migration 20270221; por último, com a regra de alerta do Sentry conferida (seção 7 da spec da 216), a
-  função `jarvas-assistente`.
+- **Ordem de publicação** (seção 10), mudada pelo dono em 2026-12-21. A avaliação com a chave precisa da máquina
+  do dono, e nenhum computador estava ligado à sessão. O dono escolheu mesclar a 216 e a 221 na main sem esperar a
+  avaliação e aplicar a 20270221 depois do deploy do app. As duas coisas não mudam a função de produção, que é
+  publicada à mão. O que continua preso é só a publicação da função `jarvas-assistente`, que espera duas coisas:
+  - a avaliação na máquina do dono (28 casos, com `JARVAS_SO_CONTAR=1` antes para a contagem gratuita), com 28 de 28;
+  - a regra de alerta do Sentry conferida (seção 7 da spec da 216).
 
+  Se a avaliação achar erro no retrato, a correção vai numa migration nova.
+- **Até a função sair**, o painel já mostra o texto novo ("Pergunta de outro assunto não é respondida e conta no
+  limite do dia") e a função de hoje ainda pode responder a outro assunto. O dono aceitou essa diferença ao escolher.
+- **As notas de atualização da função.** Na mesclagem entrou só o que vale sem a função nova. Os itens abaixo entram
+  no primeiro push depois de a função ser publicada:
+  - melhoria: "O Jarvas passa a responder só sobre o seu estabelecimento e sobre como usar o sistema. Pergunta de
+    outro assunto não é respondida e conta no limite do dia, e o painel avisa isso antes."
+  - melhoria: "Quando a pergunta é sobre uma tela do sistema, o Jarvas explica o caminho com os nomes que aparecem
+    na tela."
+  - melhoria: "Quando o Jarvas fica fora do ar por um problema na conta da IA, a tela diz isso, sem pedir para
+    tentar de novo, e a equipe de suporte é avisada."
+  - interno: "O Jarvas passou a usar um modelo de IA mais novo e mais barato."
+  - melhoria: "O Jarvas passa a contar o dia no horário do seu estabelecimento, deixa as vendas canceladas de fora e
+    responde quanto tem na gaveta, quanto entrou no Pix, o que vence esta semana e como está a semana contra a
+    passada."
+  - melhoria: "Quando o Jarvas não consegue ler os números, ele avisa em vez de dizer zero. E ele respeita as
+    permissões de cada pessoa: quem não vê o Financeiro não recebe as contas pela conversa."

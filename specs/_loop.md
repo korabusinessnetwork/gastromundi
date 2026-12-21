@@ -1,3 +1,20 @@
+## Rodadas 216 e 221, o Jarvas só fala do negócio e com os números certos, 2026-12-21
+- 216: o assistente responde só sobre o estabelecimento e o sistema, recusa outro assunto contando no limite do
+  dia, trata histórico forjado e instrução escondida em nome como dado, passa ao Haiku 5.5 e diz quando a IA está
+  fora do ar por configuração, avisando o suporte com intervalo. Spec: specs/jarvas-so-fala-do-negocio.md.
+- 221, construída sobre a 216 por decisão do dono: `jarvas_retrato_do_negocio` (dia no horário de Brasília, venda
+  cancelada fora, gaveta, Pix, contas da semana, semana contra a passada, cada bloco só para quem vê a tela dele),
+  contexto enxuto para a IA e contagem de uso por estabelecimento e por dia sem o texto da pergunta, apagada em 90
+  dias. Spec: specs/jarvas-numeros-certos.md.
+- Construção, revisão e revisão de segurança com três focos e verificadores nas duas, com os ajustes revisados até a
+  aprovação. Na integração, o login com o cargo antigo passou a pedir para entrar de novo, com o teste visto falhando
+  antes.
+- Migration 20270221, cenário 112. Produção conferida só lendo: nenhum objeto da 20270221, vigia sem diferença,
+  último aceite a 20270219.
+- Verificação com a main junta (218, 219 e 220): lint sem erro, suíte 551 arquivos e 8347 testes, build limpo,
+  cenários 1810 conferências e 0 falhas. CI do PR #312 verde.
+- Decisão do dono: mesclar sem esperar a avaliação com a chave; a função nova espera a avaliação (28 de 28) e a
+  regra de alerta do Sentry.
 ## Rodada 219, avisos do Jarvas que valem a pena, 2026-12-21
 - Frente 1 do raio-x do Jarvas. Decisões do dono: estoque não controlado decidido automaticamente (convite quando nada
   é controlado); no sino só os avisos que pedem ação, alta, queda e previsão de faturamento num resumo semanal; o

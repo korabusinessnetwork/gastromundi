@@ -522,3 +522,11 @@ testes do Jarvas):
 4. **Chave ausente sem aviso.** O `index.ts` chama `avisarConfiguracao(chaveDaIaAusente())` antes do 503; o
    aviso não leva o nome da variável nem valor nenhum.
 
+
+## 13. Ordem mudada pelo dono (2026-12-21)
+O passo 2 da seção 7 deixou de esperar a avaliação. Para rodar, a avaliação precisa da máquina do dono, e
+nenhum computador estava ligado à sessão. O dono escolheu mesclar a 216 e a 221 juntas na `main` e aplicar a
+20270221 depois do deploy do app. A função `jarvas-assistente` continua presa aos passos 1 e 6, agora com os 28
+casos da 221. Até ela subir, o painel avisa uma regra que a função no ar ainda não cumpre, e o dono aceitou isso
+ao escolher. As notas de atualização da função ficaram guardadas na integração da spec da 221
+(`specs/jarvas-numeros-certos.md`) e entram no primeiro push depois da publicação.

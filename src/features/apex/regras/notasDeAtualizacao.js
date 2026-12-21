@@ -20,6 +20,15 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-21",
+    titulo: "Jarvas novo pronto por dentro, só sobre o estabelecimento e com os números certos",
+    itens: [
+      { tipo: "melhoria", texto: "O painel do Jarvas diz do que ele fala, o seu estabelecimento e o sistema, e avisa que pergunta de outro assunto conta no limite do dia." },
+      { tipo: "interno", texto: "O Jarvas novo ficou pronto por dentro: só fala do estabelecimento e do sistema, usa um modelo de IA mais novo e mais barato, traz os números certos do dia e respeita as permissões de cada pessoa. Ele entra no ar numa próxima atualização, depois de um teste final." },
+      { tipo: "interno", texto: "Os números do Jarvas novo e a contagem de uso por dia, sem o texto das perguntas, passaram a valer no banco em uso." },
+    ],
+  },
+  {
     data: "2026-12-20",
     titulo: "Permissão do Jarvas na tela de Usuários e diagnósticos completos do Jarvas e da nota fiscal",
     itens: [
@@ -55,13 +64,6 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Uma retirada maior que o dinheiro na gaveta é recusada também pelo sistema, e não só pela tela." },
       { tipo: "melhoria", texto: "Abrir Caixa e Fechar Caixa aparecem só para quem pode usar, e quem não pode vê só se o caixa está aberto ou fechado." },
       { tipo: "corrigido", texto: "Se a internet cair no meio do fechamento do caixa, a tela não afirma mais que o fechamento não foi registrado: ela confere e manda ver em Relatório, Fechamentos." },
-      { tipo: "melhoria", texto: "O Jarvas passa a responder só sobre o seu estabelecimento e sobre como usar o sistema. Pergunta de outro assunto não é respondida e conta no limite do dia, e o painel avisa isso antes." },
-      { tipo: "melhoria", texto: "Quando a pergunta é sobre uma tela do sistema, o Jarvas explica o caminho com os nomes que aparecem na tela." },
-      { tipo: "melhoria", texto: "Quando o Jarvas fica fora do ar por um problema na conta da IA, a tela diz isso, sem pedir para tentar de novo, e a equipe de suporte é avisada." },
-      { tipo: "interno", texto: "O Jarvas passou a usar um modelo de IA mais novo e mais barato." },
-      { tipo: "melhoria", texto: "O Jarvas passa a contar o dia no horário do seu estabelecimento, deixa as vendas canceladas de fora e responde quanto tem na gaveta, quanto entrou no Pix, o que vence esta semana e como está a semana contra a passada." },
-      { tipo: "melhoria", texto: "Quando o Jarvas não consegue ler os números, ele avisa em vez de dizer zero. E ele respeita as permissões de cada pessoa: quem não vê o Financeiro não recebe as contas pela conversa." },
-      { tipo: "interno", texto: "Contagem de uso do Jarvas por estabelecimento e por dia, sem o texto das perguntas, apagada em 90 dias." },
       { tipo: "interno", texto: "Abrir e fechar o caixa pelo próprio sistema e a gaveta conferida passaram a valer no banco em uso." },
       { tipo: "melhoria", texto: "Mudar a quantidade em estoque de um subproduto passa a pedir a senha de um gerente ou admin, a mesma da tela de Estoque, e fica registrado quem liberou. Mudar nome, preço ou mínimo continua sem senha." },
       { tipo: "corrigido", texto: "Salvar um subproduto com a janela aberta enquanto uma venda baixava o estoque não volta mais a quantidade de antes." },
