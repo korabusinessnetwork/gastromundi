@@ -766,7 +766,12 @@ describe("ajuste da revisão de segurança da rodada 221: cada bloco com a permi
   });
 
   it("diz à IA que é falta de permissão, e onde o administrador libera, e não que a leitura falhou", () => {
-    expect(semPermissao("financeiro")).toBe("sem permissão: quem pergunta não tem a permissão Financeiro, que o administrador libera em Configurações, Usuários");
+    expect(semPermissao("financeiro")).toBe("sem permissão para ver as contas a pagar e a receber, com o que vence e o que venceu: quem pergunta não tem a permissão Financeiro, que o administrador libera em Configurações, Usuários");
+    // Avaliação das rodadas 216 e 221: o bloco diz o assunto que esconde, para
+    // "o que vence esta semana" não virar resposta sobre o estoque.
+    expect(semPermissao("relatorio")).toMatch(/^sem permissão para ver as vendas e os fechamentos: /);
+    expect(semPermissao("estoque")).toMatch(/^sem permissão para ver o estoque crítico: /);
+    expect(semPermissao("pdv")).toMatch(/^sem permissão para ver o caixa: /);
     expect(semPermissao("relatorio")).toContain("Relatórios");
     expect(semPermissao("estoque")).toContain("Estoque");
     expect(semPermissao("pdv")).toContain("Frente de Caixa (PDV)");
