@@ -27,7 +27,7 @@
 \set BETO '''c1130000-0000-0000-0000-000000000008'''
 \set SEM_LOJA '''O assistente só responde dentro de um estabelecimento.'''
 \set PLANO '''O plano do estabelecimento não inclui o Jarvas.'''
-\set MENSALIDADE '''O estabelecimento está bloqueado pela mensalidade.'''
+\set MENSALIDADE '''O estabelecimento está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.'''
 \set CARGO '''Só o administrador ou o gerente conversam com o Jarvas.'''
 \set PERMISSAO '''Seu usuário não tem a permissão Jarvas. O administrador libera em Configurações, Usuários.'''
 
@@ -436,3 +436,55 @@ SELECT teste.conferir((SELECT bool_and(p.prosecdef AND p.proconfig @> ARRAY['sea
                         WHERE p.oid IN ('public.jarvas_portas_do_login()'::regprocedure, 'public.jarvas_perguntas_restantes()'::regprocedure,
                                         'public.jarvas_contar_uso_do_painel(text, text)'::regprocedure, 'public.jarvas_consumir_pergunta()'::regprocedure)),
   '6. as quatro são SECURITY DEFINER com search_path fixo');
+
+-- 7. O voltar atrás da seção 10 do spec (ajuste da revisão, A-2), numa
+-- transação desfeita. As portas conferem o módulo antes do limite, então só
+-- devolver as 30 perguntas não devolve o Jarvas; o bloco do spec devolve o
+-- módulo jarvas e as 30 perguntas aos quatro planos que perderam, e a
+-- permissão Jarvas e o cargo continuam valendo.
+BEGIN;
+SELECT teste.funcionarios113();
+UPDATE public.tenants SET plano_codigo = 'alto' WHERE id = :A;
+UPDATE public.tenants SET plano_codigo = 'basico' WHERE id = :B;
+SAVEPOINT voltar_atras_antigo;
+UPDATE public.planos SET jarvas_perguntas_dia = 30;
+SELECT teste.como113('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.consumir113() AS antigo \gset
+RESET ROLE;
+ROLLBACK TO SAVEPOINT voltar_atras_antigo;
+SELECT teste.conferir(:'antigo'::jsonb = teste.recusa_das_portas113('sem_modulo', :PLANO),
+  '7. o voltar atrás antigo, só as 30 perguntas, deixava o plano Alto sem o Jarvas');
+
+-- O bloco da seção 10 do spec, letra por letra (o guard da migration confere).
+UPDATE public.planos SET jarvas_perguntas_dia = 30 WHERE codigo IN ('basico', 'simples', 'medio', 'alto');
+INSERT INTO public.planos_modulos (plano_codigo, modulo_codigo)
+SELECT p.codigo, 'jarvas' FROM public.planos p WHERE p.codigo IN ('basico', 'simples', 'medio', 'alto')
+ON CONFLICT (plano_codigo, modulo_codigo) DO NOTHING;
+
+SELECT teste.como113('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.consumir113() AS gil \gset
+SELECT teste.restantes113() AS restantes \gset
+SELECT public.tenant_atual_tem_modulo('jarvas') AS modulo \gset
+RESET ROLE;
+SELECT teste.conferir(:'gil'::jsonb = jsonb_build_object('permitido', true, 'usadas', 1, 'limite', 30, 'tenant_id', :A::uuid, 'dia', teste.hoje113()),
+  '7. depois do voltar atrás, o gerente do plano Alto pergunta de novo, com 30 por dia');
+SELECT teste.conferir(:'restantes'::jsonb = '{"liberado": true, "limite": 30, "usadas": 1, "restantes": 29, "motivo": null}'::jsonb,
+  '7. e as perguntas que restam dizem 29 de 30');
+SELECT teste.conferir(:'modulo'::boolean,
+  '7. a leitura do módulo que a função de borda nova faz também abre: não precisa republicar a função');
+SELECT teste.como113('gerente', :A, :GABI); SET LOCAL ROLE authenticated;
+SELECT teste.consumir113() AS gabi \gset
+RESET ROLE;
+SELECT teste.conferir(:'gabi'::jsonb = teste.recusa_das_portas113('sem_permissao', :PERMISSAO) AND teste.usadas113(:A) = 1,
+  '7. a permissão Jarvas continua valendo depois do voltar atrás, e a recusa não gasta');
+SELECT teste.como113('gerente', :B, :BETO); SET LOCAL ROLE authenticated;
+SELECT teste.consumir113() AS beto \gset
+RESET ROLE;
+SELECT teste.conferir((:'beto'::jsonb ->> 'permitido')::boolean AND (:'beto'::jsonb ->> 'limite')::int = 30,
+  '7. o gerente do plano Básico também pergunta de novo, com 30 por dia');
+SELECT teste.conferir((SELECT jsonb_object_agg(p.codigo, p.jarvas_perguntas_dia) FROM public.planos p)
+                        = '{"basico": 30, "simples": 30, "medio": 30, "alto": 30, "avancado": 50, "completo": 50}'::jsonb
+                      AND (SELECT count(*) FROM public.planos_modulos pm WHERE pm.modulo_codigo = 'jarvas') = 6
+                      AND (SELECT count(DISTINCT pm.plano_codigo) FROM public.planos_modulos pm WHERE pm.modulo_codigo = 'jarvas') = 6,
+  '7. o voltar atrás mexe só nos quatro planos: Avançado e Completo seguem com 50, e o módulo fica uma vez em cada plano');
+ROLLBACK;

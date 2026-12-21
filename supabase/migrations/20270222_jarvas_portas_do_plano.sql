@@ -99,10 +99,11 @@ BEGIN
   END IF;
 
   -- Com a mensalidade bloqueada o retrato do negócio recusa (20270221): a
-  -- pergunta não chega a ser contada.
+  -- pergunta não chega a ser contada. A frase diz onde resolver, como o
+  -- caixa, o estoque e os cancelamentos dizem.
   IF public.assinatura_ativa(v_tenant) IS NOT TRUE THEN
     RETURN jsonb_build_object('liberado', false, 'codigo', 'mensalidade',
-      'motivo', 'O estabelecimento está bloqueado pela mensalidade.', 'limite', 0);
+      'motivo', 'O estabelecimento está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.', 'limite', 0);
   END IF;
 
   -- O cadastro ativo do login neste estabelecimento: o funcionário desligado

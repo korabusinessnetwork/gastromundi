@@ -101,7 +101,8 @@ export const ERRO_INATIVO =
 
 export const ERRO_SEM_ESTABELECIMENTO_JARVAS = "O assistente só responde dentro de um estabelecimento.";
 export const ERRO_PLANO_SEM_JARVAS = "O plano do estabelecimento não inclui o Jarvas.";
-export const ERRO_MENSALIDADE_JARVAS = "O estabelecimento está bloqueado pela mensalidade.";
+export const ERRO_MENSALIDADE_JARVAS =
+  "O estabelecimento está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
 export const ERRO_CARGO_JARVAS = "Só o administrador ou o gerente conversam com o Jarvas.";
 export const ERRO_SEM_PERMISSAO_JARVAS =
   "Seu usuário não tem a permissão Jarvas. O administrador libera em Configurações, Usuários.";

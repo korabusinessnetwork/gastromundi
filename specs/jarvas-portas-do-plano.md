@@ -17,7 +17,11 @@ Para quem usa:
   Configurações, Usuários." em vez de receber a resposta da IA. A permissão é a mesma que o app mostra: a
   da pessoa, senão a do cargo no estabelecimento, senão o padrão do cargo.
 - **Recusa nunca gasta pergunta.** Plano sem o Jarvas, mensalidade bloqueada, cargo fora da gerência e
-  pessoa sem a permissão são recusados antes de contar.
+  pessoa sem a permissão são recusados antes de contar. Com a mensalidade bloqueada, a frase diz onde
+  regularizar, como no resto do app (seção 16).
+- **A tela de Usuários diz o que a permissão Jarvas libera**: conversar com o Jarvas e cadastrar o cardápio
+  pelo PDF, para gerente e administrador (seção 16). Antes dizia só o cardápio, e quem desligava a chave para
+  impedir a importação tirava a conversa sem saber.
 - **O painel sabe quantas restam sem gastar nenhuma** (`jarvas_perguntas_restantes`) e conta o que resolveu
   sem a IA (`jarvas_contar_uso_do_painel`): o menu, a sugestão e a recusa, só com o código da pergunta
   pronta, nunca o texto.
@@ -91,8 +95,8 @@ Por dentro:
 ## 4. Arquivos afetados
 - `supabase/migrations/20270222_jarvas_portas_do_plano.sql` (novo): planos, CHECK, as portas, o consumo, as
   perguntas que restam e a contagem do painel; termina com `vigia_aceitar('20270222_jarvas_portas_do_plano')`.
-- `scripts/cenarios-banco/113-jarvas-portas-do-plano.sql` (novo): 66 conferências (65 da construção e 1 do
-  ajuste 1).
+- `scripts/cenarios-banco/113-jarvas-portas-do-plano.sql` (novo): 73 conferências (65 da construção, 1 do
+  ajuste 1 e 7 do ajuste da revisão, o bloco 7 do voltar atrás).
 - `scripts/cenarios-banco/rodar.sh`: só a 20270222 na lista de reaplicação.
 - `supabase/schema.sql`: o CHECK nomeado em `planos` e as quatro funções no índice de funções.
 - `supabase/functions/_shared/guardaEntrada.ts`: as frases das portas, `permissaoJarvasEfetiva`,
@@ -104,6 +108,9 @@ Por dentro:
 - `src/features/jarvas/regras/portasDoJarvas.test.js` (novo): as regras e a fiação da função de borda.
 - `src/lib/jarvasPortasDoPlanoSqlGuard.test.js` (novo): o guard da migration.
 - `scripts/medir-tempo-do-retrato.sh` (novo): a medição de tempo.
+- `src/constants/roles.js` e `src/constants/roles.test.js`: só a descrição da permissão Jarvas na tela de
+  Usuários (ajuste da revisão, seção 16).
+- `supabase/functions/_shared/pacoteKora.js`: só o comentário sobre o Completo (ajuste da revisão).
 - `specs/jarvas-portas-do-plano.md`: este arquivo.
 
 ## 5. Contrato com a rodada 217
@@ -123,7 +130,8 @@ As duas funções existem só depois desta migration; até lá a 217 as trata co
   `usadas` e `restantes` vêm 0 e `motivo` traz a frase de tela:
   - sem estabelecimento: "O assistente só responde dentro de um estabelecimento."
   - plano sem o Jarvas: "O plano do estabelecimento não inclui o Jarvas."
-  - mensalidade: "O estabelecimento está bloqueado pela mensalidade."
+  - mensalidade: "O estabelecimento está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em
+    Configurações, Minha assinatura." (ajuste da revisão; antes, só a primeira frase)
   - cargo: "Só o administrador ou o gerente conversam com o Jarvas."
   - sem cadastro ativo ou sem a permissão: "Seu usuário não tem a permissão Jarvas. O administrador libera
     em Configurações, Usuários."
@@ -152,7 +160,7 @@ As duas funções existem só depois desta migration; até lá a 217 as trata co
 
 ## 6. Critérios de aceite
 G é `src/lib/jarvasPortasDoPlanoSqlGuard.test.js`, P é `src/features/jarvas/regras/portasDoJarvas.test.js`
-e Cen1 a Cen6 são os blocos do cenário 113. Nenhum teste chama a API nem o Sentry.
+e Cen1 a Cen7 são os blocos do cenário 113. Nenhum teste chama a API nem o Sentry.
 
 1. Avançado e Completo com 50 perguntas por dia e o módulo jarvas; Básico, Simples, Médio e Alto com 0 e sem
    o módulo; o módulo não duplica. Prova: Cen1 (3 conferências); G "Avançado e Completo com 50", "o módulo
@@ -200,7 +208,7 @@ e Cen1 a Cen6 são os blocos do cenário 113. Nenhum teste chama a API nem o Sen
     banco; motivo desconhecido cai na regra de antes. Prova: P "o consumo recusado pelas portas do banco"
     (5 casos).
 15. As frases das portas são iguais no banco e na função de borda, sem travessão e sem emoji. Prova: G
-    "frases" (2 casos); P "as frases das portas sem travessão e sem emoji"; `travessaoGuard` e `emojiGuard`
+    "frases" (3 casos, um do ajuste da revisão); P "as frases das portas sem travessão e sem emoji"; `travessaoGuard` e `emojiGuard`
     na suíte.
 
 **Vistos falhando antes:** G e P com 49 de 54 casos reprovando antes da migration e do código (a migration
@@ -317,8 +325,34 @@ no mesmo banco:
    Jarvas desligada para ele em Configurações, Usuários, recebe a frase da permissão e a contagem do dia não
    sobe; num estabelecimento de teste no Alto, a frase do plano.
 
-Voltar atrás: publicar a função anterior. A migration pode ficar; para devolver as 30 perguntas a todos os
-planos, `UPDATE public.planos SET jarvas_perguntas_dia = 30` (o CHECK aceita).
+**Voltar atrás** (corrigido no ajuste da revisão, seção 16). As portas conferem o módulo jarvas antes do
+limite, então devolver só as 30 perguntas (`UPDATE public.planos SET jarvas_perguntas_dia = 30`) não devolve o
+Jarvas a ninguém, e republicar a função de borda anterior também não, porque a porta fecha no banco. Para
+devolver o Jarvas ao Básico, ao Simples, ao Médio e ao Alto, com as 30 perguntas por dia de antes, com o
+autorizo do dono:
+
+```sql
+BEGIN;
+UPDATE public.planos SET jarvas_perguntas_dia = 30 WHERE codigo IN ('basico', 'simples', 'medio', 'alto');
+INSERT INTO public.planos_modulos (plano_codigo, modulo_codigo)
+SELECT p.codigo, 'jarvas' FROM public.planos p WHERE p.codigo IN ('basico', 'simples', 'medio', 'alto')
+ON CONFLICT (plano_codigo, modulo_codigo) DO NOTHING;
+COMMIT;
+```
+
+- Vale com a função de borda nova ou com a anterior: a nova passa a achar o módulo
+  (`tenant_atual_tem_modulo('jarvas')`) e a anterior não o confere. Não precisa republicar nada.
+- O Avançado e o Completo seguem com 50, e a permissão Jarvas e o cargo continuam valendo: o S-1 não reabre.
+- O módulo jarvas também libera nesses quatro planos o cadastro do cardápio pelo PDF (218), que eles não tinham
+  antes desta rodada, e o painel da 217 quando ela entrar. A tela lê os módulos do plano ao entrar no sistema:
+  quem já estava dentro vê a mudança depois de recarregar a página.
+- Não reaplicar a 20270222 depois disso: ela volta os quatro planos a 0 perguntas, e com o módulo e 0 a pessoa
+  lê "O plano do estabelecimento não inclui perguntas ao Jarvas." (seção 8).
+- Prova: cenário 113, bloco 7, numa transação desfeita. O bloco antigo deixava o gerente do Alto recusado pelo
+  módulo; com este, ele pergunta (1 de 30), as perguntas que restam dizem 29 de 30, a leitura do módulo da
+  função de borda abre, a gerente sem a permissão continua recusada sem gastar, o gerente do Básico pergunta,
+  e o Avançado e o Completo seguem com 50. O guard da migration confere que o cenário roda este bloco, letra
+  por letra.
 
 ## 11. O que o integrador acrescenta
 - A linha da 20270222 em `rodar.sh` e o trecho de `schema.sql` já estão na branch; a junção com a 217 e as
@@ -331,8 +365,10 @@ planos, `UPDATE public.planos SET jarvas_perguntas_dia = 30` (o CHECK aceita).
   reprova na branch.
 - **Na junção com a 217**, conferir na versão final dela que o painel só aparece para administrador ou
   gerente e que a frase do `motivo` chega à tela como vem (seção 15, ponto 4).
-- **Pendência do texto do pacote** (seção 12): `supabase/functions/_shared/pacoteKora.js` e a página de venda
-  dizem que o Completo vem sem o Jarvas; agora ele inclui o Jarvas com 50 perguntas livres por dia.
+- **O texto do pacote** (seção 16, ponto 4): nenhum texto de tela nem do cadastro diz que o Completo vem sem o
+  Jarvas. Os itens do pacote, que a página de venda e o cadastro mostram, não citam o Jarvas, nem para incluir
+  nem para tirar; só o comentário de código de `pacoteKora.js` dizia, e foi corrigido no ajuste da revisão.
+  Anunciar o Jarvas no pacote é um item novo em `PACOTE_KORA.itens`, decisão do dono, não pendência.
 - **Backlog**: o erro do Relatório com período de um ano em volume alto (seção 7), junto com a correção da
   RLS das vendas.
 
@@ -348,10 +384,13 @@ planos, `UPDATE public.planos SET jarvas_perguntas_dia = 30` (o CHECK aceita).
   catálogo deixam de ser contados por pergunta (o total do menu continua subindo). Fica só no próprio
   estabelecimento, abaixo do limite de 16 KB da linha, sem vazamento nem travamento. A correção é conferir o
   código contra o catálogo no banco, quando a 217 fixar o catálogo; hoje o catálogo mora no app da 217.
-- **O Completo agora tem o Jarvas**, pela decisão do dono, mas `supabase/functions/_shared/pacoteKora.js` e
-  a página de venda ainda dizem que o pacote é "sem o Jarvas", e todo estabelecimento novo do cadastro
-  sozinho nasce no Completo: cada um pode custar até R$ 37,20 por mês de IA no pior caso (50 perguntas, 31
-  dias, US$ 0,004, R$ 6). O texto do pacote é de outra frente.
+- **O Completo agora tem o Jarvas**, pela decisão do dono, e todo estabelecimento novo do cadastro sozinho
+  nasce no Completo: cada um pode custar até R$ 37,20 por mês de IA no pior caso (50 perguntas, 31 dias,
+  US$ 0,004, R$ 6). A página de venda e o cadastro não citam o Jarvas nos itens do pacote (seção 11); o
+  comentário de `pacoteKora.js` já diz que o Completo vem com ele.
+- **A linha da permissão Jarvas aparece em Configurações, Usuários, também no plano sem o Jarvas.** A descrição
+  diz o que a permissão libera (seção 16), mas não que ela depende do plano. Esconder a linha ou avisar do plano
+  é da tela de Usuários, fora do território desta rodada.
 - **O `DEFAULT 30` da coluna `jarvas_perguntas_dia`** ficou: um plano novo nasce com 30, mas sem o módulo
   não pergunta. Trocar para 0 é uma linha numa próxima migration, se o dono quiser.
 - **A leitura do cardápio pelo Jarvas (218)** gasta a pergunta do mesmo limite do dia; as portas do consumo
@@ -366,8 +405,8 @@ planos, `UPDATE public.planos SET jarvas_perguntas_dia = 30` (o CHECK aceita).
 Jarvas" (`UPDATE public.tenants SET plano_codigo = 'completo' WHERE id = :A;`). Com a decisão do dono, o
 Completo passa a ter o Jarvas, e o bloco 6 da 109 reprova ("6. no plano sem o Jarvas, ninguém importa").
 A correção é trocar `'completo'` por `'alto'` nessa linha. Não foi feita aqui (arquivo de outra rodada);
-foi conferida numa cópia local: com ela, a suíte inteira passa, 1876 de 1876 na construção e 1877 de 1877
-depois do ajuste 1 (seção 15).
+foi conferida numa cópia local: com ela, a suíte inteira passa, 1876 de 1876 na construção, 1877 de 1877
+depois do ajuste 1 (seção 15) e 1884 de 1884 depois do ajuste da revisão (seção 16).
 
 ## 14. Resultado da construção (2026-12-21)
 - `npm run lint`: limpo.
@@ -407,8 +446,9 @@ A revisão independente pediu um ponto obrigatório e cinco menores. Cada um foi
    statement_timeout = '15s'` na 20270118, e a medição usa `SET LOCAL ROLE`, que não aplica esse tempo.
    **Corrigido no texto** das seções 7, 11 e 12: com 300 vendas por dia, o Relatório de um ano dá erro na
    tela; levar ao backlog junto com a correção da RLS das vendas.
-6. **Menor: o texto do pacote diz que o Completo vem sem o Jarvas.** Confirmado em
-   `supabase/functions/_shared/pacoteKora.js`, fora do território. **Pendência do integrador** (seção 11).
+6. **Menor: o texto do pacote diz que o Completo vem sem o Jarvas.** O ajuste 1 deu isso como texto de tela
+   e da página de venda; **não era**: só o comentário de código de `supabase/functions/_shared/pacoteKora.js`
+   dizia, e foi corrigido no ajuste da revisão (seção 16, ponto 4).
 
 ### Critérios novos
 16. As perguntas que restam e a contagem do painel não executam para o `service_role`, e continuam
@@ -432,3 +472,75 @@ não tem estabelecimento" com a migration da construção. Os dois passaram depo
 - `npm run cenarios-banco` (Postgres local): 1793 passaram e 1 reprovou, o bloco 6 da 109 (item 1); com a
   linha da 109 trocada numa cópia de trabalho, 1877 de 1877. O cenário 113 tem 66 conferências, e a
   20270222 aplica duas vezes sem erro.
+
+## 16. Ajuste da revisão (2026-12-21)
+Pontos confirmados pelos verificadores da revisão de segurança (foco app) e pela última revisão da rodada.
+Cada um foi conferido no código antes de mexer. A 20270222 ainda não foi aplicada em produção e foi editada no
+lugar.
+
+1. **A-1 (baixa): a tela de Usuários dizia que a permissão Jarvas servia só para o cardápio pelo PDF.**
+   Confirmado: `PERMISSION_DESCRICOES.jarvas` era "Cadastrar o cardápio pelo PDF com o Jarvas. Vale para
+   gerente e administrador que também tenham Cadastro de produtos.", mostrada na matriz de cargos e no `title`
+   das permissões da pessoa (`UsuariosTab.jsx`), e desde esta rodada a mesma chave corta a conversa
+   (`decidirPortasDoJarvas` e `jarvas_portas_do_login`). **Corrigido**: "Conversar com o Jarvas e cadastrar o
+   cardápio pelo PDF. Vale para gerente e administrador, e o cardápio pede também Cadastro de produtos." A
+   rodada 217 não mexe nessa descrição (conferido só lendo na branch `rodada-217-ajuste1`).
+2. **A-2 (baixa): o voltar atrás da seção 10 não voltava.** Confirmado num banco local: depois do bloco antigo
+   (`UPDATE public.planos SET jarvas_perguntas_dia = 30`), o gerente do Alto continuava recusado pelo módulo.
+   **Corrigido no spec** (seção 10) com o bloco que devolve o módulo jarvas e as 30 perguntas aos quatro planos
+   que perderam, **provado no cenário 113, bloco 7**, numa transação desfeita, e amarrado ao spec pelo guard
+   da migration (o cenário roda o bloco do spec letra por letra). O voltar atrás não precisa republicar a
+   função de borda e não reabre o S-1: a permissão Jarvas e o cargo continuam valendo.
+3. **A-4 (baixa): a recusa pela mensalidade não dizia onde resolver.** Confirmado: a frase era "O
+   estabelecimento está bloqueado pela mensalidade.", na função de borda (`ERRO_MENSALIDADE_JARVAS`, que a
+   recusa do consumo mostra) e no `motivo` das portas, que as perguntas que restam devolvem e a contagem do
+   painel levanta. **Corrigido nos dois lados**: "O estabelecimento está bloqueado pela mensalidade. O dono ou o
+   gerente pode regularizar em Configurações, Minha assinatura.", o mesmo fim de frase do caixa, do estoque e
+   dos cancelamentos. Conferido por busca, na branch e na `rodada-217-ajuste1`: nada reconhece a recusa do
+   Jarvas pela frase antiga. A função de borda decide pelo `motivo` `mensalidade`, nunca pela frase, e a 217
+   mostra o `motivo` como vem; os outros lugares que comparam "O estabelecimento está bloqueado pela
+   mensalidade." leem as funções do caixa, do estoque, dos cancelamentos, do delivery e da importação do
+   cardápio, que não mudaram. A frase do retrato da 221 ("O estabelecimento está bloqueado pela mensalidade, os
+   números não podem ser lidos agora.") não mudou.
+4. **Menor: o spec dizia que `pacoteKora.js` e a página de venda dizem que o Completo vem sem o Jarvas.**
+   Conferido: nenhum texto de tela nem do cadastro diz isso. Os itens do pacote, que a página de venda
+   (`ApexPacote.jsx`) e o cadastro (`EtapaPacote.jsx` e `ApexCriarContaPage.jsx`) mostram, não citam o Jarvas,
+   nem para incluir nem para tirar; só o comentário de código de `supabase/functions/_shared/pacoteKora.js`
+   (linhas 11 e 15) dizia "sem o Jarvas". **Corrigido**: o comentário diz que o Completo vem com o Jarvas, com
+   50 perguntas livres por dia, e o custo do pior caso; as seções 11, 12 e 15 dizem o que é de verdade.
+
+Fica com o integrador, como antes: a troca de `'completo'` por `'alto'` na linha 272 do cenário 109 (seção 13)
+e a junção com a `main` (o commit `25ff8ad6`, em `limiteJarvas.ts` e nas notas de atualização).
+
+### Critérios novos
+19. A descrição da permissão Jarvas na tela de Usuários diz que ela libera conversar com o Jarvas e cadastrar o
+    cardápio pelo PDF, que vale para gerente e administrador e que o cardápio pede também Cadastro de produtos,
+    sem travessão e sem emoji. Prova: `src/constants/roles.test.js` "a descrição diz o que a permissão libera e
+    para quem vale (rodada 222)"; `travessaoGuard` e `emojiGuard` na suíte.
+20. O voltar atrás da seção 10 devolve o Jarvas: depois do bloco, o gerente do Alto pergunta com 30 por dia, as
+    perguntas que restam dizem 29 de 30, a leitura do módulo que a função de borda faz abre, a gerente sem a
+    permissão continua recusada sem gastar, o gerente do Básico pergunta, e o Avançado e o Completo seguem com
+    50, com o módulo uma vez em cada plano. Prova: Cen7 (7 conferências, a primeira mostrando que o bloco antigo
+    deixava o Alto recusado pelo módulo); G "o voltar atrás do spec é o que o cenário prova" (2 casos).
+21. A recusa pela mensalidade diz onde regularizar, igual no banco e na função de borda, e a frase curta de antes
+    não sobra na migration. Prova: P "a recusa pela mensalidade diz onde resolver, como no resto do app"; G "a
+    recusa pela mensalidade diz onde resolver, e a frase curta de antes não sobra" e "as recusas das portas são
+    as mesmas frases que a função de borda mostra"; Cen3b "com a mensalidade bloqueada, recusa antes de contar"
+    e Cen4 "com a mensalidade bloqueada: fechado", com a frase nova.
+22. O comentário do pacote e o spec dizem o que é de verdade sobre o Completo, sem mudar texto de tela. Prova:
+    leitura de `pacoteKora.js` e das seções 11, 12 e 15; nenhum arquivo de tela no diff.
+
+**Vistos falhando antes:** os 5 testes novos ou mudados reprovaram antes da correção, cada um pelo motivo certo:
+a descrição antiga em `roles.test.js`; a frase curta em P e em G; o spec sem o bloco do voltar atrás nos 2 casos
+de G. No banco, com a migration antes do ajuste e a frase nova no cenário, o 113 reprovou em "3b. com a
+mensalidade bloqueada, recusa antes de contar"; e o bloco antigo do voltar atrás, rodado sozinho no mesmo banco,
+reprovou em "7. depois do voltar atrás, o gerente do plano Alto pergunta de novo, com 30 por dia". Todos
+passaram depois da correção.
+
+### Resultado do ajuste da revisão
+- `npm run lint`: limpo.
+- `npm test`: 553 arquivos, 8405 testes, todos passando.
+- `npm run build`: limpo.
+- `npm run cenarios-banco` (Postgres local): 1800 passaram e 1 reprovou, o bloco 6 da 109 (seção 13); com a
+  linha da 109 trocada numa cópia de trabalho, sem commit e desfeita em seguida, 1884 de 1884. O cenário 113
+  tem 73 conferências, e a 20270222 aplica duas vezes sem erro.

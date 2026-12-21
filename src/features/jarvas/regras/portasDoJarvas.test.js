@@ -149,6 +149,15 @@ describe("rodada 222: o consumo recusado pelas portas do banco tem a frase de ca
       .toEqual({ segue: false, status: 403, mensagem: ERRO_SEM_ESTABELECIMENTO_JARVAS });
   });
 
+  it("a recusa pela mensalidade diz onde resolver, como no resto do app (ajuste da revisão)", () => {
+    // Antes chegava à tela só "O estabelecimento está bloqueado pela
+    // mensalidade.", sem dizer o que fazer; o caixa, o estoque e os
+    // cancelamentos mostram onde regularizar.
+    expect(ERRO_MENSALIDADE_JARVAS).toBe(
+      "O estabelecimento está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.",
+    );
+  });
+
   it("as frases das portas sem travessão e sem emoji", () => {
     for (const f of [ERRO_PLANO_SEM_JARVAS, ERRO_MENSALIDADE_JARVAS, ERRO_CARGO_JARVAS, ERRO_SEM_PERMISSAO_JARVAS, ERRO_SEM_ESTABELECIMENTO_JARVAS]) {
       expect(f).not.toContain("—");

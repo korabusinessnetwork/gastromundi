@@ -8,11 +8,14 @@
  * função de borda importa daqui (`../_shared/pacoteKora.js`) e o front importa
  * por `src/features/cadastro/regras/pacote.js`.
  *
- * Preço decidido pelo dono em 2026-11-30: R$ 89,90 por mês, sem o Jarvas.
+ * Preço decidido pelo dono em 2026-11-30: R$ 89,90 por mês.
  *
  * `planoCodigo` é o plano do catálogo `public.planos` com que o
  * estabelecimento nasce: `completo` (migration 20261226) libera todos os
- * módulos menos o Jarvas, que gera custo de IA por cliente e fica à parte.
+ * módulos e, desde a 20270222 (decisão 053, rodada 222), também o Jarvas,
+ * com 50 perguntas livres por dia. A IA gera custo por cliente: no pior caso,
+ * 50 perguntas em 31 dias custam uns R$ 37 por mês (specs/jarvas-portas-do-plano.md).
+ * Os itens abaixo, que a página de venda e o cadastro mostram, não citam o Jarvas.
  */
 export const PACOTE_KORA = Object.freeze({
   codigo: "kora-completo",

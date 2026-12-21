@@ -283,4 +283,36 @@ describe("20270222: frases", () => {
     }
     expect(mensagensDoConsumo()).toContain(ERRO_SEM_ESTABELECIMENTO_JARVAS);
   });
+
+  it("a recusa pela mensalidade diz onde resolver, e a frase curta de antes não sobra (ajuste da revisão)", () => {
+    expect(motivos()).toContain(
+      "O estabelecimento está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.",
+    );
+    expect(motivos()).not.toContain("O estabelecimento está bloqueado pela mensalidade.");
+  });
+});
+
+// Ajuste da revisão (A-2): o voltar atrás antigo da seção 10 do spec, só o
+// UPDATE das 30 perguntas, não devolvia o Jarvas, porque as portas conferem o
+// módulo antes do limite. O bloco novo devolve o módulo e as 30 perguntas aos
+// quatro planos que perderam, e o cenário 113 roda exatamente o mesmo texto.
+describe("20270222: o voltar atrás do spec é o que o cenário prova", () => {
+  const SPEC = readFileSync(join(RAIZ, "specs", "jarvas-portas-do-plano.md"), "utf8").replace(/\r/g, "");
+  const CENARIO = readFileSync(join(RAIZ, "scripts", "cenarios-banco", "113-jarvas-portas-do-plano.sql"), "utf8").replace(/\r/g, "");
+  const blocoDoSpec = () => {
+    const secao = SPEC.slice(SPEC.indexOf("## 10."), SPEC.indexOf("## 11."));
+    return secao.match(/```sql\nBEGIN;\n([\s\S]*?)COMMIT;\n```/)?.[1] ?? "";
+  };
+
+  it("o spec traz o bloco que devolve o módulo jarvas e as 30 perguntas aos quatro planos", () => {
+    const bloco = blocoDoSpec();
+    expect(bloco).toContain("UPDATE public.planos SET jarvas_perguntas_dia = 30 WHERE codigo IN ('basico', 'simples', 'medio', 'alto');");
+    expect(bloco).toMatch(/INSERT INTO public\.planos_modulos \(plano_codigo, modulo_codigo\)\nSELECT p\.codigo, 'jarvas' FROM public\.planos p WHERE p\.codigo IN \('basico', 'simples', 'medio', 'alto'\)\nON CONFLICT \(plano_codigo, modulo_codigo\) DO NOTHING;/);
+  });
+
+  it("o cenário 113 roda o mesmo bloco, letra por letra", () => {
+    const bloco = blocoDoSpec();
+    expect(bloco.length).toBeGreaterThan(0);
+    expect(CENARIO).toContain(bloco);
+  });
 });
