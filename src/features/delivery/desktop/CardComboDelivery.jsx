@@ -1,5 +1,6 @@
 import { LuPencil, LuLayers } from "react-icons/lu";
 import { formatarReais } from "@/features/delivery/deliveryAdmin";
+import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 
 // Card do combo no painel do delivery. Mesmo desenho do card de produto
 // (CardProduto): a chave do site ao lado do nome, porque tirar do ar é a
@@ -8,12 +9,13 @@ import { formatarReais } from "@/features/delivery/deliveryAdmin";
 export default function CardComboDelivery({ combo, isAdmin, salvando, onToggle, onEditar }) {
   const semPreco = !(Number(combo.preco_total) > 0);
   const noSite = !!combo.disponivel_delivery;
+  const foto = srcDaFoto(combo.foto_url);
 
   return (
     <div className="delivery-view__card">
       <div className="delivery-view__card-topo">
-        {combo.foto_url ? (
-          <img className="delivery-view__card-foto" src={combo.foto_url} alt={combo.nome} />
+        {foto ? (
+          <img className="delivery-view__card-foto" src={foto} alt={combo.nome} />
         ) : (
           <div className="delivery-view__card-emoji"><LuLayers aria-hidden="true" /></div>
         )}

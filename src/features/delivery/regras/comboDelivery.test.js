@@ -37,6 +37,13 @@ describe("camposComboDelivery", () => {
     expect(camposComboDelivery({ foto_url: "" })).toEqual({ foto_url: null });
   });
 
+  it("só a foto salva no bucket vai para o banco", () => {
+    expect(camposComboDelivery({ foto_url: "  https://x/c.jpg  " })).toEqual({ foto_url: "https://x/c.jpg" });
+    expect(camposComboDelivery({ foto_url: "javascript:alert(1)" })).toEqual({ foto_url: null });
+    expect(camposComboDelivery({ foto_url: "blob:https://app/1" })).toEqual({ foto_url: null });
+    expect(camposComboDelivery({ foto_url: 'https://x/a.jpg" onerror="x' })).toEqual({ foto_url: null });
+  });
+
   it("a chave do site é sempre verdadeiro ou falso", () => {
     expect(camposComboDelivery({ disponivel_delivery: 0 })).toEqual({ disponivel_delivery: false });
     expect(camposComboDelivery({ disponivel_delivery: "sim" })).toEqual({ disponivel_delivery: true });

@@ -4,7 +4,7 @@
 // sozinho, sem foto, sem descrição, e não aparecia na aba Delivery: para
 // tirar um combo só do site era preciso desativá-lo no PDV também.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/lib/supabase", async () => {
@@ -144,6 +144,55 @@ describe("SecaoCombosDelivery, o combo no painel do delivery", () => {
 
     expect(await within(janela).findByText("Imagem muito grande (máximo 8 MB).")).toBeInTheDocument();
     expect(atualizarComboDelivery).not.toHaveBeenCalled();
+  });
+
+  it("a prévia da foto escolhida aparece na janela", async () => {
+    const { user } = montar([combo()]);
+
+    await user.click(await screen.findByRole("button", { name: "Editar Combo Lanche" }));
+    const janela = screen.getByRole("dialog");
+    await user.upload(within(janela).getByLabelText("Escolher foto do combo"), new File(["x"], "a.png", { type: "image/png" }));
+
+    expect(within(janela).getByAltText("Prévia da foto do combo")).toHaveAttribute("src", "blob:previa");
+  });
+
+  it("arquivo que não é imagem não vira prévia", async () => {
+    const { user } = montar([combo()]);
+
+    await user.click(await screen.findByRole("button", { name: "Editar Combo Lanche" }));
+    const janela = screen.getByRole("dialog");
+    // fireEvent, e não user.upload: o seletor já filtra pelo accept, e aqui o
+    // arquivo chega por fora dele (arrastado ou com o filtro trocado).
+    fireEvent.change(within(janela).getByLabelText("Escolher foto do combo"), {
+      target: { files: [new File(["<script>alert(1)</script>"], "a.html", { type: "text/html" })] },
+    });
+
+    expect(await within(janela).findByText("Escolha um arquivo de imagem.")).toBeInTheDocument();
+    expect(within(janela).queryByAltText("Prévia da foto do combo")).not.toBeInTheDocument();
+  });
+
+  // Alerta do CodeQL no PR #286: o texto da foto ia direto para o src da
+  // imagem. Um endereço que o navegador executaria não chega à tela nem
+  // volta para o banco.
+  it("foto com endereço que executa código não chega ao src, nem no card nem na janela", async () => {
+    const { user, container } = montar([combo({ foto_url: "javascript:alert(1)" })]);
+
+    await screen.findByText("Combo Lanche");
+    expect(container.querySelector("img")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Editar Combo Lanche" }));
+    const janela = screen.getByRole("dialog");
+    expect(within(janela).queryByAltText("Prévia da foto do combo")).not.toBeInTheDocument();
+    expect(within(janela).queryByRole("button", { name: /Remover foto/ })).not.toBeInTheDocument();
+
+    await user.click(within(janela).getByRole("button", { name: "Salvar" }));
+    expect(atualizarComboDelivery).toHaveBeenCalledWith("c1", { foto_url: null, descricao: null });
+  });
+
+  it("a foto salva aparece no card", async () => {
+    montar([combo({ foto_url: "https://fotos/t1/combo-c1.jpg" })]);
+
+    expect(await screen.findByAltText("Combo Lanche")).toHaveAttribute("src", "https://fotos/t1/combo-c1.jpg");
   });
 
   it("quem não é gerente vê os combos, mas não mexe", async () => {

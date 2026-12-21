@@ -5,6 +5,8 @@
 // Cadastro de Combos; daqui só sai o que muda como o combo aparece no site.
 // ──────────────────────────────────────────────────────────────────
 
+import { fotoParaGravar } from "./fotoDoDelivery";
+
 /** Mesmo teto da descrição do produto no delivery (ModalProduto). */
 export const DESCRICAO_MAX = 280;
 
@@ -21,7 +23,9 @@ export function camposComboDelivery(campos) {
   const c = campos ?? {};
   const saida = {};
   if ("foto_url" in c) {
-    saida.foto_url = String(c.foto_url ?? "").trim() || null;
+    // Só a foto salva no bucket (http ou https) vai para o banco: o cardápio
+    // online põe esse texto no src da imagem.
+    saida.foto_url = fotoParaGravar(c.foto_url);
   }
   if ("descricao" in c) {
     saida.descricao = String(c.descricao ?? "").trim().slice(0, DESCRICAO_MAX) || null;

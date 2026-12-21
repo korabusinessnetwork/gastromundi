@@ -29,6 +29,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "No teste final, o Jarvas novo trocava a pergunta sobre o que vence pelo estoque quando a pessoa não tinha a permissão Financeiro. Agora ele avisa que falta essa permissão e onde o administrador libera." },
       { tipo: "corrigido", texto: "Cardápio online: combo com um subproduto desativado sai do site sozinho, como já acontecia com produto desativado." },
       { tipo: "melhoria", texto: "Aba Delivery: nova seção Combos, para tirar um combo só do cardápio online (ele continua à venda no PDV) e dar foto e descrição a ele. Sem descrição, o site mostra o que vem no combo." },
+      { tipo: "interno", texto: "A foto do produto e do combo no delivery só é mostrada e salva quando é um endereço de imagem de verdade, o que fecha um alerta de segurança." },
     ],
   },
   {

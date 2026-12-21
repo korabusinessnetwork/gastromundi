@@ -5,6 +5,7 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { enviarFotoProduto, ACCEPT_IMAGEM } from "@/features/delivery/dados/deliveryFotos";
 import { atualizarComboDelivery } from "@/features/delivery/dados/combosDelivery";
 import { camposComboDelivery, DESCRICAO_MAX } from "@/features/delivery/regras/comboDelivery";
+import { srcDaFoto } from "@/features/delivery/regras/fotoDoDelivery";
 
 // Como o combo aparece no cardápio online: foto e descrição. Nome, preço e
 // o que vem nele são do Cadastro de Combos, e a janela diz isso logo em
@@ -29,6 +30,7 @@ export default function ModalComboDelivery({ combo, tenant, onFechar, onSalvo })
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (!file.type?.startsWith("image/")) return setErro("Escolha um arquivo de imagem.");
     setErro("");
     setFotoFile(file);
     setFotoPreview(URL.createObjectURL(file));
@@ -40,7 +42,9 @@ export default function ModalComboDelivery({ combo, tenant, onFechar, onSalvo })
     setFotoUrl("");
   };
 
-  const temFoto = !!(fotoPreview || fotoUrl);
+  // Só endereço de imagem que o navegador não executa vai para o src.
+  const srcFoto = srcDaFoto(fotoPreview || fotoUrl);
+  const temFoto = !!srcFoto;
 
   const salvar = async () => {
     if (salvando) return;
@@ -104,7 +108,7 @@ export default function ModalComboDelivery({ combo, tenant, onFechar, onSalvo })
                 aria-label={temFoto ? "Trocar a foto do combo" : "Enviar uma foto do combo"}
               >
                 {temFoto ? (
-                  <img className="delivery-view__foto-preview" src={fotoPreview || fotoUrl} alt="Prévia da foto do combo" />
+                  <img className="delivery-view__foto-preview" src={srcFoto} alt="Prévia da foto do combo" />
                 ) : (
                   <div className="delivery-view__foto-vazia">
                     <LuImage size={26} />
