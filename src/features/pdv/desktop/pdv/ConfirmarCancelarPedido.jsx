@@ -13,12 +13,26 @@ import { COMANDA_NAO_APAGADA } from "@/features/comandas/dados/comandas";
 // fecha a tela: não há o que apagar no banco, nem motivo a guardar, nem
 // cancelamento a registrar. Antes ela virava "comanda:cancelar" e
 // "pedido.cancelado", e o Jarvas contava como cancelamento do operador.
+//
+// Ajuste da revisão de segurança (A-1): essa comanda pode ter itens no carrinho
+// que ainda não foram lançados, e sair dela descarta o carrinho. A janela diz
+// quantos itens somem e põe "Continuar no pedido" em primeiro lugar, como o
+// Voltar faz no mesmo caso; sem isso, a frase "Ela só sai da tela" dava a
+// entender que nada se perdia, e o carrinho sumia num toque.
 export default function ConfirmarCancelarPedido({ tela }) {
   const {
-    selected, currentUser, removePending, setConfirmCancelar, confirmCancelarMotivo,
+    selected, cartItems, currentUser, removePending, setConfirmCancelar, confirmCancelarMotivo,
     setConfirmCancelarMotivo, cancelandoComanda, setCancelandoComanda, handleBack, notify,
   } = tela;
   const soNaTela = selected?._virtual === true;
+  const qtdNoCarrinho = (Array.isArray(cartItems) ? cartItems : [])
+    .reduce((soma, item) => soma + (Number(item.qty) || 1), 0);
+  const descartaCarrinho = soNaTela && qtdNoCarrinho > 0;
+  const avisoSoNaTela = !descartaCarrinho
+    ? "Esta comanda ainda não foi salva e nada foi lançado nela. Ela só sai da tela."
+    : qtdNoCarrinho === 1
+      ? "Esta comanda ainda não foi salva. O item que ainda não foi lançado vai sumir."
+      : `Esta comanda ainda não foi salva. Os ${qtdNoCarrinho} itens que ainda não foram lançados vão sumir.`;
   return createPortal(
         <div
           {...fecharAoClicarFora(() => setConfirmCancelar(false))}
@@ -39,7 +53,7 @@ export default function ConfirmarCancelarPedido({ tela }) {
 
             <div className="pdv__modal-aviso pdv__confirm-aviso">
               {soNaTela
-                ? "Esta comanda ainda não foi salva e nada foi lançado nela. Ela só sai da tela."
+                ? avisoSoNaTela
                 : "Nada foi lançado ainda, então não precisa de senha. A comanda some da lista e isso não pode ser desfeito."}
             </div>
 
@@ -63,10 +77,12 @@ export default function ConfirmarCancelarPedido({ tela }) {
 
             <div className="pdv__confirm-acoes">
               <button
+                type="button"
+                autoFocus={descartaCarrinho}
                 onClick={() => setConfirmCancelar(false)}
                 className="pdv__modal-btn pdv__modal-btn--secundario pdv__confirm-btn"
               >
-                Voltar
+                {descartaCarrinho ? "Continuar no pedido" : "Voltar"}
               </button>
               <button
                 onClick={async () => {

@@ -2,7 +2,8 @@
 
 ## 1. Escopo
 Frente 4 do raio-x do Jarvas de 2026-12-20, achados E-1, E-5, E-7, E-3 e E-10. Uma migration
-(`supabase/migrations/20270220_jarvas_trilha_de_eventos.sql`) e quatro ajustes no app.
+(`supabase/migrations/20270220_jarvas_trilha_de_eventos.sql`) e quatro ajustes no app, mais duas telas de
+cliente no ajuste da revisão de segurança (seção 14).
 
 A trilha de eventos do Jarvas (`jarvas_eventos`) é prova em dois lugares: o alerta "N cancelamentos em 7
 dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou documento de um cliente
@@ -13,7 +14,10 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
   grava pelo app, a hora pela do banco e o número do evento (`id`) pelo próximo da sequência (ajuste 1 da
   revisão, seção 12); o valor mandado pelo navegador é ignorado. Antes de criar o gatilho, a migration
   confere que a sequência do número pertence à coluna e que o app pode usá-la, e para alto se não (ajuste 2
-  da revisão, seção 13). A regra de UPDATE da gerência sai, e duas regras RESTRICTIVE fecham UPDATE e DELETE. O payload ganha limite de 8192 bytes.
+  da revisão, seção 13). O evento guarda também o login de quem grava (`operator_auth_id`), que a admin não
+  troca na tela de Usuários (ajuste da revisão de segurança, seção 14). A regra de UPDATE da gerência sai, e
+  duas regras RESTRICTIVE fecham UPDATE e DELETE. O payload ganha limite de 8192 bytes, e `tipo` e `modulo`,
+  de 100 e 50 (seção 14).
 - **E-5, o nome do cliente sai.** `cliente.criado` deixa de levar o nome (o `cliente_id` basta), no app e no
   banco. Anonimizar o cliente tira o nome de todos os eventos dele por uma função do banco
   (`jarvas_eventos_sem_nome_do_cliente`, chamada pelo gatilho `clientes_anonimizado_limpa_eventos`).
@@ -22,10 +26,15 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
   índice dela saem, e `src/types/database.ts` acompanha.
 - **E-3, cancelamento de verdade.** A comanda aberta no quadrado vazio do PDV (a "virtual", que só existe na
   tela até alguém lançar item) só fecha a tela ao ser cancelada, sem apagar nada, sem registro de atividade e
-  sem evento. `excluirComanda` passa a conferir se alguma linha saiu do banco, e a janela de cancelar não
+  sem evento; com itens no carrinho, a janela diz quantos somem e põe "Continuar no pedido" em primeiro lugar
+  (seção 14). `excluirComanda` passa a conferir se alguma linha saiu do banco, e a janela de cancelar não
   registra cancelamento quando nenhuma saiu.
 - **E-10, a atividade do celular com o autor certo.** `useMobilePage.js` chamava `logAction` sem o usuário
   na frente; agora vai como no computador: quem fez, a ação e a frase que a tela de registros mostra.
+- **O CPF inteiro só com registro, nas telas de cliente** (ajuste da revisão de segurança, seção 14). A
+  edição do cliente no computador e o detalhe no celular mostravam o CPF inteiro a qualquer cargo, sem o
+  registro `cliente.documento_visualizado`. Agora as duas mostram o CPF oculto, como o detalhe do computador;
+  a gerência abre pelo Ver, que fica registrado, e a edição troca o CPF por "Trocar CPF".
 
 ## 2. Fora de escopo
 - **E-8 (o que acontece sem internet não vira evento):** dispensado pelo dono; deixa de importar quando a
@@ -33,8 +42,12 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
 - **O motor e a camada de dados do Jarvas** (`src/features/jarvas/dados/jarvas.js` e `jarvasEngine.js`),
   `jarvas_insights`, o `JarvasPanel` e as Edge Functions: são das rodadas 216 e 219. `emitirEvento` continua
   mandando `operator_id`; o banco passa a ignorá-lo, e a mudança no JS fica para quem é dono do arquivo.
-- **Lista de tipos aceitos** e limite de tamanho de `tipo` e `modulo`: o raio-x sugeriu, o pedido desta
-  rodada não pediu (resíduo).
+- **Lista de tipos aceitos:** o raio-x sugeriu, o pedido desta rodada não pediu (resíduo 5). O limite de
+  tamanho de `tipo` e `modulo` entrou no ajuste da revisão de segurança (seção 14).
+- **O CPF fora das telas de cliente** (a etapa "CPF na nota" do PDV e a leitura direta pela API) e o teto
+  de gravações por estabelecimento: frentes próprias (resíduos 10 e 5).
+- **Travar a troca e o reaproveitamento do usuário de acesso** (tela de Usuários, `manage-user`, tabela
+  `users`): fora do território; a trilha resolve pelo login (resíduo 11).
 - **Tabela própria para a trilha de quem viu o CPF:** o raio-x sugeriu; a decisão do dono foi manter o evento
   com retenção de 1 ano e a trilha só de inserção.
 - **Limpar as linhas antigas da produção** (os 3 eventos com nome, as 49 atividades trocadas): escrita em
@@ -61,12 +74,18 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
     `insert_auth`, `select_gerencia`, `update_gerencia` e a RESTRICTIVE `tenant_isolation`; dono `postgres`,
     sem FORCE RLS.
   - Autores: desde 2026-07-08 todo `operator_id` é um `users.username` (23 linhas de 2026-07-07 não batem
-    com ninguém de hoje). O gatilho grava o mesmo formato que o app já mandava.
+    com ninguém de hoje). O gatilho grava o mesmo formato que o app já mandava. O `users.username`, porém,
+    não identifica a pessoa: a admin troca na tela de Usuários, e quem sai deixa o usuário livre para outro
+    funcionário. Por isso o evento guarda também o login (ajuste da revisão de segurança, seção 14).
   - `users_select_self` deixa cada login ler a própria linha em `users`: o gatilho do autor roda com o login
     de quem grava, como o de `operator_logs`.
   - 3 eventos `cliente.criado` com a chave `nome` (de 2026-07-24 a 2026-08-10); 49 atividades com `action_type` `[object Object]` (22 de
     `comanda:abrir`, 27 de `itens:lancar`, de 2026-07-26 a 2026-12-05), nenhuma no arquivo; 246 dos 254
     eventos passaram de 90 dias.
+- **Lido na produção em 2026-12-21, só SELECT agregado** (ajuste da revisão de segurança): o maior `tipo`
+  tem 28 bytes e o maior `modulo`, 10 (15 tipos, 8 módulos, 254 linhas); 0 eventos
+  `cliente.documento_visualizado` e 19 `pedido.cancelado`; a coluna `operator_auth_id` ainda não existe (a
+  migration não foi aplicada).
 - **Decisões tomadas aqui:**
   - **Gatilho, não função de gravação.** Um gatilho BEFORE INSERT vale para a aba aberta antes do deploy sem
     mudar `emitirEvento` (que é da rodada 219) e não pode ser contornado por quem grava direto na tabela.
@@ -74,8 +93,9 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
     usuário; aqui não, porque o pedido é "o valor do navegador é ignorado". Fica `NULL`, e a gravação entra.
   - **A hora também é do banco.** Sem isso, um `created_at` no futuro deixava o evento fora da limpeza para
     sempre e dentro da janela de 7 dias do motor para sempre. O app nunca mandou `created_at`.
-  - **O gatilho nunca recusa.** Sem `RAISE`; a remoção do nome só acontece com payload objeto. Quem recusa é
-    o CHECK de tamanho, que nenhum evento de verdade alcança.
+  - **O gatilho nunca recusa.** Sem `RAISE`; a remoção do nome só acontece com payload objeto. Quem recusa são
+    os CHECKs de tamanho (payload, e `tipo` e `modulo` desde o ajuste da revisão de segurança), que nenhum
+    evento de verdade alcança.
   - **RESTRICTIVE para UPDATE e DELETE**, além de tirar a regra da gerência: tirar a regra já fechava o
     UPDATE, mas uma regra permissiva nova (por exemplo, FOR ALL) reabriria em silêncio. É o mesmo padrão das
     tabelas de histórico (20261217). O dono do banco e o service role continuam passando, e são eles que
@@ -120,28 +140,67 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
     local até o tempo real chegar (resíduo 7).
   - **Comanda virtual sem motivo.** O motivo de um cancelamento que não fica registrado em lugar nenhum seria
     pergunta inútil; a janela diz o que acontece e o botão já vem ligado.
+  - **O login no evento, e não uma trava na tela de Usuários** (ajuste da revisão de segurança, B-1). A
+    coluna `operator_auth_id` recebe o `auth.uid()` de quem grava pelo app, sem condição, no mesmo gatilho
+    do autor; o app não troca o login (gatilho `users_auth_id_so_servidor`, 20270118). Trocar ou
+    reaproveitar o usuário de acesso deixa de mudar quem viu o CPF ou quem cancelou. Travar a troca de
+    usuário exigiria mexer em `users`, na tela de Usuários e no `manage-user`, fora do território (resíduo
+    11). Cópia do nome na hora não resolveria: o `operator_id` já é essa cópia, e é ela que a admin forja.
+  - **Sem chave estrangeira no login.** O registro de quem viu o CPF fica 1 ano, também depois que a pessoa
+    sai; uma chave com `auth.users` apagaria o login junto, ou impediria excluir a conta. Sem valor padrão
+    e sem índice: só o gatilho preenche, e a consulta de quem viu o CPF filtra por tipo e cliente.
+  - **`tipo` até 100 bytes e `modulo` até 50, sem teto por estabelecimento** (B-3). O maior de verdade tem
+    29 e 10. O CHECK é da tabela e vale também para o servidor. Validado nas linhas que já existem, como o
+    do payload: a tabela é pequena e a migration roda numa transação só, então `NOT VALID` e `VALIDATE`
+    separados não encurtariam o bloqueio. O teto de gravações por estabelecimento e intervalo ficou de fora:
+    um gatilho que conta antes de cada gravação teria de recusar, e a recusa derrubaria calada justamente o
+    registro de quem viu o CPF; e o volume por login sem limite é de plataforma, vale para
+    `operator_logs` e as outras tabelas que o app grava (resíduo 5).
+  - **O CPF oculto também na edição e no celular** (B-2). Mesmo componente do detalhe
+    (`DocumentoProtegido`) e a mesma régua (`ehGerencia`). Na edição, "Trocar CPF" abre o campo vazio; sem a
+    troca, o documento nem vai para o banco ao salvar. CNPJ continua no campo, como já aparecia inteiro.
+  - **Comanda virtual com itens no carrinho: a janela diz quantos somem** (A-1), com "Continuar no pedido"
+    no lugar de "Voltar" e com o foco nele. Sem "Lançar" na janela: quem tocou em cancelar quer cancelar, e
+    quem desiste volta ao pedido e lança dali, num toque.
   - **A frase do celular igual à do computador** (`Comanda aberta: 12`, `Itens lançados na Comanda 12 · 1
     tipo(s) · R$ 60,00`), com `name` e `role`: a tela de registros mostra `payload.msg`, e sem ela mostraria
     o código da ação.
 
 ### Por que a janela de cancelar é intuitiva
-- A comanda que nunca foi salva diz isso em uma frase ("Esta comanda ainda não foi salva e nada foi lançado
-  nela. Ela só sai da tela.") e não pede motivo: a pessoa entende que não perde nada e sai em um toque.
+- A comanda que nunca foi salva, com o carrinho vazio, diz isso em uma frase ("Esta comanda ainda não foi
+  salva e nada foi lançado nela. Ela só sai da tela.") e não pede motivo: a pessoa entende que não perde
+  nada e sai em um toque.
+- Com itens no carrinho, a janela diz a perda antes do toque ("Esta comanda ainda não foi salva. Os 8 itens
+  que ainda não foram lançados vão sumir."), e o primeiro botão, já com o foco, é "Continuar no pedido",
+  como no Voltar ao lado. Descartar continua a um toque, mas só depois de ler o que some (ajuste da revisão
+  de segurança).
 - A comanda salva continua como antes: motivo obrigatório, botão desligado até preencher.
 - Quando a comanda já não estava aberta (fechada ou cancelada em outro aparelho), a tela não finge sucesso:
   diz "Nada foi cancelado, esta comanda já não está aberta. Ela pode ter sido fechada ou cancelada em outro
   aparelho." e volta para a lista, como a janela com senha já faz no mesmo caso.
 
+### Por que a edição do cliente e o celular continuam intuitivos
+- O CPF aparece igual em todo lugar: oculto, com o miolo para conferir de quem é, e o Ver da gerência ao
+  lado, que diz no próprio título que fica registrado.
+- Corrigir o CPF é um botão com o nome da ação ("Trocar CPF"), que abre o campo vazio e diz em uma frase o
+  que acontece se ficar em branco; "Manter o atual" desfaz a troca. Quem só quer mudar o telefone salva sem
+  tocar no documento.
+
 ## 4. Arquivos afetados
 - `supabase/migrations/20270220_jarvas_trilha_de_eventos.sql` (nova)
-- `scripts/cenarios-banco/111-jarvas-trilha-de-eventos.sql` (novo, 65 conferências: 49 na construção, 7 no ajuste 1 e 9 no ajuste 2)
-- `src/lib/jarvasTrilhaDeEventosSqlGuard.test.js` (novo, 22 testes: 19 na construção, 1 no ajuste 1 e 2 no ajuste 2)
-- `src/types/database.ts` (só `jarvas_eventos`: sem `processado`)
+- `scripts/cenarios-banco/111-jarvas-trilha-de-eventos.sql` (novo, 88 conferências: 49 na construção, 7 no
+  ajuste 1, 9 no ajuste 2 e 23 no ajuste da revisão de segurança)
+- `src/lib/jarvasTrilhaDeEventosSqlGuard.test.js` (novo, 26 testes: 19 na construção, 1 no ajuste 1, 2 no
+  ajuste 2 e 4 no ajuste da revisão de segurança)
+- `src/types/database.ts` (só `jarvas_eventos`: sem `processado`, com `operator_auth_id`)
 - `src/features/clientes/dados/clientes.js` e `clientes.test.js` (`cliente.criado` sem o nome)
 - `src/features/comandas/dados/comandas.js` e `comandas.test.js` (novo) (`excluirComanda` e
   `COMANDA_NAO_APAGADA`)
 - `src/features/pdv/desktop/pdv/ConfirmarCancelarPedido.jsx` e `ConfirmarCancelarPedido.test.jsx` (novo)
 - `src/pages/mobile/hooks/useMobilePage.js` e `useMobilePage.test.jsx`
+- Ajuste da revisão de segurança: `src/features/clientes/desktop/ClienteEdicao.jsx`, `ClientesView.jsx`
+  (passa a régua do Ver para a edição), `ClientesView.css` e `ClientesView.test.jsx`;
+  `src/pages/mobile/modulos/clientes/ClientesModulo.jsx` e `ClientesModulo.test.jsx` (novo)
 - `docs/03_REGRAS_DE_NEGOCIO/JARVAS.md` (seção nova "Trilha de eventos")
 - Fora do território listado, só teste: os bancos falsos de `src/context/AppContext.cancelarComandaEItem.test.jsx`,
   `AppContext.offlinePontaAPonta.test.jsx` e `AppContext.vendaDaFilaNuncaSome.test.jsx` passaram a devolver
@@ -213,7 +272,7 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
 16. Cancelar a comanda que só existe na tela só fecha a tela: não pede motivo, não apaga nada no banco, não
     registra atividade nem cancelamento. Prova: `ConfirmarCancelarPedido.test.jsx`, "diz que nada foi salvo e
     não pede motivo" e "só fecha a tela: não apaga nada no banco, não registra atividade nem cancelamento"
-    (vistos falhando).
+    (vistos falhando). A frase "Ela só sai da tela" vale só com o carrinho vazio; com itens, critério 29.
 17. `excluirComanda` pede de volta o id apagado; zero linhas volta com `COMANDA_NAO_APAGADA`; a recusa do
     banco e a falha de rede passam como vieram. Prova: `comandas.test.js` (5 testes; "pede de volta o id da
     linha apagada" e "quando nenhuma linha saiu..." vistos falhando).
@@ -257,6 +316,59 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
     limpa", "11. e a loja A grava de novo, sem chave repetida, inclusive quem viu o CPF" (vista falhando numa
     cópia sem a correção) e "11. e a correção não mexe na contagem quando ela já está à frente".
 
+25. **(Ajuste da revisão de segurança, B-1.)** O evento guarda o login de quem grava pelo app
+    (`operator_auth_id`, o `auth.uid()`), sem condição; o que o navegador manda não vale. Trocar ou
+    reaproveitar o usuário de acesso não muda quem viu o CPF nem quem cancelou, cruzando pelo login. Prova:
+    cenário 111, bloco 12, "12. os dois registros de quem viu o CPF e os 5 cancelamentos guardam o login da
+    admin (o defeito)" (visto falhando com a migration anterior), "12. a admin tira o usuário do gerente e
+    assume o dele, como a tela de Usuários deixa", "12. e depois devolve o usuário do gerente e passa o
+    antigo dela para o caixa", "12. pelo usuário de acesso, a trilha aponta hoje o caixa e o gerente (por
+    isso o login)", "12. cruzando pelo login, os 7 eventos são da admin, com o nome de hoje", "12. a admin
+    exclui o gerente que saiu", "12. pelo usuário de acesso, o funcionário novo herdaria a trilha de quem
+    saiu", "12. pelo login, o registro continua do gerente que saiu, e não passa para o novo", "12. o caixa
+    manda o login da admin e grava (o gatilho nunca recusa)", "12. e o login gravado é o dele: o que o
+    navegador manda não vale", "12. quem não tem cadastro grava sem autor, mas com o login" e "12. o servidor
+    grava sem login, como antes"; no guarda, "o autor, a hora e o número do evento vêm do banco..." (visto
+    falhando com "o autor, o login ou a hora do navegador ainda valem"), "o evento guarda o login de quem
+    grava pelo app, numa coluna que nasce antes do gatilho e não aponta para outra tabela" (visto falhando
+    com "sem a coluna do login"), a prova da regex "a conferência pega o login que não fica no evento, o do
+    navegador, a coluna depois do gatilho ou presa a outra tabela", e o teste dos tipos do app, que cobra
+    `operator_auth_id` (visto falhando).
+26. **(B-2.)** Na edição do cliente, o CPF já cadastrado aparece oculto para todo cargo; só a gerência vê o
+    número inteiro, pelo Ver, e o acesso fica registrado; salvar sem trocar não manda o documento; "Trocar
+    CPF" abre o campo vazio, e "Manter o atual" desiste. Prova: `ClientesView.test.jsx`, "o caixa abre a
+    edição e o CPF continua oculto, sem o número inteiro em lugar nenhum", "salvar sem trocar o CPF não mexe
+    no documento", "Trocar CPF abre o campo vazio, e o CPF novo é o que vai para o banco", "Manter o atual
+    desiste da troca, e o documento não vai para o banco" e "na edição, o gerente vê o CPF inteiro só pelo
+    Ver, e o acesso vai para o log" (os cinco vistos falhando).
+27. **(B-2.)** No celular, o detalhe do cliente mostra o CPF oculto; só a gerência abre pelo Ver, que fica
+    registrado; CNPJ aparece inteiro. Prova: `ClientesModulo.test.jsx`, "o caixa abre o cliente e vê o CPF
+    oculto, sem botão para abrir" e "o gerente toca em Ver, o CPF inteiro aparece e o acesso vai para o log"
+    (vistos falhando), e "CNPJ é de empresa e aparece inteiro, sem registro".
+28. **(B-3.)** `tipo` tem no máximo 100 bytes e `modulo`, 50; os maiores de verdade cabem; vale também para
+    o servidor. Prova: cenário 111, bloco 13, "13. o modulo de 1 MB é recusado (o defeito)" (visto falhando
+    com a migration anterior), "13. o modulo com 51 bytes é recusado", "13. o tipo com 101 bytes é
+    recusado", "13. o limite conta bytes, não letras (26 letras com acento são 52 bytes)", "13. o tipo com
+    100 bytes e o modulo com 50 entram", "13. o maior tipo e o maior modulo de verdade entram com folga" e
+    "13. o limite é da tabela: vale também para o servidor"; no guarda, "tipo e modulo têm limite de
+    tamanho, e reaplicar troca a regra em vez de falhar" (visto falhando) e a prova da regex "a conferência
+    pega o limite de tipo e modulo frouxo ou só no tipo".
+29. **(A-1.)** Cancelar a comanda que só existe na tela com itens no carrinho diz quantos itens somem, põe
+    "Continuar no pedido" primeiro e com o foco, só descarta com o "Sim, cancelar", e não registra nada.
+    Prova: `ConfirmarCancelarPedido.test.jsx`, "diz quantos itens ainda não lançados vão sumir, e não diz que
+    nada se perde", "com um item só, a frase fica no singular" e "Continuar no pedido fecha a janela e não
+    descarta nada" (os três vistos falhando), e "só descarta com o Sim, e sem registro nenhum, porque nada
+    foi para o banco". O resto do PDV não muda: `npx vitest run src/features/pdv src/pages/mobile
+    src/context` com 755 aprovados antes do ajuste e 762 depois.
+30. **(Revisão final.)** A pendência 4 traz as consultas prontas dos dois casos, e as do caso perigoso
+    funcionam como estão escritas: a conferência só de leitura lista as linhas plantadas, o DELETE pelo app
+    não apaga nada, e como dono do banco deixa a conferência limpa sem mexer na contagem. Prova: cenário
+    111, bloco 11, "11. a consulta da pendência 4 lista as linhas plantadas, inclusive a perto do fim do
+    bigint", "11. pelo app, o DELETE da pendência não apaga nada (por isso, no SQL Editor)", "11. depois do
+    DELETE, a conferência da seção 7 fica limpa sem o setval, e a contagem não anda" e "11. e a loja A grava
+    de novo, sem chave repetida, inclusive quem viu o CPF (caso perigoso)" (vista falhando numa cópia sem o
+    DELETE).
+
 ## 6. Edge cases
 - **Aba aberta antes do deploy, depois da migration:** grava eventos com as mesmas colunas de sempre; o banco
   troca o autor e a hora e tira o nome de `cliente.criado`, e nunca recusa. Anonimiza pelo mesmo UPDATE, e o
@@ -267,7 +379,11 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
 - **Login sem cadastro em `users`** (conta da plataforma num estabelecimento, por exemplo): grava sem autor.
 - **Comanda virtual com mesa ou cliente escolhidos:** nada disso foi para o banco; sair só fecha a tela.
 - **Comanda virtual com itens no carrinho ainda não lançados:** o cabeçalho mostra "Cancelar comanda" porque
-  nada foi lançado; a janela é a confirmação, e sair descarta o carrinho, como antes.
+  nada foi lançado; a janela diz quantos itens somem e põe "Continuar no pedido" primeiro (ajuste da revisão
+  de segurança), e o "Sim, cancelar" descarta o carrinho, como antes, sem registro.
+- **Comanda salva sem item lançado, com itens no carrinho:** como antes, a janela pede o motivo e diz que
+  isso não pode ser desfeito; o carrinho sai junto. O ajuste só mudou a comanda que nunca foi salva, a que
+  dizia que nada se perdia.
 - **Comanda salva sem item, cancelada sem internet:** como antes, a exclusão vai para a fila, e a tela
   registra (o evento falha calado sem rede; E-8 dispensado).
 - **Comanda fechada ou cancelada em outro aparelho antes do toque:** zero linhas, nada é registrado, a tela
@@ -307,6 +423,24 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
 - **(Ajuste 2.) Sequência que não pertence à coluna, ou que o app não pode usar:** a migration para ao
   aplicar, com a frase do que conferir, e nada é aplicado. Na produção, lido em 2026-12-20, as duas estão
   certas.
+- **(Revisão de segurança.) A admin troca o usuário de acesso de alguém, ou passa o usuário de quem saiu
+  para outro funcionário:** o `operator_id` dos eventos continua o texto daquela hora e, cruzado com
+  `users.username`, aponta a pessoa errada; cruzado pelo login (`operator_auth_id` com `users.auth_id`), dá
+  quem foi. A consulta da seção 7 cruza pelo login.
+- **(Revisão de segurança.) A admin dá a outra pessoa o mesmo cadastro** (troca nome e senha de um usuário
+  existente, sem criar outro): o login é o mesmo, e a trilha não separa as duas pessoas (resíduo 11).
+- **(Revisão de segurança.) Eventos de antes da migration e os do servidor:** sem login; só o `operator_id`.
+  Na produção, lido em 2026-12-21, não há nenhum `cliente.documento_visualizado`, então o registro de 1 ano
+  começa inteiro com o login.
+- **(Revisão de segurança.) Login cujo cadastro foi excluído:** o evento guarda o login mesmo assim (sem
+  chave estrangeira); a consulta mostra o usuário de acesso daquela hora e "sem cadastro hoje".
+- **(Revisão de segurança.) `tipo` ou `modulo` acima do limite:** recusado com `23514`, pelo CHECK, para o
+  app e para o servidor. Nenhum evento do app chega perto (29 e 10 bytes). O gatilho continua sem recusar
+  nada; quem recusa são os CHECKs de tamanho, como já era com o payload.
+- **(Revisão de segurança.) Na edição, o cliente tem CNPJ:** o campo vem preenchido, como antes, porque CNPJ
+  é de empresa e já aparece inteiro no detalhe. Trocar para CPF no seletor continua possível.
+- **(Revisão de segurança.) Na edição, "Trocar CPF" e salvar com o campo em branco:** o documento sai do
+  cadastro, como antes quando se apagava o campo; a frase debaixo do campo diz isso antes do toque.
 
 ## 7. Ordem segura de publicação
 1. **Deploy do app.** O app novo funciona com o banco de hoje (seção 6). Mesclar na `main` antes da migration
@@ -324,11 +458,32 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
           has_sequence_privilege('authenticated', pg_get_serial_sequence('public.jarvas_eventos', 'id'), 'USAGE, UPDATE') AS app_usa,
           (SELECT max(id) FROM public.jarvas_eventos) AS maior_id,
           (SELECT last_value FROM public.jarvas_eventos_id_seq) AS contagem;
+   SELECT count(*) AS coluna_login FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'jarvas_eventos' AND column_name = 'operator_auth_id';
+   SELECT conname FROM pg_constraint WHERE conrelid = 'public.jarvas_eventos'::regclass AND contype = 'c' ORDER BY conname;
    ```
    Esperado: o agendamento `30 7 * * *` ativo; regras `insert_auth`, `select_gerencia`, `sem_delete`,
    `sem_update` e `tenant_isolation` (as três últimas RESTRICTIVE), sem `update_gerencia`; 0; os dois gatilhos;
    `public.jarvas_eventos_id_seq`, verdadeiro, e `maior_id` menor ou igual a `contagem` (ajuste 2 da
-   revisão). Se `maior_id` passar da `contagem`, há ids plantados antes da migration: pendência 4.
+   revisão); 1; `jarvas_eventos_payload_tamanho` e `jarvas_eventos_tipo_modulo_tamanho` (ajuste da revisão de
+   segurança). Se `maior_id` passar da `contagem`, há ids plantados antes da migration: pendência 4.
+   **Quem viu o CPF de um cliente** (só leitura, quando precisar apurar), cruzando pelo login, que a troca de
+   usuário de acesso não muda (ajuste da revisão de segurança):
+   ```sql
+   SELECT e.created_at AS quando,
+          e.operator_id AS usuario_de_acesso_na_hora,
+          coalesce(u.name, 'sem cadastro hoje') AS pessoa,
+          u.username AS usuario_de_acesso_hoje,
+          u.role AS cargo_hoje,
+          e.operator_auth_id AS login
+     FROM public.jarvas_eventos e
+     LEFT JOIN public.users u ON u.auth_id = e.operator_auth_id AND u.tenant_id = e.tenant_id
+    WHERE e.tipo = 'cliente.documento_visualizado'
+      AND e.payload ->> 'cliente_id' = '<id do cliente>'
+    ORDER BY e.created_at DESC;
+   ```
+   Evento sem `login` é de antes da migration ou do servidor: só vale o `usuario_de_acesso_na_hora`, com a
+   ressalva de que ele pode ter sido trocado.
 4. **Recarregar as abas abertas** antes do deploy (caixa e celular), para a comanda virtual e a atividade do
    celular saírem do jeito novo.
 5. **Pendências do dono** (seção 9), se quiser limpar o passado.
@@ -395,7 +550,22 @@ migration reaplicada à mão sem erro. Migration ainda não aplicada no Supabase
    ```
    Antes, olhar o número: se o maior id for absurdo (perto de 9,2 quintilhões, o fim do `bigint`), não rodar
    o `setval`, porque a contagem acabaria e toda gravação falharia; apagar as linhas plantadas, que são
-   forjadas. É o mesmo caminho conferido no bloco 11 do cenário 111. Em 2026-12-20 não havia nada plantado.
+   forjadas. As linhas plantadas são as de id acima da contagem; as que a contagem já passou não travam
+   nada. Neste caso, nesta ordem, no SQL Editor (como dono do banco: as regras RESTRICTIVE de DELETE barram
+   o app, e pelo app o DELETE não apaga nada):
+   ```sql
+   -- 1. Conferir antes (só leitura): as linhas que serão apagadas.
+   SELECT id, tipo, tenant_id, created_at
+     FROM public.jarvas_eventos
+    WHERE id > (SELECT last_value FROM public.jarvas_eventos_id_seq)
+    ORDER BY id;
+   -- 2. Apagar exatamente essas.
+   DELETE FROM public.jarvas_eventos
+    WHERE id > (SELECT last_value FROM public.jarvas_eventos_id_seq);
+   ```
+   Depois do DELETE, a conferência da seção 7 fica limpa sem o `setval`, e a contagem não anda. Os dois
+   caminhos (o `setval` do caso comum e o DELETE do caso perigoso) estão conferidos no bloco 11 do cenário
+   111, com as consultas como estão aqui. Em 2026-12-20 não havia nada plantado.
 
 ## 10. O que o integrador precisa acrescentar
 - **`scripts/cenarios-banco/rodar.sh`:** `20270220_jarvas_trilha_de_eventos` no fim da lista do `for m in`
@@ -424,10 +594,30 @@ migration reaplicada à mão sem erro. Migration ainda não aplicada no Supabase
   (lido em 2026-12-20, `attidentity` vazio), `operator_logs`, `products`, `users` e `fechamentos` têm
   `bigserial`, e o `schema.sql` declara `GENERATED BY DEFAULT AS IDENTITY` nas quatro. Só `grupos_categoria`
   é identity na produção (`ALWAYS`).
+- **(Revisão de segurança.) `supabase/schema.sql`:** no `CREATE TABLE public.jarvas_eventos`, acrescentar
+  `operator_auth_id uuid, -- 20270220: login de quem gravou pelo app` e `CONSTRAINT
+  jarvas_eventos_tipo_modulo_tamanho CHECK (octet_length(tipo) <= 100 AND octet_length(modulo) <= 50) --
+  20270220`; na descrição do gatilho do autor, "autor, login, hora e id do login".
+- **(Revisão de segurança.) `docs/03_REGRAS_DE_NEGOCIO/CLIENTES.md`**, seção "Documento do cliente": a linha
+  "O **campo de edição** do documento continua legível (é o próprio operador digitando/corrigindo o dado)."
+  ficou falsa. Trocar por: "Na **edição**, o CPF já cadastrado aparece oculto, como no detalhe; a gerência
+  abre pelo Ver, que fica registrado, e quem precisa corrigir toca em Trocar CPF e digita o novo. Sem a
+  troca, o documento não vai para o banco ao salvar." E na mesma seção, depois da lista: "No **celular**, o
+  detalhe do cliente segue a mesma regra." A linha "Garçom e caixa ... veem o documento sempre oculto" só
+  vale para a tela: acrescentar "(na tela; pela API, quem passa em `pode_ver_clientes` ainda lê o
+  documento, resíduo 10 de `specs/jarvas-trilha-de-eventos.md`)".
+- **(Revisão de segurança.) Backlog, duas frentes:** a do resíduo 10 (o CPF inteiro sem registro na etapa
+  "CPF na nota" do PDV e pela API), média; e a do resíduo 11 (travar a troca e o reaproveitamento do usuário
+  de acesso, e o motor contar os cancelamentos pelo login), baixa.
+- **(Revisão de segurança.) Para a rodada 219** (`jarvasEngine.js`, motor de avisos): o alerta "N
+  cancelamentos em 7 dias por X" deveria agrupar por `operator_auth_id` quando houver, e mostrar o nome de
+  hoje; agrupando por `operator_id`, a admin que assume o usuário do gerente ainda põe os cancelamentos dela
+  na conta dele (resíduo 11).
 - **Notas de atualização:** para quem usa, "o registro do Jarvas passa a mostrar quem fez de verdade e não pode
   ser reescrito; o nome do cliente removido sai do registro; o registro guarda 90 dias (1 ano para quem viu o
-  CPF); cancelar uma comanda que ainda não foi salva só fecha a tela; o celular volta a mostrar quem abriu a
-  comanda".
+  CPF); cancelar uma comanda que ainda não foi salva só fecha a tela, e avisa quantos itens do carrinho
+  somem; o celular volta a mostrar quem abriu a comanda; a edição do cliente e o cliente no celular mostram
+  o CPF oculto, e só a gerência abre o número inteiro, que fica registrado".
 
 ## 11. Resíduos (registrados, fora deste item)
 1. **`emitirEvento` ainda manda `operator_id`** (`src/features/jarvas/dados/jarvas.js`, da rodada 219). O
@@ -441,8 +631,18 @@ migration reaplicada à mão sem erro. Migration ainda não aplicada no Supabase
    200 vendas por dia), subir o lote ou fazer a função repetir lotes com um teto de voltas.
 4. **Cliente apagado de vez** (DELETE em `clientes`, permitido à gerência pela regra antiga) não limpa o nome
    dos eventos; o app só anonimiza. Se um dia houver exclusão física, estender o gatilho.
-5. **Sem lista de tipos aceitos** nem limite para `tipo` e `modulo`; a limpeza de 90 dias e o limite do
-   payload contêm o estrago.
+5. **Sem lista de tipos aceitos, e sem teto de gravações por login ou por estabelecimento.** Até o ajuste da
+   revisão de segurança, este resíduo dizia que "a limpeza de 90 dias e o limite do payload contêm o
+   estrago", e não continham: `tipo` e `modulo` não tinham limite, e qualquer login punha megabytes neles
+   (prova da revisão: um `modulo` de 20 MB entrou). O limite de `tipo` (100 bytes) e de `modulo` (50) entrou
+   (seção 14). O que sobra: qualquer login grava muitos eventos de até uns 8 KB cada (até 2.000 num INSERT
+   só, na prova da revisão, 37 MB somados a outras gravações grandes), e eles ficam 90 dias, ou 1 ano com o
+   tipo `cliente.documento_visualizado`, num banco que todos os estabelecimentos dividem (o plano gratuito
+   tem 500 MB). Exige um login mal-intencionado e não vaza dado. Um teto por estabelecimento e intervalo
+   dentro do gatilho foi considerado e deixado de fora: ele teria de recusar, e a recusa derrubaria calada
+   justamente o registro de quem viu o CPF (emitir evento é fire-and-forget), ou contaria antes de cada
+   gravação. É questão de plataforma, igual em `operator_logs` e nas outras tabelas que o app grava; o
+   caminho é um limite de taxa na borda (por login) ou o alerta de tamanho do banco que o vigia já tem.
 6. **Comanda salva sem item que é cancelada** continua emitindo `pedido.cancelado` com `itens: 0`; o raio-x
    sugeriu `pedido.descartado`. Fica com a rodada 219, que passa a ler os cancelamentos da fonte de verdade.
 7. **(Ajuste 1.) `removePending` trata o `COMANDA_NAO_APAGADA` como falha comum.** Cada vez que o toque em
@@ -494,6 +694,35 @@ migration reaplicada à mão sem erro. Migration ainda não aplicada no Supabase
    cobre a coluna); é preciso tirar o INSERT da tabela e devolver coluna por coluna, menos `id`, e conferir
    antes se o app manda `id` em algum lugar. Ids plantados antes da correção pedem a mesma conferência e o
    mesmo `setval` da pendência 4. Fora do território desta rodada (tabelas e gatilhos de outras frentes).
+
+10. **(Revisão de segurança, B-2, média, vira frente própria.) O CPF inteiro ainda chega sem registro por
+    dois caminhos.** As telas de cliente ficaram certas (critérios 26 e 27), mas: (a) a etapa "CPF na nota"
+    do PDV (`src/features/pdv/desktop/ModalCpfNota.jsx`, fora do território) vem preenchida com o CPF
+    inteiro do cliente vinculado à comanda ou escolhido no fiado, à vista do caixa, sem registro; (b) pelo
+    banco, `clientes.documento` volta inteiro para qualquer login que passe em `pode_ver_clientes()` (todo
+    cargo menos o garçom sem a permissão): a busca de fiado do PDV (`listarClientes`), a lista de clientes e
+    um `GET /rest/v1/clientes?select=documento` direto trazem todos os CPFs, e a máscara é só da tela (prova
+    da revisão: com o JWT do caixa, o SELECT devolveu o CPF e a contagem de registros deu 0). Sem isso, o
+    registro de 1 ano responde "quem abriu o CPF numa tela de cliente", e não "quem viu o CPF". A correção
+    sugerida, numa frente: tirar do `authenticated` o SELECT da coluna `clientes.documento` (tirar o SELECT
+    da tabela e devolver coluna por coluna, menos `documento`; conferir antes todo `select` de `clientes` no
+    app e nas funções); uma coluna calculada no banco só com a máscara, para a lista; uma função
+    `ver_documento_cliente(p_cliente_id)`, SECURITY DEFINER com `search_path` fixo, que confere o cargo, grava
+    ela mesma o `cliente.documento_visualizado` com o login e devolve o número; o Ver das telas e a etapa
+    "CPF na nota" passam a pedir o número a ela. Enquanto não vier, a etapa "CPF na nota" pode ao menos
+    mostrar a máscara com um "Trocar" (o número inteiro só vai para a nota), como a edição do cliente faz
+    agora. O delivery cria cliente pelo servidor e não lê o documento pelo app; conferir de novo na frente.
+11. **(Revisão de segurança, B-1, baixa, o que a trilha não resolve.)** O usuário de acesso continua trocável
+    e reaproveitável: a admin ainda troca o `username` de qualquer funcionário na tela de Usuários
+    (`users_update_admin` libera a coluna, e `camposPermitidos.js` a lista), e quem sai deixa o usuário livre.
+    A trilha passou a cruzar pelo login (critério 25), mas: (a) o motor da rodada 219 conta os cancelamentos
+    por `operator_id`, então o alerta "N cancelamentos por X" ainda pode ir para a pessoa errada até contar
+    pelo login (seção 10); (b) a admin que troca nome e senha de um cadastro existente, em vez de criar outro,
+    dá o mesmo login a duas pessoas, e nenhuma trilha separa as duas; (c) a tela de registros
+    (`operator_logs`) tem o mesmo desenho e não ganhou o login. A correção complementar, fora do território
+    (`users`, tela de Usuários, `manage-user`): travar a troca de `username` para o `authenticated`, no molde
+    do `users_auth_id_so_servidor`, ou registrar cada troca; e orientar na tela que funcionário novo ganha
+    cadastro novo.
 
 ## 12. Ajuste 1 da revisão (2026-12-20)
 O revisor independente pediu um ponto obrigatório e dois menores. Os três foram confirmados no código e
@@ -635,3 +864,90 @@ grava de novo, sem chave repetida, inclusive quem viu o CPF". Com a correção: 
 migration reaplicada duas vezes à mão sem erro e, com a sequência solta, parando com a frase certa. Testes
 novos: 2 no guarda; 9 conferências no cenário 111. `npm run lint` sem erro; `npm test` 534 arquivos e 7678
 testes, verde; `npm run build` limpo. Migration ainda não aplicada no Supabase.
+
+## 14. Ajuste da revisão de segurança (2026-12-21)
+A revisão de segurança do commit c4bbab20 confirmou, com verificador adversarial, dois pontos médios (B-1,
+B-2) e dois baixos (B-3, A-1); a revisão final pediu um menor (a pendência 4). Os cinco foram conferidos no
+código, no banco dos cenários e, só lendo e agregado, na produção, e vistos falhando pelo motivo certo antes
+da correção. Não houve discordância de fundo; onde a correção ficou menor que a sugestão, o porquê está no
+ponto.
+
+### B-1 (média): a admin mudava o autor da trilha trocando o usuário de acesso
+- **Confirmado.** O autor gravado (`operator_id`) é o `users.username` do login, um texto que a admin troca na
+  tela de Usuários e que fica livre quando alguém sai. No banco dos cenários, com a 20270220 anterior: a admin
+  tira o usuário do gerente, assume o dele, vê o CPF e cancela 5 comandas, desfaz a troca e passa o usuário
+  antigo dela para o caixa; cruzando o `operator_id` com `users`, os registros apontam o caixa e o gerente.
+  Reaproveitando, o funcionário novo com o usuário de quem saiu herdava a trilha.
+- **Corrigido, dentro do território:** coluna `operator_auth_id uuid` em `jarvas_eventos`, preenchida pelo
+  gatilho do autor com `auth.uid()` para quem grava pelo app, sem condição (o navegador não escolhe); o app
+  não troca o login (`users_auth_id_so_servidor`). Sem chave estrangeira, para o registro de 1 ano não
+  perder o login quando a pessoa sai. A seção 7 traz a consulta pronta de quem viu o CPF, cruzando pelo
+  login, com o nome de hoje. `src/types/database.ts` acompanha.
+- **O que fica** (resíduo 11): a troca de usuário continua possível (é da tela de Usuários e do
+  `manage-user`, fora do território); o motor da rodada 219 ainda conta cancelamentos por `operator_id`
+  (pedido na seção 10); dar o mesmo cadastro a outra pessoa, trocando nome e senha, nenhuma trilha separa.
+
+### B-2 (média): qualquer cargo via o CPF inteiro sem o registro de 1 ano
+- **Confirmado.** A edição do cliente (o Editar aparece para todo cargo) abria o campo com o CPF inteiro, e
+  a gerência podia usar o Editar em vez do Ver para não deixar rastro; o detalhe do cliente no celular também
+  mostrava o CPF inteiro, a qualquer cargo, sem registro (este o revisor não listou; achado ao conferir todo
+  caminho que mostra o CPF).
+- **Corrigido nas telas de cliente** (as que o território permite): a edição e o celular usam o mesmo
+  `DocumentoProtegido` do detalhe, com a mesma régua (`ehGerencia`): CPF oculto, Ver só da gerência e
+  registrado. A edição troca o CPF por "Trocar CPF" (campo vazio, com "Manter o atual") e, sem a troca, não
+  manda o documento ao salvar. O texto da trilha em `JARVAS.md` deixa de dizer que ela guarda todo acesso ao
+  CPF.
+- **O que fica** (resíduo 10, frente própria): a etapa "CPF na nota" do PDV mostra o CPF inteiro do cliente
+  vinculado, sem registro (`ModalCpfNota.jsx`, fora do território), e pela API o `clientes.documento` volta
+  inteiro a quem passa em `pode_ver_clientes()`. A sugestão da revisão (tirar a coluna do `authenticated` e
+  uma função que registra e devolve o número) mexe no PDV, na lista, na busca de fiado e na nota fiscal, e é
+  a frente pedida na seção 10. `listarClientes` continua trazendo o documento: a lista mostra a máscara a
+  partir dele, e a busca de fiado o leva à etapa "CPF na nota"; tirar sem a coluna mascarada do banco
+  quebraria as duas. `CLIENTES.md` ficou falso em uma linha (o campo de edição legível); o texto novo está
+  na seção 10, para o integrador.
+
+### B-3 (baixa): o limite de 8192 bytes não continha nada
+- **Confirmado.** O CHECK só olhava o payload; `tipo` e `modulo` aceitavam megabytes de qualquer login, até o
+  caixa, e o resíduo 5 dizia o contrário.
+- **Corrigido:** CHECK `jarvas_eventos_tipo_modulo_tamanho` (`tipo` até 100 bytes, `modulo` até 50), da
+  tabela, para o app e o servidor. Lido na produção em 2026-12-21, só agregado: o maior `tipo` tem 28 bytes e
+  o maior `modulo`, 10. Validado nas linhas que já existem, sem `NOT VALID` (seção 3). O resíduo 5 foi
+  reescrito com o que sobra: o número de gravações por login, que é de plataforma; o teto por
+  estabelecimento e intervalo ficou de fora porque teria de recusar, e a recusa derrubaria calada o registro
+  de quem viu o CPF.
+
+### A-1 (baixa): cancelar a comanda não salva apagava o carrinho num toque, dizendo que nada se perdia
+- **Confirmado.** Com itens no carrinho, a janela dizia "Ela só sai da tela." e o "Sim, cancelar" vinha
+  ligado; o toque descartava o carrinho, enquanto o Voltar ao lado avisava a perda.
+- **Corrigido:** a janela lê o carrinho e, com itens, diz quantos somem ("Os 8 itens que ainda não foram
+  lançados vão sumir."), troca "Voltar" por "Continuar no pedido" e põe o foco nele. Sem "Lançar" na janela
+  (seção 3). Com o carrinho vazio, a frase de antes continua, porque ali ela é verdadeira.
+
+### Menor da revisão final: a pendência 4 sem a consulta do caso perigoso
+- **Corrigido:** a pendência 4 traz, para o id perto do fim do `bigint`, a conferência só de leitura das
+  linhas acima da contagem e o DELETE, nesta ordem, no SQL Editor como dono do banco, e diz que depois dele
+  a conferência da seção 7 fica limpa sem o `setval`. O bloco 11 do cenário roda as duas consultas como
+  estão escritas.
+
+### Critérios novos
+25 a 30 (seção 5). O critério 16 ganhou a ressalva do carrinho; os casos de borda ganharam a troca e o
+reaproveitamento do usuário de acesso, o cadastro dado a outra pessoa, os eventos sem login, o login sem
+cadastro, os limites de `tipo` e `modulo`, o CNPJ e o "Trocar CPF" em branco na edição, e a comanda salva
+com carrinho; a seção 7 ganhou a conferência da coluna e do limite e a consulta de quem viu o CPF; a
+pendência 4 ganhou o caso perigoso; a seção 10 ganhou o `schema.sql`, o `CLIENTES.md`, as duas frentes do
+backlog e o pedido à rodada 219; os resíduos 5 (reescrito), 10 e 11.
+
+### Resultado (2026-12-21)
+Vistos falhando antes da correção, pelo motivo certo: no guarda, 7 de 26 (sem a coluna do login, "o autor,
+o login ou a hora do navegador ainda valem", sem o limite de `tipo` e `modulo`, os tipos do app sem
+`operator_auth_id` e as provas da regex); no cenário 111, com a 20270220 anterior aplicada, "FALHOU: 12. os
+dois registros de quem viu o CPF e os 5 cancelamentos guardam o login da admin (o defeito)" e, numa cópia sem
+parar no primeiro erro, "FALHOU: 13. o modulo de 1 MB é recusado (o defeito)"; numa cópia sem o DELETE,
+"FALHOU: 11. e a loja A grava de novo, sem chave repetida, inclusive quem viu o CPF (caso perigoso)"; no
+app, 10 testes (os 5 da edição, 2 do celular e 3 da janela de cancelar), com o CPF inteiro na tela, o
+documento indo ao banco sem troca e a frase "Ela só sai da tela" com o carrinho cheio. Com a correção:
+guarda 26 de 26; cenário 111 com 88 conferências (eram 65); a migration aplicada duas vezes à mão sem
+erro; `npx vitest run src/features/pdv src/pages/mobile src/context` com 762 aprovados (755 antes). Testes
+novos: 16 no app (4 no guarda, 5 na edição, 3 no celular, 4 na janela de cancelar) e 23 conferências no
+cenário 111. `npm run lint` sem erro; `npm test` 535 arquivos e 7694 testes, verde; `npm run build` limpo;
+`npm run cenarios-banco` 1483 conferências, 0 falhas (1460 antes do ajuste). Migration ainda não aplicada no Supabase.

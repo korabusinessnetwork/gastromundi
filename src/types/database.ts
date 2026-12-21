@@ -1219,6 +1219,7 @@ export type Database = {
           created_at: string
           id: number
           modulo: string
+          operator_auth_id: string | null
           operator_id: string | null
           payload: Json
           tenant_id: string
@@ -1228,6 +1229,7 @@ export type Database = {
           created_at?: string
           id?: number
           modulo: string
+          operator_auth_id?: string | null
           operator_id?: string | null
           payload?: Json
           tenant_id?: string
@@ -1237,6 +1239,7 @@ export type Database = {
           created_at?: string
           id?: number
           modulo?: string
+          operator_auth_id?: string | null
           operator_id?: string | null
           payload?: Json
           tenant_id?: string

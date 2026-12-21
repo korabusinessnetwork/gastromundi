@@ -19,10 +19,15 @@ import { describe, it, expect } from "vitest";
  *   continua gravando); sem o id do banco, um estabelecimento mandava ids à
  *   frente da sequência que todos dividem e travava a trilha dos outros (ajuste
  *   1 da revisão);
+ * - o evento guarda também o login de quem grava pelo app (operator_auth_id), que
+ *   a admin não troca na tela de Usuários: trocar ou reaproveitar o usuário de
+ *   acesso não muda quem viu o CPF nem quem cancelou (ajuste da revisão de
+ *   segurança, B-1);
  * - cliente.criado entra sem o nome, mesmo vindo da aba velha;
  * - ninguém do app reescreve nem apaga evento: a regra de UPDATE da gerência
  *   sai, e duas regras RESTRICTIVE fecham UPDATE e DELETE;
- * - o payload tem limite de tamanho;
+ * - o payload, o tipo e o modulo têm limite de tamanho (tipo e modulo desde o
+ *   ajuste da revisão de segurança, B-3);
  * - a coluna processado e o índice dela saem, e o app não fala mais neles;
  * - anonimizar o cliente tira o nome dos eventos dele, só no estabelecimento dele;
  * - a limpeza apaga o que passou de 90 dias, menos o registro de quem viu o
@@ -59,8 +64,9 @@ const cabecalho = (funcao) => funcao.slice(0, funcao.indexOf("AS $$"));
  * O gatilho do autor: para quem grava pelo app, troca o número do evento pelo
  * próximo da sequência, sem condição (o id que o navegador manda nunca vale), o
  * autor pelo usuário do login, sem condição (sem usuário, fica vazio; o que o
- * navegador mandou nunca vale), e a hora pela do banco. Devolve a lista de
- * problemas; vazia é correta.
+ * navegador mandou nunca vale), o login (operator_auth_id) pelo auth.uid(), sem
+ * condição, e a hora pela do banco. Devolve a lista de problemas; vazia é
+ * correta.
  */
 function problemasDoAutor(sql) {
   const f = funcaoDe(sql, "jarvas_eventos_autor_do_login");
@@ -71,7 +77,9 @@ function problemasDoAutor(sql) {
     problemas.push("o id do navegador ainda vale");
   }
   if (!/SELECT u\.username INTO v_login FROM public\.users u WHERE u\.auth_id = auth\.uid\(\) LIMIT 1;/.test(f)) problemas.push("não lê o usuário do login");
-  if (!/LIMIT 1; NEW\.operator_id := v_login; NEW\.created_at := now\(\); RETURN NEW;/.test(f)) problemas.push("o autor ou a hora do navegador ainda valem");
+  if (!/LIMIT 1; NEW\.operator_id := v_login; NEW\.operator_auth_id := auth\.uid\(\); NEW\.created_at := now\(\); RETURN NEW;/.test(f)) {
+    problemas.push("o autor, o login ou a hora do navegador ainda valem");
+  }
   if (/RAISE/.test(f)) problemas.push("o gatilho pode recusar a gravação");
   if (/SECURITY DEFINER/.test(cabecalho(f))) problemas.push("roda como dono");
   if (!/LANGUAGE plpgsql SET search_path = public AS \$\$/.test(f)) problemas.push("sem search_path fixo");
@@ -101,6 +109,31 @@ function problemasDaSequencia(sql) {
   if (gatilho < 0 || inicio > gatilho) problemas.push("confere depois de criar o gatilho");
   return problemas;
 }
+
+/**
+ * O login de quem grava (ajuste da revisão de segurança, B-1). O autor
+ * (operator_id) é o usuário de acesso, um texto que a admin troca na tela de
+ * Usuários e que fica livre quando alguém sai; o login (auth.uid()) o app não
+ * troca. A coluna nasce antes do gatilho, sem valor padrão, sem chave
+ * estrangeira (o registro de quem viu o CPF fica 1 ano, mesmo depois que a
+ * pessoa sai) e sem índice.
+ */
+const COLUNA_LOGIN = "ALTER TABLE public.jarvas_eventos ADD COLUMN IF NOT EXISTS operator_auth_id uuid;";
+function problemasDoLogin(sql) {
+  const n = normalizar(sql);
+  const coluna = n.match(/ALTER TABLE public\.jarvas_eventos ADD COLUMN IF NOT EXISTS operator_auth_id uuid([^;]*);/);
+  if (!coluna) return ["sem a coluna do login"];
+  const problemas = [];
+  const gatilho = n.indexOf("CREATE TRIGGER jarvas_eventos_autor_do_login");
+  if (gatilho < 0 || coluna.index > gatilho) problemas.push("a coluna nasce depois do gatilho");
+  if (coluna[1].trim() !== "" || /FOREIGN KEY \(operator_auth_id\)|ALTER COLUMN operator_auth_id SET DEFAULT/i.test(n)) {
+    problemas.push("a coluna do login aponta para outra tabela ou tem valor padrão");
+  }
+  return problemas;
+}
+
+/** tipo e modulo com limite de tamanho, como o payload (B-3). */
+const LIMITE_TIPO_MODULO = "ALTER TABLE public.jarvas_eventos ADD CONSTRAINT jarvas_eventos_tipo_modulo_tamanho CHECK (octet_length(tipo) <= 100 AND octet_length(modulo) <= 50);";
 
 /** A função que tira o nome do cliente anonimizado dos eventos dele. */
 function problemasDaAnonimizacao(sql) {
@@ -145,6 +178,10 @@ describe(`trilha de eventos do Jarvas honesta (${NOME})`, () => {
 
   it("o autor, a hora e o número do evento vêm do banco para quem grava pelo app; o que o navegador manda não vale", () => {
     expect(problemasDoAutor(SQL)).toEqual([]);
+  });
+
+  it("o evento guarda o login de quem grava pelo app, numa coluna que nasce antes do gatilho e não aponta para outra tabela", () => {
+    expect(problemasDoLogin(SQL)).toEqual([]);
   });
 
   it("a migration para alto, antes de criar o gatilho, se a sequência do número do evento não pertence à coluna ou o app não pode usá-la", () => {
@@ -192,6 +229,14 @@ describe(`trilha de eventos do Jarvas honesta (${NOME})`, () => {
     expect(poe).toBeGreaterThan(tira);
   });
 
+  it("tipo e modulo têm limite de tamanho, e reaplicar troca a regra em vez de falhar", () => {
+    const n = normalizar(SQL);
+    const tira = n.indexOf("ALTER TABLE public.jarvas_eventos DROP CONSTRAINT IF EXISTS jarvas_eventos_tipo_modulo_tamanho;");
+    const poe = n.indexOf(LIMITE_TIPO_MODULO);
+    expect(tira).toBeGreaterThan(-1);
+    expect(poe).toBeGreaterThan(tira);
+  });
+
   it("a coluna processado e o índice dela saem do banco, e o app não fala mais neles", () => {
     const n = normalizar(SQL);
     expect(n).toContain("DROP INDEX IF EXISTS public.jarvas_eventos_processado_idx;");
@@ -199,6 +244,7 @@ describe(`trilha de eventos do Jarvas honesta (${NOME})`, () => {
     const tipos = readFileSync(join(RAIZ, "src", "types", "database.ts"), "utf8");
     const bloco = tipos.slice(tipos.indexOf("jarvas_eventos: {"), tipos.indexOf("jarvas_insights: {"));
     expect(bloco).toContain("operator_id");
+    expect(bloco).toContain("operator_auth_id: string | null");
     expect(bloco).not.toMatch(/processado/);
   });
 
@@ -236,12 +282,43 @@ describe(`trilha de eventos do Jarvas honesta (${NOME})`, () => {
   it("a conferência pega o autor do navegador de volta, o gatilho que recusa ou a hora do navegador (prova da regex)", () => {
     const comoAntes = SQL.replace("NEW.operator_id := v_login;", "IF v_login IS NOT NULL THEN NEW.operator_id := v_login; END IF;");
     expect(comoAntes).not.toBe(SQL);
-    expect(problemasDoAutor(comoAntes)).toContain("o autor ou a hora do navegador ainda valem");
+    expect(problemasDoAutor(comoAntes)).toContain("o autor, o login ou a hora do navegador ainda valem");
     const semHora = SQL.replace("NEW.created_at := now();", "");
     expect(semHora).not.toBe(SQL);
-    expect(problemasDoAutor(semHora)).toContain("o autor ou a hora do navegador ainda valem");
+    expect(problemasDoAutor(semHora)).toContain("o autor, o login ou a hora do navegador ainda valem");
     const recusa = SQL.replace("NEW.operator_id := v_login;", "IF v_login IS NULL THEN RAISE EXCEPTION 'sem usuário'; END IF; NEW.operator_id := v_login;");
     expect(problemasDoAutor(recusa)).toContain("o gatilho pode recusar a gravação");
+  });
+
+  it("a conferência pega o login que não fica no evento, o do navegador, a coluna depois do gatilho ou presa a outra tabela (prova da regex)", () => {
+    const linha = "NEW.operator_auth_id := auth.uid();";
+    const semLogin = SQL.replace(linha, "");
+    expect(semLogin).not.toBe(SQL);
+    expect(problemasDoAutor(semLogin)).toEqual(["o autor, o login ou a hora do navegador ainda valem"]);
+    const soSemLogin = SQL.replace(linha, `IF NEW.operator_auth_id IS NULL THEN ${linha} END IF;`);
+    expect(soSemLogin).not.toBe(SQL);
+    expect(problemasDoAutor(soSemLogin)).toEqual(["o autor, o login ou a hora do navegador ainda valem"]);
+    const semColuna = SQL.replace(/ALTER TABLE public\.jarvas_eventos ADD COLUMN IF NOT EXISTS operator_auth_id uuid;\n/, "");
+    expect(semColuna).not.toBe(SQL);
+    expect(problemasDoLogin(semColuna)).toEqual(["sem a coluna do login"]);
+    const gatilho = "  FOR EACH ROW EXECUTE FUNCTION public.jarvas_eventos_autor_do_login();\n";
+    const colunaDepois = semColuna.replace(gatilho, () => `${gatilho}${COLUNA_LOGIN}\n`);
+    expect(colunaDepois).not.toBe(semColuna);
+    expect(problemasDoLogin(colunaDepois)).toEqual(["a coluna nasce depois do gatilho"]);
+    const presa = SQL.replace("operator_auth_id uuid;", "operator_auth_id uuid REFERENCES auth.users (id) ON DELETE SET NULL;");
+    expect(presa).not.toBe(SQL);
+    expect(problemasDoLogin(presa)).toEqual(["a coluna do login aponta para outra tabela ou tem valor padrão"]);
+    const presaDepois = `${SQL}\nALTER TABLE public.jarvas_eventos ADD CONSTRAINT jarvas_eventos_login_fk FOREIGN KEY (operator_auth_id) REFERENCES auth.users (id);\n`;
+    expect(problemasDoLogin(presaDepois)).toEqual(["a coluna do login aponta para outra tabela ou tem valor padrão"]);
+  });
+
+  it("a conferência pega o limite de tipo e modulo frouxo ou só no tipo (prova da regex)", () => {
+    const frouxo = SQL.replace("octet_length(modulo) <= 50", "octet_length(modulo) <= 5000");
+    expect(frouxo).not.toBe(SQL);
+    expect(normalizar(frouxo)).not.toContain(LIMITE_TIPO_MODULO);
+    const soTipo = SQL.replace(" AND octet_length(modulo) <= 50", "");
+    expect(soTipo).not.toBe(SQL);
+    expect(normalizar(soTipo)).not.toContain(LIMITE_TIPO_MODULO);
   });
 
   it("a conferência pega o id do navegador de volta, mesmo só quando ele não manda id (prova da regex)", () => {

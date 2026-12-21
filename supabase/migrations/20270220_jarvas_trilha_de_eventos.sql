@@ -41,6 +41,17 @@
 --      Antes de criar o gatilho, a migration confere que a sequência pertence
 --      à coluna e que o app pode usá-la, e para alto se não (ajuste 2 da
 --      revisão): sem isso, o gatilho derrubaria toda gravação do app, calado.
+--      O login (ajuste da revisão de segurança): o autor é o usuário de acesso,
+--      um texto que a admin troca na tela de Usuários e que fica livre para
+--      outro funcionário quando alguém sai. Trocando o usuário, a admin
+--      gravava em nome do gerente, inclusive quem viu o CPF e os cancelamentos;
+--      reaproveitando, o funcionário novo herdava a trilha de quem saiu. A
+--      coluna nova operator_auth_id guarda o login de quem grava (auth.uid()),
+--      que o app não troca (gatilho users_auth_id_so_servidor, 20270118). Quem
+--      lê a trilha cruza pelo login, com o nome de hoje; operator_id continua,
+--      como o usuário de acesso na hora, para o motor e para a tela de hoje. Sem
+--      chave estrangeira: o registro de quem viu o CPF fica 1 ano, mesmo depois
+--      que a pessoa sai, e uma chave apagaria o login junto.
 --   2. Só inserção: a regra de UPDATE da gerência sai, e duas regras
 --      RESTRICTIVE (jarvas_eventos_sem_update e jarvas_eventos_sem_delete)
 --      fecham UPDATE e DELETE para quem não é dono do banco, mesmo que uma
@@ -49,6 +60,12 @@
 --      mudam.
 --   3. CHECK jarvas_eventos_payload_tamanho: até 8192 bytes. O maior payload
 --      da produção tem 145; um erro longo do banco cabe com folga.
+--      CHECK jarvas_eventos_tipo_modulo_tamanho (ajuste da revisão de
+--      segurança): tipo até 100 bytes e modulo até 50. Só o payload tinha
+--      limite, e qualquer login, até o caixa, punha megabytes em modulo ou em
+--      tipo, num banco que é um só para todos os estabelecimentos. O maior tipo
+--      do app tem 29 bytes e o maior modulo, 10; na produção, lido em
+--      2026-12-21, 28 e 10.
 --   4. A coluna processado e o índice jarvas_eventos_processado_idx saem.
 --      Conferido na produção, só lendo, em 2026-12-20: nenhuma função, visão
 --      ou regra usa a coluna, e o app nunca a escreveu nem leu.
@@ -82,6 +99,12 @@
 -- ══════════════════════════════════════════════════════════════════
 
 -- ── 1. O autor e a hora vêm do login ──────────────────────────────
+
+-- O login de quem grava, que o app não troca (ajuste da revisão de segurança).
+-- Antes do gatilho, que preenche a coluna.
+ALTER TABLE public.jarvas_eventos ADD COLUMN IF NOT EXISTS operator_auth_id uuid;
+COMMENT ON COLUMN public.jarvas_eventos.operator_auth_id IS
+  'Login (auth.uid()) de quem gravou pelo app, preenchido pelo gatilho jarvas_eventos_autor_do_login. Diz quem foi mesmo que o usuário de acesso (operator_id) seja trocado ou reaproveitado. Vazio para o que o servidor grava e para os eventos de antes da 20270220.';
 
 -- Antes do gatilho, a sequência (ajuste 2 da revisão): o gatilho tira o número
 -- do evento da sequência da coluna id. Se ela não pertencer à coluna
@@ -123,6 +146,7 @@ BEGIN
    WHERE u.auth_id = auth.uid()
    LIMIT 1;
   NEW.operator_id := v_login;
+  NEW.operator_auth_id := auth.uid();
   NEW.created_at := now();
   RETURN NEW;
 END;
@@ -145,10 +169,16 @@ CREATE POLICY jarvas_eventos_sem_update ON public.jarvas_eventos AS RESTRICTIVE 
 DROP POLICY IF EXISTS jarvas_eventos_sem_delete ON public.jarvas_eventos;
 CREATE POLICY jarvas_eventos_sem_delete ON public.jarvas_eventos AS RESTRICTIVE FOR DELETE USING (false);
 
--- ── 3. Limite de tamanho do payload ───────────────────────────────
+-- ── 3. Limite de tamanho do payload, do tipo e do modulo ──────────
 
 ALTER TABLE public.jarvas_eventos DROP CONSTRAINT IF EXISTS jarvas_eventos_payload_tamanho;
 ALTER TABLE public.jarvas_eventos ADD CONSTRAINT jarvas_eventos_payload_tamanho CHECK (octet_length(payload::text) <= 8192);
+
+-- tipo e modulo também (ajuste da revisão de segurança). Valida as linhas que
+-- já existem, como a do payload: são poucas, e a migration roda numa transação
+-- só, então separar em NOT VALID e VALIDATE não encurtaria o bloqueio.
+ALTER TABLE public.jarvas_eventos DROP CONSTRAINT IF EXISTS jarvas_eventos_tipo_modulo_tamanho;
+ALTER TABLE public.jarvas_eventos ADD CONSTRAINT jarvas_eventos_tipo_modulo_tamanho CHECK (octet_length(tipo) <= 100 AND octet_length(modulo) <= 50);
 
 -- ── 4. A coluna processado e o índice dela, sem uso ───────────────
 

@@ -36,8 +36,12 @@ Jarvas é uma **camada transversal de IA** (decisão 010), não um módulo isola
 - Registrar cada insight/alerta/sugestão gerado (origem, severidade, data) e ações tomadas a partir deles.
 
 ## Trilha de eventos (`jarvas_eventos`, rodada 220)
-A trilha é prova: o alerta de cancelamentos por operador conta por ela, e é nela que fica quem viu o CPF
-ou documento de um cliente. Regras (migration `20270220_jarvas_trilha_de_eventos.sql`):
+A trilha é prova: o alerta de cancelamentos por operador conta por ela, e é nela que fica o registro de
+cada vez que alguém abre o CPF inteiro de um cliente numa tela de cliente (o Ver da gerência no detalhe e
+na edição, no computador e no celular). Ainda não é o registro de todo acesso ao CPF: a etapa "CPF na
+nota" do PDV mostra o número do cliente vinculado, e quem está logado lê o documento direto pela API, sem
+deixar registro (resíduo 10 de `specs/jarvas-trilha-de-eventos.md`, frente própria). Regras (migration
+`20270220_jarvas_trilha_de_eventos.sql`):
 - **Só inserção.** O app grava, a gerência do estabelecimento lê, e ninguém do app reescreve nem apaga
   evento (regras RESTRICTIVE de UPDATE e DELETE). O isolamento por estabelecimento não muda.
 - **O autor, a hora e o número são do banco.** Para quem grava pelo app, o autor (`operator_id`) é o
@@ -46,7 +50,13 @@ ou documento de um cliente. Regras (migration `20270220_jarvas_trilha_de_eventos
   do navegador, um estabelecimento travaria os eventos dos outros. Login sem cadastro grava
   sem autor. O servidor grava o que mandar. A gravação nunca é recusada por isso: emitir evento continua
   fire-and-forget (decisão 010).
-- **Tamanho.** O payload tem no máximo 8192 bytes.
+- **Quem foi é o login, não o usuário de acesso.** O usuário de acesso (`operator_id`) é um texto que a
+  admin troca na tela de Usuários e que fica livre para outro funcionário quando alguém sai. Por isso o
+  evento guarda também o login de quem gravou (`operator_auth_id`, preenchido pelo banco, que o app não
+  troca). Para saber quem viu o CPF ou quem cancelou, cruze pelo login com `users.auth_id`, que dá o nome
+  de hoje; o `operator_id` fica como o usuário de acesso na hora. Eventos de antes da migration e os do
+  servidor não têm login.
+- **Tamanho.** O payload tem no máximo 8192 bytes, o `tipo` 100 e o `modulo` 50.
 - **Dado pessoal.** `cliente.criado` leva só o `cliente_id`, sem o nome (o banco tira o nome mesmo que
   uma aba antiga mande). Anonimizar o cliente (pedido de remoção, LGPD) tira o nome de todos os eventos
   daquele cliente, no estabelecimento dele, pelo próprio banco, no mesmo passo.

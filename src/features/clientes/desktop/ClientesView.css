@@ -420,6 +420,53 @@
   color: var(--gm-muted);
 }
 
+/* CPF já cadastrado, na edição: aparece oculto, como no detalhe, com o Ver da
+   gerência e o botão de trocar ao lado (ajuste da revisão de segurança da
+   rodada 220). Mesma altura e borda do campo, para não parecer outro formulário. */
+.clientes-view__documento-atual {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+.clientes-view__documento-troca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.clientes-view__btn-documento {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  white-space: nowrap;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.clientes-view__btn-documento:hover {
+  border-color: var(--gm-accent);
+  color: var(--gm-accent);
+}
+
 .clientes-view__modal-botoes {
   display: flex;
   gap: 10px;

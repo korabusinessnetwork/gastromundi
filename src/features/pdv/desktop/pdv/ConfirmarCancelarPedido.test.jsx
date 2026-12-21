@@ -24,9 +24,10 @@ import ConfirmarCancelarPedido from "./ConfirmarCancelarPedido";
 
 let tela;
 
-function montar(selected, { removePending, motivo = "" } = {}) {
+function montar(selected, { removePending, motivo = "", cartItems = [] } = {}) {
   tela = {
     selected,
+    cartItems,
     currentUser: { id: 1, name: "Carla", username: "carla1", role: "caixa" },
     removePending: removePending ?? vi.fn(() => Promise.resolve({ error: null })),
     setConfirmCancelar: vi.fn(),
@@ -68,6 +69,48 @@ describe("cancelar a comanda que só existe na tela (aberta no quadrado vazio)",
     expect(logAction).not.toHaveBeenCalled();
     expect(emitirEvento).not.toHaveBeenCalled();
     expect(tela.notify).not.toHaveBeenCalled();
+  });
+});
+
+// Ajuste da revisão de segurança (A-1): a comanda que só existe na tela pode
+// ter itens no carrinho que ainda não foram lançados. A janela dizia "Ela só sai
+// da tela." e o carrinho inteiro sumia num toque, enquanto o Voltar, ao lado,
+// avisa a perda. A janela tem de dizer quantos itens somem e deixar continuar.
+describe("cancelar a comanda que só existe na tela, com itens no carrinho", () => {
+  const CARRINHO = [
+    { id: "i-1", name: "Chopp", qty: 5, price: 12 },
+    { id: "i-2", name: "Porção", qty: 3, price: 30 },
+  ];
+
+  it("diz quantos itens ainda não lançados vão sumir, e não diz que nada se perde", () => {
+    montar(VIRTUAL, { cartItems: CARRINHO });
+    expect(screen.getByText("Esta comanda ainda não foi salva. Os 8 itens que ainda não foram lançados vão sumir.")).toBeInTheDocument();
+    expect(screen.queryByText(/Ela só sai da tela/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Continuar no pedido" })).toHaveFocus();
+  });
+
+  it("com um item só, a frase fica no singular", () => {
+    montar(VIRTUAL, { cartItems: [{ id: "i-1", name: "Chopp", qty: 1, price: 12 }] });
+    expect(screen.getByText("Esta comanda ainda não foi salva. O item que ainda não foi lançado vai sumir.")).toBeInTheDocument();
+  });
+
+  it("Continuar no pedido fecha a janela e não descarta nada", async () => {
+    montar(VIRTUAL, { cartItems: CARRINHO });
+    await clicar(screen.getByRole("button", { name: "Continuar no pedido" }));
+
+    expect(tela.setConfirmCancelar).toHaveBeenCalledWith(false);
+    expect(tela.handleBack).not.toHaveBeenCalled();
+    expect(tela.removePending).not.toHaveBeenCalled();
+  });
+
+  it("só descarta com o Sim, e sem registro nenhum, porque nada foi para o banco", async () => {
+    montar(VIRTUAL, { cartItems: CARRINHO });
+    await clicar(screen.getByRole("button", { name: "Sim, cancelar" }));
+
+    expect(tela.handleBack).toHaveBeenCalledTimes(1);
+    expect(tela.removePending).not.toHaveBeenCalled();
+    expect(logAction).not.toHaveBeenCalled();
+    expect(emitirEvento).not.toHaveBeenCalled();
   });
 });
 

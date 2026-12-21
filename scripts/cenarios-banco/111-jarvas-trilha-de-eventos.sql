@@ -32,7 +32,12 @@
 --      (ajuste 2 da revisão);
 --  11. ids plantados antes da migration: a conferência da seção 7 do spec acha,
 --      só lendo, e a correção da pendência do dono devolve a gravação (ajuste 2
---      da revisão).
+--      da revisão);
+--  12. o evento guarda o login de quem grava (operator_auth_id), que a admin não
+--      troca na tela de Usuários: trocar ou reaproveitar o usuário de acesso não
+--      muda quem viu o CPF nem quem cancelou (ajuste da revisão de segurança);
+--  13. tipo e modulo têm limite de tamanho, como o payload (ajuste da revisão
+--      de segurança).
 -- A 20270220 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -427,4 +432,169 @@ SELECT setval(pg_get_serial_sequence('public.jarvas_eventos', 'id'), max(id))
 HAVING max(id) > (SELECT last_value FROM public.jarvas_eventos_id_seq);
 SELECT teste.conferir((SELECT last_value = :contagem111c FROM public.jarvas_eventos_id_seq),
   '11. e a correção não mexe na contagem quando ela já está à frente');
+ROLLBACK;
+
+-- 11. O caso perigoso da pendência 4 (ajuste da revisão de segurança): um id
+-- plantado perto do fim do bigint. Levar a contagem até ele acabaria com a
+-- sequência, e toda gravação de todos os estabelecimentos falharia. A pendência
+-- manda listar, só lendo, as linhas acima da contagem e apagá-las como dono do
+-- banco (SQL Editor), sem o setval. São as consultas do spec, como estão lá.
+BEGIN;
+SELECT teste.funcionarios111();
+SELECT nextval(pg_get_serial_sequence('public.jarvas_eventos', 'id')) AS contagem111d \gset
+ALTER TABLE public.jarvas_eventos DISABLE TRIGGER jarvas_eventos_autor_do_login;
+SELECT teste.como_funcionario111('gerente', :B, 'c1110000-0000-0000-0000-00000000000d'); SET LOCAL ROLE authenticated;
+INSERT INTO public.jarvas_eventos (id, tipo, modulo, payload) VALUES
+  (9223372036854775000, 'venda.finalizada', 'pdv', '{"marca": "e11c-111"}'),
+  (:contagem111d + 1, 'venda.finalizada', 'pdv', '{"marca": "e11c-111"}'),
+  (:contagem111d + 2, 'venda.finalizada', 'pdv', '{"marca": "e11c-111"}');
+RESET ROLE;
+ALTER TABLE public.jarvas_eventos ENABLE TRIGGER jarvas_eventos_autor_do_login;
+-- Conferir antes, só lendo.
+SELECT teste.conferir((SELECT count(*) = 3 AND max(id) = 9223372036854775000
+                         FROM (SELECT id, tipo, tenant_id, created_at FROM public.jarvas_eventos
+                                WHERE id > (SELECT last_value FROM public.jarvas_eventos_id_seq) ORDER BY id) plantadas),
+  '11. a consulta da pendência 4 lista as linhas plantadas, inclusive a perto do fim do bigint');
+-- Pelo app, o DELETE não apaga nada: as regras RESTRICTIVE barram.
+SELECT teste.como_funcionario111('gerente', :B, 'c1110000-0000-0000-0000-00000000000d'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas111($$DELETE FROM public.jarvas_eventos WHERE id > (SELECT last_value FROM public.jarvas_eventos_id_seq)$$) = 0,
+  '11. pelo app, o DELETE da pendência não apaga nada (por isso, no SQL Editor)');
+RESET ROLE;
+-- Como dono do banco, o DELETE da pendência.
+SELECT teste.como_servidor111();
+DELETE FROM public.jarvas_eventos WHERE id > (SELECT last_value FROM public.jarvas_eventos_id_seq);
+-- (Aqui a tabela fica vazia, porque cada bloco desfaz o que grava: sem linha,
+-- não há maior id, e a conferência está limpa.)
+SELECT teste.conferir((SELECT coalesce((SELECT max(id) FROM public.jarvas_eventos), 0) <= last_value AND last_value = :contagem111d
+                         FROM public.jarvas_eventos_id_seq)
+                  AND NOT EXISTS (SELECT 1 FROM public.jarvas_eventos WHERE payload ->> 'marca' = 'e11c-111'),
+  '11. depois do DELETE, a conferência da seção 7 fica limpa sem o setval, e a contagem não anda');
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         SELECT 'cliente.documento_visualizado', 'clientes', '{"marca": "e11d-111"}' FROM generate_series(1, 4)$$) IS NULL,
+  '11. e a loja A grava de novo, sem chave repetida, inclusive quem viu o CPF (caso perigoso)');
+RESET ROLE;
+ROLLBACK;
+
+-- 12. O login de quem fez fica no evento (ajuste da revisão de segurança, B-1).
+-- O autor (operator_id) é o usuário de acesso, um texto que a admin troca na
+-- tela de Usuários e que fica livre para outro funcionário quando alguém sai.
+-- O DEFEITO: a admin assumia o usuário do gerente, e os eventos dela, inclusive
+-- quem viu o CPF e os cancelamentos, saíam em nome dele; depois ela passava o
+-- usuário antigo dela para o caixa, e o registro de quando ela viu o CPF passava
+-- a apontar o caixa. Sem má-fé, o funcionário novo que recebe o usuário de quem
+-- saiu herdava a trilha dele. Agora o evento guarda também o login de quem grava
+-- (operator_auth_id, o auth.uid()), que o app não troca; quem lê a trilha cruza
+-- pelo login para saber quem foi, com o nome de hoje.
+-- As conferências leem a coluna por to_jsonb, para falharem (e não darem erro)
+-- num banco sem ela.
+BEGIN;
+SELECT teste.funcionarios111();
+SELECT teste.como_funcionario111('admin', :A, 'c1110000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_id)
+  VALUES ('cliente.documento_visualizado', 'clientes', '{"cliente_id": "c1110000-0000-0000-0000-0000000000c1", "marca": "e12a-111"}', 'ana111');
+-- Ela tira o usuário do gerente e assume o dele, como a tela de Usuários deixa.
+SELECT teste.conferir(teste.linhas111($$UPDATE public.users SET username = 'gil111_antigo' WHERE id = 11102$$) = 1
+                  AND teste.linhas111($$UPDATE public.users SET username = 'gil111' WHERE id = 11103$$) = 1,
+  '12. a admin tira o usuário do gerente e assume o dele, como a tela de Usuários deixa');
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+  VALUES ('cliente.documento_visualizado', 'clientes', '{"cliente_id": "c1110000-0000-0000-0000-0000000000c1", "marca": "e12b-111"}');
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+  SELECT 'pedido.cancelado', 'pedidos', jsonb_build_object('marca', 'e12c-111', 'itens', 1) FROM generate_series(1, 5);
+-- Desfaz a troca e passa o usuário antigo dela para o caixa.
+SELECT teste.conferir(teste.linhas111($$UPDATE public.users SET username = 'ana111_nova' WHERE id = 11103$$) = 1
+                  AND teste.linhas111($$UPDATE public.users SET username = 'gil111' WHERE id = 11102$$) = 1
+                  AND teste.linhas111($$UPDATE public.users SET username = 'ana111' WHERE id = 11101$$) = 1,
+  '12. e depois devolve o usuário do gerente e passa o antigo dela para o caixa');
+RESET ROLE;
+SELECT teste.conferir((SELECT bool_and(to_jsonb(e) ->> 'operator_auth_id' = 'c1110000-0000-0000-0000-00000000000c') AND count(*) = 7
+                         FROM public.jarvas_eventos e WHERE payload ->> 'marca' IN ('e12a-111', 'e12b-111', 'e12c-111')),
+  '12. os dois registros de quem viu o CPF e os 5 cancelamentos guardam o login da admin (o defeito)');
+SELECT teste.conferir((SELECT u.role FROM public.jarvas_eventos e JOIN public.users u ON u.username = e.operator_id AND u.tenant_id = e.tenant_id
+                        WHERE e.payload ->> 'marca' = 'e12a-111') = 'caixa'
+                  AND (SELECT count(*) FROM public.jarvas_eventos e JOIN public.users u ON u.username = e.operator_id AND u.tenant_id = e.tenant_id
+                        WHERE e.payload ->> 'marca' IN ('e12b-111', 'e12c-111') AND u.role = 'gerente') = 6,
+  '12. pelo usuário de acesso, a trilha aponta hoje o caixa e o gerente (por isso o login)');
+SELECT teste.conferir((SELECT count(*) = 7 AND bool_and(u.name = 'Ana Admin 111')
+                         FROM public.jarvas_eventos e JOIN public.users u ON u.auth_id::text = to_jsonb(e) ->> 'operator_auth_id' AND u.tenant_id = e.tenant_id
+                        WHERE e.payload ->> 'marca' IN ('e12a-111', 'e12b-111', 'e12c-111')),
+  '12. cruzando pelo login, os 7 eventos são da admin, com o nome de hoje');
+-- Reaproveitamento sem má-fé: o gerente vê o CPF, sai, e o servidor cria outro
+-- funcionário com o mesmo usuário, como manage-user faz (outro login).
+SELECT teste.como_funcionario111('gerente', :A, 'c1110000-0000-0000-0000-00000000000b'); SET LOCAL ROLE authenticated;
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+  VALUES ('cliente.documento_visualizado', 'clientes', '{"cliente_id": "c1110000-0000-0000-0000-0000000000c1", "marca": "e12d-111"}');
+RESET ROLE;
+SELECT teste.como_funcionario111('admin', :A, 'c1110000-0000-0000-0000-00000000000c'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.linhas111($$DELETE FROM public.users WHERE id = 11102$$) = 1,
+  '12. a admin exclui o gerente que saiu');
+RESET ROLE;
+SELECT teste.como_servidor111();
+INSERT INTO auth.users (id, email, encrypted_password)
+  VALUES ('c1110000-0000-0000-0000-00000000000e', 'novo111@loja.test', extensions.crypt('senha-do-novo-111', extensions.gen_salt('bf')));
+INSERT INTO public.users (id, name, username, role, active, tenant_id, auth_id)
+  VALUES (11105, 'Outra Pessoa 111', 'gil111', 'caixa', true, :A, 'c1110000-0000-0000-0000-00000000000e');
+SELECT teste.conferir((SELECT u.name FROM public.jarvas_eventos e JOIN public.users u ON u.username = e.operator_id AND u.tenant_id = e.tenant_id
+                        WHERE e.payload ->> 'marca' = 'e12d-111') = 'Outra Pessoa 111',
+  '12. pelo usuário de acesso, o funcionário novo herdaria a trilha de quem saiu');
+SELECT teste.conferir((SELECT to_jsonb(e) ->> 'operator_auth_id' = 'c1110000-0000-0000-0000-00000000000b'
+                              AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.auth_id::text = to_jsonb(e) ->> 'operator_auth_id' AND u.name = 'Outra Pessoa 111')
+                         FROM public.jarvas_eventos e WHERE e.payload ->> 'marca' = 'e12d-111'),
+  '12. pelo login, o registro continua do gerente que saiu, e não passa para o novo');
+-- O navegador não escolhe o login gravado; quem não tem cadastro grava com o
+-- login, mesmo sem autor; o servidor grava o que mandar, como faz com o autor.
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload, operator_auth_id)
+                                         VALUES ('pedido.cancelado', 'pedidos', '{"marca": "e12e-111"}', 'c1110000-0000-0000-0000-00000000000c')$$) IS NULL,
+  '12. o caixa manda o login da admin e grava (o gatilho nunca recusa)');
+RESET ROLE;
+SELECT teste.conferir((SELECT to_jsonb(e) ->> 'operator_auth_id' = 'c1110000-0000-0000-0000-00000000000a'
+                         FROM public.jarvas_eventos e WHERE e.payload ->> 'marca' = 'e12e-111'),
+  '12. e o login gravado é o dele: o que o navegador manda não vale');
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000f'); SET LOCAL ROLE authenticated;
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload) VALUES ('venda.finalizada', 'pdv', '{"marca": "e12f-111"}');
+RESET ROLE;
+SELECT teste.conferir((SELECT operator_id IS NULL AND to_jsonb(e) ->> 'operator_auth_id' = 'c1110000-0000-0000-0000-00000000000f'
+                         FROM public.jarvas_eventos e WHERE e.payload ->> 'marca' = 'e12f-111'),
+  '12. quem não tem cadastro grava sem autor, mas com o login');
+SELECT teste.como_servidor111();
+INSERT INTO public.jarvas_eventos (tipo, modulo, payload, tenant_id)
+  VALUES ('financeiro.conta.vencida', 'financeiro', '{"marca": "e12g-111"}', :A);
+SELECT teste.conferir((SELECT to_jsonb(e) ? 'operator_auth_id' AND to_jsonb(e) ->> 'operator_auth_id' IS NULL
+                         FROM public.jarvas_eventos e WHERE e.payload ->> 'marca' = 'e12g-111'),
+  '12. o servidor grava sem login, como antes');
+ROLLBACK;
+
+-- 13. tipo e modulo têm limite de tamanho (ajuste da revisão de segurança, B-3).
+-- O DEFEITO: o limite de 8192 bytes só olhava o payload. Qualquer login, até o
+-- caixa, punha megabytes em modulo ou em tipo, que ficam 90 dias (1 ano com o
+-- tipo de quem viu o CPF), num banco que é um só para todos os estabelecimentos.
+-- O maior tipo de verdade tem 29 bytes (cliente.documento_visualizado) e o
+-- maior modulo, 10 (financeiro); na produção, lido em 2026-12-21, 28 e 10.
+BEGIN;
+SELECT teste.funcionarios111();
+SELECT teste.como_funcionario111('caixa', :A, 'c1110000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         VALUES ('venda.finalizada', repeat('m', 1024 * 1024), '{"marca": "e13a-111"}')$$) LIKE '23514%',
+  '13. o modulo de 1 MB é recusado (o defeito)');
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         VALUES ('venda.finalizada', repeat('m', 51), '{"marca": "e13b-111"}')$$) LIKE '23514%',
+  '13. o modulo com 51 bytes é recusado');
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         VALUES (repeat('t', 101), 'pdv', '{"marca": "e13c-111"}')$$) LIKE '23514%',
+  '13. o tipo com 101 bytes é recusado');
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         VALUES ('venda.finalizada', repeat('ç', 26), '{"marca": "e13d-111"}')$$) LIKE '23514%',
+  '13. o limite conta bytes, não letras (26 letras com acento são 52 bytes)');
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         VALUES (repeat('t', 100), repeat('m', 50), '{"marca": "e13e-111"}')$$) IS NULL,
+  '13. o tipo com 100 bytes e o modulo com 50 entram');
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload)
+                                         VALUES ('cliente.documento_visualizado', 'financeiro', '{"marca": "e13f-111"}')$$) IS NULL,
+  '13. o maior tipo e o maior modulo de verdade entram com folga');
+RESET ROLE;
+SELECT teste.como_servidor111();
+SELECT teste.conferir(teste.recusa111($$INSERT INTO public.jarvas_eventos (tipo, modulo, payload, tenant_id)
+                                         VALUES ('venda.finalizada', repeat('m', 51), '{"marca": "e13g-111"}', 'aaaaaaaa-0000-0000-0000-000000000001')$$) LIKE '23514%',
+  '13. o limite é da tabela: vale também para o servidor');
 ROLLBACK;
