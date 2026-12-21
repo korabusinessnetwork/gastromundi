@@ -14,6 +14,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 
 const filaTeste = vi.hoisted(() => ({ atual: null }));
+// Sessão do Supabase: vencida por padrão; a frente 5 testa com ela válida.
+const sessaoTeste = vi.hoisted(() => ({ atual: null }));
+const eventos = vi.hoisted(() => ({ emitir: null, falha: null }));
 
 // A fila de verdade, recriada a cada teste: o dublê só repassa as chamadas.
 vi.mock("@/lib/offline/filaApp", () => ({
@@ -22,19 +25,26 @@ vi.mock("@/lib/offline/filaApp", () => ({
 vi.mock("@/lib/offline/travaEntreAbas", () => ({ comTravaEntreAbas: (_n, tarefa) => tarefa().then(() => true) }));
 vi.mock("@/lib/supabase", () => ({
   supabase: {
-    auth: { getSession: () => Promise.resolve({ data: { session: null } }) },
+    auth: { getSession: () => Promise.resolve({ data: { session: sessaoTeste.atual } }) },
     from: () => ({ select: () => ({ maybeSingle: () => Promise.resolve({ data: null, error: null }) }) }),
   },
 }));
 vi.mock("@/features/estoque/dados/saldos", () => ({}));
 vi.mock("@/features/caixa/dados/vendas", () => ({}));
 vi.mock("@/features/comandas/dados/comandas", () => ({}));
-vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/features/jarvas/dados/jarvas", () => {
+  eventos.emitir = vi.fn(() => Promise.resolve());
+  return { emitirEvento: eventos.emitir };
+});
 vi.mock("@/features/financeiro/dados/financeiro", () => ({}));
 vi.mock("@/features/estoque/regras/estoque", () => ({ gerarAlertaBaixaFalhou: vi.fn(), iniciarLoteDeBaixas: vi.fn(), fecharLoteDeBaixas: vi.fn() }));
-vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn() }));
+vi.mock("@/lib/observabilidade", () => {
+  eventos.falha = vi.fn();
+  return { reportarFalha: eventos.falha };
+});
 
 import { criarFila } from "@/lib/offline/fila";
+import { esquecerEmissaoFiscal } from "@/features/fiscal/dados/fiscal";
 import { useDrenoFilaOffline } from "./useDrenoFilaOffline";
 import { guardarTokenDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 
@@ -84,6 +94,10 @@ beforeEach(() => {
   // da sessão, então é o token de teste, com o estabelecimento dentro.
   window.localStorage.clear();
   guardarTokenDeTeste();
+  sessaoTeste.atual = null;
+  esquecerEmissaoFiscal();
+  eventos.emitir?.mockClear();
+  eventos.falha?.mockClear();
   fetchSpy = vi.fn(() => Promise.resolve({ ok: false, status: 502, json: () => Promise.resolve({}) }));
   vi.stubGlobal("fetch", fetchSpy);
 });
@@ -115,3 +129,86 @@ describe("useDrenoFilaOffline, nota de venda sem valor a pagar", () => {
     expect(p.cargaOffline.definirPendencias).toHaveBeenLastCalledWith(1);
   });
 });
+
+// Frente 5 do raio-x da nota fiscal (T-1, T-11, C-3, C-4, C-5): o dreno tira
+// da fila o pedido que tentar de novo não resolve, mantém o que se resolve
+// sozinho e para de pedir a nota que só gasta número.
+describe("useDrenoFilaOffline, cada resposta da função tem o seu destino na fila", () => {
+  const respostaDaFuncao = (status, corpo) => {
+    fetchSpy = vi.fn(() => Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(corpo) }));
+    vi.stubGlobal("fetch", fetchSpy);
+  };
+  const passada = async (p = props()) => {
+    const { unmount } = renderHook(() => useDrenoFilaOffline(p));
+    await act(async () => {});
+    unmount();
+    return p;
+  };
+  const enfileirarNota = (extra = {}) =>
+    filaTeste.atual.enfileirar({ tipo: "emitir_nfce", vendaId: VENDA_PAGA.id, venda: VENDA_PAGA, usuario: "caixa", __tenant: TENANT_DE_TESTE, ...extra });
+
+  beforeEach(() => {
+    sessaoTeste.atual = { access_token: "tok" };
+  });
+
+  it("T-1: o 422 de produto sem imposto sai da fila", async () => {
+    enfileirarNota();
+    respostaDaFuncao(422, { status: "erro", cadastroFiscalPendente: [{ cProd: "p1", xProd: "X-Salada", motivo: "sem cadastro fiscal" }] });
+    await passada();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(filaTeste.atual.tamanho()).toBe(0);
+  });
+
+  it("C-4: o 409 de venda cancelada sai da fila", async () => {
+    enfileirarNota();
+    respostaDaFuncao(409, { error: "Esta venda foi cancelada, não dá para emitir a nota.", motivo: "venda_cancelada" });
+    await passada();
+    expect(filaTeste.atual.tamanho()).toBe(0);
+  });
+
+  it("C-3 e S-2: o certificado recusado não tira a nota da fila", async () => {
+    enfileirarNota();
+    respostaDaFuncao(412, { error: "Este certificado venceu em 16/12/2026.", motivo: "certificado" });
+    await passada();
+    expect(filaTeste.atual.tamanho()).toBe(1);
+  });
+
+  it("412 sem motivo (função de hoje) continua tirando a nota da fila, como emissão desligada", async () => {
+    enfileirarNota();
+    respostaDaFuncao(412, { error: "Emissão fiscal não está ativa para este estabelecimento." });
+    await passada();
+    expect(filaTeste.atual.tamanho()).toBe(0);
+  });
+
+  it("T-11: sem permissão de quem está logado, a nota espera outro login na fila", async () => {
+    enfileirarNota();
+    respostaDaFuncao(403, { error: "Seu acesso não permite emitir nota fiscal. Fale com o gerente." });
+    await passada();
+    expect(filaTeste.atual.tamanho()).toBe(1);
+  });
+
+  it("C-5: conta as falhas com número reservado e para na terceira, avisando o Jarvas", async () => {
+    enfileirarNota({ falhasComNumero: 1, numerosReservados: [10] });
+    respostaDaFuncao(502, { status: "pendente", chave: "CHAVE", numero: 11 });
+    await passada();
+    expect(filaTeste.atual.listar()).toEqual([expect.objectContaining({ falhasComNumero: 2, numerosReservados: [10, 11] })]);
+    expect(eventos.emitir).not.toHaveBeenCalledWith("fiscal.nfce_parou_com_numero_reservado", expect.anything(), expect.anything(), expect.anything());
+
+    respostaDaFuncao(502, { status: "pendente", chave: "CHAVE", numero: 12 });
+    await passada();
+    expect(filaTeste.atual.tamanho()).toBe(0);
+    expect(eventos.emitir).toHaveBeenCalledWith(
+      "fiscal.nfce_parou_com_numero_reservado", "fiscal",
+      { venda_id: VENDA_PAGA.id, numeros: [10, 11, 12], falhas: 3 }, "caixa",
+    );
+    expect(eventos.falha).toHaveBeenCalled();
+  });
+
+  it("o 502 sem número (a função fora do ar) fica na fila sem contar falha com número", async () => {
+    enfileirarNota();
+    respostaDaFuncao(502, {});
+    await passada();
+    expect(filaTeste.atual.listar()).toEqual([expect.not.objectContaining({ falhasComNumero: expect.anything() })]);
+  });
+});
+
