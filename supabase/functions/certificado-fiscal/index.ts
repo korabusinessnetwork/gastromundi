@@ -38,6 +38,8 @@ import { decidirAcesso, mensagemRecusa, PAPEIS_ADMIN, registrarFalhaInterna } fr
 import {
   lerDadosDoCertificado, conferirCertificadoDoEmitente, registroDoCertificado,
 } from "../../../src/features/fiscal/regras/certificadoA1.js";
+import { conferirCertificadora } from "../../../src/features/fiscal/regras/certificadoIcpBrasil.js";
+import { RAIZES_ICP_BRASIL_PEM, INTERMEDIARIAS_ICP_BRASIL_PEM } from "../../../src/features/fiscal/regras/icpBrasilRaizes.js";
 import { camposDaConsultaCnpj, camposParaPreencher } from "../../../src/features/fiscal/regras/preenchimentoFiscal.js";
 import { enderecosDaSefaz, enderecosDeConsultaDaSefaz } from "../../../src/features/fiscal/regras/enderecosSefaz.js";
 import { resultadoDoTesteDeConexao } from "../../../src/features/fiscal/regras/nfceStatusServico.js";
@@ -157,6 +159,15 @@ Deno.serve(async (req: Request) => {
       const cnpjSalvo = String(config?.cnpj ?? "").replace(/\D/g, "");
       const trava = conferirCertificadoDoEmitente(dados, cnpjSalvo || dados.cnpj);
       if (!trava.ok) return json({ error: trava.mensagem, motivo: trava.motivo }, 422);
+
+      // Só certificado de certificadora oficial (ICP-Brasil) ocupa o CNPJ no
+      // sistema: o CNPJ dentro do arquivo é escolha de quem gera o arquivo, e um
+      // autoassinado com o CNPJ de outra empresa travaria a dona de verdade.
+      const oficial = conferirCertificadora(forge, dados.cadeia, {
+        raizesPem: RAIZES_ICP_BRASIL_PEM,
+        intermediariasPem: INTERMEDIARIAS_ICP_BRASIL_PEM,
+      });
+      if (!oficial.ok) return json({ error: oficial.mensagem, motivo: oficial.motivo }, 422);
 
       if (!config) {
         const { data: criada, error: eCria } = await admin
