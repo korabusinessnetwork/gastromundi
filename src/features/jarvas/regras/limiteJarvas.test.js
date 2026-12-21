@@ -745,7 +745,7 @@ function noTetoDoAjuste() {
 // do aviso de configuração da IA, e a chave caída nunca chegava à equipe.
 // Ponto 4: a contagem das formas fora da lista era de ids, e a lista vai
 // somada pelo nome.
-import { avisarLeiturasDoContexto, semPermissao } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
+import { avisarLeiturasDoContexto, semPermissao, SEM_PERMISSAO_AGORA } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
 import { consultarJarvas, criarAvisoComIntervalo, montarPedidoJarvas } from "../../../../supabase/functions/_shared/conversaJarvas.ts";
 import { vi } from "vitest";
 import { PERMISSION_LABELS } from "@/constants/roles";
@@ -807,10 +807,13 @@ describe("ajuste da revisão de segurança da rodada 221: cada bloco com a permi
   it("o bloco marcado sem permissão nunca vira zero, mesmo com a permissão lida como sim", () => {
     // O cadastro diz gerente e o token ainda diz caixa: a regra das contas no
     // banco é da gerência, e o retrato marca as contas.
+    // Na integração, o texto passou a pedir para entrar de novo, e não a
+    // mandar ao administrador, porque a permissão já está ligada.
     const c = comPermissoes({ relatorio: true, financeiro: true, estoque: true, pdv: true }, { contas: MARCA, estoque_critico: MARCA, caixa: MARCA });
-    expect(c.contas).toBe(semPermissao("financeiro"));
-    expect(c.estoque_critico).toBe(semPermissao("estoque"));
-    expect(c.caixa).toBe(semPermissao("pdv"));
+    expect(c.contas).toBe(SEM_PERMISSAO_AGORA);
+    expect(c.estoque_critico).toBe(SEM_PERMISSAO_AGORA);
+    expect(c.caixa).toBe(SEM_PERMISSAO_AGORA);
+    expect(JSON.stringify(c)).not.toContain("Conta de luz");
   });
 
   it("sem as permissões no retrato, nenhum bloco nem os fechamentos vão (falha fechada)", () => {
@@ -928,5 +931,25 @@ describe("ajuste da revisão de segurança da rodada 221: o retrato ausente não
     const avisar = vi.fn();
     avisarLeiturasDoContexto({ configuracao: avisar, leitura: avisar, retratoAusente: avisar }, { retrato: { estado: "ok", retrato: retrato() }, erroDoRetrato: null, erroDosFechamentos: null, erroDosAlertas: null });
     expect(avisar).not.toHaveBeenCalled();
+  });
+});
+
+describe("integração da rodada 221: o login com o cargo antigo", () => {
+  // A pessoa foi promovida a gerente no cadastro, mas o token ainda diz caixa:
+  // o retrato libera a tela (permissoes.financeiro = true, do cadastro) e marca
+  // as contas (a regra de lancamentos olha o cargo do token). Mandar "o
+  // administrador libera em Configurações" levava o administrador a uma tela
+  // em que a permissão já está ligada.
+  it("permissão ligada e bloco marcado: pede para sair e entrar de novo, e não manda ao administrador", () => {
+    const c = comPermissoes({ relatorio: true, financeiro: true, estoque: true, pdv: true }, { contas: MARCA });
+    expect(c.contas).toBe(SEM_PERMISSAO_AGORA);
+    expect(c.contas).not.toBe(semPermissao("financeiro"));
+    expect(c.contas).not.toMatch(/\u2014/);
+    expect(JSON.stringify(c)).not.toContain("Conta de luz");
+  });
+
+  it("permissão desligada continua mandando ao administrador", () => {
+    const c = comPermissoes({ relatorio: true, financeiro: false, estoque: true, pdv: true }, { contas: MARCA });
+    expect(c.contas).toBe(semPermissao("financeiro"));
   });
 });

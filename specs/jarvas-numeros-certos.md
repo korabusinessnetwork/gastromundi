@@ -863,3 +863,22 @@ mesmo de antes) e o maior em 10.581 tokens estimados. Nenhuma chamada à API nem
 tela; com os dados no máximo a lista de contas e o estoque encolhem, sempre com o total; o plano da 217 em
 `specs/jarvas-economico.md` não foi editado (fora do território), e a seção 11 diz o que a 217 já recebe
 pronto.
+
+## Integração da rodada (2026-12-21)
+- **Junção.** A rodada nasceu da branch da 216 e foi juntada a ela (avanço rápido); depois a branch da 216 recebeu
+  a main atual, já com as rodadas 218, 219 e 220, sem conflito. Feitos os itens da seção 11: a 20270221 na
+  reaplicação do `rodar.sh`, a tabela `jarvas_contagem_de_uso` e as três funções no `schema.sql` (o
+  `schemaSqlGuard` passa), a linha da fase 5 do JARVAS.md e as notas de atualização.
+- **O login com o cargo antigo** (menor da revisão do ajuste, opcional, feito). Com a tela liberada no cadastro
+  (`permissoes[tela] = true`) e o bloco marcado pelo banco (a regra da tabela olha o cargo do token), a IA recebia
+  "quem pergunta não tem a permissão X, que o administrador libera em Configurações, Usuários", e o administrador
+  abriria uma tela em que a permissão já está ligada. Agora recebe `SEM_PERMISSAO_AGORA`: "sem permissão agora: o
+  cargo de quem pergunta mudou e o login ainda é o de antes; é só sair e entrar de novo no sistema". A tela
+  desligada continua mandando ao administrador. Prova: `limiteJarvas.test.js`, "integração da rodada 221: o login
+  com o cargo antigo" (visto falhando antes), e o teste "o bloco marcado sem permissão nunca vira zero" passou a
+  esperar o texto novo, sem deixar de conferir que nada das contas vai.
+- **Ordem de publicação** (seção 10): a 216 e a 221 entram juntas na main depois da avaliação com a chave na
+  máquina do dono (agora 28 casos, com `JARVAS_SO_CONTAR=1` antes para a contagem gratuita); depois do deploy do
+  app, a migration 20270221; por último, com a regra de alerta do Sentry conferida (seção 7 da spec da 216), a
+  função `jarvas-assistente`.
+

@@ -550,6 +550,23 @@ function liberado(r: Objeto, tela: TelaComPermissao, ...blocos: unknown[]): bool
 }
 
 /**
+ * O login com o cargo antigo (integração da rodada 221): a pessoa foi
+ * promovida no cadastro, mas o token ainda traz o cargo de antes. O retrato
+ * libera a tela (a permissão vem do cadastro) e o banco marca o bloco (a regra
+ * da tabela olha o cargo do token). Mandar ao administrador levaria a uma
+ * tela em que a permissão já está ligada; o que resolve é entrar de novo.
+ */
+export const SEM_PERMISSAO_AGORA =
+  "sem permissão agora: o cargo de quem pergunta mudou e o login ainda é o de antes; é só sair e entrar de novo no sistema";
+
+/** O texto no lugar do bloco que não pode ir, ou null quando ele vai. */
+function bloqueio(r: Objeto, tela: TelaComPermissao, ...blocos: unknown[]): string | null {
+  if (liberado(r, tela, ...blocos)) return null;
+  const telaLigada = ehObjeto(r.permissoes) && r.permissoes[tela] === true;
+  return telaLigada ? SEM_PERMISSAO_AGORA : semPermissao(tela);
+}
+
+/**
  * O contexto enxuto da pergunta paga, montado a partir do retrato do negócio
  * e das duas leituras secundárias (fechamentos e alertas). Leitura que falhou
  * vai como SEM_LEITURA, nunca como zero. Banco sem o retrato: vendas, caixa,
@@ -580,20 +597,16 @@ export function montarContextoJarvas(p: {
     hoje: quando.hoje,
     ontem: quando.ontem,
     vendas: !r ? SEM_LEITURA
-      : !liberado(r, "relatorio", r.periodos, r.por_dia_do_mes) ? semPermissao("relatorio")
-      : vendasParaJarvas(r, rotulos),
-    caixa: !r ? SEM_LEITURA : !liberado(r, "pdv", r.caixa) ? semPermissao("pdv") : caixaParaJarvas(r.caixa, quando.fuso),
+      : bloqueio(r, "relatorio", r.periodos, r.por_dia_do_mes) ?? vendasParaJarvas(r, rotulos),
+    caixa: !r ? SEM_LEITURA : bloqueio(r, "pdv", r.caixa) ?? caixaParaJarvas(r.caixa, quando.fuso),
     contas: !r ? SEM_LEITURA
-      : !liberado(r, "financeiro", r.contas) ? semPermissao("financeiro")
-      : ehObjeto(r.contas) ? contasParaJarvas(r.contas) : SEM_LEITURA,
+      : bloqueio(r, "financeiro", r.contas) ?? (ehObjeto(r.contas) ? contasParaJarvas(r.contas) : SEM_LEITURA),
     estoque_critico: !r ? SEM_LEITURA
-      : !liberado(r, "estoque", r.estoque_critico) ? semPermissao("estoque")
-      : estoqueCriticoParaJarvas(r.estoque_critico),
+      : bloqueio(r, "estoque", r.estoque_critico) ?? estoqueCriticoParaJarvas(r.estoque_critico),
     // Os fechamentos não vêm do retrato, mas a tela deles é a do Relatório:
     // sem o retrato, a permissão não pôde ser conferida, e eles não vão.
     ultimos_fechamentos: !r || p.fechamentos.erro || !Array.isArray(p.fechamentos.linhas) ? SEM_LEITURA
-      : !liberado(r, "relatorio") ? semPermissao("relatorio")
-      : fechamentosParaJarvas(p.fechamentos.linhas, quando.fuso, rotulos),
+      : bloqueio(r, "relatorio") ?? fechamentosParaJarvas(p.fechamentos.linhas, quando.fuso, rotulos),
     alertas_abertos: p.alertas.erro || !Array.isArray(p.alertas.linhas)
       ? SEM_LEITURA
       : resumoDosAlertas(p.alertas.linhas, p.alertas.total),

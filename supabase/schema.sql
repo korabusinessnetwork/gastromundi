@@ -321,6 +321,29 @@ CREATE TABLE public.jarvas_uso_diario (
   PRIMARY KEY (tenant_id, dia)
 );
 
+-- ── Contagem de uso do Jarvas, 20270221_jarvas_retrato_do_negocio.sql
+-- Por estabelecimento e por dia (rodada 221, decisão 053): perguntas resolvidas
+-- pelo menu, pela sugestão, recusadas e pela IA, o código das perguntas prontas
+-- tocadas e os tokens de entrada, saída e cache. Nunca o texto da pergunta. RLS
+-- ligada, leitura só de gerente e admin, RESTRICTIVE de isolamento; ninguém
+-- logado escreve: só jarvas_contar_uso (servidor) grava e
+-- limpar_jarvas_contagem_de_uso (pg_cron, 90 dias) apaga.
+CREATE TABLE public.jarvas_contagem_de_uso (
+  tenant_id             uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  dia                   date        NOT NULL,
+  pelo_menu             integer     NOT NULL DEFAULT 0 CHECK (pelo_menu >= 0),
+  pela_sugestao         integer     NOT NULL DEFAULT 0 CHECK (pela_sugestao >= 0),
+  recusadas             integer     NOT NULL DEFAULT 0 CHECK (recusadas >= 0),
+  pela_ia               integer     NOT NULL DEFAULT 0 CHECK (pela_ia >= 0),
+  perguntas_prontas     jsonb       NOT NULL DEFAULT '{}'::jsonb,  -- { codigo_da_pergunta: vezes }, até 200 códigos e 16 KB
+  tokens_entrada        bigint      NOT NULL DEFAULT 0 CHECK (tokens_entrada >= 0),
+  tokens_saida          bigint      NOT NULL DEFAULT 0 CHECK (tokens_saida >= 0),
+  tokens_cache_lidos    bigint      NOT NULL DEFAULT 0 CHECK (tokens_cache_lidos >= 0),
+  tokens_cache_gravados bigint      NOT NULL DEFAULT 0 CHECK (tokens_cache_gravados >= 0),
+  atualizado_em         timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, dia)
+);
+
 -- ── Cadastro de cardápio pelo Jarvas — 20270218_jarvas_importacao_de_cardapio.sql
 -- O jeito de cadastrar de cada estabelecimento (categorias pelas seções do PDF
 -- ou pelas que já existem, o destino de cada seção, tamanhos como um produto
@@ -1686,6 +1709,19 @@ CREATE TABLE public.vigia_conferencias (
 -- jarvas_eventos_sem_nome_do_cliente() (gatilho clientes_anonimizado_limpa_eventos: tira o nome do cliente anonimizado dos eventos) → 20270220
 -- limpar_jarvas_eventos(p_dias, p_dias_documento, p_lote) (só service role; pg_cron limpar-jarvas-eventos todo dia às 7h30 UTC; 90 dias, 1 ano para quem viu o documento) → 20270220
 --   (agregação SQL de vendas 30d/top produtos para o assistente do Jarvas — TD009 etapa 2)
+-- jarvas_retrato_do_negocio(p_agora timestamptz, p_limite_produtos int, p_limite_estoque int) → 20270221
+--   (SECURITY INVOKER, a RLS de quem chama vale: o retrato do negócio no fuso do estabelecimento e sem
+--    venda cancelada, com hoje, ontem, semana e mês contra as comparações do Painel, por forma de
+--    pagamento (pelo id inteiro, com quantas houve e os nomes que o estabelecimento deu), origem e hora,
+--    o caixa com o esperado na gaveta, as contas vencidas e da semana (só gerência) e o estoque crítico
+--    com o nome; cada parte só com a permissão da tela, lida no cadastro do login (vendas com
+--    Relatórios, caixa com Frente de Caixa, contas com Financeiro, estoque com Estoque; sem ela,
+--    {"sem_permissao": true}); recusa sem estabelecimento e com a mensalidade bloqueada.
+--    O assistente do Jarvas e as perguntas prontas da rodada 217 leem daqui. Formato em
+--    specs/jarvas-numeros-certos.md. A jarvas_resumo_vendas acima sai depois do deploy da função nova.)
+-- jarvas_contar_uso(p_tenant uuid, p_dia date, p_canal text, p_pergunta text, p_tokens_*) → 20270221
+--   (só service_role; soma na jarvas_contagem_de_uso; código da pergunta pronta só no menu e na sugestão)
+-- limpar_jarvas_contagem_de_uso(p_dias int)                 → 20270221 (só service_role; pg_cron às 7h40 UTC)
 -- relatorio_vendas(p_inicio timestamptz, p_fim timestamptz, p_limite_produtos int) → 20260714_relatorio_vendas.sql
 --   (faturamento/nº vendas/série diária/por método/top produtos por período — F011, Relatórios)
 --
