@@ -54,8 +54,10 @@ deixar registro (resíduo 10 de `specs/jarvas-trilha-de-eventos.md`, frente pró
   admin troca na tela de Usuários e que fica livre para outro funcionário quando alguém sai. Por isso o
   evento guarda também o login de quem gravou (`operator_auth_id`, preenchido pelo banco, que o app não
   troca). Para saber quem viu o CPF ou quem cancelou, cruze pelo login com `users.auth_id`, que dá o nome
-  de hoje; o `operator_id` fica como o usuário de acesso na hora. Eventos de antes da migration e os do
-  servidor não têm login.
+  de hoje, e com `auth.users`, que dá o e-mail de entrada. O nome, o usuário de acesso e o cargo de hoje a
+  admin edita na tela de Usuários, então são pista; o e-mail de entrada nasce na criação e nada no app troca,
+  então é a prova. O `operator_id` fica como o usuário de acesso na hora. Eventos de antes da migration e os
+  do servidor não têm login.
 - **Tamanho.** O payload tem no máximo 8192 bytes, o `tipo` 100 e o `modulo` 50.
 - **Dado pessoal.** `cliente.criado` leva só o `cliente_id`, sem o nome (o banco tira o nome mesmo que
   uma aba antiga mande). Anonimizar o cliente (pedido de remoção, LGPD) tira o nome de todos os eventos

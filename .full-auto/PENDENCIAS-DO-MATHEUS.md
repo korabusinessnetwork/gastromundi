@@ -3,6 +3,19 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## W. Trilha de eventos do Jarvas honesta (rodada 220)
+
+1. **Aplicar a migration `20270220_jarvas_trilha_de_eventos` depois do deploy do app** e recarregar as abas do caixa e do
+   celular abertas antes do deploy. O app novo funciona com e sem ela.
+2. **Saber:** a limpeza roda todo dia às 4h30 de Brasília e apaga os eventos com mais de 90 dias (o registro de quem viu
+   o CPF fica 1 ano). Na primeira vez, apaga quase todos os eventos de hoje, que são de julho a setembro; o motor do
+   Jarvas lê só 7 dias e nenhuma tela muda.
+3. **Opcional, escrita em produção:** limpar o nome dos 3 eventos de cliente antigos e corrigir as 49 atividades do
+   celular gravadas com os argumentos trocados, com as consultas prontas da seção 9 de `specs/jarvas-trilha-de-eventos.md`.
+4. **Ficaram no backlog:** um estabelecimento fazer as gravações de outro falharem plantando números (TD054, agora
+   alto, provado na rodada 220), o CPF inteiro no "CPF na nota" e pela API (TD056) e o usuário de acesso trocável
+   (TD057).
+
 ## V. Nota fiscal (NFC-e): o caminho até a primeira nota (raio-x de 2026-12-20)
 
 Relatório completo em `docs/09_BACKLOG/raio-x-nota-fiscal-2026-12-20.md` (caminho de 13 passos, 14 frentes, perguntas

@@ -475,15 +475,20 @@ dias por X" conta por ela, e é nela que fica o registro de quem viu o CPF ou do
           coalesce(u.name, 'sem cadastro hoje') AS pessoa,
           u.username AS usuario_de_acesso_hoje,
           u.role AS cargo_hoje,
-          e.operator_auth_id AS login
+          e.operator_auth_id AS login,
+          au.email AS entra_como
      FROM public.jarvas_eventos e
      LEFT JOIN public.users u ON u.auth_id = e.operator_auth_id AND u.tenant_id = e.tenant_id
+     LEFT JOIN auth.users au ON au.id = e.operator_auth_id
     WHERE e.tipo = 'cliente.documento_visualizado'
       AND e.payload ->> 'cliente_id' = '<id do cliente>'
     ORDER BY e.created_at DESC;
    ```
    Evento sem `login` é de antes da migration ou do servidor: só vale o `usuario_de_acesso_na_hora`, com a
-   ressalva de que ele pode ter sido trocado.
+   ressalva de que ele pode ter sido trocado. O nome, o usuário de acesso e o cargo de hoje saem de `users`, e a
+   admin edita os três na tela de Usuários: servem de pista, não de prova. A prova é o `entra_como`, o e-mail de
+   entrada do login, que nasce do usuário de acesso na criação e que nada no app nem no `manage-user` troca
+   (integração da rodada 220, revisão do ajuste de segurança).
 4. **Recarregar as abas abertas** antes do deploy (caixa e celular), para a comanda virtual e a atividade do
    celular saírem do jeito novo.
 5. **Pendências do dono** (seção 9), se quiser limpar o passado.

@@ -1,3 +1,21 @@
+## Rodada 220, trilha de eventos do Jarvas honesta, 2026-12-21
+- Frente 4 do raio-x do Jarvas (E-1, E-3, E-5, E-7, E-10). Decisão do dono: eventos apagados depois de 90 dias, o
+  registro de quem viu o CPF fica 1 ano, o nome do cliente sai na anonimização.
+- O banco preenche autor, login, hora e id de quem grava pelo app (o que o navegador manda não vale), sem UPDATE
+  nem DELETE pela gerência, tamanho limitado de payload, tipo e modulo, sem a coluna processado; a anonimização
+  limpa o nome dos eventos do cliente; limpeza diária pelo pg_cron. No app: cliente.criado sem o nome, a comanda
+  virtual só fecha a tela e avisa quantos itens somem, excluirComanda confere se apagou, o celular grava a
+  atividade com o usuário certo, e a edição do cliente e o celular mostram o CPF oculto com o Ver registrado.
+- Construção, revisão com duas voltas de ajuste (a chave repetida entre estabelecimentos fechada em jarvas_eventos)
+  e revisão de segurança com três focos e verificadores (dois médios, o autor trocado pela tela de Usuários e o CPF
+  inteiro sem registro, e dois baixos), corrigidos num ajuste revisado de novo; o menor dessa revisão (a consulta
+  de quem viu o CPF com o e-mail de entrada) foi feito na integração.
+- Migration 20270220, cenário 111. Produção conferida só lendo: a coluna processado e as regras antigas ainda lá,
+  as três funções novas não existem, pg_cron e pg_net instalados, vigia sem diferença, último aceite a 20270218.
+- Verificação com a 218 junto: lint sem erro, suíte 546 arquivos e 7999 testes, build limpo, cenários 1599
+  conferências e 0 falhas. Spec: specs/jarvas-trilha-de-eventos.md.
+- TD054 virou alto (provado aqui nas três tabelas); TD056 e TD057 novos.
+- Falta o dono: aplicar a 20270220 depois do deploy (seção W das pendências).
 ## Merge da rodada 218 e migration 20270218 aplicada em produção, 2026-12-21
 - PR #307 mesclado na main depois do CI verde (com o raio-x do Jarvas, o desenho do Jarvas econômico, o
   protótipo do reconhecimento, a decisão 053 e o raio-x da nota fiscal); a Vercel publicou o app e só então, com
