@@ -45,6 +45,18 @@
  *    texto que a API recusaria por causa do que a pessoa digitou: metade de
  *    um emoji vira o caractere de substituição (a pergunta só com espaços é
  *    barrada antes, no index.ts).
+ *
+ * RODADA 221 (números certos e pergunta paga enxuta)
+ * 10. Cache só nas instruções: o bloco do `system` leva a marca de cache de 5
+ *     minutos. Ele é igual para todo estabelecimento (cerca de 2.600 tokens,
+ *     acima do mínimo de 512 do Haiku 5.5), então uma pergunta de qualquer
+ *     estabelecimento que chegue a menos de 5 minutos de outra lê as
+ *     instruções do cache, a 0,1 do preço. Nunca o cache automático do topo
+ *     do pedido, que gravaria também os dados do estabelecimento, sem reuso.
+ * 11. A leitura devolve o uso de tokens da resposta (entrada sem cache,
+ *     saída, lidos e gravados no cache), para a função de borda gravar na
+ *     contagem de uso e o roteiro de avaliação imprimir. Antes esse dado era
+ *     jogado fora, e todo custo era estimativa.
  */
 
 /** Marca que o modelo devolve quando a pergunta é de outro assunto. */
@@ -148,7 +160,7 @@ export const LEMBRETE_JARVAS = [
 ].join(" ");
 
 type Turno = { role: "user" | "assistant"; content: string };
-type BlocoTexto = { type: "text"; text: string };
+type BlocoTexto = { type: "text"; text: string; cache_control?: { type: "ephemeral" } };
 type MensagemClaude = Turno | { role: "user"; content: BlocoTexto[] } | { role: "system"; content: string };
 
 export type PedidoJarvas = {
@@ -159,9 +171,15 @@ export type PedidoJarvas = {
   messages: MensagemClaude[];
 };
 
+/**
+ * Tokens que a API contou na resposta. `entrada` é só a parte sem cache; o
+ * tamanho do pedido é entrada + cache_lidos + cache_gravados.
+ */
+export type UsoDaIa = { entrada: number; saida: number; cache_lidos: number; cache_gravados: number };
+
 export type LeituraJarvas =
-  | { ok: true; motivo: "resposta" | "fora_do_assunto" | "cortada" | "vazia"; resposta: string }
-  | { ok: true; motivo: "recusa"; resposta: string; categoria: string | null }
+  | { ok: true; motivo: "resposta" | "fora_do_assunto" | "cortada" | "vazia"; resposta: string; uso: UsoDaIa }
+  | { ok: true; motivo: "recusa"; resposta: string; categoria: string | null; uso: UsoDaIa }
   | { ok: false; mensagem: string };
 
 /**
@@ -284,7 +302,8 @@ export function montarPedidoJarvas(p: {
     model: p.modelo,
     max_tokens: MAX_TOKENS_JARVAS,
     output_config: { effort: ESFORCO_JARVAS },
-    system: [{ type: "text", text: INSTRUCOES_JARVAS }],
+    // Rodada 221: o prefixo igual para todos vai para o cache de 5 minutos.
+    system: [{ type: "text", text: INSTRUCOES_JARVAS, cache_control: { type: "ephemeral" } }],
     messages: montarMensagens(p.historico, p.dados, p.pergunta),
   };
 }
@@ -300,14 +319,31 @@ export function montarPedidoJarvas(p: {
  * é falha aqui. Fora do assunto, recusa de segurança e resposta vazia são
  * respostas: a API respondeu e cobrou, então contam no limite do dia.
  */
+/** Contagem de tokens da API: inteiro não negativo; o resto vale zero. */
+function tokens(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+/** O `usage` da resposta (rodada 221). Sem ele, zero em tudo, sem quebrar. */
+export function lerUso(usage: unknown): UsoDaIa {
+  const u = usage && typeof usage === "object" ? (usage as Record<string, unknown>) : {};
+  return {
+    entrada: tokens(u.input_tokens),
+    saida: tokens(u.output_tokens),
+    cache_lidos: tokens(u.cache_read_input_tokens),
+    cache_gravados: tokens(u.cache_creation_input_tokens),
+  };
+}
+
 export function lerRespostaClaude(resultado: unknown): LeituraJarvas {
   if (!resultado || typeof resultado !== "object" || Array.isArray(resultado)) return { ok: false, mensagem: ERRO_FALHA_DA_IA };
-  const r = resultado as { stop_reason?: unknown; stop_details?: { category?: unknown } | null; content?: unknown };
+  const r = resultado as { stop_reason?: unknown; stop_details?: { category?: unknown } | null; content?: unknown; usage?: unknown };
   if (!Array.isArray(r.content)) return { ok: false, mensagem: ERRO_FALHA_DA_IA };
+  const uso = lerUso(r.usage);
 
   if (r.stop_reason === "refusal") {
     const categoria = typeof r.stop_details?.category === "string" ? r.stop_details.category : null;
-    return { ok: true, motivo: "recusa", resposta: FRASE_RECUSA_DE_SEGURANCA, categoria };
+    return { ok: true, motivo: "recusa", resposta: FRASE_RECUSA_DE_SEGURANCA, categoria, uso };
   }
 
   const texto = r.content
@@ -317,13 +353,13 @@ export function lerRespostaClaude(resultado: unknown): LeituraJarvas {
     .trim();
 
   if (texto.toUpperCase().includes(MARCA_FORA_DO_ASSUNTO)) {
-    return { ok: true, motivo: "fora_do_assunto", resposta: FRASE_FORA_DO_ASSUNTO };
+    return { ok: true, motivo: "fora_do_assunto", resposta: FRASE_FORA_DO_ASSUNTO, uso };
   }
-  if (!texto) return { ok: true, motivo: "vazia", resposta: FRASE_RESPOSTA_VAZIA };
+  if (!texto) return { ok: true, motivo: "vazia", resposta: FRASE_RESPOSTA_VAZIA, uso };
   if (r.stop_reason === "max_tokens") {
-    return { ok: true, motivo: "cortada", resposta: `${texto}\n\n(${AVISO_RESPOSTA_CORTADA})` };
+    return { ok: true, motivo: "cortada", resposta: `${texto}\n\n(${AVISO_RESPOSTA_CORTADA})`, uso };
   }
-  return { ok: true, motivo: "resposta", resposta: texto };
+  return { ok: true, motivo: "resposta", resposta: texto, uso };
 }
 
 type RespostaHttp = { ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> };
@@ -418,4 +454,41 @@ export async function consultarJarvas(p: {
     return { ok: false, mensagem: ERRO_FALHA_DA_IA };
   }
   return lerRespostaClaude(resultado);
+}
+
+// ── Rodada 221: medida do pedido, para o roteiro de avaliação ─────────────
+
+export const URL_CONTAR_TOKENS = "https://api.anthropic.com/v1/messages/count_tokens";
+
+/**
+ * Caracteres do pedido: o texto do system, de cada fala (inclusive os dados e
+ * o lembrete). É a medida do desenho do Jarvas econômico, sem as barras de
+ * escape do JSON do corpo.
+ */
+export function caracteresDoPedido(pedido: PedidoJarvas): number {
+  const texto = (c: unknown): number =>
+    typeof c === "string" ? c.length : Array.isArray(c) ? c.reduce((s: number, b) => s + (typeof b?.text === "string" ? b.text.length : 0), 0) : 0;
+  return texto(pedido.system) + pedido.messages.reduce((s, m) => s + texto(m.content), 0);
+}
+
+/** Estimativa a 2,5 caracteres por token, para cima. Só a contagem da API é exata. */
+export function estimarTokens(caracteres: number): number {
+  return Math.ceil(Math.max(0, caracteres) / 2.5);
+}
+
+/**
+ * Conta os tokens de entrada do pedido real pelo endpoint de contagem, que não
+ * cobra. Vai só o modelo, o system e as falas: o resto do pedido não muda a
+ * entrada.
+ */
+export async function contarTokensDoPedido(p: { fetch: FetchLike; apiKey: string; pedido: PedidoJarvas }): Promise<{ ok: true; tokens: number } | { ok: false; status: number }> {
+  const resp = await p.fetch(URL_CONTAR_TOKENS, {
+    method: "POST",
+    headers: { "x-api-key": p.apiKey, "anthropic-version": VERSAO_API_CLAUDE, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: p.pedido.model, system: p.pedido.system, messages: p.pedido.messages }),
+  });
+  if (!resp.ok) return { ok: false, status: resp.status };
+  const corpo = (await resp.json().catch(() => null)) as { input_tokens?: unknown } | null;
+  const n = corpo?.input_tokens;
+  return typeof n === "number" && Number.isFinite(n) ? { ok: true, tokens: n } : { ok: false, status: resp.status };
 }

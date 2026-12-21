@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { decidirCotaJarvas, devolucaoDaPergunta, estoqueParaJarvas, modeloDoJarvas, MODELO_JARVAS_PADRAO } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
+import { decidirCotaJarvas, devolucaoDaPergunta, modeloDoJarvas, MODELO_JARVAS_PADRAO } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
 
 describe("decidirCotaJarvas", () => {
   it("dentro do limite, a pergunta segue", () => {
@@ -27,21 +27,11 @@ describe("decidirCotaJarvas", () => {
   });
 });
 
-// S-14 e I-11: o assistente manda só o estoque que precisa de atenção e usa
-// um modelo da família liberada.
+// S-14 e I-11: o assistente usa um modelo da família liberada.
 describe("contexto e modelo do Jarvas", () => {
-  it("estoque: só o que está no mínimo ou abaixo, com teto", () => {
-    const nomes = { 1: "Café", 2: "Pão", 3: "Leite" };
-    const estoque = [
-      { produto_id: 1, quantidade: 2, minimo: 5 },
-      { produto_id: 2, quantidade: 50, minimo: 10 },
-      { produto_id: 3, quantidade: 10, minimo: 10 },
-    ];
-    expect(estoqueParaJarvas(estoque, nomes)).toEqual({ "Café": { quantidade: 2, minimo: 5 }, "Leite": { quantidade: 10, minimo: 10 } });
-    const muitos = Array.from({ length: 80 }, (_, i) => ({ produto_id: i, quantidade: 0, minimo: 1 }));
-    expect(Object.keys(estoqueParaJarvas(muitos, {}, 30))).toHaveLength(30);
-  });
-
+  // Rodada 221: o estoque crítico vem do banco já com o nome, ordenado e com
+  // o total (jarvas_retrato_do_negocio); estoqueParaJarvas saiu. Os testes
+  // estão em "contexto enxuto da pergunta paga", mais abaixo.
   it("modelo: só da família Haiku; o resto volta ao padrão", () => {
     expect(modeloDoJarvas(undefined)).toBe(MODELO_JARVAS_PADRAO);
     expect(modeloDoJarvas("claude-opus-5-5")).toBe(MODELO_JARVAS_PADRAO);
@@ -74,5 +64,434 @@ describe("devolucaoDaPergunta", () => {
     expect(devolucaoDaPergunta({ permitido: false, motivo: "limite", limite: 30 })).toBeNull();
     expect(devolucaoDaPergunta({ permitido: true, usadas: 1, limite: 30 })).toBeNull();
     expect(devolucaoDaPergunta(null)).toBeNull();
+  });
+});
+
+// ── Rodada 221: números certos e pergunta paga enxuta ──────────────────
+// O retrato do negócio vem do banco (jarvas_retrato_do_negocio, migration
+// 20270221), já no fuso do estabelecimento e sem venda cancelada. Daqui para
+// baixo é o que a função de borda faz com ele: o contexto enxuto da pergunta
+// paga, o que resta no dia e a contagem de uso sem o texto da pergunta.
+import {
+  aplicarTetoDoBloco,
+  avisoDeLeitura,
+  cortarTexto,
+  dataHoraLocal,
+  fechamentosParaJarvas,
+  LIMITES_DO_CONTEXTO,
+  lerRetrato,
+  montarContextoJarvas,
+  nomeDoMetodo,
+  parametrosDaContagem,
+  perguntasRestantes,
+  resumoDosAlertas,
+  SEM_LEITURA,
+} from "../../../../supabase/functions/_shared/limiteJarvas.ts";
+
+const T = "70a98f27-fd2d-4b0b-b6ab-b8d848e511be";
+
+function periodo(extra = {}) {
+  return {
+    inicio: "2026-12-19T03:00:00+00:00",
+    fim: "2026-12-20T02:04:00+00:00",
+    faturamento: 150,
+    numero_vendas: 2,
+    ticket_medio: 75,
+    por_metodo: [{ metodo: "pix", total: 100 }, { metodo: "custom_crédito_cielo_1783529650712", total: 50 }],
+    por_origem: [{ origem: "pdv", quantidade: 1, total: 50 }, { origem: "delivery", quantidade: 1, total: 100 }],
+    por_hora: [{ hora: 10, quantidade: 1, total: 50 }, { hora: 22, quantidade: 1, total: 100 }],
+    descontos: { quantidade: 1, total: 5 },
+    itens_cancelados: { quantidade: 2, valor: 16 },
+    vendas_canceladas: { quantidade: 1, total: 999 },
+    top_produtos: [{ produto_id: 1, nome: "Café expresso", unidades: 3, receita: 15 }],
+    ...extra,
+  };
+}
+const comparacao = (faturamento, numero_vendas) => ({ inicio: "x", fim: "y", faturamento, numero_vendas, ticket_medio: 0 });
+
+function retrato(extra = {}) {
+  return {
+    versao: 1,
+    fuso: "America/Sao_Paulo",
+    agora: "2026-12-20T02:04:00+00:00",
+    agora_local: "2026-12-19T23:04:00",
+    hoje: "2026-12-19",
+    ontem: "2026-12-18",
+    dia_da_semana: 6,
+    periodos: {
+      hoje: periodo(),
+      hoje_comparacao: comparacao(120, 3),
+      ontem: periodo({ faturamento: 70, numero_vendas: 1, ticket_medio: 70 }),
+      ontem_comparacao: comparacao(60, 1),
+      semana: periodo({ faturamento: 900, numero_vendas: 12 }),
+      semana_comparacao: comparacao(800, 10),
+      mes: periodo({ faturamento: 18450.9, numero_vendas: 612 }),
+      mes_comparacao: comparacao(15000, 500),
+      ultimos_30_dias: periodo({ faturamento: 20000, numero_vendas: 700 }),
+    },
+    por_dia_do_mes: [{ dia: "2026-12-18", total: 70, quantidade: 1 }, { dia: "2026-12-19", total: 150, quantidade: 2 }],
+    caixa: {
+      aberto: true, aberto_desde: "2026-12-19T11:00:00+00:00", contado_desde: "2026-12-19T11:00:00+00:00",
+      fundo: 100, vendas_em_dinheiro: 50, reforcos: 20, retiradas: 30, esperado_na_gaveta: 140,
+      vendas_desde_a_abertura: { quantidade: 2, total: 150 },
+    },
+    contas: {
+      a_pagar: { vencidas: { quantidade: 1, total: 300 }, vencem_em_7_dias: { quantidade: 1, total: 80 } },
+      a_receber: { vencidas: { quantidade: 0, total: 0 }, vencem_em_7_dias: { quantidade: 0, total: 0 } },
+      lista: [
+        { tipo: "despesa", categoria: "Fornecedor", descricao: "Conta de luz", valor: 300, vencimento: "2026-12-15", vencida: true },
+        { tipo: "despesa", categoria: "Aluguel", descricao: null, valor: 80, vencimento: "2026-12-22", vencida: false },
+      ],
+    },
+    estoque_critico: {
+      total: 2,
+      itens: [
+        { produto_id: 9, nome: "Leite integral", quantidade: 0, minimo: 10 },
+        { produto_id: 8, nome: "Pão", quantidade: 3, minimo: 10 },
+      ],
+    },
+    ...extra,
+  };
+}
+
+function contexto(extra = {}) {
+  return montarContextoJarvas({
+    estabelecimento: "Lanchonete Exemplo",
+    pessoa: { nome: "Ana", cargo: "gerente" },
+    agora: new Date("2026-12-20T02:04:00Z"),
+    retrato: { estado: "ok", retrato: retrato() },
+    fechamentos: { linhas: [], erro: null },
+    alertas: { linhas: [], total: 0, erro: null },
+    ...extra,
+  });
+}
+
+describe("rodada 221: data e hora no fuso do estabelecimento", () => {
+  it("às 23h04 de sábado em Brasília ainda é sábado, mesmo com o relógio do servidor no dia seguinte (A-2)", () => {
+    const d = dataHoraLocal(new Date("2026-12-20T02:04:00Z"), "America/Sao_Paulo");
+    expect(d).toEqual({ legivel: "sábado, 19/12/2026, 23:04", hoje: "19/12/2026", ontem: "18/12/2026", fuso: "America/Sao_Paulo" });
+  });
+
+  it("o fuso é o do estabelecimento: em Manaus a mesma hora é 22h04", () => {
+    expect(dataHoraLocal(new Date("2026-12-20T02:04:00Z"), "America/Manaus").legivel).toBe("sábado, 19/12/2026, 22:04");
+  });
+
+  it("fuso inválido ou vazio cai no padrão do sistema, sem quebrar", () => {
+    for (const f of ["Lua/Base", "", null, undefined]) {
+      expect(dataHoraLocal(new Date("2026-12-20T02:04:00Z"), f).fuso).toBe("America/Sao_Paulo");
+    }
+  });
+
+  it("ontem atravessa o mês e o ano", () => {
+    expect(dataHoraLocal(new Date("2027-01-01T15:00:00Z"), "America/Sao_Paulo")).toMatchObject({ hoje: "01/01/2027", ontem: "31/12/2026" });
+    expect(dataHoraLocal(new Date("2027-03-01T15:00:00Z"), "America/Sao_Paulo").ontem).toBe("28/02/2027");
+  });
+});
+
+describe("rodada 221: leitura do retrato do negócio", () => {
+  it("retrato lido: segue", () => {
+    const r = retrato();
+    expect(lerRetrato(r, null)).toEqual({ estado: "ok", retrato: r });
+  });
+
+  it("banco sem a migration (a função não existe): ausente, para a pergunta seguir dizendo que não conseguiu ler", () => {
+    expect(lerRetrato(null, { code: "PGRST202", message: "x" })).toEqual({ estado: "ausente" });
+    expect(lerRetrato(null, { code: "42883", message: "x" })).toEqual({ estado: "ausente" });
+  });
+
+  it("outra falha (tempo esgotado, mensalidade bloqueada) ou resposta sem o formato: falhou, nunca zero (A-3)", () => {
+    expect(lerRetrato(null, { code: "57014", message: "canceling statement due to statement timeout" })).toEqual({ estado: "falhou", codigo: "57014" });
+    expect(lerRetrato(null, { code: "42501", message: "bloqueado" })).toEqual({ estado: "falhou", codigo: "42501" });
+    expect(lerRetrato({}, null)).toEqual({ estado: "falhou", codigo: null });
+    expect(lerRetrato(null, null)).toEqual({ estado: "falhou", codigo: null });
+    expect(lerRetrato("texto", null)).toEqual({ estado: "falhou", codigo: null });
+  });
+
+  it("código de erro estranho não vai adiante", () => {
+    expect(lerRetrato(null, { code: "x; drop table", message: "y" })).toEqual({ estado: "falhou", codigo: null });
+  });
+});
+
+describe("rodada 221: perguntas que restam no dia e contagem de uso", () => {
+  it("restantes é o limite menos as usadas, nunca negativo (A-8, parte do servidor)", () => {
+    expect(perguntasRestantes({ permitido: true, usadas: 3, limite: 10 })).toBe(7);
+    expect(perguntasRestantes({ permitido: true, usadas: 10, limite: 10 })).toBe(0);
+    expect(perguntasRestantes({ permitido: true, usadas: 12, limite: 10 })).toBe(0);
+  });
+
+  it("sem a contagem do banco (função antiga, sem limite) não inventa número", () => {
+    expect(perguntasRestantes(null)).toBeNull();
+    expect(perguntasRestantes({ permitido: false, motivo: "limite", limite: 10 })).toBeNull();
+    expect(perguntasRestantes({ permitido: true })).toBeNull();
+    expect(perguntasRestantes({ permitido: true, usadas: "3", limite: "x" })).toBeNull();
+  });
+
+  it("a contagem leva o estabelecimento e o dia do banco e os tokens da resposta, nunca o texto da pergunta", () => {
+    const cota = { permitido: true, usadas: 3, limite: 10, tenant_id: T, dia: "2026-12-19" };
+    const p = parametrosDaContagem(cota, { entrada: 1200, saida: 300, cache_lidos: 2600, cache_gravados: 0 });
+    expect(p).toEqual({
+      p_tenant: T, p_dia: "2026-12-19", p_canal: "ia",
+      p_tokens_entrada: 1200, p_tokens_saida: 300, p_tokens_cache_lidos: 2600, p_tokens_cache_gravados: 0,
+    });
+    expect(Object.keys(p)).not.toContain("p_pergunta");
+  });
+
+  it("sem estabelecimento e dia do banco, ou sem a resposta da IA, não grava", () => {
+    const uso = { entrada: 1, saida: 1, cache_lidos: 0, cache_gravados: 0 };
+    expect(parametrosDaContagem({ permitido: true, usadas: 1, limite: 10 }, uso)).toBeNull();
+    expect(parametrosDaContagem(null, uso)).toBeNull();
+    expect(parametrosDaContagem({ permitido: true, tenant_id: T, dia: "2026-12-19" }, null)).toBeNull();
+  });
+});
+
+describe("rodada 221: textos cortados no servidor", () => {
+  it("corta no tamanho, junta espaços e marca o corte", () => {
+    expect(cortarTexto("  Pão   de\nqueijo ", 60)).toBe("Pão de queijo");
+    const longo = "X".repeat(500);
+    expect(cortarTexto(longo, 60)).toHaveLength(60);
+    expect(cortarTexto(longo, 60).endsWith("…")).toBe(true);
+    expect(cortarTexto(null, 60)).toBe("");
+    expect(cortarTexto({ a: 1 }, 60)).toBe("");
+  });
+
+  it("não corta um emoji pela metade", () => {
+    const t = cortarTexto("a".repeat(58) + "\u{1F600}\u{1F600}\u{1F600}", 60);
+    expect(t).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it("forma de pagamento personalizada vira nome legível", () => {
+    expect(nomeDoMetodo("pix")).toBe("pix");
+    expect(nomeDoMetodo("custom_crédito_cielo_1783529650712")).toBe("crédito cielo");
+    expect(nomeDoMetodo("x".repeat(200))).toHaveLength(LIMITES_DO_CONTEXTO.nome);
+  });
+});
+
+describe("rodada 221: alertas resumidos (A-9)", () => {
+  it("contagem por gravidade e só o título dos 5 mais graves, do mais grave ao menos", () => {
+    const linhas = [
+      { severidade: "info", titulo: "Info 1" },
+      { severidade: "warning", titulo: "Atenção 1" },
+      { severidade: "danger", titulo: "Grave 1" },
+      { severidade: "info", titulo: "Info 2" },
+      { severidade: "danger", titulo: "Grave 2" },
+      { severidade: "warning", titulo: "Atenção 2" },
+      { severidade: "warning", titulo: "Atenção 3" },
+    ];
+    expect(resumoDosAlertas(linhas, 7)).toEqual({
+      total: 7,
+      por_gravidade: { alta: 2, media: 3, baixa: 2 },
+      mais_graves: ["Grave 1", "Grave 2", "Atenção 1", "Atenção 2", "Atenção 3"],
+    });
+  });
+
+  it("título longo é cortado e a descrição nunca vai", () => {
+    const r = resumoDosAlertas([{ severidade: "danger", titulo: "T".repeat(400), descricao: "D".repeat(400) }], 1);
+    expect(r.mais_graves[0]).toHaveLength(LIMITES_DO_CONTEXTO.titulo);
+    expect(JSON.stringify(r)).not.toContain("DDDD");
+  });
+
+  it("quando a leitura traz menos linhas que o total, diz que a contagem é dos mais recentes", () => {
+    const linhas = Array.from({ length: 3 }, () => ({ severidade: "info", titulo: "x" }));
+    expect(resumoDosAlertas(linhas, 400)).toMatchObject({ total: 400, gravidade_contada_nos_mais_recentes: 3 });
+  });
+});
+
+describe("rodada 221: fechamentos sem o nome de quem fechou", () => {
+  const linhas = [
+    { created_at: "2026-12-20T02:10:00Z", total_vendas: 702.1, total_esperado: 802.1, total_conferido: 800, diferenca: -2.1,
+      conferido_por_metodo: { dinheiro: 150, pix: 650, "custom_vale_refeicao_123": 0 }, usuario_nome: "Ana Gerente", data: { user: "Ana Gerente" } },
+    { created_at: "2026-12-18T23:00:00Z", total_vendas: 640.5, total_esperado: 740.5, total_conferido: 740.5, diferenca: 0, conferido_por_metodo: null },
+  ];
+
+  it("dia e hora local, vendas, esperado, conferido e diferença, e as formas de pagamento só do último", () => {
+    expect(fechamentosParaJarvas(linhas, "America/Sao_Paulo")).toEqual({
+      colunas: ["quando", "vendas", "esperado", "conferido", "diferenca"],
+      linhas: [
+        ["19/12/2026 23:10", 702.1, 802.1, 800, -2.1],
+        ["18/12/2026 20:00", 640.5, 740.5, 740.5, 0],
+      ],
+      ultimo_conferido_por_forma_de_pagamento: { dinheiro: 150, pix: 650, "vale refeicao": 0 },
+    });
+  });
+
+  it("nome e cargo de quem fechou nunca vão para a IA (dado pessoal de terceiro)", () => {
+    expect(JSON.stringify(fechamentosParaJarvas(linhas, "America/Sao_Paulo"))).not.toContain("Ana");
+  });
+
+  it("valor que não é número vai vazio, e no máximo 5 fechamentos", () => {
+    const ruins = Array.from({ length: 8 }, () => ({ created_at: "2026-12-18T23:00:00Z", total_vendas: "abc", total_esperado: null, total_conferido: NaN, diferenca: Infinity }));
+    const r = fechamentosParaJarvas(ruins, "America/Sao_Paulo");
+    expect(r.linhas).toHaveLength(5);
+    expect(r.linhas[0]).toEqual(["18/12/2026 20:00", null, null, null, null]);
+  });
+});
+
+describe("rodada 221: contexto enxuto da pergunta paga", () => {
+  it("leva data e hora local legíveis, com hoje e ontem prontos (A-2)", () => {
+    const c = contexto();
+    expect(c.agora).toBe("sábado, 19/12/2026, 23:04, no horário do estabelecimento");
+    expect(c.hoje).toBe("19/12/2026");
+    expect(c.ontem).toBe("18/12/2026");
+    expect(c).not.toHaveProperty("data_atual");
+  });
+
+  it("hoje, ontem, a semana e o mês com a comparação do Painel, e os últimos 30 dias (A-6)", () => {
+    const v = contexto().vendas;
+    expect(v.hoje).toMatchObject({ faturamento: 150, vendas: 2, ticket_medio: 75, mesmo_horario_da_semana_passada: { faturamento: 120, vendas: 3 } });
+    expect(v.ontem).toMatchObject({ faturamento: 70, vendas: 1, mesmo_dia_da_semana_anterior: { faturamento: 60, vendas: 1 } });
+    expect(v.esta_semana).toMatchObject({ faturamento: 900, vendas: 12, semana_passada_ate_o_mesmo_ponto: { faturamento: 800, vendas: 10 } });
+    expect(v.este_mes).toMatchObject({ faturamento: 18450.9, vendas: 612, mes_passado_ate_o_mesmo_dia: { faturamento: 15000, vendas: 500 } });
+    expect(v.ultimos_30_dias).toMatchObject({ faturamento: 20000, vendas: 700 });
+    expect(v.observacao).toMatch(/sem as vendas canceladas/);
+  });
+
+  it("por forma de pagamento, por origem e por hora, com nomes legíveis", () => {
+    const h = contexto().vendas.hoje;
+    expect(h.por_forma_de_pagamento).toEqual({ pix: 100, "crédito cielo": 50 });
+    expect(h.por_origem).toEqual({ salao: { vendas: 1, faturamento: 50 }, delivery: { vendas: 1, faturamento: 100 } });
+    expect(h.por_hora).toEqual({ "10h": 50, "22h": 100 });
+    expect(h.descontos).toEqual({ vendas: 1, total: 5 });
+    expect(h.cancelamentos).toEqual({ vendas_canceladas: { quantidade: 1, total: 999 }, itens_cancelados: { quantidade: 2, valor: 16 } });
+  });
+
+  it("o mês leva o dia a dia, para o melhor dia e a média", () => {
+    expect(contexto().vendas.este_mes.por_dia).toEqual({ "18/12": 70, "19/12": 150 });
+  });
+
+  it("mais vendidos em lista, sem chaves repetidas", () => {
+    expect(contexto().vendas.ultimos_30_dias.mais_vendidos).toEqual({
+      colunas: ["produto", "unidades", "receita"],
+      linhas: [["Café expresso", 3, 15]],
+    });
+  });
+
+  it("o caixa aberto com fundo, entradas, saídas e o esperado na gaveta", () => {
+    expect(contexto().caixa).toEqual({
+      aberto: true, aberto_desde: "19/12/2026 08:00", fundo: 100, vendas_em_dinheiro: 50, reforcos: 20, retiradas: 30,
+      esperado_na_gaveta: 140, vendas_desde_a_abertura: { quantidade: 2, total: 150 },
+    });
+    expect(contexto({ retrato: { estado: "ok", retrato: retrato({ caixa: { aberto: false } }) } }).caixa).toEqual({ aberto: false });
+  });
+
+  it("contas vencidas e da semana, com a lista e o total", () => {
+    const c = contexto().contas;
+    expect(c.a_pagar).toEqual({ vencidas: { quantidade: 1, total: 300 }, vencem_em_7_dias: { quantidade: 1, total: 80 } });
+    expect(c.lista).toEqual({
+      colunas: ["vencimento", "tipo", "descricao", "valor", "situacao"],
+      linhas: [["15/12/2026", "a pagar", "Conta de luz", 300, "vencida"], ["22/12/2026", "a pagar", "Aluguel", 80, "vence esta semana"]],
+      total: 2,
+    });
+  });
+
+  it("estoque crítico já com o nome, com o total quando a lista é cortada (A-4)", () => {
+    const itens = Array.from({ length: 30 }, (_, i) => ({ produto_id: i, nome: `Item ${i}`, quantidade: 0, minimo: 10 }));
+    const c = contexto({ retrato: { estado: "ok", retrato: retrato({ estoque_critico: { total: 273, itens } }) } });
+    expect(c.estoque_critico.total).toBe(273);
+    expect(c.estoque_critico.mostrando).toBe(30);
+    expect(c.estoque_critico.colunas).toEqual(["produto", "quantidade", "minimo"]);
+    expect(c.estoque_critico.linhas[0]).toEqual(["Item 0", 0, 10]);
+    expect(c.estoque_critico.observacao).toMatch(/30 mais críticos de 273/);
+  });
+
+  it("sem corte, a lista do estoque não diz que foi cortada", () => {
+    const c = contexto().estoque_critico;
+    expect(c).toEqual({ total: 2, colunas: ["produto", "quantidade", "minimo"], linhas: [["Leite integral", 0, 10], ["Pão", 3, 10]] });
+  });
+
+  it("nome de produto longo chega cortado (o banco não limita o tamanho)", () => {
+    const nome = "Y".repeat(5000);
+    const c = contexto({ retrato: { estado: "ok", retrato: retrato({ estoque_critico: { total: 1, itens: [{ produto_id: 1, nome, quantidade: 0, minimo: 1 }] } }) } });
+    expect(c.estoque_critico.linhas[0][0]).toHaveLength(LIMITES_DO_CONTEXTO.nome);
+  });
+
+  it("leitura que falhou vai como falha, nunca como zero (A-3)", () => {
+    const c = contexto({
+      fechamentos: { linhas: null, erro: { code: "57014" } },
+      alertas: { linhas: null, total: null, erro: { code: "57014" } },
+    });
+    expect(c.ultimos_fechamentos).toBe(SEM_LEITURA);
+    expect(c.alertas_abertos).toBe(SEM_LEITURA);
+    expect(SEM_LEITURA).toBe("não foi possível ler agora");
+  });
+
+  it("banco sem o retrato: vendas, caixa, contas e estoque vão como não lidos, e o resto segue", () => {
+    const c = contexto({ retrato: { estado: "ausente" }, alertas: { linhas: [{ severidade: "danger", titulo: "Leite acabando" }], total: 1, erro: null } });
+    for (const k of ["vendas", "caixa", "contas", "estoque_critico"]) expect(c[k]).toBe(SEM_LEITURA);
+    expect(c.alertas_abertos.mais_graves).toEqual(["Leite acabando"]);
+    expect(c.hoje).toBe("19/12/2026");
+  });
+
+  it("contas sem permissão do cargo (o banco devolve vazio) não viram zero", () => {
+    const c = contexto({ retrato: { estado: "ok", retrato: retrato({ contas: null }) } });
+    expect(c.contas).toBe(SEM_LEITURA);
+  });
+
+  it("o bloco não leva o nome de quem fechou o caixa nem a descrição dos alertas", () => {
+    const c = contexto({
+      fechamentos: { linhas: [{ created_at: "2026-12-18T23:00:00Z", total_vendas: 1, total_esperado: 1, total_conferido: 1, diferenca: 0, usuario_nome: "Fulano" }], erro: null },
+      alertas: { linhas: [{ severidade: "info", titulo: "Aviso", descricao: "descrição longa do alerta" }], total: 1, erro: null },
+    });
+    const texto = JSON.stringify(c);
+    expect(texto).not.toContain("Fulano");
+    expect(texto).not.toContain("descrição longa");
+  });
+});
+
+describe("rodada 221: teto do bloco de dados", () => {
+  function noTeto() {
+    const nome = (i) => `${"Produto com nome bem comprido".padEnd(60, "x").slice(0, 55)} ${i}`;
+    const top = Array.from({ length: 15 }, (_, i) => ({ produto_id: i, nome: nome(i), unidades: 999, receita: 99999.99 }));
+    const horas = Array.from({ length: 24 }, (_, h) => ({ hora: h, quantidade: 99, total: 9999.99 }));
+    const metodos = Array.from({ length: 10 }, (_, i) => ({ metodo: `custom_${"forma".repeat(10)}_${i}`, total: 9999.99 }));
+    const p = periodo({ top_produtos: top, por_hora: horas, por_metodo: metodos });
+    const dias = Array.from({ length: 31 }, (_, i) => ({ dia: `2026-12-${String(i + 1).padStart(2, "0")}`, total: 99999.99, quantidade: 999 }));
+    const itens = Array.from({ length: 30 }, (_, i) => ({ produto_id: i, nome: nome(i), quantidade: 0, minimo: 10 }));
+    const lista = Array.from({ length: 10 }, (_, i) => ({ tipo: "despesa", categoria: "C".repeat(60), descricao: "D".repeat(80), valor: 99999.99, vencimento: "2026-12-15", vencida: true }));
+    return retrato({
+      periodos: { hoje: p, hoje_comparacao: comparacao(1, 1), ontem: p, ontem_comparacao: comparacao(1, 1), semana: p, semana_comparacao: comparacao(1, 1), mes: p, mes_comparacao: comparacao(1, 1), ultimos_30_dias: p },
+      por_dia_do_mes: dias,
+      estoque_critico: { total: 273, itens },
+      contas: { a_pagar: { vencidas: { quantidade: 10, total: 1 }, vencem_em_7_dias: { quantidade: 1, total: 1 } }, a_receber: { vencidas: { quantidade: 0, total: 0 }, vencem_em_7_dias: { quantidade: 0, total: 0 } }, lista },
+    });
+  }
+
+  it("com tudo no máximo, o bloco fica dentro do teto e diz o que foi resumido", () => {
+    const c = contexto({
+      estabelecimento: "E".repeat(500),
+      retrato: { estado: "ok", retrato: noTeto() },
+      alertas: { linhas: Array.from({ length: 300 }, (_, i) => ({ severidade: "danger", titulo: "A".repeat(300) + i })), total: 300, erro: null },
+    });
+    const limitado = aplicarTetoDoBloco(c);
+    expect(JSON.stringify(limitado).length).toBeLessThanOrEqual(LIMITES_DO_CONTEXTO.tetoDoBloco);
+    expect(Array.isArray(limitado.resumido_por_tamanho)).toBe(true);
+    expect(limitado.resumido_por_tamanho.length).toBeGreaterThan(0);
+    // O essencial fica: hoje, o caixa e os totais.
+    expect(limitado.vendas.hoje.faturamento).toBe(150);
+    expect(limitado.caixa.esperado_na_gaveta).toBe(140);
+    expect(limitado.estoque_critico.total).toBe(273);
+  });
+
+  it("dentro do teto, o bloco passa sem mudança", () => {
+    const c = contexto();
+    expect(aplicarTetoDoBloco(c)).toEqual(c);
+  });
+
+  it("nome do estabelecimento e da pessoa também vêm cortados", () => {
+    const c = contexto({ estabelecimento: "E".repeat(500), pessoa: { nome: "N".repeat(500), cargo: "gerente" } });
+    expect(c.estabelecimento).toHaveLength(LIMITES_DO_CONTEXTO.nome);
+    expect(c.pessoa.nome).toHaveLength(LIMITES_DO_CONTEXTO.nome);
+  });
+});
+
+describe("rodada 221: aviso de leitura que falhou", () => {
+  it("diz qual leitura e o código, e mais nada", () => {
+    const e = avisoDeLeitura("retrato do negócio", { code: "57014", message: "canceling statement; tenant 70a98f27" });
+    expect(e.name).toBe("ErroDeLeituraDoJarvas");
+    expect(e.message).toBe("A leitura retrato do negócio falhou: código 57014");
+    expect(e.message).not.toContain("70a98f27");
+  });
+
+  it("código estranho sai do aviso", () => {
+    expect(avisoDeLeitura("alertas", { code: "<script>" }).message).toBe("A leitura alertas falhou: código desconhecido");
   });
 });

@@ -3,8 +3,10 @@
  *
  * Assistente conversacional do Jarvas (fase 5 — JARVAS.md).
  * Responde perguntas sobre o negócio usando SOMENTE dados reais
- * agregados aqui no servidor (vendas 30d, estoque, fechamentos,
- * insights abertos), via API da Anthropic.
+ * agregados no servidor, via API da Anthropic. Rodada 221: os números vêm do
+ * retrato do negócio (jarvas_retrato_do_negocio, migration 20270221), no fuso
+ * do estabelecimento e sem venda cancelada, mais os últimos fechamentos e os
+ * avisos abertos; o contexto enxuto é montado em _shared/limiteJarvas.ts.
  *
  * A chave da Anthropic NUNCA vai ao frontend (regra do CLAUDE.md).
  *
@@ -33,7 +35,17 @@ import {
 } from "../_shared/guardaEntrada.ts";
 
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
-import { decidirCotaJarvas, devolucaoDaPergunta, estoqueParaJarvas, modeloDoJarvas } from "../_shared/limiteJarvas.ts";
+import {
+  aplicarTetoDoBloco,
+  avisoDeLeitura,
+  decidirCotaJarvas,
+  devolucaoDaPergunta,
+  lerRetrato,
+  modeloDoJarvas,
+  montarContextoJarvas,
+  parametrosDaContagem,
+  perguntasRestantes,
+} from "../_shared/limiteJarvas.ts";
 import { chaveDaIaAusente, consultarJarvas, criarAvisoComIntervalo, montarPedidoJarvas, temConteudo } from "../_shared/conversaJarvas.ts";
 import { avisarSentry } from "../_shared/sentry.ts";
 
@@ -46,6 +58,9 @@ const ORIGENS_PERMITIDAS = lerOrigensPermitidas(Deno.env.get("ORIGENS_PERMITIDAS
 // pergunta geraria um evento na cota que o resto do sistema também usa
 // (integração da rodada 216).
 const avisarConfiguracao = criarAvisoComIntervalo((erro) => avisarSentry("jarvas-assistente", erro));
+// Leitura do banco que falhou (rodada 221, A-3): outro intervalo, para um
+// aviso de leitura não calar o de configuração.
+const avisarLeitura = criarAvisoComIntervalo((erro) => avisarSentry("jarvas-assistente", erro));
 
 Deno.serve(async (req) => {
   const corsHeaders = montarCorsHeaders(req.headers.get("Origin"), ORIGENS_PERMITIDAS);
@@ -115,57 +130,49 @@ Deno.serve(async (req) => {
     devolucao = devolucaoDaPergunta(cota);
 
     // ── 2. Agrega contexto do negócio (server-side, campos mínimos) ─
-    const corte30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-
-    // Resumo de vendas 30d: agregado no Postgres (vendas/venda_itens),
-    // não mais baixando sales JSONB inteira para somar em JS (TD009 etapa 2).
-    const [resumoVendasRes, fechRes, configRes, produtosRes, estoqueRes, insightsRes, tenantRes] = await Promise.all([
-      supabaseClient.rpc("jarvas_resumo_vendas", { p_desde: corte30, p_limite_produtos: 15 }),
-      supabaseClient.from("fechamentos").select("data, created_at").order("created_at", { ascending: false }).limit(5),
-      supabaseClient.from("config").select("key, value").eq("key", "caixa_aberto"),
-      supabaseClient.from("products").select("id, name, price, category, active").eq("active", true),
-      // estoque vive em tabela própria desde a migração 20260705 (TD004) —
-      // a key "estoque" da config foi removida
-      supabaseClient.from("estoque").select("produto_id, quantidade, minimo"),
-      supabaseClient.from("jarvas_insights").select("tipo, severidade, modulo, titulo, descricao, status, created_at").in("status", ["novo", "lido"]).order("created_at", { ascending: false }).limit(20),
+    // Rodada 221: o retrato do negócio numa leitura só, no fuso do
+    // estabelecimento e sem venda cancelada (A-1, A-2, A-6), com o estoque
+    // crítico já com o nome (A-4: nada de ler todos os produtos). Os
+    // fechamentos sem o nome de quem fechou e os avisos só com gravidade e
+    // título (A-9). Cada leitura tem o erro conferido (A-3).
+    const [retratoRes, fechRes, alertasRes, tenantRes] = await Promise.all([
+      supabaseClient.rpc("jarvas_retrato_do_negocio", { p_limite_produtos: 15 }),
+      supabaseClient.from("fechamentos")
+        .select("created_at, total_vendas, total_esperado, total_conferido, diferenca, conferido_por_metodo")
+        .order("created_at", { ascending: false })
+        .limit(5),
+      supabaseClient.from("jarvas_insights")
+        .select("severidade, titulo", { count: "exact" })
+        .in("status", ["novo", "lido"])
+        .order("created_at", { ascending: false })
+        .limit(300),
       // White-label: o nome no prompt é o do estabelecimento (S-14).
       supabaseClient.from("tenants").select("nome").maybeSingle(),
     ]);
 
-    const resumoVendas = (resumoVendasRes.data ?? {}) as {
-      total?: number;
-      numero_de_vendas?: number;
-      por_dia?: Record<string, number>;
-      top_produtos?: Array<{ nome: string; unidades: number; receita: number }>;
-    };
-    const totalVendas = Number(resumoVendas.total ?? 0);
-    const porDia = resumoVendas.por_dia ?? {};
-    const topProdutos = resumoVendas.top_produtos ?? [];
-
-    const caixaAberto = (configRes.data ?? []).find((c) => c.key === "caixa_aberto")?.value ?? null;
-    const nomesPorId: Record<string, string> = {};
-    for (const p of produtosRes.data ?? []) nomesPorId[String(p.id)] = String(p.name);
-    // S-14 e I-11: só o estoque que precisa de atenção, com teto.
-    const estoqueLegivel = estoqueParaJarvas(estoqueRes.data, nomesPorId);
-    const nomeEstabelecimento = String(tenantRes.data?.nome ?? "").trim() || null;
+    // O retrato que falha não vira zero: 503, e a pergunta volta pelo finally.
+    // Banco sem a migration (a função ainda não existe): segue, e o bloco diz
+    // que os números não puderam ser lidos.
+    const retrato = lerRetrato(retratoRes.data, retratoRes.error);
+    if (retrato.estado === "falhou") {
+      console.error("[jarvas-assistente] leitura do retrato falhou, código:", retrato.codigo);
+      avisarLeitura(avisoDeLeitura("retrato do negócio", retratoRes.error));
+      return json({ error: "Não consegui ler os números do estabelecimento agora. Tente de novo em instantes." }, 503);
+    }
+    if (retrato.estado === "ausente") avisarConfiguracao(avisoDeLeitura("retrato do negócio (migration 20270221 pendente)", retratoRes.error));
+    if (fechRes.error) avisarLeitura(avisoDeLeitura("fechamentos", fechRes.error));
+    if (alertasRes.error) avisarLeitura(avisoDeLeitura("alertas", alertasRes.error));
 
     // Nome do estabelecimento e da pessoa entram como DADO, no bloco
     // delimitado, e não mais na frase das regras (rodada 216).
-    const contexto = {
-      estabelecimento: nomeEstabelecimento,
+    const contexto = aplicarTetoDoBloco(montarContextoJarvas({
+      estabelecimento: tenantRes.error ? null : tenantRes.data?.nome,
       pessoa: { nome: callerData.name ?? null, cargo: callerData.role ?? null },
-      data_atual: new Date().toISOString(),
-      caixa_aberto: caixaAberto,
-      vendas_30_dias: {
-        total: +totalVendas.toFixed(2),
-        numero_de_vendas: Number(resumoVendas.numero_de_vendas ?? 0),
-        por_dia: porDia,
-        top_produtos: topProdutos,
-      },
-      estoque_no_minimo: estoqueLegivel,
-      ultimos_fechamentos: (fechRes.data ?? []).map((f) => f.data),
-      insights_jarvas_abertos: insightsRes.data ?? [],
-    };
+      agora: new Date(),
+      retrato,
+      fechamentos: { linhas: fechRes.data, erro: fechRes.error },
+      alertas: { linhas: alertasRes.data, total: alertasRes.count, erro: alertasRes.error },
+    }));
 
     // ── 3. Chama a API da Anthropic (Claude Haiku 5.5) ─────────────
     const pedido = montarPedidoJarvas({
@@ -193,7 +200,13 @@ Deno.serve(async (req) => {
     }
 
     respondeu = true;
-    return json({ resposta: leitura.resposta });
+    // A contagem de uso (rodada 221): só os tokens, nunca o texto da pergunta,
+    // gravada pelo servidor; nunca segura nem derruba a resposta.
+    const contagem = parametrosDaContagem(cota, leitura.uso);
+    if (contagem) depoisDaResposta(contarUso(contagem));
+    // As perguntas que restam no dia, para a tela mostrar (A-8, rodada 217).
+    const restantes = perguntasRestantes(cota);
+    return json({ resposta: leitura.resposta, restantes });
   } catch (err) {
     console.error("jarvas-assistente error:", err);
     avisarSentry("jarvas-assistente", err);
@@ -203,11 +216,39 @@ Deno.serve(async (req) => {
   }
 });
 
+/** Cliente do servidor: a chave de serviço nunca sai desta função. */
+function clienteDoServidor() {
+  return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false },
+  });
+}
+
+/**
+ * Deixa a gravação terminar depois da resposta, quando o runtime permite
+ * (EdgeRuntime.waitUntil); senão, espera ela aqui. Nos dois casos o erro já
+ * foi tratado dentro da gravação.
+ */
+function depoisDaResposta(tarefa: Promise<void>) {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (typeof runtime?.waitUntil === "function") runtime.waitUntil(tarefa);
+  else tarefa.catch(() => {});
+}
+
+async function contarUso(params: Record<string, unknown>) {
+  try {
+    const { error } = await clienteDoServidor().rpc("jarvas_contar_uso", params);
+    // Banco sem a migration 20270221: a contagem fica para depois, sem aviso.
+    if (error && error.code !== "PGRST202" && error.code !== "42883") {
+      console.error("[jarvas-assistente] contagem de uso:", error.code);
+    }
+  } catch (e) {
+    console.error("[jarvas-assistente] contagem de uso:", String((e as Error)?.message ?? e));
+  }
+}
+
 async function devolverPergunta(params: { p_tenant: string; p_dia: string }) {
   try {
-    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-      auth: { persistSession: false },
-    });
+    const admin = clienteDoServidor();
     const { error } = await admin.rpc("jarvas_devolver_pergunta", params);
     if (error) console.error("[jarvas-assistente] devolver a pergunta:", error.message);
   } catch (e) {

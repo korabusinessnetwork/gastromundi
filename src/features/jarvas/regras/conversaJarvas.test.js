@@ -18,12 +18,16 @@ import {
   MAX_TOKENS_JARVAS,
   URL_API_CLAUDE,
   blocoDeDados,
+  caracteresDoPedido,
   chaveDaIaAusente,
+  contarTokensDoPedido,
+  estimarTokens,
   consultarJarvas,
   criarAvisoComIntervalo,
   lerRespostaClaude,
   montarPedidoJarvas,
   temConteudo,
+  URL_CONTAR_TOKENS,
 } from "../../../../supabase/functions/_shared/conversaJarvas.ts";
 import { MODELO_JARVAS_PADRAO } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
 import { sanitizarHistorico } from "../../../../supabase/functions/_shared/guardaEntrada.ts";
@@ -51,6 +55,8 @@ function pedido(extra = {}) {
 }
 
 const EMOJI = /(?![©®™])\p{Extended_Pictographic}/u;
+// Rodada 221: toda resposta lida traz o uso de tokens; sem `usage` no corpo, zero.
+const SEM_USO = { entrada: 0, saida: 0, cache_lidos: 0, cache_gravados: 0 };
 
 describe("pedido ao Claude: modelo, esforço e tamanho", () => {
   it("vai no Haiku 5.5, esforço baixo e espaço para pensar e responder", () => {
@@ -79,7 +85,8 @@ describe("pedido ao Claude: instruções fixas e bloco de dados", () => {
     const a = pedido();
     const b = pedido({ dados: { estabelecimento: "Outro Lugar", pessoa: { nome: "Bia", cargo: "admin" } } });
     // O system é só as instruções: os dados saíram dele (ajuste da revisão).
-    expect(a.system).toEqual([{ type: "text", text: INSTRUCOES_JARVAS }]);
+    // Rodada 221: com a marca de cache de 5 minutos, igual para todos.
+    expect(a.system).toEqual([{ type: "text", text: INSTRUCOES_JARVAS, cache_control: { type: "ephemeral" } }]);
     expect(b.system).toEqual(a.system);
     // O nome do estabelecimento e o da pessoa não entram na frase das regras.
     expect(JSON.stringify(a.system)).not.toContain("Lanchonete Exemplo");
@@ -315,13 +322,13 @@ describe("leitura da resposta do Claude", () => {
       stop_reason: "end_turn",
       content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: "Vendeu R$ 1.234,50." }],
     });
-    expect(r).toEqual({ ok: true, motivo: "resposta", resposta: "Vendeu R$ 1.234,50." });
+    expect(r).toEqual({ ok: true, motivo: "resposta", resposta: "Vendeu R$ 1.234,50.", uso: SEM_USO });
   });
 
   it("a marca de fora do assunto vira a frase fixa, e o resto do texto não chega à tela", () => {
     for (const texto of [MARCA_FORA_DO_ASSUNTO, ` ${MARCA_FORA_DO_ASSUNTO}.`, `${MARCA_FORA_DO_ASSUNTO}\nMas lá vai o poema: o mar...`]) {
       const r = lerRespostaClaude({ stop_reason: "end_turn", content: [{ type: "text", text: texto }] });
-      expect(r).toEqual({ ok: true, motivo: "fora_do_assunto", resposta: FRASE_FORA_DO_ASSUNTO });
+      expect(r).toEqual({ ok: true, motivo: "fora_do_assunto", resposta: FRASE_FORA_DO_ASSUNTO, uso: SEM_USO });
     }
   });
 
@@ -331,19 +338,19 @@ describe("leitura da resposta do Claude", () => {
       stop_details: { type: "refusal", category: "general_harms", explanation: "detalhe interno" },
       content: [{ type: "text", text: "Começo de resposta que" }],
     });
-    expect(r).toEqual({ ok: true, motivo: "recusa", resposta: FRASE_RECUSA_DE_SEGURANCA, categoria: "general_harms" });
+    expect(r).toEqual({ ok: true, motivo: "recusa", resposta: FRASE_RECUSA_DE_SEGURANCA, categoria: "general_harms", uso: SEM_USO });
     expect(r.resposta).not.toMatch(/refusal|general_harms|detalhe interno|Começo/);
   });
 
   it("resposta cortada pelo tamanho mostra o que veio e avisa, sem erro cru", () => {
     const r = lerRespostaClaude({ stop_reason: "max_tokens", content: [{ type: "text", text: "Primeiro, olhe o estoque" }] });
-    expect(r).toEqual({ ok: true, motivo: "cortada", resposta: `Primeiro, olhe o estoque\n\n(${AVISO_RESPOSTA_CORTADA})` });
+    expect(r).toEqual({ ok: true, motivo: "cortada", resposta: `Primeiro, olhe o estoque\n\n(${AVISO_RESPOSTA_CORTADA})`, uso: SEM_USO });
   });
 
   it("resposta sem texto (só pensamento até o teto, ou espaços): frase própria, e a pergunta conta", () => {
     // A API respondeu e cobrou: devolver a pergunta deixaria gastar crédito
     // da chave sem contar no limite do dia (ajuste da revisão, ponto 5).
-    const vazia = { ok: true, motivo: "vazia", resposta: FRASE_RESPOSTA_VAZIA };
+    const vazia = { ok: true, motivo: "vazia", resposta: FRASE_RESPOSTA_VAZIA, uso: SEM_USO };
     expect(lerRespostaClaude({ stop_reason: "max_tokens", content: [{ type: "thinking", thinking: "" }] })).toEqual(vazia);
     expect(lerRespostaClaude({ stop_reason: "end_turn", content: [{ type: "text", text: "   " }] })).toEqual(vazia);
     expect(lerRespostaClaude({ stop_reason: "end_turn", content: [] })).toEqual(vazia);
@@ -386,7 +393,7 @@ describe("consultarJarvas com fetch falso", () => {
     };
     const p = pedido();
     const r = await consultarJarvas({ fetch: fetchFalso, apiKey: "chave-falsa", pedido: p });
-    expect(r).toEqual({ ok: true, motivo: "resposta", resposta: "Tudo certo." });
+    expect(r).toEqual({ ok: true, motivo: "resposta", resposta: "Tudo certo.", uso: SEM_USO });
     expect(chamadas).toHaveLength(1);
     expect(chamadas[0].url).toBe(URL_API_CLAUDE);
     expect(URL_API_CLAUDE).toBe("https://api.anthropic.com/v1/messages");
@@ -418,7 +425,7 @@ describe("consultarJarvas com fetch falso", () => {
   it("200 só com pensamento: a resposta é a frase própria e conta (ok), não é falha", async () => {
     const fetchFalso = async () => respostaFalsa(200, { stop_reason: "max_tokens", content: [{ type: "thinking", thinking: "" }] });
     expect(await consultarJarvas({ fetch: fetchFalso, apiKey: "k", pedido: pedido() }))
-      .toEqual({ ok: true, motivo: "vazia", resposta: FRASE_RESPOSTA_VAZIA });
+      .toEqual({ ok: true, motivo: "vazia", resposta: FRASE_RESPOSTA_VAZIA, uso: SEM_USO });
   });
 
   it("corpo de sucesso que não é JSON: frase genérica", async () => {
@@ -685,5 +692,143 @@ describe("integração da rodada 216: pergunta sem conteúdo, aviso com interval
     const e = chaveDaIaAusente();
     expect(e.name).toBe("ErroDeConfiguracaoDaIA");
     expect(e.message).not.toMatch(/ANTHROPIC|API_KEY|sk-/);
+  });
+});
+
+// Rodada 221: o pedido guarda as instruções no cache, a leitura devolve o uso
+// de tokens da resposta, e a função de borda lê o retrato do negócio, devolve
+// as perguntas que restam e grava a contagem de uso só pelo servidor.
+describe("rodada 221: cache só nas instruções", () => {
+  it("a marca de cache vai só no bloco das instruções, nunca nos dados nem no topo do pedido", () => {
+    const p = pedido();
+    expect(p.system).toHaveLength(1);
+    expect(p.system[0].cache_control).toEqual({ type: "ephemeral" });
+    expect(p).not.toHaveProperty("cache_control");
+    expect(JSON.stringify(p.messages)).not.toContain("cache_control");
+  });
+
+  it("o prefixo guardado é igual para todo estabelecimento", () => {
+    const a = pedido();
+    const b = pedido({ dados: { estabelecimento: "Outro Lugar" }, pergunta: "Outra pergunta" });
+    expect(JSON.stringify(b.system)).toBe(JSON.stringify(a.system));
+  });
+});
+
+describe("rodada 221: uso de tokens da resposta", () => {
+  const corpo = (usage) => ({ stop_reason: "end_turn", content: [{ type: "text", text: "Ok." }], usage });
+
+  it("lê entrada, saída e cache da resposta", () => {
+    const r = lerRespostaClaude(corpo({ input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 2600, cache_creation_input_tokens: 0 }));
+    expect(r).toEqual({ ok: true, motivo: "resposta", resposta: "Ok.", uso: { entrada: 1200, saida: 300, cache_lidos: 2600, cache_gravados: 0 } });
+  });
+
+  it("sem o uso, ou com valor estranho, conta zero em vez de quebrar", () => {
+    expect(lerRespostaClaude(corpo(undefined)).uso).toEqual({ entrada: 0, saida: 0, cache_lidos: 0, cache_gravados: 0 });
+    expect(lerRespostaClaude(corpo({ input_tokens: -5, output_tokens: "300", cache_read_input_tokens: 1.5, cache_creation_input_tokens: null })).uso)
+      .toEqual({ entrada: 0, saida: 0, cache_lidos: 1, cache_gravados: 0 });
+  });
+
+  it("fora do assunto, recusa, vazia e cortada também trazem o uso (a API cobrou)", () => {
+    const usage = { input_tokens: 10, output_tokens: 2 };
+    const uso = { entrada: 10, saida: 2, cache_lidos: 0, cache_gravados: 0 };
+    expect(lerRespostaClaude({ content: [{ type: "text", text: MARCA_FORA_DO_ASSUNTO }], usage }).uso).toEqual(uso);
+    expect(lerRespostaClaude({ stop_reason: "refusal", content: [], usage }).uso).toEqual(uso);
+    expect(lerRespostaClaude({ stop_reason: "max_tokens", content: [{ type: "thinking", thinking: "" }], usage }).uso).toEqual(uso);
+    expect(lerRespostaClaude({ stop_reason: "max_tokens", content: [{ type: "text", text: "meio" }], usage }).uso).toEqual(uso);
+  });
+
+  it("a falha não traz uso (a chamada recusada não é cobrada)", () => {
+    expect(lerRespostaClaude(null)).toEqual({ ok: false, mensagem: ERRO_FALHA_DA_IA });
+  });
+});
+
+describe("rodada 221: jarvas-assistente com números certos", () => {
+  const fonte = readFileSync(join(__dirname, "../../../../supabase/functions/jarvas-assistente/index.ts"), "utf8")
+    .split("\n").filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join("\n");
+
+  it("lê o retrato do negócio do banco, e não mais o resumo antigo nem todos os produtos (A-1, A-2, A-4, A-6)", () => {
+    expect(fonte).toContain('rpc("jarvas_retrato_do_negocio"');
+    expect(fonte).not.toContain("jarvas_resumo_vendas");
+    expect(fonte).not.toMatch(/from\("products"\)/);
+    expect(fonte).not.toMatch(/from\("estoque"\)/);
+    expect(fonte).not.toContain("new Date().toISOString()");
+    expect(fonte).toContain("montarContextoJarvas(");
+    expect(fonte).toContain("aplicarTetoDoBloco(");
+  });
+
+  it("fechamentos sem nome nem o JSON inteiro, e alertas só com gravidade e título (A-9 e S-11)", () => {
+    expect(fonte).toMatch(/from\("fechamentos"\)\s*\.select\("created_at, total_vendas, total_esperado, total_conferido, diferenca, conferido_por_metodo"\)/);
+    expect(fonte).toMatch(/from\("jarvas_insights"\)\s*\.select\("severidade, titulo", \{ count: "exact" \}\)/);
+    expect(fonte).not.toMatch(/select\("data, created_at"\)/);
+    expect(fonte).not.toContain("descricao, status, created_at");
+  });
+
+  it("confere o erro de cada leitura: o retrato que falha devolve 503 e a pergunta volta (A-3)", () => {
+    expect(fonte).toMatch(/lerRetrato\(retratoRes\.data, retratoRes\.error\)/);
+    const i = fonte.indexOf('retrato.estado === "falhou"');
+    expect(i).toBeGreaterThan(-1);
+    const trecho = fonte.slice(i, i + 400);
+    expect(trecho).toContain("503");
+    expect(trecho).not.toContain("respondeu = true");
+    expect(fonte).toMatch(/erro: fechRes\.error/);
+    expect(fonte).toMatch(/erro: alertasRes\.error/);
+  });
+
+  it("a resposta devolve as perguntas que restam no dia (A-8, parte do servidor)", () => {
+    expect(fonte).toContain("perguntasRestantes(cota)");
+    expect(fonte).toMatch(/json\(\{ resposta: leitura\.resposta, restantes \}\)/);
+  });
+
+  it("a contagem de uso é gravada pelo servidor, com a chave de serviço, sem o texto da pergunta", () => {
+    expect(fonte).toContain("parametrosDaContagem(cota, leitura.uso)");
+    expect(fonte).toContain('rpc("jarvas_contar_uso"');
+    const i = fonte.indexOf("async function contarUso");
+    expect(i).toBeGreaterThan(-1);
+    const corpo = fonte.slice(i, fonte.indexOf("\n}", i));
+    expect(corpo).toContain("clienteDoServidor().rpc(\"jarvas_contar_uso\"");
+    const j = fonte.indexOf("function clienteDoServidor");
+    expect(fonte.slice(j, j + 300)).toContain('Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")');
+    expect(corpo).not.toMatch(/pergunta/);
+    // A contagem nunca derruba a resposta.
+    expect(corpo).toMatch(/catch/);
+  });
+});
+
+// Rodada 221: a medida do pedido (a mesma do desenho do Jarvas econômico: o
+// texto do system, dos dados, da pergunta, do histórico e do lembrete) e a
+// contagem de tokens de verdade, que não gasta tokens, para o roteiro de
+// avaliação.
+describe("rodada 221: medida do pedido e contagem de tokens", () => {
+  it("conta o texto do system, das falas, dos dados, da pergunta e do lembrete", () => {
+    const p = pedido({ historico: [{ role: "user", content: "Oi" }, { role: "assistant", content: "Olá." }] });
+    const esperado = INSTRUCOES_JARVAS.length + "Oi".length + "Olá.".length + blocoDeDados(DADOS).length + "Quanto vendemos?".length + LEMBRETE_JARVAS.length;
+    expect(caracteresDoPedido(p)).toBe(esperado);
+  });
+
+  it("estima os tokens a 2,5 caracteres por token, arredondando para cima", () => {
+    expect(estimarTokens(10)).toBe(4);
+    expect(estimarTokens(10195)).toBe(4078);
+    expect(estimarTokens(0)).toBe(0);
+  });
+
+  it("conta os tokens do pedido real pelo endpoint que não cobra, sem max_tokens nem esforço", async () => {
+    const chamadas = [];
+    const fetchFalso = async (url, init) => {
+      chamadas.push({ url, init });
+      return { ok: true, status: 200, json: async () => ({ input_tokens: 4321 }), text: async () => "" };
+    };
+    const p = pedido();
+    expect(await contarTokensDoPedido({ fetch: fetchFalso, apiKey: "chave-falsa", pedido: p })).toEqual({ ok: true, tokens: 4321 });
+    expect(URL_CONTAR_TOKENS).toBe("https://api.anthropic.com/v1/messages/count_tokens");
+    expect(chamadas[0].url).toBe(URL_CONTAR_TOKENS);
+    expect(chamadas[0].init.headers["x-api-key"]).toBe("chave-falsa");
+    expect(JSON.parse(chamadas[0].init.body)).toEqual({ model: p.model, system: p.system, messages: p.messages });
+  });
+
+  it("erro da contagem devolve o status, sem quebrar", async () => {
+    const fetchFalso = async () => ({ ok: false, status: 400, json: async () => ({}), text: async () => "{}" });
+    expect(await contarTokensDoPedido({ fetch: fetchFalso, apiKey: "k", pedido: pedido() })).toEqual({ ok: false, status: 400 });
+    const semNumero = async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => "" });
+    expect(await contarTokensDoPedido({ fetch: semNumero, apiKey: "k", pedido: pedido() })).toEqual({ ok: false, status: 200 });
   });
 });
