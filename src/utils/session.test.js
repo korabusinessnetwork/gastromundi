@@ -701,10 +701,27 @@ describe("a guia duplicada é outra aba (revisão de segurança da rodada 235)",
     vi.resetModules();
     const duplicada = await import("./session");
     duplicada.anotarAtividade();
+    anotarAtividade(); // quem usa a guia original anota de novo
     expect(Object.keys(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE)))).toHaveLength(2);
     expect(outraAbaEmUso()).toBe(true);
     expect(duplicada.outraAbaEmUso()).toBe(true);
     duplicada.esquecerAtividade();
     expect(outraAbaEmUso()).toBe(false);
+  });
+
+  // Sem `pagehide` (o celular descarta a página, a energia cai), a anotação da carga
+  // que morreu ficava, e a página restaurada tomava a si mesma por outra aba.
+  it("a página que morreu sem se despedir não conta como outra aba quando volta", async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    gravarCru({ user: { ...usuario, auth_id: "auth-7" }, at: Date.now() });
+    vi.resetModules();
+    const antes = await import("./session");
+    antes.anotarAtividade();
+    vi.resetModules();
+    const restaurada = await import("./session");
+    expect(restaurada.outraAbaEmUso()).toBe(false);
+    restaurada.anotarAtividade();
+    expect(restaurada.outraAbaEmUso()).toBe(false);
   });
 });

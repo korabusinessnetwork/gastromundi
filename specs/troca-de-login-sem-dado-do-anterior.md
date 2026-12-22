@@ -145,6 +145,7 @@ foi encerrada em outra aba. Entre de novo.") e as três do ajuste da revisão, n
 | token do Supabase (`sb-...-auth-token`) | a sessão do servidor | sai quando o servidor confirma a saída (apagado à mão se ele não confirma); **corrigido**: enquanto isso, a marca abaixo o invalida para quem abrir o sistema, e quando ele some as outras abas saem junto (seção 14) |
 | `kora.saida.v1` (`src/utils/session.js`, ajuste da revisão) | a marca de que alguém clicou em Sair e o servidor ainda não respondeu | não diz quem nem de onde; tira do sistema, na hora, as outras abas; sai quando o servidor responde ou quando alguém entra. O cardápio público e o site da Kora não a leem |
 | `kora.atividade.v1` (`src/utils/session.js`, segundo ajuste depois da integração) | a hora do último uso de cada aba, com a conta de quem está nela | sem dado de negócio; cada aba tira a sua na saída, e a de mais de 30 minutos some na anotação seguinte |
+| `kora_aba` (sessionStorage) | o número da última carga da página nesta aba | só serve para a carga seguinte tirar a anotação dela |
 | `jarvas_ultima_analise:<estabelecimento>` | hora da última análise | já tem o estabelecimento no nome |
 | `kora_branding_v1` | marca do endereço | carimbada pelo endereço; fica (decisão acima) |
 | `lote` (`src/features/estoque/regras/estoque.js`) | baixas recusadas da venda em curso | abre e fecha na mesma venda; ver resíduos |
@@ -476,7 +477,8 @@ de fora.
 - **A leitura das vendas que cai sozinha por falta de internet, com o resto carregado**, só aparece ao fechar o caixa, na
   retirada e no Saldo do dia (seção 18). Correção: contar como parte que não carregou (`partesQueNaoCarregaram`).
 - **Recarregar com vendas ainda por subir** mostra a lista sem elas por alguns segundos, até subirem, como sempre foi.
-- **Uma terceira conta trabalhando em outra aba** vai ao login quando a aba de outra pessoa tranca o aparelho (critérios 76 e 77).
+- **Uma terceira conta trabalhando em outra aba** vai ao login quando a aba de outra pessoa tranca o aparelho (critérios 76 e 77), também sem
+  internet.
 - **O teto de 8 horas com duas abas da mesma conta sempre em uso** tira uma aba de cada vez, e recarregar a que saiu entra sem
   senha, porque o login é o da outra. O que tranca o aparelho no fim do dia é a falta de uso de 30 minutos, que vale para todas.
 - **O aparelho que dormiu além das 8 horas** segue com a pessoa na tela até o cronômetro andar, como sempre foi. O que ela
@@ -948,7 +950,8 @@ contas no mesmo navegador. Confirmados e corrigidos com teste visto falhando ant
    cópia. Agora nenhum pedido sai sem login enquanto há alguém na tela, com ou sem erro (`naoPedirComoVisitante`), e o indicador
    diz "O login deste aparelho foi encerrado. Com internet, saia e entre de novo para enviar os pedidos.", mesmo com a fila vazia.
 2. **Duplicar a guia dava às duas o mesmo número (médio)**, e a esquecida derrubava a que estava em uso. O número agora é da carga
-   da página, e não do navegador.
+   da página. A carga anterior da mesma aba é esquecida ao abrir: a página que morreu sem se despedir (o celular a descartou, a
+   energia caiu) não conta como outra, senão o teto de 8 horas não trancaria o aparelho.
 3. **O Sair com o login guardado de outra conta a encerrava em todos os aparelhos dela (baixo).** Agora encerra só neste
    navegador. Com a própria conta, continua valendo para todos.
 4. **O acesso retirado com a página aberta (baixo).** O banco recusa a venda e a comanda nova, mas a comanda alterada volta como se
@@ -961,7 +964,8 @@ contas no mesmo navegador. Confirmados e corrigidos com teste visto falhando ant
 80. Depois da saída automática de outra conta sem internet, a volta da internet não mexe nas comandas nem na cópia, e a tela diz
     para entrar de novo, até alguém entrar. Prova: "quando a internet volta, as comandas ficam...", em
     `AppContext.trocaDeLogin.outrasAbas.test.jsx`; `pedidoSemLogin.test.js`, "com o login apagado do navegador...".
-81. A guia duplicada é outra aba. Prova: `session.test.js`, "cada carga da página tem o seu número...".
+81. A guia duplicada é outra aba, e a página que morreu sem se despedir não é. Prova: `session.test.js`, "cada carga da página tem
+    o seu número..." e "a página que morreu sem se despedir...".
 82. Trancar o aparelho com o login de outra conta pede a saída só deste navegador, e a da própria conta, de todos. Prova: os três
     testes "tranca o aparelho" e "com a própria conta no navegador...".
 83. O login renovado sem o estabelecimento, com o cadastro desativado, leva ao login; com ele ativo, ninguém cai. Prova: "a

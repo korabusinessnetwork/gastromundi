@@ -343,6 +343,24 @@ export const aoSairEmOutraAba = (aoSair, aoFicarSemLogin) => {
 // sessionStorage: duplicar a guia copiaria o número, e uma apagaria a anotação da outra.
 export const CHAVE_ATIVIDADE = "kora.atividade.v1";
 const NUMERO_DA_ABA = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+// O número desta carga também fica no sessionStorage, só para a próxima carga da mesma
+// aba saber qual foi. A página que morreu sem `pagehide` (o celular a descartou, a
+// energia caiu) deixa a anotação dela, e a restaurada a tomaria por outra aba em uso.
+// Na guia duplicada, a original anota de novo assim que alguém a usa.
+const CHAVE_DA_CARGA = "kora_aba";
+let cargaAnteriorEsquecida = false;
+const esquecerCargaAnterior = () => {
+  if (cargaAnteriorEsquecida) return;
+  cargaAnteriorEsquecida = true;
+  try {
+    const anterior = sessionStorage.getItem(CHAVE_DA_CARGA);
+    sessionStorage.setItem(CHAVE_DA_CARGA, NUMERO_DA_ABA);
+    const usos = JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE) ?? "{}");
+    if (!anterior || !usos?.[anterior]) return;
+    delete usos[anterior];
+    localStorage.setItem(CHAVE_ATIVIDADE, JSON.stringify(usos));
+  } catch { /* sem storage, cada aba conta sozinha */ }
+};
 
 /**
  * `[aba, { conta, em }]` das abas usadas nos últimos 30 minutos. O resto já venceu. O
@@ -350,6 +368,7 @@ const NUMERO_DA_ABA = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
  * até o mesmo limite: ignorá-lo encerraria a aba em uso.
  */
 const abasUsadasHaPouco = () => {
+  esquecerCargaAnterior();
   try {
     const agora = Date.now();
     return Object.entries(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE) ?? "{}") ?? {})
