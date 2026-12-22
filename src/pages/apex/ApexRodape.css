@@ -27,6 +27,12 @@
   color: #9997AC;
 }
 
+.apex-rodape__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
 .apex-rodape__link {
   font-size: 14px;
   color: #C9C7DA;
@@ -65,5 +71,9 @@
   .apex-rodape {
     justify-content: center;
     text-align: center;
+  }
+
+  .apex-rodape__links {
+    justify-content: center;
   }
 }

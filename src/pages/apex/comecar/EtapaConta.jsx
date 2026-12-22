@@ -125,6 +125,11 @@ export default function EtapaConta({ enviando, erroGeral, confirmarEmail, aoCria
       >
         {enviando ? "Criando sua conta…" : "Criar conta e continuar"}
       </button>
+      <span className="apex-porta__aviso">
+        Ao criar a conta, você aceita os{" "}
+        <a href="/termos" target="_blank" rel="noopener noreferrer">Termos de uso</a> e a{" "}
+        <a href="/privacidade" target="_blank" rel="noopener noreferrer">Política de privacidade</a>.
+      </span>
       {aoQuererEntrar && (
         <button type="button" className="comecar-voltar" onClick={aoQuererEntrar} disabled={enviando}>
           Já criei minha conta, entrar

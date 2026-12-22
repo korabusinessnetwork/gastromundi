@@ -82,6 +82,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "O Jarvas novo ficou pronto por dentro: só fala do estabelecimento e do sistema, usa um modelo de IA mais novo e mais barato, traz os números certos do dia e respeita as permissões de cada pessoa. Ele entra no ar numa próxima atualização, depois de um teste final." },
       { tipo: "interno", texto: "Os números do Jarvas novo e a contagem de uso por dia, sem o texto das perguntas, passaram a valer no banco em uso." },
       { tipo: "interno", texto: "No teste final, o Jarvas novo trocava a pergunta sobre o que vence pelo estoque quando a pessoa não tinha a permissão Financeiro. Agora ele avisa que falta essa permissão e onde o administrador libera." },
+      { tipo: "novo", texto: "O site da Kora ganhou as páginas de Termos de uso e de Política de privacidade, com link no rodapé e no cadastro. Enquanto a versão final não sai, elas avisam que o texto está em revisão." },
     ],
   },
   {

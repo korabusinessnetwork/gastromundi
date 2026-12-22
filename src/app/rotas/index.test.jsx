@@ -14,7 +14,7 @@ describe("escolherRotas, uma superfície por endereço", () => {
   it("nos outros hosts, site da Kora, cardápio público, Console e estabelecimento, sem rota repetida", () => {
     const rotas = escolherRotas({ naHostDoConsole: false, consoleForaDoHost: false, noApex: false });
     const lista = caminhos(rotas);
-    for (const p of ["/", "/demo", "/entrar", "/criar-conta", "/comecar", "/patchnotes", "/cardapio", "/console", "/login", "/palm", "/app", "*"]) {
+    for (const p of ["/", "/demo", "/entrar", "/criar-conta", "/comecar", "/patchnotes", "/termos", "/privacidade", "/cardapio", "/console", "/login", "/palm", "/app", "*"]) {
       expect(lista).toContain(p);
     }
     expect(new Set(lista).size).toBe(lista.length);
@@ -22,14 +22,14 @@ describe("escolherRotas, uma superfície por endereço", () => {
 
   it("fora do site da Kora, as rotas do site levam ao login", () => {
     const rotas = escolherRotas({ naHostDoConsole: false, consoleForaDoHost: false, noApex: false });
-    for (const p of ["/", "/demo", "/entrar", "/criar-conta", "/comecar", "/patchnotes"]) {
+    for (const p of ["/", "/demo", "/entrar", "/criar-conta", "/comecar", "/patchnotes", "/termos", "/privacidade"]) {
       expect(elementoDe(rotas, p).props.to).toBe("/login");
     }
   });
 
   it("no site da Kora, as rotas do site mostram as páginas", () => {
     const rotas = escolherRotas({ naHostDoConsole: false, consoleForaDoHost: false, noApex: true });
-    expect(elementoDe(rotas, "/patchnotes").props.to).toBeUndefined();
+    for (const p of ["/patchnotes", "/termos", "/privacidade"]) expect(elementoDe(rotas, p).props.to).toBeUndefined();
   });
 
   it("com o Console em subdomínio ligado, o /console de um estabelecimento leva ao login", () => {

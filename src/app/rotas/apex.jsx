@@ -16,6 +16,9 @@ const ApexCriarContaPage = lazy(() => import("@/pages/apex/ApexCriarContaPage"))
 const ComecarPage = lazy(() => import("@/pages/apex/comecar/ComecarPage"));
 // Novidades do sistema (kora.codes/patchnotes): o que mudou em cada atualização.
 const ApexNotasPage = lazy(() => import("@/pages/apex/ApexNotasPage"));
+// Termos de uso e política de privacidade, ligados no cadastro e no rodapé.
+const ApexTermosPage = lazy(() => import("@/pages/apex/ApexTermosPage"));
+const ApexPrivacidadePage = lazy(() => import("@/pages/apex/ApexPrivacidadePage"));
 
 const noSite = (Pagina) => <Suspense fallback={<CarregandoApex />}><Pagina /></Suspense>;
 const paraOLogin = <Navigate to="/login" replace />;
@@ -40,5 +43,7 @@ export function rotasApex(noApex) {
     { path: "/criar-conta", element: noApex ? noSite(ApexCriarContaPage) : paraOLogin },
     { path: "/comecar", element: noApex ? noSite(ComecarPage) : paraOLogin },
     { path: "/patchnotes", element: noApex ? noSite(ApexNotasPage) : paraOLogin },
+    { path: "/termos", element: noApex ? noSite(ApexTermosPage) : paraOLogin },
+    { path: "/privacidade", element: noApex ? noSite(ApexPrivacidadePage) : paraOLogin },
   ];
 }

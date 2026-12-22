@@ -15,7 +15,11 @@ export default function ApexRodape() {
         <KoraMonograma className="apex-rodape__monograma" haste="var(--kora-nevoa)" />
         <span className="apex-rodape__wordmark">KORA</span>
       </div>
-      <a href="/patchnotes" className="apex-rodape__link">Novidades do sistema</a>
+      <nav className="apex-rodape__links" aria-label="Links do rodapé">
+        <a href="/patchnotes" className="apex-rodape__link">Novidades do sistema</a>
+        <a href="/termos" className="apex-rodape__link">Termos de uso</a>
+        <a href="/privacidade" className="apex-rodape__link">Política de privacidade</a>
+      </nav>
       <span className="apex-rodape__copyright">
         © {ano} KORA Sistemas · O PDV que se adapta a você
       </span>

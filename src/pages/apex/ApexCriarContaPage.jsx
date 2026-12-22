@@ -273,7 +273,8 @@ export default function ApexCriarContaPage() {
 
         <span className="apex-porta__aviso">
           Sem cartão e sem senha agora. Usamos seus dados só para preparar o seu
-          KORA e falar com você.
+          KORA e falar com você, como explica a{" "}
+          <a href="/privacidade" target="_blank" rel="noopener noreferrer">Política de privacidade</a>.
         </span>
       </form>
     </ApexPortaShell>
