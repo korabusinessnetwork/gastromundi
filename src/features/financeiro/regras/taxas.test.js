@@ -183,6 +183,20 @@ describe("calcularTaxas", () => {
   });
 });
 
+// Ajuste da revisão: a forma vem do banco e pode ter o nome de uma coisa que todo
+// objeto do JavaScript já tem. Uma venda assim derrubava o Financeiro inteiro.
+describe("forma de pagamento com nome de propriedade de objeto", () => {
+  it.each(["constructor", "toString", "hasOwnProperty", "__proto__"])("%s é uma forma como outra qualquer", (metodo) => {
+    const vendas = [{ id: "v", at: "2026-12-10T15:00:00Z", total: 0.01, pagamentos: [{ metodo, valor: 0.01 }] }];
+    expect(calcularTaxas(vendas, [])).toEqual({ desconto: 0, linhas: [], semTaxa: [{ metodo, vendido: 0.01, valeDesde: null }] });
+    expect(calcularQuantoVaiCair(vendas, [], "2026-12-22").foraDaConta).toEqual([{ metodo, valeDesde: null }]);
+
+    const taxas = [linha(1, "credito", 3.5, 30), linha(2, metodo, 100, 30), linha(3, metodo, 0, 30, "2026-12-15")];
+    expect(calcularTaxas(vendas, taxas)).toEqual({ desconto: 0.01, linhas: [{ metodo, taxa: 100, vendido: 0.01, desconto: 0.01 }], semTaxa: [] });
+    expect(calcularQuantoVaiCair(vendas, taxas, "2026-12-22")).toMatchObject({ total: 0, ultimoDia: "2027-01-09", foraDaConta: [] });
+  });
+});
+
 describe("calcularQuantoVaiCair", () => {
   const HOJE = "2026-12-22";
   const TAXAS = [linha(1, "credito", 10, 30), linha(2, "debito", 2, 1), linha(3, "pix", 1, 0)];

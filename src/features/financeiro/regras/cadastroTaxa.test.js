@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  avisoSemMudanca, conferirTaxa, consequenciaDoInicio, dicaDoDia, efeitoDeSalvar, formatarTaxa, quandoCai, recusaDaTaxa,
+  avisoSemMudanca, conferirTaxa, consequenciaDoInicio, dicaDoDia, efeitoDeSalvar, formatarTaxa, inicioNaAtividade, oQueFalta, quandoCai, recusaDaTaxa,
   situacaoDaForma, sugestaoDeDias, TAXA_AINDA_NAO, TAXA_NAO_SALVA, TAXA_SEM_CONFIRMACAO,
 } from "./cadastroTaxa";
 
@@ -58,6 +58,31 @@ describe("os textos da taxa", () => {
 
   it("sugere o prazo comum de cada forma", () => {
     expect(["credito", "debito", "pix", "custom_vale_1"].map(sugestaoDeDias)).toEqual(["30", "1", "0", ""]);
+    expect(["constructor", "toString", "__proto__"].map(sugestaoDeDias)).toEqual(["", "", ""]);
+  });
+});
+
+describe("oQueFalta, o motivo de o Salvar esperar, dito perto dele", () => {
+  const falta = (parte) => {
+    const form = { taxa: "3,5", dias: "30", desde: HOJE, anteriores: false, ...parte };
+    return oQueFalta(form, conferirTaxa(form, HOJE).erros);
+  };
+
+  it("com o resto respondido, diz o campo que está em branco", () => {
+    expect(falta({ dias: "" })).toBe("Para salvar, falta dizer em quantos dias o dinheiro cai.");
+    expect(falta({ taxa: " " })).toBe("Para salvar, falta dizer quanto a maquininha desconta.");
+  });
+
+  it("não aponta um campo só quando falta mais coisa, nem quando está tudo respondido", () => {
+    expect(falta({})).toBe("");
+    expect(falta({ taxa: "", dias: "" })).toBe("");
+    expect(falta({ dias: "", anteriores: null })).toBe("");
+  });
+
+  it("o que tem o motivo escrito no próprio campo não se repete", () => {
+    expect(falta({ anteriores: null })).toBe("");
+    expect(falta({ desde: "" })).toBe("");
+    expect(falta({ dias: "61" })).toBe("");
   });
 });
 
@@ -163,6 +188,72 @@ describe("salvar com uma mudança já marcada, ou o que já vale", () => {
 
   it("com a taxa ainda pela metade no campo, não afirma que é igual nem que adia", () => {
     expect(efeitoDeSalvar({ faixas: MARCADA, hoje: HOJE, desde: "2027-02-01", dados: null })).toBe("mudar");
+  });
+});
+
+// Ajuste da revisão: o que a tela diz do que já está marcado e a dica que mandava salvar o que já está salvo.
+describe("o que já está marcado, com o prazo e os dias certos", () => {
+  const marcada = (dados, desde, ...faixas) => consequenciaDoInicio({ faixas: [{ desde: null, taxa: 3.5, dias: 30 }, ...faixas], hoje: HOJE, desde, dados });
+  const CINCO = { taxa: 5, dias: 30 };
+
+  it("quando é o prazo que muda, a frase diz o prazo", () => {
+    expect(marcada(CINCO, "2027-02-01", { desde: "2027-01-01", taxa: 3.5, dias: 14 }))
+      .toBe("Até 31/12/2026 continua valendo a taxa de agora. De 01/01/2027 a 31/01/2027 vale a de 3,50%, caindo em 14 dias, que já está marcada.");
+    expect(marcada(CINCO, "2027-02-01", { desde: "2027-01-01", taxa: 4, dias: 0 })).toMatch(/vale a de 4,00%, caindo na hora, que já está marcada\.$/);
+  });
+
+  it("o prazo se compara com o da taxa que vem logo antes dela", () => {
+    expect(marcada(CINCO, "2027-03-01", { desde: "2027-01-01", taxa: 4, dias: 14 }, { desde: "2027-02-01", taxa: 4.5, dias: 14 }))
+      .toBe("Até 31/12/2026 continua valendo a taxa de agora. De 01/01/2027 a 31/01/2027 vale a de 4,00%, caindo em 14 dias, que já está marcada. De 01/02/2027 a 28/02/2027 vale a de 4,50%, que já está marcada.");
+  });
+
+  it("a que vale num dia só diz o dia, e não de um dia até ele mesmo", () => {
+    expect(marcada(CINCO, "2027-01-02", { desde: "2027-01-01", taxa: 4, dias: 30 }))
+      .toBe("Até 31/12/2026 continua valendo a taxa de agora. Em 01/01/2027 vale a de 4,00%, que já está marcada.");
+  });
+
+  it.each([
+    ["Pix em 0% na hora", [{ desde: null, taxa: 0, dias: 0 }]],
+    ["Pix em 0% desde um dia que já passou", [{ desde: "2026-12-10", taxa: 0, dias: 0 }]],
+    ["crédito em 0% caindo em 30 dias", [{ desde: null, taxa: 0, dias: 30 }]],
+  ])("a taxa de antes é a mesma de agora: não manda salvar o que já está salvo (%s)", (_caso, faixas) => {
+    const [{ taxa, dias }] = faixas;
+    const igual = { faixas, hoje: HOJE, desde: HOJE, dados: { taxa, dias } };
+    expect(efeitoDeSalvar(igual)).toBe("igual");
+    expect(dicaDoDia(igual)).toBe("");
+  });
+});
+
+describe("inicioNaAtividade, desde quando a mudança vale no registro de atividade", () => {
+  const COM = [{ desde: null, taxa: 3.5, dias: 30 }];
+  const inicio = (parte) => inicioNaAtividade({ faixas: COM, hoje: HOJE, desde: HOJE, anteriores: false, valeDesde: HOJE, ...parte });
+
+  it("de hoje, ou de um dia que ainda vai chegar, em diante", () => {
+    expect(inicio({})).toBe("a partir de 22/12/2026");
+    expect(inicio({ desde: "2027-01-31", valeDesde: "2027-01-31" })).toBe("a partir de 31/01/2027");
+  });
+
+  it("de um dia que já passou, diz que mudou o lucro", () => {
+    expect(inicio({ desde: "2026-02-25", valeDesde: "2026-02-25" })).toBe("a partir de 25/02/2026, muda o lucro desde esse dia");
+  });
+
+  it("valendo também para as vendas anteriores", () => {
+    expect(inicio({ faixas: [], anteriores: true, valeDesde: null })).toBe("vale também para as vendas anteriores");
+  });
+
+  it("de hoje em diante, o dia é o do banco, mesmo com o relógio do aparelho errado, e o lucro de antes não mudou", () => {
+    expect(inicio({ valeDesde: "2026-12-21" })).toBe("a partir de 21/12/2026");
+  });
+
+  it("a taxa que só continua (cancelar a marcada) devolve o começo dela: a mudança vale do dia escolhido, e não de antes", () => {
+    const faixas = [...COM, { desde: "2026-12-10", taxa: 4, dias: 30 }, { desde: "2027-01-01", taxa: 5, dias: 30 }];
+    expect(inicio({ faixas, valeDesde: "2026-12-10" })).toBe("a partir de 22/12/2026");
+    expect(inicio({ faixas: [COM[0], faixas[2]], valeDesde: null })).toBe("a partir de 22/12/2026");
+    expect(inicio({ faixas, desde: "2026-12-05", valeDesde: null })).toBe("a partir de 05/12/2026, muda o lucro desde esse dia");
+  });
+
+  it("sem o dia na resposta, vale o que foi pedido", () => {
+    expect(inicio({ valeDesde: undefined })).toBe("a partir de 22/12/2026");
   });
 });
 

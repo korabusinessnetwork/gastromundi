@@ -203,7 +203,7 @@ export default function FinanceiroView() {
             <TaxasNoFinanceiro
               contas={contas}
               mostraLucro
-              onCadastrar={contas.podeCadastrar ? () => navigate("/app/configuracoes?aba=meios_pagamento") : undefined}
+              onCadastrar={contas.podeCadastrar ? () => navigate("/app/configuracoes?aba=meios_pagamento&ir=taxas") : undefined}
               comoCadastrar="Peça a quem mexe nas Configurações para cadastrar em Meios de Pagamento."
             />
           </div>

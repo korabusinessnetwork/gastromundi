@@ -45,7 +45,7 @@ O Financeiro é alimentado automaticamente pela venda (decisão 009): cada pagam
 
 ## Auditoria
 - Registrar autor, data, categoria e origem (venda, manual, estoque) de cada lançamento; trilha de baixas e estornos.
-- A mudança de taxa guarda quem mudou e a hora do servidor, e nenhuma linha é reescrita nem apagada (`taxas_pagamento`, 20270310).
+- A mudança de taxa guarda quem mudou e a hora do servidor, e nenhuma linha é reescrita nem apagada (`taxas_pagamento`, 20270310). O registro de atividade diz também desde quando a taxa vale e se ela mudou o lucro de dias que já passaram.
 
 ## Eventos Disparados
 - `financeiro.lancamento.criado` · `financeiro.conta.baixada`

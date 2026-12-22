@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Route, Routes, useLocation } from "react-router-dom";
-import { screen, waitFor, fireEvent, act, within } from "@testing-library/react";
+import { screen, waitFor, fireEvent, act, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -452,7 +452,7 @@ describe("FinanceiroView, taxas das maquininhas", () => {
     expect(bloco(TAXAS)).toHaveTextContent("Sem taxa cadastrada: Crédito e Vale refeição. Estas vendas, de R$ 150,00, contam sem desconto.");
     expect(screen.queryByRole("region", { name: CAIR })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cadastrar taxas" }));
-    expect(screen.getByText("Fui para ?aba=meios_pagamento")).toBeInTheDocument();
+    expect(screen.getByText("Fui para ?aba=meios_pagamento&ir=taxas")).toBeInTheDocument();
   });
 
   it("quem não pode cadastrar não vê o atalho, e sabe a quem pedir", async () => {
@@ -537,6 +537,21 @@ describe("FinanceiroView, taxas das maquininhas", () => {
     expect(bloco(TAXAS)).toHaveTextContent("Cartão, com R$ 100,00 em vendas, não está mais nas formas de pagamento ativas e conta sem desconto.");
     expect(screen.queryByRole("button", { name: "Cadastrar taxas" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Ver por forma de pagamento" })).toBeNull();
+  });
+
+  // Ajuste da revisão: o caixa grava pela API uma venda com a forma que quiser, e esta derrubava a tela inteira.
+  it.each(["constructor", "toString", "__proto__"])("venda com a forma %s não derruba a tela, com e sem taxa cadastrada", async (metodo) => {
+    const sales = [venda("2026-12-10T18:00:00Z", 100, no("credito", 100)), venda("2026-12-20T18:00:00Z", 0.01, { ...no(metodo, 0.01), items: [] })];
+    await abrir({ sales });
+    expect(card("Lucro (vendas − custo das fichas − saídas pagas)")).toBe("R$ 70,01");
+    expect(bloco(TAXAS)).toHaveTextContent(`${metodo}, com R$ 0,01 em vendas, não está mais nas formas de pagamento ativas e conta sem desconto.`);
+    cleanup();
+
+    await abrir({ taxas: [CREDITO], sales });
+    expect(card(COM_TAXAS)).toBe("R$ 66,51");
+    expect(bloco(CAIR)).toHaveTextContent(`Fora desta conta, por não ter prazo cadastrado: ${metodo}.`);
+    fireEvent.click(screen.getByRole("button", { name: "Ver por forma de pagamento" }));
+    expect(bloco(TAXAS)).toHaveTextContent(`${metodo}, com R$ 0,01 em vendas`);
   });
 
   it("banco ainda sem as taxas: tudo como antes, sem bloco nem aviso", async () => {

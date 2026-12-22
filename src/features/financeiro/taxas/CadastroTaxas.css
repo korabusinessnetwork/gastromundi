@@ -24,6 +24,8 @@
   font-size: var(--fs-xl);
   line-height: var(--lh-xl);
   font-weight: 800;
+  /* Vindo do atalho do Financeiro, a borda do cartão ainda aparece em cima do título. */
+  scroll-margin-top: 32px;
 }
 
 .cadastro-taxas__titulo svg {

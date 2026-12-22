@@ -20,7 +20,7 @@ const pronto = (...linhas) => ({ estado: "pronto", linhas, estabelecimento: "t1"
 
 async function montar({ role = "gerente", leitura = pronto(), app = {} } = {}) {
   dados.lerTaxas.mockResolvedValue(leitura);
-  dados.salvarTaxa.mockResolvedValue({ data: { mudou: true }, error: null });
+  dados.salvarTaxa.mockResolvedValue({ data: { mudou: true, vale_desde: "2026-12-22" }, error: null });
   setAppMock({
     currentUser: { id: 1, username: "gil", name: "Gil", role, permissions: {} },
     meiosPagamento: ["dinheiro", "credito", "custom_vale_1"],
@@ -128,12 +128,35 @@ describe("CadastroTaxas, a primeira taxa de uma forma", () => {
     expect(screen.getByText("Numa venda de R$ 100,00, a maquininha fica com R$ 3,50 e você recebe R$ 96,50 em 30 dias.")).toBeInTheDocument();
 
     dados.lerTaxas.mockResolvedValue(pronto(linha(1, "credito", 3.5, 30)));
+    dados.salvarTaxa.mockResolvedValue({ data: { mudou: true, vale_desde: null }, error: null });
     await user.click(salvar());
     expect(dados.salvarTaxa).toHaveBeenCalledExactlyOnceWith({ estabelecimento: "t1", metodo: "credito", taxa: 3.5, dias: 30, desde: null, anteriores: true });
     expect(await screen.findByRole("status")).toHaveTextContent("Taxa de Crédito salva.");
     expect(forma("Crédito")).toHaveTextContent("Vale para todas as vendas.");
     expect(onEditando).toHaveBeenLastCalledWith(false);
-    expect(logAction).toHaveBeenCalledWith("gil", "config:taxa_pagamento", expect.objectContaining({ msg: "Taxa de Crédito: 3,50%, cai em 30 dias" }));
+    expect(logAction).toHaveBeenCalledWith("gil", "config:taxa_pagamento", expect.objectContaining({ msg: "Taxa de Crédito: 3,50%, cai em 30 dias, vale também para as vendas anteriores" }));
+  });
+
+  it("na forma criada pelo restaurante, com o resto respondido, diz perto do botão que falta o prazo", async () => {
+    const FALTA = "Para salvar, falta dizer em quantos dias o dinheiro cai.";
+    const { user } = await montar();
+    await abrir(user, "Vale refeição");
+    await user.type(campoTaxa(), "6");
+    expect(screen.queryByText(FALTA)).toBeNull(); // ainda falta a pergunta das vendas também
+    await user.click(screen.getByRole("button", { name: "Só as vendas de hoje em diante" }));
+    expect(salvar()).toBeDisabled();
+    // Sem ter passado pelo campo do prazo, e logo acima dos botões.
+    expect(screen.getByText(FALTA).nextElementSibling).toContainElement(salvar());
+    await user.type(campoDias(), "30");
+    expect(screen.queryByText(FALTA)).toBeNull();
+    expect(salvar()).toBeEnabled();
+  });
+
+  it("forma com o nome de uma propriedade de objeto não derruba a tela nem inventa o prazo", async () => {
+    const { user } = await montar({ app: { meiosPagamento: ["constructor"], metodosCustom: [{ id: "constructor", label: "Vale" }] } });
+    expect(forma("Vale")).toHaveTextContent("Nenhuma taxa cadastrada");
+    await abrir(user, "Vale");
+    expect(campoDias()).toHaveValue("");
   });
 
   it("o erro do campo aparece ao sair dele, e o botão espera", async () => {
@@ -169,9 +192,11 @@ describe("CadastroTaxas, mudar uma taxa", () => {
     await abrir(user, "Crédito", "Mudar");
     await digitarTaxa(user, "4");
     fireEvent.change(campoDia(), { target: { value: "2026-11-30" } });
+    dados.salvarTaxa.mockResolvedValue({ data: { mudou: true, vale_desde: "2026-11-30" }, error: null });
     expect(screen.getByText(/Isso muda o lucro de meses que já passaram/)).toBeInTheDocument();
     await user.click(salvar());
     expect(dados.salvarTaxa).toHaveBeenCalledWith(expect.objectContaining({ desde: "2026-11-30" }));
+    expect(logAction).toHaveBeenCalledWith("gil", "config:taxa_pagamento", expect.objectContaining({ msg: "Taxa de Crédito: 4,00%, cai em 30 dias, a partir de 30/11/2026, muda o lucro desde esse dia" }));
   });
 
   it("recusa do banco aparece na tela, com o formulário aberto e o que foi digitado", async () => {
@@ -233,9 +258,11 @@ describe("CadastroTaxas, quando já existe uma mudança marcada ou a taxa já é
     await digitarTaxa(user, "4,00");
     fireEvent.change(campoDia(), { target: { value: "2027-02-01" } });
     expect(screen.getByText("A mudança marcada para 01/01/2027 fica para 01/02/2027. Até 31/01/2027 continua valendo a taxa de agora.")).toBeInTheDocument();
+    dados.salvarTaxa.mockResolvedValue({ data: { mudou: true, vale_desde: "2027-02-01" }, error: null });
     dados.lerTaxas.mockResolvedValue(pronto(linha(4, "credito", 4, 30, "2027-02-01"), linha(3, "credito", 3.5, 30), linha(2, "credito", 4, 30, "2027-01-01"), linha(1, "credito", 3.5, 30)));
     await user.click(salvar());
     expect(dados.salvarTaxa).toHaveBeenCalledExactlyOnceWith({ estabelecimento: "t1", metodo: "credito", taxa: 4, dias: 30, desde: "2027-02-01", anteriores: false });
+    expect(logAction).toHaveBeenCalledWith("gil", "config:taxa_pagamento", expect.objectContaining({ msg: "Taxa de Crédito: 4,00%, cai em 30 dias, a partir de 01/02/2027" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Taxa de Crédito salva.");
     expect(forma("Crédito")).toHaveTextContent("A partir de 01/02/2027: 4,00% de taxa");
     expect(forma("Crédito")).not.toHaveTextContent("01/01/2027");
@@ -255,8 +282,11 @@ describe("CadastroTaxas, quando já existe uma mudança marcada ou a taxa já é
     const { user } = await montar({ leitura: MARCADA });
     await abrir(user, "Crédito", "Mudar");
     expect(screen.getByText(/A mudança marcada para 01\/01\/2027 deixa de valer\./)).toBeInTheDocument();
+    dados.salvarTaxa.mockResolvedValue({ data: { mudou: true, vale_desde: null }, error: null });
     await user.click(salvar());
     expect(dados.salvarTaxa).toHaveBeenCalledWith(expect.objectContaining({ taxa: 3.5, dias: 30, desde: null }));
+    // O banco devolve o começo da taxa que continua (todas as vendas), mas a mudança é de hoje: o lucro de antes não mudou.
+    expect(logAction).toHaveBeenCalledWith("gil", "config:taxa_pagamento", expect.objectContaining({ msg: "Taxa de Crédito: 3,50%, cai em 30 dias, a partir de 22/12/2026" }));
   });
 
   it("a taxa que já vale não é salva de novo: o botão espera, e a tela diz desde quando e como começar depois", async () => {

@@ -17,7 +17,7 @@ cartão, e não dizia quanto do que foi vendido ainda não caiu na conta. O que 
   formas sem taxa cadastrada aparecem pelo nome, com quanto venderam e o atalho para cadastrar.
 - **"Quanto ainda vai cair (estimativa)"**, ao lado: o que já foi vendido e ainda não caiu, já sem a taxa, em hoje,
   amanhã, próximos 7 dias e depois.
-- **No Financeiro do celular**, os mesmos dois quadros, com o período do botão escolhido. O celular não mostra
+- **No Financeiro do celular**, os mesmos dois quadros, com o período do botão escolhido. Essa tela não mostra
   lucro, então lá não há lucro para mudar.
 - **Sem as vendas ou sem as taxas na mão, a tela não mostra o lucro como se fosse de verdade**: diz o que faltou e
   oferece Recarregar ou Tentar de novo.
@@ -57,8 +57,9 @@ resposta (quanto saiu, quanto ainda entra) vem na frente, e o detalhe só ao toc
   - **Quem lê são gerente e administrador**, os cargos que o banco já deixa ler os lançamentos e gravar as formas de
     pagamento. Se alguém liberar o Financeiro para o caixa, ele vê o lucro como antes e a frase de que o desconto
     não entrou.
-  - **O atalho Cadastrar taxas** só aparece para quem é da gerência e tem a permissão Configurações. Os outros
-    leem a quem pedir. No celular o módulo Financeiro não abre outra tela do app, então a frase diz onde fica.
+  - **O atalho Cadastrar taxas** só aparece para quem é da gerência e tem a permissão Configurações, e leva direto ao
+    cartão das taxas (seção 11). Os outros leem a quem pedir. No celular o módulo Financeiro não abre outra tela do app,
+    então a frase diz onde fica.
   - **Quem já lança a taxa como despesa** teria o desconto em dobro. O sistema não tem como saber, então as duas
     telas avisam para escolher um jeito só.
   - **"Quanto ainda vai cair" olha todas as vendas**, e não só as do período da tela: a pergunta é daqui para a
@@ -89,6 +90,7 @@ resposta (quanto saiu, quanto ainda entra) vem na frente, e o detalhe só ao toc
 - `src/features/configuracoes/desktop/MeiosPagamentoTab.jsx`,
   `src/pages/mobile/modulos/configuracoes/SecaoPagamentos.jsx` e
   `src/pages/mobile/modulos/financeiro/FinanceiroModulo.jsx`.
+- `src/utils/pagamentos.js` (só o `rotuloMetodo`, seção 11).
 - `docs/03_REGRAS_DE_NEGOCIO/FINANCEIRO.md` (o trecho das taxas).
 - Testes ao lado de cada arquivo e o guarda `src/lib/taxasPagamentoSqlGuard.test.js`.
 
@@ -182,6 +184,13 @@ Na ordem contrária também não quebra nada: a tabela fica vazia e sem uso. Par
   anteriores" respondido por engano, pede duas gravações: a taxa que valia antes (ou 0) desde o começo dela, e depois a
   certa no dia certo. A tela ensina, com a taxa e o dia prontos para copiar, mas não faz sozinha. Correção sugerida: um
   botão "Começar só em outro dia", com a consequência escrita e confirmação, porque muda o lucro que o dono já viu.
+- **O banco aceita venda com qualquer texto na forma de pagamento (defeito antigo, achado na revisão de segurança).** Quem
+  tem só o cargo de caixa grava pela API uma venda com uma forma que não existe no cadastro. No Financeiro isso agora só
+  aparece como uma forma fora das ativas, sem desconto (seção 11). Fora do território desta rodada, continuam com o mesmo
+  problema: a aba Vendas dos Relatórios procura o ícone pela forma num objeto comum e não abre com `constructor` ou
+  `__proto__`, e o `totalPorMetodo` de `src/utils/pagamentos.js` devolve um texto no lugar do valor com `constructor` ou
+  `toString`, e deixa `__proto__` de fora. Correção sugerida: o banco só aceitar as formas de fábrica, as criadas pelo
+  estabelecimento e as antigas que já estão em vendas, e as duas leituras usarem objeto sem protótipo.
 
 ## 10. Ajuste 1 da revisão
 O revisor provou que adiar uma mudança já marcada não funcionava e a tela dizia que tinha funcionado. Com Crédito em
@@ -212,7 +221,9 @@ salva." e janeiro inteiro sairia do lucro com 4%. Os seis pontos foram confirmad
   dela aparece direto, porque não há detalhe para abrir.
 - **Recarregar no lugar de Tentar de novo** quando o sistema abriu sem saber qual é o estabelecimento, no Financeiro e no
   cadastro das taxas: ali tentar de novo daria o mesmo erro sem fim.
-- **O celular não fala de lucro**, que ele não mostra: as frases falam só das taxas e do que ainda vai cair.
+- **O Financeiro do celular não fala de lucro**, que essa tela não mostra: as frases dela falam só das taxas e do que ainda
+  vai cair. O cadastro em Configurações é o mesmo do computador e fala do lucro de propósito, no celular também: é ali que
+  se escolhe uma taxa que muda o lucro que o dono vê no computador.
 
 **Critérios novos**
 20. A mesma taxa e o mesmo prazo com um dia depois do marcado adiam a mudança: até a véspera vale a de antes, inclusive
@@ -232,8 +243,58 @@ salva." e janeiro inteiro sairia do lucro com 4%. Os seis pontos foram confirmad
     ativas ..." em `FinanceiroView.test.jsx`.
 25. Sem saber qual é o estabelecimento, a tela oferece Recarregar. Prova: "sem saber qual é o estabelecimento ..." em
     `FinanceiroView.test.jsx` e em `CadastroTaxas.test.jsx`.
-26. No celular, nenhuma frase das taxas fala do lucro. Prova: "sem falar do lucro ..." e "o detalhe por forma também não
-    fala do lucro" em `FinanceiroModulo.test.jsx`.
+26. No Financeiro do celular, nenhuma frase das taxas fala do lucro (o cadastro em Configurações fala, de propósito).
+    Prova: "sem falar do lucro ..." e "o detalhe por forma também não fala do lucro" em `FinanceiroModulo.test.jsx`.
 
 Os testes novos foram vistos falhando antes da correção, inclusive o cenário contra a migration de antes. O formulário
 foi conferido em fotos no Chrome, em 1366 e em 390 de largura: já vale, adiar, outra taxa e nada foi alterado.
+
+## 11. Ajuste da revisão
+A revisão independente aprovou a rodada. A de segurança e a da tela deixaram sete pontos, todos confirmados no código e
+reproduzidos com teste falhando antes. Nenhum mexe no banco: a migration e o cenário 140 ficaram como estavam.
+
+**O que mudou**
+- **Uma venda não derruba mais o Financeiro.** O caixa conseguia, gravando pela API uma venda de R$ 0,01 com a forma
+  `constructor`, `toString`, `hasOwnProperty` ou `__proto__`, deixar o Financeiro inteiro em erro para o gerente e o
+  administrador, no computador e no celular, com ou sem taxa cadastrada e em qualquer período. A conta procurava a forma
+  num objeto comum, que já traz essas palavras prontas. As faixas agora ficam num objeto sem protótipo, a sugestão de
+  prazo num `Map`, e o `rotuloMetodo` só devolve rótulo próprio. Os outros agrupamentos da rodada já usavam `Map`. A venda
+  aparece como o que é: uma forma fora das ativas, sem desconto.
+- **O registro de atividade diz desde quando a taxa vale** e se mexeu no lucro de dias passados: "a partir de 31/01/2027",
+  "a partir de 25/02/2026, muda o lucro desde esse dia" ou "vale também para as vendas anteriores". O dia é o que o banco
+  devolveu. A exceção é a taxa que só continua a que já valia, como ao cancelar uma mudança marcada: ali o banco devolve o
+  começo antigo dela, e o registro diria que o lucro de antes mudou, o que é falso. Vale então o dia escolhido.
+- **O atalho Cadastrar taxas chega no cartão das taxas.** Ele abria a aba no topo, e em 1366 por 768 e em 1280 por 720 não
+  havia nenhum texto com "taxa" à vista. O endereço leva `&ir=taxas`, lido ao montar: a tela rola até o cartão e põe o foco
+  no título dele, e rola de novo quando a lista termina de carregar, se a pessoa ainda não foi para outro campo. O pedido
+  vale uma vez só: sai do endereço no mesmo passo do histórico. O Voltar continua indo para o Financeiro, e quem volta para
+  a aba depois começa do topo.
+- **O Salvar desligado diz o que falta.** A forma criada pelo restaurante vem sem prazo sugerido. Com o resto respondido,
+  aparece logo acima dos botões "Para salvar, falta dizer em quantos dias o dinheiro cai.", sem esperar a pessoa passar
+  pelo campo. O mesmo vale para a taxa em branco. Faltando mais de uma coisa, nenhum campo é apontado sozinho.
+- **A dica de começar mais tarde some quando não serve.** Com o Pix em 0% na hora, ela mandava salvar primeiro a taxa de
+  0,00% na hora, que é a que já está salva. Agora só aparece quando a taxa ou o prazo de antes é diferente.
+- **O que já está marcado aparece com o prazo, quando é ele que muda** em relação à taxa que vem antes: "vale a de 3,50%,
+  caindo em 14 dias, que já está marcada". E a que vale num dia só diz "Em 01/01/2027 vale", e não de um dia até ele mesmo.
+- **A regra do lucro no celular** foi corrigida na seção 10 e no critério 26: ela é do Financeiro do celular, e não do
+  cadastro em Configurações.
+
+**Critérios novos**
+27. Venda com a forma `constructor`, `toString`, `hasOwnProperty` ou `__proto__` conta como qualquer forma fora do cadastro,
+    com e sem taxa cadastrada, e as duas telas abrem. Prova: "... é uma forma como outra qualquer" em `taxas.test.js`; "...
+    sai como texto ..." em `src/utils/pagamentos.test.js`; "venda com a forma ... não derruba a tela ..." em
+    `FinanceiroView.test.jsx` e em `FinanceiroModulo.test.jsx`; "forma com o nome de uma propriedade de objeto ..." em
+    `CadastroTaxas.test.jsx`.
+28. A atividade registrada ao salvar diz desde quando a taxa vale e se mudou o lucro de dias passados, sem afirmar isso ao
+    cancelar uma mudança marcada. Prova: `inicioNaAtividade` em `cadastroTaxa.test.js`; em `CadastroTaxas.test.jsx`, os
+    testes de vendas anteriores, dia que já passou, adiar e cancelar a marcada, que conferem o texto inteiro.
+29. O atalho do Financeiro leva até o cartão das taxas, com o foco no título, uma vez só e sem passo a mais no Voltar; quem
+    abre a aba sem ele fica no topo, e quem já foi para outro campo não é puxado de volta. Prova: "MeiosPagamentoTab, vindo do
+    atalho ..." em `MeiosPagamentoTab.test.jsx` e "... com o atalho" em `FinanceiroView.test.jsx`. No Chrome, em 1366 por 768
+    e em 1280 por 720, do toque no atalho ao Voltar e ao Avançar, com a chave Pix cadastrada ou não.
+30. Com o resto respondido, a tela diz perto do botão o campo que falta. Prova: `oQueFalta` em `cadastroTaxa.test.js` e "na
+    forma criada pelo restaurante ..." em `CadastroTaxas.test.jsx`.
+31. A dica de começar mais tarde não manda salvar o que já está salvo. Prova: "a taxa de antes é a mesma de agora ..." em
+    `cadastroTaxa.test.js`, com o Pix em 0% na hora.
+32. A frase do que está marcado diz o prazo quando é ele que muda, e "Em" quando vale num dia só. Prova: "o que já está
+    marcado, com o prazo e os dias certos" em `cadastroTaxa.test.js`.

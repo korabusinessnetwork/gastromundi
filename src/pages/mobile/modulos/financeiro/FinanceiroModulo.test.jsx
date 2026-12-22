@@ -5,7 +5,7 @@
 // (`processarVencidos`), elas sumiam daqui, e o celular dizia que não havia nada
 // vencido justamente quando havia.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -82,6 +82,19 @@ describe("FinanceiroModulo, taxas das maquininhas", () => {
     render(<FinanceiroModulo onVoltar={vi.fn()} />);
     expect(await screen.findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: /estimativa/ })).toBeNull();
+  });
+
+  it.each(["constructor", "toString", "__proto__"])("venda com a forma %s não derruba a tela, com e sem taxa cadastrada", async (metodo) => {
+    const sales = [vendaHoje(200), { ...vendaHoje(0.01), id: "v2", pagamentos: [{ metodo, valor: 0.01 }] }];
+    setAppMock({ sales });
+    render(<FinanceiroModulo onVoltar={vi.fn()} />);
+    expect(await screen.findByRole("region", { name: "Taxas das maquininhas (estimativa)" })).toHaveTextContent(`${metodo}, com R$ 0,01 em vendas`);
+    cleanup();
+
+    lerTaxas.mockResolvedValue(comTaxa);
+    render(<FinanceiroModulo onVoltar={vi.fn()} />);
+    expect(await screen.findByRole("region", { name: "Quanto ainda vai cair (estimativa)" })).toHaveTextContent(`Fora desta conta, por não ter prazo cadastrado: ${metodo}.`);
+    expect(screen.getByRole("region", { name: "Taxas das maquininhas (estimativa)" })).toHaveTextContent("R$ 10,00");
   });
 
   // O celular não mostra lucro: nenhuma frase daqui pode falar dele.

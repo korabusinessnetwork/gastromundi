@@ -1,10 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LuCircleCheck, LuInfo, LuPercent } from "react-icons/lu";
 import { useCadastroTaxas } from "@/features/financeiro/hooks/useCadastroTaxas";
 import { formatarTaxa, PRIMEIRO_DIA, quandoCai, TAXA_AINDA_NAO, ultimoDiaDeInicio } from "@/features/financeiro/regras/cadastroTaxa";
 import { formatarReais } from "@/lib/dinheiro";
 import { diaLocalISO, rotuloDiaBR } from "@/utils/datas";
 import "./CadastroTaxas.css";
+
+// O "Cadastrar taxas" do Financeiro abre a aba com `&ir=taxas`.
+const pediuAsTaxas = () => new URLSearchParams(window.location.search).get("ir") === "taxas";
+/** O pedido vale uma vez só: sai do endereço sem criar um passo a mais no Voltar do navegador. */
+function esquecerOPedido() {
+  const endereco = new URL(window.location.href);
+  endereco.searchParams.delete("ir");
+  window.history.replaceState(window.history.state, "", endereco);
+}
 
 const fraseTaxa = ({ taxa, dias }) => `${formatarTaxa(taxa)} de taxa, cai ${quandoCai(dias)}`;
 
@@ -23,11 +32,24 @@ const fraseTaxa = ({ taxa, dias }) => `${formatarTaxa(taxa)} de taxa, cai ${quan
  */
 export default function CadastroTaxas({ onEditando }) {
   const {
-    estado, semEstabelecimento, online, formas, podeMudar, primeira, form, dados, erros, podeSalvar, consequencia, dica,
+    estado, semEstabelecimento, online, formas, podeMudar, primeira, form, dados, erros, podeSalvar, consequencia, dica, falta,
     hoje, salvando, erro, aviso,
     editar, cancelar, mudar, salvar, tentarDeNovo,
   } = useCadastroTaxas();
   const [saiuDe, setSaiuDe] = useState({}); // campos já visitados: só neles o erro aparece
+
+  // Vindo do atalho, leva até este cartão, que fica abaixo da dobra. De novo quando a
+  // lista chega e o cartão cresce, mas só se a pessoa ainda não foi para outro lugar.
+  const tituloRef = useRef(null);
+  const [veioDoAtalho] = useState(pediuAsTaxas);
+  useEffect(() => {
+    if (!veioDoAtalho) return;
+    if (pediuAsTaxas()) {
+      esquecerOPedido();
+      tituloRef.current.focus({ preventScroll: true });
+    }
+    if (document.activeElement === tituloRef.current) tituloRef.current.scrollIntoView?.({ block: "start" });
+  }, [veioDoAtalho, estado]);
 
   const editando = form !== null;
   useEffect(() => {
@@ -94,6 +116,7 @@ export default function CadastroTaxas({ onEditando }) {
           Numa venda de {formatarReais(100)}, a maquininha fica com {formatarReais(dados.taxa)} e você recebe {formatarReais(100 - dados.taxa)} {quandoCai(dados.dias)}.
         </p>
       )}
+      {falta && <p className="cadastro-taxas__consequencia">{falta}</p>}
       {erro && <p className="cadastro-taxas__erro" role="alert">{erro}</p>}
       <div className="cadastro-taxas__acoes">
         <button type="button" className="cadastro-taxas__btn" onClick={cancelar} disabled={salvando}>Cancelar</button>
@@ -106,7 +129,7 @@ export default function CadastroTaxas({ onEditando }) {
 
   return (
     <section className="cadastro-taxas" aria-label="Taxas das maquininhas">
-      <h3 className="cadastro-taxas__titulo"><LuPercent aria-hidden="true" /> Taxas das maquininhas</h3>
+      <h3 ref={tituloRef} tabIndex={-1} className="cadastro-taxas__titulo"><LuPercent aria-hidden="true" /> Taxas das maquininhas</h3>
       <p className="cadastro-taxas__dica">
         Diga quanto cada forma de pagamento desconta e em quantos dias o dinheiro cai na sua conta. O Financeiro usa isso
         para estimar o lucro já sem as taxas e quanto ainda vai cair. Nada muda na hora de cobrar.

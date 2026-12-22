@@ -4,8 +4,8 @@ import { ehGerencia } from "@/constants/roles";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { salvarTaxa } from "@/features/financeiro/dados/taxas";
 import {
-  avisoSemMudanca, conferirTaxa, consequenciaDoInicio, dicaDoDia, efeitoDeSalvar, formatarTaxa, quandoCai, recusaDaTaxa,
-  situacaoDaForma, sugestaoDeDias,
+  avisoSemMudanca, conferirTaxa, consequenciaDoInicio, dicaDoDia, efeitoDeSalvar, formatarTaxa, inicioNaAtividade, oQueFalta,
+  quandoCai, recusaDaTaxa, situacaoDaForma, sugestaoDeDias,
 } from "@/features/financeiro/regras/cadastroTaxa";
 import { faixasPorForma, formasParaTaxa } from "@/features/financeiro/regras/taxas";
 import { hojeLocalISO } from "@/utils/datas";
@@ -79,7 +79,8 @@ export function useCadastroTaxas() {
       const mudou = data?.mudou !== false;
       if (mudou && aindaComQuemPediu()) {
         logAction(currentUser?.username, "config:taxa_pagamento", {
-          msg: `Taxa de ${form.label}: ${formatarTaxa(dados.taxa)}, cai ${quandoCai(dados.dias)}`, name: currentUser?.name, role: currentUser?.role,
+          msg: `Taxa de ${form.label}: ${formatarTaxa(dados.taxa)}, cai ${quandoCai(dados.dias)}, ${inicioNaAtividade({ ...escolha, valeDesde: data?.vale_desde })}`,
+          name: currentUser?.name, role: currentUser?.role,
         });
       }
       await carregar();
@@ -97,6 +98,7 @@ export function useCadastroTaxas() {
     formas, podeMudar: ehGerencia(currentUser), primeira: faixasDoForm.length === 0, form, dados, erros, podeSalvar,
     consequencia: escolha ? consequenciaDoInicio(escolha) : "",
     dica: escolha ? dicaDoDia(escolha) : "",
+    falta: form ? oQueFalta(form, erros) : "",
     hoje, salvando, erro, aviso, editar, cancelar, mudar, salvar, tentarDeNovo,
   };
 }

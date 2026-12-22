@@ -55,7 +55,9 @@ export function formasParaTaxa({ meiosPagamento, metodosCustom }) {
  * @returns {Record<string, Faixa[]>}
  */
 export function faixasPorForma(linhas) {
-  const porForma = {};
+  // Sem protótipo: a forma é texto do banco, e num objeto comum "constructor" ou
+  // "__proto__" achariam o que todo objeto do JavaScript já tem.
+  const porForma = Object.create(null);
   for (const { metodo, taxa, dias, vale_desde } of [...(linhas ?? [])].sort((a, b) => a.id - b.id)) {
     const desde = vale_desde ?? null;
     const antes = (porForma[metodo] ?? []).filter((f) => (f.desde ?? "") < (desde ?? ""));

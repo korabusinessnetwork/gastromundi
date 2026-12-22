@@ -11,9 +11,9 @@ export const PRIMEIRO_DIA = "2020-01-01";
 /** O último: dá para marcar com antecedência a taxa nova, até um ano na frente. */
 export const ultimoDiaDeInicio = (hoje) => somarDias(hoje, 365);
 
-const DIAS_SUGERIDOS = { credito: "30", debito: "1", pix: "0" };
+const DIAS_SUGERIDOS = new Map([["credito", "30"], ["debito", "1"], ["pix", "0"]]);
 /** O prazo que já vem no campo, só como sugestão: nada é gravado sem a pessoa salvar. */
-export const sugestaoDeDias = (metodo) => DIAS_SUGERIDOS[metodo] ?? "";
+export const sugestaoDeDias = (metodo) => DIAS_SUGERIDOS.get(metodo) ?? "";
 
 /** @param {number} taxa @returns {string} "3,50%" */
 export const formatarTaxa = (taxa) => `${Number(taxa).toFixed(2).replace(".", ",")}%`;
@@ -54,6 +54,23 @@ export function conferirTaxa({ taxa, dias, desde, anteriores = false }, hoje) {
   return { dados: { taxa: lida.taxa, dias: Number(prazo), desde: anteriores || desde === hoje ? null : desde, anteriores }, erros };
 }
 
+const FALTA = { taxa: "quanto a maquininha desconta", dias: "em quantos dias o dinheiro cai" };
+
+/**
+ * O campo em branco que ainda segura o Salvar, quando o resto já está respondido. A
+ * forma criada pelo restaurante vem sem prazo sugerido, e o motivo do próprio campo só
+ * aparece para quem passou por ele. A pergunta das vendas e o dia já dizem o deles.
+ *
+ * @param {{ taxa: string, dias: string }} form
+ * @param {Record<string, string>} erros os do `conferirTaxa`
+ * @returns {string} vazio quando não falta nada, ou falta mais de uma coisa
+ */
+export function oQueFalta(form, erros) {
+  const [campo, ...outros] = Object.keys(erros);
+  if (outros.length > 0 || !FALTA[campo] || form[campo].trim()) return "";
+  return `Para salvar, falta dizer ${FALTA[campo]}.`;
+}
+
 /**
  * A taxa que vale hoje e as que estão marcadas para depois.
  * @param {import("./taxas").Faixa[]|undefined} faixas
@@ -91,10 +108,15 @@ const desdeQuando = (dia, hoje) => {
 // as que já estão marcadas para antes desse dia, que salvar não cancela.
 function ateLa(faixas, hoje, desde) {
   const marcadas = faixas.filter((f) => f.desde > hoje && f.desde < desde);
-  const vesperaDa = (i) => rotuloDiaBR(somarDias(marcadas[i]?.desde ?? desde, -1));
+  const vesperaDa = (i) => somarDias(marcadas[i]?.desde ?? desde, -1);
   return [
-    `Até ${vesperaDa(0)} continua valendo a taxa de agora.`,
-    ...marcadas.map((f, i) => `De ${rotuloDiaBR(f.desde)} a ${vesperaDa(i + 1)} vale a de ${formatarTaxa(f.taxa)}, que já está marcada.`),
+    `Até ${rotuloDiaBR(vesperaDa(0))} continua valendo a taxa de agora.`,
+    ...marcadas.map((f, i) => {
+      const [comeco, fim] = [f.desde, vesperaDa(i + 1)];
+      const quando = comeco === fim ? `Em ${rotuloDiaBR(comeco)}` : `De ${rotuloDiaBR(comeco)} a ${rotuloDiaBR(fim)}`;
+      const outroPrazo = f.dias !== faixas[faixas.indexOf(f) - 1]?.dias;
+      return `${quando} vale a de ${formatarTaxa(f.taxa)}${outroPrazo ? `, caindo ${quandoCai(f.dias)}` : ""}, que já está marcada.`;
+    }),
   ];
 }
 
@@ -147,11 +169,29 @@ export function dicaDoDia({ faixas, hoje, desde, dados }) {
   if (efeito === "igual") {
     if (ultima.desde > hoje) return "";
     const antes = faixas.at(-2) ?? { taxa: 0, dias: ultima.dias }; // sem taxa antes é o mesmo que 0
+    // O Pix em 0%, por exemplo: o primeiro passo seria salvar o que já está salvo.
+    if (antes.taxa === ultima.taxa && antes.dias === ultima.dias) return "";
     return `Se ela devia começar mais tarde, salve primeiro a taxa de ${formatarTaxa(antes.taxa)}, com o dinheiro caindo ${quandoCai(antes.dias)}, a partir de ${rotuloDiaBR(ultima.desde ?? PRIMEIRO_DIA)}. Depois salve esta no dia certo.`;
   }
   if (efeito === "adiar") return "";
   if (desde === hoje) return "Para corrigir também as vendas de antes, escolha um dia que já passou.";
   return faixas.some((f) => f.desde > hoje && f.desde < desde) ? "Para cancelar o que já está marcado, salve primeiro a taxa de agora a partir de hoje." : "";
+}
+
+/**
+ * Desde quando a mudança que o banco confirmou vale, e se ela mexeu no lucro de dias
+ * que já passaram, para o registro de atividade.
+ *
+ * `valeDesde` é o que o banco devolveu: o começo da taxa. Quando ela só continua a que já
+ * valia (cancelar a marcada, por exemplo), esse começo é de uma faixa que já existia, e a
+ * mudança mesmo é a do dia escolhido.
+ *
+ * @param {Escolha & { valeDesde: string|null|undefined }} p `faixas` são as de antes de salvar
+ */
+export function inicioNaAtividade({ faixas, hoje, desde, anteriores, valeDesde }) {
+  if (anteriores) return "vale também para as vendas anteriores";
+  const soContinua = !valeDesde || faixas.some((f) => f.desde === valeDesde);
+  return `a partir de ${rotuloDiaBR(soContinua ? desde : valeDesde)}${desde < hoje ? ", muda o lucro desde esse dia" : ""}`;
 }
 
 /**
