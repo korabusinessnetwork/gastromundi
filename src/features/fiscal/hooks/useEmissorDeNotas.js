@@ -9,7 +9,9 @@ import { situacaoDoProvedor, cadastrarNoEmissor } from "@/features/fiscal/dados/
  * `situacao` é o que a camada de dados devolveu (`disponivel`, `provedor`,
  * `situacao`, `mensagem`, `atualizadoEm`, `ambiente`) ou `null` enquanto
  * carrega ou depois de uma falha. `retorno` é a resposta do último clique em
- * cadastrar: `{ tipo: "sucesso"|"recusado"|"erro", texto, falta? }`.
+ * cadastrar: `{ tipo: "sucesso"|"recusado"|"erro", texto, falta? }`. No
+ * erro, `texto` é a frase da camada de dados (o 503 do emissor não ligado e o
+ * 401 da sessão vencida têm frase própria, sem mandar tentar de novo).
  */
 export function useEmissorDeNotas() {
   const [situacao, setSituacao] = useState(null);

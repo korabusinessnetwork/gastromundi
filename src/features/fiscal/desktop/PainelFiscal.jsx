@@ -98,9 +98,11 @@ export default function PainelFiscal() {
   const [confirmarProd, setConfirmarProd] = useState(false);
   const [ficha, setFicha] = useState(undefined);
   // Por onde as notas saem e a situação do cadastro no emissor (rodada 241),
-  // contado pelo quadro EmissorDeNotas. null: ainda carregando.
-  // `{ erroLeitura: true }`: não deu para ler, e a situação não diz "Tudo pronto".
-  const [emissor, setEmissor] = useState(null);
+  // contado pelo quadro EmissorDeNotas. undefined: ainda carregando, e o
+  // título fica neutro (sem saber se falta o cadastro, não diz "Tudo pronto").
+  // `{ erroLeitura: true }`: não deu para ler; `{ semPermissao: true }`: o
+  // usuário não pode ler. Nos dois, a situação não diz "Tudo pronto".
+  const [emissor, setEmissor] = useState(undefined);
   const [verDados, setVerDados] = useState(false);
   // O quadro "Falta só isso" olha o que está SALVO, não o que está sendo
   // digitado: senão o campo some do quadro na primeira letra.
@@ -253,7 +255,7 @@ export default function PainelFiscal() {
         <section className="painel-fiscal__falta" aria-labelledby="pf-falta-titulo">
           <h2 id="pf-falta-titulo" className="painel-fiscal__falta-titulo">
             <LuListChecks size={18} aria-hidden="true" />
-            {falta.length === 0
+            {falta.length === 0 && emissor !== undefined
               ? (salvos.ativo ? "Nota fiscal ligada" : "Tudo pronto para emitir")
               : "Situação da nota fiscal"}
           </h2>

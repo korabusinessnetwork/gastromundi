@@ -117,6 +117,30 @@ describe("cadastrarNoEmissor", () => {
     expect(error.message).toBe("O emissor recusou o cadastro. Confira a Inscrição Estadual.");
   });
 
+  // Ajuste 2 da revisão: o 503 (conta da plataforma não configurada no
+  // servidor) e o 401 (sessão inválida) não são falha de internet; tentar de
+  // novo não resolve nenhum dos dois.
+  it("503: o emissor ainda não foi ligado pela Kora, sem mandar tentar de novo", async () => {
+    h.invoke.mockResolvedValue({
+      data: null,
+      error: erroHttp(503, { erro: "O emissor de notas ainda não está ligado no servidor da Kora.", dica: "Fale com o suporte da Kora." }),
+    });
+    const { data, error } = await cadastrarNoEmissor();
+    expect(data).toBeNull();
+    expect(error.tipo).toBe("indisponivel");
+    expect(error.message).toBe("O emissor de notas ainda não foi ligado pela Kora. Fale com o suporte.");
+    expect(error.message).not.toMatch(/tente de novo|internet/i);
+  });
+
+  it("401: sessão vencida pede para entrar de novo", async () => {
+    h.invoke.mockResolvedValue({ data: null, error: erroHttp(401, { erro: "Sessão inválida.", dica: "Entre de novo no sistema." }) });
+    const { data, error } = await cadastrarNoEmissor();
+    expect(data).toBeNull();
+    expect(error.tipo).toBe("sessao");
+    expect(error.message).toMatch(/Entre de novo no sistema\.$/);
+    expect(error.message).not.toMatch(/tente de novo|internet/i);
+  });
+
   it("corpo ilegível ou função fora do ar: frase genérica humana", async () => {
     h.invoke.mockResolvedValue({ data: null, error: { name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} } });
     const { error } = await cadastrarNoEmissor();

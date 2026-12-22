@@ -61,7 +61,8 @@ Sefaz continua sendo o padrão. Esta rodada é só a parte de tela; o servidor �
   `fiscal_definir_provedor(p_tenant, p_provedor)`; `fiscal_situacao_provedor()` para admin ou gerente do
   próprio estabelecimento, devolvendo `{provedor, situacao, mensagem, atualizado_em, ambiente}`;
   `fiscal_situacao_provedores_plataforma()` só para o super-admin; Edge Function `provedor-fiscal`
-  `{acao: 'cadastrar'}` com 200, 412 (`{erro, dica, falta}`), 403 e 502 (`{erro, dica}`).
+  `{acao: 'cadastrar'}` com 200, 412 (`{erro, dica, falta}`), 403 e 502 (`{erro, dica}`), e ainda 401 (sessão
+  inválida) e 503 (conta da plataforma no emissor não configurada no servidor), tratados no ajuste 2.
 - CLAUDE.md: intuitividade, sem travessão nem emoji em texto de tela, TDD, organização por domínio (só
   `dados/` fala com o Supabase), CSS separado com as variáveis `--gm-*`, segurança multi-estabelecimento.
 - **Decisões tomadas aqui:**
@@ -82,14 +83,16 @@ Sefaz continua sendo o padrão. Esta rodada é só a parte de tela; o servidor �
   - **Quem vê o botão ativo**: o papel `admin`, o mesmo critério do certificado (`podeEditar`). A gerência vê
     a situação e o botão desabilitado com "Só o dono do estabelecimento pode cadastrar no emissor." Quem não
     é admin nem gerente recebe da RPC a recusa (42501), e o quadro mostra "Só o dono ou a gerência do
-    estabelecimento veem o emissor de notas.", sem Tentar de novo.
+    estabelecimento veem o emissor de notas.", sem Tentar de novo. O PainelFiscal recebe
+    `{ semPermissao: true }` e o quadro Situação da nota fiscal pede "Peça ao dono para conferir o emissor de
+    notas.", sem falar em falha de leitura (ajuste 2 da revisão).
   - **Banco sem a migration**: `PGRST202` ou `42883` (o critério de `caixa.js` e do vigia do Console). Na
     Configuração fiscal, o quadro mostra só Direto na Sefaz. No Console, a janela diz que a escolha aparece
     depois que o banco for atualizado, sem botão, e a lista da Saúde não aparece.
   - **Leitura do corpo do erro da Edge Function**: o supabase-js põe o Response em `error.context`; a leitura
     segue `lerCorpoDoErro` de `iaCardapio.js`, mas é própria porque precisa do status e da lista `falta`. A
-    frase do corpo (`erro` mais `dica`) aparece como veio no 412 e no 502; o 403 e qualquer outra falha usam
-    frase fixa. Os códigos de `falta` conhecidos (`certificado`, `csc`, `senha_csc`, `csc_id`, `ie`, `cnpj`)
+    frase do corpo (`erro` mais `dica`) aparece como veio no 412 e no 502; o 401, o 403, o 503 e qualquer
+    outra falha usam frase fixa (o 401 e o 503 desde o ajuste 2 da revisão). Os códigos de `falta` conhecidos (`certificado`, `csc`, `senha_csc`, `csc_id`, `ie`, `cnpj`)
     viram rótulo; um código desconhecido aparece como veio.
   - **Normalização**: provedor fora da lista vira `sefaz` e situação fora da lista vira `nao_cadastrada`
     (o lado seguro: ninguém lê "cadastrado" sem o servidor dizer).
@@ -126,7 +129,8 @@ Sefaz continua sendo o padrão. Esta rodada é só a parte de tela; o servidor �
    "usuário sem permissão...", "quem não é da plataforma...", "sem permissão: só a plataforma troca".
 4. `cadastrarNoEmissor` chama `provedor-fiscal` com `{acao: 'cadastrar'}`; 412 traz a frase e a lista
    `falta` do corpo; 403, a frase do dono; 502, o motivo do corpo; falha de rede ou exceção, frase genérica
-   sem termo técnico. Prova: bloco `cadastrarNoEmissor` de `provedorFiscal.test.js` (6 casos).
+   sem termo técnico. Prova: bloco `cadastrarNoEmissor` de `provedorFiscal.test.js` (6 casos; mais 2 do 503 e
+   do 401 no ajuste 2).
 5. `definirProvedor` não chega ao banco com provedor fora da lista nem sem estabelecimento. Prova: "provedor
    fora da lista nem chega ao banco" e "sem estabelecimento nem chega ao banco".
 6. `oQueFaltaParaEmitir` com Brasil NFe não cadastrado ou recusado acrescenta o cadastro no emissor, depois
@@ -188,6 +192,13 @@ Sefaz continua sendo o padrão. Esta rodada é só a parte de tela; o servidor �
 - **Leitura da situação falha**: o PainelFiscal recebe `{ erroLeitura: true }`, o quadro Situação da nota
   fiscal ganha o passo Emissor de notas como não conferido e o título fica "Situação da nota fiscal", nunca
   "Tudo pronto para emitir" (ajuste 1 da revisão).
+- **Usuário que não pode ler o emissor** (tem a permissão Configurações, mas não é admin nem gerente): o
+  PainelFiscal recebe `{ semPermissao: true }`, o passo Emissor de notas diz "Peça ao dono para conferir o
+  emissor de notas." e o título fica "Situação da nota fiscal" (ajuste 2 da revisão).
+- **Emissor ainda carregando**: o PainelFiscal começa com o emissor `undefined`; o título fica "Situação da
+  nota fiscal" e não há passo do emissor até a leitura voltar (ajuste 2 da revisão).
+- **Cadastro com 503 ou 401**: frase própria, sem mandar tentar de novo nem conferir a internet (ajuste 2 da
+  revisão).
 
 ## 7. Ordem segura de publicação
 1. **Esta rodada pode subir antes da 240.** Sem a migration 20270240, as RPCs não existem: a Configuração
@@ -197,6 +208,9 @@ Sefaz continua sendo o padrão. Esta rodada é só a parte de tela; o servidor �
 2. **Depois, a 240**: migration e a Edge Function `provedor-fiscal` publicada antes de alguém escolher o
    Brasil NFe no Console. Se a função não estiver publicada, o botão devolve a frase genérica ("Não deu para
    falar com o emissor de notas agora...").
+   **Pré-requisito antes de qualquer troca no Console:** o segredo `BRASILNFE_USER_TOKEN` (o token da conta
+   da Kora no Brasil NFe) guardado nas funções do Supabase. Sem ele, a função responde 503 e o dono lê "O
+   emissor de notas ainda não foi ligado pela Kora. Fale com o suporte." (ajuste 2 da revisão).
 3. **Por último, no Console**, trocar o emissor de um estabelecimento de teste para Brasil NFe e cadastrar
    pela Configuração fiscal dele, em homologação.
 
@@ -269,6 +283,63 @@ corrigi os quatro.
 vazia, passo nulo) e o do PainelFiscal (sem o passo). O caso "nota esperando envio" do Console já passava
 antes, porque o quadro mostra qualquer `error.message`; fica como prova de ponta a ponta da frase nova.
 
+## Ajuste 2 da revisão (2026-12-22)
+A revisão de segurança e a revisão independente pediram três pontos. Conferi cada um no código e na Edge
+Function `provedor-fiscal` da rodada 240 (commit d49257e): ela responde 401 `{erro: 'Sessão inválida.',
+dica: 'Entre de novo no sistema.'}` (e 401 "Não autorizado." sem cabeçalho) e 503 `{erro: 'O emissor de notas
+ainda não está ligado no servidor da Kora.', dica: 'Fale com o suporte da Kora.'}` quando falta o
+`BRASILNFE_USER_TOKEN` e o estabelecimento ainda não tem token guardado. Concordo com os três e corrigi os
+três.
+
+- **Segurança A-1, o 503 e o 401 viravam falha de internet.** `cadastrarNoEmissor` só lia o corpo no 412 e no
+  502; os dois caíam em "Não deu para falar com o emissor de notas agora. Confira a internet e tente de novo
+  em alguns minutos.", que manda o dono tentar sem fim. Agora o 503 vira `tipo: 'indisponivel'` com "O
+  emissor de notas ainda não foi ligado pela Kora. Fale com o suporte." e o 401 vira `tipo: 'sessao'` com
+  "Sua sessão terminou. Entre de novo no sistema.". Das duas correções propostas, escolhi a de tipo próprio
+  com frase fixa, e não a de usar a frase do corpo em qualquer status: o 500 da função traz na dica "Erro
+  interno. O detalhe técnico foi registrado no log da função.", termo técnico que não deve chegar ao dono, e
+  frase fixa no JS é o padrão desta camada. O 500 segue com a frase genérica, que para ele é certa. O segredo
+  `BRASILNFE_USER_TOKEN` entrou como pré-requisito na ordem segura de publicação, antes da troca no Console.
+- **Segurança A-2, sem permissão de ver o emissor parecia falha técnica.** Quem tem a permissão Configurações
+  mas não é admin nem gerente recebe 42501 de `fiscal_situacao_provedor`; o `EmissorDeNotas` mandava
+  `{ erroLeitura: true }` e o quadro Situação da nota fiscal dizia "Não deu para conferir por onde as notas
+  saem", para sempre. Agora manda `{ semPermissao: true }`; `oQueFaltaParaEmitir` acrescenta só "Peça ao
+  dono para conferir o emissor de notas." e `passoDoEmissor` devolve o passo Emissor de notas, não feito, com
+  a mesma frase. Como a lista do que falta não fica vazia, o título é "Situação da nota fiscal", nunca "Tudo
+  pronto para emitir".
+- **Menor, o emissor carregando valia como Direto na Sefaz.** O estado `emissor` do PainelFiscal começava em
+  `null`, e um estabelecimento Brasil NFe não cadastrado via "Tudo pronto para emitir" por um instante. Agora
+  começa em `undefined`; enquanto for `undefined`, o título é "Situação da nota fiscal" e `passoDoEmissor`
+  não devolve passo.
+
+### Critérios novos
+29. `cadastrarNoEmissor` com 503 devolve `tipo: 'indisponivel'` e "O emissor de notas ainda não foi ligado
+    pela Kora. Fale com o suporte.", sem "tente de novo" nem "internet"; com 401, `tipo: 'sessao'` e frase
+    terminando em "Entre de novo no sistema.". Prova: `provedorFiscal.test.js`, "503: o emissor ainda não foi
+    ligado pela Kora..." e "401: sessão vencida pede para entrar de novo". No quadro, o 503 aparece no
+    alerta sem Tentar de novo: `EmissorDeNotas.test.jsx`, "503 no cadastro...".
+30. Usuário que não pode ler o emissor: o `aoMudar` recebe `{ semPermissao: true }`, nunca
+    `{ erroLeitura: true }`; o que falta e o passo pedem só "Peça ao dono para conferir o emissor de notas.";
+    o PainelFiscal não mostra "Não deu para conferir..." nem "Tudo pronto para emitir". Prova:
+    `EmissorDeNotas.test.jsx`, "usuário que não pode ver o emissor: avisa a tela de cima com a marca própria";
+    `validarConfigFiscal.test.js`, bloco "emissor que o usuário não pode ver"; `PainelFiscal.test.jsx`,
+    "usuário que não pode ver o emissor: pede ao dono para conferir, sem falar em falha".
+31. Emissor ainda carregando, com a configuração e a ficha prontas: o título é "Situação da nota fiscal", sem
+    passo do emissor e sem "Tudo pronto para emitir"; lido Direto na Sefaz, volta o "Tudo pronto". Prova:
+    `PainelFiscal.test.jsx`, "emissor ainda carregando: não diz Tudo pronto..."; `validarConfigFiscal.test.js`,
+    "emissor ainda carregando (undefined): sem passo e sem item".
+32. Lint, suíte completa (555 arquivos, 8430 testes) e build verdes. Sem migration, sem banco.
+
+### Resultado do ajuste 2
+32 de 32 critérios em sim. Vistos falhando antes, pelo motivo certo, 7 casos: os dois de `cadastrarNoEmissor`
+(`tipo` `falha` no lugar de `indisponivel` e `sessao`), o do `EmissorDeNotas` (`aoMudar` com
+`{ erroLeitura: true }`), os dois de `validarConfigFiscal` (lista vazia e passo nulo) e os dois do
+PainelFiscal (sem o pedido ao dono; "Tudo pronto para emitir" na tela com o emissor carregando). Dois casos
+novos já passavam antes e ficam como prova: o "503 no cadastro" do `EmissorDeNotas`, porque o quadro mostra
+qualquer `error.message` que a camada de dados der, e o "emissor ainda carregando (undefined)" de
+`validarConfigFiscal`, porque o padrão do parâmetro já tratava `undefined` como sem emissor; a correção do
+carregando está no título do PainelFiscal.
+
 ## Resíduos (registrados, fora deste item)
 1. **Pendências de configuração** (`src/features/configuracoes/regras/pendencias.js`) ainda não cobram o
    cadastro no emissor: trocar o import para o `oQueFaltaParaEmitir` de `validarConfigFiscal.js` e passar a
@@ -278,7 +349,8 @@ antes, porque o quadro mostra qualquer `error.message`; fica como prova de ponta
 3. **Os códigos de `falta` do 412** foram supostos (`certificado`, `csc`, `senha_csc`, `csc_id`, `ie`,
    `cnpj`); conferir com a 240 na integração e completar o mapa em `EmissorDeNotas.jsx`.
 4. **O código da recusa de permissão** das RPCs foi suposto `42501`; se a 240 usar outro, a frase vira a
-   genérica de falha, com Tentar de novo. Conferir na integração.
+   genérica de falha, com Tentar de novo, e o PainelFiscal volta a receber `{ erroLeitura: true }` no lugar de
+   `{ semPermissao: true }`. Conferir na integração.
 5. **Decisão do dono pendente**: se a nota pelo emissor entra no pacote ou é cobrada à parte (R$ 49,90 por
    CNPJ por mês). Esta rodada não mexe no add-on nem no preço.
 6. **Releitura depois da recusa do cadastro que também falha**: o selo fica como estava até recarregar a

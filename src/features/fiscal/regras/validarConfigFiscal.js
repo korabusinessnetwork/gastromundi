@@ -104,6 +104,8 @@ export function validarConfigFiscal(campos = {}) {
 
 // ── Emissor de notas por provedor (rodada 241) ────────────────────────────
 
+const PECA_AO_DONO = "Peça ao dono para conferir o emissor de notas.";
+
 function vazio(v) {
   return v === null || v === undefined || String(v).trim() === "";
 }
@@ -114,16 +116,20 @@ function vazio(v) {
  * cadastrado (ou o cadastro foi recusado). Sem `emissor`, ou com Direto na
  * Sefaz, a lista é a mesma de antes. Com `{ erroLeitura: true }` (não deu para
  * ler o emissor), pede para conferir: a tela não afirma que está tudo pronto
- * sem saber por onde as notas saem.
+ * sem saber por onde as notas saem. Com `{ semPermissao: true }` (quem não é
+ * admin nem gerente não pode ler o emissor), pede ao dono para conferir, sem
+ * falar em falha que não houve.
  *
  * @param {object|null} config  linha de tenant_fiscal_config
  * @param {{tem_certificado?: boolean, tem_csc?: boolean}|null} certificado
- * @param {{provedor?: string, situacao?: string|null, erroLeitura?: boolean}|null} [emissor]
+ * @param {{provedor?: string, situacao?: string|null, erroLeitura?: boolean, semPermissao?: boolean}|null} [emissor]
  * @returns {Array<{chave: string, texto: string}>}
  */
 export function oQueFaltaParaEmitir(config, certificado, emissor = null) {
   const falta = oQueFaltaParaEmitirNaSefaz(config, certificado);
-  if (emissor?.erroLeitura) {
+  if (emissor?.semPermissao) {
+    falta.push({ chave: "emissor", texto: PECA_AO_DONO });
+  } else if (emissor?.erroLeitura) {
     falta.push({ chave: "emissor", texto: "Conferir o emissor de notas, não deu para ler por onde as notas saem." });
   } else if (emissor?.provedor === "brasilnfe" && emissor.situacao !== "cadastrada") {
     falta.push({ chave: "emissor", texto: "Cadastrar o estabelecimento no emissor de notas." });
@@ -156,13 +162,17 @@ export function oQueFaltaParaCadastrarNoEmissor(config, ficha, agora = new Date(
 
 /**
  * O passo "Cadastro no emissor de notas" do quadro Situação da nota fiscal.
- * Só existe para quem emite pelo Brasil NFe, ou quando não deu para ler o
- * emissor (`erroLeitura`).
+ * Só existe para quem emite pelo Brasil NFe, quando não deu para ler o
+ * emissor (`erroLeitura`) ou quando o usuário não pode ler (`semPermissao`).
+ * Enquanto o emissor carrega (`undefined`), não há passo.
  *
- * @param {{provedor?: string, situacao?: string|null, mensagem?: string|null, erroLeitura?: boolean}|null} emissor
+ * @param {{provedor?: string, situacao?: string|null, mensagem?: string|null, erroLeitura?: boolean, semPermissao?: boolean}|null|undefined} emissor
  * @returns {null|{chave: string, rotulo: string, feito: boolean, detalhe: string}}
  */
 export function passoDoEmissor(emissor) {
+  if (emissor?.semPermissao) {
+    return { chave: "emissor", rotulo: "Emissor de notas", feito: false, detalhe: PECA_AO_DONO };
+  }
   if (emissor?.erroLeitura) {
     return {
       chave: "emissor",

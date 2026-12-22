@@ -46,8 +46,9 @@ const dataBr = (iso) => {
  * Sefaz com `disponivel: false`, e o quadro só mostra isso, sem erro técnico.
  *
  * @param {{podeEditar: boolean, ficha: object|null|undefined, config: object, aoMudar?: (s: object|null) => void}} props
- *   `aoMudar` recebe a situação lida, ou `{ erroLeitura: true }` quando a
- *   leitura falhou.
+ *   `aoMudar` recebe a situação lida, `{ semPermissao: true }` quando o
+ *   usuário não pode ler o emissor (não é admin nem gerente) ou
+ *   `{ erroLeitura: true }` quando a leitura falhou.
  *   `ficha` é a ficha do certificado (undefined enquanto carrega); `config` é
  *   o que está SALVO na Configuração fiscal.
  */
@@ -56,9 +57,13 @@ export default function EmissorDeNotas({ podeEditar, ficha, config, aoMudar }) {
   const aoMudarRef = useRef(aoMudar);
   aoMudarRef.current = aoMudar;
   // Com a leitura em erro, a tela de cima recebe `{ erroLeitura: true }` e não
-  // afirma "Tudo pronto para emitir" sem saber por onde as notas saem.
+  // afirma "Tudo pronto para emitir" sem saber por onde as notas saem. A
+  // recusa por permissão não é falha técnica: vai com a marca própria.
   useEffect(() => {
-    if (!carregando) aoMudarRef.current?.(erro ? { erroLeitura: true } : situacao);
+    if (carregando) return;
+    let marca = situacao;
+    if (erro) marca = erro.semPermissao ? { semPermissao: true } : { erroLeitura: true };
+    aoMudarRef.current?.(marca);
   }, [situacao, carregando, erro]);
 
   const cabecalho = (

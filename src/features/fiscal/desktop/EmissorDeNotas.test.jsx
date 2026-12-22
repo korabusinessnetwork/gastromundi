@@ -216,6 +216,27 @@ describe("<EmissorDeNotas>", () => {
     await waitFor(() => expect(aoMudar).toHaveBeenLastCalledWith({ erroLeitura: true }));
   });
 
+  // Ajuste 2 da revisão: sem permissão de ver não é falha de leitura.
+  it("usuário que não pode ver o emissor: avisa a tela de cima com a marca própria", async () => {
+    h.situacao.mockResolvedValue({ data: null, error: { message: "Só o dono ou a gerência do estabelecimento veem o emissor de notas.", semPermissao: true } });
+    const aoMudar = vi.fn();
+    montar({ podeEditar: false, aoMudar });
+    await screen.findByText(/Só o dono ou a gerência/);
+    await waitFor(() => expect(aoMudar).toHaveBeenLastCalledWith({ semPermissao: true }));
+    expect(aoMudar).not.toHaveBeenCalledWith({ erroLeitura: true });
+  });
+
+  it("503 no cadastro: diz que o emissor ainda não foi ligado, sem mandar tentar de novo", async () => {
+    h.situacao.mockResolvedValue(sit());
+    h.cadastrar.mockResolvedValue({ data: null, error: { tipo: "indisponivel", message: "O emissor de notas ainda não foi ligado pela Kora. Fale com o suporte." } });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Cadastrar no emissor" }));
+    const alerta = await screen.findByRole("alert");
+    expect(alerta.textContent).toMatch(/ainda não foi ligado pela Kora\. Fale com o suporte\./);
+    expect(alerta.textContent).not.toMatch(/tente de novo/i);
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+  });
+
   it("cadastro devolvido como recusado: mostra o selo e o motivo", async () => {
     h.situacao.mockResolvedValue(sit());
     h.cadastrar.mockResolvedValue({ data: { situacao: "recusada", mensagem: "CNPJ inativo." }, error: null });

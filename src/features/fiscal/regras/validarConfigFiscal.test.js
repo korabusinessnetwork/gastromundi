@@ -202,3 +202,31 @@ describe("emissor que não deu para conferir", () => {
     });
   });
 });
+
+// Ajuste 2 da revisão da rodada 241: quem tem a permissão Configurações mas
+// não é admin nem gerente não pode ler o emissor (42501). Isso não é falha
+// técnica: a tela pede para o dono conferir e não afirma que está tudo pronto.
+describe("emissor que o usuário não pode ver", () => {
+  const SEM_PERMISSAO = { semPermissao: true };
+
+  it("oQueFaltaParaEmitir pede ao dono para conferir, sem falar em leitura falha", () => {
+    const falta = oQueFaltaParaEmitir(CONFIG_PRONTA, CERT_OK, SEM_PERMISSAO);
+    expect(falta).toEqual([{ chave: "emissor", texto: "Peça ao dono para conferir o emissor de notas." }]);
+  });
+
+  it("passoDoEmissor mostra o passo com o pedido ao dono, sem falar em leitura falha", () => {
+    const passo = passoDoEmissor(SEM_PERMISSAO);
+    expect(passo).toEqual({
+      chave: "emissor",
+      rotulo: "Emissor de notas",
+      feito: false,
+      detalhe: "Peça ao dono para conferir o emissor de notas.",
+    });
+    expect(passo.detalhe).not.toMatch(/Não deu/);
+  });
+
+  it("emissor ainda carregando (undefined): sem passo e sem item", () => {
+    expect(passoDoEmissor(undefined)).toBeNull();
+    expect(oQueFaltaParaEmitir(CONFIG_PRONTA, CERT_OK, undefined)).toEqual([]);
+  });
+});

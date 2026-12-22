@@ -123,7 +123,10 @@ const FALHA_CADASTRO = "Não deu para falar com o emissor de notas agora. Confir
  * guardados; nenhum segredo passa por aqui.
  *
  * `error.tipo`: `falta` (412, com `error.falta`), `sem_permissao` (403),
- * `recusado` (502) ou `falha` (qualquer outra coisa).
+ * `recusado` (502), `indisponivel` (503, a conta da plataforma no emissor
+ * ainda não foi configurada no servidor), `sessao` (401) ou `falha` (qualquer
+ * outra coisa). O 503 e o 401 têm frase própria porque tentar de novo não
+ * resolve nenhum dos dois.
  *
  * @returns {Promise<{data: null|{situacao: string, mensagem: string|null}, error: null|{message: string, tipo: string, falta?: string[]}}>}
  */
@@ -141,6 +144,12 @@ export async function cadastrarNoEmissor() {
       }
       if (status === 403) {
         return { data: null, error: { tipo: "sem_permissao", message: "Só o dono do estabelecimento pode cadastrar no emissor de notas." } };
+      }
+      if (status === 503) {
+        return { data: null, error: { tipo: "indisponivel", message: "O emissor de notas ainda não foi ligado pela Kora. Fale com o suporte." } };
+      }
+      if (status === 401) {
+        return { data: null, error: { tipo: "sessao", message: "Sua sessão terminou. Entre de novo no sistema." } };
       }
       if (status === 502) {
         return {
