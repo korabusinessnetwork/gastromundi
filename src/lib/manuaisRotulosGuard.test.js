@@ -11,8 +11,9 @@ import { TELAS } from "@/features/manuais/regras/telas";
  * botão, aba ou campo da tela vai entre aspas curvas, “assim”, exatamente como
  * está no código. Este teste confere que cada um desses textos aparece, igual,
  * em algum texto de tela de `src/` (texto JSX, string ou pedaço de template de
- * um `.js` ou `.jsx`), fora dos próprios manuais, fora de teste e fora dos
- * arquivos que DESCREVEM o sistema em vez de desenhar a tela (`NAO_SAO_TELA`).
+ * um `.js` ou `.jsx`), fora dos próprios manuais, fora de teste, fora dos
+ * arquivos que DESCREVEM o sistema em vez de desenhar a tela e fora do Console
+ * da plataforma, que o estabelecimento não vê (`NAO_SAO_TELA`).
  * Quando um botão muda de nome, o manual que o cita reprova a suíte, em vez de
  * ensinar a equipe a procurar um botão que sumiu.
  *
@@ -136,6 +137,7 @@ function arquivosDeManual() {
  * Arquivos de `src/` que DESCREVEM o sistema em vez de desenhar a tela (ajuste 1
  * da revisão da rodada 226). Um nome de botão escrito num deles não prova que o
  * botão existe: é justamente onde o nome antigo fica depois que o botão muda.
+ * Também o Console da plataforma (ajuste 2): é tela, mas não do estabelecimento.
  * Caminho relativo a `src/`; terminado em barra, vale a pasta inteira.
  */
 const NAO_SAO_TELA = [
@@ -153,6 +155,16 @@ const NAO_SAO_TELA = [
     caminho: "pages/apex/",
     porque: "o site da Kora apresenta o sistema e tem uma demonstração com cópia das telas; a cópia não muda " +
       "quando a tela de verdade muda",
+  },
+  {
+    caminho: "pages/console/",
+    porque: "o Console é a área interna da plataforma, que nenhum estabelecimento vê; o manual ensinaria a " +
+      "equipe a procurar um nome que ela nunca vai achar (ajuste 2 da revisão)",
+  },
+  {
+    caminho: "features/console/",
+    porque: "as telas e janelas do Console, a mesma área interna da plataforma; não são tela do estabelecimento " +
+      "(ajuste 2 da revisão)",
   },
 ];
 
@@ -236,21 +248,25 @@ describe("as ferramentas do guard dos manuais", () => {
     expect(ehArquivoDeTela("features/jarvas/regras/respostasProntas.js")).toBe(false);
     expect(ehArquivoDeTela("pages/apex/ApexFuncionalidades.jsx")).toBe(false);
     expect(ehArquivoDeTela("pages/apex/demo/DemoPDV.jsx")).toBe(false);
+    expect(ehArquivoDeTela("pages/console/AbaEstabelecimentos.jsx")).toBe(false);
+    expect(ehArquivoDeTela("features/console/desktop/AlterarPlanoModal.jsx")).toBe(false);
     expect(ehArquivoDeTela("features/manuais/desktop/Manuais.jsx")).toBe(false);
     expect(ehArquivoDeTela("features/pdv/desktop/CartPanel.test.jsx")).toBe(false);
     expect(ehArquivoDeTela("test/mockApp.jsx")).toBe(false);
     expect(ehArquivoDeTela("features/pdv/desktop/CartPanel.css")).toBe(false);
   });
 
-  it("reprovam o rótulo que só aparece nas notas de atualização, no Jarvas ou no site", () => {
+  it("reprovam o rótulo que só aparece nas notas de atualização, no Jarvas, no site ou no Console", () => {
     const telas = telasDe([
       { caminho: "features/apex/regras/notasDeAtualizacao.js", fonte: `export const N = [{ itens: ["O botão Atualizar agora busca a versão nova."] }];` },
       { caminho: "features/jarvas/regras/respostasProntas.js", fonte: `const r = "Toque em Fechar o dia, no topo.";` },
       { caminho: "pages/apex/demo/DemoPDV.jsx", fonte: `const b = <button>Cobrar mesa</button>;` },
+      { caminho: "pages/console/AbaEstabelecimentos.jsx", fonte: `const d = <dt>Endereço de entrada</dt>;` },
+      { caminho: "features/console/desktop/AlterarPlanoModal.jsx", fonte: `const b = <button>Trocar plano</button>;` },
       { caminho: "features/caixa/desktop/AberturaDeCaixa.jsx", fonte: `const b = <button>Abrir caixa</button>;` },
     ]);
-    expect(rotulosSemTela(["Atualizar agora", "Fechar o dia", "Cobrar mesa", "Abrir caixa"], telas))
-      .toEqual(["Atualizar agora", "Fechar o dia", "Cobrar mesa"]);
+    expect(rotulosSemTela(["Atualizar agora", "Fechar o dia", "Cobrar mesa", "Endereço de entrada", "Trocar plano", "Abrir caixa"], telas))
+      .toEqual(["Atualizar agora", "Fechar o dia", "Cobrar mesa", "Endereço de entrada", "Trocar plano"]);
   });
 
   it("conhecem as rotas de tela do sistema", () => {

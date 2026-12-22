@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Routes, Route } from "react-router-dom";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -57,6 +57,17 @@ const SITE = {
   modulo: "delivery",
   tela: null,
   secoes: [{ titulo: "Aceitando", passos: ["Toque no pedido."] }],
+};
+
+// Sem módulo, mas a tela é de um módulo do plano (financeiro).
+const CONTAS = {
+  id: "contas",
+  area: "financeiro",
+  titulo: "Lançar uma conta",
+  resumo: "Para a conta de luz não passar do dia.",
+  modulo: null,
+  tela: { rotulo: "Financeiro", rota: "/app/financeiro" },
+  secoes: [{ titulo: "Lançando", passos: ["Escolha a data."] }],
 };
 
 // Fora da ordem das áreas de propósito: quem ordena é a página.
@@ -293,13 +304,66 @@ describe("Manuais, o plano do estabelecimento", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Nenhum manual com “pedidos site”");
   });
 
-  it("artigo sem módulo cuja tela é de um módulo fora do plano não aparece", () => {
-    setAppMock({ moduloHabilitado: () => false });
-    const CONTAS = { ...FECHAR, id: "contas", area: "financeiro", titulo: "Lançar uma conta", tela: { rotulo: "Financeiro", rota: "/app/financeiro" } };
+  // Ajuste 2 da revisão: o artigo sem módulo aparece sempre, como no contrato
+  // com as rodadas 227 e 228. Quando a tela dele não está no plano, o fim do
+  // artigo diz isso no lugar do "Ir para", que cairia no aviso de plano.
+  it("artigo sem módulo cuja tela está fora do plano aparece, e diz que a tela não está no plano", async () => {
+    const user = userEvent.setup();
+    setAppMock({
+      moduloHabilitado: () => false,
+      currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions: { configuracoes: true, financeiro: true } },
+    });
     renderizar({ manuais: [ABRIR, CONTAS] });
 
     expect(screen.getByRole("button", { name: "Como abrir o caixa" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Lançar uma conta" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Lançar uma conta" }));
+
+    expect(screen.getByRole("heading", { level: 1, name: "Lançar uma conta" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Ir para/ })).not.toBeInTheDocument();
+    expect(screen.getByText("A tela Financeiro não está no plano atual do estabelecimento.")).toBeInTheDocument();
+    expect(screen.queryByText("Agora é só abrir a tela e seguir os passos.")).not.toBeInTheDocument();
+  });
+
+  it("com a tela fora do plano, não manda pedir permissão: a permissão não abriria a tela", async () => {
+    const user = userEvent.setup();
+    setAppMock({
+      moduloHabilitado: () => false,
+      currentUser: { id: 2, name: "Gerente", username: "gerente", role: "gerente", permissions: { configuracoes: true } },
+    });
+    renderizar({ manuais: [CONTAS] });
+
+    await user.click(screen.getByRole("button", { name: "Lançar uma conta" }));
+
+    expect(screen.getByText("A tela Financeiro não está no plano atual do estabelecimento.")).toBeInTheDocument();
+    expect(screen.queryByText(/Peça a quem cuida das permissões/)).not.toBeInTheDocument();
+  });
+
+  // Ajuste 2 da revisão: no app, `moduloHabilitado` tem a mesma identidade a
+  // vida toda (useFuncaoEstavel) e a lista é constante; o filtro tem de seguir
+  // o resultado da função, e não a identidade dela.
+  it("o plano muda com a página aberta: o artigo que saiu some e o índice volta", async () => {
+    const user = userEvent.setup();
+    let modulos = ["estoque", "delivery"];
+    const moduloHabilitado = (modulo) => modulos.includes(modulo);
+    const tela = () => (
+      <MemoryRouter initialEntries={["/app/admin"]}>
+        <Manuais manuais={LISTA} />
+      </MemoryRouter>
+    );
+    setAppMock({ moduloHabilitado, tenant: { modulosDisponiveis: modulos } });
+    const { rerender } = render(tela());
+
+    await user.click(screen.getByRole("button", { name: "Entrada de mercadoria" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Entrada de mercadoria" })).toBeInTheDocument();
+
+    modulos = ["delivery"];
+    setAppMock({ moduloHabilitado, tenant: { modulosDisponiveis: modulos } });
+    rerender(tela());
+
+    expect(screen.queryByRole("heading", { level: 1, name: "Entrada de mercadoria" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Manuais" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Entrada de mercadoria" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pedidos do site" })).toBeInTheDocument();
   });
 
   it("não filtra pela permissão de quem lê: quem abre a Gestão treina a equipe", () => {

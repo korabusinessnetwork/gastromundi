@@ -92,8 +92,10 @@
   font-weight: 700;
 }
 
-/* Sem acesso à tela: no lugar do botão, a frase de a quem pedir, com o
-   cadeado na frente e sem cor de erro (não é erro, é o acesso de cada um). */
+/* Sem acesso à tela: no lugar do botão, a frase de a quem pedir (com o
+   cadeado) ou a de que a tela não está no plano (com o brilho, o mesmo ícone
+   do aviso de plano do sistema), sem cor de erro: não é erro, é o acesso de
+   cada um. */
 .manual-artigo__sem-acesso {
   display: flex;
   align-items: flex-start;

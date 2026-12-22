@@ -21,14 +21,18 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
   seções com subtítulo, os passos numerados (lista ordenada), a dica de cada seção num quadro de destaque e,
   quando o artigo tem tela, no fim, "Agora é só abrir a tela e seguir os passos." com o botão "Ir para
   <tela>", que navega para a rota. Quem não tem a permissão da tela não vê o botão: no lugar dele, "Você ainda
-  não tem acesso à tela <tela>. Peça a quem cuida das permissões para liberar esta tela." (ajuste 1). Os
-  rótulos de tela entre aspas curvas aparecem em negrito com fundo de botão, com as aspas no lugar.
+  não tem acesso à tela <tela>. Peça a quem cuida das permissões para liberar esta tela." (ajuste 1). Quando
+  a tela é de um módulo fora do plano, também não há botão: no lugar dele, "A tela <tela> não está no plano
+  atual do estabelecimento." (ajuste 2), e essa frase vale por cima da de permissão. Os rótulos de tela entre
+  aspas curvas aparecem em negrito com fundo de botão, com as aspas no lugar.
 - **Estados**: busca sem resultado diz "Nenhum manual com “<termo>”. Confira a palavra ou limpe a busca." com
   o botão "Limpar busca"; sem manual nenhum (antes do conteúdo das outras rodadas, ou com todos fora do
   plano): "Os manuais estão sendo escritos. Em breve eles aparecem aqui.", sem o campo de busca.
 - **Plano**: só aparecem os artigos dos módulos que o plano do estabelecimento tem (`moduloHabilitado` do
-  `useSessao`); artigo com `modulo: null` aparece sempre. Desde o ajuste 1, o artigo também some quando a tela
-  do "Ir para" é de um módulo fora do plano (`regras/telas.js`). Não filtra pela permissão de quem lê.
+  `useSessao`); artigo com `modulo: null` aparece sempre, como no contrato com as rodadas 227 e 228. A tela do
+  artigo não esconde o artigo: quando ela é de um módulo fora do plano, o fim do artigo diz isso no lugar do
+  "Ir para" (ajuste 2, que desfez o filtro pela tela do ajuste 1). O filtro segue o plano com a página aberta.
+  Não filtra pela permissão de quem lê.
 - **Carregamento**: `regras/manuaisDoSistema.js` lê todo `conteudo/*.js` (menos `*.test.js`) com
   `import.meta.glob(..., { eager: true })`, junta o `MANUAIS` de cada arquivo na ordem do nome do arquivo,
   deixa de fora o que não passa na conferência (`validarManuais`) e ordena por área e depois pela ordem do
@@ -36,7 +40,8 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
 - **Conferência automática** (`src/lib/manuaisRotulosGuard.test.js`): todo texto entre aspas curvas de
   qualquer campo de qualquer artigo aparece, igual e inteiro, num texto de tela de um `.js` ou `.jsx` de `src/`
   fora de `src/features/manuais/`, fora de teste e fora dos arquivos que descrevem o sistema em vez de desenhar
-  a tela (lista `NAO_SAO_TELA`, ajuste 1); toda rota de "Ir para" é uma tela declarada em
+  a tela ou que são o Console da plataforma (lista `NAO_SAO_TELA`, ajustes 1 e 2); toda rota de "Ir para" é
+  uma tela declarada em
   `src/app/rotas/estabelecimento.jsx`; e o mapa `TELAS` dos manuais pede a mesma permissão e o mesmo módulo
   que cada rota.
 
@@ -63,7 +68,8 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
   vez só: dali em diante o foco fica onde a pessoa pôs, e "Limpar busca" devolve o foco ao campo, pronto para
   a próxima palavra (ajuste 1).
 - O botão "Ir para" só aparece para quem abre a tela. Quem não abre lê a quem pedir, em vez de tocar e cair
-  em outra tela sem explicação (ajuste 1).
+  em outra tela sem explicação (ajuste 1). Quando a tela não está no plano, a frase diz isso, em vez de mandar
+  pedir uma permissão que não abriria a tela (ajuste 2).
 - O artigo é uma coluna de leitura com letra grande, passos numerados em círculos (a ordem de fazer), a dica
   num quadro que se vê de longe e o nome do botão destacado como o botão aparece na tela. No fim, a próxima
   ação é um botão grande: ir para a tela.
@@ -179,11 +185,15 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
   reprova; ele lê a árvore de sintaxe e exige o rótulo inteiro.
 - **Rótulo com quebra de linha no JSX** (`<button>Abrir\n caixa</button>`): o guarda junta os espaços e aceita.
 - **Rótulo longo em tela estreita**: quebra de linha com o fundo de botão em cada pedaço.
-- **Plano muda com um artigo aberto** que sai do plano: o artigo some e o índice volta.
+- **Plano muda com um artigo aberto** que sai do plano: o artigo some e o índice volta. Vale também no app,
+  onde `moduloHabilitado` tem a mesma identidade a vida toda (ajuste 2: o filtro roda a cada render, sem memo).
+- **Página aberta antes de o estabelecimento carregar** (sem tenant, `moduloHabilitado` diz sim a tudo):
+  mostra todos e, quando o tenant chega, a lista se ajusta sem remontar a página (ajuste 2).
 - **Sessão sem `moduloHabilitado`** (não acontece no app real): mostra todos.
 - **"Ir para" de uma tela que a pessoa não abre**: corrigido no ajuste 1. Sem a permissão, o botão não aparece
-  e a frase diz a quem pedir; com a tela fora do plano, o artigo nem aparece. (Antes: "a rota protegida decide,
-  como no menu", mas o menu esconde o item e a rota redirecionava calada.)
+  e a frase diz a quem pedir; com a tela fora do plano, o artigo aparece (se o módulo dele estiver no plano) e
+  o fim diz que a tela não está no plano, sem mandar pedir permissão (ajuste 2). (Antes: "a rota protegida
+  decide, como no menu", mas o menu esconde o item e a rota redirecionava calada.)
 - **Cartão aberto pelo teclado**: o foco vai ao título do artigo e volta ao cartão; o título não ganha
   contorno porque não é clicável.
 
@@ -244,7 +254,7 @@ O revisor independente pediu dois pontos obrigatórios e dois menores. Todos con
   conferência do `PrivateRoute`) e `telaNoPlano`. O artigo mostra "Ir para" só para quem abre a tela; sem a
   permissão, mostra o cadeado e "Você ainda não tem acesso à tela <tela>. Peça a quem cuida das permissões para
   liberar esta tela.", sem cor de erro. `visiveisNoPlano` também esconde o artigo cuja tela é de um módulo fora
-  do plano. Não havia mapa completo para reaproveitar: `ROTAS_INICIAIS` não tem Painel, Delivery, Gestão,
+  do plano (desfeito no ajuste 2: quebrava o contrato com as rodadas 227 e 228). Não havia mapa completo para reaproveitar: `ROTAS_INICIAIS` não tem Painel, Delivery, Gestão,
   Feedbacks, Notas Emitidas nem Configuração Fiscal, e o menu monta o dele dentro do gancho. E não dá para
   importar as rotas: elas importam as páginas, e a Gestão é uma delas. Então o mapa é um espelho, e o guarda
   reprova a suíte quando ele diverge das rotas (permissão e módulo de cada `telaDoApp` e do `/palm`).
@@ -254,7 +264,8 @@ O revisor independente pediu dois pontos obrigatórios e dois menores. Todos con
   `/app/dashboard`, que pede relatórios). Ela obrigaria a mexer no território das rodadas 227 e 228, e um campo
   `modulo` só não descreve o artigo que precisa de um módulo e leva à tela de outro (por exemplo, um artigo do
   Jarvas que termina no Cadastro de Produtos). A conferência em tempo de execução cobre os dois casos sem tocar
-  no conteúdo: o artigo aparece só se o plano tem o módulo dele e o da tela.
+  no conteúdo: o artigo aparece só se o plano tem o módulo dele e o da tela. (No ajuste 2 isso mudou: o
+  artigo aparece pelo módulo dele, e o fim do artigo é que trata a tela fora do plano.)
 
 ### Critérios novos
 20. Depois de voltar de um artigo, a busca que esconde e mostra de novo o cartão lido não tira o foco do campo,
@@ -271,12 +282,85 @@ O revisor independente pediu dois pontos obrigatórios e dois menores. Todos con
 24. Sem a permissão da tela, o artigo não mostra "Ir para" e diz a quem pedir; com ela, o botão leva à tela.
     Prova: "sem a permissão da tela, no lugar do botão diz a quem pedir" e "o botão de ir para a tela leva à
     tela do artigo".
-25. O artigo cuja tela é de um módulo fora do plano não aparece. Prova: `catalogo.test.js`, "artigo cuja tela é
-    de um módulo fora do plano também não aparece", e `Manuais.test.jsx`, "artigo sem módulo cuja tela é de um
-    módulo fora do plano não aparece".
+25. (Reescrito no ajuste 2.) A tela do artigo não esconde o artigo: o artigo sem módulo cuja tela é de um módulo
+    fora do plano aparece, sem "Ir para", com a frase de que a tela não está no plano. Prova: `catalogo.test.js`,
+    "a tela do artigo não esconde o artigo: quem decide é só o módulo dele", e `Manuais.test.jsx`, "artigo sem
+    módulo cuja tela está fora do plano aparece, e diz que a tela não está no plano".
 26. Testes novos vistos falhando antes, nas asserções: os dois de foco (o foco estava no botão do cartão), os
     dois das ferramentas do guarda (com `NAO_SAO_TELA` vazia) e os sete de telas e plano (com um esqueleto de
     `telas.js` que não decidia nada).
+
+## Ajuste 2 da revisão (2026-12-22)
+O revisor independente pediu um ponto obrigatório e dois menores. Os três conferidos no código e provados com
+teste falhando antes, pelo motivo certo.
+
+### Obrigatório: o ajuste 1 mudou o contrato com as rodadas 227 e 228
+- **Confirmado.** `visiveisNoPlano` escondia também o artigo com `modulo: null` cuja tela é de um módulo fora do
+  plano. O contrato diz que o artigo com `modulo: null` aparece sempre. Com o conteúdo real das branches
+  `rodada-227-ajuste1` (e4a67bf4) e `rodada-228-ajuste1` (fc7a14ec), 91 artigos copiados para esta worktree só
+  para a sonda e apagados em seguida, o filtro pela tela escondia 8 artigos em todo plano sem cardápio e sem
+  relatórios: os 7 de `cardapio.js` com tela `/app/produtos` e `relatorios-falta-configurar` (tela
+  `/app/dashboard`). Nos planos de verdade, que têm o cardápio, sobra o `relatorios-falta-configurar`, como o
+  revisor mediu; e ele está com `modulo: null` de propósito, porque o quadro "Falta configurar" também abre na
+  "Frente de Caixa". O spec se contradizia na seção Plano, e o comentário de `Manuais.jsx` dizia o contrário do
+  código.
+- **Correção.** `visiveisNoPlano` voltou a filtrar só pelo `modulo` do artigo. A tela fora do plano passou a ser
+  decidida no fim do artigo (`ArtigoDoManual`, com `telaNoPlano`): sem "Ir para" e sem o convite, com a frase
+  "A tela <tela> não está no plano atual do estabelecimento." e o ícone de brilho (`LuSparkles`). Com o
+  conteúdo real, nenhum artigo some mais por causa da tela; no plano sem relatórios, `relatorios-falta-configurar`
+  volta e termina com essa frase.
+- **Decisões.** A frase segue a do aviso de plano do sistema (`UpgradeNecessario`: "não está no seu plano
+  atual", com o mesmo ícone), e não a sugerida pelo revisor ("não faz parte do plano"), pela consistência entre
+  telas; troca "seu" por "do estabelecimento" porque quem lê pode não ser o dono. Com a tela fora do plano, a
+  frase do plano vale por cima da de permissão: pedir permissão não abriria a tela, e a pessoa iria pedir à
+  toa. O "Fale com o suporte" do aviso do sistema ficou de fora: o revisor pediu uma frase só, e o artigo é de
+  leitura, não o lugar de vender plano.
+- **Testes reescritos**: "artigo cuja tela é de um módulo fora do plano também não aparece" virou "a tela do
+  artigo não esconde o artigo: quem decide é só o módulo dele" (`catalogo.test.js`, com o caso do "Falta
+  configurar"), e "artigo sem módulo cuja tela é de um módulo fora do plano não aparece" virou "artigo sem módulo
+  cuja tela está fora do plano aparece, e diz que a tela não está no plano" (`Manuais.test.jsx`). Novo: "com a
+  tela fora do plano, não manda pedir permissão: a permissão não abriria a tela". Os três falharam antes nas
+  asserções (o artigo não estava na lista nem na tela).
+
+### Menor 1: o filtro do plano não se recalculava no app
+- **Confirmado.** O `useMemo` dependia de `[manuais, moduloHabilitado]`; no app, `moduloHabilitado` tem
+  identidade estável (`useFuncaoEstavel`, `SessaoProvider.jsx`) e `manuais` é a constante do sistema, então o
+  memo nunca rodava de novo. Com a página montada antes de o tenant carregar, ficavam todos os artigos até
+  remontar.
+- **Correção.** O memo saiu: o filtro roda a cada render (dezenas de artigos, barato). O `IndiceDosManuais`
+  recebe uma lista nova a cada render; os memos dele recalculam (barato) e os efeitos dependem de valores
+  simples (id do artigo, pedido de foco), então nada dispara a mais.
+- **Teste novo**: "o plano muda com a página aberta: o artigo que saiu some e o índice volta", com
+  `moduloHabilitado` de identidade estável cujo resultado muda e com a lista constante. Falhou antes: o título
+  "Entrada de mercadoria" continuava na tela depois da troca de plano.
+
+### Menor 2: o guarda contava o Console da plataforma como tela
+- **Confirmado.** “Endereço de entrada” existe só em `src/pages/console/AbaEstabelecimentos.jsx`, que nenhum
+  estabelecimento vê, e um manual que o citasse passava.
+- **Correção.** `NAO_SAO_TELA` ganhou `pages/console/` e `features/console/`, cada uma com o porquê (não é tela
+  do estabelecimento). Os dois casos entraram nos testes das ferramentas do guarda ("não contam como tela..." e
+  "reprovam o rótulo que só aparece nas notas de atualização, no Jarvas, no site ou no Console"), que falharam
+  antes nas asserções.
+- **Provado com o conteúdo real e a `main` nova.** Numa worktree temporária na `main` e9c8494a (a base das
+  rodadas 227 e 228), com o conteúdo das duas e as regras e o guarda desta branch, os 9 testes do guarda
+  passaram. Um manual plantado ali citando “Endereço de entrada” e “Abrir caixa” reprovou só “Endereço de
+  entrada”. Worktree e arquivo apagados em seguida. (Nesta worktree, de base mais antiga, o conteúdo real cita
+  rótulos de telas que só existem na `main` nova, como o Pix e o "Acabou"; isso não é deste ajuste e some na
+  integração.)
+
+### Critérios novos
+27. O artigo sem módulo aparece em todo plano, mesmo com a tela fora do plano; o fim dele não tem "Ir para" nem o
+    convite e diz "A tela <tela> não está no plano atual do estabelecimento.". Prova: o critério 25 reescrito.
+28. Com a tela fora do plano, o artigo não manda pedir permissão. Prova: `Manuais.test.jsx`, "com a tela fora do
+    plano, não manda pedir permissão: a permissão não abriria a tela".
+29. O filtro do plano segue o resultado de `moduloHabilitado`, e não a identidade dele: com a página aberta e a
+    função estável, o artigo que saiu do plano some e o índice volta. Prova: "o plano muda com a página aberta:
+    o artigo que saiu some e o índice volta".
+30. O guarda não conta o Console da plataforma como tela e reprova o rótulo que só aparece nele. Prova:
+    `manuaisRotulosGuard.test.js`, os dois testes das ferramentas citados acima, e a sonda com “Endereço de
+    entrada”.
+31. Testes vistos falhando antes, nas asserções: os seis (dois reescritos, dois novos e os dois do guarda
+    estendidos).
 
 ## Resultado do build (2026-12-22)
 - `npm run lint`: sem erro.
@@ -287,6 +371,9 @@ O revisor independente pediu dois pontos obrigatórios e dois menores. Todos con
   novos: 4 da página, 3 do guarda, 3 de `telas.test.js` e 1 de `catalogo.test.js`); `npm run build` limpo.
 - Conferência visual: índice, artigo, busca sem resultado e sem manuais, no computador (1280px) e no celular
   (390px), renderizados com o tema padrão num ambiente temporário, apagado depois.
+- Depois do ajuste 2: `npm run lint` sem erro; `npm test` com 575 arquivos e 8702 testes, todos verdes (2 novos e
+  2 reescritos na página e nas regras, 2 do guarda estendidos); `npm run build` limpo (o aviso de
+  `%VITE_ROOT_DOMAIN%` já existia). Sem migration.
 
 ## Resíduos (registrados, fora deste item)
 - **O texto dos manuais vai no pacote principal** (`eager`, como pedido). Se o conteúdo crescer muito, dá para
@@ -299,4 +386,10 @@ O revisor independente pediu dois pontos obrigatórios e dois menores. Todos con
 - **O mapa `TELAS` é um espelho das rotas** (ajuste 1), guardado pelo teste. Se um dia as rotas virarem dado
   puro (sem importar as páginas), o mapa pode sair delas direto.
 - **A lista `NAO_SAO_TELA` é fechada**: um arquivo novo que descreva o sistema em texto (outro guia, outra
-  página do site) precisa entrar nela, com o porquê.
+  página do site) ou outra área interna da plataforma fora de `pages/console/` e `features/console/` precisa
+  entrar nela, com o porquê.
+- **O guarda ainda exclui o cadastro de verdade junto com o site** (`pages/apex/comecar/`): um manual que cite
+  um rótulo de lá reprova em vez de passar, o que não engana ninguém (apontado pelo revisor no ajuste 2, sem
+  correção pedida).
+- **Artigo sem módulo que termina numa tela de módulo** (ajuste 2): aparece em todo plano e termina com a frase
+  do plano. Se um dia um artigo assim só fizer sentido com a tela, quem escreve põe o `modulo` dele.

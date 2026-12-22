@@ -83,17 +83,21 @@ describe("visiveisNoPlano, só o que o plano do estabelecimento tem", () => {
     expect(visiveisNoPlano(lista, () => false).map((m) => m.id)).toEqual(["geral"]);
   });
 
-  // Ajuste 1 da revisão: o artigo sem módulo que leva a uma tela de módulo
-  // ensinaria uma tela que o plano não abre, e o "Ir para" cairia no aviso de
-  // plano insuficiente.
-  it("artigo cuja tela é de um módulo fora do plano também não aparece", () => {
+  // Ajuste 2 da revisão: quem decide é só o módulo do artigo, como no contrato
+  // com as rodadas 227 e 228. O artigo sem módulo que termina numa tela de
+  // módulo (o quadro "Falta configurar" abre no Painel e também na Frente de
+  // Caixa) continua útil no plano sem a tela; o artigo é que diz, no fim, que a
+  // tela não está no plano.
+  it("a tela do artigo não esconde o artigo: quem decide é só o módulo dele", () => {
     const lista = [
       artigo("contas", "financeiro", { tela: { rotulo: "Financeiro", rota: "/app/financeiro" } }),
+      artigo("falta-configurar", "relatorios", { tela: { rotulo: "Painel", rota: "/app/dashboard" } }),
       artigo("abrir", "caixa", { tela: { rotulo: "Frente de Caixa", rota: "/app/pdv" } }),
       artigo("pdf", "cardapio", { modulo: "jarvas", tela: { rotulo: "Cadastro de Produtos", rota: "/app/produtos" } }),
+      artigo("entregas", "delivery", { modulo: "delivery", tela: { rotulo: "Delivery", rota: "/app/delivery" } }),
     ];
-    const semFinanceiroNemCardapio = (modulo) => modulo === "jarvas";
-    expect(visiveisNoPlano(lista, semFinanceiroNemCardapio).map((m) => m.id)).toEqual(["abrir"]);
-    expect(visiveisNoPlano(lista, () => true).map((m) => m.id)).toEqual(["contas", "abrir", "pdf"]);
+    const soJarvas = (modulo) => modulo === "jarvas";
+    expect(visiveisNoPlano(lista, soJarvas).map((m) => m.id)).toEqual(["contas", "falta-configurar", "abrir", "pdf"]);
+    expect(visiveisNoPlano(lista, () => false).map((m) => m.id)).toEqual(["contas", "falta-configurar", "abrir"]);
   });
 });

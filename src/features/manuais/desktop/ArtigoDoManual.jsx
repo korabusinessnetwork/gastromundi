@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { LuArrowRight, LuClock, LuLock } from "react-icons/lu";
+import { LuArrowRight, LuClock, LuLock, LuSparkles } from "react-icons/lu";
 import { useSessao } from "@/context/AppContext";
 import { tituloDaArea } from "../regras/areas";
 import { minutosDeLeitura } from "../regras/leitura";
-import { podeAbrirTela } from "../regras/telas";
+import { podeAbrirTela, telaNoPlano } from "../regras/telas";
 import BotaoVoltar from "./BotaoVoltar";
 import SecaoDoArtigo from "./SecaoDoArtigo";
 import TextoComRotulos from "./TextoComRotulos";
@@ -20,16 +20,22 @@ import "./ArtigoDoManual.css";
  *
  * O botão da tela só aparece para quem abre a tela; sem a permissão, a rota
  * protegida mandaria a pessoa calada para outra tela. No lugar dele, a frase
- * diz a quem pedir (ajuste 1 da revisão da rodada 226).
+ * diz a quem pedir (ajuste 1 da revisão da rodada 226). Com a tela fora do
+ * plano, a frase diz isso, e não manda pedir permissão, que não abriria a tela
+ * (ajuste 2: o artigo sem módulo aparece em todo plano).
  * @param {{ artigo: object, onVoltar: () => void }} props
  */
 export default function ArtigoDoManual({ artigo, onVoltar }) {
   const navigate = useNavigate();
-  const { currentUser } = useSessao();
+  const { currentUser, moduloHabilitado } = useSessao();
   const titulo = useRef(null);
   useEffect(() => {
     titulo.current?.focus();
   }, [artigo.id]);
+
+  const tela = artigo.tela;
+  const noPlano = tela && telaNoPlano(tela.rota, (modulo) => moduloHabilitado?.(modulo) ?? true);
+  const comAcesso = noPlano && podeAbrirTela(tela.rota, currentUser?.permissions);
 
   return (
     <article className="manual-artigo">
@@ -55,22 +61,29 @@ export default function ArtigoDoManual({ artigo, onVoltar }) {
         <SecaoDoArtigo key={i} secao={secao} />
       ))}
 
-      {artigo.tela && (
+      {tela && (
         <footer className="manual-artigo__rodape">
-          {podeAbrirTela(artigo.tela.rota, currentUser?.permissions) ? (
+          {comAcesso && (
             <>
               <p className="manual-artigo__convite">Agora é só abrir a tela e seguir os passos.</p>
-              <button type="button" className="manual-artigo__ir" onClick={() => navigate(artigo.tela.rota)}>
-                {`Ir para ${artigo.tela.rotulo}`}
+              <button type="button" className="manual-artigo__ir" onClick={() => navigate(tela.rota)}>
+                {`Ir para ${tela.rotulo}`}
                 <LuArrowRight size={18} aria-hidden="true" />
               </button>
             </>
-          ) : (
+          )}
+          {noPlano && !comAcesso && (
             <p className="manual-artigo__sem-acesso">
               <LuLock size={20} aria-hidden="true" />
               <span>
-                {`Você ainda não tem acesso à tela ${artigo.tela.rotulo}. Peça a quem cuida das permissões para liberar esta tela.`}
+                {`Você ainda não tem acesso à tela ${tela.rotulo}. Peça a quem cuida das permissões para liberar esta tela.`}
               </span>
+            </p>
+          )}
+          {!noPlano && (
+            <p className="manual-artigo__sem-acesso">
+              <LuSparkles size={20} aria-hidden="true" />
+              <span>{`A tela ${tela.rotulo} não está no plano atual do estabelecimento.`}</span>
             </p>
           )}
         </footer>

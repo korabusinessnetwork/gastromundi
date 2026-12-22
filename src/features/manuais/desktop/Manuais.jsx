@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { useSessao } from "@/context/AppContext";
 import { MANUAIS_DO_SISTEMA } from "../regras/manuaisDoSistema";
 import { visiveisNoPlano } from "../regras/catalogo";
@@ -13,9 +13,15 @@ import "./Manuais.css";
  * manuais" devolve o índice com a busca como estava.
  *
  * Só aparecem os artigos dos módulos do plano do estabelecimento (artigo sem
- * módulo aparece sempre). Não filtra pela permissão de quem lê: quem abre a
+ * módulo aparece sempre, mesmo quando a tela dele não está no plano; o fim do
+ * artigo é que avisa). Não filtra pela permissão de quem lê: quem abre a
  * Gestão é quem treina a equipe, e precisa ver o manual da tela do caixa mesmo
  * sem operar o caixa.
+ *
+ * O filtro roda a cada render, sem memo: no app, `moduloHabilitado` tem a
+ * mesma identidade a vida toda (useFuncaoEstavel) e a lista é constante, então
+ * um memo nunca veria o plano mudar (ajuste 2 da revisão da rodada 226). O
+ * filtro é barato: dezenas de artigos.
  *
  * Por que é intuitivo: é o formato de blog que todo mundo já leu, com o
  * assunto como título de seção e não como fileira de filtros; a busca aceita a
@@ -31,10 +37,7 @@ export default function Manuais({ manuais = MANUAIS_DO_SISTEMA, onVoltar }) {
   const [abertoId, setAbertoId] = useState(null);
   const [voltouDe, setVoltouDe] = useState(null);
 
-  const visiveis = useMemo(
-    () => visiveisNoPlano(manuais, (modulo) => moduloHabilitado?.(modulo) ?? true),
-    [manuais, moduloHabilitado],
-  );
+  const visiveis = visiveisNoPlano(manuais, (modulo) => moduloHabilitado?.(modulo) ?? true);
   const aberto = visiveis.find((artigo) => artigo.id === abertoId) ?? null;
 
   const voltarAoIndice = () => {
