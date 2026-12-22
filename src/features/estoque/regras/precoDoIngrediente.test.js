@@ -387,6 +387,13 @@ describe("efeitoNasFichas", () => {
     it("quantidade zero também não dá para calcular, e a repetição não repete o nome", () => {
       expect(prato([queijo("0"), queijo("")]).semQuantidade).toEqual(["Queijo Mussarela"]);
     });
+    it("com outra linha do mesmo ingrediente com quantidade, diz que é só uma das linhas", () => {
+      const umaDasLinhas = ["uma das linhas de Queijo Mussarela"];
+      expect(prato([queijo("0.2"), queijo("")]).semQuantidade).toEqual(umaDasLinhas);
+      expect(prato([queijo(""), queijo("0.2")]).semQuantidade).toEqual(umaDasLinhas);
+      // A linha com quantidade já está com o custo desta compra: ainda é só a outra que falta.
+      expect(prato([{ ...queijo("0.2"), custoUnit: "42" }, queijo("")]).semQuantidade).toEqual(umaDasLinhas);
+    });
     it("com a quantidade preenchida não marca nada, e o que não muda de custo não conta", () => {
       expect(prato([queijo("0.2"), { ...molho, qtd: "" }]).semQuantidade).toEqual([]);
     });

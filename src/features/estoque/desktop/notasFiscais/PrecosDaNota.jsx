@@ -38,10 +38,16 @@ function textoDaDuvida({ unidadeSemFator, produto }) {
 
 const saiuA = ({ preco, unidadeEstoque }) => `Nesta nota saiu a ${precoPorUnidade(preco, unidadeEstoque)}.`;
 
+// Com o fator esquecido o preço pode ser o da caixa inteira: a tela pede para
+// conferir em vez de afirmar, porque é dele que a pessoa tira o custo que digita.
+const saiuAOuConfira = (c) => (c.unidadeNota === null
+  ? saiuA(c)
+  : `Além disso, ${fatorFicouUm(c.unidadeNota, c.unidadeEstoque)} Veja se ${precoPorUnidade(c.preco, c.unidadeEstoque)} está certo.`);
+
 const TEXTO_DO_MOTIVO = {
   unidade: (c) => (c.unidade
-    ? `a ficha usa “${c.unidade}” e o estoque usa “${c.unidadeEstoque}”, e o sistema não sabe converter. ${saiuA(c)} Digite o custo na ficha.`
-    : `está sem unidade na ficha. ${saiuA(c)} Escolha a unidade e confira o custo.`),
+    ? `a ficha usa “${c.unidade}” e o estoque usa “${c.unidadeEstoque}”, e o sistema não sabe converter. ${saiuAOuConfira(c)} Digite o custo na ficha.`
+    : `está sem unidade na ficha. ${saiuAOuConfira(c)} Escolha a unidade e confira o custo.`),
   custo: (c) => `o custo ficaria muito diferente do que está na ficha. ${saiuA(c)} Veja se a unidade “${c.unidade}” e o custo estão certos.`,
   fator: ({ unidadeNota, unidadeEstoque, preco }) =>
     `${fatorFicouUm(unidadeNota, unidadeEstoque)} Veja se ${precoPorUnidade(preco, unidadeEstoque)} está certo e digite o custo na ficha.`,

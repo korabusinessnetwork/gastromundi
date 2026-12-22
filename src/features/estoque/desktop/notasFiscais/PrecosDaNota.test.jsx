@@ -67,9 +67,10 @@ const montar = () => render(
   <NotasFiscaisTab fornecedores={[FORNECEDOR]} onAddFornecedor={vi.fn()} onFichasAtualizadas={aoAtualizarFichas} onAbrirFichas={aoAbrirFichas} />,
 );
 
-async function vincularEConfirmar(produto = QUEIJO) {
+async function vincularEConfirmar(produto = QUEIJO, { fator } = {}) {
   fireEvent.change(await screen.findByPlaceholderText(/buscar produto/i), { target: { value: produto.name } });
   fireEvent.mouseDown(screen.getByText(produto.name));
+  if (fator) fireEvent.change(screen.getByLabelText(/fator de conversão de/i), { target: { value: fator } });
   fireEvent.click(screen.getByRole("button", { name: /ver preview/i }));
   await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /confirmar importação/i })); });
   await screen.findByText(/nota importada com sucesso/i);
@@ -96,14 +97,14 @@ const xmlCom = (item) => `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe3526
   <total><ICMSTot><vNF>420</vNF></ICMSTot></total></infNFe></NFe></nfeProc>`;
 
 /** Importa o XML e vincula o item, até a tela de sucesso. */
-async function importarXml(item, produto) {
+async function importarXml(item, produto, opcoes) {
   mockSupabase.current.setTableHandler("notas_fiscais", () => ({ data: null, error: null }));
   montar();
   fireEvent.click(await screen.findByRole("button", { name: /importar xml/i }));
   const arquivo = { name: "nota.xml", arrayBuffer: async () => new TextEncoder().encode(xmlCom(item)).buffer };
   await act(async () => { fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [arquivo] } }); });
   await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /continuar/i })); });
-  await vincularEConfirmar(produto);
+  await vincularEConfirmar(produto, opcoes);
 }
 
 const botaoAtualizar = () => screen.getByRole("button", { name: /atualizar o custo/i });
@@ -329,7 +330,7 @@ describe("quadro do que mudou de preço depois da nota", () => {
 
   it("unidade que não converte pede conferência, não entra na atualização e leva à Ficha Técnica", async () => {
     prepararBanco({ fichas: [FICHAS[0], { ...FICHAS[1], ingredientes: [ingredienteQueijo({ qtd: "2", unidade: "fatia", custoUnit: "0.8" })] }] });
-    await importarNotaDigitada();
+    await importarNotaDigitada({ unidade: "KG" });
     const aviso = (await screen.findByText(/a ficha usa “fatia” e o estoque usa “kg”/)).closest("li");
     expect(aviso).toHaveTextContent("e o sistema não sabe converter. Nesta nota saiu a R$ 42,00 por kg. Digite o custo na ficha.");
     expect(screen.queryByRole("checkbox", { name: /Misto Quente/ })).not.toBeInTheDocument();
@@ -372,7 +373,7 @@ describe("quadro do que mudou de preço depois da nota", () => {
   });
 
   describe("fator esquecido com a nota em caixa (CX na nota, un no estoque)", () => {
-    const FICHA_BALDE = (custoUnit) => ({ id: "fb", produtoId: 12, nome: "Balde", rendimento: "1", ingredientes: [{ produtoId: 2, nome: "Cerveja", qtd: "5", unidade: "un", custoUnit }] });
+    const FICHA_BALDE = (custoUnit, unidade = "un") => ({ id: "fb", produtoId: 12, nome: "Balde", rendimento: "1", ingredientes: [{ produtoId: 2, nome: "Cerveja", qtd: "5", unidade, custoUnit }] });
     const DA_CAIXA = { ...DA_NOTA, product_id: 2 };
     const EM_CAIXA = "<xProd>CERV LATA</xProd><uCom>CX</uCom><qCom>10</qCom><vUnCom>42</vUnCom>";
     beforeEach(() => setAppMock({ products: [CERVEJA, BALDE] }));
@@ -402,6 +403,37 @@ describe("quadro do que mudou de preço depois da nota", () => {
       expect(await screen.findByRole("checkbox", { name: /Balde de cerveja.*de R\$ 200,00 para R\$ 210,00/ })).toBeChecked();
       expect(screen.queryByText(/o fator ficou 1/)).not.toBeInTheDocument();
     });
+
+    // Os R$ 42,00 são da caixa: afirmar "por un" faria a pessoa digitar o custo 12 vezes maior.
+    it.each([["sem custo", ""], ["com custo", "3.5"]])("a ficha em unidade que não converte, %s, não afirma o preço da caixa como o da unidade", async (_, custo) => {
+      prepararBanco({ daNota: [DA_CAIXA], compras: [], fichas: [FICHA_BALDE(custo, "balde")] });
+      await importarXml(EM_CAIXA, CERVEJA);
+      const aviso = (await screen.findByText(/o sistema não sabe converter/)).closest("li");
+      expect(aviso).toHaveTextContent("Cerveja lata em Balde de cerveja: a ficha usa “balde” e o estoque usa “un”, e o sistema não sabe converter. Além disso, a nota veio em “CX”, o estoque é em “un” e o fator ficou 1. Veja se R$ 42,00 por un está certo. Digite o custo na ficha.");
+      expect(screen.queryByText(/nesta nota saiu a/i)).not.toBeInTheDocument();
+    });
+
+    it("a ficha sem unidade também não afirma o preço da caixa como o da unidade", async () => {
+      prepararBanco({ daNota: [DA_CAIXA], compras: [], fichas: [FICHA_BALDE("", "")] });
+      await importarXml(EM_CAIXA, CERVEJA);
+      const aviso = (await screen.findByText(/está sem unidade na ficha/)).closest("li");
+      expect(aviso).toHaveTextContent("Cerveja lata em Balde de cerveja: está sem unidade na ficha. Além disso, a nota veio em “CX”, o estoque é em “un” e o fator ficou 1. Veja se R$ 42,00 por un está certo. Escolha a unidade e confira o custo.");
+      expect(screen.queryByText(/nesta nota saiu a/i)).not.toBeInTheDocument();
+    });
+
+    it("nota sem unidade nenhuma também não afirma o preço", async () => {
+      prepararBanco({ daNota: [DA_CAIXA], compras: [], fichas: [FICHA_BALDE("", "balde")] });
+      await importarXml(EM_CAIXA.replace("<uCom>CX</uCom>", ""), CERVEJA);
+      const aviso = (await screen.findByText(/o sistema não sabe converter/)).closest("li");
+      expect(aviso).toHaveTextContent("Além disso, a nota veio sem unidade, o estoque é em “un” e o fator ficou 1. Veja se R$ 42,00 por un está certo. Digite o custo na ficha.");
+    });
+
+    it("com o fator preenchido, a ficha em unidade que não converte volta a dizer o preço sem ressalva", async () => {
+      prepararBanco({ daNota: [{ ...DA_CAIXA, preco_unitario: 3.5 }], compras: [], fichas: [FICHA_BALDE("", "balde")] });
+      await importarXml(EM_CAIXA, CERVEJA, { fator: "12" });
+      const aviso = (await screen.findByText(/o sistema não sabe converter/)).closest("li");
+      expect(aviso).toHaveTextContent("e o sistema não sabe converter. Nesta nota saiu a R$ 3,50 por un. Digite o custo na ficha.");
+    });
   });
 
   it("ingrediente sem quantidade na ficha diz o que falta, e não que o prato passa a custar zero", async () => {
@@ -427,6 +459,12 @@ describe("quadro do que mudou de preço depois da nota", () => {
     });
     await importarNotaDigitada();
     expect(await screen.findByRole("checkbox", { name: /Pizza Margherita.*de R\$ 8,00 para R\$ 8,40, sem contar Cerveja lata, que está sem quantidade na ficha/ })).toBeChecked();
+  });
+
+  it("mesmo ingrediente em duas linhas, uma sem quantidade: não diz que o custo que mudou é sem contar ele", async () => {
+    prepararBanco({ fichas: [{ ...FICHAS[0], ingredientes: [ingredienteQueijo(), ingredienteQueijo({ qtd: "" })] }] });
+    await importarNotaDigitada();
+    expect(await screen.findByRole("checkbox", { name: /Pizza Margherita.*de R\$ 8,00 para R\$ 8,40, sem contar uma das linhas de Queijo Mussarela, que está sem quantidade na ficha/ })).toBeChecked();
   });
 
   it("pratos que já estão com o custo da compra dizem isso", async () => {

@@ -144,8 +144,12 @@ botão diz o que faz. Sem mudança, é uma frase só.
     grava, não zera a Ficha Técnica e deixa tentar de novo" e a mesma com a lista vazia (`PrecosDaNota.test.jsx`).
 17. Unidade da nota sem conversão certa para a do estoque e fator 1: na primeira compra com a ficha sem custo, com o custo
     da ficha muito diferente, ou com o preço muito diferente da compra anterior, o prato vai para "Confira antes" e a tela
-    diz a unidade da nota, a do estoque e o preço. Prova: o grupo "com o fator da nota sem preencher"
-    (`precoDoIngrediente.test.js`) e o grupo "fator esquecido com a nota em caixa" (`PrecosDaNota.test.jsx`).
+    diz a unidade da nota, a do estoque e o preço. Vale também quando a ficha usa uma unidade que o sistema não converte, ou
+    está sem unidade: o aviso junta os dois problemas e pede para conferir o preço, sem afirmar que ele é o da unidade do
+    estoque. Prova: o grupo "com o fator da nota sem preencher" (`precoDoIngrediente.test.js`) e o grupo "fator esquecido com
+    a nota em caixa" (`PrecosDaNota.test.jsx`), com "a ficha em unidade que não converte, sem custo, não afirma o preço da
+    caixa como o da unidade", a mesma com custo, "a ficha sem unidade também não afirma o preço da caixa como o da unidade" e
+    "nota sem unidade nenhuma também não afirma o preço".
 18. Quem compra a embalagem como uma unidade só não é incomodado quando o preço acompanha o da compra anterior e o da ficha.
     Prova: "quem compra PCT igual a un de verdade segue sem aviso quando a compra anterior e a ficha batem" e "quem compra a
     caixa como uma unidade só não é incomodado quando o preço acompanha o de antes".
@@ -165,19 +169,23 @@ botão diz o que faz. Sem mudança, é uma frase só.
 23. Durante "Atualizando...", nenhum botão da tela da nota nem o Voltar da Área Admin tira o quadro da tela, e a recusa do
     banco aparece nele, com a lista mantida. Prova: "nenhum botão tira o quadro da tela, e a falha aparece nele" e "quando a
     gravação termina bem, todos os botões voltam" (`AdminViewPrecosDaNota.test.jsx`).
-24. Todo motivo de "Confira antes" diz o preço desta nota. Prova: "custo muito diferente do da ficha e ficha sem unidade
-    também dizem o preço desta nota", "unidade que não converte pede conferência, não entra na atualização e leva à Ficha
-    Técnica", "preço que saltou demais pede conferência da nota e não mexe em prato nenhum" e, para o fator, "na primeira
-    compra e com a ficha sem custo, pede conferência e diz a unidade da nota, a do estoque e o preço"
-    (`PrecosDaNota.test.jsx`).
+24. Todo motivo de "Confira antes" diz o preço desta nota. "Nesta nota saiu a..." só aparece quando o fator não ficou
+    esquecido; com ele esquecido, o texto é "Veja se R$ 42,00 por un está certo", com a unidade da nota e o fator 1. Prova:
+    "custo muito diferente do da ficha e ficha sem unidade também dizem o preço desta nota", "unidade que não converte pede
+    conferência, não entra na atualização e leva à Ficha Técnica", "preço que saltou demais pede conferência da nota e não
+    mexe em prato nenhum", "com o fator preenchido, a ficha em unidade que não converte volta a dizer o preço sem ressalva" e,
+    para o fator, "na primeira compra e com a ficha sem custo, pede conferência e diz a unidade da nota, a do estoque e o
+    preço" e os testes do critério 17 (`PrecosDaNota.test.jsx`).
 25. Com o mesmo ingrediente em duas linhas, uma em dia e a outra atrasada, a atrasada é gravada, nas duas ordens. Prova: "o
     mesmo ingrediente em duas linhas, com a primeira em dia, atualiza a que está atrasada" e a mesma com a segunda em dia
     (`precoDoIngrediente.test.js`).
 26. Ingrediente sem quantidade numa ficha que tem outro com custo: a tela diz qual quantidade falta, e nunca "muda menos de 1
-    centavo". Se outro ingrediente da ficha também muda, mostra o custo e diz quem ficou de fora. Prova: "falta a quantidade
-    de um ingrediente e a ficha tem outro com custo: não diz que muda menos de 1 centavo", "quando só um dos ingredientes que
-    mudam está sem quantidade, mostra o custo e diz o que ficou de fora" (`PrecosDaNota.test.jsx`) e o grupo "ingrediente sem
-    quantidade na ficha" (`precoDoIngrediente.test.js`).
+    centavo". Se outro ingrediente da ficha também muda, mostra o custo e diz quem ficou de fora. Se é o mesmo ingrediente em
+    outra linha com quantidade, diz que falta só "uma das linhas de Queijo Mussarela". Prova: "mesmo ingrediente em duas
+    linhas, uma sem quantidade: não diz que o custo que mudou é sem contar ele", "falta a quantidade de um ingrediente e a
+    ficha tem outro com custo: não diz que muda menos de 1 centavo", "quando só um dos ingredientes que mudam está sem
+    quantidade, mostra o custo e diz o que ficou de fora" (`PrecosDaNota.test.jsx`) e o grupo "ingrediente sem quantidade na
+    ficha" (`precoDoIngrediente.test.js`).
 27. Na ficha técnica, o fator esquecido na nota e a unidade do estoque trocada no cadastro depois da compra (de quilo para
     grama ou de grama para quilo) deixam o custo vazio, com o motivo e o preço como está na nota. Trocar a unidade da linha
     não traz o palpite de volta. Prova: o grupo "com o fator da nota que não garante o preço" (`FichasTecnicasTab.test.jsx`),
@@ -307,6 +315,34 @@ antes. O campo que ficou vazio diz por quê e traz o número que a pessoa precis
   gravação em curso, recusa, atualização e ficha técnica com o fator esquecido.
 - Suíte inteira verde (556 arquivos, 8476 testes), lint limpo e build limpo. Sem migration, sem banco.
 
+## Segundo ajuste da revisão (2026-12-22)
+O revisor independente apontou um ponto importante, aberto pelo ajuste anterior, e um menor. Os dois foram confirmados no código
+e corrigidos.
+
+1. **"Confira antes" afirmava o preço da caixa como se fosse o da unidade.** Com a nota em CX, o estoque em un e o fator 1, a
+   ficha em "balde" ou sem unidade cai no motivo da unidade, que vem antes do motivo do fator. O texto novo dizia "Nesta nota
+   saiu a R$ 42,00 por un. Digite o custo na ficha.", e os R$ 42,00 eram da caixa de 12. Agora, quando o fator ficou esquecido,
+   o aviso diz: "a ficha usa “balde” e o estoque usa “un”, e o sistema não sabe converter. Além disso, a nota veio em “CX”, o
+   estoque é em “un” e o fator ficou 1. Veja se R$ 42,00 por un está certo. Digite o custo na ficha." (critérios 17 e 24).
+   - **Por que não trocar a ordem dos motivos.** O revisor deu as duas saídas. Pôr o fator antes da unidade esconderia que a
+     ficha está numa unidade que não converte, ou sem unidade, e a pessoa acertaria um problema para descobrir o outro só na
+     próxima nota. São dois problemas de verdade, e o aviso diz os dois.
+   - Os motivos do custo e do preço não têm o defeito: com o fator esquecido, a regra devolve o motivo do fator antes deles.
+2. **Mesmo ingrediente em duas linhas, uma sem quantidade.** A frase dizia que o custo mudou "sem contar Queijo Mussarela", e a
+   mudança era justamente dele. Agora diz "sem contar uma das linhas de Queijo Mussarela, que está sem quantidade na ficha"
+   (critério 26). Das duas saídas do revisor, esta não esconde que falta uma quantidade.
+
+**Por que continua intuitivo:** a tela só afirma um preço quando sabe de que unidade ele é. Quando não sabe, diz o que viu na nota
+e o que conferir, na ordem em que a pessoa vai fazer.
+
+- 7 testes novos. Vistos falhando com o código de antes, pelo motivo certo: 6. O outro guarda o que não pode mudar: com o fator
+  preenchido, o preço continua sem ressalva.
+- Um teste que já existia trocou de cenário: "unidade que não converte pede conferência" digitava a nota sem unidade, que vale
+  "UN", com o estoque em quilo e o fator 1. Era o próprio defeito deste ajuste, e agora a nota é em KG.
+- 9 defeitos plantados de propósito, todos acusados.
+- Só mudaram textos dentro de avisos que já existiam. A tela foi percorrida pelos testes, e não aberta de novo no navegador.
+- Suíte inteira verde (556 arquivos, 8483 testes), lint limpo e build limpo. Sem migration, sem banco.
+
 ## Resíduos (registrados, fora deste item)
 1. **Frete, desconto e impostos por fora (IPI, substituição tributária)** não entram no custo. O leitor do XML guarda só o
    preço do item (`vUnCom`). Incluir muda o que a importação grava e pede uma decisão sobre as notas antigas.
@@ -351,3 +387,6 @@ antes. O campo que ficou vazio diz por quê e traz o número que a pessoa precis
     prato como atualizado. O custo posto no outro aparelho fica como está, só o recado erra.
 18. **Compra de nota apagada direto no banco** (a tela não apaga nota) não tem mais unidade nem fator para conferir, e a ficha
     técnica preenche o custo como antes.
+19. **Fator esquecido em duas notas seguidas, com preços parecidos**: a linha do que mudou diz "De R$ 42,00 para R$ 44,00 por un"
+    sem ressalva, porque pode ser quem compra a caixa como uma unidade só (critério 18). O custo do prato só muda se o da ficha
+    já confirma esse preço; senão a ressalva está em "Confira antes".

@@ -186,7 +186,8 @@ const comCusto = (ing, para) => ({ ...ing, custoUnit: String(para) });
  * Os pratos cujo custo muda com esta nota, com o custo da porção antes e
  * depois, e os ingredientes que alguém precisa conferir antes de mudar.
  * `semQuantidade` são os ingredientes do prato que mudam de custo e estão sem
- * quantidade na ficha: eles não entram na conta da porção.
+ * quantidade na ficha: eles não entram na conta da porção. Quando o mesmo
+ * ingrediente tem outra linha com quantidade, só "uma das linhas" ficou de fora.
  */
 export function efeitoNasFichas({ itens, fichas, produtos }) {
   const pratos = [];
@@ -196,6 +197,7 @@ export function efeitoNasFichas({ itens, fichas, produtos }) {
     const nome = lista(produtos).find((p) => mesmoId(p.id, ficha.produtoId))?.name || ficha.nome || "Prato sem nome";
     const mudancas = [];
     const semQuantidade = new Set();
+    const temLinhaComQuantidade = (id) => ficha.ingredientes.some((ing) => mesmoId(ing?.produtoId, id) && numero(ing.qtd) > 0);
     const ingredientes = (ficha.ingredientes ?? []).map((ing) => {
       const item = valem.find((i) => mesmoId(i.produto.id, ing?.produtoId));
       const efeito = item ? avaliarIngrediente(ing, item) : null;
@@ -212,7 +214,9 @@ export function efeitoNasFichas({ itens, fichas, produtos }) {
         conferir.set(chave, aviso);
         return ing;
       }
-      if (numero(ing.qtd) <= 0) semQuantidade.add(item.produto.name);
+      if (numero(ing.qtd) <= 0) {
+        semQuantidade.add(temLinhaComQuantidade(item.produto.id) ? `uma das linhas de ${item.produto.name}` : item.produto.name);
+      }
       mudancas.push({ produtoId: ing.produtoId, unidade: ing.unidade, de: ing.custoUnit, para: efeito.para });
       return comCusto(ing, efeito.para);
     });
