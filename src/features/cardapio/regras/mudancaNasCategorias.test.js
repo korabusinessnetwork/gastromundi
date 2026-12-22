@@ -1,0 +1,35 @@
+import { describe, it, expect } from "vitest";
+import { mudarCategoriaNaLista } from "./mudancaNasCategorias";
+
+const NO_BANCO = ["Bebidas", "Massas", "De outro aparelho"];
+const mudar = (mudanca, lista = NO_BANCO) => mudarCategoriaNaLista(lista, { naTela: true, ...mudanca });
+
+describe("mudarCategoriaNaLista, sobre a lista que está no banco agora", () => {
+  it("cria no fim, renomeia no lugar e exclui só a tocada", () => {
+    expect(mudar({ depois: "Drinks" })).toEqual({ lista: [...NO_BANCO, "Drinks"], mudou: true, saiu: false });
+    expect(mudar({ antes: "Bebidas", depois: "Sucos" })).toEqual({ lista: ["Sucos", "Massas", "De outro aparelho"], mudou: true, saiu: false });
+    expect(mudar({ antes: "Bebidas" })).toEqual({ lista: ["Massas", "De outro aparelho"], mudou: true, saiu: false });
+  });
+
+  it("a que o outro aparelho já criou não entra duas vezes", () => {
+    expect(mudar({ depois: "De outro aparelho" })).toEqual({ lista: NO_BANCO, mudou: false, saiu: false });
+  });
+
+  it("renomear para uma que já existe junta as duas numa só", () => {
+    expect(mudar({ antes: "Bebidas", depois: "Massas" }).lista).toEqual(["Massas", "De outro aparelho"]);
+  });
+
+  it("categoria que só existe nos produtos não está na lista, e não há o que mudar nela", () => {
+    expect(mudar({ antes: "Lanches", depois: "Sanduíches", naTela: false })).toEqual({ lista: NO_BANCO, mudou: false, saiu: false });
+    expect(mudar({ antes: "Lanches", naTela: false })).toEqual({ lista: NO_BANCO, mudou: false, saiu: false });
+  });
+
+  it("a que estava na tela e saiu do banco mudou em outro aparelho", () => {
+    expect(mudar({ antes: "Lanches", depois: "Sanduíches" })).toEqual({ lista: NO_BANCO, mudou: false, saiu: true });
+    expect(mudar({ antes: "Lanches" })).toEqual({ lista: NO_BANCO, mudou: false, saiu: true });
+  });
+
+  it("o mesmo nome novo já no banco é a mesma mudança, já feita: os produtos ainda vão atrás", () => {
+    expect(mudar({ antes: "Lanches", depois: "Massas" })).toEqual({ lista: NO_BANCO, mudou: false, saiu: false });
+  });
+});

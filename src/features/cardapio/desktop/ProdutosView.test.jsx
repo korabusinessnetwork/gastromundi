@@ -19,23 +19,17 @@ vi.mock("@/lib/supabase", async () => {
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 
 import { setAppMock } from "@/test/mockApp";
+import { instalarBancoDaConfig } from "@/test/bancoDaConfig";
 import ProdutosView from "./ProdutosView";
 
 const PRODUTO = { id: 1, name: "X-Burguer", price: 20, category: "Lanches", emoji: "🍔" };
 
-/** Responde a leitura de `config` (categorias extras) e trava/libera o upsert. */
+/** Responde a leitura de `config` (categorias extras; `null` é quem não criou nenhuma) e trava/libera o upsert. */
 function configuracao({ extras = ["Lanches"], erroLeitura = null, erroGravacao = null } = {}) {
-  mockSupabase.current.setTableHandler("config", ({ method }) => {
-    if (method === "select") {
-      return erroLeitura
-        ? { data: null, error: erroLeitura }
-        : { data: { value: extras }, error: null };
-    }
-    if (method === "upsert") {
-      return { data: null, error: erroGravacao };
-    }
-    return undefined;
-  });
+  const banco = instalarBancoDaConfig(mockSupabase.current);
+  if (extras) banco.t1.categorias_extra = extras;
+  if (erroLeitura) banco.aoLer = () => ({ data: null, error: erroLeitura });
+  if (erroGravacao) banco.aoGravar = () => ({ data: null, error: erroGravacao });
 }
 
 async function abrirCategorias(user) {
@@ -64,9 +58,9 @@ describe("ProdutosView, categorias com leitura falha", () => {
     expect(screen.getByRole("button", { name: "Adicionar" })).toBeDisabled();
   });
 
-  it("linha sem resultado (PGRST116) é lista vazia, não falha", async () => {
+  it("linha sem resultado, com o login valendo, é lista vazia, não falha", async () => {
     const user = userEvent.setup();
-    configuracao({ erroLeitura: { message: "no rows", code: "PGRST116" } });
+    configuracao({ extras: null });
     render(<ProdutosView />);
     await abrirCategorias(user);
 

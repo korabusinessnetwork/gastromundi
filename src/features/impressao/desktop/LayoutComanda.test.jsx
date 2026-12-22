@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { instalarBancoDaConfig } from "@/test/bancoDaConfig";
 import LayoutComanda from "./LayoutComanda";
 
 /**
@@ -13,15 +14,15 @@ import LayoutComanda from "./LayoutComanda";
  * verdade, senão a pré-visualização estaria sendo testada contra uma
  * imitação dela mesma.
  */
-const { mockBuscarConfig, mockSalvarConfig } = vi.hoisted(() => ({
-  mockBuscarConfig: vi.fn(),
-  mockSalvarConfig: vi.fn(),
-}));
-
-vi.mock("@/features/impressao/dados/impressao", async () => {
-  const real = await vi.importActual("@/features/impressao/dados/impressao");
-  return { ...real, buscarConfigImpressao: mockBuscarConfig, salvarConfigImpressao: mockSalvarConfig };
+const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  mockSupabase.current = createMockSupabase();
+  return { supabase: mockSupabase.current };
 });
+// Rodada 254: a tela relê antes de gravar, então o teste olha o que ficou no banco.
+let banco;
+const gravado = () => banco.t1.config_impressao;
 
 const { mockTenant } = vi.hoisted(() => ({ mockTenant: { valor: null } }));
 vi.mock("@/context/AppContext", () => {
@@ -47,9 +48,10 @@ const acharBloco = (rotulo) => screen.getByText(rotulo).closest("li");
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockTenant.valor = { nome: "Restaurante Exemplo", tema: {} };
-  mockBuscarConfig.mockResolvedValue({ data: { ...CONFIG_BASE }, error: null });
-  mockSalvarConfig.mockResolvedValue({ error: null });
+  mockTenant.valor = { id: "t1", nome: "Restaurante Exemplo", tema: {} };
+  mockSupabase.current.reset();
+  banco = instalarBancoDaConfig(mockSupabase.current);
+  banco.t1.config_impressao = { ...CONFIG_BASE };
 });
 
 async function abrirEditor() {
@@ -83,7 +85,7 @@ describe("mexer no layout muda o papel na hora, antes de salvar", () => {
 
     await waitFor(() => expect(papel()).not.toContain("Obrigado pela preferência!"));
     expect(papel()).toContain("Restaurante Exemplo");
-    expect(mockSalvarConfig).not.toHaveBeenCalled();
+    expect(banco.gravacoes).toBe(0);
   });
 
   it("subir um bloco muda a ordem impressa", async () => {
@@ -184,8 +186,8 @@ describe("largura das colunas da lista de itens", () => {
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.click(screen.getByRole("button", { name: "Salvar layout" }));
 
-    await waitFor(() => expect(mockSalvarConfig).toHaveBeenCalledTimes(1));
-    const larguras = mockSalvarConfig.mock.calls[0][0].layoutComanda.find((b) => b.tipo === "itens").opcoes.larguras;
+    await waitFor(() => expect(banco.gravacoes).toBe(1));
+    const larguras = gravado().layoutComanda.find((b) => b.tipo === "itens").opcoes.larguras;
 
     expect(Object.keys(larguras)).toEqual(["nome", "qtd", "unitario", "total"]);
     expect(Object.values(larguras).reduce((t, n) => t + n, 0)).toBeCloseTo(100, 0);
@@ -207,10 +209,7 @@ describe("as duas saídas de impressão", () => {
   });
 
   it("quem imprime na térmica já abre a tela vendo a térmica", async () => {
-    mockBuscarConfig.mockResolvedValue({
-      data: { ...CONFIG_BASE, perfilImpressora: { ...CONFIG_BASE.perfilImpressora, driver: "escpos-ponte" } },
-      error: null,
-    });
+    banco.t1.config_impressao = { ...CONFIG_BASE, perfilImpressora: { ...CONFIG_BASE.perfilImpressora, driver: "escpos-ponte" } };
 
     await abrirEditor();
 
@@ -225,11 +224,9 @@ describe("salvar", () => {
     await userEvent.click(screen.getByRole("switch", { name: "Imprimir Mensagem final" }));
     await userEvent.click(screen.getByRole("button", { name: "Salvar layout" }));
 
-    await waitFor(() => expect(mockSalvarConfig).toHaveBeenCalledTimes(1));
-    const gravado = mockSalvarConfig.mock.calls[0][0];
-
-    expect(gravado.layoutComanda.find((b) => b.tipo === "rodape").visivel).toBe(false);
-    expect(gravado.perfilImpressora.larguraMm).toBe(58);
+    await waitFor(() => expect(banco.gravacoes).toBe(1));
+    expect(gravado().layoutComanda.find((b) => b.tipo === "rodape").visivel).toBe(false);
+    expect(gravado().perfilImpressora.larguraMm).toBe(58);
   });
 
   it("desligar endereço e CNPJ desliga também a flag antiga que a identidade lê", async () => {
@@ -239,8 +236,8 @@ describe("salvar", () => {
     await userEvent.click(screen.getByRole("switch", { name: "Imprimir CNPJ" }));
     await userEvent.click(screen.getByRole("button", { name: "Salvar layout" }));
 
-    await waitFor(() => expect(mockSalvarConfig).toHaveBeenCalledTimes(1));
-    expect(mockSalvarConfig.mock.calls[0][0].mostrarEnderecoCnpj).toBe(false);
+    await waitFor(() => expect(banco.gravacoes).toBe(1));
+    expect(gravado().mostrarEnderecoCnpj).toBe(false);
   });
 
   it("o botão fica desabilitado enquanto nada mudou", async () => {
@@ -255,7 +252,7 @@ describe("salvar", () => {
   });
 
   it("falha ao salvar avisa e não finge que salvou", async () => {
-    mockSalvarConfig.mockResolvedValue({ error: { message: "sem internet" } });
+    banco.aoGravar = () => ({ data: null, error: { message: "sem internet" } });
     await abrirEditor();
 
     await userEvent.click(screen.getByRole("switch", { name: "Imprimir Mensagem final" }));
@@ -291,7 +288,7 @@ describe("voltar ao padrão", () => {
 
 describe("erro de leitura", () => {
   it("tranca a tela em vez de mostrar o layout de fábrica", async () => {
-    mockBuscarConfig.mockResolvedValue({ data: null, error: { message: "sem conexão" } });
+    banco.aoLer = () => ({ data: null, error: { message: "sem conexão" } });
 
     render(<LayoutComanda />);
 

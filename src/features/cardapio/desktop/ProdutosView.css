@@ -1023,6 +1023,27 @@
   line-height: var(--lh-sm);
 }
 
+.produtos-view__cat-tentar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap-min, 44px);
+  margin-top: 10px;
+  padding: 8px 16px;
+  border: 1px solid var(--gm-border);
+  border-radius: 10px;
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.produtos-view__cat-tentar:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .produtos-view__cat-aviso-existe {
   color: var(--gm-muted);
   margin-top: 6px;

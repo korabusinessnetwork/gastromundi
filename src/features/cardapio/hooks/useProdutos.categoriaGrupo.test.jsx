@@ -12,6 +12,7 @@ let categoriaGrupos = [];
 
 vi.mock("@/context/AppContext", () => ({
   useSessao: () => ({ currentUser: { username: "dono", role: "dono" }, loading: false }),
+  useOffline: () => ({ aindaComQuemPediu: () => true }),
   useCatalogo: () => ({
     products: [
       { id: 1, name: "Suco", category: "Bebidas" },
@@ -23,8 +24,8 @@ vi.mock("@/context/AppContext", () => ({
   }),
 }));
 vi.mock("@/features/cardapio/dados/categorias", () => ({
-  lerCategoriasExtra: async () => ({ data: { value: ["Bebidas", "Comidas"] }, error: null }),
-  salvarCategoriasExtra: async () => ({ error: null }),
+  lerCategoriasExtra: async () => ({ data: ["Bebidas", "Comidas"], error: null }),
+  mudarCategoriasExtra: async ({ mudar }) => ({ data: mudar(["Bebidas", "Comidas"]), error: null }),
 }));
 vi.mock("@/features/estoque/dados/unidadesMedida", () => ({ listarUnidadesMedida: async () => ({ data: [], error: null }) }));
 vi.mock("@/features/cardapio/dados/gruposEscolha", () => ({ carregarGruposDoProduto: async () => [], salvarGrupos: async () => ({}) }));

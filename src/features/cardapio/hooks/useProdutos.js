@@ -1,7 +1,8 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { carregarGruposDoProduto, salvarGrupos } from "@/features/cardapio/dados/gruposEscolha";
-import { useSessao, useCatalogo } from "@/context/AppContext";
-import { lerCategoriasExtra, salvarCategoriasExtra } from "@/features/cardapio/dados/categorias";
+import { useSessao, useCatalogo, useOffline } from "@/context/AppContext";
+import { lerCategoriasExtra, mudarCategoriasExtra } from "@/features/cardapio/dados/categorias";
+import { mudarCategoriaNaLista } from "@/features/cardapio/regras/mudancaNasCategorias";
 import { listarUnidadesMedida } from "@/features/estoque/dados/unidadesMedida";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { useResponsive } from "@/utils/hooks";
@@ -14,12 +15,27 @@ import { EMPTY_COMPRA, EMPTY_FORM, CAT_SEM_CATEGORIA } from "@/features/cardapio
 import { useEstadoCategorias } from "./useEstadoCategorias";
 import { nomeBateComBusca } from "@/lib/busca";
 import { ehGerencia } from "@/constants/roles";
+import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
+import { lerTokenAuthLocal } from "@/utils/session";
+
+const CATEGORIAS_NAO_CARREGARAM = `Não deu para carregar as categorias personalizadas, e por isso criar, renomear e excluir estão travados. ${COMO_LER_DE_NOVO}`;
+
+/** Por que a mudança na lista de categorias não entrou, pela `etapa` de `mudarCategoriasExtra`. */
+const MOTIVOS = {
+  leitura: `Nada foi alterado: a lista que já está gravada não pôde ser lida. ${COMO_LER_DE_NOVO}`,
+  demora: "Nada foi alterado: o sistema demorou demais para responder. Confira a internet e tente de novo.",
+  vazia: "Nada foi alterado: a lista gravada veio vazia, e aqui na tela havia categorias. Toque em Tentar de novo para ler outra vez.",
+  gravacao: "Nada foi alterado, tente de novo.",
+};
 
 // Estado e ações da tela de Produtos: lista, filtros, cadastro e exclusão do
 // produto e as categorias personalizadas.
 export function useProdutos() {
-  const { currentUser, loading } = useSessao();
-  const { products, addProduct, updateProduct, removeProduct, categoriaGrupos, setCategoriaGrupo, gruposCategoria, marcarVoltou } = useCatalogo();
+  const { currentUser, loading, tenant } = useSessao();
+  const { products, addProduct, updateProduct, removeProduct, recarregarProdutos, categoriaGrupos, setCategoriaGrupo, gruposCategoria, marcarVoltou } = useCatalogo();
+  const { aindaComQuemPediu } = useOffline();
+  const tenantId = tenant?.id;
   const { width } = useResponsive();
   const sz = getSizes(width);
 
@@ -57,37 +73,68 @@ export function useProdutos() {
     showCatModal, setShowCatModal, catExtra, setCatExtra, catEditando, setCatEditando, catNova, setCatNova, catNovaTipo, setCatNovaTipo, catOpLoading, setCatOpLoading, catConfirmDelete, setCatConfirmDelete, catErro, setCatErro, catExtraCarregado, setCatExtraCarregado,
   } = useEstadoCategorias();
 
+  // O estabelecimento da sessão com que as categorias carregaram: vale quando o
+  // sistema abre sem saber qual é, porque o token muda se outra aba entrar em outro.
+  const daCarga = useRef(null);
+  const [catCarregando, setCatCarregando] = useState(false);
+
+  // Sem conseguir ler a lista, a edição fica travada. Vazio só é "ainda não criou
+  // nenhuma" com prova (rodada 254): com o login vencido o banco responde vazio sem
+  // erro, e a primeira categoria criada ia sozinha por cima de todas as outras.
+  const carregarCategorias = useCallback(async () => {
+    setCatCarregando(true);
+    const { data, error, estabelecimento } = await lerCategoriasExtra(tenantId, daCarga.current);
+    daCarga.current ??= estabelecimento ?? estabelecimentoDoToken(lerTokenAuthLocal());
+    setCatErro(error ? CATEGORIAS_NAO_CARREGARAM : "");
+    setCatExtraCarregado(!error);
+    if (!error) setCatExtra(data);
+    setCatCarregando(false);
+  }, [tenantId, setCatErro, setCatExtra, setCatExtraCarregado]);
+
+  // Ao recarregar a página, a tela aparece antes de o estabelecimento chegar. Ler
+  // sem ele daria falha em quem ainda não criou categoria nenhuma.
+  const esperandoEstabelecimento = loading && !tenantId;
+  useEffect(() => { if (!esperandoEstabelecimento) carregarCategorias(); }, [carregarCategorias, esperandoEstabelecimento]);
+
   useEffect(() => {
-    lerCategoriasExtra()
-      .then(({ data, error }) => {
-        // Toda gravação de categoria é um upsert da lista inteira. Se a leitura
-        // falhou e mesmo assim deixássemos gravar, o upsert seguinte apagaria
-        // do banco todas as categorias que não conseguimos ler. Por isso a
-        // falha bloqueia a edição em vez de só avisar depois do estrago.
-        // PGRST116 é "nenhuma linha": tenant que ainda não criou extra nenhuma.
-        if (error && error.code !== "PGRST116") {
-          setCatErro("Não deu para carregar as categorias personalizadas. Recarregue a página antes de criar, renomear ou excluir categoria.");
-          return;
-        }
-        setCatExtraCarregado(true);
-        if (data?.value && Array.isArray(data.value)) setCatExtra(data.value);
-      });
     listarUnidadesMedida()
       .then(({ data }) => { if (data) setUnidadesMedida(data); });
-  }, [setCatErro, setCatExtra, setCatExtraCarregado]);
+  }, []);
 
-  // Otimista com desfazer: a lista volta ao que era quando o banco recusa.
-  // Antes o upsert não era conferido, então a categoria aparecia criada na
-  // tela, sumia no reload, e a gravação seguinte partia de uma lista errada.
-  const salvarCatExtra = async (lista) => {
-    const anterior = catExtra;
-    setCatExtra(lista);
-    const { error } = await salvarCategoriasExtra(lista);
+  /**
+   * Cria, renomeia ou exclui UMA categoria, sobre a lista que está no banco agora.
+   * A tela passa a mostrar a lista como ficou lá, com o que outro aparelho mudou.
+   *
+   * @param {{antes?: string, depois?: string}} mudanca - ver `mudarCategoriaNaLista`
+   * @param {string} oQueNaoDeu - "criar a categoria ..." e afins, para a mensagem
+   * @returns {Promise<boolean>} se entrou (ou já estava assim), e dá para seguir com os produtos
+   */
+  const mudarCategorias = async (mudanca, oQueNaoDeu) => {
+    const { data, error, etapa } = await mudarCategoriasExtra({
+      tenantId,
+      daCarga: daCarga.current,
+      tinhaAlgo: catExtra.length > 0,
+      mudar: (lista) => mudarCategoriaNaLista(lista, { ...mudanca, naTela: catExtra.includes(mudanca.antes) }),
+    });
     if (error) {
-      setCatExtra(anterior);
-      return { error };
+      setCatErro(`Não deu para ${oQueNaoDeu}. ${MOTIVOS[etapa]}`);
+      // A lista da tela deixou de valer: a próxima mudança parte do que está no banco.
+      if (etapa === "vazia") setCatExtraCarregado(false);
+      return false;
     }
-    return { error: null };
+    // Quem pediu já saiu, e outra pessoa pode ter entrado nesta aba: os produtos e
+    // o tipo, que vêm a seguir, iriam com o login dela.
+    if (!aindaComQuemPediu()) return false;
+    if (data.saiu) {
+      // Os produtos dela também mudaram lá. A lista só fica em dia junto com eles:
+      // com os daqui atrasados, a próxima tentativa desfaria o que foi feito lá.
+      const { error: semProdutos } = await recarregarProdutos();
+      if (!semProdutos) setCatExtra(data.lista);
+      setCatErro(`Não deu para ${oQueNaoDeu}. Ela mudou de nome ou foi excluída enquanto esta tela estava aberta. Nada foi alterado${semProdutos ? ". Recarregue a página para ver como ficou." : ", e a lista abaixo já está em dia."}`);
+      return false;
+    }
+    setCatExtra(data.lista);
+    return true;
   };
 
   const criarCategoria = async () => {
@@ -97,10 +144,8 @@ export function useProdutos() {
     if (!nome || !catNovaTipo || catOpLoading || !catExtraCarregado || categorias.includes(nome)) return;
     setCatOpLoading(true);
     setCatErro("");
-    const { error } = await salvarCatExtra([...catExtra, nome]);
-    if (error) {
+    if (!(await mudarCategorias({ depois: nome }, `criar a categoria "${nome}"`))) {
       setCatOpLoading(false);
-      setCatErro(`Não deu para criar a categoria "${nome}". Tente de novo.`);
       return;
     }
     if (catNovaTipo !== TIPO_OUTRO) {
@@ -132,10 +177,8 @@ export function useProdutos() {
     if (!novoNome || novoNome === nomeAntigo) { setCatEditando(null); return; }
     setCatOpLoading(true);
     setCatErro("");
-    const { error } = await salvarCatExtra(catExtra.map(c => c === nomeAntigo ? novoNome : c));
-    if (error) {
+    if (!(await mudarCategorias({ antes: nomeAntigo, depois: novoNome }, `renomear "${nomeAntigo}"`))) {
       setCatOpLoading(false);
-      setCatErro(`Não deu para renomear "${nomeAntigo}". Nada foi alterado, tente de novo.`);
       return;
     }
     const resultados = await Promise.all(products.filter(p => p.category === nomeAntigo).map(p => updateProduct(p.id, { category: novoNome })));
@@ -161,10 +204,8 @@ export function useProdutos() {
     // A lista sai primeiro: se essa gravação falhar, nada foi mexido. Na ordem
     // antiga (produtos primeiro) a mesma falha deixava todo mundo em "Sem
     // Categoria" com a categoria ainda de pé — perda silenciosa.
-    const { error } = await salvarCatExtra(catExtra.filter(c => c !== nome));
-    if (error) {
+    if (!(await mudarCategorias({ antes: nome }, `excluir "${nome}"`))) {
       setCatOpLoading(false);
-      setCatErro(`Não deu para excluir "${nome}". Nada foi alterado, tente de novo.`);
       return;
     }
     // Produtos dentro da categoria não são excluídos: caem no balde "Sem
@@ -509,7 +550,8 @@ export function useProdutos() {
     setCatExtraCarregado,
     sz,
     carregando,
-    salvarCatExtra,
+    catCarregando,
+    carregarCategorias,
     criarCategoria,
     renomearCategoria,
     excluirCategoria,

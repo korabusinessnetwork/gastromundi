@@ -1,0 +1,43 @@
+/* Aviso de que a mudança não foi salva, nas telas de configuração da impressão. */
+
+.nao-salvou {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1 1 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--gm-red) 40%, transparent);
+  background: color-mix(in srgb, var(--gm-red) 10%, transparent);
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.nao-salvou__icone {
+  flex-shrink: 0;
+  color: var(--gm-red);
+}
+
+.nao-salvou__texto {
+  flex: 1 1 260px;
+}
+
+.nao-salvou__botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap-min, 40px);
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nao-salvou__botao:hover {
+  background: color-mix(in srgb, var(--gm-text) 6%, var(--gm-surface));
+}

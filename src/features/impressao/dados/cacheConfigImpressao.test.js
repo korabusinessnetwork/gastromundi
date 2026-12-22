@@ -14,40 +14,33 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // vencido. Sem internet há mais tempo que a validade do login, o `getSession`
 // não devolve sessão nenhuma, e a configuração guardada era ignorada: o papel
 // saía no padrão de fábrica, sem a letra, o corte nem o endereço da casa.
-const banco = vi.hoisted(() => ({ sessao: null, leitura: null, gravacao: null }));
-vi.mock("@/lib/supabase", () => {
-  const b = { select: () => b, eq: () => b, maybeSingle: () => Promise.resolve(banco.leitura) };
-  return {
-    supabase: {
-      from: () => ({ ...b, upsert: () => banco.gravacao() }),
-      auth: { getSession: () => Promise.resolve({ data: { session: banco.sessao } }) },
-    },
-  };
+const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  mockSupabase.current = createMockSupabase();
+  return { supabase: mockSupabase.current };
 });
 
-import { buscarConfigImpressao, salvarConfigImpressao } from "./impressao";
+import { tokenDe } from "@/test/sessaoDeTeste";
+import { instalarBancoDaConfig } from "@/test/bancoDaConfig";
+import { buscarConfigImpressao, lerConfigImpressaoGravada, mudarConfigImpressao } from "./impressao";
 
 const CHAVE = "kora.cache.config_impressao.v1";
-const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const entrar = (tenant) => {
-  banco.sessao = {
-    access_token: `${b64url({ alg: "HS256" })}.${b64url({ sub: "u1", app_metadata: { tenant_id: tenant } })}.x`,
-    user: { id: "u1", app_metadata: { provider: "email" } },
-  };
-  localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: banco.sessao.access_token }));
-};
-const REDE_CAIDA = { data: null, error: { message: "rede" } };
+const guardada = () => JSON.parse(localStorage.getItem(CHAVE));
+const semRede = () => ({ data: null, error: { message: "rede" } });
+const vezesQuePerguntou = (nome) => mockSupabase.current.calls.filter((c) => c.rpc === nome && !c.method).length;
 
+let banco;
 beforeEach(() => {
   localStorage.clear();
-  entrar("t1");
-  banco.leitura = REDE_CAIDA;
-  banco.gravacao = () => Promise.resolve({ error: null });
+  mockSupabase.current.reset();
+  banco = instalarBancoDaConfig(mockSupabase.current);
 });
 
 describe("cópia local da configuração de impressão", () => {
   it("formato antigo, sem carimbo, é ignorado quando o banco falha", async () => {
     localStorage.setItem(CHAVE, JSON.stringify({ marcaDoTeste: "antigo" }));
+    banco.aoLer = semRede;
     const { data, error } = await buscarConfigImpressao();
     expect(data.marcaDoTeste).toBeUndefined();
     expect(error).not.toBeNull();
@@ -55,28 +48,29 @@ describe("cópia local da configuração de impressão", () => {
 
   it("cópia carimbada do mesmo estabelecimento continua valendo", async () => {
     localStorage.setItem(CHAVE, JSON.stringify({ __tenant: "t1", valor: { marcaDoTeste: "meu" } }));
+    banco.aoLer = semRede;
     const { data, error } = await buscarConfigImpressao();
     expect(data.marcaDoTeste).toBe("meu");
     expect(error).toBeNull();
   });
 
   it("a cópia guardada por um estabelecimento não vale para o outro", async () => {
-    banco.leitura = { data: { value: { cnpj: "CNPJ do t1" } }, error: null };
+    banco.t1.config_impressao = { cnpj: "CNPJ do t1" };
     await buscarConfigImpressao();
-    banco.leitura = REDE_CAIDA;
+    banco.aoLer = semRede;
     expect((await buscarConfigImpressao()).data.cnpj).toBe("CNPJ do t1");
 
-    entrar("t2");
+    banco.entrar("t2");
+    banco.aoLer = semRede;
     const { data, error } = await buscarConfigImpressao();
     expect(data.cnpj || "").toBe("");
     expect(error).not.toBeNull();
   });
 
   it("sem internet e com o login vencido, continua valendo a do estabelecimento do token guardado", async () => {
-    banco.leitura = { data: { value: { cnpj: "CNPJ do t1", rodapePersonalizado: "Volte sempre" } }, error: null };
+    banco.t1.config_impressao = { cnpj: "CNPJ do t1", rodapePersonalizado: "Volte sempre" };
     await buscarConfigImpressao();
-    banco.leitura = REDE_CAIDA;
-    banco.sessao = null; // venceu, e sem internet não há como renovar
+    banco.vencerLogin(); // venceu, e sem internet não há como renovar
 
     const { data, error } = await buscarConfigImpressao();
     expect(data.rodapePersonalizado).toBe("Volte sempre");
@@ -87,9 +81,64 @@ describe("cópia local da configuração de impressão", () => {
     expect((await buscarConfigImpressao()).data.cnpj || "").toBe("");
   });
 
-  it("salvar que termina depois da troca de login guarda com o carimbo de quem salvou", async () => {
-    banco.gravacao = async () => { entrar("t2"); return { error: null }; };
-    await salvarConfigImpressao({ cnpj: "CNPJ do t1" });
-    expect(JSON.parse(localStorage.getItem(CHAVE)).__tenant).toBe("t1");
+  // Rodada 254: com o login vencido e internet, o banco responde vazio SEM erro.
+  describe("leitura vazia sem erro não apaga a cópia, e o papel continua saindo por ela", () => {
+    const MINHA = { rodapePersonalizado: "Volte sempre", imprimirAoLancar: false };
+    it.each([
+      ["com o login vencido", () => banco.vencerLogin()],
+      ["com a mensalidade bloqueada", () => {
+        banco.t1 = {};
+        mockSupabase.current.setRpcResult("assinatura_atual_ativa", { data: false, error: null });
+      }],
+      ["com outra aba em outro estabelecimento no meio da leitura", () => {
+        mockSupabase.current.auth.getSession.mockResolvedValueOnce({ data: { session: { access_token: tokenDe({ tenantId: "t2" }) } } });
+      }],
+    ])("%s", async (_, preparar) => {
+      banco.t1.config_impressao = MINHA;
+      await buscarConfigImpressao();
+      preparar();
+      const { data, error } = await buscarConfigImpressao();
+      expect(data).toMatchObject(MINHA);
+      expect(error).toBeNull();
+      expect(guardada()).toEqual({ __tenant: "t1", valor: MINHA });
+    });
+  });
+
+  it("vazio de verdade limpa a cópia: quem voltou à configuração de fábrica não imprime pela antiga", async () => {
+    banco.t1.config_impressao = { rodapePersonalizado: "Volte sempre" };
+    await buscarConfigImpressao();
+    delete banco.t1.config_impressao;
+    expect((await buscarConfigImpressao()).data.rodapePersonalizado).toBe("Obrigado pela preferência!");
+    expect(guardada().valor).toEqual({});
+  });
+
+  // Imprimir não pode ficar mais lento nem depender de mais uma resposta.
+  it("quem nunca configurou nada imprime no padrão com uma ida só ao servidor", async () => {
+    const { data, error } = await buscarConfigImpressao();
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ imprimirAoLancar: true, pontosImpressao: [{ id: "p1", nome: "Cozinha" }] });
+    expect(vezesQuePerguntou("assinatura_atual_ativa")).toBe(0);
+    expect(localStorage.getItem(CHAVE)).toBeNull();
+  });
+
+  it("quem vai dizer na tela que não há configuração pede a prova: sem ela, é falha", async () => {
+    expect((await buscarConfigImpressao({ comProva: true })).error).toBeNull();
+    mockSupabase.current.setRpcResult("assinatura_atual_ativa", { data: false, error: null });
+    expect((await buscarConfigImpressao({ comProva: true })).error).toBeTruthy();
+  });
+
+  it("a cópia vazia que a versão antiga deixou no aparelho não conta como configuração", async () => {
+    localStorage.setItem(CHAVE, JSON.stringify({ __tenant: "t1", valor: {} }));
+    banco.vencerLogin();
+    expect((await buscarConfigImpressao()).error).toBeTruthy();
+  });
+
+  it("salvar que termina depois da troca de login guarda com o carimbo de quem salvou, e no banco de quem salvou", async () => {
+    const { data: antes } = await lerConfigImpressaoGravada("t1");
+    banco.aoGravar = (responder) => { banco.entrar("t2"); return responder(); };
+    await mudarConfigImpressao({ tenantId: "t1", tinhaAlgo: false, antes, depois: { imprimirAoLancar: false } });
+    expect(guardada()).toEqual({ __tenant: "t1", valor: { imprimirAoLancar: false } });
+    expect(banco.t1.config_impressao).toEqual({ imprimirAoLancar: false });
+    expect(banco.t2).toEqual({});
   });
 });
