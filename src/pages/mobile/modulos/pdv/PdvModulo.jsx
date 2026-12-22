@@ -24,6 +24,9 @@
  * opções não carregaram, ou se a carga falhou sem cópia guardada no aparelho,
  * os produtos ficam travados e a tela diz por quê.
  *
+ * Pix com QR Code (rodada 230): com a chave Pix cadastrada, escolher Pix mostra
+ * o QR Code com o valor exato, o mesmo do computador (`useCobrancaPix`).
+ *
  * Decisão 018: nenhum estilo mora no JSX (ver PdvModulo.css).
  */
 import {
@@ -38,6 +41,8 @@ import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
 import Cabecalho from "./Cabecalho";
 import { precoDoItem } from "./apoio";
 import { usePdvCelular } from "@/features/pdv/hooks/usePdvCelular";
+import { useCobrancaPix } from "@/features/pdv/hooks/useCobrancaPix";
+import QrPix from "@/features/pdv/pix/QrPix";
 import "../modulos.css";
 import "./PdvModulo.css";
 
@@ -47,6 +52,9 @@ export default function PdvModulo({ onVoltar }) {
     passo, busca, setBusca, catAtiva, setCatAtiva, carrinho, metodo, setMetodo, recebido, setRecebido, salvando, erro, setErro, impressao, resumoVenda, caixaAberto, categorias, produtosFiltrados, qtdPorId, total, qtdTotal, adicionar, mudarQtd, metodos, bloqueadoOffline, ehFiado, metodoIndisponivel, ehDinheiro, troco, falta, podeConfirmar, vendaParaImpressao, irParaCobrar, voltarParaItens, novaVenda, confirmar, imprimir, rotuloImpressao,
     products, cargaOpcoes, tentarCarregarOpcoes, temEscolhas, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas,
   } = tela;
+  // A chave é lida a cada cobrança: o módulo fica aberto o turno inteiro.
+  const pix = useCobrancaPix({ ativo: passo === "cobrar" });
+  const codigoPix = metodo === "pix" ? pix.codigoDe(total) : null;
   const travado = cargaOpcoes !== "ok" && cargaOpcoes !== "copia";
 
   // ── Guarda: caixa fechado ───────────────────────────────────────
@@ -210,6 +218,17 @@ export default function PdvModulo({ onVoltar }) {
           </section>
         ) : null}
 
+        {codigoPix ? (
+          <div className="pdv-modulo__pix">
+            <QrPix codigo={codigoPix} valor={total} nome={pix.nome} />
+          </div>
+        ) : null}
+        {metodo === "pix" && pix.convidar ? (
+          <p className="pdv-modulo__convitePix">
+            Quer mostrar um QR Code com o valor certo? Cadastre a chave Pix em Configurações, Meios de pagamento.
+          </p>
+        ) : null}
+
         {erro ? <p className="mod-erro">{erro}</p> : null}
         {impressao === "erro" ? (
           <p className="mod-erro">
@@ -224,7 +243,7 @@ export default function PdvModulo({ onVoltar }) {
             onClick={confirmar}
             disabled={!podeConfirmar}
           >
-            {salvando ? "Registrando…" : "Confirmar pagamento"}
+            {salvando ? "Registrando…" : codigoPix ? `Recebi o Pix de ${fmtDinheiro(total)}` : "Confirmar pagamento"}
           </button>
           <button
             type="button"

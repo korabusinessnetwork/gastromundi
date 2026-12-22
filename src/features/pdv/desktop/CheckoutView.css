@@ -1736,3 +1736,37 @@
   line-height: var(--lh-sm);
   color: var(--gm-muted);
 }
+
+/* ── Pix com QR Code (rodada 230) ─────────────────────────────────────
+ * O lado do QR Code acompanha a altura da tela: num monitor baixo, o valor, o
+ * código e o aviso de conferir cabem juntos, com o Trocar ainda à vista. */
+.checkout-view__pagamento .qr-pix__quadro {
+  width: min(100%, 320px, max(220px, 31vh));
+}
+
+/* Pagamento único: o quadro em volta já é o painel. */
+.checkout-view__single > .qr-pix {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+/* Conta dividida: abre e fecha o QR Code da parte, na largura toda e com alvo de toque. */
+.checkout-view__btn-qr-parte {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap-min);
+  border-radius: 10px;
+  border: 1.5px solid var(--gm-accent);
+  background: transparent;
+  color: var(--gm-accent);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}

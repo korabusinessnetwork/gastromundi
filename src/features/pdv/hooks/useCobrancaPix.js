@@ -1,0 +1,28 @@
+import { useSessao, useConfig } from "@/context/AppContext";
+import { useChavePix } from "@/features/caixa/hooks/useChavePix";
+import { montarCodigoPix } from "@/features/caixa/regras/codigoPix";
+import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
+
+/**
+ * O Pix com QR Code na cobrança, para o caixa do computador e a venda rápida do
+ * celular (rodada 230).
+ *
+ * Sem chave cadastrada, com a leitura falha ou com o Pix passando pela
+ * maquininha, `codigoDe` devolve null e a tela cobra como sempre cobrou. O
+ * convite para cadastrar é só do administrador, e só quando o banco confirmou
+ * que não há chave: numa falha de leitura pode já haver uma.
+ *
+ * @param {{ ativo?: boolean }} [p] desligado fora da tela de cobrança
+ * @returns {{ codigoDe: (valor: number) => string|null, nome: string|null, convidar: boolean }}
+ */
+export function useCobrancaPix({ ativo = true } = {}) {
+  const { currentUser, addonHabilitado } = useSessao();
+  const { metodosTef } = useConfig();
+  const naMaquininha = pixNaMaquininha({ tefLigado: addonHabilitado?.("tef"), metodosTef });
+  const { estado, chave } = useChavePix({ ativo: ativo && !naMaquininha });
+  return {
+    codigoDe: (valor) => (chave ? montarCodigoPix({ ...chave, valor }) : null),
+    nome: chave?.nome ?? null,
+    convidar: estado === "sem_chave" && currentUser?.role === "admin",
+  };
+}

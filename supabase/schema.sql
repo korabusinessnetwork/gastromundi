@@ -816,6 +816,45 @@ CREATE TABLE public.config (
   PRIMARY KEY (tenant_id, key)  -- 20260738
 );
 
+-- ── Chave Pix do estabelecimento — 20270301_chave_pix_do_estabelecimento.sql
+-- A chave que vira o QR Code com o valor certo no caixa e no celular (rodada
+-- 230). Fora da `config` de propósito: lá o gerente grava qualquer chave, e
+-- quem troca a chave Pix desvia o dinheiro. Só salvar_chave_pix(tipo, chave,
+-- nome, cidade) e remover_chave_pix() gravam, com chave_pix_quem_troca()
+-- (administrador pelo token e pelo cadastro ativo, mensalidade em dia) e a
+-- chave conferida por chave_pix_normalizada(tipo, chave). RLS ligada, leitura
+-- de caixa, gerente e administrador, RESTRICTIVE de isolamento, e nenhuma
+-- permissão de escrita, nem para o servidor.
+CREATE TABLE public.chave_pix (
+  tenant_id     uuid        PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  tipo          text        NOT NULL,   -- 'cpf' | 'cnpj' | 'telefone' | 'email' | 'aleatoria' (CHECK chave_pix_formato, com a chave)
+  chave         text        NOT NULL,   -- como vai no QR Code: só números, +55 com DDD, ou minúsculas
+  nome          text        NOT NULL,   -- até 25, sem acento (CHECK)
+  cidade        text        NOT NULL,   -- até 15, sem acento (CHECK)
+  atualizada_em timestamptz NOT NULL DEFAULT now()
+);
+
+-- O registro das mudanças da chave, uma linha por mudança, só leitura do
+-- administrador. Ninguém muda nem apaga.
+CREATE TABLE public.chave_pix_trocas (
+  id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tenant_id    uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  acao         text        NOT NULL,   -- CHECK: 'cadastrou' | 'trocou' | 'removeu'
+  tipo         text,                   -- os quatro de depois ficam nulos ao remover
+  chave        text,
+  nome         text,
+  cidade       text,
+  tipo_antes   text,                   -- os quatro de antes ficam nulos ao cadastrar
+  chave_antes  text,
+  nome_antes   text,
+  cidade_antes text,
+  quem         text        NOT NULL,   -- username do login
+  quem_nome    text        NOT NULL,
+  quem_auth    uuid,
+  quando       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX chave_pix_trocas_tenant_idx ON public.chave_pix_trocas (tenant_id, id DESC);
+
 -- ── caixa_movimentos — 20260916_caixa_movimentos.sql (F005) ───
 -- Sangria (dinheiro sai da gaveta) e suprimento (reforço de troco) da
 -- sessão de caixa. Entram no valor esperado do fechamento:
@@ -1770,6 +1809,8 @@ CREATE TABLE public.vigia_conferencias (
 -- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin) ; gatilho fechamento_so_pela_funcao: INSERT só pela fechar_caixa (20270215)
 -- caixa_movimentos      → caixa_movimentos_select_auth ; caixa_movimentos_insert_operacao (admin/gerente/caixa) ; caixa_movimentos_tenant_isolation (RESTRICTIVE) — 20260916 (F005). SEM policy de UPDATE/DELETE: razão append-only, a trilha da sangria não se apaga.
 -- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
+-- chave_pix             → 20270301: chave_pix_select_quem_recebe (caixa/gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções, só do administrador
+-- chave_pix_trocas      → 20270301: chave_pix_trocas_select_admin (só admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- operator_logs         → oplogs_insert_auth ; oplogs_select_gerente_admin
 -- unidades_medida       → unidades_select_auth ; unidades_write_admin
 -- notas_fiscais         → nf_all_gerente_admin

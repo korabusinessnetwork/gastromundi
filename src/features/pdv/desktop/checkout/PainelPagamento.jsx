@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LuX, LuUsers, LuRepeat, LuLoaderCircle } from "react-icons/lu";
+import { LuX, LuUsers, LuRepeat, LuLoaderCircle, LuQrCode } from "react-icons/lu";
 import ClienteFiadoSelector from "../ClienteFiadoSelector";
 // TD015: no split, cada entrada de pagamento é adicionada e removida do meio da
 // lista, e cada uma carrega estado próprio de tela (o método selecionado, o campo de
@@ -8,21 +8,36 @@ import ClienteFiadoSelector from "../ClienteFiadoSelector";
 // não chega à venda nem ao cupom.
 import { valorRecebido } from "./apoio";
 import TecladoNumerico from "./TecladoNumerico";
+import QrPix from "@/features/pdv/pix/QrPix";
 import { sugestoesDeNotas } from "@/features/pdv/regras/dinheiroRapido";
 import { ehTelaDeToque } from "@/lib/telaDeToque";
 import { formatarReais } from "@/lib/dinheiro";
 
+// Sem o Pix com QR Code (sem chave cadastrada), o painel cobra como sempre.
+const PIX_SEM_QR = { codigoDe: () => null, nome: null, convidar: false };
+
 // Painel de pagamento: métodos, valores, troco, divisão e o botão de confirmar.
-export default function PainelPagamento({ tela }) {
+// `pix` vem do gancho useCobrancaPix (rodada 230): o código do QR de cada valor.
+export default function PainelPagamento({ tela, pix = PIX_SEM_QR }) {
   const {
     pagamentos, showDivisor, setShowDivisor, nPessoas, setNPessoas, confirmando, erroConfirmar, clienteFiado, setClienteFiado, currentUser, METODOS, itensVisiveis, total, isSplit, singleMetodo, singleRecebido, singleTroco, faltaAlocar, usaFiado, metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro, updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico, handleConfirm,
   } = tela;
   // Tela de toque: teclado próprio do caixa, sem abrir o do aparelho por cima.
   const toque = ehTelaDeToque();
+  // Pix com QR Code: o código do valor exato, ou null (outro método, sem chave
+  // cadastrada, conta zerada), e aí nada muda na tela.
+  const codigoDaConta = !isSplit && singleMetodo === "pix" ? pix.codigoDe(total) : null;
+  const codigoDaParte = (p) => (p.metodo === "pix" ? pix.codigoDe(p.valor) : null);
+  // Na conta dividida, um QR Code aberto por vez: dois na tela confundiriam qual
+  // cliente lê qual.
+  const [parteComQr, setParteComQr] = useState(null);
   // O botão diz o que vai acontecer no momento do compromisso: quanto e como.
+  // Com o QR Code na tela, quem confirma é a pessoa que viu o dinheiro entrar.
   const metodoEscolhido = METODOS.find((m) => m.id === singleMetodo);
   const rotuloConfirmar = isSplit
-    ? `Receber ${formatarReais(total)} em ${pagamentos.length} pagamentos`
+    ? `${pagamentos.some(codigoDaParte) ? "Recebi" : "Receber"} ${formatarReais(total)} em ${pagamentos.length} pagamentos`
+    : codigoDaConta
+    ? `Recebi o Pix de ${formatarReais(total)}`
     : metodoEscolhido
     ? `Receber ${formatarReais(total)} · ${metodoEscolhido.label}`
     : `Receber ${formatarReais(total)}`;
@@ -99,6 +114,8 @@ export default function PainelPagamento({ tela }) {
           </div>
           {pagamentos.map((p, idx) => {
             const trocoP = p.metodo === "dinheiro" ? (p.recebido || 0) - p.valor : 0;
+            const codigo = codigoDaParte(p);
+            const qrAberto = Boolean(codigo) && parteComQr === p.uid;
             return (
               <div key={p.uid} className={`checkout-view__split-item${p.metodo ? " checkout-view__split-item--escolhido" : ""}`}>
                 {/* Linha 1: método + valor + remover */}
@@ -109,7 +126,7 @@ export default function PainelPagamento({ tela }) {
                       return (
                         <button
                           key={m.id}
-                          onClick={() => updatePagamento(idx, { metodo: m.id })}
+                          onClick={() => { updatePagamento(idx, { metodo: m.id }); if (m.id === "pix") setParteComQr(p.uid); }}
                           disabled={indisponivel}
                           className={`checkout-view__chip-metodo${p.metodo === m.id ? " checkout-view__chip-metodo--ativo" : ""}`}
                           title={indisponivel ? "A maquininha de cartão não funciona sem internet" : undefined}
@@ -156,6 +173,22 @@ export default function PainelPagamento({ tela }) {
                       </span>
                     )}
                   </div>
+                )}
+
+                {/* Linha 2: Pix → o QR Code do valor desta parte */}
+                {codigo && (
+                  <button
+                    type="button"
+                    onClick={() => setParteComQr(qrAberto ? null : p.uid)}
+                    aria-expanded={qrAberto}
+                    className="checkout-view__btn-qr-parte"
+                  >
+                    <LuQrCode size={18} aria-hidden="true" />
+                    {qrAberto ? "Esconder QR Code" : `Mostrar QR Code de ${formatarReais(p.valor)}`}
+                  </button>
+                )}
+                {qrAberto && (
+                  <QrPix codigo={codigo} valor={p.valor} nome={pix.nome} titulo={`Pagamento ${idx + 1} de ${pagamentos.length}`} />
                 )}
               </div>
             );
@@ -228,6 +261,8 @@ export default function PainelPagamento({ tela }) {
             </div>
           )}
 
+          {codigoDaConta && !gradeAberta && <QrPix codigo={codigoDaConta} valor={total} nome={pix.nome} />}
+
           {singleMetodo === "dinheiro" && (
             <div className="checkout-view__troco">
               <label className="checkout-view__troco-label" htmlFor="checkout-valor-recebido">
@@ -296,6 +331,11 @@ export default function PainelPagamento({ tela }) {
               onSelecionar={setClienteFiado}
               usuario={currentUser?.username}
             />
+          </div>
+        )}
+        {pix.convidar && pagamentos.some(p => p.metodo === "pix") && (
+          <div className="checkout-view__ajuda">
+            Quer mostrar um QR Code com o valor certo? Cadastre a chave Pix em Configurações, Meios de Pagamento.
           </div>
         )}
         {erroConfirmar && (
