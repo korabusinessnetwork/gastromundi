@@ -142,6 +142,23 @@ Peças no código:
 - **O dono não apaga a configuração fiscal de quem emite pelo emissor** (apagar e criar de novo voltaria ao
   padrão "sefaz" sem a plataforma).
 
+## Ajuste 2 da revisão (o que mudou e por quê)
+
+- **O envio guardado só sai quando o desfecho foi gravado na nota.** O reenvio descartava o envio mesmo
+  quando a gravação em `nfce_emitidas` falhava (JWT vencendo no meio do lote, falha passageira do
+  PostgREST). A linha ficava pendente, sem envio, e a Sefaz direta podia emitir uma segunda nota para a
+  mesma venda. Agora a gravação diz se gravou, e o envio fica quando não gravou.
+- **Segunda tranca na Sefaz direta.** A linha pendente do emissor sem envio guardado também segura a venda:
+  a emissão pela Sefaz consulta antes pelo `IdentificadorInterno` e pelo número (só consulta, nunca manda),
+  e o reenvio com a Sefaz direta concilia essas linhas. Estabelecimento que nunca teve token no emissor
+  não tem nota lá: a linha não segura nada.
+- **Envio guardado de nota que já saiu de pendente.** Se o descarte falha depois de gravar, ou a linha é
+  mudada no app, o reenvio confere no emissor sem reivindicar e sem mandar de novo: autorizada ou cancelada
+  lá volta para a linha e o envio sai; rejeitada ou não encontrada lá descarta o envio, a não ser que a
+  linha diga que a nota vale (caso para o suporte). A troca de emissor não fica travada para sempre.
+- **A recusa por cadastro vale só para número novo.** A venda que já tem nota recebe a própria nota, e a
+  pendente do emissor é conciliada com o token, mesmo com o cadastro em outro ambiente.
+
 ## Sair do provedor (cobrança)
 
 A Brasil NFe cobra por CNPJ cadastrado na conta da Kora. Voltar o estabelecimento para a Sefaz direta, ou

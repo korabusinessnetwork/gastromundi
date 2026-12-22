@@ -249,7 +249,7 @@ código antes de mexer; todos se confirmaram.
 19. Pendente no emissor volta ao caixa como "erro", sem chave e sem dados de cupom. Prova:
     `brasilNfe.test.js`, "a resposta ao caixa".
 20. Sem cadastro valendo ou em outro ambiente, a emissão responde "sem_chave" com o que falta. Prova:
-    `brasilNfe.test.js`, "emitir sem cadastro valendo"; leitura de `emitir-nfce/pelaBrasilNfe.ts`, passo 1.
+    `brasilNfe.test.js`, "emitir sem cadastro valendo"; leitura de `emitir-nfce/pelaBrasilNfe.ts`, passo 3b (passo 1 antes do ajuste 2).
 21. Nova tentativa que falha mantém "cadastrada" (sem trocar o ambiente); quem nunca ficou cadastrado fica
     "recusada"; o Token é recuperado pelo `BuscarTodasEmpresas` só com mesmo CNPJ e `CodigoInterno`; o de
     outro cadastro nunca. Prova: `provedorFiscal.test.js`, "cadastrarNoProvedor".
@@ -274,6 +274,85 @@ conferências, 0 falhas, com a 20270240 aplicando duas vezes. `npm test`: 8465 p
 mesmas do build (número reservado e `supabase/schema.sql`, do integrador), agora com
 `nfce_envio_provedor` também na lista do `schemaSqlGuard`.
 
+## Ajuste 2 da revisão
+
+A revisão independente do ajuste 1 pediu uma correção obrigatória e duas menores. Cada ponto foi conferido
+no código antes de mexer; os três se confirmaram.
+
+### Obrigatório
+1. **O reenvio descartava o envio guardado mesmo quando a gravação da nota falhava.** Confirmado: no laço das
+   notas com envio guardado, `reenviar-nfce/pelaBrasilNfe.ts` chamava `descartarEnvioDoProvedor` sempre que o
+   desfecho não era "pendente", e o `atualizarLinha` da `reenviar-nfce/index.ts` só registrava o erro. A
+   linha ficava pendente, com provedor "brasilnfe", sem XML e sem envio guardado; a
+   `conciliarNotaDoEmissorAntesDaSefaz` devolvia null (não havia envio) e a idempotência da Sefaz ignora
+   pendente sem XML assinado (`escolherNotaReaproveitavel([{status:'pendente',provedor:'brasilnfe',xml_tipo:null}])`
+   devolve null). Com a Sefaz direta, a venda saía com uma segunda NFC-e. Correção em duas trancas:
+   - `atualizarLinha` devolve se gravou, e o reenvio só descarta o envio quando gravou (como a emitir-nfce
+     já fazia). A gravação que falha conta em `falhas` e o envio continua;
+   - a `conciliarNotaDoEmissorAntesDaSefaz` trata também a linha pendente do emissor sem envio guardado da
+     mesma venda: consulta pelo `IdentificadorInterno` e pelo número (envio null, só consulta, como o
+     caminho sem envio já fazia). Autorizada lá volta como a nota da venda; em processamento, ou consulta
+     que falha, volta "erro" com `pendenteNoEmissor`; não encontrada vira rejeitada (número para a
+     inutilização) e a Sefaz segue. Sem emissor ligado no servidor, mas com token, recusa e não emite por
+     cima. Estabelecimento que nunca teve token no emissor não pode ter nota lá: a linha não segura a venda
+     (e uma linha inventada pelo caixa não trava a Sefaz de quem nunca usou o emissor). A reenviar-nfce com
+     a Sefaz direta (`sefazDireta`, antes `soGuardadas`) passa a consultar também essas linhas, para elas
+     não ficarem paradas.
+   Discordância registrada: a `fiscal_definir_provedor` continua olhando só o envio guardado, sem a migration
+   mudar. Contar a linha pendente com provedor "brasilnfe" desfaria o critério 17 (a linha que o caixa
+   inventa travaria a troca de emissor), e a revisão aceitava a alternativa de tratar o caso ao menos na
+   emissão pela Sefaz. Com a primeira tranca, a gravação que falha não perde mais o envio, e a troca continua
+   travada; a linha sem envio que ainda aparecer (inventada, ou de antes do ajuste 1) é conciliada pela
+   segunda tranca na emissão e no reenvio, qualquer que seja o emissor. A conferência do cenário 130 ("com o
+   envio descartado pelo servidor, a troca volta a passar") continua certa: ela descreve o descarte feito
+   pelo servidor depois de gravar.
+
+### Menores
+- **Envio guardado órfão travava a troca de emissor para sempre.** Confirmado: a `reivindicarLinha` exige
+  "pendente", então o envio de uma nota já autorizada (descarte que falhou) caía em `travadas` a cada passada.
+  Corrigido no reenvio, sem mudar a migration: a situação da nota de cada envio guardado é lida pelo id
+  (a fila pendente é só um lote); a que não está pendente é conferida no emissor só consultando, sem
+  reivindicar e sem mandar de novo (`conferirEnvioSemNotaPendente`). Autorizada ou cancelada no emissor: a
+  linha que ainda não diz isso volta a ser a do emissor e o envio sai quando gravou; linha já fechada só
+  descarta. Rejeitada ou não encontrada no emissor: descarta, a não ser que a linha diga que a nota vale
+  (aí não mexe em nada e conta em `falhas`, caso para o suporte). Em processamento: continua esperando.
+  Sobra como resíduo a linha apagada pelo app com a nota valendo no emissor (não há onde gravar).
+- **A recusa por cadastro rodava antes da idempotência.** Confirmado. Corrigido: a emissão pelo emissor lê
+  as notas da venda, devolve a autorizada e concilia as pendentes com o token antes da
+  `recusaDeCadastroParaEmitir`, que agora só vale na hora de reservar número novo.
+- Achado do próprio ajuste: com a Sefaz direta, a emissão e o reenvio passam a ler `nfce_emitidas` com a
+  coluna `provedor` sempre. Função publicada antes da migration (a ordem segura publica as funções antes)
+  receberia erro 42703 em toda venda; esse erro vale como "não há nota do emissor" e a Sefaz segue. Outra
+  falha de leitura na emissão responde 500 (o caixa põe na fila), para a Sefaz nunca emitir às cegas.
+
+### Critérios de aceite novos
+26. O reenvio só descarta o envio guardado quando gravou o desfecho na nota; a gravação que falha mantém o
+    envio. Prova: `conciliacaoNoServidor.test.js`, "o envio guardado só sai quando a nota foi gravada"; a
+    emitir-nfce também ("a gravação da conciliação falha").
+27. Com a Sefaz direta, a venda com linha pendente do emissor sem envio guardado é consultada antes (nunca
+    mandada) e não sai outra nota pela Sefaz enquanto o emissor não disser que não a tem; sem token nenhum,
+    a linha não segura a venda; sem emissor ligado mas com token, recusa. A reenviar-nfce com Sefaz direta
+    consulta essas linhas. Prova: `conciliacaoNoServidor.test.js`, "emissão pela Sefaz direta" e "reenvio
+    com a Sefaz direta".
+28. Envio guardado de nota que não está mais pendente é conferido no emissor sem reivindicar e sem mandar
+    de novo, e sai quando o emissor e a linha concordam; contradição não mexe em nada. Prova:
+    `conciliacaoNoServidor.test.js`, "envio guardado cuja nota não está mais pendente".
+29. A venda que já tem nota recebe a própria nota, e a pendente do emissor é conciliada, mesmo com o
+    cadastro em outro ambiente; "sem_chave" só para nota nova, sem gastar número. Prova:
+    `conciliacaoNoServidor.test.js`, "a recusa de cadastro vale só para reservar número novo".
+30. Banco sem a coluna `provedor` não muda nada na Sefaz direta. Prova: `conciliacaoNoServidor.test.js`,
+    "banco ainda sem a coluna provedor".
+
+### Resultado do ajuste 2 (2026-12-22)
+Vistos falhando antes, pelo motivo certo: 15 dos 22 testes de `conciliacaoNoServidor.test.js` com o
+código do ajuste 1 (entre eles "a gravação do desfecho falha", com o envio descartado), e os 2 do banco sem
+a coluna também ao desfazer só essa parte da correção (um deles já entre os 15). Os outros 6 guardam o que já funcionava (gravação que dá
+certo descarta, venda sem nota do emissor não lê o cadastro, nota nova sem cadastro recebe "sem_chave").
+Testes novos: 22, que exercitam as funções do servidor com o banco em memória, o emissor simulado e as funções do
+service_role trocadas por dublês. `npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco`
+1882 conferências, 0 falhas (a migration não mudou neste ajuste). `npm test`: 8487 passam e 3 falham, as
+mesmas do ajuste 1 (número reservado e `supabase/schema.sql`, do integrador).
+
 ## Resíduos
 - **Só RS**: a conferência de UF (`enderecosDaSefaz`) continua comum; outra UF pelo provedor pede tirar a
   conferência do caminho do provedor.
@@ -289,13 +368,18 @@ mesmas do build (número reservado e `supabase/schema.sql`, do integrador), agor
   a inutilização.
 - **A troca direta pelo service_role não confere nota pendente**: só a `fiscal_definir_provedor` confere;
   a conciliação por envio guardado cobre o caso na emissão e no reenvio.
-- **Linha da nota que o caixa sabota**: o caixa ainda grava `nfce_emitidas` (a tabela é do app). Ele não
-  muda o que vai ao emissor, mas pode, por exemplo, marcar como autorizada a linha de uma pendente: a
-  reivindicação do reenvio falha nessa linha e o envio guardado continua segurando a troca de emissor
-  até o suporte olhar. Também continua podendo marcar uma linha da Sefaz como pendente com XML
-  assinado, o que segura a troca de emissor (o mesmo de antes desta rodada).
+- **Linha da nota que o caixa sabota**: o caixa ainda grava `nfce_emitidas` (a tabela é do app, e a policy
+  `nfce_emitidas_tenant_isolation` FOR ALL deixa qualquer usuário do estabelecimento mexer). Ele não muda o
+  que vai ao emissor. Desde o ajuste 2, a linha de uma pendente marcada como rejeitada volta a ser a do
+  emissor no reenvio; marcada como autorizada com a nota ainda sem desfecho, o envio continua segurando a
+  troca até o emissor responder. Ficam para o suporte: a linha apagada com a nota valendo no emissor (o
+  envio guardado segura a troca de emissor, e não há linha onde gravar) e a linha que diz autorizada com o
+  emissor dizendo que não tem a nota. Também continua podendo marcar uma linha da Sefaz como pendente com
+  XML assinado, o que segura a troca de emissor (o mesmo de antes desta rodada). Fechar a policy é mudança
+  de outra tabela e de outras telas, fora desta rodada.
 - **`IdentificadorInterno` repetido entre notas da mesma venda**: a confirmar com o fornecedor (docs).
-- **A leitura do provedor nas funções**: com `sefaz`, a emitir-nfce faz duas leituras a mais (o provedor
-  e o envio guardado da venda) e a reenviar-nfce uma (os envios guardados); banco sem as funções novas
-  vale como sem envio guardado. Outra falha na emitir-nfce responde 500 (o caixa põe na fila); na
+- **A leitura do provedor nas funções**: com `sefaz`, a emitir-nfce faz três leituras a mais (o provedor,
+  o envio guardado da venda e, desde o ajuste 2, as notas da venda) e a reenviar-nfce duas (os envios
+  guardados e as pendentes do emissor); banco sem as funções novas vale como sem envio guardado, e sem a
+  coluna `provedor` como sem nota do emissor. Outra falha na emitir-nfce responde 500 (o caixa põe na fila); na
   reenviar-nfce não segura a fila da Sefaz.

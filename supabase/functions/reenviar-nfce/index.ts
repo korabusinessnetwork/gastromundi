@@ -131,14 +131,15 @@ Deno.serve(async (req: Request) => {
       return json(r!.corpo, r!.status);
     }
     // Ajuste 1 da revisão: com a Sefaz direta, as notas do emissor que ainda
-    // esperam confirmação (envio guardado pelo servidor) também são
-    // conciliadas pelo emissor, e o resumo delas vai junto em emissorDeNotas.
+    // esperam confirmação (envio guardado pelo servidor, e desde o ajuste 2
+    // também a linha pendente do emissor sem envio, que só é consultada)
+    // são conciliadas pelo emissor, e o resumo delas vai junto em emissorDeNotas.
     // Falha aqui não segura a fila da Sefaz: as notas do emissor ficam
     // esperando a próxima passada.
     let emissorDeNotas: Record<string, unknown> | undefined;
     try {
       const doEmissor = await reenviarPelaBrasilNfe({
-        supabase, config, limite: LIMITE_LOTE, reivindicar: reivindicarLinha, atualizar: atualizarLinha, soGuardadas: true,
+        supabase, config, limite: LIMITE_LOTE, reivindicar: reivindicarLinha, atualizar: atualizarLinha, sefazDireta: true,
       });
       emissorDeNotas = doEmissor ? doEmissor.corpo : undefined;
     } catch (e) {
@@ -310,17 +311,23 @@ async function reivindicarLinha(
   return Array.isArray(data) && data.length > 0;
 }
 
-/** Atualiza a linha da fila. RLS garante que só a linha do tenant muda. */
+/**
+ * Atualiza a linha da fila. RLS garante que só a linha do tenant muda.
+ * Devolve se gravou: o caminho do emissor só descarta o envio guardado
+ * quando a nota foi gravada (ajuste 2 da revisão da rodada 240).
+ */
 async function atualizarLinha(
   supabase: ReturnType<typeof createClient>,
   id: string,
   patch: Record<string, unknown>,
-): Promise<void> {
+): Promise<boolean> {
   const { error } = await supabase.from("nfce_emitidas").update(patch).eq("id", id);
   if (error) {
     // Sem segredo — só o id (não é sensível) e o texto do erro.
     console.error(`reenviar-nfce: update falhou (id ${id}): ${error.message}`);
+    return false;
   }
+  return true;
 }
 
 function agora(): string {

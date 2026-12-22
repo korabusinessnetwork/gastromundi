@@ -27,6 +27,15 @@
  *   - a venda com nota do emissor esperando confirmação é conciliada pelo
  *     emissor também quando o estabelecimento voltou para a Sefaz direta
  *     (conciliarNotaDoEmissorAntesDaSefaz), e nunca sai outra nota por cima.
+ *
+ * Ajuste 2 da revisão:
+ *   - a recusa por cadastro (sem cadastro valendo, ou cadastro em outro
+ *     ambiente) vale só na hora de reservar número novo. A venda que já tem
+ *     nota recebe a própria nota, e a pendente do emissor é conciliada com o
+ *     token, que basta para consultar;
+ *   - com a Sefaz direta, a linha pendente do emissor SEM envio guardado
+ *     também segura a venda: é consultada pelo IdentificadorInterno e pelo
+ *     número antes de qualquer nota pela Sefaz.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
@@ -80,19 +89,12 @@ export async function emitirPelaBrasilNfe(p: {
   const tenantId = String(config.tenant_id);
   const tpAmb = Number(config.ambiente) === 1 ? 1 : 2;
 
-  // ── 1. Cadastro no emissor: sem ele, recusa sem gastar número ───────
+  // ── 1. Emissor ligado no servidor e o cadastro do estabelecimento ───
   const emissor = provedorFiscalDoServidor();
   if (!emissor) {
     return json({ error: "O emissor de notas não está ligado no servidor da Kora. Fale com o suporte.", motivo: "provedor_indisponivel" }, 503);
   }
   const cadastro = await carregarTokenDoProvedor(tenantId);
-  const recusa = recusaDeCadastroParaEmitir(cadastro, tpAmb);
-  if (recusa) {
-    // Como o "sem_chave" do caminho direto: a venda segue, o caixa vê que a
-    // configuração fiscal não está pronta. Nunca 412 (emissão desligada).
-    return json({ ...recusa, contingencia: false, chave: null, emit: emitCupom, tpAmb, tpEmis: 1 }, 200);
-  }
-  const token = cadastro!.token!;
   const idInterno = identificadorInterno(tenantId, vendaId);
 
   // ── 2. Cadastro fiscal dos produtos (sem ele, nada sai) ─────────────
@@ -109,16 +111,20 @@ export async function emitirPelaBrasilNfe(p: {
     json(respostaDaNotaPeloProvedor(linha, { emit: emitCupom, tpAmb, extra }), 200);
 
   // ── 3. Idempotência por venda ───────────────────────────────────────
+  // Antes da recusa por cadastro (ajuste 2): a nota que a venda já tem não
+  // depende do cadastro de agora, e para conciliar basta o token.
   const lida = await lerNotasDaVenda(supabase, vendaId);
   if (!lida.ok) return json({ error: "Falha ao checar nota existente da venda." }, 500);
   const lista = lida.lista;
   const autorizada = lista.find((n) => n.status === "autorizada");
   if (autorizada) return responder(autorizada, { idempotente: true });
 
-  const daPendente = await conciliarPendentesDaVenda({
-    supabase, tenantId, vendaId, emissor, token, lista, idInterno, tpAmb, tambemSemEnvioGuardado: true,
-  });
-  if (daPendente) return responder(daPendente, { idempotente: true });
+  if (cadastro?.token) {
+    const daPendente = await conciliarPendentesDaVenda({
+      supabase, tenantId, vendaId, emissor, token: cadastro.token, lista, idInterno, tpAmb, tambemSemEnvioGuardado: true,
+    });
+    if (daPendente) return responder(daPendente, { idempotente: true });
+  }
   // Rejeitada ou cancelada no emissor: a venda segue para uma nota nova,
   // com número novo; o número daquela fica para a inutilização.
 
@@ -140,6 +146,15 @@ export async function emitirPelaBrasilNfe(p: {
       urlQrCode: daSefaz.url_qrcode ?? null,
     }, 200);
   }
+
+  // ── 3b. Nota nova: sem cadastro valendo, recusa sem gastar número ────
+  const recusa = recusaDeCadastroParaEmitir(cadastro, tpAmb);
+  if (recusa) {
+    // Como o "sem_chave" do caminho direto: a venda segue, o caixa vê que a
+    // configuração fiscal não está pronta. Nunca 412 (emissão desligada).
+    return json({ ...recusa, contingencia: false, chave: null, emit: emitCupom, tpAmb, tpEmis: 1 }, 200);
+  }
+  const token = cadastro!.token!;
 
   // ── 4. Confere a montagem ANTES de reservar número ──────────────────
   const dataEmissao = new Date();
@@ -236,10 +251,25 @@ export async function conciliarNotaDoEmissorAntesDaSefaz(p: {
   const tenantId = String(config.tenant_id);
   const tpAmb = Number(config.ambiente) === 1 ? 1 : 2;
   const guardados = await lerEnviosDoProvedor(tenantId, vendaId);
-  if (guardados.length === 0) return null;
+  // Ajuste 2 da revisão: a linha pendente do emissor sem envio guardado (a
+  // gravação do desfecho falhou, ou a linha veio de antes) também segura a
+  // venda. Ela só é consultada, nunca mandada de novo.
+  const lida = await lerNotasDaVenda(supabase, vendaId);
+  const lista = lida.ok ? lida.lista : [];
+  const comEnvio = new Set(guardados.map((g) => g.notaId));
+  const semEnvio = lista.filter((n) => n.status === "pendente" && n.provedor === "brasilnfe" && !comEnvio.has(String(n.id)));
+  if (guardados.length === 0 && semEnvio.length === 0) {
+    // Banco ainda sem a coluna provedor (função publicada antes da
+    // migration): não há nota do emissor, a Sefaz segue.
+    if (lida.ok || lida.semColunaProvedor) return null;
+    return json({ error: "Falha ao checar nota existente da venda." }, 500);
+  }
 
   const emissor = provedorFiscalDoServidor();
-  const cadastro = emissor ? await carregarTokenDoProvedor(tenantId) : null;
+  const cadastro = await carregarTokenDoProvedor(tenantId);
+  // Sem envio guardado e sem token nenhum, a linha não pode ser nota que foi
+  // ao emissor (nada vai sem o token): a Sefaz segue.
+  if (guardados.length === 0 && !cadastro?.token) return null;
   if (!emissor || !cadastro?.token) {
     return json({
       status: "erro",
@@ -248,11 +278,10 @@ export async function conciliarNotaDoEmissorAntesDaSefaz(p: {
       detalhe: "Esta venda tem nota esperando confirmação do emissor de notas, e ela não sai de novo pela Sefaz. Fale com o suporte da Kora.",
     }, 200);
   }
-  const lida = await lerNotasDaVenda(supabase, vendaId);
   const linha = await conciliarPendentesDaVenda({
     supabase, tenantId, vendaId, emissor, token: cadastro.token,
-    lista: lida.ok ? lida.lista : [], idInterno: identificadorInterno(tenantId, vendaId), tpAmb,
-    tambemSemEnvioGuardado: false, guardados,
+    lista, idInterno: identificadorInterno(tenantId, vendaId), tpAmb,
+    tambemSemEnvioGuardado: true, guardados,
   });
   if (!linha) return null;
   return json(respostaDaNotaPeloProvedor(linha, { emit: emitCupom, tpAmb, extra: { idempotente: true } }), 200);
@@ -314,7 +343,10 @@ async function conciliarPendentesDaVenda(p: {
   return null;
 }
 
-async function lerNotasDaVenda(supabase: Cliente, vendaId: string): Promise<{ ok: true; lista: Array<Record<string, unknown>> } | { ok: false }> {
+async function lerNotasDaVenda(
+  supabase: Cliente,
+  vendaId: string,
+): Promise<{ ok: true; lista: Array<Record<string, unknown>> } | { ok: false; semColunaProvedor: boolean }> {
   const { data, error } = await supabase
     .from("nfce_emitidas")
     .select(COLUNAS_NOTA)
@@ -324,7 +356,7 @@ async function lerNotasDaVenda(supabase: Cliente, vendaId: string): Promise<{ ok
     .limit(5);
   if (error) {
     console.error("[emitir-nfce/provedor] checar nota existente:", error.code ?? "");
-    return { ok: false };
+    return { ok: false, semColunaProvedor: error.code === "42703" };
   }
   return { ok: true, lista: (data ?? []) as Array<Record<string, unknown>> };
 }

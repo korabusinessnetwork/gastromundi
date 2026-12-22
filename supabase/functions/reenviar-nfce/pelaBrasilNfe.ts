@@ -13,7 +13,20 @@
  * pelo app, e o que está lá não vai ao emissor). Linha pendente do emissor
  * sem envio guardado é só consultada. E a fila do emissor também é
  * conciliada quando o estabelecimento voltou para a Sefaz direta
- * (`soGuardadas`), para essas notas nunca ficarem paradas.
+ * (`sefazDireta`), para essas notas nunca ficarem paradas.
+ *
+ * Ajuste 2 da revisão:
+ *   - o envio guardado só é descartado quando o desfecho foi GRAVADO na nota
+ *     (`atualizar` devolve se gravou). Gravação que falha mantém o envio, que é
+ *     a prova de que existe nota do emissor esperando confirmação;
+ *   - o envio guardado cuja nota não está mais pendente (o descarte falhou
+ *     depois de gravar, ou a linha foi mudada no app) é conferido no emissor
+ *     só consultando, sem reivindicar e sem mandar de novo: autorizada ou
+ *     cancelada lá volta para a linha e o envio sai; rejeitada ou não
+ *     encontrada lá descarta o envio, desde que a linha não diga que a nota
+ *     vale; em processamento continua esperando;
+ *   - com a Sefaz direta, as linhas pendentes do emissor sem envio guardado
+ *     também são consultadas, como no emissor.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
@@ -21,6 +34,7 @@ import {
   descartarEnvioDoProvedor,
   lerEnviosDoProvedor,
   provedorFiscalDoServidor,
+  type EnvioGuardado,
 } from "../_shared/credenciaisFiscais.ts";
 import { conciliarNotaPendente } from "../_shared/provedorFiscal.ts";
 import {
@@ -35,15 +49,15 @@ export async function reenviarPelaBrasilNfe(p: {
   config: Record<string, unknown>;
   limite: number;
   reivindicar: (s: Cliente, id: string) => Promise<boolean>;
-  atualizar: (s: Cliente, id: string, patch: Record<string, unknown>) => Promise<void>;
-  /** Sefaz direta: só as notas com envio guardado; sem nenhuma, devolve null. */
-  soGuardadas?: boolean;
+  /** Grava o desfecho na linha; devolve se gravou. */
+  atualizar: (s: Cliente, id: string, patch: Record<string, unknown>) => Promise<boolean>;
+  /** Sefaz direta: só as notas do emissor esperando confirmação; sem nenhuma, devolve null. */
+  sefazDireta?: boolean;
 }): Promise<{ status: number; corpo: Record<string, unknown> } | null> {
   const { supabase, config } = p;
   const tenantId = String(config.tenant_id);
 
   const guardados = await lerEnviosDoProvedor(tenantId, null, p.limite);
-  if (p.soGuardadas && guardados.length === 0) return null;
   const comEnvio = new Set(guardados.map((g) => g.notaId));
 
   const { data: pendentes, error: filaError } = await supabase
@@ -53,12 +67,30 @@ export async function reenviarPelaBrasilNfe(p: {
     .eq("provedor", "brasilnfe")
     .order("created_at", { ascending: true })
     .limit(p.limite);
-  if (filaError) {
+  // Banco ainda sem a coluna provedor (função publicada antes da migration):
+  // não há linha do emissor.
+  if (filaError && filaError.code !== "42703") {
     console.error("[reenviar-nfce/provedor] ler a fila:", filaError.code ?? "");
     return { status: 500, corpo: { error: "Falha ao ler a fila de notas pendentes." } };
   }
   const linhas = (pendentes ?? []) as Array<Record<string, unknown>>;
-  const semEnvio = p.soGuardadas ? [] : linhas.filter((l) => !comEnvio.has(String(l.id)));
+  const semEnvio = linhas.filter((l) => !comEnvio.has(String(l.id)));
+  if (p.sefazDireta && guardados.length === 0 && semEnvio.length === 0) return null;
+
+  // A situação de hoje da nota de cada envio guardado (a fila acima é só um
+  // lote das pendentes e pode não trazer a nota de um envio).
+  const situacao = new Map<string, Record<string, unknown>>();
+  if (guardados.length > 0) {
+    const { data: dasGuardadas, error: sitError } = await supabase
+      .from("nfce_emitidas")
+      .select("id, status, chave, tentativas")
+      .in("id", guardados.map((g) => g.notaId));
+    if (sitError) {
+      console.error("[reenviar-nfce/provedor] ler as notas dos envios guardados:", sitError.code ?? "");
+      return { status: 500, corpo: { error: "Falha ao ler a fila de notas pendentes." } };
+    }
+    for (const l of (dasGuardadas ?? []) as Array<Record<string, unknown>>) situacao.set(String(l.id), l);
+  }
 
   const emissor = provedorFiscalDoServidor();
   const cadastro = emissor ? await carregarTokenDoProvedor(tenantId) : null;
@@ -84,20 +116,33 @@ export async function reenviarPelaBrasilNfe(p: {
         resumo.aindaPendentes += 1;
         continue;
       }
+      const atual = situacao.get(g.notaId);
+      const base = {
+        tenantId, vendaId: g.vendaId, numero: g.numero, serie: g.serie, tpAmb: g.tpAmb, dhEmi: g.dhEmi, vNF: g.vNF,
+        chaveLocal: g.chave, tentativas: (Number(atual?.tentativas) || 0) + 1,
+      };
+      if (atual?.status !== "pendente") {
+        await conferirEnvioSemNotaPendente({
+          supabase, atualizar: p.atualizar, tenantId, emissor: emissor!, token: cadastro!.token!, g, atual, base, resumo,
+        });
+        continue;
+      }
       if (!(await p.reivindicar(supabase, g.notaId))) {
         resumo.travadas += 1;
         continue;
       }
-      const atual = linhas.find((l) => String(l.id) === g.notaId);
       const r = await conciliarNotaPendente({
         provedor: emissor!, token: cadastro!.token!, identificadorInterno: g.identificadorInterno, envio: g.envio, tpAmb: g.tpAmb,
       });
-      const nova = linhaDaNotaPeloProvedor(r.desfecho, {
-        tenantId, vendaId: g.vendaId, numero: g.numero, serie: g.serie, tpAmb: g.tpAmb, dhEmi: g.dhEmi, vNF: g.vNF,
-        chaveLocal: g.chave, motivo: r.erro ?? undefined, tentativas: (Number(atual?.tentativas) || 0) + 1,
-      });
+      const nova = linhaDaNotaPeloProvedor(r.desfecho, { ...base, motivo: r.erro ?? undefined });
       const { tenant_id: _t, venda_id: _v, ...patch } = nova;
-      await p.atualizar(supabase, g.notaId, { ...patch, updated_at: new Date().toISOString() });
+      const gravou = await p.atualizar(supabase, g.notaId, { ...patch, updated_at: new Date().toISOString() });
+      if (!gravou) {
+        // O envio fica: sem ele, nada mais mostraria que esta venda tem nota
+        // no emissor, e a Sefaz poderia emitir outra por cima.
+        resumo.falhas += 1;
+        continue;
+      }
       if (nova.status !== "pendente") await descartarEnvioDoProvedor(tenantId, g.notaId);
       contar(nova.status);
     } catch (e) {
@@ -144,7 +189,10 @@ export async function reenviarPelaBrasilNfe(p: {
         tentativas: (Number(linha.tentativas) || 0) + 1,
       });
       const { tenant_id: _t, venda_id: _v, ...patch } = nova;
-      await p.atualizar(supabase, String(linha.id), { ...patch, updated_at: new Date().toISOString() });
+      if (!(await p.atualizar(supabase, String(linha.id), { ...patch, updated_at: new Date().toISOString() }))) {
+        resumo.falhas += 1;
+        continue;
+      }
       contar(nova.status);
     } catch (e) {
       resumo.falhas += 1;
@@ -152,4 +200,64 @@ export async function reenviarPelaBrasilNfe(p: {
     }
   }
   return { status: 200, corpo: resumo };
+}
+
+/**
+ * Envio guardado cuja nota não está mais pendente (ajuste 2 da revisão). Só
+ * consulta (envio null, pelo número), sem reivindicar e sem mandar de novo:
+ *   - autorizada ou cancelada no emissor: a linha que ainda não diz isso
+ *     volta a ser a do emissor, e o envio sai quando gravou;
+ *   - rejeitada ou não encontrada no emissor: não há nota valendo lá; o envio
+ *     sai, a não ser que a linha diga que a nota vale (aí não se mexe em
+ *     nada, é caso para o suporte);
+ *   - em processamento ou consulta que falha: o envio continua esperando.
+ * Linha que não existe mais (apagada pelo app) com a nota valendo no emissor
+ * também fica para o suporte: não há onde gravar.
+ */
+async function conferirEnvioSemNotaPendente(p: {
+  supabase: Cliente;
+  atualizar: (s: Cliente, id: string, patch: Record<string, unknown>) => Promise<boolean>;
+  tenantId: string;
+  emissor: NonNullable<ReturnType<typeof provedorFiscalDoServidor>>;
+  token: string;
+  g: EnvioGuardado;
+  atual: Record<string, unknown> | undefined;
+  base: Parameters<typeof linhaDaNotaPeloProvedor>[1];
+  resumo: { autorizadas: number; rejeitadas: number; aindaPendentes: number; falhas: number };
+}): Promise<void> {
+  const { g, atual, resumo } = p;
+  const r = await conciliarNotaPendente({
+    provedor: p.emissor, token: p.token, identificadorInterno: g.identificadorInterno, envio: null, numero: g.numero, tpAmb: g.tpAmb,
+  });
+  const status = r.desfecho.status;
+  if (status === "pendente") {
+    resumo.aindaPendentes += 1;
+    return;
+  }
+  const valeNaLinha = atual?.status === "autorizada" || atual?.status === "cancelada";
+  if (status === "autorizada" || status === "cancelada") {
+    if (!atual) {
+      resumo.falhas += 1;
+      console.error(`reenviar-nfce/provedor: a nota ${g.notaId} vale no emissor e a linha não existe mais`);
+      return;
+    }
+    // Linha já fechada (autorizada, ou cancelada depois de autorizada): nada a gravar.
+    const jaFechada = atual.status === status || atual.status === "cancelada";
+    if (!jaFechada) {
+      const { tenant_id: _t, venda_id: _v, ...patch } = linhaDaNotaPeloProvedor(r.desfecho, p.base);
+      if (!(await p.atualizar(p.supabase, g.notaId, { ...patch, updated_at: new Date().toISOString() }))) {
+        resumo.falhas += 1;
+        return;
+      }
+      if (status === "autorizada") resumo.autorizadas += 1;
+    }
+    await descartarEnvioDoProvedor(p.tenantId, g.notaId);
+    return;
+  }
+  if (valeNaLinha) {
+    resumo.falhas += 1;
+    console.error(`reenviar-nfce/provedor: a nota ${g.notaId} vale na linha e não no emissor; fica para o suporte`);
+    return;
+  }
+  await descartarEnvioDoProvedor(p.tenantId, g.notaId);
 }
