@@ -20,6 +20,20 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-22",
+    titulo: "Jarvas novo no ar e a grade de produtos da comanda arrumada",
+    itens: [
+      { tipo: "corrigido", texto: "Na comanda, o preço do produto com nome comprido não passa mais para fora do cartão, mesmo com o cardápio grande." },
+      { tipo: "melhoria", texto: "Na comanda, as categorias ficam só no botão Categorias. A categoria escolhida aparece ao lado dele, e um toque nela volta a mostrar todos os produtos." },
+      { tipo: "melhoria", texto: "O Jarvas passa a responder só sobre o seu estabelecimento e sobre como usar o sistema. Pergunta de outro assunto não é respondida e conta no limite do dia, e o painel avisa isso antes." },
+      { tipo: "melhoria", texto: "Quando a pergunta é sobre uma tela do sistema, o Jarvas explica o caminho com os nomes que aparecem na tela." },
+      { tipo: "melhoria", texto: "Quando o Jarvas fica fora do ar por um problema na conta da IA, a tela diz isso, sem pedir para tentar de novo, e a equipe de suporte é avisada." },
+      { tipo: "interno", texto: "O Jarvas passou a usar um modelo de IA mais novo e mais barato." },
+      { tipo: "melhoria", texto: "O Jarvas passa a contar o dia no horário do seu estabelecimento, deixa as vendas canceladas de fora e responde quanto tem na gaveta, quanto entrou no Pix, o que vence esta semana e como está a semana contra a passada." },
+      { tipo: "melhoria", texto: "Quando o Jarvas não consegue ler os números, ele avisa em vez de dizer zero. E ele respeita as permissões de cada pessoa: quem não vê o Financeiro não recebe as contas pela conversa." },
+    ],
+  },
+  {
     data: "2026-12-21",
     titulo: "Jarvas novo pronto por dentro, só sobre o estabelecimento e com os números certos",
     itens: [

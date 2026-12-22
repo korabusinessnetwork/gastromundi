@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { montarItemCombo, montarItemProdutoEscolhas, itensQueVemNoCombo } from "@/features/cardapio/regras/combos";
@@ -69,32 +69,6 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
   // filtro sem resultado.
   const catalogoVazio = vendaveis.length === 0 && combos.length === 0;
 
-  // Arrastar-para-rolar a barra de categorias: quando há categorias demais
-  // elas transbordam e somem à direita (ex. nomes longos). No mouse não dá
-  // para rolar na horizontal, então o operador não alcança as escondidas.
-  // Aqui, segurar e arrastar a barra rola até elas. Só mouse — no toque o
-  // scroll nativo já resolve. `moveu` distingue arrasto de clique para não
-  // trocar de categoria sem querer ao arrastar.
-  const filtroRef = useRef(null);
-  const arrasto   = useRef({ ativo: false, startX: 0, startScroll: 0, moveu: false });
-
-  const iniciarArrasto = (e) => {
-    if (e.pointerType !== "mouse" || !filtroRef.current) return;
-    arrasto.current = {
-      ativo: true, moveu: false,
-      startX: e.clientX, startScroll: filtroRef.current.scrollLeft,
-    };
-  };
-  const moverArrasto = (e) => {
-    const a = arrasto.current;
-    if (!a.ativo || !filtroRef.current) return;
-    const dx = e.clientX - a.startX;
-    if (Math.abs(dx) > 4) a.moveu = true;
-    filtroRef.current.scrollLeft = a.startScroll - dx;
-  };
-  const fimArrasto = () => { arrasto.current.ativo = false; };
-  const selecionarCat = (cat) => { if (!arrasto.current.moveu) setCatAtiva(cat); };
-
   const filtrados = buscando
     ? filtrarPorBusca(vendaveis, busca)
     : catAtiva === "Todos"
@@ -137,9 +111,8 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
       }}
     >
 
-      {/* Filtro de categorias — arrastável para alcançar as que transbordam.
-          Sem produto nenhum a barra teria só o chip "Todos", que não filtra
-          nada: some para não competir com a orientação de cadastro. */}
+      {/* Busca de produto. Sem produto nenhum, a busca e o menu de categorias
+          somem para não competir com a orientação de cadastro. */}
       {!catalogoVazio && (
       <div className="produto-grid__busca">
         <LuSearch size={18} aria-hidden="true" className="produto-grid__busca-icone" />
@@ -163,27 +136,24 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
       </div>
       )}
 
+      {/* Só o botão Categorias (pedido do dono, 2026-12-22): com dezenas de
+          categorias, a fileira ao lado mostrava as primeiras e escondia o
+          resto. A categoria escolhida fica à vista ao lado do botão, e um
+          toque nela volta a mostrar todos os produtos. */}
       {!catalogoVazio && !buscando && (
       <div className="produto-grid__barra">
-      <CategoriasMenu categorias={categorias} ativa={catAtiva} onEscolher={setCatAtiva} />
-      <div
-        ref={filtroRef}
-        className="produto-grid__filtro"
-        onPointerDown={iniciarArrasto}
-        onPointerMove={moverArrasto}
-        onPointerUp={fimArrasto}
-        onPointerLeave={fimArrasto}
-      >
-        {categorias.map(cat => (
+        <CategoriasMenu categorias={categorias} ativa={catAtiva} onEscolher={setCatAtiva} />
+        {catAtiva !== "Todos" && (
           <button
-            key={cat}
-            onClick={() => selecionarCat(cat)}
-            className={`produto-grid__chip${catAtiva === cat ? " produto-grid__chip--ativo" : ""}`}
+            type="button"
+            onClick={() => setCatAtiva("Todos")}
+            aria-label={`Mostrando ${catAtiva}. Toque para ver todos os produtos`}
+            className="produto-grid__cat-ativa"
           >
-            {cat}
+            <span className="produto-grid__cat-ativa-nome">{catAtiva}</span>
+            <LuX size={16} aria-hidden="true" />
           </button>
-        ))}
-      </div>
+        )}
       </div>
       )}
 
