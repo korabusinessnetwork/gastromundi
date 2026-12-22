@@ -113,6 +113,95 @@ Mágica"]` como ausente (todos os nomes reais já batiam com o código) e o crit
 **Verificação:** `npm run lint` sem erro; `npm test` com 567 arquivos e 8634 testes verdes; `npm run build`
 limpo. Sem migration, sem cenário de banco.
 
+## 5b. Ajuste 1 da revisão
+A revisão independente achou que os artigos foram escritos sobre a base `5b113d4f`, e que a `main` já tinha as
+rodadas 230 a 236 (`e9c8494a`). Com a `main` junta, o teste continuava verde, porque só conferia se o nome
+existe, mas alguns artigos passavam a ensinar errado ou deixavam de fora a ação principal da tela. Conferido
+no código, ponto por ponto, depois de juntar a `origin/main` na branch por merge:
+
+**Obrigatório, artigos atualizados com as telas novas:**
+- `vendas-receber`: com a chave Pix cadastrada, tocar em Pix mostra o QR Code com o valor exato, o botão
+  “Copiar código” e o lembrete de conferir no banco; o botão de receber passa a dizer “Recebi o Pix de” e o
+  valor (`PainelPagamento.jsx`, `pix/QrPix.jsx`, `useCobrancaPix.js`). Na conta dividida, um QR Code aberto por
+  vez, com “Mostrar QR Code de” e “Esconder QR Code”, e o botão final com “Recebi”. A dica diz onde se cadastra
+  a chave (Configurações, Meios de Pagamento, “Pix com QR Code”, só o administrador), quem vê o QR Code (caixa,
+  gerente e administrador, `QUEM_LE_A_CHAVE_PIX`) e que sem chave, ou com o Pix na maquininha, nada muda.
+- `cardapio-tirar-do-cardapio`: seção nova que separa o “acabou hoje” (aviso da cozinha, volta sozinho ou com o
+  “Voltou”) do desabilitar (decisão do cadastro, não volta sozinho), e seção do selo “Acabou”, com o aviso
+  “Acabou, fora da venda”, os dois prazos, o “Voltou” para quem tem a permissão Cozinha e o efeito de tocar no
+  selo, que desabilita (`ProdutosView.jsx`, `produtos/AvisoAcabou.jsx`, `regras/acabou.js`). A dica que mandava
+  desabilitar o produto que acabou saiu.
+- `cozinha-painel-de-producao`: seções novas para avisar que acabou (tocar no item, “Acabou?”, “Acabou, só
+  hoje”, “Acabou, até eu avisar”, “O que acabou?” no combo) e para a faixa “Acabou hoje” com o “Voltou” e o
+  “Deixar fora até eu avisar” (`CozinhaView.jsx`, `componentes/JanelaAcabou.jsx`, `FaixaAcabou.jsx`,
+  `RotuloAcabou.jsx`, `useAvisosDaCozinha.js`); a seção do celular diz que funciona igual.
+- `vendas-buscar-produto`: seção do produto que acabou, com o cartão travado e o aviso no lugar do preço, o
+  combo travado, o Enter que não põe no pedido e o “Fora da venda” do seletor (`ProductGrid.jsx`,
+  `SeletorEscolhas.jsx`, `useSelecaoDeEscolhas.js`).
+- `estoque-importar-nota-xml`: seção nova dos preços da nota, com “O que mudou de preço nesta nota”, “Pratos
+  que mudam de custo”, o botão que começa com “Atualizar o custo” e o “Confira antes, estes não mudam sozinhos”
+  com “Abrir Ficha Técnica” (`NotaAssistenteXml.jsx`, `PrecosDaNota.jsx`). A nota manual passa pelo mesmo
+  passo, porque segue para o mesmo assistente.
+- `estoque-ficha-tecnica`: o ingrediente escolhido da lista já vem com o custo da última compra lançada por
+  nota, com “Última compra em” na linha, e fica vazio quando a unidade não converte ou o preço parece errado
+  (`FichasTecnicasTab.jsx`, `useCustoDaUltimaCompra.js`). A dica liga a ficha à importação da nota.
+- `caixa-abrir`: seções novas para abrir pela própria Frente de Caixa e pelo celular. **Discordância parcial,
+  com prova:** a revisão disse que a tela “Caixa fechado” agora tem o botão “Abrir caixa”. No computador, isso
+  vale só para o estabelecimento que ainda não fez a primeira venda (`abreCaixaDaqui` em
+  `pdv/desktop/index.jsx` depende de `guia.caixaPorAbrir`, que é `guia.mostra && !caixaAberto` em
+  `usePrimeirosPassos.js`), e com os “Primeiros passos” abertos o botão fica no quadro, só quando chega a vez
+  do caixa (`PrimeirosPassos.jsx`, `PassoDaVez.jsx`). Depois da primeira venda, o aviso do computador continua
+  mandando para o “Abrir Caixa” do menu. Na tela estreita da Frente de Caixa e no aviso “Caixa fechado” do
+  celular (`Guarda.jsx`, `MobilePage.jsx`), o botão aparece para quem pode abrir (`podeAbrirOCaixa`), e some
+  sem internet. O artigo diz exatamente isso.
+
+**Também conferido e acertado (o revisor listou `FaltamVendasModal`):** a janela “Faltam as vendas de hoje
+nesta tela” (rodada 235) entra no lugar do fechamento, da retirada e do saldo do dia quando as vendas ainda
+não vieram do banco (`DesktopLayout.jsx`, `pdv/desktop/index.jsx`, `CaixaProvider.jsx`). Entrou em
+`caixa-fechar` e em `caixa-sem-internet`, com “Recarregar” e “Agora não”. `cardapio-combos` e
+`cardapio-grupos-de-escolha` ganharam uma frase na dica sobre o combo e a opção que acabou
+(`regras/acabou.js`, `dados/gruposEscolha.js`).
+
+**Menores corrigidos:**
+- `caixa-fechar`: o pedido do delivery ainda não entregue conta no menu e trava o “Fechar Caixa”
+  (`useSidebar.js`, `pending.filter(o => o.status !== "closed")`), mas não aparece na aba “Comandas abertas”
+  (`usePdv.js` usa `comandasDoSalao`). O artigo diz isso e manda para a tela “Delivery”; nada do delivery foi
+  mexido.
+- `estoque-dar-entrada` e `estoque-compras`: os dois pontos que mandam para a Gestão dizem que ela aparece para
+  quem tem acesso às Configurações, por padrão só o administrador (`telaDoApp("admin", AdminPage,
+  "configuracoes")`), e o que o gerente faz no lugar.
+- O teste lê a árvore de sintaxe (`@babel/parser`, como `travessaoGuard.test.js` e o guarda da 226) e não o
+  texto cru: comentário não conta mais, e os espaços de um texto JSX quebrado em linhas são juntados. Um corte
+  por expressão regular não serviria, porque `"image/*"` em `deliveryFotos.js` abriria um comentário falso. A
+  busca também deixa de fora `pages/apex/`, `src/test/` e `features/jarvas/regras/respostasProntas.js`, que
+  descrevem o sistema em vez de desenhar a tela (a mesma lista do guarda da 226). Todos os nomes continuaram
+  achados.
+
+**Limite que fica registrado:** o teste prova que o nome existe, e não que a tela ainda funciona como o artigo
+diz. Mudou o comportamento de uma tela, releia o artigo dela. A lista `ACOES_PRINCIPAIS` do teste guarda o
+mínimo que cada artigo de tela mudada tem de citar; ela pega o artigo que perdeu a ação principal, mas não o
+que continua citando um comportamento antigo com nomes que ainda existem.
+
+### Critérios novos
+11. O texto das telas deixa o comentário de fora e junta os espaços (`"image/*"` dentro de string não abre
+    comentário). Prova: T "o texto das telas deixa o comentário de fora e junta os espaços".
+12. Cada artigo de tela que mudou cita a ação principal dela: `caixa-abrir`, `caixa-fechar`,
+    `caixa-sem-internet`, `vendas-receber`, `vendas-buscar-produto`, `cardapio-tirar-do-cardapio`,
+    `cozinha-painel-de-producao`, `estoque-importar-nota-xml` e `estoque-ficha-tecnica`. Prova: T "cada artigo
+    cita a ação principal da tela dele".
+13. O critério 7 vale com a busca na árvore de sintaxe: 312 nomes diferentes, todos achados fora de comentário.
+14. O guarda da 226 (`src/lib/manuaisRotulosGuard.test.js`, branch `rodada-226-ajuste1`, `d0d1c4bf`) aprova
+    estes artigos. Prova: rodado numa worktree de rascunho com os arquivos da 226 e os cinco arquivos desta
+    rodada, 10 arquivos e 85 testes verdes; a worktree foi apagada.
+
+**Visto falhando antes:** com `textosDaFonte` ainda devolvendo o texto cru, o critério 11 reprovou em “Salvar
+tudo” (espaços não juntados) e, com os espaços juntados, em “Botão do comentário” (comentário contado). O
+critério 12 reprovou listando 21 ações ausentes, entre elas `caixa-abrir: Abrir caixa`, `vendas-receber:
+Recebi o Pix de` e `cozinha-painel-de-producao: Acabou?`. Depois do ajuste, os 12 casos passam.
+
+**Verificação do ajuste 1 (com a `main` `e9c8494a` junta por merge):** `npm run lint` sem erro; `npm test` com
+631 arquivos e 9953 testes verdes; `npm run build` limpo. Sem migration, sem cenário de banco.
+
 ## 6. Edge cases
 - **Botão renomeado no código**: T reprova e lista o nome que sumiu; quem renomeia corrige o manual junto.
 - **Nome que só existe nas notas de atualização**: não vale (a pasta do site fica fora da busca).
@@ -149,6 +238,19 @@ três rodadas.
    aba Mesas) e a impressão automática (Configurações, aba Impressão), que são da área de configurações da
    228; o prazo exato do Desfazer da importação pelo PDF (o artigo manda ler o prazo na tela).
 6. **O guarda de aspas da 226** pode ter regra diferente da daqui. O integrador roda os dois com tudo junto.
+   No ajuste 1 ele foi rodado contra a `rodada-226-ajuste1` (`d0d1c4bf`) e aprovou (critério 14).
+7. **O teste não pega mudança de comportamento (ajuste 1).** Ele confere que o nome existe, fora de
+   comentário, e que os artigos das telas que mudaram citam a ação principal (`ACOES_PRINCIPAIS`). Uma tela
+   que muda o jeito de funcionar mantendo os mesmos nomes passa verde com o artigo antigo. Quem mexer numa tela
+   citada aqui relê o artigo dela; a tabela da seção 9 diz qual artigo leu qual arquivo.
+8. **Pix com QR Code e Acabou dependem do banco (ajuste 1).** Os artigos descrevem as telas da `main`, que
+   pedem as migrations `20270301` (chave Pix) e `20270302` (Acabou). Sem elas aplicadas, a cozinha não deixa
+   tocar no item e o QR Code não aparece, e os artigos ensinariam um botão que não está na tela. O integrador
+   confere que as duas estão em produção antes de a página de manuais subir.
+9. **Não documentados nesta parte (ajuste 1):** o cadastro da chave Pix em si (Configurações, Meios de
+   Pagamento, quadro “Pix com QR Code”, com “Cadastrar chave Pix”, “Testar QR Code” e “Trocar chave”), que é
+   da área de configurações da 228; o QR Code na venda rápida do celular; e o passo a passo dos “Primeiros
+   passos” além do “Abrir caixa”.
 
 ## 9. Artigos e de onde saíram os nomes
 Caminhos relativos a `src/`.
@@ -156,21 +258,21 @@ Caminhos relativos a `src/`.
 ### caixa
 | Artigo | Telas lidas |
 | --- | --- |
-| `caixa-abrir` | `components/desktop/Sidebar.jsx`, `app/hooks/useSidebar.js`, `components/desktop/sidebar/apoio.js`, `features/caixa/desktop/AberturaCaixaModal.jsx`, `pages/desktop/DesktopLayout.jsx`, `features/pdv/desktop/index.jsx`, `features/caixa/regras/caixaNoBanco.js` |
-| `caixa-fechar` | `components/desktop/Sidebar.jsx`, `features/caixa/desktop/FechamentoModal.jsx`, `features/caixa/desktop/ImprimirComprovanteCaixa.jsx`, `features/caixa/regras/conferenciaFechamento.js`, `features/caixa/regras/caixa.js`, `features/pdv/desktop/index.jsx` |
+| `caixa-abrir` | `components/desktop/Sidebar.jsx`, `app/hooks/useSidebar.js`, `components/desktop/sidebar/apoio.js`, `features/caixa/desktop/AberturaCaixaModal.jsx`, `pages/desktop/DesktopLayout.jsx`, `features/pdv/desktop/index.jsx`, `features/caixa/regras/caixaNoBanco.js`, `features/configuracoes/desktop/PrimeirosPassos.jsx`, `features/configuracoes/desktop/PassoDaVez.jsx`, `features/configuracoes/hooks/usePrimeirosPassos.js`, `features/configuracoes/hooks/useJanelaAbrirCaixa.js`, `features/configuracoes/regras/primeirosPassos.js`, `pages/MobilePage.jsx`, `pages/mobile/chrome/Guarda.jsx` |
+| `caixa-fechar` | `components/desktop/Sidebar.jsx`, `features/caixa/desktop/FechamentoModal.jsx`, `features/caixa/desktop/ImprimirComprovanteCaixa.jsx`, `features/caixa/regras/conferenciaFechamento.js`, `features/caixa/regras/caixa.js`, `features/pdv/desktop/index.jsx`, `features/caixa/desktop/FaltamVendasModal.jsx`, `pages/desktop/DesktopLayout.jsx`, `app/hooks/useSidebar.js`, `features/pdv/hooks/usePdv.js`, `features/delivery/dados/deliveryPedidos.js` (só leitura) |
 | `caixa-retirada-e-reforco` | `components/desktop/Sidebar.jsx`, `features/caixa/desktop/MovimentoCaixaModal.jsx`, `features/caixa/regras/caixaMovimentos.js`, `features/caixa/regras/movimentoNoBanco.js`, `features/configuracoes/desktop/GeralTab.jsx`, `features/configuracoes/desktop/apoio.jsx` |
 | `caixa-saldo-do-dia` | `features/pdv/desktop/pdv/CabecalhoPdv.jsx`, `features/pdv/desktop/pdv/SaldoModal.jsx` |
-| `caixa-sem-internet` | `components/shared/IndicadorRede.jsx`, `features/pdv/desktop/checkout/PainelPagamento.jsx`, `features/caixa/regras/caixaNoBanco.js`, `features/caixa/regras/movimentoNoBanco.js`, `features/caixa/regras/descontoNoBanco.js`, `features/comandas/regras/cancelamentoNaComanda.js`, `features/caixa/desktop/AvisoVendasGuardadas.jsx`, `features/caixa/desktop/VendaGuardada.jsx`, `context/ComandasProvider.jsx`, `lib/offline/filaApp.js` |
+| `caixa-sem-internet` | `components/shared/IndicadorRede.jsx`, `features/pdv/desktop/checkout/PainelPagamento.jsx`, `features/caixa/regras/caixaNoBanco.js`, `features/caixa/regras/movimentoNoBanco.js`, `features/caixa/regras/descontoNoBanco.js`, `features/comandas/regras/cancelamentoNaComanda.js`, `features/caixa/desktop/AvisoVendasGuardadas.jsx`, `features/caixa/desktop/VendaGuardada.jsx`, `context/ComandasProvider.jsx`, `lib/offline/filaApp.js`, `features/caixa/desktop/FaltamVendasModal.jsx`, `context/CaixaProvider.jsx` |
 
 ### vendas
 | Artigo | Telas lidas |
 | --- | --- |
 | `vendas-abrir-comanda` | `features/pdv/desktop/index.jsx`, `features/pdv/desktop/ComandaGrid.jsx`, `features/pdv/desktop/pdv/ModalNovaComanda.jsx`, `features/pdv/desktop/pdv/ModalEscolherMesa.jsx`, `features/pdv/desktop/MesaMapView.jsx`, `features/pdv/desktop/CartPanel.jsx`, `features/pdv/desktop/pdv/CabecalhoPdv.jsx`, `features/pdv/desktop/pdv/ConfirmarVoltar.jsx`, `features/pdv/hooks/usePdv.js`, `features/configuracoes/desktop/apoio.jsx` |
-| `vendas-buscar-produto` | `features/pdv/desktop/ProductGrid.jsx`, `features/cardapio/desktop/CategoriasMenu.jsx`, `features/pdv/regras/buscaProduto.js`, `features/pdv/hooks/useAtalhosDeTecla.js`, `features/pdv/desktop/SeletorEscolhas.jsx` |
+| `vendas-buscar-produto` | `features/pdv/desktop/ProductGrid.jsx`, `features/cardapio/desktop/CategoriasMenu.jsx`, `features/pdv/regras/buscaProduto.js`, `features/pdv/hooks/useAtalhosDeTecla.js`, `features/pdv/desktop/SeletorEscolhas.jsx`, `features/pdv/hooks/useSelecaoDeEscolhas.js`, `features/cardapio/regras/acabou.js`, `features/cardapio/regras/categoriasProduto.js` |
 | `vendas-cliente-na-comanda` | `features/pdv/desktop/pdv/CabecalhoPdv.jsx`, `features/pdv/desktop/ClienteComandaModal.jsx`, `features/pdv/desktop/ClienteFiadoSelector.jsx`, `features/pdv/hooks/useCheckout.js` |
 | `vendas-transferir` | `features/pdv/desktop/pdv/CabecalhoPdv.jsx`, `features/pdv/desktop/pdv/ModalTransferirItens.jsx`, `features/pdv/acoesTransferencia.js`, `features/pdv/desktop/pdv/ModalEscolherMesa.jsx` |
 | `vendas-reimprimir` | `features/pdv/desktop/BotaoReimprimirVia.jsx`, `features/pdv/desktop/CartPanel.jsx`, `features/pdv/desktop/ImpressaoAcoes.jsx`, `features/pdv/desktop/checkout/VendaConcluida.jsx`, `features/admin/desktop/apoio.jsx` |
-| `vendas-receber` | `features/pdv/desktop/CartPanel.jsx`, `features/pdv/desktop/CheckoutView.jsx`, `features/pdv/desktop/checkout/PainelPagamento.jsx`, `features/pdv/desktop/checkout/ResumoPedido.jsx`, `features/pdv/desktop/checkout/VendaConcluida.jsx`, `features/pdv/hooks/useCheckout.js`, `constants/metodosPagamento.js`, `features/configuracoes/desktop/GeralTab.jsx`, `features/configuracoes/desktop/apoio.jsx` |
+| `vendas-receber` | `features/pdv/desktop/CartPanel.jsx`, `features/pdv/desktop/CheckoutView.jsx`, `features/pdv/desktop/checkout/PainelPagamento.jsx`, `features/pdv/desktop/checkout/ResumoPedido.jsx`, `features/pdv/desktop/checkout/VendaConcluida.jsx`, `features/pdv/hooks/useCheckout.js`, `constants/metodosPagamento.js`, `features/configuracoes/desktop/GeralTab.jsx`, `features/configuracoes/desktop/apoio.jsx`, `features/pdv/pix/QrPix.jsx`, `features/pdv/pix/CadastroChavePix.jsx`, `features/pdv/hooks/useCobrancaPix.js`, `features/caixa/hooks/useChavePix.js`, `features/caixa/regras/chavePix.js`, `features/pdv/regras/pixNaMaquininha.js` |
 | `vendas-desconto-acrescimo` | `features/pdv/desktop/CheckoutView.jsx`, `features/pdv/desktop/checkout/PopupAjuste.jsx`, `features/pdv/desktop/checkout/ResumoPedido.jsx`, `features/caixa/regras/descontoNoBanco.js`, `features/caixa/regras/vendas.js` |
 | `vendas-cancelar-item` | `features/pdv/desktop/CartPanel.jsx`, `features/pdv/desktop/checkout/ResumoPedido.jsx`, `features/pdv/desktop/checkout/PopupRemocao.jsx` |
 | `vendas-cancelar-comanda` | `features/pdv/desktop/pdv/CabecalhoPdv.jsx`, `features/pdv/desktop/pdv/ModalCancelarComanda.jsx`, `features/pdv/desktop/pdv/ConfirmarCancelarPedido.jsx`, `features/pdv/desktop/ComandaGrid.jsx` |
@@ -183,7 +285,7 @@ Caminhos relativos a `src/`.
 | --- | --- |
 | `cardapio-cadastrar-produto` | `features/cardapio/desktop/ProdutosView.jsx`, `features/cardapio/desktop/produtos/ModalCadastroProduto.jsx`, `features/cardapio/desktop/produtos/SeletorCategoria.jsx`, `features/cardapio/desktop/produtos/TipoDaCategoriaNoProduto.jsx`, `features/cardapio/desktop/produtos/EscolhaTipoRadar.jsx`, `features/cardapio/desktop/produtos/CategoriasComBusca.jsx`, `features/cardapio/hooks/useProdutos.js`, `app/hooks/useSidebar.js`, `features/configuracoes/desktop/apoio.jsx` |
 | `cardapio-categorias` | `features/cardapio/desktop/ProdutosView.jsx`, `features/cardapio/desktop/produtos/ModalCategorias.jsx`, `features/cardapio/desktop/produtos/ConfirmarExclusaoCategoria.jsx`, `features/cardapio/regras/produto.js` |
-| `cardapio-tirar-do-cardapio` | `features/cardapio/desktop/ProdutosView.jsx`, `features/cardapio/desktop/produtos/ConfirmarExclusaoProduto.jsx` |
+| `cardapio-tirar-do-cardapio` | `features/cardapio/desktop/ProdutosView.jsx`, `features/cardapio/desktop/produtos/ConfirmarExclusaoProduto.jsx`, `features/cardapio/desktop/produtos/AvisoAcabou.jsx`, `features/cardapio/regras/acabou.js`, `features/cardapio/hooks/useProdutos.js` |
 | `cardapio-insumo-e-producao` | `features/cardapio/desktop/ProdutosView.jsx`, `features/cardapio/desktop/produtos/ModalCadastroProduto.jsx` |
 | `cardapio-subprodutos` | `features/cardapio/desktop/SubprodutosView.jsx`, `features/cardapio/regras/saldoDoSubproduto.js`, `features/estoque/regras/liberacaoEstoque.js` |
 | `cardapio-combos` | `features/cardapio/desktop/CombosView.jsx`, `features/cardapio/desktop/combos/ModalCombo.jsx` |
@@ -196,12 +298,12 @@ Caminhos relativos a `src/`.
 | `estoque-dar-entrada` | `features/estoque/desktop/EstoqueView.jsx`, `features/estoque/desktop/PopupAutorizacaoEstoque.jsx`, `features/estoque/hooks/useEstoque.js`, `features/estoque/regras/liberacaoEstoque.js`, `features/admin/desktop/apoio.jsx` |
 | `estoque-contar-e-corrigir` | `features/estoque/desktop/EstoqueView.jsx`, `features/estoque/hooks/useEstoque.js`, `pages/mobile/modulos/estoque/EstoqueModulo.jsx`, `pages/mobile/modulos/estoque/LiberacaoDaContagem.jsx`, `pages/mobile/chrome/BottomNav.jsx`, `pages/mobile/pagina/apoio.jsx` |
 | `estoque-minimo-e-aviso` | `features/estoque/desktop/EstoqueView.jsx`, `features/estoque/desktop/apoio.js`, `features/estoque/regras/estoqueSituacao.js`, `features/pdv/desktop/index.jsx` |
-| `estoque-importar-nota-xml` | `features/admin/desktop/apoio.jsx`, `features/estoque/desktop/NotasFiscaisTab.jsx`, `features/estoque/desktop/notasFiscais/NotaLista.jsx`, `features/estoque/desktop/notasFiscais/NotaAssistenteXml.jsx`, `features/estoque/desktop/notasFiscais/VinculaRow.jsx`, `features/estoque/desktop/notasFiscais/NotaManual.jsx`, `features/estoque/hooks/useNotasFiscais.js` |
-| `estoque-ficha-tecnica` | `features/admin/desktop/FichasTecnicasTab.jsx`, `features/admin/desktop/ModalBase.jsx`, `features/admin/desktop/AddBtn.jsx`, `features/relatorios/desktop/DesempenhoReport.jsx` |
+| `estoque-importar-nota-xml` | `features/admin/desktop/apoio.jsx`, `features/estoque/desktop/NotasFiscaisTab.jsx`, `features/estoque/desktop/notasFiscais/NotaLista.jsx`, `features/estoque/desktop/notasFiscais/NotaAssistenteXml.jsx`, `features/estoque/desktop/notasFiscais/VinculaRow.jsx`, `features/estoque/desktop/notasFiscais/NotaManual.jsx`, `features/estoque/hooks/useNotasFiscais.js`, `features/estoque/desktop/notasFiscais/PrecosDaNota.jsx` |
+| `estoque-ficha-tecnica` | `features/admin/desktop/FichasTecnicasTab.jsx`, `features/admin/desktop/ModalBase.jsx`, `features/admin/desktop/AddBtn.jsx`, `features/relatorios/desktop/DesempenhoReport.jsx`, `features/admin/hooks/useCustoDaUltimaCompra.js`, `features/estoque/dados/compras.js` |
 | `estoque-fornecedores` | `features/admin/desktop/FornecedoresTab.jsx`, `features/admin/desktop/DeleteConfirm.jsx`, `features/estoque/desktop/notasFiscais/NotaAssistenteXml.jsx` |
 | `estoque-compras` | `features/admin/desktop/ComprasTab.jsx`, `features/admin/desktop/apoio.jsx`, `features/admin/dados/administrativo.js` |
 
 ### cozinha
 | Artigo | Telas lidas |
 | --- | --- |
-| `cozinha-painel-de-producao` | `features/cozinha/desktop/CozinhaView.jsx`, `features/cozinha/dados/cozinha.js`, `features/cozinha/hooks/usePedidosCozinha.js`, `app/hooks/useSidebar.js`, `pages/mobile/pagina/apoio.jsx`, `pages/mobile/modulos/cozinha/CozinhaModulo.jsx`, `constants/roles.js` |
+| `cozinha-painel-de-producao` | `features/cozinha/desktop/CozinhaView.jsx`, `features/cozinha/dados/cozinha.js`, `features/cozinha/hooks/usePedidosCozinha.js`, `app/hooks/useSidebar.js`, `pages/mobile/pagina/apoio.jsx`, `pages/mobile/modulos/cozinha/CozinhaModulo.jsx`, `constants/roles.js`, `features/cozinha/componentes/AvisosDaCozinha.jsx`, `features/cozinha/componentes/JanelaAcabou.jsx`, `features/cozinha/componentes/FaixaAcabou.jsx`, `features/cozinha/componentes/RotuloAcabou.jsx`, `features/cozinha/hooks/useAvisosDaCozinha.js` |

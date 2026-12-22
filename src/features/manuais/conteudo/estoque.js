@@ -37,6 +37,7 @@ export const MANUAIS = [
         titulo: "Mercadoria com nota do fornecedor",
         passos: [
           "Para somar tudo de uma nota de uma vez, use a importação da nota em “Gestão”, “Notas de Entrada”.",
+          "A “Gestão” aparece para quem tem acesso às Configurações, por padrão só o administrador. Se você é gerente e não vê a Gestão no menu, peça ao administrador para importar a nota, ou dê a entrada aqui, produto por produto.",
         ],
       },
     ],
@@ -120,6 +121,16 @@ export const MANUAIS = [
         dica: "Item sem vínculo é ignorado e não entra no estoque. A mesma nota não entra duas vezes: a tela avisa com “Nota já importada” e não deixa continuar.",
       },
       {
+        titulo: "Os preços da nota e o custo dos pratos",
+        passos: [
+          "Logo abaixo de “Nota importada com sucesso!”, a tela compara o preço de cada produto com a última compra. Quando algo mudou, aparece “O que mudou de preço nesta nota”, com quanto subiu ou baixou e quantos pratos usam o produto.",
+          "Em “Pratos que mudam de custo”, cada prato com ficha técnica mostra o custo da porção antes e depois. Só o custo muda, o preço de venda continua o mesmo.",
+          "Desmarque o prato que não quer mudar e toque no botão que começa com “Atualizar o custo”. Aparece quantos pratos foram atualizados.",
+          "Em “Confira antes, estes não mudam sozinhos”, ficam os ingredientes que o sistema não consegue converter, como a ficha em grama e o estoque em caixa. Toque em “Abrir Ficha Técnica” e corrija o custo à mão.",
+        ],
+        dica: "Os valores são os da nota, sem frete, impostos e descontos. Atualize ou desmarque os pratos antes de abrir a Ficha Técnica, porque abrir fecha a lista. A nota já está gravada, e nada neste quadro a desfaz.",
+      },
+      {
         titulo: "Nota sem XML",
         passos: [
           "Toque em “Nova nota manual”.",
@@ -144,9 +155,12 @@ export const MANUAIS = [
           "Em “Gestão”, toque em “Ficha Técnica” e em “Nova Ficha”.",
           "Em “Produto vinculado”, busque e escolha o prato do cardápio. A categoria vem junto.",
           "Em “Rendimento”, diga quantas porções a receita rende.",
-          "Adicione os ingredientes tocando nos itens da lista ao lado, ou em “Adicionar manualmente”. Para cada um, preencha a quantidade, a unidade e o custo por unidade.",
+          "Adicione os ingredientes tocando nos itens da lista ao lado, ou em “Adicionar manualmente”. Para cada um, preencha a quantidade e a unidade.",
+          "O ingrediente escolhido da lista já vem com o custo por unidade da última compra lançada por nota, e a linha mostra “Última compra em” com a data e o preço. Confira e troque se precisar.",
+          "Se a unidade da ficha for uma que o sistema não sabe converter, ou se o preço da nota parecer errado, o custo fica vazio e a linha diz por quê. Digite o custo de 1 unidade.",
           "Escreva o “Modo de preparo”, se quiser, e toque em “Salvar”.",
         ],
+        dica: "O ingrediente digitado à mão, em “Adicionar manualmente”, não busca a última compra: o custo dele é sempre digitado.",
       },
       {
         titulo: "Ler a ficha",
@@ -155,7 +169,7 @@ export const MANUAIS = [
           "Para cada ingrediente, mostra o “Necessário” e o que há “Em estoque”.",
           "Para mudar, toque no lápis do cartão.",
         ],
-        dica: "A ficha serve para custo e conferência, e o custo por porção entra na margem dos produtos nos relatórios. Vender o prato baixa o próprio produto, e não os ingredientes da ficha.",
+        dica: "A ficha serve para custo e conferência, e o custo por porção entra na margem dos produtos nos relatórios. Vender o prato baixa o próprio produto, e não os ingredientes da ficha. Quando uma nota de entrada muda o preço de um ingrediente, a própria importação da nota oferece atualizar o custo dos pratos.",
       },
     ],
   },
@@ -196,7 +210,7 @@ export const MANUAIS = [
           "Marque a situação: “Pendente”, “Pago” ou “Cancelado”.",
           "Toque em “Salvar”. Para mudar depois, toque em “Editar”, na linha da compra.",
         ],
-        dica: "O registro da compra não mexe no estoque. Quando a mercadoria chegar, dê a entrada no Estoque ou importe a nota em “Notas de Entrada”.",
+        dica: "O registro da compra não mexe no estoque. Quando a mercadoria chegar, dê a entrada no Estoque ou importe a nota em “Notas de Entrada”, aqui mesmo na Gestão. A “Gestão” aparece para quem tem acesso às Configurações, por padrão só o administrador; o gerente dá a entrada pela tela de Estoque.",
       },
     ],
   },

@@ -76,6 +76,16 @@ export const MANUAIS = [
           "Os combos aparecem ao lado do produto principal, com a marca “COMBO”. O combo de montar, sem produto principal, fica na categoria “Combos”.",
         ],
       },
+      {
+        titulo: "Produto que acabou",
+        passos: [
+          "Quando a cozinha avisa que um produto acabou, o cartão dele continua na grade, travado, com “Acabou” e quem avisou no lugar do preço. Tocar nele não põe nada no pedido.",
+          "O combo que leva esse produto também trava, e o cartão diz qual parte acabou.",
+          "Na busca, apertar Enter no produto que acabou não põe ele no pedido. O cartão com o aviso é a resposta.",
+          "Se a janela de escolhas estava aberta quando o produto acabou, o botão dela vira “Fora da venda” e não deixa adicionar. Se acabou só uma das opções, ela sai da lista e a janela avisa.",
+        ],
+        dica: "Quando o produto volta, quem tem a permissão Cozinha toca em “Voltou”, no painel da cozinha ou no Cadastro Produtos. O manual do painel da cozinha explica.",
+      },
     ],
   },
   {
@@ -192,9 +202,20 @@ export const MANUAIS = [
           "Em “Forma de Pagamento”, toque na forma que o cliente vai usar. Aparecem as formas ligadas em “Configurações”, aba “Meios de Pagamento”.",
           "Depois de escolher, a forma fica numa linha só. Para mudar, toque em “Trocar”.",
           "Em dinheiro, toque em “Valor exato” ou na nota que o cliente entregou, ou digite em “Valor recebido”. O “Troco” aparece logo abaixo.",
-          "Toque no botão verde que começa com “Receber”, com o total e a forma escolhida.",
+          "Toque no botão verde de receber. Ele começa com “Receber”, com o total e a forma escolhida. No Pix com QR Code, explicado abaixo, ele diz “Recebi o Pix de” e o valor.",
         ],
         dica: "Se o dinheiro recebido for menor que o total, o botão fica travado e a tela diz quanto falta.",
+      },
+      {
+        titulo: "Receber em Pix com QR Code",
+        passos: [
+          "Se o estabelecimento cadastrou a chave Pix, tocar em “Pix” mostra o QR Code com o valor exato da conta e o nome de quem recebe. O cliente lê o código com o aplicativo do banco dele.",
+          "Se o cliente pedir o código em texto, toque em “Copiar código” e mande para ele.",
+          "Confira se o dinheiro entrou no aplicativo do banco do estabelecimento, e nunca pelo comprovante que o cliente mostra.",
+          "Com o dinheiro na conta, toque no botão verde, que agora diz “Recebi o Pix de” e o valor.",
+          "Na conta dividida, escolher Pix numa parte abre o QR Code com o valor daquela parte. Fica um QR Code aberto por vez, para cada cliente ler o seu: toque em “Mostrar QR Code de” na parte seguinte, ou em “Esconder QR Code” para fechar. O botão final passa a dizer “Recebi” em vez de “Receber”.",
+        ],
+        dica: "A chave Pix é cadastrada pelo administrador em “Configurações”, aba “Meios de Pagamento”, no quadro “Pix com QR Code”. O QR Code aparece para o caixa, o gerente e o administrador. Sem chave cadastrada, ou com o Pix passando pela maquininha, o botão continua com “Receber” e a cobrança é como antes.",
       },
       {
         titulo: "Dividir a conta",

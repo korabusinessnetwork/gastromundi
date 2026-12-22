@@ -21,11 +21,27 @@ export const MANUAIS = [
         dica: "Apertar Enter no campo do fundo também confirma a abertura.",
       },
       {
+        titulo: "Abrir pela própria Frente de Caixa",
+        passos: [
+          "Enquanto o caixa está fechado, a “Frente de Caixa” mostra “Caixa fechado” e não deixa vender.",
+          "No estabelecimento que ainda não fez a primeira venda, o administrador e o gerente veem ali os “Primeiros passos”, que vão do cardápio até a primeira venda. Quando chega a vez do caixa, o quadro mostra o botão “Abrir caixa”. Com o quadro recolhido, o botão “Abrir caixa” fica no aviso “Caixa fechado”.",
+          "Tocar em “Abrir caixa” abre a mesma janela do menu. Preencha o fundo de caixa e confirme do mesmo jeito.",
+          "Depois da primeira venda, o aviso “Caixa fechado” do computador manda usar o “Abrir Caixa” do pé do menu.",
+        ],
+        dica: "Se há comandas abertas esperando, o aviso diz quantas são, para você abrir o caixa e receber.",
+      },
+      {
+        titulo: "Abrir pelo celular",
+        passos: [
+          "No celular, a tela “Caixa fechado” mostra o botão “Abrir caixa” para quem pode abrir. Ele leva à Frente de Caixa com a janela de abertura já na tela.",
+          "Quem não pode abrir vê “Verificar de novo”. Peça ao responsável para abrir e toque nele depois.",
+        ],
+      },
+      {
         titulo: "Quem pode abrir",
         passos: [
           "O botão “Abrir Caixa” aparece para o administrador, o gerente e o caixa. Os outros cargos veem só o selo “Aberto” ou “Fechado”, no alto do menu.",
-          "Enquanto o caixa está fechado, a “Frente de Caixa” mostra “Caixa fechado” e não deixa vender.",
-          "Abrir o caixa precisa de internet. Sem conexão, a janela avisa e continua aberta para você tentar de novo.",
+          "Abrir o caixa precisa de internet. Sem conexão, a janela avisa e continua aberta para você tentar de novo. No celular sem internet, o botão “Abrir caixa” nem aparece.",
         ],
         dica: "Se o caixa já tinha sido aberto em outro aparelho, a janela fecha sozinha e a tela passa a mostrar o caixa aberto.",
       },
@@ -44,7 +60,9 @@ export const MANUAIS = [
         passos: [
           "Todas as comandas precisam estar fechadas. Enquanto houver comanda em aberto, o botão “Fechar Caixa” fica travado, e o menu mostra quantas faltam.",
           "Cobre ou cancele as que sobraram. Na “Frente de Caixa”, a aba “Comandas abertas” mostra só as que ainda não foram pagas.",
+          "O pedido do delivery que ainda não foi entregue também entra na conta do menu e trava o botão, mas não aparece na aba “Comandas abertas”. Ele se resolve na tela “Delivery”.",
         ],
+        dica: "Se o menu diz que há comanda em aberto e a aba “Comandas abertas” está vazia, a que falta é do delivery.",
       },
       {
         titulo: "Contar e fechar",
@@ -58,6 +76,14 @@ export const MANUAIS = [
           "Toque em “Confirmar Fechamento”.",
         ],
         dica: "Fechar o caixa precisa de internet. Se der erro, a janela continua aberta com a sua contagem, e nada foi registrado ainda.",
+      },
+      {
+        titulo: "Se aparecer “Faltam as vendas de hoje nesta tela”",
+        passos: [
+          "O aparelho abriu sem conseguir buscar o que já foi vendido, e fechar assim gravaria o dia com as vendas zeradas. Por isso a tabela da conferência nem aparece.",
+          "Com a internet funcionando, toque em “Recarregar” e depois em “Fechar Caixa” de novo.",
+          "Sem internet, o botão “Recarregar” fica travado. Toque em “Agora não” e espere a conexão voltar.",
+        ],
       },
       {
         titulo: "Depois de fechar",
@@ -151,6 +177,14 @@ export const MANUAIS = [
           "Cancelar item já lançado, comanda com item lançado ou venda paga, porque a senha também é conferida online.",
         ],
         dica: "Nesses casos nada é registrado e a tela avisa. Tente de novo quando a internet voltar.",
+      },
+      {
+        titulo: "Quando faltam as vendas de hoje",
+        passos: [
+          "Se o sistema abriu sem conseguir buscar as vendas, por exemplo sem internet, o aparelho não tem as vendas e as retiradas feitas antes, e a internet que volta não as traz sozinha. Ao tocar em “Fechar Caixa”, em “Retirar / Colocar Dinheiro” ou em “Saldo do dia”, aparece “Faltam as vendas de hoje nesta tela” no lugar da janela, para ninguém ver um total errado.",
+          "Quando a internet voltar, toque em “Recarregar”. A tela busca as vendas e o botão volta a funcionar.",
+          "Para seguir vendendo enquanto isso, toque em “Agora não”.",
+        ],
       },
       {
         titulo: "Vendas guardadas neste aparelho",

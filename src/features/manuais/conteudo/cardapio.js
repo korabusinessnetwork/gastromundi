@@ -76,10 +76,18 @@ export const MANUAIS = [
     id: "cardapio-tirar-do-cardapio",
     area: "cardapio",
     titulo: "Tirar um produto do cardápio sem apagar",
-    resumo: "Como parar de vender um produto por um tempo sem perder o cadastro, e como apagar de vez quando for o caso.",
+    resumo: "Como parar de vender um produto por um tempo sem perder o cadastro, o que quer dizer o aviso de que acabou e como apagar de vez quando for o caso.",
     modulo: null,
     tela: CADASTRO_PRODUTOS,
     secoes: [
+      {
+        titulo: "Acabou hoje ou parou de vender",
+        passos: [
+          "Acabou hoje e volta logo: quem avisa é a cozinha, tocando no item do pedido. O produto sai na hora do caixa, do celular do garçom e do cardápio online, e volta sozinho amanhã ou quando alguém tocar em “Voltou”.",
+          "Parou de vender por um tempo, como o prato que saiu de temporada: desabilite no cadastro, como explicado abaixo. Ele só volta quando alguém religar.",
+        ],
+        dica: "O aviso de que acabou não mexe no cadastro. Desabilitar é decisão do cadastro e não volta sozinho.",
+      },
       {
         titulo: "Desabilitar",
         passos: [
@@ -87,7 +95,17 @@ export const MANUAIS = [
           "Na coluna “Situação”, toque em “À venda”. O selo muda para “Desabilitado”, e o produto some da Frente de Caixa.",
           "O cadastro continua salvo. Para voltar a vender, toque em “Desabilitado”.",
         ],
-        dica: "Use para o produto que acabou ou saiu de temporada. Insumo e item de produção mostram “Uso interno” no lugar de “À venda”, porque nunca vão ao caixa.",
+        dica: "Insumo e item de produção mostram “Uso interno” no lugar de “À venda”, porque nunca vão ao caixa.",
+      },
+      {
+        titulo: "Quando o selo mostra “Acabou”",
+        passos: [
+          "Se a cozinha avisou que o produto acabou, a coluna “Situação” mostra “Acabou” no lugar de “À venda”. Embaixo do nome aparece “Acabou, fora da venda”, com quem avisou, a hora e até quando.",
+          "“Só hoje, volta sozinho amanhã” quer dizer que ele volta na virada do dia. “Até alguém avisar que voltou” quer dizer que ele fica fora até alguém tocar em “Voltou”.",
+          "Se o produto chegou antes, toque em “Voltou”, ao lado do aviso. Ele volta para a venda na hora.",
+          "Tocar no selo “Acabou” desabilita o produto no cadastro. Faça isso só se ele não vai voltar.",
+        ],
+        dica: "O botão “Voltou” aparece para quem tem a permissão Cozinha. Para os outros, o aviso diz quem pode avisar que voltou. O mesmo aviso aparece ao abrir o produto com “Editar”.",
       },
       {
         titulo: "Apagar de vez",
@@ -180,7 +198,7 @@ export const MANUAIS = [
           "A opção “Substituir produto” troca o cartão do produto principal pelo combo enquanto o combo estiver ativo.",
           "Toque no selo “Ativo” da lista para pausar o combo sem apagar.",
         ],
-        dica: "Excluir o combo não apaga os produtos nem os subprodutos que estão nele.",
+        dica: "Excluir o combo não apaga os produtos nem os subprodutos que estão nele. Se a cozinha avisar que um produto que já vem no combo acabou, o combo também para de vender até ele voltar.",
       },
     ],
   },
@@ -213,7 +231,7 @@ export const MANUAIS = [
           "A regra “Cobrar a mais cara” cobra só a opção mais cara, como a pizza meio a meio.",
           "A regra “Preço médio” cobra a média das opções escolhidas.",
         ],
-        dica: "Na venda, o caixa vê a janela com as escolhas e só consegue adicionar quando as obrigatórias estão feitas.",
+        dica: "Na venda, o caixa vê a janela com as escolhas e só consegue adicionar quando as obrigatórias estão feitas. A opção que a cozinha avisou que acabou sai da janela até voltar, e a configuração dela continua guardada.",
       },
     ],
   },
