@@ -83,7 +83,9 @@ describe("<EmissorDeNotas>", () => {
     expect(screen.queryByText(/já podem sair/)).toBeNull();
     expect(screen.getByText("Cadastrado")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Atualizar cadastro" })).toBeTruthy();
-    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ situacao: "cadastrada" }));
+    // O aviso à tela de cima sai num efeito depois do desenho: na máquina
+    // lenta da CI ele ainda não tinha rodado quando o texto já aparecia.
+    await waitFor(() => expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ situacao: "cadastrada" })));
   });
 
   it("cadastrado: mostra a situação e oferece atualizar o cadastro", async () => {
@@ -183,7 +185,7 @@ describe("<EmissorDeNotas>", () => {
     expect(screen.queryByText("Cadastrado")).toBeNull();
     expect(screen.getByRole("alert").textContent).toMatch(/O emissor recusou\. Confira a IE\./);
     expect(screen.getByText(/Motivo: IE não confere\./)).toBeTruthy();
-    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ situacao: "recusada" }));
+    await waitFor(() => expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ situacao: "recusada" })));
   });
 
   it("falta pré-requisito (412): também relê a situação", async () => {
