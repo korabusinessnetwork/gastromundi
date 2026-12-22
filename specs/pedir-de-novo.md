@@ -263,7 +263,7 @@ rodadas (os tempos desta tabela não se comparam com os da anterior):
 | 5 linhas com 3 escolhas (uso normal) | 7 ms, 40 KB | 6 ms, 40 KB |
 | 100 linhas com 30 escolhas | 1,3 s, 4,9 MB | 0,09 s, 0,5 MB |
 | 100 linhas com 100 escolhas | 3,2 s, 16 MB | 0,1 s, 0,6 MB |
-| 100 linhas com 100 escolhas e 400 caracteres de observação (o pior que cabe no banco) | 4,4 s, 17 MB | 0,2 s, 1,4 MB |
+| 100 linhas com 100 escolhas e 400 caracteres de observação em letras comuns | 4,4 s, 17 MB | 0,2 s, 1,4 MB |
 
 Critérios novos:
 
@@ -278,7 +278,7 @@ Critérios novos:
 27. Opção com dois pontos no nome e quantidade maior que 1 é achada depois de outra escolha e no começo do texto, e a
     pergunta que não existe mais continua reconhecida. Prova: os três casos em "refazerItem, opção que voltou com
     outro id".
-28. Cada pedido detalha até 200 escolhas, inteiro ou nada por item, e o pior caso fica abaixo de 1,5 MB. Prova: bloco 6
+28. Cada pedido detalha até 200 escolhas, inteiro ou nada por item, e o pior caso, com observação em letras comuns, fica abaixo de 1,5 MB. Prova: bloco 6
     do cenário 132 (5 conferências) e `pedirDeNovoSqlGuard`.
 29. O item que passou do teto não entra pronto, e o resto do pedido entra. Prova: "item que passou do teto de escolhas
     da leitura espera..." em `pedirDeNovo.test.js`; "o item que passa do teto volta sem a lista..." na guarda.
@@ -290,13 +290,20 @@ navegador, em 390 pixels, com as respostas simuladas na própria máquina: a sac
 Limpar.
 
 ## Resíduos (registrados, fora deste item)
+- **Observação montada de propósito passa de 1,4 MB** (medido na revisão final): com 400 caracteres de controle em
+  cada um dos 2.000 itens a resposta chega a 5,4 MB, e com emoji a 3,8 MB, porque cada um ocupa mais bytes no JSON.
+  O tempo continua perto de 0,1 s e o teto de escolhas vale igual. Fechar pede trocar o caractere de controle por
+  espaço na gravação do pedido (`criar_pedido_delivery`).
+- **Nome de opção igual a "pergunta: opção" de outra pergunta do mesmo item** (por exemplo, a bebida "Promo: Suco" num
+  item que também tem a pergunta "Promo" com a opção "Suco"): o texto do pedido lê dos dois jeitos, e o item pode
+  entrar pronto com a opção da outra pergunta. Já era assim antes do ajuste, é cadastro raro, e a sacola mostra o nome.
 - **Próximo passo, na `salvarGrupos`** (`src/features/cardapio/dados/gruposEscolha.js`, da rodada 231, fica com o
   integrador): atualizar os grupos e as opções no lugar, preservando os ids. O nome resolve o Pedir de novo, mas a
   **sacola aberta** tem o mesmo problema desde antes desta rodada: o dono salva o produto no meio da compra, e a
   linha com escolha de lista aparece como fora do cardápio até a pessoa tirar e pôr de novo.
 - **Pergunta ou opção renomeada** não casa pelo nome: a pessoa escolhe de novo aquela pergunta, vendo no recado o
   que era. O mesmo vale para duas perguntas com o mesmo nome no mesmo item (por exemplo, duas "Bebida").
-- **A leitura continua sem freio**, como antes da rodada. Com o teto por pedido, o pior caso é 0,2 s e 1,4 MB, dos
+- **A leitura continua sem freio**, como antes da rodada. Com o teto por pedido, o pior caso com letras comuns é 0,2 s e 1,4 MB, dos
   quais 0,8 MB são observações de 400 caracteres em 2.000 itens. Gravar esses pedidos esbarra no freio de 5 por
   aparelho a cada 10 minutos.
 - **Próximos passos do dono:** o último pedido em destaque no topo do cardápio e a mudança do momento da

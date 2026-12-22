@@ -258,6 +258,8 @@ describe("Não é você? Limpar deste aparelho", () => {
       Promise.resolve({ data: id === desteAparelho ? [pedidoCom(itemLanche)] : [], error: null })
     );
     await user.click(screen.getByRole("button", { name: "Meus pedidos" }));
+    // O botão leva a sacola junto, então a tela avisa antes do toque.
+    expect(screen.getByText(/Limpar tira daqui os pedidos, o endereço e o que estiver na sacola/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Limpar deste aparelho/ }));
 
     expect(sacolaGuardada()).toEqual([]);

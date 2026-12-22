@@ -240,6 +240,9 @@ export default function MeusPedidos({
               </p>
               {/* Saída de quem pediu do celular de outra pessoa: sem isto, os
                   pedidos dela ficariam visíveis ali para sempre. */}
+              <p className="meus-pedidos__nota">
+                Limpar tira daqui os pedidos, o endereço e o que estiver na sacola.
+              </p>
               <button type="button" className="meus-pedidos__esquecer" onClick={onEsquecer}>
                 Não é você? Limpar deste aparelho
               </button>
