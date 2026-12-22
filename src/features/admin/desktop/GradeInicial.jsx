@@ -20,7 +20,7 @@ export default function GradeInicial({ secoes, onSelecionar, onNavegar, fichas, 
             </div>
             <div className="grade-inicial__rodape">
               <span className="grade-inicial__contador">
-                {s.to
+                {s.to || contadores[s.id] === undefined
                   ? "Abrir"
                   : `${contadores[s.id]} ${contadores[s.id] === 1 ? "registro" : "registros"}`}
               </span>

@@ -1,0 +1,281 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Routes, Route } from "react-router-dom";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+
+import { setAppMock, renderWithProviders } from "@/test/mockApp";
+import Manuais from "./Manuais";
+
+const ABRIR = {
+  id: "abrir-o-caixa",
+  area: "caixa",
+  titulo: "Como abrir o caixa",
+  resumo: "O primeiro passo do dia, antes da primeira venda.",
+  modulo: null,
+  tela: { rotulo: "Frente de Caixa", rota: "/app/pdv" },
+  secoes: [
+    {
+      titulo: "Abrindo o caixa",
+      passos: ["Entre na “Frente de Caixa”.", "Toque em “Abrir caixa”.", "Digite o troco que está na gaveta."],
+      dica: "Conte as moedas antes de digitar o troco.",
+    },
+    { titulo: "Conferindo", passos: ["Veja o valor no topo da tela."] },
+  ],
+};
+
+const FECHAR = {
+  id: "fechar-o-caixa",
+  area: "caixa",
+  titulo: "Como fechar o caixa",
+  resumo: "No fim do dia, para conferir a gaveta.",
+  modulo: null,
+  tela: null,
+  secoes: [{ titulo: "Fechando", passos: ["Toque em “Fechar caixa”."] }],
+};
+
+const ENTRADA = {
+  id: "entrada-de-mercadoria",
+  area: "estoque",
+  titulo: "Entrada de mercadoria",
+  resumo: "Quando a compra chega do fornecedor.",
+  modulo: "estoque",
+  tela: { rotulo: "Estoque", rota: "/app/estoque" },
+  secoes: [{ titulo: "Registrando", passos: ["Escolha o produto."] }],
+};
+
+const SITE = {
+  id: "pedidos-do-site",
+  area: "delivery",
+  titulo: "Pedidos do site",
+  resumo: "Como aceitar os pedidos que chegam pelo site.",
+  modulo: "delivery",
+  tela: null,
+  secoes: [{ titulo: "Aceitando", passos: ["Toque no pedido."] }],
+};
+
+// Fora da ordem das áreas de propósito: quem ordena é a página.
+const LISTA = [SITE, ENTRADA, ABRIR, FECHAR];
+
+function renderizar(props = {}) {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/app/admin" element={<Manuais manuais={LISTA} {...props} />} />
+      <Route path="/app/pdv" element={<p>Tela da Frente de Caixa</p>} />
+    </Routes>,
+    { route: "/app/admin" },
+  );
+}
+
+const busca = () => screen.getByRole("searchbox", { name: "Buscar nos manuais" });
+
+beforeEach(() => {
+  setAppMock();
+});
+
+describe("Manuais, o índice do blog", () => {
+  it("mostra o título, a apresentação, a busca e os artigos agrupados por assunto", () => {
+    renderizar();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Manuais" })).toBeInTheDocument();
+    expect(screen.getByText(/passo a passo de cada tela do sistema/i)).toBeInTheDocument();
+    expect(busca()).toHaveAttribute("placeholder", "Buscar nos manuais");
+
+    // Os assuntos são os títulos das seções, na ordem das áreas.
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent))
+      .toEqual(["Caixa", "Estoque e compras", "Delivery"]);
+
+    const caixa = screen.getByRole("region", { name: "Caixa" });
+    const cartoes = within(caixa).getAllByRole("article");
+    expect(cartoes).toHaveLength(2);
+    const primeiro = cartoes[0];
+    expect(within(primeiro).getByRole("button", { name: "Como abrir o caixa" })).toBeInTheDocument();
+    expect(within(primeiro).getByText("Caixa")).toBeInTheDocument();
+    expect(within(primeiro).getByText("O primeiro passo do dia, antes da primeira venda.")).toBeInTheDocument();
+    expect(within(primeiro).getByText("1 min de leitura")).toBeInTheDocument();
+    expect(within(cartoes[1]).getByRole("button", { name: "Como fechar o caixa" })).toBeInTheDocument();
+  });
+
+  it("não tem fileira de filtros por categoria: o assunto é o título da seção", () => {
+    renderizar();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Caixa" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Estoque e compras" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Manuais, a busca", () => {
+  it("acha pelo título, sem acento e sem diferenciar maiúscula, e esconde o resto", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.type(busca(), "MERCADÓRIA");
+
+    expect(screen.getByRole("button", { name: "Entrada de mercadoria" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Como abrir o caixa" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Caixa" })).not.toBeInTheDocument();
+    expect(screen.getByText("1 manual encontrado")).toBeInTheDocument();
+  });
+
+  it("acha pelo texto dos passos", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.type(busca(), "troco gaveta");
+
+    expect(screen.getByRole("button", { name: "Como abrir o caixa" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Como fechar o caixa" })).not.toBeInTheDocument();
+  });
+
+  it("limpar a busca mostra todos de novo", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.type(busca(), "caixa");
+    await user.click(screen.getByRole("button", { name: "Limpar busca" }));
+
+    expect(busca()).toHaveValue("");
+    expect(screen.getAllByRole("article")).toHaveLength(4);
+  });
+
+  it("sem resultado, diz o que fazer e oferece limpar a busca", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.type(busca(), "xilofone");
+
+    const aviso = screen.getByRole("status");
+    expect(aviso).toHaveTextContent("Nenhum manual com “xilofone”. Confira a palavra ou limpe a busca.");
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+
+    await user.click(within(aviso).getByRole("button", { name: "Limpar busca" }));
+    expect(busca()).toHaveValue("");
+    expect(screen.getAllByRole("article")).toHaveLength(4);
+  });
+});
+
+describe("Manuais, o artigo", () => {
+  it("abre com o assunto, o título, o resumo, as seções, os passos numerados e a dica", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.click(screen.getByRole("button", { name: "Como abrir o caixa" }));
+
+    const titulo = screen.getByRole("heading", { level: 1, name: "Como abrir o caixa" });
+    expect(titulo).toHaveFocus();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByText("Caixa")).toBeInTheDocument();
+    expect(screen.getByText("O primeiro passo do dia, antes da primeira venda.")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent))
+      .toEqual(["Abrindo o caixa", "Conferindo"]);
+
+    const [passos] = screen.getAllByRole("list");
+    expect(passos.tagName).toBe("OL");
+    const itens = within(passos).getAllByRole("listitem");
+    expect(itens.map((li) => li.textContent)).toEqual(ABRIR.secoes[0].passos);
+
+    // O rótulo de tela aparece destacado, com as aspas no lugar.
+    const rotulo = within(itens[1]).getByText("“Abrir caixa”");
+    expect(rotulo.tagName).toBe("STRONG");
+
+    expect(screen.getByRole("note")).toHaveTextContent("Conte as moedas antes de digitar o troco.");
+    expect(screen.getAllByRole("note")).toHaveLength(1);
+  });
+
+  it("“Voltar aos manuais” volta ao índice com a busca do jeito que estava", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.type(busca(), "caixa");
+    await user.click(screen.getByRole("button", { name: "Como fechar o caixa" }));
+    await user.click(screen.getByRole("button", { name: "Voltar aos manuais" }));
+
+    expect(busca()).toHaveValue("caixa");
+    expect(screen.getByRole("button", { name: "Como fechar o caixa" })).toHaveFocus();
+  });
+
+  it("o botão de ir para a tela leva à tela do artigo", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.click(screen.getByRole("button", { name: "Como abrir o caixa" }));
+    await user.click(screen.getByRole("button", { name: "Ir para Frente de Caixa" }));
+
+    expect(await screen.findByText("Tela da Frente de Caixa")).toBeInTheDocument();
+  });
+
+  it("artigo sem tela não tem botão de ir para a tela", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.click(screen.getByRole("button", { name: "Como fechar o caixa" }));
+
+    expect(screen.queryByRole("button", { name: /^Ir para/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Manuais, o plano do estabelecimento", () => {
+  it("artigo de módulo fora do plano não aparece, nem na busca", async () => {
+    const user = userEvent.setup();
+    setAppMock({ moduloHabilitado: (modulo) => modulo === "estoque" });
+    renderizar();
+
+    expect(screen.queryByRole("button", { name: "Pedidos do site" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Delivery" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entrada de mercadoria" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Como abrir o caixa" })).toBeInTheDocument();
+
+    await user.type(busca(), "pedidos site");
+    expect(screen.getByRole("status")).toHaveTextContent("Nenhum manual com “pedidos site”");
+  });
+
+  it("não filtra pela permissão de quem lê: quem abre a Gestão treina a equipe", () => {
+    setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions: { configuracoes: true } } });
+    renderizar();
+
+    expect(screen.getByRole("button", { name: "Entrada de mercadoria" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pedidos do site" })).toBeInTheDocument();
+  });
+});
+
+describe("Manuais, sem manual nenhum", () => {
+  it("diz que estão sendo escritos e não mostra a busca", () => {
+    renderizar({ manuais: [] });
+
+    expect(screen.getByRole("status")).toHaveTextContent("Os manuais estão sendo escritos. Em breve eles aparecem aqui.");
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  });
+
+  it("com todos fora do plano, também", () => {
+    setAppMock({ moduloHabilitado: () => false });
+    renderizar({ manuais: [ENTRADA, SITE] });
+
+    expect(screen.getByRole("status")).toHaveTextContent("Os manuais estão sendo escritos.");
+  });
+});
+
+describe("Manuais, a saída para a Gestão", () => {
+  it("“Voltar à Gestão” aparece no índice e chama quem abriu", async () => {
+    const user = userEvent.setup();
+    const onVoltar = vi.fn();
+    renderizar({ onVoltar });
+
+    await user.click(screen.getByRole("button", { name: "Voltar à Gestão" }));
+    expect(onVoltar).toHaveBeenCalledTimes(1);
+  });
+
+  it("no artigo só há um jeito de voltar, para os manuais", async () => {
+    const user = userEvent.setup();
+    renderizar({ onVoltar: vi.fn() });
+
+    await user.click(screen.getByRole("button", { name: "Como abrir o caixa" }));
+
+    expect(screen.queryByRole("button", { name: "Voltar à Gestão" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Voltar aos manuais" })).toBeInTheDocument();
+  });
+});

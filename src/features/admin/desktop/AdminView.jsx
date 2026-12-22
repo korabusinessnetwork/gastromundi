@@ -11,6 +11,7 @@ import {
 } from "react-icons/lu";
 import NotasFiscaisTab from "@/features/estoque/desktop/NotasFiscaisTab";
 import ImpostosAdmin from "@/features/fiscal/desktop/ImpostosAdmin";
+import Manuais from "@/features/manuais/desktop/Manuais";
 // TD015: as linhas de ingrediente e de item de compra são adicionadas e removidas
 // do meio da lista, então precisam de identidade própria. Não confundir com o `uid`
 // local deste arquivo, que é id de entidade (a ficha, a compra) e vai para o banco.
@@ -99,10 +100,14 @@ export default function AdminView() {
   };
 
   const secaoAtual = SECOES.find(s => s.id === secao);
+  // Rodada 226: os manuais têm o próprio topo (título do blog e um voltar com
+  // o destino escrito). Com este cabeçalho junto, o artigo aberto teria dois
+  // "Voltar" empilhados.
+  const comCabecalho = secao !== "manuais";
 
   return (
     <div className="admin-view" style={{ "--admin-pad": `${sz.pad}px` }}>
-      <div className="admin-view__header">
+      {comCabecalho && <div className="admin-view__header">
         <div className="admin-view__header-topo">
           {secao && (
             <button
@@ -119,7 +124,7 @@ export default function AdminView() {
             </div>
           </div>
         </div>
-      </div>
+      </div>}
 
       <div className="admin-view__conteudo">
         {erroTela && (
@@ -142,6 +147,7 @@ export default function AdminView() {
             {secao === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} onSave={handleSave} onDelete={(k, v) => handleSave(k, v, "excluir")} />}
             {secao === "compras"      && <ComprasTab        sz={sz} compras={compras}           fornecedores={fornecedores} onSave={handleSave} onDelete={(k, v) => handleSave(k, v, "excluir")} />}
             {secao === "impostos"     && <ImpostosAdmin      sz={sz} />}
+            {secao === "manuais"      && <Manuais onVoltar={() => setSecao(null)} />}
             {secao === "notas_fiscais" && (
               <NotasFiscaisTab
                 sz={sz}

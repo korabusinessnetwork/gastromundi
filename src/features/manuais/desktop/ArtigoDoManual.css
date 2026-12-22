@@ -1,0 +1,127 @@
+/* O artigo do blog: uma coluna de leitura no centro, com largura confortável
+   para os olhos (até ~70 caracteres por linha) e letra maior que a da tabela. */
+.manual-artigo {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.manual-artigo__topo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--gm-border);
+}
+
+.manual-artigo__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.manual-artigo__assunto {
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: var(--gm-alow);
+  color: var(--gm-accent);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: 700;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.manual-artigo__tempo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.manual-artigo__titulo {
+  margin: 0;
+  font-family: var(--gm-font-titulo);
+  font-size: var(--fs-5xl);
+  line-height: var(--lh-5xl);
+  letter-spacing: var(--tracking-tight);
+  font-weight: 800;
+}
+
+/* O título recebe o foco só para o artigo começar do topo e o leitor de tela
+   anunciar o que abriu; não é clicável, então não ganha contorno. */
+.manual-artigo__titulo:focus,
+.manual-artigo__titulo:focus-visible {
+  outline: none;
+}
+
+.manual-artigo__resumo {
+  margin: 0;
+  color: var(--gm-muted);
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
+}
+
+/* Fim do artigo: o convite e o botão que leva à tela, grande, na cor do
+   estabelecimento, porque é a próxima ação depois de ler. */
+.manual-artigo__rodape {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--gm-border);
+  border-radius: 16px;
+  background: var(--gm-card);
+}
+
+.manual-artigo__convite {
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 700;
+}
+
+.manual-artigo__ir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 12px 22px;
+  border: none;
+  border-radius: 12px;
+  background: var(--gm-accent);
+  color: var(--gm-on-accent, #fff);
+  font-family: inherit;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.manual-artigo__ir:hover {
+  background: var(--gm-accent-hover, var(--gm-accent));
+}
+
+.manual-artigo__ir:focus-visible {
+  outline: 3px solid var(--gm-input-ring);
+  outline-offset: 2px;
+}
+
+/* Tela estreita: o botão ocupa a largura toda, fácil de acertar com o dedo. */
+@media (max-width: 640px) {
+  .manual-artigo__ir {
+    width: 100%;
+  }
+}

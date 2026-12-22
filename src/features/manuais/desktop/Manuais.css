@@ -1,0 +1,6 @@
+/* Os manuais em estilo blog (rodada 226). Cor, fonte e espaço vêm dos tokens
+   --gm-*, --fs-* e --lh-*, que cada estabelecimento sobrescreve. */
+.manuais {
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+}
