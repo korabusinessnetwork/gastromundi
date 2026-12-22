@@ -1,6 +1,6 @@
 /**
  * provedor-fiscal: o dono cadastra o PRÓPRIO estabelecimento no emissor de
- * notas (Brasil NFe) escolhido pela plataforma (rodada 240, decisão 055).
+ * notas (Brasil NFe) escolhido pela plataforma (rodada 240, decisão 057).
  *
  * Ação (corpo JSON):
  *   { acao: "cadastrar" }

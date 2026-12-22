@@ -6,7 +6,7 @@ direto na Sefaz, que continua existindo e é o padrão. Esta rodada faz o lado d
 adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão. As telas são da rodada
 241, que roda em paralelo e consome o contrato abaixo.
 
-- **Banco** (`20270226_provedor_fiscal.sql`):
+- **Banco** (`20270305_provedor_fiscal.sql`):
   - `tenant_fiscal_config.provedor text NOT NULL DEFAULT 'sefaz'`, CHECK em `sefaz` e `brasilnfe`. Um
     gatilho recusa o INSERT com outro emissor e o UPDATE que troca o emissor por quem não é super-admin
     nem o servidor.
@@ -38,7 +38,7 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
   `EditarEmpresa` com token guardado) e `AlterarCertificado`.
 - **emitir, reenviar, cancelar e inutilizar** usam o emissor quando `provedor = 'brasilnfe'`, cada uma num
   `pelaBrasilNfe.ts`.
-- Docs: `docs/07_APIS/brasilnfe.md`, bloco 7 do `docs/NFCE_CHECKLIST_GO_LIVE.md`, decisão 055.
+- Docs: `docs/07_APIS/brasilnfe.md`, bloco 7 do `docs/NFCE_CHECKLIST_GO_LIVE.md`, decisão 057.
 
 ## 2. Fora de escopo
 - As telas (Console, Configuração fiscal, situação do emissor): rodada 241.
@@ -49,7 +49,7 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
 - O Jarvas.
 
 ## 3. Origem e decisões que este item honra
-- Rodada 240. Decisão 055 (nova): emissor por estabelecimento, Sefaz direta como padrão.
+- Rodada 240. Decisão 057 (nova): emissor por estabelecimento, Sefaz direta como padrão.
 - Decisão 054: sem contingência offline no provedor; falha de transmissão vira pendente e o reenvio
   consulta antes de mandar de novo. Nenhuma nota emitida até haver cliente real.
 - Decisão 002 e a regra de segurança do CLAUDE.md: tabela que só o servidor usa nasce com RLS e sem
@@ -74,8 +74,8 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
     cancelada direto.
 
 ## 4. Arquivos afetados
-- `supabase/migrations/20270226_provedor_fiscal.sql` (nova)
-- `scripts/cenarios-banco/130-provedor-fiscal.sql` (novo) e `scripts/cenarios-banco/rodar.sh` (a migration
+- `supabase/migrations/20270305_provedor_fiscal.sql` (nova)
+- `scripts/cenarios-banco/135-provedor-fiscal.sql` (novo) e `scripts/cenarios-banco/rodar.sh` (a migration
   na lista de reaplicar)
 - `supabase/functions/_shared/provedorFiscal.ts` (novo)
 - `supabase/functions/_shared/credenciaisFiscais.ts` (só exports novos: `carregarTokenDoProvedor`,
@@ -97,19 +97,19 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
    130; guarda "o gatilho recusa a troca por quem não é plataforma nem servidor".
 2. Só o super-admin troca pela `fiscal_definir_provedor`; emissor desconhecido (22023), estabelecimento sem
    configuração (P0002) e nota do provedor esperando envio (55006) são recusados; a reserva que falhou antes
-   de assinar não segura a troca. Prova: bloco 2 do cenário 130; guarda "fiscal_definir_provedor: só o
+   de assinar não segura a troca. Prova: bloco 2 do cenário 135; guarda "fiscal_definir_provedor: só o
    super-admin (IS NOT TRUE)".
 3. Só o service_role grava e lê o Token; o dono não lê nem grava a tabela nem as funções; cadastrada sem
    token é recusada; a mensagem sai sem o token; a recusa depois do cadastro mantém o token; o token novo
-   substitui o antigo no mesmo segredo. Prova: bloco 3 do cenário 130; guarda "REVOKE de PUBLIC, anon e
+   substitui o antigo no mesmo segredo. Prova: bloco 3 do cenário 135; guarda "REVOKE de PUBLIC, anon e
    authenticated; EXECUTE só para o service_role" e "RLS ligada, sem policy".
 4. A situação: admin e gerente do próprio estabelecimento veem, sem token nem id de segredo; caixa, garçom,
    dono desligado e login sem cadastro são recusados; a loja B vê só a própria situação e não mexe no
-   emissor da A. Prova: bloco 4 do cenário 130.
-5. A lista da plataforma é só do super-admin e não leva segredo. Prova: bloco 5 do cenário 130.
-6. Visitante sem login não alcança nenhuma função nem a tabela. Prova: bloco 6 do cenário 130.
+   emissor da A. Prova: bloco 4 do cenário 135.
+5. A lista da plataforma é só do super-admin e não leva segredo. Prova: bloco 5 do cenário 135.
+6. Visitante sem login não alcança nenhuma função nem a tabela. Prova: bloco 6 do cenário 135.
 7. Apagar o estabelecimento apaga o segredo do Token e a linha do cadastro, e não toca no segredo de outro.
-   Prova: bloco 7 do cenário 130; guarda "a nova contém a anterior linha a linha, na ordem" e "guarda o id
+   Prova: bloco 7 do cenário 135; guarda "a nova contém a anterior linha a linha, na ordem" e "guarda o id
    do segredo antes da varredura e apaga do Vault depois".
 8. Cada chamada é `POST {base}{Metodo}` com JSON; `UserToken` só no `AdicionarEmpresa`, `Token` nas outras;
    a rejeição da Sefaz volta como resposta, não como erro. Prova: `provedorFiscal.test.js`, bloco "Brasil
@@ -137,7 +137,7 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
     `emitir-nfce/pelaBrasilNfe.ts` (ordem: cadastro, itens, idempotência, montagem conferida, número,
     registro, envio); `brasilNfe.test.js`, "linhaDaNotaPeloProvedor".
 15. A migration termina com a conferência DO e com `vigia_aceitar`, e aplica duas vezes. Prova: guarda;
-    `rodar.sh` reaplica a 20270226.
+    `rodar.sh` reaplica a 20270305.
 
 ## 6. Edge cases
 - Função publicada antes da migration: o provedor lido falha com coluna inexistente e vale Sefaz direta.
@@ -157,7 +157,7 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
 - Inutilização pelo provedor de outro ano: recusada (o envio do provedor não tem o ano).
 
 ## 7. Ordem segura de publicação
-1. Migration `20270226_provedor_fiscal.sql` no SQL Editor (a conferência no fim aborta se faltar ponta).
+1. Migration `20270305_provedor_fiscal.sql` no SQL Editor (a conferência no fim aborta se faltar ponta).
 2. Segredo `BRASILNFE_USER_TOKEN` (só quando a conta existir).
 3. Deploy das funções `provedor-fiscal`, `emitir-nfce`, `reenviar-nfce`, `cancelar-nfce`,
    `inutilizar-nfce`. Publicadas antes da migration, as quatro de nota seguem na Sefaz direta.
@@ -168,15 +168,15 @@ Todo estabelecimento continua `sefaz` até o super-admin escolher, então nada m
 Vistos falhando antes, pelo motivo certo: a tradução (`brasilNfe.test.js`, 35 de 37 com o módulo ainda
 sem implementação), o adaptador (`provedorFiscal.test.js`, 27 de 27, e depois 1 a mais para a nota antiga
 da mesma venda) e a guarda do SQL (19 de 21 sem a migration). Testes novos: 86 (37 da tradução, 28 do
-adaptador, 21 da guarda); 47 conferências no cenário 130. `npm run lint` sem erro; `npm run build` limpo;
-`npm run cenarios-banco` 1858 conferências, 0 falhas, com a 20270226 aplicando duas vezes. `npm test`:
+adaptador, 21 da guarda); 47 conferências no cenário 135. `npm run lint` sem erro; `npm run build` limpo;
+`npm run cenarios-banco` 1858 conferências, 0 falhas, com a 20270305 aplicando duas vezes. `npm test`:
 8434 passam e 3 falham, todas por arquivo do integrador ou pelo número reservado, e não por comportamento:
-- `migrationsNomeGuard`: 20270226 não é data de calendário (fevereiro não tem dia 40). O número foi o
+- `migrationsNomeGuard`: 20270305 não é data de calendário (fevereiro não tem dia 40). O número foi o
   reservado para a rodada; renumerar (por exemplo para a próxima data livre) é do integrador, junto com o
   `vigia_aceitar` da última linha, o `rodar.sh` e a guarda nova, que leem o nome.
 - `schemaSqlGuard` (2): `supabase/schema.sql` não descreve `tenant_provedor_fiscal`. O schema é do
   integrador.
-Migration nova: `20270226_provedor_fiscal.sql`, ainda não aplicada no Supabase.
+Migration nova: `20270305_provedor_fiscal.sql`, ainda não aplicada no Supabase.
 
 ## Ajuste 1 da revisão
 
@@ -237,7 +237,7 @@ código antes de mexer; todos se confirmaram.
 - **Cobrança do provedor depois de apagar ou trocar o emissor**: registrado em `docs/07_APIS/brasilnfe.md`
   ("Sair do provedor") e no bloco 7 do checklist; o descadastro pelo servidor fica como resíduo.
 - **408, 425 e 429 viravam recusa**: corrigido no `pedir`; agora são transmissão (a nota fica pendente).
-- **Arquivo fora do território e número 20270226**: sem mudança. A spec é a pedida pelo fluxo; a
+- **Arquivo fora do território e número 20270305**: sem mudança. A spec é a pedida pelo fluxo; a
   renumeração e o `supabase/schema.sql` (agora com `tenant_provedor_fiscal` e `nfce_envio_provedor`) são do
   integrador.
 
@@ -245,11 +245,11 @@ código antes de mexer; todos se confirmaram.
 16. O envio que vai ao emissor só sai de `nfce_envio_provedor`: o caixa não lê, não grava, não altera, não
     apaga a tabela nem chama as três funções; `nfce_emitidas` não tem a coluna do envio; o que o caixa
     altera na linha da nota não muda o envio lido; o envio que não confere (número, ambiente) ou de nota de
-    outro estabelecimento não é guardado; a loja B não lê o da A. Prova: bloco 8 do cenário 130; guarda
+    outro estabelecimento não é guardado; a loja B não lê o da A. Prova: bloco 8 do cenário 135; guarda
     "o envio guardado da nota pendente, só do servidor".
 17. A linha "do emissor" inventada pelo caixa não trava a troca de emissor; o envio guardado trava, mesmo
     com a linha da tela alterada para autorizada; descartado, a troca passa. Prova: blocos 2 e 8 do
-    cenário 130.
+    cenário 135.
 18. A `conciliarNotaPendente` não manda envio cujo identificador ou ambiente não seja o da nota; sem envio,
     o número da nota decide se a consulta achou a nossa. Prova: `provedorFiscal.test.js`.
 19. Pendente no emissor volta ao caixa como "erro", sem chave e sem dados de cupom. Prova:
@@ -260,7 +260,7 @@ código antes de mexer; todos se confirmaram.
     "recusada"; o Token é recuperado pelo `BuscarTodasEmpresas` só com mesmo CNPJ e `CodigoInterno`; o de
     outro cadastro nunca. Prova: `provedorFiscal.test.js`, "cadastrarNoProvedor".
 22. O dono não apaga a configuração de quem emite pelo emissor; quem está na Sefaz continua apagando.
-    Prova: bloco 8 do cenário 130; guarda "o gatilho recusa o DELETE".
+    Prova: bloco 8 do cenário 135; guarda "o gatilho recusa o DELETE".
 23. Com Sefaz direta, a venda com envio guardado é conciliada pelo emissor antes e nunca sai outra nota
     pela Sefaz por cima; a reenviar-nfce concilia essa fila também. Prova: leitura de
     `emitir-nfce/index.ts` (3b), `emitir-nfce/pelaBrasilNfe.ts` (`conciliarNotaDoEmissorAntesDaSefaz`) e
@@ -268,15 +268,15 @@ código antes de mexer; todos se confirmaram.
 24. Cancelamento sem desfecho claro consulta a nota e grava cancelada quando o emissor diz cancelada; 408,
     425 e 429 são transmissão. Prova: `brasilNfe.test.js`, "cancelamento que precisa de consulta";
     `provedorFiscal.test.js`.
-25. Apagar o estabelecimento apaga também o envio guardado. Prova: bloco 7 do cenário 130.
+25. Apagar o estabelecimento apaga também o envio guardado. Prova: bloco 7 do cenário 135.
 
 ### Resultado do ajuste 1 (2026-12-22)
 Vistos falhando antes, pelo motivo certo: 27 testes da tradução e do adaptador (funções e comportamentos
-ainda inexistentes), 9 da guarda contra a migration da primeira versão, e o cenário 130 parando em "a
+ainda inexistentes), 9 da guarda contra a migration da primeira versão, e o cenário 135 parando em "a
 linha do emissor inventada pelo caixa não trava a troca" com a migration da primeira versão. Testes novos:
 31 (11 da tradução, 14 do adaptador, 6 da guarda), mais 5 existentes reescritos (2 da linha da nota, 3 da
-guarda); o cenário 130 foi de 47 para 71 conferências. `npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco` 1882
-conferências, 0 falhas, com a 20270226 aplicando duas vezes. `npm test`: 8465 passam e 3 falham, as
+guarda); o cenário 135 foi de 47 para 71 conferências. `npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco` 1882
+conferências, 0 falhas, com a 20270305 aplicando duas vezes. `npm test`: 8465 passam e 3 falham, as
 mesmas do build (número reservado e `supabase/schema.sql`, do integrador), agora com
 `nfce_envio_provedor` também na lista do `schemaSqlGuard`.
 
@@ -309,7 +309,7 @@ no código antes de mexer; os três se confirmaram.
    inventa travaria a troca de emissor), e a revisão aceitava a alternativa de tratar o caso ao menos na
    emissão pela Sefaz. Com a primeira tranca, a gravação que falha não perde mais o envio, e a troca continua
    travada; a linha sem envio que ainda aparecer (inventada, ou de antes do ajuste 1) é conciliada pela
-   segunda tranca na emissão e no reenvio, qualquer que seja o emissor. A conferência do cenário 130 ("com o
+   segunda tranca na emissão e no reenvio, qualquer que seja o emissor. A conferência do cenário 135 ("com o
    envio descartado pelo servidor, a troca volta a passar") continua certa: ela descreve o descarte feito
    pelo servidor depois de gravar.
 
@@ -426,7 +426,7 @@ novo no código antes de mexer; os seis se confirmaram. Nenhuma discordância.
     nenhuma conta como não gravada" (5 casos, entre eles "o id da linha do envio foi trocado no app").
 32. O usuário do app não troca o id nem o provedor de uma linha de `nfce_emitidas`; a gravação com o mesmo
     provedor e a linha da Sefaz continuam passando; o service_role passa; a coluna do envio continua fora
-    da tabela. Prova: bloco 9 do cenário 130 (9 conferências); guarda "o id e o provedor da linha da nota
+    da tabela. Prova: bloco 9 do cenário 135 (9 conferências); guarda "o id e o provedor da linha da nota
     não mudam pelo app"; conferência DO da migration.
 33. Na emissão, a linha que não está pendente só é consultada: cancelada não recebe reenvio nem gravação
     (P-B); com a Sefaz direta, a venda autorizada recebe a própria nota sem falar com o emissor (P-C);
@@ -454,11 +454,11 @@ Vistos falhando antes, pelo motivo certo: 10 de `conciliacaoNoServidor.test.js` 
 trocado, a conciliação antes da autorizada, a nota sem QR); 11 de `provedorFiscal.test.js` com o
 adaptador do ajuste 2 (senha e CSC no texto, código HTTP, prefixo repetido, conta da Kora, funções
 inexistentes); 2 de `brasilNfe.test.js` (`presencaDasCredenciais` inexistente); 3 da guarda contra a
-migration do ajuste 2; e o cenário 130 parando em "o gatilho que protege o id e o provedor está em
+migration do ajuste 2; e o cenário 135 parando em "o gatilho que protege o id e o provedor está em
 nfce_emitidas" com a migration do ajuste 2. Testes novos: 28 (11 da conciliação, 12 do adaptador, 2 da
 tradução, 3 da guarda); 2 dos novos guardam o que já funcionava (P-D com a nota autorizada no emissor e o
-200 com status falso do certificado). O cenário 130 foi de 71 para 80 conferências. `npm run lint` sem
-erro; `npm run build` limpo; `npm run cenarios-banco` 1891 conferências, 0 falhas, com a 20270226
+200 com status falso do certificado). O cenário 135 foi de 71 para 80 conferências. `npm run lint` sem
+erro; `npm run build` limpo; `npm run cenarios-banco` 1891 conferências, 0 falhas, com a 20270305
 aplicando duas vezes. `npm test`: 8515 passam e 3 falham, as mesmas de antes (número reservado e
 `supabase/schema.sql`, do integrador).
 
@@ -498,7 +498,7 @@ aplicando duas vezes. `npm test`: 8515 passam e 3 falham, as mesmas de antes (n�
 
 ## Integração (junção das rodadas 240 e 241)
 
-- A migration foi renumerada de 20270240 (número reservado, não é data) para `20270226_provedor_fiscal`, junto com o `vigia_aceitar`, o `rodar.sh`, a guarda, as docs e os specs. O `supabase/schema.sql` ganhou `nfce_envio_provedor`, `tenant_provedor_fiscal` e as colunas `provedor` de `tenant_fiscal_config` e `nfce_emitidas`.
+- A migration foi renumerada de 20270240 (número reservado, não é data) para `20270305_provedor_fiscal`, junto com o `vigia_aceitar`, o `rodar.sh`, a guarda, as docs e os specs. O `supabase/schema.sql` ganhou `nfce_envio_provedor`, `tenant_provedor_fiscal` e as colunas `provedor` de `tenant_fiscal_config` e `nfce_emitidas`.
 - Corrigido na junção (revisão do ajuste 3): no reenvio, a linha cancelada com a nota autorizada no emissor mantinha só a emissão segura; o reenvio descartava o envio e a venda seguinte saía com outra nota. Agora o reenvio também guarda o envio e conta falha, como a emissão. Teste em `conciliacaoNoServidor.test.js`.
 - Corrigido na junção: com a conta da Kora recusada, o 502 trazia a mesma frase em `erro` e `dica`, e a tela mostrava as duas. A dica agora diz que o problema é na conta da Kora, não nos dados do estabelecimento.
 

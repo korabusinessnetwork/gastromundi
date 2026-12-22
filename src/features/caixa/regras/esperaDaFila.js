@@ -229,6 +229,14 @@ export function textoDaEspera(espera) {
 }
 
 /**
+ * O login que este aparelho usava foi encerrado em outra aba, sem internet, com
+ * alguém trabalhando aqui (rodada 235). Vale também com a fila vazia: o que a pessoa
+ * lançar agora não sobe até alguém entrar de novo.
+ */
+export const LOGIN_ENCERRADO_NESTE_APARELHO =
+  "O login deste aparelho foi encerrado. Com internet, saia e entre de novo para enviar os pedidos.";
+
+/**
  * Por que a venda ficou guardada no aparelho: o banco a recusou por um motivo
  * que não é a rede, a mensalidade, o cargo, nem o desconto ou a conta (esses têm
  * motivo próprio). Ela espera o "Tentar de novo" no aviso das vendas guardadas.

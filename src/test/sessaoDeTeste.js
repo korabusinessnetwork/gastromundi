@@ -22,9 +22,13 @@ export const PERFIL_DE_TESTE = {
 };
 
 /** Guarda o token onde o supabase-js guarda, no localStorage. */
-export function guardarTokenDeTeste() {
-  window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: TOKEN_DE_TESTE }));
+export function guardarTokenDeTeste(token = TOKEN_DE_TESTE) {
+  window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: token }));
 }
+
+/** Um token de acesso de outro estabelecimento ou cargo. Sem `cargo`, o token não traz nenhum. */
+export const tokenDe = ({ tenantId, cargo, authId = "auth-teste" }) =>
+  `${b64url({ alg: "HS256" })}.${b64url({ sub: authId, app_metadata: { tenant_id: tenantId, gastro_role: cargo } })}.x`;
 
 /**
  * Abre a próxima montagem do app já logada: token guardado, `getSession` com a

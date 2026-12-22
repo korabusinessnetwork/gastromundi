@@ -165,7 +165,7 @@ diferentes na Sefaz, então a troca é feita na tela, junto com o ambiente.
 
 ---
 
-## 7. Emissor por provedor (Brasil NFe), só quando a Kora escolher (rodada 240, decisão 055)
+## 7. Emissor por provedor (Brasil NFe), só quando a Kora escolher (rodada 240, decisão 057)
 
 O caminho direto (blocos 0 a 6) continua o padrão. Um estabelecimento passa a emitir pela Brasil NFe só
 quando a plataforma escolhe no Console. Passo a passo completo e mapa de campos em
@@ -177,7 +177,7 @@ cliente real.
       desconto por volume).
 - [ ] Segredo `BRASILNFE_USER_TOKEN` guardado nas funções (`supabase secrets set`); `BRASILNFE_URL` só se
       for outra base, e sempre https.
-- [ ] Migration `supabase/migrations/20270226_provedor_fiscal.sql` aplicada; a conferência no fim dela
+- [ ] Migration `supabase/migrations/20270305_provedor_fiscal.sql` aplicada; a conferência no fim dela
       passou sem erro.
 - [ ] Funções publicadas: `provedor-fiscal` (nova), `emitir-nfce`, `reenviar-nfce`, `cancelar-nfce` e
       `inutilizar-nfce`.

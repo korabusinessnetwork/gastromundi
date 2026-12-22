@@ -1,6 +1,6 @@
 import { LuChevronRight } from "react-icons/lu";
 
-export default function GradeInicial({ secoes, onSelecionar, onNavegar, fichas, fornecedores, compras, impostos, notasFiscaisCount }) {
+export default function GradeInicial({ secoes, onSelecionar, onNavegar, semLeitura, fichas, fornecedores, compras, impostos, notasFiscaisCount }) {
   const contadores = { fichas: fichas.length, fornecedores: fornecedores.length, compras: compras.length, impostos: impostos.length, notas_fiscais: notasFiscaisCount };
   return (
     <div className="grade-inicial">
@@ -20,7 +20,8 @@ export default function GradeInicial({ secoes, onSelecionar, onNavegar, fichas, 
             </div>
             <div className="grade-inicial__rodape">
               <span className="grade-inicial__contador">
-                {s.to
+                {/* Com a leitura falhando, "0 registros" diria que não há nada cadastrado. */}
+                {s.to || semLeitura
                   ? "Abrir"
                   : `${contadores[s.id]} ${contadores[s.id] === 1 ? "registro" : "registros"}`}
               </span>

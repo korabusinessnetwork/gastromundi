@@ -14,6 +14,7 @@
 import { supabase } from "@/lib/supabase";
 import { isRpcAusente } from "@/features/estoque/regras/estoque";
 import { TAMANHO_LOTE, MINIMO_PADRAO, planejarImportacaoEstoque, paraLinhasExportEstoque } from "../regras/plano";
+import { SESSAO_MUDOU } from "../regras/sessaoMudou";
 
 export { MINIMO_PADRAO, planejarImportacaoEstoque, paraLinhasExportEstoque };
 
@@ -36,9 +37,11 @@ function gravarLoteSemAFuncao(lote) {
  * erro do Supabase.
  * @param {ReturnType<typeof planejarImportacaoEstoque>} plano
  * @param {(feitos:number, total:number) => void} [onProgresso]
+ * @param {() => boolean} [continuar] - conferido antes de cada gravação: falso
+ *   quando a pessoa saiu e o resto iria com o login de quem entrou depois
  * @returns {Promise<{definidos:number, error:object|null}>}
  */
-export async function aplicarImportacaoEstoque(plano, onProgresso) {
+export async function aplicarImportacaoEstoque(plano, onProgresso, continuar = () => true) {
   const total = plano.definir.length;
   let definidos = 0;
   let semAFuncao = false;
@@ -50,9 +53,11 @@ export async function aplicarImportacaoEstoque(plano, onProgresso) {
       minimo,
     }));
     let error = null;
+    if (!continuar()) return { definidos, error: SESSAO_MUDOU };
     if (!semAFuncao) {
       ({ error } = await importarLoteNoBanco(lote));
       if (error && isRpcAusente(error)) semAFuncao = true;
+      if (semAFuncao && !continuar()) return { definidos, error: SESSAO_MUDOU };
     }
     if (semAFuncao) ({ error } = await gravarLoteSemAFuncao(lote));
     if (error) return { definidos, error };

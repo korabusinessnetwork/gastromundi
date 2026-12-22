@@ -102,3 +102,12 @@ export function listarCombosParaVenda() {
     .select("id, nome, item_principal_id, modo, preco_total, combo_subprodutos(quantidade, subprodutos(id, nome, controla_estoque)), combo_produtos(quantidade, products(id, name))")
     .eq("ativo", true);
 }
+
+/**
+ * Os ids dos produtos que já vêm num combo, para a cozinha dizer qual deles
+ * acabou quando o pedido veio do delivery: lá o item da comanda só tem o id do
+ * combo (rodada 231).
+ */
+export function buscarComposicaoDoCombo(comboId) {
+  return supabase.from("combos").select("item_principal_id, combo_produtos(produto_id)").eq("id", comboId).maybeSingle();
+}

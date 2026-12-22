@@ -1,0 +1,116 @@
+/* Faixa "Acabou hoje" da cozinha (rodada 231). No computador os produtos ficam
+   lado a lado; no celular, um embaixo do outro. Com muita coisa fora, a lista
+   rola dentro da faixa para os pedidos continuarem na tela. */
+.faixa-acabou {
+  flex-shrink: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--gm-red);
+  background: color-mix(in srgb, var(--gm-red) 7%, var(--gm-card));
+}
+
+.faixa-acabou__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 10px;
+}
+
+.faixa-acabou__icone {
+  color: var(--gm-red);
+  width: 20px;
+  height: 20px;
+}
+
+.faixa-acabou__titulo {
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 800;
+  color: var(--gm-text);
+}
+
+.faixa-acabou__contador {
+  min-width: 24px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  text-align: center;
+  background: var(--gm-red);
+  color: #fff;   /* literal: sem token para texto sobre cor cheia, como no resto da cozinha */
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.faixa-acabou__explica {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.faixa-acabou__lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 8px;
+  max-height: 32vh;
+  overflow-y: auto;
+}
+
+.faixa-acabou__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+}
+
+.faixa-acabou__textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.faixa-acabou__nome {
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.faixa-acabou__detalhe {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.faixa-acabou__voltou {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1.5px solid var(--gm-green);
+  background: var(--gm-card);
+  color: var(--gm-green);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.faixa-acabou__voltou:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

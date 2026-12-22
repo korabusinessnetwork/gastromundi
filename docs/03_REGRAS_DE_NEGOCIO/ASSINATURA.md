@@ -43,8 +43,12 @@ Peças no código:
   dono de 2026-11-30). Trocar o preço é mudar essa constante e nada mais: a
   página de venda, o `/comecar`, a recarga e as Edge Functions leem dela.
 - O pacote (`kora-completo`) cria o estabelecimento no plano `completo`
-  (migration 20261226), com todos os módulos menos o Jarvas, que gera custo de
-  IA por cliente e fica à parte. A nota fiscal (NFC-e) está dentro do pacote.
+  (migration 20261226), com todos os módulos. Desde a 20270222 (decisão 055),
+  isso inclui o Jarvas simples: avisos, menu de perguntas prontas e busca, sem
+  limite e de graça, e 10 perguntas livres por dia ao assistente, para o custo
+  de IA por cliente ficar baixo (pior caso de uns R$ 7,44 por mês). O Jarvas
+  forte, com 50 perguntas, fica no Avançado. A nota fiscal (NFC-e) está dentro
+  do pacote.
 
 ### Períodos e descontos
 

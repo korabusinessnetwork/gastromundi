@@ -22,6 +22,9 @@ export const STATUS_COMPRA = {
   cancelado: { label: "Cancelado" },
 };
 
+/** No lugar de "nenhum cadastrado" quando a leitura falhou; o botão está no aviso do topo. */
+export const LISTA_SEM_LEITURA = "A lista não carregou. Toque em Tentar de novo.";
+
 // ── Shared UI ─────────────────────────────────────────────────────
 
 export const FICHA_VAZIA = { id: "", produtoId: null, nome: "", categoria: "", rendimento: "1", ingredientes: [], preparo: "" };

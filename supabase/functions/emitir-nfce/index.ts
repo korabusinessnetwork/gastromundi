@@ -217,7 +217,7 @@ Deno.serve(async (req: Request) => {
       soltarTrava = () => supabase.from("nfce_emissao_trava").delete().eq("venda_id", vendaId);
     }
 
-    // ── 3b. Emissor de notas por provedor (rodada 240, decisão 055) ───
+    // ── 3b. Emissor de notas por provedor (rodada 240, decisão 057) ───
     // Com 'sefaz' (o padrão) nada abaixo muda. Com 'brasilnfe', a nota sai
     // pelo emissor, com a mesma trava, a mesma numeração e a mesma
     // idempotência por venda (emitir-nfce/pelaBrasilNfe.ts).

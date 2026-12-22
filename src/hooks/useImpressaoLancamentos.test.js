@@ -87,3 +87,33 @@ describe("useImpressaoLancamentos, aviso quando o pedido do celular não sai na 
     expect(notify).toHaveBeenCalledTimes(1);
   });
 });
+
+// Rodada 235: sair e entrar monta o vigia do zero.
+describe("useImpressaoLancamentos, sair e entrar de novo na mesma aba", () => {
+  beforeEach(() => {
+    imprimirLancamento.mockReset();
+    imprimirLancamento.mockResolvedValue({ error: null, impresso: true });
+  });
+  const abrir = (estabelecimento, pending) => renderHook((p) => useImpressaoLancamentos(p), {
+    initialProps: { ativo: true, loading: false, notify: vi.fn(), estabelecimento, pending },
+  });
+  const respirar = () => new Promise((r) => setTimeout(r, 0));
+
+  it("o que o Palm lançou na troca de turno do caixa ainda sai na cozinha, e só ele", async () => {
+    const antiga = comLancamento(comanda(1));
+    abrir("loja-1", [antiga]).unmount();
+
+    const lancada = comLancamento(comanda(2));
+    abrir("loja-1", [antiga, lancada]);
+    await respirar();
+
+    expect(imprimirLancamento.mock.calls.map(([p]) => p.comanda)).toEqual(["2"]);
+  });
+
+  it("a primeira abertura de outro estabelecimento não imprime as comandas que já estavam abertas", async () => {
+    abrir("loja-2", [comLancamento(comanda(3))]).unmount();
+    abrir("loja-3", [comLancamento(comanda(4)), comLancamento(comanda(5))]);
+    await respirar();
+    expect(imprimirLancamento).not.toHaveBeenCalled();
+  });
+});

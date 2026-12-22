@@ -1,5 +1,5 @@
 /**
- * emitir-nfce pelo EMISSOR DE NOTAS (Brasil NFe), rodada 240, decisão 055.
+ * emitir-nfce pelo EMISSOR DE NOTAS (Brasil NFe), rodada 240, decisão 057.
  *
  * Entra só quando tenant_fiscal_config.provedor = 'brasilnfe'. Chega aqui
  * depois do que é comum aos dois caminhos (papel, configuração ativa, venda

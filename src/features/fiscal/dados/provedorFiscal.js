@@ -20,7 +20,7 @@
 // do dia a dia. Nada aqui lança: falha vira `{ data: null, error }`, com
 // `error.message` sempre pronta para a tela.
 //
-// Banco sem a migration 20270226 (o app sobe antes da migration): a função não
+// Banco sem a migration 20270305 (o app sobe antes da migration): a função não
 // existe. A tela não pode quebrar nem mostrar erro técnico, então a leitura do
 // estabelecimento vira "Direto na Sefaz" com `disponivel: false`, e a tela
 // esconde o cadastro no emissor.

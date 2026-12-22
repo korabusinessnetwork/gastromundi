@@ -1,6 +1,6 @@
 # Emissor de notas por provedor: Brasil NFe
 
-Rodada 240, decisão 055. O caminho direto na Sefaz continua existindo e é o padrão de todo
+Rodada 240, decisão 057. O caminho direto na Sefaz continua existindo e é o padrão de todo
 estabelecimento. Um estabelecimento passa a emitir pela Brasil NFe (www.brasilnfe.com.br) só quando a
 plataforma escolhe, no Console. A Kora tem **uma** conta no provedor; cada estabelecimento é cadastrado
 nela pela API e recebe um Token de empresa próprio, que fica no Vault.
@@ -18,7 +18,7 @@ Nada aqui foi chamado de verdade: os testes usam fetch simulado, e a decisão 05
    supabase secrets set BRASILNFE_URL=https://api.brasilnfe.com.br/services/   # o padrão oficial; só https
    supabase secrets set BRASILNFE_TIMEOUT_MS=40000                              # entre 5000 e 120000
    ```
-3. **Aplicar a migration** `supabase/migrations/20270226_provedor_fiscal.sql` no SQL Editor.
+3. **Aplicar a migration** `supabase/migrations/20270305_provedor_fiscal.sql` no SQL Editor.
 4. **Publicar as funções**:
    ```bash
    supabase functions deploy provedor-fiscal --no-verify-jwt

@@ -53,6 +53,18 @@ export function listarVendasDesde(colunas, desdeIso) {
       .order("at", { ascending: false }).order("id", { ascending: true }).range(de, ate));
 }
 
+/**
+ * O estabelecimento já vendeu alguma vez? Pergunta leve (uma linha, só o id) e
+ * sem recorte de data: o app só carrega os últimos 90 dias. Venda cancelada e
+ * venda do delivery também contam. `data` é true, false, ou null quando não deu
+ * para saber: leitura que falhou não vira "nunca vendeu" (rodada 234).
+ */
+export async function existeAlgumaVenda() {
+  const { data, error } = await supabase.from("vendas").select("id").limit(1);
+  if (error || !Array.isArray(data)) return { data: null, error: error ?? null };
+  return { data: data.length > 0, error: null };
+}
+
 export function listarItensDasVendas(vendaIds) {
   return lerItens((colunas) => lerEmLotes(vendaIds, (lote) => lerEmPaginas((de, ate) =>
     supabase.from("venda_itens").select(colunas).in("venda_id", lote).order("id", { ascending: true }).range(de, ate))));
