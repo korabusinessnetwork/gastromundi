@@ -3,6 +3,32 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## Y. Cinco features e duas correções (rodadas 230 a 236)
+
+Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que o Pix, o Acabou e o Pedir de
+novo ficam invisíveis até cada uma entrar.
+
+1. **Antes da `20270304`, uma consulta só de leitura** (specs/pix-no-valor-certo.md, seção 8): lista o estabelecimento sem
+   administrador ativo com conta de acesso. O esperado é vir vazia.
+2. **Aplicar, nesta ordem:** `20270304_so_admin_ativo_mexe_em_usuarios`, `20270301_chave_pix_do_estabelecimento`,
+   `20270302_produto_acabou` e `20270303_pedir_de_novo`.
+3. **Pix:** cadastrar a chave em Configurações, Meios de Pagamento, e pagar o QR Code de teste de R$ 0,01 no aplicativo do
+   banco antes de confiar. Nenhum pagamento de verdade foi feito na construção.
+4. **Recarregar cada caixa e celular** depois do deploy. A aba antiga continua vendendo o prato que acabou e grava as
+   fichas técnicas do jeito antigo.
+5. **PR 286 (combo no delivery):** redefine `cardapio_publico`, que a `20270302` também redefine. Quem entrar por último
+   precisa levar as duas mudanças (specs/acabou-na-cozinha.md, seção 4). A suíte reprova se faltar.
+6. **Decidir, sem pressa:**
+   - restaurante que vende sem nunca ter aberto o caixa: passar a exigir a abertura? A consulta para contar quantos são
+     está em specs/primeiros-passos.md, "Ajuste da revisão", ponto 1;
+   - a tela Cozinha volta ao menu do computador? Hoje só abre pelo celular ou pelo endereço;
+   - o Acabou tira também o adicional do delivery ligado ao produto?
+   - frete, desconto e impostos da nota entram no custo do ingrediente?
+7. **Saber:** atualizar o custo de um prato muda também o lucro mostrado dos meses anteriores, porque o Financeiro usa a
+   ficha de hoje para as vendas antigas. Já era assim.
+8. **Próxima rodada recomendada:** TD059 (limite de retirada sem senha) e TD060 (configuração de impressão com o mesmo
+   defeito das fichas técnicas).
+
 ## X. Avisos do Jarvas que valem a pena (rodada 219)
 
 1. **Aplicar a migration `20270219_jarvas_avisos_que_valem` depois do deploy do app.** O app novo funciona com e sem ela.
