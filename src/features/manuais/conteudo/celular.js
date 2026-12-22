@@ -238,7 +238,7 @@ export const MANUAIS = [
           "Quem não pode abrir pede ao responsável e, depois, toca em “Verificar de novo”.",
           "Para trocar de usuário, toque em “Sair”, embaixo dos botões.",
         ],
-        dica: "Abrir o caixa é do Caixa, do Gerente e do Administrador, com acesso à Frente de Caixa. Sem internet, o aviso não oferece “Abrir caixa”: quando ela voltar, toque em “Verificar de novo”.",
+        dica: "Abrir o caixa é do Caixa, do Gerente e do Administrador, com acesso à Frente de Caixa. Sem internet, o aviso não oferece “Abrir caixa”: quando ela voltar, toque em “Verificar de novo”. Atenção: “Verificar de novo” recarrega a página, e o pedido em espera some. Lance ou anote o pedido antes.",
       },
     ],
   },

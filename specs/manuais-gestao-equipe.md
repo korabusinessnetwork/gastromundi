@@ -350,8 +350,8 @@ ficaram nos Resíduos para o integrador levar ao backlog. Nenhum comportamento m
    escreve (`JarvasPanel`: “Avisos”, “Perguntar ao Jarvas”, “Tutoriais”) e não mudou.
 4. **(B-1, baixa) Excluir cliente é regra da tela.** Confirmado: `ClientesView` passa
    `podeExcluir={ehGerencia(currentUser)}`, `ClienteDetalhe` troca o “Sim, excluir” por “Entendi” com saldo
-   devedor, e a exclusão é um `update` em `clientes` que a RLS `clientes_update_operacional` aceita de garçom,
-   caixa, gerente e admin. A seção Excluir diz que o botão aparece só para o Gerente e o Administrador e que, com
+   devedor, e a exclusão é um `update` em `clientes` que a RLS `clientes_update_operacional` aceita de caixa,
+   gerente e admin, e do garçom só com a permissão Clientes (`pode_ver_clientes`, desde a 20270117). A seção Excluir diz que o botão aparece só para o Gerente e o Administrador e que, com
    fiado em aberto, a tela não deixa excluir e só oferece “Entendi”.
 5. **(B-2, baixa) O documento do cliente.** Confirmado: `DocumentoProtegido` tem `aberto = ehCnpj || revelado`, e
    `ModalCpfNota` já abre com `formatarDocumento(cliente.documento, ...)`. A dica diz que o CPF aparece escondido
@@ -494,7 +494,7 @@ Ajuste 2 (revisão de segurança e menores da última revisão):
   frases de gente de fora (pendência T item 5). Ao ligar, o teste do critério 21 cai até o manual mudar.
 - **Excluir cliente é só da tela (ajuste 2, B-1).** O botão some para quem não é da gerência e a tela recusa
   com fiado em aberto, mas a exclusão é um `update` direto em `clientes`, que a RLS
-  `clientes_update_operacional` aceita de garçom, caixa, gerente e admin, sem conferir o fiado. Decidir se a
+  `clientes_update_operacional` aceita de caixa, gerente e admin (e do garçom com a permissão Clientes), sem conferir o fiado. Decidir se a
   exclusão vira uma função no banco com a regra dentro.
 - **O documento do cliente aparece inteiro em dois lugares (ajuste 2, B-2).** O CNPJ aparece inteiro para todos
   de propósito (`DocumentoProtegido`, documento de empresa). A janela “CPF na nota fiscal” já abre com o CPF do
@@ -510,3 +510,17 @@ Ajuste 2 (revisão de segurança e menores da última revisão):
 - **Uma permissão só para o Painel, o Relatório e Notas Emitidas (ajuste 2, lente de segurança).** Liberar
   Relatórios para o Caixa abre também o faturamento do Painel e a tela de notas. O manual avisa e sugere liberar
   a pessoa em vez do cargo; separar as permissões é decisão de produto.
+
+## Integração (2026-12-23)
+- Juntada às rodadas 226 e 227 numa branch só, com a main (rodadas 230 a 236), sem conflito nos arquivos desta rodada.
+- Menores da última revisão feitos na integração:
+  - o "Verificar de novo" do celular recarrega a página e apaga o pedido em espera, e o artigo avisa;
+  - o fiado fala dos cargos que abrem Clientes (o Garçom não abre, de fábrica);
+  - sem o adicional de maquininha integrada, marcar uma forma não muda nada e todas cobram sem internet;
+  - a permissão "Relatórios" abre também o cartão "Relatórios" da aba "Mais" do celular, e "Notas Emitidas" ficou
+    entre aspas curvas como os outros nomes;
+  - a frase da RLS de clientes acima.
+- Ficaram como estão: o teste do fiado lê só CREATE POLICY literal (uma policy criada por EXECUTE passaria
+  despercebida), registrado aqui.
+- Para o backlog (integrador): a exclusão de cliente com fiado enquanto o histórico ainda carrega ou falha
+  (`exclusaoBloqueadaPorFiado` começa falso) e os resíduos de sistema da seção de resíduos.

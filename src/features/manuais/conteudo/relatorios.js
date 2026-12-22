@@ -155,7 +155,7 @@ export const MANUAIS = [
           "O Relatório abre para quem tem a permissão de Relatórios, que de fábrica é do Gerente e do Administrador.",
           "O Caixa vê o item com um cadeado e, de fábrica, não abre o Relatório, nem com a senha de um gerente.",
           "Para o Caixa abrir, o Administrador liga “Relatórios” para o cargo inteiro em “Permissões por cargo”, ou só para uma pessoa em “Acesso deste funcionário”. As duas ficam em “Configurações”, aba “Usuários”.",
-          "Antes de ligar, saiba o que a permissão “Relatórios” abre: no Relatório, todas as vendas, os cancelamentos e os fechamentos de caixa; o “Painel”, com o faturamento; e a tela Notas Emitidas. Se a ideia é liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
+          "Antes de ligar, saiba o que a permissão “Relatórios” abre: no Relatório, todas as vendas, os cancelamentos e os fechamentos de caixa; o “Painel”, com o faturamento; a tela “Notas Emitidas”; e, no celular, o cartão “Relatórios” da aba “Mais”. Se a ideia é liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
         ],
         dica: "A janela do cadeado ainda pede o usuário e a senha de um gerente, mas não abre o Relatório para quem não tem a permissão. O caminho é liberar o acesso, como nos passos acima.",
       },

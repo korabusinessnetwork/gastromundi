@@ -168,7 +168,7 @@ export const MANUAIS = [
         titulo: "Quem confere o fiado",
         passos: [
           "Conferir e receber o fiado é da gerência: o Gerente e o Administrador.",
-          "Para os outros cargos, como o Caixa e o Garçom, a ficha não mostra o que o cliente deve. O “Saldo de fiado” aparece como “Sem pendências” mesmo quando ele tem conta em aberto.",
+          "Para os outros cargos que abrem Clientes, como o Caixa, a ficha não mostra o que o cliente deve. O “Saldo de fiado” aparece como “Sem pendências” mesmo quando ele tem conta em aberto.",
         ],
         dica: "Se o cliente quer acertar o fiado e quem está no caixa não é da gerência, chame o Gerente ou o Administrador para conferir e registrar o pagamento.",
       },

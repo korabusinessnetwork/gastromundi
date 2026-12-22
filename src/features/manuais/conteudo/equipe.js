@@ -73,7 +73,7 @@ export const MANUAIS = [
           "Opera a “Frente de Caixa”: abre comandas, lança pedidos e recebe os pagamentos.",
           "Também tira pedidos pelo celular, transfere comandas, vê a cozinha e os clientes, mas não o fiado deles, que só a gerência vê.",
           "De fábrica, não abre o “Relatório”, nem com a senha de um gerente. Para liberar, o Administrador liga “Relatórios” para o cargo em “Permissões por cargo”, ou só para a pessoa em “Acesso deste funcionário”.",
-          "A permissão “Relatórios” abre, além do Relatório com todas as vendas, os cancelamentos e os fechamentos de caixa, o “Painel”, com o faturamento, e a tela Notas Emitidas. Para liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
+          "A permissão “Relatórios” abre, além do Relatório com todas as vendas, os cancelamentos e os fechamentos de caixa, o “Painel”, com o faturamento, a tela “Notas Emitidas” e, no celular, o cartão “Relatórios” da aba “Mais”. Para liberar um funcionário só, prefira “Acesso deste funcionário” ao cargo inteiro.",
         ],
       },
       {
