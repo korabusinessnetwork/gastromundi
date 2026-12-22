@@ -1,0 +1,16 @@
+/* Aba Usuários: só o que veio com a trava do próprio cargo (rodada 230). O resto
+   do estilo da aba está em ConfiguracoesView.css. */
+
+/* O único administrador não muda o próprio cargo: os outros ficam apagados, com
+   o motivo logo abaixo. */
+.usuarios-tab__cargo-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.usuarios-tab__cargo-aviso {
+  margin: 10px 0 0;
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}

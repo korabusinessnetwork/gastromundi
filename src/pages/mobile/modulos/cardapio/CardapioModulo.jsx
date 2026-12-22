@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
-import { LuArrowLeft, LuCircleOff, LuPause, LuPlay, LuSearch, LuSearchX, LuUtensilsCrossed, LuPackage } from "react-icons/lu";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LuArrowLeft, LuCircleOff, LuPause, LuPlay, LuSearch, LuSearchX, LuTriangleAlert, LuUndo2, LuUtensilsCrossed, LuPackage } from "react-icons/lu";
 import { useSessao, useCatalogo } from "@/context/AppContext";
 import { fmtDinheiro } from "@/pages/mobile/fmt";
 import "../modulos.css";
 import "./CardapioModulo.css";
 import { nomeBateComBusca } from "@/lib/busca";
 import { ehGerencia } from "@/constants/roles";
+import { prazoDoAviso, quemAvisou, QUEM_AVISA_QUE_VOLTOU } from "@/features/cardapio/regras/acabou";
 
 /**
  * CardapioModulo — tela mobile do Cardápio no Palm (hub "Mais").
@@ -35,6 +36,12 @@ import { ehGerencia } from "@/constants/roles";
  * botão de pausar/reativar só aparece para esses papéis — mostrar um
  * botão que vai falhar pra maioria dos garçons seria o oposto de
  * prevenção de erro. Quem não é admin/gerente só consulta.
+ *
+ * O prato que a cozinha avisou que acabou (`produto.acabou`, rodada 231) não é
+ * o pausado: o aviso mora fora do cadastro, tem dono e hora, e pode voltar
+ * sozinho. O cartão mostra o aviso e, para quem tem a permissão Cozinha, o
+ * Voltou; quem não tem lê quem pode. O Pausar segue sendo a chave do gerente, à
+ * parte. O que falha aparece no cartão tocado: a tela rola, e no topo ninguém via.
  */
 
 const CATEGORIA_TODOS = "Todos";
@@ -45,15 +52,16 @@ function estaIndisponivel(produto) {
 
 export default function CardapioModulo({ onVoltar }) {
   const { loading, currentUser } = useSessao();
-  const { products, updateProduct } = useCatalogo();
+  const { products, updateProduct, marcarVoltou } = useCatalogo();
 
   const [busca, setBusca] = useState("");
   const [catFiltro, setCatFiltro] = useState(CATEGORIA_TODOS);
   const [processando, setProcessando] = useState({});
-  const [erro, setErro] = useState("");
+  const [falha, setFalha] = useState(null); // { produtoId, mensagem }
 
   const isAdmin =
     ehGerencia(currentUser);
+  const podeAvisar = Boolean(currentUser?.permissions?.cozinha);
 
   const categorias = useMemo(() => {
     return [...new Set(products.map((p) => p.category).filter(Boolean))].sort(
@@ -88,23 +96,30 @@ export default function CardapioModulo({ onVoltar }) {
     if (!isAdmin || processando[produto.id]) return;
     const indisponivel = estaIndisponivel(produto);
     setProcessando((prev) => ({ ...prev, [produto.id]: true }));
-    setErro("");
+    setFalha(null);
+    const naoDeu = {
+      produtoId: produto.id,
+      mensagem: `Não deu para ${indisponivel ? "reativar" : "pausar"} "${produto.name}". Toque de novo.`,
+    };
     try {
       const { error } = await updateProduct(produto.id, {
         active: indisponivel,
       });
-      if (error) {
-        setErro(
-          `Não deu para ${indisponivel ? "reativar" : "pausar"} "${produto.name}". Toque de novo.`
-        );
-      }
+      if (error) setFalha(naoDeu);
     } catch {
-      setErro(
-        `Não deu para ${indisponivel ? "reativar" : "pausar"} "${produto.name}". Toque de novo.`
-      );
+      setFalha(naoDeu);
     } finally {
       setProcessando((prev) => ({ ...prev, [produto.id]: false }));
     }
+  };
+
+  const handleVoltou = async (produto) => {
+    if (processando[produto.id]) return;
+    setProcessando((prev) => ({ ...prev, [produto.id]: true }));
+    setFalha(null);
+    const { error } = await marcarVoltou(produto);
+    if (error) setFalha({ produtoId: produto.id, mensagem: error.message });
+    setProcessando((prev) => ({ ...prev, [produto.id]: false }));
   };
 
   const buscaOuFiltroAtivo = busca.trim() !== "" || catFiltro !== CATEGORIA_TODOS;
@@ -165,12 +180,6 @@ export default function CardapioModulo({ onVoltar }) {
         })}
       </div>
 
-      {erro ? (
-        <p className="mod-erro" role="alert">
-          {erro}
-        </p>
-      ) : null}
-
       {loading ? (
         <p className="mod-carregando">Carregando cardápio…</p>
       ) : produtosFiltrados.length === 0 ? (
@@ -184,6 +193,8 @@ export default function CardapioModulo({ onVoltar }) {
               isAdmin={isAdmin}
               processando={Boolean(processando[produto.id])}
               onToggle={() => handleToggle(produto)}
+              onVoltou={podeAvisar ? () => handleVoltou(produto) : null}
+              falha={falha?.produtoId === produto.id ? falha.mensagem : ""}
             />
           ))}
         </div>
@@ -213,9 +224,16 @@ function Vazio({ temProdutos, filtroAtivo }) {
   );
 }
 
-function CartaoProduto({ produto, isAdmin, processando, onToggle }) {
+function CartaoProduto({ produto, isAdmin, processando, onToggle, onVoltou, falha }) {
   const indisponivel = estaIndisponivel(produto);
   const mostrarRodape = isAdmin || indisponivel;
+  const { acabou } = produto;
+
+  // O botão tocado pode estar no pé da tela, com o fim do cartão atrás da barra.
+  const avisoDeFalha = useRef(null);
+  useEffect(() => {
+    if (falha) avisoDeFalha.current?.scrollIntoView?.({ block: "nearest" });
+  }, [falha]);
 
   return (
     <article
@@ -239,6 +257,32 @@ function CartaoProduto({ produto, isAdmin, processando, onToggle }) {
           {fmtDinheiro(produto.price)}
         </span>
       </div>
+
+      {acabou ? (
+        <div className="cardapio-modulo__acabou">
+          <div className="cardapio-modulo__acabouTextos">
+            <span className="mod-badge mod-badge--erro">
+              <LuCircleOff aria-hidden="true" />
+              Acabou
+            </span>
+            <span className="mod-cartao__sub">{quemAvisou(acabou)}</span>
+            <span className="mod-cartao__sub">{prazoDoAviso(acabou)}</span>
+            {onVoltou ? null : <span className="mod-cartao__sub">{QUEM_AVISA_QUE_VOLTOU}</span>}
+          </div>
+          {onVoltou ? (
+            <button
+              type="button"
+              className="mod-botao mod-botao--ok"
+              aria-label={`Voltou, ${produto.name}`}
+              onClick={onVoltou}
+              disabled={processando}
+            >
+              <LuUndo2 aria-hidden="true" />
+              {processando ? "Salvando…" : "Voltou"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {mostrarRodape ? (
         <div className="cardapio-modulo__rodape">
@@ -265,6 +309,12 @@ function CartaoProduto({ produto, isAdmin, processando, onToggle }) {
             </button>
           ) : null}
         </div>
+      ) : null}
+
+      {falha ? (
+        <p ref={avisoDeFalha} className="cardapio-modulo__falha" role="alert">
+          <LuTriangleAlert aria-hidden="true" /> <span>{falha}</span>
+        </p>
       ) : null}
     </article>
   );

@@ -11,10 +11,11 @@ import {
 } from "react-icons/lu";
 import Stepper from "./Stepper";
 import VinculaRow from "./VinculaRow";
+import PrecosDaNota from "./PrecosDaNota";
 import { fmtDt, fmtR, fmtCnpj } from "./apoio";
 
 // Assistente que importa a nota pelo XML, em passos.
-export default function NotaAssistenteXml({ nf }) {
+export default function NotaAssistenteXml({ nf, onFichasAtualizadas, onAbrirFichas, gravandoCustos, onGravandoCustos }) {
   const {
     setView, products, step, setStep, parsed, xmlErro, checkingDup, duplicadaEm, dupErro, itensVinc, saving, saveErro, importOk, dragOver, setDragOver, fileRef, fromManual, showFornPopup, setShowFornPopup, fornSaving, salvarNovoFornecedor, startWizard, startManual, processFile, handleDrop, avancarStep2, updateItem, vinculados, naoVinculados, semQuantidade, handleConfirmar,
   } = nf;
@@ -25,6 +26,7 @@ export default function NotaAssistenteXml({ nf }) {
         <div className="nf-tab__topo">
           <button
             onClick={() => setView("lista")}
+            disabled={gravandoCustos}
             className="nf-tab__voltar-btn"
           >
             <LuArrowLeft size={14} /> Cancelar
@@ -312,18 +314,26 @@ export default function NotaAssistenteXml({ nf }) {
                 {importOk.count} {importOk.count === 1 ? "produto atualizado" : "produtos atualizados"} no estoque
               </div>
             </div>
+            {/* Sair daqui no meio da gravação dos custos esconderia a falha dela. */}
             <div className="nf-tab__acoes">
-              <button onClick={() => setView("lista")} className="nf-tab__btn-secundario">
+              <button onClick={() => setView("lista")} disabled={gravandoCustos} className="nf-tab__btn-secundario">
                 Ver notas importadas
               </button>
               <button
                 onClick={fromManual ? startManual : startWizard}
+                disabled={gravandoCustos}
                 className="nf-tab__btn-primario nf-tab__btn-primario--accent"
               >
                 <LuPlus size={14} className="nf-assist__icone-mais" />
                 {fromManual ? "Nova nota manual" : "Importar outra"}
               </button>
             </div>
+            {importOk.itens.length > 0 && (
+              <PrecosDaNota
+                notaId={importOk.notaId} itens={importOk.itens}
+                onFichasAtualizadas={onFichasAtualizadas} onGravando={onGravandoCustos} onAbrirFichas={onAbrirFichas}
+              />
+            )}
           </div>
         )}
       </div>

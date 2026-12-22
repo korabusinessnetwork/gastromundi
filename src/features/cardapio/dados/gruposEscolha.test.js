@@ -568,3 +568,17 @@ describe("modeloDoGrupo", () => {
     for (const m of MODELOS_GRUPO) expect(modeloDoGrupo(m.campos)).toBe(m.id);
   });
 });
+
+// Rodada 231: a opção cujo produto a cozinha avisou que acabou deixa de ser
+// oferecida, nas duas origens, como o cardápio online já faz.
+describe("resolverOpcoes, produto que acabou", () => {
+  const produtos = [
+    { id: 1, name: "Coca", price: 8, category: "Refris", acabou: { id: "a1" } },
+    { id: 2, name: "Guaraná", price: 7, category: "Refris" },
+  ];
+  it("na lista e na categoria, só sobra o que tem", () => {
+    const lista = { origem: "lista", itens: [{ produtoId: 1, preco: 0 }, { produtoId: 2, preco: 0 }] };
+    expect(resolverOpcoes(lista, produtos).map((o) => o.nome)).toEqual(["Guaraná"]);
+    expect(resolverOpcoes({ origem: "categoria", categoria: "Refris" }, produtos).map((o) => o.nome)).toEqual(["Guaraná"]);
+  });
+});

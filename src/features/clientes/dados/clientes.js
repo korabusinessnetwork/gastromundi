@@ -7,6 +7,8 @@ import { baixarConta, contaEmAberto } from "@/features/financeiro/dados/financei
 import { apenasDigitos, validarDocumento } from "@/lib/documento";
 import { telefoneValido, apenasDigitosTelefone } from "@/lib/telefone";
 import { dataNascimentoUtil } from "@/features/delivery/regras/carrinho";
+import { lerContaDoTokenLocal } from "@/utils/session";
+import { sessaoMudou } from "@/context/sessaoMudou";
 
 /**
  * Clientes — F010 (docs/03_REGRAS_DE_NEGOCIO/CLIENTES.md).
@@ -81,6 +83,7 @@ export async function cadastrarCliente(dados, usuario) {
   // balcão não podem seguir critérios diferentes.
   const data_nascimento = dataNascimentoUtil(dados.dataNascimento);
 
+  const contaDeQuemPediu = lerContaDoTokenLocal();
   const { data: existentes, error: eBusca } = await supabase
     .from("clientes")
     .select("id, nome, telefone")
@@ -94,6 +97,10 @@ export async function cadastrarCliente(dados, usuario) {
       error: { message: `Já existe um cliente com esse telefone: ${existentes[0].nome}.`, clienteExistente: existentes[0] },
     };
   }
+
+  // Rodada 235: a gravação vai com o login guardado nesta hora. Se quem pediu já
+  // saiu, o cliente dele iria para o cadastro de quem entrou.
+  if (lerContaDoTokenLocal() !== contaDeQuemPediu) return { data: null, error: sessaoMudou("O cliente não foi cadastrado") };
 
   const payload = {
     nome,

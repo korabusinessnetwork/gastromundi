@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { produtoAcabou } from "@/features/cardapio/regras/categoriasProduto";
 
 /**
  * Grupos de escolha — leitura e escrita (Supabase).
@@ -270,7 +271,7 @@ export function resolverOpcoes(grupo, products = []) {
   const regra = regraValida(grupo.regraPreco);
   if (grupo.origem === "categoria") {
     return (products ?? [])
-      .filter((p) => p.active !== false && p.category === grupo.categoria)
+      .filter((p) => p.active !== false && !produtoAcabou(p) && p.category === grupo.categoria)
       .map((p) => ({
         produtoId: p.id,
         nome: p.name ?? "",
@@ -279,9 +280,9 @@ export function resolverOpcoes(grupo, products = []) {
   }
   const porId = new Map((products ?? []).map((p) => [String(p.id), p]));
   return (grupo.itens ?? [])
-    // Desligada não é oferecida: é o "acabou hoje" sem perder a
-    // configuração da opção.
-    .filter((it) => it.ativo !== false)
+    // Desligada não é oferecida, e a que a cozinha avisou que acabou também
+    // não (rodada 231): a configuração da opção continua guardada.
+    .filter((it) => it.ativo !== false && !produtoAcabou(porId.get(String(it.produtoId))))
     .map((it) => {
       const p = porId.get(String(it.produtoId));
       return {

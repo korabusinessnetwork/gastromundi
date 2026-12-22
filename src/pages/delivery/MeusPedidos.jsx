@@ -8,13 +8,15 @@
 //
 // Intuitividade (princípio nº 1): o estado do pedido é uma frase do dia a
 // dia ("Saiu para entrega"), não um código; a linha do tempo mostra onde
-// ele está sem exigir leitura; e "Pedir de novo" existe porque repetir o
-// último pedido é o motivo nº 1 de alguém abrir esta tela.
+// ele está sem exigir leitura; e "Pedir de novo" (PedirDeNovo.jsx) existe
+// porque repetir o último pedido é o motivo nº 1 de alguém abrir esta tela.
 // ──────────────────────────────────────────────────────────────────
 import { useState } from "react";
 import { formatarPreco } from "@/features/delivery/delivery";
+import { pedidoAntigo } from "@/features/delivery/regras/pedirDeNovo";
 import { useSairDoModal } from "./useSairDoModal";
 import { useRepetirEnquantoVisivel } from "./useRepetirEnquantoVisivel";
+import PedirDeNovo from "./PedirDeNovo";
 import { LuReceipt } from "react-icons/lu";
 import "./MeusPedidos.css";
 
@@ -98,7 +100,7 @@ export function rotuloAtualizacao(em, agora) {
 // aba à vista.
 const TIQUE_DO_ROTULO_MS = 15 * 1000;
 
-function Pedido({ pedido }) {
+function Pedido({ pedido, agora, pedirDeNovo, onVerCardapio }) {
   const { indice, rotulo, cancelado, etapas } = situacaoDoPedido(pedido);
   const itens = Array.isArray(pedido.itens) ? pedido.itens : [];
 
@@ -141,10 +143,18 @@ function Pedido({ pedido }) {
           {pedido.tipo_entrega === "retirada" ? "Retirada no local" : "Entrega"}
         </span>
       </div>
+
+      {pedirDeNovo && pedidoAntigo(pedido, agora) && (
+        <PedirDeNovo pedido={pedido} {...pedirDeNovo} onVerCardapio={onVerCardapio} />
+      )}
     </div>
   );
 }
 
+/**
+ * `pedirDeNovo` é o que o botão de cada pedido precisa saber da página:
+ * { cardapio, travado, itensNaSacola, onRefazer } (ver PedirDeNovo.jsx).
+ */
 export default function MeusPedidos({
   pedidos,
   carregando,
@@ -153,6 +163,7 @@ export default function MeusPedidos({
   onFechar,
   onTentarDeNovo,
   onEsquecer,
+  pedirDeNovo = null,
 }) {
   // Sair daqui: tocar fora ou apertar Esc. Arrastar para selecionar
   // texto dentro do painel NÃO fecha — era esse o defeito.
@@ -215,7 +226,7 @@ export default function MeusPedidos({
           )}
 
           {lista.map((p) => (
-            <Pedido key={p.numero} pedido={p} />
+            <Pedido key={p.numero} pedido={p} agora={agora} pedirDeNovo={pedirDeNovo} onVerCardapio={onFechar} />
           ))}
 
           {temPedidos && (
@@ -229,6 +240,9 @@ export default function MeusPedidos({
               </p>
               {/* Saída de quem pediu do celular de outra pessoa: sem isto, os
                   pedidos dela ficariam visíveis ali para sempre. */}
+              <p className="meus-pedidos__nota">
+                Limpar tira daqui os pedidos, o endereço e o que estiver na sacola.
+              </p>
               <button type="button" className="meus-pedidos__esquecer" onClick={onEsquecer}>
                 Não é você? Limpar deste aparelho
               </button>

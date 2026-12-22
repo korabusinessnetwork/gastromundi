@@ -42,8 +42,9 @@ const comanda = (id, numero, items, total, mesa = "") => ({
   items, total, created_at: new Date().toISOString(),
 });
 
-function montar(pending) {
+function montar(pending, mais = {}) {
   setAppMock({
+    ...mais,
     caixaAberto: true, pending, products: [],
     currentUser: { id: 1, name: "Gerente", username: "gerente1", role: "gerente", permissions: { pdv: true } },
     updatePending, removePending,
@@ -58,6 +59,23 @@ async function abrirComanda(numero) {
   fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: numero } });
   await clicar(screen.getByRole("button", { name: new RegExp(`Comanda ${numero}`) }));
 }
+
+describe("PDV, Saldo do dia", () => {
+  it("sem as vendas carregadas, pede para recarregar em vez de mostrar um saldo menor", async () => {
+    montar([], { faltamVendas: true });
+    await clicar(screen.getByRole("button", { name: "Saldo do dia" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("recarregue antes de ver o saldo do dia");
+    expect(screen.queryByPlaceholderText("Digite a senha de acesso")).toBeNull();
+    await clicar(screen.getByRole("button", { name: "Agora não" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("com as vendas carregadas, abre pedindo a senha, como sempre", async () => {
+    montar([]);
+    await clicar(screen.getByRole("button", { name: "Saldo do dia" }));
+    expect(screen.getByPlaceholderText("Digite a senha de acesso")).toBeInTheDocument();
+  });
+});
 
 describe("PDV, mesa pedida ao abrir comanda vazia", () => {
   it("comanda vazia sem mesa pede a mesa e grava antes de entrar", async () => {
