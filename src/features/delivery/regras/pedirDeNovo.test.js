@@ -278,6 +278,19 @@ describe("refazerItem, o que espera a pessoa conferir", () => {
     expect(r.recado).toContain("Falta escolher: 1ª metade, 2ª metade.");
   });
 
+  it("item que passou do teto de escolhas da leitura espera, e o resto do pedido entra", () => {
+    // Acima de 200 escolhas no pedido, o servidor manda nulos a lista e o texto
+    // dos itens que sobram. O item não entra na sacola sem as escolhas dele.
+    const { linhas, revisar } = refazerPedido(
+      { itens: [item({ complementos: [{ id: BACON, qtd: 1 }], escolhas: "Bacon" }), item({ qtd: 2, complementos: null, escolhas: null })] },
+      cardapio()
+    );
+    expect(linhas).toHaveLength(1);
+    expect(revisar).toMatchObject([
+      { qtd: 2, selecoes: {}, recado: "Não conseguimos trazer as escolhas deste pedido antigo, confira o item." },
+    ]);
+  });
+
   it("escolhas de pedido antigo que o servidor não conseguiu ler nunca viram item sem escolha", () => {
     const r = refazerItem(item({ complementos: null }), cardapio());
     expect(r.situacao).toBe("revisar");
@@ -367,6 +380,54 @@ describe("refazerItem, opção que voltou com outro id", () => {
     expect(refeito("Bebida, uma por combo: Coca-Cola, 2 litros").linha?.complementosEscolhidos[0].id).toBe("b1");
     expect(refeito("Bebida, uma por combo: Coca-Cola").linha?.complementosEscolhidos[0].id).toBe("b2");
     expect(refeito("Bebida, uma por combo: Promoção: 2x Suco").linha?.complementosEscolhidos[0].id).toBe("b3");
+  });
+
+  // "2x Promo: Suco" não é a pergunta "2x Promo" com a opção "Suco": são duas
+  // porções da opção "Promo: Suco".
+  it("opção com dois pontos no nome e quantidade maior que 1, depois de outra escolha", () => {
+    const bebida = {
+      ...BEBIDA_HOJE, max: 0,
+      itens: [
+        { id: "b1", nome: "Coca-Cola", preco: 0 },
+        { id: "b2", nome: "Promoção: Suco", preco: 0 },
+        { id: "b3", nome: "Suco", preco: 0 },
+      ],
+    };
+    const r = refazerItem(
+      itemCombo({
+        complementos: [{ id: "v1", qtd: 1 }, { id: "v2", qtd: 2 }],
+        escolhas: "Bebida: Coca-Cola, 2x Promoção: Suco",
+      }),
+      comboCom(bebida)
+    );
+    expect(r.situacao).toBe("pronto");
+    expect(r.linha.complementosEscolhidos.map(({ id, qtd }) => [id, qtd])).toEqual([["b1", 1], ["b2", 2]]);
+  });
+
+  it("adicional com dois pontos no nome no começo do texto, pedido 2 vezes", () => {
+    const adicionais = { ...ADICIONAIS, itens: [{ id: BACON, nome: "Promo: Suco", preco: 5 }] };
+    const r = refazerItem(
+      item({
+        complementos: [{ id: BACON, qtd: 2 }, { id: AO_PONTO, qtd: 1 }],
+        escolhas: "2x Promo: Suco, Ponto da carne: Ao ponto",
+      }),
+      comGrupos(adicionais, PONTO_HOJE)
+    );
+    expect(r.situacao).toBe("pronto");
+    expect(r.linha.complementosEscolhidos.map(({ id, qtd }) => [id, qtd])).toEqual([[BACON, 2], [HOJE_AO_PONTO, 1]]);
+  });
+
+  it("pergunta que não existe mais continua reconhecida, mesmo quando a opção dela leva quantidade", () => {
+    const bebida = { ...BEBIDA_HOJE, max: 0, itens: [...BEBIDA_HOJE.itens, { id: "ket", nome: "Ketchup", preco: 0 }] };
+    const r = refazerItem(
+      itemCombo({
+        complementos: [{ id: "v1", qtd: 1 }, { id: "v2", qtd: 2 }],
+        escolhas: "Bebida: Coca, Molhos: 2x Ketchup",
+      }),
+      comboCom(bebida)
+    );
+    expect(r.situacao).toBe("revisar");
+    expect(r.selecoes).toEqual({ "g-bebida-nova": { [HOJE_COCA]: 1 } });
   });
 
   it("acento, maiúscula e espaço corrigidos no cadastro continuam a mesma opção", () => {

@@ -617,6 +617,18 @@ export function itemNoCardapio(item, cardapio) {
 }
 
 /**
+ * O que a linha da sacola conta de si, pelo cardápio de agora. O combo diz
+ * sempre o que vem nele: o dono troca o "Combo do dia" sem trocar o nome, e a
+ * pessoa confirmaria sem saber o que leva. A descrição entra só na linha que
+ * veio do Pedir de novo (`refeita`); quem adicionou pelo cardápio acabou de ler.
+ */
+function conteudoDeHoje(item, atual) {
+  const vemNoCombo = textoDoCombo(atual.inclui);
+  const descricaoHoje = item.refeita && !vemNoCombo ? String(atual.descricao ?? "").trim() : "";
+  return { vemNoCombo, descricaoHoje };
+}
+
+/**
  * Confere a sacola guardada contra o cardápio que está no ar AGORA.
  *
  * A sacola vive em sessionStorage e sobrevive a recarregar a aba; o cardápio
@@ -636,7 +648,8 @@ export function itemNoCardapio(item, cardapio) {
  * @param {{produtos?: Array, combos?: Array}|null} cardapio resposta de cardapio_publico
  * @returns {{linhas: Array, temFora: boolean, temPrecoNovo: boolean, subtotal: number}}
  *   cada linha é o item + `situacao`: "ok" | "fora" | "preco". Nas linhas que
- *   sobrevivem, `preco` e `complementosEscolhidos` já vêm com o valor de agora.
+ *   sobrevivem, `preco` e `complementosEscolhidos` já vêm com o valor de agora,
+ *   e `vemNoCombo` e `descricaoHoje` com o texto de agora (vazio quando não há).
  */
 export function revisarSacola(itens, cardapio) {
   const lista = itens ?? [];
@@ -681,6 +694,7 @@ export function revisarSacola(itens, cardapio) {
       ...item,
       preco: Number(atual.preco) || 0,
       complementosEscolhidos: complementosAtuais,
+      ...conteudoDeHoje(item, atual),
       situacao: precoMudou || complementoMudouPreco ? "preco" : "ok",
     };
   });

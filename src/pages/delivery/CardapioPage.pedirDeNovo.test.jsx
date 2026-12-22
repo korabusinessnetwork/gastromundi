@@ -240,7 +240,73 @@ describe("Pedir de novo, o que já esperava conferência", () => {
   });
 });
 
+describe("Não é você? Limpar deste aparelho", () => {
+  it("leva junto a sacola refeita e os dados de entrega digitados, sem precisar recarregar", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    await user.click(pedirDeNovo());
+    await user.click(screen.getByRole("button", { name: /Ir para a entrega/ }));
+    await user.type(screen.getByLabelText("Seu nome"), "Ana");
+    await user.type(screen.getByLabelText("Telefone"), "11912345678");
+    await user.type(screen.getByLabelText("Rua"), "Rua das Flores");
+    await user.type(screen.getByLabelText("Número"), "10");
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    await user.click(within(sacola()).getByRole("button", { name: "Fechar" }));
+
+    // O dublê responde por aparelho, como o servidor.
+    const desteAparelho = localStorage.getItem(`kora.delivery.dispositivo:${SLUG}`);
+    mockMeusPedidos.mockImplementation((_slug, id) =>
+      Promise.resolve({ data: id === desteAparelho ? [pedidoCom(itemLanche)] : [], error: null })
+    );
+    await user.click(screen.getByRole("button", { name: "Meus pedidos" }));
+    await user.click(screen.getByRole("button", { name: /Limpar deste aparelho/ }));
+
+    expect(sacolaGuardada()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Ver a sacola" })).toBeNull();
+    const guardado = JSON.stringify([{ ...sessionStorage }, { ...localStorage }]);
+    expect(guardado).not.toMatch(/Ana|91234|Flores|sem cebola|X-Burguer/);
+
+    // Quem pega o celular em seguida começa do zero.
+    await user.click(screen.getByText("Refrigerante"));
+    await user.click(document.querySelector(".modal-rodape .btn--primario"));
+    await user.click(screen.getByRole("button", { name: "Ver a sacola" }));
+    await user.click(screen.getByRole("button", { name: /Ir para a entrega/ }));
+    for (const campo of ["Seu nome", "Telefone", "Rua", "Número"]) {
+      expect(screen.getByLabelText(campo)).toHaveValue("");
+    }
+  });
+});
+
 describe("Pedir de novo, cardápio que mudou", () => {
+  it("combo do dia trocado pelo dono: entra pronto e diz o que vem nele hoje", async () => {
+    mockCarregarCardapio.mockResolvedValue({
+      data: {
+        ...CARDAPIO,
+        combos: [{ combo_id: "combo-1", nome: "Combo do dia", preco: 30, grupos: [], inclui: [{ nome: "Peixe frito", qtd: 1 }, { nome: "Suco", qtd: 1 }] }],
+      },
+      error: null,
+    });
+    const user = await abrirMeusPedidos({
+      nome: "Combo do dia", qtd: 1, produto_id: null, combo_id: "combo-1", complementos: [], escolhas: null, obs: null,
+    });
+    await user.click(pedirDeNovo());
+    expect(within(sacola()).getByText("Vem no combo: Peixe frito, Suco")).toBeInTheDocument();
+  });
+
+  it("produto refeito mostra a descrição de hoje; o que foi adicionado pelo cardápio, não", async () => {
+    const descrito = { ...LANCHE, descricao: "Pão, carne e queijo", grupos: [] };
+    mockCarregarCardapio.mockResolvedValue({ data: { ...CARDAPIO, produtos: [descrito] }, error: null });
+    const user = await abrirMeusPedidos({ ...itemLanche, complementos: [], escolhas: null });
+    await user.click(pedirDeNovo());
+    expect(within(sacola()).getAllByText("Pão, carne e queijo")).toHaveLength(1);
+
+    await user.click(within(sacola()).getByRole("button", { name: "Fechar" }));
+    await user.click(screen.getByText("X-Burguer"));
+    await user.click(document.querySelector(".modal-rodape .btn--primario"));
+    await user.click(screen.getByRole("button", { name: "Ver a sacola" }));
+    expect(within(sacola()).getAllByText("X-Burguer")).toHaveLength(2);
+    expect(within(sacola()).getAllByText("Pão, carne e queijo")).toHaveLength(1);
+  });
+
   it("combo salvo de novo pelo dono (outro id, mesma bebida): entra pronto, com o preço de hoje", async () => {
     const bebida = {
       id: "g-bebida-nova", nome: "Bebida", min: 1, max: 1, regra: "soma", subgrupos: [],

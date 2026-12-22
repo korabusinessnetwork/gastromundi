@@ -279,10 +279,15 @@ export default function CardapioPage() {
 
   // Esquecer o aparelho é a saída de quem pediu no celular de outra
   // pessoa. Um id novo entra no lugar para o próximo pedido continuar
-  // tendo acompanhamento.
+  // tendo acompanhamento. Sai junto o que ainda está na memória da página: a
+  // sacola, que o Pedir de novo pode ter enchido com o pedido (e a observação)
+  // dela, e o nome, telefone e endereço já digitados.
   function esquecerAparelho() {
     esquecerDispositivo();
+    limpar();
     pedirDeNovo.esquecer();
+    setEntrega(ENTREGA_INICIAL);
+    setPagamento(PAGAMENTO_INICIAL);
     setHistorico([]);
     setHistoricoEm(null);
     setTela(null);

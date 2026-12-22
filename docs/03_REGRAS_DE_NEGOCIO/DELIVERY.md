@@ -52,7 +52,7 @@ confiável):
 | `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos "monte seu", status aberto/fechado e `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) |
 | `calcular_taxa_entrega(slug, cep)` | slug + CEP | bairro (ViaCEP), taxa da faixa, tempo estimado — ou "fora da área de entrega" |
 | `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
-| `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho (um por loja desde 20270207) | os pedidos DAQUELE aparelho naquela loja (máx. 20), com status e, por item, o que o cliente escolheu (produto ou combo, escolhas, observação; 20270303), para o **Pedir de novo**; o banco compara pela impressão do aparelho por estabelecimento e nunca guarda o id cru |
+| `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho (um por loja desde 20270207) | os pedidos DAQUELE aparelho naquela loja (máx. 20), com status e, por item, o que o cliente escolheu (produto ou combo, escolhas, observação; 20270303, com até 200 escolhas detalhadas por pedido), para o **Pedir de novo**; o banco compara pela impressão do aparelho por estabelecimento e nunca guarda o id cru |
 
 - As RPCs são `SECURITY DEFINER`, com `REVOKE FROM PUBLIC/anon` no que for tabela e
   `GRANT EXECUTE` só nas próprias funções.
@@ -89,7 +89,8 @@ confiável):
      em cada item, inclusive a observação que ela digitou.
    - Vale só naquele aparelho: trocar de celular ou limpar o navegador apaga o
      histórico dali. A tela diz isso, e oferece "Limpar deste aparelho" para
-     quem pediu no celular de outra pessoa.
+     quem pediu no celular de outra pessoa: saem o histórico, o endereço
+     guardado, a sacola e o que já foi digitado na entrega.
 9. **Login (opcional)** — só para salvar endereço/histórico entre aparelhos;
    nunca obrigatório. **Ainda não existe**: conta por telefone exige SMS pago
    (~US$ 0,055/mensagem, sem camada gratuita), o que está adiado por padrão na
@@ -124,7 +125,12 @@ nos preços de **hoje**. Nada é enviado: o caminho até confirmar é o de sempr
 - **Pedidos de antes da 20270207** guardavam as escolhas como a vitrine mandou. O
   banco devolve normalizado o que tem a forma aceita, e nulo o que não tem; o nulo
   vira item a conferir, nunca item montado sem as escolhas.
-- **Combo** segue as mesmas regras, pelo `combo_id`.
+- **Pedido com mais de 200 escolhas somadas:** a leitura é pública e sem freio, então o
+  banco detalha até 200 escolhas por pedido, dos itens com menos escolhas para os com
+  mais. O item que passa volta sem a lista e vira item a conferir, como o de cima.
+- **Combo** segue as mesmas regras, pelo `combo_id`. Toda linha de combo da sacola diz o
+  que vem nele no cardápio de agora ("Vem no combo: Peixe frito, Suco"), porque o dono
+  troca o combo do dia sem trocar o nome. No produto refeito aparece a descrição de hoje.
 - **Regras puras:** `src/features/delivery/regras/pedirDeNovo.js` e
   `escolhasPeloNome.js`. A linha da sacola é montada em um lugar só
   (`montarLinhaDaSacola`, em `carrinho.js`), o mesmo que o produto aberto pelo

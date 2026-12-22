@@ -12,10 +12,12 @@
 --                         produto ou o combo foi apagado);
 --   complementos          as escolhas, sempre [{"id", "qtd"}], uma entrada por
 --                         opção, com o id na forma única que o cardápio usa.
---                         NULO quando o que está gravado não dá para ler;
+--                         NULO quando o que está gravado não dá para ler, ou
+--                         quando o pedido passa do teto (ver CUSTO);
 --   escolhas              o texto das escolhas que o servidor escreveu no
 --                         pedido (escolhas_texto, 20270204), para o aviso
---                         dizer pelo nome o que saiu do cardápio;
+--                         dizer pelo nome o que saiu do cardápio. NULO junto
+--                         com a lista quando o pedido passa do teto;
 --   obs                   a observação que o cliente digitou no item.
 -- 'nome' e 'qtd' continuam no mesmo lugar, e o pedido não ganha nenhuma chave:
 -- a página aberta antes desta migration lê a resposta como sempre.
@@ -40,9 +42,18 @@
 -- para uma linha antiga sem teto não virar uma resposta de megabytes.
 --
 -- CUSTO
--- A função é pública e lida em sequência enquanto a tela está aberta. A lista de
--- escolhas é aberta uma vez só, conferida e normalizada na mesma passada, em vez
--- de passar antes pela delivery_complementos_forma_ok, que a abriria de novo.
+-- A função é pública, sem freio, e lida em sequência enquanto a tela está
+-- aberta. A lista de escolhas é aberta uma vez só, conferida e normalizada na
+-- mesma passada, em vez de passar antes pela delivery_complementos_forma_ok, que
+-- a abriria de novo.
+-- E cada pedido detalha no máximo 200 escolhas (as opções diferentes, somadas
+-- por todos os itens), bem acima de qualquer pedido real. Os itens com menos
+-- escolhas entram primeiro, e o que não tem nenhuma nunca é cortado. O item que
+-- passa do teto volta sem a lista e sem o texto dela, inteiro ou nada: a página
+-- lê a lista nula como item a conferir, e ele nunca entra na sacola sem as
+-- escolhas. No pior caso que cabe no banco (20 pedidos de 100 linhas, com 100
+-- escolhas e 400 caracteres de observação em cada), a leitura cai de 4,4 s e
+-- 17 MB para 0,2 s e 1,4 MB; no uso normal o tempo não muda.
 --
 -- ORDEM DE PUBLICAÇÃO: tanto faz. Página nova com a função antiga: os campos
 -- não vêm e o botão não aparece. Página antiga com a função nova: ignora os
@@ -64,7 +75,8 @@ BEGIN
 END
 $dep$;
 
--- Vem de 20270207 (a última definição). Só o objeto de cada item muda.
+-- Vem de 20270207 (a última definição). Só os itens mudam: o objeto de cada um e
+-- a conta do teto.
 CREATE OR REPLACE FUNCTION public.meus_pedidos_delivery(
   p_slug        text,
   p_dispositivo uuid
@@ -108,6 +120,7 @@ BEGIN
                  -- anula a lista inteira. O OFFSET 0 segura o planejador, que
                  -- senão chamaria cada função de novo a cada uso do valor.
                  'complementos', CASE
+                   WHEN i.passou_do_teto THEN NULL
                    WHEN jsonb_typeof(i.complementos) = 'null' THEN '[]'::jsonb
                    WHEN jsonb_typeof(i.complementos) <> 'array' THEN NULL
                    WHEN jsonb_array_length(i.complementos) > 100 THEN NULL
@@ -130,11 +143,22 @@ BEGIN
                      ) o
                    )
                  END,
-                 'escolhas',   i.escolhas_texto,
+                 'escolhas',   CASE WHEN NOT i.passou_do_teto THEN i.escolhas_texto END,
                  'obs',        left(i.obs, 400)
                ) ORDER BY i.nome)
-        FROM public.delivery_pedido_itens i
-        WHERE i.pedido_id = d.id AND i.tenant_id = v_tenant
+        FROM (
+          -- O teto de escolhas detalhadas do pedido, contado do item com menos
+          -- escolhas para o com mais. A lista que nem será aberta conta zero.
+          SELECT i.nome, i.qtd, i.produto_id, i.combo_id, i.complementos, i.escolhas_texto, i.obs,
+                 sum(t.escolhas) OVER (ORDER BY t.escolhas, i.id) > 200 AS passou_do_teto
+          FROM public.delivery_pedido_itens i
+          CROSS JOIN LATERAL (
+            SELECT CASE WHEN jsonb_typeof(i.complementos) <> 'array' THEN 0
+                        WHEN jsonb_array_length(i.complementos) > 100 THEN 0
+                        ELSE jsonb_array_length(i.complementos) END AS escolhas
+          ) t
+          WHERE i.pedido_id = d.id AND i.tenant_id = v_tenant
+        ) i
       ), '[]'::jsonb)
     ) AS p
     FROM public.delivery_pedidos d

@@ -89,6 +89,12 @@ export default function SacolaModal({
                     <div className="linha-sacola__cabeca">
                       <div className="linha-sacola__texto">
                         <p className="linha-sacola__nome">{item.nome}</p>
+                        {item.vemNoCombo && (
+                          <p className="linha-sacola__extra">Vem no combo: {item.vemNoCombo}</p>
+                        )}
+                        {item.descricaoHoje && (
+                          <p className="linha-sacola__extra linha-sacola__descricao">{item.descricaoHoje}</p>
+                        )}
                         {extras && <p className="linha-sacola__extra">{extras}</p>}
                         {item.obs && <p className="linha-sacola__extra">Obs.: {item.obs}</p>}
                         {!fora && noTeto && (

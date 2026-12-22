@@ -18,10 +18,13 @@ export function usePedirDeNovo({ cardapio, sacolaVazia, adicionar, limpar }) {
   const [conferindo, setConferindo] = useState(null);
   // Dois itens iguais no mesmo pedido precisam de chaves diferentes na lista.
   const serie = useRef(0);
+  // A linha que entra sem a pessoa abrir o produto diz na sacola o que ele é
+  // hoje (revisarSacola): ela não passou pelo cardápio para ler.
+  const porNaSacola = (linha) => adicionar({ ...linha, refeita: true });
 
   function refazer({ linhas, revisar, fora }, { juntar, numero }) {
     if (!juntar) limpar();
-    linhas.forEach(adicionar);
+    linhas.forEach(porNaSacola);
     const novos = revisar.map((r) => ({ ...r, numero, chave: ++serie.current }));
     // Só quem escolhe trocar abre mão do que já esperava. Com a sacola vazia
     // ninguém respondeu nada: o que é de outro pedido continua esperando, e o
@@ -50,7 +53,7 @@ export function usePedirDeNovo({ cardapio, sacolaVazia, adicionar, limpar }) {
       return false;
     }
     if (agora.situacao === "pronto") {
-      adicionar(agora.linha);
+      porNaSacola(agora.linha);
       tirarDaEspera(item.chave, { entrou: true });
       return false;
     }

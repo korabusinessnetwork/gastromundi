@@ -8,7 +8,8 @@ para a pessoa conferir. Nada é enviado: o caminho até confirmar é o de sempre
 - **No banco** (migration `20270303_pedir_de_novo.sql`, só a função `meus_pedidos_delivery`): cada item passa a
   devolver também `produto_id`, `combo_id`, `complementos` (sempre `[{id, qtd}]`), `escolhas` (o texto das
   escolhas que o servidor escreveu no pedido) e `obs` (a observação do cliente). `nome` e `qtd` continuam onde
-  estavam, e o pedido não ganha chave nenhuma.
+  estavam, e o pedido não ganha chave nenhuma. Cada pedido detalha até 200 escolhas; o item que passa disso volta
+  com `complementos` e `escolhas` nulos.
 - **Na regra** (`src/features/delivery/regras/pedirDeNovo.js`, funções puras): cada item do pedido, contra o
   cardápio de hoje, termina em um de três lugares. **Pronto** vai para a sacola. **Revisar** espera a pessoa
   conferir. **Fora** é avisado pelo nome.
@@ -17,6 +18,8 @@ para a pessoa conferir. Nada é enviado: o caminho até confirmar é o de sempre
   - a pergunta "Sua sacola já tem 3 itens. Quer juntar ou trocar?", só quando há itens na sacola;
   - no alto da sacola, "Pedido refeito com os preços de hoje. Confira antes de seguir.", o que ficou de fora
     pelo nome, e cada item que falta conferir com o motivo, **Conferir** e **Deixar de fora**;
+  - na linha da sacola, o que vem no combo hoje ("Vem no combo: Peixe frito, Suco") e, no produto refeito, a
+    descrição de hoje;
   - **Conferir** abre o produto com o que sobrou do pedido já marcado, o motivo no topo e a pergunta que falta
     destacada. Adicionar, ou fechar, volta para a sacola;
   - com nada do pedido disponível, "Nada deste pedido está disponível hoje." e **Ver o cardápio**;
@@ -115,12 +118,14 @@ muda o que ela já montou; e o que não deu certo é dito pelo nome, com o botã
     do cenário 132.
 15. O botão é do pedido antigo, não do que está a caminho. Prova: `pedidoAntigo` em `pedirDeNovo.test.js` e
     "aparece no pedido entregue e não no que está a caminho" em `MeusPedidos.test.jsx`.
-16. A migration muda só o objeto do item, repete as permissões e avisa o vigia. Prova: `pedirDeNovoSqlGuard` e a
+16. A migration muda só os itens (o objeto de cada um e a conta do teto), repete as permissões e avisa o vigia. Prova: `pedirDeNovoSqlGuard` e a
     reaplicação no fim dos cenários.
 
 ## 6. Edge cases
-- **Produto renomeado, ou o mesmo cadastro reaproveitado para outra coisa:** a sacola mostra o nome de hoje, e é
-  ele que a pessoa confere. O aviso do que ficou de fora usa o nome do pedido.
+- **Produto renomeado, ou o mesmo cadastro reaproveitado para outra coisa** (o combo do dia): a sacola mostra o nome
+  de hoje e o que vem nele hoje, e é isso que a pessoa confere. O aviso do que ficou de fora usa o nome do pedido.
+- **Pedido com mais de 200 escolhas somadas:** os itens com menos escolhas entram detalhados, e os maiores, que
+  passam do teto, esperam a pessoa conferir. O item sem nenhuma escolha nunca é cortado.
 - **A mesma opção em duas perguntas** (dois grupos pela mesma categoria): o id é o mesmo nas duas. As duas voltam em
   branco e o item espera a pessoa.
 - **Máximo do grupo menor que o escolhido:** o grupo volta em branco, com "As opções deste item mudaram desde o
@@ -162,7 +167,7 @@ máquina: lista, sacola com aviso e item a conferir, produto preenchido, pergunt
 
 ## Ajuste 1 da revisão (2026-12-22)
 O revisor independente achou um ponto obrigatório e três menores. Os quatro foram confirmados no código e no
-banco de teste, e corrigidos; do terceiro menor sobrou o tamanho da resposta, que está nos resíduos.
+banco de teste, e corrigidos; do terceiro menor sobrou o tamanho da resposta, fechado depois, no "Ajuste da revisão".
 
 **1. Id que sumiu não é escolha que saiu (obrigatório).** O cadastro apaga e grava de novo os grupos do produto e
 do combo a cada vez que o dono salva (`salvarGrupos`), mesmo mudando só o preço, e a opção de lista ganha outro
@@ -186,7 +191,8 @@ descartava o que esperava do primeiro. Agora continua esperando. O mesmo pedido,
 
 **4. A leitura do banco ficou mais barata.** A lista de escolhas é aberta uma vez só, conferida e normalizada na
 mesma passada. Comparada com a versão anterior em 4.195 listas de formas variadas, a resposta foi igual em todas.
-Tempo no mesmo aparelho, com 20 pedidos de 100 linhas (a função de antes da rodada leva 10 ms e devolve 65 KB):
+Tempo no mesmo aparelho, com 20 pedidos de 100 linhas (a função de antes da rodada leva 10 ms e devolve 65 KB). É a
+medida daquele ajuste; a de hoje, com o teto por pedido, está no "Ajuste da revisão":
 
 | Escolhas por linha | Antes do ajuste | Depois | Tamanho da resposta |
 | --- | --- | --- | --- |
@@ -218,6 +224,71 @@ Resultado: 23 de 23 em sim. Vistos falhando antes, pelo motivo certo: os 15 caso
 descartada na página, e a guarda da passada única. A saída real das duas funções, depois de salvar de novo, passou
 pela regra: antes, nenhuma linha pronta e os dois itens a conferir; agora, os dois prontos, no preço de hoje.
 
+## Ajuste da revisão (2026-12-22)
+Quatro pontos da revisão final e da revisão de segurança, conferidos no código e no banco de teste antes de mexer. Os
+quatro procedem.
+
+**1. "Não é você? Limpar deste aparelho" deixava a sacola e os dados digitados.** O botão esquecia o histórico e o
+endereço guardado, e a sacola, que o Pedir de novo enche com o pedido e a observação da outra pessoa, continuava lá.
+Nome, telefone e rua também ficavam na memória da página até recarregar. Agora sai tudo junto, inclusive a forma de
+pagamento e o troco. Vale também para o que foi posto na sacola à mão: não dá para saber de quem é, e a promessa do
+botão é limpar.
+
+**2. O combo do dia trocado entrava pronto sem dizer o que vem nele.** Toda linha de combo da sacola passa a dizer
+"Vem no combo: Peixe frito, Suco", pelo cardápio de agora, não só a do Pedir de novo: a conta é a mesma
+(`revisarSacola`), e o combo trocado com a sacola aberta também aparece. No produto, a descrição de hoje entra só na
+linha refeita, em até duas linhas: quem adicionou pelo cardápio acabou de ler. O combo com o conteúdo na tela não
+repete a descrição.
+
+**3. Opção com dois pontos no nome, pedida 2 vezes, fora da primeira posição.** Em "Bebida: Coca-Cola, 2x Promoção:
+Suco", o "2x Promoção" era lido como uma pergunta que não existe mais, e o item ia para conferência com tudo no
+cardápio. O nome sem a quantidade agora é conferido antes. Não montava item errado, só perguntava à toa.
+
+**4. Teto de escolhas detalhadas na leitura pública.** Cada pedido detalha até 200 escolhas (opções diferentes,
+somadas por todos os itens).
+- Os itens com menos escolhas entram primeiro, para caber o maior número deles; o que não tem nenhuma nunca é
+  cortado, e dois itens com o máximo por linha (100) cabem.
+- **O item que passa volta inteiro sem a lista, nunca com parte dela.** A lista nula já era item a conferir, então ele
+  não entra na sacola sem as escolhas.
+- **O texto das escolhas volta nulo junto.** Ele pesa um quarto da resposta no pior caso (4 de 16 MB): cortar só a
+  lista deixaria o tamanho sem teto. O recado desse item fica sem o "No pedido era".
+- Abaixo do teto, a resposta é igual à de antes do ajuste em 2.000 pedidos de formas variadas (16.000 itens,
+  inclusive os formatos antigos).
+
+Medido de novo, as duas versões no mesmo banco e na mesma hora, mediana de 7 leituras com a máquina ocupada por outras
+rodadas (os tempos desta tabela não se comparam com os da anterior):
+
+| 20 pedidos de | Sem o teto | Com o teto |
+| --- | --- | --- |
+| 5 linhas com 3 escolhas (uso normal) | 7 ms, 40 KB | 6 ms, 40 KB |
+| 100 linhas com 30 escolhas | 1,3 s, 4,9 MB | 0,09 s, 0,5 MB |
+| 100 linhas com 100 escolhas | 3,2 s, 16 MB | 0,1 s, 0,6 MB |
+| 100 linhas com 100 escolhas e 400 caracteres de observação (o pior que cabe no banco) | 4,4 s, 17 MB | 0,2 s, 1,4 MB |
+
+Critérios novos:
+
+24. "Limpar deste aparelho" esvazia a sacola, o armazenamento do navegador e o formulário de entrega, sem recarregar.
+    Prova: "leva junto a sacola refeita e os dados de entrega digitados..." em `CardapioPage.pedirDeNovo`.
+25. Toda linha de combo diz o que vem nele hoje, e acompanha a troca com a sacola aberta. Prova: "toda linha de combo
+    diz o que vem nele..." em `carrinho.test.js`; "o combo diz o que vem nele, antes das escolhas" em
+    `SacolaModal.test.jsx`; "combo do dia trocado pelo dono..." na página.
+26. O produto refeito mostra a descrição de hoje; o adicionado pelo cardápio, não. Sem texto, nada em branco. Prova:
+    "a descrição do produto só na linha refeita..." e "sem descrição, sem cardápio ou fora do cardápio..." em
+    `carrinho.test.js`; "produto refeito mostra a descrição de hoje..." na página.
+27. Opção com dois pontos no nome e quantidade maior que 1 é achada depois de outra escolha e no começo do texto, e a
+    pergunta que não existe mais continua reconhecida. Prova: os três casos em "refazerItem, opção que voltou com
+    outro id".
+28. Cada pedido detalha até 200 escolhas, inteiro ou nada por item, e o pior caso fica abaixo de 1,5 MB. Prova: bloco 6
+    do cenário 132 (5 conferências) e `pedirDeNovoSqlGuard`.
+29. O item que passou do teto não entra pronto, e o resto do pedido entra. Prova: "item que passou do teto de escolhas
+    da leitura espera..." em `pedirDeNovo.test.js`; "o item que passa do teto volta sem a lista..." na guarda.
+
+Resultado: 29 de 29 em sim. Vistos falhando antes, pelo motivo certo: a sacola que continuava cheia e, com ela já
+limpa, o formulário com o nome da pessoa; os 8 casos do conteúdo da linha; 2 dos 3 do nome com dois pontos (o terceiro
+prende o que já funcionava); o bloco 6 do cenário contra a função de antes, e 4 da guarda. A tela foi aberta de novo no
+navegador, em 390 pixels, com as respostas simuladas na própria máquina: a sacola com o combo e o produto refeitos, e o
+Limpar.
+
 ## Resíduos (registrados, fora deste item)
 - **Próximo passo, na `salvarGrupos`** (`src/features/cardapio/dados/gruposEscolha.js`, da rodada 231, fica com o
   integrador): atualizar os grupos e as opções no lugar, preservando os ids. O nome resolve o Pedir de novo, mas a
@@ -225,13 +296,15 @@ pela regra: antes, nenhuma linha pronta e os dois itens a conferir; agora, os do
   linha com escolha de lista aparece como fora do cardápio até a pessoa tirar e pôr de novo.
 - **Pergunta ou opção renomeada** não casa pelo nome: a pessoa escolhe de novo aquela pergunta, vendo no recado o
   que era. O mesmo vale para duas perguntas com o mesmo nome no mesmo item (por exemplo, duas "Bebida").
-- **Resposta grande no pior caso.** 20 pedidos de 100 linhas com 30 escolhas cada ainda custam 0,8 s e 2,9 MB por
-  leitura, contra 10 ms e 65 KB antes da rodada, e a leitura não tem freio. Gravar esses pedidos esbarra no freio de
-  5 por aparelho a cada 10 minutos, e no uso normal o custo é desprezível. Se o dono quiser fechar, o caminho é um
-  teto de escolhas detalhadas por pedido, com o resto indo para conferência.
+- **A leitura continua sem freio**, como antes da rodada. Com o teto por pedido, o pior caso é 0,2 s e 1,4 MB, dos
+  quais 0,8 MB são observações de 400 caracteres em 2.000 itens. Gravar esses pedidos esbarra no freio de 5 por
+  aparelho a cada 10 minutos.
 - **Próximos passos do dono:** o último pedido em destaque no topo do cardápio e a mudança do momento da
   avaliação.
 - **A observação do item passa a sair para quem tem o id do aparelho.** É o que a própria pessoa digitou, e o
-  botão precisa dela. Quem pede no celular de outra pessoa tem o "Não é você? Limpar deste aparelho", como antes.
+  botão precisa dela. Quem pede no celular de outra pessoa tem o "Não é você? Limpar deste aparelho", que agora leva
+  junto a sacola e os dados de entrega digitados.
+- **Sacola de outra loja na mesma aba.** O "Limpar" esvazia a sacola da loja que está aberta. Quem abriu duas lojas
+  por `?loja=`, uma depois da outra na mesma aba, continua com a sacola da outra até a aba fechar.
 - **Dois grupos pela mesma categoria no mesmo produto** já eram recusados pela `criar_pedido_delivery` quando cada
   um aceita uma escolha só (a mesma opção conta nos dois). Anterior a esta rodada, e a função é da rodada 231.

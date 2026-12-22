@@ -37,6 +37,8 @@ function lerTexto(texto, grupos) {
   const titulos = nomesDe(grupos);
   const opcoes = nomesDe(grupos.flatMap((g) => g.itens ?? []));
   const conhecida = (s) => opcoes.find((o) => s === o || s.startsWith(`${o}, `));
+  // "2x bacon" vira ["2", "bacon"]. O nome que já começa assim ("2x suco") fica inteiro.
+  const separarVezes = (s) => ((!conhecida(s) && /^(\d+)x (.+)$/.exec(s)) || [s, 1, s]).slice(1);
 
   const entradas = [];
   let grupo = "";
@@ -44,13 +46,14 @@ function lerTexto(texto, grupos) {
   while (resto) {
     let titulo = titulos.find((t) => resto.startsWith(`${t}: `));
     // Pergunta que não existe mais com esse nome: as opções dela não podem
-    // cair na pergunta anterior.
-    if (!titulo && !conhecida(resto)) titulo = /^([^,]+?): /.exec(resto)?.[1];
+    // cair na pergunta anterior. A opção com dois pontos no nome não é pergunta,
+    // nem com a quantidade na frente ("2x promo: suco").
+    if (!titulo && !conhecida(separarVezes(resto)[1])) titulo = /^([^,]+?): /.exec(resto)?.[1];
     if (titulo) {
       grupo = titulo;
       resto = resto.slice(titulo.length + 2);
     }
-    const [, vezes, semVezes] = (!conhecida(resto) && /^(\d+)x (.+)$/.exec(resto)) || [resto, 1, resto];
+    const [vezes, semVezes] = separarVezes(resto);
     const nome = conhecida(semVezes) ?? semVezes.split(", ")[0];
     entradas.push({ grupo, nome, qtd: Number(vezes) });
     resto = semVezes.slice(nome.length + 2);

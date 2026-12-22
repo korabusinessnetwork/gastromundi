@@ -31,14 +31,48 @@ const VIGENTE = corpoEm(migracoes().filter((f) => semComentario(ler(f)).includes
 
 /** O objeto de cada item, do jsonb_build_object de 'nome' até o ORDER BY da lista. */
 const INICIO_DO_ITEM = "SELECT jsonb_agg(jsonb_build_object(";
-const ITEM = VIGENTE.slice(VIGENTE.indexOf(INICIO_DO_ITEM), VIGENTE.indexOf("ORDER BY i.nome)"));
+const FIM_DO_ITEM = "ORDER BY i.nome)";
+const ITEM = VIGENTE.slice(VIGENTE.indexOf(INICIO_DO_ITEM), VIGENTE.indexOf(FIM_DO_ITEM));
+
+/** De onde os itens saem, com a conta do teto: do ORDER BY da lista até o fim da subconsulta. */
+const FIM_DOS_ITENS = "), '[]'::jsonb) ) AS p";
+const fonteEm = (corpo) => {
+  const texto = enxuto(corpo);
+  return texto.slice(texto.indexOf(FIM_DO_ITEM) + FIM_DO_ITEM.length, texto.indexOf(FIM_DOS_ITENS)).trim();
+};
 
 /** As colunas lidas de um apelido de tabela, sem repetir e em ordem. */
 const colunas = (sql, apelido) => [...new Set([...sql.matchAll(new RegExp(`\\b${apelido}\\.(\\w+)`, "g"))].map((m) => m[1]))].sort();
 
 describe("o que Meus pedidos devolve", () => {
   it("por item, só o que a pessoa escolheu: nada de preço antigo nem id da linha", () => {
-    expect(colunas(ITEM, "i")).toEqual(["combo_id", "complementos", "escolhas_texto", "nome", "obs", "produto_id", "qtd"]);
+    expect(colunas(ITEM, "i")).toEqual(["combo_id", "complementos", "escolhas_texto", "nome", "obs", "passou_do_teto", "produto_id", "qtd"]);
+  });
+
+  it("os itens vêm da tabela do delivery, pelo pedido e pela loja, com o teto de 200 escolhas por pedido", () => {
+    // Do item com menos escolhas para o com mais, para caber o maior número de
+    // itens; o desempate pelo id faz a mesma leitura dar sempre a mesma resposta.
+    expect(fonteEm(VIGENTE)).toBe(enxuto(`
+      FROM (
+        SELECT i.nome, i.qtd, i.produto_id, i.combo_id, i.complementos, i.escolhas_texto, i.obs,
+               sum(t.escolhas) OVER (ORDER BY t.escolhas, i.id) > 200 AS passou_do_teto
+        FROM public.delivery_pedido_itens i
+        CROSS JOIN LATERAL (
+          SELECT CASE WHEN jsonb_typeof(i.complementos) <> 'array' THEN 0
+                      WHEN jsonb_array_length(i.complementos) > 100 THEN 0
+                      ELSE jsonb_array_length(i.complementos) END AS escolhas
+        ) t
+        WHERE i.pedido_id = d.id AND i.tenant_id = v_tenant
+      ) i`));
+  });
+
+  it("o item que passa do teto volta sem a lista e sem o texto: nulo, que a página põe para conferir", () => {
+    expect(enxuto(ITEM)).toContain("'complementos', CASE WHEN i.passou_do_teto THEN NULL WHEN");
+    expect(enxuto(ITEM)).toContain("'escolhas', CASE WHEN NOT i.passou_do_teto THEN i.escolhas_texto END,");
+    const doTeto = { nome: "Pizza", qtd: 1, produto_id: 8, combo_id: null, complementos: null, escolhas: null, obs: null };
+    const { linhas, revisar } = refazerPedido({ itens: [doTeto] }, { produtos: [{ produto_id: 8, nome: "Pizza", preco: 50, grupos: [] }], combos: [] });
+    expect(linhas).toEqual([]);
+    expect(revisar).toHaveLength(1);
   });
 
   it("do pedido, as mesmas colunas de antes; o id só liga os itens", () => {
@@ -60,6 +94,7 @@ describe("o que Meus pedidos devolve", () => {
 
   it("texto antigo sem teto não vira resposta de megabytes: a lista só é aberta depois do tipo e do tamanho", () => {
     const ordem = [
+      "i.passou_do_teto THEN NULL",
       "jsonb_typeof(i.complementos) = 'null' THEN '[]'",
       "jsonb_typeof(i.complementos) <> 'array' THEN NULL",
       "jsonb_array_length(i.complementos) > 100 THEN NULL",
@@ -80,12 +115,18 @@ describe("o que Meus pedidos devolve", () => {
 });
 
 describe("a migration", () => {
-  it("muda só o objeto do item: o resto é a função da 20270207 linha a linha", () => {
-    const trocarItem = (corpo) => {
-      const inicio = corpo.indexOf(INICIO_DO_ITEM);
-      return enxuto(corpo.slice(0, inicio) + corpo.slice(corpo.indexOf("ORDER BY i.nome)", inicio)));
+  it("muda só os itens: o resto é a função da 20270207 linha a linha", () => {
+    const semItens = (corpo) => {
+      const texto = enxuto(corpo);
+      const [inicio, fim] = [texto.indexOf(INICIO_DO_ITEM), texto.indexOf(FIM_DOS_ITENS)];
+      expect(inicio).toBeGreaterThan(0);
+      expect(fim).toBeGreaterThan(inicio);
+      return texto.slice(0, inicio) + texto.slice(fim);
     };
-    expect(trocarItem(corpoEm(`${NOME}.sql`))).toBe(trocarItem(corpoEm("20270207_delivery_seguranca_pedido.sql")));
+    const antes = corpoEm("20270207_delivery_seguranca_pedido.sql");
+    expect(semItens(corpoEm(`${NOME}.sql`))).toBe(semItens(antes));
+    // E os itens saem do mesmo lugar, pelo mesmo filtro.
+    expect(fonteEm(antes)).toBe("FROM public.delivery_pedido_itens i WHERE i.pedido_id = d.id AND i.tenant_id = v_tenant");
   });
 
   it("não mexe em mais nada do banco, repete as permissões e avisa o vigia por último", () => {

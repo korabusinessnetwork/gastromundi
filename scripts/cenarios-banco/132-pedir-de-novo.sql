@@ -7,7 +7,8 @@
 -- 20270207 (escolhas em formato antigo) voltam normalizados ou marcados como
 -- ilegíveis, e o ciclo inteiro: o que a função devolve, mandado de volta,
 -- vira o mesmo pedido no preço de hoje, inclusive depois de o dono salvar o
--- produto e o combo, o que dá outro id às opções de lista.
+-- produto e o combo, o que dá outro id às opções de lista. Por fim, o teto de
+-- escolhas detalhadas por pedido, com o pior caso que cabe no banco.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
@@ -324,6 +325,81 @@ SELECT teste.conferir((SELECT count(*) = 2 FROM (
     SELECT i.produto_id, i.combo_id, i.nome, i.qtd, i.escolhas_texto
       FROM public.delivery_pedido_itens i JOIN public.delivery_pedidos d ON d.id = i.pedido_id WHERE d.cliente_telefone = '51999320008') x),
   '5. o que a cozinha lê é igual nos dois pedidos');
+ROLLBACK;
+
+-- ── 6. O teto de escolhas detalhadas por pedido ────────────────────
+-- A função é pública e não tem freio. Cada pedido devolve até 200 escolhas,
+-- começando pelos itens que têm menos; o item que passa do teto volta sem a
+-- lista E sem o texto dela, inteiro ou nada, e a página pede para conferir.
+BEGIN;
+SELECT teste.loja_132();
+SET LOCAL session_replication_role = replica;
+-- n escolhas diferentes, na forma que a criar_pedido_delivery grava.
+CREATE FUNCTION pg_temp.escolhas_132(n integer) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('id', 'cat:' || e, 'qtd', 1)), '[]'::jsonb) FROM generate_series(1, n) e;
+$$;
+INSERT INTO public.delivery_pedidos (id, tenant_id, numero, cliente_nome, cliente_telefone, endereco, subtotal, total, forma_pagamento, dispositivo_hash, created_at)
+SELECT ('a1326000-0000-0000-0000-00000000000' || n)::uuid, :A, 'T132-' || n, 'Cliente', '51999320010', 'Rua 1', 10, 10, 'pix',
+       public.delivery_dispositivo_hash('cccccccc-0132-4132-8132-000000000010', :A), now() - make_interval(mins => n)
+  FROM generate_series(1, 2) n;
+-- O primeiro pedido passa do teto (90 + 90 + 20 + 1); o segundo fecha nele.
+INSERT INTO public.delivery_pedido_itens (id, tenant_id, pedido_id, produto_id, nome, qtd, preco_unit, complementos, escolhas_texto, obs)
+SELECT ('a1326100-0000-0000-0000-0000000000' || left(i.nome, 2))::uuid, :A, i.pedido::uuid, 101, i.nome, 1, 10,
+       pg_temp.escolhas_132(i.n), CASE WHEN i.n > 0 THEN 'texto ' || i.nome END, 'obs ' || i.nome
+  FROM (VALUES
+    ('a1326000-0000-0000-0000-000000000001', '01 grande', 90),
+    ('a1326000-0000-0000-0000-000000000001', '02 grande também', 90),
+    ('a1326000-0000-0000-0000-000000000001', '03 sem escolhas', 0),
+    ('a1326000-0000-0000-0000-000000000001', '04 média', 20),
+    ('a1326000-0000-0000-0000-000000000001', '05 lista acima de 100', 101),
+    ('a1326000-0000-0000-0000-000000000001', '06 pequena', 1),
+    ('a1326000-0000-0000-0000-000000000002', '07 cem', 100),
+    ('a1326000-0000-0000-0000-000000000002', '08 mais cem', 100)) i(pedido, nome, n);
+SET LOCAL session_replication_role = origin;
+CREATE TEMP TABLE r_132 (etapa text, v jsonb);
+GRANT ALL ON r_132 TO anon;
+SET LOCAL ROLE anon;
+INSERT INTO r_132 SELECT 'teto', public.meus_pedidos_delivery('loja-a', 'cccccccc-0132-4132-8132-000000000010');
+SELECT teste.conferir((SELECT string_agg(left(i ->> 'nome', 2) || '=' || COALESCE(jsonb_array_length(NULLIF(i -> 'complementos', 'null'::jsonb))::text, 'nulo'), ' ' ORDER BY i ->> 'nome')
+                                = '01=90 02=nulo 03=0 04=20 05=nulo 06=1'
+                         FROM r_132, jsonb_array_elements(v #> '{0,itens}') i WHERE etapa = 'teto'),
+  '6. do pedido com 201 escolhas só o último item grande volta sem a lista, inteiro; a lista acima de 100, que nem é aberta, não gasta o teto');
+SELECT teste.conferir((SELECT v #> '{0,itens,1}' = '{"nome": "02 grande também", "qtd": 1, "produto_id": 101, "combo_id": null, "complementos": null, "escolhas": null, "obs": "obs 02 grande também"}'::jsonb
+                          AND v #>> '{0,itens,0,escolhas}' = 'texto 01 grande' AND v #>> '{0,itens,2,obs}' = 'obs 03 sem escolhas'
+                         FROM r_132 WHERE etapa = 'teto'),
+  '6. o item que passa do teto perde a lista e o texto, e continua com o produto, a quantidade e a observação');
+SELECT teste.conferir((SELECT jsonb_array_length(v #> '{1,itens,0,complementos}') = 100 AND jsonb_array_length(v #> '{1,itens,1,complementos}') = 100
+                         FROM r_132 WHERE etapa = 'teto'),
+  '6. o teto é de cada pedido, e 200 escolhas exatas cabem nele');
+RESET ROLE;
+
+-- O pior caso que cabe no banco: 20 pedidos de 100 linhas, cada uma com 100
+-- escolhas e 400 caracteres de observação. Medido em 2026-12-22, mediana de 7
+-- leituras com a máquina ocupada: sem o teto por pedido, 4,4 s e 17 MB; com ele,
+-- 0,2 s e 1,4 MB. Com 30 escolhas por linha e sem observação: 1,3 s e 4,9 MB
+-- viram 0,09 s e 0,5 MB. Aqui se cobra o tamanho, que não depende da máquina.
+SET LOCAL session_replication_role = replica;
+INSERT INTO public.delivery_pedidos (id, tenant_id, numero, cliente_nome, cliente_telefone, endereco, subtotal, total, forma_pagamento, dispositivo_hash)
+SELECT ('a1327000-0000-0000-0000-' || lpad(p::text, 12, '0'))::uuid, :A, 'P132-' || p, 'Cliente', '51999320011', 'Rua 1', 10, 10, 'pix',
+       public.delivery_dispositivo_hash('cccccccc-0132-4132-8132-000000000011', :A)
+  FROM generate_series(1, 20) p;
+INSERT INTO public.delivery_pedido_itens (tenant_id, pedido_id, produto_id, nome, qtd, preco_unit, complementos, escolhas_texto, obs)
+SELECT :A, ('a1327000-0000-0000-0000-' || lpad(p::text, 12, '0'))::uuid, 101, 'Item ' || i, 1, 10, c.lista, c.texto, repeat('o', 400)
+  FROM generate_series(1, 20) p, generate_series(1, 100) i,
+       (SELECT jsonb_agg(jsonb_build_object('id', 'a1321000-0000-0000-0000-' || lpad(e::text, 12, '0'), 'qtd', 1)) AS lista,
+               string_agg('Maionese da casa ' || e, ', ') AS texto
+          FROM generate_series(1, 100) e) c;
+SET LOCAL session_replication_role = origin;
+SET LOCAL ROLE anon;
+INSERT INTO r_132 SELECT 'pior', public.meus_pedidos_delivery('loja-a', 'cccccccc-0132-4132-8132-000000000011');
+SELECT teste.conferir((SELECT count(*) = 2000 AND count(*) FILTER (WHERE i -> 'complementos' <> 'null'::jsonb) = 40
+                              AND sum(jsonb_array_length(COALESCE(NULLIF(i -> 'complementos', 'null'::jsonb), '[]'::jsonb))) = 4000
+                              AND bool_and((i -> 'complementos' = 'null'::jsonb) = (i -> 'escolhas' = 'null'::jsonb))
+                         FROM r_132, jsonb_array_elements(v) p, jsonb_array_elements(p -> 'itens') i WHERE etapa = 'pior'),
+  '6. no pior caso saem 4.000 escolhas em vez de 200.000, e os 2.000 itens continuam na resposta');
+SELECT teste.conferir((SELECT length(v::text) < 1500000 FROM r_132 WHERE etapa = 'pior'),
+  '6. no pior caso a resposta fica abaixo de 1,5 MB');
+RESET ROLE;
 ROLLBACK;
 
 DROP FUNCTION teste.itens_pelo_nome_132(jsonb, jsonb);
