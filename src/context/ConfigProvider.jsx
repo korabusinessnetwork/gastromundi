@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import { ConfigContext } from "./ConfigContext";
-import { gravarConfig } from "./gravarConfig";
+import { useOffline } from "./OfflineContext";
+import { gravarConfig as gravarNoBanco } from "./gravarConfig";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { METODOS_TEF_PADRAO } from "@/features/pdv/regras/tef";
 import { LIMITE_SANGRIA_PADRAO, limiteSangriaValido } from "@/features/caixa/regras/caixaMovimentos";
@@ -57,6 +58,9 @@ export function ConfigProvider({ tenantIdRef, children }) {
   const [ponteLocalAtiva,    setPonteLocalAtivaLocal]    = useState(null);
 
   // ── Ajustes (otimistas, desfeitos se o banco recusar) ──────────
+  const { aindaComQuemPediu } = useOffline();
+  const gravarConfig = (chave, valor, desfazer) => gravarNoBanco(chave, valor, desfazer, { continuar: aindaComQuemPediu });
+
   const setMeiosPagamento = async (val) => {
     const anterior = meiosPagamento;
     setMeiosPagamentoLocal(val);

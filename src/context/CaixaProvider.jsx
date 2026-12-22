@@ -3,7 +3,7 @@ import { CaixaContext } from "./CaixaContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
-import { gravarConfig } from "./gravarConfig";
+import { gravarConfig as gravarNoBanco } from "./gravarConfig";
 import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
 import { gravarFechamento, registrarMovimento, registrarMovimentoNoBanco, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa, abrirCaixaNoBanco, fecharCaixaNoBanco, listarFechamentos } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
@@ -38,6 +38,7 @@ import {
   recusaDoCaixa,
 } from "@/features/caixa/regras/caixaNoBanco";
 import { useRegistrosDaqui } from "./useRegistrosDaqui";
+import { sessaoMudou } from "./sessaoMudou";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { sanitizeInput } from "@/utils/crypto";
 
@@ -54,7 +55,7 @@ const PG_COLUNA_INEXISTENTE = "42703";
 
 // Quem pediu a retirada saiu, e outra pessoa entrou, antes de ela ser gravada.
 // Não vai para a fila: movimento de caixa só existe confirmado.
-const SESSAO_MUDOU = { code: "sessao_mudou", message: "O movimento não foi registrado, porque a sessão mudou. Entre de novo e registre outra vez." };
+const SESSAO_MUDOU = sessaoMudou("O movimento não foi registrado");
 
 /**
  * Dono do estado do caixa (tarefa 2.9 do plano de refatoração): vendas,
@@ -410,6 +411,8 @@ export function CaixaProvider({ children }) {
 
   // ── Actions: Fechamentos ──────────────────────────────────────
   const addFechamento = async (f) => {
+    // Só no banco sem a fechar_caixa, depois de ela responder que não existe.
+    if (!aindaComQuemPediu()) return { error: sessaoMudou("O fechamento não foi registrado") };
     setFechamentosLocal(prev => [f, ...prev]);
     const { error } = await gravarFechamento(f);
     if (error) {
@@ -581,16 +584,19 @@ export function CaixaProvider({ children }) {
   };
 
   // ── Actions: Caixa em config (fundo, abertura, sessão) ─────────
+  const gravarConfig = (chave, valor, desfazer) =>
+    gravarNoBanco(chave, valor, desfazer, { reportar: reportarFalha, continuar: aindaComQuemPediu });
+
   const setFundoAtual = async (val) => {
     const anterior = fundoAtual;
     setFundoAtualLocal(val);
-    return gravarConfig("fundo_atual", val, () => setFundoAtualLocal(anterior), reportarFalha);
+    return gravarConfig("fundo_atual", val, () => setFundoAtualLocal(anterior));
   };
 
   const setCaixaAberto = async (val) => {
     const anterior = caixaAberto;
     setCaixaAbertoLocal(val);
-    const res = await gravarConfig("caixa_aberto", val, () => setCaixaAbertoLocal(anterior), reportarFalha);
+    const res = await gravarConfig("caixa_aberto", val, () => setCaixaAbertoLocal(anterior));
     if (!res.error && val) registrarEvento("caixa.aberto", "caixa", {}, currentUser?.username);
     return res;
   };
@@ -598,7 +604,7 @@ export function CaixaProvider({ children }) {
   const setSessaoAbertaEm = async (val) => {
     const anterior = sessaoAbertaEm;
     setSessaoAbertaEmLocal(val);
-    return gravarConfig("sessao_aberta_em", val, () => setSessaoAbertaEmLocal(anterior), reportarFalha);
+    return gravarConfig("sessao_aberta_em", val, () => setSessaoAbertaEmLocal(anterior));
   };
 
   // ── Actions: Abrir e fechar o caixa pelo banco (TD046, rodada 213) ──

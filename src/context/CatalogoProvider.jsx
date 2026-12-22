@@ -14,6 +14,7 @@ import { useAcabou } from "@/features/cardapio/hooks/useAcabou";
 import { comAcabou } from "@/features/cardapio/regras/acabou";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { useRegistrosDaqui } from "./useRegistrosDaqui";
+import { sessaoMudou } from "./sessaoMudou";
 import { processarBaixaEstoque, gerarAlertaBaixaFalhou, isRpcAusente } from "@/features/estoque/regras/estoque";
 import { isErroDeRede } from "@/lib/offline/rede";
 
@@ -83,6 +84,10 @@ export function CatalogoProvider({ children }) {
   const addProduct = async (product) => {
     // omite o id gerado pelo app — o banco gera o uuid via default
     const { id: _ignored, ...payload } = product;
+    // Segundo ajuste da revisão da rodada 235: os produtos cadastrados em
+    // sequência esperam o banco entre um e outro. Com outra pessoa já nesta aba,
+    // o resto da lista nasceria no estabelecimento dela.
+    if (!aindaComQuemPediu()) return { data: null, error: sessaoMudou("O produto não foi cadastrado") };
     const { data, error } = await criarProduto(payload);
     if (data) {
       setProductsLocal(prev => [...prev, data]);
@@ -91,7 +96,8 @@ export function CatalogoProvider({ children }) {
       // não era contado, e a venda não tinha o que descontar. A RPC de baixa
       // também cria a linha (migration 20260919); aqui é para a linha existir
       // ANTES da primeira venda, e não a partir dela.
-      const { error: erroEstoque } = await garantirLinhaDeSaldo(data.id);
+      // Com o login de outro estabelecimento o banco recusaria a linha.
+      const { error: erroEstoque } = aindaComQuemPediu() ? await garantirLinhaDeSaldo(data.id) : { error: null };
       // Falhar aqui não desfaz o produto: ele existe e é vendável. A RPC de
       // baixa cria a linha na primeira venda, então o furo não volta — mas
       // fica o rastro de que a linha não nasceu junto.
@@ -503,6 +509,9 @@ export function CatalogoProvider({ children }) {
   const setCategoriaGrupo = async (category, grupoId) => {
     const cat = String(category ?? "").trim();
     if (!cat) return { error: { message: "Categoria inválida." } };
+    // Vem depois de gravar o nome da categoria e os produtos dela. Com outra
+    // pessoa já nesta aba, tiraria o tipo da categoria de mesmo nome dela.
+    if (!aindaComQuemPediu()) return { error: sessaoMudou("O tipo da categoria não foi salvo") };
     // P8 — captura o estado anterior antes do otimista para reverter no erro
     // (senão a UI mantém o mapeamento aplicado enquanto o banco não gravou).
     const anterior = categoriaGrupos;

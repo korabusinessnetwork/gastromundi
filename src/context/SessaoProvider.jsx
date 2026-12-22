@@ -36,6 +36,10 @@ import { esquecerEmissaoFiscal } from "@/features/fiscal/dados/fiscal";
 const ERRO_CAPTCHA = "Não conseguimos confirmar que você não é um robô. Tente de novo.";
 const SAIU_DURANTE_O_LOGIN = "A sessão foi encerrada em outra aba. Entre de novo.";
 const CADASTRO_NAO_LIDO = "Não conseguimos ler o seu cadastro agora. Confira a internet e tente de novo.";
+const SEM_CONTA_DE_ACESSO = {
+  code: "sessao_mudou",
+  message: "O funcionário foi cadastrado sem a conta de acesso, porque a sessão mudou. Exclua o cadastro e faça de novo.",
+};
 
 // Zerar sem trocar o que já está vazio: a página pública e a tela de login
 // passam por aqui sem ninguém logado, e não têm por que ser redesenhadas.
@@ -156,16 +160,24 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // a da chave Pix também (ajuste da revisão da rodada 235).
   // Rodada 235: quando a saída é porque outra aba entrou em outro
   // estabelecimento, a cópia que está no navegador já pode ser a dele, e fica.
-  const limparCopiasOffline = (deQuemSaiu) => {
+  const apagarCopias = (fica) => {
     if (!filaLidaRef.current) return;
-    const doNavegador = estabelecimentoDoToken(lerTokenAuthLocal());
     for (const chave of [undefined, CHAVE_COPIA_GRUPOS_DE_ESCOLHA, CHAVE_COPIA_CHAVE_PIX]) {
       try {
-        if (doNavegador && doNavegador !== deQuemSaiu && lerSnapshot(window.localStorage, doNavegador, chave)) continue;
+        if (fica(chave)) continue;
         limparCopiaAoSair(window.localStorage, filaOffline.tamanho(), chave);
       } catch { /* sem storage: nada a apagar */ }
     }
   };
+  const limparCopiasOffline = (deQuemSaiu) => {
+    const doNavegador = estabelecimentoDoToken(lerTokenAuthLocal());
+    apagarCopias((chave) => doNavegador && doNavegador !== deQuemSaiu && lerSnapshot(window.localStorage, doNavegador, chave));
+  };
+  // Enquanto o servidor não responde, o token de quem saiu continua guardado, e a
+  // leitura que já estava a caminho (a chave Pix, em Configurações) guarda a cópia
+  // de novo. No fim da saída, só a dele sai (segundo ajuste da revisão).
+  const apagarCopiasQueVoltaram = (deQuemSaiu) =>
+    apagarCopias((chave) => !lerSnapshot(window.localStorage, deQuemSaiu, chave));
 
   // O caminho único da saída: o botão Sair, a inatividade, o teto de 8 horas,
   // o SIGNED_OUT (inclusive o de outra aba) e a sessão que a abertura do app
@@ -211,11 +223,12 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // anterior. Então, se o servidor não confirmou, apagamos na mão.
   // E enquanto ele não responde, a marca de saída garante o mesmo para quem
   // recarregar ou fechar a página: a abertura que a encontra apaga o token.
-  const sairNoServidor = () => {
+  const sairNoServidor = (deQuemSaiu = null) => {
     marcarSaida();
     const saida = sairDoAuth().catch((error) => ({ error })).then(({ error }) => {
       if (error) esquecerTokenAuthLocal();
       esquecerSaida();
+      if (deQuemSaiu) apagarCopiasQueVoltaram(deQuemSaiu);
       return { error: error ?? null };
     });
     saidaNoServidorRef.current = saida;
@@ -580,8 +593,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     if (currentUser) logAction(currentUser.username, "auth:logout", { msg: "Sessão encerrada", name: currentUser.name, role: currentUser.role });
     // A tela volta para o login na hora — quem clicou em "Sair" não deve
     // esperar a rede para ver que saiu.
+    const deQuemSaiu = usuarioEmUsoRef.current ? tenantIdRef.current : null;
     encerrarSessao();
-    return sairNoServidor();
+    return sairNoServidor(deQuemSaiu);
   };
   // É por aqui que os cronômetros de inatividade e do teto de 8h chamam o
   // logout: eles guardam um callback estável e leem sempre a versão atual.
@@ -602,12 +616,17 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     }
     if (permsColunaIndisponivelRef.current) delete payload.permissions;
     const mesmaSessao = acompanharSessao();
+    const contaDeQuemPediu = lerContaDoTokenLocal();
     const { data, error } = await criarUsuario(payload, colunasRetornoUsers());
     if (data && mesmaSessao()) setUsersLocal(prev => [...prev, {
       ...data,
       permissoesOverride: data.permissions ?? null,
       permissions: mesclarPermissoes(mapaDoCargo(data.role), data.permissions),
     }]);
+    // Sem erro, a tela cria em seguida a conta de acesso, com a senha digitada e o
+    // login guardado na hora. Se já é o de outra pessoa, a conta seria pedida no
+    // estabelecimento dela (segundo ajuste da revisão da rodada 235).
+    if (data && lerContaDoTokenLocal() !== contaDeQuemPediu) return { data, error: SEM_CONTA_DE_ACESSO };
     return { data, error };
   };
 

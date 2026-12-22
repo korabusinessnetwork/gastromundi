@@ -156,8 +156,9 @@ Não há login próprio contra tabela.
    internet é do aparelho e atravessa a saída, e o aviso do que não saiu no papel
    (`avisosDaImpressao`, `memoriaDaPonte`) é guardado por estabelecimento até alguém
    ler. O que é gravado depois de esperar o banco pergunta antes, em `useOffline`: dinheiro,
-   estoque e importação perguntam `aindaComQuemPediu()` (a venda de quem saiu vai para a
-   fila, com o carimbo dele, e a retirada devolve erro), e evento e atividade,
+   estoque, comanda, cadastro, configuração e importação perguntam `aindaComQuemPediu()` (a
+   venda e o pedido de quem saiu vão para a fila, com o carimbo dele; o que não tem fila, como
+   a retirada, o produto e o ajuste, devolve erro), e evento e atividade,
    `aindaNesteEstabelecimento()`. Nos provedores, evento, atividade e falha saem por
    `useRegistrosDaqui()`.
 7. **Um token para todas as abas.** O token é do navegador, e cada aba tem o seu

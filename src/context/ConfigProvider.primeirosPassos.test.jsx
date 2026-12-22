@@ -7,6 +7,7 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: createMockSupabase() };
 });
 vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn() }));
+vi.mock("./OfflineContext", () => ({ useOffline: () => ({ aindaComQuemPediu: () => true }) }));
 
 import { supabase } from "@/lib/supabase";
 import { ConfigProvider, useConfigCarga } from "./ConfigProvider";

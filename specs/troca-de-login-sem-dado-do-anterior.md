@@ -15,6 +15,8 @@ estabelecimento e para outro login do mesmo estabelecimento (o garçom que entra
   saída, uma marca no navegador faz a página que abrir apagar o token e mostrar o login.
 - **O dinheiro de quem saiu não vai com o login de quem entrou** (seção 11): a venda, a receita, a nota, a saída da
   comanda e as baixas conferem de quem é o login antes de cada gravação, e o que falta vai para a fila de quem cobrou.
+- **O pedido de quem saiu também não** (segundo ajuste, seção 12): a comanda nova e a mudança de comanda vão para a fila
+  de quem lançou. O cadastro de produto, o tipo da categoria e os ajustes de configuração param, com o motivo.
 - **O que mora no dono da sessão é zerado na saída**: equipe, estabelecimento (plano, assinatura, marca) e
   permissões dos cargos. Ele não é remontado, porque é ele que conduz a saída e o login.
 - **Um caminho só para toda saída**, `encerrarSessao` (`src/context/SessaoProvider.jsx`): o botão Sair, a
@@ -128,7 +130,7 @@ foi encerrada em outra aba. Entre de novo.") e as três do ajuste da revisão, n
 | canais ao vivo (`src/lib/dados/tempoReal.js`) | assinaturas das tabelas, inclusive a do aviso Acabou (rodada 231) | **corrigido**: a página começa com eles desligados, e só ligam com alguém em uso nesta aba |
 | `kora.cache.config_impressao.v1` (`src/features/impressao/dados/impressao.js`) | layout, endereço e CNPJ do cupom | **corrigido**: o carimbo saía de `session.user`, que não traz o estabelecimento, e era sempre nulo; agora sai do token guardado neste navegador, mesmo vencido, e o salvar que termina depois leva o carimbo de quem salvou |
 | `kora.copia.gruposDeEscolha.v1` | sabores e tamanhos para o celular sem internet | já levava carimbo; **corrigido** o ciclo da Ponte, que gravava a carga atrasada com o carimbo de quem entrou |
-| `kora.copia.chavePix.v1` (`src/features/caixa/dados/chavePix.js`, rodada 230) | a chave Pix, para cobrar sem internet | leva carimbo e só é lida pelo mesmo estabelecimento; **corrigido**: sai em toda saída, com a fila vazia. A cobrança Pix não ouve nada ao vivo e não guarda mais nada |
+| `kora.copia.chavePix.v1` (`src/features/caixa/dados/chavePix.js`, rodada 230) | a chave Pix, para cobrar sem internet | leva carimbo e só é lida pelo mesmo estabelecimento; **corrigido**: sai em toda saída, com a fila vazia, e de novo quando o servidor confirma a saída, se uma leitura atrasada a guardou nesse intervalo. A cobrança Pix não ouve nada ao vivo e não guarda mais nada |
 | `registroLancamentos` (`src/features/impressao/regras/lancamentos.js`) | ids dos lançamentos já impressos | só ids, continua do aparelho; ganhou a marca de abertura por estabelecimento |
 | `avisosDaImpressao` (`src/features/impressao/regras/avisosGuardados.js`, ajuste 1) | o aviso fixo do pedido que não saiu na cozinha (a comanda e o motivo) | por estabelecimento: atravessa a saída e só aparece para quem entra no mesmo; sai no "Entendi" ou ao recarregar a página |
 | `memoriaDaPonte` (`src/features/ponte/regras/memoriaDaPonte.js`, ajuste 1) | o que não saiu no Kora Printer, o que já foi conferido, o ciclo em andamento, os ids dos pedidos já gravados e de quem o Kora Printer disse ser | os dois primeiros por estabelecimento; os outros são do computador, como o Kora Printer |
@@ -181,6 +183,11 @@ foi encerrada em outra aba. Entre de novo.") e as três do ajuste da revisão, n
   `CatalogoProvider.acabou.test.jsx`, `ProvedorPedidosDelivery.test.jsx` e
   `src/features/delivery/hooks/pedidosAoVivo.test.jsx` (só o preparo do teste, fora do território desta rodada). O dublê
   do contexto, `src/test/mockApp.jsx`, ganhou as duas perguntas.
+- Segundo ajuste da revisão: `src/context/ComandasProvider.jsx` (`addPending` e `updatePending`), `CatalogoProvider.jsx`
+  (`addProduct` e `setCategoriaGrupo`), `ConfigProvider.jsx`, `CaixaProvider.jsx` e `gravarConfig.js` (todo ajuste de
+  configuração), `SessaoProvider.jsx` (`addUser` e a cópia que volta no fim da saída) e `sessaoMudou.js` (novo, a frase de
+  quando a gravação não foi feita). Teste novo: `src/context/AppContext.trocaDeLogin.gravacoes.test.jsx`.
+  `ConfigProvider.primeirosPassos.test.jsx` ganhou o dublê do `useOffline`, que o provedor passou a ler.
 - `docs/05_FLUXOS/auth-flow.md` (a saída e onde entra um provedor novo)
 - Testes novos: `src/context/AppContext.trocaDeLogin.test.jsx`,
   `src/context/AppContext.trocaDeLogin.telaDeLogin.test.jsx`, com o Supabase simulado de dois estabelecimentos em
@@ -319,11 +326,29 @@ Do ajuste da revisão (o porquê de cada um está na seção 11):
 41. A cópia da chave Pix sai na saída, e fica enquanto houver trabalho na fila. Prova: "a cópia da chave Pix sai na
     saída...".
 
+Do segundo ajuste da revisão (o porquê de cada um está na seção 12). As provas são de
+`src/context/AppContext.trocaDeLogin.gravacoes.test.jsx`, com o lançamento do celular e o do computador de verdade:
+
+42. Sair e o B entrar enquanto o lançamento lê a comanda não grava comanda nem item no B (a atividade é o resíduo da seção
+    9). O pedido espera na fila do A e sobe uma vez quando ele volta. Vale para a comanda nova, para a que outro aparelho já
+    tinha aberto, e para quando ninguém entra depois. Prova: "o pedido do A não entra nas comandas do B".
+43. Com o garçom do mesmo estabelecimento entrando no meio, o pedido do gerente sobe na hora, uma vez, com o nome de quem
+    lançou. Sem ninguém sair, o pedido vai direto ao banco, como antes. Prova: os dois testes com esses nomes.
+44. A segunda de duas gravações seguidas (tirar da comanda de origem o que foi para outra, por exemplo) não se perde: vai
+    para a fila. Prova: "a mudança em duas gravações não perde a segunda...".
+45. O resto de uma lista de produtos, o tipo de uma categoria, os meios de pagamento e o fechamento no banco sem a função
+    não são gravados no B, e quem pediu recebe o motivo. A conta de acesso do funcionário cadastrado no A não é pedida com
+    o login do B. Prova: "o cadastro e o ajuste do A não são gravados no B".
+46. A leitura da chave Pix que chega com a saída a caminho do servidor não deixa a cópia no navegador, e a cópia que outra
+    aba guardou para outro estabelecimento nesse intervalo fica. Prova: "a cópia da chave Pix não volta depois da saída".
+
 ## 7. Edge cases
 - **Sair sem internet**: a tela volta para o login, o token é apagado à mão, a fila fica com tudo guardado e a cópia do
   estabelecimento fica enquanto houver trabalho a subir.
 - **Clicar em Sair e entrar de novo em um segundo**: o login espera a saída anterior terminar no servidor. Sem
   internet, a saída falha logo e o login segue.
+- **Sair com o pedido sendo lançado**: ele espera na fila e sobe sozinho quando alguém do mesmo estabelecimento está logado
+  ("Enviando 1 pedido guardado..."). O outro estabelecimento não o vê nem o envia.
 - **Recarregar ou fechar a página no meio da saída**: a página que abre apaga o token e mostra o login. O pedido de saída
   já tinha ido ao servidor no clique, e vale em todos os aparelhos. Se ele não chegou (o link do provedor caiu), vale o
   mesmo da saída sem internet: some deste navegador, e os outros aparelhos do mesmo usuário continuam logados.
@@ -355,26 +380,54 @@ aparelho mudou, fora o carimbo da cópia da configuração de impressão, que a 
 de saída é uma chave nova, que a versão velha não lê.
 
 ## 9. Resíduos
-O que ainda acontece, com a correção. Todos, menos os quatro últimos, pedem a mesma coincidência: a pessoa sai, e outro
-estabelecimento entra no mesmo endereço, enquanto o banco ainda responde.
+O que ainda acontece, com a correção. Todos, menos os cinco últimos, pedem a mesma coincidência: a pessoa sai enquanto o
+banco ainda responde e, para algo chegar ao B, ele entra no mesmo endereço antes da resposta. A lista saiu de uma varredura
+por script, no segundo ajuste, das funções do sistema do estabelecimento que gravam depois de esperar uma resposta. Ela lê a
+ordem das chamadas no código: ajuda a achar, e não prova que não há outra. O Console, o site e `src/features/admin` ficaram
+de fora.
 
+- **O cadastro de cliente ainda pode ser gravado no B, e é dado pessoal.** `cadastrarCliente`
+  (`src/features/clientes/dados/clientes.js`) lê o telefone para ver se já existe e só depois grava. Se a troca acontece
+  nessa leitura, o cliente do A entra no cadastro do B com nome, telefone, CPF, endereço, observações, data de nascimento e
+  o usuário de quem cadastrou, e não entra no do A. Vale para a tela de Clientes e para o cadastro rápido do fiado. É a
+  única gravação de cadastro no B que a varredura achou ainda aberta. Correção, dentro da própria função e sem mexer nas duas
+  telas: guardar a conta do token (`lerContaDoTokenLocal`) antes da leitura e, se ela mudou, não gravar e devolver o motivo.
+  Não foi feita aqui porque a pasta está fora do território deste ajuste, e deve ser a primeira da lista.
+- **Gravações em sequência que o banco recusa.** As opções de escolha do produto e do combo (`salvarGrupos`,
+  `src/features/cardapio/dados/gruposEscolha.js`), a ficha, os extras e os grupos do delivery (`ModalProduto`,
+  `GrupoEditor`, `NovoGrupoExtrasInline`), a contagem de estoque do celular e a devolução ao estoque no cancelamento de uma
+  venda seguem com o login do B, e nada entra nele: o gatilho `referencia_do_mesmo_estabelecimento` (20270208) e as funções
+  do estoque recusam o que aponta para produto ou grupo do A, e a configuração do delivery (as faixas de taxa, a abertura
+  pelo horário) leva escrito o estabelecimento de quem pediu, que a regra de isolamento confere. O que sobra é o trabalho do
+  A pela metade: o produto pode ficar sem as opções, que são apagadas antes de gravar de novo, e o estoque da venda
+  cancelada não volta. Correção: perguntar `aindaComQuemPediu()` antes de cada passo e, na devolução, deixar o aviso para o
+  mesmo estabelecimento ler (`criarAvisosGuardados`).
+- **O funcionário cadastrado na hora da troca fica sem a conta de acesso.** O cadastro está no A, e a conta não é criada em
+  lugar nenhum. Quem volta exclui o cadastro e faz de novo. A troca de senha não tem o problema: a função confere o
+  estabelecimento do funcionário.
+- **O papel da cozinha do pedido lançado no computador** (`src/features/pdv/hooks/usePdv.js`) ainda sai depois da troca, com
+  as impressoras e a chave "Imprimir ao lançar" de quem entrou. O pedido sobe para o A de qualquer jeito. Correção: imprimir
+  só com `aindaNesteEstabelecimento()`, e avisar o A do que não saiu.
 - **O evento da receita e o da nota.** `criarLancamento` (`src/features/financeiro/dados/financeiro.js`) e
   `emitirDocumentoFiscal` (`src/features/fiscal/dados/fiscal.js`) registram o evento do Jarvas depois da resposta, dentro
   da própria função: a receita e a nota vão para o lugar certo, e o evento (valor, comanda e quem cobrou) fica com quem
   entrou. O critério 33 deixa isso escrito no teste. Correção: quem registra é quem chama, com `useRegistrosDaqui`.
-- **Evento e atividade nas outras telas que esperam o banco**: `src/features/pdv/desktop`, `src/features/cozinha`,
-  `useAcabou` (rodada 231), delivery, `src/features/clientes/dados/clientes.js`. Mesma correção. O alerta de baixas
-  recusadas de uma venda (`lote`, em `src/features/estoque/regras/estoque.js`) sai com o login da hora em que a venda
-  termina.
-- **Cancelar uma venda**: a devolução ao estoque (`entradaEstoque`) vem depois da resposta do cancelamento, e iria com o
-  login de quem entrou. Não há operação de fila para ela. Correção: não devolver e deixar o aviso para o mesmo
-  estabelecimento ler (`criarAvisosGuardados`).
+- **Evento e atividade nas outras telas que esperam o banco.** O lançamento de pedido (`useMobilePage`, `usePdv`), a
+  transferência de itens, o cancelamento de comanda, o cadastro de produtos e de categorias, `src/features/pdv/desktop`,
+  `src/features/cozinha`, `useAcabou` (rodada 231), delivery, financeiro, mesas e delivery nas Configurações do celular, e
+  `src/features/clientes/dados/clientes.js`. No registro de atividades do B aparece, por exemplo, "Itens lançados na Comanda
+  55", com o valor e o nome de quem lançou no A. Mesma correção. O alerta de baixas recusadas de uma venda (`lote`, em
+  `src/features/estoque/regras/estoque.js`) sai com o login da hora em que a venda termina.
+- **A comanda que termina pela fila** não deixa o evento "pedido aberto", como já era no lançamento sem internet.
 - **A venda que termina pela fila** não libera a reserva da mesa nem deixa a atividade "comanda finalizada", e o alerta
   de estoque baixo daquela baixa não é criado. O dinheiro, a nota, a comanda e o estoque sobem.
-- **Os caminhos de reserva para banco sem as funções** (fechar o caixa em duas gravações, por exemplo) não conferem entre
-  uma e outra. O banco de produção tem as funções.
+- **Os caminhos de reserva para banco sem as funções** do cancelamento (venda, comanda e item) e do ajuste de estoque não
+  conferem entre uma gravação e outra. O banco de produção tem as funções. Os do caixa e o dos itens da comanda passaram a
+  conferir no segundo ajuste.
 - **Falha registrada fora do caixa, das comandas e do catálogo** (configuração, equipe, delivery, a fila) ainda sobe com a
   etiqueta de quem está na aba na hora.
+- **Recarregar a página antes de o servidor confirmar a saída**, com a cópia da chave Pix já guardada de novo pela leitura
+  atrasada: ela fica no navegador, com o carimbo do A, e só o A a lê. Sai na próxima saída dele.
 - **Duas abas no meio da mesma saída**: se alguém clica em Sair em uma aba, o servidor demora, e outra pessoa entra em
   outra aba do mesmo navegador antes da resposta, o fim da saída apaga o token novo, e quem entrou volta à tela de login.
   Já era assim. Nada fica exposto: é preciso entrar de novo.
@@ -476,8 +529,45 @@ conferidos no código de agora e confirmados, cada um com um teste que falhou an
 **Por que é intuitivo.** Nada muda para quem usa o sistema no dia a dia. Quem clica em Sair e recarrega continua vendo a
 tela de login, que é o que esperava. As frases novas dizem o que houve e o que fazer: "Não conseguimos ler o seu cadastro
 agora. Confira a internet e tente de novo.", "O movimento não foi registrado, porque a sessão mudou. Entre de novo e
-registre outra vez." e, na importação, "a importação parou porque a sessão mudou", seguida de quantos registros entraram e
+tente outra vez." e, na importação, "a importação parou porque a sessão mudou", seguida de quantos registros entraram e
 do que fazer.
+
+## 12. Segundo ajuste da revisão (2026-12-22)
+Outra passada independente achou a mesma causa em mais dois lugares e um ponto menor. Os três foram confirmados no código e
+reproduzidos por teste antes da correção.
+
+- **O pedido do A era gravado inteiro no B (importante).** Quem lança procura antes, no banco, uma comanda aberta com o
+  mesmo número, e a troca de login cabia nessa leitura: a comanda, a mesa, o apelido e os itens nasciam no B, podiam sair na
+  cozinha dele, e o A ficava sem o pedido. Com o A fora e ninguém dentro, o banco recusava e o pedido sumia. Já era assim
+  antes da rodada. Agora `addPending` e `updatePending` perguntam `aindaComQuemPediu()` antes de cada gravação, e a resposta
+  "não" segue o caminho que já existia para a queda da internet: a fila, com o carimbo de quem lançou.
+  - **Decisão: a fila, e não um erro.** O garçom já viu a tela de lançamento sair, e o cliente está esperando. É a mesma
+    escolha da venda (seção 11).
+  - **Decisão: qualquer login do mesmo estabelecimento envia.** As comandas não dependem do cargo, então o garçom que entra
+    depois do gerente manda o pedido dele na hora. O nome de quem lançou vai na comanda.
+  - **O cancelamento fica de fora** (`semFila`), como já era: ele exige a senha conferida na hora.
+- **A seção 9 dizia menos do que ainda acontecia (importante).** Ela foi refeita a partir de uma varredura. O que estava ao
+  alcance deste ajuste foi corrigido em vez de só listado:
+  - `addProduct` devolve o motivo e não cadastra (o resto da lista de `NovosProdutosInline`, que mostra os que faltaram).
+  - `setCategoriaGrupo` não grava. Depois de excluir ou renomear uma categoria do A, ele apagaria o tipo da categoria de
+    mesmo nome no B.
+  - Todo ajuste de configuração confere antes de gravar, em `gravarConfig`. Criar ou remover um meio de pagamento grava duas
+    chaves em sequência, e a segunda trocava os meios de pagamento do B pelos do A. O fechamento e a abertura do caixa no
+    banco sem as funções passaram pela mesma porta.
+  - `addUser` devolve o motivo quando a conta logada mudou. A tela de Usuários cria a conta de acesso logo depois, com o
+    login da hora. A função do servidor desfaz a conta que não acha o funcionário, mas, se o B tivesse um funcionário com o
+    mesmo usuário e ainda sem acesso, a senha digitada no A passaria a valer para ele. Achado na varredura.
+  - **O cadastro de cliente ficou como resíduo**, no alto da seção 9 e com a correção escrita, porque
+    `src/features/clientes` está fora do território deste ajuste.
+- **A cópia da chave Pix voltava ao navegador (menor).** O token de quem saiu fica guardado até o servidor responder, e a
+  leitura que chegava nesse intervalo, em Configurações, guardava a cópia de novo. Agora o fim da saída apaga o que voltou.
+  - **Decisão: apagar no fim da saída, e não recusar em `guardarCopiaDaChavePix`.** As telas e os dados do Pix eram só para
+    conferir neste ajuste, e no dono da saída a correção vale também para as outras cópias. Só sai a cópia com o carimbo de
+    quem saiu, para não apagar a que outra aba já guardou.
+
+**Por que é intuitivo.** Não há tela nova nem passo a mais. O garçom que lança e sai na mesma hora não perde o pedido: ele
+sobe sozinho quando alguém da casa entra. As frases seguem o modelo da seção 11: o que não foi feito, que a sessão mudou e o
+que fazer.
 
 ## Resultado do build (2026-12-22)
 - 51 testes novos. Rodados contra o código de antes (uma cópia da `main` com os testes novos): 39 falharam, pelos
@@ -497,3 +587,7 @@ do que fazer.
   descrevem o que já dava certo e não pode mudar. O caso do garçom que entra depois do caixa saiu da releitura do próprio ajuste, e o
   teste dele falhou com a primeira versão. `npm run lint` limpo; `npm test` com 601 arquivos e 9301 testes verdes;
   `npm run build` limpo. Sem migration e sem banco.
+- **Segundo ajuste da revisão**: 15 testes novos. Contra o código do ajuste anterior, 12 falharam, pelos motivos da seção
+  12: a gravação aparecia no B, a fila ficava vazia, ou o motivo não voltava. Os outros três descrevem o que já dava certo:
+  o garçom que entra depois, o lançamento sem ninguém sair e a cópia da outra aba. `npm run lint` limpo; `npm test` com 602
+  arquivos e 9316 testes verdes; `npm run build` limpo. Sem migration e sem banco.

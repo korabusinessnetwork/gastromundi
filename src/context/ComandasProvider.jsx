@@ -63,14 +63,20 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     order = { ...order, items: garantirUidItens(order.items) };
     setPendingLocal(prev => [order, ...prev]);
     const { id, comanda, mesa, apelido, cliente_id, cliente_nome, items, status, note, total, garcom, created_by } = order;
-    const { error } = await inserirComanda({ id, comanda, mesa, apelido, cliente_id, cliente_nome, items, status, note, total, garcom, created_by });
+    const linha = { id, comanda, mesa, apelido, cliente_id, cliente_nome, items, status, note, total, garcom, created_by };
+    const paraAFila = () => {
+      enfileirarOffline({ tipo: "insert", payload: linha });
+      return { error: null, offline: true };
+    };
+    // Quem lança procura antes, no banco, uma comanda com o mesmo número, e nesse
+    // meio tempo outra pessoa pode ter entrado nesta aba (segundo ajuste da revisão
+    // da rodada 235): o pedido nasceria no estabelecimento dela, com o login dela.
+    if (!aindaComQuemPediu()) return paraAFila();
+    const { error } = await inserirComanda(linha);
     if (error) {
       // Sem internet o pedido NÃO some (Leva 11): mantém o estado
       // otimista, guarda na fila local e reenvia quando a rede voltar.
-      if (isErroDeRede(error)) {
-        enfileirarOffline({ tipo: "insert", payload: { id, comanda, mesa, apelido, cliente_id, cliente_nome, items, status, note, total, garcom, created_by } });
-        return { error: null, offline: true };
-      }
+      if (isErroDeRede(error)) return paraAFila();
       console.error("addPending error:", error);
       reportarFalha(error, { acao: "addPending", tabela: "pending" });
       setPendingLocal(prev => prev.filter(o => o.id !== id));
@@ -174,7 +180,33 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
     const gravarComum = () => atualizarComanda(id, { ...changes, updated_at: new Date().toISOString() });
 
+    const paraAFila = () => {
+      // Rodada 0.4 da revisão (D-05): mudança de itens vai para a fila com
+      // os itens que a tela conhecia. No reenvio, o banco mescla com o que
+      // outro aparelho lançou nesse meio tempo, em vez de a lista antiga
+      // apagar o que foi lançado lá.
+      if (podeMesclar) {
+        const { items, total, ...resto } = changes;
+        enfileirarOffline({
+          tipo: "update_itens",
+          id,
+          items,
+          baseUids: baseItems.map(item => item?.uid).filter(Boolean),
+          total: Number.isFinite(total) ? total : null,
+          resto,
+        });
+      } else {
+        enfileirarOffline({ tipo: "update", id, changes: { ...changes, updated_at: new Date().toISOString() } });
+      }
+      return { error: null, offline: true };
+    };
+    // Conferido antes de cada gravação (segundo ajuste da revisão da rodada 235):
+    // com o login de outro estabelecimento, a alteração não acha a comanda e volta
+    // sem erro, e o que o garçom lançou se perderia calado.
+    const quemPediuSaiu = () => !semFila && !aindaComQuemPediu();
+
     let error;
+    if (quemPediuSaiu()) return paraAFila();
     if (atomico) {
       const res = await gravarItensComanda({
         id,
@@ -189,6 +221,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
         rpcItensIndisponivelRef.current = true;
         await mesclarNoCliente();
         aplicarLocal(changes);
+        if (quemPediuSaiu()) return paraAFila();
         ({ error } = await gravarComum());
       } else {
         error = res.error ?? null;
@@ -206,26 +239,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     }
 
     if (error) {
-      if (isErroDeRede(error) && !semFila) {
-        // Rodada 0.4 da revisão (D-05): mudança de itens vai para a fila com
-        // os itens que a tela conhecia. No reenvio, o banco mescla com o que
-        // outro aparelho lançou nesse meio tempo, em vez de a lista antiga
-        // apagar o que foi lançado lá.
-        if (podeMesclar) {
-          const { items, total, ...resto } = changes;
-          enfileirarOffline({
-            tipo: "update_itens",
-            id,
-            items,
-            baseUids: baseItems.map(item => item?.uid).filter(Boolean),
-            total: Number.isFinite(total) ? total : null,
-            resto,
-          });
-          return { error: null, offline: true };
-        }
-        enfileirarOffline({ tipo: "update", id, changes: { ...changes, updated_at: new Date().toISOString() } });
-        return { error: null, offline: true };
-      }
+      if (isErroDeRede(error) && !semFila) return paraAFila();
       console.error("updatePending error:", error);
       if (!isErroDeRede(error)) reportarFalha(error, { acao: "updatePending", tabela: "pending", id });
       // `anterior` é preenchido quando o React roda o updater do otimismo, o
