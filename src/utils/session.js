@@ -308,6 +308,77 @@ export const aoSairEmOutraAba = (aoSair) => {
   return () => window.removeEventListener("storage", ouvir);
 };
 
+// ── Uso do sistema, dividido entre as abas (rodada 235) ──────────────────
+// A inatividade era contada por aba: a aba esquecida na cozinha saía aos 30
+// minutos, e a saída leva junto a aba do caixa, que está vendendo. Sem internet não
+// dá para entrar de novo. Cada aba anota aqui a hora em que foi usada pela última
+// vez, com a conta de quem está nela. O número da aba mora no sessionStorage, e por
+// isso é o mesmo depois de recarregar.
+const CHAVE_DA_ABA = "kora_aba";
+export const CHAVE_ATIVIDADE = "kora.atividade.v1";
+
+const numeroDaAba = () => {
+  try {
+    const atual = sessionStorage.getItem(CHAVE_DA_ABA) ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    sessionStorage.setItem(CHAVE_DA_ABA, atual);
+    return atual;
+  } catch {
+    return "sem-storage";
+  }
+};
+
+/**
+ * `[aba, { conta, em }]` das abas usadas nos últimos 30 minutos. O resto já venceu. O
+ * uso "no futuro" (o relógio do aparelho foi acertado para trás) conta como de agora,
+ * até o mesmo limite: ignorá-lo encerraria a aba em uso.
+ */
+const abasUsadasHaPouco = () => {
+  try {
+    const agora = Date.now();
+    return Object.entries(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE) ?? "{}") ?? {})
+      .filter(([, uso]) => Math.abs(agora - uso?.em) < IDLE_MS);
+  } catch {
+    return [];
+  }
+};
+
+const guardarAtividade = (abas) => {
+  try { localStorage.setItem(CHAVE_ATIVIDADE, JSON.stringify(Object.fromEntries(abas))); } catch { /* cada aba conta sozinha */ }
+};
+
+const asOutrasAbas = () => {
+  const esta = numeroDaAba();
+  return abasUsadasHaPouco().filter(([aba]) => aba !== esta);
+};
+
+/** Alguém usou esta aba agora. Sem ninguém logado, não anota nada. */
+export const anotarAtividade = () => {
+  const conta = contaDaSessaoDaAba();
+  if (conta) guardarAtividade([...asOutrasAbas(), [numeroDaAba(), { conta, em: Date.now() }]]);
+};
+
+/** Quem estava nesta aba saiu: ela não conta mais como em uso. */
+export const esquecerAtividade = () => {
+  if (abasUsadasHaPouco().length > 0) guardarAtividade(asOutrasAbas());
+};
+
+/**
+ * Há quanto tempo (ms) a conta desta aba usou o sistema pela última vez, em qualquer
+ * aba deste navegador. `Infinity` quando não foi nos últimos 30 minutos, ou não dá
+ * para saber.
+ */
+export const msDesdeOUltimoUso = () => {
+  const conta = contaDaSessaoDaAba();
+  const usos = abasUsadasHaPouco().filter(([, uso]) => conta && uso.conta === conta);
+  return Math.min(Infinity, ...usos.map(([, uso]) => Math.max(0, Date.now() - uso.em)));
+};
+
+/** Outra aba, da mesma conta, foi usada nos últimos 30 minutos? */
+export const outraAbaEmUso = () => {
+  const conta = contaDaSessaoDaAba();
+  return Boolean(conta) && asOutrasAbas().some(([, uso]) => uso.conta === conta);
+};
+
 // ── Rate limiting ─────────────────────────────────────────────
 // A contagem de tentativas mora no localStorage, e não no sessionStorage: por
 // aba, o contador zerava ao fechar a aba (e nascia zerado em cada aba nova), de

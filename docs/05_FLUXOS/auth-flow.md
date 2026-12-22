@@ -111,7 +111,11 @@ Autenticação é gerenciada pelo Supabase Auth. O fluxo usa JWT com refresh tok
             │       │
             │       └── nada acontece → 30 min → logout
             │
+            ├── outra aba da mesma conta foi usada há menos de 30 min → sem aviso e
+            │       sem logout: a contagem segue do último uso em qualquer aba
+            │
             └── teto absoluto de 8h desde o login → logout mesmo em uso
+                    (com outra aba da mesma conta em uso, só esta aba sai)
 ```
 
 ---
@@ -180,14 +184,27 @@ Não há login próprio contra tabela.
 9. **Abrir sem falar com o servidor.** Com o token vencido e a renovação sem resposta
    (navegador sem internet, link do provedor caído, servidor de login fora do ar), a aba
    que já tinha alguém abre com a cópia do aparelho. Só a recusa do servidor, a falta do
-   token, a outra conta, a marca de saída e o teto de 8 horas levam ao login.
+   token, a outra conta, a marca de saída e o teto de 8 horas levam ao login. Quando o
+   login é renovado, a fila sobe e a tela relê o banco sozinha, sem o "Conectando".
+10. **Ninguém trabalhando vira visitante.** O supabase-js pergunta a sessão antes de cada
+   pedido e, com a renovação sem resposta, manda com a chave pública. Ele guarda essa falha
+   por 60 segundos, então faz isso com a internet já de volta. O banco recusa a venda e
+   devolve lista vazia sem erro. `naoPedirComoVisitante` (`src/features/sessao/dados/auth.js`)
+   faz a pergunta falhar, e o pedido vira falha de internet: a venda vai para a fila, a fila
+   espera e a leitura não apaga nada. Vale para todo pedido do cliente do Supabase, sem quem
+   chama lembrar, e só com alguém em uso na aba.
+11. **Saída automática e outras abas.** O clique em Sair vale para todas. A inatividade conta
+   por conta, e não por aba: cada aba anota a hora do último uso em `kora.atividade.v1`
+   (`useInatividade`, em `src/features/sessao/hooks/`), e só vence quando nenhuma foi usada em
+   30 minutos. O teto de 8 horas é da aba: com outra aba da mesma conta em uso, só ela sai, sem
+   apagar o token nem a cópia do aparelho.
 
 As regras de tempo em vigor, todas em `src/utils/session.js`:
 
 | Constante | Valor | O que faz |
 | --- | --- | --- |
 | `SESSION_MS` | 8 h | Teto absoluto desde o login. Vence mesmo com o operador usando o sistema, cobre o turno inteiro e não deixa a sessão viver de um dia para o outro. |
-| `IDLE_MS` | 30 min | Inatividade. Qualquer atividade zera a contagem. |
+| `IDLE_MS` | 30 min | Inatividade. Qualquer atividade zera a contagem, nesta aba ou em outra da mesma conta. |
 | `AVISO_INATIVIDADE_MS` | 2 min | Quanto antes do fim da inatividade o aviso aparece. |
 | `MAX_ATTEMPTS` | 5 | Tentativas de login erradas antes do bloqueio (o número que vale é o do banco; este é o do contador local de reserva). |
 | `LOCKOUT_MS` | 2 min | Duração do bloqueio. |
@@ -201,7 +218,8 @@ Agora, faltando 2 minutos, aparece um aviso central com o tempo correndo e um bo
 grande "Continuar conectado".
 
 - **Um cronômetro só.** O aviso e o logout nascem do mesmo `reset` dentro de
-  `useIdleTimer` (`src/utils/hooks.js`), então não têm como sair de sincronia.
+  `useIdleTimer` (`src/utils/hooks.js`), então não têm como sair de sincronia. Ele é o
+  despertador; quem decide é a hora do último uso, dividida entre as abas (item 11).
 - **Não pede decisão de quem só voltou a trabalhar:** mexer no mouse, digitar,
   tocar na tela, rolar ou usar a roda já derruba o aviso e reinicia os 30 minutos.
   O botão existe para o PDV de toque e para dar uma ação óbvia a quem está olhando.

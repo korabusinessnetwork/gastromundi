@@ -14,7 +14,10 @@ estabelecimento e para outro login do mesmo estabelecimento (o garçom que entra
 - **O token sai do alcance de quem recarregar** (ajuste da revisão, seção 11): enquanto o servidor não confirma a
   saída, uma marca no navegador faz a página do sistema que abrir apagar o token e mostrar o login.
 - **Quem sai em uma aba sai em todas, na hora** (seção 14): a outra aba da mesma pessoa vai para o login junto, com o
-  que estava a caminho na fila. O cardápio público e o site da Kora não mexem no login de ninguém.
+  que estava a caminho na fila. O cardápio público e o site da Kora não mexem no login de ninguém. A saída automática
+  não derruba a aba em uso (seção 15).
+- **Ninguém trabalhando vira visitante** (seção 15): com o login vencido e a renovação sem resposta, nenhum pedido sai.
+  A venda vai para a fila, a fila espera intacta, e a abertura segue pela cópia do aparelho sem apagá-la.
 - **O dinheiro de quem saiu não vai com o login de quem entrou** (seção 11): a venda, a receita, a nota, a saída da
   comanda e as baixas conferem de quem é o login antes de cada gravação, e o que falta vai para a fila de quem cobrou.
 - **O pedido de quem saiu também não** (segundo ajuste, seção 12): a comanda nova e a mudança de comanda vão para a fila
@@ -141,6 +144,8 @@ foi encerrada em outra aba. Entre de novo.") e as três do ajuste da revisão, n
 | `kora_session` (sessionStorage) | quem está logado nesta aba | sai em toda saída, como antes |
 | token do Supabase (`sb-...-auth-token`) | a sessão do servidor | sai quando o servidor confirma a saída (apagado à mão se ele não confirma); **corrigido**: enquanto isso, a marca abaixo o invalida para quem abrir o sistema, e quando ele some as outras abas saem junto (seção 14) |
 | `kora.saida.v1` (`src/utils/session.js`, ajuste da revisão) | a marca de que alguém clicou em Sair e o servidor ainda não respondeu | não diz quem nem de onde; tira do sistema, na hora, as outras abas; sai quando o servidor responde ou quando alguém entra. O cardápio público e o site da Kora não a leem |
+| `kora.atividade.v1` (`src/utils/session.js`, segundo ajuste depois da integração) | a hora do último uso de cada aba, com a conta de quem está nela | sem dado de negócio; cada aba tira a sua na saída, e a de mais de 30 minutos some na anotação seguinte |
+| `kora_aba` (sessionStorage) | um número para a aba | só separa uma aba da outra; o mesmo depois de recarregar |
 | `jarvas_ultima_analise:<estabelecimento>` | hora da última análise | já tem o estabelecimento no nome |
 | `kora_branding_v1` | marca do endereço | carimbada pelo endereço; fica (decisão acima) |
 | `lote` (`src/features/estoque/regras/estoque.js`) | baixas recusadas da venda em curso | abre e fecha na mesma venda; ver resíduos |
@@ -195,6 +200,12 @@ foi encerrada em outra aba. Entre de novo.") e as três do ajuste da revisão, n
   Teste novo: `src/context/AppContext.trocaDeLogin.outrasAbas.test.jsx`. Testes acrescentados em `session.test.js` e
   `AppContext.loginBloqueio.test.jsx`. Em `bancoDaTrocaDeLogin.js`, a renovação sem internet passou a devolver o erro que a
   biblioteca devolve de verdade.
+- Segundo ajuste depois da integração (seção 15): `src/features/sessao/dados/auth.js` (`naoPedirComoVisitante`),
+  `src/features/sessao/hooks/useInatividade.js` (novo), `src/utils/session.js`, `src/context/SessaoProvider.jsx` e
+  `src/context/OfflineProvider.jsx`. Testes novos: `pedidoSemLogin.test.js` (com o supabase-js de verdade) e
+  `useInatividade.test.jsx`. Testes acrescentados em `AppContext.trocaDeLogin.outrasAbas.test.jsx` e `session.test.js`. Em
+  `bancoDaTrocaDeLogin.js`, o pedido passou a perguntar a sessão antes de sair, como a biblioteca faz, e a renovação troca o
+  token; por isso um teste de `AppContext.trocaDeLogin.test.jsx` renova o login em vez de só dar o aviso.
 - `docs/05_FLUXOS/auth-flow.md` (a saída e onde entra um provedor novo)
 - Testes novos: `src/context/AppContext.trocaDeLogin.test.jsx`,
   `src/context/AppContext.trocaDeLogin.telaDeLogin.test.jsx`, com o Supabase simulado de dois estabelecimentos em
@@ -380,8 +391,11 @@ Do segundo ajuste da revisão (o porquê de cada um está na seção 12). As pro
   nem quando alguém entra em outra aba. Desde a seção 14 vale também para quem abre o cardápio com o login do sistema no
   navegador: a página não abre a sessão, não conta a inatividade e não encerra nada. O Console sai e entra como antes.
 - **Recarregar com a internet do provedor caída e o login vencido**: o PDV abre com a cópia do aparelho, depois de cerca de
-  30 segundos de "Conectando" (o tempo em que a biblioteca do Supabase insiste na renovação). Se é o servidor de login que
-  está fora do ar, e não a internet, a pessoa também não é mandada ao login; o que não carregar aparece no aviso de sempre.
+  35 segundos de "Conectando" (o tempo em que a biblioteca do Supabase insiste na renovação, mais as tentativas de leitura).
+  Se é o servidor de login que está fora do ar, e não a internet, é igual: o banco não é lido, porque responderia a um
+  visitante (seção 15). Quando o login é renovado, a fila sobe e a tela relê o banco sozinha.
+- **A internet volta e o login ainda não foi renovado** (até uns dois minutos, porque a biblioteca guarda a falha por 60
+  segundos): a venda e o pedido vão para a fila com o carimbo, a fila espera, e o que não tem fila diz que faltou internet.
 - **A outra aba congelada pelo navegador**, que não recebe o aviso da saída: ela ainda parece logada, mas a venda e o pedido
   vão para a fila com o carimbo, e o que não tem fila diz que a sessão mudou. Tudo sobe quando alguém entra.
 - **Abrir o cardápio público com uma saída pela metade**: nada muda. A marca espera a próxima página do sistema.
@@ -396,7 +410,7 @@ aparelho mudou, fora o carimbo da cópia da configuração de impressão, que a 
 de saída é uma chave nova, que a versão velha não lê.
 
 ## 9. Resíduos
-O que ainda acontece, com a correção. Todos, menos os oito últimos, pedem a mesma coincidência: a pessoa sai enquanto o
+O que ainda acontece, com a correção. Todos, menos os dez últimos, pedem a mesma coincidência: a pessoa sai enquanto o
 banco ainda responde e, para algo chegar ao B, ele entra no mesmo endereço antes da resposta. A lista saiu de uma varredura
 por script, no segundo ajuste, das funções do sistema do estabelecimento que gravam depois de esperar uma resposta. Ela lê a
 ordem das chamadas no código: ajuda a achar, e não prova que não há outra. O Console, o site e `src/features/admin` ficaram
@@ -441,11 +455,6 @@ de fora.
   sugerida: guardar o aviso por estabelecimento fora da tela, com `criarAvisosGuardados`
   (`src/features/impressao/regras/avisosGuardados.js`), como o do pedido que não saiu na cozinha, até alguém tocar em
   "Entendi".
-- **A venda pega no meio da renovação do login.** O login vence de hora em hora, e quem renova é a biblioteca do Supabase, na
-  hora de mandar. Se nesse instante (menos de um segundo com a internet normal) alguém sai em outra aba, ela desiste da
-  renovação e manda a venda como visitante, e o banco recusa. O sistema não diz que deu certo, mas a venda não vai para a fila.
-  Correção: depois da recusa, `addSale`, `addPending` e `updatePending` perguntam `aindaComQuemPediu()` de novo, e com a
-  resposta "não" vão para a fila. Os dois arquivos estão fora do território deste ajuste.
 - **Falha registrada fora do caixa, das comandas e do catálogo** (configuração, equipe, delivery, a fila) ainda sobe com a
   etiqueta de quem está na aba na hora.
 - **Recarregar a página antes de o servidor confirmar a saída**, com a cópia da chave Pix já guardada de novo pela leitura
@@ -453,10 +462,13 @@ de fora.
 - **Duas abas no meio da mesma saída**: se alguém clica em Sair em uma aba, o servidor demora, e outra pessoa entra em
   outra aba do mesmo navegador antes da resposta, o fim da saída apaga o token novo, e quem entrou volta à tela de login.
   Já era assim. Nada fica exposto, e o que ela tiver feito nesse intervalo está no banco ou na fila: é preciso entrar de novo.
-- **A segunda aba da mesma pessoa, esquecida por 30 minutos, encerra a que está em uso.** A inatividade e o teto de 8 horas
-  contam por aba, e a saída da mesma conta vale para todas. Já era assim antes da rodada, e a venda a caminho vai para a
-  fila. Correção sugerida: guardar no navegador a hora da última atividade, dividida entre as abas. O cardápio público
-  aberto por quem tem login não conta mais (seção 14).
+- **A aba que passou das 8 horas e saiu sozinha, com outra da mesma conta em uso, entra sem senha se for recarregada.** O
+  token continua no navegador, porque é o da outra. É o mesmo que abrir uma aba nova ao lado dela, como sempre foi.
+- **A primeira gravação fora do minuto da falha espera a biblioteca tentar renovar** (até uns 25 segundos) antes de ir para a
+  fila, com a internet caída e o login vencido. Já era assim. As seguintes vão na hora. Correção sugerida: não esperar mais de
+  dois segundos por uma renovação que acabou de falhar.
+- **Abrir sem internet com o login ainda valendo** não relê o banco sozinho quando a internet volta, como sempre foi: a tela
+  fica com a cópia até alguém recarregar. Só a abertura com o login vencido relê (seção 15).
 - **O teto de 8 horas vencido com a internet caída**: a página vai para o login, mas o token continua guardado, porque a
   saída no servidor só é pedida com a sessão renovada. Recarregar com a internet de volta entra sem senha, com 8 horas
   novas, como já acontece ao abrir uma aba nova. Já era assim. Correção sugerida: pedir a saída também nesse caminho.
@@ -630,6 +642,12 @@ que fazer.
   já dava certo e não pode mudar. O roteiro com abas de verdade deu 14 falhas em 23 conferências no código da integração, e
   nenhuma em 24 depois. `npm run lint` limpo; `npm test` com 611 arquivos e 9597 testes verdes; `npm run build` limpo. Sem
   migration e sem banco.
+- **Segundo ajuste depois da integração**: 36 testes novos. Contra o código do ajuste anterior, 14 dos 18 que usam o app
+  inteiro falharam, pelos motivos da seção 15 (a fila sem o pedido e com a venda retida, a tela vazia, a aba no login); os
+  outros quatro descrevem o que já dava certo. Os demais são das funções novas, e o primeiro de `pedidoSemLogin.test.js` prova
+  o defeito na biblioteca de verdade, sem a proteção. A primeira versão da hora de uso ignorava a anotação alguns instantes no
+  futuro, e o roteiro 11 pegou as duas abas saindo; ganhou teste. `npm run lint` limpo; `npm test` com 613 arquivos e 9633
+  testes verdes; `npm run build` limpo. Sem migration e sem banco.
 
 ## 13. Revisão final (integração, 2026-12-22)
 Dois pontos da última revisão, corrigidos na integração, com teste visto falhando antes:
@@ -677,7 +695,8 @@ venda deu certo sem ela estar no banco ou na fila com carimbo.
      hora, em vez de trabalhar até 25 segundos com o login errado.
 3. **Recarregar com o roteador de pé e a internet do provedor caída mandava para o login (médio, já existia).** Com o login
    vencido (uma hora), a renovação falha por rede, e o erro era ignorado. Ali não dá para entrar sem internet, e a venda parava.
-   Agora o erro é lido, e a página segue o mesmo caminho da abertura sem internet. Só vai para o login se o servidor recusou a
+   Agora o erro é lido, e a página segue o mesmo caminho da abertura sem internet (o que faltou nesse caminho está na seção
+   15). Só vai para o login se o servidor recusou a
    renovação, se não há token guardado, se ele é de outra conta, se há uma saída pela metade ou se o teto de 8 horas venceu.
    - **Decisão: o servidor de login fora do ar conta como falta de resposta** (de 500 para cima), porque ele não recusou nada.
      A revisão citou só o erro de rede e, na lista do que encerra, só a recusa: vale a lista.
@@ -722,8 +741,9 @@ do roteiro com abas de verdade, abaixo.
 59. Se outra aba entra em outro estabelecimento enquanto a sessão não responde, a venda do A vai para a fila dele, e não para o
     B. A aba com o token de outra conta vai para o login sem esperar. Prova: os dois testes com esses nomes.
 60. Recarregar com o login vencido e a internet do provedor caída abre o PDV com a cópia do aparelho, vende para a fila com o
-    carimbo, e a venda sobe sozinha quando a internet volta. Prova: "com o token vencido, abre com a cópia..." e "o servidor de
-    login fora do ar..."; roteiro 6.
+    carimbo, e a venda sobe sozinha quando a internet volta e o login é renovado. Prova: "com o token vencido, abre com a
+    cópia..." e "o servidor de login fora do ar..."; roteiro 6. O intervalo entre a internet voltar e o login ser renovado, que
+    estas provas não cobriam, está nos critérios 64 a 67.
 61. Vai para o login se o servidor recusou a renovação, se não há token, se ele é de outra conta, se há marca de saída ou se o
     teto venceu. Prova: os cinco testes "vai para o login quando...".
 62. O Sair, a inatividade e o teto de 8 horas da aba do gerente não encerram o garçom que entrou em outra aba. Com a própria
@@ -747,3 +767,93 @@ pela tela: comanda, Finalizar, Dinheiro, Receber. Nada saiu da máquina, e o rot
 | 6. Roteador de pé, internet caída, login vencido, F5 | tela de login | abre em 34 segundos, vende, e a venda sobe sozinha |
 | 7. Gerente em uma aba, garçom em outra; o gerente sai | o garçom caía | só a aba do gerente sai |
 | 8. Entrar com a internet caída | "Usuário ou senha incorretos", com tentativa gasta | fala do servidor, sem contar; a senha errada conta |
+
+## 15. Segundo ajuste da revisão, depois da integração (2026-12-22)
+A revisão independente apontou quatro pontos no ajuste da seção 14, com o supabase-js e o Chromium de verdade. Os quatro foram
+conferidos no código, reproduzidos com teste visto falhando antes, e confirmados.
+
+**A causa dos três primeiros é uma só.** O supabase-js pergunta a sessão antes de cada pedido. Com o login vencido e a renovação
+sem resposta, ela vem vazia, com o erro, e a biblioteca segue com a chave pública: o banco responde a um visitante. E ela guarda
+essa falha por 60 segundos, então faz isso com a internet já de volta. Recarregar (seção 14, ponto 3) passou a entrar nesse
+intervalo, em que antes a pessoa estava na tela de login.
+
+1. **O pedido da fila se perdia, e a venda paga ficava retida como recusada (crítico).** O reenvio só conferia que havia um
+   token guardado, e não que ele valia. A pergunta da mensalidade responde "em dia" a um visitante, a passada seguia, e a recusa,
+   que não é de rede, tirava o pedido da fila de vez. Acontecia também na página que ninguém recarregou.
+2. **O PDV recusava toda venda por até 60 segundos com a internet de volta (importante)**, sem pôr nada na fila.
+3. **O PDV abria vazio e apagava a cópia do aparelho (importante).** A visitante, o banco devolve listas vazias sem erro. A carga
+   as tomava por boas, mostrava zero comandas e gravava a cópia assim.
+4. **Sem internet, a aba esquecida derrubava a aba em uso (importante).** O ajuste da seção 14 fez a saída não confirmada avisar
+   as outras abas, e a inatividade é uma saída como as outras. A frase "já era assim" da seção 9 estava errada para esse caso.
+
+**O que foi feito nos três primeiros: ninguém trabalhando vira visitante** (`naoPedirComoVisitante`,
+`src/features/sessao/dados/auth.js`). Com alguém em uso na aba, a sessão que volta vazia com erro faz a pergunta da biblioteca
+falhar, e o pedido nem sai do aparelho: vira falha de internet, que o sistema já sabe tratar. A venda e o pedido vão para a fila
+com o carimbo, a passada do reenvio para sem descartar nem reter, e a carga segue o caminho da cópia, sem ler o banco nem gravar
+por cima. Quando o login é renovado:
+
+- **A fila sobe na passada seguinte**, de até um minuto, e é a própria passada que pede a renovação se ninguém pediu antes.
+- **A tela relê o banco sozinha, depois de a fila subir**, para ganhar o que os outros aparelhos fizeram. Antes de ela subir, o
+  pedido que ainda não chegou ao banco sumiria da tela. A releitura não volta para o "Conectando ao caixa", que desmontaria o
+  pagamento de quem está cobrando.
+
+**O que foi feito no quarto.** O clique em Sair continua valendo para todas as abas. A inatividade passou a contar por conta: cada
+aba anota no navegador a hora em que foi usada, e só sai quando nenhuma foi usada em 30 minutos (`useInatividade`). O teto de 8
+horas é da aba: com outra da mesma conta em uso, só ela sai, sem marca, sem apagar o token e sem levar a cópia do aparelho, também
+quando ele é descoberto ao recarregar.
+
+**Decisões.**
+- **A proteção fica na pergunta da sessão, e não em quem grava.** A revisão sugeriu conferir a validade do token no reenvio e em
+  `aindaNesteEstabelecimento`. O resultado pedido é o mesmo, com três diferenças a favor. Vale para todo pedido, inclusive a carga
+  e a releitura das comandas ao voltar para o app, que tinham o mesmo defeito. Não depende do relógio do aparelho: com ele uma
+  hora adiantado, todo token parece vencido, e a fila nunca subiria, embora a biblioteca renove a cada pedido e tudo funcione. E o
+  reenvio e a carga ficam fora do território deste ajuste.
+- **`aindaNesteEstabelecimento` não passou a responder "não" com o login vencido.** A mesma pergunta decide o que não tem fila (o
+  ajuste, o produto, a retirada), e lá o "não" diz "a sessão mudou. Entre de novo". Ninguém saiu, e quem obedecesse sem internet
+  ficaria preso no login. A venda e o pedido vão para a fila do mesmo jeito, pela falha de internet (critério 66).
+- **A passada não é disparada no instante da renovação.** Ela já corre a cada minuto, e o disparo mora em
+  `useDrenoFilaOffline.js`, fora do território. A venda sobe em até uns dois minutos depois de a internet voltar.
+- **A proteção troca `auth.getSession` do cliente do Supabase.** É a única porta por onde todo pedido passa e que está neste
+  território. `pedidoSemLogin.test.js` roda com a biblioteca de verdade: se uma versão nova deixar de fazer a pergunta, ele falha.
+  O outro lugar possível é o `fetch` de `src/lib/supabase.js`.
+- **O pedido pego no meio da renovação quando alguém sai em outra aba** (que estava na seção 9) ficou resolvido junto: a
+  biblioteca desiste da renovação com erro, e a venda vai para a fila em vez de sair como visitante.
+- **A cópia do aparelho também fica quando quem segue em outra aba é outra conta do mesmo estabelecimento.** Com a fila vazia, a
+  saída da aba do gerente a apagava, e o garçom que recarregasse sem internet abria sem cardápio.
+
+**Por que é intuitivo.** Não há tela nova nem passo a mais. Quem está vendendo continua vendendo quando a internet cai, volta ou
+oscila, vê as comandas que existem, e nenhuma aba esquecida em outro canto o tira do trabalho.
+
+**Critérios novos.** Sem outra indicação, as provas são de `src/context/AppContext.trocaDeLogin.outrasAbas.test.jsx`.
+
+64. Com a internet de volta e o login por renovar, a fila fica igual, sem descarte e sem venda retida, nada chega ao banco como
+    visitante, e tudo sobe uma vez quando o login é renovado. Vale para a página recarregada e para a que ninguém recarregou.
+    Prova: "a fila espera intacta e sobe uma vez..." (duas); roteiro 9.
+65. O pedido feito com o login por renovar não sai do aparelho e volta como falha de internet, com o supabase-js de verdade: com a
+    internet caída, com o servidor de login fora do ar, dentro dos 60 segundos e quando alguém sai em outra aba no meio. Sem
+    ninguém em uso (a tela de login, o cardápio público) e com o login em dia, nada muda. Prova: `pedidoSemLogin.test.js`.
+66. A venda e o pedido desse intervalo vão para a fila com o carimbo, na hora, e o que não tem fila fala da internet, e não que a
+    sessão mudou. Prova: "a venda e o pedido dessa hora vão para a fila..." (duas); roteiro 9.
+67. Com o servidor de login fora do ar e o banco de pé, recarregar abre com as comandas, o cardápio e o caixa da cópia, e a cópia
+    continua inteira. Prova: "abre pela cópia e não a apaga"; roteiro 10.
+68. Renovado o login, a tela relê o banco sem passar pelo "Conectando", só depois de a fila subir, e também se a renovação chegar
+    com a abertura ainda a caminho. Quem saiu antes não volta. Prova: os quatro testes de "quando o login é renovado..." a "quem
+    saiu antes de o login renovar...".
+69. A aba esquecida não sai, não avisa e não encerra ninguém enquanto outra da mesma conta foi usada há menos de 30 minutos, com e
+    sem internet. Trinta minutos depois do último uso em qualquer aba, tudo é encerrado como sempre. A aba de outra conta não
+    segura esta. Prova: os cinco primeiros testes de "a saída automática não derruba a aba em uso"; `useInatividade.test.jsx`;
+    `session.test.js`, "o uso do sistema dividido entre as abas"; roteiro 11.
+70. O teto de 8 horas com outra aba da mesma conta em uso tira só esta aba, com o token e a cópia do aparelho no lugar, com a
+    página aberta ou ao recarregar. Sem outra em uso, e no botão Sair, tudo é encerrado. Prova: os quatro últimos testes do mesmo
+    grupo.
+71. A cópia do aparelho fica quando a aba do gerente sai e o garçom do mesmo estabelecimento segue em outra. Prova: "só a aba do
+    gerente sai, e o garçom que entrou em outra continua" (três).
+
+**O roteiro no navegador.** O provedor do app inteiro, com o supabase-js de verdade, no Chromium do Playwright, contra um servidor
+falso local que derruba a conexão ou responde 503 no login. Nada saiu da máquina, e o roteiro não foi para o repositório.
+
+| Roteiro | Antes (0d9161dc) | Agora |
+|---|---|---|
+| 9. Login vencido, internet caída, F5, venda e pedido; a internet volta 31, 120 ou 145 segundos depois do F5 | medido com 120: o pedido some, a venda fica retida como recusada, e as quatro tentativas seguintes são recusadas; 18 pedidos como visitante | nos três casos, as cinco vendas e os cinco pedidos estão no banco de 72 a 102 segundos depois de a internet voltar, uma vez cada; a comanda de outro aparelho aparece; nenhum pedido como visitante |
+| 10. F5 com o servidor de login em 503 e o banco de pé | zero produtos, zero comandas, e a cópia vira zero e caixa fechado | abre com o produto, as duas comandas e o caixa aberto da cópia, que fica inteira; vende para a fila, e tudo sobe quando o servidor volta |
+| 11. Sem internet, a aba da cozinha esquecida por mais de 30 minutos e a do caixa em uso | as duas no login | as duas continuam, e o caixa vende para a fila; sem ninguém em nenhuma, as duas saem, com a fila guardada |

@@ -811,7 +811,9 @@ describe("o ao vivo só fica ligado com alguém em uso nesta aba (ajuste da revi
     app = await recarregar(app);
     expect(app.current.useSessao.currentUser?.name).toBe("Gerente do A");
     banco.online = true;
-    await act(async () => { banco.avisar("TOKEN_REFRESHED"); });
+    // Renovado o login, a tela relê o banco e o canal abre.
+    await act(async () => { banco.renovar(); });
+    await respirar();
     expect(await chega()).toBe(true);
   });
 

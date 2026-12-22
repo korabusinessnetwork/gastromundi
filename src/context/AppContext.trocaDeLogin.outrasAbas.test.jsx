@@ -18,7 +18,8 @@ vi.mock("@/components/shared/ImpressaoLancamentosBridge", () => ({ default: () =
 
 import { AppProvider, useSessao, useOffline, useConfig, useCatalogo, useComandas, useCaixa } from "./AppContext";
 import { filaOffline } from "@/lib/offline/filaApp";
-import { IDLE_MS, SESSION_MS } from "@/utils/session";
+import { IDLE_MS, SESSION_MS, CHAVE_ATIVIDADE } from "@/utils/session";
+import { CHAVE_SNAPSHOT } from "@/lib/offline/snapshot";
 import { banco, supabaseFalso, A, B, CHAVE_TOKEN, NAO_RENOVOU } from "./bancoDaTrocaDeLogin";
 
 const MARCA = "kora.saida.v1";
@@ -26,9 +27,10 @@ const respirar = async (vezes = 10) => { for (let i = 0; i < vezes; i++) await a
 
 /** Abre uma aba: o que está no navegador vale para todas. */
 async function abrirAba() {
-  const aba = {};
+  const aba = { carregando: [] };
   function Sonda() {
     aba.sessao = useSessao();
+    aba.carregando.push(aba.sessao.loading);
     aba.offline = useOffline();
     aba.config = useConfig();
     aba.catalogo = useCatalogo();
@@ -414,12 +416,294 @@ describe("a aba esquecida não encerra o login de outra conta (ajuste final da r
       expect(banco.pedidosDeSaida).toBe(0);
       expect(banco.quem()?.sub).toBe("auth-garcom-a");
       expect(window.localStorage.getItem(MARCA)).toBeNull();
+      // A cópia do aparelho é do estabelecimento, e o garçom ainda pode precisar dela.
+      expect(JSON.parse(window.localStorage.getItem(CHAVE_SNAPSHOT))?.products).toHaveLength(1);
     });
   }
 
   it("com a própria conta no navegador, sair continua valendo em todos os aparelhos", async () => {
     const aba = await abrirAba();
     await entrar(aba, "gerente-a");
+    await act(async () => { await aba.sessao.logout(); });
+    expect(banco.pedidosDeSaida).toBe(1);
+    expect(banco.quem()).toBeNull();
+  });
+});
+
+// Segundo ajuste da revisão. Depois de uma renovação que falha, o supabase-js guarda
+// a falha por 60 segundos: nesse prazo ele diz "sem sessão" na hora, mesmo com a
+// internet de volta, e mandava tudo como visitante.
+describe("a internet voltou e o login ainda não foi renovado (segundo ajuste da revisão da rodada 235)", () => {
+  const RELOGIO = { toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] };
+  const SERVIDOR_DE_LOGIN_FORA = { name: "AuthRetryableFetchError", message: "Service Unavailable", status: 503 };
+  const passar = async (ms) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); await respirar(); };
+  const renovar = async () => { await act(async () => { banco.renovar(); }); await respirar(20); };
+  const semLoginRenovado = (motivo = NAO_RENOVOU) => Object.assign(banco, { online: true, tokenVencido: true, semRenovar: motivo });
+  const comandasNaTela = (aba) => aba.comandas.pending.map((c) => c.id).sort();
+  const copia = () => JSON.parse(window.localStorage.getItem(CHAVE_SNAPSHOT));
+  /** O que a cópia do A tem de ter, sempre: um produto, a comanda dele e o caixa como estava. */
+  const COPIA_DO_A = { products: [{ id: "prod-a" }], pending: [{ id: "comanda-a" }], __tenant: A };
+
+  /** O gerente trabalhava, o login venceu com a internet caída, e ele apertou F5 ou não. */
+  async function comOLoginVencido({ recarregou }) {
+    const aba = await abrirAba();
+    await entrar(aba, "gerente-a");
+    navegadorOnline = true; // o navegador só enxerga o roteador
+    Object.assign(banco, { online: false, tokenVencido: true });
+    if (!recarregou) return aba;
+    aba.tela.unmount();
+    return abrirAba();
+  }
+
+  for (const recarregou of [true, false]) {
+    const quando = recarregou ? "depois de recarregar" : "sem recarregar";
+
+    it(`${quando}, a fila espera intacta e sobe uma vez quando o login é renovado`, async () => {
+      vi.useFakeTimers(RELOGIO);
+      const aba = await comOLoginVencido({ recarregou });
+      expect(await venderELancar(aba)).toEqual({ venda: NA_FILA, pedido: NA_FILA });
+      const guardado = filaOffline.listar();
+
+      semLoginRenovado();
+      await passar(121_000);
+
+      expect(filaOffline.listar()).toEqual(guardado); // nem descartada, nem retida
+      expect(banco.comoVisitante).toEqual([]);
+      expect(aba.offline.vendasGuardadas).toEqual([]);
+
+      banco.semRenovar = null; // a próxima passada consegue renovar
+      await passar(61_000);
+      expect(vendasNoBanco()).toEqual([DO_GERENTE]);
+      expect(pedidosNoBanco()).toEqual([DO_GERENTE]);
+      expect(filaOffline.tamanho()).toBe(0);
+    });
+
+    it(`${quando}, a venda e o pedido dessa hora vão para a fila com o carimbo, em vez de recusados`, async () => {
+      const aba = await comOLoginVencido({ recarregou });
+      semLoginRenovado();
+
+      expect(await venderELancar(aba)).toEqual({ venda: NA_FILA, pedido: NA_FILA });
+
+      expect(naFila()).toEqual([["insert", A], ["insert_venda", A]]);
+      expect(banco.comoVisitante).toEqual([]);
+      // O que não tem fila fala da internet, e não que a pessoa precisa entrar de novo.
+      let ajuste;
+      await act(async () => { ajuste = await aba.config.setTaxaServico(false); });
+      expect(ajuste.error.message).toMatch(/internet/i);
+      expect(ajuste.error.code).not.toBe("sessao_mudou");
+      expect(aba.sessao.currentUser?.name).toBe("Gerente do A");
+    });
+  }
+
+  it("com o servidor de login fora do ar e o banco de pé, abre pela cópia e não a apaga", async () => {
+    const antes = await comOLoginVencido({ recarregou: false });
+    antes.tela.unmount();
+    semLoginRenovado(SERVIDOR_DE_LOGIN_FORA);
+    expect(copia()).toMatchObject(COPIA_DO_A);
+    vi.useFakeTimers(RELOGIO);
+
+    const aba = await abrirAba();
+    await passar(5_000); // a cópia acompanha a tela, com uma espera
+
+    expect(aba.sessao.currentUser?.name).toBe("Gerente do A");
+    expect(aba.offline.abriuSemInternet).toBe(true);
+    expect(aba.catalogo.products).toHaveLength(1);
+    expect(comandasNaTela(aba)).toEqual(["comanda-a"]);
+    expect(aba.caixa.caixaAberto).toBe(false);
+    expect(copia()).toMatchObject(COPIA_DO_A);
+    expect(banco.comoVisitante).toEqual([]);
+  });
+
+  it("quando o login é renovado, a tela relê o banco sem voltar para o Conectando", async () => {
+    const aba = await comOLoginVencido({ recarregou: true });
+    semLoginRenovado();
+    banco.tabelas[A].pending.push({ id: "comanda-de-outro-aparelho", comanda: "12", items: [], status: "open", total: 10 });
+    aba.carregando.length = 0;
+
+    await renovar();
+
+    expect(aba.carregando).not.toContain(true); // quem estava cobrando não perde a tela
+    expect(comandasNaTela(aba)).toEqual(["comanda-a", "comanda-de-outro-aparelho"]);
+    expect(aba.offline.abriuSemInternet).toBe(false);
+    expect(copia().pending).toHaveLength(2);
+    expect(banco.comoVisitante).toEqual([]);
+  });
+
+  it("com pedido na fila, a tela só é relida depois de ele subir", async () => {
+    vi.useFakeTimers(RELOGIO);
+    const aba = await comOLoginVencido({ recarregou: true });
+    await venderELancar(aba);
+    banco.aoGravar = ({ tabela, linha }) => { if (tabela === "pending") banco.tabelas[A].pending.push(linha); };
+    banco.tabelas[A].pending.push({ id: "comanda-de-outro-aparelho", comanda: "12", items: [], status: "open", total: 10 });
+    semLoginRenovado();
+
+    await renovar(); // o relógio do supabase-js renovou antes da passada
+    expect(comandasNaTela(aba)).toEqual(["comanda-a", "pedido-1"]);
+
+    await passar(61_000);
+    expect(filaOffline.tamanho()).toBe(0);
+    expect(comandasNaTela(aba)).toEqual(["comanda-a", "comanda-de-outro-aparelho", "pedido-1"]);
+  });
+
+  it("o login renovado enquanto a cópia ainda abria também relê o banco", async () => {
+    const antes = await comOLoginVencido({ recarregou: false });
+    antes.tela.unmount();
+    semLoginRenovado();
+    const presa = banco.prender("products");
+    const aba = await abrirAba();
+    expect(presa.quantas()).toBe(1);
+    banco.tabelas[A].pending.push({ id: "comanda-de-outro-aparelho", comanda: "12", items: [], status: "open", total: 10 });
+    await renovar();
+
+    await act(async () => { presa.soltar(); });
+    await respirar(20);
+
+    expect(comandasNaTela(aba)).toEqual(["comanda-a", "comanda-de-outro-aparelho"]);
+    expect(aba.offline.abriuSemInternet).toBe(false);
+    expect(aba.sessao.loading).toBe(false);
+  });
+
+  it("quem saiu antes de o login renovar não volta com a releitura", async () => {
+    const aba = await comOLoginVencido({ recarregou: true });
+    semLoginRenovado();
+    banco.signOutFalha = true;
+    await act(async () => { await aba.sessao.logout(); });
+    banco.guardarToken("garcom-a"); // outra pessoa, em outra aba
+    await act(async () => { banco.avisar("SIGNED_IN"); });
+    await respirar(20);
+
+    expect(aba.sessao.currentUser).toBeNull();
+    expect(aba.catalogo.products).toEqual([]);
+  });
+});
+
+// Segundo ajuste da revisão. Sem internet, sair não tem volta: a aba esquecida na
+// cozinha não pode levar ao login a aba do caixa, que está vendendo. A outra aba é
+// o que ela deixa no navegador (`abaEmUso`): aqui as duas montagens dividiriam o
+// sessionStorage, e seriam a mesma aba.
+describe("a saída automática não derruba a aba em uso (segundo ajuste da revisão da rodada 235)", () => {
+  const RELOGIO = { toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] };
+  const MINUTO = 60_000;
+  const abaEmUso = (conta = "auth-gerente-a") => {
+    const todas = JSON.parse(window.localStorage.getItem(CHAVE_ATIVIDADE) ?? "{}");
+    window.localStorage.setItem(CHAVE_ATIVIDADE, JSON.stringify({ ...todas, "aba-do-caixa": { conta, em: Date.now() } }));
+  };
+  /** O tempo passa, com ou sem alguém na aba do caixa e nesta. */
+  const passar = async (ms, { outraEmUso = false, aquiEmUso = false } = {}) => {
+    for (let t = 0; t < ms; t += MINUTO) {
+      if (outraEmUso) abaEmUso();
+      await act(async () => {
+        if (aquiEmUso) window.dispatchEvent(new Event("mousemove"));
+        await vi.advanceTimersByTimeAsync(MINUTO);
+      });
+    }
+    await respirar();
+  };
+  const aviso = (aba) => aba.tela.queryByRole("alertdialog");
+  async function abaDaCozinha() {
+    vi.useFakeTimers(RELOGIO);
+    const aba = await abrirAba();
+    await entrar(aba, "gerente-a");
+    return aba;
+  }
+  const continuaEmUso = (aba) => {
+    expect(aba.sessao.currentUser?.name).toBe("Gerente do A");
+    tudoComoEstava();
+  };
+  const tudoComoEstava = () => {
+    expect(banco.pedidosDeSaida).toBe(0);
+    expect(banco.quem()?.sub).toBe("auth-gerente-a");
+    expect(window.localStorage.getItem(MARCA)).toBeNull();
+  };
+
+  for (const online of [true, false]) {
+    it(`${online ? "com" : "sem"} internet, a aba esquecida por 30 minutos não sai enquanto outra da mesma conta está em uso`, async () => {
+      const aba = await abaDaCozinha();
+      banco.online = online;
+
+      await passar(2 * IDLE_MS + MINUTO, { outraEmUso: true });
+
+      continuaEmUso(aba);
+      expect(aviso(aba)).toBeNull();
+    });
+  }
+
+  it("30 minutos depois do último uso em qualquer aba, sai de tudo, como sempre", async () => {
+    const aba = await abaDaCozinha();
+    await passar(20 * MINUTO, { outraEmUso: true });
+    await passar(28 * MINUTO);
+    continuaEmUso(aba);
+    await passar(2 * MINUTO);
+
+    expect(aba.sessao.currentUser).toBeNull();
+    expect(banco.pedidosDeSaida).toBe(1);
+    expect(banco.quem()).toBeNull();
+  });
+
+  it("a aba que voltou a ser usada conta os 30 minutos inteiros de novo", async () => {
+    const aba = await abaDaCozinha();
+    await passar(5 * MINUTO, { outraEmUso: true });
+    await passar(26 * MINUTO); // o prazo daqui venceu aos 30 e foi esticado por mais 4
+    await passar(MINUTO, { aquiEmUso: true });
+    await passar(26 * MINUTO);
+    continuaEmUso(aba);
+    expect(aviso(aba)).toBeNull();
+    await passar(2 * MINUTO);
+    expect(aviso(aba)).not.toBeNull();
+    await passar(2 * MINUTO);
+    expect(aba.sessao.currentUser).toBeNull();
+  });
+
+  it("a aba de outra conta não segura a inatividade desta", async () => {
+    const aba = await abaDaCozinha();
+    await act(async () => { await vi.advanceTimersByTimeAsync(20 * MINUTO); });
+    abaEmUso("auth-garcom-a");
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * MINUTO + 1000); });
+    await respirar();
+    expect(aba.sessao.currentUser).toBeNull();
+  });
+
+  it("o teto de 8 horas desta aba não encerra a outra, nem apaga o token ou a cópia do aparelho", async () => {
+    const aba = await abaDaCozinha();
+    banco.online = false;
+    await passar(SESSION_MS + MINUTO, { outraEmUso: true });
+
+    expect(aba.sessao.currentUser).toBeNull();
+    tudoComoEstava();
+    expect(JSON.parse(window.localStorage.getItem(CHAVE_SNAPSHOT))?.pending).toHaveLength(1);
+  });
+
+  it("o teto de 8 horas sem outra aba em uso continua encerrando tudo", async () => {
+    const aba = await abaDaCozinha();
+    await passar(SESSION_MS + MINUTO, { aquiEmUso: true });
+    expect(aba.sessao.currentUser).toBeNull();
+    expect(banco.pedidosDeSaida).toBe(1);
+    expect(banco.quem()).toBeNull();
+  });
+
+  it("recarregar a aba com o teto vencido também só tira ela, se outra está em uso", async () => {
+    for (const outra of [true, false]) {
+      banco.pedidosDeSaida = 0;
+      const aba = await abrirAba();
+      await entrar(aba, "gerente-a");
+      aba.tela.unmount();
+      const s = JSON.parse(window.sessionStorage.getItem("kora_session"));
+      window.sessionStorage.setItem("kora_session", JSON.stringify({ ...s, at: Date.now() - SESSION_MS - 1000 }));
+      window.localStorage.removeItem(CHAVE_ATIVIDADE);
+      if (outra) abaEmUso();
+
+      const recarregada = await abrirAba();
+
+      expect(recarregada.sessao.currentUser).toBeNull();
+      expect(banco.pedidosDeSaida).toBe(outra ? 0 : 1);
+      expect(banco.quem()?.sub ?? null).toBe(outra ? "auth-gerente-a" : null);
+      recarregada.tela.unmount();
+    }
+  });
+
+  it("o botão Sair continua valendo para todas, com outra aba em uso ou não", async () => {
+    const aba = await abaDaCozinha();
+    abaEmUso();
     await act(async () => { await aba.sessao.logout(); });
     expect(banco.pedidosDeSaida).toBe(1);
     expect(banco.quem()).toBeNull();

@@ -37,6 +37,12 @@ import {
   LOCKOUT_MS,
   perfilInativoConfirmado,
   PGRST_SEM_LINHA,
+  IDLE_MS,
+  CHAVE_ATIVIDADE,
+  anotarAtividade,
+  esquecerAtividade,
+  msDesdeOUltimoUso,
+  outraAbaEmUso,
 } from "./session";
 
 const CHAVE = "kora_session";
@@ -374,6 +380,90 @@ describe("de quem é o token e de quem é a aba (ajuste da revisão da rodada 23
 // PDV compartilhado tentava cinco vezes, fechava a aba, e recomeçava — sem
 // limite nenhum. Agora vive no localStorage, que é do navegador, com uma janela
 // para o contador não virar armadilha para quem só errou de digitação.
+describe("o uso do sistema dividido entre as abas (segundo ajuste da revisão da rodada 235)", () => {
+  const MINUTO = 60_000;
+  /** Cada aba tem o seu sessionStorage; o localStorage é de todas. */
+  const naAba = (aba, conta) => {
+    sessionStorage.clear();
+    sessionStorage.setItem("kora_aba", aba);
+    if (conta) saveSession({ id: 1, auth_id: conta });
+  };
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-22T12:00:00-03:00"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("conta desde o último uso da mesma conta em qualquer aba", () => {
+    naAba("cozinha", "conta-1");
+    anotarAtividade();
+    expect(outraAbaEmUso()).toBe(false); // a própria aba não é outra
+    vi.advanceTimersByTime(20 * MINUTO);
+    naAba("caixa", "conta-1");
+    anotarAtividade();
+    vi.advanceTimersByTime(5 * MINUTO);
+    naAba("cozinha", "conta-1");
+    expect(msDesdeOUltimoUso()).toBe(5 * MINUTO);
+    expect(outraAbaEmUso()).toBe(true);
+  });
+
+  it("a aba de outra conta, a que venceu e a que saiu não contam", () => {
+    naAba("salao", "conta-2");
+    anotarAtividade();
+    naAba("caixa", "conta-1");
+    anotarAtividade();
+    esquecerAtividade();
+    naAba("cozinha", "conta-1");
+    expect(outraAbaEmUso()).toBe(false);
+    expect(msDesdeOUltimoUso()).toBe(Infinity);
+
+    naAba("caixa", "conta-1");
+    anotarAtividade();
+    vi.advanceTimersByTime(IDLE_MS);
+    naAba("cozinha", "conta-1");
+    expect(outraAbaEmUso()).toBe(false);
+    anotarAtividade();
+    expect(Object.keys(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE)))).toEqual(["cozinha"]); // o vencido não se acumula
+  });
+
+  it("recarregar não faz da aba uma outra, e sem ninguém logado nada é anotado", () => {
+    saveSession({ id: 1, auth_id: "conta-1" });
+    anotarAtividade();
+    anotarAtividade(); // a página recarregada lê o mesmo sessionStorage
+    expect(outraAbaEmUso()).toBe(false);
+    expect(Object.keys(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE)))).toHaveLength(1);
+
+    localStorage.clear();
+    naAba("login", null);
+    anotarAtividade();
+    expect(localStorage.getItem(CHAVE_ATIVIDADE)).toBeNull();
+    expect(msDesdeOUltimoUso()).toBe(Infinity);
+  });
+
+  it("o relógio acertado para trás não faz a aba em uso parecer esquecida", () => {
+    naAba("cozinha", "conta-1");
+    localStorage.setItem(CHAVE_ATIVIDADE, JSON.stringify({ caixa: { conta: "conta-1", em: Date.now() + MINUTO } }));
+    expect(outraAbaEmUso()).toBe(true);
+    expect(msDesdeOUltimoUso()).toBe(0);
+  });
+
+  it("relógio que voltou muito, anotação estragada ou navegador sem storage não seguram a sessão", () => {
+    naAba("cozinha", "conta-1");
+    const usos = [JSON.stringify({ caixa: { conta: "conta-1", em: Date.now() + IDLE_MS } }), "estragado", "null", '{"caixa":null}'];
+    for (const uso of usos) {
+      localStorage.setItem(CHAVE_ATIVIDADE, uso);
+      expect(outraAbaEmUso()).toBe(false);
+      expect(msDesdeOUltimoUso()).toBe(Infinity);
+    }
+    const bloqueio = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("bloqueado"); });
+    expect(() => { anotarAtividade(); esquecerAtividade(); }).not.toThrow();
+    expect(outraAbaEmUso()).toBe(false);
+    bloqueio.mockRestore();
+  });
+});
+
 describe("tentativas de login, o contador do bloqueio", () => {
   const CHAVE = "kora_attempts";
   /** Grava um registro cru, como ele fica no storage. */
