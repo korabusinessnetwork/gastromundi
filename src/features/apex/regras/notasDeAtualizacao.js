@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-22",
     titulo: "Pix com QR Code no valor certo, botão Acabou na cozinha, Pedir de novo no cardápio online, Primeiros passos, custo do prato em dia e o Jarvas novo com perguntas prontas",
     itens: [
+      { tipo: "novo", texto: "A Gestão ganhou a página Manuais, em estilo blog: um artigo para cada tarefa do sistema, do caixa ao delivery e ao celular, com busca, passos numerados, dicas e o botão para ir direto à tela. Só aparecem os manuais das partes que o plano do estabelecimento tem." },
+      { tipo: "interno", texto: "Os manuais são conferidos sozinhos: nenhum cita um botão ou uma tela que não existe no sistema." },
       { tipo: "novo", texto: "Ao cobrar em Pix, o caixa e a venda rápida do celular mostram um QR Code com o valor exato e o nome de quem recebe, na chave do próprio estabelecimento. Na conta dividida, cada parte tem o seu. Confira a entrada no aplicativo do banco antes de tocar em Recebi o Pix." },
       { tipo: "novo", texto: "O administrador cadastra a chave Pix em Configurações, Meios de Pagamento, com um QR Code de teste. Só ele troca a chave, e a tela mostra quem mexeu e quando. Sem chave cadastrada, tudo continua como antes." },
       { tipo: "melhoria", texto: "Quem deixa de ser administrador perde na hora o poder de mexer em usuários e nas permissões dos cargos." },

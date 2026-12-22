@@ -38,6 +38,16 @@ novo ficam invisíveis até cada uma entrar.
    por pessoa e o aviso agrupado não consegue mais esconder a falha de verdade. Recomendação: tirar, junto com a 217.
 3. **Saber:** o sino continua aparecendo para todos até a rodada 217, que o deixa só para quem tem a permissão Jarvas.
 
+## Y. Manuais na Gestão (rodadas 226 a 228)
+
+1. **Validade (TD066):** nenhuma tela grava a data de validade, então o aviso nunca aparece. Decidir se o campo entra
+   no produto ou na entrada de estoque, ou se o aviso sai.
+2. **Fiado (TD067):** a cobrança não tem Fiado como forma de pagamento, e o Caixa não enxerga o fiado do cliente.
+   Decidir se o fiado volta e quem o vê.
+3. **Tela e servidor que discordam (TD068):** gerente e usuários, o cadeado do Relatório, a exclusão de cliente.
+   Recomendo uma rodada curta para alinhar.
+4. **Tutoriais do Jarvas e Manuais:** hoje são dois textos separados. Decidir se o Tutoriais passa a abrir os Manuais.
+
 ## W. Trilha de eventos do Jarvas honesta (rodada 220)
 
 1. **[feito em 2026-12-21, com a sua autorização, depois do deploy do app; conferido: as três funções iguais às da migration, uma versão de cada, a limpeza e a do nome fechadas a quem está logado, a coluna do login, a coluna processado fora, a gerência sem alterar nem apagar, os dois limites de tamanho, os dois gatilhos ligados, a limpeza agendada todo dia às 7h30 UTC, o vigia sem diferença e com a 20270220 registrada. Agora: recarregar as abas do caixa e do celular]** **Aplicar a migration `20270220_jarvas_trilha_de_eventos` depois do deploy do app** e recarregar as abas do caixa e do
