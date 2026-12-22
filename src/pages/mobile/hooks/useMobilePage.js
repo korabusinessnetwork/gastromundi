@@ -41,7 +41,7 @@ import { useOpcoesDoCelular } from "./useOpcoesDoCelular";
 export function useMobilePage() {
   const navigate = useNavigate();
   const { currentUser, loading: bootstrapLoading, logout, moduloHabilitado, tenant } = useSessao();
-  const { redeOnline } = useOffline();
+  const { redeOnline, aindaComQuemPediu } = useOffline();
   const { ponteEndereco } = useConfig();
   const { products, categoriaGrupoMap } = useCatalogo();
   const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha } = useComandas();
@@ -238,8 +238,9 @@ export function useMobilePage() {
 
     // D-09: outro aparelho pode ter aberto este número e o celular ainda não
     // viu. Aí os itens vão para a comanda que já existe. Sem resposta do banco
-    // (sem internet), segue como antes e grava a nova.
-    if (!order) {
+    // (sem internet), segue como antes e grava a nova. Rodada 235: se quem pediu
+    // já saiu, a busca acharia a comanda de mesmo número de quem entrou.
+    if (!order && aindaComQuemPediu()) {
       try {
         const { data: existente } = await buscarComandaAbertaPorNumero(nomeComanda);
         if (existente?.id) order = existente;

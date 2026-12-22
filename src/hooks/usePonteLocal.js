@@ -299,13 +299,19 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         // P-19: Ponte nova recusa /info até ter dono, então o vínculo não pode
         // depender dele. Pede assim mesmo; o pedido espera o dono liberar na
         // janela do Kora Printer, e no ciclo seguinte /info já responde.
-        if (!dadosInfo && estadoRef.current.estabelecimento?.id) {
-          const atual = estadoRef.current;
-          const { error: erroVinculo } = await vincularPonte({
-            tenantId: atual.estabelecimento.id,
-            nome: atual.estabelecimento?.nome,
-          });
-          if (erroVinculo) console.error("[ponte] falha ao pedir o vínculo:", erroVinculo);
+        if (!dadosInfo) {
+          const { estabelecimento: meu, estabelecimentoDaSessao: doToken } = estadoRef.current;
+          if (meu?.id) {
+            const { data: vinculo, error: erroVinculo } = await vincularPonte({ tenantId: meu.id, nome: meu.nome });
+            if (erroVinculo) console.error("[ponte] falha ao pedir o vínculo:", erroVinculo);
+            else if (!vinculo?.aguardando) memoriaDaPonte.dono = meu.id;
+          }
+          // Ajuste da revisão da rodada 235: ela não disse de quem é, e os pedidos
+          // que guarda podem ser do estabelecimento anterior. Vale o que ela disse
+          // por último: a falha passageira no mesmo estabelecimento não segura
+          // pedido nenhum. Sem resposta que sirva, tenta de novo em 5 segundos.
+          const daSessao = meu?.id ?? doToken;
+          if (!daSessao || memoriaDaPonte.dono !== daSessao) return;
         }
         if (dadosInfo) {
           setInfo(dadosInfo);
@@ -317,7 +323,7 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
           const meuTenant = atual.estabelecimento?.id;
           const daPonte = dadosInfo.estabelecimento?.tenantId;
           const daSessao = meuTenant ?? atual.estabelecimentoDaSessao;
-          let ponteDeOutro = Boolean(daPonte && daSessao) && daPonte !== daSessao;
+          memoriaDaPonte.dono = daPonte ?? null;
           if (meuTenant && daPonte !== meuTenant) {
             // Fire-and-forget: falhar aqui não pode parar pedido nem impressão.
             const { data: vinculo, error: erroVinculo } = await vincularPonte({
@@ -325,12 +331,12 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
               nome: atual.estabelecimento?.nome,
             });
             if (erroVinculo) console.error("[ponte] falha ao vincular ao estabelecimento:", erroVinculo);
-            else if (!vinculo?.aguardando) ponteDeOutro = false;
+            else if (!vinculo?.aguardando) memoriaDaPonte.dono = meuTenant;
           }
           // Ajuste 1 da rodada 235: ao trocar de dono a Ponte joga fora os
           // pedidos do anterior. Enquanto ela não trocou, os que ela guarda são
           // do outro estabelecimento, e gravar daqui os lançaria neste.
-          if (ponteDeOutro) return;
+          if (memoriaDaPonte.dono && daSessao && memoriaDaPonte.dono !== daSessao) return;
 
           const endereco = montarEnderecoPalm(dadosInfo);
           // Endereço mudou (IP/token novo)? Grava em config — o Palm usa

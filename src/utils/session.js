@@ -82,6 +82,21 @@ export const atualizarUsuarioSessao = (user) => {
 };
 
 /**
+ * A conta (`auth_id`) de quem está nesta aba, mesmo com o teto de 8 horas
+ * vencido, ou null. Serve para a abertura saber se o token do navegador, que é um
+ * só para todas as abas, ainda é dela.
+ *
+ * @returns {string|null}
+ */
+export const contaDaSessaoDaAba = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null")?.user?.auth_id ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/**
  * Quanto falta (ms) para o teto absoluto de 8 horas. `null` quando não há
  * sessão ativa para cobrar — nesse caso quem decide é o `loadSession`.
  */
@@ -155,6 +170,18 @@ export const lerTokenAuthLocal = () => {
   return null;
 };
 
+/** A conta (`sub`) do token guardado neste navegador, mesmo vencido, ou null. */
+export const lerContaDoTokenLocal = () => {
+  const carga = lerTokenAuthLocal()?.split(".")[1];
+  if (!carga) return null;
+  try {
+    const conta = JSON.parse(atob(carga.replace(/-/g, "+").replace(/_/g, "/")))?.sub;
+    return typeof conta === "string" && conta ? conta : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * O token do Supabase guardado neste navegador é do estabelecimento `tenant`?
  *
@@ -220,6 +247,30 @@ export const esquecerTokenAuthLocal = () => {
     /* storage indisponível — não há o que apagar */
   }
   return removidas;
+};
+
+// ── Saída que ainda espera o servidor (ajuste da revisão da rodada 235) ───
+// O `signOut` só tira o token deste navegador depois que o servidor responde,
+// até 20 segundos. Recarregar ou fechar a página nesse meio tempo devolvia a
+// sessão de quem clicou em Sair, sem pedir senha. A marca diz que alguém já saiu
+// deste navegador: quem abrir a página com ela apaga o token e vê o login. Mora
+// no localStorage, como o token, e vale para todas as abas do endereço. Sai
+// quando o servidor responde ou quando alguém entra.
+const MARCA_DE_SAIDA = "kora.saida.v1";
+
+/** Alguém clicou em Sair, e o servidor ainda não respondeu. */
+export const marcarSaida = () => {
+  try { localStorage.setItem(MARCA_DE_SAIDA, "1"); } catch { /* sem storage não há token guardado */ }
+};
+
+/** A saída terminou, ou alguém entrou depois dela. */
+export const esquecerSaida = () => {
+  try { localStorage.removeItem(MARCA_DE_SAIDA); } catch { /* idem */ }
+};
+
+/** Há uma saída que não terminou neste navegador? O token que sobrou não vale. */
+export const saidaPelaMetade = () => {
+  try { return localStorage.getItem(MARCA_DE_SAIDA) !== null; } catch { return false; }
 };
 
 // ── Rate limiting ─────────────────────────────────────────────

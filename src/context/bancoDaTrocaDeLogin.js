@@ -90,6 +90,10 @@ export const banco = {
   rpcHandlers: {},
   online: true,
   signOutFalha: false,
+  // O token venceu: sem internet para renovar, o `getSession` responde sem sessão.
+  tokenVencido: false,
+  // Quantas vezes o app pediu ao servidor para sair.
+  pedidosDeSaida: 0,
   erros: {},
   presas: [],
   ouvintes: new Set(),
@@ -98,7 +102,8 @@ export const banco = {
   reiniciar() {
     Object.assign(banco, {
       tabelas: { [A]: tabelasDoA(), [B]: tabelasDoB(), plataforma: { users: [{ id: 99, name: "Plataforma", username: "plataforma", role: "plataforma", auth_id: "auth-plataforma", active: true, permissions: null }] } },
-      gravacoes: [], rpcs: [], rpcHandlers: {}, online: true, signOutFalha: false, erros: {}, presas: [],
+      gravacoes: [], rpcs: [], rpcHandlers: {}, online: true, signOutFalha: false, tokenVencido: false, pedidosDeSaida: 0,
+      erros: {}, presas: [],
     });
     banco.ouvintes.clear();
     banco.canais.clear();
@@ -127,6 +132,8 @@ export const banco = {
     return {
       parar: () => { presa.ativa = false; },
       soltar: () => { presa.ativa = false; for (const fn of presa.soltas.splice(0)) fn(); },
+      /** Solta com outra resposta: a rede caiu, ou o banco recusou. */
+      soltarCom: (resposta) => { presa.ativa = false; for (const fn of presa.soltas.splice(0)) fn(resposta); },
       quantas: () => presa.soltas.length,
     };
   },
@@ -147,7 +154,7 @@ function responder(alvo, calcular) {
   const resposta = calcular();
   const presa = banco.presas.find((p) => p.ativa && p.alvo === alvo);
   if (!presa) return Promise.resolve(resposta);
-  return new Promise((resolve) => { presa.soltas.push(() => resolve(resposta)); });
+  return new Promise((resolve) => { presa.soltas.push((outra) => resolve(outra ?? resposta)); });
 }
 
 function leitura(tabela) {
@@ -207,7 +214,7 @@ export const supabaseFalso = {
   rpc: (nome, args) => responder(`rpc:${nome}`, () => {
     if (!banco.online) return { data: null, error: ERRO_DE_REDE };
     const eu = banco.quem();
-    banco.rpcs.push({ nome, args, tenant: eu?.tenant ?? null });
+    banco.rpcs.push({ nome, args, tenant: eu?.tenant ?? null, quem: eu?.sub ?? null });
     const handler = banco.rpcHandlers[nome];
     if (handler) return handler(args, eu);
     if (nome === "assinatura_atual_ativa") return { data: true, error: null };
@@ -224,7 +231,7 @@ export const supabaseFalso = {
   removeChannel: (canal) => { banco.canais.delete(canal.id); },
   auth: {
     getSession: () => {
-      const sessao = banco.sessao();
+      const sessao = banco.tokenVencido && !banco.online ? null : banco.sessao();
       return responder("getSession", () => (sessao ? { data: { session: sessao } } : NAO_LEVA_SESSAO));
     },
     signInWithPassword: ({ email }) => responder("signIn", () => {
@@ -236,6 +243,7 @@ export const supabaseFalso = {
       return { data: { user: sessao.user, session: sessao }, error: null };
     }),
     signOut: async () => {
+      banco.pedidosDeSaida += 1;
       if (banco.signOutFalha || !banco.online) return { error: ERRO_DE_REDE };
       await responder("signOut", () => null);
       window.localStorage.removeItem(CHAVE_TOKEN);

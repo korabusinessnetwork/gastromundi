@@ -3,7 +3,7 @@ import { CaixaContext } from "./CaixaContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
-import { gravarConfig } from "./gravarConfig";
+import { gravarConfig as gravarNoBanco } from "./gravarConfig";
 import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
 import { gravarFechamento, registrarMovimento, registrarMovimentoNoBanco, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa, abrirCaixaNoBanco, fecharCaixaNoBanco, listarFechamentos } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
@@ -37,10 +37,9 @@ import {
   FECHAMENTO_SEM_CONFIRMACAO,
   recusaDoCaixa,
 } from "@/features/caixa/regras/caixaNoBanco";
-import { emitirEvento } from "@/features/jarvas/dados/jarvas";
-import { logAction } from "@/features/auditoria/dados/logger";
+import { useRegistrosDaqui } from "./useRegistrosDaqui";
+import { sessaoMudou } from "./sessaoMudou";
 import { isErroDeRede } from "@/lib/offline/rede";
-import { reportarFalha, reportarInconsistencia } from "@/lib/observabilidade";
 import { sanitizeInput } from "@/utils/crypto";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -53,6 +52,10 @@ import { normalizarPagamentos } from "@/utils/pagamentos";
 // Postgres: coluna inexistente (migration ainda não aplicada). A carga, no
 // AppContext, usa o mesmo código para o mesmo caso.
 const PG_COLUNA_INEXISTENTE = "42703";
+
+// Quem pediu a retirada saiu, e outra pessoa entrou, antes de ela ser gravada.
+// Não vai para a fila: movimento de caixa só existe confirmado.
+const SESSAO_MUDOU = sessaoMudou("O movimento não foi registrado");
 
 /**
  * Dono do estado do caixa (tarefa 2.9 do plano de refatoração): vendas,
@@ -80,12 +83,8 @@ export function CaixaProvider({ children }) {
   const { currentUser } = useSessao();
   const { products, entradaEstoque } = useCatalogo();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline, aindaNesteEstabelecimento } = useOffline();
-  // Rodada 235, ajuste 1: tudo aqui registra depois de o banco responder, e nessa
-  // hora outro estabelecimento já pode ter entrado nesta aba. O registro iria com
-  // o login dele, e a venda deste apareceria lá.
-  const registrarEvento = (...dados) => { if (aindaNesteEstabelecimento()) emitirEvento(...dados); };
-  const registrarAtividade = (...dados) => { if (aindaNesteEstabelecimento()) logAction(...dados); };
+  const { enfileirarOffline, aindaComQuemPediu } = useOffline();
+  const { registrarEvento, registrarAtividade, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [sales,       setSalesLocal]       = useState([]);
   const [fechamentos, setFechamentosLocal] = useState([]);
   const [fundoAtual,      setFundoAtualLocal]    = useState(0);
@@ -103,6 +102,15 @@ export function CaixaProvider({ children }) {
     // venda não pode aparecer duas vezes na tela enquanto o banco responde
     // "ja_existia".
     setSalesLocal(prev => [sale, ...prev.filter(v => v.id !== sale.id)]);
+
+    // Ajuste da revisão da rodada 235: a cobrança lê o caixa antes de chegar aqui,
+    // e nesse meio tempo a pessoa pode ter saído e outra entrado nesta aba, até de
+    // outro estabelecimento. A venda já foi paga: vai para a fila, com o carimbo de
+    // quem cobrou, e sobe no próximo login de lá que possa gravá-la.
+    if (!aindaComQuemPediu()) {
+      enfileirarOffline({ tipo: "insert_venda", payload: { id: sale.id, data: sale } });
+      return { error: null, offline: true };
+    }
 
     const resultado = await gravarVendaNormalizada(sale, {
       onFalha: ({ etapa, error, venda_id }) => {
@@ -403,6 +411,8 @@ export function CaixaProvider({ children }) {
 
   // ── Actions: Fechamentos ──────────────────────────────────────
   const addFechamento = async (f) => {
+    // Só no banco sem a fechar_caixa, depois de ela responder que não existe.
+    if (!aindaComQuemPediu()) return { error: sessaoMudou("O fechamento não foi registrado") };
     setFechamentosLocal(prev => [f, ...prev]);
     const { error } = await gravarFechamento(f);
     if (error) {
@@ -505,6 +515,7 @@ export function CaixaProvider({ children }) {
       }
       autorizado = AUTORIZADO_PELA_SENHA_SEM_NOME;
     }
+    if (!aindaComQuemPediu()) return { error: SESSAO_MUDOU };
     const { data, error } = await registrarMovimento({
       tipo,
       valor,
@@ -524,6 +535,7 @@ export function CaixaProvider({ children }) {
     // (D-12): confere no banco, porque o estado da tela pode estar velho. A
     // função do banco confere de novo, no mesmo passo da gravação.
     const doBanco = await sincronizarCaixa();
+    if (!aindaComQuemPediu()) return { error: SESSAO_MUDOU };
     if (doBanco.caixaAberto === false || (doBanco.caixaAberto === undefined && !caixaAberto)) {
       return { error: { code: "caixa_fechado", message: CAIXA_FECHADO } };
     }
@@ -572,6 +584,9 @@ export function CaixaProvider({ children }) {
   };
 
   // ── Actions: Caixa em config (fundo, abertura, sessão) ─────────
+  const gravarConfig = (chave, valor, desfazer) =>
+    gravarNoBanco(chave, valor, desfazer, { reportar: reportarFalha, continuar: aindaComQuemPediu });
+
   const setFundoAtual = async (val) => {
     const anterior = fundoAtual;
     setFundoAtualLocal(val);

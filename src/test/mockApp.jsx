@@ -155,6 +155,9 @@ function criarValorDoMock(overrides) {
     movimentosCaixa: [],
     registrarMovimentoCaixa: vi.fn(() => Promise.resolve({ error: null })),
     conferirCaixaAberto: vi.fn(() => Promise.resolve({})),
+    // Rodada 235: ninguém saiu nem entrou nesta aba.
+    aindaNesteEstabelecimento: vi.fn(() => true),
+    aindaComQuemPediu: vi.fn(() => true),
     limiteSangria: 200,
     setLimiteSangria: vi.fn(() => Promise.resolve({ error: null })),
     ...overrides,

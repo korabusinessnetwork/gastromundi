@@ -9,7 +9,7 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mock.atual };
 });
 
-import { assinarMudancas, ligacoesDoCanal, eventoDeOutroEstabelecimento } from "./tempoReal";
+import { assinarMudancas, ligacoesDoCanal, eventoDeOutroEstabelecimento, retomarTempoReal } from "./tempoReal";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 
 const supa = () => mock.atual;
@@ -33,6 +33,7 @@ function ligacoesDe(nome) {
 }
 
 beforeEach(() => {
+  retomarTempoReal(); // há alguém em uso nesta aba (o SessaoProvider é quem diz)
   supa().reset();
   supa().channel.mockClear();
   supa().removeChannel.mockClear();
@@ -174,7 +175,33 @@ describe("pausa do tempo real na saída (rodada 235)", () => {
     supa().auth.getSession.mockResolvedValue(sessao(LOJA_A));
   });
 
+  // Ajuste da revisão: a aba parada na tela de login ouvia quem entrava em outra.
+  it("começa desligado: nem o token guardado nem o login de outra aba abre canal, até haver alguém nesta", async () => {
+    assinarMudancas("pending-realtime", { table: "pending" }, vi.fn());
+    await esperar();
+    avisar("SIGNED_IN", { access_token: token(LOJA_A) });
+    expect(supa().channel).not.toHaveBeenCalled();
+
+    retomarTempoReal();
+    await esperar();
+    expect(supa().channel).toHaveBeenCalledTimes(1);
+  });
+
+  it("a pausa diz se algo chegou às telas desde a última vez que ligou", async () => {
+    retomarTempoReal();
+    assinarMudancas("mesas-realtime", { table: "mesas" }, vi.fn());
+    await esperar();
+    expect(pausarTempoReal()).toBe(false);
+
+    retomarTempoReal();
+    await esperar();
+    supa().emitRealtime(`mesas-realtime:${LOJA_A}`, { eventType: "INSERT", new: { tenant_id: LOJA_A, numero: "5" } });
+    expect(pausarTempoReal()).toBe(true);
+    expect(pausarTempoReal()).toBe(false);
+  });
+
   it("fecha os canais abertos, e nem o token guardado nem um aviso de login abre outro", async () => {
+    retomarTempoReal();
     assinarMudancas("mesas-realtime", { table: "mesas" }, vi.fn());
     await esperar();
     expect(supa().channel).toHaveBeenCalledTimes(1);
@@ -189,6 +216,7 @@ describe("pausa do tempo real na saída (rodada 235)", () => {
   });
 
   it("a sessão que estava sendo lida na hora da saída não abre canal", async () => {
+    retomarTempoReal();
     assinarMudancas("mesas-realtime", { table: "mesas" }, vi.fn());
     pausarTempoReal();
     await esperar();

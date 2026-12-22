@@ -56,7 +56,7 @@ export function eventoDeOutroEstabelecimento(payload, tenantId) {
  *
  * @param {string} canal - nome único do canal
  * @param {{ event?: string, table: string }} alvo - o que ouvir (schema public)
- * @param {(payload: object) => void} aoMudar - recebe o evento do Realtime
+ * @param {(payload: object) => void} entregar - recebe o evento do Realtime
  * @returns {() => void} cancela a assinatura
  */
 /** Aviso no window quando um canal volta depois de cair (D-14). */
@@ -87,24 +87,41 @@ function acompanharStatus(nome) {
 // quem saiu continua guardado até o servidor confirmar a saída. Sem a pausa, os
 // provedores montados do zero na saída abririam de novo os canais de quem saiu,
 // e a comanda que chegasse nessa hora ficaria esperando quem entrasse depois.
-// Quem comanda é o SessaoProvider: pausa na saída, retoma no login.
-let pausado = false;
+//
+// Ajuste da revisão: começa pausado. O token é um só para as abas do endereço, e
+// a aba parada na tela de login abria os canais de quem entrava em OUTRA aba.
+// Quem comanda é o SessaoProvider: retoma quando há alguém em uso nesta aba (a
+// abertura que achou a sessão, o login com o cadastro aceito) e pausa em toda saída.
+let pausado = true;
+let chegouAlgo = false;
 const conferencias = new Set();
 
-/** Fecha os canais e não abre outro até `retomarTempoReal`. */
+/**
+ * Fecha os canais e não abre outro até `retomarTempoReal`.
+ * @returns {boolean} se algum evento chegou às telas desde a última retomada
+ */
 export function pausarTempoReal() {
+  const chegou = chegouAlgo;
   pausado = true;
+  chegouAlgo = false;
   for (const conferir of [...conferencias]) conferir();
+  return chegou;
 }
 
-/** Alguém entrou nesta aba: cada assinatura abre o canal da sessão de agora. */
+/** Há alguém em uso nesta aba: cada assinatura abre o canal da sessão de agora. */
 export function retomarTempoReal() {
   if (!pausado) return;
   pausado = false;
   for (const conferir of [...conferencias]) conferir();
 }
 
-export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
+export function assinarMudancas(canal, { event = "*", table }, entregar) {
+  // O canal pode entregar o que já estava a caminho depois de mandado fechar.
+  const aoMudar = (payload) => {
+    if (pausado) return;
+    chegouAlgo = true;
+    entregar(payload);
+  };
   let ativo = true;
   let desmontar = null;
   let tenantDoCanal = null;
@@ -115,7 +132,7 @@ export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
     // assinadas, e cada canal aberto para ele (o visitante da vitrine pública,
     // que roda sob o mesmo AppProvider) gastava uma conexão do Realtime, que é
     // do projeto inteiro e dividida com os aparelhos de todas as lojas. O canal
-    // abre quando o login chega pelo onAuthStateChange, e fecha no logout.
+    // abre quando a sessão começa nesta aba (`retomarTempoReal`), e fecha na saída.
     if (pausado || typeof token !== "string" || !token) {
       if (desmontar) desmontar();
       desmontar = null;

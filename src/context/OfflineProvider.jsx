@@ -7,7 +7,7 @@ import { filaOffline, contarPendenciasFiscais, assinarFilaOffline } from "@/lib/
 import { vendasGuardadasDaFila, uidsParaLiberar, contarOpsGuardadas } from "@/features/caixa/regras/descontoNoBanco";
 import { resumoDaEspera, pendenciasDaSessao, cargoQueOBancoLe } from "@/features/caixa/regras/esperaDaFila";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
-import { lerCargoDoTokenLocal, lerTokenAuthLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
+import { lerCargoDoTokenLocal, lerContaDoTokenLocal, lerTokenAuthLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
 
 /**
  * Dono do estado offline (tarefa 2.9 do plano de refatoração): se há rede, se
@@ -55,6 +55,8 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   }, []);
   const ultimoTenantRef = useRef(null);
   if (tenantDaSessao) ultimoTenantRef.current = tenantDaSessao;
+  const ultimaContaRef = useRef(null);
+  if (currentUser?.auth_id) ultimaContaRef.current = currentUser.auth_id;
   const carimbo = () => (montadoRef.current ? tenantIdRef.current : null) ?? ultimoTenantRef.current;
   // Ajuste 1 da rodada 235: o evento do Jarvas e a atividade vão com o login
   // guardado na hora. Quem os grava depois de esperar o banco pergunta antes se
@@ -63,6 +65,17 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   const aindaNesteEstabelecimento = () => {
     const doNavegador = estabelecimentoDoToken(lerTokenAuthLocal());
     return doNavegador ? doNavegador === carimbo() : montadoRef.current;
+  };
+  // Ajuste da revisão: quem vai GRAVAR (dinheiro, estoque, a planilha importada)
+  // depois de qualquer espera pergunta isto antes. Depois da saída, o login
+  // guardado tem de ser o de quem pediu: o de outro estabelecimento gravaria no
+  // caixa dele, e o do garçom que entrou depois do caixa teria a venda já paga
+  // recusada pelo banco. Com outra pessoa aqui, a venda vai para a fila, que
+  // espera quem possa gravá-la.
+  const aindaComQuemPediu = () => {
+    if (!aindaNesteEstabelecimento()) return false;
+    const doNavegador = lerContaDoTokenLocal();
+    return montadoRef.current || !doNavegador || !ultimaContaRef.current || doNavegador === ultimaContaRef.current;
   };
   // A última carga de dados não alcançou o banco e o app seguiu com o que
   // estava salvo neste computador (o snapshot). É um sinal DIFERENTE do
@@ -228,6 +241,8 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   const recarregarDadosEstavel   = useFuncaoEstavel(() => recarregarRef.current());
   const liberarVendaGuardadaEstavel = useFuncaoEstavel(liberarVendaGuardada);
   const aindaNesteEstabelecimentoEstavel = useFuncaoEstavel(aindaNesteEstabelecimento);
+  const aindaComQuemPediuEstavel = useFuncaoEstavel(aindaComQuemPediu);
+  const estabelecimentoDaquiEstavel = useFuncaoEstavel(carimbo);
 
   const valorOffline = useMemo(() => ({
     redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas: vendasDaSessao, opsGuardadas,
@@ -236,8 +251,11 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
     recarregarDadosDoEstabelecimento: recarregarDadosEstavel,
     liberarVendaGuardada: liberarVendaGuardadaEstavel,
     aindaNesteEstabelecimento: aindaNesteEstabelecimentoEstavel,
+    aindaComQuemPediu: aindaComQuemPediuEstavel,
+    // De quem é o trabalho deste provedor, mesmo depois de a pessoa sair.
+    estabelecimentoDaqui: estabelecimentoDaquiEstavel,
   }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasDaSessao, opsGuardadas, esperaDaFila,
-    pendenciasDaSessaoAtual, cargoDaSessao, loginDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel, aindaNesteEstabelecimentoEstavel]);
+    pendenciasDaSessaoAtual, cargoDaSessao, loginDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel, aindaNesteEstabelecimentoEstavel, aindaComQuemPediuEstavel, estabelecimentoDaquiEstavel]);
 
   // ── Carga e dreno (só o AppProvider chama) ──────────────────────
   const valorCarga = useMemo(() => ({

@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import { ConfigContext } from "./ConfigContext";
-import { gravarConfig } from "./gravarConfig";
+import { useOffline } from "./OfflineContext";
+import { gravarConfig as gravarNoBanco } from "./gravarConfig";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { METODOS_TEF_PADRAO } from "@/features/pdv/regras/tef";
 import { LIMITE_SANGRIA_PADRAO, limiteSangriaValido } from "@/features/caixa/regras/caixaMovimentos";
@@ -57,6 +58,9 @@ export function ConfigProvider({ tenantIdRef, children }) {
   const [ponteLocalAtiva,    setPonteLocalAtivaLocal]    = useState(null);
 
   // ── Ajustes (otimistas, desfeitos se o banco recusar) ──────────
+  const { aindaComQuemPediu } = useOffline();
+  const gravarConfig = (chave, valor, desfazer) => gravarNoBanco(chave, valor, desfazer, { continuar: aindaComQuemPediu });
+
   const setMeiosPagamento = async (val) => {
     const anterior = meiosPagamento;
     setMeiosPagamentoLocal(val);
@@ -95,6 +99,9 @@ export function ConfigProvider({ tenantIdRef, children }) {
   // todos os outros (decisão 017).
   const setPonteLocalAtiva = async (val) => {
     const anterior = ponteLocalAtiva;
+    // A resposta pode chegar depois de outro estabelecimento entrar nesta aba, e
+    // a cópia que está no navegador já é a dele.
+    const daqui = tenantIdRef.current;
     setPonteLocalAtivaLocal(!!val);
     const resultado = await gravarConfig("ponte_local_ativa", !!val, () => setPonteLocalAtivaLocal(anterior));
     // O snapshot desta abertura já foi gravado com o valor ANTIGO, e ele é
@@ -103,14 +110,14 @@ export function ConfigProvider({ tenantIdRef, children }) {
     // que a Ponte existe), ela voltava desligada e não dava nem para
     // religar (gravar config precisa de banco). Fire-and-forget: o snapshot é
     // conforto, e falhar aqui não pode desfazer um ajuste que o banco aceitou.
-    if (!resultado?.error) {
+    if (!resultado?.error && daqui && daqui === tenantIdRef.current) {
       try {
-        const snapshot = lerSnapshot(window.localStorage, tenantIdRef.current);
+        const snapshot = lerSnapshot(window.localStorage, daqui);
         if (snapshot) {
           salvarSnapshot(
             window.localStorage,
             { ...snapshot, config: { ...(snapshot.config ?? {}), ponteLocalAtiva: !!val } },
-            tenantIdRef.current,
+            daqui,
           );
         }
       } catch { /* storage cheio/bloqueado não pode derrubar o clique */ }

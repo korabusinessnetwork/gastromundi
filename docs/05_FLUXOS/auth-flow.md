@@ -149,11 +149,24 @@ Não há login próprio contra tabela.
    React, pausa o tempo real e muda a chave de `DadosDoEstabelecimento`
    (`src/context/AppContext.jsx`), que monta do zero os outros provedores e as telas.
    **Provedor novo com dado do estabelecimento entra ali dentro**, e código que espera
-   uma resposta e escreve fora deles confere `acompanharSessao()` antes. A fila sem
+   uma resposta e escreve fora deles confere `acompanharSessao()` antes. A saída vale em
+   todos os aparelhos do usuário; enquanto o servidor não responde, a marca
+   `kora.saida.v1` (`src/utils/session.js`) faz qualquer página que abra neste navegador
+   apagar o token e mostrar o login. A fila sem
    internet é do aparelho e atravessa a saída, e o aviso do que não saiu no papel
    (`avisosDaImpressao`, `memoriaDaPonte`) é guardado por estabelecimento até alguém
-   ler. Evento e atividade gravados depois de esperar o banco perguntam antes
-   `aindaNesteEstabelecimento()` (`useOffline`).
+   ler. O que é gravado depois de esperar o banco pergunta antes, em `useOffline`: dinheiro,
+   baixa de estoque da venda, comanda, produto, tipo da categoria, cliente, configuração e
+   importação perguntam `aindaComQuemPediu()` (o que ainda não pergunta está na seção 9 de
+   `specs/troca-de-login-sem-dado-do-anterior.md`; a
+   venda e o pedido de quem saiu vão para a fila, com o carimbo dele; o que não tem fila, como
+   a retirada, o produto e o ajuste, devolve erro), e evento e atividade,
+   `aindaNesteEstabelecimento()`. Nos provedores, evento, atividade e falha saem por
+   `useRegistrosDaqui()`.
+7. **Um token para todas as abas.** O token é do navegador, e cada aba tem o seu
+   `kora_session`. Por isso o tempo real começa desligado e só liga com alguém em uso
+   nesta aba, e a aba aberta com o token de outra conta vai para a tela de login, sem
+   encerrar a outra.
 
 As regras de tempo em vigor, todas em `src/utils/session.js`:
 

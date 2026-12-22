@@ -16,5 +16,6 @@ describe("memoriaDaPonte, o que atravessa a troca de quem está logado", () => {
     expect(memoria.cicloAtivo).toBe(false);
     memoria.processados.add("palm-1");
     expect(memoria.processados.has("palm-1")).toBe(true);
+    expect(memoria.dono).toBeNull(); // ainda não se sabe de quem ela é
   });
 });

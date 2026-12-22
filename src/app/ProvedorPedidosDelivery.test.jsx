@@ -50,6 +50,7 @@ vi.mock("@/features/delivery/regras/deliveryAlertas", async (original) => ({
 
 import { setAppMock } from "@/test/mockApp";
 import { TENANT_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
+import { retomarTempoReal } from "@/lib/dados/tempoReal";
 import ProvedorPedidosDelivery from "./ProvedorPedidosDelivery";
 import { usePainelDePedidosAberto, useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { usePedidosDelivery } from "@/features/delivery/hooks/usePedidosDelivery";
@@ -113,6 +114,7 @@ const comAcesso = (extra = {}) =>
   });
 
 beforeEach(() => {
+  retomarTempoReal(); // há alguém em uso nesta aba (o SessaoProvider é quem diz)
   supa().reset();
   vi.clearAllMocks();
   // O tempo real só abre com alguém logado (teste de intrusão de 18/12/2026),
