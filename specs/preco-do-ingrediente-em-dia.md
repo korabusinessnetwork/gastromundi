@@ -150,6 +150,8 @@ botão diz o que faz. Sem mudança, é uma frase só.
     a nota em caixa" (`PrecosDaNota.test.jsx`), com "a ficha em unidade que não converte, sem custo, não afirma o preço da
     caixa como o da unidade", a mesma com custo, "a ficha sem unidade também não afirma o preço da caixa como o da unidade" e
     "nota sem unidade nenhuma também não afirma o preço".
+    Os dois problemas aparecem juntos quando o preço não saltou em relação à compra anterior, ou na primeira compra. Com
+    salto, o aviso é só o do fator, que já manda conferir o preço e digitar o custo (conferido na revisão final).
 18. Quem compra a embalagem como uma unidade só não é incomodado quando o preço acompanha o da compra anterior e o da ficha.
     Prova: "quem compra PCT igual a un de verdade segue sem aviso quando a compra anterior e a ficha batem" e "quem compra a
     caixa como uma unidade só não é incomodado quando o preço acompanha o de antes".
@@ -176,12 +178,14 @@ botão diz o que faz. Sem mudança, é uma frase só.
     mexe em prato nenhum", "com o fator preenchido, a ficha em unidade que não converte volta a dizer o preço sem ressalva" e,
     para o fator, "na primeira compra e com a ficha sem custo, pede conferência e diz a unidade da nota, a do estoque e o
     preço" e os testes do critério 17 (`PrecosDaNota.test.jsx`).
+    Exceção: com o fator que contradiz a unidade (KG na nota, grama no estoque, fator 1), a frase aparece depois de "o
+    preço desta nota parece errado".
 25. Com o mesmo ingrediente em duas linhas, uma em dia e a outra atrasada, a atrasada é gravada, nas duas ordens. Prova: "o
     mesmo ingrediente em duas linhas, com a primeira em dia, atualiza a que está atrasada" e a mesma com a segunda em dia
     (`precoDoIngrediente.test.js`).
 26. Ingrediente sem quantidade numa ficha que tem outro com custo: a tela diz qual quantidade falta, e nunca "muda menos de 1
     centavo". Se outro ingrediente da ficha também muda, mostra o custo e diz quem ficou de fora. Se é o mesmo ingrediente em
-    outra linha com quantidade, diz que falta só "uma das linhas de Queijo Mussarela". Prova: "mesmo ingrediente em duas
+    outra linha com quantidade, diz que falta só "parte das linhas de Queijo Mussarela". Prova: "mesmo ingrediente em duas
     linhas, uma sem quantidade: não diz que o custo que mudou é sem contar ele", "falta a quantidade de um ingrediente e a
     ficha tem outro com custo: não diz que muda menos de 1 centavo", "quando só um dos ingredientes que mudam está sem
     quantidade, mostra o custo e diz o que ficou de fora" (`PrecosDaNota.test.jsx`) e o grupo "ingrediente sem quantidade na
@@ -329,7 +333,7 @@ e corrigidos.
      próxima nota. São dois problemas de verdade, e o aviso diz os dois.
    - Os motivos do custo e do preço não têm o defeito: com o fator esquecido, a regra devolve o motivo do fator antes deles.
 2. **Mesmo ingrediente em duas linhas, uma sem quantidade.** A frase dizia que o custo mudou "sem contar Queijo Mussarela", e a
-   mudança era justamente dele. Agora diz "sem contar uma das linhas de Queijo Mussarela, que está sem quantidade na ficha"
+   mudança era justamente dele. Agora diz "sem contar parte das linhas de Queijo Mussarela, que está sem quantidade na ficha"
    (critério 26). Das duas saídas do revisor, esta não esconde que falta uma quantidade.
 
 **Por que continua intuitivo:** a tela só afirma um preço quando sabe de que unidade ele é. Quando não sabe, diz o que viu na nota

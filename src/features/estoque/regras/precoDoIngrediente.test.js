@@ -388,7 +388,7 @@ describe("efeitoNasFichas", () => {
       expect(prato([queijo("0"), queijo("")]).semQuantidade).toEqual(["Queijo Mussarela"]);
     });
     it("com outra linha do mesmo ingrediente com quantidade, diz que é só uma das linhas", () => {
-      const umaDasLinhas = ["uma das linhas de Queijo Mussarela"];
+      const umaDasLinhas = ["parte das linhas de Queijo Mussarela"];
       expect(prato([queijo("0.2"), queijo("")]).semQuantidade).toEqual(umaDasLinhas);
       expect(prato([queijo(""), queijo("0.2")]).semQuantidade).toEqual(umaDasLinhas);
       // A linha com quantidade já está com o custo desta compra: ainda é só a outra que falta.

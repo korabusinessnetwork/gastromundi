@@ -464,7 +464,7 @@ describe("quadro do que mudou de preço depois da nota", () => {
   it("mesmo ingrediente em duas linhas, uma sem quantidade: não diz que o custo que mudou é sem contar ele", async () => {
     prepararBanco({ fichas: [{ ...FICHAS[0], ingredientes: [ingredienteQueijo(), ingredienteQueijo({ qtd: "" })] }] });
     await importarNotaDigitada();
-    expect(await screen.findByRole("checkbox", { name: /Pizza Margherita.*de R\$ 8,00 para R\$ 8,40, sem contar uma das linhas de Queijo Mussarela, que está sem quantidade na ficha/ })).toBeChecked();
+    expect(await screen.findByRole("checkbox", { name: /Pizza Margherita.*de R\$ 8,00 para R\$ 8,40, sem contar parte das linhas de Queijo Mussarela, que está sem quantidade na ficha/ })).toBeChecked();
   });
 
   it("pratos que já estão com o custo da compra dizem isso", async () => {

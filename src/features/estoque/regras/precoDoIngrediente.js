@@ -187,7 +187,7 @@ const comCusto = (ing, para) => ({ ...ing, custoUnit: String(para) });
  * depois, e os ingredientes que alguém precisa conferir antes de mudar.
  * `semQuantidade` são os ingredientes do prato que mudam de custo e estão sem
  * quantidade na ficha: eles não entram na conta da porção. Quando o mesmo
- * ingrediente tem outra linha com quantidade, só "uma das linhas" ficou de fora.
+ * ingrediente tem outra linha com quantidade, só "parte das linhas" ficou de fora.
  */
 export function efeitoNasFichas({ itens, fichas, produtos }) {
   const pratos = [];
@@ -215,7 +215,7 @@ export function efeitoNasFichas({ itens, fichas, produtos }) {
         return ing;
       }
       if (numero(ing.qtd) <= 0) {
-        semQuantidade.add(temLinhaComQuantidade(item.produto.id) ? `uma das linhas de ${item.produto.name}` : item.produto.name);
+        semQuantidade.add(temLinhaComQuantidade(item.produto.id) ? `parte das linhas de ${item.produto.name}` : item.produto.name);
       }
       mudancas.push({ produtoId: ing.produtoId, unidade: ing.unidade, de: ing.custoUnit, para: efeito.para });
       return comCusto(ing, efeito.para);
