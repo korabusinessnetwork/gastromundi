@@ -159,7 +159,7 @@ describe("usePonteLocal, o botão de conferir vai mesmo ler a fila", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     pingPonte.mockResolvedValue({ data: { ok: true }, error: null });
-    buscarInfoPonte.mockResolvedValue({ data: null, error: null });
+    buscarInfoPonte.mockResolvedValue({ data: { estabelecimento: null }, error: null });
     buscarPedidosPonte.mockResolvedValue({ data: { pedidos: [] }, error: null });
     buscarFilaImpressaoPonte.mockResolvedValue({ data: filaComFalha(), error: null });
   });
@@ -321,7 +321,7 @@ describe("usePonteLocal, o catálogo da Ponte leva os grupos de escolha", () => 
     vi.clearAllMocks();
     vi.useFakeTimers();
     pingPonte.mockResolvedValue({ data: { ok: true }, error: null });
-    buscarInfoPonte.mockResolvedValue({ data: null, error: null });
+    buscarInfoPonte.mockResolvedValue({ data: { estabelecimento: null }, error: null });
     buscarPedidosPonte.mockResolvedValue({ data: { pedidos: [] }, error: null });
     buscarFilaImpressaoPonte.mockResolvedValue({ data: { trabalhos: [] }, error: null });
     enviarSnapshotPonte.mockResolvedValue({ data: { ok: true }, error: null });

@@ -17,9 +17,8 @@ import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { LOCK_TTL_MS, donoDaTrava, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { separarCampos, COLUNAS_ESCRITA_PENDING } from "@/lib/camposPermitidos";
-import { emitirEvento } from "@/features/jarvas/dados/jarvas";
+import { useRegistrosDaqui } from "./useRegistrosDaqui";
 import { isErroDeRede } from "@/lib/offline/rede";
-import { reportarFalha, reportarInconsistencia } from "@/lib/observabilidade";
 
 /**
  * Dono do estado das comandas em aberto (tarefa 2.9 do plano de
@@ -47,7 +46,8 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // O usuário logado mora no SessaoProvider, por fora deste (tarefa 2.9).
   const { currentUser } = useSessao();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline, aindaNesteEstabelecimento } = useOffline();
+  const { enfileirarOffline, aindaComQuemPediu } = useOffline();
+  const { registrarEvento, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [pending,  setPendingLocal] = useState([]);
   const [lancadas, setLancadas]     = useState(new Set());
 
@@ -76,15 +76,20 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       setPendingLocal(prev => prev.filter(o => o.id !== id));
       return { error };
     }
-    // Rodada 235, ajuste 1: com outro estabelecimento já nesta aba, o evento iria
-    // com o login dele.
-    if (aindaNesteEstabelecimento()) emitirEvento("pedido.aberto", "pedidos", { pedido_id: id, comanda, mesa: mesa ?? null, total: total ?? null, garcom: garcom ?? null }, created_by ?? currentUser?.username);
+    registrarEvento("pedido.aberto", "pedidos", { pedido_id: id, comanda, mesa: mesa ?? null, total: total ?? null, garcom: garcom ?? null }, created_by ?? currentUser?.username);
     return { error: null };
   };
 
   // `semFila`: sem internet a exclusão falha em vez de ir para a fila. É o caso
   // do cancelamento, que depende da senha conferida no banco na hora (TD036).
   const removePending = async (id, { semFila = false } = {}) => {
+    // A comanda cobrada sai depois de a venda ser gravada, e nesse meio tempo
+    // outra pessoa pode ter entrado nesta aba (ajuste da revisão da rodada 235).
+    // Com o login de outro estabelecimento, a exclusão não acharia a comanda.
+    if (!semFila && !aindaComQuemPediu()) {
+      enfileirarOffline({ tipo: "delete", id });
+      return { error: null, offline: true };
+    }
     let removida = null;
     setPendingLocal(prev => {
       removida = prev.find(o => o.id === id) ?? removida;

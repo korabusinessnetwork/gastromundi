@@ -7,6 +7,8 @@
 //     confirmado. Um segundo ciclo pegaria o mesmo pedido e o lançaria de novo.
 //   - `processados`: os pedidos já gravados. Se a confirmação se perdeu, o ciclo
 //     seguinte só confirma, seja de quem for. O id nasce no celular e não se repete.
+//   - `dono`: de que estabelecimento ela é, na última vez que ela disse ou aceitou
+//     o vínculo. Os pedidos que ela guarda são do dono, e só entram na conta dele.
 //
 // Já o que não saiu no papel é do estabelecimento, e só ele vê (`de`).
 
@@ -16,6 +18,8 @@ export function criarMemoriaDaPonte() {
   return {
     cicloAtivo: false,
     processados: new Set(),
+    /** @type {string|null} null enquanto ela não disse, nem aceitou o vínculo */
+    dono: null,
     /**
      * O que falta no papel deste estabelecimento: a última resposta de GET
      * /impressao, as impressões que nem chegaram à fila da Ponte e o que alguém

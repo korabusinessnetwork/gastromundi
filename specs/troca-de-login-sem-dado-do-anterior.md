@@ -11,6 +11,10 @@ estabelecimento e para outro login do mesmo estabelecimento (o garçom que entra
   `DadosDoEstabelecimento` (`src/context/AppContext.jsx`), cuja chave muda a cada saída. O React descarta tudo o
   que estava em memória e começa de novo. Provedor novo colocado ali dentro já nasce protegido, sem ninguém
   lembrar de zerar campo por campo.
+- **O token sai do alcance de quem recarregar** (ajuste da revisão, seção 11): enquanto o servidor não confirma a
+  saída, uma marca no navegador faz a página que abrir apagar o token e mostrar o login.
+- **O dinheiro de quem saiu não vai com o login de quem entrou** (seção 11): a venda, a receita, a nota, a saída da
+  comanda e as baixas conferem de quem é o login antes de cada gravação, e o que falta vai para a fila de quem cobrou.
 - **O que mora no dono da sessão é zerado na saída**: equipe, estabelecimento (plano, assinatura, marca) e
   permissões dos cargos. Ele não é remontado, porque é ele que conduz a saída e o login.
 - **Um caminho só para toda saída**, `encerrarSessao` (`src/context/SessaoProvider.jsx`): o botão Sair, a
@@ -29,10 +33,10 @@ estabelecimento e para outro login do mesmo estabelecimento (o garçom que entra
   ele (ajuste 1 da revisão, seção 10).
 
 ## 2. Fora de escopo
-- `src/context/ConfigProvider.jsx`, `src/features/configuracoes`, `src/features/dashboard`,
-  `src/features/pdv/desktop`, `src/context/CatalogoProvider.jsx`, `src/features/cardapio`,
-  `src/features/cozinha`, o PDV do celular, o delivery, o estoque e o admin: são de outras rodadas em curso. O que
-  só pode ser fechado neles está nos resíduos, com a linha.
+- `src/features/configuracoes` (fora a aba de importar), `src/features/dashboard`, `src/features/pdv/desktop`,
+  `src/features/cardapio`, `src/features/cozinha`, as telas do celular, o delivery, o estoque e o admin: são de outras
+  rodadas em curso. O que só pode ser fechado neles está nos resíduos. O `ConfigProvider` e o `CatalogoProvider`
+  estavam aqui e foram liberados para o ajuste da revisão.
 - A regra da carga de só trocar o que veio preenchido continua: é ela que impede a releitura do mesmo
   estabelecimento, falha ou vazia, de apagar o que está na tela.
 - Sem migration, sem mudança de banco, sem custo.
@@ -88,15 +92,15 @@ estabelecimento e para outro login do mesmo estabelecimento (o garçom que entra
   - **O login espera a saída anterior terminar no servidor.** O fim da saída apaga o token guardado, e apagaria o de
     quem entrou logo em seguida. A tela de login fica livre na hora; quem clica em Entrar nesse instante vê
     "Verificando..." por no máximo o prazo de rede do app (20 segundos).
-  - **Os canais ao vivo ficam pausados entre a saída e o login seguinte** (`pausarTempoReal` e `retomarTempoReal`,
+  - **Os canais ao vivo só ficam ligados com alguém em uso nesta aba** (`pausarTempoReal` e `retomarTempoReal`,
     `src/lib/dados/tempoReal.js`): com o token ainda guardado, os provedores montados do zero abririam de novo os
-    canais de quem saiu.
+    canais de quem saiu. Até o ajuste da revisão, a página começava com eles ligados (seção 11).
   - **Outra aba que entra em outro estabelecimento também encerra esta.** O token é um só para as abas do mesmo
     endereço, e daí em diante esta leria os dados do outro. Só com outra conta e outro estabelecimento: a renovação
     do token de quem está logado nunca derruba ninguém. Outro login do **mesmo** estabelecimento em outra aba
     continua como a rodada 212 deixou.
   - **A cópia sem internet do estabelecimento sai em toda saída**, e não só no botão (D-19), sempre com a fila vazia,
-    como antes. Se a fila ainda não respondeu, a cópia fica: não dá para saber se há venda esperando. E a cópia que
+    como antes. A dos grupos de escolha e a da chave Pix seguem a mesma regra. Se a fila ainda não respondeu, a cópia fica: não dá para saber se há venda esperando. E a cópia que
     outra aba já guardou para outro estabelecimento não é apagada.
   - **A marca (cores, nome, logotipo) não é limpa na saída.** Ela é do endereço, não do login, e limpar faria a tela
     de login piscar o visual padrão. O login seguinte repinta com a do estabelecimento dele.
@@ -111,9 +115,9 @@ estabelecimento e para outro login do mesmo estabelecimento (o garçom que entra
     (seção 10).
 
 **Por que é intuitivo.** Ninguém vê nada novo. Quem clica em Sair cai na tela de login na hora, sem piscar; quem
-entra vê só o que é dele, com o "carregando" de sempre. Não há aviso, botão nem passo a aprender. A única frase
-nova aparece num caso raro (alguém clicou em Sair em outra aba no meio deste login) e diz o que aconteceu e o que
-fazer: "A sessão foi encerrada em outra aba. Entre de novo."
+entra vê só o que é dele, com o "carregando" de sempre. Não há aviso, botão nem passo a aprender. As frases novas
+aparecem em casos raros e dizem o que aconteceu e o que fazer: a da saída em outra aba no meio deste login ("A sessão
+foi encerrada em outra aba. Entre de novo.") e as três do ajuste da revisão, na seção 11.
 
 ## 4. O que mora fora do React
 | Onde | O que guarda | Situação |
@@ -121,16 +125,18 @@ fazer: "A sessão foi encerrada em outra aba. Entre de novo."
 | `fusoAtual` (`src/utils/datas.js`) | fuso do estabelecimento | **corrigido**: volta ao padrão na saída, e a leitura atrasada é descartada |
 | `_tenantId` (`src/lib/observabilidade.js`) | estabelecimento do registro de erros | **corrigido**: idem |
 | `emissaoGuardada` (`src/features/fiscal/dados/fiscal.js`) | "a emissão de nota está ligada?", por um minuto | **corrigido**: esquecida na saída, e a resposta que estava a caminho não fica guardada |
-| canais ao vivo (`src/lib/dados/tempoReal.js`) | assinaturas das tabelas | **corrigido**: pausados na saída, retomados no login |
-| `kora.cache.config_impressao.v1` (`src/features/impressao/dados/impressao.js`) | layout, endereço e CNPJ do cupom | **corrigido**: o carimbo saía de `session.user`, que não traz o estabelecimento, e era sempre nulo; agora sai do token, e o salvar que termina depois leva o carimbo de quem salvou |
+| canais ao vivo (`src/lib/dados/tempoReal.js`) | assinaturas das tabelas, inclusive a do aviso Acabou (rodada 231) | **corrigido**: a página começa com eles desligados, e só ligam com alguém em uso nesta aba |
+| `kora.cache.config_impressao.v1` (`src/features/impressao/dados/impressao.js`) | layout, endereço e CNPJ do cupom | **corrigido**: o carimbo saía de `session.user`, que não traz o estabelecimento, e era sempre nulo; agora sai do token guardado neste navegador, mesmo vencido, e o salvar que termina depois leva o carimbo de quem salvou |
 | `kora.copia.gruposDeEscolha.v1` | sabores e tamanhos para o celular sem internet | já levava carimbo; **corrigido** o ciclo da Ponte, que gravava a carga atrasada com o carimbo de quem entrou |
+| `kora.copia.chavePix.v1` (`src/features/caixa/dados/chavePix.js`, rodada 230) | a chave Pix, para cobrar sem internet | leva carimbo e só é lida pelo mesmo estabelecimento; **corrigido**: sai em toda saída, com a fila vazia. A cobrança Pix não ouve nada ao vivo e não guarda mais nada |
 | `registroLancamentos` (`src/features/impressao/regras/lancamentos.js`) | ids dos lançamentos já impressos | só ids, continua do aparelho; ganhou a marca de abertura por estabelecimento |
 | `avisosDaImpressao` (`src/features/impressao/regras/avisosGuardados.js`, ajuste 1) | o aviso fixo do pedido que não saiu na cozinha (a comanda e o motivo) | por estabelecimento: atravessa a saída e só aparece para quem entra no mesmo; sai no "Entendi" ou ao recarregar a página |
-| `memoriaDaPonte` (`src/features/ponte/regras/memoriaDaPonte.js`, ajuste 1) | o que não saiu no Kora Printer, o que já foi conferido, o ciclo em andamento e os ids dos pedidos já gravados | os dois primeiros por estabelecimento; os dois últimos são do computador, como o Kora Printer |
+| `memoriaDaPonte` (`src/features/ponte/regras/memoriaDaPonte.js`, ajuste 1) | o que não saiu no Kora Printer, o que já foi conferido, o ciclo em andamento, os ids dos pedidos já gravados e de quem o Kora Printer disse ser | os dois primeiros por estabelecimento; os outros são do computador, como o Kora Printer |
 | `kora.snapshot.bootstrap.v1` | cardápio, comandas e caixa para abrir sem internet | leva carimbo e só é lida pelo mesmo estabelecimento; **corrigida** a gravação atrasada, e agora sai em toda saída |
 | `kora.fila.pending.v1` (IndexedDB `kora.offline`) | trabalho sem internet | cada operação leva o carimbo; **corrigido** o carimbo da que entra depois da saída |
 | `kora_session` (sessionStorage) | quem está logado nesta aba | sai em toda saída, como antes |
-| token do Supabase (`sb-...-auth-token`) | a sessão do servidor | sai na saída, como antes (apagado à mão se o servidor não confirma) |
+| token do Supabase (`sb-...-auth-token`) | a sessão do servidor | sai quando o servidor confirma a saída (apagado à mão se ele não confirma); **corrigido**: enquanto isso, a marca abaixo o invalida para quem abrir a página |
+| `kora.saida.v1` (`src/utils/session.js`, ajuste da revisão) | a marca de que alguém clicou em Sair e o servidor ainda não respondeu | não diz quem nem de onde; sai quando o servidor responde ou quando alguém entra |
 | `jarvas_ultima_analise:<estabelecimento>` | hora da última análise | já tem o estabelecimento no nome |
 | `kora_branding_v1` | marca do endereço | carimbada pelo endereço; fica (decisão acima) |
 | `lote` (`src/features/estoque/regras/estoque.js`) | baixas recusadas da venda em curso | abre e fecha na mesma venda; ver resíduos |
@@ -161,6 +167,20 @@ fazer: "A sessão foi encerrada em outra aba. Entre de novo."
   `src/components/shared/PonteLocalBridge.jsx`, `src/context/CaixaProvider.jsx`, `src/context/ComandasProvider.jsx`,
   com os testes novos `src/context/AppContext.trocaDeLogin.ponte.test.jsx`, `avisosGuardados.test.js` e
   `memoriaDaPonte.test.js`
+- Ajuste da revisão: `src/utils/session.js`, `src/context/SessaoProvider.jsx`, `src/lib/dados/tempoReal.js`,
+  `src/context/useRegistrosDaqui.js` (novo, os registros que conferem de quem é a aba, usados pelo caixa, pelas comandas
+  e pelo catálogo), `src/context/OfflineProvider.jsx`, `CaixaProvider.jsx`, `ComandasProvider.jsx`,
+  `CatalogoProvider.jsx`, `ConfigProvider.jsx` e `gravarConfig.js`, `src/lib/observabilidade.js`,
+  `src/features/pdv/hooks/useFinalizarPagamento.js` (o PR 316 mexe no mesmo arquivo: no bloco da nota, ficam as linhas
+  dele com as duas conferências de `aindaComQuemPediu` em volta de `emissaoFiscalLigada`),
+  `src/features/importacao/dados` e `regras/sessaoMudou.js` (novo),
+  `src/features/configuracoes/desktop/ImportarExportarTab.jsx`, `src/features/impressao/dados/impressao.js`,
+  `src/hooks/usePonteLocal.js`, `src/features/ponte/regras/memoriaDaPonte.js`. Testes novos: `sessaoMudou.test.js` e
+  `ImportarExportarTab.test.jsx`; os outros foram acrescentados nos arquivos que já existiam. Testes ajustados porque o
+  ao vivo agora começa desligado: `tempoReal.test.js`, `AppContext.vitrineSemTempoReal.test.jsx`,
+  `CatalogoProvider.acabou.test.jsx`, `ProvedorPedidosDelivery.test.jsx` e
+  `src/features/delivery/hooks/pedidosAoVivo.test.jsx` (só o preparo do teste, fora do território desta rodada). O dublê
+  do contexto, `src/test/mockApp.jsx`, ganhou as duas perguntas.
 - `docs/05_FLUXOS/auth-flow.md` (a saída e onde entra um provedor novo)
 - Testes novos: `src/context/AppContext.trocaDeLogin.test.jsx`,
   `src/context/AppContext.trocaDeLogin.telaDeLogin.test.jsx`, com o Supabase simulado de dois estabelecimentos em
@@ -255,11 +275,61 @@ Do ajuste 1 da revisão (o porquê de cada um está na seção 10):
     atividade no B; se quem entrou foi o A de novo, deixam no A. Prova: `AppContext.trocaDeLogin.test.jsx`, os três testes
     "confirmada só depois de o B entrar não deixa registro no B; com o A de volta, deixa no A".
 
+Do ajuste da revisão (o porquê de cada um está na seção 11):
+
+29. Recarregar a página, fechar a aba e abrir outra, ou recarregar outra aba da mesma pessoa enquanto o servidor não
+    confirma a saída mostra o login, sem o token de quem saiu, e o próximo entra normalmente. O pedido de saída continua
+    valendo em todos os aparelhos. Prova: "recarregar no meio da saída não devolve a sessão" (cinco testes);
+    `session.test.js`, "saída que ainda espera o servidor".
+30. A aba parada na tela de login não recebe nada do que é de quem entrou em outra aba (comandas, vendas, estoque e o
+    aviso Acabou), nem mostra a quem entrar depois ali. Prova: "a aba parada no login não recebe o que é de quem entrou em
+    outra aba, nem mostra a quem entrar depois"; `tempoReal.test.js`, "começa desligado";
+    `AppContext.vitrineSemTempoReal.test.jsx`, "o login feito em outra aba não abre canal nenhum nesta".
+31. Recarregar logado liga o ao vivo de novo, com internet, sem internet (quando ela volta) e quando a leitura do cadastro
+    falhou. O login recusado o deixa desligado. Prova: "recarregar logado liga o ao vivo de novo..." e "o login recusado
+    não deixa o ao vivo ligado na tela de login".
+32. A saída de quem ainda não chegou a usar o app também limpa o que já tinha chegado ao vivo, e a recusa sem nada
+    recebido continua mostrando o motivo. Prova: "sair antes de a pessoa chegar a usar o app também limpa o que chegou ao
+    vivo"; critério 20.
+33. Sair e o B entrar em qualquer ponto da cobrança do A (a leitura do caixa, a gravação da venda, a da receita, a
+    pergunta da nota, a saída da comanda, a baixa do estoque) não grava nada no B, a não ser o evento descrito na seção 9.
+    Quando o A volta, venda, receitas, comanda e baixas estão no A uma vez só, e a nota só é pedida com o login do A.
+    Prova: "o dinheiro do A não entra no caixa do B", seis testes, com a cobrança de verdade.
+34. A retirada do A não é gravada no B nem na fila, e quem pediu recebe o motivo. Prova: "a retirada do caixa do A não é
+    gravada no B, e a tela recebe o motivo". E quando quem entra é o garçom do mesmo estabelecimento, a venda já paga
+    espera na fila em vez de ser recusada com o login dele, e sobe quando o gerente volta. Prova: "o garçom do mesmo
+    estabelecimento entra no meio...".
+35. A importação de clientes, produtos e estoque para na primeira gravação depois da mudança de sessão, diz quantos
+    entraram e que parou porque a sessão mudou. Sem ninguém sair, importa tudo. Prova: `sessaoMudou.test.js` e
+    `ImportarExportarTab.test.jsx`.
+36. Sem internet e com o login vencido, o papel sai com a configuração guardada do estabelecimento, e sem token nenhum ela
+    não vale. Prova: `cacheConfigImpressao.test.js`, "sem internet e com o login vencido...".
+37. O pedido do celular guardado para o A não é gravado no B quando o Kora Printer não diz de quem é nem aceita o vínculo.
+    A falha passageira no mesmo estabelecimento não segura pedido, inclusive depois de sair e entrar. Prova:
+    `AppContext.trocaDeLogin.ponte.test.jsx`, "o Kora Printer que não diz de quem é".
+38. O login em que a leitura do cadastro falhou não deixa o token guardado e fala da internet; a conta desativada continua
+    com a frase dela. Prova: "o login que não conseguiu ler o cadastro".
+39. A aba do A aberta com o token do B no navegador (sem internet com o token válido ou vencido, e com internet) vai para o
+    login, sem os dados do B na tela, sem avisar o servidor e sem apagar o token nem a cópia do B, mesmo com o teto de 8
+    horas vencido. O mesmo usuário, sem internet e com o token vencido, continua abrindo. Prova: "abrir a aba com o token
+    de outra conta no navegador".
+40. Ligar os pedidos do celular no A, confirmado com o B logado, não muda a cópia do B; e a falha do A nesse momento sobe
+    com a etiqueta do A. Prova: "ligar o recebimento dos pedidos no A..." e "a falha do A que chega com o B logado...";
+    `observabilidade.test.js`, "sobe com a etiqueta de quem é a falha".
+41. A cópia da chave Pix sai na saída, e fica enquanto houver trabalho na fila. Prova: "a cópia da chave Pix sai na
+    saída...".
+
 ## 7. Edge cases
 - **Sair sem internet**: a tela volta para o login, o token é apagado à mão, a fila fica com tudo guardado e a cópia do
   estabelecimento fica enquanto houver trabalho a subir.
 - **Clicar em Sair e entrar de novo em um segundo**: o login espera a saída anterior terminar no servidor. Sem
   internet, a saída falha logo e o login segue.
+- **Recarregar ou fechar a página no meio da saída**: a página que abre apaga o token e mostra o login. O pedido de saída
+  já tinha ido ao servidor no clique, e vale em todos os aparelhos. Se ele não chegou (o link do provedor caiu), vale o
+  mesmo da saída sem internet: some deste navegador, e os outros aparelhos do mesmo usuário continuam logados.
+- **Recarregar uma aba com o login de outra conta feito em outra aba**: esta aba vai para a tela de login, com ou sem
+  internet, e o login da outra continua de pé. Com internet, antes, ela virava a outra conta calada. Vale também para
+  outra conta do mesmo estabelecimento.
 - **Login por cima de uma sessão em uso** (não há tela que faça isso hoje): conta como saída da anterior, antes de
   ler o perfil de quem entrou.
 - **A passada da fila presa num envio quando a pessoa sai**: ela termina a operação que já tinha ido, com o login de
@@ -270,10 +340,10 @@ Do ajuste 1 da revisão (o porquê de cada um está na seção 10):
   usar o app nesta abertura, nada é remontado, e a cópia sem internet fica como antes (leva carimbo).
 - **Sessão desta aba ainda de pé, mas só ela**: o login do servidor morreu (com internet, sem token) ou a conta foi
   desativada. A página abre já com a pessoa logada enquanto pergunta ao servidor, então a resposta conta como uma saída
-  de verdade: monta os provedores do zero, pausa o ao vivo até o login seguinte e apaga a cópia sem internet, se a fila já
-  foi lida e está vazia.
-- **Visitante do cardápio online e página pública**: não há sessão em uso, então nada é remontado e o ao vivo não é
-  pausado. O Console sai e entra como antes.
+  de verdade: monta os provedores do zero, deixa o ao vivo desligado até o login seguinte e apaga a cópia sem internet, se
+  a fila já foi lida e está vazia.
+- **Visitante do cardápio online e página pública**: não há sessão em uso, então nada é remontado e o ao vivo nunca liga,
+  nem quando alguém entra em outra aba. O Console sai e entra como antes.
 - **Primeira abertura depois desta versão, sem internet**: a cópia antiga da configuração de impressão tem o carimbo
   nulo e não vale mais. Até a primeira leitura com internet, o cupom sai com o layout padrão. A versão nova chega com
   internet, então a leitura costuma vir na mesma abertura.
@@ -281,33 +351,39 @@ Do ajuste 1 da revisão (o porquê de cada um está na seção 10):
 ## 8. Ordem segura de publicação
 Só o app, sem migration e sem ordem com o banco. A aba que ficou na versão velha continua com o comportamento de
 antes até ser atualizada (o aviso de versão nova já existe). Voltar atrás é voltar o deploy: nenhum formato guardado no
-aparelho mudou, fora o carimbo da cópia da configuração de impressão, que a versão velha ignora e grava de novo.
+aparelho mudou, fora o carimbo da cópia da configuração de impressão, que a versão velha ignora e grava de novo. A marca
+de saída é uma chave nova, que a versão velha não lê.
 
 ## 9. Resíduos
-- **`src/context/ConfigProvider.jsx`, linhas 99 a 105** (rodada 234): ligar o recebimento dos pedidos do celular grava o
-  ajuste na cópia sem internet depois da resposta do banco, lendo o estabelecimento nessa hora. Se a pessoa sair e
-  outro estabelecimento entrar nesse intervalo, o ajuste iria para a cópia do outro. Correção: guardar
-  `const daqui = tenantIdRef.current` antes do `await` da linha 90 e só gravar com `daqui && daqui === tenantIdRef.current`.
-- **Venda em curso com mais de uma gravação** (`src/features/pdv/hooks/useFinalizarPagamento.js`, depois do
-  `await addSale(sale)` da linha 118, arquivo em mudança no PR 316): se a pessoa cobrar, sair e outro estabelecimento
-  entrar, no mesmo endereço, antes de a venda ser confirmada, a receita, a nota e as baixas iriam com o login de quem
-  entrou. Já era assim. Precisa dos três ao mesmo tempo, e só em endereço dividido entre estabelecimentos. Correção:
-  perguntar `aindaNesteEstabelecimento()` (do `useOffline`, ajuste 1) depois do `await` e, se for falso, mandar o resto
-  pela fila (`enfileirarOffline`, que agora carimba com quem cobrou). O lote de baixas recusadas (`lote`, em
-  `src/features/estoque/regras/estoque.js`) é da mesma família, e o cancelamento de venda também: a devolução ao estoque
-  (`entradaEstoque`, chamada por `cancelarVendaFechada`) vem depois da resposta do banco.
-- **Evento e atividade gravados fora do `CaixaProvider` e do `ComandasProvider`**: a mesma janela do critério 28 continua
-  nos outros lugares que registram depois de esperar o banco: `src/context/CatalogoProvider.jsx` (linhas 207 a 445, rodada
-  231), `src/features/pdv/hooks` e `src/features/pdv/desktop` (rodadas 230 e 234), `src/features/cozinha/dados/cozinha.js`
-  (231), delivery (232), estoque (233), `src/features/clientes/dados/clientes.js`,
-  `src/features/financeiro/dados/financeiro.js` e `src/features/fiscal/dados/fiscal.js`. Já era assim, e precisa das mesmas
-  três coisas ao mesmo tempo. Correção: a mesma pergunta, `aindaNesteEstabelecimento()`, antes de registrar.
+O que ainda acontece, com a correção. Todos, menos os quatro últimos, pedem a mesma coincidência: a pessoa sai, e outro
+estabelecimento entra no mesmo endereço, enquanto o banco ainda responde.
+
+- **O evento da receita e o da nota.** `criarLancamento` (`src/features/financeiro/dados/financeiro.js`) e
+  `emitirDocumentoFiscal` (`src/features/fiscal/dados/fiscal.js`) registram o evento do Jarvas depois da resposta, dentro
+  da própria função: a receita e a nota vão para o lugar certo, e o evento (valor, comanda e quem cobrou) fica com quem
+  entrou. O critério 33 deixa isso escrito no teste. Correção: quem registra é quem chama, com `useRegistrosDaqui`.
+- **Evento e atividade nas outras telas que esperam o banco**: `src/features/pdv/desktop`, `src/features/cozinha`,
+  `useAcabou` (rodada 231), delivery, `src/features/clientes/dados/clientes.js`. Mesma correção. O alerta de baixas
+  recusadas de uma venda (`lote`, em `src/features/estoque/regras/estoque.js`) sai com o login da hora em que a venda
+  termina.
+- **Cancelar uma venda**: a devolução ao estoque (`entradaEstoque`) vem depois da resposta do cancelamento, e iria com o
+  login de quem entrou. Não há operação de fila para ela. Correção: não devolver e deixar o aviso para o mesmo
+  estabelecimento ler (`criarAvisosGuardados`).
+- **A venda que termina pela fila** não libera a reserva da mesa nem deixa a atividade "comanda finalizada", e o alerta
+  de estoque baixo daquela baixa não é criado. O dinheiro, a nota, a comanda e o estoque sobem.
+- **Os caminhos de reserva para banco sem as funções** (fechar o caixa em duas gravações, por exemplo) não conferem entre
+  uma e outra. O banco de produção tem as funções.
+- **Falha registrada fora do caixa, das comandas e do catálogo** (configuração, equipe, delivery, a fila) ainda sobe com a
+  etiqueta de quem está na aba na hora.
+- **Duas abas no meio da mesma saída**: se alguém clica em Sair em uma aba, o servidor demora, e outra pessoa entra em
+  outra aba do mesmo navegador antes da resposta, o fim da saída apaga o token novo, e quem entrou volta à tela de login.
+  Já era assim. Nada fica exposto: é preciso entrar de novo.
 - **Aviso fixo do layout do computador** (`src/pages/desktop/DesktopLayout.jsx`, linha 34: o fiado que não entrou na conta,
   por exemplo): some com a tela na saída, inclusive pela inatividade. Já era assim antes desta rodada, porque o layout sai
   quando a rota vira a tela de login. O mesmo guardado por estabelecimento (`criarAvisosGuardados`) resolve.
 - **Recarregar a página** continua levando os avisos do que não saiu no papel, como sempre levou.
-- **Outro login do mesmo estabelecimento em outra aba, depois de uma saída sem internet**: esta aba continua com a tela
-  de quem estava. A rodada 212 já faz a fila obedecer ao cargo do token.
+- **Outro login do mesmo estabelecimento em outra aba**: esta aba continua com a tela de quem estava, até alguém
+  recarregar. A rodada 212 já faz a fila obedecer ao cargo do token.
 
 ## 10. Ajuste 1 da revisão (2026-12-22)
 O revisor independente provou dois retrocessos e apontou um registro no estabelecimento errado e dois trechos do spec que
@@ -330,7 +406,8 @@ não batiam com o código. Os cinco pontos foram confirmados, e os testes novos 
   - **Decisão: do computador, e não por estabelecimento**, como o revisor deixou em aberto. O Kora Printer é um só, e era
     assim antes da rodada. Por estabelecimento, o ciclo do B começaria com o do A no meio de uma gravação.
   - Montando este teste apareceu um caso que já existia antes da rodada: se o Kora Printer não aceitar o vínculo do B na
-    hora, ele ainda guarda os pedidos do A, e o ciclo do B os gravava no B. Agora o ciclo para ali e tenta de novo em 5
+    hora, ele ainda guarda os pedidos do A, e o ciclo do B os gravava no B (o caso em que ele nem diz de quem é está na
+    seção 11). Agora o ciclo para ali e tenta de novo em 5
     segundos. Quando o vínculo troca, o próprio Kora Printer joga fora o que era do anterior, como sempre fez.
 - **O evento da venda confirmada depois da troca ia para o B.** `OfflineProvider`, que já sabia de quem é o trabalho a
   caminho, passou a responder `aindaNesteEstabelecimento()`. O `CaixaProvider` pergunta antes de **todo** evento e toda
@@ -342,6 +419,65 @@ não batiam com o código. Os cinco pontos foram confirmados, e os testes novos 
 
 **Por que é intuitivo.** Não há tela nova. Quem volta da inatividade encontra o mesmo aviso, no mesmo lugar e com o mesmo
 "Entendi", em vez de descobrir pela reclamação do cliente que a cozinha não recebeu o pedido.
+
+## 11. Ajuste da revisão (2026-12-22)
+Um verificador independente reproduziu dez pontos na branch de integração, com as rodadas 230 a 235 juntas. Todos foram
+conferidos no código de agora e confirmados, cada um com um teste que falhou antes da correção.
+
+- **Recarregar no meio da saída devolvia a sessão sem senha (médio).** O token só saía do navegador com a resposta do
+  servidor, até 20 segundos depois do clique. Agora a saída deixa uma marca (`kora.saida.v1`), e a página que abre com ela
+  apaga o token e mostra o login já na primeira pintura.
+  - **Decisão: a marca, e não apagar o token no clique.** Quem avisa o servidor é a biblioteca do Supabase, com o token
+    guardado: ela renova o vencido antes de pedir a saída em todos os aparelhos. Sem o token no lugar, a saída de um login
+    vencido não valeria nos outros aparelhos.
+  - **Decisão: quem marca é o aviso ao servidor (`sairNoServidor`), e não todo `encerrarSessao`.** A saída porque outra aba
+    entrou com outra conta não avisa ninguém, e a marca apagaria o login dela na abertura seguinte.
+  - **Decisão: a página que abre não tira a marca.** Ela fica até alguém entrar, para o token não voltar a valer se uma
+    renovação que já estava a caminho o gravar de novo.
+- **A aba parada no login ouvia quem entrava em outra aba (médio).** O ao vivo começava ligado, e o token é um só para
+  todas as abas. Agora começa desligado e só liga quando há alguém em uso nesta: na abertura que achou a pessoa, com ou sem
+  internet, e no login com o cadastro aceito. O evento que o canal ainda entregue depois de fechado é descartado. O canal
+  do Acabou usa a mesma porta e ficou coberto. A cobrança Pix foi conferida: lê a chave a cada cobrança, compara com o
+  estabelecimento da tela e não ouve nada ao vivo.
+  - Encerrar sem ninguém em uso continua sem montar a tela do zero, para a recusa da conta da plataforma mostrar o motivo.
+    A exceção é quando algo já chegou ao vivo. O teste disso mostrou que a conta recusada na mesma pintura em que a equipe
+    carregava voltava a ficar logada na tela até o servidor responder; corrigido junto.
+- **Venda e retirada do A gravadas no B (médio).** A cobrança lê o caixa antes de gravar, e a troca de login cabia nessa
+  espera e em cada uma das seguintes. Agora cada gravação pergunta na hora se o login guardado ainda é o de quem pediu
+  (`aindaComQuemPediu()`, em `useOffline`). A venda, a receita, a nota, a saída da comanda e as baixas vão para a fila com
+  o carimbo de quem cobrou. Com outro estabelecimento na aba, a liberação da mesa e a atividade não são feitas.
+  - **Decisão: a pergunta é mais estreita do que a pedida.** A revisão pediu `aindaNesteEstabelecimento()`. Só com ela, o
+    garçom que entra depois do caixa, no mesmo estabelecimento, mandaria a venda já paga com o login dele, o banco
+    recusaria, e ela se perderia. `aindaComQuemPediu()` inclui a do estabelecimento e, depois da saída, exige a mesma
+    conta. O evento e a atividade continuam com a do estabelecimento (seção 10).
+  - **Decisão: a retirada devolve erro, e não vai para a fila.** Movimento de caixa só existe confirmado pelo banco.
+  - O teste achou mais um caminho: o plano (se emite nota) era lido depois da venda, quando já podia ser o do B. A nota do
+    A se perdia, ou sairia com o certificado do B. Agora o plano é lido antes da primeira espera.
+- **A importação continuava depois da saída (médio).** As três recebem `continuar`, conferido antes de cada lote, de cada
+  atualização e do caminho de reserva do estoque. O que já entrou ficou no estabelecimento certo, e o mesmo arquivo
+  continua de onde parou. A pergunta é a mesma da venda: a importação do administrador não segue com o login de quem
+  entrou depois.
+- **Sem internet, o papel saía no padrão de fábrica (médio, retrocesso desta rodada).** O carimbo da cópia da configuração
+  de impressão vinha do `getSession`, que não devolve sessão com o login vencido e sem internet. Agora sai do token
+  guardado, como nas outras cópias.
+- **O Kora Printer que não dizia de quem é (baixo).** Sem resposta do `/info` e sem o vínculo confirmado, o ciclo gravava o
+  que ele guardasse. Agora vale o último dono confirmado, em `memoriaDaPonte.dono`. Numa página recém aberta em que ele
+  nunca respondeu, os pedidos ficam nele até responder: atrasam, não se perdem.
+- **Login com a leitura do cadastro caída (baixo).** O token ficava guardado, e recarregar entrava sem senha. Agora passa
+  pela mesma saída dos outros casos, e a frase só diz que a conta não existe quando o banco respondeu isso.
+- **A aba do A com o token do B (baixo).** A abertura compara a conta do token com a da aba. Diferentes, só esta aba sai.
+  - **Decisão: com internet também.** A revisão descreveu o caso sem internet. Com internet, a aba virava a outra conta sem
+    ninguém pedir, e a tela de login é a resposta que não surpreende. Vale ainda com o teto de 8 horas vencido: antes, a aba
+    velha do A encerrava no servidor a conta do B.
+- **Menores.** `setPonteLocalAtiva` só mexe na cópia do estabelecimento em que foi pedido. A falha e a inconsistência do
+  caixa, das comandas e do catálogo sobem com a etiqueta de quem são, e os eventos do catálogo passaram pela mesma
+  conferência dos outros dois. A cópia da chave Pix sai na saída, com a regra da fila.
+
+**Por que é intuitivo.** Nada muda para quem usa o sistema no dia a dia. Quem clica em Sair e recarrega continua vendo a
+tela de login, que é o que esperava. As frases novas dizem o que houve e o que fazer: "Não conseguimos ler o seu cadastro
+agora. Confira a internet e tente de novo.", "O movimento não foi registrado, porque a sessão mudou. Entre de novo e
+registre outra vez." e, na importação, "a importação parou porque a sessão mudou", seguida de quantos registros entraram e
+do que fazer.
 
 ## Resultado do build (2026-12-22)
 - 51 testes novos. Rodados contra o código de antes (uma cópia da `main` com os testes novos): 39 falharam, pelos
@@ -356,3 +492,8 @@ não batiam com o código. Os cinco pontos foram confirmados, e os testes novos 
   tela). Contra o código de antes da rodada, os quatro do Kora Printer em que o mesmo estabelecimento volta passam: eram
   mesmo retrocesso. `npm run lint` limpo; `npm test` com 556 arquivos e 8417 testes verdes; `npm run build` limpo. Sem
   migration.
+- **Ajuste da revisão**: 48 testes novos. Contra a branch de integração, 38 falharam, pelos motivos da seção 11 (dez deles
+  porque a função ou o parâmetro não existia; o defeito está provado no teste com a tela ou com o app inteiro); os outros 10
+  descrevem o que já dava certo e não pode mudar. O caso do garçom que entra depois do caixa saiu da releitura do próprio ajuste, e o
+  teste dele falhou com a primeira versão. `npm run lint` limpo; `npm test` com 601 arquivos e 9301 testes verdes;
+  `npm run build` limpo. Sem migration e sem banco.

@@ -9,12 +9,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, act, screen, fireEvent, cleanup } from "@testing-library/react";
 
 const ponte = vi.hoisted(() => ({
-  pedidos: [], trabalhos: [], dono: null, confirmacoes: [], confirmarFalha: false, vincularFalha: false,
+  pedidos: [], trabalhos: [], dono: null, confirmacoes: [], confirmarFalha: false, vincularFalha: false, infoFalha: false,
 }));
 vi.mock("@/lib/supabase", async () => ({ supabase: (await import("./bancoDaTrocaDeLogin")).supabaseFalso }));
 vi.mock("@/features/ponte/dados/ponte", () => ({
   pingPonte: async () => ({ data: { ok: true }, error: null }),
-  buscarInfoPonte: async () => ({ data: { estabelecimento: { tenantId: ponte.dono } }, error: null }),
+  buscarInfoPonte: async () => (ponte.infoFalha
+    ? { data: null, error: new Error("a Ponte não respondeu") }
+    : { data: { estabelecimento: { tenantId: ponte.dono } }, error: null }),
   // Como a de verdade (ponte/servidor.js): ao trocar de dono, joga fora o que era
   // do anterior.
   vincularPonte: async ({ tenantId }) => {
@@ -46,6 +48,7 @@ vi.mock("@/features/impressao/regras/despacho", () => ({ imprimirLancamento }));
 import { AppProvider, useSessao } from "./AppContext";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { IDLE_MS } from "@/utils/session";
+import { memoriaDaPonte } from "@/features/ponte/regras/memoriaDaPonte";
 import { banco, A, B } from "./bancoDaTrocaDeLogin";
 
 const CICLO = 5000;
@@ -87,7 +90,8 @@ beforeEach(() => {
   banco.reiniciar();
   // Os dois estabelecimentos usam a Ponte neste computador.
   banco.tabelas[B].config = [{ key: "ponte_local_ativa", value: true }];
-  Object.assign(ponte, { pedidos: [], trabalhos: [], dono: A, confirmacoes: [], confirmarFalha: false, vincularFalha: false });
+  Object.assign(ponte, { pedidos: [], trabalhos: [], dono: A, confirmacoes: [], confirmarFalha: false, vincularFalha: false, infoFalha: false });
+  memoriaDaPonte.dono = null; // página nova: ainda não se sabe de quem é a Ponte
   imprimirLancamento.mockReset();
   imprimirLancamento.mockResolvedValue({ error: null, impresso: true });
   vez += 1;
@@ -226,5 +230,61 @@ describe("sair com o pedido do celular ainda sendo gravado", () => {
     ponte.pedidos = [pedidoDoPalm(`${id}-b`, "1")];
     await passar(CICLO);
     expect(gravacoesDoPedido(`${id}-b`)).toEqual([B]);
+  });
+});
+
+// Ajuste da revisão: quando o Kora Printer não diz de quem é e não aceita o
+// vínculo, os pedidos que ele guarda podem ser do estabelecimento anterior.
+describe("o Kora Printer que não diz de quem é (ajuste da revisão da rodada 235)", () => {
+  it("o pedido do A que ficou nele não é gravado no B, e o B segue quando o vínculo troca", async () => {
+    const id = `palm-sem-info-${vez}`;
+    await abrir();
+    await entrar("gerente-a");
+    await sair();
+    ponte.pedidos = [pedidoDoPalm(id, "40")]; // mandado do salão com o caixa na tela de login
+    Object.assign(ponte, { infoFalha: true, vincularFalha: true });
+
+    await entrar("admin-b");
+    await passar(CICLO * 2);
+    expect(gravacoesDoPedido(id)).toEqual([]);
+    expect(ponte.confirmacoes).toEqual([]);
+
+    // Aceitou o vínculo, mesmo sem responder de quem é: os do A saem dele, e os do B andam.
+    ponte.vincularFalha = false;
+    await passar(CICLO);
+    ponte.pedidos = [pedidoDoPalm(`${id}-b`, "1")];
+    await passar(CICLO);
+    expect(gravacoesDoPedido(id)).toEqual([]);
+    expect(gravacoesDoPedido(`${id}-b`)).toEqual([B]);
+  });
+
+  it("uma falha passageira no mesmo estabelecimento não segura o pedido do celular", async () => {
+    const id = `palm-soluco-${vez}`;
+    await abrir();
+    await entrar("gerente-a");
+    Object.assign(ponte, { infoFalha: true, vincularFalha: true });
+    ponte.pedidos = [pedidoDoPalm(id, "41")];
+    await passar(CICLO);
+    expect(gravacoesDoPedido(id)).toEqual([A]);
+
+    // Nem depois de sair e entrar de novo no mesmo.
+    await sair();
+    ponte.pedidos = [pedidoDoPalm(`${id}-2`, "42")];
+    await entrar("garcom-a");
+    expect(gravacoesDoPedido(`${id}-2`)).toEqual([A]);
+  });
+
+  it("na página recém aberta, o pedido espera o Kora Printer dizer de quem é", async () => {
+    const id = `palm-primeira-${vez}`;
+    Object.assign(ponte, { infoFalha: true, vincularFalha: true });
+    ponte.pedidos = [pedidoDoPalm(id, "43")];
+    await abrir();
+    await entrar("gerente-a");
+    await passar(CICLO);
+    expect(gravacoesDoPedido(id)).toEqual([]);
+
+    ponte.infoFalha = false;
+    await passar(CICLO);
+    expect(gravacoesDoPedido(id)).toEqual([A]);
   });
 });

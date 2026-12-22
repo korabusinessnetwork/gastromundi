@@ -13,10 +13,9 @@ import { removerGrupoDaCategoria, definirGrupoDaCategoria, listarGruposCategoria
 import { useAcabou } from "@/features/cardapio/hooks/useAcabou";
 import { comAcabou } from "@/features/cardapio/regras/acabou";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
-import { emitirEvento } from "@/features/jarvas/dados/jarvas";
+import { useRegistrosDaqui } from "./useRegistrosDaqui";
 import { processarBaixaEstoque, gerarAlertaBaixaFalhou, isRpcAusente } from "@/features/estoque/regras/estoque";
 import { isErroDeRede } from "@/lib/offline/rede";
-import { reportarFalha, reportarInconsistencia } from "@/lib/observabilidade";
 
 /**
  * Dono do estado do catálogo (tarefa 2.9 do plano de refatoração): produtos,
@@ -65,7 +64,8 @@ export function CatalogoProvider({ children }) {
   // O usuário logado mora no SessaoProvider, por fora deste (tarefa 2.9).
   const { currentUser } = useSessao();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline, redeOnline } = useOffline();
+  const { enfileirarOffline, redeOnline, aindaNesteEstabelecimento, aindaComQuemPediu } = useOffline();
+  const { registrarEvento, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [products,        setProductsLocal]        = useState([]);
   const [estoque,         setEstoqueLocal]         = useState({});
   const [estoqueMinimos,  setEstoqueMinimosLocal]  = useState({});
@@ -213,7 +213,7 @@ export function CatalogoProvider({ children }) {
       voltarSaldo(productId, tinhaLinha, anterior);
       return { error };
     }
-    emitirEvento("estoque.ajustado", "estoque", { produto_id: productId, quantidade: novaQtd }, currentUser?.username);
+    registrarEvento("estoque.ajustado", "estoque", { produto_id: productId, quantidade: novaQtd }, currentUser?.username);
     return { error: null };
   };
 
@@ -244,7 +244,7 @@ export function CatalogoProvider({ children }) {
       return { error: error ? falhaNoAjuste(error, contexto) : semConfirmacao(contexto) };
     }
     aplicarLinhaDoBanco(productId, data);
-    emitirEvento("estoque.ajustado", "estoque", { produto_id: productId, quantidade: novaQtd }, currentUser?.username);
+    registrarEvento("estoque.ajustado", "estoque", { produto_id: productId, quantidade: novaQtd }, currentUser?.username);
     return { error: null };
   };
 
@@ -258,6 +258,18 @@ export function CatalogoProvider({ children }) {
     // é o que faz a RPC reconhecer "já apliquei essa" quando a primeira
     // tentativa gravou mas a resposta se perdeu na queda de conexão.
     const opId = crypto.randomUUID();
+    const paraAFila = { tipo: "rpc_baixar_estoque", produtoId: productId, qtd: qty, opId };
+    // A baixa vem depois de a venda ser gravada (ajuste da revisão da rodada 235):
+    // com outra pessoa já nesta aba, ela iria com o login dela.
+    if (!aindaComQuemPediu()) {
+      enfileirarOffline(paraAFila);
+      return { error: null, offline: true };
+    }
+    // Baixou no estoque certo, mas a resposta chegou com outro estabelecimento
+    // nesta aba: o alerta de estoque baixo iria para ele, com o nome do prato no texto.
+    const pedido = (async () => baixarEstoqueNoBanco(productId, qty, opId))();
+    const baixou = await pedido.then((r) => !r?.error && Boolean(Array.isArray(r?.data) ? r.data[0] : r?.data), () => false);
+    if (baixou && !aindaNesteEstabelecimento()) return { error: null };
     const produto = products.find(p => String(p.id) === String(productId));
     const nomeProduto = produto?.name ?? `Produto ${productId}`;
     const { quantidade, error } = await processarBaixaEstoque({
@@ -267,21 +279,21 @@ export function CatalogoProvider({ children }) {
       nomeProduto,
       minimoFallback: estoqueMinimos[productId] ?? 10,
       usuario: currentUser?.username,
-      chamarRpc: (id, q) => baixarEstoqueNoBanco(id, q, opId),
+      chamarRpc: () => pedido,
     });
     if (error) {
       // Sem internet: mantém o desconto otimista e agenda a RPC para quando
       // a conexão voltar, carregando o MESMO opId — reenviar não desconta
       // duas vezes (migration 20260830_idempotencia_baixa_estoque.sql).
       if (isErroDeRede(error)) {
-        enfileirarOffline({ tipo: "rpc_baixar_estoque", produtoId: productId, qtd: qty, opId });
+        enfileirarOffline(paraAFila);
         return { error: null, offline: true };
       }
       // Baixa não confirmada no servidor: desfaz o desconto otimista e deixa
       // rastro visível para o Jarvas/gestor (TD012 — antes falhava em silêncio).
       setEstoqueLocal(prev => ({ ...prev, [productId]: anterior }));
       reportarFalha(error, { acao: "baixarEstoque", tabela: "estoque", produto_id: productId, quantidade: qty });
-      emitirEvento("estoque.baixa.falhou", "estoque", {
+      registrarEvento("estoque.baixa.falhou", "estoque", {
         produto_id: productId,
         quantidade: qty,
         erro: error?.message ?? error?.code ?? String(error),
@@ -289,7 +301,7 @@ export function CatalogoProvider({ children }) {
       // Sentry, evento e log são para quem desenvolve. O alerta do Jarvas é o
       // único destes que o gestor abre — sem ele o furo de inventário só
       // aparece na contagem física (TD012).
-      void gerarAlertaBaixaFalhou(
+      if (aindaNesteEstabelecimento()) void gerarAlertaBaixaFalhou(
         { produtoId: productId, nome: nomeProduto, quantidade: qty, erro: error },
         currentUser?.username,
       );
@@ -297,7 +309,7 @@ export function CatalogoProvider({ children }) {
     }
 
     setEstoqueLocal(prev => ({ ...prev, [productId]: quantidade }));
-    emitirEvento("estoque.baixa", "estoque", { produto_id: productId, quantidade: qty }, currentUser?.username);
+    registrarEvento("estoque.baixa", "estoque", { produto_id: productId, quantidade: qty }, currentUser?.username);
     return { error: null };
   };
 
@@ -345,7 +357,7 @@ export function CatalogoProvider({ children }) {
         return next;
       });
       reportarFalha(error, { acao: "entradaEstoque", tabela: "estoque", produto_id: productId, quantidade: quantoEntrou });
-      emitirEvento("estoque.entrada.falhou", "estoque", {
+      registrarEvento("estoque.entrada.falhou", "estoque", {
         produto_id: productId,
         quantidade: quantoEntrou,
         erro: error?.message ?? error?.code ?? String(error),
@@ -362,7 +374,7 @@ export function CatalogoProvider({ children }) {
     if (linha?.minimo != null) {
       setEstoqueMinimosLocal(prev => ({ ...prev, [productId]: Number(linha.minimo) }));
     }
-    emitirEvento("estoque.entrada", "estoque", { produto_id: productId, quantidade: quantoEntrou }, currentUser?.username);
+    registrarEvento("estoque.entrada", "estoque", { produto_id: productId, quantidade: quantoEntrou }, currentUser?.username);
     return { error: null };
   };
 
@@ -391,7 +403,7 @@ export function CatalogoProvider({ children }) {
       const contexto = { acao: "registrarEntradaNoEstoque", produto_id: productId, quantidade: quantoEntrou };
       const falha = error ? falhaNoAjuste(error, contexto) : semConfirmacao(contexto);
       if (falha === error) {
-        emitirEvento("estoque.entrada.falhou", "estoque", {
+        registrarEvento("estoque.entrada.falhou", "estoque", {
           produto_id: productId,
           quantidade: quantoEntrou,
           erro: error?.message ?? error?.code ?? String(error),
@@ -400,7 +412,7 @@ export function CatalogoProvider({ children }) {
       return { error: falha };
     }
     aplicarLinhaDoBanco(productId, data);
-    emitirEvento("estoque.entrada", "estoque", { produto_id: productId, quantidade: quantoEntrou }, currentUser?.username);
+    registrarEvento("estoque.entrada", "estoque", { produto_id: productId, quantidade: quantoEntrou }, currentUser?.username);
     return { error: null };
   };
 
@@ -411,6 +423,11 @@ export function CatalogoProvider({ children }) {
   const baixarEstoqueSubproduto = async (subprodutoId, qtd, nome) => {
     // Mesma chave de idempotência da baixa de produto (ver acima).
     const opId = crypto.randomUUID();
+    const paraAFila = { tipo: "rpc_baixar_estoque_subproduto", subprodutoId, qtd, nome: nome ?? null, opId };
+    if (!aindaComQuemPediu()) {
+      enfileirarOffline(paraAFila);
+      return { error: null, offline: true };
+    }
     let error = null;
     let data = null;
     try {
@@ -435,23 +452,23 @@ export function CatalogoProvider({ children }) {
         // `nome` viaja junto: se esta op for recusada lá no dreno, o alerta
         // precisa dizer "Queijo mussarela" e não "Item 42" — o subproduto não
         // está no estado local do provider para ser resolvido depois.
-        enfileirarOffline({ tipo: "rpc_baixar_estoque_subproduto", subprodutoId, qtd, nome: nome ?? null, opId });
+        enfileirarOffline(paraAFila);
         return { error: null, offline: true };
       }
       reportarFalha(error, { acao: "baixarEstoqueSubproduto", tabela: "estoque", subproduto_id: subprodutoId, quantidade: qtd });
-      emitirEvento("estoque.baixa.falhou", "estoque", {
+      registrarEvento("estoque.baixa.falhou", "estoque", {
         subproduto_id: subprodutoId,
         nome: nome ?? null,
         quantidade: qtd,
         erro: error?.message ?? error?.code ?? String(error),
       }, currentUser?.username);
-      void gerarAlertaBaixaFalhou(
+      if (aindaNesteEstabelecimento()) void gerarAlertaBaixaFalhou(
         { subprodutoId, nome: nome ?? null, quantidade: qtd, erro: error },
         currentUser?.username,
       );
       return { error };
     }
-    emitirEvento("estoque.baixa", "estoque", { subproduto_id: subprodutoId, nome: nome ?? null, quantidade: qtd }, currentUser?.username);
+    registrarEvento("estoque.baixa", "estoque", { subproduto_id: subprodutoId, nome: nome ?? null, quantidade: qtd }, currentUser?.username);
     return { error: null };
   };
 

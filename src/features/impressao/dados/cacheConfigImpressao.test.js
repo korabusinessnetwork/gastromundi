@@ -9,6 +9,11 @@
 // no cupom) valia para o outro.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+//
+// Ajuste da revisão: o carimbo sai do token guardado neste navegador, mesmo
+// vencido. Sem internet há mais tempo que a validade do login, o `getSession`
+// não devolve sessão nenhuma, e a configuração guardada era ignorada: o papel
+// saía no padrão de fábrica, sem a letra, o corte nem o endereço da casa.
 const banco = vi.hoisted(() => ({ sessao: null, leitura: null, gravacao: null }));
 vi.mock("@/lib/supabase", () => {
   const b = { select: () => b, eq: () => b, maybeSingle: () => Promise.resolve(banco.leitura) };
@@ -29,6 +34,7 @@ const entrar = (tenant) => {
     access_token: `${b64url({ alg: "HS256" })}.${b64url({ sub: "u1", app_metadata: { tenant_id: tenant } })}.x`,
     user: { id: "u1", app_metadata: { provider: "email" } },
   };
+  localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: banco.sessao.access_token }));
 };
 const REDE_CAIDA = { data: null, error: { message: "rede" } };
 
@@ -64,6 +70,21 @@ describe("cópia local da configuração de impressão", () => {
     const { data, error } = await buscarConfigImpressao();
     expect(data.cnpj || "").toBe("");
     expect(error).not.toBeNull();
+  });
+
+  it("sem internet e com o login vencido, continua valendo a do estabelecimento do token guardado", async () => {
+    banco.leitura = { data: { value: { cnpj: "CNPJ do t1", rodapePersonalizado: "Volte sempre" } }, error: null };
+    await buscarConfigImpressao();
+    banco.leitura = REDE_CAIDA;
+    banco.sessao = null; // venceu, e sem internet não há como renovar
+
+    const { data, error } = await buscarConfigImpressao();
+    expect(data.rodapePersonalizado).toBe("Volte sempre");
+    expect(error).toBeNull();
+
+    // E sem token nenhum (a pessoa saiu), não vale para quem estiver na tela.
+    localStorage.removeItem("sb-teste-auth-token");
+    expect((await buscarConfigImpressao()).data.cnpj || "").toBe("");
   });
 
   it("salvar que termina depois da troca de login guarda com o carimbo de quem salvou", async () => {

@@ -20,6 +20,11 @@ import {
   msRestantesDaSessao,
   esquecerTokenAuthLocal,
   lerTokenAuthLocal,
+  lerContaDoTokenLocal,
+  contaDaSessaoDaAba,
+  marcarSaida,
+  esquecerSaida,
+  saidaPelaMetade,
   lerCargoDoTokenLocal,
   tokenLocalDoEstabelecimento,
   getAttempts,
@@ -256,6 +261,57 @@ describe("esquecerTokenAuthLocal, o token do Supabase neste navegador", () => {
     } finally {
       Storage.prototype.removeItem = original;
     }
+  });
+});
+
+describe("saída que ainda espera o servidor (ajuste da revisão da rodada 235)", () => {
+  it("a marca vale para o navegador inteiro, até a saída terminar ou alguém entrar", () => {
+    expect(saidaPelaMetade()).toBe(false);
+    marcarSaida();
+    sessionStorage.clear(); // a aba foi fechada
+    expect(saidaPelaMetade()).toBe(true);
+    esquecerSaida();
+    expect(saidaPelaMetade()).toBe(false);
+  });
+
+  it("sem storage, não há marca e nada quebra", () => {
+    const { getItem, setItem, removeItem } = Storage.prototype;
+    const bloqueado = () => { throw new Error("storage bloqueado"); };
+    Object.assign(Storage.prototype, { getItem: bloqueado, setItem: bloqueado, removeItem: bloqueado });
+    try {
+      expect(() => { marcarSaida(); esquecerSaida(); }).not.toThrow();
+      expect(saidaPelaMetade()).toBe(false);
+    } finally {
+      Object.assign(Storage.prototype, { getItem, setItem, removeItem });
+    }
+  });
+});
+
+describe("de quem é o token e de quem é a aba (ajuste da revisão da rodada 235)", () => {
+  const guardarToken = (corpo) => {
+    const b64url = btoa(JSON.stringify(corpo)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    localStorage.setItem("sb-abcdefgh-auth-token", JSON.stringify({ access_token: `x.${b64url}.x` }));
+  };
+
+  it("lê a conta do token guardado, e null quando não dá para saber", () => {
+    expect(lerContaDoTokenLocal()).toBeNull();
+    guardarToken({ sub: "auth-1", exp: 1 }); // vencido há muito tempo
+    expect(lerContaDoTokenLocal()).toBe("auth-1");
+    guardarToken({ app_metadata: {} });
+    expect(lerContaDoTokenLocal()).toBeNull();
+    localStorage.setItem("sb-abcdefgh-auth-token", JSON.stringify({ access_token: "sem-pontos" }));
+    expect(lerContaDoTokenLocal()).toBeNull();
+  });
+
+  it("lê a conta da aba mesmo com o teto de 8 horas vencido, e null quando não há", () => {
+    expect(contaDaSessaoDaAba()).toBeNull();
+    gravarCru({ user: { ...usuario, auth_id: "auth-7" }, at: Date.now() - SESSION_MS - 1 });
+    expect(lerSessao().estado).toBe("expirada");
+    expect(contaDaSessaoDaAba()).toBe("auth-7");
+    gravarCru({ user: usuario, at: Date.now() });
+    expect(contaDaSessaoDaAba()).toBeNull();
+    sessionStorage.setItem(CHAVE, "{quebrado");
+    expect(contaDaSessaoDaAba()).toBeNull();
   });
 });
 

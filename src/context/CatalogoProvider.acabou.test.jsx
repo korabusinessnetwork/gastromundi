@@ -18,6 +18,7 @@ import { CatalogoProvider, useCatalogoCarga } from "./CatalogoProvider";
 import { useCatalogo } from "./CatalogoContext";
 import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { logAction } from "@/features/auditoria/dados/logger";
+import { retomarTempoReal } from "@/lib/dados/tempoReal";
 
 const LOJA = "11111111-1111-1111-1111-111111111111";
 const CANAL = `acabou-realtime:${LOJA}`;
@@ -48,6 +49,7 @@ const produto = (id) => visto.products.find((p) => p.id === id);
 const leituras = () => mock.supabase.calls.filter((c) => c.table === "produtos_em_falta" && c.method === "select").length;
 
 beforeEach(() => {
+  retomarTempoReal(); // há alguém em uso nesta aba (o SessaoProvider é quem diz)
   vi.useFakeTimers();
   vi.setSystemTime(AGORA);
   mock.supabase.reset();

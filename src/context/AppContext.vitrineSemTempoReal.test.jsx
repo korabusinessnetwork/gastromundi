@@ -8,8 +8,9 @@
 // cada assinatura caía no canal sem filtro: o anônimo não lê nenhuma dessas
 // tabelas, então o canal nunca entregava nada e só ocupava uma conexão do
 // Realtime, que é do projeto inteiro e dividida com os aparelhos de todas as
-// lojas. A regra agora: sem sessão nenhum canal abre; com sessão, abre o mesmo
-// que antes; e o login que chega depois abre os canais sem recarregar a página.
+// lojas. A regra agora: sem sessão nenhum canal abre; com alguém logado nesta aba,
+// abrem os de sempre; e o login feito em OUTRA aba não abre nenhum aqui (ajuste da
+// revisão da rodada 235: o token é um só para todas).
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, act } from "@testing-library/react";
 
@@ -25,9 +26,12 @@ vi.mock("@/lib/supabase", () => {
   const resposta = { data: null, error: null, count: 0 };
   // Qualquer cadeia do query builder termina em { data: null }: o que se mede
   // aqui é só o tempo real.
-  const encadeavel = () => {
+  // A não ser o cadastro de quem está logado, sem o qual ninguém está em uso.
+  const PERFIL = { id: 1, name: "Caixa", username: "caixa", role: "caixa", auth_id: "auth-1" };
+  const encadeavel = (tabela) => {
     const p = new Proxy(function () {}, {
       get(_t, prop) {
+        if (prop === "single" && tabela === "users") return () => Promise.resolve({ data: PERFIL, error: null });
         if (prop === "then") return (ok, erro) => Promise.resolve(resposta).then(ok, erro);
         return () => p;
       },
@@ -36,7 +40,7 @@ vi.mock("@/lib/supabase", () => {
     return p;
   };
   const supabase = {
-    from: () => encadeavel(),
+    from: (tabela) => encadeavel(tabela),
     rpc: () => encadeavel(),
     channel: (nome) => {
       reg.canais.push(nome);
@@ -80,7 +84,7 @@ function token(tenantId, papel) {
 const sessaoDoCaixa = () => ({ access_token: token(LOJA, "caixa"), user: { id: "auth-1", app_metadata: {} } });
 
 /** Os canais que o app abre hoje para quem está logado num estabelecimento. */
-const CANAIS_COM_LOGIN = [`vendas-realtime:${LOJA}`, `pending-realtime:${LOJA}`, `estoque-realtime:${LOJA}`];
+const CANAIS_COM_LOGIN = [`vendas-realtime:${LOJA}`, `pending-realtime:${LOJA}`, `estoque-realtime:${LOJA}`, `acabou-realtime:${LOJA}`];
 
 async function abrirVitrine() {
   const router = createMemoryRouter([rotaCardapioPublico], { initialEntries: ["/cardapio?loja=loja-a"] });
@@ -91,6 +95,7 @@ async function abrirVitrine() {
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   reg.canais = [];
   reg.inscricoes = 0;
   reg.ligacoes = [];
@@ -105,7 +110,7 @@ describe("tempo real na vitrine pública", () => {
     expect(reg.inscricoes).toBe(0);
   });
 
-  it("com sessão, abre os mesmos canais de antes, filtrados pelo estabelecimento", async () => {
+  it("com alguém logado, abre os canais de sempre, filtrados pelo estabelecimento", async () => {
     reg.sessao = sessaoDoCaixa();
     await abrirVitrine();
     expect([...reg.canais].sort()).toEqual([...CANAIS_COM_LOGIN].sort());
@@ -114,7 +119,7 @@ describe("tempo real na vitrine pública", () => {
     expect(semFiltro).toEqual([]);
   });
 
-  it("o login que chega depois abre os canais sem recarregar a página", async () => {
+  it("o login feito em outra aba não abre canal nenhum nesta", async () => {
     await abrirVitrine();
     expect(reg.canais).toEqual([]);
 
@@ -123,7 +128,6 @@ describe("tempo real na vitrine pública", () => {
       for (const avisar of reg.ouvintesDeLogin) avisar("SIGNED_IN", reg.sessao);
       await new Promise((r) => setTimeout(r, 50));
     });
-    expect([...reg.canais].sort()).toEqual([...CANAIS_COM_LOGIN].sort());
-    expect(reg.inscricoes).toBe(CANAIS_COM_LOGIN.length);
+    expect(reg.canais).toEqual([]);
   });
 });
