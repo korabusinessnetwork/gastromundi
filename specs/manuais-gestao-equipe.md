@@ -1,0 +1,251 @@
+# Rodada 228: manuais de Relatórios, Financeiro e clientes, Equipe, Configurações e assinatura, Nota fiscal, Jarvas, Delivery e celular
+
+## 1. Escopo
+Pedido do dono (2026-12-22): uma página de Manuais na Gestão, em estilo blog, com o passo a passo de cada tela
+do sistema escrito em texto, sem PDF. A rodada 226 faz a página; a 227 escreve os manuais de caixa, vendas,
+cardápio, estoque e cozinha. Esta rodada escreve **só os dados** dos manuais das outras oito áreas:
+
+- `relatorios` (Relatórios e Painel), `financeiro` (Financeiro e clientes), `equipe` (Equipe e permissões),
+  `configuracoes` (Configurações e assinatura), `fiscal` (Nota fiscal), `jarvas`, `delivery` e `celular`
+  (No celular).
+- 58 artigos, um por tarefa que a pessoa faz, cada um com seções curtas e passos numerados, e dica quando há
+  atalho ou erro comum. 572 nomes de botão, aba e campo entre aspas curvas, todos iguais ao texto da tela.
+- Um teste que confere o formato do contrato e que cada nome entre aspas existe no texto que o código escreve.
+
+Formato (contrato com as rodadas 226 e 227, igual nas três): cada arquivo exporta
+`export const MANUAIS = [...]`, com artigos `{ id, area, titulo, resumo, modulo, tela, secoes }`. O `id` é
+kebab-case e começa com a área; `modulo` é `null` ou um valor de `MODULOS`; `tela` é `null` ou
+`{ rotulo, rota }` com uma rota real de `src/app/rotas/estabelecimento.jsx`; `secoes` é
+`[{ titulo, passos: [...], dica? }]`.
+
+## 2. Fora de escopo
+- A página de Manuais, o carregamento dos arquivos, a busca e o guarda das aspas da rodada 226
+  (`src/features/manuais/` fora de `conteudo/`, `src/features/admin/`, `src/lib/`).
+- Os manuais de caixa, vendas, cardápio, estoque e cozinha (rodada 227). O cadastro do cardápio pelo PDF é só
+  citado no manual do Jarvas, apontando para Cardápio.
+- Qualquer mudança no delivery: o código do delivery foi só lido para escrever o manual.
+- Notas de atualização, backlog, `docs/`, `memory/`, `.full-auto/` e `specs/_loop.md` (integração).
+- Corrigir as divergências que a leitura das telas encontrou (seção Resíduos): o manual descreve o que o sistema
+  faz hoje, e a correção é decisão do dono.
+- Migration e cenário de banco: a rodada não tem nenhum.
+
+## 3. Origem e decisões
+- Rodada 228, frente de conteúdo, parte 2. Território: arquivos novos em `src/features/manuais/conteudo/` e
+  este spec.
+- **Ser certo vem antes de tudo.** Cada tela foi lida antes de escrever, e cada nome entre aspas é um pedaço de
+  texto fixo que aparece no código como está. Rótulo que o código monta com variável (por exemplo o botão de
+  pagar a assinatura, que mostra o valor e a forma, o "Cobrar" com o total do PDV rápido, a contagem de dias
+  restantes e o "Importar" com a quantidade) não vai entre aspas: o passo descreve em palavras.
+- **Quem pode fazer segue o servidor quando a tela e o servidor divergem.** A aba Usuários mostra "Novo Usuário",
+  "Editar" e "Excluir" ao gerente, mas a função `manage-user` só aceita administrador (`PAPEIS_ADMIN`). O manual
+  diz que criar usuário, trocar senha e excluir é do Administrador. Do mesmo jeito: cancelar nota é de gerente
+  e administrador (`cancelar-nfce`, `PAPEIS_GERENCIA`), inutilizar numeração é só do administrador
+  (`inutilizar-nfce`, `PAPEIS_ADMIN`), cancelar a assinatura e a renovação automática é só do administrador
+  (`assinatura-recarga`), e pagar a assinatura é de gerente e administrador.
+- **Os acessos de fábrica vêm de `src/constants/roles.js`**: Garçom (celular e cozinha), Caixa (frente de caixa,
+  celular, transferir, cozinha, clientes), Gerente (mais relatórios, produtos, estoque, financeiro e Jarvas, sem
+  Configurações) e Administrador (tudo). O manual diz "de fábrica" porque o administrador muda isso em
+  Permissões por cargo.
+- **Módulo nulo nos artigos fiscais.** A nota fiscal é um adicional do plano (`nfe`), e as rotas fiscais abrem
+  pela permissão, sem módulo. Marcar `fiscal_integracoes` poderia esconder o manual de quem tem o adicional.
+- **Tela nula no celular, no Jarvas e em Reportar algo.** O manual é lido no computador, e "ir para a tela"
+  abriria a tela do celular no computador; o painel do Jarvas e o botão Reportar algo abrem de qualquer tela e
+  não têm rota própria.
+- **Rota sem `?aba=`.** A tela de Configurações aceita `?aba=`, mas o contrato pede a rota da tela; o passo diz
+  a aba.
+- **Clientes mora na área `financeiro`** ("Financeiro e clientes"), com `modulo: "clientes"`. A abertura
+  automática do delivery, que fica em Configurações, aba Delivery, mora na área `delivery` com a tela
+  Configurações. O Radar de oportunidades mora em `configuracoes` e é citado no celular.
+- **Fiado: só receber.** Pela leitura do código, a cobrança hoje não oferece Fiado entre as formas de
+  pagamento (o id `fiado` não está no catálogo, e a forma criada na tela nasce como `custom_...`). O manual
+  ensina a ver e a receber o fiado que já está na ficha do cliente e não ensina a vender fiado (Resíduos).
+- **Sem preço escrito.** Nenhum valor em reais no texto; os períodos da assinatura são descritos como "com
+  desconto nos mais longos", e a tela mostra o preço. O teste cobra.
+- **O teste confere as aspas em duas camadas**: (1) o nome aparece no texto dos arquivos `.js` e `.jsx` de
+  `src/`, fora de `src/features/manuais` e dos testes, que é o que o guarda da 226 vai cobrar; (2) o nome aparece
+  no que o código escreve na tela (string, texto JSX ou pedaço de template, lidos da árvore de sintaxe com
+  `@babel/parser`, como os guardas de travessão e de emoji), o que deixa de fora o nome que só existe em
+  comentário.
+
+## 4. Arquivos
+Novos (todos dentro do território):
+- `src/features/manuais/conteudo/relatorios.js` (10 artigos)
+- `src/features/manuais/conteudo/financeiro.js` (6 artigos)
+- `src/features/manuais/conteudo/equipe.js` (5 artigos)
+- `src/features/manuais/conteudo/configuracoes.js` (10 artigos)
+- `src/features/manuais/conteudo/fiscal.js` (7 artigos)
+- `src/features/manuais/conteudo/jarvas.js` (4 artigos)
+- `src/features/manuais/conteudo/delivery.js` (8 artigos)
+- `src/features/manuais/conteudo/celular.js` (8 artigos)
+- `src/features/manuais/conteudo/conteudoParte2.test.js`
+- `specs/manuais-gestao-equipe.md`
+
+Nenhum arquivo existente foi alterado.
+
+### Artigos e de onde saíram os nomes
+Relatórios (`relatorios.js`):
+- `relatorios-painel-resumo-do-dia`: DashboardView, regras/painel (PERIODOS), menu lateral (useSidebar).
+- `relatorios-meta-do-mes`: MetaDoMes, useDashboard (só o administrador define).
+- `relatorios-precisa-da-sua-atencao`: PrecisaAtencao, CmvAcimaModal.
+- `relatorios-falta-configurar`: FaltaConfigurar, AvisoFaltaConfigurar, CabecalhoPdv, regras/pendencias.
+- `relatorios-abrir-o-relatorio`: RelatorioView, apoio (PERIODOS), regras/relatorio (ABAS_BASE, 90 dias),
+  ModalSenhaRelatorio, ExportBar, AbaCancelamentos.
+- `relatorios-conferir-as-vendas`: AbaVendas, KpiCard, BotaoReimprimirComprovante.
+- `relatorios-desempenho`: DesempenhoReport (PERIODOS e COMPARACOES).
+- `relatorios-cancelamentos-e-fechamentos`: AbaCancelamentos, AbaFechamentos, FechamentoDetalheModal.
+- `relatorios-historico-e-acessos`: AbaLogs, AbaCredenciais, RelatorioView (quem vê).
+- `relatorios-delivery-e-frente-de-caixa`: DeliveryReport.
+
+Financeiro e clientes (`financeiro.js`):
+- `financeiro-lancar-uma-conta`: FinanceiroView, NovoLancamentoModal, seções da Gestão (admin/apoio SECOES),
+  useFinalizarPagamento (receita automática da venda).
+- `financeiro-marcar-conta-como-paga`: LancamentosList.
+- `financeiro-fluxo-de-caixa-e-lucro`: PeriodoSelector, lib/periodos (atalhos), ResumoCards, FinanceiroModulo.
+- `financeiro-cadastrar-cliente`: ClientesView, ClienteEdicao, ClienteDetalhe, CampoDocumento,
+  DocumentoProtegido.
+- `financeiro-receber-o-fiado`: ClienteDetalhe, ClientesModulo (celular).
+- `financeiro-encontrar-clientes-e-aniversariantes`: ClientesView (filtros).
+
+Equipe e permissões (`equipe.js`):
+- `equipe-criar-usuario`: UsuariosTab, configuracoes/apoio (ROLES), função manage-user (só administrador).
+- `equipe-o-que-cada-cargo-ve`: constants/roles (acessos de fábrica), UsuariosTab (guia de cargos),
+  ModalUpgradePlano.
+- `equipe-permissoes-por-cargo`: UsuariosTab (matriz, toggleCargoPerm), constants/roles (PERMISSION_LABELS).
+- `equipe-excecao-por-funcionario`: UsuariosTab (Acesso deste funcionário).
+- `equipe-senha-de-gerente`: guia do sistema (desconto, cancelamentos, retirada, estoque), ModalSenhaRelatorio,
+  UsuariosTab, GeralTab.
+
+Configurações e assinatura (`configuracoes.js`):
+- `configuracoes-jeito-de-trabalhar`: ConfiguracoesView, configuracoes/apoio (ABAS_CONFIG), GeralTab.
+- `configuracoes-nome-e-logo`: IdentidadeTab.
+- `configuracoes-impressora`: ConfiguracaoImpressao, ImpressaoNoKoraPrinter, PonteLocalConfig.
+- `configuracoes-formas-de-pagamento`: MeiosPagamentoTab, MetodoPagamentoCard.
+- `configuracoes-situacao-da-assinatura`: MinhaAssinaturaTab.
+- `configuracoes-pagar-a-assinatura`: RecargaAssinatura, função assinatura-recarga (quem pode).
+- `configuracoes-cancelar-a-assinatura`: RecargaAssinatura.
+- `configuracoes-reportar-algo`: BotaoFeedback, Sidebar.
+- `configuracoes-feedbacks`: FeedbacksView.
+- `configuracoes-radar-de-oportunidades`: CategoriasGrupoTab, PainelTab (celular).
+
+Nota fiscal (`fiscal.js`):
+- `fiscal-configurar-a-nota-fiscal`: PainelFiscal, CertificadoDigital, TutorialFiscal,
+  regras/preenchimentoFiscal (passos e situação).
+- `fiscal-o-que-fica-com-o-contador`: PainelFiscal, ImpostosAdmin, PrecisaAtencao.
+- `fiscal-impostos-dos-produtos`: ImpostosAdmin, ModalFiscal.
+- `fiscal-trocar-o-certificado`: CertificadoDigital, PrecisaAtencao.
+- `fiscal-notas-emitidas`: HistoricoNfce, BotaoReimprimirNfce, ReenviarPendentesNfce.
+- `fiscal-cancelar-uma-nota`: CancelarNfce, função cancelar-nfce (quem pode), Sidebar (Comandas fechadas).
+- `fiscal-inutilizar-numeracao`: InutilizarNumeracao, função inutilizar-nfce (quem pode).
+
+Jarvas (`jarvas.js`):
+- `jarvas-ver-os-avisos`: JarvasPanel, regras/acessoAoJarvas.
+- `jarvas-perguntas-prontas`: ConversaDoJarvas, MenuDePerguntas, regras/catalogoPerguntas, useConversaDoJarvas
+  (Como usar mora na aba Tutoriais).
+- `jarvas-escrever-a-pergunta`: ConversaDoJarvas, FalaDoJarvas, regras/conversaDoPainel.
+- `jarvas-tutoriais`: TutoriaisDoJarvas, regras/catalogoPerguntas.
+
+Delivery (`delivery.js`, só leitura do código do delivery):
+- `delivery-abrir-e-fechar`: DeliveryView.
+- `delivery-horario-automatico`: DeliveryTab (Configurações).
+- `delivery-atender-os-pedidos`: AbaPedidos, CardPedido, BotaoReimprimirPedido, dados/deliveryPedidos
+  (status e botões).
+- `delivery-fechamento`: AbaFechamento.
+- `delivery-montar-o-cardapio`: AbaCardapio, CardProduto, ModalProduto, ModalImportar.
+- `delivery-complementos`: AbaComplementos, GrupoEditor, SeletorProdutoComplemento.
+- `delivery-entregadores`: AbaEntregadores, EquipeEntregadores, EntregadorLinha, FechamentoEntregadores.
+- `delivery-entrega-e-taxas`: AbaEntrega.
+
+No celular (`celular.js`):
+- `celular-usar-no-celular`: InicioApp, BottomNav, PedidoTab, constants/roles.
+- `celular-lancar-um-pedido`: PedidoTab, CarrinhoSheet, LancarSheet, MobilePage (textos do botão).
+- `celular-pedidos-em-espera`: LancarSheet, BarraEsperas, EsperasSheet.
+- `celular-comandas`: ComandasTab, DetalheComandaSheet, useMobilePage (selecionarComanda).
+- `celular-painel-do-garcom`: PainelTab, MobilePage.
+- `celular-aba-mais`: MaisTab, pagina/apoio (MODULOS_MAIS), modulos/registro.
+- `celular-vender-no-balcao`: PdvModulo.
+- `celular-sem-internet-ou-caixa-fechado`: Guarda, PonteLocalConfig.
+
+## 5. Critérios de aceite
+1. Cada arquivo exporta `MANUAIS` como lista, com artigos só da sua área, e as oito áreas desta frente têm
+   artigo. Prova: teste "cada arquivo exporta uma lista com artigos só da sua área" e "toda área desta frente
+   tem artigo, e nenhuma área é de outra frente".
+2. Os ids são únicos, em kebab-case e começam com a área. Prova: teste "ids únicos, em kebab-case e com o
+   prefixo da área".
+3. Título e resumo preenchidos; `modulo` escrito, nulo ou um dos `MODULOS`. Prova: teste "título e resumo
+   preenchidos, módulo nulo ou um dos MODULOS".
+4. `tela` escrita, nula ou com rótulo que é nome de tela do app e rota que existe em
+   `src/app/rotas/estabelecimento.jsx`. Prova: teste "tela nula ou com rótulo e uma rota que existe no app".
+5. Toda seção tem título e passos não vazios; a dica, quando existe, não é vazia. Prova: teste "ao menos uma
+   seção, cada uma com título e passos não vazios, e dica opcional não vazia".
+6. Todo nome entre aspas curvas existe em `src/`, fora dos manuais e dos testes. Prova: teste "todo nome entre
+   “…” existe nos arquivos de src/ fora dos manuais e dos testes". **Visto falhando antes**: com o passo
+   inventado “Exportar Painel Inteiro” no artigo da meta do mês, os dois testes das aspas caíram apontando
+   `relatorios-meta-do-mes.secoes[0].passos[1]`; com o passo removido, voltaram a passar.
+7. Todo nome entre aspas existe no que o código escreve na tela, e não só em comentário. Prova: teste "e existe
+   no que o código escreve na tela, não só em comentário". **Visto falhando antes**: com a citação
+   “Cozinha removida do menu a pedido do dono”, que só existe num comentário do menu lateral, a camada 1 passou
+   e a camada 2 caiu; removida, voltou a passar.
+8. Aspas curvas equilibradas e nenhuma aspa reta no texto. Prova: teste "aspas curvas abertas e fechadas, e
+   nenhuma aspa reta".
+9. Nenhum travessão, nenhum emoji e nenhum preço escrito. Prova: testes "sem travessão: vírgula", "sem emoji"
+   e "sem preço fixo escrito"; e os guardas do projeto (`src/lib/travessaoGuard.test.js` e
+   `src/lib/emojiGuard.test.js`), que leem os arquivos novos, passam.
+10. A leitura do código que o teste faz acha string, texto JSX e template, ignora comentário e não usa os
+    próprios manuais como prova. Prova: testes "acha o texto escrito e ignora comentário" e "não lê os próprios
+    manuais como prova".
+11. Lint, suíte completa e build limpos. Prova: seção Resultado.
+12. TDD: o teste foi escrito antes dos arquivos de conteúdo e caiu por falta deles ("Failed to resolve import
+    ./relatorios"); depois, com o conteúdo, passou.
+
+## 6. Edge cases
+- **Botão renomeado na tela**: o nome some do código e o teste das aspas cai apontando o artigo e o passo.
+- **Nome que só existe em comentário**: passa na conferência de texto bruto (a da 226) e cai na segunda camada.
+- **Rótulo montado com variável**: não vai entre aspas; o passo descreve em palavras ("o botão de pagar, que
+  mostra o valor e a forma").
+- **Rótulo curto e comum** ("Salvar", "De", "Todos"): existe em muitos lugares e sempre passa; o passo diz em
+  que tela e em que quadro ele está.
+- **Tela que depende do cargo ou do plano**: o artigo diz quem vê, de fábrica, e o `modulo` deixa a página da 226
+  esconder ou marcar o artigo fora do plano.
+- **Tela que só existe no computador ou só no celular**: o artigo diz ("Ele fica só no computador", "O botão fica
+  no computador", "abrir o caixa é só no computador"; o PDV rápido e as abas Pedido, Comandas, Painel e Mais são do
+  celular).
+- **O arquivo de teste dentro de `conteudo/`**: o carregamento da 226 precisa ignorar `*.test.js` ao juntar os
+  arquivos da pasta (é o que o contrato da 226 já prevê).
+- **Junção com a 227**: áreas diferentes, ids com o prefixo da área e arquivos com nomes diferentes; não há
+  colisão de id nem de arquivo.
+- **Sem a página da 226**: ninguém importa os arquivos de conteúdo; eles não entram no app, e a suíte e o build
+  ficam verdes.
+
+## 7. Ordem segura de publicação
+Sem migration e sem mudança de banco. Os arquivos são só dados.
+1. Pode subir antes, junto ou depois da 226: sem a página, nada no app muda; com ela, os artigos aparecem.
+2. Na integração, rodar a suíte com a 226 junta: o guarda das aspas da 226 lê estes mesmos arquivos e deve
+   passar, porque a camada 1 deste teste é a mesma conferência.
+3. A nota de atualização fica com o integrador.
+
+## Resultado (2026-12-22)
+- `npm run lint`: limpo.
+- `npm test`: 567 arquivos, 8638 testes, todos passando (inclui os 14 de `conteudoParte2.test.js`).
+- `npm run build`: limpo.
+- Cenários de banco: sem migration, não se aplica.
+
+## Resíduos e pendências (decisão do dono, fora desta rodada)
+- **Fiado sem forma de pagamento.** Pela leitura do código, a cobrança do computador e do celular só oferece as
+  formas do catálogo (dinheiro, crédito, débito e Pix) e as personalizadas, que nascem com id `custom_...`; o
+  fiado só é tratado quando o id é exatamente `fiado`, e nenhuma tela cria esse id (no celular, um `fiado`
+  gravado antes na configuração do estabelecimento ainda apareceria). A ficha do cliente continua mostrando e
+  recebendo o fiado que já existe. O manual não ensina a vender fiado. Decidir se o fiado volta como forma de
+  pagamento.
+- **Usuários: a tela oferece ao gerente o que o servidor recusa.** A aba Usuários mostra "Novo Usuário",
+  "Editar" e "Excluir" para gerente e administrador, mas criar, trocar senha e excluir passam pela função
+  `manage-user`, que só aceita administrador. O guia de cargos da mesma aba diz que o gerente "Gerencia
+  usuários". Só aparece quando o administrador libera Configurações ao gerente. O manual segue o servidor.
+- **O gerente não tem caminho no menu para o Financeiro e para Notas Emitidas.** As duas telas ficam dentro da
+  Gestão, e o menu Gestão pede a permissão Configurações, que o gerente não tem de fábrica; as rotas abrem pela
+  permissão Financeiro e Relatórios, que ele tem. Hoje o gerente chega lá pelo botão de ir para a tela do
+  manual, pelos atalhos do Jarvas ou pelo endereço. O manual diz "Abra o menu Gestão" e avisa que o menu pede
+  Configurações.
+- **Texto da aba Acessos.** A aba diz "Acesso restrito a administradores" para quem não pode, mas a regra deixa o
+  gerente ver. O manual segue a regra (gerente e administrador).
+- **Rótulos crus nas categorias do lançamento financeiro.** A lista de categorias do Novo Lançamento mostra os
+  códigos (`salarios` sem acento, em minúscula). O manual não cita as categorias.

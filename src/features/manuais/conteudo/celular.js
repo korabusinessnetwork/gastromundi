@@ -1,0 +1,220 @@
+/**
+ * Manuais da área "No celular" (rodada 228).
+ *
+ * Cada nome entre aspas curvas é o texto da tela, conferido no código pelo
+ * teste conteudoParte2.test.js. Telas lidas: MobilePage e useMobilePage,
+ * BottomNav, PedidoTab, ComandasTab, PainelTab, MaisTab, as folhas
+ * LancarSheet, CarrinhoSheet, EsperasSheet e DetalheComandaSheet, BarraEsperas,
+ * Guarda, o PDV rápido (PdvModulo), o registro dos módulos do Mais e a ida
+ * direta ao celular depois do login (InicioApp).
+ *
+ * Tela nula de propósito: os manuais são lidos no computador, e o botão de ir
+ * para a tela abriria a tela do celular no computador.
+ */
+
+export const MANUAIS = [
+  {
+    id: "celular-usar-no-celular",
+    area: "celular",
+    titulo: "Usar o sistema no celular",
+    resumo: "No celular, o sistema abre na tela do garçom, com quatro abas embaixo: Pedido, Comandas, Painel e Mais.",
+    modulo: null,
+    tela: null,
+    secoes: [
+      {
+        titulo: "Entrar",
+        passos: [
+          "Abra o sistema no navegador do celular e entre com o seu usuário e a sua senha.",
+          "Quem tem a permissão de tirar pedidos cai direto na tela do garçom.",
+          "Embaixo ficam as abas “Pedido”, “Comandas”, “Painel” e “Mais”.",
+        ],
+        dica: "A permissão é a “Palm, tirar pedidos”, que de fábrica todos os cargos têm.",
+      },
+      {
+        titulo: "Sair",
+        passos: [
+          "Na aba “Pedido”, toque no ícone de sair, no alto da tela.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "celular-lancar-um-pedido",
+    area: "celular",
+    titulo: "Lançar um pedido pelo celular",
+    resumo: "Na aba Pedido o garçom escolhe os produtos, confere o carrinho e lança na comanda, e o pedido vai para a cozinha.",
+    modulo: null,
+    tela: null,
+    secoes: [
+      {
+        titulo: "Escolher os produtos",
+        passos: [
+          "Na aba “Pedido”, toque na categoria ou procure no campo “Buscar item…”.",
+          "Toque no produto para pôr no pedido. Cada toque soma mais um, e a quantidade aparece no cartão.",
+          "Produto com escolha, como sabor ou ponto, mostra “a partir de” no preço e abre as opções no toque.",
+        ],
+      },
+      {
+        titulo: "Conferir e lançar",
+        passos: [
+          "Toque no carrinho, embaixo da tela, para abrir “Seu pedido” e conferir as quantidades.",
+          "Toque em “Lançar pedido”.",
+          "Digite o “Nº da Comanda” no teclado da tela. A “Mesa” é opcional, com teclado de números ou de letras.",
+          "Toque em “Criar e Lançar” para uma comanda nova, ou em “Adicionar à Comanda” se ela já existe.",
+        ],
+        dica: "Com o movimento grande, use “Deixar em espera e ir pra próxima” para guardar o pedido e enviar vários de uma vez.",
+      },
+    ],
+  },
+  {
+    id: "celular-pedidos-em-espera",
+    area: "celular",
+    titulo: "Guardar pedidos em espera e enviar todos juntos",
+    resumo: "No movimento, o garçom anota vários pedidos seguidos no celular e envia todos para a cozinha de uma vez.",
+    modulo: null,
+    tela: null,
+    secoes: [
+      {
+        titulo: "Guardar",
+        passos: [
+          "Depois de escolher os produtos e digitar a comanda, toque em “Deixar em espera e ir pra próxima”.",
+          "O pedido fica guardado no aparelho, e a tela já fica pronta para o próximo.",
+        ],
+      },
+      {
+        titulo: "Enviar",
+        passos: [
+          "Com pedidos guardados, aparece a barra “Revisar e enviar”. Toque nela.",
+          "Em “Pedidos em espera”, confira a lista. Dá para tirar um pedido antes de enviar.",
+          "Toque em “Enviar todos”.",
+        ],
+        dica: "Enquanto não forem enviados, os pedidos em espera não chegam à cozinha.",
+      },
+    ],
+  },
+  {
+    id: "celular-comandas",
+    area: "celular",
+    titulo: "Ver as comandas e acrescentar itens pelo celular",
+    resumo: "A aba Comandas mostra as comandas numa grade, com o total de cada uma, e abre o detalhe para acrescentar ou excluir itens.",
+    modulo: null,
+    tela: null,
+    secoes: [
+      {
+        titulo: "Ver as comandas",
+        passos: [
+          "Toque na aba “Comandas”. Cada quadrado é um número de comanda, marcado como “Aberta”, “Em andamento” ou “Vazio”.",
+          "Procure no campo “Buscar comanda…”.",
+          "A comanda que outra pessoa está mexendo aparece como “Em uso”.",
+        ],
+      },
+      {
+        titulo: "Acrescentar itens",
+        passos: [
+          "Toque na comanda para abrir o detalhe, com os itens, o garçom e o total.",
+          "Toque em “Adicionar itens”. O sistema volta para a aba “Pedido” com a comanda já escolhida.",
+          "Toque num número vazio para abrir uma comanda nova com ele.",
+        ],
+      },
+      {
+        titulo: "Excluir um item",
+        passos: [
+          "No detalhe da comanda, toque na lixeira do item.",
+          "Escreva o motivo e digite a senha do administrador ou do gerente.",
+          "Toque em “Excluir item”.",
+        ],
+        dica: "Só administrador ou gerente autoriza. O item fica cancelado na comanda, registrado para conferência.",
+      },
+    ],
+  },
+  {
+    id: "celular-painel-do-garcom",
+    area: "celular",
+    titulo: "Acompanhar o próprio movimento no Painel do celular",
+    resumo: "A aba Painel mostra os seus lançamentos no caixa e o Radar de oportunidades, com a venda que falta em cada mesa.",
+    modulo: null,
+    tela: null,
+    secoes: [
+      {
+        titulo: "Os seus números",
+        passos: [
+          "Toque na aba “Painel”. Em “Meus lançamentos no caixa” ficam as suas comandas, os itens e o ticket médio.",
+        ],
+      },
+      {
+        titulo: "Radar de oportunidades",
+        passos: [
+          "Em “Radar de oportunidades”, cada comanda vem com a sugestão, como a mesa que pediu comida e não pediu bebida.",
+          "Toque na sugestão para abrir a comanda e oferecer o que falta.",
+        ],
+        dica: "O radar só funciona depois que o gerente diz o que é comida, bebida, café ou sobremesa em “Configurações”, aba “Radar de Oportunidades”.",
+      },
+    ],
+  },
+  {
+    id: "celular-aba-mais",
+    area: "celular",
+    titulo: "Abrir as outras telas pela aba Mais",
+    resumo: "A aba Mais reúne as outras partes do sistema que o seu cargo e o plano liberam no celular.",
+    modulo: null,
+    tela: null,
+    secoes: [
+      {
+        titulo: "Os módulos",
+        passos: [
+          "Toque na aba “Mais”. Em “Módulos”, aparecem os cartões das telas que o seu cargo e o plano liberam: “PDV”, “Cardápio”, “Estoque”, “Cozinha”, “Delivery”, “Financeiro”, “Relatórios” e “Clientes”.",
+          "No alto, a faixa diz se o caixa está aberto ou fechado.",
+          "Quem tem a permissão de Configurações vê também o botão “Configurações”.",
+        ],
+        dica: "No celular, o Financeiro e os Relatórios são resumos para consulta. Lançar conta e ver os relatórios completos é no computador.",
+      },
+    ],
+  },
+  {
+    id: "celular-vender-no-balcao",
+    area: "celular",
+    titulo: "Vender no balcão pelo celular",
+    resumo: "O PDV rápido do celular faz a venda de balcão, sem comanda: escolhe os itens, cobra e registra no mesmo caixa do computador.",
+    modulo: "pdv",
+    tela: null,
+    secoes: [
+      {
+        titulo: "Vender",
+        passos: [
+          "Na aba “Mais”, toque em “PDV”.",
+          "Toque nos produtos para pôr no carrinho.",
+          "Toque no botão de cobrar, que mostra o total.",
+          "Escolha a forma de pagamento. Em dinheiro, digite quanto recebeu e a tela mostra o troco.",
+          "Toque em “Confirmar pagamento”. Aparece “Venda concluída”.",
+          "Para a próxima, toque em “Nova venda”.",
+        ],
+        dica: "O caixa precisa estar aberto, e abrir o caixa é só no computador. Com o caixa fechado, a tela avisa “Caixa fechado”.",
+      },
+    ],
+  },
+  {
+    id: "celular-sem-internet-ou-caixa-fechado",
+    area: "celular",
+    titulo: "Quando o celular fica sem internet ou o caixa está fechado",
+    resumo: "Se a internet cair, o celular avisa e pode lançar o pedido pelo Wi-Fi do caixa. Se o caixa do dia foi fechado, ele pede para abrir um novo.",
+    modulo: null,
+    tela: null,
+    secoes: [
+      {
+        titulo: "Sem internet",
+        passos: [
+          "Aparece a tela “Sem internet”.",
+          "Se o celular está no Wi-Fi do estabelecimento, toque em “Lançar pelo Wi-Fi do caixa”.",
+        ],
+        dica: "Isso só funciona se o computador do caixa estiver com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”.",
+      },
+      {
+        titulo: "Caixa fechado",
+        passos: [
+          "Se o caixa do dia já foi fechado, o celular mostra “Caixa fechado”. Peça ao responsável para abrir um novo caixa no computador.",
+          "Depois, toque em “Verificar de novo”.",
+        ],
+      },
+    ],
+  },
+];
