@@ -150,6 +150,8 @@ export default function AdminView() {
                   const nova = [...fornecedores, { ...FORN_VAZIO, ...forn, id: uid() }];
                   return handleSave("fornecedores", nova);
                 }}
+                onFichasAtualizadas={setFichas}
+                onAbrirFichas={() => setSecao("fichas")}
               />
             )}
           </>

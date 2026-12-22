@@ -1,0 +1,204 @@
+/* Quadro do que mudou de preço na nota (rodada 233). Fica abaixo dos botões da
+   tela de sucesso: ele chega depois, e assim não empurra o botão que a pessoa
+   está para tocar. */
+
+.precos-nota,
+.precos-nota__recado {
+  width: 100%;
+  max-width: 640px;
+  box-sizing: border-box;
+}
+
+.precos-nota {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--gm-border);
+  border-radius: 16px;
+  background: var(--gm-card);
+}
+
+.precos-nota p,
+.precos-nota h3,
+.precos-nota h4,
+.precos-nota ul,
+.precos-nota__recado,
+.precos-nota__recado p {
+  margin: 0;
+}
+
+.precos-nota__recado {
+  text-align: center;
+  color: var(--gm-muted);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+.precos-nota__titulo {
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
+  font-weight: 800;
+  color: var(--gm-text);
+}
+
+.precos-nota__subtitulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  color: var(--gm-text);
+}
+
+.precos-nota__ajuda,
+.precos-nota__usos {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.precos-nota__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.precos-nota__linha,
+.precos-nota__prato {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: var(--tap-min);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--gm-surface);
+}
+
+.precos-nota__linha {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.precos-nota__prato { cursor: pointer; }
+
+.precos-nota__caixa {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  accent-color: var(--gm-accent);
+  cursor: pointer;
+}
+
+.precos-nota__texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.precos-nota__nome {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  color: var(--gm-text);
+  overflow-wrap: anywhere;
+}
+
+.precos-nota__valor {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-variant-numeric: tabular-nums;
+  color: var(--gm-text);
+}
+
+.precos-nota__lado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.precos-nota__variacao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.precos-nota__variacao--subiu { color: var(--gm-red); }
+.precos-nota__variacao--baixou { color: var(--gm-green); }
+
+.precos-nota__bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--gm-border);
+}
+
+.precos-nota__bloco--conferir .precos-nota__subtitulo { color: var(--gm-warn); }
+
+.precos-nota__avisos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 18px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  color: var(--gm-text);
+}
+
+.precos-nota__sucesso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  color: var(--gm-green);
+}
+
+.precos-nota__erro {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 600;
+  color: var(--gm-red);
+}
+
+.precos-nota__btn,
+.precos-nota__btn-leve {
+  min-height: var(--tap-min);
+  padding: 10px 24px;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.precos-nota__btn {
+  border: none;
+  background: var(--gm-accent);
+  color: #fff;
+}
+
+.precos-nota__btn:disabled {
+  background: var(--gm-faint);
+  color: var(--gm-muted);
+  cursor: not-allowed;
+}
+
+.precos-nota__btn-leve {
+  align-self: flex-start;
+  border: 1.5px solid var(--gm-border);
+  background: none;
+  color: var(--gm-text);
+}
+
+.precos-nota__recado .precos-nota__btn-leve { margin-top: 10px; }

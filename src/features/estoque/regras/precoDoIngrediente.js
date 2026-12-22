@@ -1,0 +1,229 @@
+// Preço do ingrediente em dia (rodada 233): o que mudou de preço numa nota do
+// fornecedor e o que isso faz no custo das fichas técnicas. Regras puras, sem
+// rede e sem tela. Nada aqui mexe no preço de venda.
+
+import { fatorEntreMedidas, fatorSeguroParaEstoque, labelEstoque } from "@/utils/conversaoUnidades";
+import { diaLocalISO } from "@/utils/datas";
+import { formatarReais } from "@/lib/dinheiro";
+// A mesma conta de custo da porção que o Painel e o Relatório usam.
+import { custoDaFicha } from "@/features/dashboard/regras/painel";
+
+// Mudança de 5 vezes ou mais quase nunca é preço: é fator de conversão
+// esquecido na nota ou unidade trocada na ficha. A tela pede conferência.
+const SALTO_SUSPEITO = 5;
+// Abaixo disto a tela escreveria "0,0%".
+const VARIACAO_MINIMA = 0.0005;
+
+const numero = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+const lista = (v) => (Array.isArray(v) ? v.filter(Boolean) : []);
+const mesmoId = (a, b) => a != null && b != null && String(a) === String(b);
+const praticamenteIgual = (a, b) => Math.abs(a - b) <= Math.abs(b) * VARIACAO_MINIMA;
+const saltoSuspeito = (novo, antigo) => novo >= antigo * SALTO_SUSPEITO || novo <= antigo / SALTO_SUSPEITO;
+
+/** O dia da compra. Data digitada no futuro vale pelo dia em que foi gravada. */
+function diaDaCompra(entrada) {
+  const gravada = diaLocalISO(entrada.created_at);
+  const informada = entrada.data_entrada || gravada;
+  return gravada && informada > gravada ? gravada : informada ?? "";
+}
+
+/** Positivo quando `a` é compra mais recente que `b`; no mesmo dia, vale a gravada por último. */
+function compararRecencia(a, b) {
+  if (a.data !== b.data) return a.data > b.data ? 1 : -1;
+  return a.gravadaEm - b.gravadaEm;
+}
+
+/**
+ * A compra mais recente nas entradas de UM produto. A nota é uma compra só: o
+ * mesmo produto em duas linhas vale o total pago dividido pela quantidade.
+ * Brinde (preço zero) não é preço.
+ *
+ * @returns {{ preco: number, data: string, gravadaEm: number }|null}
+ */
+export function ultimaCompra(entradas) {
+  const notas = new Map();
+  lista(entradas).forEach((e, i) => {
+    const preco = numero(e.preco_unitario);
+    const quantidade = numero(e.quantidade);
+    if (preco <= 0 || quantidade <= 0) return;
+    const chave = e.nota_fiscal_id ?? `avulsa-${i}`;
+    const nota = notas.get(chave) ?? { pago: 0, quantidade: 0, data: diaDaCompra(e), gravadaEm: Date.parse(e.created_at) || 0 };
+    nota.pago += preco * quantidade;
+    nota.quantidade += quantidade;
+    notas.set(chave, nota);
+  });
+  let ultima = null;
+  for (const { pago, quantidade, data, gravadaEm } of notas.values()) {
+    const compra = { preco: pago / quantidade, data, gravadaEm };
+    if (!ultima || compararRecencia(compra, ultima) > 0) ultima = compra;
+  }
+  return ultima;
+}
+
+/**
+ * KG na nota e grama no estoque com fator 1: o preço por grama sairia mil vezes
+ * maior. Só opina quando as duas unidades são medidas diferentes do mesmo tipo.
+ */
+export function fatorContradizAUnidade(item) {
+  const esperado = fatorEntreMedidas(item?.unidadeXml, item?.produto?.unidade_estoque);
+  return esperado !== null && esperado !== 1 && Math.abs(Number(item.fator) / esperado - 1) > 0.01;
+}
+
+/**
+ * Compara o preço de cada produto desta nota com o da última compra anterior.
+ *
+ * @param {object} dados
+ * @param {string} dados.notaId
+ * @param {object[]} dados.daNota - entradas desta nota
+ * @param {object[]} dados.compras - últimas entradas dos mesmos produtos (pode trazer as desta nota)
+ * @param {object[]} dados.produtos
+ * @param {Set} [dados.produtosEmDuvida] - ids com o fator da nota contrário à unidade
+ * @returns {{ produto: object, situacao: "subiu"|"baixou"|"igual"|"primeira"|"antiga", precoAntes: number|null, precoAgora: number, variacao: number|null, data: string, dataMaisRecente: string|null, duvida: boolean }[]}
+ */
+export function compararPrecos({ notaId, daNota, compras, produtos, produtosEmDuvida = new Set() }) {
+  const ids = [...new Set(lista(daNota).map((e) => e.product_id))];
+  return ids.flatMap((id) => {
+    const produto = lista(produtos).find((p) => mesmoId(p.id, id));
+    const agora = ultimaCompra(lista(daNota).filter((e) => mesmoId(e.product_id, id)));
+    if (!produto || !agora) return [];
+    const antes = ultimaCompra(lista(compras).filter((e) => mesmoId(e.product_id, id) && !mesmoId(e.nota_fiscal_id, notaId)));
+    const item = {
+      produto, precoAntes: antes?.preco ?? null, precoAgora: agora.preco, variacao: null,
+      data: agora.data, dataMaisRecente: null,
+      duvida: produtosEmDuvida.has(produto.id) || (!!antes && saltoSuspeito(agora.preco, antes.preco)),
+    };
+    if (!antes) return [{ ...item, situacao: "primeira" }];
+    if (compararRecencia(antes, agora) > 0) return [{ ...item, situacao: "antiga", dataMaisRecente: antes.data }];
+    if (praticamenteIgual(agora.preco, antes.preco)) return [{ ...item, situacao: "igual" }];
+    const variacao = ((agora.preco - antes.preco) / antes.preco) * 100;
+    return [{ ...item, variacao, situacao: variacao > 0 ? "subiu" : "baixou" }];
+  });
+}
+
+/**
+ * Custo de 1 unidade da ficha pelo preço da compra (que está na unidade do
+ * estoque), ou `null` quando a unidade não converte com certeza.
+ */
+export function custoPelaCompra(unidade, produto, preco) {
+  const fator = fatorSeguroParaEstoque(unidade, produto);
+  if (fator === null) return null;
+  const custo = Math.round(numero(preco) * fator * 1e6) / 1e6;
+  return custo > 0 ? custo : null;
+}
+
+/** Por que o custo não pode mudar sozinho, ou `null` quando pode. */
+function motivoParaConferir(para, de, item) {
+  if (item.duvida) return "preco";
+  if (para === null) return "unidade";
+  return de > 0 && saltoSuspeito(para, de) ? "custo" : null;
+}
+
+/** O que fazer com um ingrediente da ficha: `{ para }`, `{ motivo }` ou `null` (nada). */
+function avaliarIngrediente(ing, item) {
+  const para = custoPelaCompra(ing.unidade, item.produto, item.precoAgora);
+  const de = numero(ing.custoUnit);
+  if (para !== null && de > 0 && praticamenteIgual(para, de)) return null;
+  const motivo = motivoParaConferir(para, de, item);
+  if (!motivo) return { para };
+  // Preço igual ao da última compra: a conferência já foi pedida quando ele mudou.
+  return item.situacao === "igual" ? null : { motivo };
+}
+
+const comCusto = (ing, para) => ({ ...ing, custoUnit: String(para) });
+
+/**
+ * Os pratos cujo custo muda com esta nota, com o custo da porção antes e
+ * depois, e os ingredientes que alguém precisa conferir antes de mudar.
+ */
+export function efeitoNasFichas({ itens, fichas, produtos }) {
+  const pratos = [];
+  const conferir = new Map();
+  const valem = lista(itens).filter((i) => i.situacao !== "antiga");
+  for (const ficha of lista(fichas)) {
+    const nome = lista(produtos).find((p) => mesmoId(p.id, ficha.produtoId))?.name || ficha.nome || "Prato sem nome";
+    const mudancas = [];
+    const ingredientes = (ficha.ingredientes ?? []).map((ing) => {
+      const item = valem.find((i) => mesmoId(i.produto.id, ing?.produtoId));
+      const efeito = item ? avaliarIngrediente(ing, item) : null;
+      if (!efeito) return ing;
+      if (efeito.motivo) {
+        const unidade = String(ing.unidade ?? "").trim();
+        const chave = JSON.stringify([item.produto.id, efeito.motivo, unidade]);
+        const aviso = conferir.get(chave)
+          ?? { ingrediente: item.produto.name, motivo: efeito.motivo, unidade, unidadeEstoque: labelEstoque(item.produto), pratos: [] };
+        if (!aviso.pratos.includes(nome)) aviso.pratos.push(nome);
+        conferir.set(chave, aviso);
+        return ing;
+      }
+      mudancas.push({ produtoId: ing.produtoId, unidade: ing.unidade, de: ing.custoUnit, para: efeito.para });
+      return comCusto(ing, efeito.para);
+    });
+    if (mudancas.length > 0) {
+      pratos.push({
+        fichaId: ficha.id, nome, mudancas,
+        custoAntes: custoDaFicha(ficha), custoDepois: custoDaFicha({ ...ficha, ingredientes }),
+      });
+    }
+  }
+  return { pratos, conferir: [...conferir.values()] };
+}
+
+/** Quantas fichas usam o produto. */
+export function quantosPratosUsam(fichas, produtoId) {
+  return lista(fichas).filter((f) => (f.ingredientes ?? []).some((ing) => mesmoId(ing?.produtoId, produtoId))).length;
+}
+
+/**
+ * Põe os custos confirmados na lista de fichas RELIDA do banco. Só troca o
+ * ingrediente que continua como a pessoa viu na tela (mesma unidade e mesmo
+ * custo): o que outra pessoa mudou no meio do caminho fica como ela deixou.
+ *
+ * @returns {{ fichas: object[], atualizados: string[], deFora: string[], mudou: boolean }}
+ */
+export function aplicarNovosCustos(fichas, pratosEscolhidos) {
+  const atualizados = [];
+  const deFora = [];
+  let mudou = false;
+  const novas = [...(fichas ?? [])];
+  for (const prato of pratosEscolhidos) {
+    const posicao = novas.findIndex((f) => mesmoId(f?.id, prato.fichaId));
+    const ficha = novas[posicao];
+    const pendentes = new Set(prato.mudancas);
+    let trocou = false;
+    const ingredientes = (ficha?.ingredientes ?? []).map((ing) => {
+      const m = prato.mudancas.find((x) => mesmoId(x.produtoId, ing?.produtoId) && x.unidade === ing.unidade
+        && [String(x.de ?? ""), String(x.para)].includes(String(ing.custoUnit ?? "")));
+      if (!m) return ing;
+      pendentes.delete(m);
+      // Já está com o custo novo: a gravação de antes chegou e a resposta não.
+      if (String(ing.custoUnit) === String(m.para)) return ing;
+      trocou = true;
+      return comCusto(ing, m.para);
+    });
+    if (trocou) { novas[posicao] = { ...ficha, ingredientes }; mudou = true; }
+    (pendentes.size === 0 ? atualizados : deFora).push(prato.nome);
+  }
+  return { fichas: novas, atualizados, deFora, mudou };
+}
+
+const UNIDADE_MAIOR = { g: "kg", ml: "litro" };
+const REAIS_COM_MILESIMOS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+/** Preço por grama ou mililitro sai por quilo ou litro, senão viraria "R$ 0,04". */
+function naUnidadeDeLer(preco, unidade) {
+  const maior = UNIDADE_MAIOR[String(unidade ?? "").trim().toLowerCase()];
+  const valor = maior ? preco * 1000 : preco;
+  const texto = valor < 0.1 ? REAIS_COM_MILESIMOS.format(valor).replace(/\u00A0/g, " ") : formatarReais(valor);
+  return { texto, unidade: maior ?? unidade };
+}
+
+/** "R$ 42,00 por kg". */
+export function precoPorUnidade(preco, unidade) {
+  const p = naUnidadeDeLer(preco, unidade);
+  return `${p.texto} por ${p.unidade}`;
+}
+
+/** "De R$ 40,00 para R$ 42,00 por kg". */
+export function deParaPorUnidade(antes, agora, unidade) {
+  return `De ${naUnidadeDeLer(antes, unidade).texto} para ${precoPorUnidade(agora, unidade)}`;
+}

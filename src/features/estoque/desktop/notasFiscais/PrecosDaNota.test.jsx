@@ -1,0 +1,325 @@
+// @vitest-environment jsdom
+// Rodada 233: o quadro que aparece depois de importar a nota do fornecedor,
+// percorrido pela tela inteira (nota digitada e XML), e não pelo componente solto.
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+
+const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
+
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  mockSupabase.current = createMockSupabase();
+  return { supabase: mockSupabase.current };
+});
+
+import { setAppMock } from "@/test/mockApp";
+import NotasFiscaisTab from "../NotasFiscaisTab";
+
+const FORNECEDOR = { id: "f1", nome: "Distribuidora Sul", cnpj: null };
+const QUEIJO = { id: 1, name: "Queijo Mussarela", unidade_estoque: "kg", category: "Insumo" };
+const PIZZA = { id: 10, name: "Pizza Margherita", unidade_estoque: "un", category: "Pizzas", price: 50 };
+const MISTO = { id: 11, name: "Misto Quente", unidade_estoque: "un", category: "Lanches", price: 14 };
+
+const ingredienteQueijo = (extra = {}) => ({ produtoId: 1, nome: "Queijo", qtd: "200", unidade: "g", custoUnit: "0.04", ...extra });
+const FICHAS = [
+  { id: "fp", produtoId: 10, nome: "Pizza", rendimento: "1", preparo: "Assar.", ingredientes: [ingredienteQueijo()] },
+  { id: "fm", produtoId: 11, nome: "Misto", rendimento: "1", preparo: "", ingredientes: [ingredienteQueijo({ qtd: "50" })] },
+];
+
+const DA_NOTA = { product_id: 1, nota_fiscal_id: "nf1", quantidade: 10, preco_unitario: 42, data_entrada: "2026-12-20", created_at: "2026-12-20T15:00:00Z" };
+const ANTERIOR = { ...DA_NOTA, nota_fiscal_id: "nf0", preco_unitario: 40, data_entrada: "2026-12-01", created_at: "2026-12-01T15:00:00Z" };
+
+let banco;
+let gravadas;
+
+/** O banco falso: `fichas` é o que está gravado agora, e o salvamento troca. */
+function prepararBanco(extra = {}) {
+  banco = { daNota: [DA_NOTA], compras: [ANTERIOR], fichas: FICHAS, erroCompras: null, erroFichas: null, erroGravar: null, ...extra };
+  gravadas = [];
+  const sb = mockSupabase.current;
+  sb.setRpcResult("importar_nota_fiscal", { data: [{ nota_id: "nf1", produto_id: 1, quantidade: 12, minimo: 5 }], error: null });
+  sb.setTableHandler("estoque_entradas", () => ({ data: banco.daNota, error: null }));
+  sb.setTableHandler("products", () => (banco.erroCompras
+    ? { data: null, error: banco.erroCompras }
+    : { data: [{ id: 1, estoque_entradas: banco.compras }], error: null }));
+  sb.setTableHandler("config", ({ method, args }) => {
+    if (method === "upsert") {
+      if (banco.erroGravar) return { data: null, error: banco.erroGravar };
+      gravadas.push(args[0]);
+      banco.fichas = args[0].value;
+      return { data: null, error: null };
+    }
+    return banco.erroFichas ? { data: null, error: banco.erroFichas } : { data: { key: "fichas_tecnicas", value: banco.fichas }, error: null };
+  });
+}
+
+let aoAtualizarFichas;
+let aoAbrirFichas;
+
+const montar = () => render(
+  <NotasFiscaisTab fornecedores={[FORNECEDOR]} onAddFornecedor={vi.fn()} onFichasAtualizadas={aoAtualizarFichas} onAbrirFichas={aoAbrirFichas} />,
+);
+
+async function vincularEConfirmar() {
+  fireEvent.change(await screen.findByPlaceholderText(/buscar produto/i), { target: { value: "Queijo" } });
+  fireEvent.mouseDown(screen.getByText("Queijo Mussarela"));
+  fireEvent.click(screen.getByRole("button", { name: /ver preview/i }));
+  await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /confirmar importação/i })); });
+  await screen.findByText(/nota importada com sucesso/i);
+}
+
+/** Digita a nota à mão e confirma, até a tela de sucesso. */
+async function importarNotaDigitada() {
+  montar();
+  fireEvent.click(await screen.findByRole("button", { name: /nova nota manual/i }));
+  fireEvent.change(screen.getByPlaceholderText(/buscar fornecedor cadastrado/i), { target: { value: "Distribuidora" } });
+  fireEvent.mouseDown(screen.getByText("Distribuidora Sul"));
+  fireEvent.change(screen.getByPlaceholderText("000000"), { target: { value: "123" } });
+  fireEvent.change(screen.getByPlaceholderText(/ex: farinha de trigo/i), { target: { value: "QUEIJO MUSS" } });
+  fireEvent.change(screen.getByPlaceholderText("0"), { target: { value: "10" } });
+  fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
+  await vincularEConfirmar();
+}
+
+const XML = `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe3526">
+  <ide><nNF>77</nNF><serie>1</serie><dhEmi>2026-12-20T10:00:00-03:00</dhEmi></ide>
+  <emit><CNPJ>1</CNPJ><xNome>Distribuidora Sul</xNome></emit>
+  <det nItem="1"><prod><cProd>Q1</cProd><xProd>QUEIJO MUSS</xProd><uCom>KG</uCom><qCom>10</qCom><vUnCom>42</vUnCom><vProd>420</vProd></prod></det>
+  <total><ICMSTot><vNF>420</vNF></ICMSTot></total></infNFe></NFe></nfeProc>`;
+
+const botaoAtualizar = () => screen.getByRole("button", { name: /atualizar o custo/i });
+
+beforeEach(() => {
+  mockSupabase.current.reset();
+  aoAtualizarFichas = vi.fn();
+  aoAbrirFichas = vi.fn();
+  setAppMock({ products: [QUEIJO, PIZZA, MISTO] });
+  prepararBanco();
+});
+
+describe("quadro do que mudou de preço depois da nota", () => {
+  it("mostra de quanto para quanto, quanto subiu, quantos pratos usam e o custo antes e depois", async () => {
+    await importarNotaDigitada();
+    expect(await screen.findByRole("heading", { name: "O que mudou de preço nesta nota" })).toBeInTheDocument();
+    expect(screen.getByText("De R$ 40,00 para R$ 42,00 por kg")).toBeInTheDocument();
+    expect(screen.getByText("Subiu 5%")).toBeInTheDocument();
+    expect(screen.getByText("2 pratos usam")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Pizza Margherita.*de R\$ 8,00 para R\$ 8,40/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Misto Quente.*de R\$ 2,00 para R\$ 2,10/ })).toBeChecked();
+    // Diz o que o número é, e o que não muda.
+    expect(screen.getByText(/sem frete, impostos e descontos/i)).toBeInTheDocument();
+    expect(screen.getByText(/o preço de venda continua o mesmo/i)).toBeInTheDocument();
+    // Nada foi gravado antes da confirmação.
+    expect(gravadas).toEqual([]);
+  });
+
+  it("a nota que veio pelo XML mostra o mesmo quadro", async () => {
+    mockSupabase.current.setTableHandler("notas_fiscais", () => ({ data: null, error: null }));
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /importar xml/i }));
+    const arquivo = { name: "nota.xml", arrayBuffer: async () => new TextEncoder().encode(XML).buffer };
+    await act(async () => { fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [arquivo] } }); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /continuar/i })); });
+    await vincularEConfirmar();
+    expect(await screen.findByText("De R$ 40,00 para R$ 42,00 por kg")).toBeInTheDocument();
+    expect(botaoAtualizar()).toBeEnabled();
+  });
+
+  it("um toque atualiza o custo dos pratos marcados, e o desmarcado fica como estava", async () => {
+    await importarNotaDigitada();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Misto Quente/ }));
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+
+    expect(await screen.findByText("Custo de 1 prato atualizado.")).toBeInTheDocument();
+    expect(gravadas).toEqual([{ key: "fichas_tecnicas", value: [
+      { ...FICHAS[0], ingredientes: [ingredienteQueijo({ custoUnit: "0.042" })] }, FICHAS[1],
+    ] }]);
+    // A tela da Ficha Técnica recebe a lista nova: sem isto, salvar uma ficha
+    // em seguida gravaria por cima com o custo velho.
+    expect(aoAtualizarFichas).toHaveBeenCalledWith(gravadas[0].value);
+    expect(screen.queryByRole("button", { name: /atualizar o custo/i })).not.toBeInTheDocument();
+  });
+
+  it("relê as fichas antes de gravar e não apaga o que outra pessoa mudou enquanto isso", async () => {
+    await importarNotaDigitada();
+    await screen.findByRole("checkbox", { name: /Pizza Margherita/ });
+    const nova = { id: "fx", produtoId: 99, nome: "Lasanha", rendimento: "4", preparo: "", ingredientes: [] };
+    banco.fichas = [{ ...FICHAS[0], preparo: "Assar por 12 minutos." }, FICHAS[1], nova];
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+
+    await screen.findByText("Custo de 2 pratos atualizado.");
+    const { value } = gravadas[0];
+    expect(value).toHaveLength(3);
+    expect(value[0]).toMatchObject({ preparo: "Assar por 12 minutos.", ingredientes: [{ custoUnit: "0.042" }] });
+    expect(value[2]).toEqual(nova);
+  });
+
+  it("a ficha que mudou de custo em outro aparelho fica como está lá, e a tela diz qual", async () => {
+    await importarNotaDigitada();
+    await screen.findByRole("checkbox", { name: /Pizza Margherita/ });
+    banco.fichas = [{ ...FICHAS[0], ingredientes: [ingredienteQueijo({ custoUnit: "0.05" })] }, FICHAS[1]];
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+
+    await screen.findByText("Custo de 1 prato atualizado.");
+    expect(screen.getByText(/Pizza Margherita.*mudou em outro aparelho/)).toBeInTheDocument();
+    expect(gravadas[0].value[0].ingredientes[0].custoUnit).toBe("0.05");
+  });
+
+  it("se todas as fichas mudaram em outro aparelho, não grava a lista à toa", async () => {
+    await importarNotaDigitada();
+    await screen.findByRole("checkbox", { name: /Pizza Margherita/ });
+    banco.fichas = [];
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+    expect(await screen.findByText(/As fichas de Pizza Margherita e Misto Quente mudaram em outro aparelho/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Custo de .* atualizado/)).not.toBeInTheDocument();
+    expect(gravadas).toEqual([]);
+  });
+
+  it("sem nenhum prato marcado, o botão não deixa atualizar", async () => {
+    await importarNotaDigitada();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Misto Quente/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Pizza Margherita/ }));
+    expect(botaoAtualizar()).toBeDisabled();
+  });
+
+  it("recusa ao gravar avisa, mantém a lista e deixa tentar de novo", async () => {
+    prepararBanco({ erroGravar: { message: "permission denied" } });
+    await importarNotaDigitada();
+    await screen.findByRole("checkbox", { name: /Pizza Margherita/ });
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/não deu para atualizar o custo dos pratos/i);
+    expect(aoAtualizarFichas).not.toHaveBeenCalled();
+
+    banco.erroGravar = null;
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+    expect(await screen.findByText("Custo de 2 pratos atualizado.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("a releitura que falha não grava nada", async () => {
+    await importarNotaDigitada();
+    await screen.findByRole("checkbox", { name: /Pizza Margherita/ });
+    banco.erroFichas = { message: "sem rede" };
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/não deu para atualizar/i);
+    expect(gravadas).toEqual([]);
+  });
+
+  it("se a leitura das compras falhar, a nota continua importada e dá para comparar de novo", async () => {
+    prepararBanco({ erroCompras: { message: "sem rede" } });
+    await importarNotaDigitada();
+    expect(await screen.findByText(/a nota foi importada normalmente, só não deu para comparar os preços/i)).toBeInTheDocument();
+    expect(screen.getByText(/nota importada com sucesso/i)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/nenhum preço mudou/i)).not.toBeInTheDocument();
+
+    banco.erroCompras = null;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /comparar de novo/i })); });
+    expect(await screen.findByText("Subiu 5%")).toBeInTheDocument();
+  });
+
+  it("leitura que volta vazia, com a nota recém-gravada, é falha, e não preço igual", async () => {
+    prepararBanco({ daNota: [] });
+    await importarNotaDigitada();
+    expect(await screen.findByText(/só não deu para comparar os preços/i)).toBeInTheDocument();
+  });
+
+  it("sem mudança de preço e com a ficha em dia, é só uma frase", async () => {
+    prepararBanco({ daNota: [{ ...DA_NOTA, preco_unitario: 40 }] });
+    await importarNotaDigitada();
+    expect(await screen.findByText("Nenhum preço mudou desde a última compra.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /mudou de preço/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /atualizar o custo/i })).not.toBeInTheDocument();
+  });
+
+  it("primeira compra não aparece como aumento, mas a ficha atrasada pode ser atualizada", async () => {
+    prepararBanco({ compras: [] });
+    await importarNotaDigitada();
+    expect(await screen.findByRole("heading", { name: "Custo dos pratos com o preço desta nota" })).toBeInTheDocument();
+    expect(screen.queryByText(/subiu/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Pizza Margherita.*de R\$ 8,00 para R\$ 8,40/ })).toBeChecked();
+  });
+
+  it("preço que mudou sem nenhum prato ligado mostra só a mudança", async () => {
+    prepararBanco({ fichas: [] });
+    await importarNotaDigitada();
+    expect(await screen.findByText("Subiu 5%")).toBeInTheDocument();
+    expect(screen.getByText("Nenhum prato usa")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /atualizar o custo/i })).not.toBeInTheDocument();
+  });
+
+  it("nota antiga importada depois diz por que o custo não muda", async () => {
+    prepararBanco({ daNota: [{ ...DA_NOTA, data_entrada: "2026-10-01", created_at: "2026-12-22T15:00:00Z" }] });
+    await importarNotaDigitada();
+    expect(await screen.findByText(/Queijo Mussarela já tem compra mais recente que esta nota, de 01\/12\/2026/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /atualizar o custo/i })).not.toBeInTheDocument();
+  });
+
+  it("unidade que não converte pede conferência, não entra na atualização e leva à Ficha Técnica", async () => {
+    prepararBanco({ fichas: [FICHAS[0], { ...FICHAS[1], ingredientes: [ingredienteQueijo({ qtd: "2", unidade: "fatia", custoUnit: "0.8" })] }] });
+    await importarNotaDigitada();
+    expect(await screen.findByText(/a ficha usa “fatia” e o estoque usa “kg”/)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Misto Quente/ })).not.toBeInTheDocument();
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+    await screen.findByText("Custo de 1 prato atualizado.");
+    expect(gravadas[0].value[1].ingredientes[0].custoUnit).toBe("0.8");
+
+    fireEvent.click(screen.getByRole("button", { name: /abrir ficha técnica/i }));
+    expect(aoAbrirFichas).toHaveBeenCalled();
+  });
+
+  it("preço que saltou demais pede conferência da nota e não mexe em prato nenhum", async () => {
+    prepararBanco({ daNota: [{ ...DA_NOTA, preco_unitario: 420 }] });
+    await importarNotaDigitada();
+    expect(await screen.findByText("Subiu 950%")).toBeInTheDocument();
+    expect(screen.getByText(/mudança grande demais, confira a quantidade e o fator desta nota/i)).toBeInTheDocument();
+    expect(screen.getByText(/o preço desta nota parece errado/i)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /atualizar o custo/i })).not.toBeInTheDocument();
+  });
+
+  it("fator esquecido (KG na nota, grama no estoque) não vira custo mil vezes maior, nem na primeira compra e com a ficha sem custo", async () => {
+    setAppMock({ products: [{ ...QUEIJO, unidade_estoque: "g" }, PIZZA, MISTO] });
+    prepararBanco({ compras: [], fichas: [{ ...FICHAS[0], ingredientes: [ingredienteQueijo({ custoUnit: "" })] }] });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /nova nota manual/i }));
+    fireEvent.change(screen.getByPlaceholderText(/buscar fornecedor cadastrado/i), { target: { value: "Distribuidora" } });
+    fireEvent.mouseDown(screen.getByText("Distribuidora Sul"));
+    fireEvent.change(screen.getByPlaceholderText("000000"), { target: { value: "123" } });
+    fireEvent.change(screen.getByPlaceholderText(/ex: farinha de trigo/i), { target: { value: "QUEIJO MUSS" } });
+    fireEvent.change(screen.getByPlaceholderText("0"), { target: { value: "10" } });
+    fireEvent.change(screen.getByPlaceholderText("KG"), { target: { value: "KG" } });
+    fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
+    await vincularEConfirmar();
+    expect(await screen.findByText(/o preço desta nota parece errado/i)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("pratos que já estão com o custo da compra dizem isso", async () => {
+    prepararBanco({ fichas: [{ ...FICHAS[0], ingredientes: [ingredienteQueijo({ custoUnit: "0.042" })] }] });
+    await importarNotaDigitada();
+    expect(await screen.findByText("O custo dos pratos já está com esse preço.")).toBeInTheDocument();
+  });
+
+  it("nota sem produto vinculado não mostra quadro nem lê preço", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /nova nota manual/i }));
+    fireEvent.change(screen.getByPlaceholderText(/buscar fornecedor cadastrado/i), { target: { value: "Distribuidora" } });
+    fireEvent.mouseDown(screen.getByText("Distribuidora Sul"));
+    fireEvent.change(screen.getByPlaceholderText("000000"), { target: { value: "123" } });
+    fireEvent.change(screen.getByPlaceholderText(/ex: farinha de trigo/i), { target: { value: "SACOLA" } });
+    fireEvent.change(screen.getByPlaceholderText("0"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /ver preview/i }));
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /confirmar importação/i })); });
+    await screen.findByText(/nota importada com sucesso/i);
+    await waitFor(() => expect(screen.queryByText(/comparando os preços/i)).not.toBeInTheDocument());
+    expect(screen.queryByText(/preço/i)).not.toBeInTheDocument();
+    expect(mockSupabase.current.calls.filter((c) => c.table === "estoque_entradas")).toHaveLength(0);
+  });
+});

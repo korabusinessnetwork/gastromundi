@@ -11,11 +11,11 @@ import NotaAssistenteXml from "./notasFiscais/NotaAssistenteXml";
 import NotaLista from "./notasFiscais/NotaLista";
 import "./NotasFiscaisTab.css";
 
-export default function NotasFiscaisTab({ fornecedores = [], onAddFornecedor }) {
+export default function NotasFiscaisTab({ fornecedores = [], onAddFornecedor, onFichasAtualizadas, onAbrirFichas }) {
   const nf = useNotasFiscais({ fornecedores, onAddFornecedor });
 
   if (nf.view === "manual") return <NotaManual nf={nf} />;
   if (nf.view === "detalhe" && nf.notaDetalhe) return <NotaDetalhe nf={nf} />;
-  if (nf.view === "wizard") return <NotaAssistenteXml nf={nf} />;
+  if (nf.view === "wizard") return <NotaAssistenteXml nf={nf} onFichasAtualizadas={onFichasAtualizadas} onAbrirFichas={onAbrirFichas} />;
   return <NotaLista nf={nf} />;
 }

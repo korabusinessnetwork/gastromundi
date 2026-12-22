@@ -11,10 +11,11 @@ import {
 } from "react-icons/lu";
 import Stepper from "./Stepper";
 import VinculaRow from "./VinculaRow";
+import PrecosDaNota from "./PrecosDaNota";
 import { fmtDt, fmtR, fmtCnpj } from "./apoio";
 
 // Assistente que importa a nota pelo XML, em passos.
-export default function NotaAssistenteXml({ nf }) {
+export default function NotaAssistenteXml({ nf, onFichasAtualizadas, onAbrirFichas }) {
   const {
     setView, products, step, setStep, parsed, xmlErro, checkingDup, duplicadaEm, dupErro, itensVinc, saving, saveErro, importOk, dragOver, setDragOver, fileRef, fromManual, showFornPopup, setShowFornPopup, fornSaving, salvarNovoFornecedor, startWizard, startManual, processFile, handleDrop, avancarStep2, updateItem, vinculados, naoVinculados, semQuantidade, handleConfirmar,
   } = nf;
@@ -324,6 +325,9 @@ export default function NotaAssistenteXml({ nf }) {
                 {fromManual ? "Nova nota manual" : "Importar outra"}
               </button>
             </div>
+            {importOk.itens.length > 0 && (
+              <PrecosDaNota notaId={importOk.notaId} itens={importOk.itens} onFichasAtualizadas={onFichasAtualizadas} onAbrirFichas={onAbrirFichas} />
+            )}
           </div>
         )}
       </div>
