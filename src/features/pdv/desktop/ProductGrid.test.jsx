@@ -220,3 +220,24 @@ describe("ProductGrid, só o botão Categorias", () => {
     expect(screen.queryByRole("button", { name: /Mostrando/ })).not.toBeInTheDocument();
   });
 });
+
+// O realce do toque some depois de 150 ms. Se o cartão sai da tela antes (troca
+// de comanda, fim do teste), o temporizador não pode ficar pendente: na suíte
+// ele disparava depois de o ambiente fechar ("window is not defined").
+describe("ProductGrid, realce do toque", () => {
+  const COCA = { id: 40, name: "Coca-Cola Lata", price: 7, category: "Bebidas", active: true };
+  const COMBO = { id: 41, nome: "Combo Lanche", preco_total: 20, item_principal_id: null, itens: [] };
+
+  it("não deixa temporizador pendente quando o cartão sai da tela", () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(<ProductGrid products={[COCA]} combos={[COMBO]} onAdd={vi.fn()} />);
+      fireEvent.click(screen.getByText("Coca-Cola Lata"));
+      fireEvent.click(screen.getByText("Combo Lanche"));
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

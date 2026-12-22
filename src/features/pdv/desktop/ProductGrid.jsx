@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { montarItemCombo, montarItemProdutoEscolhas, itensQueVemNoCombo } from "@/features/cardapio/regras/combos";
@@ -210,13 +210,26 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
   );
 }
 
-function ProdutoCard({ product, temEscolhas, qtdNoPedido, onSelecionar }) {
+// Realce do toque no cartão por 150 ms. O temporizador é limpo quando o cartão
+// sai da tela, para não disparar depois (na suíte, depois de o ambiente fechar).
+function useRealceDoToque() {
   const [pressed, setPressed] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const realcar = () => {
+    setPressed(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setPressed(false), 150);
+  };
+  return [pressed, realcar];
+}
+
+function ProdutoCard({ product, temEscolhas, qtdNoPedido, onSelecionar }) {
+  const [pressed, realcar] = useRealceDoToque();
 
   const handleClick = () => {
-    setPressed(true);
+    realcar();
     onSelecionar(product);
-    setTimeout(() => setPressed(false), 150);
   };
 
   return (
@@ -245,12 +258,11 @@ function ProdutoCard({ product, temEscolhas, qtdNoPedido, onSelecionar }) {
 }
 
 function ComboCard({ combo, produto, onSelecionar }) {
-  const [pressed, setPressed] = useState(false);
+  const [pressed, realcar] = useRealceDoToque();
 
   const handleClick = () => {
-    setPressed(true);
+    realcar();
     onSelecionar(combo, produto);
-    setTimeout(() => setPressed(false), 150);
   };
 
   // Composição exibida: produtos adicionais do catálogo primeiro, depois

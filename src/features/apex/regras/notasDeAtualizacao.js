@@ -25,6 +25,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     itens: [
       { tipo: "corrigido", texto: "Na comanda, o preço do produto com nome comprido não passa mais para fora do cartão, mesmo com o cardápio grande." },
       { tipo: "melhoria", texto: "Na comanda, as categorias ficam só no botão Categorias. A categoria escolhida aparece ao lado dele, e um toque nela volta a mostrar todos os produtos." },
+      { tipo: "interno", texto: "O realce do toque no cartão do produto não fica mais rodando depois de o cartão sair da tela." },
       { tipo: "melhoria", texto: "O Jarvas passa a responder só sobre o seu estabelecimento e sobre como usar o sistema. Pergunta de outro assunto não é respondida e conta no limite do dia, e o painel avisa isso antes." },
       { tipo: "melhoria", texto: "Quando a pergunta é sobre uma tela do sistema, o Jarvas explica o caminho com os nomes que aparecem na tela." },
       { tipo: "melhoria", texto: "Quando o Jarvas fica fora do ar por um problema na conta da IA, a tela diz isso, sem pedir para tentar de novo, e a equipe de suporte é avisada." },
