@@ -165,6 +165,37 @@ diferentes na Sefaz, então a troca é feita na tela, junto com o ambiente.
 
 ---
 
+## 7. Emissor por provedor (Brasil NFe), só quando a Kora escolher (rodada 240, decisão 055)
+
+O caminho direto (blocos 0 a 6) continua o padrão. Um estabelecimento passa a emitir pela Brasil NFe só
+quando a plataforma escolhe no Console. Passo a passo completo e mapa de campos em
+`docs/07_APIS/brasilnfe.md`. A decisão 054 continua valendo: nenhuma nota, nem de teste, até haver
+cliente real.
+
+- [ ] Conta da Kora contratada na Brasil NFe e os pontos a confirmar com o fornecedor respondidos (RS
+      atendido, contingência offline, `IdentificadorInterno` repetido, webhook, homologação gratuita,
+      desconto por volume).
+- [ ] Segredo `BRASILNFE_USER_TOKEN` guardado nas funções (`supabase secrets set`); `BRASILNFE_URL` só se
+      for outra base, e sempre https.
+- [ ] Migration `supabase/migrations/20270240_provedor_fiscal.sql` aplicada; a conferência no fim dela
+      passou sem erro.
+- [ ] Funções publicadas: `provedor-fiscal` (nova), `emitir-nfce`, `reenviar-nfce`, `cancelar-nfce` e
+      `inutilizar-nfce`.
+- [ ] Configuração fiscal do estabelecimento completa (blocos 3 e 4: certificado, senha, CSC e ID do CSC,
+      IE, endereço, regime).
+- [ ] No Console, o super-admin escolhe a Brasil NFe para o estabelecimento (recusa se houver nota
+      esperando envio).
+- [ ] O dono aperta **Cadastrar no emissor** (Configuração fiscal, Emissor de notas) e a situação fica
+      "cadastrada". Recusa mostra o que falta, ou a mensagem do provedor.
+- [ ] Homologação primeiro (`ambiente = 2`), com o CSC de homologação. Para produção, trocar ambiente e CSC
+      e cadastrar de novo: a emissão recusa se o ambiente da configuração não for o do cadastro.
+- [ ] Conferir: sem cadastro, a emissão recusa sem gastar número; a nota autorizada reimprime e o cupom
+      sai com o QR Code do XML autorizado; com a internet do provedor fora, a nota fica pendente e o reenvio
+      consulta antes de mandar de novo.
+- [ ] Para voltar para a Sefaz direta: o super-admin escolhe "sefaz" no Console, sem nota pendente.
+
+---
+
 ## Referência rápida — cStat que importam
 
 | Serviço         | Sucesso        | Observação                                  |
@@ -178,7 +209,8 @@ diferentes na Sefaz, então a troca é feita na tela, junto com o ambiente.
 - **Núcleos puros:** `src/features/fiscal/regras/nfce*.js` (montagem/validação de XML, SOAP, assinatura, desfechos) — testáveis, sem segredo.
 - **Assinatura/transmissão (Edge):** `supabase/functions/_shared/nfceTransmissao.ts` (único lugar com `node-forge` + chave privada).
 - **Edge Functions:** `supabase/functions/{emitir,reenviar,cancelar,inutilizar}-nfce/` e `supabase/functions/certificado-fiscal/` (recebe certificado e CSC, preenche a configuração).
-- **Cofre por estabelecimento:** `supabase/functions/_shared/credenciaisFiscais.ts` (`carregarCredenciaisDoEmitente`).
+- **Cofre por estabelecimento:** `supabase/functions/_shared/credenciaisFiscais.ts` (`carregarCredenciaisDoEmitente`; e, para o emissor por provedor, `carregarTokenDoProvedor`).
+- **Emissor por provedor:** `supabase/functions/_shared/provedorFiscal.ts` (adaptador da Brasil NFe), `src/features/fiscal/regras/provedores/brasilNfe.js` (tradução), `supabase/functions/provedor-fiscal/` e o `pelaBrasilNfe.ts` de cada função de nota.
 - **Preenchimento automático:** `src/features/fiscal/regras/preenchimentoFiscal.js` e `src/features/fiscal/regras/enderecosSefaz.js`.
 - **Front:** `src/features/fiscal/dados/fiscal.js` (chamadas às Edge), `src/features/fiscal/desktop/` (PainelFiscal, CancelarNfce, InutilizarNumeracao, histórico).
 - **Config do tenant:** `src/features/fiscal/dados/fiscalConfigRepo.js` + `src/features/fiscal/regras/validarConfigFiscal.js` (allow-list de escrita, sem segredo).

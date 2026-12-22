@@ -23,7 +23,8 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { transmitirSefazRS } from "../_shared/nfceTransmissao.ts";
-import { carregarCredenciaisDoEmitente } from "../_shared/credenciaisFiscais.ts";
+import { carregarCredenciaisDoEmitente, lerProvedorDoEstabelecimento } from "../_shared/credenciaisFiscais.ts";
+import { reenviarPelaBrasilNfe } from "./pelaBrasilNfe.ts";
 import {
   decidirAcesso,
   mensagemRecusa,
@@ -115,6 +116,20 @@ Deno.serve(async (req: Request) => {
     const enderecosSefaz = enderecosDaSefaz(config.uf, config.ambiente);
     if (!enderecosSefaz) return json({ error: "Emissão de NFC-e ainda não disponível para a UF do estabelecimento. Fale com o suporte." }, 412);
     config.url_autorizacao = enderecosSefaz.url_autorizacao;
+
+    // Emissor de notas por provedor (rodada 240): com 'sefaz' (o padrão)
+    // nada abaixo muda; com 'brasilnfe', a fila do emissor é conciliada
+    // consultando antes de reenviar (reenviar-nfce/pelaBrasilNfe.ts).
+    const provedorFiscal = await lerProvedorDoEstabelecimento(supabase);
+    if (provedorFiscal === null) {
+      return json({ error: "Falha ao ler o emissor de notas do estabelecimento." }, 500);
+    }
+    if (provedorFiscal === "brasilnfe") {
+      const r = await reenviarPelaBrasilNfe({
+        supabase, config, limite: LIMITE_LOTE, reivindicar: reivindicarLinha, atualizar: atualizarLinha,
+      });
+      return json(r.corpo, r.status);
+    }
 
     // ── 3. Segredos do tenant (só do Vault/env — nunca do app) ────────
     // Certificado DO ESTABELECIMENTO de quem chamou (cofre por tenant), aberto
