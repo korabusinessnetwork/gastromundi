@@ -106,7 +106,20 @@ Aqui você monta o cardápio da casa: produtos com preço e categoria, insumos e
 5. Para voltar a vender, clique de novo no botão. Ele volta para "À venda".
 
 **Se der errado:** aparece uma faixa vermelha "Não deu para desabilitar "Nome". Nada foi alterado. Tente de novo." A faixa fica até você fechar no X. Tente de novo.
-**Atenção:** em insumo e item de produção o botão mostra "Uso interno" em vez de "À venda". Desabilitar um deles tira o item da ficha técnica e dos avisos de estoque. Eles nunca vão ao caixa.
+**Atenção:** em insumo e item de produção o botão mostra "Uso interno" em vez de "À venda". Desabilitar um deles tira o item da ficha técnica e dos avisos de estoque. Eles nunca vão ao caixa. Se o botão mostra "Acabou", o produto está ligado, mas a cozinha avisou que acabou (veja o próximo tutorial). Clicar nele desabilita de vez.
+
+## Ver e desfazer o "Acabou" da cozinha no cadastro
+
+**Para quem:** ver: Administrador e Gerente. O botão "Voltou" aparece só para quem tem a permissão "Cozinha (KDS)".
+**Onde:** "Cadastro Produtos", aba "Produtos", e dentro da janela do produto em edição.
+
+1. Na lista, o produto que a cozinha avisou que acabou mostra "Acabou" na coluna "Situação", em vez de "À venda".
+2. Na linha aparece o quadro **"Acabou, fora da venda"**, com quem avisou e a hora (ex.: "Bea avisou às 19:40") e até quando ("Só hoje, volta sozinho amanhã" ou "Até alguém avisar que voltou").
+3. Para devolver o prato à venda, clique em **"Voltou"**. O botão mostra "Salvando…" e o produto volta a "À venda".
+4. O mesmo quadro aparece no alto da janela de edição do produto.
+
+**Se der errado:** quem não tem a permissão "Cozinha (KDS)" lê "Quem tem a permissão Cozinha pode avisar que voltou" e não vê o botão.
+**Atenção:** o "Acabou" é um aviso à parte, que não mexe no cadastro. Desabilitar no cadastro é a chave do dono e vale até alguém habilitar de novo. Um aviso "só hoje" volta sozinho à meia-noite, mas nunca religa um produto que o dono desabilitou. Como avisar que acabou fica no tutorial da Cozinha.
 
 ## Pausar ou reativar um produto pelo celular
 
@@ -120,7 +133,7 @@ Aqui você monta o cardápio da casa: produtos com preço e categoria, insumos e
 5. Para voltar, toque em "Reativar".
 
 **Se der errado:** "Não deu para pausar "Nome". Toque de novo." Confira a internet e toque de novo.
-**Atenção:** no celular não dá para criar, editar nem excluir produto. A tela avisa "Cadastre produtos no computador para eles aparecerem aqui." quando não há nada.
+**Atenção:** no celular não dá para criar, editar nem excluir produto. A tela avisa "Cadastre produtos no computador para eles aparecerem aqui." quando não há nada. O produto que a cozinha avisou que acabou mostra o selo "Acabou", quem avisou e até quando, e o botão "Voltou" para quem tem a permissão "Cozinha (KDS)". "Pausar" e "Acabou" são coisas diferentes: o pausado só volta com "Reativar".
 
 ## Excluir um produto
 
@@ -282,6 +295,8 @@ Item de produção é um preparo da casa (ex.: molho, massa pronta) usado dentro
 4. Clique em salvar.
 5. Quando voltar a ter, clique no olho de novo e salve.
 
+**Atenção:** se a opção é um produto do cadastro, a cozinha também pode avisar que ela acabou, tocando no item do pedido e escolhendo o produto em "O que acabou?". Aí ela sai das escolhas no caixa, no celular e no cardápio online, sem abrir o cadastro, e volta com "Voltou".
+
 ## Criar um combo
 
 **Para quem:** Administrador e Gerente.
@@ -402,6 +417,7 @@ Subproduto é um item que entra no combo (fritas P, molho, lata), com preço e e
 - **Por que não consigo apagar "Insumo", "Produção" ou "Sem Categoria"?** São categorias do sistema. Não podem ser renomeadas nem excluídas.
 - **Como faço o cliente escolher o sabor do suco?** No produto, crie um grupo em "Opções de escolha" com "Escolha obrigatória" e coloque os sabores como opções.
 - **Pizza meio a meio está cobrando duas pizzas, o que faço?** No grupo de sabores, em "Como cobrar", escolha "Cobrar a mais cara" ou "Preço médio".
-- **Acabou o bacon hoje, como tiro só ele dos extras?** Abra o produto, no grupo de extras clique no olho do bacon e salve. Amanhã clique de novo.
+- **Acabou o bacon hoje, como tiro só ele dos extras?** Abra o produto, no grupo de extras clique no olho do bacon e salve. Amanhã clique de novo. Ou peça para a cozinha avisar "Acabou, só hoje" no item com bacon: ele sai das escolhas e volta sozinho amanhã.
+- **Qual a diferença entre "Acabou" e "Desabilitado"?** "Acabou" é o aviso da cozinha, por hoje ou até alguém tocar em "Voltou". "Desabilitado" é o dono tirando do cardápio no cadastro, até habilitar de novo.
 - **Qual a diferença entre "Exibir como combo" e "Substituir produto"?** O primeiro mostra o combo ao lado do produto no caixa. O segundo esconde o produto e mostra só o combo enquanto ele estiver ativo.
 - **Por que pede senha para salvar o subproduto?** Porque você mudou a quantidade em estoque. Isso pede a senha de um gerente ou admin.

@@ -33,13 +33,30 @@ export function ehCategoriaFixa(nome) {
 }
 
 /**
- * O produto pode ser oferecido numa tela de venda? Ligado no cadastro
- * (`active !== false`; o produto antigo sem o campo conta como ligado) e de
- * categoria de cardápio, não insumo nem item de produção. O catálogo traz os
- * pausados de propósito, para o cadastro poder religá-los, então o corte é
- * na tela que vende.
+ * O produto aparece nas telas de venda? Ligado no cadastro (`active !== false`;
+ * o produto antigo sem o campo conta como ligado) e de categoria de cardápio,
+ * não insumo nem item de produção. O catálogo traz os pausados de propósito,
+ * para o cadastro poder religá-los, então o corte é na tela que vende.
  */
-export function produtoVendavel(produto) {
+export function produtoNoCardapio(produto) {
   if (!produto) return false;
   return produto.active !== false && !ehCategoriaFixa(produto.category);
+}
+
+/**
+ * A cozinha avisou que o produto acabou (rodada 231)? O aviso que vale vem no
+ * próprio produto, posto pelo CatalogoProvider (`comAcabou`, em ./acabou.js):
+ * vencido ou desfeito, ele já não está aqui.
+ */
+export function produtoAcabou(produto) {
+  return Boolean(produto?.acabou);
+}
+
+/**
+ * O produto pode ser vendido agora? É a regra central: quem põe item num
+ * pedido pergunta aqui. O que está no cardápio e acabou continua na grade, com
+ * o aviso no lugar do preço, mas travado.
+ */
+export function produtoVendavel(produto) {
+  return produtoNoCardapio(produto) && !produtoAcabou(produto);
 }

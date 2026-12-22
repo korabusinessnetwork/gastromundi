@@ -7,7 +7,8 @@ import SeletorEscolhas from "./SeletorEscolhas";
 import CategoriasMenu from "@/features/cardapio/desktop/CategoriasMenu";
 import { LuSearch, LuX } from "react-icons/lu";
 import { filtrarPorBusca, normalizarBusca, produtoDoEnter } from "@/features/pdv/regras/buscaProduto";
-import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
+import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
+import { porQueSaiuDaVenda, produtoAcabadoNoCombo, quemAvisou } from "@/features/cardapio/regras/acabou";
 import "./ProductGrid.css";
 
 const CAT_COMBOS = "Combos";
@@ -17,16 +18,18 @@ const CAT_COMBOS = "Combos";
 export default function ProductGrid({ products, combos = [], gruposPorProduto = {}, onAdd, noCarrinho = {} }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
-  // Só o que está à venda, pela mesma regra da aba Pedido do garçom
+  // Só o que está no cardápio, pela mesma regra da aba Pedido do garçom
   // (rodada 203, TD033): o catálogo traz também o desligado (o cadastro
   // precisa dele para religar), o insumo e o item de produção, e o caixa não
   // vende nenhum deles. A grade, as categorias, a busca e o Enter do leitor
-  // partem desta lista.
-  const vendaveis = products.filter(produtoVendavel);
+  // partem desta lista. O que a cozinha avisou que acabou continua nela,
+  // travado e com o aviso (rodada 231): sumir sem explicação faz o caixa
+  // procurar o prato.
+  const noCardapio = products.filter(produtoNoCardapio);
   // Combo avulso (sem produto principal) não tem categoria de produto onde
   // morar: aparece primeiro em "Todos" e é a única coisa na aba "Combos".
   const avulsos = combos.filter(c => c.item_principal_id == null);
-  const categorias = ["Todos", ...new Set(vendaveis.map(p => p.category)), ...(avulsos.length ? [CAT_COMBOS] : [])];
+  const categorias = ["Todos", ...new Set(noCardapio.map(p => p.category)), ...(avulsos.length ? [CAT_COMBOS] : [])];
   const [catAtiva, setCatAtiva] = useState("Todos");
   const [busca, setBusca] = useState("");
   const buscando = normalizarBusca(busca) !== "";
@@ -36,6 +39,7 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
   const [seletor, setSeletor] = useState(null);
 
   const clicarProduto = (produto) => {
+    if (!produtoVendavel(produto)) return;
     const grupos = gruposPorProduto[produto.id] ?? [];
     if (grupos.length === 0) { onAdd(produto); return; }
     setSeletor({ tipo: "produto", produto, grupos, titulo: produto.name, precoBase: Number(produto.price) || 0 });
@@ -53,8 +57,22 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
     setSeletor({ tipo: "combo", combo, produto, grupos, titulo: combo.nome, precoBase: Number(combo.preco_total) || 0, jaVemCom: itensQueVemNoCombo(combo, produto) });
   };
 
+  // A janela guarda o item de quando abriu, e o catálogo muda com ela aberta
+  // (a cozinha avisa que acabou): quem responde se ele ainda se vende é o
+  // catálogo de agora.
+  const foraDaVendaNaJanela = () => {
+    if (!seletor) return "";
+    if (seletor.tipo === "combo") {
+      const acabado = produtoAcabadoNoCombo(seletor.combo, products);
+      return acabado ? porQueSaiuDaVenda(acabado) : "";
+    }
+    const atual = products.find((p) => p.id === seletor.produto.id);
+    return produtoVendavel(atual) ? "" : porQueSaiuDaVenda(atual ?? seletor.produto);
+  };
+  const foraDaVenda = foraDaVendaNaJanela();
+
   const confirmarEscolhas = (escolhas) => {
-    if (!seletor) return;
+    if (!seletor || foraDaVenda) return;
     const item = seletor.tipo === "combo"
       ? { ...montarItemCombo(seletor.combo, escolhas), category: seletor.produto?.category }
       : montarItemProdutoEscolhas(seletor.produto, escolhas);
@@ -67,19 +85,20 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
   // diz o que fazer. Aqui os dois vazios são coisas diferentes: catálogo
   // vazio manda a pessoa para a tela de cadastro; categoria vazia é só um
   // filtro sem resultado.
-  const catalogoVazio = vendaveis.length === 0 && combos.length === 0;
+  const catalogoVazio = noCardapio.length === 0 && combos.length === 0;
 
   const filtrados = buscando
-    ? filtrarPorBusca(vendaveis, busca)
+    ? filtrarPorBusca(noCardapio, busca)
     : catAtiva === "Todos"
-    ? vendaveis
-    : vendaveis.filter(p => p.category === catAtiva);
+    ? noCardapio
+    : noCardapio.filter(p => p.category === catAtiva);
 
   // Enter na busca: o leitor de código de barras digita o código e aperta
-  // Enter sozinho; digitando o nome, entra o único resultado.
+  // Enter sozinho; digitando o nome, entra o único resultado. O que acabou não
+  // entra, e a busca fica: o cartão com o aviso é a resposta.
   const enterNaBusca = () => {
-    const produto = produtoDoEnter(vendaveis, busca);
-    if (!produto) return;
+    const produto = produtoDoEnter(noCardapio, busca);
+    if (!produtoVendavel(produto)) return;
     clicarProduto(produto);
     setBusca("");
   };
@@ -170,7 +189,7 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
             onSelecionar={clicarProduto}
           />
         ) : (
-          <ComboCard key={`combo-${card.combo.id}`} combo={card.combo} produto={card.produto} onSelecionar={clicarCombo} />
+          <ComboCard key={`combo-${card.combo.id}`} combo={card.combo} produto={card.produto} acabado={produtoAcabadoNoCombo(card.combo, products)} onSelecionar={clicarCombo} />
         ))}
         {cards.length === 0 && (
           <div className="produto-grid__vazio">
@@ -202,6 +221,7 @@ export default function ProductGrid({ products, combos = [], gruposPorProduto = 
           grupos={seletor.grupos}
           products={products}
           jaVemCom={seletor.jaVemCom ?? []}
+          foraDaVenda={foraDaVenda}
           onConfirmar={confirmarEscolhas}
           onClose={() => setSeletor(null)}
         />
@@ -232,11 +252,16 @@ function ProdutoCard({ product, temEscolhas, qtdNoPedido, onSelecionar }) {
     onSelecionar(product);
   };
 
+  // Sem o rótulo de quantidade quando acabou: o aviso tem de ser lido também
+  // por quem usa leitor de tela, e o rótulo esconderia o texto do cartão.
+  const acabou = product.acabou;
+
   return (
     <button
       onClick={handleClick}
-      className={`produto-card${pressed ? " produto-card--pressed" : ""}`}
-      aria-label={qtdNoPedido > 0 ? `${product.name}, ${qtdNoPedido} no pedido` : undefined}
+      disabled={Boolean(acabou)}
+      className={`produto-card${pressed ? " produto-card--pressed" : ""}${acabou ? " produto-card--acabou" : ""}`}
+      aria-label={qtdNoPedido > 0 && !acabou ? `${product.name}, ${qtdNoPedido} no pedido` : undefined}
     >
       {qtdNoPedido > 0 && (
         <span className="produto-card__no-pedido" aria-hidden="true">{qtdNoPedido}</span>
@@ -244,7 +269,9 @@ function ProdutoCard({ product, temEscolhas, qtdNoPedido, onSelecionar }) {
       <div className="produto-card__nome">
         {product.name}
       </div>
-      {temEscolhas ? (
+      {acabou ? (
+        <AvisoAcabou titulo="Acabou" aviso={acabou} />
+      ) : temEscolhas ? (
         <div className="produto-card__preco produto-card__preco--apartir">
           a partir de <span className="produto-card__valor-inteiro">{formatarReais(Number(product.price))}</span>
         </div>
@@ -257,7 +284,19 @@ function ProdutoCard({ product, temEscolhas, qtdNoPedido, onSelecionar }) {
   );
 }
 
-function ComboCard({ combo, produto, onSelecionar }) {
+// No lugar do preço: acabou, quem avisou e a hora.
+function AvisoAcabou({ titulo, aviso }) {
+  return (
+    <div className="produto-card__acabou">
+      <span className="produto-card__acabou-titulo">{titulo}</span>
+      <span className="produto-card__acabou-quem">{quemAvisou(aviso)}</span>
+    </div>
+  );
+}
+
+// `acabado`: o produto do combo que a cozinha avisou que acabou. Sem ele o
+// combo não sai, então o cartão trava e diz o que falta.
+function ComboCard({ combo, produto, acabado, onSelecionar }) {
   const [pressed, realcar] = useRealceDoToque();
 
   const handleClick = () => {
@@ -281,7 +320,8 @@ function ComboCard({ combo, produto, onSelecionar }) {
   return (
     <button
       onClick={handleClick}
-      className={`produto-card produto-card--combo${pressed ? " produto-card--pressed" : ""}`}
+      disabled={Boolean(acabado)}
+      className={`produto-card produto-card--combo${pressed ? " produto-card--pressed" : ""}${acabado ? " produto-card--acabou" : ""}`}
     >
       <div className="produto-card__badge-combo">COMBO</div>
       <div className="produto-card__nome">
@@ -292,9 +332,13 @@ function ComboCard({ combo, produto, onSelecionar }) {
           {produto?.name ? `${produto.name} + ` : ""}{itens.join(" + ")}
         </div>
       )}
-      <div className="produto-card__preco">
-        {formatarReais(Number(combo.preco_total ?? 0))}
-      </div>
+      {acabado ? (
+        <AvisoAcabou titulo={`Acabou: ${acabado.name}`} aviso={acabado.acabou} />
+      ) : (
+        <div className="produto-card__preco">
+          {formatarReais(Number(combo.preco_total ?? 0))}
+        </div>
+      )}
     </button>
   );
 }

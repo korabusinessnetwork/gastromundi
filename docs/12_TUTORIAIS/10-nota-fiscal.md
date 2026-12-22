@@ -168,7 +168,7 @@ Se você só tem o certificado instalado no Windows, abra **"Só tem o certifica
 8. A aba **"Reforma 2026"** guarda alíquotas de IBS, CBS e IS, mas hoje esses valores não vão para a nota.
 9. Toque em **"Salvar configuração"**. O item passa a mostrar "✓ Configurado".
 
-**Se der errado:** "NCM é obrigatório.", "Alíquota de X deve ser um número entre 0% e 100%.", "Erro ao salvar configuração fiscal.", "Não foi possível carregar as configurações fiscais." → **"Tentar de novo"**.
+**Se der errado:** "NCM é obrigatório.", "Alíquota de X deve ser um número entre 0% e 100%.", "Erro ao salvar configuração fiscal.", "Não deu para carregar as configurações fiscais. Confira a conexão, espere um minuto e tente de novo. Se continuar, saia do sistema e entre outra vez." → **"Tentar de novo"**. "Só gerente e administrador veem as configurações fiscais. Se o seu cargo mudou, saia do sistema e entre outra vez." → seu cargo não lê esta tela.
 **Atenção:** é um produto por vez, não há cadastro em lote por categoria. Digite NCM e CFOP só com números (sem ponto), mesmo que o exemplo mostre "5.102". "Configurado" aparece mesmo se faltar CFOP ou CSOSN, então confira cada item. Os códigos CST 10 e 70 aparecem na lista, mas a nota não sai com eles. Venda com produto sem cadastro não gera nota.
 
 ## Emitir a nota numa venda

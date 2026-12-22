@@ -58,7 +58,7 @@ describe("useConversaDoJarvas, a pessoa muda com o retrato em voo", () => {
     lerRetratoDoNegocio.mockImplementationOnce(() => new Promise(() => {}));
     rerender(props(pessoaB, true));
     expect(result.current.estadoDosNumeros).toBe("carregando");
-    expect(result.current.assuntos.map((a) => a.rotulo)).toEqual(["Vendas", "Caixa", "Estoque", "Contas", "Como usar"]);
+    expect(result.current.assuntos.map((a) => a.rotulo)).toEqual(["Vendas", "Caixa", "Estoque", "Contas"]);
   });
 });
 

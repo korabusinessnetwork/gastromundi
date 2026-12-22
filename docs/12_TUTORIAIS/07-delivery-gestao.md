@@ -284,12 +284,13 @@ Aqui o restaurante recebe e toca os pedidos que os clientes fazem pelo cardápio
 2. Integrado ao PDV: clique em **"Escolher e importar (N)"**. Na janela "Importar do PDV", marque os produtos (use "Buscar produto…", "Marcar estes" ou "Desmarcar estes") e clique em **"Importar N"**.
 3. Para criar um item que ainda não existe, clique em **"Novo produto"**. Preencha **"Nome *"**, **"Preço (R$) *"** e **"Categoria"**. No modo integrado o produto nasce também no PDV.
 4. Para caprichar no item, clique em **"Editar"** no cartão. Clique na foto para **"Enviar nova foto"**, **"Escolher da galeria"** ou **"Remover foto"**. Escreva a **"Descrição"** e clique em **"Salvar"**.
-5. Para tirar o item do ar na hora (acabou o ingrediente), clique na chavinha ao lado do nome. Clique de novo para voltar a oferecer.
+5. Para tirar o item do ar na hora (acabou o ingrediente), clique na chavinha ao lado do nome. Clique de novo para voltar a oferecer. A cozinha também pode avisar "Acabou" pela tela da Cozinha: aí o prato some do cardápio online, do caixa e do celular de uma vez, e volta com "Voltou".
 6. Para tirar do delivery de vez, clique na lixeira e depois em **"Confirmar remoção"**.
 7. Com mais de 8 itens aparecem a busca "Buscar no cardápio…" e o filtro de categoria.
 
 **Se der errado:** "Não foi possível importar agora. Tente novamente.", "Informe o nome do produto.", "Preço deve ser maior que zero.", "Escolha um arquivo de imagem.", "Não foi possível enviar a foto.", "Não foi possível atualizar.", "Não foi possível remover.".
 **Atenção:** no modo integrado, nome e preço vêm do Cadastro de Produtos. Para mudar o preço, mude lá. Insumos, itens de produção e produtos sem preço nunca entram no cardápio online.
+**Atenção:** o "Acabou" da cozinha não tira o adicional do delivery ligado ao produto (o complemento da aba "Complementos"). Esse continua à venda até alguém desligar aqui.
 **Atenção:** em "Configurações", aba "Delivery", há duas chaves que ajudam: **"Publicar produto novo automaticamente"** (produto novo do cadastro já entra no delivery) e **"Desabilitar no cadastro tira do cardápio online"**.
 
 ## Criar complementos (adicionais, molhos, sabores)
@@ -319,7 +320,7 @@ Aqui o restaurante recebe e toca os pedidos que os clientes fazem pelo cardápio
 3. Para conferir, clique em **"Ver cardápio do cliente"** na tela Delivery.
 4. O pedido com combo chega no quadro como qualquer outro, com as escolhas do cliente em "Ver itens".
 
-**Atenção:** o combo some do cardápio online sozinho se algum produto dele estiver desativado no cadastro ou fora do ar no delivery. Combo com preço zero não é vendido.
+**Atenção:** o combo some do cardápio online sozinho se algum produto dele estiver desativado no cadastro, fora do ar no delivery, ou se a cozinha avisou que ele acabou. Combo com preço zero não é vendido.
 
 ## Mostrar o cardápio online ao cliente
 
@@ -346,7 +347,8 @@ Aqui o restaurante recebe e toca os pedidos que os clientes fazem pelo cardápio
 - **O estoque baixa quando?** Na hora de "Confirmar entrega", junto com a venda.
 - **A via não saiu na impressora. O que faço?** Clique em "Reimprimir" no cartão. Para a via automática, precisa ter um computador ligado com o sistema aberto e a impressão configurada.
 - **Posso mudar o preço de um produto só no delivery?** No modo "Integrado ao PDV", não. O preço é o mesmo do cadastro.
-- **Como tiro rápido um item que acabou?** Na aba "Cardápio", clique na chavinha ao lado do nome. Ele sai do ar na hora.
+- **Como tiro rápido um item que acabou?** Na aba "Cardápio", clique na chavinha ao lado do nome. Ele sai do ar na hora. Ou a cozinha avisa "Acabou" no item do pedido, e ele sai também do caixa e do celular.
+- **O cliente quer repetir o pedido de ontem. Como ele faz?** No cardápio, em "Meus pedidos", ele toca em "Pedir de novo". A sacola volta montada com os preços de hoje. Só funciona no mesmo celular e navegador do pedido.
 - **No celular, por que um pedido cancelado aparece em "Recebidos"?** É assim que o Palm mostra hoje. Ele tem a etiqueta "Cancelado" e não tem botões, pode ignorar.
 - **Onde vejo quanto pagar ao motoboy?** Aba "Entregadores", sub-aba "Pagamento". Só conta corrida com entrega confirmada.
 - **Onde vejo a nota que o cliente deu?** Em "Área Admin", "Feedbacks", para quem tem a permissão "Configurações".

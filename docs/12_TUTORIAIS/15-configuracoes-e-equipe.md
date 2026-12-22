@@ -30,7 +30,8 @@ Aqui o dono deixa o sistema com a cara e o jeito do estabelecimento: como é o a
    - **"Balcão, sem mesa"**: a mesa é opcional. O botão em destaque é "Finalizar comanda", que cobra na hora.
 3. Pronto. Salva sozinho, sem botão de salvar.
 
-**Se der errado:** se a opção voltar sozinha para a anterior, o banco recusou a gravação (sem internet ou sem permissão). Não aparece mensagem. Confira a internet e tente de novo.
+**Se der errado:** quando grava, aparece "Salvo". Se aparecer "Não deu para salvar agora. Confira a internet e toque de novo.", nada mudou: confira a internet e clique de novo.
+**Atenção:** no estabelecimento novo, a opção marcada é só o padrão e aparece "Toque para confirmar" nela. Clique na opção certa, mesmo que já esteja marcada, para gravar a escolha. O mesmo vale pelo quadro "Primeiros passos", no passo "Dizer como é o atendimento".
 
 ## Ligar a taxa de serviço e mudar o percentual
 
@@ -158,8 +159,25 @@ O que cada cargo faz por padrão (texto do "Guia de Cargos e Permissões"):
 - **Caixa**: Frente de Caixa, Palm, transferir comandas, cozinha e clientes.
 - **Garçom**: Palm pelo celular e cozinha.
 
-**Se der errado:** "Não foi possível salvar: só um administrador pode editar usuários." → só o Administrador salva. O Gerente vê os botões apagados e não consegue mudar.
-**Atenção:** para Caixa e Garçom, "Jarvas, o assistente" já vem ligado quando a aba "Geral" está em "Toda a equipe". Desligue aqui para tirar o Jarvas só dessa pessoa. Com "Só a gerência (administrador e gerente)", a permissão fica apagada no cadastro deles, porque não tem efeito. Dá para mudar o "Usuário (login)" no Editar, mas a pessoa continua entrando com o login antigo, porque a conta de acesso não muda junto. Se precisar trocar o login, exclua e crie de novo. Cuidado para não mudar o seu próprio cargo.
+**Se der errado:** "Não foi possível salvar: só um administrador pode editar usuários." → só o Administrador salva. O Gerente vê os botões apagados e não consegue mudar. A conferência é feita no cadastro: quem perdeu o cargo de Administrador, ou foi desligado, não salva mesmo que a tela ainda esteja aberta com o acesso antigo.
+**Atenção:** para Caixa e Garçom, "Jarvas, o assistente" já vem ligado quando a aba "Geral" está em "Toda a equipe". Desligue aqui para tirar o Jarvas só dessa pessoa. Com "Só a gerência (administrador e gerente)", a permissão fica apagada no cadastro deles, porque não tem efeito. Dá para mudar o "Usuário (login)" no Editar, mas a pessoa continua entrando com o login antigo, porque a conta de acesso não muda junto. Se precisar trocar o login, exclua e crie de novo. Para mudar o seu próprio cargo, veja o tutorial seguinte.
+
+## Mudar o seu próprio cargo de Administrador
+
+**Para quem:** só Administrador.
+**Onde:** Configurações → "Usuários" → "Editar" na linha marcada "você".
+
+1. Antes de tudo, confira se existe outro Administrador ativo, que consiga entrar no sistema. Se não existe, crie ou edite alguém e dê o cargo "Administrador".
+2. Clique em **"Editar"** na sua linha (a que tem "você").
+3. Em **"Cargo *"**, clique no cargo novo.
+4. Clique em **"Salvar Alterações"**.
+5. Aparece **"Mudar o seu cargo?"**: "O seu cargo passa de Administrador para [cargo]. Só outro administrador pode devolver."
+6. Clique em **"Sim, mudar meu cargo"**. Para desistir, **"Cancelar"**.
+
+**Se der errado:**
+- "Você é o único administrador. Torne outra pessoa administradora antes de mudar o seu cargo." → os outros cargos ficam travados. Faça o passo 1 primeiro.
+- "Nenhum outro administrador consegue entrar no sistema ainda. Se você acabou de cadastrar um, recarregue a tela. Se não, exclua esse cadastro e faça de novo."
+**Atenção:** depois de mudar, você não volta a ser Administrador sozinho: só outro Administrador devolve o cargo. Ninguém exclui a si mesmo: a sua linha não tem o botão "Excluir".
 
 ## Mudar o que cada cargo pode fazer
 
@@ -171,7 +189,7 @@ O que cada cargo faz por padrão (texto do "Guia de Cargos e Permissões"):
 3. As permissões são: "Frente de Caixa (PDV)", "Palm, tirar pedidos", "Transferir comandas", "Cadastro de produtos", "Estoque", "Cozinha (KDS)", "Clientes", "Relatórios", "Financeiro", "Configurações" e "Jarvas, o assistente".
 4. A coluna Administrador é travada: ele sempre tem tudo.
 
-**Se der errado:** se aparecer uma mensagem vermelha acima da tabela, a mudança não foi gravada. A mais comum: "Não foi possível salvar: só um administrador pode editar usuários."
+**Se der errado:** se aparecer uma mensagem vermelha acima da tabela, a mudança não foi gravada. A mais comum: "Não foi possível salvar: só um administrador pode editar usuários." Ela aparece também para quem deixou de ser Administrador (ou foi desligado) e ainda está com a tela aberta.
 **Atenção:** exceções feitas na pessoa (tutorial anterior) valem por cima do cargo. "Jarvas, o assistente" mostra o Jarvas (perguntas prontas e perguntas ao assistente, e para Gerente e Administrador também os avisos), num plano com o Jarvas (Completo ou Avançado). Nas colunas Caixa e Garçom, a linha do Jarvas fica travada: para esses cargos vale a escolha "Quem pode usar o Jarvas", na aba "Geral". Para cadastrar o cardápio pelo PDF com o Jarvas, a pessoa precisa ser Gerente ou Administrador e ter também "Cadastro de produtos". Desligada, o Jarvas some para a pessoa.
 
 ## Trocar a senha de um funcionário
@@ -215,7 +233,55 @@ O que cada cargo faz por padrão (texto do "Guia de Cargos e Permissões"):
 3. Clique em **"Salvar Configurações"** no fim da tela. Aparece "✓ Configurações salvas".
 
 **Se der errado:** se todas ficarem desligadas, aparece "É necessário pelo menos um meio de pagamento ativo." e o botão de salvar fica apagado.
-**Atenção:** ligar e desligar só vale depois de "Salvar Configurações". Dinheiro, Crédito, Débito e Pix não podem ser renomeados nem excluídos, só desativados.
+**Atenção:** ligar e desligar só vale depois de "Salvar Configurações". Dinheiro, Crédito, Débito e Pix não podem ser renomeados nem excluídos, só desativados. Enquanto a chave Pix está sendo editada, o botão "Salvar Configurações" some: o único botão de salvar da tela é o da chave.
+
+## Cadastrar a chave Pix do estabelecimento
+
+**Para quem:** só Administrador cadastra. Caixa e Gerente que abrem a tela só veem a chave.
+**Onde:** Configurações → aba "Meios de Pagamento" → quadro **"Pix com QR Code"**. No celular: Configurações → "Meios de pagamento".
+
+1. No quadro **"Pix com QR Code"**, clique em **"Cadastrar chave Pix"**.
+2. Em **"Que tipo de chave é?"**, escolha: **"Chave aleatória"**, **"CNPJ"**, **"CPF"**, **"Celular"** ou **"E-mail"**. Prefira a chave aleatória ou o CNPJ da empresa: a chave fica visível para quem paga.
+3. Em **"Chave Pix, [tipo]"**, cole a chave. Ela fica no aplicativo do seu banco, na área Pix, em "Minhas chaves".
+4. Em **"Nome de quem recebe"**, digite o nome (até 25 letras, sem acento).
+5. Em **"Cidade"**, digite a cidade (até 15 letras, pode abreviar).
+6. Com tudo certo, aparece o **"QR Code de teste"** de R$ 0,01 (o valor muda em "Valor do teste, em reais").
+7. Leia o QR Code de teste com o aplicativo do seu banco, ou clique em "Copiar código" e cole no Pix copia e cola. Confira se o nome que o banco mostra é o do estabelecimento. Não precisa pagar o teste.
+8. Clique em **"Salvar chave Pix"**. Aparece "Chave Pix salva.". O Enter do teclado não salva, de propósito.
+
+**Se der errado:**
+- "Este CPF não está certo, confira os números.", "Este CNPJ não está certo, confira os números.", "Digite o celular com DDD, como (11) 91234-5678.", "Este e-mail não está certo, confira.", "Copie a chave aleatória inteira do aplicativo do banco, com os tracinhos."
+- "Ainda não aceitamos CNPJ com letras aqui, use a chave aleatória."
+- "Não deu para confirmar se a mudança entrou. Confira a internet e tente de novo." → a tela lê a chave de novo antes de dizer qual vale. Confira o resumo.
+- "Não deu para mudar a chave Pix. Nada foi alterado, tente de novo."
+- "Outra aba deste navegador entrou em outro estabelecimento. Nada foi alterado, saia e entre de novo para mudar a chave Pix."
+- "O cadastro da chave Pix ainda não está disponível. Tente de novo mais tarde." → a atualização do banco ainda não chegou ao seu estabelecimento.
+**Atenção:** o dinheiro cai direto na conta dona da chave, sem taxa e sem empresa no meio. O sistema não confirma o pagamento: quem cobra confere no aplicativo do banco. A chave vale na próxima cobrança de todos os aparelhos. Se o Pix estiver marcado em "Maquininha (TEF)", o caixa não mostra o QR Code; a tela avisa para desmarcar o Pix ali. O cardápio online (delivery) não usa esta chave.
+
+## Testar, trocar ou remover a chave Pix
+
+**Para quem:** testar: quem vê a chave. Trocar e remover: só Administrador.
+**Onde:** Configurações → "Meios de Pagamento" → quadro "Pix com QR Code".
+
+1. Com a chave cadastrada, o quadro mostra o tipo e a chave, **"Quem recebe"** e **"Cidade"**.
+2. Para testar, clique em **"Testar QR Code"**, leia com o banco e confira o nome. Para fechar, **"Fechar o teste"**.
+3. Para trocar, clique em **"Trocar chave"**, preencha como no cadastro, confira o QR Code de teste e clique em **"Salvar chave Pix"**. Para desistir, **"Cancelar"**.
+4. Para remover, clique em **"Remover"**. Aparece "Remover a chave? O caixa volta a cobrar em Pix sem o QR Code.". Clique em **"Sim, remover"**. Aparece "Chave Pix removida.".
+
+**Se der errado:** "Não deu para ler a chave Pix. Confira a internet e tente de novo." → clique em **"Tentar de novo"**. "Seu acesso mudou. Saia e entre de novo para ver a chave Pix." → seu cargo mudou: saia e entre.
+**Atenção:** quem não é Administrador lê "Só o administrador cadastra ou troca a chave Pix.". O Garçom lê "Só o caixa, o gerente e o administrador veem a chave Pix, e só o administrador cadastra ou troca.".
+
+## Ver quem mexeu na chave Pix
+
+**Para quem:** só Administrador.
+**Onde:** Configurações → "Meios de Pagamento" → quadro "Pix com QR Code", lista **"Quem mexeu na chave"**.
+
+1. Abaixo do resumo da chave aparece **"Quem mexeu na chave"**, da mudança mais nova para a mais antiga.
+2. Cada linha diz a data, a hora e o que foi feito. Exemplos: "[nome] cadastrou a chave ...", "[nome] trocou a chave ... por ...", "[nome] removeu a chave ...", "[nome] mudou o nome ou a cidade de quem recebe, com a mesma chave".
+3. Se há mudanças antigas fora da tela, aparece "Estas são as últimas N mudanças, há outras mais antigas.". Clique em **"Ver mudanças mais antigas"**.
+
+**Se der errado:** "Não deu para ler quem mexeu na chave. Confira a internet e tente de novo." → clique em **"Tentar de novo"**.
+**Atenção:** o nome mostrado é o de hoje da conta que fez a mudança. Se o nome era outro na hora, aparece "Na hora da mudança, o cadastro desta conta dizia ...". Se a conta foi excluída, aparece "Esta conta foi excluída. O nome é o que estava no cadastro na hora da mudança.". Se você vir uma troca que não reconhece, confira a chave na hora: quem troca a chave desvia o dinheiro.
 
 ## Criar, renomear e excluir uma forma de pagamento própria
 
@@ -383,7 +449,25 @@ O passo a passo completo está no tutorial da área de Impressão.
 3. Clique no item: o sistema leva direto à tela que resolve (Configuração Fiscal ou aba Radar de Oportunidades).
 4. Quando tudo estiver feito, o botão e o quadro somem.
 
-**Atenção:** hoje a lista cobra dois assuntos: nota fiscal (só para quem contratou) e Radar de oportunidades.
+**Atenção:** hoje a lista cobra dois assuntos: nota fiscal (só para quem contratou) e Radar de oportunidades. No estabelecimento novo, o "Falta configurar" só aparece depois da primeira venda; antes disso o lugar é dos "Primeiros passos".
+
+## Seguir os Primeiros passos do estabelecimento novo
+
+**Para quem:** Administrador e Gerente, só enquanto o estabelecimento não fez nenhuma venda.
+**Onde:** "Frente de Caixa" (com o caixa fechado o quadro ocupa a tela; com o caixa aberto vira o botão "Primeiros passos, N de 4" no cabeçalho) e "Painel". Melhor no computador.
+
+1. Ao entrar pela primeira vez, a "Frente de Caixa" mostra o quadro **"Primeiros passos"**, "Do cardápio até a sua primeira venda.", com o progresso (ex.: "1 de 4").
+2. **"Cadastrar o cardápio"**: clique em **"Cadastrar produtos"** e cadastre pelo menos um produto com nome, preço e categoria.
+3. **"Dizer como é o atendimento"**: clique ali mesmo em **"Salão, com mesa"** ou **"Balcão, sem mesa"**. Dá para trocar depois em Configurações, aba "Geral".
+4. **"Cadastrar a equipe"**: clique em **"Cadastrar equipe"** (abre Configurações, aba "Usuários"). Quem trabalha sozinho clica em **"Pular"**.
+5. **"Abrir o caixa e fazer a primeira venda"**: clique em **"Abrir caixa"**, informe o dinheiro da gaveta (pode ser zero), abra uma comanda, lance um produto e receba. No Painel o botão é **"Ir para a Frente de Caixa"**. Com o caixa já aberto, o passo vira "Fazer a primeira venda", com o botão **"Nova comanda"**.
+6. Cada passo se marca sozinho quando fica pronto, e só o próximo fica em destaque. Para encolher o quadro, clique em **"Recolher"**.
+7. Na primeira venda aparece "Parabéns pela primeira venda!" e o quadro some de vez.
+
+**Se der errado:**
+- "Não deu para salvar agora. Confira a internet e toque de novo." → o passo do atendimento ou o "Pular" não gravou.
+- "Seu acesso não abre esta tela. Fale com o administrador." → o Gerente sem a permissão "Configurações" não abre a equipe, por exemplo.
+**Atenção:** quem já tem comanda esperando pode abrir o caixa antes do último passo: o quadro mostra "Há N comandas abertas. Abra o caixa para receber." e o botão "Abrir caixa". O quadro só aparece quando o sistema tem certeza de que não há venda nenhuma: com a mensalidade bloqueada ou a leitura falhando, ele não aparece. Caixa e Garçom não veem o quadro.
 
 ## Usar a área Gestão
 
@@ -396,7 +480,8 @@ O passo a passo completo está no tutorial da área de Impressão.
 4. **"Financeiro"**, **"Notas Emitidas"**, **"Configuração Fiscal"** e **"Feedbacks"** são atalhos que levam para outras telas. Mostram "Abrir" e só aparecem para quem tem a permissão da tela.
 5. Para voltar à grade, clique em **"Voltar"**.
 
-**Se der errado:** "Não deu para carregar os dados do administrativo. Recarregue a página antes de salvar qualquer coisa." → clique em **"Recarregar"**. Enquanto isso, nada é salvo, para não apagar o que já existe.
+**Se der errado:** "Não deu para carregar os dados do administrativo. Confira a conexão, espere um minuto e tente de novo antes de mexer nos cadastros. Se continuar, saia do sistema e entre outra vez." → clique em **"Tentar de novo"**. Enquanto isso, a lista mostra "A lista não carregou. Toque em Tentar de novo." e nada que apague o que já existe é gravado.
+**Atenção:** Ficha Técnica, Fornecedores e Compras gravam um item por vez, sobre a lista que está no banco. Se outro aparelho mudou o mesmo cadastro enquanto você editava, a janela diz "Nada foi salvo: este cadastro foi mudado em outro aparelho enquanto você editava...". Se outro aparelho excluiu, aparece o botão **"Cadastrar como novo"**.
 
 ## Cadastrar fornecedores
 
@@ -408,7 +493,8 @@ O passo a passo completo está no tutorial da área de Impressão.
 3. Clique em **"Salvar"**.
 4. Para mudar, clique em **"Editar"** na linha. Para apagar, clique na lixeira e em **"Excluir"**.
 
-**Se der errado:** "Não deu para salvar. A alteração não foi gravada, tente de novo." / "Não deu para excluir. Nada foi apagado, tente de novo." Sem nome, o "Salvar" não faz nada.
+**Se der errado:** "Não deu para salvar. A alteração não foi gravada, tente de novo." / "Não deu para excluir. Nada foi apagado, tente de novo." Sem nome, o "Salvar" não faz nada. "Nada foi salvo: o sistema demorou demais para responder. Confira a internet e tente de novo, o que você digitou continua aqui."
+**Atenção:** o fornecedor cadastrado de dentro de uma nota de entrada não entra duas vezes: vale o CNPJ (ou CPF) e, sem ele, o nome. "Isento", "não tem" e só zeros contam como CNPJ em branco.
 
 ## Registrar compras
 
@@ -432,11 +518,11 @@ O passo a passo completo está no tutorial da área de Impressão.
 2. Em **"Produto vinculado *"**, busque e escolha o prato do cardápio. A **"Categoria"** vem sozinha.
 3. Em **"Rendimento"**, diga quantas porções a receita rende.
 4. Em **"Itens do Estoque"**, busque e clique nos ingredientes para incluir. Ou clique em **"Adicionar manualmente"**.
-5. Em cada ingrediente, preencha quantidade, unidade e custo por unidade. Aparecem **"Custo total"** e **"Por porção"**.
+5. Em cada ingrediente, preencha quantidade, unidade e custo por unidade. O ingrediente escolhido do estoque já vem com o custo da última compra por nota, e embaixo aparece "Última compra em [data]: R$ ... por [unidade].". Aparecem **"Custo total"** e **"Por porção"**.
 6. Escreva o **"Modo de preparo"**, se quiser.
 7. Clique em **"Salvar"**.
 
-**Atenção:** a ficha serve para calcular o custo e a margem nos Relatórios (produto sem ficha aparece "sem custo"). Sem produto vinculado, o "Salvar" não faz nada.
+**Atenção:** a ficha serve para calcular o custo e a margem nos Relatórios (produto sem ficha aparece "sem custo"). Sem produto vinculado, o "Salvar" não faz nada. Se a unidade da nota não converte com certeza para a da ficha, o custo fica vazio e a frase diz por quê, por exemplo "O sistema não sabe converter, digite o custo de 1 [unidade].". Mais detalhes no tutorial de Estoque, "Atualizar o custo dos pratos com o preço da nota".
 
 ## Perguntas comuns
 
@@ -445,7 +531,7 @@ O passo a passo completo está no tutorial da área de Impressão.
 - **Esqueci minha senha. Como recupero?** Não existe "esqueci a senha". Peça ao Administrador para trocar em Configurações, Usuários, Editar.
 - **O sistema tem PIN para o garçom?** Não. Cada pessoa entra com usuário e senha. A autorização de gerente também é usuário e senha.
 - **Errei a senha várias vezes e travou. E agora?** Depois de 5 tentativas erradas, o login fica bloqueado por 2 minutos. Espere e tente de novo.
-- **Por que o sistema me deslogou sozinho?** Depois de 30 minutos parado ele avisa e sai. E nenhuma sessão passa de 8 horas.
+- **Por que o sistema me deslogou sozinho?** Depois de 30 minutos sem uso em nenhuma aba do mesmo navegador ele avisa e sai. E nenhuma aba passa de 8 horas desde que você entrou nela. Sair numa aba também tira as outras abas do navegador.
 - **Como desativo um funcionário que saiu?** Use "Excluir" na aba Usuários. Não existe desativar com volta, e excluir não dá para desfazer.
 - **Mudei o login de um funcionário e ele não consegue entrar. O que houve?** O login de acesso não muda pelo Editar. Ele continua entrando com o login antigo. Para trocar de vez, exclua e crie de novo.
 - **Como deixo o caixa e o garçom usarem o Jarvas?** Em Configurações, "Geral", quadro "Quem pode usar o Jarvas", marque "Toda a equipe". Já vem assim de fábrica. Para fechar, marque "Só a gerência (administrador e gerente)".
@@ -455,4 +541,6 @@ O passo a passo completo está no tutorial da área de Impressão.
 - **Onde marco o horário de funcionamento?** Só existe o horário do delivery, na aba "Delivery".
 - **Como ligo um módulo, tipo Estoque ou Delivery?** Os módulos vêm do plano. Veja em "Minha assinatura", "O que está incluído". Para incluir, fale com o suporte do Kora.
 - **Desliguei o Pix e ele continua aparecendo no caixa.** Faltou clicar em "Salvar Configurações" na aba Meios de Pagamento.
+- **Sou gerente. Posso cadastrar a chave Pix?** Não. Só o Administrador cadastra, troca ou remove, porque quem troca a chave desvia o dinheiro. O Gerente só vê.
+- **Quero deixar de ser administrador. Posso?** Pode, se houver outro Administrador ativo. O único administrador não consegue mudar o próprio cargo.
 - **A compra que registrei em Gestão entrou no estoque?** Não. Compras em Gestão é só registro. Entrada de estoque é pelas Notas de Entrada ou pela tela de Estoque.

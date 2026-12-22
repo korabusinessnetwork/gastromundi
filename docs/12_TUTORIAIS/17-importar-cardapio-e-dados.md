@@ -173,6 +173,8 @@ Colunas de cada modelo:
 3. Na conferência, o que já entrou aparece como "já igual(is)". Só o que faltou aparece como novo.
 4. Clique em "Confirmar importação".
 
+**Atenção:** se alguém sair do sistema no meio da gravação, ela para com "A gravação parou no meio: a importação parou porque a sessão mudou...". O que já entrou ficou certo. Entre de novo e rode o mesmo arquivo para terminar.
+
 ## Cadastrar o cardápio pelo PDF com o Jarvas
 
 **Para quem:** Administrador ou Gerente com as permissões "Jarvas, o assistente" e "Cadastro de produtos"

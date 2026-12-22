@@ -36,7 +36,13 @@
 import MODULOS from "@/constants/modulos";
 import { periodoDoMenu } from "./periodosDoMenu";
 
-/** Os assuntos do menu, na ordem em que aparecem. */
+/**
+ * O assunto das perguntas de como usar o sistema. Desde 2026-12-22 (pedido do
+ * dono) elas moram na aba Tutoriais do painel, e não no menu da conversa.
+ */
+export const ASSUNTO_DOS_TUTORIAIS = "como_usar";
+
+/** Os assuntos das perguntas prontas, na ordem em que aparecem. */
 export const ASSUNTOS = [
   { id: "vendas", rotulo: "Vendas" },
   { id: "caixa", rotulo: "Caixa" },

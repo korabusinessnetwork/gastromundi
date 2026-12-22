@@ -819,6 +819,45 @@ CREATE TABLE public.config (
   PRIMARY KEY (tenant_id, key)  -- 20260738
 );
 
+-- ── Chave Pix do estabelecimento — 20270301_chave_pix_do_estabelecimento.sql
+-- A chave que vira o QR Code com o valor certo no caixa e no celular (rodada
+-- 230). Fora da `config` de propósito: lá o gerente grava qualquer chave, e
+-- quem troca a chave Pix desvia o dinheiro. Só salvar_chave_pix(tipo, chave,
+-- nome, cidade) e remover_chave_pix() gravam, com chave_pix_quem_troca()
+-- (administrador pelo token e pelo cadastro ativo, mensalidade em dia) e a
+-- chave conferida por chave_pix_normalizada(tipo, chave). RLS ligada, leitura
+-- de caixa, gerente e administrador, RESTRICTIVE de isolamento, e nenhuma
+-- permissão de escrita, nem para o servidor.
+CREATE TABLE public.chave_pix (
+  tenant_id     uuid        PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  tipo          text        NOT NULL,   -- 'cpf' | 'cnpj' | 'telefone' | 'email' | 'aleatoria' (CHECK chave_pix_formato, com a chave)
+  chave         text        NOT NULL,   -- como vai no QR Code: só números, +55 com DDD, ou minúsculas
+  nome          text        NOT NULL,   -- até 25, sem acento (CHECK)
+  cidade        text        NOT NULL,   -- até 15, sem acento (CHECK)
+  atualizada_em timestamptz NOT NULL DEFAULT now()
+);
+
+-- O registro das mudanças da chave, uma linha por mudança, só leitura do
+-- administrador. Ninguém muda nem apaga.
+CREATE TABLE public.chave_pix_trocas (
+  id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tenant_id    uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  acao         text        NOT NULL,   -- CHECK: 'cadastrou' | 'trocou' | 'removeu'
+  tipo         text,                   -- os quatro de depois ficam nulos ao remover
+  chave        text,
+  nome         text,
+  cidade       text,
+  tipo_antes   text,                   -- os quatro de antes ficam nulos ao cadastrar
+  chave_antes  text,
+  nome_antes   text,
+  cidade_antes text,
+  quem         text        NOT NULL,   -- username do login
+  quem_nome    text        NOT NULL,
+  quem_auth    uuid,
+  quando       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX chave_pix_trocas_tenant_idx ON public.chave_pix_trocas (tenant_id, id DESC);
+
 -- ── caixa_movimentos — 20260916_caixa_movimentos.sql (F005) ───
 -- Sangria (dinheiro sai da gaveta) e suprimento (reforço de troco) da
 -- sessão de caixa. Entram no valor esperado do fechamento:
@@ -1202,6 +1241,28 @@ CREATE TABLE public.estoque_ajustes (
 );
 CREATE UNIQUE INDEX estoque_ajustes_op_idx ON public.estoque_ajustes (tenant_id, op_id);
 CREATE INDEX estoque_ajustes_tenant_data_idx ON public.estoque_ajustes (tenant_id, created_at DESC);
+
+-- ── produtos_em_falta — 20270302_produto_acabou.sql ────────────
+-- Os avisos de "acabou" dados pela cozinha (rodada 231). O produto está fora da
+-- venda enquanto há uma linha com voltou_em vazio e volta_em vazio ou no futuro.
+-- Separado de products.active, que é a chave do dono. Só as funções
+-- marcar_produto_acabou e desmarcar_produto_acabou escrevem; todos os cargos
+-- leem no próprio estabelecimento. Está no tempo real (gatilho gm_transmitir e
+-- publicação supabase_realtime).
+CREATE TABLE public.produtos_em_falta (
+  id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id     uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) ON DELETE CASCADE,
+  produto_id    bigint      NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
+  acabou_em     timestamptz NOT NULL DEFAULT now(),
+  acabou_por    text        NOT NULL,   -- o nome de quem avisou, como a tela mostra
+  acabou_por_id bigint,                 -- users.id, sem chave estrangeira: o histórico fica
+  volta_em      timestamptz,            -- só hoje: a meia-noite seguinte no fuso do estabelecimento; vazio: até avisar
+  voltou_em     timestamptz,
+  voltou_por    text,                   -- vazio com voltou_em preenchido: voltou sozinho
+  voltou_por_id bigint
+);
+CREATE UNIQUE INDEX produtos_em_falta_um_aberto_idx ON public.produtos_em_falta (produto_id) WHERE voltou_em IS NULL;
+CREATE INDEX produtos_em_falta_tenant_idx ON public.produtos_em_falta (tenant_id, acabou_em DESC);
 
 -- ── estoque_subprodutos — 20260748_estoque_subprodutos.sql ────
 -- O espelho de `estoque` para o que não é produto de catálogo.
@@ -1707,6 +1768,11 @@ CREATE TABLE public.vigia_conferencias (
 -- ajustar_estoque_subproduto(p_subproduto_id uuid, p_modo text, p_quantidade numeric, p_op_id uuid) → 20270216
 --   (a ajustar_estoque com o saldo de subproduto: a mesma liberação, os mesmos limites e a trilha em
 --    estoque_ajustes com subproduto_id; a salvar_subproduto a chama quando a quantidade do cadastro muda)
+-- marcar_produto_acabou(p_produto_id bigint, p_so_hoje boolean) / desmarcar_produto_acabou(p_produto_id bigint) → 20270302
+--   (a cozinha avisa que acabou ou que voltou; exigem a permissão Cozinha efetiva, cadastro ativo e mensalidade
+--    em dia; só gravam em produtos_em_falta)
+-- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
+--   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 -- jarvas_eventos_autor_do_login() (gatilho BEFORE INSERT em jarvas_eventos: autor, login, hora e id pelo login) → 20270220
 -- jarvas_eventos_sem_nome_do_cliente() (gatilho clientes_anonimizado_limpa_eventos: tira o nome do cliente anonimizado dos eventos) → 20270220
@@ -1743,6 +1809,7 @@ CREATE TABLE public.vigia_conferencias (
 -- ── Multi-tenant ─────────────────────────────────────────────
 -- tenant_atual_id()          → 20260716 ; lê app_metadata.tenant_id do JWT desde 20260725
 -- is_super_admin()           → gastro_role = 'plataforma' (Leva 4 do Console)
+-- admin_ativo_no_cadastro()  → 20270304 ; quem chama é, agora, administrador ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de users e de role_permissions
 -- plano_do_tenant() / tenant_tem_modulo(text) → 20260717_planos_modulos.sql
 -- assinatura_ativa()         → 20260720 ; usada nas policies para bloquear tenant inadimplente
 --
@@ -1776,6 +1843,7 @@ CREATE TABLE public.vigia_conferencias (
 -- a policy RESTRICTIVE <tabela>_tenant_isolation descrita no cabeçalho.
 -- =============================================================
 -- users                 → users_{select,insert,update,delete}_admin (só admin) ; RLS por tenant em 20260739
+--                         20270304: users_{insert,update,delete}_so_admin_ativo (RESTRICTIVE): criar, mudar e excluir só com admin_ativo_no_cadastro(), porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
 -- products              → products_select_auth ; products_write_gerente_admin
 -- pending               → pending_all_auth (qualquer logado)
 -- sales                 → sales_all_caixa_up (caixa/gerente/admin)
@@ -1785,6 +1853,8 @@ CREATE TABLE public.vigia_conferencias (
 -- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin) ; gatilho fechamento_so_pela_funcao: INSERT só pela fechar_caixa (20270215)
 -- caixa_movimentos      → caixa_movimentos_select_auth ; caixa_movimentos_insert_operacao (admin/gerente/caixa) ; caixa_movimentos_tenant_isolation (RESTRICTIVE) — 20260916 (F005). SEM policy de UPDATE/DELETE: razão append-only, a trilha da sangria não se apaga.
 -- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
+-- chave_pix             → 20270301: chave_pix_select_quem_recebe (caixa/gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções, só do administrador
+-- chave_pix_trocas      → 20270301: chave_pix_trocas_select_admin (só admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- operator_logs         → oplogs_insert_auth ; oplogs_select_gerente_admin
 -- unidades_medida       → unidades_select_auth ; unidades_write_admin
 -- notas_fiscais         → nf_all_gerente_admin
@@ -1804,6 +1874,7 @@ CREATE TABLE public.vigia_conferencias (
 --                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o produto da linha)
 -- estoque_liberacoes    → 20270211: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
 -- estoque_ajustes       → 20270211: estoque_ajustes_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções; desde a 20270216 também a trilha do subproduto
+-- produtos_em_falta     → 20270302: produtos_em_falta_select_auth (qualquer logado) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- jarvas_metodo_cardapio, jarvas_importacoes_cardapio → 20270218: *_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
 --                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
@@ -1811,6 +1882,7 @@ CREATE TABLE public.vigia_conferencias (
 -- grupos_categoria      → 20260732 ; isolamento por tenant em 20260743
 -- categoria_grupo       → 20260732 ; isolamento por tenant em 20260743
 -- role_permissions      → 20260828 (leitura auth do próprio tenant, escrita admin)
+--                         20270304: role_permissions_{insert,update,delete}_so_admin_ativo (RESTRICTIVE): a mesma trava de users, porque pode_ver_clientes, estoque_quem_ajusta, estoque_autorizador_pela_senha e jarvas_quem_cadastra_cardapio, entre outras, leem a matriz
 -- senha_admin_tentativas → sem policy: só a RPC verificar_senha_admin (SECURITY DEFINER) escreve
 -- login_tentativas     → sem policy: só as funções login_tentativas_* (SECURITY DEFINER) escrevem (TD008, 20260927)
 -- jarvas_eventos        → jarvas_eventos_insert_auth ; jarvas_eventos_select_gerencia ; RESTRICTIVE jarvas_eventos_sem_update e jarvas_eventos_sem_delete (20270220; a update_gerencia saiu)
@@ -1852,5 +1924,5 @@ CREATE TABLE public.vigia_conferencias (
 
 -- ── Realtime ──────────────────────────────────────────────────
 -- Habilitado no dashboard para: pending, estoque, jarvas_insights, mesas,
--- delivery_pedidos, trabalhos_impressao
+-- delivery_pedidos, trabalhos_impressao ; produtos_em_falta pela 20270302
 -- (Database → Replication → Tables)

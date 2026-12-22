@@ -19,9 +19,25 @@
 6. Pronto. Você cai na aba **Pedido**.
 
 **Se der errado:**
-- Tela "Caixa fechado" com o texto "O caixa de hoje já foi fechado. Peça ao responsável para abrir um novo caixa no PDV.": o Palm não funciona com o caixa fechado. Peça para abrirem o caixa no computador e toque em **Verificar de novo**.
+- Tela "Caixa fechado": o Palm não funciona com o caixa fechado. Quem pode abrir toca em **Abrir caixa** (veja o próximo tutorial). Quem não pode lê "Peça ao responsável para abrir.": depois que abrirem, toque em **Verificar de novo**. Para sair, toque em **Sair**, embaixo.
 - Depois de 5 senhas erradas o login bloqueia. A sessão também cai depois de 30 minutos parado, aí é só entrar de novo.
 **Atenção:** o sistema decide que é "celular" pela largura da tela (menos de 768 pontos). Um tablet grande deitado pode abrir a tela de computador.
+
+## Abrir o caixa pelo celular
+
+**Para quem:** Caixa, Gerente e Administrador (com a permissão "Frente de Caixa (PDV)"). O Garçom não abre caixa.
+**Onde:** aviso **"Caixa fechado"**, que toma a tela do Palm quando o caixa está fechado.
+
+1. Ao entrar com o caixa fechado, aparece **"Caixa fechado"**. No estabelecimento novo o texto é "O caixa ainda não foi aberto."; no dia a dia, "Para vender, o caixa precisa estar aberto.".
+2. Toque em **Abrir caixa**. O celular vai para a Frente de Caixa já com a janela "Abrir Caixa".
+3. Digite o dinheiro da gaveta em "Fundo de Caixa (R$)" (0 se não tem troco) e confirme.
+4. Com o caixa aberto, a tela de vender aparece. O voltar do celular leva ao Palm, com as abas de sempre.
+5. No estabelecimento novo, se o cardápio ainda não foi cadastrado, toque em **Cancelar** na janela: o quadro "Primeiros passos" está ali, e o botão do menu no canto de cima abre as outras telas.
+
+**Se der errado:**
+- "Sem internet, não dá para abrir o caixa nem ver se ele já foi aberto. Quando ela voltar, toque em Verificar de novo.": sem internet o botão **Abrir caixa** não aparece.
+- "... Peça ao responsável para abrir.": seu cargo não abre caixa. Depois que abrirem, toque em **Verificar de novo**.
+**Atenção:** o melhor primeiro acesso é pelo computador, onde os "Primeiros passos" aparecem sozinhos. O aviso tem sempre o botão **Sair**, para trocar de usuário.
 
 ## Instalar o app Kora Garçom no Android
 
@@ -97,7 +113,7 @@ Para **desligar um celular perdido** ou de quem saiu da equipe: na janela do Kor
 - "Em uso por (nome). Aguarde fechar a comanda.": outra pessoa está com essa comanda aberta no caixa ou em outro celular. Espere ela fechar a tela da comanda.
 - "Erro ao lançar. Tente de novo.": nada foi lançado. Confira a internet e toque de novo.
 - Os produtos ficam apagados e aparece "Não deu para carregar as opções dos produtos, como sabor, ponto e tamanho. Para nenhum item sair sem a escolha, o cardápio fica travado até carregar.": toque em **Tentar de novo**.
-**Atenção:** o Palm só mostra produtos à venda (pausado, insumo e item de produção não aparecem). Combos ainda não podem ser lançados pelo celular, só no PDV do computador. Não há campo de observação por item no Palm.
+**Atenção:** o Palm só mostra produtos à venda (pausado, insumo e item de produção não aparecem). O prato que a cozinha avisou que acabou continua na grade, apagado e sem aceitar toque, com "Acabou" e quem avisou (ex.: "Bea avisou às 19:40") no lugar do preço. Combos ainda não podem ser lançados pelo celular, só no PDV do computador. Não há campo de observação por item no Palm.
 
 ## Escolher sabor, ponto, tamanho e adicionais
 
@@ -112,7 +128,7 @@ Para **desligar um celular perdido** ou de quem saiu da equipe: na janela do Kor
 6. Confira o **Total** e toque em **Adicionar ao pedido**.
 7. O mesmo produto com escolhas diferentes vira linhas separadas no carrinho (ex.: Refrigerante Coca e Refrigerante Fanta).
 
-**Se der errado:** o botão diz "Faça as escolhas obrigatórias" enquanto faltar um grupo obrigatório. Grupo sem opção mostra "Nenhuma opção disponível.".
+**Se der errado:** o botão diz "Faça as escolhas obrigatórias" enquanto faltar um grupo obrigatório. Grupo sem opção mostra "Nenhuma opção disponível.". Se a cozinha avisar que uma opção acabou com a folha aberta, o grupo mostra "[nome] acabou e saiu das escolhas.": escolha outra. Se o próprio produto acabou, a folha fecha com "[nome] acabou. [quem] avisou às [hora].".
 **Atenção:** sem internet, o celular usa a última lista de opções que guardou. Aparece "Não deu para atualizar as opções dos produtos, usando as que estão guardadas neste aparelho.".
 
 ## Deixar pedidos em espera e enviar todos juntos
@@ -195,7 +211,9 @@ Para **desligar um celular perdido** ou de quem saiu da equipe: na janela do Kor
 3. Na **Fila**, o mais antigo vem primeiro. Toque em **Começar preparo**.
 4. Em **Em preparo**, toque em **Marcar pronto** quando sair.
 5. Pedido atrasado aparece com sinal de alerta.
-6. A seta de voltar leva para os módulos.
+6. Para avisar que um prato acabou, toque no item do pedido (a ponta do item diz "Acabou?") e escolha **Acabou, só hoje** ou **Acabou, até eu avisar**. O recado do resultado fica preso embaixo, acima das abas.
+7. O que está fora aparece na faixa **Acabou hoje**, no topo, com o botão **Voltou**.
+8. A seta de voltar leva para os módulos.
 
 **Se der errado:**
 - "Não deu para começar o preparo. Toque de novo." ou "Não deu para marcar como pronto. Toque de novo."
@@ -222,16 +240,17 @@ Para **desligar um celular perdido** ou de quem saiu da equipe: na janela do Kor
 3. Toque em **Cobrar R$ ...**.
 4. Em **Forma de pagamento**, toque na forma (as que o estabelecimento ativou).
 5. No dinheiro, digite o **Recebido**. Em branco vale o valor exato. O **Troco** aparece ao lado.
-6. Toque em **Confirmar pagamento** ("Registrando…").
-7. Aparece **Pagamento registrado**, o valor e, se tiver, "Devolver de troco".
-8. Se quiser papel, toque em **Imprimir comprovante**. Para a próxima, **Nova venda**.
+6. No **Pix**, com a chave Pix cadastrada, aparece o QR Code com o valor exato e "Recebe: [nome]". Mostre ao cliente, ou toque em **Copiar código**. Confira a entrada no aplicativo do banco, nunca no comprovante do cliente. O botão passa a dizer **Recebi o Pix de R$ ...**.
+7. Toque em **Confirmar pagamento** (ou **Recebi o Pix de R$ ...**). Aparece "Registrando…".
+8. Aparece **Pagamento registrado**, o valor e, se tiver, "Devolver de troco".
+9. Se quiser papel, toque em **Imprimir comprovante**. Para a próxima, **Nova venda**.
 
 **Se der errado:**
 - "Faltam R$ ... para fechar a conta.": o recebido em dinheiro é menor que o total.
 - "Não foi possível registrar a venda. Confira e tente de novo."
 - "Não imprimiu, tentar de novo" no botão de imprimir.
 - Com o caixa fechado: "Não dá para vender com o caixa fechado. Peça ao responsável para abrir o caixa no PDV do computador e volte aqui."
-**Atenção:** **Fiado** aparece com "só no computador" e não pode ser usado aqui (não há como escolher o cliente). Maquininha integrada (TEF) aparece com "sem internet" e fica travada quando a internet cai. Sem cliente, a nota fiscal (quando o sistema tiver) sai sem identificação, e a NFC-e ainda não foi emitida em produção.
+**Atenção:** sem chave Pix cadastrada, o Pix é cobrado sem QR Code, como antes, e o Administrador vê "Quer mostrar um QR Code com o valor certo? Cadastre a chave Pix em Configurações, Meios de pagamento.". O prato que a cozinha avisou que acabou não aparece no PDV rápido. **Fiado** aparece com "só no computador" e não pode ser usado aqui (não há como escolher o cliente). Maquininha integrada (TEF) aparece com "sem internet" e fica travada quando a internet cai. Sem cliente, a nota fiscal (quando o sistema tiver) sai sem identificação, e a NFC-e ainda não foi emitida em produção.
 
 ## Ver o Painel e o Radar de oportunidades
 
@@ -284,6 +303,7 @@ Para **desligar um celular perdido** ou de quem saiu da equipe: na janela do Kor
 2. Use "Buscar produto…" ou as categorias para achar o preço.
 3. Para tirar um produto de venda (acabou), toque em **Pausar**. Ele fica "Indisponível" e some do Palm e do PDV.
 4. Para voltar a vender, toque em **Reativar**.
+5. Se a cozinha avisou que o prato acabou, o cartão mostra o selo **Acabou**, quem avisou e até quando. Quem tem a permissão "Cozinha (KDS)" vê o botão **Voltou**; os outros leem "Quem tem a permissão Cozinha pode avisar que voltou".
 
 **Atenção:** criar, editar e excluir produto só no computador.
 
@@ -320,7 +340,7 @@ Para **desligar um celular perdido** ou de quem saiu da equipe: na janela do Kor
 
 1. Toque em **Configurações**. Abre a lista "Ajustes do estabelecimento".
 2. **Geral**: "Cobrar taxa de serviço" e o **Alerta de validade** (dias antes). Toque em **Salvar**.
-3. **Meios de pagamento**: liga e desliga as formas de pagamento e cria uma forma personalizada.
+3. **Meios de pagamento**: liga e desliga as formas de pagamento, cria uma forma personalizada e, para o Administrador, cadastra a chave Pix no quadro "Pix com QR Code" (veja o tutorial de Configurações).
 4. **Unidades de medida**: kg, litro, caixa, porção.
 5. **Mesas** (gerente ou administrador): **Nova mesa** com "Número ou nome" e "Lugares (pessoas)", depois **Criar mesa**.
 6. **Delivery** (gerente ou administrador): "Abrir e fechar automaticamente", dias e horários.
@@ -349,7 +369,8 @@ Para **desligar um celular perdido** ou de quem saiu da equipe: na janela do Kor
 ## Perguntas comuns
 
 - **Preciso instalar alguma coisa no celular?** Não. Dá para usar pelo navegador. O app Kora Garçom (só Android) ajuda quando a internet cai.
-- **Por que o Palm diz "Caixa fechado"?** O Palm só funciona com o caixa aberto. Peça para abrirem o caixa no PDV do computador e toque em **Verificar de novo**.
+- **Por que o Palm diz "Caixa fechado"?** O Palm só funciona com o caixa aberto. Se você é Caixa, Gerente ou Administrador, toque em **Abrir caixa**. Se não, peça para abrirem e toque em **Verificar de novo**.
+- **Um prato aparece apagado com "Acabou". O que faço?** A cozinha avisou que acabou. Ofereça outro ao cliente. Quando voltar, a cozinha toca em **Voltou**.
 - **Por que os produtos estão apagados e não consigo tocar?** O celular não carregou as opções (sabor, ponto, tamanho). Toque em **Tentar de novo** na faixa amarela.
 - **Lancei e não saiu o papel na cozinha. E agora?** Quem imprime é o computador do caixa. Confira se ele está ligado, com o sistema aberto, e se o Kora Printer está funcionando.
 - **Como mando para a cozinha?** É só lançar. Não tem botão separado.

@@ -153,8 +153,12 @@ function criarValorDoMock(overrides) {
     // F005 — sangria/suprimento: por padrão nenhum movimento na sessão e o
     // limite padrão de retirada sem autorização.
     movimentosCaixa: [],
+    faltamVendas: false,
     registrarMovimentoCaixa: vi.fn(() => Promise.resolve({ error: null })),
     conferirCaixaAberto: vi.fn(() => Promise.resolve({})),
+    // Rodada 235: ninguém saiu nem entrou nesta aba.
+    aindaNesteEstabelecimento: vi.fn(() => true),
+    aindaComQuemPediu: vi.fn(() => true),
     limiteSangria: 200,
     setLimiteSangria: vi.fn(() => Promise.resolve({ error: null })),
     // 20270227: quem usa o Jarvas, o padrão do estabelecimento que nunca

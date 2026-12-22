@@ -99,6 +99,13 @@ function abrirConversa() {
   return r;
 }
 
+function abrirTutoriais() {
+  const r = montar();
+  fireEvent.click(screen.getByTitle("Jarvas, avisos e sugestões"));
+  fireEvent.click(screen.getByRole("button", { name: "Tutoriais" }));
+  return r;
+}
+
 /** O botão de uma pergunta pronta, depois que o retrato chegou. */
 async function perguntaPronta(nome) {
   const botao = await screen.findByRole("button", { name: nome });
@@ -143,9 +150,11 @@ describe("JarvasPanel, conversa vazia", () => {
 describe("JarvasPanel, menu de perguntas prontas (rodada 217)", () => {
   it("assuntos no topo e a resposta na hora, sem chamar a IA, com o botão da tela de origem", async () => {
     abrirConversa();
-    for (const assunto of ["Vendas", "Caixa", "Estoque", "Contas", "Como usar"]) {
+    for (const assunto of ["Vendas", "Caixa", "Estoque", "Contas"]) {
       expect(screen.getByRole("button", { name: assunto })).toBeInTheDocument();
     }
+    // Como usar mora na aba Tutoriais (pedido do dono, 2026-12-22).
+    expect(screen.queryByRole("button", { name: "Como usar" })).not.toBeInTheDocument();
     fireEvent.click(await perguntaPronta("Quanto vendi hoje?"));
     expect(await screen.findByText("Hoje até agora: R$ 1.840,50 em 46 vendas, ticket médio de R$ 40,01. São 15% mais que no último domingo no mesmo horário.")).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
@@ -169,12 +178,32 @@ describe("JarvasPanel, menu de perguntas prontas (rodada 217)", () => {
     expect(chamadas("jarvas_retrato_do_negocio")).toHaveLength(2);
   });
 
-  it("Como usar responde com o guia das telas, sem período", async () => {
-    abrirConversa();
-    fireEvent.click(screen.getByRole("button", { name: "Como usar" }));
-    expect(screen.queryByRole("button", { name: "Ontem" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Como abro o caixa?" }));
-    expect(await screen.findByText(/Abrir o caixa \(só no computador\): botão "Abrir Caixa"/)).toBeInTheDocument();
+  it("a aba Tutoriais mostra o passo a passo das telas, sem IA e sem gastar (pedido do dono, 2026-12-22)", async () => {
+    abrirTutoriais();
+
+    const abrir = screen.getByRole("button", { name: "Como abro o caixa?" });
+    expect(abrir).toHaveAttribute("aria-expanded", "false");
+    // Os que antes só a busca achava também estão na lista.
+    expect(screen.getByRole("button", { name: "Onde vejo os relatórios?" })).toBeInTheDocument();
+    expect(screen.queryByText(/Abrir o caixa \(só no computador\)/)).not.toBeInTheDocument();
+
+    fireEvent.click(abrir);
+    expect(abrir).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/Abrir o caixa \(só no computador\): botão "Abrir Caixa"/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(chamadas("jarvas_contar_uso_do_painel")).toEqual([{ p_canal: "menu", p_pergunta: "como_abrir_caixa" }]);
+
+    // Fechar não conta de novo.
+    fireEvent.click(abrir);
+    expect(abrir).toHaveAttribute("aria-expanded", "false");
+    expect(chamadas("jarvas_contar_uso_do_painel")).toHaveLength(1);
+  });
+
+  it("os tutoriais respeitam a permissão de cada tela", async () => {
+    // O gerente de teste não tem Configurações: o tutorial de usuários não aparece.
+    abrirTutoriais();
+    expect(screen.getByRole("button", { name: "Como abro o caixa?" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Como crio um usuário e mudo o que ele acessa?" })).not.toBeInTheDocument();
   });
 
   it("sem a permissão de Relatórios, as perguntas de vendas nem aparecem", async () => {
@@ -558,7 +587,8 @@ describe("JarvasPanel, quem vê o Jarvas", () => {
 // 20270227: o estabelecimento escolhe em Configurações, Geral, se o Jarvas é de
 // toda a equipe (o padrão) ou só da gerência. Caixa e garçom, com toda a
 // equipe, veem o botão, que abre direto nas perguntas prontas e na conversa,
-// sem os avisos, que são de gestão.
+// com a aba Tutoriais ao lado (de graça, sem IA), sem os avisos, que são de
+// gestão.
 describe("JarvasPanel, caixa e garçom (20270227)", () => {
   const PERMISSOES_CAIXA = {
     pdv: true, palm: true, transferir: true, produtos: false, estoque: false, cozinha: true, clientes: true,
@@ -566,19 +596,51 @@ describe("JarvasPanel, caixa e garçom (20270227)", () => {
   };
   const caixa = (extra = {}) => ({ id: 9, name: "Carla", username: "carla", role: "caixa", permissions: PERMISSOES_CAIXA, permissoesOverride: null, ...extra });
 
-  it("com toda a equipe, o caixa vê o botão do Jarvas, que abre direto na conversa, sem a aba Avisos", async () => {
+  it("com toda a equipe, o caixa vê o botão do Jarvas, que abre direto na conversa, com Tutoriais e sem a aba Avisos", async () => {
     setAppMock({ currentUser: caixa(), jarvasPara: "todos", moduloHabilitado: () => true });
     montar();
     expect(screen.queryByTitle("Jarvas, avisos e sugestões")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTitle("Jarvas, perguntar"));
     expect(screen.queryByRole("button", { name: "Avisos" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Perguntar ao Jarvas" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Perguntar ao Jarvas" })).toHaveClass("jarvas-tabs__button--ativa");
+    expect(screen.getByRole("button", { name: "Tutoriais" })).toBeInTheDocument();
     expect(screen.getByText(/Pergunte sobre o seu estabelecimento e o sistema/)).toBeInTheDocument();
     expect(screen.getByText("perguntas sobre o sistema e o dia")).toBeInTheDocument();
-    // As perguntas prontas seguem as permissões de cada tela: Caixa sim, Vendas não.
+    // As perguntas prontas seguem as permissões de cada tela: Caixa sim, Vendas
+    // não. Como usar mora na aba Tutoriais, como para a gerência.
     expect(await screen.findByRole("button", { name: "Caixa" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Como usar" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Vendas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Como usar" })).not.toBeInTheDocument();
+  });
+
+  it("o caixa abre a aba Tutoriais: o passo a passo das telas que ele usa, sem IA, sem gastar e sem ler os avisos", async () => {
+    setAppMock({ currentUser: caixa(), jarvasPara: "todos", moduloHabilitado: () => true });
+    montar();
+    fireEvent.click(screen.getByTitle("Jarvas, perguntar"));
+    fireEvent.click(screen.getByRole("button", { name: "Tutoriais" }));
+    expect(screen.getByRole("button", { name: "Tutoriais" })).toHaveClass("jarvas-tabs__button--ativa");
+
+    const abrir = screen.getByRole("button", { name: "Como abro o caixa?" });
+    expect(screen.getByRole("button", { name: "O que você sabe fazer?" })).toBeInTheDocument();
+    // Só as telas que o caixa abre: sem Relatórios, sem Usuários, sem Estoque.
+    expect(screen.queryByRole("button", { name: "Onde vejo os relatórios?" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Como crio um usuário e mudo o que ele acessa?" })).not.toBeInTheDocument();
+
+    fireEvent.click(abrir);
+    expect(abrir).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/Abrir o caixa \(só no computador\): botão "Abrir Caixa"/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(chamadas("jarvas_contar_uso_do_painel")).toEqual([{ p_canal: "menu", p_pergunta: "como_abrir_caixa" }]);
+    expect(buscarInsights).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Avisos" })).not.toBeInTheDocument();
+  });
+
+  it("o garçom também tem a aba Tutoriais, e nunca a dos Avisos", () => {
+    setAppMock({ currentUser: caixa({ id: 10, role: "garcom", username: "gui" }), jarvasPara: "todos", moduloHabilitado: () => true });
+    montar();
+    fireEvent.click(screen.getByTitle("Jarvas, perguntar"));
+    const abas = screen.getAllByRole("button").filter((b) => b.classList.contains("jarvas-tabs__button")).map((b) => b.textContent);
+    expect(abas).toEqual(["Perguntar ao Jarvas", "Tutoriais"]);
   });
 
   it("os avisos não são lidos para o caixa, e o cadastro do cardápio pelo PDF não aparece", () => {

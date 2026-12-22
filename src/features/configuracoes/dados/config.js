@@ -13,7 +13,7 @@ export const CHAVES_CONFIG_DA_ABERTURA = [
   "fundo_atual", "caixa_aberto", "sessao_aberta_em", "meios_pagamento", "taxa_servico",
   "taxa_servico_percentual", "modo_pdv",
   "metodos_custom", "metodos_tef", "dias_alerta_validade", "ponte_endereco",
-  "ponte_local_ativa", "limite_sangria",
+  "ponte_local_ativa", "limite_sangria", "primeiros_passos_equipe_pulada",
   // Quem usa o Jarvas neste estabelecimento (20270227).
   "jarvas_para",
 ];

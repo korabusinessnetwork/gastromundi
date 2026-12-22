@@ -208,7 +208,9 @@ describe("20270227: os arquivos que acompanham a migration", () => {
     expect(cenario).toContain("teste.jarvas_para114");
     expect(cenario).toContain(`\\set CARGO '''${ERRO_CARGO_JARVAS}'''`);
     const rodar = ler(join(RAIZ, "scripts", "cenarios-banco", "rodar.sh"));
-    expect(rodar).toMatch(/20270222_jarvas_portas_do_plano 20270227_jarvas_para_toda_a_equipe; do/);
+    // Na lista do `for m in ... ; do`, logo depois da 20270222 (as da main que vêm
+    // depois, como a 20270301, ficam em seguida).
+    expect(rodar).toMatch(/for m in [^\n]*20270222_jarvas_portas_do_plano 20270227_jarvas_para_toda_a_equipe[ ;][^\n]*; do/);
   });
 
   it("o cenário 113 escolhe só a gerência na loja A, para as recusas de caixa continuarem valendo", () => {

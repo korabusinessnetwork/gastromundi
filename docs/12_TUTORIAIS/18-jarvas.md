@@ -1,6 +1,6 @@
 # Jarvas, o assistente
 
-O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando, diferença no caixa, contas vencidas, resumo da semana), responde na hora as perguntas prontas sobre os números da casa e sobre como usar as telas, e, quando a pergunta foge disso, consulta a inteligência artificial depois que você confirma. Pelo painel dele também dá para cadastrar o cardápio a partir de um PDF.
+O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando, diferença no caixa, contas vencidas, resumo da semana), responde na hora as perguntas prontas sobre os números da casa, mostra na aba "Tutoriais" o passo a passo das telas, e, quando a pergunta foge disso, consulta a inteligência artificial depois que você confirma. Pelo painel dele também dá para cadastrar o cardápio a partir de um PDF.
 
 **Quem usa:** num estabelecimento com plano **Completo** ou **Avançado**, **Administrador** e **Gerente** com a permissão **"Jarvas, o assistente"** ligada e, quando o estabelecimento deixa o Jarvas para **"Toda a equipe"** (o padrão), também **Caixa** e **Garçom**. Caixa e Garçom usam as perguntas prontas e a conversa, sem os avisos, que são da gerência. Para quem fica de fora (plano sem o Jarvas, pessoa com a permissão desligada, ou Caixa e Garçom com "Só a gerência") o botão do Jarvas nem aparece.
 **Onde fica:** botão redondo com o ícone de brilho no canto de baixo, à direita, nas telas do computador (endereços que começam com /app). Não tem item no menu lateral.
@@ -44,9 +44,9 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
 1. Procure o botão redondo no canto de baixo da tela, à direita. Ao passar o mouse aparece "Jarvas, avisos e sugestões" (para Administrador e Gerente) ou "Jarvas, perguntar" (para Caixa e Garçom).
 2. Se o botão estiver colorido e com um número em cima, existem avisos novos. O número é quantos avisos você ainda não marcou como lidos (acima de 99 aparece "99+").
 3. Clique no botão. Abre um painel do lado direito com o título **Jarvas** e "avisos e sugestões".
-4. No alto do painel ficam as abas **"Avisos"** e **"Perguntar ao Jarvas"**. Logo abaixo, para quem pode, aparece o botão **"Cadastrar o cardápio pelo PDF"**.
+4. No alto do painel ficam as abas **"Avisos"**, **"Perguntar ao Jarvas"** e **"Tutoriais"**. Logo abaixo, para quem pode, aparece o botão **"Cadastrar o cardápio pelo PDF"**.
 5. Para fechar, clique no X no alto do painel ou clique fora dele, na parte escura da tela.
-6. Para Caixa e Garçom, o painel abre direto nas perguntas, com "perguntas sobre o sistema e o dia" abaixo do título, sem as abas e sem o número de avisos.
+6. Para Caixa e Garçom, o painel abre direto em "Perguntar ao Jarvas", com "perguntas sobre o sistema e o dia" abaixo do título. Eles veem só as abas "Perguntar ao Jarvas" e "Tutoriais", sem "Avisos" e sem o número de avisos.
 
 **Se der errado:** se o painel abrir mostrando "Carregando…" por muito tempo, feche e abra de novo. Se aparecer "Tudo em ordem por aqui. O Jarvas avisa quando algo merecer atenção.", não há aviso aberto.
 **Atenção:** no Palm do celular o botão não existe.
@@ -141,21 +141,20 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
 **Onde:** painel do Jarvas, aba **"Perguntar ao Jarvas"**, menu no alto. Para Caixa e Garçom, o painel já abre nas perguntas.
 
 1. Abra o Jarvas e clique na aba **"Perguntar ao Jarvas"** (Caixa e Garçom pulam este passo).
-2. No alto aparecem os assuntos: **"Vendas"**, **"Caixa"**, **"Estoque"**, **"Contas"** e **"Como usar"**. Cada pessoa vê só os assuntos das telas que ela abre: o Caixa, por padrão, vê "Caixa" e "Como usar". Clique num deles.
+2. No alto aparecem os assuntos: **"Vendas"**, **"Caixa"**, **"Estoque"** e **"Contas"**. Cada pessoa vê só os assuntos das telas que ela abre: o Caixa, por padrão, vê "Caixa". Clique num deles. As perguntas de como usar o sistema ficam na aba **"Tutoriais"**.
 3. Em "Vendas", escolha o período nos botões **"Hoje"**, **"Ontem"**, **"Esta semana"** ou **"Este mês"** (os mesmos do Painel).
 4. Clique na pergunta que você quer. Exemplos:
    - Vendas: "Quanto vendi hoje?", "Hoje vendi mais que na última sexta?", "Qual o ticket médio de hoje?", "Como os clientes pagaram hoje?", "Qual o horário de pico de hoje?", "O que mais vendeu hoje?", "Qual o melhor dia do mês e a média?", "Quantos cancelamentos hoje?", "Quanto dei de desconto hoje?".
    - Caixa: "O caixa está aberto?", "Quanto tem na gaveta?", "Quantas comandas estão abertas?".
    - Estoque: "O que está acabando?", "O que está zerado?".
    - Contas: "Tenho conta vencida?", "O que vence nos próximos 7 dias?".
-   - Como usar: "Como abro o caixa?", "Como fecho o caixa?", "Como faço uma retirada ou ponho troco?", "Como cadastro um produto ou tiro do cardápio?", "Como dou desconto?", "Como cancelo um item, uma comanda ou uma venda paga?", "Como dou entrada no estoque?", "Como crio um usuário e mudo o que ele acessa?", "O que você sabe fazer?".
 5. A resposta aparece na hora, com os números de verdade da casa. Não gasta pergunta e não tem limite.
 6. Quando a resposta tem um botão como **"Ver no Painel"**, **"Ver em Relatório"**, **"Ver na Frente de Caixa"**, **"Ver no Estoque"** ou **"Ver no Financeiro"**, clique para abrir a tela de onde veio o número.
 
 **Se der errado:**
 - "Buscando os números…": espere um instante. As perguntas que dependem dos números ficam apagadas até chegar.
 - "Não consegui ler os números agora." com o botão **"Tentar de novo"**: clique para ler de novo.
-- "Os números ainda não estão disponíveis por aqui. As perguntas de Como usar já funcionam.": a atualização do banco ainda não chegou ao seu estabelecimento. Use "Como usar" e confira os números direto nas telas.
+- "Os números ainda não estão disponíveis por aqui. Os tutoriais já funcionam.": a atualização do banco ainda não chegou ao seu estabelecimento. Use a aba "Tutoriais" e confira os números direto nas telas.
 **Atenção:** cada pessoa só vê os assuntos e as perguntas das telas que ela pode abrir. Sem a permissão Relatórios, não aparece "Vendas". Sem Frente de Caixa, não aparece "Caixa". Sem Estoque, não aparece "Estoque". Sem Financeiro, não aparece "Contas".
 
 ## Escrever uma pergunta e escolher em "Você quis dizer"
@@ -205,13 +204,26 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
 **Se der errado:** se a confirmação diz só "Perguntar ao Jarvas? Usa uma das perguntas livres de hoje.", sem o número, o sistema não conseguiu ler a contagem agora (ou a atualização do banco ainda não chegou). A pergunta funciona do mesmo jeito.
 **Atenção:** a leitura do cardápio em PDF com o botão "Pedir ao Jarvas para ler" também gasta 1 deste mesmo limite.
 
+## Ler os tutoriais no painel do Jarvas
+
+**Para quem:** quem pode usar o Jarvas (Administrador e Gerente com a permissão Jarvas e, com "Toda a equipe", também Caixa e Garçom).
+**Onde:** painel do Jarvas, aba **"Tutoriais"**.
+
+1. Abra o Jarvas e clique na aba **"Tutoriais"**. Aparece "Passo a passo das telas do sistema. Toque num assunto para ver.".
+2. Cada assunto é uma pergunta, por exemplo: "Como abro o caixa?", "Como fecho o caixa?", "Como faço uma retirada ou ponho troco?", "Como cadastro um produto ou tiro do cardápio?", "Como dou desconto?", "Como cancelo um item, uma comanda ou uma venda paga?", "Como dou entrada no estoque?", "Como crio um usuário e mudo o que ele acessa?", "Como abro uma comanda e lanço o pedido?", "Onde vejo os relatórios?", "Onde vejo a minha assinatura?", "Onde fica o delivery?", "Onde ficam ficha técnica, fornecedores e notas?" e "O que você sabe fazer?".
+3. Clique no assunto. O passo a passo abre logo abaixo, no mesmo lugar.
+4. Clique de novo para fechar.
+
+**Se der errado:** "Nenhum tutorial para o seu acesso por enquanto." → o seu usuário não abre nenhuma das telas desses assuntos. Peça ao administrador.
+**Atenção:** cada pessoa só vê os assuntos das telas que ela pode abrir. O Caixa, por padrão, vê os do caixa, do desconto, do cancelamento e da comanda. Ler um tutorial não usa a inteligência artificial e não gasta pergunta. A lista ainda não cobre todas as funções do sistema: para o resto, pergunte na aba "Perguntar ao Jarvas".
+
 ## Perguntar como usar o sistema
 
 **Para quem:** quem pode usar o Jarvas (Administrador e Gerente com a permissão Jarvas e, com "Toda a equipe", também Caixa e Garçom).
-**Onde:** aba "Perguntar ao Jarvas", assunto **"Como usar"**, ou o campo de texto.
+**Onde:** aba **"Tutoriais"**, ou o campo de texto da aba "Perguntar ao Jarvas".
 
-1. Para as tarefas mais comuns, clique em **"Como usar"** e na pergunta (abrir e fechar caixa, retirada ou troco, cadastrar produto, desconto, cancelar, entrada no estoque, criar usuário). A resposta vem na hora, de graça, com o caminho na tela e o nome dos botões.
-2. Para outra dúvida, escreva do seu jeito. Ex.: "como faço uma sangria?", "como transfiro uma comanda?", "como emito nota?".
+1. Para as tarefas mais comuns, abra a aba **"Tutoriais"** e clique no assunto (veja "Ler os tutoriais no painel do Jarvas"). De graça, com o caminho na tela e o nome dos botões.
+2. Para outra dúvida, escreva do seu jeito na aba "Perguntar ao Jarvas". Ex.: "como faço uma sangria?", "como transfiro uma comanda?", "como emito nota?".
 3. Se aparecer "Você quis dizer:" com a pergunta certa, clique nela. Não gasta.
 4. Se não houver pergunta pronta, confirme com **"Sim, perguntar"**. O Jarvas responde com o passo a passo destes tutoriais, em passos numerados e com os nomes que aparecem na tela. Isso usa 1 pergunta livre.
 5. Faça o que ele explicou pelas telas. O Jarvas não faz nada no sistema por você.
@@ -249,7 +261,7 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
 3. Clique em **"Escolher o PDF do cardápio"** e escolha o arquivo (até 10 MB).
 4. Siga a conversa: o Jarvas lê o PDF, pergunta como você organiza as categorias e os tamanhos, e pergunta um por um os produtos iguais ou parecidos com os que você já tem.
 5. No fim ele mostra o resumo, por exemplo "Pronto. Cadastrei 12 produtos novos e atualizei 3."
-6. Clique em **"Concluir"** (ou no X da janela) para voltar às abas "Avisos" e "Perguntar ao Jarvas".
+6. Clique em **"Concluir"** (ou no X da janela) para voltar às abas "Avisos", "Perguntar ao Jarvas" e "Tutoriais".
 
 **Se der errado:** se o botão não aparece, falta a permissão "Cadastro de produtos" ou o plano não tem o cardápio. As mensagens da importação estão no tutorial "Importar cardápio e dados".
 **Atenção:** ler o PDF não gasta pergunta. Só a opção "Pedir ao Jarvas para ler", para PDF confuso, gasta 1 pergunta livre do dia, e ele pede confirmação antes. A importação pelo Jarvas pode ser desfeita em até 24 horas.
@@ -309,13 +321,14 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
 ## Perguntas comuns
 
 - **Por que eu não vejo o botão do Jarvas?** Ou você é Caixa ou Garçom e o estabelecimento deixou o Jarvas "Só a gerência", ou a sua permissão "Jarvas, o assistente" está desligada, ou o plano do estabelecimento não é Completo nem Avançado.
-- **O caixa e o garçom podem usar o Jarvas?** Sim, quando o quadro "Quem pode usar o Jarvas", na aba "Geral" das Configurações, está em "Toda a equipe", que é o padrão. Eles usam as perguntas prontas e a conversa, sem os avisos.
+- **O caixa e o garçom podem usar o Jarvas?** Sim, quando o quadro "Quem pode usar o Jarvas", na aba "Geral" das Configurações, está em "Toda a equipe", que é o padrão. Eles usam as perguntas prontas, a conversa e os tutoriais, sem os avisos.
 - **Como deixo o Jarvas só para a gerência?** Em "Configurações", aba "Geral", quadro "Quem pode usar o Jarvas", marque "Só a gerência (administrador e gerente)".
 - **Quantas perguntas posso fazer por dia?** Perguntas prontas, sem limite. Perguntas livres: 10 por dia no plano Completo e 50 no Avançado, divididas entre todos que usam o Jarvas no estabelecimento. Volta à meia-noite.
 - **Pergunta pronta gasta?** Não. As perguntas do menu e as escolhidas no "Você quis dizer" são de graça e sem limite.
 - **Como sei quantas perguntas livres faltam?** Na confirmação antes de mandar: "Restam N perguntas livres hoje." Se não quiser gastar, clique em "Agora não".
 - **Acabaram as perguntas livres. O Jarvas parou?** Não. As perguntas prontas e os avisos continuam. Só a pergunta livre espera a meia-noite.
-- **Como faço para o Jarvas me ensinar a usar uma tela?** Clique em "Como usar" e na pergunta, de graça. Se não estiver lá, escreva "como faço ..." e confirme: o Jarvas responde com o passo a passo destes tutoriais, com os nomes dos botões, e isso usa 1 pergunta livre.
+- **Como faço para o Jarvas me ensinar a usar uma tela?** Abra a aba "Tutoriais" e clique no assunto, de graça. Se não estiver lá, escreva "como faço ..." em "Perguntar ao Jarvas" e confirme: o Jarvas responde com o passo a passo destes tutoriais, com os nomes dos botões, e isso usa 1 pergunta livre.
+- **Cadê o assunto "Como usar" do menu?** Mudou para a aba "Tutoriais", no alto do painel.
 - **Pergunta de outro assunto gasta?** A recusa feita na hora não gasta. Se você mandar ao Jarvas com "Era sobre o seu negócio? Perguntar ao Jarvas" e for mesmo outro assunto, aí gasta.
 - **O Jarvas inventa número?** Não deveria. Ele só usa os números lidos do sistema na hora. Se não tiver o dado, diz que não tem.
 - **O Jarvas muda preço ou estoque para mim?** Não. Ele só informa e sugere. Quem faz é você pelas telas.

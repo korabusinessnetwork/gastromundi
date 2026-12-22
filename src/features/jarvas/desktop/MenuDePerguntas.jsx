@@ -3,7 +3,7 @@ import "./MenuDePerguntas.css";
 
 /**
  * O menu de perguntas prontas no topo da conversa do Jarvas (rodada 217): os
- * assuntos (Vendas, Caixa, Estoque, Contas, Como usar), os botões de período
+ * assuntos (Vendas, Caixa, Estoque, Contas; Como usar foi para a aba Tutoriais), os botões de período
  * iguais aos do Painel quando o assunto usa período, e as perguntas como o
  * dono fala. Tocou, a resposta aparece na hora, sem IA e sem gastar.
  *
@@ -60,7 +60,7 @@ export default function MenuDePerguntas({ conversa }) {
         </p>
       )}
       {estadoDosNumeros === "ausente" && (
-        <p className="jarvas-menu__estado" role="status">Os números ainda não estão disponíveis por aqui. As perguntas de Como usar já funcionam.</p>
+        <p className="jarvas-menu__estado" role="status">Os números ainda não estão disponíveis por aqui. Os tutoriais já funcionam.</p>
       )}
 
       <div className="jarvas-menu__perguntas">

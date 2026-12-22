@@ -1,3 +1,41 @@
+## Rodadas 230 a 236, cinco novidades e dois consertos em paralelo, 2026-12-22
+- Origem: análise de novidades pedida pelo dono (42 ideias, 12 finalistas); ele mandou construir as cinco primeiras em
+  paralelo e incluiu os dois consertos achados no caminho. Decisão 056.
+- 230, Pix com QR Code no valor certo: migration 20270301, cenário 130, spec specs/pix-no-valor-certo.md. Junto dela, a
+  20270304 (cenário 134), só o administrador ativo mexe em usuários e permissões.
+- 231, Acabou na cozinha: migration 20270302, cenário 131, spec specs/acabou-na-cozinha.md.
+- 232, Pedir de novo no cardápio online: migration 20270303, cenário 132, spec specs/pedir-de-novo.md.
+- 233, preço do ingrediente em dia: sem banco, spec specs/preco-do-ingrediente-em-dia.md.
+- 234, Primeiros passos: sem banco, spec specs/primeiros-passos.md.
+- 235, troca de login sem dado do anterior: sem banco, spec specs/troca-de-login-sem-dado-do-anterior.md. Foi a que mais
+  voltou: a revisão com tudo junto achou retrocessos do próprio conserto (a aba que caía calada, a venda sem carimbo, o
+  pedido que ia ao banco como visitante enquanto o login era renovado, este já existente em produção). No fim, a tela não
+  é mais relida sozinha: um aviso oferece recarregar depois de a fila subir.
+- 236, leitura vazia não apaga cadastros da Área Admin: sem banco, spec specs/leitura-vazia-nao-apaga-cadastros.md.
+- Cada uma com construção em cópia isolada, revisão adversarial e revisão de segurança com três focos e verificadores.
+- Aprendizado: dois defeitos antigos vizinhos entraram na 235 como "conserto simples", e um deles abriu três voltas de
+  revisão. Defeito antigo que muda a abertura do app é rodada própria.
+- Verificação com a main junta (217 e 222): lint sem erro, suíte 630 arquivos e 9941 testes, build limpo, cenários 2146
+  conferências e 0 falhas. Na junção, os débitos desta leva passaram a TD060 até TD065 e a decisão a 056.
+- Falta o dono: autorizar a publicação e, depois do deploy, a consulta só de leitura da 20270304 e as quatro migrations,
+  na ordem 20270304, 20270301, 20270302, 20270303 (seção Y das pendências).
+## Aba Tutoriais no painel do Jarvas, 2026-12-22
+- Pedido do dono, com foto do painel: o "Como usar" sai do menu da conversa e vira a aba Tutoriais, com o passo a
+  passo de cada tela que a pessoa pode abrir (os 8 do menu, os 5 que só a busca achava e o que o Jarvas sabe fazer),
+  aberto no próprio lugar, sem IA, contando como pergunta pronta. As três abas numa linha só.
+- Testes novos vistos falhando antes; conferido num navegador. Spec: specs/jarvas-perguntas-prontas.md, seção "Aba
+  Tutoriais". O guia das telas não mudou, então o pedido à IA é o mesmo.
+## Merge das rodadas 217 e 222, migration 20270222 aplicada e função publicada, 2026-12-22
+- PR #323 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então a 20270222
+  foi aplicada. Antes: os seis planos com 30, o módulo jarvas só no Avançado, nenhuma das funções novas nem o CHECK,
+  vigia sem diferença, último aceite a 20270221, os dois estabelecimentos no Avançado. Depois: as quatro funções iguais
+  às da migration, uma versão de cada, SECURITY DEFINER com search_path fixo; os planos Avançado 50, Completo 10 e os
+  outros 0, o módulo jarvas no Avançado e no Completo; o CHECK de 0 a 200; jarvas_portas_do_login fechada a todos;
+  jarvas_perguntas_restantes e jarvas_contar_uso_do_painel só para quem está logado; vigia sem diferença e a 20270222
+  registrada.
+- Em seguida, jarvas-assistente publicada pela API de gestão a partir da main 7cd5e52f (versão 22): as portas da 222,
+  a frase nova de IA fora do ar e o guia das telas compartilhado. A correção da pergunta de tela fora do guia
+  (b749ce1a) continua só na máquina do dono.
 ## Rodadas 217 e 222, perguntas prontas do Jarvas e as portas do plano, 2026-12-22
 - Duas frentes em paralelo, sem arquivo em comum, com um contrato combinado (`jarvas_perguntas_restantes` e
   `jarvas_contar_uso_do_painel`). 217: o painel, com o menu de perguntas prontas (31 no catálogo), o reconhecedor

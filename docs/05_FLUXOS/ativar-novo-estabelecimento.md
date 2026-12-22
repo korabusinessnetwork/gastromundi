@@ -24,8 +24,34 @@ nomes da operação está em `memory/decisions.md`, seção "Papéis"). O tema
 (cores, logo, nome de exibição) é opcional: sem ele, o estabelecimento usa o
 visual padrão, e o dono ajusta depois em Configurações.
 
-Ao entrar, o dono vê o quadro **Falta configurar**, que lista o que ainda
-falta (cardápio, dados fiscais, equipe) com o atalho para cada item.
+Ao entrar, o dono cai na **Frente de Caixa** e vê o quadro **Primeiros
+passos** (rodada 234, `specs/primeiros-passos.md`), que leva do sistema vazio
+até a primeira venda:
+
+1. **Cadastrar o cardápio:** abre Cadastro Produtos. Um produto já basta.
+2. **Dizer como é o atendimento:** Salão, com mesa, ou Balcão, sem mesa, num
+   toque, ali mesmo.
+3. **Cadastrar a equipe:** abre Configurações, aba Usuários. Quem trabalha sem
+   equipe toca em Pular.
+4. **Abrir o caixa e fazer a primeira venda:** o botão Abrir caixa está no próprio
+   quadro.
+
+A contratação não grava o estado do caixa, e para o banco isso é caixa fechado:
+a venda até passa, mas a retirada e o fechamento do dia são recusados. Por isso o
+sistema abre com o caixa fechado no estabelecimento novo (menu, Frente de Caixa,
+Painel e o celular), e o quadro ocupa a Frente de Caixa até alguém abrir o caixa pela
+primeira vez. Quem já tem comanda esperando, ou já quer vender, não precisa chegar ao
+passo 4: o quadro diz quantas comandas esperam e traz o botão Abrir caixa.
+
+Cada passo se marca sozinho quando o dado existe, e só o próximo fica em
+destaque. O mesmo quadro aparece no Painel; com o caixa aberto, ele vira um
+botão no cabeçalho da Frente de Caixa. Só o administrador e o gerente veem, e
+só enquanto não houver venda nenhuma: na primeira venda ele dá os parabéns e
+some de vez.
+
+O quadro **Falta configurar** (nota fiscal e Radar de oportunidades) entra em
+cena depois da primeira venda. Quem quiser adiantar a nota fiscal acha o
+caminho em Gestão.
 
 A partir daqui **é tudo self-service**, feito pelo dono/gerente logado.
 
@@ -62,6 +88,8 @@ Ou seja: o dono **não precisa mexer em nada disso** para começar. Só o cardá
 ### 3. (Opcional) Cadastrar mesas — "Configurações" → aba "Mesas" *(gerente)*
 - Só se o estabelecimento **atende em mesa** (garçom no Palm). Cafeteria de balcão
   pode pular e trabalhar por comanda/pedido avulso.
+- Fica fora dos Primeiros passos: a primeira venda sai sem mesa cadastrada, porque
+  a comanda aceita o nome da mesa digitado na hora.
 - Define número, capacidade e posição no salão.
 
 ### 4. (Opcional) Agrupar categorias — "Configurações" → aba "Radar de Oportunidades" *(gerente)*
@@ -86,6 +114,29 @@ Ou seja: o dono **não precisa mexer em nada disso** para começar. Só o cardá
 - [ ] Caixa aberto com fundo de troco
 
 Com o item obrigatório (cardápio) feito, o estabelecimento **vende no mesmo dia**.
+
+## Primeiro acesso pelo celular
+
+O melhor primeiro acesso é pelo **computador**, onde o guia aparece sozinho. Quem só tem o
+celular à mão também consegue começar:
+
+1. Ao entrar, vê o aviso **Caixa fechado**, "O caixa ainda não foi aberto.", com **Abrir
+   caixa**, **Verificar de novo** e **Sair**.
+2. **Abrir caixa** leva à Frente de Caixa, já com a janela para informar o dinheiro da
+   gaveta. Quem ainda não cadastrou o cardápio toca em **Cancelar**: o quadro Primeiros
+   passos está ali, e o botão do menu, no canto de cima, abre as outras telas.
+3. Com o caixa aberto, a tela de vender aparece. O voltar do celular leva ao Palm, com as
+   abas de sempre.
+
+Vale para administrador, gerente e caixa. Quem não pode abrir o caixa lê "Peça ao
+responsável para abrir.". O mesmo aviso aparece todo dia depois do fechamento, com as mesmas
+saídas. Sem internet ele não oferece Abrir caixa, porque a abertura precisa dela.
+
+## Próximo passo do guia
+
+- **O guia dentro do Palm:** hoje, no celular, os Primeiros passos aparecem na Frente de
+  Caixa enquanto o caixa está fechado e, depois, só no Painel. Mostrar o quadro no próprio
+  Palm é o próximo passo (ver Resíduos em `specs/primeiros-passos.md`).
 
 ## Por que é intuitivo (princípio nº 1)
 

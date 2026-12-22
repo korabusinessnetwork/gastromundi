@@ -29,6 +29,9 @@ import {
   assinaturaComandasAbertas, encaixarPedidoDoPalm, pedidoJaGravado, resumirComandasAbertas,
 } from "@/features/ponte/regras/ponteComandas";
 import { gruposParaPonte, produtosParaPonte } from "@/features/ponte/regras/catalogoDaPonte";
+import { memoriaDaPonte } from "@/features/ponte/regras/memoriaDaPonte";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
+import { lerTokenAuthLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
 
 const INTERVALO_MS = 5000;
 const SNAPSHOT_MIN_MS = 60 * 1000; // catálogo reenviado no máximo a cada 60s
@@ -153,7 +156,7 @@ export function resumirImpressaoParada(dadosFila, { agora, dispensadas, falhasLo
   };
 }
 
-export function usePonteLocal({ ativo, products, pending, addPending, updatePending, ponteEndereco, setPonteEndereco, redeOnline, estabelecimento }) {
+export function usePonteLocal({ ativo, products, pending, addPending, updatePending, ponteEndereco, setPonteEndereco, redeOnline, estabelecimento, estabelecimentoDaSessao = null }) {
   const [disponivel, setDisponivel] = useState(false);
   const [info, setInfo] = useState(null);
   // O que a impressora não deu conta de imprimir (null = nada a dizer).
@@ -164,11 +167,16 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
   const [conferindo, setConferindo] = useState(false);
   const [falhaAoConferir, setFalhaAoConferir] = useState(false);
 
+  // O que não saiu no papel é do estabelecimento e atravessa a saída, que monta
+  // este gancho de novo (`memoriaDaPonte`). Sem estabelecimento no token, vale só
+  // para esta montagem.
+  const [estaTela] = useState(() => Symbol("sem estabelecimento"));
+  const donoDoPapel = estabelecimentoDaSessao ?? estaTela;
+
   // Refs para o ciclo enxergar o estado atual sem reiniciar o interval.
   const estadoRef = useRef({});
-  estadoRef.current = { products, pending, addPending, updatePending, ponteEndereco, setPonteEndereco, redeOnline, estabelecimento };
+  estadoRef.current = { products, pending, addPending, updatePending, ponteEndereco, setPonteEndereco, redeOnline, estabelecimento, estabelecimentoDaSessao, donoDoPapel };
 
-  const cicloAtivoRef = useRef(false);
   const snapshotEnviadoEmRef = useRef(0);
   // Grupos de escolha que vão no catálogo da Ponte (rodada 200): a última
   // carga boa, carimbada com o estabelecimento que a pediu ({ tenantId,
@@ -178,17 +186,13 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
   const gruposPedidosEmRef = useRef(0);
   const carregandoGruposRef = useRef(false);
   const comandasEnviadasRef = useRef(null); // assinatura das comandas abertas já enviadas
-  const processadosRef = useRef(new Set()); // ids já gravados neste ciclo de vida
-  const filaImpressaoRef = useRef(null);     // última resposta de GET /impressao
-  const falhasLocaisRef = useRef(new Map()); // o que nem chegou à fila da Ponte
-  const dispensadasRef = useRef(new Set());  // o que alguém já foi conferir
   const conferindoRef = useRef(false);       // uma conferência por vez
   const ponteJaRespondeuRef = useRef(false); // achamos a Ponte alguma vez?
 
-  const lerImpressaoParada = () => resumirImpressaoParada(filaImpressaoRef.current, {
-    dispensadas: dispensadasRef.current,
-    falhasLocais: [...falhasLocaisRef.current.values()],
-  });
+  const lerImpressaoParada = () => {
+    const { fila, falhasLocais, dispensadas } = memoriaDaPonte.de(estadoRef.current.donoDoPapel);
+    return resumirImpressaoParada(fila, { dispensadas, falhasLocais: [...falhasLocais.values()] });
+  };
 
   // Só mexem em ref e em setState (ambos estáveis), por isso nascem sem
   // dependência: trocar a identidade delas reiniciaria o ciclo de 5s.
@@ -201,8 +205,9 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
   // do navegador: a comanda não saía e ninguém no salão ficava sabendo.
   const registrarFalhaImpressao = useCallback((chave, criadoEm, erro) => {
     console.error("[ponte] falha ao imprimir pedido do Palm:", erro);
-    if (!chave || dispensadasRef.current.has(chave)) return;
-    falhasLocaisRef.current.set(chave, { chave, criadoEm: criadoEm ?? new Date().toISOString() });
+    const { falhasLocais, dispensadas } = memoriaDaPonte.de(estadoRef.current.donoDoPapel);
+    if (!chave || dispensadas.has(chave)) return;
+    falhasLocais.set(chave, { chave, criadoEm: criadoEm ?? new Date().toISOString() });
     recalcularImpressaoParada();
   }, [recalcularImpressaoParada]);
 
@@ -229,13 +234,14 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         setFalhaAoConferir(true);
         return;
       }
-      filaImpressaoRef.current = data ?? null;
+      const papel = memoriaDaPonte.de(estadoRef.current.donoDoPapel);
+      papel.fila = data ?? null;
       // Acabamos de falar com ela: se estava dada como muda, não está mais.
       ponteJaRespondeuRef.current = true;
       setPonteSemResposta(false);
       for (const chave of lerImpressaoParada()?.chavesEncerradas ?? []) {
-        dispensadasRef.current.add(chave);
-        falhasLocaisRef.current.delete(chave);
+        papel.dispensadas.add(chave);
+        papel.falhasLocais.delete(chave);
       }
       recalcularImpressaoParada();
     } finally {
@@ -255,9 +261,15 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
       return undefined;
     }
 
+    // Rodada 235: a pessoa pode sair no meio do ciclo. O vínculo e o cardápio
+    // deste estabelecimento não vão mais para a Ponte, e o pedido do Palm que
+    // falta fica nela, para o ciclo de quem entrar: gravar daqui iria com o
+    // login de outra pessoa, ou de outro estabelecimento.
+    let vivo = true;
     const ciclo = async () => {
-      if (cicloAtivoRef.current) return; // nunca dois ciclos ao mesmo tempo
-      cicloAtivoRef.current = true;
+      // Nunca dois ciclos ao mesmo tempo, nem com o de quem acabou de sair.
+      if (memoriaDaPonte.cicloAtivo) return;
+      memoriaDaPonte.cicloAtivo = true;
       try {
         const { error: erroPing } = await pingPonte();
         if (erroPing) {
@@ -283,16 +295,23 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         setPonteSemResposta(false);
 
         const { data: dadosInfo } = await buscarInfoPonte();
+        if (!vivo) return;
         // P-19: Ponte nova recusa /info até ter dono, então o vínculo não pode
         // depender dele. Pede assim mesmo; o pedido espera o dono liberar na
         // janela do Kora Printer, e no ciclo seguinte /info já responde.
-        if (!dadosInfo && estadoRef.current.estabelecimento?.id) {
-          const atual = estadoRef.current;
-          const { error: erroVinculo } = await vincularPonte({
-            tenantId: atual.estabelecimento.id,
-            nome: atual.estabelecimento?.nome,
-          });
-          if (erroVinculo) console.error("[ponte] falha ao pedir o vínculo:", erroVinculo);
+        if (!dadosInfo) {
+          const { estabelecimento: meu, estabelecimentoDaSessao: doToken } = estadoRef.current;
+          if (meu?.id) {
+            const { data: vinculo, error: erroVinculo } = await vincularPonte({ tenantId: meu.id, nome: meu.nome });
+            if (erroVinculo) console.error("[ponte] falha ao pedir o vínculo:", erroVinculo);
+            else if (!vinculo?.aguardando) memoriaDaPonte.dono = meu.id;
+          }
+          // Ajuste da revisão da rodada 235: ela não disse de quem é, e os pedidos
+          // que guarda podem ser do estabelecimento anterior. Vale o que ela disse
+          // por último: a falha passageira no mesmo estabelecimento não segura
+          // pedido nenhum. Sem resposta que sirva, tenta de novo em 5 segundos.
+          const daSessao = meu?.id ?? doToken;
+          if (!daSessao || memoriaDaPonte.dono !== daSessao) return;
         }
         if (dadosInfo) {
           setInfo(dadosInfo);
@@ -302,14 +321,22 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
           // ela é somos nós, na primeira vez que a encontramos. É isso que
           // faz o programa "se vincular sozinho": o dono não digita nada.
           const meuTenant = atual.estabelecimento?.id;
-          if (meuTenant && dadosInfo.estabelecimento?.tenantId !== meuTenant) {
+          const daPonte = dadosInfo.estabelecimento?.tenantId;
+          const daSessao = meuTenant ?? atual.estabelecimentoDaSessao;
+          memoriaDaPonte.dono = daPonte ?? null;
+          if (meuTenant && daPonte !== meuTenant) {
             // Fire-and-forget: falhar aqui não pode parar pedido nem impressão.
-            const { error: erroVinculo } = await vincularPonte({
+            const { data: vinculo, error: erroVinculo } = await vincularPonte({
               tenantId: meuTenant,
               nome: atual.estabelecimento?.nome,
             });
             if (erroVinculo) console.error("[ponte] falha ao vincular ao estabelecimento:", erroVinculo);
+            else if (!vinculo?.aguardando) memoriaDaPonte.dono = meuTenant;
           }
+          // Ajuste 1 da rodada 235: ao trocar de dono a Ponte joga fora os
+          // pedidos do anterior. Enquanto ela não trocou, os que ela guarda são
+          // do outro estabelecimento, e gravar daqui os lançaria neste.
+          if (memoriaDaPonte.dono && daSessao && memoriaDaPonte.dono !== daSessao) return;
 
           const endereco = montarEnderecoPalm(dadosInfo);
           // Endereço mudou (IP/token novo)? Grava em config — o Palm usa
@@ -349,11 +376,14 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
             const copia = lerCopiaDosGruposDeEscolha();
             if (copia) gruposRef.current = { tenantId: tenantAtual, porProduto: copia };
           };
+          const donoDoPedido = estabelecimentoDoToken(lerTokenAuthLocal());
           carregarTodosGrupos()
             .then(({ porProduto, error }) => {
               if (error) { usarCopiaGuardada(); return; }
               gruposRef.current = { tenantId: tenantAtual, porProduto: porProduto ?? {} };
-              guardarCopiaDosGruposDeEscolha(porProduto ?? {});
+              // A cópia leva o carimbo do login da hora: a carga de quem já
+              // saiu não entra na cópia de quem entrou depois (rodada 235).
+              if (tokenLocalDoEstabelecimento(donoDoPedido)) guardarCopiaDosGruposDeEscolha(porProduto ?? {});
             }, usarCopiaGuardada)
             .finally(() => { carregandoGruposRef.current = false; });
         }
@@ -366,7 +396,7 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         // sem eles deixaria o celular sem saber quais produtos pedem escolha,
         // e a Ponte já guarda o último completo que recebeu.
         const gruposPorProduto = gruposRef.current?.tenantId === tenantAtual ? gruposRef.current.porProduto : null;
-        if (temProdutos && gruposPorProduto && (vencido || assinatura !== comandasEnviadasRef.current)) {
+        if (vivo && temProdutos && gruposPorProduto && (vencido || assinatura !== comandasEnviadasRef.current)) {
           // Só o que a página e a Ponte leem (TD034): o corpo inteiro tem de
           // caber no teto de 1 MB da Ponte, senão o envio para de passar.
           const { error: erroSnap } = await enviarSnapshotPonte({
@@ -384,7 +414,7 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         // pedido nenhum do Palm: papel travado é justamente o que não mexe
         // nada na tela — a cozinha fica sem a comanda em silêncio.
         const { data: dadosFila } = await buscarFilaImpressaoPonte();
-        filaImpressaoRef.current = dadosFila ?? null;
+        memoriaDaPonte.de(estadoRef.current.donoDoPapel).fila = dadosFila ?? null;
         recalcularImpressaoParada();
 
         // Pedidos vindos do Palm pela rede local.
@@ -400,9 +430,10 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
 
         const confirmar = [];
         for (const registro of registros) {
+          if (!vivo) break;
           const pedido = registro?.pedido;
           if (!pedido?.id) continue;
-          if (processadosRef.current.has(pedido.id) || pedidoJaGravado(pendentes, pedido.id)) {
+          if (memoriaDaPonte.processados.has(pedido.id) || pedidoJaGravado(pendentes, pedido.id)) {
             confirmar.push(registro.id);
             continue;
           }
@@ -441,7 +472,7 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
                 : o))
             : [...pendentes, encaixe.order];
 
-          processadosRef.current.add(pedido.id);
+          memoriaDaPonte.processados.add(pedido.id);
           confirmar.push(registro.id);
           // Pedido do Palm é um lançamento como qualquer outro: respeita a
           // mesma chave "Imprimir ao lançar" das Configurações. Sem isso,
@@ -466,13 +497,13 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         }
         if (confirmar.length > 0) await confirmarPedidosPonte(confirmar);
       } finally {
-        cicloAtivoRef.current = false;
+        memoriaDaPonte.cicloAtivo = false;
       }
     };
 
     ciclo();
     const timer = setInterval(ciclo, INTERVALO_MS);
-    return () => clearInterval(timer);
+    return () => { vivo = false; clearInterval(timer); };
   }, [ativo, recalcularImpressaoParada, registrarFalhaImpressao]);
 
   return { disponivel, info, impressaoParada, ponteSemResposta, conferindo, falhaAoConferir, conferirImpressao };

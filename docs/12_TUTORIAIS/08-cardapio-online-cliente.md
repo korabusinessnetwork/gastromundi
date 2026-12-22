@@ -160,7 +160,7 @@
 - "O valor precisa ser igual ou maior que o total (R$ ...)." → o troco digitado é menor que o total. Corrija.
 - Botão diz **"Escolha crédito ou débito"** → ao tocar, a tela leva até a pergunta e mostra "Escolha crédito ou débito para confirmar o pedido."
 - "Um item da sua sacola acabou. Tire o item marcado para continuar." → toque em **"Ir para a sacola"** e remova o item.
-**Atenção:** o Pix é pago na entrega ou no balcão, combinado com a loja. O sistema não gera QR code de Pix nem cobra nada pelo site.
+**Atenção:** o Pix é pago na entrega ou no balcão, combinado com a loja. O cardápio online não gera QR code de Pix nem cobra nada pelo site. O QR Code do Pix existe só no caixa da loja e no PDV rápido do celular.
 
 ## Confirmar o pedido e guardar o número
 
@@ -204,6 +204,26 @@
 - O botão "Meus pedidos" não aparece → o cliente está em outro aparelho ou outro navegador, ou limpou os dados do navegador.
 **Atenção:** os pedidos ficam guardados só naquele aparelho, sem conta. Trocou de celular ou limpou o navegador, some. A lista mostra no máximo os 20 pedidos mais recentes. A situação muda quando a equipe avança o pedido no painel: "Aceitar e preparar" vira "Em preparo", "Saiu para entrega" vira "Saiu para entrega" (ou "Pronto para retirar") e "Confirmar entrega" vira "Entregue" (ou "Retirado").
 
+## Pedir de novo um pedido antigo
+
+**Para quem:** cliente final. Funcionário, para orientar quem quer repetir o pedido.
+**Onde:** **"Meus pedidos"**, botão **"Pedir de novo"** embaixo de cada pedido antigo.
+
+1. Abra **"Meus pedidos"** no mesmo celular e navegador do pedido.
+2. No pedido que quer repetir, toque em **"Pedir de novo"**. O botão aparece no pedido entregue, no cancelado, ou no que foi feito há mais de 6 horas.
+3. Se a sacola está vazia, os itens entram direto. Se já tem algo, aparece "Sua sacola já tem N itens. Quer juntar ou trocar? Trocar tira da sacola o que já está lá.". Toque em **"Juntar com a sacola"** ou **"Trocar por este pedido"**. **"Voltar"** desiste.
+4. A sacola abre com "Pedido refeito com os preços de hoje. Confira antes de seguir.". As quantidades, escolhas e observações vêm iguais, com os preços de hoje.
+5. O que saiu do cardápio aparece em "Não está disponível hoje e ficou de fora: ...". O resto entra normal.
+6. Item que mudou (pergunta nova, escolha que saiu) fica em **"Falta conferir, ainda não está na sacola"**, com o motivo. Toque em **"Conferir"**: o produto abre com o que dá para aproveitar já marcado. Complete e adicione. Ou toque em **"Deixar de fora"**.
+7. No combo, a sacola mostra "Vem no combo: ..." com o que vem nele hoje.
+8. Siga como num pedido normal: entrega ou retirada, endereço, pagamento e confirmar. Nada é enviado antes disso.
+
+**Se der errado:**
+- "Nada deste pedido está disponível hoje." → toque em **"Ver o cardápio"** e monte outro.
+- Botão travado com "O estabelecimento está fechado agora. Você pode pedir de novo quando ele abrir." ou "Este estabelecimento não está recebendo pedidos pelo cardápio online agora.".
+- Recados do item a conferir: "Uma escolha deste item não está mais disponível.", "As opções deste item mudaram desde o pedido.", "Falta escolher: ...", "Não conseguimos trazer as escolhas deste pedido antigo, confira o item.", com "No pedido era: ...".
+**Atenção:** o pedido que ainda está a caminho não tem o botão, para ninguém mandar a mesma coisa duas vezes. O preço que vale é o de hoje, não o do pedido antigo. Os avisos da sacola somem ao recarregar a página; a sacola fica. O botão depende de uma atualização do banco: sem ela, não aparece.
+
 ## Limpar os pedidos de um aparelho
 
 **Para quem:** cliente final que pediu pelo celular de outra pessoa.
@@ -211,7 +231,7 @@
 
 1. Abra **"Meus pedidos"**.
 2. Role até o fim e toque em **"Não é você? Limpar deste aparelho"**.
-3. A lista fecha e some daquele aparelho. O nome e o endereço lembrados também são apagados. Vale para os cardápios de todas as lojas abertos naquele navegador.
+3. A lista fecha e some daquele aparelho. A tela avisa antes: "Limpar tira daqui os pedidos, o endereço e o que estiver na sacola.". Saem também o que já foi digitado na entrega e os itens esperando conferência do "Pedir de novo". Vale para os cardápios de todas as lojas abertos naquele navegador.
 
 **Atenção:** não pede confirmação. Depois de limpar, os pedidos antigos não voltam para aquele aparelho. Os pedidos continuam normais no painel da loja.
 
@@ -246,12 +266,12 @@
 **Para quem:** cliente final e funcionário que atende.
 **Onde:** sacola e tela de pagamento.
 
-1. Se o dono pausar um produto enquanto o cliente monta o pedido, a linha na sacola fica marcada com "Saiu do cardápio, remova para continuar".
+1. Se o dono pausar um produto, ou a cozinha avisar que ele acabou, enquanto o cliente monta o pedido, o produto some do cardápio e a linha na sacola fica marcada com "Saiu do cardápio, remova para continuar". Ao enviar, a recusa pode vir como "[nome] acabou, tire da sacola para continuar.".
 2. O cliente toca em **"Remover"** naquela linha e segue.
 3. Se o preço mudou, aparece "Preço atualizado pelo estabelecimento" e o aviso "O preço de um item mudou desde que você escolheu. O valor abaixo já é o novo."
 4. Se o aviso aparecer já no pagamento, toque em **"Ir para a sacola"**, remova o item e volte.
 
-**Atenção:** o sistema confere o cardápio de novo a cada 2 minutos e também logo depois de uma recusa. O preço que vale é sempre o que o sistema calcula na hora de gravar.
+**Atenção:** o sistema confere o cardápio de novo a cada 2 minutos e também logo depois de uma recusa. O preço que vale é sempre o que o sistema calcula na hora de gravar. O combo que leva um prato que acabou também some; a opção de escolha que acabou deixa de ser oferecida. O adicional do delivery não segue o aviso da cozinha: quem tira é a equipe, na tela Delivery.
 
 ## Perguntas comuns
 
@@ -266,7 +286,8 @@
 - **Por que aparece "Fechado no momento" se estamos abertos?** O delivery não foi aberto no sistema. O Administrador clica em "Abrir delivery" na tela Delivery, ou confere o horário automático em Configurações › Delivery.
 - **Por que o cliente não vê a opção "Retirar no local"?** A retirada precisa estar ligada na aba "Entrega e taxas" e o endereço do estabelecimento precisa estar preenchido.
 - **O CEP do cliente dá "fora da área". O que fazer?** Confira as áreas de entrega cadastradas na aba "Entrega e taxas". Se ele estiver mesmo fora, ofereça a retirada.
-- **Tem botão para repetir o último pedido?** Não. O cliente monta o pedido de novo. Nome e endereço já vêm preenchidos do último pedido feito naquele aparelho.
+- **Tem botão para repetir o último pedido?** Tem. Em "Meus pedidos", toque em "Pedir de novo" no pedido antigo. A sacola volta montada, com os preços de hoje. Nome e endereço já vêm preenchidos do último pedido feito naquele aparelho.
+- **Por que não aparece "Pedir de novo" no pedido de agora há pouco?** O pedido ainda está a caminho. O botão aparece quando ele é entregue ou cancelado, ou depois de 6 horas.
 - **O cliente pediu do celular de outra pessoa. Como apaga?** Em "Meus pedidos", toque em "Não é você? Limpar deste aparelho".
 - **Onde eu vejo as estrelas que os clientes deram?** Área Admin, "Feedbacks", filtro "Dos clientes". Só o Administrador acessa.
 - **Posso testar fazendo um pedido na prévia?** Pode, mas o pedido é real e entra no painel. Cancele depois.

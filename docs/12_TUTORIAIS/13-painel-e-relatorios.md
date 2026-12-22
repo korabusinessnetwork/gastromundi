@@ -22,7 +22,7 @@ O Painel mostra numa tela só como está o dia: quanto vendeu, comandas abertas,
    - **"Comandas abertas agora"**: quantas comandas estão abertas e quanto ainda falta receber.
    - **"Vendas de hoje"**: quantas vendas, separando "no salão" e "no delivery".
 4. Embaixo ficam os quadros **"Vendas por hora"**, **"Faturamento de cada dia do mês"**, **"Como os clientes pagaram"**, **"Mais vendidos"**, **"Comandas abertas há mais tempo"**, **"Precisa da sua atenção"** e **"Caixa"**.
-5. Se ainda faltar configurar algo do estabelecimento, aparece no alto o quadro **"Falta configurar"**. Clique no item para ir direto à tela que resolve.
+5. Se ainda faltar configurar algo do estabelecimento, aparece no alto o quadro **"Falta configurar"**. Clique no item para ir direto à tela que resolve. No estabelecimento novo, antes da primeira venda, no lugar dele aparece o quadro **"Primeiros passos"** (do cardápio até a primeira venda; veja o tutorial de Configurações), e o quadro "Caixa" mostra "Fechado" até a primeira abertura.
 
 **Se der errado:** "Não deu para carregar os números agora. Tentando de novo em um minuto." Confira a internet e espere um minuto, o Painel tenta de novo sozinho. Enquanto carrega, os cartões mostram "...".
 **Atenção:** a comparação só aparece quando existe venda no período anterior. Sem venda antes, o cartão diz "Sem período anterior para comparar". Vendas canceladas não entram em nenhum número do Painel.

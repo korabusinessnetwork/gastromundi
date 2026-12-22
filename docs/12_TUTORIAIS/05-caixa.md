@@ -4,7 +4,7 @@ O caixa controla o dinheiro do turno: você abre com o fundo de troco, registra 
 
 **Quem usa:** Administrador, Gerente e Caixa. O Garçom e outros cargos só veem o selo "Aberto" ou "Fechado".
 **Onde fica:** no fim do menu lateral (botões "Abrir Caixa", "Retirar / Colocar Dinheiro" e "Fechar Caixa"), dentro da área /app. Os fechamentos antigos ficam em "Relatório", aba "Fechamentos" (/app/relatorio).
-**Computador ou celular:** os dois, pelo navegador. No computador os botões ficam no menu lateral. No celular, na área /app, toque em "☰" no topo para abrir o menu e achar os mesmos botões. O Palm do garçom (/palm) não abre nem fecha o caixa, só avisa quando ele está fechado.
+**Computador ou celular:** os dois, pelo navegador. No computador os botões ficam no menu lateral. No celular, na área /app, toque em "☰" no topo para abrir o menu e achar os mesmos botões. O Palm (/palm) não fecha o caixa. Quando ele está fechado, o Palm mostra o aviso "Caixa fechado", com o botão "Abrir caixa" para quem pode abrir.
 
 Atenção: o estabelecimento tem um caixa só. Todos os aparelhos usam o mesmo caixa aberto, o mesmo fundo e a mesma conta da gaveta. Não existe um caixa separado por aparelho ou por funcionário.
 
@@ -16,7 +16,7 @@ Atenção: o estabelecimento tem um caixa só. Todos os aparelhos usam o mesmo c
 1. Olhe o selo ao lado do seu nome de usuário no menu lateral.
 2. "Aberto" (verde) quer dizer que dá para vender. "Fechado" quer dizer que ninguém vende até alguém abrir.
 3. Com o caixa fechado, a "Frente de Caixa" mostra a tela "Caixa fechado" e não deixa lançar nem cobrar.
-4. No Palm do garçom, aparece "Caixa fechado. O caixa de hoje já foi fechado. Peça ao responsável para abrir um novo caixa no PDV." Depois que abrirem, toque em "Verificar de novo".
+4. No Palm do celular, aparece o aviso "Caixa fechado" ("O caixa ainda não foi aberto." no estabelecimento novo, ou "Para vender, o caixa precisa estar aberto."). Caixa, Gerente e Administrador tocam em "Abrir caixa". Os outros leem "Peça ao responsável para abrir." e, depois que abrirem, tocam em "Verificar de novo".
 5. Dono e gerente também veem no "Painel", no cartão "Caixa": se está aberto, desde que horas, e quanto tem "em dinheiro na gaveta".
 
 **Se der errado:** se o selo parecer errado (outro aparelho abriu ou fechou), saia do app e volte, ou troque de aba e volte. O sistema relê o caixa quando você volta para o app.
@@ -41,7 +41,7 @@ Atenção: o estabelecimento tem um caixa só. Todos os aparelhos usam o mesmo c
 - "O sistema não confirmou a abertura. Confira se o caixa abriu antes de tentar de novo." Olhe o selo antes de clicar de novo.
 - "Não foi possível abrir o caixa, verifique sua permissão e tente novamente." A janela fica aberta, tente de novo.
 
-**Atenção:** a hora da abertura é a do servidor, não a do aparelho. É a partir dela que o sistema conta as vendas, as retiradas e o limite deste caixa.
+**Atenção:** a hora da abertura é a do servidor, não a do aparelho. É a partir dela que o sistema conta as vendas, as retiradas e o limite deste caixa. No estabelecimento novo, que nunca abriu o caixa, o selo mostra "Fechado" em todo lugar até a primeira abertura, e a "Frente de Caixa" também traz o botão "Abrir caixa" (no quadro "Primeiros passos" ou no cartão "Caixa fechado"). Pelo celular, o aviso "Caixa fechado" do Palm leva à mesma janela.
 
 ## Retirar dinheiro do caixa (sangria)
 
@@ -160,8 +160,25 @@ O limite (padrão R$ 200,00) vale para a soma das retiradas sem senha deste caix
 - "O sistema não confirmou o fechamento. Confira os fechamentos no Relatório antes de tentar de novo."
 - "Não foi possível registrar o fechamento, verifique sua permissão e tente novamente."
 - "Seu usuário não pode abrir nem fechar o caixa." / mensagem da mensalidade, como na abertura.
+- "Faltam as vendas de hoje nesta tela": o sistema abriu sem as vendas. Veja o próximo tutorial.
+- "O fechamento não foi registrado, porque a sessão mudou. Entre de novo e tente outra vez.": a pessoa que pediu saiu e outra entrou nesta aba.
 
 **Atenção:** a conferência não é às cegas. A coluna "Sistema" fica visível para quem conta.
+
+## Resolver "Faltam as vendas de hoje nesta tela"
+
+**Para quem:** Administrador, Gerente e Caixa.
+**Onde:** aparece no lugar das janelas "Fechar Caixa", "Retirar / Colocar Dinheiro" e "Saldo do dia".
+
+Acontece quando o sistema abriu com a cópia guardada no aparelho, porque a internet (ou a do provedor) estava fora. Essa cópia não tem as vendas e as retiradas de hoje, e o fechamento sairia com valor errado.
+
+1. A janela diz "O sistema ainda não conseguiu buscar o que já foi vendido.".
+2. Com a internet de volta, clique em **"Recarregar"**. A página recarrega com as vendas.
+3. Sem internet, o "Recarregar" fica apagado e a frase diz "Sem internet agora. Quando ela voltar, recarregue...". Clique em **"Agora não"** e continue vendendo.
+4. Depois de recarregar, abra de novo o fechamento, a retirada ou o saldo.
+
+**Se der errado:** se o aviso "A internet voltou. Recarregue para ver as vendas de hoje e o que mudou nos outros aparelhos." aparecer no pé da tela, termine a venda e clique em "Recarregar" nele.
+**Atenção:** vender em dinheiro e Pix continua funcionando nesse meio tempo. Só fechar o caixa, mexer no dinheiro da gaveta e ver o saldo esperam a recarga.
 
 ## Entender a sobra, a falta e o aviso de método não configurado
 
@@ -268,7 +285,8 @@ Acontece quando uma venda feita sem internet foi recusada ao subir. O aviso diz:
 
 - **Esqueci de abrir o caixa e não consigo vender. O que faço?** Clique em "Abrir Caixa" no fim do menu lateral e informe o fundo. Se não aparece o botão, seu cargo não abre caixa, chame o caixa, o gerente ou o dono.
 - **Posso abrir o caixa sem troco?** Pode. Digite 0 no "Fundo de Caixa (R$)".
-- **Dá para abrir ou fechar o caixa sem internet?** Não. Abrir, fechar, retirar e colocar dinheiro precisam de internet. Vender em dinheiro sem internet continua funcionando com o caixa já aberto.
+- **Dá para abrir ou fechar o caixa sem internet?** Não. Abrir, fechar, retirar e colocar dinheiro precisam de internet. Vender em dinheiro sem internet continua funcionando com o caixa já aberto. Se o sistema foi aberto sem internet, recarregue a página quando ela voltar antes de fechar o caixa.
+- **O Pix com QR Code entra no fechamento?** Entra na linha do Pix, como qualquer venda em Pix. Confira com o extrato do banco.
 - **Por que a retirada pediu a senha do gerente se tirei pouco?** O limite é a soma das retiradas sem senha desde a abertura. Somando com as anteriores, passou do limite.
 - **O gerente pode autorizar com a senha dele sem eu sair do meu usuário?** Pode. Ele digita a senha no campo "Senha do gerente ou admin" da própria janela.
 - **Por que não consigo tirar mais dinheiro mesmo com a senha?** A gaveta não tem esse valor. O sistema não deixa retirar mais que o fundo, mais as vendas em dinheiro, mais os reforços, menos as retiradas.

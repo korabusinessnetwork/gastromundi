@@ -177,13 +177,18 @@ Atenção: o módulo Estoque faz parte dos planos Simples, Médio, Alto e Avanç
 3. Em **Produto vinculado \***, busque e escolha o prato. A categoria é preenchida sozinha.
 4. Em **Rendimento**, diga quantas porções a receita rende.
 5. No painel **Itens do Estoque**, à direita, busque os ingredientes e clique para adicionar. Use **Filtro** para ver só uma categoria (por exemplo "Insumo"). Para um ingrediente que não está cadastrado, use **Adicionar manualmente**.
-6. Em cada ingrediente preencha a quantidade ("Qtd"), a unidade ("Un") e o custo por unidade ("R$/un").
+6. Em cada ingrediente preencha a quantidade ("Qtd"), a unidade ("Un") e o custo por unidade ("R$/un"). O ingrediente escolhido do estoque já vem com o custo da última compra por nota, e embaixo da linha aparece "Última compra em [data]: R$ ... por [unidade].". Pode trocar o custo se quiser.
 7. Embaixo aparece **Custo total** e **Por porção**.
 8. Se quiser, escreva o **Modo de preparo**.
 9. Salve. O cartão da ficha mostra rendimento, custo por porção e, em cada ingrediente, o necessário e o que tem **Em estoque**.
 
-**Se der errado:** "Não deu para salvar. A alteração não foi gravada, tente de novo." A janela fica aberta com o que você digitou.
-**Atenção:** a ficha técnica hoje serve para custo e margem (relatórios e painel). Ela NÃO desconta os ingredientes do estoque quando o prato é vendido.
+**Se der errado:**
+- "Não deu para salvar. A alteração não foi gravada, tente de novo." A janela fica aberta com o que você digitou.
+- "Não deu para buscar a última compra. Digite o custo."
+- "... O sistema não sabe converter, digite o custo de 1 [unidade]." → a unidade da ficha não converte com certeza para a do estoque (ex.: fatia e quilo). Digite o custo.
+- "... por isso o custo não veio preenchido." → o fator de conversão da nota não combina com a unidade do estoque. Confira a nota e digite o custo.
+- "Nada foi salvo: este cadastro foi mudado em outro aparelho enquanto você editava..." → cancele e abra de novo para ver como ficou.
+**Atenção:** a ficha técnica hoje serve para custo e margem (relatórios e painel). Ela NÃO desconta os ingredientes do estoque quando o prato é vendido. O custo segue a última compra por nota, não a média.
 
 ## Importar uma nota de compra pelo XML
 
@@ -209,7 +214,24 @@ Atenção: o módulo Estoque faz parte dos planos Simples, Médio, Alto e Avanç
 - "[produto] ficou com quantidade 0 para o estoque. Volte e corrija o fator de conversão, ou desvincule o item para ignorá-lo."
 - "Erro ao salvar: seu usuário não pode importar notas. Peça a um gerente ou ao administrador."
 - "Erro ao salvar: o sistema está bloqueado pela mensalidade, e a nota só pode ser importada depois do pagamento..."
-**Atenção:** a importação não pede a senha do estoque. O fator não vem do cadastro do produto, tem que ser digitado na hora quando as unidades são diferentes. Uma nota importada não pode ser desfeita pela tela; se errar, corrija o saldo na tela de Estoque.
+**Atenção:** a importação não pede a senha do estoque. O fator não vem do cadastro do produto, tem que ser digitado na hora quando as unidades são diferentes. Uma nota importada não pode ser desfeita pela tela; se errar, corrija o saldo na tela de Estoque. Logo depois de importar, a tela compara os preços com a última compra (próximo tutorial).
+
+## Atualizar o custo dos pratos com o preço da nota
+
+**Para quem:** quem importa a nota (Administrador; Gerente com a permissão "Configurações").
+**Onde:** "Gestão", **Notas de Entrada**, logo abaixo de "Nota importada com sucesso!". Vale para nota por XML e para nota manual. Só no computador.
+
+1. Depois de importar, aparece "Comparando os preços desta nota com a última compra...".
+2. Se algum preço mudou, aparece **"O que mudou de preço nesta nota"**, com "Valores da nota, sem frete, impostos e descontos.". Cada produto mostra "De R$ ... para R$ ... por [unidade]", "Subiu" ou "Baixou" com a porcentagem, e quantos pratos usam.
+3. Em **"Pratos que mudam de custo"**, cada prato mostra "Custo da porção: de R$ ... para R$ ...". O preço de venda não muda. Desmarque o prato que não quer mudar.
+4. Clique em **"Atualizar o custo desses pratos"** (ou "desse prato"). Aparece "Custo de N pratos atualizado.".
+5. Se aparecer **"Confira antes, estes não mudam sozinhos"**, leia o motivo de cada ingrediente (unidade que não converte, custo muito diferente, fator 1 com unidades diferentes, preço que parece errado). Atualize os marcados primeiro e depois clique em **"Abrir Ficha Técnica"** para corrigir à mão.
+
+**Se der errado:**
+- "A nota foi importada normalmente, só não deu para comparar os preços agora." → clique em **"Comparar de novo"**. A nota já está gravada.
+- "Não deu para atualizar o custo dos pratos. Confira a conexão e tente de novo."
+- "A ficha de [prato] mudou em outro aparelho enquanto você conferia, e o custo mudado lá ficou como estava."
+**Atenção:** nada muda sem o seu clique. Se não houver mudança, a tela diz "Nenhum preço mudou desde a última compra." ou "Primeira compra lançada destes produtos, ainda não há preço anterior para comparar.". Uma nota mais antiga que a última compra não muda o custo. Abrir a Ficha Técnica fecha esta lista, e ela não volta. Ainda não existe preço de venda sugerido.
 
 ## Lançar uma nota de compra manual
 
@@ -319,6 +341,7 @@ Atenção: o módulo Estoque faz parte dos planos Simples, Médio, Alto e Avanç
 - **Como registro uma perda?** Ajuste o saldo para o número real (computador ou contagem no celular). Não existe campo de motivo.
 - **Onde vejo o histórico de entradas e ajustes?** O sistema guarda quem ajustou, quem liberou e o saldo antes e depois, mas ainda não tem tela para consultar isso. As notas importadas aparecem em Gestão, Notas de Entrada.
 - **Importei a nota errada, como desfaço?** Não tem como desfazer pela tela. Corrija o saldo dos produtos na tela de Estoque, com a senha.
+- **O preço do queijo subiu. O custo do prato muda sozinho?** Não. Ao importar a nota, a tela mostra os pratos afetados e você clica em "Atualizar o custo desses pratos". O preço de venda nunca muda junto.
 - **Qual é o mínimo se eu não cadastrar nenhum?** 10, na unidade de estoque do produto.
 - **Cancelei uma venda, o estoque volta?** Volta para os produtos. Subproduto de combo não volta; confira e ajuste se precisar.
 - **Dá para dar entrada sem internet?** Não. Entrada, ajuste e contagem precisam de conexão. A baixa da venda funciona sem internet e sobe depois.

@@ -6,7 +6,7 @@
 **Onde fica:** menu lateral "Frente de Caixa", endereço /app/pdv
 **Computador ou celular:** feita para o computador (mouse, teclado ou tela de toque). Abre também no navegador do celular ou tablet numa versão enxuta: só a busca e a lista de comandas, e dentro da venda as abas "Produtos" e "Carrinho". No Palm do garçom existe o "PDV rápido", que é outro tutorial.
 
-Atenção: a Frente de Caixa só funciona com o caixa aberto. Com o caixa fechado aparece a tela "Caixa fechado". Abrir e fechar o caixa é outro tutorial.
+Atenção: a Frente de Caixa só funciona com o caixa aberto. Com o caixa fechado aparece a tela "Caixa fechado". No estabelecimento novo, que nunca abriu o caixa, essa tela mostra o quadro "Primeiros passos" e o botão "Abrir caixa" ali mesmo (veja "Abrir o caixa pela própria Frente de Caixa"). Abrir e fechar o caixa no dia a dia é outro tutorial.
 
 Atenção: cancelar item já lançado, cancelar comanda, transferir itens, mapa de mesas, reservas e "Comandas fechadas" (vendas do turno e cancelamento de venda) ficam em outros tutoriais. Aqui só citamos onde ficam.
 
@@ -97,7 +97,7 @@ Atenção: cancelar item já lançado, cancelar comanda, transferir itens, mapa 
 6. Clique em "Adicionar ao pedido".
 
 **Se der errado:** o botão fica "Faça as escolhas obrigatórias" enquanto faltar escolha obrigatória. Se aparecer "Combos e opções de escolha não carregaram. Produtos que pedem sabor ou ponto podem entrar sem a opção.", clique em "Tentar de novo" antes de vender esses produtos. "Nenhuma opção disponível." quer dizer que o grupo está sem opção cadastrada.
-**Atenção:** em pizza meio a meio o grupo pode cobrar o sabor mais caro ou a média; a janela mostra a regra embaixo do nome do grupo. As opções e os preços são cadastrados no "Cadastro Produtos".
+**Atenção:** em pizza meio a meio o grupo pode cobrar o sabor mais caro ou a média; a janela mostra a regra embaixo do nome do grupo. As opções e os preços são cadastrados no "Cadastro Produtos". Se a cozinha avisar que uma opção acabou com a janela aberta, ela sai da seleção e aparece o aviso "[nome] acabou e saiu das escolhas." (veja "Entender o produto marcado como Acabou").
 
 ## Vender um combo
 
@@ -112,7 +112,22 @@ Atenção: cancelar item já lançado, cancelar comanda, transferir itens, mapa 
 6. No carrinho, o combo mostra embaixo o que vem dentro e o que foi escolhido.
 
 **Se der errado:** se os combos não aparecem e surgir o aviso "Combos e opções de escolha não carregaram...", clique em "Tentar de novo".
-**Atenção:** combo e o mesmo produto vendido sozinho ficam em linhas separadas no carrinho. Alguns combos tomam o lugar do cartão do produto principal, conforme o cadastro.
+**Atenção:** combo e o mesmo produto vendido sozinho ficam em linhas separadas no carrinho. Alguns combos tomam o lugar do cartão do produto principal, conforme o cadastro. Combo que leva um produto que a cozinha avisou que acabou fica travado, com "Acabou: [nome do produto]" no lugar do preço.
+
+## Entender o produto marcado como Acabou
+
+**Para quem:** Caixa, Gerente, Administrador
+**Onde:** dentro da venda, na grade de produtos
+
+1. Quando a cozinha avisa que um prato acabou, o cartão dele continua na grade, mas fica apagado e não aceita clique.
+2. No lugar do preço aparece "Acabou" e quem avisou, com a hora. Exemplo: "Bea avisou às 19:40".
+3. No combo que leva esse prato, aparece "Acabou: [nome do prato]" e o combo também fica travado.
+4. Se você estava com a janela de escolhas aberta quando o aviso chegou, a opção que acabou sai da seleção e o grupo mostra "[nome] acabou e saiu das escolhas.". Se a escolha era obrigatória, escolha outra.
+5. Se o próprio produto da janela acabou, aparece "[nome] acabou. [quem] avisou às [hora]." e o botão vira "Fora da venda". Feche a janela.
+6. Diga ao cliente que o prato acabou e ofereça outro.
+
+**Se der errado:** se você acha que o prato já voltou, peça para a cozinha tocar em "Voltou" na faixa "Acabou hoje". O cartão volta ao normal na hora.
+**Atenção:** o aviso de "Acabou" só a cozinha (quem tem a permissão "Cozinha (KDS)") dá e tira. Um aviso "só hoje" volta sozinho à meia-noite. O item já lançado numa comanda continua nela. Esse aviso depende de uma atualização do banco: enquanto ela não chega ao estabelecimento, os cartões ficam como sempre.
 
 ## Pôr o cliente na venda
 
@@ -245,7 +260,26 @@ Atenção: cancelar item já lançado, cancelar comanda, transferir itens, mapa 
 4. Clique em "✓ Receber R$ ... · Crédito" (ou a forma escolhida), ou aperte F9.
 
 **Se der errado:** com a maquininha integrada e sem internet, a forma aparece com "sem internet" e fica bloqueada. A tela diz "Sem internet: a maquininha de cartão não funciona. Troque para dinheiro, Pix ou outro método, a venda fica guardada e sobe quando a conexão voltar."
-**Atenção:** as formas que aparecem são as ligadas em Configurações, aba "Meios de Pagamento" (padrão: Dinheiro, Crédito, Débito e Pix). A integração direta com maquininha (TEF) ainda não está ligada a nenhum provedor: hoje você passa o cartão na maquininha à parte e marca a forma no sistema. O Pix também não gera QR Code pelo sistema. O fiado não está disponível como forma de pagamento no computador hoje.
+**Atenção:** as formas que aparecem são as ligadas em Configurações, aba "Meios de Pagamento" (padrão: Dinheiro, Crédito, Débito e Pix). A integração direta com maquininha (TEF) ainda não está ligada a nenhum provedor: hoje você passa o cartão na maquininha à parte e marca a forma no sistema. Com a chave Pix cadastrada, o Pix mostra um QR Code com o valor certo (veja "Cobrar no Pix com o QR Code"). O fiado não está disponível como forma de pagamento no computador hoje.
+
+## Cobrar no Pix com o QR Code
+
+**Para quem:** Caixa, Gerente, Administrador
+**Onde:** tela "Finalizar comanda", lado "Forma de Pagamento", forma "Pix"
+
+1. Clique em "Pix". Aparece um QR Code com o valor exato da conta e, em cima, "Recebe: [nome de quem recebe]".
+2. Vire a tela para o cliente ler o QR Code com o aplicativo do banco dele.
+3. Se o cliente preferir o Pix copia e cola, clique em "Copiar código" (vira "Código copiado") e mande o código para ele.
+4. Abra o aplicativo do banco do estabelecimento e confira se o dinheiro entrou. Nunca confie só no comprovante que o cliente mostra.
+5. Com o dinheiro na conta, clique em "✓ Recebi o Pix de R$ ..." (ou F9).
+
+**Se der errado:**
+- "Carregando o QR Code do Pix...": a internet está lenta. Espere um pouco. O botão de receber continua valendo.
+- "Não deu para atualizar a chave Pix, usando a que está guardada neste aparelho." (ou "Usando a chave Pix guardada aqui."): sem internet, o sistema usou a última chave que leu. Confira o nome em "Recebe:" antes de cobrar, porque a chave pode ter sido trocada depois.
+- "Não deu para desenhar o QR Code. Copie o código e mande para o cliente, ou cobre pela sua plaquinha."
+- Se o copiar falhar, aparece "Copie o código daqui:" com o código para selecionar.
+- Sem QR Code nenhum: a chave Pix não foi cadastrada. O Pix é cobrado como antes, você confere a entrada e clica em receber. O Administrador vê o recado "Quer mostrar um QR Code com o valor certo? Cadastre a chave Pix em Configurações, Meios de Pagamento."
+**Atenção:** só funciona com a chave Pix do estabelecimento cadastrada pelo Administrador em Configurações, aba "Meios de Pagamento", quadro "Pix com QR Code". O sistema não sabe se o Pix entrou: quem confirma é você, olhando o banco. Com o Pix marcado para passar na maquininha (TEF), quem mostra o QR Code é a maquininha e o caixa não mostra outro. A conta impressa em papel não traz o QR Code.
 
 ## Dividir o pagamento
 
@@ -258,9 +292,10 @@ Atenção: cancelar item já lançado, cancelar comanda, transferir itens, mapa 
 4. Em cada linha, clique na forma de pagamento daquela parte.
 5. Para partes de valor diferente (ex.: R$ 50 no Pix e o resto no cartão), mude o valor no campo R$ de cada linha.
 6. Na parte em dinheiro, preencha "Recebido:" para ver o "Troco".
-7. Para mais uma parte, clique em "+ Adicionar outro" (até 10). Para tirar uma parte, clique no X da linha.
-8. Quando a soma bater com o total, clique em "✓ Receber R$ ... em N pagamentos".
-9. Para voltar a um pagamento só, clique em "Pagamento único".
+7. Na parte em Pix, com a chave Pix cadastrada, o QR Code daquela parte abre sozinho, com "Pagamento 2 de 3" em cima e o valor só daquela parte. Fica um aberto por vez: use "Mostrar QR Code de R$ ..." e "Esconder QR Code" em cada linha.
+8. Para mais uma parte, clique em "+ Adicionar outro" (até 10). Para tirar uma parte, clique no X da linha.
+9. Quando a soma bater com o total, clique em "✓ Receber R$ ... em N pagamentos". Se alguma parte tem QR Code, o botão diz "✓ Recebi R$ ... em N pagamentos": confira cada Pix no banco antes.
+10. Para voltar a um pagamento só, clique em "Pagamento único".
 
 **Se der errado:** "Ainda falta dividir R$ ..." ou "Passou do total em R$ ..." aparecem quando a soma das partes não fecha o total. "Distribua os R$ ... restantes" e "Selecione a forma de cada pagamento" travam o botão até corrigir.
 **Atenção:** a soma tem que fechar o total no centavo.
@@ -314,6 +349,20 @@ Atenção: cancelar item já lançado, cancelar comanda, transferir itens, mapa 
 **Se der errado:** se F9 não faz nada, o botão está travado; leia o aviso acima dele.
 **Atenção:** as teclas F2 e F9 aparecem desenhadas nos próprios botões para lembrar.
 
+## Abrir o caixa pela própria Frente de Caixa
+
+**Para quem:** Caixa, Gerente e Administrador, no estabelecimento novo (que nunca abriu o caixa). No navegador do celular, também no dia a dia.
+**Onde:** "Frente de Caixa", tela "Caixa fechado" ou quadro "Primeiros passos"
+
+1. Entre na "Frente de Caixa". Com o caixa nunca aberto, a tela mostra o quadro "Primeiros passos" (Administrador e Gerente) ou o cartão "Caixa fechado" com o botão "Abrir caixa".
+2. Se já há comandas esperando, aparece "Há N comandas abertas. Abra o caixa para receber.".
+3. Clique em "Abrir caixa". Abre a mesma janela "Abrir Caixa" do menu.
+4. Digite o "Fundo de Caixa (R$)" (0 se não tem troco) e confirme.
+5. A tela de vender aparece.
+
+**Se der errado:** no navegador do celular, sem internet, aparece "Sem internet, não dá para abrir o caixa. Quando ela voltar, o botão Abrir caixa aparece aqui.". Quem não pode abrir lê "Para vender, o caixa precisa estar aberto. Peça ao responsável para abrir.".
+**Atenção:** no computador, depois que o caixa já foi aberto alguma vez, o caminho de todo dia continua sendo o botão "Abrir Caixa" no fim do menu lateral. O Garçom não abre caixa, mesmo com a Frente de Caixa liberada.
+
 ## Perguntas comuns
 
 - **O caixa está fechado e não consigo vender. O que faço?** Quem pode abrir encontra o botão "Abrir caixa" no fim do menu lateral. Se não for você, chame o responsável.
@@ -331,3 +380,7 @@ Atenção: cancelar item já lançado, cancelar comanda, transferir itens, mapa 
 - **Onde vejo as vendas que já fechei hoje?** No menu lateral, "Comandas fechadas", logo abaixo de "Frente de Caixa". O "Saldo do dia" fica no topo da Frente de Caixa. Ambos são de outro tutorial.
 - **Aparece um aviso de produtos sem estoque. Posso vender?** Pode. O aviso só informa. O caixa vê o que acabou; gerente e administrador também veem estoque baixo e validade.
 - **Por que o produto mostra "a partir de"?** Ele tem opções para escolher. Ao clicar, abre a janela das escolhas e o preço final depende delas.
+- **O produto aparece apagado com "Acabou". Como vendo?** Não vende. A cozinha avisou que acabou. Quando voltar, a cozinha toca em "Voltou" e o cartão volta ao normal.
+- **Como mostro o QR Code do Pix para o cliente?** Na tela de pagamento, clique em "Pix". O QR Code aparece com o valor certo. Se não aparece, ou a chave Pix não foi cadastrada pelo Administrador, ou o Pix está marcado para passar na maquininha.
+- **O cliente mostrou o comprovante do Pix. Posso clicar em "Recebi"?** Só depois de ver o dinheiro no aplicativo do banco do estabelecimento. O sistema não confere sozinho.
+- **Cliquei em "Saldo do dia" e apareceu "Faltam as vendas de hoje nesta tela". E agora?** O sistema abriu com a cópia guardada no aparelho, sem as vendas. Quando a internet voltar, clique em "Recarregar".

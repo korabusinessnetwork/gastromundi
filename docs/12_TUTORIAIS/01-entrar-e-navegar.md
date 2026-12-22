@@ -41,11 +41,12 @@ Esta área explica como entrar e sair do sistema, o que cada cargo (Administrado
 - "Endereço não encontrado" com o texto "Não existe nenhum estabelecimento em ...": o link está errado. Confira o nome antes do primeiro ponto ou use "Achar o endereço do seu estabelecimento".
 - "Endereço de acesso inválido. Confira o link do estabelecimento.": o endereço tem algum caractere estranho. Abra de novo pelo link certo.
 - "Esta conta é da plataforma e não opera estabelecimento. Entre pelo endereço da plataforma.": é uma conta da equipe Kora, não serve para operar a loja.
+- "Não conseguimos falar com o servidor. Confira a internet e tente de novo.": sem internet, ou o servidor não respondeu. Essa tentativa não conta para o bloqueio.
 - O botão fica em **"Conectando..."**: o sistema ainda está carregando. Espere alguns segundos.
 - A tela fica só em **"Carregando…"**: o sistema está conferindo o endereço. Se não sair disso, recarregue a página.
 
 **Atenção:** não existe botão "Esqueci minha senha". Quem esqueceu a senha pede ao Administrador para criar uma nova (veja "Trocar a senha de um funcionário").
-**Atenção:** sem internet não dá para entrar. Hoje, nesse caso, a tela pode mostrar "Usuário ou senha incorretos" e gastar uma tentativa, mesmo com a senha certa. Antes de tentar de novo, confira a internet.
+**Atenção:** sem internet não dá para entrar. Só a senha errada de verdade gasta tentativa: internet caída ou servidor fora do ar mostram a mensagem de "não conseguimos falar com o servidor".
 **Atenção:** o sistema já tem pronto um teste "não sou um robô", mas ele está desligado. Se um dia for ligado e falhar, aparece "Não conseguimos confirmar que você não é um robô. Tente de novo."
 
 ## Destravar a conta depois de errar a senha
@@ -70,9 +71,10 @@ Esta área explica como entrar e sair do sistema, o que cada cargo (Administrado
 3. A tela volta na hora para a entrada do sistema, mesmo sem internet.
 4. No celular, vá na aba **"Pedido"** e toque no ícone de saída no topo, à esquerda.
 
-**Se der errado:** se a internet estiver fora, a saída acontece do mesmo jeito neste aparelho. O sistema apaga a entrada guardada para o próximo turno não entrar com o seu usuário.
+**Se der errado:** se a internet estiver fora, a saída acontece do mesmo jeito neste aparelho. O sistema apaga a entrada guardada para o próximo turno não entrar com o seu usuário. Se você recarregar ou fechar a página no meio da saída, ela termina quando o sistema abrir de novo.
 **Atenção:** fechar a aba do navegador NÃO tira você do sistema. Quem abrir de novo nesse aparelho entra com o seu usuário. Em computador e celular da casa, sempre toque em "Sair" no fim do turno.
-**Atenção:** no celular, quando o caixa está fechado, o Palm mostra só a tela "Caixa fechado" com o botão "Verificar de novo". Nessa tela não há botão de sair.
+**Atenção:** "Sair" em uma aba tira todas as abas do sistema abertas neste navegador. Também encerra a entrada desse usuário nos outros aparelhos: eles voltam para a tela de entrada quando o sistema for renovar a entrada deles, o que pode levar um tempo.
+**Atenção:** no celular, quando o caixa está fechado, o Palm mostra a tela "Caixa fechado" com "Verificar de novo", "Abrir caixa" (para quem pode) e "Sair" embaixo.
 
 ## Trocar de usuário no mesmo aparelho
 
@@ -84,7 +86,7 @@ Esta área explica como entrar e sair do sistema, o que cada cargo (Administrado
 3. O sistema abre com o menu e as permissões do novo usuário.
 4. Se ficou alguma venda guardada sem internet neste aparelho, ela é enviada quando alguém do mesmo estabelecimento entrar de novo aqui.
 
-**Se der errado:** se aparecer embaixo "registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho", quer dizer que as vendas guardadas só sobem com um desses cargos logado. Um garçom logado não envia vendas.
+**Se der errado:** se aparecer embaixo "registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho", quer dizer que as vendas guardadas só sobem com um desses cargos logado. Um garçom logado não envia vendas. Se aparecer uma frase terminando em "porque a sessão mudou. Entre de novo e tente outra vez.", algo de quem saiu (um produto, um ajuste, uma retirada) não foi gravado com o login de quem entrou: quem pediu entra de novo e refaz. A venda e o pedido de quem saiu não se perdem: vão para a fila e sobem com o nome de quem fez.
 **Atenção:** não existe troca rápida de usuário sem sair. Para cancelar venda ou abrir o relatório, o sistema pede a senha do gerente numa janela própria, sem precisar sair.
 
 ## Continuar conectado quando aparece "Você ainda está aí?"
@@ -92,12 +94,26 @@ Esta área explica como entrar e sair do sistema, o que cada cargo (Administrado
 **Para quem:** todos os cargos.
 **Onde:** aparece sozinho no meio da tela, no computador e no celular
 
-1. Depois de 28 minutos sem mexer no sistema, aparece a janela **"Você ainda está aí?"** com um relógio contando 2 minutos.
+1. Depois de 28 minutos sem mexer no sistema em nenhuma aba deste navegador, aparece a janela **"Você ainda está aí?"** com um relógio contando 2 minutos.
 2. Toque em **"Continuar conectado"**. Mexer no mouse, digitar ou tocar na tela também resolve.
 3. Se ninguém mexer, aos 30 minutos o sistema sai sozinho e volta para a tela de entrada.
 
 **Se der errado:** se você caiu na tela de entrada sem querer, é só entrar de novo. As comandas e o caixa continuam como estavam.
-**Atenção:** além da inatividade, cada entrada vale no máximo 8 horas. Passou de 8 horas desde que você entrou nesta aba, o sistema sai sozinho, sem aviso antes. Entre de novo.
+**Atenção:** além da inatividade, cada entrada vale no máximo 8 horas. Passou de 8 horas desde que você entrou nesta aba, o sistema sai sozinho, sem aviso antes. Entre de novo. Se outra aba do mesmo usuário está em uso, só a aba antiga sai e a outra continua.
+
+## Usar o sistema em mais de uma aba
+
+**Para quem:** todos os cargos, principalmente quem deixa o caixa numa aba e o Painel ou a Cozinha em outra.
+**Onde:** navegador do computador ou do celular
+
+1. Abra outra aba no mesmo endereço. Ela entra sozinha com o mesmo usuário.
+2. O tempo parado conta para todas juntas: usando qualquer aba, nenhuma sai por inatividade.
+3. O limite de 8 horas é de cada aba. Quando a aba mais antiga passa das 8 horas, só ela sai, se outra estiver em uso.
+4. Clicar em "Sair" em qualquer aba tira todas as abas do sistema deste navegador na hora.
+5. Não dá para ficar com dois usuários diferentes ao mesmo tempo no mesmo navegador. Para trocar de pessoa, clique em "Sair" (todas as abas saem) e a próxima pessoa entra. Uma aba que ficou aberta com outro usuário vai para a tela de entrada, sem derrubar quem está trabalhando na outra.
+
+**Se der errado:** se uma aba foi para a tela de entrada sozinha, veja se alguém saiu ou entrou com outro usuário em outra aba. Entre de novo.
+**Atenção:** o cardápio online e o site de vendas abertos no mesmo navegador não contam como uso e não tiram ninguém do sistema.
 
 ## Entender o que cada cargo vê
 
@@ -193,7 +209,7 @@ Lista simples de qual cargo acessa qual tela (padrão):
 5. Quem tem permissão de Configurações vê também o botão **"Configurações"** no fim da lista.
 6. Tocar em outra aba embaixo fecha o módulo aberto e volta para o trabalho.
 
-**Se der errado:** se aparecer **"Caixa fechado"** com "O caixa de hoje já foi fechado. Peça ao responsável para abrir um novo caixa no PDV.", o Palm só funciona com o caixa aberto. Peça para abrir o caixa no computador e toque em **"Verificar de novo"**. Se aparecer **"Conectando ao caixa…"**, espere alguns segundos.
+**Se der errado:** se aparecer **"Caixa fechado"**, o Palm só funciona com o caixa aberto. Caixa, Gerente e Administrador tocam em **"Abrir caixa"**. Os outros leem "Peça ao responsável para abrir." e, depois que abrirem, tocam em **"Verificar de novo"**. Para trocar de usuário, toque em **"Sair"**, embaixo. Se aparecer **"Conectando ao caixa…"**, espere alguns segundos.
 **Atenção:** o Palm tem tutorial próprio. Aqui está só como chegar nas telas.
 
 ## Dar ou tirar acesso de um cargo inteiro
@@ -331,11 +347,13 @@ Lista simples de qual cargo acessa qual tela (padrão):
 1. Se a internet cair com o sistema aberto, continue trabalhando. Aparece embaixo **"Sem internet, os pedidos ficam guardados aqui"**.
 2. O que você lança fica guardado neste aparelho. O aviso mostra **"Sem internet, N pedidos guardados para enviar"**.
 3. Quando a internet volta, o aviso muda para **"Enviando N pedidos guardados..."** e some quando termina. O sistema tenta de novo a cada minuto, sozinho.
-4. Pode recarregar a página sem internet: se você já estava dentro, o sistema abre com o que ficou guardado neste aparelho.
+4. Pode recarregar a página sem internet: se você já estava dentro, o sistema abre com o que ficou guardado neste aparelho. Isso vale também quando o Wi-Fi está de pé mas a internet do provedor caiu. Essa cópia não tem as vendas de hoje: até recarregar com internet, o caixa não fecha, não registra retirada nem mostra o "Saldo do dia".
 5. No celular, se a impressora local (ponte) estiver configurada, aparece **"Sem internet, lançar pelo Wi-Fi do caixa"**. Toque para lançar o pedido pela rede do restaurante.
 6. Não limpe os dados do navegador e não troque de aparelho enquanto houver pedidos guardados. Eles estão só neste aparelho.
 
 **Se der errado:**
+- "A internet voltou. Recarregue para ver as vendas de hoje e o que mudou nos outros aparelhos.": aparece quando o sistema abriu com a cópia do aparelho. Termine o que está fazendo e clique em **"Recarregar"**. **"Agora não"** tira o aviso. A tela não recarrega sozinha para não apagar o que você acabou de lançar.
+- "Faltam as vendas de hoje nesta tela": ao fechar o caixa, mexer no dinheiro da gaveta ou ver o "Saldo do dia" antes de recarregar. Veja o tutorial do Caixa.
 - "N registros guardados esperando alguém deste estabelecimento entrar de novo neste aparelho": alguém saiu. Entre de novo com um usuário da casa.
 - "N registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho": as vendas só sobem com um desses cargos logado.
 - "N registros guardados esperando a mensalidade ser regularizada": o pagamento está atrasado, os dados sobem depois que regularizar.
@@ -347,7 +365,7 @@ Lista simples de qual cargo acessa qual tela (padrão):
 - **Esqueci minha senha, o que faço?** Não tem "Esqueci minha senha". Peça ao Administrador: ele abre "Configurações" → "Usuários" → "Editar" e coloca uma senha nova.
 - **Errei a senha e travou. Quanto tempo espero?** 2 minutos. O bloqueio vem depois de 5 erros em 15 minutos.
 - **Fechei o navegador. Já saí do sistema?** Não. Quem abrir de novo no mesmo aparelho entra com o seu usuário. Sempre toque em "Sair".
-- **Por que caí na tela de entrada sozinho?** Ficou 30 minutos sem mexer, ou passou de 8 horas desde que entrou. É só entrar de novo.
+- **Por que caí na tela de entrada sozinho?** Ficou 30 minutos sem mexer em nenhuma aba, passou de 8 horas desde que entrou nesta aba, ou alguém clicou em "Sair" em outra aba deste navegador. É só entrar de novo.
 - **Sou garçom e entrei no computador, por que abriu o Palm?** O garçom não tem Frente de Caixa. A tela inicial dele é o Palm, em qualquer aparelho.
 - **Sou o dono e no celular só abre o Palm. Cadê o resto?** No celular todo mundo com Palm entra direto nele. Vá na aba "Mais" para abrir os outros módulos e "Configurações".
 - **Sou caixa. Por que o Relatório tem cadeado?** O caixa só abre o relatório com o usuário e a senha de um gerente ou administrador, na janela "Acesso Restrito".
@@ -358,4 +376,4 @@ Lista simples de qual cargo acessa qual tela (padrão):
 - **Apareceu "Versão nova do sistema pronta". Preciso atualizar agora?** Não. Termine o que está fazendo e toque em "Atualizar". "Depois" tira o aviso da frente.
 - **A internet caiu no meio da venda. Perdi tudo?** Não. Fica guardado no aparelho e sobe sozinho quando a internet voltar. Não limpe o navegador.
 - **Por que o nome da minha loja não aparece na tela de entrada?** O nome e o logo vêm de "Configurações" → "Identidade". Se estiver em branco, aparece o nome cadastrado. Se o endereço estiver errado, aparece "Endereço não encontrado".
-- **Posso usar o mesmo usuário em dois aparelhos?** Pode. Cada aparelho conta o seu tempo de inatividade e o seu limite de 8 horas.
+- **Posso usar o mesmo usuário em dois aparelhos?** Pode. Cada aparelho conta o seu tempo de inatividade e o seu limite de 8 horas. Mas "Sair" num deles encerra a entrada desse usuário nos outros também.

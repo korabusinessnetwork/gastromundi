@@ -1,6 +1,6 @@
 # Cozinha e impressão
 
-Aqui a cozinha vê os pedidos chegando na tela, marca o que está em preparo e o que ficou pronto, e as comandas saem na impressora térmica de cada setor (cozinha, bar, caixa). A impressão passa pelo Kora Printer, um programa gratuito instalado no computador do caixa, que também recebe pedidos do celular do garçom quando a internet cai.
+Aqui a cozinha vê os pedidos chegando na tela, marca o que está em preparo e o que ficou pronto, avisa quando um prato acabou, e as comandas saem na impressora térmica de cada setor (cozinha, bar, caixa). A impressão passa pelo Kora Printer, um programa gratuito instalado no computador do caixa, que também recebe pedidos do celular do garçom quando a internet cai.
 
 **Quem usa:** cozinheiro e equipe da produção (tela da Cozinha); o dono, com cargo "Administrador" (configurar impressão e o Kora Printer); garçom (pedido sem internet).
 **Onde fica:** tela da Cozinha no endereço /app/cozinha (computador) ou na aba "Mais" → "Cozinha" (celular); configuração em "Configurações" → aba "Impressão", /app/configuracoes; impressoras e setores na janela do Kora Printer, pelo ícone perto do relógio do Windows.
@@ -60,6 +60,44 @@ Aqui a cozinha vê os pedidos chegando na tela, marca o que está em preparo e o
 4. O tempo se atualiza sozinho a cada 30 segundos.
 
 **Atenção:** o limite de 15 minutos é fixo. Ainda não dá para mudar por produto nem por estabelecimento.
+
+## Avisar que um prato acabou
+
+**Para quem:** quem tem a permissão "Cozinha (KDS)" (de fábrica: Garçom, Caixa, Gerente e Administrador).
+**Onde:** tela da Cozinha, no item de qualquer pedido. Computador (/app/cozinha) e celular ("Mais" → "Cozinha").
+
+1. Ache um pedido que tenha o prato que acabou. Na ponta de cada item aparece "Acabou?".
+2. Toque no item. Abre a janela com a pergunta "[nome do prato] acabou?" e o aviso "Sai na hora do caixa, do celular do garçom e do cardápio online. O combo que leva este item também para de vender.".
+3. Se o item leva mais de um produto (combo, produto com escolha), a janela pergunta primeiro **"O que acabou?"**. Toque no produto certo.
+4. Escolha:
+   - **"Acabou, só hoje"** ("Volta sozinho amanhã"): volta à venda na meia-noite.
+   - **"Acabou, até eu avisar"** ("Só volta quando alguém tocar em Voltou").
+5. A janela fecha. Na ponta do item aparece "Acabou" em destaque (no combo, "Acabou: [nome]"), e um recado embaixo diz "[nome] saiu da venda no caixa, no celular e no cardápio online.".
+6. O prato entra na faixa **"Acabou hoje"**, no topo da Cozinha.
+7. Para desistir sem avisar, toque em **"Cancelar"**.
+
+**Se der errado:**
+- "Sem internet, o aviso não chega às outras telas. Confira a rede e toque de novo."
+- "Não deu para avisar agora. Toque de novo."
+- "O sistema está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura."
+- "Este item não está ligado a um produto do cadastro. Toque no produto em outro pedido, ou avise o gerente."
+- "Não deu para carregar o que vai neste combo. Confira a internet e tente de novo." → toque em **"Tentar de novo"**.
+- O recado de erro fica na tela até alguém fechar no X ou tentar de novo.
+**Atenção:** no pedido que veio do delivery, o item não guarda o que o cliente escolheu, só o texto. A janela avisa: "O aviso vale para o item inteiro. Se acabou só uma escolha dele, avise o gerente. Se for um sabor, dá também para tocar nele num pedido feito na casa.". O adicional do delivery (complemento ligado ao produto) continua à venda no cardápio online: tire na tela "Delivery". Se o item não vira botão (sem "Acabou?"), a atualização do banco ainda não chegou ao seu estabelecimento. O item já lançado numa comanda continua nela. Pela página do Wi-Fi do caixa, sem internet, o aviso leva até um minuto para chegar.
+
+## Avisar que o prato voltou
+
+**Para quem:** quem tem a permissão "Cozinha (KDS)".
+**Onde:** faixa "Acabou hoje" no topo da Cozinha (computador e celular). Também no "Cadastro Produtos" e no "Cardápio" do celular.
+
+1. No topo da Cozinha, a faixa **"Acabou hoje"** mostra quantos itens estão fora, com "Fora do caixa, do celular e do cardápio online".
+2. Cada linha diz o prato, quem avisou e a hora (ex.: "Bea avisou às 19:40") e até quando: "Só hoje, volta sozinho amanhã" ou "Até alguém avisar que voltou".
+3. Toque em **"Voltou"** na linha do prato. Aparece "[nome] voltou para a venda.".
+4. Também dá para tocar no item de um pedido: a janela diz "[nome] acabou" e oferece **"Voltou"**.
+5. Para um aviso "só hoje" que deve durar mais, toque no item e em **"Deixar fora até eu avisar"** ("Não volta sozinho amanhã").
+
+**Se der errado:** "[nome] voltou, mas continua fora da venda porque está desligado no cadastro de produtos." → o dono desligou o produto no cadastro; quem religa é ele, em "Cadastro Produtos".
+**Atenção:** sem nada fora da venda, a faixa "Acabou hoje" não aparece. Cada aviso e cada volta ficam registrados com quem foi e a hora.
 
 ## Imprimir a via de produção pela tela da Cozinha
 
@@ -315,3 +353,5 @@ Aqui a cozinha vê os pedidos chegando na tela, marca o que está em preparo e o
 - **Quem pode mexer na impressão?** No sistema, só o cargo "Administrador" vê a aba "Impressão". A janela do Kora Printer qualquer pessoa no computador do caixa consegue abrir.
 - **O pedido do delivery aparece na Cozinha?** Aparece quando vira comanda no sistema. O delivery também tem botão próprio de reimprimir na tela "Delivery".
 - **Um garçom saiu da equipe. O celular dele ainda manda pedido?** Manda até você desligar. Use "Desligar" ao lado do celular dele na janela do Kora Printer.
+- **Acabou a picanha. Como tiro do caixa sem chamar o gerente?** Na Cozinha, toque no item de picanha de qualquer pedido e escolha "Acabou, só hoje" ou "Acabou, até eu avisar". Sai na hora do caixa, do celular e do cardápio online.
+- **Avisei que acabou por engano. Como desfaço?** Na faixa "Acabou hoje", toque em "Voltou" na linha do prato.

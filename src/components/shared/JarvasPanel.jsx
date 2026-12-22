@@ -8,6 +8,7 @@ import { estabelecimentoDaSessao } from "@/features/jarvas/dados/painelDoJarvas"
 import { podeVerOJarvas, podeCadastrarCardapio, permissoesDaConversa } from "@/features/jarvas/regras/acessoAoJarvas";
 import { veAvisosDoJarvas } from "@/features/jarvas/regras/quemUsaOJarvas";
 import ConversaDoJarvas from "@/features/jarvas/desktop/ConversaDoJarvas";
+import TutoriaisDoJarvas from "@/features/jarvas/desktop/TutoriaisDoJarvas";
 import ImportarCardapio from "@/features/jarvas/desktop/ImportarCardapio";
 import { LuSparkles, LuX, LuCheck, LuTrash2, LuArrowRight, LuFileUp } from "react-icons/lu";
 import "./JarvasPanel.css";
@@ -29,8 +30,9 @@ import "./JarvasPanel.css";
  *
  * 20270227: quando o estabelecimento deixa o Jarvas para toda a equipe
  * (Configurações, Geral), caixa e garçom também veem o botão, que abre direto
- * nas perguntas prontas e na conversa. Os avisos são de gestão: para eles não
- * há aba Avisos, contador nem leitura dos avisos.
+ * nas perguntas prontas e na conversa, com a aba Tutoriais ao lado (é de graça
+ * e não usa a IA). Os avisos são de gestão: para eles não há aba Avisos,
+ * contador nem leitura dos avisos.
  */
 
 // A cor de cada severidade mora em JarvasPanel.css (jarvas-insight--<severidade>).
@@ -43,6 +45,11 @@ const ROTA_ACAO = {
   abrir_logs: "/app/admin",
   abrir_financeiro: "/app/financeiro",
 };
+
+// As abas do painel: a gerência vê os avisos; caixa e garçom, com o Jarvas
+// liberado para toda a equipe, veem a conversa e os tutoriais (20270227).
+const ABAS_DA_GERENCIA = [["insights", "Avisos"], ["chat", "Perguntar ao Jarvas"], ["tutoriais", "Tutoriais"]];
+const ABAS_DA_EQUIPE = [["chat", "Perguntar ao Jarvas"], ["tutoriais", "Tutoriais"]];
 
 const tempoRelativo = (iso) => {
   const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
@@ -86,9 +93,11 @@ export default function JarvasPanel() {
     setInsights([]);
   }
   // Os avisos só para quem os vê (20270227): a aba e a lista ficam vazias e
-  // nada é lido nem assinado para caixa e garçom.
+  // nada é lido nem assinado para caixa e garçom. A aba Tutoriais é de todos
+  // que veem o Jarvas.
   const comAvisos = pode && veAvisos;
-  const abaAtual = veAvisos ? aba : "chat";
+  const abas = veAvisos ? ABAS_DA_GERENCIA : ABAS_DA_EQUIPE;
+  const abaAtual = abas.some(([id]) => id === aba) ? aba : "chat";
   // A conversa de caixa e garçom filtra as perguntas com a chave jarvas
   // ligada, porque foi a escolha do estabelecimento que liberou o Jarvas.
   const usuarioDaConversa = useMemo(
@@ -158,7 +167,7 @@ export default function JarvasPanel() {
   // O botão da tela de origem de uma resposta pronta: a rota que já existe,
   // ou a aba Avisos do próprio painel.
   const irParaDestino = (destino) => {
-    if (destino?.aba) { if (veAvisos) setAba(destino.aba); return; }
+    if (destino?.aba) { if (abas.some(([id]) => id === destino.aba)) setAba(destino.aba); return; }
     if (!destino?.rota) return;
     setAberto(false);
     navigate(destino.rota);
@@ -219,13 +228,13 @@ export default function JarvasPanel() {
               </div>
             )}
 
-            {!cadastrandoCardapio && veAvisos && (
+            {!cadastrandoCardapio && (
               <div className="jarvas-tabs">
-                {[["insights", "Avisos"], ["chat", "Perguntar ao Jarvas"]].map(([id, label]) => (
+                {abas.map(([id, label]) => (
                   <button
                     key={id}
                     onClick={() => setAba(id)}
-                    className={`jarvas-tabs__button${aba === id ? " jarvas-tabs__button--ativa" : ""}`}
+                    className={`jarvas-tabs__button${abaAtual === id ? " jarvas-tabs__button--ativa" : ""}`}
                   >
                     {label}
                   </button>
@@ -238,6 +247,11 @@ export default function JarvasPanel() {
                 <LuFileUp size={16} aria-hidden="true" />
                 Cadastrar o cardápio pelo PDF
               </button>
+            )}
+
+            {/* ── Aba: tutoriais (pedido do dono, 2026-12-22) ────── */}
+            {!cadastrandoCardapio && abaAtual === "tutoriais" && (
+              <TutoriaisDoJarvas tutoriais={conversa.tutoriais} onAbrir={conversa.abrirTutorial} />
             )}
 
             {/* ── Aba: conversa ─────────────────────────────────── */}

@@ -4,6 +4,7 @@ import { useSessao, useConfig } from "@/context/AppContext";
 import { sanitizeInput } from "@/utils";
 import { criarAuthUsuario, atualizarSenhaAuth, deletarAuthUsuario } from "@/features/sessao/dados/adminAuth";
 import { senhaCurta, MENSAGEM_SENHA_CURTA } from "@/features/sessao/regras/senha";
+import { mudancaDoProprioCargo } from "@/features/configuracoes/regras/proprioCargo";
 import { getPermissions, PERMISSION_KEYS, PERMISSION_LABELS, PERMISSION_DESCRICOES, mesclarPermissoes, calcularOverride, ehGerencia } from "@/constants/roles";
 import { LuEye, LuEyeOff, LuCrown, LuBriefcase, LuMonitor, LuUtensils } from "react-icons/lu";
 import PermCheck from "./PermCheck";
@@ -15,6 +16,7 @@ import StrengthBar from "./StrengthBar";
 import ErrBox from "./ErrBox";
 import { ROLES, ROLE_MAP, CARGOS_MATRIZ, EMPTY_USER_FORM, traduzirErro } from "./apoio";
 import { CARGOS_DA_EQUIPE_NO_JARVAS, JARVAS_PARA, jarvasDoCargoDaEquipe } from "@/features/jarvas/regras/quemUsaOJarvas";
+import "./UsuariosTab.css";
 
 export default function UsuariosTab({ sz }) {
   const { users, currentUser, addUser, updateUser, removeUser, rolePermissions, salvarPermissoesCargo } = useSessao();
@@ -33,6 +35,7 @@ export default function UsuariosTab({ sz }) {
   const [deleteErro, setDeleteErro] = useState("");
   const [salvandoCargo, setSalvandoCargo] = useState(null); // `${role}:${key}` em voo
   const [erroCargo, setErroCargo] = useState("");
+  const [confirmandoCargo, setConfirmandoCargo] = useState(false); // o próprio cargo, com o cadastro aberto
 
   const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -58,7 +61,12 @@ export default function UsuariosTab({ sz }) {
 
   const fechar = () => { setModal(null); setErro(""); };
 
-  const salvar = async () => {
+  // Quem deixa de ser administrador só volta pela mão de outro administrador.
+  const proprioCargo = mudancaDoProprioCargo({
+    editadoId: modal === "editar" ? editId : null, usuarioId: currentUser?.id, usuarios: users,
+  });
+
+  const salvar = async ({ cargoConfirmado = false } = {}) => {
     setErro("");
     const name     = sanitizeInput(form.name, 40);
     const username = sanitizeInput(form.username, 30).toLowerCase();
@@ -69,6 +77,11 @@ export default function UsuariosTab({ sz }) {
 
     const jaExiste = users.find(u => u.username === username && u.id !== editId);
     if (jaExiste) { setErro("Esse nome de usuário já está em uso."); return; }
+
+    if (form.role !== "admin") {
+      if (proprioCargo.trava) { setErro(proprioCargo.trava); return; }
+      if (proprioCargo.pedeConfirmacao && !cargoConfirmado) { setConfirmandoCargo(true); return; }
+    }
 
     // Base = permissões do cargo; o funcionário grava só o OVERRIDE (diferença
     // do cargo) ou null quando segue o cargo. O app mescla cargo ⊕ override.
@@ -452,6 +465,8 @@ export default function UsuariosTab({ sz }) {
                   <button
                     key={r.id}
                     onClick={() => setF("role", r.id)}
+                    disabled={Boolean(proprioCargo.trava) && r.id !== "admin"}
+                    aria-describedby={proprioCargo.trava && r.id !== "admin" ? "usuarios-tab-cargo-aviso" : undefined}
                     className={`usuarios-tab__cargo-chip${form.role === r.id ? " usuarios-tab__cargo-chip--ativo" : ""}`}
                     style={{ "--cargo-cor": r.color }}
                   >
@@ -459,6 +474,9 @@ export default function UsuariosTab({ sz }) {
                   </button>
                 ))}
               </div>
+              {proprioCargo.trava && (
+                <p id="usuarios-tab-cargo-aviso" className="usuarios-tab__cargo-aviso">{proprioCargo.trava}</p>
+              )}
             </Field>
 
             {/* Permissões específicas deste funcionário (override sobre o cargo) */}
@@ -560,11 +578,36 @@ export default function UsuariosTab({ sz }) {
             <div className="usuarios-tab__botoes">
               <button onClick={fechar} className="cfg__cancel-btn">Cancelar</button>
               <button
-                onClick={salvar}
+                onClick={() => salvar()}
                 disabled={salvando}
                 className="usuarios-tab__btn-salvar"
               >
                 {salvando ? "Salvando..." : modal === "novo" ? "Criar Usuário" : "Salvar Alterações"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mudar o próprio cargo: por cima do cadastro, que continua aberto */}
+      {confirmandoCargo && (
+        <div
+          {...fecharAoClicarFora(() => setConfirmandoCargo(false))}
+          className="cfg__overlay"
+        >
+          <div className="usuarios-tab__confirm-modal">
+            <div className="usuarios-tab__confirm-titulo">Mudar o seu cargo?</div>
+            <div className="usuarios-tab__confirm-ajuda">
+              O seu cargo passa de Administrador para {ROLE_MAP[form.role]?.label ?? form.role}. Só outro administrador
+              pode devolver.
+            </div>
+            <div className="usuarios-tab__botoes">
+              <button onClick={() => setConfirmandoCargo(false)} className="cfg__cancel-btn">Cancelar</button>
+              <button
+                onClick={() => { setConfirmandoCargo(false); salvar({ cargoConfirmado: true }); }}
+                className="usuarios-tab__btn-salvar"
+              >
+                Sim, mudar meu cargo
               </button>
             </div>
           </div>

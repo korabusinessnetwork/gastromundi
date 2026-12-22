@@ -4,6 +4,7 @@ import { useSessao, useConfig } from "@/context/AppContext";
 import { METODOS_TEF_PADRAO, podeUsarTef } from "@/features/pdv/regras/tef";
 import "./SecaoPagamentos.css";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
+import CadastroChavePix from "@/features/pdv/pix/CadastroChavePix";
 
 /**
  * SecaoPagamentos — aba "Meios de Pagamento" das Configurações, versão nativa do Palm.
@@ -45,6 +46,7 @@ export default function SecaoPagamentos() {
   const [adicionando, setAdicionando] = useState(false);
   const [removendoId, setRemovendoId] = useState(null);
   const [erro, setErro] = useState("");
+  const [editandoPix, setEditandoPix] = useState(false);
 
   const todosMetodos = useMemo(
     () => [
@@ -270,6 +272,11 @@ export default function SecaoPagamentos() {
         )}
       </div>
 
+      {/* Chave Pix do QR Code com o valor certo (rodada 230) */}
+      <div className="cfg-card cfg-card--coluna">
+        <CadastroChavePix onEditando={setEditandoPix} />
+      </div>
+
       {/* Maquininha (TEF) — quais métodos passam pela maquininha. Quem passa
           pela maquininha só cobra com internet; os demais podem fechar a
           comanda offline (a venda sobe sozinha quando voltar). */}
@@ -313,7 +320,8 @@ export default function SecaoPagamentos() {
         </p>
       ) : null}
 
-      {isAdmin && (
+      {/* Com a chave Pix sendo editada, o único "Salvar" da tela é o dela. */}
+      {isAdmin && !editandoPix && (
         <>
           {/* Espaçador: o botão Salvar mora no rodapé fixo (.mod-rodape),
               fora do fluxo normal — sem isso o último cartão fica escondido

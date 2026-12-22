@@ -178,6 +178,9 @@ export function escolherTrechos(
     }
     // Uma palavra só no corpo não basta: precisa de duas da pergunta, ou de uma no título.
     const noTitulo = [...termos.keys()].some((p) => it.titulo.has(p));
+    // A apresentação da área repete o nome da área no título; o passo a passo
+    // da tarefa vale mais que ela quando os dois combinam.
+    if (it.trecho.titulo.startsWith("Sobre a área")) nota *= 0.6;
     return { it, nota, achadas: achadas >= 2 || noTitulo ? achadas : 0 };
   });
 

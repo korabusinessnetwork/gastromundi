@@ -221,7 +221,7 @@ para o administrador e o gerente com a permissão Jarvas (a do funcionário, sen
 `roles.js`), e só no estabelecimento cujo plano tem o módulo jarvas. Desde a 20270227 (pedido do dono de
 2026-12-22) o estabelecimento escolhe em Configurações, Geral, "Quem pode usar o Jarvas": "Toda a equipe" (o
 padrão, chave `jarvas_para` = "todos" ou ausente) ou "Só a gerência (administrador e gerente)" ("gerencia"). Com
-toda a equipe, caixa e garçom também usam o painel, só com as perguntas prontas e a conversa (o sino e os avisos
+toda a equipe, caixa e garçom também usam o painel, só com as perguntas prontas, a conversa e a aba Tutoriais (o sino e os avisos
 continuam da gerência, e a função de borda nem lê os avisos para eles); a permissão Jarvas deles é a exceção da
 própria pessoa quando existe, senão liberada, e a matriz por cargo não entra. A mesma regra vale no banco
 (`jarvas_portas_do_login`, 20270227), na função de borda (`decidirPortasDoJarvas`) e na tela
@@ -231,7 +231,8 @@ kora.codes, com o simples, 10; Básico, Simples, Médio e Alto sem o Jarvas. O p
 carregado é o do login, para quem entra depois no mesmo computador não ver o sino do anterior.
 
 **Perguntas prontas, sem IA e sem limite.** No topo da conversa, um menu por assunto (Vendas, Caixa, Estoque,
-Contas, Como usar) com os períodos do Painel (Hoje, Ontem, Esta semana, Este mês). A resposta sai na hora, em uma ou
+Contas) com os períodos do Painel (Hoje, Ontem, Esta semana, Este mês). O "Como usar" mora na aba **Tutoriais**
+(pedido do dono, 2026-12-22): o passo a passo de cada tela que a pessoa pode abrir, que abre no próprio lugar ao tocar. A resposta sai na hora, em uma ou
 duas frases, montada no aparelho a partir do retrato do negócio (rodada 221, no fuso do estabelecimento) e do que o
 app já carregou, com o botão da tela de onde o número veio e um estado vazio humano. A pergunta da tela que a pessoa
 não pode ver nem aparece no menu. Catálogo único em `src/features/jarvas/regras/` (31 perguntas).
