@@ -177,7 +177,7 @@ cliente real.
       desconto por volume).
 - [ ] Segredo `BRASILNFE_USER_TOKEN` guardado nas funções (`supabase secrets set`); `BRASILNFE_URL` só se
       for outra base, e sempre https.
-- [ ] Migration `supabase/migrations/20270240_provedor_fiscal.sql` aplicada; a conferência no fim dela
+- [ ] Migration `supabase/migrations/20270226_provedor_fiscal.sql` aplicada; a conferência no fim dela
       passou sem erro.
 - [ ] Funções publicadas: `provedor-fiscal` (nova), `emitir-nfce`, `reenviar-nfce`, `cancelar-nfce` e
       `inutilizar-nfce`.

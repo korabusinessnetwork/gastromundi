@@ -6,7 +6,7 @@ direto na Sefaz, que continua existindo e é o padrão. Esta rodada faz o lado d
 adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão. As telas são da rodada
 241, que roda em paralelo e consome o contrato abaixo.
 
-- **Banco** (`20270240_provedor_fiscal.sql`):
+- **Banco** (`20270226_provedor_fiscal.sql`):
   - `tenant_fiscal_config.provedor text NOT NULL DEFAULT 'sefaz'`, CHECK em `sefaz` e `brasilnfe`. Um
     gatilho recusa o INSERT com outro emissor e o UPDATE que troca o emissor por quem não é super-admin
     nem o servidor.
@@ -74,7 +74,7 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
     cancelada direto.
 
 ## 4. Arquivos afetados
-- `supabase/migrations/20270240_provedor_fiscal.sql` (nova)
+- `supabase/migrations/20270226_provedor_fiscal.sql` (nova)
 - `scripts/cenarios-banco/130-provedor-fiscal.sql` (novo) e `scripts/cenarios-banco/rodar.sh` (a migration
   na lista de reaplicar)
 - `supabase/functions/_shared/provedorFiscal.ts` (novo)
@@ -137,7 +137,7 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
     `emitir-nfce/pelaBrasilNfe.ts` (ordem: cadastro, itens, idempotência, montagem conferida, número,
     registro, envio); `brasilNfe.test.js`, "linhaDaNotaPeloProvedor".
 15. A migration termina com a conferência DO e com `vigia_aceitar`, e aplica duas vezes. Prova: guarda;
-    `rodar.sh` reaplica a 20270240.
+    `rodar.sh` reaplica a 20270226.
 
 ## 6. Edge cases
 - Função publicada antes da migration: o provedor lido falha com coluna inexistente e vale Sefaz direta.
@@ -157,7 +157,7 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
 - Inutilização pelo provedor de outro ano: recusada (o envio do provedor não tem o ano).
 
 ## 7. Ordem segura de publicação
-1. Migration `20270240_provedor_fiscal.sql` no SQL Editor (a conferência no fim aborta se faltar ponta).
+1. Migration `20270226_provedor_fiscal.sql` no SQL Editor (a conferência no fim aborta se faltar ponta).
 2. Segredo `BRASILNFE_USER_TOKEN` (só quando a conta existir).
 3. Deploy das funções `provedor-fiscal`, `emitir-nfce`, `reenviar-nfce`, `cancelar-nfce`,
    `inutilizar-nfce`. Publicadas antes da migration, as quatro de nota seguem na Sefaz direta.
@@ -169,14 +169,14 @@ Vistos falhando antes, pelo motivo certo: a tradução (`brasilNfe.test.js`, 35 
 sem implementação), o adaptador (`provedorFiscal.test.js`, 27 de 27, e depois 1 a mais para a nota antiga
 da mesma venda) e a guarda do SQL (19 de 21 sem a migration). Testes novos: 86 (37 da tradução, 28 do
 adaptador, 21 da guarda); 47 conferências no cenário 130. `npm run lint` sem erro; `npm run build` limpo;
-`npm run cenarios-banco` 1858 conferências, 0 falhas, com a 20270240 aplicando duas vezes. `npm test`:
+`npm run cenarios-banco` 1858 conferências, 0 falhas, com a 20270226 aplicando duas vezes. `npm test`:
 8434 passam e 3 falham, todas por arquivo do integrador ou pelo número reservado, e não por comportamento:
-- `migrationsNomeGuard`: 20270240 não é data de calendário (fevereiro não tem dia 40). O número foi o
+- `migrationsNomeGuard`: 20270226 não é data de calendário (fevereiro não tem dia 40). O número foi o
   reservado para a rodada; renumerar (por exemplo para a próxima data livre) é do integrador, junto com o
   `vigia_aceitar` da última linha, o `rodar.sh` e a guarda nova, que leem o nome.
 - `schemaSqlGuard` (2): `supabase/schema.sql` não descreve `tenant_provedor_fiscal`. O schema é do
   integrador.
-Migration nova: `20270240_provedor_fiscal.sql`, ainda não aplicada no Supabase.
+Migration nova: `20270226_provedor_fiscal.sql`, ainda não aplicada no Supabase.
 
 ## Ajuste 1 da revisão
 
@@ -237,7 +237,7 @@ código antes de mexer; todos se confirmaram.
 - **Cobrança do provedor depois de apagar ou trocar o emissor**: registrado em `docs/07_APIS/brasilnfe.md`
   ("Sair do provedor") e no bloco 7 do checklist; o descadastro pelo servidor fica como resíduo.
 - **408, 425 e 429 viravam recusa**: corrigido no `pedir`; agora são transmissão (a nota fica pendente).
-- **Arquivo fora do território e número 20270240**: sem mudança. A spec é a pedida pelo fluxo; a
+- **Arquivo fora do território e número 20270226**: sem mudança. A spec é a pedida pelo fluxo; a
   renumeração e o `supabase/schema.sql` (agora com `tenant_provedor_fiscal` e `nfce_envio_provedor`) são do
   integrador.
 
@@ -276,7 +276,7 @@ ainda inexistentes), 9 da guarda contra a migration da primeira versão, e o cen
 linha do emissor inventada pelo caixa não trava a troca" com a migration da primeira versão. Testes novos:
 31 (11 da tradução, 14 do adaptador, 6 da guarda), mais 5 existentes reescritos (2 da linha da nota, 3 da
 guarda); o cenário 130 foi de 47 para 71 conferências. `npm run lint` sem erro; `npm run build` limpo; `npm run cenarios-banco` 1882
-conferências, 0 falhas, com a 20270240 aplicando duas vezes. `npm test`: 8465 passam e 3 falham, as
+conferências, 0 falhas, com a 20270226 aplicando duas vezes. `npm test`: 8465 passam e 3 falham, as
 mesmas do build (número reservado e `supabase/schema.sql`, do integrador), agora com
 `nfce_envio_provedor` também na lista do `schemaSqlGuard`.
 
@@ -458,7 +458,7 @@ migration do ajuste 2; e o cenário 130 parando em "o gatilho que protege o id e
 nfce_emitidas" com a migration do ajuste 2. Testes novos: 28 (11 da conciliação, 12 do adaptador, 2 da
 tradução, 3 da guarda); 2 dos novos guardam o que já funcionava (P-D com a nota autorizada no emissor e o
 200 com status falso do certificado). O cenário 130 foi de 71 para 80 conferências. `npm run lint` sem
-erro; `npm run build` limpo; `npm run cenarios-banco` 1891 conferências, 0 falhas, com a 20270240
+erro; `npm run build` limpo; `npm run cenarios-banco` 1891 conferências, 0 falhas, com a 20270226
 aplicando duas vezes. `npm test`: 8515 passam e 3 falham, as mesmas de antes (número reservado e
 `supabase/schema.sql`, do integrador).
 
@@ -495,3 +495,17 @@ aplicando duas vezes. `npm test`: 8515 passam e 3 falham, as mesmas de antes (n�
   guardados e as pendentes do emissor); banco sem as funções novas vale como sem envio guardado, e sem a
   coluna `provedor` como sem nota do emissor. Outra falha na emitir-nfce responde 500 (o caixa põe na fila); na
   reenviar-nfce não segura a fila da Sefaz.
+
+## Integração (junção das rodadas 240 e 241)
+
+- A migration foi renumerada de 20270240 (número reservado, não é data) para `20270226_provedor_fiscal`, junto com o `vigia_aceitar`, o `rodar.sh`, a guarda, as docs e os specs. O `supabase/schema.sql` ganhou `nfce_envio_provedor`, `tenant_provedor_fiscal` e as colunas `provedor` de `tenant_fiscal_config` e `nfce_emitidas`.
+- Corrigido na junção (revisão do ajuste 3): no reenvio, a linha cancelada com a nota autorizada no emissor mantinha só a emissão segura; o reenvio descartava o envio e a venda seguinte saía com outra nota. Agora o reenvio também guarda o envio e conta falha, como a emissão. Teste em `conciliacaoNoServidor.test.js`.
+- Corrigido na junção: com a conta da Kora recusada, o 502 trazia a mesma frase em `erro` e `dica`, e a tela mostrava as duas. A dica agora diz que o problema é na conta da Kora, não nos dados do estabelecimento.
+
+### Resíduos aceitos na junção (revisão do ajuste 3)
+
+1. Se a consulta pela chave e a leitura do CSC falham juntas, a nota autorizada sem XML fica sem QR e o envio sai. Raro (duas falhas seguidas); o suporte reimprime depois de consultar a chave.
+2. O QR montado no servidor é sempre o de emissão normal. O envio manda tpEmis 1, então só erraria se o emissor devolvesse chave de contingência.
+3. Em `cancelar-nfce/pelaBrasilNfe.ts`, a gravação do cancelamento confirmado não confere que atingiu a linha. Não gera nota em dobro, mas a tela pode dizer cancelada com a linha ainda autorizada.
+4. `carregarCscDoEmitente` lê as credenciais inteiras para pegar o CSC, a cada nota que precisa de QR montado no servidor.
+5. Dois testes de P-D afirmam que a emissão não foi chamada, mas param antes por falta de numeração no banco simulado; o que provam é que o envio guardado não foi reenviado.

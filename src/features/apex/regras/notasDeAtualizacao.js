@@ -20,6 +20,15 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-22",
+    titulo: "Nota fiscal pronta para sair por um emissor de notas, além do caminho direto na Sefaz",
+    itens: [
+      { tipo: "novo", texto: "A Configuração fiscal ganhou o quadro Emissor de notas, que mostra por onde as notas do estabelecimento saem. Quando o estabelecimento usa o emissor de notas, o dono cadastra a empresa nele com um botão, usando o certificado, a Inscrição Estadual e o CSC que já estão no sistema, e vê se o cadastro foi aceito ou o motivo da recusa." },
+      { tipo: "novo", texto: "No Console da Kora, cada estabelecimento pode emitir direto na Sefaz ou pelo emissor de notas, com confirmação antes de trocar. A Saúde da operação mostra quem está no emissor e quem teve o cadastro recusado." },
+      { tipo: "interno", texto: "O servidor ficou pronto para emitir, cancelar, reenviar e inutilizar NFC-e pelo emissor de notas Brasil NFe, sem nota em dobro quando a internet cai no meio. Nada muda para quem emite direto na Sefaz, que continua sendo o padrão, e nenhuma nota sai pelo emissor até a conta da Kora ser contratada." },
+    ],
+  },
+  {
     data: "2026-12-21",
     titulo: "Jarvas novo pronto por dentro, só sobre o estabelecimento e com os números certos",
     itens: [

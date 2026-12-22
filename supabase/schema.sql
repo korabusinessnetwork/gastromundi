@@ -181,6 +181,10 @@ CREATE TABLE public.tenant_fiscal_config (
   serie            integer  NOT NULL DEFAULT 1,
   proximo_numero   integer  NOT NULL DEFAULT 1,  -- próximo nNF a emitir
   csc_id           text,                         -- idToken do CSC (NÃO o segredo)
+  -- 20270226: por onde a nota sai. 'sefaz' (direto, padrão) ou 'brasilnfe'.
+  -- Só a plataforma troca (fiscal_definir_provedor); o gatilho
+  -- tenant_fiscal_provedor_protegido recusa a troca pelo app, inclusive por DELETE.
+  provedor         text NOT NULL DEFAULT 'sefaz',
   -- Endpoints da SEFAZ (públicos, por UF e ambiente — não são segredo).
   url_qrcode           text,
   url_autorizacao      text,
@@ -1523,6 +1527,7 @@ CREATE TABLE public.nfce_emitidas (
   justificativa_cancelamento  text,         -- 20260734
   protocolo_cancelamento      text,         -- 20260734
   xml_evento                  text,         -- 20260734
+  provedor                    text,         -- 20270226: 'brasilnfe' quando a nota saiu pelo emissor; null = Sefaz direta
   CONSTRAINT nfce_emitidas_status_valido
     CHECK (status IN ('autorizada', 'rejeitada', 'pendente', 'cancelada')),
   CONSTRAINT nfce_emitidas_xml_tipo_valido
@@ -1530,6 +1535,43 @@ CREATE TABLE public.nfce_emitidas (
   -- Idempotência: uma nota (chave) por tenant. A Edge usa
   -- ON CONFLICT (tenant_id, chave) para não duplicar num reenvio.
   CONSTRAINT nfce_emitidas_chave_unica UNIQUE (tenant_id, chave)
+);
+
+-- ── Emissor de notas por provedor — 20270226_provedor_fiscal.sql ──
+-- As duas tabelas são só do servidor: RLS ligada, sem policy e sem grant
+-- para anon e authenticated. O app lê a situação pela RPC
+-- fiscal_situacao_provedor (admin e gerente do próprio estabelecimento).
+
+-- O envio guardado da nota pendente pelo emissor, para o reenvio mandar o
+-- mesmo número depois de consultar. Sem FK para nfce_emitidas de propósito.
+CREATE TABLE public.nfce_envio_provedor (
+  nota_id               uuid PRIMARY KEY,
+  tenant_id             uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  venda_id              text NOT NULL,
+  provedor              text NOT NULL DEFAULT 'brasilnfe' CHECK (provedor IN ('brasilnfe')),
+  identificador_interno text NOT NULL,
+  numero                integer NOT NULL CHECK (numero > 0),
+  serie                 integer NOT NULL CHECK (serie >= 0),
+  tp_amb                smallint NOT NULL CHECK (tp_amb IN (1, 2)),
+  chave                 text NOT NULL,
+  dh_emi                timestamptz NOT NULL,
+  v_nf                  numeric(12,2),
+  envio                 jsonb NOT NULL CHECK (jsonb_typeof(envio) = 'object'),
+  criado_em             timestamptz NOT NULL DEFAULT now()
+);
+
+-- O cadastro de cada estabelecimento no emissor. O Token da empresa fica no
+-- Vault (token_secret_id), nunca em coluna comum.
+CREATE TABLE public.tenant_provedor_fiscal (
+  tenant_id        uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  provedor         text NOT NULL CHECK (provedor IN ('brasilnfe')),
+  situacao         text NOT NULL CHECK (situacao IN ('cadastrada', 'recusada')),
+  mensagem         text CHECK (mensagem IS NULL OR char_length(mensagem) <= 500),
+  token_secret_id  uuid,
+  ambiente         smallint CHECK (ambiente IS NULL OR ambiente IN (1, 2)),
+  atualizado_em    timestamptz NOT NULL DEFAULT now(),
+  atualizado_por   uuid,
+  CONSTRAINT tenant_provedor_cadastrada_tem_token CHECK (situacao <> 'cadastrada' OR token_secret_id IS NOT NULL)
 );
 
 CREATE TABLE public.nfce_inutilizacoes (

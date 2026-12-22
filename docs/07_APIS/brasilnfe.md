@@ -18,7 +18,7 @@ Nada aqui foi chamado de verdade: os testes usam fetch simulado, e a decisão 05
    supabase secrets set BRASILNFE_URL=https://api.brasilnfe.com.br/services/   # o padrão oficial; só https
    supabase secrets set BRASILNFE_TIMEOUT_MS=40000                              # entre 5000 e 120000
    ```
-3. **Aplicar a migration** `supabase/migrations/20270240_provedor_fiscal.sql` no SQL Editor.
+3. **Aplicar a migration** `supabase/migrations/20270226_provedor_fiscal.sql` no SQL Editor.
 4. **Publicar as funções**:
    ```bash
    supabase functions deploy provedor-fiscal --no-verify-jwt

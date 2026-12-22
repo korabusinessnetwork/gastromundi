@@ -1,4 +1,4 @@
--- Cenários da 20270240 (rodada 240): emissor de notas por provedor (Brasil NFe).
+-- Cenários da 20270226 (rodada 240): emissor de notas por provedor (Brasil NFe).
 --
 -- O caminho direto na Sefaz continua o padrão. A plataforma escolhe, por
 -- estabelecimento, emitir pela Brasil NFe; cada estabelecimento é cadastrado

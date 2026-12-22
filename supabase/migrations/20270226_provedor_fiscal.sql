@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270240 · Emissor de notas por provedor (Brasil NFe), lado do banco
+-- 20270226 · Emissor de notas por provedor (Brasil NFe), lado do banco
 --            (rodada 240, decisão 055)
 --
 -- O caminho direto na Sefaz continua existindo e é o padrão. Um
@@ -528,7 +528,7 @@ BEGIN
 
   v_emails := coalesce(v_emails, ARRAY[]::text[]);
 
-  -- ── O segredo do emissor de notas (20270240) ─────────────────────
+  -- ── O segredo do emissor de notas (20270226) ─────────────────────
   -- O Token da empresa no emissor fica no Vault, fora do alcance da
   -- varredura: guarda o id ANTES de a linha de tenant_provedor_fiscal sair,
   -- para apagar o segredo depois dela.
@@ -744,4 +744,4 @@ BEGIN
 END
 $conf$;
 
-SELECT public.vigia_aceitar('20270240_provedor_fiscal');
+SELECT public.vigia_aceitar('20270226_provedor_fiscal');

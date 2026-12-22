@@ -3,7 +3,7 @@ import { join } from "path";
 import { describe, it, expect } from "vitest";
 
 /**
- * Guard da 20270240 (rodada 240): emissor de notas por provedor (Brasil NFe).
+ * Guard da 20270226 (rodada 240): emissor de notas por provedor (Brasil NFe).
  *
  * - tenant_fiscal_config.provedor ('sefaz' por padrão, ou 'brasilnfe'), que só
  *   a plataforma muda: pela fiscal_definir_provedor (guarda IS NOT TRUE) ou
@@ -22,7 +22,7 @@ import { describe, it, expect } from "vitest";
 
 const RAIZ = process.cwd();
 const MIGRATIONS = join(RAIZ, "supabase", "migrations");
-const NOME = "20270240_provedor_fiscal";
+const NOME = "20270226_provedor_fiscal";
 const CAMINHO = join(MIGRATIONS, `${NOME}.sql`);
 const semComentario = (sql) => sql.split("\n").map((l) => l.replace(/--.*$/, "")).join("\n");
 const CRU = existsSync(CAMINHO) ? readFileSync(CAMINHO, "utf8").replace(/\r/g, "") : "";
@@ -50,7 +50,7 @@ const PLATAFORMA = "public.fiscal_situacao_provedores_plataforma()";
 const GATILHO = "public.tenant_fiscal_provedor_protegido()";
 const APAGAR = "public.apagar_dados_estabelecimento(p_tenant_id uuid, p_confirmacao text)";
 
-describe("20270240: a migration existe e avisa o vigia", () => {
+describe("20270226: a migration existe e avisa o vigia", () => {
   it("existe", () => {
     expect(existsSync(CAMINHO)).toBe(true);
   });
@@ -64,7 +64,7 @@ describe("20270240: a migration existe e avisa o vigia", () => {
   });
 });
 
-describe("20270240: o provedor da configuração fiscal", () => {
+describe("20270226: o provedor da configuração fiscal", () => {
   it("coluna provedor text NOT NULL DEFAULT 'sefaz', com CHECK em sefaz e brasilnfe", () => {
     expect(SQL).toMatch(/ALTER TABLE public\.tenant_fiscal_config\s+ADD COLUMN IF NOT EXISTS provedor text NOT NULL DEFAULT 'sefaz'/);
     expect(SQL).toMatch(/CHECK \(provedor IN \('sefaz', 'brasilnfe'\)\)/);
@@ -107,7 +107,7 @@ describe("20270240: o provedor da configuração fiscal", () => {
   });
 });
 
-describe("20270240: a tabela do cadastro no emissor (só o servidor)", () => {
+describe("20270226: a tabela do cadastro no emissor (só o servidor)", () => {
   const tabela = () => SQL.match(/CREATE TABLE IF NOT EXISTS public\.tenant_provedor_fiscal \([\s\S]*?\n\);/)?.[0] ?? "";
 
   it("tenant_id PK com FK para tenants ON DELETE CASCADE, situação, mensagem até 500, id do segredo", () => {
@@ -129,7 +129,7 @@ describe("20270240: a tabela do cadastro no emissor (só o servidor)", () => {
   });
 });
 
-describe("20270240: gravar e ler o token, só o service_role", () => {
+describe("20270226: gravar e ler o token, só o service_role", () => {
   it("gravar: SECURITY DEFINER, search_path vazio, guarda o token no Vault e nunca em coluna", () => {
     const corpo = corpoDe(SQL, GRAVAR);
     expect(corpo).toMatch(/SECURITY DEFINER SET search_path = ''/);
@@ -154,7 +154,7 @@ describe("20270240: gravar e ler o token, só o service_role", () => {
   });
 });
 
-describe("20270240: as situações, sem segredo", () => {
+describe("20270226: as situações, sem segredo", () => {
   it("fiscal_situacao_provedor: admin ou gerente ativos do próprio estabelecimento, o resto é recusado", () => {
     const corpo = corpoDe(SQL, SITUACAO);
     expect(corpo).toMatch(/SECURITY DEFINER\s+SET search_path = ''/);
@@ -181,7 +181,7 @@ describe("20270240: as situações, sem segredo", () => {
   });
 });
 
-describe("20270240: apagar o estabelecimento apaga o segredo do token", () => {
+describe("20270226: apagar o estabelecimento apaga o segredo do token", () => {
   // A ÚLTIMA definição anterior (20270111) tem de estar inteira, na mesma ordem,
   // dentro da nova: a nova só acrescenta o segredo do token.
   const anteriores = readdirSync(MIGRATIONS)
@@ -217,7 +217,7 @@ describe("20270240: apagar o estabelecimento apaga o segredo do token", () => {
   });
 });
 
-describe("20270240: nota emitida pelo provedor", () => {
+describe("20270226: nota emitida pelo provedor", () => {
   it("nfce_emitidas ganha só provedor; o envio NÃO mora lá (o app grava nessa tabela, ajuste 1)", () => {
     expect(SQL).toMatch(/ALTER TABLE public\.nfce_emitidas\s+ADD COLUMN IF NOT EXISTS provedor text/);
     expect(SQL).not.toMatch(/ADD COLUMN IF NOT EXISTS envio_provedor/);
@@ -227,7 +227,7 @@ describe("20270240: nota emitida pelo provedor", () => {
   });
 });
 
-describe("20270240: o envio guardado da nota pendente, só do servidor (ajuste 1)", () => {
+describe("20270226: o envio guardado da nota pendente, só do servidor (ajuste 1)", () => {
   const tabela = () => SQL.match(/CREATE TABLE IF NOT EXISTS public\.nfce_envio_provedor \([\s\S]*?\n\);/)?.[0] ?? "";
   const GUARDAR = "public.fiscal_guardar_envio_provedor(p_tenant uuid, p_nota uuid, p_venda text, p_numero integer, p_serie integer, p_tp_amb smallint, p_chave text, p_dh_emi timestamptz, p_v_nf numeric, p_envio jsonb)";
   const ASSINATURAS = [
@@ -276,7 +276,7 @@ describe("20270240: o envio guardado da nota pendente, só do servidor (ajuste 1
   });
 });
 
-describe("20270240: guarda de super-admin e mensagens", () => {
+describe("20270226: guarda de super-admin e mensagens", () => {
   it("nenhum IF NOT is_super_admin em SQL ativo", () => {
     expect(SQL).not.toMatch(/IF\s+NOT\s+(public\.)?is_super_admin\(\)/i);
   });
@@ -288,7 +288,7 @@ describe("20270240: guarda de super-admin e mensagens", () => {
   });
 });
 
-describe("20270240: o id e o provedor da linha da nota não mudam pelo app (ajuste 3)", () => {
+describe("20270226: o id e o provedor da linha da nota não mudam pelo app (ajuste 3)", () => {
   const PROTEGE = "public.nfce_emitidas_identidade_protegida()";
   const corpo = corpoDe(SQL, PROTEGE);
 

@@ -218,6 +218,16 @@ describe("reenvio pelo emissor: envio guardado cuja nota não está mais pendent
     expect(r.corpo.falhas).toBe(1);
   });
 
+  it("a linha diz cancelada e o emissor diz autorizada: o envio fica, como na emissão (senão a próxima venda sai com nota nova)", async () => {
+    const banco = bancoSimulado([linhaPendente({ status: "cancelada", chave: CHAVE })]);
+    cofre.guardados = [guardado({ chave: CHAVE })];
+    cofre.emissor = emissorSimulado({ consulta: autorizadaNoEmissor() });
+    const r = await reenviarPelaBrasilNfe({ supabase: banco.cliente, config, limite: 20, ...ferramentasDoReenvio(banco) });
+    expect(cofre.descartados).toEqual([]);
+    expect(banco.tabela[0].status).toBe("cancelada");
+    expect(r.corpo.falhas).toBe(1);
+  });
+
   it("ainda em processamento no emissor: o envio continua guardado", async () => {
     const banco = bancoSimulado([linhaPendente({ status: "rejeitada" })]);
     cofre.guardados = [guardado()];

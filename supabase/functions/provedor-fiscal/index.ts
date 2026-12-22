@@ -64,7 +64,7 @@ const DICA_FALTA = "Complete o que falta em Configuração fiscal e tente de nov
 const DICA_EMISSOR = "Confira os dados fiscais e tente de novo. Se continuar, fale com o suporte da Kora.";
 // Ajuste 3 da revisão (A-04): a conta da Kora recusada não é culpa do
 // estabelecimento; o 500 diz o que fazer, e o detalhe técnico fica no log.
-const DICA_SUPORTE = "Fale com o suporte da Kora.";
+const DICA_SUPORTE = "O problema é na conta da Kora, não nos dados do estabelecimento.";
 const DICA_ERRO_INTERNO = "Tente de novo em alguns minutos. Se continuar, fale com o suporte da Kora.";
 
 Deno.serve(async (req: Request) => {

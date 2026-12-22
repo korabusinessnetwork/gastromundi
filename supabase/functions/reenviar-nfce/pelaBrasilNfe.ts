@@ -281,6 +281,14 @@ async function conferirEnvioSemNotaPendente(p: {
     return;
   }
   const valeNaLinha = atual?.status === "autorizada" || atual?.status === "cancelada";
+  if (status === "autorizada" && atual.status === "cancelada") {
+    // Cancelada na linha e autorizada no emissor: o cancelamento pode ainda
+    // estar correndo, ou a linha foi mudada no app. O envio fica, como na
+    // emissão; descartá-lo deixaria a venda sair com outra nota.
+    resumo.falhas += 1;
+    console.error(`reenviar-nfce/provedor: a nota ${g.notaId} está cancelada na linha e autorizada no emissor; fica para o suporte`);
+    return;
+  }
   if (status === "autorizada" || status === "cancelada") {
     // Linha já fechada (autorizada, ou cancelada depois de autorizada): nada a gravar.
     const jaFechada = atual.status === status || atual.status === "cancelada";

@@ -10,7 +10,7 @@ Sefaz continua sendo o padrão. Esta rodada é só a parte de tela; o servidor �
 - **Camada de dados** `src/features/fiscal/dados/provedorFiscal.js`: `situacaoDoProvedor()`,
   `cadastrarNoEmissor()`, `situacaoDosProvedoresPlataforma()` e `definirProvedor(tenantId, provedor)`, cada
   uma devolvendo `{ data, error }` com `error.message` em português do dia a dia, sem lançar. A função
-  ausente do banco (migration 20270240 ainda não aplicada) vira Direto na Sefaz com `disponivel: false`,
+  ausente do banco (migration 20270226 ainda não aplicada) vira Direto na Sefaz com `disponivel: false`,
   sem erro.
 - **Configuração fiscal**: um quadro novo, **Emissor de notas** (`EmissorDeNotas.jsx` e `.css`), logo abaixo
   do quadro Certificado digital. Diz por onde as notas saem (Direto na Sefaz ou Brasil NFe). Com Brasil NFe:
@@ -45,7 +45,7 @@ Sefaz continua sendo o padrão. Esta rodada é só a parte de tela; o servidor �
   que é quem não está emitindo nota, e some quando ninguém usa o emissor.
 
 ## 2. Fora de escopo
-- O servidor (rodada 240): a migration 20270240, as RPCs, a Edge Function `provedor-fiscal`, os
+- O servidor (rodada 240): a migration 20270226, as RPCs, a Edge Function `provedor-fiscal`, os
   `regras/provedores/**`, a emissão pelo emissor, os cenários de banco, os guardas de SQL, a documentação da
   API e o checklist de produção. Esta rodada só consome o contrato e testa com o Supabase simulado.
 - O portão do adicional de nota fiscal e o preço: o dono ainda decide se a nota fica no pacote ou à parte.
@@ -201,7 +201,7 @@ Sefaz continua sendo o padrão. Esta rodada é só a parte de tela; o servidor �
   revisão).
 
 ## 7. Ordem segura de publicação
-1. **Esta rodada pode subir antes da 240.** Sem a migration 20270240, as RPCs não existem: a Configuração
+1. **Esta rodada pode subir antes da 240.** Sem a migration 20270226, as RPCs não existem: a Configuração
    fiscal mostra Direto na Sefaz, o Console diz que a escolha aparece depois da atualização do banco e a
    Saúde não mostra a lista. Nada quebra e nada técnico aparece. A Edge Function `provedor-fiscal` só é
    chamada pelo botão, que só aparece com o Brasil NFe escolhido, o que só acontece depois da migration.
@@ -223,7 +223,7 @@ build verdes. Sem migration.
 
 ## Ajuste 1 da revisão (2026-12-22)
 A revisão independente pediu um ponto obrigatório e três menores. Conferi cada um no código desta rodada e
-na migration 20270240 da rodada 240 (`fiscal_definir_provedor` recusa com `object_in_use`, 55006, quando há
+na migration 20270226 da rodada 240 (`fiscal_definir_provedor` recusa com `object_in_use`, 55006, quando há
 nota esperando envio, e com `no_data_found`, P0002, sem `tenant_fiscal_config`;
 `fiscal_situacao_provedores_plataforma` só lista quem tem `tenant_fiscal_config`). Concordo com os quatro e
 corrigi os quatro.
