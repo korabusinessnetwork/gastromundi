@@ -22,6 +22,8 @@ import { AppProvider, useSessao, useCatalogo } from "./AppContext";
 import LoginPage from "@/pages/LoginPage";
 import PrivateRoute from "@/routes/PrivateRoute";
 import { filaOffline } from "@/lib/offline/filaApp";
+import { IDLE_MS } from "@/utils/session";
+import { avisosDaImpressao } from "@/features/impressao/regras/avisosGuardados";
 import { banco, A } from "./bancoDaTrocaDeLogin";
 
 function Painel() {
@@ -66,7 +68,12 @@ beforeEach(() => {
   imprimirLancamento.mockReset();
   imprimirLancamento.mockResolvedValue({ error: null, impresso: true });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // O aviso da cozinha atravessa a saída de propósito: cada teste limpa os dele.
+  for (const { id } of avisosDaImpressao.de(A)) avisosDaImpressao.dispensar(A, id);
+  vi.useRealTimers();
+});
 
 describe("a tela de login na troca de quem está logado (rodada 235)", () => {
   it("sair leva à tela de login na hora, montada uma vez, e entrar mostra só o que é de quem entrou", async () => {
@@ -151,6 +158,80 @@ describe("o caixa que imprime os pedidos do Palm, na troca de quem está logado 
     expect(avisos()).toBe("");
     await act(async () => { presa.soltar(); });
     await respirar();
+  });
+
+  // Ajuste 1 da revisão da rodada 235: o aviso da cozinha não pode sumir antes
+  // de alguém ler (decisão do dono, 2026-12-17), e a inatividade derruba a
+  // sessão justamente com o caixa sem ninguém. O pedido já conta como impresso:
+  // sem o aviso, ninguém ficaria sabendo.
+  const avisos = () => screen.queryAllByRole("alert").map((a) => a.textContent).join(" | ");
+  const chegaDoPalm = async (...dados) => {
+    await act(async () => { banco.emitir("pending", { eventType: "INSERT", new: lancada(...dados), old: {} }); });
+    await respirar();
+  };
+
+  it("o pedido que não saiu na cozinha continua avisado quando o mesmo gerente volta depois da inatividade", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    imprimirLancamento.mockResolvedValue({ error: { message: "Impressora sem papel." }, impresso: true });
+    await abrir();
+    await entrarPelaTela("gerente-a");
+    await chegaDoPalm("inativa-a", "81", "2026-12-22T15:21:00.000Z");
+    expect(avisos()).toContain("Comanda 81");
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(IDLE_MS + 1000); });
+    await respirar();
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeTruthy();
+    // Na tela de login não há ninguém do estabelecimento para ler.
+    expect(avisos()).toBe("");
+
+    await entrarPelaTela("gerente-a");
+    expect(avisos()).toContain("Pedido da Comanda 81 lançado, mas não saiu na produção: Impressora sem papel.");
+    expect(imprimirLancamento).toHaveBeenCalledTimes(1);
+
+    // Quem leu e tocou em "Entendi" não vê de novo no login seguinte.
+    fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(avisos()).toBe("");
+    await sairPelaTela();
+    await entrarPelaTela("gerente-a");
+    expect(avisos()).toBe("");
+  });
+
+  it("o aviso é do estabelecimento: o B não vê, e quem entra no A depois dele vê", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    imprimirLancamento.mockResolvedValue({ error: { message: "Impressora sem papel." }, impresso: true });
+    await abrir();
+    await entrarPelaTela("gerente-a");
+    await chegaDoPalm("do-a", "82", "2026-12-22T15:22:00.000Z");
+    await sairPelaTela();
+
+    await entrarPelaTela("admin-b");
+    expect(screen.getByText("Olá, Admin do B")).toBeTruthy();
+    expect(avisos()).toBe("");
+    await sairPelaTela();
+
+    await entrarPelaTela("garcom-a");
+    expect(avisos()).toContain("Comanda 82");
+  });
+
+  it("a impressão que falha só depois da saída avisa quem voltar no A, e não o B", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let responder;
+    imprimirLancamento.mockReturnValueOnce(new Promise((resolve) => { responder = resolve; }));
+    await abrir();
+    await entrarPelaTela("gerente-a");
+    await chegaDoPalm("atrasada-a", "83", "2026-12-22T15:23:00.000Z");
+    expect(imprimirLancamento).toHaveBeenCalledTimes(1);
+    await sairPelaTela();
+    await entrarPelaTela("admin-b");
+
+    await act(async () => { responder({ error: { message: "Impressora desligada." }, impresso: true }); });
+    await respirar();
+    expect(avisos()).toBe("");
+
+    await sairPelaTela();
+    await entrarPelaTela("gerente-a");
+    expect(avisos()).toContain("Comanda 83");
   });
 
   it("o pedido que o Palm lançou com o caixa na tela de login sai na cozinha quando o próximo entra", async () => {

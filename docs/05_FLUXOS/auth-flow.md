@@ -150,7 +150,10 @@ Não há login próprio contra tabela.
    (`src/context/AppContext.jsx`), que monta do zero os outros provedores e as telas.
    **Provedor novo com dado do estabelecimento entra ali dentro**, e código que espera
    uma resposta e escreve fora deles confere `acompanharSessao()` antes. A fila sem
-   internet é do aparelho e atravessa a saída.
+   internet é do aparelho e atravessa a saída, e o aviso do que não saiu no papel
+   (`avisosDaImpressao`, `memoriaDaPonte`) é guardado por estabelecimento até alguém
+   ler. Evento e atividade gravados depois de esperar o banco perguntam antes
+   `aindaNesteEstabelecimento()` (`useOffline`).
 
 As regras de tempo em vigor, todas em `src/utils/session.js`:
 

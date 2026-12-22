@@ -47,7 +47,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // O usuário logado mora no SessaoProvider, por fora deste (tarefa 2.9).
   const { currentUser } = useSessao();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline } = useOffline();
+  const { enfileirarOffline, aindaNesteEstabelecimento } = useOffline();
   const [pending,  setPendingLocal] = useState([]);
   const [lancadas, setLancadas]     = useState(new Set());
 
@@ -76,7 +76,9 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       setPendingLocal(prev => prev.filter(o => o.id !== id));
       return { error };
     }
-    emitirEvento("pedido.aberto", "pedidos", { pedido_id: id, comanda, mesa: mesa ?? null, total: total ?? null, garcom: garcom ?? null }, created_by ?? currentUser?.username);
+    // Rodada 235, ajuste 1: com outro estabelecimento já nesta aba, o evento iria
+    // com o login dele.
+    if (aindaNesteEstabelecimento()) emitirEvento("pedido.aberto", "pedidos", { pedido_id: id, comanda, mesa: mesa ?? null, total: total ?? null, garcom: garcom ?? null }, created_by ?? currentUser?.username);
     return { error: null };
   };
 

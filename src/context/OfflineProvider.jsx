@@ -6,7 +6,8 @@ import { useStatusRede } from "@/hooks/useStatusRede";
 import { filaOffline, contarPendenciasFiscais, assinarFilaOffline } from "@/lib/offline/filaApp";
 import { vendasGuardadasDaFila, uidsParaLiberar, contarOpsGuardadas } from "@/features/caixa/regras/descontoNoBanco";
 import { resumoDaEspera, pendenciasDaSessao, cargoQueOBancoLe } from "@/features/caixa/regras/esperaDaFila";
-import { lerCargoDoTokenLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
+import { lerCargoDoTokenLocal, lerTokenAuthLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
 
 /**
  * Dono do estado offline (tarefa 2.9 do plano de refatoração): se há rede, se
@@ -55,6 +56,14 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   const ultimoTenantRef = useRef(null);
   if (tenantDaSessao) ultimoTenantRef.current = tenantDaSessao;
   const carimbo = () => (montadoRef.current ? tenantIdRef.current : null) ?? ultimoTenantRef.current;
+  // Ajuste 1 da rodada 235: o evento do Jarvas e a atividade vão com o login
+  // guardado na hora. Quem os grava depois de esperar o banco pergunta antes se
+  // esse login ainda é do estabelecimento deste provedor: a venda de quem saiu,
+  // confirmada só agora, não é registrada no de quem entrou.
+  const aindaNesteEstabelecimento = () => {
+    const doNavegador = estabelecimentoDoToken(lerTokenAuthLocal());
+    return doNavegador ? doNavegador === carimbo() : montadoRef.current;
+  };
   // A última carga de dados não alcançou o banco e o app seguiu com o que
   // estava salvo neste computador (o snapshot). É um sinal DIFERENTE do
   // `redeOnline`: `navigator.onLine` só sabe se a placa de rede deste aparelho
@@ -218,6 +227,7 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   const enfileirarOfflineEstavel = useFuncaoEstavel(enfileirarOffline);
   const recarregarDadosEstavel   = useFuncaoEstavel(() => recarregarRef.current());
   const liberarVendaGuardadaEstavel = useFuncaoEstavel(liberarVendaGuardada);
+  const aindaNesteEstabelecimentoEstavel = useFuncaoEstavel(aindaNesteEstabelecimento);
 
   const valorOffline = useMemo(() => ({
     redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas: vendasDaSessao, opsGuardadas,
@@ -225,8 +235,9 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
     enfileirarOffline: enfileirarOfflineEstavel,
     recarregarDadosDoEstabelecimento: recarregarDadosEstavel,
     liberarVendaGuardada: liberarVendaGuardadaEstavel,
+    aindaNesteEstabelecimento: aindaNesteEstabelecimentoEstavel,
   }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasDaSessao, opsGuardadas, esperaDaFila,
-    pendenciasDaSessaoAtual, cargoDaSessao, loginDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel]);
+    pendenciasDaSessaoAtual, cargoDaSessao, loginDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel, aindaNesteEstabelecimentoEstavel]);
 
   // ── Carga e dreno (só o AppProvider chama) ──────────────────────
   const valorCarga = useMemo(() => ({

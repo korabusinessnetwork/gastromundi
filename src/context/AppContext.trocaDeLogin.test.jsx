@@ -516,6 +516,51 @@ describe("o trabalho que ainda não subiu não se perde na saída (rodada 235)",
     expect(app.current.useCaixa.sales).toEqual([]);
   });
 
+  // Ajuste 1 da revisão: o caminho normal, sem a fila. A gravação foi com o login
+  // do A; o evento e a atividade que vêm depois dela iriam com o de quem entrou.
+  const registrosDe = (tenant) => banco.gravacoes
+    .filter((g) => ["jarvas_eventos", "operator_logs"].includes(g.tabela) && g.tenant === tenant)
+    .map((g) => g.linha.tipo ?? g.linha.action_type);
+  const ESPERAM_O_BANCO = {
+    "a venda": { rpc: "rpc:registrar_venda_completa", agir: (app) => app.current.useCaixa.addSale(venda), doA: ["venda.finalizada"] },
+    "a comanda aberta": {
+      rpc: "gravar:pending",
+      agir: (app) => app.current.useComandas.addPending({ id: "comanda-nova", comanda: "12", items: [], status: "open", total: 0, garcom: "Zé" }),
+      doA: ["pedido.aberto"],
+    },
+    "a retirada do caixa": {
+      rpc: "rpc:registrar_movimento_caixa",
+      agir: (app) => app.current.useCaixa.registrarMovimentoCaixa({ tipo: "sangria", valor: 10, motivo: "Troco do A", disponivel: 100 }),
+      doA: ["caixa.sangria", "caixa:sangria"],
+    },
+  };
+  for (const [nome, { rpc, agir, doA }] of Object.entries(ESPERAM_O_BANCO)) {
+    it(`${nome} confirmada só depois de o B entrar não deixa registro no B; com o A de volta, deixa no A`, async () => {
+      banco.rpcHandlers.registrar_venda_completa = () => ({ data: { gravada: true }, error: null });
+      banco.rpcHandlers.registrar_movimento_caixa = () => ({ data: { registrado: true, movimento: { id: 9, tipo: "sangria", valor: 10, motivo: "Troco do A" } }, error: null });
+      banco.tabelas[A].config.find((c) => c.key === "caixa_aberto").value = true;
+      const app = await montar();
+      for (const proximo of ["admin-b", "gerente-a"]) {
+        await entrarNoA(app);
+        const presa = banco.prender(rpc);
+        await act(async () => { agir(app); });
+        await respirar();
+        expect(presa.quantas()).toBe(1);
+        presa.parar();
+        await sair(app);
+        await entrar(app, proximo);
+        banco.gravacoes.length = 0;
+
+        await act(async () => { presa.soltar(); });
+        await respirar();
+
+        expect(registrosDe(B)).toEqual([]);
+        expect(registrosDe(A)).toEqual(proximo === "gerente-a" ? doA : []);
+        await sair(app);
+      }
+    });
+  }
+
   it("sair no meio do envio da fila não perde nem repete a venda", async () => {
     const app = await montar();
     await entrarNoA(app);

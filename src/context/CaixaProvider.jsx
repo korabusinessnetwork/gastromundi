@@ -80,7 +80,12 @@ export function CaixaProvider({ children }) {
   const { currentUser } = useSessao();
   const { products, entradaEstoque } = useCatalogo();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline } = useOffline();
+  const { enfileirarOffline, aindaNesteEstabelecimento } = useOffline();
+  // Rodada 235, ajuste 1: tudo aqui registra depois de o banco responder, e nessa
+  // hora outro estabelecimento já pode ter entrado nesta aba. O registro iria com
+  // o login dele, e a venda deste apareceria lá.
+  const registrarEvento = (...dados) => { if (aindaNesteEstabelecimento()) emitirEvento(...dados); };
+  const registrarAtividade = (...dados) => { if (aindaNesteEstabelecimento()) logAction(...dados); };
   const [sales,       setSalesLocal]       = useState([]);
   const [fechamentos, setFechamentosLocal] = useState([]);
   const [fundoAtual,      setFundoAtualLocal]    = useState(0);
@@ -108,7 +113,7 @@ export function CaixaProvider({ children }) {
         console.error(`gravação de venda (${etapa}) venda ${venda_id}:`, error);
         reportarFalha(error, { acao: "persistirVendaNormalizada", etapa, tabela: "vendas", venda_id });
         // Trilha durável: em vez de só console, deixa rastro pro Jarvas.
-        emitirEvento("venda.gravacao.incompleta", "pdv", {
+        registrarEvento("venda.gravacao.incompleta", "pdv", {
           venda_id,
           etapa,
           erro: error?.message ?? error?.code ?? String(error),
@@ -141,7 +146,7 @@ export function CaixaProvider({ children }) {
     // `jaExistia` cobre o clique duplo em finalizar: venda já gravada não
     // vira um segundo `venda.finalizada` para o Jarvas.
     if (!resultado.jaExistia) {
-      emitirEvento("venda.finalizada", "pdv", {
+      registrarEvento("venda.finalizada", "pdv", {
         venda_id: sale.id,
         total: sale.total ?? null,
         metodo: sale.metodo ?? sale.payment ?? null,
@@ -286,7 +291,7 @@ export function CaixaProvider({ children }) {
     // conferir acha ali quanto dar de entrada.
     const estoqueAConferir = estoqueDaVendaComNomes(alvo);
     const lista = listaDoEstoque(estoqueAConferir);
-    logAction(currentUser?.username, "venda:cancelar:ja_cancelada", {
+    registrarAtividade(currentUser?.username, "venda:cancelar:ja_cancelada", {
       msg: `A venda ${alvo.comanda ?? vendaId} já constava como cancelada quando ${quem} tentou cancelar${lista ? `. Conferir no estoque: ${lista}` : ""}`,
       name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo, itens: estoqueAConferir,
     });
@@ -377,18 +382,18 @@ export function CaixaProvider({ children }) {
       if (eEntrada) estoqueNaoDevolvido.push(linha);
     }
     if (estoqueNaoDevolvido.length) {
-      logAction(currentUser?.username, "venda:cancelar:estoque_nao_devolvido", {
+      registrarAtividade(currentUser?.username, "venda:cancelar:estoque_nao_devolvido", {
         msg: `Venda ${alvo.comanda ?? vendaId} cancelada, mas ${estoqueNaoDevolvido.length} produto(s) não voltaram ao estoque: ${listaDoEstoque(estoqueNaoDevolvido)}`,
         name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, itens: estoqueNaoDevolvido,
       });
     }
     const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
 
-    logAction(currentUser?.username, "venda:cancelar", {
+    registrarAtividade(currentUser?.username, "venda:cancelar", {
       msg: `Venda cancelada · ${alvo.comanda ?? vendaId} · ${formatarReais(Number(alvo.total ?? 0))} · motivo: ${motivo}${autorizadoPor ? ` · autorizado por ${autorizadoPor}` : ""}`,
       name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo, autorizadoPor,
     });
-    emitirEvento("venda.cancelada", "pdv", {
+    registrarEvento("venda.cancelada", "pdv", {
       venda_id: vendaId, total: alvo.total ?? null, motivo,
     }, currentUser?.username);
     // O que ficou pendente volta para a tela, que avisa em vez de fechar
@@ -406,7 +411,7 @@ export function CaixaProvider({ children }) {
       setFechamentosLocal(prev => prev.filter(x => x.id !== f.id));
       return { error };
     }
-    emitirEvento("caixa.fechado", "caixa", {
+    registrarEvento("caixa.fechado", "caixa", {
       total_vendas: f?.totalVendas ?? null,
       total_conferido: f?.totalConferido ?? null,
     }, currentUser?.username);
@@ -457,11 +462,11 @@ export function CaixaProvider({ children }) {
   // ficou gravado (quem autorizou inclusive).
   const aplicarMovimento = (movimento, tipo) => {
     setMovimentosCaixaLocal(prev => [movimento, ...prev]);
-    emitirEvento(tipo === "sangria" ? "caixa.sangria" : "caixa.suprimento", "caixa", {
+    registrarEvento(tipo === "sangria" ? "caixa.sangria" : "caixa.suprimento", "caixa", {
       valor: movimento.valor,
       autorizado: !!movimento.autorizado_por,
     }, currentUser?.username);
-    logAction(currentUser?.username, `caixa:${tipo}`, {
+    registrarAtividade(currentUser?.username, `caixa:${tipo}`, {
       msg: `${tipo === "sangria" ? "Sangria" : "Suprimento"} de ${formatarReais(Number(movimento.valor))} · ${movimento.motivo}`,
       name: currentUser?.name,
       role: currentUser?.role,
@@ -577,7 +582,7 @@ export function CaixaProvider({ children }) {
     const anterior = caixaAberto;
     setCaixaAbertoLocal(val);
     const res = await gravarConfig("caixa_aberto", val, () => setCaixaAbertoLocal(anterior));
-    if (!res.error && val) emitirEvento("caixa.aberto", "caixa", {}, currentUser?.username);
+    if (!res.error && val) registrarEvento("caixa.aberto", "caixa", {}, currentUser?.username);
     return res;
   };
 
@@ -636,7 +641,7 @@ export function CaixaProvider({ children }) {
     setSessaoAbertaEmLocal(data.sessao_aberta_em ?? null);
     setCaixaAbertoLocal(true);
     fechamentoSemResposta.current = false;
-    emitirEvento("caixa.aberto", "caixa", {}, currentUser?.username);
+    registrarEvento("caixa.aberto", "caixa", {}, currentUser?.username);
     return { error: null };
   };
 
@@ -703,7 +708,7 @@ export function CaixaProvider({ children }) {
     fechamentoSemResposta.current = false;
     setFechamentosLocal(prev => [gravado, ...prev]);
     setCaixaAbertoLocal(false);
-    emitirEvento("caixa.fechado", "caixa", {
+    registrarEvento("caixa.fechado", "caixa", {
       total_vendas: gravado.totalVendas ?? null,
       total_conferido: gravado.totalConferido ?? null,
     }, currentUser?.username);

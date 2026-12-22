@@ -550,7 +550,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       />
       {currentUser && <AvisoVendasGuardadas aoLiberar={drenarAgora} />}
       {currentUser && <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />}
-      <PonteLocalBridge />
+      <PonteLocalBridge estabelecimento={tenantIdRef.current} />
       <ImpressaoLancamentosBridge estabelecimento={tenantIdRef.current} />
     </>
   );
