@@ -123,7 +123,7 @@ export const PERMISSION_DESCRICOES = {
   relatorio:     "Relatórios de vendas e desempenho.",
   financeiro:    "Movimentos financeiros e fechamento.",
   configuracoes: "Configurações do sistema e usuários.",
-  jarvas:        "Cadastrar o cardápio pelo PDF com o Jarvas. Vale para gerente e administrador que também tenham Cadastro de produtos.",
+  jarvas:        "Conversar com o Jarvas e cadastrar o cardápio pelo PDF. Vale para gerente e administrador, e o cardápio pede também Cadastro de produtos.",
 };
 
 /**
