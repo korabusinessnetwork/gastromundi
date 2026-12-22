@@ -1,5 +1,5 @@
 import { LuCircleOff, LuUndo2 } from "react-icons/lu";
-import { prazoDoAviso, quemAvisou } from "@/features/cardapio/regras/acabou";
+import { prazoDoAviso, quemAvisou, QUEM_AVISA_QUE_VOLTOU } from "@/features/cardapio/regras/acabou";
 import "./AvisoAcabou.css";
 
 /**
@@ -16,7 +16,7 @@ export default function AvisoAcabou({ produto, podeVoltar, voltando, onVoltou })
         <span className="aviso-acabou__titulo">Acabou, fora da venda</span>
         <span>{quemAvisou(produto.acabou)}</span>
         <span>{prazoDoAviso(produto.acabou)}</span>
-        {!podeVoltar && <span>Quem tem a permissão Cozinha pode avisar que voltou</span>}
+        {!podeVoltar && <span>{QUEM_AVISA_QUE_VOLTOU}</span>}
       </div>
       {podeVoltar && (
         <button type="button" className="aviso-acabou__voltou" aria-label={`Voltou, ${produto.name}`} disabled={voltando} onClick={() => onVoltou(produto)}>

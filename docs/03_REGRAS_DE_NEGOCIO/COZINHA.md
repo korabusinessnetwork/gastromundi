@@ -19,9 +19,18 @@ Quem está na cozinha tira o prato de todas as telas de venda sem chamar o geren
 - Tocar no item do pedido abre a escolha: **Acabou, só hoje** (volta sozinho na meia-noite do fuso do
   estabelecimento) ou **Acabou, até eu avisar** (só volta quando alguém tocar em Voltou). O item que leva mais
   de um produto (combo, produto com escolha) pergunta antes qual deles acabou.
+- A resposta aparece onde a pessoa está. Na ponta do item, o "Acabou?" vira **Acabou** em destaque (no combo e no
+  produto com escolha, com o nome da parte: "Acabou: Batata frita"), e um recado fica preso no pé da tela, acima da
+  barra de abas do celular. O recado do que deu certo some sozinho; o da falha fica até alguém fechar ou tentar de
+  novo.
 - No pedido que veio do delivery, o item guarda só o texto do que o cliente escolheu ("Sabor: Calabresa"), e não a
-  escolha. Ali o aviso vale para o item inteiro (no combo, para um dos produtos que já vêm nele), e a janela diz
-  isso e por onde tirar só a escolha: tocar nela num pedido feito na casa ou avisar o gerente.
+  escolha. Ali o aviso vale para o item inteiro (no combo, para um dos produtos que já vêm nele), e a janela já abre
+  dizendo isso e por onde ir: avisar o gerente ou, se for um sabor, tocar nele num pedido feito na casa. O texto do
+  item junta as escolhas, o adicional do próprio delivery e o que o cliente digitou, sem marca que separe um do
+  outro, então a frase aparece também quando só há a observação digitada.
+- O combo do delivery traz só o id dele, e o que ele leva é lido ao tocar. Por isso a ponta desse item continua com
+  "Acabou?" mesmo com uma parte fora da venda; a janela mostra qual já está como acabou. Se a leitura falha, a janela
+  diz que não carregou e oferece Tentar de novo.
 - A faixa **Acabou hoje**, no topo da cozinha, mostra tudo o que está fora, quem avisou, a hora, até quando, e o
   botão **Voltou**.
 - O prato sai na hora do caixa, do celular do garçom e do cardápio online. No caixa e na aba Pedido do celular
@@ -29,9 +38,10 @@ Quem está na cozinha tira o prato de todas as telas de venda sem chamar o geren
   indisponível, e a sacola montada antes recebe "<nome> acabou, tire da sacola para continuar.".
 - Combo que leva o prato (o principal ou o que já vem nele) também trava; a opção de escolha que acabou deixa de
   ser oferecida.
-- O aviso vale também para quem estava com a janela de escolhas aberta: a opção que acabou sai da seleção e libera a
-  vaga dela, a janela diz qual foi, e a escolha obrigatória volta a faltar. Se quem acabou foi o próprio prato, ou
-  um produto que já vem no combo, ele não entra no pedido, com quem avisou e a hora.
+- O aviso vale também para quem estava com a janela de escolhas aberta, no caixa, na aba Pedido e no PDV rápido do
+  celular: a opção que acabou sai da seleção e libera a vaga dela, a janela diz qual foi, no grupo e junto do botão
+  de adicionar, e a escolha obrigatória volta a faltar. Se quem acabou foi o próprio prato, ou um produto que já vem
+  no combo, ele não entra no pedido, com quem avisou e a hora.
 - **O adicional do delivery não acompanha o aviso.** O adicional ligado a um produto (`complementos.produto_id`)
   continua à venda no cardápio online até alguém desligar em Delivery, como já acontece com o produto desligado no
   cadastro. Estender o Acabou a ele é decisão do dono.
@@ -41,7 +51,7 @@ Quem está na cozinha tira o prato de todas as telas de venda sem chamar o geren
   internet. A gravação é só pelas funções `marcar_produto_acabou` e `desmarcar_produto_acabou`.
 - O item já lançado numa comanda continua nela.
 - O cadastro de produtos (computador) e o Cardápio do celular mostram que o produto está como Acabou, com o Voltou
-  para quem tem a permissão Cozinha.
+  para quem tem a permissão Cozinha. Quem não tem lê "Quem tem a permissão Cozinha pode avisar que voltou".
 
 ## Validações
 - Só exibe pedidos em estados de produção (`criado`/`em preparo`); pedidos `entregue`/`cancelado` saem do painel.

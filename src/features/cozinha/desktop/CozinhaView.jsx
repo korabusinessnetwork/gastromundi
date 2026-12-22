@@ -4,6 +4,7 @@ import { useResponsive } from "@/utils/hooks";
 import { usePedidosCozinha } from "@/features/cozinha/hooks/usePedidosCozinha";
 import { useAvisosDaCozinha } from "@/features/cozinha/hooks/useAvisosDaCozinha";
 import AvisosDaCozinha from "@/features/cozinha/componentes/AvisosDaCozinha";
+import RotuloAcabou from "@/features/cozinha/componentes/RotuloAcabou";
 import { getSizes } from "@/constants/sizes";
 import { iniciarPreparo, marcarPronto, tempoDecorridoMin, estaAtrasado, formatarTempoDecorrido, statusCozinha, referenciaDaEtapa } from "@/features/cozinha/dados/cozinha";
 import { enviarViaProducao } from "@/features/impressao/regras/despacho";
@@ -149,6 +150,7 @@ export default function CozinhaView() {
                       onMarcarPronto={() => handleMarcarPronto(pedido)}
                       onImprimirVia={() => handleImprimirVia(pedido)}
                       onTocarItem={avisos.disponivel ? avisos.tocarNoItem : null}
+                      foraDaVenda={avisos.foraDaVenda}
                     />
                   ))
                 )}
@@ -161,7 +163,7 @@ export default function CozinhaView() {
   );
 }
 
-function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onImprimirVia, onTocarItem }) {
+function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onImprimirVia, onTocarItem, foraDaVenda }) {
   const status = statusCozinha(pedido);
   const referencia = referenciaDaEtapa(pedido);
   const minutos = tempoDecorridoMin(referencia);
@@ -205,7 +207,7 @@ function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onI
           return onTocarItem ? (
             <button key={item.uid ?? idx} type="button" className="pedido-card__item pedido-card__item--tocavel" onClick={() => onTocarItem(item)}>
               <span className="pedido-card__item-texto">{conteudo}</span>
-              <span className="pedido-card__item-acabou">Acabou?</span>
+              <RotuloAcabou item={item} foraDaVenda={foraDaVenda} />
             </button>
           ) : (
             <div key={item.uid ?? idx} className="pedido-card__item">{conteudo}</div>

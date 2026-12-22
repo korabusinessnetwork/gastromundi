@@ -8,7 +8,8 @@ O que muda:
   Tocar abre a escolha com dois botões grandes: **Acabou, só hoje** (volta sozinho amanhã) e **Acabou, até eu
   avisar** (só volta quando alguém tocar em Voltou). Antes dos botões, a frase diz de onde o prato sai. O item
   que leva mais de um produto (combo, produto com escolha) pergunta primeiro "O que acabou?". No item que veio do
-  delivery, que não guarda a escolha, a janela diz que o aviso vale para o item inteiro (Ajuste 1).
+  delivery, que não guarda a escolha, a janela diz que o aviso vale para o item inteiro (Ajustes 1 e 2). Com o prato
+  fora da venda, o item passa a dizer "Acabou", em destaque.
 - **A faixa Acabou hoje**, no topo da cozinha, mostra tudo o que está fora, quem avisou, a hora (com a data
   quando foi em outro dia), até quando, e o botão **Voltou**, num toque só.
 - **No caixa do computador e na aba Pedido do celular**, o produto continua no lugar, travado, com "Acabou" e
@@ -68,7 +69,8 @@ O que muda:
 
 **Por que é intuitivo.** A pergunta "Acabou?" está escrita em cada item, e a janela repete a pergunta com o nome
 do prato. São dois botões, e cada um diz quando o prato volta. A frase do efeito vem antes do toque e a
-confirmação depois ("Batata frita saiu da venda no caixa, no celular e no cardápio online."). Quem vende não
+confirmação depois ("Batata frita saiu da venda no caixa, no celular e no cardápio online."), presa na tela, com o
+item tocado dizendo "Acabou" no lugar da pergunta. Quem vende não
 procura o prato que sumiu: ele está no lugar, com quem avisou e a hora. E em toda tela onde o aviso aparece, o
 caminho de volta está ao lado.
 
@@ -82,8 +84,9 @@ caminho de volta está ao lado.
 - `src/features/cardapio/regras/acabou.js` (novo) e `regras/categoriasProduto.js`
 - `src/features/cardapio/hooks/useAcabou.js` (novo) e `src/context/CatalogoProvider.jsx`
 - `src/features/cozinha/hooks/useAvisosDaCozinha.js` e `useProdutosDoItem.js` (novos),
-  `src/features/cozinha/componentes/` (novo: `AvisosDaCozinha`, `FaixaAcabou`, `JanelaAcabou`, cada um com seu
-  `.css`; ficam fora de `desktop/` porque o celular usa as mesmas peças)
+  `src/features/cozinha/componentes/` (novo: `AvisosDaCozinha`, que só junta as peças, e `FaixaAcabou`,
+  `JanelaAcabou`, `RecadoDaCozinha` e `RotuloAcabou`, cada um com seu `.css`; ficam fora de `desktop/` porque o
+  celular usa as mesmas peças)
 - `src/features/cozinha/desktop/CozinhaView.jsx` e `.css`,
   `src/pages/mobile/modulos/cozinha/CozinhaModulo.jsx` e `.css`
 - `src/features/pdv/desktop/ProductGrid.jsx` e `.css`; `src/pages/mobile/hooks/useMobilePage.js`,
@@ -150,8 +153,8 @@ a 20270302 logo em seguida (é idempotente).
     sem a migration, falha e internet" no contexto; "com o banco ainda sem a migration..." na cozinha.
 12. Na cozinha, no computador e no celular, tocar no item abre a escolha com o efeito escrito, as duas opções
     avisam com o prazo certo e confirmam; cancelar e Esc não avisam; a recusa aparece na janela; o combo pergunta
-    o que acabou, inclusive o que veio do delivery; a faixa mostra tudo e o Voltou devolve num toque. Prova: os
-    14 casos de `acabouNaCozinha.test.jsx`, rodados nas duas telas.
+    o que acabou, inclusive o que veio do delivery; a faixa mostra tudo e o Voltou devolve num toque. Prova:
+    `acabouNaCozinha.test.jsx`, rodado nas duas telas.
 13. No caixa e na aba Pedido do celular, o produto aparece travado com Acabou, quem avisou e a hora, e não entra
     no pedido, nem pelo Enter do leitor; o combo que o leva trava dizendo o que falta; o desligado pelo dono
     continua fora. Prova: "produto que a cozinha avisou que acabou" em `ProductGrid.test.jsx`;
@@ -166,7 +169,7 @@ a 20270302 logo em seguida (é idempotente).
     do Acabou, e nada mais" na guarda, nas três funções.
 
 ## 6. Edge cases
-- **Janela de escolhas aberta quando o aviso chega**: ver o Ajuste 1.
+- **Janela de escolhas aberta quando o aviso chega**: ver os Ajustes 1 e 2.
 - **Item no carrinho quando o aviso chega** (ainda não lançado): continua no carrinho e pode ser lançado, como já
   acontece com o produto que o gerente desliga. A cozinha recebe o pedido e fala com o salão.
 - **Marcado perto da meia-noite numa casa que fecha de madrugada**: só hoje volta à meia-noite do
@@ -179,7 +182,8 @@ a 20270302 logo em seguida (é idempotente).
 - **Produto que o dono desligou com o aviso aberto**: o Voltou avisa que ele continua fora porque está desligado
   no cadastro.
 - **Item que não é um produto do cadastro** (produto excluído, combo de montar que veio do delivery): a janela
-  diz para tocar no produto em outro pedido ou avisar o gerente.
+  diz para tocar no produto em outro pedido ou avisar o gerente. Só quando a leitura respondeu; sem resposta, diz que
+  não carregou e oferece Tentar de novo (Ajuste 2).
 - **Grupo de escolha obrigatório com todas as opções acabadas**: no cardápio online o produto fica indisponível,
   como já era; no caixa e no celular o seletor diz "Nenhuma opção disponível" e não deixa confirmar.
 - **Relógio do aparelho errado**: a tela dele pode mostrar a volta antes ou depois; no cardápio online quem
@@ -222,18 +226,20 @@ migration 20270302 e o cenário 131 são os mesmos.
 1. **Opção que acaba com a janela de escolhas aberta.** `useSelecaoDeEscolhas` passa a contar só o que ainda está
    entre as opções do grupo: o mínimo volta a faltar, a vaga é liberada e o preço acompanha. A janela diz, no grupo,
    "Calabresa acabou e saiu das escolhas.", até a pessoa escolher outra. Se a cozinha tocar em Voltou antes disso, a
-   escolha volta. Vale para o caixa, a aba Pedido e o PDV rápido, que usam o mesmo gancho, e para a opção que o dono
-   desligou ou tirou do cadastro ("não está mais à venda").
+   escolha volta. Vale para o caixa, a aba Pedido e o PDV rápido, que usam o mesmo gancho. A opção que o dono **tirou do
+   cadastro** com a janela aberta sai do mesmo jeito ("não está mais à venda"); a que ele **desligou** só sai no grupo
+   de categoria, porque o de lista continua oferecendo o produto desligado (Resíduos).
 2. **Página do Wi-Fi do caixa.** `produtosParaPonte` deixa de mandar o produto com o aviso. A revisão sugeria mandar
    `active: false` no produto e `ativo: false` na opção de lista. Deixar o produto fora dá o mesmo resultado (a
    Ponte descarta a opção cujo produto não está no catálogo), sem mexer em `usePonteLocal.js`, e vale também no
    programa local antigo, que mostrava o pausado. Conferido com as funções da própria Ponte.
 3. **Prato que acaba com a própria janela aberta.** No computador, a janela diz "Pizza grande acabou. Bea avisou às
    19:40." (no combo, qual produto dele acabou) e o botão vira "Fora da venda". Na aba Pedido, o Adicionar fecha a
-   folha com a mesma frase e nada entra no carrinho. Vale também para o desligado e para o que saiu do cadastro.
-4. **Item que veio do delivery.** A janela da cozinha pergunta ao cadastro se o item tem escolha. Tendo, diz que o
-   aviso vale para o item inteiro e como tirar só a escolha. No combo, a lista diz que o que o cliente escolheu não
-   está nela. Sem resposta do banco, a janela fica como era.
+   folha com a mesma frase e nada entra no carrinho. O próprio prato desligado ou tirado do cadastro também não entra.
+   O combo, não: com um produto dele **desligado** pelo dono, ele continua entrando, como antes da rodada (Resíduos).
+4. **Item que veio do delivery.** A janela da cozinha diz que o aviso vale para o item inteiro e como tirar só a
+   escolha. No combo, a lista diz que o que o cliente escolheu não está nela. De onde a janela tira isso mudou no
+   Ajuste 2: era uma consulta ao cadastro, e agora é o próprio item.
 5. **Aviso gravado enquanto o canal ao vivo ainda abria.** Uma segunda leitura, uma vez só, 12 s depois de assinar.
    O canal entra em até 10 s ou cai, e a queda já fazia reler.
 6. **Texto da janela.** Deixa de prometer que as escolhas param de vender, porque o adicional do delivery não
@@ -243,12 +249,13 @@ migration 20270302 e o cenário 131 são os mesmos.
 `src/features/pdv/hooks/useSelecaoDeEscolhas.js` e `src/features/ponte/regras/catalogoDaPonte.js`, e o aviso na
 janela pede `src/features/pdv/desktop/SeletorEscolhas.jsx` e `.css` e
 `src/pages/mobile/sheets/escolhas/EscolhasSheet.jsx` e `.css`. Nenhum está na lista proibida, e nenhuma das branches
-das rodadas 230, 232, 233 e 234 os alterava no dia deste ajuste. Quem integra confirma a liberação.
+das rodadas 230, 232, 233 e 234 os alterava no dia deste ajuste. O integrador confirmou a liberação.
 
 **Critérios novos**
 
-17. Opção escolhida que acaba (ou é desligada) com a janela aberta: a obrigatória volta a faltar e o botão trava, a
-    vaga é liberada, o total e o pedido saem sem ela, e a janela diz qual foi. Prova: os 6 casos de
+17. Opção escolhida que acaba com a janela aberta (ou que sai do cadastro, ou que é desligada num grupo de
+    categoria): a obrigatória volta a faltar e o botão trava, a vaga é liberada, o total e o pedido saem sem ela, e a
+    janela diz qual foi. Prova: os 6 casos de
     `useSelecaoDeEscolhas.acabou.test.jsx`, rodados na janela do computador e na folha do celular; "o sabor escolhido
     acaba: a pizza não entra sem sabor nem a R$ 0,00" em `ProductGrid.test.jsx`.
 18. Prato, ou produto que já vem no combo, que acaba com a janela aberta não entra no pedido no caixa nem na aba
@@ -258,8 +265,10 @@ das rodadas 230, 232, 233 e 234 os alterava no dia deste ajuste. Quem integra co
     vender depois do Voltou. Prova: "prato que a cozinha avisou que acabou, na página do Wi-Fi do caixa" em
     `catalogoDaPonte.test.js`.
 20. No item do delivery com escolha, a janela da cozinha diz que o aviso vale para o item inteiro e por onde tirar só
-    a escolha; no item da casa e no prato sem escolha não diz nada. Prova: os 4 casos novos de
-    `acabouNaCozinha.test.jsx`, nas duas telas.
+    a escolha; no item da casa e no do delivery sem texto não diz nada. Limite: o texto do item junta as escolhas e o
+    que o cliente digitou, então a frase aparece também quando só há a observação. Prova: "prato do delivery com a
+    escolha...", "combo com escolha que veio do delivery..." e "no item... a janela não fala em item inteiro" em
+    `acabouNaCozinha.test.jsx`, nas duas telas; "escolhaSoNoTexto" em `acabou.test.js`.
 21. O aviso gravado entre a primeira leitura e a entrada no canal chega sozinho, com uma leitura a mais e só uma.
     Prova: "o aviso gravado enquanto o canal ainda abria não se perde..." em `CatalogoProvider.acabou.test.jsx`.
 22. A janela não promete o que não acontece com o adicional do delivery. Prova: "tocar no item abre a escolha, que diz
@@ -272,17 +281,84 @@ computador e em 380 px.
 `npm run lint` sem erro; `npm test` 558 arquivos e 8484 testes, verde; `npm run build` limpo; `npm run
 cenarios-banco` 1871 conferências, 0 falhas, com a migration 20270302 aplicando duas vezes.
 
+## Ajuste 2, ajuste da revisão (2026-12-22)
+Os nove pontos foram conferidos no código e se confirmam. Sem mudança de SQL: a migration 20270302 e o cenário 131
+são os mesmos.
+
+**O que mudou**
+1. **O resultado aparece onde a pessoa está.** O recado do Acabou e do Voltou saiu do topo, que no celular rola junto
+   com a lista, e ficou preso no pé da tela, acima da barra de abas, com um X para tirar da frente. O do que deu certo
+   some em 6 segundos. No computador é o mesmo recado, no mesmo lugar: o topo dele não rola, mas a mensagem entrava no
+   fluxo e empurrava as colunas. Na ponta do item, "Acabou?" vira **Acabou** em destaque, e volta a perguntar depois do
+   Voltou. No combo e no prato com escolha da casa, diz qual parte ("Acabou: Batata frita"), porque o resto do item
+   continua à venda.
+2. **Cardápio do celular, falha no cartão tocado.** O Voltou e o Pausar que falham dizem isso no próprio cartão, que é
+   trazido para a vista quando o botão estava no pé da tela.
+3. **Cardápio do celular, sem a permissão Cozinha.** No lugar do Voltou, a frase do computador, agora escrita num lugar
+   só (`QUEM_AVISA_QUE_VOLTOU`).
+4. **Combo do delivery sem resposta do banco.** A janela diz "Não deu para carregar o que vai neste combo. Confira a
+   internet e tente de novo.", com Tentar de novo. A frase de item sem produto fica para quando a leitura respondeu.
+5. **PDV rápido do celular.** O prato que acaba (ou é desligado, ou sai do cadastro) com a folha dele aberta não entra
+   mais no carrinho. A folha continua aberta e mostra a frase junto do botão. Na aba Pedido ela fecha com a frase no
+   topo; aqui não há esse aviso de topo, e a tela é da rodada 230.
+6. **A janela do delivery já abre pronta.** A frase de atenção era a resposta de uma consulta, e entrava com os botões
+   já na tela. No celular a janela cresce para cima, então pôr a frase abaixo dos botões também os moveria. Agora ela
+   sai do próprio item, sem consulta, e está ali desde o primeiro quadro, acima dos botões.
+7. **Vale para o adicional do delivery.** A mesma regra (`escolhaSoNoTexto`) cobre o que vem de `produto_grupos`: item
+   sem `combo`, com o id em texto (o da casa é número) e com alguma observação. O preço é a frase aparecer também
+   quando só há a observação digitada; ela continua verdadeira. O texto mudou, porque tocar no adicional num pedido da
+   casa não o tira do delivery: "Se acabou só uma escolha dele, avise o gerente. Se for um sabor, dá também para tocar
+   nele num pedido feito na casa."
+8. **Opção que saiu, junto do botão.** A janela do computador e a folha do celular repetem a frase no rodapé. No grupo
+   opcional o botão continua liberado, e o aviso do grupo pode ter rolado para fora da vista.
+9. **Texto deste spec** sobre o produto desligado pelo dono: corrigido no Ajuste 1, no critério 17 e nos Resíduos.
+
+**Critérios novos**
+
+23. No celular da cozinha, com a lista rolada, tocar em Acabou e em Voltou mostra o resultado na parte visível da tela:
+    o recado preso acima da barra de abas e o rótulo do item. Vale para a falha, e o recado fecha no X. Prova: por
+    imagem em 390 x 844, com a lista rolada até o fim (1146 px): recado de 729 a 788, barra de abas a partir de 800,
+    faixa 1066 px acima da tela; "o item do prato que acabou diz Acabou...", "o recado do Voltou... some ao tocar em
+    fechar" e "fica preso na tela, acima da barra de abas do celular" em `acabouNaCozinha.test.jsx`.
+24. No computador o recado aparece sem empurrar as colunas. Prova: por imagem em 1366 x 768 e 1024 x 625, com seis
+    pratos fora da venda e a coluna rolada.
+25. No combo e no prato com escolha da casa, o item diz qual parte acabou. Prova: "no combo e no prato com escolha, o
+    item diz qual parte acabou"; "acabouNoItem" em `acabou.test.js`.
+26. No Cardápio do celular, a falha do Voltou, do Pausar e do Reativar aparece no cartão tocado, dentro da vista. Prova:
+    "o Voltou que falha avisa no próprio cartão...", "o pausar (e o reativar) que falha também avisa..." e "o aviso de
+    falha é trazido para a vista..." em `CardapioModulo.test.jsx`; por imagem, com o botão a 5 px da barra de abas, a
+    frase ficou de 745 a 784.
+27. No Cardápio do celular, quem não tem a permissão Cozinha lê quem pode avisar que voltou. Prova: "sem a permissão
+    Cozinha mostra o aviso e quem pode avisar que voltou..." em `CardapioModulo.test.jsx`.
+28. Falha ao ler o combo do delivery oferece Tentar de novo, que carrega; o combo que saiu do cadastro continua com a
+    frase de item sem produto. Prova: os dois casos "combo do delivery..." de `acabouNaCozinha.test.jsx`, nas duas
+    telas.
+29. No PDV rápido do celular, o prato que acabou, foi desligado ou saiu do cadastro com a folha aberta não entra no
+    carrinho, a folha diz por quê, e voltando ele entra. Prova: os 4 casos de "o prato acaba com a folha de escolhas
+    dele aberta" em `usePdvCelular.acabou.test.jsx`, com a tela do PDV rápido montada.
+30. A janela do item do delivery abre com a frase já na tela, inclusive para o adicional, e os botões não se mexem.
+    Prova: "prato do delivery com a escolha..." em `acabouNaCozinha.test.jsx`, que não espera nada e confere que não há
+    consulta; por imagem, o botão na mesma posição ao abrir e 1,5 s depois. A guarda "o pedido do delivery grava o id em
+    texto e a escolha dentro da observação", em `acabou.test.js`, acusa se o banco mudar o formato de que a regra
+    depende.
+31. A frase da opção que saiu aparece também junto do botão de adicionar, no computador e no celular. Prova: "no grupo
+    opcional o item segue sem a opção que acabou..." em `useSelecaoDeEscolhas.acabou.test.jsx`, nas duas telas.
+
+**Resultado.** `npm run lint` sem erro; `npm test` 558 arquivos e 8522 testes, verde, 38 a mais que no Ajuste 1; `npm run
+build` limpo. Os arquivos de teste mexidos foram rodados também contra o código de antes do ajuste: 38 dos 113 casos
+falham (os das duas regras novas porque elas não existiam, os outros porque a tela não mostrava ou não barrava o que
+o critério pede), e com ele os 113 passam. Sem banco: nada de SQL mudou.
+
 ## Resíduos (registrados, fora deste item)
 - **Adicional do delivery ligado ao produto que acabou** (`complementos.produto_id`): continua no cardápio online e
   `criar_pedido_delivery` aceita, porque a montagem do grupo e a conferência olham só `complementos.disponivel`. É o
   tratamento que o produto desligado já tem. Para estender: filtrar por `produto_acabou(c.produto_id, tenant)` em
   `montar_grupo_delivery_no` e na conferência dos complementos, funções fora da mudança mínima desta rodada.
   **Decisão do dono.**
-- **PDV rápido do celular, prato que acaba com a folha de escolhas dele aberta**: ainda entra no carrinho
-  (`usePdvCelular.js`, da tela da rodada 230). A opção que acaba já está coberta pelo gancho. Depois da 230, repetir
-  ali as linhas de `confirmarEscolhas` de `useMobilePage.js`.
 - **Escolhas no item da comanda do delivery**: `criar_pedido_delivery` grava só o texto. Guardar as escolhas como a
-  casa guarda (`combo.escolhas`) deixaria a cozinha marcar só o sabor, e pede migration.
+  casa guarda (`combo.escolhas`) deixaria a cozinha marcar só o sabor, e pede migration. Com o que o combo leva
+  gravado junto, a ponta do item do combo do delivery também passaria a dizer "Acabou"; hoje continua "Acabou?",
+  porque o item só traz o id do combo.
 - **Próximos passos do dono**: marcar nas comandas abertas quem tem o item que acabou, avisar no carrinho ainda não
   lançado, e sugerir outros pratos com o mesmo ingrediente.
 - **PDV rápido do celular** (`PdvModulo.jsx`): o produto some em vez de aparecer travado. Depois da rodada 230,
@@ -291,6 +367,10 @@ cenarios-banco` 1871 conferências, 0 falhas, com a migration 20270302 aplicando
   responde "Código não encontrado". A busca com Enter, que é o caminho em uso, mostra o cartão com o aviso.
 - **Aba Cardápio do Delivery** (PR 286): o item continua com a chave ligada, sem dizer que acabou.
 - **Produto desligado pelo dono no caixa**: a opção de lista e o combo que o levam continuam sendo oferecidos no
-  computador (no cardápio online não). Já era assim; não foi mexido.
+  computador, e a opção também no celular (no cardápio online não), inclusive se ele for desligado com a janela aberta.
+  Já era assim; não foi mexido. Próximo passo: estender ao desligado a regra do que acabou, em `resolverOpcoes` e em
+  `produtoAcabadoNoCombo`.
+- **Começar preparo e Marcar pronto que falham, no celular da cozinha**: a mensagem ainda sai no topo da lista, fora da
+  vista de quem rolou. É anterior a esta rodada; dá para usar o mesmo recado preso (`RecadoDaCozinha`).
 - **`vendas` não está na lista da etapa 2 do Broadcast** (`supabase/ops/TEMPO_REAL_BROADCAST_ETAPA2.sql`): entrou
   na publicação pela 20270107 e ficou de fora do script. Vale incluir quando a etapa 2 for rodar.

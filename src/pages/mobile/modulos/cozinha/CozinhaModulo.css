@@ -115,13 +115,6 @@
   overflow-wrap: anywhere;
 }
 
-.cozinha-modulo__itemAcabou {
-  flex-shrink: 0;
-  font-size: var(--fs-sm);
-  font-weight: 700;
-  color: var(--gm-muted);
-}
-
 /* ── Cartão de pedido pronto ───────────────────────────────────── */
 
 /* Já saiu da cozinha: ocupa menos espaço e não tem botão, para a

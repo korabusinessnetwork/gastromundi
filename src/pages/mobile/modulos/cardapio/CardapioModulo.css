@@ -50,7 +50,7 @@
 
 /* ── Produto pausado: card apagado, para não competir na leitura com
       os produtos que ainda estão à venda. */
-.cardapio-modulo__cartao--indisponivel {
+.cardapio-modulo__cartao--indisponivel > :not(.cardapio-modulo__falha) {
   opacity: 0.55;
 }
 
@@ -86,4 +86,24 @@
   align-items: flex-start;
   gap: 4px;
   min-width: 0;
+}
+
+/* O Voltou ou o Pausar que não deu certo, no cartão onde a pessoa tocou. */
+.cardapio-modulo__falha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  /* Trazido para a vista, para antes da barra de abas. */
+  scroll-margin-bottom: calc(var(--tap-min) + env(safe-area-inset-bottom, 0px) + 16px);
+  color: var(--gm-red);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+}
+
+.cardapio-modulo__falha svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
 }

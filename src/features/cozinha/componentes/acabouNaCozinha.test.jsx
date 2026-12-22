@@ -3,6 +3,8 @@
 // Rodada 231: tocar no item do pedido, na cozinha, e avisar que acabou. As duas
 // telas (computador e celular) usam as mesmas peças, então os mesmos testes
 // rodam nas duas.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -92,6 +94,49 @@ describe.each([
     expect(screen.getByRole("status")).toHaveTextContent("Batata frita saiu da venda no caixa, no celular e no cardápio online.");
   });
 
+  // Ajuste 2: o recado do celular fica preso por cima da lista, então precisa
+  // sair da frente quando a pessoa quiser.
+  it.each([
+    ["que deu certo", { error: null }, "status"],
+    ["que falhou", { error: { message: "Sem internet, tente de novo." } }, "alert"],
+  ])("o recado do Voltou %s some ao tocar em fechar", async (_qual, resposta, papel) => {
+    preparar({ products: [{ ...BATATA, acabou: aviso() }] });
+    marcarVoltou.mockResolvedValue(resposta);
+    const user = userEvent.setup();
+    abrir();
+    await user.click(await screen.findByRole("button", { name: "Voltou, Batata frita" }));
+    await screen.findByRole(papel);
+    await user.click(screen.getByRole("button", { name: "Fechar aviso" }));
+    expect(screen.queryByRole(papel)).not.toBeInTheDocument();
+  });
+
+  // Ajuste 2: com a lista rolada, a resposta tem de estar no item tocado.
+  it("o item do prato que acabou diz Acabou no lugar da pergunta, inclusive no que veio do delivery", async () => {
+    preparar({
+      products: [BURGUER, { ...BATATA, acabou: aviso() }, COCA],
+      items: [{ id: 7, name: "Batata frita", qty: 2 }, { id: "7", name: "Batata do site", qty: 1 }, { id: 9, name: "Coca", qty: 1 }],
+    });
+    abrir();
+    const rotulo = (nome) => screen.getByRole("button", { name: nome }).textContent.match(/Acabou.*$/)[0];
+    await screen.findByRole("button", { name: /Batata do site/ });
+    expect(rotulo(/2.*Batata frita/)).toBe("Acabou");
+    expect(rotulo(/Batata do site/)).toBe("Acabou");
+    expect(rotulo(/1.*Coca/)).toBe("Acabou?");
+  });
+
+  it("no combo e no prato com escolha, o item diz qual parte acabou", async () => {
+    preparar({
+      products: [BURGUER, { ...BATATA, acabou: aviso() }, { ...COCA, acabou: aviso({ id: "a2", produto_id: 9 }) }],
+      items: [
+        { id: 1, name: "Combo da casa", qty: 1, combo: { comboId: "c", produtos: [{ id: 7 }], escolhas: [{ produtoId: 9 }] } },
+        { id: 1, name: "X-Burguer", qty: 1, combo: { escolhas: [] } },
+      ],
+    });
+    abrir();
+    expect(await screen.findByRole("button", { name: /Combo da casa/ })).toHaveTextContent(/Acabou: Batata frita, Coca$/);
+    expect(screen.getByRole("button", { name: /X-Burguer/ })).toHaveTextContent(/Acabou\?$/);
+  });
+
   it("cancelar e Esc fecham sem avisar nada", async () => {
     preparar();
     const user = await tocarNoItem(/Batata frita/);
@@ -131,23 +176,52 @@ describe.each([
     expect(screen.getByRole("button", { name: "X-Burguer" })).toBeInTheDocument();
   });
 
-  // Ajuste 1: o pedido do delivery guarda o id e o texto do que foi escolhido,
-  // e não a escolha. A janela só consegue tirar o prato inteiro, e diz isso.
-  it("prato com escolha que veio do delivery: a janela diz que o aviso vale para o prato inteiro", async () => {
-    mockSupabase.current.setTableResult("grupos_escolha", { data: [{ id: "g1", nome: "Molho", produto_id: 7 }], error: null });
-    preparar({ items: [{ id: "7", name: "Batata frita", qty: 1, obs: ["Molho: Cheddar"] }] });
+  // Ajuste 2: falha de rede não é "sem produto no cadastro".
+  it("combo do delivery sem resposta do banco: a janela diz que não carregou e tenta de novo", async () => {
+    let cai = true;
+    mockSupabase.current.setTableHandler("combos", () => (cai
+      ? { data: null, error: { message: "TypeError: Failed to fetch" } }
+      : { data: { item_principal_id: 1, combo_produtos: [{ produto_id: 7 }] }, error: null }));
+    preparar({ items: [{ id: COMBO_DELIVERY, name: "Combo do site", qty: 1 }] });
+    const user = await tocarNoItem(/Combo do site/);
+    const janela = screen.getByRole("dialog");
+    expect(await within(janela).findByRole("alert")).toHaveTextContent("Não deu para carregar o que vai neste combo. Confira a internet e tente de novo.");
+    expect(janela).not.toHaveTextContent(/não está ligado a um produto/);
+
+    await user.click(within(janela).getByRole("button", { name: "Tentar de novo" }));
+    expect(await within(janela).findByRole("alert")).toBeInTheDocument();
+    cai = false;
+    await user.click(within(janela).getByRole("button", { name: "Tentar de novo" }));
+    expect(await within(janela).findByRole("button", { name: "Batata frita" })).toBeInTheDocument();
+    expect(within(janela).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("combo do delivery que saiu do cadastro continua com a frase de item sem produto", async () => {
+    mockSupabase.current.setTableResult("combos", { data: null, error: null });
+    preparar({ items: [{ id: COMBO_DELIVERY, name: "Combo do site", qty: 1 }] });
+    await tocarNoItem(/Combo do site/);
+    expect(await screen.findByText(/não está ligado a um produto do cadastro/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+  });
+
+  // Ajustes 1 e 2: o pedido do delivery guarda o id e o texto do que foi
+  // escolhido, e não a escolha. A janela só consegue tirar o prato inteiro, e
+  // diz isso já ao abrir: entrando depois, a frase empurrava os botões no toque.
+  // O adicional ("Bacon") é dos grupos próprios do delivery, sem nome de grupo.
+  it.each(["Molho: Cheddar", "Bacon"])("prato do delivery com a escolha %s: a janela já abre dizendo que o aviso vale para o item inteiro", async (escolha) => {
+    preparar({ items: [{ id: "7", name: "Batata frita", qty: 1, obs: [escolha] }] });
     const user = await tocarNoItem(/Batata frita/);
     const janela = screen.getByRole("dialog", { name: "Batata frita acabou?" });
-    expect(await within(janela).findByText(/O aviso vale para o item inteiro/)).toHaveTextContent(
-      "O aviso vale para o item inteiro. Se acabou só uma escolha dele, como um sabor, toque nela num pedido feito na casa ou avise o gerente.",
+    expect(janela).toHaveTextContent(
+      "O aviso vale para o item inteiro. Se acabou só uma escolha dele, avise o gerente. Se for um sabor, dá também para tocar nele num pedido feito na casa.",
     );
+    expect(mockSupabase.current.from).not.toHaveBeenCalledWith("grupos_escolha");
     await user.click(within(janela).getByRole("button", { name: /Acabou, só hoje/ }));
     expect(marcarAcabou).toHaveBeenCalledWith(BATATA, { soHoje: true });
   });
 
   it("combo com escolha que veio do delivery: a lista diz que o que o cliente escolheu não está nela", async () => {
     mockSupabase.current.setTableResult("combos", { data: { item_principal_id: 1, combo_produtos: [{ produto_id: 7 }] }, error: null });
-    mockSupabase.current.setTableResult("grupos_escolha", { data: [{ id: "g1", nome: "Bebida", combo_id: COMBO_DELIVERY }], error: null });
     preparar({ items: [{ id: COMBO_DELIVERY, name: "Combo do site", qty: 1, obs: ["Bebida: Coca"] }] });
     await tocarNoItem(/Combo do site/);
     expect(await screen.findByRole("button", { name: "Batata frita" })).toBeInTheDocument();
@@ -156,22 +230,15 @@ describe.each([
     );
   });
 
-  it("no item da casa, que já traz as escolhas, e no prato sem escolha, a janela não diz nada disso", async () => {
-    mockSupabase.current.setTableHandler("grupos_escolha", () => ({ data: [{ id: "g1", nome: "Bebida", produto_id: 1 }], error: null }));
-    preparar({ items: [{ id: 1, name: "X-Burguer", qty: 1, combo: { escolhas: [{ produtoId: 9 }] } }] });
-    const user = await tocarNoItem(/X-Burguer/);
-    await user.click(screen.getByRole("button", { name: "X-Burguer" }));
-    expect(screen.getByRole("dialog", { name: "X-Burguer acabou?" })).not.toHaveTextContent(/item inteiro|não aparece aqui/);
-    expect(mockSupabase.current.from).not.toHaveBeenCalledWith("grupos_escolha");
-  });
-
-  it("sem resposta sobre as escolhas, a janela funciona como antes", async () => {
-    mockSupabase.current.setTableError("grupos_escolha", { message: "TypeError: Failed to fetch" });
-    preparar();
-    const user = await tocarNoItem(/Batata frita/);
-    expect(screen.getByRole("dialog")).not.toHaveTextContent(/item inteiro/);
-    await user.click(screen.getByRole("button", { name: /Acabou, só hoje/ }));
-    expect(marcarAcabou).toHaveBeenCalledTimes(1);
+  it.each([
+    ["da casa com a observação digitada", { id: 7, name: "Batata frita", qty: 1, obs: ["sem sal"] }],
+    ["da casa com as escolhas", { id: 7, name: "Batata frita", qty: 1, obs: ["sem sal"], combo: { escolhas: [] } }],
+    ["do delivery sem escolha nem observação", { id: "7", name: "Batata frita", qty: 1, obs: [] }],
+    ["lançado pela página do Wi-Fi do caixa", { id: 7, name: "Batata frita", qty: 1, obs: "sem sal" }],
+  ])("no item %s, a janela não fala em item inteiro", async (_qual, item) => {
+    preparar({ items: [item] });
+    await tocarNoItem(/Batata frita/);
+    expect(screen.getByRole("dialog", { name: "Batata frita acabou?" })).not.toHaveTextContent(/item inteiro|não aparece aqui/);
   });
 
   it("item sem produto no cadastro diz o que fazer", async () => {
@@ -237,5 +304,17 @@ describe.each([
     expect(await screen.findByText(/Batata frita/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Batata frita/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Acabou?")).not.toBeInTheDocument();
+  });
+});
+
+// Ajuste 2: no celular a tela inteira rola, e quem toca num item no meio da
+// lista não vê o topo. O jsdom não desenha, então a conferência é no estilo; a
+// de verdade foi por imagem, em 390 x 844 com a lista rolada.
+describe("onde o recado do Acabou aparece", () => {
+  it("fica preso na tela, acima da barra de abas do celular", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/features/cozinha/componentes/RecadoDaCozinha.css"), "utf8");
+    const regra = css.match(/^\.recado-cozinha \{([^}]*)\}/m)?.[1] ?? "";
+    expect(regra).toMatch(/position: fixed;/);
+    expect(regra).toMatch(/bottom: calc\(var\(--tap-min\) \+ env\(safe-area-inset-bottom, 0px\)/);
   });
 });

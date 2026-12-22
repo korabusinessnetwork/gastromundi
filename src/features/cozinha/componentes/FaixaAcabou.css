@@ -2,6 +2,7 @@
    lado a lado; no celular, um embaixo do outro. Com muita coisa fora, a lista
    rola dentro da faixa para os pedidos continuarem na tela. */
 .faixa-acabou {
+  flex-shrink: 0;
   padding: 12px 14px;
   border-radius: 14px;
   border: 1.5px solid var(--gm-red);

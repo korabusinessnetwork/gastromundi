@@ -37,6 +37,7 @@ import { METODOS_PADRAO, metodoBloqueadoSemRede, linhaDePagamento, faltaEmDinhei
 import { nomeBateComBusca } from "@/lib/busca";
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
+import { porQueSaiuDaVenda } from "@/features/cardapio/regras/acabou";
 import { useOpcoesDoCelular } from "@/pages/mobile/hooks/useOpcoesDoCelular";
 
 // Estado e ações da venda de balcão no celular: catálogo, carrinho, meios de pagamento,
@@ -138,11 +139,18 @@ export function usePdvCelular({ onVoltar }) {
 
   // O item sai da mesma função do computador: preço base mais as escolhas,
   // com as escolhas guardadas no item para o comprovante e a baixa de estoque.
+  // A folha guarda o produto de quando abriu, e a cozinha pode ter avisado que
+  // ele acabou com ela aberta (rodada 231): vale o catálogo de agora. Recusado,
+  // devolve a frase, que a folha mostra junto do botão.
   const confirmarEscolhas = (escolhas) => {
-    if (!seletorEscolhas) return;
-    const item = montarItemProdutoEscolhas(seletorEscolhas.produto, escolhas);
+    if (!seletorEscolhas) return "";
+    const { produto } = seletorEscolhas;
+    const atual = (products ?? []).find((p) => p.id === produto.id);
+    if (!produtoVendavel(atual)) return porQueSaiuDaVenda(atual ?? produto);
+    const item = montarItemProdutoEscolhas(produto, escolhas);
     if (item) porNoCarrinho(item);
     setSeletorEscolhas(null);
+    return "";
   };
   const fecharSeletorEscolhas = () => setSeletorEscolhas(null);
 

@@ -1,8 +1,9 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { definirFusoDoEstabelecimento } from "@/utils/datas";
+import { ultimaDefinicaoDe } from "@/test/migracoes";
 import {
   avisoVale, aplicarAviso, avisosDaLista, proximaVolta, comAcabou, quemAvisou, prazoDoAviso,
-  produtoAcabadoNoCombo, produtosDoItem, recusaDoAcabou, ACABOU_SEM_INTERNET, ACABOU_FALHOU,
+  produtoAcabadoNoCombo, produtosDoItem, acabouNoItem, escolhaSoNoTexto, recusaDoAcabou, ACABOU_SEM_INTERNET, ACABOU_FALHOU,
 } from "./acabou";
 import { produtoVendavel } from "./categoriasProduto";
 
@@ -132,6 +133,42 @@ describe("produtosDoItem (o que a cozinha pode avisar tocando no item)", () => {
     expect(produtosDoItem({ id: 999 }, produtos)).toEqual([]);
     expect(produtosDoItem({ id: "a1310000-0000-0000-0000-000000000001" }, produtos)).toEqual([]);
     expect(produtosDoItem(null, produtos)).toEqual([]);
+  });
+});
+
+describe("acabouNoItem, o que o item da cozinha diz na ponta", () => {
+  const fora = [{ id: 7, name: "Batata" }, { id: 9, name: "Coca" }];
+  it("o prato que acabou diz Acabou, e o que não acabou não diz nada", () => {
+    expect(acabouNoItem({ id: "7", name: "Batata" }, fora)).toBe("Acabou");
+    expect(acabouNoItem({ id: 1, name: "X-Burguer" }, fora)).toBe("");
+    expect(acabouNoItem({ id: 7, name: "Batata" }, [])).toBe("");
+  });
+  it("o combo e o prato com escolha dizem qual parte", () => {
+    expect(acabouNoItem({ id: 1, combo: { produtos: [{ id: 7 }], escolhas: [{ produtoId: 9 }] } }, fora)).toBe("Acabou: Batata, Coca");
+    expect(acabouNoItem({ id: 5, combo: { escolhas: [{ produtoId: 9 }] } }, fora)).toBe("Acabou: Coca");
+    expect(acabouNoItem({ id: 5, combo: { escolhas: [{ produtoId: 3 }] } }, fora)).toBe("");
+  });
+});
+
+describe("escolhaSoNoTexto, o item do delivery que só tem o texto da escolha", () => {
+  it.each([
+    ["grupo do cadastro", { id: "7", obs: ["Borda: Catupiry"] }, true],
+    ["adicional do delivery", { id: "7", obs: ["Bacon"] }, true],
+    ["combo", { id: "a1310000-0000-0000-0000-000000000001", obs: ["Bebida: Coca · sem gelo"] }, true],
+    ["delivery sem texto", { id: "7", obs: [] }, false],
+    ["da casa com observação", { id: 7, obs: ["sem sal"] }, false],
+    ["da casa com escolhas", { id: 7, obs: ["sem sal"], combo: { escolhas: [] } }, false],
+    ["da página do Wi-Fi", { id: 7, obs: "sem sal" }, false],
+    ["sem item", null, false],
+  ])("%s", (_qual, item, esperado) => expect(escolhaSoNoTexto(item)).toBe(esperado));
+
+  // A regra se apoia no formato que o banco grava: se ele passar a guardar o id
+  // como número, a janela deixa de avisar sem ninguém perceber.
+  it("o pedido do delivery grava o id em texto e a escolha dentro da observação", () => {
+    const sql = ultimaDefinicaoDe("criar_pedido_delivery");
+    expect(sql).toMatch(/'id',\s+COALESCE\(v_dono_prod::text, v_dono_combo::text\)/);
+    expect(sql).toMatch(/v_obs_txt := NULLIF\(concat_ws\(' · ', v_escolhas,/);
+    expect(sql).toMatch(/'obs',\s+CASE WHEN v_obs_txt IS NULL THEN '\[\]'::jsonb ELSE jsonb_build_array\(v_obs_txt\) END/);
   });
 });
 

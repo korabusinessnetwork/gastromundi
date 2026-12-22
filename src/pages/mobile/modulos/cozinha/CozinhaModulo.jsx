@@ -12,6 +12,7 @@ import { useSessao } from "@/context/AppContext";
 import { usePedidosCozinha } from "@/features/cozinha/hooks/usePedidosCozinha";
 import { useAvisosDaCozinha } from "@/features/cozinha/hooks/useAvisosDaCozinha";
 import AvisosDaCozinha from "@/features/cozinha/componentes/AvisosDaCozinha";
+import RotuloAcabou from "@/features/cozinha/componentes/RotuloAcabou";
 import {
   estaAtrasado,
   statusCozinha,
@@ -40,7 +41,9 @@ import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
  * com a próxima ação como único botão grande do cartão.
  *
  * Tocar num item abre o "Acabou" (rodada 231), a mesma peça do computador, que
- * tira o prato de todas as telas de venda.
+ * tira o prato de todas as telas de venda. A resposta aparece onde a pessoa
+ * está: no rótulo do item e num recado preso acima da barra de abas, porque a
+ * tela inteira rola e o topo dela fica fora da vista.
  */
 
 const FILTROS = [
@@ -206,6 +209,7 @@ export default function CozinhaModulo({ onVoltar }) {
               onComecar={() => handleComecar(pedido)}
               onPronto={() => handlePronto(pedido)}
               onTocarItem={avisos.disponivel ? avisos.tocarNoItem : null}
+              foraDaVenda={avisos.foraDaVenda}
             />
           ))}
         </div>
@@ -225,7 +229,7 @@ function Vazio({ filtro }) {
   );
 }
 
-function CartaoPedido({ pedido, processando, onComecar, onPronto, onTocarItem }) {
+function CartaoPedido({ pedido, processando, onComecar, onPronto, onTocarItem, foraDaVenda }) {
   const status = statusCozinha(pedido);
   const itens = itensAtivos(pedido);
   const atrasado = estaAtrasado(pedido);
@@ -293,7 +297,7 @@ function CartaoPedido({ pedido, processando, onComecar, onPronto, onTocarItem })
               {onTocarItem ? (
                 <button type="button" className="cozinha-modulo__itemBotao" onClick={() => onTocarItem(item)}>
                   <span className="cozinha-modulo__itemTexto">{conteudo}</span>
-                  <span className="cozinha-modulo__itemAcabou">Acabou?</span>
+                  <RotuloAcabou item={item} foraDaVenda={foraDaVenda} />
                 </button>
               ) : conteudo}
             </li>

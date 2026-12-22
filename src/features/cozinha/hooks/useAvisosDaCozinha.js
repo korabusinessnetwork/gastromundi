@@ -64,8 +64,13 @@ export function useAvisosDaCozinha() {
     setItemTocado(null);
   };
 
+  const fecharRecado = () => {
+    setErro("");
+    setResultado("");
+  };
+
   return {
     disponivel: acabouDisponivel, products, foraDaVenda, itemTocado, salvandoId, erro, resultado,
-    tocarNoItem, fecharJanela, avisarAcabou, avisarVoltou,
+    tocarNoItem, fecharJanela, fecharRecado, avisarAcabou, avisarVoltou,
   };
 }

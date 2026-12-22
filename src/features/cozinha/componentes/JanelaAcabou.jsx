@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { LuCircleOff, LuTriangleAlert, LuUndo2, LuX } from "react-icons/lu";
+import { LuCircleOff, LuRotateCw, LuTriangleAlert, LuUndo2, LuX } from "react-icons/lu";
 import { useFecharModal } from "@/hooks/useFecharModal";
 import { useProdutosDoItem } from "@/features/cozinha/hooks/useProdutosDoItem";
 import { EFEITO_DO_ACABOU, prazoDoAviso, quemAvisou } from "@/features/cardapio/regras/acabou";
@@ -17,7 +17,7 @@ import "./JanelaAcabou.css";
  */
 export default function JanelaAcabou({ item, products, salvando, erro, onAcabou, onVoltou, onFechar }) {
   const fundo = useFecharModal(onFechar, salvando);
-  const { produtos, carregando, faltamEscolhas } = useProdutosDoItem(item, products);
+  const { produtos, carregando, falhou, tentarDeNovo, faltamEscolhas } = useProdutosDoItem(item, products);
   const [escolhidoId, setEscolhidoId] = useState(null);
   const produto = produtos.length === 1 ? produtos[0] : produtos.find((p) => p.id === escolhidoId) ?? null;
 
@@ -37,6 +37,18 @@ export default function JanelaAcabou({ item, products, salvando, erro, onAcabou,
 
         {carregando ? (
           <p className="janela-acabou__texto" role="status">Vendo o que vai neste combo…</p>
+        ) : falhou ? (
+          <>
+            <p className="janela-acabou__erro" role="alert">
+              <LuTriangleAlert aria-hidden="true" />{" "}
+              <span>Não deu para carregar o que vai neste combo. Confira a internet e tente de novo.</span>
+            </p>
+            <div className="janela-acabou__opcoes">
+              <button type="button" className="janela-acabou__opcao" onClick={tentarDeNovo}>
+                <span className="janela-acabou__opcao-nome"><LuRotateCw aria-hidden="true" /> Tentar de novo</span>
+              </button>
+            </div>
+          </>
         ) : produtos.length === 0 ? (
           <p className="janela-acabou__texto">
             Este item não está ligado a um produto do cadastro. Toque no produto em outro pedido, ou avise o gerente.
@@ -80,8 +92,8 @@ export default function JanelaAcabou({ item, products, salvando, erro, onAcabou,
             <p className="janela-acabou__texto">{EFEITO_DO_ACABOU}</p>
             {faltamEscolhas && produtos.length === 1 && (
               <p className="janela-acabou__texto janela-acabou__texto--atencao">
-                O aviso vale para o item inteiro. Se acabou só uma escolha dele, como um sabor, toque nela num pedido
-                feito na casa ou avise o gerente.
+                O aviso vale para o item inteiro. Se acabou só uma escolha dele, avise o gerente. Se for um sabor, dá
+                também para tocar nele num pedido feito na casa.
               </p>
             )}
             <div className="janela-acabou__opcoes">

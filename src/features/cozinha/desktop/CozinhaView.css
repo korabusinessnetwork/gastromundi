@@ -259,15 +259,8 @@
   overflow-wrap: anywhere;
 }
 
-.pedido-card__item-acabou {
-  flex-shrink: 0;
-  color: var(--gm-muted);
-  font-size: var(--fs-sm);
-  line-height: var(--lh-sm);
-  font-weight: 700;
-}
-
-.cozinha-view .avisos-cozinha {
+/* Fora das colunas, que são o que rola: a faixa fica sempre à vista. */
+.cozinha-view > .faixa-acabou {
   margin: var(--cozinha-pad) var(--cozinha-pad) 0;
 }
 

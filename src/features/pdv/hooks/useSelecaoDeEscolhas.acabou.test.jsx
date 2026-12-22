@@ -24,9 +24,9 @@ const SABOR = {
 const DOIS_SABORES = { ...SABOR, minimo: 2, maximo: 2 };
 
 describe.each([
-  ["computador", SeletorEscolhas, "onClose", ".seletor-escolhas__total-valor"],
-  ["celular", EscolhasSheet, "onFechar", ".escolhas-sheet__total-valor"],
-])("janela de escolhas do %s, com a opção acabando enquanto ela está aberta", (_onde, Janela, aoFechar, classeDoTotal) => {
+  ["computador", SeletorEscolhas, "onClose", "seletor-escolhas"],
+  ["celular", EscolhasSheet, "onFechar", "escolhas-sheet"],
+])("janela de escolhas do %s, com a opção acabando enquanto ela está aberta", (_onde, Janela, aoFechar, bloco) => {
   function abrir(grupo) {
     const onConfirmar = vi.fn();
     const tela = (products) => (
@@ -37,7 +37,8 @@ describe.each([
   }
   const opcao = (nome) => screen.getByRole("button", { name: new RegExp(`^(Somar um )?${nome}`) });
   const confirmar = () => screen.getByRole("button", { name: /Adicionar ao pedido|Faça as escolhas obrigatórias/ });
-  const total = () => document.querySelector(classeDoTotal).textContent;
+  const total = () => document.querySelector(`.${bloco}__total-valor`).textContent;
+  const rodape = () => document.querySelector(`.${bloco}__rodape`);
 
   it("a obrigatória volta a faltar: o botão trava, a janela diz o que acabou, e a troca libera com o preço certo", () => {
     const { onConfirmar, chegarCatalogo } = abrir([SABOR]);
@@ -89,6 +90,8 @@ describe.each([
     fireEvent.click(opcao("Frango"));
     chegarCatalogo(acabou(CALABRESA.id));
     expect(screen.getByRole("alert")).toHaveTextContent("Calabresa acabou e saiu das escolhas.");
+    // O botão segue liberado, então quem está olhando para ele também lê.
+    expect(rodape()).toHaveTextContent("Calabresa acabou e saiu das escolhas.");
     expect(total()).toMatch(/3,00/);
     fireEvent.click(confirmar());
     expect(onConfirmar.mock.calls[0][0].map((e) => e.nome)).toEqual(["Frango"]);
@@ -100,11 +103,14 @@ describe.each([
     chegarCatalogo(acabou(CALABRESA.id));
     chegarCatalogo(TODOS);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(rodape()).not.toHaveTextContent(/saiu das escolhas/);
     expect(confirmar()).toBeEnabled();
     expect(total()).toMatch(/60,00/);
   });
 
-  it("vale igual para a opção que o dono desligou ou tirou do cadastro com a janela aberta", () => {
+  // Só no grupo de categoria: no de lista, a opção com o produto desligado pelo
+  // dono continua oferecida no caixa e no celular, como antes da rodada 231.
+  it("no grupo de categoria, vale igual para a opção que o dono desligou ou tirou do cadastro com a janela aberta", () => {
     const daCategoria = { ...SABOR, origem: "categoria", categoria: "Sabores", itens: [] };
     const { chegarCatalogo } = abrir([daCategoria]);
     fireEvent.click(opcao("Calabresa"));

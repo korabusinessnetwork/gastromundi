@@ -17,6 +17,9 @@ import { diaLocalISO, fusoDoEstabelecimento, hojeLocalISO } from "@/utils/datas"
 export const EFEITO_DO_ACABOU =
   "Sai na hora do caixa, do celular do garçom e do cardápio online. O combo que leva este item também para de vender.";
 
+/** No lugar do Voltou, para quem não tem a permissão. */
+export const QUEM_AVISA_QUE_VOLTOU = "Quem tem a permissão Cozinha pode avisar que voltou";
+
 export const ACABOU_SEM_INTERNET =
   "Sem internet, o aviso não chega às outras telas. Confira a rede e toque de novo.";
 export const ACABOU_MENSALIDADE =
@@ -146,4 +149,27 @@ export function produtosDoItem(item, products) {
     ...(item?.combo?.produtos ?? []).map((p) => p?.id),
     ...(item?.combo?.escolhas ?? []).map((e) => e?.produtoId),
   ], products);
+}
+
+/**
+ * O que está escrito na ponta do item da cozinha quando ele leva algo que
+ * acabou, ou "". No combo e no produto com escolha diz qual parte, porque o
+ * resto do item continua à venda.
+ */
+export function acabouNoItem(item, foraDaVenda) {
+  const fora = produtosDoItem(item, foraDaVenda);
+  if (fora.length === 0) return "";
+  return item.combo ? `Acabou: ${fora.map((p) => p.name).join(", ")}` : "Acabou";
+}
+
+/**
+ * O item veio do delivery com texto? Lá o pedido guarda só o texto do que o
+ * cliente escolheu, junto do que ele digitou ("Borda: Catupiry · sem cebola"),
+ * e o id em texto, que no item da casa é número (`criar_pedido_delivery`). Não
+ * dá para saber se o texto traz uma escolha: o adicional do delivery vem sem o
+ * nome do grupo. Na dúvida a resposta é sim, que só mostra uma frase a mais.
+ */
+export function escolhaSoNoTexto(item) {
+  return typeof item?.id === "string" && !item.combo
+    && Array.isArray(item.obs) && item.obs.some((texto) => String(texto).trim() !== "");
 }

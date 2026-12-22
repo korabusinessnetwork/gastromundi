@@ -48,10 +48,12 @@ function avisoDasQueSairam(qtds, disponiveis, products) {
 
 /**
  * `avisos` traz, por grupo, a frase do que saiu da lista depois de escolhido.
- * Ela some quando a pessoa mexe no grupo, ou quando a opção volta.
+ * Ela some quando a pessoa mexe no grupo, ou quando a opção volta. `avisoGeral`
+ * junta todas, para a tela repetir ao lado do botão de adicionar: no grupo
+ * opcional ele continua liberado, e o aviso pode ter rolado para fora da vista.
  *
  * @param {{ grupos: object[], products: object[], precoBase: number }} params
- * @returns {{ gruposResolvidos: object[], selecao: object[], avisos: string[], alterar: Function, escolhas: object[], total: number, podeConfirmar: boolean }}
+ * @returns {{ gruposResolvidos: object[], selecao: object[], avisos: string[], avisoGeral: string, alterar: Function, escolhas: object[], total: number, podeConfirmar: boolean }}
  */
 export function useSelecaoDeEscolhas({ grupos = [], products = [], precoBase = 0 }) {
   // opções resolvidas por grupo, uma vez
@@ -136,5 +138,7 @@ export function useSelecaoDeEscolhas({ grupos = [], products = [], precoBase = 0
   // todas as escolhas obrigatórias satisfeitas?
   const podeConfirmar = gruposResolvidos.every((g, gi) => unidadesEscolhidas(selecao[gi]) >= (g.minimo ?? 0));
 
-  return { gruposResolvidos, selecao, avisos, alterar, escolhas, total, podeConfirmar };
+  return {
+    gruposResolvidos, selecao, avisos, avisoGeral: avisos.filter(Boolean).join(" "), alterar, escolhas, total, podeConfirmar,
+  };
 }

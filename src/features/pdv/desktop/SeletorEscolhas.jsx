@@ -29,7 +29,7 @@ import "./SeletorEscolhas.css";
 export default function SeletorEscolhas({ titulo, precoBase = 0, grupos = [], products = [], jaVemCom = [], foraDaVenda = "", onConfirmar, onClose }) {
   // A seleção e a conta moram no gancho, o mesmo da folha de escolhas do
   // celular (rodada 195): as duas telas não podem divergir na regra.
-  const { gruposResolvidos, selecao, avisos, alterar, escolhas, total, podeConfirmar } =
+  const { gruposResolvidos, selecao, avisos, avisoGeral, alterar, escolhas, total, podeConfirmar } =
     useSelecaoDeEscolhas({ grupos, products, precoBase });
   const liberado = podeConfirmar && !foraDaVenda;
 
@@ -158,6 +158,12 @@ export default function SeletorEscolhas({ titulo, precoBase = 0, grupos = [], pr
           {foraDaVenda && (
             <p className="seletor-escolhas__acabou seletor-escolhas__acabou--item" role="alert">
               <LuCircleOff size={18} aria-hidden="true" /> <span>{foraDaVenda}</span>
+            </p>
+          )}
+          {/* Sem `alert`: o do grupo já foi lido em voz alta. */}
+          {avisoGeral && !foraDaVenda && (
+            <p className="seletor-escolhas__acabou seletor-escolhas__acabou--item">
+              <LuCircleOff size={18} aria-hidden="true" /> <span>{avisoGeral}</span>
             </p>
           )}
           <div className="seletor-escolhas__total">

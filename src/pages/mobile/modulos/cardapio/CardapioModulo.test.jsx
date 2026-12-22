@@ -3,7 +3,7 @@
 // Refatoração 4.9: a busca do Cardápio passou a ignorar acento, como a do Estoque
 // e a da administração do delivery. O módulo não tinha teste.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -75,16 +75,56 @@ describe("CardapioModulo, prato que a cozinha avisou que acabou", () => {
     expect(marcarVoltou).not.toHaveBeenCalled();
   });
 
-  it("sem a permissão Cozinha mostra o aviso e não o botão", () => {
+  it("sem a permissão Cozinha mostra o aviso e quem pode avisar que voltou, no lugar do botão", () => {
     preparar("garcom", false);
-    expect(screen.getByText("Café expresso").closest("article")).toHaveTextContent("Acabou");
+    const cartao = screen.getByText("Café expresso").closest("article");
+    expect(cartao).toHaveTextContent("Acabou");
+    expect(cartao).toHaveTextContent("Quem tem a permissão Cozinha pode avisar que voltou");
     expect(screen.queryByRole("button", { name: /Voltou/ })).toBeNull();
   });
 
-  it("o Voltou que falha avisa na tela", async () => {
+  it("com a permissão Cozinha, a frase de quem pode não aparece", () => {
     preparar("garcom", true);
-    marcarVoltou.mockResolvedValue({ error: { message: "Sem internet, tente de novo." } });
+    expect(screen.queryByText(/Quem tem a permissão Cozinha/)).toBeNull();
+  });
+
+  // Ajuste 2: o aviso ia para o topo da tela, fora da vista de quem rolou a lista.
+  it("o Voltou que falha avisa no próprio cartão, e o aviso sai quando dá certo", async () => {
+    preparar("garcom", true);
+    marcarVoltou.mockResolvedValueOnce({ error: { message: "Sem internet, tente de novo." } });
+    const cartao = screen.getByText("Café expresso").closest("article");
     fireEvent.click(screen.getByRole("button", { name: "Voltou, Café expresso" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Sem internet, tente de novo.");
+    expect(await within(cartao).findByRole("alert")).toHaveTextContent("Sem internet, tente de novo.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltou, Café expresso" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("o aviso de falha é trazido para a vista, porque o botão pode estar no pé da tela", async () => {
+    const rolar = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = rolar;
+    try {
+      preparar("garcom", true);
+      marcarVoltou.mockResolvedValue({ error: { message: "Sem internet, tente de novo." } });
+      fireEvent.click(screen.getByRole("button", { name: "Voltou, Café expresso" }));
+      const alerta = await screen.findByRole("alert");
+      expect(rolar).toHaveBeenCalledTimes(1);
+      expect(rolar.mock.contexts[0]).toBe(alerta);
+      expect(rolar).toHaveBeenCalledWith({ block: "nearest" });
+    } finally {
+      delete window.HTMLElement.prototype.scrollIntoView;
+    }
+  });
+
+  it.each([
+    ["pausar", PRODUTOS[0], /Pausar/],
+    ["reativar", { ...PRODUTOS[0], active: false }, /Reativar/],
+  ])("o %s que falha também avisa no próprio cartão", async (acao, produto, botao) => {
+    preparar("gerente", true, produto);
+    updateProduct.mockResolvedValue({ error: new Error("rede") });
+    const cartao = screen.getByText("Café expresso").closest("article");
+    fireEvent.click(within(cartao).getByRole("button", { name: botao }));
+    expect(await within(cartao).findByRole("alert")).toHaveTextContent(`Não deu para ${acao} "Café expresso". Toque de novo.`);
   });
 });
