@@ -14,6 +14,8 @@ export const CHAVES_CONFIG_DA_ABERTURA = [
   "taxa_servico_percentual", "modo_pdv",
   "metodos_custom", "metodos_tef", "dias_alerta_validade", "ponte_endereco",
   "ponte_local_ativa", "limite_sangria",
+  // Quem usa o Jarvas neste estabelecimento (20270227).
+  "jarvas_para",
 ];
 
 export function lerConfigDaAbertura() {

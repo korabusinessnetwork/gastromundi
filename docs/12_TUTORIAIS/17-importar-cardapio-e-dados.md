@@ -2,7 +2,7 @@
 
 Esta área serve para trazer o seu cardápio, seus clientes e seu estoque inicial de uma vez, sem cadastrar item por item. Dá para usar planilha (CSV ou Excel), o PDF do cardápio, e também para exportar tudo como cópia de segurança ou para levar a outra conta Kora.
 
-**Quem usa:** Administrador. A aba "Importar / Exportar" só aparece para o cargo Administrador. O cadastro do cardápio pelo PDF com o Jarvas foi feito para Administrador e Gerente, mas ainda não aparece na tela (veja o tutorial do Jarvas).
+**Quem usa:** Administrador. A aba "Importar / Exportar" só aparece para o cargo Administrador. O cadastro do cardápio pelo PDF com o Jarvas é para Administrador e Gerente com as permissões "Jarvas, o assistente" e "Cadastro de produtos", e abre pelo botão "Cadastrar o cardápio pelo PDF" no painel do Jarvas.
 **Onde fica:** menu lateral "Configurações", aba "Importar / Exportar" (/app/configuracoes?aba=importar)
 **Computador ou celular:** no computador. No celular (Palm), em "Mais", "Configurações", o item "Importar e exportar" aparece em "Melhor no computador" e abre a versão de computador.
 
@@ -176,9 +176,9 @@ Colunas de cada modelo:
 ## Cadastrar o cardápio pelo PDF com o Jarvas
 
 **Para quem:** Administrador ou Gerente com as permissões "Jarvas, o assistente" e "Cadastro de produtos"
-**Onde:** painel do Jarvas, janela "Cadastrar o cardápio pelo PDF"
+**Onde:** painel do Jarvas, botão "Cadastrar o cardápio pelo PDF"
 
-1. Abra a janela "Cadastrar o cardápio pelo PDF".
+1. Abra o Jarvas (botão redondo no canto de baixo da tela, à direita) e clique em "Cadastrar o cardápio pelo PDF", logo abaixo das abas.
 2. O Jarvas diz: "Mande o PDF do cardápio. Eu leio, comparo com o que você já tem e cadastro os produtos novos."
 3. Clique em "Escolher o PDF do cardápio" e escolha o PDF (até 10 MB).
 4. Acompanhe a barra "Lendo o PDF…". Se for foto ou escaneado, ele lê sozinho no aparelho ("Lendo as páginas aqui no aparelho").
@@ -193,10 +193,9 @@ Colunas de cada modelo:
 - "Não consegui abrir esse PDF. Confira se o arquivo abre no computador e tente de novo."
 - "O cadastro de cardápio pelo Jarvas ainda está sendo ligado. Tente de novo mais tarde.": falta ligar a parte do banco.
 - "Só o administrador ou o gerente cadastram o cardápio pelo Jarvas.", "Seu usuário não tem a permissão Jarvas..." ou "...não tem a permissão Cadastro de produtos...": o administrador libera em "Configurações", "Usuários".
-- "O plano do estabelecimento não inclui o Jarvas.": precisa do plano com o Jarvas.
+- "O plano do estabelecimento não inclui o Jarvas.": precisa do plano Completo ou Avançado.
 - "O estabelecimento está bloqueado pela mensalidade.": regularize a mensalidade.
-**Atenção:** esta janela já existe no sistema, mas hoje ainda não tem botão para abrir. O painel do Jarvas mostra só "Avisos" e "Perguntar ao Jarvas". Enquanto isso, use "Configurações", "Importar / Exportar".
-**Atenção:** só o plano Avançado inclui o Jarvas. O plano Completo não inclui.
+**Atenção:** o botão só aparece para quem tem as duas permissões, no plano com o Jarvas (Completo ou Avançado) e com o cadastro de produtos. Para voltar às abas "Avisos" e "Perguntar ao Jarvas", clique em "Concluir" ou no X da janela.
 
 ## Escolher o jeito de cadastrar o cardápio com o Jarvas
 
@@ -248,7 +247,7 @@ Colunas de cada modelo:
 - "Essa leitura já usou 1 das perguntas de hoje do Jarvas.": a IA respondeu, então a pergunta foi gasta mesmo sem itens.
 - "O estabelecimento já fez as X perguntas de hoje que o plano inclui. Amanhã libera de novo."
 - "O cardápio é grande demais para ler de uma vez.": mande o PDF em partes.
-**Atenção:** a leitura pelo Jarvas usa IA paga (Claude), por conta do Kora, e conta no limite diário de perguntas do plano (30 por dia no padrão). Se a IA não respondeu (erro ou internet), a pergunta volta.
+**Atenção:** a leitura pelo Jarvas usa IA paga (Claude), por conta do Kora, e conta no limite diário de perguntas livres do plano (10 por dia no Completo, 50 no Avançado), o mesmo da conversa com o Jarvas. Se a IA não respondeu (erro ou internet), a pergunta volta.
 
 ## Desfazer uma importação feita pelo Jarvas
 
@@ -291,7 +290,7 @@ Colunas de cada modelo:
 3. Nome de produto até 80 letras, categoria até 40. O resto é cortado.
 4. Planilha, PDF com texto e "Ler no navegador (grátis)": não usam IA e não custam nada.
 5. "Leitura inteligente" e "leitura grátis do Google": usam a IA do Google, até 8 páginas por vez e até 50 leituras por dia por estabelecimento. Não dependem do plano.
-6. "Pedir ao Jarvas para ler": IA paga pelo Kora, gasta 1 pergunta do dia, PDF até 6 MB, só no plano com o Jarvas.
+6. "Pedir ao Jarvas para ler": IA paga pelo Kora, gasta 1 pergunta livre do dia (10 no Completo, 50 no Avançado), PDF até 6 MB, só no plano com o Jarvas.
 
 ## Perguntas comuns
 
@@ -300,9 +299,9 @@ Colunas de cada modelo:
 - **Posso mandar a foto do cardápio tirada no celular?** Só em PDF. Transforme a foto em PDF e mande pelo cartão "Produtos (cardápio)".
 - **A leitura de foto errou alguns preços, e agora?** Confira na tela de conferência antes de gravar. Se já gravou, corrija na tela de Produtos ou exporte, ajuste a planilha e importe de novo.
 - **Por que não vejo a aba "Importar / Exportar"?** Ela só aparece para o cargo Administrador.
-- **Gerente pode importar?** Pela planilha, não. Pelo Jarvas, sim, mas essa janela ainda não tem botão na tela.
+- **Gerente pode importar?** Pela planilha, não. Pelo Jarvas, sim: no painel do Jarvas, botão "Cadastrar o cardápio pelo PDF", com as permissões "Jarvas, o assistente" e "Cadastro de produtos".
 - **Dá para importar pelo celular?** Não. No Palm o item leva para a versão de computador.
-- **Tem que pagar para usar a leitura por IA?** A leitura do Google não cobra do estabelecimento e não depende do plano. A leitura pelo Jarvas é paga pelo Kora e gasta 1 pergunta do dia do plano.
+- **Tem que pagar para usar a leitura por IA?** A leitura do Google não cobra do estabelecimento e não depende do plano. A leitura pelo Jarvas é paga pelo Kora e gasta 1 pergunta livre do dia do plano.
 - **Minha planilha tem erro em algumas linhas, perco tudo?** Não. Você pode clicar em "Importar só as X válida(s) e corrigir o resto depois".
 - **O estoque da planilha soma com o que já tenho?** Não. Ele substitui pela quantidade da planilha.
 - **Importei o estoque e deu "não está no cardápio".** O nome do produto precisa ser igual ao do cardápio. Importe os produtos primeiro.

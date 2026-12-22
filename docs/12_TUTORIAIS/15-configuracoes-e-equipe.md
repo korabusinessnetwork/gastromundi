@@ -67,6 +67,21 @@ Aqui o dono deixa o sistema com a cara e o jeito do estabelecimento: como é o a
 
 **Se der errado:** o "Salvar" fica apagado se o valor for zero, vazio ou igual ao atual.
 
+## Escolher quem pode usar o Jarvas
+
+**Para quem:** Administrador (e Gerente com a permissão "Configurações").
+**Onde:** Configurações → aba "Geral" → quadro "Quem pode usar o Jarvas". Só no computador, e só no plano com o Jarvas (Completo ou Avançado).
+
+1. Abra a aba **"Geral"**.
+2. No quadro **"Quem pode usar o Jarvas"**, clique em uma das opções:
+   - **"Toda a equipe"**: Administrador, Gerente, Caixa e Garçom perguntam ao Jarvas. É o padrão de quem nunca mexeu. Os avisos continuam só para a gerência.
+   - **"Só a gerência (administrador e gerente)"**: Caixa e Garçom não veem o Jarvas.
+3. Pronto. Salva sozinho, sem botão de salvar. A opção marcada é a que vale.
+4. Para tirar o Jarvas de uma pessoa só, deixe "Toda a equipe" e desligue "Jarvas, o assistente" no cadastro dela (veja "Escolher o cargo e dar uma exceção de acesso a um funcionário").
+
+**Se der errado:** "Não deu para salvar a escolha agora. Tente de novo." → o banco recusou (sem internet ou sem permissão). A opção volta para a anterior. Se as opções aparecem apagadas com "Só o administrador ou o gerente muda esta escolha.", seu cargo não pode mudar.
+**Atenção:** quem já está com o sistema aberto passa a ver a mudança ao sair e entrar de novo (ou recarregar a página). Mesmo antes disso, a pergunta de quem ficou de fora é recusada com "O Jarvas está liberado só para a gerência neste estabelecimento. O administrador muda isso em Configurações." As perguntas livres do dia são do estabelecimento todo: com a equipe toda usando, elas acabam mais rápido.
+
 ## Trocar o nome e o logo do estabelecimento
 
 **Para quem:** só Administrador.
@@ -144,7 +159,7 @@ O que cada cargo faz por padrão (texto do "Guia de Cargos e Permissões"):
 - **Garçom**: Palm pelo celular e cozinha.
 
 **Se der errado:** "Não foi possível salvar: só um administrador pode editar usuários." → só o Administrador salva. O Gerente vê os botões apagados e não consegue mudar.
-**Atenção:** dá para mudar o "Usuário (login)" no Editar, mas a pessoa continua entrando com o login antigo, porque a conta de acesso não muda junto. Se precisar trocar o login, exclua e crie de novo. Cuidado para não mudar o seu próprio cargo.
+**Atenção:** para Caixa e Garçom, "Jarvas, o assistente" já vem ligado quando a aba "Geral" está em "Toda a equipe". Desligue aqui para tirar o Jarvas só dessa pessoa. Com "Só a gerência (administrador e gerente)", a permissão fica apagada no cadastro deles, porque não tem efeito. Dá para mudar o "Usuário (login)" no Editar, mas a pessoa continua entrando com o login antigo, porque a conta de acesso não muda junto. Se precisar trocar o login, exclua e crie de novo. Cuidado para não mudar o seu próprio cargo.
 
 ## Mudar o que cada cargo pode fazer
 
@@ -157,7 +172,7 @@ O que cada cargo faz por padrão (texto do "Guia de Cargos e Permissões"):
 4. A coluna Administrador é travada: ele sempre tem tudo.
 
 **Se der errado:** se aparecer uma mensagem vermelha acima da tabela, a mudança não foi gravada. A mais comum: "Não foi possível salvar: só um administrador pode editar usuários."
-**Atenção:** exceções feitas na pessoa (tutorial anterior) valem por cima do cargo. "Jarvas, o assistente" só funciona para Gerente e Administrador que também tenham "Cadastro de produtos".
+**Atenção:** exceções feitas na pessoa (tutorial anterior) valem por cima do cargo. "Jarvas, o assistente" mostra o Jarvas (perguntas prontas e perguntas ao assistente, e para Gerente e Administrador também os avisos), num plano com o Jarvas (Completo ou Avançado). Nas colunas Caixa e Garçom, a linha do Jarvas fica travada: para esses cargos vale a escolha "Quem pode usar o Jarvas", na aba "Geral". Para cadastrar o cardápio pelo PDF com o Jarvas, a pessoa precisa ser Gerente ou Administrador e ter também "Cadastro de produtos". Desligada, o Jarvas some para a pessoa.
 
 ## Trocar a senha de um funcionário
 
@@ -433,6 +448,7 @@ O passo a passo completo está no tutorial da área de Impressão.
 - **Por que o sistema me deslogou sozinho?** Depois de 30 minutos parado ele avisa e sai. E nenhuma sessão passa de 8 horas.
 - **Como desativo um funcionário que saiu?** Use "Excluir" na aba Usuários. Não existe desativar com volta, e excluir não dá para desfazer.
 - **Mudei o login de um funcionário e ele não consegue entrar. O que houve?** O login de acesso não muda pelo Editar. Ele continua entrando com o login antigo. Para trocar de vez, exclua e crie de novo.
+- **Como deixo o caixa e o garçom usarem o Jarvas?** Em Configurações, "Geral", quadro "Quem pode usar o Jarvas", marque "Toda a equipe". Já vem assim de fábrica. Para fechar, marque "Só a gerência (administrador e gerente)".
 - **Como deixo o caixa ver relatórios?** Em Usuários, ou marque "Relatórios" para o cargo Caixa na tabela "Permissões por cargo", ou dê a exceção só para aquela pessoa em "Editar".
 - **Onde mudo as cores do sistema?** Não muda por aqui. Só o nome e o logo, na aba "Identidade". Cores e layout são da equipe Kora.
 - **Onde coloco CNPJ e endereço?** Em Gestão, "Configuração Fiscal".

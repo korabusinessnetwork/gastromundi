@@ -548,10 +548,78 @@ describe("JarvasPanel, quem vê o Jarvas", () => {
     expect(screen.getByTitle("Jarvas, avisos e sugestões")).toBeInTheDocument();
   });
 
-  it("o caixa não vê o Jarvas", () => {
+  it("o caixa não vê o sino de avisos, nem com a chave ligada (os avisos são da gerência)", () => {
     setAppMock({ currentUser: { id: 9, name: "Caixa", username: "caixa1", role: "caixa", permissions: { ...PERMISSOES, jarvas: true } }, moduloHabilitado: () => true });
     montar();
     expect(screen.queryByTitle("Jarvas, avisos e sugestões")).not.toBeInTheDocument();
+  });
+});
+
+// 20270227: o estabelecimento escolhe em Configurações, Geral, se o Jarvas é de
+// toda a equipe (o padrão) ou só da gerência. Caixa e garçom, com toda a
+// equipe, veem o botão, que abre direto nas perguntas prontas e na conversa,
+// sem os avisos, que são de gestão.
+describe("JarvasPanel, caixa e garçom (20270227)", () => {
+  const PERMISSOES_CAIXA = {
+    pdv: true, palm: true, transferir: true, produtos: false, estoque: false, cozinha: true, clientes: true,
+    relatorio: false, financeiro: false, configuracoes: false, jarvas: false,
+  };
+  const caixa = (extra = {}) => ({ id: 9, name: "Carla", username: "carla", role: "caixa", permissions: PERMISSOES_CAIXA, permissoesOverride: null, ...extra });
+
+  it("com toda a equipe, o caixa vê o botão do Jarvas, que abre direto na conversa, sem a aba Avisos", async () => {
+    setAppMock({ currentUser: caixa(), jarvasPara: "todos", moduloHabilitado: () => true });
+    montar();
+    expect(screen.queryByTitle("Jarvas, avisos e sugestões")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTitle("Jarvas, perguntar"));
+    expect(screen.queryByRole("button", { name: "Avisos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Perguntar ao Jarvas" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Pergunte sobre o seu estabelecimento e o sistema/)).toBeInTheDocument();
+    expect(screen.getByText("perguntas sobre o sistema e o dia")).toBeInTheDocument();
+    // As perguntas prontas seguem as permissões de cada tela: Caixa sim, Vendas não.
+    expect(await screen.findByRole("button", { name: "Caixa" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Como usar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Vendas" })).not.toBeInTheDocument();
+  });
+
+  it("os avisos não são lidos para o caixa, e o cadastro do cardápio pelo PDF não aparece", () => {
+    setAppMock({ currentUser: caixa(), jarvasPara: "todos", moduloHabilitado: () => true });
+    montar();
+    fireEvent.click(screen.getByTitle("Jarvas, perguntar"));
+    expect(buscarInsights).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Cadastrar o cardápio pelo PDF" })).not.toBeInTheDocument();
+  });
+
+  it("o garçom também vê, com toda a equipe", () => {
+    setAppMock({ currentUser: caixa({ id: 10, role: "garcom", username: "gui" }), jarvasPara: "todos", moduloHabilitado: () => true });
+    montar();
+    expect(screen.getByTitle("Jarvas, perguntar")).toBeInTheDocument();
+  });
+
+  it("só a gerência: o caixa não vê o Jarvas, e o gerente continua vendo", () => {
+    setAppMock({ currentUser: caixa(), jarvasPara: "gerencia", moduloHabilitado: () => true });
+    const { rerender } = montar();
+    expect(screen.queryByTitle("Jarvas, perguntar")).not.toBeInTheDocument();
+    setAppMock({ currentUser: gerente, jarvasPara: "gerencia", moduloHabilitado: () => true });
+    redesenhar(rerender);
+    expect(screen.getByTitle("Jarvas, avisos e sugestões")).toBeInTheDocument();
+  });
+
+  it("o caixa com o Jarvas tirado só dele em Usuários não vê", () => {
+    setAppMock({ currentUser: caixa({ permissoesOverride: { jarvas: false } }), jarvasPara: "todos", moduloHabilitado: () => true });
+    montar();
+    expect(screen.queryByTitle("Jarvas, perguntar")).not.toBeInTheDocument();
+  });
+
+  it("enquanto a configuração do estabelecimento não chegou, o caixa não vê", () => {
+    setAppMock({ currentUser: caixa(), jarvasPara: null, moduloHabilitado: () => true });
+    montar();
+    expect(screen.queryByTitle("Jarvas, perguntar")).not.toBeInTheDocument();
+  });
+
+  it("no plano sem o módulo jarvas, o caixa não vê, nem com toda a equipe", () => {
+    setAppMock({ currentUser: caixa(), jarvasPara: "todos", moduloHabilitado: (m) => m !== MODULOS.JARVAS });
+    montar();
+    expect(screen.queryByTitle("Jarvas, perguntar")).not.toBeInTheDocument();
   });
 });
 

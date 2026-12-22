@@ -32,6 +32,14 @@ import { avisarSentry } from "./sentry.ts";
 /** Papéis aceitos por função — o mesmo gate que a tela já aplica. */
 export const PAPEIS_ADMIN = ["admin"] as const;
 export const PAPEIS_GERENCIA = ["admin", "gerente"] as const;
+/**
+ * Quem pode chegar às portas do Jarvas (20270227): a equipe do
+ * estabelecimento. Serve só para a conferência do cadastro ativo; a decisão
+ * por cargo é a escolha do estabelecimento (config 'jarvas_para'), conferida
+ * em decidirPortasDoJarvas e, de verdade, no banco (jarvas_portas_do_login,
+ * pela jarvas_consumir_pergunta). Nunca 'plataforma'.
+ */
+export const PAPEIS_JARVAS = ["admin", "gerente", "caixa", "garcom"] as const;
 export const PAPEIS_IMPORTACAO = ["plataforma", "admin"] as const;
 /** Só o Console da Plataforma — criar estabelecimento não é ação de cliente. */
 export const PAPEIS_PLATAFORMA = ["plataforma"] as const;
@@ -103,13 +111,36 @@ export const ERRO_SEM_ESTABELECIMENTO_JARVAS = "O assistente só responde dentro
 export const ERRO_PLANO_SEM_JARVAS = "O plano do estabelecimento não inclui o Jarvas.";
 export const ERRO_MENSALIDADE_JARVAS =
   "O estabelecimento está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
-export const ERRO_CARGO_JARVAS = "Só o administrador ou o gerente conversam com o Jarvas.";
+// 20270227: a recusa por cargo só acontece quando o estabelecimento deixou o
+// Jarvas para a gerência; a frase diz onde mudar.
+export const ERRO_CARGO_JARVAS =
+  "O Jarvas está liberado só para a gerência neste estabelecimento. O administrador muda isso em Configurações.";
 export const ERRO_SEM_PERMISSAO_JARVAS =
   "Seu usuário não tem a permissão Jarvas. O administrador libera em Configurações, Usuários.";
 const ERRO_PORTAS_SEM_LEITURA = "Não deu para conferir o acesso ao Jarvas agora. Tente de novo em instantes.";
 
 /** Cargos com a permissão Jarvas ligada por padrão (src/constants/roles.js). */
 export const CARGOS_COM_JARVAS_POR_PADRAO = ["admin", "gerente"] as const;
+
+/**
+ * Cargos da equipe que o estabelecimento libera ou não, pela escolha
+ * 'jarvas_para' (20270227). Para eles a matriz por cargo não decide: o
+ * controle do cargo é a própria escolha.
+ */
+export const CARGOS_DA_EQUIPE_NO_JARVAS = ["caixa", "garcom"] as const;
+
+/** Quem pode usar o Jarvas no estabelecimento: "todos" ou "gerencia". */
+export type JarvasPara = "todos" | "gerencia";
+
+/**
+ * A escolha gravada em config.jarvas_para, como o banco lê
+ * (`value #>> '{}'`): só o texto "gerencia" fecha; ausente, nulo ou torto é
+ * "todos", o padrão. Igual a jarvasParaValido de
+ * src/features/jarvas/regras/quemUsaOJarvas.js (um teste cobra os dois).
+ */
+export function lerJarvasPara(valor: unknown): JarvasPara {
+  return valor === "gerencia" ? "gerencia" : "todos";
+}
 
 const ehObjetoSimples = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -135,15 +166,29 @@ export function permissaoJarvasEfetiva(
   return (CARGOS_COM_JARVAS_POR_PADRAO as readonly string[]).includes(papel);
 }
 
+/**
+ * A permissão Jarvas de caixa e garçom quando o estabelecimento deixou o
+ * Jarvas para toda a equipe (20270227): a exceção da própria pessoa decide
+ * quando existe; sem ela, libera. A matriz por cargo não entra.
+ */
+export function permissaoJarvasDaEquipe(perfil: (PerfilChamador & { permissions?: unknown }) | null | undefined): boolean {
+  const pessoa = perfil?.permissions;
+  if (ehObjetoSimples(pessoa) && temChave(pessoa, "jarvas")) return ehSim(pessoa.jarvas);
+  return true;
+}
+
 export type DecisaoDasPortas = { segue: true } | { segue: false; status: number; mensagem: string };
 
 /**
- * Decide as portas do Jarvas na função de borda, depois do cargo
- * (decidirAcesso): o plano do estabelecimento com o módulo jarvas
- * (`tenant_atual_tem_modulo('jarvas')`) e a permissão Jarvas efetiva. Falha
- * fechado: a leitura que falha não libera (503, sem gastar a pergunta), e só
- * o `true` da leitura do plano abre a porta. A leitura da permissão do cargo
- * só pesa quando é ela que decide (o funcionário sem a chave).
+ * Decide as portas do Jarvas na função de borda, depois do cadastro ativo
+ * (decidirAcesso com PAPEIS_JARVAS): o plano do estabelecimento com o módulo
+ * jarvas (`tenant_atual_tem_modulo('jarvas')`), o cargo pela escolha do
+ * estabelecimento (`jarvas_para`, 20270227) e a permissão Jarvas efetiva.
+ * Falha fechado: a leitura que falha não libera (503, sem gastar a pergunta),
+ * e só o `true` da leitura do plano abre a porta. Cada leitura só pesa quando
+ * é ela que decide: a matriz do cargo, para a gerência sem a chave na pessoa;
+ * a escolha do estabelecimento, para caixa e garçom. É a mesma regra de
+ * jarvas_portas_do_login, que confere de novo ao contar a pergunta.
  */
 export function decidirPortasDoJarvas(p: {
   perfil: (PerfilChamador & { permissions?: unknown }) | null | undefined;
@@ -151,9 +196,21 @@ export function decidirPortasDoJarvas(p: {
   erroDoPlano: unknown;
   matrizDoCargo: unknown;
   erroDaMatriz: unknown;
+  jarvasPara?: unknown;
+  erroDoJarvasPara?: unknown;
 }): DecisaoDasPortas {
   if (p.erroDoPlano) return { segue: false, status: 503, mensagem: ERRO_PORTAS_SEM_LEITURA };
   if (p.planoTemJarvas !== true) return { segue: false, status: 403, mensagem: ERRO_PLANO_SEM_JARVAS };
+  const papel = typeof p.perfil?.role === "string" ? p.perfil.role : "";
+  if ((CARGOS_DA_EQUIPE_NO_JARVAS as readonly string[]).includes(papel)) {
+    if (p.erroDoJarvasPara) return { segue: false, status: 503, mensagem: ERRO_PORTAS_SEM_LEITURA };
+    if (lerJarvasPara(p.jarvasPara) !== "todos") return { segue: false, status: 403, mensagem: ERRO_CARGO_JARVAS };
+    if (!permissaoJarvasDaEquipe(p.perfil)) return { segue: false, status: 403, mensagem: ERRO_SEM_PERMISSAO_JARVAS };
+    return { segue: true };
+  }
+  if (!(PAPEIS_GERENCIA as readonly string[]).includes(papel)) {
+    return { segue: false, status: 403, mensagem: ERRO_SEM_PERMISSAO_JARVAS };
+  }
   const pessoa = p.perfil?.permissions;
   const decidePelaPessoa = ehObjetoSimples(pessoa) && temChave(pessoa, "jarvas");
   if (!decidePelaPessoa && p.erroDaMatriz) return { segue: false, status: 503, mensagem: ERRO_PORTAS_SEM_LEITURA };

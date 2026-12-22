@@ -27,6 +27,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Quando você digita, o Jarvas procura antes a pergunta pronta parecida e mostra Você quis dizer. Só manda a pergunta à IA depois que você confirma, e diz quantas perguntas livres ainda restam no dia." },
       { tipo: "melhoria", texto: "O plano Completo passa a ter o Jarvas, com 10 perguntas livres por dia, e o Avançado tem 50. Os outros planos ficam sem o Jarvas." },
       { tipo: "melhoria", texto: "O Jarvas e o sino aparecem só para o administrador e o gerente com a permissão Jarvas. A tela de Usuários explica o que essa permissão mostra." },
+      { tipo: "novo", texto: "Nas Configurações, na aba Geral, o dono escolhe quem pode usar o Jarvas: toda a equipe ou só a gerência. Começa liberado para toda a equipe. O caixa e o garçom fazem perguntas nas telas do computador, sem os avisos, que continuam com a gerência." },
       { tipo: "novo", texto: "O botão Cadastrar o cardápio pelo PDF aparece no painel do Jarvas." },
       { tipo: "melhoria", texto: "Trocar de pessoa no computador, ou sair, limpa a conversa do Jarvas." },
       { tipo: "corrigido", texto: "Na comanda, o sino do Jarvas não cobre mais o botão Finalizar comanda." },

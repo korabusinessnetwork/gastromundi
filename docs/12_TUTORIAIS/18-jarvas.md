@@ -1,42 +1,73 @@
 # Jarvas, o assistente
 
-O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando, diferença no caixa, contas vencidas, resumo da semana) e, para a gerência, responde perguntas sobre os números da casa e sobre como usar as telas.
+O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando, diferença no caixa, contas vencidas, resumo da semana), responde na hora as perguntas prontas sobre os números da casa e sobre como usar as telas, e, quando a pergunta foge disso, consulta a inteligência artificial depois que você confirma. Pelo painel dele também dá para cadastrar o cardápio a partir de um PDF.
 
-**Quem usa:** os avisos aparecem para todo mundo que entra nas telas do computador (Administrador, Gerente, Caixa, Garçom), mas cada cargo vê avisos diferentes. Fazer perguntas ao Jarvas é só para **Administrador** e **Gerente**.
-**Onde fica:** botão redondo com o ícone de brilho no canto de baixo, à direita, em todas as telas do computador (endereços que começam com /app). Não tem item no menu lateral.
+**Quem usa:** num estabelecimento com plano **Completo** ou **Avançado**, **Administrador** e **Gerente** com a permissão **"Jarvas, o assistente"** ligada e, quando o estabelecimento deixa o Jarvas para **"Toda a equipe"** (o padrão), também **Caixa** e **Garçom**. Caixa e Garçom usam as perguntas prontas e a conversa, sem os avisos, que são da gerência. Para quem fica de fora (plano sem o Jarvas, pessoa com a permissão desligada, ou Caixa e Garçom com "Só a gerência") o botão do Jarvas nem aparece.
+**Onde fica:** botão redondo com o ícone de brilho no canto de baixo, à direita, nas telas do computador (endereços que começam com /app). Não tem item no menu lateral.
 **Computador ou celular:** computador. As telas do computador também abrem no navegador do celular ou do tablet, e ali o botão aparece. No Palm do celular (abas "Pedido", "Comandas", "Painel" e "Mais") o Jarvas não aparece.
+
+## Saber quem pode usar o Jarvas
+
+**Para quem:** dono e gerente.
+**Onde:** vale para todo o sistema.
+
+1. **Escolha do estabelecimento:** em "Configurações", aba "Geral", quadro **"Quem pode usar o Jarvas"**. Com **"Toda a equipe"** (o padrão), Administrador, Gerente, Caixa e Garçom usam. Com **"Só a gerência (administrador e gerente)"**, só Administrador e Gerente. Veja "Escolher quem pode usar o Jarvas".
+2. **Permissão:** a pessoa precisa ter **"Jarvas, o assistente"** ligada em "Configurações", aba "Usuários". Ela já vem ligada para Administrador e Gerente, e para Caixa e Garçom quando a escolha é "Toda a equipe". Se o administrador desligar no cadastro de uma pessoa, o botão some só para ela.
+3. **Plano:** o estabelecimento precisa estar no plano **Completo** (o pacote de R$ 89,90) ou **Avançado**. Os planos Básico, Simples, Médio e Alto não têm o Jarvas.
+4. **Perguntas livres do dia, pelo plano:** Completo tem **10** por dia. Avançado tem **50** por dia, divididas por toda a equipe que usa. Avisos, perguntas prontas e o "Você quis dizer" não gastam e não têm limite.
+5. **Avisos:** só Administrador e Gerente veem a aba "Avisos" e o número em cima do botão.
+6. Para cadastrar o cardápio pelo PDF, a pessoa precisa ser Gerente ou Administrador e ter também a permissão **"Cadastro de produtos"**.
+
+**Se der errado:** se o botão não aparece logo depois de entrar, espere o sistema terminar de carregar. Ele só aparece quando o estabelecimento já carregou.
+**Atenção:** quem decide o plano é a Kora. Para trocar de plano, fale com o suporte.
+
+## Escolher quem pode usar o Jarvas
+
+**Para quem:** Administrador (e Gerente com a permissão "Configurações").
+**Onde:** "Configurações" → aba "Geral" → quadro "Quem pode usar o Jarvas". Só no computador, e só no plano com o Jarvas.
+
+1. No menu lateral, clique em **"Configurações"** e abra a aba **"Geral"**.
+2. No quadro **"Quem pode usar o Jarvas"**, clique em uma das opções:
+   - **"Toda a equipe"**: Administrador, Gerente, Caixa e Garçom perguntam ao Jarvas. Os avisos continuam só para a gerência. É assim que vem de fábrica.
+   - **"Só a gerência (administrador e gerente)"**: Caixa e Garçom não veem o Jarvas.
+3. Pronto. Salva sozinho, sem botão de salvar. A opção marcada é a que vale.
+4. Para tirar o Jarvas de uma pessoa só, deixe "Toda a equipe" e, em "Configurações", aba "Usuários", clique em **"Editar"** na linha dela e desligue **"Jarvas, o assistente"** em "Acesso deste funcionário". Depois clique em **"Salvar Alterações"**.
+
+**Se der errado:** "Não deu para salvar a escolha agora. Tente de novo." → o banco recusou a gravação (sem internet ou sem permissão), e a opção volta para a anterior. Se as opções aparecem apagadas com "Só o administrador ou o gerente muda esta escolha.", o seu cargo não pode mudar. Se o quadro não aparece, o plano não tem o Jarvas.
+**Atenção:** quem já está com o sistema aberto vê a mudança ao sair e entrar de novo. Mesmo antes, a pergunta de quem ficou de fora é recusada com "O Jarvas está liberado só para a gerência neste estabelecimento. O administrador muda isso em Configurações." As perguntas livres do dia são do estabelecimento todo: com a equipe toda usando, elas acabam mais rápido.
 
 ## Abrir o Jarvas
 
-**Para quem:** todos que usam as telas do computador.
+**Para quem:** quem pode usar o Jarvas (veja "Saber quem pode usar o Jarvas").
 **Onde:** canto de baixo, à direita, de qualquer tela do computador.
 
-1. Procure o botão redondo no canto de baixo da tela, à direita. Ao passar o mouse aparece "Jarvas, avisos e sugestões".
+1. Procure o botão redondo no canto de baixo da tela, à direita. Ao passar o mouse aparece "Jarvas, avisos e sugestões" (para Administrador e Gerente) ou "Jarvas, perguntar" (para Caixa e Garçom).
 2. Se o botão estiver colorido e com um número em cima, existem avisos novos. O número é quantos avisos você ainda não marcou como lidos (acima de 99 aparece "99+").
 3. Clique no botão. Abre um painel do lado direito com o título **Jarvas** e "avisos e sugestões".
-4. Para fechar, clique no X no alto do painel ou clique fora dele, na parte escura da tela.
+4. No alto do painel ficam as abas **"Avisos"** e **"Perguntar ao Jarvas"**. Logo abaixo, para quem pode, aparece o botão **"Cadastrar o cardápio pelo PDF"**.
+5. Para fechar, clique no X no alto do painel ou clique fora dele, na parte escura da tela.
+6. Para Caixa e Garçom, o painel abre direto nas perguntas, com "perguntas sobre o sistema e o dia" abaixo do título, sem as abas e sem o número de avisos.
 
-**Se der errado:** se o painel abrir mostrando "Carregando…" por muito tempo, feche e abra de novo. Se aparecer "Tudo em ordem por aqui. O Jarvas avisa quando algo merecer atenção.", não há aviso aberto para o seu cargo.
-**Atenção:** no Palm do celular o botão não existe. Para ver os avisos pelo celular, abra uma tela do computador (por exemplo pela aba "Mais", nas funções que abrem a tela do computador).
+**Se der errado:** se o painel abrir mostrando "Carregando…" por muito tempo, feche e abra de novo. Se aparecer "Tudo em ordem por aqui. O Jarvas avisa quando algo merecer atenção.", não há aviso aberto.
+**Atenção:** no Palm do celular o botão não existe.
 
 ## Ler os avisos do painel
 
-**Para quem:** todos que usam as telas do computador.
-**Onde:** painel do Jarvas, aba "Avisos" (a gerência vê duas abas; os outros cargos veem a lista direto).
+**Para quem:** Administrador e Gerente com a permissão Jarvas. Caixa e Garçom não veem os avisos.
+**Onde:** painel do Jarvas, aba **"Avisos"**.
 
 1. Abra o Jarvas.
-2. Se você for gerente ou administrador, confira que a aba **"Avisos"** está selecionada.
+2. Confira que a aba **"Avisos"** está selecionada. Ela é a que abre primeiro.
 3. Cada aviso mostra, no alto: o tipo ("Insight", "Alerta" ou "Sugestão"), a área (estoque, caixa, pedidos, vendas, financeiro) e há quanto tempo apareceu ("agora", "15min", "3h", "2d").
 4. A cor da faixa diz a gravidade: azul é informação, amarelo é atenção, vermelho é grave.
 5. Leia o título e o texto. O texto já diz o produto, o valor ou a pessoa envolvida.
 6. Os avisos mais novos ficam em cima. Aviso já lido fica um pouco mais apagado.
 
 **Se der errado:** se um aviso some sozinho da lista, é porque a situação se resolveu (o produto foi reposto, a conta foi paga) ou outro gerente resolveu em outro aparelho. A lista se atualiza sozinha.
-**Atenção:** Caixa e Garçom só veem os avisos de estoque. Diferença de caixa, cancelamentos, contas vencidas, resumo da semana e o convite do estoque só aparecem para Gerente e Administrador.
 
 ## Usar o botão de ação de um aviso
 
-**Para quem:** Gerente e Administrador (os outros cargos podem ver o botão, mas a tela de destino costuma ser bloqueada para eles).
+**Para quem:** Administrador e Gerente com a permissão Jarvas. Caixa e Garçom não veem os avisos.
 **Onde:** dentro de cada aviso, botão com seta à esquerda.
 
 1. Abra o Jarvas e encontre o aviso.
@@ -50,7 +81,7 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
 
 ## Marcar um aviso como lido
 
-**Para quem:** Gerente e Administrador.
+**Para quem:** Administrador e Gerente com a permissão Jarvas. Caixa e Garçom não veem os avisos.
 **Onde:** dentro de cada aviso novo, ícone de visto, à direita.
 
 1. Abra o Jarvas.
@@ -59,11 +90,10 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
 4. Ele sai da lista quando a situação se resolver, quando você clicar no botão de ação ou quando descartar.
 
 **Se der errado:** se o aviso volta a aparecer como novo, o Jarvas achou novidade na mesma situação, por exemplo mais um produto zerado. Leia de novo.
-**Atenção:** para Caixa e Garçom o ícone aparece, mas o sistema não grava. O aviso volta como novo na próxima vez que o painel abrir.
 
 ## Descartar um aviso
 
-**Para quem:** Gerente e Administrador.
+**Para quem:** Administrador e Gerente com a permissão Jarvas. Caixa e Garçom não veem os avisos.
 **Onde:** dentro de cada aviso, ícone de lixeira, à direita.
 
 1. Abra o Jarvas.
@@ -74,11 +104,9 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
    - Diferença de um fechamento e cancelamentos de um operador na semana: não volta, a não ser que entre um cancelamento novo na mesma semana.
    - Convite "Comece a acompanhar o estoque": não volta nunca.
 
-**Se der errado:** como no "Marcar como lido", para Caixa e Garçom o descarte não é gravado e o aviso volta.
-
 ## Conhecer os avisos que o Jarvas manda sozinho
 
-**Para quem:** Gerente e Administrador (para saber o que esperar). Caixa e Garçom veem só os de estoque.
+**Para quem:** Administrador e Gerente com a permissão Jarvas. Caixa e Garçom não veem os avisos.
 **Onde:** painel do Jarvas, aba "Avisos".
 
 1. **Sem estoque** (vermelho): produto controlado que zerou. Ex.: "Sem estoque: Coca lata". Botão "Repor estoque".
@@ -92,7 +120,7 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
 9. **Resumo da semana**: faturamento previsto, produto em alta e produto em queda. No máximo um por semana.
 10. **Comece a acompanhar o estoque**: convite que aparece quando nenhum produto tem contagem ou entrada registrada.
 
-**Atenção:** a análise (itens 1, 2, 3 e 5 a 10) roda quando um Gerente ou Administrador abre o sistema, no máximo uma vez a cada 6 horas em cada aparelho. Se ninguém da gerência entrar, esses avisos não são atualizados. Os avisos do item 4 e o "Sem estoque" ou "Estoque baixo" de um produto podem chegar na hora da venda, feita por qualquer cargo. Com a mensalidade vencida o Jarvas não analisa.
+**Atenção:** a análise (itens 1, 2, 3 e 5 a 10) roda quando um Gerente ou Administrador abre o sistema, no máximo uma vez a cada 6 horas em cada aparelho. Se ninguém da gerência entrar, esses avisos não são atualizados. Os avisos do item 4 e o "Sem estoque" ou "Estoque baixo" de um produto podem chegar na hora da venda, feita por qualquer cargo, mas só quem vê o Jarvas lê. Com a mensalidade vencida o Jarvas não analisa.
 
 ## Começar a receber avisos de estoque
 
@@ -107,39 +135,92 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
 
 **Atenção:** o Jarvas só avisa de produto que já teve entrada, contagem, ajuste ou importação de estoque. Produto sem nenhum registro não gera aviso, mesmo com saldo zero.
 
-## Fazer uma pergunta ao Jarvas
+## Usar as perguntas prontas
 
-**Para quem:** Administrador e Gerente.
-**Onde:** painel do Jarvas, aba **"Perguntar ao Jarvas"**.
+**Para quem:** quem pode usar o Jarvas.
+**Onde:** painel do Jarvas, aba **"Perguntar ao Jarvas"**, menu no alto. Para Caixa e Garçom, o painel já abre nas perguntas.
 
-1. Abra o Jarvas.
-2. Clique na aba **"Perguntar ao Jarvas"**.
-3. Clique na caixa "Pergunte ao Jarvas…" e escreva a pergunta. Ex.: "Como foram as vendas esta semana?", "Quanto tem na gaveta agora?", "Quanto entrou no Pix hoje?", "O que vence esta semana?", "Como faço uma sangria?".
-4. Aperte Enter ou clique no botão de enviar (avião de papel).
-5. Aparece "Jarvas está analisando…". Espere a resposta.
-6. Pode continuar a conversa. O Jarvas lembra as últimas mensagens desta conversa.
+1. Abra o Jarvas e clique na aba **"Perguntar ao Jarvas"** (Caixa e Garçom pulam este passo).
+2. No alto aparecem os assuntos: **"Vendas"**, **"Caixa"**, **"Estoque"**, **"Contas"** e **"Como usar"**. Cada pessoa vê só os assuntos das telas que ela abre: o Caixa, por padrão, vê "Caixa" e "Como usar". Clique num deles.
+3. Em "Vendas", escolha o período nos botões **"Hoje"**, **"Ontem"**, **"Esta semana"** ou **"Este mês"** (os mesmos do Painel).
+4. Clique na pergunta que você quer. Exemplos:
+   - Vendas: "Quanto vendi hoje?", "Hoje vendi mais que na última sexta?", "Qual o ticket médio de hoje?", "Como os clientes pagaram hoje?", "Qual o horário de pico de hoje?", "O que mais vendeu hoje?", "Qual o melhor dia do mês e a média?", "Quantos cancelamentos hoje?", "Quanto dei de desconto hoje?".
+   - Caixa: "O caixa está aberto?", "Quanto tem na gaveta?", "Quantas comandas estão abertas?".
+   - Estoque: "O que está acabando?", "O que está zerado?".
+   - Contas: "Tenho conta vencida?", "O que vence nos próximos 7 dias?".
+   - Como usar: "Como abro o caixa?", "Como fecho o caixa?", "Como faço uma retirada ou ponho troco?", "Como cadastro um produto ou tiro do cardápio?", "Como dou desconto?", "Como cancelo um item, uma comanda ou uma venda paga?", "Como dou entrada no estoque?", "Como crio um usuário e mudo o que ele acessa?", "O que você sabe fazer?".
+5. A resposta aparece na hora, com os números de verdade da casa. Não gasta pergunta e não tem limite.
+6. Quando a resposta tem um botão como **"Ver no Painel"**, **"Ver em Relatório"**, **"Ver na Frente de Caixa"**, **"Ver no Estoque"** ou **"Ver no Financeiro"**, clique para abrir a tela de onde veio o número.
+
+**Se der errado:**
+- "Buscando os números…": espere um instante. As perguntas que dependem dos números ficam apagadas até chegar.
+- "Não consegui ler os números agora." com o botão **"Tentar de novo"**: clique para ler de novo.
+- "Os números ainda não estão disponíveis por aqui. As perguntas de Como usar já funcionam.": a atualização do banco ainda não chegou ao seu estabelecimento. Use "Como usar" e confira os números direto nas telas.
+**Atenção:** cada pessoa só vê os assuntos e as perguntas das telas que ela pode abrir. Sem a permissão Relatórios, não aparece "Vendas". Sem Frente de Caixa, não aparece "Caixa". Sem Estoque, não aparece "Estoque". Sem Financeiro, não aparece "Contas".
+
+## Escrever uma pergunta e escolher em "Você quis dizer"
+
+**Para quem:** quem pode usar o Jarvas (Administrador e Gerente com a permissão Jarvas e, com "Toda a equipe", também Caixa e Garçom).
+**Onde:** aba "Perguntar ao Jarvas", campo "Escreva a sua pergunta…".
+
+1. Clique no campo **"Escreva a sua pergunta…"** no pé do painel e escreva do seu jeito. Ex.: "quanto entrou no pix ontem", "o que preciso repor", "tem conta atrasada".
+2. Aperte Enter ou clique no botão de enviar (avião de papel).
+3. Antes de gastar qualquer coisa, o Jarvas procura nas perguntas prontas. Se achar, mostra **"Você quis dizer:"** com até 3 perguntas prontas.
+4. Clique na que é a sua. A resposta aparece na hora, sem gastar.
+5. Se nenhuma serve, clique em **"Nenhuma destas, perguntar ao Jarvas"**. Aí vira pergunta livre (próximo tutorial).
+6. Depois de uma resposta pronta, dá para continuar curto: "e ontem?", "e o mês?". O Jarvas repete a mesma pergunta com o novo período.
+
+**Se der errado:**
+- "Não entendi. Escreva a sua pergunta com palavras, em português, ou toque numa pergunta pronta acima.": você mandou só emoji ou sinais. Escreva com palavras.
+- Se a pergunta for de outro assunto, aparece "Só consigo ajudar com o seu estabelecimento e com o sistema, como vendas, caixa, estoque, cardápio, equipe e o uso das telas. Pergunte sobre isso que eu respondo." Não gasta. Se era sobre o seu negócio, clique em **"Era sobre o seu negócio? Perguntar ao Jarvas"**.
+- "Oi", "bom dia" e "obrigado" recebem uma frase curta, sem gastar.
+
+## Fazer uma pergunta livre ao Jarvas
+
+**Para quem:** quem pode usar o Jarvas (Administrador e Gerente com a permissão Jarvas e, com "Toda a equipe", também Caixa e Garçom).
+**Onde:** aba "Perguntar ao Jarvas".
+
+1. Escreva a pergunta no campo **"Escreva a sua pergunta…"** e envie. Ex.: "por que vendi menos esta semana?", "que promoção posso fazer para a terça?".
+2. Se o Jarvas não achar pergunta pronta parecida, ou se você clicou em "Nenhuma destas, perguntar ao Jarvas", ele pergunta antes: **"Perguntar ao Jarvas? Restam N perguntas livres hoje."**
+3. Clique em **"Sim, perguntar"** para mandar à inteligência artificial, ou em **"Agora não"** para desistir ("Tudo bem, a pergunta não foi enviada.").
+4. Aparece "Pergunta enviada ao Jarvas." e depois "Jarvas está analisando…". Espere a resposta.
+5. Pode continuar a conversa. O Jarvas lembra as últimas perguntas livres desta conversa.
 
 **Se der errado:** veja o tutorial "Resolver quando o Jarvas não responde".
-**Atenção:** cada pergunta respondida gasta uma do limite do dia, inclusive pergunta de outro assunto e cumprimento. A pergunta pode ter até 1.000 letras. A conversa não fica guardada: ao recarregar a página ou sair do sistema ela some.
+**Atenção:** só a pergunta livre confirmada gasta. Se a inteligência artificial achar que é outro assunto, a pergunta conta mesmo assim. A pergunta pode ter até 1.000 letras. A conversa não fica guardada: ao recarregar a página, sair do sistema ou trocar de pessoa ela some.
 
-## Entender o limite de perguntas do dia
+## Ver quantas perguntas livres restam
 
-**Para quem:** Administrador e Gerente.
-**Onde:** painel do Jarvas, aba "Perguntar ao Jarvas".
+**Para quem:** quem pode usar o Jarvas (Administrador e Gerente com a permissão Jarvas e, com "Toda a equipe", também Caixa e Garçom).
+**Onde:** aba "Perguntar ao Jarvas".
 
-1. O limite é do estabelecimento, não de cada pessoa. Todos os gerentes e administradores dividem o mesmo número.
-2. O número vem do plano. Hoje todos os planos vêm com 30 perguntas por dia.
-3. O dia vira à meia-noite, horário de Brasília. Aí o limite volta inteiro.
-4. Contam no limite: resposta normal, pergunta de outro assunto, pergunta recusada e resposta vazia.
-5. Não contam: quando o Jarvas está fora do ar, quando falha a conexão ou quando ele não consegue ler os números. Nesses casos a pergunta volta para o limite.
-6. Quando acaba, aparece: "O estabelecimento já fez as 30 perguntas de hoje que o plano inclui. Amanhã libera de novo."
+1. O número aparece na confirmação, antes de mandar: **"Perguntar ao Jarvas? Restam 7 perguntas livres hoje."** (ou "Resta 1 pergunta livre hoje.").
+2. Para ver sem gastar, mande uma pergunta livre e, na confirmação, leia o número e clique em **"Agora não"**.
+3. O limite é do estabelecimento, não de cada pessoa. Todos os gerentes e administradores dividem o mesmo número.
+4. O tamanho vem do plano: **Completo, 10 por dia. Avançado, 50 por dia.**
+5. O dia vira à meia-noite, horário de Brasília. Aí o limite volta inteiro.
+6. Quando acaba, aparece acima do campo de texto: "As 10 perguntas livres de hoje acabaram. As perguntas prontas continuam liberadas, e amanhã libera de novo." Os botões de perguntar ao Jarvas ficam apagados, mas o menu de perguntas prontas continua funcionando.
+7. Não contam no limite: perguntas prontas, "Você quis dizer", cumprimento, recusa de outro assunto e as falhas do servidor (fora do ar, sem conexão, sem leitura dos números). Nas falhas a pergunta volta para o limite.
 
-**Se der errado:** se aparecer "O plano do estabelecimento não inclui perguntas ao Jarvas.", o plano está com zero perguntas. Fale com o suporte para mudar o plano.
-**Atenção:** a tela não mostra quantas perguntas ainda faltam. Você só fica sabendo quando acabar. A leitura de cardápio em PDF pelo Jarvas, quando existir na tela, também gasta deste mesmo limite.
+**Se der errado:** se a confirmação diz só "Perguntar ao Jarvas? Usa uma das perguntas livres de hoje.", sem o número, o sistema não conseguiu ler a contagem agora (ou a atualização do banco ainda não chegou). A pergunta funciona do mesmo jeito.
+**Atenção:** a leitura do cardápio em PDF com o botão "Pedir ao Jarvas para ler" também gasta 1 deste mesmo limite.
+
+## Perguntar como usar o sistema
+
+**Para quem:** quem pode usar o Jarvas (Administrador e Gerente com a permissão Jarvas e, com "Toda a equipe", também Caixa e Garçom).
+**Onde:** aba "Perguntar ao Jarvas", assunto **"Como usar"**, ou o campo de texto.
+
+1. Para as tarefas mais comuns, clique em **"Como usar"** e na pergunta (abrir e fechar caixa, retirada ou troco, cadastrar produto, desconto, cancelar, entrada no estoque, criar usuário). A resposta vem na hora, de graça, com o caminho na tela e o nome dos botões.
+2. Para outra dúvida, escreva do seu jeito. Ex.: "como faço uma sangria?", "como transfiro uma comanda?", "como emito nota?".
+3. Se aparecer "Você quis dizer:" com a pergunta certa, clique nela. Não gasta.
+4. Se não houver pergunta pronta, confirme com **"Sim, perguntar"**. O Jarvas responde com o passo a passo destes tutoriais, em passos numerados e com os nomes que aparecem na tela. Isso usa 1 pergunta livre.
+5. Faça o que ele explicou pelas telas. O Jarvas não faz nada no sistema por você.
+
+**Atenção:** quando o tutorial diz que algo ainda não funciona ou depende de cargo, plano ou configuração, o Jarvas também avisa. Se a função não está nos tutoriais, ele diz que não tem a informação e sugere procurar pelo nome no menu ou falar com o suporte.
 
 ## Saber o que o Jarvas sabe e o que não sabe
 
-**Para quem:** Administrador e Gerente.
+**Para quem:** quem pode usar o Jarvas (Administrador e Gerente com a permissão Jarvas e, com "Toda a equipe", também Caixa e Garçom).
 **Onde:** aba "Perguntar ao Jarvas".
 
 1. **Ele sabe (números de verdade, lidos na hora):**
@@ -149,29 +230,48 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
    - Contas a pagar e a receber vencidas e que vencem nos próximos 7 dias (até 10 na lista).
    - Estoque crítico: até 30 produtos no mínimo ou zerados.
    - Os avisos abertos do Jarvas.
-2. **Ele explica o uso destas telas:** abrir e fechar caixa, sangria e suprimento ("Retirar / Colocar Dinheiro"), vender, cancelar item, comanda ou venda paga, desconto, estoque, cadastro de produtos, relatórios, usuários e permissões, assinatura, delivery, gestão, painel, clientes e o próprio Jarvas.
-3. **Ele também ajuda com gestão do dia a dia:** preço, custo e margem, compras, equipe e escala, cardápio e promoções.
-4. **Ele não sabe:** dados de clientes, mesas e comandas abertas agora, pedidos da cozinha, detalhe de cada pedido de delivery, ficha técnica e custo real dos produtos, notas fiscais, dias antigos fora dos períodos acima, e telas que não estão na lista do item 2. Nesses casos ele diz que não tem a informação.
-5. **Ele não faz nada no sistema:** não muda preço, estoque, caixa nem cadastro. Ele informa e sugere, quem faz é você pelas telas.
-6. **Ele não responde outros assuntos:** poema, piada, notícia, política, receita de saúde, conselho jurídico, tarefa escolar. Responde: "Só consigo ajudar com o seu estabelecimento e com o sistema, como vendas, caixa, estoque, cardápio, equipe e o uso das telas. Pergunte sobre isso que eu respondo."
+   - Quantas comandas estão abertas (só pela pergunta pronta "Quantas comandas estão abertas?").
+2. **Ele explica o uso do sistema:** pelo guia das telas e pelos trechos destes tutoriais.
+3. **Ele também ajuda com gestão do dia a dia:** preço, custo e margem, compras, equipe e escala, cardápio e promoções (pergunta livre).
+4. **Ele não sabe:** dados de clientes, pedidos da cozinha, detalhe de cada pedido de delivery, ficha técnica e custo real dos produtos, notas fiscais e dias antigos fora dos períodos acima. Nesses casos ele diz que não tem a informação.
+5. **Ele não faz nada no sistema:** não muda preço, estoque, caixa nem cadastro. Ele informa e sugere, quem faz é você pelas telas. A única exceção é o cadastro do cardápio pelo PDF, que você confere e confirma.
+6. **Ele não responde outros assuntos:** poema, piada, notícia, política, receita de saúde, conselho jurídico, tarefa escolar.
 
-**Atenção:** o Jarvas só mostra o que o seu usuário pode ver. Se você não tem a permissão Relatórios, ele não fala de vendas nem fechamentos. Sem Frente de Caixa, não fala do caixa. Sem Financeiro, não fala de contas. Sem Estoque, não fala de estoque. Ele avisa que é falta de permissão, que o administrador libera em "Configurações", aba "Usuários".
+**Atenção:** o Jarvas só mostra o que o seu usuário pode ver. Sem Relatórios, ele não fala de vendas nem fechamentos. Sem Frente de Caixa, não fala do caixa. Sem Financeiro, não fala de contas. Sem Estoque, não fala de estoque. Ele avisa que é falta de permissão, que o administrador libera em "Configurações", aba "Usuários".
+
+## Cadastrar o cardápio pelo PDF a partir do painel
+
+**Para quem:** Administrador e Gerente com as permissões "Jarvas, o assistente" e "Cadastro de produtos", no plano com o Jarvas e o cardápio.
+**Onde:** painel do Jarvas, botão **"Cadastrar o cardápio pelo PDF"**.
+
+1. Abra o Jarvas.
+2. Clique no botão **"Cadastrar o cardápio pelo PDF"**, logo abaixo das abas. O painel troca para a janela "Cadastrar o cardápio pelo PDF".
+3. Clique em **"Escolher o PDF do cardápio"** e escolha o arquivo (até 10 MB).
+4. Siga a conversa: o Jarvas lê o PDF, pergunta como você organiza as categorias e os tamanhos, e pergunta um por um os produtos iguais ou parecidos com os que você já tem.
+5. No fim ele mostra o resumo, por exemplo "Pronto. Cadastrei 12 produtos novos e atualizei 3."
+6. Clique em **"Concluir"** (ou no X da janela) para voltar às abas "Avisos" e "Perguntar ao Jarvas".
+
+**Se der errado:** se o botão não aparece, falta a permissão "Cadastro de produtos" ou o plano não tem o cardápio. As mensagens da importação estão no tutorial "Importar cardápio e dados".
+**Atenção:** ler o PDF não gasta pergunta. Só a opção "Pedir ao Jarvas para ler", para PDF confuso, gasta 1 pergunta livre do dia, e ele pede confirmação antes. A importação pelo Jarvas pode ser desfeita em até 24 horas.
 
 ## Resolver quando o Jarvas não responde
 
-**Para quem:** Administrador e Gerente.
+**Para quem:** quem pode usar o Jarvas (Administrador e Gerente com a permissão Jarvas e, com "Toda a equipe", também Caixa e Garçom).
 **Onde:** aba "Perguntar ao Jarvas".
 
 1. Leia a mensagem que apareceu no lugar da resposta e siga a linha certa:
-   - "Sem conexão com o assistente. Tente novamente." → a internet caiu. Confira a conexão e pergunte de novo.
+   - "Sem conexão com o assistente. Tente novamente." → a internet caiu. Confira a conexão e clique em **"Tentar de novo"**.
+   - "Falha ao consultar o assistente. Tente novamente." → falha passageira. Espere um minuto e clique em **"Tentar de novo"**.
+   - "O assistente está fora do ar no momento. A equipe de suporte já foi avisada. As perguntas prontas continuam funcionando." → não adianta repetir. Use as perguntas prontas e espere o suporte.
    - "O assistente não está disponível agora." → o Jarvas não está configurado no servidor. Chame o suporte.
-   - "O assistente está fora do ar no momento. A equipe de suporte já foi avisada." → problema na conta do serviço de inteligência artificial. Não adianta repetir. Espere o suporte.
-   - "Falha ao consultar o assistente. Tente novamente." → falha passageira. Espere um minuto e pergunte de novo.
-   - "Não consegui ler os números do estabelecimento agora. Tente de novo em instantes." → o sistema não conseguiu ler os dados. Tente de novo. Se a mensalidade estiver vencida, isso continua até renovar.
-   - "Não deu para conferir as perguntas de hoje agora. Tente de novo em instantes." → tente de novo em alguns minutos.
-   - "O estabelecimento já fez as ... perguntas de hoje que o plano inclui. Amanhã libera de novo." → acabou o limite. Espere a meia-noite.
-   - "O plano do estabelecimento não inclui perguntas ao Jarvas." → fale com o suporte sobre o plano.
-   - "Assistente disponível apenas para gerência." → o seu cargo não é Gerente nem Administrador.
+   - "Não consegui ler os números do estabelecimento agora. Tente de novo em instantes." → tente de novo.
+   - "Não deu para conferir as perguntas de hoje agora. Tente de novo em instantes." ou "Não deu para conferir o acesso ao Jarvas agora. Tente de novo em instantes." → tente de novo em alguns minutos.
+   - "O estabelecimento já fez as ... perguntas de hoje que o plano inclui. Amanhã libera de novo." → acabou o limite. Use as perguntas prontas e espere a meia-noite.
+   - "O estabelecimento está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura." → a mensalidade está bloqueada. Regularize em "Configurações", aba "Minha assinatura".
+   - "O plano do estabelecimento não inclui o Jarvas." ou "O plano do estabelecimento não inclui perguntas ao Jarvas." → o plano não tem o Jarvas. Fale com o suporte sobre o plano.
+   - "Seu usuário não tem a permissão Jarvas. O administrador libera em Configurações, Usuários." → peça ao administrador.
+   - "O Jarvas está liberado só para a gerência neste estabelecimento. O administrador muda isso em Configurações." → o estabelecimento deixou o Jarvas só para Administrador e Gerente. Quem muda é o Administrador, em "Configurações", aba "Geral", quadro "Quem pode usar o Jarvas".
+   - "O seu usuário não conversa com o Jarvas neste estabelecimento." → o cadastro não é de Administrador, Gerente, Caixa nem Garçom deste estabelecimento. Fale com o administrador.
    - "Sua conta foi desativada neste estabelecimento. Fale com o administrador." → peça ao administrador para reativar seu usuário.
    - "Sessão inválida." ou "Não autorizado." → saia do sistema e entre de novo.
    - "Erro interno do assistente." → tente de novo. Se repetir, chame o suporte.
@@ -179,34 +279,49 @@ O Jarvas é o assistente do sistema. Ele mostra avisos sozinho (estoque acabando
 3. Se a resposta terminar com "A resposta ficou longa e foi cortada. Peça uma parte de cada vez.", divida a pergunta em partes menores.
 4. Se aparecer "Não consegui montar a resposta agora. Tente perguntar de outro jeito.", escreva a pergunta com outras palavras.
 
-**Atenção:** as falhas do servidor (fora do ar, sem conexão, sem leitura dos números) devolvem a pergunta para o limite do dia. Resposta cortada, vazia ou de outro assunto contam.
+**Atenção:** o botão "Tentar de novo" só aparece quando adianta (internet ou falha passageira). As falhas do servidor devolvem a pergunta para o limite do dia. Resposta cortada, vazia ou de outro assunto contam.
+
+## Deixar a conversa limpa para a próxima pessoa
+
+**Para quem:** quem divide o computador do restaurante.
+**Onde:** qualquer tela do computador.
+
+1. Ao terminar, saia do sistema ou troque de pessoa.
+2. Ao trocar de pessoa ou sair, o painel do Jarvas fecha e a conversa é apagada na hora.
+3. Quem entrar depois começa com a conversa vazia, e as perguntas e respostas da pessoa anterior não aparecem.
+
+**Atenção:** o limite de perguntas livres é do estabelecimento. Trocar de pessoa não devolve perguntas.
 
 ## Dar acesso ao Jarvas para um funcionário
 
 **Para quem:** Administrador.
-**Onde:** menu "Configurações", aba "Usuários", /app/configuracoes.
+**Onde:** menu "Configurações", abas "Geral" e "Usuários", /app/configuracoes.
 
-1. Abra **"Configurações"** e a aba **"Usuários"**.
-2. Para alguém poder fazer perguntas, o cargo dele precisa ser **Gerente** ou **Administrador**. Clique em **"Editar"** na linha da pessoa e troque o cargo, ou crie com **"+ Novo Usuário"**.
-3. Para escolher o que o Jarvas mostra para essa pessoa, ligue ou desligue as permissões **Relatórios**, **Frente de Caixa (PDV)**, **Financeiro** e **Estoque** em **"Acesso deste funcionário"** (só para ela) ou em **"Permissões por cargo"** (para o cargo todo).
-4. Peça para a pessoa sair e entrar de novo no sistema, para valer a mudança de cargo.
+1. Para **Caixa** e **Garçom**: em **"Configurações"**, aba **"Geral"**, quadro **"Quem pode usar o Jarvas"**, deixe marcado **"Toda a equipe"**. Com isso todos eles usam, a não ser quem tiver a permissão desligada no cadastro.
+2. Para **Gerente** e **Administrador**: abra a aba **"Usuários"** e confira que a permissão **"Jarvas, o assistente"** está ligada, em **"Permissões por cargo"** (para o cargo todo) ou em **"Acesso deste funcionário"** (só para a pessoa, no botão **"Editar"**). Ela vem ligada para Gerente e Administrador.
+3. Para tirar o Jarvas de uma pessoa só, de qualquer cargo, clique em **"Editar"** na linha dela, desligue **"Jarvas, o assistente"** em "Acesso deste funcionário" e clique em **"Salvar Alterações"**.
+4. Para cadastrar o cardápio pelo PDF, a pessoa precisa ser Gerente ou Administrador e ter também **"Cadastro de produtos"**.
+5. Para escolher o que o Jarvas mostra, ligue ou desligue **Relatórios**, **Frente de Caixa (PDV)**, **Financeiro** e **Estoque**.
+6. Peça para a pessoa sair e entrar de novo no sistema, para valer a mudança.
 
-**Atenção:** a permissão chamada **"Jarvas, o assistente"** na tela de Usuários não libera nem bloqueia as perguntas. Ela serve só para cadastrar o cardápio pelo PDF com o Jarvas. Quem decide se a pessoa conversa com o Jarvas é o cargo. Caixa e Garçom não conseguem perguntar, mesmo com essa permissão ligada.
+**Atenção:** desligar "Jarvas, o assistente" esconde o Jarvas inteiro para a pessoa (avisos, perguntas e cadastro do cardápio). Em "Permissões por cargo", a linha do Jarvas fica travada nas colunas Caixa e Garçom, porque para eles vale a escolha da aba "Geral". O plano também precisa ser Completo ou Avançado.
 
 ## Perguntas comuns
 
-- **Por que eu não vejo a aba "Perguntar ao Jarvas"?** Só Gerente e Administrador conversam com o Jarvas. Caixa e Garçom veem só a lista de avisos.
-- **Quantas perguntas posso fazer por dia?** Depende do plano. Hoje todos os planos têm 30 por dia, divididas entre toda a gerência do estabelecimento. Volta à meia-noite.
-- **Pergunta de outro assunto gasta?** Gasta. O Jarvas responde que só ajuda com o estabelecimento e o sistema, e a pergunta conta no limite.
+- **Por que eu não vejo o botão do Jarvas?** Ou você é Caixa ou Garçom e o estabelecimento deixou o Jarvas "Só a gerência", ou a sua permissão "Jarvas, o assistente" está desligada, ou o plano do estabelecimento não é Completo nem Avançado.
+- **O caixa e o garçom podem usar o Jarvas?** Sim, quando o quadro "Quem pode usar o Jarvas", na aba "Geral" das Configurações, está em "Toda a equipe", que é o padrão. Eles usam as perguntas prontas e a conversa, sem os avisos.
+- **Como deixo o Jarvas só para a gerência?** Em "Configurações", aba "Geral", quadro "Quem pode usar o Jarvas", marque "Só a gerência (administrador e gerente)".
+- **Quantas perguntas posso fazer por dia?** Perguntas prontas, sem limite. Perguntas livres: 10 por dia no plano Completo e 50 no Avançado, divididas entre todos que usam o Jarvas no estabelecimento. Volta à meia-noite.
+- **Pergunta pronta gasta?** Não. As perguntas do menu e as escolhidas no "Você quis dizer" são de graça e sem limite.
+- **Como sei quantas perguntas livres faltam?** Na confirmação antes de mandar: "Restam N perguntas livres hoje." Se não quiser gastar, clique em "Agora não".
+- **Acabaram as perguntas livres. O Jarvas parou?** Não. As perguntas prontas e os avisos continuam. Só a pergunta livre espera a meia-noite.
+- **Como faço para o Jarvas me ensinar a usar uma tela?** Clique em "Como usar" e na pergunta, de graça. Se não estiver lá, escreva "como faço ..." e confirme: o Jarvas responde com o passo a passo destes tutoriais, com os nomes dos botões, e isso usa 1 pergunta livre.
+- **Pergunta de outro assunto gasta?** A recusa feita na hora não gasta. Se você mandar ao Jarvas com "Era sobre o seu negócio? Perguntar ao Jarvas" e for mesmo outro assunto, aí gasta.
 - **O Jarvas inventa número?** Não deveria. Ele só usa os números lidos do sistema na hora. Se não tiver o dado, diz que não tem.
 - **O Jarvas muda preço ou estoque para mim?** Não. Ele só informa e sugere. Quem faz é você pelas telas.
-- **A conversa fica salva?** Não. Ao recarregar a página ou sair do sistema, a conversa some.
+- **A conversa fica salva?** Não. Ao recarregar a página, sair do sistema ou trocar de pessoa, a conversa some.
+- **Dá para o Jarvas cadastrar meu cardápio pelo PDF?** Sim. No painel do Jarvas, clique em "Cadastrar o cardápio pelo PDF". Precisa também da permissão "Cadastro de produtos".
+- **O Jarvas disse que o estabelecimento está bloqueado pela mensalidade.** Regularize em "Configurações", aba "Minha assinatura". Enquanto isso ele não responde perguntas livres.
 - **Por que o aviso de estoque não aparece para um produto que zerou?** O Jarvas só acompanha produto que já teve entrada, contagem ou ajuste de estoque. Faça a contagem desse produto na tela de Estoque.
 - **Descartei um aviso e ele voltou. Por quê?** Aviso de estoque, contas ou diferença repetida volta depois de 7 dias se a situação continua, ou antes se aparecer item novo na lista.
-- **Marquei como lido e voltou como novo.** Se você é Caixa ou Garçom, o sistema não grava. Se é gerência, entrou novidade no mesmo aviso, por exemplo mais um produto.
-- **O Jarvas avisa toda hora?** Não. A análise roda quando alguém da gerência abre o sistema, no máximo a cada 6 horas por aparelho. Só alguns avisos de estoque chegam na hora da venda.
 - **Posso usar o Jarvas no celular?** No Palm não. Nas telas do computador abertas pelo navegador do celular, sim.
-- **O Jarvas responde sobre clientes, mesas ou nota fiscal?** Não. Ele não recebe esses dados. Use as telas "Clientes", "Frente de Caixa" e "Notas Emitidas".
-- **Dá para o Jarvas cadastrar meu cardápio pelo PDF?** Ainda não está na tela. A função existe no sistema, mas não tem botão para abrir.
-- **Por que o Jarvas diz que não tenho permissão para ver as contas?** O seu usuário está sem a permissão Financeiro. O administrador libera em "Configurações", aba "Usuários".
-- **O Jarvas disse que o assistente está fora do ar. O que eu faço?** Nada além de esperar. A equipe de suporte já foi avisada e a pergunta não foi gasta.

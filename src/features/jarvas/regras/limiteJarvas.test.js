@@ -958,3 +958,36 @@ describe("integração da rodada 221: o login com o cargo antigo", () => {
     expect(c.contas).toBe(semPermissao("financeiro"));
   });
 });
+
+// 20270227: o Jarvas abriu para caixa e garçom quando o estabelecimento deixa
+// para toda a equipe. Os avisos do Jarvas continuam de gestão: para quem não é
+// da gerência, a função de borda nem os lê e o bloco diz que ficaram de fora,
+// em vez de parecer que não há aviso nenhum.
+import { AVISOS_SO_DA_GERENCIA } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
+
+describe("20270227: os avisos no contexto de quem não é da gerência", () => {
+  it("caixa e garçom recebem a marca de que os avisos ficaram de fora, nunca a lista nem zero", () => {
+    const c = contexto({
+      pessoa: { nome: "Carla", cargo: "caixa" },
+      alertas: { linhas: null, total: null, erro: null, daGerencia: false },
+    });
+    expect(c.alertas_abertos).toBe(AVISOS_SO_DA_GERENCIA);
+    expect(c.pessoa.cargo).toBe("caixa");
+  });
+
+  it("a marca vence mesmo se alguma lista chegar por engano", () => {
+    const c = contexto({ alertas: { linhas: [{ severidade: "danger", titulo: "Leite acabando" }], total: 1, erro: null, daGerencia: false } });
+    expect(c.alertas_abertos).toBe(AVISOS_SO_DA_GERENCIA);
+  });
+
+  it("a gerência continua igual: com daGerencia true ou sem o campo, o resumo dos avisos vai", () => {
+    const linhas = [{ severidade: "danger", titulo: "Leite acabando" }];
+    expect(contexto({ alertas: { linhas, total: 1, erro: null, daGerencia: true } }).alertas_abertos.mais_graves).toEqual(["Leite acabando"]);
+    expect(contexto({ alertas: { linhas, total: 1, erro: null } }).alertas_abertos.mais_graves).toEqual(["Leite acabando"]);
+  });
+
+  it("a frase sem travessão e sem emoji, porque a IA repete", () => {
+    expect(AVISOS_SO_DA_GERENCIA).not.toContain("—");
+    expect(AVISOS_SO_DA_GERENCIA).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+});

@@ -174,7 +174,7 @@ O limite (padrão R$ 200,00) vale para a soma das retiradas sem senha deste caix
 4. Se aparecer o aviso "R$ X em métodos não configurados: ...", são vendas em formas de pagamento que não estão ativas (ex.: fiado ou um método desativado). Esse valor "Fica fora da conferência do caixa. Ative o método em Configurações para conferi-lo aqui." Ele não entra no esperado nem vira falta.
 5. Para conferir esses valores no próximo fechamento, ative a forma de pagamento em "Configurações", aba "Meios de Pagamento".
 
-**Atenção:** quando o fechamento tem diferença acima de R$ 1,00, o Jarvas cria um aviso para o dono e o gerente ("Sobra de R$ X no fechamento do caixa" ou "Falta de R$ X..."), com o botão "Revisar fechamento". Se o mesmo operador tiver diferença em 3 fechamentos em 30 dias, aparece outro aviso de recorrência.
+**Atenção:** quando o fechamento tem diferença acima de R$ 1,00, o Jarvas cria um aviso ("Sobra de R$ X no fechamento do caixa" ou "Falta de R$ X..."), com o botão "Revisar fechamento". Ele aparece para o dono e o gerente que veem o Jarvas (permissão "Jarvas, o assistente", plano Completo ou Avançado). Se o mesmo operador tiver diferença em 3 fechamentos em 30 dias, aparece outro aviso de recorrência.
 
 ## Imprimir o comprovante do fechamento
 
@@ -274,7 +274,7 @@ Acontece quando uma venda feita sem internet foi recusada ao subir. O aviso diz:
 - **Por que não consigo tirar mais dinheiro mesmo com a senha?** A gaveta não tem esse valor. O sistema não deixa retirar mais que o fundo, mais as vendas em dinheiro, mais os reforços, menos as retiradas.
 - **O pagamento do entregador sai do caixa?** Sai. No "Delivery", o pagamento do entregador vira uma retirada do caixa, precisa do caixa aberto e de dinheiro na gaveta, e não gasta o limite sem senha.
 - **Por que o botão "Fechar Caixa" está cinza?** Tem comanda aberta. Feche ou cancele as comandas e tente de novo.
-- **Contei e deu diferença. Posso fechar mesmo assim?** Pode. Até R$ 1,00 fecha direto. Acima disso, escreva a justificativa. O fechamento fica gravado com a diferença e o dono recebe o aviso do Jarvas.
+- **Contei e deu diferença. Posso fechar mesmo assim?** Pode. Até R$ 1,00 fecha direto. Acima disso, escreva a justificativa. O fechamento fica gravado com a diferença e, se o plano tiver o Jarvas, o dono recebe o aviso dele.
 - **Cartão e Pix também precisam ser contados?** Sim. Cada forma ativa tem uma linha. Digite o que a maquininha ou o extrato mostra, ou 0.
 - **Fechei o caixa por engano. Dá para desfazer?** Não. Abra um caixa novo com "Abrir Caixa". O fechamento errado continua no relatório.
 - **Onde vejo o fechamento de ontem?** Em "Relatório", aba "Fechamentos", com o período "7 dias" ou "Tudo".

@@ -155,16 +155,16 @@ describe("permissão Jarvas (rodada 218)", () => {
     expect(getPermissions("supervisor").jarvas).toBe(false);
   });
 
-  it("a descrição diz o que a permissão libera e para quem vale (rodadas 217 e 222)", () => {
+  it("a descrição diz o que a permissão libera e para quem vale (rodadas 217 e 222, e 20270227)", () => {
     // Desde a rodada 222 a mesma chave corta também a conversa com o Jarvas
     // (decidirPortasDoJarvas na função de borda e jarvas_portas_do_login no
     // banco), e desde a 217 esconde o Jarvas inteiro: o sino com os avisos, as
     // perguntas prontas e a pergunta ao assistente. Quem desliga a chave para
-    // impedir a importação tira tudo isso: a tela tem de dizer. O interruptor
-    // ligado para caixa ou garçom continua sem efeito, por isso a descrição
-    // diz para quem vale.
+    // impedir a importação tira tudo isso: a tela tem de dizer. Desde a
+    // 20270227, para caixa e garçom quem decide é a escolha do estabelecimento
+    // (Quem pode usar o Jarvas, na aba Geral), e a chave da pessoa tira só ela.
     expect(PERMISSION_DESCRICOES.jarvas).toBe(
-      "Ver o Jarvas: os avisos, as perguntas prontas e as perguntas ao assistente. Com Cadastro de produtos, também cadastra o cardápio pelo PDF. Vale para gerente e administrador.",
+      "Ver o Jarvas: as perguntas prontas e as perguntas ao assistente, e para gerente e administrador também os avisos. Com Cadastro de produtos, a gerência também cadastra o cardápio pelo PDF. Para caixa e garçom, vale a escolha Quem pode usar o Jarvas, na aba Geral, e aqui se tira só uma pessoa.",
     );
     expect(PERMISSION_DESCRICOES.jarvas).toMatch(/avisos/);
     expect(PERMISSION_DESCRICOES.jarvas).toMatch(/perguntas prontas/);

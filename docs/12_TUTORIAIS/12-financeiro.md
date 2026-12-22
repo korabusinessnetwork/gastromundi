@@ -24,7 +24,7 @@ Outro caminho: quando o Jarvas avisa "1 conta vencida" ou "N contas vencidas", o
 - "Não foi possível carregar o financeiro. Os valores desta tela não estão disponíveis agora." Os números NÃO são zero, a leitura falhou. Confira a internet e clique em "Tentar de novo".
 - "Financeiro não está no seu plano atual": o plano do estabelecimento não inclui o Financeiro. Fale com o suporte do Kora.
 
-**Atenção:** o menu "Gestão" só aparece para quem tem a permissão "Configurações", que por padrão é só do Administrador. O Gerente tem acesso ao Financeiro, mas no computador não tem um botão no menu para chegar nele. Hoje o Gerente entra pelo botão "Ver financeiro" do Jarvas, digitando o endereço /app/financeiro no navegador, ou usa o resumo no celular.
+**Atenção:** o menu "Gestão" só aparece para quem tem a permissão "Configurações", que por padrão é só do Administrador. O Gerente tem acesso ao Financeiro, mas no computador não tem um botão no menu para chegar nele. Hoje o Gerente entra pelo botão "Ver financeiro" de um aviso do Jarvas (quando o plano tem o Jarvas), digitando o endereço /app/financeiro no navegador, ou usa o resumo no celular.
 
 ## Escolher o período
 
@@ -157,7 +157,7 @@ O botão "Baixar" aparece em contas "Previsto" e também em contas "Vencido".
 4. Pague ou receba e clique em "Baixar" na linha.
 5. Se o Jarvas estiver ligado, ele mostra o aviso "1 conta vencida" ou "N contas vencidas", com o total a pagar e a receber, e o botão "Ver financeiro".
 
-**Atenção:** a lista e os cartões do computador mostram só o que tem competência dentro do período escolhido. Uma conta do mês passado que venceu não aparece em "Este mês". No celular, o cartão "Vencidos" mostra todas, de qualquer período. O aviso do Jarvas depende do plano "Avançado".
+**Atenção:** a lista e os cartões do computador mostram só o que tem competência dentro do período escolhido. Uma conta do mês passado que venceu não aparece em "Este mês". No celular, o cartão "Vencidos" mostra todas, de qualquer período. O aviso do Jarvas depende de um plano com o Jarvas ("Completo" ou "Avançado") e só aparece para Administrador e Gerente com a permissão "Jarvas, o assistente".
 
 ## Ver o lucro do período
 

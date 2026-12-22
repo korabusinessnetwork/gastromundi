@@ -22,7 +22,7 @@ Esta área cobre tudo antes e em volta do uso do dia a dia: o site da Kora, a de
 6. Quem já é cliente toca em **"Entrar"** no topo.
 
 **Se der errado:** se o endereço abrir a tela de login em vez do site, o domínio principal ainda não está ligado. Fale com a Kora.
-**Atenção:** o Jarvas, o assistente, não faz parte do pacote de R$ 89,90 (gera custo de IA por cliente e é tratado à parte).
+**Atenção:** o pacote de R$ 89,90 é o plano Completo e já vem com o Jarvas simples: avisos e perguntas prontas à vontade e 10 perguntas livres por dia ao assistente. A lista da página de venda não cita o Jarvas. O plano Avançado tem 50 perguntas livres por dia.
 **Atenção:** o pacote anuncia nota fiscal (NFC-e), mas a emissão de nota ainda não foi usada em produção. Veja o tutorial da área fiscal antes de prometer nota ao cliente.
 
 ## Testar a demonstração
@@ -310,7 +310,7 @@ Esta área cobre tudo antes e em volta do uso do dia a dia: o site da Kora, a de
 ## Perguntas comuns
 
 - **Quanto custa o KORA?** R$ 89,90 por mês no pacote único "KORA completo". Pagando 3, 6 ou 12 meses de uma vez tem 10%, 20% ou 40% de desconto.
-- **O Jarvas vem no pacote?** Não. O pacote de R$ 89,90 tem tudo menos o Jarvas.
+- **O Jarvas vem no pacote?** Sim, o Jarvas simples. O pacote de R$ 89,90 (plano Completo) tem os avisos e as perguntas prontas à vontade e 10 perguntas livres por dia, para Administrador e Gerente com a permissão "Jarvas, o assistente". Com 50 por dia, só no plano Avançado.
 - **Tem fidelidade ou multa?** Não. É mensal e cancela quando quiser, em "Minha assinatura".
 - **Por que o "Começar agora" diz que a contratação abre em breve?** A cobrança online ainda não está ligada. Toque em "Falar com a Kora" e peça a conta.
 - **Não chegou o e-mail de confirmação. E agora?** Olhe o lixo eletrônico. O envio de e-mail próprio da Kora ainda não está ligado, então pode atrasar. Se não chegar, fale com a Kora.

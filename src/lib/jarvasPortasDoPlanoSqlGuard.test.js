@@ -306,10 +306,17 @@ describe("20270222: frases", () => {
 
   it("as recusas das portas são as mesmas frases que a função de borda mostra", () => {
     const doBanco = new Set(motivos());
-    for (const frase of [ERRO_SEM_ESTABELECIMENTO_JARVAS, ERRO_PLANO_SEM_JARVAS, ERRO_MENSALIDADE_JARVAS, ERRO_CARGO_JARVAS, ERRO_SEM_PERMISSAO_JARVAS]) {
+    for (const frase of [ERRO_SEM_ESTABELECIMENTO_JARVAS, ERRO_PLANO_SEM_JARVAS, ERRO_MENSALIDADE_JARVAS, ERRO_SEM_PERMISSAO_JARVAS]) {
       expect(doBanco.has(frase), frase).toBe(true);
     }
     expect(mensagensDoConsumo()).toContain(ERRO_SEM_ESTABELECIMENTO_JARVAS);
+    // A recusa pelo cargo mudou de frase na 20270227, que refaz a
+    // jarvas_portas_do_login com a escolha do estabelecimento (toda a equipe
+    // ou só a gerência); a frase nova é cobrada em
+    // jarvasParaTodaAEquipeSqlGuard.test.js. Esta migration fica como foi
+    // aplicada.
+    expect(doBanco.has("Só o administrador ou o gerente conversam com o Jarvas.")).toBe(true);
+    expect(doBanco.has(ERRO_CARGO_JARVAS)).toBe(false);
   });
 
   it("a recusa pela mensalidade diz onde resolver, e a frase curta de antes não sobra (ajuste da revisão)", () => {

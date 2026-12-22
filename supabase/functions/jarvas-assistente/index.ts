@@ -10,10 +10,13 @@
  *
  * A chave da Anthropic NUNCA vai ao frontend (regra do CLAUDE.md).
  *
- * Autenticação: JWT válido com role admin ou gerente (verificado aqui).
- * Rodada 222: e as portas do Jarvas, o módulo jarvas no plano do
- * estabelecimento e a permissão Jarvas da pessoa (decidirPortasDoJarvas em
- * _shared/guardaEntrada.ts), antes de gastar a pergunta do dia.
+ * Autenticação: JWT válido de alguém ativo da equipe do estabelecimento
+ * (verificado aqui). Rodada 222: e as portas do Jarvas, o módulo jarvas no
+ * plano do estabelecimento e a permissão Jarvas da pessoa
+ * (decidirPortasDoJarvas em _shared/guardaEntrada.ts), antes de gastar a
+ * pergunta do dia. 20270227: caixa e garçom também, quando o estabelecimento
+ * deixou o Jarvas para toda a equipe (config 'jarvas_para'); o banco confere
+ * a mesma regra ao contar a pergunta (jarvas_portas_do_login).
  *
  * Secrets necessários (supabase secrets set):
  *   ANTHROPIC_API_KEY  — obrigatório
@@ -34,6 +37,7 @@ import {
   decidirPortasDoJarvas,
   mensagemRecusa,
   PAPEIS_GERENCIA,
+  PAPEIS_JARVAS,
   sanitizarHistorico,
   lerCorpoJson,
 } from "../_shared/guardaEntrada.ts";
@@ -110,19 +114,27 @@ Deno.serve(async (req) => {
       .eq("auth_id", caller.id)
       .single();
 
-    const acesso = decidirAcesso(callerData, PAPEIS_GERENCIA);
+    // Só o cadastro ativo de alguém da equipe (20270227): quem pode, pelo
+    // cargo, é a escolha do estabelecimento, conferida nas portas abaixo e no
+    // banco ao contar a pergunta.
+    const acesso = decidirAcesso(callerData, PAPEIS_JARVAS);
     if (!acesso.ok) {
-      return json({ error: mensagemRecusa(acesso.motivo, "Assistente disponível apenas para gerência.") }, 403);
+      return json({ error: mensagemRecusa(acesso.motivo, "O seu usuário não conversa com o Jarvas neste estabelecimento.") }, 403);
     }
+    const daGerencia = (PAPEIS_GERENCIA as readonly string[]).includes(callerData.role);
 
     // ── 1a. As portas do Jarvas (rodada 222) ───────────────────────
     // Além do cargo, o plano do estabelecimento do login com o módulo jarvas
     // e a permissão Jarvas da pessoa, lida como o app lê: a dela, senão a do
     // cargo neste estabelecimento, senão o padrão do cargo. Antes de gastar a
     // pergunta do dia e de chamar a IA; o banco confere de novo ao contar.
-    const [moduloRes, matrizRes] = await Promise.all([
+    // 20270227: e a escolha do estabelecimento sobre quem usa o Jarvas, que
+    // decide para caixa e garçom (a config é lida pelo login, só a do
+    // estabelecimento dele).
+    const [moduloRes, matrizRes, paraRes] = await Promise.all([
       supabaseClient.rpc("tenant_atual_tem_modulo", { p_modulo: "jarvas" }),
       supabaseClient.from("role_permissions").select("permissions").eq("role", callerData.role).maybeSingle(),
+      supabaseClient.from("config").select("value").eq("key", "jarvas_para").maybeSingle(),
     ]);
     const portas = decidirPortasDoJarvas({
       perfil: callerData,
@@ -130,9 +142,11 @@ Deno.serve(async (req) => {
       erroDoPlano: moduloRes.error,
       matrizDoCargo: matrizRes.data?.permissions ?? null,
       erroDaMatriz: matrizRes.error,
+      jarvasPara: paraRes.data?.value ?? null,
+      erroDoJarvasPara: paraRes.error,
     });
     if (!portas.segue && portas.status === 503) {
-      avisarLeitura(avisoDeLeitura("portas do Jarvas", moduloRes.error ?? matrizRes.error));
+      avisarLeitura(avisoDeLeitura("portas do Jarvas", moduloRes.error ?? matrizRes.error ?? paraRes.error));
     }
     if (!portas.segue) return json({ error: portas.mensagem }, portas.status);
 
@@ -167,17 +181,22 @@ Deno.serve(async (req) => {
     // crítico já com o nome (A-4: nada de ler todos os produtos). Os
     // fechamentos sem o nome de quem fechou e os avisos só com gravidade e
     // título (A-9). Cada leitura tem o erro conferido (A-3).
+    // Os avisos do Jarvas são de gestão (20270227): para caixa e garçom não
+    // são lidos, e o bloco diz que ficaram de fora (o painel deles também não
+    // mostra a aba Avisos).
     const [retratoRes, fechRes, alertasRes, tenantRes] = await Promise.all([
       supabaseClient.rpc("jarvas_retrato_do_negocio", { p_limite_produtos: 15 }),
       supabaseClient.from("fechamentos")
         .select("created_at, total_vendas, total_esperado, total_conferido, diferenca, conferido_por_metodo")
         .order("created_at", { ascending: false })
         .limit(5),
-      supabaseClient.from("jarvas_insights")
-        .select("severidade, titulo", { count: "exact" })
-        .in("status", ["novo", "lido"])
-        .order("created_at", { ascending: false })
-        .limit(300),
+      daGerencia
+        ? supabaseClient.from("jarvas_insights")
+          .select("severidade, titulo", { count: "exact" })
+          .in("status", ["novo", "lido"])
+          .order("created_at", { ascending: false })
+          .limit(300)
+        : Promise.resolve({ data: null, count: null, error: null }),
       // White-label: o nome no prompt é o do estabelecimento (S-14).
       supabaseClient.from("tenants").select("nome").maybeSingle(),
     ]);
@@ -208,7 +227,7 @@ Deno.serve(async (req) => {
       agora: new Date(),
       retrato,
       fechamentos: { linhas: fechRes.data, erro: fechRes.error },
-      alertas: { linhas: alertasRes.data, total: alertasRes.count, erro: alertasRes.error },
+      alertas: { linhas: alertasRes.data, total: alertasRes.count, erro: alertasRes.error, daGerencia },
     }));
 
     // ── 3. Chama a API da Anthropic (Claude Haiku 5.5) ─────────────

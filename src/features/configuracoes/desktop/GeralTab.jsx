@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useConfig } from "@/context/AppContext";
 import { LIMITE_SANGRIA_PADRAO } from "@/features/caixa/regras/caixaMovimentos";
 import { PERCENTUAL_TAXA_MAXIMO, rotuloPercentual } from "@/features/pdv/regras/modoPdv";
+import QuemUsaOJarvas from "./QuemUsaOJarvas";
 
 export default function GeralTab({ sz }) {
   const { taxaServico, setTaxaServico, diasAlertaValidade, setDiasAlertaValidade, limiteSangria, setLimiteSangria, modoPdv, setModoPdv, percentualTaxa, setPercentualTaxa } = useConfig();
@@ -196,6 +197,10 @@ export default function GeralTab({ sz }) {
           </button>
         </div>
       </div>
+
+      {/* 20270227: toda a equipe ou só a gerência com o Jarvas, escolha do
+          estabelecimento; só aparece no plano que tem o Jarvas. */}
+      <QuemUsaOJarvas />
     </div>
   );
 }

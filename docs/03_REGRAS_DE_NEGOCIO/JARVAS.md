@@ -24,7 +24,8 @@ Jarvas é uma **camada transversal de IA** (decisão 010), não um módulo isola
 ## Permissões
 | Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
-| Ver o Jarvas: sino, avisos, perguntas prontas e assistente (rodada 217; com a permissão Jarvas e o plano com o módulo) | ✓ | ✓ | — | — | — |
+| Ver o Jarvas: perguntas prontas e assistente (rodada 217; com o plano com o módulo; desde a 20270227, caixa e garçom quando o estabelecimento escolhe "Toda a equipe", o padrão) | ✓ | ✓ | ✓ (escolha do estabelecimento) | ✓ (escolha do estabelecimento) | — |
+| Ver o sino e os avisos do Jarvas | ✓ | ✓ | — | — | — |
 | Ver sugestões estratégicas/financeiras | ✓ | (parcial) | — | — | — |
 | Configurar/ativar automações | ✓ | (parcial) | — | — | — |
 
@@ -215,9 +216,16 @@ Brasília). A gravação nunca segura nem derruba a resposta.
 
 ## Perguntas prontas e portas do plano (rodadas 217 e 222, 2026-12-22)
 
-**Quem vê o Jarvas.** O sino, os avisos, o painel, as perguntas prontas e a pergunta ao assistente aparecem só
+**Quem vê o Jarvas.** O sino, os avisos, o painel, as perguntas prontas e a pergunta ao assistente aparecem
 para o administrador e o gerente com a permissão Jarvas (a do funcionário, senão a do cargo, senão a de
-`roles.js`), e só no estabelecimento cujo plano tem o módulo jarvas. Quem não tem não vê o Jarvas, em vez de vê-lo
+`roles.js`), e só no estabelecimento cujo plano tem o módulo jarvas. Desde a 20270227 (pedido do dono de
+2026-12-22) o estabelecimento escolhe em Configurações, Geral, "Quem pode usar o Jarvas": "Toda a equipe" (o
+padrão, chave `jarvas_para` = "todos" ou ausente) ou "Só a gerência (administrador e gerente)" ("gerencia"). Com
+toda a equipe, caixa e garçom também usam o painel, só com as perguntas prontas e a conversa (o sino e os avisos
+continuam da gerência, e a função de borda nem lê os avisos para eles); a permissão Jarvas deles é a exceção da
+própria pessoa quando existe, senão liberada, e a matriz por cargo não entra. A mesma regra vale no banco
+(`jarvas_portas_do_login`, 20270227), na função de borda (`decidirPortasDoJarvas`) e na tela
+(`quemUsaOJarvas.js`). As perguntas livres do dia continuam do estabelecimento todo. Quem não tem não vê o Jarvas, em vez de vê-lo
 bloqueado. Planos (decisão 055): o Avançado com o forte, 50 perguntas livres por dia; o Completo, plano do pacote do
 kora.codes, com o simples, 10; Básico, Simples, Médio e Alto sem o Jarvas. O painel só abre quando o estabelecimento
 carregado é o do login, para quem entra depois no mesmo computador não ver o sino do anterior.
@@ -241,7 +249,7 @@ limpa a conversa.
 
 **Portas no banco e no servidor (rodada 222, migration 20270222).**
 - `jarvas_portas_do_login` (fechada a todos, só as funções do Jarvas chamam) confere o módulo do plano, a
-  mensalidade, o cadastro de administrador ou gerente e a permissão Jarvas efetiva.
+  mensalidade, o cadastro ativo, o cargo pela escolha do estabelecimento (20270227) e a permissão Jarvas efetiva.
 - `jarvas_consumir_pergunta` passa pelas portas antes de contar e recusa sem gastar a pergunta.
 - `jarvas_perguntas_restantes()` só lê e diz à tela se está liberado, o limite, as usadas e as que restam.
 - `jarvas_contar_uso_do_painel(canal, pergunta)` conta o menu, a sugestão e a recusa (nunca a IA nem tokens), só

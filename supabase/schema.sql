@@ -807,7 +807,8 @@ CREATE INDEX fechamentos_tenant_diferenca_idx  -- 20261204
 
 -- ── config (chave/valor de configurações do caixa) ────────────
 -- Keys atuais: fundo_atual, caixa_aberto, sessao_aberta_em,
--- meios_pagamento, taxa_servico, metodos_custom, limite_sangria (20260916).
+-- meios_pagamento, taxa_servico, metodos_custom, limite_sangria (20260916),
+-- jarvas_para ("todos" ou "gerencia", quem conversa com o Jarvas; 20270227).
 -- (keys 'credentials' e 'estoque' foram removidas — 20260704/20260705)
 -- PK composta desde 20260738: a chave natural `key` era global e o 2º
 -- tenant colidiria em 'caixa_aberto' sem sequer enxergar a linha do 1º.
@@ -1724,9 +1725,11 @@ CREATE TABLE public.vigia_conferencias (
 -- jarvas_contar_uso(p_tenant uuid, p_dia date, p_canal text, p_pergunta text, p_tokens_*) → 20270221
 --   (só service_role; soma na jarvas_contagem_de_uso; código da pergunta pronta só no menu e na sugestão)
 -- limpar_jarvas_contagem_de_uso(p_dias int)                 → 20270221 (só service_role; pg_cron às 7h40 UTC)
--- jarvas_portas_do_login()                                  → 20270222 (fechada a todos, só as funções do Jarvas chamam: no
---   estabelecimento do login, o plano com o módulo jarvas, a mensalidade em dia, o cadastro ativo de admin ou gerente e a
---   permissão Jarvas efetiva, a do funcionário, senão a do cargo no estabelecimento, senão a de roles.js; devolve o limite do plano)
+-- jarvas_portas_do_login()                                  → 20270222 e 20270227 (fechada a todos, só as funções do Jarvas
+--   chamam: no estabelecimento do login, o plano com o módulo jarvas, a mensalidade em dia, o cadastro ativo e o cargo pela
+--   config 'jarvas_para' ("todos", o padrão: admin, gerente, caixa e garçom; "gerencia": só admin e gerente); a permissão
+--   Jarvas efetiva da gerência é a do funcionário, senão a do cargo no estabelecimento, senão a de roles.js; a de caixa e
+--   garçom é a do funcionário quando existe, senão liberada; devolve o limite do plano)
 -- jarvas_consumir_pergunta()                                → 20261230, 20270120 e 20270222 (as portas antes de contar: a recusa
 --   não gasta a pergunta e diz o motivo, sem_modulo, mensalidade, cargo ou sem_permissao, com a frase de tela em mensagem)
 -- jarvas_perguntas_restantes()                              → 20270222 (só authenticated, só lê: liberado, limite, usadas,

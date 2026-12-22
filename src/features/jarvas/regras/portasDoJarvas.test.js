@@ -12,6 +12,10 @@ import {
   ERRO_SEM_ESTABELECIMENTO_JARVAS,
   ERRO_SEM_PERMISSAO_JARVAS,
   PAPEIS_GERENCIA,
+  PAPEIS_JARVAS,
+  CARGOS_DA_EQUIPE_NO_JARVAS,
+  lerJarvasPara,
+  permissaoJarvasDaEquipe,
   permissaoJarvasEfetiva,
 } from "../../../../supabase/functions/_shared/guardaEntrada.ts";
 import { decidirCotaJarvas } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
@@ -117,8 +121,11 @@ describe("rodada 222: as portas da função de borda", () => {
     expect(r.mensagem).not.toMatch(/42P01|planos|modulo|relation/i);
   });
 
-  it("o cargo continua com decidirAcesso: caixa com a permissão Jarvas ligada não chega às portas", () => {
-    expect(decidirAcesso({ role: "caixa", active: true, permissions: { jarvas: true } }, PAPEIS_GERENCIA)).toEqual({ ok: false, motivo: "papel" });
+  it("o cadastro ativo continua com decidirAcesso; desde a 20270227 a lista é a equipe do estabelecimento, nunca a plataforma", () => {
+    expect([...PAPEIS_JARVAS].sort()).toEqual(Object.keys(ROLES).sort());
+    expect(decidirAcesso({ role: "caixa", active: true, permissions: { jarvas: true } }, PAPEIS_JARVAS)).toEqual({ ok: true, motivo: null });
+    expect(decidirAcesso({ role: "garcom", active: false }, PAPEIS_JARVAS)).toEqual({ ok: false, motivo: "inativo" });
+    expect(decidirAcesso({ role: "plataforma", active: true }, PAPEIS_JARVAS)).toEqual({ ok: false, motivo: "papel" });
   });
 });
 
@@ -180,7 +187,7 @@ describe("rodada 222: a jarvas-assistente confere as portas antes de gastar", ()
   });
 
   it("decide pela regra testada, depois do cargo e antes de gastar a pergunta e de chamar a IA", () => {
-    const cargo = fonte.indexOf("decidirAcesso(callerData, PAPEIS_GERENCIA)");
+    const cargo = fonte.indexOf("decidirAcesso(callerData, PAPEIS_JARVAS)");
     const portas = fonte.indexOf("decidirPortasDoJarvas(");
     const recusa = fonte.indexOf("if (!portas.segue) return json({ error: portas.mensagem }, portas.status);");
     expect(cargo).toBeGreaterThan(-1);
@@ -196,5 +203,95 @@ describe("rodada 222: a jarvas-assistente confere as portas antes de gastar", ()
     expect(fonte).not.toMatch(/permissions[^\n]*montarContextoJarvas|montarContextoJarvas\([^)]*permissions/);
     const i = fonte.indexOf("montarContextoJarvas(");
     expect(fonte.slice(i, fonte.indexOf("}));", i))).not.toContain("permissions");
+  });
+});
+
+// 20270227: o estabelecimento escolhe se o Jarvas é de toda a equipe (o
+// padrão) ou só da gerência (config 'jarvas_para'). A função de borda decide
+// pela mesma regra de jarvas_portas_do_login, antes de gastar a pergunta; o
+// banco confere de novo ao contar.
+describe("20270227: quem usa o Jarvas, escolhido pelo estabelecimento", () => {
+  const pessoa = (role, permissions = null) => ({ role, active: true, permissions, name: "X" });
+  const portas = (perfil, jarvasPara, extra = {}) =>
+    decidirPortasDoJarvas({ perfil, ...plano(true), ...matriz(null), jarvasPara, erroDoJarvasPara: null, ...extra });
+
+  it("a escolha lida como o banco lê: só o texto gerencia fecha; o resto é toda a equipe", () => {
+    expect(lerJarvasPara("gerencia")).toBe("gerencia");
+    for (const v of ["todos", null, undefined, "GERENCIA", " gerencia", 1, true, {}, ["gerencia"]]) {
+      expect(lerJarvasPara(v), JSON.stringify(v)).toBe("todos");
+    }
+  });
+
+  it("os cargos da equipe que a escolha libera são caixa e garçom, os de roles.js fora da gerência", () => {
+    const foraDaGerencia = Object.keys(ROLES).filter((c) => !PAPEIS_GERENCIA.includes(c)).sort();
+    expect([...CARGOS_DA_EQUIPE_NO_JARVAS].sort()).toEqual(foraDaGerencia);
+  });
+
+  it("toda a equipe: caixa e garçom passam sem exceção pessoal, mesmo com a matriz do cargo desligada", () => {
+    for (const cargo of ["caixa", "garcom"]) {
+      expect(portas(pessoa(cargo), "todos"), cargo).toEqual({ segue: true });
+      expect(portas(pessoa(cargo), null), cargo).toEqual({ segue: true });
+      expect(portas(pessoa(cargo, { pdv: true }), "todos", matriz({ jarvas: false })), cargo).toEqual({ segue: true });
+    }
+  });
+
+  it("toda a equipe: a exceção da própria pessoa decide quando existe", () => {
+    expect(portas(pessoa("caixa", { jarvas: false }), "todos")).toEqual({ segue: false, status: 403, mensagem: ERRO_SEM_PERMISSAO_JARVAS });
+    expect(portas(pessoa("garcom", { jarvas: 1 }), "todos")).toEqual({ segue: false, status: 403, mensagem: ERRO_SEM_PERMISSAO_JARVAS });
+    expect(permissaoJarvasDaEquipe(pessoa("caixa", { jarvas: true }))).toBe(true);
+    expect(permissaoJarvasDaEquipe(pessoa("caixa", { jarvas: "true" }))).toBe(true);
+    expect(permissaoJarvasDaEquipe(pessoa("caixa", Object.create({ jarvas: false })))).toBe(true);
+  });
+
+  it("só a gerência: caixa e garçom recusados pelo cargo, com a frase que diz onde mudar, mesmo com a exceção ligada", () => {
+    for (const cargo of ["caixa", "garcom"]) {
+      expect(portas(pessoa(cargo, { jarvas: true }), "gerencia"), cargo).toEqual({ segue: false, status: 403, mensagem: ERRO_CARGO_JARVAS });
+    }
+    expect(ERRO_CARGO_JARVAS).toBe("O Jarvas está liberado só para a gerência neste estabelecimento. O administrador muda isso em Configurações.");
+  });
+
+  it("a gerência não depende da escolha, nem da leitura dela", () => {
+    for (const para of ["todos", "gerencia"]) {
+      expect(portas(gerente(), para)).toEqual({ segue: true });
+      expect(portas(gerente({ jarvas: false }), para)).toEqual({ segue: false, status: 403, mensagem: ERRO_SEM_PERMISSAO_JARVAS });
+    }
+    expect(portas(gerente(), null, { erroDoJarvasPara: { code: "57014" } })).toEqual({ segue: true });
+  });
+
+  it("a leitura da escolha que falha não libera caixa nem garçom: 503, sem gastar", () => {
+    expect(portas(pessoa("caixa"), null, { erroDoJarvasPara: { code: "57014" } })).toMatchObject({ segue: false, status: 503 });
+  });
+
+  it("cargo desconhecido não passa, e o plano sem o Jarvas continua vindo antes", () => {
+    expect(portas(pessoa("supervisor", { jarvas: true }), "todos")).toEqual({ segue: false, status: 403, mensagem: ERRO_SEM_PERMISSAO_JARVAS });
+    expect(decidirPortasDoJarvas({ perfil: pessoa("caixa"), ...plano(false), ...matriz(null), jarvasPara: "todos" }))
+      .toEqual({ segue: false, status: 403, mensagem: ERRO_PLANO_SEM_JARVAS });
+  });
+
+  it("a recusa do banco pelo cargo chega à tela com a frase nova", () => {
+    expect(decidirCotaJarvas({ permitido: false, motivo: "cargo", mensagem: "texto do banco", limite: 0 }, null))
+      .toEqual({ segue: false, status: 403, mensagem: ERRO_CARGO_JARVAS });
+  });
+
+  it("a frase da recusa é a mesma da 20270227, letra por letra", () => {
+    const sql = readFileSync(join(__dirname, "../../../../supabase/migrations/20270227_jarvas_para_toda_a_equipe.sql"), "utf8");
+    expect(sql).toContain(`'motivo', '${ERRO_CARGO_JARVAS}'`);
+    expect(sql).toContain(`'motivo', '${ERRO_SEM_PERMISSAO_JARVAS}'`);
+  });
+});
+
+describe("20270227: a jarvas-assistente lê a escolha e esconde os avisos de quem não é da gerência", () => {
+  const fonte = readFileSync(join(__dirname, "../../../../supabase/functions/jarvas-assistente/index.ts"), "utf8")
+    .split("\n").filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join("\n");
+
+  it("lê a escolha do estabelecimento do login e passa às portas, com o erro", () => {
+    expect(fonte).toContain('supabaseClient.from("config").select("value").eq("key", "jarvas_para").maybeSingle()');
+    expect(fonte).toMatch(/jarvasPara: paraRes\.data\?\.value \?\? null,\s+erroDoJarvasPara: paraRes\.error,/);
+  });
+
+  it("só a gerência lê os avisos; para os outros o contexto diz que ficaram de fora", () => {
+    expect(fonte).toContain("const daGerencia = (PAPEIS_GERENCIA as readonly string[]).includes(callerData.role);");
+    expect(fonte).toMatch(/daGerencia\s+\? supabaseClient\.from\("jarvas_insights"\)/);
+    expect(fonte).toContain("alertas: { linhas: alertasRes.data, total: alertasRes.count, erro: alertasRes.error, daGerencia },");
   });
 });

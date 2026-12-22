@@ -107,8 +107,8 @@ Esta área explica como entrar e sair do sistema, o que cada cargo (Administrado
 O sistema tem 4 cargos. Abaixo está o que cada um vê no padrão, sem mudança feita pelo dono.
 
 - **Administrador:** acesso completo. Menu: "Painel", "Frente de Caixa", "Clientes", "Cadastro Produtos", "Estoque", "Delivery", "Relatório", "Gestão", "Configurações". Abre e fecha caixa, cadastra funcionários, muda permissões, troca nome e logo.
-- **Gerente:** caixa mais relatórios e cadastro de produtos. Menu: "Painel", "Frente de Caixa", "Clientes", "Cadastro Produtos", "Estoque", "Delivery", "Relatório". Abre e fecha caixa, autoriza cancelamentos com a senha dele, conversa com o Jarvas. Não vê "Gestão" nem "Configurações".
-- **Caixa:** opera a frente de caixa. Menu: "Frente de Caixa", "Clientes" e "Relatório" com cadeado (só abre com senha de gerente ou administrador). Abre e fecha caixa, faz retirada e reforço de dinheiro.
+- **Gerente:** caixa mais relatórios e cadastro de produtos. Menu: "Painel", "Frente de Caixa", "Clientes", "Cadastro Produtos", "Estoque", "Delivery", "Relatório". Abre e fecha caixa, autoriza cancelamentos com a senha dele, usa o Jarvas (se o plano tiver). Não vê "Gestão" nem "Configurações".
+- **Caixa:** opera a frente de caixa. Menu: "Frente de Caixa", "Clientes" e "Relatório" com cadeado (só abre com senha de gerente ou administrador). Abre e fecha caixa, faz retirada e reforço de dinheiro. Usa o Jarvas, sem os avisos, quando o plano tem o Jarvas e o dono deixa para "Toda a equipe".
 - **Garçom:** tira pedidos pelo Palm. Entra direto no Palm, no celular e também no computador. Pelo Palm, em "Mais", vê o cartão "Cozinha". Não vê a lista de clientes, a não ser que o dono libere.
 
 Lista simples de qual cargo acessa qual tela (padrão):
@@ -126,7 +126,7 @@ Lista simples de qual cargo acessa qual tela (padrão):
 - Cozinha (/app/cozinha): Administrador, Gerente, Caixa, Garçom (não fica no menu do computador, abre pelo cartão "Cozinha" em "Mais" no celular)
 - Gestão (/app/admin), Feedbacks (/app/feedbacks), Configuração Fiscal (/app/fiscal): só Administrador
 - Configurações (/app/configuracoes): só Administrador
-- Jarvas, o assistente (conversa): Administrador, Gerente
+- Jarvas, o assistente: no plano Completo ou Avançado. Perguntas e conversa: Administrador e Gerente com a permissão "Jarvas, o assistente" e, quando "Quem pode usar o Jarvas" (Configurações, aba "Geral") está em "Toda a equipe", que é o padrão, também Caixa e Garçom. Avisos: só Administrador e Gerente
 - Abrir Caixa, Fechar Caixa, Retirar / Colocar Dinheiro: Administrador, Gerente, Caixa
 
 **Atenção:** o Administrador pode mudar o que cada cargo vê, e também dar exceções para uma pessoa só. Então a sua casa pode estar diferente desta lista.
@@ -149,7 +149,7 @@ Lista simples de qual cargo acessa qual tela (padrão):
 10. Em tela pequena (menos de 768 pontos de largura, como tablet em pé), o menu some e vira o botão **☰** no topo (**"Abrir menu"**). Ao lado aparece o nome da casa e o selo **"● Aberto"** ou **"● Fechado"**.
 
 **Se der errado:** o botão "Fechar Caixa" fica apagado quando ainda há comandas abertas. Passe o mouse por cima, aparece "Feche as N comanda(s) abertas antes de fechar o caixa". Feche as comandas primeiro.
-**Atenção:** o sino do **"Jarvas, avisos e sugestões"** também fica na tela do computador. Conversar com o Jarvas é só para Gerente e Administrador.
+**Atenção:** o botão do Jarvas também fica na tela do computador, no canto de baixo, à direita ("Jarvas, avisos e sugestões" para Gerente e Administrador, "Jarvas, perguntar" para Caixa e Garçom). Ele aparece num plano com o Jarvas (Completo ou Avançado) para Gerente e Administrador com a permissão "Jarvas, o assistente" e, quando o estabelecimento deixa o Jarvas para "Toda a equipe", também para Caixa e Garçom.
 
 ## Abrir o Relatório sendo Caixa
 
@@ -209,7 +209,7 @@ Lista simples de qual cargo acessa qual tela (padrão):
 6. Se um funcionário precisa de algo diferente do cargo dele, faça a exceção no cadastro dele (próximo tutorial), não no cargo.
 
 **Se der errado:** "Não foi possível salvar: só um administrador pode editar usuários." ou "Sem permissão para realizar esta ação.": você não é Administrador. Para o Gerente o quadro aparece com a frase "Só o administrador altera as permissões dos cargos. Aqui você confere o que cada um acessa."
-**Atenção:** a permissão "Jarvas, o assistente" só vale para Gerente e Administrador que também tenham "Cadastro de produtos".
+**Atenção:** a permissão "Jarvas, o assistente" mostra o Jarvas (perguntas prontas e perguntas ao assistente, e para Gerente e Administrador também os avisos), num plano com o Jarvas (Completo ou Avançado). Nas colunas Caixa e Garçom a linha do Jarvas fica travada: para eles vale a escolha "Quem pode usar o Jarvas", na aba "Geral", e no cadastro da pessoa dá para tirar só ela. Para cadastrar o cardápio pelo PDF com o Jarvas, a pessoa precisa ser Gerente ou Administrador e ter também "Cadastro de produtos".
 
 ## Cadastrar um funcionário novo
 

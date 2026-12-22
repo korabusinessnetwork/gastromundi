@@ -29,7 +29,11 @@
 \set SEM_LOJA '''O assistente só responde dentro de um estabelecimento.'''
 \set PLANO '''O plano do estabelecimento não inclui o Jarvas.'''
 \set MENSALIDADE '''O estabelecimento está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.'''
-\set CARGO '''Só o administrador ou o gerente conversam com o Jarvas.'''
+-- Desde a 20270227 o cargo depende da escolha do estabelecimento (config
+-- 'jarvas_para'): a loja A destes cenários escolhe "gerencia", para as
+-- recusas de caixa continuarem valendo; a frase é a da 20270227. O "todos"
+-- tem os cenários próprios em 114-jarvas-para-toda-a-equipe.sql.
+\set CARGO '''O Jarvas está liberado só para a gerência neste estabelecimento. O administrador muda isso em Configurações.'''
 \set PERMISSAO '''Seu usuário não tem a permissão Jarvas. O administrador libera em Configurações, Usuários.'''
 
 GRANT USAGE ON SCHEMA teste TO service_role;
@@ -70,6 +74,10 @@ CREATE OR REPLACE FUNCTION teste.funcionarios113() RETURNS void LANGUAGE sql AS 
     (11306, 'Caio do Caixa', 'caio113', 'caixa', true, 'aaaaaaaa-0000-0000-0000-000000000001', 'c1130000-0000-0000-0000-000000000006', NULL),
     (11307, 'Ivo Desligado', 'ivo113', 'gerente', false, 'aaaaaaaa-0000-0000-0000-000000000001', 'c1130000-0000-0000-0000-000000000007', NULL),
     (11308, 'Beto Gerente B', 'beto113', 'gerente', true, 'bbbbbbbb-0000-0000-0000-000000000002', 'c1130000-0000-0000-0000-000000000008', NULL);
+  -- A loja A deixa o Jarvas só para a gerência (20270227); a B fica no padrão.
+  INSERT INTO public.config (tenant_id, key, value) VALUES
+    ('aaaaaaaa-0000-0000-0000-000000000001', 'jarvas_para', '"gerencia"')
+  ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value;
 $$;
 -- Executa como quem chama e devolve o json, ou {"erro": "SQLSTATE mensagem"}.
 CREATE OR REPLACE FUNCTION teste.json113(p_sql text) RETURNS jsonb LANGUAGE plpgsql AS $$

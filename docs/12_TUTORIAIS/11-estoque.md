@@ -259,7 +259,7 @@ Atenção: o módulo Estoque faz parte dos planos Simples, Médio, Alto e Avanç
 1. Na tela **Estoque**, olhe os cartões **Sem estoque** e **Estoque baixo** e as linhas destacadas.
 2. Na **Frente de Caixa**, aparece uma faixa como "2 produtos sem estoque · 3 produtos com estoque baixo". Clique em **Ver** para listar os nomes e em **Ocultar** para fechar.
 3. No **Painel**, o quadro de atenção mostra "X produtos com estoque baixo" com os nomes.
-4. Nos avisos do Jarvas chegam "Estoque baixo: [produto]" quando uma venda faz o saldo cruzar o mínimo, e "Sem estoque: [produto]" quando zera. O botão **Ver estoque** leva para a tela.
+4. Nos avisos do Jarvas (só para Gerente e Administrador com a permissão "Jarvas, o assistente", no plano Completo ou Avançado) chegam "Estoque baixo: [produto]" quando uma venda faz o saldo cruzar o mínimo, e "Sem estoque: [produto]" quando zera. O botão **Ver estoque** leva para a tela.
 5. Dê entrada ou faça a contagem para resolver.
 
 **Atenção:** o aviso do Jarvas não se repete enquanto o anterior do mesmo produto estiver aberto. O Jarvas nunca repõe nem ajusta o estoque sozinho, só avisa. Produto que nunca teve entrada, contagem nem importação não gera aviso.

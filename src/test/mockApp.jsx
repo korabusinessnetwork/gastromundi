@@ -157,6 +157,10 @@ function criarValorDoMock(overrides) {
     conferirCaixaAberto: vi.fn(() => Promise.resolve({})),
     limiteSangria: 200,
     setLimiteSangria: vi.fn(() => Promise.resolve({ error: null })),
+    // 20270227: quem usa o Jarvas, o padrão do estabelecimento que nunca
+    // escolheu (toda a equipe).
+    jarvasPara: "todos",
+    setJarvasPara: vi.fn(() => Promise.resolve({ error: null })),
     ...overrides,
   };
 }
