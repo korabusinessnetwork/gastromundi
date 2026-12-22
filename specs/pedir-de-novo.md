@@ -47,8 +47,7 @@ muda o que ela já montou; e o que não deu certo é dito pelo nome, com o botã
     essa mesma pessoa escolheu. Buscar o nome pelo id gravado foi descartado: antes da 20270207 o pedido
     gravava qualquer id que chegasse, e a busca viraria um jeito de ler o nome de produto não publicado.
   - **Não sai preço por item.** Nada na tela usa o preço antigo.
-  - **Item com qualquer escolha que saiu espera a pessoa, mesmo quando a escolha era opcional.** O id que sumiu
-    não diz de qual pergunta era. Numa pizza meio a meio, de 1 a 2 sabores, a metade que saiu deixaria a regra
+  - **Item com qualquer escolha que saiu espera a pessoa, mesmo quando a escolha era opcional.** Numa pizza meio a meio, de 1 a 2 sabores, a metade que saiu deixaria a regra
     satisfeita e viraria uma pizza inteira do outro sabor. Um toque a mais é o preço de nunca montar item errado
     em silêncio, e o resto do pedido entra sem esperar.
   - **"Pedido antigo" é o entregue, o cancelado, ou o que passou de 6 horas.** No pedido a caminho, o botão ao
@@ -63,15 +62,15 @@ muda o que ela já montou; e o que não deu certo é dito pelo nome, com o botã
     De quebra, o mesmo subgrupo pendurado em dois grupos do produto conta uma vez, como o servidor conta; antes a
     página contava duas, e o servidor recusava o pedido quando o subgrupo aceitava uma escolha só.
   - **Forma antiga das escolhas: quem normaliza é o banco**, com as mesmas funções da `criar_pedido_delivery`
-    (`delivery_opcao_canonica`, `delivery_qtd_do_payload`, `delivery_complementos_forma_ok`). O que não tem a
-    forma aceita volta nulo. A página não abre lista crua, que podia ter megabytes.
+    (`delivery_opcao_canonica` e `delivery_qtd_do_payload`) e a mesma forma aceita
+    (`delivery_complementos_forma_ok`), conferida na mesma passada. O que não tem a forma aceita volta nulo. A página não abre lista crua, que podia ter megabytes.
 
 ## 4. Arquivos afetados
 - `supabase/migrations/20270303_pedir_de_novo.sql` (nova)
 - `scripts/cenarios-banco/132-pedir-de-novo.sql` (novo) e `scripts/cenarios-banco/rodar.sh` (reaplica a migration)
 - `scripts/cenarios-banco/98-delivery-seguranca-pedido.sql`: uma conferência comparava o item inteiro com
   `{nome, qtd}`; agora confere que contém os dois. O que ela prova (cada loja vê só o seu pedido) não mudou.
-- `src/features/delivery/regras/pedirDeNovo.js` (novo) e `carrinho.js`
+- `src/features/delivery/regras/pedirDeNovo.js` e `escolhasPeloNome.js` (novos) e `carrinho.js`
 - `src/pages/delivery/PedirDeNovo.jsx` e `.css`, `PedidoRefeito.jsx` e `.css`, `usePedirDeNovo.js` (novos)
 - `src/pages/delivery/MeusPedidos.jsx`, `CardapioPage.jsx`, `SacolaModal.jsx`, `ProdutoModal.jsx` e `.css`
 - `docs/03_REGRAS_DE_NEGOCIO/DELIVERY.md`
@@ -122,8 +121,8 @@ muda o que ela já montou; e o que não deu certo é dito pelo nome, com o botã
 ## 6. Edge cases
 - **Produto renomeado, ou o mesmo cadastro reaproveitado para outra coisa:** a sacola mostra o nome de hoje, e é
   ele que a pessoa confere. O aviso do que ficou de fora usa o nome do pedido.
-- **A mesma opção em duas perguntas** (dois grupos pela mesma categoria): o pedido não guarda de qual pergunta
-  era. As duas voltam em branco e o item espera a pessoa.
+- **A mesma opção em duas perguntas** (dois grupos pela mesma categoria): o id é o mesmo nas duas. As duas voltam em
+  branco e o item espera a pessoa.
 - **Máximo do grupo menor que o escolhido:** o grupo volta em branco, com "As opções deste item mudaram desde o
   pedido."
 - **O cardápio muda com a sacola aberta:** `revisarSacola` continua marcando o que saiu e o preço novo, e o
@@ -161,7 +160,75 @@ muda o que ela já montou; e o que não deu certo é dito pelo nome, com o botã
 A tela foi aberta no navegador, em 390 pixels de largura, com as respostas do servidor simuladas na própria
 máquina: lista, sacola com aviso e item a conferir, produto preenchido, pergunta, nada disponível e loja fechada.
 
+## Ajuste 1 da revisão (2026-12-22)
+O revisor independente achou um ponto obrigatório e três menores. Os quatro foram confirmados no código e no
+banco de teste, e corrigidos; do terceiro menor sobrou o tamanho da resposta, que está nos resíduos.
+
+**1. Id que sumiu não é escolha que saiu (obrigatório).** O cadastro apaga e grava de novo os grupos do produto e
+do combo a cada vez que o dono salva (`salvarGrupos`), mesmo mudando só o preço, e a opção de lista ganha outro
+id. O pedido guarda o id velho, e a página dizia "não está mais disponível" para uma opção que continuava lá.
+- O id que não existe mais passa a ser procurado **pelo nome**, no texto `escolhas` que a resposta já trazia
+  (`escolhasPeloNome.js`). Casa quando a pergunta e a opção têm o mesmo nome (sem diferenciar acento, maiúscula e
+  espaço), cada uma uma vez só, e o texto conta as mesmas quantidades que a lista do pedido.
+- **Casou:** a opção entra marcada, no preço de hoje, e o item vai pronto para a sacola.
+- **"Não está mais disponível"** fica só para o nome que não existe mais em pergunta nenhuma do item.
+- **Na dúvida**, "As opções deste item mudaram desde o pedido.", com a pergunta em branco: pedido sem o texto das
+  escolhas, pergunta que mudou de nome, duas perguntas ou duas opções com o mesmo nome, texto que não bate com a
+  lista, e adicional apagado e criado de novo (o texto do adicional não diz a pergunta).
+- Opção de categoria (`cat:`) e complemento do delivery continuam achados pelo id, que não muda ao salvar.
+
+**2. "Trocar por este pedido" não apaga mais a sacola sem pôr nada no lugar.** Se o pedido inteiro sai do cardápio
+com a pergunta aberta, qualquer resposta leva ao "Nada deste pedido está disponível hoje.", e a sacola não muda.
+
+**3. O que esperava conferência não some calado.** Com a sacola vazia não há pergunta, e pedir outro pedido
+descartava o que esperava do primeiro. Agora continua esperando. O mesmo pedido, tocado de novo, volta uma vez só, e
+"Trocar" continua tirando tudo, porque a pessoa escolheu.
+
+**4. A leitura do banco ficou mais barata.** A lista de escolhas é aberta uma vez só, conferida e normalizada na
+mesma passada. Comparada com a versão anterior em 4.195 listas de formas variadas, a resposta foi igual em todas.
+Tempo no mesmo aparelho, com 20 pedidos de 100 linhas (a função de antes da rodada leva 10 ms e devolve 65 KB):
+
+| Escolhas por linha | Antes do ajuste | Depois | Tamanho da resposta |
+| --- | --- | --- | --- |
+| 5 | 0,4 s | 0,17 s | 0,7 MB |
+| 30 | 1,5 s | 0,8 s | 2,9 MB |
+| 100 | 5,2 s | 2,8 s | 9 MB |
+
+Critérios novos:
+
+17. Dono salva de novo o produto ou o combo, com outro preço: a mesma escolha é achada, o item entra pronto, no
+    preço de hoje, e nenhum aviso diz que ela saiu. Prova: "refazerItem, opção que voltou com outro id" em
+    `pedirDeNovo.test.js`; "combo salvo de novo pelo dono..." em `CardapioPage.pedirDeNovo`; bloco 5 do cenário 132
+    (os grupos apagados e gravados de novo, como o app faz; 74 vira 85).
+18. Só o que não existe mais pelo nome é dito como indisponível, e o que sobrou vem marcado. Prova: "a opção que
+    saiu de verdade é a única avisada...".
+19. Na dúvida a página pergunta, sem afirmar que saiu e sem marcar palpite. Prova: "na dúvida, pergunta sem afirmar
+    que saiu" (7 casos) e "uma opção de pergunta que mudou de nome não cai na pergunta anterior".
+20. O pedido inteiro sai do cardápio com a pergunta aberta: a sacola não muda. Prova: "trocar não esvazia a sacola"
+    na página e "nenhuma das respostas mexe na sacola" em `PedirDeNovo.test.jsx`.
+21. Com a sacola vazia, o que esperava de outro pedido continua, sem repetir o do mesmo pedido. Prova: "Pedir de
+    novo, o que já esperava conferência" na página (3 casos).
+22. A lista de escolhas é aberta uma vez só, e uma entrada ruim anula a lista inteira. Prova:
+    `pedirDeNovoSqlGuard` e bloco 3 do cenário 132.
+23. O texto das escolhas continua no formato que a página lê. Prova: `pedirDeNovoSqlGuard`, contra a última
+    `criar_pedido_delivery`, que é da rodada 231: se o formato mudar lá, a suíte avisa.
+
+Resultado: 23 de 23 em sim. Vistos falhando antes, pelo motivo certo: os 15 casos novos da regra (o item ia para
+"revisar" com "não está mais disponível"), o combo salvo de novo, a sacola que esvaziava (2) e a pendência
+descartada na página, e a guarda da passada única. A saída real das duas funções, depois de salvar de novo, passou
+pela regra: antes, nenhuma linha pronta e os dois itens a conferir; agora, os dois prontos, no preço de hoje.
+
 ## Resíduos (registrados, fora deste item)
+- **Próximo passo, na `salvarGrupos`** (`src/features/cardapio/dados/gruposEscolha.js`, da rodada 231, fica com o
+  integrador): atualizar os grupos e as opções no lugar, preservando os ids. O nome resolve o Pedir de novo, mas a
+  **sacola aberta** tem o mesmo problema desde antes desta rodada: o dono salva o produto no meio da compra, e a
+  linha com escolha de lista aparece como fora do cardápio até a pessoa tirar e pôr de novo.
+- **Pergunta ou opção renomeada** não casa pelo nome: a pessoa escolhe de novo aquela pergunta, vendo no recado o
+  que era. O mesmo vale para duas perguntas com o mesmo nome no mesmo item (por exemplo, duas "Bebida").
+- **Resposta grande no pior caso.** 20 pedidos de 100 linhas com 30 escolhas cada ainda custam 0,8 s e 2,9 MB por
+  leitura, contra 10 ms e 65 KB antes da rodada, e a leitura não tem freio. Gravar esses pedidos esbarra no freio de
+  5 por aparelho a cada 10 minutos, e no uso normal o custo é desprezível. Se o dono quiser fechar, o caminho é um
+  teto de escolhas detalhadas por pedido, com o resto indo para conferência.
 - **Próximos passos do dono:** o último pedido em destaque no topo do cardápio e a mudança do momento da
   avaliação.
 - **A observação do item passa a sair para quem tem o id do aparelho.** É o que a própria pessoa digitou, e o

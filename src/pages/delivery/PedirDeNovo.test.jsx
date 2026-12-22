@@ -55,7 +55,8 @@ describe("PedirDeNovo", () => {
     expect(resultado.linhas).toEqual([
       { produto_id: 7, combo_id: null, nome: "X-Burguer", preco: 30, qtd: 2, complementosEscolhidos: [], obs: "" },
     ]);
-    expect(modo).toEqual({ juntar: false });
+    // Nada para trocar: o que esperava conferência de outro pedido não se perde.
+    expect(modo).toEqual({ juntar: true, numero: "260730-001" });
   });
 
   it("servidor de antes da migration (só nome e quantidade): o botão não aparece", () => {
@@ -82,7 +83,7 @@ describe("PedirDeNovo", () => {
     expect(screen.getByRole("group", { name: "Sua sacola já tem itens" })).toHaveFocus();
 
     await user.click(screen.getByRole("button", { name: "Juntar com a sacola" }));
-    expect(onRefazer).toHaveBeenCalledWith(expect.objectContaining({ fora: [] }), { juntar: true });
+    expect(onRefazer).toHaveBeenCalledWith(expect.objectContaining({ fora: [] }), { juntar: true, numero: "260730-001" });
   });
 
   it("trocar é um toque separado, e só ele tira o que já estava lá", async () => {
@@ -90,7 +91,21 @@ describe("PedirDeNovo", () => {
     await user.click(botao());
     expect(screen.getByText(/Sua sacola já tem 1 item\./)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Trocar por este pedido" }));
-    expect(onRefazer).toHaveBeenCalledWith(expect.anything(), { juntar: false });
+    expect(onRefazer).toHaveBeenCalledWith(expect.anything(), { juntar: false, numero: "260730-001" });
+  });
+
+  it("o pedido inteiro saiu do cardápio com a pergunta aberta: nenhuma das respostas mexe na sacola", async () => {
+    for (const resposta of ["Juntar com a sacola", "Trocar por este pedido"]) {
+      const { user, onRefazer, rerender, unmount } = abrir({ itensNaSacola: 1 });
+      await user.click(botao());
+      rerender(
+        <PedirDeNovo pedido={pedido(item())} cardapio={{ ...CARDAPIO, produtos: [] }} itensNaSacola={1} onRefazer={onRefazer} onVerCardapio={vi.fn()} />
+      );
+      await user.click(screen.getByRole("button", { name: resposta }));
+      expect(onRefazer).not.toHaveBeenCalled();
+      expect(screen.getByRole("status")).toHaveTextContent("Nada deste pedido está disponível hoje.");
+      unmount();
+    }
   });
 
   it("dá para voltar atrás sem mexer em nada", async () => {

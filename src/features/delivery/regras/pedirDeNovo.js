@@ -9,8 +9,7 @@
 //   revisar  o item existe, mas alguma escolha saiu, mudou, falta ou não deu
 //            para ler. NÃO entra sozinho: a pessoa abre o produto com o que
 //            sobrou já marcado, vê o recado e confirma. Vale até para escolha
-//            opcional, porque a página não sabe de qual pergunta era a opção
-//            que sumiu: metade de uma pizza que saiu do cardápio viraria uma
+//            opcional: metade de uma pizza que saiu do cardápio viraria uma
 //            pizza inteira do outro sabor sem ninguém perceber;
 //   fora     não dá para pedir hoje. É avisado pelo nome, sem travar o resto.
 //
@@ -26,6 +25,7 @@ import {
   QTD_MAXIMA_DO_ITEM,
   unidadesDoGrupo,
 } from "./carrinho";
+import { escolhasPeloNome } from "./escolhasPeloNome";
 
 // Depois disto, um pedido que a loja não marcou como entregue também é antigo:
 // ninguém espera a comida por seis horas, e a etapa esquecida no painel não
@@ -64,29 +64,45 @@ function escolhasLegiveis(lista) {
 }
 
 /**
- * Distribui as escolhas do pedido pelos grupos de hoje.
+ * Distribui as escolhas do pedido pelos grupos de hoje: primeiro pelo id e, para
+ * o id que não existe mais, pelo nome que o pedido guardou (escolhasPeloNome).
  * @returns {{selecoes: Record<string, Record<string, number>>, sumiram: number, mudou: boolean}}
- *   sumiram: opções que não estão mais em grupo nenhum; mudou: escolhas que
- *   existem mas não cabem mais (máximo menor) ou que não dá para saber de qual
- *   pergunta eram (a mesma opção em dois grupos). O grupo delas volta em branco.
+ *   sumiram: opções que não existem mais neste item; mudou: escolhas que existem
+ *   mas não cabem mais (máximo menor), ou que não dá para saber quais são hoje
+ *   (a mesma opção em dois grupos, id novo sem nome que case). O grupo delas
+ *   volta em branco.
  */
-function distribuirEscolhas(grupos, escolhas) {
-  const gruposDaOpcao = new Map();
-  for (const g of grupos) {
-    for (const c of g.itens ?? []) {
-      const id = String(c?.id);
-      gruposDaOpcao.set(id, [...(gruposDaOpcao.get(id) ?? []), g.id]);
+function distribuirEscolhas(grupos, escolhas, texto) {
+  const lugares = new Map();
+  for (const grupo of grupos) {
+    for (const opcao of grupo.itens ?? []) {
+      const id = String(opcao?.id);
+      lugares.set(id, [...(lugares.get(id) ?? []), { grupo, opcao }]);
     }
   }
 
-  const selecoes = {};
-  let sumiram = 0;
+  const peloId = [];
+  const semId = [];
   let mudou = false;
   for (const { id, qtd } of escolhas) {
-    const donos = gruposDaOpcao.get(String(id)) ?? [];
-    if (donos.length === 0) sumiram += 1;
+    const donos = lugares.get(String(id)) ?? [];
+    if (donos.length === 0) semId.push({ id, qtd });
     else if (donos.length > 1) mudou = true;
-    else selecoes[donos[0]] = { ...selecoes[donos[0]], [String(id)]: qtd };
+    else peloId.push({ ...donos[0], qtd });
+  }
+
+  let achadas = peloId;
+  let sumiram = 0;
+  if (semId.length > 0) {
+    const peloNome = escolhasPeloNome({ grupos, peloId, semId, texto });
+    achadas = [...peloId, ...peloNome.achadas];
+    sumiram = peloNome.sumiram;
+    mudou ||= peloNome.duvida;
+  }
+
+  const selecoes = {};
+  for (const { grupo, opcao, qtd } of achadas) {
+    selecoes[grupo.id] = { ...selecoes[grupo.id], [String(opcao.id)]: qtd };
   }
 
   for (const g of grupos) {
@@ -135,7 +151,11 @@ export function refazerItem(item, cardapio) {
 
   const grupos = gruposSemRepetir(produto.grupos ?? []);
   const legiveis = escolhasLegiveis(item.complementos);
-  const { selecoes, sumiram, mudou } = distribuirEscolhas(grupos, legiveis ? item.complementos : []);
+  const { selecoes, sumiram, mudou } = distribuirEscolhas(
+    grupos,
+    legiveis ? item.complementos : [],
+    item.escolhas
+  );
   const faltam = grupos.filter((g) => !grupoSatisfeito(g, unidadesDoGrupo(selecoes[g.id]))).map((g) => g.nome);
   const qtd = Math.min(QTD_MAXIMA_DO_ITEM, Math.max(1, Math.trunc(Number(item.qtd)) || 1));
   const obs = String(item.obs ?? "").trim();

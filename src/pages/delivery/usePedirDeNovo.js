@@ -10,24 +10,27 @@ import { useRef, useState } from "react";
 import { refazerItem } from "@/features/delivery/regras/pedirDeNovo";
 
 /**
- * @param {{cardapio: object|null, adicionar: (linha: object) => void, limpar: () => void}} deps
- *   o cardápio de agora e as duas ações da sacola (useCarrinho)
+ * @param {{cardapio: object|null, sacolaVazia: boolean, adicionar: (linha: object) => void, limpar: () => void}} deps
+ *   o cardápio de agora, se a sacola tem alguma coisa e as duas ações dela (useCarrinho)
  */
-export function usePedirDeNovo({ cardapio, adicionar, limpar }) {
+export function usePedirDeNovo({ cardapio, sacolaVazia, adicionar, limpar }) {
   const [refeito, setRefeito] = useState(null);
   const [conferindo, setConferindo] = useState(null);
   // Dois itens iguais no mesmo pedido precisam de chaves diferentes na lista.
   const serie = useRef(0);
 
-  function refazer({ linhas, revisar, fora }, { juntar }) {
+  function refazer({ linhas, revisar, fora }, { juntar, numero }) {
     if (!juntar) limpar();
     linhas.forEach(adicionar);
-    const novos = revisar.map((r) => ({ ...r, chave: ++serie.current }));
+    const novos = revisar.map((r) => ({ ...r, numero, chave: ++serie.current }));
+    // Só quem escolhe trocar abre mão do que já esperava. Com a sacola vazia
+    // ninguém respondeu nada: o que é de outro pedido continua esperando, e o
+    // mesmo pedido, tocado de novo, volta uma vez só.
+    const continua = (r) => juntar && !(sacolaVazia && r.numero === numero);
     setRefeito((antes) => ({
       entrou: linhas.length > 0,
       fora,
-      // Juntar também não perde o que já esperava de um pedido anterior.
-      revisar: juntar ? [...(antes?.revisar ?? []), ...novos] : novos,
+      revisar: [...(antes?.revisar ?? []).filter(continua), ...novos],
     }));
   }
 

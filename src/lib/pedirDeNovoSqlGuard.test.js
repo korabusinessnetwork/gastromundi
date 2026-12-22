@@ -11,7 +11,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { MIGRATIONS_DIR, migracoes } from "@/test/migracoes";
+import { MIGRATIONS_DIR, migracoes, ultimaDefinicaoDe } from "@/test/migracoes";
 import { pedidoPodeSerRefeito, refazerPedido } from "@/features/delivery/regras/pedirDeNovo";
 
 const NOME = "20270303_pedir_de_novo";
@@ -58,17 +58,24 @@ describe("o que Meus pedidos devolve", () => {
     expect(VIGENTE).toMatch(/SECURITY DEFINER\s+SET search_path = public\s+STABLE/);
   });
 
-  it("texto antigo sem teto não vira resposta de megabytes: tamanho antes da forma, e a forma antes de abrir a lista", () => {
+  it("texto antigo sem teto não vira resposta de megabytes: a lista só é aberta depois do tipo e do tamanho", () => {
     const ordem = [
       "jsonb_typeof(i.complementos) = 'null' THEN '[]'",
       "jsonb_typeof(i.complementos) <> 'array' THEN NULL",
       "jsonb_array_length(i.complementos) > 100 THEN NULL",
-      "NOT public.delivery_complementos_forma_ok(i.complementos) THEN NULL",
       "jsonb_array_elements(i.complementos)",
     ].map((trecho) => ITEM.indexOf(trecho));
     expect(ordem.every((p) => p > 0)).toBe(true);
     expect(ordem).toEqual([...ordem].sort((a, b) => a - b));
     expect(ITEM).toContain("left(i.obs, 400)");
+  });
+
+  it("a lista de escolhas é aberta uma vez só: a função é pública, e cada volta a mais custa por escolha", () => {
+    const vezes = (trecho) => ITEM.split(trecho).length - 1;
+    expect(vezes("jsonb_array_elements(")).toBe(1);
+    expect(vezes("public.delivery_opcao_canonica(")).toBe(1);
+    expect(vezes("public.delivery_qtd_do_payload(")).toBe(1);
+    expect(ITEM).not.toContain("delivery_complementos_forma_ok");
   });
 });
 
@@ -106,5 +113,16 @@ describe("os dois lados falam a mesma língua", () => {
     expect(refazerPedido(pedido, { produtos: [{ produto_id: 8, nome: "Pizza", preco: 50, grupos: [] }], combos: [] }).linhas).toEqual([
       { produto_id: 8, combo_id: null, nome: "Pizza", preco: 50, qtd: 2, complementosEscolhidos: [], obs: "bem assada" },
     ]);
+  });
+
+  it("o texto das escolhas continua no formato que a página lê para achar a opção pelo nome", () => {
+    // Quem escreve é a criar_pedido_delivery. Se o formato mudar lá, a página
+    // para de reconhecer a opção que voltou com outro id e passa a perguntar.
+    const pedido = enxuto(semComentario(ultimaDefinicaoDe("criar_pedido_delivery")));
+    expect(pedido).toContain("v_ge.nome || ': ' || v_esc_nomes");
+    expect(pedido).toContain("concat_ws(', ', v_escolhas, v_ge.nome");
+    expect(pedido).toContain("concat_ws(', ', v_comp_nomes, v_escolhas)");
+    expect([...pedido.matchAll(/CASE WHEN e\.q > 1 THEN e\.q \|\| 'x ' \|\| e\.nome ELSE e\.nome END, ', '/g)]).toHaveLength(2);
+    expect(pedido).toContain("|| 'x ' || c.nome ELSE c.nome END, ', '");
   });
 });

@@ -20,7 +20,8 @@ import "./PedirDeNovo.css";
  * @param {object} props.cardapio o cardápio que está no ar agora
  * @param {string} props.travado por que não dá para pedir agora; vazio quando dá
  * @param {number} props.itensNaSacola quantas unidades já estão na sacola
- * @param {(refeito: object, modo: {juntar: boolean}) => void} props.onRefazer
+ * @param {(refeito: object, modo: {juntar: boolean, numero: string}) => void} props.onRefazer
+ *   juntar falso tira da sacola o que já estava lá; numero é o do pedido
  * @param {() => void} props.onVerCardapio
  */
 export default function PedirDeNovo({ pedido, cardapio, travado = "", itensNaSacola = 0, onRefazer, onVerCardapio }) {
@@ -39,16 +40,17 @@ export default function PedirDeNovo({ pedido, cardapio, travado = "", itensNaSac
   // Servidor de antes da 20270303: sem o que falta para refazer, sem botão.
   if (!pedidoPodeSerRefeito(pedido)) return null;
 
-  function aoTocar() {
+  // A conta é refeita em cada toque, no botão e na resposta: o cardápio se
+  // atualiza sozinho, e o pedido inteiro pode ter saído dele com a pergunta
+  // aberta. Sem nada para pôr no lugar, a sacola não muda.
+  function refazer(seguir) {
     const refeito = refazerPedido(pedido, cardapio);
     if (refeito.linhas.length === 0 && refeito.revisar.length === 0) setPasso("nada");
-    else if (itensNaSacola > 0) setPasso("perguntar");
-    else onRefazer(refeito, { juntar: false });
+    else seguir(refeito);
   }
-
-  // Refeito de novo na resposta: o cardápio se atualiza sozinho, e pode ter
-  // mudado enquanto a pergunta estava aberta.
-  const responder = (juntar) => onRefazer(refazerPedido(pedido, cardapio), { juntar });
+  const responder = (juntar) => refazer((refeito) => onRefazer(refeito, { juntar, numero: pedido.numero }));
+  // Com a sacola vazia não há o que trocar, e não há o que perguntar.
+  const aoTocar = () => (itensNaSacola > 0 ? refazer(() => setPasso("perguntar")) : responder(true));
 
   if (!travado && passo === "nada") {
     return (

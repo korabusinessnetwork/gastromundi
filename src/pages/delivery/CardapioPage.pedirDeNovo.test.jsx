@@ -81,8 +81,10 @@ const NA_SACOLA = {
 const chaveSacola = `kora.delivery.sacola.${SLUG}`;
 const sacolaGuardada = () => JSON.parse(sessionStorage.getItem(chaveSacola));
 
-async function abrirMeusPedidos(...itens) {
-  mockMeusPedidos.mockResolvedValue({ data: [pedidoCom(...itens)], error: null });
+const abrirMeusPedidos = (...itens) => abrirCom([pedidoCom(...itens)]);
+
+async function abrirCom(pedidos) {
+  mockMeusPedidos.mockResolvedValue({ data: pedidos, error: null });
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   await act(async () => {
     render(<CardapioPage />);
@@ -91,6 +93,11 @@ async function abrirMeusPedidos(...itens) {
   return user;
 }
 const pedirDeNovo = () => screen.getByRole("button", { name: /Pedir de novo/ });
+const atualizarCardapio = async (cardapio) => {
+  mockCarregarCardapio.mockResolvedValue({ data: cardapio, error: null });
+  await act(async () => { vi.advanceTimersByTime(2 * 60 * 1000); });
+  await act(async () => {});
+};
 const sacola = () => screen.getByText("Sua sacola").closest(".modal-painel");
 
 beforeEach(() => {
@@ -174,9 +181,88 @@ describe("Pedir de novo, sacola que já tem itens", () => {
     await user.click(screen.getByRole("button", { name: "Trocar por este pedido" }));
     expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
   });
+
+  it("o pedido inteiro sai do cardápio com a pergunta aberta: trocar não esvazia a sacola", async () => {
+    const user = await abrirMeusPedidos(itemLanche);
+    await user.click(pedirDeNovo());
+    await atualizarCardapio({ ...CARDAPIO, produtos: [PIZZA, REFRI] });
+
+    await user.click(screen.getByRole("button", { name: "Trocar por este pedido" }));
+    expect(sacolaGuardada().map((i) => i.nome)).toEqual(["Refrigerante"]);
+    expect(screen.getByText("Nada deste pedido está disponível hoje.")).toBeInTheDocument();
+  });
+});
+
+describe("Pedir de novo, o que já esperava conferência", () => {
+  // Dois pedidos: no primeiro, só a pizza, que fica esperando a borda.
+  const DOIS = [{ ...pedidoCom(itemPizza), numero: "P-1" }, { ...pedidoCom(itemLanche), numero: "P-2" }];
+  const tocarNo = async (user, numero) => {
+    await user.click(screen.getByRole("button", { name: `Pedir de novo, pedido ${numero}` }));
+  };
+  const voltarAosPedidos = async (user) => {
+    await user.click(within(sacola()).getByRole("button", { name: "Fechar" }));
+    await user.click(screen.getByRole("button", { name: "Meus pedidos" }));
+  };
+  const esperando = () => screen.queryAllByRole("button", { name: "Conferir Pizza Grande" });
+
+  it("com a sacola vazia, pedir outro pedido não descarta calado o que esperava", async () => {
+    const user = await abrirCom(DOIS);
+    await tocarNo(user, "P-1");
+    expect(esperando()).toHaveLength(1);
+    expect(sacolaGuardada()).toEqual([]);
+
+    await voltarAosPedidos(user);
+    await tocarNo(user, "P-2");
+    expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
+    expect(esperando()).toHaveLength(1);
+  });
+
+  it("tocar de novo no mesmo pedido traz o item de volta uma vez só", async () => {
+    const user = await abrirCom(DOIS);
+    await tocarNo(user, "P-1");
+    await voltarAosPedidos(user);
+    await tocarNo(user, "P-1");
+    expect(esperando()).toHaveLength(1);
+  });
+
+  it("trocar tira também o que esperava, porque a pessoa escolheu ficar só com este pedido", async () => {
+    sessionStorage.setItem(chaveSacola, JSON.stringify([NA_SACOLA]));
+    const user = await abrirCom(DOIS);
+    await tocarNo(user, "P-1");
+    await user.click(screen.getByRole("button", { name: "Juntar com a sacola" }));
+    expect(esperando()).toHaveLength(1);
+
+    await voltarAosPedidos(user);
+    await tocarNo(user, "P-2");
+    await user.click(screen.getByRole("button", { name: "Trocar por este pedido" }));
+    expect(sacolaGuardada().map((i) => i.nome)).toEqual(["X-Burguer"]);
+    expect(esperando()).toHaveLength(0);
+  });
 });
 
 describe("Pedir de novo, cardápio que mudou", () => {
+  it("combo salvo de novo pelo dono (outro id, mesma bebida): entra pronto, com o preço de hoje", async () => {
+    const bebida = {
+      id: "g-bebida-nova", nome: "Bebida", min: 1, max: 1, regra: "soma", subgrupos: [],
+      itens: [{ id: "coca-nova", nome: "Coca", preco: 2 }, { id: "guarana-novo", nome: "Guaraná", preco: 0 }],
+    };
+    mockCarregarCardapio.mockResolvedValue({
+      data: { ...CARDAPIO, combos: [{ combo_id: "combo-1", nome: "Combo da casa", preco: 40, inclui: [], grupos: [bebida] }] },
+      error: null,
+    });
+    const user = await abrirMeusPedidos({
+      nome: "Combo da casa", qtd: 1, produto_id: null, combo_id: "combo-1",
+      complementos: [{ id: "coca-velha", qtd: 1 }], escolhas: "Bebida: Coca", obs: null,
+    });
+    await user.click(pedirDeNovo());
+
+    const painel = within(sacola());
+    expect(painel.queryByText(/não está mais disponível/)).toBeNull();
+    expect(painel.queryByText(/Falta conferir/)).toBeNull();
+    expect(painel.getByRole("button", { name: /Ir para a entrega/ })).toHaveTextContent("R$ 42,00");
+    expect(sacolaGuardada()[0].complementosEscolhidos).toMatchObject([{ id: "coca-nova", grupoId: "g-bebida-nova" }]);
+  });
+
   it("o que saiu é avisado pelo nome e o resto segue para a entrega", async () => {
     const user = await abrirMeusPedidos(itemBolo, itemLanche);
     await user.click(pedirDeNovo());
@@ -236,9 +322,7 @@ describe("Pedir de novo, cardápio que mudou", () => {
   it("o item que saiu do cardápio enquanto esperava vira aviso, em vez de abrir um produto que não existe", async () => {
     const user = await abrirMeusPedidos(itemPizza, itemLanche);
     await user.click(pedirDeNovo());
-    mockCarregarCardapio.mockResolvedValue({ data: { ...CARDAPIO, produtos: [LANCHE] }, error: null });
-    await act(async () => { vi.advanceTimersByTime(2 * 60 * 1000); });
-    await act(async () => {});
+    await atualizarCardapio({ ...CARDAPIO, produtos: [LANCHE] });
 
     await user.click(screen.getByRole("button", { name: "Conferir Pizza Grande" }));
     expect(within(sacola()).getByText(/ficou de fora/)).toHaveTextContent("Pizza Grande");

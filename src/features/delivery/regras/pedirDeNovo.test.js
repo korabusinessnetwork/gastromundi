@@ -249,14 +249,17 @@ describe("refazerItem, o que espera a pessoa conferir", () => {
     const soCalabresa = cardapio({
       produtos: [{ produto_id: 8, nome: "Pizza Grande", preco: 10, grupos: [{ ...SABORES, itens: [SABORES.itens[0]] }] }],
     });
-    const r = refazerItem(item({ produto_id: 8, complementos: [{ id: "cat:31", qtd: 1 }, { id: "cat:32", qtd: 1 }] }), soCalabresa);
+    const meia = item({
+      produto_id: 8, complementos: [{ id: "cat:31", qtd: 1 }, { id: "cat:32", qtd: 1 }], escolhas: "Sabores: Calabresa, Portuguesa",
+    });
+    const r = refazerItem(meia, soCalabresa);
     expect(r.situacao).toBe("revisar");
-    expect(r.recado).toBe("Uma escolha deste item não está mais disponível.");
+    expect(r.recado).toBe("Uma escolha deste item não está mais disponível. No pedido era: Sabores: Calabresa, Portuguesa.");
   });
 
   it("mais de uma escolha que saiu vai no plural", () => {
-    const r = refazerItem(item({ complementos: [{ id: BACON, qtd: 1 }, { id: CHEDDAR, qtd: 1 }] }), comGrupos());
-    expect(r.recado).toBe("2 escolhas deste item não estão mais disponíveis.");
+    const r = refazerItem(item({ complementos: [{ id: BACON, qtd: 1 }, { id: CHEDDAR, qtd: 1 }], escolhas: "Bacon, Cheddar" }), comGrupos());
+    expect(r.recado).toBe("2 escolhas deste item não estão mais disponíveis. No pedido era: Bacon, Cheddar.");
   });
 
   it("máximo do grupo que diminuiu: o grupo volta em branco para a pessoa escolher", () => {
@@ -286,5 +289,178 @@ describe("refazerItem, o que espera a pessoa conferir", () => {
     for (const complementos of [["x"], [{ id: BACON }], [{ id: BACON, qtd: 0 }], [null], "bacon"]) {
       expect(refazerItem(item({ complementos }), cardapio()).situacao).toBe("revisar");
     }
+  });
+});
+
+// O app apaga e grava de novo os grupos de lista toda vez que o dono salva o
+// produto ou o combo (salvarGrupos), mesmo quando ele mudou só o preço: os ids
+// das opções são outros, e as opções são as mesmas.
+describe("refazerItem, opção que voltou com outro id", () => {
+  const HOJE_AO_PONTO = "b2000000-0000-0000-0000-000000000001";
+  const HOJE_BEM_PASSADA = "b2000000-0000-0000-0000-000000000002";
+  const HOJE_COCA = "f0000000-0000-0000-0000-000000000001";
+  const HOJE_GUARANA = "f0000000-0000-0000-0000-000000000002";
+  const PONTO_HOJE = {
+    ...PONTO, id: "g-ponto-novo", regra: "soma",
+    itens: [{ id: HOJE_AO_PONTO, nome: "Ao ponto", preco: 0 }, { id: HOJE_BEM_PASSADA, nome: "Bem passada", preco: 0 }],
+  };
+  const BEBIDA_HOJE = {
+    id: "g-bebida-nova", nome: "Bebida", min: 1, max: 1, regra: "soma", subgrupos: [],
+    itens: [{ id: HOJE_COCA, nome: "Coca", preco: 4 }, { id: HOJE_GUARANA, nome: "Guaraná", preco: 3 }],
+  };
+  const comboCom = (...grupos) => cardapio({ combos: [{ combo_id: COMBO, nome: "Combo da casa", preco: 40, grupos }] });
+  const itemCombo = (extra = {}) =>
+    item({ nome: "Combo da casa", produto_id: null, combo_id: COMBO, complementos: [{ id: COCA, qtd: 1 }], escolhas: "Bebida: Coca", ...extra });
+
+  it("combo salvo de novo: a mesma bebida entra pronta, no preço de hoje", () => {
+    const r = refazerItem(itemCombo(), comboCom(BEBIDA_HOJE));
+    expect(r.situacao).toBe("pronto");
+    expect(r.linha).toMatchObject({ combo_id: COMBO, preco: 40 });
+    expect(r.linha.complementosEscolhidos).toEqual([
+      { id: HOJE_COCA, nome: "Coca", preco: 4, qtd: 1, grupoId: "g-bebida-nova", regra: "soma" },
+    ]);
+  });
+
+  it("produto com adicional e lista: o que manteve o id vale pelo id, e a lista pelo nome", () => {
+    const r = refazerItem(
+      item({
+        qtd: 2, obs: "sem cebola",
+        complementos: [{ id: BACON, qtd: 2 }, { id: AO_PONTO, qtd: 1 }],
+        escolhas: "2x Bacon, Ponto da carne: Ao ponto",
+      }),
+      comGrupos(ADICIONAIS, PONTO_HOJE)
+    );
+    expect(r.situacao).toBe("pronto");
+    expect(r.linha).toMatchObject({ qtd: 2, obs: "sem cebola" });
+    expect(r.linha.complementosEscolhidos.map(({ id, qtd }) => ({ id, qtd }))).toEqual([
+      { id: BACON, qtd: 2 },
+      { id: HOJE_AO_PONTO, qtd: 1 },
+    ]);
+  });
+
+  it("várias perguntas e quantidades voltam cada uma no seu lugar", () => {
+    const molhos = {
+      id: "g-molhos-novo", nome: "Molhos", min: 0, max: 3, regra: "soma", subgrupos: [],
+      itens: [{ id: "m1", nome: "Maionese", preco: 1 }, { id: "m2", nome: "Barbecue", preco: 2 }],
+    };
+    const r = refazerItem(
+      itemCombo({
+        complementos: [{ id: COCA, qtd: 1 }, { id: "velho-1", qtd: 2 }, { id: "velho-2", qtd: 1 }],
+        escolhas: "Bebida: Coca, Molhos: 2x Barbecue, Maionese",
+      }),
+      comboCom(BEBIDA_HOJE, molhos)
+    );
+    expect(r.situacao).toBe("pronto");
+    expect(r.linha.complementosEscolhidos.map(({ id, qtd }) => [id, qtd])).toEqual([[HOJE_COCA, 1], ["m1", 1], ["m2", 2]]);
+  });
+
+  it("nome com vírgula, com número e com dois pontos é lido inteiro", () => {
+    const bebida = {
+      ...BEBIDA_HOJE, nome: "Bebida, uma por combo",
+      itens: [
+        { id: "b1", nome: "Coca-Cola, 2 litros", preco: 0 },
+        { id: "b2", nome: "Coca-Cola", preco: 0 },
+        { id: "b3", nome: "Promoção: 2x Suco", preco: 0 },
+      ],
+    };
+    const refeito = (escolhas) => refazerItem(itemCombo({ escolhas }), comboCom(bebida));
+    expect(refeito("Bebida, uma por combo: Coca-Cola, 2 litros").linha?.complementosEscolhidos[0].id).toBe("b1");
+    expect(refeito("Bebida, uma por combo: Coca-Cola").linha?.complementosEscolhidos[0].id).toBe("b2");
+    expect(refeito("Bebida, uma por combo: Promoção: 2x Suco").linha?.complementosEscolhidos[0].id).toBe("b3");
+  });
+
+  it("acento, maiúscula e espaço corrigidos no cadastro continuam a mesma opção", () => {
+    const r = refazerItem(itemCombo({ escolhas: "BEBIDA : guarana " }), comboCom(BEBIDA_HOJE));
+    expect(r.situacao).toBe("pronto");
+    expect(r.linha.complementosEscolhidos[0].id).toBe(HOJE_GUARANA);
+  });
+
+  it("a opção que saiu de verdade é a única avisada, e as outras já vêm marcadas", () => {
+    const semGuarana = { ...BEBIDA_HOJE, itens: [BEBIDA_HOJE.itens[0]] };
+    const r = refazerItem(
+      itemCombo({
+        complementos: [{ id: AO_PONTO, qtd: 1 }, { id: COCA, qtd: 1 }],
+        escolhas: "Bebida: Guaraná, Ponto da carne: Ao ponto",
+      }),
+      comboCom(semGuarana, PONTO_HOJE)
+    );
+    expect(r.situacao).toBe("revisar");
+    expect(r.selecoes).toEqual({ "g-ponto-novo": { [HOJE_AO_PONTO]: 1 } });
+    expect(r.recado).toBe(
+      "Uma escolha deste item não está mais disponível. Falta escolher: Bebida. No pedido era: Bebida: Guaraná, Ponto da carne: Ao ponto."
+    );
+  });
+
+  it("o máximo que diminuiu continua valendo para a opção achada pelo nome", () => {
+    const ate2 = { ...BEBIDA_HOJE, min: 0, max: 2 };
+    const r = refazerItem(itemCombo({ complementos: [{ id: COCA, qtd: 3 }], escolhas: "Bebida: 3x Coca" }), comboCom(ate2));
+    expect(r).toMatchObject({ situacao: "revisar", selecoes: {} });
+    expect(r.recado).toBe("As opções deste item mudaram desde o pedido. No pedido era: Bebida: 3x Coca.");
+  });
+
+  // Na dúvida a página pergunta, e não diz que saiu o que ela só não achou.
+  describe("na dúvida, pergunta sem afirmar que saiu", () => {
+    const MUDARAM = "As opções deste item mudaram desde o pedido.";
+    const duvida = (r) => {
+      expect(r.situacao).toBe("revisar");
+      expect(r.recado).toContain(MUDARAM);
+      expect(r.recado).not.toContain("disponível");
+      expect(r.selecoes).toEqual({});
+    };
+
+    it("pedido sem o texto das escolhas", () => {
+      duvida(refazerItem(itemCombo({ escolhas: null }), comboCom(BEBIDA_HOJE)));
+    });
+
+    it("a pergunta mudou de nome: a opção existe, mas responde a outra pergunta", () => {
+      duvida(refazerItem(itemCombo(), comboCom({ ...BEBIDA_HOJE, nome: "Bebida extra" })));
+    });
+
+    it("duas perguntas com o mesmo nome", () => {
+      duvida(refazerItem(
+        itemCombo({ complementos: [{ id: COCA, qtd: 1 }, { id: "velho", qtd: 1 }], escolhas: "Bebida: Coca, Bebida: Guaraná" }),
+        comboCom(BEBIDA_HOJE, { ...BEBIDA_HOJE, id: "g-bebida-2", itens: [{ id: "x1", nome: "Coca", preco: 0 }, { id: "x2", nome: "Guaraná", preco: 0 }] })
+      ));
+    });
+
+    it("duas opções com o mesmo nome na mesma pergunta", () => {
+      duvida(refazerItem(itemCombo(), comboCom({ ...BEBIDA_HOJE, itens: [...BEBIDA_HOJE.itens, { id: "outra", nome: "Coca", preco: 9 }] })));
+    });
+
+    it("o texto e a lista do pedido não contam a mesma coisa", () => {
+      // Uma escolha a mais, a quantidade diferente e texto nenhum.
+      for (const escolhas of ["Bebida: Coca, Guaraná", "Bebida: 2x Coca", "   "]) {
+        duvida(refazerItem(itemCombo({ escolhas }), comboCom(BEBIDA_HOJE)));
+      }
+    });
+
+    it("adicional apagado e criado de novo: o texto não diz de qual pergunta era", () => {
+      const recriado = { ...ADICIONAIS, id: "g-novo", itens: [{ id: "novo-bacon", nome: "Bacon", preco: 6 }] };
+      duvida(refazerItem(item({ complementos: [{ id: BACON, qtd: 1 }], escolhas: "Bacon" }), comGrupos(recriado)));
+    });
+
+    it("a opção do nome já foi achada pelo id: não conta duas vezes", () => {
+      const r = refazerItem(
+        item({ produto_id: 8, complementos: [{ id: "cat:31", qtd: 1 }, { id: "velho", qtd: 1 }], escolhas: "Sabores: Calabresa, Calabresa" }),
+        cardapio()
+      );
+      expect(r.situacao).toBe("revisar");
+      expect(r.selecoes).toEqual({ "g-sabores": { "cat:31": 1 } });
+      expect(r.recado).toContain(MUDARAM);
+    });
+  });
+
+  it("uma opção de pergunta que mudou de nome não cai na pergunta anterior", () => {
+    // "Molhos" hoje se chama "Molho", e a Bebida também oferece Ketchup.
+    const bebida = { ...BEBIDA_HOJE, max: 0, itens: [...BEBIDA_HOJE.itens, { id: "ket", nome: "Ketchup", preco: 0 }] };
+    const r = refazerItem(
+      itemCombo({
+        complementos: [{ id: COCA, qtd: 1 }, { id: "v1", qtd: 1 }, { id: "v2", qtd: 1 }],
+        escolhas: "Bebida: Coca, Molhos: Maionese, Ketchup",
+      }),
+      comboCom(bebida)
+    );
+    expect(r.situacao).toBe("revisar");
+    expect(r.selecoes).toEqual({ "g-bebida-nova": { [HOJE_COCA]: 1 } });
   });
 });

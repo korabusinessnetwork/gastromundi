@@ -6,7 +6,8 @@
 -- antigo continua dentro dele, que nada mais sai, que os pedidos de antes da
 -- 20270207 (escolhas em formato antigo) voltam normalizados ou marcados como
 -- ilegíveis, e o ciclo inteiro: o que a função devolve, mandado de volta,
--- vira o mesmo pedido no preço de hoje.
+-- vira o mesmo pedido no preço de hoje, inclusive depois de o dono salvar o
+-- produto e o combo, o que dá outro id às opções de lista.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
@@ -33,6 +34,27 @@ $$;
 -- As chaves de um objeto, em ordem alfabética.
 CREATE OR REPLACE FUNCTION teste.chaves_132(p_objeto jsonb) RETURNS text LANGUAGE sql AS $$
   SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(p_objeto) k;
+$$;
+
+-- As opções do cardápio de hoje, cada uma com o produto ou combo dela.
+CREATE OR REPLACE FUNCTION teste.opcoes_132(p_cardapio jsonb)
+RETURNS TABLE (dono text, grupo text, id text, nome text) LANGUAGE sql AS $$
+  SELECT COALESCE(p ->> 'produto_id', p ->> 'combo_id'), g ->> 'nome', o ->> 'id', o ->> 'nome'
+    FROM jsonb_array_elements((p_cardapio -> 'produtos') || (p_cardapio -> 'combos')) p,
+         jsonb_array_elements(p -> 'grupos') g, jsonb_array_elements(g -> 'itens') o;
+$$;
+
+-- O item como a vitrine o monta quando o id não existe mais: a opção de hoje cuja
+-- pergunta e cujo nome estão no texto das escolhas do pedido (escolhasPeloNome.js).
+CREATE OR REPLACE FUNCTION teste.itens_pelo_nome_132(p_pedido jsonb, p_cardapio jsonb) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT jsonb_agg(i || jsonb_build_object('complementos', (
+           SELECT jsonb_agg(jsonb_build_object('id', o.id, 'qtd', COALESCE((
+                    SELECT e -> 'qtd' FROM jsonb_array_elements(i -> 'complementos') e WHERE e ->> 'id' = o.id), '1'::jsonb)))
+             FROM teste.opcoes_132(p_cardapio) o
+            WHERE o.dono = COALESCE(i ->> 'produto_id', i ->> 'combo_id')
+              AND (EXISTS (SELECT 1 FROM jsonb_array_elements(i -> 'complementos') e WHERE e ->> 'id' = o.id)
+                   OR position(o.grupo || ': ' || o.nome in i ->> 'escolhas') > 0))))
+    FROM jsonb_array_elements(p_pedido -> 'itens') i;
 $$;
 
 -- As lojas A e B recebendo pedidos. Na A: Hambúrguer A (101) com Adicionais
@@ -170,7 +192,16 @@ INSERT INTO public.delivery_pedido_itens (tenant_id, pedido_id, produto_id, nome
    (SELECT jsonb_agg('cat:13202'::text) FROM generate_series(1, 101)), NULL),
   (:A, 'a1325000-0000-0000-0000-000000000001', 101, '08 id que não é id', 1, 10, '["a1321000-0000-0000-0000-000000000001", 7]', NULL),
   (:A, 'a1325000-0000-0000-0000-000000000001', NULL, '09 produto apagado', 3, 10, '[]', NULL),
-  (:A, 'a1325000-0000-0000-0000-000000000001', 101, '10 observação enorme', 1, 10, '[]', repeat('Z', 100000));
+  (:A, 'a1325000-0000-0000-0000-000000000001', 101, '10 observação enorme', 1, 10, '[]', repeat('Z', 100000)),
+  (:A, 'a1325000-0000-0000-0000-000000000001', 101, '11 quantidade que não é número', 1, 10,
+   '["cat:13202", {"id": "cat:13203", "qtd": "dois"}]', NULL),
+  (:A, 'a1325000-0000-0000-0000-000000000001', 101, '12 entrada nula', 1, 10, '["cat:13202", null]', NULL),
+  (:A, 'a1325000-0000-0000-0000-000000000001', 101, '13 lista dentro da lista', 1, 10, '[["cat:13202"]]', NULL),
+  (:A, 'a1325000-0000-0000-0000-000000000001', 101, '14 objeto sem id', 1, 10, '[{"qtd": 1}]', NULL),
+  (:A, 'a1325000-0000-0000-0000-000000000001', 101, '15 chave extra em id repetido', 1, 10,
+   '["cat:13202", {"id": "cat:13202", "qtd": 1, "nome": "x"}]', NULL),
+  (:A, 'a1325000-0000-0000-0000-000000000001', 101, '16 quantidade zero e ausente', 1, 10,
+   '[{"id": "cat:13202", "qtd": 0}, {"id": "cat:13203"}]', NULL);
 SET LOCAL session_replication_role = origin;
 CREATE TEMP TABLE r_132 (v jsonb);
 GRANT ALL ON r_132 TO anon;
@@ -183,10 +214,14 @@ SELECT teste.conferir((SELECT v #> '{0,itens,1,complementos}' = '[]'::jsonb AND 
   '3. item antigo sem escolhas volta com a lista vazia');
 SELECT teste.conferir((SELECT bool_and(v #> ARRAY['0', 'itens', n::text, 'complementos'] = 'null'::jsonb) FROM r_132, generate_series(3, 7) n),
   '3. escolha que não dá para ler (texto, objeto, chave extra, lista gigante, número) volta nula, e não meio lida');
+SELECT teste.conferir((SELECT bool_and(v #> ARRAY['0', 'itens', n::text, 'complementos'] = 'null'::jsonb) FROM r_132, generate_series(10, 14) n),
+  '3. uma entrada ruim (quantidade que não é número, nula, lista, objeto sem id, chave extra em id repetido) anula a lista inteira');
+SELECT teste.conferir((SELECT v #> '{0,itens,15,complementos}' = '[{"id": "cat:13202", "qtd": 1}, {"id": "cat:13203", "qtd": 1}]'::jsonb FROM r_132),
+  '3. quantidade zero ou ausente vale uma porção, como na hora de cobrar');
 SELECT teste.conferir((SELECT v #> '{0,itens,8,produto_id}' = 'null'::jsonb AND v #>> '{0,itens,8,nome}' = '09 produto apagado'
                           AND (v #>> '{0,itens,8,qtd}')::int = 3 FROM r_132),
   '3. produto apagado volta sem id e com o nome, para o aviso dizer qual é');
-SELECT teste.conferir((SELECT char_length(v #>> '{0,itens,9,obs}') = 400 AND length(v::text) < 5000 FROM r_132),
+SELECT teste.conferir((SELECT char_length(v #>> '{0,itens,9,obs}') = 400 AND length(v::text) < 6000 FROM r_132),
   '3. texto antigo sem teto não volta inteiro: a observação vai até os 400 que o pedido aceita');
 ROLLBACK;
 
@@ -224,6 +259,75 @@ SELECT teste.conferir((SELECT count(*) = 3 FROM (
   '4. os três itens refeitos são os mesmos: produto ou combo, quantidade, escolhas e observação');
 ROLLBACK;
 
+-- ── 5. O dono salvou de novo: as opções de lista ganham outro id ───
+-- O app apaga os grupos do produto e do combo e grava de novo a cada salvar
+-- (salvarGrupos), mesmo quando só o preço mudou. O pedido guarda o id velho; o
+-- que liga os dois é o nome da pergunta e o da opção, no texto das escolhas.
+BEGIN;
+SELECT teste.loja_132();
+INSERT INTO public.products (id, name, price, category, tenant_id) VALUES
+  (13205, 'Ao ponto',    0, 'Pontos 132', :A),
+  (13206, 'Bem passada', 0, 'Pontos 132', :A);
+INSERT INTO public.grupos_escolha (id, produto_id, combo_id, nome, minimo, maximo, origem, categoria, regra_preco, ordem, tenant_id) VALUES
+  ('a1323000-0000-0000-0000-000000000003', 101, NULL, 'Ponto da carne', 1, 1, 'lista', NULL, 'soma', 0, :A);
+INSERT INTO public.grupo_escolha_itens (id, grupo_id, produto_id, preco_customizado, ativo, ordem, tenant_id) VALUES
+  ('a1324000-0000-0000-0000-000000000002', 'a1323000-0000-0000-0000-000000000003', 13205, NULL, true, 0, :A),
+  ('a1324000-0000-0000-0000-000000000003', 'a1323000-0000-0000-0000-000000000003', 13206, NULL, true, 1, :A);
+CREATE TEMP TABLE r_132 (etapa text, v jsonb);
+GRANT ALL ON r_132 TO anon, authenticated;
+SELECT set_config('request.jwt.claims', '{"role": "anon"}', true);
+SET LOCAL ROLE anon;
+INSERT INTO r_132 SELECT 'primeiro', public.criar_pedido_delivery('loja-a', teste.pedido_132(
+  '[{"produto_id": 101, "qtd": 1, "complementos": ["a1321000-0000-0000-0000-000000000001", "a1324000-0000-0000-0000-000000000002"]},
+    {"combo_id": "a1322000-0000-0000-0000-000000000001", "qtd": 1, "complementos": ["a1324000-0000-0000-0000-000000000001"]}]',
+  '51999320007', 'cccccccc-0132-4132-8132-000000000007'));
+RESET ROLE;
+-- O dono salva o hambúrguer e o combo com o preço novo, e a bebida passa a somar 2.
+UPDATE public.products SET price = 35 WHERE id = 101;
+UPDATE public.combos SET preco_total = 40 WHERE id = 'a1322000-0000-0000-0000-000000000001';
+DELETE FROM public.grupos_escolha WHERE produto_id = 101;
+DELETE FROM public.grupos_escolha WHERE combo_id = 'a1322000-0000-0000-0000-000000000001';
+WITH g AS (
+  INSERT INTO public.grupos_escolha (produto_id, combo_id, nome, minimo, maximo, origem, regra_preco, ordem, tenant_id) VALUES
+    (101, NULL, 'Ponto da carne', 1, 1, 'lista', 'soma', 0, :A),
+    (NULL, 'a1322000-0000-0000-0000-000000000001', 'Bebida', 1, 1, 'lista', 'soma', 0, :A)
+  RETURNING id, nome)
+INSERT INTO public.grupo_escolha_itens (grupo_id, produto_id, preco_customizado, ativo, ordem, tenant_id)
+SELECT g.id, o.produto_id, o.preco, true, o.ordem, :A
+  FROM g JOIN (VALUES ('Ponto da carne', 13205, NULL::numeric, 0), ('Ponto da carne', 13206, NULL, 1), ('Bebida', 102, 2, 0)) o(grupo, produto_id, preco, ordem)
+    ON o.grupo = g.nome;
+SELECT set_config('request.jwt.claims', '{"role": "anon"}', true);
+SET LOCAL ROLE anon;
+INSERT INTO r_132 SELECT 'meus', public.meus_pedidos_delivery('loja-a', 'cccccccc-0132-4132-8132-000000000007') -> 0;
+INSERT INTO r_132 SELECT 'cardapio', public.cardapio_publico('loja-a');
+SELECT teste.conferir((SELECT count(*) = 2 AND bool_and(NOT EXISTS (
+      SELECT 1 FROM r_132 c, teste.opcoes_132(c.v) o WHERE c.etapa = 'cardapio' AND o.id = e ->> 'id'))
+    FROM r_132 r, jsonb_array_elements(r.v -> 'itens') i, jsonb_array_elements(i -> 'complementos') e
+    WHERE r.etapa = 'meus' AND e ->> 'id' LIKE 'a1324000-%'),
+  '5. salvar de novo troca o id das opções de lista: o que o pedido guardou não está mais no cardápio');
+SELECT teste.conferir((SELECT v #>> '{itens,0,escolhas}' = 'Bebida: Refrigerante A' AND v #>> '{itens,1,escolhas}' = 'Bacon, Ponto da carne: Ao ponto'
+    FROM r_132 WHERE etapa = 'meus')
+  AND (SELECT count(*) = 2 FROM r_132 c, teste.opcoes_132(c.v) o
+        WHERE c.etapa = 'cardapio' AND (o.grupo, o.nome) IN (('Bebida', 'Refrigerante A'), ('Ponto da carne', 'Ao ponto'))),
+  '5. o texto das escolhas traz a pergunta e a opção com o mesmo nome que o cardápio de hoje, uma vez cada');
+INSERT INTO r_132 SELECT 'de novo', public.criar_pedido_delivery('loja-a', teste.pedido_132(
+  (SELECT teste.itens_pelo_nome_132(m.v, c.v) FROM r_132 m, r_132 c WHERE m.etapa = 'meus' AND c.etapa = 'cardapio'),
+  '51999320008', 'cccccccc-0132-4132-8132-000000000007'));
+RESET ROLE;
+SELECT teste.conferir((SELECT (v ->> 'total')::numeric = 74 FROM r_132 WHERE etapa = 'primeiro')
+                      AND (SELECT (v ->> 'total')::numeric = 85 FROM r_132 WHERE etapa = 'de novo'),
+  '5. achadas pelo nome, as mesmas escolhas viram o mesmo pedido no preço de hoje (34 + 36 + 4 vira 39 + 42 + 4)');
+SELECT teste.conferir((SELECT count(*) = 2 FROM (
+    SELECT i.produto_id, i.combo_id, i.nome, i.qtd, i.escolhas_texto
+      FROM public.delivery_pedido_itens i JOIN public.delivery_pedidos d ON d.id = i.pedido_id WHERE d.cliente_telefone = '51999320007'
+    INTERSECT
+    SELECT i.produto_id, i.combo_id, i.nome, i.qtd, i.escolhas_texto
+      FROM public.delivery_pedido_itens i JOIN public.delivery_pedidos d ON d.id = i.pedido_id WHERE d.cliente_telefone = '51999320008') x),
+  '5. o que a cozinha lê é igual nos dois pedidos');
+ROLLBACK;
+
+DROP FUNCTION teste.itens_pelo_nome_132(jsonb, jsonb);
+DROP FUNCTION teste.opcoes_132(jsonb);
 DROP FUNCTION teste.pedido_132(jsonb, text, text);
 DROP FUNCTION teste.itens_de_volta_132(jsonb);
 DROP FUNCTION teste.chaves_132(jsonb);

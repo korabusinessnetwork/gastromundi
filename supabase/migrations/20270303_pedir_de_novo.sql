@@ -32,28 +32,31 @@
 -- PEDIDOS DE ANTES DA 20270207
 -- As escolhas eram gravadas do jeito que chegavam: id solto, uuid em
 -- maiúsculas, "cat:" com zero à esquerda, id repetido, e até texto ou objeto
--- de megabytes. O que tem a forma aceita (delivery_complementos_forma_ok, no
--- máximo 100 entradas) volta normalizado, do jeito que a criar_pedido_delivery
--- cobra. O resto volta NULO, e a página pede para a pessoa conferir as
--- escolhas em vez de montar um item errado. A observação sai com até 400
--- caracteres, o mesmo teto do pedido (20260905), para uma linha antiga sem
--- teto não virar uma resposta de megabytes.
+-- de megabytes. O que tem a forma aceita (a mesma da
+-- delivery_complementos_forma_ok, no máximo 100 entradas) volta normalizado, do
+-- jeito que a criar_pedido_delivery cobra. O resto volta NULO, e a página pede
+-- para a pessoa conferir as escolhas em vez de montar um item errado. A
+-- observação sai com até 400 caracteres, o mesmo teto do pedido (20260905),
+-- para uma linha antiga sem teto não virar uma resposta de megabytes.
+--
+-- CUSTO
+-- A função é pública e lida em sequência enquanto a tela está aberta. A lista de
+-- escolhas é aberta uma vez só, conferida e normalizada na mesma passada, em vez
+-- de passar antes pela delivery_complementos_forma_ok, que a abriria de novo.
 --
 -- ORDEM DE PUBLICAÇÃO: tanto faz. Página nova com a função antiga: os campos
 -- não vêm e o botão não aparece. Página antiga com a função nova: ignora os
 -- campos. O caminho seguro é o de sempre, deploy antes da migration.
 --
--- Depende da 20270207 (dispositivo_hash, delivery_opcao_canonica e
--- delivery_complementos_forma_ok) e da 20270204 (escolhas_texto e
--- delivery_qtd_do_payload).
+-- Depende da 20270207 (dispositivo_hash e delivery_opcao_canonica) e da 20270204
+-- (escolhas_texto e delivery_qtd_do_payload).
 --
 -- Idempotente.
 -- ══════════════════════════════════════════════════════════════════
 
 DO $dep$
 BEGIN
-  IF to_regprocedure('public.delivery_complementos_forma_ok(jsonb)') IS NULL
-     OR to_regprocedure('public.delivery_opcao_canonica(text)') IS NULL
+  IF to_regprocedure('public.delivery_opcao_canonica(text)') IS NULL
      OR to_regprocedure('public.delivery_qtd_do_payload(jsonb)') IS NULL
      OR to_regprocedure('public.delivery_dispositivo_hash(uuid, uuid)') IS NULL THEN
     RAISE EXCEPTION 'Pedir de novo: aplique a 20270207_delivery_seguranca_pedido antes desta.';
@@ -99,24 +102,31 @@ BEGIN
                  'qtd',        i.qtd,
                  'produto_id', i.produto_id,
                  'combo_id',   i.combo_id,
-                 -- A ordem do CASE importa: o tamanho é conferido antes da
-                 -- forma, e a lista só é aberta quando a forma é a aceita.
+                 -- A ordem do CASE importa: a lista só é aberta quando é lista e
+                 -- tem até 100 entradas. Aberta uma vez só: cada entrada vira id
+                 -- e quantidade, e a que não tem a forma aceita vira nulo e
+                 -- anula a lista inteira. O OFFSET 0 segura o planejador, que
+                 -- senão chamaria cada função de novo a cada uso do valor.
                  'complementos', CASE
                    WHEN jsonb_typeof(i.complementos) = 'null' THEN '[]'::jsonb
                    WHEN jsonb_typeof(i.complementos) <> 'array' THEN NULL
                    WHEN jsonb_array_length(i.complementos) > 100 THEN NULL
-                   WHEN NOT public.delivery_complementos_forma_ok(i.complementos) THEN NULL
                    ELSE (
-                     SELECT COALESCE(jsonb_agg(jsonb_build_object('id', o.id, 'qtd', o.qtd) ORDER BY o.id), '[]'::jsonb)
+                     SELECT CASE WHEN bool_or(o.id IS NULL OR o.qtd IS NULL) THEN NULL
+                                 ELSE COALESCE(jsonb_agg(jsonb_build_object('id', o.id, 'qtd', o.qtd) ORDER BY o.id), '[]'::jsonb) END
                      FROM (
-                       SELECT public.delivery_opcao_canonica(
-                                CASE WHEN jsonb_typeof(e) = 'object' THEN e->>'id'
-                                     ELSE e #>> '{}' END) AS id,
-                              sum(CASE WHEN jsonb_typeof(e) = 'object'
-                                         THEN public.delivery_qtd_do_payload(e -> 'qtd')
-                                       ELSE 1 END)::int AS qtd
-                       FROM jsonb_array_elements(i.complementos) e
-                       GROUP BY 1
+                       SELECT x.id, CASE WHEN count(x.qtd) = count(*) THEN sum(x.qtd)::int END AS qtd
+                       FROM (
+                         SELECT public.delivery_opcao_canonica(
+                                  CASE WHEN jsonb_typeof(e) = 'object' THEN e->>'id'
+                                       ELSE e #>> '{}' END) AS id,
+                                CASE WHEN jsonb_typeof(e) <> 'object' THEN 1
+                                     WHEN e - 'id' - 'qtd' <> '{}'::jsonb THEN NULL
+                                     ELSE public.delivery_qtd_do_payload(e -> 'qtd') END AS qtd
+                         FROM jsonb_array_elements(i.complementos) e
+                         OFFSET 0
+                       ) x
+                       GROUP BY x.id
                      ) o
                    )
                  END,

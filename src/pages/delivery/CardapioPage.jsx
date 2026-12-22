@@ -137,7 +137,7 @@ export default function CardapioPage() {
   const { itens, adicionar, remover, alterarQtd, limpar, quantidade } = useCarrinho(slug);
   // "Pedir de novo" de Meus pedidos: enche a sacola e guarda o que ela tem a
   // dizer sobre isso (o que não entrou, o que falta conferir).
-  const pedirDeNovo = usePedirDeNovo({ cardapio, adicionar, limpar });
+  const pedirDeNovo = usePedirDeNovo({ cardapio, sacolaVazia: itens.length === 0, adicionar, limpar });
 
   // ── Acompanhar o pedido sem conta ──────────────────────────────────
   // O aparelho guarda uma identidade anônima e o pedido nasce carimbado

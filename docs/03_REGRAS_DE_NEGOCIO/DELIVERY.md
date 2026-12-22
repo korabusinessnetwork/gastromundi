@@ -112,17 +112,23 @@ nos preços de **hoje**. Nada é enviado: o caminho até confirmar é o de sempr
   mesma opção em duas perguntas, ou escolhas de pedido antigo que não dá para ler.
   A sacola mostra o motivo e o botão **Conferir**, que abre o produto com o que
   sobrou já marcado; **Deixar de fora** tira o item da espera.
+- **Opção com outro id não é opção que saiu:** salvar o produto ou o combo grava de
+  novo os grupos de lista, e a opção ganha outro id. A página acha a escolha pelo
+  nome da pergunta e da opção, no texto que o pedido guardou, e o item entra pronto.
+  "Não está mais disponível" é só para o nome que não existe mais; na dúvida, o
+  aviso é "As opções deste item mudaram desde o pedido".
 - **Sacola que já tem itens:** a página pergunta se junta ou troca. Nada é apagado
-  sem a pessoa responder.
+  sem a pessoa responder, e o que esperava conferência só sai se ela escolher trocar.
 - **Loja fechada, ou sem receber pedidos online:** o botão fica travado, com o
   motivo escrito embaixo.
 - **Pedidos de antes da 20270207** guardavam as escolhas como a vitrine mandou. O
   banco devolve normalizado o que tem a forma aceita, e nulo o que não tem; o nulo
   vira item a conferir, nunca item montado sem as escolhas.
 - **Combo** segue as mesmas regras, pelo `combo_id`.
-- **Regras puras:** `src/features/delivery/regras/pedirDeNovo.js`. A linha da
-  sacola é montada em um lugar só (`montarLinhaDaSacola`, em `carrinho.js`), o mesmo
-  que o produto aberto pelo cardápio usa.
+- **Regras puras:** `src/features/delivery/regras/pedirDeNovo.js` e
+  `escolhasPeloNome.js`. A linha da sacola é montada em um lugar só
+  (`montarLinhaDaSacola`, em `carrinho.js`), o mesmo que o produto aberto pelo
+  cardápio usa.
 - **Próximos passos, fora desta rodada:** o último pedido em destaque no topo do
   cardápio e a mudança do momento da avaliação.
 
