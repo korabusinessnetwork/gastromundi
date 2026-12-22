@@ -68,7 +68,8 @@ import {
 // Transmissão à SEFAZ (assina + TLS mútuo com o A1) — compartilhada com o
 // worker de reenvio (reenviar-nfce). As ÚNICAS funções que tocam no segredo.
 import { assinarXmlDSig, transmitirSefazRS } from "../_shared/nfceTransmissao.ts";
-import { carregarCredenciaisDoEmitente } from "../_shared/credenciaisFiscais.ts";
+import { carregarCredenciaisDoEmitente, lerProvedorDoEstabelecimento } from "../_shared/credenciaisFiscais.ts";
+import { conciliarNotaDoEmissorAntesDaSefaz, emitirPelaBrasilNfe } from "./pelaBrasilNfe.ts";
 
 import { enderecosDaSefaz } from "../../../src/features/fiscal/regras/enderecosSefaz.js";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
@@ -215,6 +216,34 @@ Deno.serve(async (req: Request) => {
     if (!eTrava) {
       soltarTrava = () => supabase.from("nfce_emissao_trava").delete().eq("venda_id", vendaId);
     }
+
+    // ── 3b. Emissor de notas por provedor (rodada 240, decisão 055) ───
+    // Com 'sefaz' (o padrão) nada abaixo muda. Com 'brasilnfe', a nota sai
+    // pelo emissor, com a mesma trava, a mesma numeração e a mesma
+    // idempotência por venda (emitir-nfce/pelaBrasilNfe.ts).
+    const provedorFiscal = await lerProvedorDoEstabelecimento(supabase);
+    if (provedorFiscal === null) {
+      return json({ error: "Falha ao ler o emissor de notas do estabelecimento." }, 500);
+    }
+    if (provedorFiscal === "brasilnfe") {
+      return await emitirPelaBrasilNfe({
+        supabase,
+        config,
+        venda,
+        vendaId,
+        emitCupom: montarEmitCupom(config),
+        enriquecer: enriquecerItensFiscais,
+        descreverFaltando,
+        json,
+      });
+    }
+    // Ajuste 1 da revisão: com a Sefaz direta, a venda que tem nota do
+    // emissor esperando confirmação (envio guardado pelo servidor) é
+    // conciliada pelo emissor antes, e nunca sai outra nota por cima dela.
+    const doEmissor = await conciliarNotaDoEmissorAntesDaSefaz({
+      supabase, config, vendaId, emitCupom: montarEmitCupom(config), json,
+    });
+    if (doEmissor) return doEmissor;
 
     // tpEmis INICIAL (Leva 4/14): 1 = emissão normal (online), 9 =
     // CONTINGÊNCIA offline (cupom sai na hora, transmite depois). A DECISÃO
