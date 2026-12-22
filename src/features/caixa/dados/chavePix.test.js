@@ -97,6 +97,25 @@ describe("leitura e gravação da chave Pix", () => {
     expect(isErroDeRede(resposta.error)).toBe(true);
   });
 
+  it("a resposta que passa do teto chega por aoChegarDepois, e a que chega a tempo não se repete", async () => {
+    vi.useFakeTimers();
+    entrarComo(TENANT_DE_TESTE);
+    const depois = vi.fn();
+    mock.supabase.setTableHandler("chave_pix", () => new Promise((r) => { setTimeout(r, 9000, { data: [LINHA], error: null }); }));
+    const lida = lerChavePix(TENANT_DE_TESTE, depois);
+    await vi.advanceTimersByTimeAsync(TETO_DA_LEITURA_MS);
+    expect(isErroDeRede((await lida).error)).toBe(true);
+    expect(depois).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(depois).toHaveBeenCalledExactlyOnceWith({ data: LINHA, error: null });
+
+    depois.mockClear();
+    mock.supabase.setTableHandler("chave_pix", () => Promise.resolve({ data: [LINHA], error: null }));
+    expect((await lerChavePix(TENANT_DE_TESTE, depois)).data).toEqual(LINHA);
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(depois).not.toHaveBeenCalled();
+  });
+
   it("grava e remove só pelas funções do banco", async () => {
     await salvarChavePix(LINHA);
     await removerChavePix();

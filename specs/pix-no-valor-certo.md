@@ -319,7 +319,9 @@ confirmaram.
 7. **Espera longa com a rede parada.** O cliente do banco repete sozinho a leitura que falha por rede. Medido com
    ele e a rede parada: a leitura levava 87 segundos (4 pedidos), e com os 20 do salvar o botão ficava preso por
    107. As leituras da chave e do registro agora desistem em 6 segundos, como falha de rede: a cobrança segue em 6
-   e o botão solta em 26. A leitura abandonada ainda repete por trás, e a resposta atrasada é ignorada.
+   e o botão solta em 26. Na cobrança, a leitura continua por trás: se o banco responder depois, com a pessoa ainda
+   no pagamento, a chave dele toma o lugar da guardada, na tela e no aparelho (achado da revisão final, porque a
+   guardada pode ser a chave de antes). No cadastro e no registro, a resposta atrasada é ignorada.
 8. **Aviso da chave guardada fora da vista em tela baixa.** Até 720 px de altura ele vira uma linha só, colada no
    código: "Usando a chave Pix guardada aqui.". O espaço veio do "Selecione como o cliente vai pagar", que some até
    820 px de altura enquanto há um QR Code aberto, porque o Pix já foi escolhido. Esconder esse texto só junto do
@@ -362,7 +364,9 @@ confirmaram.
 34. A mudança da chave aparece em Relatórios, Logs, como Configurações. Prova: `apoio.test.jsx`.
 35. O teste do cadastro serve para quem está no celular. Prova: a frase inteira em "cadastra: confere, mostra o QR
     Code de teste ...".
-36. Com a rede parada, a leitura da chave e a do registro desistem em 6 segundos, como falha de rede. Prova: "com a
+36. Na cobrança, a resposta que chega depois dos 6 segundos ainda vale: o grupo "a leitura passou do teto e a resposta
+    chega depois" (`useChavePix.test.jsx`).
+    Com a rede parada, a leitura da chave e a do registro desistem em 6 segundos, como falha de rede. Prova: "com a
     rede parada, a leitura d... desiste em poucos segundos" (as duas) e a medição do ponto 7.
 37. O aviso da chave guardada aparece inteiro junto do código em toda tela da tabela, e quando a internet volta o
     código continua inteiro e legível. Prova: a tabela e "em tela baixa do caixa, o aviso da chave guardada vira uma frase

@@ -67,7 +67,7 @@ export function useChavePix({ ativo = true } = {}) {
     const espera = setTimeout(() => {
       if (vale) manterOu(daCopia() ?? CARREGANDO);
     }, ESPERA_DA_CHAVE_MS);
-    lerChavePix(tenantId).then(({ data, error }) => {
+    const aplicar = ({ data, error }) => {
       clearTimeout(espera);
       if (!vale) return;
       if (error && (isErroDeRede(error) || !error.code)) {
@@ -80,7 +80,10 @@ export function useChavePix({ ativo = true } = {}) {
         guardarCopiaDaChavePix(data);
         setLeitura(data ? { estado: "pronta", chave: data, origem: "banco" } : { estado: "sem_chave", chave: null });
       }
-    });
+    };
+    // Passado o teto, a tela segue com a cópia. Se o banco ainda responder nesta
+    // cobrança, vale o que ele disse: a guardada pode ser a chave de antes.
+    lerChavePix(tenantId, aplicar).then(aplicar);
     return () => {
       vale = false;
       clearTimeout(espera);

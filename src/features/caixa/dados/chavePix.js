@@ -23,11 +23,19 @@ import { lerCargoDoTokenLocal, lerTokenAuthLocal } from "@/utils/session";
 export const TETO_DA_LEITURA_MS = 6000;
 const DEMOROU = { data: null, error: { message: "A leitura da chave Pix demorou demais (tempo limite)." } };
 
-/** A resposta de `ler`, ou falha de rede no fim do teto. Nunca lança. */
-function comTeto(ler) {
+/**
+ * A resposta de `ler`, ou falha de rede no fim do teto. Nunca lança. A resposta
+ * que chega depois do teto vai para `aoChegarDepois`, quando houver.
+ */
+function comTeto(ler, aoChegarDepois) {
   let relogio;
-  const teto = new Promise((resolve) => { relogio = setTimeout(resolve, TETO_DA_LEITURA_MS, DEMOROU); });
-  return Promise.race([ler().catch((error) => ({ data: null, error })), teto]).finally(() => clearTimeout(relogio));
+  let passou = false;
+  const teto = new Promise((resolve) => {
+    relogio = setTimeout(() => { passou = true; resolve(DEMOROU); }, TETO_DA_LEITURA_MS);
+  });
+  const leitura = ler().catch((error) => ({ data: null, error }));
+  if (aoChegarDepois) void leitura.then((resposta) => { if (passou) aoChegarDepois(resposta); });
+  return Promise.race([leitura, teto]).finally(() => clearTimeout(relogio));
 }
 
 /**
@@ -45,9 +53,10 @@ const podeLer = (cargos, tenantId) => cargos.includes(lerCargoDoTokenLocal(tenan
  * podia ler também.
  *
  * @param {string|null} tenantId o estabelecimento da tela
+ * @param {(resposta: { data: ChavePix|null, error: object|null }) => void} [aoChegarDepois] recebe a resposta que passou do teto
  * @returns {Promise<{ data: ChavePix|null, error: object|null }>}
  */
-export function lerChavePix(tenantId) {
+export function lerChavePix(tenantId, aoChegarDepois) {
   return comTeto(async () => {
     const podia = podeLer(QUEM_LE_A_CHAVE_PIX, tenantId);
     const { data, error } = await supabase.from("chave_pix").select("tenant_id,tipo,chave,nome,cidade").limit(1);
@@ -55,7 +64,7 @@ export function lerChavePix(tenantId) {
     const chave = data?.[0] ?? null;
     if (!chave && !(podia && podeLer(QUEM_LE_A_CHAVE_PIX, tenantId))) return SEM_LEITURA;
     return { data: chave, error: null };
-  });
+  }, aoChegarDepois);
 }
 
 /**

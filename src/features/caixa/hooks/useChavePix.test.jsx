@@ -60,7 +60,7 @@ describe("useChavePix", () => {
     dados.lerChavePix.mockResolvedValue({ data: null, error: { code: "SEM_LEITURA", message: "x" } });
     const { result } = montar();
     await waitFor(() => expect(result.current).toEqual({ estado: "indisponivel", chave: null }));
-    expect(dados.lerChavePix).toHaveBeenCalledWith("t1");
+    expect(dados.lerChavePix).toHaveBeenCalledWith("t1", expect.any(Function));
     expect(dados.guardarCopiaDaChavePix).not.toHaveBeenCalled();
   });
 
@@ -123,6 +123,46 @@ describe("useChavePix", () => {
     expect(result.current).toEqual({ estado: "pronta", chave: ANTIGA, origem: "copia" });
     await act(async () => { responder({ data: NOVA, error: null }); });
     expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "banco" });
+  });
+
+  // Revisão final: o teto de 6 s jogava fora a resposta boa que chegava depois,
+  // e a cobrança seguia na chave antiga, com a nova já recebida pelo aparelho.
+  describe("a leitura passou do teto e a resposta chega depois", () => {
+    const comTetoEstourado = async (copia) => {
+      dados.lerCopiaDaChavePix.mockReturnValue(copia);
+      dados.lerChavePix.mockResolvedValue({ data: null, error: { message: "A leitura demorou demais (tempo limite)." } });
+      const montado = montar();
+      await waitFor(() => expect(montado.result.current.estado).not.toBe("carregando"));
+      return { ...montado, chegar: (r) => act(async () => { dados.lerChavePix.mock.calls[0][1](r); }) };
+    };
+
+    it("a chave nova toma o lugar da guardada, na tela e no aparelho", async () => {
+      const { result, chegar } = await comTetoEstourado(ANTIGA);
+      expect(result.current).toEqual({ estado: "pronta", chave: ANTIGA, origem: "copia" });
+      await chegar({ data: NOVA, error: null });
+      expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "banco" });
+      expect(dados.guardarCopiaDaChavePix).toHaveBeenCalledWith(NOVA);
+    });
+
+    it("sem chave guardada, o QR Code aparece quando a resposta chega", async () => {
+      const { result, chegar } = await comTetoEstourado(null);
+      expect(result.current.estado).toBe("indisponivel");
+      await chegar({ data: NOVA, error: null });
+      expect(result.current.chave).toEqual(NOVA);
+    });
+
+    it("a falha que chega depois não tira a chave da tela", async () => {
+      const { result, chegar } = await comTetoEstourado(ANTIGA);
+      await chegar(FALHA_DE_REDE);
+      expect(result.current.chave).toEqual(ANTIGA);
+    });
+
+    it("depois de sair da cobrança, não muda nada nem guarda", async () => {
+      const { unmount, chegar } = await comTetoEstourado(ANTIGA);
+      unmount();
+      await chegar({ data: NOVA, error: null });
+      expect(dados.guardarCopiaDaChavePix).not.toHaveBeenCalled();
+    });
   });
 
   it("chave de outro estabelecimento nunca é usada, do banco nem da cópia", async () => {
