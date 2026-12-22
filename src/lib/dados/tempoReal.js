@@ -83,6 +83,27 @@ function acompanharStatus(nome) {
   };
 }
 
+// Rodada 235: o app assina ao montar, com ou sem alguém logado, e o token de
+// quem saiu continua guardado até o servidor confirmar a saída. Sem a pausa, os
+// provedores montados do zero na saída abririam de novo os canais de quem saiu,
+// e a comanda que chegasse nessa hora ficaria esperando quem entrasse depois.
+// Quem comanda é o SessaoProvider: pausa na saída, retoma no login.
+let pausado = false;
+const conferencias = new Set();
+
+/** Fecha os canais e não abre outro até `retomarTempoReal`. */
+export function pausarTempoReal() {
+  pausado = true;
+  for (const conferir of [...conferencias]) conferir();
+}
+
+/** Alguém entrou nesta aba: cada assinatura abre o canal da sessão de agora. */
+export function retomarTempoReal() {
+  if (!pausado) return;
+  pausado = false;
+  for (const conferir of [...conferencias]) conferir();
+}
+
 export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
   let ativo = true;
   let desmontar = null;
@@ -95,7 +116,7 @@ export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
     // que roda sob o mesmo AppProvider) gastava uma conexão do Realtime, que é
     // do projeto inteiro e dividida com os aparelhos de todas as lojas. O canal
     // abre quando o login chega pelo onAuthStateChange, e fecha no logout.
-    if (typeof token !== "string" || !token) {
+    if (pausado || typeof token !== "string" || !token) {
       if (desmontar) desmontar();
       desmontar = null;
       tenantDoCanal = null;
@@ -134,12 +155,18 @@ export function assinarMudancas(canal, { event = "*", table }, aoMudar) {
   const escuta = supabase.auth.onAuthStateChange?.((_evento, session) => {
     montar(session?.access_token);
   });
-  Promise.resolve(supabase.auth.getSession?.())
-    .then((r) => montar(r?.data?.session?.access_token))
-    .catch(() => montar(null));
+  const conferir = () => {
+    if (pausado) { montar(null); return; }
+    Promise.resolve(supabase.auth.getSession?.())
+      .then((r) => montar(r?.data?.session?.access_token))
+      .catch(() => montar(null));
+  };
+  conferencias.add(conferir);
+  conferir();
 
   return () => {
     ativo = false;
+    conferencias.delete(conferir);
     escuta?.data?.subscription?.unsubscribe?.();
     if (desmontar) desmontar();
   };

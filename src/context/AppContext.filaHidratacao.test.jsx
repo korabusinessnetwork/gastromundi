@@ -57,6 +57,7 @@ vi.mock("@/lib/offline/filaApp", () => ({
       fila.ops = [];
     },
   },
+  prontoOffline: Promise.resolve({ idb: true }),
   contarPendenciasFiscais: () => fila.ops.filter((o) => o?.tipo === "emitir_nfce").length,
   assinarFilaOffline: (fn) => {
     fila.assinantes.add(fn);

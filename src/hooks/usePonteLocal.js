@@ -29,6 +29,8 @@ import {
   assinaturaComandasAbertas, encaixarPedidoDoPalm, pedidoJaGravado, resumirComandasAbertas,
 } from "@/features/ponte/regras/ponteComandas";
 import { gruposParaPonte, produtosParaPonte } from "@/features/ponte/regras/catalogoDaPonte";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
+import { lerTokenAuthLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
 
 const INTERVALO_MS = 5000;
 const SNAPSHOT_MIN_MS = 60 * 1000; // catálogo reenviado no máximo a cada 60s
@@ -255,6 +257,11 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
       return undefined;
     }
 
+    // Rodada 235: a pessoa pode sair no meio do ciclo. O vínculo e o cardápio
+    // deste estabelecimento não vão mais para a Ponte, e o pedido do Palm que
+    // falta fica nela, para o ciclo de quem entrar: gravar daqui iria com o
+    // login de outra pessoa, ou de outro estabelecimento.
+    let vivo = true;
     const ciclo = async () => {
       if (cicloAtivoRef.current) return; // nunca dois ciclos ao mesmo tempo
       cicloAtivoRef.current = true;
@@ -283,6 +290,7 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         setPonteSemResposta(false);
 
         const { data: dadosInfo } = await buscarInfoPonte();
+        if (!vivo) return;
         // P-19: Ponte nova recusa /info até ter dono, então o vínculo não pode
         // depender dele. Pede assim mesmo; o pedido espera o dono liberar na
         // janela do Kora Printer, e no ciclo seguinte /info já responde.
@@ -349,11 +357,14 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
             const copia = lerCopiaDosGruposDeEscolha();
             if (copia) gruposRef.current = { tenantId: tenantAtual, porProduto: copia };
           };
+          const donoDoPedido = estabelecimentoDoToken(lerTokenAuthLocal());
           carregarTodosGrupos()
             .then(({ porProduto, error }) => {
               if (error) { usarCopiaGuardada(); return; }
               gruposRef.current = { tenantId: tenantAtual, porProduto: porProduto ?? {} };
-              guardarCopiaDosGruposDeEscolha(porProduto ?? {});
+              // A cópia leva o carimbo do login da hora: a carga de quem já
+              // saiu não entra na cópia de quem entrou depois (rodada 235).
+              if (tokenLocalDoEstabelecimento(donoDoPedido)) guardarCopiaDosGruposDeEscolha(porProduto ?? {});
             }, usarCopiaGuardada)
             .finally(() => { carregandoGruposRef.current = false; });
         }
@@ -366,7 +377,7 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
         // sem eles deixaria o celular sem saber quais produtos pedem escolha,
         // e a Ponte já guarda o último completo que recebeu.
         const gruposPorProduto = gruposRef.current?.tenantId === tenantAtual ? gruposRef.current.porProduto : null;
-        if (temProdutos && gruposPorProduto && (vencido || assinatura !== comandasEnviadasRef.current)) {
+        if (vivo && temProdutos && gruposPorProduto && (vencido || assinatura !== comandasEnviadasRef.current)) {
           // Só o que a página e a Ponte leem (TD034): o corpo inteiro tem de
           // caber no teto de 1 MB da Ponte, senão o envio para de passar.
           const { error: erroSnap } = await enviarSnapshotPonte({
@@ -400,6 +411,7 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
 
         const confirmar = [];
         for (const registro of registros) {
+          if (!vivo) break;
           const pedido = registro?.pedido;
           if (!pedido?.id) continue;
           if (processadosRef.current.has(pedido.id) || pedidoJaGravado(pendentes, pedido.id)) {
@@ -472,7 +484,7 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
 
     ciclo();
     const timer = setInterval(ciclo, INTERVALO_MS);
-    return () => clearInterval(timer);
+    return () => { vivo = false; clearInterval(timer); };
   }, [ativo, recalcularImpressaoParada, registrarFalhaImpressao]);
 
   return { disponivel, info, impressaoParada, ponteSemResposta, conferindo, falhaAoConferir, conferirImpressao };

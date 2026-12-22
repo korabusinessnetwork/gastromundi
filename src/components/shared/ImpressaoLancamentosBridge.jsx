@@ -12,7 +12,8 @@ import { useSessao, useComandas } from "@/context/AppContext";
 import { useImpressaoLancamentos, useAparelhoImprime } from "@/hooks/useImpressaoLancamentos";
 import Notification, { useNotification } from "@/components/shared/Notification";
 
-export default function ImpressaoLancamentosBridge() {
+/** @param {{ estabelecimento?: string|null }} p - o da sessão (do token) */
+export default function ImpressaoLancamentosBridge({ estabelecimento = null }) {
   const { isMobile, currentUser, loading } = useSessao();
   const { pending } = useComandas();
   const aparelhoImprime = useAparelhoImprime();
@@ -23,6 +24,7 @@ export default function ImpressaoLancamentosBridge() {
     pending,
     loading,
     notify,
+    estabelecimento,
   });
 
   return <Notification notif={notif} fixos={fixos} onDispensar={dispensar} />;

@@ -48,6 +48,7 @@ vi.mock("@/features/cardapio/dados/copiaDosGruposDeEscolha", () => ({
 import {
   usePonteLocal, resumirImpressaoParada, ESPERA_PARA_AVISAR_MS, JANELA_AVISO_MS,
 } from "./usePonteLocal";
+import { guardarTokenDeTeste } from "@/test/sessaoDeTeste";
 
 describe("resumirImpressaoParada, o que conta como impressão que não saiu", () => {
   const AGORA = Date.parse("2026-08-19T20:00:00.000Z");
@@ -393,11 +394,59 @@ describe("usePonteLocal, o catálogo da Ponte leva os grupos de escolha", () => 
   });
 
   it("carga boa dos grupos fica guardada no aparelho", async () => {
+    guardarTokenDeTeste();
     carregarTodosGrupos.mockResolvedValue(cargaBoa());
     renderHook(() => usePonteLocal(props()));
     await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
 
     expect(guardarCopiaDosGruposDeEscolha).toHaveBeenCalledWith(grupos);
+  });
+
+  // Rodada 235: a cópia leva o carimbo do login da hora em que é guardada.
+  it("a carga que termina depois de outro estabelecimento entrar não vai para a cópia dele", async () => {
+    guardarTokenDeTeste();
+    let responder;
+    carregarTodosGrupos.mockReturnValue(new Promise((resolve) => { responder = resolve; }));
+    const { unmount } = renderHook(() => usePonteLocal(props()));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(carregarTodosGrupos).toHaveBeenCalled();
+    unmount();
+    const outro = btoa(JSON.stringify({ app_metadata: { tenant_id: "outro-estabelecimento" } }));
+    window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: `x.${outro}.x` }));
+
+    await act(async () => { responder(cargaBoa()); });
+
+    expect(guardarCopiaDosGruposDeEscolha).not.toHaveBeenCalled();
+  });
+
+  it("quem sai no meio do ciclo não manda mais o vínculo nem o cardápio dele para a Ponte", async () => {
+    let responder;
+    buscarInfoPonte.mockReturnValue(new Promise((resolve) => { responder = resolve; }));
+    const { unmount } = renderHook(() => usePonteLocal(props({ estabelecimento: { id: "A", nome: "A" } })));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(buscarInfoPonte).toHaveBeenCalledTimes(1);
+
+    unmount();
+    await act(async () => { responder({ data: { estabelecimento: { tenantId: "B" } }, error: null }); await vi.advanceTimersByTimeAsync(10); });
+
+    expect(vincularPonte).not.toHaveBeenCalled();
+    expect(enviarSnapshotPonte).not.toHaveBeenCalled();
+  });
+
+  it("quem sai no meio do ciclo deixa na Ponte os pedidos que faltam, para quem entrar", async () => {
+    const registro = (n) => ({ id: `r${n}`, pedido: { id: `palm-${n}`, comanda: String(n), items: [{ id: 6, name: "Refrigerante", price: 6, qty: 1 }] } });
+    buscarPedidosPonte.mockResolvedValue({ data: { pedidos: [registro(1), registro(2)] }, error: null });
+    let gravou;
+    const addPending = vi.fn(() => new Promise((resolve) => { gravou = resolve; }));
+    const { unmount } = renderHook(() => usePonteLocal(props({ addPending })));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(addPending).toHaveBeenCalledTimes(1);
+
+    unmount();
+    await act(async () => { gravou({ error: null }); await vi.advanceTimersByTimeAsync(10); });
+
+    expect(addPending).toHaveBeenCalledTimes(1);
+    expect(confirmarPedidosPonte).toHaveBeenCalledWith(["r1"]);
   });
 
   it("grupos de um estabelecimento não vão no catálogo de outro que entra no mesmo computador", async () => {
