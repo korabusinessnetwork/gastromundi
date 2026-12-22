@@ -162,9 +162,9 @@ export const MANUAIS = [
         titulo: "Maquininha",
         passos: [
           "No quadro “Maquininha (TEF)”, marque as formas que passam pela maquininha.",
-          "Essas formas só cobram com internet. As outras funcionam mesmo sem internet, e a venda sobe sozinha quando a conexão voltar.",
+          "Com o adicional de maquininha integrada contratado no plano, essas formas só cobram com internet, e as outras funcionam mesmo sem internet, com a venda subindo sozinha quando a conexão voltar.",
         ],
-        dica: "Com o Pix marcado aqui, o Pix passa na maquininha, e o QR Code da chave Pix não aparece na cobrança.",
+        dica: "Com o adicional de maquininha integrada contratado e o Pix marcado aqui, o Pix passa na maquininha, e o QR Code da chave Pix não aparece na cobrança. Sem o adicional, marcar o Pix não muda a cobrança: o QR Code continua aparecendo.",
       },
     ],
   },

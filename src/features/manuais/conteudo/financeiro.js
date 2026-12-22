@@ -6,6 +6,13 @@
  * NovoLancamentoModal, LancamentosList, PeriodoSelector, ResumoCards,
  * ClientesView, ClienteDetalhe, ClienteEdicao, a seção Financeiro da Gestão
  * (AdminView) e, no celular, FinanceiroModulo e ClientesModulo.
+ *
+ * Ajuste 2 da revisão: o fiado mora em lancamentos, que a RLS só deixa gerente
+ * e admin lerem (lancamentos_all_gerencia), então para os outros cargos a ficha
+ * diz "Sem pendências". A exclusão de cliente é regra da tela (ClientesView e
+ * ClienteDetalhe), não do banco, e o manual diz o que a tela faz. O CNPJ
+ * aparece inteiro para todos (DocumentoProtegido) e a janela do CPF na nota já
+ * vem com o documento inteiro (ModalCpfNota).
  */
 
 const FINANCEIRO = { rotulo: "Financeiro", rota: "/app/financeiro" };
@@ -140,11 +147,12 @@ export const MANUAIS = [
       {
         titulo: "Excluir",
         passos: [
+          "O botão “Excluir” aparece na ficha do cliente só para o Gerente e o Administrador.",
           "Na ficha do cliente, toque em “Excluir” e confirme em “Sim, excluir”.",
           "Os dados pessoais são apagados e o cliente sai das listas. As vendas já registradas continuam no sistema, sem identificação.",
-          "Cliente com fiado em aberto não pode ser excluído. Registre o pagamento antes.",
+          "Se o cliente ainda tem fiado em aberto, a tela não deixa excluir: ela mostra quanto ele deve e, no lugar do “Sim, excluir”, só oferece “Entendi”. Registre o pagamento antes.",
         ],
-        dica: "Excluir cliente e ver o CPF ou CNPJ completo é só do Gerente e do Administrador, que tocam em “Ver” ao lado do documento. Os outros cargos veem o documento escondido.",
+        dica: "Na ficha e na lista, o CPF aparece escondido. O Gerente e o Administrador veem o CPF inteiro tocando em “Ver” ao lado dele. O CNPJ, que é de empresa, aparece inteiro para todos. Na venda com nota fiscal, a janela “CPF na nota fiscal” já vem com o documento do cliente vinculado à venda, inteiro, para quem está cobrando.",
       },
     ],
   },
@@ -152,10 +160,18 @@ export const MANUAIS = [
     id: "financeiro-receber-o-fiado",
     area: "financeiro",
     titulo: "Receber o fiado de um cliente",
-    resumo: "A ficha do cliente mostra quanto ele deve de fiado e cada conta em aberto, e é ali que você registra o pagamento.",
+    resumo: "Para o Gerente e o Administrador, a ficha do cliente mostra quanto ele deve de fiado e cada conta em aberto, e é ali que eles registram o pagamento.",
     modulo: "clientes",
     tela: CLIENTES,
     secoes: [
+      {
+        titulo: "Quem confere o fiado",
+        passos: [
+          "Conferir e receber o fiado é da gerência: o Gerente e o Administrador.",
+          "Para os outros cargos, como o Caixa e o Garçom, a ficha não mostra o que o cliente deve. O “Saldo de fiado” aparece como “Sem pendências” mesmo quando ele tem conta em aberto.",
+        ],
+        dica: "Se o cliente quer acertar o fiado e quem está no caixa não é da gerência, chame o Gerente ou o Administrador para conferir e registrar o pagamento.",
+      },
       {
         titulo: "Ver quanto o cliente deve",
         passos: [
@@ -179,6 +195,7 @@ export const MANUAIS = [
           "Na aba “Mais”, toque em “Clientes” e abra o cliente.",
           "Toque em “Registrar pagamento” e depois em “Confirmar pagamento”.",
         ],
+        dica: "No celular vale o mesmo: para quem não é da gerência, o “Saldo de fiado” aparece como “Em dia”.",
       },
     ],
   },

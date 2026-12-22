@@ -14,6 +14,11 @@
  * QrPix, useCobrancaPix) e o botão do alto quando a internet cai (MobilePage).
  * A tela cheia Sem internet da Guarda não é desenhada por nenhuma tela.
  *
+ * Ajuste 2 da revisão: o pedido em espera vive só no estado da tela
+ * (useMobilePage, useState) e some ao recarregar, sair ou tocar no botão sem
+ * internet; e esse botão aparece com redeOnline === false e um ponteEndereco
+ * guardado na configuração, sem conferir se a ponte está ligada agora.
+ *
  * Tela nula de propósito: os manuais são lidos no computador, e o botão de ir
  * para a tela abriria a tela do celular no computador.
  */
@@ -84,8 +89,9 @@ export const MANUAIS = [
         titulo: "Guardar",
         passos: [
           "Depois de escolher os produtos e digitar a comanda, toque em “Deixar em espera e ir pra próxima”.",
-          "O pedido fica guardado no aparelho, e a tela já fica pronta para o próximo.",
+          "O pedido fica separado nesta tela, e ela já fica pronta para o próximo.",
         ],
+        dica: "Atenção: o pedido em espera não fica salvo no celular. Ele some se você recarregar a página, sair do sistema, fechar o navegador ou tocar em “Sem internet, lançar pelo Wi-Fi do caixa”. Com pedido em espera, não recarregue nem saia: envie primeiro.",
       },
       {
         titulo: "Enviar",
@@ -222,7 +228,7 @@ export const MANUAIS = [
           "Com a internet fora, aparece no alto da tela o botão “Sem internet, lançar pelo Wi-Fi do caixa”.",
           "Com o celular no Wi-Fi do estabelecimento, toque nele. Abre a página do computador do caixa, e o pedido continua saindo na impressora.",
         ],
-        dica: "O botão só aparece se o computador do caixa estiver com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”.",
+        dica: "O botão aparece quando o sistema já tem guardado o endereço do computador do caixa. Esse endereço é gravado sozinho quando um computador com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”, encontra o programa da ponte. O botão não confere se o computador está ligado agora: se a página não abrir, confira se o computador do caixa está ligado, com o programa aberto, e se o celular está no Wi-Fi do estabelecimento. O pedido em espera não passa para a página do caixa: ao tocar no botão, ele fica para trás e precisa ser lançado de novo lá.",
       },
       {
         titulo: "Caixa fechado",

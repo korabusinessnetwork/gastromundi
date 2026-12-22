@@ -9,7 +9,8 @@ cardápio, estoque e cozinha. Esta rodada escreve **só os dados** dos manuais d
   `configuracoes` (Configurações e assinatura), `fiscal` (Nota fiscal), `jarvas`, `delivery` e `celular`
   (No celular).
 - 58 artigos, um por tarefa que a pessoa faz, cada um com seções curtas e passos numerados, e dica quando há
-  atalho ou erro comum. 572 nomes de botão, aba e campo entre aspas curvas, todos iguais ao texto da tela.
+  atalho ou erro comum. 572 nomes de botão, aba e campo entre aspas curvas na construção (636 depois do ajuste
+  2), todos iguais ao texto da tela.
 - Um teste que confere o formato do contrato e que cada nome entre aspas existe no texto que o código escreve.
 
 Formato (contrato com as rodadas 226 e 227, igual nas três): cada arquivo exporta
@@ -42,6 +43,10 @@ kebab-case e começa com a área; `modulo` é `null` ou um valor de `MODULOS`; `
   e administrador (`cancelar-nfce`, `PAPEIS_GERENCIA`), inutilizar numeração é só do administrador
   (`inutilizar-nfce`, `PAPEIS_ADMIN`), cancelar a assinatura e a renovação automática é só do administrador
   (`assinatura-recarga`), e pagar a assinatura é de gerente e administrador.
+- **Quando o servidor deixa mais do que a tela, o manual diz o que a tela faz** (ajuste 2), sem prometer que o
+  banco garante. Exemplo: o botão de excluir cliente só aparece para a gerência, mas a RLS de `clientes` deixa
+  qualquer cargo operacional atualizar; o manual diz "o botão aparece só para o Gerente e o Administrador" e "a
+  tela não deixa excluir", e não "só a gerência exclui".
 - **Os acessos de fábrica vêm de `src/constants/roles.js`**: Garçom (celular e cozinha), Caixa (frente de caixa,
   celular, transferir, cozinha, clientes), Gerente (mais relatórios, produtos, estoque, financeiro e Jarvas, sem
   Configurações) e Administrador (tudo). O manual diz "de fábrica" porque o administrador muda isso em
@@ -59,6 +64,8 @@ kebab-case e começa com a área; `modulo` é `null` ou um valor de `MODULOS`; `
 - **Fiado: só receber.** Pela leitura do código, a cobrança hoje não oferece Fiado entre as formas de
   pagamento (o id `fiado` não está no catálogo, e a forma criada na tela nasce como `custom_...`). O manual
   ensina a ver e a receber o fiado que já está na ficha do cliente e não ensina a vender fiado (Resíduos).
+  Desde o ajuste 2, diz também que ver e receber o fiado é da gerência: a ficha lê `lancamentos`, que a RLS
+  só abre a gerente e admin, e para os outros cargos ela diz “Sem pendências”.
 - **Sem preço escrito.** Nenhum valor em reais no texto; os períodos da assinatura são descritos como "com
   desconto nos mais longos", e a tela mostra o preço. O teste cobra.
 - **O teste confere as aspas em duas camadas**: (1) o nome aparece no texto dos arquivos `.js` e `.jsx` de
@@ -92,7 +99,8 @@ Relatórios (`relatorios.js`):
   ParabensPrimeiraVenda, regras/primeirosPassos (os quatro passos), modoPdv (ATENDIMENTOS) e o PDVView.
 - `relatorios-abrir-o-relatorio`: RelatorioView, apoio (PERIODOS), regras/relatorio (ABAS_BASE, 90 dias),
   ModalSenhaRelatorio, ExportBar, AbaCancelamentos; no ajuste 1, useSidebar (handleAuthRelatorio), a rota do
-  Relatório e o PrivateRoute.
+  Relatório e o PrivateRoute; no ajuste 2, as telas que as rotas abrem pela permissão relatorio (Painel,
+  Relatório e Notas Emitidas) e os papéis que fecham abas dentro do Relatório (RelatorioView, isAdmin).
 - `relatorios-conferir-as-vendas`: AbaVendas, KpiCard, BotaoReimprimirComprovante.
 - `relatorios-desempenho`: DesempenhoReport (PERIODOS e COMPARACOES).
 - `relatorios-cancelamentos-e-fechamentos`: AbaCancelamentos, AbaFechamentos, FechamentoDetalheModal.
@@ -105,14 +113,15 @@ Financeiro e clientes (`financeiro.js`):
 - `financeiro-marcar-conta-como-paga`: LancamentosList.
 - `financeiro-fluxo-de-caixa-e-lucro`: PeriodoSelector, lib/periodos (atalhos), ResumoCards, FinanceiroModulo.
 - `financeiro-cadastrar-cliente`: ClientesView, ClienteEdicao, ClienteDetalhe, CampoDocumento,
-  DocumentoProtegido.
-- `financeiro-receber-o-fiado`: ClienteDetalhe, ClientesModulo (celular).
+  DocumentoProtegido; no ajuste 2, ModalCpfNota (o documento do cliente vinculado, inteiro) e a RLS de `clientes`.
+- `financeiro-receber-o-fiado`: ClienteDetalhe, ClientesModulo (celular); no ajuste 2, `buscarHistoricoCliente`
+  (lê `lancamentos`) e a RLS `lancamentos_all_gerencia` (20260722_fix_jwt_role_claim_v2.sql).
 - `financeiro-encontrar-clientes-e-aniversariantes`: ClientesView (filtros).
 
 Equipe e permissões (`equipe.js`):
 - `equipe-criar-usuario`: UsuariosTab, configuracoes/apoio (ROLES), função manage-user (só administrador).
 - `equipe-o-que-cada-cargo-ve`: constants/roles (acessos de fábrica), UsuariosTab (guia de cargos),
-  ModalUpgradePlano.
+  ModalUpgradePlano; no ajuste 2, as rotas pela permissão relatorio e a RLS de `lancamentos` (o fiado).
 - `equipe-permissoes-por-cargo`: UsuariosTab (matriz, toggleCargoPerm), constants/roles (PERMISSION_LABELS).
 - `equipe-excecao-por-funcionario`: UsuariosTab (Acesso deste funcionário).
 - `equipe-senha-de-gerente`: guia do sistema (desconto, cancelamentos, retirada, estoque), ModalSenhaRelatorio,
@@ -123,7 +132,8 @@ Configurações e assinatura (`configuracoes.js`):
 - `configuracoes-nome-e-logo`: IdentidadeTab.
 - `configuracoes-impressora`: ConfiguracaoImpressao, ImpressaoNoKoraPrinter, PonteLocalConfig.
 - `configuracoes-formas-de-pagamento`: MeiosPagamentoTab, MetodoPagamentoCard; no ajuste 1, contra a main:
-  CadastroChavePix, TesteQrPix, TrocasDaChavePix, regras/chavePix (TIPOS_CHAVE_PIX) e pixNaMaquininha.
+  CadastroChavePix, TesteQrPix, TrocasDaChavePix, regras/chavePix (TIPOS_CHAVE_PIX) e pixNaMaquininha; no
+  ajuste 2, regras/pagamento (`metodoBloqueadoSemRede`), useFinalizarPagamento (`exigeTef`) e constants/addons.
 - `configuracoes-situacao-da-assinatura`: MinhaAssinaturaTab.
 - `configuracoes-pagar-a-assinatura`: RecargaAssinatura, função assinatura-recarga (quem pode).
 - `configuracoes-cancelar-a-assinatura`: RecargaAssinatura.
@@ -145,7 +155,8 @@ Jarvas (`jarvas.js`):
 - `jarvas-ver-os-avisos`: JarvasPanel, regras/acessoAoJarvas.
 - `jarvas-perguntas-prontas`: ConversaDoJarvas, MenuDePerguntas, regras/catalogoPerguntas, useConversaDoJarvas
   (Como usar mora na aba Tutoriais).
-- `jarvas-escrever-a-pergunta`: ConversaDoJarvas, FalaDoJarvas, regras/conversaDoPainel.
+- `jarvas-escrever-a-pergunta`: ConversaDoJarvas, FalaDoJarvas, regras/conversaDoPainel; no ajuste 2,
+  regras/saidaDaPergunta (`RESPOSTA_DIRETA_LIGADA`, `decidirSaida`) e useConversaDoJarvas (`enviarTexto`).
 - `jarvas-tutoriais`: TutoriaisDoJarvas, regras/catalogoPerguntas.
 
 Delivery (`delivery.js`, só leitura do código do delivery):
@@ -162,7 +173,8 @@ Delivery (`delivery.js`, só leitura do código do delivery):
 No celular (`celular.js`):
 - `celular-usar-no-celular`: InicioApp, BottomNav, PedidoTab, constants/roles.
 - `celular-lancar-um-pedido`: PedidoTab, CarrinhoSheet, LancarSheet, MobilePage (textos do botão).
-- `celular-pedidos-em-espera`: LancarSheet, BarraEsperas, EsperasSheet.
+- `celular-pedidos-em-espera`: LancarSheet, BarraEsperas, EsperasSheet; no ajuste 2, useMobilePage (as esperas
+  num `useState`, sem nada que as salve) e o botão sem internet da MobilePage (`window.location.href`).
 - `celular-comandas`: ComandasTab, DetalheComandaSheet, useMobilePage (selecionarComanda).
 - `celular-painel-do-garcom`: PainelTab, MobilePage.
 - `celular-aba-mais`: MaisTab, pagina/apoio (MODULOS_MAIS), modulos/registro.
@@ -170,7 +182,8 @@ No celular (`celular.js`):
   fechado da MobilePage.
 - `celular-sem-internet-ou-caixa-fechado`: Guarda, PonteLocalConfig; no ajuste 1, contra a main: MobilePage (o
   aviso Caixa fechado e o botão do alto sem internet), regras/primeirosPassos (podeAbrirOCaixa, nuncaFoiAberto),
-  useJanelaAbrirCaixa e AberturaCaixaModal.
+  useJanelaAbrirCaixa e AberturaCaixaModal; no ajuste 2, ConfigProvider (`ponte_endereco`), usePonteLocal (quem
+  grava o endereço) e PonteLocalBridge.
 
 ## 5. Critérios de aceite
 1. Cada arquivo exporta `MANUAIS` como lista, com artigos só da sua área, e as oito áreas desta frente têm
@@ -225,6 +238,13 @@ No celular (`celular.js`):
   colisão de id nem de arquivo.
 - **Sem a página da 226**: ninguém importa os arquivos de conteúdo; eles não entram no app, e a suíte e o build
   ficam verdes.
+- **A tela esconde, o banco não garante** (ajuste 2): o manual diz o que a pessoa vê e o que a tela deixa fazer
+  ("o botão aparece só para", "a tela não deixa"), e não promete a regra como se o banco a cobrasse.
+- **O dado que a RLS não entrega aparece como vazio** (ajuste 2): a leitura sem permissão volta sem linha e sem
+  erro, e a tela mostra o estado vazio (“Sem pendências”, “Em dia”). O manual avisa quem vê o vazio por falta de
+  acesso, para ninguém tomar o vazio por verdade.
+- **Comportamento que depende de um adicional do plano** (ajuste 2): a frase diz a condição junto ("com o
+  adicional de maquininha integrada contratado"), porque a tela de configuração mostra o quadro para todos.
 
 ## 7. Ordem segura de publicação
 Sem migration e sem mudança de banco. Os arquivos são só dados.
@@ -266,7 +286,8 @@ A revisão independente pediu dois pontos obrigatórios e um menor. Os três for
      chave, “Nome de quem recebe”, “Cidade”, o QR Code de teste, “Salvar chave Pix”, o resumo com “Testar QR
      Code”, “Trocar chave” e “Remover”, e “Quem mexeu na chave” (CadastroChavePix, TesteQrPix,
      TrocasDaChavePix). A dica diz que o “Salvar Configurações” some enquanto a chave é editada; a seção
-     Maquininha diz que o Pix marcado nela tira o QR Code da cobrança (pixNaMaquininha).
+     Maquininha diz que o Pix marcado nela tira o QR Code da cobrança (pixNaMaquininha), e desde o ajuste 2 diz
+     que isso só vale com o adicional de maquininha integrada contratado.
 3. **Menor: Notas Emitidas sem o aviso do menu Gestão.** Corrigido em `fiscal-notas-emitidas` e em
    `fiscal-cancelar-uma-nota`, e também em `financeiro-marcar-conta-como-paga`, que o teste novo achou com o
    mesmo problema. A frase é a mesma nos quatro artigos: "O menu “Gestão” aparece para quem tem a permissão
@@ -301,6 +322,104 @@ filtros não mudaram) e as telas públicas do delivery (os artigos descrevem a t
     Prova: teste "quem leva a uma tela da Gestão aberta por outra permissão avisa". **Visto falhando antes**:
     `financeiro-marcar-conta-como-paga`, `fiscal-notas-emitidas` e `fiscal-cancelar-uma-nota`.
 
+## Ajuste da revisão (ajuste 2, 2026-12-22)
+A revisão de segurança (focos burla e app, com verificadores) confirmou dois pontos médios e três baixos, e a
+última revisão aprovou com quatro menores. Todos foram conferidos no código antes de mexer, e nenhum foi
+contestado. A rodada só escreve texto: o manual passou a dizer o que o sistema faz hoje, e as falhas do sistema
+ficaram nos Resíduos para o integrador levar ao backlog. Nenhum comportamento mudou.
+
+1. **(A-01, média) O fiado é da gerência.** Confirmado: a ficha lê o fiado em `lancamentos`
+   (`buscarHistoricoCliente`), e a única policy permissiva de leitura, `lancamentos_all_gerencia`, só abre a
+   `gerente` e `admin`. Para o Caixa, que tem Clientes de fábrica, a leitura volta vazia, sem erro, e a ficha diz
+   “Sem pendências” (no celular, “Em dia”). `financeiro-receber-o-fiado` ganhou a seção "Quem confere o fiado"
+   (conferir e receber é do Gerente e do Administrador; para os outros cargos a ficha não mostra o que o cliente
+   deve), o resumo diz para quem a ficha mostra o fiado, e a seção No celular diz do “Em dia”. Em
+   `equipe-o-que-cada-cargo-ve`, o Caixa "vê os clientes, mas não o fiado deles".
+2. **(A-02, média) O pedido em espera vive só na tela.** Confirmado: `esperas` é um `useState` de
+   `useMobilePage`, e nada o salva (nem `localStorage`, nem servidor). `celular-pedidos-em-espera` não diz mais
+   "fica guardado no aparelho": diz que o pedido fica separado nesta tela e avisa que ele some ao recarregar a
+   página, sair do sistema, fechar o navegador ou tocar em “Sem internet, lançar pelo Wi-Fi do caixa” (que troca
+   a página com `window.location.href`), com "não recarregue nem saia: envie primeiro". A dica da seção Sem
+   internet do celular diz que o pedido em espera fica para trás ao tocar no botão.
+3. **(A-03, baixa) Jarvas sem resposta direta.** Confirmado: `RESPOSTA_DIRETA_LIGADA = false`, e `decidirSaida`
+   devolve sempre o "Você quis dizer" quando acha uma pergunta pronta, mesmo com uma só. A seção Escrever não cita
+   mais “Não era isso?” nem "a resposta vem na hora" ao texto: diz que o Jarvas mostra “Você quis dizer:” com até
+   três perguntas parecidas, que tocar numa responde na hora, “Nenhuma destas, perguntar ao Jarvas”, a oferta da
+   pergunta livre quando nada parece e a recusa de outro assunto com “Era sobre o seu negócio? Perguntar ao
+   Jarvas”. A dica diz que a resposta direta ainda não está ligada. A aba “Tutoriais” já estava citada como a tela
+   escreve (`JarvasPanel`: “Avisos”, “Perguntar ao Jarvas”, “Tutoriais”) e não mudou.
+4. **(B-1, baixa) Excluir cliente é regra da tela.** Confirmado: `ClientesView` passa
+   `podeExcluir={ehGerencia(currentUser)}`, `ClienteDetalhe` troca o “Sim, excluir” por “Entendi” com saldo
+   devedor, e a exclusão é um `update` em `clientes` que a RLS `clientes_update_operacional` aceita de garçom,
+   caixa, gerente e admin. A seção Excluir diz que o botão aparece só para o Gerente e o Administrador e que, com
+   fiado em aberto, a tela não deixa excluir e só oferece “Entendi”.
+5. **(B-2, baixa) O documento do cliente.** Confirmado: `DocumentoProtegido` tem `aberto = ehCnpj || revelado`, e
+   `ModalCpfNota` já abre com `formatarDocumento(cliente.documento, ...)`. A dica diz que o CPF aparece escondido
+   na ficha e na lista, que a gerência vê inteiro pelo “Ver”, que o CNPJ aparece inteiro para todos e que a
+   janela “CPF na nota fiscal” já vem com o documento do cliente vinculado, inteiro, para quem cobra.
+6. **(menor) Maquininha com condição.** Confirmado: `pixNaMaquininha` exige `addonHabilitado("tef")` e o Pix
+   marcado, e `metodoBloqueadoSemRede` e `exigeTef` também exigem o adicional. A dica e o passo de internet da
+   seção Maquininha dizem "com o adicional de maquininha integrada contratado", e a dica diz que sem ele marcar o
+   Pix não muda a cobrança. O passo de internet entrou junto porque a mesma condição o tornava falso.
+7. **(menor) O botão sem internet.** Confirmado: aparece com `redeOnline === false && ponteEndereco`, e
+   `ponteEndereco` é a configuração `ponte_endereco`, gravada por `usePonteLocal` quando um computador com a chave
+   ligada acha a ponte, e que não se apaga quando a chave é desligada. A dica diz isso, diz que o botão não
+   confere se o computador está ligado agora e o que conferir se a página não abrir.
+8. **(menor) O “Abrir caixa” dos Primeiros passos.** Confirmado: `atalhoDoCaixa` exige
+   `comandas || proximo?.chave !== "cardapio"`. O passo diz que na Frente de Caixa com o caixa fechado o quadro tem
+   “Abrir caixa”, menos quando o próximo passo ainda é “Cadastrar o cardápio” e não há comanda aberta.
+9. **(menor, lente de segurança) O que a permissão Relatórios abre.** Confirmado nas rotas: `dashboard`,
+   `relatorio` e `notas-fiscais` abrem pela permissão `relatorio`; dentro do Relatório, Desempenho, Histórico de
+   ações e Acessos continuam só para gerente e administrador. As seções Abrir o Relatório e Caixa dizem que a
+   permissão abre todas as vendas, os cancelamentos e os fechamentos de caixa, o “Painel” com o faturamento e a
+   tela Notas Emitidas, e sugerem “Acesso deste funcionário” em vez do cargo inteiro quando a ideia é um
+   funcionário só.
+
+Depois da mudança, todo “…” continua existindo no texto de tela (as duas camadas de `conteudoParte2.test.js`),
+e o guarda da 226 (`src/lib/manuaisRotulosGuard.test.js`, lido da branch `rodada-226-ajuste2` e rodado numa
+cópia desta árvore, fora do repositório) passou com 9 de 9. Rodado direto sobre a branch da 226, que nasceu
+de 5b113d4f, ele cai em 16 nomes das telas das rodadas 230 a 236, que aquela base não tem: a junção resolve
+isso ao trazer a main, e nenhum dos 16 vem deste ajuste. Para provar que o guarda lê estes arquivos, um
+“Entendi Inventado” na cópia fez o guarda cair.
+
+### Critérios novos (ajuste 2)
+19. O fiado: as policies permissivas de leitura de `lancamentos`, lidas das migrations na ordem, só abrem a
+    `admin` e `gerente`; a seção "Quem confere o fiado" cita os dois cargos pelo nome da tela e cita
+    “Sem pendências”; a seção No celular cita “Em dia”; o resumo fala do Gerente. Prova: teste "o fiado é da
+    gerência". **Visto falhando antes**: "o artigo financeiro-receber-o-fiado não tem a seção Quem confere o
+    fiado" (a leitura das policies já dava `["admin", "gerente"]`).
+20. O pedido em espera: `esperas` continua num `useState`, nada no hook, na MobilePage nem nas regras usa
+    `localStorage`, `sessionStorage` ou `indexedDB` fora de comentário, e o artigo não diz "guardado no aparelho",
+    fala em recarregar e cita o botão sem internet. Prova: teste "o pedido em espera vive só na tela". **Visto
+    falhando antes**: "not to match /guardad[oa]s? no aparelho/i".
+21. O Jarvas: o artigo cita “Não era isso?” se e só se `RESPOSTA_DIRETA_LIGADA`; a seção Escrever cita
+    “Você quis dizer:” e “Nenhuma destas, perguntar ao Jarvas” e diz que a resposta direta ainda não está ligada.
+    Prova: teste "com a resposta direta desligada". **Visto falhando antes**: "citam “Não era isso?”:
+    jarvas-escrever-a-pergunta.secoes[0].passos[1]". Se a constante for ligada, o teste cai até o manual mudar.
+22. As abas do painel do Jarvas, lidas do `JarvasPanel`, são citadas pelos manuais do Jarvas. Prova: teste "as
+    abas do painel do Jarvas são citadas como a tela escreve". Este passou desde o início: o artigo já estava
+    certo, e o teste fica de guarda.
+23. Excluir cliente: `ClientesView` passa `podeExcluir={ehGerencia(currentUser)}`, a tela tem “Entendi”, e a seção
+    Excluir cita “Excluir”, “Sim, excluir” e “Entendi”, diz "só para o Gerente e o Administrador" e não diz "não
+    pode ser excluído". Prova: teste "excluir cliente". **Visto falhando antes**: faltava “Entendi” nas citações.
+24. O documento: `DocumentoProtegido` abre o CNPJ, `ModalCpfNota` preenche o documento inteiro, e o artigo não diz
+    "veem o documento escondido", diz "CNPJ ... inteiro para todos" e cita “Ver” e “CPF na nota fiscal”. Prova:
+    teste "o documento do cliente". **Visto falhando antes**: "not to match /veem o documento escondido/".
+25. A Maquininha: sem o adicional, `pixNaMaquininha` e `metodoBloqueadoSemRede` devolvem falso; todo passo ou dica
+    da seção Maquininha que fala de QR Code ou de internet fala do adicional. Prova: teste "a Maquininha só muda a
+    cobrança com o adicional contratado". **Visto falhando antes**: duas frases sem a condição.
+26. O botão sem internet: a MobilePage mostra o botão com `redeOnline === false && ponteEndereco ?`, e a seção
+    Sem internet fala do endereço e não diz "só aparece se o computador do caixa estiver". Prova: teste "o botão do
+    celular sem internet depende do endereço guardado". **Visto falhando antes**: a frase antiga ainda estava lá.
+27. Os Primeiros passos: `PrimeirosPassos` tem `proximo?.chave !== "cardapio"`, e todo passo do artigo que cita
+    “Abrir caixa” cita “Cadastrar o cardápio” e fala de comanda aberta. Prova: teste "o Abrir caixa dos Primeiros
+    passos na Frente de Caixa tem condição". **Visto falhando antes**: o passo citava só “Frente de Caixa” e
+    “Abrir caixa”.
+28. A permissão Relatórios: as rotas pela permissão `relatorio`, além do Relatório, são `dashboard` e
+    `notas-fiscais`; as seções Abrir o Relatório e Caixa citam o Painel e Notas Emitidas (o nome vem de `SECOES`
+    da Gestão), falam do faturamento e dizem "prefira". Prova: teste "liberar Relatórios". **Visto falhando
+    antes**: "relatorios-abrir-o-relatorio, Abrir o Relatório cita Painel".
+
 ## Resultado (2026-12-22)
 - `npm run lint`: limpo.
 - `npm test`: 567 arquivos, 8638 testes, todos passando (inclui os 14 de `conteudoParte2.test.js`).
@@ -312,6 +431,13 @@ Ajuste 1, com a `origin/main` (rodadas 230 a 236) junta por merge:
 - `npm test`: 631 arquivos, 9961 testes, todos passando (inclui os 20 de `conteudoParte2.test.js`, 6 novos).
 - `npm run build`: limpo.
 - Cenários de banco: sem migration, não se aplica.
+
+Ajuste 2 (revisão de segurança e menores da última revisão):
+- `npm run lint`: limpo.
+- `npm test`: 631 arquivos, 9971 testes, todos passando (inclui os 30 de `conteudoParte2.test.js`, 10 novos).
+- `npm run build`: limpo.
+- Guarda da 226 (`manuaisRotulosGuard.test.js`), rodado numa cópia desta árvore fora do repositório: 9 de 9.
+- Cenários de banco: sem banco, sem migration.
 
 ## Resíduos e pendências (decisão do dono, fora desta rodada)
 - **Fiado sem forma de pagamento.** Pela leitura do código, a cobrança do computador e do celular só oferece as
@@ -355,3 +481,32 @@ Ajuste 1, com a `origin/main` (rodadas 230 a 236) junta por merge:
   aviso do menu Gestão não ganhou a segunda parte que a revisão sugeriu ("sem ela, a tela abre pelo botão de ir
   para a tela deste manual"): quem não tem Configurações não chega à página de Manuais, e a frase ensinaria um
   caminho que essa pessoa não tem. O aviso fica escrito para o administrador, que é quem libera o acesso.
+- **O Caixa vê o cliente e não vê o fiado (ajuste 2, A-01).** O Caixa tem Clientes de fábrica, mas a ficha lê o
+  fiado em `lancamentos`, que a RLS `lancamentos_all_gerencia` só abre a gerente e admin. A leitura volta vazia,
+  sem erro, e a ficha afirma “Sem pendências” (no celular, “Em dia”) para um cliente que deve. O manual avisa;
+  o sistema continua afirmando um dado que não leu. Decidir se o Caixa passa a ver (e receber) o fiado, ou se a
+  ficha passa a dizer que o fiado é da gerência em vez de mostrar o vazio.
+- **O pedido em espera não sobrevive a nada (ajuste 2, A-02).** As esperas vivem num `useState` de
+  `useMobilePage`: recarregar, sair, fechar o navegador ou tocar no botão sem internet joga fora os pedidos que o
+  garçom anotou e o cliente acha que foram feitos. O manual avisa. Decidir se as esperas passam a ser salvas no
+  aparelho, ou se a tela passa a pedir confirmação antes de sair com espera.
+- **A resposta direta do Jarvas está desligada (ajuste 2, A-03).** É decisão do dono, à espera do teste com
+  frases de gente de fora (pendência T item 5). Ao ligar, o teste do critério 21 cai até o manual mudar.
+- **Excluir cliente é só da tela (ajuste 2, B-1).** O botão some para quem não é da gerência e a tela recusa
+  com fiado em aberto, mas a exclusão é um `update` direto em `clientes`, que a RLS
+  `clientes_update_operacional` aceita de garçom, caixa, gerente e admin, sem conferir o fiado. Decidir se a
+  exclusão vira uma função no banco com a regra dentro.
+- **O documento do cliente aparece inteiro em dois lugares (ajuste 2, B-2).** O CNPJ aparece inteiro para todos
+  de propósito (`DocumentoProtegido`, documento de empresa). A janela “CPF na nota fiscal” já abre com o CPF do
+  cliente vinculado inteiro para quem está cobrando, qualquer cargo, e sem o registro de acesso que o “Ver” da
+  ficha grava. Decidir se o CPF da nota passa a vir mascarado.
+- **O quadro Maquininha (TEF) fala para todos como se o adicional estivesse contratado (ajuste 2).** A ajuda da
+  tela diz, sem condição, que as formas marcadas "precisam de internet na hora de cobrar"; sem o adicional de
+  maquininha integrada, a marcação não muda nada na cobrança. O manual põe a condição; o texto da tela é
+  correção de tela, fora desta rodada.
+- **O botão sem internet do celular segue um endereço velho (ajuste 2).** `ponte_endereco` fica gravado mesmo
+  depois que a chave “Receber pedidos do celular do garçom neste computador” é desligada, e o botão continua
+  aparecendo e levando a uma página que pode não responder. Decidir se desligar a chave apaga o endereço.
+- **Uma permissão só para o Painel, o Relatório e Notas Emitidas (ajuste 2, lente de segurança).** Liberar
+  Relatórios para o Caixa abre também o faturamento do Painel e a tela de notas. O manual avisa e sugere liberar
+  a pessoa em vez do cargo; separar as permissões é decisão de produto.

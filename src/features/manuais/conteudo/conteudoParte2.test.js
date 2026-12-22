@@ -3,7 +3,11 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join, relative, sep } from "path";
 import { parse } from "@babel/parser";
 import MODULOS from "@/constants/modulos";
+import { ROLES } from "@/constants/roles";
 import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
+import { RESPOSTA_DIRETA_LIGADA } from "@/features/jarvas/regras/saidaDaPergunta";
+import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
+import { metodoBloqueadoSemRede } from "@/features/pdv/regras/pagamento";
 import { MANUAIS as RELATORIOS } from "./relatorios";
 import { MANUAIS as FINANCEIRO } from "./financeiro";
 import { MANUAIS as EQUIPE } from "./equipe";
@@ -324,5 +328,142 @@ describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", 
       if (levaPeloMenu && !texto.includes(AVISO_DO_MENU_GESTAO)) semAviso.push(a.id);
     }
     expect(semAviso).toEqual([]);
+  });
+});
+
+/*
+ * Ajuste 2 da revisão da rodada 228 (revisão de segurança, focos burla e app, e
+ * os menores da última revisão). A rodada só escreve texto: cada teste prende ao
+ * código o que o sistema faz hoje, e cobra que o artigo diga isso, e não o que o
+ * sistema deveria fazer.
+ */
+
+const lerDoSrc = (...partes) => readFileSync(join(RAIZ_SRC, ...partes), "utf8");
+const semComentario = (fonte) => fonte.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+
+/**
+ * Os cargos que leem a tabela lancamentos (onde mora o fiado), pelas policies
+ * permissivas das migrations, na ordem em que rodam: a última definição de cada
+ * policy vale, e a que foi apagada sai. As RESTRICTIVE só estreitam.
+ */
+function cargosQueLeemLancamentos() {
+  const pasta = join(RAIZ_SRC, "..", "supabase", "migrations");
+  const vivas = new Map();
+  const comandos = /DROP POLICY IF EXISTS "([^"]+)" ON public\.lancamentos|CREATE POLICY "([^"]+)"\s+ON public\.lancamentos\s+(AS RESTRICTIVE\s+)?FOR (\w+)([\s\S]*?);/g;
+  for (const nome of readdirSync(pasta).filter((n) => n.endsWith(".sql")).sort()) {
+    const sql = readFileSync(join(pasta, nome), "utf8").replace(/--[^\n]*/g, "");
+    for (const m of sql.matchAll(comandos)) {
+      if (m[1]) vivas.delete(m[1]);
+      else vivas.set(m[2], { restritiva: Boolean(m[3]), comando: m[4], corpo: m[5] });
+    }
+  }
+  const cargos = new Set();
+  for (const p of vivas.values()) {
+    if (p.restritiva || !["ALL", "SELECT"].includes(p.comando)) continue;
+    const using = p.corpo.split(/WITH CHECK/)[0];
+    for (const cargo of Object.keys(ROLES)) if (using.includes(`'${cargo}'`)) cargos.add(cargo);
+  }
+  return [...cargos].sort();
+}
+
+describe("manuais da parte 2, o que a revisão de segurança achou (ajuste 2 da rodada 228)", () => {
+  it("o fiado é da gerência: para os outros cargos a ficha não mostra o que o cliente deve, e o manual diz", () => {
+    const leem = cargosQueLeemLancamentos();
+    expect(leem).toEqual(["admin", "gerente"]);
+    const quem = textoDaSecao("financeiro-receber-o-fiado", "Quem confere o fiado");
+    for (const cargo of leem) expect(quem, `cita ${ROLES[cargo].label}`).toContain(ROLES[cargo].label);
+    expect(citacoes(quem)).toContain("Sem pendências");
+    expect(telaDoArquivo("pages/mobile/modulos/clientes/ClientesModulo.jsx")).toContain("Em dia");
+    expect(citacoes(textoDaSecao("financeiro-receber-o-fiado", "No celular"))).toContain("Em dia");
+    expect(artigo("financeiro-receber-o-fiado").resumo).toMatch(/Gerente/);
+  });
+
+  it("o pedido em espera vive só na tela: o manual não promete guardar no aparelho e avisa para não sair", () => {
+    const hook = lerDoSrc("pages", "mobile", "hooks", "useMobilePage.js");
+    expect(hook).toContain("const [esperas, setEsperas] = useState([]);");
+    const ondeMora = ["pages/mobile/hooks/useMobilePage.js", "pages/MobilePage.jsx", "features/comandas/regras/pedidosEmEspera.js"]
+      .map((c) => semComentario(lerDoSrc(...c.split("/")))).join("\n");
+    expect(/localStorage|sessionStorage|indexedDB/.test(ondeMora), "a espera passou a ser guardada: reveja o manual").toBe(false);
+    const texto = textoDoArtigo(artigo("celular-pedidos-em-espera"));
+    expect(texto).not.toMatch(/guardad[oa]s? no aparelho/i);
+    expect(texto).toMatch(/recarregar/i);
+    expect(citacoes(texto)).toContain("Sem internet, lançar pelo Wi-Fi do caixa");
+  });
+
+  it("com a resposta direta desligada, o texto digitado mostra o Você quis dizer, e o manual diz isso", () => {
+    expect(telaDoArquivo("features/jarvas/desktop/FalaDoJarvas.jsx")).toEqual(expect.arrayContaining([expect.stringContaining("Não era isso?")]));
+    const citamNaoEraIsso = TEXTOS.filter(([, t]) => citacoes(t).includes("Não era isso?")).map(([onde]) => onde);
+    expect(citamNaoEraIsso.length > 0, `citam “Não era isso?”: ${citamNaoEraIsso.join(", ")}`).toBe(RESPOSTA_DIRETA_LIGADA);
+    const escrever = textoDaSecao("jarvas-escrever-a-pergunta", "Escrever");
+    expect(citacoes(escrever)).toEqual(expect.arrayContaining(["Você quis dizer:", "Nenhuma destas, perguntar ao Jarvas"]));
+    if (!RESPOSTA_DIRETA_LIGADA) expect(escrever).toMatch(/resposta direta[^.]*ainda não está ligada/);
+    expect(escrever).not.toMatch(/Se houver mais de uma pergunta parecida/);
+  });
+
+  it("as abas do painel do Jarvas são citadas como a tela escreve", () => {
+    const linha = lerDoSrc("components", "shared", "JarvasPanel.jsx").split("\n").find((l) => l.includes('["tutoriais",'));
+    const abas = [...linha.matchAll(/\["\w+", "([^"]+)"\]/g)].map((m) => m[1]);
+    expect(abas).toEqual(["Avisos", "Perguntar ao Jarvas", "Tutoriais"]);
+    const citados = citacoes(JARVAS.map(textoDoArtigo).join("\n"));
+    for (const aba of abas) expect(citados, `os manuais do Jarvas citam a aba “${aba}”`).toContain(aba);
+  });
+
+  it("excluir cliente: o manual diz o que a tela faz, sem prometer o que o banco não garante", () => {
+    expect(lerDoSrc("features", "clientes", "desktop", "ClientesView.jsx")).toContain("podeExcluir={ehGerencia(currentUser)}");
+    expect(telaDoArquivo("features/clientes/desktop/ClienteDetalhe.jsx")).toContain("Entendi");
+    const excluir = textoDaSecao("financeiro-cadastrar-cliente", "Excluir");
+    expect(citacoes(excluir)).toEqual(expect.arrayContaining(["Excluir", "Sim, excluir", "Entendi"]));
+    expect(excluir).toMatch(/só para o Gerente e o Administrador/);
+    expect(excluir).not.toMatch(/não pode ser excluído/);
+    expect(excluir).not.toMatch(/Excluir cliente[^.]*é só/);
+  });
+
+  it("o documento do cliente: CPF escondido com o Ver da gerência, CNPJ inteiro para todos, e o CPF da nota inteiro", () => {
+    expect(lerDoSrc("components", "shared", "DocumentoProtegido.jsx")).toContain("const aberto = ehCnpj || revelado;");
+    expect(lerDoSrc("features", "pdv", "desktop", "ModalCpfNota.jsx")).toContain("formatarDocumento(cliente.documento, cliente.documento_tipo)");
+    const texto = textoDoArtigo(artigo("financeiro-cadastrar-cliente"));
+    expect(texto).not.toMatch(/veem o documento escondido/);
+    expect(texto).toMatch(/CNPJ[^.]*inteiro para todos/);
+    expect(citacoes(texto)).toEqual(expect.arrayContaining(["Ver", "CPF na nota fiscal"]));
+  });
+
+  it("a Maquininha só muda a cobrança com o adicional contratado, e o manual põe a condição", () => {
+    expect(pixNaMaquininha({ tefLigado: false, metodosTef: ["pix"] })).toBe(false);
+    expect(pixNaMaquininha({ tefLigado: true, metodosTef: ["pix"] })).toBe(true);
+    expect(metodoBloqueadoSemRede("credito", { redeOnline: false, tefLigado: false, metodosTef: ["credito"] })).toBe(false);
+    const s = artigo("configuracoes-formas-de-pagamento").secoes.find((x) => x.titulo === "Maquininha");
+    const semCondicao = [...s.passos, s.dica ?? ""].filter((t) => /QR Code|internet/.test(t) && !/adicional/.test(t));
+    expect(semCondicao).toEqual([]);
+  });
+
+  it("o botão do celular sem internet depende do endereço guardado, não de a ponte estar ligada agora", () => {
+    expect(lerDoSrc("pages", "MobilePage.jsx")).toContain("redeOnline === false && ponteEndereco ?");
+    const s = textoDaSecao("celular-sem-internet-ou-caixa-fechado", "Sem internet");
+    expect(s).not.toMatch(/só aparece se o computador do caixa estiver/);
+    expect(s).toMatch(/endereço/);
+  });
+
+  it("o Abrir caixa dos Primeiros passos na Frente de Caixa tem condição, e o manual diz qual", () => {
+    expect(lerDoSrc("features", "configuracoes", "desktop", "PrimeirosPassos.jsx")).toContain('proximo?.chave !== "cardapio"');
+    const comAbrir = artigo("relatorios-falta-configurar").secoes
+      .flatMap((s) => [...s.passos, s.dica ?? ""])
+      .filter((t) => citacoes(t).includes("Abrir caixa"));
+    expect(comAbrir.length).toBeGreaterThan(0);
+    for (const t of comAbrir) {
+      expect(citacoes(t), t).toContain("Cadastrar o cardápio");
+      expect(t).toMatch(/comanda aberta/);
+    }
+  });
+
+  it("liberar Relatórios: o manual diz o que mais a permissão abre e sugere liberar só a pessoa", () => {
+    const porRelatorio = [...ROTAS.matchAll(/telaDoApp\("([^"]+)", \w+, "relatorio"/g)].map((m) => m[1]).filter((t) => t !== "relatorio").sort();
+    expect(porRelatorio).toEqual(["dashboard", "notas-fiscais"]);
+    const nomes = { dashboard: "Painel", "notas-fiscais": SECOES_DA_GESTAO.find((s) => s.to === "/app/notas-fiscais").label };
+    for (const [id, titulo] of [["relatorios-abrir-o-relatorio", "Abrir o Relatório"], ["equipe-o-que-cada-cargo-ve", "Caixa"]]) {
+      const s = textoDaSecao(id, titulo);
+      for (const tela of porRelatorio) expect(s, `${id}, ${titulo} cita ${nomes[tela]}`).toContain(nomes[tela]);
+      expect(s, `${id}, ${titulo} diz do faturamento`).toMatch(/faturamento/);
+      expect(s, `${id}, ${titulo} sugere a pessoa`).toMatch(/prefira/i);
+    }
   });
 });

@@ -10,6 +10,10 @@
  *
  * O cadastro do cardápio pelo PDF só é citado aqui: o artigo dele é da área
  * Cardápio (rodada 227).
+ *
+ * Ajuste 2 da revisão: a resposta direta ao texto digitado e o "Não era isso?"
+ * estão desligados (RESPOSTA_DIRETA_LIGADA = false em saidaDaPergunta.js); o
+ * texto digitado mostra o "Você quis dizer" com as perguntas prontas parecidas.
  */
 
 export const MANUAIS = [
@@ -72,7 +76,7 @@ export const MANUAIS = [
     id: "jarvas-escrever-a-pergunta",
     area: "jarvas",
     titulo: "Escrever a sua pergunta para o Jarvas",
-    resumo: "Você pode escrever a pergunta com suas palavras. O Jarvas procura antes nas perguntas prontas e só usa uma pergunta livre do dia se você confirmar.",
+    resumo: "Você pode escrever a pergunta com suas palavras. O Jarvas mostra as perguntas prontas parecidas para você escolher e só usa uma pergunta livre do dia se você confirmar.",
     modulo: "jarvas",
     tela: null,
     secoes: [
@@ -80,9 +84,11 @@ export const MANUAIS = [
         titulo: "Escrever",
         passos: [
           "Na aba “Perguntar ao Jarvas”, escreva no campo “Escreva a sua pergunta…” e toque na seta de enviar, ou aperte Enter.",
-          "Se a pergunta for parecida com uma pronta, a resposta vem na hora, de graça. Se o Jarvas entendeu outra coisa, toque em “Não era isso?”.",
-          "Se houver mais de uma pergunta parecida, aparece “Você quis dizer:” com as opções. Toque na certa, ou em “Nenhuma destas, perguntar ao Jarvas”.",
+          "O Jarvas procura nas perguntas prontas e mostra “Você quis dizer:” com até três perguntas parecidas com a sua.",
+          "Toque na certa e a resposta vem na hora, de graça. Se nenhuma serve, toque em “Nenhuma destas, perguntar ao Jarvas”.",
+          "Se nenhuma pergunta pronta parece com a sua, o Jarvas já oferece a pergunta livre, explicada abaixo. Se a pergunta parece ser de outro assunto, ele avisa que só ajuda com o estabelecimento e mostra “Era sobre o seu negócio? Perguntar ao Jarvas”.",
         ],
+        dica: "A resposta direta ao texto digitado ainda não está ligada: mesmo quando o Jarvas acha a pergunta certa, ele mostra as opções para você tocar.",
       },
       {
         titulo: "Usar uma pergunta livre",
