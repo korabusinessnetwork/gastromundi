@@ -7,7 +7,7 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mockSupabase.current };
 });
 
-import { listarEntradasDaNota, listarUltimasCompras } from "./compras";
+import { listarEntradasDaNota, listarItensDoProdutoNaNota, listarUltimasCompras } from "./compras";
 
 const chamadas = (tabela, metodo) => mockSupabase.current.calls.filter((c) => c.table === tabela && c.method === metodo).map((c) => c.args);
 
@@ -19,6 +19,17 @@ describe("listarEntradasDaNota", () => {
     expect(await listarEntradasDaNota("nf1")).toEqual({ data: [{ product_id: 1 }], error: null });
     expect(chamadas("estoque_entradas", "eq")).toEqual([["nota_fiscal_id", "nf1"]]);
     expect(chamadas("estoque_entradas", "select")[0][0]).not.toContain("*");
+  });
+});
+
+describe("listarItensDoProdutoNaNota", () => {
+  it("lê a unidade, o fator e o preço só daquele produto naquela nota, sem o brinde", async () => {
+    const linha = { unidade_xml: "KG", fator_conversao: 1, preco_unitario: 42 };
+    mockSupabase.current.setTableResult("notas_fiscais_itens", { data: [linha], error: null });
+    expect(await listarItensDoProdutoNaNota("nf1", 1)).toEqual({ data: [linha], error: null });
+    expect(chamadas("notas_fiscais_itens", "eq")).toEqual([["nota_fiscal_id", "nf1"], ["product_id", 1]]);
+    expect(chamadas("notas_fiscais_itens", "gt")).toEqual([["preco_unitario", 0]]);
+    expect(chamadas("notas_fiscais_itens", "select")).toEqual([["unidade_xml, fator_conversao, preco_unitario"]]);
   });
 });
 

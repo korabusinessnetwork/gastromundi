@@ -201,4 +201,10 @@
   color: var(--gm-text);
 }
 
+.precos-nota__btn-leve:disabled {
+  color: var(--gm-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .precos-nota__recado .precos-nota__btn-leve { margin-top: 10px; }

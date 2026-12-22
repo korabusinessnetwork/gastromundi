@@ -41,7 +41,7 @@ function compararRecencia(a, b) {
  * mesmo produto em duas linhas vale o total pago dividido pela quantidade.
  * Brinde (preço zero) não é preço.
  *
- * @returns {{ preco: number, data: string, gravadaEm: number }|null}
+ * @returns {{ preco: number, data: string, gravadaEm: number, notaId: string|null }|null}
  */
 export function ultimaCompra(entradas) {
   const notas = new Map();
@@ -50,26 +50,38 @@ export function ultimaCompra(entradas) {
     const quantidade = numero(e.quantidade);
     if (preco <= 0 || quantidade <= 0) return;
     const chave = e.nota_fiscal_id ?? `avulsa-${i}`;
-    const nota = notas.get(chave) ?? { pago: 0, quantidade: 0, data: diaDaCompra(e), gravadaEm: Date.parse(e.created_at) || 0 };
+    const nota = notas.get(chave) ?? {
+      pago: 0, quantidade: 0, data: diaDaCompra(e), gravadaEm: Date.parse(e.created_at) || 0, notaId: e.nota_fiscal_id ?? null,
+    };
     nota.pago += preco * quantidade;
     nota.quantidade += quantidade;
     notas.set(chave, nota);
   });
   let ultima = null;
-  for (const { pago, quantidade, data, gravadaEm } of notas.values()) {
-    const compra = { preco: pago / quantidade, data, gravadaEm };
+  for (const { pago, quantidade, ...nota } of notas.values()) {
+    const compra = { preco: pago / quantidade, ...nota };
     if (!ultima || compararRecencia(compra, ultima) > 0) ultima = compra;
   }
   return ultima;
 }
 
+const PESO_E_VOLUME = ["kg", "g", "L", "ml"];
+
 /**
  * KG na nota e grama no estoque com fator 1: o preço por grama sairia mil vezes
- * maior. Só opina quando as duas unidades são medidas diferentes do mesmo tipo.
+ * maior. Só opina entre medidas do mesmo tipo.
+ *
+ * Com a mesma unidade dos dois lados, qualquer fator pode ser de propósito (UN de
+ * 6, rendimento do quilo), menos o que é a conta exata para outra medida: KG com
+ * fator 1000 é de quando o estoque era em grama.
  */
 export function fatorContradizAUnidade(item) {
   const esperado = fatorEntreMedidas(item?.unidadeXml, item?.produto?.unidade_estoque);
-  return esperado !== null && esperado !== 1 && Math.abs(Number(item.fator) / esperado - 1) > 0.01;
+  if (esperado === null) return false;
+  const bate = (certo) => Math.abs(Number(item.fator) / certo - 1) <= 0.01;
+  if (esperado !== 1) return !bate(esperado);
+  const paraOutras = PESO_E_VOLUME.map((outra) => fatorEntreMedidas(item.unidadeXml, outra));
+  return paraOutras.some((certo) => certo !== null && certo !== 1 && bate(certo));
 }
 
 /**
@@ -80,6 +92,21 @@ export function fatorContradizAUnidade(item) {
 export function fatorFicouSemPreencher(item) {
   const estoque = { unidade_estoque: labelEstoque(item?.produto ?? {}) };
   return Number(item?.fator) === 1 && fatorSeguroParaEstoque(item.unidadeXml, estoque) === null;
+}
+
+/**
+ * A linha da nota cujo fator não garante o preço na unidade que o estoque usa
+ * HOJE, ou `null`. Vale para a compra já gravada: o preço foi posto na unidade
+ * do estoque daquele dia, e o cadastro pode ter mudado de quilo para grama depois.
+ *
+ * @param {{ unidade_xml: string, fator_conversao: number|null, preco_unitario: number }[]} linhas - de `notas_fiscais_itens`
+ * @returns {{ unidadeXml: string, fator: number, preco: number }|null} preço por unidade da NOTA
+ */
+export function linhaComFatorSuspeito(linhas, produto) {
+  const itens = lista(linhas).map((l) => ({
+    unidadeXml: l.unidade_xml, fator: Number(l.fator_conversao ?? 1), preco: numero(l.preco_unitario), produto,
+  }));
+  return itens.find((i) => fatorContradizAUnidade(i) || fatorFicouSemPreencher(i)) ?? null;
 }
 
 /**
@@ -158,6 +185,8 @@ const comCusto = (ing, para) => ({ ...ing, custoUnit: String(para) });
 /**
  * Os pratos cujo custo muda com esta nota, com o custo da porção antes e
  * depois, e os ingredientes que alguém precisa conferir antes de mudar.
+ * `semQuantidade` são os ingredientes do prato que mudam de custo e estão sem
+ * quantidade na ficha: eles não entram na conta da porção.
  */
 export function efeitoNasFichas({ itens, fichas, produtos }) {
   const pratos = [];
@@ -166,6 +195,7 @@ export function efeitoNasFichas({ itens, fichas, produtos }) {
   for (const ficha of lista(fichas)) {
     const nome = lista(produtos).find((p) => mesmoId(p.id, ficha.produtoId))?.name || ficha.nome || "Prato sem nome";
     const mudancas = [];
+    const semQuantidade = new Set();
     const ingredientes = (ficha.ingredientes ?? []).map((ing) => {
       const item = valem.find((i) => mesmoId(i.produto.id, ing?.produtoId));
       const efeito = item ? avaliarIngrediente(ing, item) : null;
@@ -182,12 +212,13 @@ export function efeitoNasFichas({ itens, fichas, produtos }) {
         conferir.set(chave, aviso);
         return ing;
       }
+      if (numero(ing.qtd) <= 0) semQuantidade.add(item.produto.name);
       mudancas.push({ produtoId: ing.produtoId, unidade: ing.unidade, de: ing.custoUnit, para: efeito.para });
       return comCusto(ing, efeito.para);
     });
     if (mudancas.length > 0) {
       pratos.push({
-        fichaId: ficha.id, nome, mudancas,
+        fichaId: ficha.id, nome, mudancas, semQuantidade: [...semQuantidade],
         custoAntes: custoDaFicha(ficha), custoDepois: custoDaFicha({ ...ficha, ingredientes }),
       });
     }
@@ -225,21 +256,27 @@ export function aplicarNovosCustos(fichas, pratosEscolhidos) {
   for (const prato of pratosEscolhidos) {
     const posicao = novas.findIndex((f) => mesmoId(f?.id, prato.fichaId));
     const ficha = novas[posicao];
+    const linhas = ficha?.ingredientes ?? [];
     const pendentes = new Set(prato.mudancas);
-    let trocou = false;
-    const ingredientes = (ficha?.ingredientes ?? []).map((ing) => {
-      const combina = (x) => mesmoId(x.produtoId, ing?.produtoId) && x.unidade === ing.unidade
-        && [String(x.de ?? ""), String(x.para)].includes(String(ing.custoUnit ?? ""));
-      // Cada linha confirma uma mudança: o mesmo ingrediente em duas linhas iguais são duas.
-      const m = [...pendentes].find(combina);
-      if (!m) return ing;
-      pendentes.delete(m);
-      // Já está com o custo novo: a gravação de antes chegou e a resposta não.
-      if (String(ing.custoUnit) === String(m.para)) return ing;
-      trocou = true;
-      return comCusto(ing, m.para);
-    });
-    if (trocou) { novas[posicao] = { ...ficha, ingredientes }; mudou = true; }
+    // Cada linha confirma uma mudança: o mesmo ingrediente em duas linhas são duas.
+    const casar = (custoEsperado) => {
+      const casadas = new Map();
+      linhas.forEach((ing, i) => {
+        const m = [...pendentes].find((x) => mesmoId(x.produtoId, ing?.produtoId) && x.unidade === ing.unidade
+          && String(custoEsperado(x) ?? "") === String(ing.custoUnit ?? ""));
+        if (m) { pendentes.delete(m); casadas.set(i, m); }
+      });
+      return casadas;
+    };
+    // Primeiro as que ainda têm o custo de antes. Só o que sobrar pode ser linha
+    // já com o custo novo (a gravação de antes chegou e a resposta não): na ordem
+    // contrária, a linha em dia seria tomada pela atrasada, e nada seria gravado.
+    const trocar = casar((m) => m.de);
+    casar((m) => m.para);
+    if (trocar.size > 0) {
+      novas[posicao] = { ...ficha, ingredientes: linhas.map((ing, i) => (trocar.has(i) ? comCusto(ing, trocar.get(i).para) : ing)) };
+      mudou = true;
+    }
     (pendentes.size === 0 ? atualizados : deFora).push(prato.nome);
   }
   return { fichas: novas, atualizados, deFora, mudou };

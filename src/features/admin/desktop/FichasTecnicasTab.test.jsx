@@ -23,9 +23,13 @@ const compra = (id, extra = {}) => ({
 });
 
 let onSave;
+let produtos;
 const montar = () => render(
-  <FichasTecnicasTab fichas={[]} products={[PIZZA, QUEIJO, PRESUNTO]} estoque={{}} onSave={onSave} onDelete={vi.fn()} />,
+  <FichasTecnicasTab fichas={[]} products={produtos} estoque={{}} onSave={onSave} onDelete={vi.fn()} />,
 );
+/** A linha da nota de onde veio a última compra (notas_fiscais_itens). */
+const responderNota = (...linhas) => mockSupabase.current.setTableHandler("notas_fiscais_itens", () => ({ data: linhas, error: null }));
+const linhaDaNota = (unidade_xml, fator_conversao, preco_unitario = 42) => ({ unidade_xml, fator_conversao, preco_unitario });
 const responderCompras = (entradas) => mockSupabase.current.setTableHandler("products", () => ({ data: [{ id: 0, estoque_entradas: entradas }], error: null }));
 
 /** Abre a ficha nova da pizza e escolhe o ingrediente na lista do estoque. */
@@ -42,6 +46,8 @@ const campoUnidade = () => screen.getByPlaceholderText("un");
 beforeEach(() => {
   mockSupabase.current.reset();
   onSave = vi.fn(() => Promise.resolve({ error: null }));
+  produtos = [PIZZA, QUEIJO, PRESUNTO];
+  responderNota(linhaDaNota("KG", 1));
 });
 
 describe("FichasTecnicasTab, custo da última compra", () => {
@@ -106,5 +112,78 @@ describe("FichasTecnicasTab, custo da última compra", () => {
     await act(async () => { responder({ data: [{ id: 1, estoque_entradas: [compra(1)] }], error: null }); await espera; });
     await screen.findByText(/última compra em/i);
     expect(campoCusto()).toHaveValue(0.07);
+  });
+
+  // Ajuste da revisão: o preço gravado só vale na unidade que o estoque usava no
+  // dia da compra, e só se o fator da nota foi preenchido.
+  describe("com o fator da nota que não garante o preço", () => {
+    const LATA = { id: 3, name: "Cerveja lata", category: "Insumo", unidade_estoque: "un" };
+    const semPalpite = () => {
+      expect(campoCusto()).toHaveValue(null);
+      expect(screen.queryByText(/000,00/)).not.toBeInTheDocument();
+    };
+
+    it("unidade do estoque trocada de kg para g depois da compra: custo vazio, com o motivo e o preço da nota", async () => {
+      produtos = [PIZZA, { ...QUEIJO, unidade_estoque: "g", unidade_consumo: null, fator_consumo_estoque: 1 }];
+      responderCompras([compra(1)]);
+      await escolher("Queijo Mussarela");
+      expect(await screen.findByText("Última compra em 12/12/2026: R$ 42,00 por KG na nota. O estoque é em “g” e o fator de conversão da nota ficou 1, por isso o custo não veio preenchido. Digite o custo de 1 g.")).toBeInTheDocument();
+      semPalpite();
+      // Trocar a unidade da linha não faz o palpite voltar.
+      fireEvent.change(campoUnidade(), { target: { value: "kg" } });
+      semPalpite();
+    });
+
+    it("unidade do estoque trocada de g para kg depois da compra: também não preenche mil vezes menor", async () => {
+      responderCompras([compra(1, { preco_unitario: 0.042 })]);
+      responderNota(linhaDaNota("KG", 1000));
+      await escolher("Queijo Mussarela");
+      expect(await screen.findByText(/R\$ 42,00 por KG na nota\. O estoque é em “kg” e o fator de conversão da nota ficou 1000/)).toBeInTheDocument();
+      semPalpite();
+    });
+
+    it("fator esquecido na caixa: o preço da caixa não vira o de cada lata", async () => {
+      produtos = [PIZZA, LATA];
+      responderCompras([compra(3)]);
+      responderNota(linhaDaNota("CX", 1));
+      await escolher("Cerveja lata");
+      expect(await screen.findByText(/R\$ 42,00 por CX na nota\. O estoque é em “un” e o fator de conversão da nota ficou 1, .*Digite o custo de 1 un\./)).toBeInTheDocument();
+      semPalpite();
+    });
+
+    it("fator preenchido na caixa preenche o custo de cada lata", async () => {
+      produtos = [PIZZA, LATA];
+      responderCompras([compra(3, { preco_unitario: 3.5 })]);
+      responderNota(linhaDaNota("CX", 12));
+      await escolher("Cerveja lata");
+      await waitFor(() => expect(campoCusto()).toHaveValue(3.5));
+      expect(screen.getByText("Última compra em 12/12/2026: R$ 3,50 por un.")).toBeInTheDocument();
+    });
+
+    it("confere a nota da última compra, e não a de outra compra ou de outro produto", async () => {
+      responderCompras([compra(1), compra(1, { nota_fiscal_id: "nf0", data_entrada: "2026-11-02" })]);
+      await escolher("Queijo Mussarela");
+      await waitFor(() => expect(campoCusto()).toHaveValue(0.042));
+      const filtros = mockSupabase.current.calls.filter((c) => c.table === "notas_fiscais_itens" && c.method === "eq").map((c) => c.args);
+      expect(filtros).toEqual([["nota_fiscal_id", "nf1"], ["product_id", 1]]);
+    });
+
+    it.each([
+      ["falha", { data: null, error: { message: "sem rede" } }],
+      ["volta vazia, com a compra lida desta nota", { data: [], error: null }],
+    ])("a leitura da nota que %s não vira custo sem conferência", async (_, resposta) => {
+      responderCompras([compra(1)]);
+      mockSupabase.current.setTableHandler("notas_fiscais_itens", () => resposta);
+      await escolher("Queijo Mussarela");
+      expect(await screen.findByText(/não deu para buscar a última compra. digite o custo/i)).toBeInTheDocument();
+      semPalpite();
+    });
+
+    it("compra de nota que não existe mais não tem o que conferir, e segue preenchendo", async () => {
+      responderCompras([compra(1, { nota_fiscal_id: null })]);
+      responderNota();
+      await escolher("Queijo Mussarela");
+      await waitFor(() => expect(campoCusto()).toHaveValue(0.042));
+    });
   });
 });

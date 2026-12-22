@@ -18,11 +18,14 @@ function textoDosUsos(n) {
   return n === 1 ? "1 prato usa" : `${n} pratos usam`;
 }
 
-function textoDoCusto({ custoAntes, custoDepois }) {
-  if (custoDepois === null) return "Custo da porção: falta a quantidade do ingrediente na ficha para calcular";
-  if (custoAntes === null) return `Custo da porção: sem custo hoje, passa a ${fmtR(custoDepois)}`;
-  if (fmtR(custoAntes) === fmtR(custoDepois)) return `Custo da porção: ${fmtR(custoAntes)}, muda menos de 1 centavo`;
-  return `Custo da porção: de ${fmtR(custoAntes)} para ${fmtR(custoDepois)}`;
+function textoDoCusto({ custoAntes, custoDepois, semQuantidade }) {
+  const faltam = emLista.format(semQuantidade);
+  // Nenhum dos que mudam tem quantidade: a porção sai igual, e isso não é "mudou pouco".
+  if (faltam && custoAntes === custoDepois) return `Custo da porção: falta a quantidade de ${faltam} na ficha para calcular`;
+  const resto = faltam ? `, sem contar ${faltam}, que ${semQuantidade.length === 1 ? "está" : "estão"} sem quantidade na ficha` : "";
+  if (custoAntes === null) return `Custo da porção: sem custo hoje, passa a ${fmtR(custoDepois)}${resto}`;
+  if (fmtR(custoAntes) === fmtR(custoDepois)) return `Custo da porção: ${fmtR(custoAntes)}, muda menos de 1 centavo${resto}`;
+  return `Custo da porção: de ${fmtR(custoAntes)} para ${fmtR(custoDepois)}${resto}`;
 }
 
 const fatorFicouUm = (unidadeNota, unidadeEstoque) =>
@@ -33,14 +36,16 @@ function textoDaDuvida({ unidadeSemFator, produto }) {
   return `Confira se este preço está certo: ${fatorFicouUm(unidadeSemFator, labelEstoque(produto))}`;
 }
 
+const saiuA = ({ preco, unidadeEstoque }) => `Nesta nota saiu a ${precoPorUnidade(preco, unidadeEstoque)}.`;
+
 const TEXTO_DO_MOTIVO = {
-  unidade: ({ unidade, unidadeEstoque }) => (unidade
-    ? `a ficha usa “${unidade}” e o estoque usa “${unidadeEstoque}”, e o sistema não sabe converter. Digite o custo na ficha.`
-    : "está sem unidade na ficha. Escolha a unidade e confira o custo."),
-  custo: ({ unidade }) => `o custo ficaria muito diferente do que está na ficha. Veja se a unidade “${unidade}” e o custo estão certos.`,
+  unidade: (c) => (c.unidade
+    ? `a ficha usa “${c.unidade}” e o estoque usa “${c.unidadeEstoque}”, e o sistema não sabe converter. ${saiuA(c)} Digite o custo na ficha.`
+    : `está sem unidade na ficha. ${saiuA(c)} Escolha a unidade e confira o custo.`),
+  custo: (c) => `o custo ficaria muito diferente do que está na ficha. ${saiuA(c)} Veja se a unidade “${c.unidade}” e o custo estão certos.`,
   fator: ({ unidadeNota, unidadeEstoque, preco }) =>
     `${fatorFicouUm(unidadeNota, unidadeEstoque)} Veja se ${precoPorUnidade(preco, unidadeEstoque)} está certo e digite o custo na ficha.`,
-  preco: () => "o preço desta nota parece errado. Confira a quantidade e o fator de conversão da nota antes de mudar o custo.",
+  preco: (c) => `o preço desta nota parece errado. ${saiuA(c)} Confira a quantidade e o fator de conversão da nota antes de mudar o custo.`,
 };
 
 function fraseDasAntigas(antigas) {
@@ -54,10 +59,10 @@ function fraseDasAntigas(antigas) {
  * O que mudou de preço na nota que acabou de entrar, com o custo dos pratos
  * antes e depois (rodada 233). A nota já está gravada: nada aqui a desfaz.
  */
-export default function PrecosDaNota({ notaId, itens, onFichasAtualizadas, onAbrirFichas }) {
+export default function PrecosDaNota({ notaId, itens, onFichasAtualizadas, onGravando, onAbrirFichas }) {
   const {
     comparacao, falhou, comparar, desmarcados, alternarPrato, marcados, atualizar, gravando, erroAoGravar, resultado,
-  } = usePrecosDaNota({ notaId, itens, onFichasAtualizadas });
+  } = usePrecosDaNota({ notaId, itens, onFichasAtualizadas, onGravando });
 
   if (falhou) {
     return (
@@ -74,6 +79,8 @@ export default function PrecosDaNota({ notaId, itens, onFichasAtualizadas, onAbr
   const antigas = precos.filter((i) => i.situacao === "antiga");
   const semMudanca = semMudancaQueAlteramPratos(precos, pratos);
   const pratosEmDia = pratos.length === 0 && conferir.length === 0 && mudaram.some((i) => quantosPratosUsam(fichas, i.produto.id) > 0);
+  // Abrir a Ficha Técnica tira este quadro da tela, e a lista não volta.
+  const faltaAtualizar = marcados.length > 0 && !resultado;
   const temQuadro = mudaram.length > 0 || pratos.length > 0 || conferir.length > 0;
 
   if (!temQuadro) {
@@ -199,7 +206,14 @@ export default function PrecosDaNota({ notaId, itens, onFichasAtualizadas, onAbr
             ))}
           </ul>
           {onAbrirFichas && (
-            <button type="button" onClick={onAbrirFichas} className="precos-nota__btn-leve">Abrir Ficha Técnica</button>
+            <>
+              {faltaAtualizar && (
+                <p className="precos-nota__ajuda">
+                  Primeiro atualize {marcados.length === 1 ? "o prato marcado" : "os pratos marcados"} acima, ou desmarque. Abrir a Ficha Técnica fecha esta lista.
+                </p>
+              )}
+              <button type="button" onClick={onAbrirFichas} disabled={faltaAtualizar} className="precos-nota__btn-leve">Abrir Ficha Técnica</button>
+            </>
           )}
         </div>
       )}

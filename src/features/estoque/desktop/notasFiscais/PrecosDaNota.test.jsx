@@ -330,7 +330,8 @@ describe("quadro do que mudou de preço depois da nota", () => {
   it("unidade que não converte pede conferência, não entra na atualização e leva à Ficha Técnica", async () => {
     prepararBanco({ fichas: [FICHAS[0], { ...FICHAS[1], ingredientes: [ingredienteQueijo({ qtd: "2", unidade: "fatia", custoUnit: "0.8" })] }] });
     await importarNotaDigitada();
-    expect(await screen.findByText(/a ficha usa “fatia” e o estoque usa “kg”/)).toBeInTheDocument();
+    const aviso = (await screen.findByText(/a ficha usa “fatia” e o estoque usa “kg”/)).closest("li");
+    expect(aviso).toHaveTextContent("e o sistema não sabe converter. Nesta nota saiu a R$ 42,00 por kg. Digite o custo na ficha.");
     expect(screen.queryByRole("checkbox", { name: /Misto Quente/ })).not.toBeInTheDocument();
     await act(async () => { fireEvent.click(botaoAtualizar()); });
     await screen.findByText("Custo de 1 prato atualizado.");
@@ -345,9 +346,21 @@ describe("quadro do que mudou de preço depois da nota", () => {
     await importarNotaDigitada({ unidade: "KG" });
     expect(await screen.findByText("Subiu 950%")).toBeInTheDocument();
     expect(screen.getByText(/mudança grande demais, confira a quantidade e o fator desta nota/i)).toBeInTheDocument();
-    expect(screen.getByText(/o preço desta nota parece errado/i)).toBeInTheDocument();
+    expect(screen.getByText(/o preço desta nota parece errado/i).closest("li")).toHaveTextContent("Nesta nota saiu a R$ 420,00 por kg.");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /atualizar o custo/i })).not.toBeInTheDocument();
+  });
+
+  it("custo muito diferente do da ficha e ficha sem unidade também dizem o preço desta nota", async () => {
+    prepararBanco({ fichas: [
+      { ...FICHAS[0], ingredientes: [ingredienteQueijo({ custoUnit: "38" })] },
+      { ...FICHAS[1], ingredientes: [ingredienteQueijo({ unidade: "" })] },
+    ] });
+    await importarNotaDigitada({ unidade: "KG" });
+    expect((await screen.findByText(/o custo ficaria muito diferente/)).closest("li"))
+      .toHaveTextContent("Pizza Margherita: o custo ficaria muito diferente do que está na ficha. Nesta nota saiu a R$ 42,00 por kg. Veja se a unidade “g” e o custo estão certos.");
+    expect(screen.getByText(/está sem unidade na ficha/).closest("li"))
+      .toHaveTextContent("Misto Quente: está sem unidade na ficha. Nesta nota saiu a R$ 42,00 por kg. Escolha a unidade e confira o custo.");
   });
 
   it("fator esquecido (KG na nota, grama no estoque) não vira custo mil vezes maior, nem na primeira compra e com a ficha sem custo", async () => {
@@ -394,8 +407,26 @@ describe("quadro do que mudou de preço depois da nota", () => {
   it("ingrediente sem quantidade na ficha diz o que falta, e não que o prato passa a custar zero", async () => {
     prepararBanco({ fichas: [{ ...FICHAS[0], ingredientes: [ingredienteQueijo({ qtd: "", custoUnit: "0.04" })] }] });
     await importarNotaDigitada();
-    expect(await screen.findByRole("checkbox", { name: /Pizza Margherita.*falta a quantidade do ingrediente na ficha/i })).toBeChecked();
+    expect(await screen.findByRole("checkbox", { name: /Pizza Margherita.*falta a quantidade de Queijo Mussarela na ficha/i })).toBeChecked();
     expect(screen.queryByText(/R\$ 0,00/)).not.toBeInTheDocument();
+  });
+
+  it("falta a quantidade de um ingrediente e a ficha tem outro com custo: não diz que muda menos de 1 centavo", async () => {
+    const molho = { produtoId: null, nome: "Molho", qtd: "1", unidade: "un", custoUnit: "5" };
+    prepararBanco({ fichas: [{ ...FICHAS[0], ingredientes: [ingredienteQueijo({ qtd: "" }), molho] }] });
+    await importarNotaDigitada();
+    expect(await screen.findByRole("checkbox", { name: /Pizza Margherita.*falta a quantidade de Queijo Mussarela na ficha para calcular/ })).toBeChecked();
+    expect(screen.queryByText(/menos de 1 centavo/)).not.toBeInTheDocument();
+  });
+
+  it("quando só um dos ingredientes que mudam está sem quantidade, mostra o custo e diz o que ficou de fora", async () => {
+    setAppMock({ products: [QUEIJO, CERVEJA, PIZZA] });
+    prepararBanco({
+      daNota: [DA_NOTA, { ...DA_NOTA, product_id: 2, preco_unitario: 3.5 }],
+      fichas: [{ ...FICHAS[0], ingredientes: [ingredienteQueijo(), { produtoId: 2, nome: "Cerveja", qtd: "", unidade: "un", custoUnit: "3" }] }],
+    });
+    await importarNotaDigitada();
+    expect(await screen.findByRole("checkbox", { name: /Pizza Margherita.*de R\$ 8,00 para R\$ 8,40, sem contar Cerveja lata, que está sem quantidade na ficha/ })).toBeChecked();
   });
 
   it("pratos que já estão com o custo da compra dizem isso", async () => {

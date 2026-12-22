@@ -1,14 +1,38 @@
 import { useState } from "react";
-import { listarUltimasCompras } from "@/features/estoque/dados/compras";
-import { custoPelaCompra, precoPorUnidade, ultimaCompra } from "@/features/estoque/regras/precoDoIngrediente";
+import { listarItensDoProdutoNaNota, listarUltimasCompras } from "@/features/estoque/dados/compras";
+import { custoPelaCompra, linhaComFatorSuspeito, precoPorUnidade, ultimaCompra } from "@/features/estoque/regras/precoDoIngrediente";
 import { labelEstoque } from "@/utils/conversaoUnidades";
 import { rotuloDiaBR } from "@/utils/datas";
 
-/** O custo que o sistema põe no campo; vazio quando a unidade não converte com certeza. */
-const custoSugerido = (unidade, { produto, compra }) => {
-  const custo = custoPelaCompra(unidade, produto, compra.preco);
+/** O custo que o sistema põe no campo; vazio quando não dá para ter certeza dele. */
+const custoSugerido = (unidade, { produto, compra, suspeita }) => {
+  const custo = suspeita ? null : custoPelaCompra(unidade, produto, compra.preco);
   return custo === null ? "" : String(custo);
 };
+
+/**
+ * A última compra do produto e a linha da nota que põe o preço dela em dúvida.
+ * `null` quando ele nunca foi comprado por nota; lança se a leitura falhar.
+ */
+async function lerUltimaCompra(produto) {
+  const { data, error } = await listarUltimasCompras([produto.id]);
+  if (error) throw error;
+  const compra = ultimaCompra(data);
+  if (!compra) return null;
+  // A nota foi apagada: não sobrou unidade nem fator para conferir.
+  if (!compra.notaId) return { produto, compra, suspeita: null };
+  const itens = await listarItensDoProdutoNaNota(compra.notaId, produto.id);
+  // A compra veio desta nota, então vir vazio é leitura que falhou.
+  if (itens.error || !itens.data?.length) throw itens.error ?? new Error("itens da nota voltaram vazios");
+  return { produto, compra, suspeita: linhaComFatorSuspeito(itens.data, produto) };
+}
+
+const emNumero = (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: 4, useGrouping: false });
+
+/** Por que o custo ficou vazio, com o preço como está na nota: o da unidade do estoque pode sair mil vezes errado. */
+function fraseDaSuspeita({ unidadeXml, fator, preco }, produto) {
+  return `${precoPorUnidade(preco, unidadeXml || "unidade")} na nota. O estoque é em “${labelEstoque(produto)}” e o fator de conversão da nota ficou ${emNumero(fator)}, por isso o custo não veio preenchido.`;
+}
 
 /**
  * O custo da última compra ao escolher um ingrediente do estoque (rodada 233).
@@ -25,12 +49,10 @@ export function useCustoDaUltimaCompra(setForm) {
   });
 
   const preencherCusto = async (uid, produto) => {
-    const { data, error } = await listarUltimasCompras([produto.id]).catch((e) => ({ data: null, error: e }));
-    if (error) { setCompras((c) => ({ ...c, [uid]: { falhou: true } })); return; }
-    const compra = ultimaCompra(data);
-    if (!compra) return;
-    const lida = { produto, compra };
+    const lida = await lerUltimaCompra(produto).catch(() => ({ falhou: true }));
+    if (!lida) return;
     setCompras((c) => ({ ...c, [uid]: lida }));
+    if (lida.falhou) return;
     // Só preenche o campo vazio: a pessoa pode ter digitado antes de a resposta chegar.
     mudarLinha(uid, (ing) => (String(ing.custoUnit ?? "") === "" ? { ...ing, custoUnit: custoSugerido(ing.unidade, lida) } : ing));
   };
@@ -48,9 +70,11 @@ export function useCustoDaUltimaCompra(setForm) {
     const lida = compras[uid];
     if (!lida) return null;
     if (lida.falhou) return "Não deu para buscar a última compra. Digite o custo.";
-    const { produto, compra } = lida;
-    const frase = `Última compra em ${rotuloDiaBR(compra.data)}: ${precoPorUnidade(compra.preco, labelEstoque(produto))}.`;
+    const { produto, compra, suspeita } = lida;
+    const inicio = `Última compra em ${rotuloDiaBR(compra.data)}:`;
     const nome = String(unidade ?? "").trim();
+    if (suspeita) return `${inicio} ${fraseDaSuspeita(suspeita, produto)} Digite o custo${nome ? ` de 1 ${nome}` : ""}.`;
+    const frase = `${inicio} ${precoPorUnidade(compra.preco, labelEstoque(produto))}.`;
     if (custoSugerido(unidade, lida) !== "" || !nome) return frase;
     return `${frase} O sistema não sabe converter, digite o custo de 1 ${nome}.`;
   };

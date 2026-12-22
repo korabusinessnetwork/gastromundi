@@ -15,6 +15,12 @@ export function listarEntradasDaNota(notaId) {
   return supabase.from("estoque_entradas").select(COLUNAS).eq("nota_fiscal_id", notaId);
 }
 
+/** A unidade, o fator e o preço com que o produto entrou naquela nota. Brinde fica de fora. */
+export function listarItensDoProdutoNaNota(notaId, produtoId) {
+  return supabase.from("notas_fiscais_itens").select("unidade_xml, fator_conversao, preco_unitario")
+    .eq("nota_fiscal_id", notaId).eq("product_id", produtoId).gt("preco_unitario", 0);
+}
+
 /**
  * As últimas compras de cada produto, numa leitura só: o limite vale para cada
  * produto, e não para a resposta inteira.

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   ultimaCompra, compararPrecos, fatorContradizAUnidade, fatorFicouSemPreencher, custoPelaCompra,
   efeitoNasFichas, semMudancaQueAlteramPratos, aplicarNovosCustos, precoPorUnidade, deParaPorUnidade, quantosPratosUsam,
+  linhaComFatorSuspeito,
 } from "./precoDoIngrediente";
 import { custoDaFicha } from "@/features/dashboard/regras/painel";
 
@@ -48,6 +49,11 @@ describe("ultimaCompra", () => {
       anterior({ nota_fiscal_id: null, preco_unitario: 20, data_entrada: "2026-12-01", created_at: "2026-12-01T10:00:00Z" }),
     ]);
     expect(compra.preco).toBe(10);
+  });
+
+  it("diz de qual nota veio, para dar para conferir a unidade e o fator dela", () => {
+    expect(ultimaCompra([anterior(), entrada()]).notaId).toBe("nova");
+    expect(ultimaCompra([entrada({ nota_fiscal_id: null })]).notaId).toBeNull();
   });
 
   it("nota digitada com data no futuro vale pelo dia em que foi gravada", () => {
@@ -148,6 +154,38 @@ describe("fatorContradizAUnidade", () => {
     expect(fatorContradizAUnidade(item("CX", "un", 12))).toBe(false);
     expect(fatorContradizAUnidade(item("UN", "un", 6))).toBe(false);
     expect(fatorContradizAUnidade(item("KG", "kg", 1))).toBe(false);
+  });
+  // Ajuste da revisão: a nota entrou com o estoque em grama, e o cadastro mudou para quilo depois.
+  it("mesma unidade com o fator de outra medida é contradição: o estoque era em outra unidade", () => {
+    expect(fatorContradizAUnidade(item("KG", "kg", 1000))).toBe(true);
+    expect(fatorContradizAUnidade(item("G", "g", 0.001))).toBe(true);
+    expect(fatorContradizAUnidade(item("L", "L", 1000))).toBe(true);
+    // Rendimento do quilo, e pacote de mil guardanapos lançado como UN.
+    expect(fatorContradizAUnidade(item("KG", "kg", 0.8))).toBe(false);
+    expect(fatorContradizAUnidade(item("UN", "un", 1000))).toBe(false);
+  });
+});
+
+describe("linhaComFatorSuspeito", () => {
+  const linha = (unidade_xml, fator_conversao, preco_unitario = 42) => ({ unidade_xml, fator_conversao, preco_unitario });
+  const suspeita = (linhas, unidade_estoque) => linhaComFatorSuspeito(linhas, { unidade_estoque });
+
+  it("acusa o fator esquecido e a unidade do estoque trocada depois da compra, com o preço da nota", () => {
+    expect(suspeita([linha("CX", 1)], "un")).toMatchObject({ unidadeXml: "CX", fator: 1, preco: 42 });
+    expect(suspeita([linha("KG", 1)], "g")).toMatchObject({ unidadeXml: "KG", fator: 1, preco: 42 });
+    expect(suspeita([linha("KG", 1000)], "kg")).toMatchObject({ unidadeXml: "KG", fator: 1000 });
+  });
+  it("fator que bate com a unidade de hoje passa, e fator vazio vale 1", () => {
+    expect(suspeita([linha("CX", 12)], "un")).toBeNull();
+    expect(suspeita([linha("KG", 1000)], "g")).toBeNull();
+    expect(suspeita([linha("KG", null)], "kg")).toBeNull();
+    expect(suspeita([linha("CX", null)], "un")).toMatchObject({ fator: 1 });
+  });
+  it("com o produto em duas linhas da nota, basta uma suspeita para a conta não valer", () => {
+    expect(suspeita([linha("CX", 12), linha("FD", 1, 90)], "un")).toMatchObject({ unidadeXml: "FD", preco: 90 });
+  });
+  it("sem linha nenhuma não acusa", () => {
+    expect(suspeita(null, "un")).toBeNull();
   });
 });
 
@@ -336,6 +374,24 @@ describe("efeitoNasFichas", () => {
     expect(pratos[0].custoDepois).toBeCloseTo(4.2, 10);
   });
 
+  describe("ingrediente sem quantidade na ficha", () => {
+    const queijo = (qtd) => ({ produtoId: 1, nome: "Queijo", qtd, unidade: "kg", custoUnit: "40" });
+    const molho = { produtoId: null, nome: "Molho", qtd: "1", unidade: "un", custoUnit: "5" };
+    const prato = (ingredientes) => efeitoNasFichas({ itens: [compararQueijo()], fichas: [ficha({ ingredientes })], produtos: PRODUTOS }).pratos[0];
+
+    it("é marcado mesmo quando outro ingrediente da ficha tem custo", () => {
+      const p = prato([queijo(""), molho]);
+      expect(p.semQuantidade).toEqual(["Queijo Mussarela"]);
+      expect(p.custoDepois).toBe(p.custoAntes);
+    });
+    it("quantidade zero também não dá para calcular, e a repetição não repete o nome", () => {
+      expect(prato([queijo("0"), queijo("")]).semQuantidade).toEqual(["Queijo Mussarela"]);
+    });
+    it("com a quantidade preenchida não marca nada, e o que não muda de custo não conta", () => {
+      expect(prato([queijo("0.2"), { ...molho, qtd: "" }]).semQuantidade).toEqual([]);
+    });
+  });
+
   it("com o preço igual, a unidade que não converte não vira aviso a cada nota", () => {
     const item = compararQueijo({ daNota: [entrada({ preco_unitario: 40 })] });
     const f = ficha({ ingredientes: [{ produtoId: 1, qtd: "2", unidade: "fatia", custoUnit: "0.8" }] });
@@ -426,6 +482,20 @@ describe("aplicarNovosCustos", () => {
     const r2 = aplicarNovosCustos([umaMudou], pratos);
     expect(r2).toMatchObject({ atualizados: [], deFora: ["Pizza Margherita"], mudou: true });
     expect(r2.fichas[0].ingredientes.map((i) => i.custoUnit)).toEqual(["0.05", "0.042"]);
+  });
+
+  // Ajuste da revisão: a linha em dia era tomada como "já gravada", e a atrasada ficava sem gravar.
+  it.each([
+    ["a primeira em dia", ["0.042", "0.04"]],
+    ["a segunda em dia", ["0.04", "0.042"]],
+  ])("o mesmo ingrediente em duas linhas, com %s, atualiza a que está atrasada", (_, custos) => {
+    const dupla = ficha({ ingredientes: custos.map((custoUnit) => ({ produtoId: 1, nome: "Queijo", qtd: "200", unidade: "g", custoUnit })) });
+    const { pratos } = efeitoNasFichas({ itens: [compararQueijo()], fichas: [dupla], produtos: PRODUTOS });
+    const r = aplicarNovosCustos([dupla], pratos);
+    expect(r).toMatchObject({ atualizados: ["Pizza Margherita"], deFora: [], mudou: true });
+    expect(r.fichas[0].ingredientes.map((i) => i.custoUnit)).toEqual(["0.042", "0.042"]);
+    // A resposta se perdeu e a pessoa tenta de novo: já está gravado.
+    expect(aplicarNovosCustos(r.fichas, pratos)).toMatchObject({ atualizados: ["Pizza Margherita"], deFora: [], mudou: false });
   });
 
   it("tentar de novo depois de já ter gravado conta como atualizado, sem gravar outra vez", () => {

@@ -29,8 +29,9 @@ async function lerParaComparar(notaId, produtoIds) {
  * @param {string} dados.notaId
  * @param {object[]} dados.itens - itens da nota vinculados a produto
  * @param {(fichas: object[]) => void} [dados.onFichasAtualizadas]
+ * @param {(gravando: boolean) => void} [dados.onGravando] - quem tem botão que tira o quadro da tela espera a gravação
  */
-export function usePrecosDaNota({ notaId, itens, onFichasAtualizadas }) {
+export function usePrecosDaNota({ notaId, itens, onFichasAtualizadas, onGravando }) {
   const { products } = useCatalogo();
   const [lido, setLido] = useState(null);
   const [falhou, setFalhou] = useState(false);
@@ -68,6 +69,7 @@ export function usePrecosDaNota({ notaId, itens, onFichasAtualizadas }) {
   const atualizar = async () => {
     if (gravando || marcados.length === 0) return;
     setGravando(true);
+    onGravando?.(true);
     setErroAoGravar(false);
     try {
       const { data: atuais, error } = await buscarFichasTecnicas();
@@ -87,6 +89,7 @@ export function usePrecosDaNota({ notaId, itens, onFichasAtualizadas }) {
       setErroAoGravar(true);
     } finally {
       setGravando(false);
+      onGravando?.(false);
     }
   };
 

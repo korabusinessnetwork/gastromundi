@@ -11,9 +11,10 @@ aquele ingrediente e quanto o custo de cada um muda. Com um toque, o custo entra
   seguida, os pratos com o custo da porção antes e depois, todos marcados, e o botão "Atualizar o custo desses pratos".
 - **Nada muda sem o toque.** Desmarcar um prato deixa a ficha dele como está. O preço de venda não muda, e a tela diz.
 - **Na ficha técnica**, escolher um ingrediente do estoque já traz o custo da última compra, na unidade da ficha, com a
-  data e o preço da compra embaixo da linha. O custo continua editável.
+  data e o preço da compra embaixo da linha. O custo continua editável. Se a unidade ou o fator da nota puserem o preço em
+  dúvida, o campo fica vazio e a linha diz por quê (ajuste da revisão).
 - **O que não dá para converter com certeza não muda sozinho**: aparece em "Confira antes, estes não mudam sozinhos", com
-  o motivo e o botão "Abrir Ficha Técnica".
+  o motivo, o preço desta nota e o botão "Abrir Ficha Técnica", que espera os pratos marcados serem atualizados.
 
 ## 2. Fora de escopo
 - **Preço de venda sugerido** (segunda etapa, decisão do dono): nada toca `products.price`.
@@ -47,7 +48,8 @@ Decisões tomadas aqui:
   converte. "LT" não é lido como litro: na nota fiscal costuma ser lata.
 - **Trava contra o custo mil vezes errado.** Mesmo convertendo, o custo que ficaria 5 vezes maior ou menor que o da
   ficha pede conferência (quase sempre a unidade da ficha está trocada). O mesmo para o preço que muda 5 vezes ou mais
-  de uma compra para a outra, e para a nota com o fator contrário à unidade (KG na nota, grama no estoque e fator 1).
+  de uma compra para a outra, e para a nota com o fator contrário à unidade (KG na nota, grama no estoque e fator 1; ou
+  KG na nota, quilo no estoque e fator 1000).
   Com o fator 1 que a tela põe sozinha e unidades que não têm conversão certa (CX na nota, un no estoque), o limite é
   menor e o custo da ficha precisa confirmar o preço: ver o ajuste 1.
 - **Preço igual não repete a conferência**: o aviso da unidade aparece quando o preço muda, e não a cada nota.
@@ -63,7 +65,8 @@ Decisões tomadas aqui:
 - **Leitura com limite por produto.** As últimas 40 entradas de cada produto, numa consulta só, pela tabela
   `products` com `estoque_entradas` embutida. Uma lista simples com limite geral podia cortar o produto comprado de vez
   em quando. Conferida contra um PostgREST 12.2.8 com Postgres 16 local, descartável: 61 entradas no primeiro produto
-  devolveram 40, em ordem e sem o brinde, e o produto sem compra veio com a lista vazia.
+  devolveram 40, em ordem e sem o brinde, e o produto sem compra veio com a lista vazia. A ficha técnica lê também a linha
+  da nota de onde veio a última compra (ver o ajuste da revisão).
 - **Quem usa.** A tela já exige a permissão Configurações, e a regra do banco só deixa gerente e admin lerem
   `estoque_entradas` e gravarem `fichas_tecnicas`, dentro do próprio estabelecimento. Nenhum acesso novo. Para quem o
   banco não deixa ler, a ficha técnica fica como antes, sem recado.
@@ -78,19 +81,22 @@ botão diz o que faz. Sem mudança, é uma frase só.
 ## 4. Arquivos afetados
 - `src/features/estoque/regras/precoDoIngrediente.js` (novo): última compra, comparação, efeito nas fichas, gravação só
   do confirmado e os textos de preço por unidade. Regras puras.
-- `src/features/estoque/dados/compras.js` (novo): as duas leituras de `estoque_entradas`.
+- `src/features/estoque/dados/compras.js` (novo): as duas leituras de `estoque_entradas` e a da linha da nota em
+  `notas_fiscais_itens`.
 - `src/features/estoque/hooks/usePrecosDaNota.js` (novo) e
   `src/features/estoque/desktop/notasFiscais/PrecosDaNota.jsx` e `.css` (novos): o quadro.
 - `src/features/estoque/hooks/useNotasFiscais.js`, `desktop/NotasFiscaisTab.jsx` e
-  `desktop/notasFiscais/NotaAssistenteXml.jsx`: a tela de sucesso sabe qual nota gravou e mostra o quadro.
+  `desktop/notasFiscais/NotaAssistenteXml.jsx`: a tela de sucesso sabe qual nota gravou e mostra o quadro. Os botões dela
+  esperam a gravação dos custos (`NotasFiscaisTab.css` tem o desenho do botão desabilitado).
 - `src/features/admin/hooks/useCustoDaUltimaCompra.js` (novo), `desktop/FichasTecnicasTab.jsx` e `.css`: o custo da
   última compra na ficha.
-- `src/features/admin/desktop/AdminView.jsx`: recebe a lista nova e abre a Ficha Técnica.
+- `src/features/admin/desktop/AdminView.jsx` e `.css`: recebe a lista nova, abre a Ficha Técnica e segura o Voltar durante
+  a gravação dos custos.
 - `src/utils/conversaoUnidades.js`: duas funções novas, `fatorEntreMedidas` e `fatorSeguroParaEstoque`. As que já
   existiam não mudaram.
 - `docs/03_REGRAS_DE_NEGOCIO/ESTOQUE.md`: a regra e a fase.
-- Testes novos: `precoDoIngrediente.test.js`, `compras.test.js`, `PrecosDaNota.test.jsx`, `FichasTecnicasTab.test.jsx`;
-  ampliados: `conversaoUnidades.test.js` e `AdminView.test.jsx`.
+- Testes novos: `precoDoIngrediente.test.js`, `compras.test.js`, `PrecosDaNota.test.jsx`, `FichasTecnicasTab.test.jsx` e
+  `AdminViewPrecosDaNota.test.jsx` (a Área Admin e a aba da nota de verdade, juntas); ampliados: `conversaoUnidades.test.js` e `AdminView.test.jsx`.
 
 ## 5. Critérios de aceite
 1. Depois da nota digitada, a tela mostra de quanto para quanto, quanto subiu, quantos pratos usam e o custo da porção
@@ -127,7 +133,7 @@ botão diz o que faz. Sem mudança, é uma frase só.
     a mudança" e "nota sem produto vinculado não mostra quadro nem lê preço".
 12. Na ficha técnica, o custo vem preenchido na unidade da ficha, com data e preço à vista, continua editável, não troca o
     que a pessoa digitou, recalcula se a unidade mudar e fica vazio quando não converte. Nenhum campo novo vai para a
-    ficha gravada. Prova: os 7 testes de `FichasTecnicasTab.test.jsx`.
+    ficha gravada. Prova: os 7 primeiros testes de `FichasTecnicasTab.test.jsx`.
 13. A Ficha Técnica aberta depois da atualização mostra o custo novo. Prova: "a Ficha Técnica abre com o custo novo, e não
     com o que estava carregado" (`AdminView.test.jsx`).
 14. As leituras pedem só as colunas usadas, e o erro sobe como erro. Prova: `compras.test.js`.
@@ -153,18 +159,48 @@ botão diz o que faz. Sem mudança, é uma frase só.
     não R$ 0,00; produto sem ficha ligada não vira "nenhum prato usa". Prova: "o mesmo ingrediente em duas linhas iguais
     conta como atualizado, e não como mudado por outra pessoa", "ingrediente sem quantidade na ficha diz o que falta, e não
     que o prato passa a custar zero" e "preço que mudou sem nenhum prato ligado mostra só a mudança".
+22. Com prato marcado e ainda não atualizado, "Abrir Ficha Técnica" não tira a lista da tela: fica desabilitado, com a ordem
+    escrita em cima. Libera depois de atualizar ou de desmarcar todos. Prova: "não joga a lista fora: diz a ordem, e libera
+    depois de atualizar" e "quem não quer atualizar desmarca o prato, e o botão libera" (`AdminViewPrecosDaNota.test.jsx`).
+23. Durante "Atualizando...", nenhum botão da tela da nota nem o Voltar da Área Admin tira o quadro da tela, e a recusa do
+    banco aparece nele, com a lista mantida. Prova: "nenhum botão tira o quadro da tela, e a falha aparece nele" e "quando a
+    gravação termina bem, todos os botões voltam" (`AdminViewPrecosDaNota.test.jsx`).
+24. Todo motivo de "Confira antes" diz o preço desta nota. Prova: "custo muito diferente do da ficha e ficha sem unidade
+    também dizem o preço desta nota", "unidade que não converte pede conferência, não entra na atualização e leva à Ficha
+    Técnica", "preço que saltou demais pede conferência da nota e não mexe em prato nenhum" e, para o fator, "na primeira
+    compra e com a ficha sem custo, pede conferência e diz a unidade da nota, a do estoque e o preço"
+    (`PrecosDaNota.test.jsx`).
+25. Com o mesmo ingrediente em duas linhas, uma em dia e a outra atrasada, a atrasada é gravada, nas duas ordens. Prova: "o
+    mesmo ingrediente em duas linhas, com a primeira em dia, atualiza a que está atrasada" e a mesma com a segunda em dia
+    (`precoDoIngrediente.test.js`).
+26. Ingrediente sem quantidade numa ficha que tem outro com custo: a tela diz qual quantidade falta, e nunca "muda menos de 1
+    centavo". Se outro ingrediente da ficha também muda, mostra o custo e diz quem ficou de fora. Prova: "falta a quantidade
+    de um ingrediente e a ficha tem outro com custo: não diz que muda menos de 1 centavo", "quando só um dos ingredientes que
+    mudam está sem quantidade, mostra o custo e diz o que ficou de fora" (`PrecosDaNota.test.jsx`) e o grupo "ingrediente sem
+    quantidade na ficha" (`precoDoIngrediente.test.js`).
+27. Na ficha técnica, o fator esquecido na nota e a unidade do estoque trocada no cadastro depois da compra (de quilo para
+    grama ou de grama para quilo) deixam o custo vazio, com o motivo e o preço como está na nota. Trocar a unidade da linha
+    não traz o palpite de volta. Prova: o grupo "com o fator da nota que não garante o preço" (`FichasTecnicasTab.test.jsx`),
+    `linhaComFatorSuspeito` e "mesma unidade com o fator de outra medida é contradição: o estoque era em outra unidade"
+    (`precoDoIngrediente.test.js`).
+28. A conferência da ficha técnica lê só a unidade, o fator e o preço daquele produto naquela nota, e a leitura que falha ou
+    volta vazia não vira custo. Prova: `listarItensDoProdutoNaNota` (`compras.test.js`), "confere a nota da última compra, e
+    não a de outra compra ou de outro produto" e "a leitura da nota que falha não vira custo sem conferência"
+    (`FichasTecnicasTab.test.jsx`).
 
 ## 6. Edge cases
 - **Preço por grama ou mililitro**: a tela mostra por quilo ou por litro, senão viraria "R$ 0,04". Preço de centavos
   (guardanapo, canudo) mostra até quatro casas, para a mudança aparecer.
-- **Custo que muda menos de 1 centavo na porção**: a tela diz isso, em vez de mostrar dois valores iguais.
+- **Custo que muda menos de 1 centavo na porção**: a tela diz isso, em vez de mostrar dois valores iguais. Só vale para quem
+  tem quantidade na ficha: sem ela, a tela diz o que falta.
 - **Ficha sem custo no ingrediente**: "sem custo hoje, passa a R$ 4,20".
 - **O mesmo prato com um ingrediente que muda e outro a conferir**: entra na atualização só com o que converte, e o outro
   aparece na conferência.
 - **Prato que saiu do cadastro**: usa o nome guardado na ficha.
 - **A correção de um preço errado**: depois de uma nota com o fator esquecido, a nota seguinte, certa, também muda mais de
   5 vezes e pede conferência uma vez.
-- **Sair da tela com a gravação a caminho**: a gravação termina e a Área Admin recebe a lista nova.
+- **Sair da tela com a gravação a caminho**: os botões da Área Admin e da nota esperam a gravação terminar. Pelo menu lateral
+  ainda dá para sair: a gravação termina do mesmo jeito, mas uma recusa não aparece (resíduo 14).
 - **A resposta da gravação se perde**: tentar de novo relê, vê que o custo já está lá e conta como atualizado.
 - **A pessoa digita o custo antes de a última compra chegar**: o digitado fica.
 - **Todas as fichas apagadas em outro aparelho durante a conferência**: a tela diz que não deu para atualizar, e não grava.
@@ -225,6 +261,52 @@ unidades, o preço por unidade que saiu da conta e onde acertar, com o botão pa
 - Tela conferida no navegador, com o Supabase falso do projeto, em 1366 e em 820 de largura, com os cinco casos na mesma nota.
 - Suíte inteira verde (555 arquivos, 8449 testes), lint limpo e build limpo. Sem migration.
 
+## Ajuste da revisão (2026-12-22)
+Seis pontos da revisão e da revisão de segurança. Os seis foram confirmados no código e corrigidos.
+
+1. **"Abrir Ficha Técnica" descartava os pratos ainda não atualizados.** O botão troca de aba, e o quadro não volta. Com prato
+   marcado e não atualizado, ele fica desabilitado, com a frase "Primeiro atualize os pratos marcados acima, ou desmarque.
+   Abrir a Ficha Técnica fecha esta lista." (critério 22). Preferido a uma janela de confirmação: o botão fica no mesmo lugar,
+   a ordem está à vista antes do toque e não há mais uma pergunta para responder.
+2. **Sair durante "Atualizando..." escondia a recusa do banco.** Cancelar, Ver notas importadas, Nova nota (ou Importar outra)
+   e o Voltar da Área Admin esperam a gravação terminar (critério 23).
+3. **"Confira antes" sem o preço da compra.** Os motivos da unidade, do custo e do preço dizem "Nesta nota saiu a R$ 42,00 por
+   kg." (critério 24). O do fator já dizia.
+4. **Mesmo ingrediente em duas linhas, a primeira em dia.** A linha em dia era tomada como "já gravada", a atrasada ficava sem
+   gravar e a tela dizia que atualizou. Agora casam primeiro as linhas com o custo de antes (critério 25).
+5. **Sem quantidade, com outro ingrediente com custo.** `efeitoNasFichas` devolve `semQuantidade` em cada prato, e o texto diz o
+   nome do ingrediente (critério 26).
+6. **Ficha técnica sem a proteção do fator.** `estoque_entradas` guarda o preço já convertido e não diz a unidade.
+   - **A ligação é segura sem migration.** A entrada tem `nota_fiscal_id` e `product_id`, e a linha da nota em
+     `notas_fiscais_itens` tem os dois, com `unidade_xml` e `fator_conversao`. As duas nascem na mesma transação
+     (`importar_nota_fiscal`, 20261124). A leitura é por nota e produto, só com as três colunas usadas. A regra do banco é a
+     mesma das entradas: gerente e admin, dentro do próprio estabelecimento. Nenhum acesso novo.
+   - **O que acusa.** As regras que já existiam (`fatorFicouSemPreencher` e `fatorContradizAUnidade`), aplicadas à unidade que
+     o estoque usa hoje. Assim a mesma conta pega o fator esquecido e a unidade trocada depois (critério 27). Brinde fica de
+     fora. O produto em duas linhas da nota é suspeito se uma delas for, porque o preço da compra junta as duas.
+   - **Um passo além do pedido, com a prova.** As regras pegavam a troca de quilo para grama e não a de grama para quilo: KG
+     na nota, quilo no estoque e fator 1000 passavam, e o custo saía mil vezes menor. Fator que é a conta exata para outra
+     medida agora também é contradição. Vale também no quadro da nota. UN de 6 ou de 1000 e o rendimento do quilo (0,8)
+     continuam sem aviso.
+   - **O preço mostrado é o da nota** ("R$ 42,00 por KG na nota"), e não o da unidade do estoque, que sairia "R$ 42.000,00 por
+     kg".
+   - **O que não dá para afirmar** está no resíduo 13.
+
+**Consequência para quem compra PCT igual a un:** ao escolher esse ingrediente numa ficha, o custo não vem mais preenchido.
+Na ficha não há custo anterior para confirmar o preço, que é o que libera no quadro da nota. A pessoa digita uma vez, com o
+preço da nota escrito na linha.
+
+**Por que continua intuitivo:** o que não pode ser tocado agora está apagado, no mesmo lugar, com a frase que diz o que fazer
+antes. O campo que ficou vazio diz por quê e traz o número que a pessoa precisa para preencher.
+
+- 27 testes novos e 3 que já existiam com o texto novo. Vistos falhando antes, pelo motivo certo: 22 novos e os 3. Os outros 5
+  guardam o que não pode mudar: a linha atrasada em primeiro, o fator preenchido, a nota apagada, o prato desmarcado e os
+  botões de volta depois da gravação.
+- 23 defeitos plantados de propósito, todos acusados.
+- Tela conferida no navegador, com o Supabase falso do projeto, em 1366 e em 820 de largura: quadro com pratos e conferência,
+  gravação em curso, recusa, atualização e ficha técnica com o fator esquecido.
+- Suíte inteira verde (556 arquivos, 8476 testes), lint limpo e build limpo. Sem migration, sem banco.
+
 ## Resíduos (registrados, fora deste item)
 1. **Frete, desconto e impostos por fora (IPI, substituição tributária)** não entram no custo. O leitor do XML guarda só o
    preço do item (`vUnCom`). Incluir muda o que a importação grava e pede uma decisão sobre as notas antigas.
@@ -237,8 +319,9 @@ unidades, o preço por unidade que saiu da conta e onde acertar, com o botão pa
 5. **O lucro de períodos passados também muda.** O Financeiro e o Desempenho calculam o custo das vendas antigas com a
    ficha de hoje (`calcularCustoVendas`), e já era assim. Atualizar o custo muda o lucro mostrado dos meses anteriores.
 6. **Nota importada com o fator errado não se corrige pela tela.** O preço errado fica como a última compra até a próxima
-   nota, e aparece na ficha técnica, com a data, para a pessoa trocar. Se ela aceitar esse custo na ficha, ele passa a
-   confirmar as notas seguintes. A quantidade também entrou errada no estoque (10 em vez de 120). O aviso certo é antes de
+   nota. Na ficha técnica, o fator que não bate com a unidade deixa o custo vazio, com o motivo; o fator errado que a regra
+   não acusa (12 no lugar de 24) ainda preenche o campo, com a data, para a pessoa trocar. Se ela aceitar esse custo na
+   ficha, ele passa a confirmar as notas seguintes. A quantidade também entrou errada no estoque (10 em vez de 120). O aviso certo é antes de
    confirmar a nota, no passo em que o fator é digitado, e fica para outro item.
 7. **Entrada dada pela tela de Estoque não tem preço**, então não conta como compra.
 8. **As fichas técnicas são lidas por qualquer login do estabelecimento pela API** (`config_select_auth`), como antes desta
@@ -252,4 +335,19 @@ unidades, o preço por unidade que saiu da conta e onde acertar, com o botão pa
     gravação do quadro: sem login e sem erro, as listas abrem zeradas e salvar grava por cima. Já era assim antes desta
     rodada e vale para fichas, fornecedores, compras e impostos. Visto na leitura do código, sem teste.
 12. **Fator esquecido em embalagem que custa quase o mesmo que a unidade** (peça de queijo de cerca de 1 kg lançada como 1
-    kg) não é acusado, porque o preço por quilo sai quase certo.
+    kg) não é acusado no quadro da nota, porque o preço por quilo sai quase certo e o custo da ficha confirma. Ao escolher o
+    ingrediente numa ficha não há custo para confirmar, e o campo fica vazio.
+13. **Unidade do estoque trocada depois da compra, com a nota em embalagem e o fator preenchido** (CX de 12 com o estoque em
+    unidade, que virou quilo) não é acusada na ficha técnica. O mesmo para KG com fator 1000 e o estoque que virou unidade. O
+    banco não guarda em que unidade o estoque estava no dia da compra, e nem a unidade da nota nem o fator denunciam a troca.
+    Fechar de vez pede uma coluna com a unidade em `estoque_entradas` (migration).
+14. **Sair pelo menu lateral durante a gravação** continua possível, e a recusa do banco não aparece. O menu fica fora da Área
+    Admin. Os custos ficam como estavam.
+15. **Voltar, Ver notas importadas e Nova nota, fora da gravação, continuam fechando a lista sem perguntar**, como desde o
+    começo da rodada. Só a próxima nota do mesmo produto, mesmo com o preço igual, oferece os pratos de novo.
+16. **Unidade do estoque trocada entre duas compras**: no quadro da nota, o preço da compra anterior aparece na unidade nova, e
+    o "de quanto para quanto" sai errado. A mudança passa de 5 vezes, então pede conferência e nenhum custo muda.
+17. **Mesmo ingrediente em duas linhas, uma em dia, e a outra mudada em outro aparelho durante a conferência**: a tela conta o
+    prato como atualizado. O custo posto no outro aparelho fica como está, só o recado erra.
+18. **Compra de nota apagada direto no banco** (a tela não apaga nota) não tem mais unidade nem fator para conferir, e a ficha
+    técnica preenche o custo como antes.

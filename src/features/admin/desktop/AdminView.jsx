@@ -46,6 +46,9 @@ export default function AdminView() {
   // Rodada 1.4 da revisão (T-04): com a leitura falhando, as listas ficam
   // vazias, e salvar gravaria a lista vazia por cima do banco.
   const [leituraFalhou,      setLeituraFalhou]      = useState(false);
+  // Os custos dos pratos estão sendo gravados na aba da nota (rodada 233): sair
+  // no meio desmontaria o quadro, e uma recusa do banco passaria sem aviso.
+  const [gravandoCustos,     setGravandoCustos]     = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -107,6 +110,7 @@ export default function AdminView() {
           {secao && (
             <button
               onClick={() => setSecao(null)}
+              disabled={gravandoCustos}
               className="admin-view__btn-voltar"
             >
               <LuArrowLeft size={15} /> Voltar
@@ -152,6 +156,8 @@ export default function AdminView() {
                 }}
                 onFichasAtualizadas={setFichas}
                 onAbrirFichas={() => setSecao("fichas")}
+                gravandoCustos={gravandoCustos}
+                onGravandoCustos={setGravandoCustos}
               />
             )}
           </>
