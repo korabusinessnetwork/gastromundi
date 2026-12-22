@@ -3,8 +3,9 @@
 // Ajuste da revisão da rodada 234. A contratação não grava a chave `caixa_aberto`:
 // o banco lê isso como caixa fechado, e o app nascia com ele aberto. O dono novo
 // via o selo Aberto e o botão Fechar Caixa no menu, e o cargo caixa e o celular
-// entravam direto na tela de vender. Aqui o app é o de verdade, com os provedores,
-// as rotas e as telas; de mentira, só o Supabase.
+// entravam direto na tela de vender. No celular, o aviso Caixa fechado toma a tela
+// inteira: aqui também se confere que ele tem saída. O app é o de verdade, com os
+// provedores, as rotas e as telas; de mentira, só o Supabase.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, act, screen, fireEvent, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -28,7 +29,7 @@ const { mockSupabase, mockBootstrapTenant } = vi.hoisted(() => ({
 vi.mock("@/lib/supabase", () => ({ supabase: mockSupabase }));
 vi.mock("@/features/jarvas/dados/jarvasEngine", () => ({ executarAnaliseJarvas: vi.fn() }));
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
-vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn(), reportarInconsistencia: vi.fn(), setTenantObservabilidade: vi.fn() }));
+vi.mock("@/lib/observabilidade", () => ({ reportarFalha: vi.fn(), reportarInconsistencia: vi.fn(), setTenantObservabilidade: vi.fn(), resumoErro: () => "" }));
 vi.mock("@/components/shared/JarvasPanel", () => ({ default: () => null }));
 vi.mock("@/components/shared/PonteLocalBridge", () => ({ default: () => null }));
 vi.mock("@/components/shared/ImpressaoLancamentosBridge", () => ({ default: () => null }));
@@ -38,7 +39,10 @@ vi.mock("@/features/tenant/dados/tenant", async () => ({
 
 import { AppProvider, useCaixa, useSessao } from "@/context/AppContext";
 import { rotasEstabelecimento } from "./rotas/estabelecimento";
-import MODULOS from "@/constants/modulos";
+import { filaOffline } from "@/lib/offline/filaApp";
+import { lerSnapshot } from "@/lib/offline/snapshot";
+import { getPermissions } from "@/constants/roles";
+import { saveSession } from "@/utils/session";
 import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
 
 // Largura da tela: é por ela que o app sabe que está num celular.
@@ -49,16 +53,17 @@ const CELULAR_DEITADO = 844;
 const ABERTO_ONTEM = "2026-12-21T12:00:00.000Z";
 const VENDA_RECENTE = { id: "v1", total: 10, at: new Date().toISOString() };
 
-let banco; // tabela -> linhas, ou um Error para a leitura falhar
+let banco; // tabela -> linhas, um Error para a leitura falhar, ou uma promessa que não responde
 let tenantId;
 let tokenDaVez;
+let semInternet; // todas as leituras falham por rede
 let n = 0;
 
 /** Quem entra no sistema: o cadastro em `users` e o token que o banco lê. */
-function entrarComo(cargo) {
+function entrarComo(cargo, permissions = null) {
   tokenDaVez = tokenDe({ tenantId, cargo, authId: "AUTH1" });
   guardarTokenDeTeste(tokenDaVez);
-  banco.users = [{ id: 7, name: "Bia Teste", username: "bia", role: cargo, auth_id: "AUTH1", active: true, permissions: null }];
+  banco.users = [{ id: 7, name: "Bia Teste", username: "bia", role: cargo, auth_id: "AUTH1", active: true, permissions }];
   mockSupabase.auth.getSession.mockResolvedValue({ data: { session: { access_token: tokenDaVez, user: { id: "AUTH1" } } } });
 }
 
@@ -67,6 +72,8 @@ beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.innerWidth = COMPUTADOR;
+  semInternet = false;
+  filaOffline.limpar();
   tenantId = `t-novo-${++n}`;
   banco = { config: [], vendas: [] };
   mockSupabase.from.mockImplementation((tabela) => {
@@ -75,7 +82,8 @@ beforeEach(() => {
     for (const m of ["select", "eq", "neq", "is", "order", "limit", "gt", "gte", "lt", "lte", "not", "or", "range", "in", "insert", "update", "delete", "upsert"]) b[m] = vi.fn(() => b);
     b.single = b.maybeSingle = vi.fn(() => { um = true; return b; });
     b.then = (ok, falha) => {
-      const linhas = banco[tabela] ?? [];
+      const linhas = semInternet ? new Error("TypeError: Failed to fetch") : banco[tabela] ?? [];
+      if (linhas instanceof Promise) return linhas.then(ok, falha);
       const r = linhas instanceof Error ? { data: null, error: { message: linhas.message } } : { data: um ? linhas[0] ?? null : linhas, error: null };
       return Promise.resolve(r).then(ok, falha);
     };
@@ -105,12 +113,38 @@ async function abrirOSistema(endereco, largura = COMPUTADOR) {
   window.innerWidth = largura;
   window.history.replaceState(null, "", endereco); // o endereço do navegador, que o roteador de teste não mexe
   const rotas = createMemoryRouter(rotasEstabelecimento, { initialEntries: [endereco] });
-  await act(async () => { render(<AppProvider><Sonda /><RouterProvider router={rotas} /></AppProvider>); });
+  let tela;
+  await act(async () => { tela = render(<AppProvider><Sonda /><RouterProvider router={rotas} /></AppProvider>); });
   await respirar();
   await respirar();
+  return {
+    ...tela,
+    rota: () => rotas.state.location,
+    voltar: () => act(async () => { await rotas.navigate(-1); }),
+  };
 }
 const menu = () => within(screen.getByRole("complementary"));
 const tocar = (botao) => act(async () => { fireEvent.click(botao); });
+const botao = (nome) => screen.queryByRole("button", { name: nome });
+const abasDoPalm = () => screen.queryAllByRole("tab");
+const telaDeVender = () => screen.queryByLabelText("Buscar comanda pelo número");
+const janelaAbrirCaixa = () => screen.queryByPlaceholderText("0,00");
+
+/** O aviso de tela cheia do celular, com o que cada pessoa pode fazer nele. */
+function esperarAviso({ texto, abrir }) {
+  expect(screen.getByRole("heading", { name: "Caixa fechado" })).toBeInTheDocument();
+  expect(screen.getByText(texto)).toBeInTheDocument();
+  expect(!!botao("Abrir caixa")).toBe(abrir);
+  expect(botao("Verificar de novo")).toBeInTheDocument();
+  expect(botao("Sair")).toBeInTheDocument();
+  expect(abasDoPalm()).toHaveLength(0);
+}
+/** Informa o fundo zero na janela que já está na tela e confirma. */
+async function abrirComFundoZero() {
+  fireEvent.change(janelaAbrirCaixa(), { target: { value: "0" } });
+  await tocar(botao("✓ Abrir Caixa"));
+  expect(mockSupabase.rpc).toHaveBeenCalledWith("abrir_caixa", { p_fundo: 0 });
+}
 
 describe("Estabelecimento novo, sem a chave do caixa e sem venda: o caixa está fechado", () => {
   it("menu do administrador: selo Fechado e o botão Abrir Caixa, nunca Fechar Caixa", async () => {
@@ -137,63 +171,66 @@ describe("Estabelecimento novo, sem a chave do caixa e sem venda: o caixa está 
     expect(menu().getByText("Aberto")).toBeInTheDocument();
     expect(menu().getByRole("button", { name: "Fechar Caixa" })).toBeInTheDocument();
   });
-
-  it("celular do cargo caixa: vê Caixa fechado em vez da tela de pedidos", async () => {
-    entrarComo("caixa");
-    await abrirOSistema("/palm", CELULAR);
-    expect(screen.getByRole("heading", { name: "Caixa fechado" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Comandas" })).toBeNull();
-  });
 });
 
-// O aviso Caixa fechado do celular toma a tela toda, sem Sair, sem menu e sem
-// caminho para abrir o caixa. O login em tela pequena leva a gerência direto para
-// lá: o dono que contratou e entrou pelo celular não conseguiria fazer nada.
-describe("Celular da gerência no estabelecimento novo: ninguém fica preso", () => {
-  const abaDoCelular = (nome) => screen.getByRole("tab", { name: nome });
-
+// O login em tela pequena leva quem tira pedido direto para o Palm, e lá o aviso
+// Caixa fechado toma a tela inteira: sem saída, quem contratou e entrou pelo
+// celular não conseguiria fazer nada.
+describe("Celular no estabelecimento novo: o aviso Caixa fechado diz a verdade e tem saída", () => {
   it.each([
-    ["admin", "em pé", CELULAR], ["gerente", "em pé", CELULAR],
+    ["admin", "em pé", CELULAR], ["gerente", "em pé", CELULAR], ["caixa", "em pé", CELULAR],
     ["admin", "deitado", CELULAR_DEITADO],
-  ])("cargo %s, celular %s: tem as abas de sempre e consegue sair", async (cargo, _posicao, largura) => {
+  ])("cargo %s, celular %s: o caixa ainda não foi aberto, e dá para abrir ou sair", async (cargo, _posicao, largura) => {
     entrarComo(cargo);
     await abrirOSistema("/palm", largura);
-    expect(screen.queryByRole("heading", { name: "Caixa fechado" })).toBeNull();
-    for (const aba of ["Pedido", "Comandas", "Painel", "Mais"]) expect(abaDoCelular(aba)).toBeInTheDocument();
+    esperarAviso({ texto: "O caixa ainda não foi aberto.", abrir: true });
 
-    await tocar(screen.getByRole("button", { name: "Sair" }));
+    await tocar(botao("Sair"));
     await respirar();
     expect(mockSupabase.auth.signOut).toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Entrar" })).toBeInTheDocument();
+    expect(botao("Entrar")).toBeInTheDocument();
   });
 
-  it.each([["vazio", false], ["já começado", true]])("administrador, com o cardápio %s, chega ao Abrir caixa só tocando na tela, abre, e a tela de vender aparece", async (_cardapio, temProduto) => {
-    const daCasa = await mockBootstrapTenant();
-    mockBootstrapTenant.mockResolvedValue({ ...daCasa, data: { ...daCasa.data, modulosDisponiveis: Object.values(MODULOS) } });
-    if (temProduto) banco.products = [{ id: "p1", name: "Café", price: 5, category: "Bebidas", active: true, tenant_id: tenantId }];
+  it.each(["admin", "gerente", "caixa"])("cargo %s: o Abrir caixa do aviso leva à Frente de Caixa já com a janela, e a tela de vender aparece", async (cargo) => {
+    entrarComo(cargo);
+    const tela = await abrirOSistema("/palm", CELULAR);
+    await tocar(botao("Abrir caixa"));
+    await respirar();
+    expect(tela.rota().pathname).toBe("/app/pdv");
+    expect(tela.rota().state).toBeNull(); // o pedido já foi atendido: recarregar não abre a janela de novo
+    expect(janelaAbrirCaixa()).toBeInTheDocument();
+    expect(telaDeVender()).toBeNull();
+
+    await abrirComFundoZero();
+    expect(janelaAbrirCaixa()).toBeNull();
+    expect(telaDeVender()).toBeInTheDocument();
+
+    // O voltar do celular leva ao Palm, agora com as abas de sempre.
+    await tela.voltar();
+    expect(tela.rota().pathname).toBe("/palm");
+    expect(screen.getByRole("tab", { name: "Mais" })).toBeInTheDocument();
+  });
+
+  it("quem desiste da janela encontra os Primeiros passos, e ela não volta sozinha", async () => {
     entrarComo("admin");
     await abrirOSistema("/palm", CELULAR);
-    await tocar(abaDoCelular("Mais"));
-    await tocar(screen.getByRole("button", { name: "Configurações" }));
-    await tocar(await screen.findByRole("button", { name: /^Usuários/ }));
+    await tocar(botao("Abrir caixa"));
     await respirar();
-    await tocar(screen.getByRole("button", { name: "Abrir menu" }));
-    await tocar(menu().getByRole("link", { name: "Frente de Caixa" }));
+    await tocar(botao("Cancelar"));
     await respirar();
+    expect(janelaAbrirCaixa()).toBeNull();
     expect(screen.getByRole("heading", { name: "Primeiros passos" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Buscar comanda pelo número")).toBeNull();
-
-    // No passo do cardápio o quadro ainda não oferece o caixa; recolhido, oferece.
-    if (!temProduto) await tocar(screen.getByRole("button", { name: /Recolher/ }));
-    await tocar(screen.getByRole("button", { name: "Abrir caixa" }));
-    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "0" } });
-    await tocar(screen.getByRole("button", { name: "✓ Abrir Caixa" }));
-    expect(mockSupabase.rpc).toHaveBeenCalledWith("abrir_caixa", { p_fundo: 0 });
-    expect(screen.getByLabelText("Buscar comanda pelo número")).toBeInTheDocument();
+    expect(botao("Cadastrar produtos")).toBeInTheDocument();
   });
 
-  it("login na mesma aba em que outro estabelecimento fechou o caixa: o fechado do anterior não prende o dono novo", async () => {
-    banco.config = [{ key: "caixa_aberto", value: false }];
+  it("sem a permissão da Frente de Caixa: pede ao responsável, sem prometer o botão", async () => {
+    entrarComo("caixa", { pdv: false });
+    await abrirOSistema("/palm", CELULAR);
+    esperarAviso({ texto: "O caixa ainda não foi aberto. Peça ao responsável para abrir.", abrir: false });
+  });
+
+  it("login na mesma aba em que outro estabelecimento fechou o caixa: o dono novo lê o texto dele e tem saída", async () => {
+    banco.config = [{ key: "caixa_aberto", value: false }, { key: "sessao_aberta_em", value: ABERTO_ONTEM }];
     entrarComo("admin");
     await abrirOSistema("/app/pdv", CELULAR);
     expect(app.caixaAberto).toBe(false);
@@ -208,9 +245,116 @@ describe("Celular da gerência no estabelecimento novo: ninguém fica preso", ()
     await act(async () => { await app.login("bia", "SenhaCerta#123"); });
     await respirar();
     await respirar();
-    expect(screen.queryByRole("heading", { name: "Caixa fechado" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
-    expect(abaDoCelular("Mais")).toBeInTheDocument();
+    esperarAviso({ texto: "O caixa ainda não foi aberto.", abrir: true });
+  });
+
+  // A conferência do guia é outra leitura, depois da abertura. Se ela falha ou
+  // demora, a Frente de Caixa mostrava a tela de vender, sem botão de abrir.
+  it.each([
+    ["falha", () => new Error("sem resposta")],
+    ["não responde", () => new Promise(() => {})],
+  ])("a conferência do guia %s: a Frente de Caixa segue fechada, e dá para abrir pela tela e pelo menu", async (_nome, vendas) => {
+    entrarComo("admin");
+    await abrirOSistema("/palm", CELULAR);
+    banco.vendas = vendas();
+    await tocar(botao("Abrir caixa"));
+    await respirar();
+    await tocar(botao("Cancelar"));
+    expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
+    expect(telaDeVender()).toBeNull();
+    expect(botao("Abrir caixa")).toBeInTheDocument();
+
+    await tocar(botao("Abrir menu"));
+    expect(menu().getByText("Fechado")).toBeInTheDocument();
+    expect(menu().queryByRole("button", { name: "Fechar Caixa" })).toBeNull();
+    await tocar(menu().getByRole("button", { name: "Abrir Caixa" }));
+    await abrirComFundoZero();
+    expect(telaDeVender()).toBeInTheDocument();
+  });
+});
+
+// O mesmo aviso, todo dia depois do fechamento, em quem já vende.
+describe("Celular com o caixa fechado de todo dia", () => {
+  beforeEach(() => {
+    banco.config = [{ key: "caixa_aberto", value: false }, { key: "sessao_aberta_em", value: ABERTO_ONTEM }];
+    banco.vendas = [VENDA_RECENTE];
+  });
+
+  it.each(["admin", "gerente", "caixa"])("cargo %s: abre o caixa a partir do aviso", async (cargo) => {
+    entrarComo(cargo);
+    const tela = await abrirOSistema("/palm", CELULAR);
+    esperarAviso({ texto: "Para vender, o caixa precisa estar aberto.", abrir: true });
+    await tocar(botao("Abrir caixa"));
+    await respirar();
+    expect(tela.rota().pathname).toBe("/app/pdv");
+    await abrirComFundoZero();
+    expect(telaDeVender()).toBeInTheDocument();
+  });
+
+  it("quem desiste da janela ainda acha o Abrir caixa na tela, sem procurar no menu escondido", async () => {
+    entrarComo("caixa");
+    await abrirOSistema("/palm", CELULAR);
+    await tocar(botao("Abrir caixa"));
+    await respirar();
+    await tocar(botao("Cancelar"));
+    expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
+    expect(screen.queryByText(/menu ao lado/)).toBeNull();
+    await tocar(botao("Abrir caixa"));
+    expect(janelaAbrirCaixa()).toBeInTheDocument();
+  });
+
+  // O garçom com a Frente de Caixa liberada na ficha dele ainda é recusado pelo
+  // banco (`abrir_caixa` aceita caixa, gerente e administrador).
+  it.each([["sem", null], ["com", { pdv: true }]])("garçom %s a Frente de Caixa liberada: pede ao responsável e consegue sair", async (_nome, permissoes) => {
+    entrarComo("garcom", permissoes);
+    await abrirOSistema("/palm", CELULAR);
+    esperarAviso({ texto: "Para vender, o caixa precisa estar aberto. Peça ao responsável para abrir.", abrir: false });
+    await tocar(botao("Sair"));
+    await respirar();
+    expect(botao("Entrar")).toBeInTheDocument();
+  });
+
+  it("sair com comanda esperando envio: ela e a cópia deste aparelho continuam guardadas, como nos outros Sair", async () => {
+    entrarComo("garcom");
+    await abrirOSistema("/palm", CELULAR);
+    expect(lerSnapshot(window.localStorage, tenantId)).not.toBeNull();
+    filaOffline.enfileirar({ tipo: "insert", payload: { id: "c9", comanda: "9" }, retida: { motivo: "teste" }, __tenant: tenantId });
+    await tocar(botao("Sair"));
+    await respirar();
+    expect(botao("Entrar")).toBeInTheDocument();
+    expect(filaOffline.listar().map((op) => op.payload.id)).toEqual(["c9"]);
+    expect(lerSnapshot(window.localStorage, tenantId)).not.toBeNull();
+  });
+});
+
+// Sem internet, o caixa fechado vem da cópia do aparelho, e abrir pede internet
+// (`abrirCaixa` não guarda nada na fila).
+describe("Celular reaberto sem internet, com o caixa fechado na cópia", () => {
+  it("a internet cai com o aviso na tela: o Abrir caixa sai, e volta quando ela volta", async () => {
+    entrarComo("admin");
+    await abrirOSistema("/palm", CELULAR);
+    await act(async () => { window.dispatchEvent(new Event("offline")); });
+    expect(botao("Abrir caixa")).toBeNull();
+    expect(screen.getByText(/^Sem internet, não dá para abrir o caixa/)).toBeInTheDocument();
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    esperarAviso({ texto: "O caixa ainda não foi aberto.", abrir: true });
+  });
+
+  it.each([["nunca aberto", [], []], ["fechado ontem", [{ key: "caixa_aberto", value: false }], [VENDA_RECENTE]]])("%s: diz que falta internet, não oferece abrir, e tem Verificar de novo e Sair", async (_nome, config, vendas) => {
+    banco.config = config;
+    banco.vendas = vendas;
+    entrarComo("admin");
+    const { unmount } = await abrirOSistema("/palm", CELULAR);
+    unmount();
+    semInternet = true;
+    await abrirOSistema("/palm", CELULAR);
+    esperarAviso({
+      texto: "Sem internet, não dá para abrir o caixa nem ver se ele já foi aberto. Quando ela voltar, toque em Verificar de novo.",
+      abrir: false,
+    });
+    await tocar(botao("Sair"));
+    await respirar();
+    expect(botao("Entrar")).toBeInTheDocument();
   });
 });
 
@@ -239,6 +383,24 @@ describe("Quem já trabalha sem nunca ter aberto o caixa não muda em nada", () 
     await abrirOSistema("/app/pdv");
     expect(screen.queryByText("Caixa fechado")).toBeNull();
     expect(menu().getByText("Aberto")).toBeInTheDocument();
+  });
+
+  it.each(["/app/pdv", "/palm"])("a configuração não veio, em %s: não dá para dizer que é novo, e nada muda", async (endereco) => {
+    banco.config = new Error("sem resposta");
+    entrarComo("admin");
+    await abrirOSistema(endereco);
+    expect(app.caixaAberto).toBe(true);
+    expect(screen.queryByText("Caixa fechado")).toBeNull();
+    expect(screen.queryByText(/Primeiros passos/)).toBeNull();
+  });
+
+  it("a internet caiu na abertura e o aparelho não tem cópia: nada muda", async () => {
+    semInternet = true;
+    entrarComo("admin");
+    saveSession({ ...banco.users[0], permissions: getPermissions("admin") });
+    await abrirOSistema("/palm", CELULAR);
+    expect(app.caixaAberto).toBe(true);
+    expect(screen.getByRole("tab", { name: "Mais" })).toBeInTheDocument();
   });
 
   // Sessão vencida que não renovou: as leituras vão como visitante e voltam vazias,

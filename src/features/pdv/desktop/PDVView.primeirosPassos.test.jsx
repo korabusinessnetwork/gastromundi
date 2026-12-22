@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
@@ -208,11 +208,77 @@ describe("Frente de Caixa, Primeiros passos com o caixa fechado", () => {
     expect(screen.queryByText("Primeiros passos")).toBeNull();
   });
 
+  // No celular o menu fica escondido atrás de um botão: "ao lado" não há nada.
+  it("no celular, restaurante que já vende abre o caixa pelo próprio aviso", async () => {
+    const largura = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      supabase.setTableResult("vendas", { data: [{ id: "antiga" }], error: null });
+      await abrir({ caixaAberto: false, pending: [COMANDA] });
+      expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
+      expect(screen.getByText("Há 1 comanda aberta. Abra o caixa para receber.")).toBeInTheDocument();
+      expect(screen.queryByText(/no fim do menu ao lado/)).toBeNull();
+      await tocar("Abrir caixa");
+      expect(screen.getByPlaceholderText("0,00")).toBeInTheDocument();
+    } finally { window.innerWidth = largura; }
+  });
+
+  it("no celular, quem o banco não deixa abrir não vê o botão", async () => {
+    const largura = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      await abrir({ caixaAberto: false, currentUser: { ...DONA, role: "garcom", permissions: { pdv: true, palm: true } } });
+      expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Abrir caixa" })).toBeNull();
+    } finally { window.innerWidth = largura; }
+  });
+
   it("sem conseguir ler as vendas, também fica o aviso de sempre", async () => {
     supabase.setTableError("vendas", { message: "Failed to fetch" });
     await abrir({ caixaAberto: false });
     expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
     expect(screen.queryByText("Primeiros passos")).toBeNull();
+  });
+});
+
+// Ajuste da revisão: o aviso Caixa fechado do celular tem o botão Abrir caixa, e
+// ele traz para cá. Quem já tocou nele não deve ter de tocar de novo.
+describe("Frente de Caixa, quem chega pelo Abrir caixa do celular", () => {
+  const DO_CELULAR = [{ pathname: "/app/pdv", state: { abrirCaixa: true } }];
+  async function chegar(extra) {
+    setAppMock(novo(extra));
+    const tela = render(<MemoryRouter initialEntries={DO_CELULAR}><PDVView notify={notify} /></MemoryRouter>);
+    await act(async () => {});
+    return {
+      mudar: async (outro) => {
+        setAppMock(novo({ ...extra, ...outro }));
+        await act(async () => { tela.rerender(<MemoryRouter initialEntries={DO_CELULAR}><PDVView notify={notify} /></MemoryRouter>); });
+      },
+    };
+  }
+  const janela = () => screen.queryByPlaceholderText("0,00");
+
+  it("a janela já está aberta, e fechada não volta", async () => {
+    const tela = await chegar({ caixaAberto: false });
+    expect(janela()).toBeInTheDocument();
+    await tocar("Cancelar");
+    expect(janela()).toBeNull();
+    await tela.mudar({ sales: [VENDA] });
+    expect(janela()).toBeNull();
+  });
+
+  it("com a abertura do sistema ainda carregando, espera ela terminar", async () => {
+    const tela = await chegar({ caixaAberto: true, loading: true });
+    expect(janela()).toBeNull();
+    await tela.mudar({ caixaAberto: false, loading: false });
+    expect(janela()).toBeInTheDocument();
+  });
+
+  it("o caixa já foi aberto em outro aparelho: vai direto para a tela de vender", async () => {
+    await chegar({ caixaAberto: true, sales: [VENDA] });
+    expect(janela()).toBeNull();
+    expect(notify).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Buscar comanda pelo número")).toBeInTheDocument();
   });
 });
 
@@ -257,6 +323,22 @@ describe("Frente de Caixa, enquanto não se sabe se o caixa está aberto", () =>
       expect(telaDeVender()).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Primeiros passos, 3 de 4" })).toBeInTheDocument();
     } finally { vi.useRealTimers(); }
+  });
+
+  // No celular a tela de vender não tem cabeçalho nem menu à vista: se ela
+  // aparecesse com o caixa fechado, não haveria onde abrir.
+  it("celular com o caixa fechado: o banco demorou mais que o prazo, e continua fechado, com o Abrir caixa", async () => {
+    const largura = window.innerWidth;
+    window.innerWidth = 390;
+    vi.useFakeTimers();
+    try {
+      segurarResposta();
+      await abrir({ caixaAberto: false });
+      await act(async () => { vi.advanceTimersByTime(5000); });
+      expect(telaDeVender()).toBeNull();
+      expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Abrir caixa" })).toBeInTheDocument();
+    } finally { vi.useRealTimers(); window.innerWidth = largura; }
   });
 
   it("no meio do uso, a conferência que responde depois não troca a tela nem fecha a janela aberta", async () => {

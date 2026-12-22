@@ -71,21 +71,48 @@ export function equipeCadastrada(users, currentUser) {
 }
 
 /**
- * O caixa está mesmo aberto? A contratação não grava a chave `caixa_aberto`, e
- * sem ela o banco lê o caixa como fechado: a venda passa, mas a retirada e o
- * fechamento do dia são recusados. A abertura do app já trata como fechado o do
- * estabelecimento sem venda (`CoordenacaoDaCarga.jsx`); isto protege os dois
- * casos em que a tela fica com ele aberto: a leitura das vendas que falhou e o
- * celular da gerência. Nunca aberto só vira aberto quando a sessão do caixa
- * chega, por este aparelho ou por outro.
+ * Ninguém abriu o caixa deste estabelecimento ainda? `caixaNuncaAberto` é o que a
+ * carga viu; a sessão do caixa que chega depois, por este aparelho ou por outro,
+ * diz que ele já foi aberto uma vez, mesmo que tenha fechado de novo.
  *
  * @param {object} p
- * @param {boolean} p.caixaAberto - o que a tela sabe
  * @param {boolean} p.caixaNuncaAberto - o banco respondeu, e a chave não existe
  * @param {string|null} p.sessaoAbertaEm
  */
+export function nuncaFoiAberto({ caixaNuncaAberto, sessaoAbertaEm }) {
+  return !!caixaNuncaAberto && !sessaoAbertaEm;
+}
+
+/**
+ * O caixa está mesmo aberto? A contratação não grava a chave `caixa_aberto`, e
+ * sem ela o banco lê o caixa como fechado: a venda passa, mas a retirada e o
+ * fechamento do dia são recusados. A abertura do app já trata como fechado o do
+ * estabelecimento sem venda (`CoordenacaoDaCarga.jsx`); para quem vê o guia, isto
+ * protege o único caso em que a tela fica com ele aberto: a leitura das vendas
+ * que falhou.
+ *
+ * @param {object} p
+ * @param {boolean} p.caixaAberto - o que a tela sabe
+ * @param {boolean} p.caixaNuncaAberto
+ * @param {string|null} p.sessaoAbertaEm
+ */
 export function caixaEstaAberto({ caixaAberto, caixaNuncaAberto, sessaoAbertaEm }) {
-  return !!caixaAberto && !(caixaNuncaAberto && !sessaoAbertaEm);
+  return !!caixaAberto && !nuncaFoiAberto({ caixaNuncaAberto, sessaoAbertaEm });
+}
+
+// Os cargos que a função `abrir_caixa` do banco aceita, os mesmos do botão do
+// menu (`CARGOS_MOVIMENTO_CAIXA`, que o celular não pode importar). O teste
+// compara as duas listas.
+const CARGOS_QUE_ABREM = ["caixa", "gerente", "admin"];
+
+/**
+ * Vale oferecer Abrir caixa a esta pessoa? Precisa chegar à Frente de Caixa
+ * (permissão `pdv`) e ter um cargo que o banco aceita: o garçom com a Frente de
+ * Caixa liberada na ficha dele seria recusado no fim. Quem decide é o banco; isto
+ * só evita oferecer o que ele não vai aceitar.
+ */
+export function podeAbrirOCaixa(usuario) {
+  return !!usuario?.permissions?.pdv && CARGOS_QUE_ABREM.includes(usuario.role);
 }
 
 /**

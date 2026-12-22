@@ -28,7 +28,7 @@ import ParabensPrimeiraVenda from "@/features/configuracoes/desktop/ParabensPrim
 import AberturaCaixaModal from "@/features/caixa/desktop/AberturaCaixaModal";
 import { usePrimeirosPassos } from "@/features/configuracoes/hooks/usePrimeirosPassos";
 import { useJanelaAbrirCaixa } from "@/features/configuracoes/hooks/useJanelaAbrirCaixa";
-import { comandasEsperando } from "@/features/configuracoes/regras/primeirosPassos";
+import { comandasEsperando, podeAbrirOCaixa } from "@/features/configuracoes/regras/primeirosPassos";
 import "./PDVView.css";
 import { ehGerencia } from "@/constants/roles";
 
@@ -40,7 +40,9 @@ export default function PDVView({ notify }) {
   // cabeçalho, porque o cabeçalho sai da tela no pagamento, e é lá que a
   // primeira venda acontece.
   const guia = usePrimeirosPassos();
-  const janelaAbrirCaixa = useJanelaAbrirCaixa({ aberto: guia.caixaAberto, notify });
+  const janelaAbrirCaixa = useJanelaAbrirCaixa({ aberto: guia.caixaAberto, carregando: tela.bootstrapLoading, notify });
+  // No celular o menu, onde fica o outro botão de abrir, está escondido.
+  const abreCaixaDaqui = guia.caixaPorAbrir || (tela.isCel && podeAbrirOCaixa(tela.currentUser));
   const {
     mode, setMode, selected, cartItems, toast, alertaAberto, setAlertaAberto, cupomNfce, setCupomNfce, alertaValidadeAberto, setAlertaValidadeAberto, buscaComanda, setBuscaComanda, currentUser, users, bootstrapLoading, metodosCustom, diasAlertaValidade, products, estoque, estoqueMinimos, pending, lancadas, caixaAberto, sales, mesas, mesasLoading, mesasErro, recarregarMesas, atualizarStatusMesa, showNova, confirmCancelar, showTransferir, showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro, setSaldoSenhaErro, saldoAutorizado, setSaldoAutorizado, saldoSenhaVis, setSaldoSenhaVis, showCancelarComanda, showMesa, mesaPendingOrder, showCliente, setShowCliente, clientePendingOrder, setClientePendingOrder, clienteSel, setClienteSel, salvandoCliente, sz, emPainel, painelEnxuto, abertas, emUsoPorOutro, handleSelectComanda, handleConfirmarClienteComanda, handleConfirmPayment, handleRemoverItemCheckout, handleBack, isMob, handleOpenEmpty,
   } = tela;
@@ -82,7 +84,7 @@ export default function PDVView({ notify }) {
               <LuLock size={36} color={varColor(C.accent)} />
             </div>
             <div className="pdv__lock-titulo">Caixa fechado</div>
-            {guia.caixaPorAbrir ? (
+            {abreCaixaDaqui ? (
               <>
                 <div className="pdv__lock-desc">{comandasEsperando(abertas.length) ?? "Para vender, o caixa precisa estar aberto."}</div>
                 <button type="button" className="pdv__lock-abrir" onClick={janelaAbrirCaixa.abrir}>
