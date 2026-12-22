@@ -38,6 +38,12 @@ describe("mudarItemNaLista, sobre a lista que está no banco agora", () => {
     expect(mudar([A], { antes: A, depois: null })).toEqual({ lista: [], mudou: true, conflito: null });
   });
 
+  it("incluir o que a regra diz que já existe não muda nada, e devolve o que já estava lá", () => {
+    const jaExiste = (item, novo) => item.nome === novo.nome;
+    expect(mudar([A, B], { antes: null, depois: { id: "z", nome: "Norte" }, jaExiste })).toEqual({ lista: [A, B], mudou: false, conflito: null, existente: B });
+    expect(mudar([A, B], { antes: null, depois: C, jaExiste })).toMatchObject({ lista: [A, B, C], mudou: true });
+  });
+
   it("não altera a lista recebida", () => {
     const lista = Object.freeze([A, B]);
     mudar(lista, { antes: null, depois: C });

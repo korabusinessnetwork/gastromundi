@@ -17,12 +17,12 @@ import DeleteConfirm from "./DeleteConfirm";
 import CardBtn from "./CardBtn";
 import EmptyMsg from "./EmptyMsg";
 import AddBtn from "./AddBtn";
-import { uid, fmtR, FICHA_VAZIA, ING_VAZIO } from "./apoio";
+import { uid, fmtR, FICHA_VAZIA, ING_VAZIO, LISTA_SEM_LEITURA } from "./apoio";
 import { nomeBateComBusca } from "@/lib/busca";
 import { useCustoDaUltimaCompra } from "@/features/admin/hooks/useCustoDaUltimaCompra";
 import "./FichasTecnicasTab.css";
 
-export default function FichasTecnicasTab({ fichas, products, estoque, onSave, onDelete }) {
+export default function FichasTecnicasTab({ fichas, semLeitura, products, estoque, onSave, onDelete }) {
   const { width: vw } = useResponsive();
   const isNarrow = vw < 640;
   const [form,        setForm]        = useState(null);
@@ -34,9 +34,9 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
   const [excluindo,   setExcluindo]   = useState(false);
   // Recusa do banco aparece dentro da janela aberta (varredura de 2026-12-16,
   // item 6). Some ao abrir outra janela ou fechar esta.
-  const [erro, setErro] = useState("");
+  const [recusa, setRecusa] = useState(null);
   const [erroExcluir, setErroExcluir] = useState("");
-  useEffect(() => { setErro(""); }, [form?.id]);
+  useEffect(() => { setRecusa(null); }, [form?.id]);
   useEffect(() => { setErroExcluir(""); }, [aExcluir]);
   const [busca,          setBusca]          = useState("");
   const [buscaPrato,     setBuscaPrato]     = useState("");
@@ -114,18 +114,18 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
   const custoTotal  = (form?.ingredientes ?? []).reduce((s, ing) => s + (parseFloat(ing.qtd) || 0) * (parseFloat(ing.custoUnit) || 0), 0);
   const custoPorcao = custoTotal / (parseFloat(form?.rendimento) || 1);
 
-  const salvar = async () => {
+  const salvar = async (comoNovo = false) => {
     if (!form?.produtoId) return;
     setSaving(true);
-    setErro("");
+    setRecusa(null);
     // O `uid` das linhas é chave de renderização: o destino aqui é um jsonb livre,
     // que aceitaria o campo calado e o devolveria como se fosse dado da ficha.
     const depois = { ...form, ingredientes: listaSemUid(form.ingredientes ?? []) };
     // Fecha só quando gravou. Antes o modal fechava mesmo com o banco
     // recusando, e a ficha inteira que o usuário digitou ia embora com ele.
-    const { error, mensagem } = await onSave("fichas_tecnicas", { antes: original, depois });
+    const { error, mensagem, motivo } = await onSave("fichas_tecnicas", { antes: comoNovo ? null : original, depois });
     setSaving(false);
-    if (error) { setErro(mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo."); return; }
+    if (error) { setRecusa({ motivo, mensagem: mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo." }); return; }
     fechar();
   };
 
@@ -138,17 +138,20 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
     setAExcluir(null);
   };
 
+  // Sem a leitura, "0 cadastrados" diria que tudo sumiu.
+  const naoCarregou = semLeitura && fichas.length === 0;
+
   return (
     <div>
       <div className="admin__aba-header">
         <div className="admin__aba-contagem">
-          {fichas.length} ficha{fichas.length !== 1 ? "s" : ""} cadastrada{fichas.length !== 1 ? "s" : ""}
+          {!naoCarregou && <>{fichas.length} ficha{fichas.length !== 1 ? "s" : ""} cadastrada{fichas.length !== 1 ? "s" : ""}</>}
         </div>
         <AddBtn onClick={abrirNova} label="Nova Ficha" />
       </div>
 
       {fichas.length === 0 ? (
-        <EmptyMsg icon={LuClipboardList} msg="Nenhuma ficha técnica cadastrada" />
+        <EmptyMsg icon={LuClipboardList} msg={naoCarregou ? LISTA_SEM_LEITURA : "Nenhuma ficha técnica cadastrada"} />
       ) : (
         <div className="fichas-tab__grid">
           {fichas.map(f => {
@@ -278,10 +281,12 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
 
       {/* Modal da Ficha */}
       {form && (
-        <ModalBase erro={erro}
+        <ModalBase
+          recusa={recusa}
+          onCadastrarComoNovo={() => salvar(true)}
           title={original ? "Editar Ficha Técnica" : "Nova Ficha Técnica"}
           onClose={fechar}
-          onSave={salvar}
+          onSave={() => salvar()}
           saving={saving}
           width={860}
         >

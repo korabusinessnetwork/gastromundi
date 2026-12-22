@@ -13,13 +13,13 @@ export const CHAVES_ADMINISTRATIVO = ["fichas_tecnicas", "fornecedores", "compra
  *
  * @param {string[]} chaves
  * @param {string|null|undefined} tenantId - o estabelecimento aberto na tela
- * @returns {Promise<{data: Record<string, unknown>|null, error: any}>}
+ * @returns {Promise<{data: Record<string, unknown>|null, error: any, nestaSessao?: Function}>}
  */
 export async function lerCadastros(chaves, tenantId) {
-  const { data, error } = await lerComSessaoConferida(
+  const { data, error, nestaSessao } = await lerComSessaoConferida(
     () => supabase.from("config").select("key, value").in("key", chaves), tenantId,
   );
-  return error ? { data: null, error } : { data: Object.fromEntries(data.map((l) => [l.key, l.value])), error: null };
+  return error ? { data: null, error } : { data: Object.fromEntries(data.map((l) => [l.key, l.value])), error: null, nestaSessao };
 }
 
 /**
@@ -27,6 +27,9 @@ export async function lerCadastros(chaves, tenantId) {
  * aplica a mudança sobre o que está no banco AGORA e grava. A cópia da tela
  * nunca vai para o banco, então nem leitura vazia nem outro aparelho com a
  * mesma tela aberta apagam item de ninguém.
+ *
+ * A gravação vai com o MESMO token da releitura: se outra aba entrar em outro
+ * estabelecimento nesse intervalo, a lista não vai parar no banco de lá.
  *
  * Nada é gravado quando a releitura falha, quando ela volta vazia e a tela
  * tinha itens, ou quando `mudar` diz que não há o que mudar.
@@ -40,7 +43,7 @@ export async function lerCadastros(chaves, tenantId) {
  * @returns {Promise<{data: R|null, error: any, etapa?: "leitura"|"vazia"|"gravacao"}>}
  */
 export async function mudarCadastro(chave, { tenantId, tinhaItens, mudar }) {
-  const { data: gravados, error: erroLeitura } = await lerCadastros([chave], tenantId);
+  const { data: gravados, error: erroLeitura, nestaSessao } = await lerCadastros([chave], tenantId);
   if (erroLeitura) return { data: null, error: erroLeitura, etapa: "leitura" };
   const lista = chave in gravados ? gravados[chave] : [];
   // Valor que não é lista não foi esta tela que gravou: por cima dele, não.
@@ -49,7 +52,7 @@ export async function mudarCadastro(chave, { tenantId, tinhaItens, mudar }) {
   try {
     const resultado = mudar(lista);
     if (resultado.mudou) {
-      const { error } = await supabase.from("config").upsert({ key: chave, value: resultado.lista });
+      const { error } = await nestaSessao(supabase.from("config").upsert({ key: chave, value: resultado.lista }));
       if (error) return { data: null, error, etapa: "gravacao" };
     }
     return { data: resultado, error: null };

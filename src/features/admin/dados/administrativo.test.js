@@ -35,15 +35,26 @@ beforeEach(() => {
 describe("lerCadastros, a leitura vazia só vale com prova", () => {
   const ler = (tenantId = "t1") => lerCadastros(CHAVES_ADMINISTRATIVO, tenantId);
 
-  it("vazia com a sessão deste estabelecimento antes e depois é vazia de verdade", async () => {
-    expect(await ler()).toEqual({ data: {}, error: null });
+  it("vazia lida com o token deste estabelecimento é vazia de verdade", async () => {
+    expect(await ler()).toMatchObject({ data: {}, error: null });
+  });
+
+  // Ajuste 1 da revisão: com o relógio adiantado o token muda a cada pergunta.
+  // O que vale é o token com que a leitura saiu, e não o que veio depois dele.
+  it.each([
+    ["renovou o token", T1_RENOVADO],
+    ["se perdeu", null],
+    ["passou a ser de outro estabelecimento", T2],
+  ])("a sessão que %s depois de a leitura sair não desfaz a prova", async (_, depois) => {
+    sessoes(T1, depois);
+    expect(await ler()).toMatchObject({ data: {}, error: null });
+    const credenciais = sb.calls.filter((c) => c.method === "setHeader").map((c) => [c.table ?? c.rpc, ...c.args]);
+    expect(credenciais).toEqual([["config", "Authorization", `Bearer ${T1}`], ["assinatura_atual_ativa", "Authorization", `Bearer ${T1}`]]);
   });
 
   it.each([
     ["sem sessão", [null]],
     ["com a sessão que só voltou depois da leitura", [null, T1]],
-    ["com a sessão que se perdeu durante a leitura", [T1, null]],
-    ["com o token renovado no meio, que pode ter saído sem sessão", [T1, T1_RENOVADO]],
     ["com a sessão de outro estabelecimento", [T2]],
     ["com a sessão sem estabelecimento (Console)", [SEM_ESTABELECIMENTO]],
   ])("vazia %s é falha", async (_, tokens) => {
@@ -73,16 +84,16 @@ describe("lerCadastros, a leitura vazia só vale com prova", () => {
   });
 
   it("linha que chega prova a leitura: a chave que faltou na mesma resposta não existe mesmo", async () => {
-    sessoes(T1, T1_RENOVADO);
     responder([{ key: "fornecedores", value: [{ id: "f1" }] }]);
-    expect(await ler()).toEqual({ data: { fornecedores: [{ id: "f1" }] }, error: null });
+    expect(await ler()).toMatchObject({ data: { fornecedores: [{ id: "f1" }] }, error: null });
     expect(sb.calls.some((c) => c.rpc)).toBe(false);
   });
 
-  it.each([["antes", [T2, T1]], ["depois", [T1, T2]]])("linhas lidas com a sessão de outro estabelecimento (%s) não valem", async (_, tokens) => {
-    sessoes(...tokens);
+  it.each([["outro estabelecimento", T2], ["nenhum (Console)", SEM_ESTABELECIMENTO]])("com o token de %s, a leitura nem sai", async (_, token) => {
+    sessoes(token);
     responder([{ key: "fornecedores", value: [{ id: "f1" }] }]);
     expect((await ler()).error).toBeTruthy();
+    expect(sb.calls).toEqual([]);
   });
 
   it("erro do banco e exceção sobem como erro", async () => {
@@ -95,7 +106,9 @@ describe("lerCadastros, a leitura vazia só vale com prova", () => {
   it("pede só a chave e o valor dos quatro cadastros", async () => {
     await ler();
     const chamadas = sb.calls.filter((c) => c.table === "config").map((c) => [c.method, c.args]);
-    expect(chamadas).toEqual([["select", ["key, value"]], ["in", ["key", ["fichas_tecnicas", "fornecedores", "compras", "impostos"]]]]);
+    expect(chamadas).toEqual([
+      ["select", ["key, value"]], ["in", ["key", ["fichas_tecnicas", "fornecedores", "compras", "impostos"]]], ["setHeader", ["Authorization", `Bearer ${T1}`]],
+    ]);
   });
 });
 

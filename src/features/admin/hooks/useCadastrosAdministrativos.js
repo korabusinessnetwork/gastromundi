@@ -20,7 +20,7 @@ const MENSAGENS = {
   mudou: (acao) => (acao === "excluir"
     ? `${NADA.excluir}: este cadastro foi mudado em outro aparelho. Cancele, veja como ele ficou e exclua de novo se ainda quiser.`
     : `${NADA.salvar}: este cadastro foi mudado em outro aparelho enquanto você editava. Anote o que você mudou, cancele e abra de novo para ver como ele ficou.`),
-  excluido: () => `${NADA.salvar}: este cadastro foi excluído em outro aparelho enquanto você editava. Se ainda precisar dele, cancele e cadastre de novo.`,
+  excluido: () => `${NADA.salvar}: este cadastro foi excluído em outro aparelho enquanto você editava. Se ainda precisar dele, toque em Cadastrar como novo.`,
 };
 
 /**
@@ -71,15 +71,16 @@ export function useCadastrosAdministrativos() {
   /**
    * Inclui (`antes` nulo), edita ou exclui (`depois` nulo) UM item, sobre a
    * lista que está no banco agora. `antes` é o item como a tela o mostrava
-   * quando a pessoa abriu a janela.
+   * quando a pessoa abriu a janela. `jaExiste` é o de `mudarItemNaLista`.
    *
-   * @returns {Promise<{error: object|null, mensagem?: string}>} a mensagem é
-   *   para quem chamou mostrar dentro da própria janela: no topo da página ela
-   *   ficava atrás do fundo escuro (varredura de 2026-12-16, item 6)
+   * @returns {Promise<{error: object|null, mensagem?: string, motivo?: string, existente?: object}>}
+   *   a mensagem é para quem chamou mostrar dentro da própria janela: no topo da
+   *   página ela ficava atrás do fundo escuro (varredura de 2026-12-16, item 6).
+   *   `motivo` é a chave dela em MENSAGENS
    */
-  const mudar = async (chave, { antes, depois }) => {
+  const mudar = async (chave, { antes, depois, jaExiste }) => {
     const acao = depois ? "salvar" : "excluir";
-    const recusar = (motivo, error) => ({ error: error ?? { message: motivo }, mensagem: MENSAGENS[motivo](acao) });
+    const recusar = (motivo, error) => ({ error: error ?? { message: motivo }, mensagem: MENSAGENS[motivo](acao), motivo });
 
     const daTela = leituraFalhou ? await carregar() : cadastros;
     if (!daTela) return recusar("leitura");
@@ -88,7 +89,7 @@ export function useCadastrosAdministrativos() {
     const { data, error, etapa } = await mudarCadastro(chave, {
       tenantId,
       tinhaItens: daTela[chave].length > 0,
-      mudar: (lista) => mudarItemNaLista(chave, lista, { antes, depois, tentativas: tentativas.current.get(item) }),
+      mudar: (lista) => mudarItemNaLista(chave, lista, { antes, depois, jaExiste, tentativas: tentativas.current.get(item) }),
     });
     if (error) {
       if (etapa === "gravacao" && depois) tentativas.current.set(item, [...(tentativas.current.get(item) ?? []), depois]);
@@ -99,7 +100,7 @@ export function useCadastrosAdministrativos() {
     trocarLista(chave, data.lista);
     if (data.conflito) return recusar(data.conflito);
     tentativas.current.delete(item);
-    return { error: null };
+    return { error: null, existente: data.existente };
   };
 
   return { cadastros, notasFiscaisCount, loading, leituraFalhou, tentando, tentarDeNovo, mudar, trocarLista };

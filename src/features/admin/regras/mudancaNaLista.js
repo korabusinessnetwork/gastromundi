@@ -24,15 +24,20 @@ const ORDEM = { compras: porDataMaisRecente };
  * @param {object|null} mudanca.depois - o item como deve ficar; `null` ao excluir
  * @param {object[]} [mudanca.tentativas] - versões que ESTA tela já mandou e não soube se
  *   chegaram. Encontrar uma delas no banco não é mudança de outro aparelho.
- * @returns {{lista: object[], mudou: boolean, conflito: "mudou"|"excluido"|null}}
+ * @param {(item: object, novo: object) => boolean} [mudanca.jaExiste] - ao incluir, quando o
+ *   mesmo cadastro pode já estar no banco com outro `id`: o que a regra achar não entra de novo
+ * @returns {{lista: object[], mudou: boolean, conflito: "mudou"|"excluido"|null, existente?: object}}
  *   com conflito, a lista volta como está no banco e nada deve ser gravado
  */
-export function mudarItemNaLista(chave, lista, { antes, depois, tentativas = [] }) {
+export function mudarItemNaLista(chave, lista, { antes, depois, tentativas = [], jaExiste }) {
   const alvo = antes ?? depois;
   // Os três cadastros nascem com `id`. Item antigo sem ele é achado pelo
   // conteúdo: todos os sem `id` pareceriam o mesmo.
   const atual = lista.find((i) => (alvo.id ? i?.id === alvo.id : mesmoItem(i, alvo)));
   const parado = (conflito = null) => ({ lista, mudou: false, conflito });
+
+  const existente = !antes && jaExiste ? lista.find((i) => jaExiste(i, depois)) : null;
+  if (existente) return { ...parado(), existente };
 
   if (!atual) {
     if (antes && !antes.id) return parado("mudou");

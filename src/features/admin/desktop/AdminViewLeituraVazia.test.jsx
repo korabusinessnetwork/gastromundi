@@ -122,6 +122,40 @@ describe("leitura vazia sem erro, com a sessão vencida", () => {
     expect(screen.getByText("Distribuidora Sul")).toBeInTheDocument();
   });
 
+  // Ajuste 1 da revisão: "0 fornecedores" e "Nenhum fornecedor cadastrado"
+  // diziam que tudo tinha sumido, na tela onde a pessoa cadastraria de novo.
+  it.each([
+    ["Ficha Técnica", /0 fichas/, "Nenhuma ficha técnica cadastrada"],
+    ["Fornecedores", /0 fornecedores/, "Nenhum fornecedor cadastrado"],
+    ["Compras", /0 compras/, "Nenhuma compra registrada"],
+  ])("na aba %s, não diz que não há nada cadastrado", async (secao, contagem, vazio) => {
+    sessao = null;
+    await abrir(secao);
+    expect(screen.getByText("A lista não carregou. Toque em Tentar de novo.")).toBeInTheDocument();
+    expect(screen.queryByText(contagem)).not.toBeInTheDocument();
+    expect(screen.queryByText(vazio)).not.toBeInTheDocument();
+    banco = {};
+    sessao = DESTE;
+    await clicar(botao("Tentar de novo"));
+    expect(screen.getByText(contagem)).toBeInTheDocument();
+    expect(screen.getByText(vazio)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Ficha Técnica", "fichas_tecnicas", "Lasanha", "2 fichas cadastradas"],
+    ["Fornecedores", "fornecedores", "Distribuidora Sul", "1 fornecedor"],
+    ["Compras", "compras", "Feira", "1 compra registrada"],
+  ])("em %s, a lista que já estava na tela continua nela quando uma leitura seguinte falha", async (secao, chave, nome, contagem) => {
+    banco.compras = [{ id: "c1", fornecedor: "Feira", data: "2026-12-10", itens: [], total: 0, status: "pendente", observacoes: "" }];
+    await abrir(secao);
+    await acaoDe(nome, -1);
+    banco[chave] = [];
+    await clicar(botao("Excluir"));
+    expect(topo()).toBeInTheDocument();
+    expect(screen.getByText(contagem)).toBeInTheDocument();
+    expect(screen.getAllByText(nome).length).toBeGreaterThan(0);
+  });
+
   it("com a sessão de outro estabelecimento neste navegador também é falha", async () => {
     sessao = tokenDe("t2");
     renderWithProviders(<AdminView />);
@@ -183,14 +217,51 @@ describe("estabelecimento novo e lista que fica vazia", () => {
 });
 
 describe("a releitura antes de gravar", () => {
-  it("enquanto exclui, o botão diz isso e não aceita outro toque", async () => {
+  // Ajuste 1 da revisão: cancelar durante a gravação e abrir outra janela fazia
+  // a resposta da primeira fechar a segunda, com o que já estava digitado nela.
+  const segurarGravacao = () => {
+    let soltar;
+    recusarGravacao = () => new Promise((r) => { soltar = r; });
+    return (resposta) => act(async () => { soltar(resposta); });
+  };
+  const fecharNoCanto = () => document.querySelector(".admin__modal-fechar");
+  const tocarFora = () => {
+    const fundo = janela().parentElement;
+    fireEvent.mouseDown(fundo);
+    fireEvent.click(fundo);
+  };
+
+  it("enquanto exclui, o botão diz isso, não aceita outro toque e a janela não fecha", async () => {
     await abrir("Fornecedores");
     await acaoDe("Distribuidora Sul", -1);
-    let soltar;
-    recusarGravacao = () => new Promise((r) => { soltar = () => r({ data: null, error: null }); });
+    const soltar = segurarGravacao();
     await clicar(botao("Excluir"));
     expect(botao("Excluindo...")).toBeDisabled();
-    await act(async () => { soltar(); });
+    expect(botao("Cancelar")).toBeDisabled();
+    tocarFora();
+    expect(janela()).toBeInTheDocument();
+    await soltar({ data: null, error: null });
+    expect(janela()).toBeNull();
+  });
+
+  it.each([
+    ["Ficha Técnica", () => preencherFichaNova()],
+    ["Fornecedores", async () => { await clicar(botao("Novo Fornecedor")); fireEvent.change(screen.getByPlaceholderText("Nome do fornecedor"), { target: { value: "Norte" } }); }],
+    ["Compras", async () => { await clicar(botao("Registrar Compra")); fireEvent.change(document.querySelector("select"), { target: { value: "Distribuidora Sul" } }); }],
+  ])("em %s, enquanto salva a janela não fecha, e se falhar volta a dar para cancelar", async (secao, preencher) => {
+    await abrir(secao);
+    await preencher();
+    const soltar = segurarGravacao();
+    await clicar(botao("Salvar"));
+    expect(botao("Salvando...")).toBeDisabled();
+    expect(botao("Cancelar")).toBeDisabled();
+    expect(fecharNoCanto()).toBeDisabled();
+    tocarFora();
+    expect(janela()).toBeInTheDocument();
+    await soltar({ data: null, error: { message: "rls" } });
+    expect(avisoDaJanela()).toHaveTextContent(/não deu para salvar/i);
+    expect(fecharNoCanto()).toBeEnabled();
+    tocarFora();
     expect(janela()).toBeNull();
   });
 
@@ -282,15 +353,42 @@ describe("dois aparelhos com a Área Admin aberta", () => {
     expect(banco.fichas_tecnicas[1].preparo).toBe("Assar por 1 hora.");
   });
 
-  it("a ficha excluída lá não volta calada ao salvar aqui", async () => {
+  it("a ficha excluída lá não volta calada ao salvar aqui, e dá para cadastrar de novo sem redigitar", async () => {
     await abrir("Ficha Técnica");
     await acaoDe("Lasanha", 0);
+    fireEvent.change(screen.getByPlaceholderText("Descreva o preparo..."), { target: { value: "Assar por 1 hora." } });
     banco.fichas_tecnicas.pop();
     await clicar(botao("Salvar"));
-    expect(avisoDaJanela()).toHaveTextContent(/nada foi salvo: este cadastro foi excluído em outro aparelho/i);
+    expect(avisoDaJanela()).toHaveTextContent(/nada foi salvo: este cadastro foi excluído em outro aparelho.*toque em Cadastrar como novo/i);
     // A lista de trás se atualizou, e a janela continua sendo a de editar.
     expect(screen.getByText("Editar Ficha Técnica")).toBeInTheDocument();
     expect(nomes("fichas_tecnicas")).toEqual(["Pizza Margherita"]);
+    // Salvar só recusaria de novo: quem cadastra é o botão que diz o que faz.
+    expect(botao("Salvar")).toBeDisabled();
+
+    await clicar(botao("Cadastrar como novo"));
+    expect(banco.fichas_tecnicas).toMatchObject([{ nome: "Pizza Margherita" }, { nome: "Lasanha", preparo: "Assar por 1 hora." }]);
+    expect(janela()).toBeNull();
+  });
+
+  it.each([
+    ["fornecedores", "Fornecedores", "Distribuidora Sul", { ...FORNECEDOR, id: "outro", nome: "Outro" }],
+    ["compras", "Compras", "Feira", { id: "outra", fornecedor: "Outra", data: "2026-12-01", itens: [], total: 0, status: "pendente", observacoes: "" }],
+  ])("em %s também, e a resposta perdida ao cadastrar como novo não duplica", async (chave, secao, nome, outro) => {
+    banco.compras = [{ id: "c1", fornecedor: "Feira", data: "2026-12-10", itens: [], total: 0, status: "pendente", observacoes: "" }];
+    banco[chave].push(outro);
+    await abrir(secao);
+    await acaoDe(nome, 0);
+    banco[chave] = [outro];
+    await clicar(botao("Salvar"));
+    recusarGravacao = ({ key, value }) => { banco[key] = copia(value); return { data: null, error: { message: "tempo esgotado" } }; };
+    await clicar(botao("Cadastrar como novo"));
+    expect(avisoDaJanela()).toHaveTextContent(/não deu para salvar/i);
+    expect(screen.queryByRole("button", { name: "Cadastrar como novo" })).not.toBeInTheDocument();
+    recusarGravacao = null;
+    await clicar(botao("Salvar"));
+    expect(janela()).toBeNull();
+    expect(banco[chave]).toHaveLength(2);
   });
 
   it("excluir o que mudou lá pede para conferir antes", async () => {

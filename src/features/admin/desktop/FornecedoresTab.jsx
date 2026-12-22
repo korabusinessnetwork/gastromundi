@@ -10,9 +10,9 @@ import DeleteConfirm from "./DeleteConfirm";
 import CardBtn from "./CardBtn";
 import EmptyMsg from "./EmptyMsg";
 import AddBtn from "./AddBtn";
-import { uid, FORN_VAZIO } from "./apoio";
+import { uid, FORN_VAZIO, LISTA_SEM_LEITURA } from "./apoio";
 
-export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
+export default function FornecedoresTab({ fornecedores, semLeitura, onSave, onDelete }) {
   const [form,      setForm]      = useState(null);
   // O fornecedor como estava ao abrir a janela (`null` no novo): é por ele que
   // se percebe que outro aparelho mudou o mesmo cadastro enquanto isso.
@@ -22,9 +22,9 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
   const [excluindo, setExcluindo] = useState(false);
   // Recusa do banco aparece dentro da janela aberta (varredura de 2026-12-16,
   // item 6). Some ao abrir outra janela ou fechar esta.
-  const [erro, setErro] = useState("");
+  const [recusa, setRecusa] = useState(null);
   const [erroExcluir, setErroExcluir] = useState("");
-  useEffect(() => { setErro(""); }, [form?.id]);
+  useEffect(() => { setRecusa(null); }, [form?.id]);
   useEffect(() => { setErroExcluir(""); }, [aExcluir]);
 
   const abrirNovo   = () => { setOriginal(null); setForm({ ...FORN_VAZIO, id: uid() }); };
@@ -32,13 +32,13 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
   const fechar      = () => setForm(null);
   const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
-  const salvar = async () => {
+  const salvar = async (comoNovo = false) => {
     if (!form?.nome?.trim()) return;
     setSaving(true);
-    setErro("");
-    const { error, mensagem } = await onSave("fornecedores", { antes: original, depois: { ...form, nome: form.nome.trim() } });
+    setRecusa(null);
+    const { error, mensagem, motivo } = await onSave("fornecedores", { antes: comoNovo ? null : original, depois: { ...form, nome: form.nome.trim() } });
     setSaving(false);
-    if (error) { setErro(mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo."); return; }
+    if (error) { setRecusa({ motivo, mensagem: mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo." }); return; }
     fechar();
   };
 
@@ -51,15 +51,18 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
     setAExcluir(null);
   };
 
+  // Sem a leitura, "0 cadastrados" diria que tudo sumiu.
+  const naoCarregou = semLeitura && fornecedores.length === 0;
+
   return (
     <div>
       <div className="admin__aba-header">
-        <div className="admin__aba-contagem">{fornecedores.length} fornecedor{fornecedores.length !== 1 ? "es" : ""}</div>
+        <div className="admin__aba-contagem">{!naoCarregou && <>{fornecedores.length} fornecedor{fornecedores.length !== 1 ? "es" : ""}</>}</div>
         <AddBtn onClick={abrirNovo} label="Novo Fornecedor" />
       </div>
 
       {fornecedores.length === 0 ? (
-        <EmptyMsg icon={LuTruck} msg="Nenhum fornecedor cadastrado" />
+        <EmptyMsg icon={LuTruck} msg={naoCarregou ? LISTA_SEM_LEITURA : "Nenhum fornecedor cadastrado"} />
       ) : (
         <div className="admin__tabela-moldura">
           <table className="admin__tabela">
@@ -96,7 +99,7 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
       )}
 
       {form && (
-        <ModalBase erro={erro} title={original ? "Editar Fornecedor" : "Novo Fornecedor"} onClose={fechar} onSave={salvar} saving={saving}>
+        <ModalBase recusa={recusa} onCadastrarComoNovo={() => salvar(true)} title={original ? "Editar Fornecedor" : "Novo Fornecedor"} onClose={fechar} onSave={() => salvar()} saving={saving}>
           <div className="admin__form-duas-colunas">
             <Field label="Nome *"><Inp value={form.nome} onChange={v => setF("nome", v)} placeholder="Nome do fornecedor" /></Field>
             <Field label="Categoria"><Inp value={form.categoria} onChange={v => setF("categoria", v)} placeholder="Ex: Bebidas, Carnes..." /></Field>

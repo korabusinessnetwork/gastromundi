@@ -1,6 +1,7 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCadastrosAdministrativos, AVISO_DA_CARGA } from "@/features/admin/hooks/useCadastrosAdministrativos";
+import { mesmoFornecedor, mesmoNome } from "@/features/admin/regras/fornecedor";
 import { useSessao, useCatalogo } from "@/context/AppContext";
 import { useResponsive } from "@/utils/hooks";
 // O dia UTC vira às 21h de Brasília: a compra aberta à noite já nascia datada
@@ -46,13 +47,19 @@ export default function AdminView() {
 
   const excluir = (chave, item) => mudar(chave, { antes: item, depois: null });
 
-  // O fornecedor cadastrado de dentro da nota fica com o mesmo `id` até o banco
-  // confirmar: a gravação pode ter chegado e só a resposta se perdido, e um `id`
-  // novo a cada toque o cadastraria duas vezes.
-  const idDoFornecedorDaNota = useRef(uid());
+  // Quem já está no banco não entra outra vez, e a lista da tela pode não saber
+  // dele: a carga falhou, outro aparelho cadastrou, ou a gravação chegou e só a
+  // resposta se perdeu.
   const cadastrarFornecedorDaNota = async (forn) => {
-    const resposta = await mudar("fornecedores", { antes: null, depois: { ...FORN_VAZIO, ...forn, id: idDoFornecedorDaNota.current } });
-    if (!resposta.error) idDoFornecedorDaNota.current = uid();
+    const resposta = await mudar("fornecedores", { antes: null, depois: { ...FORN_VAZIO, ...forn, id: uid() }, jaExiste: mesmoFornecedor });
+    const { existente } = resposta;
+    // A nota escolhe o fornecedor pelo nome: com outro nome, a janela ficaria parada sem dizer nada.
+    if (existente && !mesmoNome(existente.nome, forn.nome)) {
+      return {
+        error: { message: "CNPJ já cadastrado" },
+        mensagem: `Este CNPJ já está cadastrado como "${existente.nome}". Nada foi cadastrado de novo: toque em Cancelar e escolha esse nome na busca de fornecedor.`,
+      };
+    }
     return resposta;
   };
 
@@ -95,9 +102,9 @@ export default function AdminView() {
           <GradeInicial sz={sz} secoes={secoesVisiveis} onSelecionar={setSecao} onNavegar={navigate} semLeitura={leituraFalhou} fichas={fichas} fornecedores={fornecedores} compras={compras} impostos={impostos} notasFiscaisCount={notasFiscaisCount} />
         ) : (
           <>
-            {secao === "fichas"       && <FichasTecnicasTab sz={sz} fichas={fichas}             products={products} estoque={estoque} onSave={mudar} onDelete={excluir} />}
-            {secao === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} onSave={mudar} onDelete={excluir} />}
-            {secao === "compras"      && <ComprasTab        sz={sz} compras={compras}           fornecedores={fornecedores} onSave={mudar} onDelete={excluir} />}
+            {secao === "fichas"       && <FichasTecnicasTab sz={sz} fichas={fichas}             semLeitura={leituraFalhou} products={products} estoque={estoque} onSave={mudar} onDelete={excluir} />}
+            {secao === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} semLeitura={leituraFalhou} onSave={mudar} onDelete={excluir} />}
+            {secao === "compras"      && <ComprasTab        sz={sz} compras={compras}           semLeitura={leituraFalhou} fornecedores={fornecedores} onSave={mudar} onDelete={excluir} />}
             {secao === "impostos"     && <ImpostosAdmin      sz={sz} />}
             {secao === "notas_fiscais" && (
               <NotasFiscaisTab

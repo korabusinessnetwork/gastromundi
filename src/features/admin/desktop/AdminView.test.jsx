@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -18,12 +18,12 @@ vi.mock("@/lib/supabase", async () => {
 
 // Rodada 233: aqui só interessa o que a aba da nota devolve para a Área Admin.
 // O quadro inteiro tem o teste dele (PrecosDaNota.test.jsx).
-const { fichasDaNota } = vi.hoisted(() => ({ fichasDaNota: { current: [] } }));
+const { fichasDaNota, fornecedorDaNota } = vi.hoisted(() => ({ fichasDaNota: { current: [] }, fornecedorDaNota: { current: null } }));
 vi.mock("@/features/estoque/desktop/NotasFiscaisTab", () => ({
   default: ({ onFichasAtualizadas, onAbrirFichas, onAddFornecedor }) => (
     <>
       <button onClick={() => { onFichasAtualizadas(fichasDaNota.current); onAbrirFichas(); }}>nota atualizou o custo</button>
-      <button onClick={() => onAddFornecedor({ nome: "Atacadão Norte", cnpj: "" })}>nota cadastrou o fornecedor</button>
+      <button onClick={() => onAddFornecedor(fornecedorDaNota.current)}>nota cadastrou o fornecedor</button>
     </>
   ),
 }));
@@ -214,24 +214,80 @@ describe("AdminView, custo atualizado pela nota do fornecedor", () => {
 
 // Rodada 236: o cadastro de dentro da nota passa pelo mesmo caminho das abas.
 describe("AdminView, fornecedor cadastrado de dentro da nota", () => {
-  it("entra sobre a lista do banco, e tentar de novo depois de a resposta se perder não o cadastra duas vezes", async () => {
-    const user = userEvent.setup();
-    let gravados = [FORNECEDOR];
-    let respostaPerdida = true;
+  let gravados;
+  let respostaPerdida;
+  let leituraFalha;
+  const nomes = () => gravados.map((f) => f.nome);
+
+  beforeEach(() => {
+    gravados = [FORNECEDOR];
+    respostaPerdida = false;
+    leituraFalha = false;
     mockSupabase.current.setTableHandler("config", ({ method, args }) => {
-      if (method === "select") return { data: [{ key: "fornecedores", value: gravados }], error: null };
+      if (method === "select") return leituraFalha ? { data: null, error: { message: "sem rede" } } : { data: [{ key: "fornecedores", value: gravados }], error: null };
       gravados = args[0].value;
       return { data: null, error: respostaPerdida ? { message: "tempo esgotado" } : null };
     });
+  });
+
+  async function abrirNotas() {
     renderWithProviders(<AdminView />);
-    await user.click(await screen.findByText("Notas de Entrada"));
+    fireEvent.click(await screen.findByText("Notas de Entrada"));
+  }
+  const cadastrarPelaNota = (nome, cnpj = "") => act(async () => {
+    fornecedorDaNota.current = { nome, cnpj };
+    fireEvent.click(screen.getByRole("button", { name: "nota cadastrou o fornecedor" }));
+  });
+
+  it("entra sobre a lista do banco, e tentar de novo depois de a resposta se perder não o cadastra duas vezes", async () => {
+    await abrirNotas();
     gravados = [FORNECEDOR, { ...FORNECEDOR, id: "f2", nome: "De outro aparelho" }];
-    await user.click(screen.getByRole("button", { name: "nota cadastrou o fornecedor" }));
+    respostaPerdida = true;
+    await cadastrarPelaNota("Atacadão Norte");
     respostaPerdida = false;
-    await user.click(screen.getByRole("button", { name: "nota cadastrou o fornecedor" }));
-    expect(gravados.map((f) => f.nome)).toEqual(["Distribuidora Sul", "De outro aparelho", "Atacadão Norte"]);
-    // Confirmado, o próximo é outro fornecedor.
-    await user.click(screen.getByRole("button", { name: "nota cadastrou o fornecedor" }));
+    await cadastrarPelaNota("Atacadão Norte");
+    expect(nomes()).toEqual(["Distribuidora Sul", "De outro aparelho", "Atacadão Norte"]);
+    await cadastrarPelaNota("Feira do Bairro");
     expect(new Set(gravados.map((f) => f.id)).size).toBe(4);
+  });
+
+  // Ajuste 1 da revisão: o próximo fornecedor entrava no lugar do anterior.
+  it("com a resposta do primeiro perdida, o seguinte não entra no lugar dele", async () => {
+    await abrirNotas();
+    respostaPerdida = true;
+    await cadastrarPelaNota("Fornecedor A", "11222333000181");
+    respostaPerdida = false;
+    await cadastrarPelaNota("Fornecedor B", "11222333000262");
+    expect(nomes()).toEqual(["Distribuidora Sul", "Fornecedor A", "Fornecedor B"]);
+  });
+
+  it("se o primeiro ainda foi editado em outro aparelho, os seguintes entram do mesmo jeito", async () => {
+    await abrirNotas();
+    respostaPerdida = true;
+    await cadastrarPelaNota("Fornecedor A", "11222333000181");
+    respostaPerdida = false;
+    gravados = gravados.map((f) => (f.nome === "Fornecedor A" ? { ...f, telefone: "11 3333" } : f));
+    await cadastrarPelaNota("Fornecedor B", "11222333000262");
+    await cadastrarPelaNota("Fornecedor C");
+    // E tentar de novo o próprio A não o repete nem desfaz a edição.
+    await cadastrarPelaNota("Fornecedor A", "11222333000181");
+    expect(nomes()).toEqual(["Distribuidora Sul", "Fornecedor A", "Fornecedor B", "Fornecedor C"]);
+    expect(gravados[1].telefone).toBe("11 3333");
+  });
+
+  it.each([
+    ["o mesmo CNPJ", { cnpj: "11.222.333/0001-81" }, ["DISTRIBUIDORA SUL", "11222333000181"]],
+    ["o mesmo nome, sem CNPJ no cadastro", { cnpj: "" }, ["distribuidora sul", "11222333000181"]],
+  ])("quem já está no banco com %s, e a tela não sabia, não entra pela segunda vez", async (_, gravado, daNota) => {
+    gravados = [{ ...FORNECEDOR, ...gravado }];
+    leituraFalha = true;
+    await abrirNotas();
+    leituraFalha = false;
+    await cadastrarPelaNota(...daNota);
+    expect(nomes()).toEqual(["Distribuidora Sul"]);
+    // A releitura pôs a tela em dia.
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    fireEvent.click(screen.getByText("Fornecedores"));
+    expect(screen.getByRole("cell", { name: "Distribuidora Sul" })).toBeInTheDocument();
   });
 });
