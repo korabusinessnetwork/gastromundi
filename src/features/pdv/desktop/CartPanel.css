@@ -339,6 +339,21 @@
   line-height: var(--lh-base);
 }
 
+/* O sino do Jarvas fica fixo no canto de baixo, à direita (52 px, a 18 px das
+   bordas), bem onde fica este botão, em qualquer altura de tela. Quando o sino
+   está na tela, o botão abre espaço para ele, e o sino não cobre o F9. Sem o
+   sino (caixa, garçom ou plano sem o Jarvas), o botão fica com a largura toda.
+   Antes a regra valia só em tela baixa (até 820 px), e o sino cobria o botão
+   nas telas mais altas. */
+body:has(.jarvas-bell) .cart-panel__btn-finalizar {
+  width: calc(100% - 64px);
+}
+/* O valor já está no "Total da comanda", logo acima: no botão estreito ele só
+   empurrava o texto para duas linhas. */
+body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
+  display: none;
+}
+
 /* ── Popups (exclusão / finalização) — mesma casca ── */
 
 .cart-panel__overlay {
@@ -964,19 +979,8 @@
   white-space: nowrap;
 }
 
-/* Tela baixa: o botão flutuante do Jarvas fica no canto inferior direito,
-   em cima do botão de finalizar. O botão abre espaço para ele, e o total
-   continua legível. */
-@media (max-height: 820px) {
-  .cart-panel__btn-finalizar {
-    width: calc(100% - 56px);
-  }
-  /* O valor já está no "Total da comanda", logo acima: no botão estreito
-     ele só empurrava o texto para duas linhas. */
-  .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
-    display: none;
-  }
-}
+/* O espaço para o sino do Jarvas ao lado do botão de finalizar fica junto da
+   regra do botão, lá em cima (body:has(.jarvas-bell)). */
 
 .cart-panel__valor-inteiro { white-space: nowrap; }
 

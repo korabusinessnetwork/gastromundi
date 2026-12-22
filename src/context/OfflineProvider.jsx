@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { OfflineContext } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
@@ -6,7 +6,8 @@ import { useStatusRede } from "@/hooks/useStatusRede";
 import { filaOffline, contarPendenciasFiscais, assinarFilaOffline } from "@/lib/offline/filaApp";
 import { vendasGuardadasDaFila, uidsParaLiberar, contarOpsGuardadas } from "@/features/caixa/regras/descontoNoBanco";
 import { resumoDaEspera, pendenciasDaSessao, cargoQueOBancoLe } from "@/features/caixa/regras/esperaDaFila";
-import { lerCargoDoTokenLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
+import { lerCargoDoTokenLocal, lerContaDoTokenLocal, lerTokenAuthLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
 
 /**
  * Dono do estado offline (tarefa 2.9 do plano de refatoração): se há rede, se
@@ -19,6 +20,11 @@ import { lerCargoDoTokenLocal, tokenLocalDoEstabelecimento } from "@/utils/sessi
  * `AppProvider`, que atualiza o contador pelo canal interno `useOfflineCarga()`.
  *
  * "Recarregar os dados" é a carga da coordenação: chega por `recarregarRef`.
+ *
+ * Rodada 235: este provedor é montado de novo a cada saída, mas a fila não mora
+ * aqui (mora em `@/lib/offline/filaApp`) e nada dela se perde. O que ainda estava
+ * a caminho quando a pessoa saiu termina no provedor antigo: ele enfileira com o
+ * estabelecimento DELE, e pede a releitura ao que está na tela (`relerFilaRef`).
  */
 const OfflineCargaContext = createContext(null);
 
@@ -28,7 +34,7 @@ export function useOfflineCarga() {
   return ctx;
 }
 
-export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
+export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, children }) {
   const redeOnline = useStatusRede();
   // Quem está logado. O estabelecimento da sessão é o do token (`tenantIdRef`),
   // o mesmo com que a fila carimba cada op e o reenvio filtra; o login e o
@@ -38,6 +44,63 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   // anterior até a carga do novo terminar.
   const { currentUser } = useSessao();
   const tenantDaSessao = currentUser ? (tenantIdRef.current ?? null) : null;
+  // O estabelecimento de quem usou ESTE provedor. A venda cuja gravação falha
+  // depois da saída ainda é dele: com o ref do app, ela sairia sem carimbo (e
+  // nunca subiria) ou com o carimbo de quem entrou em seguida, e a venda paga de
+  // um estabelecimento entraria no caixa do outro.
+  const montadoRef = useRef(true);
+  useEffect(() => {
+    montadoRef.current = true;
+    return () => { montadoRef.current = false; };
+  }, []);
+  const ultimoTenantRef = useRef(null);
+  if (tenantDaSessao) ultimoTenantRef.current = tenantDaSessao;
+  const ultimaContaRef = useRef(null);
+  if (currentUser?.auth_id) ultimaContaRef.current = currentUser.auth_id;
+  // Ajuste final: o estabelecimento do token guardado, lido na hora. Enquanto a
+  // abertura não responde (ou se ela falha), o `tenantIdRef` é desconhecido sem
+  // ninguém ter saído: vale o do token, se a conta dele é a de quem está aqui.
+  const viuTokenRef = useRef(false);
+  const estabelecimentoNoNavegador = () => {
+    const doToken = estabelecimentoDoToken(lerTokenAuthLocal());
+    if (!doToken) return null;
+    viuTokenRef.current = true;
+    if (!ultimoTenantRef.current && ultimaContaRef.current && lerContaDoTokenLocal() === ultimaContaRef.current) {
+      ultimoTenantRef.current = doToken;
+    }
+    return doToken;
+  };
+  estabelecimentoNoNavegador();
+  const carimbo = () => {
+    estabelecimentoNoNavegador();
+    return (montadoRef.current ? tenantIdRef.current : null) ?? ultimoTenantRef.current;
+  };
+  // Ajuste 1 da rodada 235: o evento do Jarvas e a atividade vão com o login
+  // guardado na hora. Quem os grava depois de esperar o banco pergunta antes se
+  // esse login ainda é do estabelecimento deste provedor: a venda de quem saiu,
+  // confirmada só agora, não é registrada no de quem entrou.
+  // Sem token, a resposta depende de já ter havido um: se havia e sumiu, alguém saiu
+  // por outra aba, e a gravação iria como visitante. O navegador que nunca deixou
+  // lê-lo segue como sempre foi. Já o token desta mesma conta sem estabelecimento é
+  // o servidor tirando o acesso (o cadastro foi desativado): a gravação vai ao banco,
+  // que a recusa na hora. Na fila, ela subiria com o login do próximo a entrar.
+  const aindaNesteEstabelecimento = () => {
+    const doNavegador = estabelecimentoNoNavegador();
+    if (doNavegador) return doNavegador === carimbo();
+    const conta = lerContaDoTokenLocal();
+    return montadoRef.current && (!viuTokenRef.current || (conta !== null && conta === ultimaContaRef.current));
+  };
+  // Ajuste da revisão: quem vai GRAVAR (dinheiro, estoque, a planilha importada)
+  // depois de qualquer espera pergunta isto antes. Depois da saída, o login
+  // guardado tem de ser o de quem pediu: o de outro estabelecimento gravaria no
+  // caixa dele, e o do garçom que entrou depois do caixa teria a venda já paga
+  // recusada pelo banco. Com outra pessoa aqui, a venda vai para a fila, que
+  // espera quem possa gravá-la.
+  const aindaComQuemPediu = () => {
+    if (!aindaNesteEstabelecimento()) return false;
+    const doNavegador = lerContaDoTokenLocal();
+    return montadoRef.current || !doNavegador || !ultimaContaRef.current || doNavegador === ultimaContaRef.current;
+  };
   // A última carga de dados não alcançou o banco e o app seguiu com o que
   // estava salvo neste computador (o snapshot). É um sinal DIFERENTE do
   // `redeOnline`: `navigator.onLine` só sabe se a placa de rede deste aparelho
@@ -91,6 +154,15 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
     setOpsGuardadas(contarOpsGuardadas(ops));
     setOpsDaFila(ops);
   };
+  const relerFila = () => {
+    setPendenciasOffline(filaOffline.tamanho());
+    atualizarVendasGuardadas();
+  };
+  // O provedor que está na tela é quem relê a fila, mesmo quando quem mexeu nela
+  // foi um envio que começou no anterior.
+  const relerFilaDaquiRef = useRef(relerFila);
+  const relerRef = relerFilaRef ?? relerFilaDaquiRef;
+  useLayoutEffect(() => { relerRef.current = relerFila; });
   // O estabelecimento que o reenvio achou bloqueado pela mensalidade (o banco
   // disse), ou null. Vale só para a sessão do mesmo estabelecimento: quem entra
   // de outro não vê o aviso, e a próxima passada confere de novo.
@@ -126,11 +198,8 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   // A fila mora no IndexedDB (F021 fatia 2), que responde depois do primeiro
   // render: o `useState` acima leu o espelho ainda vazio. Quando a hidratação
   // traz o que ficou da sessão anterior, o número chega por aqui.
-  useEffect(() => assinarFilaOffline(() => {
-    setPendenciasOffline(filaOffline.tamanho());
-    atualizarVendasGuardadas();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => assinarFilaOffline(() => relerFila()), []);
 
   // Trocou quem está logado ou o estabelecimento da sessão (inclusive no
   // logout, que zera os dois): a lista é relida com o estabelecimento novo, e a
@@ -150,7 +219,7 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
     if (chaveDaSessaoRef.current === chave) return;
     chaveDaSessaoRef.current = chave;
     setMensalidadeBloqueadaDe(null);
-    atualizarVendasGuardadas();
+    relerFila();
   });
 
   // O carimbo conta o que aconteceu na ÚLTIMA carga, e nada relê os dados
@@ -176,7 +245,9 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   // ops de outro tenant são puladas e preservadas (isolamento em origem
   // compartilhada). Ver fila.js.
   const enfileirarOffline = (op) => {
-    setPendenciasOffline(filaOffline.enfileirar({ ...op, __tenant: tenantIdRef.current }));
+    const tamanho = filaOffline.enfileirar({ ...op, __tenant: carimbo() });
+    if (!montadoRef.current) { relerRef.current(); return; }
+    setPendenciasOffline(tamanho);
     // A contagem da sessão e da espera vem desta cópia da fila.
     setOpsDaFila(filaOffline.listar());
   };
@@ -193,7 +264,9 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
   const enfileirarOfflineEstavel = useFuncaoEstavel(enfileirarOffline);
   const recarregarDadosEstavel   = useFuncaoEstavel(() => recarregarRef.current());
   const liberarVendaGuardadaEstavel = useFuncaoEstavel(liberarVendaGuardada);
-  const atualizarVendasGuardadasEstavel = useFuncaoEstavel(atualizarVendasGuardadas);
+  const aindaNesteEstabelecimentoEstavel = useFuncaoEstavel(aindaNesteEstabelecimento);
+  const aindaComQuemPediuEstavel = useFuncaoEstavel(aindaComQuemPediu);
+  const estabelecimentoDaquiEstavel = useFuncaoEstavel(carimbo);
 
   const valorOffline = useMemo(() => ({
     redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasGuardadas: vendasDaSessao, opsGuardadas,
@@ -201,16 +274,21 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, children }) {
     enfileirarOffline: enfileirarOfflineEstavel,
     recarregarDadosDoEstabelecimento: recarregarDadosEstavel,
     liberarVendaGuardada: liberarVendaGuardadaEstavel,
+    aindaNesteEstabelecimento: aindaNesteEstabelecimentoEstavel,
+    aindaComQuemPediu: aindaComQuemPediuEstavel,
+    // De quem é o trabalho deste provedor, mesmo depois de a pessoa sair.
+    estabelecimentoDaqui: estabelecimentoDaquiEstavel,
   }), [redeOnline, abriuSemInternet, pendenciasOffline, pendenciasFiscais, vendasDaSessao, opsGuardadas, esperaDaFila,
-    pendenciasDaSessaoAtual, cargoDaSessao, loginDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel]);
+    pendenciasDaSessaoAtual, cargoDaSessao, loginDaSessao, enfileirarOfflineEstavel, recarregarDadosEstavel, liberarVendaGuardadaEstavel, aindaNesteEstabelecimentoEstavel, aindaComQuemPediuEstavel, estabelecimentoDaquiEstavel]);
 
   // ── Carga e dreno (só o AppProvider chama) ──────────────────────
   const valorCarga = useMemo(() => ({
     definirAbriuSemInternet: setAbriuSemInternet,
-    definirPendencias: setPendenciasOffline,
-    atualizarVendasGuardadas: atualizarVendasGuardadasEstavel,
+    // O fim de uma passada do reenvio, que pode ser a de quem já saiu: quem
+    // atualiza o contador e o aviso é o provedor que está na tela.
+    definirPendencias: () => relerRef.current(),
     definirMensalidadeBloqueada: setMensalidadeBloqueadaDe,
-  }), [atualizarVendasGuardadasEstavel]);
+  }), [relerRef]);
 
   return (
     <OfflineCargaContext.Provider value={valorCarga}>

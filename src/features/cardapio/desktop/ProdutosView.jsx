@@ -10,12 +10,13 @@ import ModalCadastroProduto from "./produtos/ModalCadastroProduto";
 import ModalCategorias from "./produtos/ModalCategorias";
 import ConfirmarExclusaoCategoria from "./produtos/ConfirmarExclusaoCategoria";
 import ConfirmarExclusaoProduto from "./produtos/ConfirmarExclusaoProduto";
+import AvisoAcabou from "./produtos/AvisoAcabou";
 import "./ProdutosView.css";
 
 export default function ProdutosView() {
   const tela = useProdutos();
   const {
-    modal, deleteId, setDeleteId, catFiltro, setCatFiltro, busca, setBusca, abaAtiva, setAbaAtiva, products, showCatModal, setShowCatModal, catConfirmDelete, sz, carregando, categorias, produtosFiltrados, abrirNovo, abrirEditar, isAdmin, ABAS, alternandoId, erroVenda, setErroVenda, alternarVenda,
+    modal, deleteId, setDeleteId, catFiltro, setCatFiltro, busca, setBusca, abaAtiva, setAbaAtiva, products, showCatModal, setShowCatModal, catConfirmDelete, sz, carregando, categorias, produtosFiltrados, abrirNovo, abrirEditar, isAdmin, ABAS, alternandoId, erroVenda, setErroVenda, alternarVenda, podeAvisarQueVoltou, voltandoId, avisarQueVoltou,
   } = tela;
 
   return (
@@ -125,6 +126,9 @@ export default function ProdutosView() {
                 // eles o interruptor só decide se aparecem na ficha técnica e
                 // nos avisos de estoque, e o selo diz isso, sem falar em PDV.
                 const interno = ehCategoriaFixa(p.category);
+                // Ligado no cadastro, mas a cozinha avisou que acabou: dizer
+                // "À venda" aqui seria mentira (rodada 231).
+                const acabou = vendendo && p.acabou;
                 return (
                   <tr key={p.id} className={`produtos-view__tr${vendendo ? "" : " produtos-view__tr--parado"}`}>
                     <td className="produtos-view__td-emoji">
@@ -138,6 +142,7 @@ export default function ProdutosView() {
                           {units.length > 0 && <span>compra: {units.map(u => u.unidade).join(", ")}</span>}
                         </div>
                       )}
+                      <AvisoAcabou produto={p} podeVoltar={podeAvisarQueVoltou} voltando={voltandoId === p.id} onVoltou={avisarQueVoltou} />
                     </td>
                     <td className="produtos-view__td">
                       <span className="produtos-view__tag-categoria">{p.category}</span>
@@ -158,17 +163,19 @@ export default function ProdutosView() {
                         aria-label={interno ? `Usar ${p.name} na ficha técnica e no estoque` : `Vender ${p.name} no PDV`}
                         disabled={!isAdmin || alternandoId != null}
                         onClick={() => alternarVenda(p)}
-                        title={interno
+                        title={acabou
+                          ? "Está ligado no cadastro, mas a cozinha avisou que acabou. Volta quando alguém tocar em Voltou, ou amanhã se for só hoje. Clique para desabilitar de vez."
+                          : interno
                           ? vendendo
                             ? "Uso interno, aparece na ficha técnica e nos avisos de estoque, e não vai ao caixa. Clique para desabilitar, o cadastro continua salvo."
                             : "Desabilitado, não aparece para escolher na ficha técnica nem nos avisos de estoque. Clique para voltar a usar."
                           : vendendo
                             ? "Está sendo vendido no PDV. Clique para desabilitar, o cadastro continua salvo."
                             : "Não aparece no PDV. Clique para voltar a vender."}
-                        className={`produtos-view__disp produtos-view__disp--${vendendo ? "on" : "off"}`}
+                        className={`produtos-view__disp produtos-view__disp--${vendendo ? "on" : "off"}${acabou ? " produtos-view__disp--acabou" : ""}`}
                       >
                         <span className="produtos-view__disp-texto">
-                          {alternandoId === p.id ? "Salvando…" : vendendo ? (interno ? "Uso interno" : "À venda") : "Desabilitado"}
+                          {alternandoId === p.id ? "Salvando…" : acabou ? "Acabou" : vendendo ? (interno ? "Uso interno" : "À venda") : "Desabilitado"}
                         </span>
                         <span className="produtos-view__disp-trilho" aria-hidden="true">
                           <span className="produtos-view__disp-bola" />

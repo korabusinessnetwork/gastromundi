@@ -1,3 +1,84 @@
+## Rodadas 230 a 236, cinco novidades e dois consertos em paralelo, 2026-12-22
+- Origem: análise de novidades pedida pelo dono (42 ideias, 12 finalistas); ele mandou construir as cinco primeiras em
+  paralelo e incluiu os dois consertos achados no caminho. Decisão 056.
+- 230, Pix com QR Code no valor certo: migration 20270301, cenário 130, spec specs/pix-no-valor-certo.md. Junto dela, a
+  20270304 (cenário 134), só o administrador ativo mexe em usuários e permissões.
+- 231, Acabou na cozinha: migration 20270302, cenário 131, spec specs/acabou-na-cozinha.md.
+- 232, Pedir de novo no cardápio online: migration 20270303, cenário 132, spec specs/pedir-de-novo.md.
+- 233, preço do ingrediente em dia: sem banco, spec specs/preco-do-ingrediente-em-dia.md.
+- 234, Primeiros passos: sem banco, spec specs/primeiros-passos.md.
+- 235, troca de login sem dado do anterior: sem banco, spec specs/troca-de-login-sem-dado-do-anterior.md. Foi a que mais
+  voltou: a revisão com tudo junto achou retrocessos do próprio conserto (a aba que caía calada, a venda sem carimbo, o
+  pedido que ia ao banco como visitante enquanto o login era renovado, este já existente em produção). No fim, a tela não
+  é mais relida sozinha: um aviso oferece recarregar depois de a fila subir.
+- 236, leitura vazia não apaga cadastros da Área Admin: sem banco, spec specs/leitura-vazia-nao-apaga-cadastros.md.
+- Cada uma com construção em cópia isolada, revisão adversarial e revisão de segurança com três focos e verificadores.
+- Aprendizado: dois defeitos antigos vizinhos entraram na 235 como "conserto simples", e um deles abriu três voltas de
+  revisão. Defeito antigo que muda a abertura do app é rodada própria.
+- Verificação com a main junta (217 e 222): lint sem erro, suíte 630 arquivos e 9941 testes, build limpo, cenários 2146
+  conferências e 0 falhas. Na junção, os débitos desta leva passaram a TD060 até TD065 e a decisão a 056.
+- Falta o dono: autorizar a publicação e, depois do deploy, a consulta só de leitura da 20270304 e as quatro migrations,
+  na ordem 20270304, 20270301, 20270302, 20270303 (seção Y das pendências).
+## Aba Tutoriais no painel do Jarvas, 2026-12-22
+- Pedido do dono, com foto do painel: o "Como usar" sai do menu da conversa e vira a aba Tutoriais, com o passo a
+  passo de cada tela que a pessoa pode abrir (os 8 do menu, os 5 que só a busca achava e o que o Jarvas sabe fazer),
+  aberto no próprio lugar, sem IA, contando como pergunta pronta. As três abas numa linha só.
+- Testes novos vistos falhando antes; conferido num navegador. Spec: specs/jarvas-perguntas-prontas.md, seção "Aba
+  Tutoriais". O guia das telas não mudou, então o pedido à IA é o mesmo.
+## Merge das rodadas 217 e 222, migration 20270222 aplicada e função publicada, 2026-12-22
+- PR #323 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então a 20270222
+  foi aplicada. Antes: os seis planos com 30, o módulo jarvas só no Avançado, nenhuma das funções novas nem o CHECK,
+  vigia sem diferença, último aceite a 20270221, os dois estabelecimentos no Avançado. Depois: as quatro funções iguais
+  às da migration, uma versão de cada, SECURITY DEFINER com search_path fixo; os planos Avançado 50, Completo 10 e os
+  outros 0, o módulo jarvas no Avançado e no Completo; o CHECK de 0 a 200; jarvas_portas_do_login fechada a todos;
+  jarvas_perguntas_restantes e jarvas_contar_uso_do_painel só para quem está logado; vigia sem diferença e a 20270222
+  registrada.
+- Em seguida, jarvas-assistente publicada pela API de gestão a partir da main 7cd5e52f (versão 22): as portas da 222,
+  a frase nova de IA fora do ar e o guia das telas compartilhado. A correção da pergunta de tela fora do guia
+  (b749ce1a) continua só na máquina do dono.
+## Rodadas 217 e 222, perguntas prontas do Jarvas e as portas do plano, 2026-12-22
+- Duas frentes em paralelo, sem arquivo em comum, com um contrato combinado (`jarvas_perguntas_restantes` e
+  `jarvas_contar_uso_do_painel`). 217: o painel, com o menu de perguntas prontas (31 no catálogo), o reconhecedor
+  sem IA (Você quis dizer, recusa local, continuação), a confirmação antes da pergunta paga, a resposta direta
+  desligada até o teste com as frases do dono, o sino só para quem tem a permissão Jarvas e o plano com o módulo, a
+  conversa limpa ao trocar de pessoa e o botão da importação de cardápio da 218. 222: as portas no banco e na função
+  de borda (módulo, mensalidade, cargo e permissão), os planos (Avançado 50, Completo 10, os outros 0), o CHECK de 0 a
+  200 e a medição de tempo com um ano de vendas sintéticas (TD059).
+- Decisão do dono no meio da 222 (decisão 055): o Completo, plano do pacote de R$ 89,90, fica com o Jarvas simples,
+  10 por dia, e não com o forte.
+- 217: construção, revisão, dois ajustes (o segundo continuado de um commit parcial depois do limite de uso) e
+  revisão de segurança com três focos e verificadores (dois baixos confirmados, corrigidos). 222: construção, revisão,
+  quatro ajustes (o terceiro continuado de um commit parcial) e revisão de segurança com três focos e verificadores
+  (três baixos confirmados, corrigidos). Aprovadas as duas.
+- Na integração: a descrição da permissão Jarvas que as duas pediam, a linha 272 do cenário 109 (Alto em vez de
+  Completo), o sino que cobria o "Finalizar comanda" (a regra valia só em tela baixa), a decisão 055, a regra da
+  assinatura, o documento de custos e o TD059.
+- Migration 20270222, cenário 113. Specs: specs/jarvas-perguntas-prontas.md e specs/jarvas-portas-do-plano.md.
+## Grade de produtos da comanda: preço dentro do cartão e categorias só no botão, 2026-12-22
+- Pedido do dono, com foto da comanda da Casa Coffee: o preço dos produtos de nome com duas linhas vazava para fora do
+  cartão, e na barra devia ficar só o botão Categorias.
+- Causa do vazamento: com o cardápio maior que a tela, a grade rola, e o navegador encolhe as linhas até o min-height do
+  cartão (96 px). Reproduzido num navegador com 110 produtos; corrigido com grid-auto-rows: max-content. Medido depois:
+  nenhum preço fora do cartão.
+- A fileira de categorias e o arrasto dela saíram. Fica o botão Categorias (o menu com busca que já existia) e, com uma
+  categoria escolhida, o nome dela ao lado, que volta a todos com um toque. Testes novos vistos falhando antes.
+- As notas do Jarvas novo, guardadas na integração da spec da 221 até a publicação da função, entraram neste push.
+## Merge das rodadas 216 e 221 e migration 20270221 aplicada em produção, 2026-12-21
+- PR #312 mesclado na main depois do CI verde, por decisão do dono sem esperar a avaliação com a chave (não havia
+  computador ligado à sessão). A Vercel publicou o app e só então, com a autorização do dono, a 20270221 foi
+  aplicada. Antes: nenhum objeto da 20270221, vigia sem diferença, último aceite a 20270219. Depois: as três funções
+  iguais às da migration, uma versão de cada (jarvas_retrato_do_negocio SECURITY INVOKER para quem está logado;
+  jarvas_contar_uso e limpar_jarvas_contagem_de_uso SECURITY DEFINER só para o servidor), a tabela
+  jarvas_contagem_de_uso com RLS, a RESTRICTIVE de isolamento e só SELECT para quem está logado, vazia, o agendamento
+  limpar-jarvas-contagem-de-uso ativo às 7h40 UTC, vigia sem diferença e a 20270221 registrada.
+- A função jarvas-assistente não foi publicada: a de produção continua a de antes até a avaliação (28 de 28) e a
+  regra de alerta do Sentry. As notas da função estão guardadas na integração da spec da 221.
+- 2026-12-22, com a autorização do dono ("Sim, pode publicar a função nova"): jarvas-assistente publicada pela API de
+  gestão a partir da main 25ff8ad6 (216, 221 e a correção do Financeiro da avaliação), versão 21, ACTIVE, verify_jwt
+  falso como a 20. Segredos conferidos só pelo nome: ANTHROPIC_API_KEY e SENTRY_DSN presentes, sem JARVAS_MODEL. A
+  correção da pergunta de tela fora do guia (b749ce1a, só na máquina do dono) não foi junto; publicar de novo quando
+  entrar na main. Voltar atrás: os arquivos da versão 20 (main 68fcb914) guardados para republicar. A regra de alerta
+  do Sentry continua pendente com o dono. As notas da função (seção de integração da spec da 221) entram no próximo push.
 ## Rodadas 216 e 221, o Jarvas só fala do negócio e com os números certos, 2026-12-21
 - 216: o assistente responde só sobre o estabelecimento e o sistema, recusa outro assunto contando no limite do
   dia, trata histórico forjado e instrução escondida em nome como dado, passa ao Haiku 5.5 e diz quando a IA está

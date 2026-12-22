@@ -1,6 +1,6 @@
 import { Outlet } from "react-router-dom";
 import { useMemo, useState } from "react";
-import { useSessao, useConfig, useCaixa } from "@/context/AppContext";
+import { useSessao, useConfig, useCaixa, useOffline } from "@/context/AppContext";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
@@ -9,6 +9,7 @@ import AssinaturaBanner from "@/components/desktop/AssinaturaBanner";
 import Notification, { useNotification } from "@/components/shared/Notification";
 import JarvasPanel from "@/components/shared/JarvasPanel";
 import FechamentoModal from "@/features/caixa/desktop/FechamentoModal";
+import FaltamVendasModal from "@/features/caixa/desktop/FaltamVendasModal";
 import AberturaCaixaModal from "@/features/caixa/desktop/AberturaCaixaModal";
 import MovimentoCaixaModal from "@/features/caixa/desktop/MovimentoCaixaModal";
 import { inicioSessao, dinheiroDasVendasDaSessao } from "@/features/caixa/regras/sessao";
@@ -22,7 +23,8 @@ import { formatarReais } from "@/lib/dinheiro";
 export default function DesktopLayout() {
   const { currentUser, logout, tenant } = useSessao();
   const { limiteSangria } = useConfig();
-  const { caixaAberto, sessaoAbertaEm, abrirCaixa, fecharCaixa, fundoAtual, sales, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
+  const { redeOnline } = useOffline();
+  const { caixaAberto, sessaoAbertaEm, abrirCaixa, fecharCaixa, fundoAtual, sales, faltamVendas, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
   // tema.nome_exibicao → nome cadastrado do estabelecimento → cache de marca
   // desta origem (enquanto o bootstrap não responde) → marca neutra da
   // plataforma. Nunca a marca de outro cliente (decisão 017). Sem
@@ -155,7 +157,16 @@ export default function DesktopLayout() {
         </main>
       </div>
 
-      {showFechamento && (
+      {faltamVendas && (showFechamento || showMovimento) && (
+        <FaltamVendasModal
+          online={redeOnline !== false}
+          antesDe={showFechamento ? "fechar o caixa" : "mexer no dinheiro da gaveta"}
+          onRecarregar={() => window.location.reload()}
+          onClose={() => { setShowFechamento(false); setShowMovimento(false); }}
+        />
+      )}
+
+      {showFechamento && !faltamVendas && (
         <FechamentoModal
           sales={sales}
           fundoAtual={fundoAtual}
@@ -207,7 +218,7 @@ export default function DesktopLayout() {
         />
       )}
 
-      {showMovimento && (
+      {showMovimento && !faltamVendas && (
         <MovimentoCaixaModal
           disponivel={dinheiroNaGaveta}
           limite={limiteSangria}

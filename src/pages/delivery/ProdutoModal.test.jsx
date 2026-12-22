@@ -912,3 +912,56 @@ describe("ProdutoModal, quantidades grandes", () => {
     expect(aumentar()).toBeDisabled();
   });
 });
+
+// Rodada 232: "Pedir de novo" abre o produto com o que sobrou do pedido antigo
+// já marcado, e a pessoa só completa.
+describe("ProdutoModal aberto a partir de um pedido antigo", () => {
+  const PIZZA = {
+    produto_id: 8,
+    nome: "Pizza Grande",
+    preco: 40,
+    grupos: [
+      { id: "g-extra", nome: "Extras", min: 0, max: 0, itens: [opcao("bacon", "Bacon", 5)] },
+      { id: "g-borda", nome: "Borda", min: 1, max: 1, itens: [opcao("cat", "Catupiry", 8)] },
+    ],
+  };
+  const inicial = { selecoes: { "g-extra": { bacon: 2 } }, qtd: 3, obs: "sem azeitona" };
+  const aviso = "Falta escolher: Borda.";
+
+  it("nasce com as escolhas, a quantidade e a observação do pedido, e diz por que abriu", () => {
+    abrir(PIZZA, { inicial, aviso });
+
+    expect(screen.getByText(aviso)).toBeInTheDocument();
+    expect(contador("Bacon")).toBe("2");
+    expect(document.querySelector(".qtd__valor")).toHaveTextContent("3");
+    expect(screen.getByLabelText("Alguma observação?")).toHaveValue("sem azeitona");
+    // O grupo que falta já vem destacado, sem precisar tocar em nada.
+    expect(screen.getByText("Borda").closest(".grupo")).toHaveClass("grupo--pendente");
+    expect(cta()).toHaveTextContent("Escolha os obrigatórios");
+  });
+
+  it("completada a escolha, a linha sai inteira para a sacola", async () => {
+    const { user, onAdicionar } = abrir(PIZZA, { inicial, aviso });
+    await user.click(opcaoBotao("Catupiry"));
+    await user.click(cta());
+
+    expect(onAdicionar).toHaveBeenCalledWith({
+      produto_id: 8,
+      combo_id: null,
+      nome: "Pizza Grande",
+      preco: 40,
+      qtd: 3,
+      complementosEscolhidos: [
+        { id: "bacon", nome: "Bacon", preco: 5, qtd: 2, grupoId: "g-extra", regra: "soma" },
+        { id: "cat", nome: "Catupiry", preco: 8, qtd: 1, grupoId: "g-borda", regra: "soma" },
+      ],
+      obs: "sem azeitona",
+    });
+  });
+
+  it("aberto pelo cardápio, continua em branco e sem grupo destacado", () => {
+    abrir(PIZZA);
+    expect(contador("Bacon")).toBe("0");
+    expect(document.querySelector(".grupo--pendente")).toBeNull();
+  });
+});

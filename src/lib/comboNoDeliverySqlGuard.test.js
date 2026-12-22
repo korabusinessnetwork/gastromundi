@@ -3,10 +3,10 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { MIGRATIONS_DIR, migracoes, ultimaDefinicaoDe } from "@/test/migracoes";
 
-const NOME = "20270222_combo_no_delivery";
+const NOME = "20270305_combo_no_delivery";
 
 /**
- * Guard da 20270222, combo no delivery próprio.
+ * Guard da 20270305, combo no delivery próprio.
  *
  * A 20270204 já pôs o combo flexível e os grupos do combo no site e no
  * pedido (o deliveryRevisaoPedidoSqlGuard prende isso). Aqui ficam as duas
@@ -16,7 +16,7 @@ const NOME = "20270222_combo_no_delivery";
  * cardapio_publico feita da mesma fonte perde a foto e a descrição.
  *
  * Não há Postgres no CI: aqui se prende o TEXTO da última definição. O
- * comportamento é provado em scripts/cenarios-banco/113-combo-no-delivery.sql.
+ * comportamento é provado em scripts/cenarios-banco/135-combo-no-delivery.sql.
  */
 
 const semComentario = (sql) => sql.replace(/\r/g, "").split("\n").map((l) => l.replace(/--.*$/, "")).join("\n");
@@ -30,7 +30,7 @@ function corpo(nomeFuncao) {
   return sql.slice(inicio, fim < 0 ? sql.length : fim);
 }
 
-describe("Combo no delivery próprio (20270222)", () => {
+describe("Combo no delivery próprio (20270305)", () => {
   const indisponivel = corpo("combo_indisponivel");
   const cardapio = corpo("cardapio_publico");
 

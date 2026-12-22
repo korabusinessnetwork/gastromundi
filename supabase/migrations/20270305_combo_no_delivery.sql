@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270222 · Combo no delivery próprio: subproduto, chave do site, foto
+-- 20270305 · Combo no delivery próprio: subproduto, chave do site, foto
 --
 -- A 20270204 (revisão do delivery) já pôs o combo flexível na vitrine, os
 -- grupos de escolha do combo no site e no pedido, e a lista do que vem no
@@ -19,13 +19,15 @@
 --    cada estabelecimento só o seu) já é a regra certa para elas.
 -- 2. combo_indisponivel: a definição da 20270204 mais duas condições, o
 --    combo fora do site e o subproduto sumido ou desativado.
--- 3. cardapio_publico: a definição da 20270207 (a 20270204 com o OFFSET 0
---    no subselect dos produtos) mais 'foto_url' e 'descricao' em cada
---    combo. A vitrine já lia os dois campos.
+-- 3. cardapio_publico: a definição da 20270302 (a 20270207, com o OFFSET 0
+--    no subselect dos produtos, mais produto_acabou e combo_acabou) mais
+--    'foto_url' e 'descricao' em cada combo. A vitrine já lia os dois
+--    campos.
 --
--- Esta migration nasceu como 20270206 e foi renumerada para 20270222 ao
--- juntar a main, que ganhou outra 20270206 e a 20270207 (que redefine
--- cardapio_publico). Partir da 20270207 é o que mantém o OFFSET 0.
+-- Esta migration nasceu como 20270206, foi renumerada para 20270222 e
+-- depois para 20270305 ao juntar a main, que ganhou outra 20270206, outra
+-- 20270222 e redefiniu cardapio_publico na 20270207 e na 20270302. Partir
+-- da 20270302 é o que mantém o OFFSET 0 e o "acabou" da cozinha.
 --
 -- criar_pedido_delivery não muda: ele já consulta combo_indisponivel, e a
 -- recusa passa a valer para as duas condições novas sozinha.
@@ -114,9 +116,9 @@ COMMENT ON FUNCTION public.combo_indisponivel(uuid, uuid) IS
 REVOKE EXECUTE ON FUNCTION public.combo_indisponivel(uuid, uuid) FROM PUBLIC, anon, authenticated;
 
 -- ── 3. O cardápio: o combo com foto e descrição ────────────────────
--- Vem de 20270207 (a última definição, que é a 20270204 com o OFFSET 0 no
--- subselect dos produtos). Só entram 'foto_url' e 'descricao' no objeto de
--- cada combo, aparados e nulos quando em branco
+-- Vem de 20270302 (a última definição: a 20270207 com o OFFSET 0 no
+-- subselect dos produtos, mais produto_acabou e combo_acabou). Só entram
+-- 'foto_url' e 'descricao' no objeto de cada combo, aparados e nulos quando em branco
 -- (a vitrine troca a descrição vazia pelo que vem no combo).
 CREATE OR REPLACE FUNCTION public.cardapio_publico(p_slug text)
 RETURNS jsonb
@@ -189,6 +191,7 @@ BEGIN
           ON pd.produto_id = p.id AND pd.tenant_id = v_tenant
         WHERE p.tenant_id = v_tenant
           AND p.active
+          AND NOT public.produto_acabou(p.id, v_tenant)
           AND pd.disponivel
           AND NOT public.categoria_interna(p.category)
           AND COALESCE(p.price, 0) > 0
@@ -237,6 +240,7 @@ BEGIN
       FROM public.combos cb
       WHERE cb.tenant_id = v_tenant AND cb.ativo
         AND NOT public.combo_indisponivel(cb.id, v_tenant)
+        AND NOT public.combo_acabou(cb.id, v_tenant)
         AND COALESCE(cb.preco_total, 0) > 0
     ), '[]'::jsonb)
   ) INTO v_result;
@@ -280,8 +284,10 @@ BEGIN
      OR position('''inclui''' in v_cardapio) = 0
      OR position('ge.combo_id = cb.id' in v_cardapio) = 0
      OR position('public.combo_indisponivel(cb.id, v_tenant)' in v_cardapio) = 0
-     OR position('OFFSET 0' in v_cardapio) = 0 THEN
-    RAISE EXCEPTION 'cardapio_publico perdeu a foto, a descrição, o que vem no combo, os grupos ou o OFFSET 0.';
+     OR position('OFFSET 0' in v_cardapio) = 0
+     OR position('public.produto_acabou(p.id, v_tenant)' in v_cardapio) = 0
+     OR position('public.combo_acabou(cb.id, v_tenant)' in v_cardapio) = 0 THEN
+    RAISE EXCEPTION 'cardapio_publico perdeu a foto, a descrição, o que vem no combo, os grupos, o OFFSET 0 ou o que acabou na cozinha.';
   END IF;
 
   IF public.combo_indisponivel(gen_random_uuid(), gen_random_uuid()) IS NOT TRUE
@@ -300,4 +306,4 @@ END
 $conf$;
 
 -- ── Referência do vigia do banco ──────────────────────────────────
-SELECT public.vigia_aceitar('20270222_combo_no_delivery');
+SELECT public.vigia_aceitar('20270305_combo_no_delivery');

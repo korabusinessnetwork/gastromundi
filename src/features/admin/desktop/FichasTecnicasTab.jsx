@@ -17,22 +17,27 @@ import DeleteConfirm from "./DeleteConfirm";
 import CardBtn from "./CardBtn";
 import EmptyMsg from "./EmptyMsg";
 import AddBtn from "./AddBtn";
-import { uid, fmtR, FICHA_VAZIA, ING_VAZIO } from "./apoio";
+import { uid, fmtR, FICHA_VAZIA, ING_VAZIO, LISTA_SEM_LEITURA } from "./apoio";
 import { nomeBateComBusca } from "@/lib/busca";
+import { useCustoDaUltimaCompra } from "@/features/admin/hooks/useCustoDaUltimaCompra";
 import "./FichasTecnicasTab.css";
 
-export default function FichasTecnicasTab({ fichas, products, estoque, onSave, onDelete }) {
+export default function FichasTecnicasTab({ fichas, semLeitura, products, estoque, onSave, onDelete }) {
   const { width: vw } = useResponsive();
   const isNarrow = vw < 640;
   const [form,        setForm]        = useState(null);
+  // A ficha como estava ao abrir a janela (`null` na ficha nova): é por ela que
+  // se percebe que outro aparelho mudou a mesma ficha enquanto isso.
+  const [original,    setOriginal]    = useState(null);
   const [saving,      setSaving]      = useState(false);
-  const [deleteId,    setDeleteId]    = useState(null);
+  const [aExcluir,    setAExcluir]    = useState(null);
+  const [excluindo,   setExcluindo]   = useState(false);
   // Recusa do banco aparece dentro da janela aberta (varredura de 2026-12-16,
   // item 6). Some ao abrir outra janela ou fechar esta.
-  const [erro, setErro] = useState("");
+  const [recusa, setRecusa] = useState(null);
   const [erroExcluir, setErroExcluir] = useState("");
-  useEffect(() => { setErro(""); }, [form?.id]);
-  useEffect(() => { setErroExcluir(""); }, [deleteId]);
+  useEffect(() => { setRecusa(null); }, [form?.id]);
+  useEffect(() => { setErroExcluir(""); }, [aExcluir]);
   const [busca,          setBusca]          = useState("");
   const [buscaPrato,     setBuscaPrato]     = useState("");
   const [showPratoDD,    setShowPratoDD]    = useState(false);
@@ -41,8 +46,8 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
   const buscaRef     = useRef(null);
   const buscaPratoRef = useRef(null);
 
-  const abrirNova   = () => { setForm({ ...FICHA_VAZIA, id: uid() }); setBusca(""); setBuscaPrato(""); setShowPratoDD(false); setCatFiltroIng("Todos"); setShowFiltroIng(false); };
-  const abrirEditar = (f) => { setForm({ ...f, ingredientes: comUid(f.ingredientes ?? []) }); setBusca(""); setBuscaPrato(""); setShowPratoDD(false); setCatFiltroIng("Todos"); setShowFiltroIng(false); };
+  const abrirNova   = () => { setOriginal(null); setForm({ ...FICHA_VAZIA, id: uid() }); setBusca(""); setBuscaPrato(""); setShowPratoDD(false); setCatFiltroIng("Todos"); setShowFiltroIng(false); };
+  const abrirEditar = (f) => { setOriginal(f); setForm({ ...f, ingredientes: comUid(f.ingredientes ?? []) }); setBusca(""); setBuscaPrato(""); setShowPratoDD(false); setCatFiltroIng("Todos"); setShowFiltroIng(false); };
   const fechar      = () => { setForm(null); setBusca(""); setBuscaPrato(""); setShowPratoDD(false); setCatFiltroIng("Todos"); setShowFiltroIng(false); };
   const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -52,16 +57,20 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
     ingredientes: f.ingredientes.map((ing, idx) => idx === i ? { ...ing, [k]: v } : ing),
   }));
 
-  // Adiciona produto do estoque como ingrediente
+  const { preencherCusto, mudarUnidade, recadoDaCompra } = useCustoDaUltimaCompra(setForm);
+
+  // Adiciona produto do estoque como ingrediente, já com o custo da última compra
   const adicionarDoProduto = (produto) => {
+    const linha = novoUid();
     const unidadePadrao = produto.unidade_consumo ?? produto.unidade_estoque ?? produto.unidade ?? "un";
     setForm(f => ({
       ...f,
       ingredientes: [
         ...f.ingredientes,
-        { ...ING_VAZIO, uid: novoUid(), produtoId: produto.id, nome: produto.name, unidade: unidadePadrao },
+        { ...ING_VAZIO, uid: linha, produtoId: produto.id, nome: produto.name, unidade: unidadePadrao },
       ],
     }));
+    preencherCusto(linha, produto);
     if (buscaRef.current) buscaRef.current.focus();
   };
 
@@ -105,39 +114,44 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
   const custoTotal  = (form?.ingredientes ?? []).reduce((s, ing) => s + (parseFloat(ing.qtd) || 0) * (parseFloat(ing.custoUnit) || 0), 0);
   const custoPorcao = custoTotal / (parseFloat(form?.rendimento) || 1);
 
-  const salvar = async () => {
+  const salvar = async (comoNovo = false) => {
     if (!form?.produtoId) return;
     setSaving(true);
-    setErro("");
+    setRecusa(null);
     // O `uid` das linhas é chave de renderização: o destino aqui é um jsonb livre,
     // que aceitaria o campo calado e o devolveria como se fosse dado da ficha.
-    const nova = [...fichas.filter(f => f.id !== form.id), { ...form, ingredientes: listaSemUid(form.ingredientes ?? []) }];
+    const depois = { ...form, ingredientes: listaSemUid(form.ingredientes ?? []) };
     // Fecha só quando gravou. Antes o modal fechava mesmo com o banco
     // recusando, e a ficha inteira que o usuário digitou ia embora com ele.
-    const { error, mensagem } = await onSave("fichas_tecnicas", nova);
+    const { error, mensagem, motivo } = await onSave("fichas_tecnicas", { antes: comoNovo ? null : original, depois });
     setSaving(false);
-    if (error) { setErro(mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo."); return; }
+    if (error) { setRecusa({ motivo, mensagem: mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo." }); return; }
     fechar();
   };
 
   const excluir = async () => {
     setErroExcluir("");
-    const { error, mensagem } = await onDelete("fichas_tecnicas", fichas.filter(f => f.id !== deleteId));
+    setExcluindo(true);
+    const { error, mensagem } = await onDelete("fichas_tecnicas", aExcluir);
+    setExcluindo(false);
     if (error) { setErroExcluir(mensagem ?? "Não deu para excluir. Nada foi apagado, tente de novo."); return; }
-    setDeleteId(null);
+    setAExcluir(null);
   };
+
+  // Sem a leitura, "0 cadastrados" diria que tudo sumiu.
+  const naoCarregou = semLeitura && fichas.length === 0;
 
   return (
     <div>
       <div className="admin__aba-header">
         <div className="admin__aba-contagem">
-          {fichas.length} ficha{fichas.length !== 1 ? "s" : ""} cadastrada{fichas.length !== 1 ? "s" : ""}
+          {!naoCarregou && <>{fichas.length} ficha{fichas.length !== 1 ? "s" : ""} cadastrada{fichas.length !== 1 ? "s" : ""}</>}
         </div>
         <AddBtn onClick={abrirNova} label="Nova Ficha" />
       </div>
 
       {fichas.length === 0 ? (
-        <EmptyMsg icon={LuClipboardList} msg="Nenhuma ficha técnica cadastrada" />
+        <EmptyMsg icon={LuClipboardList} msg={naoCarregou ? LISTA_SEM_LEITURA : "Nenhuma ficha técnica cadastrada"} />
       ) : (
         <div className="fichas-tab__grid">
           {fichas.map(f => {
@@ -159,7 +173,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
                   </div>
                   <div className="fichas-tab__card-acoes">
                     <CardBtn onClick={() => abrirEditar(f)}><LuPencil size={12} /></CardBtn>
-                    <CardBtn onClick={() => setDeleteId(f.id)}><LuTrash2 size={12} /></CardBtn>
+                    <CardBtn onClick={() => setAExcluir(f)}><LuTrash2 size={12} /></CardBtn>
                   </div>
                 </div>
 
@@ -267,10 +281,12 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
 
       {/* Modal da Ficha */}
       {form && (
-        <ModalBase erro={erro}
-          title={fichas.find(f => f.id === form.id) ? "Editar Ficha Técnica" : "Nova Ficha Técnica"}
+        <ModalBase
+          recusa={recusa}
+          onCadastrarComoNovo={() => salvar(true)}
+          title={original ? "Editar Ficha Técnica" : "Nova Ficha Técnica"}
           onClose={fechar}
-          onSave={salvar}
+          onSave={() => salvar()}
           saving={saving}
           width={860}
         >
@@ -359,6 +375,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
                   // Sempre usa dados atuais do produto vinculado
                   const prodVinc   = ing.produtoId ? products.find(p => p.id === ing.produtoId) : null;
                   const nomeChip   = prodVinc?.name  ?? ing.nome;
+                  const recado     = recadoDaCompra(ing);
                   return (
                   <div key={ing.uid} className={`fichas-tab__ing-grade fichas-tab__ing-grade--item${isNarrow ? " fichas-tab__ing-grade--estreito" : ""}`}>
                     {/* Nome — chip se vinculado, input se manual */}
@@ -381,7 +398,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
                       className="fichas-tab__ing-input fichas-tab__ing-input--centro"
                     />
                     <input
-                      value={ing.unidade} onChange={e => setIng(i, "unidade", e.target.value)}
+                      value={ing.unidade} onChange={e => mudarUnidade(ing.uid, e.target.value)}
                       placeholder="un"
                       className="fichas-tab__ing-input fichas-tab__ing-input--centro"
                     />
@@ -395,6 +412,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
                     <button aria-label="Remover" onClick={() => removeIng(i)} className="fichas-tab__btn-remover-ing">
                       <LuX size={12} />
                     </button>
+                    {recado && <div role="status" className="fichas-tab__ing-compra">{recado}</div>}
                   </div>
                   );
                 })}
@@ -523,10 +541,10 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
         </ModalBase>
       )}
 
-      {deleteId && (
-        <DeleteConfirm erro={erroExcluir}
-          msg={<><strong>{fichas.find(f => f.id === deleteId)?.nome}</strong> será removida permanentemente.</>}
-          onCancel={() => setDeleteId(null)}
+      {aExcluir && (
+        <DeleteConfirm erro={erroExcluir} excluindo={excluindo}
+          msg={<><strong>{aExcluir.nome}</strong> será removida permanentemente.</>}
+          onCancel={() => setAExcluir(null)}
           onConfirm={excluir}
         />
       )}
