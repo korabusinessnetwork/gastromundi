@@ -31,6 +31,14 @@ vi.mock("./CertificadoDigital", async () => {
   };
 });
 vi.mock("@/context/AppContext", () => ({ useSessao: () => ({ currentUser: { role: "admin" } }) }));
+// Rodada 241: o quadro Emissor de notas roda de verdade; só a camada de dados
+// é simulada. O padrão é Direto na Sefaz.
+const { emissorSim } = vi.hoisted(() => ({ emissorSim: { atual: null } }));
+vi.mock("@/features/fiscal/dados/provedorFiscal", () => ({
+  situacaoDoProvedor: () => Promise.resolve({ data: emissorSim.atual, error: null }),
+  cadastrarNoEmissor: vi.fn(),
+}));
+const SEFAZ = { disponivel: true, provedor: "sefaz", situacao: null, mensagem: null, atualizadoEm: null, ambiente: 2 };
 
 import PainelFiscal from "./PainelFiscal";
 
@@ -56,6 +64,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   buscarConfigFiscal.mockResolvedValue({ data: null, error: null });
   fichaCert.atual = null;
+  emissorSim.atual = SEFAZ;
   salvarConfigFiscal.mockResolvedValue({ data: {}, error: null });
 });
 
@@ -168,5 +177,41 @@ describe("<PainelFiscal>, configuração fiscal do tenant (Leva 13)", () => {
     expect(screen.getByText(/Gere um CSC para homologação/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "A empresa é isenta de IE" }));
     expect(screen.getByLabelText(/^Inscrição Estadual/)).toHaveValue("ISENTO");
+  });
+
+  describe("emissor de notas (rodada 241)", () => {
+    const configPronta = {
+      cnpj: "11222333000181", ie: "1234567", csc_id: "1", razao_social: "BAR DO ZE LTDA", uf: "RS",
+      codigo_municipio: "4314902", municipio: "PORTO ALEGRE", logradouro: "RUA A", numero_end: "1",
+      bairro: "CENTRO", cep: "90020000", crt: 1, ambiente: 2, serie: 1, ativo: false,
+      url_autorizacao: "https://x", url_qrcode: "https://y",
+    };
+    beforeEach(() => {
+      fichaCert.atual = { titular: "BAR DO ZE LTDA", cnpj: "11222333000181", valido_ate: "2099-12-01", tem_csc: true };
+      buscarConfigFiscal.mockResolvedValue({ data: configPronta, error: null });
+    });
+
+    it("Direto na Sefaz: o quadro diz por onde emite e a situação segue pronta", async () => {
+      render(<PainelFiscal />);
+      expect(await screen.findByText("Direto na Sefaz")).toBeInTheDocument();
+      expect(await screen.findByText("Tudo pronto para emitir")).toBeInTheDocument();
+      expect(screen.queryByText("Cadastro no emissor de notas")).toBeNull();
+    });
+
+    it("Brasil NFe sem cadastro: a situação acrescenta o cadastro no emissor e o botão fica ativo", async () => {
+      emissorSim.atual = { ...SEFAZ, provedor: "brasilnfe", situacao: "nao_cadastrada" };
+      render(<PainelFiscal />);
+      expect(await screen.findByText("Cadastro no emissor de notas")).toBeInTheDocument();
+      expect(screen.getByText("Situação da nota fiscal")).toBeInTheDocument();
+      expect(screen.queryByText("Tudo pronto para emitir")).toBeNull();
+      expect(screen.getByRole("button", { name: "Cadastrar no emissor" })).not.toBeDisabled();
+    });
+
+    it("Brasil NFe cadastrado: nada falta", async () => {
+      emissorSim.atual = { ...SEFAZ, provedor: "brasilnfe", situacao: "cadastrada" };
+      render(<PainelFiscal />);
+      expect(await screen.findByText("Cadastro no emissor de notas")).toBeInTheDocument();
+      expect(await screen.findByText("Tudo pronto para emitir")).toBeInTheDocument();
+    });
   });
 });

@@ -108,3 +108,77 @@ describe("validarConfigFiscal, obrigatórios e formatos", () => {
     expect(validarConfigFiscal({ ...base(), csc_id: "abc" }).erros.csc_id).toBeTruthy();
   });
 });
+
+// ── Rodada 241: emissor de notas por provedor ──────────────────────────
+import { oQueFaltaParaEmitir, oQueFaltaParaCadastrarNoEmissor, passoDoEmissor } from "./validarConfigFiscal";
+
+const CONFIG_PRONTA = {
+  cnpj: "11222333000181", razao_social: "Zé Lanches LTDA", ie: "1234567", csc_id: "1",
+  codigo_municipio: "4314902", municipio: "Porto Alegre", logradouro: "Rua das Flores",
+  bairro: "Centro", cep: "90000000", url_autorizacao: "https://a", url_qrcode: "https://q",
+};
+const CERT_OK = { tem_certificado: true, tem_csc: true };
+
+describe("oQueFaltaParaEmitir com o emissor de notas", () => {
+  it("sem emissor informado, igual a antes (Direto na Sefaz)", () => {
+    expect(oQueFaltaParaEmitir(CONFIG_PRONTA, CERT_OK)).toEqual([]);
+    expect(oQueFaltaParaEmitir(CONFIG_PRONTA, CERT_OK, { provedor: "sefaz", situacao: null })).toEqual([]);
+  });
+
+  it("Brasil NFe ainda não cadastrado: acrescenta o cadastro no emissor", () => {
+    const falta = oQueFaltaParaEmitir(CONFIG_PRONTA, CERT_OK, { provedor: "brasilnfe", situacao: "nao_cadastrada" });
+    expect(falta).toEqual([{ chave: "emissor", texto: "Cadastrar o estabelecimento no emissor de notas." }]);
+  });
+
+  it("Brasil NFe com cadastro recusado também pede o cadastro", () => {
+    const falta = oQueFaltaParaEmitir(CONFIG_PRONTA, CERT_OK, { provedor: "brasilnfe", situacao: "recusada" });
+    expect(falta.map((f) => f.chave)).toEqual(["emissor"]);
+  });
+
+  it("Brasil NFe cadastrado: nada a acrescentar", () => {
+    expect(oQueFaltaParaEmitir(CONFIG_PRONTA, CERT_OK, { provedor: "brasilnfe", situacao: "cadastrada" })).toEqual([]);
+  });
+
+  it("o item do emissor vem depois do que falta da Sefaz", () => {
+    const falta = oQueFaltaParaEmitir({ ...CONFIG_PRONTA, ie: "" }, CERT_OK, { provedor: "brasilnfe", situacao: "nao_cadastrada" });
+    expect(falta.map((f) => f.chave)).toEqual(["ie", "emissor"]);
+  });
+});
+
+describe("oQueFaltaParaCadastrarNoEmissor", () => {
+  const agora = new Date("2026-12-22T12:00:00Z");
+  const ficha = { valido_ate: "2027-06-01T00:00:00Z", tem_csc: true };
+
+  it("com certificado válido, senha do CSC e IE, nada falta", () => {
+    expect(oQueFaltaParaCadastrarNoEmissor({ ie: "123" }, ficha, agora)).toEqual([]);
+  });
+
+  it("sem certificado, sem senha do CSC e sem IE, diz as três coisas", () => {
+    const falta = oQueFaltaParaCadastrarNoEmissor({ ie: "" }, null, agora);
+    expect(falta.map((f) => f.chave)).toEqual(["certificado", "csc", "ie"]);
+  });
+
+  it("certificado vencido conta como faltando, com a frase de trocar", () => {
+    const falta = oQueFaltaParaCadastrarNoEmissor({ ie: "123" }, { ...ficha, valido_ate: "2026-01-01T00:00:00Z" }, agora);
+    expect(falta).toHaveLength(1);
+    expect(falta[0].chave).toBe("certificado");
+    expect(falta[0].texto).toMatch(/venceu/);
+  });
+
+  it("IE ISENTO conta como informada", () => {
+    expect(oQueFaltaParaCadastrarNoEmissor({ ie: "ISENTO" }, ficha, agora)).toEqual([]);
+  });
+});
+
+describe("passoDoEmissor", () => {
+  it("Direto na Sefaz ou sem informação: não há passo", () => {
+    expect(passoDoEmissor(null)).toBeNull();
+    expect(passoDoEmissor({ provedor: "sefaz" })).toBeNull();
+  });
+
+  it("Brasil NFe: o passo diz se está cadastrado", () => {
+    expect(passoDoEmissor({ provedor: "brasilnfe", situacao: "cadastrada" })).toMatchObject({ chave: "emissor", feito: true });
+    expect(passoDoEmissor({ provedor: "brasilnfe", situacao: "nao_cadastrada" })).toMatchObject({ chave: "emissor", feito: false });
+    expect(passoDoEmissor({ provedor: "brasilnfe", situacao: "recusada", mensagem: "IE inválida" }).detalhe).toMatch(/IE inválida/);
+  });
+});
