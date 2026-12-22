@@ -8,9 +8,12 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
 Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que o Pix, o Acabou e o Pedir de
 novo ficam invisíveis até cada uma entrar.
 
-1. **Antes da `20270304`, uma consulta só de leitura** (specs/pix-no-valor-certo.md, seção 8): lista o estabelecimento sem
+1. **[feito em 2026-12-22, com a sua autorização, depois do deploy do app: vazia, os 2 restaurantes têm administrador ativo com
+   conta]** **Antes da `20270304`, uma consulta só de leitura** (specs/pix-no-valor-certo.md, seção 8): lista o estabelecimento sem
    administrador ativo com conta de acesso. O esperado é vir vazia.
-2. **Aplicar, nesta ordem:** `20270304_so_admin_ativo_mexe_em_usuarios`, `20270301_chave_pix_do_estabelecimento`,
+2. **[feito em 2026-12-22, com a sua autorização; conferido: as funções iguais às das migrations, uma versão de cada, as três
+   tabelas novas com RLS e isolamento, sem gravação direta, as seis travas do administrador, o cardápio online dos 2
+   restaurantes com a mesma resposta de antes, o vigia sem diferença e com as quatro registradas]** **Aplicar, nesta ordem:** `20270304_so_admin_ativo_mexe_em_usuarios`, `20270301_chave_pix_do_estabelecimento`,
    `20270302_produto_acabou` e `20270303_pedir_de_novo`.
 3. **Pix:** cadastrar a chave em Configurações, Meios de Pagamento, e pagar o QR Code de teste de R$ 0,01 no aplicativo do
    banco antes de confiar. Nenhum pagamento de verdade foi feito na construção.

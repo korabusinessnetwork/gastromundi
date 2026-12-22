@@ -1,3 +1,13 @@
+## Merge das rodadas 230 a 236 e migrations 20270301 a 20270304 aplicadas em produção, 2026-12-22
+- PR #326 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então, com outra
+  autorização dele, as quatro migrations foram aplicadas, cada uma em transação única, na ordem 20270304, 20270301,
+  20270302 e 20270303.
+- Antes: as duas consultas da seção 8 de specs/pix-no-valor-certo.md vazias, nenhum objeto novo no banco, as funções que
+  seriam trocadas iguais às do repositório, vigia sem diferença, último aceite a 20270222.
+- Depois: só o esperado mudou em cada aceite do vigia; as 14 funções iguais às das migrations e com uma versão de cada;
+  chave_pix, chave_pix_trocas e produtos_em_falta com RLS, a RESTRICTIVE de isolamento e só leitura para quem está
+  logado, vazias; as seis travas do administrador; o cardápio online dos 2 restaurantes com a mesma resposta de antes.
+- Falta o dono: recarregar cada caixa e celular, cadastrar a chave Pix e pagar o QR Code de teste de R$ 0,01.
 ## Rodadas 230 a 236, cinco novidades e dois consertos em paralelo, 2026-12-22
 - Origem: análise de novidades pedida pelo dono (42 ideias, 12 finalistas); ele mandou construir as cinco primeiras em
   paralelo e incluiu os dois consertos achados no caminho. Decisão 056.
