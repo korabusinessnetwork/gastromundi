@@ -8,6 +8,7 @@ import { LIMITE_SANGRIA_PADRAO, limiteSangriaValido } from "@/features/caixa/reg
 import { MODO_PDV_PADRAO, modoPdvValido, modoPdvFoiEscolhido, PERCENTUAL_TAXA_PADRAO, percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 import { salvarSnapshot, lerSnapshot } from "@/lib/offline/snapshot";
 import { METODOS_PADRAO } from "@/features/pdv/regras/pagamento";
+import { jarvasParaValido } from "@/features/jarvas/regras/quemUsaOJarvas";
 
 /**
  * Dono do estado da configuração do estabelecimento (tarefa 2.9 do plano de
@@ -56,6 +57,11 @@ export function ConfigProvider({ tenantIdRef, children }) {
   // fosse `false`, a bridge ligaria meio segundo depois do login e o ciclo
   // piscaria; se fosse `true`, quem não tem a Ponte veria erro de conexão.
   const [ponteLocalAtiva,    setPonteLocalAtivaLocal]    = useState(null);
+  // Quem usa o Jarvas neste estabelecimento (20270227): "todos" ou
+  // "gerencia". Nasce `null`, "ainda não sei": enquanto a config não chega,
+  // caixa e garçom não veem o Jarvas (a gerência não depende disto). Sem a
+  // chave gravada, a carga responde "todos", o padrão que o dono escolheu.
+  const [jarvasPara,         setJarvasParaLocal]         = useState(null);
 
   // ── Ajustes (otimistas, desfeitos se o banco recusar) ──────────
   const { aindaComQuemPediu } = useOffline();
@@ -166,6 +172,15 @@ export function ConfigProvider({ tenantIdRef, children }) {
     return gravarConfig("taxa_servico_percentual", n, () => setPercentualTaxaLocal(anterior));
   };
 
+  // Quem usa o Jarvas: a gerência grava (a regra de acesso da config recusa o
+  // caixa), e o banco confere a mesma escolha antes de cada pergunta.
+  const setJarvasPara = async (val) => {
+    const anterior = jarvasPara;
+    const para = jarvasParaValido(val);
+    setJarvasParaLocal(para);
+    return gravarConfig("jarvas_para", para, () => setJarvasParaLocal(anterior));
+  };
+
   // ── Carga (só o AppProvider chama) ──────────────────────────────
   /** Linhas `{ key, value }` de `config`, como vêm da abertura. */
   const hidratarDaCarga = (configData) => {
@@ -204,6 +219,9 @@ export function ConfigProvider({ tenantIdRef, children }) {
     // (sai do "ainda não sei" para um `false` explícito).
     const ponteAtiva = configData.find(c => c.key === "ponte_local_ativa");
     setPonteLocalAtivaLocal(ponteAtiva?.value === true || ponteAtiva?.value === "true");
+    // Chave ausente também é resposta: o padrão, toda a equipe (20270227).
+    const para = configData.find(c => c.key === "jarvas_para");
+    setJarvasParaLocal(jarvasParaValido(para?.value));
   };
 
   /** O bloco `config` da cópia offline (snapshot). */
@@ -239,6 +257,7 @@ export function ConfigProvider({ tenantIdRef, children }) {
   const setLimiteSangriaEstavel      = useFuncaoEstavel(setLimiteSangria);
   const setModoPdvEstavel            = useFuncaoEstavel(setModoPdv);
   const setPercentualTaxaEstavel     = useFuncaoEstavel(setPercentualTaxa);
+  const setJarvasParaEstavel         = useFuncaoEstavel(setJarvasPara);
   const pularEquipeEstavel           = useFuncaoEstavel(pularEquipe);
   const hidratarDaCargaEstavel       = useFuncaoEstavel(hidratarDaCarga);
   const hidratarDoSnapshotEstavel    = useFuncaoEstavel(hidratarDoSnapshot);
@@ -248,6 +267,8 @@ export function ConfigProvider({ tenantIdRef, children }) {
     ponteEndereco, ponteLocalAtiva, diasAlertaValidade, limiteSangria, modoPdv, percentualTaxa,
     configLidaDe, modoPdvConfirmado, equipePulada, caixaNuncaAberto,
     pularEquipe: pularEquipeEstavel,
+    jarvasPara,
+    setJarvasPara: setJarvasParaEstavel,
     setModoPdv: setModoPdvEstavel,
     setPercentualTaxa: setPercentualTaxaEstavel,
     setMeiosPagamento: setMeiosPagamentoEstavel,
@@ -263,7 +284,7 @@ export function ConfigProvider({ tenantIdRef, children }) {
     setMetodosTefEstavel, setTaxaServicoEstavel, setPonteEnderecoEstavel, setPonteLocalAtivaEstavel,
     setDiasAlertaValidadeEstavel, setLimiteSangriaEstavel, modoPdv, percentualTaxa,
     setModoPdvEstavel, setPercentualTaxaEstavel, configLidaDe, modoPdvConfirmado, equipePulada,
-    caixaNuncaAberto, pularEquipeEstavel]);
+    caixaNuncaAberto, pularEquipeEstavel, jarvasPara, setJarvasParaEstavel]);
 
   const valorCarga = useMemo(() => ({
     hidratarDaCarga: hidratarDaCargaEstavel,

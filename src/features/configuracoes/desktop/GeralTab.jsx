@@ -4,6 +4,7 @@ import { useConfig } from "@/context/AppContext";
 import { LIMITE_SANGRIA_PADRAO } from "@/features/caixa/regras/caixaMovimentos";
 import { ATENDIMENTOS, PERCENTUAL_TAXA_MAXIMO, rotuloPercentual } from "@/features/pdv/regras/modoPdv";
 import { NAO_DEU_PARA_SALVAR } from "@/features/configuracoes/regras/primeirosPassos";
+import QuemUsaOJarvas from "./QuemUsaOJarvas";
 import "./GeralTab.css";
 
 export default function GeralTab({ sz }) {
@@ -205,6 +206,10 @@ export default function GeralTab({ sz }) {
           </button>
         </div>
       </div>
+
+      {/* 20270227: toda a equipe ou só a gerência com o Jarvas, escolha do
+          estabelecimento; só aparece no plano que tem o Jarvas. */}
+      <QuemUsaOJarvas />
     </div>
   );
 }

@@ -1,0 +1,15 @@
+/* Quem pode usar o Jarvas (20270227): o cartão usa os estilos da aba Geral
+   (geral-tab__card, geral-tab__modos); aqui só as linhas de apoio. */
+.quem-usa-jarvas__nota {
+  margin-top: 8px;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.quem-usa-jarvas__erro {
+  margin-top: 8px;
+  color: var(--gm-red);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}

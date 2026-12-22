@@ -4,7 +4,9 @@ import { supabase } from "@/lib/supabase";
  * Cliente do assistente conversacional do Jarvas (fase 5).
  * Chama a Edge Function `jarvas-assistente`, que agrega os dados do
  * negócio no servidor e consulta o LLM — a chave da API nunca chega aqui.
- * Disponível apenas para admin/gerente (a function valida o role).
+ * Disponível para quem o estabelecimento deixa usar o Jarvas: a gerência e,
+ * com "Toda a equipe" (20270227), caixa e garçom; a function e o banco
+ * conferem o cargo e a permissão.
  */
 
 const EDGE_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/jarvas-assistente`;

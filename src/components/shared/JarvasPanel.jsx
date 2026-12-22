@@ -1,11 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { useSessao, useCatalogo, useComandas } from "@/context/AppContext";
+import { useSessao, useCatalogo, useComandas, useConfig } from "@/context/AppContext";
 import { assinarInsightsJarvas } from "@/features/jarvas/dados/insights";
 import { buscarInsights, atualizarStatusInsight } from "@/features/jarvas/dados/jarvas";
 import { useConversaDoJarvas } from "@/features/jarvas/hooks/useConversaDoJarvas";
 import { estabelecimentoDaSessao } from "@/features/jarvas/dados/painelDoJarvas";
-import { podeVerOJarvas, podeCadastrarCardapio } from "@/features/jarvas/regras/acessoAoJarvas";
+import { podeVerOJarvas, podeCadastrarCardapio, permissoesDaConversa } from "@/features/jarvas/regras/acessoAoJarvas";
+import { veAvisosDoJarvas } from "@/features/jarvas/regras/quemUsaOJarvas";
 import ConversaDoJarvas from "@/features/jarvas/desktop/ConversaDoJarvas";
 import TutoriaisDoJarvas from "@/features/jarvas/desktop/TutoriaisDoJarvas";
 import ImportarCardapio from "@/features/jarvas/desktop/ImportarCardapio";
@@ -26,6 +27,12 @@ import "./JarvasPanel.css";
  * pelo PDF (rodada 218) abre daqui, para quem pode cadastrar. Enquanto o
  * estabelecimento carrega, o sino não aparece (ajuste 1 da revisão), nem com o
  * estabelecimento de quem saiu quando entra alguém de outro (ajuste 2).
+ *
+ * 20270227: quando o estabelecimento deixa o Jarvas para toda a equipe
+ * (Configurações, Geral), caixa e garçom também veem o botão, que abre direto
+ * nas perguntas prontas e na conversa, com a aba Tutoriais ao lado (é de graça
+ * e não usa a IA). Os avisos são de gestão: para eles não há aba Avisos,
+ * contador nem leitura dos avisos.
  */
 
 // A cor de cada severidade mora em JarvasPanel.css (jarvas-insight--<severidade>).
@@ -39,6 +46,11 @@ const ROTA_ACAO = {
   abrir_financeiro: "/app/financeiro",
 };
 
+// As abas do painel: a gerência vê os avisos; caixa e garçom, com o Jarvas
+// liberado para toda a equipe, veem a conversa e os tutoriais (20270227).
+const ABAS_DA_GERENCIA = [["insights", "Avisos"], ["chat", "Perguntar ao Jarvas"], ["tutoriais", "Tutoriais"]];
+const ABAS_DA_EQUIPE = [["chat", "Perguntar ao Jarvas"], ["tutoriais", "Tutoriais"]];
+
 const tempoRelativo = (iso) => {
   const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
   if (min < 1) return "agora";
@@ -50,19 +62,23 @@ const tempoRelativo = (iso) => {
 
 export default function JarvasPanel() {
   const { currentUser, moduloHabilitado, tenant } = useSessao();
+  const { jarvasPara } = useConfig();
   const { products } = useCatalogo();
   const { pending } = useComandas();
   const navigate = useNavigate();
   const [aberto, setAberto] = useState(false);
   const [insights, setInsights] = useState([]);
   const [carregando, setCarregando] = useState(false);
-  const [aba, setAba] = useState("insights");
+  // Quem não é da gerência não tem a aba Avisos: abre direto na conversa.
+  const veAvisos = veAvisosDoJarvas(currentUser);
+  const abaInicial = veAvisos ? "insights" : "chat";
+  const [aba, setAba] = useState(abaInicial);
   const [cadastrandoCardapio, setCadastrandoCardapio] = useState(false);
   // O estabelecimento carregado só vale se for o da pessoa logada (ajuste 2 da
   // revisão): quem entra vindo de outro estabelecimento chega, por um instante,
   // com o plano do anterior. Lido a cada desenho porque o token troca no login
   // antes de a pessoa trocar na sessão.
-  const pode = podeVerOJarvas(currentUser, moduloHabilitado, tenant, currentUser && tenant ? estabelecimentoDaSessao() : null);
+  const pode = podeVerOJarvas(currentUser, moduloHabilitado, tenant, currentUser && tenant ? estabelecimentoDaSessao() : null, jarvasPara);
   const podeCadastrar = pode && podeCadastrarCardapio(currentUser, moduloHabilitado);
 
   // O computador do restaurante é compartilhado: quem entra depois não abre o
@@ -72,19 +88,32 @@ export default function JarvasPanel() {
   if (donoDoPainel !== pessoa) {
     setDonoDoPainel(pessoa);
     setAberto(false);
-    setAba("insights");
+    setAba(abaInicial);
     setCadastrandoCardapio(false);
     setInsights([]);
   }
+  // Os avisos só para quem os vê (20270227): a aba e a lista ficam vazias e
+  // nada é lido nem assinado para caixa e garçom. A aba Tutoriais é de todos
+  // que veem o Jarvas.
+  const comAvisos = pode && veAvisos;
+  const abas = veAvisos ? ABAS_DA_GERENCIA : ABAS_DA_EQUIPE;
+  const abaAtual = abas.some(([id]) => id === aba) ? aba : "chat";
+  // A conversa de caixa e garçom filtra as perguntas com a chave jarvas
+  // ligada, porque foi a escolha do estabelecimento que liberou o Jarvas.
+  const usuarioDaConversa = useMemo(
+    () => (currentUser ? { ...currentUser, permissions: permissoesDaConversa(currentUser) } : currentUser),
+    [currentUser],
+  );
 
   const conversa = useConversaDoJarvas({
-    usuario: currentUser,
+    usuario: usuarioDaConversa,
     tenantId: tenant?.id ?? null,
     moduloHabilitado,
     produtos: products,
     insights,
     comandas: pending,
-    ativo: pode && aberto && aba === "chat" && !cadastrandoCardapio,
+    ativo: pode && aberto && abaAtual === "chat" && !cadastrandoCardapio,
+    veAvisos,
   });
 
   const carregar = useCallback(async () => {
@@ -95,19 +124,19 @@ export default function JarvasPanel() {
   }, []);
 
   useEffect(() => {
-    if (pode) carregar();
-  }, [pode, currentUser, carregar]);
+    if (comAvisos) carregar();
+  }, [comAvisos, currentUser, carregar]);
 
   useEffect(() => {
-    if (pode && aberto) carregar();
-  }, [pode, aberto, carregar]);
+    if (comAvisos && aberto) carregar();
+  }, [comAvisos, aberto, carregar]);
 
   // ── Realtime: novos insights e mudanças de status entre dispositivos ──
   // O postgres_changes respeita RLS — cada operador só recebe os insights
   // que já poderia ver (ex.: estratégico só chega para gerente/admin).
   // Requer Realtime habilitado na tabela `jarvas_insights` (Database → Replication).
   useEffect(() => {
-    if (!pode) return;
+    if (!comAvisos) return;
     return assinarInsightsJarvas({
       aoInserir: (novo) => {
         setInsights(prev => prev.find(i => i.id === novo.id) ? prev : [novo, ...prev]);
@@ -120,11 +149,11 @@ export default function JarvasPanel() {
         );
       },
     });
-  }, [pode, currentUser]);
+  }, [comAvisos, currentUser]);
 
   if (!currentUser || !pode) return null;
 
-  const naoLidos = insights.filter((i) => i.status === "novo").length;
+  const naoLidos = veAvisos ? insights.filter((i) => i.status === "novo").length : 0;
 
   const mudarStatus = async (id, status) => {
     setInsights((prev) =>
@@ -138,7 +167,7 @@ export default function JarvasPanel() {
   // O botão da tela de origem de uma resposta pronta: a rota que já existe,
   // ou a aba Avisos do próprio painel.
   const irParaDestino = (destino) => {
-    if (destino?.aba) { setAba(destino.aba); return; }
+    if (destino?.aba) { if (abas.some(([id]) => id === destino.aba)) setAba(destino.aba); return; }
     if (!destino?.rota) return;
     setAberto(false);
     navigate(destino.rota);
@@ -156,7 +185,7 @@ export default function JarvasPanel() {
       {/* ── Sino flutuante ─────────────────────────────────────── */}
       <button
         onClick={() => setAberto((v) => !v)}
-        title="Jarvas, avisos e sugestões"
+        title={veAvisos ? "Jarvas, avisos e sugestões" : "Jarvas, perguntar"}
         className={`jarvas-bell${naoLidos > 0 ? " jarvas-bell--novos" : ""}`}
       >
         <LuSparkles size={22} />
@@ -181,7 +210,7 @@ export default function JarvasPanel() {
               <div className="jarvas-header__title">
                 Jarvas
                 <span className="jarvas-header__subtitle">
-                  avisos e sugestões
+                  {veAvisos ? "avisos e sugestões" : "perguntas sobre o sistema e o dia"}
                 </span>
               </div>
               <button aria-label="Fechar"
@@ -201,11 +230,11 @@ export default function JarvasPanel() {
 
             {!cadastrandoCardapio && (
               <div className="jarvas-tabs">
-                {[["insights", "Avisos"], ["chat", "Perguntar ao Jarvas"], ["tutoriais", "Tutoriais"]].map(([id, label]) => (
+                {abas.map(([id, label]) => (
                   <button
                     key={id}
                     onClick={() => setAba(id)}
-                    className={`jarvas-tabs__button${aba === id ? " jarvas-tabs__button--ativa" : ""}`}
+                    className={`jarvas-tabs__button${abaAtual === id ? " jarvas-tabs__button--ativa" : ""}`}
                   >
                     {label}
                   </button>
@@ -221,17 +250,17 @@ export default function JarvasPanel() {
             )}
 
             {/* ── Aba: tutoriais (pedido do dono, 2026-12-22) ────── */}
-            {!cadastrandoCardapio && aba === "tutoriais" && (
+            {!cadastrandoCardapio && abaAtual === "tutoriais" && (
               <TutoriaisDoJarvas tutoriais={conversa.tutoriais} onAbrir={conversa.abrirTutorial} />
             )}
 
             {/* ── Aba: conversa ─────────────────────────────────── */}
-            {!cadastrandoCardapio && aba === "chat" && (
+            {!cadastrandoCardapio && abaAtual === "chat" && (
               <ConversaDoJarvas conversa={conversa} onDestino={irParaDestino} />
             )}
 
             {/* Lista */}
-            {!cadastrandoCardapio && aba === "insights" && (
+            {!cadastrandoCardapio && abaAtual === "insights" && (
             <div className="jarvas-list">
               {carregando && insights.length === 0 && (
                 <div className="jarvas-list__loading">Carregando…</div>

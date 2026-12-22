@@ -3,8 +3,10 @@ import { varColor } from "@/lib/tema";
 
 /**
  * Gerência: admin ou gerente. É quem pode excluir cliente, ver documento,
- * pausar produto, autorizar sozinho e conversar com o Jarvas. Refatoração 4.9:
- * a conta estava escrita à mão em 11 lugares.
+ * pausar produto, autorizar sozinho e ver os avisos do Jarvas. Conversar com o
+ * Jarvas, desde a 20270227, depende também da escolha do estabelecimento
+ * (toda a equipe ou só a gerência; features/jarvas/regras/quemUsaOJarvas.js).
+ * Refatoração 4.9: a conta estava escrita à mão em 11 lugares.
  */
 export const ehGerencia = (usuario) => usuario?.role === "admin" || usuario?.role === "gerente";
 
@@ -63,6 +65,8 @@ export const ROLES = {
 };
 
 export const ROLE_FEATURES = {
+  // Caixa e garçom não levam "Jarvas, o assistente" aqui: para eles o Jarvas
+  // depende da escolha do estabelecimento (aba Geral), não do cargo.
   garcom:  ["Palm, tirar pedidos", "Cozinha (KDS)"],
   caixa:   ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Cozinha (KDS)", "Clientes"],
   gerente: ["Palm, tirar pedidos", "Frente de Caixa", "Transferir Comandas", "Relatório de Vendas", "Cadastro de Produtos", "Financeiro", "Cozinha (KDS)", "Clientes", "Jarvas, o assistente"],
@@ -124,7 +128,7 @@ export const PERMISSION_DESCRICOES = {
   relatorio:     "Relatórios de vendas e desempenho.",
   financeiro:    "Movimentos financeiros e fechamento.",
   configuracoes: "Configurações do sistema e usuários.",
-  jarvas:        "Ver o Jarvas: os avisos, as perguntas prontas e as perguntas ao assistente. Com Cadastro de produtos, também cadastra o cardápio pelo PDF. Vale para gerente e administrador.",
+  jarvas:        "Ver o Jarvas: as perguntas prontas e as perguntas ao assistente, e para gerente e administrador também os avisos. Com Cadastro de produtos, a gerência também cadastra o cardápio pelo PDF. Para caixa e garçom, vale a escolha Quem pode usar o Jarvas, na aba Geral, e aqui se tira só uma pessoa.",
 };
 
 /**

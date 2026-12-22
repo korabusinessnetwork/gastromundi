@@ -41,7 +41,7 @@ export const ITENS_DO_GUIA = Object.freeze([
   Object.freeze({ id: "delivery", texto: `Delivery: menu "Delivery", abas "Pedidos", "Fechamento", "Cardápio", "Complementos", "Entregadores" e "Entrega e taxas".` }),
   Object.freeze({ id: "gestao", texto: `Gestão: menu "Gestão", com "Ficha Técnica", "Fornecedores", "Compras", "Impostos", "Notas de Entrada", "Financeiro", "Notas Emitidas" e "Configuração Fiscal".` }),
   Object.freeze({ id: "painel", texto: `Resumo do dia no menu "Painel"; clientes no menu "Clientes".` }),
-  Object.freeze({ id: "jarvas", texto: `Jarvas: botão redondo no canto de baixo da tela; a gerência pergunta na aba "Perguntar ao Jarvas".` }),
+  Object.freeze({ id: "jarvas", texto: `Jarvas: botão redondo no canto de baixo da tela. A gerência pergunta e vê avisos; caixa e garçom, com "Toda a equipe" em "Quem pode usar o Jarvas".` }),
 ]);
 
 /** O guia inteiro, como vai nas instruções da IA. */

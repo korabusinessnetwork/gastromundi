@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { podeVerOJarvas, perguntasVisiveis, assuntosVisiveis, motivoDaPerguntaFechada } from "./acessoAoJarvas";
+import { podeVerOJarvas, perguntasVisiveis, assuntosVisiveis, motivoDaPerguntaFechada, permissoesDaConversa } from "./acessoAoJarvas";
 import { CATALOGO } from "./catalogoPerguntas";
 import MODULOS from "@/constants/modulos";
 
@@ -49,9 +49,72 @@ describe("quem vê o Jarvas (sino e painel)", () => {
     expect(podeVerOJarvas(gerente(), todosOsModulos, { id: "" }, "")).toBe(false);
   });
 
-  it("caixa e garçom não veem, mesmo com a chave ligada (o Jarvas é da gerência)", () => {
+  it("caixa e garçom não veem sem saber a escolha do estabelecimento, mesmo com a chave ligada", () => {
     expect(podeVerOJarvas({ id: 3, role: "caixa", permissions: TUDO }, todosOsModulos, ESTABELECIMENTO, DA_SESSAO)).toBe(false);
-    expect(podeVerOJarvas(null, todosOsModulos, ESTABELECIMENTO, DA_SESSAO)).toBe(false);
+    expect(podeVerOJarvas({ id: 3, role: "caixa", permissions: TUDO }, todosOsModulos, ESTABELECIMENTO, DA_SESSAO, null)).toBe(false);
+    expect(podeVerOJarvas(null, todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "todos")).toBe(false);
+  });
+});
+
+// 20270227: o estabelecimento escolhe se o Jarvas é de toda a equipe (o
+// padrão) ou só da gerência. A regra é a mesma do banco
+// (jarvas_portas_do_login): para caixa e garçom, a exceção da pessoa decide
+// quando existe, e a matriz do cargo não entra.
+describe("quem vê o Jarvas, pela escolha do estabelecimento (20270227)", () => {
+  const SEM_JARVAS = { ...TUDO, jarvas: false };
+  const equipe = (role, override = null) => ({ id: 5, role, permissions: SEM_JARVAS, permissoesOverride: override });
+
+  it("toda a equipe: caixa e garçom sem exceção veem, mesmo com a chave do cargo desligada", () => {
+    for (const cargo of ["caixa", "garcom"]) {
+      expect(podeVerOJarvas(equipe(cargo), todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "todos"), cargo).toBe(true);
+      expect(podeVerOJarvas(equipe(cargo, { pdv: false }), todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "todos"), cargo).toBe(true);
+    }
+  });
+
+  it("toda a equipe: a exceção da pessoa decide quando existe, e só sim libera", () => {
+    expect(podeVerOJarvas(equipe("caixa", { jarvas: false }), todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "todos")).toBe(false);
+    expect(podeVerOJarvas(equipe("caixa", { jarvas: 1 }), todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "todos")).toBe(false);
+    expect(podeVerOJarvas(equipe("garcom", { jarvas: true }), todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "todos")).toBe(true);
+  });
+
+  it("só a gerência: caixa e garçom não veem, nem com a exceção ligada; a gerência continua vendo", () => {
+    expect(podeVerOJarvas(equipe("caixa"), todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "gerencia")).toBe(false);
+    expect(podeVerOJarvas(equipe("garcom", { jarvas: true }), todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "gerencia")).toBe(false);
+    expect(podeVerOJarvas(gerente(), todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "gerencia")).toBe(true);
+    expect(podeVerOJarvas({ ...gerente(), role: "admin" }, todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "todos")).toBe(true);
+  });
+
+  it("a gerência continua precisando da própria permissão Jarvas, com qualquer escolha", () => {
+    for (const para of ["todos", "gerencia", null]) {
+      expect(podeVerOJarvas(gerente(SEM_JARVAS), todosOsModulos, ESTABELECIMENTO, DA_SESSAO, para), String(para)).toBe(false);
+    }
+  });
+
+  it("o plano, o estabelecimento carregado e o da sessão valem para caixa e garçom também", () => {
+    expect(podeVerOJarvas(equipe("caixa"), semModulo(MODULOS.JARVAS), ESTABELECIMENTO, DA_SESSAO, "todos")).toBe(false);
+    expect(podeVerOJarvas(equipe("caixa"), todosOsModulos, null, DA_SESSAO, "todos")).toBe(false);
+    expect(podeVerOJarvas(equipe("caixa"), todosOsModulos, { id: "t1" }, "t2", "todos")).toBe(false);
+  });
+
+  it("cargo desconhecido não vê, nem com toda a equipe", () => {
+    expect(podeVerOJarvas({ id: 7, role: "supervisor", permissions: TUDO, permissoesOverride: { jarvas: true } }, todosOsModulos, ESTABELECIMENTO, DA_SESSAO, "todos")).toBe(false);
+  });
+
+  it("a conversa de caixa e garçom filtra com a chave jarvas ligada; a da gerência, com as permissões de sempre", () => {
+    expect(permissoesDaConversa(equipe("caixa"))).toEqual({ ...SEM_JARVAS, jarvas: true });
+    expect(permissoesDaConversa(gerente(SEM_JARVAS))).toEqual(SEM_JARVAS);
+    expect(permissoesDaConversa(null)).toBeUndefined();
+  });
+
+  it("quem não vê os avisos não recebe a pergunta dos avisos", () => {
+    const avisos = CATALOGO.find((c) => c.assunto === "avisos");
+    expect(avisos).toBeTruthy();
+    const contexto = { permissoes: { ...TUDO, jarvas: true }, moduloHabilitado: todosOsModulos };
+    expect(motivoDaPerguntaFechada(avisos, contexto)).toBeNull();
+    expect(motivoDaPerguntaFechada(avisos, { ...contexto, veAvisos: false })).toBe("permissao");
+    const ids = perguntasVisiveis(CATALOGO, { ...contexto, veAvisos: false }).map((c) => c.id);
+    expect(ids).not.toContain(avisos.id);
+    expect(ids).toContain("o_que_voce_faz");
   });
 });
 

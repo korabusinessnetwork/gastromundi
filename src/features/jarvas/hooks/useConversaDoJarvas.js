@@ -44,9 +44,10 @@ const MOTIVO_PADRAO_DO_BLOQUEIO = "O Jarvas não está liberado para perguntas l
  *   insights?: object[],                          // avisos que o painel já carregou
  *   comandas?: object[],                          // comandas que o app já carregou
  *   ativo: boolean,                               // a conversa está na tela
+ *   veAvisos?: boolean,                           // false para caixa e garçom: sem a pergunta dos avisos (20270227)
  * }} opcoes
  */
-export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado, produtos = [], insights = [], comandas = [], ativo }) {
+export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado, produtos = [], insights = [], comandas = [], ativo, veAvisos = true }) {
   const pessoa = `${tenantId ?? ""}:${usuario?.id ?? ""}`;
 
   const [periodo, setPeriodo] = useState("hoje");
@@ -125,8 +126,8 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
   }, [ativo, pessoa]);
 
   const visiveis = useMemo(
-    () => perguntasVisiveis(CATALOGO, { permissoes: usuario?.permissions, moduloHabilitado, permissoesDoRetrato: retrato.dados?.permissoes ?? null }),
-    [usuario?.permissions, moduloHabilitado, retrato.dados],
+    () => perguntasVisiveis(CATALOGO, { permissoes: usuario?.permissions, moduloHabilitado, permissoesDoRetrato: retrato.dados?.permissoes ?? null, veAvisos }),
+    [usuario?.permissions, moduloHabilitado, retrato.dados, veAvisos],
   );
   // Os assuntos que a pessoa vê, com Como usar (a frase do que o Jarvas sabe
   // fazer cita todos), e os do menu da conversa, sem ele: Como usar mora na
@@ -199,7 +200,7 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
     // destas" sozinho não diria de quais.
     if (!visiveis.some((c) => c.id === item.id)) {
       const motivo = motivoDaPerguntaFechada(item, {
-        permissoes: usuario?.permissions, moduloHabilitado, permissoesDoRetrato: retrato.dados?.permissoes ?? null,
+        permissoes: usuario?.permissions, moduloHabilitado, permissoesDoRetrato: retrato.dados?.permissoes ?? null, veAvisos,
       }) ?? "permissao";
       setMensagens((prev) => prev.map((m) => {
         if (m.uid !== uid) return m;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
-import { useSessao } from "@/context/AppContext";
+import { useSessao, useConfig } from "@/context/AppContext";
 import { sanitizeInput } from "@/utils";
 import { criarAuthUsuario, atualizarSenhaAuth, deletarAuthUsuario } from "@/features/sessao/dados/adminAuth";
 import { senhaCurta, MENSAGEM_SENHA_CURTA } from "@/features/sessao/regras/senha";
@@ -15,10 +15,14 @@ import TextInput from "./TextInput";
 import StrengthBar from "./StrengthBar";
 import ErrBox from "./ErrBox";
 import { ROLES, ROLE_MAP, CARGOS_MATRIZ, EMPTY_USER_FORM, traduzirErro } from "./apoio";
+import { CARGOS_DA_EQUIPE_NO_JARVAS, JARVAS_PARA, jarvasDoCargoDaEquipe } from "@/features/jarvas/regras/quemUsaOJarvas";
 import "./UsuariosTab.css";
 
 export default function UsuariosTab({ sz }) {
   const { users, currentUser, addUser, updateUser, removeUser, rolePermissions, salvarPermissoesCargo } = useSessao();
+  // 20270227: para caixa e garçom, quem usa o Jarvas é a escolha do
+  // estabelecimento (aba Geral), não a matriz do cargo.
+  const { jarvasPara } = useConfig();
 
   const [modal,    setModal]    = useState(null); // null | "novo" | "editar" | "resetpw"
   const [editId,   setEditId]   = useState(null);
@@ -181,9 +185,22 @@ export default function UsuariosTab({ sz }) {
   // do roles.js). Base para o editor de cargo e para o override do funcionário.
   const mapaDoCargo = (role) => rolePermissions?.[role] || getPermissions(role);
 
+  // O que a tela mostra para cada cargo (20270227): para caixa e garçom, a
+  // permissão Jarvas é a que a escolha "Quem pode usar o Jarvas" dá, como o
+  // banco confere (jarvas_portas_do_login); a matriz gravada não muda.
+  const jarvasDaEquipe = (role) => jarvasDoCargoDaEquipe(role, jarvasPara);
+  const mapaNaTela = (role) => {
+    const daEscolha = jarvasDaEquipe(role);
+    return daEscolha === null ? mapaDoCargo(role) : { ...mapaDoCargo(role), jarvas: daEscolha };
+  };
+  // Com "só a gerência", a permissão Jarvas de caixa e garçom não tem efeito:
+  // fica travada também no cadastro da pessoa.
+  const jarvasTravadoNaPessoa = (role) =>
+    CARGOS_DA_EQUIPE_NO_JARVAS.includes(role) && jarvasPara === JARVAS_PARA.GERENCIA;
+
   // Base do cargo escolhido no form + acesso efetivo do funcionário (cargo ⊕
   // override). Usados no editor de override dentro do modal.
-  const baseCargoForm = mapaDoCargo(form.role);
+  const baseCargoForm = mapaNaTela(form.role);
   const efetivoForm   = mesclarPermissoes(baseCargoForm, form.permissions);
 
   // Liga/desliga uma permissão de um CARGO (persiste na matriz do tenant).
@@ -204,8 +221,17 @@ export default function UsuariosTab({ sz }) {
   // mínimo (diferença do cargo); volta a null quando iguala o cargo.
   const toggleOverridePerm = (key) => {
     if (!isAdminReal) return;
+    if (key === "jarvas" && jarvasTravadoNaPessoa(form.role)) return;
     const desejado = { ...efetivoForm, [key]: !efetivoForm[key] };
-    setF("permissions", calcularOverride(desejado, baseCargoForm));
+    let novo = calcularOverride(desejado, baseCargoForm);
+    // A exceção Jarvas de caixa e garçom gravada antes continua guardada
+    // enquanto o Jarvas está só para a gerência: volta a valer se a escolha
+    // voltar para toda a equipe.
+    if (key !== "jarvas" && jarvasTravadoNaPessoa(form.role) && form.permissions
+        && Object.prototype.hasOwnProperty.call(form.permissions, "jarvas")) {
+      novo = { ...(novo ?? {}), jarvas: form.permissions.jarvas };
+    }
+    setF("permissions", novo);
   };
 
   return (
@@ -278,9 +304,11 @@ export default function UsuariosTab({ sz }) {
                     <div className="perm-matriz__perm-desc">{PERMISSION_DESCRICOES[key]}</div>
                   </td>
                   {CARGOS_MATRIZ.map(r => {
-                    const efetivo = mapaDoCargo(r.id);
+                    const efetivo = mapaNaTela(r.id);
                     const on = !!efetivo[key];
-                    const travado = r.id === "admin"; // admin sempre acesso total
+                    // Caixa e garçom no Jarvas: vale a escolha da aba Geral (20270227).
+                    const pelaEscolha = key === "jarvas" && jarvasDaEquipe(r.id) !== null;
+                    const travado = r.id === "admin" || pelaEscolha; // admin sempre acesso total
                     const editavel = isAdminReal && !travado;
                     const emVoo = salvandoCargo === `${r.id}:${key}`;
                     return (
@@ -291,7 +319,9 @@ export default function UsuariosTab({ sz }) {
                           disabled={!editavel || emVoo}
                           locked={travado}
                           onClick={() => toggleCargoPerm(r.id, key)}
-                          titulo={travado ? "O administrador tem acesso total (não editável)" : `${on ? "Remover" : "Dar"} acesso: ${PERMISSION_LABELS[key]}`}
+                          titulo={pelaEscolha
+                            ? "Para caixa e garçom, vale a escolha Quem pode usar o Jarvas, na aba Geral. Para tirar só uma pessoa, desligue no cadastro dela."
+                            : travado ? "O administrador tem acesso total (não editável)" : `${on ? "Remover" : "Dar"} acesso: ${PERMISSION_LABELS[key]}`}
                         />
                       </td>
                     );
@@ -468,15 +498,18 @@ export default function UsuariosTab({ sz }) {
               </div>
               <div className="perm-override__grid">
                 {PERMISSION_KEYS.map(key => {
-                  const on = !!efetivoForm[key];
+                  const travadoPelaEscolha = key === "jarvas" && jarvasTravadoNaPessoa(form.role);
+                  const on = travadoPelaEscolha ? false : !!efetivoForm[key];
                   const custom = !!form.permissions && Object.prototype.hasOwnProperty.call(form.permissions, key);
                   return (
                     <button
                       key={key}
                       type="button"
-                      disabled={!isAdminReal}
+                      disabled={!isAdminReal || travadoPelaEscolha}
                       onClick={() => toggleOverridePerm(key)}
-                      title={PERMISSION_DESCRICOES[key]}
+                      title={travadoPelaEscolha
+                        ? "O Jarvas está só para a gerência neste estabelecimento. Para liberar caixa e garçom, mude em Geral, Quem pode usar o Jarvas."
+                        : PERMISSION_DESCRICOES[key]}
                       aria-pressed={on}
                       className={`perm-override__item${on ? " perm-override__item--on" : ""}${custom ? " perm-override__item--custom" : ""}`}
                     >

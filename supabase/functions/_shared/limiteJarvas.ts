@@ -596,6 +596,14 @@ function liberado(r: Objeto, tela: TelaComPermissao, ...blocos: unknown[]): bool
 export const SEM_PERMISSAO_AGORA =
   "sem permissão agora: o cargo de quem pergunta mudou e o login ainda é o de antes; é só sair e entrar de novo no sistema";
 
+/**
+ * O que vai no lugar dos avisos do Jarvas para caixa e garçom (20270227): os
+ * avisos são de gestão, a tela deles nem mostra a aba Avisos, e a IA não
+ * deve dizer que não há aviso nenhum.
+ */
+export const AVISOS_SO_DA_GERENCIA =
+  "os avisos do Jarvas são da gerência: quem pergunta não é administrador nem gerente, então eles ficaram de fora";
+
 /** O texto no lugar do bloco que não pode ir, ou null quando ele vai. */
 function bloqueio(r: Objeto, tela: TelaComPermissao, ...blocos: unknown[]): string | null {
   if (liberado(r, tela, ...blocos)) return null;
@@ -618,7 +626,7 @@ export function montarContextoJarvas(p: {
   agora: Date;
   retrato: LeituraDoRetrato;
   fechamentos: LeituraSecundaria;
-  alertas: LeituraSecundaria & { total: unknown };
+  alertas: LeituraSecundaria & { total: unknown; daGerencia?: boolean };
 }) {
   const r = p.retrato.estado === "ok" ? p.retrato.retrato : null;
   const quando = dataHoraLocal(instanteValido(r?.agora) ?? p.agora, r?.fuso);
@@ -644,9 +652,12 @@ export function montarContextoJarvas(p: {
     // sem o retrato, a permissão não pôde ser conferida, e eles não vão.
     ultimos_fechamentos: !r || p.fechamentos.erro || !Array.isArray(p.fechamentos.linhas) ? SEM_LEITURA
       : bloqueio(r, "relatorio") ?? fechamentosParaJarvas(p.fechamentos.linhas, quando.fuso, rotulos),
-    alertas_abertos: p.alertas.erro || !Array.isArray(p.alertas.linhas)
-      ? SEM_LEITURA
-      : resumoDosAlertas(p.alertas.linhas, p.alertas.total),
+    // Só quem é da gerência recebe os avisos (20270227); a falta do campo
+    // é a gerência de antes, para não mudar o pedido de quem já usava.
+    alertas_abertos: p.alertas.daGerencia === false ? AVISOS_SO_DA_GERENCIA
+      : p.alertas.erro || !Array.isArray(p.alertas.linhas)
+        ? SEM_LEITURA
+        : resumoDosAlertas(p.alertas.linhas, p.alertas.total),
   };
 }
 
