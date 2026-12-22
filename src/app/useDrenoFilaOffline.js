@@ -7,6 +7,7 @@ import { regravarComanda, atualizarComanda, excluirComanda, gravarItensComanda }
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { criarLancamento } from "@/features/financeiro/dados/financeiro";
 import { emitirDocumentoFiscal } from "@/features/fiscal/dados/fiscal";
+import { destinoDaNotaNoDreno } from "@/features/fiscal/regras/nfceMensagem";
 import { gerarAlertaBaixaFalhou, iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { isErroDeRede } from "@/lib/offline/rede";
 import {
@@ -160,17 +161,31 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
 
   const reemitirNfceOffline = async (op) => {
     const resultado = await emitirDocumentoFiscal(op.venda, { usuario: op.usuario });
-    // Desfecho conclusivo (autorizada, rejeitada, ou pendente em contingência):
-    // a nota tem destino e agora existe em nfce_emitidas — sai da fila.
-    if (["autorizada", "rejeitada", "pendente"].includes(resultado?.status)) return { error: null };
-    // O estabelecimento não emite nota (sem configuração ou emissão
-    // desligada): a venda é sem nota, então a nota sai da fila.
-    if (resultado?.status === "desligada") return { error: null };
-    // C4 da varredura de 2026-12-17: venda sem valor a pagar (cortesia) não
-    // gera nota. Sai da fila, inclusive a que um caixa com a página antiga
-    // enfileirou depois de a função de emissão recusar com 422.
-    if (resultado?.status === "sem_valor") return { error: null };
-    // "erro" (rede/servidor) e "sem_chave" (config fiscal incompleta): a nota
+    const destino = destinoDaNotaNoDreno(resultado, op);
+    // Desfecho conclusivo (autorizada, rejeitada, pendente em contingência), a
+    // emissão desligada, a cortesia, e a recusa que tentar de novo não resolve
+    // (produto sem imposto, venda cancelada, nota que não confere): sai da
+    // fila. A venda sem nota aparece para o gerente em Notas emitidas.
+    if (destino.sai) {
+      // C-5: depois de algumas falhas com número reservado, o aparelho para de
+      // pedir a nota desta venda, para não gastar um número por minuto. O
+      // gerente fica sabendo pelo Jarvas e inutiliza os números.
+      if (destino.desistiu) {
+        emitirEvento("fiscal.nfce_parou_com_numero_reservado", "fiscal", {
+          venda_id: op.vendaId ?? op.venda?.id ?? null,
+          numeros: destino.numerosReservados,
+          falhas: destino.falhasComNumero,
+        }, op.usuario);
+        reportarFalha(new Error("nota fiscal parou depois de falhas com número reservado"), {
+          acao: "reemitirNfceOffline", venda_id: op.vendaId ?? op.venda?.id ?? null, falhas: destino.falhasComNumero,
+        });
+      }
+      return { error: null };
+    }
+    if (destino.marcar) filaOffline.atualizarPorUid(op.uid, destino.marcar);
+    // Falha de conexão, sessão vencida, certificado recusado, configuração
+    // ilegível, emissão em andamento, venda que ainda não subiu, falta de
+    // certificado (sem_chave) ou de permissão de quem está logado: a nota
     // FICA na fila e insiste na próxima passada. D-03: sem travar o resto; as
     // vendas e comandas atrás dela continuam subindo.
     return { error: { message: "nota fiscal pendente", manterNaFila: true, motivo_fiscal: resultado?.status ?? "erro" } };

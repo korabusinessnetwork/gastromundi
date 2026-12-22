@@ -39,6 +39,23 @@ export function codigoUf(uf) {
   return codigo;
 }
 
+// Fuso de cada UF, em minutos em relação ao UTC (sem horário de verão desde
+// 2019). O dhEmi e o AAMM da chave usam o MESMO fuso (E-15). Quem tem outro
+// fuso que não -03:00: AC -05:00; AM, RO, RR, MT e MS -04:00.
+const FUSO_UF_MIN = { AC: -300, AM: -240, RO: -240, RR: -240, MT: -240, MS: -240 };
+
+/**
+ * Offset padrão (minutos) da UF para o dhEmi e para a chave de acesso.
+ * UF fora da lista acima é -180 (-03:00), o fuso de Brasília.
+ *
+ * @param {string} uf sigla da UF
+ * @returns {number} offset em minutos (ex.: -180)
+ */
+export function offsetDaUf(uf) {
+  const sigla = String(uf ?? "").trim().toUpperCase();
+  return FUSO_UF_MIN[sigla] ?? -180;
+}
+
 /**
  * Só os dígitos de um texto (remove máscara de CNPJ, série etc.).
  * @param {string|number} v
@@ -105,6 +122,7 @@ export function calcularDigitoVerificador(chave43) {
  *   numero: number|string,    // nNF — número sequencial da nota
  *   tpEmis?: number|string,   // 1 = emissão normal (padrão)
  *   codigoNumerico: string|number, // cNF — código numérico (8 dígitos)
+ *   offsetMin?: number,       // fuso do dhEmi em minutos (padrão: o da UF)
  * }} p
  * @returns {string} chave de acesso de 44 dígitos
  */
@@ -115,8 +133,13 @@ export function montarChaveAcesso(p) {
   if (Number.isNaN(data.getTime())) {
     throw new Error("dataEmissao inválida para a chave de acesso.");
   }
-  const aa = String(data.getFullYear()).slice(-2);
-  const mm = String(data.getMonth() + 1).padStart(2, "0");
+  // E-15: AAMM é o mês da emissão no fuso do dhEmi, e não no fuso do
+  // processo (a Edge Function roda em UTC). Desloca o instante pelo offset e
+  // lê em UTC, o mesmo cálculo de formatarDataHora em nfceXml.js.
+  const offsetMin = p.offsetMin ?? offsetDaUf(p.uf);
+  const local = new Date(data.getTime() + offsetMin * 60000);
+  const aa = String(local.getUTCFullYear()).slice(-2);
+  const mm = String(local.getUTCMonth() + 1).padStart(2, "0");
   const aamm = `${aa}${mm}`;
 
   const cnpj = preencherZeros(p.cnpj, 14, "cnpj");

@@ -86,8 +86,9 @@ export function usePdv({ notify }) {
 
   const [toast,         setToast]         = useState(false);
   const [alertaAberto,  setAlertaAberto]  = useState(false);
-  // Modal do cupom NFC-e (Leva 7): abre em 'emitindo' ao finalizar com o
-  // add-on nfe ativo e se atualiza para 'concluido' quando a emissão resolve.
+  // Modal do cupom NFC-e (Leva 7): abre em 'emitindo' ao finalizar com a
+  // emissão ligada (decisão 054) e se atualiza para 'concluido' quando a
+  // emissão resolve.
   const [cupomNfce,     setCupomNfce]     = useState({ aberta: false, estado: "emitindo", resultado: null, venda: null });
   const [alertaValidadeAberto, setAlertaValidadeAberto] = useState(false);
   const [buscaComanda,  setBuscaComanda]  = useState("");
@@ -446,6 +447,7 @@ export function usePdv({ notify }) {
         // A modal abre já em 'emitindo' e se atualiza sozinha ao concluir —
         // nunca bloqueia a venda nem a volta à grade de comandas.
         // "desligada": o estabelecimento não emite nota, o aviso não fica aberto.
+        // O certificado recusado não é "desligada" (C-3): ele abre o aviso.
         onNfce: ({ estado, resultado, venda }) =>
           setCupomNfce(estado === "desligada"
             ? { aberta: false, estado: "emitindo", resultado: null, venda: null }

@@ -44,14 +44,19 @@ export function validarConfigFiscal(campos = {}) {
   if (!texto(c.cnpj)) erros.cnpj = OBRIGATORIO;
   else if (!validarCnpj(c.cnpj)) erros.cnpj = "CNPJ inválido, confira os 14 dígitos.";
 
+  // E-14: quem emite NFC-e precisa de Inscrição Estadual. ISENTO não serve
+  // ao emitente: o XML leva só os dígitos e sairia com a IE vazia.
   const ie = texto(c.ie);
   if (!ie) erros.ie = OBRIGATORIO;
-  else if (!/^isento$/i.test(ie) && !/^\d{2,14}$/.test(ie.replace(/\D/g, "")))
-    erros.ie = "Informe a Inscrição Estadual (só números) ou ISENTO.";
+  else if (/^isento$/i.test(ie))
+    erros.ie = "Para emitir NFC-e o estabelecimento precisa da Inscrição Estadual. Informe o número.";
+  else if (!/^\d{2,14}$/.test(ie.replace(/\D/g, "")))
+    erros.ie = "Informe a Inscrição Estadual, só números.";
 
   if (!texto(c.razao_social)) erros.razao_social = OBRIGATORIO;
 
-  if (texto(c.crt) !== "" && ![1, 2, 3].includes(Number(c.crt)))
+  // E-16 e F-13: CRT 4 (MEI) existe no leiaute 4.00.
+  if (texto(c.crt) !== "" && ![1, 2, 3, 4].includes(Number(c.crt)))
     erros.crt = "Selecione um regime tributário válido.";
 
   // ── Endereço ─────────────────────────────────────────────────────
@@ -125,8 +130,8 @@ function vazio(v) {
  * @param {{provedor?: string, situacao?: string|null, erroLeitura?: boolean, semPermissao?: boolean}|null} [emissor]
  * @returns {Array<{chave: string, texto: string}>}
  */
-export function oQueFaltaParaEmitir(config, certificado, emissor = null) {
-  const falta = oQueFaltaParaEmitirNaSefaz(config, certificado);
+export function oQueFaltaParaEmitir(config, certificado, emissor = null, extras = {}) {
+  const falta = oQueFaltaParaEmitirNaSefaz(config, certificado, extras);
   if (emissor?.semPermissao) {
     falta.push({ chave: "emissor", texto: PECA_AO_DONO });
   } else if (emissor?.erroLeitura) {

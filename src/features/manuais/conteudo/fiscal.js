@@ -43,8 +43,8 @@ export const MANUAIS = [
       {
         titulo: "Informar a Inscrição Estadual e o CSC",
         passos: [
-          "Em “Inscrição Estadual (IE)”, digite o número. Se a empresa é isenta, toque em “A empresa é isenta de IE”.",
-          "Em “ID do CSC”, digite o número curto do CSC, que a Sefaz mostra junto com a senha.",
+          "Em “Inscrição Estadual (IE)”, digite só os números. Quem emite nota precisa da IE; se a empresa não tem, fale com o contador.",
+          "Em “Número do CSC”, digite o número curto do CSC, que a Sefaz mostra junto com a senha.",
           "No quadro do certificado, cole a “Senha do CSC” e toque em “Salvar”.",
           "Toque em “Salvar” no quadro da situação.",
         ],
@@ -102,15 +102,15 @@ export const MANUAIS = [
     id: "fiscal-impostos-dos-produtos",
     area: "fiscal",
     titulo: "Preencher os impostos de cada produto",
-    resumo: "Cada produto vendido com nota precisa dos dados fiscais, como o NCM. A tela Impostos mostra quais ainda estão pendentes.",
+    resumo: "Cada produto vendido com nota precisa do NCM, do CFOP e da situação do ICMS. A tela Impostos mostra quantos já estão prontos e o que falta em cada um.",
     modulo: null,
     tela: { rotulo: "Gestão", rota: "/app/admin" },
     secoes: [
       {
-        titulo: "Encontrar os pendentes",
+        titulo: "Encontrar os que faltam",
         passos: [
           "Abra o menu “Gestão” e toque em “Impostos”.",
-          "Em “Configuração Fiscal dos Itens”, escolha “Pendentes” no filtro de situação para ver os produtos sem dados fiscais.",
+          "Em “Impostos dos produtos”, escolha “Faltando imposto” no filtro de situação. O selo “Incompleto” diz na própria linha o que falta.",
           "Use a busca ou o filtro de categoria para achar um produto.",
         ],
       },
@@ -118,8 +118,8 @@ export const MANUAIS = [
         titulo: "Preencher",
         passos: [
           "Na linha do produto, toque em “Configurar”. Se ele já tiver dados, o botão é “Editar”.",
-          "Preencha o NCM, que é obrigatório, e os outros campos que o contador passar, como CFOP, CST ou CSOSN e as alíquotas.",
-          "Toque em “Salvar configuração”.",
+          "Preencha o NCM, o CFOP e a situação do ICMS, que o contador passa. Alíquotas, PIS e COFINS ficam em “Mais opções”.",
+          "Toque em “Salvar imposto”.",
         ],
         dica: "Os campos seguem o regime tributário: empresa do Simples Nacional usa CSOSN, e a de Lucro Presumido ou Lucro Real usa CST.",
       },

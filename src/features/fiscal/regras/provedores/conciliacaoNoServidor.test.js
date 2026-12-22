@@ -499,6 +499,7 @@ describe("ajuste 3: nota autorizada sem o XML no retorno (A-02)", () => {
     const r = await emitirNova(banco);
     expect(cofre.emissor.consultarNfce).toHaveBeenCalledWith(TOKEN, expect.objectContaining({ Chave: CHAVE, RetornarArquivos: true }));
     expect(r.corpo.status).toBe("autorizada");
+    // O ID do CSC vai sem os zeros à esquerda no QR (E-1, frente 1 do raio-x).
     expect(r.corpo.urlQrCode).toMatch(/^https:\/\/sefaz\.exemplo\/qr\?p=/);
     const linha = banco.tabela.at(-1);
     expect(linha.xml).toContain("<qrCode>");
@@ -512,7 +513,7 @@ describe("ajuste 3: nota autorizada sem o XML no retorno (A-02)", () => {
     cofre.emissor = emissorSimulado({ envio: autorizouSemXml, consulta: { Encontrada: true, Nota: { Status: 1, Chave: CHAVE, Numero: 8 } } });
     const r = await emitirNova(banco);
     expect(r.corpo.status).toBe("autorizada");
-    expect(r.corpo.urlQrCode).toMatch(new RegExp(`^https://sefaz\\.exemplo/consulta-qr\\?p=${CHAVE}\\|2\\|2\\|000001\\|[0-9A-F]{40}$`));
+    expect(r.corpo.urlQrCode).toMatch(new RegExp(`^https://sefaz\\.exemplo/consulta-qr\\?p=${CHAVE}\\|2\\|2\\|1\\|[0-9A-F]{40}$`));
     expect(r.corpo.urlQrCode).not.toContain(cofre.csc);
     expect(banco.tabela.at(-1).url_qrcode).toBe(r.corpo.urlQrCode);
   });

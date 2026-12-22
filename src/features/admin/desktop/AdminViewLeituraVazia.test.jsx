@@ -184,7 +184,9 @@ describe("leitura vazia sem erro, com a sessão vencida", () => {
     expect(screen.queryByRole("button", { name: "Configurar" })).not.toBeInTheDocument();
     sessao = DESTE;
     await clicar(screen.getAllByRole("button", { name: "Tentar de novo" }).at(-1));
-    expect(screen.getByText("NCM 21069090")).toBeInTheDocument();
+    // Com o NCM já gravado, o produto aparece como incompleto (falta o CFOP),
+    // e não como "Sem imposto" (frente 3 do raio-x da nota).
+    expect(screen.getByText("Informe o CFOP do produto.")).toBeInTheDocument();
   });
 
   // Ajuste da revisão: `itens_fiscal` só mostra linha a gerente e administrador, e
