@@ -133,7 +133,14 @@ describe("sair e entrar em outro estabelecimento na mesma aba (rodada 235)", () 
     expect(s.users.map((u) => u.name)).toEqual(["Admin do B"]);
     // O que o B não tem fica como numa abertura limpa, nunca como no A.
     const doB = ["useSessao.currentUser", "useSessao.users", "useSessao.tenant", "useSessao.assinatura", "useSessao.rolePermissions",
-      "useOffline.cargoDaSessao", "useOffline.loginDaSessao", "useConfig.ponteLocalAtiva"];
+      "useOffline.cargoDaSessao", "useOffline.loginDaSessao", "useConfig.ponteLocalAtiva",
+      "useConfig.configLidaDe", "useConfig.caixaNuncaAberto", "useCatalogo.acabouDisponivel", "useCaixa.caixaAberto"];
+    // As respostas do próprio B: loja nova, caixa que nunca abriu (rodada 234) e
+    // o aviso Acabou lido, sem nenhum prato (rodada 231).
+    expect(cfg.configLidaDe).toBe(B);
+    expect(cfg.caixaNuncaAberto).toBe(true);
+    expect(cx.caixaAberto).toBe(false);
+    expect(cat.acabouDisponivel).toBe(true);
     expect(sobras(antes, fotografar(app)).filter((campo) => !doB.includes(campo))).toEqual([]);
     expect(JSON.stringify([s, cat, com, cx, cfg])).not.toMatch(/do A\b|-a\b/);
     expect(s.rolePermissions.garcom.financeiro).toBeFalsy();
