@@ -218,11 +218,8 @@ RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 2
                           AND bool_and((SELECT jsonb_object_agg(b ->> 'produto_id', (b ->> 'qtd')::numeric)
                                           FROM jsonb_array_elements(v -> 'baixas') b WHERE b ? 'produto_id')
-                                       = jsonb_build_object('9701', q.qtd, '9702', q.qtd, '9704', q.qtd))
-                         FROM r_97,
-                              LATERAL (SELECT (b ->> 'qtd')::numeric AS qtd FROM jsonb_array_elements(v -> 'baixas') b
-                                        WHERE b ->> 'produto_id' = '9701') q
-                        WHERE etapa LIKE 'venda %'),
+                                       = '{"9701": 1, "9702": 1, "9704": 1}'::jsonb)
+                         FROM r_97 WHERE etapa LIKE 'venda %'),
   '2. registrar_venda_delivery baixa pela lista normalizada: 1 sabor e 1 borda por unidade nos dois pedidos, como foi cobrado');
 ROLLBACK;
 

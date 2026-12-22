@@ -27,7 +27,8 @@ export default function AbaPedidos({ isAdmin, ehAddon, aviso, currentUser, entre
   // aqui, e liga ou desliga os avisos deste aparelho.
   const central = usePainelDePedidosAberto();
   // Avançar é o mesmo no computador e no celular: na entrega, a venda nasce
-  // com a receita no Financeiro e o estoque baixa por este gancho.
+  // com a receita no Financeiro e a baixa do estoque (no banco desde a
+  // 20270306), e este gancho cuida do saldo na tela e do rastro.
   const { avancar: avancarPedido } = useAvancarPedidoDelivery();
   const [tick, setTick] = useState(0); // recalcula "há X min" de tempos em tempos
 

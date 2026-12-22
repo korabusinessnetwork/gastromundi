@@ -3,10 +3,7 @@ import { useSessao, useCatalogo, useOffline } from "@/context/AppContext";
 import { avancarPedido } from "@/features/delivery/dados/deliveryPedidos";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { baixasDaVendaDelivery } from "@/features/delivery/regras/estoqueDoDelivery";
-import {
-  iniciarLoteDeBaixas, fecharLoteDeBaixas, verificarOversell, verificarEstoqueMinimo,
-  gerarAlertaOversell, gerarAlertaEstoque, gerarAlertaBaixaFalhou,
-} from "@/features/estoque/regras/estoque";
+import { iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { consumoParaEstoque } from "@/utils/conversaoUnidades";
 import { reportarInconsistencia, resumoErro } from "@/lib/observabilidade";
@@ -19,11 +16,12 @@ import { reportarInconsistencia, resumoErro } from "@/lib/observabilidade";
  * Desde a 20270306 o estoque baixa no banco, dentro da própria
  * registrar_venda_delivery, na mesma transação da venda: a venda e a baixa
  * entram juntas ou não entram, e uma resposta perdida no caminho não deixa
- * mais a entrega sem baixa. A resposta traz `estoque_com_a_venda: true`, as
- * `baixas` (com o saldo de antes, o de depois e o mínimo) e as `falhas`. Daqui
- * saem só os avisos que a baixa do PDV dá (venda acima do saldo, estoque no
- * mínimo, baixa recusada, num lote só por venda), o evento do Jarvas e o
- * rastro em operator_logs. O saldo da tela chega pelo tempo real do estoque.
+ * mais a entrega sem baixa. Os avisos do Jarvas (venda acima do saldo,
+ * estoque no mínimo, baixa recusada) nascem lá também, na mesma transação. A
+ * resposta traz `estoque_com_a_venda: true`, as `baixas` (com o saldo de antes,
+ * o de depois e o mínimo) e as `falhas`. Daqui saem só o saldo confirmado na
+ * tela deste aparelho (os outros recebem pelo tempo real do estoque), o evento
+ * do Jarvas de cada baixa e o rastro das recusadas em operator_logs.
  *
  * Banco sem a 20270306 (o app é publicado antes da migration): a resposta da
  * venda nova traz a lista `estoque`, e este aparelho baixa por ela, pelos
@@ -39,7 +37,7 @@ import { reportarInconsistencia, resumoErro } from "@/lib/observabilidade";
  */
 export function useAvancarPedidoDelivery() {
   const { currentUser } = useSessao();
-  const { baixarEstoque, baixarEstoqueSubproduto, products } = useCatalogo();
+  const { baixarEstoque, baixarEstoqueSubproduto, aplicarSaldosDoBanco, products } = useCatalogo();
   const { aindaNesteEstabelecimento } = useOffline() ?? {};
   const emAndamento = useRef(new Set());
   // Vendas cujo estoque este aparelho já tratou: a nova tentativa depois de
@@ -95,59 +93,32 @@ export function useAvancarPedidoDelivery() {
     [currentUser, baixarEstoque, baixarEstoqueSubproduto, products],
   );
 
-  // A venda baixou o estoque no banco (20270306): daqui só os avisos e o rastro.
-  const avisarBaixasDoServidor = useCallback(
+  // A venda baixou o estoque no banco (20270306), e os avisos do Jarvas
+  // nasceram lá também, na mesma transação. Daqui: o saldo confirmado na tela,
+  // o evento do Jarvas de cada baixa e o rastro das baixas recusadas.
+  const registrarBaixasDoServidor = useCallback(
     (pedido, venda) => {
       const usuario = currentUser?.username;
-      // Outro estabelecimento entrou nesta aba enquanto a resposta vinha: os
-      // avisos e o evento iriam com o login dele, com o nome do prato no texto.
+      // Outro estabelecimento entrou nesta aba enquanto a resposta vinha: o
+      // saldo, o evento e o rastro iriam para ele, com o login dele.
       if (aindaNesteEstabelecimento && !aindaNesteEstabelecimento()) return;
-      const baixas = Array.isArray(venda?.baixas) ? venda.baixas : [];
-      const falhas = Array.isArray(venda?.falhas) ? venda.falhas : [];
-      const nomeDoProduto = (b) => b.nome
-        || (products ?? []).find((p) => String(p.id) === String(b.produto_id))?.name
-        || `Produto ${b.produto_id}`;
-      iniciarLoteDeBaixas();
-      try {
-        for (const b of baixas) {
-          if (!b) continue;
-          const qtd = Number(b.qtd) || 0;
-          if (b.produto_id != null) {
-            const nome = nomeDoProduto(b);
-            // A mesma decisão de processarBaixaEstoque: a venda acima do saldo
-            // tem precedência sobre o estoque no mínimo.
-            if (verificarOversell(b.anterior, qtd)) {
-              void gerarAlertaOversell(
-                { produtoId: b.produto_id, nome, vendido: qtd, disponivel: Math.max(0, Number(b.anterior) || 0) },
-                usuario,
-              );
-            } else if (verificarEstoqueMinimo(b.anterior, b.quantidade, b.minimo ?? 10)) {
-              void gerarAlertaEstoque(
-                { produtoId: b.produto_id, nome, quantidade: Number(b.quantidade), minimo: Number(b.minimo ?? 10) },
-                usuario,
-              );
-            }
-            emitirEvento("estoque.baixa", "estoque", { produto_id: b.produto_id, quantidade: qtd }, usuario);
-          } else if (b.subproduto_id) {
-            emitirEvento("estoque.baixa", "estoque", { subproduto_id: b.subproduto_id, nome: b.nome ?? null, quantidade: qtd }, usuario);
-          }
+      const baixas = (Array.isArray(venda?.baixas) ? venda.baixas : []).filter(Boolean);
+      const falhas = (Array.isArray(venda?.falhas) ? venda.falhas : []).filter(Boolean);
+      aplicarSaldosDoBanco?.(baixas.filter((b) => b.produto_id != null));
+      for (const b of baixas) {
+        const quantidade = Number(b.qtd) || 0;
+        if (b.produto_id != null) {
+          emitirEvento("estoque.baixa", "estoque", { produto_id: b.produto_id, quantidade }, usuario);
+        } else if (b.subproduto_id) {
+          emitirEvento("estoque.baixa", "estoque", { subproduto_id: b.subproduto_id, nome: b.nome ?? null, quantidade }, usuario);
         }
-        for (const f of falhas) {
-          if (!f) continue;
-          const nome = f.produto_id != null ? nomeDoProduto(f) : (f.nome ?? null);
-          const erro = { code: f.erro, message: f.erro };
-          void gerarAlertaBaixaFalhou(
-            { produtoId: f.produto_id ?? undefined, subprodutoId: f.subproduto_id ?? undefined, nome, quantidade: f.qtd, erro },
-            usuario,
-          );
-          emitirEvento("estoque.baixa.falhou", "estoque", {
-            ...(f.produto_id != null ? { produto_id: f.produto_id } : { subproduto_id: f.subproduto_id, nome: f.nome ?? null }),
-            quantidade: f.qtd,
-            erro: f.erro ?? null,
-          }, usuario);
-        }
-      } finally {
-        void fecharLoteDeBaixas(usuario);
+      }
+      for (const f of falhas) {
+        emitirEvento("estoque.baixa.falhou", "estoque", {
+          ...(f.produto_id != null ? { produto_id: f.produto_id } : { subproduto_id: f.subproduto_id, nome: f.nome ?? null }),
+          quantidade: f.qtd,
+          erro: f.erro ?? null,
+        }, usuario);
       }
       // Mesmo rastro da baixa feita pelo aparelho: a venda fica, e o furo de
       // inventário fica ligado ao pedido que o causou.
@@ -166,7 +137,7 @@ export function useAvancarPedidoDelivery() {
         });
       }
     },
-    [currentUser, products, aindaNesteEstabelecimento],
+    [currentUser, aindaNesteEstabelecimento, aplicarSaldosDoBanco],
   );
 
   const avancar = useCallback(
@@ -184,7 +155,7 @@ export function useAvancarPedidoDelivery() {
         if (venda?.estoque_com_a_venda === true) {
           // O estoque baixou junto com a venda (20270306). Na venda que já
           // existia, já baixou quando ela nasceu: nada a fazer nem a conferir.
-          if (venda.ja_existia === false) avisarBaixasDoServidor(pedido, venda);
+          if (venda.ja_existia === false) registrarBaixasDoServidor(pedido, venda);
         } else if (venda && venda.ja_existia === false) {
           if (venda.venda_id != null) tratadasAqui.current.add(venda.venda_id);
           await baixarEstoqueDaVenda(pedido, venda);
@@ -200,7 +171,7 @@ export function useAvancarPedidoDelivery() {
         if (id != null) emAndamento.current.delete(id);
       }
     },
-    [currentUser, baixarEstoqueDaVenda, avisarBaixasDoServidor],
+    [currentUser, baixarEstoqueDaVenda, registrarBaixasDoServidor],
   );
 
   return { avancar };

@@ -23,13 +23,22 @@
 --     vezes a quantidade do item.
 --   • A conversão é a do cadastro (consumoParaEstoque): quantidade vezes
 --     products.fator_consumo_estoque (1 quando vazio), arredondada em 3 casas.
+--     O app arredonda em ponto flutuante: quando o valor cai exatamente no
+--     meio da terceira casa, o cancelamento (que converte no app) pode devolver
+--     0,001 a menos ou a mais do que a venda baixou.
 --   • A baixa é a do PDV: baixar_estoque e baixar_estoque_subproduto, com as
 --     mesmas travas (cargo, mensalidade, quantidade válida, linha do próprio
 --     estabelecimento). A chave de cada baixa é fixa por venda e produto
 --     (md5 de "delivery:<venda>:produto:<id>"), então a mesma baixa nunca
 --     entra duas vezes.
 --   • Baixa recusada não desfaz a venda, como no PDV: cada baixa roda no
---     próprio bloco, e a recusa vai para 'falhas' na resposta.
+--     próprio bloco, e a recusa vai para 'falhas' na resposta. O saldo de antes
+--     é lido com a linha travada, dentro do bloco.
+--   • Os avisos do Jarvas (venda acima do saldo, estoque no mínimo, baixa
+--     recusada e o agrupado de 3 recusas ou mais) nascem aqui, pela
+--     jarvas_registrar_alerta_estoque (20270219), na mesma transação: se a
+--     resposta se perder, o aviso não se perde junto. O aparelho não gera mais
+--     esses avisos para a venda do delivery.
 --   • A resposta traz 'estoque_com_a_venda' true, 'baixas' (com o saldo de
 --     antes e o de depois e o mínimo, para o aparelho dar o aviso de estoque
 --     baixo e de venda acima do saldo) e 'falhas'. A lista 'estoque' de antes
@@ -40,8 +49,20 @@
 --     traz 'estoque_com_a_venda', e o app baixa como antes.
 --   • App antigo (aba aberta de antes) com o banco novo: a resposta não traz a
 --     lista, e o app antigo não baixa nada (avisa o diagnóstico "venda do
---     delivery sem a lista do estoque"). O estoque já baixou aqui: não há
---     baixa dobrada.
+--     delivery sem a lista do estoque", e no segundo clique deixa o rastro
+--     "delivery:entregue:venda_ja_existia"; os dois não indicam estoque sem
+--     baixa). O estoque já baixou aqui: não há baixa dobrada.
+--   • A resposta da venda que já existe diz 'estoque_com_a_venda' também para
+--     venda nascida antes desta migration, que baixava pelo aparelho. Antes de
+--     aplicar, conferir que nenhum pedido em 'saiu_entrega' já tem venda (a
+--     venda gravada pela função antiga com a resposta perdida): SELECT p.numero
+--     FROM delivery_pedidos p JOIN vendas v ON v.delivery_pedido_id = p.id
+--     WHERE p.status = 'saiu_entrega';
+--   • Deadlock: a venda trava as linhas de estoque em ordem de produto. Uma
+--     gravação que trave várias linhas em outra ordem ao mesmo tempo (a
+--     importação de nota percorre a nota na ordem dela) pode fazer uma baixa
+--     da venda perder a vez: ela vai para 'falhas', com o aviso, e a venda
+--     entra.
 --
 -- O QUE NÃO MUDA
 -- Cargo, mensalidade, etapa, FOR UPDATE, 'ja_existia', receita, pagamento,
@@ -55,8 +76,8 @@
 -- mexem no estoque do estabelecimento do login. A função pura nova roda como
 -- quem chama e fica fechada para PUBLIC, anon e authenticated.
 --
--- Depende da 20270212 (a função que esta substitui) e da 20270216 (as baixas
--- com a mensalidade e a quantidade conferidas). A conferência do começo recusa
+-- Depende da 20270212 (a função que esta substitui), da 20270216 (as baixas
+-- com a mensalidade e a quantidade conferidas) e da 20270219 (os avisos). A conferência do começo recusa
 -- aplicar sem elas.
 --
 -- Idempotente: CREATE OR REPLACE.
@@ -65,10 +86,11 @@
 DO $dep$
 BEGIN
   IF to_regprocedure('public.delivery_composicao_do_item(jsonb)') IS NULL
+     OR to_regprocedure('public.jarvas_registrar_alerta_estoque(text, jsonb)') IS NULL
      OR to_regprocedure('public.baixar_estoque(bigint, numeric, uuid)') IS NULL
      OR to_regprocedure('public.baixar_estoque_subproduto(uuid, numeric, uuid)') IS NULL
      OR position('assinatura_ativa' in pg_get_functiondef('public.baixar_estoque(bigint, numeric, uuid)'::regprocedure)) = 0 THEN
-    RAISE EXCEPTION 'Baixa do delivery junto com a venda: aplique a 20270212 e a 20270216 antes desta.';
+    RAISE EXCEPTION 'Baixa do delivery junto com a venda: aplique a 20270212, a 20270216 e a 20270219 antes desta.';
   END IF;
 END
 $dep$;
@@ -444,10 +466,15 @@ BEGIN
      WHERE p.id = v_item.id AND p.tenant_id = v_tenant;
     v_qtd := round(v_item.qtd * COALESCE(v_fator, 1), 3);
     v_antes := NULL;
-    SELECT e.quantidade INTO v_antes
-      FROM public.estoque e
-     WHERE e.produto_id = v_item.id AND e.tenant_id = v_tenant;
     BEGIN
+      -- O saldo de antes com a linha já travada: duas entregas do mesmo
+      -- produto ao mesmo tempo não leem o mesmo saldo (o aviso de venda acima
+      -- do saldo depende dele). Dentro do bloco: um erro de trava aqui vira
+      -- falha da baixa, e não desfaz a venda.
+      SELECT e.quantidade INTO v_antes
+        FROM public.estoque e
+       WHERE e.produto_id = v_item.id AND e.tenant_id = v_tenant
+         FOR UPDATE;
       SELECT b.quantidade, b.minimo INTO v_depois, v_minimo
         FROM public.baixar_estoque(v_item.id, v_qtd,
                md5('delivery:' || v_venda || ':produto:' || v_item.id)::uuid) b;
@@ -471,10 +498,11 @@ BEGIN
       FROM jsonb_array_elements(v_conta -> 'subprodutos') b
   LOOP
     v_antes := NULL;
-    SELECT e.quantidade INTO v_antes
-      FROM public.estoque_subprodutos e
-     WHERE e.subproduto_id = v_item.id AND e.tenant_id = v_tenant;
     BEGIN
+      SELECT e.quantidade INTO v_antes
+        FROM public.estoque_subprodutos e
+       WHERE e.subproduto_id = v_item.id AND e.tenant_id = v_tenant
+         FOR UPDATE;
       SELECT b.quantidade, b.minimo INTO v_depois, v_minimo
         FROM public.baixar_estoque_subproduto(v_item.id, v_item.qtd,
                md5('delivery:' || v_venda || ':subproduto:' || v_item.id)::uuid) b;
@@ -491,6 +519,58 @@ BEGIN
         'subproduto_id', v_item.id, 'nome', v_item.nome, 'qtd', v_item.qtd, 'erro', SQLERRM);
     END;
   END LOOP;
+
+  -- Os avisos do Jarvas nascem aqui, na mesma transação da venda: se a
+  -- resposta se perder no caminho, o aviso não se perde junto. A decisão é a
+  -- do aparelho (processarBaixaEstoque e fecharLoteDeBaixas): a venda acima do
+  -- saldo tem precedência sobre o estoque no mínimo, e de 3 baixas recusadas
+  -- para cima vai um aviso agrupado só. A função dos avisos (20270219) confere
+  -- o produto, se ele controla estoque, o saldo e a repetição. Aviso nunca
+  -- desfaz a venda: cada um no próprio bloco.
+  FOR v_item IN
+    SELECT b AS baixa FROM jsonb_array_elements(v_baixas) b WHERE b ? 'produto_id'
+  LOOP
+    BEGIN
+      IF (v_item.baixa ->> 'qtd')::numeric > GREATEST(0, COALESCE((v_item.baixa ->> 'anterior')::numeric, 0)) THEN
+        PERFORM public.jarvas_registrar_alerta_estoque('oversell', jsonb_build_object(
+          'produto_id', (v_item.baixa ->> 'produto_id')::bigint,
+          'vendido', (v_item.baixa ->> 'qtd')::numeric,
+          'disponivel', GREATEST(0, COALESCE((v_item.baixa ->> 'anterior')::numeric, 0))));
+      ELSIF COALESCE((v_item.baixa ->> 'anterior')::numeric, 0) > COALESCE((v_item.baixa ->> 'minimo')::numeric, 10)
+        AND (v_item.baixa ->> 'quantidade')::numeric <= COALESCE((v_item.baixa ->> 'minimo')::numeric, 10) THEN
+        PERFORM public.jarvas_registrar_alerta_estoque('minimo', jsonb_build_object(
+          'produto_id', (v_item.baixa ->> 'produto_id')::bigint));
+      END IF;
+    EXCEPTION WHEN others THEN
+      NULL;
+    END;
+  END LOOP;
+
+  IF jsonb_array_length(v_falhas) >= 3 THEN
+    BEGIN
+      PERFORM public.jarvas_registrar_alerta_estoque('baixa_sistemica', jsonb_build_object('itens', (
+        SELECT jsonb_agg(CASE WHEN f ? 'produto_id'
+                              THEN jsonb_build_object('produto_id', f -> 'produto_id', 'quantidade', f -> 'qtd')
+                              ELSE jsonb_build_object('subproduto_id', f -> 'subproduto_id', 'quantidade', f -> 'qtd') END)
+          FROM (SELECT f FROM jsonb_array_elements(v_falhas) f LIMIT 200) x)));
+    EXCEPTION WHEN others THEN
+      NULL;
+    END;
+  ELSE
+    FOR v_item IN
+      SELECT f AS falha FROM jsonb_array_elements(v_falhas) f
+    LOOP
+      BEGIN
+        PERFORM public.jarvas_registrar_alerta_estoque('baixa_falhou',
+          CASE WHEN v_item.falha ? 'produto_id'
+               THEN jsonb_build_object('produto_id', v_item.falha -> 'produto_id')
+               ELSE jsonb_build_object('subproduto_id', v_item.falha -> 'subproduto_id') END
+          || jsonb_build_object('quantidade', v_item.falha -> 'qtd', 'erro', left(v_item.falha ->> 'erro', 200)));
+      EXCEPTION WHEN others THEN
+        NULL;
+      END;
+    END LOOP;
+  END IF;
 
   -- O espelho em `pending` cumpriu o papel dele (a cozinha já produziu) e
   -- não é mais peça financeira: quem fecha a venda do delivery é esta
@@ -561,6 +641,14 @@ BEGIN
      OR position('public.baixar_estoque(' in v_def) < position('''ja_existia'', true' in v_def)
      OR position('''estoque'', v_estoque' in v_def) > 0 THEN
     RAISE EXCEPTION 'Baixa do delivery junto com a venda: a baixa não está na função, ou a lista do estoque ainda volta ao aparelho.';
+  END IF;
+  IF position('public.jarvas_registrar_alerta_estoque(''oversell''' in v_def) = 0
+     OR position('public.jarvas_registrar_alerta_estoque(''minimo''' in v_def) = 0
+     OR position('public.jarvas_registrar_alerta_estoque(''baixa_falhou''' in v_def) = 0
+     OR position('public.jarvas_registrar_alerta_estoque(''baixa_sistemica''' in v_def) = 0
+     OR (length(v_def) - length(replace(v_def, 'EXCEPTION WHEN others THEN', ''))) / length('EXCEPTION WHEN others THEN') <> 5
+     OR position('FOR UPDATE;' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Baixa do delivery junto com a venda: faltam os avisos na transação, o bloco de cada baixa ou a trava do saldo de antes.';
   END IF;
 
   -- A conta pura, com o caso do app (useAvancarPedidoDelivery.test.jsx):

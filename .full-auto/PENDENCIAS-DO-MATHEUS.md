@@ -9,6 +9,11 @@ Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriore
    é livre: o app novo baixa pelo caminho antigo enquanto o banco não tem a migration, e o app antigo (aba aberta de
    antes) não baixa nada com o banco novo, porque quem baixa passa a ser o banco. Até aplicar, continua a lacuna antiga:
    se a resposta da venda do delivery se perde, o estoque daquela entrega não baixa.
+   Antes de aplicar, uma consulta só de leitura: `SELECT p.numero FROM delivery_pedidos p JOIN vendas v ON
+   v.delivery_pedido_id = p.id WHERE p.status = 'saiu_entrega';` tem de vir vazia (venda gravada pela função antiga com
+   a resposta perdida, que a nova trataria como já baixada).
+   Até as abas abertas de antes recarregarem, o diagnóstico pode mostrar "venda do delivery sem a lista do estoque" e o
+   histórico de ações o rastro "delivery:entregue:venda_ja_existia". Os dois não indicam estoque sem baixa.
 
 ## Y. Cinco features e duas correções (rodadas 230 a 236)
 

@@ -46,9 +46,27 @@ describe("registrar_venda_delivery baixa o estoque junto com a venda (20270306)"
   });
 
   it("baixa recusada não desfaz a venda: cada baixa no próprio bloco, a recusa vai para 'falhas'", () => {
-    expect(VENDA.match(/EXCEPTION WHEN others THEN/g)).toHaveLength(2);
+    // Dois blocos de baixa (produto e subproduto) e três de aviso.
+    expect(VENDA.match(/EXCEPTION WHEN others THEN/g)).toHaveLength(5);
+    // O saldo de antes é lido com a linha travada, dentro do bloco da baixa.
+    const produto = VENDA.indexOf("FROM public.baixar_estoque(v_item.id");
+    const travaDoProduto = VENDA.lastIndexOf("FOR UPDATE;", produto);
+    expect(travaDoProduto).toBeGreaterThan(VENDA.lastIndexOf("BEGIN", produto) - 1);
+    expect(VENDA.lastIndexOf("BEGIN", produto)).toBeLessThan(travaDoProduto);
     expect(VENDA).toContain("'erro', 'estoque_sem_linha'");
     expect(VENDA).toMatch(/'estoque_com_a_venda', true,\s+'baixas', v_baixas,\s+'falhas', v_falhas/);
+  });
+
+  it("os avisos do Jarvas nascem na mesma transação, depois das baixas", () => {
+    const ultimaBaixa = VENDA.indexOf("public.baixar_estoque_subproduto(v_item.id");
+    for (const tipo of ["oversell", "minimo", "baixa_falhou", "baixa_sistemica"]) {
+      expect(VENDA.indexOf(`public.jarvas_registrar_alerta_estoque('${tipo}'`)).toBeGreaterThan(ultimaBaixa);
+    }
+    // A venda acima do saldo vem antes do mínimo (a mesma precedência do app),
+    // e de 3 recusas para cima vai um aviso agrupado só.
+    expect(VENDA.indexOf("jarvas_registrar_alerta_estoque('oversell'"))
+      .toBeLessThan(VENDA.indexOf("jarvas_registrar_alerta_estoque('minimo'"));
+    expect(VENDA).toContain("IF jsonb_array_length(v_falhas) >= 3 THEN");
   });
 
   it("a lista do estoque não volta mais ao aparelho (o app antigo baixaria uma segunda vez)", () => {

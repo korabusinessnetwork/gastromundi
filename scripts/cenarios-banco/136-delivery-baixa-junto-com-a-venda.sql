@@ -32,7 +32,8 @@ GRANT EXECUTE ON FUNCTION teste.baixa_136(jsonb, bigint) TO authenticated;
 
 -- 1. Conversão do cadastro, venda acima do saldo e subproduto sem linha.
 --    Refrigerante A em pacote de 2 (fator 0,5): 3 avulsos e 1 do combo tiram 2.
---    Bacon A com fator 0,3333: 1 vendido tira 0,333 (3 casas, como o app).
+--    Bacon A com fator 0,3333: 1 vendido tira 0,333 (3 casas, como o app; no
+--    meio exato da terceira casa o app, em ponto flutuante, pode diferir em 0,001).
 --    Calabresa A com saldo 1 e 2 vendidas: o saldo vai a 0, e a baixa traz o
 --    saldo de antes para o aparelho avisar a venda acima do saldo.
 --    A Batata do combo controla estoque e não tem linha: vira falha, e a venda
@@ -41,6 +42,9 @@ BEGIN;
 SELECT teste.catalogo_da_venda();
 UPDATE public.products SET fator_consumo_estoque = 0.5 WHERE id = 102;
 UPDATE public.products SET fator_consumo_estoque = 0.3333 WHERE id = 103;
+-- O Bacon e a Calabresa controlam estoque (já tiveram entrada de nota): é o
+-- que a função dos avisos do Jarvas exige para avisar.
+INSERT INTO public.estoque_entradas (product_id, quantidade, tenant_id) VALUES (103, 10, :A), (104, 1, :A);
 INSERT INTO public.estoque (produto_id, tenant_id, quantidade, minimo) VALUES
   (101, :A, 20, 5), (102, :A, 10, 2), (103, :A, 10, 9.9), (104, :A, 1, 0)
 ON CONFLICT (produto_id) DO UPDATE SET quantidade = EXCLUDED.quantidade, minimo = EXCLUDED.minimo;
@@ -65,7 +69,7 @@ SELECT teste.conferir((SELECT (teste.baixa_136(r, 102) ->> 'qtd')::numeric = 2
 SELECT teste.conferir((SELECT (teste.baixa_136(r, 103) ->> 'qtd')::numeric = 0.333
                               AND (teste.baixa_136(r, 103) ->> 'quantidade')::numeric = 9.667
                               AND (teste.baixa_136(r, 103) ->> 'minimo')::numeric = 9.9 FROM r136),
-  '1. fator de 4 casas arredonda a baixa em 3, como o app, e a baixa traz o mínimo para o aviso de estoque baixo');
+  '1. fator de 4 casas arredonda a baixa em 3 casas, e a baixa traz o mínimo para o aviso de estoque baixo');
 SELECT teste.conferir((SELECT (teste.baixa_136(r, 104) ->> 'anterior')::numeric = 1
                               AND (teste.baixa_136(r, 104) ->> 'qtd')::numeric = 2
                               AND (teste.baixa_136(r, 104) ->> 'quantidade')::numeric = 0 FROM r136),
@@ -78,6 +82,21 @@ SELECT teste.conferir((SELECT r -> 'falhas' = '[{"qtd": 2, "erro": "estoque_sem_
 SELECT teste.conferir((SELECT count(*) = 1 FROM public.vendas WHERE delivery_pedido_id = 'd1360000-0000-0000-0000-000000000001')
                       AND (SELECT count(*) = 4 FROM public.venda_itens WHERE venda_id = (SELECT r ->> 'venda_id' FROM r136)),
   '1. a falha de uma baixa não desfaz a venda');
+
+-- Os avisos do Jarvas nasceram na mesma transação da venda.
+SELECT teste.conferir((SELECT count(*) = 1 FROM public.jarvas_insights
+                        WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:oversell:produto:104'),
+  '1. a venda acima do saldo da Calabresa gera o aviso no banco, junto com a venda');
+SELECT teste.conferir((SELECT count(*) = 1 FROM public.jarvas_insights
+                        WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:minimo:produto:103'),
+  '1. o Bacon que chegou ao mínimo gera o aviso no banco');
+SELECT teste.conferir((SELECT count(*) = 1 FROM public.jarvas_insights
+                        WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:baixa-falhou:subproduto:5a000000-0000-0000-0000-000000000001'),
+  '1. a baixa recusada da Batata gera o aviso no banco');
+SELECT teste.conferir((SELECT count(*) = 0 FROM public.jarvas_insights
+                        WHERE tenant_id = :A AND origem ->> 'chave' IN ('estoque:minimo:produto:104', 'estoque:oversell:produto:102',
+                                                                       'estoque:minimo:produto:102', 'estoque:oversell:produto:101')),
+  '1. sem aviso a mais: a venda acima do saldo não gera também o de mínimo, e o produto que não controla estoque não avisa');
 
 -- A chave de cada baixa é fixa: a mesma baixa repetida não desconta de novo.
 SELECT teste.como_funcionario('caixa', :A, 'da000000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
@@ -108,6 +127,31 @@ SELECT teste.conferir((SELECT (r ->> 'ok')::boolean
   '2. a linha de outro estabelecimento não é baixada: vira falha, e a venda entra');
 SELECT teste.conferir((SELECT quantidade = 30 AND tenant_id = :B FROM public.estoque WHERE produto_id = 105),
   '2. o saldo do outro estabelecimento fica intacto');
+ROLLBACK;
+
+-- 2b. Três baixas recusadas ou mais na mesma venda: um aviso agrupado só.
+BEGIN;
+SELECT teste.catalogo_da_venda();
+SET LOCAL session_replication_role = replica;
+INSERT INTO public.estoque (produto_id, tenant_id, quantidade, minimo) VALUES
+  (103, :B, 30, 1), (104, :B, 30, 1), (105, :B, 30, 1)
+ON CONFLICT (produto_id) DO UPDATE SET tenant_id = :B, quantidade = 30;
+SET LOCAL session_replication_role = origin;
+SELECT teste.pedido_em_rota('d1360000-0000-0000-0000-000000000004', :A, 'E4', 'pix', NULL, 50);
+INSERT INTO public.delivery_pedido_itens (tenant_id, pedido_id, produto_id, combo_id, nome, qtd, preco_unit, complementos) VALUES
+  (:A, 'd1360000-0000-0000-0000-000000000004', 103, NULL, 'Bacon A', 1, 4, '[]'),
+  (:A, 'd1360000-0000-0000-0000-000000000004', 104, NULL, 'Calabresa A', 1, 40, '[]'),
+  (:A, 'd1360000-0000-0000-0000-000000000004', 105, NULL, 'Coca A', 1, 6, '[]');
+SELECT teste.como_funcionario('caixa', :A, 'da000000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE r136c AS SELECT public.registrar_venda_delivery('d1360000-0000-0000-0000-000000000004') AS r;
+RESET ROLE;
+SELECT teste.conferir((SELECT (r ->> 'ok')::boolean AND jsonb_array_length(r -> 'falhas') = 3 FROM r136c),
+  '2b. a venda entra com as três baixas recusadas na resposta');
+SELECT teste.conferir((SELECT count(*) = 1 FROM public.jarvas_insights
+                        WHERE tenant_id = :A AND origem ->> 'chave' = 'estoque:baixa-falhou:sistemica')
+                      AND (SELECT count(*) = 0 FROM public.jarvas_insights
+                            WHERE tenant_id = :A AND origem ->> 'chave' LIKE 'estoque:baixa-falhou:produto:%'),
+  '2b. um aviso agrupado só, e não um por produto');
 ROLLBACK;
 
 -- 3. Loja bloqueada pela mensalidade: não nasce venda e o estoque não mexe.
