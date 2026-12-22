@@ -209,6 +209,11 @@
   font-family: inherit;
 }
 
+.admin__delete-confirmar:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .admin__card-btn {
   background: none;
   border: 1px solid var(--gm-border);
@@ -1356,6 +1361,7 @@
 
 /* Rodada 1.4 da revisão (T-04): recarregar direto do aviso. */
 .admin-view__btn-recarregar {
+  flex-shrink: 0;
   margin-left: 12px;
   min-height: 44px;
   padding: 0 16px;
@@ -1365,6 +1371,11 @@
   color: #fff;
   font-weight: 700;
   cursor: pointer;
+}
+
+.admin-view__btn-recarregar:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 /* Recusa do banco dentro da janela de salvar ou excluir (varredura de

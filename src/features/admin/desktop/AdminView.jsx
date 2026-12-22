@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { lerCadastrosAdministrativos, salvarCadastroAdministrativo, contarNotasFiscais } from "@/features/admin/dados/administrativo";
+import { useCadastrosAdministrativos, AVISO_DA_CARGA } from "@/features/admin/hooks/useCadastrosAdministrativos";
 import { useSessao, useCatalogo } from "@/context/AppContext";
 import { useResponsive } from "@/utils/hooks";
 // O dia UTC vira às 21h de Brasília: a compra aberta à noite já nascia datada
@@ -35,70 +35,25 @@ export default function AdminView() {
   // tela de destino (as abas internas ficam sempre visíveis).
   const secoesVisiveis = SECOES.filter(s => !s.perm || currentUser?.permissions?.[s.perm]);
 
-  const [secao,              setSecao]              = useState(null);
-  const [fichas,             setFichas]             = useState([]);
-  const [fornecedores,       setFornecedores]       = useState([]);
-  const [compras,            setCompras]            = useState([]);
-  const [impostos,           setImpostos]           = useState([]);
-  const [notasFiscaisCount,  setNotasFiscaisCount]  = useState(0);
-  const [loading,            setLoading]            = useState(true);
-  const [erroTela,           setErroTela]           = useState("");
-  // Rodada 1.4 da revisão (T-04): com a leitura falhando, as listas ficam
-  // vazias, e salvar gravaria a lista vazia por cima do banco.
-  const [leituraFalhou,      setLeituraFalhou]      = useState(false);
+  const [secao, setSecao] = useState(null);
+  const {
+    cadastros, notasFiscaisCount, loading, leituraFalhou, tentando, tentarDeNovo, mudar, trocarLista,
+  } = useCadastrosAdministrativos();
+  const { fichas_tecnicas: fichas, fornecedores, compras, impostos } = cadastros;
   // Os custos dos pratos estão sendo gravados na aba da nota (rodada 233): sair
   // no meio desmontaria o quadro, e uma recusa do banco passaria sem aviso.
-  const [gravandoCustos,     setGravandoCustos]     = useState(false);
+  const [gravandoCustos, setGravandoCustos] = useState(false);
 
-  useEffect(() => {
-    Promise.all([
-      lerCadastrosAdministrativos(),
-      contarNotasFiscais(),
-    ]).then(([{ data, error }, { count }]) => {
-      // Sem checar o erro, uma falha de leitura zerava fichas técnicas,
-      // fornecedores e compras na tela — e quem estivesse cadastrando salvava
-      // por cima, apagando tudo o que já existia no banco.
-      if (error) {
-        setLeituraFalhou(true);
-        setErroTela("Não deu para carregar os dados do administrativo. Recarregue a página antes de salvar qualquer coisa.");
-      } else if (data) {
-        const get = (key) => { const r = data.find(d => d.key === key); return Array.isArray(r?.value) ? r.value : []; };
-        setFichas(get("fichas_tecnicas"));
-        setFornecedores(get("fornecedores"));
-        setCompras(get("compras"));
-        setImpostos(get("impostos"));
-      }
-      setNotasFiscaisCount(count || 0);
-      setLoading(false);
-    });
-  }, []);
+  const excluir = (chave, item) => mudar(chave, { antes: item, depois: null });
 
-  // Devolve { error } e só atualiza a tela quando o banco confirmou: antes o
-  // upsert não era conferido, então a ficha técnica aparecia salva na tela e
-  // sumia no próximo carregamento.
-  // A mensagem volta para quem chamou, que a mostra dentro da própria janela:
-  // no topo da página ela ficava atrás do fundo escuro da janela aberta
-  // (varredura de 2026-12-16, item 6). O topo fica para a falha de carga.
-  const handleSave = async (key, value, acao = "salvar") => {
-    if (leituraFalhou) {
-      const mensagem = "Nada foi salvo: os dados não carregaram, e salvar agora apagaria o que já existe. Recarregue a página.";
-      setErroTela(mensagem);
-      return { error: { message: "leitura_falhou" }, mensagem };
-    }
-    const { error } = await salvarCadastroAdministrativo(key, value);
-    if (error) {
-      return {
-        error,
-        mensagem: acao === "excluir"
-          ? "Não deu para excluir. Nada foi apagado, tente de novo."
-          : "Não deu para salvar. A alteração não foi gravada, tente de novo.",
-      };
-    }
-    if (key === "fichas_tecnicas") setFichas(value);
-    if (key === "fornecedores")    setFornecedores(value);
-    if (key === "compras")         setCompras(value);
-    if (key === "impostos")        setImpostos(value);
-    return { error: null };
+  // O fornecedor cadastrado de dentro da nota fica com o mesmo `id` até o banco
+  // confirmar: a gravação pode ter chegado e só a resposta se perdido, e um `id`
+  // novo a cada toque o cadastraria duas vezes.
+  const idDoFornecedorDaNota = useRef(uid());
+  const cadastrarFornecedorDaNota = async (forn) => {
+    const resposta = await mudar("fornecedores", { antes: null, depois: { ...FORN_VAZIO, ...forn, id: idDoFornecedorDaNota.current } });
+    if (!resposta.error) idDoFornecedorDaNota.current = uid();
+    return resposta;
   };
 
   const secaoAtual = SECOES.find(s => s.id === secao);
@@ -126,35 +81,30 @@ export default function AdminView() {
       </div>
 
       <div className="admin-view__conteudo">
-        {erroTela && (
+        {leituraFalhou && (
           <div className="admin-view__erro" role="alert">
-            {erroTela}
-            {leituraFalhou && (
-              <button type="button" className="admin-view__btn-recarregar" onClick={() => window.location.reload()}>
-                Recarregar
-              </button>
-            )}
+            {AVISO_DA_CARGA}
+            <button type="button" className="admin-view__btn-recarregar" onClick={tentarDeNovo} disabled={tentando}>
+              {tentando ? "Carregando..." : "Tentar de novo"}
+            </button>
           </div>
         )}
         {loading ? (
           <div className="admin-view__carregando">Carregando...</div>
         ) : !secao ? (
-          <GradeInicial sz={sz} secoes={secoesVisiveis} onSelecionar={setSecao} onNavegar={navigate} fichas={fichas} fornecedores={fornecedores} compras={compras} impostos={impostos} notasFiscaisCount={notasFiscaisCount} />
+          <GradeInicial sz={sz} secoes={secoesVisiveis} onSelecionar={setSecao} onNavegar={navigate} semLeitura={leituraFalhou} fichas={fichas} fornecedores={fornecedores} compras={compras} impostos={impostos} notasFiscaisCount={notasFiscaisCount} />
         ) : (
           <>
-            {secao === "fichas"       && <FichasTecnicasTab sz={sz} fichas={fichas}             products={products} estoque={estoque} onSave={handleSave} onDelete={(k, v) => handleSave(k, v, "excluir")} />}
-            {secao === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} onSave={handleSave} onDelete={(k, v) => handleSave(k, v, "excluir")} />}
-            {secao === "compras"      && <ComprasTab        sz={sz} compras={compras}           fornecedores={fornecedores} onSave={handleSave} onDelete={(k, v) => handleSave(k, v, "excluir")} />}
+            {secao === "fichas"       && <FichasTecnicasTab sz={sz} fichas={fichas}             products={products} estoque={estoque} onSave={mudar} onDelete={excluir} />}
+            {secao === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} onSave={mudar} onDelete={excluir} />}
+            {secao === "compras"      && <ComprasTab        sz={sz} compras={compras}           fornecedores={fornecedores} onSave={mudar} onDelete={excluir} />}
             {secao === "impostos"     && <ImpostosAdmin      sz={sz} />}
             {secao === "notas_fiscais" && (
               <NotasFiscaisTab
                 sz={sz}
                 fornecedores={fornecedores}
-                onAddFornecedor={async (forn) => {
-                  const nova = [...fornecedores, { ...FORN_VAZIO, ...forn, id: uid() }];
-                  return handleSave("fornecedores", nova);
-                }}
-                onFichasAtualizadas={setFichas}
+                onAddFornecedor={cadastrarFornecedorDaNota}
+                onFichasAtualizadas={(lista) => trocarLista("fichas_tecnicas", lista)}
                 onAbrirFichas={() => setSecao("fichas")}
                 gravandoCustos={gravandoCustos}
                 onGravandoCustos={setGravandoCustos}

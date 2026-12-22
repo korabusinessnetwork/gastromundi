@@ -13,18 +13,22 @@ import AddBtn from "./AddBtn";
 import { uid, FORN_VAZIO } from "./apoio";
 
 export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
-  const [form,     setForm]     = useState(null);
-  const [saving,   setSaving]   = useState(false);
-  const [deleteId, setDeleteId] = useState(null);
+  const [form,      setForm]      = useState(null);
+  // O fornecedor como estava ao abrir a janela (`null` no novo): é por ele que
+  // se percebe que outro aparelho mudou o mesmo cadastro enquanto isso.
+  const [original,  setOriginal]  = useState(null);
+  const [saving,    setSaving]    = useState(false);
+  const [aExcluir,  setAExcluir]  = useState(null);
+  const [excluindo, setExcluindo] = useState(false);
   // Recusa do banco aparece dentro da janela aberta (varredura de 2026-12-16,
   // item 6). Some ao abrir outra janela ou fechar esta.
   const [erro, setErro] = useState("");
   const [erroExcluir, setErroExcluir] = useState("");
   useEffect(() => { setErro(""); }, [form?.id]);
-  useEffect(() => { setErroExcluir(""); }, [deleteId]);
+  useEffect(() => { setErroExcluir(""); }, [aExcluir]);
 
-  const abrirNovo   = () => setForm({ ...FORN_VAZIO, id: uid() });
-  const abrirEditar = (f) => setForm({ ...f });
+  const abrirNovo   = () => { setOriginal(null); setForm({ ...FORN_VAZIO, id: uid() }); };
+  const abrirEditar = (f) => { setOriginal(f); setForm({ ...f }); };
   const fechar      = () => setForm(null);
   const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -32,8 +36,7 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
     if (!form?.nome?.trim()) return;
     setSaving(true);
     setErro("");
-    const nova = [...fornecedores.filter(f => f.id !== form.id), { ...form, nome: form.nome.trim() }];
-    const { error, mensagem } = await onSave("fornecedores", nova);
+    const { error, mensagem } = await onSave("fornecedores", { antes: original, depois: { ...form, nome: form.nome.trim() } });
     setSaving(false);
     if (error) { setErro(mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo."); return; }
     fechar();
@@ -41,9 +44,11 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
 
   const excluir = async () => {
     setErroExcluir("");
-    const { error, mensagem } = await onDelete("fornecedores", fornecedores.filter(f => f.id !== deleteId));
+    setExcluindo(true);
+    const { error, mensagem } = await onDelete("fornecedores", aExcluir);
+    setExcluindo(false);
     if (error) { setErroExcluir(mensagem ?? "Não deu para excluir. Nada foi apagado, tente de novo."); return; }
-    setDeleteId(null);
+    setAExcluir(null);
   };
 
   return (
@@ -80,7 +85,7 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
                   <td className="admin__td admin__td--direita">
                     <div className="admin__acoes-linha">
                       <CardBtn onClick={() => abrirEditar(f)}><LuPencil size={12} /> Editar</CardBtn>
-                      <CardBtn onClick={() => setDeleteId(f.id)}><LuTrash2 size={12} /></CardBtn>
+                      <CardBtn onClick={() => setAExcluir(f)}><LuTrash2 size={12} /></CardBtn>
                     </div>
                   </td>
                 </tr>
@@ -91,7 +96,7 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
       )}
 
       {form && (
-        <ModalBase erro={erro} title={fornecedores.find(f => f.id === form.id) ? "Editar Fornecedor" : "Novo Fornecedor"} onClose={fechar} onSave={salvar} saving={saving}>
+        <ModalBase erro={erro} title={original ? "Editar Fornecedor" : "Novo Fornecedor"} onClose={fechar} onSave={salvar} saving={saving}>
           <div className="admin__form-duas-colunas">
             <Field label="Nome *"><Inp value={form.nome} onChange={v => setF("nome", v)} placeholder="Nome do fornecedor" /></Field>
             <Field label="Categoria"><Inp value={form.categoria} onChange={v => setF("categoria", v)} placeholder="Ex: Bebidas, Carnes..." /></Field>
@@ -108,8 +113,8 @@ export default function FornecedoresTab({ fornecedores, onSave, onDelete }) {
         </ModalBase>
       )}
 
-      {deleteId && (
-        <DeleteConfirm erro={erroExcluir} msg={<><strong>{fornecedores.find(f => f.id === deleteId)?.nome}</strong> será removido permanentemente.</>} onCancel={() => setDeleteId(null)} onConfirm={excluir} />
+      {aExcluir && (
+        <DeleteConfirm erro={erroExcluir} excluindo={excluindo} msg={<><strong>{aExcluir.nome}</strong> será removido permanentemente.</>} onCancel={() => setAExcluir(null)} onConfirm={excluir} />
       )}
     </div>
   );

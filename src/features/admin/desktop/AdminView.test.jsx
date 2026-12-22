@@ -20,8 +20,11 @@ vi.mock("@/lib/supabase", async () => {
 // O quadro inteiro tem o teste dele (PrecosDaNota.test.jsx).
 const { fichasDaNota } = vi.hoisted(() => ({ fichasDaNota: { current: [] } }));
 vi.mock("@/features/estoque/desktop/NotasFiscaisTab", () => ({
-  default: ({ onFichasAtualizadas, onAbrirFichas }) => (
-    <button onClick={() => { onFichasAtualizadas(fichasDaNota.current); onAbrirFichas(); }}>nota atualizou o custo</button>
+  default: ({ onFichasAtualizadas, onAbrirFichas, onAddFornecedor }) => (
+    <>
+      <button onClick={() => { onFichasAtualizadas(fichasDaNota.current); onAbrirFichas(); }}>nota atualizou o custo</button>
+      <button onClick={() => onAddFornecedor({ nome: "Atacadão Norte", cnpj: "" })}>nota cadastrou o fornecedor</button>
+    </>
   ),
 }));
 
@@ -82,8 +85,8 @@ describe("AdminView, carga", () => {
     // Item 6 da varredura de 2026-12-16: a mensagem aparece dentro da janela,
     // não só no topo da página, que fica atrás do fundo escuro.
     const janela = screen.getByPlaceholderText("Nome do fornecedor").closest(".admin__modal");
-    expect(within(janela).getByRole("alert")).toHaveTextContent(/recarregue/i);
-    expect(screen.getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+    expect(within(janela).getByRole("alert")).toHaveTextContent(/nada foi salvo.*não deu para ler a lista que já está gravada.*tente de novo/i);
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
   });
 
   it("carga boa não mostra aviso", async () => {
@@ -206,5 +209,29 @@ describe("AdminView, custo atualizado pela nota do fornecedor", () => {
     expect(await screen.findByText("Custo/porção")).toBeInTheDocument();
     expect(screen.getAllByText("R$ 42,00").length).toBeGreaterThan(0);
     expect(screen.queryByText("R$ 40,00")).not.toBeInTheDocument();
+  });
+});
+
+// Rodada 236: o cadastro de dentro da nota passa pelo mesmo caminho das abas.
+describe("AdminView, fornecedor cadastrado de dentro da nota", () => {
+  it("entra sobre a lista do banco, e tentar de novo depois de a resposta se perder não o cadastra duas vezes", async () => {
+    const user = userEvent.setup();
+    let gravados = [FORNECEDOR];
+    let respostaPerdida = true;
+    mockSupabase.current.setTableHandler("config", ({ method, args }) => {
+      if (method === "select") return { data: [{ key: "fornecedores", value: gravados }], error: null };
+      gravados = args[0].value;
+      return { data: null, error: respostaPerdida ? { message: "tempo esgotado" } : null };
+    });
+    renderWithProviders(<AdminView />);
+    await user.click(await screen.findByText("Notas de Entrada"));
+    gravados = [FORNECEDOR, { ...FORNECEDOR, id: "f2", nome: "De outro aparelho" }];
+    await user.click(screen.getByRole("button", { name: "nota cadastrou o fornecedor" }));
+    respostaPerdida = false;
+    await user.click(screen.getByRole("button", { name: "nota cadastrou o fornecedor" }));
+    expect(gravados.map((f) => f.nome)).toEqual(["Distribuidora Sul", "De outro aparelho", "Atacadão Norte"]);
+    // Confirmado, o próximo é outro fornecedor.
+    await user.click(screen.getByRole("button", { name: "nota cadastrou o fornecedor" }));
+    expect(new Set(gravados.map((f) => f.id)).size).toBe(4);
   });
 });

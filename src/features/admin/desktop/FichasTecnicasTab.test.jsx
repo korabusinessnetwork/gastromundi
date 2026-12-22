@@ -68,8 +68,9 @@ describe("FichasTecnicasTab, custo da última compra", () => {
     expect(campoCusto()).toHaveValue(0.05);
 
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^salvar$/i })); });
-    const [, lista] = onSave.mock.calls[0];
-    expect(lista[0].ingredientes).toEqual([{ produtoId: 1, nome: "Queijo Mussarela", qtd: "", unidade: "kg", custoUnit: "0.05" }]);
+    const [chave, { antes, depois }] = onSave.mock.calls[0];
+    expect([chave, antes]).toEqual(["fichas_tecnicas", null]);
+    expect(depois.ingredientes).toEqual([{ produtoId: 1, nome: "Queijo Mussarela", qtd: "", unidade: "kg", custoUnit: "0.05" }]);
   });
 
   it("mudar a unidade recalcula o custo que o sistema preencheu, e esvazia quando não converte", async () => {

@@ -107,6 +107,19 @@ describe("Abrir Ficha Técnica com prato ainda por atualizar", () => {
   });
 });
 
+// Rodada 236: o custo dos pratos usa o mesmo caminho de gravação dos cadastros.
+describe("com a sessão de outro estabelecimento neste navegador", () => {
+  it("não grava o custo nas fichas de lá", async () => {
+    await importarNota();
+    const token = `x.${btoa(JSON.stringify({ app_metadata: { tenant_id: "t2" } }))}.x`;
+    mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: token } }, error: null });
+    await act(async () => { fireEvent.click(botao(/atualizar o custo/i)); });
+    mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: null } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/não deu para atualizar o custo dos pratos/i);
+    expect(fichas).toBe(FICHAS);
+  });
+});
+
 describe("enquanto o custo dos pratos é gravado", () => {
   const SAIDAS = ["Voltar", "Cancelar", "Ver notas importadas", "Nova nota manual", "Abrir Ficha Técnica"];
   const segurarGravacao = () => {
