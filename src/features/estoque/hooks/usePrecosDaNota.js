@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useCatalogo } from "@/context/AppContext";
+import { useCatalogo, useSessao } from "@/context/AppContext";
 import { listarEntradasDaNota, listarUltimasCompras } from "@/features/estoque/dados/compras";
 import { buscarFichasTecnicas } from "@/features/relatorios/dados/relatorios";
-import { salvarCadastroAdministrativo } from "@/features/admin/dados/administrativo";
+import { mudarCadastro } from "@/features/admin/dados/administrativo";
 import {
   compararPrecos, efeitoNasFichas, fatorContradizAUnidade, fatorFicouSemPreencher, aplicarNovosCustos,
 } from "@/features/estoque/regras/precoDoIngrediente";
@@ -33,6 +33,7 @@ async function lerParaComparar(notaId, produtoIds) {
  */
 export function usePrecosDaNota({ notaId, itens, onFichasAtualizadas, onGravando }) {
   const { products } = useCatalogo();
+  const { tenant } = useSessao();
   const [lido, setLido] = useState(null);
   const [falhou, setFalhou] = useState(false);
   const [desmarcados, setDesmarcados] = useState(() => new Set());
@@ -63,34 +64,31 @@ export function usePrecosDaNota({ notaId, itens, onFichasAtualizadas, onGravando
   });
   const marcados = (comparacao?.pratos ?? []).filter((p) => !desmarcados.has(p.fichaId));
 
-  // As fichas são uma lista só, gravada inteira. Relê na hora de gravar e troca
-  // só o custo confirmado, para não apagar o que outra pessoa mudou enquanto
-  // esta conferia.
+  // Troca só o custo confirmado, sobre as fichas que estão no banco agora: o que
+  // outra pessoa mudou enquanto esta conferia fica (`mudarCadastro`). Há prato
+  // confirmado, então a lista voltar vazia é leitura que falhou (sessão vencida),
+  // e passar isso adiante zeraria a tela da Ficha Técnica.
   const atualizar = async () => {
     if (gravando || marcados.length === 0) return;
     setGravando(true);
     onGravando?.(true);
     setErroAoGravar(false);
-    try {
-      const { data: atuais, error } = await buscarFichasTecnicas();
-      // Há prato confirmado, então a lista não pode ter voltado vazia. Com a
-      // sessão vencida o banco responde "nenhuma linha", sem erro, e passar
-      // isso adiante zeraria a tela da Ficha Técnica: salvar uma ficha lá
-      // apagaria todas as outras.
-      if (error || atuais.length === 0) throw error ?? new Error("releitura das fichas voltou vazia");
-      const { fichas, atualizados, deFora, mudou } = aplicarNovosCustos(atuais, marcados);
-      if (mudou) {
-        const { error: recusa } = await salvarCadastroAdministrativo("fichas_tecnicas", fichas);
-        if (recusa) throw recusa;
-      }
-      onFichasAtualizadas?.(fichas);
-      setResultado({ atualizados, deFora });
-    } catch {
+    const { data, error } = await mudarCadastro("fichas_tecnicas", {
+      tenantId: tenant?.id,
+      tinhaItens: true,
+      mudar: (atuais) => {
+        const { fichas, ...resto } = aplicarNovosCustos(atuais, marcados);
+        return { lista: fichas, ...resto };
+      },
+    });
+    if (error) {
       setErroAoGravar(true);
-    } finally {
-      setGravando(false);
-      onGravando?.(false);
+    } else {
+      onFichasAtualizadas?.(data.lista);
+      setResultado({ atualizados: data.atualizados, deFora: data.deFora });
     }
+    setGravando(false);
+    onGravando?.(false);
   };
 
   return { comparacao, falhou, comparar, desmarcados, alternarPrato, marcados, atualizar, gravando, erroAoGravar, resultado };

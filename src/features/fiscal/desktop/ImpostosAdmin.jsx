@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { listarConfigFiscalDosItens } from "@/features/fiscal/dados/itensFiscal";
-import { useCatalogo } from "@/context/AppContext";
+import { lerComSessaoConferida } from "@/features/admin/dados/leituraConferida";
+import { useCatalogo, useSessao } from "@/context/AppContext";
 import { LuSearch, LuX, LuTriangleAlert, LuClipboardList, LuPackage } from "react-icons/lu";
 import "./ImpostosAdmin.css";
 import ModalFiscal from "./impostos/ModalFiscal";
@@ -9,6 +10,7 @@ import { nomeBateComBusca } from "@/lib/busca";
 
 export default function ImpostosAdmin() {
   const { products } = useCatalogo();
+  const { tenant } = useSessao();
 
   const [fiscalMap,    setFiscalMap]    = useState({}); // { item_id: dados_fiscal }
   const [loading,      setLoading]      = useState(true);
@@ -34,7 +36,9 @@ export default function ImpostosAdmin() {
     setLoading(true);
     setLoadErro("");
     const ids = itens.map(p => p.id);
-    const { data, error } = await listarConfigFiscalDosItens(ids);
+    // Vazio sem certeza conta como falha (rodada 236): com tudo "Pendente",
+    // configurar um item gravaria a janela em branco por cima do que ele já tem.
+    const { data, error } = await lerComSessaoConferida(() => listarConfigFiscalDosItens(ids), tenant?.id);
     if (error) {
       // Sem os dados reais, mostrar tudo como "Pendente" enganaria o usuário.
       setLoadErro("Não foi possível carregar as configurações fiscais.");
