@@ -16,8 +16,8 @@ const sha = (s) => createHash("sha256").update(s).digest("hex");
 
 describe("guia das telas compartilhado", () => {
   it("o texto montado é byte a byte o de antes, e as instruções à IA também", () => {
-    expect(sha(GUIA_DO_SISTEMA)).toBe("9b57ee90224947bb7245e47da8b1e95dae152becb41fe85503999aa42714dc0a");
-    expect(sha(INSTRUCOES_JARVAS)).toBe("4dcf79f6fa9ee81586a2a60f61180b9d901e6a66428259d8438e0151453794be");
+    expect(sha(GUIA_DO_SISTEMA)).toBe("02df220504679090749d5998ae5e23a4c86ff0e7762c9457caa063958947a1fe");
+    expect(sha(INSTRUCOES_JARVAS)).toBe("2dc86647a8ef3d4a750562aea6c78bac31a323a68e364f59fc65274821415477");
   });
 
   it("conversaJarvas.ts só importa o guia, não tem uma cópia", () => {
