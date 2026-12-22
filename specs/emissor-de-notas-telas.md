@@ -98,7 +98,8 @@ Sefaz continua sendo o padrão. Esta rodada é só a parte de tela; o servidor �
     editada. A troca de emissor pede confirmação nos dois sentidos, porque nos dois muda por onde notas
     reais saem.
   - **A situação depois do cadastro** vem da resposta do servidor (`{situacao, mensagem}`), com a data de
-    agora; o próximo carregamento lê a do banco.
+    agora; o próximo carregamento lê a do banco. Depois de uma recusa (412, 403, 502 ou falha), o quadro relê
+    a situação do banco sem passar por carregando (ajuste 1 da revisão).
   - **O nome Brasil NFe aparece na tela do estabelecimento**: o pedido nomeou o rótulo. A explicação diz
     "um emissor parceiro do sistema", sem falar de conta da Kora nem de termos técnicos.
 
@@ -178,13 +179,15 @@ Sefaz continua sendo o padrão. Esta rodada é só a parte de tela; o servidor �
   como alerta, não como sucesso.
 - **Corpo do erro ilegível** ou função fora do ar: frase genérica, nunca "Edge Function" nem "Failed to
   fetch".
-- **Estabelecimento fora da lista da plataforma**: Direto na Sefaz.
+- **Estabelecimento fora da lista da plataforma**: a lista só traz quem tem Configuração fiscal, então o
+  quadro diz que falta a Configuração fiscal e não oferece a troca (ajuste 1 da revisão).
 - **Troca no Console em andamento**: as opções e os botões da confirmação ficam desabilitados, e a trava de
   clique repetido segura a segunda chamada.
 - **Recusa sem motivo**: "O emissor não disse o motivo. Confira os dados e cadastre de novo." no quadro e
   "Cadastro recusado, sem motivo informado." no Console.
-- **Leitura da situação falha**: o PainelFiscal recebe `null` e o quadro do que falta fica como antes (sem o
-  item do emissor), porque não há como afirmar que falta.
+- **Leitura da situação falha**: o PainelFiscal recebe `{ erroLeitura: true }`, o quadro Situação da nota
+  fiscal ganha o passo Emissor de notas como não conferido e o título fica "Situação da nota fiscal", nunca
+  "Tudo pronto para emitir" (ajuste 1 da revisão).
 
 ## 7. Ordem segura de publicação
 1. **Esta rodada pode subir antes da 240.** Sem a migration 20270240, as RPCs não existem: a Configuração
@@ -204,6 +207,68 @@ inexistente; os 11 casos novos de `validarConfigFiscal.test.js` com "não é fun
 do AddonsModal e o da Saúde sem o quadro na tela. Lint limpo, suíte completa (555 arquivos, 8411 testes) e
 build verdes. Sem migration.
 
+## Ajuste 1 da revisão (2026-12-22)
+A revisão independente pediu um ponto obrigatório e três menores. Conferi cada um no código desta rodada e
+na migration 20270240 da rodada 240 (`fiscal_definir_provedor` recusa com `object_in_use`, 55006, quando há
+nota esperando envio, e com `no_data_found`, P0002, sem `tenant_fiscal_config`;
+`fiscal_situacao_provedores_plataforma` só lista quem tem `tenant_fiscal_config`). Concordo com os quatro e
+corrigi os quatro.
+
+- **Obrigatório, a recusa da troca de emissor perdia o motivo.** `definirProvedor` devolvia "Não foi possível
+  trocar o emissor de notas. Tente de novo." para as duas recusas que tentar de novo não resolve. Agora:
+  55006 vira "Este estabelecimento tem nota esperando envio. Troque o emissor depois que ela sair." com
+  `notaEsperando: true`, e P0002 vira "Este estabelecimento ainda não tem a Configuração fiscal preenchida.
+  A troca do emissor fica disponível depois que o dono preencher." com `semConfiguracao: true`. A frase é
+  fixa no JS, não o texto do banco, como nas outras recusas desta camada.
+- **Obrigatório, o Console oferecia a troca a quem não tem Configuração fiscal.** Com a lista disponível e o
+  estabelecimento fora dela, `EmissorDoEstabelecimento` dizia Direto na Sefaz e deixava clicar em Brasil
+  NFe, com uma troca que sempre falha. Agora o quadro diz "X ainda não preencheu a Configuração fiscal. A
+  escolha do emissor aparece aqui depois que o dono preencher.", sem os botões.
+- **Menor, a recusa do cadastro não relia a situação.** O gancho `useEmissorDeNotas` relê
+  `fiscal_situacao_provedor` depois de qualquer erro do cadastro, sem passar por carregando (o quadro e o
+  retorno continuam na tela). Assim, "Atualizar cadastro" recusado troca o selo para Cadastro recusado, o
+  passo do PainelFiscal para Falta e o título deixa de dizer "Tudo pronto". Se a releitura falhar, fica o
+  que já estava (resíduo 6). A Edge Function `provedor-fiscal` ainda não estava na worktree da 240 quando
+  conferi; a gravação da recusa foi confirmada pela `fiscal_gravar_provedor_empresa` (`situacao` em
+  `cadastrada` ou `recusada`). Reler é certo nos dois casos: o banco é a fonte.
+- **Menor, sem ler o emissor a tela afirmava prontidão.** O quadro Emissor de notas manda
+  `{ erroLeitura: true }` pelo `aoMudar`. `oQueFaltaParaEmitir` acrescenta "Conferir o emissor de notas, não
+  deu para ler por onde as notas saem." e `passoDoEmissor` devolve o passo Emissor de notas, não feito, com
+  "Não deu para conferir por onde as notas saem. Veja o quadro Emissor de notas, mais abaixo.". O título vira
+  "Situação da nota fiscal".
+- **Menor, a frase de sucesso prometia demais.** "Empresa cadastrada no emissor. As notas já podem sair por
+  ele." virou "Empresa cadastrada no emissor de notas.", porque a emissão pode estar desligada ou faltar
+  outro item do quadro.
+
+### Critérios novos
+22. `definirProvedor` com 55006 devolve a frase da nota esperando envio, marcada `notaEsperando`, sem "Tente
+    de novo". Prova: `provedorFiscal.test.js`, "nota esperando envio (55006)...".
+23. `definirProvedor` com P0002 devolve a frase da Configuração fiscal não preenchida, marcada
+    `semConfiguracao`, sem "Tente de novo". Prova: "sem configuração fiscal (P0002)...".
+24. Console, estabelecimento fora da lista disponível: diz que falta a Configuração fiscal, com o nome, sem os
+    botões de troca e sem alerta; com nota esperando envio, a recusa aparece com o motivo e o emissor de
+    antes segue marcado. Prova: `EmissorDoEstabelecimento.test.jsx`, "estabelecimento fora da lista..." e
+    "nota esperando envio...". `AddonsModal.test.jsx` passou a trazer a linha do estabelecimento na lista.
+25. Configuração fiscal, recusa do cadastro: o quadro relê a situação (502 de quem estava cadastrado vira
+    Cadastro recusado com o motivo do banco e o `aoMudar` recebe `recusada`; 412 também relê); se a
+    releitura falhar, o retorno e o selo de antes ficam, sem virar erro de leitura. Prova:
+    `EmissorDeNotas.test.jsx`, "cadastrado, atualizar e o emissor recusa (502)...", "falta pré-requisito
+    (412): também relê a situação" e "releitura depois da recusa falha...".
+26. Leitura do emissor em erro: o `aoMudar` recebe `{ erroLeitura: true }`; o que falta e o passo pedem para
+    conferir o emissor; o PainelFiscal não diz "Tudo pronto para emitir" nem "Nota fiscal ligada". Prova:
+    `EmissorDeNotas.test.jsx`, "falha ao ler o emissor..."; `validarConfigFiscal.test.js`, bloco "emissor que
+    não deu para conferir"; `PainelFiscal.test.jsx`, "leitura do emissor falhou...".
+27. Sucesso do cadastro diz só "Empresa cadastrada no emissor de notas.". Prova: "não cadastrado: diz que
+    falta e o admin cadastra com retorno imediato".
+28. Lint, suíte completa (555 arquivos, 8421 testes) e build verdes. Sem migration.
+
+### Resultado do ajuste
+28 de 28 critérios em sim. Vistos falhando antes, pelo motivo certo, 11 casos: os dois de `definirProvedor`
+(sem a marca, com a frase genérica), o do Console fora da lista (com os botões na tela), os quatro do
+`EmissorDeNotas` (frase antiga, uma leitura só, `aoMudar` com `null`), os dois de `validarConfigFiscal` (lista
+vazia, passo nulo) e o do PainelFiscal (sem o passo). O caso "nota esperando envio" do Console já passava
+antes, porque o quadro mostra qualquer `error.message`; fica como prova de ponta a ponta da frase nova.
+
 ## Resíduos (registrados, fora deste item)
 1. **Pendências de configuração** (`src/features/configuracoes/regras/pendencias.js`) ainda não cobram o
    cadastro no emissor: trocar o import para o `oQueFaltaParaEmitir` de `validarConfigFiscal.js` e passar a
@@ -216,3 +281,7 @@ build verdes. Sem migration.
    genérica de falha, com Tentar de novo. Conferir na integração.
 5. **Decisão do dono pendente**: se a nota pelo emissor entra no pacote ou é cobrada à parte (R$ 49,90 por
    CNPJ por mês). Esta rodada não mexe no add-on nem no preço.
+6. **Releitura depois da recusa do cadastro que também falha**: o selo fica como estava até recarregar a
+   página. O alerta da recusa continua na tela, então o dono sabe que não cadastrou.
+7. **Troca no Console recusada com P0002** quando o estabelecimento estava na lista (só se a configuração
+   sumir entre a leitura e a troca): a frase aparece, mas os botões seguem na tela até reabrir a janela.

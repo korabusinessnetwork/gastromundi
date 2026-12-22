@@ -33,10 +33,31 @@ describe("<EmissorDoEstabelecimento>", () => {
     expect(screen.queryByText(/Cadastro no emissor/)).toBeNull();
   });
 
-  it("estabelecimento fora da lista: Direto na Sefaz", async () => {
-    h.lista.mockResolvedValue(lista());
+  // Ajuste 1 da revisão: a lista da plataforma só traz quem tem Configuração
+  // fiscal, e o banco recusa a troca para quem não tem. Então fora da lista
+  // não se oferece a troca: diz o que falta.
+  it("estabelecimento fora da lista: diz que falta a Configuração fiscal e não oferece a troca", async () => {
+    h.lista.mockResolvedValue(lista(linha({ tenantId: "t-2", nome: "Outro" })));
     render(<EmissorDoEstabelecimento tenant={TENANT} />);
-    expect((await screen.findByRole("button", { name: "Direto na Sefaz" })).getAttribute("aria-pressed")).toBe("true");
+    const aviso = await screen.findByText(/ainda não preencheu a Configuração fiscal/);
+    expect(aviso.textContent).toMatch(/Café Central/);
+    expect(screen.queryByRole("button", { name: "Direto na Sefaz" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Brasil NFe" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(h.definir).not.toHaveBeenCalled();
+  });
+
+  it("nota esperando envio: a recusa diz o motivo e mantém o emissor de antes", async () => {
+    h.lista.mockResolvedValue(lista(linha()));
+    h.definir.mockResolvedValue({
+      data: null,
+      error: { message: "Este estabelecimento tem nota esperando envio. Troque o emissor depois que ela sair.", notaEsperando: true },
+    });
+    render(<EmissorDoEstabelecimento tenant={TENANT} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Brasil NFe" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Trocar para Brasil NFe" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/nota esperando envio\. Troque o emissor depois que ela sair\./);
+    expect(screen.getByRole("button", { name: "Direto na Sefaz" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("trocar pede confirmação que diz o que muda; cancelar não troca", async () => {

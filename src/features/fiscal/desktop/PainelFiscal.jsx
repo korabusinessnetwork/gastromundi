@@ -98,7 +98,8 @@ export default function PainelFiscal() {
   const [confirmarProd, setConfirmarProd] = useState(false);
   const [ficha, setFicha] = useState(undefined);
   // Por onde as notas saem e a situação do cadastro no emissor (rodada 241),
-  // contado pelo quadro EmissorDeNotas. null: Direto na Sefaz ou sem leitura.
+  // contado pelo quadro EmissorDeNotas. null: ainda carregando.
+  // `{ erroLeitura: true }`: não deu para ler, e a situação não diz "Tudo pronto".
   const [emissor, setEmissor] = useState(null);
   const [verDados, setVerDados] = useState(false);
   // O quadro "Falta só isso" olha o que está SALVO, não o que está sendo

@@ -27,7 +27,11 @@ const dataBr = (iso) => {
  * estabelecimento precisa fazer depois. A troca muda por onde notas reais
  * saem, então é tratada como ação que pede um sim. O retorno aparece no
  * próprio quadro. Banco sem a migration: o quadro diz que a escolha aparece
- * depois da atualização do banco, sem botão que daria erro.
+ * depois da atualização do banco, sem botão que daria erro. Estabelecimento
+ * fora da lista (a lista só traz quem tem Configuração fiscal, e o banco
+ * recusa a troca para quem não tem): o quadro diz que falta a Configuração
+ * fiscal, sem oferecer a troca. As recusas do banco que tentar de novo não
+ * resolve (nota esperando envio) aparecem com o motivo.
  *
  * @param {{tenant: {id: string, nome?: string}}} props
  */
@@ -118,7 +122,14 @@ export default function EmissorDoEstabelecimento({ tenant }) {
         </p>
       )}
 
-      {!carregando && !erroLeitura && disponivel && (
+      {!carregando && !erroLeitura && disponivel && !linha && (
+        <p className="emissor-estab__ajuda" role="status">
+          {tenant?.nome ?? "Este estabelecimento"} ainda não preencheu a Configuração fiscal. A escolha do emissor
+          aparece aqui depois que o dono preencher.
+        </p>
+      )}
+
+      {!carregando && !erroLeitura && disponivel && linha && (
         <>
           <div className="emissor-estab__opcoes" role="group" aria-label="Emissor de notas">
             {OPCOES.map((opcao) => (

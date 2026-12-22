@@ -263,7 +263,10 @@ describe("AddonsModal, desligar", () => {
   // Rodada 241: na mesma janela do estabelecimento, como ele emite nota.
   it("mostra como o estabelecimento emite nota, com Direto na Sefaz marcado por padrão", async () => {
     const { supabase } = await import("@/lib/supabase");
-    supabase.setRpcResult("fiscal_situacao_provedores_plataforma", { data: [], error: null });
+    supabase.setRpcResult("fiscal_situacao_provedores_plataforma", {
+      data: [{ tenant_id: TENANT.id, nome: TENANT.nome, provedor: "sefaz", situacao: "nao_cadastrada", mensagem: null, atualizado_em: null }],
+      error: null,
+    });
     montar();
     await carregado();
     expect(screen.getByText("Como este estabelecimento emite nota")).toBeInTheDocument();

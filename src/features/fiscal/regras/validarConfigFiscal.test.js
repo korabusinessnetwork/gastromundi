@@ -182,3 +182,23 @@ describe("passoDoEmissor", () => {
     expect(passoDoEmissor({ provedor: "brasilnfe", situacao: "recusada", mensagem: "IE inválida" }).detalhe).toMatch(/IE inválida/);
   });
 });
+
+// Ajuste 1 da revisão da rodada 241: sem conseguir ler o emissor, a tela não
+// pode afirmar que está tudo pronto.
+describe("emissor que não deu para conferir", () => {
+  const SEM_LEITURA = { erroLeitura: true };
+
+  it("oQueFaltaParaEmitir acrescenta conferir o emissor", () => {
+    const falta = oQueFaltaParaEmitir(CONFIG_PRONTA, CERT_OK, SEM_LEITURA);
+    expect(falta).toEqual([{ chave: "emissor", texto: "Conferir o emissor de notas, não deu para ler por onde as notas saem." }]);
+  });
+
+  it("passoDoEmissor mostra o passo como não conferido", () => {
+    expect(passoDoEmissor(SEM_LEITURA)).toEqual({
+      chave: "emissor",
+      rotulo: "Emissor de notas",
+      feito: false,
+      detalhe: "Não deu para conferir por onde as notas saem. Veja o quadro Emissor de notas, mais abaixo.",
+    });
+  });
+});

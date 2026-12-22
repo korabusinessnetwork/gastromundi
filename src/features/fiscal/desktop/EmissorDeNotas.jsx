@@ -46,6 +46,8 @@ const dataBr = (iso) => {
  * Sefaz com `disponivel: false`, e o quadro só mostra isso, sem erro técnico.
  *
  * @param {{podeEditar: boolean, ficha: object|null|undefined, config: object, aoMudar?: (s: object|null) => void}} props
+ *   `aoMudar` recebe a situação lida, ou `{ erroLeitura: true }` quando a
+ *   leitura falhou.
  *   `ficha` é a ficha do certificado (undefined enquanto carrega); `config` é
  *   o que está SALVO na Configuração fiscal.
  */
@@ -53,9 +55,11 @@ export default function EmissorDeNotas({ podeEditar, ficha, config, aoMudar }) {
   const { situacao, carregando, erro, cadastrando, retorno, cadastrar, recarregar } = useEmissorDeNotas();
   const aoMudarRef = useRef(aoMudar);
   aoMudarRef.current = aoMudar;
+  // Com a leitura em erro, a tela de cima recebe `{ erroLeitura: true }` e não
+  // afirma "Tudo pronto para emitir" sem saber por onde as notas saem.
   useEffect(() => {
-    if (!carregando) aoMudarRef.current?.(situacao);
-  }, [situacao, carregando]);
+    if (!carregando) aoMudarRef.current?.(erro ? { erroLeitura: true } : situacao);
+  }, [situacao, carregando, erro]);
 
   const cabecalho = (
     <div className="emissor-notas__topo">

@@ -77,7 +77,10 @@ describe("<EmissorDeNotas>", () => {
     expect(h.cadastrar).toHaveBeenCalledTimes(1);
 
     liberar({ data: { situacao: "cadastrada", mensagem: null }, error: null });
-    expect(await screen.findByText(/Empresa cadastrada no emissor/)).toBeTruthy();
+    // Ajuste 1 da revisão: a frase não promete que as notas já saem, porque a
+    // emissão pode estar desligada ou faltar outro item.
+    expect((await screen.findByRole("status")).textContent.trim()).toBe("Empresa cadastrada no emissor de notas.");
+    expect(screen.queryByText(/já podem sair/)).toBeNull();
     expect(screen.getByText("Cadastrado")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Atualizar cadastro" })).toBeTruthy();
     expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ situacao: "cadastrada" }));
@@ -162,6 +165,55 @@ describe("<EmissorDeNotas>", () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Cadastrar no emissor" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/O emissor recusou\. Confira a IE\./);
+  });
+
+  // Ajuste 1 da revisão: a recusa do emissor fica gravada no banco (rodada
+  // 240). O quadro relê a situação na hora, sem passar por carregando, para o
+  // selo e o quadro do que falta não seguirem dizendo "Cadastrado".
+  it("cadastrado, atualizar e o emissor recusa (502): relê a situação e o selo vira recusado", async () => {
+    h.situacao
+      .mockResolvedValueOnce(sit({ situacao: "cadastrada", atualizadoEm: "2026-12-20T15:00:00Z" }))
+      .mockResolvedValueOnce(sit({ situacao: "recusada", mensagem: "IE não confere." }));
+    h.cadastrar.mockResolvedValue({ data: null, error: { tipo: "recusado", message: "O emissor recusou. Confira a IE." } });
+    const aoMudar = vi.fn();
+    montar({ aoMudar });
+    fireEvent.click(await screen.findByRole("button", { name: "Atualizar cadastro" }));
+    expect(await screen.findByText("Cadastro recusado")).toBeTruthy();
+    expect(h.situacao).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Cadastrado")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/O emissor recusou\. Confira a IE\./);
+    expect(screen.getByText(/Motivo: IE não confere\./)).toBeTruthy();
+    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ situacao: "recusada" }));
+  });
+
+  it("falta pré-requisito (412): também relê a situação", async () => {
+    h.situacao.mockResolvedValue(sit({ situacao: "cadastrada" }));
+    h.cadastrar.mockResolvedValue({ data: null, error: { tipo: "falta", message: "Falta completar.", falta: ["ie"] } });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Atualizar cadastro" }));
+    await screen.findByRole("alert");
+    await waitFor(() => expect(h.situacao).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("alert").textContent).toMatch(/Falta completar\./);
+  });
+
+  it("releitura depois da recusa falha: o retorno fica e o quadro não vira erro", async () => {
+    h.situacao
+      .mockResolvedValueOnce(sit({ situacao: "cadastrada" }))
+      .mockResolvedValueOnce({ data: null, error: { message: "Não deu para ver." } });
+    h.cadastrar.mockResolvedValue({ data: null, error: { tipo: "recusado", message: "O emissor recusou." } });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Atualizar cadastro" }));
+    await waitFor(() => expect(h.situacao).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("alert").textContent).toMatch(/O emissor recusou\./);
+    expect(screen.getByRole("button", { name: "Atualizar cadastro" })).toBeTruthy();
+  });
+
+  it("falha ao ler o emissor: avisa a tela de cima que não deu para conferir", async () => {
+    h.situacao.mockResolvedValue({ data: null, error: { message: "Não deu para ver." } });
+    const aoMudar = vi.fn();
+    montar({ aoMudar });
+    await screen.findByRole("button", { name: "Tentar de novo" });
+    await waitFor(() => expect(aoMudar).toHaveBeenLastCalledWith({ erroLeitura: true }));
   });
 
   it("cadastro devolvido como recusado: mostra o selo e o motivo", async () => {

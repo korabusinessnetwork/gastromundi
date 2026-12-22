@@ -112,16 +112,20 @@ function vazio(v) {
  * O que falta para emitir, como em preenchimentoFiscal, mais o cadastro no
  * emissor quando o estabelecimento emite pelo Brasil NFe e ainda não está
  * cadastrado (ou o cadastro foi recusado). Sem `emissor`, ou com Direto na
- * Sefaz, a lista é a mesma de antes.
+ * Sefaz, a lista é a mesma de antes. Com `{ erroLeitura: true }` (não deu para
+ * ler o emissor), pede para conferir: a tela não afirma que está tudo pronto
+ * sem saber por onde as notas saem.
  *
  * @param {object|null} config  linha de tenant_fiscal_config
  * @param {{tem_certificado?: boolean, tem_csc?: boolean}|null} certificado
- * @param {{provedor?: string, situacao?: string|null}|null} [emissor]
+ * @param {{provedor?: string, situacao?: string|null, erroLeitura?: boolean}|null} [emissor]
  * @returns {Array<{chave: string, texto: string}>}
  */
 export function oQueFaltaParaEmitir(config, certificado, emissor = null) {
   const falta = oQueFaltaParaEmitirNaSefaz(config, certificado);
-  if (emissor?.provedor === "brasilnfe" && emissor.situacao !== "cadastrada") {
+  if (emissor?.erroLeitura) {
+    falta.push({ chave: "emissor", texto: "Conferir o emissor de notas, não deu para ler por onde as notas saem." });
+  } else if (emissor?.provedor === "brasilnfe" && emissor.situacao !== "cadastrada") {
     falta.push({ chave: "emissor", texto: "Cadastrar o estabelecimento no emissor de notas." });
   }
   return falta;
@@ -152,12 +156,21 @@ export function oQueFaltaParaCadastrarNoEmissor(config, ficha, agora = new Date(
 
 /**
  * O passo "Cadastro no emissor de notas" do quadro Situação da nota fiscal.
- * Só existe para quem emite pelo Brasil NFe.
+ * Só existe para quem emite pelo Brasil NFe, ou quando não deu para ler o
+ * emissor (`erroLeitura`).
  *
- * @param {{provedor?: string, situacao?: string|null, mensagem?: string|null}|null} emissor
+ * @param {{provedor?: string, situacao?: string|null, mensagem?: string|null, erroLeitura?: boolean}|null} emissor
  * @returns {null|{chave: string, rotulo: string, feito: boolean, detalhe: string}}
  */
 export function passoDoEmissor(emissor) {
+  if (emissor?.erroLeitura) {
+    return {
+      chave: "emissor",
+      rotulo: "Emissor de notas",
+      feito: false,
+      detalhe: "Não deu para conferir por onde as notas saem. Veja o quadro Emissor de notas, mais abaixo.",
+    };
+  }
   if (emissor?.provedor !== "brasilnfe") return null;
   const feito = emissor.situacao === "cadastrada";
   let detalhe = "Falta cadastrar. Use o botão Cadastrar no emissor, no quadro Emissor de notas.";

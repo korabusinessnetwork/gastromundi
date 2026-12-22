@@ -32,6 +32,14 @@ export function useEmissorDeNotas() {
     setCarregando(false);
   }, []);
 
+  // Releitura sem passar por "carregando": o quadro continua na tela com o
+  // retorno do clique. Se a leitura falhar, fica o que já estava.
+  const releer = useCallback(async () => {
+    const { data, error } = await situacaoDoProvedor();
+    if (!montado.current || error) return;
+    setSituacao(data);
+  }, []);
+
   useEffect(() => {
     montado.current = true;
     carregar();
@@ -49,6 +57,9 @@ export function useEmissorDeNotas() {
     setCadastrando(false);
     if (error) {
       setRetorno({ tipo: "erro", texto: error.message, falta: error.falta ?? [] });
+      // A recusa do emissor fica gravada no banco (rodada 240): sem reler, o
+      // selo seguiria "Cadastrado" depois de um "Atualizar cadastro" recusado.
+      await releer();
       return;
     }
     setSituacao((s) => ({
@@ -59,10 +70,10 @@ export function useEmissorDeNotas() {
     }));
     setRetorno(
       data.situacao === "cadastrada"
-        ? { tipo: "sucesso", texto: "Empresa cadastrada no emissor. As notas já podem sair por ele." }
+        ? { tipo: "sucesso", texto: "Empresa cadastrada no emissor de notas." }
         : { tipo: "recusado", texto: data.mensagem ? `O emissor recusou o cadastro: ${data.mensagem}` : "O emissor recusou o cadastro. Confira os dados e tente de novo." },
     );
-  }, []);
+  }, [releer]);
 
   return { situacao, carregando, erro, cadastrando, retorno, cadastrar, recarregar: carregar };
 }

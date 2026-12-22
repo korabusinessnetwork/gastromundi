@@ -201,7 +201,10 @@ export async function situacaoDosProvedoresPlataforma() {
  *
  * @param {string} tenantId
  * @param {"sefaz"|"brasilnfe"} provedor
- * @returns {Promise<{data: null|{provedor: string}, error: null|{message: string, semPermissao?: boolean, semMigration?: boolean}}>}
+ * Recusas com frase própria: `notaEsperando` (55006, há nota esperando envio)
+ * e `semConfiguracao` (P0002, o estabelecimento não tem Configuração fiscal).
+ *
+ * @returns {Promise<{data: null|{provedor: string}, error: null|{message: string, semPermissao?: boolean, semMigration?: boolean, notaEsperando?: boolean, semConfiguracao?: boolean}}>}
  */
 export async function definirProvedor(tenantId, provedor) {
   if (!PROVEDORES.includes(provedor)) {
@@ -222,6 +225,23 @@ export async function definirProvedor(tenantId, provedor) {
       }
       if (semPermissao(error)) {
         return { data: null, error: { message: "Só a plataforma pode trocar o emissor de um estabelecimento.", semPermissao: true } };
+      }
+      // As duas recusas de negócio da rodada 240 que tentar de novo não
+      // resolve. A frase é fixa daqui, não o texto que veio do banco.
+      if (error.code === "55006") {
+        return {
+          data: null,
+          error: { message: "Este estabelecimento tem nota esperando envio. Troque o emissor depois que ela sair.", notaEsperando: true },
+        };
+      }
+      if (error.code === "P0002") {
+        return {
+          data: null,
+          error: {
+            message: "Este estabelecimento ainda não tem a Configuração fiscal preenchida. A troca do emissor fica disponível depois que o dono preencher.",
+            semConfiguracao: true,
+          },
+        };
       }
       return falha;
     }

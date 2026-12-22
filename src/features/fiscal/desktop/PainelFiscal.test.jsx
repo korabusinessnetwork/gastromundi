@@ -33,9 +33,11 @@ vi.mock("./CertificadoDigital", async () => {
 vi.mock("@/context/AppContext", () => ({ useSessao: () => ({ currentUser: { role: "admin" } }) }));
 // Rodada 241: o quadro Emissor de notas roda de verdade; só a camada de dados
 // é simulada. O padrão é Direto na Sefaz.
-const { emissorSim } = vi.hoisted(() => ({ emissorSim: { atual: null } }));
+const { emissorSim } = vi.hoisted(() => ({ emissorSim: { atual: null, erro: null } }));
 vi.mock("@/features/fiscal/dados/provedorFiscal", () => ({
-  situacaoDoProvedor: () => Promise.resolve({ data: emissorSim.atual, error: null }),
+  situacaoDoProvedor: () => Promise.resolve(
+    emissorSim.erro ? { data: null, error: emissorSim.erro } : { data: emissorSim.atual, error: null },
+  ),
   cadastrarNoEmissor: vi.fn(),
 }));
 const SEFAZ = { disponivel: true, provedor: "sefaz", situacao: null, mensagem: null, atualizadoEm: null, ambiente: 2 };
@@ -65,6 +67,7 @@ beforeEach(() => {
   buscarConfigFiscal.mockResolvedValue({ data: null, error: null });
   fichaCert.atual = null;
   emissorSim.atual = SEFAZ;
+  emissorSim.erro = null;
   salvarConfigFiscal.mockResolvedValue({ data: {}, error: null });
 });
 
@@ -205,6 +208,16 @@ describe("<PainelFiscal>, configuração fiscal do tenant (Leva 13)", () => {
       expect(screen.getByText("Situação da nota fiscal")).toBeInTheDocument();
       expect(screen.queryByText("Tudo pronto para emitir")).toBeNull();
       expect(screen.getByRole("button", { name: "Cadastrar no emissor" })).not.toBeDisabled();
+    });
+
+    // Ajuste 1 da revisão: sem ler o emissor, o título não afirma prontidão.
+    it("leitura do emissor falhou: não diz Tudo pronto e mostra o passo não conferido", async () => {
+      emissorSim.erro = { message: "Não deu para ver por onde as notas saem. Confira a internet e tente de novo." };
+      render(<PainelFiscal />);
+      expect(await screen.findByText("Emissor de notas", { selector: "strong" })).toBeInTheDocument();
+      expect(screen.getByText("Situação da nota fiscal")).toBeInTheDocument();
+      expect(screen.queryByText("Tudo pronto para emitir")).toBeNull();
+      expect(screen.queryByText("Nota fiscal ligada")).toBeNull();
     });
 
     it("Brasil NFe cadastrado: nada falta", async () => {

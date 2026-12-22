@@ -199,4 +199,30 @@ describe("definirProvedor", () => {
     expect(error.semPermissao).toBe(true);
     expect(error.message).toMatch(/plataforma/);
   });
+
+  // Ajuste 1 da revisão: as duas recusas da rodada 240 que tentar de novo não
+  // resolve viram frase própria, marcada, e nunca "Tente de novo".
+  it("nota esperando envio (55006): diz o motivo e quando dá para trocar", async () => {
+    h.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "55006", message: "Este estabelecimento tem nota esperando envio. Troque o emissor depois que ela sair." },
+    });
+    const { data, error } = await definirProvedor("t1", "brasilnfe");
+    expect(data).toBeNull();
+    expect(error.notaEsperando).toBe(true);
+    expect(error.message).toBe("Este estabelecimento tem nota esperando envio. Troque o emissor depois que ela sair.");
+    expect(error.message).not.toMatch(/Tente de novo/);
+  });
+
+  it("sem configuração fiscal (P0002): diz que falta a Configuração fiscal", async () => {
+    h.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "P0002", message: "Este estabelecimento ainda não tem configuração fiscal." },
+    });
+    const { data, error } = await definirProvedor("t1", "brasilnfe");
+    expect(data).toBeNull();
+    expect(error.semConfiguracao).toBe(true);
+    expect(error.message).toMatch(/^Este estabelecimento ainda não tem a Configuração fiscal preenchida\./);
+    expect(error.message).not.toMatch(/Tente de novo/);
+  });
 });
