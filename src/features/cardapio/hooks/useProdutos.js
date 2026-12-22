@@ -19,7 +19,7 @@ import { ehGerencia } from "@/constants/roles";
 // produto e as categorias personalizadas.
 export function useProdutos() {
   const { currentUser, loading } = useSessao();
-  const { products, addProduct, updateProduct, removeProduct, categoriaGrupos, setCategoriaGrupo, gruposCategoria } = useCatalogo();
+  const { products, addProduct, updateProduct, removeProduct, categoriaGrupos, setCategoriaGrupo, gruposCategoria, marcarVoltou } = useCatalogo();
   const { width } = useResponsive();
   const sz = getSizes(width);
 
@@ -331,6 +331,22 @@ export function useProdutos() {
     }
   };
 
+  // O produto que a cozinha avisou que acabou (rodada 231). Quem pode desfazer
+  // é quem tem a permissão Cozinha, e não o admin por ser admin: o banco
+  // confere a mesma coisa.
+  const podeAvisarQueVoltou = Boolean(currentUser?.permissions?.cozinha);
+  const [voltandoId, setVoltandoId] = useState(null);
+  const avisarQueVoltou = async (p) => {
+    if (voltandoId != null) return;
+    // Com a janela de edição aberta o recado aparece nela.
+    const mostrarErro = modal ? setErro : setErroVenda;
+    setVoltandoId(p.id);
+    mostrarErro("");
+    const { error } = await marcarVoltou(p);
+    setVoltandoId(null);
+    if (error) mostrarErro(error.message);
+  };
+
   const salvar = async () => {
     if (cargaGrupos !== "ok") return;
     const err = validar();
@@ -515,6 +531,9 @@ export function useProdutos() {
     erroVenda,
     setErroVenda,
     alternarVenda,
+    podeAvisarQueVoltou,
+    voltandoId,
+    avisarQueVoltou,
     grupos,
     setGrupos,
     cargaGrupos,

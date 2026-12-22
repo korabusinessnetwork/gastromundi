@@ -27,8 +27,9 @@ import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
-import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
+import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
+import { porQueSaiuDaVenda } from "@/features/cardapio/regras/acabou";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 
 
@@ -40,7 +41,7 @@ import { useOpcoesDoCelular } from "./useOpcoesDoCelular";
 export function useMobilePage() {
   const navigate = useNavigate();
   const { currentUser, loading: bootstrapLoading, logout, moduloHabilitado, tenant } = useSessao();
-  const { redeOnline } = useOffline();
+  const { redeOnline, aindaComQuemPediu } = useOffline();
   const { ponteEndereco } = useConfig();
   const { products, categoriaGrupoMap } = useCatalogo();
   const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha } = useComandas();
@@ -127,17 +128,18 @@ export function useMobilePage() {
   const emUsoPorOutro = (order) => travadaPorOutro(order, currentUser?.username);
 
   // ── Cardápio ──────────────────────────────────────────────────
-  // Só o que está à venda: o catálogo traz também o pausado, o insumo e o
-  // item de produção, e o garçom não pode lançar nenhum deles.
-  const vendaveis = products.filter(produtoVendavel);
+  // Só o que está no cardápio: o catálogo traz também o pausado, o insumo e o
+  // item de produção, e o garçom não pode lançar nenhum deles. O que a cozinha
+  // avisou que acabou fica na grade, travado e com o aviso (rodada 231).
+  const noCardapio = products.filter(produtoNoCardapio);
   const categorias = [
     "Todos",
-    ...new Set(vendaveis.map((p) => p.category).filter(Boolean)),
+    ...new Set(noCardapio.map((p) => p.category).filter(Boolean)),
   ];
   const filtrados =
     catAtiva === "Todos"
-      ? vendaveis
-      : vendaveis.filter((p) => p.category === catAtiva);
+      ? noCardapio
+      : noCardapio.filter((p) => p.category === catAtiva);
 
   // ── Totais do carrinho ────────────────────────────────────────
   const total = cartItems.reduce((s, i) => s + i.price * i.qty, 0);
@@ -175,7 +177,17 @@ export function useMobilePage() {
   // com as escolhas guardadas no item para a cozinha e a baixa de estoque.
   const confirmarEscolhas = (escolhas) => {
     if (!seletorEscolhas) return;
-    const item = montarItemProdutoEscolhas(seletorEscolhas.produto, escolhas);
+    // A folha guarda o produto de quando abriu, e a cozinha pode ter avisado que
+    // ele acabou com ela aberta (rodada 231): vale o catálogo de agora.
+    const { produto } = seletorEscolhas;
+    const atual = products.find((p) => p.id === produto.id);
+    if (!produtoVendavel(atual)) {
+      setSeletorEscolhas(null);
+      setToast(porQueSaiuDaVenda(atual ?? produto));
+      depois(() => setToast(""), 4000);
+      return;
+    }
+    const item = montarItemProdutoEscolhas(produto, escolhas);
     if (item) porNoCarrinho(item);
     setSeletorEscolhas(null);
   };
@@ -226,8 +238,9 @@ export function useMobilePage() {
 
     // D-09: outro aparelho pode ter aberto este número e o celular ainda não
     // viu. Aí os itens vão para a comanda que já existe. Sem resposta do banco
-    // (sem internet), segue como antes e grava a nova.
-    if (!order) {
+    // (sem internet), segue como antes e grava a nova. Rodada 235: se quem pediu
+    // já saiu, a busca acharia a comanda de mesmo número de quem entrou.
+    if (!order && aindaComQuemPediu()) {
       try {
         const { data: existente } = await buscarComandaAbertaPorNumero(nomeComanda);
         if (existente?.id) order = existente;

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSessao, useCatalogo } from "@/context/AppContext";
 import { importarNotaFiscal, listarNotasEntrada, buscarNotaPorChave, listarItensDaNota } from "@/features/estoque/dados/notasEntrada";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
@@ -40,11 +40,10 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
 
   useEffect(() => { loadNotas(); }, []);
 
-  useEffect(() => {
-    if (!pendingFornNome) return;
-    const found = fornecedores.find(f => f.nome.trim().toLowerCase() === pendingFornNome.trim().toLowerCase());
-    if (found) { setManualFornId(found.id); setPendingFornNome(null); setShowNovoForn(false); }
-  }, [fornecedores, pendingFornNome, setManualFornId, setPendingFornNome, setShowNovoForn]);
+  // Muda quando a janela "Cadastrar fornecedor" abre ou fecha: a resposta que
+  // chega depois disso não troca o fornecedor que a pessoa já escolheu.
+  const janelaFornRef = useRef(0);
+  useEffect(() => { janelaFornRef.current += 1; }, [showNovoForn]);
 
   useEffect(() => {
     const h = (e) => { if (fornDDRef.current && !fornDDRef.current.contains(e.target)) setShowFornDD(false); };
@@ -77,16 +76,19 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
 
   const salvarNovoFornecedor = async (nome, cnpj) => {
     if (!onAddFornecedor) return;
+    const janela = janelaFornRef.current;
     setFornSaving(true);
     setNovoFornErro("");
+    const { error, mensagem, id } = (await onAddFornecedor({ nome: nome.trim(), cnpj: cnpj?.trim() || "" })) ?? {};
+    setFornSaving(false);
+    setPendingFornNome(null);
+    if (janela !== janelaFornRef.current) return;
     // A recusa do banco aparece na janela (varredura de 2026-12-16, item 6):
     // antes ela ficava aberta sem dizer nada.
-    const { error, mensagem } = (await onAddFornecedor({ nome: nome.trim(), cnpj: cnpj?.trim() || "" })) ?? {};
-    setFornSaving(false);
-    if (error) {
-      setPendingFornNome(null);
-      setNovoFornErro(mensagem ?? "Não deu para cadastrar o fornecedor. Tente de novo.");
-    }
+    if (error) { setNovoFornErro(mensagem ?? "Não deu para cadastrar o fornecedor. Tente de novo."); return; }
+    // Pelo id de quem foi gravado, e não pelo nome: matriz e filial têm o mesmo
+    // (rodada 236). O popup da nota por XML também passa aqui, e lá não há escolha.
+    if (showNovoForn) { setManualFornId(id); setShowNovoForn(false); }
   };
 
   // Seletor manual: fornecedor selecionado pelo id
@@ -238,7 +240,7 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
       // itens ou sem saldo, e a reimportação era recusada como duplicada.
       // O saldo continua somado pelo banco (`entrada_estoque`), só os
       // produtos da nota, nunca o mapa inteiro deste navegador.
-      await importarNotaFiscal({ cabecalho, xmlString, itens: itensVinc, dataEntrada: hojeLocalISO() });
+      const { notaId } = await importarNotaFiscal({ cabecalho, xmlString, itens: itensVinc, dataEntrada: hojeLocalISO() });
 
       // O banco já confirmou os saldos; a tela relê para mostrar o número dele.
       recarregarEstoque();
@@ -246,7 +248,7 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
         emitirEvento("estoque.entrada", "estoque", { produto_id: item.produto.id, quantidade: item.qtdEstoque }, currentUser?.username);
       }
 
-      setImportOk({ numero: cabecalho.numero, fornecedor: cabecalho.fornecedorNome, count: vinculados.length });
+      setImportOk({ numero: cabecalho.numero, fornecedor: cabecalho.fornecedorNome, count: vinculados.length, notaId, itens: vinculados });
       setStep(5);
       loadNotas();
     } catch (e) {

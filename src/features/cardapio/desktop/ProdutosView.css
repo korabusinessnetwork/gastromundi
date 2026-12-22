@@ -326,6 +326,11 @@
   color: var(--gm-green);
 }
 
+/* Ligado no cadastro, mas a cozinha avisou que acabou (rodada 231). */
+.produtos-view__disp--acabou .produtos-view__disp-texto {
+  color: var(--gm-red);
+}
+
 .produtos-view__disp--on .produtos-view__disp-trilho {
   background: var(--gm-green);
 }

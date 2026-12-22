@@ -1,0 +1,303 @@
+/**
+ * Cadastro da chave Pix (rodada 230), o mesmo no computador e no celular. O
+ * cartão em volta é da tela que usa; aqui só o que está dentro. Cores só por
+ * tokens --gm-*, alvo de toque --tap-min em tudo que se clica.
+ */
+
+.chave-pix {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  color: var(--gm-text);
+}
+
+.chave-pix p,
+.chave-pix dl,
+.chave-pix dd,
+.chave-pix ul {
+  margin: 0;
+}
+
+.chave-pix__titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
+  font-weight: 800;
+}
+
+.chave-pix__titulo svg {
+  flex-shrink: 0;
+  color: var(--gm-accent);
+}
+
+.chave-pix__ajuda,
+.chave-pix__dica {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.chave-pix__dica--teste {
+  text-align: left;
+}
+
+.chave-pix__nota {
+  padding: 10px 14px;
+  border: 1px dashed var(--gm-border);
+  border-radius: 12px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.chave-pix__erro,
+.chave-pix__erro-campo {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  color: var(--gm-red);
+}
+
+.chave-pix__ok {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 600;
+  color: var(--gm-green);
+}
+
+.chave-pix__linha,
+.chave-pix__acoes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ── Resumo da chave cadastrada ───────────────────────────────────── */
+
+.chave-pix__resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--gm-surface);
+}
+
+.chave-pix__resumo dt {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.chave-pix__resumo dd {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.chave-pix__confirmar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1.5px solid color-mix(in srgb, var(--gm-red) 44%, transparent);
+  border-radius: 12px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+/* ── Formulário ───────────────────────────────────────────────────── */
+
+.chave-pix__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chave-pix__campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chave-pix__campo--valor {
+  width: 180px;
+}
+
+.chave-pix__dupla {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.chave-pix__dupla .chave-pix__campo {
+  flex: 1 1 220px;
+}
+
+.chave-pix__rotulo {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+}
+
+.chave-pix__input {
+  width: 100%;
+  min-height: var(--tap-min);
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1.5px solid var(--gm-input-border);
+  border-radius: 10px;
+  background: var(--gm-input-bg);
+  color: var(--gm-text);
+  font-family: inherit;
+  /* 16px ou mais: abaixo disso o iPhone dá zoom sozinho ao focar o campo. */
+  font-size: max(16px, var(--fs-base));
+  outline: none;
+}
+
+.chave-pix__input:focus {
+  border-color: var(--gm-accent);
+}
+
+.chave-pix__input[aria-invalid="true"] {
+  border-color: var(--gm-red);
+}
+
+.chave-pix__tipos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chave-pix__tipo {
+  min-height: var(--tap-min);
+  padding: 0 16px;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chave-pix__tipo--ativo {
+  border-color: var(--gm-accent);
+  background: var(--gm-alow);
+  color: var(--gm-accent);
+}
+
+.chave-pix__visivel {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.chave-pix__visivel svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+/* CPF, celular ou e-mail escolhido: o mesmo aviso, agora chamando a atenção. */
+.chave-pix__visivel--atencao {
+  font-weight: 600;
+  color: var(--gm-text);
+}
+
+.chave-pix__visivel--atencao svg {
+  color: var(--gm-warn);
+}
+
+/* ── Teste ────────────────────────────────────────────────────────── */
+
+.chave-pix__teste {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chave-pix__teste .qr-pix {
+  max-width: 420px;
+}
+
+/* ── Botões ───────────────────────────────────────────────────────── */
+
+.chave-pix__btn {
+  align-self: flex-start;
+  min-height: var(--tap-min);
+  padding: 0 18px;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chave-pix__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chave-pix__btn--principal {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: #fff;
+}
+
+.chave-pix__btn--perigo {
+  border-color: color-mix(in srgb, var(--gm-red) 44%, transparent);
+  color: var(--gm-red);
+}
+
+/* ── Quem mexeu na chave ──────────────────────────────────────────── */
+
+.chave-pix__trocas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--gm-border);
+}
+
+.chave-pix__trocas ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+  overflow-wrap: anywhere;
+}
+
+.chave-pix__trocas time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gm-text);
+}
+
+/* Conta excluída, ou com outro nome na hora: o dono precisa ver isto. */
+.chave-pix__troca-aviso {
+  display: block;
+  font-weight: 600;
+  color: var(--gm-text);
+}

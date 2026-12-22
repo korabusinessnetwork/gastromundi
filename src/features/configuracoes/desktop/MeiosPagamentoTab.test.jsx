@@ -1,0 +1,42 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+const chavePix = vi.hoisted(() => ({
+  lerChavePix: vi.fn(() => Promise.resolve({ data: null, error: null })),
+  listarTrocasDaChavePix: vi.fn(() => Promise.resolve({ data: [], error: null })),
+  guardarCopiaDaChavePix: vi.fn(), salvarChavePix: vi.fn(), removerChavePix: vi.fn(),
+}));
+vi.mock("@/features/caixa/dados/chavePix", () => chavePix);
+
+import { setAppMock } from "@/test/mockApp";
+import MeiosPagamentoTab from "./MeiosPagamentoTab";
+
+const montar = (role) => {
+  setAppMock({ currentUser: { id: 1, username: "ana", name: "Ana", role, permissions: {} } });
+  render(<MeiosPagamentoTab sz={{ pad: 20, padSm: 12, gap: 12 }} />);
+};
+beforeEach(() => vi.clearAllMocks());
+
+describe("MeiosPagamentoTab, chave Pix do QR Code (rodada 230)", () => {
+  it("o administrador cadastra a chave aqui, e enquanto isso sobra um botão de salvar só", async () => {
+    const user = userEvent.setup();
+    montar("admin");
+    await user.click(await screen.findByRole("button", { name: "Cadastrar chave Pix" }));
+    expect(screen.getByRole("button", { name: "Salvar chave Pix" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Salvar Configurações" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: "Salvar Configurações" })).toBeInTheDocument();
+  });
+
+  it("quem não é administrador não vê botão de cadastrar", async () => {
+    montar("gerente");
+    expect(await screen.findByText(/Só o administrador cadastra ou troca a chave Pix/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cadastrar chave Pix" })).toBeNull();
+  });
+});

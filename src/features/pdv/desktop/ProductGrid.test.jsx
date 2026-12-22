@@ -185,6 +185,132 @@ describe("ProductGrid, só o que se vende (rodada 203, TD033)", () => {
   });
 });
 
+// Rodada 231: o prato que a cozinha avisou que acabou continua na grade, com
+// quem avisou e a hora, em vez de sumir sem explicação, e não entra no pedido.
+describe("ProductGrid, produto que a cozinha avisou que acabou", () => {
+  const agora = new Date();
+  const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(agora);
+  const aviso = { id: "a1", produto_id: 20, acabou_em: agora.toISOString(), acabou_por: "Bea", volta_em: null, voltou_em: null };
+  const BATATA = { id: 20, name: "Batata frita", price: 25, category: "Porções", active: true, codigo_barras: "7891", acabou: aviso };
+  const LIVRE = { id: 21, name: "Mandioca", price: 20, category: "Porções", active: true };
+
+  it("aparece travado, com Acabou, quem avisou e a hora, e o toque não põe no pedido", () => {
+    const onAdd = vi.fn();
+    render(<ProductGrid products={[BATATA, LIVRE]} onAdd={onAdd} />);
+    const cartao = screen.getByRole("button", { name: /Batata frita/ });
+    expect(cartao).toBeDisabled();
+    expect(cartao).toHaveTextContent("Acabou");
+    expect(cartao).toHaveTextContent(`Bea avisou às ${hora}`);
+    fireEvent.click(cartao);
+    expect(onAdd).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Mandioca/ }));
+    expect(onAdd).toHaveBeenCalledWith(LIVRE);
+  });
+
+  it("a categoria só com o que acabou continua no menu de categorias", () => {
+    render(<ProductGrid products={[BATATA]} onAdd={vi.fn()} />);
+    expect(within(abrirCategorias()).getByRole("button", { name: "Porções" })).toBeInTheDocument();
+    expect(screen.queryByText("Seu cardápio ainda está vazio")).not.toBeInTheDocument();
+  });
+
+  it("Enter com o código de barras não adiciona e deixa o aviso na tela", () => {
+    const onAdd = vi.fn();
+    render(<ProductGrid products={[BATATA, LIVRE]} onAdd={onAdd} />);
+    const campo = screen.getByRole("searchbox", { name: /Buscar produto/ });
+    fireEvent.change(campo, { target: { value: "7891" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Batata frita/ })).toHaveTextContent("Acabou");
+  });
+
+  it("o desligado pelo dono continua fora da grade, mesmo com aviso", () => {
+    render(<ProductGrid products={[{ ...BATATA, active: false }, LIVRE]} onAdd={vi.fn()} />);
+    expect(screen.queryByText("Batata frita")).not.toBeInTheDocument();
+  });
+
+  it("combo que leva o que acabou trava dizendo o que falta; o de montar não", () => {
+    const onAdd = vi.fn();
+    const comBatata = { id: "c1", nome: "Combo da casa", item_principal_id: 21, modo: "combo", preco_total: 40, combo_produtos: [{ quantidade: 1, products: { id: 20, name: "Batata frita" } }] };
+    const daBatata = { id: "c2", nome: "Combo batata", item_principal_id: 20, modo: "combo", preco_total: 30 };
+    const deMontar = { id: "c3", nome: "Monte o seu", item_principal_id: null, preco_total: 30, combo_produtos: [] };
+    render(<ProductGrid products={[BATATA, LIVRE]} combos={[comBatata, daBatata, deMontar]} onAdd={onAdd} />);
+    for (const nome of [/Combo da casa/, /Combo batata/]) {
+      const cartao = screen.getByRole("button", { name: nome });
+      expect(cartao).toBeDisabled();
+      expect(cartao).toHaveTextContent("Acabou: Batata frita");
+      fireEvent.click(cartao);
+    }
+    expect(onAdd).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Monte o seu/ }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Ajuste 1 da rodada 231: o aviso chega na hora, e pode chegar com a janela de
+// escolhas aberta. O item entrava no pedido pela cópia que a janela guardava.
+describe("ProductGrid, a cozinha avisa com a janela de escolhas aberta", () => {
+  const agora = new Date();
+  const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(agora);
+  const aviso = { id: "a1", acabou_em: agora.toISOString(), acabou_por: "Bea", volta_em: null, voltou_em: null };
+  const PIZZA = { id: 30, name: "Pizza grande", price: 0, category: "Pizzas", active: true };
+  const CALABRESA = { id: 31, name: "Calabresa", price: 60, category: "Sabores", active: true };
+  const BATATA = { id: 32, name: "Batata frita", price: 25, category: "Porções", active: true };
+  const TODOS = [PIZZA, CALABRESA, BATATA];
+  const SABOR = { id: "g1", nome: "Sabor", minimo: 1, maximo: 1, origem: "lista", regraPreco: "maior", itens: [{ produtoId: 31, preco: 0 }] };
+  const COMBO = { id: "c1", nome: "Pizza com batata", item_principal_id: null, preco_total: 70, combo_produtos: [{ quantidade: 1, products: { id: 32, name: "Batata frita" } }], grupos: [SABOR] };
+  const trocar = (id, campos) => TODOS.map((p) => (p.id === id ? { ...p, ...campos } : p));
+
+  function abrir(nome) {
+    const onAdd = vi.fn();
+    const tela = (products) => <ProductGrid products={products} combos={[COMBO]} gruposPorProduto={{ 30: [SABOR] }} onAdd={onAdd} />;
+    const { rerender } = render(tela(TODOS));
+    fireEvent.click(screen.getByRole("button", { name: nome }));
+    const janela = () => within(document.querySelector(".seletor-escolhas__modal"));
+    fireEvent.click(janela().getByRole("button", { name: /^Calabresa/ }));
+    expect(janela().getByRole("button", { name: "Adicionar ao pedido" })).toBeEnabled();
+    return { onAdd, janela, confirmar: () => document.querySelector(".seletor-escolhas__confirmar"), chegarCatalogo: (p) => rerender(tela(p)) };
+  }
+
+  it("o sabor escolhido acaba: a pizza não entra sem sabor nem a R$ 0,00", () => {
+    const { onAdd, confirmar, chegarCatalogo } = abrir(/^Pizza grande/);
+    chegarCatalogo(trocar(31, { acabou: aviso }));
+    expect(confirmar()).toBeDisabled();
+    fireEvent.click(confirmar());
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("o próprio produto acaba: a janela diz quem avisou e a hora, e o botão trava", () => {
+    const { onAdd, janela, confirmar, chegarCatalogo } = abrir(/^Pizza grande/);
+    chegarCatalogo(trocar(30, { acabou: aviso }));
+    expect(janela().getByRole("alert")).toHaveTextContent(`Pizza grande acabou. Bea avisou às ${hora}.`);
+    expect(confirmar()).toBeDisabled();
+    expect(confirmar()).toHaveTextContent("Fora da venda");
+    fireEvent.click(confirmar());
+    expect(onAdd).not.toHaveBeenCalled();
+    chegarCatalogo(TODOS);
+    fireEvent.click(confirmar());
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 30, price: 60 }));
+  });
+
+  it("um produto que já vem no combo acaba: a janela diz qual, e o combo não entra", () => {
+    const { onAdd, janela, confirmar, chegarCatalogo } = abrir(/Pizza com batata/);
+    chegarCatalogo(trocar(32, { acabou: aviso }));
+    expect(janela().getByRole("alert")).toHaveTextContent(`Batata frita acabou. Bea avisou às ${hora}.`);
+    fireEvent.click(confirmar());
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("o produto que o dono desligou ou tirou do cadastro com a janela aberta também não entra", () => {
+    const { onAdd, janela, confirmar, chegarCatalogo } = abrir(/^Pizza grande/);
+    for (const products of [trocar(30, { active: false }), TODOS.filter((p) => p.id !== 30)]) {
+      chegarCatalogo(products);
+      expect(janela().getByRole("alert")).toHaveTextContent("Pizza grande não está mais à venda.");
+      fireEvent.click(confirmar());
+    }
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+});
+
 // Pedido do dono (2026-12-22): na barra fica só o botão Categorias. Com dezenas
 // de categorias, a fileira ao lado mostrava as primeiras e escondia o resto.
 describe("ProductGrid, só o botão Categorias", () => {
