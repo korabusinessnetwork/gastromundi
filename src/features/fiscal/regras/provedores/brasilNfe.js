@@ -87,6 +87,24 @@ export function faltasParaCadastrar({ provedor, config, certificadoOk, temSenha,
 }
 
 /**
+ * Ajuste 3 da revisão (A-03): o que existe no cofre, para a lista do que
+ * falta, sem depender de o certificado abrir. Com o certificado recusado
+ * (vencido, de outro CNPJ, senha que não abre), a senha e o CSC que já estão
+ * guardados não entram na lista. Só booleanos: nenhum valor sai daqui.
+ *
+ * @param {{ok:boolean, certSenha?:string, cscValor?:string|null, temSenha?:boolean, temCsc?:boolean}|null} credenciais
+ *   o retorno de carregarCredenciaisDoEmitente
+ * @returns {{ certificadoOk:boolean, temSenha:boolean, temCsc:boolean }}
+ */
+export function presencaDasCredenciais(credenciais) {
+  const c = credenciais ?? {};
+  if (c.ok === true) {
+    return { certificadoOk: true, temSenha: Boolean(texto(c.certSenha)), temCsc: Boolean(texto(c.cscValor)) };
+  }
+  return { certificadoOk: false, temSenha: c.temSenha === true, temCsc: c.temCsc === true };
+}
+
+/**
  * EmpresaEnvio (AdicionarEmpresa e EditarEmpresa) a partir da configuração
  * fiscal. O CSC guardado no cofre é o do ambiente configurado: vai no par de
  * homologação ou no de produção, nunca nos dois.

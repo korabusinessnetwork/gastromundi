@@ -3,6 +3,7 @@ import {
   PROVEDOR_BRASILNFE,
   identificadorInterno,
   faltasParaCadastrar,
+  presencaDasCredenciais,
   montarEmpresaEnvio,
   montarNotaFiscalEnvio,
   lerRetornoEmissao,
@@ -134,6 +135,24 @@ describe("Brasil NFe: pré-requisitos do cadastro no emissor", () => {
     expect(faltasParaCadastrar({ ...completo, config: { ...config, csc_id: "" } })).toContain("ID do CSC");
     expect(faltasParaCadastrar({ ...completo, config: { ...config, ie: " " } })).toContain("Inscrição Estadual");
     expect(faltasParaCadastrar({ ...completo, config: null })).toContain("configuração fiscal");
+  });
+
+  it("ajuste 3 (A-03): certificado recusado com senha e CSC no cofre pede só o certificado válido", () => {
+    const recusado = { ok: false, motivo: "recusado", mensagem: "O certificado venceu.", temSenha: true, temCsc: true };
+    expect(presencaDasCredenciais(recusado)).toEqual({ certificadoOk: false, temSenha: true, temCsc: true });
+    expect(faltasParaCadastrar({ provedor: "brasilnfe", config, ...presencaDasCredenciais(recusado) })).toEqual(["certificado digital válido"]);
+  });
+
+  it("ajuste 3 (A-03): o que falta de verdade continua na lista, e o certificado aceito vale pelos valores", () => {
+    expect(presencaDasCredenciais({ ok: false, motivo: "recusado", mensagem: "x", temSenha: true, temCsc: false }))
+      .toEqual({ certificadoOk: false, temSenha: true, temCsc: false });
+    expect(presencaDasCredenciais({ ok: false, motivo: "sem_certificado" })).toEqual({ certificadoOk: false, temSenha: false, temCsc: false });
+    expect(presencaDasCredenciais({ ok: true, certBase64: "Y2VydA==", certSenha: "s", cscValor: null }))
+      .toEqual({ certificadoOk: true, temSenha: true, temCsc: false });
+    expect(presencaDasCredenciais(null)).toEqual({ certificadoOk: false, temSenha: false, temCsc: false });
+    // Só booleanos: nenhum valor de segredo sai daqui.
+    const r = presencaDasCredenciais({ ok: true, certBase64: "Y2VydA==", certSenha: "senha-de-mentira", cscValor: "csc-de-mentira" });
+    expect(JSON.stringify(r)).not.toMatch(/mentira|Y2VydA/);
   });
 
   it("nada da lista carrega valor de segredo nem travessão", () => {

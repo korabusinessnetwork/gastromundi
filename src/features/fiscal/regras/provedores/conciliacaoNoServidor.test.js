@@ -13,6 +13,7 @@ const cofre = vi.hoisted(() => ({
   descartados: [],
   cadastro: null,
   emissor: null,
+  csc: null,
 }));
 
 vi.mock("../../../../../supabase/functions/_shared/credenciaisFiscais.ts", () => ({
@@ -24,9 +25,11 @@ vi.mock("../../../../../supabase/functions/_shared/credenciaisFiscais.ts", () =>
   carregarTokenDoProvedor: vi.fn(async () => cofre.cadastro),
   provedorFiscalDoServidor: vi.fn(() => cofre.emissor),
   guardarEnvioDoProvedor: vi.fn(async () => {}),
+  carregarCscDoEmitente: vi.fn(async () => cofre.csc),
 }));
 
-import { reenviarPelaBrasilNfe } from "../../../../../supabase/functions/reenviar-nfce/pelaBrasilNfe.ts";
+import { atualizarLinhaDaNota, reenviarPelaBrasilNfe } from "../../../../../supabase/functions/reenviar-nfce/pelaBrasilNfe.ts";
+import { montarItemFiscal } from "../nfceItemFiscal.js";
 import {
   conciliarNotaDoEmissorAntesDaSefaz,
   emitirPelaBrasilNfe,
@@ -38,8 +41,13 @@ const ID_INTERNO = `${TENANT}-${VENDA}`.replace(/-/g, "").replace(/^(.{32})/, "$
 const CHAVE = "4".repeat(44);
 const TOKEN = "empresa-token-de-mentira-0002";
 
-/** Banco em memória com o pedaço do PostgREST que estas funções usam. */
-function bancoSimulado(linhas, { updateFalha = false, selectErro = null } = {}) {
+/**
+ * Banco em memória com o pedaço do PostgREST que estas funções usam. O
+ * update sem .select() devolve data null, como o PostgREST; com .select(),
+ * as linhas que mudaram. `updateSemLinha` é o UPDATE sem erro que não atinge
+ * linha nenhuma (RLS filtrando pelo papel do JWT, linha apagada ou id trocado).
+ */
+function bancoSimulado(linhas, { updateFalha = false, updateSemLinha = false, selectErro = null, numero = null } = {}) {
   const tabela = linhas.map((l) => ({ ...l }));
   const updates = [];
   const consulta = (filtros) => tabela.filter((l) => filtros.every((f) => f(l)));
@@ -47,22 +55,33 @@ function bancoSimulado(linhas, { updateFalha = false, selectErro = null } = {}) 
     const filtros = [];
     let acao = "select";
     let patch = null;
+    let novo = null;
+    let devolveLinhas = false;
+    let unica = false;
     const b = {
-      select: () => b,
+      select: () => { devolveLinhas = true; return b; },
       eq: (col, val) => { filtros.push((l) => l[col] === val); return b; },
       in: (col, vals) => { filtros.push((l) => vals.includes(l[col])); return b; },
       order: () => b,
       limit: () => b,
+      single: () => { unica = true; return b; },
       update: (p) => { acao = "update"; patch = p; return b; },
+      insert: (p) => { acao = "insert"; novo = p; return b; },
       then: (ok, erro) => {
         let r;
         if (acao === "update") {
           updates.push({ filtros, patch });
           if (updateFalha) r = { data: null, error: { code: "PGRST301", message: "JWT expired" } };
+          else if (updateSemLinha) r = { data: devolveLinhas ? [] : null, error: null };
           else {
-            for (const l of consulta(filtros)) Object.assign(l, patch);
-            r = { data: null, error: null };
+            const mudou = consulta(filtros);
+            for (const l of mudou) Object.assign(l, patch);
+            r = { data: devolveLinhas ? mudou.map((l) => ({ id: l.id })) : null, error: null };
           }
+        } else if (acao === "insert") {
+          const linha = { id: `nota-nova-${tabela.length + 1}`, ...novo };
+          tabela.push(linha);
+          r = { data: unica ? { id: linha.id } : [{ id: linha.id }], error: null };
         } else if (selectErro) {
           r = { data: null, error: { code: selectErro, message: "erro de leitura" } };
         } else {
@@ -74,7 +93,10 @@ function bancoSimulado(linhas, { updateFalha = false, selectErro = null } = {}) 
     return b;
   };
   return {
-    cliente: { from: () => builder(), rpc: vi.fn(async () => ({ data: null, error: { code: "teste" } })) },
+    cliente: {
+      from: () => builder(),
+      rpc: vi.fn(async () => (numero == null ? { data: null, error: { code: "teste" } } : { data: numero, error: null })),
+    },
     tabela,
     updates,
   };
@@ -116,10 +138,7 @@ const json = (corpo, status = 200) => ({ corpo, status });
 function ferramentasDoReenvio(banco) {
   return {
     reivindicar: vi.fn(async (_s, id) => banco.tabela.some((l) => l.id === id && l.status === "pendente")),
-    atualizar: vi.fn(async (s, id, patch) => {
-      const { error } = await s.from("nfce_emitidas").update(patch).eq("id", id);
-      return !error;
-    }),
+    atualizar: vi.fn(atualizarLinhaDaNota),
   };
 }
 
@@ -128,6 +147,7 @@ beforeEach(() => {
   cofre.descartados = [];
   cofre.cadastro = { provedor: "brasilnfe", situacao: "cadastrada", ambiente: 2, token: TOKEN };
   cofre.emissor = null;
+  cofre.csc = null;
 });
 
 describe("reenvio pelo emissor: o envio guardado só sai quando a nota foi gravada", () => {
@@ -344,3 +364,153 @@ describe("emissão pelo emissor: a recusa de cadastro vale só para reservar nú
     expect(cofre.descartados).toEqual([]);
   });
 });
+
+// ── Ajuste 3 da revisão ─────────────────────────────────────────────
+
+describe("ajuste 3: gravação que não atinge linha nenhuma conta como não gravada (B-01)", () => {
+  it("atualizarLinhaDaNota pede a linha de volta e só diz que gravou com exatamente uma linha", async () => {
+    const comLinha = bancoSimulado([linhaPendente()]);
+    expect(await atualizarLinhaDaNota(comLinha.cliente, "nota-1", { tentativas: 1 })).toBe(true);
+    const semLinha = bancoSimulado([linhaPendente()], { updateSemLinha: true });
+    expect(await atualizarLinhaDaNota(semLinha.cliente, "nota-1", { tentativas: 1 })).toBe(false);
+    const apagada = bancoSimulado([]);
+    expect(await atualizarLinhaDaNota(apagada.cliente, "nota-1", { tentativas: 1 })).toBe(false);
+  });
+
+  it("reenvio: o UPDATE sem erro e sem linha (RLS pelo papel do JWT) mantém o envio guardado", async () => {
+    const banco = bancoSimulado([linhaPendente()], { updateSemLinha: true });
+    cofre.guardados = [guardado()];
+    cofre.emissor = emissorSimulado({ consulta: autorizadaNoEmissor() });
+    const r = await reenviarPelaBrasilNfe({ supabase: banco.cliente, config, limite: 20, ...ferramentasDoReenvio(banco) });
+    expect(cofre.descartados).toEqual([]);
+    expect(cofre.guardados).toHaveLength(1);
+    expect(r.corpo.falhas).toBe(1);
+  });
+
+  it("emissão: a conciliação cujo UPDATE não atinge linha nenhuma mantém o envio guardado", async () => {
+    const banco = bancoSimulado([linhaPendente()], { updateSemLinha: true });
+    cofre.guardados = [guardado()];
+    cofre.emissor = emissorSimulado({ consulta: autorizadaNoEmissor() });
+    await emitirNaVenda(banco);
+    expect(cofre.descartados).toEqual([]);
+    expect(cofre.guardados).toHaveLength(1);
+  });
+
+  it("emissão: o id da linha do envio foi trocado no app; só consulta, não manda de novo e não descarta", async () => {
+    const banco = bancoSimulado([linhaPendente({ id: "nota-trocada" })]);
+    cofre.guardados = [guardado()];
+    cofre.emissor = emissorSimulado({ consulta: { Encontrada: false } });
+    await emitirNaVenda(banco);
+    expect(cofre.emissor.emitirNfce).not.toHaveBeenCalled();
+    expect(cofre.descartados).toEqual([]);
+    expect(cofre.guardados).toHaveLength(1);
+  });
+
+  it("reenvio: a linha do envio não existe mais pelo id; só consulta, conta falha e não descarta", async () => {
+    const banco = bancoSimulado([linhaPendente({ id: "nota-trocada", status: "rejeitada" })]);
+    cofre.guardados = [guardado()];
+    cofre.emissor = emissorSimulado({ consulta: { Encontrada: false } });
+    const r = await reenviarPelaBrasilNfe({ supabase: banco.cliente, config, limite: 20, ...ferramentasDoReenvio(banco) });
+    expect(cofre.emissor.emitirNfce).not.toHaveBeenCalled();
+    expect(cofre.descartados).toEqual([]);
+    expect(r.corpo.falhas).toBe(1);
+  });
+});
+
+describe("ajuste 3: na emissão, linha que não está pendente só é consultada", () => {
+  it("P-B: linha cancelada com envio guardado e o emissor sem a nota: não manda de novo e não grava por cima", async () => {
+    const banco = bancoSimulado([linhaPendente({ status: "cancelada", chave: CHAVE, protocolo: "1" })]);
+    cofre.guardados = [guardado()];
+    cofre.emissor = emissorSimulado({ consulta: { Encontrada: false } });
+    await emitirNaVenda(banco);
+    expect(cofre.emissor.emitirNfce).not.toHaveBeenCalled();
+    expect(banco.tabela[0].status).toBe("cancelada");
+    expect(banco.updates.filter((u) => u.filtros.some((f) => f({ id: "nota-1" })))).toEqual([]);
+  });
+
+  it("P-C: Sefaz direta com a venda já autorizada: devolve a autorizada antes de conciliar, sem falar com o emissor", async () => {
+    const banco = bancoSimulado([
+      linhaPendente({ id: "nota-sefaz", status: "autorizada", provedor: null, chave: CHAVE, protocolo: "135", url_qrcode: "https://qr.exemplo/1", created_at: "2026-12-22T11:00:00.000Z" }),
+      linhaPendente(),
+    ]);
+    cofre.guardados = [guardado()];
+    cofre.emissor = emissorSimulado({ consulta: { Encontrada: true, Nota: { Status: 1, Chave: "6".repeat(44), Numero: 99 } } });
+    const r = await conciliarNotaDoEmissorAntesDaSefaz({ supabase: banco.cliente, config, vendaId: VENDA, emitCupom: {}, json });
+    expect(r.corpo.status).toBe("autorizada");
+    expect(r.corpo.chave).toBe(CHAVE);
+    expect(r.corpo.idempotente).toBe(true);
+    expect(cofre.emissor.consultarNfce).not.toHaveBeenCalled();
+    expect(cofre.emissor.emitirNfce).not.toHaveBeenCalled();
+  });
+
+  it("P-D: linha marcada como rejeitada no app e o emissor devolve outra nota: só consulta, sem reenviar nem gravar", async () => {
+    const banco = bancoSimulado([linhaPendente({ status: "rejeitada" })]);
+    cofre.guardados = [guardado()];
+    cofre.emissor = emissorSimulado({ consulta: autorizadaNoEmissor(99) });
+    await emitirNaVenda(banco);
+    expect(cofre.emissor.consultarNfce).toHaveBeenCalled();
+    expect(cofre.emissor.emitirNfce).not.toHaveBeenCalled();
+    expect(banco.tabela[0].status).toBe("rejeitada");
+  });
+
+  it("P-D: linha marcada como rejeitada no app e a nota autorizada no emissor: a linha volta a ser a do emissor", async () => {
+    const banco = bancoSimulado([linhaPendente({ status: "rejeitada" })]);
+    cofre.guardados = [guardado()];
+    cofre.emissor = emissorSimulado({ consulta: autorizadaNoEmissor() });
+    const r = await emitirNaVenda(banco);
+    expect(cofre.emissor.emitirNfce).not.toHaveBeenCalled();
+    expect(banco.tabela[0].status).toBe("autorizada");
+    expect(r.corpo.status).toBe("autorizada");
+    expect(cofre.descartados).toEqual(["nota-1"]);
+  });
+});
+
+describe("ajuste 3: nota autorizada sem o XML no retorno (A-02)", () => {
+  const XML_COM_QR = "<nfeProc><NFe><infNFeSupl><qrCode><![CDATA[https://sefaz.exemplo/qr?p=" + "4".repeat(44) + "|2|2|1|ABC]]></qrCode></infNFeSupl></NFe></nfeProc>";
+  const configCompleta = {
+    ...config, cnpj: "12345678000195", uf: "RS", csc_id: "000001", url_qrcode: "https://sefaz.exemplo/consulta-qr",
+  };
+  const itens = [{
+    cProd: "101", xProd: "X-Salada", qCom: 1, vUnCom: 10, vProd: 10, uCom: "UN",
+    ...montarItemFiscal({ ncm: "21069090", cfop: "5102", csosn: "102" }, { crt: 1, qCom: 1, vUnCom: 10, vProd: 10 }),
+  }];
+  const emitirNova = (banco) => emitirPelaBrasilNfe({
+    supabase: banco.cliente, config: configCompleta, venda: { itens, pagamentos: [{ tPag: "01", vPag: 10 }] }, vendaId: VENDA, emitCupom: {},
+    enriquecer: async () => ({ itens, faltando: [] }), descreverFaltando: () => "", json,
+  });
+  const autorizouSemXml = { ReturnNF: { Ok: true, ChaveNF: CHAVE, NumeroProtocolo: "135", CodStatusRespostaSefaz: 100 } };
+
+  it("consulta pela chave com os arquivos e grava o XML e o QR que vierem", async () => {
+    const banco = bancoSimulado([], { numero: 8 });
+    cofre.emissor = emissorSimulado({
+      envio: autorizouSemXml,
+      consulta: { Encontrada: true, Nota: { Status: 1, Chave: CHAVE, Numero: 8, NumeroProtocolo: "135", Base64Xml: Buffer.from(XML_COM_QR).toString("base64") } },
+    });
+    const r = await emitirNova(banco);
+    expect(cofre.emissor.consultarNfce).toHaveBeenCalledWith(TOKEN, expect.objectContaining({ Chave: CHAVE, RetornarArquivos: true }));
+    expect(r.corpo.status).toBe("autorizada");
+    expect(r.corpo.urlQrCode).toMatch(/^https:\/\/sefaz\.exemplo\/qr\?p=/);
+    const linha = banco.tabela.at(-1);
+    expect(linha.xml).toContain("<qrCode>");
+    expect(linha.xml_tipo).toBe("proc");
+    expect(linha.url_qrcode).toBe(r.corpo.urlQrCode);
+  });
+
+  it("a consulta também vem sem XML: o QR é montado no servidor com o CSC do cofre, como no caminho direto", async () => {
+    const banco = bancoSimulado([], { numero: 8 });
+    cofre.csc = "CSC-DE-MENTIRA-0000000000000000000000";
+    cofre.emissor = emissorSimulado({ envio: autorizouSemXml, consulta: { Encontrada: true, Nota: { Status: 1, Chave: CHAVE, Numero: 8 } } });
+    const r = await emitirNova(banco);
+    expect(r.corpo.status).toBe("autorizada");
+    expect(r.corpo.urlQrCode).toMatch(new RegExp(`^https://sefaz\\.exemplo/consulta-qr\\?p=${CHAVE}\\|2\\|2\\|000001\\|[0-9A-F]{40}$`));
+    expect(r.corpo.urlQrCode).not.toContain(cofre.csc);
+    expect(banco.tabela.at(-1).url_qrcode).toBe(r.corpo.urlQrCode);
+  });
+});
+
+function emitirNaVenda(banco) {
+  return emitirPelaBrasilNfe({
+    supabase: banco.cliente, config, venda: { itens: [], pagamentos: [] }, vendaId: VENDA, emitCupom: {},
+    enriquecer: async () => ({ itens: [], faltando: [] }), descreverFaltando: () => "", json,
+  });
+}

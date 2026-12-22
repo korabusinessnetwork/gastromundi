@@ -35,9 +35,11 @@
 import {
   PROVEDOR_BRASILNFE,
   escolherEmpresaDaConta,
+  extrairUrlQrCode,
   lerConsultaNota,
   lerRetornoEmissao,
 } from "../../../src/features/fiscal/regras/provedores/brasilNfe.js";
+import { montarQrCodeNfce } from "../../../src/features/fiscal/regras/nfceQrCode.js";
 
 export const URL_PADRAO_BRASILNFE = "https://api.brasilnfe.com.br/services/";
 const TIMEOUT_PADRAO_MS = 40_000;
@@ -78,12 +80,33 @@ export type EventoNotaFiscalRetorno = Record<string, unknown>;
 export class ErroProvedorFiscal extends Error {
   tipo: "transmissao" | "acesso" | "recusa";
   status: number | null;
-  constructor(tipo: "transmissao" | "acesso" | "recusa", mensagem: string, status: number | null = null) {
+  /** Ajuste 3: o 401/403 veio da conta da Kora (UserToken), não do estabelecimento. */
+  daContaDaKora: boolean;
+  constructor(tipo: "transmissao" | "acesso" | "recusa", mensagem: string, status: number | null = null, daContaDaKora = false) {
     super(mensagem);
     this.name = "ErroProvedorFiscal";
     this.tipo = tipo;
     this.status = status;
+    this.daContaDaKora = daContaDaKora;
   }
+}
+
+/** Ajuste 3 da revisão: as frases que vão para a tela, sem código HTTP. */
+export const MENSAGEM_CONTA_DA_KORA = "A conta da Kora no emissor de notas não foi aceita. Fale com o suporte da Kora.";
+const MENSAGEM_ACESSO_DA_EMPRESA = "O emissor de notas não aceitou o acesso deste estabelecimento.";
+const MENSAGEM_FORA_DO_AR = "O emissor de notas está com problema agora.";
+const MENSAGEM_ESPERAR = "O emissor de notas pediu para esperar um pouco.";
+const MENSAGEM_RECUSA_SEM_TEXTO = "O emissor de notas recusou o pedido.";
+
+/**
+ * Ajuste 3 da revisão (S-1): os segredos que vão no corpo de uma chamada
+ * (o CSC do EmpresaEnvio), para a mensagem de erro sair sem eles.
+ */
+export function segredosDaEmpresa(empresa: EmpresaEnvio | null | undefined): string[] {
+  const nfce = ((empresa as Record<string, unknown> | null)?.Configuracao as Record<string, unknown> | undefined)?.NFCe as
+    | Record<string, unknown>
+    | undefined;
+  return [nfce?.CSCProducao, nfce?.CSCHomologacao].map((v) => String(v ?? "")).filter((v) => v !== "");
 }
 
 export interface ProvedorFiscal {
@@ -170,8 +193,16 @@ export function criarProvedorBrasilNfe({ userToken, base, buscar = fetch, timeou
   if (!raiz) return null;
   const contaKora = String(userToken ?? "").trim();
 
-  async function pedir(metodo: string, corpo: unknown, credencial: { Token?: string; UserToken?: string }): Promise<Record<string, unknown>> {
-    const segredos = [credencial.Token, credencial.UserToken, contaKora];
+  // Ajuste 3 da revisão (S-1): `extras` são os segredos que vão no corpo
+  // desta chamada (a senha do certificado, o CSC). Toda mensagem que sai
+  // daqui passa por eles, em todos os ramos, como passa pelos tokens.
+  async function pedir(
+    metodo: string,
+    corpo: unknown,
+    credencial: { Token?: string; UserToken?: string },
+    extras: Array<string | null | undefined> = [],
+  ): Promise<Record<string, unknown>> {
+    const segredos = [credencial.Token, credencial.UserToken, contaKora, ...extras];
     const ctrl = new AbortController();
     const relogio = setTimeout(() => ctrl.abort(), timeoutMs);
     let res: Response;
@@ -198,20 +229,25 @@ export function criarProvedorBrasilNfe({ userToken, base, buscar = fetch, timeou
     } catch {
       dados = null;
     }
+    // Ajuste 3 da revisão: o código HTTP vai só para o log (sem segredo); a
+    // mensagem é a que a tela mostra.
+    if (!res.ok) console.error(`[provedor] ${metodo} respondeu HTTP ${res.status}`);
     if (res.status === 401 || res.status === 403) {
-      throw new ErroProvedorFiscal("acesso", "O emissor de notas recusou o acesso deste estabelecimento.", res.status);
+      // Com o UserToken, quem foi recusada é a conta da Kora, não o estabelecimento.
+      const daConta = Boolean(credencial.UserToken) && !credencial.Token;
+      throw new ErroProvedorFiscal("acesso", daConta ? MENSAGEM_CONTA_DA_KORA : MENSAGEM_ACESSO_DA_EMPRESA, res.status, daConta);
     }
     if (res.status >= 500) {
-      throw new ErroProvedorFiscal("transmissao", `O emissor de notas está com problema agora (HTTP ${res.status}).`, res.status);
+      throw new ErroProvedorFiscal("transmissao", MENSAGEM_FORA_DO_AR, res.status);
     }
     // Tempo esgotado do lado dele, cedo demais e limite de pedidos: o pedido
     // pode ter chegado, ou vai passar depois. Não é recusa (ajuste 1).
     if (STATUS_PASSAGEIROS.has(res.status)) {
-      throw new ErroProvedorFiscal("transmissao", `O emissor de notas pediu para esperar (HTTP ${res.status}).`, res.status);
+      throw new ErroProvedorFiscal("transmissao", MENSAGEM_ESPERAR, res.status);
     }
     if (!res.ok) {
       const msg = mensagemDoCorpo(dados);
-      throw new ErroProvedorFiscal("recusa", mensagemSegura(msg ?? `O emissor de notas recusou o pedido (HTTP ${res.status}).`, segredos), res.status);
+      throw new ErroProvedorFiscal("recusa", mensagemSegura(msg ?? MENSAGEM_RECUSA_SEM_TEXTO, segredos), res.status);
     }
     if (!dados || typeof dados !== "object") {
       throw new ErroProvedorFiscal("transmissao", "O emissor de notas respondeu algo que não deu para ler.", res.status);
@@ -235,12 +271,14 @@ export function criarProvedorBrasilNfe({ userToken, base, buscar = fetch, timeou
 
     async cadastrarEmpresa(empresa) {
       if (!contaKora) throw new ErroProvedorFiscal("acesso", "A conta da Kora no emissor de notas ainda não está ligada.");
-      const r = await pedir("AdicionarEmpresa", empresa, { UserToken: contaKora });
+      const csc = segredosDaEmpresa(empresa);
+      const r = await pedir("AdicionarEmpresa", empresa, { UserToken: contaKora }, csc);
       const token = textoOuNada(r.token);
+      const segredos = [contaKora, token ?? "", ...csc];
       if (r.status === false || textoOuNada(r.Error) || !token) {
-        recusouNoCorpo(r, [contaKora, token ?? ""], "O emissor de notas não aceitou o cadastro do estabelecimento.");
+        recusouNoCorpo(r, segredos, "O emissor de notas não aceitou o cadastro do estabelecimento.");
       }
-      return { token: token!, avisos: avisosDe(r).map((a) => mensagemSegura(a, [contaKora, token])) };
+      return { token: token!, avisos: avisosDe(r).map((a) => mensagemSegura(a, segredos)) };
     },
 
     async buscarEmpresasDaConta() {
@@ -257,16 +295,23 @@ export function criarProvedorBrasilNfe({ userToken, base, buscar = fetch, timeou
 
     async editarEmpresa(token, empresa) {
       const cred = daEmpresa(token);
-      const r = await pedir("EditarEmpresa", empresa, cred);
+      const csc = segredosDaEmpresa(empresa);
+      const r = await pedir("EditarEmpresa", empresa, cred, csc);
+      const segredos = [cred.Token, contaKora, ...csc];
       if (r.status === false || textoOuNada(r.Error)) {
-        recusouNoCorpo(r, [cred.Token, contaKora], "O emissor de notas não aceitou a atualização do cadastro.");
+        recusouNoCorpo(r, segredos, "O emissor de notas não aceitou a atualização do cadastro.");
       }
-      return { avisos: avisosDe(r).map((a) => mensagemSegura(a, [cred.Token, contaKora])) };
+      return { avisos: avisosDe(r).map((a) => mensagemSegura(a, segredos)) };
     },
 
     async enviarCertificado(token, certificado) {
       const cred = daEmpresa(token);
-      const r = await pedir("AlterarCertificado", { Base64CertificateFile: certificado.Base64CertificateFile, Senha: certificado.Senha }, cred);
+      const r = await pedir(
+        "AlterarCertificado",
+        { Base64CertificateFile: certificado.Base64CertificateFile, Senha: certificado.Senha },
+        cred,
+        [certificado.Senha],
+      );
       const segredos = [cred.Token, contaKora, certificado.Senha];
       if (r.status === false || textoOuNada(r.Error)) {
         recusouNoCorpo(r, segredos, "O emissor de notas não aceitou o certificado digital.");
@@ -339,7 +384,7 @@ export function provedorDaConfig(resultado: { data: { provedor?: unknown } | nul
  *   em processamento ou consulta que falha: continua pendente, sem mandar;
  *   não encontrada: manda o MESMO envio (mesmo número) uma vez.
  */
-export async function conciliarNotaPendente({ provedor, token, identificadorInterno, envio, tpAmb, numero }: {
+export async function conciliarNotaPendente({ provedor, token, identificadorInterno, envio, tpAmb, numero, montarQr }: {
   provedor: ProvedorFiscal;
   token: string;
   identificadorInterno: string;
@@ -347,6 +392,24 @@ export async function conciliarNotaPendente({ provedor, token, identificadorInte
   envio: NotaFiscalEnvio | null;
   tpAmb: number;
   /** Número da nota, para quando não há envio guardado. */
+  numero?: number | null;
+  /**
+   * Ajuste 3 da revisão: com ele, a autorizada que volta sem XML ou sem QR
+   * é completada (completarArquivosDaAutorizada) antes de voltar.
+   */
+  montarQr?: MontarQr;
+}): Promise<{ desfecho: ReturnType<typeof lerConsultaNota>; reenviada: boolean; erro: string | null }> {
+  const r = await conciliarSemCompletar({ provedor, token, identificadorInterno, envio, tpAmb, numero });
+  if (!montarQr || r.desfecho.status !== "autorizada") return r;
+  return { ...r, desfecho: await completarArquivosDaAutorizada({ provedor, token, desfecho: r.desfecho, tpAmb, montarQr }) };
+}
+
+async function conciliarSemCompletar({ provedor, token, identificadorInterno, envio, tpAmb, numero }: {
+  provedor: ProvedorFiscal;
+  token: string;
+  identificadorInterno: string;
+  envio: NotaFiscalEnvio | null;
+  tpAmb: number;
   numero?: number | null;
 }): Promise<{ desfecho: ReturnType<typeof lerConsultaNota>; reenviada: boolean; erro: string | null }> {
   // Ajuste 1 da revisão: o envio só vai ao emissor se for desta nota. Ele mora
@@ -396,6 +459,81 @@ export async function conciliarNotaPendente({ provedor, token, identificadorInte
   }
 }
 
+/** Monta a URL do QR Code da NFC-e no servidor (CSC do cofre), ou null quando não dá. */
+export type MontarQr = (chave: string, tpAmb: number) => Promise<string | null>;
+
+/**
+ * Ajuste 3 da revisão (A-02): o QR Code 2.00 da emissão normal montado no
+ * servidor, como o caminho direto faz (montarQrCodeNfce), com o CSC lido do
+ * cofre só na hora (`lerCsc`). null quando falta o CSC, o id do CSC ou a URL
+ * de consulta, ou quando a nota é de outro ambiente que não o da URL.
+ */
+export function montadorDeQr(p: {
+  lerCsc: () => Promise<string | null>;
+  idCsc: unknown;
+  urlConsulta: unknown;
+  tpAmb: number;
+}): MontarQr {
+  return async (chave, tpAmbNota) => {
+    const idCsc = String(p.idCsc ?? "").trim();
+    const urlConsulta = String(p.urlConsulta ?? "").trim();
+    if (!idCsc || !urlConsulta || Number(tpAmbNota) !== Number(p.tpAmb)) return null;
+    const csc = await p.lerCsc();
+    if (!csc) return null;
+    return await montarQrCodeNfce({ chave, tpAmb: Number(p.tpAmb) === 1 ? 1 : 2, idCsc, csc, urlConsulta });
+  };
+}
+
+type DesfechoComArquivos = {
+  status: string;
+  chave: string | null;
+  xmlAutorizado: string | null;
+  urlQrCode: string | null;
+};
+
+/**
+ * Ajuste 3 da revisão (A-02): a nota autorizada sem o XML (Base64Xml é
+ * opcional no retorno do EnviarNotaFiscal) ou sem QR legível sairia sem o QR
+ * Code obrigatório no cupom e na reimpressão, para sempre. Antes de responder:
+ *   1. consulta a nota pela chave com RetornarArquivos e usa o XML e o QR que
+ *      vierem (só da mesma nota, autorizada);
+ *   2. se o QR ainda falta, monta no servidor com o CSC do cofre (montarQr),
+ *      como o caminho direto faz.
+ * Falha em qualquer passo não muda o desfecho: a nota continua autorizada.
+ */
+export async function completarArquivosDaAutorizada<D extends DesfechoComArquivos>({ provedor, token, desfecho, tpAmb, montarQr }: {
+  provedor: ProvedorFiscal;
+  token: string;
+  desfecho: D;
+  tpAmb: number;
+  montarQr?: MontarQr;
+}): Promise<D> {
+  if (desfecho.status !== "autorizada" || !desfecho.chave) return desfecho;
+  let xml = desfecho.xmlAutorizado ?? null;
+  let qr = desfecho.urlQrCode ?? null;
+  if (!xml || !qr) {
+    try {
+      const c = lerConsultaNota(await provedor.consultarNfce(token, {
+        Chave: desfecho.chave, TipoAmbiente: Number(tpAmb) === 1 ? 1 : 2, ModeloDocumento: 65, RetornarArquivos: true,
+      }));
+      if (c.status === "autorizada" && c.chave === desfecho.chave) {
+        if (!xml && c.xmlAutorizado) xml = c.xmlAutorizado;
+        if (!qr) qr = c.urlQrCode ?? extrairUrlQrCode(xml);
+      }
+    } catch {
+      console.error("[provedor] consultar os arquivos da nota autorizada falhou");
+    }
+  }
+  if (!qr && montarQr) {
+    try {
+      qr = await montarQr(desfecho.chave, Number(tpAmb) === 1 ? 1 : 2);
+    } catch {
+      console.error("[provedor] montar o QR da nota autorizada falhou");
+    }
+  }
+  return { ...desfecho, xmlAutorizado: xml, urlQrCode: qr ?? null };
+}
+
 export type SituacaoGravada = {
   situacao: "cadastrada" | "recusada";
   mensagem: string | null;
@@ -429,9 +567,13 @@ export async function cadastrarNoProvedor(p: {
   cadastro: { situacao: string; token: string | null; ambiente: number | null } | null;
   ambiente: 1 | 2;
   gravar: (g: SituacaoGravada) => Promise<void>;
-}): Promise<{ ok: boolean; situacao: "cadastrada" | "recusada"; mensagem: string }> {
-  const { emissor, empresa, ambiente, gravar } = p;
+}): Promise<{ ok: boolean; situacao: "cadastrada" | "recusada"; mensagem: string; contaDaKora?: boolean }> {
+  const { emissor, empresa, ambiente } = p;
   let token = p.cadastro?.token ?? null;
+  // Ajuste 3 da revisão (S-1): a mensagem é mascarada de novo aqui, com
+  // todos os segredos do cadastro, antes de ir ao banco e à resposta.
+  const limpar = (texto: string) => mensagemSegura(texto, [token, p.cadastro?.token, p.certificado.Senha, ...segredosDaEmpresa(empresa)]);
+  const gravar = (g: SituacaoGravada) => p.gravar({ ...g, mensagem: g.mensagem == null ? null : limpar(g.mensagem) });
   const jaValia = p.cadastro?.situacao === "cadastrada" && Boolean(token);
   const avisos: string[] = [];
   try {
@@ -459,25 +601,35 @@ export async function cadastrarNoProvedor(p: {
     await emissor.enviarCertificado(token!, p.certificado);
   } catch (e) {
     if (!(e instanceof ErroProvedorFiscal)) throw e;
-    const motivo = e.tipo === "transmissao"
-      ? `${e.message} Tente de novo em alguns minutos.`
-      : `O emissor de notas recusou: ${e.message}`;
+    const motivo = limpar(motivoDaFalha(e));
+    const contaDaKora = e.daContaDaKora;
     if (jaValia) {
-      const mensagem = `A atualização do cadastro não deu certo. ${motivo} O cadastro anterior continua valendo.`;
+      const mensagem = limpar(`A atualização do cadastro não deu certo. ${motivo} O cadastro anterior continua valendo.`);
       await gravar({ situacao: "cadastrada", mensagem, ambiente: null });
-      return { ok: false, situacao: "cadastrada", mensagem };
+      return { ok: false, situacao: "cadastrada", mensagem, contaDaKora };
     }
     await gravar({ situacao: "recusada", mensagem: motivo, ambiente });
-    return { ok: false, situacao: "recusada", mensagem: motivo };
+    return { ok: false, situacao: "recusada", mensagem: motivo, contaDaKora };
   }
 
-  const segredos = [token, p.certificado.Senha];
-  const mensagem = mensagemSegura([
+  const mensagem = limpar([
     `Estabelecimento cadastrado no emissor de notas, em ${ambiente === 1 ? "produção" : "homologação (teste, sem valor fiscal)"}.`,
     ...avisos,
-  ].join(" "), segredos);
+  ].join(" "));
   await gravar({ situacao: "cadastrada", mensagem, ambiente });
   return { ok: true, situacao: "cadastrada", mensagem };
+}
+
+/**
+ * O texto da falha do cadastro para a tela (ajuste 3 da revisão): sem código
+ * HTTP, sem repetir "O emissor de notas recusou", e a conta da Kora recusada
+ * não culpa o estabelecimento.
+ */
+function motivoDaFalha(e: ErroProvedorFiscal): string {
+  if (e.tipo === "transmissao") return `${e.message} Tente de novo em alguns minutos.`;
+  if (e.daContaDaKora) return MENSAGEM_CONTA_DA_KORA;
+  if (/^(O emissor de notas|A conta da Kora|Este estabelecimento)/.test(e.message)) return e.message;
+  return `O emissor de notas recusou: ${e.message}`;
 }
 
 /** O token da empresa deste estabelecimento na conta da Kora, ou o erro original do AdicionarEmpresa. */

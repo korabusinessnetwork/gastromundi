@@ -27,6 +27,16 @@
  *     vale; em processamento continua esperando;
  *   - com a Sefaz direta, as linhas pendentes do emissor sem envio guardado
  *     também são consultadas, como no emissor.
+ *
+ * Ajuste 3 da revisão:
+ *   - gravar só conta com exatamente uma linha atingida
+ *     (atualizarLinhaDaNota pede a linha de volta): o UPDATE sem erro que
+ *     não atinge nada (RLS pelo papel do JWT, linha apagada, id trocado no
+ *     app) mantém o envio guardado;
+ *   - envio guardado cuja linha não existe mais pelo id é só consultado e
+ *     conta como falha, sem descartar;
+ *   - a autorizada sem XML ou sem QR é completada (consulta pela chave com
+ *     os arquivos e, se faltar, o QR montado com o CSC do cofre).
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
@@ -36,13 +46,36 @@ import {
   provedorFiscalDoServidor,
   type EnvioGuardado,
 } from "../_shared/credenciaisFiscais.ts";
-import { conciliarNotaPendente } from "../_shared/provedorFiscal.ts";
+import { conciliarNotaPendente, type MontarQr } from "../_shared/provedorFiscal.ts";
 import {
   identificadorInterno,
   linhaDaNotaPeloProvedor,
 } from "../../../src/features/fiscal/regras/provedores/brasilNfe.js";
 
 type Cliente = ReturnType<typeof createClient>;
+
+/**
+ * Atualiza a linha da nota pelo id. RLS garante que só a linha do tenant
+ * muda. Devolve se gravou: o caminho do emissor só descarta o envio guardado
+ * quando a nota foi gravada (ajuste 2 da revisão da rodada 240).
+ */
+export async function atualizarLinhaDaNota(
+  supabase: Cliente,
+  id: string,
+  patch: Record<string, unknown>,
+): Promise<boolean> {
+  // Ajuste 3 da revisão: a linha volta no .select('id'); sem erro e sem
+  // linha (RLS filtrando, linha apagada, id trocado) não é gravado.
+  const { data, error } = await supabase.from("nfce_emitidas").update(patch).eq("id", id).select("id");
+  if (error) {
+    // Sem segredo: só o id (não é sensível) e o texto do erro.
+    console.error(`reenviar-nfce: update falhou (id ${id}): ${error.message}`);
+    return false;
+  }
+  const linhas = Array.isArray(data) ? data.length : 0;
+  if (linhas !== 1) console.error(`reenviar-nfce: update atingiu ${linhas} linhas (id ${id})`);
+  return linhas === 1;
+}
 
 export async function reenviarPelaBrasilNfe(p: {
   supabase: Cliente;
@@ -53,8 +86,10 @@ export async function reenviarPelaBrasilNfe(p: {
   atualizar: (s: Cliente, id: string, patch: Record<string, unknown>) => Promise<boolean>;
   /** Sefaz direta: só as notas do emissor esperando confirmação; sem nenhuma, devolve null. */
   sefazDireta?: boolean;
+  /** Ajuste 3: monta o QR da autorizada que veio sem XML (CSC do cofre). */
+  montarQr?: MontarQr;
 }): Promise<{ status: number; corpo: Record<string, unknown> } | null> {
-  const { supabase, config } = p;
+  const { supabase, config, montarQr } = p;
   const tenantId = String(config.tenant_id);
 
   const guardados = await lerEnviosDoProvedor(tenantId, null, p.limite);
@@ -123,7 +158,7 @@ export async function reenviarPelaBrasilNfe(p: {
       };
       if (atual?.status !== "pendente") {
         await conferirEnvioSemNotaPendente({
-          supabase, atualizar: p.atualizar, tenantId, emissor: emissor!, token: cadastro!.token!, g, atual, base, resumo,
+          supabase, atualizar: p.atualizar, tenantId, emissor: emissor!, token: cadastro!.token!, g, atual, base, resumo, montarQr,
         });
         continue;
       }
@@ -133,6 +168,7 @@ export async function reenviarPelaBrasilNfe(p: {
       }
       const r = await conciliarNotaPendente({
         provedor: emissor!, token: cadastro!.token!, identificadorInterno: g.identificadorInterno, envio: g.envio, tpAmb: g.tpAmb,
+        montarQr,
       });
       const nova = linhaDaNotaPeloProvedor(r.desfecho, { ...base, motivo: r.erro ?? undefined });
       const { tenant_id: _t, venda_id: _v, ...patch } = nova;
@@ -175,6 +211,7 @@ export async function reenviarPelaBrasilNfe(p: {
         envio: null,
         numero: Number(linha.numero),
         tpAmb,
+        montarQr,
       });
       const nova = linhaDaNotaPeloProvedor(r.desfecho, {
         tenantId,
@@ -211,8 +248,10 @@ export async function reenviarPelaBrasilNfe(p: {
  *     sai, a não ser que a linha diga que a nota vale (aí não se mexe em
  *     nada, é caso para o suporte);
  *   - em processamento ou consulta que falha: o envio continua esperando.
- * Linha que não existe mais (apagada pelo app) com a nota valendo no emissor
- * também fica para o suporte: não há onde gravar.
+ * Linha que não existe mais pelo id (apagada pelo app, ou o id trocado),
+ * qualquer que seja a resposta do emissor, conta como falha e o envio fica
+ * (ajuste 3 da revisão): não há onde gravar, e é o envio que mostra que a
+ * venda tem nota no emissor. Fica para o suporte.
  */
 async function conferirEnvioSemNotaPendente(p: {
   supabase: Cliente;
@@ -224,23 +263,25 @@ async function conferirEnvioSemNotaPendente(p: {
   atual: Record<string, unknown> | undefined;
   base: Parameters<typeof linhaDaNotaPeloProvedor>[1];
   resumo: { autorizadas: number; rejeitadas: number; aindaPendentes: number; falhas: number };
+  montarQr?: MontarQr;
 }): Promise<void> {
   const { g, atual, resumo } = p;
   const r = await conciliarNotaPendente({
     provedor: p.emissor, token: p.token, identificadorInterno: g.identificadorInterno, envio: null, numero: g.numero, tpAmb: g.tpAmb,
+    montarQr: p.montarQr,
   });
   const status = r.desfecho.status;
+  if (!atual) {
+    resumo.falhas += 1;
+    console.error(`reenviar-nfce/provedor: a nota ${g.notaId} do envio guardado não existe mais pelo id (emissor: ${status}); fica para o suporte`);
+    return;
+  }
   if (status === "pendente") {
     resumo.aindaPendentes += 1;
     return;
   }
   const valeNaLinha = atual?.status === "autorizada" || atual?.status === "cancelada";
   if (status === "autorizada" || status === "cancelada") {
-    if (!atual) {
-      resumo.falhas += 1;
-      console.error(`reenviar-nfce/provedor: a nota ${g.notaId} vale no emissor e a linha não existe mais`);
-      return;
-    }
     // Linha já fechada (autorizada, ou cancelada depois de autorizada): nada a gravar.
     const jaFechada = atual.status === status || atual.status === "cancelada";
     if (!jaFechada) {

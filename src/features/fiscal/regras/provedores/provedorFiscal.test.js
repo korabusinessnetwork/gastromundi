@@ -9,7 +9,11 @@ import {
   cadastrarNoProvedor,
   sortearCodigoNumerico,
   mensagemSegura,
+  completarArquivosDaAutorizada,
+  MENSAGEM_CONTA_DA_KORA,
 } from "../../../../../supabase/functions/_shared/provedorFiscal.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * Adaptador da Brasil NFe com fetch simulado (rodada 240). Nenhuma chamada de
@@ -454,6 +458,149 @@ describe("cadastrarNoProvedor: cadastro, nova tentativa e recuperação do token
     const { rodar, pedidos } = cadastroCom([{ status: 401, corpo: {} }], null);
     expect((await rodar()).situacao).toBe("recusada");
     expect(metodos(pedidos)).toEqual(["AdicionarEmpresa"]);
+  });
+});
+
+// ── Ajuste 3 da revisão ─────────────────────────────────────────────
+
+const SENHA_CERT = "senha-do-certificado-de-mentira-77";
+const CSC_PROD = "CSC-PRODUCAO-DE-MENTIRA-000000000000";
+const CSC_HOMOLOG = "CSC-HOMOLOGACAO-DE-MENTIRA-0000000000";
+const empresaComCsc = { CNPJ: "12345678000195", Configuracao: { NFCe: { IdCSCProducao: "000001", CSCProducao: CSC_PROD, IdCSCHomologacao: "000001", CSCHomologacao: CSC_HOMOLOG } } };
+const semSegredoDaChamada = (texto) => {
+  for (const s of [SENHA_CERT, CSC_PROD, CSC_HOMOLOG, TOKEN, USER_TOKEN]) expect(String(texto)).not.toContain(s);
+};
+
+describe("ajuste 3 (S-1): a senha do certificado e o CSC nunca voltam na mensagem", () => {
+  it("AlterarCertificado com 4xx que repete a senha", async () => {
+    const { provedor } = provedorCom([{ status: 400, corpo: { Error: `Senha ${SENHA_CERT} não abre o certificado` } }]);
+    const e = await erroDe(provedor.enviarCertificado(TOKEN, { Base64CertificateFile: "Y2VydA==", Senha: SENHA_CERT }));
+    expect(e.tipo).toBe("recusa");
+    semSegredoDaChamada(e.message);
+    expect(e.message).toContain("***");
+  });
+
+  it("AlterarCertificado com 200 e status falso que repete a senha", async () => {
+    const { provedor } = provedorCom([{ corpo: { status: false, Error: `Senha ${SENHA_CERT} inválida`, Avisos: [`tente ${SENHA_CERT}`] } }]);
+    const e = await erroDe(provedor.enviarCertificado(TOKEN, { Base64CertificateFile: "Y2VydA==", Senha: SENHA_CERT }));
+    semSegredoDaChamada(e.message);
+  });
+
+  it("AdicionarEmpresa e EditarEmpresa com 4xx que repetem os dois CSC", async () => {
+    const { provedor } = provedorCom([
+      { status: 422, corpo: { erros: [{ descricao: `CSC ${CSC_PROD} inválido`, correcao: `troque ${CSC_HOMOLOG}` }] } },
+      { status: 400, corpo: { Error: `CSC ${CSC_HOMOLOG} e ${CSC_PROD} não conferem` } },
+    ]);
+    semSegredoDaChamada((await erroDe(provedor.cadastrarEmpresa(empresaComCsc))).message);
+    semSegredoDaChamada((await erroDe(provedor.editarEmpresa(TOKEN, empresaComCsc))).message);
+  });
+
+  it("AdicionarEmpresa e EditarEmpresa com 200 e status falso que repetem os dois CSC", async () => {
+    const { provedor } = provedorCom([
+      { corpo: { status: false, Error: `CSC ${CSC_PROD} recusado`, Avisos: [CSC_HOMOLOG] } },
+      { corpo: { status: false, Error: `CSC ${CSC_HOMOLOG} recusado` } },
+    ]);
+    semSegredoDaChamada((await erroDe(provedor.cadastrarEmpresa(empresaComCsc))).message);
+    semSegredoDaChamada((await erroDe(provedor.editarEmpresa(TOKEN, empresaComCsc))).message);
+  });
+
+  it("cadastrarNoProvedor grava e responde sem a senha e sem o CSC, inclusive no aviso de sucesso", async () => {
+    const gravados = [];
+    const gravar = async (g) => { gravados.push(g); };
+    const base = { tenantId: "aaaaaaaa-0000-0000-0000-000000000001", cnpj: "12345678000195", empresa: empresaComCsc, certificado: { Base64CertificateFile: "Y2VydA==", Senha: SENHA_CERT }, ambiente: 2, gravar };
+    const recusa = provedorCom([{ corpo: { status: true } }, { status: 400, corpo: { Error: `A senha ${SENHA_CERT} e o CSC ${CSC_HOMOLOG} não conferem` } }]);
+    const r1 = await cadastrarNoProvedor({ ...base, emissor: recusa.provedor, cadastro: { situacao: "cadastrada", token: TOKEN, ambiente: 2 } });
+    expect(r1.ok).toBe(false);
+    semSegredoDaChamada(r1.mensagem);
+    const aviso = provedorCom([{ corpo: { status: true, Avisos: [`CSC ${CSC_HOMOLOG} gravado`] } }, { corpo: { Expirado: false } }]);
+    const r2 = await cadastrarNoProvedor({ ...base, emissor: aviso.provedor, cadastro: { situacao: "cadastrada", token: TOKEN, ambiente: 2 } });
+    expect(r2.ok).toBe(true);
+    semSegredoDaChamada(r2.mensagem);
+    for (const g of gravados) semSegredoDaChamada(g.mensagem);
+  });
+});
+
+describe("ajuste 3 (A-04): mensagens de tela sem código HTTP, sem prefixo repetido e com a culpa certa", () => {
+  it("nenhuma mensagem leva o código HTTP", async () => {
+    const { provedor } = provedorCom([
+      { status: 400, corpo: {} },
+      { status: 503, corpo: "<html/>" },
+      { status: 429, corpo: {} },
+      { status: 401, corpo: {} },
+    ]);
+    for (let i = 0; i < 4; i++) {
+      const e = await erroDe(provedor.emitirNfce(TOKEN, {}));
+      expect(e.message).not.toMatch(/HTTP|\b\d{3}\b/);
+      expect(e.message).not.toMatch(/—/);
+    }
+  });
+
+  it("401 do AdicionarEmpresa é a conta da Kora, não o estabelecimento, e a dica é o suporte", async () => {
+    const gravados = [];
+    const { provedor } = provedorCom([{ status: 401, corpo: {} }]);
+    const r = await cadastrarNoProvedor({
+      emissor: provedor, tenantId: "aaaaaaaa-0000-0000-0000-000000000001", cnpj: "12345678000195", empresa: empresaComCsc,
+      certificado: { Base64CertificateFile: "Y2VydA==", Senha: SENHA_CERT }, cadastro: null, ambiente: 2,
+      gravar: async (g) => { gravados.push(g); },
+    });
+    expect(r.mensagem).toBe(MENSAGEM_CONTA_DA_KORA);
+    expect(MENSAGEM_CONTA_DA_KORA).toBe("A conta da Kora no emissor de notas não foi aceita. Fale com o suporte da Kora.");
+    expect(r.contaDaKora).toBe(true);
+    expect(gravados.at(-1).mensagem).toBe(MENSAGEM_CONTA_DA_KORA);
+  });
+
+  it("a recusa não repete 'O emissor de notas recusou' e não leva o código HTTP", async () => {
+    for (const resposta of [{ status: 401, corpo: {} }, { status: 400, corpo: {} }, { status: 503, corpo: {} }]) {
+      const { provedor } = provedorCom([resposta]);
+      const r = await cadastrarNoProvedor({
+        emissor: provedor, tenantId: "aaaaaaaa-0000-0000-0000-000000000001", cnpj: "12345678000195", empresa: empresaComCsc,
+        certificado: { Base64CertificateFile: "Y2VydA==", Senha: SENHA_CERT }, cadastro: { situacao: "recusada", token: TOKEN, ambiente: 2 }, ambiente: 2,
+        gravar: async () => {},
+      });
+      expect(r.mensagem).not.toMatch(/recusou.*recusou/);
+      expect(r.mensagem).not.toMatch(/HTTP/);
+      expect(r.contaDaKora).toBe(false);
+    }
+  });
+
+  it("a provedor-fiscal: 500 com a dica de tentar de novo, e a conta da Kora recusada com dica de suporte", () => {
+    const fonte = readFileSync(join(process.cwd(), "supabase/functions/provedor-fiscal/index.ts"), "utf8");
+    expect(fonte).toContain("Tente de novo em alguns minutos. Se continuar, fale com o suporte da Kora.");
+    expect(fonte).not.toMatch(/dica:\s*registrarFalhaInterna/);
+    expect(fonte).toMatch(/resultado\.contaDaKora/);
+  });
+});
+
+describe("ajuste 3 (A-02): a autorizada sem XML é completada antes de gravar", () => {
+  const CH = "4".repeat(44);
+  const xmlComQr = `<nfeProc><infNFeSupl><qrCode><![CDATA[https://sefaz.exemplo/qr?p=${CH}|2|2|1|ABC]]></qrCode></infNFeSupl></nfeProc>`;
+  const autorizadaSemXml = { status: "autorizada", chave: CH, protocolo: "1", cStat: "100", xMotivo: null, xmlAutorizado: null, urlQrCode: null, numero: 7, serie: 1 };
+
+  it("consulta pela chave com RetornarArquivos e usa o XML e o QR da mesma nota", async () => {
+    const { provedor, pedidos } = provedorCom([{ corpo: { Encontrada: true, Nota: { Status: 1, Chave: CH, Base64Xml: Buffer.from(xmlComQr).toString("base64") } } }]);
+    const d = await completarArquivosDaAutorizada({ provedor, token: TOKEN, desfecho: autorizadaSemXml, tpAmb: 2 });
+    expect(pedidos[0].url).toMatch(/ConsultarNotaFiscal$/);
+    expect(pedidos[0].corpo).toMatchObject({ Chave: CH, RetornarArquivos: true, TipoAmbiente: 2, ModeloDocumento: 65 });
+    expect(d.xmlAutorizado).toContain("<qrCode>");
+    expect(d.urlQrCode).toBe(`https://sefaz.exemplo/qr?p=${CH}|2|2|1|ABC`);
+  });
+
+  it("sem XML na consulta (ou consulta que falha), monta o QR pelo servidor", async () => {
+    const montarQr = async (chave, tpAmb) => `https://qr.servidor/?p=${chave}|${tpAmb}`;
+    const vazio = provedorCom([{ corpo: { Encontrada: true, Nota: { Status: 1, Chave: CH } } }]);
+    expect((await completarArquivosDaAutorizada({ provedor: vazio.provedor, token: TOKEN, desfecho: autorizadaSemXml, tpAmb: 2, montarQr })).urlQrCode)
+      .toBe(`https://qr.servidor/?p=${CH}|2`);
+    const caiu = provedorCom([{ status: 503, corpo: {} }]);
+    const d = await completarArquivosDaAutorizada({ provedor: caiu.provedor, token: TOKEN, desfecho: autorizadaSemXml, tpAmb: 2, montarQr });
+    expect(d.status).toBe("autorizada");
+    expect(d.urlQrCode).toBe(`https://qr.servidor/?p=${CH}|2`);
+  });
+
+  it("com o XML e o QR na resposta, nem consulta", async () => {
+    const { provedor, pedidos } = provedorCom([]);
+    const d = await completarArquivosDaAutorizada({ provedor, token: TOKEN, desfecho: { ...autorizadaSemXml, xmlAutorizado: xmlComQr, urlQrCode: "https://x" }, tpAmb: 2 });
+    expect(pedidos).toHaveLength(0);
+    expect(d.urlQrCode).toBe("https://x");
   });
 });
 

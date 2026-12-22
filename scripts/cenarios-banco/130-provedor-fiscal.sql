@@ -21,7 +21,11 @@
 --      servidor, que o caixa não lê, não grava e não altera pela linha da
 --      nota; uma linha "pendente do emissor" inventada pelo caixa não trava a
 --      troca de emissor; o dono não apaga a configuração fiscal de quem emite
---      pelo emissor para voltar à Sefaz sem a plataforma.
+--      pelo emissor para voltar à Sefaz sem a plataforma;
+--   9. ajuste 3 da revisão: o caixa não troca o id nem o provedor de uma
+--      linha de nfce_emitidas (o envio guardado acha a nota pelo id); a
+--      gravação do servidor, com o JWT de quem chamou e o mesmo provedor,
+--      continua passando.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
@@ -374,6 +378,35 @@ SET LOCAL ROLE service_role;
 SELECT public.fiscal_descartar_envio_provedor(:A, 'c1300000-0000-0000-0000-0000000000e1');
 SELECT teste.conferir((SELECT count(*) = 0 FROM public.fiscal_ler_envios_provedor(:A, NULL, 10)),
   '130 8. o servidor descarta o envio quando a nota sai de pendente');
+RESET ROLE;
+
+-- ── 9. Ajuste 3: o id e o provedor da linha não mudam pelo app ─────
+INSERT INTO public.nfce_emitidas (id, tenant_id, venda_id, numero, serie, status, provedor, tp_amb, chave)
+VALUES ('c1300000-0000-0000-0000-0000000000a9', :A, 'v130-ajuste3', 31, 1, 'pendente', 'brasilnfe', 2, repeat('6', 44)),
+       ('c1300000-0000-0000-0000-0000000000aa', :A, 'v130-sefaz3', 32, 1, 'pendente', NULL, 2, repeat('7', 44));
+SELECT teste.conferir(EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'nfce_emitidas_identidade_protegida'
+                                AND tgrelid = 'public.nfce_emitidas'::regclass AND NOT tgisinternal),
+  '130 9. o gatilho que protege o id e o provedor está em nfce_emitidas');
+SELECT teste.como130('caixa', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa130($q$UPDATE public.nfce_emitidas SET id = 'c1300000-0000-0000-0000-0000000000ab' WHERE id = 'c1300000-0000-0000-0000-0000000000a9'$q$) LIKE '42501 A identificação da nota fiscal não pode ser trocada.%',
+  '130 9. o caixa não troca o id da linha pendente do emissor');
+SELECT teste.conferir(teste.recusa130($q$UPDATE public.nfce_emitidas SET provedor = NULL WHERE id = 'c1300000-0000-0000-0000-0000000000a9'$q$) LIKE '42501 O emissor por onde a nota fiscal saiu%',
+  '130 9. o caixa não tira a linha do emissor (provedor nulo seria nota da Sefaz)');
+SELECT teste.conferir(teste.recusa130($q$UPDATE public.nfce_emitidas SET provedor = 'brasilnfe' WHERE id = 'c1300000-0000-0000-0000-0000000000aa'$q$) LIKE '42501 O emissor por onde a nota fiscal saiu%',
+  '130 9. o caixa não marca uma nota da Sefaz como do emissor');
+SELECT teste.conferir(teste.recusa130($q$UPDATE public.nfce_emitidas SET status = 'autorizada', provedor = 'brasilnfe', tentativas = 1 WHERE id = 'c1300000-0000-0000-0000-0000000000a9'$q$) IS NULL,
+  '130 9. a gravação do desfecho com o JWT de quem chamou e o mesmo provedor continua passando');
+SELECT teste.conferir(teste.recusa130($q$UPDATE public.nfce_emitidas SET status = 'rejeitada' WHERE id = 'c1300000-0000-0000-0000-0000000000aa'$q$) IS NULL,
+  '130 9. a linha da Sefaz continua gravada pelo app como antes');
+RESET ROLE;
+SELECT teste.conferir((SELECT count(*) = 1 FROM public.nfce_emitidas WHERE id = 'c1300000-0000-0000-0000-0000000000a9' AND provedor = 'brasilnfe' AND status = 'autorizada')
+                      AND NOT EXISTS (SELECT 1 FROM public.nfce_emitidas WHERE id = 'c1300000-0000-0000-0000-0000000000ab'),
+  '130 9. a linha segue com o mesmo id e o mesmo provedor');
+SELECT teste.conferir((SELECT provedor IS NULL FROM public.nfce_emitidas WHERE id = 'c1300000-0000-0000-0000-0000000000aa'),
+  '130 9. a nota da Sefaz continua da Sefaz');
+SET LOCAL ROLE service_role;
+SELECT teste.conferir(teste.recusa130($q$UPDATE public.nfce_emitidas SET provedor = 'brasilnfe' WHERE id = 'c1300000-0000-0000-0000-0000000000aa'$q$) IS NULL,
+  '130 9. o servidor (service_role) não é barrado pelo gatilho');
 RESET ROLE;
 
 ROLLBACK;

@@ -287,3 +287,26 @@ describe("20270240: guarda de super-admin e mensagens", () => {
     }
   });
 });
+
+describe("20270240: o id e o provedor da linha da nota não mudam pelo app (ajuste 3)", () => {
+  const PROTEGE = "public.nfce_emitidas_identidade_protegida()";
+  const corpo = corpoDe(SQL, PROTEGE);
+
+  it("gatilho BEFORE UPDATE em nfce_emitidas, por linha", () => {
+    expect(SQL).toMatch(/CREATE TRIGGER nfce_emitidas_identidade_protegida\s+BEFORE UPDATE ON public\.nfce_emitidas\s+FOR EACH ROW EXECUTE FUNCTION public\.nfce_emitidas_identidade_protegida\(\);/);
+  });
+
+  it("recusa a troca do id e do provedor de quem é authenticated ou anon; o servidor passa", () => {
+    expect(corpo).toMatch(/current_user NOT IN \('authenticated', 'anon'\)/);
+    expect(corpo).toMatch(/NEW\.id IS DISTINCT FROM OLD\.id/);
+    expect(corpo).toMatch(/NEW\.provedor IS DISTINCT FROM OLD\.provedor/);
+    expect(corpo).not.toMatch(/SECURITY DEFINER/);
+    expect(SQL).toContain(`REVOKE ALL ON FUNCTION ${PROTEGE} FROM PUBLIC, anon, authenticated;`);
+  });
+
+  it("a coluna do envio continua fora de nfce_emitidas, e a conferência cobra o gatilho novo", () => {
+    expect(SQL).not.toMatch(/ADD COLUMN[^;]*envio_provedor/);
+    const conf = SQL.slice(SQL.indexOf("DO $conf$"));
+    expect(conf).toContain("'nfce_emitidas_identidade_protegida'");
+  });
+});

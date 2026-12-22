@@ -34,6 +34,11 @@
 --    nota do emissor esperando confirmação.
 -- 6. apagar_dados_estabelecimento passa a apagar também o segredo do Token
 --    (cópia da última definição, a da 20270111, mais o segredo).
+-- 7. Ajuste 3 da revisão: o usuário do app não troca o id nem o provedor de
+--    uma linha de nfce_emitidas (gatilho nfce_emitidas_identidade_protegida).
+--    O envio guardado do servidor aponta para a linha pelo id; trocar o id
+--    pelo PATCH do PostgREST fazia a gravação do desfecho não achar a linha,
+--    e o provedor diz por qual caminho a nota saiu.
 --
 -- Idempotente. RODAR MANUALMENTE no SQL Editor do Supabase, ANTES de
 -- publicar as funções emitir-nfce, cancelar-nfce, inutilizar-nfce,
@@ -105,6 +110,40 @@ ALTER TABLE public.nfce_emitidas
 -- nfce_emitidas.envio_provedor. Quem a aplicou num banco de teste perde a
 -- coluna aqui: o envio não mora mais numa tabela que o app grava.
 ALTER TABLE public.nfce_emitidas DROP COLUMN IF EXISTS envio_provedor;
+
+-- ── 2a. Ajuste 3: o id e o provedor da linha não mudam pelo app ─────
+-- O caixa ainda grava nfce_emitidas (a tabela é do app), mas não troca o id
+-- (o envio guardado do servidor e a conciliação acham a nota por ele) nem o
+-- provedor (o caminho por onde a nota saiu). As funções do servidor gravam
+-- com o JWT de quem chamou e sempre mandam o mesmo provedor da linha, então
+-- passam. Decide por current_user, como o tenant_fiscal_provedor_protegido:
+-- o service_role e as funções SECURITY DEFINER passam.
+CREATE OR REPLACE FUNCTION public.nfce_emitidas_identidade_protegida()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF current_user NOT IN ('authenticated', 'anon') THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.id IS DISTINCT FROM OLD.id THEN
+    RAISE EXCEPTION 'A identificação da nota fiscal não pode ser trocada.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF NEW.provedor IS DISTINCT FROM OLD.provedor THEN
+    RAISE EXCEPTION 'O emissor por onde a nota fiscal saiu não pode ser trocado.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.nfce_emitidas_identidade_protegida() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS nfce_emitidas_identidade_protegida ON public.nfce_emitidas;
+CREATE TRIGGER nfce_emitidas_identidade_protegida
+  BEFORE UPDATE ON public.nfce_emitidas
+  FOR EACH ROW EXECUTE FUNCTION public.nfce_emitidas_identidade_protegida();
 
 -- ── 2b. O envio guardado da nota pendente do emissor (só o servidor) ─
 -- Ajuste 1 da revisão. O que vai ao emissor sai só daqui; a linha de
@@ -632,6 +671,11 @@ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
               WHERE table_schema = 'public' AND table_name = 'nfce_emitidas' AND column_name = 'envio_provedor') THEN
     RAISE EXCEPTION 'Provedor fiscal: o envio ao emissor não pode morar em nfce_emitidas (o app grava lá).';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgname = 'nfce_emitidas_identidade_protegida'
+                    AND t.tgrelid = 'public.nfce_emitidas'::regclass AND NOT t.tgisinternal
+                    AND (t.tgtype & 2) <> 0 AND (t.tgtype & 16) <> 0) THEN
+    RAISE EXCEPTION 'Provedor fiscal: falta o gatilho BEFORE UPDATE que protege o id e o provedor de nfce_emitidas.';
   END IF;
 
   FOREACH v_def IN ARRAY ARRAY['public.tenant_provedor_fiscal', 'public.nfce_envio_provedor'] LOOP

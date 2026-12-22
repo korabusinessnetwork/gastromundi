@@ -193,6 +193,11 @@ cliente real.
       (não some como emissão desligada); a nota autorizada reimprime e o cupom sai com o QR Code do XML
       autorizado; com a internet do provedor fora, o caixa vê "a nota ainda não foi emitida" (nenhum cupom
       sem autorização), a venda entra na fila e a nova tentativa consulta antes de mandar de novo.
+- [ ] Conferir o QR Code de uma nota autorizada em homologação (só quando houver cliente real, decisão
+      054): se o provedor não devolver o XML na emissão, o sistema consulta pela chave e, se ainda faltar,
+      monta o QR com o CSC do cofre (ajuste 3); o cupom e a reimpressão nunca saem sem QR.
+- [ ] Conferir as mensagens de recusa do cadastro: sem código HTTP e sem segredo (senha do certificado, CSC,
+      tokens); a conta da Kora recusada pede o suporte da Kora, sem culpar o estabelecimento.
 - [ ] Conferir que uma nova tentativa de cadastro que falha (provedor fora do ar) não derruba a emissão de
       quem já estava "cadastrada": a situação continua cadastrada, com a mensagem da tentativa.
 - [ ] Para voltar para a Sefaz direta: o super-admin escolhe "sefaz" no Console, sem nota pendente.

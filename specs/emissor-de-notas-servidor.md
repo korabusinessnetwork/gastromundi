@@ -23,7 +23,9 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
   - `fiscal_situacao_provedores_plataforma()`: só o super-admin; a lista de todos os estabelecimentos com
     configuração fiscal.
   - `nfce_emitidas.provedor`: a nota que saiu pelo emissor. O envio guardado da pendente (para o reenvio
-    mandar o mesmo número) fica em `nfce_envio_provedor`, só do servidor (ajuste 1, abaixo).
+    mandar o mesmo número) fica em `nfce_envio_provedor`, só do servidor (ajuste 1, abaixo). Desde o
+    ajuste 3, o gatilho `nfce_emitidas_identidade_protegida` (BEFORE UPDATE) recusa que o usuário do app
+    troque o id ou o provedor de uma linha.
   - `apagar_dados_estabelecimento` apaga também o segredo do Token (cópia da definição da 20270111).
 - **Adaptador** (`supabase/functions/_shared/provedorFiscal.ts`): interface `ProvedorFiscal`,
   `escolherProvedorFiscal`, `criarProvedorBrasilNfe` (UserToken de `BRASILNFE_USER_TOKEN`, base de
@@ -78,7 +80,9 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
 - `supabase/functions/_shared/provedorFiscal.ts` (novo)
 - `supabase/functions/_shared/credenciaisFiscais.ts` (só exports novos: `carregarTokenDoProvedor`,
   `gravarSituacaoDoProvedor`, `lerProvedorDoEstabelecimento`, `provedorFiscalDoServidor` e, no ajuste 1,
-  `guardarEnvioDoProvedor`, `lerEnviosDoProvedor`, `descartarEnvioDoProvedor`)
+  `guardarEnvioDoProvedor`, `lerEnviosDoProvedor`, `descartarEnvioDoProvedor`; no ajuste 3,
+  `carregarCscDoEmitente` e os booleanos `temSenha` e `temCsc` no retorno recusado de
+  `carregarCredenciaisDoEmitente`)
 - `supabase/functions/provedor-fiscal/index.ts` (nova)
 - `supabase/functions/{emitir,reenviar,cancelar,inutilizar}-nfce/index.ts` (o desvio) e
   `pelaBrasilNfe.ts` em cada uma (novos)
@@ -126,8 +130,10 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
 13. Com `sefaz`, as quatro funções de nota seguem o caminho de antes: o desvio só entra quando o provedor
     lido é `brasilnfe`. Prova: leitura do diff (o único trecho novo no caminho direto é a leitura do
     provedor e o desvio).
-14. Com `brasilnfe` e sem cadastro, a emissão recusa (412) antes de reservar número; a nota é registrada
-    pendente antes de ir ao provedor; autorizada guarda o XML autorizado como `proc`. Prova: leitura de
+14. Com `brasilnfe` e sem cadastro, a emissão recusa ("sem_chave" desde o ajuste 1, não mais 412) antes de
+    reservar número; a nota é registrada
+    pendente antes de ir ao provedor; autorizada guarda o XML autorizado como `proc` (sem XML no retorno,
+    ver o critério 34). Prova: leitura de
     `emitir-nfce/pelaBrasilNfe.ts` (ordem: cadastro, itens, idempotência, montagem conferida, número,
     registro, envio); `brasilNfe.test.js`, "linhaDaNotaPeloProvedor".
 15. A migration termina com a conferência DO e com `vigia_aceitar`, e aplica duas vezes. Prova: guarda;
@@ -144,8 +150,8 @@ adaptador do provedor, cadastro de cada estabelecimento no provedor e a emissão
   mandar de novo. O caixa recebe "erro" e a venda vai para a fila (ajuste 1).
 - Nota rejeitada e nova tentativa da mesma venda: número novo, mesmo `IdentificadorInterno`; o número
   rejeitado fica para a inutilização.
-- Gravação do desfecho que falha depois da resposta: o envio guardado só sai quando a gravação deu certo,
-  e a consulta reconcilia.
+- Gravação do desfecho que falha depois da resposta, ou que não atinge linha nenhuma (ajuste 3): o envio
+  guardado só sai quando a gravação deu certo em exatamente uma linha, e a consulta reconcilia.
 - Pendente da Sefaz direta de antes da troca: a emissão pelo provedor devolve a mesma nota (não emite
   outra); a troca de emissor é recusada enquanto ela existir.
 - Inutilização pelo provedor de outro ano: recusada (o envio do provedor não tem o ano).
@@ -353,6 +359,109 @@ service_role trocadas por dublês. `npm run lint` sem erro; `npm run build` limp
 1882 conferências, 0 falhas (a migration não mudou neste ajuste). `npm test`: 8487 passam e 3 falham, as
 mesmas do ajuste 1 (número reservado e `supabase/schema.sql`, do integrador).
 
+## Ajuste 3 da revisão
+
+Pontos confirmados por um verificador independente contra o commit 2cc8d024. Cada um foi conferido de
+novo no código antes de mexer; os seis se confirmaram. Nenhuma discordância.
+
+### O que mudou
+1. **B-01, gravação que não atinge linha contava como gravada (risco de NFC-e em dobro).** Confirmado:
+   `atualizarNota` (emitir) e `atualizarLinha` (reenviar) faziam `update().eq('id')` sem `.select()` e
+   devolviam `!error`. Com RLS filtrando pelo papel de um JWT desatualizado, linha apagada ou id trocado
+   pelo PATCH do PostgREST, o UPDATE não dá erro e não muda nada; o envio guardado saía e a próxima
+   emissão podia sair com outra nota. Correção: as duas fazem `.update(patch).eq('id', id).select('id')` e
+   só contam como gravada com exatamente uma linha. O `atualizarLinha` saiu da `reenviar-nfce/index.ts` para
+   `atualizarLinhaDaNota` (exportada de `reenviar-nfce/pelaBrasilNfe.ts`), para o teste exercitar a função
+   de verdade; o caminho direto da Sefaz usa a mesma e ignora o retorno, como antes. Na emissão, o envio
+   guardado cuja linha não existe mais pelo id só é consultado, nunca mandado de novo nem descartado; no
+   reenvio, a mesma linha conta em `falhas` e o envio fica (antes, com o emissor dizendo "não encontrada",
+   o envio saía). No banco, o gatilho `nfce_emitidas_identidade_protegida` (BEFORE UPDATE, por
+   `current_user` como o `tenant_fiscal_provedor_protegido`) recusa para `authenticated` e `anon` a troca
+   do id (`NEW.id IS DISTINCT FROM OLD.id`) e a troca do provedor. As funções do servidor gravam com o JWT
+   de quem chamou e mandam sempre o mesmo provedor da linha, então passam; o service_role passa. A coluna
+   `envio_provedor` continua fora de `nfce_emitidas` (a conferência da migration e o cenário cobram).
+2. **Linha que não estava pendente recebia reenvio na emissão (risco de NFC-e em dobro).** Confirmado: a
+   `conciliarPendentesDaVenda` percorria os envios guardados sem ler a situação da linha e, com "não
+   encontrada" ou outro número, mandava o envio de novo e gravava por cima de cancelada ou autorizada; e a
+   `conciliarNotaDoEmissorAntesDaSefaz` conciliava antes de olhar se a venda já tinha nota autorizada.
+   Correção: a situação de cada envio guardado é lida pelo id (`lerSituacaoPeloId`; falha de leitura lança
+   e a emissão responde 500, o caixa põe na fila). Só a linha pendente pode receber o envio de novo; a que
+   não está pendente passa pela `conferirEnvioDeLinhaFechada`: só consulta (envio null, pelo número),
+   nada é gravado por cima de cancelada ou autorizada, a linha rejeitada pelo app volta a ser a do emissor
+   quando ele diz autorizada ou cancelada (e o envio sai quando gravou), e em processamento a venda fica
+   segura sem gravar. Com a Sefaz direta, a venda que já tem nota autorizada, por qualquer caminho, recebe
+   essa nota antes de qualquer conciliação, sem falar com o emissor.
+3. **S-1, senha do certificado e CSC na mensagem.** Confirmado: o `pedir` mascarava a resposta 4xx só com
+   o Token, o UserToken e a conta; a senha só era mascarada no 200 com status falso, e o CSC em nenhum
+   ramo. Correção: `pedir` recebe os segredos da chamada (`enviarCertificado` com a senha;
+   `cadastrarEmpresa` e `editarEmpresa` com os dois CSC, por `segredosDaEmpresa`) e usa a lista em todos
+   os ramos; o 200 com status falso e os avisos usam a mesma lista. A `cadastrarNoProvedor` mascara de novo
+   (token, senha e CSC) antes de gravar e de responder.
+4. **A-02, autorizada sem XML ficava sem QR para sempre.** Confirmado: `Base64Xml` é opcional no retorno
+   do `EnviarNotaFiscal`, e a linha era gravada autorizada sem XML e sem `url_qrcode`. Correção:
+   `completarArquivosDaAutorizada` (`_shared/provedorFiscal.ts`): sem XML ou sem QR legível, consulta a
+   nota pela chave com `RetornarArquivos` e usa o XML e o QR da mesma nota autorizada; se o QR ainda
+   falta, monta no servidor com `montarQrCodeNfce` e o CSC do cofre (`carregarCscDoEmitente`, sem abrir o
+   certificado), como o caminho direto faz (`montadorDeQr`, só quando a nota é do ambiente da URL de
+   consulta). Vale na emissão e em toda conciliação (emitir e reenviar, que agora lê o `csc_id` da
+   configuração). Falha em qualquer passo não muda o desfecho. "`EnviarNotaFiscal` sempre devolve
+   `Base64Xml`?" entrou nos pontos a confirmar de `docs/07_APIS/brasilnfe.md`.
+5. **A-03, a lista do que falta pedia o que já estava no cofre.** Confirmado: `temSenha` e `temCsc`
+   dependiam de `credenciais.ok`. Correção: `carregarCredenciaisDoEmitente` devolve `temSenha` e `temCsc`
+   (só booleanos) também quando o certificado falta ou é recusado, e a `provedor-fiscal` monta a lista por
+   `presencaDasCredenciais` (`brasilNfe.js`): com o certificado recusado e a senha e o CSC guardados, o 412
+   pede só "certificado digital válido".
+6. **A-04, mensagens de tela.** Confirmado. Correção: o código HTTP sai do texto (vai só para o log, sem
+   segredo); "O emissor de notas recusou" não se repete (`motivoDaFalha` só prefixa o que não começa pela
+   frase do emissor); o 401/403 com o UserToken vira "A conta da Kora no emissor de notas não foi aceita.
+   Fale com o suporte da Kora." (`daContaDaKora`), e a `provedor-fiscal` responde 502 com a dica "Fale com
+   o suporte da Kora."; o 500 responde a dica "Tente de novo em alguns minutos. Se continuar, fale com o
+   suporte da Kora." (o detalhe técnico continua só no log). Os status do contrato não mudaram (200, 401,
+   403, 412, 502, 503, e o 500 de falha inesperada). Sem travessão nem emoji.
+
+### Critérios de aceite novos
+31. Gravar a nota só conta com exatamente uma linha atingida, na emissão e no reenvio; o UPDATE sem erro e
+    sem linha mantém o envio guardado; o envio de linha que não existe mais pelo id só é consultado, nunca
+    mandado de novo nem descartado. Prova: `conciliacaoNoServidor.test.js`, "gravação que não atinge linha
+    nenhuma conta como não gravada" (5 casos, entre eles "o id da linha do envio foi trocado no app").
+32. O usuário do app não troca o id nem o provedor de uma linha de `nfce_emitidas`; a gravação com o mesmo
+    provedor e a linha da Sefaz continuam passando; o service_role passa; a coluna do envio continua fora
+    da tabela. Prova: bloco 9 do cenário 130 (9 conferências); guarda "o id e o provedor da linha da nota
+    não mudam pelo app"; conferência DO da migration.
+33. Na emissão, a linha que não está pendente só é consultada: cancelada não recebe reenvio nem gravação
+    (P-B); com a Sefaz direta, a venda autorizada recebe a própria nota sem falar com o emissor (P-C);
+    rejeitada pelo app com outra nota no emissor não recebe reenvio nem gravação, e com a nota autorizada
+    no emissor volta a ser a do emissor (P-D). Prova: `conciliacaoNoServidor.test.js`, "na emissão, linha
+    que não está pendente só é consultada".
+34. A autorizada sem XML é consultada pela chave com os arquivos e grava o XML e o QR que vierem; sem XML
+    na consulta, o QR é montado com o CSC do cofre, sem o CSC na URL; com XML e QR na resposta, nem
+    consulta. Prova: `conciliacaoNoServidor.test.js`, "nota autorizada sem o XML no retorno";
+    `provedorFiscal.test.js`, "a autorizada sem XML é completada antes de gravar".
+35. A senha do certificado e os dois CSC nunca voltam na mensagem: 4xx e 200 com status falso no
+    `AlterarCertificado`, no `AdicionarEmpresa` e no `EditarEmpresa`, e o que a `cadastrarNoProvedor` grava
+    e responde, inclusive o aviso de sucesso. Prova: `provedorFiscal.test.js`, "a senha do certificado e
+    o CSC nunca voltam na mensagem".
+36. Com o certificado recusado e a senha e o CSC no cofre, a lista do que falta tem só o certificado
+    válido; nenhum valor de segredo sai da conferência. Prova: `brasilNfe.test.js`, "ajuste 3 (A-03)".
+37. Nenhuma mensagem de tela leva código HTTP nem repete "O emissor de notas recusou"; o 401 do
+    `AdicionarEmpresa` diz que a conta da Kora não foi aceita e a dica é o suporte; o 500 da
+    `provedor-fiscal` tem a dica de tentar de novo. Prova: `provedorFiscal.test.js`, "mensagens de tela sem
+    código HTTP" (o último caso lê `provedor-fiscal/index.ts`).
+
+### Resultado do ajuste 3 (2026-12-22)
+Vistos falhando antes, pelo motivo certo: 10 de `conciliacaoNoServidor.test.js` com o código do ajuste 2
+(o envio descartado com o UPDATE sem linha, o reenvio mandado para a linha cancelada, rejeitada ou de id
+trocado, a conciliação antes da autorizada, a nota sem QR); 11 de `provedorFiscal.test.js` com o
+adaptador do ajuste 2 (senha e CSC no texto, código HTTP, prefixo repetido, conta da Kora, funções
+inexistentes); 2 de `brasilNfe.test.js` (`presencaDasCredenciais` inexistente); 3 da guarda contra a
+migration do ajuste 2; e o cenário 130 parando em "o gatilho que protege o id e o provedor está em
+nfce_emitidas" com a migration do ajuste 2. Testes novos: 28 (11 da conciliação, 12 do adaptador, 2 da
+tradução, 3 da guarda); 2 dos novos guardam o que já funcionava (P-D com a nota autorizada no emissor e o
+200 com status falso do certificado). O cenário 130 foi de 71 para 80 conferências. `npm run lint` sem
+erro; `npm run build` limpo; `npm run cenarios-banco` 1891 conferências, 0 falhas, com a 20270240
+aplicando duas vezes. `npm test`: 8515 passam e 3 falham, as mesmas de antes (número reservado e
+`supabase/schema.sql`, do integrador).
+
 ## Resíduos
 - **Só RS**: a conferência de UF (`enderecosDaSefaz`) continua comum; outra UF pelo provedor pede tirar a
   conferência do caminho do provedor.
@@ -370,7 +479,9 @@ mesmas do ajuste 1 (número reservado e `supabase/schema.sql`, do integrador).
   a conciliação por envio guardado cobre o caso na emissão e no reenvio.
 - **Linha da nota que o caixa sabota**: o caixa ainda grava `nfce_emitidas` (a tabela é do app, e a policy
   `nfce_emitidas_tenant_isolation` FOR ALL deixa qualquer usuário do estabelecimento mexer). Ele não muda o
-  que vai ao emissor. Desde o ajuste 2, a linha de uma pendente marcada como rejeitada volta a ser a do
+  que vai ao emissor e, desde o ajuste 3, não troca o id nem o provedor da linha (gatilho
+  `nfce_emitidas_identidade_protegida`); ainda pode inserir uma linha marcada como do emissor, que não trava
+  nada (critério 17). Desde o ajuste 2, a linha de uma pendente marcada como rejeitada volta a ser a do
   emissor no reenvio; marcada como autorizada com a nota ainda sem desfecho, o envio continua segurando a
   troca até o emissor responder. Ficam para o suporte: a linha apagada com a nota valendo no emissor (o
   envio guardado segura a troca de emissor, e não há linha onde gravar) e a linha que diz autorizada com o
@@ -379,7 +490,8 @@ mesmas do ajuste 1 (número reservado e `supabase/schema.sql`, do integrador).
   de outra tabela e de outras telas, fora desta rodada.
 - **`IdentificadorInterno` repetido entre notas da mesma venda**: a confirmar com o fornecedor (docs).
 - **A leitura do provedor nas funções**: com `sefaz`, a emitir-nfce faz três leituras a mais (o provedor,
-  o envio guardado da venda e, desde o ajuste 2, as notas da venda) e a reenviar-nfce duas (os envios
+  o envio guardado da venda e, desde o ajuste 2, as notas da venda; desde o ajuste 3, mais a situação das
+  linhas pelo id, só quando há envio guardado) e a reenviar-nfce duas (os envios
   guardados e as pendentes do emissor); banco sem as funções novas vale como sem envio guardado, e sem a
   coluna `provedor` como sem nota do emissor. Outra falha na emitir-nfce responde 500 (o caixa põe na fila); na
   reenviar-nfce não segura a fila da Sefaz.

@@ -23,8 +23,9 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { transmitirSefazRS } from "../_shared/nfceTransmissao.ts";
-import { carregarCredenciaisDoEmitente, lerProvedorDoEstabelecimento } from "../_shared/credenciaisFiscais.ts";
-import { reenviarPelaBrasilNfe } from "./pelaBrasilNfe.ts";
+import { carregarCredenciaisDoEmitente, carregarCscDoEmitente, lerProvedorDoEstabelecimento } from "../_shared/credenciaisFiscais.ts";
+import { montadorDeQr } from "../_shared/provedorFiscal.ts";
+import { atualizarLinhaDaNota as atualizarLinha, reenviarPelaBrasilNfe } from "./pelaBrasilNfe.ts";
 import {
   decidirAcesso,
   mensagemRecusa,
@@ -107,7 +108,7 @@ Deno.serve(async (req: Request) => {
     // ── 2. Config fiscal do tenant (NÃO-secreta) — precisa da URL SEFAZ ──
     const { data: config, error: cfgError } = await supabase
       .from("tenant_fiscal_config")
-      .select("tenant_id, ativo, cnpj, uf, ambiente, url_autorizacao")
+      .select("tenant_id, ativo, cnpj, uf, ambiente, url_autorizacao, csc_id")
       .single();
     if (cfgError || !config) {
       return json({ error: "Estabelecimento sem configuração fiscal." }, 412);
@@ -116,6 +117,14 @@ Deno.serve(async (req: Request) => {
     const enderecosSefaz = enderecosDaSefaz(config.uf, config.ambiente);
     if (!enderecosSefaz) return json({ error: "Emissão de NFC-e ainda não disponível para a UF do estabelecimento. Fale com o suporte." }, 412);
     config.url_autorizacao = enderecosSefaz.url_autorizacao;
+    // Ajuste 3 da revisão (A-02): a autorizada pelo emissor que volta sem XML
+    // ou sem QR tem o QR montado aqui, com o CSC do cofre, como na emissão.
+    const montarQr = montadorDeQr({
+      lerCsc: () => carregarCscDoEmitente(String(config.tenant_id)),
+      idCsc: config.csc_id,
+      urlConsulta: enderecosSefaz.url_qrcode,
+      tpAmb: Number(config.ambiente) === 1 ? 1 : 2,
+    });
 
     // Emissor de notas por provedor (rodada 240): com 'sefaz' (o padrão)
     // nada abaixo muda; com 'brasilnfe', a fila do emissor é conciliada
@@ -126,7 +135,7 @@ Deno.serve(async (req: Request) => {
     }
     if (provedorFiscal === "brasilnfe") {
       const r = await reenviarPelaBrasilNfe({
-        supabase, config, limite: LIMITE_LOTE, reivindicar: reivindicarLinha, atualizar: atualizarLinha,
+        supabase, config, limite: LIMITE_LOTE, reivindicar: reivindicarLinha, atualizar: atualizarLinha, montarQr,
       });
       return json(r!.corpo, r!.status);
     }
@@ -139,7 +148,7 @@ Deno.serve(async (req: Request) => {
     let emissorDeNotas: Record<string, unknown> | undefined;
     try {
       const doEmissor = await reenviarPelaBrasilNfe({
-        supabase, config, limite: LIMITE_LOTE, reivindicar: reivindicarLinha, atualizar: atualizarLinha, sefazDireta: true,
+        supabase, config, limite: LIMITE_LOTE, reivindicar: reivindicarLinha, atualizar: atualizarLinha, montarQr, sefazDireta: true,
       });
       emissorDeNotas = doEmissor ? doEmissor.corpo : undefined;
     } catch (e) {
@@ -309,25 +318,6 @@ async function reivindicarLinha(
     return false;
   }
   return Array.isArray(data) && data.length > 0;
-}
-
-/**
- * Atualiza a linha da fila. RLS garante que só a linha do tenant muda.
- * Devolve se gravou: o caminho do emissor só descarta o envio guardado
- * quando a nota foi gravada (ajuste 2 da revisão da rodada 240).
- */
-async function atualizarLinha(
-  supabase: ReturnType<typeof createClient>,
-  id: string,
-  patch: Record<string, unknown>,
-): Promise<boolean> {
-  const { error } = await supabase.from("nfce_emitidas").update(patch).eq("id", id);
-  if (error) {
-    // Sem segredo — só o id (não é sensível) e o texto do erro.
-    console.error(`reenviar-nfce: update falhou (id ${id}): ${error.message}`);
-    return false;
-  }
-  return true;
 }
 
 function agora(): string {

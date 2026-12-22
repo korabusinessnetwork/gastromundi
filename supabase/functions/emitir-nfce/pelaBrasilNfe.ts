@@ -36,9 +36,23 @@
  *   - com a Sefaz direta, a linha pendente do emissor SEM envio guardado
  *     também segura a venda: é consultada pelo IdentificadorInterno e pelo
  *     número antes de qualquer nota pela Sefaz.
+ *
+ * Ajuste 3 da revisão:
+ *   - gravar a nota só conta quando o UPDATE atingiu exatamente uma linha
+ *     (.select('id')): RLS que filtra, linha apagada ou id trocado no app
+ *     não descartam mais o envio guardado;
+ *   - o envio guardado cuja linha não está pendente (cancelada, autorizada,
+ *     rejeitada pelo app) ou não existe mais pelo id é só CONSULTADO: nada
+ *     vai de novo ao emissor e nada é gravado por cima de cancelada ou
+ *     autorizada;
+ *   - com a Sefaz direta, a venda que já tem nota autorizada recebe essa
+ *     nota antes de qualquer conciliação;
+ *   - a autorizada que volta sem XML ou sem QR é consultada pela chave com
+ *     os arquivos e, se ainda faltar, o QR é montado com o CSC do cofre.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
+  carregarCscDoEmitente,
   carregarTokenDoProvedor,
   descartarEnvioDoProvedor,
   guardarEnvioDoProvedor,
@@ -48,10 +62,13 @@ import {
 } from "../_shared/credenciaisFiscais.ts";
 import { registrarFalhaInterna } from "../_shared/guardaEntrada.ts";
 import {
+  completarArquivosDaAutorizada,
   conciliarNotaPendente,
   ErroProvedorFiscal,
   mensagemDeFalha,
+  montadorDeQr,
   sortearCodigoNumerico,
+  type MontarQr,
   type ProvedorFiscal,
 } from "../_shared/provedorFiscal.ts";
 import { escolherNotaReaproveitavel } from "../../../src/features/fiscal/regras/nfceIdempotencia.js";
@@ -96,6 +113,7 @@ export async function emitirPelaBrasilNfe(p: {
   }
   const cadastro = await carregarTokenDoProvedor(tenantId);
   const idInterno = identificadorInterno(tenantId, vendaId);
+  const montarQr = qrDoServidor(config, tenantId, tpAmb);
 
   // ── 2. Cadastro fiscal dos produtos (sem ele, nada sai) ─────────────
   const { itens, faltando } = await p.enriquecer(supabase, Number(config.crt), venda);
@@ -121,7 +139,7 @@ export async function emitirPelaBrasilNfe(p: {
 
   if (cadastro?.token) {
     const daPendente = await conciliarPendentesDaVenda({
-      supabase, tenantId, vendaId, emissor, token: cadastro.token, lista, idInterno, tpAmb, tambemSemEnvioGuardado: true,
+      supabase, tenantId, vendaId, emissor, token: cadastro.token, lista, idInterno, tpAmb, tambemSemEnvioGuardado: true, montarQr,
     });
     if (daPendente) return responder(daPendente, { idempotente: true });
   }
@@ -130,22 +148,7 @@ export async function emitirPelaBrasilNfe(p: {
 
   // Pendente da Sefaz direta (de antes da troca do emissor): não emite outra.
   const daSefaz = escolherNotaReaproveitavel(lista.filter((n) => n.provedor == null));
-  if (daSefaz) {
-    return json({
-      status: daSefaz.status,
-      idempotente: true,
-      contingencia: Number(daSefaz.tp_emis) === 9,
-      chave: daSefaz.chave,
-      protocolo: daSefaz.protocolo ?? null,
-      cStat: daSefaz.c_stat ?? null,
-      xMotivo: daSefaz.x_motivo ?? "Emitida em contingência; será transmitida quando a SEFAZ voltar.",
-      emit: emitCupom,
-      tpAmb: Number(daSefaz.tp_amb) || tpAmb,
-      tpEmis: Number(daSefaz.tp_emis) || 1,
-      dhEmi: daSefaz.dh_emi,
-      urlQrCode: daSefaz.url_qrcode ?? null,
-    }, 200);
-  }
+  if (daSefaz) return json(respostaDaNotaDaSefaz(daSefaz, emitCupom, tpAmb), 200);
 
   // ── 3b. Nota nova: sem cadastro valendo, recusa sem gastar número ────
   const recusa = recusaDeCadastroParaEmitir(cadastro, tpAmb);
@@ -216,6 +219,8 @@ export async function emitirPelaBrasilNfe(p: {
   let falha: string | undefined;
   try {
     desfecho = lerRetornoEmissao(await emissor.emitirNfce(token, envio));
+    // Ajuste 3 (A-02): autorizada sem XML ou sem QR é completada antes de gravar.
+    desfecho = await completarArquivosDaAutorizada({ provedor: emissor, token, desfecho, tpAmb, montarQr });
   } catch (e) {
     falha = mensagemDeFalha(e);
     // Recusa do próprio emissor (pedido inválido, acesso) não chegou à
@@ -264,6 +269,18 @@ export async function conciliarNotaDoEmissorAntesDaSefaz(p: {
     if (lida.ok || lida.semColunaProvedor) return null;
     return json({ error: "Falha ao checar nota existente da venda." }, 500);
   }
+  // Ajuste 3 da revisão: a venda que já tem nota autorizada, por qualquer
+  // caminho, recebe essa nota antes de qualquer conciliação. Nada vai ao
+  // emissor e nada é gravado por cima dela.
+  const autorizada = lista.find((n) => n.status === "autorizada");
+  if (autorizada) {
+    return json(
+      autorizada.provedor === "brasilnfe"
+        ? respostaDaNotaPeloProvedor(autorizada, { emit: emitCupom, tpAmb, extra: { idempotente: true } })
+        : respostaDaNotaDaSefaz(autorizada, emitCupom, tpAmb),
+      200,
+    );
+  }
 
   const emissor = provedorFiscalDoServidor();
   const cadastro = await carregarTokenDoProvedor(tenantId);
@@ -281,7 +298,7 @@ export async function conciliarNotaDoEmissorAntesDaSefaz(p: {
   const linha = await conciliarPendentesDaVenda({
     supabase, tenantId, vendaId, emissor, token: cadastro.token,
     lista, idInterno: identificadorInterno(tenantId, vendaId), tpAmb,
-    tambemSemEnvioGuardado: true, guardados,
+    tambemSemEnvioGuardado: true, guardados, montarQr: qrDoServidor(config, tenantId, tpAmb),
   });
   if (!linha) return null;
   return json(respostaDaNotaPeloProvedor(linha, { emit: emitCupom, tpAmb, extra: { idempotente: true } }), 200);
@@ -294,6 +311,10 @@ export async function conciliarNotaDoEmissorAntesDaSefaz(p: {
  * guardado, que só são consultadas (não encontrada vira rejeitada, para o
  * número ir para a inutilização). Devolve a linha autorizada ou ainda
  * pendente, ou null quando nenhuma segura a venda.
+ *
+ * Ajuste 3 da revisão: a situação de cada envio guardado é lida pelo id da
+ * linha. Só a linha PENDENTE pode receber o envio de novo; a que não está
+ * pendente, ou não existe mais, só é consultada (conferirEnvioDeLinhaFechada).
  */
 async function conciliarPendentesDaVenda(p: {
   supabase: Cliente;
@@ -306,20 +327,28 @@ async function conciliarPendentesDaVenda(p: {
   tpAmb: 1 | 2;
   tambemSemEnvioGuardado: boolean;
   guardados?: EnvioGuardado[];
+  montarQr?: MontarQr;
 }): Promise<Record<string, unknown> | null> {
-  const { supabase, tenantId, vendaId, emissor, token, lista } = p;
+  const { supabase, tenantId, vendaId, emissor, token, lista, montarQr } = p;
   const guardados = p.guardados ?? await lerEnviosDoProvedor(tenantId, vendaId);
   const comEnvio = new Set(guardados.map((g) => g.notaId));
+  const situacao = await lerSituacaoPeloId(supabase, guardados.map((g) => g.notaId));
 
   for (const g of guardados) {
-    const r = await conciliarNotaPendente({
-      provedor: emissor, token, identificadorInterno: g.identificadorInterno, envio: g.envio, tpAmb: g.tpAmb,
-    });
-    const atual = lista.find((n) => String(n.id) === g.notaId);
-    const linha = linhaDaNotaPeloProvedor(r.desfecho, {
+    const atual = situacao.get(g.notaId);
+    const base = {
       tenantId, vendaId: g.vendaId, numero: g.numero, serie: g.serie, tpAmb: g.tpAmb, dhEmi: g.dhEmi, vNF: g.vNF,
-      chaveLocal: g.chave, motivo: r.erro ?? undefined, tentativas: (Number(atual?.tentativas) || 0) + 1,
+      chaveLocal: g.chave, tentativas: (Number(atual?.tentativas) || 0) + 1,
+    };
+    if (atual?.status !== "pendente") {
+      const segura = await conferirEnvioDeLinhaFechada({ supabase, tenantId, emissor, token, g, atual, base, montarQr });
+      if (segura) return segura;
+      continue;
+    }
+    const r = await conciliarNotaPendente({
+      provedor: emissor, token, identificadorInterno: g.identificadorInterno, envio: g.envio, tpAmb: g.tpAmb, montarQr,
     });
+    const linha = linhaDaNotaPeloProvedor(r.desfecho, { ...base, motivo: r.erro ?? undefined });
     const gravou = await atualizarNota(supabase, g.notaId, linha);
     if (gravou && linha.status !== "pendente") await descartarEnvioDoProvedor(tenantId, g.notaId);
     if (linha.status === "autorizada" || linha.status === "pendente") return linha;
@@ -330,7 +359,7 @@ async function conciliarPendentesDaVenda(p: {
   for (const n of semEnvio) {
     const tpAmbNota = Number(n.tp_amb) === 1 ? 1 : (Number(n.tp_amb) === 2 ? 2 : p.tpAmb);
     const r = await conciliarNotaPendente({
-      provedor: emissor, token, identificadorInterno: p.idInterno, envio: null, numero: Number(n.numero), tpAmb: tpAmbNota,
+      provedor: emissor, token, identificadorInterno: p.idInterno, envio: null, numero: Number(n.numero), tpAmb: tpAmbNota, montarQr,
     });
     const linha = linhaDaNotaPeloProvedor(r.desfecho, {
       tenantId, vendaId, numero: Number(n.numero), serie: n.serie == null ? null : Number(n.serie), tpAmb: tpAmbNota,
@@ -341,6 +370,91 @@ async function conciliarPendentesDaVenda(p: {
     if (linha.status === "autorizada" || linha.status === "pendente") return linha;
   }
   return null;
+}
+
+/**
+ * Ajuste 3 da revisão: o envio guardado cuja linha não está pendente, ou
+ * não existe mais pelo id (apagada, ou o id trocado no app). Só consulta
+ * (envio null, pelo número), nunca manda de novo:
+ *   - linha que não existe: nada é gravado nem descartado (fica para o
+ *     suporte e para o reenvio); se a nota vale ou ainda corre no emissor, a
+ *     venda fica segura por ela;
+ *   - autorizada ou cancelada no emissor, com a linha rejeitada pelo app: a
+ *     linha volta a ser a do emissor e o envio sai quando gravou;
+ *   - linha autorizada ou cancelada: nada é gravado por cima;
+ *   - ainda em processamento no emissor: segura a venda, sem gravar.
+ * Devolve a linha que segura a venda, ou null.
+ */
+async function conferirEnvioDeLinhaFechada(p: {
+  supabase: Cliente;
+  tenantId: string;
+  emissor: ProvedorFiscal;
+  token: string;
+  g: EnvioGuardado;
+  atual: Record<string, unknown> | undefined;
+  base: Parameters<typeof linhaDaNotaPeloProvedor>[1];
+  montarQr?: MontarQr;
+}): Promise<Record<string, unknown> | null> {
+  const { g, atual } = p;
+  const r = await conciliarNotaPendente({
+    provedor: p.emissor, token: p.token, identificadorInterno: g.identificadorInterno, envio: null, numero: g.numero, tpAmb: g.tpAmb,
+    montarQr: p.montarQr,
+  });
+  const status = r.desfecho.status;
+  const doEmissor = linhaDaNotaPeloProvedor(r.desfecho, { ...p.base, motivo: r.erro ?? undefined });
+  const valeNoEmissor = status === "autorizada" || status === "pendente";
+  if (!atual) {
+    console.error(`[emitir-nfce/provedor] a nota ${g.notaId} do envio guardado não existe mais pelo id; fica para o suporte`);
+    return valeNoEmissor ? doEmissor : null;
+  }
+  const fechadaNaLinha = atual.status === "autorizada" || atual.status === "cancelada";
+  if (status === "pendente") return doEmissor;
+  if ((status === "autorizada" || status === "cancelada") && !fechadaNaLinha) {
+    const gravou = await atualizarNota(p.supabase, g.notaId, doEmissor);
+    if (gravou) await descartarEnvioDoProvedor(p.tenantId, g.notaId);
+  }
+  if (status !== "autorizada") return null;
+  // Autorizada no emissor e cancelada na linha: o cancelamento pode ainda
+  // estar correndo; a venda fica segura, sem nota nova e sem gravar.
+  return atual.status === "cancelada" ? { ...doEmissor, status: "pendente" } : doEmissor;
+}
+
+/** status e tentativas de cada linha pelo id. Falha de leitura lança: sem ela, nada é decidido. */
+async function lerSituacaoPeloId(supabase: Cliente, ids: string[]): Promise<Map<string, Record<string, unknown>>> {
+  const situacao = new Map<string, Record<string, unknown>>();
+  if (ids.length === 0) return situacao;
+  const { data, error } = await supabase.from("nfce_emitidas").select("id, status, tentativas").in("id", ids);
+  if (error) throw new Error(`ler as notas dos envios guardados: ${error.code ?? ""}`);
+  for (const l of (data ?? []) as Array<Record<string, unknown>>) situacao.set(String(l.id), l);
+  return situacao;
+}
+
+/** A resposta ao caixa para a nota que saiu pela Sefaz direta (o mesmo corpo da emitir-nfce). */
+function respostaDaNotaDaSefaz(n: Record<string, unknown>, emitCupom: Record<string, unknown>, tpAmb: number) {
+  return {
+    status: n.status,
+    idempotente: true,
+    contingencia: Number(n.tp_emis) === 9,
+    chave: n.chave,
+    protocolo: n.protocolo ?? null,
+    cStat: n.c_stat ?? null,
+    xMotivo: n.x_motivo ?? (n.status === "pendente" ? "Emitida em contingência; será transmitida quando a SEFAZ voltar." : null),
+    emit: emitCupom,
+    tpAmb: Number(n.tp_amb) || tpAmb,
+    tpEmis: Number(n.tp_emis) || 1,
+    dhEmi: n.dh_emi,
+    urlQrCode: n.url_qrcode ?? null,
+  };
+}
+
+/** O QR Code montado no servidor com o CSC do cofre (ajuste 3, A-02). */
+function qrDoServidor(config: Record<string, unknown>, tenantId: string, tpAmb: 1 | 2): MontarQr {
+  return montadorDeQr({
+    lerCsc: () => carregarCscDoEmitente(tenantId),
+    idCsc: config.csc_id,
+    urlConsulta: config.url_qrcode,
+    tpAmb,
+  });
 }
 
 async function lerNotasDaVenda(
@@ -364,13 +478,21 @@ async function lerNotasDaVenda(
 /**
  * Atualiza a nota pelo id. Falha aqui não perde nada: o envio guardado
  * continua (só sai quando a gravação deu certo) e a consulta reconcilia.
+ * Ajuste 3 da revisão: gravou só quando o UPDATE atingiu exatamente uma
+ * linha; sem erro e sem linha (RLS, linha apagada, id trocado) não conta.
  */
 async function atualizarNota(supabase: Cliente, id: string, linha: Record<string, unknown>): Promise<boolean> {
   const { tenant_id: _t, venda_id: _v, ...patch } = linha;
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("nfce_emitidas")
     .update({ ...patch, updated_at: new Date().toISOString() })
-    .eq("id", id);
-  if (error) console.error(`[emitir-nfce/provedor] gravar o desfecho (id ${id}): ${error.code ?? ""}`);
-  return !error;
+    .eq("id", id)
+    .select("id");
+  if (error) {
+    console.error(`[emitir-nfce/provedor] gravar o desfecho (id ${id}): ${error.code ?? ""}`);
+    return false;
+  }
+  const linhas = Array.isArray(data) ? data.length : 0;
+  if (linhas !== 1) console.error(`[emitir-nfce/provedor] gravar o desfecho (id ${id}): ${linhas} linhas`);
+  return linhas === 1;
 }

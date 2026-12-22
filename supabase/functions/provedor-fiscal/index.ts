@@ -18,7 +18,9 @@
  *   412 { erro, dica, falta: string[] }  falta pré-requisito (certificado
  *       válido, senha, CSC, IE, emissor não escolhido pela plataforma...)
  *   403 { erro, dica }                   sem permissão
- *   502 { erro, dica }                   o emissor recusou ou não respondeu
+ *   502 { erro, dica }                   o emissor recusou ou não respondeu (a conta
+ *                                        da Kora recusada leva a dica do suporte)
+ *   500 { erro, dica }                   falha inesperada; o detalhe fica só no log
  *   503 { erro, dica }                   o servidor ainda não tem a conta da Kora
  *
  * Regras de segurança:
@@ -48,6 +50,7 @@ import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import {
   faltasParaCadastrar,
   montarEmpresaEnvio,
+  presencaDasCredenciais,
   PROVEDOR_BRASILNFE,
 } from "../../../src/features/fiscal/regras/provedores/brasilNfe.js";
 
@@ -59,6 +62,10 @@ const COLUNAS_CONFIG =
 
 const DICA_FALTA = "Complete o que falta em Configuração fiscal e tente de novo.";
 const DICA_EMISSOR = "Confira os dados fiscais e tente de novo. Se continuar, fale com o suporte da Kora.";
+// Ajuste 3 da revisão (A-04): a conta da Kora recusada não é culpa do
+// estabelecimento; o 500 diz o que fazer, e o detalhe técnico fica no log.
+const DICA_SUPORTE = "Fale com o suporte da Kora.";
+const DICA_ERRO_INTERNO = "Tente de novo em alguns minutos. Se continuar, fale com o suporte da Kora.";
 
 Deno.serve(async (req: Request) => {
   const corsHeaders = montarCorsHeaders(req.headers.get("Origin"), ORIGENS_PERMITIDAS);
@@ -121,13 +128,9 @@ Deno.serve(async (req: Request) => {
     const credenciais = config
       ? await carregarCredenciaisDoEmitente({ tenant_id: tenantId, cnpj: (config.cnpj as string | null) ?? null })
       : { ok: false as const, motivo: "sem_certificado" as const };
-    const falta = faltasParaCadastrar({
-      provedor,
-      config,
-      certificadoOk: credenciais.ok,
-      temSenha: credenciais.ok && Boolean(credenciais.certSenha),
-      temCsc: credenciais.ok && Boolean(credenciais.cscValor),
-    });
+    // Ajuste 3 da revisão (A-03): a senha e o CSC que já estão no cofre não
+    // entram na lista quando o certificado é recusado (só booleanos).
+    const falta = faltasParaCadastrar({ provedor, config, ...presencaDasCredenciais(credenciais) });
     if (falta.length > 0) {
       const recusaCert = credenciais.ok === false && credenciais.motivo === "recusado" ? ` ${credenciais.mensagem}` : "";
       const erro = provedor !== PROVEDOR_BRASILNFE
@@ -167,10 +170,11 @@ Deno.serve(async (req: Request) => {
       gravar: (g) => gravarSituacaoDoProvedor({ tenantId, usuario, ...g }),
     });
     if (!resultado.ok) {
-      return json({ erro: resultado.mensagem, dica: DICA_EMISSOR, situacao: resultado.situacao }, 502);
+      return json({ erro: resultado.mensagem, dica: resultado.contaDaKora ? DICA_SUPORTE : DICA_EMISSOR, situacao: resultado.situacao }, 502);
     }
     return json({ situacao: "cadastrada", mensagem: resultado.mensagem }, 200);
   } catch (e) {
-    return json({ erro: "Falha ao cadastrar no emissor de notas.", dica: registrarFalhaInterna("provedor-fiscal", e) }, 500);
+    registrarFalhaInterna("provedor-fiscal", e);
+    return json({ erro: "Falha ao cadastrar no emissor de notas.", dica: DICA_ERRO_INTERNO }, 500);
   }
 });

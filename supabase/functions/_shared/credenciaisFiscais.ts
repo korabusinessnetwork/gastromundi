@@ -21,10 +21,13 @@ import forge from "https://esm.sh/node-forge@1.3.1";
 import { lerDadosDoCertificado, conferirCertificadoDoEmitente } from "../../../src/features/fiscal/regras/certificadoA1.js";
 import { escolherProvedorFiscal, provedorDaConfig, type ProvedorFiscal } from "./provedorFiscal.ts";
 
+// Ajuste 3 da revisão (A-03): temSenha e temCsc dizem, só como booleanos,
+// se a senha e o CSC existem no cofre quando o certificado não serve, para a
+// lista do que falta não pedir o que já está guardado. Nunca o valor.
 export type Credenciais =
   | { ok: true; certBase64: string; certSenha: string; cscValor: string | null }
-  | { ok: false; motivo: "sem_certificado" }
-  | { ok: false; motivo: "recusado"; mensagem: string };
+  | { ok: false; motivo: "sem_certificado"; temSenha?: boolean; temCsc?: boolean }
+  | { ok: false; motivo: "recusado"; mensagem: string; temSenha?: boolean; temCsc?: boolean };
 
 export function clienteServico() {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -42,14 +45,16 @@ export async function carregarCredenciaisDoEmitente(config: { tenant_id: string;
   const { data, error } = await admin.rpc("fiscal_ler_credenciais", { p_tenant: config.tenant_id });
   if (error) throw new Error(`Não deu para ler o certificado do estabelecimento: ${error.message}`);
   const linha = Array.isArray(data) ? data[0] : data;
-  if (!linha?.cert || !linha?.senha) return { ok: false, motivo: "sem_certificado" };
+  const temSenha = Boolean(linha?.senha);
+  const temCsc = Boolean(linha?.csc);
+  if (!linha?.cert || !linha?.senha) return { ok: false, motivo: "sem_certificado", temSenha, temCsc };
 
   // Confere o que está DENTRO do arquivo, e não a ficha da tabela: a ficha
   // poderia estar desatualizada; o arquivo é o que vai assinar.
   const dados = lerDadosDoCertificado(forge, linha.cert, linha.senha);
-  if (!dados.ok) return { ok: false, motivo: "recusado", mensagem: `O certificado guardado não abre: ${dados.mensagem}` };
+  if (!dados.ok) return { ok: false, motivo: "recusado", mensagem: `O certificado guardado não abre: ${dados.mensagem}`, temSenha, temCsc };
   const trava = conferirCertificadoDoEmitente(dados, config.cnpj ?? "");
-  if (!trava.ok) return { ok: false, motivo: "recusado", mensagem: trava.mensagem };
+  if (!trava.ok) return { ok: false, motivo: "recusado", mensagem: trava.mensagem, temSenha, temCsc };
 
   return { ok: true, certBase64: linha.cert, certSenha: linha.senha, cscValor: linha.csc ?? null };
 }
@@ -205,4 +210,18 @@ export async function lerEnviosDoProvedor(tenantId: string, vendaId: string | nu
 export async function descartarEnvioDoProvedor(tenantId: string, notaId: string): Promise<void> {
   const { error } = await clienteServico().rpc("fiscal_descartar_envio_provedor", { p_tenant: tenantId, p_nota: notaId });
   if (error) console.error(`[provedor] descartar o envio guardado (nota ${notaId}): ${error.code ?? ""}`);
+}
+
+/**
+ * Ajuste 3 da revisão (A-02): só o CSC do estabelecimento, para montar no
+ * servidor o QR Code da nota autorizada que o emissor devolveu sem o XML.
+ * Não abre o certificado (o QR não precisa dele). null quando não há CSC.
+ * SECRET BOUNDARY: o valor vai só para o hash do QR; nunca para log ou resposta.
+ */
+export async function carregarCscDoEmitente(tenantId: string): Promise<string | null> {
+  if (!tenantId) return null;
+  const { data, error } = await clienteServico().rpc("fiscal_ler_credenciais", { p_tenant: tenantId });
+  if (error) throw new Error("Não deu para ler o CSC do estabelecimento.");
+  const linha = Array.isArray(data) ? data[0] : data;
+  return linha?.csc ? String(linha.csc) : null;
 }

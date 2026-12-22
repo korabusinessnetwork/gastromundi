@@ -109,12 +109,12 @@ Peças no código:
 
 | Brasil NFe                                         | Sistema                                   |
 |----------------------------------------------------|-------------------------------------------|
-| `ReturnNF.Ok` true com `ChaveNF`                   | autorizada; `Base64Xml` vira o XML autorizado (`xml_tipo` 'proc'), o QR Code sai do XML |
+| `ReturnNF.Ok` true com `ChaveNF`                   | autorizada; `Base64Xml` vira o XML autorizado (`xml_tipo` 'proc'), o QR Code sai do XML. Sem `Base64Xml` ou sem QR legível, consulta pela chave com `RetornarArquivos`; se ainda faltar, o QR é montado no servidor com o CSC do cofre (ajuste 3) |
 | `CodStatusRespostaSefaz` 105, 108, 109, 204, 539   | pendente (consulta antes de reenviar)     |
 | outro `CodStatusRespostaSefaz`                     | rejeitada                                 |
 | só `Error`                                          | rejeitada, com a mensagem do provedor     |
 | rede, tempo esgotado, HTTP 5xx, 408, 425, 429       | pendente                                  |
-| HTTP 401/403, outro 4xx                            | rejeitada, sem o corpo cru                |
+| HTTP 401/403, outro 4xx                            | rejeitada, sem o corpo cru e sem o código HTTP na mensagem (o código vai só para o log) |
 | Consulta `Status` 1, 2, 3, 4, 5; `Encontrada` false | autorizada, cancelada, rejeitada, rejeitada (denegada), pendente; não encontrada reenvia o MESMO envio |
 
 ## Ajuste 1 da revisão (o que mudou e por quê)
@@ -159,6 +159,31 @@ Peças no código:
 - **A recusa por cadastro vale só para número novo.** A venda que já tem nota recebe a própria nota, e a
   pendente do emissor é conciliada com o token, mesmo com o cadastro em outro ambiente.
 
+## Ajuste 3 da revisão (o que mudou e por quê)
+
+- **Gravar a nota só conta com uma linha atingida.** A gravação do desfecho pede a linha de volta
+  (`.select('id')`) e só conta como gravada com exatamente uma linha. O UPDATE sem erro que não atinge nada
+  (RLS filtrando pelo papel de um JWT desatualizado, linha apagada, id trocado pelo app) contava como
+  gravado, o envio guardado saía e a próxima emissão podia sair com outra nota.
+- **O app não troca o id nem o provedor da linha da nota.** Um gatilho em `nfce_emitidas` recusa as duas
+  trocas para quem é `authenticated` ou `anon`. A gravação do servidor, que usa o JWT de quem chamou e
+  manda sempre o mesmo provedor, passa.
+- **Linha que não está pendente só é consultada na emissão.** O envio guardado de uma linha cancelada,
+  autorizada ou rejeitada pelo app, ou de uma linha que não existe mais, nunca vai de novo ao emissor e
+  nada é gravado por cima de cancelada ou autorizada. Com a Sefaz direta, a venda que já tem nota
+  autorizada recebe essa nota antes de qualquer conciliação.
+- **Segredo fora da mensagem em todos os ramos.** A senha do certificado (no `AlterarCertificado`) e os
+  dois CSC (no `AdicionarEmpresa` e no `EditarEmpresa`) passam pela mesma troca por `***` que os tokens,
+  no 4xx e no 200 com status falso, e o cadastro mascara de novo antes de gravar e de responder.
+- **Autorizada sem XML ganha o QR.** `Base64Xml` é opcional no retorno do `EnviarNotaFiscal`: sem ele, o
+  cupom e a reimpressão sairiam sem o QR Code obrigatório. Agora a nota é consultada pela chave com os
+  arquivos e, se ainda faltar, o QR é montado no servidor com o CSC do cofre, como no caminho direto.
+- **Mensagens de tela.** Sem código HTTP, sem "O emissor de notas recusou" repetido; o 401/403 da conta da
+  Kora (só acontece com o UserToken errado) diz "A conta da Kora no emissor de notas não foi aceita. Fale
+  com o suporte da Kora."; o 500 da `provedor-fiscal` diz para tentar de novo em alguns minutos.
+- **O que falta no cadastro com o certificado recusado.** A lista pede só o certificado válido quando a
+  senha e o CSC já estão no cofre (o cofre diz se existem, só como sim ou não).
+
 ## Sair do provedor (cobrança)
 
 A Brasil NFe cobra por CNPJ cadastrado na conta da Kora. Voltar o estabelecimento para a Sefaz direta, ou
@@ -173,7 +198,8 @@ cliente real.
 - O UserToken é segredo das funções; o Token de empresa fica no Vault (`tenant_provedor_fiscal.token_secret_id`)
   e só o service_role lê (`fiscal_ler_token_provedor`). Nenhum dos dois entra em resposta, log ou mensagem:
   as mensagens do provedor passam por `mensagemSegura` (token trocado por `***`, até 300 caracteres) e o
-  banco ainda troca o token por `***` antes de guardar a mensagem.
+  banco ainda troca o token por `***` antes de guardar a mensagem. Desde o ajuste 3, a senha do
+  certificado e o CSC de cada chamada também passam por ela, em todos os ramos.
 - A base só aceita https: com `BRASILNFE_URL` em http, o adaptador não existe e a função responde que o
   emissor não está ligado.
 - O dono não troca o emissor: só a plataforma (`fiscal_definir_provedor`, guarda `IS NOT TRUE`) ou o
@@ -199,5 +225,8 @@ cliente real.
 - **Desconto por volume** de estabelecimentos na mesma conta.
 - **`AlterarCertificado` vencido**: o retorno `Expirado` vira recusa; confirmar se o provedor avisa antes
   do vencimento.
+- **`EnviarNotaFiscal` sempre devolve `Base64Xml`?** No SDK o campo é opcional. O sistema não depende
+  disso (ajuste 3: consulta pela chave com os arquivos e, se faltar, monta o QR com o CSC do cofre), mas
+  confirmar evita uma consulta a mais por nota.
 - **Inutilização em outro ano**: `InutilizarNumeracaoEnvio` não tem o ano; o sistema só inutiliza o ano
   corrente pelo provedor.
