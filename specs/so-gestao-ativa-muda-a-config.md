@@ -95,7 +95,7 @@ Conferido no código, tela por tela. Nas três primeiras linhas, também rodando
 | Taxa de serviço, celular (`SecaoGeral.jsx`) | nada: a chave volta | sim |
 | Pagamentos, celular (`SecaoPagamentos.jsx`) | "Não deu para salvar os meios de pagamento. Nada foi alterado, tente de novo." e as parecidas | sim |
 | Ligar a Ponte (`PonteLocalConfig.jsx`) | "Não deu para salvar. Confira a internet e tente de novo." | sim |
-| Impressão, quatro telas | "Falha ao salvar" ou "Falha ao salvar, nada mudou" | não se perde o que foi digitado |
+| Impressão, cinco telas | "Falha ao salvar" ou "Falha ao salvar, nada mudou" | não se perde o que foi digitado |
 | Categorias do cardápio | "Não deu para criar a categoria ...", "Não deu para renomear ...", "Não deu para excluir ..." | sim |
 | Fichas técnicas, fornecedores, compras, impostos | "Não deu para salvar. A alteração não foi gravada, tente de novo." | sim, dentro da janela |
 | Custo dos pratos pela nota | "Não deu para atualizar o custo dos pratos. Confira a conexão e tente de novo." | sim |
@@ -186,8 +186,9 @@ A migration não depende do app, e nenhuma tela depende dela. A `20270304`, já 
      Usuários.
    - **2. a conta diz gestão e o cadastro não:** `cargo_na_conta` é o que está em `auth.users`. O gancho do token usa o
      cadastro e ignora esse campo, então a pessoa já não salva com um token novo. Se ela devia ser gerente, corrigir o
-     cadastro. Vindo gente aqui que salva normalmente hoje, o gancho não está ligado, e é preciso parar
-     e conferir isso no painel do Supabase (Authentication, Hooks) antes de aplicar.
+     cadastro. Nada no sistema grava esse campo, então ele vem vazio nas contas criadas pelo sistema, e só aparece
+     aqui conta mexida à mão. A ausência de gente nesta situação não prova que o gancho está ligado: quem prova é a
+     gestão estar salvando a configuração hoje, ou o painel do Supabase (Authentication, Hooks).
    - **3. gestão desligada, com conta de acesso:** é quem a migration quer barrar. Conferir só se alguém aqui ainda
      trabalha e foi desligado por engano.
    - **4. gestão ativa sem conta de acesso:** não entra no sistema, então não é afetada.
@@ -234,6 +235,7 @@ A migration não depende do app, e nenhuma tela depende dela. A `20270304`, já 
 DROP POLICY IF EXISTS config_insert_so_gestao_ativa ON public.config;
 DROP POLICY IF EXISTS config_update_so_gestao_ativa ON public.config;
 DROP POLICY IF EXISTS config_delete_so_gestao_ativa ON public.config;
+SELECT public.vigia_aceitar('volta_20270313');  -- senão o vigia avisa como mudança feita por fora
 ```
 
 As duas consultas de antes e as duas de depois rodaram no Postgres descartável, com uma loja de cada situação.
@@ -287,14 +289,15 @@ conta tem de incluir o caixa ativo.
 | Gravidade | O que é | Tabelas e funções | O que a pessoa consegue por até uma hora |
 |---|---|---|---|
 | **Alta** | Preço e cardápio | `products`, `combos`, `combo_produtos`, `combo_subprodutos`, `subprodutos`, `complementos`, `grupos_complemento`, `produto_grupos`, `grupo_subgrupos`, `grupos_escolha`, `grupo_escolha_itens`, `produto_delivery` | pôr produto a R$ 0,01 e vender por esse preço, no caixa e no cardápio do delivery |
-| **Alta** | Fiscal | `tenant_fiscal_config` e `nfce_inutilizacoes` (administrador), `itens_fiscal` (gestão), `nfce_emitidas` e as funções `set_contingencia_fiscal` e `proximo_numero_nfce` (caixa também) | trocar o ambiente e os dados fiscais da nota, ligar a contingência |
-| **Média** | Financeiro | `lancamentos` | criar e mudar lançamento (apagar o banco já não deixa) |
+| **Alta** | Fiscal | `tenant_fiscal_config` e `nfce_inutilizacoes` (administrador), `itens_fiscal` (gestão), `nfce_emitidas` e as funções `set_contingencia_fiscal` e `proximo_numero_nfce` (caixa também), `nfce_emissao_trava` | trocar o ambiente e os dados fiscais da nota, ligar a contingência |
+| **Média** | Comandas abertas | `pending` (a regra `pending_all_auth` não olha nem o cargo; ligado ao TD040) | qualquer desligado, até o garçom, lança, muda e apaga comanda aberta |
+| **Média** | Financeiro | `lancamentos` e a função `cancelar_lancamentos_da_venda` | criar e mudar lançamento (apagar o banco já não deixa) |
 | **Média** | Delivery | `config_delivery`, `delivery_entregadores`, `delivery_pedidos` | fechar a loja, mudar taxa e situação de pedido |
 | **Média** | Clientes | `clientes` | ler e apagar cliente, que é dado pessoal |
 | **Média** | Identidade | função `atualizar_identidade_tenant`, fotos em `delivery-fotos` | trocar o nome e as fotos que o cliente vê |
 | **Baixa** | Estoque e compras | `estoque_entradas`, `notas_fiscais`, `notas_fiscais_itens`, funções `baixar_estoque`, `baixar_estoque_subproduto` e `entrada_estoque` | bagunçar a contagem (o ajuste direto do saldo e a planilha já conferem o cadastro) |
-| **Baixa** | Organização da casa | `mesas`, `estacoes`, `locais_impressao`, `categorias_roteamento`, `unidades_medida`, `grupos_categoria`, `categoria_grupo`, `feedbacks`, `jarvas_insights`, `trabalhos_impressao` | incômodo, visível e fácil de desfazer |
-| **Baixa** | Venda e caixa | `vendas`, `venda_itens`, `venda_pagamentos`, `fechamentos`, `caixa_movimentos` | registrar venda. Mudar, apagar ou cancelar venda sem senha, mexer em fechamento e em dinheiro do caixa já é recusado |
+| **Baixa** | Organização da casa | `mesas` e a função `limpar_reserva_mesa`, `estacoes`, `locais_impressao`, `categorias_roteamento`, `unidades_medida`, `grupos_categoria`, `categoria_grupo`, `feedbacks`, `jarvas_insights`, `trabalhos_impressao` | incômodo, visível e fácil de desfazer |
+| **Baixa** | Venda e caixa | `vendas`, `sales` (só a versão antiga gravava), a função `registrar_venda_delivery`, `venda_itens`, `venda_pagamentos`, `fechamentos`, `caixa_movimentos` | registrar venda. Mudar, apagar ou cancelar venda sem senha, mexer em fechamento e em dinheiro do caixa já é recusado |
 
 Já fechados, conferidos na mesma prova: `users`, `role_permissions`, a chave Pix, abrir e fechar o caixa, a retirada, o
 cancelamento de venda sem senha, o saldo do estoque e a importação de planilha.

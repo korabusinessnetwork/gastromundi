@@ -73,8 +73,9 @@ entregador, TD045) grava o próprio nome como quem autorizou e não entra na som
 O limite de retirada, como toda a configuração do estabelecimento (formas de pagamento, taxa de serviço,
 categorias, impressão, fichas técnicas), só muda por gerente ou administrador **ativo no cadastro**, e o
 banco confere isso na hora de gravar (migration 20270313, TD060). Quem foi rebaixado ou desligado com o
-sistema aberto não muda mais nada, mesmo que o acesso antigo ainda valha por até uma hora, e por isso não
-sobe o limite para depois tirar dinheiro sem a senha. A caixa ativa grava só o endereço da Ponte, que o
+sistema aberto não muda mais nenhum desses ajustes, mesmo que o acesso antigo ainda valha por até uma hora, e por
+isso não sobe o limite para depois tirar dinheiro sem a senha. Preço, fiscal, financeiro e delivery ainda dependem do
+cargo do acesso antigo (specs/so-gestao-ativa-muda-a-config.md, seção 11). A caixa ativa grava só o endereço da Ponte, que o
 computador do caixa atualiza sozinho.
 
 ## Exceções
