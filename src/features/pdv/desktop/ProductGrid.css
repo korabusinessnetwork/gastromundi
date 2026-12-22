@@ -15,52 +15,15 @@
   overflow: hidden;
 }
 
-.produto-grid__filtro {
-  display: flex;
-  overflow-x: auto;
-  overflow-y: hidden;
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--gm-border);
-  /* arrastar-para-rolar (JS): pega e arrasta a barra para alcançar categorias
-     escondidas. cursor grab dá a dica visual; grabbing enquanto arrasta. */
-  cursor: grab;
-  scrollbar-width: thin;
-  scroll-behavior: smooth;
-  /* não deixa o arrasto virar seleção de texto dos rótulos */
-  user-select: none;
-}
-.produto-grid__filtro:active { cursor: grabbing; }
-/* barra de rolagem fina só como pista de que há mais categorias (webkit) */
-.produto-grid__filtro::-webkit-scrollbar { height: 6px; }
-.produto-grid__filtro::-webkit-scrollbar-thumb {
-  background: var(--gm-border);
-  border-radius: 3px;
-}
-
-.produto-grid__chip {
-  border: none;
-  border-radius: 20px;
-  background: var(--gm-surface);
-  color: var(--gm-muted);
-  cursor: pointer;
-  font-weight: 600;
-  font-size: var(--fs-base);   /* role: body (era sz.fontBase) */
-  line-height: var(--lh-base);
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background 0.15s, color 0.15s;
-}
-
-.produto-grid__chip--ativo {
-  background: var(--gm-accent);
-  color: #fff;
-}
-
 .produto-grid__lista {
   flex: 1;
   overflow-y: auto;
   display: grid;
   align-content: start;
+  /* Cada linha tem a altura do card mais alto dela. Sem isso, com o cardápio
+     maior que a tela (a grade rola), o navegador encolhe as linhas até o
+     min-height do card, e o preço do nome de duas linhas vaza para fora. */
+  grid-auto-rows: max-content;
 }
 
 .produto-grid__vazio {
@@ -164,13 +127,6 @@
 }
 
 /* ---- Fase 5: espaços que vinham do `sz` no JSX, por variável na raiz ---- */
-.produto-grid__filtro {
-  gap: calc(var(--pg-gap) - 4px);
-  padding: var(--pg-pad-sm) var(--pg-pad);
-}
-.produto-grid__chip {
-  padding: calc(var(--pg-pad-sm) - 4px) calc(var(--pg-pad) - 4px);
-}
 .produto-grid__lista {
   padding: var(--pg-pad);
   grid-template-columns: repeat(auto-fill, minmax(var(--pg-card-min), 1fr));
@@ -192,22 +148,40 @@
 
 .produto-card__valor-inteiro { white-space: nowrap; }
 
-/* Barra de categorias: o botão do menu fica parado à esquerda, e a fileira de
-   categorias rola ao lado dele. A borda de baixo passa da fileira para a barra. */
+/* Barra de categorias: só o botão do menu e, quando há uma categoria
+   escolhida, o nome dela ao lado, que volta a todos com um toque. */
 .produto-grid__barra {
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-left: var(--pg-pad);
+  padding: var(--pg-pad-sm) var(--pg-pad);
   border-bottom: 1px solid var(--gm-border);
   flex-shrink: 0;
 }
-.produto-grid__barra .produto-grid__filtro {
-  flex: 1;
+
+.produto-grid__cat-ativa {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  border-bottom: none;
-  padding-left: 0;
+  min-height: 40px;
+  padding: 0 12px 0 16px;
+  border-radius: 999px;
+  border: none;
+  background: var(--gm-accent);
+  color: #fff;   /* literal: sem token para texto sobre a marca, como no resto do PDV */
+  font-family: inherit;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  cursor: pointer;
+}
+
+.produto-grid__cat-ativa-nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ── Busca de produto (avaliação de design, passo 5) ──────────────────

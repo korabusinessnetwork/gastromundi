@@ -93,7 +93,9 @@ CREATE TABLE public.planos (
   nome   text    NOT NULL,
   ordem  integer NOT NULL UNIQUE,
   ativo  boolean NOT NULL DEFAULT true,
-  jarvas_perguntas_dia integer NOT NULL DEFAULT 30 CHECK (jarvas_perguntas_dia >= 0) -- 20261230
+  jarvas_perguntas_dia integer NOT NULL DEFAULT 30 CHECK (jarvas_perguntas_dia >= 0), -- 20261230
+  -- 20270222: de 0 a 200 contra erro de digitação; Avançado com 50 e Completo com 10 (decisão do dono de 2026-12-22), os dois com o módulo jarvas, os outros com 0
+  CONSTRAINT planos_jarvas_perguntas_dia_faixa CHECK (jarvas_perguntas_dia BETWEEN 0 AND 200)
 );
 
 CREATE TABLE public.planos_modulos (
@@ -1788,6 +1790,16 @@ CREATE TABLE public.vigia_conferencias (
 -- jarvas_contar_uso(p_tenant uuid, p_dia date, p_canal text, p_pergunta text, p_tokens_*) → 20270221
 --   (só service_role; soma na jarvas_contagem_de_uso; código da pergunta pronta só no menu e na sugestão)
 -- limpar_jarvas_contagem_de_uso(p_dias int)                 → 20270221 (só service_role; pg_cron às 7h40 UTC)
+-- jarvas_portas_do_login()                                  → 20270222 (fechada a todos, só as funções do Jarvas chamam: no
+--   estabelecimento do login, o plano com o módulo jarvas, a mensalidade em dia, o cadastro ativo de admin ou gerente e a
+--   permissão Jarvas efetiva, a do funcionário, senão a do cargo no estabelecimento, senão a de roles.js; devolve o limite do plano)
+-- jarvas_consumir_pergunta()                                → 20261230, 20270120 e 20270222 (as portas antes de contar: a recusa
+--   não gasta a pergunta e diz o motivo, sem_modulo, mensalidade, cargo ou sem_permissao, com a frase de tela em mensagem)
+-- jarvas_perguntas_restantes()                              → 20270222 (só authenticated, só lê: liberado, limite, usadas,
+--   restantes e motivo, do estabelecimento do login no dia de Brasília; para o painel da rodada 217)
+-- jarvas_contar_uso_do_painel(p_canal text, p_pergunta text) → 20270222 (só authenticated: menu, sugestão e recusa pela
+--   jarvas_contar_uso, no estabelecimento do login e no dia de Brasília, com as portas, só o código da pergunta pronta e um
+--   teto de 5000 por dia em cada contador)
 -- relatorio_vendas(p_inicio timestamptz, p_fim timestamptz, p_limite_produtos int) → 20260714_relatorio_vendas.sql
 --   (faturamento/nº vendas/série diária/por método/top produtos por período — F011, Relatórios)
 --
