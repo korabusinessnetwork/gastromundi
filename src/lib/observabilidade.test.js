@@ -243,6 +243,14 @@ describe("reportarFalha", () => {
     expect(enviado.name).toBe("SupabaseError(23505)");
   });
 
+  // Rodada 235: a falha do A pode chegar com outro estabelecimento já nesta aba.
+  it("sobe com a etiqueta de quem é a falha, quando quem reporta sabe", () => {
+    setTenantObservabilidade("uuid-b");
+    reportarFalha({ message: "boom" }, {}, "uuid-a");
+    reportarInconsistencia("write afetou 0 linhas", {}, null);
+    expect(setTag.mock.calls).toEqual([["tenant_id", "uuid-a"], ["tenant_id", "desconhecido"]]);
+  });
+
   it("usa 'desconhecido' quando não há tenant registrado", () => {
     reportarFalha({ message: "boom" }, {});
     expect(setTag).toHaveBeenCalledWith("tenant_id", "desconhecido");

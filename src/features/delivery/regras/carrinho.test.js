@@ -8,11 +8,13 @@ import {
   calcularTroco,
   faltaParaMinimo,
   itensDoCombo,
+  montarLinhaDaSacola,
   podeAumentarItem,
   podeAumentarOpcao,
   precoLinha,
   QTD_MAXIMA_DA_OPCAO,
   QTD_MAXIMA_DO_ITEM,
+  revisarSacola,
   textoDoCombo,
   tipoDeCartaoValido,
   TIPOS_DE_CARTAO,
@@ -176,5 +178,81 @@ describe("tetos de quantidade, os mesmos do servidor", () => {
     // Cento fechado: nenhum sabor sobe mais.
     expect(podeAumentarOpcao(cento, { cox: 50, kib: 50 }, "cox")).toBe(false);
     expect(podeAumentarOpcao(cento, { cox: 50, kib: 50 }, "esf")).toBe(false);
+  });
+});
+
+// Rodada 232: a linha da sacola passou a ter um lugar só. O ProdutoModal e o
+// "Pedir de novo" montam pela mesma função.
+describe("montarLinhaDaSacola", () => {
+  const PRODUTO = {
+    produto_id: 7,
+    nome: "Pizza Grande",
+    preco: "10",
+    grupos: [
+      {
+        id: "g1", nome: "Sabores", min: 1, max: 2, regra: "maior",
+        itens: [{ id: 31, nome: "Calabresa", preco: 40 }, { id: 32, nome: "Portuguesa", preco: 60 }],
+        subgrupos: [{ id: "g2", nome: "Borda", min: 0, max: 1, itens: [{ id: "b", nome: "Catupiry", preco: 8 }] }],
+      },
+    ],
+  };
+
+  it("leva o grupo e a regra de cada escolha, inclusive a de subgrupo, e apara a observação", () => {
+    expect(montarLinhaDaSacola(PRODUTO, { g1: { 31: 1, 32: 0 }, g2: { b: 1 } }, { qtd: 2, obs: "  sem azeitona " })).toEqual({
+      produto_id: 7,
+      combo_id: null,
+      nome: "Pizza Grande",
+      preco: 10,
+      qtd: 2,
+      complementosEscolhidos: [
+        { id: 31, nome: "Calabresa", preco: 40, qtd: 1, grupoId: "g1", regra: "maior" },
+        { id: "b", nome: "Catupiry", preco: 8, qtd: 1, grupoId: "g2", regra: "soma" },
+      ],
+      obs: "sem azeitona",
+    });
+  });
+
+  it("o subgrupo que aparece em dois lugares conta uma vez, como o servidor conta", () => {
+    const borda = PRODUTO.grupos[0].subgrupos[0];
+    const repetido = { ...PRODUTO, grupos: [...PRODUTO.grupos, { id: "g3", nome: "Extras", min: 0, max: 0, itens: [], subgrupos: [borda] }] };
+    const linha = montarLinhaDaSacola(repetido, { g2: { b: 1 } }, { qtd: 1, obs: "" });
+    expect(linha.complementosEscolhidos).toHaveLength(1);
+  });
+});
+
+// Ajuste da revisão da rodada 232: o combo do dia trocado pelo dono entrava na
+// sacola, pelo Pedir de novo, sem dizer o que vem nele hoje.
+describe("revisarSacola, o que vem na linha hoje", () => {
+  const cardapioCom = (combo, produto = {}) => ({
+    produtos: [{ produto_id: 7, nome: "Prato do dia", preco: 25, descricao: "Peixe frito, arroz e salada", grupos: [], ...produto }],
+    combos: [{ combo_id: "c1", nome: "Combo do dia", preco: 30, grupos: [], inclui: [{ nome: "Peixe frito", qtd: 1 }, { nome: "Suco", qtd: 2 }], ...combo }],
+  });
+  const doCombo = (extra) => ({ _linha: "L1", combo_id: "c1", produto_id: null, nome: "Combo do dia", preco: 30, qtd: 1, ...extra });
+  const doProduto = (extra) => ({ _linha: "L2", combo_id: null, produto_id: 7, nome: "Prato do dia", preco: 25, qtd: 1, ...extra });
+  const primeira = (item, cardapio) => revisarSacola([item], cardapio).linhas[0];
+
+  it("toda linha de combo diz o que vem nele no cardápio de agora", () => {
+    expect(primeira(doCombo(), cardapioCom())).toMatchObject({ situacao: "ok", vemNoCombo: "Peixe frito, 2x Suco" });
+    // O dono troca o conteúdo com a sacola aberta: a linha acompanha.
+    expect(primeira(doCombo(), cardapioCom({ inclui: [{ nome: "Frango", qtd: 1 }] })).vemNoCombo).toBe("Frango");
+  });
+
+  it("a descrição do produto só na linha refeita: quem adicionou pelo cardápio acabou de ler", () => {
+    expect(primeira(doProduto({ refeita: true }), cardapioCom()).descricaoHoje).toBe("Peixe frito, arroz e salada");
+    expect(primeira(doProduto(), cardapioCom()).descricaoHoje).toBe("");
+  });
+
+  it("combo refeito com o conteúdo na tela não repete a descrição, e sem o conteúdo mostra ela", () => {
+    const descrito = { descricao: "O de hoje é peixe" };
+    expect(primeira(doCombo({ refeita: true }), cardapioCom(descrito))).toMatchObject({ vemNoCombo: "Peixe frito, 2x Suco", descricaoHoje: "" });
+    expect(primeira(doCombo({ refeita: true }), cardapioCom({ ...descrito, inclui: undefined }))).toMatchObject({ vemNoCombo: "", descricaoHoje: "O de hoje é peixe" });
+  });
+
+  it("sem descrição, sem cardápio ou fora do cardápio, a linha não inventa texto", () => {
+    expect(primeira(doProduto({ refeita: true }), cardapioCom({}, { descricao: null })).descricaoHoje).toBe("");
+    for (const cardapio of [null, { produtos: [], combos: [] }]) {
+      const linha = primeira(doCombo({ refeita: true }), cardapio);
+      expect(linha.vemNoCombo || linha.descricaoHoje || "").toBe("");
+    }
   });
 });

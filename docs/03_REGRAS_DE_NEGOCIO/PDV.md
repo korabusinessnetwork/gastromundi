@@ -24,6 +24,53 @@ Registrar vendas de forma rápida e confiável no balcão, na mesa ou no deliver
   (`ponte/palm.html`) segue a mesma regra e a Ponte confere ao receber o pedido (rodada 204), valendo
   depois que o Kora Printer for atualizado.
 
+### Pix com QR Code no valor certo
+Com a chave Pix do estabelecimento cadastrada, escolher Pix no caixa do computador ou na venda rápida do
+celular mostra um QR Code com o valor exato da conta (rodada 230).
+
+- **O dinheiro vai direto para a conta do estabelecimento.** É o Pix estático com valor (BR Code), montado
+  no próprio aparelho (`montarCodigoPix`, em `src/features/caixa/regras/codigoPix.js`): sem gateway, sem
+  custo e sem internet, com a última chave lida guardada no aparelho.
+- **Quem confirma é a pessoa.** O sistema não sabe se o Pix entrou. A tela manda conferir a entrada no
+  aplicativo do banco, nunca no comprovante do cliente, e o botão de receber passa a dizer "Recebi o Pix de
+  R$ 47,90", no mesmo lugar e com o mesmo toque.
+- **Conta dividida:** cada parte em Pix tem o próprio QR Code, com o valor da parte e "Pagamento 2 de 3" em
+  cima, um aberto por vez. Valor zerado não tem QR Code.
+- **A chave é lida do banco a cada cobrança**, e não uma vez por turno: a troca feita pelo administrador vale
+  na próxima conta de todos os aparelhos. A chave guardada no aparelho só entra quando a rede não responde, e
+  a tela avisa ("usando a que está guardada neste aparelho"), porque a chave pode ter sido trocada depois. Se
+  a rede volta com o QR Code na tela, ele fica no lugar enquanto o banco responde, e só muda se a chave mudou.
+  Erro do servidor no caminho (502, 504) e banco fora do ar ou reiniciando (qualquer resposta 500 ou maior) valem
+  como falha de rede; só a recusa do banco tira o código da tela.
+- **"Não há chave" só vale para quem podia ler.** O banco responde vazio para o login que não lê a chave (um
+  garçom, ou outra aba com o login de outro estabelecimento), e isso não apaga a chave guardada no aparelho. No
+  cadastro, quem acabou de mudar de cargo lê "Seu acesso mudou. Saia e entre de novo para ver a chave Pix.", sem um
+  "Tentar de novo" que nunca resolveria.
+- **Rede lenta:** com o Pix escolhido e uma chave guardada no aparelho, a tela diz "Carregando o QR Code do
+  Pix...", e o botão de receber continua valendo. Quem não tem chave não vê recado nenhum.
+- **Sem chave cadastrada, ou se a leitura falhar, nada muda:** o Pix é cobrado como sempre foi. Sem chave, o
+  administrador vê um convite discreto para cadastrar em Configurações, Meios de Pagamento.
+- **Pix pela maquininha:** com o add-on de TEF ligado e o Pix marcado para passar na maquininha, quem mostra
+  o QR Code é ela, e o caixa não mostra outro, para o cliente não pagar duas vezes.
+- **Só o administrador cadastra, troca ou remove a chave, e quem garante é o banco** (`salvar_chave_pix` e
+  `remover_chave_pix`, migration 20270301), porque quem troca a chave desvia o dinheiro. Por isso ela não
+  fica na `config`, que o gerente grava. Cada mudança fica registrada com a chave de antes, a de depois, quem
+  mudou e quando, e o administrador vê esse registro no próprio cadastro, da última mudança até a primeira.
+- **Quem mudou é a conta, e não o texto da hora.** A lista mostra o nome e o usuário de hoje da conta que fez a
+  mudança, e avisa quando na hora o cadastro dela dizia outro nome, ou quando a conta foi excluída.
+- **O administrador rebaixado ou desligado não recupera o cargo sozinho.** Mesmo com o acesso antigo ainda
+  aberto, ele não muda a própria conta, nem a de ninguém, nem as permissões por cargo (migration 20270304), e por isso
+  não chega à chave nem libera para si o que o dono tirou.
+- **O estabelecimento não fica sem administrador por engano.** Em Configurações, Usuários, o único administrador não
+  consegue mudar o próprio cargo, e a tela diz para tornar outra pessoa administradora antes. Quando há outro, mudar o
+  próprio cargo pede confirmação, porque só outro administrador devolve. Ninguém exclui a si mesmo.
+- **A chave nova só vale pelo toque em "Salvar chave Pix"**, nunca pelo Enter do teclado: o dono lê o QR Code
+  de teste antes. Se a resposta do salvar se perde, a tela relê a chave do banco antes de dizer qual vale.
+- **A chave fica visível para quem paga.** O cadastro recomenda a chave aleatória ou o CNPJ, em vez do CPF ou
+  celular do dono, e mostra um QR Code de teste (R$ 0,01 ou o valor que o dono quiser) para conferir o nome
+  no aplicativo do banco antes de salvar.
+- Fora desta regra: o delivery (decisão 031) e a conta impressa em papel.
+
 ### Grupos de escolha (combo flexível e produto com seleção)
 Um **grupo de escolha** é a peça única por trás de "combo flexível" (o cliente
 monta o combo) e "produto com seleção" (o produto pede qual). O mesmo editor
@@ -78,6 +125,8 @@ Regras que valem em todas elas:
 | Registrar venda | ✓ | ✓ | ✓ | ✓ | — |
 | Dar desconto | ✓ (com senha) | ✓ (com senha) | (senha de gerente ou admin) | (senha de gerente ou admin) | — |
 | Cancelar venda | ✓ | ✓ | (autorização) | — | — |
+| Cadastrar, trocar ou remover a chave Pix | ✓ | — | — | — | — |
+| Cobrar com o QR Code do Pix | ✓ | ✓ | ✓ | — | — |
 
 ## Exceções
 - **Modo offline/resiliência** (roadmap): venda registrada localmente e sincronizada depois — não pode parar o balcão.

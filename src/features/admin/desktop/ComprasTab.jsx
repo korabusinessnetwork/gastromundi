@@ -12,21 +12,25 @@ import DeleteConfirm from "./DeleteConfirm";
 import CardBtn from "./CardBtn";
 import EmptyMsg from "./EmptyMsg";
 import AddBtn from "./AddBtn";
-import { uid, fmtR, fmtDt, STATUS_COMPRA, COMPRA_VAZIA, ITEM_VAZIO } from "./apoio";
+import { uid, fmtR, fmtDt, STATUS_COMPRA, COMPRA_VAZIA, ITEM_VAZIO, LISTA_SEM_LEITURA } from "./apoio";
 
-export default function ComprasTab({ compras, fornecedores, onSave, onDelete }) {
-  const [form,     setForm]     = useState(null);
-  const [saving,   setSaving]   = useState(false);
-  const [deleteId, setDeleteId] = useState(null);
+export default function ComprasTab({ compras, semLeitura, fornecedores, onSave, onDelete }) {
+  const [form,      setForm]      = useState(null);
+  // A compra como estava ao abrir a janela (`null` na nova): é por ela que se
+  // percebe que outro aparelho mudou a mesma compra enquanto isso.
+  const [original,  setOriginal]  = useState(null);
+  const [saving,    setSaving]    = useState(false);
+  const [aExcluir,  setAExcluir]  = useState(null);
+  const [excluindo, setExcluindo] = useState(false);
   // Recusa do banco aparece dentro da janela aberta (varredura de 2026-12-16,
   // item 6). Some ao abrir outra janela ou fechar esta.
-  const [erro, setErro] = useState("");
+  const [recusa, setRecusa] = useState(null);
   const [erroExcluir, setErroExcluir] = useState("");
-  useEffect(() => { setErro(""); }, [form?.id]);
-  useEffect(() => { setErroExcluir(""); }, [deleteId]);
+  useEffect(() => { setRecusa(null); }, [form?.id]);
+  useEffect(() => { setErroExcluir(""); }, [aExcluir]);
 
-  const abrirNova   = () => setForm({ ...COMPRA_VAZIA, id: uid(), data: hojeLocalISO() });
-  const abrirEditar = (c) => setForm({ ...c, itens: comUid(c.itens ?? []) });
+  const abrirNova   = () => { setOriginal(null); setForm({ ...COMPRA_VAZIA, id: uid(), data: hojeLocalISO() }); };
+  const abrirEditar = (c) => { setOriginal(c); setForm({ ...c, itens: comUid(c.itens ?? []) }); };
   const fechar      = () => setForm(null);
   const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -36,40 +40,44 @@ export default function ComprasTab({ compras, fornecedores, onSave, onDelete }) 
 
   const totalForm = form ? form.itens.reduce((s, it) => s + (parseFloat(it.qtd) || 0) * (parseFloat(it.valorUnit) || 0), 0) : 0;
 
-  const salvar = async () => {
+  const salvar = async (comoNovo = false) => {
     if (!form?.fornecedor?.trim()) return;
     setSaving(true);
-    setErro("");
+    setRecusa(null);
     const forn = form.fornecedor === "__outro" ? (form._fornecedorCustom?.trim() || "") : form.fornecedor;
     const total = form.itens.reduce((s, it) => s + (parseFloat(it.qtd) || 0) * (parseFloat(it.valorUnit) || 0), 0);
     const { _fornecedorCustom, ...rest } = form;
     // Mesmo motivo da ficha: `config` é jsonb livre e guardaria o `uid` sem reclamar.
-    const atualizada = [...compras.filter(c => c.id !== form.id), { ...rest, fornecedor: forn, total, itens: listaSemUid(rest.itens ?? []) }]
-      .sort((a, b) => new Date(b.data) - new Date(a.data));
-    const { error, mensagem } = await onSave("compras", atualizada);
+    const depois = { ...rest, fornecedor: forn, total, itens: listaSemUid(rest.itens ?? []) };
+    const { error, mensagem, motivo } = await onSave("compras", { antes: comoNovo ? null : original, depois });
     setSaving(false);
-    if (error) { setErro(mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo."); return; }
+    if (error) { setRecusa({ motivo, mensagem: mensagem ?? "Não deu para salvar. A alteração não foi gravada, tente de novo." }); return; }
     fechar();
   };
 
   const excluir = async () => {
     setErroExcluir("");
-    const { error, mensagem } = await onDelete("compras", compras.filter(c => c.id !== deleteId));
+    setExcluindo(true);
+    const { error, mensagem } = await onDelete("compras", aExcluir);
+    setExcluindo(false);
     if (error) { setErroExcluir(mensagem ?? "Não deu para excluir. Nada foi apagado, tente de novo."); return; }
-    setDeleteId(null);
+    setAExcluir(null);
   };
 
   const fns = fornecedores.map(f => f.nome);
 
+  // Sem a leitura, "0 cadastrados" diria que tudo sumiu.
+  const naoCarregou = semLeitura && compras.length === 0;
+
   return (
     <div>
       <div className="admin__aba-header">
-        <div className="admin__aba-contagem">{compras.length} compra{compras.length !== 1 ? "s" : ""} registrada{compras.length !== 1 ? "s" : ""}</div>
+        <div className="admin__aba-contagem">{!naoCarregou && <>{compras.length} compra{compras.length !== 1 ? "s" : ""} registrada{compras.length !== 1 ? "s" : ""}</>}</div>
         <AddBtn onClick={abrirNova} label="Registrar Compra" />
       </div>
 
       {compras.length === 0 ? (
-        <EmptyMsg icon={LuShoppingCart} msg="Nenhuma compra registrada" />
+        <EmptyMsg icon={LuShoppingCart} msg={naoCarregou ? LISTA_SEM_LEITURA : "Nenhuma compra registrada"} />
       ) : (
         <div className="admin__tabela-moldura">
           <table className="admin__tabela">
@@ -99,7 +107,7 @@ export default function ComprasTab({ compras, fornecedores, onSave, onDelete }) 
                     <td className="admin__td admin__td--direita">
                       <div className="admin__acoes-linha">
                         <CardBtn onClick={() => abrirEditar(c)}><LuPencil size={12} /> Editar</CardBtn>
-                        <CardBtn onClick={() => setDeleteId(c.id)}><LuTrash2 size={12} /></CardBtn>
+                        <CardBtn onClick={() => setAExcluir(c)}><LuTrash2 size={12} /></CardBtn>
                       </div>
                     </td>
                   </tr>
@@ -111,7 +119,7 @@ export default function ComprasTab({ compras, fornecedores, onSave, onDelete }) 
       )}
 
       {form && (
-        <ModalBase erro={erro} title={compras.find(c => c.id === form.id) ? "Editar Compra" : "Registrar Compra"} onClose={fechar} onSave={salvar} saving={saving} width={620}>
+        <ModalBase recusa={recusa} onCadastrarComoNovo={() => salvar(true)} title={original ? "Editar Compra" : "Registrar Compra"} onClose={fechar} onSave={() => salvar()} saving={saving} width={620}>
           <div className="admin__form-duas-colunas">
             <Field label="Fornecedor *">
               {fns.length > 0 ? (
@@ -176,8 +184,8 @@ export default function ComprasTab({ compras, fornecedores, onSave, onDelete }) 
         </ModalBase>
       )}
 
-      {deleteId && (
-        <DeleteConfirm erro={erroExcluir} msg="Esta compra será removida permanentemente." onCancel={() => setDeleteId(null)} onConfirm={excluir} />
+      {aExcluir && (
+        <DeleteConfirm erro={erroExcluir} excluindo={excluindo} msg="Esta compra será removida permanentemente." onCancel={() => setAExcluir(null)} onConfirm={excluir} />
       )}
     </div>
   );

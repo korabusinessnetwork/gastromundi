@@ -3,7 +3,7 @@ import { CaixaContext } from "./CaixaContext";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useOffline } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
-import { gravarConfig } from "./gravarConfig";
+import { gravarConfig as gravarNoBanco } from "./gravarConfig";
 import { gravarVendaNormalizada, marcarVendaCancelada, cancelarVendaNoBanco, assinarVendas, buscarVendaCompleta } from "@/features/caixa/dados/vendas";
 import { gravarFechamento, registrarMovimento, registrarMovimentoNoBanco, cancelarLancamentosDaVenda, funcaoAindaNaoExiste, lerEstadoDoCaixa, abrirCaixaNoBanco, fecharCaixaNoBanco, listarFechamentos } from "@/features/caixa/dados/caixa";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
@@ -37,10 +37,9 @@ import {
   FECHAMENTO_SEM_CONFIRMACAO,
   recusaDoCaixa,
 } from "@/features/caixa/regras/caixaNoBanco";
-import { emitirEvento } from "@/features/jarvas/dados/jarvas";
-import { logAction } from "@/features/auditoria/dados/logger";
+import { useRegistrosDaqui } from "./useRegistrosDaqui";
+import { sessaoMudou } from "./sessaoMudou";
 import { isErroDeRede } from "@/lib/offline/rede";
-import { reportarFalha, reportarInconsistencia } from "@/lib/observabilidade";
 import { sanitizeInput } from "@/utils/crypto";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -53,6 +52,10 @@ import { normalizarPagamentos } from "@/utils/pagamentos";
 // Postgres: coluna inexistente (migration ainda não aplicada). A carga, no
 // AppContext, usa o mesmo código para o mesmo caso.
 const PG_COLUNA_INEXISTENTE = "42703";
+
+// Quem pediu a retirada saiu, e outra pessoa entrou, antes de ela ser gravada.
+// Não vai para a fila: movimento de caixa só existe confirmado.
+const SESSAO_MUDOU = sessaoMudou("O movimento não foi registrado");
 
 /**
  * Dono do estado do caixa (tarefa 2.9 do plano de refatoração): vendas,
@@ -80,8 +83,13 @@ export function CaixaProvider({ children }) {
   const { currentUser } = useSessao();
   const { products, entradaEstoque } = useCatalogo();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline } = useOffline();
+  const { enfileirarOffline, aindaComQuemPediu } = useOffline();
+  const { registrarEvento, registrarAtividade, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [sales,       setSalesLocal]       = useState([]);
+  // Rodada 235: as vendas e as retiradas ainda não vieram do banco. A cópia do aparelho
+  // não as tem, e a internet que volta não as traz: só a carga que as leu diz que não
+  // faltam. Sem isso o caixa fecharia com o dia zerado.
+  const [faltamVendas, setFaltamVendas] = useState(true);
   const [fechamentos, setFechamentosLocal] = useState([]);
   const [fundoAtual,      setFundoAtualLocal]    = useState(0);
   const [caixaAberto,     setCaixaAbertoLocal]   = useState(true);
@@ -99,6 +107,15 @@ export function CaixaProvider({ children }) {
     // "ja_existia".
     setSalesLocal(prev => [sale, ...prev.filter(v => v.id !== sale.id)]);
 
+    // Ajuste da revisão da rodada 235: a cobrança lê o caixa antes de chegar aqui,
+    // e nesse meio tempo a pessoa pode ter saído e outra entrado nesta aba, até de
+    // outro estabelecimento. A venda já foi paga: vai para a fila, com o carimbo de
+    // quem cobrou, e sobe no próximo login de lá que possa gravá-la.
+    if (!aindaComQuemPediu()) {
+      enfileirarOffline({ tipo: "insert_venda", payload: { id: sale.id, data: sale } });
+      return { error: null, offline: true };
+    }
+
     const resultado = await gravarVendaNormalizada(sale, {
       onFalha: ({ etapa, error, venda_id }) => {
         // Sem internet a venda vai para a fila offline logo abaixo e sobe
@@ -108,7 +125,7 @@ export function CaixaProvider({ children }) {
         console.error(`gravação de venda (${etapa}) venda ${venda_id}:`, error);
         reportarFalha(error, { acao: "persistirVendaNormalizada", etapa, tabela: "vendas", venda_id });
         // Trilha durável: em vez de só console, deixa rastro pro Jarvas.
-        emitirEvento("venda.gravacao.incompleta", "pdv", {
+        registrarEvento("venda.gravacao.incompleta", "pdv", {
           venda_id,
           etapa,
           erro: error?.message ?? error?.code ?? String(error),
@@ -141,7 +158,7 @@ export function CaixaProvider({ children }) {
     // `jaExistia` cobre o clique duplo em finalizar: venda já gravada não
     // vira um segundo `venda.finalizada` para o Jarvas.
     if (!resultado.jaExistia) {
-      emitirEvento("venda.finalizada", "pdv", {
+      registrarEvento("venda.finalizada", "pdv", {
         venda_id: sale.id,
         total: sale.total ?? null,
         metodo: sale.metodo ?? sale.payment ?? null,
@@ -286,7 +303,7 @@ export function CaixaProvider({ children }) {
     // conferir acha ali quanto dar de entrada.
     const estoqueAConferir = estoqueDaVendaComNomes(alvo);
     const lista = listaDoEstoque(estoqueAConferir);
-    logAction(currentUser?.username, "venda:cancelar:ja_cancelada", {
+    registrarAtividade(currentUser?.username, "venda:cancelar:ja_cancelada", {
       msg: `A venda ${alvo.comanda ?? vendaId} já constava como cancelada quando ${quem} tentou cancelar${lista ? `. Conferir no estoque: ${lista}` : ""}`,
       name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo, itens: estoqueAConferir,
     });
@@ -377,18 +394,18 @@ export function CaixaProvider({ children }) {
       if (eEntrada) estoqueNaoDevolvido.push(linha);
     }
     if (estoqueNaoDevolvido.length) {
-      logAction(currentUser?.username, "venda:cancelar:estoque_nao_devolvido", {
+      registrarAtividade(currentUser?.username, "venda:cancelar:estoque_nao_devolvido", {
         msg: `Venda ${alvo.comanda ?? vendaId} cancelada, mas ${estoqueNaoDevolvido.length} produto(s) não voltaram ao estoque: ${listaDoEstoque(estoqueNaoDevolvido)}`,
         name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, itens: estoqueNaoDevolvido,
       });
     }
     const notaAutorizada = await vendaTemNotaAutorizada(vendaId);
 
-    logAction(currentUser?.username, "venda:cancelar", {
+    registrarAtividade(currentUser?.username, "venda:cancelar", {
       msg: `Venda cancelada · ${alvo.comanda ?? vendaId} · ${formatarReais(Number(alvo.total ?? 0))} · motivo: ${motivo}${autorizadoPor ? ` · autorizado por ${autorizadoPor}` : ""}`,
       name: currentUser?.name, role: currentUser?.role, venda_id: vendaId, motivo, autorizadoPor,
     });
-    emitirEvento("venda.cancelada", "pdv", {
+    registrarEvento("venda.cancelada", "pdv", {
       venda_id: vendaId, total: alvo.total ?? null, motivo,
     }, currentUser?.username);
     // O que ficou pendente volta para a tela, que avisa em vez de fechar
@@ -398,6 +415,8 @@ export function CaixaProvider({ children }) {
 
   // ── Actions: Fechamentos ──────────────────────────────────────
   const addFechamento = async (f) => {
+    // Só no banco sem a fechar_caixa, depois de ela responder que não existe.
+    if (!aindaComQuemPediu()) return { error: sessaoMudou("O fechamento não foi registrado") };
     setFechamentosLocal(prev => [f, ...prev]);
     const { error } = await gravarFechamento(f);
     if (error) {
@@ -406,7 +425,7 @@ export function CaixaProvider({ children }) {
       setFechamentosLocal(prev => prev.filter(x => x.id !== f.id));
       return { error };
     }
-    emitirEvento("caixa.fechado", "caixa", {
+    registrarEvento("caixa.fechado", "caixa", {
       total_vendas: f?.totalVendas ?? null,
       total_conferido: f?.totalConferido ?? null,
     }, currentUser?.username);
@@ -457,11 +476,11 @@ export function CaixaProvider({ children }) {
   // ficou gravado (quem autorizou inclusive).
   const aplicarMovimento = (movimento, tipo) => {
     setMovimentosCaixaLocal(prev => [movimento, ...prev]);
-    emitirEvento(tipo === "sangria" ? "caixa.sangria" : "caixa.suprimento", "caixa", {
+    registrarEvento(tipo === "sangria" ? "caixa.sangria" : "caixa.suprimento", "caixa", {
       valor: movimento.valor,
       autorizado: !!movimento.autorizado_por,
     }, currentUser?.username);
-    logAction(currentUser?.username, `caixa:${tipo}`, {
+    registrarAtividade(currentUser?.username, `caixa:${tipo}`, {
       msg: `${tipo === "sangria" ? "Sangria" : "Suprimento"} de ${formatarReais(Number(movimento.valor))} · ${movimento.motivo}`,
       name: currentUser?.name,
       role: currentUser?.role,
@@ -500,6 +519,7 @@ export function CaixaProvider({ children }) {
       }
       autorizado = AUTORIZADO_PELA_SENHA_SEM_NOME;
     }
+    if (!aindaComQuemPediu()) return { error: SESSAO_MUDOU };
     const { data, error } = await registrarMovimento({
       tipo,
       valor,
@@ -519,6 +539,7 @@ export function CaixaProvider({ children }) {
     // (D-12): confere no banco, porque o estado da tela pode estar velho. A
     // função do banco confere de novo, no mesmo passo da gravação.
     const doBanco = await sincronizarCaixa();
+    if (!aindaComQuemPediu()) return { error: SESSAO_MUDOU };
     if (doBanco.caixaAberto === false || (doBanco.caixaAberto === undefined && !caixaAberto)) {
       return { error: { code: "caixa_fechado", message: CAIXA_FECHADO } };
     }
@@ -567,6 +588,9 @@ export function CaixaProvider({ children }) {
   };
 
   // ── Actions: Caixa em config (fundo, abertura, sessão) ─────────
+  const gravarConfig = (chave, valor, desfazer) =>
+    gravarNoBanco(chave, valor, desfazer, { reportar: reportarFalha, continuar: aindaComQuemPediu });
+
   const setFundoAtual = async (val) => {
     const anterior = fundoAtual;
     setFundoAtualLocal(val);
@@ -577,7 +601,7 @@ export function CaixaProvider({ children }) {
     const anterior = caixaAberto;
     setCaixaAbertoLocal(val);
     const res = await gravarConfig("caixa_aberto", val, () => setCaixaAbertoLocal(anterior));
-    if (!res.error && val) emitirEvento("caixa.aberto", "caixa", {}, currentUser?.username);
+    if (!res.error && val) registrarEvento("caixa.aberto", "caixa", {}, currentUser?.username);
     return res;
   };
 
@@ -636,7 +660,7 @@ export function CaixaProvider({ children }) {
     setSessaoAbertaEmLocal(data.sessao_aberta_em ?? null);
     setCaixaAbertoLocal(true);
     fechamentoSemResposta.current = false;
-    emitirEvento("caixa.aberto", "caixa", {}, currentUser?.username);
+    registrarEvento("caixa.aberto", "caixa", {}, currentUser?.username);
     return { error: null };
   };
 
@@ -703,7 +727,7 @@ export function CaixaProvider({ children }) {
     fechamentoSemResposta.current = false;
     setFechamentosLocal(prev => [gravado, ...prev]);
     setCaixaAbertoLocal(false);
-    emitirEvento("caixa.fechado", "caixa", {
+    registrarEvento("caixa.fechado", "caixa", {
       total_vendas: gravado.totalVendas ?? null,
       total_conferido: gravado.totalConferido ?? null,
     }, currentUser?.username);
@@ -741,6 +765,7 @@ export function CaixaProvider({ children }) {
   // ── Carga (só o AppProvider chama) ──────────────────────────────
   const valorCarga = useMemo(() => ({
     definirVendas: setSalesLocal,
+    definirFaltamVendas: setFaltamVendas,
     definirFechamentos: setFechamentosLocal,
     definirMovimentos: setMovimentosCaixaLocal,
     definirFundo: setFundoAtualLocal,
@@ -761,7 +786,7 @@ export function CaixaProvider({ children }) {
   const abrirCaixaEstavel              = useFuncaoEstavel(abrirCaixa);
   const fecharCaixaEstavel             = useFuncaoEstavel(fecharCaixa);
   const valorCaixa = useMemo(() => ({
-    sales, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
+    sales, faltamVendas, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
     addSale: addSaleEstavel, cancelarVendaFechada: cancelarVendaFechadaEstavel,
     // TD046: abrir e fechar o caixa pelo banco. As quatro escritas diretas
     // abaixo ficam para o caminho de antes da 20270215 (e para os testes da
@@ -772,7 +797,7 @@ export function CaixaProvider({ children }) {
     setSessaoAbertaEm: setSessaoAbertaEmEstavel,
     // D-12: relê o estado do caixa no banco (antes de fechar uma venda).
     conferirCaixaAberto: conferirCaixaAbertoEstavel,
-  }), [sales, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
+  }), [sales, faltamVendas, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
     addSaleEstavel, cancelarVendaFechadaEstavel, abrirCaixaEstavel, fecharCaixaEstavel,
     addFechamentoEstavel, registrarMovimentoCaixaEstavel,
     setFundoAtualEstavel, setCaixaAbertoEstavel, setSessaoAbertaEmEstavel, conferirCaixaAbertoEstavel]);

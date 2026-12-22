@@ -479,7 +479,9 @@ describe("erro de configuração da API avisa a equipe (ajuste da revisão, A-7)
   ];
 
   it("a frase da tela diz que está fora do ar e que o suporte já sabe, sem pedir para tentar de novo", () => {
-    expect(ERRO_IA_FORA_DO_AR).toBe("O assistente está fora do ar no momento. A equipe de suporte já foi avisada.");
+    // Rodada 217: a frase ganhou que as perguntas prontas, que não usam a IA,
+    // continuam funcionando.
+    expect(ERRO_IA_FORA_DO_AR).toBe("O assistente está fora do ar no momento. A equipe de suporte já foi avisada. As perguntas prontas continuam funcionando.");
     expect(ERRO_IA_FORA_DO_AR).not.toMatch(/\b(tente|tentar|novamente|de novo)\b/i);
     // A falha que passa sozinha continua pedindo para tentar de novo.
     expect(ERRO_FALHA_DA_IA).toMatch(/Tente novamente/);

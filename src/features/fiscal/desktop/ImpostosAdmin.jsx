@@ -2,11 +2,17 @@ import { useState, useEffect, useMemo } from "react";
 import { listarConfigFiscalDosItens } from "@/features/fiscal/dados/itensFiscal";
 import { buscarConfigFiscal } from "@/features/fiscal/dados/fiscalConfigRepo";
 import { faltasDoImposto, produtosQueVaoNaNota } from "@/features/fiscal/regras/preenchimentoFiscal";
-import { useCatalogo } from "@/context/AppContext";
+import { lerComSessaoConferida } from "@/features/admin/dados/leituraConferida";
+import { COMO_LER_DE_NOVO } from "@/features/admin/hooks/useCadastrosAdministrativos";
+import { useCatalogo, useSessao } from "@/context/AppContext";
 import { LuSearch, LuX, LuTriangleAlert, LuClipboardList, LuPackage, LuCheck } from "react-icons/lu";
 import "./ImpostosAdmin.css";
 import ModalFiscal from "./impostos/ModalFiscal";
 import { nomeBateComBusca } from "@/lib/busca";
+
+// Os cargos que leem e gravam `itens_fiscal` no banco (`itens_fiscal_all_gerente_admin`).
+const CARGOS = ["gerente", "admin"];
+const SEM_CARGO = "Só gerente e administrador veem as configurações fiscais. Se o seu cargo mudou, saia do sistema e entre outra vez.";
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
@@ -23,6 +29,7 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
  */
 export default function ImpostosAdmin() {
   const { products } = useCatalogo();
+  const { tenant } = useSessao();
 
   const [fiscalMap,    setFiscalMap]    = useState({}); // { item_id: dados_fiscal }
   const [crt,          setCrt]          = useState(null);
@@ -47,10 +54,15 @@ export default function ImpostosAdmin() {
     setLoading(true);
     setLoadErro("");
     const ids = itens.map(p => p.id);
-    const [{ data, error }, config] = await Promise.all([listarConfigFiscalDosItens(ids), buscarConfigFiscal()]);
+    // Vazio sem certeza conta como falha (rodada 236): com tudo "Sem imposto",
+    // configurar um item gravaria a janela em branco por cima do que ele já tem.
+    const [{ data, error }, config] = await Promise.all([
+      lerComSessaoConferida(() => listarConfigFiscalDosItens(ids), tenant?.id, { cargos: CARGOS }),
+      buscarConfigFiscal(),
+    ]);
     if (error) {
       // Sem os dados reais, mostrar tudo como "Sem imposto" enganaria o usuário.
-      setLoadErro("Não foi possível carregar os impostos dos produtos.");
+      setLoadErro(error.code === "leitura_sem_cargo" ? SEM_CARGO : `Não deu para carregar as configurações fiscais. ${COMO_LER_DE_NOVO}`);
       setLoading(false);
       return;
     }
@@ -140,9 +152,12 @@ export default function ImpostosAdmin() {
         <div className="impostos-admin__erro impostos-admin__erro--grande" role="alert">
           <LuTriangleAlert size={16} className="impostos-admin__erro-icone" /> {loadErro}
         </div>
-        <button onClick={carregarFiscal} className="impostos-admin__btn-salvar">
-          Tentar de novo
-        </button>
+        {/* Com o cargo do token de fora, tentar de novo nunca resolveria. */}
+        {loadErro !== SEM_CARGO && (
+          <button onClick={carregarFiscal} className="impostos-admin__btn-salvar">
+            Tentar de novo
+          </button>
+        )}
       </div>
     );
   }

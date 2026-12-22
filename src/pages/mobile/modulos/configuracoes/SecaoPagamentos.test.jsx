@@ -8,6 +8,14 @@ vi.mock("@/context/AppContext", async () => {
   return { ...ganchosDoMock, AppProvider: ({ children }) => children };
 });
 
+// O cartão da chave Pix (rodada 230) tem teste próprio (CadastroChavePix.test).
+const chavePix = vi.hoisted(() => ({
+  lerChavePix: vi.fn(() => Promise.resolve({ data: null, error: null })),
+  listarTrocasDaChavePix: vi.fn(() => Promise.resolve({ data: [], error: null })),
+  guardarCopiaDaChavePix: vi.fn(), salvarChavePix: vi.fn(), removerChavePix: vi.fn(),
+}));
+vi.mock("@/features/caixa/dados/chavePix", () => chavePix);
+
 import { setAppMock } from "@/test/mockApp";
 import SecaoPagamentos from "./SecaoPagamentos";
 
@@ -147,5 +155,17 @@ describe("SecaoPagamentos, remover forma personalizada", () => {
 
     await waitFor(() => expect(screen.queryByText(/remover "vale-refeição"\?/i)).not.toBeInTheDocument());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("SecaoPagamentos, chave Pix do QR Code (rodada 230)", () => {
+  it("o cadastro da chave fica aqui, e enquanto ele está aberto sobra um botão de salvar só", async () => {
+    const user = userEvent.setup();
+    montar();
+    await user.click(await screen.findByRole("button", { name: "Cadastrar chave Pix" }));
+    expect(screen.queryByRole("button", { name: /salvar configurações/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar chave Pix" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: /salvar configurações/i })).toBeInTheDocument();
   });
 });

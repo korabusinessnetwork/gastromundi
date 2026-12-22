@@ -52,7 +52,7 @@ confiável):
 | `cardapio_publico(slug)` | slug do tenant | categorias, produtos ativos disponíveis p/ delivery (foto, descrição, preço), grupos de complemento **e grupos de escolha do produto** (com a regra de cobrança), combos "monte seu", status aberto/fechado e `recebe_pedidos` (falso quando a assinatura do estabelecimento não está ativa) |
 | `calcular_taxa_entrega(slug, cep)` | slug + CEP | bairro (ViaCEP), taxa da faixa, tempo estimado — ou "fora da área de entrega" |
 | `criar_pedido_delivery(slug, payload)` | carrinho + endereço + pagamento | nº do pedido + status; **revalida cada preço e a taxa server-side** antes de gravar |
-| `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho (um por loja desde 20270207) | os pedidos DAQUELE aparelho naquela loja (máx. 20), com status; o banco compara pela impressão do aparelho por estabelecimento e nunca guarda o id cru |
+| `meus_pedidos_delivery(slug, dispositivo)` | slug + UUID do aparelho (um por loja desde 20270207) | os pedidos DAQUELE aparelho naquela loja (máx. 20), com status e, por item, o que o cliente escolheu (produto ou combo, escolhas, observação; 20270303, com até 200 escolhas detalhadas por pedido), para o **Pedir de novo**; o banco compara pela impressão do aparelho por estabelecimento e nunca guarda o id cru |
 
 - As RPCs são `SECURITY DEFINER`, com `REVOKE FROM PUBLIC/anon` no que for tabela e
   `GRANT EXECUTE` só nas próprias funções.
@@ -84,15 +84,59 @@ confiável):
    formulário de entrega também volta preenchido na visita seguinte.
    - É **portador de segredo**: quem tiver o UUID vê aqueles pedidos. Por isso
      ele é gerado com `crypto.randomUUID`, a RPC devolve no máximo 20 pedidos e
-     **não devolve telefone nem complemento do endereço**.
+     **não devolve telefone, complemento do endereço, id do pedido nem o
+     próprio aparelho**. Desde a 20270303 devolve também o que a pessoa escolheu
+     em cada item, inclusive a observação que ela digitou.
    - Vale só naquele aparelho: trocar de celular ou limpar o navegador apaga o
      histórico dali. A tela diz isso, e oferece "Limpar deste aparelho" para
-     quem pediu no celular de outra pessoa.
+     quem pediu no celular de outra pessoa: saem o histórico, o endereço
+     guardado, a sacola e o que já foi digitado na entrega.
 9. **Login (opcional)** — só para salvar endereço/histórico entre aparelhos;
    nunca obrigatório. **Ainda não existe**: conta por telefone exige SMS pago
    (~US$ 0,055/mensagem, sem camada gratuita), o que está adiado por padrão na
    fase de bootstrap. A identidade por aparelho cobre o caso comum sem custo, e
    os pedidos dela poderão ser reivindicados por uma conta futura.
+
+## Pedir de novo (rodada 232, migration 20270303)
+Em **Meus pedidos**, cada pedido antigo tem o botão **Pedir de novo**: um toque
+refaz a sacola com as mesmas quantidades, escolhas e observações, no cardápio e
+nos preços de **hoje**. Nada é enviado: o caminho até confirmar é o de sempre, e
+`criar_pedido_delivery` continua validando e cobrando.
+- **Pedido antigo** é o entregue, o cancelado, ou o que passou de 6 horas (a loja
+  que esquece de avançar a etapa não deixa o cliente sem o botão). No pedido que
+  ainda está a caminho o botão não aparece, para ninguém mandar a mesma coisa duas
+  vezes.
+- **O que saiu do cardápio** é avisado pelo nome no alto da sacola, e o resto
+  entra. Se nada do pedido está disponível, a tela diz isso e leva ao cardápio.
+- **O item que mudou espera a pessoa conferir** e não entra sozinho: pergunta
+  obrigatória nova, escolha que saiu (mesmo a opcional), máximo do grupo menor, a
+  mesma opção em duas perguntas, ou escolhas de pedido antigo que não dá para ler.
+  A sacola mostra o motivo e o botão **Conferir**, que abre o produto com o que
+  sobrou já marcado; **Deixar de fora** tira o item da espera.
+- **Opção com outro id não é opção que saiu:** salvar o produto ou o combo grava de
+  novo os grupos de lista, e a opção ganha outro id. A página acha a escolha pelo
+  nome da pergunta e da opção, no texto que o pedido guardou, e o item entra pronto.
+  "Não está mais disponível" é só para o nome que não existe mais; na dúvida, o
+  aviso é "As opções deste item mudaram desde o pedido".
+- **Sacola que já tem itens:** a página pergunta se junta ou troca. Nada é apagado
+  sem a pessoa responder, e o que esperava conferência só sai se ela escolher trocar.
+- **Loja fechada, ou sem receber pedidos online:** o botão fica travado, com o
+  motivo escrito embaixo.
+- **Pedidos de antes da 20270207** guardavam as escolhas como a vitrine mandou. O
+  banco devolve normalizado o que tem a forma aceita, e nulo o que não tem; o nulo
+  vira item a conferir, nunca item montado sem as escolhas.
+- **Pedido com mais de 200 escolhas somadas:** a leitura é pública e sem freio, então o
+  banco detalha até 200 escolhas por pedido, dos itens com menos escolhas para os com
+  mais. O item que passa volta sem a lista e vira item a conferir, como o de cima.
+- **Combo** segue as mesmas regras, pelo `combo_id`. Toda linha de combo da sacola diz o
+  que vem nele no cardápio de agora ("Vem no combo: Peixe frito, Suco"), porque o dono
+  troca o combo do dia sem trocar o nome. No produto refeito aparece a descrição de hoje.
+- **Regras puras:** `src/features/delivery/regras/pedirDeNovo.js` e
+  `escolhasPeloNome.js`. A linha da sacola é montada em um lugar só
+  (`montarLinhaDaSacola`, em `carrinho.js`), o mesmo que o produto aberto pelo
+  cardápio usa.
+- **Próximos passos, fora desta rodada:** o último pedido em destaque no topo do
+  cardápio e a mudança do momento da avaliação.
 
 ## Pagamento na entrega (grátis — sem gateway)
 O cliente **seleciona a forma pro motoboy levar**:

@@ -1,0 +1,89 @@
+/* Seção do artigo: subtítulo, passos numerados em círculos na cor do
+   estabelecimento e a dica num quadro de destaque. */
+.manual-secao {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.manual-secao__titulo {
+  margin: 0;
+  font-family: var(--gm-font-titulo);
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-2xl);
+  font-weight: 800;
+}
+
+/* Lista ordenada de verdade (o leitor de tela anuncia "1 de 3"); o número
+   visível é desenhado pelo contador, maior que o da lista comum. */
+.manual-secao__passos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: passo;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.manual-secao__passo {
+  counter-increment: passo;
+  position: relative;
+  min-height: 32px;
+  padding-left: 46px;
+  font-size: var(--fs-lg);
+  line-height: 1.6;
+}
+
+.manual-secao__passo::before {
+  content: counter(passo);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--gm-alow);
+  border: 1.5px solid color-mix(in srgb, var(--gm-accent) 45%, transparent);
+  color: var(--gm-accent);
+  font-size: var(--fs-base);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.manual-secao__dica {
+  display: flex;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--gm-warn) 40%, var(--gm-border));
+  border-left-width: 4px;
+  border-left-color: var(--gm-warn);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-warn) 8%, var(--gm-card));
+}
+
+.manual-secao__dica-icone {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--gm-warn);
+}
+
+.manual-secao__dica-rotulo {
+  margin: 0 0 4px;
+  color: var(--gm-warn);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.manual-secao__dica-texto {
+  margin: 0;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}

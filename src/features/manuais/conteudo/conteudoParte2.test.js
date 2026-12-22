@@ -1,0 +1,469 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync, statSync } from "fs";
+import { join, relative, sep } from "path";
+import { parse } from "@babel/parser";
+import MODULOS from "@/constants/modulos";
+import { ROLES } from "@/constants/roles";
+import { SECOES as SECOES_DA_GESTAO } from "@/features/admin/desktop/apoio";
+import { RESPOSTA_DIRETA_LIGADA } from "@/features/jarvas/regras/saidaDaPergunta";
+import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
+import { metodoBloqueadoSemRede } from "@/features/pdv/regras/pagamento";
+import { MANUAIS as RELATORIOS } from "./relatorios";
+import { MANUAIS as FINANCEIRO } from "./financeiro";
+import { MANUAIS as EQUIPE } from "./equipe";
+import { MANUAIS as CONFIGURACOES } from "./configuracoes";
+import { MANUAIS as FISCAL } from "./fiscal";
+import { MANUAIS as JARVAS } from "./jarvas";
+import { MANUAIS as DELIVERY } from "./delivery";
+import { MANUAIS as CELULAR } from "./celular";
+
+/**
+ * Os manuais da parte 2 (rodada 228): Relatórios, Financeiro e clientes,
+ * Equipe, Configurações e assinatura, Nota fiscal, Jarvas, Delivery e celular.
+ *
+ * O que mais importa num manual é ser CERTO. Por isso, além do formato do
+ * contrato com as rodadas 226 e 227, este teste cobra que todo nome entre
+ * aspas curvas (“…”) exista no texto que o código escreve na tela: string,
+ * texto JSX ou pedaço de template, lidos da árvore de sintaxe dos arquivos de
+ * src/ fora dos manuais e dos testes, como os guardas de travessão e de emoji.
+ * Quem renomear um botão quebra este teste e corrige o manual junto.
+ */
+
+const POR_ARQUIVO = {
+  relatorios: RELATORIOS,
+  financeiro: FINANCEIRO,
+  equipe: EQUIPE,
+  configuracoes: CONFIGURACOES,
+  fiscal: FISCAL,
+  jarvas: JARVAS,
+  delivery: DELIVERY,
+  celular: CELULAR,
+};
+
+const AREAS_DESTA_FRENTE = Object.keys(POR_ARQUIVO);
+const TODOS = Object.values(POR_ARQUIVO).flat();
+
+const RAIZ_SRC = join(__dirname, "..", "..", "..");
+const PASTA_MANUAIS = join(RAIZ_SRC, "features", "manuais");
+const IGNORAR = [/\.test\.(jsx|js)$/, /[/\\]test[/\\]/];
+
+function arquivosDoCodigo(dir, saida = []) {
+  for (const nome of readdirSync(dir)) {
+    const caminho = join(dir, nome);
+    if (caminho === PASTA_MANUAIS) continue;
+    if (statSync(caminho).isDirectory()) arquivosDoCodigo(caminho, saida);
+    else if (/\.(jsx|js)$/.test(nome) && !IGNORAR.some((r) => r.test(caminho))) saida.push(caminho);
+  }
+  return saida;
+}
+
+/** O texto que o código escreve: string, texto JSX e pedaço de template. */
+function textosEscritos(fonte) {
+  const ast = parse(fonte, { sourceType: "module", plugins: ["jsx"], errorRecovery: true });
+  const saida = [];
+  const visitar = (no) => {
+    if (!no || typeof no.type !== "string") return;
+    if (no.type === "JSXText" || no.type === "StringLiteral") saida.push(no.value);
+    else if (no.type === "TemplateElement") saida.push(no.value.cooked ?? no.value.raw);
+    for (const chave of Object.keys(no)) {
+      if (chave === "loc" || chave === "start" || chave === "end" || chave === "leadingComments" || chave === "trailingComments" || chave === "innerComments") continue;
+      const v = no[chave];
+      if (Array.isArray(v)) v.forEach(visitar);
+      else if (v && typeof v === "object") visitar(v);
+    }
+  };
+  visitar(ast.program);
+  return saida;
+}
+
+const ARQUIVOS = arquivosDoCodigo(RAIZ_SRC);
+const TEXTO_BRUTO = ARQUIVOS.map((c) => readFileSync(c, "utf8")).join("\n");
+const TEXTOS_DA_TELA = ARQUIVOS.flatMap((c) => textosEscritos(readFileSync(c, "utf8")));
+const ROTAS = readFileSync(join(RAIZ_SRC, "app", "rotas", "estabelecimento.jsx"), "utf8");
+
+/** Todo texto que a pessoa lê num artigo, com o lugar de onde veio. */
+function textosDoArtigo(a) {
+  const lista = [
+    [`${a.id}.titulo`, a.titulo],
+    [`${a.id}.resumo`, a.resumo],
+  ];
+  (a.secoes ?? []).forEach((s, i) => {
+    lista.push([`${a.id}.secoes[${i}].titulo`, s.titulo]);
+    (s.passos ?? []).forEach((p, j) => lista.push([`${a.id}.secoes[${i}].passos[${j}]`, p]));
+    if (s.dica !== undefined) lista.push([`${a.id}.secoes[${i}].dica`, s.dica]);
+  });
+  return lista;
+}
+
+const TEXTOS = TODOS.flatMap(textosDoArtigo);
+
+function citacoes(texto) {
+  return [...String(texto).matchAll(/“([^“”]+)”/g)].map((m) => m[1]);
+}
+
+const naoVazio = (v) => typeof v === "string" && v.trim().length > 0;
+
+describe("manuais da parte 2, o formato do contrato", () => {
+  it("cada arquivo exporta uma lista com artigos só da sua área", () => {
+    for (const [area, lista] of Object.entries(POR_ARQUIVO)) {
+      expect(Array.isArray(lista), `${area} exporta MANUAIS como lista`).toBe(true);
+      expect(lista.length, `${area} tem ao menos um artigo`).toBeGreaterThan(0);
+      for (const a of lista) expect(a.area, `${a.id} mora em ${area}.js`).toBe(area);
+    }
+  });
+
+  it("toda área desta frente tem artigo, e nenhuma área é de outra frente", () => {
+    const areas = new Set(TODOS.map((a) => a.area));
+    expect([...areas].sort()).toEqual([...AREAS_DESTA_FRENTE].sort());
+  });
+
+  it("ids únicos, em kebab-case e com o prefixo da área", () => {
+    const ids = TODOS.map((a) => a.id);
+    const repetidos = ids.filter((id, i) => ids.indexOf(id) !== i);
+    expect(repetidos, "id repetido").toEqual([]);
+    for (const a of TODOS) {
+      expect(a.id, `${a.id} em kebab-case`).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(a.id.startsWith(`${a.area}-`), `${a.id} começa com ${a.area}-`).toBe(true);
+    }
+  });
+
+  it("título e resumo preenchidos, módulo nulo ou um dos MODULOS", () => {
+    const modulos = Object.values(MODULOS);
+    for (const a of TODOS) {
+      expect(naoVazio(a.titulo), `${a.id}.titulo`).toBe(true);
+      expect(naoVazio(a.resumo), `${a.id}.resumo`).toBe(true);
+      expect(Object.prototype.hasOwnProperty.call(a, "modulo"), `${a.id} escreve a chave modulo`).toBe(true);
+      expect(a.modulo === null || modulos.includes(a.modulo), `${a.id}.modulo = ${a.modulo}`).toBe(true);
+    }
+  });
+
+  it("tela nula ou com rótulo e uma rota que existe no app", () => {
+    for (const a of TODOS) {
+      expect(Object.prototype.hasOwnProperty.call(a, "tela"), `${a.id} escreve a chave tela`).toBe(true);
+      if (a.tela === null) continue;
+      expect(naoVazio(a.tela.rotulo), `${a.id}.tela.rotulo`).toBe(true);
+      expect(a.tela.rota, `${a.id}.tela.rota`).toMatch(/^\/(app\/[a-z-]+|palm)$/);
+      const rotaExiste = a.tela.rota === "/palm"
+        ? ROTAS.includes('path: "/palm"')
+        : ROTAS.includes(`telaDoApp("${a.tela.rota.slice("/app/".length)}",`);
+      expect(rotaExiste, `${a.id}: a rota ${a.tela.rota} existe em src/app/rotas`).toBe(true);
+      expect(TEXTOS_DA_TELA.some((t) => t.includes(a.tela.rotulo)), `${a.id}: “${a.tela.rotulo}” é um nome de tela do app`).toBe(true);
+    }
+  });
+
+  it("ao menos uma seção, cada uma com título e passos não vazios, e dica opcional não vazia", () => {
+    for (const a of TODOS) {
+      expect(Array.isArray(a.secoes) && a.secoes.length > 0, `${a.id}.secoes`).toBe(true);
+      a.secoes.forEach((s, i) => {
+        expect(naoVazio(s.titulo), `${a.id}.secoes[${i}].titulo`).toBe(true);
+        expect(Array.isArray(s.passos) && s.passos.length > 0, `${a.id}.secoes[${i}].passos`).toBe(true);
+        s.passos.forEach((p, j) => expect(naoVazio(p), `${a.id}.secoes[${i}].passos[${j}]`).toBe(true));
+        if (s.dica !== undefined) expect(naoVazio(s.dica), `${a.id}.secoes[${i}].dica`).toBe(true);
+      });
+    }
+  });
+});
+
+describe("manuais da parte 2, o texto", () => {
+  it("todo nome entre “…” existe nos arquivos de src/ fora dos manuais e dos testes", () => {
+    const faltando = [];
+    for (const [onde, texto] of TEXTOS) {
+      for (const nome of citacoes(texto)) if (!TEXTO_BRUTO.includes(nome)) faltando.push(`${onde}: “${nome}”`);
+    }
+    expect(faltando, "Nome entre aspas que não existe no código").toEqual([]);
+  });
+
+  it("e existe no que o código escreve na tela, não só em comentário", () => {
+    const faltando = [];
+    for (const [onde, texto] of TEXTOS) {
+      for (const nome of citacoes(texto)) if (!TEXTOS_DA_TELA.some((t) => t.includes(nome))) faltando.push(`${onde}: “${nome}”`);
+    }
+    expect(faltando, "Nome entre aspas que a tela não mostra").toEqual([]);
+  });
+
+  it("aspas curvas abertas e fechadas, e nenhuma aspa reta", () => {
+    for (const [onde, texto] of TEXTOS) {
+      expect((texto.match(/“/g) ?? []).length, `${onde}: aspas equilibradas`).toBe((texto.match(/”/g) ?? []).length);
+      expect(texto.includes('"'), `${onde}: aspa reta no lugar da curva`).toBe(false);
+    }
+  });
+
+  it("sem travessão: vírgula", () => {
+    const com = TEXTOS.filter(([, t]) => /[—–]/.test(t)).map(([onde]) => onde);
+    expect(com).toEqual([]);
+  });
+
+  it("sem emoji", () => {
+    const com = TEXTOS.filter(([, t]) => /(?![©®™])\p{Extended_Pictographic}/u.test(t)).map(([onde]) => onde);
+    expect(com).toEqual([]);
+  });
+
+  it("sem preço fixo escrito: o preço muda, o manual aponta a tela", () => {
+    const com = TEXTOS.filter(([, t]) => /R\$\s?\d/.test(t)).map(([onde]) => onde);
+    expect(com).toEqual([]);
+  });
+});
+
+describe("a leitura do código que este teste faz", () => {
+  it("acha o texto escrito e ignora comentário", () => {
+    const textos = textosEscritos('// “Botão de comentário”\nconst a = <b>Abrir Caixa</b>;\nconst b = "Fechar Caixa";\nconst c = `Pagar ${x} agora`;');
+    expect(textos.some((t) => t.includes("Abrir Caixa"))).toBe(true);
+    expect(textos.some((t) => t.includes("Fechar Caixa"))).toBe(true);
+    expect(textos.some((t) => t.includes("Pagar "))).toBe(true);
+    expect(textos.some((t) => t.includes("Botão de comentário"))).toBe(false);
+  });
+
+  it("não lê os próprios manuais como prova", () => {
+    const daPasta = ARQUIVOS.map((c) => relative(RAIZ_SRC, c).split(sep).join("/")).filter((c) => c.startsWith("features/manuais/"));
+    expect(daPasta).toEqual([]);
+    expect(citacoes("Toque em “Salvar” e depois em “Fechar”.")).toEqual(["Salvar", "Fechar"]);
+  });
+});
+
+/*
+ * Ajuste 1 da revisão da rodada 228. A conferência das aspas só prova que o nome
+ * existe em algum lugar do código; ela não pega o passo que promete um caminho
+ * que a tela não faz, nem o artigo que a main deixou para trás. Estes testes
+ * prendem cada ponto da revisão ao código da tela que o artigo descreve.
+ */
+
+function artigo(id) {
+  const a = TODOS.find((x) => x.id === id);
+  if (!a) throw new Error(`o artigo ${id} não existe`);
+  return a;
+}
+
+const textoDoArtigo = (a) => textosDoArtigo(a).map(([, t]) => t).join("\n");
+
+function textoDaSecao(id, titulo) {
+  const s = artigo(id).secoes.find((x) => x.titulo === titulo);
+  if (!s) throw new Error(`o artigo ${id} não tem a seção ${titulo}`);
+  return [s.titulo, ...s.passos, s.dica ?? ""].join("\n");
+}
+
+const telaDoArquivo = (caminho) => textosEscritos(readFileSync(join(RAIZ_SRC, caminho), "utf8"));
+
+/** O que as telas da main (rodadas 230 a 236) mostram, e que o artigo tem de citar. */
+const A_TELA_DA_MAIN_MOSTRA = [
+  ["relatorios-falta-configurar", "features/configuracoes/desktop/PrimeirosPassos.jsx", ["Primeiros passos", "Recolher"]],
+  ["relatorios-falta-configurar", "features/configuracoes/regras/primeirosPassos.js",
+    ["Cadastrar o cardápio", "Dizer como é o atendimento", "Cadastrar a equipe", "Abrir o caixa e fazer a primeira venda"]],
+  ["relatorios-falta-configurar", "features/configuracoes/desktop/ParabensPrimeiraVenda.jsx", ["Parabéns pela primeira venda!"]],
+  ["configuracoes-formas-de-pagamento", "features/pdv/pix/CadastroChavePix.jsx",
+    ["Pix com QR Code", "Cadastrar chave Pix", "Salvar chave Pix", "Testar QR Code", "Trocar chave"]],
+  ["celular-vender-no-balcao", "pages/mobile/modulos/pdv/PdvModulo.jsx", ["Recebi o Pix de"]],
+  ["celular-vender-no-balcao", "features/pdv/pix/QrPix.jsx", ["Copiar código"]],
+  ["celular-sem-internet-ou-caixa-fechado", "pages/MobilePage.jsx", ["Sem internet, lançar pelo Wi-Fi do caixa"]],
+];
+
+/** O que a main deixou de ser verdade, e não pode voltar a um artigo. */
+const FRASES_VENCIDAS = [
+  /abrir o caixa é só no computador/i,
+  /caixa do dia já foi fechado/i,
+];
+
+/** O começo do aviso, igual em todo artigo que leva a uma tela da Gestão aberta por outra permissão. */
+const AVISO_DO_MENU_GESTAO = "O menu “Gestão” aparece para quem tem a permissão Configurações";
+
+describe("manuais da parte 2, o que a revisão achou (ajuste 1 da rodada 228)", () => {
+  it("o Caixa não abre o Relatório com a senha do gerente: o manual manda liberar o acesso", () => {
+    // A rota do Relatório pede a permissão relatorio, e a janela do cadeado só
+    // confere a senha e navega (useSidebar): o PrivateRoute devolve o Caixa.
+    expect(ROTAS).toContain('telaDoApp("relatorio", RelatorioPage, "relatorio"');
+    const promessa = TEXTOS.filter(([, t]) => citacoes(t).includes("Acessar Relatório")).map(([onde]) => onde);
+    expect(promessa, "artigo que manda tocar em Acessar Relatório").toEqual([]);
+    for (const [id, titulo] of [["relatorios-abrir-o-relatorio", "Abrir o Relatório"], ["equipe-o-que-cada-cargo-ve", "Caixa"]]) {
+      const citados = citacoes(textoDaSecao(id, titulo));
+      expect(citados, `${id}, ${titulo}`).toContain("Permissões por cargo");
+      expect(citados, `${id}, ${titulo}`).toContain("Acesso deste funcionário");
+    }
+    expect(textoDaSecao("equipe-senha-de-gerente", "Quando o sistema pede")).not.toMatch(/Relatório/);
+  });
+
+  it("o aviso Caixa fechado do celular: o manual cita cada botão que a tela mostra", () => {
+    const fonte = readFileSync(join(RAIZ_SRC, "pages", "mobile", "chrome", "Guarda.jsx"), "utf8");
+    const bloco = fonte.slice(fonte.indexOf("tipo === 'caixaFechado'"), fonte.indexOf("tipo === 'offline'"));
+    const botoes = [...bloco.matchAll(/<span>([^<{]+)<\/span>/g)].map((m) => m[1].trim());
+    expect(botoes).toEqual(expect.arrayContaining(["Abrir caixa", "Verificar de novo", "Sair"]));
+    const citados = citacoes(textoDaSecao("celular-sem-internet-ou-caixa-fechado", "Caixa fechado"));
+    for (const botao of botoes) expect(citados, `o artigo cita “${botao}”`).toContain(botao);
+  });
+
+  it("sem internet, o manual não manda tocar na tela cheia que ninguém desenha", () => {
+    // A Guarda tem um "Sem internet" de tela cheia, mas nenhuma tela usa esse tipo:
+    // o celular mostra o botão do alto da MobilePage.
+    if (/<Guarda[^>]*tipo="offline"/.test(TEXTO_BRUTO)) return;
+    const citam = TEXTOS.filter(([, t]) => citacoes(t).includes("Lançar pelo Wi-Fi do caixa")).map(([onde]) => onde);
+    expect(citam).toEqual([]);
+  });
+
+  it("o artigo cita o que a tela da main mostra (rodadas 230 a 236)", () => {
+    const faltando = [];
+    for (const [id, arquivo, nomes] of A_TELA_DA_MAIN_MOSTRA) {
+      const tela = telaDoArquivo(arquivo);
+      const citados = citacoes(textoDoArtigo(artigo(id)));
+      for (const nome of nomes) {
+        expect(tela.some((t) => t.includes(nome)), `${arquivo} mostra “${nome}”`).toBe(true);
+        if (!citados.includes(nome)) faltando.push(`${id}: “${nome}”`);
+      }
+    }
+    expect(faltando, "Nome da tela da main que o artigo não cita").toEqual([]);
+  });
+
+  it("o que a main deixou de ser verdade não volta, e o Salvar que some com a chave Pix é dito", () => {
+    const vencidas = TEXTOS.filter(([, t]) => FRASES_VENCIDAS.some((r) => r.test(t))).map(([onde]) => onde);
+    expect(vencidas).toEqual([]);
+    expect(citacoes(textoDaSecao("configuracoes-formas-de-pagamento", "Pix com QR Code"))).toContain("Salvar Configurações");
+  });
+
+  it("quem leva a uma tela da Gestão aberta por outra permissão avisa que o menu Gestão pede Configurações", () => {
+    const porOutraPermissao = SECOES_DA_GESTAO.filter((s) => s.to && s.perm !== "configuracoes");
+    expect(porOutraPermissao.map((s) => s.to).sort()).toEqual(["/app/financeiro", "/app/notas-fiscais"]);
+    const semAviso = [];
+    for (const a of TODOS) {
+      const secao = porOutraPermissao.find((s) => s.to === a.tela?.rota);
+      if (!secao) continue;
+      const texto = textoDoArtigo(a);
+      const levaPeloMenu = citacoes(texto).some((c) => c === "Gestão" || c === secao.label);
+      if (levaPeloMenu && !texto.includes(AVISO_DO_MENU_GESTAO)) semAviso.push(a.id);
+    }
+    expect(semAviso).toEqual([]);
+  });
+});
+
+/*
+ * Ajuste 2 da revisão da rodada 228 (revisão de segurança, focos burla e app, e
+ * os menores da última revisão). A rodada só escreve texto: cada teste prende ao
+ * código o que o sistema faz hoje, e cobra que o artigo diga isso, e não o que o
+ * sistema deveria fazer.
+ */
+
+const lerDoSrc = (...partes) => readFileSync(join(RAIZ_SRC, ...partes), "utf8");
+const semComentario = (fonte) => fonte.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+
+/**
+ * Os cargos que leem a tabela lancamentos (onde mora o fiado), pelas policies
+ * permissivas das migrations, na ordem em que rodam: a última definição de cada
+ * policy vale, e a que foi apagada sai. As RESTRICTIVE só estreitam.
+ */
+function cargosQueLeemLancamentos() {
+  const pasta = join(RAIZ_SRC, "..", "supabase", "migrations");
+  const vivas = new Map();
+  const comandos = /DROP POLICY IF EXISTS "([^"]+)" ON public\.lancamentos|CREATE POLICY "([^"]+)"\s+ON public\.lancamentos\s+(AS RESTRICTIVE\s+)?FOR (\w+)([\s\S]*?);/g;
+  for (const nome of readdirSync(pasta).filter((n) => n.endsWith(".sql")).sort()) {
+    const sql = readFileSync(join(pasta, nome), "utf8").replace(/--[^\n]*/g, "");
+    for (const m of sql.matchAll(comandos)) {
+      if (m[1]) vivas.delete(m[1]);
+      else vivas.set(m[2], { restritiva: Boolean(m[3]), comando: m[4], corpo: m[5] });
+    }
+  }
+  const cargos = new Set();
+  for (const p of vivas.values()) {
+    if (p.restritiva || !["ALL", "SELECT"].includes(p.comando)) continue;
+    const using = p.corpo.split(/WITH CHECK/)[0];
+    for (const cargo of Object.keys(ROLES)) if (using.includes(`'${cargo}'`)) cargos.add(cargo);
+  }
+  return [...cargos].sort();
+}
+
+describe("manuais da parte 2, o que a revisão de segurança achou (ajuste 2 da rodada 228)", () => {
+  it("o fiado é da gerência: para os outros cargos a ficha não mostra o que o cliente deve, e o manual diz", () => {
+    const leem = cargosQueLeemLancamentos();
+    expect(leem).toEqual(["admin", "gerente"]);
+    const quem = textoDaSecao("financeiro-receber-o-fiado", "Quem confere o fiado");
+    for (const cargo of leem) expect(quem, `cita ${ROLES[cargo].label}`).toContain(ROLES[cargo].label);
+    expect(citacoes(quem)).toContain("Sem pendências");
+    expect(telaDoArquivo("pages/mobile/modulos/clientes/ClientesModulo.jsx")).toContain("Em dia");
+    expect(citacoes(textoDaSecao("financeiro-receber-o-fiado", "No celular"))).toContain("Em dia");
+    expect(artigo("financeiro-receber-o-fiado").resumo).toMatch(/Gerente/);
+  });
+
+  it("o pedido em espera vive só na tela: o manual não promete guardar no aparelho e avisa para não sair", () => {
+    const hook = lerDoSrc("pages", "mobile", "hooks", "useMobilePage.js");
+    expect(hook).toContain("const [esperas, setEsperas] = useState([]);");
+    const ondeMora = ["pages/mobile/hooks/useMobilePage.js", "pages/MobilePage.jsx", "features/comandas/regras/pedidosEmEspera.js"]
+      .map((c) => semComentario(lerDoSrc(...c.split("/")))).join("\n");
+    expect(/localStorage|sessionStorage|indexedDB/.test(ondeMora), "a espera passou a ser guardada: reveja o manual").toBe(false);
+    const texto = textoDoArtigo(artigo("celular-pedidos-em-espera"));
+    expect(texto).not.toMatch(/guardad[oa]s? no aparelho/i);
+    expect(texto).toMatch(/recarregar/i);
+    expect(citacoes(texto)).toContain("Sem internet, lançar pelo Wi-Fi do caixa");
+  });
+
+  it("com a resposta direta desligada, o texto digitado mostra o Você quis dizer, e o manual diz isso", () => {
+    expect(telaDoArquivo("features/jarvas/desktop/FalaDoJarvas.jsx")).toEqual(expect.arrayContaining([expect.stringContaining("Não era isso?")]));
+    const citamNaoEraIsso = TEXTOS.filter(([, t]) => citacoes(t).includes("Não era isso?")).map(([onde]) => onde);
+    expect(citamNaoEraIsso.length > 0, `citam “Não era isso?”: ${citamNaoEraIsso.join(", ")}`).toBe(RESPOSTA_DIRETA_LIGADA);
+    const escrever = textoDaSecao("jarvas-escrever-a-pergunta", "Escrever");
+    expect(citacoes(escrever)).toEqual(expect.arrayContaining(["Você quis dizer:", "Nenhuma destas, perguntar ao Jarvas"]));
+    if (!RESPOSTA_DIRETA_LIGADA) expect(escrever).toMatch(/resposta direta[^.]*ainda não está ligada/);
+    expect(escrever).not.toMatch(/Se houver mais de uma pergunta parecida/);
+  });
+
+  it("as abas do painel do Jarvas são citadas como a tela escreve", () => {
+    const linha = lerDoSrc("components", "shared", "JarvasPanel.jsx").split("\n").find((l) => l.includes('["tutoriais",'));
+    const abas = [...linha.matchAll(/\["\w+", "([^"]+)"\]/g)].map((m) => m[1]);
+    expect(abas).toEqual(["Avisos", "Perguntar ao Jarvas", "Tutoriais"]);
+    const citados = citacoes(JARVAS.map(textoDoArtigo).join("\n"));
+    for (const aba of abas) expect(citados, `os manuais do Jarvas citam a aba “${aba}”`).toContain(aba);
+  });
+
+  it("excluir cliente: o manual diz o que a tela faz, sem prometer o que o banco não garante", () => {
+    expect(lerDoSrc("features", "clientes", "desktop", "ClientesView.jsx")).toContain("podeExcluir={ehGerencia(currentUser)}");
+    expect(telaDoArquivo("features/clientes/desktop/ClienteDetalhe.jsx")).toContain("Entendi");
+    const excluir = textoDaSecao("financeiro-cadastrar-cliente", "Excluir");
+    expect(citacoes(excluir)).toEqual(expect.arrayContaining(["Excluir", "Sim, excluir", "Entendi"]));
+    expect(excluir).toMatch(/só para o Gerente e o Administrador/);
+    expect(excluir).not.toMatch(/não pode ser excluído/);
+    expect(excluir).not.toMatch(/Excluir cliente[^.]*é só/);
+  });
+
+  it("o documento do cliente: CPF escondido com o Ver da gerência, CNPJ inteiro para todos, e o CPF da nota inteiro", () => {
+    expect(lerDoSrc("components", "shared", "DocumentoProtegido.jsx")).toContain("const aberto = ehCnpj || revelado;");
+    expect(lerDoSrc("features", "pdv", "desktop", "ModalCpfNota.jsx")).toContain("formatarDocumento(cliente.documento, cliente.documento_tipo)");
+    const texto = textoDoArtigo(artigo("financeiro-cadastrar-cliente"));
+    expect(texto).not.toMatch(/veem o documento escondido/);
+    expect(texto).toMatch(/CNPJ[^.]*inteiro para todos/);
+    expect(citacoes(texto)).toEqual(expect.arrayContaining(["Ver", "CPF na nota fiscal"]));
+  });
+
+  it("a Maquininha só muda a cobrança com o adicional contratado, e o manual põe a condição", () => {
+    expect(pixNaMaquininha({ tefLigado: false, metodosTef: ["pix"] })).toBe(false);
+    expect(pixNaMaquininha({ tefLigado: true, metodosTef: ["pix"] })).toBe(true);
+    expect(metodoBloqueadoSemRede("credito", { redeOnline: false, tefLigado: false, metodosTef: ["credito"] })).toBe(false);
+    const s = artigo("configuracoes-formas-de-pagamento").secoes.find((x) => x.titulo === "Maquininha");
+    const semCondicao = [...s.passos, s.dica ?? ""].filter((t) => /QR Code|internet/.test(t) && !/adicional/.test(t));
+    expect(semCondicao).toEqual([]);
+  });
+
+  it("o botão do celular sem internet depende do endereço guardado, não de a ponte estar ligada agora", () => {
+    expect(lerDoSrc("pages", "MobilePage.jsx")).toContain("redeOnline === false && ponteEndereco ?");
+    const s = textoDaSecao("celular-sem-internet-ou-caixa-fechado", "Sem internet");
+    expect(s).not.toMatch(/só aparece se o computador do caixa estiver/);
+    expect(s).toMatch(/endereço/);
+  });
+
+  it("o Abrir caixa dos Primeiros passos na Frente de Caixa tem condição, e o manual diz qual", () => {
+    expect(lerDoSrc("features", "configuracoes", "desktop", "PrimeirosPassos.jsx")).toContain('proximo?.chave !== "cardapio"');
+    const comAbrir = artigo("relatorios-falta-configurar").secoes
+      .flatMap((s) => [...s.passos, s.dica ?? ""])
+      .filter((t) => citacoes(t).includes("Abrir caixa"));
+    expect(comAbrir.length).toBeGreaterThan(0);
+    for (const t of comAbrir) {
+      expect(citacoes(t), t).toContain("Cadastrar o cardápio");
+      expect(t).toMatch(/comanda aberta/);
+    }
+  });
+
+  it("liberar Relatórios: o manual diz o que mais a permissão abre e sugere liberar só a pessoa", () => {
+    const porRelatorio = [...ROTAS.matchAll(/telaDoApp\("([^"]+)", \w+, "relatorio"/g)].map((m) => m[1]).filter((t) => t !== "relatorio").sort();
+    expect(porRelatorio).toEqual(["dashboard", "notas-fiscais"]);
+    const nomes = { dashboard: "Painel", "notas-fiscais": SECOES_DA_GESTAO.find((s) => s.to === "/app/notas-fiscais").label };
+    for (const [id, titulo] of [["relatorios-abrir-o-relatorio", "Abrir o Relatório"], ["equipe-o-que-cada-cargo-ve", "Caixa"]]) {
+      const s = textoDaSecao(id, titulo);
+      for (const tela of porRelatorio) expect(s, `${id}, ${titulo} cita ${nomes[tela]}`).toContain(nomes[tela]);
+      expect(s, `${id}, ${titulo} diz do faturamento`).toMatch(/faturamento/);
+      expect(s, `${id}, ${titulo} sugere a pessoa`).toMatch(/prefira/i);
+    }
+  });
+});

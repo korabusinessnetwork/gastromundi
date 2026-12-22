@@ -31,9 +31,10 @@ vi.mock("./CertificadoDigital", async () => {
     },
   };
 });
-const { catalogo, resumoFiscal } = vi.hoisted(() => ({
+const { catalogo, resumoFiscal, emissorSim } = vi.hoisted(() => ({
   catalogo: { produtos: [] },
   resumoFiscal: { resposta: { data: [], error: null } },
+  emissorSim: { atual: null, erro: null, pendente: null },
 }));
 vi.mock("@/context/AppContext", () => ({
   useSessao: () => ({ currentUser: { role: "admin" } }),
@@ -42,6 +43,15 @@ vi.mock("@/context/AppContext", () => ({
 vi.mock("@/features/fiscal/dados/itensFiscal", () => ({
   listarResumoFiscalDosItens: () => Promise.resolve(resumoFiscal.resposta),
 }));
+// Rodada 241: o quadro Emissor de notas roda de verdade; só a camada de dados
+// é simulada. O padrão é Direto na Sefaz.
+vi.mock("@/features/fiscal/dados/provedorFiscal", () => ({
+  situacaoDoProvedor: () => emissorSim.pendente ?? Promise.resolve(
+    emissorSim.erro ? { data: null, error: emissorSim.erro } : { data: emissorSim.atual, error: null },
+  ),
+  cadastrarNoEmissor: vi.fn(),
+}));
+const SEFAZ = { disponivel: true, provedor: "sefaz", situacao: null, mensagem: null, atualizadoEm: null, ambiente: 2 };
 
 // O passo dos produtos tem um link para Gestão: a tela vive dentro do roteador.
 const render = (ui) => renderRtl(<MemoryRouter>{ui}</MemoryRouter>);
@@ -72,6 +82,9 @@ beforeEach(() => {
   fichaCert.atual = null;
   catalogo.produtos = [];
   resumoFiscal.resposta = { data: [], error: null };
+  emissorSim.atual = SEFAZ;
+  emissorSim.erro = null;
+  emissorSim.pendente = null;
   salvarConfigFiscal.mockResolvedValue({ data: {}, error: null });
 });
 
@@ -278,5 +291,78 @@ describe("<PainelFiscal>, confirmação de Produção (T-13, F-18)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Sim, usar Produção/i }));
     await waitFor(() => expect(screen.getByLabelText(/Ambiente de emissão/i).value).toBe("1"));
     expect(screen.getByLabelText(/Série da NFC-e/i)).toHaveValue("1");
+  });
+
+  describe("emissor de notas (rodada 241)", () => {
+    const configPronta = {
+      cnpj: "11222333000181", ie: "1234567", csc_id: "1", razao_social: "BAR DO ZE LTDA", uf: "RS",
+      codigo_municipio: "4314902", municipio: "PORTO ALEGRE", logradouro: "RUA A", numero_end: "1",
+      bairro: "CENTRO", cep: "90020000", crt: 1, ambiente: 2, serie: 1, ativo: false,
+      url_autorizacao: "https://x", url_qrcode: "https://y",
+    };
+    beforeEach(() => {
+      fichaCert.atual = { titular: "BAR DO ZE LTDA", cnpj: "11222333000181", valido_ate: "2099-12-01", tem_csc: true };
+      buscarConfigFiscal.mockResolvedValue({ data: configPronta, error: null });
+    });
+
+    it("Direto na Sefaz: o quadro diz por onde emite e a situação segue pronta", async () => {
+      render(<PainelFiscal />);
+      expect(await screen.findByText("Direto na Sefaz")).toBeInTheDocument();
+      expect(await screen.findByText("Tudo pronto para emitir")).toBeInTheDocument();
+      expect(screen.queryByText("Cadastro no emissor de notas")).toBeNull();
+    });
+
+    it("Brasil NFe sem cadastro: a situação acrescenta o cadastro no emissor e o botão fica ativo", async () => {
+      emissorSim.atual = { ...SEFAZ, provedor: "brasilnfe", situacao: "nao_cadastrada" };
+      render(<PainelFiscal />);
+      expect(await screen.findByText("Cadastro no emissor de notas")).toBeInTheDocument();
+      expect(screen.getByText("Situação da nota fiscal")).toBeInTheDocument();
+      expect(screen.queryByText("Tudo pronto para emitir")).toBeNull();
+      expect(screen.getByRole("button", { name: "Cadastrar no emissor" })).not.toBeDisabled();
+    });
+
+    // Ajuste 1 da revisão: sem ler o emissor, o título não afirma prontidão.
+    it("leitura do emissor falhou: não diz Tudo pronto e mostra o passo não conferido", async () => {
+      emissorSim.erro = { message: "Não deu para ver por onde as notas saem. Confira a internet e tente de novo." };
+      render(<PainelFiscal />);
+      expect(await screen.findByText("Emissor de notas", { selector: "strong" })).toBeInTheDocument();
+      expect(screen.getByText("Situação da nota fiscal")).toBeInTheDocument();
+      expect(screen.queryByText("Tudo pronto para emitir")).toBeNull();
+      expect(screen.queryByText("Nota fiscal ligada")).toBeNull();
+    });
+
+    // Ajuste 2 da revisão: quem não pode ver o emissor (42501) não lê que a
+    // leitura falhou, e o título também não afirma que está tudo pronto.
+    it("usuário que não pode ver o emissor: pede ao dono para conferir, sem falar em falha", async () => {
+      emissorSim.erro = { message: "Só o dono ou a gerência do estabelecimento veem o emissor de notas.", semPermissao: true };
+      render(<PainelFiscal />);
+      expect(await screen.findByText("Peça ao dono para conferir o emissor de notas.")).toBeInTheDocument();
+      expect(screen.getByText("Situação da nota fiscal")).toBeInTheDocument();
+      expect(screen.queryByText(/Não deu para conferir por onde as notas saem/)).toBeNull();
+      expect(screen.queryByText("Tudo pronto para emitir")).toBeNull();
+    });
+
+    // Ajuste 2 da revisão: enquanto o emissor carrega, não dá para saber se
+    // falta o cadastro, então o título fica neutro e não há passo do emissor.
+    it("emissor ainda carregando: não diz Tudo pronto antes de saber por onde as notas saem", async () => {
+      let liberar;
+      emissorSim.pendente = new Promise((r) => { liberar = r; });
+      render(<PainelFiscal />);
+      expect(await screen.findByDisplayValue("BAR DO ZE LTDA")).toBeInTheDocument();
+      expect(await screen.findByText("Situação da nota fiscal")).toBeInTheDocument();
+      expect(screen.queryByText("Tudo pronto para emitir")).toBeNull();
+      expect(screen.queryByText("Cadastro no emissor de notas")).toBeNull();
+      expect(screen.queryByText("Emissor de notas", { selector: "strong" })).toBeNull();
+      // Lido o emissor (Direto na Sefaz), a ficha pronta volta a dizer Tudo pronto.
+      liberar({ data: SEFAZ, error: null });
+      expect(await screen.findByText("Tudo pronto para emitir")).toBeInTheDocument();
+    });
+
+    it("Brasil NFe cadastrado: nada falta", async () => {
+      emissorSim.atual = { ...SEFAZ, provedor: "brasilnfe", situacao: "cadastrada" };
+      render(<PainelFiscal />);
+      expect(await screen.findByText("Cadastro no emissor de notas")).toBeInTheDocument();
+      expect(await screen.findByText("Tudo pronto para emitir")).toBeInTheDocument();
+    });
   });
 });

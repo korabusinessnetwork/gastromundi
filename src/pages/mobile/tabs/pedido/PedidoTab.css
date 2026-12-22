@@ -366,6 +366,33 @@
   color: var(--gm-muted);
 }
 
+/* O que a cozinha avisou que acabou (rodada 231): travado, no lugar de
+   sempre, com o aviso legível. Sem a opacidade do travado comum, que
+   apagaria o próprio aviso. */
+.pedido-tab__card--acabou,
+.pedido-tab__card--acabou:disabled {
+  opacity: 1;
+  background: var(--gm-surface);
+  border-style: dashed;
+}
+
+.pedido-tab__card--acabou .pedido-tab__card-nome {
+  color: var(--gm-muted);
+}
+
+.pedido-tab__card-acabou {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 800;
+  color: var(--gm-red);
+}
+
+.pedido-tab__card-quem {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--gm-muted);
+}
+
 /* ---------- Estado vazio ---------- */
 
 .pedido-tab__vazio {

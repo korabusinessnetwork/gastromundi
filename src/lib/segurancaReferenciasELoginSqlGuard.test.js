@@ -72,6 +72,8 @@ const TRAVADAS = {
   produto_grupos: [["produto_id", "products"], ["grupo_id", "grupos_complemento"]],
   grupo_subgrupos: [["grupo_pai_id", "grupos_complemento"], ["grupo_filho_id", "grupos_complemento"]],
   grupo_escolha_itens: [["grupo_id", "grupos_escolha"], ["produto_id", "products"]],
+  // Rodada 231 (20270302): o aviso da cozinha de que o produto acabou.
+  produtos_em_falta: [["produto_id", "products"]],
   grupos_escolha: [["produto_id", "products"], ["combo_id", "combos"]],
   grupos_complemento: [["produto_id", "products"]],
   complementos: [["grupo_id", "grupos_complemento"], ["produto_id", "products"]],

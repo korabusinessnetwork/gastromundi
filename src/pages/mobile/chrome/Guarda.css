@@ -1,6 +1,6 @@
 /**
  * Guarda — Full-screen guard states (loading, caixa fechado, sem internet).
- * Tokens: --gm-bg (fundo), --gm-accent (botão), --gm-green (check), --gm-warn (wifi).
+ * Tokens: --gm-bg (fundo), --gm-accent (botão e cadeado), --gm-warn (wifi).
  */
 
 .guarda {
@@ -11,13 +11,16 @@
   bottom: 0;
   z-index: 1000;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  overflow-y: auto;
   background: var(--gm-bg);
   padding: 24px;
 }
 
+/* Centralizado pela margem, e não pelo alinhamento: quando o conteúdo é mais alto
+   que a tela (celular deitado), ela rola em vez de cortar o título e o Sair. */
 .guarda__conteudo {
+  margin: auto;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -61,7 +64,7 @@
   }
 }
 
-/* Ícone container (check ou wifi-off) */
+/* Ícone container (cadeado ou wifi-off) */
 .guarda__icon-container {
   display: flex;
   align-items: center;
@@ -69,13 +72,12 @@
   width: 96px;
   height: 96px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--gm-green) 14%, transparent);
-  color: var(--gm-green);
 }
 
-.guarda__icon-container--green {
-  background: color-mix(in srgb, var(--gm-green) 14%, transparent);
-  color: var(--gm-green);
+/* O mesmo cadeado do aviso Caixa fechado da Frente de Caixa. */
+.guarda__icon-container--accent {
+  background: color-mix(in srgb, var(--gm-accent) 14%, transparent);
+  color: var(--gm-accent);
 }
 
 .guarda__icon-container--warn {
@@ -97,6 +99,15 @@
   line-height: var(--lh-sm);
   color: var(--gm-muted);
   margin: 0;
+  text-wrap: balance;
+}
+
+.guarda__acoes {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
 }
 
 /* Botão — ação (refresh) */
@@ -109,6 +120,7 @@
   width: 100%;
   border: none;
   border-radius: 8px;
+  font-family: inherit;
   font-size: var(--fs-base);
   font-weight: 500;
   cursor: pointer;
@@ -120,7 +132,7 @@
   transform: scale(0.98);
 }
 
-/* Botão de ação (Verificar de novo) — outline com muted */
+/* Botão secundário — outline com muted */
 .guarda__botao--acao {
   background: transparent;
   border: 1px solid var(--gm-border);
@@ -131,15 +143,37 @@
   border-color: var(--gm-muted);
 }
 
-/* Botão de ação (Lançar pelo WiFi) — accent */
+/* A ação principal da tela — accent. #fff literal: não há token para texto
+   sobre a cor da marca (ver PDVView.css). */
 .guarda__botao--accent {
   background: var(--gm-accent);
-  color: var(--gm-card);
-  margin-top: 8px;
+  color: #fff;
 }
 
 .guarda__botao--accent:hover {
-  background: color-mix(in srgb, var(--gm-accent) 110%, transparent);
+  background: color-mix(in srgb, var(--gm-accent) 88%, var(--gm-text));
+}
+
+/* Sair — só o texto: existe para ninguém ficar preso, não disputa com a ação. */
+.guarda__sair {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap-min);
+  padding: 0 20px;
+  border: none;
+  background: transparent;
+  color: var(--gm-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.guarda__botao:focus-visible,
+.guarda__sair:focus-visible {
+  outline: 2px solid var(--gm-accent);
+  outline-offset: 2px;
 }
 
 .guarda__rodape {
@@ -148,6 +182,40 @@
   color: var(--gm-muted);
   margin: 0;
   margin-top: 8px;
+}
+
+/* Celular deitado: o aviso inteiro cabe, com o Sair à vista. */
+@media (max-height: 480px) {
+  .guarda {
+    padding: 12px 24px;
+  }
+
+  /* A faixa "Sem internet" fica no rodapé e cobria o Sair. */
+  .guarda--sem-internet {
+    padding-bottom: 72px;
+  }
+
+  .guarda__conteudo {
+    gap: 10px;
+  }
+
+  .guarda__icon-container {
+    width: 56px;
+    height: 56px;
+  }
+
+  .guarda__icon-container svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .guarda__titulo {
+    margin-top: 0;
+  }
+
+  .guarda__acoes {
+    gap: 8px;
+  }
 }
 
 /* Respeita reduced-motion */

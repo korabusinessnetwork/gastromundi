@@ -12,6 +12,8 @@
  */
 
 import { validarCnpj } from "@/lib/documento";
+import { oQueFaltaParaEmitir as oQueFaltaParaEmitirNaSefaz } from "./preenchimentoFiscal";
+import { situacaoDoCertificado } from "./certificadoA1";
 
 // `validarCnpj` foi centralizado em ./documento (reúso entre o CPF/CNPJ do
 // cadastro de clientes e esta validação fiscal). Reexportado aqui por
@@ -103,4 +105,95 @@ export function validarConfigFiscal(campos = {}) {
   }
 
   return { ok: Object.keys(erros).length === 0, erros };
+}
+
+// ── Emissor de notas por provedor (rodada 241) ────────────────────────────
+
+const PECA_AO_DONO = "Peça ao dono para conferir o emissor de notas.";
+
+function vazio(v) {
+  return v === null || v === undefined || String(v).trim() === "";
+}
+
+/**
+ * O que falta para emitir, como em preenchimentoFiscal, mais o cadastro no
+ * emissor quando o estabelecimento emite pelo Brasil NFe e ainda não está
+ * cadastrado (ou o cadastro foi recusado). Sem `emissor`, ou com Direto na
+ * Sefaz, a lista é a mesma de antes. Com `{ erroLeitura: true }` (não deu para
+ * ler o emissor), pede para conferir: a tela não afirma que está tudo pronto
+ * sem saber por onde as notas saem. Com `{ semPermissao: true }` (quem não é
+ * admin nem gerente não pode ler o emissor), pede ao dono para conferir, sem
+ * falar em falha que não houve.
+ *
+ * @param {object|null} config  linha de tenant_fiscal_config
+ * @param {{tem_certificado?: boolean, tem_csc?: boolean}|null} certificado
+ * @param {{provedor?: string, situacao?: string|null, erroLeitura?: boolean, semPermissao?: boolean}|null} [emissor]
+ * @returns {Array<{chave: string, texto: string}>}
+ */
+export function oQueFaltaParaEmitir(config, certificado, emissor = null, extras = {}) {
+  const falta = oQueFaltaParaEmitirNaSefaz(config, certificado, extras);
+  if (emissor?.semPermissao) {
+    falta.push({ chave: "emissor", texto: PECA_AO_DONO });
+  } else if (emissor?.erroLeitura) {
+    falta.push({ chave: "emissor", texto: "Conferir o emissor de notas, não deu para ler por onde as notas saem." });
+  } else if (emissor?.provedor === "brasilnfe" && emissor.situacao !== "cadastrada") {
+    falta.push({ chave: "emissor", texto: "Cadastrar o estabelecimento no emissor de notas." });
+  }
+  return falta;
+}
+
+/**
+ * O que falta para o botão "Cadastrar no emissor" funcionar: certificado
+ * válido, senha do CSC e Inscrição Estadual. É a prevenção de erro da tela:
+ * o botão fica desabilitado e diz o que falta, em vez de deixar o servidor
+ * recusar.
+ *
+ * @param {object|null} config  o que está SALVO na Configuração fiscal
+ * @param {{valido_ate?: string, tem_csc?: boolean}|null} ficha  ficha do certificado
+ * @param {Date} [agora]
+ * @returns {Array<{chave: string, texto: string}>}
+ */
+export function oQueFaltaParaCadastrarNoEmissor(config, ficha, agora = new Date()) {
+  const falta = [];
+  if (!ficha) {
+    falta.push({ chave: "certificado", texto: "Enviar o certificado digital, no quadro Certificado digital." });
+  } else if (situacaoDoCertificado(ficha.valido_ate, agora).tipo === "vencido") {
+    falta.push({ chave: "certificado", texto: "Trocar o certificado digital, o atual venceu." });
+  }
+  if (!ficha?.tem_csc) falta.push({ chave: "csc", texto: "Informar a senha do CSC, no quadro Certificado digital." });
+  if (vazio(config?.ie)) falta.push({ chave: "ie", texto: "Informar a Inscrição Estadual e salvar." });
+  return falta;
+}
+
+/**
+ * O passo "Cadastro no emissor de notas" do quadro Situação da nota fiscal.
+ * Só existe para quem emite pelo Brasil NFe, quando não deu para ler o
+ * emissor (`erroLeitura`) ou quando o usuário não pode ler (`semPermissao`).
+ * Enquanto o emissor carrega (`undefined`), não há passo.
+ *
+ * @param {{provedor?: string, situacao?: string|null, mensagem?: string|null, erroLeitura?: boolean, semPermissao?: boolean}|null|undefined} emissor
+ * @returns {null|{chave: string, rotulo: string, feito: boolean, detalhe: string}}
+ */
+export function passoDoEmissor(emissor) {
+  if (emissor?.semPermissao) {
+    return { chave: "emissor", rotulo: "Emissor de notas", feito: false, detalhe: PECA_AO_DONO };
+  }
+  if (emissor?.erroLeitura) {
+    return {
+      chave: "emissor",
+      rotulo: "Emissor de notas",
+      feito: false,
+      detalhe: "Não deu para conferir por onde as notas saem. Veja o quadro Emissor de notas, mais abaixo.",
+    };
+  }
+  if (emissor?.provedor !== "brasilnfe") return null;
+  const feito = emissor.situacao === "cadastrada";
+  let detalhe = "Falta cadastrar. Use o botão Cadastrar no emissor, no quadro Emissor de notas.";
+  if (feito) detalhe = "Cadastrado. As notas saem pelo Brasil NFe.";
+  else if (emissor.situacao === "recusada") {
+    detalhe = emissor.mensagem
+      ? `Cadastro recusado: ${emissor.mensagem} Corrija e cadastre de novo.`
+      : "Cadastro recusado. Confira os dados e cadastre de novo.";
+  }
+  return { chave: "emissor", rotulo: "Cadastro no emissor de notas", feito, detalhe };
 }
