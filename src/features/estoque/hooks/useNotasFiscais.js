@@ -238,7 +238,7 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
       // itens ou sem saldo, e a reimportação era recusada como duplicada.
       // O saldo continua somado pelo banco (`entrada_estoque`), só os
       // produtos da nota, nunca o mapa inteiro deste navegador.
-      await importarNotaFiscal({ cabecalho, xmlString, itens: itensVinc, dataEntrada: hojeLocalISO() });
+      const { notaId } = await importarNotaFiscal({ cabecalho, xmlString, itens: itensVinc, dataEntrada: hojeLocalISO() });
 
       // O banco já confirmou os saldos; a tela relê para mostrar o número dele.
       recarregarEstoque();
@@ -246,7 +246,7 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
         emitirEvento("estoque.entrada", "estoque", { produto_id: item.produto.id, quantidade: item.qtdEstoque }, currentUser?.username);
       }
 
-      setImportOk({ numero: cabecalho.numero, fornecedor: cabecalho.fornecedorNome, count: vinculados.length });
+      setImportOk({ numero: cabecalho.numero, fornecedor: cabecalho.fornecedorNome, count: vinculados.length, notaId, itens: vinculados });
       setStep(5);
       loadNotas();
     } catch (e) {

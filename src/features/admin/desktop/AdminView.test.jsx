@@ -16,6 +16,15 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mockSupabase.current };
 });
 
+// Rodada 233: aqui só interessa o que a aba da nota devolve para a Área Admin.
+// O quadro inteiro tem o teste dele (PrecosDaNota.test.jsx).
+const { fichasDaNota } = vi.hoisted(() => ({ fichasDaNota: { current: [] } }));
+vi.mock("@/features/estoque/desktop/NotasFiscaisTab", () => ({
+  default: ({ onFichasAtualizadas, onAbrirFichas }) => (
+    <button onClick={() => { onFichasAtualizadas(fichasDaNota.current); onAbrirFichas(); }}>nota atualizou o custo</button>
+  ),
+}));
+
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import AdminView from "./AdminView";
 
@@ -180,5 +189,22 @@ describe("AdminView, registrar compra", () => {
     // O campo "Data" não tem <label for>, então localizamos pelo tipo — o
     // modal de compra é o único lugar da tela com input de data.
     expect(document.querySelector('input[type="date"]')).toHaveValue("2026-07-15");
+  });
+});
+
+describe("AdminView, custo atualizado pela nota do fornecedor", () => {
+  it("a Ficha Técnica abre com o custo novo, e não com o que estava carregado", async () => {
+    const user = userEvent.setup();
+    const ficha = (custoUnit) => ({ id: "f1", produtoId: null, nome: "Pizza", rendimento: "1", ingredientes: [{ produtoId: 1, nome: "Queijo", qtd: "1", unidade: "kg", custoUnit }] });
+    mockSupabase.current.setTableHandler("config", ({ method }) => (method === "select"
+      ? { data: [{ key: "fichas_tecnicas", value: [ficha("40")] }], error: null } : undefined));
+    fichasDaNota.current = [ficha("42")];
+    renderWithProviders(<AdminView />);
+
+    await user.click(await screen.findByText("Notas de Entrada"));
+    await user.click(screen.getByRole("button", { name: "nota atualizou o custo" }));
+    expect(await screen.findByText("Custo/porção")).toBeInTheDocument();
+    expect(screen.getAllByText("R$ 42,00").length).toBeGreaterThan(0);
+    expect(screen.queryByText("R$ 40,00")).not.toBeInTheDocument();
   });
 });

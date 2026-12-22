@@ -19,6 +19,7 @@ import EmptyMsg from "./EmptyMsg";
 import AddBtn from "./AddBtn";
 import { uid, fmtR, FICHA_VAZIA, ING_VAZIO } from "./apoio";
 import { nomeBateComBusca } from "@/lib/busca";
+import { useCustoDaUltimaCompra } from "@/features/admin/hooks/useCustoDaUltimaCompra";
 import "./FichasTecnicasTab.css";
 
 export default function FichasTecnicasTab({ fichas, products, estoque, onSave, onDelete }) {
@@ -52,16 +53,20 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
     ingredientes: f.ingredientes.map((ing, idx) => idx === i ? { ...ing, [k]: v } : ing),
   }));
 
-  // Adiciona produto do estoque como ingrediente
+  const { preencherCusto, mudarUnidade, recadoDaCompra } = useCustoDaUltimaCompra(setForm);
+
+  // Adiciona produto do estoque como ingrediente, já com o custo da última compra
   const adicionarDoProduto = (produto) => {
+    const linha = novoUid();
     const unidadePadrao = produto.unidade_consumo ?? produto.unidade_estoque ?? produto.unidade ?? "un";
     setForm(f => ({
       ...f,
       ingredientes: [
         ...f.ingredientes,
-        { ...ING_VAZIO, uid: novoUid(), produtoId: produto.id, nome: produto.name, unidade: unidadePadrao },
+        { ...ING_VAZIO, uid: linha, produtoId: produto.id, nome: produto.name, unidade: unidadePadrao },
       ],
     }));
+    preencherCusto(linha, produto);
     if (buscaRef.current) buscaRef.current.focus();
   };
 
@@ -359,6 +364,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
                   // Sempre usa dados atuais do produto vinculado
                   const prodVinc   = ing.produtoId ? products.find(p => p.id === ing.produtoId) : null;
                   const nomeChip   = prodVinc?.name  ?? ing.nome;
+                  const recado     = recadoDaCompra(ing);
                   return (
                   <div key={ing.uid} className={`fichas-tab__ing-grade fichas-tab__ing-grade--item${isNarrow ? " fichas-tab__ing-grade--estreito" : ""}`}>
                     {/* Nome — chip se vinculado, input se manual */}
@@ -381,7 +387,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
                       className="fichas-tab__ing-input fichas-tab__ing-input--centro"
                     />
                     <input
-                      value={ing.unidade} onChange={e => setIng(i, "unidade", e.target.value)}
+                      value={ing.unidade} onChange={e => mudarUnidade(ing.uid, e.target.value)}
                       placeholder="un"
                       className="fichas-tab__ing-input fichas-tab__ing-input--centro"
                     />
@@ -395,6 +401,7 @@ export default function FichasTecnicasTab({ fichas, products, estoque, onSave, o
                     <button aria-label="Remover" onClick={() => removeIng(i)} className="fichas-tab__btn-remover-ing">
                       <LuX size={12} />
                     </button>
+                    {recado && <div role="status" className="fichas-tab__ing-compra">{recado}</div>}
                   </div>
                   );
                 })}
