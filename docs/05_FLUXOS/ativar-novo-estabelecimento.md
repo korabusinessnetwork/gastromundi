@@ -24,8 +24,26 @@ nomes da operação está em `memory/decisions.md`, seção "Papéis"). O tema
 (cores, logo, nome de exibição) é opcional: sem ele, o estabelecimento usa o
 visual padrão, e o dono ajusta depois em Configurações.
 
-Ao entrar, o dono vê o quadro **Falta configurar**, que lista o que ainda
-falta (cardápio, dados fiscais, equipe) com o atalho para cada item.
+Ao entrar, o dono cai na **Frente de Caixa** e vê o quadro **Primeiros
+passos** (rodada 234, `specs/primeiros-passos.md`), que leva do sistema vazio
+até a primeira venda:
+
+1. **Cadastrar o cardápio:** abre Cadastro Produtos. Um produto já basta.
+2. **Dizer como é o atendimento:** Salão, com mesa, ou Balcão, sem mesa, num
+   toque, ali mesmo.
+3. **Cadastrar a equipe:** abre Configurações, aba Usuários. Quem trabalha sem
+   equipe toca em Pular.
+4. **Abrir o caixa e fazer a primeira venda.**
+
+Cada passo se marca sozinho quando o dado existe, e só o próximo fica em
+destaque. O mesmo quadro aparece no Painel; com o caixa aberto, ele vira um
+botão no cabeçalho da Frente de Caixa. Só o administrador e o gerente veem, e
+só enquanto não houver venda nenhuma: na primeira venda ele dá os parabéns e
+some de vez.
+
+O quadro **Falta configurar** (nota fiscal e Radar de oportunidades) entra em
+cena depois da primeira venda. Quem quiser adiantar a nota fiscal acha o
+caminho em Gestão.
 
 A partir daqui **é tudo self-service**, feito pelo dono/gerente logado.
 
@@ -62,6 +80,8 @@ Ou seja: o dono **não precisa mexer em nada disso** para começar. Só o cardá
 ### 3. (Opcional) Cadastrar mesas — "Configurações" → aba "Mesas" *(gerente)*
 - Só se o estabelecimento **atende em mesa** (garçom no Palm). Cafeteria de balcão
   pode pular e trabalhar por comanda/pedido avulso.
+- Fica fora dos Primeiros passos: a primeira venda sai sem mesa cadastrada, porque
+  a comanda aceita o nome da mesa digitado na hora.
 - Define número, capacidade e posição no salão.
 
 ### 4. (Opcional) Agrupar categorias — "Configurações" → aba "Radar de Oportunidades" *(gerente)*
@@ -86,6 +106,12 @@ Ou seja: o dono **não precisa mexer em nada disso** para começar. Só o cardá
 - [ ] Caixa aberto com fundo de troco
 
 Com o item obrigatório (cardápio) feito, o estabelecimento **vende no mesmo dia**.
+
+## Próximo passo do guia
+
+- **Celular (Palm):** os Primeiros passos ainda não aparecem no celular. O dono que
+  entra pelo celular vai direto para o Palm e não vê o guia; ele aparece quando
+  abrir o sistema no computador.
 
 ## Por que é intuitivo (princípio nº 1)
 

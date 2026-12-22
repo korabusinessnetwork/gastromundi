@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { useConfig } from "@/context/AppContext";
 import { LIMITE_SANGRIA_PADRAO } from "@/features/caixa/regras/caixaMovimentos";
-import { PERCENTUAL_TAXA_MAXIMO, rotuloPercentual } from "@/features/pdv/regras/modoPdv";
+import { ATENDIMENTOS, PERCENTUAL_TAXA_MAXIMO, rotuloPercentual } from "@/features/pdv/regras/modoPdv";
 
 export default function GeralTab({ sz }) {
-  const { taxaServico, setTaxaServico, diasAlertaValidade, setDiasAlertaValidade, limiteSangria, setLimiteSangria, modoPdv, setModoPdv, percentualTaxa, setPercentualTaxa } = useConfig();
+  const { taxaServico, setTaxaServico, diasAlertaValidade, setDiasAlertaValidade, limiteSangria, setLimiteSangria, modoPdv, modoPdvConfirmado, setModoPdv, percentualTaxa, setPercentualTaxa } = useConfig();
   const [saving, setSaving] = useState(false);
   const [dias, setDias] = useState(String(diasAlertaValidade ?? 7));
   const [savingDias, setSavingDias] = useState(false);
@@ -27,7 +27,8 @@ export default function GeralTab({ sz }) {
   };
 
   const escolherModo = async (modo) => {
-    if (modo === modoPdv || savingModo) return;
+    // Tocar no modo que ainda é só o padrão é responder, e a resposta vai para o banco.
+    if (savingModo || (modo === modoPdv && modoPdvConfirmado)) return;
     setSavingModo(true);
     await setModoPdv(modo);
     setSavingModo(false);
@@ -76,10 +77,7 @@ export default function GeralTab({ sz }) {
           </div>
         </div>
         <div className="geral-tab__modos" role="radiogroup" aria-labelledby="geral-modo-pdv">
-          {[
-            { id: "salao",  nome: "Salão, com mesa",       ajuda: "Pede a mesa ao abrir a comanda. Em destaque: Lançar pedido, que manda para a cozinha." },
-            { id: "balcao", nome: "Balcão, sem mesa",      ajuda: "A mesa é opcional. Em destaque: Finalizar comanda, que cobra na hora." },
-          ].map((m) => (
+          {ATENDIMENTOS.map((m) => (
             <button
               key={m.id}
               type="button"

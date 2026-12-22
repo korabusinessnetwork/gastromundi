@@ -1,0 +1,113 @@
+import { useEffect, useState } from "react";
+import { useSessao, useOffline, useConfig, useCatalogo, useCaixa } from "@/context/AppContext";
+import { existeAlgumaVenda } from "@/features/caixa/dados/vendas";
+import { listarProdutosDoGuia } from "@/features/configuracoes/dados/primeirosPassos";
+import { montarPrimeirosPassos, situacaoDaConferencia, temProdutoParaVender } from "@/features/configuracoes/regras/primeirosPassos";
+import { vePendencias } from "@/features/configuracoes/regras/pendencias";
+import { useLS } from "@/utils/hooks";
+import { lerCargoDoTokenLocal } from "@/utils/session";
+
+/** Quanto tempo os parabéns ficam na tela depois de aparecer. */
+const PARABENS_MS = 20 * 1000;
+
+// O estabelecimento em que esta página já conferiu que não há venda. Vive fora
+// do gancho porque o guia aparece em duas telas: sem isto, ele piscaria a cada
+// volta para a Frente de Caixa enquanto o banco responde de novo, e a primeira
+// venda feita numa tela não daria os parabéns na outra.
+let ultimaConferencia = null;
+
+/** Pergunta ao banco. Qualquer coisa que não seja uma resposta clara é "falhou". */
+async function conferir(tenantId) {
+  try {
+    const venda = await existeAlgumaVenda();
+    if (typeof venda.data !== "boolean") return { tenantId, estado: "falhou" };
+    if (venda.data) return { tenantId, estado: "com-venda" };
+    const cardapio = await listarProdutosDoGuia();
+    if (cardapio.error || !Array.isArray(cardapio.data)) return { tenantId, estado: "falhou" };
+    return { tenantId, estado: "sem-venda", produtos: cardapio.data };
+  } catch {
+    return { tenantId, estado: "falhou" };
+  }
+}
+
+/**
+ * Os Primeiros passos do estabelecimento novo, para o administrador e o
+ * gerente, na Frente de Caixa e no Dashboard (rodada 234). Restaurante que já
+ * tem venda na tela não paga nem uma leitura.
+ *
+ * `verificando` é o tempo em que ainda não se sabe se o guia aparece: quem
+ * divide o lugar com ele (o quadro Falta configurar) espera, para um não
+ * aparecer e ser trocado pelo outro.
+ */
+export function usePrimeirosPassos() {
+  const { currentUser, users, loading, tenant, assinatura } = useSessao();
+  const { pendenciasDaSessao, vendasGuardadas } = useOffline();
+  const { configLidaDe, modoPdv, modoPdvConfirmado, setModoPdv, equipePulada, pularEquipe } = useConfig();
+  const { products } = useCatalogo();
+  const { sales, caixaAberto } = useCaixa();
+  const tenantId = tenant?.id ?? null;
+
+  const [conferencia, setConferencia] = useState(ultimaConferencia);
+  const daqui = tenantId && conferencia?.tenantId === tenantId ? conferencia : null;
+  const semVendaNaConferencia = daqui?.estado === "sem-venda";
+
+  const situacao = situacaoDaConferencia({
+    carregando: loading, currentUser, users, cargoDoLogin: lerCargoDoTokenLocal(tenantId), tenantId, configLidaDe,
+    assinatura, vendas: sales,
+    esperandoEnvio: pendenciasDaSessao > 0 || vendasGuardadas?.length > 0,
+    jaConferido: semVendaNaConferencia,
+  });
+
+  useEffect(() => {
+    if (situacao !== "pode") return undefined;
+    let ativo = true;
+    conferir(tenantId).then((resposta) => {
+      if (!ativo) return;
+      setConferencia((anterior) => {
+        // Falhar ao conferir de novo não desmente o que o banco já respondeu:
+        // venda feita de lá para cá chega à lista do caixa.
+        const jaSabia = anterior?.tenantId === tenantId && anterior.estado === "sem-venda";
+        return resposta.estado === "falhou" && jaSabia ? anterior : resposta;
+      });
+      if (resposta.estado === "sem-venda") ultimaConferencia = resposta;
+      if (resposta.estado === "com-venda") ultimaConferencia = null;
+    });
+    return () => { ativo = false; };
+  }, [situacao, tenantId]);
+
+  // Enquanto há produto na tela, é ela que vale; sem nenhum, vale o que o banco disse.
+  const produtos = temProdutoParaVender(products, tenantId) ? products : daqui?.produtos;
+  const guia = montarPrimeirosPassos({
+    situacao, temVenda: daqui ? { "sem-venda": false, "com-venda": true }[daqui.estado] ?? null : null,
+    tenantId, currentUser, users, produtos, modoConfirmado: modoPdvConfirmado, modoPdv, equipePulada, caixaAberto,
+  });
+
+  // ── Recolher: neste aparelho e para este estabelecimento ─────────
+  const [recolhidoEm, setRecolhidoEm] = useLS("gm:primeiros-passos:recolhido", null);
+  const recolhido = tenantId !== null && recolhidoEm === tenantId;
+
+  // ── A primeira venda ─────────────────────────────────────────────
+  // Parabéns só para quem vê o guia, e só quando a venda chegou depois de o
+  // banco ter dito que não havia nenhuma.
+  const [parabens, setParabens] = useState("esperando"); // esperando | na-tela | vistos
+  const mostraParabens = !loading && vePendencias(currentUser?.role) && semVendaNaConferencia && sales?.length > 0 && parabens !== "vistos";
+  const aoMostrarParabens = () => { ultimaConferencia = null; setParabens("na-tela"); };
+  const fecharParabens = () => { ultimaConferencia = null; setParabens("vistos"); };
+  useEffect(() => {
+    if (parabens !== "na-tela") return undefined;
+    const t = setTimeout(() => setParabens("vistos"), PARABENS_MS);
+    return () => clearTimeout(t);
+  }, [parabens]);
+
+  return {
+    ...guia,
+    verificando: situacao === "aguarde" || (situacao === "pode" && !daqui),
+    recolhido,
+    alternarRecolhido: () => setRecolhidoEm(recolhido ? null : tenantId),
+    confirmarAtendimento: setModoPdv,
+    pularEquipe,
+    parabens: mostraParabens,
+    aoMostrarParabens,
+    fecharParabens,
+  };
+}

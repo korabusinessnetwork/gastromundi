@@ -1,0 +1,34 @@
+/* Botão do cabeçalho com painel por cima da tela. Tokens --gm-*: segue o tema
+   de cada estabelecimento. `--atencao` pede ajuste; `--convite` guia. */
+.botao-painel { position: relative; --botao-painel-cor: var(--gm-warn); }
+.botao-painel--convite { --botao-painel-cor: var(--gm-accent); }
+.botao-painel__botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--botao-painel-cor) 55%, var(--gm-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--botao-painel-cor) 12%, var(--gm-card));
+  color: var(--gm-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.botao-painel__botao > svg { color: var(--botao-painel-cor); }
+.botao-painel__botao:focus-visible { outline: 2px solid var(--gm-accent); outline-offset: 2px; }
+.botao-painel__painel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 50;
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--gm-bg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}

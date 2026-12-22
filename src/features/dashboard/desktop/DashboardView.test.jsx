@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
@@ -9,8 +9,12 @@ let pendencias = [];
 vi.mock("@/features/configuracoes/hooks/usePendenciasDeConfiguracao", () => ({
   usePendenciasDeConfiguracao: () => ({ ve: true, pendencias }),
 }));
+const SEM_GUIA = { mostra: false, verificando: false, parabens: false };
+let guia = SEM_GUIA;
+vi.mock("@/features/configuracoes/hooks/usePrimeirosPassos", () => ({ usePrimeirosPassos: () => guia }));
 
 import DashboardView from "./DashboardView";
+import { montarPrimeirosPassos } from "@/features/configuracoes/regras/primeirosPassos";
 
 const aoVivo = {
   abertas: { quantidade: 2, total: 84.5 },
@@ -139,5 +143,47 @@ describe("DashboardView, custo dos produtos que não deu para conferir", () => {
   it("com o custo conferido, o aviso não aparece", () => {
     render(<DashboardView />);
     expect(screen.queryByText(/Não deu para conferir o custo dos produtos/)).toBeNull();
+  });
+});
+
+// Rodada 234: no estabelecimento novo, o Dashboard mostra um caminho só.
+describe("DashboardView, Primeiros passos", () => {
+  const DONA = { id: 1, role: "admin", permissions: { pdv: true, produtos: true, configuracoes: true } };
+  const NOVO = {
+    ...montarPrimeirosPassos({ situacao: "pode", temVenda: false, tenantId: "t1", currentUser: DONA, users: [DONA], produtos: [] }),
+    verificando: false, recolhido: false, alternarRecolhido: vi.fn(), parabens: false, aoMostrarParabens: vi.fn(), fecharParabens: vi.fn(),
+  };
+  const PENDENTE = [{ chave: "radar", assunto: "Radar de oportunidades", titulo: "Dizer o que é comida", texto: "Ligue.", destino: "/app/configuracoes?aba=categorias" }];
+  const abrir = () => render(<MemoryRouter><DashboardView /></MemoryRouter>);
+  beforeEach(() => { estado = base(); pendencias = PENDENTE; });
+  afterEach(() => { guia = SEM_GUIA; pendencias = []; });
+
+  it("com o guia na tela, o Falta configurar espera, e o guia diz que ele volta", () => {
+    guia = NOVO;
+    abrir();
+    expect(screen.getByRole("heading", { name: "Primeiros passos" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Falta configurar/ })).toBeNull();
+    expect(screen.getByText("Radar de oportunidades fica para depois da primeira venda, no quadro Falta configurar.")).toBeInTheDocument();
+  });
+
+  it("enquanto não se sabe se o guia aparece, nenhum dos dois pisca", () => {
+    guia = { ...SEM_GUIA, verificando: true };
+    abrir();
+    expect(screen.queryByText("Primeiros passos")).toBeNull();
+    expect(screen.queryByText("Falta configurar")).toBeNull();
+  });
+
+  it("restaurante que já vende: só o Falta configurar, como antes", () => {
+    abrir();
+    expect(screen.queryByText("Primeiros passos")).toBeNull();
+    expect(screen.getByRole("heading", { name: /Falta configurar/ })).toBeInTheDocument();
+  });
+
+  it("depois da primeira venda, os parabéns e o Falta configurar de volta", () => {
+    guia = { ...NOVO, mostra: false, parabens: true };
+    abrir();
+    expect(screen.getByText("Parabéns pela primeira venda!")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Primeiros passos" })).toBeNull();
+    expect(screen.getByRole("heading", { name: /Falta configurar/ })).toBeInTheDocument();
   });
 });

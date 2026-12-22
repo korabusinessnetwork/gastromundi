@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
@@ -22,6 +23,10 @@ import ConfirmarCancelarPedido from "./pdv/ConfirmarCancelarPedido";
 import ConfirmarVoltar from "./pdv/ConfirmarVoltar";
 import { useAtalhosDeTecla } from "@/features/pdv/hooks/useAtalhosDeTecla";
 import ModalEscolherMesa from "./pdv/ModalEscolherMesa";
+import PrimeirosPassos from "@/features/configuracoes/desktop/PrimeirosPassos";
+import ParabensPrimeiraVenda from "@/features/configuracoes/desktop/ParabensPrimeiraVenda";
+import AbrirCaixaDoGuia from "@/features/configuracoes/desktop/AbrirCaixaDoGuia";
+import { usePrimeirosPassos } from "@/features/configuracoes/hooks/usePrimeirosPassos";
 import "./PDVView.css";
 import { ehGerencia } from "@/constants/roles";
 
@@ -29,6 +34,11 @@ export default function PDVView({ notify }) {
   const tela = usePdv({ notify });
   const ehGestao = ehGerencia(tela.currentUser);
   useAtalhosDeTecla();
+  // Primeiros passos do estabelecimento novo (rodada 234). Lido aqui, e não no
+  // cabeçalho, porque o cabeçalho sai da tela no pagamento, e é lá que a
+  // primeira venda acontece.
+  const guia = usePrimeirosPassos();
+  const [abrindoCaixa, setAbrindoCaixa] = useState(false);
   const {
     mode, setMode, selected, cartItems, toast, alertaAberto, setAlertaAberto, cupomNfce, setCupomNfce, alertaValidadeAberto, setAlertaValidadeAberto, buscaComanda, setBuscaComanda, currentUser, users, bootstrapLoading, metodosCustom, diasAlertaValidade, products, estoque, estoqueMinimos, pending, lancadas, caixaAberto, sales, mesas, mesasLoading, mesasErro, recarregarMesas, atualizarStatusMesa, showNova, confirmCancelar, showTransferir, showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro, setSaldoSenhaErro, saldoAutorizado, setSaldoAutorizado, saldoSenhaVis, setSaldoSenhaVis, showCancelarComanda, showMesa, mesaPendingOrder, showCliente, setShowCliente, clientePendingOrder, setClientePendingOrder, clienteSel, setClienteSel, salvandoCliente, sz, emPainel, painelEnxuto, abertas, emUsoPorOutro, handleSelectComanda, handleConfirmarClienteComanda, handleConfirmPayment, handleRemoverItemCheckout, handleBack, isMob, handleOpenEmpty,
   } = tela;
@@ -43,16 +53,26 @@ export default function PDVView({ notify }) {
 
   if (!caixaAberto) {
     return (
-      <div className="pdv__lock">
-        <div className="pdv__lock-card">
-          <div className="pdv__lock-icone">
-            <LuLock size={36} color={varColor(C.accent)} />
+      <div className={`pdv__lock${guia.mostra ? " pdv__lock--guia" : ""}`}>
+        {guia.parabens && <ParabensPrimeiraVenda guia={guia} />}
+        {guia.mostra && (
+          <div className="pdv__lock-guia">
+            <PrimeirosPassos guia={guia} acoes={{ "abrir-caixa": () => setAbrindoCaixa(true) }} />
           </div>
-          <div className="pdv__lock-titulo">Caixa fechado</div>
-          <div className="pdv__lock-desc">
-            Para vender, o caixa precisa estar aberto. Quem pode abrir encontra o botão Abrir caixa no fim do menu ao lado; se não for você, chame o responsável.
+        )}
+        {abrindoCaixa && <AbrirCaixaDoGuia notify={notify} onClose={() => setAbrindoCaixa(false)} />}
+        {/* O guia já diz para abrir o caixa: os dois juntos seriam dois recados. */}
+        {(!guia.mostra || guia.recolhido) && (
+          <div className="pdv__lock-card">
+            <div className="pdv__lock-icone">
+              <LuLock size={36} color={varColor(C.accent)} />
+            </div>
+            <div className="pdv__lock-titulo">Caixa fechado</div>
+            <div className="pdv__lock-desc">
+              Para vender, o caixa precisa estar aberto. Quem pode abrir encontra o botão Abrir caixa no fim do menu ao lado; se não for você, chame o responsável.
+            </div>
           </div>
-        </div>
+        )}
       </div>
     );
   }
@@ -65,7 +85,7 @@ export default function PDVView({ notify }) {
 
       {/* ── Header (oculto no checkout — ele tem o próprio — e no painel
              enxuto do celular, onde a tela é só busca + lista) ────────── */}
-      {mode !== "checkout" && !painelEnxuto && <CabecalhoPdv tela={tela} />}
+      {mode !== "checkout" && !painelEnxuto && <CabecalhoPdv tela={tela} guia={guia} />}
 
       {/* ── Alerta de estoque (mapa + lista; fora do painel enxuto) ─── */}
       {emPainel && !painelEnxuto && (() => {
@@ -286,6 +306,11 @@ export default function PDVView({ notify }) {
           />
         )}
       </div>
+
+      {/* Só no painel: no pagamento quem fala é a tela da venda concluída. */}
+      {emPainel && guia.parabens && (
+        <div className="pdv__parabens"><ParabensPrimeiraVenda guia={guia} /></div>
+      )}
 
       {/* ── Modal: Cupom NFC-e (Leva 7) ──────────────────────────── */}
       {cupomNfce.aberta && createPortal(
