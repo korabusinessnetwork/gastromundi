@@ -70,6 +70,13 @@ senha do caixa aberto, passa do limite, inclusive o gerente e o admin logados (r
 grava o dono da senha como quem autorizou. A retirada da gerência sem senha (o pagamento de
 entregador, TD045) grava o próprio nome como quem autorizou e não entra na soma.
 
+O limite de retirada, como toda a configuração do estabelecimento (formas de pagamento, taxa de serviço,
+categorias, impressão, fichas técnicas), só muda por gerente ou administrador **ativo no cadastro**, e o
+banco confere isso na hora de gravar (migration 20270313, TD060). Quem foi rebaixado ou desligado com o
+sistema aberto não muda mais nada, mesmo que o acesso antigo ainda valha por até uma hora, e por isso não
+sobe o limite para depois tirar dinheiro sem a senha. A caixa ativa grava só o endereço da Ponte, que o
+computador do caixa atualiza sozinho.
+
 ## Exceções
 - Fechamento com divergência é permitido **com justificativa** e gera alerta ao gerente e ao Jarvas.
 - Reabertura de sessão fechada exige papel gerente e fica registrada.
