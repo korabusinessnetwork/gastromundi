@@ -288,7 +288,7 @@ Caminhos relativos a `src/`.
 | `cardapio-tirar-do-cardapio` | `features/cardapio/desktop/ProdutosView.jsx`, `features/cardapio/desktop/produtos/ConfirmarExclusaoProduto.jsx`, `features/cardapio/desktop/produtos/AvisoAcabou.jsx`, `features/cardapio/regras/acabou.js`, `features/cardapio/hooks/useProdutos.js` |
 | `cardapio-insumo-e-producao` | `features/cardapio/desktop/ProdutosView.jsx`, `features/cardapio/desktop/produtos/ModalCadastroProduto.jsx` |
 | `cardapio-subprodutos` | `features/cardapio/desktop/SubprodutosView.jsx`, `features/cardapio/regras/saldoDoSubproduto.js`, `features/estoque/regras/liberacaoEstoque.js` |
-| `cardapio-combos` | `features/cardapio/desktop/CombosView.jsx`, `features/cardapio/desktop/combos/ModalCombo.jsx` |
+| `cardapio-combos` | `features/cardapio/desktop/CombosView.jsx`, `features/cardapio/desktop/combos/ModalCombo.jsx`, `features/cardapio/regras/acabou.js` (a dica do produto que acabou) |
 | `cardapio-grupos-de-escolha` | `features/cardapio/desktop/EditorGruposEscolha.jsx`, `features/cardapio/dados/gruposEscolha.js`, `features/cardapio/desktop/produtos/ModalCadastroProduto.jsx`, `features/pdv/desktop/SeletorEscolhas.jsx` |
 | `cardapio-importar-pdf` | `components/shared/JarvasPanel.jsx`, `features/jarvas/desktop/ImportarCardapio.jsx`, `features/jarvas/desktop/ImportarCardapioComparacao.jsx`, `features/jarvas/desktop/ImportarCardapioResumo.jsx`, `features/jarvas/hooks/useImportarCardapio.js`, `features/jarvas/regras/acessoAoCardapio.js` |
 

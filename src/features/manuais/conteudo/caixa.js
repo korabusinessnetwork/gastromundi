@@ -28,7 +28,7 @@ export const MANUAIS = [
           "Tocar em “Abrir caixa” abre a mesma janela do menu. Preencha o fundo de caixa e confirme do mesmo jeito.",
           "Depois da primeira venda, o aviso “Caixa fechado” do computador manda usar o “Abrir Caixa” do pé do menu.",
         ],
-        dica: "Se há comandas abertas esperando, o aviso diz quantas são, para você abrir o caixa e receber.",
+        dica: "Quando o aviso traz o botão de abrir e há comandas abertas esperando, ele diz quantas são, para você abrir o caixa e receber.",
       },
       {
         titulo: "Abrir pelo celular",
@@ -60,7 +60,7 @@ export const MANUAIS = [
         passos: [
           "Todas as comandas precisam estar fechadas. Enquanto houver comanda em aberto, o botão “Fechar Caixa” fica travado, e o menu mostra quantas faltam.",
           "Cobre ou cancele as que sobraram. Na “Frente de Caixa”, a aba “Comandas abertas” mostra só as que ainda não foram pagas.",
-          "O pedido do delivery que ainda não foi entregue também entra na conta do menu e trava o botão, mas não aparece na aba “Comandas abertas”. Ele se resolve na tela “Delivery”.",
+          "O pedido do delivery que ainda não foi entregue também entra na conta do menu e trava o botão, mas não aparece na aba “Comandas abertas”. Ele se resolve na tela “Delivery”, que abre para quem tem a permissão de produtos (de fábrica, gerente e administrador).",
         ],
         dica: "Se o menu diz que há comanda em aberto e a aba “Comandas abertas” está vazia, a que falta é do delivery.",
       },
@@ -75,7 +75,7 @@ export const MANUAIS = [
           "Se a diferença passar de R$ 1,00, escreva o motivo no campo da justificativa. Sem ele, o botão não libera.",
           "Toque em “Confirmar Fechamento”.",
         ],
-        dica: "Fechar o caixa precisa de internet. Se der erro, a janela continua aberta com a sua contagem, e nada foi registrado ainda.",
+        dica: "Fechar o caixa precisa de internet. Se der erro, a janela continua aberta com a sua contagem. Se a internet cair no meio, o fechamento pode ter entrado mesmo assim: antes de tentar de novo, confira em Relatório, na aba Fechamentos.",
       },
       {
         titulo: "Se aparecer “Faltam as vendas de hoje nesta tela”",
@@ -176,7 +176,7 @@ export const MANUAIS = [
           "Dar desconto, porque a senha do gerente é conferida online.",
           "Cancelar item já lançado, comanda com item lançado ou venda paga, porque a senha também é conferida online.",
         ],
-        dica: "Nesses casos nada é registrado e a tela avisa. Tente de novo quando a internet voltar.",
+        dica: "Sem internet, a tela avisa e a operação não vai. Se a internet cair no meio, ela pode ter entrado mesmo assim: confira antes de repetir. O fechamento aparece em Relatório, na aba Fechamentos.",
       },
       {
         titulo: "Quando faltam as vendas de hoje",
