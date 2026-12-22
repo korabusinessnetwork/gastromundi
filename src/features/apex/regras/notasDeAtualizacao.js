@@ -21,8 +21,14 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-22",
-    titulo: "Botão Acabou na cozinha, Pedir de novo no cardápio online e custo do prato em dia com a nota do fornecedor",
+    titulo: "Pix com QR Code no valor certo, botão Acabou na cozinha, Pedir de novo no cardápio online, Primeiros passos e custo do prato em dia",
     itens: [
+      { tipo: "novo", texto: "Ao cobrar em Pix, o caixa e a venda rápida do celular mostram um QR Code com o valor exato e o nome de quem recebe, na chave do próprio estabelecimento. Na conta dividida, cada parte tem o seu. Confira a entrada no aplicativo do banco antes de tocar em Recebi o Pix." },
+      { tipo: "novo", texto: "O administrador cadastra a chave Pix em Configurações, Meios de Pagamento, com um QR Code de teste. Só ele troca a chave, e a tela mostra quem mexeu e quando. Sem chave cadastrada, tudo continua como antes." },
+      { tipo: "melhoria", texto: "Quem deixa de ser administrador perde na hora o poder de mexer em usuários e nas permissões dos cargos." },
+      { tipo: "melhoria", texto: "Em Usuários, o único administrador não consegue mais trocar o próprio cargo por engano, e a tela explica o que fazer antes." },
+      { tipo: "novo", texto: "O estabelecimento novo vê os Primeiros passos na Frente de Caixa e no Dashboard: cadastrar o cardápio, dizer se atende no balcão ou no salão, cadastrar a equipe e abrir o caixa para a primeira venda. O guia some sozinho depois dela." },
+      { tipo: "melhoria", texto: "Em Configurações, Geral, a escolha entre balcão e salão mostra quando foi salva e pede um toque para confirmar enquanto ninguém escolheu." },
       { tipo: "novo", texto: "Na tela da cozinha, tocar no item do pedido e escolher Acabou tira o prato do caixa, do celular e do cardápio online. Dá para escolher só hoje, que volta sozinho no dia seguinte, ou até avisar." },
       { tipo: "novo", texto: "A faixa Acabou hoje, na cozinha, mostra tudo o que está fora da venda, quem avisou e a hora, com o botão Voltou." },
       { tipo: "melhoria", texto: "No caixa e no pedido do celular, o prato que acabou aparece travado, com quem avisou e a hora. Se ele ou uma opção acabar com a janela de escolhas aberta, a tela avisa e não deixa vender." },
