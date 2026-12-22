@@ -21,6 +21,11 @@ const FRASES = {
     semInternet: "Sem internet, não deu para atualizar o pedido de conta. Confira a rede e toque de novo.",
     falhou: "Não deu para atualizar o pedido de conta agora. Toque de novo.",
   },
+  // Quem desfaz a entrega é o caixa: mandar "vá até o caixa" não serve.
+  desfazer: {
+    semInternet: "Sem internet, não deu para desfazer. Confira a rede e toque de novo.",
+    falhou: "Não deu para desfazer agora. Toque de novo.",
+  },
 };
 const MENSALIDADE =
   "O sistema está bloqueado pela mensalidade. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
@@ -30,7 +35,7 @@ const TECNICO = /permission denied|violates|policy|does not exist|syntax|null va
 
 /**
  * A recusa do banco como a tela mostra.
- * @param {"pedir"|"encerrar"} acao
+ * @param {"pedir"|"encerrar"|"desfazer"} acao
  */
 export function recusaDaConta(error, acao) {
   if (isErroDeRede(error)) return FRASES[acao].semInternet;

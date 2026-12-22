@@ -129,14 +129,33 @@ export function useMobilePage() {
     },
   });
 
+  // A comanda da folha saiu do caixa (paga, cancelada ou juntada em outro
+  // aparelho): a folha fecha com aviso, em vez de mostrar a conta paga como se
+  // ainda estivesse aberta. Só vale para a que já foi vista na lista, porque a que
+  // acabou de ser lançada pode demorar a chegar nela.
+  const daFolha = detalheVisible ? detalheComanda?.id ?? null : null;
+  const daFolhaNaLista = daFolha !== null && abertas.some((o) => o.id === daFolha);
+  const vistaNaLista = useRef(null);
+  useEffect(() => {
+    if (daFolhaNaLista) { vistaNaLista.current = daFolha; return; }
+    if (daFolha === null || vistaNaLista.current !== daFolha) return;
+    vistaNaLista.current = null;
+    setToast(`${fmtComanda(detalheComanda.comanda)} foi fechada no caixa.`);
+    depois(() => setToast(""), 4000);
+    fecharDetalhe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daFolha, daFolhaNaLista]);
+
   // Comanda "em edição" (para a trava): a que está aberta em detalhe, ou
-  // a que o garçom está digitando no fluxo de lançamento. Com a conta pedida, a
-  // folha aberta deixa de segurar a comanda: é a hora de o caixa entrar nela, e
-  // o celular costuma ir para o bolso com a folha aberta. O que a folha ainda
-  // faz ali (excluir item) o banco confere sozinho.
+  // a que o garçom está digitando no fluxo de lançamento. A folha da comanda que
+  // já pediu a conta não a segura mais, nem depois de o caixa marcar Conta
+  // entregue: é a hora de ele entrar nela para cobrar, e o celular costuma ir
+  // para o bolso com a folha aberta. A exceção é a janela de excluir item, que
+  // muda o total: enquanto ela está aberta, a comanda fica segura.
+  const [excluindoItem, setExcluindoItem] = useState(false);
   const naFolha = detalheComanda ? mapa[String(detalheComanda.comanda)] ?? detalheComanda : null;
   const comandaEmEdicao = naFolha
-    ? contaPedida.contas[naFolha.id] ? null : naFolha
+    ? contaPedida.jaPediu(naFolha.id) && !excluindoItem ? null : naFolha
     : aba === "pedido" && lancComanda.trim()
     ? mapa[lancComanda.trim()]
     : null;
@@ -471,6 +490,6 @@ export function useMobilePage() {
     emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty,
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
-    fecharSeletorEscolhas, gruposPorProduto, contaPedida,
+    fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
   };
 }

@@ -1,14 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { LuCheck, LuReceipt, LuWifiOff } from "react-icons/lu";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import {
   itensDepoisDoPedido, quandoPediu, textoItensDepois, PEDIR_SEM_INTERNET,
 } from "@/features/contaPedida/regras/contaPedida";
+import { useToqueRepetido } from "@/features/contaPedida/hooks/useToqueRepetido";
 import "./ContaDaComanda.css";
-
-// O botão troca de sentido no mesmo lugar: o segundo toque de um toque repetido
-// cancelaria o que acabou de ser pedido (ou pediria de novo o que foi cancelado).
-const TOQUE_REPETIDO_MS = 800;
 
 /**
  * Pedir a conta, na folha da comanda do celular (rodada 252).
@@ -22,16 +19,12 @@ const TOQUE_REPETIDO_MS = 800;
 export default function ContaDaComanda({ items, pedido, disponivel, semInternet, onPedir, onCancelar, onEntregar }) {
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
-  const pedidoNaTela = useRef(pedido?.id);
-  const trocouEm = useRef(0);
-  useLayoutEffect(() => {
-    if (pedidoNaTela.current === pedido?.id) return;
-    pedidoNaTela.current = pedido?.id;
-    trocouEm.current = Date.now();
-  }, [pedido?.id]);
+  // O botão troca de sentido no mesmo lugar: o segundo toque de um toque repetido
+  // cancelaria o que acabou de ser pedido (ou pediria de novo o que foi cancelado).
+  const acabouDeTrocar = useToqueRepetido(pedido?.id);
 
   const tocar = async (acao) => {
-    if (ocupado || Date.now() - trocouEm.current < TOQUE_REPETIDO_MS) return;
+    if (ocupado || acabouDeTrocar()) return;
     setOcupado(true);
     setErro("");
     const { error } = await acao();

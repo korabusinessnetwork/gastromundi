@@ -90,10 +90,18 @@ hora quem está esperando e há quanto tempo (rodada 252).
   sai com ela. O pagamento não passa por nada do pedido de conta, então nada dele segura uma venda.
 - **"Conta entregue" tira o destaque sem fechar a comanda.** É de quem tem a Frente de Caixa. Cancelar o pedido é de
   qualquer pessoa que tira pedidos.
+- **Toque errado em "Conta entregue" tem volta.** No computador, o aviso "Conta entregue, Comanda 7." fica uns
+  segundos com o botão Desfazer. Desfazer é um pedido novo: a comanda volta para a lista com o tempo contando de agora
+  e o nome de quem desfez. E, por um instante depois que a lista de quem espera muda, o toque em "Conta entregue" não
+  vale, para o segundo toque não tirar o destaque da mesa seguinte.
 - **Item lançado depois do pedido não tira o destaque:** o cartão passa a dizer "+2 itens depois do pedido", para o
   caixa não entregar a conta antiga.
-- **A comanda travada por outro aparelho também pode pedir a conta**, porque o aviso não mexe nela. E, com a conta
-  pedida, a folha aberta no celular deixa de segurar a comanda, para o caixa conseguir entrar e cobrar.
+- **A comanda travada por outro aparelho também pode pedir a conta**, porque o aviso não mexe nela. E a folha da
+  comanda que já pediu a conta não a segura mais, nem depois de "Conta entregue", para o caixa conseguir entrar e
+  cobrar. A exceção é a janela de excluir item, que muda o total: enquanto ela está aberta, a comanda fica segura. Se
+  o caixa entrou antes, a janela fecha e a folha diz por quê.
+- **Comanda fechada no caixa fecha a folha** que estava aberta no celular, com o aviso "Comanda 7 foi fechada no
+  caixa.".
 - **Sem internet não há aviso.** O pedido nunca vai para a fila de vendas: a tela diz para ir ao caixa.
 - Não têm conta para pedir: comanda sem item ativo e comanda do delivery.
 - O pedido fica guardado com quem pediu, quem encerrou, a hora e como terminou (`pedidos_de_conta`, migration

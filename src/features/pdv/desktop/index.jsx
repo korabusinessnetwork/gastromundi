@@ -36,6 +36,7 @@ import { ehGerencia } from "@/constants/roles";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
 import { pediramNaFrente, textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
+import AvisoContaEntregue from "@/features/contaPedida/componentes/AvisoContaEntregue";
 import { assinarEstadoDoSom, lerPreferenciaDeAvisos, tocarBipPedido } from "@/features/delivery/regras/deliveryAlertas";
 
 export default function PDVView({ notify }) {
@@ -61,7 +62,7 @@ export default function PDVView({ notify }) {
   // Rodada 252: as mesas que pediram a conta pelo celular do garçom. O aviso é o
   // que some sozinho, com o som que o sistema já tem. Quem está cobrando não é
   // interrompido: vê o destaque ao voltar para a lista.
-  const { contas, entregarConta } = useContasPedidas({
+  const { contas, entregarConta, desfazerEntrega } = useContasPedidas({
     aoChegar: (comandas) => {
       if (mode === "checkout") return;
       notify?.(textoDoAviso(comandas));
@@ -70,9 +71,18 @@ export default function PDVView({ notify }) {
   });
   // O navegador só toca som depois de um toque na página: o primeiro libera.
   useEffect(() => assinarEstadoDoSom(() => {}), []);
+  // A comanda que saiu da lista de quem espera, enquanto dá para desfazer. Só na
+  // lista e no mapa: quem abriu uma comanda ou está cobrando não leva o aviso.
+  const [entregueId, setEntregueId] = useState(null);
+  const contaEntregue = emPainel && entregueId ? abertas.find((o) => o.id === entregueId && !contas[o.id]) : null;
   const handleContaEntregue = async (comanda) => {
     const { error } = await entregarConta(contas[comanda.id]);
-    notify?.(error ? error.message : `Conta entregue, ${fmtComanda(comanda.comanda)}.`, error ? "err" : "ok");
+    if (error) notify?.(error.message, "err");
+    else setEntregueId(comanda.id);
+  };
+  const handleDesfazerEntrega = async (comanda) => {
+    const { error } = await desfazerEntrega(comanda);
+    notify?.(error ? error.message : `Desfeito. ${fmtComanda(comanda.comanda)} voltou para a lista de quem pediu a conta.`, error ? "err" : "ok");
   };
 
   // O que a tela tem como aberto pode não estar: `caixaPorAbrir` é o caixa que o
@@ -369,6 +379,8 @@ export default function PDVView({ notify }) {
           />
         )}
       </div>
+
+      <AvisoContaEntregue comanda={contaEntregue} onDesfazer={handleDesfazerEntrega} onSumir={() => setEntregueId(null)} />
 
       {/* Só no painel: no pagamento quem fala é a tela da venda concluída. */}
       {emPainel && guia.parabens && (

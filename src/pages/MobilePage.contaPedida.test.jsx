@@ -15,10 +15,18 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mock.supabase };
 });
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
-const trava = vi.hoisted(() => ({ comandas: [], bloqueio: null }));
-vi.mock("@/hooks/useTravaComanda", () => ({
-  useTravaComanda: (comanda) => { trava.comandas.push(comanda?.id ?? null); return { bloqueio: trava.bloqueio }; },
-}));
+// `real`: a trava é o gancho de verdade, sobre as funções do contexto.
+const trava = vi.hoisted(() => ({ comandas: [], bloqueio: null, real: false }));
+vi.mock("@/hooks/useTravaComanda", async (original) => {
+  const { useTravaComanda: deVerdade } = await original();
+  return {
+    useTravaComanda: (comanda, ativo) => {
+      trava.comandas.push(comanda?.id ?? null);
+      const resposta = deVerdade(trava.real ? comanda : null, ativo);
+      return trava.real ? resposta : { bloqueio: trava.bloqueio };
+    },
+  };
+});
 
 import { setAppMock } from "@/test/mockApp";
 import { pausarTempoReal, retomarTempoReal } from "@/lib/dados/tempoReal";
@@ -67,6 +75,7 @@ beforeEach(() => {
   mock.supabase.auth.getSession.mockImplementation(() => Promise.resolve({ data: { session: { access_token: TOKEN } } }));
   trava.comandas = [];
   trava.bloqueio = null;
+  trava.real = false;
   agora = Date.parse("2026-12-23T00:14:30Z");
   vi.spyOn(Date, "now").mockImplementation(() => agora);
 });
@@ -168,13 +177,124 @@ describe("o garçom pede a conta", () => {
     expect(screen.queryByText(/a conta/)).not.toBeInTheDocument();
   });
 
-  it("a comanda que o caixa fechou com a folha aberta deixa de oferecer o pedido", async () => {
+});
+
+// Ajuste 1 da revisão da rodada 252: a trava aqui é a de verdade.
+describe("a folha aberta não atrapalha quem vai cobrar", () => {
+  const folha = () => screen.queryByRole("dialog", { name: "Detalhe de Comanda 7" });
+  const mudar = (extra) => { app = setAppMock({ ...app, ...extra }); return act(async () => reler.atual()); };
+  const chegaDoBanco = async (linha) => {
+    await waitFor(() => expect(mock.supabase.channel.mock.calls.map(([n]) => n)).toContain(CANAL));
+    await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: linha }); });
+  };
+  const entregue = pedido({ encerrado_em: "2026-12-23T00:15:00Z" });
+  const travas = () => app.adquirirTrava.mock.calls.map(([id]) => id);
+  const abrirExcluir = () => clicar("Excluir Chope");
+  const janela = () => screen.queryByRole("dialog", { name: "Excluir item" });
+
+  beforeEach(() => { trava.real = true; });
+
+  it("depois de Conta entregue no caixa, a folha não volta a segurar a comanda, nem ao ser aberta de novo", async () => {
+    mock.supabase.setRpcResult("pedir_conta", { data: pedido(), error: null });
     await montar();
     await abrirFolha();
+    expect(travas()).toEqual(["ORDEM7"]);
+    await clicar("Pedir a conta");
+    expect(app.liberarTrava.mock.calls).toEqual([["ORDEM7"]]);
+    await chegaDoBanco(entregue);
     expect(screen.getByRole("button", { name: "Pedir a conta" })).toBeInTheDocument();
-    setAppMock({ ...app, pending: [] });
-    act(() => reler.atual());
-    expect(screen.queryByRole("button", { name: "Pedir a conta" })).not.toBeInTheDocument();
+    expect(travas()).toEqual(["ORDEM7"]);
+    await clicar("Fechar");
+    await clicar(/Comanda 7/);
+    expect(travas()).toEqual(["ORDEM7"]);
+  });
+
+  it("entregue com o tempo real fora do ar (o pedido só some da lista relida), também não", async () => {
+    await montar({ pedidos: [pedido()] });
+    await abrirFolha();
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [], error: null });
+    await act(async () => { globalThis.dispatchEvent(new Event("kora:tempo-real-voltou")); });
+    expect(screen.getByRole("button", { name: "Pedir a conta" })).toBeInTheDocument();
+    expect(travas()).toEqual([]);
+  });
+
+  it("o caixa que toca em Conta entregue no próprio celular não barra o computador", async () => {
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: entregue, error: null });
+    await montar({ currentUser: CAIXA, pedidos: [pedido()] });
+    await abrirFolha();
+    await clicar("Conta entregue");
+    expect(screen.queryByText(/Conta pedida/)).not.toBeInTheDocument();
+    expect(travas()).toEqual([]);
+  });
+
+  it("a comanda que nunca pediu a conta continua segura enquanto a folha está aberta", async () => {
+    await montar({ pedidos: [pedido({ id: "p9", comanda_id: "ORDEM9" })], pending: [comanda(), comanda({ id: "ORDEM9", comanda: "9" })] });
+    await abrirFolha();
+    expect(travas()).toEqual(["ORDEM7"]);
+    expect(app.liberarTrava).not.toHaveBeenCalled();
+  });
+
+  it("com a conta pedida, a janela de excluir item segura a comanda só enquanto está aberta", async () => {
+    await montar({ pedidos: [pedido()] });
+    await abrirFolha();
+    expect(travas()).toEqual([]);
+    await abrirExcluir();
+    expect(travas()).toEqual(["ORDEM7"]);
+    await clicar("Cancelar");
+    expect(app.liberarTrava.mock.calls).toEqual([["ORDEM7"]]);
+  });
+
+  it("se o caixa entrou antes, a janela de excluir fecha, diz por quê e nada é cancelado", async () => {
+    await montar({ pedidos: [pedido()], adquirirTrava: vi.fn(() => Promise.resolve({ ok: false, nome: "Caio", desde: null })) });
+    await abrirFolha();
+    await abrirExcluir();
+    expect(janela()).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("O item não foi excluído, porque Caio abriu a comanda. Tente de novo quando ela for liberada.");
+    expect(app.cancelarItensComSenha).not.toHaveBeenCalled();
+    expect(folha()).toBeInTheDocument();
+  });
+
+  it("o caixa que entra com a janela já aberta também a fecha, e o recado sai ao tentar de novo", async () => {
+    await montar({ pedidos: [pedido()] });
+    await abrirFolha();
+    await abrirExcluir();
+    const doCaio = { editando_por: "caio.ap-outro", editando_nome: "Caio", editando_desde: "2026-12-23T00:14:20Z" };
+    await mudar({ pending: [comanda(doCaio)] });
+    expect(janela()).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("O item não foi excluído, porque Caio abriu a comanda.");
+    expect(screen.queryByRole("button", { name: "Excluir Chope" })).not.toBeInTheDocument();
+    await mudar({ pending: [comanda()] });
+    await abrirExcluir();
+    expect(janela()).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("a comanda cobrada com a folha aberta fecha a folha com aviso, sem dizer que está em uso", async () => {
+    await montar({ pedidos: [pedido()], adquirirTrava: vi.fn(() => Promise.resolve({ ok: false, nome: "outra pessoa", desde: null })) });
+    await abrirFolha();
+    expect(screen.getByText("Conta pedida às 21:14")).toBeInTheDocument();
+    await mudar({ pending: [] });
+    expect(folha()).not.toBeInTheDocument();
+    expect(screen.getByText("Comanda 7 foi fechada no caixa.")).toBeInTheDocument();
+    expect(screen.queryByText(/Em uso/)).not.toBeInTheDocument();
+    expect(travas()).toEqual([]);
+  });
+
+  it("outra comanda aberta com o mesmo número não entra no lugar da que foi cobrada", async () => {
+    await montar({ pedidos: [pedido()] });
+    await abrirFolha();
+    await mudar({ pending: [comanda({ id: "ORDEM7B", garcom: "Gabi" })] });
+    expect(folha()).not.toBeInTheDocument();
+    expect(screen.getByText("Comanda 7 foi fechada no caixa.")).toBeInTheDocument();
+  });
+
+  it("sem a migration e sem internet, a folha continua a de antes", async () => {
+    mock.supabase.setTableError("pedidos_de_conta", { code: "PGRST205", message: "Could not find the table" });
+    await montar();
+    await abrirFolha();
+    await mudar({ redeOnline: false });
+    expect(folha()).toBeInTheDocument();
+    expect(screen.queryByText(/a conta/)).not.toBeInTheDocument();
   });
 });
 
@@ -220,7 +340,7 @@ describe("o destaque no celular do caixa e do gerente", () => {
     await montar({ currentUser: CAIXA });
     fireEvent.click(screen.getByRole("tab", { name: /Mais/ }));
     await clicar(/Caixa e cobrança/);
-    await screen.findByText("PDV rápido");
+    await screen.findByText("PDV rápido", {}, { timeout: 4000 }); // a tela chega por carga à parte
     await chega();
     expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /1 pediu a conta/ })).toBeInTheDocument();

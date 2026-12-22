@@ -370,3 +370,31 @@ describe("registro de atividade do garçom no celular", () => {
     }
   });
 });
+
+// Ajuste 1 da revisão da rodada 252: a folha da comanda que saiu do caixa.
+describe("a folha da comanda que saiu do caixa", () => {
+  const SETE = { id: "ordem7", comanda: "7", status: "open", items: [], total: 0 };
+
+  it("a que acabou de ser lançada e ainda não chegou na lista continua aberta; depois de vista, fecha com aviso", () => {
+    const r = montar();
+    act(() => r.result.current.abrirDetalhe(SETE));
+    r.rerender();
+    expect(r.result.current).toMatchObject({ detalheVisible: true, toast: "" });
+    setAppMock(appDoGarcom({ pending: [SETE] }));
+    r.rerender();
+    expect(r.result.current).toMatchObject({ detalheVisible: true, toast: "" });
+    setAppMock(appDoGarcom({ pending: [] }));
+    r.rerender();
+    expect(r.result.current).toMatchObject({ detalheVisible: false, toast: "Comanda 7 foi fechada no caixa." });
+  });
+
+  it("folha que a pessoa já fechou não avisa nada", () => {
+    setAppMock(appDoGarcom({ pending: [SETE] }));
+    const r = montar();
+    act(() => r.result.current.abrirDetalhe(SETE));
+    act(() => r.result.current.fecharDetalhe());
+    setAppMock(appDoGarcom({ pending: [] }));
+    r.rerender();
+    expect(r.result.current.toast).toBe("");
+  });
+});

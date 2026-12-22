@@ -10,7 +10,7 @@ esperando nem há quanto tempo. O que muda:
 - **Na Frente de Caixa do computador**, a comanda que pediu a conta sai do lugar do número e vai para o começo, em
   destaque, com "Pediu a conta há 3 min" e "Bruno avisou", quem espera há mais tempo primeiro. Vale na Lista, em
   Comandas abertas, na busca e no Mapa das mesas. O cabeçalho conta ("6 comandas em aberto · 2 pediram a conta"). O
-  botão **Conta entregue**, colado no cartão, tira o destaque sem fechar a comanda.
+  botão **Conta entregue**, colado no cartão, tira o destaque sem fechar a comanda, e o aviso dele traz **Desfazer**.
 - **O aviso** é o que já existe e some sozinho ("Comanda 7 pediu a conta."), com o bipe que o sistema já tem. Na tela
   de pagamento não aparece nem toca nada.
 - **No celular do caixa e do gerente**: o mesmo destaque na aba Comandas e na Frente de Caixa aberta em tela
@@ -53,9 +53,11 @@ esperando nem há quanto tempo. O que muda:
   - **"+2 itens depois do pedido" compara com o que o banco anotou na hora** (`itens_no_pedido`, uid e quantidade), e
     não com a hora do lançamento, que é a do relógio de cada celular. A soma de unidades numa linha que já existia
     (transferência) também conta; cancelar não conta.
-  - **Com a conta pedida, a folha aberta no celular deixa de segurar a comanda.** A trava de edição renova enquanto a
-    folha está aberta: o garçom pediria a conta, guardaria o celular, e o caixa leria "em uso por Bruno" justamente na
-    comanda que o sistema mandou cobrar. O que a folha ainda faz ali é excluir item, que o banco confere sozinho.
+  - **A folha da comanda que já pediu a conta deixa de segurá-la.** A trava de edição renova enquanto a folha está
+    aberta: o garçom pediria a conta, guardaria o celular, e o caixa leria "em uso por Bruno" justamente na comanda que
+    o sistema mandou cobrar. Vale também depois de Conta entregue (ajuste 1). O que a folha ainda faz ali é excluir
+    item, e a janela dessa ação segura a comanda enquanto está aberta, porque muda o total: o banco confere a senha e o
+    item, mas não a trava.
   - **Comanda travada por outro aparelho pode pedir a conta**, porque o aviso não mexe nela.
   - **A forma de pagamento e a divisão ficaram para depois.** Caberiam sem tirar o caminho de um toque (como
     respostas opcionais depois da confirmação), mas pedem coluna e função próprias, e o problema do dono, saber quem
@@ -66,8 +68,9 @@ esperando nem há quanto tempo. O que muda:
   - **O som é o bipe do aviso de pedido do delivery**, o único que o sistema tem, e obedece à mesma preferência deste
     computador. Só na Frente de Caixa. Nada de som foi criado.
   - **O garçom não recebe aviso do pedido dos outros**: quem cobra é que precisa saber. O destaque na lista ele vê.
-  - **Toque repetido não cancela.** O botão troca de sentido no mesmo lugar, então por 0,8 s depois da troca o toque
-    é ignorado.
+  - **Toque repetido não cancela, nem atende a mesa errada.** No celular o botão troca de sentido no mesmo lugar, e no
+    computador o "Conta entregue" da mesa seguinte toma o lugar do anterior: por 0,8 s depois da troca o toque nele é
+    ignorado.
   - **Sem registro em Atividades.** A própria tabela guarda quem pediu, quem encerrou, a hora e como terminou.
 
 **Por que é intuitivo.** O botão diz o que a mesa acabou de falar, fica na folha que o garçom já abre, e um toque
@@ -129,19 +132,22 @@ nela. Sem internet não há botão que falhe: a tela diz para ir ao caixa.
 13. Sem internet a tela manda ir ao caixa, nada vai para a fila de vendas, e nada fica marcado como pedido. Prova:
     "sem internet, no lugar do botão..." no celular; "sem internet não tenta..." e "a internet que cai no meio..." no
     gancho.
-14. Sem a migration nada aparece, nenhum canal abre e nada insiste. Prova: "sem a migration" no PDV e no celular;
-    "sem a tabela..." no gancho.
+14. Sem a migration nada aparece, com ou sem internet, nenhum canal abre e nada insiste. Prova: "sem a migration" no
+    PDV e no celular; "sem a tabela..." no gancho. Ressalva: o app aberto já sem internet, antes de a migration entrar,
+    ainda não ouviu do banco se a tabela existe, e mostra a frase de ir ao caixa.
 15. Comanda vazia, só com item cancelado, do delivery, fechada ou inexistente não têm conta para pedir, na tela e no
     banco. Prova: "não tem conta para pedir" no celular; bloco 6 do cenário 142.
 16. Comanda travada por outro aparelho pode pedir; com a conta pedida, a folha aberta não segura a comanda. Prova: os
-    dois testes de mesmo nome em `MobilePage.contaPedida.test.jsx`.
-17. Toque repetido não cancela o pedido, e dois toques em Conta entregue mandam um só. Prova: "toque repetido não
-    cancela..." e "dois toques em Conta entregue...".
+    dois testes de mesmo nome em `MobilePage.contaPedida.test.jsx`, e os critérios 21 e 22.
+17. Toque repetido não cancela o pedido, e dois toques em Conta entregue mandam um só, também quando o segundo vem
+    depois da resposta. Prova: "toque repetido não cancela...", "dois toques em Conta entregue..." e o critério 24.
 18. Um estabelecimento não pede, não encerra, não lê e não descobre a comanda do outro. Prova: bloco 7 do cenário 142.
 19. Troca de login na mesma aba: a lista do login de outro estabelecimento não entra na tela, o pedido não sai com o
     login de quem entrou, e a resposta atrasada não escreve na tela dele. Prova: "troca de login na mesma aba".
 20. A migration aplica duas vezes sem erro e chega aos outros aparelhos nos dois modos do tempo real. Prova: "a
     migration 20270312_pedir_a_conta aplica de novo sem erro"; bloco 8 do cenário 142.
+
+Os critérios 21 a 27 estão na seção "Ajuste 1 da revisão".
 
 ## 6. Edge cases
 - **Conta paga no mesmo instante do pedido**: o pedido nasce sem comanda, nenhuma tela o mostra, e o próximo pedido o
@@ -158,8 +164,8 @@ nela. Sem internet não há botão que falhe: a tela diz para ir ao caixa.
 - **Relógio do aparelho errado**: o "há 3 min" erra junto, porque a hora do pedido é a do banco. Relógio atrasado mostra
   "Pediu a conta agora". A ordem da lista não depende do aparelho.
 - **App aberto sem internet**: o destaque não vai na cópia guardada, e aparece quando a internet volta.
-- **O cartão novo entra em cima e empurra a grade** enquanto o caixa mira outro número: o toque errado abre uma
-  comanda, e não cobra nada.
+- **O cartão novo entra em cima e empurra a grade** enquanto o caixa mira outro número: o toque errado abre outra
+  comanda, e não cobra nada. Se cair num "Conta entregue" que acabou de nascer ali, não vale (0,8 s).
 - **Comanda com nome** ("Mesa VIP"), que não aparece na grade numerada, aparece na faixa de quem pediu a conta.
 
 ## 7. Ordem segura de publicação
@@ -196,8 +202,14 @@ ser a de antes ao recarregar. Nenhuma outra tabela é tocada.
 5. **Tempo entre pedir e receber a conta**: os dados ficam guardados (o pedido, o desfecho e a saída da comanda em
    `comandas_arquivadas`), e nenhum relatório lê ainda. A tabela não tem limpeza; cresce uma linha pequena por pedido.
 6. **Defeito antigo, não tocado:** a folha da comanda aberta no celular segura a trava enquanto estiver aberta, mesmo
-   sem ninguém editando, e o caixa lê "em uso". Esta rodada só solta a trava quando a conta foi pedida. Correção
-   sugerida: a folha pegar a trava só ao excluir item ou adicionar.
+   sem ninguém editando, e o caixa lê "em uso". Esta rodada só solta a trava da comanda que já pediu a conta. Soltar em
+   todas muda o que o dono pediu na trava ("enquanto um está com a comanda aberta, o outro não mexe",
+   `memory/bugs.md`), então a decisão é dele. Correção sugerida: a folha pegar a trava só ao excluir item ou adicionar.
+   Enquanto isso, o celular que recarrega o app depois de Conta entregue e abre a folha de novo volta a segurar: a
+   lembrança de que a conta foi pedida é da tela aberta.
+7. **Desfazer é um pedido novo.** O tempo recomeça, o nome passa a ser o de quem desfez, e "+N itens depois do pedido"
+   conta dali. Devolver o pedido como estava pede uma função no banco que copie a hora, o nome e os itens do pedido que
+   a mesma pessoa acabou de encerrar, com índice próprio. Fica para quando fizer falta.
 
 ## Resultado do build (2026-12-22)
 20 de 20 critérios em sim. Vistos falhando antes, pelo motivo certo: no cenário 142, sem a migration, "relation
@@ -220,3 +232,67 @@ As telas foram conferidas por imagem, em 1280 px e em 380 px, com dados de demon
 os testes não viam: o botão Pedir a conta saía com três vezes a altura, o selo quebrava em três linhas no cartão, e o
 cartão mais alto esticava os números livres ao lado (por isso quem pediu a conta tem faixa própria). Migration ainda não
 aplicada no Supabase.
+
+## Ajuste 1 da revisão (2026-12-22)
+A revisão independente pediu cinco correções, duas delas obrigatórias. As cinco foram confirmadas no código, com teste
+falhando antes, e feitas. A migration, o cenário 142 e a guarda SQL não mudaram.
+
+**O que mudou**
+1. **A trava não volta depois de "Conta entregue"** (obrigatório). O gancho passa a lembrar as comandas que já pediram a
+   conta com a tela aberta (`jaPediu`), e a folha delas não pede mais a trava: nem quando o caixa entrega pelo
+   computador, nem quando entrega pela folha do próprio celular, nem ao fechar e abrir a folha de novo, nem quando o
+   pedido só some da lista relida porque o tempo real estava fora do ar. A comanda que nunca pediu a conta continua
+   segura enquanto a folha está aberta, como o dono pediu na trava.
+2. **O segundo toque em "Conta entregue" não atende a mesa seguinte** (obrigatório). A guarda de 0,8 s que o celular já
+   tinha virou o gancho `useToqueRepetido`, e no computador ela mora na `ComandaGrid`, porque o botão que toma o lugar é
+   outro componente. Vale quando alguém entra ou sai da lista de quem espera, na grade, em Comandas abertas e na busca.
+   Além dela, o aviso "Conta entregue, Comanda 7." ganhou **Desfazer**, que fica 8 s embaixo, no centro, sem empurrar os
+   cartões, e só na lista e no mapa.
+3. **A folha da comanda fechada no caixa** fecha sozinha, com "Comanda 7 foi fechada no caixa.". Não fecha a que acabou
+   de ser lançada e ainda não chegou na lista, e outra comanda aberta com o mesmo número não toma o lugar dela.
+4. **Excluir item durante a cobrança.** A janela de excluir segura a comanda enquanto está aberta. Se o caixa entrou
+   antes, ela fecha, e a folha diz "O item não foi excluído, porque Caio abriu a comanda. Tente de novo quando ela for
+   liberada.". O recado fica na folha, e não no aviso do alto, que a folha cobre.
+5. **Sem a migration e sem internet** a folha não fala mais do recurso: o gancho guarda que o banco respondeu que a
+   tabela não existe.
+
+**Por que é intuitivo.** O engano se resolve onde aconteceu, com a palavra que todo mundo conhece (Desfazer) e um botão
+grande, em vez de um caminho escondido no celular. A folha que fechou diz o motivo em uma frase, e a que não deixou
+excluir diz quem entrou e o que fazer.
+
+**Critérios novos**
+21. Depois de Conta entregue, a folha aberta ou reaberta não volta a segurar a comanda, com a trava de verdade no teste.
+    Prova: "depois de Conta entregue no caixa..." e "entregue com o tempo real fora do ar..." em
+    `MobilePage.contaPedida.test.jsx`; "jaPediu continua valendo..." no gancho.
+22. O caixa que entrega pela folha do próprio celular não barra o computador, e a comanda que nunca pediu a conta
+    continua segura. Prova: "o caixa que toca em Conta entregue no próprio celular..." e "a comanda que nunca pediu...".
+23. A janela de excluir item segura a comanda só enquanto está aberta; se outro aparelho entrou, ela fecha, a folha diz
+    por quê e nada é cancelado. Prova: "com a conta pedida, a janela de excluir...", "se o caixa entrou antes..." e "o
+    caixa que entra com a janela já aberta...".
+24. Por 0,8 s depois que a lista de quem espera muda, Conta entregue não vale, na grade e em Comandas abertas; depois
+    vale. Prova: "por um instante depois que a lista muda..." em `ComandaGrid.test.jsx`; "o segundo toque não tira o
+    destaque da mesa seguinte..." em `PDVView.contaPedida.test.jsx`.
+25. Desfazer devolve a comanda para quem espera a conta, uma vez só mesmo com toque repetido; a falha diz por quê, com
+    frase de quem está no caixa, e o botão continua lá; o aviso some sozinho e não acompanha quem abre uma comanda.
+    Prova: "toque errado em Conta entregue" no PDV; `AvisoContaEntregue.test.jsx`; "desfazer a entrega..." no gancho.
+26. A comanda que sai do caixa fecha a folha com aviso, sem dizer que está em uso e sem pedir trava. Prova: "a comanda
+    cobrada com a folha aberta..." e "outra comanda aberta com o mesmo número..." no celular; "a folha da comanda que
+    saiu do caixa" em `useMobilePage.test.jsx`.
+27. Banco sem a tabela e internet fora: a folha é a de antes. Prova: "sem a migration e sem internet..." no celular;
+    "sem a tabela, a internet que cai depois..." no gancho.
+
+**Arquivos novos:** `src/features/contaPedida/hooks/useToqueRepetido.js` e
+`src/features/contaPedida/componentes/AvisoContaEntregue.jsx`, com `.css` e teste.
+
+**Resíduo novo:** a janela de excluir item esquecida aberta no bolso segura a comanda, como qualquer edição. O que ficou
+de fora está na seção 8, pontos 6 e 7.
+
+**Resultado.** 27 testes novos (um deles no lugar de um antigo, que não via o defeito por trocar a trava por um mock).
+Vistos falhando antes pelo motivo certo: `adquirirTrava` chamada duas vezes para a mesma comanda, `encerrar` mandado
+para p7 e depois p9 com dois toques, a folha da comanda cobrada ainda aberta, a janela de excluir aberta com o caixa
+dentro, e `semInternet` verdadeiro num banco sem a tabela. `npm run lint` sem erro; `npm test` 636 arquivos e 10057
+testes, verde; `npm run build` limpo; `npm run cenarios-banco` 2203 conferências, 0 falhas.
+
+No Chrome, com o CSS real, em 1200 px (temas escuro e claro) e em 380 px: dois toques no mesmo ponto da tela, com o
+botão da comanda seguinte já embaixo do segundo, encerraram um pedido só; Desfazer trouxe a comanda de volta. A imagem
+corrigiu a largura do aviso, que passava da tela do celular. Migration ainda não aplicada no Supabase.

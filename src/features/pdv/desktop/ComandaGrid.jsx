@@ -10,6 +10,7 @@ import { tempoDaComanda } from "@/features/comandas/regras/tempoDaComanda";
 import { comandasQuePediram, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
 import SeloContaPedida from "@/features/contaPedida/componentes/SeloContaPedida";
 import BotaoContaEntregue from "@/features/contaPedida/componentes/BotaoContaEntregue";
+import { useToqueRepetido } from "@/features/contaPedida/hooks/useToqueRepetido";
 
 const TOTAL = 1000;
 const PAGE  = 50;
@@ -40,6 +41,15 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
   const { width } = useResponsive();
   const sz = getSizes(width);
   const [limite, setLimite] = useState(PAGE);
+
+  // Quem pediu a conta sai do lugar do número e vai para o começo, quem espera há
+  // mais tempo primeiro. Quando alguém entra ou sai dali, o "Conta entregue" da
+  // mesa seguinte cai onde estava o que a pessoa acabou de tocar, ou nasce onde
+  // havia um cartão: por um instante ele não vale, senão tiraria o destaque de
+  // uma mesa que continua esperando.
+  const pediram = comandasQuePediram(abertas ?? [], contas);
+  const acabouDeTrocar = useToqueRepetido(pediram.map(o => contas[o.id].id).join());
+  const entregarConta = (comanda) => (acabouDeTrocar() ? undefined : onContaEntregue(comanda));
 
   const mapa = {};
   (abertas ?? []).forEach(o => { mapa[String(o.comanda)] = o; });
@@ -143,7 +153,7 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
               const conta      = contas[order.id];
 
               return (
-                <ComConta key={order.id} conta={conta} comanda={order} onContaEntregue={onContaEntregue}>
+                <ComConta key={order.id} conta={conta} comanda={order} onContaEntregue={entregarConta}>
                 <button
                   onClick={() => onSelect(order)}
                   className={`comanda-grid__item-busca comanda-grid__item-busca--${estado}${conta ? " comanda-grid__item-busca--conta" : ""}`}
@@ -206,12 +216,11 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
   }
 
   // ── Modo normal: grid numerado ────────────────────────────────
-  // Quem pediu a conta sai do lugar do número e vai para uma faixa no começo, em
-  // grade própria, para o cartão mais alto não esticar os números ao lado. Vale
-  // também para a comanda com nome ("Mesa VIP"), que não tem lugar na numerada.
-  const pediram = comandasQuePediram(abertas ?? [], contas);
+  // Quem pediu a conta fica numa faixa no começo, em grade própria, para o cartão
+  // mais alto não esticar os números ao lado. Vale também para a comanda com nome
+  // ("Mesa VIP"), que não tem lugar na numerada.
   const cartao = (order, num, key) => (
-    <ComConta key={key} conta={contas[order?.id]} comanda={order} onContaEntregue={onContaEntregue}>
+    <ComConta key={key} conta={contas[order?.id]} comanda={order} onContaEntregue={entregarConta}>
       <ComandaCard
         num={num}
         order={order}

@@ -31,7 +31,7 @@ const CONFERIR_DEPOIS_DO_CANAL_MS = 12_000;
  * aberta: nunca para os que já estavam lá, nem para o que saiu deste aparelho.
  *
  * @param {{ aoChegar?: (comandas: object[]) => void }} [p]
- * @returns {{ contas: Record<string, object>, disponivel: boolean, semInternet: boolean, pedirConta: Function, cancelarConta: Function, entregarConta: Function }}
+ * @returns {{ contas: Record<string, object>, jaPediu: (comandaId: string) => boolean, disponivel: boolean, semInternet: boolean, pedirConta: Function, cancelarConta: Function, entregarConta: Function, desfazerEntrega: Function }}
  */
 export function useContasPedidas({ aoChegar } = {}) {
   const { currentUser } = useSessao();
@@ -40,6 +40,9 @@ export function useContasPedidas({ aoChegar } = {}) {
   const [pedidos, setPedidos] = useState({});
   const [disponivel, setDisponivel] = useState(false);
   const [leituraSemRede, setLeituraSemRede] = useState(false);
+  // O banco respondeu que não tem a tabela: a internet que cair depois não pode
+  // fazer a tela falar de um recurso que ele ainda não tem.
+  const [semTabela, setSemTabela] = useState(false);
   // Conta o que chegou por fora da leitura: ela pode ter saído do banco antes.
   const mudancas = useRef(0);
   const lerDeNovo = useRef(() => {});
@@ -67,7 +70,8 @@ export function useContasPedidas({ aoChegar } = {}) {
         setLeituraSemRede(isErroDeRede(resposta.error));
         // O caixa fica com a tela aberta o turno inteiro: a falha tenta de novo
         // sozinha. Sem a tabela, não insiste.
-        if (!semTabelaDeContas(resposta.error)) novaTentativa = setTimeout(ler, NOVA_TENTATIVA_MS);
+        if (semTabelaDeContas(resposta.error)) setSemTabela(true);
+        else novaTentativa = setTimeout(ler, NOVA_TENTATIVA_MS);
         return;
       }
       if (mudancas.current !== antes) {
@@ -77,6 +81,7 @@ export function useContasPedidas({ aoChegar } = {}) {
       conhecidos.current ??= new Set((resposta.data ?? []).map((p) => p.id));
       setPedidos(pedidosDaLista(resposta.data));
       setLeituraSemRede(false);
+      setSemTabela(false);
       setDisponivel(true);
     };
     ler();
@@ -104,6 +109,12 @@ export function useContasPedidas({ aoChegar } = {}) {
   }, [disponivel]);
 
   const contas = useMemo(() => contasDasComandas(pedidos, pending), [pedidos, pending]);
+  // As comandas que já pediram a conta com esta tela aberta, atendidas ou não.
+  // Não sai de `pedidos`: o que o caixa encerrou com o tempo real fora do ar só
+  // some da lista relida, sem dizer que existiu.
+  const jaPediram = useRef(new Set());
+  for (const id of Object.keys(contas)) jaPediram.current.add(id);
+  const jaPediu = (comandaId) => jaPediram.current.has(comandaId);
 
   const avisar = useFuncaoEstavel((comandas) => aoChegar?.(comandas));
   useEffect(() => {
@@ -138,7 +149,7 @@ export function useContasPedidas({ aoChegar } = {}) {
     return { error: null };
   };
 
-  const semInternet = redeOnline === false || (!disponivel && leituraSemRede);
+  const semInternet = !semTabela && (redeOnline === false || (!disponivel && leituraSemRede));
 
   // Nunca vai para a fila sem internet: o aviso que chegasse meia hora depois
   // chamaria o caixa para uma mesa que já pagou.
@@ -148,5 +159,8 @@ export function useContasPedidas({ aoChegar } = {}) {
   const cancelarConta = (pedido) => chamar("encerrar", () => encerrarPedidoDeConta(pedido.id, "cancelado"));
   const entregarConta = (pedido) => chamar("encerrar", () => encerrarPedidoDeConta(pedido.id, "entregue"));
 
-  return { contas, disponivel, semInternet, pedirConta, cancelarConta, entregarConta };
+  // Encerrado não volta a abrir: desfazer é pedir de novo, em nome de quem desfez.
+  const desfazerEntrega = (comanda) => chamar("desfazer", () => pedirContaNoBanco(comanda.id));
+
+  return { contas, jaPediu, disponivel, semInternet, pedirConta, cancelarConta, entregarConta, desfazerEntrega };
 }

@@ -21,7 +21,10 @@ import "./DetalheComandaSheet.css";
  * sessão do garçom, e guarda quem autorizou. O item não é apagado de fato:
  * fica cancelado (riscado) para a trilha de auditoria, igual ao PDV.
  * Com a comanda travada por outro dispositivo, a lixeira some (não dá pra
- * excluir o que outro está editando).
+ * excluir o que outro está editando). Se o outro entra com o pop-up já aberto,
+ * o pop-up fecha e a folha diz por quê: excluir ali mudaria o total no meio do
+ * pagamento. `onJanelaExcluir(aberta)` avisa o shell, que segura a comanda
+ * enquanto o pop-up está aberto.
  *
  * Fica sempre montado pelo shell — anima entrando/saindo conforme
  * `visivel`, sem desmontar no meio da transição de saída.
@@ -119,6 +122,7 @@ export default function DetalheComandaSheet({
   onFechar,
   onAdicionar,
   onExcluirItem,
+  onJanelaExcluir,
   travada,
   nomeTrava,
 }) {
@@ -134,6 +138,17 @@ export default function DetalheComandaSheet({
   // A recusa que não é da senha (sem internet, mensalidade, falha).
   const [erroGeral, setErroGeral] = useState("");
   const [verificando, setVerificando] = useState(false);
+  // Quem entrou na comanda com o pop-up aberto, para a folha contar.
+  const [interrompidoPor, setInterrompidoPor] = useState("");
+
+  const janelaExcluir = excluindo !== null;
+  useEffect(() => { onJanelaExcluir?.(janelaExcluir); }, [janelaExcluir, onJanelaExcluir]);
+  // Com a senha já a caminho do banco, espera a resposta.
+  useEffect(() => {
+    if (!janelaExcluir || !travada || verificando) return;
+    setExcluindo(null);
+    setInterrompidoPor(nomeTrava);
+  }, [janelaExcluir, travada, verificando, nomeTrava]);
 
   // Ao fechar a folha, descarta qualquer confirmação pela metade — abrir
   // outra comanda nunca herda o pop-up nem a senha digitada antes.
@@ -146,6 +161,7 @@ export default function DetalheComandaSheet({
       setSenhaErro("");
       setErroGeral("");
       setVerificando(false);
+      setInterrompidoPor("");
     }
   }, [visivel]);
 
@@ -162,6 +178,7 @@ export default function DetalheComandaSheet({
     setSenhaErro("");
     setErroGeral("");
     setVerificando(false);
+    setInterrompidoPor("");
   };
 
   const fecharExcluir = () => {
@@ -261,6 +278,11 @@ export default function DetalheComandaSheet({
             <LuLock aria-hidden="true" />
             Em uso por {nomeTrava}
           </div>
+        ) : null}
+        {interrompidoPor ? (
+          <p className="detalhe-comanda-sheet__interrompido" role="alert">
+            O item não foi excluído, porque {interrompidoPor} abriu a comanda. Tente de novo quando ela for liberada.
+          </p>
         ) : null}
 
         <ul className="detalhe-comanda-sheet__lista">

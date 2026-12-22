@@ -45,6 +45,8 @@ const pedido = (campos = {}) => ({
 });
 let notify;
 let app;
+let adiante; // quanto o relógio da tela andou, sem esperar de verdade
+const andar = (ms) => { adiante += ms; };
 
 async function montar(pedidos = []) {
   mock.supabase.setTableResult("pedidos_de_conta", { data: pedidos, error: null });
@@ -67,8 +69,11 @@ beforeEach(() => {
   mock.supabase.auth.getSession.mockImplementation(() => Promise.resolve({ data: { session: { access_token: TOKEN } } }));
   notify = vi.fn();
   som.ligado = true;
+  adiante = 0;
+  const relogio = Date.now.bind(Date);
+  vi.spyOn(Date, "now").mockImplementation(() => relogio() + adiante);
 });
-afterEach(() => { pausarTempoReal(); });
+afterEach(() => { pausarTempoReal(); vi.restoreAllMocks(); });
 
 describe("Frente de Caixa, mesa que pediu a conta", () => {
   it("ao abrir, quem já esperava está na frente e no cabeçalho, sem aviso nem som", async () => {
@@ -136,9 +141,10 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
     mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: pedido({ encerrado_em: new Date().toISOString() }), error: null });
     await montar([pedido()]);
     await screen.findByText(/1 pediu a conta/);
+    andar(1000);
     await clicar("Conta entregue, Comanda 7");
     expect(mock.supabase.rpc).toHaveBeenCalledWith("encerrar_pedido_de_conta", { p_pedido_id: "p7", p_desfecho: "entregue" });
-    expect(notify).toHaveBeenCalledWith("Conta entregue, Comanda 7.", "ok");
+    expect(screen.getByText("Conta entregue, Comanda 7.")).toBeInTheDocument();
     expect(screen.queryByText(/ediu a conta/)).not.toBeInTheDocument();
     expect(screen.getByText("2 comandas em aberto")).toBeInTheDocument();
     expect(app.removePending).not.toHaveBeenCalled();
@@ -148,9 +154,66 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
     mock.supabase.setRpcError("encerrar_pedido_de_conta", { code: "42501", message: "Só quem tem a Frente de Caixa marca a conta como entregue." });
     await montar([pedido()]);
     await screen.findByText(/1 pediu a conta/);
+    andar(1000);
     await clicar("Conta entregue, Comanda 7");
+    expect(screen.queryByRole("button", { name: /Desfazer/ })).not.toBeInTheDocument();
     expect(notify).toHaveBeenCalledWith("Só quem tem a Frente de Caixa marca a conta como entregue.", "err");
     expect(primeiroCartao()).toHaveTextContent("Pediu a conta");
+  });
+
+  describe("toque errado em Conta entregue (ajuste 1 da revisão)", () => {
+    const DUAS = [pedido(), pedido({ id: "p9", comanda_id: "ORDEM9", pedido_em: new Date(Date.now() - 65_000).toISOString() })];
+    const rpcs = (nome) => mock.supabase.calls.filter((c) => c.rpc === nome).map((c) => c.args[0]);
+    const primeiroBotao = () => screen.getAllByRole("button", { name: /^Conta entregue/ })[0];
+    const tocarNoPrimeiro = () => act(async () => { fireEvent.click(primeiroBotao()); });
+    async function entregarA7() {
+      mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: pedido({ encerrado_em: new Date().toISOString() }), error: null });
+      await montar(DUAS);
+      await screen.findByText(/2 pediram a conta/);
+      andar(1000);
+      await tocarNoPrimeiro();
+    }
+
+    it("o segundo toque não tira o destaque da mesa seguinte, que ficou no mesmo lugar", async () => {
+      await entregarA7();
+      expect(primeiroBotao()).toHaveAccessibleName("Conta entregue, Comanda 9");
+      await tocarNoPrimeiro();
+      expect(rpcs("encerrar_pedido_de_conta")).toEqual([{ p_pedido_id: "p7", p_desfecho: "entregue" }]);
+      expect(screen.getByText("2 comandas em aberto · 1 pediu a conta")).toBeInTheDocument();
+    });
+
+    it("Desfazer devolve a comanda para quem espera a conta, e o toque repetido nele não vale", async () => {
+      await entregarA7();
+      mock.supabase.setRpcResult("pedir_conta", { data: pedido({ id: "p7b", pedido_por: "Caio" }), error: null });
+      await clicar("Desfazer a entrega da conta, Comanda 7");
+      expect(rpcs("pedir_conta")).toEqual([]);
+      andar(1000);
+      await clicar("Desfazer a entrega da conta, Comanda 7");
+      expect(rpcs("pedir_conta")).toEqual([{ p_comanda_id: "ORDEM7" }]);
+      expect(screen.getByText("2 comandas em aberto · 2 pediram a conta")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Desfazer/ })).not.toBeInTheDocument();
+      expect(notify).toHaveBeenLastCalledWith("Desfeito. Comanda 7 voltou para a lista de quem pediu a conta.", "ok");
+    });
+
+    it("se não deu para desfazer, diz por quê e o botão continua lá", async () => {
+      await entregarA7();
+      mock.supabase.setRpcError("pedir_conta", { message: "TypeError: Failed to fetch" });
+      andar(1000);
+      await clicar("Desfazer a entrega da conta, Comanda 7");
+      expect(notify).toHaveBeenLastCalledWith("Sem internet, não deu para desfazer. Confira a rede e toque de novo.", "err");
+      expect(screen.getByRole("button", { name: "Desfazer a entrega da conta, Comanda 7" })).toBeEnabled();
+    });
+
+    it("quem abre uma comanda não leva o aviso junto, e ele não volta depois", async () => {
+      await entregarA7();
+      expect(screen.getByRole("button", { name: /Desfazer/ })).toBeInTheDocument();
+      fireEvent.click(primeiroCartao());
+      expect(document.querySelector(".pdv__titulo")).toHaveTextContent("Comanda 9");
+      expect(screen.queryByRole("button", { name: /Desfazer/ })).not.toBeInTheDocument();
+      await clicar("Voltar");
+      expect(primeiroCartao()).toHaveTextContent("Pediu a conta");
+      expect(screen.queryByRole("button", { name: /Desfazer/ })).not.toBeInTheDocument();
+    });
   });
 
   it("sem a migration, a Frente de Caixa é a de antes", async () => {

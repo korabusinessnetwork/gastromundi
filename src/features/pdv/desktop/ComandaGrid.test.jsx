@@ -133,6 +133,38 @@ describe("ComandaGrid, comanda que pediu a conta", () => {
     expect(botao).toBeEnabled();
   });
 
+  // Ajuste 1 da revisão da rodada 252: o cartão que sai ou chega troca o que
+  // está debaixo do dedo.
+  it.each([
+    ["na grade numerada", {}],
+    ["nas comandas abertas", { somenteAbertas: true }],
+  ])("%s, por um instante depois que a lista muda, Conta entregue não vale; depois vale", async (_onde, props) => {
+    let agora = Date.now();
+    const relogio = vi.spyOn(Date, "now").mockImplementation(() => agora);
+    try {
+      const onContaEntregue = vi.fn(() => Promise.resolve());
+      const grade = (deQuem) => <ComandaGrid abertas={abertas} onSelect={vi.fn()} onOpenEmpty={vi.fn()} onContaEntregue={onContaEntregue} contas={deQuem} {...props} />;
+      const tocar = (nome) => act(async () => { fireEvent.click(screen.getByRole("button", { name: nome })); });
+      const { rerender } = render(grade({}));
+      // Chegou o primeiro pedido: o botão nasce onde estava um número.
+      rerender(grade(contas));
+      agora += 300;
+      await tocar("Conta entregue, Mesa VIP");
+      expect(onContaEntregue).not.toHaveBeenCalled();
+      agora += 1000;
+      await tocar("Conta entregue, Mesa VIP");
+      expect(onContaEntregue).toHaveBeenCalledTimes(1);
+      // Saiu a primeira: o botão da seguinte está no mesmo lugar.
+      rerender(grade({ c7: contas.c7 }));
+      agora += 700;
+      await tocar("Conta entregue, Comanda 7");
+      expect(onContaEntregue).toHaveBeenCalledTimes(1);
+      agora += 200;
+      await tocar("Conta entregue, Comanda 7");
+      expect(onContaEntregue).toHaveBeenCalledTimes(2);
+    } finally { relogio.mockRestore(); }
+  });
+
   it("o tempo anda sozinho com a tela parada", () => {
     vi.useFakeTimers();
     try {

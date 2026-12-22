@@ -142,6 +142,24 @@ describe("banco sem a migration, falha e internet", () => {
     expect(reportarFalha).not.toHaveBeenCalled();
   });
 
+  it("sem a tabela, a internet que cai depois não faz a tela falar de um recurso que o banco não tem", async () => {
+    mock.supabase.setTableError("pedidos_de_conta", { code: "PGRST205", message: "Could not find the table" });
+    const { result, rerender } = await abrir();
+    montarApp({ redeOnline: false });
+    rerender();
+    await esperar();
+    expect(result.current).toMatchObject({ disponivel: false, semInternet: false });
+    // A migration entrou enquanto a internet estava fora: a volta relê, e a próxima queda já avisa.
+    mock.supabase.setTableError("pedidos_de_conta", null);
+    montarApp();
+    rerender();
+    await esperar();
+    expect(result.current).toMatchObject({ disponivel: true, semInternet: false });
+    montarApp({ redeOnline: false });
+    rerender();
+    expect(result.current.semInternet).toBe(true);
+  });
+
   it("aberto sem internet, a tela sabe que é a rede, e a leitura volta sozinha", async () => {
     mock.supabase.setTableError("pedidos_de_conta", { message: "TypeError: Failed to fetch" });
     const { result } = await abrir();
@@ -223,6 +241,43 @@ describe("pedir, cancelar e entregar", () => {
     expect(result.current.contas).toEqual({});
     act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha() }); });
     expect(result.current.contas).toEqual({});
+  });
+});
+
+describe("a comanda que já pediu a conta, e desfazer a entrega", () => {
+  it("jaPediu continua valendo depois de entregue, pelo tempo real ou pela releitura", async () => {
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha(), linha({ id: "p2", comanda_id: "c8" })], error: null });
+    const { result } = await abrir();
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: linha({ encerrado_em: "2026-12-23T00:18:00Z" }) }); });
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [], error: null });
+    act(() => { globalThis.dispatchEvent(new Event("kora:tempo-real-voltou")); });
+    await esperar();
+    expect(result.current.contas).toEqual({});
+    expect(["c7", "c8", "c9"].map(result.current.jaPediu)).toEqual([true, true, false]);
+  });
+
+  it("desfazer a entrega pede a conta de novo, sem avisar quem desfez", async () => {
+    mock.supabase.setRpcResult("pedir_conta", { data: linha({ id: "p3", pedido_por: "Caio" }), error: null });
+    const { result } = await abrir();
+    let r;
+    await act(async () => { r = await result.current.desfazerEntrega(SETE); });
+    expect(r).toEqual({ error: null });
+    expect(rpcs()).toEqual([{ rpc: "pedir_conta", args: [{ p_comanda_id: "c7" }] }]);
+    expect(result.current.contas.c7.id).toBe("p3");
+    expect(aoChegar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ message: "TypeError: Failed to fetch" }, "Sem internet, não deu para desfazer. Confira a rede e toque de novo.", 0],
+    [{ code: "XX000", message: "algo quebrou" }, "Não deu para desfazer agora. Toque de novo.", 1],
+    [{ code: "P0002", message: "Esta comanda não está mais aberta no caixa." }, "Esta comanda não está mais aberta no caixa.", 0],
+  ])("a falha ao desfazer fala com quem está no caixa", async (erro, frase, registros) => {
+    mock.supabase.setRpcError("pedir_conta", erro);
+    const { result } = await abrir();
+    let r;
+    await act(async () => { r = await result.current.desfazerEntrega(SETE); });
+    expect(r.error.message).toBe(frase);
+    expect(reportarFalha).toHaveBeenCalledTimes(registros);
   });
 });
 
