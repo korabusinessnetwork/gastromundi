@@ -24,6 +24,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     titulo: "Pix com QR Code no valor certo, botão Acabou na cozinha, Pedir de novo no cardápio online, Primeiros passos, custo do prato em dia e o Jarvas novo com perguntas prontas",
     itens: [
       { tipo: "corrigido", texto: "Delivery: confirmar a entrega baixa o estoque junto com a venda, de uma vez. Se a internet cair no meio, o estoque não fica mais sem baixar." },
+      { tipo: "novo", texto: "A Gestão ganhou a página Manuais, em estilo blog: um artigo para cada tarefa do sistema, do caixa ao delivery e ao celular, com busca, passos numerados, dicas e o botão para ir direto à tela. Só aparecem os manuais das partes que o plano do estabelecimento tem." },
+      { tipo: "interno", texto: "Os manuais são conferidos sozinhos: nenhum cita um botão ou uma tela que não existe no sistema." },
       { tipo: "novo", texto: "Ao cobrar em Pix, o caixa e a venda rápida do celular mostram um QR Code com o valor exato e o nome de quem recebe, na chave do próprio estabelecimento. Na conta dividida, cada parte tem o seu. Confira a entrada no aplicativo do banco antes de tocar em Recebi o Pix." },
       { tipo: "novo", texto: "O administrador cadastra a chave Pix em Configurações, Meios de Pagamento, com um QR Code de teste. Só ele troca a chave, e a tela mostra quem mexeu e quando. Sem chave cadastrada, tudo continua como antes." },
       { tipo: "melhoria", texto: "Quem deixa de ser administrador perde na hora o poder de mexer em usuários e nas permissões dos cargos." },
@@ -73,6 +75,11 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "interno", texto: "O Jarvas passou a usar um modelo de IA mais novo e mais barato." },
       { tipo: "melhoria", texto: "O Jarvas passa a contar o dia no horário do seu estabelecimento, deixa as vendas canceladas de fora e responde quanto tem na gaveta, quanto entrou no Pix, o que vence esta semana e como está a semana contra a passada." },
       { tipo: "melhoria", texto: "Quando o Jarvas não consegue ler os números, ele avisa em vez de dizer zero. E ele respeita as permissões de cada pessoa: quem não vê o Financeiro não recebe as contas pela conversa." },
+      { tipo: "novo", texto: "A Configuração fiscal ganhou o quadro Emissor de notas, que mostra por onde as notas do estabelecimento saem. Quando o estabelecimento usa o emissor de notas, o dono cadastra a empresa nele com um botão, usando o certificado, a Inscrição Estadual e o CSC que já estão no sistema, e vê se o cadastro foi aceito ou o motivo da recusa." },
+      { tipo: "novo", texto: "No Console da Kora, cada estabelecimento pode emitir direto na Sefaz ou pelo emissor de notas, com confirmação antes de trocar. A Saúde da operação mostra quem está no emissor e quem teve o cadastro recusado." },
+      { tipo: "interno", texto: "O servidor ficou pronto para emitir, cancelar, reenviar e inutilizar NFC-e pelo emissor de notas Brasil NFe, sem nota em dobro quando a internet cai no meio. Nada muda para quem emite direto na Sefaz, que continua sendo o padrão, e nenhuma nota sai pelo emissor até a conta da Kora ser contratada." },
+      { tipo: "interno", texto: "O servidor da nota fiscal com o emissor de notas foi publicado, e os tipos do banco usados pelo código foram atualizados com o banco em uso." },
+      { tipo: "interno", texto: "Um teste do quadro Emissor de notas passou a esperar a tela terminar de se atualizar, e não falha mais por demora na conferência automática." },
     ],
   },
   {

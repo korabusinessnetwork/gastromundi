@@ -344,3 +344,50 @@ describe("AdminView, fornecedor cadastrado de dentro da nota", () => {
     expect(screen.getByText("3 registros")).toBeInTheDocument();
   });
 });
+
+// Rodada 226: os manuais do sistema, em estilo blog, dentro da própria Gestão.
+describe("AdminView, Manuais", () => {
+  it("a grade tem o cartão Manuais, com a descrição e sem contagem de registros", async () => {
+    renderWithProviders(<AdminView />);
+
+    const cartao = (await screen.findByText("Manuais")).closest("button");
+    expect(cartao).toHaveTextContent("Passo a passo de cada tela do sistema");
+    expect(cartao).toHaveTextContent("Abrir");
+    expect(cartao).not.toHaveTextContent(/registros?/);
+  });
+
+  it("abre a página dos manuais na própria Gestão, com um só jeito de voltar", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminView />);
+
+    await user.click(await screen.findByText("Manuais"));
+
+    expect(screen.getByRole("heading", { level: 1, name: "Manuais" })).toBeInTheDocument();
+    // O cabeçalho genérico da Gestão sai: o "Voltar" dele ficaria em cima do
+    // "Voltar aos manuais" quando um artigo estiver aberto.
+    expect(screen.getAllByText("Manuais")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^voltar$/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Voltar à Gestão" }));
+    expect(await screen.findByText("Ficha Técnica")).toBeInTheDocument();
+    expect(screen.getByText("Selecione uma área para gerenciar")).toBeInTheDocument();
+  });
+
+  it("aparece para quem abre a Gestão, sem pedir outra permissão", async () => {
+    setAppMock({ currentUser: { id: 1, name: "Gerente", username: "gerente", role: "gerente", permissions: { configuracoes: true } } });
+    renderWithProviders(<AdminView />);
+
+    expect(await screen.findByText("Manuais")).toBeInTheDocument();
+  });
+
+  it("o manual de uma seção da Gestão abre a seção pelo botão do fim do artigo", async () => {
+    const user = userEvent.setup();
+    setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions: { configuracoes: true } } });
+    renderWithProviders(<AdminView />);
+
+    await user.click(await screen.findByText("Manuais"));
+    await user.click(screen.getByRole("button", { name: /Ficha técnica/i }));
+    await user.click(screen.getByRole("button", { name: "Ir para Ficha Técnica" }));
+    expect(await screen.findByText("Receitas, ingredientes e custo por porção")).toBeInTheDocument();
+  });
+});

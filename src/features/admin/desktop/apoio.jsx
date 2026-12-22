@@ -1,5 +1,6 @@
 import {
   LuClipboardList, LuTruck, LuShoppingCart, LuPercent, LuFileText, LuWallet, LuReceipt, LuFileCheck, LuMessageSquare,
+  LuBookOpen,
 } from "react-icons/lu";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -51,4 +52,7 @@ export const SECOES = [
   { id: "notas_emitidas", label: "Notas Emitidas",      desc: "Consulta, reimpressão e cancelamento de NFC-e",     Icon: LuReceipt,       tom: "azul",  to: "/app/notas-fiscais", perm: "relatorio"     },
   { id: "config_fiscal",  label: "Configuração Fiscal", desc: "CNPJ, série, ambiente e certificado do emissor",    Icon: LuFileCheck,     tom: "laranja", to: "/app/fiscal",        perm: "configuracoes" },
   { id: "feedbacks",      label: "Feedbacks",           desc: "O que a equipe relatou e o que os clientes acharam", Icon: LuMessageSquare, tom: "destaque", to: "/app/feedbacks",   perm: "configuracoes" },
+  // Rodada 226: os manuais do sistema, em estilo blog. Interna como a Ficha
+  // Técnica, e sem `perm`: quem abre a Gestão treina a equipe.
+  { id: "manuais",        label: "Manuais",             desc: "Passo a passo de cada tela do sistema",             Icon: LuBookOpen,      tom: "azul"     },
 ];

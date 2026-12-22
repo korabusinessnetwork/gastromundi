@@ -20,8 +20,9 @@ export default function GradeInicial({ secoes, onSelecionar, onNavegar, semLeitu
             </div>
             <div className="grade-inicial__rodape">
               <span className="grade-inicial__contador">
-                {/* Com a leitura falhando, "0 registros" diria que não há nada cadastrado. */}
-                {s.to || semLeitura
+                {/* Com a leitura falhando, "0 registros" diria que não há nada cadastrado.
+                    Seção sem contagem (Manuais) mostra "Abrir". */}
+                {s.to || semLeitura || contadores[s.id] === undefined
                   ? "Abrir"
                   : `${contadores[s.id]} ${contadores[s.id] === 1 ? "registro" : "registros"}`}
               </span>
