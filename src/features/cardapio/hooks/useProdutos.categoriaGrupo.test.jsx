@@ -25,8 +25,9 @@ vi.mock("@/context/AppContext", () => ({
 }));
 vi.mock("@/features/cardapio/dados/categorias", () => ({
   lerCategoriasExtra: async () => ({ data: ["Bebidas", "Comidas"], error: null }),
-  lerProdutosDaCategoria: async (nome) => ({ data: nome === "Bebidas" ? [1] : [2], error: null }),
-  mudarCategoriasExtra: async ({ mudar }) => ({ data: mudar(["Bebidas", "Comidas"]), error: null }),
+  mudarCategoriasExtra: async ({ produtosDe, mudar }) => ({
+    data: mudar(["Bebidas", "Comidas"], produtosDe && { ids: produtosDe.naTela, jaForam: false }), error: null,
+  }),
 }));
 vi.mock("@/features/estoque/dados/unidadesMedida", () => ({ listarUnidadesMedida: async () => ({ data: [], error: null }) }));
 vi.mock("@/features/cardapio/dados/gruposEscolha", () => ({ carregarGruposDoProduto: async () => [], salvarGrupos: async () => ({}) }));

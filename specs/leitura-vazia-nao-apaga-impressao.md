@@ -66,7 +66,8 @@ Em 1366 de largura, com o supabase-js de verdade e o Supabase falso do projeto, 
 - **Gravação que chegou com a resposta perdida não é "outro aparelho".** A tela lembra o que mandou e o banco não confirmou.
 - **Seção salva não mexe na outra.** O que ainda não foi salvo na outra seção continua lá e é comparado com o que a tela carregou.
 - **Categoria que saiu da lista em outro aparelho.** Renomear ou excluir aqui é recusado, e os produtos são relidos: mexer neles com o
-  cardápio atrasado desfaria o que foi feito lá. Se a releitura falha, a recusa continua. O mesmo nome novo nos dois não é conflito.
+  cardápio atrasado desfaria o que foi feito lá. Se a releitura falha, a recusa continua. O mesmo nome novo nos dois não é conflito, com o
+  outro aparelho ainda trocando os produtos ou já tendo terminado (ajuste 2).
 - **A mensagem não fala em outro aparelho nas categorias**, e sim que ela "já mudou de nome ou foi excluída, e esta tela ainda mostrava
   como era antes": pode ter sido a própria pessoa, numa resposta que se perdeu, ou antes de a tela abrir (ajuste 1).
 - **Onde mora o comum.** `src/lib/dados/leituraConferida.js` e `src/lib/dados/mudarConfig.js`: é acesso ao banco sem regra de domínio
@@ -257,6 +258,7 @@ Corrigida em `PONTE.md`, com quantas idas ao servidor cada papel faz e quando ex
 29. Quem saiu do sistema no meio não mexe em nada com o login do próximo. Prova: o grupo "quem saiu do sistema no meio não mexe em nada com o login do
     próximo".
 30. O que já valia continua: o mesmo nome novo nos dois não é conflito, com ou sem produtos, e a categoria que só existe nos produtos pode mudar.
+    Com produtos, isto só era verdade enquanto o outro aparelho ainda os trocava. O caso em que ele já terminou é o critério 35, do ajuste 2.
     Prova: "o mesmo nome novo nos dois aparelhos não é conflito: os produtos daqui vão atrás", "nem o mesmo nome novo numa categoria sem produtos" e
     "a que só existe nos produtos continua podendo mudar, e a lista gravada não é tocada".
 31. Bloco repetível do papel não é tirado nem mudado no lugar errado quando a quantidade mudou lá. Prova: o grupo "bloco que se repete: o id é a
@@ -274,3 +276,76 @@ Corrigida em `PONTE.md`, com quantas idas ao servidor cada papel faz e quando ex
 - **O pedido ao banco conferido com o supabase-js de verdade**, com nome de categoria com vírgula, aspas, parênteses, "%" e "+": o filtro chega
   inteiro.
 - 23 testes a mais. Suíte inteira verde (634 arquivos, 10048 testes), lint limpo e build limpo. Sem migration, nada em produção.
+
+## Ajuste 2 da revisão (2026-12-22)
+O revisor independente apontou um defeito importante, criado pelo ajuste 1, e dois menores. Os três foram confirmados no código e corrigidos, com teste
+falhando antes.
+
+### A conferência dos produtos ficava fora do prazo de 15 segundos (importante)
+O ajuste 1 perguntava ao banco quais produtos estão na categoria **antes** de chamar `mudarConfig`, e o prazo mora lá dentro. O supabase-js repete a leitura
+parada até três vezes, com 20 segundos cada. Medido na tela, com o supabase-js de verdade e o prazo de rede do projeto:
+
+| Situação | No ajuste 1 | Agora |
+|---|---|---|
+| Rede parada, excluir Bebidas | "Excluindo..." por 87 segundos | solta em 15, e diz que nada foi alterado |
+| Rede parada, Cancelar aos 10 segundos, e a rede volta aos 45 | a categoria some, e o produto vai para Sem Categoria | nada é gravado |
+| Rede boa | três pedidos | os mesmos três |
+
+- **O prazo é um só.** A conferência passou para dentro de `mudarConfig` (`conferir`), depois da vez na fila e antes da releitura, e os 15 segundos valem para
+  as três somadas. É a regra do critério 38 da rodada 236, e a resposta que chega depois não grava nada. A Área Admin e a impressão não usam `conferir`, e nada
+  mudou nelas.
+- **Cancelar espera enquanto exclui.** A janela fechava como se a exclusão tivesse sido cancelada, e ela continuava. Agora Cancelar e o toque fora ficam
+  desabilitados enquanto o botão diz "Excluindo...", como na exclusão de combo, de subproduto e na Área Admin. O mesmo para cancelar a mudança de nome.
+- **Reler os produtos também tem limite.** A releitura que põe a tela em dia, depois da recusa ou da mudança feita, prendia a tela pelo mesmo motivo. Passados
+  15 segundos, a tela solta e diz para recarregar a página. Quando a mudança entrou, a mensagem começa por isso: "A mudança foi feita".
+
+### O mesmo nome novo nos dois, com o outro aparelho já terminado (menor)
+A tela recusava com "Ela já mudou de nome ou foi excluída" uma mudança que já estava como a pessoa pediu. Tratado no código: quando não sobrou produto na
+categoria, o sistema olha também os do nome novo, no mesmo prazo. Se **todos** os que a tela mostrava estão lá, está feito: sem aviso, sem mexer em produto, e a
+tela fica em dia. Vale também para juntar numa categoria que já existia. Se só uma parte está lá, a categoria virou outra, e a recusa continua. Excluir uma que já
+foi excluída lá continua com a mensagem de sempre, que é verdadeira.
+
+### Excluir recusado para sempre num cardápio maior do que a tela carrega (menor)
+A API corta a lista de produtos no teto dela, sem avisar, e reler nunca mostrava o produto que ficou de fora. Agora ele entra na contagem da categoria, na
+lista e na confirmação, que diz quantos vão para Sem Categoria, e excluir de novo vale. Um produto que a pessoa ainda não viu contado recusa outra vez, e releitura
+que falhou não conta como visto. A leitura dos produtos de uma categoria passou a ser em páginas: com mais de mil, renomear deixava o resto para trás. A
+correção de fundo é o resíduo 8.
+
+### Critérios de aceite do ajuste
+As provas estão em `CategoriasLeituraVazia.test.jsx`, no grupo "com a rede parada" quando não houver outro nome.
+
+32. Com a rede parada, renomear e excluir soltam a tela em 15 segundos, dizendo que nada foi alterado, e a resposta atrasada não grava a lista, nem os produtos,
+    nem o tipo. Prova: "renomear solta a tela em 15 segundos, e a resposta que chega depois não grava nada" e a de excluir.
+33. Os 15 segundos somam a conferência dos produtos e a releitura da lista. Prova: "os 15 segundos são um só, para os produtos e para a lista".
+34. Enquanto exclui ou renomeia, a janela não aceita cancelar. Prova: "enquanto exclui, a janela não fecha como se tivesse cancelado" e "nem a edição do nome".
+35. O mesmo nome novo nos dois não dá aviso de falha, também quando o outro aparelho já terminou, e a tela fica em dia. Prova: o grupo "e o outro aparelho já
+    terminou de trocar os produtos" e "os produtos que a tela mostrava já estão no nome novo: está como a pessoa pediu, e isso não é erro"
+    (`mudancaNasCategorias.test.js`).
+36. Produtos divididos entre o nome novo e outro são recusa, e sem conseguir ler os do nome novo nada muda. Prova: "se só uma parte dos produtos está no nome novo,
+    a categoria virou outra: recusa e fica em dia" e "sem conseguir ver os do nome novo, nada muda, e a tela diz que não deu para conferir".
+37. Produto que a tela não consegue mostrar é contado na lista e na confirmação, e a segunda exclusão vale. Sem a releitura, continua recusando. Prova: "o produto
+    que a tela não consegue mostrar entra na contagem, e excluir de novo vale" e "se a releitura falhou, a pessoa ainda não viu os produtos: excluir de novo
+    continua recusando".
+38. Renomear leva todos os produtos, também com mais de mil. Prova: "renomear uma categoria com mais de mil produtos leva todos".
+39. A releitura que põe a tela em dia tem o mesmo limite, e a mensagem diz se a mudança entrou. Prova: "reler os produtos depois da recusa também tem limite" e "e
+    depois da mudança feita: a tela diz que foi feita e como ver".
+40. Quem saiu do sistema durante a conferência não grava nada, mesmo com os produtos iguais aos da tela. Prova: "enquanto os produtos dela eram conferidos (os que a
+    tela mostrava): nem na lista". A prova que havia passava por outro motivo: o produto a mais já fazia recusar.
+
+### Resíduos
+8. **A lista de produtos do sistema é lida numa vez só** (`listarProdutos`, em `src/features/cardapio/dados/produtos.js`), e a API corta no teto (1000 por padrão no
+   Supabase; o deste projeto não está no repositório). Acima disso, o produto que fica de fora não aparece no cadastro nem na venda. É anterior a esta rodada, e o
+   arquivo é usado por `src/app` e `src/context`, que estão com outras rodadas. **Recomendação:** ler em páginas com `lerEmPaginas`, como já faz a leitura por
+   categoria.
+9. **Abrir as Categorias com a rede parada leva 87 segundos para mostrar o aviso** com Tentar de novo (medido, igual ao ajuste 1). Nada é gravado nesse tempo, porque a
+   edição fica travada, mas a tela não diz por quê. **Recomendação:** pôr a carga no mesmo `noPrazo`, junto com a da Área Admin e a da impressão, que leem do mesmo
+   jeito.
+10. **O tipo da categoria no Radar vai junto com o nome pelo que a tela tem.** Se outro aparelho trocou o tipo há pouco, renomear aqui grava o de antes. É o que já
+    acontecia, só muda o tipo, e ele se corrige na própria lista.
+
+### Resultado
+- **Vistos falhando antes, pelo motivo certo**: 13 dos 16 testes novos. Os outros 3 guardam o que não podia mudar: a recusa quando só uma parte foi, a recusa quando a
+  releitura falha, e quem saiu do sistema com os produtos iguais aos da tela.
+- **24 defeitos plantados de propósito**: 21 acusados de primeira. Dois ganharam prova mais forte (a contagem que aparecia em outra categoria e o critério 40) e
+  passaram a ser acusados. O último era um sinal que não fazia diferença nenhuma, e ele saiu do código.
+- Suíte inteira verde (634 arquivos, 10064 testes), lint limpo e build limpo. Sem migration, nada em produção.

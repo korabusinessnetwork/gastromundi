@@ -7,16 +7,23 @@ import { supabase } from "@/lib/supabase";
 import { lerComSessaoConferida } from "./leituraConferida";
 
 /**
- * Quanto a mudança espera pela vez na fila e pela releitura, somadas. A
- * gravação ainda tem os 20 segundos dela (`redeTimeout.js`). Sem este limite, a
- * rede parada prendia a tela em "Salvando..." por mais de um minuto.
+ * Quanto a mudança espera pela vez na fila, por `conferir` e pela releitura,
+ * somadas. A gravação ainda tem os 20 segundos dela (`redeTimeout.js`). Sem este
+ * limite, a rede parada prendia a tela em "Salvando..." por mais de um minuto: o
+ * supabase-js repete a leitura até três vezes, com 20 segundos cada.
  */
 const PRAZO_DA_RELEITURA_MS = 15_000;
 
-/** O que a promessa devolver, ou `null` se ela passar do prazo. */
-function noPrazo(promessa, ms) {
+/**
+ * O que a promessa devolver, ou `null` se ela passar do prazo da releitura.
+ *
+ * @template T
+ * @param {Promise<T>} promessa
+ * @returns {Promise<T|null>}
+ */
+export function noPrazo(promessa) {
   let relogio;
-  const fim = new Promise((desistir) => { relogio = setTimeout(() => desistir(null), ms); });
+  const fim = new Promise((desistir) => { relogio = setTimeout(() => desistir(null), PRAZO_DA_RELEITURA_MS); });
   return Promise.race([promessa, fim]).finally(() => clearTimeout(relogio));
 }
 
@@ -56,7 +63,7 @@ const vazio = (valor) => Object.keys(valor ?? {}).length === 0;
  * vazia e a tela tinha algo, quando não se sabe de qual estabelecimento é a
  * tela, ou quando `mudar` diz que não há o que mudar.
  *
- * @template R
+ * @template R, C
  * @param {string} chave
  * @param {object} opcoes
  * @param {string[]} [opcoes.chaves] - as que a releitura pede; `chave` sozinha, se não vier
@@ -64,9 +71,11 @@ const vazio = (valor) => Object.keys(valor ?? {}).length === 0;
  * @param {string|null} [opcoes.daCarga] - o de `lerComSessaoConferida`, para quando `tenantId` não carregou
  * @param {boolean} opcoes.tinhaAlgo - se a tela carregou algum valor desta chave
  * @param {(valor: unknown) => boolean} opcoes.valido - o que está gravado tem o formato que a tela grava?
- * @param {(valor: any) => {valor: unknown, mudou: boolean, resultado: R}} opcoes.mudar - regra pura; recebe
- *   `undefined` quando a chave ainda não existe
- * @returns {Promise<{data: R|null, error: any, etapa?: "leitura"|"demora"|"vazia"|"gravacao", lidos?: Record<string, unknown>, estabelecimento?: string|null}>}
+ * @param {() => Promise<{data: C|null, error: any}>} [opcoes.conferir] - outra leitura de que a mudança depende.
+ *   Vem antes da releitura e no MESMO prazo dela; se falhar, nada é gravado
+ * @param {(valor: any, conferido?: C) => {valor: unknown, mudou: boolean, resultado: R}} opcoes.mudar - regra
+ *   pura; `valor` é `undefined` quando a chave ainda não existe, e `conferido` é o que `conferir` trouxe
+ * @returns {Promise<{data: R|null, error: any, etapa?: "conferencia"|"leitura"|"demora"|"vazia"|"gravacao", lidos?: Record<string, unknown>, estabelecimento?: string|null}>}
  *   `lidos` é o que a releitura trouxe, quando ela valeu; `estabelecimento`, o do token que gravou
  */
 export function mudarConfig(chave, opcoes) {
@@ -77,10 +86,15 @@ export function mudarConfig(chave, opcoes) {
   return esta;
 }
 
-async function relerEGravar(chave, vez, { chaves = [chave], tenantId, daCarga, tinhaAlgo, valido, mudar }) {
+async function relerEGravar(chave, vez, { chaves = [chave], tenantId, daCarga, tinhaAlgo, valido, conferir, mudar }) {
   if (!tenantId && !daCarga) return { data: null, error: { message: "não se sabe de qual estabelecimento é a tela" }, etapa: "leitura" };
-  const leitura = await noPrazo(vez.then(() => lerConfig(chaves, tenantId, daCarga)), PRAZO_DA_RELEITURA_MS);
-  if (!leitura) return { data: null, error: { message: "a releitura passou do prazo" }, etapa: "demora" };
+  const lido = await noPrazo(vez.then(async () => {
+    const conferido = await conferir?.();
+    return { conferido, leitura: conferido?.error ? null : await lerConfig(chaves, tenantId, daCarga) };
+  }));
+  if (!lido) return { data: null, error: { message: "a releitura passou do prazo" }, etapa: "demora" };
+  const { conferido, leitura } = lido;
+  if (conferido?.error) return { data: null, error: conferido.error, etapa: "conferencia" };
   const { data: lidos, error: erroLeitura, nestaSessao, estabelecimento } = leitura;
   if (erroLeitura) return { data: null, error: erroLeitura, etapa: "leitura" };
   const atual = lidos[chave];
@@ -88,7 +102,7 @@ async function relerEGravar(chave, vez, { chaves = [chave], tenantId, daCarga, t
   if (chave in lidos && !valido(atual)) return { data: null, error: { message: `config.${chave} está em outro formato` }, etapa: "leitura" };
   if (tinhaAlgo && vazio(atual)) return { data: null, error: { message: `config.${chave} voltou vazia` }, etapa: "vazia" };
   try {
-    const { valor, mudou, resultado } = mudar(atual);
+    const { valor, mudou, resultado } = mudar(atual, conferido?.data);
     if (mudou) {
       const { error } = await nestaSessao(supabase.from("config").upsert({ key: chave, value: valor }));
       if (error) return { data: null, error, etapa: "gravacao", lidos };

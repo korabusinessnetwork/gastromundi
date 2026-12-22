@@ -1351,6 +1351,13 @@
   background: var(--gm-red);
   cursor: pointer;
 }
+/* Exclusão ou mudança de nome em andamento: cancelar já não desfaz. */
+.produtos-view__confirm-btn-cancelar:disabled,
+.produtos-view__cat-btn-confirmar:disabled,
+.produtos-view__cat-btn-cancelar-edicao:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
 .produtos-view__confirm-btn-excluir:disabled {   /* excluindo */
   background: var(--gm-faint);
   cursor: not-allowed;

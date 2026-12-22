@@ -3,7 +3,7 @@
 // numa linha de `config`. Com o login vencido o banco esconde a linha SEM dar
 // erro, a tela lia "ainda não criou nenhuma", e a próxima categoria criada era
 // gravada sozinha por cima de todas as outras.
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("@/context/AppContext", async () => {
@@ -237,6 +237,47 @@ describe("dois aparelhos com a tela aberta", () => {
     expect(app.updateProduct).toHaveBeenCalledWith(1, { category: "Sucos" });
   });
 
+  describe("e o outro aparelho já terminou de trocar os produtos", () => {
+    it.each([
+      ["para um nome que ainda não existia", ["Bebidas", "Massas"], "Sucos"],
+      ["para uma que já existia, juntando as duas", ["Bebidas", "Massas", "Sucos"], "Sucos"],
+    ])("%s: já está como a pessoa pediu, sem aviso de falha, e a tela fica em dia", async (_, antes, novo) => {
+      banco.t1.categorias_extra = antes;
+      await abrir();
+      mudouLa([novo, "Massas"], novo);
+      await renomear("Bebidas", novo);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(categorias()).toEqual([novo, "Massas"]);
+      expect(app.updateProduct).not.toHaveBeenCalled();
+      expect(linha(novo)).toHaveTextContent("1 produto");
+      expect(within(janela()).queryByText("Bebidas")).toBeNull();
+    });
+
+    it("se só uma parte dos produtos está no nome novo, a categoria virou outra: recusa e fica em dia", async () => {
+      const agua = { id: 2, name: "Água", price: 5, category: "Bebidas" };
+      app.products = [SUCO, agua];
+      await abrir();
+      mudouLa(["Refrigerantes", "Massas", "Sucos"], "Refrigerantes");
+      banco.produtos.push({ ...agua, category: "Sucos" });
+      await renomear("Bebidas", "Sucos");
+      recusouEPosEmDia('renomear "Bebidas"', { lista: ["Refrigerantes", "Massas", "Sucos"], doSuco: "Refrigerantes" });
+    });
+
+    it("sem conseguir ver os do nome novo, nada muda, e a tela diz que não deu para conferir", async () => {
+      await abrir();
+      mudouLa(["Sucos", "Massas"], "Sucos");
+      let vez = 0;
+      mockSupabase.current.setTableHandler("products", ({ method }) => {
+        if (method !== "select") return undefined;
+        vez += 1;
+        return vez === 1 ? { data: [], error: null } : { data: null, error: { message: "sem rede" } };
+      });
+      await renomear("Bebidas", "Sucos");
+      expect(aviso()).toHaveTextContent(/Nada foi alterado: não deu para conferir quais produtos estão nela/);
+      expect(app.updateProduct).not.toHaveBeenCalled();
+    });
+  });
+
   it("nem o mesmo nome novo numa categoria sem produtos", async () => {
     await abrir();
     banco.t1.categorias_extra = ["Bebidas", "Pizzas"];
@@ -336,6 +377,51 @@ describe("os produtos da tela estão atrasados: não chegam ao vivo, como a list
     expect(app.updateProduct).toHaveBeenCalledWith(2, { category: "Sem Categoria" });
   });
 
+  // A API corta a lista de produtos no teto dela, sem avisar: reler nunca mostraria
+  // o produto que ficou de fora, e a exclusão era recusada para sempre.
+  it("o produto que a tela não consegue mostrar entra na contagem, e excluir de novo vale", async () => {
+    app.recarregarProdutos.mockResolvedValue({ error: null });
+    banco.produtos.push({ id: 2, name: "Lasanha", price: 30, category: "Massas" });
+    await abrir();
+    expect(linha("Massas")).toHaveTextContent("0 produtos");
+    await excluir("Massas");
+    expect(aviso()).toHaveTextContent(/Ela tem produtos que esta tela ainda não mostrava/);
+    expect(linha("Massas")).toHaveTextContent("1 produto");
+    expect(linha("Bebidas")).toHaveTextContent("1 produto");
+    await clicar(within(linha("Massas")).getByRole("button", { name: "Excluir" }));
+    expect(screen.getByText(/O produto desta categoria será movido/)).toBeInTheDocument();
+    // Um terceiro, que a pessoa ainda não viu, recusa outra vez.
+    banco.produtos.push({ id: 3, name: "Nhoque", price: 30, category: "Massas" });
+    await clicar(botao("Mover e excluir"));
+    expect(app.updateProduct).not.toHaveBeenCalled();
+    expect(linha("Massas")).toHaveTextContent("2 produtos");
+    await excluir("Massas");
+    expect(categorias()).toEqual(["Bebidas"]);
+    expect(banco.produtos.map((p) => p.category)).toEqual(["Bebidas", "Sem Categoria", "Sem Categoria"]);
+    // Criada de novo com o mesmo nome, ela nasce vazia.
+    await criar("Massas");
+    expect(linha("Massas")).toHaveTextContent("0 produtos");
+  });
+
+  it("se a releitura falhou, a pessoa ainda não viu os produtos: excluir de novo continua recusando", async () => {
+    app.recarregarProdutos.mockResolvedValue({ error: { message: "sem rede" } });
+    banco.produtos.push({ id: 2, name: "Lasanha", price: 30, category: "Massas" });
+    await abrir();
+    for (let vez = 0; vez < 2; vez += 1) {
+      await excluir("Massas");
+      expect(aviso()).toHaveTextContent(/Recarregue a página para ver como ficou/);
+    }
+    expect(categorias()).toEqual(["Bebidas", "Massas"]);
+    expect(app.updateProduct).not.toHaveBeenCalled();
+  });
+
+  it("renomear uma categoria com mais de mil produtos leva todos", async () => {
+    banco.produtos = Array.from({ length: 1001 }, (_, i) => ({ ...SUCO, id: i + 1 }));
+    await abrir();
+    await renomear("Bebidas", "Sucos");
+    expect(new Set(app.updateProduct.mock.calls.map(([id]) => id)).size).toBe(1001);
+  });
+
   it.each([
     ["renomear", () => renomear("Bebidas", "Sucos")],
     ["excluir", () => excluir("Bebidas")],
@@ -377,11 +463,115 @@ describe("quem saiu do sistema no meio não mexe em nada com o login do próximo
     nadaNosProdutos();
   });
 
-  it("enquanto os produtos dela eram conferidos: nem na lista", async () => {
+  it.each([
+    ["os que a tela mostrava", [{ id: 1 }]],
+    ["com um que entrou lá", [{ id: 1 }, { id: 2 }]],
+  ])("enquanto os produtos dela eram conferidos (%s): nem na lista", async (_, data) => {
     await abrir();
-    mockSupabase.current.setTableHandler("products", () => sair(() => ({ data: [{ id: 1 }, { id: 2 }], error: null })));
+    mockSupabase.current.setTableHandler("products", () => sair(() => ({ data, error: null })));
     await excluir("Bebidas");
     expect(categorias()).toEqual(["Bebidas", "Massas"]);
     nadaNosProdutos();
+  });
+});
+
+// Ajuste 2 da revisão: a conferência dos produtos vinha antes do prazo de
+// `mudarConfig`, e a leitura parada é repetida pelo supabase-js. A tela ficava presa
+// por 87 segundos, e a exclusão entrava muito depois de a pessoa ter desistido.
+describe("com a rede parada", () => {
+  const NADA_MUDOU = "Nada foi alterado: o sistema demorou demais para responder. Confira a internet e tente de novo.";
+  const adiar = () => { let soltar; const promessa = new Promise((r) => { soltar = r; }); return { promessa, soltar }; };
+  const passar = (ms) => act(() => vi.advanceTimersByTimeAsync(ms));
+  /** A leitura dos produtos da categoria só responde quando o teste soltar. */
+  const prenderProdutos = () => {
+    const presa = adiar();
+    mockSupabase.current.setTableHandler("products", ({ method }) => (method === "select" ? presa.promessa : undefined));
+    return presa;
+  };
+  const adicionar = () => document.querySelector(".produtos-view__cat-nova-btn");
+  const nadaMudou = () => {
+    expect(categorias()).toEqual(["Bebidas", "Massas"]);
+    expect(banco.gravacoes).toBe(0);
+    expect(app.updateProduct).not.toHaveBeenCalled();
+    expect(app.setCategoriaGrupo).not.toHaveBeenCalled();
+  };
+
+  beforeEach(async () => { await abrir(); vi.useFakeTimers(); });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["renomear", () => renomear("Bebidas", "Sucos")],
+    ["excluir", () => excluir("Bebidas")],
+  ])("%s solta a tela em 15 segundos, e a resposta que chega depois não grava nada", async (oQue, acao) => {
+    const presa = prenderProdutos();
+    await acao();
+    await passar(14_999);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(adicionar()).toHaveTextContent("...");
+    await passar(1);
+    expect(aviso()).toHaveTextContent(`Não deu para ${oQue} "Bebidas". ${NADA_MUDOU}`);
+    expect(adicionar()).toHaveTextContent("Adicionar");
+    expect(within(linha("Massas")).getByRole("button", { name: "Excluir" })).toBeEnabled();
+
+    presa.soltar({ data: [{ id: 1 }], error: null });
+    await passar(120_000);
+    nadaMudou();
+  });
+
+  it("os 15 segundos são um só, para os produtos e para a lista", async () => {
+    const presa = prenderProdutos();
+    banco.aoLer = () => new Promise(() => {});
+    await excluir("Bebidas");
+    await passar(10_000);
+    presa.soltar({ data: [{ id: 1 }], error: null });
+    await passar(4_999);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await passar(1);
+    expect(aviso()).toHaveTextContent(NADA_MUDOU);
+    nadaMudou();
+  });
+
+  it("enquanto exclui, a janela não fecha como se tivesse cancelado", async () => {
+    const presa = prenderProdutos();
+    await excluir("Bebidas");
+    expect(botao("Excluindo...")).toBeDisabled();
+    expect(botao("Cancelar")).toBeDisabled();
+    const fundo = botao("Cancelar").closest(".produtos-view__confirm-overlay");
+    await act(async () => { fireEvent.mouseDown(fundo); fireEvent.click(fundo); });
+    expect(botao("Excluindo...")).toBeInTheDocument();
+    presa.soltar({ data: [{ id: 1 }], error: null });
+    await passar(0);
+    expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
+    expect(categorias()).toEqual(["Massas"]);
+  });
+
+  it("nem a edição do nome", async () => {
+    const presa = prenderProdutos();
+    await renomear("Bebidas", "Sucos");
+    expect(botao("Cancelar edição")).toBeDisabled();
+    fireEvent.keyDown(within(janela()).getByDisplayValue("Sucos"), { key: "Escape" });
+    expect(within(janela()).getByDisplayValue("Sucos")).toBeInTheDocument();
+    presa.soltar({ data: [{ id: 1 }], error: null });
+    await passar(0);
+    expect(linha("Sucos")).toHaveTextContent("1 produto");
+  });
+
+  it("reler os produtos depois da recusa também tem limite", async () => {
+    banco.t1.categorias_extra = ["Drinks", "Massas"];
+    app.recarregarProdutos.mockImplementation(() => new Promise(() => {}));
+    await excluir("Bebidas");
+    await passar(15_000);
+    expect(aviso()).toHaveTextContent(/Nada foi alterado. Recarregue a página para ver como ficou/);
+    expect(adicionar()).toHaveTextContent("Adicionar");
+  });
+
+  it("e depois da mudança feita: a tela diz que foi feita e como ver", async () => {
+    banco.produtos.push({ id: 2, name: "Água", price: 5, category: "Bebidas" });
+    app.recarregarProdutos.mockImplementation(() => new Promise(() => {}));
+    await renomear("Bebidas", "Sucos");
+    await passar(15_000);
+    expect(categorias()).toEqual(["Sucos", "Massas"]);
+    expect(aviso()).toHaveTextContent("A mudança foi feita, mas esta tela não conseguiu se atualizar. Recarregue a página para ver como ficou.");
+    expect(adicionar()).toHaveTextContent("Adicionar");
   });
 });

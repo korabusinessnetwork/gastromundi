@@ -44,6 +44,13 @@ describe("mudarCategoriaNaLista, sobre a lista que está no banco agora", () => 
     expect(mudar({ antes: "Lanches", depois: "Massas", sumiram: true })).toEqual(saiu);
   });
 
+  it("os produtos que a tela mostrava já estão no nome novo: está como a pessoa pediu, e isso não é erro", () => {
+    const feita = { lista: NO_BANCO, mudou: false, saiu: false };
+    expect(mudar({ antes: "Lanches", depois: "Massas", sumiram: true, jaForam: true })).toEqual(feita);
+    expect(mudar({ antes: "Lanches", depois: "Massas", depoisNaTela: true, sumiram: true, jaForam: true })).toEqual(feita);
+    expect(mudar({ antes: "Lanches", depois: "Sanduíches", naTela: false, sumiram: true, jaForam: true })).toEqual(feita);
+  });
+
   it("a que continua na lista muda mesmo sem produto nenhum: eles só trocaram de categoria", () => {
     expect(mudar({ antes: "Bebidas", depois: "Sucos", sumiram: true })).toEqual({ lista: ["Sucos", "Massas", "De outro aparelho"], mudou: true, saiu: false });
   });

@@ -10,7 +10,8 @@ import { guardarTokenDeTeste, tokenDe } from "./sessaoDeTeste";
  * chamou. `t1` é o estabelecimento do `mockApp`; `t2`, o outro.
  *
  * `banco.produtos` são os produtos de `t1` como estão no banco, que podem não ser
- * os da tela: só a leitura por categoria, com a mesma regra.
+ * os da tela: só a leitura por categoria, com a mesma regra. Como a API, cada
+ * resposta traz no máximo mil, sem avisar que cortou.
  */
 const copiar = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
@@ -68,8 +69,10 @@ export function instalarBancoDaConfig(sb) {
     const pedido = sb.calls.slice(sb.calls.findLastIndex((c) => c.table === "products" && c.method === "select")).filter((c) => c.table === "products");
     const preso = pedido.find((c) => c.method === "setHeader")?.args[1].replace("Bearer ", "");
     const categoria = pedido.find((c) => c.method === "eq" && c.args[0] === "category")?.args[1];
+    const [de, ate] = pedido.find((c) => c.method === "range")?.args ?? [0, Infinity];
     const visiveis = donoDe(preso ?? token) === "t1" ? banco.produtos : [];
-    return { data: copiar(visiveis.filter((p) => categoria === undefined || p.category === categoria)), error: null };
+    const achados = visiveis.filter((p) => categoria === undefined || p.category === categoria);
+    return { data: copiar(achados.slice(de, Math.min(ate + 1, de + 1000))), error: null };
   });
   banco.entrar("t1");
   return banco;

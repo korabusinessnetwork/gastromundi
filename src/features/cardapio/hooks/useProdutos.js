@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { carregarGruposDoProduto, salvarGrupos } from "@/features/cardapio/dados/gruposEscolha";
 import { useSessao, useCatalogo, useOffline } from "@/context/AppContext";
-import { lerCategoriasExtra, lerProdutosDaCategoria, mudarCategoriasExtra } from "@/features/cardapio/dados/categorias";
+import { lerCategoriasExtra, mudarCategoriasExtra } from "@/features/cardapio/dados/categorias";
 import { mudarCategoriaNaLista } from "@/features/cardapio/regras/mudancaNasCategorias";
 import { listarUnidadesMedida } from "@/features/estoque/dados/unidadesMedida";
 import { logAction } from "@/features/auditoria/dados/logger";
@@ -16,14 +16,18 @@ import { useEstadoCategorias } from "./useEstadoCategorias";
 import { nomeBateComBusca } from "@/lib/busca";
 import { ehGerencia } from "@/constants/roles";
 import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
+import { noPrazo } from "@/lib/dados/mudarConfig";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { lerTokenAuthLocal } from "@/utils/session";
 
 const CATEGORIAS_NAO_CARREGARAM = `Não deu para carregar as categorias personalizadas, e por isso criar, renomear e excluir estão travados. ${COMO_LER_DE_NOVO}`;
 
-/** Por que a mudança na categoria não entrou: os produtos dela, ou a `etapa` de `mudarCategoriasExtra`. */
+/** Nenhum produto fora do que a tela mostra (ver `naoMostrados`). */
+const NENHUM = { categoria: null, ids: [] };
+
+/** Por que a mudança na categoria não entrou, pela `etapa` de `mudarCategoriasExtra`. */
 const MOTIVOS = {
-  produtos: `Nada foi alterado: não deu para conferir quais produtos estão nela. ${COMO_LER_DE_NOVO}`,
+  conferencia: `Nada foi alterado: não deu para conferir quais produtos estão nela. ${COMO_LER_DE_NOVO}`,
   leitura: `Nada foi alterado: a lista que já está gravada não pôde ser lida. ${COMO_LER_DE_NOVO}`,
   demora: "Nada foi alterado: o sistema demorou demais para responder. Confira a internet e tente de novo.",
   vazia: "Nada foi alterado: a lista gravada veio vazia, e aqui na tela havia categorias. Toque em Tentar de novo para ler outra vez.",
@@ -102,7 +106,18 @@ export function useProdutos() {
       .then(({ data }) => { if (data) setUnidadesMedida(data); });
   }, []);
 
-  const idsNaTela = (categoria) => products.filter(p => p.category === categoria).map(p => p.id);
+  // Os produtos por causa dos quais a última exclusão foi recusada. O que está aqui
+  // e a tela não tem, mesmo depois de reler, ficou fora da lista de produtos: a API
+  // corta no teto dela, sem avisar. Ele entra na contagem, e excluir de novo vale.
+  const [naoMostrados, setNaoMostrados] = useState(NENHUM);
+  const idsNaTela = (categoria) => [
+    ...products.filter(p => p.category === categoria).map(p => p.id),
+    ...(naoMostrados.categoria === categoria ? naoMostrados.ids.filter(id => !products.some(p => p.id === id)) : []),
+  ];
+  const quantosProdutos = (categoria) => idsNaTela(categoria).length;
+
+  // O supabase-js repete a leitura parada, e a tela ficaria presa por mais de um minuto.
+  const relerProdutos = async () => (await noPrazo(recarregarProdutos())) ?? { error: { message: "a releitura passou do prazo" } };
 
   /**
    * Cria, renomeia ou exclui UMA categoria, sobre a lista que está no banco agora.
@@ -114,30 +129,29 @@ export function useProdutos() {
    *   se a mudança não entrou
    */
   const mudarCategorias = async ({ antes, depois }, oQueNaoDeu) => {
-    let produtos = [];
     const naTela = antes === undefined ? [] : idsNaTela(antes);
-    if (antes !== undefined) {
-      const { data, error } = await lerProdutosDaCategoria(antes, tenantId, daCarga.current);
-      if (error) { setCatErro(`Não deu para ${oQueNaoDeu}. ${MOTIVOS.produtos}`); return null; }
-      // Quem pediu já saiu, e outra pessoa pode ter entrado nesta aba: a lista, e
-      // depois os produtos e o tipo, iriam com o login dela.
-      if (!aindaComQuemPediu()) return null;
-      produtos = data;
-    }
-    // A pessoa confirmou a exclusão pelo que a tela mostrava. Mandar outros para
-    // "Sem Categoria" perderia, sem aviso, de onde eles vieram.
-    const ganhouProdutos = depois === undefined && produtos.some(id => !naTela.includes(id));
-
     const { data, error, etapa } = await mudarCategoriasExtra({
       tenantId,
       daCarga: daCarga.current,
       tinhaAlgo: catExtra.length > 0,
-      mudar: (lista) => ganhouProdutos ? { lista, mudou: false } : mudarCategoriaNaLista(lista, {
-        antes, depois,
-        naTela: catExtra.includes(antes),
-        depoisNaTela: catExtra.includes(depois),
-        sumiram: naTela.length > 0 && produtos.length === 0,
-      }),
+      produtosDe: antes === undefined ? undefined : { antes, depois, naTela },
+      mudar: (lista, { ids, jaForam } = { ids: [], jaForam: false }) => {
+        // Quem pediu já saiu, e outra pessoa pode ter entrado nesta aba: a lista, e
+        // depois os produtos e o tipo, iriam com o login dela.
+        if (!aindaComQuemPediu()) return { lista, mudou: false, ids: null };
+        // A pessoa confirmou a exclusão pelo que a tela mostrava. Mandar outros para
+        // "Sem Categoria" perderia, sem aviso, de onde eles vieram.
+        if (depois === undefined && ids.some(id => !naTela.includes(id))) return { lista, mudou: false, ids, ganhouProdutos: true };
+        return {
+          ids,
+          ...mudarCategoriaNaLista(lista, {
+            antes, depois, jaForam,
+            naTela: catExtra.includes(antes),
+            depoisNaTela: catExtra.includes(depois),
+            sumiram: naTela.length > 0 && ids.length === 0,
+          }),
+        };
+      },
     });
     if (error) {
       setCatErro(`Não deu para ${oQueNaoDeu}. ${MOTIVOS[etapa]}`);
@@ -146,21 +160,25 @@ export function useProdutos() {
       return null;
     }
     if (!aindaComQuemPediu()) return null;
-    if (data.saiu || ganhouProdutos) {
+    if (data.saiu || data.ganhouProdutos) {
       // A lista só fica em dia junto com os produtos: com os daqui atrasados, a
       // próxima tentativa desfaria o que foi feito lá.
-      const { error: semProdutos } = await recarregarProdutos();
-      if (!semProdutos) setCatExtra(data.lista);
+      const { error: semProdutos } = await relerProdutos();
+      if (!semProdutos) {
+        setCatExtra(data.lista);
+        setNaoMostrados(data.ganhouProdutos ? { categoria: antes, ids: data.ids } : NENHUM);
+      }
       // Filtrada pela que saiu, a tela de produtos ficaria vazia.
       if (data.saiu && catFiltro === antes) setCatFiltro("Todos");
-      const motivo = ganhouProdutos
+      const motivo = data.ganhouProdutos
         ? "Ela tem produtos que esta tela ainda não mostrava."
         : "Ela já mudou de nome ou foi excluída, e esta tela ainda mostrava como era antes.";
       setCatErro(`Não deu para ${oQueNaoDeu}. ${motivo} Nada foi alterado${semProdutos ? ". Recarregue a página para ver como ficou." : ", e a lista abaixo já está em dia."}`);
       return null;
     }
     setCatExtra(data.lista);
-    return produtos;
+    setNaoMostrados(NENHUM);
+    return data.ids;
   };
 
   /** Troca a categoria dos `ids` e diz quantos não aceitaram. */
@@ -168,7 +186,10 @@ export function useProdutos() {
     const resultados = await Promise.all(ids.map(id => updateProduct(id, { category: para })));
     // A tela mostrava outros nela: só relendo aparece onde eles estão.
     const naTela = idsNaTela(de);
-    if (naTela.length !== ids.length || naTela.some(id => !ids.includes(id))) await recarregarProdutos();
+    if (naTela.length !== ids.length || naTela.some(id => !ids.includes(id))) {
+      const { error } = await relerProdutos();
+      if (error) setCatErro("A mudança foi feita, mas esta tela não conseguiu se atualizar. Recarregue a página para ver como ficou.");
+    }
     return resultados.filter(r => r?.error).length;
   };
 
@@ -591,6 +612,7 @@ export function useProdutos() {
     excluirCategoria,
     categorias,
     categoriasProduto,
+    quantosProdutos,
     produtosFiltrados,
     abrirNovo,
     abrirEditar,

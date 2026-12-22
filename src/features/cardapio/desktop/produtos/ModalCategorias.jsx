@@ -9,7 +9,7 @@ import EscolhaTipoRadar from "./EscolhaTipoRadar";
 // Janela de gerenciar as categorias personalizadas.
 export default function ModalCategorias({ tela }) {
   const {
-    products, setShowCatModal, catEditando, setCatEditando, catNova, setCatNova, catOpLoading, setCatConfirmDelete, catErro, catExtraCarregado, catCarregando, carregarCategorias, criarCategoria, renomearCategoria, categorias,
+    quantosProdutos, setShowCatModal, catEditando, setCatEditando, catNova, setCatNova, catOpLoading, setCatConfirmDelete, catErro, catExtraCarregado, catCarregando, carregarCategorias, criarCategoria, renomearCategoria, categorias,
     catNovaTipo, setCatNovaTipo, opcoesTipo, tipoDaCategoria, definirTipoCategoria,
   } = tela;
   const fechar = () => { setShowCatModal(false); setCatEditando(null); setCatNova(""); setCatNovaTipo(""); };
@@ -39,7 +39,7 @@ export default function ModalCategorias({ tela }) {
             <div className="produtos-view__cat-lista">
               {categorias.length === 0 && <div className="produtos-view__cat-vazio">Nenhuma categoria ainda.</div>}
               {categorias.map(cat => {
-                const qtdProdutos = products.filter(p => p.category === cat).length;
+                const qtdProdutos = quantosProdutos(cat);
                 const emEdicao    = catEditando?.name === cat;
                 const eCatFixa    = CATS_FIXAS.includes(cat);
                 const eSemCategoria = cat === CAT_SEM_CATEGORIA;
@@ -51,9 +51,9 @@ export default function ModalCategorias({ tela }) {
                   <div key={cat} className={`produtos-view__cat-item${emEdicao ? " produtos-view__cat-item--editando" : ""}`}>
                     {emEdicao ? (
                       <>
-                        <input autoFocus value={catEditando.input} onChange={e => setCatEditando(v => ({ ...v, input: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") renomearCategoria(); if (e.key === "Escape") setCatEditando(null); }} className="produtos-view__cat-input-edicao" />
+                        <input autoFocus value={catEditando.input} onChange={e => setCatEditando(v => ({ ...v, input: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") renomearCategoria(); if (e.key === "Escape" && !catOpLoading) setCatEditando(null); }} className="produtos-view__cat-input-edicao" />
                         <button aria-label="Confirmar" onClick={renomearCategoria} disabled={catOpLoading} className="produtos-view__cat-btn-confirmar"><LuCheck size={15} /></button>
-                        <button aria-label="Cancelar edição" onClick={() => setCatEditando(null)} className="produtos-view__cat-btn-cancelar-edicao"><LuXIcon size={15} /></button>
+                        <button aria-label="Cancelar edição" onClick={() => setCatEditando(null)} disabled={catOpLoading} className="produtos-view__cat-btn-cancelar-edicao"><LuXIcon size={15} /></button>
                       </>
                     ) : (
                       <>
