@@ -73,6 +73,10 @@ COMMENT ON COLUMN public.pedidos_de_conta.desfecho IS
 -- Um pedido aberto por comanda. É também o índice da lista que as telas leem.
 CREATE UNIQUE INDEX IF NOT EXISTS pedidos_de_conta_um_aberto_idx
   ON public.pedidos_de_conta (tenant_id, comanda_id) WHERE encerrado_em IS NULL;
+-- Como terminou o último pedido de uma comanda: a folha do celular lê ao abrir, e
+-- a tabela guarda todos os pedidos, sem limpeza.
+CREATE INDEX IF NOT EXISTS pedidos_de_conta_encerrados_idx
+  ON public.pedidos_de_conta (tenant_id, comanda_id, encerrado_em DESC) WHERE encerrado_em IS NOT NULL;
 
 ALTER TABLE public.pedidos_de_conta ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.pedidos_de_conta FROM PUBLIC, anon, authenticated, service_role;
@@ -181,7 +185,9 @@ $$;
 
 REVOKE ALL ON FUNCTION public.conta_quem_pede() FROM PUBLIC, anon, authenticated, service_role;
 
--- O pedido como a tela lê a tabela, nem uma coluna a mais.
+-- O pedido como a tela lê a tabela, nem uma coluna a mais. O desfecho é o que
+-- está gravado: quem encerra um pedido que outro aparelho já tinha encerrado lê
+-- como ele terminou de verdade.
 CREATE OR REPLACE FUNCTION public.pedido_de_conta_json(p public.pedidos_de_conta)
 RETURNS jsonb
 LANGUAGE sql
@@ -194,7 +200,8 @@ AS $$
     'pedido_em',       p.pedido_em,
     'pedido_por',      p.pedido_por,
     'itens_no_pedido', p.itens_no_pedido,
-    'encerrado_em',    p.encerrado_em
+    'encerrado_em',    p.encerrado_em,
+    'desfecho',        p.desfecho
   );
 $$;
 

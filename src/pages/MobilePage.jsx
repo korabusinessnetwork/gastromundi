@@ -54,7 +54,7 @@ import { nomeBateComBusca } from "@/lib/busca";
 export default function MobilePage() {
   const tela = useMobilePage();
   const {
-    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
+    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -255,13 +255,11 @@ export default function MobilePage() {
       ? "Adicionar à Comanda"
       : "Criar e Lançar";
 
-  const orderDetalhe = detalheComanda
-    ? mapa[String(detalheComanda.comanda)] ?? detalheComanda
-    : null;
   // Pedir a conta: só da comanda do salão que ainda está aberta no caixa.
   const contaDaFolha = orderDetalhe && abertas.includes(orderDetalhe) && !ehComandaDeDelivery(orderDetalhe)
     ? {
         pedido: contas[orderDetalhe.id],
+        desfecho: contaPedida.desfechoDe(orderDetalhe.id),
         disponivel: contaPedida.disponivel,
         semInternet: contaPedida.semInternet,
         onPedir: () => contaPedida.pedirConta(orderDetalhe),

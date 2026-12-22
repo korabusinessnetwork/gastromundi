@@ -118,9 +118,21 @@
   font-weight: 600;
 }
 
+/* Como terminou o último pedido, acima do botão de pedir. */
+.conta-da-comanda__terminou {
+  margin: 0;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gm-text);
+}
+
 .conta-da-comanda__sem-internet {
-  flex-direction: row;
+  display: flex;
   align-items: center;
+  gap: 0.625rem;
+  margin: 0;
   color: var(--gm-warn);
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);

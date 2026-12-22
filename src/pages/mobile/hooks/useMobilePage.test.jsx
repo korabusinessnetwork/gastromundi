@@ -385,7 +385,7 @@ describe("a folha da comanda que saiu do caixa", () => {
     expect(r.result.current).toMatchObject({ detalheVisible: true, toast: "" });
     setAppMock(appDoGarcom({ pending: [] }));
     r.rerender();
-    expect(r.result.current).toMatchObject({ detalheVisible: false, toast: "Comanda 7 foi fechada no caixa." });
+    expect(r.result.current).toMatchObject({ detalheVisible: false, toast: "Comanda 7 saiu da lista de comandas abertas." });
   });
 
   it("folha que a pessoa já fechou não avisa nada", () => {

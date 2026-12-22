@@ -36,8 +36,8 @@ let app;
 let aoChegar;
 const montarApp = (extra = {}) => { app = setAppMock({ pending: [SETE, OITO], ...extra }); };
 const esperar = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-async function abrir() {
-  const r = renderHook(() => useContasPedidas({ aoChegar }));
+async function abrir(comandaDaFolha) {
+  const r = renderHook((p) => useContasPedidas({ aoChegar, ...p }), { initialProps: { comandaDaFolha } });
   await esperar();
   await esperar();
   return r;
@@ -234,7 +234,7 @@ describe("pedir, cancelar e entregar", () => {
 
   it.each([["cancelarConta", "cancelado"], ["entregarConta", "entregue"]])("%s encerra aquele pedido, e o aberto que chega atrasado não o traz de volta", async (acao, desfecho) => {
     mock.supabase.setTableResult("pedidos_de_conta", { data: [linha()], error: null });
-    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: linha({ encerrado_em: "2026-12-23T00:18:00Z" }), error: null });
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: linha({ encerrado_em: "2026-12-23T00:18:00Z", desfecho }), error: null });
     const { result } = await abrir();
     await act(async () => { await result.current[acao](result.current.contas.c7); });
     expect(rpcs()).toEqual([{ rpc: "encerrar_pedido_de_conta", args: [{ p_pedido_id: "p1", p_desfecho: desfecho }] }]);
@@ -248,7 +248,7 @@ describe("a comanda que já pediu a conta, e desfazer a entrega", () => {
   it("jaPediu continua valendo depois de entregue, pelo tempo real ou pela releitura", async () => {
     mock.supabase.setTableResult("pedidos_de_conta", { data: [linha(), linha({ id: "p2", comanda_id: "c8" })], error: null });
     const { result } = await abrir();
-    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: linha({ encerrado_em: "2026-12-23T00:18:00Z" }) }); });
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: linha({ encerrado_em: "2026-12-23T00:18:00Z", desfecho: "entregue" }) }); });
     mock.supabase.setTableResult("pedidos_de_conta", { data: [], error: null });
     act(() => { globalThis.dispatchEvent(new Event("kora:tempo-real-voltou")); });
     await esperar();
@@ -278,6 +278,151 @@ describe("a comanda que já pediu a conta, e desfazer a entrega", () => {
     await act(async () => { r = await result.current.desfazerEntrega(SETE); });
     expect(r.error.message).toBe(frase);
     expect(reportarFalha).toHaveBeenCalledTimes(registros);
+  });
+});
+
+// Ajuste da revisão da rodada 252.
+describe("quem pede não é avisado do próprio pedido", () => {
+  const segurar = () => {
+    let responder;
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    return (resposta) => responder(resposta);
+  };
+  const chegaEvento = (campos) => act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha(campos) }); });
+
+  it.each(["pedirConta", "desfazerEntrega"])("%s: o evento que chega antes da resposta não avisa, e o pedido seguinte de outra pessoa avisa", async (acao) => {
+    const { result } = await abrir();
+    const responder = segurar();
+    let pedido;
+    act(() => { pedido = result.current[acao](SETE); });
+    chegaEvento();
+    expect(result.current.contas.c7).toBeTruthy();
+    expect(aoChegar).not.toHaveBeenCalled();
+    // Enquanto espera, a mesa de outra pessoa avisa.
+    chegaEvento({ id: "p8", comanda_id: "c8" });
+    expect(aoChegar.mock.calls.map(([l]) => l.map((c) => c.id))).toEqual([["c8"]]);
+    await act(async () => { responder({ data: linha(), error: null }); await pedido; });
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: linha({ encerrado_em: "2026-12-23T00:18:00Z", desfecho: "cancelado" }) }); });
+    chegaEvento({ id: "p9", pedido_em: "2026-12-23T00:19:00+00:00" });
+    expect(aoChegar).toHaveBeenCalledTimes(2);
+  });
+
+  it("a chamada que falha também esquece a marca: o pedido que outra pessoa fizer depois avisa", async () => {
+    const { result } = await abrir();
+    mock.supabase.setRpcError("pedir_conta", { message: "TypeError: Failed to fetch" });
+    await act(async () => { await result.current.pedirConta(SETE); });
+    chegaEvento();
+    expect(aoChegar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("como terminou o último pedido da comanda da folha", () => {
+  const ENTREGUE = linha({ encerrado_em: "2026-12-23T00:16:00+00:00", desfecho: "entregue" });
+  const daFolha = (linhaDoBanco, abertos = []) => mock.supabase.setTableHandler("pedidos_de_conta", ({ args }) => (
+    args[0].includes("desfecho") ? { data: linhaDoBanco, error: null } : { data: abertos, error: null }));
+  const lidos = () => mock.supabase.calls.filter((c) => c.method === "select" && c.args[0].includes("desfecho"));
+  const relerLista = async () => { act(() => { globalThis.dispatchEvent(new Event("kora:tempo-real-voltou")); }); await esperar(); };
+
+  it("quem abre a folha depois lê só o último daquela comanda, e sem folha aberta nada é lido", async () => {
+    daFolha(ENTREGUE);
+    const { result, rerender } = await abrir(null);
+    expect(lidos()).toHaveLength(0);
+    rerender({ comandaDaFolha: "c7" });
+    await esperar();
+    expect(result.current.desfechoDe("c7")).toMatchObject({ desfecho: "entregue" });
+    expect(lidos()).toHaveLength(1);
+    expect(lidos()[0].args[0]).not.toMatch(/\*|itens_no_pedido/);
+    expect(mock.supabase.calls).toEqual(expect.arrayContaining([
+      { table: "pedidos_de_conta", method: "eq", args: ["comanda_id", "c7"] },
+      { table: "pedidos_de_conta", method: "limit", args: [1] },
+    ]));
+    // Saber como terminou não solta a trava de uma comanda que esta tela não viu pedir.
+    expect(result.current.jaPediu("c7")).toBe(false);
+    expect(aoChegar).not.toHaveBeenCalled();
+  });
+
+  it("continua sabendo depois de reler a lista, e esquece quando a comanda pede de novo", async () => {
+    daFolha(ENTREGUE);
+    const { result } = await abrir("c7");
+    daFolha(null);
+    await relerLista();
+    expect(result.current.desfechoDe("c7")).toMatchObject({ id: "p1" });
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha({ id: "p2", pedido_em: "2026-12-23T00:20:00+00:00" }) }); });
+    expect(result.current.desfechoDe("c7")).toBe(null);
+  });
+
+  it("o pedido encerrado com o tempo real fora do ar é lido de novo, e o desfecho antigo não fica no lugar dele", async () => {
+    const segundo = linha({ id: "p2", pedido_em: "2026-12-23T00:20:00+00:00" });
+    daFolha(ENTREGUE, [segundo]);
+    const { result } = await abrir("c7");
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: ENTREGUE }); });
+    expect(result.current.desfechoDe("c7")).toBe(null);
+    // A lista relida vem sem o p2, e a leitura do desfecho falha: não se sabe como terminou.
+    mock.supabase.setTableHandler("pedidos_de_conta", ({ args }) => (
+      args[0].includes("desfecho") ? { data: null, error: { message: "TypeError: Failed to fetch" } } : { data: [], error: null }));
+    await relerLista();
+    expect(result.current.contas).toEqual({});
+    expect(result.current.desfechoDe("c7")).toBe(null);
+    expect(result.current.jaPediu("c7")).toBe(true);
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
+  it("a resposta de quem já saiu da aba não entra", async () => {
+    let responder;
+    mock.supabase.setTableHandler("pedidos_de_conta", ({ args }) => (
+      args[0].includes("desfecho") ? new Promise((r) => { responder = r; }) : { data: [], error: null }));
+    const { result } = await abrir("c7");
+    app.aindaComQuemPediu.mockReturnValue(false);
+    await act(async () => { responder({ data: ENTREGUE, error: null }); });
+    expect(result.current.desfechoDe("c7")).toBe(null);
+  });
+
+  it("sem a tabela ou sem internet, nada é lido", async () => {
+    mock.supabase.setTableError("pedidos_de_conta", { code: "PGRST205", message: "Could not find the table" });
+    await abrir("c7");
+    montarApp({ redeOnline: false });
+    mock.supabase.setTableError("pedidos_de_conta", null);
+    await abrir("c7");
+    expect(lidos()).toHaveLength(0);
+  });
+});
+
+describe("cancelar devolve a comanda à trava", () => {
+  const encerra = (campos) => linha({ encerrado_em: "2026-12-23T00:18:00Z", ...campos });
+
+  it.each([["cancelado", false], ["entregue", true]])("visto pelo tempo real, o pedido %s deixa jaPediu em %s", async (desfecho, esperado) => {
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha()], error: null });
+    const { result } = await abrir();
+    expect(result.current.jaPediu("c7")).toBe(true);
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: encerra({ desfecho }) }); });
+    expect(result.current.jaPediu("c7")).toBe(esperado);
+  });
+
+  it("cancelado neste aparelho também, e pedir de novo solta outra vez", async () => {
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha()], error: null });
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: encerra({ desfecho: "cancelado" }), error: null });
+    const { result } = await abrir();
+    await act(async () => { await result.current.cancelarConta(result.current.contas.c7); });
+    expect(result.current.jaPediu("c7")).toBe(false);
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha({ id: "p2", pedido_em: "2026-12-23T00:20:00+00:00" }) }); });
+    expect(result.current.jaPediu("c7")).toBe(true);
+  });
+
+  it("cancelar o que o caixa já tinha entregado não volta a segurar: vale o que o banco respondeu", async () => {
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha()], error: null });
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: encerra({ desfecho: "entregue" }), error: null });
+    const { result } = await abrir();
+    await act(async () => { await result.current.cancelarConta(result.current.contas.c7); });
+    expect(result.current.jaPediu("c7")).toBe(true);
+    expect(result.current.desfechoDe("c7")).toMatchObject({ desfecho: "entregue" });
+  });
+
+  it("o cancelamento que falhou não muda nada", async () => {
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha()], error: null });
+    mock.supabase.setRpcError("encerrar_pedido_de_conta", { message: "TypeError: Failed to fetch" });
+    const { result } = await abrir();
+    await act(async () => { await result.current.cancelarConta(result.current.contas.c7); });
+    expect(result.current.jaPediu("c7")).toBe(true);
   });
 });
 

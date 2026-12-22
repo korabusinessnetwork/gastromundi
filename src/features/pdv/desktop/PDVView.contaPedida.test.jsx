@@ -18,14 +18,14 @@ vi.mock("@/lib/supabase", async () => {
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
 vi.mock("@/hooks/useTravaComanda", () => ({ useTravaComanda: () => ({ bloqueio: null }) }));
-const som = vi.hoisted(() => ({ tocar: vi.fn(() => true), ligado: true }));
+const som = vi.hoisted(() => ({ tocar: vi.fn(() => true) }));
 vi.mock("@/features/delivery/regras/deliveryAlertas", async (original) => ({
   ...(await original()),
   tocarBipPedido: som.tocar,
-  lerPreferenciaDeAvisos: () => som.ligado,
 }));
 
 import { setAppMock } from "@/test/mockApp";
+import { CentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 import { pausarTempoReal, retomarTempoReal } from "@/lib/dados/tempoReal";
 import PDVView from "./index";
 
@@ -43,15 +43,22 @@ const pedido = (campos = {}) => ({
   id: "p7", comanda_id: "ORDEM7", pedido_em: new Date(Date.now() - 185_000).toISOString(), pedido_por: "Bruno",
   itens_no_pedido: { i1: 2 }, encerrado_em: null, ...campos,
 });
+const ENCERRADO = (desfecho) => pedido({ encerrado_em: new Date().toISOString(), desfecho });
 let notify;
 let app;
+let central; // a dos pedidos do delivery; null para quem não tem o Delivery
 let adiante; // quanto o relógio da tela andou, sem esperar de verdade
 const andar = (ms) => { adiante += ms; };
 
+const tela = () => (
+  <CentralPedidosDelivery.Provider value={central}>
+    <MemoryRouter><PDVView notify={notify} /></MemoryRouter>
+  </CentralPedidosDelivery.Provider>
+);
 async function montar(pedidos = []) {
   mock.supabase.setTableResult("pedidos_de_conta", { data: pedidos, error: null });
   app = setAppMock({ caixaAberto: true, pending: [comanda("ORDEM7", "7"), comanda("ORDEM9", "9")], products: [{ id: 1, name: "Chope", price: 12, category: "Bebidas" }] });
-  render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+  render(tela());
   await waitFor(() => expect(mock.supabase.channel.mock.calls.map(([n]) => n)).toContain(CANAL));
 }
 const chega = (linha = pedido()) => act(async () => { expect(mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha })).toBeGreaterThan(0); });
@@ -68,7 +75,7 @@ beforeEach(() => {
   mock.supabase.reset();
   mock.supabase.auth.getSession.mockImplementation(() => Promise.resolve({ data: { session: { access_token: TOKEN } } }));
   notify = vi.fn();
-  som.ligado = true;
+  central = { avisosLigados: true };
   adiante = 0;
   const relogio = Date.now.bind(Date);
   vi.spyOn(Date, "now").mockImplementation(() => relogio() + adiante);
@@ -94,8 +101,11 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
     expect(primeiroCartao()).toHaveTextContent("Pediu a conta");
   });
 
-  it("com os avisos sonoros desligados neste computador, só o aviso na tela", async () => {
-    som.ligado = false;
+  it.each([
+    ["com os avisos sonoros desligados neste computador", { avisosLigados: false }],
+    ["para quem não tem a tela Delivery, que é onde o som se desliga", null],
+  ])("%s, só o aviso na tela", async (_quem, valor) => {
+    central = valor;
     await montar();
     await chega();
     expect(notify).toHaveBeenCalledTimes(1);
@@ -138,7 +148,7 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
   });
 
   it("Conta entregue tira o destaque e confirma, sem fechar a comanda", async () => {
-    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: pedido({ encerrado_em: new Date().toISOString() }), error: null });
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: ENCERRADO("entregue"), error: null });
     await montar([pedido()]);
     await screen.findByText(/1 pediu a conta/);
     andar(1000);
@@ -167,7 +177,7 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
     const primeiroBotao = () => screen.getAllByRole("button", { name: /^Conta entregue/ })[0];
     const tocarNoPrimeiro = () => act(async () => { fireEvent.click(primeiroBotao()); });
     async function entregarA7() {
-      mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: pedido({ encerrado_em: new Date().toISOString() }), error: null });
+      mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: ENCERRADO("entregue"), error: null });
       await montar(DUAS);
       await screen.findByText(/2 pediram a conta/);
       andar(1000);
@@ -214,6 +224,75 @@ describe("Frente de Caixa, mesa que pediu a conta", () => {
       expect(primeiroCartao()).toHaveTextContent("Pediu a conta");
       expect(screen.queryByRole("button", { name: /Desfazer/ })).not.toBeInTheDocument();
     });
+  });
+
+  describe("a resposta que demora (ajuste da revisão)", () => {
+    let responder;
+    const segurar = () => mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    const responde = (data, error = null) => act(async () => { responder({ data, error }); });
+    const muda = (linha, eventType = "UPDATE") => act(async () => { mock.supabase.emitRealtime(CANAL, { eventType, new: linha }); });
+    const desfazer = () => screen.queryByRole("button", { name: /Desfazer/ });
+    const OUTRO = pedido({ id: "p7b", pedido_em: new Date().toISOString() });
+    async function tocarEmEntregue() {
+      await montar([pedido()]);
+      await screen.findByText(/1 pediu a conta/);
+      andar(1000);
+      segurar();
+      await clicar("Conta entregue, Comanda 7");
+    }
+
+    it("chegando com o caixa dentro de outra comanda, o aviso é esquecido e não aparece ao voltar", async () => {
+      await tocarEmEntregue();
+      await entrarNa("9");
+      await responde(ENCERRADO("entregue"));
+      expect(desfazer()).not.toBeInTheDocument();
+      andar(5 * 60_000);
+      await clicar("Voltar");
+      expect(screen.getByText("2 comandas em aberto")).toBeInTheDocument();
+      expect(desfazer()).not.toBeInTheDocument();
+    });
+
+    it("chegando com a mesa já pedindo de novo, e o garçom cancelando depois, nada diz que a conta foi entregue", async () => {
+      await tocarEmEntregue();
+      await muda(ENCERRADO("entregue"));
+      await muda(OUTRO, "INSERT");
+      await responde(ENCERRADO("entregue"));
+      expect(desfazer()).not.toBeInTheDocument();
+      await muda({ ...OUTRO, encerrado_em: new Date().toISOString(), desfecho: "cancelado" });
+      expect(screen.getByText("2 comandas em aberto")).toBeInTheDocument();
+      expect(desfazer()).not.toBeInTheDocument();
+    });
+
+    it("o pedido que o garçom cancelou antes do toque não oferece Desfazer", async () => {
+      await tocarEmEntregue();
+      await responde(ENCERRADO("cancelado"));
+      expect(screen.queryByText(/ediu a conta/)).not.toBeInTheDocument();
+      expect(desfazer()).not.toBeInTheDocument();
+      expect(screen.queryByText(/Conta entregue/)).not.toBeInTheDocument();
+    });
+
+    it("quem desfaz não recebe o aviso nem o som do próprio pedido, mesmo com o tempo real chegando antes", async () => {
+      await tocarEmEntregue();
+      await responde(ENCERRADO("entregue"));
+      andar(1000);
+      segurar();
+      await clicar("Desfazer a entrega da conta, Comanda 7");
+      await chega(OUTRO);
+      expect(primeiroCartao()).toHaveTextContent("Pediu a conta");
+      await responde(OUTRO);
+      expect(notify.mock.calls).toEqual([["Desfeito. Comanda 7 voltou para a lista de quem pediu a conta.", "ok"]]);
+      expect(som.tocar).not.toHaveBeenCalled();
+      // A mesa seguinte avisa como sempre.
+      await chega(pedido({ id: "p9", comanda_id: "ORDEM9" }));
+      expect(notify).toHaveBeenLastCalledWith("Comanda 9 pediu a conta.");
+      expect(som.tocar).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("como terminou o pedido é assunto da folha do celular: o computador não faz essa leitura", async () => {
+    await montar([pedido()]);
+    await entrarNa("9");
+    expect(mock.supabase.calls.filter((c) => c.table === "pedidos_de_conta" && c.method === "select" && c.args[0].includes("desfecho"))).toEqual([]);
   });
 
   it("sem a migration, a Frente de Caixa é a de antes", async () => {

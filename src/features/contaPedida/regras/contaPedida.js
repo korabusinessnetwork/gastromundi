@@ -50,9 +50,14 @@ export function falhaSemExplicacao(mensagem) {
   return Object.values(FRASES).some((f) => f.falhou === mensagem);
 }
 
-/** A lista lida do banco como mapa `{ [pedidoId]: linha }`. */
-export function pedidosDaLista(linhas) {
-  return (linhas ?? []).reduce(aplicarPedido, {});
+/**
+ * A lista lida do banco como mapa `{ [pedidoId]: linha }`. Ela só traz os
+ * abertos: o que este aparelho já sabia encerrado (`antes`) continua, porque
+ * encerrado não volta a abrir.
+ */
+export function pedidosDaLista(linhas, antes = {}) {
+  const encerrados = Object.fromEntries(Object.entries(antes).filter(([, p]) => p.encerrado_em));
+  return (linhas ?? []).reduce(aplicarPedido, encerrados);
 }
 
 /**
@@ -82,6 +87,16 @@ export function contasDasComandas(pedidos, comandas) {
   return contas;
 }
 
+/** O último pedido encerrado da comanda, entre os que este aparelho conhece. */
+export function ultimoDesfecho(pedidos, comandaId) {
+  let ultimo = null;
+  for (const p of Object.values(pedidos)) {
+    if (!p.encerrado_em || p.comanda_id !== comandaId) continue;
+    if (!ultimo || Date.parse(p.pedido_em) > Date.parse(ultimo.pedido_em)) ultimo = p;
+  }
+  return ultimo;
+}
+
 /** As comandas que pediram a conta, quem espera há mais tempo primeiro. */
 export function comandasQuePediram(comandas, contas) {
   return comandas
@@ -101,13 +116,25 @@ export function tempoDaConta(pedido, agora = Date.now()) {
 }
 
 /** "Conta pedida às 21:14", ou com a data quando foi em outro dia. */
-export function quandoPediu(pedido, agora = Date.now()) {
+function comAHora(texto, iso, agora) {
   const fuso = fusoDoEstabelecimento();
-  const quando = new Date(pedido.pedido_em);
+  const quando = new Date(iso);
   const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: fuso, hour: "2-digit", minute: "2-digit" }).format(quando);
-  if (diaLocalISO(quando) === hojeLocalISO(agora)) return `Conta pedida às ${hora}`;
+  if (diaLocalISO(quando) === hojeLocalISO(agora)) return `${texto} às ${hora}`;
   const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: fuso, day: "2-digit", month: "2-digit" }).format(quando);
-  return `Conta pedida em ${dia}, às ${hora}`;
+  return `${texto} em ${dia}, às ${hora}`;
+}
+
+export function quandoPediu(pedido, agora = Date.now()) {
+  return comAHora("Conta pedida", pedido.pedido_em, agora);
+}
+
+const DESFECHOS = { entregue: "Conta entregue", cancelado: "Pedido de conta cancelado" };
+
+/** "Conta entregue às 21:16". null quando não há o que dizer à pessoa. */
+export function textoDoDesfecho(pedido, agora = Date.now()) {
+  const texto = DESFECHOS[pedido?.desfecho];
+  return texto ? comAHora(texto, pedido.encerrado_em, agora) : null;
 }
 
 const quantidade = (valor) => Number(valor ?? 1) || 0;

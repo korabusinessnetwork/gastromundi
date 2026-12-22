@@ -42,10 +42,9 @@ describe("aviso de Conta entregue com Desfazer", () => {
     expect(botao).toBeEnabled();
   });
 
-  it("sem comanda para desfazer (ela saiu, ou pediu a conta de novo), nada aparece e o aviso é esquecido", () => {
+  it("sem comanda para desfazer (ela saiu, ou pediu a conta de novo), nada aparece", () => {
     const { rerender, container } = render(aviso(SETE));
     rerender(aviso(null));
     expect(container).toBeEmptyDOMElement();
-    expect(onSumir).toHaveBeenCalled();
   });
 });

@@ -22,5 +22,10 @@ export function useToqueRepetido(oQueEstaNaTela) {
     naTela.current = oQueEstaNaTela;
     trocouEm.current = Date.now();
   }, [oQueEstaNaTela]);
-  return () => Date.now() - trocouEm.current < TOQUE_REPETIDO_MS;
+  return () => {
+    const passou = Date.now() - trocouEm.current;
+    // Negativo: o relógio do aparelho foi acertado para trás depois da troca, e o
+    // botão ficaria desligado, calado, até a hora passar de novo.
+    return passou >= 0 && passou < TOQUE_REPETIDO_MS;
+  };
 }

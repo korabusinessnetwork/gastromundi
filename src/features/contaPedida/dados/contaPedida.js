@@ -17,6 +17,18 @@ export function listarPedidosDeConta() {
     .is("encerrado_em", null);
 }
 
+/** Como terminou o último pedido desta comanda, para a folha do celular. Sem pedido encerrado, `data` é null. */
+export function lerUltimoDesfecho(comandaId) {
+  return supabase
+    .from(TABELA)
+    .select("id,comanda_id,pedido_em,encerrado_em,desfecho")
+    .eq("comanda_id", comandaId)
+    .not("encerrado_em", "is", null)
+    .order("encerrado_em", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+}
+
 /** O banco ainda não tem a migration 20270312: o app publicado antes dela segue como era. */
 export function semTabelaDeContas(error) {
   return error?.code === "PGRST205" || error?.code === "42P01";

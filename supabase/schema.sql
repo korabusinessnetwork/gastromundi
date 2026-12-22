@@ -511,6 +511,7 @@ CREATE TABLE public.pedidos_de_conta (
   CONSTRAINT pedidos_de_conta_encerrado_com_desfecho CHECK ((encerrado_em IS NULL) = (desfecho IS NULL))
 );
 CREATE UNIQUE INDEX pedidos_de_conta_um_aberto_idx ON public.pedidos_de_conta (tenant_id, comanda_id) WHERE encerrado_em IS NULL;
+CREATE INDEX pedidos_de_conta_encerrados_idx ON public.pedidos_de_conta (tenant_id, comanda_id, encerrado_em DESC) WHERE encerrado_em IS NOT NULL;
 
 -- ── feedbacks — 20261218_feedbacks.sql ────────────────────────
 -- Dois canais, uma tabela: o relato da EQUIPE (origem='equipe': o que

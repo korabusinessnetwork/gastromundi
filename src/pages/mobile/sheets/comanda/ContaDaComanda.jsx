@@ -2,7 +2,7 @@ import { useState } from "react";
 import { LuCheck, LuReceipt, LuWifiOff } from "react-icons/lu";
 import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import {
-  itensDepoisDoPedido, quandoPediu, textoItensDepois, PEDIR_SEM_INTERNET,
+  itensDepoisDoPedido, quandoPediu, textoDoDesfecho, textoItensDepois, PEDIR_SEM_INTERNET,
 } from "@/features/contaPedida/regras/contaPedida";
 import { useToqueRepetido } from "@/features/contaPedida/hooks/useToqueRepetido";
 import "./ContaDaComanda.css";
@@ -14,9 +14,12 @@ import "./ContaDaComanda.css";
  * um toque basta, e a resposta aparece no mesmo lugar com a hora. Sem internet
  * não há botão que falhe: a tela diz para ir ao caixa.
  *
+ * Depois que o pedido termina, a linha acima do botão diz como e quando ("Conta
+ * entregue às 21:16"): sem ela o botão voltava calado, e a pessoa pedia de novo.
+ *
  * `onEntregar` só vem para quem tem a Frente de Caixa.
  */
-export default function ContaDaComanda({ items, pedido, disponivel, semInternet, onPedir, onCancelar, onEntregar }) {
+export default function ContaDaComanda({ items, pedido, desfecho, disponivel, semInternet, onPedir, onCancelar, onEntregar }) {
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
   // O botão troca de sentido no mesmo lugar: o segundo toque de um toque repetido
@@ -63,12 +66,18 @@ export default function ContaDaComanda({ items, pedido, disponivel, semInternet,
 
   if (itensNaoCancelados(items).length === 0) return null;
 
+  const comoTerminou = textoDoDesfecho(desfecho);
+  const terminou = comoTerminou ? <p className="conta-da-comanda__terminou" role="status">{comoTerminou}</p> : null;
+
   if (semInternet) {
     return (
-      <p className="conta-da-comanda conta-da-comanda__sem-internet">
-        <LuWifiOff aria-hidden="true" />
-        <span>{PEDIR_SEM_INTERNET}</span>
-      </p>
+      <section className="conta-da-comanda" aria-label="Pedido de conta">
+        {terminou}
+        <p className="conta-da-comanda__sem-internet">
+          <LuWifiOff aria-hidden="true" />
+          <span>{PEDIR_SEM_INTERNET}</span>
+        </p>
+      </section>
     );
   }
 
@@ -76,6 +85,7 @@ export default function ContaDaComanda({ items, pedido, disponivel, semInternet,
 
   return (
     <section className="conta-da-comanda" aria-label="Pedido de conta">
+      {terminou}
       {recado}
       <button type="button" className="conta-da-comanda__botao conta-da-comanda__botao--pedir" disabled={ocupado} onClick={() => tocar(onPedir)}>
         <LuReceipt aria-hidden="true" />

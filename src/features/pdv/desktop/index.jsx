@@ -37,7 +37,8 @@ import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
 import { pediramNaFrente, textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 import AvisoContaEntregue from "@/features/contaPedida/componentes/AvisoContaEntregue";
-import { assinarEstadoDoSom, lerPreferenciaDeAvisos, tocarBipPedido } from "@/features/delivery/regras/deliveryAlertas";
+import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
+import { tocarBipPedido } from "@/features/delivery/regras/deliveryAlertas";
 
 export default function PDVView({ notify }) {
   const tela = usePdv({ notify });
@@ -60,21 +61,26 @@ export default function PDVView({ notify }) {
   } = tela;
 
   // Rodada 252: as mesas que pediram a conta pelo celular do garçom. O aviso é o
-  // que some sozinho, com o som que o sistema já tem. Quem está cobrando não é
-  // interrompido: vê o destaque ao voltar para a lista.
-  const { contas, entregarConta, desfazerEntrega } = useContasPedidas({
+  // que some sozinho. O som é o do delivery, e só para quem já tem ele no sistema:
+  // é na tela do delivery que se desliga. Quem está cobrando não é interrompido:
+  // vê o destaque ao voltar para a lista.
+  const somDoDelivery = useCentralPedidosDelivery()?.avisosLigados;
+  const { contas, desfechoDe, entregarConta, desfazerEntrega } = useContasPedidas({
     aoChegar: (comandas) => {
       if (mode === "checkout") return;
       notify?.(textoDoAviso(comandas));
-      if (lerPreferenciaDeAvisos()) tocarBipPedido();
+      if (somDoDelivery) tocarBipPedido();
     },
   });
-  // O navegador só toca som depois de um toque na página: o primeiro libera.
-  useEffect(() => assinarEstadoDoSom(() => {}), []);
   // A comanda que saiu da lista de quem espera, enquanto dá para desfazer. Só na
-  // lista e no mapa: quem abriu uma comanda ou está cobrando não leva o aviso.
+  // lista e no mapa: quem abriu uma comanda ou está cobrando não leva o aviso. Sem
+  // o que mostrar, é esquecida na hora: a resposta do banco pode demorar, e o aviso
+  // apareceria muito depois do toque, ou para um pedido que o garçom cancelou.
   const [entregueId, setEntregueId] = useState(null);
-  const contaEntregue = emPainel && entregueId ? abertas.find((o) => o.id === entregueId && !contas[o.id]) : null;
+  const contaEntregue = emPainel && entregueId
+    ? abertas.find((o) => o.id === entregueId && desfechoDe(o.id)?.desfecho === "entregue")
+    : null;
+  useEffect(() => { if (entregueId && !contaEntregue) setEntregueId(null); }, [entregueId, contaEntregue]);
   const handleContaEntregue = async (comanda) => {
     const { error } = await entregarConta(contas[comanda.id]);
     if (error) notify?.(error.message, "err");

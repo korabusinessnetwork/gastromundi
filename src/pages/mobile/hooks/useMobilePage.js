@@ -119,9 +119,12 @@ export function useMobilePage() {
     mapa[String(o.comanda)] = o;
   });
 
+  const daFolha = detalheVisible ? detalheComanda?.id ?? null : null;
+
   // Rodada 252: as mesas que pediram a conta. O aviso é de quem cobra, e não
   // entra na frente de uma venda no PDV rápido.
   const contaPedida = useContasPedidas({
+    comandaDaFolha: daFolha,
     aoChegar: (comandas) => {
       if (!currentUser?.permissions?.pdv || moduloAberto === "pdv") return;
       setToast(textoDoAviso(comandas));
@@ -133,18 +136,24 @@ export function useMobilePage() {
   // aparelho): a folha fecha com aviso, em vez de mostrar a conta paga como se
   // ainda estivesse aberta. Só vale para a que já foi vista na lista, porque a que
   // acabou de ser lançada pode demorar a chegar nela.
-  const daFolha = detalheVisible ? detalheComanda?.id ?? null : null;
   const daFolhaNaLista = daFolha !== null && abertas.some((o) => o.id === daFolha);
   const vistaNaLista = useRef(null);
+  const quantasAbertas = useRef(0);
   useEffect(() => {
+    const antes = quantasAbertas.current;
+    quantasAbertas.current = abertas.length;
     if (daFolhaNaLista) { vistaNaLista.current = daFolha; return; }
     if (daFolha === null || vistaNaLista.current !== daFolha) return;
+    // A releitura volta vazia, sem erro, com o login vencido ou a mensalidade
+    // bloqueada (rodada 236): o salão inteiro sumir de uma vez não diz que esta
+    // comanda fechou. Quando a lista voltar sem ela, a folha fecha.
+    if (abertas.length === 0 && antes > 1) return;
     vistaNaLista.current = null;
-    setToast(`${fmtComanda(detalheComanda.comanda)} foi fechada no caixa.`);
+    setToast(`${fmtComanda(detalheComanda.comanda)} saiu da lista de comandas abertas.`);
     depois(() => setToast(""), 4000);
     fecharDetalhe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [daFolha, daFolhaNaLista]);
+  }, [daFolha, daFolhaNaLista, abertas.length]);
 
   // Comanda "em edição" (para a trava): a que está aberta em detalhe, ou
   // a que o garçom está digitando no fluxo de lançamento. A folha da comanda que
@@ -153,7 +162,11 @@ export function useMobilePage() {
   // para o bolso com a folha aberta. A exceção é a janela de excluir item, que
   // muda o total: enquanto ela está aberta, a comanda fica segura.
   const [excluindoItem, setExcluindoItem] = useState(false);
-  const naFolha = detalheComanda ? mapa[String(detalheComanda.comanda)] ?? detalheComanda : null;
+  // Pelo id, e não pelo número: a que saiu do caixa pode já ter outra no lugar. A
+  // folha guarda a última versão vista, para quando a comanda some da lista.
+  const vivaNaLista = detalheComanda ? abertas.find((o) => o.id === detalheComanda.id) : null;
+  useEffect(() => { if (vivaNaLista) setDetalheComanda(vivaNaLista); }, [vivaNaLista]);
+  const naFolha = vivaNaLista ?? detalheComanda;
   const comandaEmEdicao = naFolha
     ? contaPedida.jaPediu(naFolha.id) && !excluindoItem ? null : naFolha
     : aba === "pedido" && lancComanda.trim()
@@ -486,7 +499,7 @@ export function useMobilePage() {
     products, categoriaGrupoMap, pending, addPending, updatePending, cancelarItensComSenha, lancadas, addLancada,
     caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda,
     lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio,
-    navigate, detalheTimer, abrirDetalhe, fecharDetalhe, abertas, mapa, comandaEmEdicao,
+    navigate, detalheTimer, abrirDetalhe, fecharDetalhe, naFolha, abertas, mapa, comandaEmEdicao,
     emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty,
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,

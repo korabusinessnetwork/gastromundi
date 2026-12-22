@@ -49,6 +49,18 @@ describe("a tabela dos pedidos de conta", () => {
   });
 });
 
+// Ajuste da revisão: a folha do celular diz como terminou o último pedido.
+describe("como terminou o último pedido", () => {
+  it("a leitura da folha tem índice: a tabela não tem limpeza, e a folha abre centenas de vezes por turno", () => {
+    expect(SQL).toMatch(/CREATE INDEX IF NOT EXISTS pedidos_de_conta_encerrados_idx\s+ON public\.pedidos_de_conta \(tenant_id, comanda_id, encerrado_em DESC\) WHERE encerrado_em IS NOT NULL;/);
+  });
+
+  it("a resposta das funções traz o desfecho gravado, e não o que o aparelho pediu", () => {
+    expect(corpoVigente("pedido_de_conta_json")).toMatch(/'desfecho',\s+p\.desfecho/);
+    expect(corpoVigente("encerrar_pedido_de_conta")).toMatch(/RETURN public\.pedido_de_conta_json\(v_pedido\);/);
+  });
+});
+
 describe("o pagamento não depende do pedido de conta", () => {
   it("a comanda não é gravada, travada nem ligada por chave estrangeira ou gatilho", () => {
     expect(SQL).not.toMatch(/(UPDATE|INSERT INTO|DELETE FROM|ALTER TABLE)\s+(ONLY\s+)?public\.(pending|sales|vendas|venda_itens|venda_pagamentos)\b/);

@@ -45,6 +45,7 @@ const pedido = (campos = {}) => ({
   id: "p7", comanda_id: "ORDEM7", pedido_em: "2026-12-23T00:14:00+00:00", pedido_por: "Bruno",
   itens_no_pedido: { i1: 2 }, encerrado_em: null, ...campos,
 });
+const encerrado = (desfecho, campos = {}) => pedido({ encerrado_em: "2026-12-23T00:16:00Z", desfecho, ...campos });
 const GARCOM = { id: 3, name: "Bruno", username: "bruno", role: "garcom", permissions: { palm: true, pdv: false } };
 const CAIXA = { id: 4, name: "Caio", username: "caio", role: "caixa", permissions: { palm: true, pdv: true } };
 
@@ -67,6 +68,14 @@ async function abrirFolha(numero = "7") {
   await clicar(new RegExp(`Comanda ${numero}`));
 }
 const rpcs = () => mock.supabase.calls.filter((c) => c.rpc);
+const mudar = (extra) => { app = setAppMock({ ...app, ...extra }); return act(async () => reler.atual()); };
+const chegaDoBanco = async (linha, eventType = "UPDATE") => {
+  await waitFor(() => expect(mock.supabase.channel.mock.calls.map(([n]) => n)).toContain(CANAL));
+  await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType, new: linha }); });
+};
+// A leitura da folha pede o desfecho; a da lista, só os abertos.
+const bancoResponde = ({ abertos = [], ultimo = null }) => mock.supabase.setTableHandler("pedidos_de_conta", ({ args }) => (
+  args[0].includes("desfecho") ? { data: ultimo, error: null } : { data: abertos, error: null }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -98,7 +107,7 @@ describe("o garçom pede a conta", () => {
 
   it("toque repetido não cancela o que acabou de pedir; depois de um instante, cancela", async () => {
     mock.supabase.setRpcResult("pedir_conta", { data: pedido(), error: null });
-    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: pedido({ encerrado_em: "2026-12-23T00:15:00Z" }), error: null });
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: encerrado("cancelado"), error: null });
     await montar();
     await abrirFolha();
     await clicar("Pedir a conta");
@@ -182,12 +191,8 @@ describe("o garçom pede a conta", () => {
 // Ajuste 1 da revisão da rodada 252: a trava aqui é a de verdade.
 describe("a folha aberta não atrapalha quem vai cobrar", () => {
   const folha = () => screen.queryByRole("dialog", { name: "Detalhe de Comanda 7" });
-  const mudar = (extra) => { app = setAppMock({ ...app, ...extra }); return act(async () => reler.atual()); };
-  const chegaDoBanco = async (linha) => {
-    await waitFor(() => expect(mock.supabase.channel.mock.calls.map(([n]) => n)).toContain(CANAL));
-    await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: linha }); });
-  };
-  const entregue = pedido({ encerrado_em: "2026-12-23T00:15:00Z" });
+  const SAIU = "Comanda 7 saiu da lista de comandas abertas.";
+  const entregue = encerrado("entregue");
   const travas = () => app.adquirirTrava.mock.calls.map(([id]) => id);
   const abrirExcluir = () => clicar("Excluir Chope");
   const janela = () => screen.queryByRole("dialog", { name: "Excluir item" });
@@ -275,7 +280,7 @@ describe("a folha aberta não atrapalha quem vai cobrar", () => {
     expect(screen.getByText("Conta pedida às 21:14")).toBeInTheDocument();
     await mudar({ pending: [] });
     expect(folha()).not.toBeInTheDocument();
-    expect(screen.getByText("Comanda 7 foi fechada no caixa.")).toBeInTheDocument();
+    expect(screen.getByText(SAIU)).toBeInTheDocument();
     expect(screen.queryByText(/Em uso/)).not.toBeInTheDocument();
     expect(travas()).toEqual([]);
   });
@@ -285,7 +290,46 @@ describe("a folha aberta não atrapalha quem vai cobrar", () => {
     await abrirFolha();
     await mudar({ pending: [comanda({ id: "ORDEM7B", garcom: "Gabi" })] });
     expect(folha()).not.toBeInTheDocument();
-    expect(screen.getByText("Comanda 7 foi fechada no caixa.")).toBeInTheDocument();
+    expect(screen.getByText(SAIU)).toBeInTheDocument();
+    expect(travas()).toEqual([]);
+  });
+
+  it("nem quando a que saiu nunca pediu a conta: a trava é só a da folha, e a nova fica livre", async () => {
+    await montar();
+    await abrirFolha();
+    await mudar({ pending: [comanda({ id: "ORDEM7B", garcom: "Gabi" })] });
+    expect(folha()).not.toBeInTheDocument();
+    expect(travas()).toEqual(["ORDEM7"]);
+  });
+
+  it("a lista inteira que some de uma vez não prova que a comanda fechou: a folha fica, sem aviso", async () => {
+    const NOVE = comanda({ id: "ORDEM9", comanda: "9" });
+    await montar({ pending: [comanda(), NOVE] });
+    await abrirFolha();
+    await mudar({ pending: [comanda({ items: [CHOPE, { uid: "i9", id: 2, name: "Porção", price: 40, qty: 1 }], total: 64 }), NOVE] });
+    await mudar({ pending: [] });
+    expect(folha()).toBeInTheDocument();
+    expect(screen.queryByText(SAIU)).not.toBeInTheDocument();
+    // Com o que ela tinha por último, e não com o de quando a folha abriu.
+    expect(folha()).toHaveTextContent("Porção");
+    // A lista volta com as outras e sem esta: agora sim.
+    await mudar({ pending: [NOVE] });
+    expect(folha()).not.toBeInTheDocument();
+    expect(screen.getByText(SAIU)).toBeInTheDocument();
+  });
+
+  it("cancelar o pedido de conta devolve a trava à folha, neste aparelho ou visto pelo tempo real", async () => {
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: encerrado("cancelado"), error: null });
+    await montar({ pedidos: [pedido()] });
+    await abrirFolha();
+    expect(travas()).toEqual([]);
+    await clicar("Cancelar pedido de conta");
+    expect(travas()).toEqual(["ORDEM7"]);
+    const outro = { id: "p7b", pedido_em: "2026-12-23T00:20:00Z" };
+    await chegaDoBanco(pedido(outro), "INSERT");
+    expect(app.liberarTrava.mock.calls).toEqual([["ORDEM7"]]);
+    await chegaDoBanco(encerrado("cancelado", outro));
+    expect(travas()).toEqual(["ORDEM7", "ORDEM7"]);
   });
 
   it("sem a migration e sem internet, a folha continua a de antes", async () => {
@@ -295,6 +339,80 @@ describe("a folha aberta não atrapalha quem vai cobrar", () => {
     await mudar({ redeOnline: false });
     expect(folha()).toBeInTheDocument();
     expect(screen.queryByText(/a conta/)).not.toBeInTheDocument();
+  });
+});
+
+// Ajuste da revisão da rodada 252: depois de Conta entregue a folha voltava a
+// "Pedir a conta" sem dizer o que houve, e o garçom pedia de novo.
+describe("a folha diz como terminou o último pedido", () => {
+  const pedir = () => screen.getByRole("button", { name: "Pedir a conta" });
+  const acimaDoBotao = (texto) => {
+    const linha = screen.getByText(texto);
+    expect(linha.compareDocumentPosition(pedir()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  };
+  const TERMINOU = /^(Conta entregue|Pedido de conta cancelado)/;
+
+  it("entregue no caixa, o garçom lê a hora acima do botão, e a linha sai quando a mesa pede de novo", async () => {
+    mock.supabase.setRpcResult("pedir_conta", { data: pedido({ id: "p7b", pedido_em: "2026-12-23T00:20:00Z" }), error: null });
+    await montar({ pedidos: [pedido()] });
+    await abrirFolha();
+    expect(screen.queryByText(TERMINOU)).not.toBeInTheDocument();
+    await chegaDoBanco(encerrado("entregue"));
+    acimaDoBotao("Conta entregue às 21:16");
+    agora += 2000;
+    await clicar("Pedir a conta");
+    expect(screen.getByText("Conta pedida às 21:20")).toBeInTheDocument();
+    expect(screen.queryByText(TERMINOU)).not.toBeInTheDocument();
+  });
+
+  it("o garçom que cancela lê que cancelou, já na resposta do banco", async () => {
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: encerrado("cancelado"), error: null });
+    await montar({ pedidos: [pedido()] });
+    await abrirFolha();
+    await clicar("Cancelar pedido de conta");
+    acimaDoBotao("Pedido de conta cancelado às 21:16");
+  });
+
+  it("quem toca em Conta entregue no celular também lê", async () => {
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: encerrado("entregue"), error: null });
+    await montar({ currentUser: CAIXA, pedidos: [pedido()] });
+    await abrirFolha();
+    await clicar("Conta entregue");
+    acimaDoBotao("Conta entregue às 21:16");
+  });
+
+  it("quem abre a folha depois, com o app recém-aberto, também lê, e a leitura é só daquela comanda", async () => {
+    await montar();
+    bancoResponde({ ultimo: encerrado("entregue") });
+    await abrirFolha();
+    acimaDoBotao("Conta entregue às 21:16");
+    expect(mock.supabase.calls).toContainEqual({ table: "pedidos_de_conta", method: "eq", args: ["comanda_id", "ORDEM7"] });
+  });
+
+  it("entregue com o tempo real fora do ar, a folha busca como terminou", async () => {
+    await montar({ pedidos: [pedido()] });
+    await abrirFolha();
+    bancoResponde({ ultimo: encerrado("entregue") });
+    await act(async () => { globalThis.dispatchEvent(new Event("kora:tempo-real-voltou")); });
+    acimaDoBotao("Conta entregue às 21:16");
+  });
+
+  it("sem internet, o que já se sabe continua à vista: a mesa não precisa ser pedida de novo no caixa", async () => {
+    await montar({ pedidos: [pedido()] });
+    await abrirFolha();
+    await chegaDoBanco(encerrado("entregue"));
+    await mudar({ redeOnline: false });
+    expect(screen.getByText("Conta entregue às 21:16")).toBeInTheDocument();
+    expect(screen.getByText(/^Sem internet, o aviso não chega ao caixa/)).toBeInTheDocument();
+  });
+
+  it("a comanda que nunca pediu, ou a leitura que falha, não diz nada, e o botão funciona", async () => {
+    await montar();
+    mock.supabase.setTableHandler("pedidos_de_conta", () => ({ data: null, error: { message: "TypeError: Failed to fetch" } }));
+    await abrirFolha();
+    expect(pedir()).toBeEnabled();
+    expect(screen.queryByText(TERMINOU)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 
@@ -315,7 +433,7 @@ describe("o destaque no celular do caixa e do gerente", () => {
   });
 
   it("o caixa marca Conta entregue pela folha", async () => {
-    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: pedido({ encerrado_em: "2026-12-23T00:15:00Z" }), error: null });
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: encerrado("entregue"), error: null });
     await montar({ currentUser: CAIXA, pedidos: [pedido()] });
     await abrirFolha();
     await clicar("Conta entregue");
@@ -334,6 +452,21 @@ describe("o destaque no celular do caixa e do gerente", () => {
     await chega();
     expect(screen.getByText(AVISO)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /1 pediu a conta/ })).toBeInTheDocument();
+  });
+
+  it("o caixa que pede a conta pelo celular não é avisado do próprio pedido, mesmo com o tempo real chegando antes", async () => {
+    let responder;
+    await montar({ currentUser: CAIXA, pending: DUAS });
+    await abrirFolha();
+    mock.supabase.rpc.mockImplementationOnce(() => new Promise((r) => { responder = r; }));
+    await clicar("Pedir a conta");
+    await chega();
+    expect(screen.getByText("Conta pedida às 21:14")).toBeInTheDocument();
+    expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
+    await act(async () => { responder({ data: pedido(), error: null }); });
+    expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
+    await chegaDoBanco(pedido({ id: "p2", comanda_id: "ORDEM2" }), "INSERT");
+    expect(screen.getByText("Comanda 2 pediu a conta.")).toBeInTheDocument();
   });
 
   it("com o PDV rápido aberto, o aviso não entra na frente da venda, só a marca na aba", async () => {

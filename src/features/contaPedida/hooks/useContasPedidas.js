@@ -6,10 +6,10 @@ import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { reportarFalha } from "@/lib/observabilidade";
 import {
-  listarPedidosDeConta, semTabelaDeContas, pedirContaNoBanco, encerrarPedidoDeConta, assinarPedidosDeConta,
+  listarPedidosDeConta, lerUltimoDesfecho, semTabelaDeContas, pedirContaNoBanco, encerrarPedidoDeConta, assinarPedidosDeConta,
 } from "@/features/contaPedida/dados/contaPedida";
 import {
-  pedidosDaLista, aplicarPedido, contasDasComandas, comandasQuePediram, recusaDaConta, falhaSemExplicacao,
+  pedidosDaLista, aplicarPedido, contasDasComandas, comandasQuePediram, ultimoDesfecho, recusaDaConta, falhaSemExplicacao,
   PEDIR_SEM_INTERNET,
 } from "@/features/contaPedida/regras/contaPedida";
 
@@ -30,10 +30,13 @@ const CONFERIR_DEPOIS_DO_CANAL_MS = 12_000;
  * `aoChegar(comandas)` é chamada uma vez para cada pedido que chega com a tela
  * aberta: nunca para os que já estavam lá, nem para o que saiu deste aparelho.
  *
- * @param {{ aoChegar?: (comandas: object[]) => void }} [p]
- * @returns {{ contas: Record<string, object>, jaPediu: (comandaId: string) => boolean, disponivel: boolean, semInternet: boolean, pedirConta: Function, cancelarConta: Function, entregarConta: Function, desfazerEntrega: Function }}
+ * `comandaDaFolha` é a comanda aberta na folha do celular: só dela a tela lê como
+ * terminou o último pedido (`desfechoDe`). Quem não passa não faz essa leitura.
+ *
+ * @param {{ aoChegar?: (comandas: object[]) => void, comandaDaFolha?: string|null }} [p]
+ * @returns {{ contas: Record<string, object>, jaPediu: (comandaId: string) => boolean, desfechoDe: (comandaId: string) => object|null, disponivel: boolean, semInternet: boolean, pedirConta: Function, cancelarConta: Function, entregarConta: Function, desfazerEntrega: Function }}
  */
-export function useContasPedidas({ aoChegar } = {}) {
+export function useContasPedidas({ aoChegar, comandaDaFolha = null } = {}) {
   const { currentUser } = useSessao();
   const { redeOnline, aindaComQuemPediu } = useOffline();
   const { pending } = useComandas();
@@ -79,7 +82,7 @@ export function useContasPedidas({ aoChegar } = {}) {
         return;
       }
       conhecidos.current ??= new Set((resposta.data ?? []).map((p) => p.id));
-      setPedidos(pedidosDaLista(resposta.data));
+      setPedidos((prev) => pedidosDaLista(resposta.data, prev));
       setLeituraSemRede(false);
       setSemTabela(false);
       setDisponivel(true);
@@ -109,20 +112,51 @@ export function useContasPedidas({ aoChegar } = {}) {
   }, [disponivel]);
 
   const contas = useMemo(() => contasDasComandas(pedidos, pending), [pedidos, pending]);
-  // As comandas que já pediram a conta com esta tela aberta, atendidas ou não.
-  // Não sai de `pedidos`: o que o caixa encerrou com o tempo real fora do ar só
-  // some da lista relida, sem dizer que existiu.
-  const jaPediram = useRef(new Set());
-  for (const id of Object.keys(contas)) jaPediram.current.add(id);
-  const jaPediu = (comandaId) => jaPediram.current.has(comandaId);
+  // O último pedido que esta tela viu aberto em cada comanda. Não sai de
+  // `pedidos`: o que o caixa encerrou com o tempo real fora do ar só some da
+  // lista relida, sem dizer que existiu.
+  const vistoAberto = useRef({});
+  for (const pedido of Object.values(contas)) vistoAberto.current[pedido.comanda_id] = pedido;
+  // Como terminou o último pedido da comanda. null com um pedido aberto, e quando
+  // o último sumiu sem dizer como: o desfecho mais velho que se conhece não serve.
+  const desfechoDe = (comandaId) => {
+    const ultimo = ultimoDesfecho(pedidos, comandaId);
+    const visto = vistoAberto.current[comandaId];
+    return ultimo && !(visto && Date.parse(visto.pedido_em) > Date.parse(ultimo.pedido_em)) ? ultimo : null;
+  };
+  // A comanda pediu a conta com esta tela aberta, e o pedido não foi cancelado: o
+  // caixa vai cobrar, ou já entregou a conta e vai receber.
+  const jaPediu = (comandaId) => comandaId in vistoAberto.current && desfechoDe(comandaId)?.desfecho !== "cancelado";
 
+  // Ao abrir a folha, e quando o pedido dela some. Uma linha, só daquela comanda:
+  // junto com a lista, viriam os pedidos encerrados do salão inteiro a cada
+  // releitura. Se falhar, a folha só não conta como terminou.
+  const folhaComPedido = !!contas[comandaDaFolha];
+  useEffect(() => {
+    if (!comandaDaFolha || folhaComPedido || !disponivel || redeOnline === false) return undefined;
+    let ativo = true;
+    (async () => {
+      let linha = null;
+      try {
+        linha = (await lerUltimoDesfecho(comandaDaFolha)).data;
+      } catch { /* a folha fica sem essa informação */ }
+      if (linha && ativo && aindaComQuemPediu()) setPedidos((prev) => aplicarPedido(prev, linha));
+    })();
+    return () => { ativo = false; };
+  }, [comandaDaFolha, folhaComPedido, disponivel, redeOnline, aindaComQuemPediu]);
+
+  // As comandas cujo pedido este aparelho acabou de mandar. O evento do tempo real
+  // costuma chegar antes da resposta da função, e quem pediu não é avisado do
+  // próprio pedido.
+  const pedindo = useRef(new Set());
   const avisar = useFuncaoEstavel((comandas) => aoChegar?.(comandas));
   useEffect(() => {
     if (!conhecidos.current) return;
     const novas = comandasQuePediram(pending ?? [], contas).filter((c) => !conhecidos.current.has(contas[c.id].id));
     if (novas.length === 0) return;
     for (const c of novas) conhecidos.current.add(contas[c.id].id);
-    avisar(novas);
+    const dosOutros = novas.filter((c) => !pedindo.current.has(c.id));
+    if (dosOutros.length > 0) avisar(dosOutros);
   }, [contas, pending, avisar]);
 
   const chamar = async (acao, pedido) => {
@@ -149,18 +183,27 @@ export function useContasPedidas({ aoChegar } = {}) {
     return { error: null };
   };
 
+  const pedir = async (acao, comanda) => {
+    pedindo.current.add(comanda.id);
+    try {
+      return await chamar(acao, () => pedirContaNoBanco(comanda.id));
+    } finally {
+      pedindo.current.delete(comanda.id);
+    }
+  };
+
   const semInternet = !semTabela && (redeOnline === false || (!disponivel && leituraSemRede));
 
   // Nunca vai para a fila sem internet: o aviso que chegasse meia hora depois
   // chamaria o caixa para uma mesa que já pagou.
   const pedirConta = (comanda) => (redeOnline === false
     ? Promise.resolve({ error: { message: PEDIR_SEM_INTERNET } })
-    : chamar("pedir", () => pedirContaNoBanco(comanda.id)));
+    : pedir("pedir", comanda));
   const cancelarConta = (pedido) => chamar("encerrar", () => encerrarPedidoDeConta(pedido.id, "cancelado"));
   const entregarConta = (pedido) => chamar("encerrar", () => encerrarPedidoDeConta(pedido.id, "entregue"));
 
   // Encerrado não volta a abrir: desfazer é pedir de novo, em nome de quem desfez.
-  const desfazerEntrega = (comanda) => chamar("desfazer", () => pedirContaNoBanco(comanda.id));
+  const desfazerEntrega = (comanda) => pedir("desfazer", comanda);
 
-  return { contas, jaPediu, disponivel, semInternet, pedirConta, cancelarConta, entregarConta, desfazerEntrega };
+  return { contas, jaPediu, desfechoDe, disponivel, semInternet, pedirConta, cancelarConta, entregarConta, desfazerEntrega };
 }

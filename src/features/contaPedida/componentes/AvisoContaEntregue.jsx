@@ -12,8 +12,7 @@ const TEMPO_PARA_DESFAZER_MS = 8_000;
  * No computador não há outro jeito de trazer de volta a mesa que saiu da lista
  * por engano, e ela ficaria esperando sem ninguém saber.
  *
- * Fica montado o tempo todo. Sem `comanda`, não há o que desfazer: nada aparece
- * e `onSumir` esquece a anterior.
+ * Fica montado o tempo todo. Sem `comanda`, não há o que desfazer: nada aparece.
  */
 export default function AvisoContaEntregue({ comanda, onDesfazer, onSumir }) {
   const [ocupado, setOcupado] = useState(false);
@@ -21,8 +20,7 @@ export default function AvisoContaEntregue({ comanda, onDesfazer, onSumir }) {
   const acabouDeAparecer = useToqueRepetido(id);
   const sumir = useFuncaoEstavel(onSumir);
   useEffect(() => {
-    if (ocupado) return undefined;
-    if (!id) { sumir(); return undefined; }
+    if (!id || ocupado) return undefined;
     const relogio = setTimeout(sumir, TEMPO_PARA_DESFAZER_MS);
     return () => clearTimeout(relogio);
   }, [id, ocupado, sumir]);

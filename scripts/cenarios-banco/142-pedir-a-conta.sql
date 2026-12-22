@@ -236,6 +236,9 @@ SELECT teste.conferir(teste.na_tela142() = '{}'
   AND (SELECT count(*) FROM public.pedidos_de_conta WHERE comanda_id = 'c142-7' AND desfecho = 'entregue' AND encerrado_por = 'Caio') = 1
   AND EXISTS (SELECT 1 FROM public.pending WHERE id = 'c142-7'),
   '4. o caixa marca a conta como entregue, o destaque sai e a comanda continua aberta');
+SELECT teste.conferir((SELECT jsonb_object_agg(etapa, v -> 'desfecho') FROM r142 WHERE etapa IN ('cancelou', 'de novo', 'atrasado', 'entregou'))
+  = '{"cancelou": "cancelado", "de novo": null, "atrasado": "cancelado", "entregou": "entregue"}'::jsonb,
+  '4. a resposta diz como o pedido terminou de verdade: o caixa atrasado lê que foi cancelado, e não entregue');
 RESET ROLE;
 -- Quem só tem o Palm, mesmo sendo caixa, não entrega; o garçom com a Frente de
 -- Caixa liberada entrega.

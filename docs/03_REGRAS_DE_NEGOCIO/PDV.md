@@ -77,31 +77,38 @@ hora quem está esperando e há quanto tempo (rodada 252).
 
 - **Um toque avisa o caixa.** A folha da comanda confirma no lugar ("Conta pedida às 21:14") e o botão vira
   "Cancelar pedido de conta". Não há pergunta nenhuma no caminho.
+- **A folha diz como terminou o último pedido,** acima do botão: "Conta entregue às 21:16" ou "Pedido de conta cancelado
+  às 21:16". Vale para quem está com a folha aberta e para quem a abre depois, e sai quando a mesa pede de novo.
 - **Um pedido aberto por comanda.** Dois celulares na mesma comanda mostram o mesmo pedido, com quem pediu
   primeiro.
 - **No caixa, a comanda vai para o começo da lista, em destaque**, com "Pediu a conta há 3 min" e quem avisou,
   quem espera há mais tempo primeiro. Vale na Lista, em Comandas abertas, na busca, no Mapa das mesas e na aba
   Comandas do celular. O cabeçalho da Frente de Caixa conta quantas pediram.
-- **O aviso não atrapalha quem cobra.** Na lista e no meio de um lançamento aparece o aviso que some sozinho, com
-  o som de aviso que o sistema já tem (o mesmo do delivery, e desligado junto com ele). Na tela de pagamento não
-  aparece nada: o destaque está lá quando a pessoa volta. No celular, o aviso é só de quem tem a Frente de Caixa,
-  e o PDV rápido não é interrompido: fica a marca na aba Comandas.
+- **O aviso não atrapalha quem cobra.** Na lista e no meio de um lançamento aparece o aviso que some sozinho. Na tela
+  de pagamento não aparece nada: o destaque está lá quando a pessoa volta. No celular, o aviso é só de quem tem a
+  Frente de Caixa, e o PDV rápido não é interrompido: fica a marca na aba Comandas. Quem pede a conta, ou desfaz a
+  entrega, não é avisado do próprio pedido.
+- **O som é só para quem já tem som no sistema:** o do delivery, que se desliga na tela Delivery. Toca na Frente de Caixa
+  para quem tem acesso a essa tela, e obedece ao mesmo botão. Para os outros (o cargo caixa, a loja sem o módulo
+  Delivery), o aviso é só na tela: tocaria sem ter onde desligar.
 - **Fechar a comanda encerra o pedido sozinho:** pagar, cancelar ou juntar tira a comanda da lista, e o destaque
   sai com ela. O pagamento não passa por nada do pedido de conta, então nada dele segura uma venda.
 - **"Conta entregue" tira o destaque sem fechar a comanda.** É de quem tem a Frente de Caixa. Cancelar o pedido é de
   qualquer pessoa que tira pedidos.
 - **Toque errado em "Conta entregue" tem volta.** No computador, o aviso "Conta entregue, Comanda 7." fica uns
   segundos com o botão Desfazer. Desfazer é um pedido novo: a comanda volta para a lista com o tempo contando de agora
-  e o nome de quem desfez. E, por um instante depois que a lista de quem espera muda, o toque em "Conta entregue" não
-  vale, para o segundo toque não tirar o destaque da mesa seguinte.
+  e o nome de quem desfez. O aviso só aparece para quem ainda está na lista ou no mapa, e nunca para um pedido que o
+  garçom cancelou. E, por um instante depois que a lista de quem espera muda, o toque em "Conta entregue" não vale, para
+  o segundo toque não tirar o destaque da mesa seguinte.
 - **Item lançado depois do pedido não tira o destaque:** o cartão passa a dizer "+2 itens depois do pedido", para o
   caixa não entregar a conta antiga.
 - **A comanda travada por outro aparelho também pode pedir a conta**, porque o aviso não mexe nela. E a folha da
   comanda que já pediu a conta não a segura mais, nem depois de "Conta entregue", para o caixa conseguir entrar e
   cobrar. A exceção é a janela de excluir item, que muda o total: enquanto ela está aberta, a comanda fica segura. Se
-  o caixa entrou antes, a janela fecha e a folha diz por quê.
-- **Comanda fechada no caixa fecha a folha** que estava aberta no celular, com o aviso "Comanda 7 foi fechada no
-  caixa.".
+  o caixa entrou antes, a janela fecha e a folha diz por quê. Cancelar o pedido de conta devolve a trava à folha.
+- **A comanda que sai da lista fecha a folha** que estava aberta no celular, com o aviso "Comanda 7 saiu da lista de
+  comandas abertas.". O aviso não diz que ela foi cobrada, porque a tela não tem como saber. Se a lista inteira some de
+  uma vez, com mais de uma comanda nela, a folha fica: pode ser o login vencido ou a mensalidade, e não uma cobrança.
 - **Sem internet não há aviso.** O pedido nunca vai para a fila de vendas: a tela diz para ir ao caixa.
 - Não têm conta para pedir: comanda sem item ativo e comanda do delivery.
 - O pedido fica guardado com quem pediu, quem encerrou, a hora e como terminou (`pedidos_de_conta`, migration

@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import {
   pedidosDaLista, aplicarPedido, contasDasComandas, comandasQuePediram, pediramNaFrente,
   tempoDaConta, quandoPediu, itensDepoisDoPedido, textoItensDepois, textoDoAviso, recusaDaConta,
+  ultimoDesfecho, textoDoDesfecho,
 } from "./contaPedida";
 import { RECUSA_DA_MENSALIDADE_NO_BANCO } from "@/features/caixa/regras/avisosDoCancelamento";
 import { definirFusoDoEstabelecimento } from "@/utils/datas";
@@ -48,6 +49,38 @@ describe("os pedidos que valem", () => {
     expect(aplicarPedido({}, null)).toEqual({});
     expect(aplicarPedido({}, {})).toEqual({});
     expect(pedidosDaLista(null)).toEqual({});
+  });
+});
+
+describe("como terminou o último pedido", () => {
+  const entregue = pedido({ encerrado_em: "2026-12-23T00:16:00+00:00", desfecho: "entregue" });
+  const cancelado = pedido({ id: "p2", pedido_em: "2026-12-23T00:10:00+00:00", encerrado_em: "2026-12-23T00:11:00+00:00", desfecho: "cancelado" });
+
+  it("vale o mais novo da comanda, em qualquer ordem de chegada, e nunca o de outra", () => {
+    for (const ordem of [[entregue, cancelado], [cancelado, entregue]]) {
+      expect(ultimoDesfecho(pedidosDaLista(ordem), "c7").id).toBe("p1");
+      expect(ultimoDesfecho(pedidosDaLista(ordem), "c8")).toBe(null);
+    }
+    expect(ultimoDesfecho(pedidosDaLista([pedido()]), "c7")).toBe(null);
+  });
+
+  it("a lista relida só traz os abertos, e não apaga o que este aparelho já sabia encerrado", () => {
+    const antes = pedidosDaLista([entregue, pedido({ id: "p5", comanda_id: "c5" })]);
+    // O p5 sumiu da lista: foi encerrado sem este aparelho saber como.
+    const depois = pedidosDaLista([pedido({ id: "p8", comanda_id: "c8" }), pedido()], antes);
+    expect(Object.keys(depois).sort()).toEqual(["p1", "p8"]);
+    expect(depois.p1.desfecho).toBe("entregue");
+  });
+
+  it("escreve o que houve e a hora do estabelecimento, com o dia quando foi em outro", () => {
+    expect(textoDoDesfecho(entregue, AGORA)).toBe("Conta entregue às 21:16");
+    expect(textoDoDesfecho(cancelado, AGORA)).toBe("Pedido de conta cancelado às 21:11");
+    expect(textoDoDesfecho(entregue, AGORA + 24 * 60 * 60_000)).toBe("Conta entregue em 22/12, às 21:16");
+  });
+
+  it("sem desfecho que a pessoa entenda, não escreve nada", () => {
+    expect(textoDoDesfecho(null, AGORA)).toBe(null);
+    expect(textoDoDesfecho(pedido({ encerrado_em: "2026-12-23T00:16:00+00:00", desfecho: "comanda_fechada" }), AGORA)).toBe(null);
   });
 });
 
