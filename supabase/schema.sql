@@ -1807,6 +1807,7 @@ CREATE TABLE public.vigia_conferencias (
 -- tenant_atual_id()          → 20260716 ; lê app_metadata.tenant_id do JWT desde 20260725
 -- is_super_admin()           → gastro_role = 'plataforma' (Leva 4 do Console)
 -- admin_ativo_no_cadastro()  → 20270304 ; quem chama é, agora, administrador ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de users e de role_permissions
+-- gestao_ativa_no_cadastro() / caixa_ativo_no_cadastro() → 20270313 ; quem chama é, agora, gerente ou administrador (ou caixa) ativo deste estabelecimento em users (VOLATILE de propósito); nas travas de config
 -- plano_do_tenant() / tenant_tem_modulo(text) → 20260717_planos_modulos.sql
 -- assinatura_ativa()         → 20260720 ; usada nas policies para bloquear tenant inadimplente
 --
@@ -1850,6 +1851,7 @@ CREATE TABLE public.vigia_conferencias (
 -- fechamentos           → fechamentos_all_caixa_up (caixa/gerente/admin) ; gatilho fechamento_so_pela_funcao: INSERT só pela fechar_caixa (20270215)
 -- caixa_movimentos      → caixa_movimentos_select_auth ; caixa_movimentos_insert_operacao (admin/gerente/caixa) ; caixa_movimentos_tenant_isolation (RESTRICTIVE) — 20260916 (F005). SEM policy de UPDATE/DELETE: razão append-only, a trilha da sangria não se apaga.
 -- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
+--                         20270313: config_{insert,update,delete}_so_gestao_ativa (RESTRICTIVE): criar, mudar e excluir só com gestao_ativa_no_cadastro(), ou caixa_ativo_no_cadastro() na chave ponte_endereco, porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
 -- chave_pix             → 20270301: chave_pix_select_quem_recebe (caixa/gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções, só do administrador
 -- chave_pix_trocas      → 20270301: chave_pix_trocas_select_admin (só admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- operator_logs         → oplogs_insert_auth ; oplogs_select_gerente_admin
