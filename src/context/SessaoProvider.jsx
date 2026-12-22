@@ -70,7 +70,6 @@ const semChaves = (atual) => (Object.keys(atual).length > 0 ? {} : atual);
 
 // O cardápio público e o site da Kora não usam o login do estabelecimento.
 const semLoginAqui = () => !ehConsoleHost() && paginaSemLogin(window.location.pathname, ehApexInstitucional());
-const haAlguemEmUso = () => Boolean(lerSessao().user) && !semLoginAqui();
 
 /** Colunas de `users` que o app lê. A carga e as escritas de usuário usam as mesmas. */
 export const COLUNAS_USERS = "id,name,username,role,auth_id,active";
@@ -98,8 +97,12 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // Kora não abrem a sessão: dividem o token com quem trabalha em outra aba.
   const [semLogin] = useState(semLoginAqui);
   const [currentUser,  setCurrentUser]  = useState(() => (semLogin || saidaPelaMetade() ? null : lerSessao().user));
-  // De layout, para valer antes do primeiro pedido das telas.
-  useLayoutEffect(() => { naoPedirComoVisitante(haAlguemEmUso); }, []);
+  // Quem está na tela, e não a sessão guardada na aba: ela vence 8 horas depois do
+  // login pelo relógio, e o cronômetro que tira a pessoa daqui não anda com o aparelho
+  // dormindo. De layout, para valer antes do primeiro pedido das telas.
+  const naTelaRef = useRef(null);
+  useLayoutEffect(() => { naTelaRef.current = currentUser; }, [currentUser]);
+  useLayoutEffect(() => naoPedirComoVisitante(() => Boolean(naTelaRef.current)), []);
 
   // ── Saída (rodada 235) ───────────────────────────────────────
   // Muda a cada saída de quem chegou a usar o app. É a chave dos provedores de
@@ -132,10 +135,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // login seguinte espera por ela para não ter o dele apagado junto.
   const saidaNoServidorRef = useRef(null);
   // O token com que o app abriu pela cópia do aparelho, sem o servidor renovar o
-  // login. Quando vier o renovado, a tela relê o banco (`relerDoBanco`, abaixo).
+  // login. Quando vier o renovado, a tela oferece recarregar (CoordenacaoDaCarga).
   const abriuComTokenRef = useRef(null);
-  const relendoRef = useRef(false);
-  const [renovacoes, setRenovacoes] = useState(0);
+  const [internetVoltou, setInternetVoltou] = useState(false);
   // tenant_id do JWT da sessão atual — fonte confiável e disponível offline
   // (o `currentUser` de `users` NÃO traz tenant_id). Usado para carimbar e
   // validar os caches locais (snapshot/fila), isolando estabelecimentos que
@@ -215,7 +217,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // dreno da fila não pulava nada e mandava tudo sem token.
     tenantIdRef.current = null;
     abriuComTokenRef.current = null;
-    relendoRef.current = false;
+    setInternetVoltou(false);
+    naTelaRef.current = null;
     setCurrentUser(null);
     clearSession();
     esquecerAtividade();
@@ -272,12 +275,12 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   };
 
   // O login com que o app abriu pela cópia foi renovado: o banco já responde a quem
-  // está aqui. Quem relê é o OfflineProvider, depois de a fila subir.
+  // está aqui, e a tela pode estar atrás do que os outros aparelhos fizeram.
   const conferirRenovacao = () => {
     const guardado = lerTokenAuthLocal();
     if (!abriuComTokenRef.current || !guardado || guardado === abriuComTokenRef.current || tokenDeOutraConta()) return;
     abriuComTokenRef.current = null;
-    setRenovacoes((n) => n + 1);
+    setInternetVoltou(true);
   };
 
   // ── Restaura sessão do Supabase Auth ao carregar ─────────────
@@ -866,31 +869,18 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     addUserEstavel, updateUserEstavel, removeUserEstavel, salvarPermissoesCargoEstavel]);
 
 
-  // A carga de sempre, com a tela no lugar: o "Conectando ao caixa" desmontaria o
-  // pagamento de quem está cobrando.
-  const relerDoBanco = useCallback(async () => {
-    relendoRef.current = true;
-    try {
-      await carregarRef.current();
-    } catch (err) {
-      console.error("[auth] falha ao reler os dados depois de renovar o login:", err?.message ?? err);
-    } finally {
-      relendoRef.current = false;
-    }
-  }, [carregarRef]);
-
   // ── Carga (só a coordenação do AppProvider chama) ───────────────
   const valorCarga = useMemo(() => ({
     definirUsuarios: setUsersLocal,
     definirTenant: setTenantLocal,
     definirPermissoesDosCargos: setRolePermissionsLocal,
-    definirCarregando: (carregando) => { if (!carregando || !relendoRef.current) setLoading(carregando); },
+    definirCarregando: setLoading,
     acompanharSessao,
     saidas,
-    // Quantas vezes o login foi renovado depois de abrir pela cópia, e como reler.
-    renovacoes,
-    relerDoBanco,
-  }), [acompanharSessao, saidas, renovacoes, relerDoBanco]);
+    // Abriu pela cópia, e o login já foi renovado: o aviso de recarregar.
+    internetVoltou,
+    dispensarInternetVoltou: () => setInternetVoltou(false),
+  }), [acompanharSessao, saidas, internetVoltou]);
 
 
   return (

@@ -467,8 +467,10 @@ de fora.
 - **A primeira gravação fora do minuto da falha espera a biblioteca tentar renovar** (até uns 25 segundos) antes de ir para a
   fila, com a internet caída e o login vencido. Já era assim. As seguintes vão na hora. Correção sugerida: não esperar mais de
   dois segundos por uma renovação que acabou de falhar.
-- **Abrir sem internet com o login ainda valendo** não relê o banco sozinho quando a internet volta, como sempre foi: a tela
-  fica com a cópia até alguém recarregar. Só a abertura com o login vencido relê (seção 15).
+- **Abrir sem internet com o login ainda valendo** não mostra o aviso da seção 16 quando a internet volta: a tela fica com a
+  cópia até alguém recarregar, como sempre foi. As comandas são relidas ao voltar para o app.
+- **O aparelho que dormiu além das 8 horas** segue com a pessoa na tela até o cronômetro andar, como sempre foi. O que ela
+  fizer é dela, e nada sai como visitante (seção 16).
 - **O teto de 8 horas vencido com a internet caída**: a página vai para o login, mas o token continua guardado, porque a
   saída no servidor só é pedida com a sessão renovada. Recarregar com a internet de volta entra sem senha, com 8 horas
   novas, como já acontece ao abrir uma aba nova. Já era assim. Correção sugerida: pedir a saída também nesse caminho.
@@ -793,9 +795,8 @@ com o carimbo, a passada do reenvio para sem descartar nem reter, e a carga segu
 por cima. Quando o login é renovado:
 
 - **A fila sobe na passada seguinte**, de até um minuto, e é a própria passada que pede a renovação se ninguém pediu antes.
-- **A tela relê o banco sozinha, depois de a fila subir**, para ganhar o que os outros aparelhos fizeram. Antes de ela subir, o
-  pedido que ainda não chegou ao banco sumiria da tela. A releitura não volta para o "Conectando ao caixa", que desmontaria o
-  pagamento de quem está cobrando.
+- **A tela oferece recarregar, depois de a fila subir**, para ganhar o que os outros aparelhos fizeram (seção 16, que trocou a
+  releitura automática deste ajuste).
 
 **O que foi feito no quarto.** O clique em Sair continua valendo para todas as abas. A inatividade passou a contar por conta: cada
 aba anota no navegador a hora em que foi usada, e só sai quando nenhuma foi usada em 30 minutos (`useInatividade`). O teto de 8
@@ -836,9 +837,7 @@ oscila, vê as comandas que existem, e nenhuma aba esquecida em outro canto o ti
     sessão mudou. Prova: "a venda e o pedido dessa hora vão para a fila..." (duas); roteiro 9.
 67. Com o servidor de login fora do ar e o banco de pé, recarregar abre com as comandas, o cardápio e o caixa da cópia, e a cópia
     continua inteira. Prova: "abre pela cópia e não a apaga"; roteiro 10.
-68. Renovado o login, a tela relê o banco sem passar pelo "Conectando", só depois de a fila subir, e também se a renovação chegar
-    com a abertura ainda a caminho. Quem saiu antes não volta. Prova: os quatro testes de "quando o login é renovado..." a "quem
-    saiu antes de o login renovar...".
+68. Trocado pelo critério 72.
 69. A aba esquecida não sai, não avisa e não encerra ninguém enquanto outra da mesma conta foi usada há menos de 30 minutos, com e
     sem internet. Trinta minutos depois do último uso em qualquer aba, tudo é encerrado como sempre. A aba de outra conta não
     segura esta. Prova: os cinco primeiros testes de "a saída automática não derruba a aba em uso"; `useInatividade.test.jsx`;
@@ -857,3 +856,32 @@ falso local que derruba a conexão ou responde 503 no login. Nada saiu da máqui
 | 9. Login vencido, internet caída, F5, venda e pedido; a internet volta 31, 120 ou 145 segundos depois do F5 | medido com 120: o pedido some, a venda fica retida como recusada, e as quatro tentativas seguintes são recusadas; 18 pedidos como visitante | nos três casos, as cinco vendas e os cinco pedidos estão no banco de 72 a 102 segundos depois de a internet voltar, uma vez cada; a comanda de outro aparelho aparece; nenhum pedido como visitante |
 | 10. F5 com o servidor de login em 503 e o banco de pé | zero produtos, zero comandas, e a cópia vira zero e caixa fechado | abre com o produto, as duas comandas e o caixa aberto da cópia, que fica inteira; vende para a fila, e tudo sobe quando o servidor volta |
 | 11. Sem internet, a aba da cozinha esquecida por mais de 30 minutos e a do caixa em uso | as duas no login | as duas continuam, e o caixa vende para a fila; sem ninguém em nenhuma, as duas saem, com a fila guardada |
+
+## 16. Terceiro ajuste, na integração (2026-12-22)
+A revisão independente do segundo ajuste apontou três pontos importantes e dois menores. Os cinco foram confirmados e
+reproduzidos com teste visto falhando antes.
+
+1. **A releitura automática apagava da tela o que a pessoa fez enquanto ela corria**, e **também rodava com a fila ainda por
+   subir**, porque o fim de qualquer passada a disparava. O caixa deixava de ver uma mesa que precisava cobrar e via aberta uma
+   que já tinha pago. **Decisão: a tela não é mais relida sozinha.** Quando o login é renovado e não resta nada a enviar, aparece
+   o aviso "A internet voltou. Recarregue para ver o que mudou nos outros aparelhos.", com Recarregar e Agora não
+   (`AvisoInternetVoltou`). A pessoa escolhe a hora, e o recarregar é a abertura de sempre, sem trabalho no meio.
+2. **A proteção contra o pedido como visitante desligava 8 horas depois do login pelo relógio**, com a pessoa ainda na tela (o
+   cronômetro não anda com o aparelho dormindo). Agora ela pergunta quem está na tela, e não a sessão guardada na aba.
+3. **A aba fechada contava como em uso por até 30 minutos (menor)**, e o teto de 8 horas deixava o login guardado. A aba tira a
+   própria anotação ao fechar.
+4. **O relógio do aparelho alguns milissegundos atrás do cronômetro engolia o aviso de inatividade, e o relógio acertado para
+   trás parava as anotações (menor).** O aviso ganhou folga de 30 segundos, e a conta não depende mais do sentido do acerto.
+
+**Por que é intuitivo.** O aviso diz o que aconteceu e o que fazer, com um botão para cada escolha. Quem está cobrando termina
+primeiro.
+
+72. Renovado o login, a tela não muda sozinha nem volta para o "Conectando": aparece o aviso, só depois de tudo subir (inclusive
+    com uma passada que falhou no meio) e também se a renovação chegar com a abertura a caminho. O pedido lançado e a venda feita
+    nesse momento ficam na tela. Agora não fecha o aviso. Quem saiu e quem entra depois não o veem. Prova: os quatro testes de
+    "quando o login é renovado..." a "quem saiu antes de o login renovar...", em `AppContext.trocaDeLogin.outrasAbas.test.jsx`;
+    `AvisoInternetVoltou.test.jsx`.
+73. O aparelho que dormiu além das 8 horas, com a fila cheia e o login por renovar, não manda nada como visitante, e a fila fica
+    igual. Prova: teste com esse nome, no mesmo arquivo; `pedidoSemLogin.test.js`, "com dois provedores no ar...".
+74. Fechar a aba tira a anotação dela, e o aviso de inatividade aparece com o relógio adiantado, atrasado ou acertado uma hora
+    para trás. Prova: `useInatividade.test.jsx`, os três últimos testes.

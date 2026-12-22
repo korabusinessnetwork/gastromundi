@@ -12,7 +12,7 @@ import { createClient } from "@supabase/supabase-js";
 const cliente = vi.hoisted(() => ({ supabase: null }));
 vi.mock("@/lib/supabase", () => ({ get supabase() { return cliente.supabase; } }));
 
-import { obterSessaoAuth, naoPedirComoVisitante } from "./auth";
+import { obterSessaoAuth, naoPedirComoVisitante as proteger } from "./auth";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { servidorNaoRespondeu } from "@/features/sessao/regras/servidorNaoRespondeu";
 
@@ -30,6 +30,8 @@ const sessao = (access_token, expira) => ({
 let pedidos;
 let servidorDeLogin;
 let emUso;
+let provedores;
+const naoPedirComoVisitante = (haAlguem) => { const parar = proteger(haAlguem); provedores.push(parar); return parar; };
 
 /** Resolve o pedido e deixa passar as tentativas da biblioteca (até 30 segundos). */
 async function esperar(promessa) {
@@ -50,6 +52,7 @@ beforeEach(() => {
   window.localStorage.clear();
   window.localStorage.setItem(CHAVE, JSON.stringify(sessao(TOKEN_VENCIDO, daquiA(-60))));
   pedidos = [];
+  provedores = [];
   emUso = true;
   servidorDeLogin = foraDoAr;
   cliente.supabase = createClient("http://supabase.teste.invalid", CHAVE_PUBLICA, {
@@ -64,6 +67,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  provedores.forEach((parar) => parar?.());
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -125,6 +129,16 @@ describe("nenhum pedido vai como visitante com alguém trabalhando (rodada 235)"
   it("sem ninguém em uso (a tela de login, o cardápio público) nada muda", async () => {
     naoPedirComoVisitante(() => emUso);
     emUso = false;
+    expect((await esperar(ler())).error).toBeNull();
+    expect(pedidos).toEqual([`Bearer ${CHAVE_PUBLICA}`]);
+  });
+
+  it("com dois provedores no ar, basta um ter alguém em uso, e o que saiu do ar não conta", async () => {
+    const parar = naoPedirComoVisitante(() => true);
+    naoPedirComoVisitante(() => false);
+    expect(isErroDeRede((await esperar(vender())).error)).toBe(true);
+    expect(pedidos).toEqual([]);
+    parar();
     expect((await esperar(ler())).error).toBeNull();
     expect(pedidos).toEqual([`Bearer ${CHAVE_PUBLICA}`]);
   });

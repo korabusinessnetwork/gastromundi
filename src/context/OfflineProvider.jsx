@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { OfflineContext } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
-import { useSessaoCarga } from "./SessaoProvider";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useStatusRede } from "@/hooks/useStatusRede";
 import { filaOffline, contarPendenciasFiscais, assinarFilaOffline } from "@/lib/offline/filaApp";
@@ -160,19 +159,6 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   const relerFilaDaquiRef = useRef(relerFila);
   const relerRef = relerFilaRef ?? relerFilaDaquiRef;
   useLayoutEffect(() => { relerRef.current = relerFila; });
-  // O app abriu pela cópia deste aparelho, porque o login não pôde ser renovado, e
-  // agora ele foi (segundo ajuste da revisão da rodada 235). A tela relê o banco, para
-  // ganhar o que os outros aparelhos fizeram. Com trabalho na fila, só depois da
-  // passada do reenvio: antes, o pedido que ainda não subiu sumiria da tela.
-  const { renovacoes, relerDoBanco } = useSessaoCarga();
-  const renovacoesVistasRef = useRef(renovacoes);
-  const relerDepoisDaFilaRef = useRef(false);
-  useEffect(() => {
-    if (renovacoesVistasRef.current === renovacoes) return;
-    renovacoesVistasRef.current = renovacoes;
-    if (filaOffline.tamanho() > 0) relerDepoisDaFilaRef.current = true;
-    else void relerDoBanco();
-  }, [renovacoes, relerDoBanco]);
   // O estabelecimento que o reenvio achou bloqueado pela mensalidade (o banco
   // disse), ou null. Vale só para a sessão do mesmo estabelecimento: quem entra
   // de outro não vê o aviso, e a próxima passada confere de novo.
@@ -296,14 +282,9 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
     definirAbriuSemInternet: setAbriuSemInternet,
     // O fim de uma passada do reenvio, que pode ser a de quem já saiu: quem
     // atualiza o contador e o aviso é o provedor que está na tela.
-    definirPendencias: () => {
-      relerRef.current();
-      if (!relerDepoisDaFilaRef.current || !montadoRef.current) return;
-      relerDepoisDaFilaRef.current = false;
-      void relerDoBanco();
-    },
+    definirPendencias: () => relerRef.current(),
     definirMensalidadeBloqueada: setMensalidadeBloqueadaDe,
-  }), [relerRef, relerDoBanco]);
+  }), [relerRef]);
 
   return (
     <OfflineCargaContext.Provider value={valorCarga}>

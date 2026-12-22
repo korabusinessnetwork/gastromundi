@@ -1,3 +1,22 @@
+## Rodadas 230 a 236, cinco novidades e dois consertos em paralelo, 2026-12-22
+- Origem: análise de novidades pedida pelo dono (42 ideias, 12 finalistas); ele mandou construir as cinco primeiras em
+  paralelo e incluiu os dois consertos achados no caminho. Decisão 055.
+- 230, Pix com QR Code no valor certo: migration 20270301, cenário 130, spec specs/pix-no-valor-certo.md. Junto dela, a
+  20270304 (cenário 134), só o administrador ativo mexe em usuários e permissões.
+- 231, Acabou na cozinha: migration 20270302, cenário 131, spec specs/acabou-na-cozinha.md.
+- 232, Pedir de novo no cardápio online: migration 20270303, cenário 132, spec specs/pedir-de-novo.md.
+- 233, preço do ingrediente em dia: sem banco, spec specs/preco-do-ingrediente-em-dia.md.
+- 234, Primeiros passos: sem banco, spec specs/primeiros-passos.md.
+- 235, troca de login sem dado do anterior: sem banco, spec specs/troca-de-login-sem-dado-do-anterior.md. Foi a que mais
+  voltou: a revisão com tudo junto achou retrocessos do próprio conserto (a aba que caía calada, a venda sem carimbo, o
+  pedido que ia ao banco como visitante enquanto o login era renovado, este já existente em produção). No fim, a tela não
+  é mais relida sozinha: um aviso oferece recarregar depois de a fila subir.
+- 236, leitura vazia não apaga cadastros da Área Admin: sem banco, spec specs/leitura-vazia-nao-apaga-cadastros.md.
+- Cada uma com construção em cópia isolada, revisão adversarial e revisão de segurança com três focos e verificadores.
+- Aprendizado: dois defeitos antigos vizinhos entraram na 235 como "conserto simples", e um deles abriu três voltas de
+  revisão. Defeito antigo que muda a abertura do app é rodada própria.
+- Falta o dono: autorizar a publicação e, depois do deploy, a consulta só de leitura da 20270304 e as quatro migrations,
+  na ordem 20270304, 20270301, 20270302, 20270303 (seção Y das pendências).
 ## Rodadas 216 e 221, o Jarvas só fala do negócio e com os números certos, 2026-12-21
 - 216: o assistente responde só sobre o estabelecimento e o sistema, recusa outro assunto contando no limite do
   dia, trata histórico forjado e instrução escondida em nome como dado, passa ao Haiku 5.5 e diz quando a IA está

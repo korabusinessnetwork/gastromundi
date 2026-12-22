@@ -185,18 +185,21 @@ Não há login próprio contra tabela.
    (navegador sem internet, link do provedor caído, servidor de login fora do ar), a aba
    que já tinha alguém abre com a cópia do aparelho. Só a recusa do servidor, a falta do
    token, a outra conta, a marca de saída e o teto de 8 horas levam ao login. Quando o
-   login é renovado, a fila sobe e a tela relê o banco sozinha, sem o "Conectando".
+   login é renovado, a fila sobe, e só então a tela oferece recarregar
+   (`AvisoInternetVoltou`). Ela não é relida sozinha: a lista que chegasse apagaria o que a
+   pessoa acabou de lançar.
 10. **Ninguém trabalhando vira visitante.** O supabase-js pergunta a sessão antes de cada
    pedido e, com a renovação sem resposta, manda com a chave pública. Ele guarda essa falha
    por 60 segundos, então faz isso com a internet já de volta. O banco recusa a venda e
    devolve lista vazia sem erro. `naoPedirComoVisitante` (`src/features/sessao/dados/auth.js`)
    faz a pergunta falhar, e o pedido vira falha de internet: a venda vai para a fila, a fila
    espera e a leitura não apaga nada. Vale para todo pedido do cliente do Supabase, sem quem
-   chama lembrar, e só com alguém em uso na aba.
+   chama lembrar, e só com alguém na tela desta aba (não pela sessão guardada, que vence
+   em 8 horas de relógio mesmo com o aparelho dormindo).
 11. **Saída automática e outras abas.** O clique em Sair vale para todas. A inatividade conta
    por conta, e não por aba: cada aba anota a hora do último uso em `kora.atividade.v1`
    (`useInatividade`, em `src/features/sessao/hooks/`), e só vence quando nenhuma foi usada em
-   30 minutos. O teto de 8 horas é da aba: com outra aba da mesma conta em uso, só ela sai, sem
+   30 minutos. Fechar a aba apaga a anotação dela. O teto de 8 horas é da aba: com outra aba da mesma conta em uso, só ela sai, sem
    apagar o token nem a cópia do aparelho.
 
 As regras de tempo em vigor, todas em `src/utils/session.js`:

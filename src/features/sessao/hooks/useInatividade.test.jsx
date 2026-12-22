@@ -89,4 +89,35 @@ describe("useInatividade", () => {
     expect(aoVencer).not.toHaveBeenCalled();
     expect(anotado()).toEqual([]);
   });
+
+  it("fechar a aba tira a anotação dela, e voltar pelo histórico do navegador anota de novo", () => {
+    usar();
+    outraAbaUsadaHa(0);
+    act(() => { window.dispatchEvent(new Event("pagehide")); });
+    expect(Object.keys(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE)))).toEqual(["outra"]);
+    avancar(1_000);
+    act(() => { window.dispatchEvent(new Event("pageshow")); });
+    expect(anotado()).toHaveLength(2);
+  });
+
+  it("o relógio do aparelho um pouco atrás do cronômetro não engole o aviso", () => {
+    usar();
+    avancar(MINUTO);
+    mexerNoMouse(); // o último uso é o próprio evento anotado
+    vi.setSystemTime(Date.now() - 5);
+    avancar(IDLE_MS - AVISO_INATIVIDADE_MS);
+    expect(aoAvisar).toHaveBeenLastCalledWith(true);
+    avancar(AVISO_INATIVIDADE_MS);
+    avancar(5); // o cronômetro é armado de novo para o que falta
+    expect(aoVencer).toHaveBeenCalledTimes(1);
+    expect(aoAvisar).not.toHaveBeenCalledWith(false); // sem piscar no fim
+  });
+
+  it("com o relógio acertado uma hora para trás, a aba em uso continua anotando", () => {
+    usar();
+    vi.setSystemTime(Date.now() - 60 * MINUTO);
+    avancar(MINUTO);
+    mexerNoMouse();
+    expect(anotado()).toEqual([Date.now()]);
+  });
 });

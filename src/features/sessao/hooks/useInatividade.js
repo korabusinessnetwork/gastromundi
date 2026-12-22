@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useIdleTimer } from "@/utils/hooks";
-import { anotarAtividade, msDesdeOUltimoUso, IDLE_MS, AVISO_INATIVIDADE_MS } from "@/utils/session";
+import { anotarAtividade, esquecerAtividade, msDesdeOUltimoUso, IDLE_MS, AVISO_INATIVIDADE_MS } from "@/utils/session";
 
 const EVENTOS = ["mousemove", "keydown", "click", "touchstart", "wheel", "scroll"];
 // O mouse passa por aqui a cada movimento, e o localStorage não precisa saber de todos.
 const ANOTAR_A_CADA_MS = 15_000;
+// A hora do último uso é do relógio, que o aparelho acerta sozinho, e o cronômetro não
+// o segue. Sem folga, uns milissegundos de diferença engoliam o aviso.
+const FOLGA_MS = 2 * ANOTAR_A_CADA_MS;
 
 /**
  * Os 30 minutos sem ninguém usar o sistema, contados por conta e não por aba (segundo
@@ -28,24 +31,33 @@ export function useInatividade(quem, aoVencer, aoAvisar) {
     let anotadoEm = Date.now();
     anotarAtividade();
     const anotar = () => {
-      if (Date.now() - anotadoEm < ANOTAR_A_CADA_MS) return;
+      // `abs`: com o relógio acertado para trás, a conta ficaria negativa até alcançar.
+      if (Math.abs(Date.now() - anotadoEm) < ANOTAR_A_CADA_MS) return;
       anotadoEm = Date.now();
       anotarAtividade();
     };
     EVENTOS.forEach((e) => window.addEventListener(e, anotar, true));
-    return () => EVENTOS.forEach((e) => window.removeEventListener(e, anotar, true));
+    // A aba fechada não está em uso. O F5 anota de novo ao abrir, e a página que volta
+    // pelo histórico do navegador, sem abrir de novo, avisa pelo `pageshow`.
+    window.addEventListener("pagehide", esquecerAtividade);
+    window.addEventListener("pageshow", anotarAtividade);
+    return () => {
+      EVENTOS.forEach((e) => window.removeEventListener(e, anotar, true));
+      window.removeEventListener("pagehide", esquecerAtividade);
+      window.removeEventListener("pageshow", anotarAtividade);
+    };
   }, [ativo, quem]);
 
   const vencer = useCallback(() => {
     const falta = IDLE_MS - msDesdeOUltimoUso();
     if (falta <= 0) { aoVencer(); return; }
-    aoAvisar(false);
+    if (falta > FOLGA_MS) aoAvisar(false);
     setPrazo({ ms: falta });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `prazo` entra para a função mudar, e o cronômetro ser armado de novo
   }, [prazo, aoVencer, aoAvisar]);
 
   const avisar = useCallback((visivel) => {
-    if (visivel && msDesdeOUltimoUso() < IDLE_MS - AVISO_INATIVIDADE_MS) return;
+    if (visivel && msDesdeOUltimoUso() < IDLE_MS - AVISO_INATIVIDADE_MS - FOLGA_MS) return;
     aoAvisar(visivel);
   }, [aoAvisar]);
 

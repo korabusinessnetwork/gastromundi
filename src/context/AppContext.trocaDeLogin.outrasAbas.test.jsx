@@ -514,56 +514,77 @@ describe("a internet voltou e o login ainda não foi renovado (segundo ajuste da
     expect(banco.comoVisitante).toEqual([]);
   });
 
-  it("quando o login é renovado, a tela relê o banco sem voltar para o Conectando", async () => {
+  // A releitura automática gravava a lista do começo da leitura por cima do pedido
+  // lançado enquanto ela corria. Quem decide a hora de reler é a pessoa.
+  const aviso = (aba) => aba.tela.queryByText(/A internet voltou/);
+
+  it("quando o login é renovado, a tela não muda sozinha: aparece o aviso para recarregar", async () => {
     const aba = await comOLoginVencido({ recarregou: true });
     semLoginRenovado();
+    expect(aviso(aba)).toBeNull();
     banco.tabelas[A].pending.push({ id: "comanda-de-outro-aparelho", comanda: "12", items: [], status: "open", total: 10 });
     aba.carregando.length = 0;
 
     await renovar();
 
+    expect(aviso(aba)).not.toBeNull();
     expect(aba.carregando).not.toContain(true); // quem estava cobrando não perde a tela
-    expect(comandasNaTela(aba)).toEqual(["comanda-a", "comanda-de-outro-aparelho"]);
-    expect(aba.offline.abriuSemInternet).toBe(false);
-    expect(copia().pending).toHaveLength(2);
+    const { venda: vendida, pedido: lancado } = await venderELancar(aba);
+    expect([vendida.error, lancado.error]).toEqual([null, null]);
+    expect(filaOffline.tamanho()).toBe(0);
+    expect(comandasNaTela(aba)).toEqual(["comanda-a", "pedido-1"]);
+    expect(aba.caixa.sales.map((v) => v.id)).toContain("venda-1");
     expect(banco.comoVisitante).toEqual([]);
+
+    // "Agora não" some com o aviso, e a pessoa segue trabalhando.
+    await act(async () => { aba.tela.getByRole("button", { name: "Agora não" }).click(); });
+    expect(aviso(aba)).toBeNull();
+    expect(comandasNaTela(aba)).toEqual(["comanda-a", "pedido-1"]);
   });
 
-  it("com pedido na fila, a tela só é relida depois de ele subir", async () => {
+  it("com trabalho na fila, o aviso só aparece depois de tudo subir, mesmo com um soluço no meio", async () => {
     vi.useFakeTimers(RELOGIO);
     const aba = await comOLoginVencido({ recarregou: true });
     await venderELancar(aba);
-    banco.aoGravar = ({ tabela, linha }) => { if (tabela === "pending") banco.tabelas[A].pending.push(linha); };
-    banco.tabelas[A].pending.push({ id: "comanda-de-outro-aparelho", comanda: "12", items: [], status: "open", total: 10 });
     semLoginRenovado();
 
     await renovar(); // o relógio do supabase-js renovou antes da passada
+    expect(filaOffline.tamanho()).toBeGreaterThan(0);
+    expect(aviso(aba)).toBeNull(); // recarregar agora sumiria com o pedido da tela
+
+    banco.online = false; // a passada seguinte cai
+    navegadorOnline = true;
+    await passar(61_000);
+    expect(filaOffline.tamanho()).toBeGreaterThan(0);
+    expect(aviso(aba)).toBeNull();
     expect(comandasNaTela(aba)).toEqual(["comanda-a", "pedido-1"]);
 
+    banco.online = true;
     await passar(61_000);
     expect(filaOffline.tamanho()).toBe(0);
-    expect(comandasNaTela(aba)).toEqual(["comanda-a", "comanda-de-outro-aparelho", "pedido-1"]);
+    expect(aviso(aba)).not.toBeNull();
+    expect(comandasNaTela(aba)).toEqual(["comanda-a", "pedido-1"]);
   });
 
-  it("o login renovado enquanto a cópia ainda abria também relê o banco", async () => {
+  it("o login renovado enquanto a cópia ainda abria também mostra o aviso", async () => {
     const antes = await comOLoginVencido({ recarregou: false });
     antes.tela.unmount();
     semLoginRenovado();
     const presa = banco.prender("products");
     const aba = await abrirAba();
     expect(presa.quantas()).toBe(1);
-    banco.tabelas[A].pending.push({ id: "comanda-de-outro-aparelho", comanda: "12", items: [], status: "open", total: 10 });
     await renovar();
+    expect(aviso(aba)).toBeNull();
 
     await act(async () => { presa.soltar(); });
     await respirar(20);
 
-    expect(comandasNaTela(aba)).toEqual(["comanda-a", "comanda-de-outro-aparelho"]);
-    expect(aba.offline.abriuSemInternet).toBe(false);
+    expect(comandasNaTela(aba)).toEqual(["comanda-a"]);
+    expect(aviso(aba)).not.toBeNull();
     expect(aba.sessao.loading).toBe(false);
   });
 
-  it("quem saiu antes de o login renovar não volta com a releitura", async () => {
+  it("quem saiu antes de o login renovar não vê o aviso, nem quem entra depois", async () => {
     const aba = await comOLoginVencido({ recarregou: true });
     semLoginRenovado();
     banco.signOutFalha = true;
@@ -574,6 +595,28 @@ describe("a internet voltou e o login ainda não foi renovado (segundo ajuste da
 
     expect(aba.sessao.currentUser).toBeNull();
     expect(aba.catalogo.products).toEqual([]);
+    expect(aviso(aba)).toBeNull();
+
+    Object.assign(banco, { tokenVencido: false, semRenovar: null, signOutFalha: false });
+    await entrar(aba, "gerente-a");
+    expect(aviso(aba)).toBeNull();
+  });
+
+  // O cronômetro das 8 horas não anda com o aparelho dormindo: a pessoa segue na
+  // tela, e a sessão guardada na aba já se diz vencida.
+  it("o aparelho que dormiu além das 8 horas também não manda a fila como visitante", async () => {
+    vi.useFakeTimers(RELOGIO);
+    const aba = await comOLoginVencido({ recarregou: false });
+    await venderELancar(aba);
+    const guardado = filaOffline.listar();
+    semLoginRenovado();
+    vi.setSystemTime(Date.now() + SESSION_MS + 60_000);
+
+    await passar(61_000);
+
+    expect(aba.sessao.currentUser?.name).toBe("Gerente do A");
+    expect(banco.comoVisitante).toEqual([]);
+    expect(filaOffline.listar()).toEqual(guardado);
   });
 });
 

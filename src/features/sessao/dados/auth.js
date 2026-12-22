@@ -5,6 +5,8 @@
 import { supabase } from "@/lib/supabase";
 
 const protegidas = new WeakSet();
+// Um por provedor de sessão no ar. Na página de verdade há um só.
+const quemSabeSeHaAlguem = new Set();
 
 /** O pedido que não saiu. A mensagem é a que `isErroDeRede` reconhece ("tempo limite"). */
 class LoginSemRenovar extends Error {
@@ -30,13 +32,20 @@ class LoginSemRenovar extends Error {
  * O `Proxy` troca a chamada e mais nada da função.
  *
  * @param {() => boolean} haAlguemEmUso - conferido no começo de cada pedido
+ * @returns {() => void} este provedor saiu do ar: a pergunta dele não conta mais
  */
 export function naoPedirComoVisitante(haAlguemEmUso) {
+  quemSabeSeHaAlguem.add(haAlguemEmUso);
+  protegerPerguntaDaSessao();
+  return () => { quemSabeSeHaAlguem.delete(haAlguemEmUso); };
+}
+
+function protegerPerguntaDaSessao() {
   const { auth } = supabase;
   if (typeof auth?.getSession !== "function" || protegidas.has(auth.getSession)) return;
   const protegida = new Proxy(auth.getSession, {
     async apply(perguntar, _dono, args) {
-      const emUso = haAlguemEmUso();
+      const emUso = [...quemSabeSeHaAlguem].some((haAlguem) => haAlguem());
       const resposta = await Reflect.apply(perguntar, auth, args);
       if (emUso && resposta?.error && !resposta.data?.session) throw new LoginSemRenovar(resposta);
       return resposta;

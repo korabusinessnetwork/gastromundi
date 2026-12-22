@@ -42,6 +42,7 @@ import AvisoVendasGuardadas from "@/features/caixa/desktop/AvisoVendasGuardadas"
 import { opNaoSobeAgora, textoDaEspera, cargoQueOBancoLe } from "@/features/caixa/regras/esperaDaFila";
 import { lerCargoDoTokenLocal } from "@/utils/session";
 import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
+import AvisoInternetVoltou from "@/components/shared/AvisoInternetVoltou";
 import { partesQueNaoCarregaram } from "./regras/falhaNaCarga";
 import { DIAS_HISTORICO_LOCAL } from "@/features/relatorios/regras/relatorio";
 import PonteLocalBridge from "@/components/shared/PonteLocalBridge";
@@ -548,6 +549,8 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     recarregarRef.current = bootstrap;
   });
 
+  const aEnviar = Math.max(0, (pendenciasDaSessao ?? 0) - (esperaDaFila?.quantidade ?? 0));
+
   return (
     <>
       {children}
@@ -556,12 +559,16 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
           Nem o que é de outro estabelecimento ou sem carimbo, que não sai nesta sessão (ajuste 1 da revisão). */}
       <IndicadorRede
         online={redeOnline}
-        pendencias={Math.max(0, (pendenciasDaSessao ?? 0) - (esperaDaFila?.quantidade ?? 0))}
+        pendencias={aEnviar}
         aviso={textoDaEspera(esperaDaFila)}
         visivel={!!currentUser}
       />
       {currentUser && <AvisoVendasGuardadas aoLiberar={drenarAgora} />}
       {currentUser && <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />}
+      {/* Rodada 235: só depois de a fila subir. Antes, recarregar tiraria da tela o que ainda não chegou ao banco. */}
+      {currentUser && cargaSessao.internetVoltou && aEnviar === 0 && partesComFalha.length === 0 && (
+        <AvisoInternetVoltou aoRecarregar={() => window.location.reload()} aoDispensar={cargaSessao.dispensarInternetVoltou} />
+      )}
       <PonteLocalBridge estabelecimento={tenantIdRef.current} />
       <ImpressaoLancamentosBridge estabelecimento={tenantIdRef.current} />
     </>
