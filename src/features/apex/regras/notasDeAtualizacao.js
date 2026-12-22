@@ -21,8 +21,11 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-22",
-    titulo: "Pedir de novo no cardápio online e custo do prato em dia com a nota do fornecedor",
+    titulo: "Botão Acabou na cozinha, Pedir de novo no cardápio online e custo do prato em dia com a nota do fornecedor",
     itens: [
+      { tipo: "novo", texto: "Na tela da cozinha, tocar no item do pedido e escolher Acabou tira o prato do caixa, do celular e do cardápio online. Dá para escolher só hoje, que volta sozinho no dia seguinte, ou até avisar." },
+      { tipo: "novo", texto: "A faixa Acabou hoje, na cozinha, mostra tudo o que está fora da venda, quem avisou e a hora, com o botão Voltou." },
+      { tipo: "melhoria", texto: "No caixa e no pedido do celular, o prato que acabou aparece travado, com quem avisou e a hora. Se ele ou uma opção acabar com a janela de escolhas aberta, a tela avisa e não deixa vender." },
       { tipo: "novo", texto: "Em Meus pedidos, no cardápio online, cada pedido antigo tem o botão Pedir de novo. Ele refaz a sacola com as mesmas quantidades, escolhas e observações, nos preços de hoje, para o cliente conferir antes de enviar." },
       { tipo: "novo", texto: "Se algo do pedido antigo saiu do cardápio, o cliente é avisado pelo nome e o resto entra na sacola. Se faltar uma escolha, a sacola mostra o que conferir." },
       { tipo: "melhoria", texto: "A sacola do cardápio online mostra o que vem em cada combo." },

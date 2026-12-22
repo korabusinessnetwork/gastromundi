@@ -341,3 +341,23 @@
   background: var(--gm-faint);
   cursor: not-allowed;
 }
+
+/* A cozinha avisou com a janela aberta: a opção que saiu (no grupo dela) ou o
+   próprio item, que ocupa a linha inteira do rodapé, junto do botão travado. */
+.seletor-escolhas__acabou {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 12px;
+  color: var(--gm-red);
+  font-weight: 700;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+.seletor-escolhas__acabou svg { flex-shrink: 0; }
+
+.seletor-escolhas__acabou--item {
+  flex-basis: 100%;
+  margin: 0;
+}

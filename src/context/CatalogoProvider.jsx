@@ -10,6 +10,8 @@ import {
 import { recusaDoEstoque, ESTOQUE_SEM_CONFIRMACAO } from "@/features/estoque/regras/liberacaoEstoque";
 import { listarProdutos, criarProduto, atualizarProduto, excluirProduto } from "@/features/cardapio/dados/produtos";
 import { removerGrupoDaCategoria, definirGrupoDaCategoria, listarGruposCategoria, listarCategoriaGrupos } from "@/features/cardapio/dados/gruposCategoria";
+import { useAcabou } from "@/features/cardapio/hooks/useAcabou";
+import { comAcabou } from "@/features/cardapio/regras/acabou";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
 import { processarBaixaEstoque, gerarAlertaBaixaFalhou, isRpcAusente } from "@/features/estoque/regras/estoque";
@@ -63,12 +65,19 @@ export function CatalogoProvider({ children }) {
   // O usuário logado mora no SessaoProvider, por fora deste (tarefa 2.9).
   const { currentUser } = useSessao();
   // A fila offline mora no OfflineProvider, por fora deste (tarefa 2.9).
-  const { enfileirarOffline } = useOffline();
+  const { enfileirarOffline, redeOnline } = useOffline();
   const [products,        setProductsLocal]        = useState([]);
   const [estoque,         setEstoqueLocal]         = useState({});
   const [estoqueMinimos,  setEstoqueMinimosLocal]  = useState({});
   const [gruposCategoria, setGruposCategoriaLocal] = useState([]); // C3: grupos (comida/bebida/café)
   const [categoriaGrupos, setCategoriaGruposLocal] = useState([]); // C3: categoria para grupo_id (linhas cruas)
+
+  // Rodada 231: o que a cozinha avisou que acabou. Os avisos moram à parte e
+  // entram nos produtos que as telas leem (`products` no valor do contexto); o
+  // estado `products` daqui continua sendo o cadastro puro.
+  const { avisos, agora, disponivel: acabouDisponivel, marcarAcabou, marcarVoltou } =
+    useAcabou({ usuario: currentUser, redeOnline });
+  const produtosComAcabou = useMemo(() => comAcabou(products, avisos, agora), [products, avisos, agora]);
 
   // ── Actions: Products ─────────────────────────────────────────
   const addProduct = async (product) => {
@@ -572,8 +581,10 @@ export function CatalogoProvider({ children }) {
   const setMinimoEstoqueEstavel       = useFuncaoEstavel(setMinimoEstoque);
   const recarregarEstoqueEstavel      = useFuncaoEstavel(recarregarEstoque);
   const setCategoriaGrupoEstavel      = useFuncaoEstavel(setCategoriaGrupo);
+  const marcarAcabouEstavel           = useFuncaoEstavel(marcarAcabou);
+  const marcarVoltouEstavel           = useFuncaoEstavel(marcarVoltou);
   const valorCatalogo = useMemo(() => ({
-    products, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos,
+    products: produtosComAcabou, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos,
     categoriaGrupoMap: categoriaGrupoMapMemo,
     addProduct: addProductEstavel, updateProduct: updateProductEstavel,
     removeProduct: removeProductEstavel, recarregarProdutos: recarregarProdutosEstavel,
@@ -582,11 +593,13 @@ export function CatalogoProvider({ children }) {
     baixarEstoqueSubproduto: baixarEstoqueSubprodutoEstavel,
     setMinimoEstoque: setMinimoEstoqueEstavel, recarregarEstoque: recarregarEstoqueEstavel,
     setCategoriaGrupo: setCategoriaGrupoEstavel,
-  }), [products, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos, categoriaGrupoMapMemo,
+    acabouDisponivel, marcarAcabou: marcarAcabouEstavel, marcarVoltou: marcarVoltouEstavel,
+  }), [produtosComAcabou, estoque, estoqueMinimos, gruposCategoria, categoriaGrupos, categoriaGrupoMapMemo,
     addProductEstavel, updateProductEstavel, removeProductEstavel, recarregarProdutosEstavel,
     updateEstoqueEstavel, baixarEstoqueEstavel, entradaEstoqueEstavel, registrarEntradaNoEstoqueEstavel,
     baixarEstoqueSubprodutoEstavel,
-    setMinimoEstoqueEstavel, recarregarEstoqueEstavel, setCategoriaGrupoEstavel]);
+    setMinimoEstoqueEstavel, recarregarEstoqueEstavel, setCategoriaGrupoEstavel,
+    acabouDisponivel, marcarAcabouEstavel, marcarVoltouEstavel]);
 
   return (
     <CatalogoCargaContext.Provider value={valorCarga}>

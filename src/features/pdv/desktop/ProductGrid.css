@@ -298,3 +298,37 @@
   color: var(--gm-muted);
   pointer-events: none;
 }
+
+/* O que a cozinha avisou que acabou (rodada 231): fica no lugar de sempre,
+ * travado e apagado, e o aviso ocupa o lugar do preço, legível de longe. */
+.produto-card--acabou {
+  cursor: not-allowed;
+  background: var(--gm-surface);
+  border-style: dashed;
+  border-color: var(--gm-border);
+}
+
+.produto-card--acabou .produto-card__nome,
+.produto-card--acabou .produto-card__combo-itens {
+  color: var(--gm-muted);
+}
+
+.produto-card__acabou {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+}
+
+.produto-card__acabou-titulo {
+  color: var(--gm-red);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 800;
+}
+
+.produto-card__acabou-quem {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}

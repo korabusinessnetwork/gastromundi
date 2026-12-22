@@ -1,0 +1,163 @@
+/* A escolha do "Acabou" (rodada 231). No computador é uma janela no meio; no
+   celular sobe do rodapé, ao alcance do polegar. Alvos de 64px: a cozinha toca
+   com a mão ocupada. */
+.janela-acabou__fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 9100;   /* acima da barra e das folhas do celular, como as outras janelas */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.janela-acabou {
+  box-sizing: border-box;
+  width: min(100%, 460px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+}
+
+.janela-acabou__topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.janela-acabou__titulo {
+  margin: 0;
+  padding-top: 6px;
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.janela-acabou__fechar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-muted);
+  font-size: var(--fs-lg);
+  cursor: pointer;
+}
+
+.janela-acabou__texto {
+  margin: 0;
+  color: var(--gm-muted);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+/* O que muda a decisão de quem vai tocar: sai do tom de ajuda. */
+.janela-acabou__texto--atencao {
+  color: var(--gm-text);
+  font-weight: 700;
+}
+
+.janela-acabou__opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.janela-acabou__opcao {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  border: 1.5px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.janela-acabou__opcao--acabou { border-color: var(--gm-red); }
+.janela-acabou__opcao--acabou .janela-acabou__opcao-nome { color: var(--gm-red); }
+.janela-acabou__opcao--voltou { border-color: var(--gm-green); }
+.janela-acabou__opcao--voltou .janela-acabou__opcao-nome { color: var(--gm-green); }
+
+.janela-acabou__opcao-nome {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 800;
+}
+
+.janela-acabou__opcao-ajuda {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.janela-acabou__opcao:disabled,
+.janela-acabou__cancelar:disabled,
+.janela-acabou__fechar:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.janela-acabou__erro {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--gm-red);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+}
+
+.janela-acabou__erro svg { flex-shrink: 0; }
+
+.janela-acabou__cancelar {
+  min-height: 48px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: var(--gm-muted);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .janela-acabou__fundo {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .janela-acabou {
+    width: 100%;
+    max-height: 88dvh;
+    border-radius: 20px 20px 0 0;
+    border-width: 1px 0 0;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+}
