@@ -92,6 +92,25 @@
   font-weight: 700;
 }
 
+/* Sem acesso à tela: no lugar do botão, a frase de a quem pedir, com o
+   cadeado na frente e sem cor de erro (não é erro, é o acesso de cada um). */
+.manual-artigo__sem-acesso {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 600;
+  color: var(--gm-text);
+}
+
+.manual-artigo__sem-acesso svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--gm-muted);
+}
+
 .manual-artigo__ir {
   display: inline-flex;
   align-items: center;

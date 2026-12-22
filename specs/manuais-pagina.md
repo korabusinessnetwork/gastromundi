@@ -20,21 +20,25 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
 - **Artigo**: "Voltar aos manuais" no topo, a etiqueta do assunto e o tempo de leitura, o título, o resumo, as
   seções com subtítulo, os passos numerados (lista ordenada), a dica de cada seção num quadro de destaque e,
   quando o artigo tem tela, no fim, "Agora é só abrir a tela e seguir os passos." com o botão "Ir para
-  <tela>", que navega para a rota. Os rótulos de tela entre aspas curvas aparecem em negrito com fundo de
-  botão, com as aspas no lugar.
+  <tela>", que navega para a rota. Quem não tem a permissão da tela não vê o botão: no lugar dele, "Você ainda
+  não tem acesso à tela <tela>. Peça a quem cuida das permissões para liberar esta tela." (ajuste 1). Os
+  rótulos de tela entre aspas curvas aparecem em negrito com fundo de botão, com as aspas no lugar.
 - **Estados**: busca sem resultado diz "Nenhum manual com “<termo>”. Confira a palavra ou limpe a busca." com
   o botão "Limpar busca"; sem manual nenhum (antes do conteúdo das outras rodadas, ou com todos fora do
   plano): "Os manuais estão sendo escritos. Em breve eles aparecem aqui.", sem o campo de busca.
 - **Plano**: só aparecem os artigos dos módulos que o plano do estabelecimento tem (`moduloHabilitado` do
-  `useSessao`); artigo com `modulo: null` aparece sempre. Não filtra pela permissão de quem lê.
+  `useSessao`); artigo com `modulo: null` aparece sempre. Desde o ajuste 1, o artigo também some quando a tela
+  do "Ir para" é de um módulo fora do plano (`regras/telas.js`). Não filtra pela permissão de quem lê.
 - **Carregamento**: `regras/manuaisDoSistema.js` lê todo `conteudo/*.js` (menos `*.test.js`) com
   `import.meta.glob(..., { eager: true })`, junta o `MANUAIS` de cada arquivo na ordem do nome do arquivo,
   deixa de fora o que não passa na conferência (`validarManuais`) e ordena por área e depois pela ordem do
   arquivo. Funciona com a pasta vazia ou sem existir.
 - **Conferência automática** (`src/lib/manuaisRotulosGuard.test.js`): todo texto entre aspas curvas de
   qualquer campo de qualquer artigo aparece, igual e inteiro, num texto de tela de um `.js` ou `.jsx` de `src/`
-  fora de `src/features/manuais/` e fora de teste; e toda rota de "Ir para" é uma tela declarada em
-  `src/app/rotas/estabelecimento.jsx`.
+  fora de `src/features/manuais/`, fora de teste e fora dos arquivos que descrevem o sistema em vez de desenhar
+  a tela (lista `NAO_SAO_TELA`, ajuste 1); toda rota de "Ir para" é uma tela declarada em
+  `src/app/rotas/estabelecimento.jsx`; e o mapa `TELAS` dos manuais pede a mesma permissão e o mesmo módulo
+  que cada rota.
 
 ### Contrato com as rodadas 227 e 228
 - Cada `src/features/manuais/conteudo/<nome>.js` exporta `export const MANUAIS = [ ... ]`, com artigos
@@ -55,7 +59,11 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
 - A busca aceita a palavra do jeito que a pessoa digitar (sem acento, maiúscula, palavras em qualquer ordem) e
   diz quantos achou; quando não acha, diz o que fazer e oferece o botão para limpar.
 - O cartão inteiro é o alvo do toque, e cada tela tem um só botão de voltar, com o destino escrito ("Voltar à
-  Gestão", "Voltar aos manuais"). Voltar do artigo devolve a busca como estava e o foco ao cartão lido.
+  Gestão", "Voltar aos manuais"). Voltar do artigo devolve a busca como estava e o foco ao cartão lido, uma
+  vez só: dali em diante o foco fica onde a pessoa pôs, e "Limpar busca" devolve o foco ao campo, pronto para
+  a próxima palavra (ajuste 1).
+- O botão "Ir para" só aparece para quem abre a tela. Quem não abre lê a quem pedir, em vez de tocar e cair
+  em outra tela sem explicação (ajuste 1).
 - O artigo é uma coluna de leitura com letra grande, passos numerados em círculos (a ordem de fazer), a dica
   num quadro que se vê de longe e o nome do botão destacado como o botão aparece na tela. No fim, a próxima
   ação é um botão grande: ir para a tela.
@@ -82,7 +90,7 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
     próprio topo; com os dois, o artigo aberto teria "Voltar" e "Voltar aos manuais" empilhados.
   - **"Abrir" no rodapé do cartão** (`GradeInicial`, uma linha): seção interna sem contagem mostrava
     "undefined registros". O arquivo não estava na lista do território; a mudança é a mínima e vai descrita no
-    relatório da rodada.
+    relatório da rodada. A `main` mudou a mesma linha depois (ver "Junção com a `main`" no ajuste 1).
   - **A busca também olha o título da seção e a dica**, além de título, resumo e passos, e exige todas as
     palavras digitadas. Quem lembra de uma palavra da dica acha o artigo.
   - **Artigo fora do formato não derruba a página**: fica de fora, e o teste "o conteúdo de verdade passa na
@@ -99,7 +107,7 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
     tela e seguir os passos.".
   - **Tempo de leitura a 200 palavras por minuto**, arredondado para cima, nunca zero.
   - **Foco**: o título do artigo recebe o foco ao abrir (o artigo começa do topo mesmo quando o cartão estava
-    lá embaixo); ao voltar, o foco volta ao cartão lido.
+    lá embaixo); ao voltar, o foco volta ao cartão lido, uma vez só (ajuste 1).
   - **Travessão e emoji nos manuais**: os guardas do projeto já leem todo `.js` de `src/` que não é teste.
     Provado com um arquivo plantado em `conteudo/` (com travessão e emoji), que reprovou os dois guardas, e
     apagado em seguida. Não há conferência repetida no guarda novo.
@@ -110,7 +118,7 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
 
 ## 4. Arquivos afetados
 - Novos, `src/features/manuais/regras/`: `areas.js`, `conferencia.js`, `catalogo.js`, `busca.js`,
-  `leitura.js`, `manuaisDoSistema.js`, cada um com o seu `.test.js`.
+  `leitura.js`, `manuaisDoSistema.js` e, no ajuste 1, `telas.js`, cada um com o seu `.test.js`.
 - Novos, `src/features/manuais/desktop/`: `Manuais.jsx`, `IndiceDosManuais.jsx`, `CartaoDoManual.jsx`,
   `ArtigoDoManual.jsx`, `SecaoDoArtigo.jsx`, `TextoComRotulos.jsx`, `BotaoVoltar.jsx`, cada um com o seu
   `.css`, e `Manuais.test.jsx`.
@@ -173,8 +181,9 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
 - **Rótulo longo em tela estreita**: quebra de linha com o fundo de botão em cada pedaço.
 - **Plano muda com um artigo aberto** que sai do plano: o artigo some e o índice volta.
 - **Sessão sem `moduloHabilitado`** (não acontece no app real): mostra todos.
-- **"Ir para" de uma tela que a pessoa não abre**: a rota protegida decide, como no menu. Quem abre a Gestão
-  tem `configuracoes`, que é de gerência.
+- **"Ir para" de uma tela que a pessoa não abre**: corrigido no ajuste 1. Sem a permissão, o botão não aparece
+  e a frase diz a quem pedir; com a tela fora do plano, o artigo nem aparece. (Antes: "a rota protegida decide,
+  como no menu", mas o menu esconde o item e a rota redirecionava calada.)
 - **Cartão aberto pelo teclado**: o foco vai ao título do artigo e volta ao cartão; o título não ganha
   contorno porque não é clicável.
 
@@ -186,11 +195,96 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
   worktree delas em 2026-12-22, só leitura) já passou nos quatro.
 - As notas de atualização ficam com o integrador.
 
+## Ajuste 1 da revisão (2026-12-22)
+O revisor independente pediu dois pontos obrigatórios e dois menores. Todos conferidos no código antes de mexer.
+
+### Obrigatório 1: a busca perdia o foco depois de voltar de um artigo
+- **Confirmado.** `voltouDe` ficava com o id do artigo para sempre, e o efeito de `CartaoDoManual` rodava de
+  novo a cada vez que o cartão voltava a ser montado (busca que o escondia e depois o mostrava, "Limpar
+  busca"). O teste novo reproduziu: abrir "Como abrir o caixa", voltar, digitar "entx", apagar com quatro
+  backspaces e digitar "caixa"; o foco caiu no botão do cartão.
+- **Correção.** O pedido de foco é consumido uma vez: `CartaoDoManual` chama `onFocado` logo depois do
+  `focus()`, e `Manuais` zera `voltouDe` (`useCallback`, identidade estável). Os dois "Limpar busca" (o de
+  dentro do campo e o do quadro sem resultado) agora devolvem o foco ao campo: o botão some depois do toque, e
+  o foco ia para o corpo da página (ou, antes da correção, para o cartão lido).
+
+### Obrigatório 2: o guarda aceitava rótulo que só existe em texto que descreve o sistema
+- **Confirmado.** Um manual plantado em `conteudo/` com “Atualizar agora” (que só aparece numa nota de
+  atualização sobre o Kora Printer) passou nos 6 testes do guarda. Plantado de novo depois da correção:
+  reprovou só “Atualizar agora” e aceitou “Abrir caixa”. O arquivo foi apagado nas duas vezes.
+- **Correção.** `ehArquivoDeTela` tira da busca a lista nomeada `NAO_SAO_TELA`, cada entrada com o porquê:
+  `features/apex/regras/notasDeAtualizacao.js` (toda entrega escreve nelas, então o nome antigo fica lá),
+  `features/jarvas/regras/respostasProntas.js` (o Jarvas ensina o caminho em texto, como o manual) e a pasta
+  `pages/apex/` (o site da Kora, com uma demonstração que copia as telas). O texto dos Tutoriais do Jarvas mora
+  em `supabase/functions/_shared/guiaDoSistema.js`, fora de `src/`, e já não contava.
+- **Regra da tarefa estreitada de propósito.** A tarefa dizia "qualquer `.js` ou `.jsx` de `src/`"; com essa
+  regra o guarda não cumpria o próprio propósito (reprovar o manual quando o botão muda de nome), porque o nome
+  antigo continua nas notas. A regra agora é "qualquer arquivo de tela de `src/`".
+- **Conteúdo das rodadas 227 e 228**: os 13 arquivos em andamento (copiados das worktrees delas só para a
+  conferência, e apagados em seguida) passam no guarda estreitado, na conferência do formato e nos guardas de
+  travessão e emoji.
+
+### Menor 1: `GradeInicial.jsx` fora do território, e a junção com a `main`
+- **Confirmado.** `git merge-tree` com a `main` de agora (e9c8494a) dá conflito em `GradeInicial.jsx` (a `main`
+  trocou a condição por `s.to || semLeitura`) e em `AdminView.test.jsx` (as duas acrescentaram testes no fim).
+- **Não mexido neste ajuste.** Qualquer troca na mesma linha (inclusive um campo `semContagem` em `SECOES`)
+  conflitaria do mesmo jeito, e mesclar a `main` aqui não é desta frente.
+- **Junção com a `main`, para o integrador**: em `GradeInicial.jsx`, ficar com a assinatura e o comentário da
+  `main` e com a condição `s.to || semLeitura || contadores[s.id] === undefined`; em `AdminView.test.jsx`,
+  ficar com o arquivo da `main` inteiro e acrescentar no fim o `describe("AdminView, Manuais")`. Aceitar os
+  dois lados do conflito do jeito que o git mostra quebra o arquivo, porque o `});` final do último teste da
+  `main` fica fora do trecho em conflito. Ensaiado numa worktree temporária com a `main` e9c8494a (apagada
+  depois): com essa junção, os testes da Gestão, dos manuais e do guarda passam (18 arquivos, 301 testes).
+
+### Menor 2: "Ir para" levava a telas que a pessoa não abre
+- **Confirmado.** Sem a permissão da rota, o `PrivateRoute` manda a pessoa calada para a primeira tela
+  permitida; e um artigo com `modulo: null` e tela de módulo aparecia em plano sem o módulo e levava ao aviso de
+  plano insuficiente.
+- **Correção.** `regras/telas.js` tem o mapa `TELAS` (rota para permissão e módulo), `podeAbrirTela` (a mesma
+  conferência do `PrivateRoute`) e `telaNoPlano`. O artigo mostra "Ir para" só para quem abre a tela; sem a
+  permissão, mostra o cadeado e "Você ainda não tem acesso à tela <tela>. Peça a quem cuida das permissões para
+  liberar esta tela.", sem cor de erro. `visiveisNoPlano` também esconde o artigo cuja tela é de um módulo fora
+  do plano. Não havia mapa completo para reaproveitar: `ROTAS_INICIAIS` não tem Painel, Delivery, Gestão,
+  Feedbacks, Notas Emitidas nem Configuração Fiscal, e o menu monta o dele dentro do gancho. E não dá para
+  importar as rotas: elas importam as páginas, e a Gestão é uma delas. Então o mapa é um espelho, e o guarda
+  reprova a suíte quando ele diverge das rotas (permissão e módulo de cada `telaDoApp` e do `/palm`).
+- **Discordância registrada, com prova: a conferência "rota com módulo só em artigo com o mesmo `modulo`" não
+  entrou.** O conteúdo em andamento tem 8 artigos que ela reprovaria (7 de `cardapio.js` com `modulo: null` e
+  tela `/app/produtos`, que pede o módulo cardápio, e `relatorios-falta-configurar`, com `modulo: null` e tela
+  `/app/dashboard`, que pede relatórios). Ela obrigaria a mexer no território das rodadas 227 e 228, e um campo
+  `modulo` só não descreve o artigo que precisa de um módulo e leva à tela de outro (por exemplo, um artigo do
+  Jarvas que termina no Cadastro de Produtos). A conferência em tempo de execução cobre os dois casos sem tocar
+  no conteúdo: o artigo aparece só se o plano tem o módulo dele e o da tela.
+
+### Critérios novos
+20. Depois de voltar de um artigo, a busca que esconde e mostra de novo o cartão lido não tira o foco do campo,
+    e todo o texto digitado chega. Prova: `Manuais.test.jsx`, "depois de voltar, buscar de novo não tira o foco
+    do campo".
+21. Os dois "Limpar busca" devolvem o foco ao campo, e não ao cartão lido. Prova: "“Limpar busca” devolve o foco
+    ao campo, e não ao cartão lido".
+22. O guarda não conta como tela as notas de atualização, as respostas prontas do Jarvas, o site da Kora, os
+    manuais e os testes, e reprova o rótulo que só aparece neles. Prova: `manuaisRotulosGuard.test.js`, "não
+    contam como tela os arquivos que descrevem o sistema..." e "reprovam o rótulo que só aparece nas notas de
+    atualização, no Jarvas ou no site".
+23. O mapa `TELAS` pede a mesma permissão e o mesmo módulo que as rotas. Prova: "o mapa das telas dos manuais
+    pede o mesmo que as rotas" e `telas.test.js`.
+24. Sem a permissão da tela, o artigo não mostra "Ir para" e diz a quem pedir; com ela, o botão leva à tela.
+    Prova: "sem a permissão da tela, no lugar do botão diz a quem pedir" e "o botão de ir para a tela leva à
+    tela do artigo".
+25. O artigo cuja tela é de um módulo fora do plano não aparece. Prova: `catalogo.test.js`, "artigo cuja tela é
+    de um módulo fora do plano também não aparece", e `Manuais.test.jsx`, "artigo sem módulo cuja tela é de um
+    módulo fora do plano não aparece".
+26. Testes novos vistos falhando antes, nas asserções: os dois de foco (o foco estava no botão do cartão), os
+    dois das ferramentas do guarda (com `NAO_SAO_TELA` vazia) e os sete de telas e plano (com um esqueleto de
+    `telas.js` que não decidia nada).
+
 ## Resultado do build (2026-12-22)
 - `npm run lint`: sem erro.
 - `npm test`: 574 arquivos, 8689 testes, todos verdes (64 novos).
 - `npm run build`: limpo (o aviso de `%VITE_ROOT_DOMAIN%` no `index.html` já existia).
 - Cenários de banco: sem migration.
+- Depois do ajuste 1: `npm run lint` sem erro; `npm test` com 575 arquivos e 8700 testes, todos verdes (11
+  novos: 4 da página, 3 do guarda, 3 de `telas.test.js` e 1 de `catalogo.test.js`); `npm run build` limpo.
 - Conferência visual: índice, artigo, busca sem resultado e sem manuais, no computador (1280px) e no celular
   (390px), renderizados com o tema padrão num ambiente temporário, apagado depois.
 
@@ -202,3 +296,7 @@ estar descrito" e "Monta em estilo blog". Esta frente faz a PÁGINA e a conferê
 - **O guarda confere que o rótulo existe em alguma tela**, não que ele está na tela do artigo. Um rótulo
   genérico ("Salvar") sempre passa.
 - **O cartão da Gestão não mostra quantos manuais há**: contar pede o plano na grade; ficou "Abrir".
+- **O mapa `TELAS` é um espelho das rotas** (ajuste 1), guardado pelo teste. Se um dia as rotas virarem dado
+  puro (sem importar as páginas), o mapa pode sair delas direto.
+- **A lista `NAO_SAO_TELA` é fechada**: um arquivo novo que descreva o sistema em texto (outro guia, outra
+  página do site) precisa entrar nela, com o porquê.

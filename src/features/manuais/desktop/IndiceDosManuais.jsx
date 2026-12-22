@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { LuBookOpen, LuSearch, LuSearchX, LuX } from "react-icons/lu";
 import { buscarManuais, normalizarBusca } from "../regras/busca";
 import { agruparPorArea } from "../regras/catalogo";
@@ -13,14 +13,21 @@ import "./IndiceDosManuais.css";
  *
  * @param {{
  *   manuais: object[], termo: string, onBuscar: (termo: string) => void,
- *   onAbrir: (id: string) => void, focarId: string|null, onVoltar?: () => void,
+ *   onAbrir: (id: string) => void, focarId: string|null, onFocado: () => void,
+ *   onVoltar?: () => void,
  * }} props
  */
-export default function IndiceDosManuais({ manuais, termo, onBuscar, onAbrir, focarId, onVoltar }) {
+export default function IndiceDosManuais({ manuais, termo, onBuscar, onAbrir, focarId, onFocado, onVoltar }) {
+  const campo = useRef(null);
   const encontrados = useMemo(() => buscarManuais(manuais, termo), [manuais, termo]);
   const grupos = useMemo(() => agruparPorArea(encontrados), [encontrados]);
   const buscando = normalizarBusca(termo) !== "";
-  const limpar = () => onBuscar("");
+  // Os dois "Limpar busca" somem depois do toque: o foco volta ao campo, pronto
+  // para a próxima palavra.
+  const limpar = () => {
+    onBuscar("");
+    campo.current?.focus();
+  };
 
   return (
     <div className="manuais-indice">
@@ -43,6 +50,7 @@ export default function IndiceDosManuais({ manuais, termo, onBuscar, onAbrir, fo
           <div className="manuais-indice__busca" role="search">
             <LuSearch size={20} aria-hidden="true" className="manuais-indice__lupa" />
             <input
+              ref={campo}
               type="search"
               value={termo}
               onChange={(e) => onBuscar(e.target.value)}
@@ -83,6 +91,7 @@ export default function IndiceDosManuais({ manuais, termo, onBuscar, onAbrir, fo
                         assunto={area.titulo}
                         onAbrir={onAbrir}
                         focar={artigo.id === focarId}
+                        onFocado={onFocado}
                       />
                     </li>
                   ))}

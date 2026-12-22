@@ -199,14 +199,73 @@ describe("Manuais, o artigo", () => {
     expect(screen.getByRole("button", { name: "Como fechar o caixa" })).toHaveFocus();
   });
 
+  // Ajuste 1 da revisão: o foco volta ao cartão uma vez só. Antes, o cartão lido
+  // puxava o foco toda vez que a busca o escondia e ele voltava, e o resto do
+  // que a pessoa digitava caía no cartão.
+  it("depois de voltar, buscar de novo não tira o foco do campo", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.click(screen.getByRole("button", { name: "Como abrir o caixa" }));
+    await user.click(screen.getByRole("button", { name: "Voltar aos manuais" }));
+    expect(screen.getByRole("button", { name: "Como abrir o caixa" })).toHaveFocus();
+
+    // "entx" esconde o cartão; apagar letra por letra o traz de volta.
+    await user.type(busca(), "entx");
+    expect(screen.queryByRole("button", { name: "Como abrir o caixa" })).not.toBeInTheDocument();
+    await user.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}caixa");
+
+    expect(busca()).toHaveFocus();
+    expect(busca()).toHaveValue("caixa");
+    expect(screen.getByRole("button", { name: "Como abrir o caixa" })).toBeInTheDocument();
+  });
+
+  it("“Limpar busca” devolve o foco ao campo, e não ao cartão lido", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.click(screen.getByRole("button", { name: "Como abrir o caixa" }));
+    await user.click(screen.getByRole("button", { name: "Voltar aos manuais" }));
+
+    // O botão de dentro do quadro de busca sem resultado.
+    await user.type(busca(), "xilofone");
+    await user.click(within(screen.getByRole("status")).getByRole("button", { name: "Limpar busca" }));
+    expect(busca()).toHaveFocus();
+    await user.keyboard("fechar");
+    expect(busca()).toHaveValue("fechar");
+
+    // O botão de dentro do campo.
+    await user.click(screen.getByRole("button", { name: "Limpar busca" }));
+    expect(busca()).toHaveFocus();
+    await user.keyboard("troco");
+    expect(busca()).toHaveValue("troco");
+  });
+
   it("o botão de ir para a tela leva à tela do artigo", async () => {
     const user = userEvent.setup();
+    setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions: { configuracoes: true, pdv: true } } });
     renderizar();
 
     await user.click(screen.getByRole("button", { name: "Como abrir o caixa" }));
     await user.click(screen.getByRole("button", { name: "Ir para Frente de Caixa" }));
 
     expect(await screen.findByText("Tela da Frente de Caixa")).toBeInTheDocument();
+  });
+
+  // Ajuste 1 da revisão: sem a permissão, a rota protegida mandava a pessoa
+  // calada para outra tela.
+  it("sem a permissão da tela, no lugar do botão diz a quem pedir", async () => {
+    const user = userEvent.setup();
+    setAppMock({ currentUser: { id: 2, name: "Gerente", username: "gerente", role: "gerente", permissions: { configuracoes: true } } });
+    renderizar();
+
+    await user.click(screen.getByRole("button", { name: "Como abrir o caixa" }));
+
+    expect(screen.queryByRole("button", { name: /^Ir para/ })).not.toBeInTheDocument();
+    expect(screen.getByText(
+      "Você ainda não tem acesso à tela Frente de Caixa. Peça a quem cuida das permissões para liberar esta tela.",
+    )).toBeInTheDocument();
+    expect(screen.queryByText("Agora é só abrir a tela e seguir os passos.")).not.toBeInTheDocument();
   });
 
   it("artigo sem tela não tem botão de ir para a tela", async () => {
@@ -232,6 +291,15 @@ describe("Manuais, o plano do estabelecimento", () => {
 
     await user.type(busca(), "pedidos site");
     expect(screen.getByRole("status")).toHaveTextContent("Nenhum manual com “pedidos site”");
+  });
+
+  it("artigo sem módulo cuja tela é de um módulo fora do plano não aparece", () => {
+    setAppMock({ moduloHabilitado: () => false });
+    const CONTAS = { ...FECHAR, id: "contas", area: "financeiro", titulo: "Lançar uma conta", tela: { rotulo: "Financeiro", rota: "/app/financeiro" } };
+    renderizar({ manuais: [ABRIR, CONTAS] });
+
+    expect(screen.getByRole("button", { name: "Como abrir o caixa" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Lançar uma conta" })).not.toBeInTheDocument();
   });
 
   it("não filtra pela permissão de quem lê: quem abre a Gestão treina a equipe", () => {

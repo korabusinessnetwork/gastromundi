@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, readdirSync, statSync } from "fs";
 import { join, relative, sep } from "path";
 import { parse } from "@babel/parser";
+import MODULOS from "@/constants/modulos";
+import { TELAS } from "@/features/manuais/regras/telas";
 
 /**
  * Guard dos manuais (rodada 226): **um manual nunca cita um botão que não
@@ -9,9 +11,10 @@ import { parse } from "@babel/parser";
  * botão, aba ou campo da tela vai entre aspas curvas, “assim”, exatamente como
  * está no código. Este teste confere que cada um desses textos aparece, igual,
  * em algum texto de tela de `src/` (texto JSX, string ou pedaço de template de
- * um `.js` ou `.jsx`), fora dos próprios manuais e fora de teste. Quando um
- * botão muda de nome, o manual que o cita reprova a suíte, em vez de ensinar a
- * equipe a procurar um botão que sumiu.
+ * um `.js` ou `.jsx`), fora dos próprios manuais, fora de teste e fora dos
+ * arquivos que DESCREVEM o sistema em vez de desenhar a tela (`NAO_SAO_TELA`).
+ * Quando um botão muda de nome, o manual que o cita reprova a suíte, em vez de
+ * ensinar a equipe a procurar um botão que sumiu.
  *
  * Também confere a rota do botão "Ir para": tem de ser uma das telas
  * declaradas em `src/app/rotas/estabelecimento.jsx`.
@@ -29,7 +32,7 @@ const RAIZ = join(__dirname, "..");
 const MANUAIS = join(RAIZ, "features", "manuais");
 const CONTEUDO = join(MANUAIS, "conteudo");
 const ROTAS = join(RAIZ, "app", "rotas", "estabelecimento.jsx");
-const IGNORAR = [/\.test\.(jsx|js)$/, /[/\\]test[/\\]/];
+const IGNORAR = [/\.test\.(jsx|js)$/, /(^|[/\\])test[/\\]/];
 
 const juntarEspacos = (texto) => texto.replace(/\s+/g, " ");
 const caminhoRelativo = (caminho) => relative(RAIZ, caminho).split(sep).join("/");
@@ -95,6 +98,24 @@ function rotasDoApp(fonteDasRotas) {
   return rotas;
 }
 
+/**
+ * O que cada tela protegida pede, lido das rotas: `telaDoApp("x", Pagina,
+ * "permissao", MODULOS.Y, ...)` e `path: "/z"` com `<PrivateRoute
+ * requiredPermission="...">`.
+ */
+function exigenciasDasRotas(fonteDasRotas) {
+  const telas = {};
+  const chamadas = /telaDoApp\(\s*"([^"]+)"\s*,\s*\w+\s*,\s*"([^"]+)"\s*(?:,\s*MODULOS\.(\w+))?/g;
+  for (const [, tela, permissao, modulo] of fonteDasRotas.matchAll(chamadas)) {
+    telas[`/app/${tela}`] = { permissao, modulo: modulo ? MODULOS[modulo] : null };
+  }
+  const caminhos = /path:\s*"(\/[^"]+)",\s*element:\s*\(\s*<PrivateRoute\s+requiredPermission="([^"]+)"/g;
+  for (const [, caminho, permissao] of fonteDasRotas.matchAll(caminhos)) {
+    telas[caminho] = { permissao, modulo: null };
+  }
+  return telas;
+}
+
 function arquivos(dir, aceitar, saida = []) {
   for (const nome of readdirSync(dir)) {
     const caminho = join(dir, nome);
@@ -111,21 +132,64 @@ function arquivosDeManual() {
     .map((nome) => join(CONTEUDO, nome));
 }
 
-/** Os arquivos de tela: todo .js e .jsx de src/, menos os manuais e os testes. */
+/**
+ * Arquivos de `src/` que DESCREVEM o sistema em vez de desenhar a tela (ajuste 1
+ * da revisão da rodada 226). Um nome de botão escrito num deles não prova que o
+ * botão existe: é justamente onde o nome antigo fica depois que o botão muda.
+ * Caminho relativo a `src/`; terminado em barra, vale a pasta inteira.
+ */
+const NAO_SAO_TELA = [
+  {
+    caminho: "features/apex/regras/notasDeAtualizacao.js",
+    porque: "as notas de atualização contam a história do sistema; toda entrega escreve nelas, então o nome " +
+      "antigo de um botão que mudou fica registrado ali para sempre",
+  },
+  {
+    caminho: "features/jarvas/regras/respostasProntas.js",
+    porque: "as respostas prontas do Jarvas ensinam o caminho em texto, como o manual; um nome citado ali é " +
+      "outra descrição, não o botão",
+  },
+  {
+    caminho: "pages/apex/",
+    porque: "o site da Kora apresenta o sistema e tem uma demonstração com cópia das telas; a cópia não muda " +
+      "quando a tela de verdade muda",
+  },
+];
+
+/** Se o arquivo (caminho relativo a `src/`, com barras) conta como texto de tela. */
+function ehArquivoDeTela(caminho) {
+  if (!/\.(jsx|js)$/.test(caminho)) return false;
+  if (caminho.startsWith("features/manuais/")) return false;
+  if (IGNORAR.some((r) => r.test(caminho))) return false;
+  return !NAO_SAO_TELA.some(({ caminho: fora }) => (fora.endsWith("/") ? caminho.startsWith(fora) : caminho === fora));
+}
+
+/** As telas de uma lista de `{ caminho, fonte }`: só os arquivos de tela, prontos para a busca do rótulo. */
+function telasDe(fontes) {
+  return fontes
+    .filter(({ caminho }) => ehArquivoDeTela(caminho))
+    .map(({ caminho, fonte }) => {
+      let textos = null;
+      return {
+        caminho,
+        // Filtro rápido no texto cru; a árvore só é lida quando o rótulo aparece.
+        cru: juntarEspacos(fonte),
+        textos: () => (textos ??= textosDaFonte(fonte)),
+      };
+    });
+}
+
+/** Os rótulos da lista que não aparecem em nenhuma das telas. */
+function rotulosSemTela(rotulos, telas) {
+  return rotulos.filter((rotulo) => !telas.some((tela) => tela.cru.includes(rotulo) && existeNaTela(rotulo, tela.textos())));
+}
+
+/** As telas de verdade: todo arquivo de tela de src/. */
 function arquivosDeTela() {
-  const dosManuais = MANUAIS + sep;
-  return arquivos(RAIZ, (caminho) =>
-    /\.(jsx|js)$/.test(caminho) && !caminho.startsWith(dosManuais) && !IGNORAR.some((r) => r.test(caminho)),
-  ).map((caminho) => {
-    const fonte = readFileSync(caminho, "utf8");
-    let textos = null;
-    return {
-      caminho,
-      // Filtro rápido no texto cru; a árvore só é lida quando o rótulo aparece.
-      cru: juntarEspacos(fonte),
-      textos: () => (textos ??= textosDaFonte(fonte)),
-    };
-  });
+  return telasDe(
+    arquivos(RAIZ, (caminho) => ehArquivoDeTela(caminhoRelativo(caminho)))
+      .map((caminho) => ({ caminho: caminhoRelativo(caminho), fonte: readFileSync(caminho, "utf8") })),
+  );
 }
 
 describe("as ferramentas do guard dos manuais", () => {
@@ -163,6 +227,32 @@ describe("as ferramentas do guard dos manuais", () => {
     expect(existeNaTela("abrir caixa", tela)).toBe(false);
   });
 
+  it("não contam como tela os arquivos que descrevem o sistema, nem os manuais e os testes", () => {
+    expect(ehArquivoDeTela("features/pdv/desktop/CartPanel.jsx")).toBe(true);
+    expect(ehArquivoDeTela("features/jarvas/regras/catalogoPerguntas.js")).toBe(true);
+    expect(ehArquivoDeTela("pages/desktop/PDVPage.jsx")).toBe(true);
+
+    expect(ehArquivoDeTela("features/apex/regras/notasDeAtualizacao.js")).toBe(false);
+    expect(ehArquivoDeTela("features/jarvas/regras/respostasProntas.js")).toBe(false);
+    expect(ehArquivoDeTela("pages/apex/ApexFuncionalidades.jsx")).toBe(false);
+    expect(ehArquivoDeTela("pages/apex/demo/DemoPDV.jsx")).toBe(false);
+    expect(ehArquivoDeTela("features/manuais/desktop/Manuais.jsx")).toBe(false);
+    expect(ehArquivoDeTela("features/pdv/desktop/CartPanel.test.jsx")).toBe(false);
+    expect(ehArquivoDeTela("test/mockApp.jsx")).toBe(false);
+    expect(ehArquivoDeTela("features/pdv/desktop/CartPanel.css")).toBe(false);
+  });
+
+  it("reprovam o rótulo que só aparece nas notas de atualização, no Jarvas ou no site", () => {
+    const telas = telasDe([
+      { caminho: "features/apex/regras/notasDeAtualizacao.js", fonte: `export const N = [{ itens: ["O botão Atualizar agora busca a versão nova."] }];` },
+      { caminho: "features/jarvas/regras/respostasProntas.js", fonte: `const r = "Toque em Fechar o dia, no topo.";` },
+      { caminho: "pages/apex/demo/DemoPDV.jsx", fonte: `const b = <button>Cobrar mesa</button>;` },
+      { caminho: "features/caixa/desktop/AberturaDeCaixa.jsx", fonte: `const b = <button>Abrir caixa</button>;` },
+    ]);
+    expect(rotulosSemTela(["Atualizar agora", "Fechar o dia", "Cobrar mesa", "Abrir caixa"], telas))
+      .toEqual(["Atualizar agora", "Fechar o dia", "Cobrar mesa"]);
+  });
+
   it("conhecem as rotas de tela do sistema", () => {
     const rotas = rotasDoApp(readFileSync(ROTAS, "utf8"));
     expect(rotas.has("/app/pdv")).toBe(true);
@@ -178,9 +268,8 @@ describe("os manuais só citam o que existe na tela", () => {
     if (manuais.length > 0) {
       const telas = arquivosDeTela();
       for (const caminho of manuais) {
-        for (const rotulo of rotulosCitados(readFileSync(caminho, "utf8"))) {
-          const achou = telas.some((tela) => tela.cru.includes(rotulo) && existeNaTela(rotulo, tela.textos()));
-          if (!achou) faltando.push(`${caminhoRelativo(caminho)}: “${rotulo}”`);
+        for (const rotulo of rotulosSemTela(rotulosCitados(readFileSync(caminho, "utf8")), telas)) {
+          faltando.push(`${caminhoRelativo(caminho)}: “${rotulo}”`);
         }
       }
     }
@@ -192,6 +281,17 @@ describe("os manuais só citam o que existe na tela", () => {
           "ou tire as aspas curvas se não for nome de botão, aba ou campo."
         : undefined,
     ).toEqual([]);
+  });
+
+  // Ajuste 1 da revisão: o botão "Ir para" só aparece para quem abre a tela, e
+  // o artigo só aparece se o plano tem a tela. Quem decide é o mapa TELAS, que
+  // tem de pedir exatamente o que a rota pede.
+  it("o mapa das telas dos manuais pede o mesmo que as rotas", () => {
+    const dasRotas = exigenciasDasRotas(readFileSync(ROTAS, "utf8"));
+    expect(Object.keys(dasRotas).length).toBeGreaterThan(10);
+    expect(dasRotas["/app/financeiro"]).toEqual({ permissao: "financeiro", modulo: MODULOS.FINANCEIRO });
+    expect(dasRotas["/palm"]).toEqual({ permissao: "palm", modulo: null });
+    expect(TELAS).toEqual(dasRotas);
   });
 
   it("toda rota do botão Ir para é uma tela que o sistema declara", () => {

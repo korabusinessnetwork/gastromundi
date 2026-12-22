@@ -10,14 +10,22 @@ import "./CartaoDoManual.css";
  * o cartão), e o nome que o leitor de tela anuncia é só o título.
  *
  * `focar` devolve o foco a este cartão quando a pessoa volta do artigo dele,
- * para ela continuar de onde parou.
- * @param {{ artigo: object, assunto: string, onAbrir: (id: string) => void, focar: boolean }} props
+ * para ela continuar de onde parou. Uma vez só: `onFocado` avisa a página, que
+ * esquece o pedido. Sem isso, o cartão puxava o foco de novo toda vez que a
+ * busca o escondia e ele voltava, e o que a pessoa digitava caía nele (ajuste 1
+ * da revisão da rodada 226).
+ * @param {{
+ *   artigo: object, assunto: string, onAbrir: (id: string) => void,
+ *   focar: boolean, onFocado: () => void,
+ * }} props
  */
-export default function CartaoDoManual({ artigo, assunto, onAbrir, focar }) {
+export default function CartaoDoManual({ artigo, assunto, onAbrir, focar, onFocado }) {
   const botao = useRef(null);
   useEffect(() => {
-    if (focar) botao.current?.focus();
-  }, [focar]);
+    if (!focar) return;
+    botao.current?.focus();
+    onFocado();
+  }, [focar, onFocado]);
 
   return (
     <article className="manual-cartao">

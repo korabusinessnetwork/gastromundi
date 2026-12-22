@@ -82,4 +82,18 @@ describe("visiveisNoPlano, só o que o plano do estabelecimento tem", () => {
     expect(visiveisNoPlano(lista, plano).map((m) => m.id)).toEqual(["geral", "estoque-1"]);
     expect(visiveisNoPlano(lista, () => false).map((m) => m.id)).toEqual(["geral"]);
   });
+
+  // Ajuste 1 da revisão: o artigo sem módulo que leva a uma tela de módulo
+  // ensinaria uma tela que o plano não abre, e o "Ir para" cairia no aviso de
+  // plano insuficiente.
+  it("artigo cuja tela é de um módulo fora do plano também não aparece", () => {
+    const lista = [
+      artigo("contas", "financeiro", { tela: { rotulo: "Financeiro", rota: "/app/financeiro" } }),
+      artigo("abrir", "caixa", { tela: { rotulo: "Frente de Caixa", rota: "/app/pdv" } }),
+      artigo("pdf", "cardapio", { modulo: "jarvas", tela: { rotulo: "Cadastro de Produtos", rota: "/app/produtos" } }),
+    ];
+    const semFinanceiroNemCardapio = (modulo) => modulo === "jarvas";
+    expect(visiveisNoPlano(lista, semFinanceiroNemCardapio).map((m) => m.id)).toEqual(["abrir"]);
+    expect(visiveisNoPlano(lista, () => true).map((m) => m.id)).toEqual(["contas", "abrir", "pdf"]);
+  });
 });

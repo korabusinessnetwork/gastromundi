@@ -1,5 +1,6 @@
 import { AREAS, posicaoDaArea } from "./areas";
 import { manuaisValidos } from "./conferencia";
+import { telaNoPlano } from "./telas";
 
 /**
  * Junta o `MANUAIS` de cada arquivo de conteúdo, como o `import.meta.glob`
@@ -34,11 +35,16 @@ export function agruparPorArea(lista) {
 }
 
 /**
- * Só o que o plano do estabelecimento tem: artigo sem módulo aparece sempre.
+ * Só o que o plano do estabelecimento tem: o módulo do artigo e o da tela dele
+ * (artigo e tela sem módulo aparecem sempre). Pela tela também porque um artigo
+ * sem módulo pode levar a uma tela de módulo, e ensinaria uma tela que o plano
+ * não abre (ajuste 1 da revisão da rodada 226).
  * Não filtra pela permissão de quem lê: quem abre a Gestão treina a equipe.
  * @param {object[]} lista
  * @param {(modulo: string) => boolean} moduloHabilitado
  */
 export function visiveisNoPlano(lista, moduloHabilitado) {
-  return lista.filter((artigo) => artigo.modulo === null || moduloHabilitado(artigo.modulo));
+  return lista.filter((artigo) =>
+    (artigo.modulo === null || moduloHabilitado(artigo.modulo))
+    && (!artigo.tela || telaNoPlano(artigo.tela.rota, moduloHabilitado)));
 }

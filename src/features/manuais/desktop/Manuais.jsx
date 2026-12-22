@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useSessao } from "@/context/AppContext";
 import { MANUAIS_DO_SISTEMA } from "../regras/manuaisDoSistema";
 import { visiveisNoPlano } from "../regras/catalogo";
@@ -41,6 +41,8 @@ export default function Manuais({ manuais = MANUAIS_DO_SISTEMA, onVoltar }) {
     setVoltouDe(abertoId);
     setAbertoId(null);
   };
+  // O foco volta ao cartão lido uma vez só; depois disso o pedido é esquecido.
+  const esquecerVoltouDe = useCallback(() => setVoltouDe(null), []);
 
   return (
     <div className="manuais">
@@ -53,6 +55,7 @@ export default function Manuais({ manuais = MANUAIS_DO_SISTEMA, onVoltar }) {
           onBuscar={setTermo}
           onAbrir={setAbertoId}
           focarId={voltouDe}
+          onFocado={esquecerVoltouDe}
           onVoltar={onVoltar}
         />
       )}
