@@ -1,12 +1,17 @@
 import { useState, useEffect, useMemo } from "react";
 import { listarConfigFiscalDosItens } from "@/features/fiscal/dados/itensFiscal";
 import { lerComSessaoConferida } from "@/features/admin/dados/leituraConferida";
+import { COMO_LER_DE_NOVO } from "@/features/admin/hooks/useCadastrosAdministrativos";
 import { useCatalogo, useSessao } from "@/context/AppContext";
 import { LuSearch, LuX, LuTriangleAlert, LuClipboardList, LuPackage } from "react-icons/lu";
 import "./ImpostosAdmin.css";
 import ModalFiscal from "./impostos/ModalFiscal";
 import { CATS_EXCLUIDAS } from "./impostos/apoio";
 import { nomeBateComBusca } from "@/lib/busca";
+
+// Os cargos que leem e gravam `itens_fiscal` no banco (`itens_fiscal_all_gerente_admin`).
+const CARGOS = ["gerente", "admin"];
+const SEM_CARGO = "Só gerente e administrador veem as configurações fiscais. Se o seu cargo mudou, saia do sistema e entre outra vez.";
 
 export default function ImpostosAdmin() {
   const { products } = useCatalogo();
@@ -38,10 +43,10 @@ export default function ImpostosAdmin() {
     const ids = itens.map(p => p.id);
     // Vazio sem certeza conta como falha (rodada 236): com tudo "Pendente",
     // configurar um item gravaria a janela em branco por cima do que ele já tem.
-    const { data, error } = await lerComSessaoConferida(() => listarConfigFiscalDosItens(ids), tenant?.id);
+    const { data, error } = await lerComSessaoConferida(() => listarConfigFiscalDosItens(ids), tenant?.id, { cargos: CARGOS });
     if (error) {
       // Sem os dados reais, mostrar tudo como "Pendente" enganaria o usuário.
-      setLoadErro("Não foi possível carregar as configurações fiscais.");
+      setLoadErro(error.code === "leitura_sem_cargo" ? SEM_CARGO : `Não deu para carregar as configurações fiscais. ${COMO_LER_DE_NOVO}`);
       setLoading(false);
       return;
     }
@@ -93,9 +98,12 @@ export default function ImpostosAdmin() {
         <div className="impostos-admin__erro impostos-admin__erro--grande" role="alert">
           <LuTriangleAlert size={16} className="impostos-admin__erro-icone" /> {loadErro}
         </div>
-        <button onClick={carregarFiscal} className="impostos-admin__btn-salvar">
-          Tentar de novo
-        </button>
+        {/* Com o cargo do token de fora, tentar de novo nunca resolveria. */}
+        {loadErro !== SEM_CARGO && (
+          <button onClick={carregarFiscal} className="impostos-admin__btn-salvar">
+            Tentar de novo
+          </button>
+        )}
       </div>
     );
   }

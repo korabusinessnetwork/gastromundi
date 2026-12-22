@@ -109,8 +109,12 @@ async function importarXml(item, produto, opcoes) {
 
 const botaoAtualizar = () => screen.getByRole("button", { name: /atualizar o custo/i });
 
+// A sessão do estabelecimento aberto no mockApp: sem ela, o custo não é gravado (rodada 236).
+const TOKEN = `x.${btoa(JSON.stringify({ app_metadata: { tenant_id: "t1" } }))}.x`;
+
 beforeEach(() => {
   mockSupabase.current.reset();
+  mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: TOKEN } }, error: null });
   aoAtualizarFichas = vi.fn();
   aoAbrirFichas = vi.fn();
   setAppMock({ products: [QUEIJO, PIZZA, MISTO] });

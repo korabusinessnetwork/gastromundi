@@ -18,12 +18,12 @@ vi.mock("@/lib/supabase", async () => {
 
 // Rodada 233: aqui só interessa o que a aba da nota devolve para a Área Admin.
 // O quadro inteiro tem o teste dele (PrecosDaNota.test.jsx).
-const { fichasDaNota, fornecedorDaNota } = vi.hoisted(() => ({ fichasDaNota: { current: [] }, fornecedorDaNota: { current: null } }));
+const { fichasDaNota, fornecedorDaNota, respostasDaNota } = vi.hoisted(() => ({ fichasDaNota: { current: [] }, fornecedorDaNota: { current: null }, respostasDaNota: [] }));
 vi.mock("@/features/estoque/desktop/NotasFiscaisTab", () => ({
   default: ({ onFichasAtualizadas, onAbrirFichas, onAddFornecedor }) => (
     <>
       <button onClick={() => { onFichasAtualizadas(fichasDaNota.current); onAbrirFichas(); }}>nota atualizou o custo</button>
-      <button onClick={() => onAddFornecedor(fornecedorDaNota.current)}>nota cadastrou o fornecedor</button>
+      <button onClick={async () => { respostasDaNota.push(await onAddFornecedor(fornecedorDaNota.current)); }}>nota cadastrou o fornecedor</button>
     </>
   ),
 }));
@@ -50,8 +50,12 @@ async function abrirFornecedores(user) {
   return screen.findByRole("button", { name: /novo fornecedor/i });
 }
 
+/** A sessão do estabelecimento aberto no mockApp: sem ela, nada é lido nem gravado (rodada 236). */
+const TOKEN = `x.${btoa(JSON.stringify({ app_metadata: { tenant_id: "t1" } }))}.x`;
+
 beforeEach(() => {
   mockSupabase.current.reset();
+  mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: TOKEN } }, error: null });
   setAppMock();
   config();
 });
@@ -223,6 +227,7 @@ describe("AdminView, fornecedor cadastrado de dentro da nota", () => {
     gravados = [FORNECEDOR];
     respostaPerdida = false;
     leituraFalha = false;
+    respostasDaNota.length = 0;
     mockSupabase.current.setTableHandler("config", ({ method, args }) => {
       if (method === "select") return leituraFalha ? { data: null, error: { message: "sem rede" } } : { data: [{ key: "fornecedores", value: gravados }], error: null };
       gravados = args[0].value;
@@ -289,5 +294,53 @@ describe("AdminView, fornecedor cadastrado de dentro da nota", () => {
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
     fireEvent.click(screen.getByText("Fornecedores"));
     expect(screen.getByRole("cell", { name: "Distribuidora Sul" })).toBeInTheDocument();
+  });
+
+  // Ajuste da revisão: o campo é livre, e quem não tem CNPJ escreve isso nele.
+  it.each(["isento", "não tem", "00.000.000/0000-00"])("dois fornecedores com %s no CNPJ são dois, e não o mesmo", async (cnpj) => {
+    gravados = [{ ...FORNECEDOR, cnpj }];
+    await abrirNotas();
+    await cadastrarPelaNota("Feira do Bairro", cnpj);
+    expect(nomes()).toEqual(["Distribuidora Sul", "Feira do Bairro"]);
+    expect(respostasDaNota).toEqual([{ error: null, id: gravados[1].id }]);
+  });
+
+  it("quem já está no banco sem CNPJ ganha o da nota, e o resto do cadastro fica", async () => {
+    gravados = [{ ...FORNECEDOR, telefone: "11 3333" }, { ...FORNECEDOR, id: "f2", nome: "Norte" }];
+    await abrirNotas();
+    await cadastrarPelaNota("distribuidora sul", "11.222.333/0001-81");
+    expect(gravados).toEqual([{ ...FORNECEDOR, telefone: "11 3333", cnpj: "11.222.333/0001-81" }, { ...FORNECEDOR, id: "f2", nome: "Norte" }]);
+    expect(respostasDaNota).toEqual([{ error: null, id: "f1" }]);
+  });
+
+  it("se o CNPJ que faltava não entra, a nota fica sabendo, e tentar de novo completa", async () => {
+    let recusar = true;
+    mockSupabase.current.setTableHandler("config", ({ method, args }) => {
+      if (method === "select") return { data: [{ key: "fornecedores", value: gravados }], error: null };
+      if (recusar) return { data: null, error: { message: "rls" } };
+      gravados = args[0].value;
+      return { data: null, error: null };
+    });
+    await abrirNotas();
+    await cadastrarPelaNota("Distribuidora Sul", "11222333000181");
+    expect(respostasDaNota[0]).toMatchObject({ error: { message: "rls" }, mensagem: expect.stringMatching(/não deu para salvar/i) });
+    recusar = false;
+    await cadastrarPelaNota("Distribuidora Sul", "11222333000181");
+    expect(gravados).toEqual([{ ...FORNECEDOR, cnpj: "11222333000181" }]);
+    expect(respostasDaNota[1]).toEqual({ error: null, id: "f1" });
+  });
+
+  it("dois cadastros pedidos ao mesmo tempo ficam os dois", async () => {
+    await abrirNotas();
+    const cadastrar = screen.getByRole("button", { name: "nota cadastrou o fornecedor" });
+    await act(async () => {
+      fornecedorDaNota.current = { nome: "Fornecedor A", cnpj: "" };
+      fireEvent.click(cadastrar);
+      fornecedorDaNota.current = { nome: "Fornecedor B", cnpj: "" };
+      fireEvent.click(cadastrar);
+    });
+    expect(nomes()).toEqual(["Distribuidora Sul", "Fornecedor A", "Fornecedor B"]);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(screen.getByText("3 registros")).toBeInTheDocument();
   });
 });

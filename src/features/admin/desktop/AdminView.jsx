@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCadastrosAdministrativos, AVISO_DA_CARGA } from "@/features/admin/hooks/useCadastrosAdministrativos";
-import { mesmoFornecedor, mesmoNome } from "@/features/admin/regras/fornecedor";
+import { mesmoNome, reconhecerFornecedor } from "@/features/admin/regras/fornecedor";
 import { useSessao, useCatalogo } from "@/context/AppContext";
 import { useResponsive } from "@/utils/hooks";
 // O dia UTC vira às 21h de Brasília: a compra aberta à noite já nascia datada
@@ -49,18 +49,19 @@ export default function AdminView() {
 
   // Quem já está no banco não entra outra vez, e a lista da tela pode não saber
   // dele: a carga falhou, outro aparelho cadastrou, ou a gravação chegou e só a
-  // resposta se perdeu.
+  // resposta se perdeu. O `id` é o de quem ficou no cadastro: é por ele que a
+  // nota escolhe o fornecedor, porque matriz e filial têm o mesmo nome.
   const cadastrarFornecedorDaNota = async (forn) => {
-    const resposta = await mudar("fornecedores", { antes: null, depois: { ...FORN_VAZIO, ...forn, id: uid() }, jaExiste: mesmoFornecedor });
-    const { existente } = resposta;
-    // A nota escolhe o fornecedor pelo nome: com outro nome, a janela ficaria parada sem dizer nada.
+    const novo = { ...FORN_VAZIO, ...forn, id: uid() };
+    const { error, mensagem, existente } = await mudar("fornecedores", { antes: null, depois: novo, reconhecer: reconhecerFornecedor });
+    if (error) return { error, mensagem };
     if (existente && !mesmoNome(existente.nome, forn.nome)) {
       return {
         error: { message: "CNPJ já cadastrado" },
         mensagem: `Este CNPJ já está cadastrado como "${existente.nome}". Nada foi cadastrado de novo: toque em Cancelar e escolha esse nome na busca de fornecedor.`,
       };
     }
-    return resposta;
+    return { error: null, id: (existente ?? novo).id };
   };
 
   const secaoAtual = SECOES.find(s => s.id === secao);
