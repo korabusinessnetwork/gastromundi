@@ -11,6 +11,9 @@ import { custoDaFicha } from "@/features/dashboard/regras/painel";
 // Mudança de 5 vezes ou mais quase nunca é preço: é fator de conversão
 // esquecido na nota ou unidade trocada na ficha. A tela pede conferência.
 const SALTO_SUSPEITO = 5;
+// Com o fator da nota sem preencher a dúvida vem bem antes: a menor embalagem
+// tem 2 unidades, então esquecer o fator no mínimo dobra o preço.
+const SALTO_SEM_FATOR = 1.5;
 // Abaixo disto a tela escreveria "0,0%".
 const VARIACAO_MINIMA = 0.0005;
 
@@ -18,7 +21,7 @@ const numero = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n :
 const lista = (v) => (Array.isArray(v) ? v.filter(Boolean) : []);
 const mesmoId = (a, b) => a != null && b != null && String(a) === String(b);
 const praticamenteIgual = (a, b) => Math.abs(a - b) <= Math.abs(b) * VARIACAO_MINIMA;
-const saltoSuspeito = (novo, antigo) => novo >= antigo * SALTO_SUSPEITO || novo <= antigo / SALTO_SUSPEITO;
+const mudouVezes = (novo, antigo, vezes) => novo >= antigo * vezes || novo <= antigo / vezes;
 
 /** O dia da compra. Data digitada no futuro vale pelo dia em que foi gravada. */
 function diaDaCompra(entrada) {
@@ -70,6 +73,16 @@ export function fatorContradizAUnidade(item) {
 }
 
 /**
+ * CX na nota, un no estoque e o fator 1 que a tela põe sozinha: o preço da caixa
+ * viraria o de cada lata. Diferente de `fatorContradizAUnidade`, não é certeza
+ * (tem quem compre PCT igual a un), então só pesa quando nada confirma o preço.
+ */
+export function fatorFicouSemPreencher(item) {
+  const estoque = { unidade_estoque: labelEstoque(item?.produto ?? {}) };
+  return Number(item?.fator) === 1 && fatorSeguroParaEstoque(item.unidadeXml, estoque) === null;
+}
+
+/**
  * Compara o preço de cada produto desta nota com o da última compra anterior.
  *
  * @param {object} dados
@@ -78,19 +91,22 @@ export function fatorContradizAUnidade(item) {
  * @param {object[]} dados.compras - últimas entradas dos mesmos produtos (pode trazer as desta nota)
  * @param {object[]} dados.produtos
  * @param {Set} [dados.produtosEmDuvida] - ids com o fator da nota contrário à unidade
- * @returns {{ produto: object, situacao: "subiu"|"baixou"|"igual"|"primeira"|"antiga", precoAntes: number|null, precoAgora: number, variacao: number|null, data: string, dataMaisRecente: string|null, duvida: boolean }[]}
+ * @param {Map} [dados.unidadesSemFator] - id do produto e a unidade da nota que ficou com o fator sem preencher
+ * @returns {{ produto: object, situacao: "subiu"|"baixou"|"igual"|"primeira"|"antiga", precoAntes: number|null, precoAgora: number, variacao: number|null, data: string, dataMaisRecente: string|null, unidadeSemFator: string|null, duvida: boolean }[]}
  */
-export function compararPrecos({ notaId, daNota, compras, produtos, produtosEmDuvida = new Set() }) {
+export function compararPrecos({ notaId, daNota, compras, produtos, produtosEmDuvida = new Set(), unidadesSemFator = new Map() }) {
   const ids = [...new Set(lista(daNota).map((e) => e.product_id))];
   return ids.flatMap((id) => {
     const produto = lista(produtos).find((p) => mesmoId(p.id, id));
     const agora = ultimaCompra(lista(daNota).filter((e) => mesmoId(e.product_id, id)));
     if (!produto || !agora) return [];
     const antes = ultimaCompra(lista(compras).filter((e) => mesmoId(e.product_id, id) && !mesmoId(e.nota_fiscal_id, notaId)));
+    const unidadeSemFator = unidadesSemFator.get(produto.id) ?? null;
+    const limite = unidadeSemFator === null ? SALTO_SUSPEITO : SALTO_SEM_FATOR;
     const item = {
       produto, precoAntes: antes?.preco ?? null, precoAgora: agora.preco, variacao: null,
-      data: agora.data, dataMaisRecente: null,
-      duvida: produtosEmDuvida.has(produto.id) || (!!antes && saltoSuspeito(agora.preco, antes.preco)),
+      data: agora.data, dataMaisRecente: null, unidadeSemFator,
+      duvida: produtosEmDuvida.has(produto.id) || (!!antes && mudouVezes(agora.preco, antes.preco, limite)),
     };
     if (!antes) return [{ ...item, situacao: "primeira" }];
     if (compararRecencia(antes, agora) > 0) return [{ ...item, situacao: "antiga", dataMaisRecente: antes.data }];
@@ -111,11 +127,19 @@ export function custoPelaCompra(unidade, produto, preco) {
   return custo > 0 ? custo : null;
 }
 
-/** Por que o custo não pode mudar sozinho, ou `null` quando pode. */
+/**
+ * Por que o custo não pode mudar sozinho, ou `null` quando pode.
+ *
+ * Com o fator da nota sem preencher, só o custo que alguém já pôs na ficha
+ * confirma o preço. A compra anterior não serve de prova: quem esquece o fator
+ * esquece em toda nota, e ela teria o mesmo erro.
+ */
 function motivoParaConferir(para, de, item) {
-  if (item.duvida) return "preco";
+  const semFator = item.unidadeSemFator !== null;
+  if (item.duvida) return semFator ? "fator" : "preco";
   if (para === null) return "unidade";
-  return de > 0 && saltoSuspeito(para, de) ? "custo" : null;
+  if (semFator) return de > 0 && !mudouVezes(para, de, SALTO_SEM_FATOR) ? null : "fator";
+  return de > 0 && mudouVezes(para, de, SALTO_SUSPEITO) ? "custo" : null;
 }
 
 /** O que fazer com um ingrediente da ficha: `{ para }`, `{ motivo }` ou `null` (nada). */
@@ -148,9 +172,12 @@ export function efeitoNasFichas({ itens, fichas, produtos }) {
       if (!efeito) return ing;
       if (efeito.motivo) {
         const unidade = String(ing.unidade ?? "").trim();
-        const chave = JSON.stringify([item.produto.id, efeito.motivo, unidade]);
-        const aviso = conferir.get(chave)
-          ?? { ingrediente: item.produto.name, motivo: efeito.motivo, unidade, unidadeEstoque: labelEstoque(item.produto), pratos: [] };
+        // O aviso do fator é da nota, e não da unidade de cada ficha.
+        const chave = JSON.stringify([item.produto.id, efeito.motivo, efeito.motivo === "fator" ? null : unidade]);
+        const aviso = conferir.get(chave) ?? {
+          ingrediente: item.produto.name, motivo: efeito.motivo, unidade, unidadeEstoque: labelEstoque(item.produto),
+          unidadeNota: item.unidadeSemFator, preco: item.precoAgora, pratos: [],
+        };
         if (!aviso.pratos.includes(nome)) aviso.pratos.push(nome);
         conferir.set(chave, aviso);
         return ing;
@@ -166,6 +193,16 @@ export function efeitoNasFichas({ itens, fichas, produtos }) {
     }
   }
   return { pratos, conferir: [...conferir.values()] };
+}
+
+/**
+ * Os ingredientes que não mudaram de preço (primeira compra, ou preço igual com
+ * a ficha atrasada) e ainda assim mudam o custo de algum prato. Sem eles na
+ * tela, a pessoa confirmaria sem saber qual ingrediente nem qual preço.
+ */
+export function semMudancaQueAlteramPratos(precos, pratos) {
+  const alteram = new Set(pratos.flatMap((p) => p.mudancas.map((m) => String(m.produtoId))));
+  return precos.filter((i) => (i.situacao === "primeira" || i.situacao === "igual") && alteram.has(String(i.produto.id)));
 }
 
 /** Quantas fichas usam o produto. */
@@ -191,8 +228,10 @@ export function aplicarNovosCustos(fichas, pratosEscolhidos) {
     const pendentes = new Set(prato.mudancas);
     let trocou = false;
     const ingredientes = (ficha?.ingredientes ?? []).map((ing) => {
-      const m = prato.mudancas.find((x) => mesmoId(x.produtoId, ing?.produtoId) && x.unidade === ing.unidade
-        && [String(x.de ?? ""), String(x.para)].includes(String(ing.custoUnit ?? "")));
+      const combina = (x) => mesmoId(x.produtoId, ing?.produtoId) && x.unidade === ing.unidade
+        && [String(x.de ?? ""), String(x.para)].includes(String(ing.custoUnit ?? ""));
+      // Cada linha confirma uma mudança: o mesmo ingrediente em duas linhas iguais são duas.
+      const m = [...pendentes].find(combina);
       if (!m) return ing;
       pendentes.delete(m);
       // Já está com o custo novo: a gravação de antes chegou e a resposta não.

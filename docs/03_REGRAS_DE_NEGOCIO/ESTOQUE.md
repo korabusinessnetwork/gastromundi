@@ -12,7 +12,7 @@ O Estoque é alimentado automaticamente pela venda (decisão 009): ao finalizar 
 - **Entradas** por compra/recebimento aumentam o saldo; **ajustes** (perda, quebra, inventário) corrigem o saldo com motivo.
 - Níveis de status (ver `02_DESIGN_SYSTEM/CORES.md`): **ok** (≥ mínimo), **baixo** (≤ mínimo), **ruptura** (= 0).
 - Estoque baixo/zerado **alerta**, mas por padrão **não bloqueia** a venda (configurável por estabelecimento) — o balcão não para.
-- O **custo do ingrediente** na ficha técnica acompanha a **última compra** por nota, não a média (rodada 233). Ao importar a nota, a tela mostra o que mudou de preço e os pratos afetados, e o custo só muda com a confirmação da pessoa. O preço de venda nunca muda junto. Unidade que não converte com certeza (fatia na ficha, quilo no estoque) e custo que ficaria 5 vezes maior ou menor pedem conferência, nunca mudam sozinhos.
+- O **custo do ingrediente** na ficha técnica acompanha a **última compra** por nota, não a média (rodada 233). Ao importar a nota, a tela mostra o que mudou de preço e os pratos afetados, e o custo só muda com a confirmação da pessoa. O preço de venda nunca muda junto. Unidade que não converte com certeza (fatia na ficha, quilo no estoque) e custo que ficaria 5 vezes maior ou menor pedem conferência, nunca mudam sozinhos. Nota em outra unidade (caixa na nota, unidade no estoque) com o fator 1 também pede conferência, a não ser que o custo que já está na ficha e o preço da compra anterior confirmem o preço.
 
 ## Validações
 - Saldo nunca fica negativo sem registro explícito (venda a descoberto configurada).

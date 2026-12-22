@@ -24,6 +24,8 @@ const FORNECEDOR = { id: "f1", nome: "Distribuidora Sul", cnpj: null };
 const QUEIJO = { id: 1, name: "Queijo Mussarela", unidade_estoque: "kg", category: "Insumo" };
 const PIZZA = { id: 10, name: "Pizza Margherita", unidade_estoque: "un", category: "Pizzas", price: 50 };
 const MISTO = { id: 11, name: "Misto Quente", unidade_estoque: "un", category: "Lanches", price: 14 };
+const CERVEJA = { id: 2, name: "Cerveja lata", unidade_estoque: "un", category: "Insumo" };
+const BALDE = { id: 12, name: "Balde de cerveja", unidade_estoque: "un", category: "Bebidas", price: 60 };
 
 const ingredienteQueijo = (extra = {}) => ({ produtoId: 1, nome: "Queijo", qtd: "200", unidade: "g", custoUnit: "0.04", ...extra });
 const FICHAS = [
@@ -65,16 +67,16 @@ const montar = () => render(
   <NotasFiscaisTab fornecedores={[FORNECEDOR]} onAddFornecedor={vi.fn()} onFichasAtualizadas={aoAtualizarFichas} onAbrirFichas={aoAbrirFichas} />,
 );
 
-async function vincularEConfirmar() {
-  fireEvent.change(await screen.findByPlaceholderText(/buscar produto/i), { target: { value: "Queijo" } });
-  fireEvent.mouseDown(screen.getByText("Queijo Mussarela"));
+async function vincularEConfirmar(produto = QUEIJO) {
+  fireEvent.change(await screen.findByPlaceholderText(/buscar produto/i), { target: { value: produto.name } });
+  fireEvent.mouseDown(screen.getByText(produto.name));
   fireEvent.click(screen.getByRole("button", { name: /ver preview/i }));
   await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /confirmar importação/i })); });
   await screen.findByText(/nota importada com sucesso/i);
 }
 
 /** Digita a nota à mão e confirma, até a tela de sucesso. */
-async function importarNotaDigitada() {
+async function importarNotaDigitada({ unidade = "" } = {}) {
   montar();
   fireEvent.click(await screen.findByRole("button", { name: /nova nota manual/i }));
   fireEvent.change(screen.getByPlaceholderText(/buscar fornecedor cadastrado/i), { target: { value: "Distribuidora" } });
@@ -82,15 +84,27 @@ async function importarNotaDigitada() {
   fireEvent.change(screen.getByPlaceholderText("000000"), { target: { value: "123" } });
   fireEvent.change(screen.getByPlaceholderText(/ex: farinha de trigo/i), { target: { value: "QUEIJO MUSS" } });
   fireEvent.change(screen.getByPlaceholderText("0"), { target: { value: "10" } });
+  fireEvent.change(screen.getByPlaceholderText("KG"), { target: { value: unidade } });
   fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
   await vincularEConfirmar();
 }
 
-const XML = `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe3526">
+const xmlCom = (item) => `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe3526">
   <ide><nNF>77</nNF><serie>1</serie><dhEmi>2026-12-20T10:00:00-03:00</dhEmi></ide>
   <emit><CNPJ>1</CNPJ><xNome>Distribuidora Sul</xNome></emit>
-  <det nItem="1"><prod><cProd>Q1</cProd><xProd>QUEIJO MUSS</xProd><uCom>KG</uCom><qCom>10</qCom><vUnCom>42</vUnCom><vProd>420</vProd></prod></det>
+  <det nItem="1"><prod><cProd>Q1</cProd>${item}<vProd>420</vProd></prod></det>
   <total><ICMSTot><vNF>420</vNF></ICMSTot></total></infNFe></NFe></nfeProc>`;
+
+/** Importa o XML e vincula o item, até a tela de sucesso. */
+async function importarXml(item, produto) {
+  mockSupabase.current.setTableHandler("notas_fiscais", () => ({ data: null, error: null }));
+  montar();
+  fireEvent.click(await screen.findByRole("button", { name: /importar xml/i }));
+  const arquivo = { name: "nota.xml", arrayBuffer: async () => new TextEncoder().encode(xmlCom(item)).buffer };
+  await act(async () => { fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [arquivo] } }); });
+  await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /continuar/i })); });
+  await vincularEConfirmar(produto);
+}
 
 const botaoAtualizar = () => screen.getByRole("button", { name: /atualizar o custo/i });
 
@@ -119,13 +133,7 @@ describe("quadro do que mudou de preço depois da nota", () => {
   });
 
   it("a nota que veio pelo XML mostra o mesmo quadro", async () => {
-    mockSupabase.current.setTableHandler("notas_fiscais", () => ({ data: null, error: null }));
-    montar();
-    fireEvent.click(await screen.findByRole("button", { name: /importar xml/i }));
-    const arquivo = { name: "nota.xml", arrayBuffer: async () => new TextEncoder().encode(XML).buffer };
-    await act(async () => { fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [arquivo] } }); });
-    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /continuar/i })); });
-    await vincularEConfirmar();
+    await importarXml("<xProd>QUEIJO MUSS</xProd><uCom>KG</uCom><qCom>10</qCom><vUnCom>42</vUnCom>", QUEIJO);
     expect(await screen.findByText("De R$ 40,00 para R$ 42,00 por kg")).toBeInTheDocument();
     expect(botaoAtualizar()).toBeEnabled();
   });
@@ -173,7 +181,7 @@ describe("quadro do que mudou de preço depois da nota", () => {
   it("se todas as fichas mudaram em outro aparelho, não grava a lista à toa", async () => {
     await importarNotaDigitada();
     await screen.findByRole("checkbox", { name: /Pizza Margherita/ });
-    banco.fichas = [];
+    banco.fichas = [{ id: "fx", produtoId: 99, nome: "Lasanha", rendimento: "4", preparo: "", ingredientes: [] }];
     await act(async () => { fireEvent.click(botaoAtualizar()); });
     expect(await screen.findByText(/As fichas de Pizza Margherita e Misto Quente mudaram em outro aparelho/)).toBeInTheDocument();
     expect(screen.queryByText(/^Custo de .* atualizado/)).not.toBeInTheDocument();
@@ -210,6 +218,29 @@ describe("quadro do que mudou de preço depois da nota", () => {
     expect(gravadas).toEqual([]);
   });
 
+  // Ajuste 1: com a sessão vencida e a renovação falhando, a leitura segue sem
+  // login e o banco responde "nenhuma linha", sem erro. Aceitar isso zerava a
+  // lista da Ficha Técnica, e salvar uma ficha em seguida apagava as outras.
+  it.each([
+    ["sem linha nenhuma", () => { banco.erroFichas = { code: "PGRST116", message: "0 rows" }; }],
+    ["com a lista vazia", () => { banco.fichas = []; }],
+  ])("a releitura que volta %s é falha: não grava, não zera a Ficha Técnica e deixa tentar de novo", async (_, esvaziar) => {
+    await importarNotaDigitada();
+    await screen.findByRole("checkbox", { name: /Pizza Margherita/ });
+    esvaziar();
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/não deu para atualizar o custo dos pratos/i);
+    expect(screen.queryByText(/em outro aparelho/)).not.toBeInTheDocument();
+    expect(aoAtualizarFichas).not.toHaveBeenCalled();
+    expect(gravadas).toEqual([]);
+
+    banco.erroFichas = null;
+    banco.fichas = FICHAS;
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+    expect(await screen.findByText("Custo de 2 pratos atualizado.")).toBeInTheDocument();
+    expect(aoAtualizarFichas).toHaveBeenCalledWith(gravadas[0].value);
+  });
+
   it("se a leitura das compras falhar, a nota continua importada e dá para comparar de novo", async () => {
     prepararBanco({ erroCompras: { message: "sem rede" } });
     await importarNotaDigitada();
@@ -243,13 +274,49 @@ describe("quadro do que mudou de preço depois da nota", () => {
     expect(await screen.findByRole("heading", { name: "Custo dos pratos com o preço desta nota" })).toBeInTheDocument();
     expect(screen.queryByText(/subiu/i)).not.toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /Pizza Margherita.*de R\$ 8,00 para R\$ 8,40/ })).toBeChecked();
+    // Ajuste 1: diz qual ingrediente e qual preço, para dar para perceber um preço errado.
+    const linha = screen.getByText("Queijo Mussarela").closest("li");
+    expect(linha).toHaveTextContent("R$ 42,00 por kg");
+    expect(linha).toHaveTextContent("Primeira compra lançada");
+    expect(linha).toHaveTextContent("2 pratos usam");
+    expect(screen.queryByText(/esse ingrediente/)).not.toBeInTheDocument();
+  });
+
+  it("preço igual com a ficha atrasada também diz qual ingrediente e qual preço", async () => {
+    prepararBanco({ daNota: [{ ...DA_NOTA, preco_unitario: 40 }], fichas: [{ ...FICHAS[0], ingredientes: [ingredienteQueijo({ custoUnit: "0.03" })] }] });
+    await importarNotaDigitada();
+    const linha = (await screen.findByText("Queijo Mussarela")).closest("li");
+    expect(linha).toHaveTextContent("R$ 40,00 por kg");
+    expect(linha).toHaveTextContent("Mesmo preço da última compra");
+    expect(screen.getByRole("checkbox", { name: /Pizza Margherita.*de R\$ 6,00 para R\$ 8,00/ })).toBeChecked();
+  });
+
+  it("quando um ingrediente mudou de preço e o prato muda por causa de outro, a tela mostra os dois separados", async () => {
+    setAppMock({ products: [QUEIJO, CERVEJA, BALDE] });
+    prepararBanco({
+      daNota: [DA_NOTA, { ...DA_NOTA, product_id: 2, preco_unitario: 3.5 }],
+      fichas: [{ id: "fb", produtoId: 12, nome: "Balde", rendimento: "1", ingredientes: [{ produtoId: 2, nome: "Cerveja", qtd: "5", unidade: "un", custoUnit: "3" }] }],
+    });
+    await importarNotaDigitada();
+    const mudou = (await screen.findByText("Queijo Mussarela")).closest("ul");
+    expect(mudou).toHaveTextContent("Subiu 5%");
+    expect(mudou).not.toHaveTextContent("Cerveja lata");
+    expect(screen.getByRole("heading", { name: "Preço ainda diferente na ficha técnica" })).toBeInTheDocument();
+    expect(screen.getByText("Cerveja lata").closest("li")).toHaveTextContent("R$ 3,50 por un");
+    expect(screen.getByRole("heading", { name: "Prato que muda de custo" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Balde de cerveja.*de R\$ 15,00 para R\$ 17,50/ })).toBeChecked();
+    await act(async () => { fireEvent.click(botaoAtualizar()); });
+    await screen.findByText("Custo de 1 prato atualizado.");
+    expect(screen.queryByRole("heading", { name: "Preço ainda diferente na ficha técnica" })).not.toBeInTheDocument();
   });
 
   it("preço que mudou sem nenhum prato ligado mostra só a mudança", async () => {
     prepararBanco({ fichas: [] });
     await importarNotaDigitada();
     expect(await screen.findByText("Subiu 5%")).toBeInTheDocument();
-    expect(screen.getByText("Nenhum prato usa")).toBeInTheDocument();
+    // O ingrediente digitado à mão na ficha não é ligado ao produto: a tela não
+    // pode afirmar que nenhum prato usa.
+    expect(screen.getByText("Nenhuma ficha técnica ligada a este produto")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /atualizar o custo/i })).not.toBeInTheDocument();
   });
 
@@ -275,7 +342,7 @@ describe("quadro do que mudou de preço depois da nota", () => {
 
   it("preço que saltou demais pede conferência da nota e não mexe em prato nenhum", async () => {
     prepararBanco({ daNota: [{ ...DA_NOTA, preco_unitario: 420 }] });
-    await importarNotaDigitada();
+    await importarNotaDigitada({ unidade: "KG" });
     expect(await screen.findByText("Subiu 950%")).toBeInTheDocument();
     expect(screen.getByText(/mudança grande demais, confira a quantidade e o fator desta nota/i)).toBeInTheDocument();
     expect(screen.getByText(/o preço desta nota parece errado/i)).toBeInTheDocument();
@@ -286,18 +353,49 @@ describe("quadro do que mudou de preço depois da nota", () => {
   it("fator esquecido (KG na nota, grama no estoque) não vira custo mil vezes maior, nem na primeira compra e com a ficha sem custo", async () => {
     setAppMock({ products: [{ ...QUEIJO, unidade_estoque: "g" }, PIZZA, MISTO] });
     prepararBanco({ compras: [], fichas: [{ ...FICHAS[0], ingredientes: [ingredienteQueijo({ custoUnit: "" })] }] });
-    montar();
-    fireEvent.click(await screen.findByRole("button", { name: /nova nota manual/i }));
-    fireEvent.change(screen.getByPlaceholderText(/buscar fornecedor cadastrado/i), { target: { value: "Distribuidora" } });
-    fireEvent.mouseDown(screen.getByText("Distribuidora Sul"));
-    fireEvent.change(screen.getByPlaceholderText("000000"), { target: { value: "123" } });
-    fireEvent.change(screen.getByPlaceholderText(/ex: farinha de trigo/i), { target: { value: "QUEIJO MUSS" } });
-    fireEvent.change(screen.getByPlaceholderText("0"), { target: { value: "10" } });
-    fireEvent.change(screen.getByPlaceholderText("KG"), { target: { value: "KG" } });
-    fireEvent.click(screen.getByRole("button", { name: /continuar/i }));
-    await vincularEConfirmar();
+    await importarNotaDigitada({ unidade: "KG" });
     expect(await screen.findByText(/o preço desta nota parece errado/i)).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  describe("fator esquecido com a nota em caixa (CX na nota, un no estoque)", () => {
+    const FICHA_BALDE = (custoUnit) => ({ id: "fb", produtoId: 12, nome: "Balde", rendimento: "1", ingredientes: [{ produtoId: 2, nome: "Cerveja", qtd: "5", unidade: "un", custoUnit }] });
+    const DA_CAIXA = { ...DA_NOTA, product_id: 2 };
+    const EM_CAIXA = "<xProd>CERV LATA</xProd><uCom>CX</uCom><qCom>10</qCom><vUnCom>42</vUnCom>";
+    beforeEach(() => setAppMock({ products: [CERVEJA, BALDE] }));
+
+    it("na primeira compra e com a ficha sem custo, pede conferência e diz a unidade da nota, a do estoque e o preço", async () => {
+      prepararBanco({ daNota: [DA_CAIXA], compras: [], fichas: [FICHA_BALDE("")] });
+      await importarXml(EM_CAIXA, CERVEJA);
+      const aviso = (await screen.findByText(/o fator ficou 1/)).closest("li");
+      expect(aviso).toHaveTextContent("Cerveja lata em Balde de cerveja: a nota veio em “CX”, o estoque é em “un” e o fator ficou 1. Veja se R$ 42,00 por un está certo e digite o custo na ficha.");
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /atualizar o custo/i })).not.toBeInTheDocument();
+    });
+
+    it("com a compra anterior, a caixa de 4 lançada como 1 também pede conferência", async () => {
+      prepararBanco({
+        daNota: [{ ...DA_CAIXA, preco_unitario: 44 }], compras: [{ ...ANTERIOR, product_id: 2, preco_unitario: 10 }], fichas: [FICHA_BALDE("10")],
+      });
+      await importarXml(EM_CAIXA, CERVEJA);
+      expect(await screen.findByText("Subiu 340%")).toBeInTheDocument();
+      expect(screen.getByText("Confira se este preço está certo: a nota veio em “CX”, o estoque é em “un” e o fator ficou 1.")).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    });
+
+    it("quem compra a caixa como uma unidade só não é incomodado quando o preço acompanha o de antes", async () => {
+      prepararBanco({ daNota: [DA_CAIXA], compras: [{ ...ANTERIOR, product_id: 2 }], fichas: [FICHA_BALDE("40")] });
+      await importarXml(EM_CAIXA, CERVEJA);
+      expect(await screen.findByRole("checkbox", { name: /Balde de cerveja.*de R\$ 200,00 para R\$ 210,00/ })).toBeChecked();
+      expect(screen.queryByText(/o fator ficou 1/)).not.toBeInTheDocument();
+    });
+  });
+
+  it("ingrediente sem quantidade na ficha diz o que falta, e não que o prato passa a custar zero", async () => {
+    prepararBanco({ fichas: [{ ...FICHAS[0], ingredientes: [ingredienteQueijo({ qtd: "", custoUnit: "0.04" })] }] });
+    await importarNotaDigitada();
+    expect(await screen.findByRole("checkbox", { name: /Pizza Margherita.*falta a quantidade do ingrediente na ficha/i })).toBeChecked();
+    expect(screen.queryByText(/R\$ 0,00/)).not.toBeInTheDocument();
   });
 
   it("pratos que já estão com o custo da compra dizem isso", async () => {

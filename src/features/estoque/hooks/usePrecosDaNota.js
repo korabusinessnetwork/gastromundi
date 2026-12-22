@@ -4,7 +4,7 @@ import { listarEntradasDaNota, listarUltimasCompras } from "@/features/estoque/d
 import { buscarFichasTecnicas } from "@/features/relatorios/dados/relatorios";
 import { salvarCadastroAdministrativo } from "@/features/admin/dados/administrativo";
 import {
-  compararPrecos, efeitoNasFichas, fatorContradizAUnidade, aplicarNovosCustos,
+  compararPrecos, efeitoNasFichas, fatorContradizAUnidade, fatorFicouSemPreencher, aplicarNovosCustos,
 } from "@/features/estoque/regras/precoDoIngrediente";
 
 /** Lê o que esta nota gravou, as compras de antes e as fichas. `null` se algo falhar. */
@@ -50,7 +50,8 @@ export function usePrecosDaNota({ notaId, itens, onFichasAtualizadas }) {
   const comparacao = useMemo(() => {
     if (!lido) return null;
     const produtosEmDuvida = new Set(itens.filter(fatorContradizAUnidade).map((i) => i.produto.id));
-    const precos = compararPrecos({ notaId, ...lido, produtos: products, produtosEmDuvida });
+    const unidadesSemFator = new Map(itens.filter(fatorFicouSemPreencher).map((i) => [i.produto.id, i.unidadeXml]));
+    const precos = compararPrecos({ notaId, ...lido, produtos: products, produtosEmDuvida, unidadesSemFator });
     return { precos, fichas: lido.fichas, ...efeitoNasFichas({ itens: precos, fichas: lido.fichas, produtos: products }) };
   }, [lido, itens, notaId, products]);
 
@@ -70,7 +71,11 @@ export function usePrecosDaNota({ notaId, itens, onFichasAtualizadas }) {
     setErroAoGravar(false);
     try {
       const { data: atuais, error } = await buscarFichasTecnicas();
-      if (error) throw error;
+      // Há prato confirmado, então a lista não pode ter voltado vazia. Com a
+      // sessão vencida o banco responde "nenhuma linha", sem erro, e passar
+      // isso adiante zeraria a tela da Ficha Técnica: salvar uma ficha lá
+      // apagaria todas as outras.
+      if (error || atuais.length === 0) throw error ?? new Error("releitura das fichas voltou vazia");
       const { fichas, atualizados, deFora, mudou } = aplicarNovosCustos(atuais, marcados);
       if (mudou) {
         const { error: recusa } = await salvarCadastroAdministrativo("fichas_tecnicas", fichas);

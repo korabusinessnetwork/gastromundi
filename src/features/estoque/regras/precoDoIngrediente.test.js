@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  ultimaCompra, compararPrecos, fatorContradizAUnidade, custoPelaCompra,
-  efeitoNasFichas, aplicarNovosCustos, precoPorUnidade, deParaPorUnidade, quantosPratosUsam,
+  ultimaCompra, compararPrecos, fatorContradizAUnidade, fatorFicouSemPreencher, custoPelaCompra,
+  efeitoNasFichas, semMudancaQueAlteramPratos, aplicarNovosCustos, precoPorUnidade, deParaPorUnidade, quantosPratosUsam,
 } from "./precoDoIngrediente";
 import { custoDaFicha } from "@/features/dashboard/regras/painel";
 
@@ -110,6 +110,19 @@ describe("compararPrecos", () => {
     expect(compararQueijo({ produtosEmDuvida: new Set([1]) }).duvida).toBe(true);
   });
 
+  // Ajuste 1: CX na nota, un no estoque e o fator 1 que a tela põe sozinha.
+  it("com o fator sem preencher, o preço que muda metade ou mais já fica em dúvida", () => {
+    const unidadesSemFator = new Map([[1, "FD"]]);
+    // Fardo de 4 lançado como 1: 4,4 vezes, abaixo do limite geral de 5.
+    expect(compararQueijo({ daNota: [entrada({ preco_unitario: 176 })] })).toMatchObject({ duvida: false, unidadeSemFator: null });
+    expect(compararQueijo({ daNota: [entrada({ preco_unitario: 176 })], unidadesSemFator })).toMatchObject({ duvida: true, unidadeSemFator: "FD" });
+    // A menor embalagem tem 2 unidades.
+    expect(compararQueijo({ daNota: [entrada({ preco_unitario: 60 })], unidadesSemFator }).duvida).toBe(true);
+    expect(compararQueijo({ daNota: [entrada({ preco_unitario: 25 })], unidadesSemFator }).duvida).toBe(true);
+    // Quem compra PCT igual a un de verdade não vê dúvida quando o preço acompanha o de antes.
+    expect(compararQueijo({ unidadesSemFator }).duvida).toBe(false);
+  });
+
   it("produto só com brinde na nota, ou que saiu do cadastro, fica de fora", () => {
     expect(compararQueijo({ daNota: [entrada({ preco_unitario: 0 })] })).toBeUndefined();
     expect(compararQueijo({ daNota: [entrada({ product_id: 999 })] })).toBeUndefined();
@@ -135,6 +148,31 @@ describe("fatorContradizAUnidade", () => {
     expect(fatorContradizAUnidade(item("CX", "un", 12))).toBe(false);
     expect(fatorContradizAUnidade(item("UN", "un", 6))).toBe(false);
     expect(fatorContradizAUnidade(item("KG", "kg", 1))).toBe(false);
+  });
+});
+
+describe("fatorFicouSemPreencher", () => {
+  const item = (unidadeXml, unidadeEstoque, fator = 1) => ({ unidadeXml, fator, produto: { unidade_estoque: unidadeEstoque } });
+  it("embalagem ou peça na nota, outra unidade no estoque e o fator 1 que a tela põe sozinha", () => {
+    expect(fatorFicouSemPreencher(item("CX", "un"))).toBe(true);
+    expect(fatorFicouSemPreencher(item("FD", "un"))).toBe(true);
+    expect(fatorFicouSemPreencher(item("UN", "kg"))).toBe(true);
+    expect(fatorFicouSemPreencher(item("", "kg"))).toBe(true);
+    // Produto sem unidade no cadastro vale "un", como no resto do sistema.
+    expect(fatorFicouSemPreencher(item("CX", undefined))).toBe(true);
+  });
+  it("fator preenchido, ou a mesma unidade escrita de outro jeito, não entra", () => {
+    expect(fatorFicouSemPreencher(item("CX", "un", 12))).toBe(false);
+    expect(fatorFicouSemPreencher(item("UND", "un"))).toBe(false);
+    expect(fatorFicouSemPreencher(item("KG", "kg"))).toBe(false);
+    expect(fatorFicouSemPreencher(item("Pct", "PCT"))).toBe(false);
+  });
+  it("medidas do mesmo tipo ficam com fatorContradizAUnidade, que tem certeza", () => {
+    expect(fatorFicouSemPreencher(item("KG", "g"))).toBe(false);
+  });
+  it("a unidade de consumo do cadastro não esconde o esquecimento", () => {
+    const produto = { unidade_estoque: "L", unidade_consumo: "garrafa", fator_consumo_estoque: 0.35 };
+    expect(fatorFicouSemPreencher({ unidadeXml: "garrafa", fator: 1, produto })).toBe(true);
   });
 });
 
@@ -209,7 +247,7 @@ describe("efeitoNasFichas", () => {
     const f = ficha({ ingredientes: [{ produtoId: 1, qtd: "2", unidade: "fatia", custoUnit: "0.8" }] });
     const { pratos, conferir } = efeitoNasFichas({ itens: [compararQueijo()], fichas: [f], produtos: PRODUTOS });
     expect(pratos).toEqual([]);
-    expect(conferir).toEqual([{ ingrediente: "Queijo Mussarela", motivo: "unidade", unidade: "fatia", unidadeEstoque: "kg", pratos: ["Pizza Margherita"] }]);
+    expect(conferir).toEqual([{ ingrediente: "Queijo Mussarela", motivo: "unidade", unidade: "fatia", unidadeEstoque: "kg", unidadeNota: null, preco: 42, pratos: ["Pizza Margherita"] }]);
   });
 
   it("junta numa conferência só os pratos com o mesmo ingrediente, motivo e unidade", () => {
@@ -238,6 +276,59 @@ describe("efeitoNasFichas", () => {
     expect(conferir[0].motivo).toBe("preco");
   });
 
+  describe("com o fator da nota sem preencher (CX na nota, kg no estoque, fator 1)", () => {
+    const unidadesSemFator = new Map([[1, "CX"]]);
+    const comCusto = (custoUnit) => [ficha({ ingredientes: [{ produtoId: 1, qtd: "0.2", unidade: "kg", custoUnit }] })];
+    const efeito = (fichas, dados) => efeitoNasFichas({ itens: [compararQueijo({ unidadesSemFator, ...dados })], fichas, produtos: PRODUTOS });
+
+    it("na primeira compra e com a ficha sem custo, vira conferência com a unidade e o preço da nota", () => {
+      const { pratos, conferir } = efeito(comCusto(""), { compras: [] });
+      expect(pratos).toEqual([]);
+      expect(conferir).toEqual([{
+        ingrediente: "Queijo Mussarela", motivo: "fator", unidade: "kg", unidadeEstoque: "kg",
+        unidadeNota: "CX", preco: 42, pratos: ["Pizza Margherita"],
+      }]);
+    });
+
+    it("o custo que já está na ficha confirma o preço, e o prato é oferecido", () => {
+      const { pratos, conferir } = efeito(comCusto("40"), { compras: [] });
+      expect(conferir).toEqual([]);
+      expect(pratos[0].mudancas[0]).toMatchObject({ de: "40", para: 42 });
+    });
+
+    it("custo muito diferente do que está na ficha vira conferência, antes do limite geral de 5 vezes", () => {
+      const { pratos, conferir } = efeito(comCusto("20"), { compras: [] });
+      expect(pratos).toEqual([]);
+      expect(conferir[0].motivo).toBe("fator");
+    });
+
+    it("preço que mudou bastante desde a última compra vira conferência, mesmo com a ficha de acordo", () => {
+      const { pratos, conferir } = efeito(comCusto("41"), { compras: [anterior({ preco_unitario: 10 })] });
+      expect(pratos).toEqual([]);
+      expect(conferir[0].motivo).toBe("fator");
+    });
+
+    it("quem compra PCT igual a un de verdade segue sem aviso quando a compra anterior e a ficha batem", () => {
+      const { pratos, conferir } = efeito(comCusto("40"));
+      expect(conferir).toEqual([]);
+      expect(pratos).toHaveLength(1);
+    });
+
+    it("quem esquece o fator em toda nota não grava o custo errado na segunda: a compra anterior tem o mesmo erro", () => {
+      const { pratos, conferir } = efeito(comCusto(""));
+      expect(pratos).toEqual([]);
+      expect(conferir[0].motivo).toBe("fator");
+      // Com o preço igual não oferece nem repete o aviso.
+      expect(efeito(comCusto(""), { daNota: [entrada({ preco_unitario: 40 })] })).toEqual({ pratos: [], conferir: [] });
+    });
+
+    it("dois pratos com a unidade escrita de jeitos diferentes viram um aviso só", () => {
+      const ing = { produtoId: 1, qtd: "1", unidade: "kg", custoUnit: "" };
+      const { conferir } = efeito([ficha({ ingredientes: [ing] }), ficha({ id: "f2", produtoId: 11, ingredientes: [{ ...ing, unidade: "KG" }] })], { compras: [] });
+      expect(conferir.map((c) => c.pratos)).toEqual([["Pizza Margherita", "Misto Quente"]]);
+    });
+  });
+
   it("a ficha sem custo ganha o da compra, e o antes fica sem valor", () => {
     const f = ficha({ ingredientes: [{ produtoId: 1, qtd: "0.2", unidade: "kg", custoUnit: "" }] });
     const { pratos } = efeitoNasFichas({ itens: [compararQueijo()], fichas: [f], produtos: PRODUTOS });
@@ -259,6 +350,16 @@ describe("efeitoNasFichas", () => {
   it("prato que saiu do cadastro usa o nome guardado na ficha", () => {
     const { pratos } = efeitoNasFichas({ itens: [compararQueijo()], fichas: [ficha({ produtoId: 77 })], produtos: PRODUTOS });
     expect(pratos[0].nome).toBe("Pizza");
+  });
+});
+
+describe("semMudancaQueAlteramPratos", () => {
+  const preco = (id, situacao) => ({ situacao, produto: { id } });
+  it("traz só a primeira compra e o preço igual que mudam algum prato", () => {
+    const pratos = [{ mudancas: [{ produtoId: 1 }, { produtoId: "2" }] }, { mudancas: [{ produtoId: 3 }] }];
+    const precos = [preco(1, "primeira"), preco(2, "igual"), preco(3, "subiu"), preco(4, "primeira"), preco(5, "igual")];
+    expect(semMudancaQueAlteramPratos(precos, pratos).map((i) => i.produto.id)).toEqual([1, 2]);
+    expect(semMudancaQueAlteramPratos(precos, [])).toEqual([]);
   });
 });
 
@@ -309,6 +410,22 @@ describe("aplicarNovosCustos", () => {
   it("ficha apagada no meio do caminho não volta", () => {
     const r = aplicarNovosCustos([], escolhidos());
     expect(r).toEqual({ fichas: [], atualizados: [], deFora: ["Pizza Margherita"], mudou: false });
+  });
+
+  it("o mesmo ingrediente em duas linhas iguais conta como atualizado, e não como mudado por outra pessoa", () => {
+    const linha = { produtoId: 1, nome: "Queijo", qtd: "200", unidade: "g", custoUnit: "0.04" };
+    const dupla = ficha({ ingredientes: [linha, { ...linha, qtd: "50" }] });
+    const { pratos } = efeitoNasFichas({ itens: [compararQueijo()], fichas: [dupla], produtos: PRODUTOS });
+    const r = aplicarNovosCustos([dupla], pratos);
+    expect(r).toMatchObject({ atualizados: ["Pizza Margherita"], deFora: [], mudou: true });
+    expect(r.fichas[0].ingredientes.map((i) => i.custoUnit)).toEqual(["0.042", "0.042"]);
+    // Tentar de novo também conta como atualizado.
+    expect(aplicarNovosCustos(r.fichas, pratos)).toMatchObject({ deFora: [], mudou: false });
+    // Só uma das duas linhas mudou em outro aparelho: aí a ficha ficou mesmo de fora.
+    const umaMudou = ficha({ ingredientes: [{ ...linha, custoUnit: "0.05" }, { ...linha, qtd: "50" }] });
+    const r2 = aplicarNovosCustos([umaMudou], pratos);
+    expect(r2).toMatchObject({ atualizados: [], deFora: ["Pizza Margherita"], mudou: true });
+    expect(r2.fichas[0].ingredientes.map((i) => i.custoUnit)).toEqual(["0.05", "0.042"]);
   });
 
   it("tentar de novo depois de já ter gravado conta como atualizado, sem gravar outra vez", () => {

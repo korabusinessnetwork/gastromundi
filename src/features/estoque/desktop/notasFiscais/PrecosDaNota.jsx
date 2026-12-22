@@ -1,6 +1,8 @@
 import { LuCheck, LuTrendingDown, LuTrendingUp, LuTriangleAlert } from "react-icons/lu";
 import { usePrecosDaNota } from "@/features/estoque/hooks/usePrecosDaNota";
-import { deParaPorUnidade, quantosPratosUsam } from "@/features/estoque/regras/precoDoIngrediente";
+import {
+  deParaPorUnidade, precoPorUnidade, quantosPratosUsam, semMudancaQueAlteramPratos,
+} from "@/features/estoque/regras/precoDoIngrediente";
 import { labelEstoque } from "@/utils/conversaoUnidades";
 import { fmtDt, fmtR } from "./apoio";
 import "./PrecosDaNota.css";
@@ -10,14 +12,25 @@ const quantosPratos = (n) => (n === 1 ? "1 prato" : `${n} pratos`);
 const porcento = (v) => `${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 
 function textoDosUsos(n) {
-  if (n === 0) return "Nenhum prato usa";
+  // O ingrediente digitado à mão na ficha não é ligado ao produto, então a tela
+  // não pode afirmar que nenhum prato usa.
+  if (n === 0) return "Nenhuma ficha técnica ligada a este produto";
   return n === 1 ? "1 prato usa" : `${n} pratos usam`;
 }
 
 function textoDoCusto({ custoAntes, custoDepois }) {
+  if (custoDepois === null) return "Custo da porção: falta a quantidade do ingrediente na ficha para calcular";
   if (custoAntes === null) return `Custo da porção: sem custo hoje, passa a ${fmtR(custoDepois)}`;
   if (fmtR(custoAntes) === fmtR(custoDepois)) return `Custo da porção: ${fmtR(custoAntes)}, muda menos de 1 centavo`;
   return `Custo da porção: de ${fmtR(custoAntes)} para ${fmtR(custoDepois)}`;
+}
+
+const fatorFicouUm = (unidadeNota, unidadeEstoque) =>
+  `${unidadeNota ? `a nota veio em “${unidadeNota}”` : "a nota veio sem unidade"}, o estoque é em “${unidadeEstoque}” e o fator ficou 1.`;
+
+function textoDaDuvida({ unidadeSemFator, produto }) {
+  if (unidadeSemFator === null) return "Mudança grande demais, confira a quantidade e o fator desta nota.";
+  return `Confira se este preço está certo: ${fatorFicouUm(unidadeSemFator, labelEstoque(produto))}`;
 }
 
 const TEXTO_DO_MOTIVO = {
@@ -25,6 +38,8 @@ const TEXTO_DO_MOTIVO = {
     ? `a ficha usa “${unidade}” e o estoque usa “${unidadeEstoque}”, e o sistema não sabe converter. Digite o custo na ficha.`
     : "está sem unidade na ficha. Escolha a unidade e confira o custo."),
   custo: ({ unidade }) => `o custo ficaria muito diferente do que está na ficha. Veja se a unidade “${unidade}” e o custo estão certos.`,
+  fator: ({ unidadeNota, unidadeEstoque, preco }) =>
+    `${fatorFicouUm(unidadeNota, unidadeEstoque)} Veja se ${precoPorUnidade(preco, unidadeEstoque)} está certo e digite o custo na ficha.`,
   preco: () => "o preço desta nota parece errado. Confira a quantidade e o fator de conversão da nota antes de mudar o custo.",
 };
 
@@ -57,6 +72,7 @@ export default function PrecosDaNota({ notaId, itens, onFichasAtualizadas, onAbr
   const { precos, fichas, pratos, conferir } = comparacao;
   const mudaram = precos.filter((i) => i.situacao === "subiu" || i.situacao === "baixou");
   const antigas = precos.filter((i) => i.situacao === "antiga");
+  const semMudanca = semMudancaQueAlteramPratos(precos, pratos);
   const pratosEmDia = pratos.length === 0 && conferir.length === 0 && mudaram.some((i) => quantosPratosUsam(fichas, i.produto.id) > 0);
   const temQuadro = mudaram.length > 0 || pratos.length > 0 || conferir.length > 0;
 
@@ -92,7 +108,7 @@ export default function PrecosDaNota({ notaId, itens, onFichasAtualizadas, onAbr
                 <div className="precos-nota__texto">
                   <div className="precos-nota__nome">{i.produto.name}</div>
                   <div className="precos-nota__valor">{deParaPorUnidade(i.precoAntes, i.precoAgora, labelEstoque(i.produto))}</div>
-                  {i.duvida && <div className="precos-nota__ajuda">Mudança grande demais, confira a quantidade e o fator desta nota.</div>}
+                  {i.duvida && <div className="precos-nota__ajuda">{textoDaDuvida(i)}</div>}
                 </div>
                 <div className="precos-nota__lado">
                   <span className={`precos-nota__variacao precos-nota__variacao--${i.situacao}`}>
@@ -105,13 +121,32 @@ export default function PrecosDaNota({ notaId, itens, onFichasAtualizadas, onAbr
           })}
         </ul>
       )}
+      {semMudanca.length > 0 && !resultado && (
+        <>
+          {mudaram.length > 0 && <h4 className="precos-nota__subtitulo">Preço ainda diferente na ficha técnica</h4>}
+          <ul className="precos-nota__lista">
+            {semMudanca.map((i) => (
+              <li key={i.produto.id} className="precos-nota__linha">
+                <div className="precos-nota__texto">
+                  <div className="precos-nota__nome">{i.produto.name}</div>
+                  <div className="precos-nota__valor">{precoPorUnidade(i.precoAgora, labelEstoque(i.produto))}</div>
+                </div>
+                <div className="precos-nota__lado">
+                  <span className="precos-nota__valor">{i.situacao === "primeira" ? "Primeira compra lançada" : "Mesmo preço da última compra"}</span>
+                  <span className="precos-nota__usos">{textoDosUsos(quantosPratosUsam(fichas, i.produto.id))}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {antigas.length > 0 && <p className="precos-nota__ajuda">{fraseDasAntigas(antigas)}</p>}
 
       {pratosEmDia && <p className="precos-nota__ajuda">O custo dos pratos já está com esse preço.</p>}
 
       {pratos.length > 0 && !resultado && (
         <div className="precos-nota__bloco">
-          <h4 className="precos-nota__subtitulo">Pratos que usam {pratos.length === 1 && mudaram.length <= 1 ? "esse ingrediente" : "esses ingredientes"}</h4>
+          <h4 className="precos-nota__subtitulo">{pratos.length === 1 ? "Prato que muda de custo" : "Pratos que mudam de custo"}</h4>
           <p className="precos-nota__ajuda">Só o custo na ficha técnica muda, o preço de venda continua o mesmo. Desmarque o prato que não quer mudar.</p>
           <div className="precos-nota__lista">
             {pratos.map((p) => (
