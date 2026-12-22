@@ -38,7 +38,13 @@ vi.mock("@/features/tenant/dados/tenant", async () => ({
 
 import { AppProvider, useCaixa, useSessao } from "@/context/AppContext";
 import { rotasEstabelecimento } from "./rotas/estabelecimento";
+import MODULOS from "@/constants/modulos";
 import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
+
+// Largura da tela: é por ela que o app sabe que está num celular.
+const COMPUTADOR = 1280;
+const CELULAR = 390;
+const CELULAR_DEITADO = 844;
 
 const ABERTO_ONTEM = "2026-12-21T12:00:00.000Z";
 const VENDA_RECENTE = { id: "v1", total: 10, at: new Date().toISOString() };
@@ -60,6 +66,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
   window.sessionStorage.clear();
+  window.innerWidth = COMPUTADOR;
   tenantId = `t-novo-${++n}`;
   banco = { config: [], vendas: [] };
   mockSupabase.from.mockImplementation((tabela) => {
@@ -94,7 +101,9 @@ function Sonda() {
   return null;
 }
 
-async function abrirOSistema(endereco) {
+async function abrirOSistema(endereco, largura = COMPUTADOR) {
+  window.innerWidth = largura;
+  window.history.replaceState(null, "", endereco); // o endereço do navegador, que o roteador de teste não mexe
   const rotas = createMemoryRouter(rotasEstabelecimento, { initialEntries: [endereco] });
   await act(async () => { render(<AppProvider><Sonda /><RouterProvider router={rotas} /></AppProvider>); });
   await respirar();
@@ -129,11 +138,79 @@ describe("Estabelecimento novo, sem a chave do caixa e sem venda: o caixa está 
     expect(menu().getByRole("button", { name: "Fechar Caixa" })).toBeInTheDocument();
   });
 
-  it.each(["caixa", "gerente", "admin"])("celular, cargo %s: vê Caixa fechado em vez da tela de pedidos", async (cargo) => {
-    entrarComo(cargo);
-    await abrirOSistema("/palm");
+  it("celular do cargo caixa: vê Caixa fechado em vez da tela de pedidos", async () => {
+    entrarComo("caixa");
+    await abrirOSistema("/palm", CELULAR);
     expect(screen.getByRole("heading", { name: "Caixa fechado" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Comandas" })).toBeNull();
+  });
+});
+
+// O aviso Caixa fechado do celular toma a tela toda, sem Sair, sem menu e sem
+// caminho para abrir o caixa. O login em tela pequena leva a gerência direto para
+// lá: o dono que contratou e entrou pelo celular não conseguiria fazer nada.
+describe("Celular da gerência no estabelecimento novo: ninguém fica preso", () => {
+  const abaDoCelular = (nome) => screen.getByRole("tab", { name: nome });
+
+  it.each([
+    ["admin", "em pé", CELULAR], ["gerente", "em pé", CELULAR],
+    ["admin", "deitado", CELULAR_DEITADO],
+  ])("cargo %s, celular %s: tem as abas de sempre e consegue sair", async (cargo, _posicao, largura) => {
+    entrarComo(cargo);
+    await abrirOSistema("/palm", largura);
+    expect(screen.queryByRole("heading", { name: "Caixa fechado" })).toBeNull();
+    for (const aba of ["Pedido", "Comandas", "Painel", "Mais"]) expect(abaDoCelular(aba)).toBeInTheDocument();
+
+    await tocar(screen.getByRole("button", { name: "Sair" }));
+    await respirar();
+    expect(mockSupabase.auth.signOut).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeInTheDocument();
+  });
+
+  it.each([["vazio", false], ["já começado", true]])("administrador, com o cardápio %s, chega ao Abrir caixa só tocando na tela, abre, e a tela de vender aparece", async (_cardapio, temProduto) => {
+    const daCasa = await mockBootstrapTenant();
+    mockBootstrapTenant.mockResolvedValue({ ...daCasa, data: { ...daCasa.data, modulosDisponiveis: Object.values(MODULOS) } });
+    if (temProduto) banco.products = [{ id: "p1", name: "Café", price: 5, category: "Bebidas", active: true, tenant_id: tenantId }];
+    entrarComo("admin");
+    await abrirOSistema("/palm", CELULAR);
+    await tocar(abaDoCelular("Mais"));
+    await tocar(screen.getByRole("button", { name: "Configurações" }));
+    await tocar(await screen.findByRole("button", { name: /^Usuários/ }));
+    await respirar();
+    await tocar(screen.getByRole("button", { name: "Abrir menu" }));
+    await tocar(menu().getByRole("link", { name: "Frente de Caixa" }));
+    await respirar();
+    expect(screen.getByRole("heading", { name: "Primeiros passos" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Buscar comanda pelo número")).toBeNull();
+
+    // No passo do cardápio o quadro ainda não oferece o caixa; recolhido, oferece.
+    if (!temProduto) await tocar(screen.getByRole("button", { name: /Recolher/ }));
+    await tocar(screen.getByRole("button", { name: "Abrir caixa" }));
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "0" } });
+    await tocar(screen.getByRole("button", { name: "✓ Abrir Caixa" }));
+    expect(mockSupabase.rpc).toHaveBeenCalledWith("abrir_caixa", { p_fundo: 0 });
+    expect(screen.getByLabelText("Buscar comanda pelo número")).toBeInTheDocument();
+  });
+
+  it("login na mesma aba em que outro estabelecimento fechou o caixa: o fechado do anterior não prende o dono novo", async () => {
+    banco.config = [{ key: "caixa_aberto", value: false }];
+    entrarComo("admin");
+    await abrirOSistema("/app/pdv", CELULAR);
+    expect(app.caixaAberto).toBe(false);
+    await act(async () => { await app.logout(); });
+
+    tenantId = `t-novo-${++n}`;
+    banco.config = [];
+    mockSupabase.auth.signInWithPassword.mockImplementation(async () => {
+      entrarComo("admin");
+      return { data: { user: { id: "AUTH1" }, session: { access_token: tokenDaVez } }, error: null };
+    });
+    await act(async () => { await app.login("bia", "SenhaCerta#123"); });
+    await respirar();
+    await respirar();
+    expect(screen.queryByRole("heading", { name: "Caixa fechado" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+    expect(abaDoCelular("Mais")).toBeInTheDocument();
   });
 });
 
@@ -151,7 +228,7 @@ describe("Quem já trabalha sem nunca ter aberto o caixa não muda em nada", () 
   it("celular, com venda nos 90 dias: continua na tela de pedidos", async () => {
     banco.vendas = [VENDA_RECENTE];
     entrarComo("caixa");
-    await abrirOSistema("/palm");
+    await abrirOSistema("/palm", CELULAR);
     expect(screen.queryByText("Caixa fechado")).toBeNull();
     expect(screen.getByRole("tab", { name: "Comandas" })).toBeInTheDocument();
   });
@@ -178,7 +255,7 @@ describe("Quem já trabalha sem nunca ter aberto o caixa não muda em nada", () 
   // Num restaurante que já vende sem a chave, isso trancaria o celular do salão.
   it("celular do garçom: a lista vazia dele não diz que o estabelecimento é novo", async () => {
     entrarComo("garcom");
-    await abrirOSistema("/palm");
+    await abrirOSistema("/palm", CELULAR);
     expect(screen.queryByText("Caixa fechado")).toBeNull();
     expect(screen.getByRole("tab", { name: "Comandas" })).toBeInTheDocument();
   });

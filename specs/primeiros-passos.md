@@ -37,7 +37,8 @@ padrão do sistema não gravava nada. Agora grava, porque quem confirma o padrã
   - `provisionar_tenant` (20260917) semeia a assinatura, 4 grupos de categoria e 24 unidades de medida.
     Não semeia produto, configuração nem pessoa além do administrador. Nenhum passo nasce feito por engano.
     Também não grava `caixa_aberto`: o banco lê a falta da chave como caixa fechado, e o app lia como aberto
-    (corrigido na abertura para quem não tem venda nos 90 dias, no ajuste da revisão).
+    (corrigido na abertura para quem não tem venda nos 90 dias, no ajuste da revisão, menos no celular da
+    gerência; ver "Segundo ajuste da revisão").
   - `config` é gravada por gerente e administrador (`config_write_gerente_admin`), mas o gerente não tem a
     permissão Configurações. Por isso o passo 2 se resolve no próprio guia.
   - `users` só é lida inteira pelo administrador (`users_select_admin`); o gerente lê a própria linha
@@ -182,7 +183,7 @@ primeira vez que alguém tocar em Pular. Voltar atrás é reverter o commit; a c
 lida por mais ninguém. Depois de publicar, a conferência é só olhar: um restaurante que já vende abre a Frente
 de Caixa e o Dashboard e não vê nada de novo. Em Configurações, Geral, quem nunca escolheu o atendimento passa a
 ler "Toque para confirmar" na opção em uso. Quem está sem vender há mais de 90 dias e nunca abriu o caixa passa a
-ver "Caixa fechado" até abrir.
+ver "Caixa fechado" até abrir, menos no celular do administrador e do gerente, que segue como estava.
 
 ## Resultado do build (2026-12-22)
 - 107 testes novos. **Vistos falhando antes, pelo motivo certo:** as leituras (`existeAlgumaVenda is not a
@@ -254,16 +255,25 @@ mensalidade está valendo (`assinatura_atual_ativa`, a função que as regras de
     do estabelecimento recém-contratado", com o contexto e a tela de verdade; `caixaEstaAberto` em
     `primeirosPassos.test.js`; `ConfigProvider.primeirosPassos.test.jsx`.
 16. No estabelecimento sem a chave do caixa e sem venda nos 90 dias, nenhuma tela diz que o caixa está aberto: menu
-    lateral, Frente de Caixa, Dashboard e celular, para administrador, gerente e caixa. Duas exceções, em que o app
-    não tem como saber que o estabelecimento é novo: o celular do garçom, a quem o banco não mostra vendas, e a
-    abertura em que a leitura das vendas falhou (o guia e o cartão Caixa dizem fechado; o menu continua com Aberto).
+    lateral, Frente de Caixa e Dashboard, para administrador, gerente e caixa, e o celular do cargo caixa. Quatro
+    exceções. Nas três primeiras o app não tem como saber que o estabelecimento é novo; a quarta é escolha:
+    - **O celular do garçom**, a quem o banco não mostra vendas.
+    - **A abertura em que a leitura das vendas falhou:** o guia e o cartão Caixa dizem fechado; o menu continua com
+      Aberto.
+    - **A abertura em que os dados do estabelecimento não vieram** (cadastro, módulos do plano, adicionais ou
+      assinatura; basta uma das leituras falhar): tudo fica como antes, com o caixa aberto no menu, na Frente de Caixa
+      e no celular, para todos os cargos, e o guia não aparece.
+    - **O celular do administrador e do gerente**, para ninguém ficar preso no aviso que não tem saída (segundo ajuste
+      da revisão): o Palm e o menu dizem aberto; o quadro da Frente de Caixa e o cartão Caixa dizem fechado.
+
     Prova: `CoordenacaoDaCarga.caixaNovo.test.jsx`; `usePrimeirosPassos.test.jsx` ("caixa que nunca foi aberto está por
-    abrir...") e `DashboardView.test.jsx` ("com o caixa por abrir, o cartão Caixa diz Fechado"). (Corrigido no ajuste
-    da revisão: antes valia só para as telas do guia.)
+    abrir...") e `DashboardView.test.jsx` ("com o caixa por abrir, o cartão Caixa diz Fechado"). (Corrigido nos dois
+    ajustes da revisão: o primeiro texto valia só para as telas do guia, e o segundo falava em duas exceções.)
 17. Quem tem venda nos 90 dias continua igual, com ou sem a chave do caixa, no computador e no celular. Quem só tem
     venda mais antiga e nunca abriu o caixa passa a ver Caixa fechado, que é o que o banco já acha, e segue depois de
-    abrir uma vez; o guia não aparece para ele. Prova: bloco "Quem já trabalha sem nunca ter aberto o caixa não muda em
-    nada" de `CoordenacaoDaCarga.caixaNovo.test.jsx` e "restaurante que já vende..." em
+    abrir uma vez (menos no celular da gerência, que segue como estava); o guia não aparece para ele. Prova: bloco
+    "Quem já trabalha sem nunca ter aberto o caixa não muda em nada" de `CoordenacaoDaCarga.caixaNovo.test.jsx` e
+    "restaurante que já vende..." em
     `AppContext.primeirosPassos.test.jsx`, `usePrimeirosPassos.test.jsx` e `PDVView.primeirosPassos.test.jsx`.
     (Corrigido no ajuste da revisão: antes dizia "quem já vende", sem separar a venda antiga.)
 18. Com o guia recolhido, dá para abrir o caixa pelo próprio aviso. Prova: `PDVView.primeirosPassos.test.jsx`.
@@ -343,9 +353,10 @@ entrava como última. Agora é uma classe do próprio quadro. Medido no navegado
 `docs/05_FLUXOS/ativar-novo-estabelecimento.md`.
 
 **Critérios novos:**
-22. No estabelecimento novo, o menu lateral diz Fechado com o botão Abrir Caixa, o cargo caixa e o celular veem Caixa
-    fechado, e abrir pelo menu leva à tela de vender. Prova: `CoordenacaoDaCarga.caixaNovo.test.jsx`, com provedores,
-    rotas e telas de verdade.
+22. No estabelecimento novo, no computador, o menu lateral diz Fechado com o botão Abrir Caixa; o cargo caixa vê Caixa
+    fechado, no computador e no celular; e abrir pelo menu leva à tela de vender. Prova:
+    `CoordenacaoDaCarga.caixaNovo.test.jsx`, com provedores, rotas e telas de verdade. (Corrigido no segundo ajuste: o
+    celular da gerência é o critério 31.)
 23. Lista de vendas vazia que não prova nada (leitura que falhou, garçom, sessão que o banco não reconhece) não fecha o
     caixa de ninguém. Prova: o mesmo arquivo, um caso para cada.
 24. A sessão do caixa do login anterior não fica na mesma aba. Prova: o mesmo arquivo, "Outro login na mesma aba".
@@ -370,12 +381,69 @@ menu, o guia aparecendo com a sessão vencida, "Caixa fechado" passando na tela,
 outros 14 protegem o que não podia mudar e já passavam: cada um foi visto falhando ao desligar no código a condição que
 guarda. Conferido também no navegador, com o app inteiro e dados de mentira, em 390, 800, 1024 e 1366 de largura.
 
+## Segundo ajuste da revisão (2026-12-22)
+
+Dois pontos, os dois conferidos no código. Os dois procedem.
+
+**1. O dono novo ficava preso no celular (importante).** O login em tela menor que 768 leva quem tem a permissão do
+Palm direto para `/palm`. Com o caixa fechado na abertura, `MobilePage` devolve só o aviso de tela cheia "O caixa de
+hoje já foi fechado. Peça ao responsável para abrir um novo caixa no PDV.", com o botão Verificar de novo, que
+recarrega e cai no mesmo lugar. O administrador perdia o Sair, as abas, as Configurações e, por elas, o caminho até a
+Frente de Caixa. A frase ainda era falsa: o caixa nunca foi aberto, e o responsável é quem lê. O ajuste anterior
+registrava só o texto inexato, não a perda.
+
+A revisão deu dois caminhos: dar saída ao aviso (`Guarda.jsx` e `MobilePage.jsx`) ou segurar o fechamento no celular da
+gerência até a saída existir. Os dois arquivos não estão no território desta rodada, então ficou o segundo, no mesmo
+trecho de `CoordenacaoDaCarga.jsx` que o integrador já tinha liberado:
+
+- No celular, administrador e gerente de estabelecimento novo abrem o Palm como antes, com Sair, Pedido, Comandas,
+  Painel e Mais. "Celular" é a tela menor que 768, a mesma medida do login, ou o endereço `/palm`, para quem recarrega
+  com o aparelho deitado.
+- O caixa aberto é escrito, e não só deixado como estava: na mesma aba, o fechado do login anterior prenderia igual.
+- Dali o administrador chega ao Abrir caixa: Mais, Configurações, Usuários, menu, Frente de Caixa. Ela mostra o quadro
+  grande, porque a regra `caixaEstaAberto` já trata o caixa que nunca foi aberto como fechado, e depois de abrir a tela
+  de vender aparece.
+- **O que isso custa, e volta a ser como era antes do ajuste anterior:** o Palm da gerência diz Caixa aberto e deixa vender sem o
+  caixa aberto no banco, e o menu lateral, no celular, mostra Aberto e Fechar Caixa ao lado do quadro.
+- O computador e o celular do cargo caixa não mudaram: continuam com Caixa fechado. O celular do cargo caixa também não
+  tem Sair nesse aviso, como já acontece todo dia depois do fechamento.
+
+**Para o integrador, a correção definitiva** (desenhada, não construída nem testada), quando `Guarda.jsx` e
+`MobilePage.jsx` puderem ser mexidos:
+1. `MobilePage`: ler `caixaNuncaAberto` de `useConfig()` e, com o caixa fechado e nunca aberto, pedir à `Guarda` um
+   tipo novo, passando `onAbrirCaixa` (`navigate("/app/pdv")`) só para quem tem a permissão `pdv`, e `onSair` (`logout`).
+2. `Guarda`: nesse tipo, título "Caixa fechado" e texto "O caixa ainda não foi aberto.", com o botão Abrir caixa para
+   quem recebe `onAbrirCaixa` e, para os outros, "Peça ao responsável para abrir."; e o botão Sair, que serve também ao
+   tipo de hoje.
+3. `CoordenacaoDaCarga.jsx`: tirar a condição `noCelular`, voltando a `definirCaixaAberto(false)`.
+4. Trocar os testes do bloco "Celular da gerência no estabelecimento novo" pelo caminho novo, e tirar a quarta exceção
+   do critério 16 e o trecho do celular de `docs/05_FLUXOS/ativar-novo-estabelecimento.md`.
+
+**2. Critério 16 (menor).** Faltava a abertura em que os dados do estabelecimento não vieram: `buscarBootstrapTenant`
+devolve nada quando falha qualquer uma das leituras de cadastro, módulos do plano, adicionais ou assinatura. Com ela e
+com o celular da gerência, as exceções são quatro, agora escritas uma a uma.
+
+**Critério novo:**
+31. Administrador e gerente de estabelecimento novo nunca ficam presos no celular: têm as abas de sempre e o Sair, em pé
+    ou deitado, também no login feito na mesma aba em que outro estabelecimento fechou o caixa; e o administrador chega
+    ao Abrir caixa só tocando na tela, abre, e a tela de vender aparece. Prova: bloco "Celular da gerência no
+    estabelecimento novo: ninguém fica preso" de `CoordenacaoDaCarga.caixaNovo.test.jsx`, no app inteiro.
+
+**Resultado:** 6 testes novos, no lugar de 2 casos do celular que cobravam o aviso para a gerência; 8529 no total em 560
+arquivos, verde; `npm run lint` sem erro; `npm run build` limpo. Sem banco. Os 6 foram vistos falhando contra o código de
+antes, pelo motivo certo (na tela, só "Caixa fechado" e Verificar de novo, sem as abas e sem o Sair). Cada parte da
+condição (a largura, o endereço, o cargo e escrever o aberto) foi desligada no código, uma por vez, e em todas pelo menos
+um teste falhou. Não houve conferência no navegador: nenhuma tela nova, o que aparece é o Palm e o quadro que já existiam.
+
 ## Resíduos (registrados, fora deste item)
 - **Quem vende sem nunca ter aberto o caixa** (decisão do dono): ver "Ajuste da revisão", ponto 1.
-- **Celular:** o dono que entra pelo celular vai para o Palm e não vê o guia. Próximo passo. No estabelecimento novo o
-  Palm agora diz "Caixa fechado", com o texto de sempre: "O caixa de hoje já foi fechado. Peça ao responsável para abrir
-  um novo caixa no PDV.". Para quem nunca abriu, a primeira frase não é exata, e dali não se abre o caixa. O texto mora
-  em `src/pages/mobile/chrome/Guarda.jsx`, fora do território desta rodada.
+- **Celular da gerência:** o dono que entra pelo celular vai para o Palm e não vê o guia, e até a primeira abertura o Palm
+  diz Caixa aberto. O caminho até o Abrir caixa existe para o administrador, mas é comprido e ninguém o indica; o gerente,
+  sem Configurações, não chega à Frente de Caixa pelo celular (já era assim). Depende de liberar `Guarda.jsx` e
+  `MobilePage.jsx`: ver "Segundo ajuste da revisão", ponto 1.
+- **Celular do cargo caixa:** no estabelecimento novo ele lê "O caixa de hoje já foi fechado. Peça ao responsável para abrir
+  um novo caixa no PDV.". A primeira frase não é exata para quem nunca abriu, e o aviso não tem Sair. Sai junto com o de
+  cima. A falta do Sair vale para todos os cargos em qualquer dia de caixa fechado, e é anterior a esta rodada.
 - **Abrir caixa em dois lugares:** `useJanelaAbrirCaixa.js` repete a confirmação que está dentro de
   `src/pages/desktop/DesktopLayout.jsx`. O `DesktopLayout` pode passar a usar o mesmo gancho; não foi
   feito porque o arquivo está fora do território desta rodada.

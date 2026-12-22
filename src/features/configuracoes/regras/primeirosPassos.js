@@ -74,10 +74,10 @@ export function equipeCadastrada(users, currentUser) {
  * O caixa está mesmo aberto? A contratação não grava a chave `caixa_aberto`, e
  * sem ela o banco lê o caixa como fechado: a venda passa, mas a retirada e o
  * fechamento do dia são recusados. A abertura do app já trata como fechado o do
- * estabelecimento sem venda (`CoordenacaoDaCarga.jsx`); isto protege o caso que
- * ela não decide, o da leitura das vendas que falhou, em que a tela fica com ele
- * aberto. Nunca aberto só vira aberto quando a sessão do caixa chega, por este
- * aparelho ou por outro.
+ * estabelecimento sem venda (`CoordenacaoDaCarga.jsx`); isto protege os dois
+ * casos em que a tela fica com ele aberto: a leitura das vendas que falhou e o
+ * celular da gerência. Nunca aberto só vira aberto quando a sessão do caixa
+ * chega, por este aparelho ou por outro.
  *
  * @param {object} p
  * @param {boolean} p.caixaAberto - o que a tela sabe

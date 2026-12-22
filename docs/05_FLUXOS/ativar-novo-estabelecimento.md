@@ -39,8 +39,9 @@ até a primeira venda:
 A contratação não grava o estado do caixa, e para o banco isso é caixa fechado:
 a venda até passa, mas a retirada e o fechamento do dia são recusados. Por isso o
 sistema abre com o caixa fechado no estabelecimento novo (menu, Frente de Caixa,
-Painel e celular), e o quadro ocupa a Frente de Caixa até alguém abrir o caixa pela
-primeira vez. Quem já tem comanda esperando, ou já quer vender, não precisa chegar ao
+Painel e o celular do cargo caixa; o celular da gerência é o caso do fim deste
+documento), e o quadro ocupa a Frente de Caixa até alguém abrir o caixa pela primeira
+vez. Quem já tem comanda esperando, ou já quer vender, não precisa chegar ao
 passo 4: o quadro diz quantas comandas esperam e traz o botão Abrir caixa.
 
 Cada passo se marca sozinho quando o dado existe, e só o próximo fica em
@@ -117,9 +118,21 @@ Com o item obrigatório (cardápio) feito, o estabelecimento **vende no mesmo di
 
 ## Próximo passo do guia
 
-- **Celular (Palm):** os Primeiros passos ainda não aparecem no celular. O dono que
-  entra pelo celular vai direto para o Palm e não vê o guia; ele aparece quando
-  abrir o sistema no computador.
+- **Celular (Palm):** o dono que entra pelo celular vai direto para o Palm e não vê o
+  guia. **Oriente a fazer o primeiro acesso pelo computador**, onde o guia aparece
+  sozinho.
+- **Quem só tem o celular à mão consegue começar assim:** no Palm, aba **Mais**,
+  **Configurações**, **Usuários** (abre a tela do computador), botão do menu, no canto de
+  cima, **Frente de Caixa**. O quadro Primeiros passos está ali, começando pelo cardápio,
+  que no Palm só dá para consultar. O botão Abrir caixa aparece depois do primeiro
+  produto, ou ao recolher o quadro. É caminho de administrador: o gerente não tem
+  Configurações e, no celular, não chega à Frente de Caixa.
+- **O que o Palm da gerência ainda mostra errado:** até o caixa ser aberto pela primeira
+  vez, ele abre com as abas de sempre e diz Caixa aberto, e deixa vender. Para o banco o
+  caixa está fechado, então a retirada e o fechamento do dia são recusados. Foi escolha,
+  para o dono não ficar preso: o aviso Caixa fechado do celular toma a tela inteira, sem
+  Sair e sem caminho para abrir o caixa. O próximo passo é dar essa saída ao aviso; a
+  correção está desenhada em `specs/primeiros-passos.md`, "Segundo ajuste da revisão".
 
 ## Por que é intuitivo (princípio nº 1)
 
