@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   situacaoDaConferencia, montarPrimeirosPassos, temProdutoParaVender, equipeCadastrada, caixaEstaAberto,
+  nuncaFoiAberto, podeAbrirOCaixa,
 } from "./primeirosPassos";
+import { CARGOS_MOVIMENTO_CAIXA } from "@/components/desktop/sidebar/apoio";
+import { ROLES } from "@/constants/roles";
 
 // Rodada 234: o guia Primeiros passos, do sistema vazio até a primeira venda.
 // Só aparece com certeza de que não há venda nenhuma, e cada passo se marca
@@ -208,5 +211,28 @@ describe("caixaEstaAberto, o caixa que o banco também diz aberto", () => {
   it("quem já abriu o caixa alguma vez continua valendo o que a tela diz", () => {
     expect(caixaEstaAberto({ caixaAberto: true, caixaNuncaAberto: false, sessaoAbertaEm: null })).toBe(true);
     expect(caixaEstaAberto({ caixaAberto: false, caixaNuncaAberto: false, sessaoAbertaEm: "2026-12-22T12:00:00.000Z" })).toBe(false);
+  });
+});
+
+describe("nuncaFoiAberto, o que o aviso Caixa fechado do celular diz", () => {
+  it("só enquanto a chave não existe no banco e nenhuma sessão do caixa chegou", () => {
+    expect(nuncaFoiAberto({ caixaNuncaAberto: true, sessaoAbertaEm: null })).toBe(true);
+    // Aberto e fechado de novo sem recarregar a página: já não é a primeira vez.
+    expect(nuncaFoiAberto({ caixaNuncaAberto: true, sessaoAbertaEm: "2026-12-22T12:00:00.000Z" })).toBe(false);
+    expect(nuncaFoiAberto({ caixaNuncaAberto: false, sessaoAbertaEm: null })).toBe(false);
+  });
+});
+
+// Só se oferece Abrir caixa a quem chega à Frente de Caixa e a quem o banco deixa abrir.
+describe("podeAbrirOCaixa", () => {
+  it("os cargos são os do botão Abrir Caixa do menu, que um guarda prende aos da função do banco", () => {
+    const aceitos = Object.keys(ROLES).filter((role) => podeAbrirOCaixa({ role, permissions: { pdv: true } }));
+    expect(aceitos.sort()).toEqual([...CARGOS_MOVIMENTO_CAIXA].sort());
+  });
+
+  it("sem a permissão da Frente de Caixa, ninguém", () => {
+    expect(podeAbrirOCaixa({ role: "admin", permissions: { pdv: false } })).toBe(false);
+    expect(podeAbrirOCaixa({ role: "admin" })).toBe(false);
+    expect(podeAbrirOCaixa(null)).toBe(false);
   });
 });

@@ -429,14 +429,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
           salesData?.length === 0
           && tenantData?.id === tenantIdRef.current
           && ["caixa", "gerente", "admin"].includes(lerCargoDoTokenLocal(tenantIdRef.current))
-        ) {
-          // No celular a gerência segue como antes: o login em tela pequena (a mesma
-          // medida do `useIsMobile`) a leva para o /palm, e lá o aviso de caixa
-          // fechado toma a tela, sem Sair e sem caminho para abrir o caixa. Na Frente
-          // de Caixa o guia já o trata como fechado. Some quando o aviso tiver saída.
-          const noCelular = window.innerWidth < 768 || window.location.pathname.startsWith("/palm");
-          cargaCaixa.definirCaixaAberto(noCelular && lerCargoDoTokenLocal(tenantIdRef.current) !== "caixa");
-        }
+        ) cargaCaixa.definirCaixaAberto(false);
         // Escrita também sem a chave: a sessão do login anterior, na mesma aba, não fica.
         cargaCaixa.definirSessaoAbertaEm(sessao?.value || null);
         copiaCaixa.caixaCarregado(tenantIdRef.current);

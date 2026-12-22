@@ -47,6 +47,11 @@
   user-select: none;
 }
 
+/* No celular o aviso não encosta nas bordas da tela. */
+@media (max-width: 767px) {
+  .pdv__lock { padding: 0 16px; }
+}
+
 /* Com os Primeiros passos na tela, o conteúdo pode ser mais alto que ela: rola
    em vez de cortar, e continua no meio quando sobra espaço. */
 .pdv__lock--guia {

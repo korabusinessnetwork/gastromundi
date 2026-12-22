@@ -97,9 +97,10 @@ export function usePrimeirosPassos() {
   const verificando = situacao === "aguarde" || (situacao === "pode" && !daqui);
 
   // ── O caixa em dúvida ────────────────────────────────────────────
-  // A leitura das vendas da abertura falhou e o banco nunca viu o caixa aberto:
-  // pode ser um estabelecimento novo ou um que já vende assim. Enquanto a
-  // conferência responde, a tela espera um pouco, sem afirmar nenhum dos dois.
+  // O único caso que a abertura não decide, no computador e no celular: a leitura
+  // das vendas falhou e o banco nunca viu o caixa aberto. Pode ser um
+  // estabelecimento novo ou um que já vende assim. Enquanto a conferência
+  // responde, a tela espera um pouco, sem afirmar nenhum dos dois.
   const emDuvida = verificando && !!caixaNaTela && !caixaAberto;
   const [duvidaVenceu, setDuvidaVenceu] = useState(false);
   useEffect(() => {

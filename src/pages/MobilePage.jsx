@@ -15,6 +15,8 @@
  */
 import { LuWifiOff } from "react-icons/lu";
 
+import { useConfig, useOffline } from "@/context/AppContext";
+import { nuncaFoiAberto, podeAbrirOCaixa } from "@/features/configuracoes/regras/primeirosPassos";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { marcaDoCabecalho } from "@/lib/tema";
 import { lerBrandingCache } from "@/lib/brandingCache";
@@ -52,13 +54,29 @@ export default function MobilePage() {
   const {
     aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, logout, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto,
   } = tela;
+  const { caixaNuncaAberto } = useConfig();
+  const { abriuSemInternet } = useOffline();
 
   // ── Guardas de tela cheia ─────────────────────────────────────
   if (bootstrapLoading) {
     return <Guarda tipo="loading" />;
   }
   if (!caixaAberto) {
-    return <Guarda tipo="caixaFechado" onAcao={() => window.location.reload()} />;
+    // Abrir o caixa pede internet (`abrirCaixa` não guarda nada na fila), e sem ela
+    // o fechado pode ser só o da cópia do aparelho: nada de oferecer o botão.
+    const semInternet = redeOnline === false || abriuSemInternet;
+    // `abrirCaixa` no estado da rota: a Frente de Caixa já chega com a janela.
+    const abrirCaixa = () => navigate("/app/pdv", { state: { abrirCaixa: true } });
+    return (
+      <Guarda
+        tipo="caixaFechado"
+        nuncaAberto={nuncaFoiAberto({ caixaNuncaAberto, sessaoAbertaEm })}
+        semInternet={semInternet}
+        onAbrirCaixa={!semInternet && podeAbrirOCaixa(currentUser) ? abrirCaixa : undefined}
+        onAcao={() => window.location.reload()}
+        onSair={logout}
+      />
+    );
   }
 
   // ── Adaptadores de dados para as abas ─────────────────────────
