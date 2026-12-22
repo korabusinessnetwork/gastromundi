@@ -27,6 +27,8 @@ import PdvModulo from "./PdvModulo";
 
 const CAFE = { id: 1, name: "Café", price: 6.35, category: "Bebidas" };
 const CHAVE = { tenant_id: "t1", tipo: "cnpj", chave: "11222333000181", nome: "Cantina A", cidade: "Sao Paulo" };
+/** Entra no estabelecimento do mock de contexto ("t1") com este cargo no token. */
+const entrarComo = (cargo) => window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: `x.${btoa(JSON.stringify({ app_metadata: { tenant_id: "t1", gastro_role: cargo } }))}.x` }));
 const usuario = (role) => ({ id: 1, username: "u1", name: "U", role, permissions: { pdv: true } });
 
 const clicar = async (alvo) => { await act(async () => { fireEvent.click(alvo); }); };
@@ -45,6 +47,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mock.supabase.reset();
   window.localStorage.clear();
+  entrarComo("caixa");
   setAppMock({ caixaAberto: true, products: [CAFE], estoque: [], currentUser: usuario("caixa"), redeOnline: true });
 });
 
@@ -82,6 +85,7 @@ describe("PDV do celular, Pix com QR Code", () => {
   });
 
   it("sem chave cadastrada, o administrador vê o convite discreto", async () => {
+    entrarComo("admin");
     setAppMock({ caixaAberto: true, products: [CAFE], estoque: [], currentUser: usuario("admin"), redeOnline: true });
     await cobrarDoisCafes(/Pix/);
     expect(await screen.findByText(/Configurações, Meios de pagamento/)).toHaveTextContent(/chave Pix/);
@@ -113,7 +117,8 @@ describe("PDV do celular, Pix com QR Code", () => {
   });
 
   // Ajuste 1 da revisão da rodada 230.
-  it("com a rede lenta, diz que o QR Code está carregando, sem travar o botão", async () => {
+  it("com a rede lenta e uma chave guardada, diz que o QR Code está carregando, sem travar o botão", async () => {
+    guardarCopiaDaChavePix(CHAVE);
     let responder;
     mock.supabase.setTableHandler("chave_pix", () => new Promise((r) => { responder = r; }));
     await cobrarDoisCafes(/Pix/);
@@ -125,6 +130,15 @@ describe("PDV do celular, Pix com QR Code", () => {
     await act(async () => { responder({ data: [CHAVE], error: null }); });
     expect(await screen.findByRole("img", { name: /12,70/ })).toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  // Ajuste da revisão: quem não tem chave via o aviso em toda cobrança em Pix.
+  it("com a rede lenta e sem chave guardada, cobra como sempre, sem recado", async () => {
+    mock.supabase.setTableHandler("chave_pix", () => new Promise(() => {}));
+    await cobrarDoisCafes(/Pix/);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/QR Code/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Confirmar pagamento" })).toBeEnabled();
   });
 
   it("sem internet usa a chave guardada e avisa, e quando a rede volta o QR Code não some", async () => {

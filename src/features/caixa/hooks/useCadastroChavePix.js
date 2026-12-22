@@ -4,7 +4,7 @@ import {
   guardarCopiaDaChavePix, lerChavePix, listarTrocasDaChavePix, removerChavePix, salvarChavePix,
 } from "@/features/caixa/dados/chavePix";
 import {
-  CHAVE_PIX_OUTRA_ABA, CHAVE_PIX_SEM_CONFIRMACAO, conferirCadastroPix, formatarChavePix, recusaDaChavePix,
+  CHAVE_PIX_OUTRA_ABA, CHAVE_PIX_SEM_CONFIRMACAO, conferirCadastroPix, formatarChavePix, QUEM_LE_A_CHAVE_PIX, recusaDaChavePix,
 } from "@/features/caixa/regras/chavePix";
 import { LIMITE_NOME_PIX, textoDoPix } from "@/features/caixa/regras/codigoPix";
 import { logAction } from "@/features/auditoria/dados/logger";
@@ -26,6 +26,7 @@ export function useCadastroChavePix() {
   const { currentUser, tenant } = useSessao();
   const tenantId = tenant?.id ?? null;
   const podeMudar = currentUser?.role === "admin";
+  const podeVer = QUEM_LE_A_CHAVE_PIX.includes(currentUser?.role);
   const [leitura, setLeitura] = useState({ estado: "carregando", chave: null });
   const [trocas, setTrocas] = useState(SEM_TROCAS);
   const [lendoTrocas, setLendoTrocas] = useState(false);
@@ -43,16 +44,20 @@ export function useCadastroChavePix() {
 
   // Uma página do registro. Pede uma linha a mais, só para saber se há outras.
   const lerTrocas = useCallback(async (quantas, antesDe = null) => {
-    const { data, error } = await listarTrocasDaChavePix({ limite: quantas + 1, antesDe });
+    const { data, error } = await listarTrocasDaChavePix({ tenantId, limite: quantas + 1, antesDe });
     if (error || tokenDeOutroEstabelecimento()) return { ...SEM_TROCAS, falhou: true };
     const linhas = data ?? [];
     return { linhas: linhas.slice(0, quantas), temMais: linhas.length > quantas, falhou: false };
-  }, [tokenDeOutroEstabelecimento]);
+  }, [tenantId, tokenDeOutroEstabelecimento]);
 
   /** Lê a chave e o registro. Devolve se leu, e a chave que está no banco. */
   const carregar = useCallback(async () => {
+    if (!podeVer) {
+      setLeitura({ estado: "sem_permissao", chave: null });
+      return { leu: false, chave: null };
+    }
     const [{ data, error }, registro] = await Promise.all([
-      lerChavePix(),
+      lerChavePix(tenantId),
       podeMudar ? lerTrocas(TROCAS_NA_TELA) : SEM_TROCAS,
     ]);
     // A chave de outro estabelecimento (outra aba do navegador entrou nele) não
@@ -66,7 +71,7 @@ export function useCadastroChavePix() {
     setLeitura({ estado: data ? "cadastrada" : "sem_chave", chave: data });
     setTrocas(registro);
     return { leu: true, chave: data };
-  }, [podeMudar, tenantId, lerTrocas, tokenDeOutroEstabelecimento]);
+  }, [podeMudar, podeVer, tenantId, lerTrocas, tokenDeOutroEstabelecimento]);
 
   useEffect(() => { carregar(); }, [carregar]);
 

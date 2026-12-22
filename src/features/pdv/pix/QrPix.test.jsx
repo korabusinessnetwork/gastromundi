@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 
@@ -76,6 +78,27 @@ describe("QrPix", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     rerender(<QrPix {...props} />);
     expect(screen.queryByText(/guardada neste aparelho/)).toBeNull();
+  });
+
+  // Ajuste da revisão: no painel baixo do caixa (perto de 625 px úteis) o aviso
+  // ficava acima da dobra. Lá ele vira uma linha só, colada no código. O jsdom
+  // não mede tela: a medição no Chromium está no spec.
+  it("em tela baixa do caixa, o aviso da chave guardada vira uma frase curta colada no código", async () => {
+    render(<QrPix {...props} daCopia />);
+    await screen.findByRole("img", { name: /30,00/ });
+    const curta = screen.getByText("Usando a chave Pix guardada aqui.");
+    expect(curta).toHaveClass("qr-pix__guardada-curta");
+    expect(screen.getByText(/guardada neste aparelho/)).toHaveClass("qr-pix__guardada-longa");
+    // Uma das duas aparece por vez: a curta só no painel baixo.
+    const css = (caminho) => readFileSync(join(__dirname, caminho), "utf8").replace(/\s+/g, " ");
+    expect(css("QrPix.css")).toContain(".qr-pix__guardada-curta { display: none; }");
+    const painel = css("../desktop/CheckoutView.css");
+    // O texto do cabeçalho cede o lugar para todo QR Code, com aviso ou sem: se
+    // voltasse quando o aviso some, empurrava o código para baixo do rodapé.
+    expect(painel).toContain("@media (max-height: 820px) { .checkout-view__pagamento:has(.qr-pix) .checkout-view__pagamento-subtitulo { display: none; } }");
+    const baixa = painel.split("@media (max-height: 720px)")[1];
+    expect(baixa).toContain(".checkout-view__pagamento .qr-pix__guardada-longa { display: none; }");
+    expect(baixa).toContain(".checkout-view__pagamento .qr-pix__guardada-curta { display: inline; }");
   });
 
   it("vem para a tela quando aparece, e não rola a página enquanto a pessoa digita o cadastro", async () => {

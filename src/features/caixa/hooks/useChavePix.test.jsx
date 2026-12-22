@@ -53,6 +53,28 @@ describe("useChavePix", () => {
     expect(dados.guardarCopiaDaChavePix).toHaveBeenCalledWith(null);
   });
 
+  // Ajuste da revisão: garçom com a tela liberada, ou token de outro
+  // estabelecimento. O banco responde vazio, e isso não é "não há chave".
+  it("quem leu não podia ler: indisponível, sem apagar a chave guardada", async () => {
+    dados.lerCopiaDaChavePix.mockReturnValue(NOVA);
+    dados.lerChavePix.mockResolvedValue({ data: null, error: { code: "SEM_LEITURA", message: "x" } });
+    const { result } = montar();
+    await waitFor(() => expect(result.current).toEqual({ estado: "indisponivel", chave: null }));
+    expect(dados.lerChavePix).toHaveBeenCalledWith("t1");
+    expect(dados.guardarCopiaDaChavePix).not.toHaveBeenCalled();
+  });
+
+  // Ajuste da revisão: quem nunca teve chave via "Carregando o QR Code do Pix...".
+  it("enquanto carrega, diz se há uma chave guardada no aparelho: só aí o QR Code é esperado", () => {
+    dados.lerChavePix.mockReturnValue(new Promise(() => {}));
+    expect(montar().result.current).toEqual({ estado: "carregando", chave: null });
+    dados.lerCopiaDaChavePix.mockReturnValue(NOVA);
+    expect(montar().result.current).toEqual({ estado: "carregando", chave: null, guardada: true });
+    // A cópia de outro estabelecimento não conta.
+    dados.lerCopiaDaChavePix.mockReturnValue({ ...NOVA, tenant_id: "t2" });
+    expect(montar().result.current).toEqual({ estado: "carregando", chave: null });
+  });
+
   it("sem internet, usa a chave já carregada no aparelho, sem esperar a rede", () => {
     dados.lerCopiaDaChavePix.mockReturnValue(NOVA);
     setAppMock({ redeOnline: false, currentUser: usuario("caixa") });
@@ -72,6 +94,13 @@ describe("useChavePix", () => {
     const { result } = montar();
     await waitFor(() => expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "copia" }));
     expect(dados.guardarCopiaDaChavePix).not.toHaveBeenCalled();
+  });
+
+  it.each(["<html>502 Bad Gateway</html>", "<html>504 Gateway Time-out</html>", ""])("erro sem código (%s) é o caminho até o banco que falhou, como a rede: vale a cópia", async (message) => {
+    dados.lerCopiaDaChavePix.mockReturnValue(NOVA);
+    dados.lerChavePix.mockResolvedValue({ data: null, error: { message } });
+    const { result } = montar();
+    await waitFor(() => expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "copia" }));
   });
 
   it("o banco recusou a leitura (ou ainda não tem a tabela): indisponível, mesmo com cópia", async () => {
@@ -205,6 +234,25 @@ describe("useChavePix, a rede oscila com a chave já na tela", () => {
     await act(async () => {});
     expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "banco" });
     expect(vistas).not.toContain(null);
+  });
+
+  // Ajuste da revisão: um 502 do servidor no caminho tirava o QR Code da tela.
+  it("a internet volta e a leitura dá 502, sem código do banco: a chave fica na tela", async () => {
+    dados.lerCopiaDaChavePix.mockReturnValue(NOVA);
+    const { result, vistas, mudarRede } = montarComRede(false);
+    dados.lerChavePix.mockResolvedValue({ data: null, error: { message: "<html>502 Bad Gateway</html>" } });
+    mudarRede(true);
+    await act(async () => {});
+    expect(result.current).toEqual({ estado: "pronta", chave: NOVA, origem: "copia" });
+    expect(vistas).not.toContain(null);
+  });
+
+  it("a internet volta e o banco recusa a leitura, com código: a chave sai na hora", async () => {
+    dados.lerCopiaDaChavePix.mockReturnValue(NOVA);
+    const { result, mudarRede } = montarComRede(false);
+    dados.lerChavePix.mockResolvedValue({ data: null, error: { code: "42501", message: "permission denied" } });
+    mudarRede(true);
+    await waitFor(() => expect(result.current).toEqual({ estado: "indisponivel", chave: null }));
   });
 
   it("mudou o estabelecimento: a chave do outro sai na hora", async () => {

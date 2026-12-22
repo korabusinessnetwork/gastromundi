@@ -1,4 +1,4 @@
-import { fraseDaTrocaDaChave } from "@/features/caixa/regras/chavePix";
+import { avisoDeQuemTrocou, fraseDaTrocaDaChave } from "@/features/caixa/regras/chavePix";
 
 const dataEHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
@@ -16,7 +16,15 @@ export default function TrocasDaChavePix({ linhas, temMais, falhou, lendo, onVer
       <span className="chave-pix__rotulo" id="chave-pix-trocas">Quem mexeu na chave</span>
       {linhas.length > 0 && (
         <ul aria-labelledby="chave-pix-trocas">
-          {linhas.map((t) => <li key={t.id}><time dateTime={t.quando}>{dataEHora(t.quando)}</time> {fraseDaTrocaDaChave(t)}</li>)}
+          {linhas.map((t) => {
+            const aviso = avisoDeQuemTrocou(t);
+            return (
+              <li key={t.id}>
+                <time dateTime={t.quando}>{dataEHora(t.quando)}</time> {fraseDaTrocaDaChave(t)}
+                {aviso ? <span className="chave-pix__troca-aviso">{aviso}</span> : null}
+              </li>
+            );
+          })}
         </ul>
       )}
       {falhou ? (

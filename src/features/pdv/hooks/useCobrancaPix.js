@@ -13,7 +13,9 @@ import { pixNaMaquininha } from "@/features/pdv/regras/pixNaMaquininha";
  * que não há chave: numa falha de leitura pode já haver uma.
  *
  * `carregando` e `daCopia` são só para avisar na tela (o QR Code ainda vem, ou a
- * chave é a guardada no aparelho): nenhum dos dois trava a cobrança.
+ * chave é a guardada no aparelho): nenhum dos dois trava a cobrança. `carregando`
+ * só liga quando o aparelho tem uma chave guardada: quem nunca teve chave não
+ * espera QR Code nenhum.
  *
  * @param {{ ativo?: boolean }} [p] desligado fora da tela de cobrança
  * @returns {{ codigoDe: (valor: number) => string|null, nome: string|null, carregando: boolean, daCopia: boolean, convidar: boolean }}
@@ -23,11 +25,11 @@ export function useCobrancaPix({ ativo = true } = {}) {
   const { metodosTef } = useConfig();
   const naMaquininha = pixNaMaquininha({ tefLigado: addonHabilitado?.("tef"), metodosTef });
   const comQr = ativo && !naMaquininha;
-  const { estado, chave, origem } = useChavePix({ ativo: comQr });
+  const { estado, chave, origem, guardada } = useChavePix({ ativo: comQr });
   return {
     codigoDe: (valor) => (chave ? montarCodigoPix({ ...chave, valor }) : null),
     nome: chave?.nome ?? null,
-    carregando: comQr && estado === "carregando",
+    carregando: comQr && estado === "carregando" && guardada === true,
     daCopia: origem === "copia",
     convidar: estado === "sem_chave" && currentUser?.role === "admin",
   };

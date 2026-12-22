@@ -4,8 +4,9 @@ import { montarCodigoPix } from "@/features/caixa/regras/codigoPix";
 import QrPix from "./QrPix";
 
 /**
- * O QR Code de teste do cadastro: o dono lê com o próprio banco e confere o
- * nome antes de confiar. Começa em R$ 0,01, e o valor é à escolha.
+ * O QR Code de teste do cadastro: o dono lê com o próprio banco, ou cola o
+ * código nele (no celular o banco está no mesmo aparelho), e confere o nome
+ * antes de confiar. Começa em R$ 0,01, e o valor é à escolha.
  */
 export default function TesteQrPix({ dados, antesDeSalvar = false }) {
   const [texto, setTexto] = useState("0,01");
@@ -27,8 +28,9 @@ export default function TesteQrPix({ dados, antesDeSalvar = false }) {
       {codigo ? (
         <QrPix codigo={codigo} valor={valor} nome={dados.nome} titulo="QR Code de teste" rolar={!antesDeSalvar}>
           <p className="chave-pix__dica chave-pix__dica--teste">
-            Leia com o aplicativo do seu banco. O nome que aparecer lá é o do dono da conta desta chave, e é o que o
-            cliente vê. Se não for o do estabelecimento, confira a chave{antesDeSalvar ? " antes de salvar" : ""}.
+            Leia com o aplicativo do seu banco, ou toque em Copiar código e cole no Pix copia e cola dele. O nome que
+            aparecer lá é o do dono da conta desta chave, e é o que o cliente vê. Se não for o do estabelecimento,
+            confira a chave{antesDeSalvar ? " antes de salvar" : ""}.
           </p>
         </QrPix>
       ) : (

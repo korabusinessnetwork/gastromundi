@@ -14,7 +14,8 @@ import "./QrPix.css";
  * `children` troca o texto de baixo (o cadastro explica o teste). `rolar` traz o
  * QR Code para a tela quando ele aparece; o cadastro desliga enquanto a pessoa
  * ainda digita. `daCopia`: a chave é a guardada no aparelho, sem conferir com o
- * banco, e pode ter sido trocada.
+ * banco, e pode ter sido trocada. O aviso tem duas formas, e aparece uma por vez:
+ * a curta cabe numa linha, para o painel baixo do caixa (CheckoutView.css).
  */
 export default function QrPix({ codigo, valor, nome, titulo, rolar = true, daCopia = false, children }) {
   const [desenho, setDesenho] = useState(null); // { codigo, svg } ou { codigo, falhou }
@@ -75,7 +76,8 @@ export default function QrPix({ codigo, valor, nome, titulo, rolar = true, daCop
       {daCopia ? (
         <p className="qr-pix__guardada">
           <LuCloudOff aria-hidden="true" />
-          <span>Não deu para atualizar a chave Pix, usando a que está guardada neste aparelho.</span>
+          <span className="qr-pix__guardada-longa">Não deu para atualizar a chave Pix, usando a que está guardada neste aparelho.</span>
+          <span className="qr-pix__guardada-curta">Usando a chave Pix guardada aqui.</span>
         </p>
       ) : null}
 

@@ -40,8 +40,11 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   na próxima conta de todos os aparelhos. A chave guardada no aparelho só entra quando a rede não responde, e
   a tela avisa ("usando a que está guardada neste aparelho"), porque a chave pode ter sido trocada depois. Se
   a rede volta com o QR Code na tela, ele fica no lugar enquanto o banco responde, e só muda se a chave mudou.
-- **Rede lenta:** com o Pix escolhido, a tela diz "Carregando o QR Code do Pix...", e o botão de receber
-  continua valendo.
+  Erro do servidor no caminho (502, 504) vale como falha de rede; só a recusa do banco tira o código da tela.
+- **"Não há chave" só vale para quem podia ler.** O banco responde vazio para o login que não lê a chave (um
+  garçom, ou outra aba com o login de outro estabelecimento), e isso não apaga a chave guardada no aparelho.
+- **Rede lenta:** com o Pix escolhido e uma chave guardada no aparelho, a tela diz "Carregando o QR Code do
+  Pix...", e o botão de receber continua valendo. Quem não tem chave não vê recado nenhum.
 - **Sem chave cadastrada, ou se a leitura falhar, nada muda:** o Pix é cobrado como sempre foi. Sem chave, o
   administrador vê um convite discreto para cadastrar em Configurações, Meios de Pagamento.
 - **Pix pela maquininha:** com o add-on de TEF ligado e o Pix marcado para passar na maquininha, quem mostra
@@ -49,8 +52,11 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
 - **Só o administrador cadastra, troca ou remove a chave, e quem garante é o banco** (`salvar_chave_pix` e
   `remover_chave_pix`, migration 20270301), porque quem troca a chave desvia o dinheiro. Por isso ela não
   fica na `config`, que o gerente grava. Cada mudança fica registrada com a chave de antes, a de depois, quem
-  mudou (nome e login) e quando, e o administrador vê esse registro no próprio cadastro, da última mudança até
-  a primeira.
+  mudou e quando, e o administrador vê esse registro no próprio cadastro, da última mudança até a primeira.
+- **Quem mudou é a conta, e não o texto da hora.** A lista mostra o nome e o usuário de hoje da conta que fez a
+  mudança, e avisa quando na hora o cadastro dela dizia outro nome, ou quando a conta foi excluída.
+- **O administrador rebaixado ou desligado não recupera o cargo sozinho.** Mesmo com o acesso antigo ainda
+  aberto, ele não muda a própria conta nem a de ninguém (migration 20270304), e por isso não chega à chave.
 - **A chave nova só vale pelo toque em "Salvar chave Pix"**, nunca pelo Enter do teclado: o dono lê o QR Code
   de teste antes. Se a resposta do salvar se perde, a tela relê a chave do banco antes de dizer qual vale.
 - **A chave fica visível para quem paga.** O cadastro recomenda a chave aleatória ou o CNPJ, em vez do CPF ou

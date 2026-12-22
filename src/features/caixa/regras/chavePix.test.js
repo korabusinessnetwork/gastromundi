@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   TIPOS_CHAVE_PIX, normalizarChavePix, formatarChavePix, conferirCadastroPix, recusaDaChavePix, fraseDaTrocaDaChave,
-  CHAVE_PIX_SEM_CONFIRMACAO, CHAVE_PIX_AINDA_NAO, CHAVE_PIX_NAO_SALVA,
+  avisoDeQuemTrocou, CHAVE_PIX_SEM_CONFIRMACAO, CHAVE_PIX_AINDA_NAO, CHAVE_PIX_NAO_SALVA,
 } from "./chavePix";
 
 // A mesma tabela está no cenário de banco 130 (bloco 3): a tela e o banco
@@ -130,10 +130,34 @@ describe("fraseDaTrocaDaChave", () => {
       .toBe("Ana removeu a chave (11) 91234-5678");
   });
 
-  it("mostra o login junto do nome, porque o nome qualquer administrador muda no cadastro", () => {
+  it("mostra o usuário de acesso junto do nome", () => {
     expect(fraseDaTrocaDaChave({ ...base, quem: "beto", acao: "cadastrou" })).toBe("Ana (beto) cadastrou a chave 11.222.333/0001-81");
-    // Sem nome no cadastro o banco grava o próprio login: não repete.
+    // Sem nome no cadastro o banco grava o próprio usuário: não repete.
     expect(fraseDaTrocaDaChave({ ...base, quem: "beto", quem_nome: "beto", acao: "cadastrou" })).toBe("beto cadastrou a chave 11.222.333/0001-81");
+  });
+
+  // Ajuste da revisão: o administrador mudava o próprio nome e o próprio usuário
+  // para os de outra pessoa, trocava a chave, e o registro ficava no nome dela.
+  it("quem trocou é a conta: vale o nome e o usuário de hoje dela, e não o texto da hora", () => {
+    const troca = { ...base, quem: "beto", quem_nome: "Beto Lima", acao: "cadastrou", conta: { nome: "Ana Souza", usuario: "ana" } };
+    expect(fraseDaTrocaDaChave(troca)).toBe("Ana Souza (ana) cadastrou a chave 11.222.333/0001-81");
+    expect(avisoDeQuemTrocou(troca)).toBe("Na hora da mudança, o cadastro desta conta dizia Beto Lima (beto).");
+  });
+
+  it("com o cadastro igual ao da hora, não avisa nada", () => {
+    expect(avisoDeQuemTrocou({ ...base, quem: "ana", quem_nome: "Ana Souza", conta: { nome: "Ana Souza", usuario: "ana" } })).toBeNull();
+    expect(avisoDeQuemTrocou({ ...base, quem: "ana", quem_nome: "ana", conta: { nome: "ana", usuario: "ana" } })).toBeNull();
+  });
+
+  it("mudou só o nome, ou só o usuário: avisa também", () => {
+    expect(avisoDeQuemTrocou({ ...base, quem: "ana", quem_nome: "Ana", conta: { nome: "Ana Souza", usuario: "ana" } })).toMatch(/dizia Ana \(ana\)\.$/);
+    expect(avisoDeQuemTrocou({ ...base, quem: "ana", quem_nome: "Ana", conta: { nome: "Ana", usuario: "ana2" } })).toMatch(/dizia Ana \(ana\)\.$/);
+  });
+
+  it("a conta que não existe mais: fica o texto da hora, e a tela diz que ela foi excluída", () => {
+    const troca = { ...base, quem: "beto", quem_nome: "Beto Lima", acao: "cadastrou", conta: null };
+    expect(fraseDaTrocaDaChave(troca)).toBe("Beto Lima (beto) cadastrou a chave 11.222.333/0001-81");
+    expect(avisoDeQuemTrocou(troca)).toBe("Esta conta foi excluída. O nome é o que estava no cadastro na hora da mudança.");
   });
 
   it("mudar só o nome ou a cidade não é dito como troca de chave", () => {

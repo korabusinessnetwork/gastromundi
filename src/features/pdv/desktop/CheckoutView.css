@@ -1744,16 +1744,37 @@
   width: min(100%, 320px, max(200px, 31vh));
 }
 
-/* Notebook com as barras do navegador (perto de 625 px úteis): sobram uns 250 px
+/* Em tela baixa, com o QR Code aberto, o "Selecione como o cliente vai pagar" cede
+ * o lugar: o Pix já foi escolhido, e na conta dividida o botão de receber repete o
+ * total. Vale para todo QR Code, e não só com o aviso da chave guardada: o aviso
+ * some quando a internet volta, e o cabeçalho crescendo de novo empurrava o código
+ * para baixo do rodapé com o cliente lendo. */
+@media (max-height: 820px) {
+  .checkout-view__pagamento:has(.qr-pix) .checkout-view__pagamento-subtitulo {
+    display: none;
+  }
+}
+
+/* Notebook com as barras do navegador (perto de 625 px úteis): sobram uns 280 px
  * entre o cabeçalho e o rodapé. O aviso de conferir vai para cima do código, o
  * cabeçalho dele aperta, e o código aparece inteiro; o valor também está no
- * botão de receber, logo embaixo. */
+ * botão de receber, logo embaixo. O aviso da chave guardada vira uma linha só,
+ * colada no código, porque o que fica longe dele sai da vista. */
 @media (max-height: 720px) {
   .checkout-view__pagamento .qr-pix {
     gap: 6px;
   }
-  .checkout-view__pagamento .qr-pix__quadro {
+  .checkout-view__pagamento .qr-pix__quadro,
+  .checkout-view__pagamento .qr-pix__guardada {
     order: 1;
+  }
+  .checkout-view__pagamento .qr-pix__guardada-longa {
+    display: none;
+  }
+  .checkout-view__pagamento .qr-pix__guardada-curta {
+    display: inline;
+  }
+  .checkout-view__pagamento .qr-pix__quadro {
     scroll-margin-bottom: 4px;
   }
   .checkout-view__pagamento .qr-pix__valor {

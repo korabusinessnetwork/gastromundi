@@ -121,6 +121,11 @@
   color: var(--gm-muted);
 }
 
+/* Só o painel baixo do caixa troca a frase inteira por esta (CheckoutView.css). */
+.qr-pix__guardada-curta {
+  display: none;
+}
+
 /* No lugar do QR Code enquanto a chave não chega. */
 .qr-pix__carregando {
   display: flex;

@@ -5,47 +5,89 @@
 // administrador ativo e registra quem trocou, porque quem troca a chave desvia
 // o dinheiro.
 
+import { QUEM_LE_A_CHAVE_PIX } from "@/features/caixa/regras/chavePix";
 import { supabase } from "@/lib/supabase";
 import { lerSnapshot, salvarSnapshot } from "@/lib/offline/snapshot";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
-import { lerTokenAuthLocal } from "@/utils/session";
+import { lerCargoDoTokenLocal, lerTokenAuthLocal } from "@/utils/session";
 
 /**
  * @typedef {{ tenant_id: string, tipo: string, chave: string, nome: string, cidade: string }} ChavePix
  */
 
 /**
- * A chave Pix do estabelecimento do login, ou `data: null` quando não há
- * nenhuma cadastrada. Nunca lança: falha vem em `error`.
- *
- * @returns {Promise<{ data: ChavePix|null, error: object|null }>}
+ * Quanto uma leitura espera. O cliente do banco repete sozinho a leitura que
+ * falha por rede, e com a rede parada isso soma mais de um minuto, com o caixa
+ * esperando na cobrança ou o botão preso em "Salvando...".
  */
-export async function lerChavePix() {
-  try {
-    const { data, error } = await supabase.from("chave_pix").select("tenant_id,tipo,chave,nome,cidade").limit(1);
-    return error ? { data: null, error } : { data: data?.[0] ?? null, error: null };
-  } catch (error) {
-    return { data: null, error };
-  }
+export const TETO_DA_LEITURA_MS = 6000;
+const DEMOROU = { data: null, error: { message: "A leitura da chave Pix demorou demais (tempo limite)." } };
+
+/** A resposta de `ler`, ou falha de rede no fim do teto. Nunca lança. */
+function comTeto(ler) {
+  let relogio;
+  const teto = new Promise((resolve) => { relogio = setTimeout(resolve, TETO_DA_LEITURA_MS, DEMOROU); });
+  return Promise.race([ler().catch((error) => ({ data: null, error })), teto]).finally(() => clearTimeout(relogio));
 }
 
 /**
- * As mudanças da chave, da mais nova para a mais velha (só o administrador lê).
- * `antesDe` é o id da última já mostrada, para pedir as mais antigas. Nunca
- * lança: falha vem em `error`.
- *
- * @param {{ limite: number, antesDe?: number|null }} p
+ * Leitura que não valeu. O banco não recusa a leitura de quem não pode: responde
+ * vazio, igual a "não há nada". Vazio só quer dizer isso quando o login deste
+ * navegador é deste estabelecimento e tem um dos `cargos`, antes e depois da
+ * leitura (outra aba pode ter entrado com outro login no meio).
  */
-export async function listarTrocasDaChavePix({ limite, antesDe = null }) {
-  try {
+const SEM_LEITURA = { data: null, error: { code: "SEM_LEITURA", message: "Este login não lê a chave Pix deste estabelecimento." } };
+const podeLer = (cargos, tenantId) => cargos.includes(lerCargoDoTokenLocal(tenantId));
+
+/**
+ * A chave Pix do estabelecimento da tela, ou `data: null` sem erro quando não há
+ * nenhuma cadastrada. Nunca lança: falha vem em `error`, e a leitura de quem não
+ * podia ler também.
+ *
+ * @param {string|null} tenantId o estabelecimento da tela
+ * @returns {Promise<{ data: ChavePix|null, error: object|null }>}
+ */
+export function lerChavePix(tenantId) {
+  return comTeto(async () => {
+    const podia = podeLer(QUEM_LE_A_CHAVE_PIX, tenantId);
+    const { data, error } = await supabase.from("chave_pix").select("tenant_id,tipo,chave,nome,cidade").limit(1);
+    if (error) return { data: null, error };
+    const chave = data?.[0] ?? null;
+    if (!chave && !(podia && podeLer(QUEM_LE_A_CHAVE_PIX, tenantId))) return SEM_LEITURA;
+    return { data: chave, error: null };
+  });
+}
+
+/**
+ * As mudanças da chave, da mais nova para a mais velha (só o administrador lê),
+ * cada uma com `conta`: o nome e o usuário de hoje de quem a fez, ou null se a
+ * conta foi excluída. `antesDe` é o id da última já mostrada, para pedir as mais
+ * antigas. Nunca lança: falha vem em `error`.
+ *
+ * @param {{ tenantId: string|null, limite: number, antesDe?: number|null }} p
+ */
+export function listarTrocasDaChavePix({ tenantId, limite, antesDe = null }) {
+  return comTeto(async () => {
     let consulta = supabase
       .from("chave_pix_trocas")
-      .select("id,acao,tipo,chave,nome,tipo_antes,chave_antes,quem,quem_nome,quando");
+      .select("id,acao,tipo,chave,nome,tipo_antes,chave_antes,quem,quem_nome,quem_auth,quando");
     if (antesDe !== null) consulta = consulta.lt("id", antesDe);
-    return await consulta.order("id", { ascending: false }).limit(limite);
-  } catch (error) {
-    return { data: null, error };
-  }
+    const { data, error } = await consulta.order("id", { ascending: false }).limit(limite);
+    if (error) return { data: null, error };
+    const trocas = data ?? [];
+
+    const contas = new Map();
+    if (trocas.length > 0) {
+      const logins = [...new Set(trocas.map((t) => t.quem_auth))];
+      const cadastro = await supabase.from("users").select("auth_id,name,username").in("auth_id", logins);
+      if (cadastro.error) return { data: null, error: cadastro.error };
+      for (const u of cadastro.data ?? []) contas.set(u.auth_id, { nome: u.name?.trim() || u.username, usuario: u.username });
+    }
+    // Sem o cargo de administrador o banco esconde as linhas e os cadastros, e
+    // toda conta pareceria excluída.
+    if (!podeLer(["admin"], tenantId)) return SEM_LEITURA;
+    return { data: trocas.map((t) => ({ ...t, conta: contas.get(t.quem_auth) ?? null })), error: null };
+  });
 }
 
 /** Cadastra ou troca a chave. Devolve `{ mudou, tipo, chave, nome, cidade }`. */
@@ -69,7 +111,8 @@ const storagePadrao = () => (typeof window !== "undefined" ? window.localStorage
 
 /**
  * Guarda a última leitura boa. `null` (sem chave cadastrada) também é uma
- * leitura boa: apaga a chave que estava guardada.
+ * leitura boa: apaga a chave que estava guardada. Por isso só se guarda o que
+ * lerChavePix devolveu sem erro.
  *
  * @param {ChavePix|null} chavePix
  * @returns {boolean} se guardou

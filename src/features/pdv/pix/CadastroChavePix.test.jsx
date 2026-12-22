@@ -63,7 +63,9 @@ describe("CadastroChavePix, cadastrar", () => {
     const codigo = await codigoDoTeste();
     expect(codigo).toContain("54040.01");
     expect(codigo).toContain("5916Cantina da Praca6009Sao Paulo");
-    expect(screen.getByText(/Leia com o aplicativo do seu banco/)).toBeInTheDocument();
+    // No celular o aplicativo do banco está no mesmo aparelho, e não dá para
+    // apontar a câmera para a própria tela (ajuste da revisão).
+    expect(screen.getByText(/Leia com o aplicativo do seu banco, ou toque em Copiar código e cole no Pix copia e cola dele\./)).toBeInTheDocument();
     expect(dados.salvarChavePix).not.toHaveBeenCalled();
 
     await user.click(botao("Salvar chave Pix"));
@@ -294,12 +296,24 @@ describe("CadastroChavePix, com a chave cadastrada", () => {
   it("mostra quem mexeu na chave e quando", async () => {
     montar({
       chave: CNPJ,
-      trocas: [{ id: 2, acao: "trocou", tipo: "cnpj", chave: "11222333000181", nome: "Cantina", tipo_antes: "cpf", chave_antes: "52998224725", quem: "beto", quem_nome: "Beto", quando: "2026-12-20T17:32:00.000Z" }],
+      trocas: [{ id: 2, acao: "trocou", tipo: "cnpj", chave: "11222333000181", nome: "Cantina", tipo_antes: "cpf", chave_antes: "52998224725", quem: "beto", quem_nome: "Beto", conta: { nome: "Beto", usuario: "beto" }, quando: "2026-12-20T17:32:00.000Z" }],
     });
     const lista = await screen.findByRole("list", { name: "Quem mexeu na chave" });
     expect(within(lista).getByText(/Beto \(beto\) trocou a chave 529\.982\.247-25 por 11\.222\.333\/0001-81/)).toBeInTheDocument();
     expect(lista).toHaveTextContent("20/12/2026");
     expect(lista).toHaveTextContent("14:32");
+    expect(within(lista).queryByText(/Na hora da mudança|excluída/)).toBeNull();
+  });
+
+  // Ajuste da revisão: quem trocou usou o nome e o usuário de outra pessoa.
+  it("quem trocou aparece com o nome de hoje, e a lista avisa quando na hora era outro ou a conta saiu", async () => {
+    const troca = { acao: "cadastrou", tipo: "cnpj", chave: "11222333000181", nome: "Cantina", quem: "beto", quem_nome: "Beto Lima", quando: "2026-12-20T17:32:00.000Z" };
+    montar({ chave: CNPJ, trocas: [{ ...troca, id: 2, conta: { nome: "Ana Souza", usuario: "ana" } }, { ...troca, id: 1, conta: null }] });
+    const [primeira, segunda] = within(await screen.findByRole("list", { name: "Quem mexeu na chave" })).getAllByRole("listitem");
+    expect(primeira).toHaveTextContent("Ana Souza (ana) cadastrou a chave 11.222.333/0001-81");
+    expect(primeira).toHaveTextContent("Na hora da mudança, o cadastro desta conta dizia Beto Lima (beto).");
+    expect(segunda).toHaveTextContent("Beto Lima (beto) cadastrou a chave");
+    expect(segunda).toHaveTextContent("Esta conta foi excluída.");
   });
 
   // Ajuste 1 da revisão: três mudanças seguidas tiravam a troca da vista sem
@@ -380,6 +394,26 @@ describe("CadastroChavePix, quem não é administrador e falhas de leitura", () 
     expect(screen.getByText(/Só o administrador cadastra ou troca/)).toBeInTheDocument();
     for (const nome of ["Trocar chave", "Remover", "Cadastrar chave Pix"]) expect(screen.queryByRole("button", { name: nome })).toBeNull();
     expect(dados.listarTrocasDaChavePix).not.toHaveBeenCalled();
+  });
+
+  // Ajuste da revisão: abrir esta tela com um login de garçom apagava a chave
+  // guardada no aparelho da caixa, porque o banco responde vazio para ele.
+  it("quem não lê a chave (garçom com a tela liberada): diz quem vê, e não mexe na chave guardada", async () => {
+    montar({ chave: null, role: "garcom" });
+    expect(await screen.findByText(/Só o caixa, o gerente e o administrador veem a chave Pix/)).toBeInTheDocument();
+    expect(dados.lerChavePix).not.toHaveBeenCalled();
+    expect(dados.guardarCopiaDaChavePix).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("o banco respondeu vazio para um login que não podia ler: não diz que não há chave nem mexe na guardada", async () => {
+    dados.lerChavePix.mockResolvedValueOnce({ data: null, error: { code: "SEM_LEITURA", message: "x" } });
+    montar({ chave: CNPJ });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Não deu para ler a chave Pix/);
+    expect(dados.lerChavePix).toHaveBeenCalledWith("t1");
+    expect(dados.guardarCopiaDaChavePix).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Cadastrar chave Pix" })).toBeNull();
   });
 
   it("falha na leitura não vira \"sem chave\": avisa e deixa tentar de novo", async () => {

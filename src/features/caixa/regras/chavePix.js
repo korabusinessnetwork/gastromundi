@@ -19,6 +19,9 @@ export const TIPOS_CHAVE_PIX = [
   { id: "email", rotulo: "E-mail", exemplo: "financeiro@seurestaurante.com.br", teclado: "email" },
 ];
 
+/** Os cargos que registram venda no banco, e por isso leem a chave (20270301). */
+export const QUEM_LE_A_CHAVE_PIX = ["admin", "gerente", "caixa"];
+
 export const rotuloTipoChavePix = (tipo) => TIPOS_CHAVE_PIX.find((t) => t.id === tipo)?.rotulo ?? "Chave Pix";
 
 const ALEATORIA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -133,21 +136,40 @@ export function recusaDaChavePix(error) {
   return CHAVE_PIX_NAO_SALVA;
 }
 
+const nomeEUsuario = (nome, usuario) => (usuario && usuario !== nome ? `${nome} (${usuario})` : nome);
+
 /**
  * Uma linha do registro das trocas em uma frase: quem fez o quê. Mostra a chave
  * de antes e a de depois, porque é o que o dono precisa para saber para onde o
- * dinheiro foi. O login vem junto do nome, que qualquer administrador muda no
- * cadastro.
+ * dinheiro foi.
  *
- * @param {object} t linha de chave_pix_trocas
+ * Quem fez é a conta (`t.conta`, achada pelo login gravado), com o nome e o
+ * usuário de hoje. O nome e o usuário gravados na linha são texto da hora, e
+ * qualquer administrador muda os próprios para os de outra pessoa: só valem
+ * quando a conta não existe mais.
+ *
+ * @param {object} t linha de listarTrocasDaChavePix
  * @returns {string}
  */
 export function fraseDaTrocaDaChave(t) {
-  const quem = t.quem && t.quem !== t.quem_nome ? `${t.quem_nome} (${t.quem})` : t.quem_nome;
+  const quem = t.conta ? nomeEUsuario(t.conta.nome, t.conta.usuario) : nomeEUsuario(t.quem_nome, t.quem);
   const depois = formatarChavePix(t.tipo, t.chave);
   const antes = formatarChavePix(t.tipo_antes, t.chave_antes);
   if (t.acao === "cadastrou") return `${quem} cadastrou a chave ${depois}`;
   if (t.acao === "removeu") return `${quem} removeu a chave ${antes}`;
   if (t.chave === t.chave_antes) return `${quem} mudou o nome ou a cidade de quem recebe, com a mesma chave`;
   return `${quem} trocou a chave ${antes} por ${depois}`;
+}
+
+/**
+ * O que o dono precisa saber sobre o nome que aparece na linha: a conta foi
+ * excluída, ou na hora da mudança ela usava outro nome ou outro usuário.
+ *
+ * @param {object} t linha de listarTrocasDaChavePix
+ * @returns {string|null} null quando o cadastro continua igual
+ */
+export function avisoDeQuemTrocou(t) {
+  if (!t.conta) return "Esta conta foi excluída. O nome é o que estava no cadastro na hora da mudança.";
+  const naHora = nomeEUsuario(t.quem_nome, t.quem);
+  return naHora === nomeEUsuario(t.conta.nome, t.conta.usuario) ? null : `Na hora da mudança, o cadastro desta conta dizia ${naHora}.`;
 }

@@ -294,3 +294,10 @@
   font-variant-numeric: tabular-nums;
   color: var(--gm-text);
 }
+
+/* Conta excluída, ou com outro nome na hora: o dono precisa ver isto. */
+.chave-pix__troca-aviso {
+  display: block;
+  font-weight: 600;
+  color: var(--gm-text);
+}

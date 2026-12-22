@@ -187,7 +187,11 @@ export default function CadastroChavePix({ onEditando }) {
       {aviso && <p className="chave-pix__ok" role="status"><LuCircleCheck aria-hidden="true" /> <span>{aviso}</span></p>}
 
       {!podeMudar && estado !== "carregando" && (
-        <p className="chave-pix__nota">Só o administrador cadastra ou troca a chave Pix.</p>
+        <p className="chave-pix__nota">
+          {estado === "sem_permissao"
+            ? "Só o caixa, o gerente e o administrador veem a chave Pix, e só o administrador cadastra ou troca."
+            : "Só o administrador cadastra ou troca a chave Pix."}
+        </p>
       )}
 
       {!editando && <TrocasDaChavePix {...trocas} lendo={lendoTrocas} onVerMais={verMaisTrocas} />}

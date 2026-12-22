@@ -113,6 +113,12 @@ SELECT teste.conferir((SELECT array_agg(acao ORDER BY id) = ARRAY['cadastrou', '
   '1. cada mudança deixou uma linha no registro, e só as mudanças');
 SELECT teste.conferir((SELECT bool_and(quem = 'ana130' AND quem_nome = 'Ana Administradora' AND quem_auth = :ANA AND quando = now()) FROM public.chave_pix_trocas),
   '1. o registro diz quem mudou, pelo login, e quando, pela hora do servidor');
+-- O nome e o usuário gravados são texto da hora, e o administrador muda os
+-- próprios. A tela acha a conta pelo login gravado, com o cadastro de hoje.
+UPDATE public.users SET name = 'Beto Lima', username = 'beto130b' WHERE auth_id = :ANA;
+SELECT teste.conferir((SELECT count(*) = 3 AND bool_and(t.quem_nome = 'Ana Administradora' AND u.name = 'Beto Lima' AND u.username = 'beto130b')
+                         FROM public.chave_pix_trocas t JOIN public.users u ON u.auth_id = t.quem_auth),
+  '1. e a conta de quem mudou continua achada depois de trocar o próprio nome e o próprio usuário');
 SELECT teste.conferir((SELECT chave_antes = '11222333000181' AND tipo_antes = 'cnpj' AND nome_antes = 'Cantina A'
                               AND chave = '123e4567-e12b-12d1-a456-426655440000' AND tipo = 'aleatoria'
                          FROM public.chave_pix_trocas WHERE acao = 'trocou'),

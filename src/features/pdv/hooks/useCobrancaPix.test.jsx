@@ -70,8 +70,10 @@ describe("useCobrancaPix", () => {
     expect(montar().daCopia).toBe(true);
   });
 
-  it("diz que está carregando só enquanto a leitura da cobrança não voltou", () => {
+  it("diz que está carregando só quando há uma chave guardada: sem ela, ninguém espera QR Code", () => {
     useChavePix.mockReturnValue({ estado: "carregando", chave: null });
+    expect(montar().carregando).toBe(false);
+    useChavePix.mockReturnValue({ estado: "carregando", chave: null, guardada: true });
     expect(montar().carregando).toBe(true);
     // Fora da cobrança e na maquininha a chave nem é lida.
     expect(montar({ ativo: false }).carregando).toBe(false);

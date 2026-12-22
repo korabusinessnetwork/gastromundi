@@ -48,8 +48,9 @@ quando está tudo certo, e enquanto a chave é editada o outro "Salvar" da tela 
   - **A chave é lida do banco a cada cobrança**, e não uma vez por turno: trocada pelo administrador, vale na
     próxima conta de todos os aparelhos. Enquanto o banco responde, a chave guardada no aparelho **não** é
     mostrada, porque pode ter sido trocada; depois de 3 segundos sem resposta, ela entra.
-  - **A cópia do aparelho só vale para falha de rede.** Se o banco responder com recusa ou erro, a tela cobra
-    como sempre cobrou. "Sem chave" confirmado pelo banco apaga a cópia.
+  - **A cópia do aparelho só vale para falha de rede**, e erro sem código do banco (um 502 do servidor no
+    caminho) conta como rede. Se o banco recusar a leitura, a tela cobra como sempre cobrou. "Sem chave" só apaga
+    a cópia quando quem leu podia ler e o login é deste estabelecimento (seção 11, ponto 3).
   - **O convite para cadastrar** aparece só para o administrador e só quando o banco confirmou que não há
     chave. Numa falha de leitura pode já haver uma, e convidar confundiria.
   - **Pix pela maquininha.** Com o add-on de TEF ligado e o Pix marcado para passar nela, o caixa não mostra
@@ -175,11 +176,15 @@ vezes; lint sem erro e build limpo. A migration não foi aplicada em produção.
 - **CNPJ com letras (o formato novo da Receita):** a tela recusa com frase própria e indica a chave
   aleatória.
 - **Tela baixa:** ver "Ajuste 1 da revisão", ponto 7. O QR Code encolhe até 200 px e aparece inteiro a partir
-  de 625 px úteis de altura; o que cabe junto com ele em cada altura está medido lá.
+  de 625 px úteis de altura; o que cabe junto com ele em cada altura está medido lá, e na seção 11, ponto 8, com a
+  chave guardada no aparelho.
 - **Chave trocada com um aparelho sem internet:** esse aparelho mostra o QR Code da chave antiga até a rede
   voltar, com o aviso de que é a chave guardada nele. Quando a rede volta, o código muda na hora.
 
 ## 8. Ordem segura de publicação
+0. Se o dono aprovar a `20270304_so_admin_ativo_mexe_em_usuarios.sql` (seção 11, ponto 1), ela pode rodar antes de
+   tudo, sozinha: não depende do app novo nem da 20270301. O recomendado é que esteja no ar antes de cadastrar a
+   chave.
 1. Mesclar e deixar o app novo subir. Sem a migration, nada muda para ninguém.
 2. Rodar a `20270301_chave_pix_do_estabelecimento.sql` no SQL Editor. Ela só cria coisa nova: não mexe em
    tabela, regra nem função que já existe.
@@ -204,7 +209,8 @@ Para voltar atrás basta remover a chave em Configurações: o caixa volta a cob
   segundos) e relê, ela mostra a chave de antes. A frase continua sendo "não deu para confirmar", e o registro
   das mudanças mostra a troca na próxima leitura.
 - **A releitura segura a tela.** Com a rede parada, o botão fica em "Salvando..." até 20 segundos do salvar e
-  mais 20 da releitura. Sem internet nenhuma, as duas falham na hora.
+  mais 6 da releitura (medido com o cliente do banco de verdade e a rede parada; ver seção 11, ponto 7). Sem
+  internet nenhuma, as duas falham em poucos segundos.
 - **Conta dividida com 625 px úteis:** o QR Code aparece inteiro, mas o aviso de conferir, logo acima dele,
   só aparece em parte. Rolar um pouco mostra o resto.
 - **Marcar qual parte da conta dividida já pagou** não entrou: o QR Code diz "Pagamento 2 de 3", mas a tela
@@ -226,9 +232,10 @@ corrigidos. A migration e o cenário 130 não mudaram.
    usando a que está guardada neste aparelho.", nos mesmos termos das opções da venda rápida.
 4. **O QR Code sumia quando a internet voltava.** A chave que já está na tela fica enquanto o banco responde.
    Ela sai se o banco devolver outra, disser que não há nenhuma ou recusar a leitura.
-5. **Rede lenta sem nenhum sinal.** Com o Pix escolhido, aparece "Carregando o QR Code do Pix...", no
-   computador, na conta dividida (na parte em que o código vai abrir) e no celular. O botão não trava.
-6. **Registro das mudanças fácil de esconder.** A lista mostra o login junto do nome ("Beto Lima (beto)"), diz
+5. **Rede lenta sem nenhum sinal.** Com o Pix escolhido e uma chave guardada no aparelho (a condição é da seção
+   11, ponto 4), aparece "Carregando o QR Code do Pix...", no computador, na conta dividida (na parte em que o código vai abrir) e no celular. O botão não trava.
+6. **Registro das mudanças fácil de esconder.** A lista mostra o usuário junto do nome ("Beto Lima (beto)", os de
+   hoje da conta que fez a mudança, seção 11, ponto 2), diz
    quando há mais do que as 5 últimas e abre as mais antigas até a primeira, e avisa quando não pôde ser lida.
    Nada disso inclui mudança de outro estabelecimento, se outra aba do navegador entrou nele.
 7. **QR Code cortado em tela baixa.** O que vem para a tela agora é o quadro do código, e não o topo do
@@ -259,11 +266,12 @@ corrigidos. A migration e o cenário 130 não mudaram.
     ..." no celular.
 26. Com a rede oscilando, o QR Code que já está na tela não some, e muda só se a chave mudou. Prova: os cinco
     testes de "a rede oscila com a chave já na tela" e o do celular, que compara o mesmo desenho antes e depois.
-27. Com a rede lenta e o Pix escolhido, a tela diz que está carregando, sem travar o botão de receber. Prova:
-    os três testes do painel e "com a rede lenta, diz que o QR Code está carregando" no celular.
-28. O registro mostra o login, nunca esconde mudança sem dizer e avisa quando não pôde ser lido. Prova: os
+27. Com a rede lenta, o Pix escolhido e uma chave guardada no aparelho, a tela diz que está carregando, sem travar
+    o botão de receber. Prova: os três testes do painel e "com a rede lenta e uma chave guardada, diz que o QR
+    Code está carregando" no celular. Sem chave guardada, critério 33.
+28. O registro mostra o usuário de quem mudou, nunca esconde mudança sem dizer e avisa quando não pôde ser lido. Prova: os
     testes "há mais mudanças do que as mostradas ...", "se o registro não pôde ser lido ...", "falha ao abrir as
-    mais antigas ..." e "mostra o login junto do nome ...".
+    mais antigas ..." e "mostra o usuário de acesso junto do nome".
 29. O QR Code aparece inteiro a partir de 625 px úteis de altura. Prova: a tabela acima e "vem para a tela
     quando aparece ...", que confere que o alvo é o quadro do código.
 
@@ -276,3 +284,111 @@ e a lista que não mistura mudanças de outro estabelecimento.
 
 **Resultado:** 7 de 7 critérios novos em sim, 33 testes novos; `npm test` 564 arquivos e 8509 testes; lint sem
 erro e build limpo; `npm run cenarios-banco` 1902 conferências, 0 falhas. Nada foi aplicado em produção.
+
+## 11. Ajuste da revisão
+A revisão de segurança e a revisão independente trouxeram nove pontos. Os nove foram conferidos no código e se
+confirmaram.
+
+1. **O administrador rebaixado ou desligado voltava a ser administrador (defeito anterior à rodada).** As regras
+   de `users` olhavam só o cargo do token, que ainda vale por até uma hora depois do rebaixamento. Ele fazia
+   UPDATE na própria linha, trocava a chave Pix e o token seguinte vinha com o cargo de novo, para sempre. A
+   migration separada `20270304_so_admin_ativo_mexe_em_usuarios` cria `admin_ativo_no_cadastro()` (login,
+   estabelecimento, ativo e cargo, lidos do cadastro) e três regras RESTRICTIVE em `users`, para criar, mudar e
+   excluir. Nenhuma regra antiga muda, a leitura (de que o login depende) também não, e o super-admin e o
+   servidor não são barrados. A função é VOLATILE de propósito: com STABLE, quem gravasse no mesmo instante em
+   que era rebaixado desfazia o rebaixamento (cenário 134, bloco 7).
+   - **`supabase/functions/manage-user` confere o cadastro ativo, e não só o token.** Ela busca `role`,
+     `tenant_id` e `active` de quem chama em `users` e recusa quem não é administrador ativo (`decidirAcesso`). O
+     furo a alcançava por tabela, porque o rebaixado consertava o próprio cadastro antes de chamar. Com a trava,
+     não alcança mais. A função não foi mexida.
+2. **O registro saía no nome de outra pessoa.** `quem` e `quem_nome` são texto da hora, e o administrador podia pôr
+   o nome e o usuário de um colega, trocar a chave e voltar ao próprio nome. A lista agora acha a conta pelo
+   login gravado (`quem_auth`), mostra o nome e o usuário de hoje dela e avisa "Na hora da mudança, o cadastro
+   desta conta dizia Beto Lima (beto)." quando era outro. Conta excluída: fica o texto da hora, com "Esta conta foi
+   excluída". Se o cadastro não pôde ser lido, a lista diz que não deu para ler, e não que a conta saiu.
+3. **Leitura vazia tomada por "não há chave".** O banco não recusa quem não pode ler, responde vazio. Um garçom
+   com Configurações liberada, ou uma aba com o token de outro estabelecimento, apagava a chave guardada no
+   aparelho da caixa. Agora o vazio só vale quando o login deste navegador é deste estabelecimento e tem cargo que
+   lê a chave, antes e depois da leitura. Senão, é "indisponível" e a cópia fica. O garçom lê na tela quem vê e
+   quem cadastra a chave.
+4. **"Carregando o QR Code do Pix..." para quem não tem chave.** O recado só aparece quando há uma chave guardada
+   no aparelho. Quem nunca leu, ou leu "sem chave", cobra como hoje, sem recado.
+5. **Código cru em Relatórios, Logs.** `config:chave_pix` agora aparece como Configurações.
+6. **Teste do QR Code no celular.** A frase é "Leia com o aplicativo do seu banco, ou toque em Copiar código e cole
+   no Pix copia e cola dele.", porque ninguém aponta a câmera para a própria tela.
+7. **Espera longa com a rede parada.** O cliente do banco repete sozinho a leitura que falha por rede. Medido com
+   ele e a rede parada: a leitura levava 87 segundos (4 pedidos), e com os 20 do salvar o botão ficava preso por
+   107. As leituras da chave e do registro agora desistem em 6 segundos, como falha de rede: a cobrança segue em 6
+   e o botão solta em 26. A leitura abandonada ainda repete por trás, e a resposta atrasada é ignorada.
+8. **Aviso da chave guardada fora da vista em tela baixa.** Até 720 px de altura ele vira uma linha só, colada no
+   código: "Usando a chave Pix guardada aqui.". O espaço veio do "Selecione como o cliente vai pagar", que some até
+   820 px de altura enquanto há um QR Code aberto, porque o Pix já foi escolhido. Esconder esse texto só junto do
+   aviso não servia: quando a internet voltava, o aviso sumia, o cabeçalho crescia e cortava 23 px do código, e o
+   leitor não lia (medido). Medição nova, com o mesmo método da seção 10 (Chromium, aplicativo inteiro, `jsQR`):
+
+| Tela (área útil), chave guardada no aparelho | Antes | Agora |
+|---|---|---|
+| 1024x625 e 1366x625, pagamento único | aviso fora da vista | aviso, conferir e código inteiros |
+| 1366x657, pagamento único | aviso cortado 13 de 39 px | aviso, conferir e código inteiros |
+| 1024x625 e 1366x625, conta dividida | aviso fora da vista | aviso e código inteiros, conferir em parte |
+| 1366x657, conta dividida | aviso fora da vista | aviso e código inteiros, conferir em parte |
+| 1024x768 e 1366x768, conta dividida | aviso cortado 16 de 59 px (1366) | aviso, conferir e código inteiros |
+| 1024x768, 1366x768 e 1920x1080, pagamento único | aviso, conferir e código inteiros | igual |
+| Celular 360x640 e 390x844 | aviso, conferir e código inteiros | igual |
+
+   O leitor leu o código nas 23 medições paradas (com a chave do banco e com a guardada) e nas 9 em que a internet
+   volta com o código na tela. Nestas, em 625 px de altura, o código anda 1 px; nas telas com folga ele sobe o lugar
+   do aviso que sumiu (até 49 px em 1920x1080) e continua inteiro.
+9. **Um 502 tirava o QR Code da tela.** Erro sem código do banco é o caminho até ele que falhou (502, 504): a chave
+   que já está na tela fica, e sem nenhuma vale a guardada. Só a recusa com código do banco tira na hora.
+
+**Critérios novos**
+
+30. O rebaixado e o desligado, com o token de administrador ainda valendo, não criam, não mudam nem excluem usuário
+    nenhum, nem a própria conta, e não chegam à chave Pix; o token seguinte vem sem o cargo. Prova: blocos 2, 3 e 7
+    do cenário 134, que também mostra o caminho inteiro passando quando as três travas são tiradas.
+31. Quem podia continua podendo: o administrador ativo cadastra, edita, desliga, exclui e muda a própria linha; o
+    super-admin, o servidor, o provisionamento, o cadastro pelo site e a `manage-user` seguem; outro
+    estabelecimento, gerente, caixa, garçom e visitante são recusados. Prova: blocos 1, 4, 5 e 6 do cenário 134 e o
+    guarda `usuariosSoAdminAtivoSqlGuard.test.js`, com sete mutações.
+32. O registro mostra a conta que trocou a chave, com o nome e o usuário de hoje, e avisa quando na hora era outro ou
+    quando a conta saiu. Prova: "quem trocou é a conta ...", "a conta que não existe mais ..." (regras), "cada
+    mudança vem com o nome e o usuário de hoje ..." (dados), "quem trocou aparece com o nome de hoje ..." (tela) e a
+    conferência nova do bloco 1 do cenário 130, com a conta achada depois de trocar o nome e o usuário.
+33. Leitura vazia de quem não podia ler não vira "sem chave" nem apaga a cópia, e quem não tem chave guardada não vê
+    recado de carregando. Prova: "resposta vazia com ..." (quatro logins), "outra aba trocou o login no meio ...",
+    "quem não lê a chave (garçom ...)", "quem leu não podia ler ..." e "com a rede lenta e sem chave guardada, cobra
+    como sempre, sem recado".
+34. A mudança da chave aparece em Relatórios, Logs, como Configurações. Prova: `apoio.test.jsx`.
+35. O teste do cadastro serve para quem está no celular. Prova: a frase inteira em "cadastra: confere, mostra o QR
+    Code de teste ...".
+36. Com a rede parada, a leitura da chave e a do registro desistem em 6 segundos, como falha de rede. Prova: "com a
+    rede parada, a leitura d... desiste em poucos segundos" (as duas) e a medição do ponto 7.
+37. O aviso da chave guardada aparece inteiro junto do código em toda tela da tabela, e quando a internet volta o
+    código continua inteiro e legível. Prova: a tabela e "em tela baixa do caixa, o aviso da chave guardada vira uma frase
+    curta ...", que guarda as regras de estilo.
+38. Com a chave na tela, 502 e 504 não tiram o QR Code, e a recusa do banco tira. Prova: "a internet volta e a
+    leitura dá 502 ...", "erro sem código ..." (três casos) e "a internet volta e o banco recusa a leitura ...".
+
+**Casos-limite e resíduos**
+- **O token antigo ainda vale até expirar (até uma hora) para o que confere só o cargo dele**, como a `config`. Isso
+  é de antes e não mudou: o que acaba é a possibilidade de recuperar o cargo e de mexer em usuários.
+- **Uma única gravação que rebaixa a si mesmo e a outras pessoas** para na própria linha, porque a partir dali quem
+  grava já não é administrador. As telas gravam uma pessoa por vez.
+- **Sem saber o estabelecimento da tela** (a carga inicial falhou), o cadastro diz que não deu para ler, em vez de
+  oferecer o cadastro. Recarregar resolve.
+- **Navegador antigo, sem `:has()` no estilo:** o texto do cabeçalho não some, e em tela baixa o aviso pode ficar em
+  parte fora da vista, como era.
+
+**Arquivos novos:** `supabase/migrations/20270304_so_admin_ativo_mexe_em_usuarios.sql`,
+`scripts/cenarios-banco/134-so-admin-ativo-mexe-em-usuarios.sql`, `src/lib/usuariosSoAdminAtivoSqlGuard.test.js` e
+`src/features/relatorios/desktop/apoio.test.jsx`. **Vistos falhando antes:** os testes novos rodaram contra o código
+do ajuste 1, e 30 falharam, mais o guarda, sem a migration: os de tela, de leitura e de gancho pelo defeito descrito,
+e os de função nova porque ela não existia. O cenário 134 rodou num banco sem a 20270304 e falhou em "o rebaixado não
+volta a própria linha para administrador (o defeito)". Contra a migration mudada, ele pega a função com STABLE e a
+função sem conferir `active`. Passaram desde o início, como guardas: os rótulos de sempre nos Logs e "o banco recusa a
+leitura, com código".
+
+**Resultado:** 9 de 9 critérios novos em sim, 35 testes novos; `npm test` 566 arquivos e 8544 testes (um, de
+`src/context`, estourou o tempo com a máquina cheia e passou sozinho); lint sem erro e build limpo; `npm run cenarios-banco`
+1955 conferências, 0 falhas (51 do cenário 134), com a 20270304 aplicando duas vezes. Nada foi aplicado em produção.
