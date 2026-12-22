@@ -4,7 +4,8 @@ import { ehGerencia } from "@/constants/roles";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { salvarTaxa } from "@/features/financeiro/dados/taxas";
 import {
-  conferirTaxa, consequenciaDoInicio, formatarTaxa, quandoCai, recusaDaTaxa, situacaoDaForma, sugestaoDeDias,
+  avisoSemMudanca, conferirTaxa, consequenciaDoInicio, dicaDoDia, efeitoDeSalvar, formatarTaxa, quandoCai, recusaDaTaxa,
+  situacaoDaForma, sugestaoDeDias,
 } from "@/features/financeiro/regras/cadastroTaxa";
 import { faixasPorForma, formasParaTaxa } from "@/features/financeiro/regras/taxas";
 import { hojeLocalISO } from "@/utils/datas";
@@ -17,13 +18,13 @@ import { useTaxasPagamento } from "./useTaxasPagamento";
  */
 export function useCadastroTaxas() {
   const { currentUser } = useSessao();
-  const { aindaComQuemPediu } = useOffline();
+  const { aindaComQuemPediu, redeOnline } = useOffline();
   const { meiosPagamento, metodosCustom } = useConfig();
-  const { estado, linhas, estabelecimento, carregar, tentarDeNovo } = useTaxasPagamento();
+  const { estado, linhas, estabelecimento, semEstabelecimento, carregar, tentarDeNovo } = useTaxasPagamento();
   const [aberto, setForm] = useState(null); // null: não está editando
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
-  const [aviso, setAviso] = useState("");
+  const [aviso, setAviso] = useState(null); // { texto, salvou }
 
   const hoje = hojeLocalISO();
   const faixas = faixasPorForma(linhas);
@@ -38,11 +39,14 @@ export function useCadastroTaxas() {
   const form = formas.some((f) => f.id === aberto?.metodo) ? aberto : null;
   const faixasDoForm = faixas[form?.metodo] ?? [];
   const { dados, erros } = form ? conferirTaxa(form, hoje) : { dados: null, erros: {} };
+  const escolha = form && !erros.desde ? { faixas: faixasDoForm, hoje, desde: form.desde, anteriores: form.anteriores, dados } : null;
+  // Salvar o que já vale não mudaria nada: a tela diz isso antes, em vez de depois.
+  const podeSalvar = Boolean(dados) && efeitoDeSalvar(escolha) !== "igual";
 
   const editar = ({ id, label, atual, proximas }) => {
     const base = atual ?? proximas[0];
     setErro("");
-    setAviso("");
+    setAviso(null);
     setForm({
       metodo: id,
       label,
@@ -62,30 +66,37 @@ export function useCadastroTaxas() {
     setForm((f) => ({ ...f, ...parte }));
   };
 
-  // Só diz que salvou quando o banco confirma, e relê: a tela mostra o que ficou lá.
+  // Só diz que salvou quando o banco confirma que mudou, e relê: a tela mostra o que
+  // ficou lá.
   const salvar = async () => {
-    if (!dados || salvando) return;
+    if (!podeSalvar || salvando) return;
     setSalvando(true);
     setErro("");
-    const { error } = await (async () => salvarTaxa({ estabelecimento, metodo: form.metodo, ...dados }))().catch((falha) => ({ error: falha }));
+    const { data, error } = await (async () => salvarTaxa({ estabelecimento, metodo: form.metodo, ...dados }))().catch((falha) => ({ error: falha }));
     const recusa = recusaDaTaxa(error);
     if (recusa) setErro(recusa);
     else {
-      if (aindaComQuemPediu()) {
+      const mudou = data?.mudou !== false;
+      if (mudou && aindaComQuemPediu()) {
         logAction(currentUser?.username, "config:taxa_pagamento", {
           msg: `Taxa de ${form.label}: ${formatarTaxa(dados.taxa)}, cai ${quandoCai(dados.dias)}`, name: currentUser?.name, role: currentUser?.role,
         });
       }
       await carregar();
       setForm(null);
-      setAviso(`Taxa de ${form.label} salva.`);
+      setAviso({
+        salvou: mudou,
+        texto: mudou ? `Taxa de ${form.label} salva.` : avisoSemMudanca({ ...dados, label: form.label, valeDesde: data.vale_desde, hoje }),
+      });
     }
     setSalvando(false);
   };
 
   return {
-    estado, formas, podeMudar: ehGerencia(currentUser), primeira: faixasDoForm.length === 0, form, dados, erros,
-    consequencia: form && !erros.desde ? consequenciaDoInicio({ ...form, faixas: faixasDoForm, hoje }) : "",
+    estado, semEstabelecimento, online: redeOnline !== false,
+    formas, podeMudar: ehGerencia(currentUser), primeira: faixasDoForm.length === 0, form, dados, erros, podeSalvar,
+    consequencia: escolha ? consequenciaDoInicio(escolha) : "",
+    dica: escolha ? dicaDoDia(escolha) : "",
     hoje, salvando, erro, aviso, editar, cancelar, mudar, salvar, tentarDeNovo,
   };
 }

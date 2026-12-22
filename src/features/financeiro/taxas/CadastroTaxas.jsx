@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LuCircleCheck, LuPercent } from "react-icons/lu";
+import { LuCircleCheck, LuInfo, LuPercent } from "react-icons/lu";
 import { useCadastroTaxas } from "@/features/financeiro/hooks/useCadastroTaxas";
 import { formatarTaxa, PRIMEIRO_DIA, quandoCai, TAXA_AINDA_NAO, ultimoDiaDeInicio } from "@/features/financeiro/regras/cadastroTaxa";
 import { formatarReais } from "@/lib/dinheiro";
@@ -14,15 +14,17 @@ const fraseTaxa = ({ taxa, dias }) => `${formatarTaxa(taxa)} de taxa, cai ${quan
  *
  * Por que é intuitivo: cada forma é uma linha que já diz a situação dela em
  * português, com um botão só. Ao digitar, a tela traduz a taxa para uma venda de
- * R$ 100,00, que é como o dono pensa, e diz o que a escolha faz com o lucro dos
- * meses passados antes de salvar, e não depois.
+ * R$ 100,00, que é como o dono pensa, e diz antes de salvar, e não depois, o que a
+ * escolha faz com o lucro dos meses passados e com a mudança que já está marcada. O
+ * que não mudaria nada nem chega a ser salvo: a tela diz desde quando aquilo já vale.
  *
  * @param {{ onEditando?: (editando: boolean) => void }} p a tela em volta
  *   esconde o próprio "Salvar" enquanto uma taxa é editada: um botão de salvar só
  */
 export default function CadastroTaxas({ onEditando }) {
   const {
-    estado, formas, podeMudar, primeira, form, dados, erros, consequencia, hoje, salvando, erro, aviso,
+    estado, semEstabelecimento, online, formas, podeMudar, primeira, form, dados, erros, podeSalvar, consequencia, dica,
+    hoje, salvando, erro, aviso,
     editar, cancelar, mudar, salvar, tentarDeNovo,
   } = useCadastroTaxas();
   const [saiuDe, setSaiuDe] = useState({}); // campos já visitados: só neles o erro aparece
@@ -85,6 +87,7 @@ export default function CadastroTaxas({ onEditando }) {
         </div>
       )}
       {consequencia && <p className="cadastro-taxas__consequencia">{consequencia}</p>}
+      {dica && <p className="cadastro-taxas__exemplo">{dica}</p>}
 
       {dados && (
         <p className="cadastro-taxas__exemplo">
@@ -94,7 +97,7 @@ export default function CadastroTaxas({ onEditando }) {
       {erro && <p className="cadastro-taxas__erro" role="alert">{erro}</p>}
       <div className="cadastro-taxas__acoes">
         <button type="button" className="cadastro-taxas__btn" onClick={cancelar} disabled={salvando}>Cancelar</button>
-        <button type="submit" className="cadastro-taxas__btn cadastro-taxas__btn--principal" disabled={!dados || salvando}>
+        <button type="submit" className="cadastro-taxas__btn cadastro-taxas__btn--principal" disabled={!podeSalvar || salvando}>
           {salvando ? "Salvando..." : "Salvar taxa"}
         </button>
       </div>
@@ -112,7 +115,16 @@ export default function CadastroTaxas({ onEditando }) {
       {estado === "carregando" && <p className="cadastro-taxas__dica" role="status">Carregando as taxas...</p>}
       {estado === "sem_acesso" && <p className="cadastro-taxas__dica">Só o gerente e o administrador veem e mudam as taxas.</p>}
       {estado === "ainda_nao" && <p className="cadastro-taxas__dica">{TAXA_AINDA_NAO}</p>}
-      {estado === "erro" && (
+      {estado === "erro" && semEstabelecimento && (
+        <div className="cadastro-taxas__acoes">
+          <p className="cadastro-taxas__erro" role="alert">
+            O sistema não conseguiu abrir os dados do estabelecimento, então as taxas não carregaram.{" "}
+            {online ? "Recarregue para buscar." : "Sem internet agora. Quando ela voltar, recarregue."}
+          </p>
+          <button type="button" className="cadastro-taxas__btn" onClick={() => window.location.reload()} disabled={!online}>Recarregar</button>
+        </div>
+      )}
+      {estado === "erro" && !semEstabelecimento && (
         <div className="cadastro-taxas__acoes">
           <p className="cadastro-taxas__erro" role="alert">Não deu para ler as taxas. Confira a internet e tente de novo.</p>
           <button type="button" className="cadastro-taxas__btn" onClick={tentarDeNovo}>Tentar de novo</button>
@@ -154,7 +166,11 @@ export default function CadastroTaxas({ onEditando }) {
           ))}
         </ul>
       )}
-      {aviso && <p className="cadastro-taxas__ok" role="status"><LuCircleCheck aria-hidden="true" /> <span>{aviso}</span></p>}
+      {aviso && (
+        <p className={`cadastro-taxas__aviso${aviso.salvou ? " cadastro-taxas__aviso--salvou" : ""}`} role="status">
+          {aviso.salvou ? <LuCircleCheck aria-hidden="true" /> : <LuInfo aria-hidden="true" />} <span>{aviso.texto}</span>
+        </p>
+      )}
       {estado === "pronto" && (
         <p className="cadastro-taxas__dica">
           Se você já lança a taxa da maquininha como despesa no Financeiro, escolha um jeito só, para ela não sair do lucro duas vezes.

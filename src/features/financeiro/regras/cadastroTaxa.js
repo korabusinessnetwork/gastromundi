@@ -4,7 +4,7 @@
 
 import { rotuloDiaBR } from "@/utils/datas";
 import { isErroDeRede } from "@/lib/offline/rede";
-import { DIAS_MAXIMO, faixaDoDia, somarDias } from "./taxas";
+import { DIAS_MAXIMO, faixaDoDia, listaEmFrase, somarDias } from "./taxas";
 
 /** O dia de início mais antigo aceito: só para pegar ano digitado errado. */
 export const PRIMEIRO_DIA = "2020-01-01";
@@ -64,26 +64,104 @@ export function situacaoDaForma(faixas, hoje) {
 }
 
 /**
- * O que a escolha do dia faz com o lucro que o dono já viu, dito antes de salvar.
+ * O que está no formulário, contra o que já está salvo: o que a
+ * salvar_taxa_pagamento vai fazer com isto.
  *
- * @param {{ faixas: import("./taxas").Faixa[], hoje: string, desde: string, anteriores?: boolean|null }} p
+ * @typedef {{ faixas: import("./taxas").Faixa[], hoje: string, desde: string, anteriores?: boolean|null, dados?: {taxa: number, dias: number}|null }} Escolha
+ *   `dados` é a taxa e o prazo já conferidos, ou null com o campo pela metade
+ * @param {Escolha} p
+ * @returns {"mudar"|"igual"|"adiar"} `igual`: já é a última e já vale nesse dia, nada
+ *   muda; `adiar`: é a que está marcada para depois, com um dia mais para a frente
+ */
+export function efeitoDeSalvar({ faixas, hoje, desde, dados }) {
+  const ultima = faixas.at(-1);
+  const mesma = Boolean(dados && ultima) && ultima.taxa === dados.taxa && ultima.dias === dados.dias;
+  if (!mesma || (ultima.desde ?? "") > desde) return "mudar";
+  // Só adia se existe uma taxa de antes, para valer até lá.
+  return ultima.desde > hoje && desde > ultima.desde && faixas.length > 1 ? "adiar" : "igual";
+}
+
+/** "já vale desde 10/12/2026", "já está marcada para 01/01/2027" ou "já vale para todas as vendas". */
+const desdeQuando = (dia, hoje) => {
+  if (!dia) return "já vale para todas as vendas";
+  return dia > hoje ? `já está marcada para ${rotuloDiaBR(dia)}` : `já vale desde ${rotuloDiaBR(dia)}`;
+};
+
+// O que vale até o dia escolhido, que ainda vai chegar: a de agora e, depois dela,
+// as que já estão marcadas para antes desse dia, que salvar não cancela.
+function ateLa(faixas, hoje, desde) {
+  const marcadas = faixas.filter((f) => f.desde > hoje && f.desde < desde);
+  const vesperaDa = (i) => rotuloDiaBR(somarDias(marcadas[i]?.desde ?? desde, -1));
+  return [
+    `Até ${vesperaDa(0)} continua valendo a taxa de agora.`,
+    ...marcadas.map((f, i) => `De ${rotuloDiaBR(f.desde)} a ${vesperaDa(i + 1)} vale a de ${formatarTaxa(f.taxa)}, que já está marcada.`),
+  ];
+}
+
+/**
+ * O que a escolha faz com o lucro que o dono já viu e com o que já está marcado,
+ * dito antes de salvar.
+ *
+ * @param {Escolha} p
  * @returns {string} vazio enquanto a pergunta da primeira taxa não foi respondida
  */
-export function consequenciaDoInicio({ faixas, hoje, desde, anteriores = false }) {
+export function consequenciaDoInicio({ faixas, hoje, desde, anteriores = false, dados = null }) {
   if (anteriores === null) return "";
   if (anteriores) return "O lucro dos meses passados também fica menor, já com esta taxa descontada.";
   if (faixas.length === 0) return "As vendas de antes continuam sem desconto no lucro.";
+  const ultima = faixas.at(-1);
+  const efeito = efeitoDeSalvar({ faixas, hoje, desde, dados });
+  if (efeito === "igual") {
+    const jaVale = `Esta taxa ${desdeQuando(ultima.desde, hoje)}`;
+    if (!ultima.desde) return `${jaVale}, as de antes também. Para salvar, mude a taxa ou o prazo.`;
+    if (ultima.desde > hoje) return `${jaVale}. Para salvar, mude a taxa, o prazo ou o dia.`;
+    return `${jaVale}. Para salvar, mude a taxa ou o prazo, ou escolha um dia antes de ${rotuloDiaBR(ultima.desde)}.`;
+  }
+  if (efeito === "adiar") {
+    return [`A mudança marcada para ${rotuloDiaBR(ultima.desde)} fica para ${rotuloDiaBR(desde)}.`, ...ateLa(faixas.slice(0, -1), hoje, desde)].join(" ");
+  }
   const frases = [];
   if (desde === hoje) frases.push("As vendas de antes de hoje ficam como estão, e o lucro dos meses passados não muda.");
-  else if (desde > hoje) frases.push(`Até ${rotuloDiaBR(desde)} continua valendo a taxa de agora.`);
+  else if (desde > hoje) frases.push(...ateLa(faixas, hoje, desde));
   else {
     frases.push(`As vendas de ${rotuloDiaBR(desde)} até hoje também passam a usar esta taxa, e o lucro desses dias muda.`);
     if (desde.slice(0, 7) < hoje.slice(0, 7)) frases.push("Isso muda o lucro de meses que já passaram.");
   }
-  const marcada = faixas.find((f) => f.desde > hoje && f.desde >= desde);
-  if (marcada) frases.push(`A mudança marcada para ${rotuloDiaBR(marcada.desde)} deixa de valer.`);
+  const caem = faixas.filter((f) => f.desde > hoje && f.desde >= desde).map((f) => rotuloDiaBR(f.desde));
+  if (caem.length === 1) frases.push(`A mudança marcada para ${caem[0]} deixa de valer.`);
+  if (caem.length > 1) frases.push(`As mudanças marcadas para ${listaEmFrase(caem)} deixam de valer.`);
   return frases.join(" ");
 }
+
+/**
+ * Como chegar no que a escolha de agora não faz: corrigir as vendas de antes,
+ * começar mais tarde uma taxa que já vale, ou cancelar o que está marcado.
+ *
+ * @param {Escolha} p
+ * @returns {string} vazio quando não há o que ensinar
+ */
+export function dicaDoDia({ faixas, hoje, desde, dados }) {
+  const ultima = faixas.at(-1);
+  if (!ultima) return "";
+  const efeito = efeitoDeSalvar({ faixas, hoje, desde, dados });
+  if (efeito === "igual") {
+    if (ultima.desde > hoje) return "";
+    const antes = faixas.at(-2) ?? { taxa: 0, dias: ultima.dias }; // sem taxa antes é o mesmo que 0
+    return `Se ela devia começar mais tarde, salve primeiro a taxa de ${formatarTaxa(antes.taxa)}, com o dinheiro caindo ${quandoCai(antes.dias)}, a partir de ${rotuloDiaBR(ultima.desde ?? PRIMEIRO_DIA)}. Depois salve esta no dia certo.`;
+  }
+  if (efeito === "adiar") return "";
+  if (desde === hoje) return "Para corrigir também as vendas de antes, escolha um dia que já passou.";
+  return faixas.some((f) => f.desde > hoje && f.desde < desde) ? "Para cancelar o que já está marcado, salve primeiro a taxa de agora a partir de hoje." : "";
+}
+
+/**
+ * O banco respondeu que nada mudou: outra pessoa já tinha salvo, ou a resposta do
+ * primeiro toque se perdeu. `valeDesde` é o dia que ele devolveu, o que vale.
+ *
+ * @param {{ label: string, taxa: number, dias: number, valeDesde: string|null, hoje: string }} p
+ */
+export const avisoSemMudanca = ({ label, taxa, dias, valeDesde, hoje }) =>
+  `Nada foi alterado: a taxa de ${label} de ${formatarTaxa(taxa)}, com o dinheiro caindo ${quandoCai(dias)}, ${desdeQuando(valeDesde, hoje)}.`;
 
 export const TAXA_AINDA_NAO = "O cadastro das taxas ainda não está disponível. Tente de novo mais tarde.";
 export const TAXA_SEM_CONFIRMACAO = "Não deu para confirmar se a taxa foi salva. Confira a internet e tente de novo.";

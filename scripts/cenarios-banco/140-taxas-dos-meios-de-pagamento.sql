@@ -14,7 +14,10 @@
 --      acesso aberta por engano (a RESTRICTIVE segura), e o login de quem mudou
 --      não sai do banco;
 --   7. com a mensalidade vencida, não lê nem muda;
---   8. a mesma taxa salva duas vezes ao mesmo tempo vira uma linha só.
+--   8. a mesma taxa salva duas vezes ao mesmo tempo vira uma linha só;
+--   9. a mesma taxa com um dia mais para a frente adia a que está marcada, e até lá
+--      vale a de antes; outra taxa não cancela a marcada; e, quando nada muda, a
+--      resposta diz desde quando a taxa já vale (ajuste 1 da revisão).
 -- Qual taxa vale em cada dia é conta do app (regras/taxas.test.js).
 -- A 20270310 aplicar duas vezes é conferido no fim do rodar.sh.
 \set ON_ERROR_STOP 1
@@ -57,7 +60,13 @@ END $$;
 CREATE OR REPLACE FUNCTION teste.barrado140(p_resposta jsonb) RETURNS boolean LANGUAGE sql AS $$
   SELECT p_resposta ->> 'erro' = '42501 Só o gerente ou o administrador pode mudar as taxas.';
 $$;
-GRANT EXECUTE ON FUNCTION teste.como_funcionario140(text, uuid, uuid), teste.salvar140(text, numeric, integer, date, boolean, uuid),
+-- A taxa e o prazo que valem num dia da loja A: a última salva que já começou.
+CREATE OR REPLACE FUNCTION teste.no_dia140(p_metodo text, p_dia date) RETURNS text LANGUAGE sql AS $$
+  SELECT taxa || ' ' || dias FROM public.taxas_pagamento
+   WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001' AND metodo = p_metodo AND COALESCE(vale_desde, '-infinity') <= p_dia
+   ORDER BY id DESC LIMIT 1;
+$$;
+GRANT EXECUTE ON FUNCTION teste.no_dia140(text, date), teste.como_funcionario140(text, uuid, uuid), teste.salvar140(text, numeric, integer, date, boolean, uuid),
   teste.tenta140(text), teste.barrado140(jsonb) TO anon, authenticated;
 
 -- Loja A: Ana (admin), Gil (gerente), Carla (caixa), Gabi (garçom), Ivo (gerente
@@ -288,3 +297,56 @@ SELECT teste.dblink_disconnect('um140'), teste.dblink_disconnect('dois140');
 DELETE FROM public.taxas_pagamento;
 DELETE FROM public.users WHERE id BETWEEN 14001 AND 14007;
 DELETE FROM auth.users WHERE id::text LIKE 'c1400000-%';
+
+-- 9. Adiar o que está marcado, e salvar o que já vale.
+SELECT timezone('America/Sao_Paulo', now())::date AS hoje140 \gset
+BEGIN;
+SELECT teste.funcionarios140(), teste.vale140();
+SELECT teste.como_funcionario140('admin', :A, :ANA); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.salvar140('credito', 3.5, 30, NULL, true) ->> 'mudou' = 'true'
+                  AND teste.salvar140('credito', 4, 30, :'hoje140'::date + 10) ->> 'mudou' = 'true', '9. 3,50% agora e 4,00% marcada para daqui a 10 dias');
+SELECT teste.conferir(teste.salvar140('credito', 4, 30, :'hoje140'::date + 40) @> jsonb_build_object('mudou', true, 'vale_desde', :'hoje140'::date + 40),
+  '9. a mesma taxa para daqui a 40 dias é uma mudança');
+SELECT teste.conferir(teste.no_dia140('credito', :'hoje140'::date + 10) = '3.50 30' AND teste.no_dia140('credito', :'hoje140'::date + 39) = '3.50 30'
+                  AND teste.no_dia140('credito', :'hoje140'::date + 40) = '4.00 30' AND teste.no_dia140('credito', '2020-01-01') = '3.50 30',
+  '9. ela fica adiada: até a véspera vale a taxa de antes');
+SELECT teste.conferir((SELECT count(*) = 4 AND bool_and(quem_nome = 'Ana Administradora') FROM (SELECT quem_nome FROM public.taxas_pagamento) t),
+  '9. sem apagar nada: são linhas novas, com quem adiou');
+SELECT teste.conferir(teste.salvar140('credito', 4, 30, :'hoje140'::date + 40) @> jsonb_build_object('mudou', false, 'vale_desde', :'hoje140'::date + 40)
+                  AND (SELECT count(id) = 4 FROM public.taxas_pagamento), '9. salvar de novo, sem saber se entrou, não muda nada');
+-- Taxa diferente num dia depois da marcada: a marcada continua valendo no meio.
+SELECT teste.conferir(teste.salvar140('credito', 5, 30, :'hoje140'::date + 60) ->> 'mudou' = 'true'
+                  AND teste.no_dia140('credito', :'hoje140'::date + 39) = '3.50 30' AND teste.no_dia140('credito', :'hoje140'::date + 40) = '4.00 30'
+                  AND teste.no_dia140('credito', :'hoje140'::date + 59) = '4.00 30' AND teste.no_dia140('credito', :'hoje140'::date + 60) = '5.00 30',
+  '9. outra taxa num dia mais para a frente não cancela a que já está marcada');
+SELECT teste.conferir(teste.salvar140('credito', 5, 30, :'hoje140'::date + 80) ->> 'mudou' = 'true'
+                  AND teste.no_dia140('credito', :'hoje140'::date + 39) = '3.50 30' AND teste.no_dia140('credito', :'hoje140'::date + 79) = '4.00 30'
+                  AND teste.no_dia140('credito', :'hoje140'::date + 80) = '5.00 30', '9. e adiar a segunda não mexe na primeira');
+SELECT teste.conferir(teste.salvar140('credito', 3.5, 30) @> '{"mudou": true, "vale_desde": null}' AND teste.no_dia140('credito', :'hoje140'::date + 300) = '3.50 30',
+  '9. salvar a taxa de agora a partir de hoje cancela tudo o que estava marcado, e ela segue valendo desde sempre');
+-- A marcada volta a ser a mesma por outro caminho, e adiar continua valendo desde o começo dela.
+SELECT teste.conferir(teste.salvar140('pix', 1, 0, NULL, true) ->> 'mudou' = 'true' AND teste.salvar140('pix', 2, 0, :'hoje140'::date + 10) ->> 'mudou' = 'true'
+                  AND teste.salvar140('pix', 3, 0, :'hoje140'::date + 20) ->> 'mudou' = 'true'
+                  AND teste.salvar140('pix', 2, 0, :'hoje140'::date + 20) @> jsonb_build_object('mudou', true, 'vale_desde', :'hoje140'::date + 10),
+  '9. trocar a segunda marcada pela taxa da primeira é a primeira que continua, e a resposta diz o dia dela');
+SELECT teste.conferir(teste.salvar140('pix', 2, 0, :'hoje140'::date + 30) ->> 'mudou' = 'true' AND teste.no_dia140('pix', :'hoje140'::date + 10) = '1.00 0'
+                  AND teste.no_dia140('pix', :'hoje140'::date + 29) = '1.00 0' AND teste.no_dia140('pix', :'hoje140'::date + 30) = '2.00 0',
+  '9. e adiar essa vale desde o começo dela');
+-- O que já vale não é adiado: nada muda, e a resposta diz desde quando.
+SELECT teste.conferir(teste.salvar140('debito', 1, 1, NULL, true) ->> 'mudou' = 'true' AND teste.salvar140('debito', 1, 1, :'hoje140'::date + 5) @> '{"mudou": false, "vale_desde": null}',
+  '9. a taxa que vale para todas as vendas não muda com um dia mais para a frente, e a resposta diz que vale para todas');
+-- O jeito que a tela ensina de desfazer o "também as vendas anteriores" respondido por engano.
+SELECT teste.conferir(teste.salvar140('debito', 0, 1, '2020-01-01') ->> 'mudou' = 'true' AND teste.salvar140('debito', 1, 1) ->> 'mudou' = 'true'
+                  AND teste.no_dia140('debito', :'hoje140'::date - 1) = '0.00 1' AND teste.no_dia140('debito', :'hoje140') = '1.00 1',
+  '9. salvar 0 desde 2020 e depois a taxa a partir de hoje tira o desconto das vendas de antes');
+SELECT teste.conferir(teste.salvar140('debito', 2, 1, :'hoje140'::date - 10) ->> 'mudou' = 'true'
+                  AND teste.salvar140('debito', 2, 1) @> jsonb_build_object('mudou', false, 'vale_desde', :'hoje140'::date - 10)
+                  AND teste.salvar140('debito', 2, 1, :'hoje140'::date + 5) @> jsonb_build_object('mudou', false, 'vale_desde', :'hoje140'::date - 10),
+  '9. nem a que já começou: a resposta diz o dia em que ela começou, e não o que foi pedido');
+SELECT teste.conferir(teste.salvar140('debito', 4, 1, :'hoje140') ->> 'mudou' = 'true'
+                  AND teste.salvar140('debito', 4, 1, :'hoje140'::date + 5) @> jsonb_build_object('mudou', false, 'vale_desde', :'hoje140'::date), '9. nem a que começa hoje');
+SELECT teste.conferir(teste.salvar140('custom_vale_140', 6, 30, :'hoje140'::date + 10) ->> 'mudou' = 'true'
+                  AND teste.salvar140('custom_vale_140', 6, 30, :'hoje140'::date + 20) @> jsonb_build_object('mudou', false, 'vale_desde', :'hoje140'::date + 10),
+  '9. sem taxa de antes para voltar a valer, a marcada fica como está, e a resposta diz o dia dela');
+RESET ROLE;
+ROLLBACK;

@@ -29,7 +29,9 @@
 --   4. salvar_taxa_pagamento(...): a única que grava. Recebe o estabelecimento da
 --      tela e recusa se o login do navegador for de outro (outra aba entrou em
 --      outra loja). Sem dia escolhido, vale a partir de hoje no fuso do
---      estabelecimento, pela hora do servidor. A mesma taxa de novo não vira linha.
+--      estabelecimento, pela hora do servidor. A mesma taxa de novo não vira
+--      linha, e a resposta diz desde quando ela já vale. A mesma taxa com um dia
+--      depois do marcado adia a mudança: até lá volta a valer a de antes.
 --
 -- Só leitura para o dinheiro: nada aqui cria lançamento nem mexe em venda.
 --
@@ -156,6 +158,7 @@ DECLARE
   v_fuso   text;
   v_hoje   date;
   v_desde  date;
+  v_comeco date;
   v_ultima public.taxas_pagamento%ROWTYPE;
   v_mudou  boolean;
 BEGIN
@@ -209,9 +212,31 @@ BEGIN
     OR (v_ultima.taxa, v_ultima.dias) IS DISTINCT FROM (p_taxa, p_dias)
     OR COALESCE(v_ultima.vale_desde, '-infinity'::date) > COALESCE(v_desde, '-infinity'::date);
 
+  -- A não ser que ela ainda esteja marcada para depois: um dia mais para a frente
+  -- é adiar. A que valia na véspera é salva de novo, igual, e cancela a marcada.
+  IF NOT v_mudou AND v_ultima.vale_desde > v_hoje AND v_desde > v_ultima.vale_desde THEN
+    INSERT INTO public.taxas_pagamento (tenant_id, metodo, taxa, dias, vale_desde, quem, quem_nome, quem_auth)
+    SELECT v_tenant, p_metodo, t.taxa, t.dias, t.vale_desde, v_quem.quem, v_quem.quem_nome, auth.uid()
+      FROM public.taxas_pagamento t
+     WHERE t.tenant_id = v_tenant AND t.metodo = p_metodo
+       AND COALESCE(t.vale_desde, '-infinity'::date) < v_ultima.vale_desde
+     ORDER BY t.id DESC LIMIT 1;
+    v_mudou := FOUND;  -- sem nenhuma antes, não há o que valer até lá
+  END IF;
+
   IF v_mudou THEN
+    -- Se a da véspera já é esta mesma, ela só continua, do dia em que começou: o
+    -- vale_desde da última é sempre o começo de verdade dela.
+    SELECT CASE WHEN (t.taxa, t.dias) = (p_taxa, p_dias) THEN t.vale_desde ELSE v_desde END INTO v_comeco
+      FROM public.taxas_pagamento t
+     WHERE t.tenant_id = v_tenant AND t.metodo = p_metodo
+       AND COALESCE(t.vale_desde, '-infinity'::date) < v_desde
+     ORDER BY t.id DESC LIMIT 1;
+    IF FOUND THEN v_desde := v_comeco; END IF;
     INSERT INTO public.taxas_pagamento (tenant_id, metodo, taxa, dias, vale_desde, quem, quem_nome, quem_auth)
     VALUES (v_tenant, p_metodo, p_taxa, p_dias, v_desde, v_quem.quem, v_quem.quem_nome, auth.uid());
+  ELSE
+    v_desde := v_ultima.vale_desde;
   END IF;
 
   RETURN json_build_object('mudou', v_mudou, 'metodo', p_metodo, 'taxa', p_taxa, 'dias', p_dias, 'vale_desde', v_desde);

@@ -524,6 +524,21 @@ describe("FinanceiroView, taxas das maquininhas", () => {
     await waitFor(() => expect(card(COM_TAXAS)).toBe("R$ 66,50"));
   });
 
+  it("sem saber qual é o estabelecimento, tentar de novo daria o mesmo erro: oferece Recarregar", async () => {
+    await abrir({ sales: [venda("2026-12-10T18:00:00Z", 100, no("credito", 100))], app: { tenant: null } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("O sistema não conseguiu abrir os dados do estabelecimento, então as taxas das maquininhas não carregaram e o lucro não pode ser calculado agora. Recarregue para buscar.");
+    expect(screen.getByRole("button", { name: "Recarregar" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(card("Lucro (as taxas das maquininhas não carregaram)")).toBe("—");
+  });
+
+  it("nenhuma taxa cadastrada e só venda em forma fora das ativas: o quadro diz qual é, e não fica vazio", async () => {
+    await abrir({ sales: [venda("2026-12-10T18:00:00Z", 100, no("cartao", 100))] });
+    expect(bloco(TAXAS)).toHaveTextContent("Cartão, com R$ 100,00 em vendas, não está mais nas formas de pagamento ativas e conta sem desconto.");
+    expect(screen.queryByRole("button", { name: "Cadastrar taxas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ver por forma de pagamento" })).toBeNull();
+  });
+
   it("banco ainda sem as taxas: tudo como antes, sem bloco nem aviso", async () => {
     await abrir({ erroTaxas: { code: "PGRST205", message: "não existe" }, sales: [venda("2026-12-10T18:00:00Z", 100, no("credito", 100))] });
     expect(card("Lucro (vendas − custo das fichas − saídas pagas)")).toBe("R$ 70,00");

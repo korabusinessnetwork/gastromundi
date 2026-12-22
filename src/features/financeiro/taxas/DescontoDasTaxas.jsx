@@ -12,14 +12,19 @@ const somar = (lista) => lista.reduce((s, { vendido }) => s + vendido, 0);
  * Quanto as maquininhas descontam das vendas do período, sempre dito como
  * estimativa, com o detalhe por forma de pagamento ao tocar. A forma sem taxa
  * aparece pelo nome, fora do detalhe, porque é ela que deixa o lucro maior do que
- * o real.
+ * o real. Sem nenhuma taxa cadastrada não há detalhe para abrir, e a forma que saiu
+ * das ativas também aparece direto.
  */
-export default function DescontoDasTaxas({ taxas, temCadastro, formasAtivas, rotulos, onCadastrar, comoCadastrar }) {
+export default function DescontoDasTaxas({ taxas, temCadastro, formasAtivas, rotulos, mostraLucro, onCadastrar, comoCadastrar }) {
   const [aberto, setAberto] = useState(false);
   const nome = (metodo) => rotuloMetodo(metodo, rotulos);
   const deAntes = taxas.semTaxa.filter((s) => s.valeDesde);
   const semCadastro = taxas.semTaxa.filter((s) => !s.valeDesde && formasAtivas.includes(s.metodo));
-  const foraDasAtivas = taxas.semTaxa.filter((s) => !s.valeDesde && !formasAtivas.includes(s.metodo));
+  const foraDasAtivas = taxas.semTaxa.filter((s) => !s.valeDesde && !formasAtivas.includes(s.metodo)).map((s) => (
+    <p key={s.metodo} className="taxas-fin__nota">
+      {nome(s.metodo)}, com {formatarReais(s.vendido)} em vendas, não está mais nas formas de pagamento ativas e conta sem desconto.
+    </p>
+  ));
 
   return (
     <section className="taxas-fin__bloco" aria-label="Taxas das maquininhas (estimativa)">
@@ -39,6 +44,7 @@ export default function DescontoDasTaxas({ taxas, temCadastro, formasAtivas, rot
         </div>
       )}
 
+      {!temCadastro && foraDasAtivas}
       {temCadastro && (
         <button type="button" className="taxas-fin__abrir" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
           {aberto ? "Fechar o detalhe" : "Ver por forma de pagamento"} <LuChevronDown aria-hidden="true" />
@@ -61,14 +67,10 @@ export default function DescontoDasTaxas({ taxas, temCadastro, formasAtivas, rot
               As vendas de {nome(s.metodo)} de antes de {rotuloDiaBR(s.valeDesde)}, de {formatarReais(s.vendido)}, contam sem desconto, porque a taxa só vale desse dia em diante.
             </p>
           ))}
-          {foraDasAtivas.map((s) => (
-            <p key={s.metodo} className="taxas-fin__nota">
-              {nome(s.metodo)}, com {formatarReais(s.vendido)} em vendas, não está mais nas formas de pagamento ativas e conta sem desconto.
-            </p>
-          ))}
+          {foraDasAtivas}
           <p className="taxas-fin__nota">
             É uma estimativa, feita com a taxa que você cadastrou. Venda parcelada costuma ter taxa maior, e aqui conta como à
-            vista. Se a taxa também é lançada como despesa, ela sai do lucro duas vezes.
+            vista.{mostraLucro && " Se a taxa também é lançada como despesa, ela sai do lucro duas vezes."}
           </p>
         </>
       )}

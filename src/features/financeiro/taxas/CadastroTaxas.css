@@ -44,13 +44,21 @@
   color: var(--gm-red);
 }
 
-.cadastro-taxas__ok {
+/* O resultado de salvar. Verde só quando mudou mesmo. */
+.cadastro-taxas__aviso {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: var(--fs-base);
   line-height: var(--lh-base);
   font-weight: 600;
+}
+
+.cadastro-taxas__aviso svg {
+  flex-shrink: 0;
+}
+
+.cadastro-taxas__aviso--salvou {
   color: var(--gm-green);
 }
 

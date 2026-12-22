@@ -60,6 +60,15 @@ describe("faixasPorForma, a taxa que vale em cada dia", () => {
     expect(credito).toEqual([{ desde: "2026-12-01", taxa: 3.5, dias: 30 }]);
   });
 
+  it("a mudança adiada: até o dia novo vale a taxa de antes", () => {
+    // 4% marcada para 01/01 e adiada para 01/02: o banco salva de novo a de antes, e depois a nova no dia novo.
+    const { credito } = faixasPorForma([
+      linha(1, "credito", 3.5, 30), linha(2, "credito", 4, 30, "2027-01-01"), linha(3, "credito", 3.5, 30), linha(4, "credito", 4, 30, "2027-02-01"),
+    ]);
+    expect(credito).toEqual([{ desde: null, taxa: 3.5, dias: 30 }, { desde: "2027-02-01", taxa: 4, dias: 30 }]);
+    expect(faixaDoDia(credito, "2027-01-31")).toMatchObject({ taxa: 3.5 });
+  });
+
   it("antes do primeiro dia não há taxa", () => {
     const { credito } = faixasPorForma([linha(1, "credito", 3.5, 30, "2026-12-10")]);
     expect(faixaDoDia(credito, "2026-12-09")).toBeNull();
@@ -114,6 +123,14 @@ describe("calcularTaxas", () => {
       { metodo: "debito", taxa: 5, vendido: 30, desconto: 3 }, // meio centavo sobe: 0,005 vira 0,01
     ]);
     expect(r.desconto).toBe(321);
+  });
+
+  it("conta dividida na mesma forma são cobranças separadas na maquininha, e cada uma arredonda a sua", () => {
+    // 3,55% de 33,33 dá 1,183215: três cobranças de 1,18, e não 3,55 de uma só de 99,99.
+    const emTres = { id: "v", at: "2026-12-10T15:00:00Z", total: 99.99, pagamentos: [33.33, 33.33, 33.33].map((valor) => ({ metodo: "credito", valor })) };
+    const taxas = [linha(1, "credito", 3.55, 30)];
+    expect(calcularTaxas([emTres], taxas).linhas).toEqual([{ metodo: "credito", taxa: 3.55, vendido: 99.99, desconto: 3.54 }]);
+    expect(calcularQuantoVaiCair([emTres], taxas, "2026-12-22").total).toBe(96.45);
   });
 
   it("a conta não erra o meio centavo por causa do ponto flutuante", () => {

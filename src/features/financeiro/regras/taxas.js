@@ -6,7 +6,7 @@
 // a venda parcelada conta como uma parcela só (o caixa não guarda as parcelas).
 
 import { diaLocalISO, fusoDoEstabelecimento } from "@/utils/datas";
-import { totalPorMetodo } from "@/utils/pagamentos";
+import { normalizarPagamentos } from "@/utils/pagamentos";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 
 /**
@@ -93,16 +93,18 @@ export function vendasEntre(vendas, de, ate) {
 
 /**
  * Cada pagamento que passa na maquininha, com a faixa do dia da venda e a taxa já
- * em centavos. Arredonda pagamento por pagamento, como a maquininha, e em
- * inteiros: a soma das partes é sempre o total, sem centavo sobrando.
+ * em centavos. Arredonda pagamento por pagamento, como a maquininha (a conta
+ * dividida em três créditos são três cobranças), e em inteiros: a soma das partes é
+ * sempre o total, sem centavo sobrando.
  */
 function pagamentosNaMaquininha(vendas, faixas) {
   return (vendas ?? []).flatMap((venda) => {
     const dia = !venda || venda.cancelada ? null : diaDaVenda(venda);
     if (dia === null) return [];
-    return Object.entries(totalPorMetodo(venda)).flatMap(([metodo, valor]) => {
-      const vendido = centavos(valor);
-      if (vendido <= 0 || !temTaxa(metodo)) return [];
+    return normalizarPagamentos(venda).flatMap((pagamento) => {
+      const metodo = pagamento?.metodo;
+      const vendido = centavos(pagamento?.valor);
+      if (metodo == null || vendido <= 0 || !temTaxa(metodo)) return [];
       const faixa = faixaDoDia(faixas[metodo], dia);
       const desconto = faixa ? Math.round((vendido * centavos(faixa.taxa)) / 10000) : 0;
       return [{ metodo, dia, vendido, faixa, desconto }];

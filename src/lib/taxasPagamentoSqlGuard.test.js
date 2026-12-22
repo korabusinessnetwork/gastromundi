@@ -13,7 +13,9 @@ import { describe, it, expect } from "vitest";
  *   (token e cadastro), a mensalidade com IS NOT TRUE e o estabelecimento da tela;
  * - cada mudança é linha nova: nada reescreve nem apaga a taxa que valia antes, que
  *   é o que mantém o lucro dos meses passados;
- * - "a partir de hoje" é o hoje do fuso do estabelecimento, pela hora do servidor.
+ * - "a partir de hoje" é o hoje do fuso do estabelecimento, pela hora do servidor;
+ * - quando nada muda, a resposta diz o dia que vale, e não o que foi pedido: é por ela
+ *   que a tela não afirma que salvou. Adiar o que está marcado é uma mudança.
  *
  * Comportamento real em scripts/cenarios-banco/140-taxas-dos-meios-de-pagamento.sql.
  */
@@ -60,6 +62,8 @@ function problemas(sql) {
   const trava = salvar.indexOf("PERFORM pg_advisory_xact_lock(hashtextextended('taxas_pagamento:' || v_tenant::text, 0));");
   if (trava < 0 || salvar.search(/(FROM|INTO) public\.taxas_pagamento\b/) < trava) p.push("compara com a última sem a trava");
   if (/(UPDATE|DELETE FROM|TRUNCATE|ON CONFLICT)/.test(salvar)) p.push("reescreve a taxa que valia antes");
+  if (!/IF NOT v_mudou AND v_ultima\.vale_desde > v_hoje AND v_desde > v_ultima\.vale_desde THEN INSERT INTO/.test(salvar)) p.push("não adia o que está marcado");
+  if (!/ELSE v_desde := v_ultima\.vale_desde; END IF; RETURN json_build_object\('mudou', v_mudou,/.test(salvar)) p.push("sem mudar nada, responde o dia pedido como se valesse");
   exige(`REVOKE ALL ON FUNCTION public.${SALVAR} FROM PUBLIC, anon;`, "o visitante executa");
   return p;
 }
@@ -81,6 +85,8 @@ describe(`as taxas das formas de pagamento (${NOME})`, () => {
       ["quem_nome, quando) ON", "quem_nome, quem, quando) ON", "permissão além da leitura"],
       ["IF p_estabelecimento IS DISTINCT FROM v_tenant", "IF p_estabelecimento <> v_tenant", "não confere quem é e de qual loja é a tela antes de tudo"],
       ["timezone(public.fuso_valido(v_fuso), now())::date", "current_date", "hoje não é o do estabelecimento"],
+      ["AND v_ultima.vale_desde > v_hoje AND v_desde > v_ultima.vale_desde THEN", "AND false THEN", "não adia o que está marcado"],
+      ["ELSE v_desde := v_ultima.vale_desde; END IF;", "END IF;", "sem mudar nada, responde o dia pedido como se valesse"],
       [`REVOKE ALL ON FUNCTION public.${SALVAR} FROM PUBLIC, anon;`, "", "o visitante executa"],
     ];
     for (const [de, para, problema] of mutantes) {

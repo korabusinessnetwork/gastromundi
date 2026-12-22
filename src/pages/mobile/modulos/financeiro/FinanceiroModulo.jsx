@@ -169,9 +169,10 @@ export default function FinanceiroModulo({ onVoltar }) {
             </div>
           )}
 
-          {/* Rodada 250: as mesmas contas do computador, com o período do chip. */}
+          {/* Rodada 250: as mesmas contas do computador, com o período do chip. Aqui não há lucro. */}
           <TaxasNoFinanceiro
             contas={contas}
+            mostraLucro={false}
             comoCadastrar={contas.podeCadastrar ? "Cadastre em Configurações, Meios de pagamento." : "Peça a quem mexe nas Configurações para cadastrar em Meios de pagamento."}
           />
 

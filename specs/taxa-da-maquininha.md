@@ -44,14 +44,15 @@ resposta (quanto saiu, quanto ainda entra) vem na frente, e o detalhe só ao toc
     digitação escolhendo um dia que já passou, com o aviso de que o lucro daqueles dias muda.
   - **Dá para marcar a taxa nova com antecedência**, até um ano na frente (a maquininha avisa antes de mudar). A
     linha mostra a de agora e "A partir de 01/01/2027: ...". Salvar outra taxa com dia anterior cancela a marcada, e
-    a tela diz isso antes.
+    a tela diz isso antes. Salvar a mesma com um dia mais para a frente adia (seção 10).
   - **O prazo vai até 60 dias.** O app só tem as vendas dos últimos 90 dias: um prazo maior deixaria de fora,
     calado, dinheiro que ainda ia cair.
   - **"Hoje" é o do servidor, no fuso do estabelecimento.** Sem dia escolhido, a tela não manda data: um aparelho
     com o relógio errado não marca o dia errado.
   - **Taxa zero é uma resposta.** Pix sem taxa se cadastra com 0, e a forma deixa de aparecer como faltando.
-  - **Arredonda pagamento por pagamento**, como a maquininha, em centavos inteiros. A soma do detalhe é sempre o
-    total, e vendido menos taxa é sempre o que vai cair.
+  - **Arredonda pagamento por pagamento**, como a maquininha, em centavos inteiros: a conta dividida em três créditos
+    são três cobranças, cada uma com o seu arredondamento. A soma do detalhe é sempre o total, e vendido menos taxa é
+    sempre o que vai cair.
   - **Dinheiro e fiado não passam na maquininha**: sem taxa, sem aviso de taxa faltando, e fora do que vai cair.
   - **Quem lê são gerente e administrador**, os cargos que o banco já deixa ler os lançamentos e gravar as formas de
     pagamento. Se alguém liberar o Financeiro para o caixa, ele vê o lucro como antes e a frase de que o desconto
@@ -73,7 +74,8 @@ resposta (quanto saiu, quanto ainda entra) vem na frente, e o detalhe só ao toc
 - `salvar_taxa_pagamento(estabelecimento da tela, forma, taxa, prazo, dia, vale para as anteriores)`: a única que
   grava. Recusa se o login do navegador for de outro estabelecimento, confere a forma (as três de fábrica ou uma
   criada pelo próprio estabelecimento), a taxa, o prazo e o dia, passa uma mudança de cada vez e não cria linha
-  quando nada muda.
+  quando nada muda. Nesse caso devolve `mudou: false` e o dia desde quando a taxa já vale. A mesma taxa num dia
+  depois do que está marcado adia a mudança (seção 10).
 
 ## 5. Arquivos
 - `supabase/migrations/20270310_taxas_dos_meios_de_pagamento.sql` (nova) e `supabase/schema.sql` (só o trecho).
@@ -115,8 +117,9 @@ resposta (quanto saiu, quanto ainda entra) vem na frente, e o detalhe só ao toc
 11. A venda com mais de uma forma usa cada parcela; a cancelada, o dinheiro e o fiado ficam fora; a taxa de serviço
     entra e o troco não; a forma apagada mantém a taxa que tinha; a virada do dia é a do estabelecimento. Prova:
     `calcularTaxas` em `taxas.test.js`.
-12. O arredondamento fecha no centavo. Prova: "arredonda cada pagamento no centavo ...", "a conta não erra o meio
-    centavo ..." e "vendido, taxa e o que cai fecham no centavo ...".
+12. O arredondamento fecha no centavo, pagamento por pagamento. Prova: "arredonda cada pagamento no centavo ...", "conta
+    dividida na mesma forma são cobranças separadas ...", "a conta não erra o meio centavo ..." e "vendido, taxa e o que
+    cai fecham no centavo ...".
 13. Sem taxa cadastrada o lucro é o de sempre, e a tela diz quais formas faltam, com o atalho só para quem pode.
     Prova: "sem nenhuma taxa cadastrada ...", "quem não pode cadastrar ..." e "só venda em dinheiro e nenhuma taxa:
     a tela fica como era", além dos testes antigos de lucro, sem mudança nos valores.
@@ -175,3 +178,62 @@ Na ordem contrária também não quebra nada: a tabela fica vazia e sem uso. Par
 - **Na aba Meios de Pagamento do computador, ligar e desligar formas diz "Configurações salvas" mesmo quando o banco
   recusa** (de antes; o celular já confere o erro). Correção sugerida: conferir o `error` como o celular faz.
 - **A taxa também lançada como despesa** sai duas vezes do lucro. As telas avisam, mas nada impede.
+- **Desfazer num toque só (ajuste 1).** Fazer uma taxa que já vale começar mais tarde, ou tirar o "Também as vendas
+  anteriores" respondido por engano, pede duas gravações: a taxa que valia antes (ou 0) desde o começo dela, e depois a
+  certa no dia certo. A tela ensina, com a taxa e o dia prontos para copiar, mas não faz sozinha. Correção sugerida: um
+  botão "Começar só em outro dia", com a consequência escrita e confirmação, porque muda o lucro que o dono já viu.
+
+## 10. Ajuste 1 da revisão
+O revisor provou que adiar uma mudança já marcada não funcionava e a tela dizia que tinha funcionado. Com Crédito em
+3,50% e 4,00% marcada para 01/01/2027, escolher 4,00% para 01/02/2027 não gravava nada, a tela dizia "Taxa de Crédito
+salva." e janeiro inteiro sairia do lucro com 4%. Os seis pontos foram confirmados no código e corrigidos.
+
+**O que mudou**
+- **Adiar funciona, num salvar só.** O revisor sugeriu recusar no formulário e ensinar o caminho em dois passos. Ficou
+  melhor fazer o que a pessoa pediu: a função salva de novo, igual, a taxa que valia na véspera, o que cancela a
+  marcada, e em seguida a marcada no dia novo. São duas linhas novas na mesma gravação, com quem adiou, e nenhuma é
+  reescrita. Só vale para o que ainda não começou: a taxa que já vale nunca é adiada por engano, porque o dia que vem no
+  campo é hoje e a pessoa pode só ter aberto e salvo.
+- **A resposta do banco vale.** `mudou: false` não vira "salva" nem atividade registrada: a tela diz "Nada foi
+  alterado" e desde quando a taxa já vale, pelo dia que o banco devolve, que é o que vale e não o que foi pedido.
+- **Prevenir antes de avisar.** Com a taxa, o prazo e o dia que já valem, o botão Salvar fica desligado e a tela diz
+  desde quando ela vale e o que mudar. Por isso o caso acima só acontece quando outra pessoa salvou antes, ou quando a
+  resposta do primeiro toque se perdeu.
+- **A frase diz os dias de verdade.** Outra taxa num dia depois da marcada: "Até 31/12/2026 continua valendo a taxa de
+  agora. De 01/01/2027 a 31/01/2027 vale a de 4,00%, que já está marcada.", com o jeito de cancelar embaixo. O "até"
+  passou a ser a véspera, e não o próprio dia em que a nova começa.
+- **O começo guardado é o de verdade.** Achado ao desenhar o adiar: marcar 2% para o dia 10, 3% para o dia 20 e trocar a
+  de 3% por 2% deixava duas linhas de 2% seguidas, e adiar mexeria só na segunda. A função agora guarda o dia em que
+  aquela taxa começou, então as duas viram uma só.
+- **Corrigir para trás.** O formulário diz "Para corrigir também as vendas de antes, escolha um dia que já passou.", e
+  quem respondeu "Também as vendas anteriores" por engano lê como desfazer (o resto está nos resíduos).
+- **Cada pagamento arredonda o seu**, como o texto já dizia. Antes a conta somava os pagamentos da mesma forma na venda.
+- **O quadro das taxas não fica vazio.** Sem nenhuma taxa cadastrada e só com venda em forma fora das ativas, a frase
+  dela aparece direto, porque não há detalhe para abrir.
+- **Recarregar no lugar de Tentar de novo** quando o sistema abriu sem saber qual é o estabelecimento, no Financeiro e no
+  cadastro das taxas: ali tentar de novo daria o mesmo erro sem fim.
+- **O celular não fala de lucro**, que ele não mostra: as frases falam só das taxas e do que ainda vai cair.
+
+**Critérios novos**
+20. A mesma taxa e o mesmo prazo com um dia depois do marcado adiam a mudança: até a véspera vale a de antes, inclusive
+    com outra marcada no meio e quando a marcada foi trocada por outro caminho. Prova: bloco 9 do cenário 140; "a mesma
+    taxa com um dia mais para a frente adia ..." e "adiar a última não mexe na outra ..." em `cadastroTaxa.test.js`; "a
+    mudança adiada ..." em `taxas.test.js`; "adiar: ..." em `CadastroTaxas.test.jsx`.
+21. Outra taxa num dia depois da marcada não a cancela, e a tela diz os dias de cada uma e como cancelar. Prova: bloco 9
+    do cenário 140; "outra taxa num dia ..." em `cadastroTaxa.test.js` e em `CadastroTaxas.test.jsx`; "cancelar a marcada
+    ..." em `CadastroTaxas.test.jsx`.
+22. O que já vale não é salvo de novo, e a tela diz desde quando e o que fazer. Prova: "a taxa que já vale ..." e "quem
+    respondeu 'também as vendas anteriores' por engano ..." em `cadastroTaxa.test.js`; "a taxa que já vale não é salva
+    de novo ..." em `CadastroTaxas.test.jsx`; no banco, "salvar 0 desde 2020 ..." no bloco 9 do cenário 140.
+23. Quando o banco responde que nada mudou, a tela não diz que salvou, não registra atividade e diz o dia que vale.
+    Prova: "o banco responde que nada mudou ..." em `CadastroTaxas.test.jsx`; bloco 9 do cenário 140; o guarda, com prova
+    por mutação.
+24. O quadro das taxas nunca aparece só com o título. Prova: "nenhuma taxa cadastrada e só venda em forma fora das
+    ativas ..." em `FinanceiroView.test.jsx`.
+25. Sem saber qual é o estabelecimento, a tela oferece Recarregar. Prova: "sem saber qual é o estabelecimento ..." em
+    `FinanceiroView.test.jsx` e em `CadastroTaxas.test.jsx`.
+26. No celular, nenhuma frase das taxas fala do lucro. Prova: "sem falar do lucro ..." e "o detalhe por forma também não
+    fala do lucro" em `FinanceiroModulo.test.jsx`.
+
+Os testes novos foram vistos falhando antes da correção, inclusive o cenário contra a migration de antes. O formulário
+foi conferido em fotos no Chrome, em 1366 e em 390 de largura: já vale, adiar, outra taxa e nada foi alterado.

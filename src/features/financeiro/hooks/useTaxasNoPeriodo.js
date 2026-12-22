@@ -24,7 +24,7 @@ export function useTaxasNoPeriodo({ de, ate }) {
   const { redeOnline } = useOffline();
   const { meiosPagamento, metodosCustom } = useConfig();
   const { sales, faltamVendas } = useCaixa();
-  const { estado, linhas, tentarDeNovo } = useTaxasPagamento();
+  const { estado, linhas, semEstabelecimento, tentarDeNovo } = useTaxasPagamento();
   const hoje = hojeLocalISO();
 
   // As mesmas vendas para a receita, o custo e as taxas: o dia é o do estabelecimento.
@@ -33,7 +33,7 @@ export function useTaxasNoPeriodo({ de, ate }) {
   const vaiCair = useMemo(() => calcularQuantoVaiCair(sales, linhas, hoje), [sales, linhas, hoje]);
 
   return {
-    vendas, taxas, vaiCair, estado, tentarDeNovo, faltamVendas,
+    vendas, taxas, vaiCair, estado, semEstabelecimento, tentarDeNovo, faltamVendas,
     abrindo: Boolean(loading),
     online: redeOnline !== false,
     semLucro: porQueSemLucro({ faltamVendas, abrindo: loading, estado }),

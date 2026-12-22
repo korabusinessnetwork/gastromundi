@@ -9,7 +9,11 @@ const CARREGANDO = { estado: "carregando", linhas: [], estabelecimento: null };
  * estado mora no componente, que morre na troca de login: nada passa para quem
  * entra depois.
  *
- * @returns {{ estado: "carregando"|import("@/features/financeiro/dados/taxas").EstadoDasTaxas, linhas: import("@/features/financeiro/dados/taxas").Taxa[], estabelecimento: string|null, carregar: () => Promise<void>, tentarDeNovo: () => void }}
+ * `semEstabelecimento`: o sistema terminou de abrir sem saber qual é o
+ * estabelecimento. A leitura vazia nunca vale assim, e tentar de novo daria o mesmo
+ * erro: só recarregar a página resolve.
+ *
+ * @returns {{ estado: "carregando"|import("@/features/financeiro/dados/taxas").EstadoDasTaxas, linhas: import("@/features/financeiro/dados/taxas").Taxa[], estabelecimento: string|null, semEstabelecimento: boolean, carregar: () => Promise<void>, tentarDeNovo: () => void }}
  */
 export function useTaxasPagamento() {
   const { tenant, loading } = useSessao();
@@ -33,5 +37,5 @@ export function useTaxasPagamento() {
     carregar();
   };
 
-  return { ...leitura, estabelecimento: tenantId ?? leitura.estabelecimento, carregar, tentarDeNovo };
+  return { ...leitura, estabelecimento: tenantId ?? leitura.estabelecimento, semEstabelecimento: !tenantId && !abrindo, carregar, tentarDeNovo };
 }

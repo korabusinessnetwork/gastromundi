@@ -1796,7 +1796,9 @@ CREATE TABLE public.vigia_conferencias (
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
 -- salvar_taxa_pagamento(p_estabelecimento uuid, p_metodo text, p_taxa numeric, p_dias int, p_vale_desde date, p_anteriores boolean) → 20270310
 --   (gerente ou administrador ativo pela taxa_pagamento_quem_muda, mensalidade em dia e o estabelecimento da tela igual ao
---    do login; sem dia, vale de hoje em diante no fuso do estabelecimento; a mesma taxa de novo não vira linha)
+--    do login; sem dia, vale de hoje em diante no fuso do estabelecimento; a mesma taxa de novo não vira linha, e a
+--    resposta traz mudou=false e o dia desde quando ela já vale; a mesma taxa num dia depois do marcado adia a mudança,
+--    salvando de novo a de antes e, no dia novo, a adiada)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 -- jarvas_eventos_autor_do_login() (gatilho BEFORE INSERT em jarvas_eventos: autor, login, hora e id pelo login) → 20270220
 -- jarvas_eventos_sem_nome_do_cliente() (gatilho clientes_anonimizado_limpa_eventos: tira o nome do cliente anonimizado dos eventos) → 20270220

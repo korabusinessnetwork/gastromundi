@@ -84,6 +84,29 @@ describe("FinanceiroModulo, taxas das maquininhas", () => {
     expect(screen.queryByRole("region", { name: /estimativa/ })).toBeNull();
   });
 
+  // O celular não mostra lucro: nenhuma frase daqui pode falar dele.
+  it.each([
+    ["as taxas não carregaram", { estado: "erro" }, {}, "As taxas das maquininhas não carregaram, então o desconto e o que ainda vai cair não podem ser calculados agora."],
+    ["o estabelecimento não carregou", { estado: "erro" }, { tenant: null }, "O sistema não conseguiu abrir os dados do estabelecimento, então as taxas das maquininhas não carregaram. Recarregue para buscar."],
+    ["o cargo não lê as taxas", { estado: "sem_acesso" }, {}, "Só o gerente e o administrador veem as taxas das maquininhas."],
+    ["faltam as vendas", comTaxa, { faltamVendas: true }, "O sistema ainda não conseguiu buscar as vendas, então as taxas das maquininhas e o que ainda vai cair não podem ser calculados agora. Recarregue para buscar."],
+  ])("sem falar do lucro, que esta tela não mostra: %s", async (_caso, leitura, app, frase) => {
+    lerTaxas.mockResolvedValue({ linhas: [], estabelecimento: "t1", ...leitura });
+    setAppMock({ sales: [vendaHoje(200)], ...app });
+    const { container } = render(<FinanceiroModulo onVoltar={vi.fn()} />);
+    expect(await screen.findByText(frase)).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/lucro/i);
+  });
+
+  it("o detalhe por forma também não fala do lucro", async () => {
+    lerTaxas.mockResolvedValue(comTaxa);
+    setAppMock({ sales: [vendaHoje(200)] });
+    const { container } = render(<FinanceiroModulo onVoltar={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver por forma de pagamento" }));
+    expect(screen.getByText(/É uma estimativa, feita com a taxa que você cadastrou\./)).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/lucro/i);
+  });
+
   it("não tem o que mostrar: a tela fica como era", async () => {
     render(<FinanceiroModulo onVoltar={vi.fn()} />);
     expect(await screen.findByText("1 conta")).toBeInTheDocument();

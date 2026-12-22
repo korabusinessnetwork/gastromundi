@@ -36,6 +36,11 @@ const forma = (nome) => screen.getByRole("listitem", { name: nome });
 const abrir = (user, nome, botao = "Cadastrar taxa") => user.click(within(forma(nome)).getByRole("button", { name: new RegExp(botao) }));
 const campoTaxa = () => screen.getByLabelText(/Quanto a maquininha desconta/);
 const campoDias = () => screen.getByLabelText(/Em quantos dias o dinheiro cai/);
+const campoDia = () => screen.getByLabelText("Vale a partir de");
+const digitarTaxa = async (user, texto) => {
+  await user.clear(campoTaxa());
+  await user.type(campoTaxa(), texto);
+};
 const salvar = () => screen.getByRole("button", { name: "Salvar taxa" });
 
 beforeEach(() => {
@@ -75,6 +80,13 @@ describe("CadastroTaxas, a lista", () => {
     dados.lerTaxas.mockResolvedValue(pronto(linha(1, "credito", 3.5, 30)));
     await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByText(/3,50% de taxa/)).toBeInTheDocument();
+  });
+
+  it("sem saber qual é o estabelecimento, tentar de novo daria o mesmo erro: oferece Recarregar", async () => {
+    await montar({ leitura: { estado: "erro", linhas: [], estabelecimento: "t1" }, app: { tenant: null } });
+    expect(screen.getByRole("alert")).toHaveTextContent("O sistema não conseguiu abrir os dados do estabelecimento, então as taxas não carregaram. Recarregue para buscar.");
+    expect(screen.getByRole("button", { name: "Recarregar" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
   });
 
   it("com o sistema ainda abrindo, espera saber qual é o estabelecimento em vez de dar erro", async () => {
@@ -144,10 +156,10 @@ describe("CadastroTaxas, mudar uma taxa", () => {
     await abrir(user, "Crédito", "Mudar");
     expect(campoTaxa()).toHaveValue("3,50");
     expect(screen.getByLabelText("Vale a partir de")).toHaveValue("2026-12-22");
-    expect(screen.getByText(/o lucro dos meses passados não muda/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Também as vendas anteriores" })).toBeNull();
-    await user.clear(campoTaxa());
-    await user.type(campoTaxa(), "2,99");
+    await digitarTaxa(user, "2,99");
+    expect(screen.getByText(/o lucro dos meses passados não muda/)).toBeInTheDocument();
+    expect(screen.getByText("Para corrigir também as vendas de antes, escolha um dia que já passou.")).toBeInTheDocument();
     await user.click(salvar());
     expect(dados.salvarTaxa).toHaveBeenCalledWith({ estabelecimento: "t1", metodo: "credito", taxa: 2.99, dias: 30, desde: null, anteriores: false });
   });
@@ -155,7 +167,8 @@ describe("CadastroTaxas, mudar uma taxa", () => {
   it("um dia que já passou vai com a data e avisa que muda o lucro", async () => {
     const { user } = await montar({ leitura: JA_TEM });
     await abrir(user, "Crédito", "Mudar");
-    fireEvent.change(screen.getByLabelText("Vale a partir de"), { target: { value: "2026-11-30" } });
+    await digitarTaxa(user, "4");
+    fireEvent.change(campoDia(), { target: { value: "2026-11-30" } });
     expect(screen.getByText(/Isso muda o lucro de meses que já passaram/)).toBeInTheDocument();
     await user.click(salvar());
     expect(dados.salvarTaxa).toHaveBeenCalledWith(expect.objectContaining({ desde: "2026-11-30" }));
@@ -165,9 +178,10 @@ describe("CadastroTaxas, mudar uma taxa", () => {
     const { user } = await montar({ leitura: JA_TEM });
     dados.salvarTaxa.mockResolvedValue({ data: null, error: { code: "42501", message: "Só o gerente ou o administrador pode mudar as taxas." } });
     await abrir(user, "Crédito", "Mudar");
+    await digitarTaxa(user, "4");
     await user.click(salvar());
     expect(await screen.findByRole("alert")).toHaveTextContent("Só o gerente ou o administrador pode mudar as taxas.");
-    expect(campoTaxa()).toHaveValue("3,50");
+    expect(campoTaxa()).toHaveValue("4");
     expect(logAction).not.toHaveBeenCalled();
   });
 
@@ -175,6 +189,7 @@ describe("CadastroTaxas, mudar uma taxa", () => {
     const { user } = await montar({ leitura: JA_TEM });
     dados.salvarTaxa.mockRejectedValue(new Error("Failed to fetch"));
     await abrir(user, "Crédito", "Mudar");
+    await digitarTaxa(user, "4");
     await user.click(salvar());
     expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se a taxa foi salva.");
     expect(screen.queryByText(/salva\.$/)).toBeNull();
@@ -183,6 +198,7 @@ describe("CadastroTaxas, mudar uma taxa", () => {
   it("se outra pessoa entrou enquanto salvava, a atividade não vai com o login dela", async () => {
     const { user } = await montar({ leitura: JA_TEM, app: { aindaComQuemPediu: () => false } });
     await abrir(user, "Crédito", "Mudar");
+    await digitarTaxa(user, "4");
     await user.click(salvar());
     await waitFor(() => expect(dados.salvarTaxa).toHaveBeenCalled());
     expect(logAction).not.toHaveBeenCalled();
@@ -204,5 +220,71 @@ describe("CadastroTaxas, mudar uma taxa", () => {
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByLabelText("Vale a partir de")).toBeNull();
     expect(dados.salvarTaxa).not.toHaveBeenCalled();
+  });
+});
+
+// Ajuste 1 da revisão: a tela dizia "salva" sem o banco ter mudado nada.
+describe("CadastroTaxas, quando já existe uma mudança marcada ou a taxa já é essa", () => {
+  const MARCADA = pronto(linha(2, "credito", 4, 30, "2027-01-01"), linha(1, "credito", 3.5, 30));
+
+  it("adiar: a mesma taxa com um dia mais para a frente diz o que vale até lá, e salva", async () => {
+    const { user } = await montar({ leitura: MARCADA });
+    await abrir(user, "Crédito", "Mudar");
+    await digitarTaxa(user, "4,00");
+    fireEvent.change(campoDia(), { target: { value: "2027-02-01" } });
+    expect(screen.getByText("A mudança marcada para 01/01/2027 fica para 01/02/2027. Até 31/01/2027 continua valendo a taxa de agora.")).toBeInTheDocument();
+    dados.lerTaxas.mockResolvedValue(pronto(linha(4, "credito", 4, 30, "2027-02-01"), linha(3, "credito", 3.5, 30), linha(2, "credito", 4, 30, "2027-01-01"), linha(1, "credito", 3.5, 30)));
+    await user.click(salvar());
+    expect(dados.salvarTaxa).toHaveBeenCalledExactlyOnceWith({ estabelecimento: "t1", metodo: "credito", taxa: 4, dias: 30, desde: "2027-02-01", anteriores: false });
+    expect(await screen.findByRole("status")).toHaveTextContent("Taxa de Crédito salva.");
+    expect(forma("Crédito")).toHaveTextContent("A partir de 01/02/2027: 4,00% de taxa");
+    expect(forma("Crédito")).not.toHaveTextContent("01/01/2027");
+  });
+
+  it("outra taxa num dia depois da marcada: diz que a marcada continua valendo no meio, e como cancelar", async () => {
+    const { user } = await montar({ leitura: MARCADA });
+    await abrir(user, "Crédito", "Mudar");
+    await digitarTaxa(user, "5");
+    fireEvent.change(campoDia(), { target: { value: "2027-02-01" } });
+    expect(screen.getByText("Até 31/12/2026 continua valendo a taxa de agora. De 01/01/2027 a 31/01/2027 vale a de 4,00%, que já está marcada.")).toBeInTheDocument();
+    expect(screen.getByText("Para cancelar o que já está marcado, salve primeiro a taxa de agora a partir de hoje.")).toBeInTheDocument();
+    expect(salvar()).toBeEnabled();
+  });
+
+  it("cancelar a marcada é salvar a taxa de agora a partir de hoje, sem digitar nada", async () => {
+    const { user } = await montar({ leitura: MARCADA });
+    await abrir(user, "Crédito", "Mudar");
+    expect(screen.getByText(/A mudança marcada para 01\/01\/2027 deixa de valer\./)).toBeInTheDocument();
+    await user.click(salvar());
+    expect(dados.salvarTaxa).toHaveBeenCalledWith(expect.objectContaining({ taxa: 3.5, dias: 30, desde: null }));
+  });
+
+  it("a taxa que já vale não é salva de novo: o botão espera, e a tela diz desde quando e como começar depois", async () => {
+    const { user } = await montar({ leitura: pronto(linha(2, "credito", 4, 30, "2026-12-10"), linha(1, "credito", 3.5, 30)) });
+    await abrir(user, "Crédito", "Mudar");
+    expect(screen.getByText(/^Esta taxa já vale desde 10\/12\/2026\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Se ela devia começar mais tarde, salve primeiro a taxa de 3,50%/)).toBeInTheDocument();
+    expect(salvar()).toBeDisabled();
+    fireEvent.change(campoDia(), { target: { value: "2027-02-01" } });
+    expect(salvar()).toBeDisabled();
+    fireEvent.submit(campoTaxa().closest("form")); // Enter no campo
+    expect(dados.salvarTaxa).not.toHaveBeenCalled();
+    await digitarTaxa(user, "4,10");
+    expect(salvar()).toBeEnabled();
+  });
+
+  it.each([
+    ["2026-12-22", "já vale desde 22/12/2026"], ["2027-01-01", "já está marcada para 01/01/2027"], [null, "já vale para todas as vendas"],
+  ])("o banco responde que nada mudou (%s): não diz que salvou, não registra atividade e diz desde quando vale", async (valeDesde, frase) => {
+    const { user, onEditando } = await montar({ leitura: pronto(linha(1, "credito", 3.5, 30)) });
+    dados.salvarTaxa.mockResolvedValue({ data: { mudou: false, vale_desde: valeDesde }, error: null });
+    await abrir(user, "Crédito", "Mudar");
+    await digitarTaxa(user, "4");
+    await user.click(salvar());
+    expect(await screen.findByRole("status")).toHaveTextContent(`Nada foi alterado: a taxa de Crédito de 4,00%, com o dinheiro caindo em 30 dias, ${frase}.`);
+    expect(screen.queryByText(/Crédito salva/)).toBeNull();
+    expect(logAction).not.toHaveBeenCalled();
+    expect(dados.lerTaxas).toHaveBeenCalledTimes(2); // a tela relê: outra pessoa pode ter mudado
+    expect(onEditando).toHaveBeenLastCalledWith(false);
   });
 });
