@@ -183,6 +183,18 @@ export const lerContaDoTokenLocal = () => {
 };
 
 /**
+ * O token deste navegador é de outra conta, e não a de quem está nesta aba? Falso
+ * quando não dá para saber quem é uma das duas.
+ *
+ * @param {string|null} [contaDoToken] - a conta que o servidor disse, se ele respondeu
+ * @returns {boolean}
+ */
+export const tokenDeOutraConta = (contaDoToken = lerContaDoTokenLocal()) => {
+  const contaDaAba = contaDaSessaoDaAba();
+  return Boolean(contaDaAba && contaDoToken && contaDaAba !== contaDoToken);
+};
+
+/**
  * O token do Supabase guardado neste navegador é do estabelecimento `tenant`?
  *
  * O token é um só para todas as abas da mesma origem (o do último login), e a
@@ -253,9 +265,11 @@ export const esquecerTokenAuthLocal = () => {
 // O `signOut` só tira o token deste navegador depois que o servidor responde,
 // até 20 segundos. Recarregar ou fechar a página nesse meio tempo devolvia a
 // sessão de quem clicou em Sair, sem pedir senha. A marca diz que alguém já saiu
-// deste navegador: quem abrir a página com ela apaga o token e vê o login. Mora
+// deste navegador: quem abrir o sistema com ela apaga o token e vê o login. Mora
 // no localStorage, como o token, e vale para todas as abas do endereço. Sai
-// quando o servidor responde ou quando alguém entra.
+// quando o servidor responde ou quando alguém entra. A aba que estava em uso sai
+// na hora em que a marca aparece (`aoSairEmOutraAba`): se quem clicou em Sair fecha
+// a aba antes da resposta, a marca fica, mas ninguém está trabalhando debaixo dela.
 const MARCA_DE_SAIDA = "kora.saida.v1";
 
 /** Alguém clicou em Sair, e o servidor ainda não respondeu. */
@@ -271,6 +285,98 @@ export const esquecerSaida = () => {
 /** Há uma saída que não terminou neste navegador? O token que sobrou não vale. */
 export const saidaPelaMetade = () => {
   try { return localStorage.getItem(MARCA_DE_SAIDA) !== null; } catch { return false; }
+};
+
+/**
+ * Chama `aoSair` quando alguém sai por OUTRA aba deste navegador: a marca de saída
+ * apareceu, ou o token sumiu e não há outro no lugar. O `storage` da janela só chega
+ * às outras abas, nunca à que mexeu. Sem isto, quem apaga o token à mão (a saída que
+ * o servidor não confirmou, a página que abre com a marca) não avisava ninguém: a
+ * outra aba continuava parecendo logada, e a venda dela ia ao banco como visitante.
+ * O token renovado chega com valor novo e não conta.
+ *
+ * @param {() => void} aoSair
+ * @returns {() => void} para de ouvir
+ */
+export const aoSairEmOutraAba = (aoSair) => {
+  const ouvir = ({ key, newValue }) => {
+    const marcaApareceu = key === MARCA_DE_SAIDA && saidaPelaMetade();
+    const tokenSumiu = newValue === null && (key === null || ehChaveDoAuth(key)) && !lerTokenAuthLocal();
+    if (marcaApareceu || tokenSumiu) aoSair();
+  };
+  window.addEventListener("storage", ouvir);
+  return () => window.removeEventListener("storage", ouvir);
+};
+
+// ── Uso do sistema, dividido entre as abas (rodada 235) ──────────────────
+// A inatividade era contada por aba: a aba esquecida na cozinha saía aos 30
+// minutos, e a saída leva junto a aba do caixa, que está vendendo. Sem internet não
+// dá para entrar de novo. Cada aba anota aqui a hora em que foi usada pela última
+// vez, com a conta de quem está nela. O número da aba mora no sessionStorage, e por
+// isso é o mesmo depois de recarregar.
+const CHAVE_DA_ABA = "kora_aba";
+export const CHAVE_ATIVIDADE = "kora.atividade.v1";
+
+const numeroDaAba = () => {
+  try {
+    const atual = sessionStorage.getItem(CHAVE_DA_ABA) ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    sessionStorage.setItem(CHAVE_DA_ABA, atual);
+    return atual;
+  } catch {
+    return "sem-storage";
+  }
+};
+
+/**
+ * `[aba, { conta, em }]` das abas usadas nos últimos 30 minutos. O resto já venceu. O
+ * uso "no futuro" (o relógio do aparelho foi acertado para trás) conta como de agora,
+ * até o mesmo limite: ignorá-lo encerraria a aba em uso.
+ */
+const abasUsadasHaPouco = () => {
+  try {
+    const agora = Date.now();
+    return Object.entries(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE) ?? "{}") ?? {})
+      .filter(([, uso]) => Math.abs(agora - uso?.em) < IDLE_MS);
+  } catch {
+    return [];
+  }
+};
+
+const guardarAtividade = (abas) => {
+  try { localStorage.setItem(CHAVE_ATIVIDADE, JSON.stringify(Object.fromEntries(abas))); } catch { /* cada aba conta sozinha */ }
+};
+
+const asOutrasAbas = () => {
+  const esta = numeroDaAba();
+  return abasUsadasHaPouco().filter(([aba]) => aba !== esta);
+};
+
+/** Alguém usou esta aba agora. Sem ninguém logado, não anota nada. */
+export const anotarAtividade = () => {
+  const conta = contaDaSessaoDaAba();
+  if (conta) guardarAtividade([...asOutrasAbas(), [numeroDaAba(), { conta, em: Date.now() }]]);
+};
+
+/** Quem estava nesta aba saiu: ela não conta mais como em uso. */
+export const esquecerAtividade = () => {
+  if (abasUsadasHaPouco().length > 0) guardarAtividade(asOutrasAbas());
+};
+
+/**
+ * Há quanto tempo (ms) a conta desta aba usou o sistema pela última vez, em qualquer
+ * aba deste navegador. `Infinity` quando não foi nos últimos 30 minutos, ou não dá
+ * para saber.
+ */
+export const msDesdeOUltimoUso = () => {
+  const conta = contaDaSessaoDaAba();
+  const usos = abasUsadasHaPouco().filter(([, uso]) => conta && uso.conta === conta);
+  return Math.min(Infinity, ...usos.map(([, uso]) => Math.max(0, Date.now() - uso.em)));
+};
+
+/** Outra aba, da mesma conta, foi usada nos últimos 30 minutos? */
+export const outraAbaEmUso = () => {
+  const conta = contaDaSessaoDaAba();
+  return Boolean(conta) && asOutrasAbas().some(([, uso]) => uso.conta === conta);
 };
 
 // ── Rate limiting ─────────────────────────────────────────────

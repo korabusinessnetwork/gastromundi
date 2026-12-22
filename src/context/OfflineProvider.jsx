@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { OfflineContext } from "./OfflineContext";
 import { useSessao } from "./SessaoContext";
+import { useSessaoCarga } from "./SessaoProvider";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { useStatusRede } from "@/hooks/useStatusRede";
 import { filaOffline, contarPendenciasFiscais, assinarFilaOffline } from "@/lib/offline/filaApp";
@@ -57,14 +58,34 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   if (tenantDaSessao) ultimoTenantRef.current = tenantDaSessao;
   const ultimaContaRef = useRef(null);
   if (currentUser?.auth_id) ultimaContaRef.current = currentUser.auth_id;
-  const carimbo = () => (montadoRef.current ? tenantIdRef.current : null) ?? ultimoTenantRef.current;
+  // Ajuste final: o estabelecimento do token guardado, lido na hora. Enquanto a
+  // abertura não responde (ou se ela falha), o `tenantIdRef` é desconhecido sem
+  // ninguém ter saído: vale o do token, se a conta dele é a de quem está aqui.
+  const viuTokenRef = useRef(false);
+  const estabelecimentoNoNavegador = () => {
+    const doToken = estabelecimentoDoToken(lerTokenAuthLocal());
+    if (!doToken) return null;
+    viuTokenRef.current = true;
+    if (!ultimoTenantRef.current && ultimaContaRef.current && lerContaDoTokenLocal() === ultimaContaRef.current) {
+      ultimoTenantRef.current = doToken;
+    }
+    return doToken;
+  };
+  estabelecimentoNoNavegador();
+  const carimbo = () => {
+    estabelecimentoNoNavegador();
+    return (montadoRef.current ? tenantIdRef.current : null) ?? ultimoTenantRef.current;
+  };
   // Ajuste 1 da rodada 235: o evento do Jarvas e a atividade vão com o login
   // guardado na hora. Quem os grava depois de esperar o banco pergunta antes se
   // esse login ainda é do estabelecimento deste provedor: a venda de quem saiu,
   // confirmada só agora, não é registrada no de quem entrou.
+  // Sem token, a resposta depende de já ter havido um: se havia e sumiu, alguém saiu
+  // por outra aba, e a gravação iria como visitante. O navegador que nunca deixou
+  // lê-lo segue como sempre foi.
   const aindaNesteEstabelecimento = () => {
-    const doNavegador = estabelecimentoDoToken(lerTokenAuthLocal());
-    return doNavegador ? doNavegador === carimbo() : montadoRef.current;
+    const doNavegador = estabelecimentoNoNavegador();
+    return doNavegador ? doNavegador === carimbo() : montadoRef.current && !viuTokenRef.current;
   };
   // Ajuste da revisão: quem vai GRAVAR (dinheiro, estoque, a planilha importada)
   // depois de qualquer espera pergunta isto antes. Depois da saída, o login
@@ -139,6 +160,19 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   const relerFilaDaquiRef = useRef(relerFila);
   const relerRef = relerFilaRef ?? relerFilaDaquiRef;
   useLayoutEffect(() => { relerRef.current = relerFila; });
+  // O app abriu pela cópia deste aparelho, porque o login não pôde ser renovado, e
+  // agora ele foi (segundo ajuste da revisão da rodada 235). A tela relê o banco, para
+  // ganhar o que os outros aparelhos fizeram. Com trabalho na fila, só depois da
+  // passada do reenvio: antes, o pedido que ainda não subiu sumiria da tela.
+  const { renovacoes, relerDoBanco } = useSessaoCarga();
+  const renovacoesVistasRef = useRef(renovacoes);
+  const relerDepoisDaFilaRef = useRef(false);
+  useEffect(() => {
+    if (renovacoesVistasRef.current === renovacoes) return;
+    renovacoesVistasRef.current = renovacoes;
+    if (filaOffline.tamanho() > 0) relerDepoisDaFilaRef.current = true;
+    else void relerDoBanco();
+  }, [renovacoes, relerDoBanco]);
   // O estabelecimento que o reenvio achou bloqueado pela mensalidade (o banco
   // disse), ou null. Vale só para a sessão do mesmo estabelecimento: quem entra
   // de outro não vê o aviso, e a próxima passada confere de novo.
@@ -262,9 +296,14 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
     definirAbriuSemInternet: setAbriuSemInternet,
     // O fim de uma passada do reenvio, que pode ser a de quem já saiu: quem
     // atualiza o contador e o aviso é o provedor que está na tela.
-    definirPendencias: () => relerRef.current(),
+    definirPendencias: () => {
+      relerRef.current();
+      if (!relerDepoisDaFilaRef.current || !montadoRef.current) return;
+      relerDepoisDaFilaRef.current = false;
+      void relerDoBanco();
+    },
     definirMensalidadeBloqueada: setMensalidadeBloqueadaDe,
-  }), [relerRef]);
+  }), [relerRef, relerDoBanco]);
 
   return (
     <OfflineCargaContext.Provider value={valorCarga}>

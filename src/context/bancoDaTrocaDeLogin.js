@@ -13,8 +13,8 @@ export const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 export const CHAVE_TOKEN = "sb-teste-auth-token";
 
 const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-export const criarToken = ({ sub, tenant, cargo }) =>
-  `${b64url({ alg: "HS256" })}.${b64url({ sub, app_metadata: { tenant_id: tenant, gastro_role: cargo } })}.x`;
+export const criarToken = ({ sub, tenant, cargo, renovacao }) =>
+  `${b64url({ alg: "HS256" })}.${b64url({ sub, renovacao, app_metadata: { tenant_id: tenant, gastro_role: cargo } })}.x`;
 
 const lerToken = (token) => {
   if (!token) return null;
@@ -82,6 +82,10 @@ const LOGINS = {
 
 const NAO_LEVA_SESSAO = { data: { session: null } };
 const ERRO_DE_REDE = { message: "TypeError: Failed to fetch" };
+/** O que o supabase-js devolve quando não alcança o servidor para renovar o token. */
+export const NAO_RENOVOU = { name: "AuthRetryableFetchError", message: "Failed to fetch", status: 0 };
+
+let renovacoes = 0;
 
 export const banco = {
   tabelas: {},
@@ -90,8 +94,15 @@ export const banco = {
   rpcHandlers: {},
   online: true,
   signOutFalha: false,
-  // O token venceu: sem internet para renovar, o `getSession` responde sem sessão.
+  // O token venceu: o próximo pedido o renova, se o servidor de login responder.
   tokenVencido: false,
+  // O erro com que a renovação volta mesmo com o banco no ar: o servidor de login
+  // está fora, ou a falha de um instante atrás, que o supabase-js guarda por 60
+  // segundos e devolve sem perguntar de novo.
+  semRenovar: null,
+  // O que chegou ao banco como visitante, com o token de alguém ainda guardado.
+  comoVisitante: [],
+  aoGravar: null,
   // Quantas vezes o app pediu ao servidor para sair.
   pedidosDeSaida: 0,
   erros: {},
@@ -103,7 +114,7 @@ export const banco = {
     Object.assign(banco, {
       tabelas: { [A]: tabelasDoA(), [B]: tabelasDoB(), plataforma: { users: [{ id: 99, name: "Plataforma", username: "plataforma", role: "plataforma", auth_id: "auth-plataforma", active: true, permissions: null }] } },
       gravacoes: [], rpcs: [], rpcHandlers: {}, online: true, signOutFalha: false, tokenVencido: false, pedidosDeSaida: 0,
-      erros: {}, presas: [],
+      semRenovar: null, comoVisitante: [], aoGravar: null, erros: {}, presas: [],
     });
     banco.ouvintes.clear();
     banco.canais.clear();
@@ -113,6 +124,14 @@ export const banco = {
 
   guardarToken(login) {
     window.localStorage.setItem(CHAVE_TOKEN, JSON.stringify({ access_token: criarToken(LOGINS[login]) }));
+  },
+  /** O servidor de login respondeu: há outro token guardado, da mesma pessoa. */
+  renovar() {
+    const { sub, tenant, cargo } = banco.quem();
+    renovacoes += 1;
+    window.localStorage.setItem(CHAVE_TOKEN, JSON.stringify({ access_token: criarToken({ sub, tenant, cargo, renovacao: renovacoes }) }));
+    Object.assign(banco, { tokenVencido: false, semRenovar: null });
+    banco.avisar("TOKEN_REFRESHED");
   },
   sessao() {
     const token = JSON.parse(window.localStorage.getItem(CHAVE_TOKEN) ?? "null")?.access_token;
@@ -157,31 +176,46 @@ function responder(alvo, calcular) {
   return new Promise((resolve) => { presa.soltas.push((outra) => resolve(outra ?? resposta)); });
 }
 
+/**
+ * Um pedido ao banco. Como o supabase-js, pergunta a sessão antes de mandar: com o
+ * token vencido e a renovação sem resposta ela vem vazia, e o pedido vai como
+ * visitante. A pergunta que falha volta como erro do pedido, sem ele sair daqui.
+ */
+function pedir(alvo, calcular) {
+  if (!banco.tokenVencido) return responder(alvo, () => calcular(banco.quem()));
+  return supabaseFalso.auth.getSession().then(
+    ({ data }) => responder(alvo, () => {
+      if (!data.session && banco.online) banco.comoVisitante.push(alvo);
+      return calcular(data.session ? banco.quem() : null);
+    }),
+    (erro) => responder(alvo, () => ({ data: null, error: { message: `${erro.name}: ${erro.message}` } })),
+  );
+}
+
 function leitura(tabela) {
   const filtros = [];
   const b = {};
   for (const m of ["neq", "order", "limit", "range", "gt", "gte", "lt", "lte", "not", "is", "or", "select"]) b[m] = () => b;
   b.eq = (coluna, valor) => { filtros.push((l) => !(coluna in l) || l[coluna] === valor); return b; };
   b.in = (coluna, valores) => { filtros.push((l) => !(coluna in l) || valores.includes(l[coluna])); return b; };
-  const calcular = () => {
+  const calcular = (eu) => {
     if (!banco.online) return { data: null, error: ERRO_DE_REDE };
     if (banco.erros[tabela]) return { data: null, error: banco.erros[tabela] };
-    const eu = banco.quem();
     // Sem token a RLS não mostra linha nenhuma.
     const linhas = eu ? banco.tabelas[eu.tenant ?? "plataforma"]?.[tabela] ?? [] : [];
     return { data: linhas.filter((l) => filtros.every((f) => f(l))), error: null };
   };
-  const uma = () => {
-    const r = calcular();
+  const uma = (eu) => {
+    const r = calcular(eu);
     if (r.error) return r;
     return r.data[0] ? { data: r.data[0], error: null } : { data: null, error: null };
   };
-  b.single = () => responder(tabela, () => {
-    const r = uma();
+  b.single = () => pedir(tabela, (eu) => {
+    const r = uma(eu);
     return r.error || r.data ? r : { data: null, error: { code: "PGRST116", message: "0 rows" } };
   });
-  b.maybeSingle = () => responder(tabela, uma);
-  b.then = (ok, falha) => responder(tabela, calcular).then(ok, falha);
+  b.maybeSingle = () => pedir(tabela, uma);
+  b.then = (ok, falha) => pedir(tabela, calcular).then(ok, falha);
   return b;
 }
 
@@ -191,11 +225,11 @@ function gravacao(tabela, operacao, linha) {
   for (const m of ["eq", "in", "select", "not", "or", "order", "limit"]) b[m] = () => b;
   b.single = () => { unica = true; return b; };
   b.maybeSingle = b.single;
-  b.then = (ok, falha) => responder(`gravar:${tabela}`, () => {
+  b.then = (ok, falha) => pedir(`gravar:${tabela}`, (eu) => {
     if (!banco.online) return { data: null, error: ERRO_DE_REDE };
-    const eu = banco.quem();
     if (!eu) return { data: null, error: { code: "42501", message: "permission denied" } };
     banco.gravacoes.push({ tabela, operacao, linha, tenant: eu.tenant, quem: eu.sub });
+    banco.aoGravar?.({ tabela, operacao, linha });
     return { data: unica ? linha : [linha], error: null };
   }).then(ok, falha);
   return b;
@@ -211,9 +245,8 @@ export const supabaseFalso = {
     update: (linha) => gravacao(tabela, "update", linha),
     delete: () => gravacao(tabela, "delete", null),
   }),
-  rpc: (nome, args) => responder(`rpc:${nome}`, () => {
+  rpc: (nome, args) => pedir(`rpc:${nome}`, (eu) => {
     if (!banco.online) return { data: null, error: ERRO_DE_REDE };
-    const eu = banco.quem();
     banco.rpcs.push({ nome, args, tenant: eu?.tenant ?? null, quem: eu?.sub ?? null });
     const handler = banco.rpcHandlers[nome];
     if (handler) return handler(args, eu);
@@ -231,8 +264,14 @@ export const supabaseFalso = {
   removeChannel: (canal) => { banco.canais.delete(canal.id); },
   auth: {
     getSession: () => {
-      const sessao = banco.tokenVencido && !banco.online ? null : banco.sessao();
-      return responder("getSession", () => (sessao ? { data: { session: sessao } } : NAO_LEVA_SESSAO));
+      const vencido = Boolean(banco.sessao()) && banco.tokenVencido;
+      const naoRenovou = vencido && (banco.online ? banco.semRenovar : NAO_RENOVOU);
+      if (vencido && !naoRenovou) banco.renovar();
+      const sessao = banco.sessao();
+      return responder("getSession", () => {
+        if (naoRenovou) return { ...NAO_LEVA_SESSAO, error: naoRenovou };
+        return sessao ? { data: { session: sessao } } : NAO_LEVA_SESSAO;
+      });
     },
     signInWithPassword: ({ email }) => responder("signIn", () => {
       const login = email.split("@")[0];
