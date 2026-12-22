@@ -95,6 +95,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Quando a nota não sai, o caixa lê o motivo em português e o que fazer: certificado vencido, produto sem imposto com o nome do produto ou recusa da Sefaz explicada. A pergunta do CPF só aparece quando a nota vai ser emitida e há valor a pagar." },
       { tipo: "interno", texto: "A nota fiscal ficou pronta por dentro para o primeiro cliente: o arquivo da nota segue o formato que a Sefaz aceita, o caixa passa a conseguir ler o cadastro de impostos, o banco fiscal ficou mais fechado e existe um roteiro de teste caso a caso. Nenhuma nota foi emitida." },
       { tipo: "interno", texto: "A revisão de segurança da nota fiscal fechou mais um caminho para mexer na numeração das notas e corrigiu a ordem dos certificados enviados à Sefaz." },
+      { tipo: "melhoria", texto: "Ao enviar o certificado digital, o sistema confere se ele foi emitido por uma certificadora oficial. Um arquivo falso com o CNPJ de outra empresa é recusado e não ocupa o CNPJ dela." },
       { tipo: "interno", texto: "No teste final, o Jarvas novo trocava a pergunta sobre o que vence pelo estoque quando a pessoa não tinha a permissão Financeiro. Agora ele avisa que falta essa permissão e onde o administrador libera." },
     ],
   },
