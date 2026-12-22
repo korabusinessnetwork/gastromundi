@@ -83,8 +83,9 @@ beforeEach(() => {
 });
 
 /** `antesDeGravar` roda no intervalo entre a releitura e a gravação. */
-const incluir = (id, { tinhaItens = false, antesDeGravar = () => {} } = {}) => mudarCadastro("fornecedores", {
-  tenantId: "t1",
+const incluir = (id, { tinhaItens = false, antesDeGravar = () => {}, tenantId = "t1", daCarga } = {}) => mudarCadastro("fornecedores", {
+  tenantId,
+  daCarga,
   tinhaItens,
   mudar: (lista) => { antesDeGravar(); return { lista: [...lista, { id }], mudou: true }; },
 });
@@ -119,11 +120,24 @@ describe("com o supabase-js de verdade", () => {
     ["sem sessão nenhuma", () => {}],
     // Entre a pergunta pela sessão e a saída do pedido, a outra aba entra em t2.
     ["com a sessão de outro estabelecimento que só aparece quando o pedido sai", () => { ambiente.aoPerguntar = () => entrar("t2"); }],
-  ])("%s é falha: a leitura vai como visitante e nada é gravado", async (_, preparar) => {
+  ])("%s é falha: nenhum pedido sai e nada é gravado", async (_, preparar) => {
     preparar();
     expect((await incluir("a", { tinhaItens: true })).etapa).toBe("leitura");
-    expect(pedidos).toEqual([""]);
+    expect(pedidos).toEqual([]);
     expect(banco).toEqual({ t1: {}, t2: { fornecedores: [{ id: "de-t2" }] } });
+  });
+
+  // Ajuste da revisão: uma das leituras da abertura falhou, e o app não sabe
+  // qual estabelecimento está aberto. Vale o que a tela leu ao abrir.
+  it("sem saber qual está aberto, outra aba que entrou em outro estabelecimento não recebe o cadastro daqui", async () => {
+    banco.t1.fornecedores = [{ id: "a" }];
+    const semTenant = { tenantId: null, daCarga: "t1", tinhaItens: true };
+    entrar("t1");
+    expect((await incluir("b", semTenant)).error).toBeNull();
+    entrar("t2");
+    expect((await incluir("c", semTenant)).etapa).toBe("leitura");
+    expect((await incluir("d", { ...semTenant, daCarga: null })).etapa).toBe("leitura");
+    expect(banco).toEqual({ t1: { fornecedores: [{ id: "a" }, { id: "b" }] }, t2: { fornecedores: [{ id: "de-t2" }] } });
   });
 
   it("token vencido para o servidor é falha, e não lista vazia", async () => {

@@ -6,6 +6,7 @@
 // sessão, ou com a de outro estabelecimento, nenhuma linha e nenhum erro.
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -30,10 +31,12 @@ const FICHAS = [ficha("fp", PIZZA), ficha("fl", LASANHA)];
 const FORNECEDOR = { id: "f1", nome: "Distribuidora Sul", cnpj: "", categoria: "", contato: "", telefone: "", email: "", observacoes: "" };
 
 /** Token só no formato: o app lê o estabelecimento, quem confere é o servidor. */
-const tokenDe = (tenantId, vez = 1) => `x.${btoa(JSON.stringify({ vez, app_metadata: { tenant_id: tenantId } }))}.x`;
+const tokenDe = (tenantId, cargo = "admin") => `x.${btoa(JSON.stringify({ app_metadata: { tenant_id: tenantId, gastro_role: cargo } }))}.x`;
 const DESTE = tokenDe("t1"); // o estabelecimento aberto do mockApp
+const DE_OUTRO = tokenDe("t2");
 
-let banco;
+let banco; // o do estabelecimento desta tela, t1
+let bancoDeOutro; // o de t2, onde o que se digita aqui nunca pode parar
 let sessao;
 let recusarGravacao;
 const copia = (v) => JSON.parse(JSON.stringify(v));
@@ -43,19 +46,20 @@ beforeEach(() => {
   sb.reset();
   setAppMock({ products: [PIZZA, LASANHA, MISTO] });
   banco = { fichas_tecnicas: copia(FICHAS), fornecedores: [copia(FORNECEDOR)] };
+  bancoDeOutro = {};
   sessao = DESTE;
   recusarGravacao = null;
   sb.auth.getSession.mockImplementation(() => Promise.resolve({ data: { session: sessao ? { access_token: sessao } : null }, error: null }));
   sb.setTableHandler("config", ({ method, args }) => {
-    const enxerga = sessao === DESTE;
+    const deQuem = { [DESTE]: banco, [DE_OUTRO]: bancoDeOutro }[sessao];
     if (method === "upsert") {
       if (recusarGravacao) return recusarGravacao(args[0]);
-      if (!enxerga) return { data: null, error: { message: "row-level security" } };
-      banco[args[0].key] = copia(args[0].value);
+      if (!deQuem) return { data: null, error: { message: "row-level security" } };
+      deQuem[args[0].key] = copia(args[0].value);
       return { data: null, error: null };
     }
     const chaves = sb.calls.filter((c) => c.table === "config" && c.method === "in").at(-1).args[1];
-    return { data: enxerga ? chaves.filter((k) => k in banco).map((key) => ({ key, value: copia(banco[key]) })) : [], error: null };
+    return { data: chaves.filter((k) => k in (deQuem ?? {})).map((key) => ({ key, value: copia(deQuem[key]) })), error: null };
   });
 });
 
@@ -83,6 +87,7 @@ const acaoDe = (nome, qual) => {
 const janela = () => document.querySelector(".admin__modal, .admin__delete-modal");
 const avisoDaJanela = () => within(janela()).getByRole("alert");
 const topo = () => document.querySelector(".admin-view__erro");
+const falhaDosImpostos = () => document.querySelector(".impostos-admin__erro");
 
 describe("leitura vazia sem erro, com a sessão vencida", () => {
   it("salvar uma ficha depois que a sessão volta não apaga as que já existiam", async () => {
@@ -95,6 +100,9 @@ describe("leitura vazia sem erro, com a sessão vencida", () => {
     // A leitura feita antes de gravar também pôs a tela em dia.
     expect(screen.getByText("3 fichas cadastradas")).toBeInTheDocument();
     expect(topo()).toBeNull();
+    await clicar(botao("Voltar"));
+    await clicar(screen.getByText("Fornecedores"));
+    expect(screen.getByRole("cell", { name: "Distribuidora Sul" })).toBeInTheDocument();
   });
 
   it("é falha, com o aviso no topo, e nada é gravado enquanto não der para ler", async () => {
@@ -157,7 +165,8 @@ describe("leitura vazia sem erro, com a sessão vencida", () => {
   });
 
   it("com a sessão de outro estabelecimento neste navegador também é falha", async () => {
-    sessao = tokenDe("t2");
+    sessao = DE_OUTRO;
+    bancoDeOutro.fornecedores = [{ ...FORNECEDOR, nome: "Fornecedor de lá" }];
     renderWithProviders(<AdminView />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/não deu para carregar/i);
     // Nem os cartões dizem que não há nada cadastrado.
@@ -169,11 +178,155 @@ describe("leitura vazia sem erro, com a sessão vencida", () => {
     sb.setTableHandler("itens_fiscal", () => ({ data: sessao === DESTE ? [{ item_id: PIZZA.id, ncm: "21069090" }] : [], error: null }));
     sessao = null;
     await abrir("Impostos");
-    expect(screen.getByText("Não foi possível carregar as configurações fiscais.")).toBeInTheDocument();
+    // A mesma orientação do aviso da Gestão: tentar na hora não muda nada.
+    expect(falhaDosImpostos()).toHaveTextContent("Não deu para carregar as configurações fiscais. Confira a conexão, espere um minuto e tente de novo. Se continuar, saia do sistema e entre outra vez.");
+    expect(topo()).toHaveTextContent(/confira a conexão, espere um minuto e tente de novo.*se continuar, saia do sistema e entre outra vez/i);
     expect(screen.queryByRole("button", { name: "Configurar" })).not.toBeInTheDocument();
     sessao = DESTE;
     await clicar(screen.getAllByRole("button", { name: "Tentar de novo" }).at(-1));
     expect(screen.getByText("NCM 21069090")).toBeInTheDocument();
+  });
+
+  // Ajuste da revisão: `itens_fiscal` só mostra linha a gerente e administrador, e
+  // quem foi promovido fica com o token do cargo antigo até sair e entrar.
+  it.each(["caixa", "garcom", null])("nos impostos, com o cargo %s no token, também não mostra tudo como pendente", async (cargo) => {
+    mockSupabase.current.setTableHandler("itens_fiscal", () => ({ data: [], error: null }));
+    await abrir("Impostos");
+    expect(screen.getAllByRole("button", { name: "Configurar" })).toHaveLength(3);
+    await clicar(botao("Voltar"));
+    sessao = tokenDe("t1", cargo);
+    await clicar(screen.getByText("Impostos"));
+    expect(falhaDosImpostos()).toHaveTextContent("Só gerente e administrador veem as configurações fiscais. Se o seu cargo mudou, saia do sistema e entre outra vez.");
+    expect(screen.queryByRole("button", { name: "Configurar" })).not.toBeInTheDocument();
+    // Tentar de novo com o mesmo token não resolveria nunca.
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+  });
+
+  it("nos impostos, o gerente sem nenhum item configurado vê tudo como pendente", async () => {
+    await abrir("Fornecedores");
+    await clicar(botao("Voltar"));
+    sessao = tokenDe("t1", "gerente");
+    await clicar(screen.getByText("Impostos"));
+    expect(screen.getAllByRole("button", { name: "Configurar" })).toHaveLength(3);
+  });
+});
+
+// Ajuste da revisão: ao recarregar a página, a Gestão lia antes de o
+// estabelecimento chegar, e o de quem ainda não tem cadastro mostrava um aviso
+// vermelho de uma falha que não existia.
+describe("enquanto o sistema ainda abre", () => {
+  const PRODUTOS = [PIZZA, LASANHA, MISTO];
+  const reabrir = (rerender, app) => act(async () => {
+    setAppMock({ products: PRODUTOS, ...app });
+    rerender(<MemoryRouter><AdminView /></MemoryRouter>);
+  });
+  const leituras = () => mockSupabase.current.calls.filter((c) => c.table === "config" && c.method === "select");
+
+  it("sem o estabelecimento, mostra Carregando e não lê; quando ele chega, abre sem aviso", async () => {
+    banco = {};
+    setAppMock({ products: PRODUTOS, tenant: null, loading: true });
+    const { rerender } = renderWithProviders(<AdminView />);
+    await act(async () => {});
+    expect(screen.getByText("Carregando...")).toBeInTheDocument();
+    expect(topo()).toBeNull();
+    expect(leituras()).toHaveLength(0);
+
+    await reabrir(rerender, { loading: true });
+    expect(topo()).toBeNull();
+    expect(screen.queryByText("Carregando...")).not.toBeInTheDocument();
+    expect(screen.getAllByText("0 registros").length).toBeGreaterThan(0);
+    expect(leituras()).toHaveLength(1);
+    // A carga do sistema que termina depois não faz ler de novo.
+    await reabrir(rerender, { loading: false });
+    expect(leituras()).toHaveLength(1);
+  });
+
+  it("se o sistema abre sem o estabelecimento, a leitura sai assim mesmo", async () => {
+    setAppMock({ products: PRODUTOS, tenant: null, loading: true });
+    const { rerender } = renderWithProviders(<AdminView />);
+    await reabrir(rerender, { tenant: null, loading: false });
+    expect(topo()).toBeNull();
+    await clicar(screen.getByText("Fornecedores"));
+    expect(screen.getByRole("cell", { name: "Distribuidora Sul" })).toBeInTheDocument();
+  });
+});
+
+// Ajuste da revisão: uma das leituras da abertura falhou (ou o app abriu sem
+// internet) e a tela não sabe qual estabelecimento está aberto.
+describe("sem saber qual estabelecimento está aberto", () => {
+  beforeEach(() => { setAppMock({ products: [PIZZA, LASANHA, MISTO], tenant: null }); });
+  const cadastrar = async (nome) => {
+    await clicar(botao("Novo Fornecedor"));
+    fireEvent.change(screen.getByPlaceholderText("Nome do fornecedor"), { target: { value: nome } });
+    await clicar(botao("Salvar"));
+  };
+
+  it("outra aba que entrou em outro estabelecimento não recebe o que se cadastra aqui", async () => {
+    bancoDeOutro.fornecedores = [{ ...FORNECEDOR, id: "la", nome: "Fornecedor de lá" }];
+    await abrir("Fornecedores");
+    sessao = DE_OUTRO;
+    await cadastrar("Atacadão Norte");
+    expect(avisoDaJanela()).toHaveTextContent(/nada foi salvo/i);
+    expect(nomes("fornecedores")).toEqual(["Distribuidora Sul"]);
+    expect(bancoDeOutro.fornecedores).toHaveLength(1);
+    // Nem tentando de novo pelo aviso: a lista de lá não aparece aqui.
+    await clicar(botao("Cancelar"));
+    expect(screen.getByRole("cell", { name: "Distribuidora Sul" })).toBeInTheDocument();
+
+    sessao = DESTE;
+    await cadastrar("Atacadão Norte");
+    expect(nomes("fornecedores")).toEqual(["Distribuidora Sul", "Atacadão Norte"]);
+  });
+
+  it("vale também quando a primeira carga falhou, e Tentar de novo não traz a lista de lá", async () => {
+    bancoDeOutro.fornecedores = [{ ...FORNECEDOR, id: "la", nome: "Fornecedor de lá" }];
+    const daqui = banco;
+    banco = {};
+    await abrir("Fornecedores");
+    expect(topo()).toBeInTheDocument();
+    // Nem a tentativa sem sessão no meio faz a tela esquecer de quem ela é.
+    sessao = null;
+    await clicar(botao("Tentar de novo"));
+    sessao = DE_OUTRO;
+    await clicar(botao("Tentar de novo"));
+    expect(topo()).toBeInTheDocument();
+    expect(screen.queryByText("Fornecedor de lá")).not.toBeInTheDocument();
+    banco = daqui;
+    sessao = DESTE;
+    await clicar(botao("Tentar de novo"));
+    expect(topo()).toBeNull();
+    expect(screen.getByRole("cell", { name: "Distribuidora Sul" })).toBeInTheDocument();
+  });
+
+  // Sem internet na abertura e com a sessão vencida, não há token para a carga:
+  // o estabelecimento continua escrito no que ficou guardado no navegador.
+  it("a carga sem sessão vale para o estabelecimento do token guardado: Salvar volta a gravar aqui, e só aqui", async () => {
+    localStorage.setItem("sb-exemplo-auth-token", JSON.stringify({ access_token: DESTE }));
+    bancoDeOutro.fornecedores = [{ ...FORNECEDOR, id: "la", nome: "Fornecedor de lá" }];
+    try {
+      sessao = null;
+      await abrir("Fornecedores");
+      sessao = DE_OUTRO;
+      await cadastrar("Atacadão Norte");
+      expect(avisoDaJanela()).toHaveTextContent(/nada foi salvo/i);
+      expect(bancoDeOutro.fornecedores).toHaveLength(1);
+      sessao = DESTE;
+      await clicar(botao("Salvar"));
+      expect(janela()).toBeNull();
+      expect(nomes("fornecedores")).toEqual(["Distribuidora Sul", "Atacadão Norte"]);
+      expect(topo()).toBeNull();
+    } finally {
+      localStorage.clear();
+    }
+  });
+
+  it("a primeira compra entra quando já há fichas e fornecedores", async () => {
+    await abrir("Compras");
+    await clicar(botao("Registrar Compra"));
+    fireEvent.change(document.querySelector("select"), { target: { value: "Distribuidora Sul" } });
+    await clicar(botao("Salvar"));
+    expect(janela()).toBeNull();
+    expect(banco.compras).toMatchObject([{ fornecedor: "Distribuidora Sul" }]);
   });
 });
 
@@ -263,6 +416,27 @@ describe("a releitura antes de gravar", () => {
     expect(fecharNoCanto()).toBeEnabled();
     tocarFora();
     expect(janela()).toBeNull();
+  });
+
+  // Ajuste da revisão: com a rede parada, a janela ficava presa sem dizer nada.
+  it("passados 15 segundos sem resposta, a janela diz o que fazer, volta a fechar e nada é gravado", async () => {
+    await digitarFornecedor();
+    const guardado = mockSupabase.current.auth.getSession.getMockImplementation();
+    mockSupabase.current.auth.getSession.mockImplementationOnce(() => new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      await clicar(botao("Salvar"));
+      expect(botao("Salvando...")).toBeDisabled();
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(avisoDaJanela()).toHaveTextContent("Nada foi salvo: o sistema demorou demais para responder. Confira a internet e tente de novo, o que você digitou continua aqui.");
+    expect(botao("Cancelar")).toBeEnabled();
+    expect(nomes("fornecedores")).toEqual(["Distribuidora Sul"]);
+    mockSupabase.current.auth.getSession.mockImplementation(guardado);
+    await clicar(botao("Salvar"));
+    expect(nomes("fornecedores")).toEqual(["Distribuidora Sul", "Atacadão Norte"]);
   });
 
   const digitarFornecedor = async (nome = "Atacadão Norte") => {

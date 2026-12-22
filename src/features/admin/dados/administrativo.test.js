@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 
 const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
 vi.mock("@/lib/supabase", async () => {
@@ -83,6 +83,34 @@ describe("lerCadastros, a leitura vazia só vale com prova", () => {
     expect((await ler()).error).toBeNull();
   });
 
+  // Ajuste da revisão: a visitante não vê linha nenhuma, e perguntar por ela só
+  // prendia a janela por mais tempo.
+  it("sem sessão, o pedido nem sai", async () => {
+    sessoes(null);
+    expect((await ler()).error).toMatchObject({ code: "leitura_sem_certeza" });
+    expect((await lerCadastros(CHAVES_ADMINISTRATIVO, undefined)).error).toMatchObject({ code: "leitura_sem_certeza" });
+    expect(sb.calls).toEqual([]);
+  });
+
+  // Ajuste da revisão: o estabelecimento não carregou na abertura do sistema.
+  it("sem saber qual está aberto, vale o da carga da tela, e a leitura diz de quem foi", async () => {
+    responder([{ key: "fornecedores", value: [{ id: "f1" }] }]);
+    expect(await lerCadastros(CHAVES_ADMINISTRATIVO, undefined)).toMatchObject({ error: null, estabelecimento: "t1" });
+    expect((await lerCadastros(CHAVES_ADMINISTRATIVO, undefined, "t1")).error).toBeNull();
+    const antes = sb.calls.length;
+    expect((await lerCadastros(CHAVES_ADMINISTRATIVO, undefined, "t2")).error).toMatchObject({ code: "leitura_sem_certeza" });
+    expect(sb.calls).toHaveLength(antes);
+    // O que está aberto manda sobre o da carga.
+    expect((await lerCadastros(CHAVES_ADMINISTRATIVO, "t1", "t2")).error).toBeNull();
+  });
+
+  it("a leitura que falhou também diz de quem foi, e o vazio continua sem prova", async () => {
+    responder(null, { message: "sem rede" });
+    expect(await lerCadastros(CHAVES_ADMINISTRATIVO, undefined)).toMatchObject({ data: null, estabelecimento: "t1" });
+    responder([]);
+    expect(await lerCadastros(CHAVES_ADMINISTRATIVO, undefined, "t1")).toMatchObject({ data: null, estabelecimento: "t1" });
+  });
+
   it("linha que chega prova a leitura: a chave que faltou na mesma resposta não existe mesmo", async () => {
     responder([{ key: "fornecedores", value: [{ id: "f1" }] }]);
     expect(await ler()).toMatchObject({ data: { fornecedores: [{ id: "f1" }] }, error: null });
@@ -98,7 +126,7 @@ describe("lerCadastros, a leitura vazia só vale com prova", () => {
 
   it("erro do banco e exceção sobem como erro", async () => {
     responder(null, { message: "permission denied" });
-    expect(await ler()).toEqual({ data: null, error: { message: "permission denied" } });
+    expect(await ler()).toMatchObject({ data: null, error: { message: "permission denied" } });
     sb.auth.getSession.mockImplementation(() => Promise.reject(new Error("lock")));
     expect((await ler()).error).toBeTruthy();
   });
@@ -143,6 +171,28 @@ describe.each(CHAVES_ADMINISTRATIVO)("mudarCadastro, %s", (chave) => {
     expect(gravadas()).toEqual([]);
   });
 
+  // Ajuste da revisão: sem saber qual estabelecimento está aberto, a chave que
+  // ainda não existe só tem prova se as outras vierem junto.
+  it("relê as quatro listas: com alguma delas gravada, a primeira desta entra", async () => {
+    const outra = CHAVES_ADMINISTRATIVO.find((k) => k !== chave);
+    responder([{ key: outra, value: [{ id: "x" }] }]);
+    const { data, error, lidos } = await mudar({ tenantId: undefined, daCarga: "t1", tinhaItens: false });
+    expect(error).toBeNull();
+    expect(gravadas()).toEqual([{ key: chave, value: [{ id: "novo" }] }]);
+    expect(data.lista).toEqual([{ id: "novo" }]);
+    expect(lidos).toEqual({ [outra]: [{ id: "x" }] });
+    expect(sb.calls.find((c) => c.method === "in").args).toEqual(["key", CHAVES_ADMINISTRATIVO]);
+  });
+
+  it.each([
+    ["trocou de estabelecimento depois da carga", { tenantId: undefined, daCarga: "t2" }],
+    ["não se sabe de quem é a tela", { tenantId: undefined, daCarga: null }],
+  ])("sessão em que %s: nada é gravado", async (_, dono) => {
+    responder([{ key: chave, value: [{ id: "a" }] }]);
+    expect(await mudar(dono)).toMatchObject({ data: null, etapa: "leitura" });
+    expect(gravadas()).toEqual([]);
+  });
+
   it("sem mudança a fazer, não grava à toa e devolve o que a regra disse", async () => {
     responder([{ key: chave, value: [{ id: "a" }] }]);
     const { data } = await mudar({ mudar: (lista) => ({ lista, mudou: false, conflito: "mudou" }) });
@@ -153,7 +203,109 @@ describe.each(CHAVES_ADMINISTRATIVO)("mudarCadastro, %s", (chave) => {
   it("recusa e exceção ao gravar sobem como falha da gravação", async () => {
     sb.setTableHandler("config", ({ method }) => (method === "select"
       ? { data: [{ key: chave, value: [{ id: "a" }] }], error: null } : { data: null, error: { message: "rls" } }));
-    expect(await mudar()).toEqual({ data: null, error: { message: "rls" }, etapa: "gravacao" });
+    expect(await mudar()).toMatchObject({ data: null, error: { message: "rls" }, etapa: "gravacao", lidos: { [chave]: [{ id: "a" }] } });
     expect(await mudar({ mudar: () => { throw new Error("item torto"); } })).toMatchObject({ data: null, etapa: "gravacao" });
+  });
+});
+
+// Ajuste da revisão: a lista é gravada inteira, então duas mudanças da mesma aba
+// ao mesmo tempo partiam da mesma leitura, e a segunda apagava a primeira.
+describe("mudarCadastro, uma mudança de cada vez na mesma lista", () => {
+  let banco;
+  let segurar; // { leitura, gravacao }: a promessa que prende a próxima resposta
+  const adiar = () => { let soltar; const promessa = new Promise((r) => { soltar = r; }); return { promessa, soltar }; };
+  const incluir = (id, chave = "fornecedores") => mudarCadastro(chave, {
+    tenantId: "t1", tinhaItens: false, mudar: (lista) => ({ lista: [...lista, { id }], mudou: true }),
+  });
+  const passar = (ms) => vi.advanceTimersByTimeAsync(ms);
+  const ids = (chave = "fornecedores") => banco[chave]?.map((i) => i.id);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    banco = {};
+    segurar = {};
+    sb.setTableHandler("config", ({ method, args }) => {
+      const espera = method === "select" ? segurar.leitura : segurar.gravacao;
+      const linhas = Object.entries(banco).map(([key, value]) => ({ key, value }));
+      const responderAgora = () => {
+        if (method === "select") return { data: linhas, error: null };
+        banco[args[0].key] = args[0].value;
+        return { data: null, error: null };
+      };
+      if (!espera) return responderAgora();
+      delete segurar[method === "select" ? "leitura" : "gravacao"];
+      return espera.then((resposta) => resposta ?? responderAgora());
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("a segunda só relê depois de a primeira gravar, e as duas ficam", async () => {
+    const gravacao = adiar();
+    segurar.gravacao = gravacao.promessa;
+    const juntas = Promise.all([incluir("a"), incluir("b"), incluir("c")]);
+    await passar(1000);
+    expect(sb.calls.filter((c) => c.method === "select")).toHaveLength(1);
+    gravacao.soltar();
+    expect((await juntas).map((r) => r.error)).toEqual([null, null, null]);
+    expect(ids()).toEqual(["a", "b", "c"]);
+  });
+
+  it("a lista que não está na fila não espera", async () => {
+    const gravacao = adiar();
+    segurar.gravacao = gravacao.promessa;
+    const presa = incluir("a");
+    await passar(0);
+    expect((await incluir("c1", "compras")).error).toBeNull();
+    expect(ids("compras")).toEqual(["c1"]);
+    gravacao.soltar();
+    await presa;
+  });
+
+  it.each([
+    ["recusada pelo banco", () => { segurar.gravacao = Promise.resolve({ data: null, error: { message: "rls" } }); }],
+    ["que estourou no meio", () => { sb.auth.getSession.mockImplementationOnce(() => Promise.reject(new Error("lock"))); }],
+  ])("a mudança %s não prende a seguinte", async (_, preparar) => {
+    preparar();
+    const [primeira, segunda] = await Promise.all([incluir("a"), incluir("b")]);
+    expect(primeira.error).toBeTruthy();
+    expect(segunda.error).toBeNull();
+    expect(ids()).toEqual(["b"]);
+  });
+
+  it("a releitura que passa de 15 segundos desiste, e a resposta atrasada não grava nada", async () => {
+    const leitura = adiar();
+    segurar.leitura = leitura.promessa;
+    let resposta;
+    incluir("a").then((r) => { resposta = r; });
+    await passar(14_999);
+    expect(resposta).toBeUndefined();
+    await passar(1);
+    expect(resposta).toMatchObject({ data: null, etapa: "demora" });
+    leitura.soltar();
+    await passar(60_000);
+    expect(gravadas()).toEqual([]);
+    expect((await incluir("b")).error).toBeNull();
+    expect(ids()).toEqual(["b"]);
+  });
+
+  it("a renovação da sessão que não volta também tem limite", async () => {
+    sb.auth.getSession.mockImplementationOnce(() => new Promise(() => {}));
+    const desistiu = incluir("a");
+    await passar(15_000);
+    expect(await desistiu).toMatchObject({ etapa: "demora" });
+  });
+
+  it("quem desiste da vez não deixa o próximo passar na frente de quem ainda grava", async () => {
+    const gravacao = adiar();
+    segurar.gravacao = gravacao.promessa;
+    const primeira = incluir("a");
+    const segunda = incluir("b");
+    await passar(15_000);
+    expect(await segunda).toMatchObject({ etapa: "demora" });
+    const terceira = incluir("c");
+    await passar(1000);
+    gravacao.soltar();
+    expect([(await primeira).error, (await terceira).error]).toEqual([null, null]);
+    expect(ids()).toEqual(["a", "c"]);
   });
 });

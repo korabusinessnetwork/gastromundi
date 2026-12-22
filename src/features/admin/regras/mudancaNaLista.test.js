@@ -38,10 +38,25 @@ describe("mudarItemNaLista, sobre a lista que está no banco agora", () => {
     expect(mudar([A], { antes: A, depois: null })).toEqual({ lista: [], mudou: true, conflito: null });
   });
 
-  it("incluir o que a regra diz que já existe não muda nada, e devolve o que já estava lá", () => {
-    const jaExiste = (item, novo) => item.nome === novo.nome;
-    expect(mudar([A, B], { antes: null, depois: { id: "z", nome: "Norte" }, jaExiste })).toEqual({ lista: [A, B], mudou: false, conflito: null, existente: B });
-    expect(mudar([A, B], { antes: null, depois: C, jaExiste })).toMatchObject({ lista: [A, B, C], mudou: true });
+  describe("incluir o que a regra reconhece na lista", () => {
+    const reconhecer = (lista, novo) => {
+      const atual = lista.find((i) => i.nome === novo.nome);
+      return atual ? { atual, completo: { ...atual, cnpj: atual.cnpj || novo.cnpj } } : null;
+    };
+    const novo = (nome, cnpj) => ({ antes: null, depois: { id: "z", nome, cnpj }, reconhecer });
+
+    it("sem nada a completar, não muda nada e devolve o que já estava lá", () => {
+      expect(mudar([A, B], novo("Norte", "2"))).toEqual({ lista: [A, B], mudou: false, conflito: null, existente: B });
+    });
+
+    it("completa só o que faltava, no lugar dele, e devolve como ficou", () => {
+      const completo = { ...A, cnpj: "2" };
+      expect(mudar([A, B], novo("Sul", "2"))).toEqual({ lista: [completo, B], mudou: true, conflito: null, existente: completo });
+    });
+
+    it("o que ela não reconhece entra", () => {
+      expect(mudar([A, B], { antes: null, depois: C, reconhecer })).toMatchObject({ lista: [A, B, C], mudou: true });
+    });
   });
 
   it("não altera a lista recebida", () => {

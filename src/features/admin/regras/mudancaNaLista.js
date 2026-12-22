@@ -24,20 +24,25 @@ const ORDEM = { compras: porDataMaisRecente };
  * @param {object|null} mudanca.depois - o item como deve ficar; `null` ao excluir
  * @param {object[]} [mudanca.tentativas] - versões que ESTA tela já mandou e não soube se
  *   chegaram. Encontrar uma delas no banco não é mudança de outro aparelho.
- * @param {(item: object, novo: object) => boolean} [mudanca.jaExiste] - ao incluir, quando o
- *   mesmo cadastro pode já estar no banco com outro `id`: o que a regra achar não entra de novo
+ * @param {(lista: object[], novo: object) => {atual: object, completo: object}|null} [mudanca.reconhecer] -
+ *   ao incluir, quando o mesmo cadastro pode já estar no banco com outro `id`: o que a regra
+ *   achar não entra de novo, e só ganha o que faltava nele
  * @returns {{lista: object[], mudou: boolean, conflito: "mudou"|"excluido"|null, existente?: object}}
  *   com conflito, a lista volta como está no banco e nada deve ser gravado
  */
-export function mudarItemNaLista(chave, lista, { antes, depois, tentativas = [], jaExiste }) {
+export function mudarItemNaLista(chave, lista, { antes, depois, tentativas = [], reconhecer }) {
   const alvo = antes ?? depois;
   // Os três cadastros nascem com `id`. Item antigo sem ele é achado pelo
   // conteúdo: todos os sem `id` pareceriam o mesmo.
   const atual = lista.find((i) => (alvo.id ? i?.id === alvo.id : mesmoItem(i, alvo)));
   const parado = (conflito = null) => ({ lista, mudou: false, conflito });
 
-  const existente = !antes && jaExiste ? lista.find((i) => jaExiste(i, depois)) : null;
-  if (existente) return { ...parado(), existente };
+  const achado = !antes && reconhecer ? reconhecer(lista, depois) : null;
+  if (achado) {
+    const { atual: existente, completo } = achado;
+    if (mesmoItem(existente, completo)) return { ...parado(), existente };
+    return { lista: lista.map((i) => (i === existente ? completo : i)), mudou: true, conflito: null, existente: completo };
+  }
 
   if (!atual) {
     if (antes && !antes.id) return parado("mudou");

@@ -3,6 +3,7 @@ import { useCatalogo, useSessao } from "@/context/AppContext";
 import { listarEntradasDaNota, listarUltimasCompras } from "@/features/estoque/dados/compras";
 import { buscarFichasTecnicas } from "@/features/relatorios/dados/relatorios";
 import { mudarCadastro } from "@/features/admin/dados/administrativo";
+import { estabelecimentoDaSessao } from "@/features/admin/dados/leituraConferida";
 import {
   compararPrecos, efeitoNasFichas, fatorContradizAUnidade, fatorFicouSemPreencher, aplicarNovosCustos,
 } from "@/features/estoque/regras/precoDoIngrediente";
@@ -10,12 +11,14 @@ import {
 /** Lê o que esta nota gravou, as compras de antes e as fichas. `null` se algo falhar. */
 async function lerParaComparar(notaId, produtoIds) {
   try {
+    // O custo só pode ser gravado no estabelecimento em que foi comparado.
+    const estabelecimento = await estabelecimentoDaSessao();
     const [daNota, compras, fichas] = await Promise.all([
       listarEntradasDaNota(notaId), listarUltimasCompras(produtoIds), buscarFichasTecnicas(),
     ]);
     // A nota acabou de gravar estas entradas: vir vazio é leitura que falhou.
     if (daNota.error || compras.error || fichas.error || !daNota.data?.length) return null;
-    return { daNota: daNota.data, compras: compras.data, fichas: fichas.data };
+    return { daNota: daNota.data, compras: compras.data, fichas: fichas.data, estabelecimento };
   } catch {
     return null;
   }
@@ -75,6 +78,7 @@ export function usePrecosDaNota({ notaId, itens, onFichasAtualizadas, onGravando
     setErroAoGravar(false);
     const { data, error } = await mudarCadastro("fichas_tecnicas", {
       tenantId: tenant?.id,
+      daCarga: lido.estabelecimento,
       tinhaItens: true,
       mudar: (atuais) => {
         const { fichas, ...resto } = aplicarNovosCustos(atuais, marcados);
