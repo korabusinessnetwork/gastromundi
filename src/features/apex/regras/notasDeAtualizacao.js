@@ -28,6 +28,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "Quem deixa de ser administrador perde na hora o poder de mexer em usuários e nas permissões dos cargos." },
       { tipo: "melhoria", texto: "Em Usuários, o único administrador não consegue mais trocar o próprio cargo por engano, e a tela explica o que fazer antes." },
       { tipo: "novo", texto: "O estabelecimento novo vê os Primeiros passos na Frente de Caixa e no Dashboard: cadastrar o cardápio, dizer se atende no balcão ou no salão, cadastrar a equipe e abrir o caixa para a primeira venda. O guia some sozinho depois dela." },
+      { tipo: "melhoria", texto: "No celular, o aviso de caixa fechado ganhou o botão Sair, para todo mundo, e o botão Abrir caixa, para quem pode abrir. Antes, depois do fechamento, ninguém conseguia sair por ali." },
       { tipo: "melhoria", texto: "Em Configurações, Geral, a escolha entre balcão e salão mostra quando foi salva e pede um toque para confirmar enquanto ninguém escolheu." },
       { tipo: "novo", texto: "Na tela da cozinha, tocar no item do pedido e escolher Acabou tira o prato do caixa, do celular e do cardápio online. Dá para escolher só hoje, que volta sozinho no dia seguinte, ou até avisar." },
       { tipo: "novo", texto: "A faixa Acabou hoje, na cozinha, mostra tudo o que está fora da venda, quem avisou e a hora, com o botão Voltou." },

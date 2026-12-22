@@ -28,7 +28,7 @@ function textoDoCaixaFechado({ nuncaAberto, semInternet, podeAbrir }) {
  */
 export default function Guarda({ tipo, onAcao, nuncaAberto = false, semInternet = false, onAbrirCaixa, onSair }) {
   return (
-    <div className="guarda">
+    <div className={`guarda${semInternet ? ' guarda--sem-internet' : ''}`}>
       <div className="guarda__conteudo">
         {tipo === 'loading' && (
           <>

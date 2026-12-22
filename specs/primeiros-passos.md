@@ -564,6 +564,11 @@ foram provados desligando no código a linha que cada um guarda. Além deles, ca
 dois sinais de falta de internet, o pedido na rota, a saída dele, a espera pela carga, o botão só no celular e o Sair) foi
 desligada, uma por vez, e em todas pelo menos um teste falhou.
 
+**Revisão final (integração):** no celular, o cartão da Frente de Caixa segue a mesma regra do aviso do Palm: sem internet
+não oferece Abrir caixa e diz por quê, e quem não pode abrir lê "Peça ao responsável para abrir." em vez de um menu ao
+lado que ali não existe. Com o celular deitado e sem internet, o aviso reserva o espaço da faixa do rodapé, que cobria o
+Sair em 640x320. Provas: os casos "no celular, ..." de `PDVView.primeirosPassos.test.jsx` e `Guarda.test.jsx`.
+
 ## Resíduos (registrados, fora deste item)
 - **Quem vende sem nunca ter aberto o caixa** (decisão do dono): ver "Ajuste da revisão", ponto 1.
 - **O guia no celular:** o Palm não mostra os Primeiros passos. O dono novo que entra pelo celular os vê na Frente de

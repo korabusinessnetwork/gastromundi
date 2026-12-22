@@ -13,6 +13,7 @@ import MesaMapView   from "./MesaMapView";
 import MesaReservasView from "./MesaReservasView";
 import ModalCupomNfce from "@/features/fiscal/desktop/ModalCupomNfce";
 import SaldoModal from "./pdv/SaldoModal";
+import { useOffline } from "@/context/AppContext";
 import { usePdv } from "@/features/pdv/hooks/usePdv";
 import CabecalhoPdv from "./pdv/CabecalhoPdv";
 import AreaPedido from "./pdv/AreaPedido";
@@ -42,7 +43,11 @@ export default function PDVView({ notify }) {
   const guia = usePrimeirosPassos();
   const janelaAbrirCaixa = useJanelaAbrirCaixa({ aberto: guia.caixaAberto, carregando: tela.bootstrapLoading, notify });
   // No celular o menu, onde fica o outro botão de abrir, está escondido.
-  const abreCaixaDaqui = guia.caixaPorAbrir || (tela.isCel && podeAbrirOCaixa(tela.currentUser));
+  // Abrir chama o banco. No celular o cartão é o único caminho à vista, então ele
+  // segue a regra do aviso do Palm: sem internet, não oferece e diz por quê.
+  const { redeOnline, abriuSemInternet } = useOffline();
+  const semInternetNoCelular = tela.isCel && (redeOnline === false || !!abriuSemInternet);
+  const abreCaixaDaqui = !semInternetNoCelular && (guia.caixaPorAbrir || (tela.isCel && podeAbrirOCaixa(tela.currentUser)));
   const {
     mode, setMode, selected, cartItems, toast, alertaAberto, setAlertaAberto, cupomNfce, setCupomNfce, alertaValidadeAberto, setAlertaValidadeAberto, buscaComanda, setBuscaComanda, currentUser, users, bootstrapLoading, metodosCustom, diasAlertaValidade, products, estoque, estoqueMinimos, pending, lancadas, caixaAberto, sales, mesas, mesasLoading, mesasErro, recarregarMesas, atualizarStatusMesa, showNova, confirmCancelar, showTransferir, showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro, setSaldoSenhaErro, saldoAutorizado, setSaldoAutorizado, saldoSenhaVis, setSaldoSenhaVis, showCancelarComanda, showMesa, mesaPendingOrder, showCliente, setShowCliente, clientePendingOrder, setClientePendingOrder, clienteSel, setClienteSel, salvandoCliente, sz, emPainel, painelEnxuto, abertas, emUsoPorOutro, handleSelectComanda, handleConfirmarClienteComanda, handleConfirmPayment, handleRemoverItemCheckout, handleBack, isMob, handleOpenEmpty,
   } = tela;
@@ -93,7 +98,11 @@ export default function PDVView({ notify }) {
               </>
             ) : (
               <div className="pdv__lock-desc">
-                Para vender, o caixa precisa estar aberto. Quem pode abrir encontra o botão Abrir caixa no fim do menu ao lado; se não for você, chame o responsável.
+                {semInternetNoCelular && podeAbrirOCaixa(tela.currentUser)
+                  ? "Sem internet, não dá para abrir o caixa. Quando ela voltar, o botão Abrir caixa aparece aqui."
+                  : tela.isCel
+                    ? "Para vender, o caixa precisa estar aberto. Peça ao responsável para abrir."
+                    : "Para vender, o caixa precisa estar aberto. Quem pode abrir encontra o botão Abrir caixa no fim do menu ao lado; se não for você, chame o responsável."}
               </div>
             )}
           </div>

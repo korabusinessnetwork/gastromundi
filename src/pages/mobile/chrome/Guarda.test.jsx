@@ -42,6 +42,12 @@ describe("Aviso Caixa fechado do celular", () => {
     expect(screen.getByText(texto)).toBeInTheDocument();
   });
 
+  // Deitado e sem internet, a faixa do rodapé cobria o Sair (640x320).
+  it("sem internet, a tela reserva o espaço da faixa do rodapé", () => {
+    const { container } = abrir({ semInternet: true });
+    expect(container.querySelector(".guarda").className).toContain("guarda--sem-internet");
+  });
+
   it("cada botão faz o que diz", () => {
     const acoes = { onAbrirCaixa: vi.fn(), onAcao: vi.fn(), onSair: vi.fn() };
     abrir(acoes);

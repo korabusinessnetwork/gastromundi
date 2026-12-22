@@ -230,6 +230,22 @@ describe("Frente de Caixa, Primeiros passos com o caixa fechado", () => {
       await abrir({ caixaAberto: false, currentUser: { ...DONA, role: "garcom", permissions: { pdv: true, palm: true } } });
       expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Abrir caixa" })).toBeNull();
+      expect(screen.getByText("Para vender, o caixa precisa estar aberto. Peça ao responsável para abrir.")).toBeInTheDocument();
+    } finally { window.innerWidth = largura; }
+  });
+
+  // Abrir o caixa chama o banco: sem internet a pessoa contava a gaveta à toa.
+  it.each([
+    ["a rede caiu", { redeOnline: false }],
+    ["o sistema abriu sem internet", { abriuSemInternet: true }],
+  ])("no celular, %s: não oferece Abrir caixa e diz por quê", async (_nome, rede) => {
+    const largura = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      supabase.setTableResult("vendas", { data: [{ id: "antiga" }], error: null });
+      await abrir({ caixaAberto: false, ...rede });
+      expect(screen.queryByRole("button", { name: "Abrir caixa" })).toBeNull();
+      expect(screen.getByText("Sem internet, não dá para abrir o caixa. Quando ela voltar, o botão Abrir caixa aparece aqui.")).toBeInTheDocument();
     } finally { window.innerWidth = largura; }
   });
 

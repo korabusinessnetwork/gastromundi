@@ -190,6 +190,11 @@
     padding: 12px 24px;
   }
 
+  /* A faixa "Sem internet" fica no rodapé e cobria o Sair. */
+  .guarda--sem-internet {
+    padding-bottom: 72px;
+  }
+
   .guarda__conteudo {
     gap: 10px;
   }
