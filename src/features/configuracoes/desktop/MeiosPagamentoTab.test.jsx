@@ -13,6 +13,10 @@ const chavePix = vi.hoisted(() => ({
   guardarCopiaDaChavePix: vi.fn(), salvarChavePix: vi.fn(), removerChavePix: vi.fn(),
 }));
 vi.mock("@/features/caixa/dados/chavePix", () => chavePix);
+// O cartão das taxas (rodada 250) tem teste próprio (CadastroTaxas.test).
+vi.mock("@/features/financeiro/dados/taxas", () => ({
+  lerTaxas: vi.fn(() => Promise.resolve({ estado: "pronto", linhas: [], estabelecimento: "t1" })), salvarTaxa: vi.fn(),
+}));
 
 import { setAppMock } from "@/test/mockApp";
 import MeiosPagamentoTab from "./MeiosPagamentoTab";
@@ -38,5 +42,23 @@ describe("MeiosPagamentoTab, chave Pix do QR Code (rodada 230)", () => {
     montar("gerente");
     expect(await screen.findByText(/Só o administrador cadastra ou troca a chave Pix/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cadastrar chave Pix" })).toBeNull();
+  });
+});
+
+describe("MeiosPagamentoTab, taxas das maquininhas (rodada 250)", () => {
+  it("o administrador cadastra a taxa aqui, e enquanto isso sobra um botão de salvar só", async () => {
+    const user = userEvent.setup();
+    montar("admin");
+    await user.click(await screen.findByRole("button", { name: "Cadastrar taxa de Crédito" }));
+    expect(screen.getByRole("button", { name: "Salvar taxa" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Salvar Configurações" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: "Salvar Configurações" })).toBeInTheDocument();
+  });
+
+  it("o gerente, que não liga nem desliga formas, também cadastra a taxa", async () => {
+    montar("gerente");
+    expect(await screen.findByRole("button", { name: "Cadastrar taxa de Crédito" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Salvar Configurações" })).toBeNull();
   });
 });

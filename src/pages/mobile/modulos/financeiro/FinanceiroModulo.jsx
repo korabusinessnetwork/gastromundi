@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { LuArrowLeft, LuCircleCheck, LuMonitor, LuTriangleAlert } from "react-icons/lu";
 import { listarLancamentos, calcularFluxoCaixa, resumirContasEmAberto, STATUS_EM_ABERTO } from "@/features/financeiro/dados/financeiro";
+import { useTaxasNoPeriodo } from "@/features/financeiro/hooks/useTaxasNoPeriodo";
+import TaxasNoFinanceiro from "@/features/financeiro/taxas/TaxasNoFinanceiro";
 import { intervaloDoMes, intervaloUltimosDias } from "@/lib/periodos";
 import { fmtDinheiro } from "@/pages/mobile/fmt";
 import "../modulos.css";
@@ -31,6 +33,8 @@ function periodoDaChave(chave) {
 export default function FinanceiroModulo({ onVoltar }) {
   const [periodoChave, setPeriodoChave] = useState("mes");
   const periodo = useMemo(() => periodoDaChave(periodoChave), [periodoChave]);
+
+  const contas = useTaxasNoPeriodo(periodo);
 
   const [lancamentos, setLancamentos] = useState([]);
   const [previstos, setPrevistos] = useState([]);
@@ -164,6 +168,12 @@ export default function FinanceiroModulo({ onVoltar }) {
               </div>
             </div>
           )}
+
+          {/* Rodada 250: as mesmas contas do computador, com o período do chip. */}
+          <TaxasNoFinanceiro
+            contas={contas}
+            comoCadastrar={contas.podeCadastrar ? "Cadastre em Configurações, Meios de pagamento." : "Peça a quem mexe nas Configurações para cadastrar em Meios de pagamento."}
+          />
 
           <section aria-label="Próximos lançamentos">
             <h2 className="financeiro-modulo__secaoTitulo">Próximos lançamentos</h2>

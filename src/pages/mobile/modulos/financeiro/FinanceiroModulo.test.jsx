@@ -5,8 +5,14 @@
 // (`processarVencidos`), elas sumiam daqui, e o celular dizia que não havia nada
 // vencido justamente quando havia.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+const { lerTaxas } = vi.hoisted(() => ({ lerTaxas: vi.fn() }));
+vi.mock("@/features/financeiro/dados/taxas", () => ({ lerTaxas }));
 const { listarLancamentos } = vi.hoisted(() => ({ listarLancamentos: vi.fn() }));
 vi.mock("@/features/financeiro/dados/financeiro", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -17,6 +23,7 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: createMockSupabase() };
 });
 
+import { setAppMock } from "@/test/mockApp";
 import FinanceiroModulo from "./FinanceiroModulo";
 
 const CONTA_JA_MARCADA_VENCIDA = {
@@ -26,6 +33,8 @@ const CONTA_JA_MARCADA_VENCIDA = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  setAppMock({ currentUser: { username: "ana", role: "admin", permissions: { configuracoes: true } } });
+  lerTaxas.mockResolvedValue({ estado: "pronto", linhas: [], estabelecimento: "t1" });
   listarLancamentos.mockImplementation(({ status } = {}) =>
     Promise.resolve({ data: status ? [CONTA_JA_MARCADA_VENCIDA] : [], error: null })
   );
@@ -43,5 +52,41 @@ describe("FinanceiroModulo, contas vencidas", () => {
     render(<FinanceiroModulo onVoltar={vi.fn()} />);
 
     expect(await screen.findByText("1 conta")).toBeInTheDocument();
+  });
+});
+
+// Rodada 250: o dono confere no celular o que as maquininhas descontam e o que ainda vai cair.
+describe("FinanceiroModulo, taxas das maquininhas", () => {
+  const vendaHoje = (valor) => ({ id: "v1", at: new Date().toISOString(), total: valor, pagamentos: [{ metodo: "credito", valor }] });
+  const comTaxa = { estado: "pronto", linhas: [{ id: 1, metodo: "credito", taxa: 5, dias: 30, vale_desde: null }], estabelecimento: "t1" };
+
+  it("mostra o desconto do período e quanto ainda vai cair, como estimativa", async () => {
+    lerTaxas.mockResolvedValue(comTaxa);
+    setAppMock({ sales: [vendaHoje(200)] });
+    render(<FinanceiroModulo onVoltar={vi.fn()} />);
+    expect(await screen.findByRole("region", { name: "Taxas das maquininhas (estimativa)" })).toHaveTextContent("R$ 10,00");
+    expect(screen.getByRole("region", { name: "Quanto ainda vai cair (estimativa)" })).toHaveTextContent("R$ 190,00");
+    fireEvent.click(screen.getByRole("button", { name: "Ver por forma de pagamento" }));
+    expect(screen.getByText("Vendido R$ 200,00, taxa de 5,00%")).toBeInTheDocument();
+  });
+
+  it("sem taxa cadastrada, diz a forma e onde cadastrar no celular", async () => {
+    setAppMock({ sales: [vendaHoje(200)], currentUser: { username: "ana", role: "admin", permissions: { configuracoes: true } } });
+    render(<FinanceiroModulo onVoltar={vi.fn()} />);
+    expect(await screen.findByText(/Sem taxa cadastrada: Crédito\./)).toHaveTextContent("Cadastre em Configurações, Meios de pagamento.");
+  });
+
+  it("faltando as vendas, não inventa número e oferece recarregar", async () => {
+    lerTaxas.mockResolvedValue(comTaxa);
+    setAppMock({ sales: [vendaHoje(200)], faltamVendas: true });
+    render(<FinanceiroModulo onVoltar={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /estimativa/ })).toBeNull();
+  });
+
+  it("não tem o que mostrar: a tela fica como era", async () => {
+    render(<FinanceiroModulo onVoltar={vi.fn()} />);
+    expect(await screen.findByText("1 conta")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /maquininhas/ })).toBeNull();
   });
 });

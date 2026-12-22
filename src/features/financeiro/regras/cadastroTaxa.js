@@ -1,0 +1,111 @@
+// O cadastro da taxa e do prazo de uma forma de pagamento (rodada 250): o que se
+// aceita, as frases da tela e a recusa do banco. As mesmas regras da
+// salvar_taxa_pagamento (20270310); o cenário 140 confere as do banco.
+
+import { rotuloDiaBR } from "@/utils/datas";
+import { isErroDeRede } from "@/lib/offline/rede";
+import { DIAS_MAXIMO, faixaDoDia, somarDias } from "./taxas";
+
+/** O dia de início mais antigo aceito: só para pegar ano digitado errado. */
+export const PRIMEIRO_DIA = "2020-01-01";
+/** O último: dá para marcar com antecedência a taxa nova, até um ano na frente. */
+export const ultimoDiaDeInicio = (hoje) => somarDias(hoje, 365);
+
+const DIAS_SUGERIDOS = { credito: "30", debito: "1", pix: "0" };
+/** O prazo que já vem no campo, só como sugestão: nada é gravado sem a pessoa salvar. */
+export const sugestaoDeDias = (metodo) => DIAS_SUGERIDOS[metodo] ?? "";
+
+/** @param {number} taxa @returns {string} "3,50%" */
+export const formatarTaxa = (taxa) => `${Number(taxa).toFixed(2).replace(".", ",")}%`;
+
+/** @param {number} dias @returns {string} "na hora", "em 1 dia", "em 30 dias" */
+export function quandoCai(dias) {
+  if (dias === 0) return "na hora";
+  return dias === 1 ? "em 1 dia" : `em ${dias} dias`;
+}
+
+function lerTaxa(texto) {
+  const limpo = String(texto ?? "").replace("%", "").trim();
+  if (!limpo) return { erro: "Digite a taxa. Se a maquininha não cobra nada, digite 0." };
+  if (/^\d{1,3}[.,]\d{3,}$/.test(limpo)) return { erro: "Use até duas casas depois da vírgula, como 3,55." };
+  const taxa = /^\d{1,3}([.,]\d{1,2})?$/.test(limpo) ? Number(limpo.replace(",", ".")) : NaN;
+  return taxa <= 100 ? { taxa } : { erro: "Digite um número de 0 a 100, como 3,50." };
+}
+
+/**
+ * Confere o formulário. `anteriores` é a resposta de "vale também para as vendas
+ * anteriores?", que só a primeira taxa da forma faz: null é ainda sem resposta.
+ * "A partir de hoje" vai sem data: quem sabe que dia é hoje no estabelecimento é o
+ * banco, e não o relógio do aparelho.
+ *
+ * @param {{ taxa: string, dias: string, desde: string, anteriores?: boolean|null }} form
+ * @param {string} hoje "YYYY-MM-DD"
+ * @returns {{ dados: {taxa: number, dias: number, desde: string|null, anteriores: boolean}|null, erros: Record<string, string> }}
+ */
+export function conferirTaxa({ taxa, dias, desde, anteriores = false }, hoje) {
+  const erros = {};
+  const lida = lerTaxa(taxa);
+  if (lida.erro) erros.taxa = lida.erro;
+  const prazo = String(dias ?? "").trim();
+  if (!/^\d{1,2}$/.test(prazo) || Number(prazo) > DIAS_MAXIMO) erros.dias = `Digite de 0 a ${DIAS_MAXIMO} dias. Use 0 se cai na hora.`;
+  if (anteriores === null) erros.anteriores = "Escolha a partir de quando esta taxa vale.";
+  else if (!anteriores && !(desde >= PRIMEIRO_DIA && desde <= ultimoDiaDeInicio(hoje))) erros.desde = "Escolha um dia, no máximo daqui a um ano.";
+  if (Object.keys(erros).length > 0) return { dados: null, erros };
+  return { dados: { taxa: lida.taxa, dias: Number(prazo), desde: anteriores || desde === hoje ? null : desde, anteriores }, erros };
+}
+
+/**
+ * A taxa que vale hoje e as que estão marcadas para depois.
+ * @param {import("./taxas").Faixa[]|undefined} faixas
+ * @param {string} hoje
+ */
+export function situacaoDaForma(faixas, hoje) {
+  return { atual: faixaDoDia(faixas, hoje), proximas: (faixas ?? []).filter((f) => f.desde > hoje) };
+}
+
+/**
+ * O que a escolha do dia faz com o lucro que o dono já viu, dito antes de salvar.
+ *
+ * @param {{ faixas: import("./taxas").Faixa[], hoje: string, desde: string, anteriores?: boolean|null }} p
+ * @returns {string} vazio enquanto a pergunta da primeira taxa não foi respondida
+ */
+export function consequenciaDoInicio({ faixas, hoje, desde, anteriores = false }) {
+  if (anteriores === null) return "";
+  if (anteriores) return "O lucro dos meses passados também fica menor, já com esta taxa descontada.";
+  if (faixas.length === 0) return "As vendas de antes continuam sem desconto no lucro.";
+  const frases = [];
+  if (desde === hoje) frases.push("As vendas de antes de hoje ficam como estão, e o lucro dos meses passados não muda.");
+  else if (desde > hoje) frases.push(`Até ${rotuloDiaBR(desde)} continua valendo a taxa de agora.`);
+  else {
+    frases.push(`As vendas de ${rotuloDiaBR(desde)} até hoje também passam a usar esta taxa, e o lucro desses dias muda.`);
+    if (desde.slice(0, 7) < hoje.slice(0, 7)) frases.push("Isso muda o lucro de meses que já passaram.");
+  }
+  const marcada = faixas.find((f) => f.desde > hoje && f.desde >= desde);
+  if (marcada) frases.push(`A mudança marcada para ${rotuloDiaBR(marcada.desde)} deixa de valer.`);
+  return frases.join(" ");
+}
+
+export const TAXA_AINDA_NAO = "O cadastro das taxas ainda não está disponível. Tente de novo mais tarde.";
+export const TAXA_SEM_CONFIRMACAO = "Não deu para confirmar se a taxa foi salva. Confira a internet e tente de novo.";
+export const TAXA_NAO_SALVA = "Não deu para salvar a taxa. Nada foi alterado, tente de novo.";
+
+// Texto técnico do Postgres que nunca vai para a tela.
+const TECNICO = /permission denied|violates|policy|does not exist|syntax|null value/i;
+
+/**
+ * A recusa do banco ao salvar, como a tela mostra. Erro sem código não veio do
+ * banco (rede, tempo limite, servidor no caminho): aí não dá para saber se
+ * entrou, e salvar de novo é seguro, porque a mesma taxa não vira outra mudança.
+ *
+ * @param {{ code?: string, message?: string }|null|undefined} error
+ * @returns {string|null} null quando não houve erro
+ */
+export function recusaDaTaxa(error) {
+  if (!error) return null;
+  if (isErroDeRede(error) || !error.code) return TAXA_SEM_CONFIRMACAO;
+  if (error.code === "PGRST202" || error.code === "42883") return TAXA_AINDA_NAO;
+  const mensagem = String(error.message ?? "");
+  // Cargo, mensalidade, login trocado e dado errado: frases nossas, da 20270310.
+  if ((error.code === "42501" || error.code === "22023") && mensagem && !TECNICO.test(mensagem)) return mensagem;
+  return TAXA_NAO_SALVA;
+}

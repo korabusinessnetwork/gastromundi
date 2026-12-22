@@ -1,9 +1,12 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useSessao, useCaixa } from "@/context/AppContext";
+import { useNavigate } from "react-router-dom";
+import { useSessao } from "@/context/AppContext";
 import { listarLancamentos, baixarConta, processarVencidos, calcularFluxoCaixa } from "@/features/financeiro/dados/financeiro";
 import { buscarFichasTecnicas, calcularCustoVendas } from "@/features/relatorios/dados/relatorios";
 import { round2 } from "@/features/caixa/regras/vendas";
-import { diaLocalISO, rotuloDiaBR } from "@/utils/datas";
+import { useTaxasNoPeriodo } from "@/features/financeiro/hooks/useTaxasNoPeriodo";
+import TaxasNoFinanceiro from "@/features/financeiro/taxas/TaxasNoFinanceiro";
+import { rotuloDiaBR } from "@/utils/datas";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
 import { LuPlus } from "react-icons/lu";
@@ -22,11 +25,13 @@ import "./FinanceiroView.css";
 
 export default function FinanceiroView() {
   const { currentUser } = useSessao();
-  const { sales } = useCaixa();
+  const navigate = useNavigate();
   const { width } = useResponsive();
   const sz = getSizes(width);
 
   const [periodo, setPeriodo]   = useState(() => intervaloDoMes(new Date()));
+  // Rodada 250: as vendas do período e a taxa que as maquininhas descontam delas.
+  const contas = useTaxasNoPeriodo(periodo);
   const [lancamentos, setLancamentos] = useState([]);
   const [loading, setLoading]   = useState(true);
   const [filtroTipo, setFiltroTipo]     = useState("todos");
@@ -80,7 +85,8 @@ export default function FinanceiroView() {
   );
 
   // Leva 15.6 — lucro do período: vendas do período − custo dos produtos
-  // vendidos (fichas técnicas) − saídas realizadas (notas já pagas).
+  // vendidos (fichas técnicas) − taxas das maquininhas (estimativa, rodada 250)
+  // − saídas realizadas (notas já pagas).
   // Vendas canceladas ficam fora; itens sem ficha entram como cobertura
   // parcial (o card avisa) em vez de custo inventado.
   //
@@ -91,21 +97,17 @@ export default function FinanceiroView() {
   //   2. receita e custo vêm das MESMAS vendas. Antes o custo era de todas as
   //      vendas e a receita só a já recebida, então uma noite de fiado
   //      subtraía o custo sem somar a venda — e o card mostrava prejuízo.
+  const { vendas, taxas, semLucro } = contas;
   const lucro = useMemo(() => {
-    const vendasDoPeriodo = (sales ?? []).filter((s) => {
-      if (!s || s.cancelada || !s.at) return false;
-      const dia = diaLocalISO(s.at);
-      return dia != null && dia >= periodo.de && dia <= periodo.ate;
-    });
-    const custoVendas = calcularCustoVendas(vendasDoPeriodo, fichas);
-    const receitaVendas = vendasDoPeriodo.reduce((s, v) => s + (Number(v.total) || 0), 0);
+    const custoVendas = calcularCustoVendas(vendas, fichas);
+    const receitaVendas = vendas.reduce((s, v) => s + (Number(v.total) || 0), 0);
     return {
-      valor: round2(receitaVendas - custoVendas.custo - fluxo.realizado.saidas),
-      custoProdutos: round2(custoVendas.custo),
+      valor: round2(receitaVendas - custoVendas.custo - taxas.desconto - fluxo.realizado.saidas),
       unidadesSemFicha: custoVendas.unidadesSemFicha,
-      custoIndisponivel: erroFichas,
+      comTaxas: taxas.linhas.length > 0,
+      semLucro: semLucro || (erroFichas ? "o custo dos produtos não carregou" : ""),
     };
-  }, [sales, fichas, periodo, fluxo, erroFichas]);
+  }, [vendas, fichas, taxas, fluxo, erroFichas, semLucro]);
 
   const lancamentosFiltrados = useMemo(() => {
     return lancamentos
@@ -197,6 +199,13 @@ export default function FinanceiroView() {
             </div>
           )}
           <ResumoCards fluxo={fluxo} lucro={lucro} width={width} sz={sz} />
+          <div className="financeiro-view__taxas">
+            <TaxasNoFinanceiro
+              contas={contas}
+              onCadastrar={contas.podeCadastrar ? () => navigate("/app/configuracoes?aba=meios_pagamento") : undefined}
+              comoCadastrar="Peça a quem mexe nas Configurações para cadastrar em Meios de Pagamento."
+            />
+          </div>
         </>
       )}
 

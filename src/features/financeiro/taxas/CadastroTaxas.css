@@ -1,0 +1,217 @@
+/**
+ * Cadastro das taxas das maquininhas (rodada 250), o mesmo no computador e no
+ * celular. O cartão em volta é da tela que usa; aqui só o que está dentro. Cores
+ * só por tokens --gm-*, alvo de toque --tap-min em tudo que se clica.
+ */
+
+.cadastro-taxas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--gm-text);
+}
+
+.cadastro-taxas p,
+.cadastro-taxas ul {
+  margin: 0;
+}
+
+.cadastro-taxas__titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
+  font-weight: 800;
+}
+
+.cadastro-taxas__titulo svg {
+  flex-shrink: 0;
+  color: var(--gm-accent);
+}
+
+.cadastro-taxas__dica {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.cadastro-taxas__erro {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  color: var(--gm-red);
+}
+
+.cadastro-taxas__ok {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 600;
+  color: var(--gm-green);
+}
+
+/* ── Uma linha por forma de pagamento ─────────────────────────────── */
+
+.cadastro-taxas__lista {
+  padding: 0;
+  list-style: none;
+}
+
+.cadastro-taxas__forma {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--gm-border);
+}
+
+.cadastro-taxas__linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cadastro-taxas__textos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cadastro-taxas__nome {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+}
+
+.cadastro-taxas__valor {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Formulário ───────────────────────────────────────────────────── */
+
+.cadastro-taxas__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--gm-surface);
+}
+
+.cadastro-taxas__dupla {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.cadastro-taxas__dupla .cadastro-taxas__campo {
+  flex: 1 1 220px;
+}
+
+.cadastro-taxas__campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cadastro-taxas__campo--dia {
+  max-width: 260px;
+}
+
+.cadastro-taxas__campo label,
+.cadastro-taxas__pergunta {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+}
+
+.cadastro-taxas__input {
+  width: 100%;
+  min-height: var(--tap-min);
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1.5px solid var(--gm-input-border);
+  border-radius: 10px;
+  background: var(--gm-input-bg);
+  color: var(--gm-text);
+  font-family: inherit;
+  /* 16px ou mais: abaixo disso o iPhone dá zoom sozinho ao focar o campo. */
+  font-size: max(16px, var(--fs-base));
+  outline: none;
+}
+
+.cadastro-taxas__input:focus {
+  border-color: var(--gm-accent);
+}
+
+.cadastro-taxas__input[aria-invalid="true"] {
+  border-color: var(--gm-red);
+}
+
+.cadastro-taxas__opcoes,
+.cadastro-taxas__acoes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cadastro-taxas__opcao,
+.cadastro-taxas__btn {
+  min-height: var(--tap-min);
+  padding: 0 18px;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cadastro-taxas__opcao {
+  font-weight: 600;
+}
+
+.cadastro-taxas__opcao--ativa {
+  border-color: var(--gm-accent);
+  background: var(--gm-alow);
+  color: var(--gm-accent);
+}
+
+.cadastro-taxas__linha .cadastro-taxas__btn {
+  flex-shrink: 0;
+}
+
+.cadastro-taxas__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cadastro-taxas__btn--principal {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: #fff;   /* literal: sem token para texto sobre a marca */
+}
+
+/* O que a escolha faz com o lucro que o dono já viu: precisa ser lido antes de salvar. */
+.cadastro-taxas__consequencia {
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 600;
+}
+
+.cadastro-taxas__exemplo {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}

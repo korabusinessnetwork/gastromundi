@@ -857,6 +857,28 @@ CREATE TABLE public.chave_pix_trocas (
 );
 CREATE INDEX chave_pix_trocas_tenant_idx ON public.chave_pix_trocas (tenant_id, id DESC);
 
+-- ── Taxas das maquininhas — 20270310_taxas_dos_meios_de_pagamento.sql
+-- A taxa e o prazo para o dinheiro cair, por forma de pagamento (rodada 250),
+-- que o Financeiro usa para estimar o lucro. Uma linha por mudança, nunca
+-- reescrita: vale a de maior id, do vale_desde dela em diante. Fora da `config`,
+-- que todo cargo lê e que não guarda histórico. Só salvar_taxa_pagamento grava.
+-- RLS ligada, leitura de gerente e administrador (sem as colunas quem e
+-- quem_auth), RESTRICTIVE de isolamento e as quatro da mensalidade, e nenhuma
+-- permissão de escrita, nem para o servidor.
+CREATE TABLE public.taxas_pagamento (
+  id         bigint       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tenant_id  uuid         NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  metodo     text         NOT NULL,   -- id da forma; CHECK: nunca 'dinheiro' nem 'fiado'
+  taxa       numeric(5,2) NOT NULL,   -- em %, CHECK de 0 a 100
+  dias       integer      NOT NULL,   -- dias corridos até cair, CHECK de 0 a 60
+  vale_desde date,                    -- nulo: vale também para as vendas de antes
+  quem       text         NOT NULL,   -- username do login
+  quem_nome  text         NOT NULL,
+  quem_auth  uuid,
+  quando     timestamptz  NOT NULL DEFAULT now()
+);
+CREATE INDEX taxas_pagamento_tenant_idx ON public.taxas_pagamento (tenant_id, metodo, id DESC);
+
 -- ── caixa_movimentos — 20260916_caixa_movimentos.sql (F005) ───
 -- Sangria (dinheiro sai da gaveta) e suprimento (reforço de troco) da
 -- sessão de caixa. Entram no valor esperado do fechamento:
@@ -1772,6 +1794,9 @@ CREATE TABLE public.vigia_conferencias (
 --    em dia; só gravam em produtos_em_falta)
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
+-- salvar_taxa_pagamento(p_estabelecimento uuid, p_metodo text, p_taxa numeric, p_dias int, p_vale_desde date, p_anteriores boolean) → 20270310
+--   (gerente ou administrador ativo pela taxa_pagamento_quem_muda, mensalidade em dia e o estabelecimento da tela igual ao
+--    do login; sem dia, vale de hoje em diante no fuso do estabelecimento; a mesma taxa de novo não vira linha)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 -- jarvas_eventos_autor_do_login() (gatilho BEFORE INSERT em jarvas_eventos: autor, login, hora e id pelo login) → 20270220
 -- jarvas_eventos_sem_nome_do_cliente() (gatilho clientes_anonimizado_limpa_eventos: tira o nome do cliente anonimizado dos eventos) → 20270220
@@ -1852,6 +1877,7 @@ CREATE TABLE public.vigia_conferencias (
 -- config                → config_select_auth ; config_write_gerente_admin ; config_write_caixa_sessao (caixa: só ponte_endereco desde 20270215; fundo_atual/caixa_aberto/sessao_aberta_em pela abrir_caixa e fechar_caixa)
 -- chave_pix             → 20270301: chave_pix_select_quem_recebe (caixa/gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções, só do administrador
 -- chave_pix_trocas      → 20270301: chave_pix_trocas_select_admin (só admin) + RESTRICTIVE de isolamento; escrita só pelas funções
+-- taxas_pagamento       → 20270310: taxas_pagamento_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento e taxas_pagamento_assinatura_*; escrita só pela função
 -- operator_logs         → oplogs_insert_auth ; oplogs_select_gerente_admin
 -- unidades_medida       → unidades_select_auth ; unidades_write_admin
 -- notas_fiscais         → nf_all_gerente_admin
