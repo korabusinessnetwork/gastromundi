@@ -8,8 +8,9 @@
 -- o cargo.
 --
 -- A CORREÇÃO
--- Avançado e Completo com 50 perguntas livres por dia e o módulo jarvas, os
--- outros com 0; um CHECK de 0 a 200. Uma conferência única das portas
+-- O Avançado com 50 perguntas livres por dia e o Completo, o pacote do
+-- kora.codes, com 10 (decisão do dono de 2026-12-22), os dois com o módulo
+-- jarvas; os outros com 0; um CHECK de 0 a 200. Uma conferência única das portas
 -- (módulo, mensalidade, cadastro ativo de administrador ou gerente e a
 -- permissão Jarvas efetiva) usada pelo consumo, que recusa sem gastar, pelas
 -- perguntas que restam, que só leem, e pela contagem do painel, que conta no
@@ -121,10 +122,11 @@ CREATE OR REPLACE FUNCTION teste.fechado113(p_frase text) RETURNS jsonb LANGUAGE
 $$;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA teste TO anon, authenticated, service_role;
 
--- 1. Os planos depois da migration (decisão do dono de 2026-12-20).
+-- 1. Os planos depois da migration (decisões do dono de 2026-12-20 e de
+-- 2026-12-22: o Completo fica com o Jarvas simples).
 SELECT teste.conferir((SELECT jsonb_object_agg(p.codigo, p.jarvas_perguntas_dia) FROM public.planos p)
-    = '{"basico": 0, "simples": 0, "medio": 0, "alto": 0, "avancado": 50, "completo": 50}'::jsonb,
-  '1. Avançado e Completo com 50 perguntas livres por dia, Básico, Simples, Médio e Alto com 0');
+    = '{"basico": 0, "simples": 0, "medio": 0, "alto": 0, "avancado": 50, "completo": 10}'::jsonb,
+  '1. Avançado com 50 perguntas livres por dia, Completo com 10, Básico, Simples, Médio e Alto com 0');
 SELECT teste.conferir((SELECT array_agg(pm.plano_codigo ORDER BY pm.plano_codigo) FROM public.planos_modulos pm WHERE pm.modulo_codigo = 'jarvas')
     = ARRAY['avancado', 'completo'],
   '1. o módulo jarvas só no Avançado e no Completo, uma vez cada');
@@ -143,7 +145,7 @@ SELECT teste.conferir(teste.recusa113($q$UPDATE public.planos SET jarvas_pergunt
 SELECT teste.conferir(teste.recusa113($q$UPDATE public.planos SET jarvas_perguntas_dia = 200 WHERE codigo = 'avancado'$q$) IS NULL
                       AND teste.recusa113($q$UPDATE public.planos SET jarvas_perguntas_dia = 0 WHERE codigo = 'completo'$q$) IS NULL
                       AND teste.recusa113($q$UPDATE public.planos SET jarvas_perguntas_dia = 10 WHERE codigo = 'alto'$q$) IS NULL,
-  '2. 0, 10 e 200 passam (o plano simples de IA, de 10, cabe quando existir)');
+  '2. 0, 10 e 200 passam (10 é o plano simples de IA, o do Completo)');
 ROLLBACK;
 
 -- 3. O consumo da pergunta: passa com o módulo e a permissão; recusa sem
@@ -214,7 +216,7 @@ SELECT teste.conferir((:'ana'::jsonb ->> 'permitido')::boolean AND (:'ana'::json
 ROLLBACK;
 
 -- 3b. O plano sem o módulo e a mensalidade bloqueada recusam sem gastar; o
--- Completo ganhou o Jarvas.
+-- Completo ganhou o Jarvas simples, com 10 por dia.
 BEGIN;
 SELECT teste.funcionarios113();
 UPDATE public.tenants SET plano_codigo = 'alto' WHERE id = :A;
@@ -233,8 +235,8 @@ UPDATE public.tenants SET plano_codigo = 'completo' WHERE id = :A;
 SELECT teste.como113('admin', :A, :ANA); SET LOCAL ROLE authenticated;
 SELECT teste.consumir113() AS ana \gset
 RESET ROLE;
-SELECT teste.conferir((:'ana'::jsonb ->> 'permitido')::boolean AND (:'ana'::jsonb ->> 'limite')::int = 50,
-  '3b. no plano Completo o administrador pergunta, com 50 por dia');
+SELECT teste.conferir((:'ana'::jsonb ->> 'permitido')::boolean AND (:'ana'::jsonb ->> 'limite')::int = 10,
+  '3b. no plano Completo o administrador pergunta, com 10 por dia');
 UPDATE public.tenants SET plano_codigo = 'avancado' WHERE id = :A;
 INSERT INTO public.assinaturas (tenant_id, status, data_vencimento, carencia_dias)
 VALUES (:A, 'cancelado', current_date + 30, 3)
@@ -273,6 +275,32 @@ SELECT teste.como113('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa113($q$SELECT public.jarvas_devolver_pergunta('aaaaaaaa-0000-0000-0000-000000000001', current_date)$q$) LIKE '42501 %',
   '3c. e quem está logado continua sem poder devolver');
 RESET ROLE;
+ROLLBACK;
+
+-- 3d. O Completo, o pacote do kora.codes, com o Jarvas simples (decisão do
+-- dono de 2026-12-22): 10 perguntas livres por dia, a décima primeira
+-- recusada pelo limite sem contar, e o menu de perguntas prontas, que não usa
+-- a IA, continua contando depois delas. O pior caso de IA do Completo é de 10
+-- perguntas por dia.
+BEGIN;
+SELECT teste.funcionarios113();
+UPDATE public.tenants SET plano_codigo = 'completo' WHERE id = :A;
+SELECT teste.como113('gerente', :A, :GIL); SET LOCAL ROLE authenticated;
+SELECT teste.restantes113() AS antes \gset
+SELECT count(*) FILTER (WHERE (teste.consumir113() ->> 'permitido')::boolean) AS passaram FROM generate_series(1, 10) \gset
+SELECT teste.consumir113() AS decima_primeira \gset
+SELECT teste.restantes113() AS depois \gset
+SELECT teste.painel113('menu', 'quanto_vendi_hoje') AS menu \gset
+RESET ROLE;
+SELECT teste.conferir(:'antes'::jsonb = '{"liberado": true, "limite": 10, "usadas": 0, "restantes": 10, "motivo": null}'::jsonb,
+  '3d. no Completo, as perguntas que restam dizem 10 de 10 antes da primeira');
+SELECT teste.conferir(:passaram = 10 AND :'decima_primeira'::jsonb = '{"permitido": false, "motivo": "limite", "limite": 10}'::jsonb,
+  '3d. as 10 perguntas livres do Completo passam e a décima primeira é recusada pelo limite do plano');
+SELECT teste.conferir(teste.usadas113(:A) = 10
+                      AND :'depois'::jsonb = '{"liberado": true, "limite": 10, "usadas": 10, "restantes": 0, "motivo": null}'::jsonb,
+  '3d. a recusa não contou: 10 usadas, restam 0, e o Jarvas continua liberado');
+SELECT teste.conferir(:'menu' = 'ok' AND (teste.uso113(:A) ->> 'pelo_menu')::int = 1,
+  '3d. depois das 10, o menu de perguntas prontas continua contando, sem a IA');
 ROLLBACK;
 
 -- 4. As perguntas que restam: só lê, nunca consome, e só do estabelecimento do login.
@@ -440,8 +468,9 @@ SELECT teste.conferir((SELECT bool_and(p.prosecdef AND p.proconfig @> ARRAY['sea
 -- 7. O voltar atrás da seção 10 do spec (ajuste da revisão, A-2), numa
 -- transação desfeita. As portas conferem o módulo antes do limite, então só
 -- devolver as 30 perguntas não devolve o Jarvas; o bloco do spec devolve o
--- módulo jarvas e as 30 perguntas aos quatro planos que perderam, e a
--- permissão Jarvas e o cargo continuam valendo.
+-- Jarvas e as 30 perguntas aos quatro planos que perderam, pondo neles o
+-- módulo jarvas (eles nunca o tiveram: antes da 20270222 o módulo estava só
+-- no Avançado), e a permissão Jarvas e o cargo continuam valendo.
 BEGIN;
 SELECT teste.funcionarios113();
 UPDATE public.tenants SET plano_codigo = 'alto' WHERE id = :A;
@@ -483,8 +512,8 @@ RESET ROLE;
 SELECT teste.conferir((:'beto'::jsonb ->> 'permitido')::boolean AND (:'beto'::jsonb ->> 'limite')::int = 30,
   '7. o gerente do plano Básico também pergunta de novo, com 30 por dia');
 SELECT teste.conferir((SELECT jsonb_object_agg(p.codigo, p.jarvas_perguntas_dia) FROM public.planos p)
-                        = '{"basico": 30, "simples": 30, "medio": 30, "alto": 30, "avancado": 50, "completo": 50}'::jsonb
+                        = '{"basico": 30, "simples": 30, "medio": 30, "alto": 30, "avancado": 50, "completo": 10}'::jsonb
                       AND (SELECT count(*) FROM public.planos_modulos pm WHERE pm.modulo_codigo = 'jarvas') = 6
                       AND (SELECT count(DISTINCT pm.plano_codigo) FROM public.planos_modulos pm WHERE pm.modulo_codigo = 'jarvas') = 6,
-  '7. o voltar atrás mexe só nos quatro planos: Avançado e Completo seguem com 50, e o módulo fica uma vez em cada plano');
+  '7. o voltar atrás mexe só nos quatro planos: o Avançado segue com 50 e o Completo com 10, e o módulo fica uma vez em cada plano');
 ROLLBACK;

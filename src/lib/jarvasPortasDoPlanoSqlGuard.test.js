@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { describe, it, expect } from "vitest";
 import { ROLES } from "@/constants/roles";
+import { PACOTE_KORA } from "../../supabase/functions/_shared/pacoteKora.js";
 import {
   ERRO_CARGO_JARVAS,
   ERRO_MENSALIDADE_JARVAS,
@@ -18,8 +19,9 @@ import {
  * e qualquer pessoa logada gastava a pergunta do dia chamando
  * jarvas_consumir_pergunta direto, com ou sem a permissão Jarvas.
  *
- * A correção: Avançado e Completo com 50 e o módulo, os outros com 0; um CHECK
- * de 0 a 200; uma conferência única das portas (módulo, mensalidade, cargo e
+ * A correção: o Avançado com 50 e o Completo com 10 (decisão do dono de
+ * 2026-12-22), os dois com o módulo, os outros com 0; um CHECK de 0 a 200;
+ * uma conferência única das portas (módulo, mensalidade, cargo e
  * permissão Jarvas efetiva) usada pelo consumo, pelas perguntas que restam e
  * pela contagem do painel. Comportamento real em
  * scripts/cenarios-banco/113-jarvas-portas-do-plano.sql.
@@ -68,14 +70,28 @@ describe("20270222: a migration existe e avisa o vigia", () => {
 
   it("diz em comentário o antes e o depois dos planos", () => {
     expect(CRU).toMatch(/ANTES[^\n]*basico 30, simples 30, medio 30,\s*\n--\s+alto 30, avancado 30 e completo 30/);
-    expect(CRU).toMatch(/DEPOIS: avancado 50 e completo 50, os dois com o módulo jarvas; basico,\s*\n--\s+simples, medio e alto com 0 e sem o módulo/);
+    expect(CRU).toMatch(/DEPOIS: avancado 50 e completo 10, os dois com o módulo jarvas; basico,\s*\n--\s+simples, medio e alto com 0 e sem o módulo/);
   });
 });
 
-describe("20270222: os planos (decisão do dono de 2026-12-20)", () => {
-  it("Avançado e Completo com 50 perguntas livres por dia, todos os outros com 0, pelo código do plano", () => {
-    const regra = "CASE WHEN codigo IN ('avancado', 'completo') THEN 50 ELSE 0 END";
+describe("20270222: os planos (decisões do dono de 2026-12-20 e de 2026-12-22)", () => {
+  it("Avançado com 50 perguntas livres por dia, Completo com 10, todos os outros com 0, pelo código do plano", () => {
+    const regra = "CASE codigo WHEN 'avancado' THEN 50 WHEN 'completo' THEN 10 ELSE 0 END";
     expect(SQL).toContain(`UPDATE public.planos\n   SET jarvas_perguntas_dia = ${regra}\n WHERE jarvas_perguntas_dia IS DISTINCT FROM ${regra};`);
+  });
+
+  it("o plano do pacote do kora.codes fica com o Jarvas simples, 10 por dia, e com o módulo (decisão do dono de 2026-12-22)", () => {
+    // Todo cadastro feito sozinho nasce no plano do pacote (decisão 040). Se o
+    // pacote trocar de plano, este guard avisa que a decisão sobre o Jarvas
+    // dele precisa ser revista junto.
+    const numeros = Object.fromEntries(
+      [...(SQL.match(/SET jarvas_perguntas_dia = CASE codigo ([^\n]*) ELSE 0 END/)?.[1] ?? "").matchAll(/WHEN '(\w+)' THEN (\d+)/g)]
+        .map((m) => [m[1], Number(m[2])]),
+    );
+    expect(numeros[PACOTE_KORA.planoCodigo]).toBe(10);
+    expect(numeros.avancado).toBe(50);
+    const comModulo = SQL.match(/SELECT p\.codigo, 'jarvas'\s+FROM public\.planos p\s+WHERE p\.codigo IN \(([^)]*)\)/)?.[1] ?? "";
+    expect(comModulo).toContain(`'${PACOTE_KORA.planoCodigo}'`);
   });
 
   it("o módulo jarvas no Avançado e no Completo, sem duplicar", () => {
@@ -294,8 +310,9 @@ describe("20270222: frases", () => {
 
 // Ajuste da revisão (A-2): o voltar atrás antigo da seção 10 do spec, só o
 // UPDATE das 30 perguntas, não devolvia o Jarvas, porque as portas conferem o
-// módulo antes do limite. O bloco novo devolve o módulo e as 30 perguntas aos
-// quatro planos que perderam, e o cenário 113 roda exatamente o mesmo texto.
+// módulo antes do limite. O bloco novo devolve o Jarvas e as 30 perguntas aos
+// quatro planos que perderam, pondo neles o módulo jarvas (eles nunca o
+// tiveram), e o cenário 113 roda exatamente o mesmo texto.
 describe("20270222: o voltar atrás do spec é o que o cenário prova", () => {
   const SPEC = readFileSync(join(RAIZ, "specs", "jarvas-portas-do-plano.md"), "utf8").replace(/\r/g, "");
   const CENARIO = readFileSync(join(RAIZ, "scripts", "cenarios-banco", "113-jarvas-portas-do-plano.sql"), "utf8").replace(/\r/g, "");
@@ -304,7 +321,7 @@ describe("20270222: o voltar atrás do spec é o que o cenário prova", () => {
     return secao.match(/```sql\nBEGIN;\n([\s\S]*?)COMMIT;\n```/)?.[1] ?? "";
   };
 
-  it("o spec traz o bloco que devolve o módulo jarvas e as 30 perguntas aos quatro planos", () => {
+  it("o spec traz o bloco que devolve o Jarvas e as 30 perguntas aos quatro planos, pondo neles o módulo jarvas", () => {
     const bloco = blocoDoSpec();
     expect(bloco).toContain("UPDATE public.planos SET jarvas_perguntas_dia = 30 WHERE codigo IN ('basico', 'simples', 'medio', 'alto');");
     expect(bloco).toMatch(/INSERT INTO public\.planos_modulos \(plano_codigo, modulo_codigo\)\nSELECT p\.codigo, 'jarvas' FROM public\.planos p WHERE p\.codigo IN \('basico', 'simples', 'medio', 'alto'\)\nON CONFLICT \(plano_codigo, modulo_codigo\) DO NOTHING;/);
