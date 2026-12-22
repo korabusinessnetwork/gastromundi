@@ -76,6 +76,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "novo", texto: "No Console da Kora, cada estabelecimento pode emitir direto na Sefaz ou pelo emissor de notas, com confirmação antes de trocar. A Saúde da operação mostra quem está no emissor e quem teve o cadastro recusado." },
       { tipo: "interno", texto: "O servidor ficou pronto para emitir, cancelar, reenviar e inutilizar NFC-e pelo emissor de notas Brasil NFe, sem nota em dobro quando a internet cai no meio. Nada muda para quem emite direto na Sefaz, que continua sendo o padrão, e nenhuma nota sai pelo emissor até a conta da Kora ser contratada." },
       { tipo: "interno", texto: "O servidor da nota fiscal com o emissor de notas foi publicado, e os tipos do banco usados pelo código foram atualizados com o banco em uso." },
+      { tipo: "interno", texto: "Um teste do quadro Emissor de notas passou a esperar a tela terminar de se atualizar, e não falha mais por demora na conferência automática." },
     ],
   },
   {
