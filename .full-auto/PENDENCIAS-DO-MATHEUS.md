@@ -56,12 +56,11 @@ ao contador e custo) e os 76 achados em `raio-x-nota-fiscal-2026-12-20-achados.m
 
 ## T. Jarvas: avaliação, alerta, teto de gasto e frases de teste (rodadas 216, 217 e 221)
 
-1. **Rodar a avaliação do Jarvas (28 perguntas, rodadas 216 e 221)** no seu computador, com a chave
-   "jarvas-avaliacao". Na `main` atualizada:
-   - primeiro `JARVAS_SO_CONTAR=1 node scripts/jarvas-avaliacao.mjs`, a contagem gratuita;
-   - depois `node scripts/jarvas-avaliacao.mjs`, a avaliação completa.
-
-   As rodadas já estão na `main` (decisão de 2026-12-21). Sem 28 de 28, só a função nova do Jarvas não sobe.
+1. ~~Rodar a avaliação do Jarvas~~ **Feito em 2026-12-21** pela sessão local: 28 de 28 depois de duas correções. A do
+   Financeiro está na `main` (PR #313) e a função nova foi publicada em 2026-12-22 (versão 21). **Falta:** a correção da
+   pergunta de tela fora do guia (ponto eletrônico) está só no seu computador, na branch
+   `fix/jarvas-tela-fora-do-guia` (commit `b749ce1a`). Responda "sim" na sessão local para ela subir; depois a função é
+   publicada de novo.
 2. **Alerta por e-mail no Sentry** (I-07): criar a regra de "novo problema". É condição para publicar a
    função nova do Jarvas, porque a tela vai dizer "A equipe de suporte já foi avisada".
 3. **Workspace e chave só do Jarvas no console da Anthropic**, com teto de US$ 50 por mês e alertas por

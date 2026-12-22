@@ -553,12 +553,26 @@ const TELAS_COM_PERMISSAO = {
 type TelaComPermissao = keyof typeof TELAS_COM_PERMISSAO;
 
 /**
- * O que vai no lugar de um bloco que a pessoa não pode ver: diz à IA que é
- * falta de permissão, e onde o administrador libera, e não que a leitura
- * falhou (sem travessão nem emoji, porque a IA repete).
+ * O assunto que cada permissão esconde, dito por extenso. Avaliação das
+ * rodadas 216 e 221: só com "contas" de chave, "o que vence esta semana" sem o
+ * Financeiro virava resposta sobre validade do estoque. Mora no dado, e não nas
+ * instruções, porque mexer nas instruções piorou outra pergunta (tela fora do
+ * guia) e o dado só muda para quem não tem a permissão.
+ */
+const ASSUNTO_DA_PERMISSAO: Record<TelaComPermissao, string> = {
+  relatorio: "as vendas e os fechamentos",
+  financeiro: "as contas a pagar e a receber, com o que vence e o que venceu",
+  estoque: "o estoque crítico",
+  pdv: "o caixa",
+};
+
+/**
+ * O que vai no lugar de um bloco que a pessoa não pode ver: diz à IA o que
+ * ficou de fora, que é falta de permissão e onde o administrador libera, e não
+ * que a leitura falhou (sem travessão nem emoji, porque a IA repete).
  */
 export function semPermissao(tela: TelaComPermissao): string {
-  return `sem permissão: quem pergunta não tem a permissão ${TELAS_COM_PERMISSAO[tela]}, que o administrador libera em Configurações, Usuários`;
+  return `sem permissão para ver ${ASSUNTO_DA_PERMISSAO[tela]}: quem pergunta não tem a permissão ${TELAS_COM_PERMISSAO[tela]}, que o administrador libera em Configurações, Usuários`;
 }
 
 /**

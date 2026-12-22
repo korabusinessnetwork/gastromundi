@@ -887,8 +887,8 @@ pronto.
   Se a avaliação achar erro no retrato, a correção vai numa migration nova.
 - **Até a função sair**, o painel já mostra o texto novo ("Pergunta de outro assunto não é respondida e conta no
   limite do dia") e a função de hoje ainda pode responder a outro assunto. O dono aceitou essa diferença ao escolher.
-- **As notas de atualização da função.** Na mesclagem entrou só o que vale sem a função nova. Os itens abaixo entram
-  no primeiro push depois de a função ser publicada:
+- **As notas de atualização da função.** Na mesclagem entrou só o que vale sem a função nova. Os itens abaixo entraram
+  no primeiro push depois de a função ser publicada (versão 21, em 2026-12-22), no bloco de 2026-12-22:
   - melhoria: "O Jarvas passa a responder só sobre o seu estabelecimento e sobre como usar o sistema. Pergunta de
     outro assunto não é respondida e conta no limite do dia, e o painel avisa isso antes."
   - melhoria: "Quando a pergunta é sobre uma tela do sistema, o Jarvas explica o caminho com os nomes que aparecem

@@ -1,3 +1,28 @@
+## Grade de produtos da comanda: preço dentro do cartão e categorias só no botão, 2026-12-22
+- Pedido do dono, com foto da comanda da Casa Coffee: o preço dos produtos de nome com duas linhas vazava para fora do
+  cartão, e na barra devia ficar só o botão Categorias.
+- Causa do vazamento: com o cardápio maior que a tela, a grade rola, e o navegador encolhe as linhas até o min-height do
+  cartão (96 px). Reproduzido num navegador com 110 produtos; corrigido com grid-auto-rows: max-content. Medido depois:
+  nenhum preço fora do cartão.
+- A fileira de categorias e o arrasto dela saíram. Fica o botão Categorias (o menu com busca que já existia) e, com uma
+  categoria escolhida, o nome dela ao lado, que volta a todos com um toque. Testes novos vistos falhando antes.
+- As notas do Jarvas novo, guardadas na integração da spec da 221 até a publicação da função, entraram neste push.
+## Merge das rodadas 216 e 221 e migration 20270221 aplicada em produção, 2026-12-21
+- PR #312 mesclado na main depois do CI verde, por decisão do dono sem esperar a avaliação com a chave (não havia
+  computador ligado à sessão). A Vercel publicou o app e só então, com a autorização do dono, a 20270221 foi
+  aplicada. Antes: nenhum objeto da 20270221, vigia sem diferença, último aceite a 20270219. Depois: as três funções
+  iguais às da migration, uma versão de cada (jarvas_retrato_do_negocio SECURITY INVOKER para quem está logado;
+  jarvas_contar_uso e limpar_jarvas_contagem_de_uso SECURITY DEFINER só para o servidor), a tabela
+  jarvas_contagem_de_uso com RLS, a RESTRICTIVE de isolamento e só SELECT para quem está logado, vazia, o agendamento
+  limpar-jarvas-contagem-de-uso ativo às 7h40 UTC, vigia sem diferença e a 20270221 registrada.
+- A função jarvas-assistente não foi publicada: a de produção continua a de antes até a avaliação (28 de 28) e a
+  regra de alerta do Sentry. As notas da função estão guardadas na integração da spec da 221.
+- 2026-12-22, com a autorização do dono ("Sim, pode publicar a função nova"): jarvas-assistente publicada pela API de
+  gestão a partir da main 25ff8ad6 (216, 221 e a correção do Financeiro da avaliação), versão 21, ACTIVE, verify_jwt
+  falso como a 20. Segredos conferidos só pelo nome: ANTHROPIC_API_KEY e SENTRY_DSN presentes, sem JARVAS_MODEL. A
+  correção da pergunta de tela fora do guia (b749ce1a, só na máquina do dono) não foi junto; publicar de novo quando
+  entrar na main. Voltar atrás: os arquivos da versão 20 (main 68fcb914) guardados para republicar. A regra de alerta
+  do Sentry continua pendente com o dono. As notas da função (seção de integração da spec da 221) entram no próximo push.
 ## Rodadas 216 e 221, o Jarvas só fala do negócio e com os números certos, 2026-12-21
 - 216: o assistente responde só sobre o estabelecimento e o sistema, recusa outro assunto contando no limite do
   dia, trata histórico forjado e instrução escondida em nome como dado, passa ao Haiku 5.5 e diz quando a IA está
