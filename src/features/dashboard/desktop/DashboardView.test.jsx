@@ -166,6 +166,15 @@ describe("DashboardView, Primeiros passos", () => {
     expect(screen.getByText("Radar de oportunidades fica para depois da primeira venda, no quadro Falta configurar.")).toBeInTheDocument();
   });
 
+  // Ajuste 1 da revisão: o quadro do caixa não pode dizer o contrário do guia.
+  it("com o caixa por abrir, o cartão Caixa diz Fechado", () => {
+    guia = { ...NOVO, caixaPorAbrir: true };
+    abrir();
+    expect(screen.getByText("Fechado")).toBeInTheDocument();
+    expect(screen.getByText("Abra o caixa na Frente de Caixa")).toBeInTheDocument();
+    expect(screen.queryByText("Aberto")).toBeNull();
+  });
+
   it("enquanto não se sabe se o guia aparece, nenhum dos dois pisca", () => {
     guia = { ...SEM_GUIA, verificando: true };
     abrir();

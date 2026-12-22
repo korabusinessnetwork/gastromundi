@@ -32,3 +32,19 @@
   background: var(--gm-bg);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
 }
+
+/* Tablet em pé: preso ao botão, o painel saía pela direita, sem rolagem até lá.
+   Aqui ele se prende ao cabeçalho (relativo nesta largura, em PDVView.css), que
+   já desconta o menu lateral, e encosta na direita. `top: auto` o deixa logo
+   abaixo do botão. */
+@media (max-width: 900px) {
+  .botao-painel { position: static; }
+  .botao-painel__painel {
+    top: auto;
+    left: 16px;
+    right: 16px;
+    width: auto;
+    max-width: 380px;
+    margin: 8px 0 0 auto;
+  }
+}

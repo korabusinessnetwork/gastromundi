@@ -1,8 +1,7 @@
-import { useState } from "react";
 import { createPortal } from "react-dom";
 import C from "@/constants/colors";
 import { varColor } from "@/lib/tema";
-import { LuTriangleAlert, LuChevronDown, LuChevronUp, LuLock, LuSearch, LuX, LuLayoutGrid, LuList, LuReceipt, LuCalendarCheck } from "react-icons/lu";
+import { LuTriangleAlert, LuChevronDown, LuChevronUp, LuLock, LuLockOpen, LuSearch, LuX, LuLayoutGrid, LuList, LuReceipt, LuCalendarCheck } from "react-icons/lu";
 import { produtosVencendo } from "@/features/estoque/regras/validade";
 import { classificarEstoque } from "@/features/estoque/regras/estoqueSituacao";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
@@ -25,8 +24,9 @@ import { useAtalhosDeTecla } from "@/features/pdv/hooks/useAtalhosDeTecla";
 import ModalEscolherMesa from "./pdv/ModalEscolherMesa";
 import PrimeirosPassos from "@/features/configuracoes/desktop/PrimeirosPassos";
 import ParabensPrimeiraVenda from "@/features/configuracoes/desktop/ParabensPrimeiraVenda";
-import AbrirCaixaDoGuia from "@/features/configuracoes/desktop/AbrirCaixaDoGuia";
+import AberturaCaixaModal from "@/features/caixa/desktop/AberturaCaixaModal";
 import { usePrimeirosPassos } from "@/features/configuracoes/hooks/usePrimeirosPassos";
+import { useJanelaAbrirCaixa } from "@/features/configuracoes/hooks/useJanelaAbrirCaixa";
 import "./PDVView.css";
 import { ehGerencia } from "@/constants/roles";
 
@@ -38,7 +38,7 @@ export default function PDVView({ notify }) {
   // cabeçalho, porque o cabeçalho sai da tela no pagamento, e é lá que a
   // primeira venda acontece.
   const guia = usePrimeirosPassos();
-  const [abrindoCaixa, setAbrindoCaixa] = useState(false);
+  const janelaAbrirCaixa = useJanelaAbrirCaixa({ aberto: guia.caixaAberto, notify });
   const {
     mode, setMode, selected, cartItems, toast, alertaAberto, setAlertaAberto, cupomNfce, setCupomNfce, alertaValidadeAberto, setAlertaValidadeAberto, buscaComanda, setBuscaComanda, currentUser, users, bootstrapLoading, metodosCustom, diasAlertaValidade, products, estoque, estoqueMinimos, pending, lancadas, caixaAberto, sales, mesas, mesasLoading, mesasErro, recarregarMesas, atualizarStatusMesa, showNova, confirmCancelar, showTransferir, showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro, setSaldoSenhaErro, saldoAutorizado, setSaldoAutorizado, saldoSenhaVis, setSaldoSenhaVis, showCancelarComanda, showMesa, mesaPendingOrder, showCliente, setShowCliente, clientePendingOrder, setClientePendingOrder, clienteSel, setClienteSel, salvandoCliente, sz, emPainel, painelEnxuto, abertas, emUsoPorOutro, handleSelectComanda, handleConfirmarClienteComanda, handleConfirmPayment, handleRemoverItemCheckout, handleBack, isMob, handleOpenEmpty,
   } = tela;
@@ -51,16 +51,18 @@ export default function PDVView({ notify }) {
     );
   }
 
-  if (!caixaAberto) {
+  // `caixaPorAbrir` cobre o estabelecimento novo, em que o caixa nunca foi aberto
+  // e a tela ainda o tem como aberto. Com a janela aberta, a tela não troca por baixo.
+  if (!caixaAberto || guia.caixaPorAbrir || janelaAbrirCaixa.naTela) {
     return (
       <div className={`pdv__lock${guia.mostra ? " pdv__lock--guia" : ""}`}>
         {guia.parabens && <ParabensPrimeiraVenda guia={guia} />}
         {guia.mostra && (
           <div className="pdv__lock-guia">
-            <PrimeirosPassos guia={guia} acoes={{ "abrir-caixa": () => setAbrindoCaixa(true) }} />
+            <PrimeirosPassos guia={guia} acoes={{ "abrir-caixa": janelaAbrirCaixa.abrir }} />
           </div>
         )}
-        {abrindoCaixa && <AbrirCaixaDoGuia notify={notify} onClose={() => setAbrindoCaixa(false)} />}
+        {janelaAbrirCaixa.naTela && <AberturaCaixaModal onConfirm={janelaAbrirCaixa.confirmar} onClose={janelaAbrirCaixa.fechar} />}
         {/* O guia já diz para abrir o caixa: os dois juntos seriam dois recados. */}
         {(!guia.mostra || guia.recolhido) && (
           <div className="pdv__lock-card">
@@ -68,9 +70,18 @@ export default function PDVView({ notify }) {
               <LuLock size={36} color={varColor(C.accent)} />
             </div>
             <div className="pdv__lock-titulo">Caixa fechado</div>
-            <div className="pdv__lock-desc">
-              Para vender, o caixa precisa estar aberto. Quem pode abrir encontra o botão Abrir caixa no fim do menu ao lado; se não for você, chame o responsável.
-            </div>
+            {guia.caixaPorAbrir ? (
+              <>
+                <div className="pdv__lock-desc">Para vender, o caixa precisa estar aberto.</div>
+                <button type="button" className="pdv__lock-abrir" onClick={janelaAbrirCaixa.abrir}>
+                  <LuLockOpen size={18} aria-hidden="true" /> Abrir caixa
+                </button>
+              </>
+            ) : (
+              <div className="pdv__lock-desc">
+                Para vender, o caixa precisa estar aberto. Quem pode abrir encontra o botão Abrir caixa no fim do menu ao lado; se não for você, chame o responsável.
+              </div>
+            )}
           </div>
         )}
       </div>

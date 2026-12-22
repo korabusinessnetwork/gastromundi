@@ -8,6 +8,11 @@ vi.mock("@/context/AppContext", async () => {
 });
 const existeAlgumaVenda = vi.fn();
 vi.mock("@/features/caixa/dados/vendas", () => ({ existeAlgumaVenda: () => existeAlgumaVenda() }));
+const assinaturaAtivaNoBanco = vi.fn();
+vi.mock("@/features/assinatura/dados/assinatura", async () => ({
+  ...(await vi.importActual("@/features/assinatura/dados/assinatura")),
+  assinaturaAtivaNoBanco: () => assinaturaAtivaNoBanco(),
+}));
 const listarProdutosDoGuia = vi.fn();
 vi.mock("@/features/configuracoes/dados/primeirosPassos", () => ({ listarProdutosDoGuia: () => listarProdutosDoGuia() }));
 
@@ -47,6 +52,7 @@ beforeEach(() => {
   tenantId = `t-${++n}`;
   window.localStorage.clear();
   existeAlgumaVenda.mockReset().mockResolvedValue({ data: false, error: null });
+  assinaturaAtivaNoBanco.mockReset().mockResolvedValue({ data: true, error: null });
   listarProdutosDoGuia.mockReset().mockResolvedValue({ data: [], error: null });
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -67,6 +73,7 @@ describe("usePrimeirosPassos, quando o guia aparece", () => {
     const { result } = await abrir({ sales: [VENDA] });
     expect(result.current).toMatchObject({ mostra: false, verificando: false, parabens: false });
     expect(existeAlgumaVenda).not.toHaveBeenCalled();
+    expect(assinaturaAtivaNoBanco).not.toHaveBeenCalled();
     expect(listarProdutosDoGuia).not.toHaveBeenCalled();
   });
 
@@ -74,6 +81,7 @@ describe("usePrimeirosPassos, quando o guia aparece", () => {
     existeAlgumaVenda.mockResolvedValue({ data: true, error: null });
     const { result } = await abrir({ sales: [] });
     expect(result.current).toMatchObject({ mostra: false, verificando: false, parabens: false });
+    expect(assinaturaAtivaNoBanco).not.toHaveBeenCalled();
     expect(listarProdutosDoGuia).not.toHaveBeenCalled();
   });
 
@@ -81,6 +89,9 @@ describe("usePrimeirosPassos, quando o guia aparece", () => {
     ["a leitura das vendas voltou com erro", () => existeAlgumaVenda.mockResolvedValue({ data: null, error: { message: "Failed to fetch" } })],
     ["a leitura das vendas estourou", () => existeAlgumaVenda.mockRejectedValue(new Error("rede"))],
     ["a resposta das vendas veio torta", () => existeAlgumaVenda.mockResolvedValue({ data: null, error: null })],
+    // Ajuste 1 da revisão: com a mensalidade bloqueada, o banco esconde as vendas sem dar erro.
+    ["o banco diz que a mensalidade está bloqueada", () => assinaturaAtivaNoBanco.mockResolvedValue({ data: false, error: null })],
+    ["o banco não respondeu sobre a mensalidade", () => assinaturaAtivaNoBanco.mockResolvedValue({ data: null, error: { message: "Failed to fetch" } })],
     ["a leitura do cardápio voltou com erro", () => listarProdutosDoGuia.mockResolvedValue({ data: null, error: { message: "Failed to fetch" } })],
   ])("%s: não mostra, e o Falta configurar volta ao lugar", async (_nome, preparar) => {
     preparar();
@@ -106,6 +117,30 @@ describe("usePrimeirosPassos, quando o guia aparece", () => {
     listarProdutosDoGuia.mockResolvedValue({ data: [{ id: 5, category: "Cafés", active: true, tenant_id: tenantId }], error: null });
     const { result } = await abrir({ products: [] });
     expect(result.current.proximo.chave).toBe("atendimento");
+  });
+
+  // Ajuste 1 da revisão: o app nasce com o caixa "aberto", e no estabelecimento
+  // novo ninguém abriu o caixa ainda. O guia não pode afirmar o contrário.
+  it("caixa que nunca foi aberto está por abrir, mesmo com a tela dizendo aberto", async () => {
+    const tela = await abrir({ caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null });
+    const venda = () => tela.result.current.passos.find((p) => p.chave === "venda");
+    expect(tela.result.current).toMatchObject({ mostra: true, caixaAberto: false, caixaPorAbrir: true });
+    expect(venda()).toMatchObject({ titulo: "Abrir o caixa e fazer a primeira venda", acao: "abrir-caixa" });
+
+    await tela.mudar({ sessaoAbertaEm: "2026-12-22T12:00:00.000Z" });
+    expect(tela.result.current).toMatchObject({ caixaAberto: true, caixaPorAbrir: false });
+    expect(venda()).toMatchObject({ titulo: "Fazer a primeira venda", acao: "nova-comanda" });
+  });
+
+  it("enquanto confere, o caixa que nunca foi aberto já está por abrir, para a tela não trocar no meio", async () => {
+    existeAlgumaVenda.mockReturnValue(new Promise(() => {}));
+    const { result } = await abrir({ caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null });
+    expect(result.current).toMatchObject({ mostra: false, verificando: true, caixaPorAbrir: true });
+  });
+
+  it("restaurante que já vende sem nunca ter aberto o caixa continua como antes", async () => {
+    const { result } = await abrir({ caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null, sales: [VENDA] });
+    expect(result.current).toMatchObject({ mostra: false, caixaPorAbrir: false });
   });
 
   it("ao voltar de outra tela, já abre com o guia, sem piscar", async () => {

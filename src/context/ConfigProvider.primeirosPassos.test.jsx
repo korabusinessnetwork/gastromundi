@@ -93,6 +93,28 @@ describe("ConfigProvider, o que os Primeiros passos leem", () => {
     expect(config.equipePulada).toBe(false);
   });
 
+  // Ajuste 1 da revisão: a contratação não grava `caixa_aberto`, e sem a chave o
+  // banco lê o caixa como fechado. O app precisa saber disso.
+  it("sem a chave do caixa, ninguém abriu o caixa ainda", () => {
+    expect(config.caixaNuncaAberto).toBe(false); // antes da carga não sabe, então não afirma
+    act(() => carga.hidratarDaCarga([]));
+    expect(config.caixaNuncaAberto).toBe(true);
+  });
+
+  it("com a chave gravada, aberto ou fechado, o caixa já foi aberto alguma vez", () => {
+    for (const value of [true, false, "true"]) {
+      act(() => carga.hidratarDaCarga([]));
+      act(() => carga.hidratarDaCarga([{ key: "caixa_aberto", value }]));
+      expect(config.caixaNuncaAberto, String(value)).toBe(false);
+    }
+  });
+
+  it("a cópia sem internet não diz se o caixa já foi aberto", () => {
+    act(() => carga.hidratarDaCarga([]));
+    act(() => carga.hidratarDoSnapshot({ caixaAberto: true }));
+    expect(config.caixaNuncaAberto).toBe(false);
+  });
+
   it("a cópia sem internet não é certeza: o guia não se apoia nela", () => {
     act(() => carga.hidratarDaCarga([]));
     act(() => carga.hidratarDoSnapshot({ modoPdv: "balcao" }));

@@ -42,6 +42,9 @@ export function ConfigProvider({ tenantIdRef, children }) {
   const [configLidaDe,       setConfigLidaDe]            = useState(null);
   const [modoPdvConfirmado,  setModoPdvConfirmado]       = useState(false);
   const [equipePulada,       setEquipePulada]            = useState(false);
+  // O banco respondeu, e não há `caixa_aberto`: ninguém abriu o caixa ainda, e
+  // para o banco ele está fechado. Falso também é "não sei".
+  const [caixaNuncaAberto,   setCaixaNuncaAberto]        = useState(false);
   // Leva 13: endereço da página do Palm servida pela Ponte KORA
   // (http://IP:porta/palm?t=token). Persistido em config para o Palm
   // saber para onde ir quando a internet cair.
@@ -181,6 +184,7 @@ export function ConfigProvider({ tenantIdRef, children }) {
     // estabelecimento sem recarregar a página, a resposta do anterior não fica.
     setModoPdvConfirmado(modoPdvFoiEscolhido(modo?.value));
     setEquipePulada(configData.find(c => c.key === "primeiros_passos_equipe_pulada")?.value === true);
+    setCaixaNuncaAberto(!configData.some(c => c.key === "caixa_aberto"));
     setConfigLidaDe(tenantIdRef.current ?? null);
     const percentual = configData.find(c => c.key === "taxa_servico_percentual");
     if (percentual?.value != null) setPercentualTaxaLocal(percentualTaxaValido(percentual.value));
@@ -198,6 +202,7 @@ export function ConfigProvider({ tenantIdRef, children }) {
   /** O bloco `config` da cópia offline (snapshot). */
   const hidratarDoSnapshot = (config) => {
     setConfigLidaDe(null); // a cópia não é o banco: os Primeiros passos esperam
+    setCaixaNuncaAberto(false);
     if (Array.isArray(config.meiosPagamento) && config.meiosPagamento.length) setMeiosPagamentoLocal(config.meiosPagamento);
     if (Array.isArray(config.metodosCustom)) setMetodosCustomLocal(config.metodosCustom);
     if (Array.isArray(config.metodosTef))    setMetodosTefLocal(config.metodosTef);
@@ -234,7 +239,7 @@ export function ConfigProvider({ tenantIdRef, children }) {
   const valorConfig = useMemo(() => ({
     meiosPagamento, metodosCustom, metodosTef, taxaServico,
     ponteEndereco, ponteLocalAtiva, diasAlertaValidade, limiteSangria, modoPdv, percentualTaxa,
-    configLidaDe, modoPdvConfirmado, equipePulada,
+    configLidaDe, modoPdvConfirmado, equipePulada, caixaNuncaAberto,
     pularEquipe: pularEquipeEstavel,
     setModoPdv: setModoPdvEstavel,
     setPercentualTaxa: setPercentualTaxaEstavel,
@@ -250,7 +255,8 @@ export function ConfigProvider({ tenantIdRef, children }) {
     diasAlertaValidade, limiteSangria, setMeiosPagamentoEstavel, setMetodosCustomEstavel,
     setMetodosTefEstavel, setTaxaServicoEstavel, setPonteEnderecoEstavel, setPonteLocalAtivaEstavel,
     setDiasAlertaValidadeEstavel, setLimiteSangriaEstavel, modoPdv, percentualTaxa,
-    setModoPdvEstavel, setPercentualTaxaEstavel, configLidaDe, modoPdvConfirmado, equipePulada, pularEquipeEstavel]);
+    setModoPdvEstavel, setPercentualTaxaEstavel, configLidaDe, modoPdvConfirmado, equipePulada,
+    caixaNuncaAberto, pularEquipeEstavel]);
 
   const valorCarga = useMemo(() => ({
     hidratarDaCarga: hidratarDaCargaEstavel,

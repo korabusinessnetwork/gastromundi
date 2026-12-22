@@ -138,7 +138,8 @@ export default function DashboardView() {
           </div>
           <div className="dashboard__cartao">
             <h2 className="dashboard__subtitulo">Caixa</h2>
-            <ResumoCaixa caixa={aoVivo.caixa} />
+            {/* O caixa que nunca foi aberto está fechado, como o guia diz ao lado. */}
+            <ResumoCaixa caixa={guia.caixaPorAbrir ? { ...aoVivo.caixa, aberto: false } : aoVivo.caixa} />
           </div>
         </div>
       </section>

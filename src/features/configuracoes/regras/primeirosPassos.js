@@ -68,12 +68,29 @@ export function equipeCadastrada(users, currentUser) {
 }
 
 /**
+ * O caixa está mesmo aberto? A contratação não grava a chave `caixa_aberto`, e
+ * sem ela o banco lê o caixa como fechado: a venda passa, mas a retirada e o
+ * fechamento do dia são recusados. O app, sem a chave, começa com ele aberto.
+ * Nunca aberto só vira aberto quando a sessão do caixa chega, por este aparelho
+ * ou por outro.
+ *
+ * @param {object} p
+ * @param {boolean} p.caixaAberto - o que a tela sabe
+ * @param {boolean} p.caixaNuncaAberto - o banco respondeu, e a chave não existe
+ * @param {string|null} p.sessaoAbertaEm
+ */
+export function caixaEstaAberto({ caixaAberto, caixaNuncaAberto, sessaoAbertaEm }) {
+  return !!caixaAberto && !(caixaNuncaAberto && !sessaoAbertaEm);
+}
+
+/**
  * Os quatro passos, na ordem em que o dono resolve. Cada um se marca sozinho
  * pelo dado que existe.
  *
  * @param {object} p
  * @param {"nao"|"aguarde"|"pode"} p.situacao - ver `situacaoDaConferencia`
  * @param {boolean|null} p.temVenda - `null` é "não sei", e não mostra
+ * @param {boolean} p.caixaAberto - ver `caixaEstaAberto`
  */
 export function montarPrimeirosPassos({
   situacao, temVenda, tenantId, currentUser, users, produtos,

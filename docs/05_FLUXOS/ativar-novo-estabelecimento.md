@@ -33,7 +33,14 @@ até a primeira venda:
    toque, ali mesmo.
 3. **Cadastrar a equipe:** abre Configurações, aba Usuários. Quem trabalha sem
    equipe toca em Pular.
-4. **Abrir o caixa e fazer a primeira venda.**
+4. **Abrir o caixa e fazer a primeira venda:** o botão Abrir caixa está no próprio
+   quadro.
+
+A contratação não grava o estado do caixa, e para o banco isso é caixa fechado:
+a venda até passa, mas a retirada e o fechamento do dia são recusados. Por isso o
+quadro ocupa a Frente de Caixa até alguém abrir o caixa pela primeira vez, mesmo
+que o menu lateral ainda mostre o selo Aberto (a correção do menu está registrada
+em `specs/primeiros-passos.md`, ajuste 1 da revisão).
 
 Cada passo se marca sozinho quando o dado existe, e só o próximo fica em
 destaque. O mesmo quadro aparece no Painel; com o caixa aberto, ele vira um

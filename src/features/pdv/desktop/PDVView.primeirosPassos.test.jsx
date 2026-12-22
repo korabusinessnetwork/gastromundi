@@ -42,11 +42,23 @@ async function abrir(extra) {
   setAppMock(novo(extra));
   const tela = renderWithProviders(<PDVView notify={notify} />);
   await act(async () => {});
-  return tela;
+  return {
+    ...tela,
+    mudar: async (outro) => {
+      setAppMock(novo({ ...extra, ...outro }));
+      await act(async () => { tela.rerender(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>); });
+    },
+  };
 }
 const tocar = (nome) => act(async () => { fireEvent.click(screen.getByRole("button", { name: nome })); });
 
-beforeEach(() => { n += 1; vi.clearAllMocks(); supabase.reset(); window.localStorage.clear(); });
+beforeEach(() => {
+  n += 1;
+  vi.clearAllMocks();
+  supabase.reset();
+  supabase.setRpcResult("assinatura_atual_ativa", { data: true, error: null });
+  window.localStorage.clear();
+});
 
 describe("Frente de Caixa, Primeiros passos com o caixa fechado", () => {
   it("estabelecimento novo vê o guia no lugar do aviso de caixa fechado", async () => {
@@ -61,6 +73,24 @@ describe("Frente de Caixa, Primeiros passos com o caixa fechado", () => {
     await tocar("Recolher");
     expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Primeiros passos.*3 de 4/ })).toBeInTheDocument();
+  });
+
+  // Ajuste 1 da revisão. O aviso mandava procurar o botão no menu; quem pode
+  // abrir encontra o botão ali mesmo.
+  it("com o guia recolhido, o aviso traz o botão que abre o caixa", async () => {
+    await abrir({ caixaAberto: false });
+    await tocar("Recolher");
+    expect(screen.queryByText(/no fim do menu ao lado/)).toBeNull();
+    await tocar("Abrir caixa");
+    expect(screen.getByPlaceholderText("0,00")).toBeInTheDocument();
+  });
+
+  it("estabelecimento que nunca abriu o caixa vê o quadro, e não a tela de vender", async () => {
+    await abrir({ caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null });
+    expect(screen.getByRole("heading", { name: "Primeiros passos" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir caixa" })).toBeInTheDocument();
+    expect(screen.queryByText(/O caixa já está aberto/)).toBeNull();
+    expect(screen.queryByText("Frente de Caixa")).toBeNull();
   });
 
   it("no último passo, o caixa abre ali mesmo, com o registro de quem abriu", async () => {
@@ -95,10 +125,52 @@ describe("Frente de Caixa, Primeiros passos com o caixa fechado", () => {
     expect(screen.queryByPlaceholderText("0,00")).toBeNull();
   });
 
+  it("aberto em outro aparelho com a janela na tela: avisa, a janela sai e não volta sozinha", async () => {
+    const tela = await abrir({ caixaAberto: false });
+    await tocar("Abrir caixa");
+    await tela.mudar({ caixaAberto: true });
+    expect(screen.queryByPlaceholderText("0,00")).toBeNull();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith("O caixa já está aberto.");
+
+    // Vendeu e fechou o caixa pelo menu, com a Frente de Caixa ainda na tela.
+    await tela.mudar({ caixaAberto: true, sales: [VENDA] });
+    await tela.mudar({ caixaAberto: false, sales: [VENDA] });
+    expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("0,00")).toBeNull();
+  });
+
+  it("abrir por aqui não diz que o caixa já estava aberto, nem quando a tela muda antes da resposta", async () => {
+    let responder;
+    const abrirCaixa = vi.fn(() => new Promise((ok) => { responder = ok; }));
+    const tela = await abrir({ caixaAberto: false, abrirCaixa });
+    await tocar("Abrir caixa");
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "0" } });
+    await tocar("✓ Abrir Caixa");
+    await tela.mudar({ caixaAberto: true, abrirCaixa });
+    await act(async () => { responder({ error: null }); });
+    expect(notify).not.toHaveBeenCalled();
+    expect(logAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByPlaceholderText("0,00")).toBeNull();
+  });
+
+  it.each([
+    ["fechado", { caixaAberto: false }],
+    ["que nunca foi aberto", { caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null }],
+  ])("caixa %s: venda que chega com a janela aberta não fecha a janela de quem está digitando", async (_nome, caixa) => {
+    const tela = await abrir(caixa);
+    await tocar("Abrir caixa");
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "50" } });
+    await tela.mudar({ sales: [VENDA] });
+    expect(screen.getByPlaceholderText("0,00")).toHaveValue(50);
+  });
+
   it("restaurante que já vende continua com o aviso de sempre", async () => {
     supabase.setTableResult("vendas", { data: [{ id: "antiga" }], error: null });
     await abrir({ caixaAberto: false });
     expect(screen.getByText("Caixa fechado")).toBeInTheDocument();
+    expect(screen.getByText(/no fim do menu ao lado/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir caixa" })).toBeNull();
     expect(screen.queryByText("Primeiros passos")).toBeNull();
   });
 
@@ -124,6 +196,12 @@ describe("Frente de Caixa, Primeiros passos com o caixa aberto", () => {
     await tocar("Primeiros passos, 3 de 4");
     await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: "Nova comanda" }).at(0)); });
     expect(screen.getByText("Informe o nome ou número da mesa")).toBeInTheDocument();
+  });
+
+  it("restaurante que já vende e nunca abriu o caixa continua na tela de vender, como antes", async () => {
+    await abrir({ caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null, sales: [VENDA] });
+    expect(screen.getByText("Frente de Caixa")).toBeInTheDocument();
+    expect(screen.queryByText("Caixa fechado")).toBeNull();
   });
 
   it("restaurante que já vende vê as configurações pendentes, como antes", async () => {

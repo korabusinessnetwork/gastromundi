@@ -31,9 +31,11 @@ padrão do sistema não gravava nada. Agora grava, porque quem confirma o padrã
 - Decisão 044 (quadro Falta configurar) e decisão 017 (o modo de atendimento é do estabelecimento).
 - **Conferido no código antes de escrever:**
   - `rotaInicialPermitida` manda quem tem `pdv` para `/app/pdv`, e com o caixa fechado a tela é só o aviso
-    "Caixa fechado", sem cabeçalho. Um guia só no cabeçalho não apareceria para o dono novo.
+    "Caixa fechado", sem cabeçalho. Um guia só no cabeçalho não apareceria para o dono novo. **Corrigido no
+    ajuste 1:** para o dono recém-contratado a tela não vinha fechada, vinha aberta; ver a seção do ajuste.
   - `provisionar_tenant` (20260917) semeia a assinatura, 4 grupos de categoria e 24 unidades de medida.
     Não semeia produto, configuração nem pessoa além do administrador. Nenhum passo nasce feito por engano.
+    Também não grava `caixa_aberto`: o banco lê a falta da chave como caixa fechado, e o app, como aberto.
   - `config` é gravada por gerente e administrador (`config_write_gerente_admin`), mas o gerente não tem a
     permissão Configurações. Por isso o passo 2 se resolve no próprio guia.
   - `users` só é lida inteira pelo administrador (`users_select_admin`); o gerente lê a própria linha
@@ -90,9 +92,9 @@ padrão do sistema não gravava nada. Agora grava, porque quem confirma o padrã
 ## 4. Arquivos afetados
 Novos, em `src/features/configuracoes/`:
 - `regras/primeirosPassos.js` (as regras puras) e `dados/primeirosPassos.js` (o cardápio, só as colunas da regra)
-- `hooks/usePrimeirosPassos.js`
+- `hooks/usePrimeirosPassos.js` e `hooks/useJanelaAbrirCaixa.js` (ajuste 1, no lugar de `AbrirCaixaDoGuia.jsx`)
 - `desktop/PrimeirosPassos.jsx` e `.css`, `PassoDaVez.jsx`, `AvisoPrimeirosPassos.jsx`,
-  `ParabensPrimeiraVenda.jsx` e `.css`, `AbrirCaixaDoGuia.jsx`
+  `ParabensPrimeiraVenda.jsx` e `.css`
 - `desktop/BotaoComPainel.jsx` e `.css` (o botão com painel que o `AvisoFaltaConfigurar.jsx` já tinha, agora
   dividido com o guia)
 
@@ -100,7 +102,8 @@ Alterados:
 - `src/features/caixa/dados/vendas.js` (`existeAlgumaVenda`)
 - `src/features/configuracoes/dados/config.js` (a chave nova na lista da abertura)
 - `src/features/configuracoes/desktop/AvisoFaltaConfigurar.jsx` e `GeralTab.jsx`
-- `src/context/ConfigProvider.jsx` (`configLidaDe`, `modoPdvConfirmado`, `equipePulada`, `pularEquipe`)
+- `src/context/ConfigProvider.jsx` (`configLidaDe`, `modoPdvConfirmado`, `equipePulada`, `pularEquipe` e, no
+  ajuste 1, `caixaNuncaAberto`)
 - `src/features/pdv/regras/modoPdv.js` (`modoPdvFoiEscolhido`, `ATENDIMENTOS`)
 - `src/features/pdv/desktop/index.jsx`, `pdv/CabecalhoPdv.jsx` e `PDVView.css`
 - `src/features/dashboard/desktop/DashboardView.jsx`
@@ -157,7 +160,10 @@ Alterados:
   pedido esperando envio também segura a primeira conferência; depois de conferido, o guia não some por isso.
 - **Produto apagado ou desligado durante o guia:** o passo do cardápio volta a ficar por fazer.
 - **Primeira venda feita em outro aparelho ou pelo delivery:** chega pelo tempo real e encerra o guia igual.
-- **Caixa aberto em outro aparelho enquanto a janela do guia estava aberta:** a janela fecha e o aviso diz.
+- **Caixa aberto em outro aparelho enquanto a janela do guia estava aberta:** a janela fecha, o aviso diz "O
+  caixa já está aberto." e ela não volta sozinha quando o caixa for fechado (ajuste 1).
+- **Venda que chega de outro aparelho com a janela Abrir Caixa na tela:** o guia sai e a janela fica, para não
+  sumir debaixo de quem está digitando (ajuste 1).
 - **Tela baixa ou estreita com o caixa fechado:** o quadro rola, não corta.
 - **Janela estreita com o caixa aberto (menos de 768):** o cabeçalho some, como já era, e o guia junto.
 - **Dono que já respondeu em Configurações antes desta rodada:** a chave `modo_pdv` já está gravada, e conta.
@@ -183,16 +189,114 @@ de Caixa e o Dashboard e não vê nada de novo.
   cabeçalho, Dashboard, abertura do caixa e parabéns, em 390, 800, 910, 1024, 1280 e 1366 de largura, no tema
   padrão e num tema claro. Foi aí que apareceram e saíram o título quebrado em três linhas e os parabéns que
   estouravam o cabeçalho em 1024.
+  **Corrigido no ajuste 1:** essa conferência não viu que, até 900 de largura, o painel do cabeçalho saía pela
+  direita da tela.
+
+## Ajuste 1 da revisão (2026-12-22)
+
+A revisão independente pediu quatro pontos. Os quatro foram conferidos no código e procedem.
+
+**1. O caixa que nunca foi aberto (crítico).** A contratação não grava `caixa_aberto`. O app começa com
+`useState(true)` (`CaixaProvider.jsx`) e a carga só troca o valor quando a chave existe
+(`CoordenacaoDaCarga.jsx`). O dono novo caía na tela de vender, com o guia reduzido a um botão, e lia "O caixa já
+está aberto". Para o banco ele está fechado: a venda passa, mas a retirada e o fechamento do dia são recusados.
+
+- `ConfigProvider` passa a dizer `caixaNuncaAberto` (o banco respondeu e a chave não existe). A regra pura
+  `caixaEstaAberto` só aceita o caixa que nunca foi aberto como aberto quando a sessão do caixa chega, por este
+  aparelho ou por outro.
+- Para quem vê o guia, e enquanto a conferência ainda responde, a Frente de Caixa mostra o quadro grande no lugar
+  da tela de vender, o passo 4 é "Abrir o caixa e fazer a primeira venda" com o botão Abrir caixa, e o cartão
+  Caixa do Dashboard diz Fechado.
+- Com o guia recolhido, o aviso "Caixa fechado" traz o próprio botão **Abrir caixa**. O texto antigo mandava
+  procurar o botão no fim do menu, que nesse estado mostra Fechar Caixa.
+- **Restaurante que já vende não muda em nada**, mesmo sem nunca ter aberto o caixa: esta rodada não tranca a
+  tela de quem está operando.
+
+**A causa fica em `src/app/CoordenacaoDaCarga.jsx`, fora do território desta rodada, e não foi tocada.** Enquanto
+ela não for corrigida, no estabelecimento novo o menu lateral continua com o selo Aberto e o botão Fechar Caixa
+até a primeira abertura, e o Palm e quem entra como caixa ou garçom seguem direto para a tela de vender. A
+correção proposta ao integrador, no trecho que lê a configuração vinda do banco:
+
+```js
+cargaCaixa.definirCaixaAberto(caixa?.value === true || caixa?.value === "true");
+cargaCaixa.definirSessaoAbertaEm(sessao?.value ?? null);
+```
+
+Testada aqui e desfeita: com ela a suíte inteira passa, menos o teste que protege "restaurante que já vende sem
+nunca ter aberto o caixa", que muda de propósito. O efeito a avaliar é justamente esse: quem opera hoje sem nunca
+ter aberto o caixa passa a ver "Caixa fechado" até alguém abrir, no computador e no Palm. É o que o banco já acha,
+e é o que faz o fechamento do dia funcionar, mas chega no meio do expediente. Antes de publicar, contar em
+produção, só lendo, quantos estabelecimentos têm venda e não têm a chave:
+
+```sql
+SELECT count(DISTINCT v.tenant_id) FROM public.vendas v
+ WHERE NOT EXISTS (SELECT 1 FROM public.config c WHERE c.tenant_id = v.tenant_id AND c.key = 'caixa_aberto');
+```
+
+**2. O painel do cabeçalho saía da tela no tablet em pé (importante).** Até 900 de largura, a mesma em que o
+cabeçalho já vira duas linhas, o painel deixa de se prender ao botão e se prende ao cabeçalho, que já desconta o
+menu lateral. Medido no navegador, da borda esquerda à direita do painel e do botão Pular:
+
+| Largura | Painel antes | Painel depois | Pular antes | Pular depois |
+|---|---|---|---|---|
+| 768 | 523 a 903 | 372 a 752 | 783 a 859 | 632 a 708 |
+| 800 | 523 a 903 | 404 a 784 | 783 a 859 | 664 a 740 |
+| 820 | 523 a 903 | 424 a 804 | 783 a 859 | 684 a 760 |
+| 900 | 523 a 903 | 504 a 884 | 783 a 859 | 764 a 840 |
+| 910 | 459 a 839 | 459 a 839 | 719 a 795 | 719 a 795 |
+
+De 901 a 1366 já cabia e não mudou. O passo do atendimento, com as duas opções, cabe nas mesmas larguras. Vale
+também para o painel das configurações pendentes, que usa o mesmo botão.
+
+**3. A janela Abrir Caixa reaparecia sozinha (menor).** Agora quem cuida dela é `useJanelaAbrirCaixa`: se o caixa
+abrir em outro aparelho, ela sai com o aviso "O caixa já está aberto." e não volta. A revisão sugeria mostrar a
+janela só com o guia na tela; ficou diferente de propósito, porque a primeira venda chegando de outro aparelho
+fecharia a janela debaixo de quem digita, sem aviso, que é o mesmo defeito.
+
+**4. A mensalidade confirmada (menor).** Quando o banco responde que não há venda, o app pergunta a ele mesmo se a
+mensalidade está valendo (`assinatura_atual_ativa`, a função que as regras de leitura usam). Só um "sim" vale;
+"não" ou falta de resposta deixam o guia fora da tela. É uma chamada a mais só para quem não tem venda nenhuma.
+
+**Critérios novos:**
+15. Estabelecimento com `config` vazia: a Frente de Caixa mostra o quadro grande, nunca a tela de vender, e o
+    passo 4 diz "Abrir o caixa e fazer a primeira venda", com o botão Abrir caixa. Depois de abrir, a tela de
+    vender aparece com o guia no cabeçalho. Prova: `AppContext.primeirosPassos.test.jsx`, bloco "Frente de Caixa
+    do estabelecimento recém-contratado", com o contexto e a tela de verdade; `caixaEstaAberto` em
+    `primeirosPassos.test.js`; `ConfigProvider.primeirosPassos.test.jsx`.
+16. Nenhuma tela do guia diz que o caixa está aberto quando ele nunca foi. Prova: o mesmo bloco,
+    `usePrimeirosPassos.test.jsx` ("caixa que nunca foi aberto está por abrir...") e `DashboardView.test.jsx`
+    ("com o caixa por abrir, o cartão Caixa diz Fechado").
+17. Quem já vende continua igual, com ou sem a chave do caixa. Prova: "restaurante que já vende..." em
+    `AppContext.primeirosPassos.test.jsx`, `usePrimeirosPassos.test.jsx` e `PDVView.primeirosPassos.test.jsx`.
+18. Com o guia recolhido, dá para abrir o caixa pelo próprio aviso. Prova: `PDVView.primeirosPassos.test.jsx`.
+19. O painel do cabeçalho cabe na tela em 768, 800, 820, 900 e 910, com o Pular e as duas opções do atendimento
+    inteiros. Prova: a medida no navegador, acima (o ambiente de teste não calcula posição).
+20. A janela Abrir Caixa sai com aviso quando o caixa abre em outro aparelho, não volta sozinha, não avisa quem
+    acabou de abrir por ela e não some com quem está digitando. Prova: `PDVView.primeirosPassos.test.jsx`.
+21. "Não há venda" só vale com a mensalidade confirmada pelo banco, inclusive quando a confirmação da abertura
+    falhou. Prova: `AppContext.primeirosPassos.test.jsx` ("a confirmação da mensalidade falhou...") e os dois
+    casos novos de falha em `usePrimeirosPassos.test.jsx`.
+
+**Resultado:** 23 testes novos, 8477 no total em 559 arquivos, verde; `npm run lint` sem erro; `npm run build` limpo.
+18 dos novos foram vistos falhando antes pelo motivo certo (sem o título "Primeiros passos" na tela com `config`
+vazia, sem o aviso quando o caixa abre em outro aparelho, o guia aparecendo com as vendas escondidas). Os outros 5
+são proteção do que não podia mudar ou do comportamento novo da janela, e foram provados desligando a linha que
+cada um guarda. Conferido também no navegador, com o app inteiro, dados de mentira e `config` vazia: quadro grande
+na Frente de Caixa, abrir o caixa pelo quadro recolhido em 768, 1024 e 1366, e o cartão Caixa do Dashboard.
 
 ## Resíduos (registrados, fora deste item)
+- **Chave `caixa_aberto` ausente tratada como caixa aberto na abertura do app** (`CoordenacaoDaCarga.jsx`): ver o
+  ajuste 1, com a correção pronta e o que conferir antes. É a causa do ponto crítico e merece ir junto da
+  integração desta rodada ou logo depois.
 - **Celular:** o dono que entra pelo celular vai para o Palm e não vê o guia. Próximo passo.
-- **Abrir caixa em dois lugares:** `AbrirCaixaDoGuia.jsx` repete a confirmação que está dentro de
-  `src/pages/desktop/DesktopLayout.jsx`. O `DesktopLayout` pode passar a usar o mesmo componente; não foi
+- **Abrir caixa em dois lugares:** `useJanelaAbrirCaixa.js` repete a confirmação que está dentro de
+  `src/pages/desktop/DesktopLayout.jsx`. O `DesktopLayout` pode passar a usar o mesmo gancho; não foi
   feito porque o arquivo está fora do território desta rodada.
 - **Sobra do estabelecimento anterior na mesma aba** (já existia, fora do território): em
   `src/app/CoordenacaoDaCarga.jsx`, produtos só são trocados quando a leitura traz alguma linha, e o caixa
   aberto e alguns ajustes só quando a chave existe. Quem sai de um estabelecimento e entra num novo, vazio, na
-  mesma aba e no mesmo endereço, vê o cardápio e o caixa do anterior até recarregar. Com um endereço por
+  mesma aba e no mesmo endereço, vê o cardápio e o caixa do anterior até recarregar. A correção
+  proposta no ajuste 1 resolve a parte do caixa. Com um endereço por
   estabelecimento é raro, mas é dado de um na tela do outro e merece uma rodada própria. O guia se defende
   (produto só conta pelo `tenant_id`, e a configuração só vale para o estabelecimento de onde veio).
 - **"Atende dos dois jeitos":** o passo 2 tem só as duas opções que o sistema tem hoje.

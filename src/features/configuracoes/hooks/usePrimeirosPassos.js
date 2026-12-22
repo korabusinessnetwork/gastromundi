@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useSessao, useOffline, useConfig, useCatalogo, useCaixa } from "@/context/AppContext";
 import { existeAlgumaVenda } from "@/features/caixa/dados/vendas";
+import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { listarProdutosDoGuia } from "@/features/configuracoes/dados/primeirosPassos";
-import { montarPrimeirosPassos, situacaoDaConferencia, temProdutoParaVender } from "@/features/configuracoes/regras/primeirosPassos";
+import { caixaEstaAberto, montarPrimeirosPassos, situacaoDaConferencia, temProdutoParaVender } from "@/features/configuracoes/regras/primeirosPassos";
 import { vePendencias } from "@/features/configuracoes/regras/pendencias";
 import { useLS } from "@/utils/hooks";
 import { lerCargoDoTokenLocal } from "@/utils/session";
@@ -22,6 +23,12 @@ async function conferir(tenantId) {
     const venda = await existeAlgumaVenda();
     if (typeof venda.data !== "boolean") return { tenantId, estado: "falhou" };
     if (venda.data) return { tenantId, estado: "com-venda" };
+    // Com a mensalidade bloqueada ou cancelada o banco esconde as vendas sem dar
+    // erro. O status que a tela tem pode ser o calculado no navegador, quando a
+    // confirmação da abertura falhou: o "não há venda" só vale se o banco disser
+    // que está mostrando as linhas.
+    const mensalidade = await assinaturaAtivaNoBanco();
+    if (mensalidade.data !== true) return { tenantId, estado: "falhou" };
     const cardapio = await listarProdutosDoGuia();
     if (cardapio.error || !Array.isArray(cardapio.data)) return { tenantId, estado: "falhou" };
     return { tenantId, estado: "sem-venda", produtos: cardapio.data };
@@ -42,9 +49,10 @@ async function conferir(tenantId) {
 export function usePrimeirosPassos() {
   const { currentUser, users, loading, tenant, assinatura } = useSessao();
   const { pendenciasDaSessao, vendasGuardadas } = useOffline();
-  const { configLidaDe, modoPdv, modoPdvConfirmado, setModoPdv, equipePulada, pularEquipe } = useConfig();
+  const { configLidaDe, modoPdv, modoPdvConfirmado, setModoPdv, equipePulada, pularEquipe, caixaNuncaAberto } = useConfig();
   const { products } = useCatalogo();
-  const { sales, caixaAberto } = useCaixa();
+  const { sales, caixaAberto: caixaNaTela, sessaoAbertaEm } = useCaixa();
+  const caixaAberto = caixaEstaAberto({ caixaAberto: caixaNaTela, caixaNuncaAberto, sessaoAbertaEm });
   const tenantId = tenant?.id ?? null;
 
   const [conferencia, setConferencia] = useState(ultimaConferencia);
@@ -82,6 +90,8 @@ export function usePrimeirosPassos() {
     tenantId, currentUser, users, produtos, modoConfirmado: modoPdvConfirmado, modoPdv, equipePulada, caixaAberto,
   });
 
+  const verificando = situacao === "aguarde" || (situacao === "pode" && !daqui);
+
   // ── Recolher: neste aparelho e para este estabelecimento ─────────
   const [recolhidoEm, setRecolhidoEm] = useLS("gm:primeiros-passos:recolhido", null);
   const recolhido = tenantId !== null && recolhidoEm === tenantId;
@@ -101,7 +111,12 @@ export function usePrimeirosPassos() {
 
   return {
     ...guia,
-    verificando: situacao === "aguarde" || (situacao === "pode" && !daqui),
+    verificando,
+    caixaAberto,
+    // Para quem vê o guia (ou ainda pode ver), o caixa fechado ocupa a tela com
+    // o jeito de abrir ali mesmo, inclusive o que nunca foi aberto. Quem já
+    // vende não passa por aqui.
+    caixaPorAbrir: (guia.mostra || verificando) && !caixaAberto,
     recolhido,
     alternarRecolhido: () => setRecolhidoEm(recolhido ? null : tenantId),
     confirmarAtendimento: setModoPdv,

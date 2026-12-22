@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  situacaoDaConferencia, montarPrimeirosPassos, temProdutoParaVender, equipeCadastrada,
+  situacaoDaConferencia, montarPrimeirosPassos, temProdutoParaVender, equipeCadastrada, caixaEstaAberto,
 } from "./primeirosPassos";
 
 // Rodada 234: o guia Primeiros passos, do sistema vazio até a primeira venda.
@@ -191,5 +191,22 @@ describe("montarPrimeirosPassos", () => {
     expect(montarPrimeirosPassos(vazio({ temVenda: null })).mostra).toBe(false);
     expect(montarPrimeirosPassos(vazio({ situacao: "aguarde" })).mostra).toBe(false);
     expect(montarPrimeirosPassos(vazio({ situacao: "nao" })).mostra).toBe(false);
+  });
+});
+
+// Ajuste 1 da revisão: o estabelecimento novo não tem a chave `caixa_aberto`. O
+// banco lê isso como caixa fechado, e o app, que começa com ele aberto, não.
+describe("caixaEstaAberto, o caixa que o banco também diz aberto", () => {
+  it("nunca aberto: fechado, mesmo com a tela dizendo aberto", () => {
+    expect(caixaEstaAberto({ caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null })).toBe(false);
+  });
+
+  it("aberto agora, neste aparelho ou em outro: a sessão chegou, então está aberto", () => {
+    expect(caixaEstaAberto({ caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: "2026-12-22T12:00:00.000Z" })).toBe(true);
+  });
+
+  it("quem já abriu o caixa alguma vez continua valendo o que a tela diz", () => {
+    expect(caixaEstaAberto({ caixaAberto: true, caixaNuncaAberto: false, sessaoAbertaEm: null })).toBe(true);
+    expect(caixaEstaAberto({ caixaAberto: false, caixaNuncaAberto: false, sessaoAbertaEm: "2026-12-22T12:00:00.000Z" })).toBe(false);
   });
 });
