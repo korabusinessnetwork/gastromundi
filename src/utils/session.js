@@ -158,11 +158,8 @@ export const lerTokenAuthLocal = () => {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (!/^sb-.+-auth-token$/.test(k ?? "")) continue;
-      let bruto = localStorage.getItem(k);
-      if (typeof bruto !== "string") continue;
-      if (bruto.startsWith("base64-")) bruto = atob(bruto.slice(7));
-      const token = JSON.parse(bruto)?.access_token;
-      if (typeof token === "string" && token) return token;
+      const token = tokenDoValorGuardado(localStorage.getItem(k));
+      if (token) return token;
     }
   } catch {
     // Chave ilegível: sem token, e o app segue como antes.
@@ -170,9 +167,23 @@ export const lerTokenAuthLocal = () => {
   return null;
 };
 
+/** O token de dentro do que o supabase-js guarda. Lança se o valor não dá para ler. */
+function tokenDoValorGuardado(valor) {
+  if (typeof valor !== "string") return null;
+  const token = JSON.parse(valor.startsWith("base64-") ? atob(valor.slice(7)) : valor)?.access_token;
+  return typeof token === "string" && token ? token : null;
+}
+
 /** A conta (`sub`) do token guardado neste navegador, mesmo vencido, ou null. */
-export const lerContaDoTokenLocal = () => {
-  const carga = lerTokenAuthLocal()?.split(".")[1];
+export const lerContaDoTokenLocal = () => contaDoToken(lerTokenAuthLocal());
+
+/** A conta do token que estava neste valor guardado, ou null quando não dá para ler. */
+const contaDoValorGuardado = (valor) => {
+  try { return contaDoToken(tokenDoValorGuardado(valor)); } catch { return null; }
+};
+
+const contaDoToken = (token) => {
+  const carga = token?.split(".")[1];
   if (!carga) return null;
   try {
     const conta = JSON.parse(atob(carga.replace(/-/g, "+").replace(/_/g, "/")))?.sub;
@@ -271,11 +282,16 @@ export const esquecerTokenAuthLocal = () => {
 // na hora em que a marca aparece (`aoSairEmOutraAba`): se quem clicou em Sair fecha
 // a aba antes da resposta, a marca fica, mas ninguém está trabalhando debaixo dela.
 const MARCA_DE_SAIDA = "kora.saida.v1";
+const AUTOMATICA = "automatica:";
 
-/** Alguém clicou em Sair, e o servidor ainda não respondeu. */
-export const marcarSaida = () => {
-  try { localStorage.setItem(MARCA_DE_SAIDA, "1"); } catch { /* sem storage não há token guardado */ }
+/**
+ * Alguém saiu, e o servidor ainda não respondeu. `automaticaDe` é a conta que saiu
+ * sem ninguém clicar em Sair (a falta de uso, o teto de 8 horas).
+ */
+export const marcarSaida = ({ automaticaDe = null } = {}) => {
+  try { localStorage.setItem(MARCA_DE_SAIDA, automaticaDe ? `${AUTOMATICA}${automaticaDe}` : "1"); } catch { /* sem storage não há token guardado */ }
 };
+
 
 /** A saída terminou, ou alguém entrou depois dela. */
 export const esquecerSaida = () => {
@@ -295,13 +311,22 @@ export const saidaPelaMetade = () => {
  * outra aba continuava parecendo logada, e a venda dela ia ao banco como visitante.
  * O token renovado chega com valor novo e não conta.
  *
+ * Nem a saída automática de OUTRA conta, esquecida em outra aba: sem internet, ela
+ * levaria ao login quem está vendendo aqui, que não conseguiria entrar de novo. O
+ * trabalho desta aba vai para a fila com o carimbo. Com internet o servidor confirma a
+ * saída, e quem avisa todas as abas é o supabase-js.
+ *
  * @param {() => void} aoSair
  * @returns {() => void} para de ouvir
  */
 export const aoSairEmOutraAba = (aoSair) => {
-  const ouvir = ({ key, newValue }) => {
-    const marcaApareceu = key === MARCA_DE_SAIDA && saidaPelaMetade();
-    const tokenSumiu = newValue === null && (key === null || ehChaveDoAuth(key)) && !lerTokenAuthLocal();
+  const ouvir = ({ key, newValue, oldValue }) => {
+    // A marca pode já ter saído quando o aviso chega. Só não vale mais se há um token:
+    // aí alguém entrou depois dela.
+    const marcaApareceu = key === MARCA_DE_SAIDA && newValue !== null && (saidaPelaMetade() || !lerTokenAuthLocal())
+      && !(newValue.startsWith(AUTOMATICA) && tokenDeOutraConta(newValue.slice(AUTOMATICA.length)));
+    const tokenSumiu = newValue === null && (key === null || ehChaveDoAuth(key)) && !lerTokenAuthLocal()
+      && !tokenDeOutraConta(contaDoValorGuardado(oldValue));
     if (marcaApareceu || tokenSumiu) aoSair();
   };
   window.addEventListener("storage", ouvir);
@@ -373,9 +398,8 @@ export const msDesdeOUltimoUso = () => {
   return Math.min(Infinity, ...usos.map(([, uso]) => Math.max(0, Date.now() - uso.em)));
 };
 
-/** Outra aba, da mesma conta, foi usada nos últimos 30 minutos? */
-export const outraAbaEmUso = () => {
-  const conta = contaDaSessaoDaAba();
+/** Outra aba, com esta conta (a daqui, se não disser), foi usada nos últimos 30 minutos? */
+export const outraAbaEmUso = (conta = contaDaSessaoDaAba()) => {
   return Boolean(conta) && asOutrasAbas().some(([, uso]) => uso.conta === conta);
 };
 

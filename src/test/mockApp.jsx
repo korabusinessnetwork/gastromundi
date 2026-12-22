@@ -153,6 +153,7 @@ function criarValorDoMock(overrides) {
     // F005 — sangria/suprimento: por padrão nenhum movimento na sessão e o
     // limite padrão de retirada sem autorização.
     movimentosCaixa: [],
+    faltamVendas: false,
     registrarMovimentoCaixa: vi.fn(() => Promise.resolve({ error: null })),
     conferirCaixaAberto: vi.fn(() => Promise.resolve({})),
     // Rodada 235: ninguém saiu nem entrou nesta aba.

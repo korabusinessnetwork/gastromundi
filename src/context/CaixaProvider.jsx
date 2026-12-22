@@ -86,6 +86,9 @@ export function CaixaProvider({ children }) {
   const { enfileirarOffline, aindaComQuemPediu } = useOffline();
   const { registrarEvento, registrarAtividade, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [sales,       setSalesLocal]       = useState([]);
+  // Rodada 235: o app abriu pela cópia do aparelho, que não tem vendas, retiradas nem
+  // fechamentos. Fica de pé até uma carga inteira: a internet que volta não os traz.
+  const [faltamVendas, setFaltamVendas] = useState(false);
   const [fechamentos, setFechamentosLocal] = useState([]);
   const [fundoAtual,      setFundoAtualLocal]    = useState(0);
   const [caixaAberto,     setCaixaAbertoLocal]   = useState(true);
@@ -761,6 +764,7 @@ export function CaixaProvider({ children }) {
   // ── Carga (só o AppProvider chama) ──────────────────────────────
   const valorCarga = useMemo(() => ({
     definirVendas: setSalesLocal,
+    definirFaltamVendas: setFaltamVendas,
     definirFechamentos: setFechamentosLocal,
     definirMovimentos: setMovimentosCaixaLocal,
     definirFundo: setFundoAtualLocal,
@@ -781,7 +785,7 @@ export function CaixaProvider({ children }) {
   const abrirCaixaEstavel              = useFuncaoEstavel(abrirCaixa);
   const fecharCaixaEstavel             = useFuncaoEstavel(fecharCaixa);
   const valorCaixa = useMemo(() => ({
-    sales, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
+    sales, faltamVendas, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
     addSale: addSaleEstavel, cancelarVendaFechada: cancelarVendaFechadaEstavel,
     // TD046: abrir e fechar o caixa pelo banco. As quatro escritas diretas
     // abaixo ficam para o caminho de antes da 20270215 (e para os testes da
@@ -792,7 +796,7 @@ export function CaixaProvider({ children }) {
     setSessaoAbertaEm: setSessaoAbertaEmEstavel,
     // D-12: relê o estado do caixa no banco (antes de fechar uma venda).
     conferirCaixaAberto: conferirCaixaAbertoEstavel,
-  }), [sales, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
+  }), [sales, faltamVendas, fechamentos, fundoAtual, caixaAberto, sessaoAbertaEm, movimentosCaixa,
     addSaleEstavel, cancelarVendaFechadaEstavel, abrirCaixaEstavel, fecharCaixaEstavel,
     addFechamentoEstavel, registrarMovimentoCaixaEstavel,
     setFundoAtualEstavel, setCaixaAbertoEstavel, setSessaoAbertaEmEstavel, conferirCaixaAbertoEstavel]);

@@ -13,7 +13,8 @@ import MesaMapView   from "./MesaMapView";
 import MesaReservasView from "./MesaReservasView";
 import ModalCupomNfce from "@/features/fiscal/desktop/ModalCupomNfce";
 import SaldoModal from "./pdv/SaldoModal";
-import { useOffline } from "@/context/AppContext";
+import { useCaixa, useOffline } from "@/context/AppContext";
+import FaltamVendasModal from "@/features/caixa/desktop/FaltamVendasModal";
 import { usePdv } from "@/features/pdv/hooks/usePdv";
 import CabecalhoPdv from "./pdv/CabecalhoPdv";
 import AreaPedido from "./pdv/AreaPedido";
@@ -46,6 +47,7 @@ export default function PDVView({ notify }) {
   // Abrir chama o banco. No celular o cartão é o único caminho à vista, então ele
   // segue a regra do aviso do Palm: sem internet, não oferece e diz por quê.
   const { redeOnline, abriuSemInternet } = useOffline();
+  const { faltamVendas } = useCaixa();
   const semInternetNoCelular = tela.isCel && (redeOnline === false || !!abriuSemInternet);
   const abreCaixaDaqui = !semInternetNoCelular && (guia.caixaPorAbrir || (tela.isCel && podeAbrirOCaixa(tela.currentUser)));
   const {
@@ -388,7 +390,15 @@ export default function PDVView({ notify }) {
       )}
 
       {/* ── Popup: Saldo do Dia ──────────────────────────────────── */}
-      {showSaldo && createPortal(
+      {showSaldo && faltamVendas && createPortal(
+        <FaltamVendasModal
+          antesDe="ver o saldo do dia"
+          onRecarregar={() => window.location.reload()}
+          onClose={() => setShowSaldo(false)}
+        />,
+        document.body
+      )}
+      {showSaldo && !faltamVendas && createPortal(
         <SaldoModal
           onClose={() => setShowSaldo(false)}
           senha={saldoSenha}

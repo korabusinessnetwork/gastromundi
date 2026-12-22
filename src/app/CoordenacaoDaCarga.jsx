@@ -362,6 +362,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         // perfil falha por rede e existe sessão local salva — sem ele a
         // restauração parava antes e este trecho nunca rodava nesse cenário.
         cargaOffline.definirAbriuSemInternet(true);
+        cargaCaixa.definirFaltamVendas(true);
         const tenant = tenantIdRef.current;
         const snapshot = lerSnapshot(window.localStorage, tenant);
         if (snapshot) {
@@ -397,6 +398,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         copiaComandas.comandasCarregadas(tenantIdRef.current);
       }
       if (salesData)               cargaCaixa.definirVendas(salesData);
+      cargaCaixa.definirFaltamVendas(false);
       // Matriz de permissões por cargo deste tenant (fallback no roles.js).
       const mapaCargos = montarMapaCargos(rolePermsData);
       cargaSessao.definirPermissoesDosCargos(mapaCargos);
@@ -550,6 +552,13 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   });
 
   const aEnviar = Math.max(0, (pendenciasDaSessao ?? 0) - (esperaDaFila?.quantidade ?? 0));
+  // Recarregar tiraria da tela o que ainda não chegou ao banco. A nota fiscal que
+  // insiste na fila (certificado faltando) não está na tela, e não conta.
+  const telaPorSubir = () => {
+    const doEstabelecimento = filaOffline.listar().filter((op) => op.__tenant === tenantIdRef.current);
+    const cargo = cargoQueOBancoLe(lerCargoDoTokenLocal(tenantIdRef.current), currentUser?.role);
+    return doEstabelecimento.some((op) => op.tipo !== "emitir_nfce" && !opNaoSobeAgora(op, doEstabelecimento, cargo));
+  };
 
   return (
     <>
@@ -566,7 +575,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       {currentUser && <AvisoVendasGuardadas aoLiberar={drenarAgora} />}
       {currentUser && <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />}
       {/* Rodada 235: só depois de a fila subir. Antes, recarregar tiraria da tela o que ainda não chegou ao banco. */}
-      {currentUser && cargaSessao.internetVoltou && aEnviar === 0 && partesComFalha.length === 0 && (
+      {currentUser && cargaSessao.internetVoltou && !telaPorSubir() && partesComFalha.length === 0 && (
         <AvisoInternetVoltou aoRecarregar={() => window.location.reload()} aoDispensar={cargaSessao.dispensarInternetVoltou} />
       )}
       <PonteLocalBridge estabelecimento={tenantIdRef.current} />

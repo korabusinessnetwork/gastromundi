@@ -81,10 +81,14 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   // confirmada só agora, não é registrada no de quem entrou.
   // Sem token, a resposta depende de já ter havido um: se havia e sumiu, alguém saiu
   // por outra aba, e a gravação iria como visitante. O navegador que nunca deixou
-  // lê-lo segue como sempre foi.
+  // lê-lo segue como sempre foi. Já o token desta mesma conta sem estabelecimento é
+  // o servidor tirando o acesso (o cadastro foi desativado): a gravação vai ao banco,
+  // que a recusa na hora. Na fila, ela subiria com o login do próximo a entrar.
   const aindaNesteEstabelecimento = () => {
     const doNavegador = estabelecimentoNoNavegador();
-    return doNavegador ? doNavegador === carimbo() : montadoRef.current && !viuTokenRef.current;
+    if (doNavegador) return doNavegador === carimbo();
+    const conta = lerContaDoTokenLocal();
+    return montadoRef.current && (!viuTokenRef.current || (conta !== null && conta === ultimaContaRef.current));
   };
   // Ajuste da revisão: quem vai GRAVAR (dinheiro, estoque, a planilha importada)
   // depois de qualquer espera pergunta isto antes. Depois da saída, o login

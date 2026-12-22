@@ -120,4 +120,16 @@ describe("useInatividade", () => {
     mexerNoMouse();
     expect(anotado()).toEqual([Date.now()]);
   });
+
+  it("quem volta no último instante tira o aviso da tela no primeiro movimento", () => {
+    usar();
+    avancar(5_000);
+    outraAbaUsadaHa(0); // outra aba usada 5 segundos depois desta
+    avancar(IDLE_MS - 5_000);
+    expect(aoAvisar).toHaveBeenLastCalledWith(true);
+    avancar(2_000);
+    mexerNoMouse();
+    expect(aoAvisar).toHaveBeenLastCalledWith(false);
+    expect(aoVencer).not.toHaveBeenCalled();
+  });
 });

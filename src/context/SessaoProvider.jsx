@@ -200,6 +200,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   const apagarCopiasQueVoltaram = (deQuemSaiu) =>
     apagarCopias((chave) => !lerSnapshot(window.localStorage, deQuemSaiu, chave));
 
+  // O token guardado é de outra conta, e alguém usou o sistema com ela, em outra aba,
+  // nos últimos 30 minutos.
+  const outraContaEmUso = () => tokenDeOutraConta() && outraAbaEmUso(lerContaDoTokenLocal());
+
   // O caminho único da saída: o botão Sair, a inatividade, o teto de 8 horas,
   // o SIGNED_OUT e a saída feita em outra aba, e a sessão que a abertura do app
   // descobre morta. Só mexe neste navegador; avisar o servidor é do `logout`.
@@ -208,7 +212,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   const encerrarSessao = ({ outraAbaSegue = false } = {}) => {
     const emUso = Boolean(usuarioEmUsoRef.current);
     const deQuemSaiu = tenantIdRef.current;
-    const copiaFica = outraAbaSegue || (tokenDeOutraConta() && tokenLocalDoEstabelecimento(deQuemSaiu));
+    const copiaFica = outraAbaSegue || (outraContaEmUso() && tokenLocalDoEstabelecimento(deQuemSaiu));
     usuarioEmUsoRef.current = null;
     numeroDaSessaoRef.current += 1;
     // Rodada 193 (C9): o estabelecimento da sessão sai aqui, e não só no
@@ -251,8 +255,8 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // anterior. Então, se o servidor não confirmou, apagamos na mão.
   // E enquanto ele não responde, a marca de saída garante o mesmo para quem
   // recarregar ou fechar a página: a abertura que a encontra apaga o token.
-  const sairNoServidor = (deQuemSaiu = null) => {
-    marcarSaida();
+  const sairNoServidor = (deQuemSaiu = null, { automaticaDe = null } = {}) => {
+    marcarSaida({ automaticaDe });
     const saida = sairDoAuth().catch((error) => ({ error })).then(({ error }) => {
       if (error) esquecerTokenAuthLocal();
       esquecerSaida();
@@ -307,7 +311,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         // a sessão do Auth também, senão o próximo carregamento reabre tudo.
         if (soEstaAbaSai()) return;
         encerrarSessao();
-        await sairNoServidor();
+        await sairNoServidor(null, { automaticaDe: lerContaDoTokenLocal() });
         return;
       }
       if (session) {
@@ -661,24 +665,30 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     return { ok: true };
   };
 
-  const logout = async () => {
-    // Outra aba entrou com outra conta, e o token guardado já é o dela. Só esta aba
-    // sai: avisar o servidor encerraria a outra, e a atividade iria com o nome dela.
-    if (tokenDeOutraConta()) {
+  // `automatica`: a falta de uso e o teto de 8 horas. Ninguém clicou em Sair.
+  const sair = async ({ automatica }) => {
+    // Outra aba entrou com outra conta, e o token guardado já é o dela. Com alguém
+    // trabalhando lá, só esta aba sai: avisar o servidor encerraria a outra. Sem
+    // ninguém (a aba foi fechada sem Sair), poupar o token deixaria o próximo entrar
+    // com o cargo dela sem senha: o aparelho é trancado como em qualquer saída.
+    if (outraContaEmUso()) {
       encerrarSessao();
       return { error: null };
     }
-    if (currentUser) logAction(currentUser.username, "auth:logout", { msg: "Sessão encerrada", name: currentUser.name, role: currentUser.role });
+    // Com o token de outra conta, a atividade iria com o nome dela.
+    if (currentUser && !tokenDeOutraConta()) logAction(currentUser.username, "auth:logout", { msg: "Sessão encerrada", name: currentUser.name, role: currentUser.role });
     // A tela volta para o login na hora — quem clicou em "Sair" não deve
     // esperar a rede para ver que saiu.
     const deQuemSaiu = usuarioEmUsoRef.current ? tenantIdRef.current : null;
+    const automaticaDe = automatica ? lerContaDoTokenLocal() : null;
     encerrarSessao();
-    return sairNoServidor(deQuemSaiu);
+    return sairNoServidor(deQuemSaiu, { automaticaDe });
   };
-  // É por aqui que os cronômetros de inatividade e do teto de 8h chamam o
-  // logout: eles guardam um callback estável e leem sempre a versão atual.
-  logoutRef.current = logout;
-  sairPeloTetoRef.current = () => soEstaAbaSai() || logout();
+  const logout = () => sair({ automatica: false });
+  // É por aqui que os cronômetros de inatividade e do teto de 8h chamam a
+  // saída: eles guardam um callback estável e leem sempre a versão atual.
+  logoutRef.current = () => sair({ automatica: true });
+  sairPeloTetoRef.current = () => soEstaAbaSai() || sair({ automatica: true });
 
   // ── Actions: Users ────────────────────────────────────────────
   const addUser = async (user) => {

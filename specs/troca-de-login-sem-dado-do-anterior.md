@@ -469,6 +469,16 @@ de fora.
   dois segundos por uma renovação que acabou de falhar.
 - **Abrir sem internet com o login ainda valendo** não mostra o aviso da seção 16 quando a internet volta: a tela fica com a
   cópia até alguém recarregar, como sempre foi. As comandas são relidas ao voltar para o app.
+- **O cadastro desativado com a página aberta** segue na tela até recarregar, a falta de uso ou as 8 horas, como sempre foi: o
+  banco recusa tudo dele. Hoje a tela de Usuários exclui a conta, e aí a renovação é recusada e a pessoa vai ao login na hora.
+- **Aberto pela cópia, os relatórios, o Dashboard, o Financeiro e o pagamento de entregador** ainda somam só o que foi vendido
+  depois de abrir. O aviso da seção 16 diz para recarregar, e o pagamento é recusado com "Não há dinheiro suficiente na gaveta".
+  O caixa, a retirada e o Saldo do dia já pedem para recarregar (seção 17). Correção: a mesma pergunta (`faltamVendas`).
+- **A leitura das vendas que cai sozinha por falta de internet, com o resto carregado**, não mostra aviso nenhum, como sempre
+  foi. Correção: contar como parte que não carregou (`partesQueNaoCarregaram`), com cuidado para não prender o fechamento de
+  quem tem a internet lenta todo dia.
+- **O teto de 8 horas com duas abas da mesma conta sempre em uso** tira uma aba de cada vez, e recarregar a que saiu entra sem
+  senha, porque o login é o da outra. O que tranca o aparelho no fim do dia é a falta de uso de 30 minutos, que vale para todas.
 - **O aparelho que dormiu além das 8 horas** segue com a pessoa na tela até o cronômetro andar, como sempre foi. O que ela
   fizer é dela, e nada sai como visitante (seção 16).
 - **O teto de 8 horas vencido com a internet caída**: a página vai para o login, mas o token continua guardado, porque a
@@ -864,7 +874,7 @@ reproduzidos com teste visto falhando antes.
 1. **A releitura automática apagava da tela o que a pessoa fez enquanto ela corria**, e **também rodava com a fila ainda por
    subir**, porque o fim de qualquer passada a disparava. O caixa deixava de ver uma mesa que precisava cobrar e via aberta uma
    que já tinha pago. **Decisão: a tela não é mais relida sozinha.** Quando o login é renovado e não resta nada a enviar, aparece
-   o aviso "A internet voltou. Recarregue para ver o que mudou nos outros aparelhos.", com Recarregar e Agora não
+   o aviso "A internet voltou. Recarregue para ver as vendas de hoje e o que mudou nos outros aparelhos.", com Recarregar e Agora não
    (`AvisoInternetVoltou`). A pessoa escolhe a hora, e o recarregar é a abertura de sempre, sem trabalho no meio.
 2. **A proteção contra o pedido como visitante desligava 8 horas depois do login pelo relógio**, com a pessoa ainda na tela (o
    cronômetro não anda com o aparelho dormindo). Agora ela pergunta quem está na tela, e não a sessão guardada na aba.
@@ -885,3 +895,46 @@ primeiro.
     igual. Prova: teste com esse nome, no mesmo arquivo; `pedidoSemLogin.test.js`, "com dois provedores no ar...".
 74. Fechar a aba tira a anotação dela, e o aviso de inatividade aparece com o relógio adiantado, atrasado ou acertado uma hora
     para trás. Prova: `useInatividade.test.jsx`, os três últimos testes.
+
+## 17. Ajuste da revisão de segurança (2026-12-22)
+Três revisores, com um verificador para cada, olharam as seções 14 a 16 com o app inteiro nos dois commits. Nada crítico nem
+alto, e nenhum dado de um estabelecimento visto por outro. Quatro pontos médios e três baixos, todos confirmados e corrigidos com
+teste visto falhando antes.
+
+1. **O caixa fecharia com as vendas do dia zeradas (médio).** A cópia do aparelho não tem vendas nem retiradas, e a internet que
+   volta não as traz. A janela mostrava "0 vendas hoje", e o banco grava o total que a tela manda. Já acontecia ao abrir sem
+   internet com o login ainda valendo. Agora o provedor do caixa sabe que elas faltam (`faltamVendas`), e no lugar de Fechar
+   caixa, de Retirar / Colocar Dinheiro e do Saldo do dia aparece "Faltam as vendas de hoje nesta tela", com Recarregar
+   (`FaltamVendasModal`). Só uma carga inteira apaga a marca: o navegador que se diz de volta não basta.
+   - **Decisão: pedir para recarregar, e não buscar só as vendas.** Fechar o caixa já precisa de internet, e a abertura de sempre
+     é o caminho mais testado do sistema. Quem não consegue recarregar também não conseguiria fechar.
+2. **O botão Sair não trancava o aparelho quando o login guardado era de outra conta (médio).** O caixa saía, a tela mostrava o
+   login, e o F5 entrava como o gerente, que tinha fechado a aba dele sem Sair. Agora a outra conta só é poupada se alguém usou o
+   sistema com ela em outra aba nos últimos 30 minutos. Senão, a saída é inteira, e sem registrar a atividade com o nome dela.
+3. **Sem internet, a aba esquecida de outra conta derrubava quem estava vendendo (médio).** A marca passou a dizer quando a saída
+   foi automática e de quem (`automaticaDe`). A aba de outra conta não sai por ela: segue vendendo para a fila, com o carimbo. Com
+   internet o servidor confirma a saída, e todas vão ao login, onde dá para entrar de novo. O botão Sair continua valendo para
+   todas, mesmo quando a marca some antes de o aviso chegar.
+4. **A venda de quem foi desligado ia para a fila e subia com o login do próximo (baixo).** O token renovado sem estabelecimento
+   era lido como token que sumiu. Com a mesma conta, a gravação vai ao banco e é recusada na hora. Com outra conta (o Console
+   aberto em outra aba), continua indo para a fila, porque ali ninguém perdeu o acesso.
+5. **Uma nota fiscal parada na fila escondia o aviso da internet (baixo).** Ela não está na tela, e recarregar não a perde.
+6. **O aviso "Você ainda está aí?" ficava preso em 0:00 (baixo)** quando a pessoa voltava nos últimos segundos. Some no primeiro
+   movimento.
+
+**Por que é intuitivo.** Em vez de um total errado que a pessoa teria de desconfiar, a tela diz o que falta e o botão que resolve.
+
+75. Aberto pela cópia, Fechar caixa, Retirar / Colocar Dinheiro e Saldo do dia pedem para recarregar, também depois de o navegador
+    se dizer de volta, e voltam ao normal com a carga inteira. Prova: `DesktopLayout.test.jsx`, "sem as vendas de hoje
+    carregadas"; `PDVView.janelas.test.jsx`, "Saldo do dia"; `AppContext.trocaDeLogin.outrasAbas.test.jsx`, "o caixa sabe que
+    faltam as vendas..."; `FaltamVendasModal.test.jsx`.
+76. O Sair, a falta de uso e o teto de 8 horas com o login guardado de outra conta que ninguém está usando apagam o login, e
+    recarregar mostra a tela de entrar. Com ela em uso, só esta aba sai (critério 62). Prova: "com a outra conta sem ninguém
+    usando, tranca o aparelho" (três) e "só a aba do gerente sai..." (três).
+77. A saída automática de outra conta, sem internet, não derruba esta aba, e a venda e o pedido vão para a fila com o carimbo. Com
+    a confirmação do servidor, ou com alguém clicando em Sair, ela vai ao login. Prova: "a inatividade de OUTRA conta em outra
+    aba" (três); `session.test.js`, "a saída automática de outra conta não conta...".
+78. A venda feita com o acesso retirado pelo servidor é recusada e não fica na fila. A feita com o token do Console no navegador
+    vai para a fila. Prova: "o acesso que o servidor tirou" (dois testes).
+79. A nota parada não esconde o aviso, e o aviso de falta de uso some no primeiro movimento. Prova: "a nota fiscal parada na
+    fila..."; `useInatividade.test.jsx`, "quem volta no último instante...".

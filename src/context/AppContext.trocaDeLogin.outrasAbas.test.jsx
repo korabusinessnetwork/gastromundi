@@ -18,9 +18,9 @@ vi.mock("@/components/shared/ImpressaoLancamentosBridge", () => ({ default: () =
 
 import { AppProvider, useSessao, useOffline, useConfig, useCatalogo, useComandas, useCaixa } from "./AppContext";
 import { filaOffline } from "@/lib/offline/filaApp";
-import { IDLE_MS, SESSION_MS, CHAVE_ATIVIDADE } from "@/utils/session";
+import { IDLE_MS, SESSION_MS, CHAVE_ATIVIDADE, marcarSaida } from "@/utils/session";
 import { CHAVE_SNAPSHOT } from "@/lib/offline/snapshot";
-import { banco, supabaseFalso, A, B, CHAVE_TOKEN, NAO_RENOVOU } from "./bancoDaTrocaDeLogin";
+import { banco, supabaseFalso, criarToken, A, B, CHAVE_TOKEN, NAO_RENOVOU } from "./bancoDaTrocaDeLogin";
 
 const MARCA = "kora.saida.v1";
 const respirar = async (vezes = 10) => { for (let i = 0; i < vezes; i++) await act(async () => {}); };
@@ -102,6 +102,7 @@ afterEach(() => {
   filaOffline.limpar();
   window.history.replaceState(null, "", "/");
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -204,6 +205,42 @@ describe("quem sai em uma aba sai em todas, e a outra fica sabendo (ajuste final
     expect(chaves).toHaveBeenCalled();
     expect(vendasNoBanco()).toEqual([DO_GERENTE]);
     expect(filaOffline.tamanho()).toBe(0);
+  });
+});
+
+// Revisão de segurança: quem foi desligado recebe, na renovação, um token sem
+// estabelecimento. O banco recusa tudo dele, e a recusa não pode virar fila: ela
+// subiria com o login do próximo.
+describe("o acesso que o servidor tirou (revisão de segurança da rodada 235)", () => {
+  const semEstabelecimento = (sub = "auth-gerente-a") => {
+    window.localStorage.setItem(CHAVE_TOKEN, JSON.stringify({ access_token: criarToken({ sub, tenant: null, cargo: null }) }));
+  };
+  beforeEach(() => {
+    banco.rpcHandlers.registrar_venda_completa = (_args, eu) => (eu?.tenant
+      ? { data: { gravada: true }, error: null }
+      : { data: null, error: { code: "42501", message: "permission denied" } });
+  });
+
+  it("a venda de quem foi desligado é recusada na hora, e não espera na fila pelo próximo", async () => {
+    const aba = await abrirAba();
+    await entrar(aba, "gerente-a");
+    semEstabelecimento();
+    await act(async () => { banco.avisar("TOKEN_REFRESHED"); });
+
+    const { venda: vendida } = await venderELancar(aba);
+
+    expect(vendida.lancou ?? vendida.error).toBeTruthy();
+    expect(vendida.offline).toBeUndefined();
+    expect(filaOffline.listar().filter((op) => op.tipo === "insert_venda")).toEqual([]);
+  });
+
+  it("o Console aberto em outra aba, de outra conta, não perde a venda daqui", async () => {
+    const aba = await abrirAba();
+    await entrar(aba, "gerente-a");
+    semEstabelecimento("auth-plataforma");
+
+    expect(await venderELancar(aba)).toEqual({ venda: NA_FILA, pedido: NA_FILA });
+    expect(naFila()).toEqual([["insert", A], ["insert_venda", A]]);
   });
 });
 
@@ -399,6 +436,36 @@ describe("a aba esquecida não encerra o login de outra conta (ajuste final da r
       }
     },
   };
+  /** O garçom está mexendo na aba dele agora. */
+  const garcomEmUso = () => {
+    const todas = JSON.parse(window.localStorage.getItem(CHAVE_ATIVIDADE) ?? "{}");
+    window.localStorage.setItem(CHAVE_ATIVIDADE, JSON.stringify({ ...todas, "aba-do-garcom": { conta: "auth-garcom-a", em: Date.now() } }));
+  };
+
+  // Revisão de segurança: a aba do último a entrar foi fechada sem Sair. Poupar o
+  // token dele deixava o F5 na tela de login abrir com o cargo dele, sem senha.
+  for (const [nome, sairAssim] of Object.entries(SAIDAS)) {
+    it(`${nome}, com a outra conta sem ninguém usando, tranca o aparelho`, async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+      const aba = await abrirAba();
+      await entrar(aba, "garcom-a");
+      banco.guardarToken("gerente-a");
+      await act(async () => { banco.avisar("SIGNED_IN"); });
+      const atividade = banco.gravacoes.length;
+
+      await sairAssim(aba);
+      await respirar();
+
+      expect(aba.sessao.currentUser).toBeNull();
+      expect(banco.pedidosDeSaida).toBe(1);
+      expect(banco.quem()).toBeNull();
+      // A saída não é registrada com o login do outro.
+      expect(banco.gravacoes.slice(atividade).filter((g) => g.tabela === "activity_log" && g.linha?.action === "auth:logout")).toEqual([]);
+      aba.tela.unmount();
+      expect((await abrirAba()).sessao.currentUser).toBeNull();
+    });
+  }
+
   for (const [nome, sairAssim] of Object.entries(SAIDAS)) {
     it(`${nome}: só a aba do gerente sai, e o garçom que entrou em outra continua`, async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
@@ -407,9 +474,12 @@ describe("a aba esquecida não encerra o login de outra conta (ajuste final da r
       banco.guardarToken("garcom-a"); // mesmo estabelecimento: esta aba continua aberta
       await act(async () => { banco.avisar("SIGNED_IN"); });
       expect(aba.sessao.currentUser?.name).toBe("Gerente do A");
+      garcomEmUso();
+      const garcomTrabalha = setInterval(garcomEmUso, 60_000);
 
       await sairAssim(aba);
       await respirar();
+      clearInterval(garcomTrabalha);
 
       expect(aba.sessao.currentUser).toBeNull();
       expect(aba.catalogo.products).toEqual([]);
@@ -566,6 +636,36 @@ describe("a internet voltou e o login ainda não foi renovado (segundo ajuste da
     expect(comandasNaTela(aba)).toEqual(["comanda-a", "pedido-1"]);
   });
 
+  it("a nota fiscal parada na fila não esconde o aviso", async () => {
+    vi.useFakeTimers(RELOGIO);
+    // O certificado falta: a nota insiste na fila a cada minuto.
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ status: "sem_chave" }) })));
+    const aba = await comOLoginVencido({ recarregou: true });
+    filaOffline.enfileirar({ tipo: "emitir_nfce", venda: venda("venda-antiga"), usuario: "gerente-a", __tenant: A });
+    semLoginRenovado();
+    await renovar();
+    await passar(61_000);
+
+    expect(filaOffline.listar().map((op) => op.tipo)).toEqual(["emitir_nfce"]);
+    expect(aviso(aba)).not.toBeNull();
+  });
+
+  it("aberto pela cópia, o caixa sabe que faltam as vendas, até a carga inteira", async () => {
+    const aba = await comOLoginVencido({ recarregou: true });
+    expect(aba.caixa.faltamVendas).toBe(true);
+    semLoginRenovado();
+    await renovar();
+    // O navegador que se diz de volta apaga o "abriu sem internet", e as vendas seguem faltando.
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await respirar();
+    expect(aba.caixa.faltamVendas).toBe(true);
+
+    aba.tela.unmount(); // Recarregar
+    const depois = await abrirAba();
+    expect(depois.sessao.currentUser?.name).toBe("Gerente do A");
+    expect(depois.caixa.faltamVendas).toBe(false);
+  });
+
   it("o login renovado enquanto a cópia ainda abria também mostra o aviso", async () => {
     const antes = await comOLoginVencido({ recarregou: false });
     antes.tela.unmount();
@@ -670,6 +770,63 @@ describe("a saída automática não derruba a aba em uso (segundo ajuste da revi
       expect(aviso(aba)).toBeNull();
     });
   }
+
+  // Revisão de segurança: o gerente entrou por último em outra aba e a esqueceu. A
+  // saída automática dele levava ao login, sem internet, o caixa que está vendendo.
+  describe("a inatividade de OUTRA conta em outra aba", () => {
+    async function caixaComOTokenDoGerente() {
+      const aba = await abrirAba();
+      await entrar(aba, "garcom-a");
+      banco.guardarToken("gerente-a");
+      await act(async () => { banco.avisar("SIGNED_IN"); });
+      return aba;
+    }
+    /** O que a aba do gerente deixa no navegador ao sair sozinha. */
+    async function aAbaDoGerenteSaiSozinha() {
+      const token = window.localStorage.getItem(CHAVE_TOKEN);
+      marcarSaida({ automaticaDe: "auth-gerente-a" });
+      await avisarAsOutrasAbas(MARCA, window.localStorage.getItem(MARCA));
+      window.localStorage.removeItem(CHAVE_TOKEN); // o servidor não respondeu
+      await act(async () => {
+        window.dispatchEvent(new StorageEvent("storage", { key: CHAVE_TOKEN, oldValue: token, newValue: null, storageArea: window.localStorage }));
+      });
+      window.localStorage.removeItem(MARCA);
+      await avisarAsOutrasAbas(MARCA, null);
+    }
+
+    it("sem internet, não derruba quem está trabalhando, e o trabalho vai para a fila com o carimbo", async () => {
+      const aba = await caixaComOTokenDoGerente();
+      banco.online = false;
+      await aAbaDoGerenteSaiSozinha();
+
+      expect(aba.sessao.currentUser?.auth_id).toBe("auth-garcom-a");
+      expect(await venderELancar(aba)).toEqual({ venda: NA_FILA, pedido: NA_FILA });
+      expect(naFila()).toEqual([["insert", A], ["insert_venda", A]]);
+    });
+
+    it("com internet, o servidor confirma a saída e todas vão ao login, como sempre", async () => {
+      const aba = await caixaComOTokenDoGerente();
+      await aAbaDoGerenteSaiSozinha();
+      await act(async () => { banco.avisar("SIGNED_OUT", null); });
+      await respirar();
+      expect(aba.sessao.currentUser).toBeNull();
+    });
+
+    it("quem clica em Sair continua valendo para todas", async () => {
+      const aba = await caixaComOTokenDoGerente();
+      marcarSaida();
+      await avisarAsOutrasAbas(MARCA, "1");
+      expect(aba.sessao.currentUser).toBeNull();
+    });
+  });
+
+  it("a saída por falta de uso deixa a marca dizendo de quem é", async () => {
+    const aba = await abaDaCozinha();
+    banco.prender("signOut");
+    await passar(IDLE_MS + MINUTO);
+    expect(aba.sessao.currentUser).toBeNull();
+    expect(window.localStorage.getItem(MARCA)).toContain("auth-gerente-a");
+  });
 
   it("30 minutos depois do último uso em qualquer aba, sai de tudo, como sempre", async () => {
     const aba = await abaDaCozinha();

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useIdleTimer } from "@/utils/hooks";
 import { anotarAtividade, esquecerAtividade, msDesdeOUltimoUso, IDLE_MS, AVISO_INATIVIDADE_MS } from "@/utils/session";
 
@@ -25,12 +25,17 @@ export function useInatividade(quem, aoVencer, aoAvisar) {
   const ativo = quem !== null && quem !== undefined;
   // Objeto novo a cada vez: armar de novo com o mesmo prazo também tem de armar.
   const [prazo, setPrazo] = useState({ ms: IDLE_MS });
+  // O aviso está na tela? O cronômetro só o tira se foi ele que o pôs, e armado de
+  // novo nos últimos segundos ele não sabe mais disso.
+  const avisoDePe = useRef(false);
+  const mostrarAviso = useCallback((visivel) => { avisoDePe.current = visivel; aoAvisar(visivel); }, [aoAvisar]);
 
   useEffect(() => {
     if (!ativo) return undefined;
     let anotadoEm = Date.now();
     anotarAtividade();
     const anotar = () => {
+      if (avisoDePe.current) mostrarAviso(false);
       // `abs`: com o relógio acertado para trás, a conta ficaria negativa até alcançar.
       if (Math.abs(Date.now() - anotadoEm) < ANOTAR_A_CADA_MS) return;
       anotadoEm = Date.now();
@@ -46,20 +51,20 @@ export function useInatividade(quem, aoVencer, aoAvisar) {
       window.removeEventListener("pagehide", esquecerAtividade);
       window.removeEventListener("pageshow", anotarAtividade);
     };
-  }, [ativo, quem]);
+  }, [ativo, quem, mostrarAviso]);
 
   const vencer = useCallback(() => {
     const falta = IDLE_MS - msDesdeOUltimoUso();
     if (falta <= 0) { aoVencer(); return; }
-    if (falta > FOLGA_MS) aoAvisar(false);
+    if (falta > FOLGA_MS) mostrarAviso(false);
     setPrazo({ ms: falta });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `prazo` entra para a função mudar, e o cronômetro ser armado de novo
-  }, [prazo, aoVencer, aoAvisar]);
+  }, [prazo, aoVencer, mostrarAviso]);
 
   const avisar = useCallback((visivel) => {
     if (visivel && msDesdeOUltimoUso() < IDLE_MS - AVISO_INATIVIDADE_MS - FOLGA_MS) return;
-    aoAvisar(visivel);
-  }, [aoAvisar]);
+    mostrarAviso(visivel);
+  }, [mostrarAviso]);
 
   useIdleTimer(vencer, prazo.ms, ativo, avisar, AVISO_INATIVIDADE_MS);
 }

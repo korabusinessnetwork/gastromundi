@@ -9,7 +9,7 @@ export default function AvisoInternetVoltou({ aoRecarregar, aoDispensar }) {
   return (
     <div className="aviso-internet-voltou" role="status">
       <span className="aviso-internet-voltou__texto">
-        A internet voltou. Recarregue para ver o que mudou nos outros aparelhos.
+        A internet voltou. Recarregue para ver as vendas de hoje e o que mudou nos outros aparelhos.
       </span>
       <span className="aviso-internet-voltou__botoes">
         <button type="button" className="aviso-internet-voltou__botao" onClick={aoRecarregar}>

@@ -186,7 +186,8 @@ Não há login próprio contra tabela.
    que já tinha alguém abre com a cópia do aparelho. Só a recusa do servidor, a falta do
    token, a outra conta, a marca de saída e o teto de 8 horas levam ao login. Quando o
    login é renovado, a fila sobe, e só então a tela oferece recarregar
-   (`AvisoInternetVoltou`). Ela não é relida sozinha: a lista que chegasse apagaria o que a
+   (`AvisoInternetVoltou`). A cópia não tem as vendas: até recarregar, o caixa não fecha,
+   não registra retirada e não mostra o Saldo do dia (`faltamVendas`). A tela não é relida sozinha: a lista que chegasse apagaria o que a
    pessoa acabou de lançar.
 10. **Ninguém trabalhando vira visitante.** O supabase-js pergunta a sessão antes de cada
    pedido e, com a renovação sem resposta, manda com a chave pública. Ele guarda essa falha
@@ -200,13 +201,16 @@ Não há login próprio contra tabela.
    por conta, e não por aba: cada aba anota a hora do último uso em `kora.atividade.v1`
    (`useInatividade`, em `src/features/sessao/hooks/`), e só vence quando nenhuma foi usada em
    30 minutos. Fechar a aba apaga a anotação dela. O teto de 8 horas é da aba: com outra aba da mesma conta em uso, só ela sai, sem
-   apagar o token nem a cópia do aparelho.
+   apagar o token nem a cópia do aparelho. Com o token de **outra** conta no navegador, sair
+   tira só esta aba se alguém usou aquela conta nos últimos 30 minutos; senão, tranca o
+   aparelho como qualquer saída. A saída automática (falta de uso, 8 horas) deixa na marca de
+   quem é, e não derruba a aba de outra conta sem internet.
 
 As regras de tempo em vigor, todas em `src/utils/session.js`:
 
 | Constante | Valor | O que faz |
 | --- | --- | --- |
-| `SESSION_MS` | 8 h | Teto absoluto desde o login. Vence mesmo com o operador usando o sistema, cobre o turno inteiro e não deixa a sessão viver de um dia para o outro. |
+| `SESSION_MS` | 8 h | Teto absoluto desde o login. Vence mesmo com o operador usando o sistema, cobre o turno inteiro. É da aba: com outra da mesma conta em uso, só ela sai. Quem não deixa a sessão viver de um dia para o outro é a falta de uso, que vale para todas. |
 | `IDLE_MS` | 30 min | Inatividade. Qualquer atividade zera a contagem, nesta aba ou em outra da mesma conta. |
 | `AVISO_INATIVIDADE_MS` | 2 min | Quanto antes do fim da inatividade o aviso aparece. |
 | `MAX_ATTEMPTS` | 5 | Tentativas de login erradas antes do bloqueio (o número que vale é o do banco; este é o do contador local de reserva). |

@@ -325,6 +325,25 @@ describe("a saída feita em outra aba (ajuste final da rodada 235)", () => {
     expect(saidas).toBe(0);
   });
 
+  it("a saída automática de outra conta não conta, com esta ou com outra sessão guardada", () => {
+    const token = (sub) => JSON.stringify({ access_token: `x.${btoa(JSON.stringify({ sub }))}.x` });
+    const sumiu = (sub) => window.dispatchEvent(new StorageEvent("storage", { key: CHAVE, newValue: null, oldValue: token(sub) }));
+    gravarCru({ user: { ...usuario, auth_id: "auth-7" }, at: Date.now() });
+    marcarSaida({ automaticaDe: "auth-9" });
+    avisar("kora.saida.v1", localStorage.getItem("kora.saida.v1"));
+    sumiu("auth-9");
+    expect(saidas).toBe(0);
+    marcarSaida({ automaticaDe: "auth-7" }); // a mesma conta: sai junto
+    avisar("kora.saida.v1", localStorage.getItem("kora.saida.v1"));
+    expect(saidas).toBe(1);
+    esquecerSaida();
+    sumiu("auth-7");
+    expect(saidas).toBe(2);
+    // Alguém clicou em Sair, e sem internet a marca some antes de o aviso chegar.
+    avisar("kora.saida.v1", "1");
+    expect(saidas).toBe(3);
+  });
+
   it("para de ouvir quando pedem", () => {
     parar();
     avisar(CHAVE, null);

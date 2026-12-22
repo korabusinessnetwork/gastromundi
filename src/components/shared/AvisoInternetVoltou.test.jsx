@@ -9,7 +9,7 @@ describe("AvisoInternetVoltou", () => {
     const recarregar = vi.fn();
     const dispensar = vi.fn();
     render(<AvisoInternetVoltou aoRecarregar={recarregar} aoDispensar={dispensar} />);
-    expect(screen.getByRole("status")).toHaveTextContent("A internet voltou. Recarregue para ver o que mudou nos outros aparelhos.");
+    expect(screen.getByRole("status")).toHaveTextContent("A internet voltou. Recarregue para ver as vendas de hoje e o que mudou nos outros aparelhos.");
     fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
     expect(dispensar).toHaveBeenCalledTimes(1);
     expect(recarregar).not.toHaveBeenCalled();
