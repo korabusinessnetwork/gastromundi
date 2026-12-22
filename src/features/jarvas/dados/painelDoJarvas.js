@@ -1,5 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { isRpcAusente } from "@/features/estoque/regras/estoque";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
+import { lerTokenAuthLocal } from "@/utils/session";
 
 /**
  * Leituras do painel do Jarvas para as perguntas prontas (rodada 217). Só
@@ -18,6 +20,18 @@ import { isRpcAusente } from "@/features/estoque/regras/estoque";
  * (isRpcAusente): sem o número, a confirmação diz só que usa uma pergunta
  * livre; sem a contagem, nada acontece e nada aparece na tela.
  */
+
+/**
+ * O estabelecimento da pessoa logada, do token da sessão guardado neste
+ * navegador: o mesmo que o banco lê (tenant_atual_id()) para o retrato e a
+ * função de borda. Serve para o sino só aparecer com o estabelecimento dela
+ * carregado (ajuste 2 da revisão), nunca para conceder acesso: quem confere é
+ * o servidor.
+ * @returns {string|null}
+ */
+export function estabelecimentoDaSessao() {
+  return estabelecimentoDoToken(lerTokenAuthLocal());
+}
 
 /** Mais vendidos por período no retrato: os 3 da resposta, com folga. */
 export const LIMITE_DE_PRODUTOS_DO_RETRATO = 10;

@@ -21,12 +21,20 @@ import { ASSUNTOS } from "./catalogoPerguntas";
  * Enquanto o estabelecimento não carregou, ninguém vê (ajuste 1 da revisão): o
  * SessaoProvider responde que todo módulo está no plano até saber o plano, e o
  * sino piscaria no plano sem o módulo (e ficaria, se a leitura falhasse).
+ *
+ * E só vale o estabelecimento da pessoa logada (ajuste 2): o SessaoProvider não
+ * zera o estabelecimento no logout e troca a pessoa antes de carregar o dela,
+ * então quem entra vindo de outro estabelecimento chega, por um instante, com o
+ * plano do anterior. O da pessoa é o do token da sessão, o mesmo que o banco lê
+ * (tenant_atual_id()) para o retrato e a função de borda.
  * @param {{ role?: string, permissions?: Record<string, boolean> }|null} usuario
  * @param {(modulo: string) => boolean} [moduloHabilitado]
- * @param {object|null} [tenant] o estabelecimento carregado (null enquanto carrega)
+ * @param {{ id?: string }|null} [tenant] o estabelecimento carregado (null enquanto carrega)
+ * @param {string|null} [estabelecimentoDaSessao] o estabelecimento do token da pessoa logada
  */
-export function podeVerOJarvas(usuario, moduloHabilitado, tenant) {
+export function podeVerOJarvas(usuario, moduloHabilitado, tenant, estabelecimentoDaSessao) {
   if (!tenant) return false;
+  if (typeof estabelecimentoDaSessao !== "string" || !estabelecimentoDaSessao || tenant.id !== estabelecimentoDaSessao) return false;
   if (!usuario || !ehGerencia(usuario)) return false;
   if (usuario.permissions?.jarvas !== true) return false;
   return typeof moduloHabilitado === "function" && moduloHabilitado(MODULOS.JARVAS) === true;
@@ -45,14 +53,25 @@ export function podeCadastrarCardapio(usuario, moduloHabilitado) {
  * @param {object[]} catalogo
  * @param {{ permissoes?: Record<string, boolean>, moduloHabilitado?: (m: string) => boolean, permissoesDoRetrato?: Record<string, boolean>|null }} contexto
  */
-export function perguntasVisiveis(catalogo, { permissoes, moduloHabilitado, permissoesDoRetrato = null } = {}) {
-  const temModulo = (m) => m === null || (typeof moduloHabilitado === "function" && moduloHabilitado(m) === true);
-  return (Array.isArray(catalogo) ? catalogo : []).filter((c) => {
-    if (permissoes?.[c.permissao] !== true) return false;
-    if (!temModulo(c.modulo)) return false;
-    if (permissoesDoRetrato && permissoesDoRetrato[c.permissao] === false) return false;
-    return true;
-  });
+export function perguntasVisiveis(catalogo, contexto = {}) {
+  return (Array.isArray(catalogo) ? catalogo : []).filter((c) => motivoDaPerguntaFechada(c, contexto) === null);
+}
+
+/**
+ * Por que a pessoa não vê uma pergunta do catálogo (ajuste 2 da revisão), para
+ * a opção do "Você quis dizer" que deixou de ser liberada dizer o motivo em vez
+ * de sumir calada. "modulo" vem antes: o administrador não libera o que o plano
+ * não tem. null quando a pergunta é visível.
+ * @param {{ permissao: string, modulo: string|null }} item
+ * @param {{ permissoes?: Record<string, boolean>, moduloHabilitado?: (m: string) => boolean, permissoesDoRetrato?: Record<string, boolean>|null }} contexto
+ * @returns {"modulo"|"permissao"|null}
+ */
+export function motivoDaPerguntaFechada(item, { permissoes, moduloHabilitado, permissoesDoRetrato = null } = {}) {
+  const temModulo = item.modulo === null || (typeof moduloHabilitado === "function" && moduloHabilitado(item.modulo) === true);
+  if (!temModulo) return "modulo";
+  if (permissoes?.[item.permissao] !== true) return "permissao";
+  if (permissoesDoRetrato && permissoesDoRetrato[item.permissao] === false) return "permissao";
+  return null;
 }
 
 /** Os assuntos do menu que têm ao menos uma pergunta com botão, na ordem do menu. */

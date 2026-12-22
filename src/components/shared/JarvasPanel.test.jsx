@@ -20,6 +20,7 @@ vi.mock("@/lib/supabase", async () => {
 });
 
 import { setAppMock } from "@/test/mockApp";
+import { buscarInsights } from "@/features/jarvas/dados/jarvas";
 import { supabase } from "@/lib/supabase";
 import MODULOS from "@/constants/modulos";
 import { consultarJarvas, montarPedidoJarvas, FRASE_FORA_DO_ASSUNTO, ERRO_IA_FORA_DO_AR } from "../../../supabase/functions/_shared/conversaJarvas.ts";
@@ -62,6 +63,24 @@ const PERGUNTA_LIVRE = "Que promoção posso fazer na terça?";
 
 const chamadas = (nome) => supabase.calls.filter((c) => c.rpc === nome).map((c) => c.args[0]);
 
+// O token da sessão guardado onde o supabase-js guarda, com o estabelecimento
+// em app_metadata como o hook do Auth grava (o que tenant_atual_id() lê). O
+// sino só aparece quando o estabelecimento carregado é o deste token (ajuste 2).
+const b64url = (o) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function entrarNoEstabelecimento(tenantId) {
+  const token = `${b64url({ alg: "HS256" })}.${b64url({ sub: "auth-teste", app_metadata: { tenant_id: tenantId } })}.x`;
+  window.localStorage.setItem("sb-teste-auth-token", JSON.stringify({ access_token: token }));
+}
+const OUTRO_ESTABELECIMENTO = { id: "t2", nome: "Outro Bar", slug: "outrobar", tema: {}, planoCodigo: "basico", modulosDisponiveis: null, addonsAtivos: [] };
+
+function redesenhar(rerender) {
+  rerender(
+    <MemoryRouter initialEntries={["/app"]}>
+      <Routes><Route path="/app" element={<JarvasPanel />} /></Routes>
+    </MemoryRouter>,
+  );
+}
+
 function montar(caminho = "/app") {
   return render(
     <MemoryRouter initialEntries={[caminho]}>
@@ -96,6 +115,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   supabase.reset();
+  window.localStorage.clear();
+  entrarNoEstabelecimento("t1");
   setAppMock({ currentUser: gerente, moduloHabilitado: () => true });
   supabase.auth.getSession.mockResolvedValue({ data: { session: { access_token: "tok-teste" } } });
   supabase.setRpcResult("jarvas_retrato_do_negocio", { data: RETRATO, error: null });
@@ -272,6 +293,29 @@ describe("JarvasPanel, a pergunta paga só depois de confirmar", () => {
     fireEvent.click(await perguntaPronta("Quanto vendi hoje?"));
     expect(await screen.findByText(/Hoje até agora: R\$ 1\.840,50/)).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("plano sem pergunta livre nenhuma (limite 0 no banco): diz que o plano não inclui, sem prometer que amanhã libera (ajuste 2)", async () => {
+    supabase.setRpcResult("jarvas_perguntas_restantes", { data: { liberado: true, limite: 0, usadas: 0, restantes: 0, motivo: null }, error: null });
+    abrirConversa();
+    escrever(PERGUNTA_LIVRE);
+    expect(await screen.findAllByText("O plano do estabelecimento não inclui perguntas ao Jarvas. As perguntas prontas continuam liberadas.")).not.toHaveLength(0);
+    expect(screen.queryByText(/amanhã libera/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sim, perguntar" })).not.toBeInTheDocument();
+    fireEvent.click(await perguntaPronta("Quanto vendi hoje?"));
+    expect(await screen.findByText(/Hoje até agora: R\$ 1\.840,50/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("sem o número do banco, a recusa da função para o plano sem perguntas e a trava dizem a mesma coisa (ajuste 2)", async () => {
+    supabase.setRpcError("jarvas_perguntas_restantes", { code: "PGRST202", message: "Could not find the function" });
+    fetch.mockImplementation(async () => ({ ok: false, status: 429, json: async () => ({ error: "O plano do estabelecimento não inclui perguntas ao Jarvas." }) }));
+    abrirConversa();
+    escrever(PERGUNTA_LIVRE);
+    fireEvent.click(await screen.findByRole("button", { name: "Sim, perguntar" }));
+    expect(await screen.findByText("O plano do estabelecimento não inclui perguntas ao Jarvas.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("O plano do estabelecimento não inclui perguntas ao Jarvas. As perguntas prontas continuam liberadas.");
+    expect(screen.queryByText(/amanhã libera|acabaram/)).not.toBeInTheDocument();
   });
 
   it("a função recusou pelo limite (429): trava o botão de perguntar dali em diante", async () => {
@@ -463,6 +507,44 @@ describe("JarvasPanel, quem vê o Jarvas", () => {
         <Routes><Route path="/app" element={<JarvasPanel />} /></Routes>
       </MemoryRouter>,
     );
+    expect(screen.getByTitle("Jarvas, avisos e sugestões")).toBeInTheDocument();
+  });
+
+  it("quem sai e quem entra são de estabelecimentos diferentes: o sino espera o estabelecimento de quem entrou (ajuste 2)", () => {
+    // O SessaoProvider não zera o estabelecimento no logout e troca a pessoa
+    // antes de carregar o dela: por um instante, quem entra no t2 chega com o
+    // t1 de quem saiu (com o Jarvas no plano).
+    const { rerender } = montar();
+    expect(screen.getByTitle("Jarvas, avisos e sugestões")).toBeInTheDocument();
+
+    setAppMock({ currentUser: null, moduloHabilitado: () => true });
+    redesenhar(rerender);
+    window.localStorage.clear();
+    entrarNoEstabelecimento("t2");
+    const leiturasDeAvisos = buscarInsights.mock.calls.length;
+    setAppMock({ currentUser: outraGerente, moduloHabilitado: () => true });
+    redesenhar(rerender);
+    expect(screen.queryByTitle("Jarvas, avisos e sugestões")).not.toBeInTheDocument();
+    expect(buscarInsights.mock.calls.length).toBe(leiturasDeAvisos);
+
+    // O t2 chega, e o plano dele não tem o Jarvas: o sino continua fora.
+    setAppMock({ currentUser: outraGerente, tenant: OUTRO_ESTABELECIMENTO, moduloHabilitado: (m) => m !== MODULOS.JARVAS });
+    redesenhar(rerender);
+    expect(screen.queryByTitle("Jarvas, avisos e sugestões")).not.toBeInTheDocument();
+  });
+
+  it("quem entra no outro estabelecimento, com o Jarvas no plano dele, vê o sino quando ele carrega (ajuste 2)", () => {
+    const { rerender } = montar();
+    setAppMock({ currentUser: null, moduloHabilitado: () => true });
+    redesenhar(rerender);
+    window.localStorage.clear();
+    entrarNoEstabelecimento("t2");
+    setAppMock({ currentUser: outraGerente, moduloHabilitado: () => true });
+    redesenhar(rerender);
+    expect(screen.queryByTitle("Jarvas, avisos e sugestões")).not.toBeInTheDocument();
+
+    setAppMock({ currentUser: outraGerente, tenant: OUTRO_ESTABELECIMENTO, moduloHabilitado: () => true });
+    redesenhar(rerender);
     expect(screen.getByTitle("Jarvas, avisos e sugestões")).toBeInTheDocument();
   });
 

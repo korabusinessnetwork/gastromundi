@@ -4,6 +4,7 @@ import { useSessao, useCatalogo, useComandas } from "@/context/AppContext";
 import { assinarInsightsJarvas } from "@/features/jarvas/dados/insights";
 import { buscarInsights, atualizarStatusInsight } from "@/features/jarvas/dados/jarvas";
 import { useConversaDoJarvas } from "@/features/jarvas/hooks/useConversaDoJarvas";
+import { estabelecimentoDaSessao } from "@/features/jarvas/dados/painelDoJarvas";
 import { podeVerOJarvas, podeCadastrarCardapio } from "@/features/jarvas/regras/acessoAoJarvas";
 import ConversaDoJarvas from "@/features/jarvas/desktop/ConversaDoJarvas";
 import ImportarCardapio from "@/features/jarvas/desktop/ImportarCardapio";
@@ -22,7 +23,8 @@ import "./JarvasPanel.css";
  * prontas, de graça e sem limite; o texto digitado procura antes nas perguntas
  * prontas, e só vai à IA depois de a pessoa confirmar. O cadastro do cardápio
  * pelo PDF (rodada 218) abre daqui, para quem pode cadastrar. Enquanto o
- * estabelecimento carrega, o sino não aparece (ajuste 1 da revisão).
+ * estabelecimento carrega, o sino não aparece (ajuste 1 da revisão), nem com o
+ * estabelecimento de quem saiu quando entra alguém de outro (ajuste 2).
  */
 
 // A cor de cada severidade mora em JarvasPanel.css (jarvas-insight--<severidade>).
@@ -55,7 +57,11 @@ export default function JarvasPanel() {
   const [carregando, setCarregando] = useState(false);
   const [aba, setAba] = useState("insights");
   const [cadastrandoCardapio, setCadastrandoCardapio] = useState(false);
-  const pode = podeVerOJarvas(currentUser, moduloHabilitado, tenant);
+  // O estabelecimento carregado só vale se for o da pessoa logada (ajuste 2 da
+  // revisão): quem entra vindo de outro estabelecimento chega, por um instante,
+  // com o plano do anterior. Lido a cada desenho porque o token troca no login
+  // antes de a pessoa trocar na sessão.
+  const pode = podeVerOJarvas(currentUser, moduloHabilitado, tenant, currentUser && tenant ? estabelecimentoDaSessao() : null);
   const podeCadastrar = pode && podeCadastrarCardapio(currentUser, moduloHabilitado);
 
   // O computador do restaurante é compartilhado: quem entra depois não abre o

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { montarResposta } from "./respostasProntas";
+import { montarResposta, fraseDaPerguntaFechada } from "./respostasProntas";
 import { CATALOGO, perguntaDoCatalogo } from "./catalogoPerguntas";
 import { ITENS_DO_GUIA } from "../../../../supabase/functions/_shared/guiaDoSistema.js";
 
@@ -169,6 +169,35 @@ describe("bloco sem permissão nunca vira zero", () => {
     expect(r.texto).toBe(`Essa informação é da tela ${tela}, que o seu usuário não abre. O administrador libera em Configurações, Usuários.`);
     expect(r.texto).not.toMatch(/R\$|\b0\b/);
     expect(r.destino).toBeNull();
+  });
+});
+
+describe("a pergunta que deixou de ser liberada diz por quê (ajuste 2)", () => {
+  it("sem a permissão, diz a tela e onde liberar, como o bloco sem permissão", () => {
+    expect(fraseDaPerguntaFechada(perguntaDoCatalogo("vendas_total"), "permissao")).toBe("Essa informação é da tela Relatórios, que o seu usuário não abre. O administrador libera em Configurações, Usuários.");
+    expect(fraseDaPerguntaFechada(perguntaDoCatalogo("caixa_status"), "permissao")).toBe("Essa informação é da tela Frente de Caixa, que o seu usuário não abre. O administrador libera em Configurações, Usuários.");
+  });
+
+  it("toda pergunta do catálogo tem o nome da tela na frase (menos as do próprio Jarvas, que somem com o painel)", () => {
+    for (const c of CATALOGO.filter((i) => i.permissao !== "jarvas")) {
+      expect(fraseDaPerguntaFechada(c, "permissao"), c.id).toMatch(/^Essa informação é da tela [^,]+, que o seu usuário não abre\./);
+    }
+  });
+
+  it("fora do plano, não manda pedir ao administrador o que o plano não tem", () => {
+    const f = fraseDaPerguntaFechada(perguntaDoCatalogo("contas_vencidas"), "modulo");
+    expect(f).toBe("Essa informação não faz parte do plano do estabelecimento.");
+    expect(f).not.toMatch(/administrador/);
+  });
+
+  it("sem travessão e sem emoji", () => {
+    for (const c of CATALOGO) {
+      for (const motivo of ["permissao", "modulo"]) {
+        const f = fraseDaPerguntaFechada(c, motivo);
+        expect(f).not.toContain("—");
+        expect(f).not.toMatch(/(?![©®™])\p{Extended_Pictographic}/u);
+      }
+    }
   });
 });
 

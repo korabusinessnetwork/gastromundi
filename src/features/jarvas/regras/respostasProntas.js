@@ -49,6 +49,29 @@ export function fraseSemPermissao(tela) {
   return `Essa informação é da tela ${tela}, que o seu usuário não abre. O administrador libera em Configurações, Usuários.`;
 }
 
+/** A tela de cada permissão do catálogo, com o nome que o administrador vê em Usuários. */
+const TELA_DA_PERMISSAO = {
+  relatorio: "Relatórios", pdv: "Frente de Caixa", financeiro: "Financeiro", estoque: "Estoque",
+  produtos: "Cadastro de produtos", configuracoes: "Configurações",
+};
+
+export const FRASE_FORA_DO_PLANO = "Essa informação não faz parte do plano do estabelecimento.";
+
+/**
+ * A resposta da pergunta que deixou de ser liberada depois de oferecida no
+ * "Você quis dizer" (ajuste 2 da revisão): o retrato chegou com a tela
+ * desligada, por exemplo. Diz por quê, como o bloco sem permissão.
+ * @param {{ permissao: string }} item
+ * @param {"modulo"|"permissao"} motivo de motivoDaPerguntaFechada
+ */
+export function fraseDaPerguntaFechada(item, motivo) {
+  if (motivo === "modulo") return FRASE_FORA_DO_PLANO;
+  const tela = TELA_DA_PERMISSAO[item?.permissao];
+  return tela
+    ? fraseSemPermissao(tela)
+    : "Essa informação não está liberada para o seu usuário. O administrador libera em Configurações, Usuários.";
+}
+
 const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-// O gancho da conversa do Jarvas (rodada 217, ajuste 1 da revisão): o que
-// chega do banco depois de a pessoa logada mudar é jogado fora.
+// O gancho da conversa do Jarvas (rodada 217): o que chega do banco depois de
+// a pessoa logada mudar é jogado fora (ajuste 1 da revisão); a leitura das
+// perguntas restantes que saiu antes do 429 não destrava, e a opção do "Você
+// quis dizer" que deixou de ser liberada diz por quê (ajuste 2).
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 
@@ -11,7 +13,8 @@ vi.mock("../dados/painelDoJarvas", () => ({
 }));
 vi.mock("../dados/jarvasAssistente", () => ({ perguntarAoJarvas: vi.fn() }));
 
-import { lerRetratoDoNegocio } from "../dados/painelDoJarvas";
+import { lerRetratoDoNegocio, lerPerguntasRestantes, contarUsoDoPainel } from "../dados/painelDoJarvas";
+import { perguntarAoJarvas } from "../dados/jarvasAssistente";
 import { useConversaDoJarvas } from "./useConversaDoJarvas";
 
 const PERMISSOES = { pdv: true, produtos: true, estoque: true, relatorio: true, financeiro: true, jarvas: true };
@@ -28,7 +31,13 @@ const props = (usuario, ativo) => ({ usuario, tenantId: "t1", moduloHabilitado: 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Sem resposta do retrato, a não ser que o teste diga outra coisa.
+  lerRetratoDoNegocio.mockImplementation(() => new Promise(() => {}));
+  lerPerguntasRestantes.mockImplementation(async () => ({ estado: "ausente" }));
 });
+
+const PERGUNTA_LIVRE = "Que promoção posso fazer na terça?";
+const RECUSA_DO_LIMITE = "O estabelecimento já fez as 30 perguntas de hoje que o plano inclui. Amanhã libera de novo.";
 
 describe("useConversaDoJarvas, a pessoa muda com o retrato em voo", () => {
   it("o retrato de quem saiu, chegando depois, nunca aparece no estado de quem entrou", async () => {
@@ -50,5 +59,57 @@ describe("useConversaDoJarvas, a pessoa muda com o retrato em voo", () => {
     rerender(props(pessoaB, true));
     expect(result.current.estadoDosNumeros).toBe("carregando");
     expect(result.current.assuntos.map((a) => a.rotulo)).toEqual(["Vendas", "Caixa", "Estoque", "Contas", "Como usar"]);
+  });
+});
+
+describe("useConversaDoJarvas, a leitura das perguntas restantes que saiu antes do 429 (ajuste 2)", () => {
+  it("não destrava o botão de perguntar; a leitura que começa depois do 429 decide", async () => {
+    let soltarLeitura;
+    lerPerguntasRestantes.mockImplementationOnce(() => new Promise((r) => { soltarLeitura = r; }));
+    perguntarAoJarvas.mockResolvedValueOnce({ error: RECUSA_DO_LIMITE, status: 429 });
+    const { result, rerender } = renderHook((p) => useConversaDoJarvas(p), { initialProps: props(pessoaA, true) });
+
+    act(() => { result.current.enviarTexto(PERGUNTA_LIVRE); });
+    const confirmacao = result.current.mensagens.find((m) => m.tipo === "confirmacao");
+    expect(confirmacao).toBeTruthy();
+    await act(async () => { result.current.confirmarIA(confirmacao.uid, confirmacao.pergunta); });
+    expect(result.current.travado).toBe(true);
+
+    // A leitura que saiu ao abrir a conversa volta só agora, com o número de
+    // antes do 429: não vale para destravar.
+    await act(async () => { soltarLeitura({ estado: "ok", liberado: true, limite: 30, usadas: 29, restantes: 1, motivo: null }); });
+    expect(result.current.travado).toBe(true);
+
+    // Reabrir a conversa lê de novo, já depois do 429: essa leitura decide.
+    lerPerguntasRestantes.mockImplementationOnce(async () => ({ estado: "ok", liberado: true, limite: 30, usadas: 0, restantes: 5, motivo: null }));
+    rerender(props(pessoaA, false));
+    await act(async () => { rerender(props(pessoaA, true)); });
+    expect(result.current.travado).toBe(false);
+  });
+});
+
+describe("useConversaDoJarvas, a opção do Você quis dizer que deixou de ser liberada (ajuste 2)", () => {
+  it("diz que a pessoa não abre aquela tela, sem gastar, e as outras opções continuam", async () => {
+    let soltarRetrato;
+    lerRetratoDoNegocio.mockImplementationOnce(() => new Promise((r) => { soltarRetrato = r; }));
+    const { result } = renderHook((p) => useConversaDoJarvas(p), { initialProps: props(pessoaA, true) });
+
+    act(() => { result.current.enviarTexto("quanto vendi hoje"); });
+    const fala = result.current.mensagens.find((m) => m.tipo === "sugestoes");
+    const opcao = fala?.sugestoes.find((s) => s.id === "vendas_total");
+    expect(opcao).toBeTruthy();
+
+    // O retrato chega dizendo que o banco não deixa esta pessoa ler vendas.
+    await act(async () => { soltarRetrato({ estado: "ok", retrato: RETRATO_DE_A }); });
+    act(() => { result.current.escolherSugestao(fala.uid, opcao); });
+
+    const depois = result.current.mensagens.find((m) => m.uid === fala.uid);
+    expect(depois.resolvida).not.toBe(true);
+    expect(depois.sugestoes.some((s) => s.id === "vendas_total")).toBe(false);
+    expect(result.current.mensagens.slice(-2)).toMatchObject([
+      { papel: "usuario", texto: opcao.rotulo },
+      { papel: "jarvas", texto: "Essa informação é da tela Relatórios, que o seu usuário não abre. O administrador libera em Configurações, Usuários." },
+    ]);
+    expect(contarUsoDoPainel).not.toHaveBeenCalledWith("menu", "vendas_total");
   });
 });

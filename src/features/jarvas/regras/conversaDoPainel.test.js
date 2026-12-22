@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
-  historicoParaIA, textoDaConfirmacao, fraseDoLimite, podeTentarDeNovo, TEXTO_DE_AJUDA,
+  historicoParaIA, textoDaConfirmacao, fraseDoLimite, recusaDoPlanoSemPerguntas, podeTentarDeNovo, TEXTO_DE_AJUDA,
   FRASE_RECUSA_LOCAL, FRASE_SEM_PALAVRAS, frasesDoCumprimento, MAX_FALAS_DO_HISTORICO, MAX_TEXTO_DA_RESPOSTA_NO_HISTORICO,
 } from "./conversaDoPainel";
 import { ERRO_IA_FORA_DO_AR, ERRO_FALHA_DA_IA, FRASE_FORA_DO_ASSUNTO } from "../../../../supabase/functions/_shared/conversaJarvas.ts";
+import { decidirCotaJarvas } from "../../../../supabase/functions/_shared/limiteJarvas.ts";
 
 const EMOJI = /(?![©®™])\p{Extended_Pictographic}/u;
 
@@ -58,6 +59,27 @@ describe("trava do limite: só o botão de perguntar trava", () => {
     expect(fraseDoLimite(1)).toBe("A pergunta livre de hoje acabou. As perguntas prontas continuam liberadas, e amanhã libera de novo.");
     expect(fraseDoLimite(null)).toBe("As perguntas livres de hoje acabaram. As perguntas prontas continuam liberadas, e amanhã libera de novo.");
   });
+
+  it("plano sem pergunta livre nenhuma (limite 0): diz que o plano não inclui, sem prometer que amanhã libera (ajuste 2)", () => {
+    // A primeira frase é a da função de borda para o mesmo caso, para o balão
+    // da recusa e a trava dizerem a mesma coisa.
+    expect(fraseDoLimite(0)).toBe("O plano do estabelecimento não inclui perguntas ao Jarvas. As perguntas prontas continuam liberadas.");
+    expect(fraseDoLimite(0)).not.toMatch(/amanhã/i);
+  });
+
+  it("reconhece a recusa da função de borda para o plano sem perguntas, e só ela (ajuste 2)", () => {
+    // As frases vêm de decidirCotaJarvas (supabase/functions/_shared/limiteJarvas.ts):
+    // se a da função mudar, este teste reprova antes de a tela voltar a se contradizer.
+    const semPerguntas = decidirCotaJarvas({ permitido: false, motivo: "limite", limite: 0 }, null);
+    const acabaram = decidirCotaJarvas({ permitido: false, motivo: "limite", limite: 30 }, null);
+    expect(semPerguntas).toMatchObject({ segue: false, status: 429 });
+    expect(recusaDoPlanoSemPerguntas(semPerguntas.mensagem)).toBe(true);
+    expect(fraseDoLimite(0).startsWith(semPerguntas.mensagem)).toBe(true);
+    expect(recusaDoPlanoSemPerguntas(acabaram.mensagem)).toBe(false);
+    for (const outra of [null, undefined, "", "Sem conexão com o assistente. Tente novamente.", 429]) {
+      expect(recusaDoPlanoSemPerguntas(outra), String(outra)).toBe(false);
+    }
+  });
 });
 
 describe("Tentar de novo só quando adianta", () => {
@@ -93,7 +115,7 @@ describe("frases da tela", () => {
   });
 
   it("nenhuma tem travessão nem emoji", () => {
-    const todas = [TEXTO_DE_AJUDA, FRASE_RECUSA_LOCAL, FRASE_SEM_PALAVRAS, ...Object.values(frasesDoCumprimento), textoDaConfirmacao(null), textoDaConfirmacao({ restantes: 5 }), fraseDoLimite(30), fraseDoLimite(null)];
+    const todas = [TEXTO_DE_AJUDA, FRASE_RECUSA_LOCAL, FRASE_SEM_PALAVRAS, ...Object.values(frasesDoCumprimento), textoDaConfirmacao(null), textoDaConfirmacao({ restantes: 5 }), fraseDoLimite(30), fraseDoLimite(null), fraseDoLimite(0)];
     for (const f of todas) {
       expect(f).not.toContain("—");
       expect(f).not.toMatch(EMOJI);

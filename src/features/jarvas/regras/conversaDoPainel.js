@@ -72,11 +72,32 @@ export function textoDaConfirmacao(cota) {
 }
 
 /**
+ * A recusa da função de borda quando o plano não inclui pergunta livre nenhuma
+ * (decidirCotaJarvas, supabase/functions/_shared/limiteJarvas.ts). O teste
+ * confere que as duas não divergem; a do servidor não é importada para o
+ * código da função não ir no pacote do app.
+ */
+export const FRASE_PLANO_SEM_PERGUNTAS = "O plano do estabelecimento não inclui perguntas ao Jarvas.";
+
+/**
+ * A recusa da função (429) é a do plano sem perguntas? Sem o número do banco,
+ * é por ela que a trava sabe que o limite é 0 e não promete que amanhã libera
+ * (ajuste 2 da revisão).
+ * @param {unknown} mensagem o `error` que a função devolveu
+ */
+export function recusaDoPlanoSemPerguntas(mensagem) {
+  return typeof mensagem === "string" && mensagem.includes(FRASE_PLANO_SEM_PERGUNTAS);
+}
+
+/**
  * Quando as perguntas livres do dia acabam, só o botão de perguntar trava, com
- * esta frase. O menu e a busca continuam.
+ * esta frase. O menu e a busca continuam. Limite 0 é o plano sem pergunta livre
+ * nenhuma: a frase é a da função de borda, sem "amanhã libera", porque amanhã
+ * continua zero (ajuste 2 da revisão).
  * @param {number|null} limite o limite do plano, quando se sabe
  */
 export function fraseDoLimite(limite) {
+  if (limite === 0) return `${FRASE_PLANO_SEM_PERGUNTAS} As perguntas prontas continuam liberadas.`;
   const depois = "As perguntas prontas continuam liberadas, e amanhã libera de novo.";
   if (limite === 1) return `A pergunta livre de hoje acabou. ${depois}`;
   if (Number.isInteger(limite) && limite > 1) return `As ${limite} perguntas livres de hoje acabaram. ${depois}`;

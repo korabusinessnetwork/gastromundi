@@ -20,13 +20,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lerRetratoDoNegocio, lerPerguntasRestantes, contarUsoDoPainel } from "../dados/painelDoJarvas";
 import { perguntarAoJarvas } from "../dados/jarvasAssistente";
 import { CATALOGO, perguntaDoCatalogo, rotuloDaPergunta } from "../regras/catalogoPerguntas";
-import { perguntasVisiveis, assuntosVisiveis } from "../regras/acessoAoJarvas";
+import { perguntasVisiveis, assuntosVisiveis, motivoDaPerguntaFechada } from "../regras/acessoAoJarvas";
 import { reconhecerPergunta, lerContinuacao } from "../regras/reconhecerPergunta";
 import { decidirSaida } from "../regras/saidaDaPergunta";
-import { montarResposta, precisaDoRetrato } from "../regras/respostasProntas";
+import { montarResposta, precisaDoRetrato, fraseDaPerguntaFechada } from "../regras/respostasProntas";
 import { periodoDoMenu, PERIODOS_DO_MENU } from "../regras/periodosDoMenu";
 import {
-  historicoParaIA, podeTentarDeNovo, textoDaConfirmacao, fraseDoLimite, FRASE_RECUSA_LOCAL, FRASE_SEM_PALAVRAS, frasesDoCumprimento,
+  historicoParaIA, podeTentarDeNovo, textoDaConfirmacao, fraseDoLimite, recusaDoPlanoSemPerguntas,
+  FRASE_RECUSA_LOCAL, FRASE_SEM_PALAVRAS, frasesDoCumprimento,
 } from "../regras/conversaDoPainel";
 import { novoUid } from "@/lib/uidLista";
 
@@ -52,7 +53,10 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
   const [assunto, setAssunto] = useState(null);
   const [retrato, setRetrato] = useState(RETRATO_INICIAL);
   const [cota, setCota] = useState(COTA_INICIAL);
-  const [travadoPelaFuncao, setTravadoPelaFuncao] = useState(false);
+  // A recusa da função pelo limite (429) trava o botão de perguntar. Guarda o
+  // limite que a frase dela diz (0 quando o plano não inclui perguntas), para a
+  // trava não contradizer o balão da recusa (ajuste 2 da revisão).
+  const [recusaPeloLimite, setRecusaPeloLimite] = useState(null);
   const [mensagens, setMensagens] = useState([]);
   const [perguntando, setPerguntando] = useState(false);
   const [ultima, setUltima] = useState(null);
@@ -60,6 +64,9 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
   // Para jogar fora a leitura do retrato que chegar depois de outra começar
   // ou de a pessoa mudar.
   const leituraDoRetrato = useRef(0);
+  // Quantas recusas pelo limite (429) já chegaram: a leitura das perguntas
+  // restantes que começou antes da última não destrava (ajuste 2 da revisão).
+  const recusasPeloLimite = useRef(0);
 
   // A conversa é da pessoa: trocar de pessoa limpa tudo já neste desenho, sem
   // mostrar a conversa da anterior nem por um instante. A leitura do retrato
@@ -73,7 +80,7 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
     setAssunto(null);
     setRetrato(RETRATO_INICIAL);
     setCota(COTA_INICIAL);
-    setTravadoPelaFuncao(false);
+    setRecusaPeloLimite(null);
     setMensagens([]);
     setPerguntando(false);
     setUltima(null);
@@ -100,13 +107,16 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
   // Quantas perguntas livres restam: só lê, ao abrir a conversa. Quando o banco
   // responde, o número dele decide, e a trava do 429 sai (ajuste 1 da revisão):
   // virou o dia ou o limite subiu sem a pessoa precisar sair e entrar. Sem o
-  // número, a trava fica, porque não se adivinha que liberou.
+  // número, a trava fica, porque não se adivinha que liberou. A leitura que
+  // começou antes do último 429 também não tira a trava (ajuste 2): ela pode
+  // trazer o número de antes da recusa.
   useEffect(() => {
     if (!ativo) return undefined;
     let vivo = true;
+    const recusasNoComeco = recusasPeloLimite.current;
     lerPerguntasRestantes().then((r) => {
       if (!vivo) return;
-      if (r.estado === "ok") setTravadoPelaFuncao(false);
+      if (r.estado === "ok" && recusasNoComeco === recusasPeloLimite.current) setRecusaPeloLimite(null);
       setCota(r.estado === "ok" ? { estado: "ok", liberado: r.liberado, limite: r.limite, restantes: r.restantes, motivo: r.motivo } : COTA_INICIAL);
     });
     return () => {
@@ -130,8 +140,8 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
   }));
 
   const semLiberacao = cota.estado === "ok" && !cota.liberado;
-  const travado = travadoPelaFuncao || semLiberacao || (cota.estado === "ok" && cota.restantes === 0);
-  const fraseDaTrava = semLiberacao ? cota.motivo ?? MOTIVO_PADRAO_DO_BLOQUEIO : fraseDoLimite(cota.limite);
+  const travado = recusaPeloLimite !== null || semLiberacao || (cota.estado === "ok" && cota.restantes === 0);
+  const fraseDaTrava = semLiberacao ? cota.motivo ?? MOTIVO_PADRAO_DO_BLOQUEIO : fraseDoLimite(recusaPeloLimite?.limite ?? cota.limite);
 
   const adicionar = (...novas) => setMensagens((prev) => [...prev, ...novas.map((m) => ({ uid: novoUid(), ...m }))]);
   const resolver = (uid, extra = {}) => setMensagens((prev) => prev.map((m) => (m.uid === uid ? { ...m, resolvida: true, ...extra } : m)));
@@ -162,6 +172,22 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
   }
 
   function escolherSugestao(uid, opcao) {
+    const item = perguntaDoCatalogo(opcao?.id);
+    if (!item) return;
+    // A opção pode ter deixado de ser liberada depois de oferecida (o retrato
+    // chegou com a tela desligada, por exemplo). Confere antes de resolver a
+    // fala (ajuste 2 da revisão): em vez de apagar os botões sem responder, diz
+    // por quê, sem gastar, e as outras opções continuam.
+    if (!visiveis.some((c) => c.id === item.id)) {
+      const motivo = motivoDaPerguntaFechada(item, {
+        permissoes: usuario?.permissions, moduloHabilitado, permissoesDoRetrato: retrato.dados?.permissoes ?? null,
+      }) ?? "permissao";
+      setMensagens((prev) => prev.map((m) => (m.uid === uid
+        ? { ...m, sugestoes: (m.sugestoes ?? []).filter((s) => visiveis.some((c) => c.id === s.id)) }
+        : m)));
+      adicionar({ papel: "usuario", texto: opcao.rotulo }, { papel: "jarvas", tipo: "resposta", texto: fraseDaPerguntaFechada(item, motivo), destino: null, perguntaId: item.id });
+      return;
+    }
     resolver(uid);
     responder(opcao, opcao.rotulo);
   }
@@ -225,7 +251,10 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
     if (pessoaAtual.current !== doPedido) return;
     setPerguntando(false);
     if (r.error) {
-      if (r.status === 429) setTravadoPelaFuncao(true);
+      if (r.status === 429) {
+        recusasPeloLimite.current += 1;
+        setRecusaPeloLimite({ limite: recusaDoPlanoSemPerguntas(r.error) ? 0 : null });
+      }
       adicionar({ papel: "jarvas", tipo: "erro", texto: r.error, pergunta, podeTentar: podeTentarDeNovo({ status: r.status, mensagem: r.error }) });
       return;
     }
