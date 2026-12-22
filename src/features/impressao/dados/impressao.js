@@ -6,6 +6,7 @@ import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
 import { ROTULO_TIPO } from "@/features/caixa/regras/caixaMovimentos";
 import { ROTULO_SITUACAO } from "@/features/caixa/regras/caixa";
 import { escolhasDoItem } from "../regras/viaProducao";
+import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 export { montarViaProducao, horarioLancamentoPedido } from "../regras/viaProducao";
 
 /**
@@ -111,10 +112,13 @@ const CHAVE_CACHE_CONFIG_IMPRESSAO = "kora.cache.config_impressao.v1";
 
 // tenant_id do JWT da sessão atual (disponível offline — vem do storage do
 // supabase-js, sem rede). Nunca lança: falha → null (cache fica sem carimbo).
+// Rodada 235: sai do token, e não do `session.user`, que não traz o
+// estabelecimento (ver tokenSessao.js). Com ele o carimbo era sempre nulo, e o
+// cache de um estabelecimento (endereço e CNPJ do cupom) valia para o outro.
 async function tenantIdAtual() {
   try {
     const { data } = await supabase.auth.getSession();
-    return data?.session?.user?.app_metadata?.tenant_id ?? null;
+    return estabelecimentoDoToken(data?.session?.access_token);
   } catch {
     return null;
   }
@@ -250,9 +254,10 @@ export async function buscarConfigImpressao() {
  * @returns {Promise<{error: object|null}>}
  */
 export async function salvarConfigImpressao(config) {
+  const tid = await tenantIdAtual();
   try {
     const { error } = await supabase.from("config").upsert({ key: "config_impressao", value: config ?? {} });
-    if (!error) salvarCacheConfigImpressao(config ?? {}, await tenantIdAtual());
+    if (!error) salvarCacheConfigImpressao(config ?? {}, tid);
     return { error };
   } catch (err) {
     return { error: { message: err?.message ?? "Falha ao salvar configuração de impressão." } };

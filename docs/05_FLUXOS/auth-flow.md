@@ -143,6 +143,17 @@ Não há login próprio contra tabela.
 5. **Relógio do turno.** Além da sessão do Supabase, o app guarda em
    `sessionStorage` (`kora_session`) o perfil e a hora do login, que é o relógio do
    teto de 8 horas. Por viver em `sessionStorage`, o teto vale por aba.
+6. **Saída.** Toda saída (o botão, a inatividade, o teto de 8 horas, o Sair em outra
+   aba, a outra aba que entrou em outro estabelecimento) passa por `encerrarSessao`:
+   zera o que mora no `SessaoProvider`, esquece o que é do estabelecimento fora do
+   React, pausa o tempo real e muda a chave de `DadosDoEstabelecimento`
+   (`src/context/AppContext.jsx`), que monta do zero os outros provedores e as telas.
+   **Provedor novo com dado do estabelecimento entra ali dentro**, e código que espera
+   uma resposta e escreve fora deles confere `acompanharSessao()` antes. A fila sem
+   internet é do aparelho e atravessa a saída, e o aviso do que não saiu no papel
+   (`avisosDaImpressao`, `memoriaDaPonte`) é guardado por estabelecimento até alguém
+   ler. Evento e atividade gravados depois de esperar o banco perguntam antes
+   `aindaNesteEstabelecimento()` (`useOffline`).
 
 As regras de tempo em vigor, todas em `src/utils/session.js`:
 

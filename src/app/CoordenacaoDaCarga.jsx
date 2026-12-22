@@ -100,7 +100,7 @@ function montarMapaCargos(rows) {
  *
  * Não tem estado de assunto nenhum. Quem monta é o `AppProvider`.
  */
-export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef, recarregarRef, permsColunaIndisponivelRef }) {
+export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef, recarregarRef, permsColunaIndisponivelRef, drenandoRef }) {
   const [partesComFalha, setPartesComFalha] = useState([]);
   // ── Estado local ─────────────────────────────────────────────
   // F005 — sangrias e suprimentos da sessão de caixa (trilha de auditoria).
@@ -275,6 +275,10 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   // bloqueado, promessa rejeitada) não pode deixar o caixa preso em
   // "Conectando ao caixa…" nem a tela da Ponte em "Carregando…" para sempre.
   async function bootstrap() {
+    // Rodada 235: a pessoa pode sair com a carga a caminho. A resposta que chega
+    // depois é de quem saiu: não entra na tela de quem entrou em seguida, nem na
+    // cópia offline, nem no fuso, nem no registro de erros, nem mexe no loading.
+    const mesmaSessao = cargaSessao.acompanharSessao();
     cargaSessao.definirCarregando(true);
     // Até esta carga definir as comandas, a lista na tela não é a deste
     // estabelecimento (ou é a vazia do começo) e não pode ir para a cópia.
@@ -286,7 +290,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     cargaOffline.definirAbriuSemInternet(false);
     // R-08: fuso do estabelecimento para "hoje", relatórios, fechamento e
     // horário do delivery. Não bloqueia a carga; sem resposta fica o padrão.
-    lerFusoDoEstabelecimento().then(definirFusoDoEstabelecimento);
+    lerFusoDoEstabelecimento().then((fuso) => { if (mesmaSessao()) definirFusoDoEstabelecimento(fuso); });
     try {
       const [
         { data: productsData, error: eProducts },
@@ -322,6 +326,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         // da sessão aberta), então limita em vez de arrastar o histórico.
         listarMovimentosRecentes(200),
       ]);
+      if (!mesmaSessao()) return;
 
       if (eUsers)    console.error("[bootstrap] users error:", eUsers);
       if (eProducts) console.error("[bootstrap] products error:", eProducts);
@@ -365,6 +370,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
             // está na fila vai por cima da cópia, senão comanda cobrada voltava
             // aberta e item lançado sumia da tela. Só o deste estabelecimento.
             await esperarFilaHidratada();
+            if (!mesmaSessao()) return;
             cargaComandas.definirComandas(aplicarFilaNasComandas(snapshot.pending, filaOffline.listar(), tenant));
             copiaComandas.comandasCarregadas(tenant);
           }
@@ -459,6 +465,8 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         if (tenantData.id) {
           sincronizarStatusAssinatura(tenantData.id)
             .then(({ data: statusServidor, error }) => {
+              // Sem isto, o "bloqueado" de quem saiu fechava a tela de quem entrou.
+              if (!mesmaSessao()) return;
               if (error) console.error("[bootstrap] falha ao sincronizar status da assinatura:", error);
               cargaSessao.definirTenant((anterior) => {
                 if (!anterior?.assinatura) return anterior;
@@ -503,7 +511,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         }, tenantData?.id ?? tenantIdRef.current);
       }
     } finally {
-      cargaSessao.definirCarregando(false);
+      if (mesmaSessao()) cargaSessao.definirCarregando(false);
     }
   }
 
@@ -511,12 +519,16 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   //    roda para gerente/admin e tem throttle interno de 6h) ──────
   useEffect(() => {
     if (loading || !currentUser) return;
-    void executarAnaliseJarvas({ products, estoque, estoqueMinimos, sales, fechamentos, currentUser, tenantId: tenantIdRef.current });
+    void executarAnaliseJarvas({
+      products, estoque, estoqueMinimos, sales, fechamentos, currentUser, tenantId: tenantIdRef.current,
+      // Rodada 235: a análise leva alguns segundos e grava com o login da hora.
+      continuar: cargaSessao.acompanharSessao(),
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, currentUser?.id]);
 
   // ── Offline-first (Leva 11): reenvio da fila local, em useDrenoFilaOffline ──
-  const { drenarAgora } = useDrenoFilaOffline({ cargaOffline, currentUser, loading, pendenciasOffline, products, redeOnline, tenantIdRef });
+  const { drenarAgora } = useDrenoFilaOffline({ cargaOffline, currentUser, loading, pendenciasOffline, products, redeOnline, tenantIdRef, drenandoRef });
   // M-02: NFC-e pendente (contingência, SEFAZ fora do ar) volta à SEFAZ sozinha.
   useReenvioAutomaticoNfce({ currentUser, loading, redeOnline });
 
@@ -557,8 +569,8 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       />
       {currentUser && <AvisoVendasGuardadas aoLiberar={drenarAgora} />}
       {currentUser && <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />}
-      <PonteLocalBridge />
-      <ImpressaoLancamentosBridge />
+      <PonteLocalBridge estabelecimento={tenantIdRef.current} />
+      <ImpressaoLancamentosBridge estabelecimento={tenantIdRef.current} />
     </>
   );
 }

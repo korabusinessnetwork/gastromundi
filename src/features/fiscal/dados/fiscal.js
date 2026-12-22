@@ -50,23 +50,30 @@ const EDGE_URL_REENVIAR = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ree
 // emite de verdade não pode perder a nota, ela vai para a fila como sempre.
 const VALIDADE_EMISSAO_MS = 60 * 1000;
 let emissaoGuardada = null; // { ligada: boolean, em: number }
+// Muda a cada `esquecerEmissaoFiscal`: a resposta que estava a caminho nessa
+// hora é da configuração de antes, ou do estabelecimento de quem saiu (rodada
+// 235), e não pode ficar guardada para quem veio depois.
+let vezDaEmissao = 0;
 
 export async function emissaoFiscalLigada({ agora = Date.now } = {}) {
   const t = agora();
   if (emissaoGuardada && t - emissaoGuardada.em < VALIDADE_EMISSAO_MS) return emissaoGuardada.ligada;
+  const vez = vezDaEmissao;
   try {
     const { data, error } = await supabase.from("tenant_fiscal_config").select("ativo").maybeSingle();
     if (error) return emissaoGuardada?.ligada ?? true;
-    emissaoGuardada = { ligada: Boolean(data?.ativo), em: t };
-    return emissaoGuardada.ligada;
+    const ligada = Boolean(data?.ativo);
+    if (vez === vezDaEmissao) emissaoGuardada = { ligada, em: t };
+    return ligada;
   } catch {
     return emissaoGuardada?.ligada ?? true;
   }
 }
 
-/** Só para teste e para quando a Configuração fiscal muda. */
+/** Para teste, para quando a Configuração fiscal muda e para a saída da sessão. */
 export function esquecerEmissaoFiscal() {
   emissaoGuardada = null;
+  vezDaEmissao += 1;
 }
 
 export async function emitirDocumentoFiscal(venda, { usuario, tpEmis = 1 } = {}) {

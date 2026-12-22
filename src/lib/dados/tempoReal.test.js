@@ -161,6 +161,52 @@ describe("assinarMudancas", () => {
   });
 });
 
+// Rodada 235: na saída, os provedores são montados do zero com o token de quem
+// saiu ainda guardado (o servidor não confirmou). Sem a pausa, os canais dele
+// abriam de novo, e a comanda que chegasse ficaria para quem entrasse depois.
+describe("pausa do tempo real na saída (rodada 235)", () => {
+  // Módulo novo em cada teste: a pausa vale para todas as assinaturas da página.
+  let avisar, assinarMudancas, pausarTempoReal, retomarTempoReal;
+  beforeEach(async () => {
+    vi.resetModules();
+    ({ assinarMudancas, pausarTempoReal, retomarTempoReal } = await import("./tempoReal"));
+    supa().auth.onAuthStateChange.mockImplementation((cb) => { avisar = cb; return { data: { subscription: { unsubscribe: vi.fn() } } }; });
+    supa().auth.getSession.mockResolvedValue(sessao(LOJA_A));
+  });
+
+  it("fecha os canais abertos, e nem o token guardado nem um aviso de login abre outro", async () => {
+    assinarMudancas("mesas-realtime", { table: "mesas" }, vi.fn());
+    await esperar();
+    expect(supa().channel).toHaveBeenCalledTimes(1);
+
+    pausarTempoReal();
+    expect(supa().removeChannel).toHaveBeenCalledTimes(1);
+
+    assinarMudancas("pending-realtime", { table: "pending" }, vi.fn());
+    await esperar();
+    avisar("TOKEN_REFRESHED", { access_token: token(LOJA_A) });
+    expect(supa().channel).toHaveBeenCalledTimes(1);
+  });
+
+  it("a sessão que estava sendo lida na hora da saída não abre canal", async () => {
+    assinarMudancas("mesas-realtime", { table: "mesas" }, vi.fn());
+    pausarTempoReal();
+    await esperar();
+    expect(supa().channel).not.toHaveBeenCalled();
+  });
+
+  it("no login seguinte cada assinatura abre o canal de quem entrou", async () => {
+    pausarTempoReal();
+    assinarMudancas("mesas-realtime", { table: "mesas" }, vi.fn());
+    await esperar();
+
+    supa().auth.getSession.mockResolvedValue(sessao(LOJA_B));
+    retomarTempoReal();
+    await esperar();
+    expect(supa().channel.mock.calls.map(([nome]) => nome)).toEqual([`mesas-realtime:${LOJA_B}`]);
+  });
+});
+
 describe("Broadcast privado (VITE_TEMPO_REAL_BROADCAST=1)", () => {
   beforeEach(() => { vi.stubEnv("VITE_TEMPO_REAL_BROADCAST", "1"); });
   afterEach(() => { vi.unstubAllEnvs(); });
