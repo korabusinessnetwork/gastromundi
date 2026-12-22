@@ -209,6 +209,7 @@
 }
 
 .pedido-card__item-obs {
+  display: block;
   color: var(--gm-muted);
   padding-left: 16px;
   font-size: var(--fs-sm);   /* role: label/apoio (era sz.fontSm - 1) */
@@ -231,6 +232,43 @@
   transition: background 0.15s;
   font-size: var(--fs-base);   /* role: corpo/botão (era sz.fontSm + 1) */
   line-height: var(--lh-base);
+}
+
+/* O item vira botão (rodada 231): tocar abre o "Acabou". O "Acabou?" na ponta
+   diz que dá para tocar, sem pesar mais que o nome do prato. */
+.pedido-card__item--tocavel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--gm-border);
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pedido-card__item--tocavel:hover { border-color: var(--gm-muted); }
+
+.pedido-card__item-texto {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pedido-card__item-acabou {
+  flex-shrink: 0;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+}
+
+.cozinha-view .avisos-cozinha {
+  margin: var(--cozinha-pad) var(--cozinha-pad) 0;
 }
 
 /* ---- Fase 5: cor, espaço e estado que saíram do JSX ----

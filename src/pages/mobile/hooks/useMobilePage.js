@@ -27,7 +27,7 @@ import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
-import { produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
+import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
 
@@ -127,17 +127,18 @@ export function useMobilePage() {
   const emUsoPorOutro = (order) => travadaPorOutro(order, currentUser?.username);
 
   // ── Cardápio ──────────────────────────────────────────────────
-  // Só o que está à venda: o catálogo traz também o pausado, o insumo e o
-  // item de produção, e o garçom não pode lançar nenhum deles.
-  const vendaveis = products.filter(produtoVendavel);
+  // Só o que está no cardápio: o catálogo traz também o pausado, o insumo e o
+  // item de produção, e o garçom não pode lançar nenhum deles. O que a cozinha
+  // avisou que acabou fica na grade, travado e com o aviso (rodada 231).
+  const noCardapio = products.filter(produtoNoCardapio);
   const categorias = [
     "Todos",
-    ...new Set(vendaveis.map((p) => p.category).filter(Boolean)),
+    ...new Set(noCardapio.map((p) => p.category).filter(Boolean)),
   ];
   const filtrados =
     catAtiva === "Todos"
-      ? vendaveis
-      : vendaveis.filter((p) => p.category === catAtiva);
+      ? noCardapio
+      : noCardapio.filter((p) => p.category === catAtiva);
 
   // ── Totais do carrinho ────────────────────────────────────────
   const total = cartItems.reduce((s, i) => s + i.price * i.qty, 0);

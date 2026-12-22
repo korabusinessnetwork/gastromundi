@@ -120,6 +120,29 @@ describe("grade de produtos do garçom no celular", () => {
   });
 });
 
+// Rodada 231: o prato que a cozinha avisou que acabou continua na grade do
+// garçom, para ele saber responder à mesa, mas não entra no carrinho.
+describe("prato que a cozinha avisou que acabou, no celular do garçom", () => {
+  const ACABOU = { ...BURGUER, acabou: { id: "a1", acabou_por: "Bea", acabou_em: "2026-12-22T22:40:00Z", volta_em: null } };
+
+  it("continua na grade e na categoria, e o toque não põe no carrinho", async () => {
+    setAppMock(appDoGarcom({ products: [ACABOU, SUCO] }));
+    const { result } = await montarCarregado();
+    expect(result.current.filtrados.map((p) => p.id)).toEqual([BURGUER.id, SUCO.id]);
+    expect(result.current.categorias).toContain("Lanches");
+    act(() => result.current.handleAddProduct(ACABOU));
+    expect(result.current.cartItems).toEqual([]);
+    act(() => result.current.handleAddProduct(SUCO));
+    expect(result.current.cartItems).toHaveLength(1);
+  });
+
+  it("o que o dono desligou continua fora, mesmo com aviso", () => {
+    setAppMock(appDoGarcom({ products: [{ ...ACABOU, active: false }, SUCO] }));
+    const { result } = montar();
+    expect(result.current.filtrados.map((p) => p.id)).toEqual([SUCO.id]);
+  });
+});
+
 // Rodada 195 (varredura de 2026-12-17, C8): o produto que no caixa pede sabor,
 // ponto ou tamanho entrava no carrinho do garçom com um toque, sem a escolha e
 // pelo preço base. A cozinha recebia o item sem saber qual, e a conta saía sem

@@ -1200,6 +1200,28 @@ CREATE TABLE public.estoque_ajustes (
 CREATE UNIQUE INDEX estoque_ajustes_op_idx ON public.estoque_ajustes (tenant_id, op_id);
 CREATE INDEX estoque_ajustes_tenant_data_idx ON public.estoque_ajustes (tenant_id, created_at DESC);
 
+-- ── produtos_em_falta — 20270302_produto_acabou.sql ────────────
+-- Os avisos de "acabou" dados pela cozinha (rodada 231). O produto está fora da
+-- venda enquanto há uma linha com voltou_em vazio e volta_em vazio ou no futuro.
+-- Separado de products.active, que é a chave do dono. Só as funções
+-- marcar_produto_acabou e desmarcar_produto_acabou escrevem; todos os cargos
+-- leem no próprio estabelecimento. Está no tempo real (gatilho gm_transmitir e
+-- publicação supabase_realtime).
+CREATE TABLE public.produtos_em_falta (
+  id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id     uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) ON DELETE CASCADE,
+  produto_id    bigint      NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
+  acabou_em     timestamptz NOT NULL DEFAULT now(),
+  acabou_por    text        NOT NULL,   -- o nome de quem avisou, como a tela mostra
+  acabou_por_id bigint,                 -- users.id, sem chave estrangeira: o histórico fica
+  volta_em      timestamptz,            -- só hoje: a meia-noite seguinte no fuso do estabelecimento; vazio: até avisar
+  voltou_em     timestamptz,
+  voltou_por    text,                   -- vazio com voltou_em preenchido: voltou sozinho
+  voltou_por_id bigint
+);
+CREATE UNIQUE INDEX produtos_em_falta_um_aberto_idx ON public.produtos_em_falta (produto_id) WHERE voltou_em IS NULL;
+CREATE INDEX produtos_em_falta_tenant_idx ON public.produtos_em_falta (tenant_id, acabou_em DESC);
+
 -- ── estoque_subprodutos — 20260748_estoque_subprodutos.sql ────
 -- O espelho de `estoque` para o que não é produto de catálogo.
 CREATE TABLE public.estoque_subprodutos (
@@ -1704,6 +1726,11 @@ CREATE TABLE public.vigia_conferencias (
 -- ajustar_estoque_subproduto(p_subproduto_id uuid, p_modo text, p_quantidade numeric, p_op_id uuid) → 20270216
 --   (a ajustar_estoque com o saldo de subproduto: a mesma liberação, os mesmos limites e a trilha em
 --    estoque_ajustes com subproduto_id; a salvar_subproduto a chama quando a quantidade do cadastro muda)
+-- marcar_produto_acabou(p_produto_id bigint, p_so_hoje boolean) / desmarcar_produto_acabou(p_produto_id bigint) → 20270302
+--   (a cozinha avisa que acabou ou que voltou; exigem a permissão Cozinha efetiva, cadastro ativo e mensalidade
+--    em dia; só gravam em produtos_em_falta)
+-- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
+--   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 -- jarvas_eventos_autor_do_login() (gatilho BEFORE INSERT em jarvas_eventos: autor, login, hora e id pelo login) → 20270220
 -- jarvas_eventos_sem_nome_do_cliente() (gatilho clientes_anonimizado_limpa_eventos: tira o nome do cliente anonimizado dos eventos) → 20270220
@@ -1789,6 +1816,7 @@ CREATE TABLE public.vigia_conferencias (
 --                         (desde a 20270211 o gatilho estoque_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o produto da linha)
 -- estoque_liberacoes    → 20270211: só a RESTRICTIVE de isolamento, nenhuma regra de acesso (só as funções)
 -- estoque_ajustes       → 20270211: estoque_ajustes_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções; desde a 20270216 também a trilha do subproduto
+-- produtos_em_falta     → 20270302: produtos_em_falta_select_auth (qualquer logado) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- jarvas_metodo_cardapio, jarvas_importacoes_cardapio → 20270218: *_select_gerencia (gerente/admin) + RESTRICTIVE de isolamento; escrita só pelas funções
 -- estoque_subprodutos   → 20260748 (mesmo desenho de estoque)
 --                         (desde a 20270216 o gatilho estoque_subprodutos_saldo_so_pela_funcao recusa ao usuário comum mudar o saldo ou o subproduto da linha)
@@ -1837,5 +1865,5 @@ CREATE TABLE public.vigia_conferencias (
 
 -- ── Realtime ──────────────────────────────────────────────────
 -- Habilitado no dashboard para: pending, estoque, jarvas_insights, mesas,
--- delivery_pedidos, trabalhos_impressao
+-- delivery_pedidos, trabalhos_impressao ; produtos_em_falta pela 20270302
 -- (Database → Replication → Tables)

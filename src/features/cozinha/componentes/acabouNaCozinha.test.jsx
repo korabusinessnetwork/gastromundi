@@ -1,0 +1,194 @@
+// @vitest-environment jsdom
+//
+// Rodada 231: tocar no item do pedido, na cozinha, e avisar que acabou. As duas
+// telas (computador e celular) usam as mesmas peças, então os mesmos testes
+// rodam nas duas.
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  mockSupabase.current = createMockSupabase();
+  return { supabase: mockSupabase.current };
+});
+vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
+vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
+
+import { setAppMock, renderWithProviders } from "@/test/mockApp";
+import CozinhaView from "@/features/cozinha/desktop/CozinhaView";
+import CozinhaModulo from "@/pages/mobile/modulos/cozinha/CozinhaModulo";
+
+const agora = new Date();
+const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(agora);
+const aviso = (campos = {}) => ({ id: "a1", produto_id: 7, acabou_em: agora.toISOString(), acabou_por: "Bea", volta_em: "2999-01-01T03:00:00Z", voltou_em: null, ...campos });
+const BURGUER = { id: 1, name: "X-Burguer", category: "Lanches", active: true };
+const BATATA = { id: 7, name: "Batata frita", category: "Porções", active: true };
+const COCA = { id: 9, name: "Coca", category: "Bebidas", active: true };
+const COMBO_DELIVERY = "a1310000-0000-0000-0000-000000000001";
+
+const pedido = (items) => ({
+  id: "p1", comanda: "5", mesa: "3", items, status: "open", status_cozinha: "aguardando",
+  created_at: agora.toISOString(), em_preparo_em: null, pronto_em: null,
+});
+
+let marcarAcabou;
+let marcarVoltou;
+function preparar({ products = [BURGUER, BATATA, COCA], disponivel = true, items = [{ id: 7, name: "Batata frita", qty: 2 }] } = {}) {
+  setAppMock({
+    currentUser: { name: "Bea", username: "bea", role: "garcom", permissions: { cozinha: true } },
+    products, acabouDisponivel: disponivel, marcarAcabou, marcarVoltou,
+  });
+  mockSupabase.current.setTableResult("pending", { data: [pedido(items)], error: null });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockSupabase.current.reset();
+  marcarAcabou = vi.fn(() => Promise.resolve({ error: null }));
+  marcarVoltou = vi.fn(() => Promise.resolve({ error: null }));
+});
+
+describe.each([
+  ["computador", () => renderWithProviders(<CozinhaView />)],
+  ["celular", () => renderWithProviders(<CozinhaModulo onVoltar={() => {}} />)],
+])("cozinha do %s, avisar que acabou", (_onde, abrir) => {
+  const tocarNoItem = async (nome) => {
+    const user = userEvent.setup();
+    abrir();
+    await user.click(await screen.findByRole("button", { name: nome }));
+    return user;
+  };
+
+  it("tocar no item abre a escolha, que diz de onde o prato sai", async () => {
+    preparar();
+    await tocarNoItem(/Batata frita/);
+    const janela = screen.getByRole("dialog", { name: "Batata frita acabou?" });
+    expect(janela).toHaveTextContent(/do caixa, do celular do garçom e do cardápio online/);
+    expect(within(janela).getByRole("button", { name: /Acabou, só hoje/ })).toHaveTextContent("Volta sozinho amanhã");
+    expect(within(janela).getByRole("button", { name: /Acabou, até eu avisar/ })).toBeInTheDocument();
+    expect(marcarAcabou).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [/Acabou, só hoje/, true],
+    [/Acabou, até eu avisar/, false],
+  ])("a opção %s avisa com o prazo certo, fecha e confirma", async (opcao, soHoje) => {
+    preparar();
+    const user = await tocarNoItem(/Batata frita/);
+    await user.click(screen.getByRole("button", { name: opcao }));
+    expect(marcarAcabou).toHaveBeenCalledTimes(1);
+    expect(marcarAcabou).toHaveBeenCalledWith(BATATA, { soHoje });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("status")).toHaveTextContent("Batata frita saiu da venda no caixa, no celular e no cardápio online.");
+  });
+
+  it("cancelar e Esc fecham sem avisar nada", async () => {
+    preparar();
+    const user = await tocarNoItem(/Batata frita/);
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Batata frita/ }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(marcarAcabou).not.toHaveBeenCalled();
+  });
+
+  it("a recusa do banco aparece na janela, que continua aberta", async () => {
+    preparar();
+    marcarAcabou.mockResolvedValue({ error: { message: "Seu usuário não tem a permissão Cozinha." } });
+    const user = await tocarNoItem(/Batata frita/);
+    await user.click(screen.getByRole("button", { name: /Acabou, só hoje/ }));
+    const janela = screen.getByRole("dialog");
+    expect(await within(janela).findByRole("alert")).toHaveTextContent("Seu usuário não tem a permissão Cozinha.");
+  });
+
+  it("combo pergunta o que acabou, com o que ele leva", async () => {
+    preparar({ items: [{ id: 1, name: "Combo da casa", qty: 1, combo: { comboId: "c", produtos: [{ id: 7 }], escolhas: [{ produtoId: 9 }] } }] });
+    const user = await tocarNoItem(/Combo da casa/);
+    const janela = screen.getByRole("dialog", { name: "O que acabou?" });
+    expect(within(janela).getByRole("button", { name: "X-Burguer" })).toBeInTheDocument();
+    expect(within(janela).getByRole("button", { name: "Coca" })).toBeInTheDocument();
+    await user.click(within(janela).getByRole("button", { name: "Batata frita" }));
+    await user.click(screen.getByRole("button", { name: /Acabou, só hoje/ }));
+    expect(marcarAcabou).toHaveBeenCalledWith(BATATA, { soHoje: true });
+  });
+
+  it("combo que veio do delivery busca o que ele leva", async () => {
+    mockSupabase.current.setTableResult("combos", { data: { item_principal_id: 1, combo_produtos: [{ produto_id: 7 }] }, error: null });
+    preparar({ items: [{ id: COMBO_DELIVERY, name: "Combo do site", qty: 1 }] });
+    await tocarNoItem(/Combo do site/);
+    expect(await screen.findByRole("button", { name: "Batata frita" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "X-Burguer" })).toBeInTheDocument();
+  });
+
+  it("item sem produto no cadastro diz o que fazer", async () => {
+    preparar({ items: [{ id: 999, name: "Prato antigo", qty: 1 }] });
+    await tocarNoItem(/Prato antigo/);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/não está ligado a um produto do cadastro/);
+    expect(screen.queryByRole("button", { name: /Acabou, só hoje/ })).not.toBeInTheDocument();
+  });
+
+  it("a faixa Acabou hoje mostra o que está fora, quem avisou e a hora, e o Voltou devolve num toque", async () => {
+    preparar({ products: [BURGUER, { ...BATATA, acabou: aviso() }, { ...COCA, acabou: aviso({ id: "a2", produto_id: 9, acabou_por: "Caio", volta_em: null, acabou_em: "2026-01-02T15:00:00Z" }) }] });
+    const user = userEvent.setup();
+    abrir();
+    const faixa = await screen.findByRole("region", { name: "Acabou hoje" });
+    expect(faixa).toHaveTextContent(`Bea avisou às ${hora}`);
+    expect(faixa).toHaveTextContent("Só hoje, volta sozinho amanhã");
+    expect(faixa).toHaveTextContent("Caio avisou em 02/01, às 12:00");
+    expect(faixa).toHaveTextContent("Até alguém avisar que voltou");
+    await user.click(within(faixa).getByRole("button", { name: "Voltou, Batata frita" }));
+    expect(marcarVoltou).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Batata frita voltou para a venda.");
+  });
+
+  it("o Voltou que falha avisa e o produto continua na faixa", async () => {
+    preparar({ products: [{ ...BATATA, acabou: aviso() }] });
+    marcarVoltou.mockResolvedValue({ error: { message: "Sem internet, tente de novo." } });
+    const user = userEvent.setup();
+    abrir();
+    await user.click(await screen.findByRole("button", { name: "Voltou, Batata frita" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sem internet, tente de novo.");
+    expect(screen.getByRole("region", { name: "Acabou hoje" })).toHaveTextContent("Batata frita");
+  });
+
+  it("tocar no item que já acabou mostra quem avisou, com o Voltou", async () => {
+    preparar({ products: [{ ...BATATA, acabou: aviso() }] });
+    const user = await tocarNoItem(/2.*Batata frita/);
+    const janela = screen.getByRole("dialog", { name: "Batata frita acabou" });
+    expect(janela).toHaveTextContent(`Bea avisou às ${hora}`);
+    expect(within(janela).queryByRole("button", { name: /Acabou, só hoje/ })).not.toBeInTheDocument();
+    await user.click(within(janela).getByRole("button", { name: "Voltou" }));
+    expect(marcarVoltou).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("produto que o dono desligou: o Voltou não promete que ele voltou à venda", async () => {
+    preparar({ products: [{ ...BATATA, active: false, acabou: aviso() }] });
+    const user = userEvent.setup();
+    abrir();
+    await user.click(await screen.findByRole("button", { name: "Voltou, Batata frita" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/continua fora da venda porque está desligado no cadastro/);
+  });
+
+  it("sem nada fora, não há faixa", async () => {
+    preparar();
+    abrir();
+    await screen.findByRole("button", { name: /Batata frita/ });
+    expect(screen.queryByRole("region", { name: "Acabou hoje" })).not.toBeInTheDocument();
+  });
+
+  it("com o banco ainda sem a migration, a cozinha é a de antes: o item aparece e não é um botão", async () => {
+    preparar({ disponivel: false });
+    abrir();
+    expect(await screen.findByText(/Batata frita/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Batata frita/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Acabou?")).not.toBeInTheDocument();
+  });
+});

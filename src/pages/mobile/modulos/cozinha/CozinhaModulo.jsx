@@ -10,6 +10,8 @@ import {
 } from "react-icons/lu";
 import { useSessao } from "@/context/AppContext";
 import { usePedidosCozinha } from "@/features/cozinha/hooks/usePedidosCozinha";
+import { useAvisosDaCozinha } from "@/features/cozinha/hooks/useAvisosDaCozinha";
+import AvisosDaCozinha from "@/features/cozinha/componentes/AvisosDaCozinha";
 import {
   estaAtrasado,
   statusCozinha,
@@ -36,6 +38,9 @@ import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
  * Aqui, em vez das 3 colunas do desktop (que não cabem no celular), a mesma
  * informação vira 1 lista + chips de filtro: o cozinheiro vê uma etapa por vez,
  * com a próxima ação como único botão grande do cartão.
+ *
+ * Tocar num item abre o "Acabou" (rodada 231), a mesma peça do computador, que
+ * tira o prato de todas as telas de venda.
  */
 
 const FILTROS = [
@@ -79,6 +84,7 @@ function itensAtivos(pedido) {
 export default function CozinhaModulo({ onVoltar }) {
   const { currentUser } = useSessao();
   const { pedidos, loading, erro: erroCarga, recarregar } = usePedidosCozinha();
+  const avisos = useAvisosDaCozinha();
 
   const [filtro, setFiltro] = useState("aguardando");
   const [processando, setProcessando] = useState({});
@@ -150,6 +156,8 @@ export default function CozinhaModulo({ onVoltar }) {
         </button>
       </header>
 
+      <AvisosDaCozinha avisos={avisos} />
+
       <div className="mod-chips" role="tablist" aria-label="Etapa do preparo">
         {FILTROS.map(({ chave, rotulo }) => (
           <button
@@ -197,6 +205,7 @@ export default function CozinhaModulo({ onVoltar }) {
               processando={Boolean(processando[pedido.id])}
               onComecar={() => handleComecar(pedido)}
               onPronto={() => handlePronto(pedido)}
+              onTocarItem={avisos.disponivel ? avisos.tocarNoItem : null}
             />
           ))}
         </div>
@@ -216,7 +225,7 @@ function Vazio({ filtro }) {
   );
 }
 
-function CartaoPedido({ pedido, processando, onComecar, onPronto }) {
+function CartaoPedido({ pedido, processando, onComecar, onPronto, onTocarItem }) {
   const status = statusCozinha(pedido);
   const itens = itensAtivos(pedido);
   const atrasado = estaAtrasado(pedido);
@@ -268,15 +277,28 @@ function CartaoPedido({ pedido, processando, onComecar, onPronto }) {
       </div>
 
       <ul className="cozinha-modulo__itens">
-        {itens.map((item, idx) => (
-          <li key={`${item?.id ?? item?.name ?? "item"}-${idx}`} className="cozinha-modulo__item">
-            <span className="cozinha-modulo__itemQtd">{item?.qty ?? 1}×</span>{" "}
-            <span className="cozinha-modulo__itemNome">{item?.name}</span>
-            {Array.isArray(item?.obs) && item.obs.length > 0 ? (
-              <span className="cozinha-modulo__itemObs">, {item.obs.join(" · ")}</span>
-            ) : null}
-          </li>
-        ))}
+        {itens.map((item, idx) => {
+          const conteudo = (
+            <>
+              <span className="cozinha-modulo__itemQtd">{item?.qty ?? 1}×</span>{" "}
+              <span className="cozinha-modulo__itemNome">{item?.name}</span>
+              {Array.isArray(item?.obs) && item.obs.length > 0 ? (
+                <span className="cozinha-modulo__itemObs">, {item.obs.join(" · ")}</span>
+              ) : null}
+            </>
+          );
+          return (
+            <li key={`${item?.id ?? item?.name ?? "item"}-${idx}`} className="cozinha-modulo__item">
+              {/* Sem o Acabou no banco ainda, o item é só texto, como antes. */}
+              {onTocarItem ? (
+                <button type="button" className="cozinha-modulo__itemBotao" onClick={() => onTocarItem(item)}>
+                  <span className="cozinha-modulo__itemTexto">{conteudo}</span>
+                  <span className="cozinha-modulo__itemAcabou">Acabou?</span>
+                </button>
+              ) : conteudo}
+            </li>
+          );
+        })}
       </ul>
 
       {emPreparo ? (

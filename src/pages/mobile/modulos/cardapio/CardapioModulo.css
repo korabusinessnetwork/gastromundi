@@ -70,3 +70,20 @@
 .cardapio-modulo__rodape .mod-badge {
   margin-right: auto;
 }
+
+/* ── Aviso da cozinha (rodada 231): acabou, quem avisou e até quando à
+      esquerda; o Voltou à direita, para quem tem a permissão Cozinha. */
+.cardapio-modulo__acabou {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cardapio-modulo__acabouTextos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
