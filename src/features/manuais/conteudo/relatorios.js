@@ -6,6 +6,9 @@
  * PrecisaAtencao, CmvAcimaModal, FaltaConfigurar, AvisoFaltaConfigurar,
  * RelatorioView e as abas dele, ExportBar, DesempenhoReport, DeliveryReport,
  * FechamentoDetalheModal, ModalSenhaRelatorio e o menu lateral (useSidebar).
+ * Ajuste 1 da revisão: os Primeiros passos da main (PrimeirosPassos, PassoDaVez,
+ * ParabensPrimeiraVenda, CabecalhoPdv) e o cadeado do Relatório, que confere a
+ * senha mas não abre a tela para quem não tem a permissão (PrivateRoute).
  */
 
 const PAINEL = { rotulo: "Painel", rota: "/app/dashboard" };
@@ -100,13 +103,25 @@ export const MANUAIS = [
   {
     id: "relatorios-falta-configurar",
     area: "relatorios",
-    titulo: "Resolver o que falta configurar",
-    resumo: "O quadro Falta configurar lista o que o estabelecimento ainda precisa preencher e leva direto à tela que resolve cada item.",
+    titulo: "Seguir os Primeiros passos e resolver o que falta configurar",
+    resumo: "O estabelecimento novo segue os Primeiros passos até a primeira venda. Depois dela, o quadro Falta configurar lista o que ainda precisa ser preenchido e leva à tela que resolve cada item.",
     modulo: null,
     tela: PAINEL,
     secoes: [
       {
-        titulo: "Onde o quadro aparece",
+        titulo: "Estabelecimento novo: os Primeiros passos",
+        passos: [
+          "Enquanto o estabelecimento não fez nenhuma venda, o “Painel” mostra, logo abaixo do título, o quadro “Primeiros passos”, com quantos passos já foram feitos.",
+          "São quatro passos: “Cadastrar o cardápio”, “Dizer como é o atendimento”, “Cadastrar a equipe” e “Abrir o caixa e fazer a primeira venda”. O passo da vez fica em destaque, com o botão que resolve.",
+          "O atendimento se escolhe ali mesmo, em “Salão, com mesa” ou “Balcão, sem mesa”. Quem trabalha sem equipe toca em “Pular”.",
+          "Cada passo se marca sozinho quando fica pronto. Para o quadro ocupar menos espaço, toque em “Recolher”: ele vira uma linha com o próximo passo.",
+          "Na “Frente de Caixa”, com o caixa fechado, o mesmo quadro aparece no lugar da tela de vender, com o botão “Abrir caixa”. Com o caixa aberto, ele abre por um botão no alto da tela, que mostra o progresso.",
+          "Na primeira venda aparece “Parabéns pela primeira venda!”, e o quadro some.",
+        ],
+        dica: "Só o Gerente e o Administrador veem os Primeiros passos. Enquanto eles estão na tela, o que falta configurar espera a primeira venda, e o próprio quadro diz o que ficou para depois.",
+      },
+      {
+        titulo: "Depois da primeira venda: Falta configurar",
         passos: [
           "No “Painel”, logo abaixo do título, aparece o quadro “Falta configurar”, com a quantidade de itens pendentes.",
           "Na “Frente de Caixa”, o mesmo quadro abre por um botão no alto da tela, que mostra quantas configurações estão pendentes.",
@@ -136,9 +151,11 @@ export const MANUAIS = [
         titulo: "Abrir o Relatório",
         passos: [
           "No menu da lateral esquerda do computador, toque em “Relatório”.",
-          "Quem não tem a permissão de Relatórios, como o Caixa, vê um cadeado no item. Ao tocar, a janela “Acesso Restrito” pede o usuário e a senha de um gerente ou administrador.",
-          "Preencha e toque em “Acessar Relatório”.",
+          "O Relatório abre para quem tem a permissão de Relatórios, que de fábrica é do Gerente e do Administrador.",
+          "O Caixa vê o item com um cadeado e, de fábrica, não abre o Relatório, nem com a senha de um gerente.",
+          "Para o Caixa abrir, o Administrador liga “Relatórios” para o cargo inteiro em “Permissões por cargo”, ou só para uma pessoa em “Acesso deste funcionário”. As duas ficam em “Configurações”, aba “Usuários”.",
         ],
+        dica: "A janela do cadeado ainda pede o usuário e a senha de um gerente, mas não abre o Relatório para quem não tem a permissão. O caminho é liberar o acesso, como no passo acima.",
       },
       {
         titulo: "Escolher o período",

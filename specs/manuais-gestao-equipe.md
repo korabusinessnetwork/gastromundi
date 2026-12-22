@@ -87,9 +87,12 @@ Relatórios (`relatorios.js`):
 - `relatorios-painel-resumo-do-dia`: DashboardView, regras/painel (PERIODOS), menu lateral (useSidebar).
 - `relatorios-meta-do-mes`: MetaDoMes, useDashboard (só o administrador define).
 - `relatorios-precisa-da-sua-atencao`: PrecisaAtencao, CmvAcimaModal.
-- `relatorios-falta-configurar`: FaltaConfigurar, AvisoFaltaConfigurar, CabecalhoPdv, regras/pendencias.
+- `relatorios-falta-configurar`: FaltaConfigurar, AvisoFaltaConfigurar, CabecalhoPdv, regras/pendencias; no
+  ajuste 1, contra a main: DashboardView, PrimeirosPassos, PassoDaVez, AvisoPrimeirosPassos,
+  ParabensPrimeiraVenda, regras/primeirosPassos (os quatro passos), modoPdv (ATENDIMENTOS) e o PDVView.
 - `relatorios-abrir-o-relatorio`: RelatorioView, apoio (PERIODOS), regras/relatorio (ABAS_BASE, 90 dias),
-  ModalSenhaRelatorio, ExportBar, AbaCancelamentos.
+  ModalSenhaRelatorio, ExportBar, AbaCancelamentos; no ajuste 1, useSidebar (handleAuthRelatorio), a rota do
+  Relatório e o PrivateRoute.
 - `relatorios-conferir-as-vendas`: AbaVendas, KpiCard, BotaoReimprimirComprovante.
 - `relatorios-desempenho`: DesempenhoReport (PERIODOS e COMPARACOES).
 - `relatorios-cancelamentos-e-fechamentos`: AbaCancelamentos, AbaFechamentos, FechamentoDetalheModal.
@@ -119,7 +122,8 @@ Configurações e assinatura (`configuracoes.js`):
 - `configuracoes-jeito-de-trabalhar`: ConfiguracoesView, configuracoes/apoio (ABAS_CONFIG), GeralTab.
 - `configuracoes-nome-e-logo`: IdentidadeTab.
 - `configuracoes-impressora`: ConfiguracaoImpressao, ImpressaoNoKoraPrinter, PonteLocalConfig.
-- `configuracoes-formas-de-pagamento`: MeiosPagamentoTab, MetodoPagamentoCard.
+- `configuracoes-formas-de-pagamento`: MeiosPagamentoTab, MetodoPagamentoCard; no ajuste 1, contra a main:
+  CadastroChavePix, TesteQrPix, TrocasDaChavePix, regras/chavePix (TIPOS_CHAVE_PIX) e pixNaMaquininha.
 - `configuracoes-situacao-da-assinatura`: MinhaAssinaturaTab.
 - `configuracoes-pagar-a-assinatura`: RecargaAssinatura, função assinatura-recarga (quem pode).
 - `configuracoes-cancelar-a-assinatura`: RecargaAssinatura.
@@ -162,8 +166,11 @@ No celular (`celular.js`):
 - `celular-comandas`: ComandasTab, DetalheComandaSheet, useMobilePage (selecionarComanda).
 - `celular-painel-do-garcom`: PainelTab, MobilePage.
 - `celular-aba-mais`: MaisTab, pagina/apoio (MODULOS_MAIS), modulos/registro.
-- `celular-vender-no-balcao`: PdvModulo.
-- `celular-sem-internet-ou-caixa-fechado`: Guarda, PonteLocalConfig.
+- `celular-vender-no-balcao`: PdvModulo; no ajuste 1, contra a main: useCobrancaPix, QrPix e o aviso Caixa
+  fechado da MobilePage.
+- `celular-sem-internet-ou-caixa-fechado`: Guarda, PonteLocalConfig; no ajuste 1, contra a main: MobilePage (o
+  aviso Caixa fechado e o botão do alto sem internet), regras/primeirosPassos (podeAbrirOCaixa, nuncaFoiAberto),
+  useJanelaAbrirCaixa e AberturaCaixaModal.
 
 ## 5. Critérios de aceite
 1. Cada arquivo exporta `MANUAIS` como lista, com artigos só da sua área, e as oito áreas desta frente têm
@@ -207,8 +214,11 @@ No celular (`celular.js`):
 - **Tela que depende do cargo ou do plano**: o artigo diz quem vê, de fábrica, e o `modulo` deixa a página da 226
   esconder ou marcar o artigo fora do plano.
 - **Tela que só existe no computador ou só no celular**: o artigo diz ("Ele fica só no computador", "O botão fica
-  no computador", "abrir o caixa é só no computador"; o PDV rápido e as abas Pedido, Comandas, Painel e Mais são do
-  celular).
+  no computador"; o PDV rápido e as abas Pedido, Comandas, Painel e Mais são do celular). Abrir o caixa deixou de
+  ser só do computador na main: o aviso Caixa fechado do celular leva à Frente de Caixa com a janela aberta.
+- **A main muda uma tela depois de o artigo ser escrito**: o teste das aspas continua passando quando o nome
+  continua no código, mesmo com o caminho diferente. Os artigos das telas que a main mudou têm, desde o ajuste 1,
+  um teste que lê o arquivo da tela e cobra que o artigo cite cada nome dela.
 - **O arquivo de teste dentro de `conteudo/`**: o carregamento da 226 precisa ignorar `*.test.js` ao juntar os
   arquivos da pasta (é o que o contrato da 226 já prevê).
 - **Junção com a 227**: áreas diferentes, ids com o prefixo da área e arquivos com nomes diferentes; não há
@@ -223,9 +233,83 @@ Sem migration e sem mudança de banco. Os arquivos são só dados.
    passar, porque a camada 1 deste teste é a mesma conferência.
 3. A nota de atualização fica com o integrador.
 
+## Ajuste 1 da revisão (2026-12-22)
+A revisão independente pediu dois pontos obrigatórios e um menor. Os três foram confirmados no código.
+
+1. **O Caixa não abre o Relatório com a senha do gerente.** Confirmado: o cadeado confere a senha e só navega, e
+   a rota devolve o Caixa (Resíduos). Os três trechos (`relatorios-abrir-o-relatorio`, seção Abrir o Relatório;
+   `equipe-o-que-cada-cargo-ve`, seção Caixa; `equipe-senha-de-gerente`, seção Quando o sistema pede) deixaram de
+   prometer esse caminho. Os dois primeiros dizem que, de fábrica, o Caixa não abre o Relatório e que o
+   Administrador liga Relatórios em “Permissões por cargo” ou em “Acesso deste funcionário”; o terceiro tirou o
+   Relatório da lista do que pede senha. O artigo do Relatório ganhou uma dica que avisa que a janela do cadeado
+   ainda pede a senha, mas não abre a tela.
+2. **Os artigos estavam escritos sobre a base 5b113d4f, e a main já tem as rodadas 230 a 236.** A `origin/main`
+   entrou na branch por merge, sem conflito. Os quatro artigos foram reescritos contra as telas da main, e cada
+   nome novo entre aspas foi conferido no arquivo da tela:
+   - `celular-sem-internet-ou-caixa-fechado`: o aviso Caixa fechado (Guarda e MobilePage) com “Abrir caixa” para
+     quem pode (`podeAbrirOCaixa`: Frente de Caixa e cargo Caixa, Gerente ou Administrador), que leva à “Frente de
+     Caixa” com a janela de abrir e o “Fundo de Caixa” (useJanelaAbrirCaixa, AberturaCaixaModal), “Verificar de
+     novo” e “Sair”; sem internet, sem o botão de abrir. A seção Sem internet passou a citar o botão do alto
+     “Sem internet, lançar pelo Wi-Fi do caixa” (MobilePage), porque a tela cheia que o artigo citava não é
+     desenhada (Resíduos).
+   - `celular-vender-no-balcao`: a dica não diz mais que abrir o caixa é só no computador; a seção nova Receber em
+     Pix com QR Code descreve o QR Code com o valor exato, “Copiar código” (QrPix) e o botão “Recebi o Pix de” mais
+     o valor no lugar do “Confirmar pagamento” (PdvModulo, useCobrancaPix), e que sem chave ou com o Pix na
+     maquininha a cobrança segue sem QR Code.
+   - `relatorios-falta-configurar`: virou "Seguir os Primeiros passos e resolver o que falta configurar". A seção
+     nova descreve o quadro “Primeiros passos” do Painel e da Frente de Caixa (DashboardView, PDVView,
+     CabecalhoPdv, AvisoPrimeirosPassos, PrimeirosPassos, PassoDaVez), os quatro passos de
+     `montarPrimeirosPassos`, o atendimento escolhido ali (“Salão, com mesa”, “Balcão, sem mesa”), “Pular”,
+     “Recolher”, “Abrir caixa” e “Parabéns pela primeira venda!” (ParabensPrimeiraVenda). O Falta configurar
+     ficou para depois da primeira venda, como na tela.
+   - `configuracoes-formas-de-pagamento`: a seção nova Pix com QR Code descreve “Cadastrar chave Pix”, o tipo da
+     chave, “Nome de quem recebe”, “Cidade”, o QR Code de teste, “Salvar chave Pix”, o resumo com “Testar QR
+     Code”, “Trocar chave” e “Remover”, e “Quem mexeu na chave” (CadastroChavePix, TesteQrPix,
+     TrocasDaChavePix). A dica diz que o “Salvar Configurações” some enquanto a chave é editada; a seção
+     Maquininha diz que o Pix marcado nela tira o QR Code da cobrança (pixNaMaquininha).
+3. **Menor: Notas Emitidas sem o aviso do menu Gestão.** Corrigido em `fiscal-notas-emitidas` e em
+   `fiscal-cancelar-uma-nota`, e também em `financeiro-marcar-conta-como-paga`, que o teste novo achou com o
+   mesmo problema. A frase é a mesma nos quatro artigos: "O menu “Gestão” aparece para quem tem a permissão
+   Configurações, que o Gerente não tem de fábrica." A segunda parte sugerida não entrou (Resíduos, Os manuais
+   moram na Gestão).
+
+Telas da main conferidas sem mudança nos artigos: GeralTab (o “Toque para confirmar” do atendimento ainda não
+confirmado não muda o passo), UsuariosTab (a confirmação “Mudar o seu cargo?” só vale para o próprio
+administrador), AdminView (os nomes das seções não mudaram), ImpostosAdmin (só a leitura conferida), PedidoTab do
+celular (o cartão “Acabou” da rodada 231 se explica sozinho), a etiqueta Configurações do Histórico de ações (os
+filtros não mudaram) e as telas públicas do delivery (os artigos descrevem a tela do estabelecimento).
+
+### Critérios novos
+13. O manual não promete abrir o Relatório com a senha de outra pessoa: nenhum artigo cita “Acessar Relatório”,
+    as seções do Relatório e do Caixa citam “Permissões por cargo” e “Acesso deste funcionário”, a lista do que
+    pede senha de gerente não cita o Relatório, e a rota do Relatório continua pedindo a permissão relatorio.
+    Prova: teste "o Caixa não abre o Relatório com a senha do gerente". **Visto falhando antes**: caiu em
+    `relatorios-abrir-o-relatorio.secoes[0].passos[2]`.
+14. O artigo cita cada botão do aviso Caixa fechado do celular, lidos do bloco do Guarda. Prova: teste "o aviso
+    Caixa fechado do celular". **Visto falhando antes**: "o artigo cita “Abrir caixa”".
+15. Enquanto nenhuma tela desenha a Guarda `offline`, nenhum artigo cita “Lançar pelo Wi-Fi do caixa”. Prova:
+    teste "sem internet, o manual não manda tocar na tela cheia que ninguém desenha". **Visto falhando antes**: caiu
+    em `celular-sem-internet-ou-caixa-fechado.secoes[0].passos[1]`.
+16. Cada nome das telas da main na tabela do teste existe no arquivo da tela e é citado pelo artigo. Prova: teste
+    "o artigo cita o que a tela da main mostra". **Visto falhando antes**: 15 nomes faltando nos quatro artigos.
+17. As frases que a main venceu ("abrir o caixa é só no computador", "o caixa do dia já foi fechado") não voltam, e
+    a seção Pix com QR Code cita o “Salvar Configurações” que some. Prova: teste "o que a main deixou de ser verdade
+    não volta". **Visto falhando antes**: `celular-vender-no-balcao.secoes[0].dica` e
+    `celular-sem-internet-ou-caixa-fechado.secoes[1].passos[0]`.
+18. Todo artigo que leva pelo menu Gestão a uma tela da Gestão aberta por outra permissão (as seções com `to` e
+    `perm` diferente de configuracoes em `SECOES`, hoje Financeiro e Notas Emitidas) traz o aviso do menu Gestão.
+    Prova: teste "quem leva a uma tela da Gestão aberta por outra permissão avisa". **Visto falhando antes**:
+    `financeiro-marcar-conta-como-paga`, `fiscal-notas-emitidas` e `fiscal-cancelar-uma-nota`.
+
 ## Resultado (2026-12-22)
 - `npm run lint`: limpo.
 - `npm test`: 567 arquivos, 8638 testes, todos passando (inclui os 14 de `conteudoParte2.test.js`).
+- `npm run build`: limpo.
+- Cenários de banco: sem migration, não se aplica.
+
+Ajuste 1, com a `origin/main` (rodadas 230 a 236) junta por merge:
+- `npm run lint`: limpo.
+- `npm test`: 631 arquivos, 9961 testes, todos passando (inclui os 20 de `conteudoParte2.test.js`, 6 novos).
 - `npm run build`: limpo.
 - Cenários de banco: sem migration, não se aplica.
 
@@ -242,10 +326,32 @@ Sem migration e sem mudança de banco. Os arquivos são só dados.
   usuários". Só aparece quando o administrador libera Configurações ao gerente. O manual segue o servidor.
 - **O gerente não tem caminho no menu para o Financeiro e para Notas Emitidas.** As duas telas ficam dentro da
   Gestão, e o menu Gestão pede a permissão Configurações, que o gerente não tem de fábrica; as rotas abrem pela
-  permissão Financeiro e Relatórios, que ele tem. Hoje o gerente chega lá pelo botão de ir para a tela do
-  manual, pelos atalhos do Jarvas ou pelo endereço. O manual diz "Abra o menu Gestão" e avisa que o menu pede
-  Configurações.
+  permissão Financeiro e Relatórios, que ele tem. Hoje o gerente chega lá pelos atalhos do Jarvas ou pelo
+  endereço (o botão de ir para a tela não serve a ele: a página de Manuais da rodada 226 mora na própria Gestão).
+  O manual diz "Abra o menu Gestão" e, desde o ajuste 1, todo artigo que leva ao Financeiro ou a Notas Emitidas
+  avisa que o menu pede Configurações, que o Gerente não tem de fábrica.
 - **Texto da aba Acessos.** A aba diz "Acesso restrito a administradores" para quem não pode, mas a regra deixa o
   gerente ver. O manual segue a regra (gerente e administrador).
 - **Rótulos crus nas categorias do lançamento financeiro.** A lista de categorias do Novo Lançamento mostra os
   códigos (`salarios` sem acento, em minúscula). O manual não cita as categorias.
+- **O cadeado do Relatório confere a senha e não abre a tela (achado da revisão, ajuste 1).** Para quem tem a
+  Frente de Caixa e não tem Relatórios, como o Caixa de fábrica, o item “Relatório” do menu aparece com cadeado e
+  abre a janela “Acesso Restrito”. `handleAuthRelatorio` (`src/app/hooks/useSidebar.js`) confere o usuário e a
+  senha de um gerente (`verificar_senha_admin`) e só faz `navigate("/app/relatorio", { state: { ts } })`. A rota é
+  `telaDoApp("relatorio", RelatorioPage, "relatorio", ...)`, o `PrivateRoute` confere
+  `currentUser.permissions.relatorio`, e nada lê o `state` nem concede acesso depois da senha: o Caixa volta para a
+  rota inicial dele, a Frente de Caixa, sem explicação. O manual não promete mais esse caminho e ensina a liberar
+  Relatórios em Permissões por cargo ou em Acesso deste funcionário. Consertar o fluxo (dar o acesso de verdade
+  depois da senha, ou tirar o cadeado) é decisão do dono e fica fora do território desta rodada.
+- **A tela cheia Sem internet do celular não é desenhada.** `Guarda` tem o tipo `offline` ("Sem internet", "Lançar
+  pelo Wi-Fi do caixa"), mas nenhuma tela usa esse tipo, nem na base da rodada nem na main; o que aparece é o botão
+  “Sem internet, lançar pelo Wi-Fi do caixa” no alto da MobilePage. O manual do celular citava a tela cheia e, no
+  ajuste 1, passou a citar o botão. Apagar o ramo morto é faxina de código, fora desta rodada.
+- **O Caixa fechado próprio do PDV rápido do celular não chega à tela.** `PdvModulo` tem um aviso Caixa fechado
+  que manda "abrir o caixa no PDV do computador", mas a MobilePage, que desenha o PDV rápido, troca a tela inteira
+  pelo aviso Caixa fechado dela antes (as duas leem o `caixaAberto` do mesmo `useCaixa`). O texto do aviso morto
+  ficou para trás da main; o manual descreve o aviso que aparece.
+- **Os manuais moram na Gestão (rodada 226).** Quem lê os manuais já tem a permissão Configurações. Por isso o
+  aviso do menu Gestão não ganhou a segunda parte que a revisão sugeriu ("sem ela, a tela abre pelo botão de ir
+  para a tela deste manual"): quem não tem Configurações não chega à página de Manuais, e a frase ensinaria um
+  caminho que essa pessoa não tem. O aviso fica escrito para o administrador, que é quem libera o acesso.

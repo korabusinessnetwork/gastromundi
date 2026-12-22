@@ -26,7 +26,7 @@ export const MANUAIS = [
           "No computador, abra o menu “Gestão” e toque em “Financeiro”.",
           "A tela mostra os lançamentos, as contas e o fluxo de caixa do período escolhido.",
         ],
-        dica: "O Financeiro abre para quem tem a permissão Financeiro, que por padrão é do Gerente e do Administrador. O menu “Gestão” aparece para quem tem a permissão Configurações.",
+        dica: "O Financeiro abre para quem tem a permissão Financeiro, que por padrão é do Gerente e do Administrador. O menu “Gestão” aparece para quem tem a permissão Configurações, que o Gerente não tem de fábrica.",
       },
       {
         titulo: "Lançar a conta",
@@ -66,7 +66,7 @@ export const MANUAIS = [
           "Na linha da conta, toque em “Baixar”.",
           "O status muda na hora para “Pago” ou “Recebido”.",
         ],
-        dica: "O botão marca na hora, sem pedir confirmação. Confira a conta e o valor antes de tocar.",
+        dica: "O botão marca na hora, sem pedir confirmação. Confira a conta e o valor antes de tocar. O menu “Gestão” aparece para quem tem a permissão Configurações, que o Gerente não tem de fábrica.",
       },
       {
         titulo: "Contas vencidas",

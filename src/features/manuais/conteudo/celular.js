@@ -8,6 +8,12 @@
  * Guarda, o PDV rápido (PdvModulo), o registro dos módulos do Mais e a ida
  * direta ao celular depois do login (InicioApp).
  *
+ * Ajuste 1 da revisão, contra as telas da main: o aviso Caixa fechado com Abrir
+ * caixa, Verificar de novo e Sair (Guarda, MobilePage, regras/primeirosPassos e
+ * a janela AberturaCaixaModal), o QR Code do Pix no PDV rápido (PdvModulo,
+ * QrPix, useCobrancaPix) e o botão do alto quando a internet cai (MobilePage).
+ * A tela cheia Sem internet da Guarda não é desenhada por nenhuma tela.
+ *
  * Tela nula de propósito: os manuais são lidos no computador, e o botão de ir
  * para a tela abriria a tela do celular no computador.
  */
@@ -188,7 +194,17 @@ export const MANUAIS = [
           "Toque em “Confirmar pagamento”. Aparece “Venda concluída”.",
           "Para a próxima, toque em “Nova venda”.",
         ],
-        dica: "O caixa precisa estar aberto, e abrir o caixa é só no computador. Com o caixa fechado, a tela avisa “Caixa fechado”.",
+        dica: "O caixa precisa estar aberto. Com ele fechado, o celular mostra o aviso “Caixa fechado”, e quem pode abrir o caixa toca ali mesmo em “Abrir caixa”.",
+      },
+      {
+        titulo: "Receber em Pix com QR Code",
+        passos: [
+          "Com a chave Pix do estabelecimento cadastrada, escolher Pix mostra um QR Code com o valor exato da venda.",
+          "O cliente lê o QR Code com o aplicativo do banco. Se ele preferir o Pix copia e cola, toque em “Copiar código” e mande o código para ele.",
+          "Confira a entrada no aplicativo do banco do estabelecimento, nunca no comprovante do cliente.",
+          "Com o dinheiro na conta, toque no botão “Recebi o Pix de”, que mostra o valor da venda. Ele fica no lugar do “Confirmar pagamento”.",
+        ],
+        dica: "Sem a chave cadastrada, ou com o Pix passando pela maquininha, o Pix é cobrado sem QR Code, pelo “Confirmar pagamento”. A chave se cadastra em “Configurações”, aba “Meios de Pagamento”.",
       },
     ],
   },
@@ -196,24 +212,27 @@ export const MANUAIS = [
     id: "celular-sem-internet-ou-caixa-fechado",
     area: "celular",
     titulo: "Quando o celular fica sem internet ou o caixa está fechado",
-    resumo: "Se a internet cair, o celular avisa e pode lançar o pedido pelo Wi-Fi do caixa. Se o caixa do dia foi fechado, ele pede para abrir um novo.",
+    resumo: "Se a internet cair, o celular pode lançar o pedido pelo Wi-Fi do caixa. Com o caixa fechado, ele para e mostra o que fazer: abrir o caixa, verificar de novo ou sair.",
     modulo: null,
     tela: null,
     secoes: [
       {
         titulo: "Sem internet",
         passos: [
-          "Aparece a tela “Sem internet”.",
-          "Se o celular está no Wi-Fi do estabelecimento, toque em “Lançar pelo Wi-Fi do caixa”.",
+          "Com a internet fora, aparece no alto da tela o botão “Sem internet, lançar pelo Wi-Fi do caixa”.",
+          "Com o celular no Wi-Fi do estabelecimento, toque nele. Abre a página do computador do caixa, e o pedido continua saindo na impressora.",
         ],
-        dica: "Isso só funciona se o computador do caixa estiver com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”.",
+        dica: "O botão só aparece se o computador do caixa estiver com “Receber pedidos do celular do garçom neste computador” ligado, em “Configurações”, aba “Impressão”, “Pedidos sem Internet”.",
       },
       {
         titulo: "Caixa fechado",
         passos: [
-          "Se o caixa do dia já foi fechado, o celular mostra “Caixa fechado”. Peça ao responsável para abrir um novo caixa no computador.",
-          "Depois, toque em “Verificar de novo”.",
+          "Com o caixa fechado, o celular troca a tela pelo aviso “Caixa fechado”. Ele diz se o caixa ainda não foi aberto nenhuma vez.",
+          "Quem pode abrir o caixa vê o botão “Abrir caixa”. Ele leva à “Frente de Caixa” já com a janela de abrir: informe o “Fundo de Caixa”, o dinheiro que já está na gaveta, e confirme.",
+          "Quem não pode abrir pede ao responsável e, depois, toca em “Verificar de novo”.",
+          "Para trocar de usuário, toque em “Sair”, embaixo dos botões.",
         ],
+        dica: "Abrir o caixa é do Caixa, do Gerente e do Administrador, com acesso à Frente de Caixa. Sem internet, o aviso não oferece “Abrir caixa”: quando ela voltar, toque em “Verificar de novo”.",
       },
     ],
   },

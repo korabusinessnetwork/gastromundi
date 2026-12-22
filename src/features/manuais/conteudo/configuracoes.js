@@ -7,6 +7,8 @@
  * CategoriasGrupoTab, MinhaAssinaturaTab, RecargaAssinatura, a Impressão
  * (ConfiguracaoImpressao, ImpressaoNoKoraPrinter, PonteLocalConfig),
  * BotaoFeedback, FeedbacksView e PainelTab do celular.
+ * Ajuste 1 da revisão: o cadastro da chave Pix da main (CadastroChavePix,
+ * TesteQrPix, TrocasDaChavePix) dentro de MeiosPagamentoTab.
  */
 
 const CONFIGURACOES = { rotulo: "Configurações", rota: "/app/configuracoes" };
@@ -124,7 +126,7 @@ export const MANUAIS = [
     id: "configuracoes-formas-de-pagamento",
     area: "configuracoes",
     titulo: "Escolher as formas de pagamento do caixa",
-    resumo: "A aba Meios de Pagamento liga e desliga as formas que aparecem na cobrança e no fechamento de caixa, e cria formas novas, como um vale.",
+    resumo: "A aba Meios de Pagamento liga e desliga as formas que aparecem na cobrança e no fechamento de caixa, cria formas novas, como um vale, e cadastra a chave Pix que mostra o QR Code com o valor certo.",
     modulo: null,
     tela: CONFIGURACOES,
     secoes: [
@@ -146,11 +148,23 @@ export const MANUAIS = [
         ],
       },
       {
+        titulo: "Pix com QR Code",
+        passos: [
+          "No quadro “Pix com QR Code”, toque em “Cadastrar chave Pix”.",
+          "Escolha o tipo da chave, cole a chave que está no aplicativo do banco, confira o “Nome de quem recebe” e escreva a “Cidade”.",
+          "Com tudo preenchido, aparece um QR Code de teste. Leia com o aplicativo do banco e confira se o nome que aparece é o do estabelecimento.",
+          "Toque em “Salvar chave Pix”. A partir da próxima cobrança, o caixa e o celular mostram o QR Code com o valor exato da conta.",
+          "Depois de salva, a chave vira um resumo com “Testar QR Code”, “Trocar chave” e “Remover”. Logo abaixo, “Quem mexeu na chave” mostra cada mudança.",
+        ],
+        dica: "Enquanto a chave está sendo editada, o “Salvar Configurações” do fim da tela some: salve ou cancele a chave primeiro. Prefira a “Chave aleatória” ou o CNPJ, porque a chave fica visível para quem paga. Só o Administrador cadastra ou troca a chave.",
+      },
+      {
         titulo: "Maquininha",
         passos: [
           "No quadro “Maquininha (TEF)”, marque as formas que passam pela maquininha.",
           "Essas formas só cobram com internet. As outras funcionam mesmo sem internet, e a venda sobe sozinha quando a conexão voltar.",
         ],
+        dica: "Com o Pix marcado aqui, o Pix passa na maquininha, e o QR Code da chave Pix não aparece na cobrança.",
       },
     ],
   },

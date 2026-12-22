@@ -6,6 +6,10 @@
  * das Configurações (cargos e matriz), os acessos de fábrica de cada cargo
  * (constants/roles), GeralTab (limite de retirada), ModalSenhaRelatorio e o
  * menu lateral (useSidebar, ModalUpgradePlano).
+ *
+ * Ajuste 1 da revisão: a senha de gerente não abre o Relatório para o Caixa (a
+ * rota pede a permissão relatorio, e nada a concede depois da senha); o manual
+ * manda liberar o acesso em Permissões por cargo ou em Acesso deste funcionário.
  */
 
 const CONFIGURACOES = { rotulo: "Configurações", rota: "/app/configuracoes" };
@@ -68,7 +72,7 @@ export const MANUAIS = [
         passos: [
           "Opera a “Frente de Caixa”: abre comandas, lança pedidos e recebe os pagamentos.",
           "Também tira pedidos pelo celular, transfere comandas, vê a cozinha e os clientes.",
-          "Para abrir o “Relatório”, precisa do usuário e da senha de um gerente ou administrador.",
+          "De fábrica, não abre o “Relatório”, nem com a senha de um gerente. Para liberar, o Administrador liga “Relatórios” para o cargo em “Permissões por cargo”, ou só para a pessoa em “Acesso deste funcionário”.",
         ],
       },
       {
@@ -157,7 +161,6 @@ export const MANUAIS = [
           "Para cancelar um item lançado, uma comanda que já tem item ou uma venda já paga.",
           "Para retirar dinheiro do caixa acima do limite de retirada sem autorização.",
           "Para registrar entrada de mercadoria no estoque.",
-          "Para o Caixa abrir o “Relatório”, que pede também o usuário.",
         ],
         dica: "Quem autoriza digita a própria senha na hora. Não passe a sua senha para a equipe: cada autorização fica registrada.",
       },
