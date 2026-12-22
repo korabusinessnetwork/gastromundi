@@ -4,6 +4,7 @@ import {
   LuBuilding2, LuCircleCheck, LuStore,
 } from "react-icons/lu";
 import { listarSaude, resumirSaude, PERIODOS_ANALYTICS } from "@/features/console/console";
+import EmissoresDeNota from "./EmissoresDeNota";
 import "./SaudeDashboard.css";
 
 /**
@@ -219,6 +220,11 @@ export default function SaudeDashboard({ tenants, dias, aoTrocarPeriodo }) {
           )}
         </>
       )}
+
+      {/* Rodada 241: cadastro no emissor de notas de quem emite pelo Brasil
+          NFe. Leitura própria; sem ninguém no emissor, ou sem a função no
+          banco, não ocupa espaço. */}
+      <EmissoresDeNota />
     </div>
   );
 }
