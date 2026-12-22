@@ -8,10 +8,12 @@ desta rodada pelo contrato da seção 5.
 
 Para quem usa:
 
-- **Só quem tem o Jarvas no plano pergunta.** O Avançado e o Completo passam a ter o plano forte de IA, com
-  50 perguntas livres por dia; o Básico, o Simples, o Médio e o Alto ficam sem o Jarvas (0 perguntas e sem o
-  módulo). Quem está num plano sem o Jarvas lê "O plano do estabelecimento não inclui o Jarvas." e a
-  pergunta do dia não é gasta.
+- **Só quem tem o Jarvas no plano pergunta.** O Avançado passa a ter o plano forte de IA, com 50 perguntas
+  livres por dia, e o Completo, o pacote de R$ 89,90 do kora.codes, o Jarvas simples, com 10 (decisão do dono
+  de 2026-12-22, seção 17); nos dois, o menu de perguntas prontas, os avisos e a busca não gastam as
+  perguntas livres. O Básico, o Simples, o Médio e o Alto ficam sem o Jarvas (0 perguntas e sem o módulo).
+  Quem está num plano sem o Jarvas lê "O plano do estabelecimento não inclui o Jarvas." e a pergunta do dia
+  não é gasta.
 - **Só quem tem a permissão Jarvas pergunta.** O gerente com a permissão Jarvas desligada em
   Configurações, Usuários, lê "Seu usuário não tem a permissão Jarvas. O administrador libera em
   Configurações, Usuários." em vez de receber a resposta da IA. A permissão é a mesma que o app mostra: a
@@ -46,9 +48,8 @@ Por dentro:
   `jarvas_contar_uso` por dentro.
 - **A regra de RLS das vendas** (seção 7): a medição achou a causa da lentidão e a correção possível, mas
   mudar RLS é outra rodada, com revisão de segurança e decisão do dono.
-- **O plano simples de IA, de 10 perguntas**: fica pronto para um plano ou adicional futuro (o CHECK aceita
-  10), sem plano nenhum com 10 agora. O plano de assinatura chamado Simples (`codigo simples`) não tem nada a
-  ver com ele e fica sem o Jarvas.
+- **O plano de assinatura chamado Simples** (`codigo simples`) não tem nada a ver com o Jarvas simples, de 10
+  perguntas, que desde o ajuste 3 é o do Completo (seção 17): o plano Simples fica sem o Jarvas.
 - **Limite por pessoa e por minuto**: continuam para depois (desenho do Jarvas econômico).
 - **Publicar a função e aplicar a migration**: passos do dono depois da integração (seção 10).
 - Delivery, notas de atualização, backlog, `docs/03_REGRAS_DE_NEGOCIO/JARVAS.md` e o resto de `memory/`.
@@ -58,6 +59,9 @@ Por dentro:
   Avançado e no Completo; os outros planos sem o Jarvas (0 perguntas, sem o módulo); o limite vem de
   `planos.jarvas_perguntas_dia`, nunca fixo no código; só quem tem a permissão Jarvas pergunta; contagem por
   estabelecimento e por dia, sem o texto da pergunta.
+- **Decisão do dono de 2026-12-22 (seção 17), que revisa a de 2026-12-20 e a 040 só no Completo:** o Completo
+  fica com o Jarvas simples, 10 perguntas livres por dia, e o módulo jarvas; o Avançado continua com o forte,
+  50; o Básico, o Simples, o Médio e o Alto continuam com 0 e sem o módulo.
 - **Estado de produção lido em 2026-12-21, só leitura:** os 6 planos (`basico`, `simples`, `medio`, `alto`,
   `avancado`, `completo`) com 30; `planos_modulos` com o módulo jarvas só no `avancado`.
 - **Decisões tomadas nesta rodada:**
@@ -95,8 +99,9 @@ Por dentro:
 ## 4. Arquivos afetados
 - `supabase/migrations/20270222_jarvas_portas_do_plano.sql` (novo): planos, CHECK, as portas, o consumo, as
   perguntas que restam e a contagem do painel; termina com `vigia_aceitar('20270222_jarvas_portas_do_plano')`.
-- `scripts/cenarios-banco/113-jarvas-portas-do-plano.sql` (novo): 73 conferências (65 da construção, 1 do
-  ajuste 1 e 7 do ajuste da revisão, o bloco 7 do voltar atrás).
+- `scripts/cenarios-banco/113-jarvas-portas-do-plano.sql` (novo): 77 conferências (65 da construção, 1 do
+  ajuste 1, 7 do ajuste da revisão, o bloco 7 do voltar atrás, e 4 do ajuste 3, o bloco 3d do Completo com
+  10).
 - `scripts/cenarios-banco/rodar.sh`: só a 20270222 na lista de reaplicação.
 - `supabase/schema.sql`: o CHECK nomeado em `planos` e as quatro funções no índice de funções.
 - `supabase/functions/_shared/guardaEntrada.ts`: as frases das portas, `permissaoJarvasEfetiva`,
@@ -110,7 +115,7 @@ Por dentro:
 - `scripts/medir-tempo-do-retrato.sh` (novo): a medição de tempo.
 - `src/constants/roles.js` e `src/constants/roles.test.js`: só a descrição da permissão Jarvas na tela de
   Usuários (ajuste da revisão, seção 16).
-- `supabase/functions/_shared/pacoteKora.js`: só o comentário sobre o Completo (ajuste da revisão).
+- `supabase/functions/_shared/pacoteKora.js`: só o comentário sobre o Completo (ajuste da revisão e ajuste 3).
 - `specs/jarvas-portas-do-plano.md`: este arquivo.
 
 ## 5. Contrato com a rodada 217
@@ -162,9 +167,10 @@ As duas funções existem só depois desta migration; até lá a 217 as trata co
 G é `src/lib/jarvasPortasDoPlanoSqlGuard.test.js`, P é `src/features/jarvas/regras/portasDoJarvas.test.js`
 e Cen1 a Cen7 são os blocos do cenário 113. Nenhum teste chama a API nem o Sentry.
 
-1. Avançado e Completo com 50 perguntas por dia e o módulo jarvas; Básico, Simples, Médio e Alto com 0 e sem
-   o módulo; o módulo não duplica. Prova: Cen1 (3 conferências); G "Avançado e Completo com 50", "o módulo
-   jarvas no Avançado e no Completo, sem duplicar"; a migration aplica duas vezes (`rodar.sh`).
+1. Avançado com 50 perguntas por dia e Completo com 10 (ajuste 3, seção 17), os dois com o módulo jarvas;
+   Básico, Simples, Médio e Alto com 0 e sem o módulo; o módulo não duplica. Prova: Cen1 (3 conferências);
+   G "Avançado com 50 perguntas livres por dia, Completo com 10", "o módulo jarvas no Avançado e no Completo,
+   sem duplicar"; a migration aplica duas vezes (`rodar.sh`).
 2. O CHECK de 0 a 200 recusa 201, 5000 e -1 e aceita 0, 10 e 200. Prova: Cen2; G "um CHECK de 0 a 200".
 3. Nenhuma função tem o número de perguntas escrito no código. Prova: G "nenhuma função tem o limite escrito
    no código"; Cen3c (com o plano em 2, a terceira é recusada).
@@ -213,10 +219,11 @@ e Cen1 a Cen7 são os blocos do cenário 113. Nenhum teste chama a API nem o Sen
 
 **Vistos falhando antes:** G e P com 49 de 54 casos reprovando antes da migration e do código (a migration
 não existia e `permissaoJarvasEfetiva`, `decidirPortasDoJarvas` e as frases não existiam em
-`guardaEntrada.ts`); o cenário 113 reprovou na primeira conferência ("1. Avançado e Completo com 50") com o
-banco da `main`. Mutações no banco, cada uma pega pelo cenário: a permissão sempre ligada reprovou em "3. a
-gerente com a permissão Jarvas desligada só para ela"; sem a conferência do módulo, em "3b. no plano sem o
-Jarvas"; sem o teto, em "5. o menu parou em 5000".
+`guardaEntrada.ts`); o cenário 113 reprovou na primeira conferência (na época "1. Avançado e Completo com
+50", hoje "1. Avançado com 50 perguntas livres por dia, Completo com 10", seção 17) com o banco da `main`.
+Mutações no banco, cada uma pega pelo cenário: a permissão sempre ligada reprovou em "3. a gerente com a
+permissão Jarvas desligada só para ela"; sem a conferência do módulo, em "3b. no plano sem o Jarvas"; sem o
+teto, em "5. o menu parou em 5000".
 
 ## 7. Medição de tempo (critério do desenho do Jarvas econômico)
 Banco local descartável, nunca produção: todas as migrations, dois estabelecimentos com 300 vendas por dia
@@ -311,19 +318,20 @@ no mesmo banco:
    função de borda publicada continua funcionando: quem pode pergunta como antes; quem não pode é recusado
    no consumo, com a frase genérica do plano até o passo 4.
 3. **Conferir só lendo:** `SELECT codigo, jarvas_perguntas_dia FROM planos ORDER BY ordem` (0, 0, 0, 0, 50,
-   50); `SELECT plano_codigo FROM planos_modulos WHERE modulo_codigo = 'jarvas'` (avancado e completo); a
-   restrição `planos_jarvas_perguntas_dia_faixa` em `pg_constraint`; `has_function_privilege` falso para
-   `jarvas_portas_do_login()` em `anon`, `authenticated` e `service_role`; em
-   `jarvas_perguntas_restantes()` e `jarvas_contar_uso_do_painel(text, text)`, verdadeiro para
-   `authenticated` e falso para `anon` e para `service_role` (o `service_role` saiu no ajuste 1; sem ele, a
-   conferência daria verdadeiro também para o `service_role`); `prosecdef` verdadeiro e `search_path=public`
-   nas quatro.
+   10: o Avançado com 50 e o Completo com 10, seção 17); `SELECT plano_codigo FROM planos_modulos WHERE
+   modulo_codigo = 'jarvas'` (avancado e completo); a restrição `planos_jarvas_perguntas_dia_faixa` em
+   `pg_constraint`; `has_function_privilege` falso para `jarvas_portas_do_login()` em `anon`,
+   `authenticated` e `service_role`; em `jarvas_perguntas_restantes()` e
+   `jarvas_contar_uso_do_painel(text, text)`, verdadeiro para `authenticated` e falso para `anon` e para
+   `service_role` (o `service_role` saiu no ajuste 1; sem ele, a conferência daria verdadeiro também para o
+   `service_role`); `prosecdef` verdadeiro e `search_path=public` nas quatro.
 4. **Publicar a função** `supabase functions deploy jarvas-assistente --no-verify-jwt`, com o autorizo do
    dono. A ordem inversa também é segura (a função nova fecha as portas sozinha com o banco de antes), mas
    tiraria o Jarvas do Completo até a migration, porque hoje o Completo não tem o módulo.
 5. Com um estabelecimento de teste no Avançado: um gerente pergunta e recebe a resposta; com a permissão
    Jarvas desligada para ele em Configurações, Usuários, recebe a frase da permissão e a contagem do dia não
-   sobe; num estabelecimento de teste no Alto, a frase do plano.
+   sobe; num estabelecimento de teste no Completo, o gerente pergunta e o limite do dia é 10; num
+   estabelecimento de teste no Alto, a frase do plano.
 
 **Voltar atrás** (corrigido no ajuste da revisão, seção 16). As portas conferem o módulo jarvas antes do
 limite, então devolver só as 30 perguntas (`UPDATE public.planos SET jarvas_perguntas_dia = 30`) não devolve o
@@ -342,7 +350,8 @@ COMMIT;
 
 - Vale com a função de borda nova ou com a anterior: a nova passa a achar o módulo
   (`tenant_atual_tem_modulo('jarvas')`) e a anterior não o confere. Não precisa republicar nada.
-- O Avançado e o Completo seguem com 50, e a permissão Jarvas e o cargo continuam valendo: o S-1 não reabre.
+- O Avançado segue com 50 e o Completo com 10 (seção 17), e a permissão Jarvas e o cargo continuam valendo: o
+  S-1 não reabre.
 - O módulo jarvas também libera nesses quatro planos o cadastro do cardápio pelo PDF (218), que eles não tinham
   antes desta rodada, e o painel da 217 quando ela entrar. A tela lê os módulos do plano ao entrar no sistema:
   quem já estava dentro vê a mudança depois de recarregar a página.
@@ -351,24 +360,33 @@ COMMIT;
 - Prova: cenário 113, bloco 7, numa transação desfeita. O bloco antigo deixava o gerente do Alto recusado pelo
   módulo; com este, ele pergunta (1 de 30), as perguntas que restam dizem 29 de 30, a leitura do módulo da
   função de borda abre, a gerente sem a permissão continua recusada sem gastar, o gerente do Básico pergunta,
-  e o Avançado e o Completo seguem com 50. O guard da migration confere que o cenário roda este bloco, letra
-  por letra.
+  o Avançado segue com 50 e o Completo com 10. O guard da migration confere que o cenário roda este bloco,
+  letra por letra.
 
 ## 11. O que o integrador acrescenta
 - A linha da 20270222 em `rodar.sh` e o trecho de `schema.sql` já estão na branch; a junção com a 217 e as
   outras rodadas é do integrador.
-- As notas de atualização: para quem usa, "O Jarvas agora vem nos planos Avançado e Completo, com 50
-  perguntas livres por dia, e só para quem tem a permissão Jarvas. Pergunta recusada não gasta a pergunta
-  do dia."
+- As notas de atualização: para quem usa, "O Jarvas agora vem no plano Completo, com 10 perguntas livres por
+  dia, e no Avançado, com 50, só para quem tem a permissão Jarvas. Pergunta recusada não gasta a pergunta do
+  dia."
 - `docs/03_REGRAS_DE_NEGOCIO/JARVAS.md`: os planos com o Jarvas e as portas.
+- **`docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md`, linhas 45 a 47** (ajuste 3): dizem que o pacote cria o
+  estabelecimento no plano `completo` "com todos os módulos menos o Jarvas, que gera custo de IA por cliente e
+  fica à parte". Corrigir para o Completo com o Jarvas simples, 10 perguntas livres por dia, com o menu de
+  perguntas prontas, os avisos e a busca ilimitados, e o pior caso de uns R$ 7,44 de IA por mês (seção 17).
+- **`memory/decisions.md`** (ajuste 3): registrar a decisão do dono de 2026-12-22 (seção 17) como decisão
+  nova, que revisa a 040 ("tudo menos o Jarvas") e a de 2026-12-20 (o Completo com 50), e marcar as duas como
+  revisadas por ela.
 - **A linha 272 do cenário 109** (seção 13): trocar `'completo'` por `'alto'`. Sem ela, a suíte de cenários
   reprova na branch.
 - **Na junção com a 217**, conferir na versão final dela que o painel só aparece para administrador ou
   gerente e que a frase do `motivo` chega à tela como vem (seção 15, ponto 4).
-- **O texto do pacote** (seção 16, ponto 4): nenhum texto de tela nem do cadastro diz que o Completo vem sem o
-  Jarvas. Os itens do pacote, que a página de venda e o cadastro mostram, não citam o Jarvas, nem para incluir
-  nem para tirar; só o comentário de código de `pacoteKora.js` dizia, e foi corrigido no ajuste da revisão.
-  Anunciar o Jarvas no pacote é um item novo em `PACOTE_KORA.itens`, decisão do dono, não pendência.
+- **O texto do pacote** (seção 16, ponto 4): entre os textos do pacote, só o comentário de código de
+  `pacoteKora.js` dizia que o Completo vem sem o Jarvas, e foi corrigido no ajuste da revisão e de novo no
+  ajuste 3 (o Jarvas simples, 10 por dia). Nenhum texto de tela nem do cadastro diz isso: os itens do pacote,
+  que a página de venda e o cadastro mostram, não citam o Jarvas, nem para incluir nem para tirar. Fora do
+  pacote, a regra de negócio da assinatura ainda diz (`ASSINATURA.md`, linhas 45 a 47, item acima). Anunciar o
+  Jarvas no pacote é um item novo em `PACOTE_KORA.itens`, decisão do dono, não pendência.
 - **Backlog**: o erro do Relatório com período de um ano em volume alto (seção 7), junto com a correção da
   RLS das vendas.
 
@@ -384,10 +402,11 @@ COMMIT;
   catálogo deixam de ser contados por pergunta (o total do menu continua subindo). Fica só no próprio
   estabelecimento, abaixo do limite de 16 KB da linha, sem vazamento nem travamento. A correção é conferir o
   código contra o catálogo no banco, quando a 217 fixar o catálogo; hoje o catálogo mora no app da 217.
-- **O Completo agora tem o Jarvas**, pela decisão do dono, e todo estabelecimento novo do cadastro sozinho
-  nasce no Completo: cada um pode custar até R$ 37,20 por mês de IA no pior caso (50 perguntas, 31 dias,
-  US$ 0,004, R$ 6). A página de venda e o cadastro não citam o Jarvas nos itens do pacote (seção 11); o
-  comentário de `pacoteKora.js` já diz que o Completo vem com ele.
+- **O Completo agora tem o Jarvas simples**, pela decisão do dono de 2026-12-22 (seção 17), e todo
+  estabelecimento novo do cadastro sozinho nasce no Completo: cada um pode custar até uns R$ 7,44 por mês de
+  IA no pior caso (10 perguntas, 31 dias, US$ 0,004, R$ 6); com o forte, de 50, seriam R$ 37,20. A página de
+  venda e o cadastro não citam o Jarvas nos itens do pacote (seção 11); o comentário de `pacoteKora.js` já diz
+  que o Completo vem com o Jarvas simples.
 - **A linha da permissão Jarvas aparece em Configurações, Usuários, também no plano sem o Jarvas.** A descrição
   diz o que a permissão libera (seção 16), mas não que ela depende do plano. Esconder a linha ou avisar do plano
   é da tela de Usuários, fora do território desta rodada.
@@ -403,10 +422,12 @@ COMMIT;
 ## 13. Fora do território
 `scripts/cenarios-banco/109-jarvas-importacao-de-cardapio.sql`, linha 272, usa o Completo como "plano sem o
 Jarvas" (`UPDATE public.tenants SET plano_codigo = 'completo' WHERE id = :A;`). Com a decisão do dono, o
-Completo passa a ter o Jarvas, e o bloco 6 da 109 reprova ("6. no plano sem o Jarvas, ninguém importa").
-A correção é trocar `'completo'` por `'alto'` nessa linha. Não foi feita aqui (arquivo de outra rodada);
-foi conferida numa cópia local: com ela, a suíte inteira passa, 1876 de 1876 na construção, 1877 de 1877
-depois do ajuste 1 (seção 15) e 1884 de 1884 depois do ajuste da revisão (seção 16).
+Completo passa a ter o Jarvas (o simples, com 10, desde o ajuste 3), e o bloco 6 da 109 reprova ("6. no plano
+sem o Jarvas, ninguém importa"). A correção é trocar `'completo'` por `'alto'` nessa linha, e ela continua
+certa com o ajuste 3, porque o Alto segue sem o Jarvas. Não foi feita aqui (arquivo de outra rodada); foi
+conferida numa cópia local: com ela, a suíte inteira passa, 1876 de 1876 na construção, 1877 de 1877 depois
+do ajuste 1 (seção 15), 1884 de 1884 depois do ajuste da revisão (seção 16) e 1888 de 1888 depois do ajuste 3
+(seção 18).
 
 ## 14. Resultado da construção (2026-12-21)
 - `npm run lint`: limpo.
@@ -487,8 +508,10 @@ lugar.
    rodada 217 não mexe nessa descrição (conferido só lendo na branch `rodada-217-ajuste1`).
 2. **A-2 (baixa): o voltar atrás da seção 10 não voltava.** Confirmado num banco local: depois do bloco antigo
    (`UPDATE public.planos SET jarvas_perguntas_dia = 30`), o gerente do Alto continuava recusado pelo módulo.
-   **Corrigido no spec** (seção 10) com o bloco que devolve o módulo jarvas e as 30 perguntas aos quatro planos
-   que perderam, **provado no cenário 113, bloco 7**, numa transação desfeita, e amarrado ao spec pelo guard
+   **Corrigido no spec** (seção 10) com o bloco que devolve o Jarvas e as 30 perguntas aos quatro planos que
+   perderam, pondo neles o módulo jarvas (eles nunca o tiveram: antes desta rodada o módulo estava só no
+   Avançado; o que perderam foi a conversa com 30 perguntas por dia, ajuste 3), **provado no cenário 113, bloco
+   7**, numa transação desfeita, e amarrado ao spec pelo guard
    da migration (o cenário roda o bloco do spec letra por letra). O voltar atrás não precisa republicar a
    função de borda e não reabre o S-1: a permissão Jarvas e o cargo continuam valendo.
 3. **A-4 (baixa): a recusa pela mensalidade não dizia onde resolver.** Confirmado: a frase era "O
@@ -503,11 +526,14 @@ lugar.
    cardápio, que não mudaram. A frase do retrato da 221 ("O estabelecimento está bloqueado pela mensalidade, os
    números não podem ser lidos agora.") não mudou.
 4. **Menor: o spec dizia que `pacoteKora.js` e a página de venda dizem que o Completo vem sem o Jarvas.**
-   Conferido: nenhum texto de tela nem do cadastro diz isso. Os itens do pacote, que a página de venda
-   (`ApexPacote.jsx`) e o cadastro (`EtapaPacote.jsx` e `ApexCriarContaPage.jsx`) mostram, não citam o Jarvas,
-   nem para incluir nem para tirar; só o comentário de código de `supabase/functions/_shared/pacoteKora.js`
-   (linhas 11 e 15) dizia "sem o Jarvas". **Corrigido**: o comentário diz que o Completo vem com o Jarvas, com
-   50 perguntas livres por dia, e o custo do pior caso; as seções 11, 12 e 15 dizem o que é de verdade.
+   Conferido: entre os textos do pacote, só o comentário de código de
+   `supabase/functions/_shared/pacoteKora.js` (linhas 11 e 15) dizia "sem o Jarvas"; nenhum texto de tela nem
+   do cadastro diz isso. Os itens do pacote, que a página de venda (`ApexPacote.jsx`) e o cadastro
+   (`EtapaPacote.jsx` e `ApexCriarContaPage.jsx`) mostram, não citam o Jarvas, nem para incluir nem para tirar.
+   Fora do pacote, `docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md` (linhas 45 a 47) ainda diz, e fica com o
+   integrador (seção 11, ajuste 3). **Corrigido**: o comentário diz que o Completo vem com o Jarvas e o custo
+   do pior caso (no ajuste da revisão, 50 por dia; desde o ajuste 3, o Jarvas simples, 10 por dia, uns R$ 7,44
+   por mês); as seções 11, 12 e 15 dizem o que é de verdade.
 
 Fica com o integrador, como antes: a troca de `'completo'` por `'alto'` na linha 272 do cenário 109 (seção 13)
 e a junção com a `main` (o commit `25ff8ad6`, em `limiteJarvas.ts` e nas notas de atualização).
@@ -519,9 +545,10 @@ e a junção com a `main` (o commit `25ff8ad6`, em `limiteJarvas.ts` e nas notas
     para quem vale (rodada 222)"; `travessaoGuard` e `emojiGuard` na suíte.
 20. O voltar atrás da seção 10 devolve o Jarvas: depois do bloco, o gerente do Alto pergunta com 30 por dia, as
     perguntas que restam dizem 29 de 30, a leitura do módulo que a função de borda faz abre, a gerente sem a
-    permissão continua recusada sem gastar, o gerente do Básico pergunta, e o Avançado e o Completo seguem com
-    50, com o módulo uma vez em cada plano. Prova: Cen7 (7 conferências, a primeira mostrando que o bloco antigo
-    deixava o Alto recusado pelo módulo); G "o voltar atrás do spec é o que o cenário prova" (2 casos).
+    permissão continua recusada sem gastar, o gerente do Básico pergunta, o Avançado segue com 50 e o Completo
+    com 10 (ajuste 3), com o módulo uma vez em cada plano. Prova: Cen7 (7 conferências, a primeira mostrando
+    que o bloco antigo deixava o Alto recusado pelo módulo); G "o voltar atrás do spec é o que o cenário prova"
+    (2 casos).
 21. A recusa pela mensalidade diz onde regularizar, igual no banco e na função de borda, e a frase curta de antes
     não sobra na migration. Prova: P "a recusa pela mensalidade diz onde resolver, como no resto do app"; G "a
     recusa pela mensalidade diz onde resolver, e a frase curta de antes não sobra" e "as recusas das portas são
@@ -544,3 +571,105 @@ passaram depois da correção.
 - `npm run cenarios-banco` (Postgres local): 1800 passaram e 1 reprovou, o bloco 6 da 109 (seção 13); com a
   linha da 109 trocada numa cópia de trabalho, sem commit e desfeita em seguida, 1884 de 1884. O cenário 113
   tem 73 conferências, e a 20270222 aplica duas vezes sem erro.
+
+## 17. Decisão do dono de 2026-12-22: o Completo com o Jarvas simples
+O Completo é o plano do pacote de R$ 89,90 por mês vendido no kora.codes, e todo cadastro feito sozinho nasce
+nele (decisão 040). A 040 deixava o Completo sem o Jarvas, pelo custo de IA por cliente; a decisão de
+2026-12-20 (decisão 053) dava a ele o Jarvas forte, com 50 perguntas livres por dia. O dono decidiu agora:
+
+| Plano | Perguntas livres por dia à IA | Módulo jarvas |
+| --- | --- | --- |
+| Básico, Simples, Médio e Alto | 0 | não |
+| Completo, o pacote do kora.codes | 10, o Jarvas simples | sim |
+| Avançado | 50, o Jarvas forte | sim |
+
+- Com o módulo jarvas, o Completo tem o menu de perguntas prontas, os avisos e a busca ilimitados e de graça,
+  porque não usam a IA; só a pergunta livre, que vai à IA, conta nas 10 do dia (Cen3d: depois das 10, o menu
+  continua contando).
+- **Custo de IA, pior caso por estabelecimento por mês** (a pergunta a US$ 0,004 e o dólar a R$ 6, como no
+  desenho do Jarvas econômico): Completo, 10 x 31 dias x US$ 0,004 x R$ 6 = uns **R$ 7,44**; Avançado, 50 x 31 x
+  US$ 0,004 x R$ 6 = R$ 37,20. É o pior caso, com as 10 gastas todos os dias do mês.
+- **No código**: só o número do Completo muda, no UPDATE dos planos da 20270222 (`CASE codigo WHEN 'avancado'
+  THEN 50 WHEN 'completo' THEN 10 ELSE 0 END`). O módulo jarvas fica no Avançado e no Completo, como já estava.
+  Nenhuma função tem o número escrito: as portas, o consumo e as perguntas que restam leem
+  `planos.jarvas_perguntas_dia`, e a frase de recusa por limite da função de borda usa o limite que o banco
+  devolve ("O estabelecimento já fez as 10 perguntas de hoje que o plano inclui. Amanhã libera de novo.").
+- O guard amarra o plano do pacote (`PACOTE_KORA.planoCodigo`) aos 10 e ao módulo: se o pacote trocar de plano,
+  o guard reprova e avisa que a decisão sobre o Jarvas dele precisa ser revista junto.
+- O registro da decisão em `memory/decisions.md` e a correção de `docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md` ficam
+  com o integrador (seção 11): `docs/` e `memory/` estão fora do território desta frente.
+
+## 18. Ajuste 3 da revisão (2026-12-22)
+Um ajuste anterior destes mesmos três pontos parou no limite de uso e deixou trabalho parcial, não revisado,
+no commit `58885c00` da branch `rodada-222-parcial` (o cenário 113 e o guard). Este ajuste trouxe esse commit
+por avanço rápido, conferiu o que estava feito (os números, os rótulos e os comentários do cenário e do guard
+batem com a decisão, e o bloco 3d novo prova o que diz) e terminou o resto: a migration, o comentário de
+`pacoteKora.js` e o spec. Cada ponto foi conferido no código antes de mexer. A 20270222 ainda não foi aplicada
+em produção e foi editada no lugar.
+
+1. **Decisão do dono de 2026-12-22 (obrigatório): o Completo com o Jarvas simples, 10 por dia** (seção 17).
+   Conferido onde a rodada dizia 50 para o Completo: o UPDATE e o comentário de antes e depois da migration;
+   o cenário 113 nos blocos 1, 2 (o rótulo), 3b e 7, inclusive o voltar atrás do bloco 7, que dizia que o
+   Avançado e o Completo seguiam com 50; o guard; o comentário de `pacoteKora.js`; e o spec, nas seções 1, 2,
+   3, 6, 10, 11, 12, 13 e 16. **Corrigido em todos**, e o cenário 113 ganhou o bloco 3d (4 conferências): no
+   Completo, as perguntas que restam dizem 10 de 10, as 10 passam, a décima primeira é recusada pelo limite sem
+   contar, o Jarvas continua liberado e o menu continua contando. `portasDoJarvas.test.js` (P) não espera
+   número de plano nenhum, só as portas da função de borda, e não mudou; `guardaEntrada.ts` e
+   `jarvas-assistente/index.ts` não têm texto nem número do Completo e também não mudaram. O bloco SQL do
+   voltar atrás da seção 10 não cita o Completo e ficou igual, letra por letra com o cenário 113.
+2. **Menor: as seções 11 e 16 (ponto 4) diziam que nenhum texto diz que o Completo vem sem o Jarvas.**
+   Conferido: entre os textos do pacote, só o comentário de `pacoteKora.js` dizia, mas a regra de negócio da
+   assinatura, `docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md`, linhas 45 a 47, ainda diz ("com todos os módulos menos
+   o Jarvas"). **Corrigido no spec**: as seções 11 e 16 dizem "entre os textos do pacote", e a seção 11 ganhou
+   duas tarefas do integrador, corrigir essas linhas de `ASSINATURA.md` e registrar em `memory/decisions.md` a
+   decisão nova, que revisa a 040 e a de 2026-12-20 (`docs/` e `memory/` ficam fora do território deste
+   ajuste).
+3. **Menor: o spec e o cenário diziam que o voltar atrás "devolve o módulo jarvas" aos quatro planos.**
+   Conferido: Básico, Simples, Médio e Alto nunca tiveram o módulo (antes desta rodada ele estava só no
+   Avançado, lido em produção em 2026-12-21, seção 3); o que eles perderam foi a conversa com 30 perguntas por
+   dia. **Corrigido** na seção 16, ponto 2, e no comentário do bloco 7 do cenário 113: o bloco devolve o Jarvas e
+   as 30 perguntas aos quatro planos que perderam, pondo neles o módulo jarvas. O SQL do bloco ficou igual, e o
+   guard da cópia letra por letra continua valendo.
+
+Fica com o integrador, como antes: a troca de `'completo'` por `'alto'` na linha 272 do cenário 109 (seção 13),
+que continua certa, porque o Alto segue sem o Jarvas; a junção com a `main`; e `docs/` e `memory/` (seção 11).
+
+### Critérios novos
+23. O Completo, o plano do pacote, com 10 perguntas livres por dia e o módulo jarvas; o Avançado com 50; o
+    Básico, o Simples, o Médio e o Alto com 0 e sem o módulo; a migration diz o antes e o depois. Prova: Cen1
+    "1. Avançado com 50 perguntas livres por dia, Completo com 10, Básico, Simples, Médio e Alto com 0"; G
+    "Avançado com 50 perguntas livres por dia, Completo com 10, todos os outros com 0, pelo código do plano", "o
+    plano do pacote do kora.codes fica com o Jarvas simples, 10 por dia, e com o módulo (decisão do dono de
+    2026-12-22)" e "diz em comentário o antes e o depois dos planos".
+24. No Completo, o administrador e o gerente perguntam com 10 por dia; as 10 passam, a décima primeira é
+    recusada pelo limite do plano sem contar, as perguntas que restam dizem 10 de 10 antes e 0 depois, com o
+    Jarvas ainda liberado, e o menu de perguntas prontas continua contando depois das 10. Prova: Cen3b "no plano
+    Completo o administrador pergunta, com 10 por dia"; Cen3d (4 conferências).
+25. O voltar atrás da seção 10 não mexe no Completo nem no Avançado: o Completo segue com 10 e o Avançado com
+    50. Prova: Cen7 "o voltar atrás mexe só nos quatro planos: o Avançado segue com 50 e o Completo com 10, e o
+    módulo fica uma vez em cada plano"; G "o cenário 113 roda o mesmo bloco, letra por letra".
+26. O comentário do pacote diz que o Completo vem com o Jarvas simples, 10 por dia, e o pior caso de uns R$ 7,44
+    por mês; o spec diz que, entre os textos do pacote, só esse comentário dizia o contrário, e deixa com o
+    integrador `ASSINATURA.md` e `memory/decisions.md`; o spec e o comentário do bloco 7 dizem que os quatro
+    planos nunca tiveram o módulo. Prova: leitura de `pacoteKora.js`, das seções 11, 16 e 17 e do bloco 7 do
+    cenário 113; nenhum arquivo de tela no diff.
+
+**Vistos falhando antes:** com o guard e o cenário do trabalho parcial e a migration ainda com 50 para o
+Completo, G reprovou em 3 casos, cada um porque a migration dava 50 ao Completo: "diz em comentário o antes e o
+depois dos planos", "Avançado com 50 perguntas livres por dia, Completo com 10, todos os outros com 0, pelo
+código do plano" e "o plano do pacote do kora.codes fica com o Jarvas simples, 10 por dia, e com o módulo". No
+banco, com a mesma migration, `npm run cenarios-banco` (com a linha 272 da 109 trocada numa cópia de trabalho)
+deu 1811 passando e 1 reprovando, o 113 em "1. Avançado com 50 perguntas livres por dia, Completo com 10,
+Básico, Simples, Médio e Alto com 0"; como o psql para no primeiro erro, uma cópia do 113 que não para, rodada
+no mesmo banco, reprovou também em "3b. no plano Completo o administrador pergunta, com 10 por dia", "3d. no
+Completo, as perguntas que restam dizem 10 de 10 antes da primeira" e "7. o voltar atrás mexe só nos quatro
+planos: o Avançado segue com 50 e o Completo com 10, e o módulo fica uma vez em cada plano". Todos passaram
+depois da correção da migration.
+
+### Resultado do ajuste 3
+- `npm run lint`: limpo.
+- `npm test`: 553 arquivos, 8406 testes, todos passando.
+- `npm run build`: limpo.
+- `npm run cenarios-banco` (Postgres local): 1804 passaram e 1 reprovou, o bloco 6 da 109 (seção 13); com a
+  linha da 109 trocada numa cópia de trabalho, sem commit e desfeita em seguida, 1888 de 1888. O cenário 113
+  tem 77 conferências, e a 20270222 aplica duas vezes sem erro.

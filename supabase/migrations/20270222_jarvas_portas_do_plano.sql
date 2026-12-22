@@ -12,14 +12,17 @@
 -- com 3000 perguntas por dia por erro de digitação.
 --
 -- A CORREÇÃO
--- 1. Os planos, pela decisão do dono de 2026-12-20: o plano forte de IA, com
---    50 perguntas livres por dia, no Avançado e no Completo; os outros sem o
---    Jarvas. O plano de assinatura Simples (codigo simples) não é o plano
---    simples de IA de 10 perguntas, que fica pronto para um plano ou
---    adicional futuro (o CHECK aceita 10), sem plano nenhum com 10 agora.
+-- 1. Os planos, pelas decisões do dono de 2026-12-20 e de 2026-12-22: o
+--    plano forte de IA, com 50 perguntas livres por dia, no Avançado; o
+--    Jarvas simples, com 10, no Completo, o plano do pacote de R$ 89,90 do
+--    kora.codes, em que nasce todo cadastro feito sozinho (decisão 040; pior
+--    caso de uns R$ 7,44 de IA por estabelecimento por mês); os outros sem o
+--    Jarvas. Nos dois, o menu de perguntas prontas, os avisos e a busca não
+--    gastam as perguntas livres. O plano de assinatura Simples (codigo
+--    simples) não é o Jarvas simples e fica sem o Jarvas.
 --      ANTES (produção, lida em 2026-12-21): basico 30, simples 30, medio 30,
 --            alto 30, avancado 30 e completo 30; o módulo jarvas só no avancado.
---      DEPOIS: avancado 50 e completo 50, os dois com o módulo jarvas; basico,
+--      DEPOIS: avancado 50 e completo 10, os dois com o módulo jarvas; basico,
 --            simples, medio e alto com 0 e sem o módulo.
 --    E o CHECK planos_jarvas_perguntas_dia_faixa, de 0 a 200.
 -- 2. jarvas_portas_do_login(): a conferência única das portas, no
@@ -55,8 +58,8 @@
 -- ── 1. Os planos ────────────────────────────────────────────────────
 
 UPDATE public.planos
-   SET jarvas_perguntas_dia = CASE WHEN codigo IN ('avancado', 'completo') THEN 50 ELSE 0 END
- WHERE jarvas_perguntas_dia IS DISTINCT FROM CASE WHEN codigo IN ('avancado', 'completo') THEN 50 ELSE 0 END;
+   SET jarvas_perguntas_dia = CASE codigo WHEN 'avancado' THEN 50 WHEN 'completo' THEN 10 ELSE 0 END
+ WHERE jarvas_perguntas_dia IS DISTINCT FROM CASE codigo WHEN 'avancado' THEN 50 WHEN 'completo' THEN 10 ELSE 0 END;
 
 INSERT INTO public.planos_modulos (plano_codigo, modulo_codigo)
 SELECT p.codigo, 'jarvas'
