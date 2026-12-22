@@ -315,14 +315,21 @@ está adiada por padrão na fase de bootstrap — decisão do dono.
   - Só **caixa, gerente ou admin** confirmam a entrega, e só com o pedido em rota.
   - A **receita** entra no Financeiro pela própria RPC, na mesma transação da
     venda, no dia local do estabelecimento.
-  - O **estoque** baixa pelo aparelho que confirmou a entrega, pelos mesmos
-    caminhos do PDV (conversão de unidade, fila sem internet, alerta do Jarvas):
-    a RPC devolve a lista do que baixar só quando a venda nasce, então o segundo
-    clique, o eco do tempo real e o outro aparelho não baixam de novo
-    (`useAvancarPedidoDelivery`, usado no computador e no celular).
-  - Lacuna conhecida: se a venda grava e a resposta se perde antes das baixas, a
-    tentativa seguinte recebe `ja_existia` e não baixa. Fica o rastro
-    `delivery:entregue:venda_ja_existia` em `operator_logs` para conferir.
+  - O **estoque** baixava pelo aparelho que confirmou a entrega, a partir da
+    lista que a RPC devolvia só quando a venda nascia. Lacuna: se a venda gravava
+    e a resposta se perdia antes das baixas, a tentativa seguinte recebia
+    `ja_existia` e o estoque daquela entrega nunca baixava.
+- **Desde 20270306:** o **estoque baixa dentro da própria RPC**, na mesma
+  transação da venda, pelas mesmas `baixar_estoque` e `baixar_estoque_subproduto`
+  do PDV, com a conversão do cadastro e a chave fixa por venda e produto. Venda e
+  baixa entram juntas ou não entram, e a lacuna some. A conta é a mesma do app
+  (`delivery_baixas_da_venda`, espelho de `estoqueDaVenda`). Baixa recusada não
+  desfaz a venda: vai para `falhas` na resposta. O aparelho
+  (`useAvancarPedidoDelivery`) só dá os avisos de venda acima do saldo, estoque no
+  mínimo e baixa recusada, a partir das `baixas` (saldo de antes, de depois e
+  mínimo), deixa o evento do Jarvas e o rastro em `operator_logs`. A lista do
+  estoque não volta mais ao aparelho: o app antigo, sem ela, não baixa nada, e
+  não há baixa dobrada.
   - O pagamento da venda é gravado como `credito` ou `debito` a partir de
     `cartao_tipo`. Pedido antigo com cartão e sem o tipo entra como crédito.
   - O comprovante de venda com origem delivery escreve **Taxa de entrega**.

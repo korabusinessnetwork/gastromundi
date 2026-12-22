@@ -3,6 +3,13 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## Z. O estoque do delivery baixa junto com a venda (2026-12-22, sessão do delivery)
+
+1. **Aplicar a migration `20270306_delivery_baixa_junto_com_a_venda`** e conferir a função e as permissões. A ordem
+   é livre: o app novo baixa pelo caminho antigo enquanto o banco não tem a migration, e o app antigo (aba aberta de
+   antes) não baixa nada com o banco novo, porque quem baixa passa a ser o banco. Até aplicar, continua a lacuna antiga:
+   se a resposta da venda do delivery se perde, o estoque daquela entrega não baixa.
+
 ## Y. Cinco features e duas correções (rodadas 230 a 236)
 
 Ordem: primeiro o deploy do app, depois as migrations. O app novo funciona sem elas, só que o Pix, o Acabou e o Pedir de

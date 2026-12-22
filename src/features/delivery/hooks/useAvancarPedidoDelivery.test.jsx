@@ -12,17 +12,33 @@ vi.mock("@/context/AppContext", async () => {
   return { ...ganchosDoMock, AppProvider: ({ children }) => children };
 });
 
-const { avancarPedido, logAction, iniciarLoteDeBaixas, fecharLoteDeBaixas, reportarInconsistencia } = vi.hoisted(() => ({
+const {
+  avancarPedido, logAction, iniciarLoteDeBaixas, fecharLoteDeBaixas, reportarInconsistencia,
+  gerarAlertaOversell, gerarAlertaEstoque, gerarAlertaBaixaFalhou, emitirEvento,
+} = vi.hoisted(() => ({
   avancarPedido: vi.fn(),
   logAction: vi.fn(),
   iniciarLoteDeBaixas: vi.fn(),
   fecharLoteDeBaixas: vi.fn(() => Promise.resolve()),
   reportarInconsistencia: vi.fn(),
+  gerarAlertaOversell: vi.fn(() => Promise.resolve()),
+  gerarAlertaEstoque: vi.fn(() => Promise.resolve()),
+  gerarAlertaBaixaFalhou: vi.fn(() => Promise.resolve()),
+  emitirEvento: vi.fn(),
 }));
 
 vi.mock("@/features/delivery/dados/deliveryPedidos", () => ({ avancarPedido }));
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction }));
-vi.mock("@/features/estoque/regras/estoque", () => ({ iniciarLoteDeBaixas, fecharLoteDeBaixas }));
+vi.mock("@/features/estoque/regras/estoque", async (importOriginal) => {
+  // A decisão do aviso (verificarOversell e verificarEstoqueMinimo) é a real;
+  // o que grava o aviso é dublado.
+  const real = await importOriginal();
+  return {
+    iniciarLoteDeBaixas, fecharLoteDeBaixas, gerarAlertaOversell, gerarAlertaEstoque, gerarAlertaBaixaFalhou,
+    verificarOversell: real.verificarOversell, verificarEstoqueMinimo: real.verificarEstoqueMinimo,
+  };
+});
+vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento }));
 vi.mock("@/lib/observabilidade", () => ({ reportarInconsistencia, resumoErro: (e) => String(e?.message ?? e) }));
 
 import { setAppMock } from "@/test/mockApp";
@@ -193,5 +209,109 @@ describe("useAvancarPedidoDelivery, a venda nova baixa o estoque", () => {
     avancarPedido.mockResolvedValue(vendaNova({ venda: { ok: true, venda_id: "dlv_1", ja_existia: true } }));
     await act(async () => { await result.current.avancar(PEDIDO); });
     expect(avancarPedido).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Desde a 20270306 o estoque baixa no banco, dentro da própria
+// registrar_venda_delivery, na mesma transação da venda. A resposta traz as
+// baixas feitas (com o saldo de antes, o de depois e o mínimo) e as falhas;
+// daqui saem só os avisos, o evento do Jarvas e o rastro.
+describe("useAvancarPedidoDelivery, o estoque baixa junto com a venda (20270306)", () => {
+  const vendaComBaixa = (venda = {}) => ({
+    data: { id: "p1", status: "entregue" }, error: null, proximo: "entregue",
+    venda: {
+      ok: true, venda_id: "dlv_9", ja_existia: false, estoque_com_a_venda: true,
+      baixas: [
+        // Hambúrguer: 20 para 17, mínimo 5, nada a avisar.
+        { produto_id: 101, nome: "Hambúrguer", qtd: 3, anterior: 20, quantidade: 17, minimo: 5 },
+        // Refri: tinha 1, saíram 2 (venda acima do saldo).
+        { produto_id: 102, nome: "Refri", qtd: 2, anterior: 1, quantidade: 0, minimo: 1 },
+        // Bacon: 8 para 2, mínimo 3 (chegou ao mínimo).
+        { produto_id: 103, nome: null, qtd: 6, anterior: 8, quantidade: 2, minimo: 3 },
+        { subproduto_id: "s1", nome: "Batata", qtd: 2, anterior: 10, quantidade: 8, minimo: 2 },
+      ],
+      falhas: [],
+      ...venda,
+    },
+  });
+
+  it("não baixa nada pelo aparelho: quem baixou foi a venda", async () => {
+    avancarPedido.mockResolvedValue(vendaComBaixa());
+    await avancar();
+    expect(baixarEstoque).not.toHaveBeenCalled();
+    expect(baixarEstoqueSubproduto).not.toHaveBeenCalled();
+    expect(reportarInconsistencia).not.toHaveBeenCalled();
+  });
+
+  it("avisa a venda acima do saldo e o estoque no mínimo, pelo saldo que a baixa devolveu, num lote só", async () => {
+    avancarPedido.mockResolvedValue(vendaComBaixa());
+    await avancar();
+    expect(gerarAlertaOversell).toHaveBeenCalledTimes(1);
+    expect(gerarAlertaOversell).toHaveBeenCalledWith({ produtoId: 102, nome: "Refri", vendido: 2, disponivel: 1 }, "ana");
+    expect(gerarAlertaEstoque).toHaveBeenCalledTimes(1);
+    // Sem o nome na resposta, o nome do cadastro.
+    expect(gerarAlertaEstoque).toHaveBeenCalledWith({ produtoId: 103, nome: "Produto 103", quantidade: 2, minimo: 3 }, "ana");
+    expect(iniciarLoteDeBaixas).toHaveBeenCalledTimes(1);
+    expect(fecharLoteDeBaixas).toHaveBeenCalledWith("ana");
+    expect(logAction).not.toHaveBeenCalled();
+  });
+
+  it("deixa o evento de cada baixa para o Jarvas, como a baixa do aparelho deixava", async () => {
+    avancarPedido.mockResolvedValue(vendaComBaixa());
+    await avancar();
+    expect(emitirEvento).toHaveBeenCalledWith("estoque.baixa", "estoque", { produto_id: 101, quantidade: 3 }, "ana");
+    expect(emitirEvento).toHaveBeenCalledWith("estoque.baixa", "estoque", { subproduto_id: "s1", nome: "Batata", quantidade: 2 }, "ana");
+    expect(emitirEvento).toHaveBeenCalledTimes(4);
+  });
+
+  it("baixa recusada no banco não desfaz a venda: vira aviso, evento e rastro ligado ao pedido", async () => {
+    avancarPedido.mockResolvedValue(vendaComBaixa({
+      baixas: [],
+      falhas: [
+        { produto_id: 105, nome: "Coca", qtd: 2, erro: "estoque_sem_linha" },
+        { subproduto_id: "s1", nome: "Batata", qtd: 2, erro: "estoque_sem_linha" },
+      ],
+    }));
+    const retorno = await avancar();
+    expect(retorno.error).toBeNull();
+    expect(gerarAlertaBaixaFalhou).toHaveBeenCalledTimes(2);
+    expect(gerarAlertaBaixaFalhou).toHaveBeenCalledWith(
+      expect.objectContaining({ produtoId: 105, nome: "Coca", quantidade: 2 }), "ana");
+    expect(gerarAlertaBaixaFalhou).toHaveBeenCalledWith(
+      expect.objectContaining({ subprodutoId: "s1", nome: "Batata", quantidade: 2 }), "ana");
+    expect(fecharLoteDeBaixas).toHaveBeenCalledTimes(1);
+    expect(logAction).toHaveBeenCalledTimes(1);
+    const [usuario, acao, detalhe] = logAction.mock.calls[0];
+    expect(usuario).toBe("ana");
+    expect(acao).toBe("delivery:entregue:estoque_falhou");
+    expect(detalhe).toMatchObject({ numero: "A1", venda_id: "dlv_9" });
+    expect(detalhe.itens).toEqual([
+      { produto_id: 105, nome: "Coca", quantidade: 2, erro: "estoque_sem_linha" },
+      { subproduto_id: "s1", nome: "Batata", quantidade: 2, erro: "estoque_sem_linha" },
+    ]);
+    expect(detalhe.msg).not.toMatch(/\u2014/);
+    expect(reportarInconsistencia).toHaveBeenCalledTimes(1);
+  });
+
+  it("a venda que já existia não baixa, não avisa e não deixa rastro: o estoque baixou quando ela nasceu", async () => {
+    avancarPedido.mockResolvedValue(vendaComBaixa({ ja_existia: true, baixas: undefined, falhas: undefined }));
+    await avancar();
+    expect(baixarEstoque).not.toHaveBeenCalled();
+    expect(gerarAlertaOversell).not.toHaveBeenCalled();
+    expect(emitirEvento).not.toHaveBeenCalled();
+    expect(logAction).not.toHaveBeenCalled();
+  });
+
+  it("com outro estabelecimento já nesta aba quando a resposta chega, não avisa nem registra com o login dele", async () => {
+    setAppMock({
+      currentUser: OPERADOR, baixarEstoque, baixarEstoqueSubproduto, products: [],
+      aindaNesteEstabelecimento: () => false,
+    });
+    avancarPedido.mockResolvedValue(vendaComBaixa());
+    await avancar();
+    expect(gerarAlertaOversell).not.toHaveBeenCalled();
+    expect(gerarAlertaEstoque).not.toHaveBeenCalled();
+    expect(emitirEvento).not.toHaveBeenCalled();
+    expect(baixarEstoque).not.toHaveBeenCalled();
   });
 });
