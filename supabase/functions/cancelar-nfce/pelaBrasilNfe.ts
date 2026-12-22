@@ -7,6 +7,11 @@
  * (papel, nota autorizada, protocolo, prazo) já foram feitas por quem chama;
  * aqui só muda quem leva o evento: CancelarNotaFiscal no emissor. O desfecho
  * é o mesmo decidirDesfechoCancelamento do caminho direto.
+ *
+ * Ajuste 1 da revisão: quando o cancelamento não dá desfecho claro (falha de
+ * transmissão, evento "aguardando processamento" ou a duplicidade de evento
+ * 573 de uma nova tentativa), a nota é CONSULTADA pela chave; se o emissor
+ * diz que ela está cancelada, ela fica cancelada aqui também.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { carregarTokenDoProvedor, provedorFiscalDoServidor } from "../_shared/credenciaisFiscais.ts";
@@ -14,6 +19,8 @@ import { mensagemDeFalha } from "../_shared/provedorFiscal.ts";
 import { decidirDesfechoCancelamento } from "../../../src/features/fiscal/regras/nfceEventoCancelamento.js";
 import {
   cancelamentoInterpretado,
+  cancelamentoPrecisaConsulta,
+  lerConsultaNota,
   montarCancelamento,
 } from "../../../src/features/fiscal/regras/provedores/brasilNfe.js";
 
@@ -40,13 +47,35 @@ export async function cancelarPelaBrasilNfe(p: {
 
   const envio = montarCancelamento({ chave: p.chave, protocolo: p.nota.protocolo, justificativa: p.justificativa, tpAmb: p.tpAmb });
   let retornoInterpretado = null;
+  let retornoBruto: Record<string, unknown> | null = null;
   let erroTransmissao: string | null = null;
   try {
-    retornoInterpretado = cancelamentoInterpretado(await emissor.cancelarNfce(cadastro.token, envio));
+    retornoBruto = await emissor.cancelarNfce(cadastro.token, envio);
+    retornoInterpretado = cancelamentoInterpretado(retornoBruto);
   } catch (e) {
     erroTransmissao = mensagemDeFalha(e);
   }
-  const desfecho = decidirDesfechoCancelamento({ retornoInterpretado, erroTransmissao });
+  let desfecho = decidirDesfechoCancelamento({ retornoInterpretado, erroTransmissao });
+
+  if (!desfecho.cancelada && cancelamentoPrecisaConsulta(retornoBruto, erroTransmissao)) {
+    try {
+      const consulta = lerConsultaNota(await emissor.consultarNfce(cadastro.token, {
+        Chave: p.chave, TipoAmbiente: p.tpAmb, ModeloDocumento: 65, RetornarArquivos: false,
+      }));
+      if (consulta.status === "cancelada") {
+        desfecho = {
+          ...desfecho,
+          status: "cancelada",
+          cancelada: true,
+          motivo: null,
+          cStat: consulta.cStat ?? desfecho.cStat,
+          xMotivo: consulta.xMotivo ?? "Cancelamento confirmado na consulta ao emissor de notas.",
+        };
+      }
+    } catch {
+      // Consulta que falha deixa como estava: o gerente tenta de novo.
+    }
+  }
 
   if (desfecho.cancelada) {
     const { error: upError } = await supabase

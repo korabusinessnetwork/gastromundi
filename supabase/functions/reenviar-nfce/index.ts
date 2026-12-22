@@ -128,7 +128,21 @@ Deno.serve(async (req: Request) => {
       const r = await reenviarPelaBrasilNfe({
         supabase, config, limite: LIMITE_LOTE, reivindicar: reivindicarLinha, atualizar: atualizarLinha,
       });
-      return json(r.corpo, r.status);
+      return json(r!.corpo, r!.status);
+    }
+    // Ajuste 1 da revisão: com a Sefaz direta, as notas do emissor que ainda
+    // esperam confirmação (envio guardado pelo servidor) também são
+    // conciliadas pelo emissor, e o resumo delas vai junto em emissorDeNotas.
+    // Falha aqui não segura a fila da Sefaz: as notas do emissor ficam
+    // esperando a próxima passada.
+    let emissorDeNotas: Record<string, unknown> | undefined;
+    try {
+      const doEmissor = await reenviarPelaBrasilNfe({
+        supabase, config, limite: LIMITE_LOTE, reivindicar: reivindicarLinha, atualizar: atualizarLinha, soGuardadas: true,
+      });
+      emissorDeNotas = doEmissor ? doEmissor.corpo : undefined;
+    } catch (e) {
+      emissorDeNotas = { falhas: 1, detalhe: registrarFalhaInterna("reenviar-nfce/provedor", e) };
     }
 
     // ── 3. Segredos do tenant (só do Vault/env — nunca do app) ────────
@@ -168,6 +182,7 @@ Deno.serve(async (req: Request) => {
       total: pendentes?.length ?? 0,
       // Sem a chave, o worker varre mas não transmite — sinaliza o motivo.
       segredosProntos,
+      ...(emissorDeNotas ? { emissorDeNotas } : {}),
     };
 
     // ── 5. Reenvia cada linha, isolando falhas (nunca derruba o lote) ──

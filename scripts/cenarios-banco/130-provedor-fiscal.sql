@@ -16,7 +16,12 @@
 --      estabelecimento não vê o do outro;
 --   5. a lista da plataforma é só do super-admin;
 --   6. visitante sem login não alcança nada;
---   7. apagar o estabelecimento apaga o segredo do Token.
+--   7. apagar o estabelecimento apaga o segredo do Token (e o envio guardado);
+--   8. ajuste 1 da revisão: o envio que vai ao emissor mora numa tabela só do
+--      servidor, que o caixa não lê, não grava e não altera pela linha da
+--      nota; uma linha "pendente do emissor" inventada pelo caixa não trava a
+--      troca de emissor; o dono não apaga a configuração fiscal de quem emite
+--      pelo emissor para voltar à Sefaz sem a plataforma.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
@@ -121,8 +126,9 @@ RESET ROLE;
 SELECT teste.conferir((SELECT provedor = 'brasilnfe' FROM public.tenant_fiscal_config WHERE tenant_id = :A),
   '130 2. a troca do super-admin ficou gravada');
 
--- Nota do provedor esperando envio segura a troca; a reserva que falhou antes
--- de assinar (pendente sem XML e sem provedor) não segura.
+-- Nota do provedor esperando envio (envio guardado pelo servidor) segura a
+-- troca; a reserva que falhou antes de assinar (pendente sem XML e sem
+-- provedor) não segura, nem a linha "do provedor" que o caixa inventa.
 INSERT INTO public.nfce_emitidas (id, tenant_id, venda_id, numero, serie, status, motivo)
 VALUES ('c1300000-0000-0000-0000-0000000000f1', :A, 'v130-fantasma', 7, 1, 'pendente', 'falha_pos_reserva');
 SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
@@ -130,13 +136,35 @@ SELECT teste.conferir(teste.recusa130($q$SELECT public.fiscal_definir_provedor('
   '130 2. a reserva que falhou antes de assinar não segura a troca');
 SELECT public.fiscal_definir_provedor(:A, 'brasilnfe');
 RESET ROLE;
-INSERT INTO public.nfce_emitidas (id, tenant_id, venda_id, numero, serie, status, provedor, envio_provedor)
-VALUES ('c1300000-0000-0000-0000-0000000000f2', :A, 'v130-pendente', 8, 1, 'pendente', 'brasilnfe', '{"Numero": 8}');
+SELECT teste.como130('caixa', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa130($q$INSERT INTO public.nfce_emitidas (id, tenant_id, venda_id, numero, serie, status, provedor)
+  VALUES ('c1300000-0000-0000-0000-0000000000f3', 'aaaaaaaa-0000-0000-0000-000000000001', 'v130-inventada', 9, 1, 'pendente', 'brasilnfe')$q$) IS NULL,
+  '130 2. o caixa grava uma linha pendente marcada como do emissor (a tabela é do app)');
+RESET ROLE;
+SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa130($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'sefaz')$q$) IS NULL,
+  '130 2. a linha do emissor inventada pelo caixa, sem envio guardado pelo servidor, não trava a troca');
+SELECT public.fiscal_definir_provedor(:A, 'brasilnfe');
+RESET ROLE;
+INSERT INTO public.nfce_emitidas (id, tenant_id, venda_id, numero, serie, status, provedor)
+VALUES ('c1300000-0000-0000-0000-0000000000f2', :A, 'v130-pendente', 8, 1, 'pendente', 'brasilnfe');
+SET LOCAL ROLE service_role;
+SELECT public.fiscal_guardar_envio_provedor(:A, 'c1300000-0000-0000-0000-0000000000f2', 'v130-pendente', 8, 1, 2::smallint,
+  repeat('4', 44), now(), 10.00, '{"Numero": 8, "Serie": 1, "TipoAmbiente": 2, "IdentificadorInterno": "a-v130"}');
+RESET ROLE;
 SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.recusa130($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'sefaz')$q$) LIKE '55006 Este estabelecimento tem nota esperando envio%',
   '130 2. nota do provedor esperando envio segura a troca do emissor');
 RESET ROLE;
-DELETE FROM public.nfce_emitidas WHERE id IN ('c1300000-0000-0000-0000-0000000000f1', 'c1300000-0000-0000-0000-0000000000f2');
+SET LOCAL ROLE service_role;
+SELECT public.fiscal_descartar_envio_provedor(:A, 'c1300000-0000-0000-0000-0000000000f2');
+RESET ROLE;
+SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa130($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'sefaz')$q$) IS NULL,
+  '130 2. com o envio descartado pelo servidor, a troca volta a passar');
+SELECT public.fiscal_definir_provedor(:A, 'brasilnfe');
+RESET ROLE;
+DELETE FROM public.nfce_emitidas WHERE id IN ('c1300000-0000-0000-0000-0000000000f1', 'c1300000-0000-0000-0000-0000000000f2', 'c1300000-0000-0000-0000-0000000000f3');
 
 -- ── 3. Só o service_role grava e lê o Token ────────────────────────
 SELECT teste.como130('admin', :A); SET LOCAL ROLE authenticated;
@@ -245,8 +273,12 @@ SELECT teste.conferir(teste.recusa130('SELECT * FROM public.tenant_provedor_fisc
 RESET ROLE;
 
 -- ── 7. Apagar o estabelecimento apaga o segredo do Token ───────────
+INSERT INTO public.nfce_emitidas (id, tenant_id, venda_id, numero, serie, status, provedor)
+VALUES ('c1300000-0000-0000-0000-0000000000c1', :C, 'v130-loja-c', 3, 1, 'pendente', 'brasilnfe');
 SET LOCAL ROLE service_role;
 SELECT public.fiscal_gravar_provedor_empresa(:C, 'brasilnfe', 'cadastrada', NULL, 'token-de-mentira-130-loja-c', 1::smallint, NULL);
+SELECT public.fiscal_guardar_envio_provedor(:C, 'c1300000-0000-0000-0000-0000000000c1', 'v130-loja-c', 3, 1, 1::smallint,
+  repeat('4', 44), now(), 5.00, '{"Numero": 3, "Serie": 1, "TipoAmbiente": 1, "IdentificadorInterno": "c-v130"}');
 RESET ROLE;
 SELECT teste.conferir((SELECT count(*) = 1 FROM vault.secrets WHERE name = 'brasilnfe_token_' || :C),
   '130 7. a loja C tem o segredo do token antes de apagar');
@@ -261,5 +293,87 @@ SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.tenant_provedor_fiscal WH
   '130 7. o cadastro da loja C no emissor saiu junto');
 SELECT teste.conferir((SELECT count(*) = 1 FROM vault.secrets WHERE name = 'brasilnfe_token_' || :A),
   '130 7. o segredo da loja A continua lá');
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM public.nfce_envio_provedor WHERE tenant_id = :C),
+  '130 7. o envio guardado da loja C saiu junto (varredura pelo tenant_id)');
+
+-- ── 8. Ajuste 1: o envio ao emissor é só do servidor ───────────────
+INSERT INTO public.nfce_emitidas (id, tenant_id, venda_id, numero, serie, status, provedor, tp_amb, chave)
+VALUES ('c1300000-0000-0000-0000-0000000000e1', :A, 'v130-emissor', 21, 1, 'pendente', 'brasilnfe', 2, repeat('4', 44));
+
+SELECT teste.conferir(NOT EXISTS (SELECT 1 FROM information_schema.columns
+                                   WHERE table_schema = 'public' AND table_name = 'nfce_emitidas' AND column_name = 'envio_provedor'),
+  '130 8. nfce_emitidas não tem mais a coluna do envio (o app grava nessa tabela)');
+
+-- O servidor guarda só o envio que confere com a nota deste estabelecimento.
+SET LOCAL ROLE service_role;
+SELECT teste.conferir(teste.recusa130($q$SELECT public.fiscal_guardar_envio_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'c1300000-0000-0000-0000-0000000000e1',
+  'v130-emissor', 21, 1, 2::smallint, repeat('4', 44), now(), 10.00, '{"Numero": 22, "Serie": 1, "TipoAmbiente": 2, "IdentificadorInterno": "a-v130e"}')$q$) LIKE '%não confere%',
+  '130 8. envio com outro número não é guardado');
+SELECT teste.conferir(teste.recusa130($q$SELECT public.fiscal_guardar_envio_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'c1300000-0000-0000-0000-0000000000e1',
+  'v130-emissor', 21, 1, 2::smallint, repeat('4', 44), now(), 10.00, '{"Numero": 21, "Serie": 1, "TipoAmbiente": 1, "IdentificadorInterno": "a-v130e"}')$q$) LIKE '%não confere%',
+  '130 8. envio com outro ambiente (produção no lugar de homologação) não é guardado');
+SELECT teste.conferir(teste.recusa130($q$SELECT public.fiscal_guardar_envio_provedor('bbbbbbbb-0000-0000-0000-000000000002', 'c1300000-0000-0000-0000-0000000000e1',
+  'v130-emissor', 21, 1, 2::smallint, repeat('4', 44), now(), 10.00, '{"Numero": 21, "Serie": 1, "TipoAmbiente": 2, "IdentificadorInterno": "a-v130e"}')$q$) LIKE '%outro estabelecimento%',
+  '130 8. o envio não é ligado à nota de outro estabelecimento');
+SELECT public.fiscal_guardar_envio_provedor(:A, 'c1300000-0000-0000-0000-0000000000e1', 'v130-emissor', 21, 1, 2::smallint,
+  repeat('4', 44), now(), 10.00, '{"Numero": 21, "Serie": 1, "TipoAmbiente": 2, "IdentificadorInterno": "a-v130e", "ValorTotal": 10.0, "Produtos": [{"NmProduto": "X-Burguer", "ValorTotal": 10.0}]}');
+RESET ROLE;
+
+-- O caixa não alcança o envio, nem pela tabela, nem pelas funções.
+SELECT teste.como130('caixa', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa130('SELECT * FROM public.nfce_envio_provedor') LIKE '42501%',
+  '130 8. o caixa não lê o envio guardado');
+SELECT teste.conferir(teste.recusa130($q$UPDATE public.nfce_envio_provedor SET envio = '{"ValorTotal": 1}' WHERE nota_id = 'c1300000-0000-0000-0000-0000000000e1'$q$) LIKE '42501%',
+  '130 8. o caixa não altera o envio guardado');
+SELECT teste.conferir(teste.recusa130($q$INSERT INTO public.nfce_envio_provedor (nota_id, tenant_id, venda_id, identificador_interno, numero, serie, tp_amb, chave, dh_emi, envio)
+  VALUES ('c1300000-0000-0000-0000-0000000000e2', 'aaaaaaaa-0000-0000-0000-000000000001', 'v130-inventada', 'x', 1, 1, 1, 'x', now(), '{}')$q$) LIKE '42501%',
+  '130 8. o caixa não inventa um envio');
+SELECT teste.conferir(teste.recusa130($q$DELETE FROM public.nfce_envio_provedor$q$) LIKE '42501%',
+  '130 8. o caixa não apaga o envio guardado');
+SELECT teste.conferir(teste.recusa130($q$SELECT public.fiscal_guardar_envio_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'c1300000-0000-0000-0000-0000000000e1',
+  'v130-emissor', 21, 1, 1::smallint, repeat('4', 44), now(), 1.00, '{"Numero": 21, "Serie": 1, "TipoAmbiente": 1, "IdentificadorInterno": "a-v130e"}')$q$) LIKE '42501%',
+  '130 8. o caixa não chama a função que guarda o envio');
+SELECT teste.conferir(teste.recusa130($q$SELECT * FROM public.fiscal_ler_envios_provedor('aaaaaaaa-0000-0000-0000-000000000001', NULL, 10)$q$) LIKE '42501%',
+  '130 8. o caixa não chama a função que lê o envio');
+SELECT teste.conferir(teste.recusa130($q$SELECT public.fiscal_descartar_envio_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'c1300000-0000-0000-0000-0000000000e1')$q$) LIKE '42501%',
+  '130 8. o caixa não descarta o envio guardado');
+SELECT teste.conferir(teste.recusa130($q$UPDATE public.nfce_emitidas SET envio_provedor = '{"ValorTotal": 1, "TipoAmbiente": 1}' WHERE id = 'c1300000-0000-0000-0000-0000000000e1'$q$) LIKE '42703%',
+  '130 8. o caixa não tem onde gravar um envio na linha da nota');
+-- O que o caixa ainda grava na linha da nota (é a tabela do app) não muda o que vai ao emissor.
+SELECT teste.conferir(teste.recusa130($q$UPDATE public.nfce_emitidas SET numero = 99, tp_amb = 1, v_nf = 1.00 WHERE id = 'c1300000-0000-0000-0000-0000000000e1'$q$) IS NULL,
+  '130 8. o caixa ainda altera a linha da nota que a tela mostra');
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT teste.conferir((SELECT numero = 21 AND tp_amb = 2 AND v_nf = 10.00 AND envio ->> 'TipoAmbiente' = '2'
+                              AND envio -> 'Produtos' -> 0 ->> 'NmProduto' = 'X-Burguer'
+                         FROM public.fiscal_ler_envios_provedor(:A, 'v130-emissor', 10)),
+  '130 8. o envio que o servidor lê é o que ele guardou, não o que o caixa alterou na linha');
+SELECT teste.conferir((SELECT count(*) = 0 FROM public.fiscal_ler_envios_provedor(:B, NULL, 10)),
+  '130 8. a loja B não lê o envio da loja A');
+RESET ROLE;
+-- A plataforma não troca o emissor com essa nota esperando, mesmo com a linha
+-- da tela alterada para autorizada.
+UPDATE public.nfce_emitidas SET status = 'autorizada' WHERE id = 'c1300000-0000-0000-0000-0000000000e1';
+SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa130($q$SELECT public.fiscal_definir_provedor('aaaaaaaa-0000-0000-0000-000000000001', 'sefaz')$q$) LIKE '55006%',
+  '130 8. o envio guardado segura a troca, qualquer que seja a linha da tela');
+RESET ROLE;
+
+-- O dono não apaga a configuração de quem emite pelo emissor (voltaria ao padrão sefaz).
+SELECT teste.como130('admin', :A); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa130($q$DELETE FROM public.tenant_fiscal_config WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001'$q$) LIKE '42501%',
+  '130 8. o dono não apaga a configuração fiscal de quem emite pelo emissor');
+RESET ROLE;
+SELECT teste.conferir((SELECT provedor = 'brasilnfe' FROM public.tenant_fiscal_config WHERE tenant_id = :A),
+  '130 8. a configuração da loja A continua no emissor');
+SELECT teste.como130('admin', :B); SET LOCAL ROLE authenticated;
+SELECT teste.conferir(teste.recusa130($q$DELETE FROM public.tenant_fiscal_config WHERE tenant_id = 'bbbbbbbb-0000-0000-0000-000000000002'$q$) IS NULL,
+  '130 8. o dono da loja na Sefaz direta continua podendo apagar a própria configuração');
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT public.fiscal_descartar_envio_provedor(:A, 'c1300000-0000-0000-0000-0000000000e1');
+SELECT teste.conferir((SELECT count(*) = 0 FROM public.fiscal_ler_envios_provedor(:A, NULL, 10)),
+  '130 8. o servidor descarta o envio quando a nota sai de pendente');
+RESET ROLE;
 
 ROLLBACK;

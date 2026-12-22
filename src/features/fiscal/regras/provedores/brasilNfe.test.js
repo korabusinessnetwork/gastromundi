@@ -14,6 +14,10 @@ import {
   montarInutilizacao,
   inutilizacaoInterpretada,
   linhaDaNotaPeloProvedor,
+  respostaDaNotaPeloProvedor,
+  recusaDeCadastroParaEmitir,
+  escolherEmpresaDaConta,
+  cancelamentoPrecisaConsulta,
 } from "./brasilNfe.js";
 import { montarItemFiscal } from "../nfceItemFiscal.js";
 import { montarXmlNfce } from "../nfceXml.js";
@@ -431,25 +435,116 @@ describe("Brasil NFe: cancelamento e inutilização", () => {
 describe("Brasil NFe: a linha de nfce_emitidas", () => {
   const base = { tenantId: TENANT, vendaId: VENDA, numero: 57, serie: 1, tpAmb: 2, dhEmi: dataEmissao, vNF: 26.3, chaveLocal: "4".repeat(44) };
 
-  it("autorizada guarda o XML autorizado como proc (reimpressão), a URL do QR e limpa o envio guardado", () => {
+  it("autorizada guarda o XML autorizado como proc (reimpressão) e a URL do QR", () => {
     const linha = linhaDaNotaPeloProvedor({ status: "autorizada", chave: "3".repeat(44), protocolo: "1", cStat: "100", xMotivo: "ok", xmlAutorizado: "<nfeProc/>", urlQrCode: "https://q" }, base);
     expect(linha).toMatchObject({
       status: "autorizada", chave: "3".repeat(44), xml: "<nfeProc/>", xml_tipo: "proc", url_qrcode: "https://q",
-      protocolo: "1", c_stat: "100", tp_emis: 1, provedor: PROVEDOR_BRASILNFE, envio_provedor: null, motivo: null,
+      protocolo: "1", c_stat: "100", tp_emis: 1, provedor: PROVEDOR_BRASILNFE, motivo: null,
     });
     expect(linha.transmitida_em).toBeTruthy();
   });
 
-  it("pendente guarda o envio para a consulta e o reenvio, sem XML, com a chave calculada", () => {
+  it("pendente fica sem XML, com a chave calculada; o envio NÃO vai para a linha que o app grava (ajuste 1)", () => {
     const linha = linhaDaNotaPeloProvedor({ status: "pendente", chave: null, cStat: null, xMotivo: null }, { ...base, envio: { Numero: 57 }, motivo: "falha_transmissao: tempo esgotado" });
     expect(linha).toMatchObject({
-      status: "pendente", chave: "4".repeat(44), xml: null, xml_tipo: null, envio_provedor: { Numero: 57 },
+      status: "pendente", chave: "4".repeat(44), xml: null, xml_tipo: null,
       provedor: PROVEDOR_BRASILNFE, motivo: "provedor: falha_transmissao: tempo esgotado",
+    });
+    expect(linha).not.toHaveProperty("envio_provedor");
+    expect(JSON.stringify(linha)).not.toContain("Numero");
+  });
+
+  it("rejeitada fica como trilha, sem XML", () => {
+    const linha = linhaDaNotaPeloProvedor({ status: "rejeitada", chave: null, cStat: "778", xMotivo: "NCM" }, base);
+    expect(linha).toMatchObject({ status: "rejeitada", chave: "4".repeat(44), c_stat: "778", xml: null });
+    expect(linha).not.toHaveProperty("envio_provedor");
+  });
+});
+
+describe("Brasil NFe: a resposta ao caixa (ajuste 1)", () => {
+  const emit = { CNPJ: "12345678000195", xNome: "Loja" };
+  const linhaBase = { chave: "4".repeat(44), protocolo: null, c_stat: null, x_motivo: null, tp_amb: 2, dh_emi: "2026-12-22T15:00:00.000Z", url_qrcode: null };
+
+  it("nota que ficou pendente no emissor volta como erro, sem chave e sem cupom: a tela de hoje não monta DANFE sem autorização", () => {
+    const r = respostaDaNotaPeloProvedor({ ...linhaBase, status: "pendente" }, { emit, tpAmb: 2 });
+    expect(r.status).toBe("erro");
+    expect(r.pendenteNoEmissor).toBe(true);
+    expect(r.contingencia).toBe(false);
+    expect(r.detalhe).toMatch(/conferida e enviada de novo/);
+    for (const campo of ["chave", "emit", "urlQrCode", "protocolo", "tpEmis", "dhEmi"]) expect(r).not.toHaveProperty(campo);
+    expect(r.detalhe).not.toMatch(/—/);
+  });
+
+  it("autorizada volta com o cupom, emissão normal, sem contingência", () => {
+    const r = respostaDaNotaPeloProvedor({ ...linhaBase, status: "autorizada", protocolo: "1", c_stat: "100", url_qrcode: "https://q" }, { emit, tpAmb: 2, extra: { idempotente: true } });
+    expect(r).toMatchObject({
+      status: "autorizada", contingencia: false, chave: "4".repeat(44), protocolo: "1", cStat: "100",
+      emit, tpAmb: 2, tpEmis: 1, dhEmi: linhaBase.dh_emi, urlQrCode: "https://q", idempotente: true,
     });
   });
 
-  it("rejeitada fica como trilha, sem XML e sem envio guardado", () => {
-    const linha = linhaDaNotaPeloProvedor({ status: "rejeitada", chave: null, cStat: "778", xMotivo: "NCM" }, base);
-    expect(linha).toMatchObject({ status: "rejeitada", chave: "4".repeat(44), c_stat: "778", xml: null, envio_provedor: null });
+  it("rejeitada volta como rejeitada, com o motivo", () => {
+    const r = respostaDaNotaPeloProvedor({ ...linhaBase, status: "rejeitada", c_stat: "778", x_motivo: "NCM inválido" }, { emit, tpAmb: 2 });
+    expect(r).toMatchObject({ status: "rejeitada", cStat: "778", xMotivo: "NCM inválido" });
+  });
+});
+
+describe("Brasil NFe: emitir sem cadastro valendo (ajuste 1)", () => {
+  it("cadastro valendo no mesmo ambiente: segue", () => {
+    expect(recusaDeCadastroParaEmitir({ situacao: "cadastrada", token: "t", ambiente: 2 }, 2)).toBeNull();
+    expect(recusaDeCadastroParaEmitir({ situacao: "cadastrada", token: "t", ambiente: null }, 1)).toBeNull();
+  });
+
+  it("sem cadastro, recusado ou sem token: sem_chave com o que falta, nunca a emissão desligada", () => {
+    for (const cadastro of [null, { situacao: "recusada", token: "t", ambiente: 2 }, { situacao: "cadastrada", token: null, ambiente: 2 }]) {
+      const r = recusaDeCadastroParaEmitir(cadastro, 2);
+      expect(r.status).toBe("sem_chave");
+      expect(r.motivo).toBe("provedor_sem_cadastro");
+      expect(r.detalhe).toMatch(/Configuração fiscal, Emissor de notas/);
+      expect(r.detalhe).not.toMatch(/—/);
+    }
+  });
+
+  it("cadastro de outro ambiente: sem_chave dizendo o ambiente", () => {
+    const r = recusaDeCadastroParaEmitir({ situacao: "cadastrada", token: "t", ambiente: 2 }, 1);
+    expect(r).toMatchObject({ status: "sem_chave", motivo: "provedor_outro_ambiente" });
+    expect(r.detalhe).toMatch(/homologação/);
+    expect(JSON.stringify(r)).not.toContain('"t"');
+  });
+});
+
+describe("Brasil NFe: achar o estabelecimento na conta da Kora (ajuste 1)", () => {
+  const CNPJ = "12345678000195";
+  it("mesmo CNPJ e o CodigoInterno do estabelecimento: devolve o token", () => {
+    const lista = [
+      { CNPJ: "99999999000199", CodigoInterno: "outro", Token: "tk-outro" },
+      { CNPJ: "12.345.678/0001-95", CodigoInterno: TENANT, Token: "tk-nosso" },
+    ];
+    expect(escolherEmpresaDaConta(lista, { cnpj: CNPJ, codigoInterno: TENANT })).toEqual({ token: "tk-nosso" });
+  });
+
+  it("mesmo CNPJ com outro CodigoInterno (ou sem): conflito, nunca o token de outro cadastro", () => {
+    expect(escolherEmpresaDaConta([{ CNPJ, CodigoInterno: "bbbbbbbb-0000-0000-0000-000000000002", Token: "tk-b" }], { cnpj: CNPJ, codigoInterno: TENANT })).toEqual({ conflito: true });
+    expect(escolherEmpresaDaConta([{ CNPJ, Token: "tk-painel" }], { cnpj: CNPJ, codigoInterno: TENANT })).toEqual({ conflito: true });
+  });
+
+  it("CodigoInterno nosso com outro CNPJ, sem token, lista vazia ou que não é lista: nada", () => {
+    expect(escolherEmpresaDaConta([{ CNPJ: "99999999000199", CodigoInterno: TENANT, Token: "tk" }], { cnpj: CNPJ, codigoInterno: TENANT })).toBeNull();
+    expect(escolherEmpresaDaConta([{ CNPJ, CodigoInterno: TENANT }], { cnpj: CNPJ, codigoInterno: TENANT })).toBeNull();
+    expect(escolherEmpresaDaConta([], { cnpj: CNPJ, codigoInterno: TENANT })).toBeNull();
+    expect(escolherEmpresaDaConta({ CNPJ }, { cnpj: CNPJ, codigoInterno: TENANT })).toBeNull();
+  });
+});
+
+describe("Brasil NFe: cancelamento que precisa de consulta (ajuste 1)", () => {
+  it("falha de transmissão, evento aguardando processamento (Status 2) ou duplicidade de evento (573): consulta a nota", () => {
+    expect(cancelamentoPrecisaConsulta(null, "O emissor de notas não respondeu a tempo.")).toBe(true);
+    expect(cancelamentoPrecisaConsulta({ Status: 2, CodStatusRespostaSefaz: 0, DsMotivo: "Aguardando processamento do evento" }, null)).toBe(true);
+    expect(cancelamentoPrecisaConsulta({ Status: 3, CodStatusRespostaSefaz: 573, DsMotivo: "Duplicidade de evento" }, null)).toBe(true);
+  });
+
+  it("evento registrado ou recusa de verdade: não consulta", () => {
+    expect(cancelamentoPrecisaConsulta({ Status: 1, CodStatusRespostaSefaz: 135 }, null)).toBe(false);
+    expect(cancelamentoPrecisaConsulta({ Status: 3, CodStatusRespostaSefaz: 501, DsMotivo: "Prazo vencido" }, null)).toBe(false);
   });
 });

@@ -11,7 +11,9 @@
 -- 1. tenant_fiscal_config.provedor ('sefaz' ou 'brasilnfe'). Só a
 --    plataforma muda: pela fiscal_definir_provedor (super-admin) ou pelo
 --    service_role. O gatilho recusa o usuário comum, no INSERT e no UPDATE,
---    porque a Kora paga o provedor e o dono não escolhe sozinho.
+--    porque a Kora paga o provedor e o dono não escolhe sozinho, e no DELETE
+--    de quem não está na Sefaz direta (apagar e criar de novo voltaria ao
+--    padrão sem passar pela plataforma; ajuste 1 da revisão).
 -- 2. tenant_provedor_fiscal: a situação do cadastro no emissor
 --    ('cadastrada' ou 'recusada'), a mensagem legível, o ambiente do
 --    cadastro e o id do segredo do Token no Vault. Só o servidor usa: RLS
@@ -22,11 +24,14 @@
 -- 4. fiscal_situacao_provedor (admin e gerente do próprio estabelecimento)
 --    e fiscal_situacao_provedores_plataforma (super-admin), sem segredo nem
 --    id de segredo. A rodada 241 (telas) consome as duas.
--- 5. nfce_emitidas ganha provedor e envio_provedor: a nota que saiu pelo
---    provedor e ficou pendente guarda o envio, para a consulta pelo
---    IdentificadorInterno decidir antes de mandar de novo (sem contingência
---    offline no provedor, decisão 054). O envio é o mesmo dado do XML (itens,
---    valores, CPF na nota), sem segredo.
+-- 5. nfce_emitidas ganha provedor (a nota que saiu pelo emissor). O envio
+--    da nota pendente, para a consulta pelo IdentificadorInterno decidir
+--    antes de mandar de novo (sem contingência offline no provedor, decisão
+--    054), fica em nfce_envio_provedor, que só o servidor lê e grava (ajuste
+--    1 da revisão): nfce_emitidas o caixa grava pelo app, e um envio alterado
+--    ali sairia como NFC-e autorizada. O envio é o mesmo dado do XML (itens,
+--    valores, CPF na nota), sem segredo. É também a prova de que a venda tem
+--    nota do emissor esperando confirmação.
 -- 6. apagar_dados_estabelecimento passa a apagar também o segredo do Token
 --    (cópia da última definição, a da 20270111, mais o segredo).
 --
@@ -65,7 +70,16 @@ SET search_path = public
 AS $$
 BEGIN
   IF current_user NOT IN ('authenticated', 'anon') THEN
-    RETURN NEW;
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  END IF;
+  -- Ajuste 1 da revisão: apagar a linha e criar de novo voltaria ao padrão
+  -- 'sefaz' sem a plataforma e sem a conferência de nota pendente.
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.provedor IS DISTINCT FROM 'sefaz' AND public.is_super_admin() IS NOT TRUE THEN
+      RAISE EXCEPTION 'Este estabelecimento emite pelo emissor de notas da plataforma. Só a plataforma apaga esta configuração fiscal.'
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN OLD;
   END IF;
   IF (TG_OP = 'INSERT' AND NEW.provedor IS DISTINCT FROM 'sefaz')
      OR (TG_OP = 'UPDATE' AND NEW.provedor IS DISTINCT FROM OLD.provedor) THEN
@@ -81,14 +95,105 @@ REVOKE ALL ON FUNCTION public.tenant_fiscal_provedor_protegido() FROM PUBLIC, an
 
 DROP TRIGGER IF EXISTS tenant_fiscal_provedor_protegido ON public.tenant_fiscal_config;
 CREATE TRIGGER tenant_fiscal_provedor_protegido
-  BEFORE INSERT OR UPDATE ON public.tenant_fiscal_config
+  BEFORE INSERT OR UPDATE OR DELETE ON public.tenant_fiscal_config
   FOR EACH ROW EXECUTE FUNCTION public.tenant_fiscal_provedor_protegido();
 
 -- ── 2. A nota que saiu pelo provedor ───────────────────────────────
 ALTER TABLE public.nfce_emitidas
   ADD COLUMN IF NOT EXISTS provedor text CHECK (provedor IS NULL OR provedor IN ('brasilnfe'));
-ALTER TABLE public.nfce_emitidas
-  ADD COLUMN IF NOT EXISTS envio_provedor jsonb;
+-- A primeira versão desta migration (nunca aplicada em produção) criava
+-- nfce_emitidas.envio_provedor. Quem a aplicou num banco de teste perde a
+-- coluna aqui: o envio não mora mais numa tabela que o app grava.
+ALTER TABLE public.nfce_emitidas DROP COLUMN IF EXISTS envio_provedor;
+
+-- ── 2b. O envio guardado da nota pendente do emissor (só o servidor) ─
+-- Ajuste 1 da revisão. O que vai ao emissor sai só daqui; a linha de
+-- nfce_emitidas é a cópia que a tela mostra. Sem FK para nfce_emitidas de
+-- propósito: o envio é do servidor, e a linha do app não decide se ele
+-- existe. Sai quando a nota deixa de estar pendente
+-- (fiscal_descartar_envio_provedor) ou quando o estabelecimento é apagado
+-- (a varredura da apagar_dados_estabelecimento pega pelo tenant_id).
+CREATE TABLE IF NOT EXISTS public.nfce_envio_provedor (
+  nota_id               uuid PRIMARY KEY,
+  tenant_id             uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  venda_id              text NOT NULL,
+  provedor              text NOT NULL DEFAULT 'brasilnfe' CHECK (provedor IN ('brasilnfe')),
+  identificador_interno text NOT NULL,
+  numero                integer NOT NULL CHECK (numero > 0),
+  serie                 integer NOT NULL CHECK (serie >= 0),
+  tp_amb                smallint NOT NULL CHECK (tp_amb IN (1, 2)),
+  chave                 text NOT NULL,
+  dh_emi                timestamptz NOT NULL,
+  v_nf                  numeric(12,2),
+  envio                 jsonb NOT NULL CHECK (jsonb_typeof(envio) = 'object'),
+  criado_em             timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS nfce_envio_provedor_venda_idx ON public.nfce_envio_provedor (tenant_id, venda_id);
+
+ALTER TABLE public.nfce_envio_provedor ENABLE ROW LEVEL SECURITY;
+-- Sem policy: nenhum usuário do app lê nem grava. O servidor usa as funções abaixo.
+REVOKE ALL ON public.nfce_envio_provedor FROM PUBLIC, anon, authenticated;
+
+-- Guarda o envio da nota que o servidor acabou de registrar. O envio tem de
+-- ser o desta nota (número, série, ambiente, identificador) e a nota tem de
+-- ser deste estabelecimento.
+CREATE OR REPLACE FUNCTION public.fiscal_guardar_envio_provedor(
+  p_tenant uuid, p_nota uuid, p_venda text, p_numero integer, p_serie integer, p_tp_amb smallint,
+  p_chave text, p_dh_emi timestamptz, p_v_nf numeric, p_envio jsonb
+) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+BEGIN
+  IF p_tenant IS NULL OR p_nota IS NULL OR nullif(btrim(coalesce(p_venda, '')), '') IS NULL THEN
+    RAISE EXCEPTION 'estabelecimento, nota e venda obrigatórios';
+  END IF;
+  IF p_envio IS NULL OR jsonb_typeof(p_envio) <> 'object' THEN
+    RAISE EXCEPTION 'envio inválido';
+  END IF;
+  IF (p_envio ->> 'Numero') IS DISTINCT FROM p_numero::text
+     OR (p_envio ->> 'Serie') IS DISTINCT FROM p_serie::text
+     OR (p_envio ->> 'TipoAmbiente') IS DISTINCT FROM p_tp_amb::text
+     OR nullif(p_envio ->> 'IdentificadorInterno', '') IS NULL THEN
+    RAISE EXCEPTION 'o envio não confere com a nota';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.nfce_emitidas n WHERE n.id = p_nota AND n.tenant_id = p_tenant) THEN
+    RAISE EXCEPTION 'nota de outro estabelecimento ou inexistente';
+  END IF;
+  INSERT INTO public.nfce_envio_provedor
+    (nota_id, tenant_id, venda_id, identificador_interno, numero, serie, tp_amb, chave, dh_emi, v_nf, envio)
+  VALUES
+    (p_nota, p_tenant, p_venda, p_envio ->> 'IdentificadorInterno', p_numero, p_serie, p_tp_amb, p_chave, p_dh_emi, p_v_nf, p_envio);
+END;
+$$;
+
+-- Os envios guardados do estabelecimento (da venda, quando informada).
+CREATE OR REPLACE FUNCTION public.fiscal_ler_envios_provedor(p_tenant uuid, p_venda text, p_limite integer)
+RETURNS TABLE (nota_id uuid, venda_id text, identificador_interno text, numero integer, serie integer,
+               tp_amb smallint, chave text, dh_emi timestamptz, v_nf numeric, envio jsonb)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+  SELECT e.nota_id, e.venda_id, e.identificador_interno, e.numero, e.serie, e.tp_amb, e.chave, e.dh_emi, e.v_nf, e.envio
+    FROM public.nfce_envio_provedor e
+   WHERE e.tenant_id = p_tenant
+     AND (p_venda IS NULL OR e.venda_id = p_venda)
+   ORDER BY e.criado_em, e.nota_id
+   LIMIT least(greatest(coalesce(p_limite, 50), 1), 200);
+$$;
+
+-- A nota saiu de pendente: o envio não pode mais ir ao emissor.
+CREATE OR REPLACE FUNCTION public.fiscal_descartar_envio_provedor(p_tenant uuid, p_nota uuid)
+RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = ''
+AS $$
+  DELETE FROM public.nfce_envio_provedor WHERE tenant_id = p_tenant AND nota_id = p_nota;
+$$;
+
+REVOKE ALL ON FUNCTION public.fiscal_guardar_envio_provedor(uuid, uuid, text, integer, integer, smallint, text, timestamptz, numeric, jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fiscal_ler_envios_provedor(uuid, text, integer) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fiscal_descartar_envio_provedor(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fiscal_guardar_envio_provedor(uuid, uuid, text, integer, integer, smallint, text, timestamptz, numeric, jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fiscal_ler_envios_provedor(uuid, text, integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fiscal_descartar_envio_provedor(uuid, uuid) TO service_role;
 
 -- ── 3. O cadastro no emissor (só o servidor) ───────────────────────
 CREATE TABLE IF NOT EXISTS public.tenant_provedor_fiscal (
@@ -190,7 +295,10 @@ GRANT EXECUTE ON FUNCTION public.fiscal_ler_token_provedor(uuid) TO service_role
 -- Não troca com nota esperando envio: a pendente da Sefaz (XML assinado)
 -- só sai pela Sefaz, e a pendente do provedor só se resolve consultando o
 -- provedor. A reserva de número que falhou antes de assinar (pendente sem
--- XML e sem provedor) não segura a troca: ela espera a inutilização.
+-- XML e sem provedor) não segura a troca: ela espera a inutilização. A
+-- pendente do provedor é a que tem envio guardado pelo servidor (ajuste 1 da
+-- revisão): a coluna provedor de nfce_emitidas o caixa grava pelo app, e
+-- uma linha inventada ali não trava a troca.
 CREATE OR REPLACE FUNCTION public.fiscal_definir_provedor(p_tenant uuid, p_provedor text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -216,10 +324,13 @@ BEGIN
       USING ERRCODE = 'no_data_found';
   END IF;
 
-  IF v_atual IS DISTINCT FROM p_provedor AND EXISTS (
-    SELECT 1 FROM public.nfce_emitidas n
-     WHERE n.tenant_id = p_tenant
-       AND n.status = 'pendente' AND (n.xml_tipo = 'assinado' OR n.provedor IS NOT NULL)
+  IF v_atual IS DISTINCT FROM p_provedor AND (
+    EXISTS (
+      SELECT 1 FROM public.nfce_emitidas n
+       WHERE n.tenant_id = p_tenant
+         AND n.status = 'pendente' AND n.xml_tipo = 'assinado'
+    )
+    OR EXISTS (SELECT 1 FROM public.nfce_envio_provedor e WHERE e.tenant_id = p_tenant)
   ) THEN
     RAISE EXCEPTION 'Este estabelecimento tem nota esperando envio. Troque o emissor depois que ela sair.'
       USING ERRCODE = 'object_in_use';
@@ -513,20 +624,35 @@ BEGIN
     RAISE EXCEPTION 'Provedor fiscal: falta o gatilho que protege o provedor.';
   END IF;
 
-  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.tenant_provedor_fiscal'::regclass) THEN
-    RAISE EXCEPTION 'Provedor fiscal: tenant_provedor_fiscal está sem RLS.';
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgname = 'tenant_fiscal_provedor_protegido'
+                    AND t.tgrelid = 'public.tenant_fiscal_config'::regclass AND NOT t.tgisinternal
+                    AND (t.tgtype & 8) <> 0) THEN
+    RAISE EXCEPTION 'Provedor fiscal: o gatilho que protege o provedor tem de valer também no DELETE.';
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'tenant_provedor_fiscal') THEN
-    RAISE EXCEPTION 'Provedor fiscal: tenant_provedor_fiscal não pode ter policy (só o servidor usa).';
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'nfce_emitidas' AND column_name = 'envio_provedor') THEN
+    RAISE EXCEPTION 'Provedor fiscal: o envio ao emissor não pode morar em nfce_emitidas (o app grava lá).';
   END IF;
-  IF has_table_privilege('anon', 'public.tenant_provedor_fiscal', 'SELECT, INSERT, UPDATE, DELETE')
-     OR has_table_privilege('authenticated', 'public.tenant_provedor_fiscal', 'SELECT, INSERT, UPDATE, DELETE') THEN
-    RAISE EXCEPTION 'Provedor fiscal: anon ou authenticated têm permissão em tenant_provedor_fiscal.';
-  END IF;
+
+  FOREACH v_def IN ARRAY ARRAY['public.tenant_provedor_fiscal', 'public.nfce_envio_provedor'] LOOP
+    IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = v_def::regclass) THEN
+      RAISE EXCEPTION 'Provedor fiscal: % está sem RLS.', v_def;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname || '.' || tablename = v_def) THEN
+      RAISE EXCEPTION 'Provedor fiscal: % não pode ter policy (só o servidor usa).', v_def;
+    END IF;
+    IF has_table_privilege('anon', v_def, 'SELECT, INSERT, UPDATE, DELETE')
+       OR has_table_privilege('authenticated', v_def, 'SELECT, INSERT, UPDATE, DELETE') THEN
+      RAISE EXCEPTION 'Provedor fiscal: anon ou authenticated têm permissão em %.', v_def;
+    END IF;
+  END LOOP;
 
   FOREACH v_fn IN ARRAY ARRAY[
     'public.fiscal_gravar_provedor_empresa(uuid, text, text, text, text, smallint, uuid)',
-    'public.fiscal_ler_token_provedor(uuid)'
+    'public.fiscal_ler_token_provedor(uuid)',
+    'public.fiscal_guardar_envio_provedor(uuid, uuid, text, integer, integer, smallint, text, timestamptz, numeric, jsonb)',
+    'public.fiscal_ler_envios_provedor(uuid, text, integer)',
+    'public.fiscal_descartar_envio_provedor(uuid, uuid)'
   ] LOOP
     IF has_function_privilege('authenticated', v_fn, 'EXECUTE') OR has_function_privilege('anon', v_fn, 'EXECUTE')
        OR NOT has_function_privilege('service_role', v_fn, 'EXECUTE') THEN
@@ -537,6 +663,9 @@ BEGIN
   FOREACH v_fn IN ARRAY ARRAY[
     'public.fiscal_gravar_provedor_empresa(uuid, text, text, text, text, smallint, uuid)',
     'public.fiscal_ler_token_provedor(uuid)',
+    'public.fiscal_guardar_envio_provedor(uuid, uuid, text, integer, integer, smallint, text, timestamptz, numeric, jsonb)',
+    'public.fiscal_ler_envios_provedor(uuid, text, integer)',
+    'public.fiscal_descartar_envio_provedor(uuid, uuid)',
     'public.fiscal_definir_provedor(uuid, text)',
     'public.fiscal_situacao_provedor()',
     'public.fiscal_situacao_provedores_plataforma()'

@@ -7,6 +7,11 @@
  *     sem token guardado: AdicionarEmpresa (com o UserToken da conta da Kora)
  *     com token guardado: EditarEmpresa (atualiza CSC, endereço, regime)
  *     e depois AlterarCertificado (o A1 e a senha do cofre do estabelecimento).
+ *     O passo a passo mora em _shared/provedorFiscal.ts (cadastrarNoProvedor),
+ *     testado com fetch simulado. Ajuste 1 da revisão: nova tentativa que
+ *     falha não derruba o cadastro que já valia; AdicionarEmpresa sem
+ *     resposta (ou com "CNPJ já cadastrado") recupera o token da empresa do
+ *     próprio estabelecimento na conta da Kora.
  *
  * Respostas:
  *   200 { situacao, mensagem }
@@ -38,7 +43,7 @@ import {
   provedorFiscalDoServidor,
 } from "../_shared/credenciaisFiscais.ts";
 import { decidirAcesso, mensagemRecusa, PAPEIS_ADMIN, registrarFalhaInterna } from "../_shared/guardaEntrada.ts";
-import { ErroProvedorFiscal } from "../_shared/provedorFiscal.ts";
+import { cadastrarNoProvedor } from "../_shared/provedorFiscal.ts";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
 import {
   faltasParaCadastrar,
@@ -54,10 +59,6 @@ const COLUNAS_CONFIG =
 
 const DICA_FALTA = "Complete o que falta em Configuração fiscal e tente de novo.";
 const DICA_EMISSOR = "Confira os dados fiscais e tente de novo. Se continuar, fale com o suporte da Kora.";
-
-function nomeDoAmbiente(ambiente: number): string {
-  return ambiente === 1 ? "produção" : "homologação (teste, sem valor fiscal)";
-}
 
 Deno.serve(async (req: Request) => {
   const corsHeaders = montarCorsHeaders(req.headers.get("Origin"), ORIGENS_PERMITIDAS);
@@ -155,41 +156,20 @@ Deno.serve(async (req: Request) => {
     const usuario = (perfil?.id as string | undefined) ?? null;
 
     // ── 4. Cadastra (ou atualiza) e envia o certificado ───────────────
-    let token = tokenGuardado;
-    const avisos: string[] = [];
-    try {
-      if (token) {
-        avisos.push(...(await emissor.editarEmpresa(token, empresa)).avisos);
-      } else {
-        const novo = await emissor.cadastrarEmpresa(empresa);
-        token = novo.token;
-        avisos.push(...novo.avisos);
-        // Guarda o token já: se o certificado for recusado em seguida, a
-        // próxima tentativa edita em vez de cadastrar de novo o mesmo CNPJ.
-        await gravarSituacaoDoProvedor({
-          tenantId, situacao: "recusada", token, ambiente, usuario,
-          mensagem: "Estabelecimento cadastrado no emissor, falta o certificado digital.",
-        });
-      }
-      await emissor.enviarCertificado(token!, {
-        Base64CertificateFile: credenciais.certBase64,
-        Senha: credenciais.certSenha,
-      });
-    } catch (e) {
-      if (!(e instanceof ErroProvedorFiscal)) throw e;
-      const mensagem = e.tipo === "transmissao"
-        ? `${e.message} Tente de novo em alguns minutos.`
-        : `O emissor de notas recusou: ${e.message}`;
-      await gravarSituacaoDoProvedor({ tenantId, situacao: "recusada", mensagem, ambiente, usuario });
-      return json({ erro: mensagem, dica: DICA_EMISSOR }, 502);
+    const resultado = await cadastrarNoProvedor({
+      emissor,
+      tenantId,
+      cnpj: String(config!.cnpj ?? ""),
+      empresa,
+      certificado: { Base64CertificateFile: credenciais.certBase64, Senha: credenciais.certSenha },
+      cadastro: cadastro ? { situacao: cadastro.situacao, token: tokenGuardado, ambiente: cadastro.ambiente } : null,
+      ambiente,
+      gravar: (g) => gravarSituacaoDoProvedor({ tenantId, usuario, ...g }),
+    });
+    if (!resultado.ok) {
+      return json({ erro: resultado.mensagem, dica: DICA_EMISSOR, situacao: resultado.situacao }, 502);
     }
-
-    const mensagem = [
-      `Estabelecimento cadastrado no emissor de notas, em ${nomeDoAmbiente(ambiente)}.`,
-      ...avisos,
-    ].join(" ").slice(0, 500);
-    await gravarSituacaoDoProvedor({ tenantId, situacao: "cadastrada", mensagem, ambiente, usuario });
-    return json({ situacao: "cadastrada", mensagem }, 200);
+    return json({ situacao: "cadastrada", mensagem: resultado.mensagem }, 200);
   } catch (e) {
     return json({ erro: "Falha ao cadastrar no emissor de notas.", dica: registrarFalhaInterna("provedor-fiscal", e) }, 500);
   }

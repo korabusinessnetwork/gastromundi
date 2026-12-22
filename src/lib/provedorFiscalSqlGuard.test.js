@@ -75,11 +75,17 @@ describe("20270240: o provedor da configuração fiscal", () => {
     expect(corpo).not.toBe("");
     expect(corpo).not.toContain("SECURITY DEFINER");
     expect(corpo).toMatch(/SET search_path = public/);
-    expect(corpo).toMatch(/IF current_user NOT IN \('authenticated', 'anon'\) THEN\s+RETURN NEW;/);
+    expect(corpo).toMatch(/IF current_user NOT IN \('authenticated', 'anon'\) THEN\s+RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;/);
     expect(corpo).toMatch(/TG_OP = 'INSERT' AND NEW\.provedor IS DISTINCT FROM 'sefaz'/);
     expect(corpo).toMatch(/TG_OP = 'UPDATE' AND NEW\.provedor IS DISTINCT FROM OLD\.provedor/);
     expect(corpo).toMatch(/IF public\.is_super_admin\(\) IS NOT TRUE THEN\s+RAISE EXCEPTION/);
-    expect(SQL).toMatch(/CREATE TRIGGER tenant_fiscal_provedor_protegido\s+BEFORE INSERT OR UPDATE ON public\.tenant_fiscal_config/);
+    expect(SQL).toMatch(/CREATE TRIGGER tenant_fiscal_provedor_protegido\s+BEFORE INSERT OR UPDATE OR DELETE ON public\.tenant_fiscal_config/);
+  });
+
+  it("ajuste 1: o gatilho recusa o DELETE de quem não está na Sefaz direta (apagar e recriar voltaria ao padrão)", () => {
+    const corpo = corpoDe(SQL, GATILHO);
+    expect(corpo).toMatch(/IF TG_OP = 'DELETE' THEN\s+IF OLD\.provedor IS DISTINCT FROM 'sefaz' AND public\.is_super_admin\(\) IS NOT TRUE THEN\s+RAISE EXCEPTION/);
+    expect(corpo).toMatch(/RETURN OLD;/);
   });
 
   it("fiscal_definir_provedor: só o super-admin (IS NOT TRUE), SECURITY DEFINER, search_path fixo, sem anon", () => {
@@ -92,8 +98,12 @@ describe("20270240: o provedor da configuração fiscal", () => {
     expect(SQL).toContain(`GRANT EXECUTE ON FUNCTION ${DEFINIR_ASS} TO authenticated, service_role;`);
   });
 
-  it("não troca o emissor com nota esperando envio", () => {
-    expect(corpoDe(SQL, DEFINIR)).toMatch(/n\.status = 'pendente' AND \(n\.xml_tipo = 'assinado' OR n\.provedor IS NOT NULL\)/);
+  it("não troca o emissor com nota esperando envio: a da Sefaz (XML assinado) e a do emissor (envio guardado pelo servidor)", () => {
+    const corpo = corpoDe(SQL, DEFINIR);
+    expect(corpo).toMatch(/n\.status = 'pendente' AND n\.xml_tipo = 'assinado'/);
+    expect(corpo).toMatch(/EXISTS \(SELECT 1 FROM public\.nfce_envio_provedor e WHERE e\.tenant_id = p_tenant\)/);
+    // Ajuste 1: a coluna provedor de nfce_emitidas o caixa grava; não decide.
+    expect(corpo).not.toMatch(/n\.provedor IS NOT NULL/);
   });
 });
 
@@ -208,10 +218,61 @@ describe("20270240: apagar o estabelecimento apaga o segredo do token", () => {
 });
 
 describe("20270240: nota emitida pelo provedor", () => {
-  it("nfce_emitidas ganha provedor e envio_provedor, sem mexer no que existe", () => {
+  it("nfce_emitidas ganha só provedor; o envio NÃO mora lá (o app grava nessa tabela, ajuste 1)", () => {
     expect(SQL).toMatch(/ALTER TABLE public\.nfce_emitidas\s+ADD COLUMN IF NOT EXISTS provedor text/);
-    expect(SQL).toMatch(/ADD COLUMN IF NOT EXISTS envio_provedor jsonb/);
-    expect(SQL).not.toMatch(/DROP (COLUMN|CONSTRAINT)[^;]*nfce_emitidas/i);
+    expect(SQL).not.toMatch(/ADD COLUMN IF NOT EXISTS envio_provedor/);
+    // A única saída permitida é a da coluna da primeira versão desta migration.
+    const drops = [...SQL.matchAll(/DROP (COLUMN|CONSTRAINT)[^;]*;/gi)].map((m) => m[0]);
+    expect(drops).toEqual(["DROP COLUMN IF EXISTS envio_provedor;"]);
+  });
+});
+
+describe("20270240: o envio guardado da nota pendente, só do servidor (ajuste 1)", () => {
+  const tabela = () => SQL.match(/CREATE TABLE IF NOT EXISTS public\.nfce_envio_provedor \([\s\S]*?\n\);/)?.[0] ?? "";
+  const GUARDAR = "public.fiscal_guardar_envio_provedor(p_tenant uuid, p_nota uuid, p_venda text, p_numero integer, p_serie integer, p_tp_amb smallint, p_chave text, p_dh_emi timestamptz, p_v_nf numeric, p_envio jsonb)";
+  const ASSINATURAS = [
+    "public.fiscal_guardar_envio_provedor(uuid, uuid, text, integer, integer, smallint, text, timestamptz, numeric, jsonb)",
+    "public.fiscal_ler_envios_provedor(uuid, text, integer)",
+    "public.fiscal_descartar_envio_provedor(uuid, uuid)",
+  ];
+
+  it("nfce_envio_provedor: por nota, com estabelecimento, venda, número, série, ambiente e o envio", () => {
+    expect(tabela()).toMatch(/nota_id\s+uuid PRIMARY KEY/);
+    expect(tabela()).toMatch(/tenant_id\s+uuid NOT NULL REFERENCES public\.tenants\(id\) ON DELETE CASCADE/);
+    expect(tabela()).toMatch(/envio\s+jsonb NOT NULL CHECK \(jsonb_typeof\(envio\) = 'object'\)/);
+    // Sem FK para nfce_emitidas: a linha do app não decide se o envio existe.
+    expect(tabela()).not.toMatch(/REFERENCES public\.nfce_emitidas/);
+  });
+
+  it("RLS ligada, sem policy, sem grant para anon e authenticated", () => {
+    expect(SQL).toContain("ALTER TABLE public.nfce_envio_provedor ENABLE ROW LEVEL SECURITY;");
+    expect(SQL).toContain("REVOKE ALL ON public.nfce_envio_provedor FROM PUBLIC, anon, authenticated;");
+    expect(SQL).not.toMatch(/CREATE POLICY[^;]*ON public\.nfce_envio_provedor/);
+    expect(SQL).not.toMatch(/GRANT[^;]*ON (TABLE )?public\.nfce_envio_provedor[^;]*TO[^;]*(anon|authenticated)/);
+  });
+
+  it("guardar confere o envio com a nota e a nota com o estabelecimento", () => {
+    const corpo = corpoDe(SQL, GUARDAR);
+    expect(corpo).toMatch(/SECURITY DEFINER SET search_path = ''/);
+    expect(corpo).toContain("(p_envio ->> 'Numero') IS DISTINCT FROM p_numero::text");
+    expect(corpo).toContain("(p_envio ->> 'TipoAmbiente') IS DISTINCT FROM p_tp_amb::text");
+    expect(corpo).toMatch(/FROM public\.nfce_emitidas n WHERE n\.id = p_nota AND n\.tenant_id = p_tenant/);
+  });
+
+  it("as três funções: REVOKE de PUBLIC, anon e authenticated; EXECUTE só para o service_role", () => {
+    for (const a of ASSINATURAS) {
+      expect(SQL).toContain(`REVOKE ALL ON FUNCTION ${a} FROM PUBLIC, anon, authenticated;`);
+      expect(SQL).toContain(`GRANT EXECUTE ON FUNCTION ${a} TO service_role;`);
+      expect(SQL).not.toMatch(new RegExp(`GRANT EXECUTE ON FUNCTION ${a.replace(/[()]/g, "\\$&")} TO [^;]*authenticated`));
+    }
+  });
+
+  it("a conferência DO cobra a tabela nova, as funções e a ausência da coluna em nfce_emitidas", () => {
+    const conf = SQL.slice(SQL.indexOf("DO $conf$"));
+    expect(conf).toContain("'public.nfce_envio_provedor'");
+    for (const a of ASSINATURAS) expect(conf).toContain(`'${a}'`);
+    expect(conf).toMatch(/column_name = 'envio_provedor'/);
+    expect(conf).toMatch(/tgtype & 8/);
   });
 });
 

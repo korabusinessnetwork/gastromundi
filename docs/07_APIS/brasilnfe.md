@@ -41,7 +41,7 @@ Nada aqui foi chamado de verdade: os testes usam fetch simulado, e a decisão 05
 ## Como o sistema conversa com o provedor
 
 Toda chamada é `POST {base}{Metodo}` com JSON. Header `Token` (empresa) em todas, e `UserToken` (conta da
-Kora) só no `AdicionarEmpresa`. Rejeição da Sefaz **não** é erro HTTP: vem no corpo, com `ReturnNF.Ok`
+Kora) só no `AdicionarEmpresa` e no `BuscarTodasEmpresas`. Rejeição da Sefaz **não** é erro HTTP: vem no corpo, com `ReturnNF.Ok`
 falso.
 
 | Método do provedor     | Quem chama                       | Para quê                                                 |
@@ -53,7 +53,9 @@ falso.
 | `ConsultarNotaFiscal`  | `emitir-nfce`, `reenviar-nfce`   | Conferir a pendente pelo `IdentificadorInterno` antes de reenviar |
 | `CancelarNotaFiscal`   | `cancelar-nfce`                  | Cancelamento da nota que saiu pelo provedor              |
 | `InutilizarNumeracao`  | `inutilizar-nfce`                | Inutilização de números pulados (ano corrente)           |
-| `BuscarEmpresa`        | (não usado nesta rodada)         |                                                          |
+| `BuscarTodasEmpresas`  | `provedor-fiscal`                | Com o UserToken: recuperar o Token da empresa do próprio estabelecimento quando o `AdicionarEmpresa` criou a empresa mas a resposta se perdeu (ajuste 1) |
+| `ConsultarNotaFiscal` (pela chave) | `cancelar-nfce`      | Cancelamento sem desfecho claro: confere se a nota já está cancelada (ajuste 1) |
+| `BuscarEmpresa`, `DeletarEmpresa` | (não usados)          | `DeletarEmpresa` é o caminho para parar a cobrança (veja "Sair do provedor") |
 
 Peças no código:
 
@@ -65,7 +67,9 @@ Peças no código:
   venda para `NotaFiscalEnvio`, retornos para o desfecho de sempre, linha de `nfce_emitidas`).
 - `supabase/functions/provedor-fiscal/` e o arquivo `pelaBrasilNfe.ts` de cada função de nota.
 - `supabase/functions/_shared/credenciaisFiscais.ts`: `carregarTokenDoProvedor`, `gravarSituacaoDoProvedor`,
-  `lerProvedorDoEstabelecimento`, `provedorFiscalDoServidor`.
+  `lerProvedorDoEstabelecimento`, `provedorFiscalDoServidor`, e o envio guardado da pendente
+  (`guardarEnvioDoProvedor`, `lerEnviosDoProvedor`, `descartarEnvioDoProvedor`).
+- `cadastrarNoProvedor` (em `provedorFiscal.ts`): o passo a passo do cadastro, com a recuperação do token.
 
 ## Mapa de campos
 
@@ -109,9 +113,43 @@ Peças no código:
 | `CodStatusRespostaSefaz` 105, 108, 109, 204, 539   | pendente (consulta antes de reenviar)     |
 | outro `CodStatusRespostaSefaz`                     | rejeitada                                 |
 | só `Error`                                          | rejeitada, com a mensagem do provedor     |
-| rede, tempo esgotado, HTTP 5xx                     | pendente                                  |
+| rede, tempo esgotado, HTTP 5xx, 408, 425, 429       | pendente                                  |
 | HTTP 401/403, outro 4xx                            | rejeitada, sem o corpo cru                |
 | Consulta `Status` 1, 2, 3, 4, 5; `Encontrada` false | autorizada, cancelada, rejeitada, rejeitada (denegada), pendente; não encontrada reenvia o MESMO envio |
+
+## Ajuste 1 da revisão (o que mudou e por quê)
+
+- **O envio da nota pendente mora só no servidor.** O que vai ao emissor (itens, valores, CPF, número,
+  ambiente) fica em `nfce_envio_provedor`, com RLS e sem policy, gravado e lido só pelas funções do
+  service_role (`fiscal_guardar_envio_provedor`, `fiscal_ler_envios_provedor`,
+  `fiscal_descartar_envio_provedor`). Antes ficava em `nfce_emitidas.envio_provedor`, que o caixa grava pelo
+  app: alterar ali faria sair uma NFC-e autorizada com o conteúdo que ele quisesse. A guarda confere
+  número, série, ambiente e identificador com a nota; o reenvio confere de novo antes de mandar.
+- **A pendente do provedor é a que tem envio guardado.** É ela que segura a troca de emissor e que faz a
+  emissão e o reenvio conciliarem pelo emissor, mesmo com o estabelecimento de volta na Sefaz direta.
+  Uma linha "do provedor" inventada em `nfce_emitidas` não trava nada nem vai ao emissor.
+- **Pendente no emissor volta ao caixa como "erro".** A tela de hoje monta cupom para "pendente" (o caso da
+  contingência do caminho direto, que o provedor não tem). Com "erro", a venda vai para a fila do caixa e
+  a nova tentativa cai na conciliação pelo `IdentificadorInterno`, sem duplicar.
+- **Sem cadastro valendo, "sem_chave", não 412.** O caixa lê 412 como "emissão desligada" (venda sem nota,
+  sem aviso e sem fila). Agora o caixa vê que a configuração fiscal não está pronta.
+- **Nova tentativa de cadastro que falha não derruba quem já emitia.** Com o cadastro "cadastrada", a falha
+  do `EditarEmpresa` ou do `AlterarCertificado` mantém a situação e guarda só a mensagem.
+- **Token recuperável.** `AdicionarEmpresa` sem resposta, ou com "CNPJ já cadastrado", procura a empresa na
+  conta da Kora pelo `BuscarTodasEmpresas`: só serve a de mesmo CNPJ e `CodigoInterno` igual ao id do
+  estabelecimento (o que o cadastro deste sistema manda). Mesmo CNPJ com outro `CodigoInterno` é de outro
+  cadastro: recusa, e o token dele nunca é usado.
+- **O dono não apaga a configuração fiscal de quem emite pelo emissor** (apagar e criar de novo voltaria ao
+  padrão "sefaz" sem a plataforma).
+
+## Sair do provedor (cobrança)
+
+A Brasil NFe cobra por CNPJ cadastrado na conta da Kora. Voltar o estabelecimento para a Sefaz direta, ou
+apagar o estabelecimento, **não** tira a empresa da conta do provedor, e a cobrança continua. Apagar o
+estabelecimento apaga o Token do Vault, e sem ele a empresa não sai mais pela API. Então, antes de apagar o
+estabelecimento ou ao deixar o provedor de vez: descadastrar a empresa no painel da Brasil NFe (ou pelo
+`DeletarEmpresa`, com o Token, antes de apagar). Um descadastro feito pelo servidor fica para quando houver
+cliente real.
 
 ## Segurança
 
@@ -122,7 +160,10 @@ Peças no código:
 - A base só aceita https: com `BRASILNFE_URL` em http, o adaptador não existe e a função responde que o
   emissor não está ligado.
 - O dono não troca o emissor: só a plataforma (`fiscal_definir_provedor`, guarda `IS NOT TRUE`) ou o
-  service_role; um gatilho recusa o UPDATE e o INSERT do usuário comum.
+  service_role; um gatilho recusa o UPDATE e o INSERT do usuário comum, e o DELETE da configuração de quem
+  não está na Sefaz direta.
+- O envio que vai ao emissor só sai de `nfce_envio_provedor` (só o service_role), nunca de uma tabela que o
+  app grava.
 - A situação do cadastro (`fiscal_situacao_provedor`) só aparece para admin e gerente ativos do próprio
   estabelecimento, e não leva token nem id de segredo.
 

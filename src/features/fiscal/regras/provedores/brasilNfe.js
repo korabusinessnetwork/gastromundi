@@ -373,6 +373,20 @@ export function lerConsultaNota(retorno) {
   }
 }
 
+/**
+ * Ajuste 1 da revisão: o cancelamento que não deu desfecho claro (falha de
+ * transmissão, evento "aguardando processamento", Status 2 do
+ * EventoNotaFiscalRetorno, ou a duplicidade de evento 573 da nova tentativa)
+ * pode já estar valendo na Sefaz. Quem chama consulta a nota pela chave antes
+ * de dizer que não cancelou.
+ */
+export function cancelamentoPrecisaConsulta(retorno, erroTransmissao) {
+  if (texto(erroTransmissao)) return true;
+  const r = retorno && typeof retorno === "object" ? retorno : {};
+  if (Number(r.Status) === 2) return true;
+  return cStatTexto(r.CodStatusRespostaSefaz) === "573";
+}
+
 /** CancelarNotaFiscalEnvio da NFC-e autorizada. */
 export function montarCancelamento({ chave, protocolo, justificativa, tpAmb }) {
   const ch = soDigitos(chave);
@@ -426,13 +440,14 @@ export function inutilizacaoInterpretada(retorno) {
 /**
  * Linha de nfce_emitidas para o desfecho da nota emitida pelo provedor.
  * Autorizada guarda o XML autorizado como 'proc' (a reimpressão e o cupom
- * leem dele); pendente guarda o envio para a consulta e o reenvio mandarem o
- * MESMO número; rejeitada e cancelada ficam como trilha.
+ * leem dele); pendente fica sem XML (o envio guardado mora em
+ * nfce_envio_provedor, só do servidor); rejeitada e cancelada ficam como
+ * trilha.
  *
  * @param {{status:string, chave?:string|null, protocolo?:string|null, cStat?:string|null,
  *   xMotivo?:string|null, xmlAutorizado?:string|null, urlQrCode?:string|null}} desfecho
  * @param {{tenantId:string, vendaId:string|null, numero:number, serie:number|null, tpAmb:number,
- *   dhEmi:Date|string, vNF:number|null, chaveLocal:string, envio?:object, motivo?:string, tentativas?:number}} base
+ *   dhEmi:Date|string, vNF:number|null, chaveLocal:string, motivo?:string, tentativas?:number}} base
  */
 export function linhaDaNotaPeloProvedor(desfecho, base) {
   const status = ["autorizada", "rejeitada", "pendente", "cancelada"].includes(desfecho?.status) ? desfecho.status : "pendente";
@@ -460,6 +475,112 @@ export function linhaDaNotaPeloProvedor(desfecho, base) {
     motivo: status === "pendente" ? cortar(`provedor: ${base.motivo ?? "aguardando resposta do emissor"}`, 500) : null,
     transmitida_em: autorizada ? new Date().toISOString() : null,
     provedor: PROVEDOR_BRASILNFE,
-    envio_provedor: status === "pendente" ? (base.envio ?? null) : null,
   };
+}
+
+/**
+ * Ajuste 1 da revisão: o envio guardado da pendente NÃO vai para
+ * nfce_emitidas (o caixa grava nessa tabela pelo app). Ele fica em
+ * nfce_envio_provedor, que só o servidor lê e grava; a linha acima é só a
+ * cópia que a tela mostra.
+ */
+
+const MOTIVO_PENDENTE_NO_EMISSOR =
+  "O emissor de notas não respondeu. A nota será conferida e enviada de novo, sem duplicar.";
+
+/**
+ * Corpo da resposta da emitir-nfce para o caixa, a partir da linha da nota.
+ *
+ * Ajuste 1 da revisão: a nota que ficou PENDENTE no emissor (sem
+ * autorização, sem protocolo, sem QR) volta como "erro", sem chave e sem os
+ * dados do cupom. A tela que está no ar monta DANFE para "pendente" (o caso
+ * da contingência do caminho direto, que o emissor não tem, decisão 054), e
+ * isso daria ao consumidor um cupom sem valor. Com "erro", a venda vai para
+ * a fila do caixa, e a nova tentativa cai na conciliação pelo
+ * IdentificadorInterno, que não duplica.
+ *
+ * @param {object} linha linha de nfce_emitidas (como linhaDaNotaPeloProvedor monta)
+ * @param {{ emit: object, tpAmb: number, extra?: object }} opcoes
+ */
+export function respostaDaNotaPeloProvedor(linha, { emit, tpAmb, extra = {} } = {}) {
+  const l = linha ?? {};
+  if (l.status !== "autorizada" && l.status !== "rejeitada") {
+    return {
+      status: "erro",
+      pendenteNoEmissor: true,
+      contingencia: false,
+      detalhe: MOTIVO_PENDENTE_NO_EMISSOR,
+      ...extra,
+    };
+  }
+  return {
+    status: l.status,
+    contingencia: false,
+    chave: l.chave ?? null,
+    protocolo: l.protocolo ?? null,
+    cStat: l.c_stat ?? null,
+    xMotivo: l.x_motivo ?? null,
+    emit: emit ?? null,
+    tpAmb: Number(l.tp_amb) || Number(tpAmb) || null,
+    tpEmis: 1,
+    dhEmi: l.dh_emi ?? null,
+    urlQrCode: l.url_qrcode ?? null,
+    ...extra,
+  };
+}
+
+const ONDE_CADASTRAR = "O dono cadastra em Configuração fiscal, Emissor de notas.";
+
+/**
+ * O estabelecimento pode emitir pelo emissor? null quando sim; senão o corpo
+ * "sem_chave" com o que falta, sem gastar número.
+ *
+ * Ajuste 1 da revisão: antes era HTTP 412, que o caixa lê como "emissão
+ * desligada" (venda sem nota, sem aviso e sem fila por um minuto). Com
+ * "sem_chave", o caixa mostra que a configuração fiscal não está pronta,
+ * como no caminho direto sem certificado.
+ *
+ * @param {{situacao?:string, token?:string|null, ambiente?:number|null}|null} cadastro
+ * @param {1|2} tpAmb ambiente da configuração fiscal
+ */
+export function recusaDeCadastroParaEmitir(cadastro, tpAmb) {
+  if (!cadastro || cadastro.situacao !== "cadastrada" || !texto(cadastro.token)) {
+    return {
+      status: "sem_chave",
+      motivo: "provedor_sem_cadastro",
+      detalhe: `Este estabelecimento ainda não está cadastrado no emissor de notas. ${ONDE_CADASTRAR}`,
+    };
+  }
+  if (cadastro.ambiente != null && Number(cadastro.ambiente) !== Number(tpAmb)) {
+    const doCadastro = Number(cadastro.ambiente) === 1 ? "produção" : "homologação";
+    return {
+      status: "sem_chave",
+      motivo: "provedor_outro_ambiente",
+      detalhe: `O cadastro no emissor de notas foi feito em ${doCadastro}, e a configuração fiscal está em outro ambiente. ${ONDE_CADASTRAR}`,
+    };
+  }
+  return null;
+}
+
+/**
+ * Ajuste 1 da revisão: acha o estabelecimento na lista de empresas da conta
+ * da Kora (BuscarTodasEmpresas, EmpresaEnvio[] do SDK) para recuperar o Token
+ * quando o AdicionarEmpresa criou a empresa mas a resposta se perdeu.
+ *
+ * Só serve a empresa com o MESMO CNPJ e o CodigoInterno igual ao id do
+ * estabelecimento (o que o AdicionarEmpresa deste sistema manda). Mesmo CNPJ
+ * com outro CodigoInterno, ou sem, é de outro cadastro: conflito, e o token
+ * dela nunca é usado.
+ *
+ * @returns {{ token: string } | { conflito: true } | null}
+ */
+export function escolherEmpresaDaConta(lista, { cnpj, codigoInterno }) {
+  if (!Array.isArray(lista)) return null;
+  const alvo = soDigitos(cnpj);
+  const codigo = String(codigoInterno ?? "").trim().toLowerCase();
+  if (alvo.length !== 14 || !codigo) return null;
+  const mesmoCnpj = lista.filter((e) => e && typeof e === "object" && soDigitos(e.CNPJ) === alvo);
+  const nossa = mesmoCnpj.find((e) => String(e.CodigoInterno ?? "").trim().toLowerCase() === codigo);
+  if (nossa) return texto(nossa.Token) ? { token: texto(nossa.Token) } : null;
+  return mesmoCnpj.length > 0 ? { conflito: true } : null;
 }

@@ -34,12 +34,14 @@
 
 import {
   PROVEDOR_BRASILNFE,
+  escolherEmpresaDaConta,
   lerConsultaNota,
   lerRetornoEmissao,
 } from "../../../src/features/fiscal/regras/provedores/brasilNfe.js";
 
 export const URL_PADRAO_BRASILNFE = "https://api.brasilnfe.com.br/services/";
 const TIMEOUT_PADRAO_MS = 40_000;
+const STATUS_PASSAGEIROS = new Set([408, 425, 429]);
 
 export type BuscarFn = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -66,8 +68,9 @@ export type EventoNotaFiscalRetorno = Record<string, unknown>;
 
 /**
  * Falha ao falar com o provedor. `tipo`:
- *   transmissao: não deu para saber o que aconteceu (rede, tempo, 5xx, corpo
- *                ilegível). Na emissão, a nota fica pendente e a consulta decide.
+ *   transmissao: não deu para saber o que aconteceu (rede, tempo, 5xx, 408,
+ *                425, 429, corpo ilegível). Na emissão, a nota fica pendente e
+ *                a consulta decide.
  *   acesso:      o provedor recusou a credencial (401/403), ou ela falta.
  *   recusa:      o provedor recusou o pedido (4xx, ou status falso no corpo).
  * A mensagem é legível e nunca leva token nem corpo cru.
@@ -89,6 +92,12 @@ export interface ProvedorFiscal {
   temContaDaKora: boolean;
   /** AdicionarEmpresa: cadastra o estabelecimento na conta da Kora. O token volta só para ir ao cofre. */
   cadastrarEmpresa(empresa: EmpresaEnvio): Promise<{ token: string; avisos: string[] }>;
+  /**
+   * BuscarTodasEmpresas (UserToken da conta): as empresas da conta da Kora,
+   * EmpresaEnvio[] do SDK, com o Token de cada uma. Só para recuperar o token
+   * do próprio estabelecimento (escolherEmpresaDaConta); nunca sai daqui.
+   */
+  buscarEmpresasDaConta(): Promise<EmpresaEnvio[]>;
   /** EditarEmpresa: atualiza o cadastro (CSC, endereço, regime) de quem já tem token. */
   editarEmpresa(token: string, empresa: EmpresaEnvio): Promise<{ avisos: string[] }>;
   /** AlterarCertificado: envia o certificado A1 e a senha do estabelecimento. */
@@ -195,6 +204,11 @@ export function criarProvedorBrasilNfe({ userToken, base, buscar = fetch, timeou
     if (res.status >= 500) {
       throw new ErroProvedorFiscal("transmissao", `O emissor de notas está com problema agora (HTTP ${res.status}).`, res.status);
     }
+    // Tempo esgotado do lado dele, cedo demais e limite de pedidos: o pedido
+    // pode ter chegado, ou vai passar depois. Não é recusa (ajuste 1).
+    if (STATUS_PASSAGEIROS.has(res.status)) {
+      throw new ErroProvedorFiscal("transmissao", `O emissor de notas pediu para esperar (HTTP ${res.status}).`, res.status);
+    }
     if (!res.ok) {
       const msg = mensagemDoCorpo(dados);
       throw new ErroProvedorFiscal("recusa", mensagemSegura(msg ?? `O emissor de notas recusou o pedido (HTTP ${res.status}).`, segredos), res.status);
@@ -227,6 +241,18 @@ export function criarProvedorBrasilNfe({ userToken, base, buscar = fetch, timeou
         recusouNoCorpo(r, [contaKora, token ?? ""], "O emissor de notas não aceitou o cadastro do estabelecimento.");
       }
       return { token: token!, avisos: avisosDe(r).map((a) => mensagemSegura(a, [contaKora, token])) };
+    },
+
+    async buscarEmpresasDaConta() {
+      if (!contaKora) throw new ErroProvedorFiscal("acesso", "A conta da Kora no emissor de notas ainda não está ligada.");
+      const r = await pedir("BuscarTodasEmpresas", {}, { UserToken: contaKora });
+      if (!Array.isArray(r)) {
+        if (textoOuNada((r as Record<string, unknown>).Error)) {
+          recusouNoCorpo(r, [contaKora], "O emissor de notas não devolveu as empresas da conta.");
+        }
+        throw new ErroProvedorFiscal("transmissao", "O emissor de notas respondeu algo que não deu para ler.");
+      }
+      return r as EmpresaEnvio[];
     },
 
     async editarEmpresa(token, empresa) {
@@ -313,18 +339,34 @@ export function provedorDaConfig(resultado: { data: { provedor?: unknown } | nul
  *   em processamento ou consulta que falha: continua pendente, sem mandar;
  *   não encontrada: manda o MESMO envio (mesmo número) uma vez.
  */
-export async function conciliarNotaPendente({ provedor, token, identificadorInterno, envio, tpAmb }: {
+export async function conciliarNotaPendente({ provedor, token, identificadorInterno, envio, tpAmb, numero }: {
   provedor: ProvedorFiscal;
   token: string;
   identificadorInterno: string;
+  /** O envio guardado em nfce_envio_provedor (só do servidor), ou null. */
   envio: NotaFiscalEnvio | null;
   tpAmb: number;
+  /** Número da nota, para quando não há envio guardado. */
+  numero?: number | null;
 }): Promise<{ desfecho: ReturnType<typeof lerConsultaNota>; reenviada: boolean; erro: string | null }> {
+  // Ajuste 1 da revisão: o envio só vai ao emissor se for desta nota. Ele mora
+  // numa tabela que só o servidor grava; a conferência é a segunda tranca.
+  const tpAmbNota = Number(tpAmb) === 1 ? 1 : 2;
+  if (envio) {
+    const e = envio as Record<string, unknown>;
+    if (String(e.IdentificadorInterno ?? "") !== String(identificadorInterno) || Number(e.TipoAmbiente) !== tpAmbNota) {
+      return {
+        desfecho: { ...lerConsultaNota(null), status: "pendente" },
+        reenviada: false,
+        erro: "O envio guardado não confere com a nota. Nada foi enviado ao emissor; fale com o suporte da Kora.",
+      };
+    }
+  }
   let consulta;
   try {
     consulta = await provedor.consultarNfce(token, {
       IdentificadorInterno: identificadorInterno,
-      TipoAmbiente: Number(tpAmb) === 1 ? 1 : 2,
+      TipoAmbiente: tpAmbNota,
       ModeloDocumento: 65,
       RetornarArquivos: true,
     });
@@ -334,7 +376,7 @@ export async function conciliarNotaPendente({ provedor, token, identificadorInte
   let d = lerConsultaNota(consulta);
   // A mesma venda pode ter tido uma nota antes (rejeitada, número antigo): se
   // a consulta devolve outro número, a NOSSA nota não chegou ao emissor.
-  const nosso = Number((envio as Record<string, unknown> | null)?.Numero);
+  const nosso = Number((envio as Record<string, unknown> | null)?.Numero ?? numero);
   if (d.numero != null && Number.isInteger(nosso) && d.numero !== nosso) {
     d = { ...lerConsultaNota(null), status: "nao_encontrada" };
   }
@@ -352,6 +394,109 @@ export async function conciliarNotaPendente({ provedor, token, identificadorInte
   } catch (e) {
     return { desfecho: { ...lerConsultaNota(null), status: "pendente" }, reenviada: false, erro: mensagemDeFalha(e) };
   }
+}
+
+export type SituacaoGravada = {
+  situacao: "cadastrada" | "recusada";
+  mensagem: string | null;
+  token?: string | null;
+  ambiente: number | null;
+};
+
+/**
+ * Cadastra (ou atualiza) o estabelecimento no emissor e envia o certificado.
+ * `gravar` guarda a situação (fiscal_gravar_provedor_empresa, pelo
+ * service_role); o token só passa por ele e nunca volta no resultado.
+ *
+ * Ajuste 1 da revisão:
+ * - quem já está "cadastrada" e falha numa nova tentativa (EditarEmpresa ou
+ *   AlterarCertificado, inclusive por queda do emissor) CONTINUA cadastrada:
+ *   o token e o certificado antigos seguem valendo no emissor. Só a mensagem
+ *   da tentativa é guardada, sem mexer no ambiente do cadastro;
+ * - o AdicionarEmpresa que falha por transmissão, ou que o emissor recusa
+ *   (por exemplo, "CNPJ já cadastrado" depois de uma resposta perdida),
+ *   procura a empresa na conta da Kora (BuscarTodasEmpresas) pelo CNPJ e
+ *   pelo CodigoInterno igual ao id do estabelecimento; achou, guarda o token
+ *   e segue com EditarEmpresa e AlterarCertificado. Mesmo CNPJ com outro
+ *   CodigoInterno é de outro cadastro: recusa, sem tocar no token dele.
+ */
+export async function cadastrarNoProvedor(p: {
+  emissor: ProvedorFiscal;
+  tenantId: string;
+  cnpj: string;
+  empresa: EmpresaEnvio;
+  certificado: CertificadoEnvio;
+  cadastro: { situacao: string; token: string | null; ambiente: number | null } | null;
+  ambiente: 1 | 2;
+  gravar: (g: SituacaoGravada) => Promise<void>;
+}): Promise<{ ok: boolean; situacao: "cadastrada" | "recusada"; mensagem: string }> {
+  const { emissor, empresa, ambiente, gravar } = p;
+  let token = p.cadastro?.token ?? null;
+  const jaValia = p.cadastro?.situacao === "cadastrada" && Boolean(token);
+  const avisos: string[] = [];
+  try {
+    if (token) {
+      avisos.push(...(await emissor.editarEmpresa(token, empresa)).avisos);
+    } else {
+      let recuperada = false;
+      try {
+        const novo = await emissor.cadastrarEmpresa(empresa);
+        token = novo.token;
+        avisos.push(...novo.avisos);
+      } catch (e) {
+        if (!(e instanceof ErroProvedorFiscal) || e.tipo === "acesso") throw e;
+        token = await recuperarTokenDaConta(emissor, p.cnpj, p.tenantId, e);
+        recuperada = true;
+      }
+      // Guarda o token já: se o certificado for recusado em seguida, a
+      // próxima tentativa edita em vez de cadastrar de novo o mesmo CNPJ.
+      await gravar({
+        situacao: "recusada", token, ambiente,
+        mensagem: "Estabelecimento cadastrado no emissor, falta o certificado digital.",
+      });
+      if (recuperada) avisos.push(...(await emissor.editarEmpresa(token!, empresa)).avisos);
+    }
+    await emissor.enviarCertificado(token!, p.certificado);
+  } catch (e) {
+    if (!(e instanceof ErroProvedorFiscal)) throw e;
+    const motivo = e.tipo === "transmissao"
+      ? `${e.message} Tente de novo em alguns minutos.`
+      : `O emissor de notas recusou: ${e.message}`;
+    if (jaValia) {
+      const mensagem = `A atualização do cadastro não deu certo. ${motivo} O cadastro anterior continua valendo.`;
+      await gravar({ situacao: "cadastrada", mensagem, ambiente: null });
+      return { ok: false, situacao: "cadastrada", mensagem };
+    }
+    await gravar({ situacao: "recusada", mensagem: motivo, ambiente });
+    return { ok: false, situacao: "recusada", mensagem: motivo };
+  }
+
+  const segredos = [token, p.certificado.Senha];
+  const mensagem = mensagemSegura([
+    `Estabelecimento cadastrado no emissor de notas, em ${ambiente === 1 ? "produção" : "homologação (teste, sem valor fiscal)"}.`,
+    ...avisos,
+  ].join(" "), segredos);
+  await gravar({ situacao: "cadastrada", mensagem, ambiente });
+  return { ok: true, situacao: "cadastrada", mensagem };
+}
+
+/** O token da empresa deste estabelecimento na conta da Kora, ou o erro original do AdicionarEmpresa. */
+async function recuperarTokenDaConta(emissor: ProvedorFiscal, cnpj: string, tenantId: string, original: ErroProvedorFiscal): Promise<string> {
+  let lista: EmpresaEnvio[];
+  try {
+    lista = await emissor.buscarEmpresasDaConta();
+  } catch {
+    throw original;
+  }
+  const achada = escolherEmpresaDaConta(lista, { cnpj, codigoInterno: tenantId });
+  if (achada && "conflito" in achada) {
+    throw new ErroProvedorFiscal(
+      "recusa",
+      "este CNPJ já está na conta da Kora no emissor por outro cadastro, que não é deste estabelecimento. Fale com o suporte da Kora.",
+    );
+  }
+  if (!achada?.token) throw original;
+  return achada.token;
 }
 
 /** Texto da falha para guardar no motivo da nota: o do ErroProvedorFiscal, ou um genérico. */

@@ -6,6 +6,7 @@ import {
   escolherProvedorFiscal,
   provedorDaConfig,
   conciliarNotaPendente,
+  cadastrarNoProvedor,
   sortearCodigoNumerico,
   mensagemSegura,
 } from "../../../../../supabase/functions/_shared/provedorFiscal.ts";
@@ -207,6 +208,19 @@ describe("Brasil NFe: falhas viram erro legível, sem token e sem corpo cru", ()
     for (const e of [e401, e503, e400, e422]) expect(e.message).not.toMatch(/—/);
   });
 
+  it("408, 425 e 429 (tempo, cedo demais, limite de pedidos) são falha de transmissão, não recusa (ajuste 1)", async () => {
+    const { provedor } = provedorCom([
+      { status: 408, corpo: {} },
+      { status: 425, corpo: {} },
+      { status: 429, corpo: { Error: "Muitas requisições" } },
+    ]);
+    for (const status of [408, 425, 429]) {
+      const e = await erroDe(provedor.emitirNfce(TOKEN, {}));
+      expect(e.tipo).toBe("transmissao");
+      expect(e.status).toBe(status);
+    }
+  });
+
   it("rede caída e corpo ilegível são falha de transmissão", async () => {
     const { provedor } = provedorCom([new TypeError("fetch failed"), { corpo: "isto não é json" }]);
     expect((await erroDe(provedor.emitirNfce(TOKEN, {}))).tipo).toBe("transmissao");
@@ -237,8 +251,27 @@ describe("Brasil NFe: falhas viram erro legível, sem token e sem corpo cru", ()
   });
 });
 
+describe("Brasil NFe: as empresas da conta da Kora (BuscarTodasEmpresas, ajuste 1)", () => {
+  it("vai com o UserToken da conta, sem Token de empresa, e devolve a lista do SDK", async () => {
+    const lista = [{ CNPJ: "12345678000195", CodigoInterno: "x", Token: TOKEN }];
+    const { provedor, pedidos } = provedorCom([{ corpo: lista }]);
+    expect(await provedor.buscarEmpresasDaConta()).toEqual(lista);
+    expect(pedidos[0].url).toBe(`${URL_PADRAO_BRASILNFE}BuscarTodasEmpresas`);
+    expect(pedidos[0].headers.UserToken).toBe(USER_TOKEN);
+    expect(pedidos[0].headers.Token).toBeUndefined();
+  });
+
+  it("sem o UserToken nem chama; resposta que não é lista é falha de transmissão", async () => {
+    const sem = provedorCom([], { userToken: "" });
+    expect((await erroDe(sem.provedor.buscarEmpresasDaConta())).tipo).toBe("acesso");
+    expect(sem.pedidos).toHaveLength(0);
+    const { provedor } = provedorCom([{ corpo: { qualquer: 1 } }]);
+    expect((await erroDe(provedor.buscarEmpresasDaConta())).tipo).toBe("transmissao");
+  });
+});
+
 describe("conciliarNotaPendente: consulta pelo IdentificadorInterno antes de mandar de novo", () => {
-  const envio = { ModeloDocumento: 65, Numero: 57, IdentificadorInterno: "t-v" };
+  const envio = { ModeloDocumento: 65, TipoAmbiente: 2, Numero: 57, IdentificadorInterno: "t-v" };
   const autorizada = { ReturnNF: { Ok: true, ChaveNF: "4".repeat(44), NumeroProtocolo: "1", CodStatusRespostaSefaz: 100 } };
 
   it("já autorizada no emissor: não manda de novo", async () => {
@@ -292,11 +325,135 @@ describe("conciliarNotaPendente: consulta pelo IdentificadorInterno antes de man
     expect(pedidos).toHaveLength(1);
   });
 
+  it("sem envio guardado, o número da nota decide se a consulta achou a nossa ou outra (ajuste 1)", async () => {
+    const { provedor } = provedorCom([{ corpo: { Encontrada: true, Nota: { Status: 1, Numero: 56, Chave: "4".repeat(44) } } }]);
+    const r = await conciliarNotaPendente({ provedor, token: TOKEN, identificadorInterno: "t-v", envio: null, numero: 57, tpAmb: 2 });
+    expect(r.desfecho.status).toBe("rejeitada");
+    expect(r.reenviada).toBe(false);
+  });
+
+  it("envio guardado que não confere com a nota (identificador ou ambiente): não manda nada (ajuste 1)", async () => {
+    for (const torto of [{ ...envio, IdentificadorInterno: "outro" }, { ...envio, TipoAmbiente: 1 }]) {
+      const { provedor, pedidos } = provedorCom([{ corpo: { Encontrada: false } }, { corpo: autorizada }]);
+      const r = await conciliarNotaPendente({ provedor, token: TOKEN, identificadorInterno: "t-v", envio: torto, tpAmb: 2 });
+      expect(r.reenviada).toBe(false);
+      expect(r.desfecho.status).toBe("pendente");
+      expect(r.erro).toMatch(/não confere/);
+      expect(pedidos.map((x) => x.url).some((u) => u.endsWith("EnviarNotaFiscal"))).toBe(false);
+    }
+  });
+
   it("reenvio que falha na rede: continua pendente", async () => {
     const { provedor } = provedorCom([{ corpo: { Encontrada: false } }, new TypeError("fetch failed")]);
     const r = await conciliarNotaPendente({ provedor, token: TOKEN, identificadorInterno: "t-v", envio, tpAmb: 2 });
     expect(r.desfecho.status).toBe("pendente");
     expect(r.reenviada).toBe(false);
+  });
+});
+
+describe("cadastrarNoProvedor: cadastro, nova tentativa e recuperação do token (ajuste 1)", () => {
+  const TENANT = "aaaaaaaa-0000-0000-0000-000000000001";
+  const CNPJ = "12345678000195";
+  const empresa = { CNPJ, CodigoInterno: TENANT, RzSocial: "Loja" };
+  const certificado = { Base64CertificateFile: "Y2VydA==", Senha: "senha-de-mentira-130" };
+  const certOk = { corpo: { Expirado: false, DtExpiracao: "2027-12-01" } };
+
+  function cadastroCom(respostas, cadastro, extra = {}) {
+    const { provedor, pedidos } = provedorCom(respostas, extra);
+    const gravados = [];
+    const gravar = async (g) => { gravados.push(g); };
+    const rodar = () => cadastrarNoProvedor({ emissor: provedor, tenantId: TENANT, cnpj: CNPJ, empresa, certificado, cadastro, ambiente: 2, gravar });
+    return { rodar, pedidos, gravados };
+  }
+  const metodos = (pedidos) => pedidos.map((p) => p.url.slice(URL_PADRAO_BRASILNFE.length));
+  const semSegredo = (texto) => {
+    for (const s of [TOKEN, USER_TOKEN, certificado.Senha, "token-recuperado-0003"]) expect(texto).not.toContain(s);
+  };
+
+  it("primeira vez: AdicionarEmpresa, guarda o token, envia o certificado e fica cadastrada", async () => {
+    const { rodar, pedidos, gravados } = cadastroCom([{ corpo: { status: true, token: TOKEN } }, certOk], null);
+    const r = await rodar();
+    expect(r).toMatchObject({ ok: true, situacao: "cadastrada" });
+    expect(metodos(pedidos)).toEqual(["AdicionarEmpresa", "AlterarCertificado"]);
+    expect(gravados[0]).toMatchObject({ situacao: "recusada", token: TOKEN, ambiente: 2 });
+    expect(gravados[1]).toMatchObject({ situacao: "cadastrada", ambiente: 2 });
+    semSegredo(r.mensagem);
+  });
+
+  it("já cadastrada e o EditarEmpresa cai (5xx): mantém cadastrada, guarda só a mensagem e não troca o ambiente", async () => {
+    const { rodar, gravados } = cadastroCom([{ status: 503, corpo: "<html/>" }], { situacao: "cadastrada", token: TOKEN, ambiente: 2 });
+    const r = await rodar();
+    expect(r).toMatchObject({ ok: false, situacao: "cadastrada" });
+    expect(gravados).toHaveLength(1);
+    expect(gravados[0]).toMatchObject({ situacao: "cadastrada", ambiente: null });
+    expect(gravados[0].token ?? null).toBeNull();
+    expect(gravados[0].mensagem).toMatch(/cadastro anterior continua valendo/);
+    semSegredo(gravados[0].mensagem);
+  });
+
+  it("já cadastrada e o certificado novo é recusado: mantém cadastrada (o certificado antigo continua no emissor)", async () => {
+    const { rodar, gravados } = cadastroCom([{ corpo: { status: true } }, { corpo: { status: false, Error: "Senha do certificado inválida" } }], { situacao: "cadastrada", token: TOKEN, ambiente: 2 });
+    const r = await rodar();
+    expect(r).toMatchObject({ ok: false, situacao: "cadastrada" });
+    expect(gravados[0]).toMatchObject({ situacao: "cadastrada", ambiente: null });
+    expect(gravados[0].mensagem).toMatch(/Senha do certificado inválida/);
+  });
+
+  it("token guardado mas nunca cadastrada (o certificado foi recusado na primeira): a falha continua recusada", async () => {
+    const { rodar, gravados } = cadastroCom([{ status: 503, corpo: {} }], { situacao: "recusada", token: TOKEN, ambiente: 2 });
+    const r = await rodar();
+    expect(r).toMatchObject({ ok: false, situacao: "recusada" });
+    expect(gravados[0]).toMatchObject({ situacao: "recusada", ambiente: 2 });
+  });
+
+  it("AdicionarEmpresa passa do tempo depois de criar a empresa: acha pelo CodigoInterno, guarda o token e segue com EditarEmpresa e o certificado", async () => {
+    const lista = [
+      { CNPJ: "99999999000199", CodigoInterno: "outro", Token: "token-de-outra-loja-0009" },
+      { CNPJ, CodigoInterno: TENANT, Token: "token-recuperado-0003" },
+    ];
+    const { rodar, pedidos, gravados } = cadastroCom([new TypeError("fetch failed"), { corpo: lista }, { corpo: { status: true } }, certOk], null);
+    const r = await rodar();
+    expect(r).toMatchObject({ ok: true, situacao: "cadastrada" });
+    expect(metodos(pedidos)).toEqual(["AdicionarEmpresa", "BuscarTodasEmpresas", "EditarEmpresa", "AlterarCertificado"]);
+    expect(pedidos[2].headers.Token).toBe("token-recuperado-0003");
+    expect(gravados[0]).toMatchObject({ situacao: "recusada", token: "token-recuperado-0003" });
+    expect(gravados.at(-1)).toMatchObject({ situacao: "cadastrada" });
+    expect(JSON.stringify(gravados)).not.toContain("token-de-outra-loja-0009");
+    semSegredo(r.mensagem);
+  });
+
+  it("AdicionarEmpresa recusa porque o CNPJ já está na conta: recupera do mesmo jeito", async () => {
+    const lista = [{ CNPJ, CodigoInterno: TENANT, Token: "token-recuperado-0003" }];
+    const { rodar, pedidos } = cadastroCom([{ corpo: { status: false, Error: "CNPJ já cadastrado" } }, { corpo: lista }, { corpo: { status: true } }, certOk], null);
+    expect((await rodar()).situacao).toBe("cadastrada");
+    expect(metodos(pedidos)).toEqual(["AdicionarEmpresa", "BuscarTodasEmpresas", "EditarEmpresa", "AlterarCertificado"]);
+  });
+
+  it("o CNPJ está na conta com outro CodigoInterno: recusa e não pega o token de outro cadastro", async () => {
+    const lista = [{ CNPJ, CodigoInterno: "bbbbbbbb-0000-0000-0000-000000000002", Token: "token-de-outra-loja-0009" }];
+    const { rodar, pedidos, gravados } = cadastroCom([{ corpo: { status: false, Error: "CNPJ já cadastrado" } }, { corpo: lista }], null);
+    const r = await rodar();
+    expect(r).toMatchObject({ ok: false, situacao: "recusada" });
+    expect(r.mensagem).toMatch(/outro cadastro/);
+    expect(metodos(pedidos)).toEqual(["AdicionarEmpresa", "BuscarTodasEmpresas"]);
+    expect(JSON.stringify(gravados)).not.toContain("token-de-outra-loja-0009");
+    expect(gravados.every((g) => !g.token)).toBe(true);
+  });
+
+  it("a busca não acha a empresa (ou falha): fica recusada com o motivo do AdicionarEmpresa", async () => {
+    const { rodar, gravados } = cadastroCom([{ corpo: { status: false, Error: "IE inválida" } }, { corpo: [] }], null);
+    const r = await rodar();
+    expect(r).toMatchObject({ ok: false, situacao: "recusada" });
+    expect(r.mensagem).toMatch(/IE inválida/);
+    expect(gravados[0]).toMatchObject({ situacao: "recusada", ambiente: 2 });
+    const falha = cadastroCom([{ status: 504, corpo: {} }, { status: 500, corpo: {} }], null);
+    expect((await falha.rodar()).mensagem).toMatch(/Tente de novo em alguns minutos/);
+  });
+
+  it("acesso recusado no AdicionarEmpresa (UserToken errado) não tenta recuperar", async () => {
+    const { rodar, pedidos } = cadastroCom([{ status: 401, corpo: {} }], null);
+    expect((await rodar()).situacao).toBe("recusada");
+    expect(metodos(pedidos)).toEqual(["AdicionarEmpresa"]);
   });
 });
 

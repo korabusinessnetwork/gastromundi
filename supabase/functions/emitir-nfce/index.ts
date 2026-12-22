@@ -69,7 +69,7 @@ import {
 // worker de reenvio (reenviar-nfce). As ÚNICAS funções que tocam no segredo.
 import { assinarXmlDSig, transmitirSefazRS } from "../_shared/nfceTransmissao.ts";
 import { carregarCredenciaisDoEmitente, lerProvedorDoEstabelecimento } from "../_shared/credenciaisFiscais.ts";
-import { emitirPelaBrasilNfe } from "./pelaBrasilNfe.ts";
+import { conciliarNotaDoEmissorAntesDaSefaz, emitirPelaBrasilNfe } from "./pelaBrasilNfe.ts";
 
 import { enderecosDaSefaz } from "../../../src/features/fiscal/regras/enderecosSefaz.js";
 import { lerOrigensPermitidas, montarCorsHeaders } from "../_shared/cors.ts";
@@ -237,6 +237,13 @@ Deno.serve(async (req: Request) => {
         json,
       });
     }
+    // Ajuste 1 da revisão: com a Sefaz direta, a venda que tem nota do
+    // emissor esperando confirmação (envio guardado pelo servidor) é
+    // conciliada pelo emissor antes, e nunca sai outra nota por cima dela.
+    const doEmissor = await conciliarNotaDoEmissorAntesDaSefaz({
+      supabase, config, vendaId, emitCupom: montarEmitCupom(config), json,
+    });
+    if (doEmissor) return doEmissor;
 
     // tpEmis INICIAL (Leva 4/14): 1 = emissão normal (online), 9 =
     // CONTINGÊNCIA offline (cupom sai na hora, transmite depois). A DECISÃO

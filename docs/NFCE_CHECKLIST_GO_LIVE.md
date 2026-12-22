@@ -189,10 +189,18 @@ cliente real.
       "cadastrada". Recusa mostra o que falta, ou a mensagem do provedor.
 - [ ] Homologação primeiro (`ambiente = 2`), com o CSC de homologação. Para produção, trocar ambiente e CSC
       e cadastrar de novo: a emissão recusa se o ambiente da configuração não for o do cadastro.
-- [ ] Conferir: sem cadastro, a emissão recusa sem gastar número; a nota autorizada reimprime e o cupom
-      sai com o QR Code do XML autorizado; com a internet do provedor fora, a nota fica pendente e o reenvio
-      consulta antes de mandar de novo.
+- [ ] Conferir: sem cadastro, a emissão responde "configuração fiscal não está pronta" sem gastar número
+      (não some como emissão desligada); a nota autorizada reimprime e o cupom sai com o QR Code do XML
+      autorizado; com a internet do provedor fora, o caixa vê "a nota ainda não foi emitida" (nenhum cupom
+      sem autorização), a venda entra na fila e a nova tentativa consulta antes de mandar de novo.
+- [ ] Conferir que uma nova tentativa de cadastro que falha (provedor fora do ar) não derruba a emissão de
+      quem já estava "cadastrada": a situação continua cadastrada, com a mensagem da tentativa.
 - [ ] Para voltar para a Sefaz direta: o super-admin escolhe "sefaz" no Console, sem nota pendente.
+- [ ] **Cobrança do provedor ao sair**: a empresa continua na conta da Kora no provedor (cobrança mensal por
+      CNPJ) mesmo depois de voltar para a Sefaz direta ou de apagar o estabelecimento. Antes de apagar o
+      estabelecimento (que apaga o Token do Vault) ou ao trocar de vez para a Sefaz, descadastrar a empresa
+      no painel da Brasil NFe (ou pelo `DeletarEmpresa`, com o Token, antes de apagar). Sem o Token, ela não
+      sai mais pela API.
 
 ---
 

@@ -122,3 +122,87 @@ export async function lerProvedorDoEstabelecimento(
 export function provedorFiscalDoServidor(): ProvedorFiscal | null {
   return escolherProvedorFiscal({ get: (nome: string) => Deno.env.get(nome) });
 }
+
+// ── O envio guardado da nota pendente do emissor (ajuste 1 da revisão) ──
+// O envio que vai ao emissor (itens, valores, CPF, número, ambiente) fica em
+// nfce_envio_provedor, que só o service_role lê e grava. Nunca em
+// nfce_emitidas: lá o caixa grava pelo app, e um envio alterado sairia como
+// NFC-e autorizada no CNPJ do estabelecimento. É também a prova de que a
+// venda tem nota do emissor esperando confirmação, qualquer que seja o
+// emissor de agora.
+
+export type EnvioGuardado = {
+  notaId: string;
+  vendaId: string;
+  identificadorInterno: string;
+  numero: number;
+  serie: number;
+  tpAmb: 1 | 2;
+  chave: string;
+  dhEmi: string;
+  vNF: number | null;
+  envio: Record<string, unknown>;
+};
+
+/** Guarda o envio da nota recém-registrada, antes de ir ao emissor. Lança se não guardou. */
+export async function guardarEnvioDoProvedor(p: {
+  tenantId: string;
+  notaId: string;
+  vendaId: string;
+  numero: number;
+  serie: number;
+  tpAmb: number;
+  chave: string;
+  dhEmi: string;
+  vNF: number | null;
+  envio: Record<string, unknown>;
+}): Promise<void> {
+  const { error } = await clienteServico().rpc("fiscal_guardar_envio_provedor", {
+    p_tenant: p.tenantId,
+    p_nota: p.notaId,
+    p_venda: p.vendaId,
+    p_numero: p.numero,
+    p_serie: p.serie,
+    p_tp_amb: p.tpAmb,
+    p_chave: p.chave,
+    p_dh_emi: p.dhEmi,
+    p_v_nf: p.vNF,
+    p_envio: p.envio,
+  });
+  if (error) throw new Error(`Não deu para guardar o envio da nota: ${error.code ?? ""}`);
+}
+
+/**
+ * Os envios guardados do estabelecimento (da venda, quando informada), dos
+ * mais antigos para os mais novos. Banco sem a função (publicada antes da
+ * migration) não tem envio guardado: lista vazia. Outro erro lança.
+ */
+export async function lerEnviosDoProvedor(tenantId: string, vendaId: string | null, limite = 50): Promise<EnvioGuardado[]> {
+  const { data, error } = await clienteServico().rpc("fiscal_ler_envios_provedor", {
+    p_tenant: tenantId,
+    p_venda: vendaId,
+    p_limite: limite,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || error.code === "42883") return [];
+    throw new Error(`Não deu para ler as notas do emissor esperando confirmação: ${error.code ?? ""}`);
+  }
+  return ((data ?? []) as Array<Record<string, unknown>>).map((l) => ({
+    notaId: String(l.nota_id),
+    vendaId: String(l.venda_id),
+    identificadorInterno: String(l.identificador_interno),
+    numero: Number(l.numero),
+    serie: Number(l.serie),
+    tpAmb: Number(l.tp_amb) === 1 ? 1 : 2,
+    chave: String(l.chave),
+    dhEmi: String(l.dh_emi),
+    vNF: l.v_nf == null ? null : Number(l.v_nf),
+    envio: (l.envio ?? {}) as Record<string, unknown>,
+  }));
+}
+
+/** Apaga o envio guardado quando a nota sai de pendente. Falha só registra: a próxima consulta resolve de novo. */
+export async function descartarEnvioDoProvedor(tenantId: string, notaId: string): Promise<void> {
+  const { error } = await clienteServico().rpc("fiscal_descartar_envio_provedor", { p_tenant: tenantId, p_nota: notaId });
+  if (error) console.error(`[provedor] descartar o envio guardado (nota ${notaId}): ${error.code ?? ""}`);
+}
