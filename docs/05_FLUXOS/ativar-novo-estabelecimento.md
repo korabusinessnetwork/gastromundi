@@ -38,9 +38,10 @@ até a primeira venda:
 
 A contratação não grava o estado do caixa, e para o banco isso é caixa fechado:
 a venda até passa, mas a retirada e o fechamento do dia são recusados. Por isso o
-quadro ocupa a Frente de Caixa até alguém abrir o caixa pela primeira vez, mesmo
-que o menu lateral ainda mostre o selo Aberto (a correção do menu está registrada
-em `specs/primeiros-passos.md`, ajuste 1 da revisão).
+sistema abre com o caixa fechado no estabelecimento novo (menu, Frente de Caixa,
+Painel e celular), e o quadro ocupa a Frente de Caixa até alguém abrir o caixa pela
+primeira vez. Quem já tem comanda esperando, ou já quer vender, não precisa chegar ao
+passo 4: o quadro diz quantas comandas esperam e traz o botão Abrir caixa.
 
 Cada passo se marca sozinho quando o dado existe, e só o próximo fica em
 destaque. O mesmo quadro aparece no Painel; com o caixa aberto, ele vira um

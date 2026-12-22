@@ -17,7 +17,7 @@ function guia(dados = {}, extra = {}) {
       situacao: "pode", temVenda: false, tenantId: "t1", currentUser: DONA, users: [DONA], produtos: [],
       modoConfirmado: false, modoPdv: "salao", equipePulada: false, caixaAberto: false, ...dados,
     }),
-    recolhido: false, alternarRecolhido: vi.fn(),
+    caixaAberto: dados.caixaAberto ?? false, recolhido: false, alternarRecolhido: vi.fn(),
     confirmarAtendimento: vi.fn(async () => ({ error: null })), pularEquipe: vi.fn(async () => ({ error: null })),
     parabens: false, aoMostrarParabens: vi.fn(), fecharParabens: vi.fn(),
     ...extra,
@@ -121,6 +121,56 @@ describe("PrimeirosPassos, o quadro", () => {
     await tocar("Nova comanda");
     expect(acoes["nova-comanda"]).toHaveBeenCalledTimes(1);
     expect(endereco).toBe("/aqui");
+  });
+
+  // Ajuste da revisão: com o caixa fechado, o quadro ocupa a Frente de Caixa. Quem
+  // já tem comanda esperando, ou já quer vender, não pode ficar sem o Abrir caixa.
+  describe("Abrir caixa fora da vez", () => {
+    const naFrente = (dados, extra = {}) => {
+      const acoes = { "abrir-caixa": vi.fn(), "nova-comanda": vi.fn() };
+      mostrar(<PrimeirosPassos guia={guia(dados)} acoes={acoes} {...extra} />);
+      return acoes;
+    };
+    const botoes = () => screen.getAllByRole("button").map((b) => b.textContent);
+
+    it("no primeiro passo, sem comanda, não aparece: ainda não há o que vender", () => {
+      naFrente({});
+      expect(botoes()).toEqual(["Recolher", "Cadastrar produtos"]);
+    });
+
+    it("depois do primeiro passo, fica à mão, e o destaque continua no próximo passo", async () => {
+      const acoes = naFrente({ produtos: [PRODUTO] });
+      expect(within(passoDaVez()).getByText("Dizer como é o atendimento")).toBeInTheDocument();
+      expect(within(passoDaVez()).queryByRole("button", { name: "Abrir caixa" })).toBeNull();
+      expect(screen.getByText("O caixa está fechado.")).toBeInTheDocument();
+      await tocar("Abrir caixa");
+      expect(acoes["abrir-caixa"]).toHaveBeenCalledTimes(1);
+    });
+
+    it("com comanda esperando, aparece até no primeiro passo e diz por quê", async () => {
+      const acoes = naFrente({}, { comandasAbertas: 1 });
+      expect(screen.getByText("Há 1 comanda aberta. Abra o caixa para receber.")).toBeInTheDocument();
+      await tocar("Abrir caixa");
+      expect(acoes["abrir-caixa"]).toHaveBeenCalledTimes(1);
+    });
+
+    it("no último passo o botão já é Abrir caixa: diz a comanda, sem repetir o botão", () => {
+      naFrente(PRONTO, { comandasAbertas: 2 });
+      expect(screen.getByText("Há 2 comandas abertas. Abra o caixa para receber.")).toBeInTheDocument();
+      expect(botoes()).toEqual(["Recolher", "Abrir caixa"]);
+    });
+
+    it("com o caixa aberto, não há o que abrir", () => {
+      naFrente({ produtos: [PRODUTO], caixaAberto: true }, { comandasAbertas: 1 });
+      expect(screen.queryByText(/comanda aberta/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Abrir caixa" })).toBeNull();
+    });
+
+    it("no Painel, que não abre o caixa, o quadro continua como era", () => {
+      mostrar(<PrimeirosPassos guia={guia({ produtos: [PRODUTO] })} />);
+      expect(screen.queryByText("O caixa está fechado.")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Abrir caixa" })).toBeNull();
+    });
   });
 
   it("recolhido, vira uma linha com o progresso e o próximo passo", () => {

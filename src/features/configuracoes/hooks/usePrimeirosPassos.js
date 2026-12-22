@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSessao, useOffline, useConfig, useCatalogo, useCaixa } from "@/context/AppContext";
 import { existeAlgumaVenda } from "@/features/caixa/dados/vendas";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
-import { listarProdutosDoGuia } from "@/features/configuracoes/dados/primeirosPassos";
+import { listarProdutosDoGuia, sessaoEhDoEstabelecimento } from "@/features/configuracoes/dados/primeirosPassos";
 import { caixaEstaAberto, montarPrimeirosPassos, situacaoDaConferencia, temProdutoParaVender } from "@/features/configuracoes/regras/primeirosPassos";
 import { vePendencias } from "@/features/configuracoes/regras/pendencias";
 import { useLS } from "@/utils/hooks";
@@ -10,6 +10,9 @@ import { lerCargoDoTokenLocal } from "@/utils/session";
 
 /** Quanto tempo os parabéns ficam na tela depois de aparecer. */
 const PARABENS_MS = 20 * 1000;
+
+/** Quanto a Frente de Caixa espera para saber se o caixa está aberto. Quem já vende não pode ficar preso nisso. */
+const DUVIDA_DO_CAIXA_MS = 4 * 1000;
 
 // O estabelecimento em que esta página já conferiu que não há venda. Vive fora
 // do gancho porque o guia aparece em duas telas: sem isto, ele piscaria a cada
@@ -20,6 +23,7 @@ let ultimaConferencia = null;
 /** Pergunta ao banco. Qualquer coisa que não seja uma resposta clara é "falhou". */
 async function conferir(tenantId) {
   try {
+    if (!(await sessaoEhDoEstabelecimento(tenantId))) return { tenantId, estado: "falhou" };
     const venda = await existeAlgumaVenda();
     if (typeof venda.data !== "boolean") return { tenantId, estado: "falhou" };
     if (venda.data) return { tenantId, estado: "com-venda" };
@@ -92,6 +96,18 @@ export function usePrimeirosPassos() {
 
   const verificando = situacao === "aguarde" || (situacao === "pode" && !daqui);
 
+  // ── O caixa em dúvida ────────────────────────────────────────────
+  // A leitura das vendas da abertura falhou e o banco nunca viu o caixa aberto:
+  // pode ser um estabelecimento novo ou um que já vende assim. Enquanto a
+  // conferência responde, a tela espera um pouco, sem afirmar nenhum dos dois.
+  const emDuvida = verificando && !!caixaNaTela && !caixaAberto;
+  const [duvidaVenceu, setDuvidaVenceu] = useState(false);
+  useEffect(() => {
+    if (!emDuvida) return undefined;
+    const t = setTimeout(() => setDuvidaVenceu(true), DUVIDA_DO_CAIXA_MS);
+    return () => clearTimeout(t);
+  }, [emDuvida]);
+
   // ── Recolher: neste aparelho e para este estabelecimento ─────────
   const [recolhidoEm, setRecolhidoEm] = useLS("gm:primeiros-passos:recolhido", null);
   const recolhido = tenantId !== null && recolhidoEm === tenantId;
@@ -113,10 +129,10 @@ export function usePrimeirosPassos() {
     ...guia,
     verificando,
     caixaAberto,
-    // Para quem vê o guia (ou ainda pode ver), o caixa fechado ocupa a tela com
-    // o jeito de abrir ali mesmo, inclusive o que nunca foi aberto. Quem já
-    // vende não passa por aqui.
-    caixaPorAbrir: (guia.mostra || verificando) && !caixaAberto,
+    // Quem vê o guia abre o caixa por ele, inclusive o que nunca foi aberto. Quem
+    // já vende não passa por aqui.
+    caixaPorAbrir: guia.mostra && !caixaAberto,
+    conferindoCaixa: emDuvida && !duvidaVenceu,
     recolhido,
     alternarRecolhido: () => setRecolhidoEm(recolhido ? null : tenantId),
     confirmarAtendimento: setModoPdv,

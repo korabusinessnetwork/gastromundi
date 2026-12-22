@@ -44,7 +44,7 @@ import PDVView from "@/features/pdv/desktop";
 
 const DONA = { id: 7, name: "Dona Teste", username: "dona", role: "admin", auth_id: "AUTH1", active: true, permissions: null };
 
-let banco; // tabela -> linhas, ou um Error para a leitura falhar
+let banco; // tabela -> linhas, um Error para a leitura falhar, ou uma função das colunas pedidas
 let semEquipe; // a lista da equipe falha, mas o login de quem entrou é lido
 let statusDaMensalidade; // o que o banco responde ao confirmar, ou um Error
 let ativaNoBanco; // o que as regras do banco usam para mostrar ou esconder as linhas
@@ -55,6 +55,15 @@ function entrarComo(cargo) {
   const token = tokenDe({ tenantId, cargo, authId: "AUTH1" });
   guardarTokenDeTeste(token);
   mockSupabase.auth.getSession.mockResolvedValue({ data: { session: { access_token: token, user: { id: "AUTH1", app_metadata: {} } } } });
+}
+
+/** O app abre com a sessão boa; dali em diante, a sessão é esta. */
+function sessaoDepoisDeAbrir(session) {
+  const abertura = mockBootstrapTenant.getMockImplementation();
+  mockBootstrapTenant.mockImplementation(async () => {
+    mockSupabase.auth.getSession.mockResolvedValue({ data: { session } });
+    return abertura();
+  });
 }
 
 beforeEach(() => {
@@ -69,11 +78,14 @@ beforeEach(() => {
   banco = { users: [DONA], config: [], products: [], vendas: [] };
   mockSupabase.from.mockImplementation((tabela) => {
     let um = false;
+    let colunas = "";
     const b = {};
     for (const m of ["select", "eq", "neq", "order", "limit", "gte", "lte", "not", "or", "range", "in", "insert", "update", "delete", "upsert"]) b[m] = vi.fn(() => b);
+    b.select = vi.fn((c) => { colunas = c; return b; });
     b.single = b.maybeSingle = vi.fn(() => { um = true; return b; });
     b.then = (ok, falha) => {
-      const linhas = tabela === "users" && semEquipe && !um ? new Error("sem resposta") : banco[tabela] ?? [];
+      const doBanco = typeof banco[tabela] === "function" ? banco[tabela](colunas) : banco[tabela];
+      const linhas = tabela === "users" && semEquipe && !um ? new Error("sem resposta") : doBanco ?? [];
       const r = linhas instanceof Error ? { data: null, error: { message: linhas.message } } : { data: um ? linhas[0] ?? null : linhas, error: null };
       return Promise.resolve(r).then(ok, falha);
     };
@@ -137,6 +149,10 @@ describe("Primeiros passos com o contexto de verdade", () => {
     ["a confirmação da mensalidade falhou, e o banco esconde as vendas", () => { statusDaMensalidade = new Error("sem resposta"); ativaNoBanco = false; }],
     ["o login do navegador não lê as vendas", () => entrarComo("garcom")],
     ["o login do navegador veio sem cargo, e o banco esconde as vendas", () => entrarComo(undefined)],
+    // Ajuste da revisão: depois de aberto, a sessão venceu e não renovou (as leituras
+    // vão como visitante e voltam vazias, sem erro), ou outra aba entrou em outro.
+    ["a sessão venceu e não renovou, e o banco esconde as vendas", () => sessaoDepoisDeAbrir(null)],
+    ["a sessão em uso passou a ser de outro estabelecimento", () => sessaoDepoisDeAbrir({ access_token: tokenDe({ tenantId: "t-outro", cargo: "admin" }) })],
   ])("%s: o guia não aparece em momento nenhum", async (_nome, preparar) => {
     preparar();
     const guia = await abrirOSistema();
@@ -145,9 +161,10 @@ describe("Primeiros passos com o contexto de verdade", () => {
   });
 });
 
-// Ajuste 1 da revisão: a contratação não grava a chave `caixa_aberto`, e o app
-// nasce com o caixa "aberto". Aqui a Frente de Caixa é a de verdade, porque foi na
-// junção dela com o contexto que o quadro sumia.
+// Ajuste 1 da revisão: a contratação não grava a chave `caixa_aberto`. Aqui a Frente
+// de Caixa é a de verdade, porque foi na junção dela com o contexto que o quadro
+// sumia. O menu, o cargo caixa e o celular estão em
+// src/app/CoordenacaoDaCarga.caixaNovo.test.jsx.
 describe("Frente de Caixa do estabelecimento recém-contratado, com o contexto de verdade", () => {
   async function abrirFrenteDeCaixa() {
     await act(async () => { render(<AppProvider><MemoryRouter><PDVView notify={vi.fn()} /></MemoryRouter></AppProvider>); });
@@ -179,9 +196,25 @@ describe("Frente de Caixa do estabelecimento recém-contratado, com o contexto d
     expect(screen.getByText("Fazer a primeira venda")).toBeInTheDocument();
   });
 
-  // Protege quem já opera assim. Quando a abertura do app passar a tratar a chave
-  // ausente como caixa fechado (ver "Ajuste 1 da revisão" em
-  // specs/primeiros-passos.md), este caso muda de propósito.
+  // Ajuste da revisão: a leitura das vendas da abertura falhou, e a do guia, logo
+  // depois, respondeu. É o caso em que a abertura não tem como dizer que é novo.
+  it.each([
+    ["nenhuma venda: o quadro, sem passar pela tela de vender", [], "Primeiros passos"],
+    ["só venda antiga: a tela de vender, sem passar por Caixa fechado", [{ id: "antiga" }], "Frente de Caixa"],
+  ])("as vendas não vieram na abertura e o banco responde depois, %s", async (_nome, vendas, titulo) => {
+    banco.vendas = (colunas) => (colunas === "id" ? vendas : new Error("sem resposta"));
+    const vistos = new Set();
+    const olho = new MutationObserver(() => {
+      for (const t of ["Primeiros passos", "Frente de Caixa", "Caixa fechado"]) if (screen.queryByText(t)) vistos.add(t);
+    });
+    olho.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await abrirFrenteDeCaixa();
+    olho.disconnect();
+    expect([...vistos]).toEqual([titulo]);
+  });
+
+  // Protege quem já opera assim. Tratar também este como caixa fechado é decisão do
+  // dono (ver "Ajuste da revisão" em specs/primeiros-passos.md).
   it("restaurante que já vende sem nunca ter aberto o caixa continua na tela de vender", async () => {
     banco.vendas = [{ id: "v1", total: 10, at: new Date().toISOString() }];
     await abrirFrenteDeCaixa();

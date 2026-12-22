@@ -5,7 +5,7 @@ import AvisoFaltaConfigurar from "@/features/configuracoes/desktop/AvisoFaltaCon
 import AvisoPrimeirosPassos from "@/features/configuracoes/desktop/AvisoPrimeirosPassos";
 
 // Cabeçalho da Frente de Caixa: título, saldo do dia, nova comanda, alertas e abas.
-export default function CabecalhoPdv({ tela, guia }) {
+export default function CabecalhoPdv({ tela, guia, abrirCaixa }) {
   const {
     mode, selected, cartItems, toast, barcodeInputOpen, setBarcodeInputOpen, barcodeValue, setBarcodeValue, barcodeFeedback, setBarcodeFeedback, caixaAberto, setShowNova, setNomeComanda, setConfirmCancelar, setConfirmCancelarMotivo, setShowSaldo, setSaldoSenha, setSaldoSenhaErro, setSaldoAutorizado, setSaldoSenhaVis, setShowCancelarComanda, setCancelarSenha, setCancelarSenhaErro, setCancelarErro, setCancelarMotivo, abrirTransferir, sz, isCel, emPainel, abertas, abrirEditarMesa, abrirClienteComanda, pedirVoltar, handleBarcodeScan,
   } = tela;
@@ -52,7 +52,11 @@ export default function CabecalhoPdv({ tela, guia }) {
                   primeira venda, dono e gerente veem o que falta configurar
                   sem sair do caixa. Um de cada vez, no mesmo lugar. */}
               {emPainel && guia.mostra && (
-                <AvisoPrimeirosPassos guia={guia} acoes={{ "nova-comanda": () => { setShowNova(true); setNomeComanda(""); } }} />
+                <AvisoPrimeirosPassos
+                  guia={guia}
+                  comandasAbertas={abertas.length}
+                  acoes={{ "abrir-caixa": abrirCaixa, "nova-comanda": () => { setShowNova(true); setNomeComanda(""); } }}
+                />
               )}
               {emPainel && !guia.mostra && !guia.verificando && <AvisoFaltaConfigurar />}
             </div>

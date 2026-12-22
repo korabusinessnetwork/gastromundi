@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LuChevronRight } from "react-icons/lu";
+import { NAO_DEU_PARA_SALVAR } from "@/features/configuracoes/regras/primeirosPassos";
 
 /** O botão do último passo quando a tela já é a Frente de Caixa. */
 const ROTULOS_DA_ACAO = { "abrir-caixa": "Abrir caixa", "nova-comanda": "Nova comanda" };
@@ -70,7 +71,7 @@ export default function PassoDaVez({ passo, numero, guia, acoes, aoEscolher }) {
         )}
 
         {falhou && (
-          <span role="alert" className="primeiros-passos__falha">Não deu para salvar agora. Confira a internet e toque de novo.</span>
+          <span role="alert" className="primeiros-passos__falha">{NAO_DEU_PARA_SALVAR}</span>
         )}
       </div>
     </li>

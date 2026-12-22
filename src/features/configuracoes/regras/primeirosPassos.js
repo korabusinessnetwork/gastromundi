@@ -11,6 +11,9 @@ import { assinaturaPermiteOperacao } from "@/features/assinatura/dados/assinatur
 import { ATENDIMENTOS } from "@/features/pdv/regras/modoPdv";
 import { vePendencias } from "./pendencias";
 
+/** O que o guia e as Configurações dizem quando o banco não gravou o ajuste. */
+export const NAO_DEU_PARA_SALVAR = "Não deu para salvar agora. Confira a internet e toque de novo.";
+
 /**
  * Dá para perguntar ao banco se já houve venda e acreditar no "não"?
  *
@@ -70,9 +73,11 @@ export function equipeCadastrada(users, currentUser) {
 /**
  * O caixa está mesmo aberto? A contratação não grava a chave `caixa_aberto`, e
  * sem ela o banco lê o caixa como fechado: a venda passa, mas a retirada e o
- * fechamento do dia são recusados. O app, sem a chave, começa com ele aberto.
- * Nunca aberto só vira aberto quando a sessão do caixa chega, por este aparelho
- * ou por outro.
+ * fechamento do dia são recusados. A abertura do app já trata como fechado o do
+ * estabelecimento sem venda (`CoordenacaoDaCarga.jsx`); isto protege o caso que
+ * ela não decide, o da leitura das vendas que falhou, em que a tela fica com ele
+ * aberto. Nunca aberto só vira aberto quando a sessão do caixa chega, por este
+ * aparelho ou por outro.
  *
  * @param {object} p
  * @param {boolean} p.caixaAberto - o que a tela sabe
@@ -81,6 +86,15 @@ export function equipeCadastrada(users, currentUser) {
  */
 export function caixaEstaAberto({ caixaAberto, caixaNuncaAberto, sessaoAbertaEm }) {
   return !!caixaAberto && !(caixaNuncaAberto && !sessaoAbertaEm);
+}
+
+/**
+ * O salão pode abrir comanda com o caixa fechado, e com ele fechado ninguém a vê
+ * na Frente de Caixa. A frase que avisa, ou `null` quando não há nenhuma.
+ */
+export function comandasEsperando(quantas) {
+  if (!quantas) return null;
+  return `Há ${quantas} ${quantas === 1 ? "comanda aberta" : "comandas abertas"}. Abra o caixa para receber.`;
 }
 
 /**

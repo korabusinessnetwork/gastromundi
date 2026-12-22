@@ -56,12 +56,15 @@
   overflow-y: auto;
   padding: 20px;
 }
-.pdv__lock--guia > :first-child { margin-top: auto; }
-.pdv__lock--guia > :last-child { margin-bottom: auto; }
 .pdv__lock-guia {
   width: 100%;
   max-width: 620px;
+  margin-top: auto;
 }
+/* Inteiro, o quadro é o que se centraliza; recolhido, é o par dele com o aviso.
+   Não depende de quem é o último da tela: a janela Abrir Caixa entra e sai. */
+.pdv__lock-guia--inteiro,
+.pdv__lock--guia > .pdv__lock-card { margin-bottom: auto; }
 
 .pdv__lock-card {
   display: flex;

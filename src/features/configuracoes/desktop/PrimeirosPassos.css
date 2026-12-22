@@ -91,7 +91,8 @@
 
 .primeiros-passos__acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .primeiros-passos__resolver,
-.primeiros-passos__pular {
+.primeiros-passos__pular,
+.primeiros-passos__abrir-caixa {
   min-height: 48px;
   padding: 0 18px;
   border-radius: 10px;
@@ -108,7 +109,8 @@
   background: var(--gm-accent);
   color: #fff;
 }
-.primeiros-passos__pular { border: 1px solid var(--gm-border); background: transparent; color: var(--gm-text); }
+.primeiros-passos__pular,
+.primeiros-passos__abrir-caixa { border: 1px solid var(--gm-border); background: transparent; color: var(--gm-text); }
 .primeiros-passos__pular:disabled,
 .primeiros-passos__opcao:disabled { cursor: wait; opacity: 0.7; }
 
@@ -131,6 +133,18 @@
 .primeiros-passos__opcao span { color: var(--gm-muted); font-size: var(--fs-sm); line-height: var(--lh-sm); }
 .primeiros-passos__opcao:hover:enabled { border-color: var(--gm-accent); }
 .primeiros-passos__falha { color: var(--gm-red); font-size: var(--fs-sm); line-height: var(--lh-sm); font-weight: 600; }
+
+/* Abrir o caixa antes da vez: à mão, sem disputar com o passo em destaque. */
+.primeiros-passos__caixa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 6px 12px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
 
 /* Recolhido: uma linha só, que abre no toque. */
 .primeiros-passos-linha {

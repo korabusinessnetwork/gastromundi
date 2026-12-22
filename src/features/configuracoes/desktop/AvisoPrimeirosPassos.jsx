@@ -7,10 +7,10 @@ import PrimeirosPassos from "./PrimeirosPassos";
  * cabeçalho com o progresso, que abre o quadro por cima só quando tocam. A
  * tela de vender não muda de lugar.
  */
-export default function AvisoPrimeirosPassos({ guia, acoes }) {
+export default function AvisoPrimeirosPassos({ guia, acoes, comandasAbertas }) {
   return (
     <BotaoComPainel Icone={LuListChecks} tom="convite" rotulo={`Primeiros passos, ${guia.feitos} de ${guia.total}`}>
-      {(fechar) => <PrimeirosPassos guia={guia} acoes={acoes} noPainel aoEscolher={fechar} />}
+      {(fechar) => <PrimeirosPassos guia={guia} acoes={acoes} comandasAbertas={comandasAbertas} noPainel aoEscolher={fechar} />}
     </BotaoComPainel>
   );
 }

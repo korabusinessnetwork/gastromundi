@@ -419,7 +419,19 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         const sessao = configData.find(c => c.key === "sessao_aberta_em");
         if (fundo)   cargaCaixa.definirFundo(Number(fundo.value));
         if (caixa)   cargaCaixa.definirCaixaAberto(caixa.value === true || caixa.value === "true");
-        if (sessao?.value) cargaCaixa.definirSessaoAbertaEm(sessao.value);
+        // Rodada 234: a contratação não grava `caixa_aberto`, e sem a chave o banco
+        // lê o caixa como fechado. Estabelecimento novo, sem venda nos 90 dias, abre
+        // com ele fechado. Quem já vende sem nunca ter aberto o caixa segue como
+        // estava (decisão do dono, em specs/primeiros-passos.md). Só a lista vazia
+        // de quem pode ver as vendas conta: a leitura que falhou não veio (null), e
+        // o garçom e a sessão que o banco não reconhece recebem tudo vazio, sem erro.
+        else if (
+          salesData?.length === 0
+          && tenantData?.id === tenantIdRef.current
+          && ["caixa", "gerente", "admin"].includes(lerCargoDoTokenLocal(tenantIdRef.current))
+        ) cargaCaixa.definirCaixaAberto(false);
+        // Escrita também sem a chave: a sessão do login anterior, na mesma aba, não fica.
+        cargaCaixa.definirSessaoAbertaEm(sessao?.value || null);
         copiaCaixa.caixaCarregado(tenantIdRef.current);
         cargaConfig.hidratarDaCarga(configData);
       }

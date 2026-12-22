@@ -14,7 +14,11 @@ vi.mock("@/features/assinatura/dados/assinatura", async () => ({
   assinaturaAtivaNoBanco: () => assinaturaAtivaNoBanco(),
 }));
 const listarProdutosDoGuia = vi.fn();
-vi.mock("@/features/configuracoes/dados/primeirosPassos", () => ({ listarProdutosDoGuia: () => listarProdutosDoGuia() }));
+const sessaoEhDoEstabelecimento = vi.fn();
+vi.mock("@/features/configuracoes/dados/primeirosPassos", () => ({
+  listarProdutosDoGuia: () => listarProdutosDoGuia(),
+  sessaoEhDoEstabelecimento: (id) => sessaoEhDoEstabelecimento(id),
+}));
 
 import { guardarTokenDeTeste, tokenDe } from "@/test/sessaoDeTeste";
 import { setAppMock } from "@/test/mockApp";
@@ -22,6 +26,8 @@ import { usePrimeirosPassos } from "./usePrimeirosPassos";
 
 const DONA = { id: 1, name: "Ana", role: "admin", permissions: { pdv: true, produtos: true, configuracoes: true } };
 const VENDA = { id: "v1", total: 10 };
+/** A tela tem o caixa como aberto, e o banco nunca o viu aberto: a leitura das vendas da abertura falhou. */
+const NUNCA_ABERTO = { caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null };
 
 // O gancho lembra, enquanto a página está aberta, do estabelecimento que já
 // conferiu. Um estabelecimento por teste deixa cada um começar do zero.
@@ -54,6 +60,7 @@ beforeEach(() => {
   existeAlgumaVenda.mockReset().mockResolvedValue({ data: false, error: null });
   assinaturaAtivaNoBanco.mockReset().mockResolvedValue({ data: true, error: null });
   listarProdutosDoGuia.mockReset().mockResolvedValue({ data: [], error: null });
+  sessaoEhDoEstabelecimento.mockReset().mockImplementation(async (id) => id === tenantId);
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -92,6 +99,9 @@ describe("usePrimeirosPassos, quando o guia aparece", () => {
     // Ajuste 1 da revisão: com a mensalidade bloqueada, o banco esconde as vendas sem dar erro.
     ["o banco diz que a mensalidade está bloqueada", () => assinaturaAtivaNoBanco.mockResolvedValue({ data: false, error: null })],
     ["o banco não respondeu sobre a mensalidade", () => assinaturaAtivaNoBanco.mockResolvedValue({ data: null, error: { message: "Failed to fetch" } })],
+    // Ajuste da revisão: sem sessão valendo, o banco responde como a um visitante, com tudo vazio.
+    ["a sessão em uso não é mais deste estabelecimento", () => sessaoEhDoEstabelecimento.mockResolvedValue(false)],
+    ["não deu para conferir a sessão", () => sessaoEhDoEstabelecimento.mockRejectedValue(new Error("rede"))],
     ["a leitura do cardápio voltou com erro", () => listarProdutosDoGuia.mockResolvedValue({ data: null, error: { message: "Failed to fetch" } })],
   ])("%s: não mostra, e o Falta configurar volta ao lugar", async (_nome, preparar) => {
     preparar();
@@ -122,7 +132,7 @@ describe("usePrimeirosPassos, quando o guia aparece", () => {
   // Ajuste 1 da revisão: o app nasce com o caixa "aberto", e no estabelecimento
   // novo ninguém abriu o caixa ainda. O guia não pode afirmar o contrário.
   it("caixa que nunca foi aberto está por abrir, mesmo com a tela dizendo aberto", async () => {
-    const tela = await abrir({ caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null });
+    const tela = await abrir(NUNCA_ABERTO);
     const venda = () => tela.result.current.passos.find((p) => p.chave === "venda");
     expect(tela.result.current).toMatchObject({ mostra: true, caixaAberto: false, caixaPorAbrir: true });
     expect(venda()).toMatchObject({ titulo: "Abrir o caixa e fazer a primeira venda", acao: "abrir-caixa" });
@@ -132,14 +142,34 @@ describe("usePrimeirosPassos, quando o guia aparece", () => {
     expect(venda()).toMatchObject({ titulo: "Fazer a primeira venda", acao: "nova-comanda" });
   });
 
-  it("enquanto confere, o caixa que nunca foi aberto já está por abrir, para a tela não trocar no meio", async () => {
+  // Ajuste da revisão: a tela tem o caixa como aberto e o banco como fechado. Até
+  // saber se é um estabelecimento novo, o guia não afirma nem um nem outro.
+  it("enquanto confere, o caixa que nunca foi aberto está em dúvida, e não fechado", async () => {
+    let responder;
+    existeAlgumaVenda.mockReturnValue(new Promise((ok) => { responder = ok; }));
+    const { result } = await abrir(NUNCA_ABERTO);
+    expect(result.current).toMatchObject({ mostra: false, verificando: true, conferindoCaixa: true, caixaPorAbrir: false });
+    await act(async () => { responder({ data: true, error: null }); });
+    expect(result.current).toMatchObject({ mostra: false, conferindoCaixa: false, caixaPorAbrir: false });
+  });
+
+  it("a dúvida tem prazo: o banco que não responde não segura a tela de vender", async () => {
+    vi.useFakeTimers();
     existeAlgumaVenda.mockReturnValue(new Promise(() => {}));
-    const { result } = await abrir({ caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null });
-    expect(result.current).toMatchObject({ mostra: false, verificando: true, caixaPorAbrir: true });
+    const { result } = await abrir(NUNCA_ABERTO);
+    expect(result.current.conferindoCaixa).toBe(true);
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(result.current).toMatchObject({ mostra: false, verificando: true, conferindoCaixa: false });
+  });
+
+  it("caixa fechado de verdade não é dúvida: não espera a conferência para dizer", async () => {
+    existeAlgumaVenda.mockReturnValue(new Promise(() => {}));
+    const { result } = await abrir({ caixaAberto: false });
+    expect(result.current).toMatchObject({ verificando: true, conferindoCaixa: false });
   });
 
   it("restaurante que já vende sem nunca ter aberto o caixa continua como antes", async () => {
-    const { result } = await abrir({ caixaAberto: true, caixaNuncaAberto: true, sessaoAbertaEm: null, sales: [VENDA] });
+    const { result } = await abrir({ ...NUNCA_ABERTO, sales: [VENDA] });
     expect(result.current).toMatchObject({ mostra: false, caixaPorAbrir: false });
   });
 
