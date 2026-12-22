@@ -2,7 +2,7 @@
 // em que coluna, e a soma do que há para fazer.
 import { describe, it, expect } from "vitest";
 import {
-  chaveDoItem, quantidadeDoItem, rodadasDaComanda, porSituacao, totalAFazer, escolhasNoTexto, horaDaChegada, nomeDaRodada,
+  chaveDoItem, quantidadeDoItem, rodadasDaComanda, comARodada, porSituacao, totalAFazer, escolhasNoTexto, horaDaChegada, nomeDaRodada,
 } from "./rodadas";
 
 const T = (hhmm) => `2026-12-22T${hhmm}:00.000Z`;
@@ -96,10 +96,67 @@ describe("rodadasDaComanda", () => {
     expect(rodadasDaComanda(comanda({ status_cozinha: null, cozinha_rodadas }))[0].status_cozinha).toBe("aguardando");
   });
 
+  describe("o que o cadastro diz que não vai para a cozinha preparar", () => {
+    const chopp = (uid, campos = {}) => ({ uid, id: 90, name: "Chopp", qty: 1, produzivel: false, ...campos });
+
+    it("lançado depois, não vira cartão nem muda a coluna da comanda", () => {
+      const rodadas = rodadasDaComanda(comanda({
+        items: [HAMBURGUER, ...[1, 2, 3, 4].map((n) => chopp(`z${n}`, { launched_at: T(`21:0${n}`) }))],
+        cozinha_rodadas: [rodada(1, "pronto", { a: 1 })],
+      }));
+      expect(rodadas.map((r) => [r.status_cozinha, r.items])).toEqual([["pronto", [HAMBURGUER]]]);
+    });
+
+    it("lançado junto com o prato, aparece no cartão dele, e só ali", () => {
+      const junto = chopp("z1", { launched_at: BATATA.launched_at });
+      const rodadas = rodadasDaComanda(comanda({
+        items: [HAMBURGUER, junto, BATATA],
+        cozinha_rodadas: [rodada(1, "pronto", { a: 1, b: 1 }), rodada(2, "aguardando", { b: 1 })],
+      }));
+      expect(rodadas.map((r) => r.items.map((i) => i.name))).toEqual([["Hambúrguer da casa", "Batata frita", "Chopp"], ["Batata frita"]]);
+    });
+
+    it("sem hora de lançamento em nenhum dos dois, vai no cartão do prato que também não tem", () => {
+      const rodadas = rodadasDaComanda(comanda({
+        items: [{ name: "Prato", qty: 1 }, chopp(undefined), { ...BATATA }],
+        cozinha_rodadas: [rodada(1, "pronto", { b: 2 }), rodada(2, "aguardando", { "#0": 1 })],
+      }));
+      expect(rodadas.map((r) => r.items.map((i) => i.name))).toEqual([["Batata frita"], ["Prato", "Chopp"]]);
+    });
+
+    it("a comanda só de bebida não tem cartão; sem as rodadas no banco, tem, como antes", () => {
+      expect(rodadasDaComanda(comanda({ items: [chopp("z1")], cozinha_rodadas: [] }))).toEqual([]);
+      expect(rodadasDaComanda(comanda({ items: [chopp("z1")] }))).toHaveLength(1);
+    });
+  });
+
   it("comanda vazia, ou só com cancelados, não vira cartão", () => {
     expect(rodadasDaComanda(comanda({ items: [] }))).toEqual([]);
     expect(rodadasDaComanda(comanda({ items: [{ ...BATATA, cancelado: true }] }))).toEqual([]);
     expect(rodadasDaComanda(comanda({ items: null, cozinha_rodadas: [] }))).toEqual([]);
+  });
+});
+
+describe("comARodada: a resposta do avanço na lista que está na tela", () => {
+  const naTela = [rodada(1, "aguardando", { a: 1 }), rodada(2, "em_preparo", { b: 2 })];
+  const resposta = [rodada(1, "em_preparo", { a: 1 }), rodada(2, "aguardando", { b: 2 })];
+
+  it("troca só a rodada tocada: a outra pode ter mudado depois da resposta sair do banco", () => {
+    expect(comARodada(naTela, resposta, 1, "aguardando").sort((a, b) => a.n - b.n)).toEqual([resposta[0], naTela[1]]);
+  });
+
+  it("não troca a tocada que já mudou na tela depois do toque", () => {
+    const pronta = [rodada(1, "pronto", { a: 1 }), naTela[1]];
+    expect(comARodada(pronta, resposta, 1, "aguardando")).toEqual(pronta);
+  });
+
+  it("a que a tela mostrava sem estar no banco passa a existir", () => {
+    expect(comARodada([naTela[0]], [naTela[0], rodada(2, "em_preparo", { b: 2 })], 2, "aguardando")).toHaveLength(2);
+    expect(comARodada(null, [rodada(1, "em_preparo", { a: 1 })], 1, "aguardando")).toHaveLength(1);
+  });
+
+  it("a que o banco não devolveu fica como estava", () => {
+    expect(comARodada(naTela, [], 1, "aguardando")).toEqual(naTela);
   });
 });
 

@@ -27,19 +27,29 @@ export function quantidadeDoItem(item) {
   return Number.isFinite(qtd) && qtd >= 0 ? qtd : 1;
 }
 
+/** O cadastro do produto diz se ele "Vai para a cozinha preparar". Sem a resposta, vai. */
+export function vaiParaCozinha(item) {
+  return item?.produzivel !== false;
+}
+
 /**
  * Os cartões de uma comanda, na ordem das rodadas. Cada um traz só os itens
  * dela, com a quantidade dela; item cancelado e rodada sem item não aparecem.
  *
  * O que nenhuma rodada tem aparece em Aguardando com o próximo número, o mesmo
  * que o banco dá quando a cozinha avança: item sem rodada nunca some da tela.
+ *
+ * O que não vai para a cozinha preparar não é rodada, nem no banco: o chopp
+ * lançado depois não vira cartão. O que foi lançado junto com um prato aparece no
+ * cartão dele, para quem monta a bandeja.
+ *
  * Sem as rodadas no banco (antes da migration), é um cartão por comanda.
  */
 export function rodadasDaComanda(comanda) {
-  const ativos = (Array.isArray(comanda?.items) ? comanda.items : [])
+  const naComanda = (Array.isArray(comanda?.items) ? comanda.items : [])
     .map((item, i) => ({ item, chave: chaveDoItem(item, i), resta: quantidadeDoItem(item) }))
     .filter(({ item, resta }) => item && !item.cancelado && resta > 0);
-  if (ativos.length === 0) return [];
+  if (naComanda.length === 0) return [];
 
   const cartao = (n, campos, items, porRodada = true) => ({
     ...comanda, em_preparo_em: null, pronto_em: null, ...campos, items, n, chave: `${comanda.id}:${n}`, porRodada,
@@ -48,8 +58,9 @@ export function rodadasDaComanda(comanda) {
 
   if (!Array.isArray(comanda.cozinha_rodadas)) {
     const { status_cozinha, em_preparo_em = null, pronto_em = null } = comanda;
-    return [cartao(1, { status_cozinha: status_cozinha ?? "aguardando", em_preparo_em, pronto_em }, ativos.map(({ item }) => item), false)];
+    return [cartao(1, { status_cozinha: status_cozinha ?? "aguardando", em_preparo_em, pronto_em }, naComanda.map(({ item }) => item), false)];
   }
+  const ativos = naComanda.filter(({ item }) => vaiParaCozinha(item));
 
   // Quando a comanda tem menos do que as rodadas guardam (cancelaram agora), a
   // mais adiantada fica com o item primeiro, como no banco.
@@ -78,7 +89,27 @@ export function rodadasDaComanda(comanda) {
     const chegou = semRodada.map(({ item }) => item.launched_at).filter(Boolean).sort().at(-1) ?? comanda.created_at;
     cartoes.push(cartao(n, { status_cozinha: "aguardando", created_at: chegou }, semRodada.map(({ item, resta }) => itemCom(item, resta))));
   }
+
+  for (const { item } of naComanda) {
+    if (vaiParaCozinha(item)) continue;
+    const mesmoLancamento = (outro) => vaiParaCozinha(outro) && (outro.launched_at ?? null) === (item.launched_at ?? null);
+    cartoes.find(({ items }) => items.some(mesmoLancamento))?.items.push(item);
+  }
   return cartoes;
+}
+
+/**
+ * As rodadas da tela depois da resposta de um avanço. Só a rodada tocada (`n`)
+ * vem da resposta, e só se ela ainda está como quem tocou viu (`vista`): com a
+ * rede lenta, o tempo real pode ter trazido antes o que outra estação fez depois,
+ * e a resposta inteira desfaria isso na tela.
+ */
+export function comARodada(naTela, doBanco, n, vista) {
+  const rodadas = naTela ?? [];
+  const tocada = rodadas.find((r) => r.n === n);
+  const nova = doBanco.find((r) => r.n === n);
+  if (!nova || (tocada && tocada.situacao !== vista)) return rodadas;
+  return [...rodadas.filter((r) => r !== tocada), nova];
 }
 
 /** "2ª rodada". A primeira é o pedido da mesa, e não precisa de nome. */
@@ -158,7 +189,7 @@ export function totalAFazer(rodadas) {
   for (const { status_cozinha, items } of rodadas) {
     if (status_cozinha === "pronto") continue;
     for (const item of items) {
-      if (item.produzivel === false) continue;
+      if (!vaiParaCozinha(item)) continue;
       const chave = chaveNaSoma(item);
       const produto = produtos.get(chave) ?? { chave, nome: String(item.name ?? ""), qtd: 0, detalhes: new Map() };
       const qtd = quantidadeDoItem(item);

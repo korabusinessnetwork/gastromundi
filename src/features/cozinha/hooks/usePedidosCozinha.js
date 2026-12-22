@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { listarPedidosCozinha } from "@/features/cozinha/dados/cozinha";
+import { comARodada } from "@/features/cozinha/regras/rodadas";
 import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
 
 /**
@@ -12,7 +13,7 @@ import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
  * tela de cozinha vazia e simplesmente para de produzir. Painel vazio e
  * painel quebrado precisam ser distinguíveis a metros de distância.
  * Expõe `recarregar` para o cozinheiro tentar de novo sem sair da tela, e
- * `guardarRodadas` para a resposta de um avanço aparecer sem esperar o tempo real.
+ * `guardarRodada` para a resposta de um avanço aparecer sem esperar o tempo real.
  *
  * @param {string|null|undefined} tenantId - o estabelecimento aberto, para a lista vazia ter prova
  */
@@ -69,9 +70,12 @@ export function usePedidosCozinha(tenantId) {
     });
   }, []);
 
-  const guardarRodadas = useCallback((id, cozinha_rodadas) => {
-    setPedidos(prev => prev.map(p => (p.id === id ? { ...p, cozinha_rodadas } : p)));
+  /** `rodada` é o cartão tocado, com a situação que a tela mostrava. */
+  const guardarRodada = useCallback((rodada, doBanco) => {
+    setPedidos(prev => prev.map(p => (p.id === rodada.id
+      ? { ...p, cozinha_rodadas: comARodada(p.cozinha_rodadas, doBanco, rodada.n, rodada.status_cozinha) }
+      : p)));
   }, []);
 
-  return { pedidos, loading, erro, recarregar, guardarRodadas };
+  return { pedidos, loading, erro, recarregar, guardarRodada };
 }

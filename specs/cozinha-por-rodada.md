@@ -19,6 +19,8 @@ O que muda:
   que está pronto, um passo por vez.
 - **Total a fazer**, no topo: a soma por produto do que está na fila e em preparo de todas as comandas, o maior
   primeiro, com quantos de cada escolha embaixo.
+- **O que não vai para a cozinha preparar não vira cartão** (ajuste 1). A bebida lançada junto com o prato aparece no
+  cartão dele.
 - **A escolha aparece no cartão** ("Marguerita, Quatro queijos"), que só mostrava a quantidade, o nome e a observação.
 - Vale igual no computador, no tablet e no celular, com o estado num gancho só (`usePainelDaCozinha`).
 
@@ -56,11 +58,18 @@ O que muda:
 5. **Custo no lançamento**: medido no Postgres local, de 0,7 ms para 2,2 ms com 50 comandas abertas de 10 itens, e de
    1,2 ms para 7 ms no extremo de 300 comandas de 30 itens. A primeira versão levava 22 ms, quase tudo a compilação da
    consulta (JIT); os gatilhos rodam com `jit = off`.
-6. **Item transferido leva a situação dele.** A transferência copia o item com uid novo e o mesmo `launched_at`, e grava
-   o destino antes da origem: o gatilho acha a cópia exata na outra comanda aberta do mesmo estabelecimento e herda a
-   situação e as horas. Quando o destino já tinha o produto, o app só soma na quantidade, sem dizer de onde veio: o que
-   entrou vira rodada própria com a situação **menos adiantada** entre as outras comandas com aquele produto e aquela
-   escolha. Assim nada que falta fazer fica escondido; o preço é um prato pronto poder reaparecer na fila (resíduo 1).
+6. **Item transferido leva a situação dele** (reescrita no ajuste 1). A transferência grava o destino antes da origem,
+   então o que entrou ainda está na outra comanda aberta do mesmo estabelecimento, e o gatilho lê a situação dali. O app
+   soma na mesma linha do destino o que veio de lançamentos diferentes, então a quantidade que entra não é comparada com
+   a de uma linha só: ela é completada com as **unidades menos adiantadas primeiro**. De onde elas podem vir:
+   - quantidade que subiu num item que já estava no destino: as linhas do mesmo item em todas as outras comandas;
+   - item novo com `launched_at`: a comanda que tem a cópia exata dele. Na comanda que nasce (o app não soma) e quando
+     entrou uma unidade só, a própria linha copiada; senão, todas as linhas do mesmo item naquela comanda;
+   - o que sobrar, e o que não tem origem, é Aguardando, chegando agora.
+
+   "Mesmo item" é a comparação do app (`mesmoItemDeVenda`: produto, combo e escolhas em qualquer ordem), porque é ela que
+   decide o que é somado. Assim nada que falta fazer fica escondido; o preço é um prato pronto poder reaparecer na fila
+   (resíduo 1).
 7. **`status_cozinha`, `em_preparo_em` e `pronto_em` viram o resumo**, a rodada menos adiantada. Quem os lê, procurado em
    todo o repositório: `src/features/cozinha`, a lista de colunas em `src/app/CoordenacaoDaCarga.jsx` (só carrega, nada
    usa) e a cópia em `comandas_arquivadas`. O Palm, a Ponte (`ponte/`), o Kora Printer (`printer/`), o Jarvas e o
@@ -116,7 +125,8 @@ cozinha usa e os números grandes que se leem de longe.
    bloco 5 do cenário 141 (com `cancelar_itens_comanda` e a senha do gerente); "item cancelado sai do cartão" em
    `rodadas.test.js`.
 7. Item transferido leva a situação, para comanda nova e para a que já tinha o produto, sem esconder o que falta fazer e
-   sem olhar outro estabelecimento. Prova: bloco 6 do cenário 141.
+   sem olhar outro estabelecimento, também quando o app soma lançamentos diferentes numa linha só (critérios 17 a 19).
+   Prova: bloco 6 do cenário 141.
 8. O pedido do delivery e a comanda antiga, sem uid nos itens, avançam e continuam onde estavam quando o app dá uid aos
    itens. Prova: bloco 7 do cenário 141 (com `criar_pedido_delivery`).
 9. O pedido lançado sem internet conta da hora em que chegou, e o reenvio não mexe no que a cozinha já começou. Prova:
@@ -135,6 +145,25 @@ cozinha usa e os números grandes que se leem de longe.
     cenário 141; "a comanda paga com item em preparo sai do painel".
 16. Toda recusa vira uma frase que diz o que fazer, e o botão volta. Prova: "a recusa ... vira uma frase", cinco casos nas
     duas telas.
+
+Do ajuste 1 da revisão:
+
+17. Juntar ou transferir o mesmo produto pedido em mais de um lançamento nunca faz aparecer pronto o que falta fazer, nem
+    com outra mesa, alheia, com o produto pronto, e nem quando a origem ficou sem rodada. Prova: bloco 6 do cenário 141
+    ("juntar a mesa inteira", "dois por fazer, de dois lançamentos", "um pronto e um por fazer somados numa linha nova",
+    "o item que está sem rodada na origem"); "o que falta fazer nunca fica escondido" na guarda.
+18. O que está pronto e foi pedido em mais de um lançamento chega pronto, na comanda que não tinha o produto e na que já
+    tinha, e não volta para o total a fazer. Prova: bloco 6 do cenário 141 ("dois prontos, de dois lançamentos", "na
+    comanda nova, cada linha chega como estava", "um hambúrguer pronto que vai sozinho").
+19. O item é o mesmo quando o app o soma: escolhas em outra ordem, nome e preço que mudaram no cadastro. Prova: bloco 6 do
+    cenário 141 ("a pizza com os mesmos sabores em outra ordem").
+20. O que não vai para a cozinha preparar não vira cartão, não entra no número da rodada nem segura `status_cozinha`; a
+    comanda só de bebida não aparece na cozinha e não fica presa na aba antiga. A bebida lançada junto com o prato aparece
+    no cartão dele. Prova: bloco 12 do cenário 141; "a bebida que não vai para a cozinha preparar não enche a fila" e "a
+    bebida lançada junto com o prato", nas duas telas; "o que o cadastro diz que não vai para a cozinha preparar" em
+    `rodadas.test.js`.
+21. A resposta de um avanço que demora não desfaz na tela o que outra estação mudou enquanto isso. Prova: "a resposta que
+    demora", nas duas telas; "comARodada" em `rodadas.test.js`.
 
 ## 6. Edge cases
 - **Comanda que muda de número**: o app não troca o número de uma comanda aberta. A rodada é da comanda pelo id e o
@@ -162,10 +191,14 @@ cozinha usa e os números grandes que se leem de longe.
    (`pending_cozinha_1_so_pelo_banco` e `pending_cozinha_2_rodadas`) e pôr `cozinha_rodadas` em nulo.
 
 ## 8. Resíduos
-1. **Prato pronto pode voltar à fila numa transferência.** Só quando o destino já tem o mesmo produto e uma terceira
-   comanda tem o mesmo produto ainda por fazer: o app soma na quantidade sem dizer a origem. Correção sugerida, no
-   território do PDV: a transferência gravar no item a comanda de onde ele veio (ou criar linha própria no destino, em
-   vez de somar), em `src/features/pdv/acoesTransferencia.js`.
+1. **Prato pronto pode voltar à fila numa transferência**, quando não dá para saber de onde veio a unidade. Dois casos:
+   - o destino já tem o mesmo produto, e alguma outra comanda (a de origem ou uma terceira) tem esse produto por fazer;
+   - o destino não tem, e foram duas ou mais unidades de um produto que a origem pediu em mais de um lançamento, sobrando
+     lá uma parte por fazer.
+
+   Nunca volta mais do que o que falta fazer nas outras comandas, e juntar a mesa inteira chega certo se nenhuma outra
+   tiver o produto por fazer. Correção sugerida, no território do PDV: a transferência gravar no item a comanda de onde
+   ele veio, ou criar linha própria no destino em vez de somar, em `src/features/pdv/acoesTransferencia.js`.
 2. **A coluna Pronto tem um cartão por rodada até a conta fechar.** O mais recente vem primeiro, então os antigos ficam
    embaixo. Se incomodar, a próxima versão pode recolher o que está pronto há mais de um tempo.
 3. **Quem tem login e não tem a permissão Cozinha ainda consegue, pela API, trocar um item da comanda por outro igual**
@@ -175,6 +208,18 @@ cozinha usa e os números grandes que se leem de longe.
 5. **A mensagem do banco para cadastro desligado** fala em "avisar que um produto acabou", porque é a
    `cozinha_quem_avisa` da rodada 231. A tela troca por "Seu usuário não pode mexer nos pedidos da cozinha. Fale com o
    gerente.". Vale deixar o texto do banco geral quando aquela função for mexida.
+6. **Transferência desfeita pela metade pode deixar pronto o prato que estava na fila.** Se a gravação da origem falha, o
+   app devolve a quantidade antiga ao destino, e a que cai sai da rodada menos adiantada. Com um por fazer no destino e
+   um pronto que chegou e voltou, fica o pronto. Depende de falha na segunda gravação. Tirar primeiro o que chegou por
+   transferência resolveria este caso e estragaria o cancelamento de verdade, que deve tirar o que ainda não foi feito.
+   A causa é a do resíduo 1, e a correção também.
+7. **O item pronto sem `launched_at` transferido para comanda nova volta para Aguardando**: o do delivery, o lançado na
+   tela de fechar a conta e o da comanda antiga. Procurar a cópia exata sem a hora do lançamento faria o contrário, que é
+   pior: um pedido igual ao de outra comanda pronta nasceria pronto, sem ninguém ter preparado.
+8. **O produto com escolha e o item do delivery não guardam "Vai para a cozinha preparar"**
+   (`montarItemProdutoEscolhas`, em `src/features/cardapio/regras/combos.js`, e `criar_pedido_delivery`), então a bebida
+   que pede sabor continua virando cartão, e já saía na via de produção. É anterior a esta rodada e está fora do
+   território dela.
 
 ## Resultado do build (2026-12-22)
 - 81 testes novos: 23 das regras, 45 das telas e 13 da guarda do SQL. Vistos falhando antes: o defeito, no banco sem a
@@ -183,3 +228,31 @@ cozinha usa e os números grandes que se leem de longe.
 - `npm run lint` sem erro nem aviso. Suíte inteira: 633 arquivos, 10022 testes, todos passando. `npm run build` limpo.
 - Cenários de banco: 2222 conferências, 0 falhas; 75 delas no cenário 141, mais a reaplicação da migration.
 - Conferido por imagem em 1366 x 768, 1024 x 768 e 390 x 844, no tema escuro, com três comandas e cinco rodadas.
+
+## Ajuste 1 da revisão (2026-12-22)
+Os três pontos obrigatórios foram confirmados no banco antes de mexer; os da transferência, também com o
+`acoesTransferencia.js` de verdade.
+
+- **Prato que ninguém preparou aparecia pronto, e prato servido voltava para a fila** (crítico e importante). A busca da
+  origem exigia uma linha com quantidade igual ou maior que a que entrou, e o app soma linhas. Corrigido pela decisão 6.
+  A revisão sugeriu levar tudo na situação menos adiantada; fui além e reparti por unidade, porque com três prontos e um
+  por fazer a mesa inteira voltaria para a fila. Na comanda que nasce a revisão sugeriu a mesma regra do destino que já
+  existe; ali o app não soma, então vale a linha copiada, e o pronto não volta por causa do que falta.
+- **Prova por sorteio**, além dos casos escritos: 4800 transferências sorteadas (1 a 3 lançamentos por mesa, linhas
+  divididas entre rodadas, escolhas fora de ordem, produto renomeado, terceira mesa), feitas pelo código do app contra o
+  banco. Em nenhuma o que faltava fazer diminuiu ou sumiu item; com a versão anterior, 600 transferências esconderam 12
+  produtos por fazer. A situação ficou exata em 94 de cada 100 comparações, contra 85 antes. O resto voltou para a fila a
+  mais, pelo resíduo 1 ou por duas linhas idênticas no mesmo lançamento, que o sorteio cria e o app junta no carrinho.
+- **Cartão novo na fila a cada bebida** (importante). O item com `produzivel = false` não entra mais nas rodadas, no banco
+  e na tela. Fora das rodadas, e não só escondido na tela, para o número da rodada não pular ("6ª rodada" sem a cozinha
+  ter visto as outras) e para `status_cozinha` não esperar por ele.
+- **Resposta que demora** (menor): corrigido com `comARodada`, que troca só a rodada tocada, e só se ela ainda está como
+  quem tocou viu.
+- **Transferência desfeita e item sem `launched_at`** (menores): resíduos 6 e 7, com o motivo.
+- Custo medido de novo no Postgres local: lançar continua em 2,3 ms com 50 comandas de 10 itens e 5,5 ms com 300 de 30;
+  transferir dez linhas somando caiu de 49 para 21 ms.
+- 16 testes novos no app (8 das regras, 6 das telas, 2 da guarda do SQL) e 16 conferências novas no cenário 141, que
+  agora tem 91. Vistos falhando antes: os casos da transferência, da bebida e da resposta que demora, contra a versão
+  anterior da migration e das telas; os dois da guarda foram escritos depois da migration.
+- `npm run lint` sem erro nem aviso. Suíte inteira: 633 arquivos, 10038 testes, todos passando. `npm run build` limpo.
+  Cenários de banco: 2238 conferências, 0 falhas, com a reaplicação da migration.

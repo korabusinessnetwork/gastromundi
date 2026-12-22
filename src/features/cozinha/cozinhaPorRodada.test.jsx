@@ -202,6 +202,24 @@ describe.each(Object.entries(TELAS))("cozinha por rodada no %s", (_onde, { abrir
     expect(screen.queryByRole("region", { name: "Total a fazer" })).not.toBeInTheDocument();
   });
 
+  it("a bebida que não vai para a cozinha preparar não enche a fila: cada chopp lançado depois não é um cartão", async () => {
+    const chopes = [1, 2, 3, 4].map((n) => ({ uid: `z${n}`, id: 90, name: "Chopp", qty: 1, produzivel: false, launched_at: haMin(20 - n) }));
+    await abrirCom(comanda({ items: [HAMBURGUER, ...chopes], cozinha_rodadas: [PRONTA] }));
+    expect(await cartoesEm("Aguardando")).toHaveLength(0);
+    expect(await cartoesEm("Em Preparo")).toHaveLength(0);
+    expect(await cartoesEm("Pronto")).toHaveLength(1);
+    expect(screen.queryByText(/Chopp/)).not.toBeInTheDocument();
+  });
+
+  it("a bebida lançada junto com o prato continua no cartão dele", async () => {
+    const at = haMin(3);
+    await abrirCom(comanda({ items: [HAMBURGUER, { ...BATATA, launched_at: at }, { uid: "z", id: 90, name: "Chopp", qty: 1, produzivel: false, launched_at: at }] }));
+    const [fila] = await cartoesEm("Aguardando");
+    expect(fila).toHaveTextContent("Batata frita");
+    expect(fila).toHaveTextContent("Chopp");
+    expect((await cartoesEm("Pronto"))[0]).not.toHaveTextContent("Chopp");
+  });
+
   it("a escolha que muda o preparo aparece no cartão", async () => {
     await abrirCom(comanda({ items: [{ uid: "p", id: 30, name: "Cento", qty: 1, combo: { escolhas: [{ nome: "Coxinha", qtd: 25 }, { nome: "Kibe", qtd: 75 }] } }],
       cozinha_rodadas: [{ n: 1, situacao: "aguardando", chegou_em: haMin(1), itens: { p: 1 } }] }));
@@ -270,6 +288,20 @@ describe.each(Object.entries(TELAS))("cozinha por rodada no %s", (_onde, { abrir
       const { items: _items, ...semItens } = comanda({ cozinha_rodadas: [PRONTA, { ...SEGUNDA, situacao: "em_preparo", em_preparo_em: haMin(0) }] });
       await chegou("UPDATE", semItens);
       expect((await cartoesEm("Em Preparo"))[0]).toHaveTextContent("Batata frita");
+    });
+
+    it("a resposta que demora não desfaz na tela o que outra estação mudou enquanto isso", async () => {
+      const fila = [{ ...PRONTA, situacao: "aguardando" }, SEGUNDA];
+      const comecou = (r) => ({ ...r, situacao: "em_preparo", em_preparo_em: haMin(0) });
+      await abrirCom(comanda({ cozinha_rodadas: fila }));
+      let responder;
+      supa().rpc.mockImplementationOnce(() => new Promise((ok) => { responder = ok; }));
+      await userEvent.click(within((await cartoesEm("Aguardando"))[0]).getByRole("button", { name: comecar }));
+      // A outra estação começou a 2ª logo depois, e o aviso chegou antes da resposta.
+      await chegou("UPDATE", comanda({ cozinha_rodadas: fila.map(comecou) }));
+      await act(async () => { responder({ data: { moveu: true, situacao: "em_preparo", cozinha_rodadas: [comecou(fila[0]), SEGUNDA] }, error: null }); });
+      expect(await cartoesEm("Aguardando")).toHaveLength(0);
+      expect(await cartoesEm("Em Preparo")).toHaveLength(2);
     });
 
     it("a comanda paga com item em preparo sai do painel", async () => {

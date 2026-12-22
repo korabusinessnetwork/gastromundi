@@ -37,7 +37,7 @@ describe("a migration da cozinha por rodada", () => {
   it("não redefine nenhuma função que grava ou cancela comanda", () => {
     const definidas = [...SQL.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\(/g)].map((m) => m[1]);
     expect(definidas).toEqual([
-      "cozinha_itens_da_comanda", "cozinha_rodada_inicial", "cozinha_conferir_rodadas", "cozinha_rodada_em",
+      "cozinha_itens_da_comanda", "cozinha_mesmo_item", "cozinha_rodada_inicial", "cozinha_conferir_rodadas", "cozinha_rodada_em",
       "comanda_rodadas_so_pelo_banco", "comanda_rodadas_da_cozinha", "cozinha_mover_rodada",
     ]);
   });
@@ -92,8 +92,25 @@ describe("os gatilhos de pending", () => {
   });
 
   it("a origem do item transferido só é procurada no estabelecimento de quem grava", () => {
-    expect(corpo("cozinha_conferir_rodadas")).toMatch(/FROM public\.pending p\s+WHERE v_buscas IS NOT NULL\s+AND p\.tenant_id = p_tenant/);
+    const f = corpo("cozinha_conferir_rodadas");
+    expect(f.match(/public\.pending\b/g)).toHaveLength(1);
+    expect(f).toMatch(/WHERE v_buscas IS NOT NULL\s+AND p\.tenant_id = p_tenant\s+AND p\.id <> p_comanda/);
     expect(corpo("comanda_rodadas_da_cozinha")).toMatch(/CASE WHEN NEW\.tenant_id = public\.tenant_atual_id\(\) THEN NEW\.tenant_id END/);
+  });
+});
+
+describe("o que falta fazer nunca fica escondido (ajuste 1 da revisão)", () => {
+  // O app soma lançamentos diferentes numa linha só: exigir que uma linha da
+  // origem desse conta de tudo descartava a que faltava fazer, e o prato que
+  // ninguém preparou aparecia pronto.
+  it("o que veio de outra comanda começa pelas unidades menos adiantadas, sem comparar linha com linha", () => {
+    const f = corpo("cozinha_conferir_rodadas");
+    expect(f).toMatch(/PARTITION BY f\.chave\s+ORDER BY CASE o\.dados ->> 'situacao' WHEN 'pronto' THEN 3 WHEN 'em_preparo' THEN 2 ELSE 1 END/);
+    expect(f).not.toMatch(/qtd >= f\.qtd/);
+  });
+
+  it("o que o cadastro diz que não vai para a cozinha preparar não vira rodada, como na tela", () => {
+    expect(corpo("cozinha_itens_da_comanda")).toMatch(/AND t\.e -> 'produzivel' IS DISTINCT FROM 'false'::jsonb/);
   });
 });
 

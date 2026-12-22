@@ -21,7 +21,7 @@ const RELOGIO_MS = 30_000;
 export function usePainelDaCozinha() {
   const { currentUser, tenant } = useSessao();
   const { aindaComQuemPediu } = useOffline();
-  const { pedidos, loading, erro, recarregar, guardarRodadas } = usePedidosCozinha(tenant?.id);
+  const { pedidos, loading, erro, recarregar, guardarRodada } = usePedidosCozinha(tenant?.id);
   const avisos = useAvisosDaCozinha();
   const [processando, setProcessando] = useState({});
   // TD024: a falha de uma ação aparece na tela. Antes ia só para o console, e o
@@ -48,7 +48,7 @@ export function usePainelDaCozinha() {
       if (error.code === "P0002") recarregar();
       return error;
     }
-    if (Array.isArray(data?.cozinha_rodadas)) guardarRodadas(rodada.id, data.cozinha_rodadas);
+    if (Array.isArray(data?.cozinha_rodadas)) guardarRodada(rodada, data.cozinha_rodadas);
     if (data?.moveu !== true) return { mexeram: true };
     // Quem tocou pode ter saído enquanto o banco respondia: o registro iria com o
     // nome e no estabelecimento de quem entrou.

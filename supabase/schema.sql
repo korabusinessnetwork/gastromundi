@@ -493,7 +493,8 @@ CREATE TABLE public.pending (
 -- cozinha_rodadas ([{n, situacao, chegou_em, em_preparo_em, em_preparo_por,
 -- pronto_em, pronto_por, itens: {uid ou "#posição": quantidade}}]). O gatilho
 -- pending_cozinha_2_rodadas confere as rodadas com os itens a cada gravação
--- (item novo vira rodada em Aguardando, com a hora em que chegou ao banco) e
+-- (item novo vira rodada em Aguardando, com a hora em que chegou ao banco; o que
+-- tem produzivel = false não entra; o transferido chega como estava na origem) e
 -- nunca impede a venda; o pending_cozinha_1_so_pelo_banco joga fora o que o
 -- navegador mandar nela. Quem avança ou volta é cozinha_mover_rodada.
 -- status_cozinha, em_preparo_em e pronto_em são o resumo: a rodada menos adiantada.
