@@ -12,7 +12,8 @@ import { render, act, cleanup } from "@testing-library/react";
 vi.mock("@/lib/supabase", async () => ({ supabase: (await import("./bancoDaTrocaDeLogin")).supabaseFalso }));
 vi.mock("@/features/jarvas/dados/jarvasEngine", () => ({ executarAnaliseJarvas: vi.fn() }));
 vi.mock("@/lib/captcha", () => ({ tokenDoCaptcha: vi.fn(() => Promise.resolve(null)) }));
-vi.mock("@/components/shared/IndicadorRede", () => ({ default: () => null }));
+const indicador = vi.hoisted(() => vi.fn(() => null));
+vi.mock("@/components/shared/IndicadorRede", () => ({ default: indicador }));
 vi.mock("@/components/shared/PonteLocalBridge", () => ({ default: () => null }));
 vi.mock("@/components/shared/ImpressaoLancamentosBridge", () => ({ default: () => null }));
 
@@ -224,14 +225,25 @@ describe("o acesso que o servidor tirou (revisão de segurança da rodada 235)",
   it("a venda de quem foi desligado é recusada na hora, e não espera na fila pelo próximo", async () => {
     const aba = await abrirAba();
     await entrar(aba, "gerente-a");
-    semEstabelecimento();
-    await act(async () => { banco.avisar("TOKEN_REFRESHED"); });
+    semEstabelecimento(); // o aviso da renovação ainda não chegou
 
     const { venda: vendida } = await venderELancar(aba);
 
     expect(vendida.lancou ?? vendida.error).toBeTruthy();
     expect(vendida.offline).toBeUndefined();
     expect(filaOffline.listar().filter((op) => op.tipo === "insert_venda")).toEqual([]);
+  });
+
+  // O banco não acusa erro ao alterar uma comanda que ele esconde: o item lançado
+  // parecia gravado. Quem perdeu o acesso não fica na tela.
+  it("a renovação que volta sem estabelecimento leva ao login, sem esperar alguém recarregar", async () => {
+    const aba = await abrirAba();
+    await entrar(aba, "gerente-a");
+    semEstabelecimento();
+    await act(async () => { banco.avisar("TOKEN_REFRESHED"); await new Promise((ok) => { setTimeout(ok, 5); }); });
+    await respirar();
+    expect(aba.sessao.currentUser).toBeNull();
+    expect(banco.quem()).toBeNull();
   });
 
   it("o Console aberto em outra aba, de outra conta, não perde a venda daqui", async () => {
@@ -458,6 +470,7 @@ describe("a aba esquecida não encerra o login de outra conta (ajuste final da r
 
       expect(aba.sessao.currentUser).toBeNull();
       expect(banco.pedidosDeSaida).toBe(1);
+      expect(banco.escopoDaSaida).toBe("local"); // a outra pessoa segue nos outros aparelhos dela
       expect(banco.quem()).toBeNull();
       // A saída não é registrada com o login do outro.
       expect(banco.gravacoes.slice(atividade).filter((g) => g.tabela === "activity_log" && g.linha?.action === "auth:logout")).toEqual([]);
@@ -496,6 +509,7 @@ describe("a aba esquecida não encerra o login de outra conta (ajuste final da r
     await entrar(aba, "gerente-a");
     await act(async () => { await aba.sessao.logout(); });
     expect(banco.pedidosDeSaida).toBe(1);
+    expect(banco.escopoDaSaida).toBe("global");
     expect(banco.quem()).toBeNull();
   });
 });
@@ -634,6 +648,31 @@ describe("a internet voltou e o login ainda não foi renovado (segundo ajuste da
     expect(filaOffline.tamanho()).toBe(0);
     expect(aviso(aba)).not.toBeNull();
     expect(comandasNaTela(aba)).toEqual(["comanda-a", "pedido-1"]);
+  });
+
+  // Revisão de segurança: sem ler o cadastro por erro do servidor, a carga nem roda,
+  // e a tela se recompunha pela releitura, sem as vendas.
+  it("a carga que não rodou, ou que não trouxe as vendas, também deixa o caixa sabendo", async () => {
+    const antes = await abrirAba();
+    await entrar(antes, "gerente-a");
+    expect(antes.caixa.faltamVendas).toBe(false);
+    antes.tela.unmount();
+
+    banco.erros.users = { code: "PGRST303", message: "JWT issued at future" };
+    const semCadastro = await abrirAba();
+    expect(semCadastro.sessao.currentUser?.name).toBe("Gerente do A");
+    expect(semCadastro.caixa.faltamVendas).toBe(true);
+    semCadastro.tela.unmount();
+
+    for (const tabela of ["vendas", "caixa_movimentos"]) {
+      banco.erros = { [tabela]: { code: "XX000", message: "internal error" } };
+      const semLista = await abrirAba();
+      expect(semLista.caixa.faltamVendas).toBe(true);
+      semLista.tela.unmount();
+    }
+
+    banco.erros = {};
+    expect((await abrirAba()).caixa.faltamVendas).toBe(false);
   });
 
   it("a nota fiscal parada na fila não esconde o aviso", async () => {
@@ -802,6 +841,34 @@ describe("a saída automática não derruba a aba em uso (segundo ajuste da revi
       expect(aba.sessao.currentUser?.auth_id).toBe("auth-garcom-a");
       expect(await venderELancar(aba)).toEqual({ venda: NA_FILA, pedido: NA_FILA });
       expect(naFila()).toEqual([["insert", A], ["insert_venda", A]]);
+    });
+
+    // A saída já terminou, com erro, e ninguém a repete: a aba segue sem login. A
+    // releitura ia como visitante, voltava vazia sem erro e apagava as comandas.
+    it("quando a internet volta, as comandas ficam na tela e na cópia, e a tela diz para entrar de novo", async () => {
+      vi.useFakeTimers(RELOGIO);
+      const aba = await caixaComOTokenDoGerente();
+      banco.online = false;
+      navegadorOnline = true;
+      await aAbaDoGerenteSaiSozinha();
+      const textos = () => indicador.mock.calls.at(-1)[0].aviso;
+      expect(textos()).toMatch(/entre de novo/i);
+      banco.online = true;
+      await act(async () => {
+        window.dispatchEvent(new Event("online"));
+        window.dispatchEvent(new Event("kora:tempo-real-voltou"));
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      await respirar(20);
+
+      expect(aba.sessao.currentUser?.auth_id).toBe("auth-garcom-a");
+      expect(aba.comandas.pending.map((c) => c.id)).toEqual(["comanda-a"]);
+      expect(JSON.parse(window.localStorage.getItem(CHAVE_SNAPSHOT)).pending).toHaveLength(1);
+      expect(textos()).toMatch(/entre de novo/i);
+
+      await act(async () => { await aba.sessao.logout(); });
+      await entrar(aba, "garcom-a");
+      expect(textos()).toBeNull();
     });
 
     it("com internet, o servidor confirma a saída e todas vão ao login, como sempre", async () => {

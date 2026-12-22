@@ -39,7 +39,7 @@ import { useCopiaOfflineDasComandas } from "./useCopiaOfflineDasComandas";
 import { useCopiaOfflineDoCaixa } from "./useCopiaOfflineDoCaixa";
 import IndicadorRede from "@/components/shared/IndicadorRede";
 import AvisoVendasGuardadas from "@/features/caixa/desktop/AvisoVendasGuardadas";
-import { opNaoSobeAgora, textoDaEspera, cargoQueOBancoLe } from "@/features/caixa/regras/esperaDaFila";
+import { opNaoSobeAgora, textoDaEspera, cargoQueOBancoLe, LOGIN_ENCERRADO_NESTE_APARELHO } from "@/features/caixa/regras/esperaDaFila";
 import { lerCargoDoTokenLocal } from "@/utils/session";
 import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
 import AvisoInternetVoltou from "@/components/shared/AvisoInternetVoltou";
@@ -362,7 +362,6 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         // perfil falha por rede e existe sessão local salva — sem ele a
         // restauração parava antes e este trecho nunca rodava nesse cenário.
         cargaOffline.definirAbriuSemInternet(true);
-        cargaCaixa.definirFaltamVendas(true);
         const tenant = tenantIdRef.current;
         const snapshot = lerSnapshot(window.localStorage, tenant);
         if (snapshot) {
@@ -398,7 +397,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         copiaComandas.comandasCarregadas(tenantIdRef.current);
       }
       if (salesData)               cargaCaixa.definirVendas(salesData);
-      cargaCaixa.definirFaltamVendas(false);
+      if (salesData && movimentosData) cargaCaixa.definirFaltamVendas(false);
       // Matriz de permissões por cargo deste tenant (fallback no roles.js).
       const mapaCargos = montarMapaCargos(rolePermsData);
       cargaSessao.definirPermissoesDosCargos(mapaCargos);
@@ -569,7 +568,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
       <IndicadorRede
         online={redeOnline}
         pendencias={aEnviar}
-        aviso={textoDaEspera(esperaDaFila)}
+        aviso={textoDaEspera(esperaDaFila) ?? (cargaSessao.loginSumiu ? LOGIN_ENCERRADO_NESTE_APARELHO : null)}
         visivel={!!currentUser}
       />
       {currentUser && <AvisoVendasGuardadas aoLiberar={drenarAgora} />}

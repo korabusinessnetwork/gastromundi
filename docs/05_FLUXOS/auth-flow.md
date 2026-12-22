@@ -203,7 +203,7 @@ Não há login próprio contra tabela.
    30 minutos. Fechar a aba apaga a anotação dela. O teto de 8 horas é da aba: com outra aba da mesma conta em uso, só ela sai, sem
    apagar o token nem a cópia do aparelho. Com o token de **outra** conta no navegador, sair
    tira só esta aba se alguém usou aquela conta nos últimos 30 minutos; senão, tranca o
-   aparelho como qualquer saída. A saída automática (falta de uso, 8 horas) deixa na marca de
+   aparelho, sem encerrar aquela conta nos outros. A saída automática (falta de uso, 8 horas) deixa na marca de
    quem é, e não derruba a aba de outra conta sem internet.
 
 As regras de tempo em vigor, todas em `src/utils/session.js`:

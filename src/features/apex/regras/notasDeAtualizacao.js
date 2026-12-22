@@ -43,7 +43,7 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Com o Wi-Fi ligado e a internet do provedor caída, recarregar a página não leva mais para a tela de login. O caixa abre com o que estava guardado no aparelho, vende, e tudo sobe quando a internet voltar." },
       { tipo: "corrigido", texto: "Pedidos e vendas feitos bem na hora em que a internet volta não são mais recusados. Eles esperam no aparelho e sobem sozinhos." },
       { tipo: "novo", texto: "Quando a internet volta e tudo já subiu, um aviso oferece recarregar para ver o que mudou nos outros aparelhos. Quem está cobrando pode tocar em Agora não e terminar antes." },
-      { tipo: "corrigido", texto: "Quando o sistema abre sem internet, fechar o caixa, registrar retirada e ver o Saldo do dia pedem para recarregar antes. Assim o dia não é fechado sem as vendas que já tinham sido feitas." },
+      { tipo: "corrigido", texto: "Quando as vendas do dia ainda não carregaram, por exemplo ao abrir sem internet, fechar o caixa, registrar retirada e ver o Saldo do dia pedem para recarregar antes. Assim o dia não é fechado sem as vendas que já tinham sido feitas." },
       { tipo: "corrigido", texto: "Uma aba esquecida aberta não tira mais do sistema quem está trabalhando em outra aba do mesmo navegador. O botão Sair continua valendo para todas." },
       { tipo: "corrigido", texto: "Tentar entrar sem internet agora diz que faltou falar com o servidor, em vez de dizer que a senha está errada, e não bloqueia o login." },
       { tipo: "corrigido", texto: "Na Área Administrativa, abrir com o login vencido não apaga mais fichas técnicas, fornecedores nem compras ao salvar um item. A tela avisa que a lista não carregou e tem o botão Tentar de novo." },

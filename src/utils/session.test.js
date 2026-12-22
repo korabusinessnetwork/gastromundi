@@ -401,13 +401,17 @@ describe("de quem é o token e de quem é a aba (ajuste da revisão da rodada 23
 // para o contador não virar armadilha para quem só errou de digitação.
 describe("o uso do sistema dividido entre as abas (segundo ajuste da revisão da rodada 235)", () => {
   const MINUTO = 60_000;
-  /** Cada aba tem o seu sessionStorage; o localStorage é de todas. */
-  const naAba = (aba, conta) => {
+  let abas;
+  /** Cada aba é uma carga da página, com o seu sessionStorage; o localStorage é de todas. */
+  const naAba = async (nome, conta) => {
+    if (!abas[nome]) { vi.resetModules(); abas[nome] = await import("./session"); }
     sessionStorage.clear();
-    sessionStorage.setItem("kora_aba", aba);
     if (conta) saveSession({ id: 1, auth_id: conta });
+    return abas[nome];
   };
+  const anotadas = () => Object.values(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE)));
   beforeEach(() => {
+    abas = {};
     localStorage.clear();
     sessionStorage.clear();
     vi.useFakeTimers();
@@ -415,61 +419,59 @@ describe("o uso do sistema dividido entre as abas (segundo ajuste da revisão da
   });
   afterEach(() => vi.useRealTimers());
 
-  it("conta desde o último uso da mesma conta em qualquer aba", () => {
-    naAba("cozinha", "conta-1");
-    anotarAtividade();
-    expect(outraAbaEmUso()).toBe(false); // a própria aba não é outra
+  it("conta desde o último uso da mesma conta em qualquer aba", async () => {
+    let aba = await naAba("cozinha", "conta-1");
+    aba.anotarAtividade();
+    expect(aba.outraAbaEmUso()).toBe(false); // a própria aba não é outra
     vi.advanceTimersByTime(20 * MINUTO);
-    naAba("caixa", "conta-1");
-    anotarAtividade();
+    aba = await naAba("caixa", "conta-1");
+    aba.anotarAtividade();
     vi.advanceTimersByTime(5 * MINUTO);
-    naAba("cozinha", "conta-1");
-    expect(msDesdeOUltimoUso()).toBe(5 * MINUTO);
-    expect(outraAbaEmUso()).toBe(true);
+    aba = await naAba("cozinha", "conta-1");
+    expect(aba.msDesdeOUltimoUso()).toBe(5 * MINUTO);
+    expect(aba.outraAbaEmUso()).toBe(true);
   });
 
-  it("a aba de outra conta, a que venceu e a que saiu não contam", () => {
-    naAba("salao", "conta-2");
-    anotarAtividade();
-    naAba("caixa", "conta-1");
-    anotarAtividade();
-    esquecerAtividade();
-    naAba("cozinha", "conta-1");
-    expect(outraAbaEmUso()).toBe(false);
-    expect(msDesdeOUltimoUso()).toBe(Infinity);
+  it("a aba de outra conta, a que venceu e a que saiu não contam", async () => {
+    (await naAba("salao", "conta-2")).anotarAtividade();
+    const caixa = await naAba("caixa", "conta-1");
+    caixa.anotarAtividade();
+    caixa.esquecerAtividade();
+    let cozinha = await naAba("cozinha", "conta-1");
+    expect(cozinha.outraAbaEmUso()).toBe(false);
+    expect(cozinha.outraAbaEmUso("conta-2")).toBe(true); // a pergunta pode ser por outra conta
+    expect(cozinha.msDesdeOUltimoUso()).toBe(Infinity);
 
-    naAba("caixa", "conta-1");
-    anotarAtividade();
+    (await naAba("caixa", "conta-1")).anotarAtividade();
     vi.advanceTimersByTime(IDLE_MS);
-    naAba("cozinha", "conta-1");
-    expect(outraAbaEmUso()).toBe(false);
-    anotarAtividade();
-    expect(Object.keys(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE)))).toEqual(["cozinha"]); // o vencido não se acumula
+    cozinha = await naAba("cozinha", "conta-1");
+    expect(cozinha.outraAbaEmUso()).toBe(false);
+    cozinha.anotarAtividade();
+    expect(anotadas()).toHaveLength(1); // o vencido não se acumula
   });
 
-  it("recarregar não faz da aba uma outra, e sem ninguém logado nada é anotado", () => {
+  it("anotar de novo não faz da aba uma outra, e sem ninguém logado nada é anotado", async () => {
     saveSession({ id: 1, auth_id: "conta-1" });
     anotarAtividade();
-    anotarAtividade(); // a página recarregada lê o mesmo sessionStorage
+    anotarAtividade();
     expect(outraAbaEmUso()).toBe(false);
-    expect(Object.keys(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE)))).toHaveLength(1);
+    expect(anotadas()).toHaveLength(1);
 
     localStorage.clear();
-    naAba("login", null);
-    anotarAtividade();
+    (await naAba("login", null)).anotarAtividade();
     expect(localStorage.getItem(CHAVE_ATIVIDADE)).toBeNull();
     expect(msDesdeOUltimoUso()).toBe(Infinity);
   });
 
-  it("o relógio acertado para trás não faz a aba em uso parecer esquecida", () => {
-    naAba("cozinha", "conta-1");
+  it("o relógio acertado para trás não faz a aba em uso parecer esquecida", async () => {
+    await naAba("cozinha", "conta-1");
     localStorage.setItem(CHAVE_ATIVIDADE, JSON.stringify({ caixa: { conta: "conta-1", em: Date.now() + MINUTO } }));
     expect(outraAbaEmUso()).toBe(true);
     expect(msDesdeOUltimoUso()).toBe(0);
   });
 
-  it("relógio que voltou muito, anotação estragada ou navegador sem storage não seguram a sessão", () => {
-    naAba("cozinha", "conta-1");
+  it("relógio que voltou muito, anotação estragada ou navegador sem storage não seguram a sessão", async () => {
+    await naAba("cozinha", "conta-1");
     const usos = [JSON.stringify({ caixa: { conta: "conta-1", em: Date.now() + IDLE_MS } }), "estragado", "null", '{"caixa":null}'];
     for (const uso of usos) {
       localStorage.setItem(CHAVE_ATIVIDADE, uso);
@@ -686,5 +688,23 @@ describe("o token guardado só vale para o estabelecimento da sessão", () => {
     expect(lerCargoDoTokenLocal()).toBeNull();
     guardar(tokenCom({ gastro_role: "plataforma" }));
     expect(lerCargoDoTokenLocal("loja-a")).toBeNull();
+  });
+});
+
+// Duplicar a guia copia o sessionStorage: com o número da aba guardado lá, uma
+// apagava a anotação da outra, e a esquecida derrubava a que estava em uso.
+describe("a guia duplicada é outra aba (revisão de segurança da rodada 235)", () => {
+  it("cada carga da página tem o seu número, mesmo com o sessionStorage igual", async () => {
+    localStorage.clear();
+    gravarCru({ user: { ...usuario, auth_id: "auth-7" }, at: Date.now() });
+    anotarAtividade();
+    vi.resetModules();
+    const duplicada = await import("./session");
+    duplicada.anotarAtividade();
+    expect(Object.keys(JSON.parse(localStorage.getItem(CHAVE_ATIVIDADE)))).toHaveLength(2);
+    expect(outraAbaEmUso()).toBe(true);
+    expect(duplicada.outraAbaEmUso()).toBe(true);
+    duplicada.esquecerAtividade();
+    expect(outraAbaEmUso()).toBe(false);
   });
 });

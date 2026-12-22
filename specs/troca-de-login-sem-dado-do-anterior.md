@@ -145,7 +145,6 @@ foi encerrada em outra aba. Entre de novo.") e as três do ajuste da revisão, n
 | token do Supabase (`sb-...-auth-token`) | a sessão do servidor | sai quando o servidor confirma a saída (apagado à mão se ele não confirma); **corrigido**: enquanto isso, a marca abaixo o invalida para quem abrir o sistema, e quando ele some as outras abas saem junto (seção 14) |
 | `kora.saida.v1` (`src/utils/session.js`, ajuste da revisão) | a marca de que alguém clicou em Sair e o servidor ainda não respondeu | não diz quem nem de onde; tira do sistema, na hora, as outras abas; sai quando o servidor responde ou quando alguém entra. O cardápio público e o site da Kora não a leem |
 | `kora.atividade.v1` (`src/utils/session.js`, segundo ajuste depois da integração) | a hora do último uso de cada aba, com a conta de quem está nela | sem dado de negócio; cada aba tira a sua na saída, e a de mais de 30 minutos some na anotação seguinte |
-| `kora_aba` (sessionStorage) | um número para a aba | só separa uma aba da outra; o mesmo depois de recarregar |
 | `jarvas_ultima_analise:<estabelecimento>` | hora da última análise | já tem o estabelecimento no nome |
 | `kora_branding_v1` | marca do endereço | carimbada pelo endereço; fica (decisão acima) |
 | `lote` (`src/features/estoque/regras/estoque.js`) | baixas recusadas da venda em curso | abre e fecha na mesma venda; ver resíduos |
@@ -469,14 +468,15 @@ de fora.
   dois segundos por uma renovação que acabou de falhar.
 - **Abrir sem internet com o login ainda valendo** não mostra o aviso da seção 16 quando a internet volta: a tela fica com a
   cópia até alguém recarregar, como sempre foi. As comandas são relidas ao voltar para o app.
-- **O cadastro desativado com a página aberta** segue na tela até recarregar, a falta de uso ou as 8 horas, como sempre foi: o
-  banco recusa tudo dele. Hoje a tela de Usuários exclui a conta, e aí a renovação é recusada e a pessoa vai ao login na hora.
+- **O cadastro desativado com a página aberta** segue na tela até a próxima renovação do login, de até uma hora (seção 18). O
+  banco não aceita nada dele nesse meio tempo, mas alterar uma comanda volta sem erro. Hoje a tela de Usuários exclui a conta.
 - **Aberto pela cópia, os relatórios, o Dashboard, o Financeiro e o pagamento de entregador** ainda somam só o que foi vendido
   depois de abrir. O aviso da seção 16 diz para recarregar, e o pagamento é recusado com "Não há dinheiro suficiente na gaveta".
   O caixa, a retirada e o Saldo do dia já pedem para recarregar (seção 17). Correção: a mesma pergunta (`faltamVendas`).
-- **A leitura das vendas que cai sozinha por falta de internet, com o resto carregado**, não mostra aviso nenhum, como sempre
-  foi. Correção: contar como parte que não carregou (`partesQueNaoCarregaram`), com cuidado para não prender o fechamento de
-  quem tem a internet lenta todo dia.
+- **A leitura das vendas que cai sozinha por falta de internet, com o resto carregado**, só aparece ao fechar o caixa, na
+  retirada e no Saldo do dia (seção 18). Correção: contar como parte que não carregou (`partesQueNaoCarregaram`).
+- **Recarregar com vendas ainda por subir** mostra a lista sem elas por alguns segundos, até subirem, como sempre foi.
+- **Uma terceira conta trabalhando em outra aba** vai ao login quando a aba de outra pessoa tranca o aparelho (critérios 76 e 77).
 - **O teto de 8 horas com duas abas da mesma conta sempre em uso** tira uma aba de cada vez, e recarregar a que saiu entra sem
   senha, porque o login é o da outra. O que tranca o aparelho no fim do dia é a falta de uso de 30 minutos, que vale para todas.
 - **O aparelho que dormiu além das 8 horas** segue com a pessoa na tela até o cronômetro andar, como sempre foi. O que ela
@@ -484,8 +484,8 @@ de fora.
 - **O teto de 8 horas vencido com a internet caída**: a página vai para o login, mas o token continua guardado, porque a
   saída no servidor só é pedida com a sessão renovada. Recarregar com a internet de volta entra sem senha, com 8 horas
   novas, como já acontece ao abrir uma aba nova. Já era assim. Correção sugerida: pedir a saída também nesse caminho.
-- **Reabrir sem internet uma aba cujo token já foi apagado** (fechada antes de alguém sair em outra aba, e trazida de volta
-  pelo navegador): ela abre com a pessoa e sem cardápio, e um item avulso cobrado ali entra na fila sem carimbo, porque nada
+- **Reabrir sem internet uma aba cujo token já foi apagado** (fechada antes de alguém sair em outra aba e trazida de volta
+  pelo navegador, ou recarregada depois da saída automática de outra conta): ela abre com a pessoa e sem cardápio, e um item avulso cobrado ali entra na fila sem carimbo, porque nada
   no navegador diz de qual estabelecimento é. Já era assim. Correção: ir para o login também ali. Ficou de fora porque muda a
   abertura sem internet, em que este ajuste não devia mexer.
 - **Aviso fixo do layout do computador** (`src/pages/desktop/DesktopLayout.jsx`, linha 34: o fiado que não entrou na conta,
@@ -938,3 +938,33 @@ teste visto falhando antes.
     vai para a fila. Prova: "o acesso que o servidor tirou" (dois testes).
 79. A nota parada não esconde o aviso, e o aviso de falta de uso some no primeiro movimento. Prova: "a nota fiscal parada na
     fila..."; `useInatividade.test.jsx`, "quem volta no último instante...".
+
+## 18. Últimos ajustes da revisão de segurança (2026-12-22)
+A revisão do ajuste da seção 17 não achou nada crítico nem alto, e nenhum dado perdido no banco. Os casos pedem, quase todos, duas
+contas no mesmo navegador. Confirmados e corrigidos com teste visto falhando antes:
+
+1. **A aba que segue depois da saída automática de outra conta ficava sem login para sempre (médio).** Quando a internet voltava, a
+   releitura das comandas ia como visitante, porque o login apagado volta vazio e sem erro, e a lista vazia apagava a tela e a
+   cópia. Agora nenhum pedido sai sem login enquanto há alguém na tela, com ou sem erro (`naoPedirComoVisitante`), e o indicador
+   diz "O login deste aparelho foi encerrado. Com internet, saia e entre de novo para enviar os pedidos.", mesmo com a fila vazia.
+2. **Duplicar a guia dava às duas o mesmo número (médio)**, e a esquecida derrubava a que estava em uso. O número agora é da carga
+   da página, e não do navegador.
+3. **O Sair com o login guardado de outra conta a encerrava em todos os aparelhos dela (baixo).** Agora encerra só neste
+   navegador. Com a própria conta, continua valendo para todos.
+4. **O acesso retirado com a página aberta (baixo).** O banco recusa a venda e a comanda nova, mas a comanda alterada volta como se
+   tivesse dado certo. Quando o login é renovado sem o estabelecimento, o cadastro é lido de novo, e quem foi desativado vai ao
+   login. Leitura que falha não derruba ninguém.
+5. **O caixa ainda fechava zerado se a carga não rodasse ou não trouxesse as vendas (baixo, já existia).** Agora ele parte de
+   "ainda faltam", e só a carga que leu as vendas e as retiradas diz que não.
+6. **A janela oferecia recarregar sem internet (baixo).** O botão fica desligado, com o motivo.
+
+80. Depois da saída automática de outra conta sem internet, a volta da internet não mexe nas comandas nem na cópia, e a tela diz
+    para entrar de novo, até alguém entrar. Prova: "quando a internet volta, as comandas ficam...", em
+    `AppContext.trocaDeLogin.outrasAbas.test.jsx`; `pedidoSemLogin.test.js`, "com o login apagado do navegador...".
+81. A guia duplicada é outra aba. Prova: `session.test.js`, "cada carga da página tem o seu número...".
+82. Trancar o aparelho com o login de outra conta pede a saída só deste navegador, e a da própria conta, de todos. Prova: os três
+    testes "tranca o aparelho" e "com a própria conta no navegador...".
+83. O login renovado sem o estabelecimento, com o cadastro desativado, leva ao login; com ele ativo, ninguém cai. Prova: "a
+    renovação que volta sem estabelecimento..."; `AppContext.trocaDeLogin.test.jsx`, "a renovação do token de quem está logado...".
+84. Sem o cadastro lido, sem as vendas ou sem as retiradas, o caixa sabe que faltam. Sem internet, a janela não oferece recarregar.
+    Prova: "a carga que não rodou..."; `FaltamVendasModal.test.jsx`.

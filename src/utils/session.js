@@ -317,17 +317,19 @@ export const saidaPelaMetade = () => {
  * saída, e quem avisa todas as abas é o supabase-js.
  *
  * @param {() => void} aoSair
+ * @param {() => void} [aoFicarSemLogin] - esta aba segue, e o login que ela usava sumiu
  * @returns {() => void} para de ouvir
  */
-export const aoSairEmOutraAba = (aoSair) => {
+export const aoSairEmOutraAba = (aoSair, aoFicarSemLogin) => {
   const ouvir = ({ key, newValue, oldValue }) => {
     // A marca pode já ter saído quando o aviso chega. Só não vale mais se há um token:
     // aí alguém entrou depois dela.
     const marcaApareceu = key === MARCA_DE_SAIDA && newValue !== null && (saidaPelaMetade() || !lerTokenAuthLocal())
       && !(newValue.startsWith(AUTOMATICA) && tokenDeOutraConta(newValue.slice(AUTOMATICA.length)));
-    const tokenSumiu = newValue === null && (key === null || ehChaveDoAuth(key)) && !lerTokenAuthLocal()
-      && !tokenDeOutraConta(contaDoValorGuardado(oldValue));
-    if (marcaApareceu || tokenSumiu) aoSair();
+    const tokenSumiu = newValue === null && (key === null || ehChaveDoAuth(key)) && !lerTokenAuthLocal();
+    const eraDeOutraConta = tokenSumiu && tokenDeOutraConta(contaDoValorGuardado(oldValue));
+    if (marcaApareceu || (tokenSumiu && !eraDeOutraConta)) aoSair();
+    else if (eraDeOutraConta) aoFicarSemLogin?.();
   };
   window.addEventListener("storage", ouvir);
   return () => window.removeEventListener("storage", ouvir);
@@ -337,20 +339,10 @@ export const aoSairEmOutraAba = (aoSair) => {
 // A inatividade era contada por aba: a aba esquecida na cozinha saía aos 30
 // minutos, e a saída leva junto a aba do caixa, que está vendendo. Sem internet não
 // dá para entrar de novo. Cada aba anota aqui a hora em que foi usada pela última
-// vez, com a conta de quem está nela. O número da aba mora no sessionStorage, e por
-// isso é o mesmo depois de recarregar.
-const CHAVE_DA_ABA = "kora_aba";
+// vez, com a conta de quem está nela. O número é desta carga da página, e não do
+// sessionStorage: duplicar a guia copiaria o número, e uma apagaria a anotação da outra.
 export const CHAVE_ATIVIDADE = "kora.atividade.v1";
-
-const numeroDaAba = () => {
-  try {
-    const atual = sessionStorage.getItem(CHAVE_DA_ABA) ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    sessionStorage.setItem(CHAVE_DA_ABA, atual);
-    return atual;
-  } catch {
-    return "sem-storage";
-  }
-};
+const NUMERO_DA_ABA = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 /**
  * `[aba, { conta, em }]` das abas usadas nos últimos 30 minutos. O resto já venceu. O
@@ -372,14 +364,13 @@ const guardarAtividade = (abas) => {
 };
 
 const asOutrasAbas = () => {
-  const esta = numeroDaAba();
-  return abasUsadasHaPouco().filter(([aba]) => aba !== esta);
+  return abasUsadasHaPouco().filter(([aba]) => aba !== NUMERO_DA_ABA);
 };
 
 /** Alguém usou esta aba agora. Sem ninguém logado, não anota nada. */
 export const anotarAtividade = () => {
   const conta = contaDaSessaoDaAba();
-  if (conta) guardarAtividade([...asOutrasAbas(), [numeroDaAba(), { conta, em: Date.now() }]]);
+  if (conta) guardarAtividade([...asOutrasAbas(), [NUMERO_DA_ABA, { conta, em: Date.now() }]]);
 };
 
 /** Quem estava nesta aba saiu: ela não conta mais como em uso. */

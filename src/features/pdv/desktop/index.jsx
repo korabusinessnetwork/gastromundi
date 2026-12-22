@@ -392,6 +392,7 @@ export default function PDVView({ notify }) {
       {/* ── Popup: Saldo do Dia ──────────────────────────────────── */}
       {showSaldo && faltamVendas && createPortal(
         <FaltamVendasModal
+          online={redeOnline !== false}
           antesDe="ver o saldo do dia"
           onRecarregar={() => window.location.reload()}
           onClose={() => setShowSaldo(false)}

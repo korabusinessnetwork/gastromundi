@@ -1,6 +1,6 @@
 import { Outlet } from "react-router-dom";
 import { useMemo, useState } from "react";
-import { useSessao, useConfig, useCaixa } from "@/context/AppContext";
+import { useSessao, useConfig, useCaixa, useOffline } from "@/context/AppContext";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
@@ -23,6 +23,7 @@ import { formatarReais } from "@/lib/dinheiro";
 export default function DesktopLayout() {
   const { currentUser, logout, tenant } = useSessao();
   const { limiteSangria } = useConfig();
+  const { redeOnline } = useOffline();
   const { caixaAberto, sessaoAbertaEm, abrirCaixa, fecharCaixa, fundoAtual, sales, faltamVendas, movimentosCaixa, registrarMovimentoCaixa } = useCaixa();
   // tema.nome_exibicao → nome cadastrado do estabelecimento → cache de marca
   // desta origem (enquanto o bootstrap não responde) → marca neutra da
@@ -158,6 +159,7 @@ export default function DesktopLayout() {
 
       {faltamVendas && (showFechamento || showMovimento) && (
         <FaltamVendasModal
+          online={redeOnline !== false}
           antesDe={showFechamento ? "fechar o caixa" : "mexer no dinheiro da gaveta"}
           onRecarregar={() => window.location.reload()}
           onClose={() => { setShowFechamento(false); setShowMovimento(false); }}

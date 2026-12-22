@@ -138,6 +138,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // login. Quando vier o renovado, a tela oferece recarregar (CoordenacaoDaCarga).
   const abriuComTokenRef = useRef(null);
   const [internetVoltou, setInternetVoltou] = useState(false);
+  // A saída automática de outra conta, sem internet, apagou o login que esta aba
+  // usava. Ela segue vendendo para a fila, e o indicador diz para entrar de novo.
+  const [loginSumiu, setLoginSumiu] = useState(false);
   // tenant_id do JWT da sessão atual — fonte confiável e disponível offline
   // (o `currentUser` de `users` NÃO traz tenant_id). Usado para carimbar e
   // validar os caches locais (snapshot/fila), isolando estabelecimentos que
@@ -222,6 +225,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     tenantIdRef.current = null;
     abriuComTokenRef.current = null;
     setInternetVoltou(false);
+    setLoginSumiu(false);
     naTelaRef.current = null;
     setCurrentUser(null);
     clearSession();
@@ -255,9 +259,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // anterior. Então, se o servidor não confirmou, apagamos na mão.
   // E enquanto ele não responde, a marca de saída garante o mesmo para quem
   // recarregar ou fechar a página: a abertura que a encontra apaga o token.
-  const sairNoServidor = (deQuemSaiu = null, { automaticaDe = null } = {}) => {
+  const sairNoServidor = (deQuemSaiu = null, { automaticaDe = null, soEsteNavegador = false } = {}) => {
     marcarSaida({ automaticaDe });
-    const saida = sairDoAuth().catch((error) => ({ error })).then(({ error }) => {
+    const saida = sairDoAuth({ soEsteNavegador }).catch((error) => ({ error })).then(({ error }) => {
       if (error) esquecerTokenAuthLocal();
       esquecerSaida();
       if (deQuemSaiu) apagarCopiasQueVoltaram(deQuemSaiu);
@@ -285,6 +289,17 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     if (!abriuComTokenRef.current || !guardado || guardado === abriuComTokenRef.current || tokenDeOutraConta()) return;
     abriuComTokenRef.current = null;
     setInternetVoltou(true);
+  };
+
+  // Fora do aviso do supabase-js: um pedido feito de dentro dele esperaria por ele.
+  const conferirCadastroDesativado = (conta, estabelecimento) => {
+    const mesmaSessao = acompanharSessao();
+    setTimeout(async () => {
+      const { usuario, erro } = await buscarDadosUsuario(conta);
+      if (!mesmaSessao() || usuario || !perfilInativoConfirmado(erro)) return;
+      encerrarSessao();
+      await sairNoServidor(estabelecimento);
+    }, 0);
   };
 
   // ── Restaura sessão do Supabase Auth ao carregar ─────────────
@@ -434,14 +449,25 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       // conta: a renovação do token de quem está aqui nunca derruba ninguém.
       const daqui = tenantIdRef.current;
       const emUso = usuarioEmUsoRef.current;
+      if (session?.access_token) setLoginSumiu(false);
       if (!daqui || !emUso?.auth_id || !session?.access_token) return;
-      if (session.user?.id === emUso.auth_id) return;
+      if (session.user?.id === emUso.auth_id) {
+        // A renovação sozinha nunca derruba ninguém. Mas o login que volta sem o
+        // estabelecimento é o de um cadastro desativado: o servidor não aceita mais
+        // nada daqui, e nem sempre com erro (a comanda alterada volta como se tivesse
+        // dado certo). Quem confirma é a leitura do cadastro, como ao recarregar.
+        if (!estabelecimentoDoToken(session.access_token)) conferirCadastroDesativado(emUso.auth_id, daqui);
+        return;
+      }
       if (estabelecimentoDoToken(session.access_token) !== daqui) encerrarSessao();
     });
 
     // Quem sai em uma aba sai em todas, e na hora: o token é um só. O supabase-js só
     // avisa as outras abas quando é ele quem apaga o token.
-    const pararDeOuvirAsOutrasAbas = aoSairEmOutraAba(() => encerrarSessao());
+    const pararDeOuvirAsOutrasAbas = aoSairEmOutraAba(
+      () => encerrarSessao(),
+      () => { if (naTelaRef.current) setLoginSumiu(true); },
+    );
 
     // Sem este provedor não há ninguém em uso: o ao vivo volta a ficar desligado.
     return () => { subscription.unsubscribe(); pararDeOuvirAsOutrasAbas(); pausarTempoReal(); };
@@ -675,14 +701,16 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       encerrarSessao();
       return { error: null };
     }
-    // Com o token de outra conta, a atividade iria com o nome dela.
-    if (currentUser && !tokenDeOutraConta()) logAction(currentUser.username, "auth:logout", { msg: "Sessão encerrada", name: currentUser.name, role: currentUser.role });
+    // Com o token de outra conta, a atividade iria com o nome dela, e a saída no
+    // servidor é só deste navegador: ela pode estar trabalhando em outro aparelho.
+    const soEsteNavegador = tokenDeOutraConta();
+    if (currentUser && !soEsteNavegador) logAction(currentUser.username, "auth:logout", { msg: "Sessão encerrada", name: currentUser.name, role: currentUser.role });
     // A tela volta para o login na hora — quem clicou em "Sair" não deve
     // esperar a rede para ver que saiu.
     const deQuemSaiu = usuarioEmUsoRef.current ? tenantIdRef.current : null;
     const automaticaDe = automatica ? lerContaDoTokenLocal() : null;
     encerrarSessao();
-    return sairNoServidor(deQuemSaiu, { automaticaDe });
+    return sairNoServidor(deQuemSaiu, { automaticaDe, soEsteNavegador });
   };
   const logout = () => sair({ automatica: false });
   // É por aqui que os cronômetros de inatividade e do teto de 8h chamam a
@@ -889,8 +917,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     saidas,
     // Abriu pela cópia, e o login já foi renovado: o aviso de recarregar.
     internetVoltou,
+    loginSumiu,
     dispensarInternetVoltou: () => setInternetVoltou(false),
-  }), [acompanharSessao, saidas, internetVoltou]);
+  }), [acompanharSessao, saidas, internetVoltou, loginSumiu]);
 
 
   return (

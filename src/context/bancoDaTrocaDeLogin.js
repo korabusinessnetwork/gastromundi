@@ -105,6 +105,7 @@ export const banco = {
   aoGravar: null,
   // Quantas vezes o app pediu ao servidor para sair.
   pedidosDeSaida: 0,
+  escopoDaSaida: null,
   erros: {},
   presas: [],
   ouvintes: new Set(),
@@ -177,15 +178,15 @@ function responder(alvo, calcular) {
 }
 
 /**
- * Um pedido ao banco. Como o supabase-js, pergunta a sessão antes de mandar: com o
- * token vencido e a renovação sem resposta ela vem vazia, e o pedido vai como
+ * Um pedido ao banco. Como o supabase-js, pergunta a sessão antes de mandar: sem token
+ * guardado, ou com ele vencido e a renovação sem resposta, ela vem vazia, e o pedido vai como
  * visitante. A pergunta que falha volta como erro do pedido, sem ele sair daqui.
  */
 function pedir(alvo, calcular) {
-  if (!banco.tokenVencido) return responder(alvo, () => calcular(banco.quem()));
+  if (!banco.tokenVencido && banco.quem()) return responder(alvo, () => calcular(banco.quem()));
   return supabaseFalso.auth.getSession().then(
     ({ data }) => responder(alvo, () => {
-      if (!data.session && banco.online) banco.comoVisitante.push(alvo);
+      if (!data.session && banco.online && banco.quem()) banco.comoVisitante.push(alvo);
       return calcular(data.session ? banco.quem() : null);
     }),
     (erro) => responder(alvo, () => ({ data: null, error: { message: `${erro.name}: ${erro.message}` } })),
@@ -281,8 +282,9 @@ export const supabaseFalso = {
       const sessao = banco.sessao();
       return { data: { user: sessao.user, session: sessao }, error: null };
     }),
-    signOut: async () => {
+    signOut: async ({ scope = "global" } = {}) => {
       banco.pedidosDeSaida += 1;
+      banco.escopoDaSaida = scope;
       if (banco.signOutFalha || !banco.online) return { error: ERRO_DE_REDE };
       await responder("signOut", () => null);
       window.localStorage.removeItem(CHAVE_TOKEN);

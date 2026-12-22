@@ -86,9 +86,10 @@ export function CaixaProvider({ children }) {
   const { enfileirarOffline, aindaComQuemPediu } = useOffline();
   const { registrarEvento, registrarAtividade, reportarFalha, reportarInconsistencia } = useRegistrosDaqui();
   const [sales,       setSalesLocal]       = useState([]);
-  // Rodada 235: o app abriu pela cópia do aparelho, que não tem vendas, retiradas nem
-  // fechamentos. Fica de pé até uma carga inteira: a internet que volta não os traz.
-  const [faltamVendas, setFaltamVendas] = useState(false);
+  // Rodada 235: as vendas e as retiradas ainda não vieram do banco. A cópia do aparelho
+  // não as tem, e a internet que volta não as traz: só a carga que as leu diz que não
+  // faltam. Sem isso o caixa fecharia com o dia zerado.
+  const [faltamVendas, setFaltamVendas] = useState(true);
   const [fechamentos, setFechamentosLocal] = useState([]);
   const [fundoAtual,      setFundoAtualLocal]    = useState(0);
   const [caixaAberto,     setCaixaAbertoLocal]   = useState(true);

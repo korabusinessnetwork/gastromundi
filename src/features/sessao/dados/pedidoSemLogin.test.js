@@ -119,6 +119,16 @@ describe("nenhum pedido vai como visitante com alguém trabalhando (rodada 235)"
     expect(pedidos).toEqual([]);
   });
 
+  it("com o login apagado do navegador, também: a lista vazia não pode passar por boa", async () => {
+    naoPedirComoVisitante(() => emUso);
+    window.localStorage.removeItem(CHAVE);
+    const { data, error } = await esperar(ler());
+    expect(data).toBeNull();
+    expect(isErroDeRede(error)).toBe(true);
+    expect(pedidos).toEqual([]);
+    expect((await obterSessaoAuth()).data.session).toBeNull(); // quem abre o app não vê erro nenhum
+  });
+
   it("quem abre o app continua sabendo por que a sessão não veio", async () => {
     naoPedirComoVisitante(() => emUso);
     const { data, error } = await esperar(obterSessaoAuth());

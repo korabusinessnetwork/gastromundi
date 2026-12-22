@@ -56,6 +56,11 @@
   cursor: pointer;
 }
 
+.faltam-vendas__botao:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .faltam-vendas__botao--discreto {
   border-color: var(--gm-border);
   background: transparent;

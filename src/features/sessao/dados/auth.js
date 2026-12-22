@@ -47,7 +47,8 @@ function protegerPerguntaDaSessao() {
     async apply(perguntar, _dono, args) {
       const emUso = [...quemSabeSeHaAlguem].some((haAlguem) => haAlguem());
       const resposta = await Reflect.apply(perguntar, auth, args);
-      if (emUso && resposta?.error && !resposta.data?.session) throw new LoginSemRenovar(resposta);
+      // Com ou sem erro: o login que outra aba apagou volta vazio e sem erro nenhum.
+      if (emUso && !resposta?.data?.session) throw new LoginSemRenovar(resposta);
       return resposta;
     },
   });
@@ -72,8 +73,12 @@ export function entrarComSenha(email, password, captchaToken = null) {
   );
 }
 
-export function sairDoAuth() {
-  return supabase.auth.signOut();
+/**
+ * `soEsteNavegador`: encerra só o login guardado aqui, e a conta segue nos outros
+ * aparelhos dela. Sem isso, sai de todos.
+ */
+export function sairDoAuth({ soEsteNavegador = false } = {}) {
+  return soEsteNavegador ? supabase.auth.signOut({ scope: "local" }) : supabase.auth.signOut();
 }
 
 /** Devolve `{ data: { subscription } }`, como o supabase-js. */

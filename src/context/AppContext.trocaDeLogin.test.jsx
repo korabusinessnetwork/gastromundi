@@ -148,7 +148,7 @@ describe("sair e entrar em outro estabelecimento na mesma aba (rodada 235)", () 
     expect(s.tenant?.id).toBe(B);
     expect(s.users.map((u) => u.name)).toEqual(["Admin do B"]);
     // O que o B não tem fica como numa abertura limpa, nunca como no A.
-    const doB = ["useSessao.currentUser", "useSessao.users", "useSessao.tenant", "useSessao.assinatura", "useSessao.rolePermissions",
+    const doB = ["useSessao.currentUser", "useSessao.users", "useSessao.tenant", "useSessao.assinatura", "useSessao.rolePermissions", "useCaixa.faltamVendas",
       "useOffline.cargoDaSessao", "useOffline.loginDaSessao", "useConfig.ponteLocalAtiva",
       "useConfig.configLidaDe", "useConfig.caixaNuncaAberto", "useCatalogo.acabouDisponivel", "useCaixa.caixaAberto"];
     // As respostas do próprio B: loja nova, caixa que nunca abriu (rodada 234) e
@@ -467,7 +467,7 @@ describe("as quatro saídas passam pelo mesmo caminho (rodada 235)", () => {
     const app = await montar();
     await entrarNoA(app);
     await act(async () => { banco.avisar("TOKEN_REFRESHED"); banco.avisar("SIGNED_IN"); });
-    // Nem quando o token renovado vem sem o estabelecimento.
+    // Nem quando o token renovado vem sem o estabelecimento, se o cadastro segue ativo.
     const semTenant = criarToken({ sub: "auth-gerente-a", tenant: undefined, cargo: "gerente" });
     await act(async () => { banco.avisar("TOKEN_REFRESHED", { access_token: semTenant, user: { id: "auth-gerente-a" } }); });
     await respirar();
