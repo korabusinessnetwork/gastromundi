@@ -507,3 +507,27 @@ migration e sem cenário de banco.
   900 px de altura, sem sobreposição.
 - **Menor da revisão:** a seção 11 diz agora "os 2 do gancho".
 - **O tropeço da suíte** (o temporizador do realce do cartão de produto) foi corrigido na main pelo PR #322.
+
+## Aba Tutoriais (pedido do dono, 2026-12-22)
+- **Pedido:** foto do painel com o assunto "Como usar" junto de Vendas, Caixa, Estoque e Contas, e "cria uma aba
+  tutoriais, pra não ficar assim".
+- **O que mudou:**
+  - O painel ganha a terceira aba, "Tutoriais", ao lado de "Avisos" e "Perguntar ao Jarvas".
+  - Ela lista as perguntas do assunto `como_usar` que a pessoa pode ver (`ASSUNTO_DOS_TUTORIAIS` no catálogo, pela
+    mesma regra de permissão e de plano do menu): as 8 que estavam no menu, as 5 que só a busca achava e "O que você
+    sabe fazer?".
+  - Tocar na pergunta abre o passo a passo logo abaixo, com o mesmo texto da resposta na conversa (`montarResposta`,
+    o guia das telas). Tocar de novo fecha. Abrir conta como pergunta pronta (canal `menu`, com o código); fechar não
+    conta. Não chama a IA.
+  - O menu da conversa fica sem o "Como usar". O texto digitado ("como abro o caixa?") continua respondido na conversa.
+    A frase do que o Jarvas sabe fazer continua citando como usar o sistema.
+  - As abas ficam com a largura do nome, numa linha só (antes, "Perguntar ao Jarvas" quebrava em duas e deixava as
+    três altas).
+- **Por que é intuitivo:** cada item é a pergunta como o dono faria, a resposta aparece no próprio lugar, sem trocar
+  de tela, e a seta mostra o que está aberto. A conversa fica com o que tem número.
+- **Prova:** `JarvasPanel.test.jsx`, "a aba Tutoriais mostra o passo a passo das telas, sem IA e sem gastar" e "os
+  tutoriais respeitam a permissão de cada tela", vistos falhando antes; o teste do menu confere que "Como usar" não
+  aparece mais nele; `useConversaDoJarvas.test.js` confere os quatro assuntos do menu. Conferido num navegador: as
+  três abas com 38 px de altura, numa linha.
+- **O guia das telas não mudou**, então o pedido à IA continua igual. Ele ainda diz que a gerência pergunta na aba
+  "Perguntar ao Jarvas", o que segue certo.

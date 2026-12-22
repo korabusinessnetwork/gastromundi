@@ -7,6 +7,7 @@ import { useConversaDoJarvas } from "@/features/jarvas/hooks/useConversaDoJarvas
 import { estabelecimentoDaSessao } from "@/features/jarvas/dados/painelDoJarvas";
 import { podeVerOJarvas, podeCadastrarCardapio } from "@/features/jarvas/regras/acessoAoJarvas";
 import ConversaDoJarvas from "@/features/jarvas/desktop/ConversaDoJarvas";
+import TutoriaisDoJarvas from "@/features/jarvas/desktop/TutoriaisDoJarvas";
 import ImportarCardapio from "@/features/jarvas/desktop/ImportarCardapio";
 import { LuSparkles, LuX, LuCheck, LuTrash2, LuArrowRight, LuFileUp } from "react-icons/lu";
 import "./JarvasPanel.css";
@@ -200,7 +201,7 @@ export default function JarvasPanel() {
 
             {!cadastrandoCardapio && (
               <div className="jarvas-tabs">
-                {[["insights", "Avisos"], ["chat", "Perguntar ao Jarvas"]].map(([id, label]) => (
+                {[["insights", "Avisos"], ["chat", "Perguntar ao Jarvas"], ["tutoriais", "Tutoriais"]].map(([id, label]) => (
                   <button
                     key={id}
                     onClick={() => setAba(id)}
@@ -217,6 +218,11 @@ export default function JarvasPanel() {
                 <LuFileUp size={16} aria-hidden="true" />
                 Cadastrar o cardápio pelo PDF
               </button>
+            )}
+
+            {/* ── Aba: tutoriais (pedido do dono, 2026-12-22) ────── */}
+            {!cadastrandoCardapio && aba === "tutoriais" && (
+              <TutoriaisDoJarvas tutoriais={conversa.tutoriais} onAbrir={conversa.abrirTutorial} />
             )}
 
             {/* ── Aba: conversa ─────────────────────────────────── */}

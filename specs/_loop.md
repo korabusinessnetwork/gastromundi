@@ -1,3 +1,20 @@
+## Aba Tutoriais no painel do Jarvas, 2026-12-22
+- Pedido do dono, com foto do painel: o "Como usar" sai do menu da conversa e vira a aba Tutoriais, com o passo a
+  passo de cada tela que a pessoa pode abrir (os 8 do menu, os 5 que só a busca achava e o que o Jarvas sabe fazer),
+  aberto no próprio lugar, sem IA, contando como pergunta pronta. As três abas numa linha só.
+- Testes novos vistos falhando antes; conferido num navegador. Spec: specs/jarvas-perguntas-prontas.md, seção "Aba
+  Tutoriais". O guia das telas não mudou, então o pedido à IA é o mesmo.
+## Merge das rodadas 217 e 222, migration 20270222 aplicada e função publicada, 2026-12-22
+- PR #323 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então a 20270222
+  foi aplicada. Antes: os seis planos com 30, o módulo jarvas só no Avançado, nenhuma das funções novas nem o CHECK,
+  vigia sem diferença, último aceite a 20270221, os dois estabelecimentos no Avançado. Depois: as quatro funções iguais
+  às da migration, uma versão de cada, SECURITY DEFINER com search_path fixo; os planos Avançado 50, Completo 10 e os
+  outros 0, o módulo jarvas no Avançado e no Completo; o CHECK de 0 a 200; jarvas_portas_do_login fechada a todos;
+  jarvas_perguntas_restantes e jarvas_contar_uso_do_painel só para quem está logado; vigia sem diferença e a 20270222
+  registrada.
+- Em seguida, jarvas-assistente publicada pela API de gestão a partir da main 7cd5e52f (versão 22): as portas da 222,
+  a frase nova de IA fora do ar e o guia das telas compartilhado. A correção da pergunta de tela fora do guia
+  (b749ce1a) continua só na máquina do dono.
 ## Rodadas 217 e 222, perguntas prontas do Jarvas e as portas do plano, 2026-12-22
 - Duas frentes em paralelo, sem arquivo em comum, com um contrato combinado (`jarvas_perguntas_restantes` e
   `jarvas_contar_uso_do_painel`). 217: o painel, com o menu de perguntas prontas (31 no catálogo), o reconhecedor

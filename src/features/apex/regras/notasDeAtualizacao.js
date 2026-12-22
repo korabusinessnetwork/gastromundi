@@ -23,6 +23,7 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-22",
     titulo: "Jarvas novo no ar, com perguntas prontas, e a grade de produtos da comanda arrumada",
     itens: [
+      { tipo: "novo", texto: "O painel do Jarvas ganhou a aba Tutoriais, com o passo a passo das telas do sistema: toque na pergunta e a explicação abre ali mesmo. A aba de perguntas fica só com vendas, caixa, estoque e contas." },
       { tipo: "novo", texto: "O Jarvas ganhou um menu de perguntas prontas: vendas, caixa, estoque, contas e como usar o sistema, com Hoje, Ontem, Esta semana e Este mês. A resposta sai na hora, sem gastar pergunta, com o botão da tela de onde o número veio." },
       { tipo: "melhoria", texto: "Quando você digita, o Jarvas procura antes a pergunta pronta parecida e mostra Você quis dizer. Só manda a pergunta à IA depois que você confirma, e diz quantas perguntas livres ainda restam no dia." },
       { tipo: "melhoria", texto: "O plano Completo passa a ter o Jarvas, com 10 perguntas livres por dia, e o Avançado tem 50. Os outros planos ficam sem o Jarvas." },

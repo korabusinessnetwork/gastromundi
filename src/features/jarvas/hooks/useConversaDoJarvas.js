@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lerRetratoDoNegocio, lerPerguntasRestantes, contarUsoDoPainel } from "../dados/painelDoJarvas";
 import { perguntarAoJarvas } from "../dados/jarvasAssistente";
-import { CATALOGO, perguntaDoCatalogo, rotuloDaPergunta } from "../regras/catalogoPerguntas";
+import { CATALOGO, ASSUNTO_DOS_TUTORIAIS, perguntaDoCatalogo, rotuloDaPergunta } from "../regras/catalogoPerguntas";
 import { perguntasVisiveis, assuntosVisiveis, motivoDaPerguntaFechada } from "../regras/acessoAoJarvas";
 import { reconhecerPergunta, lerContinuacao } from "../regras/reconhecerPergunta";
 import { decidirSaida } from "../regras/saidaDaPergunta";
@@ -128,7 +128,19 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
     () => perguntasVisiveis(CATALOGO, { permissoes: usuario?.permissions, moduloHabilitado, permissoesDoRetrato: retrato.dados?.permissoes ?? null }),
     [usuario?.permissions, moduloHabilitado, retrato.dados],
   );
-  const assuntos = useMemo(() => assuntosVisiveis(visiveis), [visiveis]);
+  // Os assuntos que a pessoa vê, com Como usar (a frase do que o Jarvas sabe
+  // fazer cita todos), e os do menu da conversa, sem ele: Como usar mora na
+  // aba Tutoriais (pedido do dono, 2026-12-22).
+  const todosOsAssuntos = useMemo(() => assuntosVisiveis(visiveis), [visiveis]);
+  const assuntos = useMemo(() => todosOsAssuntos.filter((a) => a.id !== ASSUNTO_DOS_TUTORIAIS), [todosOsAssuntos]);
+  // A aba Tutoriais: o passo a passo de cada tela que a pessoa pode abrir, com
+  // os que antes só a busca achava. O texto é o mesmo da resposta na conversa.
+  const tutoriais = useMemo(
+    () => visiveis
+      .filter((c) => c.assunto === ASSUNTO_DOS_TUTORIAIS)
+      .map((c) => ({ id: c.id, rotulo: c.rotulo, texto: montarResposta(c, { assuntos: todosOsAssuntos }).texto })),
+    [visiveis, todosOsAssuntos],
+  );
   const assuntoAtivo = assuntos.some((a) => a.id === assunto) ? assunto : assuntos[0]?.id ?? null;
   const doAssunto = visiveis.filter((c) => c.menu && c.assunto === assuntoAtivo);
   const buscandoNumeros = retrato.estado === "parado" || retrato.estado === "carregando";
@@ -157,11 +169,16 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
       chavePeriodo,
       insights,
       comandas,
-      assuntos,
+      assuntos: todosOsAssuntos,
     });
     adicionar({ papel: "usuario", texto: rotulo }, { papel: "jarvas", tipo: "resposta", texto: r.texto, destino: r.destino, perguntaId: id });
     setUltima({ id, chavePeriodo, produto });
     void contarUsoDoPainel("menu", id);
+  }
+
+  /** Abrir um tutorial conta como pergunta pronta tocada, sem gastar nada. */
+  function abrirTutorial(id) {
+    if (tutoriais.some((t) => t.id === id)) void contarUsoDoPainel("menu", id);
   }
 
   function tocarPergunta(id) {
@@ -219,7 +236,7 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
       // Resposta direta (desligada nesta rodada): mostra o que entendeu e guarda
       // as outras opções para o "Não era isso?".
       const item = perguntaDoCatalogo(saida.resposta.id);
-      const r = montarResposta(item, { retrato: retrato.dados, leituraDoRetrato: retrato.estado === "parado" ? "carregando" : retrato.estado, chavePeriodo: saida.resposta.chavePeriodo, insights, comandas, assuntos });
+      const r = montarResposta(item, { retrato: retrato.dados, leituraDoRetrato: retrato.estado === "parado" ? "carregando" : retrato.estado, chavePeriodo: saida.resposta.chavePeriodo, insights, comandas, assuntos: todosOsAssuntos });
       adicionar({ papel: "jarvas", tipo: "entendi", entendido: saida.resposta.rotulo, texto: r.texto, destino: r.destino, alternativas: saida.alternativas, pergunta: t });
       setUltima({ id: saida.resposta.id, chavePeriodo: saida.resposta.chavePeriodo, produto: saida.resposta.produto ?? null });
     } else if (saida.tipo === "recusa") {
@@ -298,6 +315,9 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
     estadoDosNumeros: retrato.estado,
     recarregarNumeros: carregarRetrato,
     tocarPergunta,
+    // tutoriais
+    tutoriais,
+    abrirTutorial,
     // conversa
     mensagens,
     perguntando,

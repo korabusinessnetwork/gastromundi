@@ -223,7 +223,8 @@ kora.codes, com o simples, 10; Básico, Simples, Médio e Alto sem o Jarvas. O p
 carregado é o do login, para quem entra depois no mesmo computador não ver o sino do anterior.
 
 **Perguntas prontas, sem IA e sem limite.** No topo da conversa, um menu por assunto (Vendas, Caixa, Estoque,
-Contas, Como usar) com os períodos do Painel (Hoje, Ontem, Esta semana, Este mês). A resposta sai na hora, em uma ou
+Contas) com os períodos do Painel (Hoje, Ontem, Esta semana, Este mês). O "Como usar" mora na aba **Tutoriais**
+(pedido do dono, 2026-12-22): o passo a passo de cada tela que a pessoa pode abrir, que abre no próprio lugar ao tocar. A resposta sai na hora, em uma ou
 duas frases, montada no aparelho a partir do retrato do negócio (rodada 221, no fuso do estabelecimento) e do que o
 app já carregou, com o botão da tela de onde o número veio e um estado vazio humano. A pergunta da tela que a pessoa
 não pode ver nem aparece no menu. Catálogo único em `src/features/jarvas/regras/` (31 perguntas).

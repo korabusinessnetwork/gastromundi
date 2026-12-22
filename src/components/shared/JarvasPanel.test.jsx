@@ -99,6 +99,13 @@ function abrirConversa() {
   return r;
 }
 
+function abrirTutoriais() {
+  const r = montar();
+  fireEvent.click(screen.getByTitle("Jarvas, avisos e sugestões"));
+  fireEvent.click(screen.getByRole("button", { name: "Tutoriais" }));
+  return r;
+}
+
 /** O botão de uma pergunta pronta, depois que o retrato chegou. */
 async function perguntaPronta(nome) {
   const botao = await screen.findByRole("button", { name: nome });
@@ -143,9 +150,11 @@ describe("JarvasPanel, conversa vazia", () => {
 describe("JarvasPanel, menu de perguntas prontas (rodada 217)", () => {
   it("assuntos no topo e a resposta na hora, sem chamar a IA, com o botão da tela de origem", async () => {
     abrirConversa();
-    for (const assunto of ["Vendas", "Caixa", "Estoque", "Contas", "Como usar"]) {
+    for (const assunto of ["Vendas", "Caixa", "Estoque", "Contas"]) {
       expect(screen.getByRole("button", { name: assunto })).toBeInTheDocument();
     }
+    // Como usar mora na aba Tutoriais (pedido do dono, 2026-12-22).
+    expect(screen.queryByRole("button", { name: "Como usar" })).not.toBeInTheDocument();
     fireEvent.click(await perguntaPronta("Quanto vendi hoje?"));
     expect(await screen.findByText("Hoje até agora: R$ 1.840,50 em 46 vendas, ticket médio de R$ 40,01. São 15% mais que no último domingo no mesmo horário.")).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
@@ -169,12 +178,32 @@ describe("JarvasPanel, menu de perguntas prontas (rodada 217)", () => {
     expect(chamadas("jarvas_retrato_do_negocio")).toHaveLength(2);
   });
 
-  it("Como usar responde com o guia das telas, sem período", async () => {
-    abrirConversa();
-    fireEvent.click(screen.getByRole("button", { name: "Como usar" }));
-    expect(screen.queryByRole("button", { name: "Ontem" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Como abro o caixa?" }));
-    expect(await screen.findByText(/Abrir o caixa \(só no computador\): botão "Abrir Caixa"/)).toBeInTheDocument();
+  it("a aba Tutoriais mostra o passo a passo das telas, sem IA e sem gastar (pedido do dono, 2026-12-22)", async () => {
+    abrirTutoriais();
+
+    const abrir = screen.getByRole("button", { name: "Como abro o caixa?" });
+    expect(abrir).toHaveAttribute("aria-expanded", "false");
+    // Os que antes só a busca achava também estão na lista.
+    expect(screen.getByRole("button", { name: "Onde vejo os relatórios?" })).toBeInTheDocument();
+    expect(screen.queryByText(/Abrir o caixa \(só no computador\)/)).not.toBeInTheDocument();
+
+    fireEvent.click(abrir);
+    expect(abrir).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/Abrir o caixa \(só no computador\): botão "Abrir Caixa"/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(chamadas("jarvas_contar_uso_do_painel")).toEqual([{ p_canal: "menu", p_pergunta: "como_abrir_caixa" }]);
+
+    // Fechar não conta de novo.
+    fireEvent.click(abrir);
+    expect(abrir).toHaveAttribute("aria-expanded", "false");
+    expect(chamadas("jarvas_contar_uso_do_painel")).toHaveLength(1);
+  });
+
+  it("os tutoriais respeitam a permissão de cada tela", async () => {
+    // O gerente de teste não tem Configurações: o tutorial de usuários não aparece.
+    abrirTutoriais();
+    expect(screen.getByRole("button", { name: "Como abro o caixa?" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Como crio um usuário e mudo o que ele acessa?" })).not.toBeInTheDocument();
   });
 
   it("sem a permissão de Relatórios, as perguntas de vendas nem aparecem", async () => {
