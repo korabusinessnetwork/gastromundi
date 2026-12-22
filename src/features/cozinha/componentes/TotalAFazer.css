@@ -1,0 +1,120 @@
+/* "Total a fazer" da cozinha (rodada 251). No computador os produtos ficam lado a
+   lado; no celular, um embaixo do outro. O número é o que se lê de longe. Aberta,
+   a lista rola dentro dela, para a fila continuar na tela. Só tokens --gm-*
+   (white-label, decisão 017). */
+.total-a-fazer {
+  flex-shrink: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+}
+
+.total-a-fazer__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+
+.total-a-fazer__icone {
+  color: var(--gm-accent);
+  width: 20px;
+  height: 20px;
+}
+
+.total-a-fazer__titulo {
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 800;
+  color: var(--gm-text);
+}
+
+.total-a-fazer__explica {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.total-a-fazer__lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 6px 12px;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.total-a-fazer__item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.total-a-fazer__qtd {
+  flex-shrink: 0;
+  min-width: 44px;
+  text-align: right;
+  color: var(--gm-text);
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.total-a-fazer__textos {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.total-a-fazer__nome {
+  color: var(--gm-text);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.total-a-fazer__detalhe {
+  color: var(--gm-muted);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  overflow-wrap: anywhere;
+}
+
+.total-a-fazer__detalhe-qtd {
+  color: var(--gm-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.total-a-fazer__mais {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: auto;   /* na linha do título, para não gastar a altura da fila */
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* No celular a explicação desce, e o botão fica ao lado do título. */
+@media (max-width: 600px) {
+  .total-a-fazer__explica {
+    order: 1;
+    flex-basis: 100%;
+  }
+}

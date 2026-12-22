@@ -9,9 +9,38 @@ A Cozinha consome os pedidos criados no fluxo de venda (decisão 009): assim que
 ## Regras Gerais
 - O KDS organiza pedidos em **colunas por status** (`em fila / em preparo / pronto`) ou por estação de produção.
 - Cada comanda (`OrderTicket`) mostra itens, observações, horário e **tempo decorrido**.
-- A cozinha avança o status: iniciar preparo (`em preparo`) e concluir (`pronto`); isso atualiza o Pedido (ver `PEDIDOS.md`).
+- A cozinha avança o status **de cada rodada** (ver "Rodadas e total a fazer"): iniciar preparo (`em preparo`) e concluir (`pronto`); a situação da comanda é a da rodada menos adiantada, e isso atualiza o Pedido (ver `PEDIDOS.md`).
 - **Priorização** por ordem de chegada (FIFO) por padrão; atraso (SLA estourado) destaca a comanda.
 - Itens não produzíveis (ex.: refrigerante) podem ser configurados para não entrar no KDS — `products.produzivel` (F015, `20260721_produtos_produzivel.sql`) já existe e é respeitado pela **via de produção impressa**; o KDS em tela ainda mostra todos os itens ativos (filtro visual no painel fica para a Fase 3/roadmap).
+
+## Rodadas e total a fazer (rodada 251)
+A mesa que pede mais um prato depois de a comanda ficar pronta volta para a fila, só com o prato novo.
+
+- **Cada lançamento é uma rodada**, e cada rodada é um cartão, com a hora em que chegou, só os itens dela, o tempo e
+  o atraso dela. Da segunda em diante o cartão diz qual é ("2ª rodada"). A rodada que já estava em preparo ou pronta
+  fica onde estava.
+- **A hora é a da chegada ao banco**, e não a do aparelho: o pedido lançado sem internet conta de quando subiu.
+- **Avançar mexe só na rodada tocada.** Se outra estação avançou antes, a tela diz "Outra tela já mexeu neste pedido"
+  e mostra como ele está. O toque errado tem volta, um passo por vez: "Voltar para a fila" (o tempo conta de novo da
+  chegada) e "Voltar para o preparo" (o tempo do preparo continua de onde estava).
+- **Item cancelado sai do cartão.** Cancelada só uma parte, sai primeiro o que ainda está na fila. A rodada sem item
+  nenhum some, e o número das outras não muda.
+- **Item transferido leva a situação dele** para a outra comanda. Quando ela já tinha o mesmo produto, a quantidade que
+  entrou vira uma rodada própria com a situação menos adiantada entre as outras comandas com aquele produto: o que
+  falta fazer nunca fica escondido num cartão pronto.
+- **Total a fazer**, no topo: quanto há de cada produto na fila e em preparo, somando todas as comandas, o maior
+  primeiro. Uma linha por produto e, embaixo, quantos de cada escolha ("6 Pizza grande", "4 Calabresa", "2
+  Marguerita"). Combo é uma linha própria, nunca somada ao produto principal dele. O salão e o delivery somam juntos.
+  A observação digitada fica no cartão e não divide a soma. O produto que o cadastro diz que não vai para a cozinha
+  preparar fica fora, como na via de produção.
+- **A cozinha nunca impede a venda**: se a conferência das rodadas falhar no banco, o lançamento é gravado do mesmo
+  jeito, e a tela mostra em Aguardando o que nenhuma rodada tem.
+- As rodadas ficam em `pending.cozinha_rodadas` (`20270311_cozinha_por_rodada.sql`), conferidas por gatilho com os itens
+  a cada gravação. Só o banco escreve ali: quem avança é a função `cozinha_mover_rodada`, que confere a permissão
+  Cozinha, e o que o navegador mandar direto é jogado fora. `status_cozinha`, `em_preparo_em` e `pronto_em` viraram o
+  resumo delas, e a aba aberta com a versão antiga continua avançando por ali.
+- A via de produção não mudou. O botão do cartão imprime o que está no cartão.
+- Sem a migration no banco, a tela é a de antes: um cartão por comanda.
 
 ## Acabou (rodada 231)
 Quem está na cozinha tira o prato de todas as telas de venda sem chamar o gerente.
@@ -55,13 +84,13 @@ Quem está na cozinha tira o prato de todas as telas de venda sem chamar o geren
 
 ## Validações
 - Só exibe pedidos em estados de produção (`criado`/`em preparo`); pedidos `entregue`/`cancelado` saem do painel.
-- Marcar `pronto` exige que o pedido esteja `em preparo` (ou config. que permita direto).
+- Marcar `pronto` exige que a rodada esteja `em preparo`; o banco recusa pular o passo.
 
 ## Permissões
 | Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
 | Ver KDS | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Iniciar/concluir preparo | ✓ | ✓ | — | — | ✓ |
+| Iniciar/concluir preparo e voltar um passo | com a permissão | com a permissão | com a permissão | com a permissão | ✓ |
 | Reordenar/priorizar | ✓ | ✓ | — | — | ✓ |
 | Avisar que acabou e que voltou | com a permissão | com a permissão | com a permissão | com a permissão | ✓ |
 
@@ -73,7 +102,8 @@ permissão efetiva em `cozinha_quem_avisa`.
 - Falha de exibição (tela offline) não pode impedir a produção — via de produção impressa (F015) cobre esse caso: botão "Imprimir via de produção" por comanda no próprio KDS.
 
 ## Auditoria
-- Registrar: horários de início e conclusão de preparo por pedido/item e quem executou.
+- Registrar: horários de chegada, início e conclusão do preparo por rodada e quem executou. Ficam na comanda e, quando
+  ela sai, na cópia dela em `comandas_arquivadas`.
 - Cada "acabou" e cada "voltou" fica em `produtos_em_falta` com quem foi e a hora, mesmo depois de desfeito.
 
 ## Eventos Disparados
@@ -105,4 +135,5 @@ permissão efetiva em `cozinha_quem_avisa`.
 | 2 | Múltiplas estações de produção, roteamento de itens por estação, SLA configurável por produto/estabelecimento | Pendente |
 | 3 | Métricas de tempo médio por item, itens não produzíveis configuráveis para não entrar no KDS **em tela** (o dado já existe via `products.produzivel`, só falta o filtro visual no painel) | Roadmap |
 | 231 | Acabou na cozinha: aviso pelo item do pedido, faixa com o Voltou, trava no caixa, no celular e no cardápio online (`src/features/cozinha/componentes/`, `src/features/cardapio/hooks/useAcabou.js`, `20270302_produto_acabou.sql`). Spec em `specs/acabou-na-cozinha.md`. | ✅ 2026-12-22, migration a aplicar |
+| 251 | Cozinha por rodada: o que foi lançado depois volta para a fila, avançar e voltar por rodada, total a fazer (`src/features/cozinha/regras/rodadas.js`, `src/features/cozinha/hooks/usePainelDaCozinha.js`, `20270311_cozinha_por_rodada.sql`). Spec em `specs/cozinha-por-rodada.md`. | ✅ 2026-12-22, migration a aplicar |
 | F015 | Via de produção impressa (`src/features/impressao/dados/impressao.js` → `montarViaProducao`, botão por comanda no KDS) — enxuta, sem preço, só itens produzíveis; fallback de impressão para quando a tela está indisponível | ✅ 2026-07-06 |

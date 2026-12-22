@@ -11,16 +11,19 @@ import { aoVoltarParaOApp } from "@/lib/aoVoltarParaOApp";
  * Expõe `erro` de propósito: se a busca falha, uma cozinha cheia vê a mesma
  * tela de cozinha vazia e simplesmente para de produzir. Painel vazio e
  * painel quebrado precisam ser distinguíveis a metros de distância.
- * Expõe `recarregar` para o cozinheiro tentar de novo sem sair da tela.
+ * Expõe `recarregar` para o cozinheiro tentar de novo sem sair da tela, e
+ * `guardarRodadas` para a resposta de um avanço aparecer sem esperar o tempo real.
+ *
+ * @param {string|null|undefined} tenantId - o estabelecimento aberto, para a lista vazia ter prova
  */
-export function usePedidosCozinha() {
+export function usePedidosCozinha(tenantId) {
   const [pedidos, setPedidos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(null);
 
   const recarregar = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await listarPedidosCozinha();
+    const { data, error } = await listarPedidosCozinha(tenantId);
     if (error) {
       // Mantém o que já estava na tela: é melhor a lista de 1 minuto atrás do
       // que apagar pedidos reais que a cozinha ainda precisa fazer.
@@ -30,7 +33,7 @@ export function usePedidosCozinha() {
       setPedidos((data ?? []).filter(p => Array.isArray(p.items) && p.items.length > 0));
     }
     setLoading(false);
-  }, []);
+  }, [tenantId]);
 
   useEffect(() => { recarregar(); }, [recarregar]);
 
@@ -47,8 +50,10 @@ export function usePedidosCozinha() {
           if (!Array.isArray(novo.items) || novo.items.length === 0) return;
           setPedidos(prev => prev.find(p => p.id === novo.id) ? prev : [...prev, novo]);
         } else if (payload.eventType === "UPDATE") {
-          const atualizado = payload.new;
           setPedidos(prev => {
+            // O tempo real pode omitir a coluna grande que não mudou (a lista de
+            // itens, quando só a rodada avançou): vale a que já estava na tela.
+            const atualizado = { ...prev.find(p => p.id === payload.new.id), ...payload.new };
             if (!Array.isArray(atualizado.items) || atualizado.items.length === 0) {
               return prev.filter(p => p.id !== atualizado.id);
             }
@@ -64,5 +69,9 @@ export function usePedidosCozinha() {
     });
   }, []);
 
-  return { pedidos, loading, erro, recarregar };
+  const guardarRodadas = useCallback((id, cozinha_rodadas) => {
+    setPedidos(prev => prev.map(p => (p.id === id ? { ...p, cozinha_rodadas } : p)));
+  }, []);
+
+  return { pedidos, loading, erro, recarregar, guardarRodadas };
 }

@@ -156,8 +156,9 @@
 
 .pedido-card__topo {
   display: flex;
+  flex-wrap: wrap;   /* em coluna estreita desce inteiro, em vez de quebrar "Comanda / 8" */
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   margin-bottom: 8px;
 }
 
@@ -173,12 +174,19 @@
   line-height: var(--lh-sm);
 }
 
+/* O tempo e a impressora andam juntos: se não couberem, descem os dois. */
+.pedido-card__direita {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .pedido-card__tempo {
   display: flex;
   align-items: center;
   gap: 4px;
   font-weight: 700;
-  margin-left: auto;
   font-size: var(--fs-sm);   /* role: label (era sz.fontSm - 1) */
   line-height: var(--lh-sm);
 }
@@ -259,10 +267,71 @@
   overflow-wrap: anywhere;
 }
 
-/* Fora das colunas, que são o que rola: a faixa fica sempre à vista. */
-.cozinha-view > .faixa-acabou {
+/* Fora das colunas, que são o que rola: as duas faixas ficam sempre à vista. */
+.cozinha-view > .faixa-acabou,
+.cozinha-view > .total-a-fazer {
   margin: var(--cozinha-pad) var(--cozinha-pad) 0;
 }
+
+/* Rodada 251: que rodada é e quando ela chegou. "2ª rodada" tem de saltar aos
+   olhos, porque a mesma mesa pode ter outro cartão ao lado. */
+.pedido-card__chegada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+
+.pedido-card__rodada {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gm-blue) 18%, transparent);
+  color: var(--gm-blue);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 800;
+}
+
+.pedido-card__hora {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.pedido-card__hora::first-letter { text-transform: uppercase; }
+
+/* O que foi escolhido (sabor, ponto): muda o preparo, então vem antes da
+   observação e com a cor do prato. */
+.pedido-card__item-escolhas {
+  display: block;
+  padding-left: 16px;
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+.pedido-card__btn-voltar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 6px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--gm-muted);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pedido-card__btn-voltar:hover { color: var(--gm-text); }
+.pedido-card__btn-voltar:disabled { opacity: 0.6; cursor: default; }
 
 /* ---- Fase 5: cor, espaço e estado que saíram do JSX ----
    --cozinha-pad e --cozinha-gap chegam na raiz (vêm do `sz`). */
