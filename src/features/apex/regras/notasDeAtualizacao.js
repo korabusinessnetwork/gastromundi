@@ -21,12 +21,15 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-22",
-    titulo: "Pedir de novo em um toque no cardápio online",
+    titulo: "Pedir de novo no cardápio online e custo do prato em dia com a nota do fornecedor",
     itens: [
       { tipo: "novo", texto: "Em Meus pedidos, no cardápio online, cada pedido antigo tem o botão Pedir de novo. Ele refaz a sacola com as mesmas quantidades, escolhas e observações, nos preços de hoje, para o cliente conferir antes de enviar." },
       { tipo: "novo", texto: "Se algo do pedido antigo saiu do cardápio, o cliente é avisado pelo nome e o resto entra na sacola. Se faltar uma escolha, a sacola mostra o que conferir." },
       { tipo: "melhoria", texto: "A sacola do cardápio online mostra o que vem em cada combo." },
       { tipo: "melhoria", texto: "O botão Limpar deste aparelho tira também o endereço e o que estiver na sacola, e a tela avisa isso antes do toque." },
+      { tipo: "novo", texto: "Ao importar a nota do fornecedor, o sistema mostra o que mudou de preço, quais pratos usam aquele ingrediente e o custo antes e depois. Um toque atualiza o custo dos pratos marcados. O preço de venda não muda sozinho." },
+      { tipo: "novo", texto: "Na ficha técnica, o ingrediente do estoque já vem com o custo da última compra e a data, e continua editável." },
+      { tipo: "melhoria", texto: "Quando a unidade da nota não bate com a do estoque, ou o preço parece errado, o sistema pede para conferir em vez de mudar o custo." },
     ],
   },
   {
