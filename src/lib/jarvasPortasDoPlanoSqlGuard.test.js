@@ -51,6 +51,11 @@ const literais = (re) => [...SQL.matchAll(re)].map((m) => m[1].replace(/''/g, "'
 const mensagens = () => literais(/RAISE EXCEPTION '((?:[^']|'')*)'/g);
 const motivos = () => literais(/'motivo', '((?:[^']|'')*)'/g);
 const mensagensDoConsumo = () => literais(/'mensagem', '((?:[^']|'')*)'/g);
+// Os números do UPDATE dos planos, pelo código do plano: { avancado: 50, completo: 10 }.
+const numerosDosPlanos = () => Object.fromEntries(
+  [...(SQL.match(/SET jarvas_perguntas_dia = CASE codigo ([^\n]*) ELSE 0 END/)?.[1] ?? "").matchAll(/WHEN '(\w+)' THEN (\d+)/g)]
+    .map((m) => [m[1], Number(m[2])]),
+);
 
 describe("20270222: a migration existe e avisa o vigia", () => {
   it("existe", () => {
@@ -84,14 +89,21 @@ describe("20270222: os planos (decisões do dono de 2026-12-20 e de 2026-12-22)"
     // Todo cadastro feito sozinho nasce no plano do pacote (decisão 040). Se o
     // pacote trocar de plano, este guard avisa que a decisão sobre o Jarvas
     // dele precisa ser revista junto.
-    const numeros = Object.fromEntries(
-      [...(SQL.match(/SET jarvas_perguntas_dia = CASE codigo ([^\n]*) ELSE 0 END/)?.[1] ?? "").matchAll(/WHEN '(\w+)' THEN (\d+)/g)]
-        .map((m) => [m[1], Number(m[2])]),
-    );
+    const numeros = numerosDosPlanos();
     expect(numeros[PACOTE_KORA.planoCodigo]).toBe(10);
     expect(numeros.avancado).toBe(50);
     const comModulo = SQL.match(/SELECT p\.codigo, 'jarvas'\s+FROM public\.planos p\s+WHERE p\.codigo IN \(([^)]*)\)/)?.[1] ?? "";
     expect(comModulo).toContain(`'${PACOTE_KORA.planoCodigo}'`);
+  });
+
+  it("o comentário da 20270222 no schema.sql, fonte de verdade do banco, diz os números da migration: Avançado com 50 e Completo com 10", () => {
+    // Segundo ajuste da revisão: o comentário do CHECK em planos ficou dizendo
+    // "Avançado e Completo com 50" depois da decisão do dono de 2026-12-22.
+    const SCHEMA = readFileSync(join(RAIZ, "supabase", "schema.sql"), "utf8").replace(/\r/g, "");
+    const comentario = SCHEMA.match(/^[ \t]*-- 20270222:([^\n]*)\n[ \t]*CONSTRAINT planos_jarvas_perguntas_dia_faixa /m)?.[1] ?? "";
+    const numeros = numerosDosPlanos();
+    expect(comentario).toContain(`Avançado com ${numeros.avancado} e Completo com ${numeros.completo}`);
+    expect(comentario).not.toMatch(/Avançado e Completo com/);
   });
 
   it("o módulo jarvas no Avançado e no Completo, sem duplicar", () => {

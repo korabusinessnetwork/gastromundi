@@ -94,7 +94,7 @@ CREATE TABLE public.planos (
   ordem  integer NOT NULL UNIQUE,
   ativo  boolean NOT NULL DEFAULT true,
   jarvas_perguntas_dia integer NOT NULL DEFAULT 30 CHECK (jarvas_perguntas_dia >= 0), -- 20261230
-  -- 20270222: de 0 a 200 contra erro de digitação; Avançado e Completo com 50 e o módulo jarvas, os outros com 0
+  -- 20270222: de 0 a 200 contra erro de digitação; Avançado com 50 e Completo com 10 (decisão do dono de 2026-12-22), os dois com o módulo jarvas, os outros com 0
   CONSTRAINT planos_jarvas_perguntas_dia_faixa CHECK (jarvas_perguntas_dia BETWEEN 0 AND 200)
 );
 

@@ -103,7 +103,8 @@ Por dentro:
   ajuste 1, 7 do ajuste da revisão, o bloco 7 do voltar atrás, e 4 do ajuste 3, o bloco 3d do Completo com
   10).
 - `scripts/cenarios-banco/rodar.sh`: só a 20270222 na lista de reaplicação.
-- `supabase/schema.sql`: o CHECK nomeado em `planos` e as quatro funções no índice de funções.
+- `supabase/schema.sql`: o CHECK nomeado em `planos`, com o comentário dos números dos planos (o Completo
+  com 10 desde o segundo ajuste da revisão, seção 19), e as quatro funções no índice de funções.
 - `supabase/functions/_shared/guardaEntrada.ts`: as frases das portas, `permissaoJarvasEfetiva`,
   `decidirPortasDoJarvas` e `CARGOS_COM_JARVAS_POR_PADRAO`.
 - `supabase/functions/_shared/limiteJarvas.ts`: só `decidirCotaJarvas`, com a frase de cada motivo das
@@ -374,9 +375,16 @@ COMMIT;
   estabelecimento no plano `completo` "com todos os módulos menos o Jarvas, que gera custo de IA por cliente e
   fica à parte". Corrigir para o Completo com o Jarvas simples, 10 perguntas livres por dia, com o menu de
   perguntas prontas, os avisos e a busca ilimitados, e o pior caso de uns R$ 7,44 de IA por mês (seção 17).
+- **`docs/01_ARQUITETURA/capacidade-e-custos.md`, linhas 122 a 125** (segundo ajuste da revisão, seção 19):
+  ainda dizem "decisão do dono de 2026-12-20, plano simples com 10 perguntas livres por dia e forte com 50, o
+  forte no Avançado e no Completo e os outros planos sem Jarvas (a conferência do plano entra na rodada 217)".
+  É o documento em que o dono olha o pior caso por cliente. Corrigir para o Jarvas simples, 10 perguntas
+  livres por dia, no Completo, o plano do pacote, com o pior caso de uns R$ 7,44 por mês; o forte, 50, só no
+  Avançado, com o pior caso de R$ 37,20; os outros planos sem o Jarvas; e a conferência do plano feita na
+  rodada 222, não na 217.
 - **`memory/decisions.md`** (ajuste 3): registrar a decisão do dono de 2026-12-22 (seção 17) como decisão
-  nova, que revisa a 040 ("tudo menos o Jarvas") e a de 2026-12-20 (o Completo com 50), e marcar as duas como
-  revisadas por ela.
+  nova, que revisa a 040 ("tudo menos o Jarvas") e a de 2026-12-20 (a 053, "O forte vai para o Avançado e o
+  Completo"), e marcar as duas como revisadas por ela.
 - **A linha 272 do cenário 109** (seção 13): trocar `'completo'` por `'alto'`. Sem ela, a suíte de cenários
   reprova na branch.
 - **Na junção com a 217**, conferir na versão final dela que o painel só aparece para administrador ou
@@ -596,8 +604,9 @@ nele (decisão 040). A 040 deixava o Completo sem o Jarvas, pelo custo de IA por
   devolve ("O estabelecimento já fez as 10 perguntas de hoje que o plano inclui. Amanhã libera de novo.").
 - O guard amarra o plano do pacote (`PACOTE_KORA.planoCodigo`) aos 10 e ao módulo: se o pacote trocar de plano,
   o guard reprova e avisa que a decisão sobre o Jarvas dele precisa ser revista junto.
-- O registro da decisão em `memory/decisions.md` e a correção de `docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md` ficam
-  com o integrador (seção 11): `docs/` e `memory/` estão fora do território desta frente.
+- O registro da decisão em `memory/decisions.md` e a correção de `docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md` e de
+  `docs/01_ARQUITETURA/capacidade-e-custos.md` (o pior caso por cliente) ficam com o integrador (seção 11):
+  `docs/` e `memory/` estão fora do território desta frente.
 
 ## 18. Ajuste 3 da revisão (2026-12-22)
 Um ajuste anterior destes mesmos três pontos parou no limite de uso e deixou trabalho parcial, não revisado,
@@ -611,7 +620,10 @@ em produção e foi editada no lugar.
    Conferido onde a rodada dizia 50 para o Completo: o UPDATE e o comentário de antes e depois da migration;
    o cenário 113 nos blocos 1, 2 (o rótulo), 3b e 7, inclusive o voltar atrás do bloco 7, que dizia que o
    Avançado e o Completo seguiam com 50; o guard; o comentário de `pacoteKora.js`; e o spec, nas seções 1, 2,
-   3, 6, 10, 11, 12, 13 e 16. **Corrigido em todos**, e o cenário 113 ganhou o bloco 3d (4 conferências): no
+   3, 6, 10, 11, 12, 13 e 16. **Corrigido em todos esses**; ficou de fora um lugar que este ajuste não
+   conferiu, o comentário do CHECK em `planos` no `supabase/schema.sql` (linha 97), trecho desta rodada, que
+   continuou dizendo "Avançado e Completo com 50" e foi corrigido no segundo ajuste da revisão (seção 19).
+   O cenário 113 ganhou o bloco 3d (4 conferências): no
    Completo, as perguntas que restam dizem 10 de 10, as 10 passam, a décima primeira é recusada pelo limite sem
    contar, o Jarvas continua liberado e o menu continua contando. `portasDoJarvas.test.js` (P) não espera
    número de plano nenhum, só as portas da função de borda, e não mudou; `guardaEntrada.ts` e
@@ -673,3 +685,55 @@ depois da correção da migration.
 - `npm run cenarios-banco` (Postgres local): 1804 passaram e 1 reprovou, o bloco 6 da 109 (seção 13); com a
   linha da 109 trocada numa cópia de trabalho, sem commit e desfeita em seguida, 1888 de 1888. O cenário 113
   tem 77 conferências, e a 20270222 aplica duas vezes sem erro.
+
+## 19. Segundo ajuste da revisão (2026-12-22)
+A revisão independente do ajuste 3 pediu um ponto obrigatório e um menor. Os dois foram conferidos no código
+antes de mexer e procedem. A 20270222 continua sem aplicar e não mudou neste ajuste, nem o cenário 113.
+
+1. **Obrigatório: o `supabase/schema.sql` ainda dizia 50 para o Completo.** Conferido: a linha 97, o
+   comentário do CHECK `planos_jarvas_perguntas_dia_faixa`, escrito por esta rodada (commit `29e6828a`, seção 4),
+   dizia "Avançado e Completo com 50 e o módulo jarvas, os outros com 0". O `schema.sql` é a fonte de verdade do
+   banco de produção, e quem conferisse por ele o custo do Jarvas leria o contrário da decisão de 2026-12-22. A
+   seção 18, ponto 1, dizia "Corrigido em todos" sem citar o `schema.sql`, e nesse ponto não dizia a verdade.
+   **Corrigido**: o comentário diz "Avançado com 50 e Completo com 10 (decisão do dono de 2026-12-22), os dois
+   com o módulo jarvas, os outros com 0", e a seção 18, ponto 1, passa a dizer que o `schema.sql` ficou de fora
+   e foi corrigido aqui. A linha é o trecho da própria rodada no arquivo do integrador (regra 5 do método
+   paralelo), por isso a frente corrigiu; nada mais do `schema.sql` mudou. O guard ganhou um caso que lê o
+   comentário da 20270222 no `schema.sql` e exige os mesmos números do UPDATE da migration ("Avançado com 50 e
+   Completo com 10"), sem a forma antiga "Avançado e Completo com": se a migration ou o comentário mudarem
+   sozinhos, ele reprova. O Completo perto de 50 foi procurado de novo em `supabase/`, `src/` e `scripts/`:
+   sobram só o UPDATE e o comentário de antes e depois da migration, o guard e o cenário 113, todos com o
+   Completo em 10.
+2. **Menor: a seção 11 esquecia `docs/01_ARQUITETURA/capacidade-e-custos.md`.** Conferido: as linhas 122 a 125
+   ainda dizem "decisão do dono de 2026-12-20, plano simples com 10 perguntas livres por dia e forte com 50, o
+   forte no Avançado e no Completo e os outros planos sem Jarvas (a conferência do plano entra na rodada 217)".
+   É o documento em que o dono olha o pior caso por cliente, e ele fica errado justo no plano do pacote.
+   **Corrigido no spec**: a seção 11 ganhou a tarefa do integrador, com o texto certo (o Jarvas simples, 10 por
+   dia, no Completo, pior caso de uns R$ 7,44 por mês; o forte, 50, só no Avançado, R$ 37,20; a conferência do
+   plano na rodada 222), e a seção 17 cita o arquivo entre o que fica com o integrador. `docs/` está fora do
+   território deste ajuste.
+
+A mesma busca achou mais dois textos com o forte no Completo, os dois fora do território: a decisão 053 em
+`memory/decisions.md` ("O forte vai para o Avançado e o Completo"), que a seção 11 já manda marcar como
+revisada pela decisão nova (agora citada pelo número); e `specs/jarvas-economico.md`, linha 24, o spec da
+rodada que registrou a decisão de 2026-12-20, que fica como registro do que se decidiu naquele dia.
+
+### Critérios novos
+27. O comentário da 20270222 no `supabase/schema.sql` diz os mesmos números do UPDATE da migration, o Avançado
+    com 50 e o Completo com 10, os dois com o módulo jarvas. Prova: G "o comentário da 20270222 no schema.sql,
+    fonte de verdade do banco, diz os números da migration: Avançado com 50 e Completo com 10".
+28. A seção 11 deixa com o integrador a correção de `docs/01_ARQUITETURA/capacidade-e-custos.md`, linhas 122 a
+    125, com o texto certo, e a seção 17 a cita; a seção 18, ponto 1, diz que o `schema.sql` ficou de fora do
+    ajuste 3. Prova: leitura das seções 11, 17 e 18; nenhum arquivo de `docs/` nem de tela no diff.
+
+**Vistos falhando antes:** com o `schema.sql` ainda dizendo 50, o caso novo do guard reprovou porque o
+comentário era "de 0 a 200 contra erro de digitação; Avançado e Completo com 50 e o módulo jarvas, os outros
+com 0", sem "Avançado com 50 e Completo com 10"; passou depois da troca da linha. Os outros 36 casos do guard
+continuaram passando.
+
+### Resultado do segundo ajuste
+- `npm run lint`: limpo.
+- `npm test`: 553 arquivos, 8407 testes, todos passando.
+- `npm run build`: limpo.
+- `npm run cenarios-banco`: não rodou, sem banco. Este ajuste não mexe em migration nem em cenário, e a suíte
+  de cenários monta o banco pelas migrations, sem ler o `schema.sql`; vale o resultado do ajuste 3 (seção 18).
