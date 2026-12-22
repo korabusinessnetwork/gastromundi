@@ -25,6 +25,8 @@ import {
   marcarSaida,
   esquecerSaida,
   saidaPelaMetade,
+  aoSairEmOutraAba,
+  tokenDeOutraConta,
   lerCargoDoTokenLocal,
   tokenLocalDoEstabelecimento,
   getAttempts,
@@ -287,6 +289,43 @@ describe("saída que ainda espera o servidor (ajuste da revisão da rodada 235)"
   });
 });
 
+describe("a saída feita em outra aba (ajuste final da rodada 235)", () => {
+  const CHAVE = "sb-projeto-auth-token";
+  const avisar = (key, newValue) => window.dispatchEvent(new StorageEvent("storage", { key, newValue }));
+  let saidas;
+  let parar;
+  beforeEach(() => { saidas = 0; parar = aoSairEmOutraAba(() => { saidas += 1; }); });
+  afterEach(() => parar());
+
+  it("avisa quando a marca aparece, quando o token some e quando o navegador é limpo", () => {
+    marcarSaida();
+    avisar("kora.saida.v1", "1");
+    expect(saidas).toBe(1);
+    esquecerSaida();
+    avisar(CHAVE, null);
+    expect(saidas).toBe(2);
+    avisar(null, null);
+    expect(saidas).toBe(3);
+  });
+
+  it("fica quieto com o token renovado, com outro token guardado e com as outras chaves", () => {
+    localStorage.setItem(CHAVE, JSON.stringify({ access_token: "novo" }));
+    avisar(CHAVE, "renovado");
+    avisar(CHAVE, null); // já há outro no lugar
+    avisar(`${CHAVE}-code-verifier`, null);
+    avisar("kora.saida.v1", null); // alguém entrou
+    avisar("kora.saida.v1", "1"); // e a marca já saiu quando o aviso chegou
+    avisar("kora_branding_v1", null);
+    expect(saidas).toBe(0);
+  });
+
+  it("para de ouvir quando pedem", () => {
+    parar();
+    avisar(CHAVE, null);
+    expect(saidas).toBe(0);
+  });
+});
+
 describe("de quem é o token e de quem é a aba (ajuste da revisão da rodada 235)", () => {
   const guardarToken = (corpo) => {
     const b64url = btoa(JSON.stringify(corpo)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -312,6 +351,19 @@ describe("de quem é o token e de quem é a aba (ajuste da revisão da rodada 23
     expect(contaDaSessaoDaAba()).toBeNull();
     sessionStorage.setItem(CHAVE, "{quebrado");
     expect(contaDaSessaoDaAba()).toBeNull();
+  });
+
+  it("só diz que o token é de outra conta quando sabe quem são as duas", () => {
+    expect(tokenDeOutraConta()).toBe(false);
+    guardarToken({ sub: "auth-7" });
+    expect(tokenDeOutraConta()).toBe(false);
+    gravarCru({ user: { ...usuario, auth_id: "auth-7" }, at: Date.now() });
+    expect(tokenDeOutraConta()).toBe(false);
+    expect(tokenDeOutraConta("auth-9")).toBe(true); // a conta que o servidor disse
+    guardarToken({ sub: "auth-9" });
+    expect(tokenDeOutraConta()).toBe(true);
+    localStorage.clear();
+    expect(tokenDeOutraConta()).toBe(false);
   });
 });
 

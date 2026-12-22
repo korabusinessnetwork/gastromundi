@@ -57,14 +57,34 @@ export function OfflineProvider({ tenantIdRef, recarregarRef, relerFilaRef, chil
   if (tenantDaSessao) ultimoTenantRef.current = tenantDaSessao;
   const ultimaContaRef = useRef(null);
   if (currentUser?.auth_id) ultimaContaRef.current = currentUser.auth_id;
-  const carimbo = () => (montadoRef.current ? tenantIdRef.current : null) ?? ultimoTenantRef.current;
+  // Ajuste final: o estabelecimento do token guardado, lido na hora. Enquanto a
+  // abertura não responde (ou se ela falha), o `tenantIdRef` é desconhecido sem
+  // ninguém ter saído: vale o do token, se a conta dele é a de quem está aqui.
+  const viuTokenRef = useRef(false);
+  const estabelecimentoNoNavegador = () => {
+    const doToken = estabelecimentoDoToken(lerTokenAuthLocal());
+    if (!doToken) return null;
+    viuTokenRef.current = true;
+    if (!ultimoTenantRef.current && ultimaContaRef.current && lerContaDoTokenLocal() === ultimaContaRef.current) {
+      ultimoTenantRef.current = doToken;
+    }
+    return doToken;
+  };
+  estabelecimentoNoNavegador();
+  const carimbo = () => {
+    estabelecimentoNoNavegador();
+    return (montadoRef.current ? tenantIdRef.current : null) ?? ultimoTenantRef.current;
+  };
   // Ajuste 1 da rodada 235: o evento do Jarvas e a atividade vão com o login
   // guardado na hora. Quem os grava depois de esperar o banco pergunta antes se
   // esse login ainda é do estabelecimento deste provedor: a venda de quem saiu,
   // confirmada só agora, não é registrada no de quem entrou.
+  // Sem token, a resposta depende de já ter havido um: se havia e sumiu, alguém saiu
+  // por outra aba, e a gravação iria como visitante. O navegador que nunca deixou
+  // lê-lo segue como sempre foi.
   const aindaNesteEstabelecimento = () => {
-    const doNavegador = estabelecimentoDoToken(lerTokenAuthLocal());
-    return doNavegador ? doNavegador === carimbo() : montadoRef.current;
+    const doNavegador = estabelecimentoNoNavegador();
+    return doNavegador ? doNavegador === carimbo() : montadoRef.current && !viuTokenRef.current;
   };
   // Ajuste da revisão: quem vai GRAVAR (dinheiro, estoque, a planilha importada)
   // depois de qualquer espera pergunta isto antes. Depois da saída, o login

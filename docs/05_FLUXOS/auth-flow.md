@@ -131,6 +131,9 @@ Não há login próprio contra tabela.
    as funções `login_tentativas_*` (`src/features/sessao/dados/loginTentativas.js`).
    O contador em `localStorage` é só o eco da última resposta do servidor, para a
    tela responder na hora; se a função não responder, ele assume (falha aberta).
+   Só a recusa do servidor conta: rede, prazo e erro de 500 para cima
+   (`servidorNaoRespondeu`, em `src/features/sessao/regras/`) dizem que não deu para
+   falar com o servidor, sem gastar tentativa.
 3. **Papel e estabelecimento no token.** O hook `public.custom_access_token_hook`
    (migration `20260723_multitenant_fase1_users_hook.sql`) grava
    `app_metadata.gastro_role` e `app_metadata.tenant_id` no JWT a partir da tabela
@@ -151,8 +154,8 @@ Não há login próprio contra tabela.
    **Provedor novo com dado do estabelecimento entra ali dentro**, e código que espera
    uma resposta e escreve fora deles confere `acompanharSessao()` antes. A saída vale em
    todos os aparelhos do usuário; enquanto o servidor não responde, a marca
-   `kora.saida.v1` (`src/utils/session.js`) faz qualquer página que abra neste navegador
-   apagar o token e mostrar o login. A fila sem
+   `kora.saida.v1` (`src/utils/session.js`) faz qualquer página do sistema que abra neste
+   navegador apagar o token e mostrar o login, e leva junto, na hora, as outras abas. A fila sem
    internet é do aparelho e atravessa a saída, e o aviso do que não saiu no papel
    (`avisosDaImpressao`, `memoriaDaPonte`) é guardado por estabelecimento até alguém
    ler. O que é gravado depois de esperar o banco pergunta antes, em `useOffline`: dinheiro,
@@ -166,7 +169,18 @@ Não há login próprio contra tabela.
 7. **Um token para todas as abas.** O token é do navegador, e cada aba tem o seu
    `kora_session`. Por isso o tempo real começa desligado e só liga com alguém em uso
    nesta aba, e a aba aberta com o token de outra conta vai para a tela de login, sem
-   encerrar a outra.
+   encerrar a outra (nem ela, nem a inatividade ou o Sair dela). Quem apaga o token à mão
+   não avisa ninguém: cada aba ouve o armazenamento (`aoSairEmOutraAba`) e sai quando a
+   marca aparece ou o token some. A aba que não ficou sabendo não grava como visitante:
+   `useOffline` responde não, e a venda e o pedido vão para a fila.
+8. **Página sem login.** O cardápio público e o site da Kora dividem o navegador com quem
+   trabalha. Eles não abrem a sessão, não contam a inatividade e não apagam nada
+   (`paginaSemLogin`, em `src/features/sessao/regras/`). **Página nova aberta a visitante
+   entra nessa lista**, e um teste cobra.
+9. **Abrir sem falar com o servidor.** Com o token vencido e a renovação sem resposta
+   (navegador sem internet, link do provedor caído, servidor de login fora do ar), a aba
+   que já tinha alguém abre com a cópia do aparelho. Só a recusa do servidor, a falta do
+   token, a outra conta, a marca de saída e o teto de 8 horas levam ao login.
 
 As regras de tempo em vigor, todas em `src/utils/session.js`:
 

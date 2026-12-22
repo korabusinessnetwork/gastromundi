@@ -11,6 +11,9 @@ import { emailDoLogin } from "@/lib/tenantSlug";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { consultarBloqueio, registrarFalha, registrarSucesso } from "@/features/sessao/dados/loginTentativas";
 import { ehConsoleHost } from "@/features/console/regras/consoleHost";
+import { ehApexInstitucional } from "@/features/apex/regras/apex";
+import { paginaSemLogin } from "@/features/sessao/regras/paginaSemLogin";
+import { servidorNaoRespondeu } from "@/features/sessao/regras/servidorNaoRespondeu";
 import { gerarVariaveisTema, aplicarVariaveisTema, limparVariaveisTema, aplicarTituloDocumento, nomeExibicaoTenant, logoUrlTenant } from "@/lib/tema";
 import { layoutDoTema, varianteDoHorario, temTrocaAutomatica, variaveisDoLayout, msAteProximaTroca } from "@/layouts";
 import { salvarBrandingCache } from "@/lib/brandingCache";
@@ -21,7 +24,7 @@ import { reportarInconsistencia, setTenantObservabilidade } from "@/lib/observab
 import { separarCampos, COLUNAS_ESCRITA_USERS } from "@/lib/camposPermitidos";
 import AvisoSessao from "@/components/shared/AvisoSessao";
 import {
-  saveSession, loadSession, clearSession, lerSessao, contaDaSessaoDaAba, atualizarUsuarioSessao, msRestantesDaSessao, esquecerTokenAuthLocal, lerTokenAuthLocal, lerContaDoTokenLocal, marcarSaida, esquecerSaida, saidaPelaMetade, perfilInativoConfirmado, getAttempts, setAttempts, clearAttempts, IDLE_MS, MAX_ATTEMPTS, LOCKOUT_MS, AVISO_INATIVIDADE_MS
+  saveSession, loadSession, clearSession, lerSessao, tokenDeOutraConta, atualizarUsuarioSessao, msRestantesDaSessao, esquecerTokenAuthLocal, lerTokenAuthLocal, lerContaDoTokenLocal, marcarSaida, esquecerSaida, saidaPelaMetade, aoSairEmOutraAba, perfilInativoConfirmado, getAttempts, setAttempts, clearAttempts, IDLE_MS, MAX_ATTEMPTS, LOCKOUT_MS, AVISO_INATIVIDADE_MS
 } from "@/utils/session";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { tokenDoCaptcha } from "@/lib/captcha";
@@ -33,6 +36,7 @@ import { CHAVE_COPIA_CHAVE_PIX } from "@/features/caixa/dados/chavePix";
 import { definirFusoDoEstabelecimento } from "@/utils/datas";
 import { esquecerEmissaoFiscal } from "@/features/fiscal/dados/fiscal";
 
+const SEM_SERVIDOR = "Não conseguimos falar com o servidor. Confira a internet e tente de novo.";
 const ERRO_CAPTCHA = "Não conseguimos confirmar que você não é um robô. Tente de novo.";
 const SAIU_DURANTE_O_LOGIN = "A sessão foi encerrada em outra aba. Entre de novo.";
 const CADASTRO_NAO_LIDO = "Não conseguimos ler o seu cadastro agora. Confira a internet e tente de novo.";
@@ -85,8 +89,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // deve ter efeito colateral: quem apaga a sessão vencida é o efeito de
   // restauração abaixo, que também precisa SABER que ela venceu para derrubar
   // a sessão do Supabase Auth junto. Com uma saída pela metade neste navegador
-  // ninguém está logado, nem na primeira pintura.
-  const [currentUser,  setCurrentUser]  = useState(() => (saidaPelaMetade() ? null : lerSessao().user));
+  // ninguém está logado, nem na primeira pintura. O cardápio público e o site da
+  // Kora não abrem a sessão: dividem o token com quem trabalha em outra aba.
+  const [semLogin] = useState(() => !ehConsoleHost() && paginaSemLogin(window.location.pathname, ehApexInstitucional()));
+  const [currentUser,  setCurrentUser]  = useState(() => (semLogin || saidaPelaMetade() ? null : lerSessao().user));
 
   // ── Saída (rodada 235) ───────────────────────────────────────
   // Muda a cada saída de quem chegou a usar o app. É a chave dos provedores de
@@ -180,7 +186,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     apagarCopias((chave) => !lerSnapshot(window.localStorage, deQuemSaiu, chave));
 
   // O caminho único da saída: o botão Sair, a inatividade, o teto de 8 horas,
-  // o SIGNED_OUT (inclusive o de outra aba) e a sessão que a abertura do app
+  // o SIGNED_OUT e a saída feita em outra aba, e a sessão que a abertura do app
   // descobre morta. Só mexe neste navegador; avisar o servidor é do `logout`.
   const encerrarSessao = () => {
     const emUso = Boolean(usuarioEmUsoRef.current);
@@ -242,15 +248,13 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     const mesmaSessao = acompanharSessao();
     // O ao vivo começa desligado, e só liga com alguém em uso nesta aba.
     const ligarAoVivoSeHaAlguem = () => { if (lerSessao().user) retomarTempoReal(); };
-    const restaurar = async ({ data: { session } }) => {
+    const restaurar = async ({ data: { session }, error: erroDaSessao }) => {
       if (!mesmaSessao()) return;
       // O token é um só para todas as abas: outra pode ter entrado com outra
       // conta. A sessão guardada nesta aba não vale mais, senão a pessoa daqui
       // abriria os dados da outra (sem internet, a cópia do estabelecimento
       // dela). Só esta aba sai: o login da outra continua de pé.
-      const contaDaAba = contaDaSessaoDaAba();
-      const contaDoToken = session?.user?.id ?? lerContaDoTokenLocal();
-      if (contaDaAba && contaDoToken && contaDaAba !== contaDoToken) {
+      if (tokenDeOutraConta(session?.user?.id)) {
         encerrarSessao();
         return;
       }
@@ -309,10 +313,13 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
           ligarAoVivoSeHaAlguem();
           setLoading(false);
         }
-      } else if (loadSession() && typeof navigator !== "undefined" && navigator.onLine === false) {
+      } else if (loadSession() && ((typeof navigator !== "undefined" && navigator.onLine === false) || (servidorNaoRespondeu(erroDaSessao) && lerTokenAuthLocal()))) {
         // Offline: o getSession pode devolver null só porque não conseguiu
         // renovar o token. A sessão local é justamente o que mantém o PDV
         // operando do snapshot, então ela fica e o bootstrap hidrata do cache.
+        // São dois sinais, como na leitura do perfil: com o roteador de pé e o
+        // link do provedor caído, quem denuncia a queda é o erro da renovação. O
+        // token que o servidor recusou o supabase-js já apagou, e aí é login.
         // D-08: o estabelecimento sai do token guardado, mesmo vencido, para a
         // cópia offline ser aceita e o trabalho novo sair carimbado.
         tenantIdRef.current = estabelecimentoDoToken(lerTokenAuthLocal());
@@ -331,6 +338,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       }
     };
     const abrir = async () => {
+      if (semLogin) { setLoading(false); return; }
       // Alguém clicou em Sair, e a página foi recarregada ou fechada antes de o
       // servidor responder: o token que sobrou é de quem já saiu. A marca fica até
       // o próximo login, para o token não voltar a valer se ainda for renovado.
@@ -339,6 +347,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         encerrarSessao();
         return;
       }
+      // Conferido já, e não só com a resposta, que pode levar 25 segundos: até lá a
+      // pessoa daqui trabalharia com o login da outra.
+      if (tokenDeOutraConta()) { encerrarSessao(); return; }
       await restaurar(await obterSessaoAuth());
     };
     abrir().catch((err) => {
@@ -349,6 +360,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       // funcionando e a autenticação real continua protegida por Auth + RLS.
       console.error("[auth] falha ao restaurar sessão:", err?.message ?? err);
       if (!mesmaSessao()) return;
+      if (tokenDeOutraConta()) { encerrarSessao(); return; }
+      // Quem estava na aba segue nela: a fila precisa saber de quem é o trabalho.
+      if (lerSessao().user) tenantIdRef.current ??= estabelecimentoDoToken(lerTokenAuthLocal());
       ligarAoVivoSeHaAlguem();
       setLoading(false);
     });
@@ -371,8 +385,12 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       if (estabelecimentoDoToken(session.access_token) !== daqui) encerrarSessao();
     });
 
+    // Quem sai em uma aba sai em todas, e na hora: o token é um só. O supabase-js só
+    // avisa as outras abas quando é ele quem apaga o token.
+    const pararDeOuvirAsOutrasAbas = aoSairEmOutraAba(encerrarSessao);
+
     // Sem este provedor não há ninguém em uso: o ao vivo volta a ficar desligado.
-    return () => { subscription.unsubscribe(); pausarTempoReal(); };
+    return () => { subscription.unsubscribe(); pararDeOuvirAsOutrasAbas(); pausarTempoReal(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a escuta da autenticação é montada uma vez; ela lê o estado atual pelas referências (`carregarRef`, `tenantIdRef`), e `encerrarSessao` só usa referências e funções de troca de estado
   }, []);
 
@@ -544,6 +562,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       return { error: ERRO_CAPTCHA };
     }
 
+    // Ajuste final da rodada 235: a senha nem chegou a ser conferida. Não conta
+    // tentativa, nem aqui nem no servidor, e a frase fala da internet.
+    if (servidorNaoRespondeu(authError)) return { error: SEM_SERVIDOR };
+
     if (authError) {
       // Quem conta é o servidor; o local só guarda o que ele respondeu, para os
       // pips da tela terem o número certo antes da próxima ida ao banco.
@@ -590,6 +612,12 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   };
 
   const logout = async () => {
+    // Outra aba entrou com outra conta, e o token guardado já é o dela. Só esta aba
+    // sai: avisar o servidor encerraria a outra, e a atividade iria com o nome dela.
+    if (tokenDeOutraConta()) {
+      encerrarSessao();
+      return { error: null };
+    }
     if (currentUser) logAction(currentUser.username, "auth:logout", { msg: "Sessão encerrada", name: currentUser.name, role: currentUser.role });
     // A tela volta para o login na hora — quem clicou em "Sair" não deve
     // esperar a rede para ver que saiu.

@@ -82,6 +82,8 @@ const LOGINS = {
 
 const NAO_LEVA_SESSAO = { data: { session: null } };
 const ERRO_DE_REDE = { message: "TypeError: Failed to fetch" };
+/** O que o supabase-js devolve quando não alcança o servidor para renovar o token. */
+export const NAO_RENOVOU = { name: "AuthRetryableFetchError", message: "Failed to fetch", status: 0 };
 
 export const banco = {
   tabelas: {},
@@ -231,8 +233,12 @@ export const supabaseFalso = {
   removeChannel: (canal) => { banco.canais.delete(canal.id); },
   auth: {
     getSession: () => {
-      const sessao = banco.tokenVencido && !banco.online ? null : banco.sessao();
-      return responder("getSession", () => (sessao ? { data: { session: sessao } } : NAO_LEVA_SESSAO));
+      const sessao = banco.sessao();
+      const naoRenovou = Boolean(sessao) && banco.tokenVencido && !banco.online;
+      return responder("getSession", () => {
+        if (naoRenovou) return { ...NAO_LEVA_SESSAO, error: NAO_RENOVOU };
+        return sessao ? { data: { session: sessao } } : NAO_LEVA_SESSAO;
+      });
     },
     signInWithPassword: ({ email }) => responder("signIn", () => {
       const login = email.split("@")[0];

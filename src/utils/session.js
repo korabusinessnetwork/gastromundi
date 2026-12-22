@@ -183,6 +183,18 @@ export const lerContaDoTokenLocal = () => {
 };
 
 /**
+ * O token deste navegador é de outra conta, e não a de quem está nesta aba? Falso
+ * quando não dá para saber quem é uma das duas.
+ *
+ * @param {string|null} [contaDoToken] - a conta que o servidor disse, se ele respondeu
+ * @returns {boolean}
+ */
+export const tokenDeOutraConta = (contaDoToken = lerContaDoTokenLocal()) => {
+  const contaDaAba = contaDaSessaoDaAba();
+  return Boolean(contaDaAba && contaDoToken && contaDaAba !== contaDoToken);
+};
+
+/**
  * O token do Supabase guardado neste navegador é do estabelecimento `tenant`?
  *
  * O token é um só para todas as abas da mesma origem (o do último login), e a
@@ -253,9 +265,11 @@ export const esquecerTokenAuthLocal = () => {
 // O `signOut` só tira o token deste navegador depois que o servidor responde,
 // até 20 segundos. Recarregar ou fechar a página nesse meio tempo devolvia a
 // sessão de quem clicou em Sair, sem pedir senha. A marca diz que alguém já saiu
-// deste navegador: quem abrir a página com ela apaga o token e vê o login. Mora
+// deste navegador: quem abrir o sistema com ela apaga o token e vê o login. Mora
 // no localStorage, como o token, e vale para todas as abas do endereço. Sai
-// quando o servidor responde ou quando alguém entra.
+// quando o servidor responde ou quando alguém entra. A aba que estava em uso sai
+// na hora em que a marca aparece (`aoSairEmOutraAba`): se quem clicou em Sair fecha
+// a aba antes da resposta, a marca fica, mas ninguém está trabalhando debaixo dela.
 const MARCA_DE_SAIDA = "kora.saida.v1";
 
 /** Alguém clicou em Sair, e o servidor ainda não respondeu. */
@@ -271,6 +285,27 @@ export const esquecerSaida = () => {
 /** Há uma saída que não terminou neste navegador? O token que sobrou não vale. */
 export const saidaPelaMetade = () => {
   try { return localStorage.getItem(MARCA_DE_SAIDA) !== null; } catch { return false; }
+};
+
+/**
+ * Chama `aoSair` quando alguém sai por OUTRA aba deste navegador: a marca de saída
+ * apareceu, ou o token sumiu e não há outro no lugar. O `storage` da janela só chega
+ * às outras abas, nunca à que mexeu. Sem isto, quem apaga o token à mão (a saída que
+ * o servidor não confirmou, a página que abre com a marca) não avisava ninguém: a
+ * outra aba continuava parecendo logada, e a venda dela ia ao banco como visitante.
+ * O token renovado chega com valor novo e não conta.
+ *
+ * @param {() => void} aoSair
+ * @returns {() => void} para de ouvir
+ */
+export const aoSairEmOutraAba = (aoSair) => {
+  const ouvir = ({ key, newValue }) => {
+    const marcaApareceu = key === MARCA_DE_SAIDA && saidaPelaMetade();
+    const tokenSumiu = newValue === null && (key === null || ehChaveDoAuth(key)) && !lerTokenAuthLocal();
+    if (marcaApareceu || tokenSumiu) aoSair();
+  };
+  window.addEventListener("storage", ouvir);
+  return () => window.removeEventListener("storage", ouvir);
 };
 
 // ── Rate limiting ─────────────────────────────────────────────
