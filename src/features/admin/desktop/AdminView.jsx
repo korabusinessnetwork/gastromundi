@@ -65,6 +65,15 @@ export default function AdminView() {
     return { error: null, id: (existente ?? novo).id };
   };
 
+  // "Ir para" de um manual que ensina uma seção da Gestão: abre a seção aqui
+  // mesmo, ou a tela própria dela; seção que não existe ou que a pessoa não vê
+  // volta à grade.
+  const abrirSecaoDoManual = (id) => {
+    const alvo = secoesVisiveis.find(s => s.id === id);
+    if (!alvo) { setSecao(null); return; }
+    if (alvo.to) { navigate(alvo.to); return; }
+    setSecao(alvo.id);
+  };
   const secaoAtual = SECOES.find(s => s.id === secao);
   // Rodada 226: os manuais têm o próprio topo (título do blog e um voltar com
   // o destino escrito). Com este cabeçalho junto, o artigo aberto teria dois
@@ -112,7 +121,7 @@ export default function AdminView() {
             {secao === "fornecedores" && <FornecedoresTab   sz={sz} fornecedores={fornecedores} semLeitura={leituraFalhou} onSave={mudar} onDelete={excluir} />}
             {secao === "compras"      && <ComprasTab        sz={sz} compras={compras}           semLeitura={leituraFalhou} fornecedores={fornecedores} onSave={mudar} onDelete={excluir} />}
             {secao === "impostos"     && <ImpostosAdmin      sz={sz} />}
-            {secao === "manuais"      && <Manuais onVoltar={() => setSecao(null)} />}
+            {secao === "manuais"      && <Manuais onVoltar={() => setSecao(null)} onAbrirSecao={abrirSecaoDoManual} />}
             {secao === "notas_fiscais" && (
               <NotasFiscaisTab
                 sz={sz}

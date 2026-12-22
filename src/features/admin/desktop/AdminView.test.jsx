@@ -379,4 +379,15 @@ describe("AdminView, Manuais", () => {
 
     expect(await screen.findByText("Manuais")).toBeInTheDocument();
   });
+
+  it("o manual de uma seção da Gestão abre a seção pelo botão do fim do artigo", async () => {
+    const user = userEvent.setup();
+    setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions: { configuracoes: true } } });
+    renderWithProviders(<AdminView />);
+
+    await user.click(await screen.findByText("Manuais"));
+    await user.click(screen.getByRole("button", { name: /Ficha técnica/i }));
+    await user.click(screen.getByRole("button", { name: "Ir para Ficha Técnica" }));
+    expect(await screen.findByText("Receitas, ingredientes e custo por porção")).toBeInTheDocument();
+  });
 });

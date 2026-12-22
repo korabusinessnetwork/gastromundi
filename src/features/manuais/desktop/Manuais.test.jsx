@@ -263,6 +263,25 @@ describe("Manuais, o artigo", () => {
     expect(await screen.findByText("Tela da Frente de Caixa")).toBeInTheDocument();
   });
 
+  // Integração (revisão de segurança da rodada 226, A-1): o manual mora dentro
+  // da Gestão. "Ir para" uma seção da Gestão não navega para /app/admin, onde a
+  // pessoa já está (o botão não fazia nada): abre a seção certa na própria Gestão.
+  it("o artigo de uma seção da Gestão abre essa seção, e não navega para onde já está", async () => {
+    const user = userEvent.setup();
+    const FICHA = {
+      id: "ficha-tecnica", area: "estoque", titulo: "Ficha técnica", resumo: "O custo de cada prato.", modulo: null,
+      tela: { rotulo: "Ficha Técnica", rota: "/app/admin", secao: "fichas" },
+      secoes: [{ titulo: "Montando", passos: ["Escolha o prato."] }],
+    };
+    const onAbrirSecao = vi.fn();
+    setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions: { configuracoes: true } } });
+    renderizar({ manuais: [FICHA], onAbrirSecao });
+
+    await user.click(screen.getByRole("button", { name: "Ficha técnica" }));
+    await user.click(screen.getByRole("button", { name: "Ir para Ficha Técnica" }));
+    expect(onAbrirSecao).toHaveBeenCalledWith("fichas");
+  });
+
   // Ajuste 1 da revisão: sem a permissão, a rota protegida mandava a pessoa
   // calada para outra tela.
   it("sem a permissão da tela, no lugar do botão diz a quem pedir", async () => {

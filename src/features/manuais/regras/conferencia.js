@@ -31,6 +31,11 @@ function errosDaTela(tela) {
   if (typeof tela.rota !== "string" || !ROTA_INTERNA.test(tela.rota)) {
     erros.push(`a rota da tela (${String(tela.rota)}) precisa ser uma rota do sistema, como /app/pdv`);
   }
+  // secao (opcional): a seção da Gestão que o botão abre, quando a tela é a
+  // própria Gestão, onde o manual já está.
+  if (tela.secao !== undefined && !(tela.rota === "/app/admin" && /^[a-z_]+$/.test(String(tela.secao)))) {
+    erros.push("secao da tela só vale para a Gestão (/app/admin), com o id de uma seção dela");
+  }
   return erros;
 }
 

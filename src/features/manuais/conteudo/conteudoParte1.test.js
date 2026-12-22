@@ -207,7 +207,9 @@ describe("formato dos manuais da parte 1", () => {
     const rotas = readFileSync(join(RAIZ_SRC, "app", "rotas", "estabelecimento.jsx"), "utf8");
     for (const artigo of TODOS) {
       if (artigo.tela === null) continue;
-      expect(Object.keys(artigo.tela).sort(), artigo.id).toEqual(["rota", "rotulo"]);
+      // secao: a seção da Gestão que o botão abre (integração das rodadas 226 a 228).
+      const chaves = artigo.tela.rota === "/app/admin" ? ["rota", "rotulo", "secao"] : ["rota", "rotulo"];
+      expect(Object.keys(artigo.tela).sort(), artigo.id).toEqual(chaves);
       expect(artigo.tela.rotulo.trim().length, artigo.id).toBeGreaterThan(0);
       const rota = artigo.tela.rota.match(/^\/app\/([a-z-]+)$/);
       expect(rota, artigo.id).not.toBeNull();

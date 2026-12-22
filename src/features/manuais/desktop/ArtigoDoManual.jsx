@@ -23,9 +23,9 @@ import "./ArtigoDoManual.css";
  * diz a quem pedir (ajuste 1 da revisão da rodada 226). Com a tela fora do
  * plano, a frase diz isso, e não manda pedir permissão, que não abriria a tela
  * (ajuste 2: o artigo sem módulo aparece em todo plano).
- * @param {{ artigo: object, onVoltar: () => void }} props
+ * @param {{ artigo: object, onVoltar: () => void, onAbrirSecao?: (secao: string | null) => void }} props
  */
-export default function ArtigoDoManual({ artigo, onVoltar }) {
+export default function ArtigoDoManual({ artigo, onVoltar, onAbrirSecao }) {
   const navigate = useNavigate();
   const { currentUser, moduloHabilitado } = useSessao();
   const titulo = useRef(null);
@@ -36,6 +36,13 @@ export default function ArtigoDoManual({ artigo, onVoltar }) {
   const tela = artigo.tela;
   const noPlano = tela && telaNoPlano(tela.rota, (modulo) => moduloHabilitado?.(modulo) ?? true);
   const comAcesso = noPlano && podeAbrirTela(tela.rota, currentUser?.permissions);
+  // O manual mora dentro da Gestão (/app/admin): navegar para lá não muda nada
+  // na tela. A seção da Gestão abre pela própria Gestão (revisão de segurança da
+  // rodada 226, A-1); sem seção, volta à grade dela.
+  const irParaTela = () => {
+    if (tela.rota === "/app/admin" && onAbrirSecao) onAbrirSecao(tela.secao ?? null);
+    else navigate(tela.rota);
+  };
 
   return (
     <article className="manual-artigo">
@@ -66,7 +73,7 @@ export default function ArtigoDoManual({ artigo, onVoltar }) {
           {comAcesso && (
             <>
               <p className="manual-artigo__convite">Agora é só abrir a tela e seguir os passos.</p>
-              <button type="button" className="manual-artigo__ir" onClick={() => navigate(tela.rota)}>
+              <button type="button" className="manual-artigo__ir" onClick={irParaTela}>
                 {`Ir para ${tela.rotulo}`}
                 <LuArrowRight size={18} aria-hidden="true" />
               </button>

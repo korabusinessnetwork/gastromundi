@@ -28,10 +28,10 @@ import "./Manuais.css";
  * palavra do jeito que a pessoa digitar; e cada tela tem um só botão de voltar,
  * com o destino escrito nele.
  *
- * @param {{ manuais?: object[], onVoltar?: () => void }} props
+ * @param {{ manuais?: object[], onVoltar?: () => void, onAbrirSecao?: (secao: string | null) => void }} props
  *   `manuais` existe para o teste; a Gestão usa os do sistema.
  */
-export default function Manuais({ manuais = MANUAIS_DO_SISTEMA, onVoltar }) {
+export default function Manuais({ manuais = MANUAIS_DO_SISTEMA, onVoltar, onAbrirSecao }) {
   const { moduloHabilitado } = useSessao();
   const [termo, setTermo] = useState("");
   const [abertoId, setAbertoId] = useState(null);
@@ -50,7 +50,7 @@ export default function Manuais({ manuais = MANUAIS_DO_SISTEMA, onVoltar }) {
   return (
     <div className="manuais">
       {aberto ? (
-        <ArtigoDoManual artigo={aberto} onVoltar={voltarAoIndice} />
+        <ArtigoDoManual artigo={aberto} onVoltar={voltarAoIndice} onAbrirSecao={onAbrirSecao} />
       ) : (
         <IndiceDosManuais
           manuais={visiveis}

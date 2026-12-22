@@ -2,7 +2,8 @@
 // o texto fixo da tela, igual ao código; conteudoParte1.test.js confere que ele existe.
 
 const ESTOQUE = { rotulo: "Estoque", rota: "/app/estoque" };
-const GESTAO = { rotulo: "Gestão", rota: "/app/admin" };
+// Os artigos das seções da Gestão dizem qual seção abrir (secao), porque o
+// manual já está dentro da Gestão: o botão abre a seção, e não navega.
 
 export const MANUAIS = [
   {
@@ -104,7 +105,7 @@ export const MANUAIS = [
     titulo: "Importar a nota de entrada (XML) do fornecedor",
     resumo: "Como dar entrada de uma nota fiscal inteira pelo arquivo XML, ligando cada item da nota a um produto do cadastro.",
     modulo: null,
-    tela: GESTAO,
+    tela: { rotulo: "Notas de Entrada", rota: "/app/admin", secao: "notas_fiscais" },
     secoes: [
       {
         titulo: "Importar o XML",
@@ -147,7 +148,7 @@ export const MANUAIS = [
     titulo: "Montar a ficha técnica de um prato",
     resumo: "Como registrar os ingredientes de um prato, quanto a receita rende e quanto custa cada porção.",
     modulo: null,
-    tela: GESTAO,
+    tela: { rotulo: "Ficha Técnica", rota: "/app/admin", secao: "fichas" },
     secoes: [
       {
         titulo: "Criar a ficha",
@@ -179,7 +180,7 @@ export const MANUAIS = [
     titulo: "Cadastrar fornecedores",
     resumo: "Como guardar o contato de cada fornecedor para usar nas compras e nas notas de entrada.",
     modulo: null,
-    tela: GESTAO,
+    tela: { rotulo: "Fornecedores", rota: "/app/admin", secao: "fornecedores" },
     secoes: [
       {
         titulo: "Cadastrar e editar",
@@ -199,7 +200,7 @@ export const MANUAIS = [
     titulo: "Registrar as compras",
     resumo: "Como anotar cada compra feita ao fornecedor, com os itens, o total e se já foi paga.",
     modulo: null,
-    tela: GESTAO,
+    tela: { rotulo: "Compras", rota: "/app/admin", secao: "compras" },
     secoes: [
       {
         titulo: "Registrar",
