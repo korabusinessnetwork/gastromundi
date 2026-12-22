@@ -2,6 +2,9 @@ import { useState, useEffect } from "react";
 import { useSessao } from "@/context/AppContext";
 import { useResponsive } from "@/utils/hooks";
 import { usePedidosCozinha } from "@/features/cozinha/hooks/usePedidosCozinha";
+import { useAvisosDaCozinha } from "@/features/cozinha/hooks/useAvisosDaCozinha";
+import AvisosDaCozinha from "@/features/cozinha/componentes/AvisosDaCozinha";
+import RotuloAcabou from "@/features/cozinha/componentes/RotuloAcabou";
 import { getSizes } from "@/constants/sizes";
 import { iniciarPreparo, marcarPronto, tempoDecorridoMin, estaAtrasado, formatarTempoDecorrido, statusCozinha, referenciaDaEtapa } from "@/features/cozinha/dados/cozinha";
 import { enviarViaProducao } from "@/features/impressao/regras/despacho";
@@ -23,10 +26,14 @@ const COLUNAS = [
  * Cozinha / KDS (F007) — docs/03_REGRAS_DE_NEGOCIO/COZINHA.md.
  * Painel em tempo real, organizado por status de preparo. O "pedido"
  * aqui é a comanda em `pending` (ver src/features/cozinha/dados/cozinha.js).
+ *
+ * Tocar num item do pedido abre o "Acabou" (rodada 231), que tira o prato de
+ * todas as telas de venda; a faixa no topo mostra o que está fora.
  */
 export default function CozinhaView() {
   const { currentUser } = useSessao();
   const { pedidos, loading, erro, recarregar } = usePedidosCozinha();
+  const avisos = useAvisosDaCozinha();
   const { width } = useResponsive();
   const sz = getSizes(width);
 
@@ -108,6 +115,8 @@ export default function CozinhaView() {
         </div>
       )}
 
+      <AvisosDaCozinha avisos={avisos} />
+
       {/* Colunas */}
       <div className="cozinha-view__colunas">
         {COLUNAS.map((coluna) => {
@@ -140,6 +149,8 @@ export default function CozinhaView() {
                       onIniciarPreparo={() => handleIniciarPreparo(pedido)}
                       onMarcarPronto={() => handleMarcarPronto(pedido)}
                       onImprimirVia={() => handleImprimirVia(pedido)}
+                      onTocarItem={avisos.disponivel ? avisos.tocarNoItem : null}
+                      foraDaVenda={avisos.foraDaVenda}
                     />
                   ))
                 )}
@@ -152,7 +163,7 @@ export default function CozinhaView() {
   );
 }
 
-function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onImprimirVia }) {
+function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onImprimirVia, onTocarItem, foraDaVenda }) {
   const status = statusCozinha(pedido);
   const referencia = referenciaDaEtapa(pedido);
   const minutos = tempoDecorridoMin(referencia);
@@ -181,16 +192,27 @@ function PedidoCard({ pedido, processando, onIniciarPreparo, onMarcarPronto, onI
 
       {/* Itens */}
       <div className="pedido-card__itens">
-        {itensAtivos.map((item, idx) => (
-          <div key={item.uid ?? idx} className="pedido-card__item">
-            <span className="pedido-card__item-qtd">{item.qty ?? 1}x</span> {item.name}
-            {Array.isArray(item.obs) && item.obs.length > 0 && (
-              <div className="pedido-card__item-obs">
-                {item.obs.join(" · ")}
-              </div>
-            )}
-          </div>
-        ))}
+        {itensAtivos.map((item, idx) => {
+          const conteudo = (
+            <>
+              <span className="pedido-card__item-qtd">{item.qty ?? 1}x</span> {item.name}
+              {Array.isArray(item.obs) && item.obs.length > 0 && (
+                <span className="pedido-card__item-obs">
+                  {item.obs.join(" · ")}
+                </span>
+              )}
+            </>
+          );
+          // Sem o Acabou no banco ainda, o item é só texto, como antes.
+          return onTocarItem ? (
+            <button key={item.uid ?? idx} type="button" className="pedido-card__item pedido-card__item--tocavel" onClick={() => onTocarItem(item)}>
+              <span className="pedido-card__item-texto">{conteudo}</span>
+              <RotuloAcabou item={item} foraDaVenda={foraDaVenda} />
+            </button>
+          ) : (
+            <div key={item.uid ?? idx} className="pedido-card__item">{conteudo}</div>
+          );
+        })}
       </div>
 
       {/* Ação */}

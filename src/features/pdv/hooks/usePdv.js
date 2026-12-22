@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useLocation } from "react-router-dom";
-import { useSessao, useConfig, useCatalogo, useComandas, useCaixa } from "@/context/AppContext";
+import { useSessao, useOffline, useConfig, useCatalogo, useComandas, useCaixa } from "@/context/AppContext";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { useResponsive } from "@/utils/hooks";
 import { useMesas } from "@/features/mesas/hooks/useMesas";
@@ -34,6 +34,7 @@ import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify }) {
   const { currentUser, users, loading: bootstrapLoading } = useSessao();
+  const { aindaComQuemPediu } = useOffline();
   const { metodosCustom, diasAlertaValidade, modoPdv } = useConfig();
   // Balcão: a mesa é opcional, a comanda abre direto (decisão do dono, por
   // estabelecimento). Salão: a comanda vazia pede a mesa antes de entrar.
@@ -542,9 +543,10 @@ export function usePdv({ notify }) {
     // Rodada 1.3 da revisão (D-09): outro aparelho pode ter aberto o mesmo
     // número enquanto esta comanda era só da tela. Aí os itens vão para a que
     // já existe, em vez de nascer uma segunda com o mesmo número. Sem resposta
-    // do banco (sem internet), segue como antes.
+    // do banco (sem internet), segue como antes. Rodada 235: se quem pediu já
+    // saiu, a busca acharia a comanda de mesmo número de quem entrou.
     try {
-      const { data: existente } = await buscarComandaAbertaPorNumero(order.comanda);
+      const { data: existente } = aindaComQuemPediu() ? await buscarComandaAbertaPorNumero(order.comanda) : { data: null };
       if (existente?.id && existente.id !== order.id) {
         notify?.(`${fmtComanda(order.comanda)} já tinha sido aberta em outro aparelho. Os itens vão para ela.`, "ok");
         return existente;

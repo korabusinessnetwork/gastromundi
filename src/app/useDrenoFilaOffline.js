@@ -39,8 +39,19 @@ const REENVIO_PERIODICO_MS = 60_000;
 // Reenvio da fila offline: quando a rede volta (e a carga terminou), reenvia
 // cada operação guardada exatamente uma vez. Saiu da coordenação da carga na
 // refatoração 3; o comportamento é coberto por AppContext.offlinePontaAPonta.test.jsx.
-export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, pendenciasOffline, products, redeOnline, tenantIdRef }) {
-  const drenandoRef = useRef(false);
+export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, pendenciasOffline, products, redeOnline, tenantIdRef, drenandoRef: drenandoDoApp }) {
+  // Rodada 235: a saída monta este gancho de novo, e a passada que ficou no meio
+  // de um envio segue no antigo. A marca é a do app, para o login seguinte não
+  // começar outra passada por cima dela.
+  const drenandoDaqui = useRef(false);
+  const drenandoRef = drenandoDoApp ?? drenandoDaqui;
+  // Quem saiu não manda mais nada, nem quando o login seguinte é do mesmo
+  // estabelecimento: a fila é dele, e sobe pela passada dele.
+  const montadoRef = useRef(true);
+  useEffect(() => {
+    montadoRef.current = true;
+    return () => { montadoRef.current = false; };
+  }, []);
   const logado = Boolean(currentUser);
   // Rodada 212 (TD050): o cargo de quem está logado decide o que espera na fila
   // (a venda espera alguém que a grave). Lido na hora da passada: o reenvio de
@@ -227,7 +238,9 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
 
     // Gravou (ou já estava no banco, `ja_existia`): a op sai da fila. O evento
     // da venda só sai na gravação de fato.
-    if (!resultado.jaExistia) {
+    // Rodada 235: a resposta pode chegar depois de outro estabelecimento entrar
+    // nesta aba, e o evento iria com o login dele.
+    if (!resultado.jaExistia && tokenLocalDoEstabelecimento(op.__tenant)) {
       emitirEvento("venda.finalizada", "pdv", {
         venda_id: sale.id,
         total: sale.total ?? null,
@@ -247,9 +260,9 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
       await comTravaEntreAbas("dreno-fila", drenarUmaVez);
     } finally {
       drenandoRef.current = false;
+      // Relê a fila inteira no provedor que está na tela: a passada pode ter
+      // guardado uma venda (rodada 210), e quem a começou pode ter saído.
       cargaOffline.definirPendencias(filaOffline.tamanho());
-      // A passada pode ter guardado uma venda (rodada 210): o aviso relê a fila.
-      cargaOffline.atualizarVendasGuardadas?.();
     }
   };
 
@@ -274,7 +287,7 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
       // Ajuste 2: também quando o token guardado deixa de ser do estabelecimento
       // da passada (outra aba entrou em outro estabelecimento, ou no Console).
       const sessaoDaPassada = sessaoRef.current;
-      const continuar = () => sessaoRef.current !== null && sessaoRef.current === sessaoDaPassada
+      const continuar = () => montadoRef.current && sessaoRef.current !== null && sessaoRef.current === sessaoDaPassada
         && tenantIdRef.current === tenantAtual && tokenLocalDoEstabelecimento(tenantAtual);
       // Rodada 212 (TD050): antes da primeira gravação da passada, a mesma
       // pergunta que as regras do banco fazem. Com o estabelecimento bloqueado,
@@ -317,11 +330,15 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
       // cada "Tentar de novo" (ajuste 1 da revisão: a guarda do desconto não
       // conta). O desconto da aba antiga é o caso previsto da transição, e a
       // receita e a nota que esperam a venda não são falha nenhuma.
+      // Rodada 235: o que vem abaixo grava com o login guardado agora. Se a
+      // passada terminou depois de outro estabelecimento entrar nesta aba, o
+      // evento e o alerta de estoque de quem saiu apareceriam para ele.
+      const mesmoEstabelecimento = tokenLocalDoEstabelecimento(tenantAtual);
       for (const { op, error, primeiraVez } of guardadas) {
         if (!primeiraVez || op?.tipo !== "insert_venda") continue;
         if (error?.motivoGuardada !== MOTIVO_VENDA_RECUSADA && error?.motivoGuardada !== MOTIVO_CONTA_NAO_FECHA) continue;
         reportarFalha(error, { acao: "drenarPendenciasOffline", op: op.tipo, destino: "guardada", venda_id: error.vendaId ?? null });
-        emitirEvento("venda.gravacao.incompleta", "pdv", {
+        if (mesmoEstabelecimento) emitirEvento("venda.gravacao.incompleta", "pdv", {
           venda_id: error.vendaId ?? null,
           etapa: "vendas",
           erro: error?.message ?? error?.code ?? "recusada",
@@ -338,6 +355,7 @@ export function useDrenoFilaOffline({ cargaOffline, currentUser, loading, penden
           // e aqui mora a não-idempotência do estoque / evento reemitido. É bug
           // silencioso — reporta com o tipo da op (drenarFila já separou rede).
           reportarFalha(error, { acao: "drenarPendenciasOffline", op: op?.tipo });
+          if (!mesmoEstabelecimento) continue;
           // Baixa recusada no reenvio é o MESMO furo de inventário do TD012: a
           // venda saiu, o estoque não desceu, e a op foi descartada de vez. Sem
           // este alerta o buraco só aparece na contagem física — Sentry e evento

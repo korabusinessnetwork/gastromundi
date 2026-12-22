@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/context/AppContext", async () => {
@@ -15,6 +15,18 @@ vi.mock("@/lib/supabase", async () => {
   mockSupabase.current = createMockSupabase();
   return { supabase: mockSupabase.current };
 });
+
+// Rodada 233: aqui só interessa o que a aba da nota devolve para a Área Admin.
+// O quadro inteiro tem o teste dele (PrecosDaNota.test.jsx).
+const { fichasDaNota, fornecedorDaNota, respostasDaNota } = vi.hoisted(() => ({ fichasDaNota: { current: [] }, fornecedorDaNota: { current: null }, respostasDaNota: [] }));
+vi.mock("@/features/estoque/desktop/NotasFiscaisTab", () => ({
+  default: ({ onFichasAtualizadas, onAbrirFichas, onAddFornecedor }) => (
+    <>
+      <button onClick={() => { onFichasAtualizadas(fichasDaNota.current); onAbrirFichas(); }}>nota atualizou o custo</button>
+      <button onClick={async () => { respostasDaNota.push(await onAddFornecedor(fornecedorDaNota.current)); }}>nota cadastrou o fornecedor</button>
+    </>
+  ),
+}));
 
 import { setAppMock, renderWithProviders } from "@/test/mockApp";
 import AdminView from "./AdminView";
@@ -38,8 +50,12 @@ async function abrirFornecedores(user) {
   return screen.findByRole("button", { name: /novo fornecedor/i });
 }
 
+/** A sessão do estabelecimento aberto no mockApp: sem ela, nada é lido nem gravado (rodada 236). */
+const TOKEN = `x.${btoa(JSON.stringify({ app_metadata: { tenant_id: "t1" } }))}.x`;
+
 beforeEach(() => {
   mockSupabase.current.reset();
+  mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: TOKEN } }, error: null });
   setAppMock();
   config();
 });
@@ -73,8 +89,8 @@ describe("AdminView, carga", () => {
     // Item 6 da varredura de 2026-12-16: a mensagem aparece dentro da janela,
     // não só no topo da página, que fica atrás do fundo escuro.
     const janela = screen.getByPlaceholderText("Nome do fornecedor").closest(".admin__modal");
-    expect(within(janela).getByRole("alert")).toHaveTextContent(/recarregue/i);
-    expect(screen.getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+    expect(within(janela).getByRole("alert")).toHaveTextContent(/nada foi salvo.*não deu para ler a lista que já está gravada.*tente de novo/i);
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
   });
 
   it("carga boa não mostra aviso", async () => {
@@ -180,5 +196,198 @@ describe("AdminView, registrar compra", () => {
     // O campo "Data" não tem <label for>, então localizamos pelo tipo — o
     // modal de compra é o único lugar da tela com input de data.
     expect(document.querySelector('input[type="date"]')).toHaveValue("2026-07-15");
+  });
+});
+
+describe("AdminView, custo atualizado pela nota do fornecedor", () => {
+  it("a Ficha Técnica abre com o custo novo, e não com o que estava carregado", async () => {
+    const user = userEvent.setup();
+    const ficha = (custoUnit) => ({ id: "f1", produtoId: null, nome: "Pizza", rendimento: "1", ingredientes: [{ produtoId: 1, nome: "Queijo", qtd: "1", unidade: "kg", custoUnit }] });
+    mockSupabase.current.setTableHandler("config", ({ method }) => (method === "select"
+      ? { data: [{ key: "fichas_tecnicas", value: [ficha("40")] }], error: null } : undefined));
+    fichasDaNota.current = [ficha("42")];
+    renderWithProviders(<AdminView />);
+
+    await user.click(await screen.findByText("Notas de Entrada"));
+    await user.click(screen.getByRole("button", { name: "nota atualizou o custo" }));
+    expect(await screen.findByText("Custo/porção")).toBeInTheDocument();
+    expect(screen.getAllByText("R$ 42,00").length).toBeGreaterThan(0);
+    expect(screen.queryByText("R$ 40,00")).not.toBeInTheDocument();
+  });
+});
+
+// Rodada 236: o cadastro de dentro da nota passa pelo mesmo caminho das abas.
+describe("AdminView, fornecedor cadastrado de dentro da nota", () => {
+  let gravados;
+  let respostaPerdida;
+  let leituraFalha;
+  const nomes = () => gravados.map((f) => f.nome);
+
+  beforeEach(() => {
+    gravados = [FORNECEDOR];
+    respostaPerdida = false;
+    leituraFalha = false;
+    respostasDaNota.length = 0;
+    mockSupabase.current.setTableHandler("config", ({ method, args }) => {
+      if (method === "select") return leituraFalha ? { data: null, error: { message: "sem rede" } } : { data: [{ key: "fornecedores", value: gravados }], error: null };
+      gravados = args[0].value;
+      return { data: null, error: respostaPerdida ? { message: "tempo esgotado" } : null };
+    });
+  });
+
+  async function abrirNotas() {
+    renderWithProviders(<AdminView />);
+    fireEvent.click(await screen.findByText("Notas de Entrada"));
+  }
+  const cadastrarPelaNota = (nome, cnpj = "") => act(async () => {
+    fornecedorDaNota.current = { nome, cnpj };
+    fireEvent.click(screen.getByRole("button", { name: "nota cadastrou o fornecedor" }));
+  });
+
+  it("entra sobre a lista do banco, e tentar de novo depois de a resposta se perder não o cadastra duas vezes", async () => {
+    await abrirNotas();
+    gravados = [FORNECEDOR, { ...FORNECEDOR, id: "f2", nome: "De outro aparelho" }];
+    respostaPerdida = true;
+    await cadastrarPelaNota("Atacadão Norte");
+    respostaPerdida = false;
+    await cadastrarPelaNota("Atacadão Norte");
+    expect(nomes()).toEqual(["Distribuidora Sul", "De outro aparelho", "Atacadão Norte"]);
+    await cadastrarPelaNota("Feira do Bairro");
+    expect(new Set(gravados.map((f) => f.id)).size).toBe(4);
+  });
+
+  // Ajuste 1 da revisão: o próximo fornecedor entrava no lugar do anterior.
+  it("com a resposta do primeiro perdida, o seguinte não entra no lugar dele", async () => {
+    await abrirNotas();
+    respostaPerdida = true;
+    await cadastrarPelaNota("Fornecedor A", "11222333000181");
+    respostaPerdida = false;
+    await cadastrarPelaNota("Fornecedor B", "11222333000262");
+    expect(nomes()).toEqual(["Distribuidora Sul", "Fornecedor A", "Fornecedor B"]);
+  });
+
+  it("se o primeiro ainda foi editado em outro aparelho, os seguintes entram do mesmo jeito", async () => {
+    await abrirNotas();
+    respostaPerdida = true;
+    await cadastrarPelaNota("Fornecedor A", "11222333000181");
+    respostaPerdida = false;
+    gravados = gravados.map((f) => (f.nome === "Fornecedor A" ? { ...f, telefone: "11 3333" } : f));
+    await cadastrarPelaNota("Fornecedor B", "11222333000262");
+    await cadastrarPelaNota("Fornecedor C");
+    // E tentar de novo o próprio A não o repete nem desfaz a edição.
+    await cadastrarPelaNota("Fornecedor A", "11222333000181");
+    expect(nomes()).toEqual(["Distribuidora Sul", "Fornecedor A", "Fornecedor B", "Fornecedor C"]);
+    expect(gravados[1].telefone).toBe("11 3333");
+  });
+
+  it.each([
+    ["o mesmo CNPJ", { cnpj: "11.222.333/0001-81" }, ["DISTRIBUIDORA SUL", "11222333000181"]],
+    ["o mesmo nome, sem CNPJ no cadastro", { cnpj: "" }, ["distribuidora sul", "11222333000181"]],
+  ])("quem já está no banco com %s, e a tela não sabia, não entra pela segunda vez", async (_, gravado, daNota) => {
+    gravados = [{ ...FORNECEDOR, ...gravado }];
+    leituraFalha = true;
+    await abrirNotas();
+    leituraFalha = false;
+    await cadastrarPelaNota(...daNota);
+    expect(nomes()).toEqual(["Distribuidora Sul"]);
+    // A releitura pôs a tela em dia.
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    fireEvent.click(screen.getByText("Fornecedores"));
+    expect(screen.getByRole("cell", { name: "Distribuidora Sul" })).toBeInTheDocument();
+  });
+
+  // Ajuste da revisão: o campo é livre, e quem não tem CNPJ escreve isso nele.
+  it.each(["isento", "não tem", "00.000.000/0000-00"])("dois fornecedores com %s no CNPJ são dois, e não o mesmo", async (cnpj) => {
+    gravados = [{ ...FORNECEDOR, cnpj }];
+    await abrirNotas();
+    await cadastrarPelaNota("Feira do Bairro", cnpj);
+    expect(nomes()).toEqual(["Distribuidora Sul", "Feira do Bairro"]);
+    expect(respostasDaNota).toEqual([{ error: null, id: gravados[1].id }]);
+  });
+
+  it("quem já está no banco sem CNPJ ganha o da nota, e o resto do cadastro fica", async () => {
+    gravados = [{ ...FORNECEDOR, telefone: "11 3333" }, { ...FORNECEDOR, id: "f2", nome: "Norte" }];
+    await abrirNotas();
+    await cadastrarPelaNota("distribuidora sul", "11.222.333/0001-81");
+    expect(gravados).toEqual([{ ...FORNECEDOR, telefone: "11 3333", cnpj: "11.222.333/0001-81" }, { ...FORNECEDOR, id: "f2", nome: "Norte" }]);
+    expect(respostasDaNota).toEqual([{ error: null, id: "f1" }]);
+  });
+
+  it("se o CNPJ que faltava não entra, a nota fica sabendo, e tentar de novo completa", async () => {
+    let recusar = true;
+    mockSupabase.current.setTableHandler("config", ({ method, args }) => {
+      if (method === "select") return { data: [{ key: "fornecedores", value: gravados }], error: null };
+      if (recusar) return { data: null, error: { message: "rls" } };
+      gravados = args[0].value;
+      return { data: null, error: null };
+    });
+    await abrirNotas();
+    await cadastrarPelaNota("Distribuidora Sul", "11222333000181");
+    expect(respostasDaNota[0]).toMatchObject({ error: { message: "rls" }, mensagem: expect.stringMatching(/não deu para salvar/i) });
+    recusar = false;
+    await cadastrarPelaNota("Distribuidora Sul", "11222333000181");
+    expect(gravados).toEqual([{ ...FORNECEDOR, cnpj: "11222333000181" }]);
+    expect(respostasDaNota[1]).toEqual({ error: null, id: "f1" });
+  });
+
+  it("dois cadastros pedidos ao mesmo tempo ficam os dois", async () => {
+    await abrirNotas();
+    const cadastrar = screen.getByRole("button", { name: "nota cadastrou o fornecedor" });
+    await act(async () => {
+      fornecedorDaNota.current = { nome: "Fornecedor A", cnpj: "" };
+      fireEvent.click(cadastrar);
+      fornecedorDaNota.current = { nome: "Fornecedor B", cnpj: "" };
+      fireEvent.click(cadastrar);
+    });
+    expect(nomes()).toEqual(["Distribuidora Sul", "Fornecedor A", "Fornecedor B"]);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(screen.getByText("3 registros")).toBeInTheDocument();
+  });
+});
+
+// Rodada 226: os manuais do sistema, em estilo blog, dentro da própria Gestão.
+describe("AdminView, Manuais", () => {
+  it("a grade tem o cartão Manuais, com a descrição e sem contagem de registros", async () => {
+    renderWithProviders(<AdminView />);
+
+    const cartao = (await screen.findByText("Manuais")).closest("button");
+    expect(cartao).toHaveTextContent("Passo a passo de cada tela do sistema");
+    expect(cartao).toHaveTextContent("Abrir");
+    expect(cartao).not.toHaveTextContent(/registros?/);
+  });
+
+  it("abre a página dos manuais na própria Gestão, com um só jeito de voltar", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminView />);
+
+    await user.click(await screen.findByText("Manuais"));
+
+    expect(screen.getByRole("heading", { level: 1, name: "Manuais" })).toBeInTheDocument();
+    // O cabeçalho genérico da Gestão sai: o "Voltar" dele ficaria em cima do
+    // "Voltar aos manuais" quando um artigo estiver aberto.
+    expect(screen.getAllByText("Manuais")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^voltar$/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Voltar à Gestão" }));
+    expect(await screen.findByText("Ficha Técnica")).toBeInTheDocument();
+    expect(screen.getByText("Selecione uma área para gerenciar")).toBeInTheDocument();
+  });
+
+  it("aparece para quem abre a Gestão, sem pedir outra permissão", async () => {
+    setAppMock({ currentUser: { id: 1, name: "Gerente", username: "gerente", role: "gerente", permissions: { configuracoes: true } } });
+    renderWithProviders(<AdminView />);
+
+    expect(await screen.findByText("Manuais")).toBeInTheDocument();
+  });
+
+  it("o manual de uma seção da Gestão abre a seção pelo botão do fim do artigo", async () => {
+    const user = userEvent.setup();
+    setAppMock({ currentUser: { id: 1, name: "Dona", username: "dona", role: "admin", permissions: { configuracoes: true } } });
+    renderWithProviders(<AdminView />);
+
+    await user.click(await screen.findByText("Manuais"));
+    await user.click(screen.getByRole("button", { name: /Ficha técnica/i }));
+    await user.click(screen.getByRole("button", { name: "Ir para Ficha Técnica" }));
+    expect(await screen.findByText("Receitas, ingredientes e custo por porção")).toBeInTheDocument();
   });
 });

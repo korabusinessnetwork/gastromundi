@@ -23,7 +23,14 @@ const PRODUTOS = [
   { id: 4, name: "Coca lata", category: "Bebidas" },
   { id: 5, name: "Massa", category: "Produção" },
 ];
-vi.mock("@/context/AppContext", () => ({ useCatalogo: () => ({ products: PRODUTOS }) }));
+vi.mock("@/context/AppContext", () => ({
+  useCatalogo: () => ({ products: PRODUTOS }),
+  useSessao: () => ({ tenant: { id: "tenant-1" } }),
+}));
+// A leitura com a sessão conferida (rodada 236) tem teste próprio; aqui ela só repassa.
+vi.mock("@/features/admin/dados/leituraConferida", () => ({
+  lerComSessaoConferida: (consulta) => consulta(),
+}));
 
 import ImpostosAdmin from "./ImpostosAdmin";
 

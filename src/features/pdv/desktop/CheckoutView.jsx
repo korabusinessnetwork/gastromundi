@@ -8,6 +8,7 @@ import ModalCpfNota from "./ModalCpfNota";
 // não chega à venda nem ao cupom.
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { useCheckout } from "@/features/pdv/hooks/useCheckout";
+import { useCobrancaPix } from "@/features/pdv/hooks/useCobrancaPix";
 import PopupAjuste from "./checkout/PopupAjuste";
 import PopupRemocao from "./checkout/PopupRemocao";
 import ResumoPedido from "./checkout/ResumoPedido";
@@ -17,6 +18,7 @@ import "./CheckoutView.css";
 
 export default function CheckoutView({ comanda, items, onConfirm, onBack, onConcluir, onRemoverItem }) {
   const tela = useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onRemoverItem });
+  const pix = useCobrancaPix();
   const {
     confirmando, clienteFiado, cpfNotaAberto, setCpfNotaAberto, showAjuste, ajusteAplicado, remocao, itensVisiveis, total, abrirAjuste, confirmarCpfNota, montarVendaParaImpressao, isMob,
     vendaConcluida, statusImpressao, erroImpressao, imprimirComprovanteConcluido, concluir,
@@ -74,7 +76,7 @@ export default function CheckoutView({ comanda, items, onConfirm, onBack, onConc
           <ResumoPedido tela={tela} />
 
           {/* ── Sidebar de pagamento ── */}
-          <PainelPagamento tela={tela} />
+          <PainelPagamento tela={tela} pix={pix} />
         </div>
       </div>
       {/* ── Popup Desconto / Acréscimo ── */}

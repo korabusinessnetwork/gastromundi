@@ -68,6 +68,36 @@ function abrir(props) {
   );
 }
 
+// Rodada 232: o botão é do pedido ANTIGO. No que ainda está a caminho, ele
+// convidaria a mandar o mesmo pedido duas vezes.
+describe("MeusPedidos, Pedir de novo", () => {
+  const itens = [{ nome: "Pizza", qtd: 1, produto_id: 7, combo_id: null, complementos: [], escolhas: null, obs: null }];
+  const pedirDeNovo = {
+    cardapio: { produtos: [{ produto_id: 7, nome: "Pizza", preco: 40, grupos: [] }], combos: [] },
+    travado: "",
+    itensNaSacola: 0,
+    onRefazer: vi.fn(),
+  };
+
+  it("aparece no pedido entregue e não no que está a caminho", () => {
+    abrir({
+      pedirDeNovo,
+      atualizadoEm: Date.now(),
+      pedidos: [
+        { ...PEDIDO, itens },
+        { ...PEDIDO, itens, numero: "260701-009", status: "entregue", created_at: "2026-07-01T22:00:00Z" },
+      ],
+    });
+    expect(screen.getByRole("button", { name: "Pedir de novo, pedido 260701-009" })).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: /Pedir de novo/ })).toHaveLength(1);
+  });
+
+  it("sem a página ligada ao botão, a lista é a de sempre", () => {
+    abrir({ pedidos: [{ ...PEDIDO, itens, status: "entregue" }], atualizadoEm: Date.now() });
+    expect(screen.queryByRole("button", { name: /Pedir de novo/ })).toBeNull();
+  });
+});
+
 describe("MeusPedidos, atualização por baixo", () => {
   it("sem pedidos ainda, mostra que está carregando", () => {
     abrir({ carregando: true });

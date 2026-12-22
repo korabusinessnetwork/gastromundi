@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SessaoContext } from "./SessaoContext";
 import { getPermissions, mesclarPermissoes, ROLES } from "@/constants/roles";
-import { useIsMobile, useIdleTimer } from "@/utils/hooks";
-import { obterSessaoAuth, entrarComSenha, sairDoAuth, aoMudarSessaoAuth } from "@/features/sessao/dados/auth";
+import { useIsMobile } from "@/utils/hooks";
+import { obterSessaoAuth, entrarComSenha, sairDoAuth, aoMudarSessaoAuth, naoPedirComoVisitante } from "@/features/sessao/dados/auth";
+import { useInatividade } from "@/features/sessao/hooks/useInatividade";
 import {
   buscarUsuarioAtivoPorAuth, criarUsuario, atualizarUsuario, excluirUsuario, salvarPermissoesDoCargo
 } from "@/features/sessao/dados/usuarios";
@@ -11,25 +12,44 @@ import { emailDoLogin } from "@/lib/tenantSlug";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { consultarBloqueio, registrarFalha, registrarSucesso } from "@/features/sessao/dados/loginTentativas";
 import { ehConsoleHost } from "@/features/console/regras/consoleHost";
+import { ehApexInstitucional } from "@/features/apex/regras/apex";
+import { paginaSemLogin } from "@/features/sessao/regras/paginaSemLogin";
+import { servidorNaoRespondeu } from "@/features/sessao/regras/servidorNaoRespondeu";
 import { gerarVariaveisTema, aplicarVariaveisTema, limparVariaveisTema, aplicarTituloDocumento, nomeExibicaoTenant, logoUrlTenant } from "@/lib/tema";
 import { layoutDoTema, varianteDoHorario, temTrocaAutomatica, variaveisDoLayout, msAteProximaTroca } from "@/layouts";
 import { salvarBrandingCache } from "@/lib/brandingCache";
 import { logAction } from "@/features/auditoria/dados/logger";
 import { sanitizeInput } from "@/utils/crypto";
 import { isErroDeRede } from "@/lib/offline/rede";
-import { reportarInconsistencia } from "@/lib/observabilidade";
+import { reportarInconsistencia, setTenantObservabilidade } from "@/lib/observabilidade";
 import { separarCampos, COLUNAS_ESCRITA_USERS } from "@/lib/camposPermitidos";
 import AvisoSessao from "@/components/shared/AvisoSessao";
 import {
-  saveSession, loadSession, clearSession, lerSessao, atualizarUsuarioSessao, msRestantesDaSessao, esquecerTokenAuthLocal, lerTokenAuthLocal, perfilInativoConfirmado, getAttempts, setAttempts, clearAttempts, IDLE_MS, MAX_ATTEMPTS, LOCKOUT_MS, AVISO_INATIVIDADE_MS
+  saveSession, loadSession, clearSession, lerSessao, tokenDeOutraConta, atualizarUsuarioSessao, msRestantesDaSessao, esquecerTokenAuthLocal, lerTokenAuthLocal, lerContaDoTokenLocal, tokenLocalDoEstabelecimento, marcarSaida, esquecerSaida, saidaPelaMetade, aoSairEmOutraAba, perfilInativoConfirmado, outraAbaEmUso, esquecerAtividade, getAttempts, setAttempts, clearAttempts, MAX_ATTEMPTS, LOCKOUT_MS, AVISO_INATIVIDADE_MS
 } from "@/utils/session";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { tokenDoCaptcha } from "@/lib/captcha";
-import { limparCopiaAoSair } from "@/lib/offline/snapshot";
-import { filaOffline } from "@/lib/offline/filaApp";
+import { limparCopiaAoSair, lerSnapshot } from "@/lib/offline/snapshot";
+import { pausarTempoReal, retomarTempoReal } from "@/lib/dados/tempoReal";
+import { filaOffline, prontoOffline } from "@/lib/offline/filaApp";
 import { CHAVE_COPIA_GRUPOS_DE_ESCOLHA } from "@/features/cardapio/dados/copiaDosGruposDeEscolha";
+import { CHAVE_COPIA_CHAVE_PIX } from "@/features/caixa/dados/chavePix";
+import { definirFusoDoEstabelecimento } from "@/utils/datas";
+import { esquecerEmissaoFiscal } from "@/features/fiscal/dados/fiscal";
 
+const SEM_SERVIDOR = "Não conseguimos falar com o servidor. Confira a internet e tente de novo.";
 const ERRO_CAPTCHA = "Não conseguimos confirmar que você não é um robô. Tente de novo.";
+const SAIU_DURANTE_O_LOGIN = "A sessão foi encerrada em outra aba. Entre de novo.";
+const CADASTRO_NAO_LIDO = "Não conseguimos ler o seu cadastro agora. Confira a internet e tente de novo.";
+const SEM_CONTA_DE_ACESSO = {
+  code: "sessao_mudou",
+  message: "O funcionário foi cadastrado sem a conta de acesso, porque a sessão mudou. Exclua o cadastro e faça de novo.",
+};
+
+// Zerar sem trocar o que já está vazio: a página pública e a tela de login
+// passam por aqui sem ninguém logado, e não têm por que ser redesenhadas.
+const semLinhas = (atual) => (atual.length > 0 ? [] : atual);
+const semChaves = (atual) => (Object.keys(atual).length > 0 ? {} : atual);
 
 /**
  * Dono da sessão (tarefa 2.9 do plano de refatoração): quem está logado, a
@@ -42,7 +62,14 @@ const ERRO_CAPTCHA = "Não conseguimos confirmar que você não é um robô. Ten
  * estabelecimento não mora aqui, mora na coordenação do `AppProvider`; o
  * login e a restauração da sessão a disparam por `carregarRef`, e ela devolve
  * equipe, estabelecimento e permissões pelo canal interno `useSessaoCarga()`.
+ *
+ * Toda saída passa por `encerrarSessao` (rodada 235): ela zera o que mora aqui,
+ * invalida as respostas que ainda estão a caminho (`acompanharSessao`) e muda
+ * `saidas`, a chave com que o `AppProvider` monta do zero os outros provedores.
  */
+
+// O cardápio público e o site da Kora não usam o login do estabelecimento.
+const semLoginAqui = () => !ehConsoleHost() && paginaSemLogin(window.location.pathname, ehApexInstitucional());
 
 /** Colunas de `users` que o app lê. A carga e as escritas de usuário usam as mesmas. */
 export const COLUNAS_USERS = "id,name,username,role,auth_id,active";
@@ -65,8 +92,55 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // `lerSessao` em vez de `loadSession` porque um inicializador de estado não
   // deve ter efeito colateral: quem apaga a sessão vencida é o efeito de
   // restauração abaixo, que também precisa SABER que ela venceu para derrubar
-  // a sessão do Supabase Auth junto.
-  const [currentUser,  setCurrentUser]  = useState(() => lerSessao().user);
+  // a sessão do Supabase Auth junto. Com uma saída pela metade neste navegador
+  // ninguém está logado, nem na primeira pintura. O cardápio público e o site da
+  // Kora não abrem a sessão: dividem o token com quem trabalha em outra aba.
+  const [semLogin] = useState(semLoginAqui);
+  const [currentUser,  setCurrentUser]  = useState(() => (semLogin || saidaPelaMetade() ? null : lerSessao().user));
+  // Quem está na tela, e não a sessão guardada na aba: ela vence 8 horas depois do
+  // login pelo relógio, e o cronômetro que tira a pessoa daqui não anda com o aparelho
+  // dormindo. De layout, para valer antes do primeiro pedido das telas.
+  const naTelaRef = useRef(null);
+  useLayoutEffect(() => { naTelaRef.current = currentUser; }, [currentUser]);
+  useLayoutEffect(() => naoPedirComoVisitante(() => Boolean(naTelaRef.current)), []);
+
+  // ── Saída (rodada 235) ───────────────────────────────────────
+  // Muda a cada saída de quem chegou a usar o app. É a chave dos provedores de
+  // dado do estabelecimento, no AppContext.
+  const [saidas, setSaidas] = useState(0);
+  // Muda em toda saída. Quem espera uma resposta guarda o número do começo e
+  // confere na volta: a resposta de quem já saiu não é de quem entrou depois.
+  const numeroDaSessaoRef = useRef(0);
+  const acompanharSessao = useCallback(() => {
+    const numero = numeroDaSessaoRef.current;
+    return () => numeroDaSessaoRef.current === numero;
+  }, []);
+  // Quem está usando o app nesta aba. O efeito do provedor roda depois dos
+  // efeitos das telas na mesma pintura: a conta que a própria tela de login
+  // recusa (a da plataforma no endereço do estabelecimento, a do
+  // estabelecimento no Console) já saiu quando ele roda, o número da sessão
+  // mudou, e ela não chega a entrar aqui. Ela não usou nada, e remontar ali
+  // apagaria da tela o motivo da recusa.
+  const usuarioEmUsoRef = useRef(null);
+  const sessaoDoDesenho = numeroDaSessaoRef.current;
+  useEffect(() => {
+    if (sessaoDoDesenho === numeroDaSessaoRef.current) usuarioEmUsoRef.current = currentUser;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando muda quem está logado; o número é o do desenho em que ele mudou
+  }, [currentUser]);
+  // A fila mora no IndexedDB. Antes de ele responder não dá para saber se há
+  // venda esperando, e a cópia offline não é apagada às cegas.
+  const filaLidaRef = useRef(false);
+  useEffect(() => { prontoOffline.then(() => { filaLidaRef.current = true; }); }, []);
+  // A saída no servidor que ainda não terminou: ela apaga o token guardado, e o
+  // login seguinte espera por ela para não ter o dele apagado junto.
+  const saidaNoServidorRef = useRef(null);
+  // O token com que o app abriu pela cópia do aparelho, sem o servidor renovar o
+  // login. Quando vier o renovado, a tela oferece recarregar (CoordenacaoDaCarga).
+  const abriuComTokenRef = useRef(null);
+  const [internetVoltou, setInternetVoltou] = useState(false);
+  // A saída automática de outra conta, sem internet, apagou o login que esta aba
+  // usava. Ela segue vendendo para a fila, e o indicador diz para entrar de novo.
+  const [loginSumiu, setLoginSumiu] = useState(false);
   // tenant_id do JWT da sessão atual — fonte confiável e disponível offline
   // (o `currentUser` de `users` NÃO traz tenant_id). Usado para carimbar e
   // validar os caches locais (snapshot/fila), isolando estabelecimentos que
@@ -82,12 +156,13 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // O ref sempre aponta para o `logout` da última renderização.
   const logoutRef = useRef(null);
   const logoutCallback = useCallback(() => { logoutRef.current?.(); }, []);
+  const sairPeloTetoRef = useRef(null);
   // Aviso 2 minutos antes de a inatividade derrubar a sessão. O callback é
   // estável pela mesma razão do `logoutCallback`: se mudar de identidade, o
   // cronômetro reinicia e ninguém nunca chega aos 30 minutos.
   const [avisoSessaoVisivel, setAvisoSessaoVisivel] = useState(false);
   const aoAvisarSessao = useCallback((visivel) => setAvisoSessaoVisivel(visivel), []);
-  useIdleTimer(logoutCallback, IDLE_MS, !!currentUser, aoAvisarSessao, AVISO_INATIVIDADE_MS);
+  useInatividade(currentUser ? (currentUser.id ?? currentUser.username) : null, logoutCallback, aoAvisarSessao);
 
   // Teto absoluto da sessão: 8 horas contadas do login. O `lerSessao` só é
   // consultado ao carregar a página, então numa aba aberta o turno inteiro — o
@@ -98,36 +173,173 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     if (!currentUser) return;
     const restante = msRestantesDaSessao();
     if (restante === null) return;
-    if (restante === 0) { logoutRef.current?.(); return; }
-    const t = setTimeout(() => logoutRef.current?.(), restante);
+    if (restante === 0) { sairPeloTetoRef.current?.(); return; }
+    const t = setTimeout(() => sairPeloTetoRef.current?.(), restante);
     return () => clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- o prazo da sessão recomeça só quando muda quem está logado, não a cada atualização dos dados do mesmo usuário
   }, [currentUser?.id]);
 
+  // D-19: a cópia offline do estabelecimento sai junto, se a fila estiver vazia.
+  // Rodada 195: a cópia das opções de escolha do celular segue a mesma regra, e
+  // a da chave Pix também (ajuste da revisão da rodada 235).
+  // Rodada 235: quando a saída é porque outra aba entrou em outro
+  // estabelecimento, a cópia que está no navegador já pode ser a dele, e fica.
+  const apagarCopias = (fica) => {
+    if (!filaLidaRef.current) return;
+    for (const chave of [undefined, CHAVE_COPIA_GRUPOS_DE_ESCOLHA, CHAVE_COPIA_CHAVE_PIX]) {
+      try {
+        if (fica(chave)) continue;
+        limparCopiaAoSair(window.localStorage, filaOffline.tamanho(), chave);
+      } catch { /* sem storage: nada a apagar */ }
+    }
+  };
+  const limparCopiasOffline = (deQuemSaiu) => {
+    const doNavegador = estabelecimentoDoToken(lerTokenAuthLocal());
+    apagarCopias((chave) => doNavegador && doNavegador !== deQuemSaiu && lerSnapshot(window.localStorage, doNavegador, chave));
+  };
+  // Enquanto o servidor não responde, o token de quem saiu continua guardado, e a
+  // leitura que já estava a caminho (a chave Pix, em Configurações) guarda a cópia
+  // de novo. No fim da saída, só a dele sai (segundo ajuste da revisão).
+  const apagarCopiasQueVoltaram = (deQuemSaiu) =>
+    apagarCopias((chave) => !lerSnapshot(window.localStorage, deQuemSaiu, chave));
+
+  // O token guardado é de outra conta, e alguém usou o sistema com ela, em outra aba,
+  // nos últimos 30 minutos.
+  const outraContaEmUso = () => tokenDeOutraConta() && outraAbaEmUso(lerContaDoTokenLocal());
+
+  // O caminho único da saída: o botão Sair, a inatividade, o teto de 8 horas,
+  // o SIGNED_OUT e a saída feita em outra aba, e a sessão que a abertura do app
+  // descobre morta. Só mexe neste navegador; avisar o servidor é do `logout`.
+  // `outraAbaSegue`: a da mesma conta continua trabalhando. A cópia do aparelho fica
+  // para ela, e também para a outra conta do mesmo estabelecimento que entrou em outra aba.
+  const encerrarSessao = ({ outraAbaSegue = false } = {}) => {
+    const emUso = Boolean(usuarioEmUsoRef.current);
+    const deQuemSaiu = tenantIdRef.current;
+    const copiaFica = outraAbaSegue || (outraContaEmUso() && tokenLocalDoEstabelecimento(deQuemSaiu));
+    usuarioEmUsoRef.current = null;
+    numeroDaSessaoRef.current += 1;
+    // Rodada 193 (C9): o estabelecimento da sessão sai aqui, e não só no
+    // SIGNED_OUT. Sem internet o `signOut` falha antes de avisar SIGNED_OUT, e
+    // o ref ficava com o estabelecimento de quem saiu: na tela de login, o
+    // dreno da fila não pulava nada e mandava tudo sem token.
+    tenantIdRef.current = null;
+    abriuComTokenRef.current = null;
+    setInternetVoltou(false);
+    setLoginSumiu(false);
+    naTelaRef.current = null;
+    setCurrentUser(null);
+    clearSession();
+    esquecerAtividade();
+    setUsersLocal(semLinhas);
+    setTenantLocal(null);
+    setRolePermissionsLocal(semChaves);
+    setAvisoSessaoVisivel(false);
+    // A carga de quem saiu não desliga mais o loading (a resposta dela é
+    // descartada), e a tela de login não pode ficar em "Conectando...".
+    setLoading(false);
+    // O que é do estabelecimento e mora fora do React. O que é do aparelho (a
+    // impressora, o Kora Printer, o id do aparelho) fica.
+    definirFusoDoEstabelecimento(null);
+    setTenantObservabilidade(null);
+    esquecerEmissaoFiscal();
+    // Antes de montar do zero: o token de quem saiu ainda pode estar guardado
+    // (o servidor não confirmou), e os provedores novos abririam os canais dele.
+    const chegouAoVivo = pausarTempoReal();
+    if (emUso && !copiaFica) limparCopiasOffline(deQuemSaiu);
+    // Sem ninguém em uso não há o que limpar, e montar de novo apagaria o motivo
+    // da recusa na tela de login. A não ser que algo já tenha chegado ao vivo.
+    if (emUso || chegouAoVivo) setSaidas((n) => n + 1);
+  };
+
+  // O que autoriza qualquer leitura no banco é o token do Supabase, no
+  // localStorage deste navegador. Sem internet ou com o servidor fora, o
+  // `signOut` devolve { error } e sai ANTES de apagar o token: o próximo
+  // carregamento usaria o refresh token para religar a sessão sem pedir
+  // senha, e num PDV compartilhado isso é o próximo turno entrando como o
+  // anterior. Então, se o servidor não confirmou, apagamos na mão.
+  // E enquanto ele não responde, a marca de saída garante o mesmo para quem
+  // recarregar ou fechar a página: a abertura que a encontra apaga o token.
+  const sairNoServidor = (deQuemSaiu = null, { automaticaDe = null, soEsteNavegador = false } = {}) => {
+    marcarSaida({ automaticaDe });
+    const saida = sairDoAuth({ soEsteNavegador }).catch((error) => ({ error })).then(({ error }) => {
+      if (error) esquecerTokenAuthLocal();
+      esquecerSaida();
+      if (deQuemSaiu) apagarCopiasQueVoltaram(deQuemSaiu);
+      return { error: error ?? null };
+    });
+    saidaNoServidorRef.current = saida;
+    return saida;
+  };
+
+  // O teto de 8 horas é desta aba, e ninguém clicou em Sair: com outra aba da mesma
+  // conta em uso, só esta sai. Apagar o token levaria a outra ao login no meio do
+  // trabalho, e sem internet não dá para entrar de novo (segundo ajuste da revisão da
+  // rodada 235). A inatividade não precisa disto: ela só vence quando nenhuma aba foi
+  // usada (`useInatividade`).
+  const soEstaAbaSai = () => {
+    if (!outraAbaEmUso()) return false;
+    encerrarSessao({ outraAbaSegue: true });
+    return true;
+  };
+
+  // O login com que o app abriu pela cópia foi renovado: o banco já responde a quem
+  // está aqui, e a tela pode estar atrás do que os outros aparelhos fizeram.
+  const conferirRenovacao = () => {
+    const guardado = lerTokenAuthLocal();
+    if (!abriuComTokenRef.current || !guardado || guardado === abriuComTokenRef.current || tokenDeOutraConta()) return;
+    abriuComTokenRef.current = null;
+    setInternetVoltou(true);
+  };
+
+  // Fora do aviso do supabase-js: um pedido feito de dentro dele esperaria por ele.
+  const conferirCadastroDesativado = (conta, estabelecimento) => {
+    const mesmaSessao = acompanharSessao();
+    setTimeout(async () => {
+      const { usuario, erro } = await buscarDadosUsuario(conta);
+      if (!mesmaSessao() || usuario || !perfilInativoConfirmado(erro)) return;
+      encerrarSessao();
+      await sairNoServidor(estabelecimento);
+    }, 0);
+  };
+
   // ── Restaura sessão do Supabase Auth ao carregar ─────────────
   useEffect(() => {
-    obterSessaoAuth().then(async ({ data: { session } }) => {
+    // Quem sai enquanto a abertura ainda espera uma resposta já saiu: nada do
+    // que chegar depois pode religar a sessão.
+    const mesmaSessao = acompanharSessao();
+    // O ao vivo começa desligado, e só liga com alguém em uso nesta aba.
+    const ligarAoVivoSeHaAlguem = () => { if (lerSessao().user) retomarTempoReal(); };
+    const restaurar = async ({ data: { session }, error: erroDaSessao }) => {
+      if (!mesmaSessao()) return;
+      // O token é um só para todas as abas: outra pode ter entrado com outra
+      // conta. A sessão guardada nesta aba não vale mais, senão a pessoa daqui
+      // abriria os dados da outra (sem internet, a cópia do estabelecimento
+      // dela). Só esta aba sai: o login da outra continua de pé.
+      if (tokenDeOutraConta(session?.user?.id)) {
+        encerrarSessao();
+        return;
+      }
       if (session && lerSessao().estado === "expirada") {
         // Teto de 8 horas vencido. O refresh token do Supabase vive muito mais
         // que isso, então sem este ramo bastava dar F5 para o `saveSession`
         // logo abaixo carimbar um `at` novo e o teto nunca valer nada. Derruba
         // a sessão do Auth também, senão o próximo carregamento reabre tudo.
-        tenantIdRef.current = null;
-        setCurrentUser(null);
-        clearSession();
-        await sairDoAuth();
-        setLoading(false);
+        if (soEstaAbaSai()) return;
+        encerrarSessao();
+        await sairNoServidor(null, { automaticaDe: lerContaDoTokenLocal() });
         return;
       }
       if (session) {
         // O tenant vive só no token (custom_access_token_hook), não em session.user.
         tenantIdRef.current = estabelecimentoDoToken(session.access_token);
         const { usuario: userData, erro: erroPerfil } = await buscarDadosUsuario(session.user.id);
+        if (!mesmaSessao()) return;
         if (userData) {
           setCurrentUser(userData);
           // Preserva o relógio quando esta aba já tem sessão; só carimba um
           // `at` novo quando é aba nova (aí é começo de sessão de verdade).
           if (!atualizarUsuarioSessao(userData)) saveSession(userData);
+          retomarTempoReal();
           await carregarRef.current();
         } else if (loadSession() && (isErroDeRede(erroPerfil) || (typeof navigator !== "undefined" && navigator.onLine === false))) {
           // Sem internet a busca do usuário falha mesmo com sessão válida.
@@ -144,6 +356,7 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
           // Erro que NÃO é de rede (o banco respondeu, só não achou usuário
           // ativo) segue caindo nos ramos de baixo: este ramo nunca decide
           // conta desativada, e falha de rede nunca vira logout.
+          retomarTempoReal();
           await carregarRef.current();
         } else if (perfilInativoConfirmado(erroPerfil)) {
           // O JWT ainda vale, mas o banco respondeu com CERTEZA que não há
@@ -153,25 +366,34 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
           // desativada seguia com a tela montada e as permissões antigas até
           // fechar a aba (o PrivateRoute só olha `currentUser`). Derrubar o
           // token junto é o que impede o F5 de reabrir tudo.
-          tenantIdRef.current = null;
-          setCurrentUser(null);
-          clearSession();
-          await sairDoAuth();
-          setLoading(false);
+          encerrarSessao();
+          await sairNoServidor();
         } else {
           // Não deu para ler o perfil (rede/servidor). Não dá para afirmar que
           // a conta caiu, então a sessão fica de pé — derrubar aqui viraria
           // logout aleatório no meio do turno.
+          ligarAoVivoSeHaAlguem();
           setLoading(false);
         }
-      } else if (loadSession() && typeof navigator !== "undefined" && navigator.onLine === false) {
+      } else if (loadSession() && ((typeof navigator !== "undefined" && navigator.onLine === false) || (servidorNaoRespondeu(erroDaSessao) && lerTokenAuthLocal()))) {
         // Offline: o getSession pode devolver null só porque não conseguiu
         // renovar o token. A sessão local é justamente o que mantém o PDV
         // operando do snapshot, então ela fica e o bootstrap hidrata do cache.
+        // São dois sinais, como na leitura do perfil: com o roteador de pé e o
+        // link do provedor caído, quem denuncia a queda é o erro da renovação. O
+        // token que o servidor recusou o supabase-js já apagou, e aí é login.
         // D-08: o estabelecimento sai do token guardado, mesmo vencido, para a
         // cópia offline ser aceita e o trabalho novo sair carimbado.
-        tenantIdRef.current = estabelecimentoDoToken(lerTokenAuthLocal());
+        const vencido = lerTokenAuthLocal();
+        tenantIdRef.current = estabelecimentoDoToken(vencido);
+        // O canal abre quando a internet voltar e o token for renovado.
+        retomarTempoReal();
+        // Nenhum pedido sai sem o login renovado (`naoPedirComoVisitante`), mesmo com
+        // o banco no ar: a carga falha como sem internet e abre pela cópia, que fica.
         await carregarRef.current();
+        if (!mesmaSessao()) return;
+        abriuComTokenRef.current = vencido;
+        conferirRenovacao(); // pode ter sido renovado com a carga a caminho
       } else {
         // Sem sessão no Supabase Auth e com rede: o `currentUser` semeado do
         // sessionStorage (linha 119, para a tela abrir sem piscar) está morto.
@@ -180,31 +402,76 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
         // carregamento sem sessão o supabase-js emite `INITIAL_SESSION`, e o
         // onAuthStateChange abaixo só reage a `SIGNED_OUT`. Limpar aqui joga
         // a pessoa de volta ao login, que é o estado verdadeiro.
-        tenantIdRef.current = null;
-        setCurrentUser(null);
-        clearSession();
-        setLoading(false);
+        encerrarSessao();
       }
-    }).catch((err) => {
+    };
+    const abrir = async () => {
+      if (semLogin) { setLoading(false); return; }
+      // Alguém clicou em Sair, e a página foi recarregada ou fechada antes de o
+      // servidor responder: o token que sobrou é de quem já saiu. A marca fica até
+      // o próximo login, para o token não voltar a valer se ainda for renovado.
+      if (saidaPelaMetade()) {
+        esquecerTokenAuthLocal();
+        encerrarSessao();
+        return;
+      }
+      // Conferido já, e não só com a resposta, que pode levar 25 segundos: até lá a
+      // pessoa daqui trabalharia com o login da outra.
+      if (tokenDeOutraConta()) { encerrarSessao(); return; }
+      await restaurar(await obterSessaoAuth());
+    };
+    abrir().catch((err) => {
       // Restaurar a sessão pode rejeitar (refresh de token expirado, falha de
       // rede no getSession, throw dentro do bootstrap). Sem este catch a
       // rejeição escapa como `unhandledrejection` global (Sentry KORA-2) na
       // porta de entrada. Degrada para deslogado: a tela de login segue
       // funcionando e a autenticação real continua protegida por Auth + RLS.
       console.error("[auth] falha ao restaurar sessão:", err?.message ?? err);
+      if (!mesmaSessao()) return;
+      if (tokenDeOutraConta()) { encerrarSessao(); return; }
+      // Quem estava na aba segue nela: a fila precisa saber de quem é o trabalho.
+      if (lerSessao().user) tenantIdRef.current ??= estabelecimentoDoToken(lerTokenAuthLocal());
+      ligarAoVivoSeHaAlguem();
       setLoading(false);
     });
 
-    const { data: { subscription } } = aoMudarSessaoAuth(async (event) => {
+    const { data: { subscription } } = aoMudarSessaoAuth(async (event, session) => {
       if (event === "SIGNED_OUT") {
-        tenantIdRef.current = null;
-        setCurrentUser(null);
-        clearSession();
+        encerrarSessao();
+        return;
       }
+      conferirRenovacao();
+      // Outra aba da mesma origem entrou em OUTRO estabelecimento (a saída de lá
+      // pode ter sido sem internet, que não avisa ninguém). O token é um só para
+      // todas as abas: daqui em diante esta aba leria e mostraria os dados dele
+      // na tela de quem está logado aqui. Também é uma saída, sem avisar o
+      // servidor, porque o token guardado já é o do outro login. Só com outra
+      // conta: a renovação do token de quem está aqui nunca derruba ninguém.
+      const daqui = tenantIdRef.current;
+      const emUso = usuarioEmUsoRef.current;
+      if (session?.access_token) setLoginSumiu(false);
+      if (!daqui || !emUso?.auth_id || !session?.access_token) return;
+      if (session.user?.id === emUso.auth_id) {
+        // A renovação sozinha nunca derruba ninguém. Mas o login que volta sem o
+        // estabelecimento é o de um cadastro desativado: o servidor não aceita mais
+        // nada daqui, e nem sempre com erro (a comanda alterada volta como se tivesse
+        // dado certo). Quem confirma é a leitura do cadastro, como ao recarregar.
+        if (!estabelecimentoDoToken(session.access_token)) conferirCadastroDesativado(emUso.auth_id, daqui);
+        return;
+      }
+      if (estabelecimentoDoToken(session.access_token) !== daqui) encerrarSessao();
     });
 
-    return () => subscription.unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a escuta da autenticação é montada uma vez; ela lê o estado atual pelas referências (`carregarRef`, `tenantIdRef`)
+    // Quem sai em uma aba sai em todas, e na hora: o token é um só. O supabase-js só
+    // avisa as outras abas quando é ele quem apaga o token.
+    const pararDeOuvirAsOutrasAbas = aoSairEmOutraAba(
+      () => encerrarSessao(),
+      () => { if (naTelaRef.current) setLoginSumiu(true); },
+    );
+
+    // Sem este provedor não há ninguém em uso: o ao vivo volta a ficar desligado.
+    return () => { subscription.unsubscribe(); pararDeOuvirAsOutrasAbas(); pausarTempoReal(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a escuta da autenticação é montada uma vez; ela lê o estado atual pelas referências (`carregarRef`, `tenantIdRef`), e `encerrarSessao` só usa referências e funções de troca de estado
   }, []);
 
   // Busca nome, role e permissions do usuário pelo auth_id.
@@ -258,7 +525,9 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     if (!currentUser) return;
     const updated = users.find(u => u.id === currentUser.id);
     if (updated) {
-      setCurrentUser(updated);
+      // Só atualiza quem ainda está: a tela de login pode ter recusado a conta
+      // nesta mesma pintura, e ela voltaria a ficar logada.
+      setCurrentUser((atual) => (atual?.id === updated.id ? updated : atual));
       // Atualiza os dados SEM tocar no relógio: com `saveSession` aqui, todo
       // refresh da lista de usuários renovava a sessão e o teto de 8 horas
       // nunca vencia numa aba aberta o dia inteiro.
@@ -343,6 +612,11 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // da credencial.
     if (!email) return { error: "Endereço de acesso inválido. Confira o link do estabelecimento." };
 
+    // Quem saiu há um instante ainda pode estar saindo no servidor, e o fim
+    // dessa saída apaga o token guardado: sem esperar, apagaria o deste login.
+    // Dura no máximo o prazo de rede do app (redeTimeout.js).
+    await saidaNoServidorRef.current;
+
     // A barreira de verdade: o contador do banco, que o navegador não alcança.
     // Vem antes do `signInWithPassword` para bloqueio não gastar viagem à rede
     // de auth. Se a RPC não responder, `disponivel` vem false e o login segue
@@ -368,6 +642,10 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       return { error: ERRO_CAPTCHA };
     }
 
+    // Ajuste final da rodada 235: a senha nem chegou a ser conferida. Não conta
+    // tentativa, nem aqui nem no servidor, e a frase fala da internet.
+    if (servidorNaoRespondeu(authError)) return { error: SEM_SERVIDOR };
+
     if (authError) {
       // Quem conta é o servidor; o local só guarda o que ele respondeu, para os
       // pips da tela terem o número certo antes da próxima ida ao banco.
@@ -387,50 +665,58 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     // Senha certa: zera o contador do servidor. Só agora dá para chamar, porque
     // a função tira a identidade do token da sessão que acabou de nascer.
     registrarSucesso();
+    // O token guardado agora é o deste login, e não o de quem saiu.
+    esquecerSaida();
 
-    const { usuario: userData } = await buscarDadosUsuario(authData.user.id);
+    // Entrar com outra sessão ainda em uso nesta aba também é uma saída dela.
+    if (usuarioEmUsoRef.current) encerrarSessao();
+    const mesmaSessao = acompanharSessao();
+    const { usuario: userData, erro: erroPerfil } = await buscarDadosUsuario(authData.user.id);
+    if (!mesmaSessao()) return { error: SAIU_DURANTE_O_LOGIN };
     if (!userData) {
-      await sairDoAuth();
-      return { error: "Usuário não encontrado ou inativo." };
+      // O token já está guardado, e sem internet o servidor não o apaga: quem
+      // recarregasse entraria sem senha. E só o banco pode dizer que a conta não
+      // existe: a leitura que falhou não é culpa de quem digitou.
+      await sairNoServidor();
+      return { error: perfilInativoConfirmado(erroPerfil) ? "Usuário não encontrado ou inativo." : CADASTRO_NAO_LIDO };
     }
 
     clearAttempts(clean);
     tenantIdRef.current = estabelecimentoDoToken(authData.session?.access_token);
     setCurrentUser(userData);
     saveSession(userData);
+    retomarTempoReal();
     logAction(userData.username, "auth:login", { msg: `Login realizado · ${userData.role}`, name: userData.name, role: userData.role });
     await carregarRef.current();
     return { ok: true };
   };
 
-  const logout = async () => {
-    if (currentUser) logAction(currentUser.username, "auth:logout", { msg: "Sessão encerrada", name: currentUser.name, role: currentUser.role });
+  // `automatica`: a falta de uso e o teto de 8 horas. Ninguém clicou em Sair.
+  const sair = async ({ automatica }) => {
+    // Outra aba entrou com outra conta, e o token guardado já é o dela. Com alguém
+    // trabalhando lá, só esta aba sai: avisar o servidor encerraria a outra. Sem
+    // ninguém (a aba foi fechada sem Sair), poupar o token deixaria o próximo entrar
+    // com o cargo dela sem senha: o aparelho é trancado como em qualquer saída.
+    if (outraContaEmUso()) {
+      encerrarSessao();
+      return { error: null };
+    }
+    // Com o token de outra conta, a atividade iria com o nome dela, e a saída no
+    // servidor é só deste navegador: ela pode estar trabalhando em outro aparelho.
+    const soEsteNavegador = tokenDeOutraConta();
+    if (currentUser && !soEsteNavegador) logAction(currentUser.username, "auth:logout", { msg: "Sessão encerrada", name: currentUser.name, role: currentUser.role });
     // A tela volta para o login na hora — quem clicou em "Sair" não deve
     // esperar a rede para ver que saiu.
-    setCurrentUser(null);
-    clearSession();
-    // Rodada 193 (C9): o estabelecimento da sessão sai aqui, e não só no
-    // SIGNED_OUT. Sem internet o `signOut` falha antes de avisar SIGNED_OUT, e
-    // o ref ficava com o estabelecimento de quem saiu: na tela de login, o
-    // dreno da fila não pulava nada e mandava tudo sem token.
-    tenantIdRef.current = null;
-    // D-19: a cópia offline do estabelecimento sai junto, se a fila estiver vazia.
-    try { limparCopiaAoSair(window.localStorage, filaOffline.tamanho()); } catch { /* sem storage: nada a apagar */ }
-    // Rodada 195: a cópia das opções de escolha do celular segue a mesma regra.
-    try { limparCopiaAoSair(window.localStorage, filaOffline.tamanho(), CHAVE_COPIA_GRUPOS_DE_ESCOLHA); } catch { /* idem */ }
-    // Mas o que autoriza qualquer leitura no banco é o token do Supabase, no
-    // localStorage deste navegador. Sem internet ou com o servidor fora, o
-    // `signOut` devolve { error } e sai ANTES de apagar o token: o próximo
-    // carregamento usaria o refresh token para religar a sessão sem pedir
-    // senha, e num PDV compartilhado isso é o próximo turno entrando como o
-    // anterior. Então, se o servidor não confirmou, apagamos na mão.
-    const { error } = await sairDoAuth();
-    if (error) esquecerTokenAuthLocal();
-    return { error: error ?? null };
+    const deQuemSaiu = usuarioEmUsoRef.current ? tenantIdRef.current : null;
+    const automaticaDe = automatica ? lerContaDoTokenLocal() : null;
+    encerrarSessao();
+    return sairNoServidor(deQuemSaiu, { automaticaDe, soEsteNavegador });
   };
-  // É por aqui que os cronômetros de inatividade e do teto de 8h chamam o
-  // logout: eles guardam um callback estável e leem sempre a versão atual.
-  logoutRef.current = logout;
+  const logout = () => sair({ automatica: false });
+  // É por aqui que os cronômetros de inatividade e do teto de 8h chamam a
+  // saída: eles guardam um callback estável e leem sempre a versão atual.
+  logoutRef.current = () => sair({ automatica: true });
+  sairPeloTetoRef.current = () => soEstaAbaSai() || sair({ automatica: true });
 
   // ── Actions: Users ────────────────────────────────────────────
   const addUser = async (user) => {
@@ -446,12 +732,18 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       reportarInconsistencia("escrita com coluna fora da allowlist", { acao: "addUser", tabela: "users", ignorados });
     }
     if (permsColunaIndisponivelRef.current) delete payload.permissions;
+    const mesmaSessao = acompanharSessao();
+    const contaDeQuemPediu = lerContaDoTokenLocal();
     const { data, error } = await criarUsuario(payload, colunasRetornoUsers());
-    if (data) setUsersLocal(prev => [...prev, {
+    if (data && mesmaSessao()) setUsersLocal(prev => [...prev, {
       ...data,
       permissoesOverride: data.permissions ?? null,
       permissions: mesclarPermissoes(mapaDoCargo(data.role), data.permissions),
     }]);
+    // Sem erro, a tela cria em seguida a conta de acesso, com a senha digitada e o
+    // login guardado na hora. Se já é o de outra pessoa, a conta seria pedida no
+    // estabelecimento dela (segundo ajuste da revisão da rodada 235).
+    if (data && lerContaDoTokenLocal() !== contaDeQuemPediu) return { data, error: SEM_CONTA_DE_ACESSO };
     return { data, error };
   };
 
@@ -530,12 +822,15 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
       permissions: permissoesCompletas,
       updated_at: new Date().toISOString(),
     };
+    const mesmaSessao = acompanharSessao();
     const { data, error } = await salvarPermissoesDoCargo(payload);
     if (error) return { error };
     if (!data || data.length === 0) {
       reportarInconsistencia("write afetou 0 linhas", { acao: "salvarPermissoesCargo", tabela: "role_permissions", role });
       return { error: { code: "no_rows_updated", message: "Nenhuma linha gravada, só um administrador edita permissões de cargo." } };
     }
+    // Gravou, mas quem pediu já saiu: a matriz é a do estabelecimento dele.
+    if (!mesmaSessao()) return { error: null };
     const efetivoCargo = mesclarPermissoes(getPermissions(role), permissoesCompletas);
     const novoMapa = { ...rolePermissions, [role]: efetivoCargo };
     setRolePermissionsLocal(novoMapa);
@@ -573,7 +868,12 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
   // de módulo e a aba "Minha assinatura" até o próximo F5.
   const aplicarTenantSalvo = useCallback((linhaDoTenant) => {
     if (!linhaDoTenant || typeof linhaDoTenant !== "object") return;
-    setTenantLocal((anterior) => (anterior ? { ...anterior, tema: linhaDoTenant.tema ?? null } : anterior));
+    setTenantLocal((anterior) => {
+      if (!anterior) return anterior;
+      // A gravação terminou depois de trocar de login: a marca é a do outro.
+      if (linhaDoTenant.id && anterior.id && linhaDoTenant.id !== anterior.id) return anterior;
+      return { ...anterior, tema: linhaDoTenant.tema ?? null };
+    });
   }, []);
 
   // ── Valor memorizado (ver a tarefa 2.2) ─────────────────────────
@@ -613,7 +913,13 @@ export function SessaoProvider({ tenantIdRef, carregarRef, permsColunaIndisponiv
     definirTenant: setTenantLocal,
     definirPermissoesDosCargos: setRolePermissionsLocal,
     definirCarregando: setLoading,
-  }), []);
+    acompanharSessao,
+    saidas,
+    // Abriu pela cópia, e o login já foi renovado: o aviso de recarregar.
+    internetVoltou,
+    loginSumiu,
+    dispensarInternetVoltou: () => setInternetVoltou(false),
+  }), [acompanharSessao, saidas, internetVoltou, loginSumiu]);
 
 
   return (

@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════
--- 20270225 · O caixa lê o cadastro fiscal e o banco fiscal fechado.
+-- 20270310 · O caixa lê o cadastro fiscal e o banco fiscal fechado.
 --            Rodada 231, frente 2 do raio-x da nota fiscal de 2026-12-20.
 --
 -- OS DEFEITOS
@@ -31,12 +31,14 @@
 --    (20270122) e não muda.
 -- 3. As quatro tabelas sem privilégio nenhum para anon.
 -- 4. tenant_fiscal_config: authenticated perde o UPDATE da tabela inteira e
---    recebe UPDATE coluna a coluna, de todas menos proximo_numero. O número
+--    recebe UPDATE e INSERT coluna a coluna, de todas menos proximo_numero, e
+--    perde o DELETE. O provedor (20270305) segue protegido pelo gatilho dele,
+--    que recusa a troca feita pelo app com a mensagem própria. O número
 --    continua andando pela proximo_numero_nfce (SECURITY DEFINER) e pelo
 --    servidor (service_role). Coluna nova nesta tabela que a tela grave
 --    precisa de GRANT UPDATE (coluna) e GRANT INSERT (coluna) TO authenticated na própria migration;
 --    aplicar esta de novo também resolve.
--- 5. apagar_dados_estabelecimento: a vigente (20270111) linha a linha, mais a
+-- 5. apagar_dados_estabelecimento: a vigente (20270305) linha a linha, mais a
 --    leitura dos três ids de segredo antes da varredura e o DELETE deles em
 --    vault.secrets na mesma transação, como fiscal_remover_certificado faz.
 --    Apaga também o segredo que ficou sem ficha, pelo nome que a gravação
@@ -118,9 +120,10 @@ $grant$;
 REVOKE UPDATE (proximo_numero), INSERT (proximo_numero) ON public.tenant_fiscal_config FROM authenticated;
 
 -- ── 5. S-10: apagar o estabelecimento apaga os segredos dele no cofre ─
--- A vigente é a da 20270111 (espelho da produção). Esta é ela linha a linha,
--- mais v_segredos (lido antes da varredura, que leva a ficha) e o DELETE em
--- vault.secrets depois da varredura.
+-- A vigente é a da 20270305 (emissor de notas), que já apaga o Token do
+-- emissor no cofre. Esta é ela linha a linha, mais v_segredos_nfce (lido antes
+-- da varredura, que leva a ficha) e o DELETE do certificado, da senha e do CSC
+-- em vault.secrets depois da varredura.
 CREATE OR REPLACE FUNCTION public.apagar_dados_estabelecimento(p_tenant_id uuid, p_confirmacao text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -139,6 +142,7 @@ DECLARE
   v_total      integer := 0;
   v_n          integer;
   v_segredos   uuid[];
+  v_segredos_nfce uuid[];
 BEGIN
   -- ── Autorização: só a plataforma apaga ───────────────────────────
   IF public.is_super_admin() IS NOT TRUE THEN
@@ -190,16 +194,26 @@ BEGIN
 
   v_emails := coalesce(v_emails, ARRAY[]::text[]);
 
-  -- ── Os segredos do certificado no cofre ─────────────────────────
+  -- ── O segredo do emissor de notas (20270305) ─────────────────────
+  -- O Token da empresa no emissor fica no Vault, fora do alcance da
+  -- varredura: guarda o id ANTES de a linha de tenant_provedor_fiscal sair,
+  -- para apagar o segredo depois dela.
+  SELECT array_agg(p.token_secret_id)
+    INTO v_segredos
+    FROM public.tenant_provedor_fiscal p
+   WHERE p.tenant_id = p_tenant_id
+     AND p.token_secret_id IS NOT NULL;
+
+  -- ── Os segredos do certificado no cofre (20270310) ─────────────
   -- Lidos ANTES da varredura: ela apaga a ficha (tenant_certificado_fiscal),
   -- que é o único lugar que guarda os ids. Sem isso, certificado, senha e CSC
   -- ficavam no Vault depois da eliminação (S-10, C48).
   SELECT array_remove(ARRAY[c.cert_secret_id, c.senha_secret_id, c.csc_secret_id], NULL)
-    INTO v_segredos
+    INTO v_segredos_nfce
     FROM public.tenant_certificado_fiscal c
    WHERE c.tenant_id = p_tenant_id;
 
-  v_segredos := coalesce(v_segredos, ARRAY[]::uuid[]);
+  v_segredos_nfce := coalesce(v_segredos_nfce, ARRAY[]::uuid[]);
 
   -- ── Varredura de apagamento ──────────────────────────────────────
   -- As tabelas se referenciam entre si e não há ordem topológica escrita em
@@ -246,12 +260,20 @@ BEGIN
     v_pendentes := v_proximas;
   END LOOP;
 
-  -- ── O cofre: certificado, senha e CSC ───────────────────────────
+  -- ── O segredo do Token do emissor, já sem a linha que o apontava ──
+  IF array_length(v_segredos, 1) IS NOT NULL THEN
+    DELETE FROM vault.secrets WHERE id = ANY (v_segredos);
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    v_total    := v_total + v_n;
+    v_contagem := v_contagem || jsonb_build_object('segredos_do_emissor', v_n);
+  END IF;
+
+  -- ── O cofre: certificado, senha e CSC (20270310) ────────────────
   -- Pelos ids da ficha e também pelo nome que a gravação dá a cada segredo
   -- (com o id do estabelecimento), para não sobrar o que ficou sem ficha.
   -- Mesma transação: se algo acima falhar, nada sai do cofre.
   DELETE FROM vault.secrets s
-   WHERE s.id = ANY (v_segredos)
+   WHERE s.id = ANY (v_segredos_nfce)
       OR s.name IN ('nfce_cert_a1_'    || p_tenant_id::text,
                     'nfce_cert_senha_' || p_tenant_id::text,
                     'nfce_csc_'        || p_tenant_id::text);
@@ -311,4 +333,4 @@ $function$;
 REVOKE EXECUTE ON FUNCTION public.apagar_dados_estabelecimento(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.apagar_dados_estabelecimento(uuid, text) TO authenticated, service_role;
 
-SELECT public.vigia_aceitar('20270225_nfce_caixa_le_cadastro_fiscal');
+SELECT public.vigia_aceitar('20270310_nfce_caixa_le_cadastro_fiscal');

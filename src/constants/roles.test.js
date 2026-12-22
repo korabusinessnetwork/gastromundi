@@ -134,7 +134,8 @@ describe("calcularOverride", () => {
 // Rodada 218: a permissão "Jarvas" (conversar com o Jarvas e cadastrar o
 // cardápio pelo PDF). Ligada por padrão para admin e gerente, desligada para
 // os outros cargos, com rótulo e descrição na tela de Usuários. O banco lê a
-// mesma regra (jarvas_quem_cadastra_cardapio, 20270218).
+// mesma regra (jarvas_quem_cadastra_cardapio, 20270218, e
+// jarvas_portas_do_login, 20270222).
 describe("permissão Jarvas (rodada 218)", () => {
   it("existe na lista dos editores, com rótulo e descrição sem travessão", () => {
     expect(PERMISSION_KEYS).toContain("jarvas");
@@ -154,13 +155,20 @@ describe("permissão Jarvas (rodada 218)", () => {
     expect(getPermissions("supervisor").jarvas).toBe(false);
   });
 
-  it("a descrição diz só o que a permissão faz hoje, e para quem vale (ajuste 1 da revisão)", () => {
-    // A conversa do painel ainda é liberada pelo cargo (a rodada 217 passa a
-    // usar a permissão); o interruptor ligado para caixa ou garçom não faz nada.
+  it("a descrição diz o que a permissão libera e para quem vale (rodadas 217 e 222)", () => {
+    // Desde a rodada 222 a mesma chave corta também a conversa com o Jarvas
+    // (decidirPortasDoJarvas na função de borda e jarvas_portas_do_login no
+    // banco), e desde a 217 esconde o Jarvas inteiro: o sino com os avisos, as
+    // perguntas prontas e a pergunta ao assistente. Quem desliga a chave para
+    // impedir a importação tira tudo isso: a tela tem de dizer. O interruptor
+    // ligado para caixa ou garçom continua sem efeito, por isso a descrição
+    // diz para quem vale.
     expect(PERMISSION_DESCRICOES.jarvas).toBe(
-      "Cadastrar o cardápio pelo PDF com o Jarvas. Vale para gerente e administrador que também tenham Cadastro de produtos.",
+      "Ver o Jarvas: os avisos, as perguntas prontas e as perguntas ao assistente. Com Cadastro de produtos, também cadastra o cardápio pelo PDF. Vale para gerente e administrador.",
     );
-    expect(PERMISSION_DESCRICOES.jarvas).not.toMatch(/Conversar/);
+    expect(PERMISSION_DESCRICOES.jarvas).toMatch(/avisos/);
+    expect(PERMISSION_DESCRICOES.jarvas).toMatch(/perguntas prontas/);
+    expect(PERMISSION_DESCRICOES.jarvas).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 
   it("a matriz salva antes da permissão existir (sem a chave) segue o padrão do cargo", () => {

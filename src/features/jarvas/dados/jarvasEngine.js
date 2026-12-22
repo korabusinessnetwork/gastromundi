@@ -79,6 +79,7 @@ const THROTTLE_MS = 6 * 60 * 60 * 1000; // no máximo a cada 6h por aparelho e e
 // D-21: a chave leva o estabelecimento, senão a análise de um cala a do outro
 // no mesmo computador.
 const chaveDaPausa = (tenantId) => `jarvas_ultima_analise:${tenantId ?? "sem"}`;
+const SESSAO_ENCERRADA = "a pessoa saiu antes de a análise terminar"; // só para sair das regras, não aparece na tela
 
 const antesDe = (agora, n) => agora - n * DIA_MS;
 const dadosDaVenda = (s) => s?.data ?? s;
@@ -87,12 +88,20 @@ const momentoDaVenda = (s) => new Date(dadosDaVenda(s)?.at ?? s?.at ?? 0).getTim
 /** M-5 do raio-x: a venda cancelada fica na tabela, marcada, e não conta. */
 export const vendaValida = (s) => Boolean(s) && dadosDaVenda(s)?.cancelada !== true;
 
-/** Executa todas as regras. Chamar como fire-and-forget: `void executarAnaliseJarvas(ctx)`. */
-export async function executarAnaliseJarvas({ products, estoque, estoqueMinimos, sales, fechamentos, currentUser, tenantId }) {
+/**
+ * Executa todas as regras. Chamar como fire-and-forget: `void executarAnaliseJarvas(ctx)`.
+ *
+ * `continuar` diz se quem pediu a análise ainda está logado nesta aba (rodada
+ * 235). Ela leva alguns segundos e grava com o login da hora: sem parar na
+ * saída, o "Sem estoque: ..." de um estabelecimento entraria no sino do outro.
+ */
+export async function executarAnaliseJarvas({
+  products, estoque, estoqueMinimos, sales, fechamentos, currentUser, tenantId, continuar = () => true,
+}) {
+  const pausa = chaveDaPausa(tenantId);
   try {
     if (!currentUser || !ehGerencia(currentUser)) return;
 
-    const pausa = chaveDaPausa(tenantId);
     const ultima = Number(localStorage.getItem(pausa) ?? 0);
     if (Date.now() - ultima < THROTTLE_MS) return;
     localStorage.setItem(pausa, String(Date.now()));
@@ -115,10 +124,11 @@ export async function executarAnaliseJarvas({ products, estoque, estoqueMinimos,
 
     // Cópias com o dia na chave, gravadas por uma aba que ainda roda o motor
     // de antes: a situação de cada uma é avisada aqui com a chave estável.
+    if (!continuar()) throw new Error(SESSAO_ENCERRADA);
     const formatoAntigo = abertosDoFormatoAntigo(existentes);
     if (formatoAntigo.length > 0) await encerrarAvisos(formatoAntigo, "substituido");
 
-    const gravar = criarGravador(existentes ?? [], agora);
+    const gravar = criarGravador(existentes ?? [], agora, continuar);
     const vendas = (sales ?? []).filter(vendaValida);
     const controle = await lerEstoqueControlado();
 
@@ -131,7 +141,11 @@ export async function executarAnaliseJarvas({ products, estoque, estoqueMinimos,
       regraContasVencidas({ gravar, agora }),
     ]);
   } catch {
-    // intencionalmente silencioso: falha do Jarvas nunca afeta a operação
+    // intencionalmente silencioso: falha do Jarvas nunca afeta a operação.
+    // Parou porque a pessoa saiu: a análise não terminou, e quem entrar em
+    // seguida não espera seis horas por ela.
+    if (continuar()) return;
+    try { localStorage.removeItem(pausa); } catch { /* storage bloqueado */ }
   }
 }
 
@@ -149,9 +163,12 @@ function origemDo(candidato) {
  * O que as regras usam para avisar. `existentes` é a leitura de
  * `buscarAvisosParaRepeticao`, feita uma vez por análise.
  */
-export function criarGravador(existentes, agora = Date.now()) {
+export function criarGravador(existentes, agora = Date.now(), continuar = () => true) {
+  // Conferido antes de cada gravação: a exceção para a regra que ia gravar.
+  const conferirSessao = () => { if (!continuar()) throw new Error(SESSAO_ENCERRADA); };
   return {
     async aviso(candidato) {
+      conferirSessao();
       const decisao = decidirGravacao(candidato, existentes, agora);
       let resultado = null;
       if (decisao.acao === "inserir") {
@@ -184,16 +201,19 @@ export function criarGravador(existentes, agora = Date.now()) {
       return { ...decisao, falhou: Boolean(error) && error.code !== "23505" };
     },
     async semSituacao(chave) {
+      conferirSessao();
       const ids = decidirEncerramento(chave, existentes);
       if (ids.length > 0) await encerrarAvisos(ids);
     },
     /** As chaves avaliadas uma a uma, numa chamada só ao banco. */
     async semSituacaoNas(chaves, status = "resolvido") {
+      conferirSessao();
       const ids = [...new Set(chaves)].flatMap((chave) => decidirEncerramento(chave, existentes));
       if (ids.length > 0) await encerrarAvisos(ids, status);
     },
     /** "resolvido" quando a situação sumiu; "substituido" quando outra chave a contém. */
     async semAbertosDaFamilia(prefixo, chavesDeAgora, status = "resolvido") {
+      conferirSessao();
       const ids = abertosQueSumiram(prefixo, chavesDeAgora, existentes);
       if (ids.length > 0) await encerrarAvisos(ids, status);
     },

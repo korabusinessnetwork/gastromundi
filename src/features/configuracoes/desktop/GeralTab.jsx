@@ -1,10 +1,13 @@
 import { useState, useEffect } from "react";
+import { LuCheck } from "react-icons/lu";
 import { useConfig } from "@/context/AppContext";
 import { LIMITE_SANGRIA_PADRAO } from "@/features/caixa/regras/caixaMovimentos";
-import { PERCENTUAL_TAXA_MAXIMO, rotuloPercentual } from "@/features/pdv/regras/modoPdv";
+import { ATENDIMENTOS, PERCENTUAL_TAXA_MAXIMO, rotuloPercentual } from "@/features/pdv/regras/modoPdv";
+import { NAO_DEU_PARA_SALVAR } from "@/features/configuracoes/regras/primeirosPassos";
+import "./GeralTab.css";
 
 export default function GeralTab({ sz }) {
-  const { taxaServico, setTaxaServico, diasAlertaValidade, setDiasAlertaValidade, limiteSangria, setLimiteSangria, modoPdv, setModoPdv, percentualTaxa, setPercentualTaxa } = useConfig();
+  const { taxaServico, setTaxaServico, diasAlertaValidade, setDiasAlertaValidade, limiteSangria, setLimiteSangria, modoPdv, modoPdvConfirmado, configLidaDe, setModoPdv, percentualTaxa, setPercentualTaxa } = useConfig();
   const [saving, setSaving] = useState(false);
   const [dias, setDias] = useState(String(diasAlertaValidade ?? 7));
   const [savingDias, setSavingDias] = useState(false);
@@ -15,6 +18,9 @@ export default function GeralTab({ sz }) {
   const [percentual, setPercentual] = useState(String(percentualTaxa ?? 10));
   const [savingPercentual, setSavingPercentual] = useState(false);
   const [savingModo, setSavingModo] = useState(false);
+  const [modoGravou, setModoGravou] = useState(null); // null: ninguém tocou; true ou false: o que o banco respondeu
+  // Sem a configuração vinda do banco não se sabe se já foi confirmado.
+  const porConfirmar = !!configLidaDe && !modoPdvConfirmado;
 
   useEffect(() => { setPercentual(String(percentualTaxa ?? 10)); }, [percentualTaxa]);
   useEffect(() => { setDias(String(diasAlertaValidade ?? 7)); }, [diasAlertaValidade]);
@@ -27,9 +33,12 @@ export default function GeralTab({ sz }) {
   };
 
   const escolherModo = async (modo) => {
-    if (modo === modoPdv || savingModo) return;
+    // Tocar no modo que ainda é só o padrão é responder, e a resposta vai para o banco.
+    if (savingModo || (modo === modoPdv && modoPdvConfirmado)) return;
     setSavingModo(true);
-    await setModoPdv(modo);
+    setModoGravou(null);
+    const resultado = await setModoPdv(modo);
+    setModoGravou(!resultado?.error);
     setSavingModo(false);
   };
 
@@ -76,10 +85,7 @@ export default function GeralTab({ sz }) {
           </div>
         </div>
         <div className="geral-tab__modos" role="radiogroup" aria-labelledby="geral-modo-pdv">
-          {[
-            { id: "salao",  nome: "Salão, com mesa",       ajuda: "Pede a mesa ao abrir a comanda. Em destaque: Lançar pedido, que manda para a cozinha." },
-            { id: "balcao", nome: "Balcão, sem mesa",      ajuda: "A mesa é opcional. Em destaque: Finalizar comanda, que cobra na hora." },
-          ].map((m) => (
+          {ATENDIMENTOS.map((m) => (
             <button
               key={m.id}
               type="button"
@@ -91,9 +97,12 @@ export default function GeralTab({ sz }) {
             >
               <span className="geral-tab__modo-nome">{m.nome}</span>
               <span className="geral-tab__modo-ajuda">{m.ajuda}</span>
+              {porConfirmar && modoPdv === m.id && <span className="geral-tab__modo-confirmar">Toque para confirmar</span>}
             </button>
           ))}
         </div>
+        {modoGravou === true && <div role="status" className="geral-tab__modo-salvo"><LuCheck size={14} aria-hidden="true" /> Salvo</div>}
+        {modoGravou === false && <div role="alert" className="geral-tab__modo-falha">{NAO_DEU_PARA_SALVAR}</div>}
       </div>
 
       <div className="geral-tab__card">

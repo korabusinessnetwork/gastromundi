@@ -1,0 +1,66 @@
+/**
+ * Cadastro no emissor de notas, na Saúde da operação (rodada 241).
+ * CSS separado do JSX (decisão 018), tokens --gm-* (ADR-007).
+ */
+.emissores-nota {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-card);
+}
+.emissores-nota__titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gm-text);
+}
+.emissores-nota__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.emissores-nota__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+}
+.emissores-nota__item--recusada { border-color: color-mix(in srgb, var(--gm-red) 55%, transparent); }
+.emissores-nota__nome { flex: 1 1 180px; font-weight: 600; color: var(--gm-text); }
+.emissores-nota__selo {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.emissores-nota__selo--cadastrada { background: color-mix(in srgb, var(--gm-green) 14%, transparent); color: var(--gm-green); }
+.emissores-nota__selo--nao_cadastrada { background: color-mix(in srgb, var(--gm-warn) 18%, transparent); color: var(--gm-warn); }
+.emissores-nota__selo--recusada { background: color-mix(in srgb, var(--gm-red) 14%, transparent); color: var(--gm-red); }
+.emissores-nota__motivo { flex-basis: 100%; font-size: 13px; line-height: 1.45; color: var(--gm-text); overflow-wrap: anywhere; }
+.emissores-nota__erro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--gm-red);
+}
+.emissores-nota__tentar {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--gm-red) 55%, transparent);
+  background: transparent;
+  color: var(--gm-red);
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

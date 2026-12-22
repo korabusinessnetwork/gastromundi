@@ -3,7 +3,7 @@ import { join } from "path";
 import { describe, it, expect } from "vitest";
 
 /**
- * Guarda da 20270225 (rodada 231, frente 2 do raio-x da nota fiscal de
+ * Guarda da 20270310 (rodada 231, frente 2 do raio-x da nota fiscal de
  * 2026-12-20): o caixa lê o cadastro fiscal e o banco fiscal fechado.
  *
  * O que este guarda cobra no texto do SQL (não há Postgres no CI; o
@@ -16,7 +16,7 @@ import { describe, it, expect } from "vitest";
  * - S-12: anon sem privilégio nenhum nas quatro tabelas fiscais;
  * - S-7: authenticated sem UPDATE em proximo_numero, com UPDATE nas outras
  *   colunas;
- * - S-10: apagar_dados_estabelecimento é a vigente da 20270111 linha a linha,
+ * - S-10: apagar_dados_estabelecimento é a vigente da 20270305 linha a linha,
  *   mais a leitura dos três ids de segredo antes da varredura e o DELETE deles
  *   em vault.secrets na mesma transação;
  * - nenhuma migration posterior desfaz nada disso.
@@ -24,8 +24,8 @@ import { describe, it, expect } from "vitest";
 
 const RAIZ = process.cwd();
 const PASTA = join(RAIZ, "supabase", "migrations");
-const NOME = "20270225_nfce_caixa_le_cadastro_fiscal";
-const ESPELHO = "20270111_espelho_da_producao";
+const NOME = "20270310_nfce_caixa_le_cadastro_fiscal";
+const ESPELHO = "20270305_provedor_fiscal";
 const CENARIO = join(RAIZ, "scripts", "cenarios-banco", "120-nfce-caixa-le-cadastro-fiscal.sql");
 const TABELAS = ["itens_fiscal", "nfce_emitidas", "nfce_inutilizacoes", "tenant_fiscal_config"];
 
@@ -105,24 +105,24 @@ describe(`o caixa lê o cadastro fiscal e o banco fiscal fechado (${NOME})`, () 
     expect(SQL).not.toMatch(/GRANT (ALL|UPDATE|INSERT|DELETE) ON (TABLE )?public\.tenant_fiscal_config TO/i);
   });
 
-  it("S-10: apagar_dados_estabelecimento é a da 20270111 linha a linha, mais o cofre", () => {
+  it("S-10: apagar_dados_estabelecimento é a da 20270305 linha a linha, mais o cofre do certificado", () => {
     const nova = apagarDe(CRU);
     const antiga = apagarDe(lerCru(ESPELHO));
     expect(nova).not.toBe("");
     expect(antiga).not.toBe("");
     // Tirando os dois trechos do cofre e a variável nova, sobra a vigente sem mudar uma linha.
     const semCofre = nova
-      .replace("  v_segredos   uuid[];\n", "")
-      .replace(/ {2}-- ── Os segredos do certificado no cofre[\s\S]*?v_segredos := coalesce\(v_segredos, ARRAY\[\]::uuid\[\]\);\n\n/, "")
+      .replace("  v_segredos_nfce uuid[];\n", "")
+      .replace(/ {2}-- ── Os segredos do certificado no cofre[\s\S]*?v_segredos_nfce := coalesce\(v_segredos_nfce, ARRAY\[\]::uuid\[\]\);\n\n/, "")
       .replace(/\n {2}-- ── O cofre: certificado, senha e CSC[\s\S]*?jsonb_build_object\('vault\.secrets', v_n\);\n/, "");
     expect(semCofre).toBe(antiga);
   });
 
   it("S-10: lê os ids antes da varredura e apaga do cofre depois dela, antes do cadastro, na mesma função", () => {
     const f = normalizar(semComentario(apagarDe(CRU)));
-    const leIds = f.indexOf("SELECT array_remove(ARRAY[c.cert_secret_id, c.senha_secret_id, c.csc_secret_id], NULL) INTO v_segredos FROM public.tenant_certificado_fiscal c WHERE c.tenant_id = p_tenant_id;");
+    const leIds = f.indexOf("SELECT array_remove(ARRAY[c.cert_secret_id, c.senha_secret_id, c.csc_secret_id], NULL) INTO v_segredos_nfce FROM public.tenant_certificado_fiscal c WHERE c.tenant_id = p_tenant_id;");
     const varredura = f.indexOf("v_pendentes := ARRAY(");
-    const cofre = f.indexOf("DELETE FROM vault.secrets s WHERE s.id = ANY (v_segredos) OR s.name IN ('nfce_cert_a1_' || p_tenant_id::text, 'nfce_cert_senha_' || p_tenant_id::text, 'nfce_csc_' || p_tenant_id::text);");
+    const cofre = f.indexOf("DELETE FROM vault.secrets s WHERE s.id = ANY (v_segredos_nfce) OR s.name IN ('nfce_cert_a1_' || p_tenant_id::text, 'nfce_cert_senha_' || p_tenant_id::text, 'nfce_csc_' || p_tenant_id::text);");
     const cadastro = f.indexOf("DELETE FROM public.tenants WHERE id = p_tenant_id;");
     expect(leIds).toBeGreaterThan(-1);
     expect(varredura).toBeGreaterThan(leIds);
@@ -163,7 +163,7 @@ describe(`o caixa lê o cadastro fiscal e o banco fiscal fechado (${NOME})`, () 
   });
 
   it("coluna nova em tenant_fiscal_config, numa migration posterior, vem com o UPDATE e o INSERT dela para authenticated", () => {
-    // Desde a 20270225 o UPDATE e o INSERT são coluna a coluna: coluna nova sem GRANT fica
+    // Desde a 20270310 o UPDATE e o INSERT são coluna a coluna: coluna nova sem GRANT fica
     // fora do salvar da tela do admin, calada.
     for (const m of posteriores()) {
       const sql = normalizar(semComentario(lerCru(m)));

@@ -8,12 +8,15 @@ import Label from "./Label";
 import Input from "./Input";
 import SeletorCategoria from "./SeletorCategoria";
 import TipoDaCategoriaNoProduto from "./TipoDaCategoriaNoProduto";
+import AvisoAcabou from "./AvisoAcabou";
 
 // Janela de cadastro e edição do produto, do insumo e do item de produção.
 export default function ModalCadastroProduto({ tela }) {
   const {
-    modal, form, salvando, erro, editingCompra, setEditingCompra, isInsumo, isProducao, categoriasProduto, fecharModal, setField, addCompra, setCompra, removeCompra, salvar, unidadesEstoque, unidadesCompra, unidadesConsumo, grupos, setGrupos, cargaGrupos, products, opcoesTipo, tipoDaCategoria, definirTipoCategoria,
+    modal, form, salvando, erro, editingCompra, setEditingCompra, isInsumo, isProducao, categoriasProduto, fecharModal, setField, addCompra, setCompra, removeCompra, salvar, unidadesEstoque, unidadesCompra, unidadesConsumo, grupos, setGrupos, cargaGrupos, products, opcoesTipo, tipoDaCategoria, definirTipoCategoria, editId, podeAvisarQueVoltou, voltandoId, avisarQueVoltou,
   } = tela;
+  // O produto como está agora no catálogo, para o aviso da cozinha (rodada 231).
+  const emEdicao = modal === "editar" ? products.find((p) => p.id === editId) : null;
   // Salvar regrava as opções de escolha inteiras: sem a lista do banco na
   // tela, salvar apagaria as escolhas. Então a janela só deixa salvar depois
   // que a lista chegou, e diz o porquê.
@@ -30,6 +33,8 @@ export default function ModalCadastroProduto({ tela }) {
               </div>
               <button aria-label="Fechar" onClick={fecharModal} className="produtos-view__modal-fechar"><LuXIcon size={16} /></button>
             </div>
+
+            <AvisoAcabou produto={emEdicao} podeVoltar={podeAvisarQueVoltou} voltando={voltandoId === editId} onVoltou={avisarQueVoltou} />
 
             {/* Nome — exemplo adequado ao tipo: insumo = matéria-prima,
                 item de produção = preparo da casa, produto = item vendido */}

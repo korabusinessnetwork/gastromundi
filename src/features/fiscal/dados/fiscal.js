@@ -49,6 +49,10 @@ const EDGE_URL_REENVIAR = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ree
 // "certificado"), guardada pelo mesmo minuto.
 const VALIDADE_EMISSAO_MS = 60 * 1000;
 let emissaoGuardada = null; // { ligada: boolean, certificado: {motivo, mensagem}|null, em: number }
+// Muda a cada `esquecerEmissaoFiscal`: a resposta que estava a caminho nessa
+// hora é da configuração de antes, ou do estabelecimento de quem saiu (rodada
+// 235), e não pode ficar guardada para quem veio depois.
+let vezDaEmissao = 0;
 
 const dataBr = (d) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
@@ -80,13 +84,15 @@ export async function situacaoDaEmissaoFiscal({ agora = Date.now } = {}) {
   const t = agora();
   if (emissaoGuardada && t - emissaoGuardada.em < VALIDADE_EMISSAO_MS) return copiaDaSituacao(emissaoGuardada);
   const semResposta = () => (emissaoGuardada ? copiaDaSituacao(emissaoGuardada) : { ligada: true, certificado: null });
+  const vez = vezDaEmissao;
   try {
     const { data, error } = await supabase.from("tenant_fiscal_config").select("ativo").maybeSingle();
     if (error) return semResposta();
     const ligada = Boolean(data?.ativo);
     const certificado = ligada ? await certificadoVencidoPelaFicha(t) : null;
-    emissaoGuardada = { ligada, certificado, em: t };
-    return copiaDaSituacao(emissaoGuardada);
+    const situacao = { ligada, certificado, em: t };
+    if (vez === vezDaEmissao) emissaoGuardada = situacao;
+    return copiaDaSituacao(situacao);
   } catch {
     return semResposta();
   }
@@ -97,9 +103,10 @@ export async function emissaoFiscalLigada(opcoes) {
   return (await situacaoDaEmissaoFiscal(opcoes)).ligada;
 }
 
-/** Só para teste e para quando a Configuração fiscal muda. */
+/** Para teste, para quando a Configuração fiscal muda e para a saída da sessão. */
 export function esquecerEmissaoFiscal() {
   emissaoGuardada = null;
+  vezDaEmissao += 1;
 }
 
 /**

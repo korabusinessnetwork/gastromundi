@@ -1,10 +1,11 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import { ConfigContext } from "./ConfigContext";
-import { gravarConfig } from "./gravarConfig";
+import { useOffline } from "./OfflineContext";
+import { gravarConfig as gravarNoBanco } from "./gravarConfig";
 import { useFuncaoEstavel } from "@/hooks/useFuncaoEstavel";
 import { METODOS_TEF_PADRAO } from "@/features/pdv/regras/tef";
 import { LIMITE_SANGRIA_PADRAO, limiteSangriaValido } from "@/features/caixa/regras/caixaMovimentos";
-import { MODO_PDV_PADRAO, modoPdvValido, PERCENTUAL_TAXA_PADRAO, percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
+import { MODO_PDV_PADRAO, modoPdvValido, modoPdvFoiEscolhido, PERCENTUAL_TAXA_PADRAO, percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 import { salvarSnapshot, lerSnapshot } from "@/lib/offline/snapshot";
 import { METODOS_PADRAO } from "@/features/pdv/regras/pagamento";
 
@@ -36,6 +37,15 @@ export function ConfigProvider({ tenantIdRef, children }) {
   // (decisão 017), em chaves da tabela `config`, sem coluna nova.
   const [modoPdv,            setModoPdvLocal]            = useState(MODO_PDV_PADRAO);
   const [percentualTaxa,     setPercentualTaxaLocal]     = useState(PERCENTUAL_TAXA_PADRAO);
+  // Primeiros passos (rodada 234). `configLidaDe` é o estabelecimento de quem a
+  // configuração veio DO BANCO: null é "não sei", e com ela o guia não afirma
+  // que falta nada. O modo só está confirmado quando a escolha está gravada.
+  const [configLidaDe,       setConfigLidaDe]            = useState(null);
+  const [modoPdvConfirmado,  setModoPdvConfirmado]       = useState(false);
+  const [equipePulada,       setEquipePulada]            = useState(false);
+  // O banco respondeu, e não há `caixa_aberto`: ninguém abriu o caixa ainda, e
+  // para o banco ele está fechado. Falso também é "não sei".
+  const [caixaNuncaAberto,   setCaixaNuncaAberto]        = useState(false);
   // Leva 13: endereço da página do Palm servida pela Ponte KORA
   // (http://IP:porta/palm?t=token). Persistido em config para o Palm
   // saber para onde ir quando a internet cair.
@@ -48,6 +58,9 @@ export function ConfigProvider({ tenantIdRef, children }) {
   const [ponteLocalAtiva,    setPonteLocalAtivaLocal]    = useState(null);
 
   // ── Ajustes (otimistas, desfeitos se o banco recusar) ──────────
+  const { aindaComQuemPediu } = useOffline();
+  const gravarConfig = (chave, valor, desfazer) => gravarNoBanco(chave, valor, desfazer, { continuar: aindaComQuemPediu });
+
   const setMeiosPagamento = async (val) => {
     const anterior = meiosPagamento;
     setMeiosPagamentoLocal(val);
@@ -86,6 +99,9 @@ export function ConfigProvider({ tenantIdRef, children }) {
   // todos os outros (decisão 017).
   const setPonteLocalAtiva = async (val) => {
     const anterior = ponteLocalAtiva;
+    // A resposta pode chegar depois de outro estabelecimento entrar nesta aba, e
+    // a cópia que está no navegador já é a dele.
+    const daqui = tenantIdRef.current;
     setPonteLocalAtivaLocal(!!val);
     const resultado = await gravarConfig("ponte_local_ativa", !!val, () => setPonteLocalAtivaLocal(anterior));
     // O snapshot desta abertura já foi gravado com o valor ANTIGO, e ele é
@@ -94,14 +110,14 @@ export function ConfigProvider({ tenantIdRef, children }) {
     // que a Ponte existe), ela voltava desligada e não dava nem para
     // religar (gravar config precisa de banco). Fire-and-forget: o snapshot é
     // conforto, e falhar aqui não pode desfazer um ajuste que o banco aceitou.
-    if (!resultado?.error) {
+    if (!resultado?.error && daqui && daqui === tenantIdRef.current) {
       try {
-        const snapshot = lerSnapshot(window.localStorage, tenantIdRef.current);
+        const snapshot = lerSnapshot(window.localStorage, daqui);
         if (snapshot) {
           salvarSnapshot(
             window.localStorage,
             { ...snapshot, config: { ...(snapshot.config ?? {}), ponteLocalAtiva: !!val } },
-            tenantIdRef.current,
+            daqui,
           );
         }
       } catch { /* storage cheio/bloqueado não pode derrubar o clique */ }
@@ -130,7 +146,17 @@ export function ConfigProvider({ tenantIdRef, children }) {
     const anterior = modoPdv;
     const modo = modoPdvValido(val);
     setModoPdvLocal(modo);
-    return gravarConfig("modo_pdv", modo, () => setModoPdvLocal(anterior));
+    const resultado = await gravarConfig("modo_pdv", modo, () => setModoPdvLocal(anterior));
+    if (!resultado.error) setModoPdvConfirmado(true);
+    return resultado;
+  };
+
+  // "Pular" do passo da equipe, por estabelecimento. Só vale depois que o banco
+  // aceita: marcar antes e desmarcar na recusa faria o guia andar e voltar.
+  const pularEquipe = async () => {
+    const resultado = await gravarConfig("primeiros_passos_equipe_pulada", true, () => {});
+    if (!resultado.error) setEquipePulada(true);
+    return resultado;
   };
 
   const setPercentualTaxa = async (val) => {
@@ -161,6 +187,12 @@ export function ConfigProvider({ tenantIdRef, children }) {
     if (limite?.value != null) setLimiteSangriaLocal(limiteSangriaValido(limite.value));
     const modo = configData.find(c => c.key === "modo_pdv");
     if (modo?.value != null) setModoPdvLocal(modoPdvValido(modo.value));
+    // Sempre escritos, inclusive na ausência da chave: na troca de
+    // estabelecimento sem recarregar a página, a resposta do anterior não fica.
+    setModoPdvConfirmado(modoPdvFoiEscolhido(modo?.value));
+    setEquipePulada(configData.find(c => c.key === "primeiros_passos_equipe_pulada")?.value === true);
+    setCaixaNuncaAberto(!configData.some(c => c.key === "caixa_aberto"));
+    setConfigLidaDe(tenantIdRef.current ?? null);
     const percentual = configData.find(c => c.key === "taxa_servico_percentual");
     if (percentual?.value != null) setPercentualTaxaLocal(percentualTaxaValido(percentual.value));
     // Leva 13: endereço do Palm na ponte local (salvo pela bridge)
@@ -176,6 +208,8 @@ export function ConfigProvider({ tenantIdRef, children }) {
 
   /** O bloco `config` da cópia offline (snapshot). */
   const hidratarDoSnapshot = (config) => {
+    setConfigLidaDe(null); // a cópia não é o banco: os Primeiros passos esperam
+    setCaixaNuncaAberto(false);
     if (Array.isArray(config.meiosPagamento) && config.meiosPagamento.length) setMeiosPagamentoLocal(config.meiosPagamento);
     if (Array.isArray(config.metodosCustom)) setMetodosCustomLocal(config.metodosCustom);
     if (Array.isArray(config.metodosTef))    setMetodosTefLocal(config.metodosTef);
@@ -205,12 +239,15 @@ export function ConfigProvider({ tenantIdRef, children }) {
   const setLimiteSangriaEstavel      = useFuncaoEstavel(setLimiteSangria);
   const setModoPdvEstavel            = useFuncaoEstavel(setModoPdv);
   const setPercentualTaxaEstavel     = useFuncaoEstavel(setPercentualTaxa);
+  const pularEquipeEstavel           = useFuncaoEstavel(pularEquipe);
   const hidratarDaCargaEstavel       = useFuncaoEstavel(hidratarDaCarga);
   const hidratarDoSnapshotEstavel    = useFuncaoEstavel(hidratarDoSnapshot);
 
   const valorConfig = useMemo(() => ({
     meiosPagamento, metodosCustom, metodosTef, taxaServico,
     ponteEndereco, ponteLocalAtiva, diasAlertaValidade, limiteSangria, modoPdv, percentualTaxa,
+    configLidaDe, modoPdvConfirmado, equipePulada, caixaNuncaAberto,
+    pularEquipe: pularEquipeEstavel,
     setModoPdv: setModoPdvEstavel,
     setPercentualTaxa: setPercentualTaxaEstavel,
     setMeiosPagamento: setMeiosPagamentoEstavel,
@@ -225,7 +262,8 @@ export function ConfigProvider({ tenantIdRef, children }) {
     diasAlertaValidade, limiteSangria, setMeiosPagamentoEstavel, setMetodosCustomEstavel,
     setMetodosTefEstavel, setTaxaServicoEstavel, setPonteEnderecoEstavel, setPonteLocalAtivaEstavel,
     setDiasAlertaValidadeEstavel, setLimiteSangriaEstavel, modoPdv, percentualTaxa,
-    setModoPdvEstavel, setPercentualTaxaEstavel]);
+    setModoPdvEstavel, setPercentualTaxaEstavel, configLidaDe, modoPdvConfirmado, equipePulada,
+    caixaNuncaAberto, pularEquipeEstavel]);
 
   const valorCarga = useMemo(() => ({
     hidratarDaCarga: hidratarDaCargaEstavel,

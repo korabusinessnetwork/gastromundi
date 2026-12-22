@@ -1,4 +1,4 @@
--- Cenários da 20270225 (rodada 231, frente 2 do raio-x da nota fiscal de
+-- Cenários da 20270310 (rodada 231, frente 2 do raio-x da nota fiscal de
 -- 2026-12-20): o caixa lê o cadastro fiscal e o banco fiscal fechado.
 --
 -- OS DEFEITOS:
@@ -31,7 +31,7 @@
 --   5. apagar um estabelecimento apaga os três segredos dele no cofre (também
 --      o que ficou sem ficha), conta na resposta, e não toca nos segredos de
 --      outro estabelecimento; só a plataforma apaga.
--- A 20270225 aplicar duas vezes é conferido na seção 3, lida do arquivo.
+-- A 20270310 aplicar duas vezes é conferido na seção 3, lida do arquivo.
 \set ON_ERROR_STOP 1
 \set A '''aaaaaaaa-0000-0000-0000-000000000001'''
 \set B '''bbbbbbbb-0000-0000-0000-000000000002'''
@@ -184,13 +184,13 @@ GRANT UPDATE ON public.tenant_fiscal_config TO authenticated;
 SELECT teste.conferir(teste.anon_tem_algo_nf2() LIKE '%nfce_emitidas:SELECT%'
                   AND has_column_privilege('authenticated', 'public.tenant_fiscal_config', 'proximo_numero', 'UPDATE'),
   '3. partindo do estado da produção (anon com tudo, authenticated com UPDATE na tabela inteira)');
-SELECT teste.conferir(teste.recusa_nf2(pg_read_file(:'raiz' || '/supabase/migrations/20270225_nfce_caixa_le_cadastro_fiscal.sql')) IS NULL,
+SELECT teste.conferir(teste.recusa_nf2(pg_read_file(:'raiz' || '/supabase/migrations/20270310_nfce_caixa_le_cadastro_fiscal.sql')) IS NULL,
   '3. a migration aplica de novo sem erro (segunda vez neste banco)');
 SELECT teste.conferir(teste.anon_tem_algo_nf2() IS NULL,
   '3. e o visitante sem login fica sem privilégio nenhum nas quatro tabelas');
 SELECT teste.conferir(NOT has_column_privilege('authenticated', 'public.tenant_fiscal_config', 'proximo_numero', 'UPDATE'),
   '3. e o usuário logado fica sem UPDATE em proximo_numero');
-SELECT teste.conferir(teste.recusa_nf2(pg_read_file(:'raiz' || '/supabase/migrations/20270225_nfce_caixa_le_cadastro_fiscal.sql')) IS NULL
+SELECT teste.conferir(teste.recusa_nf2(pg_read_file(:'raiz' || '/supabase/migrations/20270310_nfce_caixa_le_cadastro_fiscal.sql')) IS NULL
                   AND teste.anon_tem_algo_nf2() IS NULL,
   '3. e aplica uma terceira vez, com o mesmo resultado');
 ROLLBACK;

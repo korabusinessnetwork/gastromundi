@@ -12,8 +12,13 @@
  * linha inteira de tocar com o polegar, o que foi escolhido fica marcado, o
  * total muda na hora e o botão só libera quando as escolhas obrigatórias
  * foram feitas, dizendo o que falta enquanto isso.
+ *
+ * `onConfirmar` pode devolver a frase de por que o produto não entra mais (a
+ * cozinha avisou que ele acabou com a folha aberta, rodada 231): ela aparece
+ * junto do botão, e a folha continua ali.
  */
-import { LuCheck, LuMinus, LuX } from "react-icons/lu";
+import { useState } from "react";
+import { LuCheck, LuCircleOff, LuMinus, LuX } from "react-icons/lu";
 import { instrucaoGrupo, textoRegra, regraValida } from "@/features/cardapio/dados/gruposEscolha";
 import {
   useSelecaoDeEscolhas, tetoDoGrupo, unidadesEscolhidas,
@@ -22,12 +27,16 @@ import { fmtDinheiro } from "@/pages/mobile/fmt";
 import "./EscolhasSheet.css";
 
 export default function EscolhasSheet({ titulo, precoBase = 0, grupos = [], products = [], onConfirmar, onFechar }) {
-  const { gruposResolvidos, selecao, alterar, escolhas, total, podeConfirmar } =
+  // A frase vale só para o catálogo em que foi dita: a cozinha tocou em Voltou,
+  // o catálogo mudou, e o mesmo botão já aceita o prato.
+  const [recusado, setRecusado] = useState(null);
+  const recusa = recusado?.products === products ? recusado.texto : "";
+  const { gruposResolvidos, selecao, avisos, avisoGeral, alterar, escolhas, total, podeConfirmar } =
     useSelecaoDeEscolhas({ grupos, products, precoBase });
 
   const confirmar = () => {
     if (!podeConfirmar) return;
-    onConfirmar(escolhas);
+    setRecusado({ texto: onConfirmar(escolhas) || "", products });
   };
 
   return (
@@ -77,6 +86,13 @@ export default function EscolhasSheet({ titulo, precoBase = 0, grupos = [], prod
                 {regraValida(g.regraPreco) !== "soma" && (
                   <p className="escolhas-sheet__regra">
                     {textoRegra(g.regraPreco).titulo}, {textoRegra(g.regraPreco).curto}
+                  </p>
+                )}
+
+                {/* A opção já escolhida que acabou com a folha aberta. */}
+                {avisos[gi] && (
+                  <p className="escolhas-sheet__acabou" role="alert">
+                    <LuCircleOff aria-hidden="true" /> <span>{avisos[gi]}</span>
                   </p>
                 )}
 
@@ -131,6 +147,12 @@ export default function EscolhasSheet({ titulo, precoBase = 0, grupos = [], prod
         </div>
 
         <div className="escolhas-sheet__rodape">
+          {/* Sem `alert` no aviso das escolhas: o do grupo já foi lido em voz alta. */}
+          {recusa || avisoGeral ? (
+            <p className="escolhas-sheet__acabou" role={recusa ? "alert" : undefined}>
+              <LuCircleOff aria-hidden="true" /> <span>{recusa || avisoGeral}</span>
+            </p>
+          ) : null}
           <div className="escolhas-sheet__total-linha">
             <span className="escolhas-sheet__total-rotulo">Total</span>
             <span className="escolhas-sheet__total-valor">
