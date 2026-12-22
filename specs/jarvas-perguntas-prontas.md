@@ -27,13 +27,16 @@ deixa de ser só uma caixa de texto que gasta uma pergunta paga a cada envio:
   o número, "Perguntar ao Jarvas? Usa uma das perguntas livres de hoje."), com "Sim, perguntar" e "Agora não".
   Quando as livres do dia acabam, só o botão de perguntar trava, com "As 30 perguntas livres de hoje
   acabaram. As perguntas prontas continuam liberadas, e amanhã libera de novo."; o menu e a busca continuam.
+  No plano sem pergunta livre nenhuma (limite 0), a trava diz "O plano do estabelecimento não inclui perguntas
+  ao Jarvas. As perguntas prontas continuam liberadas.", sem prometer o dia seguinte (ajuste 2).
   Falha que passa sozinha tem "Tentar de novo"; o erro fica fora do histórico; o histórico mandado à IA leva
   só as falas que foram e voltaram da IA (4 falas, a resposta cortada em 800 caracteres), nunca as respostas
   do menu.
 - **O Jarvas só para quem pode**: o sino e o painel aparecem para admin ou gerente com a permissão Jarvas
   efetiva (cargo do estabelecimento mais a exceção do funcionário), no estabelecimento cujo plano tem o módulo
-  jarvas. Quem não tem não vê o Jarvas, em vez de vê-lo bloqueado. Cada pergunta pronta só aparece para quem
-  pode abrir a tela dela, e some também quando o retrato diz que o banco não deixou ler.
+  jarvas. Quem não tem não vê o Jarvas, em vez de vê-lo bloqueado. O plano que vale é o do estabelecimento
+  da pessoa logada, já carregado (ajustes 1 e 2). Cada pergunta pronta só aparece para quem pode abrir a tela
+  dela, e some também quando o retrato diz que o banco não deixou ler.
 - **A conversa é da pessoa**: trocar a pessoa logada (ou sair) fecha o painel e limpa a conversa, e a
   resposta que chegar depois é jogada fora. O computador do restaurante é compartilhado.
 - **Texto de ajuda novo**: "Os números vêm dos seus dados reais. As perguntas prontas são de graça e não têm
@@ -222,6 +225,10 @@ Mudados:
   resposta manda conferir na tela, com o botão da tela.
 - **Banco nega um bloco** (`sem_permissao`): a pergunta some do menu pelo `permissoes` do retrato; se ainda
   assim for respondida, diz qual tela e onde liberar, nunca zero.
+- **Opção do "Você quis dizer" que deixou de ser liberada** (o retrato chegou depois, com a tela desligada;
+  ajuste 2): tocar nela mostra o que a pessoa tocou e a frase de sem permissão com a tela e onde liberar, sem
+  gastar e sem contar uso; as outras opções liberadas continuam, e sem nenhuma sobrando a fala fecha. Fora do
+  plano, diz "Essa informação não faz parte do plano do estabelecimento.", sem mandar pedir ao administrador.
 - **Contas e a gerência**: o retrato só lê contas para a gerência com Financeiro; o painel já é só da
   gerência, e a recusa do banco vira a frase de sem permissão.
 - **Forma de pagamento sem nome no estabelecimento**: o nome sai do id (`rotuloMetodo`); duas com o mesmo nome
@@ -240,13 +247,22 @@ Mudados:
   com "Não entendi. Escreva a sua pergunta com palavras, em português, ou toque numa pergunta pronta acima.",
   sem gastar e sem contar uso.
 - **Virou o dia depois do 429** (ajuste 1): ao abrir a conversa de novo, o número do banco decide e a trava sai;
-  sem o número do banco (rodada 222 ainda não aplicada), a trava continua até a pessoa sair.
+  sem o número do banco (rodada 222 ainda não aplicada), a trava continua até a pessoa sair. Só destrava a
+  leitura que começou depois do último 429 (ajuste 2): a que saiu antes e volta depois traz o número de antes da
+  recusa.
 - **Função sem a chave da IA** (503, "O assistente não está disponível agora."; ajuste 1): sem "Tentar de novo".
 - **Estabelecimento ainda carregando** (ajuste 1): o sino não aparece até o plano ser conhecido; se a leitura do
   estabelecimento falhar, o Jarvas não aparece.
+- **Sai alguém de um estabelecimento e entra alguém de outro na mesma aba** (ajuste 2): o `SessaoProvider` não
+  zera o estabelecimento no logout e troca a pessoa antes de carregar o dela, então por um instante quem entrou
+  chega com o plano de quem saiu. O sino, os avisos e o painel esperam o estabelecimento carregado ser o do token
+  da sessão (o mesmo que `tenant_atual_id()` lê); com o plano do estabelecimento novo, decide o módulo dele.
 - **Função de borda sem o `restantes`**: a confirmação volta a dizer só que usa uma pergunta livre.
 - **Limite no banco zerado na abertura**: "As 30 perguntas livres de hoje acabaram..." já na abertura, e
   "Nenhuma destas" e "Era sobre o seu negócio?" ficam desabilitados.
+- **Plano sem pergunta livre nenhuma** (limite 0; ajuste 2): a trava diz que o plano não inclui perguntas ao
+  Jarvas e que as perguntas prontas continuam liberadas, sem "amanhã libera". Sem o número do banco, a recusa da
+  função ("O plano do estabelecimento não inclui perguntas ao Jarvas.") leva a trava à mesma frase.
 - **Plano bloqueado pela mensalidade** (`liberado: false`): o botão de perguntar trava com a frase do banco
   (`motivo`).
 - **Continuação** sem pergunta anterior, com pergunta sem período, com período que a pergunta não tem ou com
@@ -356,7 +372,9 @@ administrador que desliga a chave de um gerente para bloquear só o PDF apaga to
 5. **O sino espera o estabelecimento carregar.** `podeVerOJarvas(usuario, moduloHabilitado, tenant)` devolve
    falso sem o estabelecimento; o painel passa o `tenant` da sessão. Com isso, a troca da chave da pessoa de
    ":id" para "tenant:id" não fecha mais um painel aberto, porque o painel não abre antes. Se a leitura do
-   estabelecimento falhar, o Jarvas não aparece (falha fechada).
+   estabelecimento falhar, o Jarvas não aparece (falha fechada). Só valia na primeira carga da aba: o ajuste 2
+   (seção 11) acrescentou o estabelecimento da sessão como quarto argumento, para a troca de pessoa entre dois
+   estabelecimentos.
 6. **"Livres" ficou só para a cota.** O texto de ajuda diz "As perguntas prontas são de graça e não têm
    limite." A palavra veio do pedido da rodada, então a escolha final é do dono (pendência abaixo); voltar é
    trocar uma frase e os dois testes que a conferem.
@@ -393,3 +411,83 @@ arquivos e 8541 testes, verde; `npm run build` limpo. Sem migration e sem cenár
 - Confirmar "de graça" no texto de ajuda (o pedido usava "livres").
 - A descrição da permissão Jarvas é trocada pelo integrador antes do merge; o texto acima é sugestão e pode ser
   ajustado pelo dono.
+
+## 11. Ajuste da revisão (ajuste 2, 2026-12-22)
+Quatro pontos: dois menores da última revisão (aprovada com menores) e dois da revisão de segurança, foco app,
+confirmados pelo verificador com sonda `renderHook` no commit 566a7bd1. Todos conferidos no código; todos
+procedem. Este ajuste partiu de um trabalho parcial que parou no limite de uso (commit a9bda955 da branch
+`rodada-217-parcial`, não revisado): cada ponto foi conferido de novo, cada teste foi visto falhando sem a
+correção, e o ponto 4 ganhou o caso que faltava (a fala sem nenhuma opção liberada).
+
+1. **O sino só com o estabelecimento da pessoa logada.** Confere: `logout()` limpa a pessoa e o `tenantIdRef`,
+   mas não chama `setTenantLocal(null)`, e `login()` troca a pessoa antes de `await carregarRef.current()`. Quem
+   entrava de outro estabelecimento na mesma aba chegava, por um instante, com o plano de quem saiu: o sino
+   aparecia e os avisos eram pedidos. Correção: `podeVerOJarvas` ganhou o quarto argumento, o estabelecimento da
+   sessão, e só libera quando ele é igual ao `tenant.id` carregado. Ele sai do token guardado no navegador
+   (`estabelecimentoDaSessao` em `painelDoJarvas.js`, que é `estabelecimentoDoToken(lerTokenAuthLocal())`, o
+   mesmo de `copiaDosGruposDeEscolha.js`), porque a sessão não expõe o `tenantIdRef` e o `currentUser` não traz
+   `tenant_id`; o `signInWithPassword` grava o token novo antes de o `login()` trocar a pessoa, então ele já é o
+   de quem entrou. O `SessaoProvider` não mudou. Serve só para esconder; quem autoriza continua sendo o banco.
+2. **A leitura velha não destrava o 429.** O contador `recusasPeloLimite` avança a cada 429; a leitura de
+   `jarvas_perguntas_restantes` guarda o valor de quando começou e só tira a trava se ele não mudou. A leitura que
+   começa depois do 429 (reabrir a conversa) decide, como no ajuste 1.
+3. **Limite 0 não promete o dia seguinte.** `fraseDoLimite(0)` diz "O plano do estabelecimento não inclui
+   perguntas ao Jarvas. As perguntas prontas continuam liberadas."; a primeira frase é letra por letra a recusa da
+   função de borda (`decidirCotaJarvas` com limite 0), e o teste confere chamando a própria função, sem o app
+   importá-la. Sem o número do banco, `recusaDoPlanoSemPerguntas` reconhece essa recusa no 429 e a trava usa o
+   limite 0. A trava com `liberado: false` continua com a frase do banco (`motivo`): as portas da 222 (sem
+   estabelecimento, sem o módulo, mensalidade) não prometem nada para amanhã, e na mensalidade bloqueada não dá
+   para afirmar que as perguntas prontas seguem liberadas.
+4. **A opção do "Você quis dizer" que deixou de ser liberada responde.** `escolherSugestao` confere a
+   visibilidade antes de fechar a fala. Se a opção saiu das visíveis, a conversa mostra o que a pessoa tocou e a
+   frase do motivo (`motivoDaPerguntaFechada` em `acessoAoJarvas.js`, a mesma conta de `perguntasVisiveis`, e
+   `fraseDaPerguntaFechada` em `respostasProntas.js`): sem a permissão, a frase do bloco sem permissão ("Essa
+   informação é da tela Relatórios, que o seu usuário não abre. O administrador libera em Configurações,
+   Usuários."); fora do plano, "Essa informação não faz parte do plano do estabelecimento.". Não gasta nem conta
+   uso. As outras opções liberadas continuam na fala; sem nenhuma sobrando, a fala fecha como depois de qualquer
+   escolha, para não ficar um "Nenhuma destas, perguntar ao Jarvas" sozinho, sem dizer de quais.
+
+### Por que continua intuitivo
+- O sino nunca aparece com o plano de outro estabelecimento: aparece quando o da pessoa chega.
+- Tocar numa opção sempre responde alguma coisa, dizendo qual tela e quem libera, como o resto do painel.
+- A trava e o balão da recusa dizem a mesma coisa, e nenhum promete o que não vai acontecer.
+
+### Critérios de aceite do ajuste 2
+29. O sino, os avisos e o painel só aparecem com o estabelecimento carregado igual ao do token da sessão; na
+    troca de pessoa entre dois estabelecimentos na mesma aba, esperam o novo e seguem o plano dele. Prova:
+    `acessoAoJarvas.test.js` ("só com o estabelecimento da pessoa logada..."); `JarvasPanel.test.jsx` ("quem sai e
+    quem entra são de estabelecimentos diferentes...", que confere também que os avisos não são pedidos, e "quem
+    entra no outro estabelecimento, com o Jarvas no plano dele..."). Sem a conferência, os três reprovam.
+30. A leitura das perguntas restantes que começou antes do último 429 não destrava; a que começa depois decide.
+    Prova: `useConversaDoJarvas.test.js` ("não destrava o botão de perguntar..."). Sem o contador, reprova.
+31. Limite 0 mostra que o plano não inclui perguntas ao Jarvas, sem "amanhã libera", com o número do banco e, sem
+    ele, pela recusa da função; a frase da trava começa pela frase da função. Prova: `conversaDoPainel.test.js`
+    ("plano sem pergunta livre nenhuma (limite 0)...", "reconhece a recusa da função de borda..."),
+    `JarvasPanel.test.jsx` ("plano sem pergunta livre nenhuma (limite 0 no banco)...", "sem o número do banco, a
+    recusa da função..."). Sem a frase do limite 0, os quatro reprovam; só sem o reconhecimento da recusa,
+    reprova o último.
+32. A opção do "Você quis dizer" que deixou de ser liberada responde com o motivo, sem gastar e sem contar uso;
+    as outras continuam e, sem nenhuma, a fala fecha. Prova: `useConversaDoJarvas.test.js` (bloco "a opção do Você
+    quis dizer que deixou de ser liberada", com "quanto vendi no caixa hoje", que oferece Relatórios e Frente de
+    Caixa, e "quanto vendi hoje", que oferece só Relatórios); `acessoAoJarvas.test.js` ("por que uma pergunta
+    deixou de ser liberada", com a prova de que é a mesma conta de `perguntasVisiveis`); `respostasProntas.test.js`
+    ("a pergunta que deixou de ser liberada diz por quê").
+33. Nenhum texto novo tem travessão ou emoji; lint, suíte e build limpos. Prova: os testes de frases acima,
+    `travessaoGuard` e `emojiGuard` na suíte; resultado abaixo.
+
+### Resultado do ajuste 2
+Testes novos: 18 (4 no painel, 3 no gancho, 5 em `acessoAoJarvas.test.js`, 2 em `conversaDoPainel.test.js` e 4
+em `respostasProntas.test.js`). Vistos falhando antes, pelo motivo certo, desfazendo uma correção por vez: sem a
+conferência do estabelecimento, os 3 do critério 29 (o sino aparece); sem o contador, o do critério 30 (a trava
+sai com a leitura velha); sem a frase do limite 0, os 4 do critério 31 (e só sem o reconhecimento da recusa, o do
+painel sem o número); sem a conferência em `escolherSugestao`, o do gancho (a fala fecha sem responder); a fala
+sem nenhuma opção liberada reprovou no trabalho parcial (ficava aberta, só com "Nenhuma destas"). Com as regras
+de 566a7bd1, os 11 testes de regras novos reprovam (as três funções novas não existem, e a frase do limite 0 é a
+genérica). `npm run lint` sem erro; `npm test` 564 arquivos e 8559 testes, verde; `npm run build` limpo. Sem
+migration e sem cenário de banco.
+
+### Resíduos do ajuste 2
+- O token fica guardado um só para todas as abas do navegador (o do último login). Se outra aba entrar em outro
+  estabelecimento, o sino desta aba some no próximo desenho, porque o estabelecimento carregado deixa de ser o do
+  token: falha fechada, a mesma escolha da fila offline (`tokenLocalDoEstabelecimento`).
+- A descrição da permissão Jarvas em `src/constants/roles.js` continua com o integrador (seção 10).

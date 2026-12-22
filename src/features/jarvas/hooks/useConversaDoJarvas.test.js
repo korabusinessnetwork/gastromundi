@@ -89,27 +89,48 @@ describe("useConversaDoJarvas, a leitura das perguntas restantes que saiu antes 
 });
 
 describe("useConversaDoJarvas, a opção do Você quis dizer que deixou de ser liberada (ajuste 2)", () => {
-  it("diz que a pessoa não abre aquela tela, sem gastar, e as outras opções continuam", async () => {
+  const FRASE_DE_RELATORIOS = "Essa informação é da tela Relatórios, que o seu usuário não abre. O administrador libera em Configurações, Usuários.";
+
+  /** Escreve o texto com o retrato em voo e devolve a fala do Você quis dizer e quem solta o retrato. */
+  function sugestoesAntesDoRetrato(texto) {
     let soltarRetrato;
     lerRetratoDoNegocio.mockImplementationOnce(() => new Promise((r) => { soltarRetrato = r; }));
-    const { result } = renderHook((p) => useConversaDoJarvas(p), { initialProps: props(pessoaA, true) });
+    const hook = renderHook((p) => useConversaDoJarvas(p), { initialProps: props(pessoaA, true) });
+    act(() => { hook.result.current.enviarTexto(texto); });
+    const fala = hook.result.current.mensagens.find((m) => m.tipo === "sugestoes");
+    return { ...hook, fala, soltarRetrato };
+  }
 
-    act(() => { result.current.enviarTexto("quanto vendi hoje"); });
-    const fala = result.current.mensagens.find((m) => m.tipo === "sugestoes");
-    const opcao = fala?.sugestoes.find((s) => s.id === "vendas_total");
-    expect(opcao).toBeTruthy();
+  it("diz que a pessoa não abre aquela tela, sem gastar, e as outras opções continuam", async () => {
+    const { result, fala, soltarRetrato } = sugestoesAntesDoRetrato("quanto vendi no caixa hoje");
+    expect(fala.sugestoes.map((s) => s.id)).toEqual(["vendas_total", "saldo_caixa"]);
+    const opcao = fala.sugestoes[0];
 
-    // O retrato chega dizendo que o banco não deixa esta pessoa ler vendas.
+    // O retrato chega dizendo que o banco não deixa esta pessoa ler vendas
+    // (Relatórios), mas deixa ler o caixa.
     await act(async () => { soltarRetrato({ estado: "ok", retrato: RETRATO_DE_A }); });
     act(() => { result.current.escolherSugestao(fala.uid, opcao); });
 
     const depois = result.current.mensagens.find((m) => m.uid === fala.uid);
     expect(depois.resolvida).not.toBe(true);
-    expect(depois.sugestoes.some((s) => s.id === "vendas_total")).toBe(false);
+    expect(depois.sugestoes.map((s) => s.id)).toEqual(["saldo_caixa"]);
     expect(result.current.mensagens.slice(-2)).toMatchObject([
       { papel: "usuario", texto: opcao.rotulo },
-      { papel: "jarvas", texto: "Essa informação é da tela Relatórios, que o seu usuário não abre. O administrador libera em Configurações, Usuários." },
+      { papel: "jarvas", tipo: "resposta", texto: FRASE_DE_RELATORIOS },
     ]);
+    expect(contarUsoDoPainel).not.toHaveBeenCalledWith("menu", "vendas_total");
+  });
+
+  it("sem nenhuma opção liberada sobrando, a fala fecha como depois de qualquer escolha, sem um Nenhuma destas sozinho", async () => {
+    const { result, fala, soltarRetrato } = sugestoesAntesDoRetrato("quanto vendi hoje");
+    expect(fala.sugestoes.map((s) => s.id)).toEqual(["vendas_total"]);
+
+    await act(async () => { soltarRetrato({ estado: "ok", retrato: RETRATO_DE_A }); });
+    act(() => { result.current.escolherSugestao(fala.uid, fala.sugestoes[0]); });
+
+    const depois = result.current.mensagens.find((m) => m.uid === fala.uid);
+    expect(depois.resolvida).toBe(true);
+    expect(result.current.mensagens.at(-1)).toMatchObject({ papel: "jarvas", tipo: "resposta", texto: FRASE_DE_RELATORIOS });
     expect(contarUsoDoPainel).not.toHaveBeenCalledWith("menu", "vendas_total");
   });
 });

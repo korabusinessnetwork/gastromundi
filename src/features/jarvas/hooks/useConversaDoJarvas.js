@@ -177,14 +177,18 @@ export function useConversaDoJarvas({ usuario, tenantId = null, moduloHabilitado
     // A opção pode ter deixado de ser liberada depois de oferecida (o retrato
     // chegou com a tela desligada, por exemplo). Confere antes de resolver a
     // fala (ajuste 2 da revisão): em vez de apagar os botões sem responder, diz
-    // por quê, sem gastar, e as outras opções continuam.
+    // por quê, sem gastar, e as outras opções liberadas continuam. Sem nenhuma
+    // sobrando, a fala fecha como fecha depois de qualquer escolha: um "Nenhuma
+    // destas" sozinho não diria de quais.
     if (!visiveis.some((c) => c.id === item.id)) {
       const motivo = motivoDaPerguntaFechada(item, {
         permissoes: usuario?.permissions, moduloHabilitado, permissoesDoRetrato: retrato.dados?.permissoes ?? null,
       }) ?? "permissao";
-      setMensagens((prev) => prev.map((m) => (m.uid === uid
-        ? { ...m, sugestoes: (m.sugestoes ?? []).filter((s) => visiveis.some((c) => c.id === s.id)) }
-        : m)));
+      setMensagens((prev) => prev.map((m) => {
+        if (m.uid !== uid) return m;
+        const sugestoes = (m.sugestoes ?? []).filter((s) => visiveis.some((c) => c.id === s.id));
+        return sugestoes.length > 0 ? { ...m, sugestoes } : { ...m, sugestoes, resolvida: true };
+      }));
       adicionar({ papel: "usuario", texto: opcao.rotulo }, { papel: "jarvas", tipo: "resposta", texto: fraseDaPerguntaFechada(item, motivo), destino: null, perguntaId: item.id });
       return;
     }
