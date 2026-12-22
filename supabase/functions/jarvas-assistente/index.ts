@@ -49,6 +49,7 @@ import {
 } from "../_shared/limiteJarvas.ts";
 import { chaveDaIaAusente, consultarJarvas, criarAvisoComIntervalo, montarPedidoJarvas, temConteudo } from "../_shared/conversaJarvas.ts";
 import { avisarSentry } from "../_shared/sentry.ts";
+import { blocoDoGuia, escolherTrechosDaConversa } from "../_shared/guiaDeUso.ts";
 
 // Origem declarada em vez de curinga, ver _shared/cors.ts. Sem a
 // variável configurada o comportamento segue sendo "*", de propósito.
@@ -185,11 +186,15 @@ Deno.serve(async (req) => {
     }));
 
     // ── 3. Chama a API da Anthropic (Claude Haiku 5.5) ─────────────
+    // Guia de uso (22/12/2026): os trechos dos tutoriais que combinam com a
+    // pergunta, escolhidos por palavras, sem chamada de IA nem leitura do banco.
+    const historicoLimpo = sanitizarHistorico(historico);
     const pedido = montarPedidoJarvas({
       modelo: modeloDoJarvas(Deno.env.get("JARVAS_MODEL")),
       dados: contexto,
-      historico: sanitizarHistorico(historico),
+      historico: historicoLimpo,
       pergunta,
+      guia: blocoDoGuia(escolherTrechosDaConversa(pergunta, historicoLimpo)),
     });
     // Erro de configuração da conta da API (chave, crédito, permissão, modelo,
     // teto de gasto) avisa a equipe pelo Sentry, só com status, tipo e código,

@@ -23,6 +23,8 @@ export const NOTAS_DE_ATUALIZACAO = [
     data: "2026-12-22",
     titulo: "Jarvas novo no ar e a grade de produtos da comanda arrumada",
     itens: [
+      { tipo: "novo", texto: "Guia de uso de todas as áreas do sistema, com o passo a passo de cada função, do caixa à nota fiscal." },
+      { tipo: "melhoria", texto: "Quando você pergunta ao Jarvas como fazer algo no sistema, ele responde com o passo a passo do guia de uso e avisa quando a função depende do cargo, do plano ou de uma configuração." },
       { tipo: "corrigido", texto: "Na comanda, o preço do produto com nome comprido não passa mais para fora do cartão, mesmo com o cardápio grande." },
       { tipo: "melhoria", texto: "Na comanda, as categorias ficam só no botão Categorias. A categoria escolhida aparece ao lado dele, e um toque nela volta a mostrar todos os produtos." },
       { tipo: "interno", texto: "O realce do toque no cartão do produto não fica mais rodando depois de o cartão sair da tela." },
