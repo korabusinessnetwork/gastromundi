@@ -61,6 +61,11 @@ ao contador e custo) e os 76 achados em `raio-x-nota-fiscal-2026-12-20-achados.m
    pergunta de tela fora do guia (ponto eletrônico) está só no seu computador, na branch
    `fix/jarvas-tela-fora-do-guia` (commit `b749ce1a`). Responda "sim" na sessão local para ela subir; depois a função é
    publicada de novo.
+1b. **Depois da mesclagem das rodadas 217 e 222**: aplicar a migration 20270222 logo depois do deploy e publicar a
+   função `jarvas-assistente` de novo (as portas da 222 e a frase nova de IA fora do ar). Até a migration, o painel
+   novo não aparece no plano Completo.
+1c. **Decidir quando fazer a rodada da lentidão das vendas (TD059).** Com um ano de vendas, o relatório de um ano
+   passa do tempo máximo do banco e dá erro na tela. Hoje não afeta nada, porque há poucas vendas.
 2. **Alerta por e-mail no Sentry** (I-07): criar a regra de "novo problema". É condição para publicar a
    função nova do Jarvas, porque a tela vai dizer "A equipe de suporte já foi avisada".
 3. **Workspace e chave só do Jarvas no console da Anthropic**, com teto de US$ 50 por mês e alertas por

@@ -44,7 +44,8 @@ export const ROLES = {
       financeiro: true, cozinha: true, clientes: true,
       // Rodada 218: cadastrar o cardápio pelo PDF com o Jarvas (junto com
       // `produtos`). O banco lê a mesma regra (jarvas_quem_cadastra_cardapio,
-      // 20270218). A conversa do painel passa a usar a permissão na rodada 217.
+      // 20270218). Desde a rodada 217 a permissão mostra o Jarvas inteiro
+      // (sino, perguntas prontas e assistente).
       jarvas: true,
     },
   },
@@ -123,7 +124,7 @@ export const PERMISSION_DESCRICOES = {
   relatorio:     "Relatórios de vendas e desempenho.",
   financeiro:    "Movimentos financeiros e fechamento.",
   configuracoes: "Configurações do sistema e usuários.",
-  jarvas:        "Conversar com o Jarvas e cadastrar o cardápio pelo PDF. Vale para gerente e administrador, e o cardápio pede também Cadastro de produtos.",
+  jarvas:        "Ver o Jarvas: os avisos, as perguntas prontas e as perguntas ao assistente. Com Cadastro de produtos, também cadastra o cardápio pelo PDF. Vale para gerente e administrador.",
 };
 
 /**

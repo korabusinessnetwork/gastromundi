@@ -480,7 +480,7 @@ Testes novos: 18 (4 no painel, 3 no gancho, 5 em `acessoAoJarvas.test.js`, 2 em 
 em `respostasProntas.test.js`). Vistos falhando antes, pelo motivo certo, desfazendo uma correção por vez: sem a
 conferência do estabelecimento, os 3 do critério 29 (o sino aparece); sem o contador, o do critério 30 (a trava
 sai com a leitura velha); sem a frase do limite 0, os 4 do critério 31 (e só sem o reconhecimento da recusa, o do
-painel sem o número); sem a conferência em `escolherSugestao`, o do gancho (a fala fecha sem responder); a fala
+painel sem o número); sem a conferência em `escolherSugestao`, os 2 do gancho (a fala fecha sem responder); a fala
 sem nenhuma opção liberada reprovou no trabalho parcial (ficava aberta, só com "Nenhuma destas"). Com as regras
 de 566a7bd1, os 11 testes de regras novos reprovam (as três funções novas não existem, e a frase do limite 0 é a
 genérica). `npm run lint` sem erro; `npm test` 564 arquivos e 8559 testes, verde; `npm run build` limpo. Sem
@@ -491,3 +491,19 @@ migration e sem cenário de banco.
   estabelecimento, o sino desta aba some no próximo desenho, porque o estabelecimento carregado deixa de ser o do
   token: falha fechada, a mesma escolha da fila offline (`tokenLocalDoEstabelecimento`).
 - A descrição da permissão Jarvas em `src/constants/roles.js` continua com o integrador (seção 10).
+
+## Integração da rodada (2026-12-22)
+- **Junção.** A 217 (rodada-217-ajuste2) e a 222 (rodada-222-ajuste4) foram juntadas numa branch só: o painel desta
+  rodada aparece só nos planos com o módulo jarvas, e é a migration da 222 que dá o módulo ao Completo. Depois a branch
+  recebeu a main, sem conflito (a main trouxe a correção da grade de produtos da comanda e a do Financeiro da avaliação).
+- **A descrição da permissão Jarvas** (o obrigatório que estava fora do território) junta o que a 217 e a 222 pediram:
+  "Ver o Jarvas: os avisos, as perguntas prontas e as perguntas ao assistente. Com Cadastro de produtos, também
+  cadastra o cardápio pelo PDF. Vale para gerente e administrador." Teste em `roles.test.js` visto falhando antes; o
+  comentário do cargo gerente diz que, desde a 217, a permissão mostra o Jarvas inteiro.
+- **O sino em cima do "Finalizar comanda".** Foto do dono: o sino do Jarvas, fixo no canto de baixo à direita, cobria
+  a ponta do botão de finalizar da comanda. A regra que abria espaço só valia em tela baixa (até 820 px de altura).
+  Agora vale sempre que o sino está na tela (`body:has(.jarvas-bell)` em `CartPanel.css`): o botão fica 64 px mais
+  estreito, sem o valor (que já está no total logo acima). Sem o sino, a largura é a toda. Conferido num navegador a
+  900 px de altura, sem sobreposição.
+- **Menor da revisão:** a seção 11 diz agora "os 2 do gancho".
+- **O tropeço da suíte** (o temporizador do realce do cartão de produto) foi corrigido na main pelo PR #322.

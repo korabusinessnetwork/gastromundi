@@ -21,8 +21,17 @@ export const TIPOS_DE_NOTA = {
 export const NOTAS_DE_ATUALIZACAO = [
   {
     data: "2026-12-22",
-    titulo: "Jarvas novo no ar e a grade de produtos da comanda arrumada",
+    titulo: "Jarvas novo no ar, com perguntas prontas, e a grade de produtos da comanda arrumada",
     itens: [
+      { tipo: "novo", texto: "O Jarvas ganhou um menu de perguntas prontas: vendas, caixa, estoque, contas e como usar o sistema, com Hoje, Ontem, Esta semana e Este mês. A resposta sai na hora, sem gastar pergunta, com o botão da tela de onde o número veio." },
+      { tipo: "melhoria", texto: "Quando você digita, o Jarvas procura antes a pergunta pronta parecida e mostra Você quis dizer. Só manda a pergunta à IA depois que você confirma, e diz quantas perguntas livres ainda restam no dia." },
+      { tipo: "melhoria", texto: "O plano Completo passa a ter o Jarvas, com 10 perguntas livres por dia, e o Avançado tem 50. Os outros planos ficam sem o Jarvas." },
+      { tipo: "melhoria", texto: "O Jarvas e o sino aparecem só para o administrador e o gerente com a permissão Jarvas. A tela de Usuários explica o que essa permissão mostra." },
+      { tipo: "novo", texto: "O botão Cadastrar o cardápio pelo PDF aparece no painel do Jarvas." },
+      { tipo: "melhoria", texto: "Trocar de pessoa no computador, ou sair, limpa a conversa do Jarvas." },
+      { tipo: "corrigido", texto: "Na comanda, o sino do Jarvas não cobre mais o botão Finalizar comanda." },
+      { tipo: "melhoria", texto: "Com o estabelecimento bloqueado pela mensalidade, o Jarvas diz onde regularizar." },
+      { tipo: "interno", texto: "O plano, a permissão e o limite do dia do Jarvas passaram a ser conferidos no banco e no servidor, com a contagem de uso do menu e das sugestões." },
       { tipo: "corrigido", texto: "Na comanda, o preço do produto com nome comprido não passa mais para fora do cartão, mesmo com o cardápio grande." },
       { tipo: "melhoria", texto: "Na comanda, as categorias ficam só no botão Categorias. A categoria escolhida aparece ao lado dele, e um toque nela volta a mostrar todos os produtos." },
       { tipo: "interno", texto: "O realce do toque no cartão do produto não fica mais rodando depois de o cartão sair da tela." },

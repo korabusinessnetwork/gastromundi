@@ -24,7 +24,7 @@ Jarvas é uma **camada transversal de IA** (decisão 010), não um módulo isola
 ## Permissões
 | Ação | admin | gerente | caixa | garcom | cozinha (permissão) |
 |------|------|---------|-------|-----------|---------|
-| Ver insights/alertas | ✓ | ✓ | (operacionais) | (operacionais) | (operacionais) |
+| Ver o Jarvas: sino, avisos, perguntas prontas e assistente (rodada 217; com a permissão Jarvas e o plano com o módulo) | ✓ | ✓ | — | — | — |
 | Ver sugestões estratégicas/financeiras | ✓ | (parcial) | — | — | — |
 | Configurar/ativar automações | ✓ | (parcial) | — | — | — |
 
@@ -212,6 +212,46 @@ pergunta pronta tocada e os tokens de entrada, de saída e do cache. **Nunca o t
 servidor grava (`jarvas_contar_uso`, com a chave de serviço); a gerência do estabelecimento lê a dele;
 a contagem sai sozinha depois de 90 dias (`limpar_jarvas_contagem_de_uso`, pg_cron todo dia às 4h40 de
 Brasília). A gravação nunca segura nem derruba a resposta.
+
+## Perguntas prontas e portas do plano (rodadas 217 e 222, 2026-12-22)
+
+**Quem vê o Jarvas.** O sino, os avisos, o painel, as perguntas prontas e a pergunta ao assistente aparecem só
+para o administrador e o gerente com a permissão Jarvas (a do funcionário, senão a do cargo, senão a de
+`roles.js`), e só no estabelecimento cujo plano tem o módulo jarvas. Quem não tem não vê o Jarvas, em vez de vê-lo
+bloqueado. Planos (decisão 055): o Avançado com o forte, 50 perguntas livres por dia; o Completo, plano do pacote do
+kora.codes, com o simples, 10; Básico, Simples, Médio e Alto sem o Jarvas. O painel só abre quando o estabelecimento
+carregado é o do login, para quem entra depois no mesmo computador não ver o sino do anterior.
+
+**Perguntas prontas, sem IA e sem limite.** No topo da conversa, um menu por assunto (Vendas, Caixa, Estoque,
+Contas, Como usar) com os períodos do Painel (Hoje, Ontem, Esta semana, Este mês). A resposta sai na hora, em uma ou
+duas frases, montada no aparelho a partir do retrato do negócio (rodada 221, no fuso do estabelecimento) e do que o
+app já carregou, com o botão da tela de onde o número veio e um estado vazio humano. A pergunta da tela que a pessoa
+não pode ver nem aparece no menu. Catálogo único em `src/features/jarvas/regras/` (31 perguntas).
+
+**Texto digitado.** Um reconhecedor sem IA procura antes a pergunta pronta parecida:
+- "Você quis dizer", com até 3 perguntas e por último "Nenhuma destas, perguntar ao Jarvas";
+- recusa local de outro assunto, sem gastar, com o caminho de volta;
+- frase fixa para cumprimento e agradecimento;
+- continuação curta ("e ontem?").
+
+A pergunta paga só vai à IA depois de a pessoa confirmar, com "Restam N perguntas livres hoje". No limite, só o botão
+de perguntar trava; o menu e a busca continuam. A resposta direta ao texto digitado está pronta e **desligada**
+(`RESPOSTA_DIRETA_LIGADA`), até o teste com as frases do dono, de um gerente e de um caixa. Trocar de pessoa ou sair
+limpa a conversa.
+
+**Portas no banco e no servidor (rodada 222, migration 20270222).**
+- `jarvas_portas_do_login` (fechada a todos, só as funções do Jarvas chamam) confere o módulo do plano, a
+  mensalidade, o cadastro de administrador ou gerente e a permissão Jarvas efetiva.
+- `jarvas_consumir_pergunta` passa pelas portas antes de contar e recusa sem gastar a pergunta.
+- `jarvas_perguntas_restantes()` só lê e diz à tela se está liberado, o limite, as usadas e as que restam.
+- `jarvas_contar_uso_do_painel(canal, pergunta)` conta o menu, a sugestão e a recusa (nunca a IA nem tokens), só
+  com o código da pergunta pronta, até 5000 por estabelecimento por dia em cada contador.
+- CHECK de `planos.jarvas_perguntas_dia` entre 0 e 200.
+- A função `jarvas-assistente` confere o módulo e a permissão antes de gastar com a IA e responde 403 com a frase de
+  cada recusa; a da mensalidade diz onde regularizar.
+
+O guia das telas mora em `supabase/functions/_shared/guiaDoSistema.js`, lido pela função e pelo app. Specs:
+`specs/jarvas-perguntas-prontas.md` e `specs/jarvas-portas-do-plano.md`.
 
 ## Cadastro de cardápio pelo PDF (rodada 218)
 

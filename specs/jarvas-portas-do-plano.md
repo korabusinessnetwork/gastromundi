@@ -720,7 +720,7 @@ rodada que registrou a decisão de 2026-12-20, que fica como registro do que se 
 
 ### Critérios novos
 27. O comentário da 20270222 no `supabase/schema.sql` diz os mesmos números do UPDATE da migration, o Avançado
-    com 50 e o Completo com 10, os dois com o módulo jarvas. Prova: G "o comentário da 20270222 no schema.sql,
+    com 50 e o Completo com 10 (o caso confere os números; a parte do módulo não é amarrada à migration). Prova: G "o comentário da 20270222 no schema.sql,
     fonte de verdade do banco, diz os números da migration: Avançado com 50 e Completo com 10".
 28. A seção 11 deixa com o integrador a correção de `docs/01_ARQUITETURA/capacidade-e-custos.md`, linhas 122 a
     125, com o texto certo, e a seção 17 a cita; a seção 18, ponto 1, diz que o `schema.sql` ficou de fora do
@@ -737,3 +737,21 @@ continuaram passando.
 - `npm run build`: limpo.
 - `npm run cenarios-banco`: não rodou, sem banco. Este ajuste não mexe em migration nem em cenário, e a suíte
   de cenários monta o banco pelas migrations, sem ler o `schema.sql`; vale o resultado do ajuste 3 (seção 18).
+
+## Integração da rodada (2026-12-22)
+- **Junção.** A 222 (rodada-222-ajuste4) foi juntada à 217 (rodada-217-ajuste2) numa branch só, porque o painel da 217
+  aparece só nos planos com o módulo jarvas, e é a 20270222 que dá o módulo ao Completo: as duas sobem juntas, com a
+  migration logo depois do deploy. Depois a branch recebeu a main (com a correção da grade de produtos da comanda e a
+  correção do Financeiro da avaliação), sem conflito.
+- **Feito pelo integrador:**
+  - a linha 272 do cenário 109 passou de 'completo' para 'alto' (o Completo agora tem o Jarvas);
+  - a descrição da permissão Jarvas em `roles.js` junta o que as duas rodadas pediram: "Ver o Jarvas: os avisos, as
+    perguntas prontas e as perguntas ao assistente. Com Cadastro de produtos, também cadastra o cardápio pelo PDF.
+    Vale para gerente e administrador." (teste visto falhando antes);
+  - `docs/03_REGRAS_DE_NEGOCIO/ASSINATURA.md` (o pacote com o Jarvas simples), `docs/01_ARQUITETURA/capacidade-e-custos.md`
+    (linhas do plano e do teto da conta da Anthropic) e a decisão 055 em `memory/decisions.md`, que revisa a 040 e, em
+    parte, a 053;
+  - o critério 27 deixou de prometer que o caso amarra o módulo.
+- **Menores registrados:** o texto do critério 27 e a lista de tarefas do integrador vieram da última revisão
+  (aprovada). A lentidão da RLS das vendas com volume (retrato de 4,9 s e relatório de um ano acima do tempo máximo do
+  banco, seção 7) virou o TD059.

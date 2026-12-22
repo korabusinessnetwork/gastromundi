@@ -1,3 +1,21 @@
+## Rodadas 217 e 222, perguntas prontas do Jarvas e as portas do plano, 2026-12-22
+- Duas frentes em paralelo, sem arquivo em comum, com um contrato combinado (`jarvas_perguntas_restantes` e
+  `jarvas_contar_uso_do_painel`). 217: o painel, com o menu de perguntas prontas (31 no catálogo), o reconhecedor
+  sem IA (Você quis dizer, recusa local, continuação), a confirmação antes da pergunta paga, a resposta direta
+  desligada até o teste com as frases do dono, o sino só para quem tem a permissão Jarvas e o plano com o módulo, a
+  conversa limpa ao trocar de pessoa e o botão da importação de cardápio da 218. 222: as portas no banco e na função
+  de borda (módulo, mensalidade, cargo e permissão), os planos (Avançado 50, Completo 10, os outros 0), o CHECK de 0 a
+  200 e a medição de tempo com um ano de vendas sintéticas (TD059).
+- Decisão do dono no meio da 222 (decisão 055): o Completo, plano do pacote de R$ 89,90, fica com o Jarvas simples,
+  10 por dia, e não com o forte.
+- 217: construção, revisão, dois ajustes (o segundo continuado de um commit parcial depois do limite de uso) e
+  revisão de segurança com três focos e verificadores (dois baixos confirmados, corrigidos). 222: construção, revisão,
+  quatro ajustes (o terceiro continuado de um commit parcial) e revisão de segurança com três focos e verificadores
+  (três baixos confirmados, corrigidos). Aprovadas as duas.
+- Na integração: a descrição da permissão Jarvas que as duas pediam, a linha 272 do cenário 109 (Alto em vez de
+  Completo), o sino que cobria o "Finalizar comanda" (a regra valia só em tela baixa), a decisão 055, a regra da
+  assinatura, o documento de custos e o TD059.
+- Migration 20270222, cenário 113. Specs: specs/jarvas-perguntas-prontas.md e specs/jarvas-portas-do-plano.md.
 ## Grade de produtos da comanda: preço dentro do cartão e categorias só no botão, 2026-12-22
 - Pedido do dono, com foto da comanda da Casa Coffee: o preço dos produtos de nome com duas linhas vazava para fora do
   cartão, e na barra devia ficar só o botão Categorias.
