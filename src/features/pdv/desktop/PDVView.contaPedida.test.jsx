@@ -1,0 +1,164 @@
+// @vitest-environment jsdom
+// Rodada 252: a mesa pediu a conta pelo celular do garçom, e o caixa vê na
+// Frente de Caixa, sem ser interrompido no meio de um pagamento.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock, AppProvider: ({ children }) => children };
+});
+const mock = vi.hoisted(() => ({ supabase: null }));
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  mock.supabase = createMockSupabase();
+  return { supabase: mock.supabase };
+});
+vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
+vi.mock("@/features/jarvas/dados/jarvas", () => ({ emitirEvento: vi.fn() }));
+vi.mock("@/hooks/useTravaComanda", () => ({ useTravaComanda: () => ({ bloqueio: null }) }));
+const som = vi.hoisted(() => ({ tocar: vi.fn(() => true), ligado: true }));
+vi.mock("@/features/delivery/regras/deliveryAlertas", async (original) => ({
+  ...(await original()),
+  tocarBipPedido: som.tocar,
+  lerPreferenciaDeAvisos: () => som.ligado,
+}));
+
+import { setAppMock } from "@/test/mockApp";
+import { pausarTempoReal, retomarTempoReal } from "@/lib/dados/tempoReal";
+import PDVView from "./index";
+
+const LOJA = "11111111-1111-1111-1111-111111111111";
+const CANAL = `contas-realtime:${LOJA}`;
+const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, "");
+const TOKEN = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", app_metadata: { tenant_id: LOJA, gastro_role: "caixa" } })}.x`;
+
+const CHOPE = { uid: "i1", id: 1, name: "Chope", price: 12, qty: 2 };
+const comanda = (id, numero, extra = {}) => ({
+  id, comanda: numero, mesa: "", garcom: "Bruno", status: "open", items: [CHOPE], total: 24,
+  created_at: new Date().toISOString(), ...extra,
+});
+const pedido = (campos = {}) => ({
+  id: "p7", comanda_id: "ORDEM7", pedido_em: new Date(Date.now() - 185_000).toISOString(), pedido_por: "Bruno",
+  itens_no_pedido: { i1: 2 }, encerrado_em: null, ...campos,
+});
+let notify;
+let app;
+
+async function montar(pedidos = []) {
+  mock.supabase.setTableResult("pedidos_de_conta", { data: pedidos, error: null });
+  app = setAppMock({ caixaAberto: true, pending: [comanda("ORDEM7", "7"), comanda("ORDEM9", "9")], products: [{ id: 1, name: "Chope", price: 12, category: "Bebidas" }] });
+  render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+  await waitFor(() => expect(mock.supabase.channel.mock.calls.map(([n]) => n)).toContain(CANAL));
+}
+const chega = (linha = pedido()) => act(async () => { expect(mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha })).toBeGreaterThan(0); });
+const clicar = (nome) => act(async () => { fireEvent.click(screen.getByRole("button", { name: nome })); });
+const entrarNa = async (numero) => {
+  fireEvent.change(screen.getByPlaceholderText("Número da comanda"), { target: { value: numero } });
+  await clicar(new RegExp(`Comanda ${numero}`));
+};
+const primeiroCartao = () => document.querySelector(".comanda-card");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  retomarTempoReal();
+  mock.supabase.reset();
+  mock.supabase.auth.getSession.mockImplementation(() => Promise.resolve({ data: { session: { access_token: TOKEN } } }));
+  notify = vi.fn();
+  som.ligado = true;
+});
+afterEach(() => { pausarTempoReal(); });
+
+describe("Frente de Caixa, mesa que pediu a conta", () => {
+  it("ao abrir, quem já esperava está na frente e no cabeçalho, sem aviso nem som", async () => {
+    await montar([pedido()]);
+    expect(await screen.findByText("2 comandas em aberto · 1 pediu a conta")).toBeInTheDocument();
+    expect(primeiroCartao()).toHaveTextContent("Pediu a conta há 3 min");
+    expect(primeiroCartao()).toHaveTextContent("Bruno avisou");
+    expect(notify).not.toHaveBeenCalled();
+    expect(som.tocar).not.toHaveBeenCalled();
+  });
+
+  it("chegando agora, avisa de forma discreta com o som que o sistema já tem", async () => {
+    await montar();
+    await chega();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith("Comanda 7 pediu a conta.");
+    expect(som.tocar).toHaveBeenCalledTimes(1);
+    expect(primeiroCartao()).toHaveTextContent("Pediu a conta");
+  });
+
+  it("com os avisos sonoros desligados neste computador, só o aviso na tela", async () => {
+    som.ligado = false;
+    await montar();
+    await chega();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(som.tocar).not.toHaveBeenCalled();
+  });
+
+  it("no meio de uma venda, o aviso não tira a pessoa da comanda nem mexe no carrinho", async () => {
+    await montar();
+    await entrarNa("9");
+    fireEvent.click(document.querySelector(".produto-grid__lista button"));
+    await chega();
+    expect(notify).toHaveBeenCalledWith("Comanda 7 pediu a conta.");
+    expect(document.querySelector(".pdv__titulo")).toHaveTextContent("Comanda 9");
+    expect(screen.getByText("1 item a lançar")).toBeInTheDocument();
+  });
+
+  it("quem está cobrando outra mesa não é interrompido, e vê o destaque ao voltar", async () => {
+    await montar();
+    await entrarNa("9");
+    fireEvent.click(screen.getByRole("button", { name: /Finalizar comanda/ }));
+    await clicar("Sim, finalizar");
+    await chega();
+    expect(notify).not.toHaveBeenCalled();
+    expect(som.tocar).not.toHaveBeenCalled();
+    expect(screen.queryByText(/ediu a conta/)).not.toBeInTheDocument();
+    await clicar("Voltar"); // do pagamento para a comanda
+    await clicar("Voltar"); // da comanda para a lista
+    expect(primeiroCartao()).toHaveTextContent("Pediu a conta");
+  });
+
+  it("no mapa, a mesa com duas comandas abre a que pediu a conta", async () => {
+    mock.supabase.setTableResult("mesas", { data: [{ numero: "5" }], error: null });
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [pedido()], error: null });
+    app = setAppMock({ caixaAberto: true, pending: [comanda("ORDEM9", "9", { mesa: "5" }), comanda("ORDEM7", "7", { mesa: "5" })] });
+    render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+    await screen.findByText(/1 pediu a conta/);
+    await clicar(/Mapa/);
+    fireEvent.click(await screen.findByRole("button", { name: /^Mesa 5, Pediu a conta/ }));
+    expect(document.querySelector(".pdv__titulo")).toHaveTextContent("Comanda 7");
+  });
+
+  it("Conta entregue tira o destaque e confirma, sem fechar a comanda", async () => {
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: pedido({ encerrado_em: new Date().toISOString() }), error: null });
+    await montar([pedido()]);
+    await screen.findByText(/1 pediu a conta/);
+    await clicar("Conta entregue, Comanda 7");
+    expect(mock.supabase.rpc).toHaveBeenCalledWith("encerrar_pedido_de_conta", { p_pedido_id: "p7", p_desfecho: "entregue" });
+    expect(notify).toHaveBeenCalledWith("Conta entregue, Comanda 7.", "ok");
+    expect(screen.queryByText(/ediu a conta/)).not.toBeInTheDocument();
+    expect(screen.getByText("2 comandas em aberto")).toBeInTheDocument();
+    expect(app.removePending).not.toHaveBeenCalled();
+  });
+
+  it("se não deu para marcar, o destaque fica e a tela diz por quê", async () => {
+    mock.supabase.setRpcError("encerrar_pedido_de_conta", { code: "42501", message: "Só quem tem a Frente de Caixa marca a conta como entregue." });
+    await montar([pedido()]);
+    await screen.findByText(/1 pediu a conta/);
+    await clicar("Conta entregue, Comanda 7");
+    expect(notify).toHaveBeenCalledWith("Só quem tem a Frente de Caixa marca a conta como entregue.", "err");
+    expect(primeiroCartao()).toHaveTextContent("Pediu a conta");
+  });
+
+  it("sem a migration, a Frente de Caixa é a de antes", async () => {
+    mock.supabase.setTableError("pedidos_de_conta", { code: "PGRST205", message: "Could not find the table" });
+    setAppMock({ caixaAberto: true, pending: [comanda("ORDEM7", "7")] });
+    render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
+    expect(await screen.findByText("1 comanda em aberto")).toBeInTheDocument();
+    expect(screen.queryByText(/ediu a conta|Conta entregue/)).not.toBeInTheDocument();
+    expect(notify).not.toHaveBeenCalled();
+  });
+});

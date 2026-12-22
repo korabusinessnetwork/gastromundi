@@ -486,6 +486,32 @@ CREATE TABLE public.pending (
   tenant_id  uuid NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) -- 20260724
 );
 
+-- ── pedidos_de_conta — 20270312_pedir_a_conta.sql ─────────────
+-- A mesa pediu a conta, avisado pelo celular do garçom (rodada 252). Vale
+-- enquanto encerrado_em está vazio E a comanda ainda está em pending: fechar a
+-- comanda encerra o pedido pela leitura, sem gatilho em pending nem chave
+-- estrangeira, para nada daqui segurar o pagamento. A linha que sobrou aberta é
+-- fechada como 'comanda_fechada' pelo próximo pedir_conta do estabelecimento. Só
+-- as funções pedir_conta e encerrar_pedido_de_conta escrevem; todos os cargos
+-- leem no próprio estabelecimento. Está no tempo real (gatilho gm_transmitir e
+-- publicação supabase_realtime).
+CREATE TABLE public.pedidos_de_conta (
+  id                uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id         uuid        NOT NULL DEFAULT public.tenant_atual_id() REFERENCES public.tenants(id) ON DELETE CASCADE,
+  comanda_id        text        NOT NULL,   -- pending.id, sem chave estrangeira de propósito
+  origem            text        NOT NULL DEFAULT 'equipe' CHECK (origem IN ('equipe', 'cliente')), -- 'cliente': o QR Code na mesa, que ainda não existe
+  pedido_em         timestamptz NOT NULL DEFAULT now(),
+  pedido_por        text        NOT NULL,   -- o nome de quem pediu, como a tela mostra
+  pedido_por_id     bigint,                 -- users.id, sem chave estrangeira: o histórico fica
+  itens_no_pedido   jsonb       NOT NULL DEFAULT '{}'::jsonb, -- {uid: quantidade} do que estava ativo na hora
+  encerrado_em      timestamptz,
+  desfecho          text        CHECK (desfecho IN ('entregue', 'cancelado', 'comanda_fechada')),
+  encerrado_por     text,
+  encerrado_por_id  bigint,
+  CONSTRAINT pedidos_de_conta_encerrado_com_desfecho CHECK ((encerrado_em IS NULL) = (desfecho IS NULL))
+);
+CREATE UNIQUE INDEX pedidos_de_conta_um_aberto_idx ON public.pedidos_de_conta (tenant_id, comanda_id) WHERE encerrado_em IS NULL;
+
 -- ── feedbacks — 20261218_feedbacks.sql ────────────────────────
 -- Dois canais, uma tabela: o relato da EQUIPE (origem='equipe': o que
 -- quebrou e em que tela) e a avaliação do CLIENTE do delivery
@@ -1772,6 +1798,10 @@ CREATE TABLE public.vigia_conferencias (
 --    em dia; só gravam em produtos_em_falta)
 -- produto_acabou(bigint, uuid) / combo_acabou(uuid, uuid)   → 20270302 (só o servidor: a regra que cardapio_publico,
 --   montar_grupo_escolha_delivery e criar_pedido_delivery consultam)
+-- pedir_conta(p_comanda_id text) / encerrar_pedido_de_conta(p_pedido_id uuid, p_desfecho text) → 20270312
+--   (o garçom avisa o caixa de que a mesa pediu a conta; 'entregue' só de quem tem a Frente de Caixa, 'cancelado'
+--    de quem tira pedidos; exigem cadastro ativo, Palm ou Frente de Caixa efetivos e mensalidade em dia; só
+--    gravam em pedidos_de_conta. conta_quem_pede() e pedido_de_conta_json() são só do servidor)
 -- jarvas_resumo_vendas(p_desde timestamptz, p_limite_produtos int) → 20260709_jarvas_resumo_vendas.sql
 -- jarvas_eventos_autor_do_login() (gatilho BEFORE INSERT em jarvas_eventos: autor, login, hora e id pelo login) → 20270220
 -- jarvas_eventos_sem_nome_do_cliente() (gatilho clientes_anonimizado_limpa_eventos: tira o nome do cliente anonimizado dos eventos) → 20270220
@@ -1843,6 +1873,7 @@ CREATE TABLE public.vigia_conferencias (
 --                         20270304: users_{insert,update,delete}_so_admin_ativo (RESTRICTIVE): criar, mudar e excluir só com admin_ativo_no_cadastro(), porque o token do rebaixado ou desligado ainda vale; o super-admin não é barrado
 -- products              → products_select_auth ; products_write_gerente_admin
 -- pending               → pending_all_auth (qualquer logado)
+-- pedidos_de_conta      → 20270312: pedidos_de_conta_select_auth (qualquer logado) + RESTRICTIVE de isolamento e da mensalidade (pedidos_de_conta_assinatura); escrita só pelas funções
 -- sales                 → sales_all_caixa_up (caixa/gerente/admin)
 -- vendas                → vendas_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
 -- venda_itens           → venda_itens_all_caixa_up (caixa/gerente/admin) — TD009 etapa 1
@@ -1921,5 +1952,6 @@ CREATE TABLE public.vigia_conferencias (
 
 -- ── Realtime ──────────────────────────────────────────────────
 -- Habilitado no dashboard para: pending, estoque, jarvas_insights, mesas,
--- delivery_pedidos, trabalhos_impressao ; produtos_em_falta pela 20270302
+-- delivery_pedidos, trabalhos_impressao ; produtos_em_falta pela 20270302 ;
+-- pedidos_de_conta pela 20270312
 -- (Database → Replication → Tables)

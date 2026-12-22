@@ -33,6 +33,10 @@ import { useJanelaAbrirCaixa } from "@/features/configuracoes/hooks/useJanelaAbr
 import { comandasEsperando, podeAbrirOCaixa } from "@/features/configuracoes/regras/primeirosPassos";
 import "./PDVView.css";
 import { ehGerencia } from "@/constants/roles";
+import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
+import { pediramNaFrente, textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
+import { assinarEstadoDoSom, lerPreferenciaDeAvisos, tocarBipPedido } from "@/features/delivery/regras/deliveryAlertas";
 
 export default function PDVView({ notify }) {
   const tela = usePdv({ notify });
@@ -53,6 +57,23 @@ export default function PDVView({ notify }) {
   const {
     mode, setMode, selected, cartItems, toast, alertaAberto, setAlertaAberto, cupomNfce, setCupomNfce, alertaValidadeAberto, setAlertaValidadeAberto, buscaComanda, setBuscaComanda, currentUser, users, bootstrapLoading, metodosCustom, diasAlertaValidade, products, estoque, estoqueMinimos, pending, lancadas, caixaAberto, sales, mesas, mesasLoading, mesasErro, recarregarMesas, atualizarStatusMesa, showNova, confirmCancelar, showTransferir, showSaldo, setShowSaldo, saldoSenha, setSaldoSenha, saldoSenhaErro, setSaldoSenhaErro, saldoAutorizado, setSaldoAutorizado, saldoSenhaVis, setSaldoSenhaVis, showCancelarComanda, showMesa, mesaPendingOrder, showCliente, setShowCliente, clientePendingOrder, setClientePendingOrder, clienteSel, setClienteSel, salvandoCliente, sz, emPainel, painelEnxuto, abertas, emUsoPorOutro, handleSelectComanda, handleConfirmarClienteComanda, handleConfirmPayment, handleRemoverItemCheckout, handleBack, isMob, handleOpenEmpty,
   } = tela;
+
+  // Rodada 252: as mesas que pediram a conta pelo celular do garçom. O aviso é o
+  // que some sozinho, com o som que o sistema já tem. Quem está cobrando não é
+  // interrompido: vê o destaque ao voltar para a lista.
+  const { contas, entregarConta } = useContasPedidas({
+    aoChegar: (comandas) => {
+      if (mode === "checkout") return;
+      notify?.(textoDoAviso(comandas));
+      if (lerPreferenciaDeAvisos()) tocarBipPedido();
+    },
+  });
+  // O navegador só toca som depois de um toque na página: o primeiro libera.
+  useEffect(() => assinarEstadoDoSom(() => {}), []);
+  const handleContaEntregue = async (comanda) => {
+    const { error } = await entregarConta(contas[comanda.id]);
+    notify?.(error ? error.message : `Conta entregue, ${fmtComanda(comanda.comanda)}.`, error ? "err" : "ok");
+  };
 
   // O que a tela tem como aberto pode não estar: `caixaPorAbrir` é o caixa que o
   // banco nunca viu aberto, e `conferindoCaixa` é não saber ainda. Nenhum dos dois
@@ -121,7 +142,7 @@ export default function PDVView({ notify }) {
 
       {/* ── Header (oculto no checkout — ele tem o próprio — e no painel
              enxuto do celular, onde a tela é só busca + lista) ────────── */}
-      {mode !== "checkout" && !painelEnxuto && <CabecalhoPdv tela={tela} guia={guia} abrirCaixa={janelaAbrirCaixa.abrir} />}
+      {mode !== "checkout" && !painelEnxuto && <CabecalhoPdv tela={tela} guia={guia} abrirCaixa={janelaAbrirCaixa.abrir} contasPedidas={abertas.filter((o) => contas[o.id]).length} />}
       {janelaDoCaixa}
 
       {/* ── Alerta de estoque (mapa + lista; fora do painel enxuto) ─── */}
@@ -279,7 +300,8 @@ export default function PDVView({ notify }) {
             loading={mesasLoading}
             erro={mesasErro}
             onRecarregar={recarregarMesas}
-            abertas={abertas}
+            abertas={pediramNaFrente(abertas, contas)}
+            contas={contas}
             onSelectComanda={handleSelectComanda}
             onOpenEmpty={handleOpenEmpty}
           />
@@ -306,6 +328,8 @@ export default function PDVView({ notify }) {
               onOpenEmpty={handleOpenEmpty}
               busca={buscaComanda}
               emUsoPor={(order) => emUsoPorOutro(order) ? nomeTrava(order) : null}
+              contas={contas}
+              onContaEntregue={handleContaEntregue}
             />
           </div>
         )}
@@ -323,6 +347,8 @@ export default function PDVView({ notify }) {
               busca={buscaComanda}
               somenteAbertas
               emUsoPor={(order) => emUsoPorOutro(order) ? nomeTrava(order) : null}
+              contas={contas}
+              onContaEntregue={handleContaEntregue}
             />
           </div>
         )}

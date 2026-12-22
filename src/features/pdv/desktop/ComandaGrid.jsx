@@ -7,17 +7,36 @@ import "./ComandaGrid.css";
 import { formatarReais } from "@/lib/dinheiro";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { tempoDaComanda } from "@/features/comandas/regras/tempoDaComanda";
+import { comandasQuePediram, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
+import SeloContaPedida from "@/features/contaPedida/componentes/SeloContaPedida";
+import BotaoContaEntregue from "@/features/contaPedida/componentes/BotaoContaEntregue";
 
 const TOTAL = 1000;
 const PAGE  = 50;
 const getElapsed = (dataIso) => tempoDaComanda(dataIso);
+const ehNumero = (comanda) => /^\d+$/.test(String(comanda ?? "").trim());
 
 // Estado de destaque da comanda, na ordem em que um vence o outro.
 function estadoDaComanda({ isSelected, isVisitada, hasItems }) {
   return isSelected ? "selecionada" : isVisitada ? "lancada" : hasItems ? "com-itens" : "vazia";
 }
 
-export default function ComandaGrid({ abertas, visitadas = new Set(), selected, onSelect, onOpenEmpty, busca = "", somenteAbertas = false, emUsoPor = () => null }) {
+/**
+ * Rodada 252: a comanda que pediu a conta leva o botão "Conta entregue" colado
+ * embaixo do cartão. O cartão inteiro já é um botão, então ele fica ao lado, e
+ * não dentro.
+ */
+function ComConta({ conta, comanda, onContaEntregue, children }) {
+  if (!conta) return children;
+  return (
+    <div className="comanda-grid__com-conta">
+      {children}
+      <BotaoContaEntregue comanda={comanda} onEntregar={onContaEntregue} />
+    </div>
+  );
+}
+
+export default function ComandaGrid({ abertas, visitadas = new Set(), selected, onSelect, onOpenEmpty, busca = "", somenteAbertas = false, emUsoPor = () => null, contas = {}, onContaEntregue }) {
   const { width } = useResponsive();
   const sz = getSizes(width);
   const [limite, setLimite] = useState(PAGE);
@@ -39,7 +58,7 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
   // da mais antiga pra mais nova (quem espera há mais tempo primeiro).
   if (busca.trim() || somenteAbertas) {
     const q = busca.trim().toLowerCase();
-    const aberasFiltradas = (abertas ?? [])
+    const aberasFiltradas = pediramNaFrente((abertas ?? [])
       .filter(o =>
         !q ||
         String(o.comanda ?? "").toLowerCase().includes(q) ||
@@ -48,7 +67,7 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
       )
       .sort((a, b) => somenteAbertas
         ? new Date(a.created_at ?? 0) - new Date(b.created_at ?? 0)
-        : 0);
+        : 0), contas);
     const numBusca      = !somenteAbertas && /^\d+$/.test(busca.trim()) ? parseInt(busca.trim(), 10) : null;
     const slotDisponivel = numBusca && !mapa[String(numBusca)] ? numBusca : null;
     const vazio          = aberasFiltradas.length === 0 && !slotDisponivel;
@@ -121,16 +140,17 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
               const emUso      = emUsoPor(order);
               const esquecida  = comandaEsquecida(order, agora);
               const estado     = estadoDaComanda({ isSelected, isVisitada, hasItems });
+              const conta      = contas[order.id];
 
               return (
+                <ComConta key={order.id} conta={conta} comanda={order} onContaEntregue={onContaEntregue}>
                 <button
-                  key={order.id}
                   onClick={() => onSelect(order)}
-                  className={`comanda-grid__item-busca comanda-grid__item-busca--${estado}`}
+                  className={`comanda-grid__item-busca comanda-grid__item-busca--${estado}${conta ? " comanda-grid__item-busca--conta" : ""}`}
                 >
                   {/* Badge número */}
                   <div className="comanda-grid__badge">
-                    {/^\d+$/.test(String(order.comanda ?? "").trim()) ? order.comanda : "C"}
+                    {ehNumero(order.comanda) ? order.comanda : "C"}
                   </div>
 
                   <div className="comanda-grid__item-corpo">
@@ -164,6 +184,7 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
                         </span>
                       )}
                     </div>
+                    {conta && <SeloContaPedida pedido={conta} items={items} />}
                   </div>
 
                   <div className="comanda-grid__item-lado">
@@ -175,6 +196,7 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
                     </div>
                   </div>
                 </button>
+                </ComConta>
               );
             })}
           </div>
@@ -184,6 +206,24 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
   }
 
   // ── Modo normal: grid numerado ────────────────────────────────
+  // Quem pediu a conta sai do lugar do número e vai para uma faixa no começo, em
+  // grade própria, para o cartão mais alto não esticar os números ao lado. Vale
+  // também para a comanda com nome ("Mesa VIP"), que não tem lugar na numerada.
+  const pediram = comandasQuePediram(abertas ?? [], contas);
+  const cartao = (order, num, key) => (
+    <ComConta key={key} conta={contas[order?.id]} comanda={order} onContaEntregue={onContaEntregue}>
+      <ComandaCard
+        num={num}
+        order={order}
+        isSelected={selected?.id === order?.id}
+        isVisitada={order ? visitadas.has(order.id) : false}
+        emUso={order ? emUsoPor(order) : null}
+        esquecida={order ? comandaEsquecida(order, agora) : null}
+        conta={contas[order?.id]}
+        onClick={() => order ? onSelect(order) : onOpenEmpty(String(num))}
+      />
+    </ComConta>
+  );
   return (
     <div className="comanda-grid" style={{
       "--grade-pad": gradePad,
@@ -195,21 +235,15 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
       "--card-msg-min": `${sz.fontSm + 4}px`,
       "--card-rodape-pt": `${sz.padSm - 2}px`,
     }}>
+      {pediram.length > 0 && (
+        <div className="comanda-grid__grade comanda-grid__grade--conta">
+          {pediram.map(order => cartao(order, ehNumero(order.comanda) ? order.comanda : "C", order.id))}
+        </div>
+      )}
       <div className="comanda-grid__grade">
         {Array.from({ length: limite }, (_, i) => i + 1).map(num => {
           const order = mapa[String(num)];
-          return (
-            <ComandaCard
-              key={num}
-              num={num}
-              order={order}
-              isSelected={selected?.id === order?.id}
-              isVisitada={order ? visitadas.has(order.id) : false}
-              emUso={order ? emUsoPor(order) : null}
-              esquecida={order ? comandaEsquecida(order, agora) : null}
-              onClick={() => order ? onSelect(order) : onOpenEmpty(String(num))}
-            />
-          );
+          return contas[order?.id] ? null : cartao(order, num, num);
         })}
       </div>
 
@@ -227,7 +261,7 @@ export default function ComandaGrid({ abertas, visitadas = new Set(), selected, 
   );
 }
 
-function ComandaCard({ num, order, isSelected, isVisitada, emUso = null, esquecida = null, onClick }) {
+function ComandaCard({ num, order, isSelected, isVisitada, emUso = null, esquecida = null, conta = null, onClick }) {
   const [hovered, setHovered] = useState(false);
 
   if (!order) {
@@ -280,7 +314,7 @@ function ComandaCard({ num, order, isSelected, isVisitada, emUso = null, esqueci
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={`comanda-card comanda-card--ocupada comanda-card--${estado}${hovered ? " comanda-card--hover" : ""}`}
+      className={`comanda-card comanda-card--ocupada comanda-card--${estado}${conta ? " comanda-card--conta" : ""}${hovered ? " comanda-card--hover" : ""}`}
     >
       {/* Header: número + tempo */}
       <div className="comanda-card__topo">
@@ -293,11 +327,13 @@ function ComandaCard({ num, order, isSelected, isVisitada, emUso = null, esqueci
       </div>
 
       {/* Nome da comanda (se diferente do número) */}
-      {!/^\d+$/.test(String(order.comanda ?? "").trim()) && (
+      {!ehNumero(order.comanda) && (
         <div className="comanda-card__nome">
           {order.comanda}
         </div>
       )}
+
+      {conta && <SeloContaPedida pedido={conta} items={items} />}
 
       {/* Em uso por outra pessoa (trava de edição) */}
       {emUso && (

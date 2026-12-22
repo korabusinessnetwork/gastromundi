@@ -1,0 +1,222 @@
+# Rodada 252: pedir a conta pelo celular do garçom
+
+## 1. Escopo
+Quando a mesa pede a conta, o garçom anda até o caixa para avisar, e nenhuma tela diz quais mesas estão
+esperando nem há quanto tempo. O que muda:
+
+- **No celular do garçom**, na folha da comanda aberta e com itens, o botão **Pedir a conta**. Um toque avisa o
+  caixa. A folha confirma no mesmo lugar ("Conta pedida às 21:14", "Bruno avisou o caixa") e o botão vira
+  **Cancelar pedido de conta**.
+- **Na Frente de Caixa do computador**, a comanda que pediu a conta sai do lugar do número e vai para o começo, em
+  destaque, com "Pediu a conta há 3 min" e "Bruno avisou", quem espera há mais tempo primeiro. Vale na Lista, em
+  Comandas abertas, na busca e no Mapa das mesas. O cabeçalho conta ("6 comandas em aberto · 2 pediram a conta"). O
+  botão **Conta entregue**, colado no cartão, tira o destaque sem fechar a comanda.
+- **O aviso** é o que já existe e some sozinho ("Comanda 7 pediu a conta."), com o bipe que o sistema já tem. Na tela
+  de pagamento não aparece nem toca nada.
+- **No celular do caixa e do gerente**: o mesmo destaque na aba Comandas e na Frente de Caixa aberta em tela
+  estreita; a marca com a quantidade na aba Comandas, à vista de qualquer tela do celular, PDV rápido incluído; o
+  aviso no alto; e Conta entregue na folha da comanda.
+- **Fechar a comanda encerra o pedido sozinho** (pagar, cancelar, juntar). **Item lançado depois** não tira o
+  destaque: o cartão diz "+2 itens depois do pedido".
+- **No banco**: a tabela `pedidos_de_conta` e as funções `pedir_conta` e `encerrar_pedido_de_conta`, migration
+  `20270312_pedir_a_conta.sql`.
+
+## 2. Fora de escopo
+- Imprimir a conta sozinho, dividir a conta por item, taxa de serviço por garçom, QR Code na mesa, Palm.
+- Perguntar quantas pessoas vão dividir e a forma de pagamento (próximos passos, seção 8).
+- `supabase/ops/TEMPO_REAL_BROADCAST_ETAPA2.sql`: fora do território escrito desta rodada (seção 8, ponto 1).
+- Aplicar a migration no Supabase, backlog, notas de atualização e histórico do loop: ficam com o dono e com a
+  integração.
+
+## 3. Origem e decisões que este item honra
+- Pedido do dono de 2026-12-22, terceira das "Features da análise de 2026-12-22" (`docs/09_BACKLOG/features.md`).
+- Molde: a 20270302 (rodada 231): tabela própria com leitura por RLS, gravação só por função que confere o cadastro
+  e a permissão efetiva, tempo real pelo gatilho do Broadcast e pela publicação antiga, canal que só abre depois da
+  primeira leitura boa.
+- **Decisões tomadas aqui:**
+  - **Tabela própria, e não coluna em `pending`.** Em `pending` qualquer login grava direto, e o "quem pediu"
+    poderia ser escrito pelo navegador; cada gravação ali disputa a linha com o caixa que está cobrando; e a comanda
+    sai de `pending` ao ser paga, levando o histórico.
+  - **O encerramento automático é pela leitura, sem gatilho em `pending`.** O app só mostra o pedido cuja comanda
+    ainda está na lista de comandas abertas. Um gatilho `AFTER DELETE` rodaria dentro do pagamento: um erro nele
+    desfaria a saída da comanda (que é como nasce a cobrança dupla), e uma trava nele faria a venda esperar. Aqui não
+    há gatilho, nem chave estrangeira, nem trava de linha em `pending`, e a guarda reprova quem puser um. A leitura
+    tem outra vantagem: a comanda que volta com o mesmo id volta com o pedido. A linha que sobrou aberta é fechada
+    como `comanda_fechada` pelo próximo `pedir_conta` do estabelecimento, então as abertas nunca passam da quantidade
+    de comandas mais as que saíram desde o último pedido.
+  - **`origem` já existe, com 'equipe' e 'cliente'**, e só 'equipe' é gravado. O pedido que um dia vier do QR Code na
+    mesa entra na mesma lista, e a tela do caixa não muda.
+  - **Quem pede e quem cancela: Palm ou Frente de Caixa. Quem marca Conta entregue: Frente de Caixa.** A permissão é
+    a efetiva (a do funcionário, senão a do cargo na loja, senão o padrão do cargo), conferida no banco.
+  - **Encerrar é pelo id do pedido, e não pelo da comanda.** O caixa com a tela atrasada, tocando num pedido que já
+    foi cancelado, não encerra o que o garçom acabou de refazer.
+  - **"+2 itens depois do pedido" compara com o que o banco anotou na hora** (`itens_no_pedido`, uid e quantidade), e
+    não com a hora do lançamento, que é a do relógio de cada celular. A soma de unidades numa linha que já existia
+    (transferência) também conta; cancelar não conta.
+  - **Com a conta pedida, a folha aberta no celular deixa de segurar a comanda.** A trava de edição renova enquanto a
+    folha está aberta: o garçom pediria a conta, guardaria o celular, e o caixa leria "em uso por Bruno" justamente na
+    comanda que o sistema mandou cobrar. O que a folha ainda faz ali é excluir item, que o banco confere sozinho.
+  - **Comanda travada por outro aparelho pode pedir a conta**, porque o aviso não mexe nela.
+  - **A forma de pagamento e a divisão ficaram para depois.** Caberiam sem tirar o caminho de um toque (como
+    respostas opcionais depois da confirmação), mas pedem coluna e função próprias, e o problema do dono, saber quem
+    espera, se resolve sem elas.
+  - **O gancho mora na tela, e não num provedor.** Só duas telas têm a lista de comandas. Assim ele morre com elas na
+    saída, e nada muda na abertura do app, na sessão nem na fila. O custo é não avisar o caixa que está em outra tela
+    do sistema (Clientes, Relatórios); ao voltar, o destaque está lá com o tempo certo.
+  - **O som é o bipe do aviso de pedido do delivery**, o único que o sistema tem, e obedece à mesma preferência deste
+    computador. Só na Frente de Caixa. Nada de som foi criado.
+  - **O garçom não recebe aviso do pedido dos outros**: quem cobra é que precisa saber. O destaque na lista ele vê.
+  - **Toque repetido não cancela.** O botão troca de sentido no mesmo lugar, então por 0,8 s depois da troca o toque
+    é ignorado.
+  - **Sem registro em Atividades.** A própria tabela guarda quem pediu, quem encerrou, a hora e como terminou.
+
+**Por que é intuitivo.** O botão diz o que a mesa acabou de falar, fica na folha que o garçom já abre, e um toque
+basta. A resposta aparece no lugar do botão, com a hora. No caixa, a mesa que espera vem até quem cobra: primeira da
+lista, na cor cheia do estabelecimento, com o tempo andando e o nome de quem avisou, e o botão que resolve colado
+nela. Sem internet não há botão que falhe: a tela diz para ir ao caixa.
+
+## 4. Arquivos afetados
+- `supabase/migrations/20270312_pedir_a_conta.sql` (nova) e `supabase/schema.sql` (o trecho da tabela, das funções,
+  da RLS e do tempo real)
+- `scripts/cenarios-banco/142-pedir-a-conta.sql` (novo) e `scripts/cenarios-banco/rodar.sh` (a lista de reaplicação)
+- `src/features/contaPedida/` (nova): `dados/contaPedida.js`, `regras/contaPedida.js`, `hooks/useContasPedidas.js`,
+  `componentes/SeloContaPedida.jsx` e `componentes/BotaoContaEntregue.jsx`, cada um com seu `.css`. Fora de
+  `desktop/` porque o celular usa as mesmas peças.
+- `src/features/pdv/desktop/`: `index.jsx`, `ComandaGrid.jsx` e `.css`, `MesaMapView.jsx` e `.css`,
+  `pdv/CabecalhoPdv.jsx`
+- `src/pages/MobilePage.jsx`, `src/pages/mobile/hooks/useMobilePage.js` (a chamada do gancho e a trava),
+  `src/pages/mobile/sheets/comanda/ContaDaComanda.jsx` e `.css` (novos), `DetalheComandaSheet.jsx`,
+  `src/pages/mobile/tabs/comandas/ComandasTab.jsx` e `.css`, `src/pages/mobile/chrome/BottomNav.jsx` e `.css`
+- `docs/03_REGRAS_DE_NEGOCIO/PDV.md`: a seção "Pedir a conta pelo celular do garçom" e duas linhas da tabela de
+  permissões. `COMANDAS.md` não existe; a comanda está descrita no `PDV.md`.
+- Testes novos: `src/lib/pedirAContaSqlGuard.test.js`, `src/features/contaPedida/regras/contaPedida.test.js`,
+  `src/features/contaPedida/hooks/useContasPedidas.test.jsx`,
+  `src/features/pdv/desktop/PDVView.contaPedida.test.jsx`, `src/pages/MobilePage.contaPedida.test.jsx`. Ampliados:
+  `ComandaGrid.test.jsx` e `MesaMapView.test.jsx`.
+
+## 5. Critérios de aceite
+1. Garçom, caixa, gerente e admin pedem a conta com um toque; ficam o nome, a hora e o que estava na comanda, e a
+   comanda não muda. Prova: bloco 1 do cenário 142; "um toque avisa o caixa, a folha confirma a hora..." em
+   `MobilePage.contaPedida.test.jsx`.
+2. O banco confere cadastro ativo deste estabelecimento e a permissão efetiva; desligado, sem cadastro, de outra
+   loja, cargo desconhecido, mensalidade bloqueada e visitante são recusados, com frase. Prova: bloco 2 do cenário
+   142; "quem pode" na guarda.
+3. Ninguém grava, reescreve nem apaga o pedido direto na tabela, nem a admin, e o app não escolhe o desfecho
+   "comanda fechada". Prova: bloco 3 do cenário 142; "o app só lê" na guarda.
+4. Um pedido aberto por comanda: o segundo celular recebe o do primeiro. Prova: bloco 4 do cenário 142 e a prova com
+   duas sessões ao mesmo tempo (seção Resultado).
+5. O garçom cancela e pede de novo; Conta entregue é só de quem tem a Frente de Caixa e não fecha a comanda; a tela
+   atrasada não encerra o pedido novo. Prova: bloco 4 do cenário 142; "o caixa marca Conta entregue pela folha";
+   "Conta entregue tira o destaque e confirma, sem fechar a comanda" em `PDVView.contaPedida.test.jsx`.
+6. Pagar, cancelar e juntar encerram o pedido sozinho, sem que nada do pedido de conta rode nem trave no pagamento.
+   Prova: bloco 5 do cenário 142; "o pagamento não depende do pedido de conta" na guarda; "comanda paga tira o
+   destaque sem ninguém mexer no pedido" no gancho; o pagamento com um `pedir_conta` ainda aberto em outra sessão
+   (seção Resultado).
+7. No computador, a comanda vai para o começo, quem espera há mais tempo primeiro, com o tempo e quem avisou, uma vez
+   só e sem mudar a ordem das outras; vale para a comanda com nome e no mapa. Prova: "comanda que pediu a conta" em
+   `ComandaGrid.test.jsx`; "mesa que pediu a conta" em `MesaMapView.test.jsx`; "no mapa, a mesa com duas comandas abre
+   a que pediu a conta".
+8. O tempo de espera anda com a tela parada. Prova: "o tempo anda sozinho com a tela parada".
+9. O aviso chega uma vez por pedido, com o bipe que já existe e respeitando a preferência deste computador, sem
+   mexer na venda em curso; não chega para o que já estava lá ao abrir. Prova: "chegando agora, avisa de forma
+   discreta...", "com os avisos sonoros desligados..." e "no meio de uma venda..." em `PDVView.contaPedida.test.jsx`.
+10. Quem está cobrando não é interrompido, e vê o destaque ao voltar. Prova: "quem está cobrando outra mesa não é
+    interrompido..." no PDV; "com o PDV rápido aberto..." no celular.
+11. No celular do caixa e do gerente, o mesmo destaque na aba Comandas, a marca na barra e o aviso; o garçom não é
+    avisado do pedido dos outros. Prova: "o destaque no celular do caixa e do gerente".
+12. Item lançado depois do pedido mantém o destaque e aparece como "+2 itens depois do pedido"; cancelado e item
+    antigo sem identificação não contam. Prova: "o que entrou depois do pedido" nas regras; o primeiro teste da grade.
+13. Sem internet a tela manda ir ao caixa, nada vai para a fila de vendas, e nada fica marcado como pedido. Prova:
+    "sem internet, no lugar do botão..." no celular; "sem internet não tenta..." e "a internet que cai no meio..." no
+    gancho.
+14. Sem a migration nada aparece, nenhum canal abre e nada insiste. Prova: "sem a migration" no PDV e no celular;
+    "sem a tabela..." no gancho.
+15. Comanda vazia, só com item cancelado, do delivery, fechada ou inexistente não têm conta para pedir, na tela e no
+    banco. Prova: "não tem conta para pedir" no celular; bloco 6 do cenário 142.
+16. Comanda travada por outro aparelho pode pedir; com a conta pedida, a folha aberta não segura a comanda. Prova: os
+    dois testes de mesmo nome em `MobilePage.contaPedida.test.jsx`.
+17. Toque repetido não cancela o pedido, e dois toques em Conta entregue mandam um só. Prova: "toque repetido não
+    cancela..." e "dois toques em Conta entregue...".
+18. Um estabelecimento não pede, não encerra, não lê e não descobre a comanda do outro. Prova: bloco 7 do cenário 142.
+19. Troca de login na mesma aba: a lista do login de outro estabelecimento não entra na tela, o pedido não sai com o
+    login de quem entrou, e a resposta atrasada não escreve na tela dele. Prova: "troca de login na mesma aba".
+20. A migration aplica duas vezes sem erro e chega aos outros aparelhos nos dois modos do tempo real. Prova: "a
+    migration 20270312_pedir_a_conta aplica de novo sem erro"; bloco 8 do cenário 142.
+
+## 6. Edge cases
+- **Conta paga no mesmo instante do pedido**: o pedido nasce sem comanda, nenhuma tela o mostra, e o próximo pedido o
+  fecha.
+- **Juntar comandas**: a que ficou vazia sai com o pedido dela. A que recebeu os itens continua como estava: se já
+  tinha pedido a conta, mostra "+N itens depois do pedido"; se não tinha, não passa a ter.
+- **Comanda paga sem internet no caixa**: o destaque sai no caixa na hora, e nos outros aparelhos quando a venda subir,
+  como a própria comanda.
+- **Comanda aberta sem internet que ainda não subiu**: o banco não a conhece, e a folha responde "Esta comanda não está
+  mais aberta no caixa.". Para quem está sem internet, o botão nem aparece.
+- **Todos os itens cancelados depois do pedido**: o destaque continua até a comanda sair ou alguém encerrar o pedido.
+- **Garçom que sai do sistema logo depois**: o pedido já está no banco, com o nome dele. A resposta que chega depois
+  da saída não escreve em tela nenhuma.
+- **Relógio do aparelho errado**: o "há 3 min" erra junto, porque a hora do pedido é a do banco. Relógio atrasado mostra
+  "Pediu a conta agora". A ordem da lista não depende do aparelho.
+- **App aberto sem internet**: o destaque não vai na cópia guardada, e aparece quando a internet volta.
+- **O cartão novo entra em cima e empurra a grade** enquanto o caixa mira outro número: o toque errado abre uma
+  comanda, e não cobra nada.
+- **Comanda com nome** ("Mesa VIP"), que não aparece na grade numerada, aparece na faixa de quem pediu a conta.
+
+## 7. Ordem segura de publicação
+1. Deploy do app. Ele funciona sem a migration: nada muda na tela.
+2. Aplicar `20270312_pedir_a_conta.sql` no SQL Editor.
+3. Conferir só lendo: `SELECT count(*) FROM public.pedidos_de_conta;`.
+4. Os aparelhos com a versão nova já aberta passam a mostrar o botão ao recarregar ou ao voltar para o app depois de
+   um minuto. A aba do caixa com a versão antiga não mostra o destaque: vale atualizar o caixa **antes** de
+   contar a novidade ao salão, senão o garçom avisa e ninguém vê.
+
+Para voltar atrás sem mexer no app: apagar as funções e a tabela. A tela percebe que a tabela não existe e volta a
+ser a de antes ao recarregar. Nenhuma outra tabela é tocada.
+
+## 8. Resíduos e próximos passos
+1. **Para a integração:** acrescentar `'pedidos_de_conta'` às duas listas de
+   `supabase/ops/TEMPO_REAL_BROADCAST_ETAPA2.sql` (o arquivo que o dono roda à mão quando ligar o Broadcast). Ficou
+   fora do território escrito desta rodada. Sem isso, a tabela só continua também na publicação antiga.
+2. **O Palm (página do Wi-Fi do caixa, usada pelo app Android) não tem o botão.** O que falta:
+   - a página (`ponte/palm.html`) fala com a Ponte no computador do caixa, e não com o Supabase: precisa de uma rota
+     nova na Ponte (como `POST /pedido`), com chave própria para o reenvio não repetir;
+   - o caixa (`src/hooks/usePonteLocal.js`) busca esses pedidos e chama `pedir_conta`. O login ali é o do caixa, e o
+     nome do garçom vem digitado na página: a função precisa receber em nome de quem, sem que isso vire uma porta para
+     escrever o nome de outra pessoa (por exemplo, um valor próprio em `origem` e o nome guardado como informado);
+   - o catálogo que o caixa manda à Ponte (`POST /snapshot`) leva as comandas abertas sem os pedidos de conta: precisa
+     levá-los, para a página dizer "Conta pedida" e oferecer o cancelar;
+   - a página não mostra a comanda por dentro, só o campo do número: falta decidir onde o botão mora;
+   - gerar e instalar um Kora Printer novo. O app Android não muda, porque só abre a página.
+   - sem internet, a Ponte é justamente quem conseguiria avisar o caixa: é a parte que mais compensa.
+3. **Quantas pessoas vão dividir e como vão pagar**: respostas opcionais na folha, depois da confirmação ("Cartão",
+   "Dinheiro", "Pix", "Dividir por 3"), com colunas em `pedidos_de_conta` e o caixa lendo no cartão. Combina com o
+   recado de levar a maquininha.
+4. **O caixa em outra tela do sistema não é avisado.** Se fizer falta, o gancho sobe para um componente ao lado do
+   aviso de pedido do delivery, que já fica por cima de qualquer tela.
+5. **Tempo entre pedir e receber a conta**: os dados ficam guardados (o pedido, o desfecho e a saída da comanda em
+   `comandas_arquivadas`), e nenhum relatório lê ainda. A tabela não tem limpeza; cresce uma linha pequena por pedido.
+6. **Defeito antigo, não tocado:** a folha da comanda aberta no celular segura a trava enquanto estiver aberta, mesmo
+   sem ninguém editando, e o caixa lê "em uso". Esta rodada só solta a trava quando a conta foi pedida. Correção
+   sugerida: a folha pegar a trava só ao excluir item ou adicionar.
+
+## Resultado do build (2026-12-22)
+20 de 20 critérios em sim. Vistos falhando antes, pelo motivo certo: no cenário 142, sem a migration, "relation
+public.pedidos_de_conta does not exist"; no app, as regras e o gancho não carregavam (o módulo não existia), e 29 testes
+de tela caíram porque não havia botão, destaque, aviso nem canal ao vivo (os que passavam descrevem o que continua: sem a
+migration, comanda vazia e comanda do delivery). A guarda acusa seis mutantes da migration: travar a linha da comanda,
+isolamento sem RESTRICTIVE, sem o cadastro ativo, encerrar sem o recorte do estabelecimento, garçom marcando Conta
+entregue por padrão, e chave estrangeira para `pending`.
+
+Testes novos: 90, e 56 conferências no cenário 142. `npm run lint` sem erro; `npm test` 635 arquivos e 10031 testes,
+verde; `npm run build` limpo; `npm run cenarios-banco` 2203 conferências, 0 falhas, com a migration nova aplicando duas
+vezes.
+
+Conferido também à mão, com duas conexões no banco dos cenários (o cenário roda numa conexão só):
+- com um `pedir_conta` da mesma comanda ainda sem terminar em outra conexão, apagar a comanda, que é o que o pagamento
+  faz, não esperou (33 ms, com o tempo de abrir a conexão, e com o limite de espera por trava em 500 ms);
+- dois celulares pedindo a mesma comanda ao mesmo tempo: os dois receberam o pedido do primeiro, e ficou uma linha só.
+
+As telas foram conferidas por imagem, em 1280 px e em 380 px, com dados de demonstração. Isso corrigiu três coisas que
+os testes não viam: o botão Pedir a conta saía com três vezes a altura, o selo quebrava em três linhas no cartão, e o
+cartão mais alto esticava os números livres ao lado (por isso quem pediu a conta tem faixa própria). Migration ainda não
+aplicada no Supabase.

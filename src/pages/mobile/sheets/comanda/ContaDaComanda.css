@@ -1,0 +1,133 @@
+/* Pedir a conta, na folha da comanda do celular (rodada 252). Fica entre a
+   lista e o rodapé, sempre à vista, sem tirar o lugar de "Adicionar itens". */
+.conta-da-comanda {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--gm-border);
+}
+
+.conta-da-comanda--pedida {
+  background: color-mix(in srgb, var(--gm-accent) 10%, var(--gm-card));
+}
+
+.conta-da-comanda__textos {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.conta-da-comanda__quando {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gm-text);
+}
+
+.conta-da-comanda__quando svg {
+  flex: none;
+  color: var(--gm-accent);
+}
+
+.conta-da-comanda__quem {
+  color: var(--gm-muted);
+  overflow-wrap: anywhere;
+}
+
+.conta-da-comanda__depois {
+  color: var(--gm-warn);
+  font-weight: 700;
+}
+
+.conta-da-comanda__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.conta-da-comanda__botao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0 1rem;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 14px;
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.conta-da-comanda__botao svg {
+  flex: none;
+  font-size: var(--fs-lg);
+}
+
+.conta-da-comanda__botao--pedir {
+  border-color: var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 12%, var(--gm-card));
+}
+
+.conta-da-comanda__botao--pedir svg {
+  color: var(--gm-accent);
+}
+
+.conta-da-comanda__botao--entregue {
+  border-color: var(--gm-accent);
+  background: var(--gm-accent);
+  color: #fff;
+}
+
+.conta-da-comanda__botao--cancelar {
+  background: transparent;
+  color: var(--gm-muted);
+}
+
+/* Lado a lado na largura de um celular pequeno. */
+.conta-da-comanda__acoes .conta-da-comanda__botao {
+  flex: 1 1 9rem;
+  padding: 0 0.5rem;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.conta-da-comanda__botao:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.conta-da-comanda__erro {
+  margin: 0;
+  color: var(--gm-red);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+.conta-da-comanda__sem-internet {
+  flex-direction: row;
+  align-items: center;
+  color: var(--gm-warn);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+.conta-da-comanda__sem-internet svg {
+  flex: none;
+  font-size: var(--fs-lg);
+}

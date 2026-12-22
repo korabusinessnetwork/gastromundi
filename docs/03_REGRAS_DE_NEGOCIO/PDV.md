@@ -71,6 +71,35 @@ celular mostra um QR Code com o valor exato da conta (rodada 230).
   no aplicativo do banco antes de salvar.
 - Fora desta regra: o delivery (decisão 031) e a conta impressa em papel.
 
+### Pedir a conta pelo celular do garçom
+Quando a mesa pede a conta, o garçom toca em "Pedir a conta" na comanda aberta do celular, e o caixa vê na
+hora quem está esperando e há quanto tempo (rodada 252).
+
+- **Um toque avisa o caixa.** A folha da comanda confirma no lugar ("Conta pedida às 21:14") e o botão vira
+  "Cancelar pedido de conta". Não há pergunta nenhuma no caminho.
+- **Um pedido aberto por comanda.** Dois celulares na mesma comanda mostram o mesmo pedido, com quem pediu
+  primeiro.
+- **No caixa, a comanda vai para o começo da lista, em destaque**, com "Pediu a conta há 3 min" e quem avisou,
+  quem espera há mais tempo primeiro. Vale na Lista, em Comandas abertas, na busca, no Mapa das mesas e na aba
+  Comandas do celular. O cabeçalho da Frente de Caixa conta quantas pediram.
+- **O aviso não atrapalha quem cobra.** Na lista e no meio de um lançamento aparece o aviso que some sozinho, com
+  o som de aviso que o sistema já tem (o mesmo do delivery, e desligado junto com ele). Na tela de pagamento não
+  aparece nada: o destaque está lá quando a pessoa volta. No celular, o aviso é só de quem tem a Frente de Caixa,
+  e o PDV rápido não é interrompido: fica a marca na aba Comandas.
+- **Fechar a comanda encerra o pedido sozinho:** pagar, cancelar ou juntar tira a comanda da lista, e o destaque
+  sai com ela. O pagamento não passa por nada do pedido de conta, então nada dele segura uma venda.
+- **"Conta entregue" tira o destaque sem fechar a comanda.** É de quem tem a Frente de Caixa. Cancelar o pedido é de
+  qualquer pessoa que tira pedidos.
+- **Item lançado depois do pedido não tira o destaque:** o cartão passa a dizer "+2 itens depois do pedido", para o
+  caixa não entregar a conta antiga.
+- **A comanda travada por outro aparelho também pode pedir a conta**, porque o aviso não mexe nela. E, com a conta
+  pedida, a folha aberta no celular deixa de segurar a comanda, para o caixa conseguir entrar e cobrar.
+- **Sem internet não há aviso.** O pedido nunca vai para a fila de vendas: a tela diz para ir ao caixa.
+- Não têm conta para pedir: comanda sem item ativo e comanda do delivery.
+- O pedido fica guardado com quem pediu, quem encerrou, a hora e como terminou (`pedidos_de_conta`, migration
+  20270312). Só as funções do banco gravam.
+- Fora desta regra: a página do Wi-Fi do caixa (Palm da Ponte) ainda não tem o botão.
+
 ### Grupos de escolha (combo flexível e produto com seleção)
 Um **grupo de escolha** é a peça única por trás de "combo flexível" (o cliente
 monta o combo) e "produto com seleção" (o produto pede qual). O mesmo editor
@@ -125,6 +154,8 @@ Regras que valem em todas elas:
 | Registrar venda | ✓ | ✓ | ✓ | ✓ | — |
 | Dar desconto | ✓ (com senha) | ✓ (com senha) | (senha de gerente ou admin) | (senha de gerente ou admin) | — |
 | Cancelar venda | ✓ | ✓ | (autorização) | — | — |
+| Pedir a conta e cancelar o pedido | ✓ | ✓ | ✓ | ✓ (com o Palm) | — |
+| Marcar "Conta entregue" (com a Frente de Caixa) | ✓ | ✓ | ✓ | — | — |
 | Cadastrar, trocar ou remover a chave Pix | ✓ | — | — | — | — |
 | Cobrar com o QR Code do Pix | ✓ | ✓ | ✓ | — | — |
 

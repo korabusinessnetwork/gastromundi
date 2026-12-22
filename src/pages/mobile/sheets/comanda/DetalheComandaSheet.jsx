@@ -5,6 +5,7 @@ import {
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
+import ContaDaComanda from "./ContaDaComanda";
 import "./DetalheComandaSheet.css";
 
 /**
@@ -113,6 +114,7 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
 
 export default function DetalheComandaSheet({
   order,
+  conta = null, // pedir a conta (rodada 252); null quando não há conta a pedir
   visivel,
   onFechar,
   onAdicionar,
@@ -271,6 +273,9 @@ export default function DetalheComandaSheet({
             />
           ))}
         </ul>
+
+        {/* A chave zera o recado de erro ao trocar de comanda e ao reabrir. */}
+        {conta ? <ContaDaComanda key={`${order.id}-${visivel}`} items={items} {...conta} /> : null}
 
         <footer className="detalhe-comanda-sheet__footer">
           <div className="detalhe-comanda-sheet__total">

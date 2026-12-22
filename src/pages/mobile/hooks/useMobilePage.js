@@ -31,6 +31,8 @@ import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/c
 import { montarItemProdutoEscolhas, mesmoItemDeVenda } from "@/features/cardapio/regras/combos";
 import { porQueSaiuDaVenda } from "@/features/cardapio/regras/acabou";
 import { useCentralPedidosDelivery } from "@/features/delivery/hooks/centralPedidosDelivery";
+import { useContasPedidas } from "@/features/contaPedida/hooks/useContasPedidas";
+import { textoDoAviso } from "@/features/contaPedida/regras/contaPedida";
 
 
 import { PAGE } from "@/pages/mobile/pagina/apoio";
@@ -117,10 +119,24 @@ export function useMobilePage() {
     mapa[String(o.comanda)] = o;
   });
 
+  // Rodada 252: as mesas que pediram a conta. O aviso é de quem cobra, e não
+  // entra na frente de uma venda no PDV rápido.
+  const contaPedida = useContasPedidas({
+    aoChegar: (comandas) => {
+      if (!currentUser?.permissions?.pdv || moduloAberto === "pdv") return;
+      setToast(textoDoAviso(comandas));
+      depois(() => setToast(""), 4000);
+    },
+  });
+
   // Comanda "em edição" (para a trava): a que está aberta em detalhe, ou
-  // a que o garçom está digitando no fluxo de lançamento.
-  const comandaEmEdicao = detalheComanda
-    ? mapa[String(detalheComanda.comanda)] ?? detalheComanda
+  // a que o garçom está digitando no fluxo de lançamento. Com a conta pedida, a
+  // folha aberta deixa de segurar a comanda: é a hora de o caixa entrar nela, e
+  // o celular costuma ir para o bolso com a folha aberta. O que a folha ainda
+  // faz ali (excluir item) o banco confere sozinho.
+  const naFolha = detalheComanda ? mapa[String(detalheComanda.comanda)] ?? detalheComanda : null;
+  const comandaEmEdicao = naFolha
+    ? contaPedida.contas[naFolha.id] ? null : naFolha
     : aba === "pedido" && lancComanda.trim()
     ? mapa[lancComanda.trim()]
     : null;
@@ -455,6 +471,6 @@ export function useMobilePage() {
     emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty,
     abrirModalLancar, selecionarComanda, persistirLancamento, handleLancar, porEmEspera,
     enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas,
-    fecharSeletorEscolhas, gruposPorProduto,
+    fecharSeletorEscolhas, gruposPorProduto, contaPedida,
   };
 }

@@ -1,0 +1,263 @@
+// @vitest-environment jsdom
+// Rodada 252: os pedidos de conta chegam ao caixa ao vivo, e nada disso toca na
+// comanda, na fila sem internet nem em outro estabelecimento.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { renderHook, act } from "@testing-library/react";
+
+vi.mock("@/context/AppContext", async () => {
+  const { ganchosDoMock } = await import("@/test/mockApp");
+  return { ...ganchosDoMock };
+});
+const mock = vi.hoisted(() => ({ supabase: null }));
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  mock.supabase = createMockSupabase();
+  return { supabase: mock.supabase };
+});
+vi.mock("@/lib/observabilidade", async (original) => ({ ...(await original()), reportarFalha: vi.fn() }));
+
+import { setAppMock } from "@/test/mockApp";
+import { reportarFalha } from "@/lib/observabilidade";
+import { pausarTempoReal, retomarTempoReal } from "@/lib/dados/tempoReal";
+import { useContasPedidas } from "./useContasPedidas";
+
+const LOJA = "11111111-1111-1111-1111-111111111111";
+const CANAL = `contas-realtime:${LOJA}`;
+const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, "");
+const TOKEN = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", app_metadata: { tenant_id: LOJA, gastro_role: "caixa" } })}.x`;
+const linha = (campos = {}) => ({
+  id: "p1", comanda_id: "c7", pedido_em: "2026-12-23T00:14:00+00:00", pedido_por: "Bruno",
+  itens_no_pedido: {}, encerrado_em: null, ...campos,
+});
+const SETE = { id: "c7", comanda: "7", items: [{ uid: "u1", qty: 1 }] };
+const OITO = { id: "c8", comanda: "8", items: [{ uid: "u2", qty: 1 }] };
+
+let app;
+let aoChegar;
+const montarApp = (extra = {}) => { app = setAppMock({ pending: [SETE, OITO], ...extra }); };
+const esperar = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+async function abrir() {
+  const r = renderHook(() => useContasPedidas({ aoChegar }));
+  await esperar();
+  await esperar();
+  return r;
+}
+const leituras = () => mock.supabase.calls.filter((c) => c.table === "pedidos_de_conta" && c.method === "select").length;
+const rpcs = () => mock.supabase.calls.filter((c) => c.rpc);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.parse("2026-12-23T00:17:00Z"));
+  retomarTempoReal();
+  mock.supabase.reset();
+  mock.supabase.channel.mockClear();
+  mock.supabase.auth.getSession.mockImplementation(() => Promise.resolve({ data: { session: { access_token: TOKEN } } }));
+  reportarFalha.mockClear();
+  aoChegar = vi.fn();
+  montarApp();
+});
+afterEach(() => { pausarTempoReal(); vi.useRealTimers(); });
+
+describe("a lista do caixa", () => {
+  it("mostra os pedidos abertos das comandas abertas, sem avisar do que já estava lá", async () => {
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha(), linha({ id: "p5", comanda_id: "ja-paga" })], error: null });
+    const { result } = await abrir();
+    expect(Object.keys(result.current.contas)).toEqual(["c7"]);
+    expect(result.current.disponivel).toBe(true);
+    expect(aoChegar).not.toHaveBeenCalled();
+    // Só os abertos, e só as colunas da tela: nada de select *.
+    const select = mock.supabase.calls.find((c) => c.table === "pedidos_de_conta" && c.method === "select");
+    expect(select.args[0]).not.toContain("*");
+    expect(mock.supabase.calls).toContainEqual({ table: "pedidos_de_conta", method: "is", args: ["encerrado_em", null] });
+  });
+
+  it("o pedido de outro celular chega na hora e avisa uma vez; o encerrado sai", async () => {
+    const { result, rerender } = await abrir();
+    act(() => { expect(mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha() })).toBeGreaterThan(0); });
+    expect(result.current.contas.c7.pedido_por).toBe("Bruno");
+    rerender();
+    expect(aoChegar).toHaveBeenCalledTimes(1);
+    expect(aoChegar.mock.calls[0][0].map((c) => c.id)).toEqual(["c7"]);
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: linha({ encerrado_em: "2026-12-23T00:18:00Z" }) }); });
+    expect(result.current.contas).toEqual({});
+  });
+
+  it("comanda paga tira o destaque sem ninguém mexer no pedido", async () => {
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha()], error: null });
+    const { result, rerender } = await abrir();
+    expect(result.current.contas.c7).toBeTruthy();
+    montarApp({ pending: [OITO] });
+    rerender();
+    expect(result.current.contas).toEqual({});
+    expect(rpcs()).toEqual([]);
+  });
+
+  it("o pedido que chega antes da comanda (lançada agora em outro aparelho) avisa quando ela aparece", async () => {
+    montarApp({ pending: [] });
+    const { result, rerender } = await abrir();
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha() }); });
+    expect(aoChegar).not.toHaveBeenCalled();
+    montarApp({ pending: [SETE] });
+    rerender();
+    expect(result.current.contas.c7).toBeTruthy();
+    expect(aoChegar).toHaveBeenCalledTimes(1);
+  });
+
+  it("o que foi pedido enquanto o canal abria, ou com ele fora do ar, chega pela releitura, com aviso", async () => {
+    const { result } = await abrir();
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha()], error: null });
+    await esperar(15_000);
+    expect(result.current.contas.c7).toBeTruthy();
+    expect(aoChegar).toHaveBeenCalledTimes(1);
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha(), linha({ id: "p2", comanda_id: "c8" })], error: null });
+    act(() => { globalThis.dispatchEvent(new Event("kora:tempo-real-voltou")); });
+    await esperar();
+    expect(aoChegar.mock.calls[1][0].map((c) => c.id)).toEqual(["c8"]);
+  });
+
+  it("o pedido que chega no meio de uma leitura não se perde", async () => {
+    const { result } = await abrir();
+    let responder;
+    mock.supabase.setTableHandler("pedidos_de_conta", () => (responder
+      ? { data: [linha()], error: null }
+      : new Promise((r) => { responder = () => r({ data: [], error: null }); })));
+    act(() => { globalThis.dispatchEvent(new Event("kora:tempo-real-voltou")); });
+    await esperar();
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha() }); });
+    await act(async () => { responder(); await vi.advanceTimersByTimeAsync(0); });
+    await esperar();
+    expect(result.current.contas.c7?.id).toBe("p1");
+  });
+});
+
+describe("banco sem a migration, falha e internet", () => {
+  it.each(["PGRST205", "42P01"])("sem a tabela (%s) nada aparece, nenhum canal abre e não insiste", async (code) => {
+    mock.supabase.setTableError("pedidos_de_conta", { code, message: "relation does not exist" });
+    const { result } = await abrir();
+    expect(result.current).toMatchObject({ contas: {}, disponivel: false, semInternet: false });
+    expect(mock.supabase.channel.mock.calls.map(([n]) => n)).not.toContain(CANAL);
+    const antes = leituras();
+    await esperar(5 * 60_000);
+    expect(leituras()).toBe(antes);
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
+  it("aberto sem internet, a tela sabe que é a rede, e a leitura volta sozinha", async () => {
+    mock.supabase.setTableError("pedidos_de_conta", { message: "TypeError: Failed to fetch" });
+    const { result } = await abrir();
+    expect(result.current).toMatchObject({ disponivel: false, semInternet: true });
+    mock.supabase.setTableError("pedidos_de_conta", null);
+    await esperar(31_000);
+    expect(result.current).toMatchObject({ disponivel: true, semInternet: false });
+  });
+
+  it("releitura que falha mantém o destaque que estava na tela", async () => {
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha()], error: null });
+    const { result } = await abrir();
+    mock.supabase.setTableError("pedidos_de_conta", { message: "TypeError: Failed to fetch" });
+    act(() => { globalThis.dispatchEvent(new Event("kora:tempo-real-voltou")); });
+    await esperar();
+    expect(result.current.contas.c7).toBeTruthy();
+  });
+});
+
+describe("pedir, cancelar e entregar", () => {
+  it("pedir chama só a função do banco, mostra o pedido na hora e não avisa quem pediu", async () => {
+    mock.supabase.setRpcResult("pedir_conta", { data: linha(), error: null });
+    const { result } = await abrir();
+    let r;
+    await act(async () => { r = await result.current.pedirConta(SETE); });
+    expect(r).toEqual({ error: null });
+    expect(rpcs()).toEqual([{ rpc: "pedir_conta", args: [{ p_comanda_id: "c7" }] }]);
+    expect(result.current.contas.c7.id).toBe("p1");
+    // O tempo real devolve a mesma linha para este aparelho também.
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha() }); });
+    expect(aoChegar).not.toHaveBeenCalled();
+    expect(app.updatePending).not.toHaveBeenCalled();
+    expect(app.enfileirarOffline).not.toHaveBeenCalled();
+  });
+
+  it("sem internet não tenta, não vai para a fila de vendas e manda ir ao caixa", async () => {
+    montarApp({ redeOnline: false });
+    const { result } = await abrir();
+    expect(result.current.semInternet).toBe(true);
+    let r;
+    await act(async () => { r = await result.current.pedirConta(SETE); });
+    expect(r.error.message).toBe("Sem internet, o aviso não chega ao caixa. Vá até o caixa pedir a conta.");
+    expect(rpcs()).toEqual([]);
+    expect(app.enfileirarOffline).not.toHaveBeenCalled();
+  });
+
+  it("a internet que cai no meio dá a mesma frase, e nada fica marcado como pedido", async () => {
+    mock.supabase.setRpcError("pedir_conta", { message: "TypeError: Failed to fetch" });
+    const { result } = await abrir();
+    let r;
+    await act(async () => { r = await result.current.pedirConta(SETE); });
+    expect(r.error.message).toMatch(/Vá até o caixa/);
+    expect(result.current.contas).toEqual({});
+    expect(app.enfileirarOffline).not.toHaveBeenCalled();
+    expect(reportarFalha).not.toHaveBeenCalled();
+  });
+
+  it("a recusa do banco aparece com a frase dele, e a falha desconhecida é registrada", async () => {
+    mock.supabase.setRpcError("pedir_conta", { code: "P0002", message: "Esta comanda não está mais aberta no caixa." });
+    const { result } = await abrir();
+    let r;
+    await act(async () => { r = await result.current.pedirConta(SETE); });
+    expect(r.error.message).toBe("Esta comanda não está mais aberta no caixa.");
+    expect(reportarFalha).not.toHaveBeenCalled();
+    // Resposta vazia não é confirmação.
+    mock.supabase.setRpcError("pedir_conta", null);
+    mock.supabase.setRpcResult("pedir_conta", { data: null, error: null });
+    await act(async () => { r = await result.current.pedirConta(SETE); });
+    expect(r.error.message).toMatch(/Não deu para avisar o caixa agora/);
+    expect(reportarFalha).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([["cancelarConta", "cancelado"], ["entregarConta", "entregue"]])("%s encerra aquele pedido, e o aberto que chega atrasado não o traz de volta", async (acao, desfecho) => {
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha()], error: null });
+    mock.supabase.setRpcResult("encerrar_pedido_de_conta", { data: linha({ encerrado_em: "2026-12-23T00:18:00Z" }), error: null });
+    const { result } = await abrir();
+    await act(async () => { await result.current[acao](result.current.contas.c7); });
+    expect(rpcs()).toEqual([{ rpc: "encerrar_pedido_de_conta", args: [{ p_pedido_id: "p1", p_desfecho: desfecho }] }]);
+    expect(result.current.contas).toEqual({});
+    act(() => { mock.supabase.emitRealtime(CANAL, { eventType: "INSERT", new: linha() }); });
+    expect(result.current.contas).toEqual({});
+  });
+});
+
+describe("troca de login na mesma aba", () => {
+  it("a lista lida com o login de outro estabelecimento não entra na tela", async () => {
+    montarApp({ aindaComQuemPediu: vi.fn(() => false) });
+    mock.supabase.setTableResult("pedidos_de_conta", { data: [linha()], error: null });
+    const { result } = await abrir();
+    expect(result.current).toMatchObject({ contas: {}, disponivel: false });
+  });
+
+  it("com outra pessoa já nesta aba, o pedido não sai com o login dela", async () => {
+    const { result } = await abrir();
+    app.aindaComQuemPediu.mockReturnValue(false);
+    let r;
+    await act(async () => { r = await result.current.pedirConta(SETE); });
+    expect(rpcs()).toEqual([]);
+    expect(r.error.message).toMatch(/a sessão mudou/);
+  });
+
+  it("a resposta que chega depois da saída não escreve na tela de quem entrou", async () => {
+    mock.supabase.setRpcResult("pedir_conta", { data: linha(), error: null });
+    const { result } = await abrir();
+    await act(async () => {
+      const pedido = result.current.pedirConta(SETE);
+      app.aindaComQuemPediu.mockReturnValue(false);
+      await pedido;
+    });
+    expect(result.current.contas).toEqual({});
+  });
+
+  it("sem ninguém logado não lê nem assina", async () => {
+    montarApp({ currentUser: null });
+    await abrir();
+    expect(leituras()).toBe(0);
+    expect(mock.supabase.channel.mock.calls.map(([n]) => n)).not.toContain(CANAL);
+  });
+});
